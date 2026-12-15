@@ -68,7 +68,8 @@ def _rule_ids(facts: dict) -> list[str]:
     fact = {"has_promo": False, "input_missing": facts["input_missing"], "promo_condition_ok": False,
             "promo_found": False, "promo_loaded_on_web": False, "state": facts["state"],
             "positive_payment_error": facts["positive_payment_error"],
-            "payment_unverified": facts["payment_unverified"]}
+            "payment_unverified": facts["payment_unverified"], "display_mismatch": False,
+            "claim_read_failed": False}
     return _fires(STEPS["s08a_detect"]["params"]["rules"], fact)
 
 

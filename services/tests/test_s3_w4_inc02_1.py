@@ -13,13 +13,14 @@ from pathlib import Path
 
 from services.runtime.workforce_seed import load_pack
 from services.tests._golden_fake_engine import compile_workflows, run_golden
+from services.tests._w4_inc022_doubles import inc021_doubles
 
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 PACK_ID = "ams-w4-channel-integration-check"
 WF = "wf_ams_inc_02_1"
 TENANT = "fptshop"
 W102 = {"payment_error_logged", "promo_not_found", "promo_not_loaded_on_web",
-        "promo_condition_mismatch"}
+        "promo_condition_mismatch", "web_display_mismatch"}
 W104 = {"config_ok", "need_media", "need_input", "input_unresolved", "lookup_error"}
 NO_HANDOFF = {"ticket_unreadable", "no_monitor"}
 CID = "outputs.s08a_detect.decisions.0.check_id"
@@ -45,15 +46,16 @@ def _run_golden(tmp_path, mutate=None):
     pack = copy.deepcopy(load_pack(PACK_ID))
     if mutate:
         mutate(_steps(pack))
-    code, scores, engine = run_golden(
-        GOLDEN / f"{WF}.jsonl", tmp_path, compile_workflows(pack, TENANT), tenant=TENANT
-    )
+    with inc021_doubles() as kw:  # #3204: the claim extract + the checkout pictures
+        code, scores, engine = run_golden(
+            GOLDEN / f"{WF}.jsonl", tmp_path, compile_workflows(pack, TENANT), tenant=TENANT, **kw
+        )
     return code, {c["id"] for c in scores["cases"] if not c["strict"]}, engine
 
 
 def test_version_and_status():
     wf = _wf(load_pack(PACK_ID))
-    assert wf["version"] == "1.6.2"  # #3188 chưa thu tiền ≠ lỗi thanh toán; 1.6.1 #3183 link đơn + đối chiếu số tiền; 1.5.3 #3043 greeting; #3037; #3024 Epic; #2999 PL ICT2.1; T-9 (#2321): published; 1.2.1 AD-25; 1.2.0 draft 4 Monitor identity + one hand-off per conclusion
+    assert wf["version"] == "1.7.0"  # #3204 đọc ảnh + lời báo ⇒ web_display_mismatch; 1.6.2 #3188 chưa thu tiền ≠ lỗi thanh toán; 1.6.1 #3183 link đơn + đối chiếu số tiền; 1.5.3 #3043 greeting; #3037; #3024 Epic; #2999 PL ICT2.1; T-9 (#2321): published; 1.2.1 AD-25; 1.2.0 draft 4 Monitor identity + one hand-off per conclusion
     assert wf["status"] == "published"  # AD-5 (draft 6): published after the live read of getProductPromotions
 
 
@@ -63,7 +65,7 @@ def test_the_golden_covers_every_ticket_conclusion_with_one_hand_off_and_zero_wr
     config = _lines(f"{WF}.jsonl")[0]["golden_config"]
     assert config["workflow_id"] == f"{WF}.{TENANT}" and config["synthetic"] is True
     cases = _cases()
-    assert len(cases) == 33
+    assert len(cases) == 44  # 33 + the 11 inc021_display_* cases of #3204
     seen = {c["expect"]["decisions"][CID] for c in cases.values()}
     assert seen == W102 | W104 | NO_HANDOFF
     for cid, case in cases.items():
@@ -96,12 +98,14 @@ def test_every_run_reads_as_the_monitor_or_reads_nothing():
 
 
 def test_broken_golden_fails(tmp_path):
-    code, _scores, _engine = run_golden(
-        GOLDEN / f"{WF}_broken.jsonl",
-        tmp_path,
-        compile_workflows(load_pack(PACK_ID), TENANT),
-        tenant=TENANT,
-    )
+    with inc021_doubles() as kw:
+        code, _scores, _engine = run_golden(
+            GOLDEN / f"{WF}_broken.jsonl",
+            tmp_path,
+            compile_workflows(load_pack(PACK_ID), TENANT),
+            tenant=TENANT,
+            **kw,
+        )
     assert code == 1
 
 

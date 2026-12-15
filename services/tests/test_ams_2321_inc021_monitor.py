@@ -30,6 +30,7 @@ from services.runtime.operations.base import AwaitingLoginError
 from services.runtime.session_resume import is_awaiting_login_failure
 from services.runtime.workforce_seed import load_pack
 from services.tests._golden_fake_engine import compile_workflows, run_golden
+from services.tests._w4_inc022_doubles import inc021_doubles
 
 PACK_ID = "ams-w4-channel-integration-check"
 WF = "wf_ams_inc_02_1"
@@ -82,7 +83,8 @@ def _records(value):
 def test_every_system_read_acts_as_the_tickets_monitor():
     pack = load_pack(PACK_ID)
     assert _wf(pack)["definition"]["mcp_server_strategies"] == {
-        **{k: "item_actor_sso" for k in AS_MONITOR}, "jira-requester-read": "skill_owner_secret"}
+        **{k: "item_actor_sso" for k in AS_MONITOR}, "jira-requester-read": "skill_owner_secret",
+        "jira-files": "skill_owner_secret"}  # #3204: the ticket's pictures are read as the process owner
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     # the pack defaults stay: INC-02.3 / INC-09.1 / INC-18.1 do not inherit the override
     assert {k: servers[k]["token_strategy"] for k in AS_MONITOR} == {k: "user" for k in AS_MONITOR}
@@ -147,8 +149,9 @@ def test_the_w1_01_hand_off_names_feed_the_gate_and_the_text_is_read_when_nothin
 
 
 def _golden_runs(tmp_path):
-    code, _scores, engine = run_golden(GOLDEN, tmp_path, compile_workflows(load_pack(PACK_ID),
-                                                                          "fptshop"), tenant="fptshop")
+    with inc021_doubles() as kw:  # #3204: the claim extract + the checkout pictures
+        code, _scores, engine = run_golden(GOLDEN, tmp_path, compile_workflows(load_pack(PACK_ID),
+                                                                              "fptshop"), tenant="fptshop", **kw)
     assert code == 0
     cases = {json.loads(x)["trigger"]["inputs"]["issue_key"]: json.loads(x)
              for x in GOLDEN.read_text("utf-8").splitlines()[1:]}
@@ -359,7 +362,8 @@ def test_fields_that_need_the_order_are_named_not_compared_and_a_missing_item_co
 def _sample_facts() -> dict[str, dict]:
     biz = {"state": "checked", "input_missing": False, "has_promo": True, "promo_found": True,
            "promo_loaded_on_web": True, "promo_condition_ok": True,
-           "positive_payment_error": False, "payment_unverified": False}
+           "positive_payment_error": False, "payment_unverified": False,
+           "display_mismatch": False, "claim_read_failed": False}  # #3204
     return {
         **{s: {**biz, "state": s} for s in ("ticket_unreadable", "need_media", "need_input",
                                               "no_monitor", "lookup_error")},
@@ -368,6 +372,7 @@ def _sample_facts() -> dict[str, dict]:
         "promo_not_found": {**biz, "promo_found": False},
         "promo_not_loaded_on_web": {**biz, "promo_loaded_on_web": False},
         "promo_condition_mismatch": {**biz, "promo_condition_ok": False},
+        "web_display_mismatch": {**biz, "display_mismatch": True},
         "config_ok": biz,
     }
 
@@ -399,7 +404,8 @@ def test_the_w1_04_sentences_greet_only_the_requester(check_id):
                                        "conclusions_cfg": [], "summary": "", "description": "",
                                        "epic_rules": [], "reporter": "Nhân viên Mẫu 01",
                                        "reporter_name": "nv.mau01", "payment_unverified": False, "other_read_failed": False,
-                                       "unverified_text": "", "link_kind": ""})
+                                       "unverified_text": "", "link_kind": "",
+                                       "display_label": "", "display_detail": "", "display_mismatch": False, "display_has_image": False, "claim_read_failed": False, "lookup_failed": False})
     assert got["reply_greeting"] == (GREET.format("nv.mau01") if check_id in REQUESTER else "")
     assert got["reply_result"] and got["reply_cause"] and got["reply_action"]
     text = " ".join(str(got[k]) for k in ("reply_result", "reply_cause", "reply_action"))
@@ -422,7 +428,8 @@ def test_the_greeting_tags_the_ticket_creator_or_stays_generic(reporter_name, re
                                        "conclusions_cfg": [], "summary": "", "description": "",
                                        "epic_rules": [], "reporter": reporter,
                                        "reporter_name": reporter_name, "payment_unverified": False, "other_read_failed": False,
-                                       "unverified_text": "", "link_kind": ""})
+                                       "unverified_text": "", "link_kind": "",
+                                       "display_label": "", "display_detail": "", "display_mismatch": False, "display_has_image": False, "claim_read_failed": False, "lookup_failed": False})
     assert got["reply_greeting"] == greeting
     assert got["reporter"] is None and got["reporter_name"] is None
 

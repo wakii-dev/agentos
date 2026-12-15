@@ -33,7 +33,7 @@ ORDER_CODE = "3029858831796973276429"  # the 22-digit code of FADS-53869
 STATES = ("ticket_unreadable", "need_media", "need_input", "no_monitor", "lookup_error", "checked")
 RULE_IDS = {"ticket_unreadable", "need_media", "need_input", "no_monitor", "lookup_error",
             "payment_error_logged", "input_unresolved", "promo_not_found",
-            "promo_not_loaded_on_web", "promo_condition_mismatch", "config_ok"}
+            "promo_not_loaded_on_web", "promo_condition_mismatch", "config_ok", "web_display_mismatch"}
 
 
 def _rules() -> list[dict]:
@@ -41,11 +41,12 @@ def _rules() -> list[dict]:
 
 
 def _grid():
-    for state, pe, im, pu, hp, pf, pl, pc in itertools.product(
-            STATES, *[(False, True)] * 7):
+    for state, pe, im, pu, hp, pf, pl, pc, dm, cr in itertools.product(
+            STATES, *[(False, True)] * 9):
         yield {"state": state, "positive_payment_error": pe, "input_missing": im,
                "payment_unverified": pu, "has_promo": hp, "promo_found": pf,
-               "promo_loaded_on_web": pl, "promo_condition_ok": pc}
+               "promo_loaded_on_web": pl, "promo_condition_ok": pc,
+               "display_mismatch": dm, "claim_read_failed": cr}  # #3204: the two display facts
 
 
 # ── s08a: the rules exclude each other (P1-A) ────────────────────────────────────────────────
@@ -62,10 +63,10 @@ def _counts(rules: list[dict], facts: list[dict]) -> list[list[str]]:
 
 
 def test_exactly_one_rule_fires_on_every_fact_combination():
-    """768 combinations (impossible ones too): ``detect`` joins every firing id with «; », and
+    """3072 combinations (impossible ones too; 768 before #3204): ``detect`` joins every firing id with «; », and
     s08e / s08f filter ``check_id in [...]`` — a second firing rule silences the hand-off."""
     rules, grid = _rules(), list(_grid())
-    assert len(rules) == 13 and len(grid) == 768
+    assert len(rules) == 17 and len(grid) == 3072  # #3204: 13 → 17 rules, ×4 grid
     fired = _counts(rules, grid)
     assert all(len(f) == 1 for f in fired), next((g, f) for g, f in zip(grid, fired) if len(f) != 1)
     assert not any(";" in f[0] for f in fired)
@@ -203,7 +204,8 @@ def _order_row(order=None, summary=None, lines=None, **over) -> dict:
 
 def _facts_of(got: dict) -> dict:
     keys = ("state", "positive_payment_error", "input_missing", "payment_unverified", "has_promo",
-            "promo_found", "promo_loaded_on_web", "promo_condition_ok")
+            "promo_found", "promo_loaded_on_web", "promo_condition_ok", "display_mismatch",
+            "claim_read_failed")
     return {k: got[k] for k in keys}
 
 
@@ -287,7 +289,7 @@ def _reply(check_id, **over):
            "evidence_ref": "", "project_key": "FADS", "pl_in": "", "conclusions_cfg": [],
            "summary": "", "description": "", "epic_rules": [], "reporter": "NV",
            "reporter_name": "nv.mau01", "payment_unverified": False, "unverified_text": "",
-           "link_kind": "", "other_read_failed": False}
+           "link_kind": "", "other_read_failed": False, "display_label": "", "display_detail": "", "display_mismatch": False, "display_has_image": False, "claim_read_failed": False, "lookup_failed": False}
     return _derive("s08d_ticket_note", {**row, **over}, _steps()["s08d_ticket_note"]["params"])
 
 
@@ -448,5 +450,5 @@ def test_t17_version_and_the_overlay_still_builds_what_the_pack_ships():
         if step["id"] == "s08f_handoff":
             step["title"] = next(s for s in shipped["definition"]["steps"] if s["id"] == step["id"])["title"]
     assert steps == shipped["definition"]["steps"]
-    assert authored["version"] == shipped["version"] == "1.6.2"  # T-17a (#3188: 1.6.1 → 1.6.2)
+    assert authored["version"] == shipped["version"] == "1.7.0"  # T-17a (#3204: 1.6.2 → 1.7.0; #3188: 1.6.1 → 1.6.2)
     assert [e["block"] for e in authored["include_blocks"]] == ["ams_order_oms_reconcile"]

@@ -8,9 +8,14 @@ the same picture) — a value not printed in the OCR text is demoted to empty, n
 Used by test_s3_w4_golden and test_ams_2389_inc022_monitor."""
 from __future__ import annotations
 
+import contextlib
+
+import pytest
+
 from services.tests._w2_inc031_doubles import image_extraction
 
 INC022 = "wf_ams_inc_02_2"
+INC021 = "wf_ams_inc_02_1"
 #: an image whose OCR SERVICE fails (vision tier down) — synthetic name
 OCR_DOWN = "app-ocr-dich-vu-loi.png"
 #: picture → {"ocr": the screen text the OCR returns (None = no text: a blurred picture), and the
@@ -91,11 +96,142 @@ def _model(vars_: dict, step: dict, spec: dict) -> dict:
     return {"extraction": image_extraction(IMAGES, name, op["params"]["fields"], wired["cross_text"])}
 
 
+#: INC-02.1 (#3204): the requester's CLAIM text and the checkout screenshots. ``CLAIMS``: a marker found in
+#: the claim text the workflow hands to the extractor (s00h) → the fields the model answers (``claim_N_*``);
+#: a text with no marker has no claim (the default). ``IMAGES_021`` is keyed by picture file name like
+#: ``IMAGES``: ``ocr`` = the screen text, the rest = the vision read of s00m (cod_value / need_value
+#: strings as printed, ``dep_label_seen`` yes|no, ``screen_type`` checkout|other).
+CLAIMS: dict[str, dict] = {
+    "Thanh toán khi nhận hàng 5.680.000đ": {
+        "claim_1_label": "Thanh toán khi nhận hàng",
+        "claim_1_shown": "5.680.000đ",
+        "claim_1_symptom": "shows",
+        "claim_1_ctx": "observed",
+        "claim_1_where": "screen",
+        "claim_1_quote": "Thanh toán khi nhận hàng 5.680.000đ"
+    },
+    "nhãn Số tiền cần đặt cọc": {
+        "claim_1_label": "Số tiền cần đặt cọc",
+        "claim_1_shown": "",
+        "claim_1_symptom": "shows",
+        "claim_1_ctx": "observed",
+        "claim_1_where": "screen",
+        "claim_1_quote": "nhãn Số tiền cần đặt cọc"
+    }
+}
+IMAGES_021: dict[str, dict] = {
+    "checkout-cod-5680.png": {
+        "ocr": "Thanh toán Thanh toán khi nhận hàng 5.680.000đ Cần thanh toán 5.680.000đ",
+        "screen_type": "checkout",
+        "cod_value": "5.680.000đ",
+        "need_value": "5.680.000đ",
+        "dep_label_seen": "no"
+    },
+    "checkout-cod-777.png": {
+        "ocr": "Thanh toán Thanh toán khi nhận hàng 777.000đ Cần thanh toán 5.680.000đ",
+        "screen_type": "checkout",
+        "cod_value": "777.000đ",
+        "need_value": "5.680.000đ",
+        "dep_label_seen": "no"
+    },
+    "checkout-dep-label.png": {
+        "ocr": "Thanh toán Số tiền cần đặt cọc 0đ Cần thanh toán 5.680.000đ",
+        "screen_type": "checkout",
+        "cod_value": "",
+        "need_value": "5.680.000đ",
+        "dep_label_seen": "yes"
+    },
+    "checkout-ok.png": {
+        "ocr": "Thanh toán Cần thanh toán 5.680.000đ",
+        "screen_type": "checkout",
+        "cod_value": "",
+        "need_value": "5.680.000đ",
+        "dep_label_seen": "no"
+    },
+    "chat-khac.png": {
+        "ocr": "Tin nhắn khách hỏi giá (mẫu)",
+        "screen_type": "other"
+    }
+}
+
+
+def _norm(text) -> str:
+    return " ".join(str(text or "").split())
+
+
+def _claim_model(vars_: dict, step: dict, spec: dict) -> dict:
+    """The model read of ``s00h_claim_extract`` (skill document_field_extract): only the MODEL is doubled;
+    what it answers (value + a verbatim quote) goes through the platform's own check
+    (``validate_extraction_result``) with the step's own fields."""
+    from services.api.config import settings
+    from services.runtime.ai.eval.extraction_validation import validate_extraction_result
+    from services.runtime.ai.extraction_contract import ENUM_TYPE, validate_field_config
+    from services.runtime.executor import _resolve_value
+
+    op = next(o for o in spec["operations"] if o["kind"] == "extract")
+    fields = validate_field_config(op["params"]["fields"], limits=settings)
+    doc = str(_resolve_value(step["inputs"], vars_, fail_loud=True)["document"])
+    got: dict = {}
+    for marker, answer in CLAIMS.items():
+        if marker in doc:
+            got = answer
+            break
+    data = {f["name"]: (got.get(f["name"]) or None) for f in fields}
+    evidence = {f["name"]: {"source_span": None if f["type"] == ENUM_TYPE or data[f["name"]] is None
+                            else {"quote": data[f["name"]]}} for f in fields}
+    return {"extraction": validate_extraction_result(doc, {"data": data, "evidence": evidence}, fields)}
+
+
+def _checkout_model(vars_: dict, step: dict, spec: dict) -> dict:
+    """The vision read of ``s00m_image_fields``: the picture is named by the item's own ``file``, the
+    ``cross_text`` must be the OCR text of that same picture, the answer goes through the REAL checks."""
+    op = next(o for o in spec["operations"] if o["kind"] == "extract")
+    img = vars_["img"]
+    name = str(img["file"])
+    assert _norm((IMAGES_021.get(name) or {}).get("ocr")) == _norm(img["text"]), name
+    return {"extraction": image_extraction(IMAGES_021, name, op["params"]["fields"], img["text"])}
+
+
+def _model_021(vars_: dict, step: dict, spec: dict) -> dict:
+    sid = str(step["id"])
+    if sid.startswith("s00h_claim_extract"):
+        return _claim_model(vars_, step, spec)
+    assert sid.startswith("s00m_image_fields"), sid
+    return _checkout_model(vars_, step, spec)
+
+
+def _read_document_021(data, params, ctx) -> dict:
+    """``read_document`` offline for the checkout pictures of INC-02.1 (same coded refusals as the real op)."""
+    import pandas as pd
+
+    from services.runtime.operations._ref_document import IMAGE_NO_TEXT
+    from services.runtime.operations.base import OperationError
+
+    refs = data["ref"].tolist() if isinstance(data, pd.DataFrame) else [
+        (d["ref"] if isinstance(d, dict) else d) for d in (data if isinstance(data, list) else [data])]
+    texts = [(IMAGES_021.get(str(r).rsplit("/", 1)[-1]) or {}).get("ocr") for r in refs]
+    if not all(texts):
+        raise OperationError(f"read_ref (document): [{IMAGE_NO_TEXT}] không đọc được chữ nào từ tệp đính kèm",
+                             kind="read_ref")
+    return {"content_kind": "document", "text": "\n".join(texts), "metadata": {}}
+
+
 def doubles(monkeypatch, workflow: str) -> dict:
-    """The offline doubles a W4 golden needs (only INC-02.2 reads pictures)."""
-    if workflow != INC022:
-        return {}
+    """The offline doubles a W4 golden needs (INC-02.2 reads pictures; INC-02.1 reads the claim + pictures)."""
     from services.runtime.operations import _ref_document
 
+    if workflow == INC021:
+        monkeypatch.setattr(_ref_document, "read_document", _read_document_021)
+        return {"model": _model_021}
+    if workflow != INC022:
+        return {}
     monkeypatch.setattr(_ref_document, "read_document", _read_document)
     return {"model": _model}
+
+
+@contextlib.contextmanager
+def inc021_doubles():
+    """The INC-02.1 doubles for a test that has no ``monitor``/``monkeypatch`` fixture to hand: the OCR patch
+    lasts only for the ``with`` block."""
+    with pytest.MonkeyPatch.context() as mp:
+        yield doubles(mp, INC021)

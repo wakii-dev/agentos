@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3204 (2026-12-15, FADS-53869; spec ams-inc-02-1-aegis §Design «Đọc ảnh + lời báo»): wf_ams_inc_02_1 1.6.2 → 1.7.0 — Web/App hiển thị khác dữ liệu hệ thống ⇒ kết luận web_display_mismatch (PL ICT2.1, đội dự án). Nguồn: lời Requester trong ticket (s00g cắt hàng «Kết quả mong muốn» → s00h document_field_extract, lược đồ enum + trích dẫn → s00i hậu kiểm tất định theo triệu chứng: nhãn và giá trị cùng mệnh đề, ≤5 token, khoảng giữa không chữ số / nhãn mục tiêu khác; khớp nhãn cụm dài nhất; vn_amount) và ảnh Requester gửi (s00j jira-files → s00k OCR → s00l → s00m document_image_extract → s00n đọc kép số vision = số OCR ngay sau nhãn; ảnh đọc chắc thắng lời báo). s07c thêm cột display_*/claim_read_failed (status_label/detail giữ byte); s08a 13 → 17 luật (web_display_mismatch ×2, lookup_error vì không đọc được lời báo ×2; config_ok ×2 và lookup_error payment_unverified thêm display_mismatch == False); s08d.ticket_note chữ mới (giá trị đọc từ ảnh KHÔNG vào comment, R-6 #2335); s08e guard thêm web_display_mismatch; s08b0/s08b1 + s08c: ảnh bằng chứng mang bảng dòng lệch. CTKM sai / đã thu lệch ⇒ luật khuyến mãi / thanh toán thắng, lệch hiển thị ghi phụ. definition.mcp_server_strategies đủ 7 khoá (thêm jira-files). ams_w4_conclusions 1.5.1 → 1.6.0 (+ hàng INC-02.1/web_display_mismatch/ICT2.1). Epic: mặc định 02.1 (FADS-1868), không thêm hàng. Sửa ở draft + overlay rồi finish; pack đồng bộ tay (xlsx nguồn không có trong repo).",
     "#3190 (2026-12-15, FADS-53867; spec ams-inc-02-2-aegis §2.5, rà P1-2 / P2-8): wf_ams_inc_02_2 1.5.2 → 1.5.4 (1.5.3 chưa phát hành) — s02e_spec_compare: Requester nêu đúng tên một thông số thì chỉ so thông số đó. Khớp theo cụm dài nhất: nhãn ngắn nằm trong một nhãn dài đã khớp ở cùng đoạn chữ thì bỏ («Dung lượng RAM» thắng «Dung Lượng» của ổ cứng; «RAM» trong «Dung lượng RAM» không mở nhóm RAM). Phân giải THEO TỪNG LẦN NHẮC: nhãn khớp đủ (exact_hits) chỉ dập nhóm/lõi CỦA CHÍNH nó (nhóm chứa thông số đó; chữ nằm trong nhãn dài); lần nhắc khác (nhóm khác, đồng nghĩa, lõi đứng độc lập) vẫn hợp vào ⇒ «RAM, ổ cứng» = ram + nhóm Lưu trữ, «RAM và pin» = ram + pin, «Màn hình hiển thị 8GB ở ô RAM» = ram + nhóm Màn hình (chủ chốt 15/12); không có nhãn khớp đủ ⇒ như cũ (lõi nhãn ∪ nhóm). «Phạm vi đối chiếu» ghi «thông số X» hoặc «thông số X và nhóm Y» (kèm «(quy trình mở rộng)» khi có nhóm). «Phạm vi đối chiếu» ghi «thông số X» (bỏ «(quy trình mở rộng)» khi không mở rộng thêm); «Requester báo» không liệt kê nhãn ngắn bị loại. Chỉ INC-02.2 (s02e, s03d); INC-02.1/02.3, UC khác, bảng dùng chung không đổi.",
     "#3188 (2026-12-15, FADS-53869; spec ams-inc-02-1-aegis): wf_ams_inc_02_1 1.6.1 → 1.6.2 — cổng chưa ghi nhận thu tiền không còn là lỗi thanh toán: khối ams_order_oms_reconcile thêm pay_state (isPayment) vào gw_rows, ib_reconcile_state tách mismatch của dòng chưa thu thành uncollected (không phải amount_mismatch), s07c thêm n_uncollected (amount_checked_ok đòi bằng 0; payment_error_found không đổi) ⇒ FADS-53869 ra payment_unverified (luật lookup_error «chưa đối chiếu được số tiền»), chữ «chưa ghi nhận thu tiền» vào unverified_text → ticket_note / reply; luật s08a không đổi trừ lý do luật 7. Bảng, mock, INC-02.2/02.3 và UC khác không đổi.",
     "#3183 (2026-12-15, FADS-53869; spec ams-inc-02-1-aegis AD-30…AD-33): wf_ams_inc_02_1 1.5.3 → 1.6.0 — (1) s00c phân loại link fptshop: link đơn hàng (…/<20–25 chữ số>) hoặc trang giỏ hàng/thanh toán không còn là link sản phẩm (ref_text/link_slug), mã đơn lấy từ ô ref hoặc link đơn, ticket chỉ có mã đơn nay có tra (has_any_input thêm has_order_code); (2) s07a ghim mcp_ict_order_read_get_order_by_order_code 1.1.0 và khối ams_order_oms_reconcile (ib_*, khuôn s01h–s01m của INC-08.1): đối chiếu payments ↔ omsPayments theo paymentCode, dung sai 0; chỉ `mismatch` là lỗi thanh toán, thiếu số / chỉ một phía ⇒ payment_unverified (không coi là 0); (3) s07c: lỗi đọc khuyến mãi không che lỗi thanh toán đã thấy (positive_payment_error); (4) s08a: 13 luật LOẠI TRỪ NHAU (đúng một luật khớp ở mọi tổ hợp, check_id không bao giờ ghép «a; b»), thêm luật lookup_error «chưa đối chiếu được số tiền»; (5) s08d: chữ riêng cho link không phải trang sản phẩm, đơn chưa đối chiếu tiền, tên trạng thái đơn và số tiền hai phía. Bảng ams_w4_conclusions, ams_w4_inc_02_epic_rules, file mock, INC-02.2 và UC khác không đổi.",
@@ -524,9 +525,17 @@
           "pl": "ICT2.1",
           "in_masterdata": true,
           "labels": []
+        },
+        {
+          "use_case": "INC-02.1",
+          "project": "FADS",
+          "conclusion": "web_display_mismatch",
+          "pl": "ICT2.1",
+          "in_masterdata": true,
+          "labels": []
         }
       ],
-      "version": "1.5.1"
+      "version": "1.6.0"
     },
     {
       "name": "ams_w4_inc_02_epic_rules",
@@ -1751,7 +1760,7 @@
         "ticket_attachment",
         "sales_data"
       ],
-      "data_purpose": "Đọc ticket FADS bằng kết nối Jira của chủ quy trình (kiểm bắt buộc ảnh/clip lỗi, lấy Monitor), rồi bằng danh tính Monitor của ticket đọc sản phẩm và khuyến mãi hiển thị trên Web/App FPTShop (ict-product-search, ict-product-read), cấu hình và quy tắc CTKM trên Portal Promotion (ict-promotion-read), trạng thái đơn / giao dịch thanh toán (ict-order-read, ict-payment-read) thay cho bước tạo đơn thật; chỉ đọc (writes: 0). Giữ 'tested' tới khi aegis deliver tool getProductPromotions.",
+      "data_purpose": "Đọc ticket FADS bằng kết nối Jira của chủ quy trình (kiểm bắt buộc ảnh/clip lỗi, lấy Monitor), rồi bằng danh tính Monitor của ticket đọc sản phẩm và khuyến mãi hiển thị trên Web/App FPTShop (ict-product-search, ict-product-read), cấu hình và quy tắc CTKM trên Portal Promotion (ict-promotion-read), trạng thái đơn / giao dịch thanh toán (ict-order-read, ict-payment-read) thay cho bước tạo đơn thật; chỉ đọc (writes: 0). Ảnh Requester gửi và lời báo trong ticket (jira-files, OCR + đọc trên ảnh tự host, đọc chữ ticket) để so với số tiền của đơn; chỉ đọc. Giữ 'tested' tới khi aegis deliver tool getProductPromotions.",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -2212,7 +2221,8 @@
           "ict-product-read": "item_actor_sso",
           "ict-product-search": "item_actor_sso",
           "ict-promotion-read": "item_actor_sso",
-          "jira-requester-read": "skill_owner_secret"
+          "jira-requester-read": "skill_owner_secret",
+          "jira-files": "skill_owner_secret"
         },
         "name": "INC-02.1 - Web/App FPTShop lỗi giao diện/thao tác – - Giỏ hàng/ thanh toán (Sai số tiền màn hình thanh toán, không add đượ",
         "result_steps": [
@@ -2262,6 +2272,50 @@
                 {
                   "as": "has_monitor",
                   "expr": "col['monitor'] != ''"
+                },
+                {
+                  "as": "evidence_file_pattern",
+                  "expr": "'(?i)^[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16}[.]png$'"
+                },
+                {
+                  "as": "max_images",
+                  "expr": "10"
+                },
+                {
+                  "as": "max_image_bytes",
+                  "expr": "3000000"
+                },
+                {
+                  "as": "image_max_bytes",
+                  "expr": "int('${tenant.image_max_bytes}') if regex_match('${tenant.image_max_bytes}', '^[0-9]+$') else None"
+                },
+                {
+                  "as": "image_max_px",
+                  "expr": "int('${tenant.image_max_px}') if regex_match('${tenant.image_max_px}', '^[0-9]+$') else None"
+                },
+                {
+                  "as": "files",
+                  "expr": "[{'id': cell_text(map_value('id', a, '')), 'filename': cell_text(map_value('filename', a, '')), 'mime': cell_text(map_value('mime_type', a, '')), 'size': num(map_value('size', a, 0) or 0)} for a in (col['ticket_attachments'] or []) if a and not regex_match(cell_text(map_value('filename', a, '')), col['evidence_file_pattern'])]"
+                },
+                {
+                  "as": "images_all",
+                  "expr": "[f for f in col['files'] if regex_match(f['mime'] + ' ' + f['filename'], '(?i)(^image/|[.](jpe?g|png|heic|heif|webp)$)')]"
+                },
+                {
+                  "as": "images_ok",
+                  "expr": "[f for f in col['images_all'] if regex_match(f['mime'] + ' ' + f['filename'], '(?i)(^image/(png|jpe?g)|[.](png|jpe?g)$)') and f['size'] <= col['max_image_bytes']]"
+                },
+                {
+                  "as": "image_items",
+                  "expr": "col['images_ok'][:col['max_images']]"
+                },
+                {
+                  "as": "image_count",
+                  "expr": "len(col['image_items'])"
+                },
+                {
+                  "as": "image_not_read",
+                  "expr": "[{'file': f['filename'], 'why': ('chưa đọc được ảnh định dạng ' + upper_text(regex_extract(f['filename'], '(?i)[.]([a-z0-9]+)$', 1) or 'này')) if not regex_match(f['mime'] + ' ' + f['filename'], '(?i)(^image/(png|jpe?g)|[.](png|jpe?g)$)') else ('tệp lớn hơn 3 MB' if f['size'] > col['max_image_bytes'] else 'quá 10 ảnh, chỉ đọc 10 ảnh đầu')} for f in col['images_all'] if f not in col['image_items']]"
                 },
                 {
                   "as": "ticket_attachments",
@@ -2462,6 +2516,661 @@
                   "ref": "${product_ref || sku || ''}",
                   "summary": "${s00a_jira_get_issue.summary?}",
                   "ticket_read": "${s00b_media_check.rows_derived.0.ticket_read}"
+                }
+              ]
+            }
+          },
+          {
+            "id": "s00g_claim_text",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "depends_on": [
+              "s00c_inputs_extract"
+            ],
+            "type": "ai_generated",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#0.4",
+            "title": "Lời báo: ghép chữ ticket, cắt hàng «Kết quả mong muốn»",
+            "params": {
+              "derivations": [
+                {
+                  "as": "too_long",
+                  "expr": "len(cell_text(col['summary'])) + 1 + len(cell_text(col['description'])) > 10000"
+                },
+                {
+                  "as": "rows",
+                  "expr": "split_text('\\n' + text_replace(cell_text(col['description']), '\\r', ''), '\\n|')"
+                },
+                {
+                  "as": "labels",
+                  "expr": "[fold_text(regex_extract(r, '^[|]*(?:[ ]|\\\\{color[^}]*\\\\})*([^|{}]*)', 1)) for r in col['rows']]"
+                },
+                {
+                  "as": "tails",
+                  "expr": "[join_text(split_text(r, '\\n')[([k for k, l in enumerate(split_text(r, '\\n')) if regex_match(l, '^.*[|][ ]*$')] + [len(split_text(r, '\\n')) - 1])[0] + 1:], '\\n') for r in col['rows']]"
+                },
+                {
+                  "as": "kept_rows",
+                  "expr": "[(r if not regex_match(l, '^[ ]*(ket qua mong muon|mong muon)[ ]*$') else t) for r, l, t in zip(col['rows'], col['labels'], col['tails'])]"
+                },
+                {
+                  "as": "body_text",
+                  "expr": "join_text([x for x in col['kept_rows'] if x != ''], '\\n|')"
+                },
+                {
+                  "as": "claim_text",
+                  "expr": "'' if (col['too_long'] or (cell_text(col['summary']) == '' and col['body_text'] == '')) else cell_text(col['summary']) + '\\n' + col['body_text']"
+                },
+                {
+                  "as": "has_claim_text",
+                  "expr": "col['claim_text'] != ''"
+                },
+                {
+                  "as": "extract_items",
+                  "expr": "[{'text': col['claim_text']}] if col['has_claim_text'] else []"
+                },
+                {
+                  "as": "summary",
+                  "expr": "None"
+                },
+                {
+                  "as": "description",
+                  "expr": "None"
+                }
+              ],
+              "column_formats": {}
+            },
+            "inputs": {
+              "rows": [
+                {
+                  "description": "${s00a_jira_get_issue.description?}",
+                  "summary": "${s00a_jira_get_issue.summary?}"
+                }
+              ]
+            }
+          },
+          {
+            "id": "s00h_claim_extract",
+            "skill_ref": {
+              "skill_id": "document_field_extract",
+              "version": "1.0.0"
+            },
+            "depends_on": [
+              "s00g_claim_text"
+            ],
+            "type": "ai_generated",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#0.5",
+            "title": "Lời báo: đọc ô và giá trị người báo nói màn hình đang hiện (model, có trích dẫn)",
+            "params": {
+              "fields": [
+                {
+                  "name": "claim_1_label",
+                  "type": "string",
+                  "instruction": "Tên nhãn / ô / dòng trên MÀN HÌNH Web hoặc App mà người báo nói đang hiện sai hoặc thiếu, chép NGUYÊN VĂN từ ticket (ví dụ «Thanh toán khi nhận hàng», «Dung lượng RAM»). Chỉ lấy điều người báo nói về màn hình; không lấy nhãn nằm trong hàng «Kết quả mong muốn». Không có thì để trống."
+                },
+                {
+                  "name": "claim_1_shown",
+                  "type": "string",
+                  "instruction": "Giá trị người báo nói màn hình đang hiện cạnh nhãn đó, chép NGUYÊN VĂN đúng một cụm từ như trong ticket (ví dụ «882k», «8GB»). Người báo nói ô trống hoặc không thấy giá trị thì để trống."
+                },
+                {
+                  "name": "claim_1_symptom",
+                  "type": "enum",
+                  "options": [
+                    "shows",
+                    "blank",
+                    "missing",
+                    "other"
+                  ],
+                  "instruction": "shows = màn hình hiện nhãn / ô hoặc một giá trị (người báo nêu giá trị thì điền trường shown, chỉ nêu nhãn thì để shown trống); blank = ô / dòng có trên màn hình nhưng trống; missing = ô / dòng không xuất hiện; other = còn lại. Không chắc thì để trống."
+                },
+                {
+                  "name": "claim_1_ctx",
+                  "type": "enum",
+                  "options": [
+                    "observed",
+                    "expected",
+                    "negated",
+                    "question",
+                    "other"
+                  ],
+                  "instruction": "observed = người báo khẳng định màn hình ĐANG hiện như vậy; expected = điều người báo MUỐN / kỳ vọng màn hình hiện; negated = người báo nói màn hình KHÔNG như vậy hoặc đã đúng; question = câu hỏi; other = còn lại. Không chắc thì để trống."
+                },
+                {
+                  "name": "claim_1_where",
+                  "type": "enum",
+                  "options": [
+                    "screen",
+                    "customer_action",
+                    "order_data",
+                    "other"
+                  ],
+                  "instruction": "screen = nội dung hiện trên màn hình Web / App; customer_action = việc khách hàng chọn hoặc làm (ví dụ «KH chọn thanh toán đủ»); order_data = số liệu của đơn nêu trong ticket (ví dụ «giá trị đơn là 882k»); other = còn lại. Không chắc thì để trống."
+                },
+                {
+                  "name": "claim_1_quote",
+                  "type": "string",
+                  "instruction": "Câu hoặc mệnh đề NGUYÊN VĂN trong ticket chứa lời báo này (ngắn nhất có thể, không quá 300 ký tự); mọi trường khác của khe này phải lấy từ đúng câu này. Không có lời báo thì để trống."
+                },
+                {
+                  "name": "claim_2_label",
+                  "type": "string",
+                  "instruction": "Tên nhãn / ô / dòng trên MÀN HÌNH Web hoặc App mà người báo nói đang hiện sai hoặc thiếu, chép NGUYÊN VĂN từ ticket (ví dụ «Thanh toán khi nhận hàng», «Dung lượng RAM»). Chỉ lấy điều người báo nói về màn hình; không lấy nhãn nằm trong hàng «Kết quả mong muốn». Không có thì để trống."
+                },
+                {
+                  "name": "claim_2_shown",
+                  "type": "string",
+                  "instruction": "Giá trị người báo nói màn hình đang hiện cạnh nhãn đó, chép NGUYÊN VĂN đúng một cụm từ như trong ticket (ví dụ «882k», «8GB»). Người báo nói ô trống hoặc không thấy giá trị thì để trống."
+                },
+                {
+                  "name": "claim_2_symptom",
+                  "type": "enum",
+                  "options": [
+                    "shows",
+                    "blank",
+                    "missing",
+                    "other"
+                  ],
+                  "instruction": "shows = màn hình hiện nhãn / ô hoặc một giá trị (người báo nêu giá trị thì điền trường shown, chỉ nêu nhãn thì để shown trống); blank = ô / dòng có trên màn hình nhưng trống; missing = ô / dòng không xuất hiện; other = còn lại. Không chắc thì để trống."
+                },
+                {
+                  "name": "claim_2_ctx",
+                  "type": "enum",
+                  "options": [
+                    "observed",
+                    "expected",
+                    "negated",
+                    "question",
+                    "other"
+                  ],
+                  "instruction": "observed = người báo khẳng định màn hình ĐANG hiện như vậy; expected = điều người báo MUỐN / kỳ vọng màn hình hiện; negated = người báo nói màn hình KHÔNG như vậy hoặc đã đúng; question = câu hỏi; other = còn lại. Không chắc thì để trống."
+                },
+                {
+                  "name": "claim_2_where",
+                  "type": "enum",
+                  "options": [
+                    "screen",
+                    "customer_action",
+                    "order_data",
+                    "other"
+                  ],
+                  "instruction": "screen = nội dung hiện trên màn hình Web / App; customer_action = việc khách hàng chọn hoặc làm (ví dụ «KH chọn thanh toán đủ»); order_data = số liệu của đơn nêu trong ticket (ví dụ «giá trị đơn là 882k»); other = còn lại. Không chắc thì để trống."
+                },
+                {
+                  "name": "claim_2_quote",
+                  "type": "string",
+                  "instruction": "Câu hoặc mệnh đề NGUYÊN VĂN trong ticket chứa lời báo này (ngắn nhất có thể, không quá 300 ký tự); mọi trường khác của khe này phải lấy từ đúng câu này. Khe 2 chỉ điền khi người báo nêu thêm một ô khác; không có thì để trống."
+                },
+                {
+                  "name": "claim_3_label",
+                  "type": "string",
+                  "instruction": "Tên nhãn / ô / dòng trên MÀN HÌNH Web hoặc App mà người báo nói đang hiện sai hoặc thiếu, chép NGUYÊN VĂN từ ticket (ví dụ «Thanh toán khi nhận hàng», «Dung lượng RAM»). Chỉ lấy điều người báo nói về màn hình; không lấy nhãn nằm trong hàng «Kết quả mong muốn». Không có thì để trống."
+                },
+                {
+                  "name": "claim_3_shown",
+                  "type": "string",
+                  "instruction": "Giá trị người báo nói màn hình đang hiện cạnh nhãn đó, chép NGUYÊN VĂN đúng một cụm từ như trong ticket (ví dụ «882k», «8GB»). Người báo nói ô trống hoặc không thấy giá trị thì để trống."
+                },
+                {
+                  "name": "claim_3_symptom",
+                  "type": "enum",
+                  "options": [
+                    "shows",
+                    "blank",
+                    "missing",
+                    "other"
+                  ],
+                  "instruction": "shows = màn hình hiện nhãn / ô hoặc một giá trị (người báo nêu giá trị thì điền trường shown, chỉ nêu nhãn thì để shown trống); blank = ô / dòng có trên màn hình nhưng trống; missing = ô / dòng không xuất hiện; other = còn lại. Không chắc thì để trống."
+                },
+                {
+                  "name": "claim_3_ctx",
+                  "type": "enum",
+                  "options": [
+                    "observed",
+                    "expected",
+                    "negated",
+                    "question",
+                    "other"
+                  ],
+                  "instruction": "observed = người báo khẳng định màn hình ĐANG hiện như vậy; expected = điều người báo MUỐN / kỳ vọng màn hình hiện; negated = người báo nói màn hình KHÔNG như vậy hoặc đã đúng; question = câu hỏi; other = còn lại. Không chắc thì để trống."
+                },
+                {
+                  "name": "claim_3_where",
+                  "type": "enum",
+                  "options": [
+                    "screen",
+                    "customer_action",
+                    "order_data",
+                    "other"
+                  ],
+                  "instruction": "screen = nội dung hiện trên màn hình Web / App; customer_action = việc khách hàng chọn hoặc làm (ví dụ «KH chọn thanh toán đủ»); order_data = số liệu của đơn nêu trong ticket (ví dụ «giá trị đơn là 882k»); other = còn lại. Không chắc thì để trống."
+                },
+                {
+                  "name": "claim_3_quote",
+                  "type": "string",
+                  "instruction": "Câu hoặc mệnh đề NGUYÊN VĂN trong ticket chứa lời báo này (ngắn nhất có thể, không quá 300 ký tự); mọi trường khác của khe này phải lấy từ đúng câu này. Khe 3 chỉ điền khi người báo nêu thêm một ô khác; không có thì để trống."
+                },
+                {
+                  "name": "claim_4_label",
+                  "type": "string",
+                  "instruction": "Tên nhãn / ô / dòng trên MÀN HÌNH Web hoặc App mà người báo nói đang hiện sai hoặc thiếu, chép NGUYÊN VĂN từ ticket (ví dụ «Thanh toán khi nhận hàng», «Dung lượng RAM»). Chỉ lấy điều người báo nói về màn hình; không lấy nhãn nằm trong hàng «Kết quả mong muốn». Không có thì để trống."
+                },
+                {
+                  "name": "claim_4_shown",
+                  "type": "string",
+                  "instruction": "Giá trị người báo nói màn hình đang hiện cạnh nhãn đó, chép NGUYÊN VĂN đúng một cụm từ như trong ticket (ví dụ «882k», «8GB»). Người báo nói ô trống hoặc không thấy giá trị thì để trống."
+                },
+                {
+                  "name": "claim_4_symptom",
+                  "type": "enum",
+                  "options": [
+                    "shows",
+                    "blank",
+                    "missing",
+                    "other"
+                  ],
+                  "instruction": "shows = màn hình hiện nhãn / ô hoặc một giá trị (người báo nêu giá trị thì điền trường shown, chỉ nêu nhãn thì để shown trống); blank = ô / dòng có trên màn hình nhưng trống; missing = ô / dòng không xuất hiện; other = còn lại. Không chắc thì để trống."
+                },
+                {
+                  "name": "claim_4_ctx",
+                  "type": "enum",
+                  "options": [
+                    "observed",
+                    "expected",
+                    "negated",
+                    "question",
+                    "other"
+                  ],
+                  "instruction": "observed = người báo khẳng định màn hình ĐANG hiện như vậy; expected = điều người báo MUỐN / kỳ vọng màn hình hiện; negated = người báo nói màn hình KHÔNG như vậy hoặc đã đúng; question = câu hỏi; other = còn lại. Không chắc thì để trống."
+                },
+                {
+                  "name": "claim_4_where",
+                  "type": "enum",
+                  "options": [
+                    "screen",
+                    "customer_action",
+                    "order_data",
+                    "other"
+                  ],
+                  "instruction": "screen = nội dung hiện trên màn hình Web / App; customer_action = việc khách hàng chọn hoặc làm (ví dụ «KH chọn thanh toán đủ»); order_data = số liệu của đơn nêu trong ticket (ví dụ «giá trị đơn là 882k»); other = còn lại. Không chắc thì để trống."
+                },
+                {
+                  "name": "claim_4_quote",
+                  "type": "string",
+                  "instruction": "Câu hoặc mệnh đề NGUYÊN VĂN trong ticket chứa lời báo này (ngắn nhất có thể, không quá 300 ký tự); mọi trường khác của khe này phải lấy từ đúng câu này. Khe 4 chỉ điền khi người báo nêu thêm một ô khác; không có thì để trống."
+                }
+              ]
+            },
+            "guard": "s00c_inputs_extract.rows_derived.0.lookup and s00c_inputs_extract.rows_derived.0.has_order_code and s00g_claim_text.rows_derived.0.has_claim_text",
+            "for_each": {
+              "as": "doc",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s00g_claim_text.rows_derived.0.extract_items}"
+            },
+            "inputs": {
+              "document": "${doc.text}"
+            }
+          },
+          {
+            "id": "s00i_claims",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "depends_on": [
+              "s00h_claim_extract"
+            ],
+            "type": "ai_generated",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#0.6",
+            "title": "Lời báo: hậu kiểm tất định theo triệu chứng, ánh xạ nhãn → ô, chuẩn hoá số",
+            "params": {
+              "derivations": [
+                {
+                  "as": "d",
+                  "expr": "map_value('data', map_value('extraction', (col['ex'] or [None])[0], {}) or {}, {}) or {}"
+                },
+                {
+                  "as": "slots",
+                  "expr": "[{'k': k, 'label': cell_text(map_value('claim_' + str(k) + '_label', col['d'], '')), 'shown': cell_text(map_value('claim_' + str(k) + '_shown', col['d'], '')), 'symptom': cell_text(map_value('claim_' + str(k) + '_symptom', col['d'], '')), 'ctx': cell_text(map_value('claim_' + str(k) + '_ctx', col['d'], '')), 'where': cell_text(map_value('claim_' + str(k) + '_where', col['d'], '')), 'quote': cell_text(map_value('claim_' + str(k) + '_quote', col['d'], ''))} for k in range(1, 5)]"
+                },
+                {
+                  "as": "gated",
+                  "expr": "[s for s in col['slots'] if s['label'] != '' and s['quote'] != '' and s['where'] == 'screen' and s['ctx'] == 'observed' and not regex_match(s['quote'], '[?]') and len(s['quote']) <= 300]"
+                },
+                {
+                  "as": "forms",
+                  "expr": "[{'t': x['t'], 'f': join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(x['f'])), '\\n', ' '), '\\t', ' '), '&', ' '), ',', ' '), '.', ' '), ';', ' '), ':', ' '), '(', ' '), ')', ' '), '[', ' '), ']', ' '), '/', ' '), '-', ' '), '_', ' '), '|', ' '), '!', ' '), '?', ' '), '\"', ' '), '\\'', ' '), '“', ' '), '”', ' '), '‘', ' '), '’', ' '), '«', ' '), '»', ' '), ' '), ' ')} for x in [{'t': 'cod', 'f': 'thanh toan khi nhan hang'}, {'t': 'cod', 'f': 'cod'}, {'t': 'need', 'f': 'can thanh toan'}, {'t': 'deposit', 'f': 'so tien can dat coc'}, {'t': 'deposit', 'f': 'dat coc'}, {'t': 'total', 'f': 'tong tien'}]]"
+                },
+                {
+                  "as": "g1",
+                  "expr": "[{**s, 'labf': (regex_extract(fold_text(cell_text(s['label'])), '^[^0-9a-z-]*(.*?[0-9a-z])[^0-9a-z]*$', 1) or ''), 'cl': regex_findall(fold_text(cell_text(s['quote'])), '(?:[^.;\\n·|]|(?<=[0-9])[.](?=[0-9]))+')} for s in col['gated']]"
+                },
+                {
+                  "as": "g2",
+                  "expr": "[{**s, 'hit': [c for c in s['cl'] if s['labf'] != '' and s['labf'] in c], 'stk': [x for t in split_text(fold_text(cell_text(s['shown'])), ' ') for x in [regex_extract(t, '^[^0-9a-z-]*(.*?[0-9a-z])[^0-9a-z]*$', 1) or ''] if x != '']} for s in col['g1']]"
+                },
+                {
+                  "as": "g3",
+                  "expr": "[{**s, 'afters': [[x for t in split_text((split_text('x ' + c + ' ', s['labf']) + ['', ''])[1], ' ')[:9] for x in [regex_extract(t, '^[^0-9a-z-]*(.*?[0-9a-z])[^0-9a-z]*$', 1) or ''] if x != ''] for c in s['hit']], 'tgt': tgt, 'others': [x['f'] for x in col['forms'] if x['t'] != tgt]} for s in col['g2'] for lab in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(s['label'])), '\\n', ' '), '\\t', ' '), '&', ' '), ',', ' '), '.', ' '), ';', ' '), ':', ' '), '(', ' '), ')', ' '), '[', ' '), ']', ' '), '/', ' '), '-', ' '), '_', ' '), '|', ' '), '!', ' '), '?', ' '), '\"', ' '), '\\'', ' '), '“', ' '), '”', ' '), '‘', ' '), '’', ' '), '«', ' '), '»', ' '), ' '), ' ')] for hits in [[{'t': x['t'], 'n': len(x['f'])} for x in col['forms'] if (' ' + x['f'] + ' ') in (' ' + lab + ' ')]] for best in [max([h['n'] for h in hits]) if len(hits) > 0 else 0] for tgt in [([h['t'] for h in hits if h['n'] == best][0] if len(set([h['t'] for h in hits if h['n'] == best])) == 1 else '') if best > 0 else '']]"
+                },
+                {
+                  "as": "g4",
+                  "expr": "[{'label': s['label'], 'shown': s['shown'], 'symptom': s['symptom'], 'tgt': s['tgt'], 'quote': s['quote'], 'label_only': s['symptom'] == 'shows' and len(s['stk']) == 0} for s in col['g3'] if len(s['hit']) > 0 and ((s['symptom'] in ['blank', 'missing'] and len(s['stk']) == 0) or (s['symptom'] == 'shows' and (len(s['stk']) == 0 or (len(s['stk']) <= 5 and any([any([a[i:i + len(s['stk'])] == s['stk'] and (all([not regex_match(t, '[0-9]') for t in a[:i]]) and all([(' ' + f + ' ') not in (' ' + join_text(a[:i], ' ') + ' ') for f in s['others']])) for i in range(5)]) for a in s['afters']])))))]"
+                },
+                {
+                  "as": "claim_items",
+                  "expr": "col['g4']"
+                },
+                {
+                  "as": "g5",
+                  "expr": "[{'f': f, 'v': v, 'quote': c['quote']} for c in col['claim_items'] for f in [('dep_label' if (c['tgt'] == 'deposit' and c['label_only']) else ('cod' if (c['tgt'] == 'cod' and c['symptom'] == 'shows' and not c['label_only']) else ('need' if (c['tgt'] == 'need' and c['symptom'] == 'shows' and not c['label_only']) else '')))] for e in [(regex_extract(fold_text(cell_text(c['shown'])), '^[^0-9a-z-]*(.*?[0-9a-z])[^0-9a-z]*$', 1) or '')] for full in [regex_match(e, '^[^0-9-]{0,3}[0-9][0-9.,]*[ ]?(?:k|nghin|ngan|tr|trieu)?[ ]?(?:d|dong|vnd)?$')] for body in [regex_extract(e, '^[^0-9-]{0,3}([0-9][0-9.,]*)', 1)] for unit in [regex_extract(e, '[0-9.,][ ]?(k|nghin|ngan|tr|trieu)[ ]?(?:d|dong|vnd)?$', 1) or ''] for mult in [1000000 if unit in ['tr', 'trieu'] else (1000 if unit in ['k', 'nghin', 'ngan'] else 1)] for vv in [None if not full else ((num(text_replace(text_replace(body, '.', ''), ',', '')) * mult if (regex_match(body, '^[0-9]{1,3}([.,][0-9]{3})+$') and unit == '') else (num(body) * mult if regex_match(body, '^[0-9]+$') else (num(text_replace(body, ',', '.')) * mult if (regex_match(body, '^[0-9]+[.,][0-9]{1,2}$') and unit != '') else None))))] for v in [True if f == 'dep_label' else vv] if f != '' and not_null(v)]"
+                },
+                {
+                  "as": "claim_rows",
+                  "expr": "[{'f': f, 'v': [r['v'] for r in col['g5'] if r['f'] == f][0], 'basis': 'claim', 'quote': [r['quote'] for r in col['g5'] if r['f'] == f][0]} for f in ['cod', 'need', 'dep_label'] if len([r for r in col['g5'] if r['f'] == f]) > 0 and len(set([r['v'] for r in col['g5'] if r['f'] == f])) == 1]"
+                },
+                {
+                  "as": "ex",
+                  "expr": "None"
+                },
+                {
+                  "as": "ex_report",
+                  "expr": "None"
+                }
+              ],
+              "column_formats": {}
+            },
+            "inputs": {
+              "rows": [
+                {
+                  "ex": "${s00h_claim_extract.items?}",
+                  "ex_report": "${s00h_claim_extract.report?}"
+                }
+              ]
+            }
+          },
+          {
+            "id": "s00j_get_attachment",
+            "skill_ref": {
+              "skill_id": "mcp_jira_files_jira_get_attachment",
+              "version": "1.1.0"
+            },
+            "depends_on": [
+              "s00c_inputs_extract"
+            ],
+            "type": "ai_generated",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#0.7",
+            "title": "Ảnh: tải từng ảnh đọc được của ticket",
+            "params": {
+              "attachment_id": "${image.id}",
+              "max_bytes": "${s00b_media_check.rows_derived.0.image_max_bytes}",
+              "max_px": "${s00b_media_check.rows_derived.0.image_max_px}"
+            },
+            "guard": "s00c_inputs_extract.rows_derived.0.lookup and s00c_inputs_extract.rows_derived.0.has_order_code and s00b_media_check.rows_derived.0.image_count > 0",
+            "for_each": {
+              "as": "image",
+              "max_items": 10,
+              "on_item_error": "continue",
+              "over": "${s00b_media_check.rows_derived.0.image_items}"
+            }
+          },
+          {
+            "id": "s00k_image_ocr",
+            "skill_ref": {
+              "skill_id": "document_text_extract",
+              "version": "1.0.0"
+            },
+            "depends_on": [
+              "s00j_get_attachment"
+            ],
+            "type": "ai_generated",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#0.8",
+            "title": "Ảnh: đọc chữ (OCR) từng ảnh",
+            "params": {
+              "max_files": 1
+            },
+            "guard": "s00c_inputs_extract.rows_derived.0.lookup and s00c_inputs_extract.rows_derived.0.has_order_code and s00b_media_check.rows_derived.0.image_count > 0 and shot and shot.base64 and not shot.truncated",
+            "for_each": {
+              "as": "shot",
+              "max_items": 10,
+              "on_item_error": "continue",
+              "over": "${s00j_get_attachment.items}"
+            },
+            "inputs": {
+              "attachments": [
+                {
+                  "mime": "${shot.mime_type}",
+                  "ref": "${shot.base64}"
+                }
+              ]
+            }
+          },
+          {
+            "id": "s00l_image_text",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "depends_on": [
+              "s00k_image_ocr"
+            ],
+            "type": "ai_generated",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#0.9",
+            "title": "Ảnh: gom chữ OCR theo ảnh, ghi ảnh không đọc được",
+            "params": {
+              "derivations": [
+                {
+                  "as": "image_texts",
+                  "expr": "[{'file': cell_text(i['filename']), 'text': cell_text(text_replace(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', ''), '\\n', ' ') if o and 'document' in o and o['document'] and 'text' in o['document'] else ''), 'ref': cell_text(map_value('base64', s, '')), 'mime': cell_text(map_value('mime_type', s, '')) or cell_text(map_value('mime', i, ''))} for i, o, s in zip(col['images'] or [], (col['ocr'] or []) + [None] * len(col['images'] or []), (map_value('shots', col, None) or []) + [None] * len(col['images'] or []))]"
+                },
+                {
+                  "as": "refused_codes",
+                  "expr": "['invalid_arguments']"
+                },
+                {
+                  "as": "refused_idx",
+                  "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and cell_text(map_value('code', r, '')) in col['refused_codes']]"
+                },
+                {
+                  "as": "failed_idx",
+                  "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and k not in col['refused_idx']]"
+                },
+                {
+                  "as": "download_failed",
+                  "expr": "[{'file': cell_text(col['images'][k]['filename']), 'why': 'tải ảnh từ Jira lỗi' + ((' (HTTP ' + st + ')') if st != '' else '')} for k in col['failed_idx'] if k < len(col['images'] or []) for st in [regex_extract(cell_text(map_value('error', col['fetch'][k], '')), 'status:\\\\s*([0-9]{3})', 1) or '']]"
+                },
+                {
+                  "as": "ocr_failed_idx",
+                  "expr": "[k for k, r in enumerate(col['ocr_report'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and k not in col['failed_idx'] and not regex_match(cell_text(map_value('error', r, '')), '(image_no_text|image_bad)')]"
+                },
+                {
+                  "as": "ocr_failed",
+                  "expr": "[{'file': cell_text(col['images'][k]['filename']), 'why': 'đọc chữ ảnh lỗi (dịch vụ OCR' + ((': ' + rc) if rc != '' else '') + ')'} for k in col['ocr_failed_idx'] if k < len(col['images'] or []) for rc in [regex_extract(cell_text(map_value('error', col['ocr_report'][k], '')), 'ocr_service_failed:([a-z_]+)', 1) or '']]"
+                },
+                {
+                  "as": "fetch_failed",
+                  "expr": "col['download_failed'] + col['ocr_failed']"
+                },
+                {
+                  "as": "read_items",
+                  "expr": "[t for t in col['image_texts'] if t['text'] != '']"
+                },
+                {
+                  "as": "ocr_unread",
+                  "expr": "[{'file': t['file'], 'why': 'không đọc được chữ trên ảnh (ảnh mờ hoặc không có chữ)'} for k, t in enumerate(col['image_texts']) if t['text'] == '' and k not in col['failed_idx'] and k not in col['ocr_failed_idx']]"
+                },
+                {
+                  "as": "read_count",
+                  "expr": "len(col['read_items'])"
+                },
+                {
+                  "as": "fetch",
+                  "expr": "None"
+                },
+                {
+                  "as": "ocr",
+                  "expr": "None"
+                },
+                {
+                  "as": "ocr_report",
+                  "expr": "None"
+                },
+                {
+                  "as": "shots",
+                  "expr": "None"
+                }
+              ],
+              "column_formats": {}
+            },
+            "guard": "s00c_inputs_extract.rows_derived.0.lookup and s00c_inputs_extract.rows_derived.0.has_order_code and s00b_media_check.rows_derived.0.image_count > 0",
+            "inputs": {
+              "rows": [
+                {
+                  "fetch": "${s00j_get_attachment.report?}",
+                  "images": "${s00b_media_check.rows_derived.0.image_items}",
+                  "ocr": "${s00k_image_ocr.items?}",
+                  "ocr_report": "${s00k_image_ocr.report?}",
+                  "shots": "${s00j_get_attachment.items?}"
+                }
+              ]
+            }
+          },
+          {
+            "id": "s00m_image_fields",
+            "skill_ref": {
+              "skill_id": "document_image_extract",
+              "version": "1.2.0"
+            },
+            "depends_on": [
+              "s00l_image_text"
+            ],
+            "type": "ai_generated",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#0.10",
+            "title": "Ảnh: đọc số tiền và nhãn trên màn hình thanh toán (vision tự host, đối chiếu chữ OCR)",
+            "params": {
+              "fields": [
+                {
+                  "name": "screen_type",
+                  "type": "enum",
+                  "options": [
+                    "checkout",
+                    "other"
+                  ],
+                  "instruction": "checkout = màn hình thanh toán hoặc xác nhận đơn hàng trên Web / App FPT Shop (có các dòng tiền như «Thanh toán khi nhận hàng», «Cần thanh toán», «Tổng tiền»). other = ảnh khác. Không chắc thì để trống."
+                },
+                {
+                  "name": "cod_value",
+                  "type": "string",
+                  "instruction": "Số tiền in cạnh nhãn «Thanh toán khi nhận hàng» (hoặc «COD») trên màn hình, chép đúng như trên ảnh kể cả đơn vị (ví dụ 882.000đ). Nhãn không có trên màn, không có số cạnh nhãn, hoặc mờ không đọc chắc thì để trống."
+                },
+                {
+                  "name": "need_value",
+                  "type": "string",
+                  "instruction": "Số tiền in cạnh nhãn «Cần thanh toán» trên màn hình, chép đúng như trên ảnh kể cả đơn vị (ví dụ 882.000đ). Nhãn không có trên màn, không có số cạnh nhãn, hoặc mờ không đọc chắc thì để trống."
+                },
+                {
+                  "name": "dep_label_seen",
+                  "type": "enum",
+                  "options": [
+                    "yes",
+                    "no"
+                  ],
+                  "instruction": "yes = màn hình CÓ hiện nhãn «Số tiền cần đặt cọc»; no = màn hình không hiện nhãn đó. Không chắc thì để trống."
+                }
+              ]
+            },
+            "guard": "s00c_inputs_extract.rows_derived.0.lookup and s00c_inputs_extract.rows_derived.0.has_order_code and s00b_media_check.rows_derived.0.image_count > 0 and (s00l_image_text.rows_derived.0.read_count or 0) > 0",
+            "for_each": {
+              "as": "img",
+              "max_items": 10,
+              "on_item_error": "continue",
+              "over": "${s00l_image_text.rows_derived.0.read_items}"
+            },
+            "inputs": {
+              "cross_text": "${img.text}",
+              "image": {
+                "mime": "${img.mime}",
+                "ref": "${img.ref}"
+              }
+            }
+          },
+          {
+            "id": "s00n_image_read",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "depends_on": [
+              "s00m_image_fields"
+            ],
+            "type": "ai_generated",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#0.11",
+            "title": "Ảnh: đọc kép nhãn↔số với chữ OCR rồi chuẩn hoá số tiền",
+            "params": {
+              "derivations": [
+                {
+                  "as": "fields_read",
+                  "expr": "[{'file': cell_text(map_value('file', r, '')), 'text': cell_text(map_value('text', r, '')), 'd': map_value('data', e, {}) or {}, 'ok': 1 if x else 0} for r, x in zip(col['read'] or [], (col['ex'] or []) + [None] * len(col['read'] or [])) for e in [map_value('extraction', x, {}) or {}]]"
+                },
+                {
+                  "as": "vision_failed",
+                  "expr": "[{'file': cell_text(map_value('file', r, '')), 'why': 'đọc trên ảnh lỗi (dịch vụ vision)'} for r, rp in zip(col['read'] or [], (col['ex_report'] or []) + [None] * len(col['read'] or [])) if rp and cell_text(map_value('status', rp, '')) == 'failed']"
+                },
+                {
+                  "as": "pics",
+                  "expr": "[{'file': f['file'], 'kind': cell_text(map_value('screen_type', f['d'], '')), 'ocr': join_text(split_text(fold_text(f['text']), ' '), ' '), 'ocr_clean': join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(f['text'])), '\\n', ' '), '\\t', ' '), '&', ' '), ',', ' '), '.', ' '), ';', ' '), ':', ' '), '(', ' '), ')', ' '), '[', ' '), ']', ' '), '/', ' '), '-', ' '), '_', ' '), '|', ' '), '!', ' '), '?', ' '), '\"', ' '), '\\'', ' '), '“', ' '), '”', ' '), '‘', ' '), '’', ' '), '«', ' '), '»', ' '), ' '), ' '), 'cod_value': cell_text(map_value('cod_value', f['d'], '')), 'need_value': cell_text(map_value('need_value', f['d'], '')), 'dep_seen': cell_text(map_value('dep_label_seen', f['d'], ''))} for f in col['fields_read'] if f['ok'] == 1]"
+                },
+                {
+                  "as": "pic_vals",
+                  "expr": "[{'file': p['file'], 'kind': p['kind'], 'cod': vc if (p['kind'] == 'checkout' and tc != '' and tc in ac) else None, 'need': vn if (p['kind'] == 'checkout' and tn != '' and tn in an) else None, 'dep': p['kind'] == 'checkout' and p['dep_seen'] == 'yes' and (' so tien can dat coc ' in (' ' + p['ocr_clean'] + ' '))} for p in col['pics'] for tc in [(regex_extract(fold_text(cell_text(p['cod_value'])), '^[^0-9a-z-]*(.*?[0-9a-z])[^0-9a-z]*$', 1) or '')] for tn in [(regex_extract(fold_text(cell_text(p['need_value'])), '^[^0-9a-z-]*(.*?[0-9a-z])[^0-9a-z]*$', 1) or '')] for ac in [[x for t in split_text((split_text('x ' + p['ocr'] + ' ', 'thanh toan khi nhan hang') + ['', ''])[1], ' ')[:6] for x in [regex_extract(t, '^[^0-9a-z-]*(.*?[0-9a-z])[^0-9a-z]*$', 1) or ''] if x != '']] for an in [[x for t in split_text((split_text('x ' + p['ocr'] + ' ', 'can thanh toan') + ['', ''])[1], ' ')[:6] for x in [regex_extract(t, '^[^0-9a-z-]*(.*?[0-9a-z])[^0-9a-z]*$', 1) or ''] if x != '']] for e in [(regex_extract(fold_text(cell_text(p['cod_value'])), '^[^0-9a-z-]*(.*?[0-9a-z])[^0-9a-z]*$', 1) or '')] for full in [regex_match(e, '^[^0-9-]{0,3}[0-9][0-9.,]*[ ]?(?:k|nghin|ngan|tr|trieu)?[ ]?(?:d|dong|vnd)?$')] for body in [regex_extract(e, '^[^0-9-]{0,3}([0-9][0-9.,]*)', 1)] for unit in [regex_extract(e, '[0-9.,][ ]?(k|nghin|ngan|tr|trieu)[ ]?(?:d|dong|vnd)?$', 1) or ''] for mult in [1000000 if unit in ['tr', 'trieu'] else (1000 if unit in ['k', 'nghin', 'ngan'] else 1)] for vv in [None if not full else ((num(text_replace(text_replace(body, '.', ''), ',', '')) * mult if (regex_match(body, '^[0-9]{1,3}([.,][0-9]{3})+$') and unit == '') else (num(body) * mult if regex_match(body, '^[0-9]+$') else (num(text_replace(body, ',', '.')) * mult if (regex_match(body, '^[0-9]+[.,][0-9]{1,2}$') and unit != '') else None))))] for vc in [vv] for e in [(regex_extract(fold_text(cell_text(p['need_value'])), '^[^0-9a-z-]*(.*?[0-9a-z])[^0-9a-z]*$', 1) or '')] for full in [regex_match(e, '^[^0-9-]{0,3}[0-9][0-9.,]*[ ]?(?:k|nghin|ngan|tr|trieu)?[ ]?(?:d|dong|vnd)?$')] for body in [regex_extract(e, '^[^0-9-]{0,3}([0-9][0-9.,]*)', 1)] for unit in [regex_extract(e, '[0-9.,][ ]?(k|nghin|ngan|tr|trieu)[ ]?(?:d|dong|vnd)?$', 1) or ''] for mult in [1000000 if unit in ['tr', 'trieu'] else (1000 if unit in ['k', 'nghin', 'ngan'] else 1)] for vv in [None if not full else ((num(text_replace(text_replace(body, '.', ''), ',', '')) * mult if (regex_match(body, '^[0-9]{1,3}([.,][0-9]{3})+$') and unit == '') else (num(body) * mult if regex_match(body, '^[0-9]+$') else (num(text_replace(body, ',', '.')) * mult if (regex_match(body, '^[0-9]+[.,][0-9]{1,2}$') and unit != '') else None))))] for vn in [vv]]"
+                },
+                {
+                  "as": "image_rows",
+                  "expr": "[{'f': f, 'v': [x[f] for x in col['pic_vals'] if not_null(x[f])][0], 'basis': 'image', 'quote': ''} for f in ['cod', 'need'] if len([x for x in col['pic_vals'] if not_null(x[f])]) > 0 and len(set([x[f] for x in col['pic_vals'] if not_null(x[f])])) == 1] + ([{'f': 'dep_label', 'v': True, 'basis': 'image', 'quote': ''}] if any([x['dep'] for x in col['pic_vals']]) else [])"
+                },
+                {
+                  "as": "image_errors",
+                  "expr": "(col['fetch_failed'] or []) + col['vision_failed']"
+                },
+                {
+                  "as": "ex",
+                  "expr": "None"
+                },
+                {
+                  "as": "ex_report",
+                  "expr": "None"
+                },
+                {
+                  "as": "read",
+                  "expr": "None"
+                },
+                {
+                  "as": "ocr_unread",
+                  "expr": "None"
+                },
+                {
+                  "as": "not_read",
+                  "expr": "None"
+                },
+                {
+                  "as": "fetch_failed",
+                  "expr": "None"
+                }
+              ],
+              "column_formats": {}
+            },
+            "guard": "s00c_inputs_extract.rows_derived.0.lookup and s00c_inputs_extract.rows_derived.0.has_order_code and s00b_media_check.rows_derived.0.image_count > 0",
+            "inputs": {
+              "rows": [
+                {
+                  "ex": "${s00m_image_fields.items?}",
+                  "ex_report": "${s00m_image_fields.report?}",
+                  "fetch_failed": "${s00l_image_text.rows_derived.0.fetch_failed?}",
+                  "not_read": "${s00b_media_check.rows_derived.0.image_not_read}",
+                  "ocr_unread": "${s00l_image_text.rows_derived.0.ocr_unread?}",
+                  "read": "${s00l_image_text.rows_derived.0.read_items?}"
                 }
               ]
             }
@@ -2909,6 +3618,8 @@
               "s06b_get_promotion_rules_by_code",
               "s07a_get_order",
               "s07b_get_payment",
+              "s00i_claims",
+              "s00n_image_read",
               "ib_reconcile_summary"
             ],
             "id": "s07c_facts",
@@ -2929,7 +3640,7 @@
                 },
                 {
                   "as": "fails",
-                  "expr": "[[n, r[0], (i or [None])[0]] for n, r, i in [['tra mã SKU sản phẩm trên Web/App FPTShop', col['r_sku'], col['i_sku']], ['đọc trang sản phẩm trên Web/App FPTShop', col['r_variant'], col['i_variant']], ['đọc khuyến mãi hiển thị trên Web/App FPTShop', col['r_web'], col['i_web']], ['đọc cấu hình CTKM trên Portal Promotion', col['r_promo'], col['i_promo']], ['đọc quy tắc CTKM trên Portal Promotion', col['r_rules'], col['i_rules']], ['đọc đơn hàng trên RSA ICT', col['r_order'], col['i_order']], ['đọc giao dịch cổng thanh toán', col['r_pay'], col['i_pay']]] if r and r[0] and (cell_text(map_value('status', r[0], '')) in ['failed', 'degraded'] or cell_text(map_value('tool_error', (i or [None])[0], '')) != '')]"
+                  "expr": "[[n, r[0], (i or [None])[0]] for n, r, i in [['tra mã SKU sản phẩm trên Web/App FPTShop', col['r_sku'], col['i_sku']], ['đọc trang sản phẩm trên Web/App FPTShop', col['r_variant'], col['i_variant']], ['đọc khuyến mãi hiển thị trên Web/App FPTShop', col['r_web'], col['i_web']], ['đọc cấu hình CTKM trên Portal Promotion', col['r_promo'], col['i_promo']], ['đọc quy tắc CTKM trên Portal Promotion', col['r_rules'], col['i_rules']], ['đọc đơn hàng trên RSA ICT', col['r_order'], col['i_order']], ['đọc giao dịch cổng thanh toán', col['r_pay'], col['i_pay']], ['đọc lời báo trong ticket', col['r_claim'], col['i_claim']]] + [['đọc ảnh bằng chứng trong ticket', [{'status': 'failed', 'reason': cell_text(map_value('why', e, ''))}], [None]] for e in (col['image_errors'] or [])] if r and r[0] and (cell_text(map_value('status', r[0], '')) in ['failed', 'degraded'] or cell_text(map_value('tool_error', (i or [None])[0], '')) != '')]"
                 },
                 {
                   "as": "error_lines",
@@ -3108,6 +3819,86 @@
                   "expr": "('Đơn ' + cell_text(col['order_code']) + ((' trạng thái ' + cell_text(col['order_status_name'])) if cell_text(col['order_status_name']) != '' else '') + '.' + ((' Số tiền không khớp giữa cổng thanh toán và hệ thống đơn hàng — ' + join_text(col['mismatch_lines'], ' ')) if col['amount_mismatch'] else ((' Đã đối chiếu ' + cell_text(col['n_checked']) + ' mã thanh toán giữa cổng thanh toán và hệ thống đơn hàng: số tiền khớp.') if col['amount_checked_ok'] else ((' Chưa đối chiếu được số tiền thanh toán với hệ thống đơn hàng: ' + col['unverified_text'] + '.') if col['payment_unverified'] else (' Trạng thái đơn báo lỗi thanh toán.' if col['payment_error_found'] else ''))))) if (col['order_only'] and not col['order_missing']) else ((('Sản phẩm' + ((' SKU ' + cell_text(col['target_sku'])) if cell_text(col['target_sku']) != '' else '') + ' có trên Web/App FPTShop.') if (col['has_product'] and col['product_found']) else ('Ticket không nêu sản phẩm.' if not col['has_product'] else 'Không tìm thấy sản phẩm theo link / mã SKU của ticket.')) + (((' CTKM ' + cell_text(col['target_promo']) + (' chưa tra được trên Portal Promotion.' if col['promo_read_failed'] else ' không có trên Portal Promotion.')) if not col['promo_found'] else (' CTKM ' + cell_text(col['target_promo']) + ' có trên Portal Promotion' + (', đang hiển thị trên Web/App' if col['promo_loaded_on_web'] else (', không hiển thị trên Web/App' + ((' cho SKU ' + cell_text(col['target_sku'])) if cell_text(col['target_sku']) != '' else ''))) + '.' + ((' CTKM hết hiệu lực từ ' + col['to_vn'] + ' (ngày đối chiếu ' + col['as_of_day'] + ').') if col['promo_expired'] else '') + ((' CTKM bắt đầu từ ' + col['from_vn'] + '.') if col['promo_not_started'] else '') + ((' SKU ' + cell_text(col['target_sku']) + ' nằm trong danh sách loại trừ của CTKM.') if col['sku_excluded'] else '') + ((' CTKM còn hiệu lực (' + col['from_vn'] + ' – ' + col['to_vn'] + ').') if (col['dates_known'] and col['promo_condition_ok']) else '') + (' Chưa đối chiếu được thời gian hiệu lực (Portal Promotion không trả ngày bắt đầu / kết thúc).' if not col['dates_known'] else '') + (' Chưa đối chiếu được SKU hiển thị (Web/App không trả mã SKU).' if col['sku_unchecked'] else '') + ' Chưa đối chiếu (cần thông tin đơn hàng): kênh, khung giờ, sản phẩm áp dụng, điều kiện thanh toán / trả góp, CTKM loại trừ, điều kiện đầu ra.')) if col['has_promo'] else ' Ticket không nêu mã CTKM.') + ((' Đơn ' + cell_text(col['order_code']) + ' trạng thái ' + (cell_text(col['order_status_name']) or cell_text(col['order_status'])) + '.') if (col['has_order_code'] and not col['order_missing']) else '') + ((' Giao dịch ' + cell_text(col['txn_code']) + ' trạng thái ' + cell_text(col['payment_status']) + '.') if (col['has_txn_code'] and not col['txn_missing']) else '') + (' Chưa đối chiếu được trạng thái thanh toán.' if col['payment_unchecked'] else '') + ((' Số tiền thanh toán không khớp giữa cổng thanh toán và hệ thống đơn hàng — ' + join_text(col['mismatch_lines'], ' ')) if (col['amount_mismatch'] and not col['order_only']) else ''))"
                 },
                 {
+                  "as": "o0",
+                  "expr": "(col['i_order'] or [None])[0]"
+                },
+                {
+                  "as": "tb",
+                  "expr": "num(map_value('totalBill', col['o0'], 0))"
+                },
+                {
+                  "as": "cod_flag",
+                  "expr": "'yes' if fold_text(cell_text(map_value('isCOD', col['o0']))) in ['y', 'yes', 'true', '1'] else ('no' if fold_text(cell_text(map_value('isCOD', col['o0']))) in ['n', 'no', 'false', '0'] else 'unknown')"
+                },
+                {
+                  "as": "ot",
+                  "expr": "fold_text(cell_text(map_value('orderType', col['o0'])))"
+                },
+                {
+                  "as": "deposit_state",
+                  "expr": "'deposit' if regex_match(col['ot'], '^(5|10)$|dat coc|dat truoc') else ('unknown' if (col['ot'] == '' or is_null(map_value('totalCustomerDeposit', col['o0']))) else ('partial' if (num(map_value('totalCustomerDeposit', col['o0'])) > 0 and num(map_value('totalCustomerDeposit', col['o0'])) < col['tb']) else 'none'))"
+                },
+                {
+                  "as": "oms_ok",
+                  "expr": "len(map_value('omsPayments', col['o0']) or []) > 0 and all([not_null(map_value('total', p)) for p in (map_value('omsPayments', col['o0']) or [])]) and sum([num(map_value('total', p)) for p in (map_value('omsPayments', col['o0']) or [])]) == col['tb']"
+                },
+                {
+                  "as": "exp_cod",
+                  "expr": "None if col['deposit_state'] != 'none' else ((num(map_value('amountCOD', col['o0'])) if not_null(map_value('amountCOD', col['o0'])) else None) if col['cod_flag'] == 'yes' else ((0 if (is_null(map_value('amountCOD', col['o0'])) or num(map_value('amountCOD', col['o0'])) == 0) else None) if col['cod_flag'] == 'no' else (0 if col['oms_ok'] else None)))"
+                },
+                {
+                  "as": "exp_dep_label",
+                  "expr": "True if col['deposit_state'] == 'deposit' else (False if col['deposit_state'] == 'none' else None)"
+                },
+                {
+                  "as": "voucher",
+                  "expr": "any([num(map_value('totalVoucher', p, 0)) > 0 for p in (map_value('payments', col['o0']) or [])])"
+                },
+                {
+                  "as": "exp_need",
+                  "expr": "None if col['voucher'] else [col['tb'], num(map_value('total', col['o0'], col['tb']))]"
+                },
+                {
+                  "as": "sys_by",
+                  "expr": "{'cod': col['exp_cod'], 'dep_label': col['exp_dep_label'], 'need': col['exp_need']}"
+                },
+                {
+                  "as": "shown_rows",
+                  "expr": "[r for r in (col['image_rows'] or [])] + [r for r in (col['claim_rows'] or []) if r['f'] not in [x['f'] for x in (col['image_rows'] or [])]]"
+                },
+                {
+                  "as": "display_rows",
+                  "expr": "[{'f': r['f'], 'v': r['v'], 'basis': r['basis'], 'sys': sy, 'verdict': ('unchecked' if (is_null(sy) or is_null(r['v'])) else ('web_wrong' if ((r['v'] not in sy) if r['f'] == 'need' else (r['v'] != sy)) else 'ok'))} for r in (col['shown_rows'] or []) for sy in [map_value(r['f'], col['sys_by'])]]"
+                },
+                {
+                  "as": "display_mismatch",
+                  "expr": "bool(len([r for r in col['display_rows'] if r['verdict'] == 'web_wrong']) > 0)"
+                },
+                {
+                  "as": "display_lines",
+                  "expr": "[('Ảnh Requester gửi cho thấy ' if r['basis'] == 'image' else 'Theo lời báo của Requester, ') + ((('ô «Thanh toán khi nhận hàng» có hiện số tiền, trong khi dữ liệu hệ thống cho thấy ' if r['basis'] == 'image' else ('màn hình hiện «Thanh toán khi nhận hàng ' + (join_text([s[max(0, len(s) - 3 * (k + 1)):len(s) - 3 * k] for s in [cell_text(int(r['v']))] for k in range((len(s) + 2) // 3 - 1, -1, -1)], '.') + 'đ') + '», trong khi dữ liệu hệ thống cho thấy ')) + ('đơn không thu hộ' + (' (tổng các khoản đã ghi nhận ở hệ thống đơn hàng bằng tổng tiền đơn)' if col['cod_flag'] == 'unknown' else '') if r['sys'] == 0 else ('số tiền thu hộ là ' + (join_text([s[max(0, len(s) - 3 * (k + 1)):len(s) - 3 * k] for s in [cell_text(int(r['sys']))] for k in range((len(s) + 2) // 3 - 1, -1, -1)], '.') + 'đ')))) if r['f'] == 'cod' else (('màn hình hiện nhãn «Số tiền cần đặt cọc», trong khi đơn này không phải đơn đặt cọc') if r['f'] == 'dep_label' else (('ô «Cần thanh toán» hiện số tiền khác, trong khi dữ liệu hệ thống ghi ' + (join_text([s[max(0, len(s) - 3 * (k + 1)):len(s) - 3 * k] for s in [cell_text(int(col['tb']))] for k in range((len(s) + 2) // 3 - 1, -1, -1)], '.') + 'đ')) if r['basis'] == 'image' else ('màn hình hiện «Cần thanh toán ' + (join_text([s[max(0, len(s) - 3 * (k + 1)):len(s) - 3 * k] for s in [cell_text(int(r['v']))] for k in range((len(s) + 2) // 3 - 1, -1, -1)], '.') + 'đ') + '», trong khi dữ liệu hệ thống ghi ' + (join_text([s[max(0, len(s) - 3 * (k + 1)):len(s) - 3 * k] for s in [cell_text(int(col['tb']))] for k in range((len(s) + 2) // 3 - 1, -1, -1)], '.') + 'đ'))))) + '.' for r in col['display_rows'] if r['verdict'] == 'web_wrong']"
+                },
+                {
+                  "as": "display_has_image",
+                  "expr": "len([r for r in col['display_rows'] if r['verdict'] == 'web_wrong' and r['basis'] == 'image']) > 0"
+                },
+                {
+                  "as": "display_claim_only",
+                  "expr": "len(col['display_lines']) > 0 and all([r['basis'] == 'claim' for r in col['display_rows'] if r['verdict'] == 'web_wrong'])"
+                },
+                {
+                  "as": "display_label",
+                  "expr": "'Màn hình Web/App hiển thị khác dữ liệu hệ thống' if col['display_mismatch'] else ''"
+                },
+                {
+                  "as": "display_detail",
+                  "expr": "(join_text(col['display_lines'], ' ') + (' Chưa xác nhận bằng ảnh (ảnh không đọc chắc hoặc không có).' if col['display_claim_only'] else '') ) if col['display_mismatch'] else ''"
+                },
+                {
+                  "as": "claim_read_failed",
+                  "expr": "bool(col['r_claim'] and col['r_claim'][0] and (cell_text(map_value('status', col['r_claim'][0], '')) == 'failed' or cell_text(map_value('tool_error', (col['i_claim'] or [None])[0], '')) != ''))"
+                },
+                {
                   "as": "r_sku",
                   "expr": "None"
                 },
@@ -3198,6 +3989,22 @@
                 {
                   "as": "recon_rows",
                   "expr": "None"
+                },
+                {
+                  "as": "claim_rows",
+                  "expr": "None"
+                },
+                {
+                  "as": "image_rows",
+                  "expr": "None"
+                },
+                {
+                  "as": "r_claim",
+                  "expr": "None"
+                },
+                {
+                  "as": "i_claim",
+                  "expr": "None"
                 }
               ]
             },
@@ -3263,7 +4070,12 @@
                   "web_promo_item": "${s05_get_product_promotions.items.0.itemCode?}",
                   "recon_summary": "${ib_reconcile_summary.summary?}",
                   "recon_rows": "${ib_reconcile_state.rows_derived?}",
-                  "order_status_name": "${s07a_get_order.items.0.orderStatusName?}"
+                  "order_status_name": "${s07a_get_order.items.0.orderStatusName?}",
+                  "claim_rows": "${s00i_claims.rows_derived.0.claim_rows?}",
+                  "image_rows": "${s00n_image_read.rows_derived.0.image_rows?}",
+                  "r_claim": "${s00h_claim_extract.report?}",
+                  "i_claim": "${s00h_claim_extract.items?}",
+                  "image_errors": "${s00n_image_read.rows_derived.0.image_errors?}"
                 }
               ]
             }
@@ -3386,6 +4198,11 @@
                       "column": "payment_unverified",
                       "op": "==",
                       "value": true
+                    },
+                    {
+                      "column": "display_mismatch",
+                      "op": "==",
+                      "value": false
                     }
                   ],
                   "id": "lookup_error",
@@ -3551,6 +4368,16 @@
                       "column": "payment_unverified",
                       "op": "==",
                       "value": false
+                    },
+                    {
+                      "column": "display_mismatch",
+                      "op": "==",
+                      "value": false
+                    },
+                    {
+                      "column": "claim_read_failed",
+                      "op": "==",
+                      "value": false
                     }
                   ],
                   "id": "config_ok",
@@ -3593,10 +4420,193 @@
                       "column": "promo_condition_ok",
                       "op": "==",
                       "value": true
+                    },
+                    {
+                      "column": "display_mismatch",
+                      "op": "==",
+                      "value": false
+                    },
+                    {
+                      "column": "claim_read_failed",
+                      "op": "==",
+                      "value": false
                     }
                   ],
                   "id": "config_ok",
                   "reason": "Bước 4.1.3: KM hiển thị trên Web/App và cấu hình Promotion hợp lệ, không thấy lỗi thanh toán → Bước 8: phản hồi Requester",
+                  "severity": "info"
+                },
+                {
+                  "id": "web_display_mismatch",
+                  "conditions": [
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "checked"
+                    },
+                    {
+                      "column": "positive_payment_error",
+                      "op": "==",
+                      "value": false
+                    },
+                    {
+                      "column": "input_missing",
+                      "op": "==",
+                      "value": false
+                    },
+                    {
+                      "column": "has_promo",
+                      "op": "==",
+                      "value": false
+                    },
+                    {
+                      "column": "display_mismatch",
+                      "op": "==",
+                      "value": true
+                    }
+                  ],
+                  "reason": "Web/App hiển thị khác dữ liệu hệ thống (lời báo của Requester hoặc ảnh Requester gửi) → chuyển WF-W1-02 (Epic, PL ICT2.1) giao đội dự án kiểm tra hiển thị",
+                  "severity": "info"
+                },
+                {
+                  "id": "web_display_mismatch",
+                  "conditions": [
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "checked"
+                    },
+                    {
+                      "column": "positive_payment_error",
+                      "op": "==",
+                      "value": false
+                    },
+                    {
+                      "column": "input_missing",
+                      "op": "==",
+                      "value": false
+                    },
+                    {
+                      "column": "has_promo",
+                      "op": "==",
+                      "value": true
+                    },
+                    {
+                      "column": "promo_found",
+                      "op": "==",
+                      "value": true
+                    },
+                    {
+                      "column": "promo_loaded_on_web",
+                      "op": "==",
+                      "value": true
+                    },
+                    {
+                      "column": "promo_condition_ok",
+                      "op": "==",
+                      "value": true
+                    },
+                    {
+                      "column": "display_mismatch",
+                      "op": "==",
+                      "value": true
+                    }
+                  ],
+                  "reason": "Web/App hiển thị khác dữ liệu hệ thống (lời báo của Requester hoặc ảnh Requester gửi) → chuyển WF-W1-02 (Epic, PL ICT2.1) giao đội dự án kiểm tra hiển thị",
+                  "severity": "info"
+                },
+                {
+                  "id": "lookup_error",
+                  "conditions": [
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "checked"
+                    },
+                    {
+                      "column": "positive_payment_error",
+                      "op": "==",
+                      "value": false
+                    },
+                    {
+                      "column": "input_missing",
+                      "op": "==",
+                      "value": false
+                    },
+                    {
+                      "column": "has_promo",
+                      "op": "==",
+                      "value": false
+                    },
+                    {
+                      "column": "payment_unverified",
+                      "op": "==",
+                      "value": false
+                    },
+                    {
+                      "column": "claim_read_failed",
+                      "op": "==",
+                      "value": true
+                    },
+                    {
+                      "column": "display_mismatch",
+                      "op": "==",
+                      "value": false
+                    }
+                  ],
+                  "reason": "Chưa đọc được lời báo trong ticket nên chưa kết luận lệch hiển thị; chuyển WF-W1-02 (Epic) → WF-W1-04 để Monitor kiểm tra rồi chạy lại",
+                  "severity": "info"
+                },
+                {
+                  "id": "lookup_error",
+                  "conditions": [
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "checked"
+                    },
+                    {
+                      "column": "positive_payment_error",
+                      "op": "==",
+                      "value": false
+                    },
+                    {
+                      "column": "input_missing",
+                      "op": "==",
+                      "value": false
+                    },
+                    {
+                      "column": "has_promo",
+                      "op": "==",
+                      "value": true
+                    },
+                    {
+                      "column": "promo_found",
+                      "op": "==",
+                      "value": true
+                    },
+                    {
+                      "column": "promo_loaded_on_web",
+                      "op": "==",
+                      "value": true
+                    },
+                    {
+                      "column": "promo_condition_ok",
+                      "op": "==",
+                      "value": true
+                    },
+                    {
+                      "column": "claim_read_failed",
+                      "op": "==",
+                      "value": true
+                    },
+                    {
+                      "column": "display_mismatch",
+                      "op": "==",
+                      "value": false
+                    }
+                  ],
+                  "reason": "Chưa đọc được lời báo trong ticket nên chưa kết luận lệch hiển thị; chuyển WF-W1-02 (Epic) → WF-W1-04 để Monitor kiểm tra rồi chạy lại",
                   "severity": "info"
                 }
               ]
@@ -3618,14 +4628,95 @@
                   "promo_loaded_on_web": "${s07c_facts.rows_derived.0.promo_loaded_on_web}",
                   "state": "${s07c_facts.rows_derived.0.state}",
                   "positive_payment_error": "${s07c_facts.rows_derived.0.positive_payment_error}",
-                  "payment_unverified": "${s07c_facts.rows_derived.0.payment_unverified}"
+                  "payment_unverified": "${s07c_facts.rows_derived.0.payment_unverified}",
+                  "display_mismatch": "${s07c_facts.rows_derived.0.display_mismatch}",
+                  "claim_read_failed": "${s07c_facts.rows_derived.0.claim_read_failed}"
                 }
               ]
             }
           },
           {
+            "id": "s08b0_view",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
             "depends_on": [
               "s08a_detect"
+            ],
+            "type": "ai_generated",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#8.2b",
+            "title": "Kết luận hiển thị và bảng dòng lệch cho ảnh bằng chứng",
+            "params": {
+              "derivations": [
+                {
+                  "as": "is_display",
+                  "expr": "col['check_id'] == 'web_display_mismatch'"
+                },
+                {
+                  "as": "view_label",
+                  "expr": "cell_text(col['display_label']) if col['is_display'] else cell_text(col['status_label'])"
+                },
+                {
+                  "as": "view_detail",
+                  "expr": "cell_text(col['display_detail']) if col['is_display'] else cell_text(col['detail'])"
+                },
+                {
+                  "as": "view_rows",
+                  "expr": "[{'check_item': 'Hiển thị Web/App' if col['is_display'] else cell_text(col['check_item']), 'status_label': col['view_label'], 'detail': col['view_detail']}] + ([{'check_item': 'Ô «' + ('Thanh toán khi nhận hàng' if r['f'] == 'cod' else ('Số tiền cần đặt cọc' if r['f'] == 'dep_label' else 'Cần thanh toán')) + '»', 'status_label': 'Lệch dữ liệu hệ thống', 'detail': ('Màn hình hiện nhãn, đơn không phải đơn đặt cọc' if r['f'] == 'dep_label' else ('Màn hình hiện ' + (join_text([s[max(0, len(s) - 3 * (k + 1)):len(s) - 3 * k] for s in [cell_text(int(r['v']))] for k in range((len(s) + 2) // 3 - 1, -1, -1)], '.') + 'đ') + '; hệ thống: ' + (('đơn không thu hộ' if r['sys'] == 0 else (join_text([s[max(0, len(s) - 3 * (k + 1)):len(s) - 3 * k] for s in [cell_text(int(r['sys']))] for k in range((len(s) + 2) // 3 - 1, -1, -1)], '.') + 'đ')) if r['f'] == 'cod' else (join_text([s[max(0, len(s) - 3 * (k + 1)):len(s) - 3 * k] for s in [cell_text(int(col['tb']))] for k in range((len(s) + 2) // 3 - 1, -1, -1)], '.') + 'đ')))) + '; nguồn: ' + ('ảnh Requester gửi' if r['basis'] == 'image' else 'lời báo của Requester')} for r in (col['display_rows'] or []) if r['verdict'] == 'web_wrong'] if col['display_mismatch'] else [])"
+                },
+                {
+                  "as": "display_rows",
+                  "expr": "None"
+                }
+              ],
+              "column_formats": {}
+            },
+            "guard": "s07c_facts.rows_derived.0.state == 'checked' or s07c_facts.rows_derived.0.positive_payment_error",
+            "inputs": {
+              "rows": [
+                {
+                  "amounts_text": "${s07c_facts.rows_derived.0.amounts_text?}",
+                  "check_id": "${s08a_detect.decisions.0.check_id}",
+                  "check_item": "${s07c_facts.rows_derived.0.check_item}",
+                  "detail": "${s07c_facts.rows_derived.0.detail?}",
+                  "display_detail": "${s07c_facts.rows_derived.0.display_detail?}",
+                  "display_label": "${s07c_facts.rows_derived.0.display_label?}",
+                  "display_mismatch": "${s07c_facts.rows_derived.0.display_mismatch}",
+                  "display_rows": "${s07c_facts.rows_derived.0.display_rows?}",
+                  "order_code": "${s07c_facts.rows_derived.0.order_code?}",
+                  "status_label": "${s07c_facts.rows_derived.0.status_label?}",
+                  "target_promo": "${s07c_facts.rows_derived.0.target_promo?}",
+                  "target_sku": "${s07c_facts.rows_derived.0.target_sku?}",
+                  "tb": "${s07c_facts.rows_derived.0.tb?}"
+                }
+              ]
+            }
+          },
+          {
+            "id": "s08b1_display_rows",
+            "skill_ref": {
+              "skill_id": "table_unnest",
+              "version": "1.0.0"
+            },
+            "depends_on": [
+              "s08b0_view"
+            ],
+            "type": "ai_generated",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#8.2c",
+            "title": "Bảng dòng hiển thị trong ảnh bằng chứng",
+            "params": {
+              "column": "view_rows",
+              "carry": []
+            },
+            "guard": "s07c_facts.rows_derived.0.state == 'checked' or s07c_facts.rows_derived.0.positive_payment_error",
+            "inputs": {
+              "rows": "${s08b0_view.rows_derived}"
+            }
+          },
+          {
+            "depends_on": [
+              "s08b1_display_rows"
             ],
             "id": "s08b_result",
             "params": {
@@ -3653,7 +4744,7 @@
             "type": "ai_generated",
             "guard": "s07c_facts.rows_derived.0.state == 'checked' or s07c_facts.rows_derived.0.positive_payment_error",
             "inputs": {
-              "rows": "${s07c_facts.rows_derived}"
+              "rows": "${s08b1_display_rows.rows_unnested}"
             }
           },
           {
@@ -3677,7 +4768,7 @@
                   "label": "CTKM"
                 },
                 {
-                  "from": "status_label",
+                  "from": "view_label",
                   "label": "Kết luận"
                 },
                 {
@@ -3700,7 +4791,7 @@
             "guard": "s07c_facts.rows_derived.0.state == 'checked' or s07c_facts.rows_derived.0.positive_payment_error",
             "inputs": {
               "filename": "inc-02-1-evidence-${run_id}.png",
-              "header": "${s07c_facts.rows_derived}",
+              "header": "${s08b0_view.rows_derived}",
               "rows": "${s08b_result.rows_templated}",
               "source_note": "Đọc qua aegis lúc chạy (ict-product-search, ict-product-read, ict-promotion-read, ict-order-read, ict-payment-read), không phải ảnh chụp màn hình.",
               "title": "Kiểm tra khuyến mãi & thanh toán — ${issue_key}"
@@ -3715,8 +4806,12 @@
               "column_formats": {},
               "derivations": [
                 {
-                  "as": "ticket_note",
+                  "as": "note_base",
                   "expr": "'Kết quả kiểm tra khuyến mãi / thanh toán trên Web/App FPTShop: ' + cell_text(col['status_label']) + '. ' + cell_text(col['detail']) + ((' Có lần đọc dữ liệu khác bị lỗi (quyền hoặc phiên đăng nhập của Monitor, hoặc lỗi hệ thống) nên chưa kiểm được các điều kiện còn lại.') if (col['check_id'] == 'payment_error_logged' and col['other_read_failed']) else '')"
+                },
+                {
+                  "as": "ticket_note",
+                  "expr": "('Kết quả kiểm tra hiển thị trên Web/App FPTShop: ' + cell_text(col['display_label']) + '. ' + cell_text(col['display_detail']) + (' Chi tiết trong ảnh bằng chứng đính kèm.' if (col['display_has_image'] and cell_text(col['evidence_ref']) != '') else '') + (' Chưa đối chiếu được số tiền thanh toán với cổng thanh toán.' if col['payment_unverified'] else '') + ' Chuyển đội dự án kiểm tra hiển thị.') if col['check_id'] == 'web_display_mismatch' else (('Kết quả kiểm tra hiển thị trên Web/App FPTShop: Chưa đọc được lời báo trong ticket nên chưa kết luận lệch hiển thị. ' + join_text(col['error_lines'] or [], ' ') + ' Cần kiểm tra lại ticket rồi chạy lại.') if (col['check_id'] == 'lookup_error' and col['claim_read_failed'] and not col['lookup_failed'] and not col['payment_unverified']) else ((col['note_base'] + ('' if regex_match(col['note_base'], '[.!?][)\"]?\\s*$') else '.') + ' Chưa đọc được lời báo trong ticket.') if (col['check_id'] == 'lookup_error' and col['claim_read_failed']) else (col['note_base'] + ((('' if regex_match(col['note_base'], '[.!?][)\"]?\\s*$') else '.') + ' Ghi chú hiển thị: ' + cell_text(col['display_detail']) + (' Chi tiết trong ảnh bằng chứng đính kèm.' if (col['display_has_image'] and cell_text(col['evidence_ref']) != '') else '')) if (col['display_mismatch'] and col['check_id'] in ['payment_error_logged', 'promo_not_found', 'promo_not_loaded_on_web', 'promo_condition_mismatch']) else '') + ((('' if regex_match(col['note_base'], '[.!?][)\"]?\\s*$') else '.') + ' Chưa đọc được lời báo trong ticket.') if (col['claim_read_failed'] and col['check_id'] in ['payment_error_logged', 'promo_not_found', 'promo_not_loaded_on_web', 'promo_condition_mismatch'] and not col['display_mismatch']) else ''))))"
                 },
                 {
                   "as": "cause_note",
@@ -3826,7 +4921,13 @@
                   "payment_unverified": "${s07c_facts.rows_derived.0.payment_unverified}",
                   "unverified_text": "${s07c_facts.rows_derived.0.unverified_text?}",
                   "link_kind": "${s00c_inputs_extract.rows_derived.0.link_kind}",
-                  "other_read_failed": "${s07c_facts.rows_derived.0.other_read_failed}"
+                  "other_read_failed": "${s07c_facts.rows_derived.0.other_read_failed}",
+                  "display_label": "${s07c_facts.rows_derived.0.display_label}",
+                  "display_detail": "${s07c_facts.rows_derived.0.display_detail}",
+                  "display_mismatch": "${s07c_facts.rows_derived.0.display_mismatch}",
+                  "display_has_image": "${s07c_facts.rows_derived.0.display_has_image}",
+                  "claim_read_failed": "${s07c_facts.rows_derived.0.claim_read_failed}",
+                  "lookup_failed": "${s07c_facts.rows_derived.0.lookup_failed}"
                 }
               ]
             }
@@ -3889,7 +4990,7 @@
               "reason": "Chưa có kết luận cấp ticket — AMS kiểm tra ticket rồi chạy lại.",
               "unless": "s08a_detect.decisions.0.check_id in ['config_ok', 'need_media', 'need_input', 'input_unresolved']"
             },
-            "guard": "s08a_detect.decisions.0.check_id in ['payment_error_logged', 'promo_not_found', 'promo_not_loaded_on_web', 'promo_condition_mismatch']"
+            "guard": "s08a_detect.decisions.0.check_id in ['payment_error_logged', 'promo_not_found', 'promo_not_loaded_on_web', 'promo_condition_mismatch', 'web_display_mismatch']"
           },
           {
             "depends_on": [
@@ -3972,7 +5073,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.6.2"
+      "version": "1.7.0"
     },
     {
       "data_classes": [
