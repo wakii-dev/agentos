@@ -169,5 +169,5 @@ def test_versions():
     frag = json.loads((PACKS / "authoring/fragments/wf_ams_sr_22_2.json").read_text(encoding="utf-8"))
     assert frag["workflow"]["version"] == "1.5.0"
     w1 = _pack("ams-w1-ticket-coordination.json")
-    assert next(t for t in w1["tables"] if t["name"] == "ams_required_fields")["version"] == "1.54.0"
-    assert next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.153.0"
+    assert next(t for t in w1["tables"] if t["name"] == "ams_required_fields")["version"] == "1.55.0"
+    assert next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.153.1"

@@ -22,6 +22,8 @@
   ],
   "pack": {
     "_comment": [
+      "SR-10.1 2.3.1 (spec ams-sr-12-1-aegis, finish sửa được trên ci): đầu vào handoff shop_value của W1-01 dispatch đứng đúng vị trí widen_contracts (finished cross-pack bằng shipped từng byte — test_sr10_scoped_finish xanh lại).",
+      "SR-12.1 «NCC chưa thấy được PO do chưa được phân quyền nhãn» 2.0.0 (spec ams-sr-12-1-aegis, nháp 3): hand-written fragment — tra PO trên MRP + Outside qua aegis ict-po-status-read và tên Loại trên PIM (ict-pim-category-read) bằng phiên SSO của Monitor (for_each actor_from; chỉ đọc, không ghi); ticket đọc bằng jira-requester-read (skill_owner_secret), tệp csv/ảnh OCR chỉ trích mã PO; bảng luật 19 check_id → đúng một handoff WF-W1-02 (PL Data / ICT5) hoặc WF-W1-04 keep_status; không email / PII trong output; bảng mới ams_w6_po_type + ams_w6_conclusions 1.0.0.",
       "#3167 mục C (2026-12-15, spec ams-sr-09-1 R-2; aegis#573 / !550 đã merge): wf_ams_sr_09_1 3.9.0 — tra IAM ưu tiên mã Inside, mã sai hoặc lệch thì tra mail. s00b thêm ticket_mail (nguồn comment > mô tả > tiêu đề, như mã Inside). Bước mới s01e_need_mail (mã không ra đúng một người, hoặc ra một người mà email khác mail ticket ⇒ cần tra mail) + s01e_mail (findIamUser searchText = mail, phiên SSO của Monitor, chỉ chạy khi cần). s01e_pick gộp hai lần tra: mã không có ⇒ dùng người có email = mail ticket; mã ra người A mà mail ticket không ra đúng A ⇒ không chọn (reason user_mismatch, hỏi requester nêu cả mã và mail). Lần đọc lại sau cấp (s04b_pick) giữ người đã chọn nếu đã tra qua mail. Mail chỉ để so, không vào comment / log / ảnh bằng chứng (R-11). tools/mcp_mock/fixtures/iam-user-access.json khớp aegis#573 (searchText nhận mail, trả email).",
       "#3167 (2026-12-14, spec ams-sr-09-1 R-2, R-5, RW-2; khuôn SR-18.1): wf_ams_sr_09_1 3.7.0 — (1) comment nguồn = mọi comment của ticket trừ comment AgentOS theo sổ #2403 (bước s00r_agent_comments + s00l_comment_history, excluded_indexes, như SR-18.1 req_comments) và trừ ghi chú 5.1 của chính quy trình, xếp mới nhất trước; bỏ danh sách câu `bot` và bỏ lọc theo tên reporter. (2) câu «mã (Inside / NV) đúng (là) X» (như SR-18.1 new_codes) ⇒ X là mã của nguồn đó; inside_code = mã đầu của nguồn thắng (bỏ luật «đúng một mã»). Ví dụ TADS-68920: mô tả mã A không có trên IAM, comment «Mã Inside đúng: B» ⇒ tra B. (3) D — Tài liệu phân quyền ở 5.1: hệ thống có doc_link riêng giữ link riêng, còn lại dùng link chung của sheet Masterdata Owner r24 (một chỗ: doc_link_default của s00b). (4) E — hệ thống ngoài bảng owner: người được AMS / Monitor tag [~X] là người confirm hợp lệ, chỉ qua comment của X sau lần tag đầu (bước s02t_tag_opinion, cùng ams_reply_opinion); trạng thái mới `tagged` của s02a_confirm. Hệ thống trong bảng giữ luật PIC. W1-01 1.149.0 / ams_required_fields 1.52.0: dòng chức danh của SR-09.1 nhận mã hoặc tên chức danh (B).",
       "#3167 (2026-12-14, spec ams-sr-09-1 R-2): wf_ams_sr_09_1 3.7.0 — TODO",
@@ -3431,79 +3433,7 @@
       ]
     },
     "wf_ams_sr_12_1": {
-      "status": "published",
-      "data_classes": [
-        "supplier_account",
-        "purchase_order"
-      ],
-      "data_purpose": "Đối chiếu nhóm quyền/nhãn của account NCC trên Outside với ngành/loại/nhãn của SKU trong PO trên MRP để AMS kết luận; chỉ đọc, không ghi hệ thống nguồn.",
-      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_12_1.jsonl",
-      "inputs": [
-        {
-          "name": "supplier_code",
-          "label": "Account NCC",
-          "note": "Cụm 'Account NCC' của template (tên input do generator sinh, chờ cụm này vào config workflow_inputs.phrases).",
-          "max_length": 64
-        },
-        {
-          "name": "po_no",
-          "label": "Mã PO",
-          "note": "Cụm 'Mã PO' của template (tên input do generator sinh, chờ cụm này vào config workflow_inputs.phrases).",
-          "max_length": 64
-        },
-        {
-          "name": "sku",
-          "label": "SKU",
-          "note": "Danh sách SKU trong PO mà NCC không thấy (tên input do generator sinh, chờ cụm 'SKU' vào config workflow_inputs.phrases).",
-          "type": "array"
-        }
-      ],
-      "intent": {
-        "examples": [
-          "NCC chưa thấy được PO do chưa được phân quyền nhãn",
-          "nhà cung cấp không xem được PO trên Outside",
-          "NCC báo không thấy đơn mua hàng, kiểm tra quyền nhãn giúp",
-          "account NCC trên Outside thiếu quyền nhãn hàng của PO",
-          "kiểm tra nhóm quyền NCC và nhãn SKU trong PO MRP",
-          "NCC không thấy PO mới tạo trên cổng Outside",
-          "PO đã duyệt nhưng NCC không xem được, nghi chưa phân quyền nhãn",
-          "nhờ AMS check quyền ngành loại nhãn của NCC trên Outside"
-        ],
-        "negative_examples": [
-          "phân quyền IAM cho user mới",
-          "phân quyền Confluence space cho user mới",
-          "ePayment không tìm thấy Manager phê duyệt",
-          "tạo shop mới trên DSMS theo thông tin KSNH"
-        ]
-      },
-      "steps": {
-        "s01_get_supplier_account": {
-          "params": {
-            "supplier_code": "${supplier_code}"
-          }
-        },
-        "s02_classify_skus": {
-          "params": {
-            "po_no": "${po_no}",
-            "sku": "${sku}"
-          }
-        },
-        "s03a_jira_add_comment": {
-          "params": {
-            "issue_key": "${issue_key}",
-            "comment_body": "Kết quả kiểm tra PO ${po_no} cho NCC ${supplier_code}: account Outside '${s01_get_supplier_account.account}', nhóm quyền ${s01_get_supplier_account.permission_groups}, nhãn được phân quyền ${s01_get_supplier_account.brands}. Ngành/loại/nhãn SKU trong PO (MRP): ${s02_classify_skus.items}. AMS đối chiếu nhãn SKU có nằm trong quyền của NCC rồi xử lý phân quyền nhãn nếu thiếu."
-          }
-        },
-        "s03b_handoff": {
-          "params": {
-            "handoff_inputs": {
-              "issue_key": "${issue_key}"
-            }
-          }
-        }
-      },
-      "version": "1.2.7",
-      "approver_role": "ams.approver"
+      "deploy": false
     },
     "wf_ams_sr_17_1": {
       "status": "published",
@@ -4720,6 +4650,7 @@
     }
   },
   "include_workflows": [
-    "wf_ams_sr_09_1"
+    "wf_ams_sr_09_1",
+    "wf_ams_sr_12_1"
   ]
 }

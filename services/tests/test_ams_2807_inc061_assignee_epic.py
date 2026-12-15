@@ -50,7 +50,7 @@ def test_the_approval_card_lets_ams_edit_the_epic():
 def test_versions():
     w2 = _load("ams-w2-order-payment-investigation.json")
     assert (_wf(w2, "wf_ams_inc_06_1")["version"], w2["pack_version"]) == ("2.11.0", "0.7.85")  # 0.7.70: #3089 R-24 (mã ngắn 5+7); 0.7.53: SR-23.2 promo log (#2912)
-    assert _wf(_load("ams-w1-ticket-coordination.json"), "wf_ams_w1_02")["version"] == "2.1.0"
+    assert _wf(_load("ams-w1-ticket-coordination.json"), "wf_ams_w1_02")["version"] == "2.1.1"
 
 
 def test_the_evidence_image_shows_only_the_check_time_and_team_shipment_check():

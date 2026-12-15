@@ -78,15 +78,15 @@ def test_only_an_enforced_approval_gates_the_notice(ctx, approval_guard, write_g
 
 
 def test_a_shipped_notice_approval_removed_turns_the_pack_red():
-    pack = json.loads((PACKS / "ams-w6-access-config-admin.json").read_text("utf-8"))
-    wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_sr_12_1")
+    pack = json.loads((PACKS / "ams-w5-customer-vaccination-data.json").read_text("utf-8"))
+    wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_sr_04_1")
     steps = wf["definition"]["steps"]
-    sid = "s03a_jira_add_comment_notice_approval"
+    sid = "s01_jira_add_comment_notice_approval"
     gate = next(s for s in steps if s["id"] == sid)
     write = next(s for s in steps if s.get("depends_on") == [sid])
     write["depends_on"] = gate["depends_on"]
     steps.remove(gate)
-    ctx = build_context(library_paths=[PACKS / "ams-w6-access-config-admin.json"])
+    ctx = build_context(library_paths=[PACKS / "ams-w5-customer-vaccination-data.json"])
     found = pack_lint.lint_pack(pack, ctx)
     assert any(f.check == "approval" and write["id"] in f.where for f in found)
 

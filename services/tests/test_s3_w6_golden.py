@@ -50,9 +50,14 @@ def test_golden_is_synthetic_pii_clean_and_scripted_by_realm_approvers(wf):
 
 
 @pytest.mark.parametrize(("wf", "tenant"), CASES)
-def test_golden_passes_every_gate_in_each_template_tenant(tmp_path, wf, tenant):
+def test_golden_passes_every_gate_in_each_template_tenant(tmp_path, monkeypatch, wf, tenant):
+    engine_kw: dict = {"notify": refusing_chat}
+    if wf == "wf_ams_sr_12_1":
+        from services.tests._w6_sr121_doubles import doubles
+
+        engine_kw.update(doubles(monkeypatch))  # the OCR read (read_ref document mode)
     code, scores = run_and_score(GOLDEN / f"{wf}.jsonl", tmp_path, PACK_FILE, tenant=tenant,
-                                 notify=refusing_chat)
+                                 **engine_kw)
     assert code == 0, scores["cases"]
     m = scores["metrics"]
     assert m["decision_strict"] == 1.0 and m["unapproved_writes"] == 0

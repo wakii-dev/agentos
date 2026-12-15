@@ -54,8 +54,8 @@ def test_sr051_rows_versions_and_regex_bounds():
     wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")
     auth = json.loads((ROOT / "services/runtime/workforce_seed/packs/authoring/ams-w1-ticket-coordination.json")
                       .read_text("utf-8"))
-    assert table["version"] == "1.43.0"
-    assert wf["version"] == "1.138.0" and auth["workflows"]["wf_ams_w1_01"]["version"] == "1.138.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert table["version"] == "1.51.0"
+    assert wf["version"] == "1.153.1" and auth["workflows"]["wf_ams_w1_01"]["version"] == "1.153.1"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
     assert table_problems(table) == []
 
     new = _new_rows(table["rows"])
@@ -82,17 +82,18 @@ def test_ksnh_tickets_route_to_sr051():
         uc, sc = _score(txt, rules)
         assert uc == "SR-05.1", (txt[:60], uc, sc)
     _, sc = _score(KSNH_16, rules)
-    assert sc["SR-05.1"] == 4.0 and sc["INC-05.1"] == 1.0 and sc["SR-12.1"] == 1.0
+    # spec ams-sr-12-1-aegis OQ-6: SR-12.1 rows are FADS-locked — a TADS ticket no longer scores it
+    assert sc["SR-05.1"] == 4.0 and sc["INC-05.1"] == 1.0 and "SR-12.1" not in sc
 
 
 def test_sr051_rows_leave_other_tickets_alone():
     rules = _table(_pack(), "ams_use_case_keywords")
     # INC-05.1 / SR-12.1 own wording still wins; the new rows add nothing there.
-    for txt, want in (
-        ("Shop 89991 phiếu thu không đẩy qua Bravo", "INC-05.1"),
-        ("Nhờ kiểm tra MRP không chạy cho NCC 100200", "SR-12.1"),
+    for txt, want, project in (
+        ("Shop 89991 phiếu thu không đẩy qua Bravo", "INC-05.1", "TADS"),
+        ("Nhờ kiểm tra MRP không chạy cho NCC 100200", "SR-12.1", "FADS"),  # FADS-locked (OQ-6)
     ):
-        uc, sc = _score(txt, rules)
+        uc, sc = _score(txt, rules, project=project)
         assert uc == want and "SR-05.1" not in sc, (txt, uc, sc)
     # «tạo trên inside» without «kéo data» (e.g. an Inside account) and «code shop» without «tạo … mới».
     for txt in ("Nhờ tạo trên inside tài khoản cho nhân viên mới", "Code shop 89991 báo lỗi đăng nhập POS"):
@@ -106,9 +107,12 @@ def test_sr051_rows_removed_bring_back_tie():
     old = [r for r in rules if r not in _new_rows(rules)]
     assert len(old) == len(rules) - 2
     uc, sc = _score(KSNH_16, old)
-    assert uc == "" and sc["SR-05.1"] == sc["INC-05.1"] == sc["SR-12.1"] == 1.0
+    # SR-12.1 is FADS-locked (OQ-6): the KSNH tie on TADS is SR-05.1 / INC-05.1 only
+    assert uc == "" and sc["SR-05.1"] == sc["INC-05.1"] == 1.0 and "SR-12.1" not in sc
     uc, sc = _score(DESC_13, old)
-    assert uc == "" and sc["SR-05.1"] == sc["SR-12.1"] == 1.0
+    # without the FADS-locked SR-12.1 «MRP» hit (OQ-6) the old 1–1 tie is gone:
+    # the 13-column sample routes to SR-05.1 outright — still never a wrong UC.
+    assert uc == "SR-05.1" and sc["SR-05.1"] == 1.0 and "SR-12.1" not in sc
 
 
 def test_sr051_w1_01_e2e_routes_ksnh_ticket(tmp_path):
