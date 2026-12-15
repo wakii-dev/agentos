@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+from datetime import datetime
 import json
 import re
 from pathlib import Path
@@ -160,3 +161,229 @@ def test_s06e_w104_reply_body_format_and_no_internal_leaks(cid: str, has_po: boo
         assert not row_ln.startswith("||"), f"Data row must use single '|': {row_ln}"
         assert row_ln.startswith("|") and row_ln.endswith("|")
         assert "||" not in row_ln, f"Data row has empty cell or double pipe: {row_ln}"
+
+
+# ── E2E round 2: skipped-step outputs & null safety (s04c_facts / s04b / s06e) ─────────
+
+PO_TYPES = [
+    {"code": "1", "name": "ASAP_Order", "goes_outside": True},
+    {"code": "4", "name": "PO không qua Outside", "goes_outside": False},
+]
+
+
+def _mrp_row(
+    po_code: str = "PO20261215_0041",
+    *,
+    po_type_code: str = "4",
+    required: bool = False,
+    approved_at: str = "2026-11-19T15:07:07.41",
+    confirm_deadline: str = "",
+    pos_code: str = "",
+) -> dict:
+    return {
+        "po_query": po_code,
+        "po_tong": po_code,
+        "po_mrp": po_code,
+        "supplier_code": "00525569",
+        "po_type_code": po_type_code,
+        "status_code": "2",
+        "status_name": "Chờ NCC",
+        "approved_at": approved_at,
+        "required": required,
+        "confirm_deadline": confirm_deadline,
+        "pos_code": pos_code,
+        "items": [
+            {
+                "sku": "99004041",
+                "name": "Sản phẩm mẫu 041",
+                "industry_code": "06",
+                "industry_name": "PK",
+                "category_code": "253",
+                "category_name": "Ổ cứng",
+                "brand_code": "57",
+                "brand_name": "Khác",
+                "brand_missing": 0,
+            }
+        ],
+    }
+
+
+def _s04c_base_row(**overrides) -> dict:
+    base = {
+        "account_flag": 0,
+        "as_of": datetime(2026, 12, 15),
+        "codes": ["PO20261215_0041"],
+        "count": 1,
+        "fetch_failed_count": None,
+        "has_monitor": 1,
+        "lookup": 1,
+        "missing_text": "",
+        "monitor": "monitor.mau11@mock.example",
+        "mrp_err": 0,
+        "mrp_not_found": 0,
+        "mrp_rows": [_mrp_row()],
+        "ncc_not_found": None,
+        "out_err": None,
+        "out_rows": None,
+        "out_rows_flags": [{"po_mrp": "PO20261215_0041", "supplier_code": "00525569", "needs_outside": 0}],
+        "po_tongs": ["PO20261215_0041"],
+        "po_types": PO_TYPES,
+        "project": "FADS",
+        "supplier_found": None,
+        "ticket_read": 1,
+    }
+    base.update(overrides)
+    return base
+
+
+def test_s04c_po_type_no_outside_when_s04b_skipped():
+    """BUG #3 regression: poType=4 / outside_count=0 skips s04b_outside_facts so out_rows is None."""
+    step = _sr121_steps()["s04c_facts"]
+    out = _run_derivations(step, _s04c_base_row())
+    assert out["state"] == "po_type_no_outside"
+    assert out["n_accounts"] == 0
+    assert out["n_active"] == 0
+    assert out["visible_accounts"] == []
+    assert out["cover_visible"] == 0
+    assert out["accounts_text"] == "0 tài khoản active / 0 tài khoản của NCC"
+
+
+@pytest.mark.parametrize("outside_data", [None, {}])
+@pytest.mark.parametrize(("approved_at", "expected_state"), [
+    ("2026-12-15T08:30:00.00", "push_pending"),
+    ("2026-12-13T08:30:00.00", "push_missing"),
+])
+def test_s04b_and_s04c_outside_po_not_found(outside_data, approved_at: str, expected_state: str):
+    """Outside returns PO_NOT_FOUND with null or empty data: no TypeError, routes to push_pending/push_missing."""
+    steps = _sr121_steps()
+    po_code = "PO20261215_0042"
+    s04b = _run_derivations(steps["s04b_outside_facts"], {
+        "items": [{"code": "PO_NOT_FOUND", "message": "Không tìm thấy PO", "data": outside_data}],
+        "outside_items": [{"po_code": po_code, "supplier_code": "00525569", "monitor_email": "monitor.mau11@mock.example"}],
+        "report": [{"status": "succeeded"}],
+    })
+    assert s04b["out_err"] == 0
+    assert s04b["out_not_found"] == 1
+    assert s04b["ncc_not_found"] == 0
+    assert s04b["n_accounts"] == 0
+    assert s04b["n_active"] == 0
+
+    s04c = _run_derivations(steps["s04c_facts"], _s04c_base_row(
+        codes=[po_code],
+        mrp_rows=[_mrp_row(po_code, po_type_code="1", required=True, approved_at=approved_at, confirm_deadline="2026-12-22T08:30:00.00")],
+        out_rows_flags=[{"po_mrp": po_code, "supplier_code": "00525569", "needs_outside": 1}],
+        po_tongs=[po_code],
+        out_rows=s04b["out_rows"],
+        out_err=s04b["out_err"],
+        ncc_not_found=s04b["ncc_not_found"],
+        supplier_found=s04b["supplier_found"],
+    ))
+    assert s04c["state"] == expected_state
+    assert s04c["n_accounts"] == 0
+    assert s04c["n_active"] == 0
+    assert s04c["visible_accounts"] == []
+    assert s04c["cover_visible"] == 0
+
+
+def test_s04b_and_s04c_ncc_no_accounts():
+    """Supplier exists on Outside with accounts=[] (0 accounts): no TypeError, routes cleanly to not_matched."""
+    steps = _sr121_steps()
+    po_code = "PO20261215_0043"
+    s04b = _run_derivations(steps["s04b_outside_facts"], {
+        "items": [{
+            "code": "SUCCESS",
+            "message": "Thành công",
+            "data": {
+                "supplierFound": True,
+                "supplierCode": "00525569",
+                "poMrps": [{
+                    "poMrp": po_code,
+                    "status": {"code": "2", "name": "Chờ NCC"},
+                    "approvedAt": "2026-12-13T09:30:00.00",
+                    "confirmDeadline": "2026-12-22T09:30:00.00",
+                    "supplierSubmitted": False,
+                    "skus": ["99004041"],
+                }],
+                "accounts": [],
+            },
+        }],
+        "outside_items": [{"po_code": po_code, "supplier_code": "00525569", "monitor_email": "monitor.mau11@mock.example"}],
+        "report": [{"status": "succeeded"}],
+    })
+    assert s04b["n_accounts"] == 0
+    assert s04b["n_active"] == 0
+    assert s04b["supplier_found"] == 1
+
+    s04c = _run_derivations(steps["s04c_facts"], _s04c_base_row(
+        codes=[po_code],
+        mrp_rows=[_mrp_row(po_code, po_type_code="1", required=True, approved_at="2026-12-13T09:30:00.00", confirm_deadline="2026-12-22T09:30:00.00")],
+        out_rows_flags=[{"po_mrp": po_code, "supplier_code": "00525569", "needs_outside": 1}],
+        po_tongs=[po_code],
+        out_rows=s04b["out_rows"],
+        out_err=s04b["out_err"],
+        ncc_not_found=s04b["ncc_not_found"],
+        supplier_found=s04b["supplier_found"],
+    ))
+    assert s04c["state"] == "not_matched"
+    assert s04c["n_accounts"] == 0
+    assert s04c["n_active"] == 0
+    assert s04c["visible_accounts"] == []
+    assert s04c["cover_visible"] == 0
+
+
+def test_s04c_and_s06e_when_all_optional_steps_skipped():
+    """All guarded upstream steps skipped (s02c, s03b, s04b, s05a, s06b): no TypeError in s04c or s06e."""
+    steps = _sr121_steps()
+    s04c = _run_derivations(steps["s04c_facts"], _s04c_base_row(
+        codes=[],
+        count=0,
+        lookup=0,
+        missing_text="mã PO",
+        mrp_err=None,
+        mrp_not_found=None,
+        mrp_rows=None,
+        ncc_not_found=None,
+        out_err=None,
+        out_rows=None,
+        out_rows_flags=None,
+        po_tongs=None,
+        supplier_found=None,
+    ))
+    assert s04c["state"] == "need_code"
+    assert s04c["n_accounts"] == 0
+    assert s04c["n_active"] == 0
+    assert s04c["visible_accounts"] == []
+    assert s04c["cover_visible"] == 0
+
+    s06e = _run_derivations(steps["s06e_ticket_text"], {
+        "bad_text": "",
+        "cap_note": "",
+        "check_id": "need_code",
+        "checked_text": s04c["checked_text"],
+        "code": "",
+        "codes_text": "",
+        "detail": s04c["detail"],
+        "accounts_text": s04c["accounts_text"],
+        "deadline_text": s04c["deadline_text"],
+        "epic_row": None,
+        "fetch_failed_text": None,
+        "group_hints": s04c["group_hints"],
+        "labels_row": None,
+        "lookup_err": s04c["lookup_err"],
+        "missing_text": "mã PO",
+        "pl_row": None,
+        "po_lines": s04c["po_lines"],
+        "pos_text": s04c["pos_text"],
+        "pushed_text": s04c["pushed_text"],
+        "reason": "Thiếu mã PO",
+        "reporter": "nv.mau01",
+        "reporter_name": "nv.mau01",
+        "sku_lines": s04c["sku_lines"],
+        "sku_more": s04c["sku_more"],
+        "pim_items": None,
+        "supplier_text": s04c["supplier_text"],
+        "typed_note": "",
+    })
+    assert s06e["to_w104"] == 1
+    assert s06e["labels"] == []
+    assert "||Mục||Kết quả||" in s06e["reply_body"]
