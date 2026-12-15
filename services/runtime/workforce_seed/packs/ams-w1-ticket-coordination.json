@@ -837,6 +837,7 @@
       ],
       "description": "Project + PL → người phụ trách (username Jira đã kiểm tồn tại + đang hoạt động) + vai trò (masterdata AMS). Một dòng mỗi PL × SM: PL có nhiều dòng ⇒ W1-02 không tự gán (AMS chọn theo module/đội); username chưa kiểm ⇒ để trống.",
       "name": "ams_assignee_by_pl",
+      "row_key": ["project", "pl", "assignee_role"],
       "rows": [
         {
           "assignee": "DungDV18",
@@ -1412,6 +1413,7 @@
       ],
       "description": "Project + đội → người phụ trách (username Jira) + vai trò (masterdata AMS). Thiếu dòng hoặc thiếu người ⇒ không gán, nêu lý do trên ticket.",
       "name": "ams_team_pic",
+      "row_key": ["project", "team"],
       "rows": [
         {
           "assignee": "VanLTB8",
@@ -4824,6 +4826,7 @@
       ],
       "description": "đội AMS — danh sách 10 Monitor (username Jira, Q-W1-05; không email). label = \"<username> - <account>\" cho ô chọn Monitor trên phiếu W1-02. W1-01 không tự chọn Monitor nữa (R-19); AMS chọn trên phiếu W1-02 (R-20). Email tra lúc chạy như R-14.",
       "name": "ams_monitors",
+      "row_key": ["username"],
       "rows": [
         {
           "label": "110803 - DanhTVT",
@@ -4893,6 +4896,7 @@
       ],
       "description": "Người được phép xác nhận (confirm) trên ticket theo use case — so theo username Jira của người viết bình luận (author_name), không theo tên hiển thị; label = \"<username> - <vai trò>\", không họ tên. Use case có ít nhất một dòng active ⇒ W1-01 chỉ nhận xác nhận BẰNG BÌNH LUẬN từ đúng các tài khoản này; xác nhận qua ảnh chụp mail / chat vẫn được nhận khi chữ đọc được trong ảnh có câu đồng ý và tên người đồng ý khác người tạo ticket (W1-01 s08c_confirm_facts.image_confirm, #2486 — ảnh không kiểm tài khoản trong danh sách); use case không có dòng ⇒ không áp danh sách (SR-10.1 giữ nguyên). #2756: SR-20.1 = 5368 (GĐ ngành hàng Dịch vụ, spec ams-sr-20-1-software-key AD-4). Đổi người = sửa dòng (Bảng tra cứu, platform admin) rồi publish lại W1-01. Spec ams-sr-04-2 R-2.",
       "name": "ams_confirmers",
+      "row_key": ["use_case", "username"],
       "rows": [
         {
           "use_case": "SR-04.2",
@@ -5006,6 +5010,7 @@
       ],
       "description": "Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận. monitor_ams_required = true (#2218, spec ams-inc-15-1-aegis OQ-7 — INC-15.1 và các use case cùng khuôn) ⇒ use case nhận Monitor là username trong ams_monitors: W1-01 chỉ chuyển sang use case khi Monitor của ticket thuộc ams_monitors (mọi trạng thái), ngoài danh sách ⇒ chuyển W1-02 để AMS chọn như ticket chưa có Monitor; đầu vào monitor của use case = username Jira (không phải email). #2652: VADS · SR-18.1 monitor_only (Monitor trước, như SR-04.2). #2756: FADS · SR-20.1 monitor_only (Monitor trước; PL ICT5 + Epic FADS-3347 do wf_ams_sr_20_1 chuyển sau kết luận mọi mã đạt). #2641: TADS · SR-17.1 monitor_only (Assignee = Monitor, không gắn PL, không chuyển «1. Confirm» ở lượt ghi trường sớm — AMS 07/12, TADS-68348). Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận. monitor_ams_required = true (#2218, spec ams-inc-15-1-aegis OQ-7 — INC-15.1 và các use case cùng khuôn) ⇒ use case nhận Monitor là username trong ams_monitors: W1-01 chỉ chuyển sang use case khi Monitor của ticket thuộc ams_monitors (mọi trạng thái), ngoài danh sách ⇒ chuyển W1-02 để AMS chọn như ticket chưa có Monitor; đầu vào monitor của use case = username Jira (không phải email). #2652: VADS · SR-18.1 monitor_only (Monitor trước, như SR-04.2). #2756: FADS · SR-20.1 monitor_only (Monitor trước; PL ICT5 + Epic FADS-3347 do wf_ams_sr_20_1 chuyển sau kết luận mọi mã đạt). #2641: TADS · SR-17.1 monitor_only (Assignee = Monitor, không gắn PL, không chuyển «1. Confirm» ở lượt ghi trường sớm — AMS 07/12, TADS-68348). #2841: ack_comment (chuỗi, trống = không có) ⇒ sau khi AMS duyệt phiếu «gắn Monitor» (lượt fields_only) W1-02 ghi đúng câu này làm comment lên ticket rồi chuyển «1. Confirm» (nếu ticket đang Open / Re-Open); use case không khai ack_comment thì không comment, không chuyển như cũ. TADS · SR-05.1 = «Em nhận tin hỗ trợ tạo shop.» (AMS anh Khải, TADS-68458). #3047 (spec ams-sr-data-export R-24/R-25): labels (mảng, mặc định []) = nhãn W1-02 gắn thêm ở lượt kết luận có use_case mà không có pl truyền vào (W1-02 tra dòng project · use case lấy PL / Epic / nhãn; monitor_only của dòng KHÔNG áp ở lượt này); final_assign_manual (mặc định false) = true ⇒ phiếu kết luận của W1-02 là phiếu duyệt tay s05cm_conclusion_manual_approval: AMS nhập account Jira + mã Inside của Assignee, không bao giờ tự duyệt. FADS · SR-06.1, VADS · SR-07.1, TADS · SR-08.1 (nhãn GORIC) = true. #3012: VADS · SR-16.1 monitor_only (Monitor trước, như SR-14.1 / SR-18.1; PL Vaccine + Epic VADS-3400 + đội rsa_vaccine do wf_ams_sr_16_1 chuyển sau kết luận khớp). #3060: FADS · INC-18.1 và FADS · INC-09.1 khai Epic để ghi ngay lúc quét.",
       "name": "ams_use_case_fields",
+      "row_key": ["project", "use_case"],
       "rows": [
         {
           "project": "TADS",

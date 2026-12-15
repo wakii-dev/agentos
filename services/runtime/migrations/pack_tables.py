@@ -45,6 +45,9 @@ def statements() -> tuple[str, ...]:
         """,
         f"ALTER TABLE {TABLE} ADD COLUMN IF NOT EXISTS edit_roles_json "
         "JSONB NOT NULL DEFAULT '[]'::jsonb",
+        # #3191 R-9: the PACK's rows of this version (A of the next three-way merge);
+        # NULL = installed before the merge existed (A = B).
+        f"ALTER TABLE {TABLE} ADD COLUMN IF NOT EXISTS pack_rows_json JSONB",
         f"CREATE INDEX IF NOT EXISTS idx_pack_tables_pack ON {TABLE} (tenant_id, pack_id)",
         *tenant_rls_statements(TABLE),
     )
