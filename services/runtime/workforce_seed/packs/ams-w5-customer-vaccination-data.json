@@ -11017,7 +11017,9 @@
             ],
             "guard": "s00c_image_candidates.rows_derived.0.go == 1 and s00c_image_candidates.rows_derived.0.readable_count > 0",
             "params": {
-              "attachment_id": "${image.id}"
+              "attachment_id": "${image.id}",
+              "max_bytes": 300000,
+              "max_px": 1600
             },
             "for_each": {
               "over": "${s00c_image_candidates.rows_derived.0.image_items}",
@@ -11802,7 +11804,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.11.0"
+      "version": "2.11.1"
     },
     {
       "data_classes": [
