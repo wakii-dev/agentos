@@ -1,4 +1,4 @@
-"""INC-09.1 1.8.0 on aegis (spec ams-inc-09-1-aegis, #2176 / #3039) — the shipped W4
+"""INC-09.1 1.14.0 on aegis (spec ams-inc-09-1-aegis, #2176 / #3039 / #3215) — the shipped W4
 pack, offline and PURE (no PG, no conftest: ``pytest --noconftest``).
 
 Pinned (red when the property is broken):
@@ -7,10 +7,9 @@ Pinned (red when the property is broken):
     contracts and the return orders of the ORIGIN order (R-45, 11.E); the soft read is only the return read;
   * every rule constant comes from ams_w4_inc_09_1_constants through ONE step (no '7' / '3' literal in a rule,
     AD-76); the table installs (pack_tables) and "7" / "3" stay strings;
-  * exactly ONE hand-off per conclusion route — WF-W1-02 (q2: PL ICT1 classify-only, 3. Testing) or WF-W1-04 (Monitor /
-    requester, keep_status) — never both, and the no_handback tail never adds a second (no_handback.tail_handoff);
-  * the texts of 11.D: «chưa tra log», «hệ thống bảo hành FRT ghi hợp đồng đã hủy», no forbidden phrase, no Jira
-    status name; ticket_note ≤ 3 900 on long data and still ends with «Kết luận … Hướng xử lý»; ICT text cleaned of
+  * exactly ONE hand-off per conclusion route — WF-W1-02 (team: PL ICT1 classify-only, team ict ⇒ 1. Confirm) or
+    WF-W1-04 (Monitor / requester, keep_status) — never both, and the no_handback tail never adds a second (no_handback.tail_handoff);
+  * the texts of 11.D: «chưa tra log», no forbidden phrase, no Jira status name; ticket_note ≤ 3 900 on long data and still ends with «Kết luận … Hướng xử lý»; ICT text cleaned of
     markup; every regex ≤ 200 characters;
   * the other six W4 workflows are unchanged vs the shipped base, ams_w4_conclusions keeps its 6 columns;
   * the new tool contracts declare only the fields of 11.L / 11.N (no contract number / barcode / IMEI / customer).
@@ -41,7 +40,7 @@ FORBIDDEN = ("không có log", "không thấy bản ghi lỗi", "trong hạn lư
              "hợp đồng bảo hành boltech liên quan đều đã được hủy", "chưa từng tách", "đơn không có boltech")
 STATUS_RE = re.compile(r"(?i)(^|[^0-9])[0-9]{1,2}[.] *(open|re-open|reopen|confirm|in progress|testing|done|closed|"
                        r"resolved|cancel+ed)([^a-z]|$)")
-ROUTES = ("ict5", "q2", "monitor", "requester", "none")
+ROUTES = ("team", "monitor", "requester", "none")
 
 
 def _pack() -> dict:
@@ -60,7 +59,7 @@ def _text(obj) -> str:
 def test_version_status_and_the_four_servers_with_their_identity():
     pack = _pack()
     wf = _wf(pack)
-    assert (wf["version"], wf["status"]) == ("1.13.0", "published")
+    assert (wf["version"], wf["status"]) == ("1.14.0", "published")
     assert wf["definition"]["mcp_server_strategies"] == {
         "jira-requester-read": "skill_owner_secret", "ict-order-read": "item_actor_sso",
         "ict-warranty-read": "item_actor_sso", "ict-return-read": "item_actor_sso"}
@@ -164,26 +163,26 @@ def handoffs_per_route(pack: dict) -> dict[str, list[str]]:
 
 
 def test_exactly_one_hand_off_per_route_and_none_when_there_is_no_conclusion():
-    assert handoffs_per_route(_pack()) == {"ict5": ["s06g_handoff"], "q2": ["s06g_handoff"],
+    assert handoffs_per_route(_pack()) == {"team": ["s06g_handoff"],
                                            "monitor": ["s06f_reply_handoff"], "requester": ["s06f_reply_handoff"],
                                            "none": []}
 
 
 def test_two_hand_offs_running_together_is_caught():
     pack = copy.deepcopy(_pack())
-    P.steps(pack)["s06f_reply_handoff"]["guard"] = "s06b_pick.rows_derived.0.route in ['monitor', 'requester', 'q2']"
-    assert handoffs_per_route(pack)["q2"] == ["s06f_reply_handoff", "s06g_handoff"]
+    P.steps(pack)["s06f_reply_handoff"]["guard"] = "s06b_pick.rows_derived.0.route in ['monitor', 'requester', 'team']"
+    assert handoffs_per_route(pack)["team"] == ["s06f_reply_handoff", "s06g_handoff"]
 
 
 def test_the_routes_of_every_conclusion_are_a_known_route():
     rows = P.table(_pack(), "ams_w4_inc_09_1_guidance")
     assert {r["route"] for r in rows} <= set(ROUTES)
     by = {r["code"]: r["route"] for r in rows}
-    assert by["C12"] == "q2"
-    assert {by[c] for c in ("C6", "C16", "C17", "C12")} == {"q2"}
-    assert {by[c] for c in ("C5", "C7", "C9", "C14", "C18", "C19", "B7", "B8", "B9", "B4a", "B4b", "B5", "B6",
-                            "B2")} == {"monitor"}
-    assert {by[c] for c in ("A4", "A5", "A7", "A4m", "A5m", "B3a")} == {"requester"}
+    assert by["C30"] == "team"
+    assert {by[c] for c in ("C14", "C18", "B7", "B8", "B9", "B10", "C22", "B4a", "B4b", "B5", "B6", "B2")} == {"monitor"}
+    assert {by[c] for c in ("A4", "A5", "A7", "A4m", "A5m", "B3a", "N1", "N2", "C31", "C32", "C33")} == {
+        "requester"}
+    assert not {"C5", "C6", "C7", "C9", "C12", "C16", "C17", "C19", "C20", "C21"} & set(by)  # #3215: dropped
 
 
 def test_the_no_handback_tail_never_adds_a_second_hand_off():
@@ -204,24 +203,25 @@ def test_the_w1_02_hand_off_follows_the_no_error_pattern_and_the_w1_04_one_keeps
     assert (g["target_workflow"], g["item_key"], g["single_card"]) == ("wf_ams_w1_02", "${issue_key}:conclusion", True)
     assert g["item_version"] == "${s00v_requester_version.rows_derived.0.version}"
     assert g["handoff_inputs"]["skip_narrative"] is True
-    for k in ("pl_classify_only", "reply_only", "reply_to_testing"):
-        assert g["handoff_inputs"][k] == "${s06e_ticket_text.rows_derived.0.is_q2}"
+    for k in ("pl_classify_only", "reply_only", "reply_to_testing"):  # #3215: a team hand-off is a plain hand-over
+        assert g["handoff_inputs"][k] == "${s06e_ticket_text.rows_derived.0.handoff_" + k + "}"
+    assert g["handoff_inputs"]["pl"] == "${s06b_pick.rows_derived.0.handoff_pl}"
     assert set(g["business_keys"]) >= {"assignee_team", "pl", "monitor", "ticket_note"}
     f = st["s06f_reply_handoff"]["params"]
     # #3060: also through WF-W1-02 (Epic), which hands on to WF-W1-04 keeping the status
     assert (f["target_workflow"], f["handoff_inputs"]["reply_only"], f["item_key"]) == (
         "wf_ams_w1_02", True, "${issue_key}:conclusion")
     assert f["handoff_inputs"]["pl_classify_only"] is True and "reply_to_testing" not in f["handoff_inputs"]
+    assert "awaiting_requester" in f["business_keys"]  # #3215 Q6: no Due date when the requester must answer
     guide = {r["conclusion"]: r for r in P.table(_pack(), "ams_w4_inc_09_1_guidance")}
-    assert guide["resolved"]["pl"] == "ICT1"
-    team = {r["conclusion"]: r["team"] for r in P.table(_pack(), "ams_w4_inc_09_1_guidance")}
-    assert team["resolved"] == ""  # Q2: the assignee only when empty (W1-02), no person named here
+    assert (guide["return_open_handoff"]["pl"], guide["return_open_handoff"]["team"]) == ("ICT1", "ict")
+    # #3215: the team is a TEAM key (W1-02 team_handover ⇒ its PIC), never a person named in this pack
+    assert guide["return_open_handoff"]["team"] in ("ict", "")
 
 
 # ── texts ────────────────────────────────────────────────────────────────────────────────────────────────────
 def test_the_texts_say_chua_tra_log_and_name_no_forbidden_phrase_or_jira_status():
     rows = P.table(_pack(), "ams_w4_inc_09_1_guidance")
-    frt = "hệ thống bảo hành frt ghi hợp đồng đã hủy"
     for r in rows:
         blob = " ".join(str(r[k]) for k in ("reason", "guidance", "reply_result", "reply_cause", "reply_action"))
         low = blob.lower()
@@ -229,13 +229,11 @@ def test_the_texts_say_chua_tra_log_and_name_no_forbidden_phrase_or_jira_status(
         assert not STATUS_RE.search(blob), r["conclusion"]
         if "log" in low:
             assert "chưa tra log" in low, r["conclusion"]
-        if r["code"] in ("C6", "C7", "C9", "C12", "C19"):
-            assert frt in low, r["code"]
         assert all(len(str(v)) <= 500 for v in r.values())
     st = P.steps(_pack())
     assert st["s06d_evidence"]["inputs"]["source_note"] == "${s06b_pick.rows_derived.0.source_note}"
     note = next(d for d in st["s06b_pick"]["params"]["derivations"] if d["as"] == "source_note")["expr"]
-    assert note.count("chưa tra log") == 2 and "chưa đọc được hợp đồng bảo hành" in note
+    assert "chưa tra log" not in note and "chưa đọc được hợp đồng bảo hành" in note
 
 
 def test_every_regex_is_at_most_200_characters():
@@ -247,12 +245,13 @@ def test_every_regex_is_at_most_200_characters():
 def _note(details, **over) -> dict:
     st = P.steps(_pack())
     row = {k: "" for k in st["s06e_ticket_text"]["inputs"]["rows"][0]}
-    row.update({"route": "q2", "reason": "Lý do [~x] {code}|y", "guidance": "Hướng xử lý mẫu.", "greeting": False,
+    row.update({"route": "team", "reason": "Lý do [~x] {code}|y", "guidance": "Hướng xử lý mẫu.", "greeting": False,
                 "details": details, "order_code": P.load_pack() and "000000000000000000000011",
                 "orig_code": "000000000000000000000011", "split_code": "000000000000000000000022",
                 "order_status": "Hoàn tất " * 20, "pay": "Tiền mặt, " * 40,
                 "evidence_ref": "minio://x", "evidence_filename": "boltech-evidence-run_0000000000000000.png",
-                "typed_note": "", "reporter": "nv.mau", "reporter_name": "nv.mau", **over})
+                "typed_note": "", "reporter": "nv.mau", "reporter_name": "nv.mau",
+                **over})
     return P.derive(st["s06e_ticket_text"], [row])[0]
 
 
@@ -261,17 +260,21 @@ def test_ticket_note_stays_within_3900_with_two_codes_and_long_package_data_and_
     for details in (long, [], ["gói 00925035 (BH): Đã trả xong"]):
         n = _note(details)["ticket_note"]
         assert len(n) <= 3900
-        assert "Kết luận: " in n and "Hướng xử lý: " in n and "chưa tra log" in n
+        assert "Kết luận: " in n and "Hướng xử lý: " in n
         assert "000000000000000000000011" in n and "000000000000000000000022" in n
     n = _note(long)["ticket_note"]
     assert "[~" not in n and "{" not in n and "|" not in n and "[ưu" not in n
 
 
-def test_the_requester_reply_of_c12_has_no_markup_and_a_greeting():
-    r = _note([], route="q2", greeting=True, reply_result="Kết quả [~a] {b}", reply_cause="Nguyên nhân",
+def test_the_requester_reply_has_no_markup_a_greeting_and_waits_for_the_requester():
+    r = _note([], route="requester", greeting=True, reply_result="Kết quả [~a] {b}", reply_cause="Nguyên nhân",
               reply_action="Việc cần làm")
-    assert r["is_q2"] is True and r["reply_greeting"] == "Dear anh/chị [~nv.mau],"
-    assert "[~a]" not in r["reply_text"] and "{b}" not in r["reply_text"]
+    assert r["reply_greeting"] == "Dear anh/chị [~nv.mau],"
+    assert "[~a]" not in r["result_c"] and "{b}" not in r["result_c"]
+    assert r["awaiting_requester"] is True  # #3215 Q6: Bước 8 sends no Due date
+    assert _note([], route="monitor")["awaiting_requester"] is False
+    t = _note([], route="team")  # a team hand-over is plain: no classify-only / reply-only / testing flags
+    assert (t["handoff_pl_classify_only"], t["handoff_reply_only"], t["handoff_reply_to_testing"]) == (False,) * 3
 
 
 # ── the rest of the pack is unchanged ─────────────────────────────────────────────────────────────────────────
@@ -299,7 +302,7 @@ def test_only_the_inc_09_1_workflow_and_its_guidance_table_changed():
     bt, nt = {t["name"]: t for t in base["tables"]}, {t["name"]: t for t in new["tables"]}
     assert set(bt) == set(nt)
     assert [k for k in bt if bt[k] != nt[k]] == [
-        "ams_w4_inc_09_1_guidance", "ams_w4_inc_18_1_conclusions"]
+        "ams_w4_inc_09_1_constants", "ams_w4_inc_09_1_guidance", "ams_w4_inc_18_1_conclusions"]
     assert {k: v for k, v in base.items() if k not in ("workflows", "tables", "_comment")} == \
         {k: v for k, v in new.items() if k not in ("workflows", "tables", "_comment")}
     assert new["_comment"][-len(base["_comment"]):] == base["_comment"]

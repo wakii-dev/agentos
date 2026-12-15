@@ -1,6 +1,6 @@
 """#3039 — INC-09.1 theo sheet AMS (spec ams-inc-09-1-aegis, Changelog 10/12/2026). Chạy biểu thức / bảng của PACK
 THÀNH PHẨM qua engine thật (``_inc091_pipeline``): ảnh lỗi bắt buộc hỏi một lần, mã đơn đọc cả bình luận mới nhất
-của requester, PL ICT1 ở cột riêng của bảng guidance, thao tác lại ⇒ q2 (3. Testing), dữ liệu lệch ⇒ Monitor, và
+của requester, PL ICT1 ở cột riêng của bảng guidance, đơn trả chưa xong ⇒ đội ICT (1. Confirm), dữ liệu lệch ⇒ Monitor, và
 biên giao WF-W1-02. Thuần (không PG): ``pytest --noconftest``."""
 from __future__ import annotations
 
@@ -112,14 +112,15 @@ def test_the_media_questions_go_to_the_requester_with_one_text(pack, verdict):
 # ── bảng guidance: định tuyến, PL, chữ ───────────────────────────────────────────────────────────────────────
 def test_the_guidance_rows_carry_the_route_the_pl_and_every_text(pack):
     rows = P.table(pack, GUIDE)
-    assert not [r["conclusion"] for r in rows if r["route"] == "ict5" or "ICT5" in json.dumps(r, ensure_ascii=False)]
+    assert not [r["conclusion"] for r in rows if r["route"] in ("ict5", "q2") or "ICT5" in json.dumps(r, ensure_ascii=False)]
     for r in rows:
         replies = [r["reply_result"], r["reply_cause"], r["reply_action"]]
-        if r["route"] == "q2":
-            assert (r["team"], r["pl"], r["greeting"]) == ("", "ICT1", True), r["conclusion"]
-            assert all(replies) and r["guidance"], r["conclusion"]
-            blob = " ".join([r["reason"], r["guidance"], *replies]).lower()
-            assert "chưa kết luận" not in blob, r["conclusion"]
+        if r["route"] == "team":  # #3215: the order's return is still open ⇒ the ICT team, PL ICT1
+            assert (r["team"], r["pl"], r["greeting"]) == ("ict", "ICT1", False), r["conclusion"]
+            assert r["guidance"] and not any(replies), r["conclusion"]
+        elif r["route"] == "requester":
+            assert (r["team"], r["pl"]) == ("", ""), r["conclusion"]
+            assert all(replies), r["conclusion"]
         elif r["route"] == "monitor":
             assert (r["team"], r["pl"], r["greeting"]) == ("", "", False), r["conclusion"]
             assert all(replies), r["conclusion"]
@@ -127,32 +128,65 @@ def test_the_guidance_rows_carry_the_route_the_pl_and_every_text(pack):
             assert (r["team"], r["pl"]) == ("", ""), r["conclusion"]
 
 
-def test_a_monitor_conclusion_beats_the_redo_on_an_order_with_many_packages(pack):
+def test_a_monitor_conclusion_beats_the_open_return_on_an_order_with_many_packages(pack):
+    """#3215 Q3: any pending return sends the order to Bước 5, but a Monitor conclusion (data gap) is smaller."""
     pl = P.Pipeline(copy.deepcopy(pack))
-    decided = [{"code": "00925035", "check_id": "contract_cancelled_return_pending"},
-               {"code": "00925036", "check_id": "unclassified"}]
-    got = pl.pick(decided)
-    assert (got["final"], got["route"], got["handoff_pl"]) == ("unclassified", "monitor", "")
+    got = pl.pick([{"code": "00925035", "check_id": "return_open_handoff"},
+                   {"code": "00925036", "check_id": "return_status_unknown"}])
+    assert (got["final"], got["route"], got["handoff_pl"]) == ("return_status_unknown", "monitor", "")
+    got = pl.pick([{"code": "00925035", "check_id": "return_done"}, {"code": "00925036", "check_id": "return_open_handoff"}])
+    assert (got["final"], got["route"], got["handoff_pl"], got["team"]) == ("return_open_handoff", "team", "ICT1", "ict")
 
 
-def test_the_pl_of_a_redo_is_ict1_from_the_guidance_table_and_a_typed_pl_does_not_override_it(pack):
+def test_the_pl_of_a_team_hand_over_is_ict1_from_the_guidance_table_and_a_typed_pl_does_not_override_it(pack):
     pl = P.Pipeline(copy.deepcopy(pack))
-    got = pl.pick([{"code": "00925035", "check_id": "contract_active_cause_unknown"}], pl_in="ICT5")
-    assert (got["route"], got["team"], got["conclusion_pl"], got["handoff_pl"]) == ("q2", "", "ICT1", "ICT1")
+    got = pl.pick([{"code": "00925035", "check_id": "return_open_handoff"}], pl_in="ICT5")
+    assert (got["route"], got["team"], got["conclusion_pl"], got["handoff_pl"]) == ("team", "ict", "ICT1", "ICT1")
     wf = next(w for w in pack["workflows"] if w["id"] == P.WF)
     assert "${table.ams_w4_conclusions}" not in json.dumps(wf, ensure_ascii=False)
     for name in ("ams_pl_tenant", "ams_assignee_by_pl"):
         assert any("ICT1" in r.values() for r in P.table(_w1(), name)), name
 
 
-def test_w1_02_takes_the_redo_as_classify_only_and_keeps_the_ticket_with_the_monitor():
-    """W4 → W1-02 boundary: what s06g hands on a q2 conclusion (team '', pl ICT1, classify only)."""
+def _w1_02_step0() -> tuple[dict, dict]:
     w1 = _w1()
     wf = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_02")
-    step = wf["definition"]["steps"][0]
+    return w1, wf["definition"]["steps"][0]
+
+
+def test_w1_02_takes_the_open_return_as_a_team_hand_over_to_confirm():
+    """W4 → W1-02 boundary (#3215 T9): what s06g hands on a team conclusion — team ict, PL ICT1, NO classify-only /
+    reply-only / testing flag ⇒ W1-02 treats it as a team hand-over (assignee = the team's PIC, 1. Confirm)."""
+    w1, step = _w1_02_step0()
+    row = {k: None for k in step["inputs"]["rows"][0]}
+    row.update(issue_key="FADS-1", monitor="mon", assignee="", handoff_parent="run_1", pl="ICT1",
+               assignee_team="ict", pl_classify_only=False, reply_to_testing=False,
+               pl_hold_cfg=copy.deepcopy(P.table(w1, "ams_pl_placeholders")))
+    got = P.derive(step, [row])[0]
+    assert (got["team_handover"], got["uc_unassigned"], got["confirmed_run"]) == (True, False, True)
+    assert any(r["team"] == "ict" and r.get("pic") == "VanLTB8" or "VanLTB8" in r.values()
+               for r in P.table(w1, "ams_team_pic"))
+
+
+def test_w1_02_still_takes_the_old_classify_only_hand_over_unchanged():
+    """The route 'team' replaced q2 in W4 only: W1-02's classify-only branch (used by the other use cases) is intact."""
+    w1, step = _w1_02_step0()
     row = {k: None for k in step["inputs"]["rows"][0]}
     row.update(issue_key="FADS-1", monitor="mon", assignee="", handoff_parent="run_1", pl="ICT1",
                assignee_team="", pl_classify_only=True, reply_to_testing=True, reply_text="x",
                pl_hold_cfg=copy.deepcopy(P.table(w1, "ams_pl_placeholders")))
     got = P.derive(step, [row])[0]
     assert (got["team_handover"], got["pl_classify_run"], got["uc_unassigned"]) == (False, True, True)
+
+
+@pytest.mark.parametrize(("monitor_only", "awaiting", "due_written"), [
+    (False, True, False),  # #3215 Q6: Bước 8, the requester must answer ⇒ no Due date
+    (False, False, True), (True, False, False), (None, None, True)], ids=["requester", "plain", "monitor", "absent"])
+def test_w1_02_writes_no_due_date_when_the_requester_must_answer(monitor_only, awaiting, due_written):
+    w1, _ = _w1_02_step0()
+    wf = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_02")
+    transform = next(s for s in wf["definition"]["steps"] if s["id"] == "s02e_transform")
+    wanted = ("monitor_only_on", "due_write")
+    mini = {"id": "mini", "params": {"derivations": [d for d in transform["params"]["derivations"] if d["as"] in wanted]}}
+    got = P.derive(mini, [{"monitor_only": monitor_only, "awaiting_requester": awaiting, "due_date": "2026-12-20"}])[0]
+    assert (got["due_write"] != "") is due_written
