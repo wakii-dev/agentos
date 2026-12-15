@@ -66,7 +66,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent", "description", "source_ref"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.4.0" and shipped["status"] == "published"
+    assert shipped["version"] == "2.4.1" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi RSA" in shipped["data_purpose"]
@@ -171,7 +171,7 @@ def test_w1_02_accepts_and_consumes_every_key_the_hand_off_sends():
     assert "proof_note" in sent and "proof_note" in declared
     for key in _steps()["s02e_handoff"]["params"]["business_keys"]:
         assert key in sent, key
-    assert "epic" in sent and "labels" not in sent  # Epic VADS-998 on matched lane (as SR-18.1)
+    assert "epic" in sent and "labels" not in sent  # Epic VADS-35725 on matched lane (as SR-18.1)
     assert sent["issue_type_to"] == "${s02d_ticket_text.rows_derived.0.issue_type_to}"
     assert sent["monitor"] == "${monitor}"  # #2218: pass the chosen AMS Monitor username to W1-02
 def _w1_01_handoff_keys() -> list[str]:
@@ -390,9 +390,9 @@ def test_every_conclusion_hands_pl_vaccine_to_w1_02_and_only_matched_assigns_a_t
     assert sent["pl"] == "${s02d_ticket_text.rows_derived.0.pl}" and sent["pl_classify_only"] == "${s02d_ticket_text.rows_derived.0.pl_classify_only}"
     assert out["pl"] == ("Vaccine" if verdict == "matched" else "")
     assert out["pl_classify_only"] is False and bool(out["assignee_team"]) is (verdict == "matched")
-@pytest.mark.parametrize("verdict, epic", [("matched", "VADS-998"), ("already_inactive", ""), ("no_customer", ""), ("image_desc_mismatch", ""), ("tcqg_mismatch", ""), ("name_mismatch", ""), ("need_lp", ""), ("title_desc_mismatch", "")])
+@pytest.mark.parametrize("verdict, epic", [("matched", "VADS-35725"), ("already_inactive", ""), ("no_customer", ""), ("image_desc_mismatch", ""), ("tcqg_mismatch", ""), ("name_mismatch", ""), ("need_lp", ""), ("title_desc_mismatch", "")])
 def test_epic_vads_998_goes_to_w1_02_on_the_matched_lane_only(verdict, epic):
-    """Same Epic pattern as SR-18.1 (#2732): s02d derives VADS-998 on matched only, s02e hands it over to W1-02."""
+    """Same Epic pattern as SR-18.1 (#2732): s02d derives VADS-35725 on matched only, s02e hands it over to W1-02."""
     assert _s02d(verdict)["epic"] == epic
     assert _steps()["s02e_handoff"]["params"]["handoff_inputs"]["epic"] == "${s02d_ticket_text.rows_derived.0.epic}"
     w1_02 = _wf(_w1(), "wf_ams_w1_02")
