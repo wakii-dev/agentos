@@ -3841,7 +3841,7 @@
         "KM-9909-0001": {
           "code": null,
           "updateBy": null,
-          "creationTime": null,
+          "creationTime": "0001-01-01T00:00:00",
           "promotionExcludes": [],
           "outputs": []
         },
