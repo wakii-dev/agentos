@@ -1,7 +1,9 @@
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
-import { type ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { api } from "@/lib/api";
+import { WORK_INTAKE_MANAGE_PATH, WORK_INTAKE_MINE_PATH, WORK_INTAKE_PATH } from "@/lib/nav";
 import { AppShell } from "@/components/AppShell";
+import { Spinner } from "@/components/ui";
 import { LoginPage } from "@/pages/Login";
 import { OverviewPage } from "@/pages/Overview";
 import { WorkflowsPage } from "@/pages/Workflows";
@@ -48,6 +50,21 @@ import { AdminMcpServersPage } from "@/pages/admin/AdminMcpServers";
 import { AdminCapabilitiesPage } from "@/pages/admin/AdminCapabilities";
 import { AdminReferenceTablesPage } from "@/pages/admin/AdminReferenceTables";
 
+/**
+ * "Đăng ký Oshin số" (spec work-intake T-22): các trang nạp LƯỜI — stylesheet scoped + font tự host của luồng
+ * kể việc, sơ đồ luồng và màn Quản lý không vào chunk chính của Portal.
+ */
+const WorkIntakePage = lazy(() => import("@/pages/WorkIntake").then((m) => ({ default: m.WorkIntakePage })));
+const WorkIntakeMinePage = lazy(() => import("@/pages/WorkIntakeMine").then((m) => ({ default: m.WorkIntakeMinePage })));
+const WorkIntakeDetailPage = lazy(() => import("@/pages/WorkIntakeDetail").then((m) => ({ default: m.WorkIntakeDetailPage })));
+const WorkIntakeManagePage = lazy(() => import("@/pages/WorkIntakeManage").then((m) => ({ default: m.WorkIntakeManagePage })));
+const WorkIntakeManageDetailPage = lazy(() => import("@/pages/WorkIntakeManage").then((m) => ({ default: m.WorkIntakeManageDetailPage })));
+
+/** Trang nạp lười trong khung đã đăng nhập: Spinner trong lúc tải chunk. */
+function LazyPage({ children }: { children: ReactNode }) {
+  return <RequireAuth><Suspense fallback={<Spinner />}>{children}</Suspense></RequireAuth>;
+}
+
 /** Chặn truy cập khi chưa đăng nhập (auth default-DENY — spec R-8). */
 /** O-7: link cũ `/teams/...` → đường mới, giữ nguyên mã trong URL. */
 function LegacyRedirect({ to, param }: { to: (id: string) => string; param: string }) {
@@ -89,6 +106,17 @@ export default function App() {
       <Route path="/sessions" element={<RequireAuth><SessionsPage /></RequireAuth>} />
       {/* Kết nối của tôi (mcp-enabler T-7): mã truy cập cá nhân cho hệ thống skill_owner_secret. */}
       <Route path="/my-connections" element={<RequireAuth><MyConnectionsPage /></RequireAuth>} />
+      {/* Đăng ký Oshin số (spec work-intake §FE IA): luồng kể việc (Tổng quan + 3 bước), Việc của tôi, chi tiết,
+          Quản lý. Segment tĩnh "new"/"mine"/"manage" thắng ":id". Cổng quyền: mục nav + ROUTE_GATES (AD-28). */}
+      <Route path={WORK_INTAKE_PATH} element={<LazyPage><WorkIntakePage view="home" /></LazyPage>} />
+      <Route path={`${WORK_INTAKE_PATH}/new`} element={<LazyPage><WorkIntakePage view="story" /></LazyPage>} />
+      <Route path={WORK_INTAKE_MINE_PATH} element={<LazyPage><WorkIntakeMinePage /></LazyPage>} />
+      <Route path={WORK_INTAKE_MANAGE_PATH} element={<LazyPage><WorkIntakeManagePage /></LazyPage>} />
+      <Route path={`${WORK_INTAKE_MANAGE_PATH}/:id`} element={<LazyPage><WorkIntakeManageDetailPage /></LazyPage>} />
+      <Route path={`${WORK_INTAKE_PATH}/:id`} element={<LazyPage><WorkIntakeDetailPage /></LazyPage>} />
+      <Route path={`${WORK_INTAKE_PATH}/:id/story`} element={<LazyPage><WorkIntakePage view="story" /></LazyPage>} />
+      <Route path={`${WORK_INTAKE_PATH}/:id/questions`} element={<LazyPage><WorkIntakePage view="questions" /></LazyPage>} />
+      <Route path={`${WORK_INTAKE_PATH}/:id/six-clear`} element={<LazyPage><WorkIntakePage view="six-clear" /></LazyPage>} />
       {/* Dạy việc (v3-teach-byot O-1/O-2): hội thoại là bề mặt chính, wizard là biểu mẫu
           dự phòng trên CÙNG phiên. Segment tĩnh "new"/"drafts" thắng "/workflows/:id". */}
       <Route path="/workflows/new" element={<RequireAuth><TeachWorkflowPage /></RequireAuth>} />

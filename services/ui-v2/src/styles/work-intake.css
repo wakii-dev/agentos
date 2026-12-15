@@ -1,0 +1,340 @@
+/* ── Đăng ký Oshin số (work-intake): stylesheet scoped .wi- ─────────────────────────────────────
+   Chép từ khối <style> của prototype đã khoá docs/prototypes/work-intake.html (sha256 2f74cedf…81ecf3cb,
+   dòng P:11-174), spec docs/specs/work-intake.html T-6, ADR docs/adr/adr-work-intake-scoped-stylesheet.html.
+
+   Quy ước chép (ADR §Decision):
+   - Gốc .wi-root (component WorkIntakeShell). Mọi class của prototype mang tiền tố wi-
+     (.blk → .wi-blk, .btn.pri → .wi-btn.wi-pri, #flow → .wi-flow, #v-ask → .wi-ask, #addstep → .wi-addstep;
+     riêng .card .ask → .wi-card .wi-ask-q để không trùng .wi-ask của #v-ask).
+     Bộ chọn phần tử (h1, input, table…) và class của thư viện sơ đồ (react-flow__*) chỉ áp dưới .wi-root.
+   - Màu chỉ qua var(--color-paper-*) khai trong styles.css (@theme sáng, :root[data-theme="dark"] tối);
+     file này không có mã màu và không có khối theme riêng. Ánh xạ: --bg → --color-paper, --card → -card,
+     --ink → -ink, --mut → -muted, --line → -line, --acc → -accent, --accbg → -accent-bg, --ok → -ok,
+     #fff trên accent → -accent-ink. Viền ô nhập (input/select/textarea, .blk input, .chip) dùng
+     --color-paper-field-line (OQ-4); viền thẻ/khối/vạch chia giữ --color-paper-line.
+   - Breakpoint 1000/900/600 của prototype là @container wi (AD-13), đơn vị vw thành cqi: bố cục tính theo
+     khung nội dung của Portal, không theo cửa sổ. prefers-reduced-motion giữ @media.
+   - .view/.view.on (ẩn hiện view) bỏ phần ẩn: mỗi route chỉ render một view.
+   - Font: @fontsource-variable/* (tự host, CSP font-src 'self'), nạp cùng file này trong chunk lazy. */
+@import "@fontsource-variable/inter/wght.css";
+@import "@fontsource-variable/source-serif-4/opsz.css";
+
+/* ── Phạm vi: độ ưu tiên 0 ─────────────────────────────────────────────────────────────────────────
+   Gốc phạm vi luôn viết :where(.wi-root) / :where(.wi-flow) (độ ưu tiên 0), nên mỗi bộ chọn giữ ĐÚNG độ ưu
+   tiên của prototype (p = 0,0,1; .wi-sent input = 0,1,1…) và thứ tự cascade của prototype không đổi.
+   Danh sách bộ chọn của prototype (h1,h2,h3 / input[type=text],…,textarea) chép thành danh sách, không gộp
+   :is() (:is lấy độ ưu tiên của phần tử nặng nhất). Test: styles.contrast.test.ts "work-intake.css phạm vi".
+
+   ── Trả nền Portal về hành vi trình duyệt mà prototype dựa vào (MỘT chỗ, ADR §Decision) ───────────
+   Prototype chạy trên mặc định của trình duyệt (UA). Portal có preflight Tailwind (@layer base) và rule
+   select toàn cục của styles.css. Preflight nằm trong layer nên mọi rule không-layer ở đây thắng; `revert`
+   trả về giá trị UA. Các rule dưới đây có độ ưu tiên 0 (phần tử giả: 0,0,1), nên mọi rule chép từ prototype
+   ở sau vẫn thắng như trên trang prototype. Rule select toàn cục (styles.css, không-layer, 0,2,1) không đè
+   được từ đây mà không vượt .wi-sent select (0,1,1) của prototype, nên nó tự loại phạm vi này bằng
+   :not(:where(.wi-root *)) ngay tại rule đó. Hệ quả: utility Tailwind (layer) không áp cho margin, padding,
+   border… bên trong .wi-root; giao diện bên trong chỉ đến từ file này. */
+:where(.wi-root, .wi-root *) { margin: revert; padding: revert; border: revert; }
+:where(.wi-root) ::before, :where(.wi-root) ::after { box-sizing: revert; margin: revert; padding: revert; border: revert; }
+:where(.wi-root) ::backdrop { box-sizing: revert; margin: revert; padding: revert; border: revert; }
+:where(.wi-root) ::file-selector-button { box-sizing: revert; margin: revert; margin-inline-end: revert; padding: revert; border: revert; font: revert; font-feature-settings: revert; font-variation-settings: revert; letter-spacing: revert; color: revert; border-radius: revert; background-color: revert; opacity: revert; appearance: revert; }
+:where(.wi-root) :where(hr) { height: revert; color: revert; }
+:where(.wi-root) :where(h1, h2, h3, h4, h5, h6) { font-size: revert; font-weight: revert; }
+:where(.wi-root) :where(abbr) { text-decoration: revert; }
+:where(.wi-root) :where(a) { color: revert; -webkit-text-decoration: revert; text-decoration: revert; }
+:where(.wi-root) :where(b, strong) { font-weight: revert; }
+:where(.wi-root) :where(code, kbd, samp, pre) { font-family: revert; font-feature-settings: revert; font-variation-settings: revert; font-size: revert; }
+:where(.wi-root) :where(small, sub, sup) { font-size: revert; line-height: revert; position: revert; vertical-align: revert; bottom: revert; top: revert; }
+:where(.wi-root) :where(table) { text-indent: revert; border-color: revert; border-collapse: revert; }
+:where(.wi-root) :where(progress) { vertical-align: revert; }
+:where(.wi-root) :where(summary) { display: revert; }
+:where(.wi-root) :where(ol, ul, menu) { list-style: revert; }
+:where(.wi-root) :where(img, svg, video, canvas, audio, iframe, embed, object) { display: revert; vertical-align: revert; max-width: revert; height: revert; }
+:where(.wi-root) :where(button, input, select, optgroup, textarea) { font: revert; font-feature-settings: revert; font-variation-settings: revert; letter-spacing: revert; color: revert; border-radius: revert; background-color: revert; opacity: revert; appearance: revert; resize: revert; }
+:where(.wi-root) :where(optgroup, option) { font-weight: revert; padding-inline-start: revert; }
+:where(.wi-root) ::placeholder { opacity: revert; color: revert; }
+:where(.wi-root) ::-webkit-search-decoration { -webkit-appearance: revert; }
+:where(.wi-root) ::-webkit-date-and-time-value { min-height: revert; text-align: revert; }
+:where(.wi-root) ::-webkit-datetime-edit { display: revert; padding-block: revert; }
+:where(.wi-root) ::-webkit-datetime-edit-year-field, :where(.wi-root) ::-webkit-datetime-edit-month-field, :where(.wi-root) ::-webkit-datetime-edit-day-field, :where(.wi-root) ::-webkit-datetime-edit-hour-field, :where(.wi-root) ::-webkit-datetime-edit-minute-field, :where(.wi-root) ::-webkit-datetime-edit-second-field, :where(.wi-root) ::-webkit-datetime-edit-millisecond-field, :where(.wi-root) ::-webkit-datetime-edit-meridiem-field { padding-block: revert; }
+:where(.wi-root) ::-webkit-datetime-edit-fields-wrapper { padding: revert; }
+:where(.wi-root) ::-webkit-calendar-picker-indicator { line-height: revert; }
+:where(.wi-root) ::-webkit-inner-spin-button, :where(.wi-root) ::-webkit-outer-spin-button { height: revert; }
+/* Riêng Firefox (Chromium bỏ qua cả rule vì không biết pseudo-class này). */
+:where(.wi-root) :where(:-moz-focusring) { outline: revert; }
+:where(.wi-root) :where(:-moz-ui-invalid) { box-shadow: revert; }
+/* Thuộc tính kế thừa mà preflight (html) và body của Portal đặt: đặt lại giá trị ban đầu của CSS. */
+:where(.wi-root) { tab-size: 8; font-feature-settings: normal; font-variation-settings: normal; -webkit-text-size-adjust: auto; -webkit-tap-highlight-color: initial; -webkit-font-smoothing: auto; }
+
+/* ── Chép từ prototype P:11-174 ─────────────────────────────────────────────────────────────────── */
+:where(.wi-root) {
+  container: wi / inline-size;
+  background: var(--color-paper);
+  color: var(--color-paper-ink);
+  font: 16px/1.55 var(--font-paper-sans);
+  overflow-x: clip;
+}
+:where(.wi-root, .wi-root *) { box-sizing: border-box; min-width: 0; }
+:where(.wi-root) h1, :where(.wi-root) h2, :where(.wi-root) h3 { font-family: var(--font-paper-serif); font-weight: 600; letter-spacing: -.01em; line-height: 1.15; margin: 0; }
+:where(.wi-root) h1 { font-size: clamp(30px, 3.6cqi, 40px); text-wrap: balance; }
+:where(.wi-root) h3 { font-size: 18px; }
+:where(.wi-root) p { margin: 0 0 10px; }
+:where(.wi-root) button, :where(.wi-root) input, :where(.wi-root) select, :where(.wi-root) textarea { font: inherit; color: inherit; }
+.wi-wrap { max-width: 1080px; margin: 0 auto; padding-inline: max(4cqi, 16px); }
+:where(.wi-root) header { border-bottom: 1px solid var(--color-paper-line); }
+.wi-hd { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding-block: 12px; }
+.wi-brand { font-weight: 600; white-space: nowrap; }
+.wi-brand span { color: var(--color-paper-muted); font-weight: 400; }
+.wi-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+.wi-tabs button { border: 0; background: none; border-radius: var(--radius-paper-xs); padding: 8px 14px; min-height: 44px; cursor: pointer; color: var(--color-paper-muted); }
+.wi-tabs button[aria-selected=true] { background: var(--color-paper-accent-bg); color: var(--color-paper-ink); font-weight: 500; }
+.wi-view { display: block; padding-block: clamp(24px, 4cqi, 44px) 64px; }
+.wi-lead { color: var(--color-paper-muted); max-width: 60ch; margin-top: 10px; font-size: 17px; }
+.wi-main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 48px; align-items: start; margin-top: 30px; }
+.wi-q { margin-bottom: 30px; }
+.wi-blk { border: 1px solid var(--color-paper-line); border-radius: var(--radius-paper-lg); background: var(--color-paper-card); padding: 18px 20px 2px; margin-bottom: 30px; }
+.wi-blk > h3 { font: 500 14px var(--font-paper-sans); letter-spacing: 0; color: var(--color-paper-muted); margin-bottom: 14px; }
+.wi-blk .wi-q { margin-bottom: 22px; }
+.wi-blk { border-color: color-mix(in srgb, var(--color-paper-muted) 30%, var(--color-paper-line)); }
+.wi-blk input:is([type=text], [type=number], [type=date]), .wi-blk .wi-sent select, .wi-blk .wi-chip { background: var(--color-paper); border-color: var(--color-paper-field-line); }
+.wi-blk .wi-chip[aria-pressed=true] { background: var(--color-paper-ink); border-color: var(--color-paper-ink); }
+.wi-q > label, .wi-q > .wi-lab { display: block; font-family: var(--font-paper-serif); font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+.wi-h { display: block; color: var(--color-paper-muted); font-size: 15px; margin-bottom: 10px; }
+.wi-opt { color: var(--color-paper-muted); font: 400 14px var(--font-paper-sans); white-space: nowrap; }
+:where(.wi-root) input[type=text], :where(.wi-root) input[type=number], :where(.wi-root) input[type=date], :where(.wi-root) textarea { width: 100%; font-size: 16px; background: var(--color-paper-card); border: 1px solid var(--color-paper-field-line); border-radius: var(--radius-paper-sm); padding: 11px 13px; min-height: 46px; }
+:where(.wi-root) textarea { min-height: 150px; resize: vertical; field-sizing: content; }
+:where(.wi-root) input[type=text], :where(.wi-root) input[type=number], :where(.wi-root) input[type=date], :where(.wi-root) select { height: 48px; min-height: 0; vertical-align: middle; }
+:where(.wi-root) :focus-visible { outline: 2px solid var(--color-paper-accent); outline-offset: 2px; }
+.wi-hints { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.wi-hints span { font-size: 14px; color: var(--color-paper-muted); border: 1px solid var(--color-paper-line); border-radius: 999px; padding: 3px 12px; }
+.wi-file { display: flex; align-items: center; gap: 8px; border: 1px dashed var(--color-paper-line); border-radius: var(--radius-paper-sm); padding: 14px; min-height: 56px; cursor: pointer; background: var(--color-paper-card); overflow-wrap: anywhere; color: var(--color-paper-muted); }
+.wi-file.wi-has { border-style: solid; color: var(--color-paper-ok); }
+.wi-file input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.wi-sent { font-size: 17px; line-height: 2.5; }
+.wi-sent input { width: 5.2em; display: inline-block; text-align: center; margin-inline: 2px; }
+.wi-sent select { font-size: 16px; background: var(--color-paper-card); border: 1px solid var(--color-paper-field-line); border-radius: var(--radius-paper-sm); padding: 0 8px; margin-inline: 2px; }
+.wi-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; align-items: end; }
+.wi-two label { display: block; font-weight: 500; margin-bottom: 4px; }
+.wi-btn { border: 1px solid var(--color-paper-line); background: var(--color-paper-card); border-radius: var(--radius-paper-sm); padding: 11px 20px; min-height: 46px; cursor: pointer; font-weight: 500; }
+.wi-btn:hover { border-color: var(--color-paper-muted); }
+.wi-btn.wi-pri { background: var(--color-paper-accent); border-color: var(--color-paper-accent); color: var(--color-paper-accent-ink); }
+.wi-btn.wi-pri:disabled { opacity: .45; cursor: not-allowed; }
+.wi-chip:disabled { opacity: .45; cursor: not-allowed; }
+.wi-btn.wi-sm { min-height: 44px; padding: 4px 14px; font-weight: 400; }
+.wi-video { display: flex; gap: 14px; align-items: center; border: 1px solid var(--color-paper-line); border-radius: var(--radius-paper-md); background: var(--color-paper-card); padding: 12px 16px; margin-bottom: 30px; }
+.wi-video i { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--color-paper-accent); }
+.wi-video i::after { content: ""; border-left: 13px solid var(--color-paper-accent-ink); border-block: 8px solid transparent; margin-left: 3px; }
+.wi-video small, .wi-note { color: var(--color-paper-muted); font-size: 14px; }
+.wi-video small { display: block; }
+.wi-rail { position: sticky; top: 16px; border: 1px solid var(--color-paper-line); border-radius: var(--radius-paper-lg); background: var(--color-paper-card); padding: 20px; }
+.wi-rail h3 { margin-bottom: 10px; }
+.wi-grp { font-size: 13px; color: var(--color-paper-muted); margin: 16px 0 6px; }
+.wi-todo { list-style: none; margin: 0; padding: 0; font-size: 15px; }
+.wi-todo li { padding: 3px 0; }
+.wi-todo li::before { content: "○  "; color: var(--color-paper-muted); }
+.wi-todo li.wi-y { color: var(--color-paper-muted); }
+.wi-todo li.wi-y::before { content: "●  "; color: var(--color-paper-ok); }
+.wi-big { font-family: var(--font-paper-serif); font-size: 40px; line-height: 1.1; white-space: nowrap; }
+.wi-big small { font: 400 15px var(--font-paper-sans); color: var(--color-paper-muted); }
+.wi-pill { display: inline-block; border-radius: 999px; padding: 3px 12px; font-size: 14px; background: var(--color-paper-accent-bg); }
+.wi-pill.wi-ok { color: var(--color-paper-ok); }
+.wi-next { margin: 0; padding-left: 18px; font-size: 14px; color: var(--color-paper-muted); }
+.wi-next li { margin-bottom: 4px; }
+.wi-bar { display: none; position: sticky; top: 0; z-index: 2; background: var(--color-paper); border-bottom: 1px solid var(--color-paper-line); padding: 8px max(4cqi, 16px); font-size: 14px; justify-content: space-between; gap: 10px; }
+.wi-card { background: var(--color-paper-card); border: 1px solid var(--color-paper-line); border-radius: var(--radius-paper-lg); padding: 18px 20px; margin-bottom: 14px; }
+.wi-card.wi-done { border-color: color-mix(in srgb, var(--color-paper-ok) 45%, var(--color-paper-line)); }
+.wi-card .wi-from { font-size: 14px; color: var(--color-paper-muted); margin-bottom: 4px; }
+.wi-card .wi-ask-q { font-size: 17px; font-weight: 500; margin-bottom: 12px; }
+.wi-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.wi-chip { border: 1px solid var(--color-paper-field-line); background: var(--color-paper); border-radius: 999px; padding: 8px 16px; min-height: 44px; cursor: pointer; }
+.wi-chip[aria-pressed=true] { background: var(--color-paper-ink); color: var(--color-paper); border-color: var(--color-paper-ink); }
+.wi-card input[type=text] { margin-top: 10px; }
+.wi-node { border: 1px solid var(--color-paper-line); border-radius: var(--radius-paper-sm); padding: 8px 12px; font-size: 14px; margin-bottom: 6px; overflow-wrap: anywhere; }
+.wi-node small { display: block; color: var(--color-paper-muted); font-size: 13px; }
+.wi-node.wi-wait { border-style: dashed; color: var(--color-paper-muted); }
+.wi-arrow { width: 1px; height: 14px; background: var(--color-paper-line); margin: 2px 0 2px 20px; }
+.wi-scroll { overflow-x: auto; }
+:where(.wi-root) table { width: 100%; border-collapse: collapse; font-size: 15px; margin-top: 18px; }
+:where(.wi-root) th, :where(.wi-root) td { text-align: left; padding: 11px 14px 11px 0; border-bottom: 1px solid var(--color-paper-line); vertical-align: top; }
+:where(.wi-root) th { color: var(--color-paper-muted); font-weight: 500; font-size: 14px; }
+:where(.wi-root) td:first-child { font-weight: 500; white-space: nowrap; }
+.wi-tag { display: inline-block; font-size: 13px; border-radius: var(--radius-paper-2xs); padding: 1px 8px; white-space: nowrap; background: var(--color-paper-accent-bg); }
+.wi-tag.wi-a { background: color-mix(in srgb, var(--color-paper-ok) 16%, transparent); color: var(--color-paper-ok); }
+.wi-tag.wi-u { background: none; border: 1px solid var(--color-paper-line); color: var(--color-paper-muted); }
+.wi-tag.wi-n { background: none; border: 1px dashed var(--color-paper-line); color: var(--color-paper-muted); }
+.wi-flow4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px; margin-top: 32px; counter-reset: s; }
+.wi-st { position: relative; background: var(--color-paper-card); border: 1px solid var(--color-paper-line); border-radius: var(--radius-paper-lg); padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 4px; counter-increment: s; }
+.wi-st svg { width: 100%; height: auto; margin-bottom: 6px; }
+.wi-st b { font-family: var(--font-paper-serif); font-size: 19px; text-wrap: balance; }
+.wi-st b::before { content: counter(s) ". "; color: var(--color-paper-accent); }
+.wi-st span { color: var(--color-paper-muted); font-size: 15px; flex: 1; }
+.wi-st .wi-btn { align-self: flex-start; margin-top: 8px; }
+.wi-st + .wi-st::before { content: "→"; position: absolute; left: -23px; top: 50%; translate: 0 -50%; color: var(--color-paper-muted); font-size: 18px; }
+.wi-sec { margin-top: 44px; font-size: 22px; }
+.wi-who { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 14px; }
+.wi-who > div { background: var(--color-paper-card); border: 1px solid var(--color-paper-line); border-radius: var(--radius-paper-lg); padding: 16px; display: flex; flex-direction: column; gap: 6px; }
+.wi-who b { font-family: var(--font-paper-serif); font-size: 18px; }
+.wi-dev { color: var(--color-paper-muted); font-size: 15px; }
+.wi-mini { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.wi-mini i { font-style: normal; font-size: 14px; border-radius: 999px; padding: 3px 12px; background: var(--color-paper-accent-bg); }
+.wi-mini em { font-style: normal; font-size: 14px; color: var(--color-paper-muted); }
+.wi-road { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; margin-top: 14px; }
+.wi-road > div { position: relative; border-top: 3px solid var(--color-paper-ink); padding-top: 12px; display: flex; flex-direction: column; gap: 2px; }
+.wi-road > div + div { border-color: var(--color-paper-accent); }
+.wi-road > div + div::before { content: "→"; position: absolute; left: -23px; top: -15px; color: var(--color-paper-muted); font-size: 18px; }
+.wi-road small { color: var(--color-paper-muted); font-size: 14px; }
+.wi-road b { font-family: var(--font-paper-serif); font-size: 19px; }
+.wi-road span { color: var(--color-paper-muted); font-size: 15px; }
+.wi-exbox { background: var(--color-paper-accent-bg); border: 1px solid color-mix(in srgb, var(--color-paper-accent) 35%, transparent); border-left: 4px solid var(--color-paper-accent); border-radius: var(--radius-paper-md); padding: 14px 16px; margin-bottom: 26px; display: grid; gap: 4px; }
+.wi-exbox b { font-size: 17px; }
+.wi-exbox span { color: var(--color-paper-muted); font-size: 15px; }
+.wi-exbox .wi-chips { margin-top: 8px; }
+.wi-exbox .wi-chip { background: var(--color-paper-card); }
+.wi-exbox .wi-chip[aria-pressed=true] { background: var(--color-paper-accent); border-color: var(--color-paper-accent); color: var(--color-paper-accent-ink); }
+.wi-wx { display: grid; gap: 10px; margin-top: 12px; }
+.wi-wl { display: block; }
+.wi-wx label, .wi-wl { display: block; font-size: 15px; color: var(--color-paper-muted); margin-bottom: 4px; }
+.wi-wd { margin: 0; border: 1px solid var(--color-paper-line); border-radius: var(--radius-paper-md); background: var(--color-paper-card); padding: 10px 14px 14px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 10px 14px; align-items: end; }
+.wi-wd legend { font-weight: 600; padding: 0 6px; margin-left: -6px; }
+.wi-wd .wi-full { grid-column: 1 / -1; }
+.wi-wx .wi-add { justify-self: start; border-style: dashed; color: var(--color-paper-muted); }
+.wi-wd .wi-file { min-height: 48px; padding: 10px 14px; }
+.wi-wd textarea { min-height: 60px; field-sizing: content; }
+.wi-wd select { width: 100%; font-size: 16px; background: var(--color-paper-card); border: 1px solid var(--color-paper-field-line); border-radius: var(--radius-paper-sm); padding: 0 10px; }
+.wi-coach { margin: 0; color: var(--color-paper-muted); font-size: 15px; }
+.wi-addstep { margin-top: 10px; border-style: dashed; color: var(--color-paper-muted); }
+.wi-acts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.wi-acts li { display: grid; grid-template-columns: 3em minmax(0, 1fr) 44px; gap: 6px; align-items: center; }
+.wi-acts .wi-bn { font-weight: 600; font-size: 15px; color: var(--color-paper-accent); text-align: center; border: 1px solid color-mix(in srgb, var(--color-paper-accent) 35%, transparent); background: var(--color-paper-accent-bg); border-radius: var(--radius-paper-xs); padding: 4px 0; }
+.wi-acts .wi-x { border: 0; background: none; color: var(--color-paper-muted); width: 44px; height: 44px; border-radius: var(--radius-paper-xs); cursor: pointer; font-size: 20px; line-height: 1; }
+.wi-acts .wi-x:hover { background: var(--color-paper-accent-bg); color: var(--color-paper-ink); }
+.wi-addact { margin-top: 8px; border-style: dashed; color: var(--color-paper-muted); }
+.wi-steps5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-top: 16px; counter-reset: s; }
+.wi-steps5 > div { background: var(--color-paper-card); border: 1px solid var(--color-paper-line); border-radius: var(--radius-paper-md); padding: 16px; display: flex; flex-direction: column; gap: 6px; counter-increment: s; }
+.wi-steps5 b { font-family: var(--font-paper-serif); font-size: 18px; }
+.wi-steps5 b::before { content: counter(s) ". "; color: var(--color-paper-accent); }
+.wi-steps5 span { color: var(--color-paper-muted); font-size: 15px; flex: 1; }
+.wi-steps5 .wi-btn { align-self: flex-start; margin-top: 6px; }
+.wi-two2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 48px; margin-top: 40px; }
+.wi-rog { margin-bottom: 34px; }
+.wi-rog h3 { font-size: 22px; margin-bottom: 14px; }
+.wi-rof-f { margin-bottom: 16px; }
+.wi-rof-f label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-weight: 500; margin-bottom: 4px; }
+.wi-rof-f textarea { min-height: 46px; field-sizing: content; }
+.wi-rof-f .wi-tag { font-weight: 400; }
+.wi-cmp { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 36px; }
+.wi-cmp span { display: block; }
+.wi-cmp div { border-top: 2px solid var(--color-paper-ink); padding-top: 12px; }
+.wi-cmp b { display: block; font-family: var(--font-paper-serif); font-size: 34px; line-height: 1.1; }
+.wi-cmp span { color: var(--color-paper-muted); font-size: 15px; }
+.wi-main.wi-one { display: block; max-width: 820px; }
+
+/* Thanh tiến độ dọc (ProgressRail): right tính theo khung nội dung (100cqi), không theo cửa sổ. */
+.wi-vr { position: fixed; right: max(12px, calc((100cqi - 1080px) / 2 - 20px)); top: 50%; translate: 0 -50%; z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.wi-vr-c { font-size: 11px; font-weight: 600; color: var(--color-paper-muted); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.wi-vr-c.wi-ok { color: var(--color-paper-ok); }
+.wi-vr ol { list-style: none; margin: 0; padding: 0; position: relative; display: flex; flex-direction: column; gap: 8px; }
+.wi-vr ol::before { content: ""; position: absolute; left: 50%; top: 12px; bottom: 12px; width: 1px; translate: -.5px 0; background: var(--color-paper-line); }
+.wi-vr button { position: relative; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 50%; }
+.wi-vr i { width: 8px; height: 8px; border-radius: 50%; background: var(--color-paper); border: 1.5px solid color-mix(in srgb, var(--color-paper-muted) 55%, var(--color-paper-line)); transition: background .35s, border-color .35s, box-shadow .35s; }
+.wi-vr .wi-y i { background: var(--color-paper-ok); border-color: var(--color-paper-ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-paper-ok) 22%, transparent), 0 0 10px color-mix(in srgb, var(--color-paper-ok) 45%, transparent); }
+.wi-vr .wi-nx i { border-color: var(--color-paper-accent); }
+.wi-vr button span { position: absolute; right: 30px; top: 50%; translate: 0 -50%; white-space: nowrap; font-size: 13px; background: var(--color-paper-ink); color: var(--color-paper); border-radius: var(--radius-paper-2xs); padding: 3px 9px; opacity: 0; pointer-events: none; transition: opacity .15s; }
+.wi-vr button:hover span, .wi-vr button:focus-visible span { opacity: 1; }
+
+/* Hỏi lại (QuestionsView) + sơ đồ luồng. Không import CSS của @xyflow/react (AD-19): chỉ phần tối thiểu
+   prototype tự khai cho react-flow__*, scoped dưới .wi-flow. */
+.wi-ask .wi-main { grid-template-columns: minmax(0, 1fr) 360px; gap: 36px; }
+.wi-flow { position: relative; margin-top: 12px; border: 1px solid var(--color-paper-line); border-radius: var(--radius-paper-md); background: var(--color-paper); overflow: hidden; min-height: 120px; }
+:where(.wi-flow) .react-flow { direction: ltr; }
+:where(.wi-flow) .react-flow__container { position: absolute; width: 100%; height: 100%; top: 0; left: 0; }
+:where(.wi-flow) .react-flow__pane { z-index: 1; cursor: default; }
+:where(.wi-flow) .react-flow__viewport { transform-origin: 0 0; z-index: 2; pointer-events: none; }
+:where(.wi-flow) .react-flow__renderer { z-index: 4; }
+:where(.wi-flow) .react-flow .react-flow__edges { position: absolute; pointer-events: none; overflow: visible; }
+/* @xyflow/react 13 vẽ mỗi cạnh (và khung marker) trong một <svg> riêng bên trong .react-flow__edges (reactflow 11
+   của prototype vẽ chung một svg): thiếu luật này các svg nằm theo dòng chảy 300×150, cạnh bị đẩy ra ngoài khung. */
+:where(.wi-flow) .react-flow .react-flow__edges svg { position: absolute; overflow: visible; pointer-events: none; }
+:where(.wi-flow) .react-flow__edge-path { stroke: var(--color-paper-muted); stroke-width: 1.4; fill: none; }
+:where(.wi-flow) .react-flow__edge.ok .react-flow__edge-path { stroke: var(--color-paper-ok); stroke-width: 1.8; }
+:where(.wi-flow) .react-flow__edge.animated path { stroke-dasharray: 5; animation: wi-dashdraw .6s linear infinite; }
+:where(.wi-flow) .react-flow__nodes { pointer-events: none; transform-origin: 0 0; }
+:where(.wi-flow) .react-flow__node { position: absolute; user-select: none; pointer-events: all; transform-origin: 0 0; box-sizing: border-box; cursor: default; }
+:where(.wi-flow) .react-flow__handle { position: absolute; pointer-events: none; width: 6px; height: 6px; min-width: 0; min-height: 0; opacity: 0; }
+:where(.wi-flow) .react-flow__handle-bottom { top: auto; left: 50%; bottom: -3px; transform: translate(-50%, 0); }
+:where(.wi-flow) .react-flow__handle-top { left: 50%; top: -3px; transform: translate(-50%, 0); }
+:where(.wi-flow) .react-flow__panel { position: absolute; z-index: 5; margin: 4px 6px; }
+:where(.wi-flow) .react-flow__panel.bottom { bottom: 0; }
+:where(.wi-flow) .react-flow__panel.right { right: 0; }
+:where(.wi-flow) .react-flow__attribution { font-size: 9px; background: none; padding: 0; }
+:where(.wi-flow) .react-flow__attribution a { color: var(--color-paper-muted); text-decoration: none; opacity: .6; }
+:where(.wi-flow) .react-flow__background circle { fill: color-mix(in srgb, var(--color-paper-muted) 35%, transparent); }
+@keyframes wi-dashdraw { from { stroke-dashoffset: 10; } }
+@media (prefers-reduced-motion: reduce) { :where(.wi-flow) .react-flow__edge.animated path { animation: none; } }
+.wi-fn { background: var(--color-paper-card); border: 1px solid var(--color-paper-line); border-left: 3px solid var(--color-paper-line); border-radius: var(--radius-paper-sm); padding: 8px 12px; font-size: 13px; line-height: 1.35; box-shadow: var(--shadow-paper-node); overflow-wrap: anywhere; color: var(--color-paper-ink); }
+.wi-fn b { display: block; font-weight: 600; font-size: 13.5px; }
+.wi-fn small { display: block; color: var(--color-paper-muted); font-size: 12px; margin-top: 2px; }
+.wi-fn-t { display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--color-paper-muted); margin-bottom: 2px; }
+.wi-fn-src { border-left-color: var(--color-paper-ok); }
+.wi-fn-do { border-left-color: var(--color-paper-accent); }
+.wi-fn-out { border-left-color: var(--color-paper-ink); }
+.wi-fn.wi-wait { border-style: dashed; border-left-style: solid; background: var(--color-paper); box-shadow: none; }
+.wi-fn.wi-wait b { color: var(--color-paper-muted); }
+
+/* Bản đồ file (FileMap) + chọn file thiếu (MissingFilePicker). */
+.wi-fmap { border: 1px solid var(--color-paper-line); border-radius: var(--radius-paper-md); background: var(--color-paper); padding: 12px 14px; margin-bottom: 12px; }
+.wi-fm-top { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--color-paper-muted); margin-bottom: 12px; }
+.wi-dots { display: flex; gap: 4px; }
+.wi-dots i { width: 18px; height: 6px; border-radius: 99px; background: var(--color-paper-line); }
+.wi-dots i.wi-y { background: var(--color-paper-ok); }
+.wi-fm { list-style: none; margin: 0; padding: 0; }
+.wi-fm li { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; padding-bottom: 14px; }
+.wi-fm li:not(:last-child)::before { content: ""; position: absolute; left: 13px; top: 30px; bottom: 2px; width: 2px; background: var(--color-paper-line); }
+.wi-fm-n { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 600; border: 2px solid var(--color-paper-line); background: var(--color-paper-card); color: var(--color-paper-muted); }
+.wi-fm li.wi-y .wi-fm-n { border-color: var(--color-paper-ok); background: var(--color-paper-ok); color: var(--color-paper-card); }
+.wi-fm-h { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: 28px; font-weight: 600; font-size: 15px; }
+.wi-fm-h small { font-weight: 400; font-size: 13px; color: var(--color-paper-muted); }
+.wi-fm-io { display: grid; grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr); gap: 4px 8px; align-items: start; margin-top: 4px; }
+.wi-fm-io .wi-ar { color: var(--color-paper-muted); padding-top: 20px; text-align: center; }
+.wi-fm-c { display: flex; flex-direction: column; gap: 4px; }
+.wi-fm-k { font-size: 12px; color: var(--color-paper-muted); }
+.wi-fc { display: flex; align-items: center; gap: 6px; font-size: 13px; border: 1px solid var(--color-paper-line); background: var(--color-paper-card); border-radius: var(--radius-paper-xs); padding: 4px 8px; overflow-wrap: anywhere; }
+.wi-fc .wi-ft { flex: none; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; border-radius: 4px; padding: 1px 5px; background: color-mix(in srgb, var(--color-paper-ok) 16%, transparent); color: var(--color-paper-ok); }
+.wi-fc .wi-ft.wi-img { background: var(--color-paper-accent-bg); color: var(--color-paper-accent); }
+.wi-fc.wi-none { border-style: dashed; background: none; color: var(--color-paper-muted); }
+.wi-ms { border: 0; margin: 16px 0 0; padding: 0; }
+.wi-ms legend { font-weight: 500; padding: 0; margin-bottom: 8px; }
+.wi-ms-i { border: 1px solid var(--color-paper-line); border-radius: var(--radius-paper-md); margin-bottom: 8px; background: var(--color-paper); }
+.wi-ms-i.wi-on { border-color: var(--color-paper-accent); background: var(--color-paper-accent-bg); }
+.wi-ms-l { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; min-height: 48px; padding: 8px 14px; cursor: pointer; font-weight: 500; }
+.wi-ms-l input { width: 20px; height: 20px; margin: 0; accent-color: var(--color-paper-accent); }
+.wi-ms-l small { font-weight: 400; font-size: 13px; color: var(--color-paper-muted); }
+.wi-ms-b { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0 14px 14px; }
+.wi-ms-b .wi-file { position: relative; min-height: 48px; padding: 8px 14px; }
+.wi-ms-b .wi-file:focus-within { outline: 2px solid var(--color-paper-accent); outline-offset: 2px; }
+.wi-ms-b > input[type=text] { grid-column: 1 / -1; margin: 0; }
+
+/* Breakpoint của prototype (P:169-173), cùng thứ tự, đổi @media(max-width) thành @container wi (AD-13). */
+@container wi (max-width: 600px) { .wi-ms-b { grid-template-columns: minmax(0, 1fr); } .wi-ms-l { grid-template-columns: 20px minmax(0, 1fr); } .wi-ms-l small { grid-column: 2; } }
+@container wi (max-width: 1000px) { .wi-main.wi-one { padding-right: 30px; } }
+@container wi (max-width: 600px) { .wi-fm-io { grid-template-columns: minmax(0, 1fr); } .wi-fm-io .wi-ar { display: none; } }
+@container wi (max-width: 900px) {
+  .wi-flow4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .wi-st + .wi-st::before { display: none; }
+  .wi-steps5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wi-two2 { grid-template-columns: minmax(0, 1fr); }
+  /* .wi-ask .wi-main (0,2,0) phải có mặt ở đây, nếu không cột phải 360px của bước 2 thắng luật một cột và bị cắt ở
+     390px (prototype tràn ngang 412px — lỗi prototype; review-s2fe F-7, lệch "390: cột phải xuống dưới thẻ"). */
+  .wi-main, .wi-ask .wi-main { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .wi-rail { position: static; }
+}
+@container wi (max-width: 600px) {
+  .wi-wd { grid-template-columns: minmax(0, 1fr); }
+  .wi-who, .wi-road { grid-template-columns: minmax(0, 1fr); }
+  .wi-road > div + div::before { display: none; }
+  .wi-steps5 { grid-template-columns: minmax(0, 1fr); }
+  .wi-two, .wi-cmp { grid-template-columns: minmax(0, 1fr); }
+  :where(.wi-root) table { font-size: 13px; }
+  .wi-stack thead { display: none; }
+  .wi-stack tr { display: grid; padding-block: 10px; border-bottom: 1px solid var(--color-paper-line); }
+  .wi-stack td { border: 0; padding: 3px 0; white-space: normal; }
+}
