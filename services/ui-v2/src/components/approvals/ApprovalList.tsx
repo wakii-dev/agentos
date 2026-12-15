@@ -17,6 +17,7 @@ import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
 import { TicketScanBlockAction } from "@/components/approvals/TicketScanBlockAction";
 import { approvalStatusLabel, egressBindingsOf, riskLabel, shownAtOf, type Approval } from "@/lib/approvalsApi";
 import { ticketLineOf, ticketViewOf } from "@/lib/approvalTicketView";
+import { mailLineOf, mailViewOf } from "@/lib/approvalMailView";
 import { isWaitingForActor } from "@/lib/approvalActorReadiness";
 import { cn, fmtDateTime } from "@/lib/format";
 import { deciderLabel, isApprovalDecided } from "@/lib/approvalDecider";
@@ -55,6 +56,8 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
   // mức ưu tiên đứng đầu dòng (#2151) để thấy độ gấp trước khi mở phiếu.
   const ticket = ticketViewOf(approval);
   const ticketLine = ticketLineOf(ticket);
+  // Phiếu gửi thư (approval-mail-card R-5): dòng phụ "Tới … · tiêu đề"; phiếu khác ⇒ null, không đổi gì.
+  const mailLine = mailLineOf(mailViewOf(approval));
   const st = approvalStatusLabel(approval.status);
   const risk = riskLabel(approval.payload?.risk);
   const submittedBy = approval.payload?.submittedBy;
@@ -81,7 +84,7 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
         <button
           type="button"
           onClick={onOpen}
-          aria-label={t(MSG.open, { title })}
+          aria-label={t(MSG.open, { title: mailLine ? `${title} — ${mailLine}` : title })}
           className="min-w-0 flex-1 rounded-xl text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <span className="flex items-center gap-2">
@@ -93,6 +96,9 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
           </span>
           {ticketLine && ticketLine !== title && (
             <span className="mt-1 block truncate text-sm text-ink" data-i18n="user-content">{ticketLine}</span>
+          )}
+          {mailLine && (
+            <span className="mt-1 block truncate text-sm text-ink" data-i18n="user-content" data-testid="mail-line">{mailLine}</span>
           )}
           {ticket?.monitor && (
             <span className="mt-0.5 block truncate text-xs text-muted" data-i18n="user-content">

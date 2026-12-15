@@ -1,7 +1,7 @@
 {
   "schema": 2,
   "pack_id": "mail-worker",
-  "pack_version": "1.5.0",
+  "pack_version": "1.6.0",
   "requested_by": "110199",
   "deployment": {
     "kind": "ho_shared",
@@ -24,7 +24,7 @@
     {
       "id": "wf_mail_send",
       "name": "Gửi mail",
-      "version": "1.2.0",
+      "version": "2.0.0",
       "status": "tested",
       "triggers": [],
       "definition": {
@@ -47,7 +47,15 @@
             "approver_role": "ams.approver",
             "approver_from": "${mail.approver?}",
             "payload": {
-              "summary": "Duyệt yêu cầu gửi thư công việc. Gửi tới: ${mail.to}. CC: ${mail.cc || 'không có'}. Tiêu đề: ${mail.subject}. Tệp đính kèm: ${mail.attachments || 'không có'}. ${mail.approval_summary?}"
+              "title": "Duyệt gửi thư",
+              "summary": "Gửi thư tới ${mail.to}: ${mail.subject}",
+              "mail_view": {
+                "to": "${mail.to}",
+                "cc": "${mail.cc?}",
+                "subject": "${mail.subject}",
+                "attachments": "${mail.attachments?}",
+                "note": "${mail.approval_summary?}"
+              }
             }
           },
           {
