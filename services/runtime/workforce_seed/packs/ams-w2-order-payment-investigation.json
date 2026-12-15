@@ -823,7 +823,11 @@
       ],
       "description": "Kết luận của use case (template 'Kết quả cuối có thể có') → mã PL trong Masterdata PL của project + danh sách Label; pl không phải mã masterdata ⇒ giữ nguyên văn, in_masterdata=false (AMS xác nhận)",
       "name": "ams_w2_conclusions",
-      "row_key": ["use_case", "project", "conclusion"],
+      "row_key": [
+        "use_case",
+        "project",
+        "conclusion"
+      ],
       "rows": [
         {
           "assignee": "",
@@ -30084,8 +30088,12 @@
                   "expr": "regex_findall(col['ticket_text_folded'], '(?:ma\\\\s*(?:san\\\\s*pham|sp)|sku)[ \\\\t\\\\xa0*_+|:#=-]{1,12}([0-9]{6,12})')"
                 },
                 {
+                  "as": "raw_sku_digits",
+                  "expr": "[regex_extract(m, '([0-9]{6,12})$', 1) for m in col['raw_sku_desc'] if regex_extract(m, '([0-9]{6,12})$', 1) != '']"
+                },
+                {
                   "as": "sku_codes_desc",
-                  "expr": "[c for i, c in enumerate(col['raw_sku_desc']) if c not in col['raw_sku_desc'][:i]][:5]"
+                  "expr": "[c for i, c in enumerate(col['raw_sku_digits']) if c not in col['raw_sku_digits'][:i]][:5]"
                 }
               ]
             },
@@ -31010,7 +31018,7 @@
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_03_1",
-        "version": "2.9.1"
+        "version": "2.9.2"
       },
       "description": "Kiểm tra điểm thưởng (INC) của nhân viên bán hàng trên đơn tiêm chủng Long Châu (VADS): nhận 1 hoặc nhiều mã đơn (tối đa 5 đơn), mã NV tạo đơn, link báo cáo; tra đơn trên RSA Vaccine (vac-order-check-read), tra cơ cấu điểm thưởng theo từng SKU (vac-reward-rule-read) và giao dịch điểm thưởng thực tế (vac-reward-transaction-read). Đơn chưa hoàn tất / đã huỷ hoặc không có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 8 phản hồi Requester; có ít nhất 1 sản phẩm có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 5 chuyển PL Data (AnhLND4) kèm ảnh bằng chứng.",
       "domain": "ams",
@@ -31041,7 +31049,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.9.1"
+      "version": "2.9.2"
     },
     {
       "data_classes": [
