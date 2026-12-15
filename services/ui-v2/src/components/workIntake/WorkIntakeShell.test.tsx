@@ -292,6 +292,40 @@ describe("review-s2fe round 4", () => {
     await waitFor(() => expect(within(screen.getByRole("list", { name: "File đã gửi của bước 3" })).getAllByRole("listitem")).toHaveLength(2));
   });
 
+  it("#3237: phiếu mới ⇒ lần lưu đầu tạo phiếu, sang /:id/story mà KHÔNG mất lời kể; draft không gửi câu trả lời", async () => {
+    const created = { ...detail().intake, intake_id: "wi_new", status: "draft" as const, revision: 1 };
+    api.createDraft.mockResolvedValue(created);
+    api.putStory.mockImplementation(async () => ({ ...created, revision: 2 }));
+    // Bản đọc của phiếu vừa tạo (rev 1) chưa có lời kể: dựng lại form từ nó là mất chữ người dùng đã gõ.
+    api.get.mockResolvedValue(detail((d) => {
+      d.intake = created; d.story = { ...d.story, steps: [] }; d.askback = { ...d.askback, questions: [], answers: [] };
+    }));
+    mount("/work-intake/new");
+    fireEvent.change(await screen.findByLabelText(/Việc anh\/chị muốn giao là gì/), { target: { value: "Đối soát quỹ" } });
+    fireEvent.change(screen.getByLabelText("Số lần"), { target: { value: "5" } });
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/work-intake/wi_new/story"), { timeout: 3000 });
+    await waitFor(() => expect(api.putStory).toHaveBeenCalled(), { timeout: 3000 });
+    expect(api.createDraft).toHaveBeenCalledTimes(1);
+    expect((screen.getByLabelText("Số lần") as HTMLInputElement).value).toBe("5");
+    expect(screen.getByDisplayValue("Đối soát quỹ")).toBeTruthy();
+    expect(api.putAnswers).not.toHaveBeenCalled();
+  });
+
+  it("#3237: phiếu mới chọn ví dụ (luồng E2E thật) ⇒ tạo + lưu lời kể, không PUT /answers khi phiếu draft", async () => {
+    const created = { ...detail().intake, intake_id: "wi_ex", status: "draft" as const, revision: 1 };
+    api.createDraft.mockResolvedValue(created);
+    api.putStory.mockImplementation(async () => ({ ...created, revision: 2 }));
+    api.get.mockResolvedValue(detail((d) => { d.intake = created; d.askback = { ...d.askback, questions: [], answers: [] }; }));
+    mount("/work-intake/new");
+    const group = (await screen.findAllByRole("group")).find((g) => g.getAttribute("aria-labelledby") === "wi-exlab")!;
+    fireEvent.click((await within(group).findAllByRole("button"))[0]!);
+    await waitFor(() => expect(api.putStory).toHaveBeenCalled(), { timeout: 3000 });
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/work-intake/wi_ex/story"));
+    await new Promise((r) => setTimeout(r, 800));
+    expect(api.putAnswers).not.toHaveBeenCalled();
+    expect(api.putSixRo).not.toHaveBeenCalled();
+  });
+
   it("F-4: phiếu mới chỉ điền số lần ⇒ đổi chế độ vẫn hỏi xác nhận (dữ liệu tính trên cả lời kể)", async () => {
     mount("/work-intake/new");
     const count = await screen.findByLabelText("Số lần");

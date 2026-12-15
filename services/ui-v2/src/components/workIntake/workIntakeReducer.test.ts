@@ -97,6 +97,23 @@ describe("luật 2 — đếm sửa / đã lưu theo phần", () => {
     expect(s.revision).toBe(11);
   });
 
+  it("#3237: HYDRATE bằng bản đọc cũ hơn revision đang giữ ⇒ bỏ qua; cùng / mới hơn ⇒ nhận", () => {
+    const s = run(hydrated(), { type: "SET_TITLE", title: "mới" }, { type: "SAVED", part: "story", upTo: 1, intake: intake({ revision: 6, title: "mới" }) });
+    expect(run(s, { type: "HYDRATE", detail: detail({ intake: intake({ revision: 5 }) }) })).toBe(s);
+    expect(run(s, { type: "HYDRATE", detail: detail({ intake: intake({ revision: 7 }) }) }).revision).toBe(7);
+  });
+
+  it("#3237: phiếu draft / chưa có ⇒ CLEAR / LOAD_EXAMPLE / SET_MODE chỉ đánh dấu lời kể (server chưa giữ câu trả lời)", () => {
+    const draft = run(initialWorkIntakeState(), { type: "HYDRATE", detail: detail({ intake: intake({ status: "draft", revision: 1 }) }) });
+    const acts = [{ type: "CLEAR" }, { type: "LOAD_EXAMPLE", exampleId: "e0", title: "x", story: {} }, { type: "SET_MODE", mode: "shop" }] as WorkIntakeAction[];
+    for (const start of [draft, initialWorkIntakeState()]) {
+      for (const a of acts) {
+        const s = run(start, a);
+        expect([isDirty(s, "story"), isDirty(s, "answers"), isDirty(s, "sixClear")]).toEqual([true, false, false]);
+      }
+    }
+  });
+
   it("CLEAR / LOAD_EXAMPLE đánh dấu chưa lưu cả câu trả lời và 6 RÕ (đã bị xoá phải được ghi về server)", () => {
     for (const a of [{ type: "CLEAR" }, { type: "LOAD_EXAMPLE", exampleId: "e0", title: "x", story: {} }] as WorkIntakeAction[]) {
       const s = run(hydrated(), a);
