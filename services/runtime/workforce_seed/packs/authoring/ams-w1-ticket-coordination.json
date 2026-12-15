@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3158 (2026-12-14, TADS-68893): W1-02 2.1.0 (trên ci 2.0.0) — input bàn giao awaiting_requester: lượt đang hỏi lại requester ⇒ s02e_transform.due_write rỗng, không ghi Hạn xử lý. Sửa ở finished pack; overlay chỉ nâng version.",
     "#3172 (2026-12-14, spec ams-sr-data-export R-38 / R-41, AD-58 / AD-61): W1-02 2.0.0 (dev chạy 1.77.0 Portal) — lượt kết luận final_assign_manual (SR-06.1 / 07.1 / 08.1, mail đồng ý W7): s06kmb_jira_add_comment thêm `and not final_assign_manual` (W1-02 không comment); s08km_reply_handoff truyền reply_body = s05cr_final_assignee.comment (đã tag [~assignee]) + keep_status, bỏ result / cause / requester_action / greeting, business_keys [reply_body], guard = conclusion_lane + final_assign_manual + assignee_ok + câu khác rỗng ⇒ W1-04 ghi đúng 1 comment nguyên văn, giữ trạng thái. PL / Epic / nhãn / Assignee / Due date / Start date / «1. Confirm» và mọi nhánh khác không đổi. Sửa ở finished pack; overlay chỉ nâng version.",
     "#3141 (2026-12-14, B chốt 10–11/12, nối #3012 / spec ams-sr-16-1): W1-01 1.145.0 (trên ci 1.144.0), ams_use_case_keywords 1.47.0 (trên ci 1.46.0) — ba dòng SR-16.1 (VADS) thêm project = VADS và none_of «lưu động» (ticket shop lưu động không route, về AMS xử lý tay tới khi có SR-16.2); THÊM một dòng VADS · SR-16.1 trọng số 3 «update / cập nhật account tiêm chủng quốc gia» để không hoà điểm với SR-11.1 / SR-19.1 (cùng khớp «cổng TCQG»). Không đổi bước nào của W1-01; overlay chỉ nâng version.",
     "#3133 (2026-12-14, spec ams-sr-data-export R-29/R-30): W1-01 1.142.0, W1-02 1.74.0, ams_required_fields 1.49.0. Sửa ở finished pack; overlay chỉ nâng version. R-29: hand-off W7 truyền epic \"\" nên `${epic || uc_epic}` lấy '' (|| chỉ bỏ None) ⇒ Epic trống; s00_run_inputs nhận input epic, derivation epic_in = epic khác rỗng hoặc uc_epic; s02e_transform đọc epic_in. R-30: pattern export_period SR-06.1/07.1/08.1 nhận thêm «01/12», «1/12», «12/2026», «T12», «tháng 12» (rút gọn còn 150 ký tự, giữ mọi dạng cũ). Test: services/tests/test_ams_3133_w1_02_epic.py.",
@@ -2260,7 +2261,7 @@
         }
       },
       "status": "published",
-      "version": "2.0.0"
+      "version": "2.1.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [

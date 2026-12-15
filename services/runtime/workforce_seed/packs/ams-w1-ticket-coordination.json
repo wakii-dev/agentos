@@ -10708,6 +10708,16 @@
           },
           {
             "advanced": true,
+            "default": false,
+            "handoff_only": true,
+            "label": "Đang chờ requester bổ sung",
+            "name": "awaiting_requester",
+            "required": false,
+            "type": "boolean",
+            "note": "#3158 (AMS 2026-12-14): quy trình use case đặt true khi lượt này hỏi lại requester (thiếu thông tin, mã đơn không khớp hoặc không tồn tại) ⇒ không ghi Hạn xử lý; hạn được ghi ở lượt đủ thông tin. Hạn đã có trên ticket giữ nguyên. Trống / false ⇒ như cũ."
+          },
+          {
+            "advanced": true,
             "handoff_only": true,
             "label": "Câu ghi nhận gửi ticket sau khi AMS duyệt phiếu gắn Monitor",
             "name": "ack_comment",
@@ -10827,6 +10837,7 @@
                   "assignee_from_monitor": "${assignee_from_monitor?}",
                   "pl": "${pl?}",
                   "monitor_only": "${monitor_only?}",
+                  "awaiting_requester": "${awaiting_requester?}",
                   "confirmed": "${confirmed?}",
                   "transition_only": "${transition_only?}",
                   "assign_only": "${assign_only?}",
@@ -10852,6 +10863,10 @@
             "params": {
               "column_formats": {},
               "derivations": [
+                {
+                  "as": "awaiting_requester_run",
+                  "expr": "cell_text(map_value('awaiting_requester', col, '')) in ['True', 'true', '1']"
+                },
                 {
                   "as": "monitor_only_run",
                   "expr": "cell_text(map_value('monitor_only', col, '')) in ['True', 'true', '1']"
@@ -11252,6 +11267,7 @@
                   "epic": "${s00_run_inputs.rows_derived.0.epic_in || ''}",
                   "pl_all": "${s00_run_inputs.rows_derived.0.pl_all || ''}",
                   "monitor_only": "${s00_run_inputs.rows_derived.0.monitor_only_run}",
+                  "awaiting_requester": "${s00_run_inputs.rows_derived.0.awaiting_requester_run}",
                   "fields_only_run": "${s00_run_inputs.rows_derived.0.fields_only_run?}",
                   "pl_rows": "${s01_mapping.rows_mapped?}",
                   "pl_dropped": "${s00_run_inputs.rows_derived.0.pl_dropped?}",
@@ -11360,7 +11376,7 @@
                 },
                 {
                   "as": "due_write",
-                  "expr": "'' if col['monitor_only_on'] else col['due_date']"
+                  "expr": "'' if col['monitor_only_on'] or cell_text(map_value('awaiting_requester', col, '')) in ['True', 'true', '1'] else col['due_date']"
                 },
                 {
                   "as": "ef",
@@ -14622,7 +14638,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.0"
+      "version": "2.1.0"
     },
     {
       "data_classes": [

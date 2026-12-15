@@ -296,6 +296,6 @@ def test_engine_conclusion_with_a_pl_is_unchanged(definitions, tmp_path, monkeyp
 
 def test_version_and_changelog_in_both_pack_files():
     overlay = json.loads((W1.parent / "authoring" / W1.name).read_text("utf-8"))
-    assert _wf()["version"] == overlay["workflows"]["wf_ams_w1_02"]["version"] == "2.0.0"  # #2934: W1-02 1.65.0; #2535: W1-02 1.51.0 (issue_type_to, INC-21.1 Support Request); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0); #2474: W1-02 1.46.0 (lượt có ghi chú: chỉ s04_narrative); #2483 Start Date = ngày chuyển Confirm
+    assert _wf()["version"] == overlay["workflows"]["wf_ams_w1_02"]["version"] == "2.1.0"  # #2934: W1-02 1.65.0; #2535: W1-02 1.51.0 (issue_type_to, INC-21.1 Support Request); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0); #2474: W1-02 1.46.0 (lượt có ghi chú: chỉ s04_narrative); #2483 Start Date = ngày chuyển Confirm
     for doc in (json.loads(W1.read_text("utf-8")), overlay):
         assert len([c for c in doc["_comment"] if c.startswith("#2477 (2026-11-25")]) == 1
