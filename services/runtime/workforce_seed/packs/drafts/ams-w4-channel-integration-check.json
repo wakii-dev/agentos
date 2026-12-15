@@ -609,7 +609,7 @@
             "id": "s00j_get_attachment",
             "skill_ref": {
               "skill_id": "mcp_jira_files_jira_get_attachment",
-              "version": "1.1.0"
+              "version": "1.2.0"
             },
             "depends_on": [
               "s00c_inputs_extract"

@@ -567,10 +567,10 @@ def test_r3_p3_switch_off_the_claim_extract_does_not_run_either():
 
 def test_t07_the_whole_pack_version_pins_stay_in_step():
     wf = _wf(load_pack(PACK_ID))
-    assert wf["version"] == "1.7.3"
+    assert wf["version"] == "1.7.4"
     authored = json.loads((Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs/authoring"
                            / f"{PACK_ID}.json").read_text("utf-8"))
-    assert authored["workflows"]["wf_ams_inc_02_1"]["version"] == "1.7.3"
+    assert authored["workflows"]["wf_ams_inc_02_1"]["version"] == "1.7.4"
 
 
 # ── the switch (owner 2026-12-15): web_display_mismatch ships OFF; ON = the 1.7.0 behaviour above ──────
@@ -686,9 +686,11 @@ def test_r2_p1_off_no_picture_is_listed_for_reading_on_keeps_the_reading():
 
 @pytest.mark.parametrize("fault", ["__image_busy__", "__server_error__"])
 @pytest.mark.parametrize("on", [False, True], ids=["off", "on"])
-def test_r2_p1_a_jira_files_fault_holds_the_handoff_only_when_the_switch_is_on(tmp_path, fault, on):
+def test_r2_p1_a_jira_files_fault_never_holds_the_handoff_the_picture_read_degrades(tmp_path, fault, on):
     """OFF = origin/ci: the ticket is concluded and handed over although jira-files is down (the pictures are
-    not fetched). ON = the 1.7.0 behaviour: the system fault holds the run."""
+    not fetched). ON: the 1.7.4 hotfix reads pictures softly (get_attachment@1.2.0, on_tool_error degrade, so INC-02.1
+    publishes before jira-files is bound): the fault degrades the step and the ticket is still concluded and handed
+    over (1.7.0 held the run). The item loses its code (only tool_error + degraded), s00l lists it as a failed download."""
     import copy
     import tempfile
 
@@ -712,7 +714,7 @@ def test_r2_p1_a_jira_files_fault_holds_the_handoff_only_when_the_switch_is_on(t
     with inc021_doubles() as kw:
         _code, scores, _engine = run_golden(g, tmp_path / "out", compile_workflows(pack, "fptshop"),
                                             tenant="fptshop", **kw)
-    assert [c["strict"] for c in scores["cases"]] == [not on], scores["cases"]
+    assert [c["strict"] for c in scores["cases"]] == [True], scores["cases"]
 
 
 def test_r2_p2_off_the_evidence_picture_keeps_exactly_the_old_rows():
