@@ -1,4 +1,4 @@
-"""INC-09.1 1.14.0 (spec ams-inc-09-1-aegis 12.B / 12.C / 11.B / 11.H / 11.N, #2176 / #3039 / #3215) — bảng chân trị chạy
+"""INC-09.1 1.15.0 (spec ams-inc-09-1-aegis 12.B / 12.C / 11.B / 11.H / 11.N, #2176 / #3039 / #3215) — bảng chân trị chạy
 BIỂU THỨC CỦA PACK THÀNH PHẨM qua engine thật (derive_column, rule_table_decision, pandas — None đi qua pandas), so với
 kỳ vọng VIẾT TAY (``_inc091_oracle``): 357 kịch bản cả đơn, 400 tổ hợp gói, 44 + 6 ca sai kiểu
 qua cổng output thật của hub (contract_view + drop_undeclared + validate_schema) với output_schema của fixture. Mỗi
@@ -360,7 +360,36 @@ def many(*fns):
     return apply
 
 
+def check_order_status_text(pack: dict | None = None) -> list[str]:
+    """#3215 (review P2-1): the order status the ticket note and the evidence image show is the VIETNAMESE name read
+    from the status table by the CODE, whatever name (English on the real system) upstream sends."""
+    pl = P.Pipeline(copy.deepcopy(pack) if pack else None)
+    bad = []
+    for code, upstream, vi in ((4, "Completed", "Hoàn tất"), (3, "FullReturn", "Trả hàng toàn phần"),
+                               (5, "PartialReturn", "Trả hàng một phần"), (2, "Cancelled", "Hủy")):
+        got = pl.trace(O.order(O.A, orderStatus=code, orderStatusName=upstream), None, "ok")["order_status"]
+        if got != vi:
+            bad.append(f"mã {code} ({upstream}): hiện «{got}», cần «{vi}»")
+    got = pl.trace(O.order(O.A, orderStatus=99, orderStatusName="Whatever"), None, "ok")["order_status"]
+    if got != "không rõ":
+        bad.append(f"mã lạ: hiện «{got}»")
+    return bad
+
+
+def check_order_done_known(pack: dict | None = None) -> list[str]:
+    """#3215 (review P3-7): an order_done that is not a code of the status table stops the run (fail-loud) instead
+    of turning every known order into N1."""
+    pack = copy.deepcopy(pack) if pack else P.load_pack()
+    P.table(pack, "ams_w4_inc_09_1_constants")[0]["order_done"] = "77"
+    try:
+        P.consts(pack)
+    except Exception:  # noqa: BLE001 - the OperationError of the pack's own check
+        return []
+    return ["order_done «77» (không có trong bảng trạng thái đơn) không dừng lượt chạy"]
+
+
 ORDERS, PACKAGES, F1 = check_orders, check_packages, check_f1
+STATUS_TEXT, DONE_KNOWN = check_order_status_text, check_order_done_known
 S05B, EGRESS, DUP = check_s05b, check_egress, check_dup
 MUTATIONS = {
     # #3215 — kết luận theo ĐƠN TRẢ của từng gói (mỗi dòng: bỏ bản sửa ⇒ bảng đỏ)
@@ -450,6 +479,12 @@ MUTATIONS = {
     "bảng hằng boltech_trans_type = 3 (số)": (set_const("boltech_trans_type", 3), None),
     "bảng hằng order_done = 4 (số)": (set_const("order_done", 4), None),
     "bảng hằng order_done rỗng": (set_const("order_done", ""), None),
+    "order_done ngoài bảng trạng thái vẫn chạy": (patch("s00d_constants", "k_ok",
+        " and len([r for r in (col['status_map'] or []) if r and cell_text(map_value('side', r, '')) == 'order' and "
+        "cell_text(map_value('raw', r, '')) == col['k_order_done']]) == 1", ""), DONE_KNOWN),
+    "tên trạng thái đơn lấy từ tên upstream": (patch("s01d_origin", "order_status",
+        "([cell_text(map_value('name', r, '')) for r in (col['status_map'] or []) if r and cell_text(map_value('side', r, '')) == 'order' and cell_text(map_value('raw', r, '')) == cell_text(map_value('orderStatus', col['a'], ''))] + ['không rõ'])[0]",
+        "cell_text(map_value('orderStatusName', col['a'], ''))[:60]"), STATUS_TEXT),
     "bảng hằng boltech_trans_type = «1»": (set_const("boltech_trans_type", "1"), ORDERS),
     "bảng hằng order_done = «3»": (set_const("order_done", "3"), ORDERS),
     "orderType so «07» như đơn tách": (patch("s01b_trace", "a_kind", "and not regex_match(col['a_type'], '^0*' + "
@@ -536,3 +571,11 @@ def test_a_raw_float_or_object_trans_type_is_a_held_schema_fault():
         assert (st, cls) == ("fault", rf.SYSTEM), raw
         assert hub_gate(P.warranty_answer(O.A, [O.contract(tt=O.service_trans(raw))]), ws)[0] == "ok"
     assert hub_gate(P.warranty_answer(O.A, [O.contract(tt=3.0)]), ws)[0] == "ok"
+
+
+def test_the_order_status_in_the_texts_is_vietnamese_from_the_code_not_the_upstream_name():
+    assert check_order_status_text() == []
+
+
+def test_an_order_done_that_is_not_a_status_code_stops_the_run():
+    assert check_order_done_known() == []

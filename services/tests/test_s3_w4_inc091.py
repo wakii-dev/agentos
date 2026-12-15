@@ -1,4 +1,4 @@
-"""INC-09.1 1.14.0 on aegis (spec ams-inc-09-1-aegis, #2176 / #3039 / #3215) — the shipped W4
+"""INC-09.1 1.15.0 on aegis (spec ams-inc-09-1-aegis, #2176 / #3039 / #3215) — the shipped W4
 pack, offline and PURE (no PG, no conftest: ``pytest --noconftest``).
 
 Pinned (red when the property is broken):
@@ -24,6 +24,7 @@ import subprocess
 
 import pytest
 
+from services.tests import _inc091_oracle as O
 from services.tests import _inc091_pipeline as P
 
 PACK_ID = "ams-w4-channel-integration-check"
@@ -59,7 +60,7 @@ def _text(obj) -> str:
 def test_version_status_and_the_four_servers_with_their_identity():
     pack = _pack()
     wf = _wf(pack)
-    assert (wf["version"], wf["status"]) == ("1.14.0", "published")
+    assert (wf["version"], wf["status"]) == ("1.15.0", "published")
     assert wf["definition"]["mcp_server_strategies"] == {
         "jira-requester-read": "skill_owner_secret", "ict-order-read": "item_actor_sso",
         "ict-warranty-read": "item_actor_sso", "ict-return-read": "item_actor_sso"}
@@ -264,6 +265,21 @@ def test_ticket_note_stays_within_3900_with_two_codes_and_long_package_data_and_
         assert "000000000000000000000011" in n and "000000000000000000000022" in n
     n = _note(long)["ticket_note"]
     assert "[~" not in n and "{" not in n and "|" not in n and "[ưu" not in n
+
+
+def test_the_ticket_note_and_the_image_show_the_vietnamese_status_never_the_english_upstream_name():
+    """#3215 (review P2-1): the real system names the status in English (Completed / FullReturn / PartialReturn); the
+    name the team and the requester read comes from the CODE through ams_w4_status_map (read only)."""
+    st = P.steps(_pack())
+    ref = "${s01d_origin.rows_derived.0.order_status}"
+    assert st["s06e_ticket_text"]["inputs"]["rows"][0]["order_status"] == ref
+    assert st["s06d_evidence"]["inputs"]["header"][0]["order_status"] == ref
+    pl = P.Pipeline(_pack())
+    for code, upstream, vi in ((3, "FullReturn", "Trả hàng toàn phần"), (5, "PartialReturn", "Trả hàng một phần"),
+                               (4, "Completed", "Hoàn tất")):
+        shown = pl.trace(O.order(O.A, orderStatus=code, orderStatusName=upstream), None, "ok")["order_status"]
+        note = _note(["gói 00925035 (BH): Đang chờ"], order_status=shown)["ticket_note"]
+        assert f"Trạng thái đơn: {vi};" in note and upstream not in note, (code, note[:200])
 
 
 def test_the_requester_reply_has_no_markup_a_greeting_and_waits_for_the_requester():

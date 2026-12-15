@@ -164,7 +164,7 @@ def test_w1_02_takes_the_open_return_as_a_team_hand_over_to_confirm():
                pl_hold_cfg=copy.deepcopy(P.table(w1, "ams_pl_placeholders")))
     got = P.derive(step, [row])[0]
     assert (got["team_handover"], got["uc_unassigned"], got["confirmed_run"]) == (True, False, True)
-    assert any(r["team"] == "ict" and r.get("pic") == "VanLTB8" or "VanLTB8" in r.values()
+    assert any(r["project"] == "FADS" and r["team"] == "ict" and r["assignee"] == "VanLTB8"
                for r in P.table(w1, "ams_team_pic"))
 
 

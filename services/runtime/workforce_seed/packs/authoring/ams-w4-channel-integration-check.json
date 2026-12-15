@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3215 (sau rà code, 15/12; spec ams-inc-09-1-aegis): wf_ams_inc_09_1 1.14.0 → 1.15.0, ams_w4_inc_09_1_guidance 1.4.0 → 1.5.0 — (1) tên trạng thái đơn trên ticket (ghi chú Bước 5, ảnh bằng chứng) suy từ MÃ qua ams_w4_status_map (chỉ đọc), không lấy tên upstream tiếng Anh; (2) s00d kiểm order_done có trong ams_w4_status_map (side order); (3) bỏ «chưa tra log hủy hợp đồng» khỏi chữ cho Monitor, viết lại chữ C18 (lưới an toàn) và B10 (không lồng ngoặc), tiêu đề s05d bỏ «× hợp đồng».",
     "#3215 (2026-12-15, spec ams-inc-09-1-aegis; issue chủ UC 15/12): wf_ams_inc_09_1 1.13.0 → 1.14.0 — chạy theo sheet «Bước mới»: (1) Bước 4.1 chỉ nhận đơn gốc Hoàn tất (orderStatus = ô order_done của ams_w4_inc_09_1_constants 1.1.0 = «4»; mã đọc từ đơn GỐC, tên tiếng Việt từ ams_w4_status_map chỉ ĐỌC): mã khác ⇒ N1 (Bước 8, nêu tên trạng thái); mã thiếu / ngoài bảng ⇒ B10 (Monitor) — cổng nằm ở s01d.gate nên chặn luôn s03a / s05a; (2) đơn gốc không có dòng Bảo hành Boltech ⇒ N2 (Bước 8) ở s03b.gate, sau B4a / B5, trước B6; B9 không còn nổ khi warrantyDetails rỗng (ca «rỗng + hợp đồng đọc được có bản ghi» vẫn B9 qua w_set ≠ k_set); (3) đơn trả theo TỪNG GÓI (s05d.r_state: pending / done / cancelled / not_found / unknown; s05b thêm pkg_13): pending ⇒ C30 Bước 5 (route MỚI `team`: PL ICT1, đội ict, W1-02 team_handover ⇒ VanLTB8 + 1. Confirm, ảnh bằng chứng), done ⇒ C31, cancelled ⇒ C32, not_found ⇒ C33 (Bước 8), unknown ⇒ C22 (Monitor); nhiều gói: priority nhỏ thắng (Monitor 1–10 < C30 20 < C31 30 < C32 31 < C33 32); (4) hợp đồng bảo hành vẫn đọc nhưng CHỈ làm bằng chứng (cột trên ảnh) và cổng dữ liệu lệch (B4a/B5/B6/B8/B9), không quyết Bước 5 / Bước 8; không đọc được hợp đồng thì không biết nhà cung cấp ⇒ đơn trả đang chờ vẫn Bước 5 (quyết định ghi trong spec); (5) bỏ route q2 / ict5 và các mã C5/C6/C7/C9/C12/C16/C17/C19/C20/C21 (bảng guidance 1.4.0); không còn chuyển «3. Testing»; (6) Bước 8 truyền awaiting_requester (chỉ route requester) ⇒ không ghi Hạn; Bước 5 vẫn ghi Hạn; (7) ảnh bằng chứng: cột Mã gói · Gói bảo hành · Có dòng trên đơn gốc · Đơn trả chứa gói · Hợp đồng bảo hành · Kết luận gói; thêm «Trạng thái đơn gốc»; bỏ transType, số hợp đồng nhà cung cấp, «Log hủy hợp đồng», «bản đầu không tra log». Chỉ INC-09.1; W1 / INC-18.1 / INC-08.1 / bảng dùng chung không đổi.",
     "#3204 (2026-12-15, FADS-53869; spec ams-inc-02-1-aegis §Design «Đọc ảnh + lời báo (#3204)», AD-34 / AD-35): wf_ams_inc_02_1 1.6.2 → 1.7.0 → 1.7.1 (cờ tắt) → 1.7.2 (rà lượt 2: cờ ở s00b) → 1.7.3 (rà lượt 3: cờ chặn cả s00h) → 1.7.4 (publish) — Web/App hiển thị khác dữ liệu hệ thống ⇒ kết luận web_display_mismatch (PL ICT2.1, đội dự án). Nguồn: lời Requester trong ticket (s00g cắt hàng «Kết quả mong muốn» → s00h document_field_extract, lược đồ enum + trích dẫn → s00i hậu kiểm tất định theo triệu chứng: nhãn và giá trị cùng mệnh đề, ≤5 token, khoảng giữa không chữ số / nhãn mục tiêu khác; khớp nhãn cụm dài nhất; vn_amount) và ảnh Requester gửi (s00j jira-files → s00k OCR → s00l → s00m document_image_extract → s00n đọc kép số vision = số OCR ngay sau nhãn; ảnh đọc chắc thắng lời báo). s07c thêm cột display_*/claim_read_failed (status_label/detail giữ byte); s08a 13 → 17 luật (web_display_mismatch ×2, lookup_error vì không đọc được lời báo ×2; config_ok ×2 và lookup_error payment_unverified thêm display_mismatch == False); s08d.ticket_note chữ mới (giá trị đọc từ ảnh KHÔNG vào comment, R-6 #2335); s08e guard thêm web_display_mismatch; s08b0/s08b1 + s08c: ảnh bằng chứng mang bảng dòng lệch. CTKM sai / đã thu lệch ⇒ luật khuyến mãi / thanh toán thắng, lệch hiển thị ghi phụ. definition.mcp_server_strategies đủ 7 khoá (thêm jira-files). ams_w4_conclusions 1.5.1 → 1.6.0 (+ hàng INC-02.1/web_display_mismatch/ICT2.1). Epic: mặc định 02.1 (FADS-1868), không thêm hàng. Sửa ở draft + overlay rồi finish; pack đồng bộ tay (xlsx nguồn không có trong repo). #3204 CỜ TẮT MẶC ĐỊNH (chủ 2026-12-15): s07c_facts.inputs.rows[0].display_conclusion_on = false — cùng một cờ chặn cả bước đọc lời báo (s00h, model) lẫn chuỗi ảnh (s00j–s00n): TẮT ⇒ không gọi model, không tải ảnh, kết luận / ghi chú / lỗi như trước #3204 (không có «Ghi chú hiển thị» phụ; s07c.display_seen / display_class / claim_read_seen không có gì để đo). Bật = đổi giá trị này thành true (một MR nhỏ trong pack, tăng phiên bản workflow), không sửa code. Rà lượt 2 (#3204): cờ display_conclusion_on nằm ở MỘT chỗ, s00b_media_check (s07c đọc lại từ đó); TẮT ⇒ s00b không liệt kê ảnh nào (image_items/image_not_read rỗng) nên s00j–s00n không chạy và lỗi 503/5xx của jira-files không giữ hand-off — TẮT trung tính hoàn toàn so với origin/ci; lời báo và ảnh được đo bằng Job EKS riêng với cờ BẬT (thiết kế §7.6). BẬT: dòng lỗi đọc ảnh chỉ hiện thành chữ ở nhánh lookup_error. HOTFIX 1.7.4 (publish): s00j ghim mcp_jira_files_jira_get_attachment@1.2.0 (= 1.1.0 + on_tool_error degrade, library-atlassian-aegis 1.19.0) ⇒ usage jira-files là tuỳ chọn (mcp_soft_read.declared_optional), cổng mcp_credential không còn bắt buộc kết nối Jira — tệp đính kèm để publish; chưa bind ⇒ s00j trả tool_error, không đỏ. Item degrade chỉ còn {tool_error, degraded} (không có code): s00l/s00n đọc report[i].code nên lỗi tải ảnh = không đọc được ảnh ⇒ lookup_error như mọi lỗi tải khác (không còn nhánh refused_codes cho 422 của riêng 02.1).",
     "#3190 (2026-12-15, FADS-53867; spec ams-inc-02-2-aegis §2.5, rà P1-2 / P2-8): wf_ams_inc_02_2 1.5.2 → 1.5.4 (1.5.3 chưa phát hành) — s02e_spec_compare: Requester nêu đúng tên một thông số thì chỉ so thông số đó. Khớp theo cụm dài nhất: nhãn ngắn nằm trong một nhãn dài đã khớp ở cùng đoạn chữ thì bỏ («Dung lượng RAM» thắng «Dung Lượng» của ổ cứng; «RAM» trong «Dung lượng RAM» không mở nhóm RAM). Phân giải THEO TỪNG LẦN NHẮC: nhãn khớp đủ (exact_hits) chỉ dập nhóm/lõi CỦA CHÍNH nó (nhóm chứa thông số đó; chữ nằm trong nhãn dài); lần nhắc khác (nhóm khác, đồng nghĩa, lõi đứng độc lập) vẫn hợp vào ⇒ «RAM, ổ cứng» = ram + nhóm Lưu trữ, «RAM và pin» = ram + pin, «Màn hình hiển thị 8GB ở ô RAM» = ram + nhóm Màn hình (chủ chốt 15/12); không có nhãn khớp đủ ⇒ như cũ (lõi nhãn ∪ nhóm). «Phạm vi đối chiếu» ghi «thông số X» hoặc «thông số X và nhóm Y» (kèm «(quy trình mở rộng)» khi có nhóm). «Phạm vi đối chiếu» ghi «thông số X» (bỏ «(quy trình mở rộng)» khi không mở rộng thêm); «Requester báo» không liệt kê nhãn ngắn bị loại. Chỉ INC-02.2 (s02e, s03d); INC-02.1/02.3, UC khác, bảng dùng chung không đổi.",
@@ -821,7 +822,7 @@
             "priority": 1,
             "reason": "Chưa xác định được cặp đơn gốc / đơn tách nợ khuyến mãi của đơn {order} — chưa kết luận",
             "reply_action": "Monitor/AMS kiểm tra trực tiếp đơn trên ticket và đơn liên kết (đơn gốc / đơn tách) trên hệ thống bán hàng ICT trước khi phân loại.",
-            "reply_cause": "Chưa xác định được cặp đơn gốc / đơn tách nợ khuyến mãi từ dữ liệu đơn hàng; chưa tra log hủy hợp đồng.",
+            "reply_cause": "Chưa xác định được cặp đơn gốc / đơn tách nợ khuyến mãi từ dữ liệu đơn hàng.",
             "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech cho đơn {order}.",
             "route": "monitor",
             "team": "",
@@ -837,7 +838,7 @@
             "priority": 1,
             "reason": "Dữ liệu dòng hàng / gói bảo hành / loại hợp đồng của đơn {order} chưa đủ hoặc sai cấu trúc — chưa kết luận",
             "reply_action": "Monitor/AMS kiểm tra trực tiếp dòng hàng, gói bảo hành và hợp đồng của đơn trên hệ thống ICT trước khi phân loại.",
-            "reply_cause": "Dữ liệu dòng hàng, gói bảo hành trên đơn hoặc loại hợp đồng chưa đủ hoặc sai cấu trúc; chưa tra log hủy hợp đồng.",
+            "reply_cause": "Dữ liệu dòng hàng, gói bảo hành trên đơn hoặc loại hợp đồng chưa đủ hoặc sai cấu trúc.",
             "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech cho đơn {order}.",
             "route": "monitor",
             "team": "",
@@ -853,7 +854,7 @@
             "priority": 1,
             "reason": "Chưa xác định được gói bảo hành Boltech của đơn {order} — chưa kết luận",
             "reply_action": "Monitor/AMS kiểm tra trực tiếp gói bảo hành trên đơn và hợp đồng trên ICT-Warranty trước khi phân loại.",
-            "reply_cause": "Chưa xác định được gói bảo hành Boltech: mã gói trên dòng hàng, gói bảo hành của đơn và dữ liệu hợp đồng chưa đối chiếu khớp được với nhau, hoặc chưa xác nhận được loại gói; chưa tra log hủy hợp đồng.",
+            "reply_cause": "Chưa xác định được gói bảo hành Boltech: mã gói trên dòng hàng, gói bảo hành của đơn và dữ liệu hợp đồng chưa đối chiếu khớp được với nhau, hoặc chưa xác nhận được loại gói.",
             "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech cho đơn {order}.",
             "route": "monitor",
             "team": "",
@@ -867,9 +868,9 @@
             "guidance": "",
             "label": "Dừng ở cổng dữ liệu",
             "priority": 1,
-            "reason": "Chưa xác định được trạng thái đơn gốc của đơn {order} ({origin_status}) — chưa kết luận",
+            "reason": "Chưa xác định được trạng thái đơn gốc của đơn {order} — trạng thái: {origin_status} — chưa kết luận",
             "reply_action": "Monitor/AMS kiểm tra trực tiếp trạng thái đơn trên hệ thống bán hàng ICT rồi xử lý hoặc chạy lại quy trình.",
-            "reply_cause": "Trạng thái của đơn gốc không đọc được hoặc không nằm trong bảng trạng thái đơn đã biết ({origin_status}).",
+            "reply_cause": "Trạng thái của đơn gốc không đọc được hoặc không nằm trong bảng trạng thái đơn đã biết; trạng thái nhận được: {origin_status}.",
             "reply_result": "Chưa kiểm tra được đơn {order}: trạng thái đơn gốc không rõ.",
             "route": "monitor",
             "team": "",
@@ -917,7 +918,7 @@
             "priority": 8,
             "reason": "Chưa đủ dữ liệu đơn trả để kết luận đơn {order} — chưa kết luận",
             "reply_action": "Monitor/AMS kiểm tra trực tiếp đơn trả và hợp đồng bảo hành trên hệ thống ICT trước khi phân loại hoặc chuyển xử lý.",
-            "reply_cause": "Không đọc được hoặc dữ liệu đơn trả bị thiếu/cắt ({error}); chưa tra log hủy hợp đồng.",
+            "reply_cause": "Không đọc được hoặc dữ liệu đơn trả bị thiếu/cắt ({error}).",
             "reply_result": "Chưa đủ dữ liệu đơn trả để kết luận đơn {order}.",
             "route": "monitor",
             "team": "",
@@ -1011,9 +1012,9 @@
             "guidance": "",
             "label": "Trùng mã gói, kết quả khác nhau",
             "priority": 10,
-            "reason": "Các hợp đồng cùng mã gói của đơn {order} cho kết quả khác nhau — chưa kết luận",
-            "reply_action": "Monitor/AMS kiểm tra trực tiếp từng hợp đồng cùng mã gói và đơn trả trên hệ thống ICT trước khi phân loại.",
-            "reply_cause": "Các hợp đồng cùng mã gói cho kết quả khác nhau nên chưa ghép được với từng máy; chưa tra log hủy hợp đồng.",
+            "reason": "Các gói cùng mã của đơn {order} cho kết luận khác nhau — chưa kết luận",
+            "reply_action": "Monitor/AMS kiểm tra trực tiếp từng gói cùng mã và đơn trả trên hệ thống ICT trước khi phân loại.",
+            "reply_cause": "Các gói cùng mã cho kết luận khác nhau nên chưa ghép được; đây là lưới an toàn, hiếm khi xảy ra.",
             "reply_result": "Chưa kết luận được cho đơn {order}.",
             "route": "monitor",
             "team": "",
@@ -1021,7 +1022,7 @@
             "epic": "FADS-27169"
           }
         ],
-        "version": "1.4.0"
+        "version": "1.5.0"
       },
       {
         "columns": [
@@ -7918,7 +7919,8 @@
           "inputs": {
             "rows": [
               {
-                "consts": "${table.ams_w4_inc_09_1_constants}"
+                "consts": "${table.ams_w4_inc_09_1_constants}",
+                "status_map": "${table.ams_w4_status_map}"
               }
             ]
           },
@@ -7963,7 +7965,7 @@
               },
               {
                 "as": "k_ok",
-                "expr": "1 if cell_text(col['k_split']) == col['k_split'] and col['k_split'] != '' and cell_text(col['k_trans']) == col['k_trans'] and col['k_trans'] != '' and cell_text(col['k_order_done']) == col['k_order_done'] and regex_match(col['k_order_done'], '^[0-9]{1,3}$') and len([v for v in [col['k_active'], col['k_cancel'], col['k_done'], col['k_ret_cancel']] + col['k_pending'] if cell_text(v) != v and regex_match(cell_text(v), '^[0-9]+$')]) == 7 else 0"
+                "expr": "1 if cell_text(col['k_split']) == col['k_split'] and col['k_split'] != '' and cell_text(col['k_trans']) == col['k_trans'] and col['k_trans'] != '' and cell_text(col['k_order_done']) == col['k_order_done'] and regex_match(col['k_order_done'], '^[0-9]{1,3}$') and len([r for r in (col['status_map'] or []) if r and cell_text(map_value('side', r, '')) == 'order' and cell_text(map_value('raw', r, '')) == col['k_order_done']]) == 1 and len([v for v in [col['k_active'], col['k_cancel'], col['k_done'], col['k_ret_cancel']] + col['k_pending'] if cell_text(v) != v and regex_match(cell_text(v), '^[0-9]+$')]) == 7 else 0"
               },
               {
                 "as": "k_check",
@@ -7971,6 +7973,10 @@
               },
               {
                 "as": "consts",
+                "expr": "None"
+              },
+              {
+                "as": "status_map",
                 "expr": "None"
               }
             ]
@@ -8226,7 +8232,7 @@
               },
               {
                 "as": "order_status",
-                "expr": "cell_text(map_value('orderStatusName', col['a'], ''))[:60]"
+                "expr": "([cell_text(map_value('name', r, '')) for r in (col['status_map'] or []) if r and cell_text(map_value('side', r, '')) == 'order' and cell_text(map_value('raw', r, '')) == cell_text(map_value('orderStatus', col['a'], ''))] + ['không rõ'])[0]"
               },
               {
                 "as": "pay",
@@ -8554,6 +8560,7 @@
           }
         },
         "s05d_cells": {
+          "title": "Ô quyết định từng gói theo đơn trả (hằng từ bảng ams_w4_inc_09_1_constants)",
           "inputs": {
             "rows": "${s05c_packages.rows_unnested}"
           },
@@ -9476,7 +9483,7 @@
           }
         }
       },
-      "version": "1.14.0"
+      "version": "1.15.0"
     },
     "wf_ams_inc_18_1": {
       "approver_role": "ams.approver",

@@ -1,4 +1,4 @@
-"""INC-09.1 1.14.0 — chạy biểu thức của PACK THÀNH PHẨM qua engine thật (derive_column, detect = rule_table_decision,
+"""INC-09.1 1.15.0 — chạy biểu thức của PACK THÀNH PHẨM qua engine thật (derive_column, detect = rule_table_decision,
 pandas) trên dữ liệu dựng của ``_inc091_oracle``. Không chép biểu thức nào: mọi derivation / luật đọc từ
 ``packs/ams-w4-channel-integration-check.json`` (hoặc từ một bản pack truyền vào — test lỗi cố ý). Glue Python ở
 đây chỉ làm việc của nền tảng: trả lời lời đọc (vai trò for_each + mock), tách mỗi gói một dòng (table_unnest),
@@ -88,7 +88,8 @@ def _py(v: Any) -> Any:
 def consts(pack: dict) -> dict:
     """The constants row through the pack's own s00d_constants (the table bound by name, as install does)."""
     st = steps(pack)
-    return derive(st["s00d_constants"], [{"consts": copy.deepcopy(table(pack, "ams_w4_inc_09_1_constants"))}])[0]
+    return derive(st["s00d_constants"], [{"consts": copy.deepcopy(table(pack, "ams_w4_inc_09_1_constants")),
+                                        "status_map": copy.deepcopy(table(pack, "ams_w4_status_map"))}])[0]
 
 
 def answer(out: Any) -> list:
