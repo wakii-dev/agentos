@@ -1962,7 +1962,7 @@
     },
     {
       "id": "wf_ams_sr_01_2",
-      "version": "2.3.6",
+      "version": "2.3.7",
       "status": "published",
       "domain": "ams",
       "name": "SR-01.2 - Inactive khách hàng",
@@ -3666,11 +3666,11 @@
                 },
                 {
                   "as": "pl",
-                  "expr": "'Vaccine' if col['verdict'] in ['matched', 'already_inactive', 'no_customer', 'image_desc_mismatch', 'tcqg_mismatch', 'name_mismatch', 'title_desc_mismatch'] else ''"
+                  "expr": "'Vaccine' if col['is_matched'] == 1 else ''"
                 },
                 {
                   "as": "pl_classify_only",
-                  "expr": "True if col['verdict'] in ['already_inactive', 'no_customer', 'image_desc_mismatch', 'tcqg_mismatch', 'name_mismatch', 'title_desc_mismatch'] else False"
+                  "expr": "False"
                 },
                 {
                   "as": "assignee_team",
@@ -3702,7 +3702,7 @@
                 },
                 {
                   "as": "start_on_conclusion",
-                  "expr": "'today' if col['verdict'] in ['matched', 'already_inactive', 'no_customer', 'image_desc_mismatch', 'tcqg_mismatch', 'name_mismatch', 'need_lp', 'title_desc_mismatch', 'missing_info'] else ''"
+                  "expr": "'today' if col['is_matched'] == 1 else ''"
                 },
                 {
                   "as": "reporter_tag",
