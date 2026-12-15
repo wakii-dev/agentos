@@ -229,7 +229,7 @@ def test_s03e_drops_the_long_note_and_its_inputs():
 @pytest.mark.parametrize("tables", [_pack()["tables"], _OVERLAY["pack"]["tables"]], ids=["finished", "overlay"])
 def test_payment_recorded_cause_is_true_for_every_order_status(tables):
     table = next(t for t in tables if t["name"] == "ams_w2_conclusions")
-    assert table["version"] in ("1.57.0", "1.58.0")  # 1.58.0 came from ci after #2927
+    assert table["version"] in ("1.57.0", "1.58.0", "1.59.0")  # 1.58.0 came from ci after #2927
     rows = {r["conclusion"]: r for r in table["rows"] if r["use_case"] == "INC-11.1"}
     assert set(rows) == {"payment_recorded", "payment_not_recorded"}
     assert rows["payment_recorded"]["requester_reply_cause"] == CAUSE and rows["payment_recorded"]["requester_reply_result"] == RESULT

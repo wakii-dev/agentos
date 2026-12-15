@@ -138,7 +138,7 @@ def test_both_book_conclusions_share_one_row_shape_pl5_2_and_nobody_is_in_the_da
         assert (rows[cid]["pl"], rows[cid]["assignee"], rows[cid]["epic"], rows[cid]["pl_classify_only"], rows[cid]["in_masterdata"]) == ("PL5.2", "", "TADS-29776", True, True), cid
     for cid in ("missing_info", "read_failed"):  # ask back / tell Monitor: no PL, no Epic, nobody assigned
         assert (rows[cid]["pl"], rows[cid]["assignee"], rows[cid]["epic"], rows[cid]["in_masterdata"]) == ("", "", "", True), cid
-    assert _table("ams_w2_conclusions")["version"] == "1.64.0"  # 1.61.0: SR-24.01 orphan_book → PL5.2 + TADS-8763 + 105671; các case còn lại → PL5.2 + TADS-29776
+    assert _table("ams_w2_conclusions")["version"] == "1.65.0"  # 1.61.0: SR-24.01 orphan_book → PL5.2 + TADS-8763 + 105671; các case còn lại → PL5.2 + TADS-29776
     assert "105671" not in json.dumps(_wf(), ensure_ascii=False)  # the person is table data, never workflow code
 def test_the_workflow_has_no_attachment_gate_skill_and_writes_nothing():
     text = json.dumps(_wf(), ensure_ascii=False)

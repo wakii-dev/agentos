@@ -26,6 +26,12 @@
       "ref": "spec ams-sr-23-ict-order-checks R-1..R-7 (#2084): SR-23.2 (FADS, FPTShop) on the aegis jira + ict-order-read + ict-promotion-read mocks (getPromotionByCode + getPromotionRulesByCode)"
     },
     {
+      "workflow_id": "wf_ams_inc_21_2",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_21_2.jsonl",
+      "tenant": "fptshop",
+      "ref": "spec ams-inc-21-2-aegis T-6 (#3068): INC-21.2 (FADS, FPTShop) — boom in được nhưng thiếu dòng khuyến mãi; jira + ict-boom-read + ict-promotion-read as the ticket Monitor (item_actor_sso). Evidence-backed conclusion to wf_ams_w1_02 (PL Data or reply-only), 0 Jira write"
+    },
+    {
       "workflow_id": "wf_ams_sr_23_3",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_23_3.jsonl",
       "tenant": "fptshop",

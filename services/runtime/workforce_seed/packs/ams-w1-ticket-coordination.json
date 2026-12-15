@@ -226,7 +226,8 @@
     "#3100 (2026-12-11): W1-01 1.134.0 — ams_ticket_required_check 1.5.0: ảnh dán dạng link (!http…!, vd copy từ FPT Chat) không tính là ảnh; ticket còn thiếu ảnh/clip mà bình luận mới nhất (bỏ bình luận AgentOS; chưa có bình luận ⇒ mô tả) có ảnh dạng link ⇒ s03b_ask_reasons hỏi đúng câu nhờ đính kèm ảnh bằng «Drop files to attach, or browse» (input hằng image_link_ask), reask_after_reply = 1 để dán link lần nữa thì nhắc lại. ams_required_fields 1.45.0 (cột image_row, INC-06.1 image + image_carrier = '1'); s03i_req_classify không cộng ảnh dán link (n_inline). Đảo phần ảnh dán bình luận của TADS-68559 (#3101).",
     "#3082/#3083 (2026-12-11, spec ams-w1-stable-rule-detect): W1-01 1.135.0: s02_detect → ams_use_case_detect@1.2.0 (memo). ams_required_fields 1.46.0: export_rule (SR-06.1/07.1/08.1) có mẫu đọc tất định — dòng «Rule / Điều kiện / Tiêu chí / Cách tính / Lọc theo / Lấy theo (lấy data): …» hoặc «lọc theo …»; mẫu khớp HOẶC AI thấy ⇒ có rule.",
     "#3060 (spec ams-epic-inc181-inc091): wf_ams_w1_01 1.141.0, wf_ams_w1_02 1.73.0 — chỉ nâng version (định nghĩa không đổi) để bản publish nhận ams_use_case_fields 1.58.0 (dòng Epic FADS · INC-18.1 / INC-09.1).",
-    "#3157 (2026-12-14): W1-01 1.144.0 — s03l/s03r ghim ams_ticket_required_check@1.6.0 (link ảnh ở mọi bình luận sau câu hỏi của bot)."
+    "#3157 (2026-12-14): W1-01 1.144.0 — s03l/s03r ghim ams_ticket_required_check@1.6.0 (link ảnh ở mọi bình luận sau câu hỏi của bot).",
+    "#3068 (2026-12-14, spec ams-inc-21-2-aegis T-5; chủ chốt OQ-1 = B): W1-01 1.151.0 (trên ci 1.150.0) — CHỈ ĐỔI DỮ LIỆU, không đổi bước nào của W1-01, không bump workflow khác. INC-21.2 = «boom giá / boom hotsale in được nhưng thiếu dòng khuyến mãi» (FADS). (1) ams_use_case_routes 1.24.0: INC-21.2 → wf_ams_inc_21_2 (needs_confirmation 0, concludes true). (2) ams_use_case_keywords 1.48.0: một dòng INC-21.2 trọng số 2 = «boom» VÀ («khuyến mãi» | «KM» | «CTKM» đứng riêng thành từ; không khớp «km/h», «50km», «Kmart», «khu vực»; project trống như hai dòng INC-21.1); hai dòng INC-21.1 (trọng số 2 và 1) thêm none_of cùng mẫu chữ KM ⇒ ticket boom có nhắc KM sang INC-21.2 (không hoà điểm, không bị INC-21.1 cộng 3 điểm lấn), ticket boom không nhắc KM giữ INC-21.1 điểm và kết quả như cũ; ticket không có «boom» không đổi (không dòng nào mới khớp được nếu thiếu «boom»). Ticket vừa nhắc KM vừa có cụm yêu cầu của SR-23.2 (vd «kiểm tra giúp KM boom giá hotsale») hoà 2 – 2 với SR-23.2 ⇒ «mơ hồ», AMS chọn tay (trước đó SR-23.2 thắng 2 – 1). (3) ams_use_case_fields 1.58.0: FADS · INC-21.2 (Epic trống — OQ-7 chưa có Epic, monitor_only false như FADS · INC-21.1). (4) ams_required_fields 1.54.0: bốn dòng INC-21.2 — sku, media, shop chép nguyên từ INC-21.1 (một nguồn, #2398) + promotion_code «\\bkm-\\d{4}-\\d{4}\\b» (nhãn «mã CTKM (dạng KM-MMYY-NNNN)», không chữ số ở nhãn / câu hỏi để câu hỏi không tự trả lời, #2331 / #2394; OQ-10). s07c_action.allowed_targets CHƯA thêm wf_ams_inc_21_2 (chỉ thêm khi publish, giai đoạn 5). Publish (AD-11, Stage 5): s07c_action.allowed_targets + wf_ams_inc_21_2 (W1-01 version unchanged: still above ci)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -446,6 +447,12 @@
           "use_case": "INC-21.1",
           "needs_confirmation": 0,
           "workflow_id": "wf_ams_inc_21_1",
+          "concludes": true
+        },
+        {
+          "use_case": "INC-21.2",
+          "workflow_id": "wf_ams_inc_21_2",
+          "needs_confirmation": 0,
           "concludes": true
         },
         {
@@ -773,7 +780,7 @@
           "concludes": true
         }
       ],
-      "version": "1.23.0"
+      "version": "1.24.0"
     },
     {
       "name": "ams_ask_styles",
@@ -1972,7 +1979,9 @@
             "(?i)(không|chưa)\\s+in|không\\s+hi(ển\\s+thị|ện)|không\\s+tìm\\s+thấy|không\\s+có\\s+thông\\s+tin|trắng\\s+thông\\s+tin",
             "(?is)^(?!.*(noti|thông\\s*báo|sai\\s*giá|lệch|tràn|xoay))"
           ],
-          "none_of": [],
+          "none_of": [
+            "(?i)khuy[ếe]n\\s+m[ãa]i|(^|[^a-zà-ỹ0-9])(km|ctkm)([^a-zà-ỹ0-9/]|$)"
+          ],
           "weight": 2,
           "project": "",
           "image": ""
@@ -1983,8 +1992,21 @@
             "(?i)(^|[^a-zà-ỹ])in\\s+bo{1,2}m([^a-zà-ỹ]|$)|bo{1,2}m\\s+(giá\\s+)?(hot\\s*-?\\s*sale|cấu\\s+hình)",
             "(?is)^(?!.*(noti|thông\\s*báo|sai\\s*giá|lệch|tràn|xoay))"
           ],
-          "none_of": [],
+          "none_of": [
+            "(?i)khuy[ếe]n\\s+m[ãa]i|(^|[^a-zà-ỹ0-9])(km|ctkm)([^a-zà-ỹ0-9/]|$)"
+          ],
           "weight": 1,
+          "project": "",
+          "image": ""
+        },
+        {
+          "use_case": "INC-21.2",
+          "all_of": [
+            "(?i)(^|[^a-zà-ỹ])bo{1,2}m([^a-zà-ỹ]|$)",
+            "(?i)khuy[ếe]n\\s+m[ãa]i|(^|[^a-zà-ỹ0-9])(km|ctkm)([^a-zà-ỹ0-9/]|$)"
+          ],
+          "none_of": [],
+          "weight": 2,
           "project": "",
           "image": ""
         },
@@ -4786,7 +4808,7 @@
           "image": ""
         }
       ],
-      "version": "1.47.0"
+      "version": "1.48.0"
     },
     {
       "columns": [
@@ -5171,6 +5193,19 @@
           "use_case": "INC-21.1",
           "pl": "",
           "epic": "FADS-2740",
+          "assignee": "",
+          "monitor_only": false,
+          "monitor_ams_required": false,
+          "ack_comment": "",
+          "required_in_use_case": false,
+          "labels": [],
+          "final_assign_manual": false
+        },
+        {
+          "project": "FADS",
+          "use_case": "INC-21.2",
+          "pl": "",
+          "epic": "",
           "assignee": "",
           "monitor_only": false,
           "monitor_ams_required": false,
@@ -5624,7 +5659,7 @@
           "final_assign_manual": false
         }
       ],
-      "version": "1.58.0"
+      "version": "1.59.0"
     },
     {
       "columns": [
@@ -6709,6 +6744,62 @@
           "tier": ""
         },
         {
+          "use_case": "INC-21.2",
+          "field": "sku",
+          "label": "mã sản phẩm (8 chữ số)",
+          "pattern": "(?<![0-9/_-])[0-9]{8}(?![0-9/_]|-[0-9])",
+          "source": "text",
+          "ask": "thiếu mã sản phẩm (8 chữ số)",
+          "ask_alt": "",
+          "ask_alt_when": "",
+          "image_row": "",
+          "max_values": "",
+          "ask_over": "",
+          "tier": ""
+        },
+        {
+          "use_case": "INC-21.2",
+          "field": "media",
+          "label": "ảnh/clip lỗi đính kèm",
+          "pattern": "",
+          "source": "media_attachment",
+          "ask": "thiếu ảnh/clip lỗi đính kèm",
+          "ask_alt": "",
+          "ask_alt_when": "",
+          "image_row": "",
+          "max_values": "",
+          "ask_over": "",
+          "tier": ""
+        },
+        {
+          "use_case": "INC-21.2",
+          "field": "shop",
+          "label": "mã shop (5 số)",
+          "pattern": "\\b(?:ma\\s*shop|shop|cua\\s*hang)\\b[^a-z0-9]{0,12}(\\d{5})\\b|^\\s*(\\d{5})\\s+[a-z]",
+          "source": "text",
+          "ask": "Anh/chị bổ sung giúp em mã shop (5 số) đang lỗi",
+          "ask_alt": "",
+          "ask_alt_when": "",
+          "image_row": "",
+          "max_values": "",
+          "ask_over": "",
+          "tier": ""
+        },
+        {
+          "use_case": "INC-21.2",
+          "field": "promotion_code",
+          "label": "mã CTKM (dạng KM-MMYY-NNNN)",
+          "pattern": "\\bkm-\\d{4}-\\d{4}\\b",
+          "source": "text",
+          "ask": "Anh/chị bổ sung giúp em mã CTKM (dạng KM-MMYY-NNNN) đang thiếu",
+          "ask_alt": "",
+          "ask_alt_when": "",
+          "image_row": "",
+          "max_values": "",
+          "ask_over": "",
+          "tier": ""
+        },
+        {
           "use_case": "SR-13.1",
           "field": "customer_phone",
           "label": "SĐT khách hàng",
@@ -7423,7 +7514,7 @@
           "tier": ""
         }
       ],
-      "version": "1.53.0"
+      "version": "1.54.0"
     },
     {
       "name": "ams_line_evidence",
@@ -9980,7 +10071,8 @@
                 "wf_ams_inc_02_3",
                 "wf_ams_inc_02_2",
                 "wf_ams_sr_20_1",
-                "wf_ams_inc_26_1"
+                "wf_ams_inc_26_1",
+                "wf_ams_inc_21_2"
               ],
               "handoff_inputs": {
                 "access_request": "${s02_detect.extraction.data.access_request || s01a_jira_get_issue.summary}",
@@ -10301,7 +10393,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.150.0"
+      "version": "1.151.0"
     },
     {
       "data_classes": [
