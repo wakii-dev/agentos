@@ -57,10 +57,10 @@ def test_the_drafts_are_held_back_and_the_fragments_replace_them():
     assert overlay["workflows"] == {wf: {"deploy": False} for wf in ALL}
     assert overlay["include_workflows"] == [*ALL, RESULT]
     assert [w["id"] for w in _pack()["workflows"]] == [*ALL, RESULT]
-    assert [w["version"] for w in _sr()] == ["4.0.0", "3.0.0", "3.0.0"]  # #3179/#3180 (> Portal 3.0.0 / 2.8.0 on dev); #3160 (> Portal 2.11.0 on dev); #3149; #3133; #3082; #3046, #3047 (#3040: SR-06.1)
+    assert [w["version"] for w in _sr()] == ["5.0.0", "4.0.0", "4.0.0"]  # #3205; #3179/#3180 (> Portal 3.0.0 / 2.8.0 on dev); #3160 (> Portal 2.11.0 on dev); #3149; #3133; #3082; #3046, #3047 (#3040: SR-06.1)
     assert {w["status"] for w in _sr()} == {"published"}
-    assert (_result()["version"], _result()["status"]) == ("2.0.0", "published")  # #3179 (> Portal 1.6.0); #3149, #3045, #3047
-    assert _pack()["pack_version"] == "1.10.0"  # #3179/#3180; #3149, #3045, #3047, #3133
+    assert (_result()["version"], _result()["status"]) == ("3.0.0", "published")  # #3205 (> Portal 2.2.0); #3179 (> Portal 1.6.0); #3149, #3045, #3047
+    assert _pack()["pack_version"] == "1.11.0"  # #3205; #3179/#3180; #3149, #3045, #3047, #3133
 
 def test_the_result_flow_takes_exactly_the_mail_hand_off_inputs():
     # #2830 R-6: the 7 inputs of wf_mail_track_replies' hand-off, as the platform test target

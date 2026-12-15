@@ -11,11 +11,12 @@
     "#3007: tra mã chức danh Inside theo bảng ICT hoặc LC của tenant đang chạy; bỏ bảng ams_title_rank, mã chưa có cần confirm và hiện ghi chú cho Monitor.",
     "#3046: 2.3.0 — mail xin duyệt bố cục mới (block ams_data_export), bảng ams_data_export_chains 1.2.0.",
     "#3047 (2026-12-10, spec ams-sr-data-export R-26): 2.4.0 — chỉ nâng version vì bảng ams_data_export_asks 1.2.0 đổi câu confirm_bod / confirm_tbp; định nghĩa giữ nguyên.",
-    "#3133 (2026-12-14): 2.6.0 — chỉ nâng version (block ams_data_export: dòng «Người confirm» một dòng, bỏ description_line khỏi mail / phiếu; bảng ams_data_export_chains 1.4.0)."
+    "#3133 (2026-12-14): 2.6.0 — chỉ nâng version (block ams_data_export: dòng «Người confirm» một dòng, bỏ description_line khỏi mail / phiếu; bảng ams_data_export_chains 1.4.0).",
+    "#3205 (2026-12-15): 4.0.0 — chỉ nâng version (block ams_data_export: mail bố cục mới, họ tên - email - chức danh, in đậm từ mẫu, link URL đầy đủ; bảng ams_data_export_chains 1.5.0)."
   ],
   "workflow": {
     "id": "wf_ams_sr_08_1",
-    "version": "3.0.0",
+    "version": "4.0.0",
     "status": "published",
     "domain": "ams",
     "name": "Hỗ trợ xuất data liên quan chuỗi Nhà thuốc",

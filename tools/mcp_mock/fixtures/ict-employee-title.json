@@ -4,7 +4,8 @@
   "_comment": [
     "aegis ict-employee-title (aegis!460, aegis#482; spec ams-sr-data-export R-6, #2613): ONE read tool getEmployeeTitle(employeeCode), Inside ICT EmployeeInfo4Dto; aegis select keeps only code / name / job title / warehouse. Contract measured on CI 2026-12-01 (requirements docs/requirements/ams-sr-data-export.md §9): an OBJECT {items: [...]}; a code Inside does not know answers {items: []} (200, not an error) — W7 calls ICT and LC in parallel and takes whichever has a row. Grant (aegis#484): only to use cases that declare dataClass pii on a self-hosted model.",
     "Every field but employeeCode may be absent or null (aegis GJSON drops a missing field). jobTitleName is free text with no standard rank: W7 ranks it with its ams_title_rank table, never here.",
-    "Keyed on employeeCode (fixture_by_argument), synthetic golden rows: NV-MOCK-2601 = Trưởng phòng Kế toán, NV-MOCK-2602 = Phó phòng Tài chính, NV-MOCK-2603 = Nhân viên Kế toán, NV-MOCK-2604 = Kế toán trưởng, NV-MOCK-2605 = Trưởng nhóm Dữ liệu, NV-MOCK-2606 = Trưởng bộ phận Vận hành, NV-MOCK-2607 = Chuyên viên Phân tích, NV-MOCK-2608 = không có chức danh (jobTitleName null), NV-MOCK-2650 = Phó phòng Kinh doanh. NV-MOCK-2650 also has an LC row (AD-11: both chains answer). Any other code answers the default {items: []} (no title at either Inside when LC has none either)."
+    "Keyed on employeeCode (fixture_by_argument), synthetic golden rows: NV-MOCK-2601 = Trưởng phòng Kế toán, NV-MOCK-2602 = Phó phòng Tài chính, NV-MOCK-2603 = Nhân viên Kế toán, NV-MOCK-2604 = Kế toán trưởng, NV-MOCK-2605 = Trưởng nhóm Dữ liệu, NV-MOCK-2606 = Trưởng bộ phận Vận hành, NV-MOCK-2607 = Chuyên viên Phân tích, NV-MOCK-2608 = không có chức danh (jobTitleName null), NV-MOCK-2650 = Phó phòng Kinh doanh. NV-MOCK-2650 also has an LC row (AD-11: both chains answer). Any other code answers the default {items: []} (no title at either Inside when LC has none either).",
+    "#3205 (2026-12-15): aegis!551 thêm email công ty (email) vào response.select; synthetic: mã viết thường + tên miền mock.example; phone / gender vẫn không trả."
   ],
   "wire": {
     "mcp_path": "/mcp/ict-employee-title",
@@ -15,7 +16,7 @@
   "tools": [
     {
       "name": "getEmployeeTitle",
-      "description": "Tra chức danh của một nhân viên FPT Shop trên Inside theo mã nhân viên: mã, họ tên, mã và tên chức danh (jobTitleCode, jobTitleName), mã và tên kho / phòng ban. Mã không có trên Inside FPT Shop ⇒ items rỗng (không phải lỗi; nhân viên có thể thuộc Long Châu). Dữ liệu cá nhân: chỉ dùng để kiểm thẩm quyền, không liệt kê khi không được hỏi. Lỗi 403 FORBIDDEN: người đang hỏi không được cấp quyền đọc; báo lại đúng như vậy, không gọi lại với mã khác. Chỉ đọc.",
+      "description": "Tra chức danh của một nhân viên FPT Shop trên Inside theo mã nhân viên: mã, họ tên, email công ty, mã và tên chức danh (jobTitleCode, jobTitleName), mã và tên kho / phòng ban. Mã không có trên Inside FPT Shop ⇒ items rỗng (không phải lỗi; nhân viên có thể thuộc Long Châu). Dữ liệu cá nhân: chỉ dùng để kiểm thẩm quyền, không liệt kê khi không được hỏi. Lỗi 403 FORBIDDEN: người đang hỏi không được cấp quyền đọc; báo lại đúng như vậy, không gọi lại với mã khác. Chỉ đọc.",
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
@@ -63,6 +64,13 @@
                     "null"
                   ],
                   "description": "Họ tên nhân viên"
+                },
+                "email": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Email công ty (aegis!551, đo 2026-12-15); mail xin duyệt W7 #3205"
                 },
                 "jobTitleCode": {
                   "type": [
@@ -118,6 +126,7 @@
             {
               "employeeCode": "NV-MOCK-2601",
               "employeeName": "Nhân Viên Mock 2601",
+              "email": "nv-mock-2601@mock.example",
               "jobTitleCode": "TP-KT",
               "jobTitleName": "Trưởng phòng Kế toán",
               "warehouseCode": "KHO-MOCK-01",
@@ -130,6 +139,7 @@
             {
               "employeeCode": "NV-MOCK-2602",
               "employeeName": "Nhân Viên Mock 2602",
+              "email": "nv-mock-2602@mock.example",
               "jobTitleCode": "PP-TC",
               "jobTitleName": "Phó phòng Tài chính",
               "warehouseCode": "KHO-MOCK-02",
@@ -142,6 +152,7 @@
             {
               "employeeCode": "NV-MOCK-2603",
               "employeeName": "Nhân Viên Mock 2603",
+              "email": "nv-mock-2603@mock.example",
               "jobTitleCode": "NV-KT",
               "jobTitleName": "Nhân viên Kế toán",
               "warehouseCode": "KHO-MOCK-01",
@@ -154,6 +165,7 @@
             {
               "employeeCode": "NV-MOCK-2604",
               "employeeName": "Nhân Viên Mock 2604",
+              "email": "nv-mock-2604@mock.example",
               "jobTitleCode": "KTT",
               "jobTitleName": "Kế toán trưởng",
               "warehouseCode": "KHO-MOCK-01",
@@ -166,6 +178,7 @@
             {
               "employeeCode": "NV-MOCK-2605",
               "employeeName": "Nhân Viên Mock 2605",
+              "email": "nv-mock-2605@mock.example",
               "jobTitleCode": "TN-DL",
               "jobTitleName": "Trưởng nhóm Dữ liệu",
               "warehouseCode": "KHO-MOCK-03",
@@ -178,6 +191,7 @@
             {
               "employeeCode": "NV-MOCK-2606",
               "employeeName": "Nhân Viên Mock 2606",
+              "email": "nv-mock-2606@mock.example",
               "jobTitleCode": "TBP-VH",
               "jobTitleName": "Trưởng bộ phận Vận hành",
               "warehouseCode": "KHO-MOCK-04",
@@ -190,6 +204,7 @@
             {
               "employeeCode": "NV-MOCK-2607",
               "employeeName": "Nhân Viên Mock 2607",
+              "email": "nv-mock-2607@mock.example",
               "jobTitleCode": "CV-PT",
               "jobTitleName": "Chuyên viên Phân tích",
               "warehouseCode": "KHO-MOCK-03",
@@ -202,6 +217,7 @@
             {
               "employeeCode": "NV-MOCK-2608",
               "employeeName": "Nhân Viên Mock 2608",
+              "email": "nv-mock-2608@mock.example",
               "jobTitleCode": null,
               "jobTitleName": null,
               "warehouseCode": "KHO-MOCK-04",
@@ -214,6 +230,7 @@
             {
               "employeeCode": "NV-MOCK-2650",
               "employeeName": "Nhân Viên Mock 2650",
+              "email": "nv-mock-2650@mock.example",
               "jobTitleCode": "PP-KD",
               "jobTitleName": "Phó phòng Kinh doanh",
               "warehouseCode": "KHO-MOCK-05",
