@@ -66,7 +66,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent", "description", "source_ref"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.3.5" and shipped["status"] == "published"
+    assert shipped["version"] == "2.3.6" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi RSA" in shipped["data_purpose"]
@@ -336,7 +336,8 @@ def test_requester_and_project_texts_have_no_ams_no_code_no_name_and_no_technica
     tech_team = re.compile(r"\bAMS\b|aegis|mcp|https?:|\b[45]\d\d\b|run_[0-9a-f]|LP\d{7,18}", re.I)
     for key in ("reply_result", "reply_cause", "reply_action", "reply_text", "reply_greeting", "ticket_note", "stop_reason"):
         text = out[key]
-        assert not TECHNICAL.search(text) and NAME not in text and not JARGON.search(text), (verdict, key, text)
+        tech_re = tech_team if (verdict == "already_inactive" and key == "reply_text") else TECHNICAL
+        assert not tech_re.search(text) and NAME not in text and not JARGON.search(text), (verdict, key, text)
         if text:
             assert re.search(r"[ạảãàáâấầẩẫậăắằẳẵặéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợúùủũụưứừửữựýỳỷỹỵđ]", text), (key, text)
     text = out["team_comment"]
@@ -368,11 +369,20 @@ def test_already_inactive_and_no_customer_only_reply_to_the_requester(verdict):
     out = _s02d(verdict)
     # spec R-8 (B 2026-12-05): PL Vaccine on every conclusion, but only as a classification (W1-02 pl_classify_only): no project team.
     assert (out["reply_only"], out["pl"], out["pl_classify_only"], out["assignee_team"], out["ticket_note"]) == (True, "Vaccine", True, "", "")
-    assert out["reply_text"].startswith("Dear anh/chị [~sangpt19],") and out["reply_result"] and out["reply_cause"] and out["reply_action"]
+    assert out["reply_result"] and out["reply_cause"] and out["reply_action"]
     assert ("inactive" in out["reply_result"]) == (verdict == "already_inactive")
     if verdict == "already_inactive":
-        assert "nhận thông tin" in out["reply_text"] and "ảnh kết quả kiểm tra đính kèm" in out["reply_text"]
-        assert "ảnh kết quả kiểm tra đính kèm" not in _s02d("already_inactive", evidence_ref="")["reply_text"]
+        base = "Hồ sơ khách hàng đã ghi nhận trạng thái inactive trên hệ thống RSA Vaccine"
+        assert out["reply_text"] == f"{base} (ảnh kết quả kiểm tra đính kèm). Nhờ [~sangpt19] kiểm tra lại."
+        assert _s02d("already_inactive", evidence_ref="")["reply_text"] == f"{base}. Nhờ [~sangpt19] kiểm tra lại."
+        assert _s02d("already_inactive", reporter_name="")["reply_text"] == f"{base} (ảnh kết quả kiểm tra đính kèm). Nhờ anh/chị kiểm tra lại."
+    else:
+        assert out["reply_text"].startswith("Dear anh/chị [~sangpt19],")
+def test_image_desc_mismatch_reply_wording():
+    base = "Kiểm tra thông tin hình đính kèm và description đang không khớp chung khách hàng, nhờ"
+    out = _s02d("image_desc_mismatch")
+    assert (out["reply_only"], out["pl"], out["pl_classify_only"], out["assignee_team"], out["epic"], out["reply_text"]) == (True, "Vaccine", True, "", "", f"{base} [~sangpt19] kiểm tra lại")
+    assert _s02d("image_desc_mismatch", reporter_name="")["reply_text"] == f"{base} anh/chị kiểm tra lại"
 @pytest.mark.parametrize("verdict", ("matched", "already_inactive", "no_customer", "image_desc_mismatch", "tcqg_mismatch", "name_mismatch", "title_desc_mismatch"))
 def test_every_conclusion_hands_pl_vaccine_to_w1_02_and_only_matched_assigns_a_team(verdict):
     out = _s02d(verdict)
@@ -788,6 +798,3 @@ def test_vads_35458_tcqg_mismatch_and_name_before_lp():
     assert _facts(kh_desc, summary=summary, description=kh_desc)["ticket_name"] == "Trần Văn Bê"
     stop_desc = f"||*Mô tả*|Mô tả - {LP}|"
     assert _facts(stop_desc, summary=summary, description=stop_desc)["ticket_name"] == ""
-
-
-
