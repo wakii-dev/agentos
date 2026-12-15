@@ -168,7 +168,7 @@ def test_the_finished_workflow_is_the_fragment_and_runs_for_fptshop_only():
     fragment = json.loads(FRAGMENT.read_text("utf-8"))
     finished = json.loads(finished_text(PACK_FILE[:-5]))
     assert _wf(finished) == fragment["workflow"] == _wf(pack)  # không sửa tay bản sinh
-    assert (_wf(pack)["version"], _wf(pack)["status"]) == ("1.0.0", "published")
+    assert (_wf(pack)["version"], _wf(pack)["status"]) == ("1.0.1", "published")
     assert pack_v2.workflow_scope(pack, WF) == ["fptshop"]
     assert tuple(s["id"] for s in _wf(pack)["definition"]["steps"]) == STEPS
     assert _wf(pack)["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
@@ -751,3 +751,20 @@ def test_the_golden_is_red_when_a_rule_or_the_unknown_kind_guard_is_reverted(tmp
 def test_the_broken_golden_exits_non_zero(tmp_path):
     code, scores = _run(GOLDEN.with_name(f"{WF}_broken.jsonl"), tmp_path / "broken", _pack())
     assert code == 1 and scores["metrics"]["decision_strict"] == 0.0
+
+
+# ------------------------------------------------------------------------------------------------ #3214: ngày «không có dữ liệu» của ICT
+def test_ict_no_data_date_is_not_a_moment_and_the_case_is_red_without_the_filter(tmp_path):
+    """ICT trả creationTime ``0001-01-01T00:00:00`` cho mã KM không tồn tại. Khi SKU cũng không có trên boom, đó là mốc
+    duy nhất của ``s05a_dates``; nếu vào danh sách thì ``s05b_dates_vn`` dừng (mọi giá trị của cột đều không đọc được).
+    Ca b4 (SKU không có boom + mã không tồn tại) phải đạt trên pack đã ship và đỏ khi bỏ bộ lọc ở ``texts``."""
+    cid = "b4_sku_not_in_boom_and_code_not_found"
+    code, scores = _run(_golden_with_cases(tmp_path, [cid]), tmp_path / "shipped", _pack())
+    assert code == 0 and scores["cases"][0]["strict"], scores["cases"]
+    pack = copy.deepcopy(_pack())
+    texts = next(d for d in _steps(pack)["s05a_dates"]["params"]["derivations"] if d["as"] == "texts")
+    mutated = texts["expr"].split(" and not regex_match(")[0] + "]"
+    assert mutated != texts["expr"]
+    texts["expr"] = mutated
+    code, scores = _run(_golden_with_cases(tmp_path, [cid]), tmp_path / "unfiltered", pack)
+    assert code == 1 and not scores["cases"][0]["strict"]

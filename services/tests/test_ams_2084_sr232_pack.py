@@ -270,7 +270,7 @@ def test_the_rules_read_is_one_aegis_tool_with_the_fixture_allowlist():
     import tools.mcp_mock as mock
 
     lib = load_pack("library-ict-sales")
-    assert lib["pack_version"] == "1.14.0"  # 1.14.0 R-13 (#3171); 1.5.0 SR-23.2 … 1.10.0 (#2307) getPosOrderStatus; 1.11.0 INC-09.1 (#2176); 1.12.0 #3064; 1.13.0 #3151 warranty orderCode
+    assert lib["pack_version"] == "1.16.0"  # 1.15.0 SR-12.1 po-status (#2459); 1.14.0 R-13 (#3171); 1.5.0 SR-23.2 … 1.10.0 (#2307) getPosOrderStatus; 1.11.0 INC-09.1 (#2176); 1.12.0 #3064; 1.13.0 #3151 warranty orderCode
     (entry,) = [e for e in lib["skills"]
                 if e["skill_id"] == "mcp_ict_promotion_read_get_promotion_rules_by_code"]
     assert lib["skills"][11] is entry  # appended in 1.5.0, published entries untouched

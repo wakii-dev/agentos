@@ -271,13 +271,13 @@
           "type": "boolean"
         }
       ],
-      "description": "W5 — kết luận của SR-15.1 (Hỗ trợ kiểm tra thông tin ZNS/SMS): project + kết luận → PL + người phụ trách (dòng «PTT/BApp – VADS» của bảng AMS) + câu nhờ Requester bổ sung. system_sent không PL (W1-02 giữ trạng thái, W1-04 phản hồi).",
+      "description": "W5 — kết luận của SR-15.1 (Hỗ trợ kiểm tra thông tin ZNS/SMS): project + kết luận → PL + người phụ trách (dòng «PTT/BApp – VADS» của bảng AMS) + câu nhờ Requester bổ sung. system_sent không PL (W1-02 giữ trạng thái, W1-04 phản hồi). Epic Link (VADS-2192 «2.3.1.VR. Hỗ trợ kiểm tra thông tin ZNS/SMS», trang Confluence «00. VACCINE - EPIC LINK») chỉ ở dòng có PL: W1-02 chỉ gắn Epic khi có PL.",
       "name": "ams_w5_conclusions",
       "rows": [
         {
           "assignee": "DungDV18",
           "conclusion": "not_sent",
-          "epic": "",
+          "epic": "VADS-2192",
           "in_masterdata": true,
           "labels": [],
           "pl": "Vaccine",
@@ -320,7 +320,7 @@
           "use_case": "SR-15.1"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.1.0"
     },
     {
       "columns": [
@@ -1962,7 +1962,7 @@
     },
     {
       "id": "wf_ams_sr_01_2",
-      "version": "2.3.7",
+      "version": "2.3.8",
       "status": "published",
       "domain": "ams",
       "name": "SR-01.2 - Inactive khách hàng",
@@ -3665,6 +3665,10 @@
                   "expr": "True if col['verdict'] in ['already_inactive', 'no_customer', 'image_desc_mismatch', 'tcqg_mismatch', 'name_mismatch', 'title_desc_mismatch', 'missing_info'] else False"
                 },
                 {
+                  "as": "awaiting_requester",
+                  "expr": "True if col['verdict'] in ['already_inactive', 'no_customer', 'image_desc_mismatch', 'tcqg_mismatch', 'name_mismatch', 'need_lp', 'title_desc_mismatch', 'missing_info'] else False"
+                },
+                {
                   "as": "pl",
                   "expr": "'Vaccine' if col['is_matched'] == 1 else ''"
                 },
@@ -3796,6 +3800,7 @@
               "business_keys": [
                 "assignee",
                 "assignee_team",
+                "awaiting_requester",
                 "confirmed",
                 "pl",
                 "monitor",
@@ -3805,6 +3810,7 @@
               "handoff_inputs": {
                 "assignee": "${s02d_ticket_text.rows_derived.0.handoff_assignee?}",
                 "assignee_team": "${s02d_ticket_text.rows_derived.0.assignee_team}",
+                "awaiting_requester": "${s02d_ticket_text.rows_derived.0.awaiting_requester}",
                 "confirmed": "${s02d_ticket_text.rows_derived.0.handoff_confirmed?}",
                 "epic": "${s02d_ticket_text.rows_derived.0.epic}",
                 "evidence_files": "${s02d_ticket_text.rows_derived.0.evidence_files}",
@@ -8699,7 +8705,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.2.0"
+      "version": "2.2.1"
     },
     {
       "data_classes": [
@@ -11017,7 +11023,9 @@
             ],
             "guard": "s00c_image_candidates.rows_derived.0.go == 1 and s00c_image_candidates.rows_derived.0.readable_count > 0",
             "params": {
-              "attachment_id": "${image.id}"
+              "attachment_id": "${image.id}",
+              "max_bytes": 300000,
+              "max_px": 1600
             },
             "for_each": {
               "over": "${s00c_image_candidates.rows_derived.0.image_items}",
@@ -11802,7 +11810,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.11.0"
+      "version": "2.11.1"
     },
     {
       "data_classes": [

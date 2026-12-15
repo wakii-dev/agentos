@@ -93,7 +93,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.11.0" and shipped["status"] == "published"
+    assert shipped["version"] == "2.11.1" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_18_1.jsonl"
     got = [s["id"] for s in shipped["definition"]["steps"]]
@@ -516,7 +516,7 @@ def test_the_pack_keeps_the_other_servers_and_the_jira_confluence_entry_other_wo
     servers = {s["server_key"] for s in pack["mcp_servers"]}
     assert {SERVER, "jira-requester-read", "jira-confluence", "rsa-vaccine"} <= servers  # the pack-level entry stays: other UCs use it
     assert f"workflow:{WF}" in pack["intent_labels"] and pack["pack_version"] == "1.0.0"
-    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.11.0"]
+    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.11.1"]
     for other in ("wf_ams_sr_18_2", "wf_ams_sr_14_1", "wf_ams_sr_04_2", "wf_ams_sr_15_1"):
         assert _wf(pack, other)["id"] == other  # neighbours untouched
 
@@ -661,3 +661,10 @@ def test_the_evidence_has_one_row_per_pair_and_a_blank_tcqg_when_the_ticket_writ
     ]
     gone = _derive("s01b_customer_facts", {"count": 2, "failed": 0, "issue_key": "VADS-1", "pre_stop": "", "items": [rsa[0], {}], "pairs": pairs[:2]})
     assert gone["evidence_rows"][1] == {"lcv": f"{_B} (không có trên RSA)", "ticket_tcqg": _T[1], "system_tcqg": "chưa có", "result": "Không khớp"}
+
+
+def test_image_download_sends_max_bytes_so_the_gateway_returns_a_shrunk_image():
+    # #3209: without max_bytes / max_px aegis returns the whole image as base64 and answers HTTP 500 above ~440 KB.
+    for wf in (_fragment()["workflow"], _wf()):
+        step = next(s for s in wf["definition"]["steps"] if s["id"] == "s00d_jira_get_attachment")
+        assert step["params"]["max_bytes"] == 300000 and step["params"]["max_px"] == 1600

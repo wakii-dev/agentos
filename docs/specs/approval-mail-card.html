@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Phiếu duyệt gửi thư — viết lại cho dễ nhìn (chỉ phiếu mail)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 920px; margin: 0 auto; }
+  h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 130px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); } .fnode.good { border-color: var(--ok); } .fnode.act { border-color: var(--accent); } .fnode.same { border-style: dashed; }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); } .legend .l-err::before { background: var(--err); } .legend .l-accent::before { background: var(--accent); } .legend .l-same::before { background: var(--code-bg); border: 1px dashed var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Phiếu duyệt gửi thư — viết lại cho dễ nhìn (chỉ phiếu mail)</h1>
+  <div class="sub">Spec slug <code>approval-mail-card</code> · Owner B (Builder) · Born 2026-12-15 · Mock: artifact "Mock: phiếu duyệt gửi thư sau khi viết lại" và "So sánh: không làm C và có làm C" (phiên 2026-12-15)</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-15</td><td>Bản nháp đầu. Quyết định của B: không làm mục C (không sửa <code>approval_summary</code> ở các quy trình AMS gọi thư); phải đảm bảo CHỈ đổi phiếu duyệt của mail, không đổi phiếu duyệt khác.</td></tr>
+      <tr><td>2026-12-15</td><td>Chốt OQ-2: chỉ phiếu MỚI (B). OQ-3: tôi tự kiểm version trên dev EKS (chỉ đọc) — <code>wf_mail_send</code> trên dev đã có 1.3.0 ở cả hai đơn vị (do factory.admin Portal-publish, cùng định nghĩa với 1.2.0 trong repo) ⇒ KHÔNG dùng 1.3.0; chọn <strong>2.0.0</strong>. <span class="gate">CHỜ <code>approve spec approval-mail-card</code></span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><strong>Triệu chứng (B gửi ảnh phiếu thật trên ci-agentos):</strong> hộp quyết định phiếu gửi thư có tiêu đề là một đoạn chữ in đậm dài 5 dòng: <em>"Duyệt yêu cầu gửi thư công việc. Gửi tới: … CC: … Tiêu đề: … Tệp đính kèm: minio://agentos-ci/tenants/… TADS-68989 · [Request …] Tệp đính kèm: Test.xlsx Không cần confirm: … Link ticket: …"</em>. Tiêu đề thư và tên tệp hiện hai lần; đường dẫn lưu trữ nội bộ lộ ra; xuống dòng bị nuốt.</p>
+    <h3>Nguyên nhân (đã đọc code nhánh <code>ci</code> 477bfd86)</h3>
+    <ol>
+      <li><code>services/runtime/workforce_seed/packs/mail-worker.json</code>, workflow <code>wf_mail_send</code>, bước <code>approve_send</code> chỉ khai MỘT chuỗi: <code>payload.summary = "Duyệt yêu cầu gửi thư công việc. Gửi tới: ${mail.to}. CC: … Tiêu đề: … Tệp đính kèm: … ${mail.approval_summary?}"</code>. Không có <code>title</code>.</li>
+      <li>FE (<code>approvalOwnTitle</code> trong <code>lib/approvalsApi.ts</code>) lấy <code>payload.title</code> rồi tới <code>payload.summary</code> làm tiêu đề ⇒ cả chuỗi thành tiêu đề hộp thoại (<code>ApprovalDecisionDialog</code>) và tiêu đề dòng danh sách (<code>ApprovalList</code>).</li>
+      <li>Phiếu thư không mang khối có cấu trúc nào (phiếu ticket có <code>ticket_view</code>, phiếu ghi có <code>planned_actions</code>), nên FE không có gì để dựng bố cục.</li>
+      <li>Phần "Tệp đính kèm: Test.xlsx" và "mã ticket · tiêu đề" lặp là do QUY TRÌNH GỌI (AMS xuất data) ghép sẵn trong <code>mail.approval_summary</code>. Mục này B quyết định KHÔNG sửa (xem Ngoài phạm vi).</li>
+    </ol>
+    <p><strong>Harness component (G0):</strong> #5 Governance — người duyệt phải đọc được đúng việc sẽ làm trước khi quyết. Sửa ở tầng chung của thẻ duyệt (khối chỉ-đọc có cấu trúc theo mẫu <code>ticket_view</code>), không đoán chữ trong chuỗi.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Bước <code>approve_send</code> của <code>wf_mail_send</code> khai thêm <code>payload.title</code>, <code>payload.summary</code> ngắn và <code>payload.mail_view</code>.</td><td><code>title</code> = "Duyệt gửi thư". <code>summary</code> = một câu "Gửi thư tới &lt;người nhận&gt;: &lt;tiêu đề&gt;" (Cowork đọc <code>summary</code> làm dòng chính, nên vẫn là một câu có nghĩa). <code>mail_view</code> = <code>{to, cc, subject, attachments, note}</code> lấy từ <code>${mail.*}</code>, GIỮ KIỂU danh sách cho <code>to</code>, <code>cc</code>, <code>attachments</code>; <code>cc</code>, <code>attachments</code>, <code>note</code> dùng <code>${…?}</code> (vắng ⇒ <code>null</code>, không lỗi).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>FE đọc <code>mail_view</code> phòng thủ qua một hàm <code>mailViewOf(approval)</code>.</td><td>Không phải object ⇒ <code>null</code>. Cả <code>to</code> lẫn <code>subject</code> đều rỗng ⇒ <code>null</code> (không dựng khối rỗng). <code>to</code>/<code>cc</code> nhận mảng chuỗi hoặc một chuỗi; <code>attachments</code> nhận mảng chuỗi hoặc mảng <code>{ref, filename}</code>; khoá sai kiểu bị bỏ, không ném lỗi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Hộp quyết định hiện khối "Thư sẽ gửi nếu bạn đồng ý" khi phiếu có <code>mail_view</code>.</td><td>Các dòng: Gửi tới (mỗi địa chỉ một chip), CC (chip; trống ⇒ "Không có"), Tiêu đề, Tệp đính kèm (N) — chỉ TÊN file, lấy phần cuối đường dẫn (không hiện <code>minio://…</code>); không có tệp ⇒ "Không có". Tiêu đề hộp thoại là <code>title</code> ngắn.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Khối "Ghi chú từ quy trình" hiện <code>mail_view.note</code>.</td><td>Giữ xuống dòng (<code>whitespace-pre-line</code>), link http(s) bấm được qua <code>Linkify</code> dùng chung. <code>note</code> trống ⇒ không hiện khối. Phiếu có <code>mail_view</code> thì KHÔNG in thêm đoạn <code>summary</code> (đã có khối riêng).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Dòng phiếu trong danh sách (<code>ApprovalList</code>) cho phiếu mail có dòng phụ.</td><td>Dòng phụ "Tới &lt;a, b&gt; · &lt;tiêu đề&gt;" (cắt bằng <code>truncate</code>). <code>aria-label</code> của nút mở gồm cả dòng phụ để các phiếu thư không trùng tên với nhau.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-6</td><td><strong>Chỉ đổi phiếu mail.</strong> Mọi phiếu duyệt khác hiển thị Y HỆT hôm nay.</td><td>(a) Mọi nhánh mới ở FE chỉ chạy khi <code>mailViewOf(approval) !== null</code>. (b) Phía pack chỉ <code>mail-worker.json</code> đổi, chỉ bước <code>approve_send</code> của <code>wf_mail_send</code> (+ số version). (c) Không đổi engine, API, <code>TicketViewPanel</code>, <code>PlannedActionsPanel</code>, <code>approvalTitle</code>, Cowork. (d) Test mô tả hành vi (characterization) cho ≥5 hình dạng phiếu khác viết TRƯỚC khi sửa, phải xanh trước và sau. (e) Cổng lệnh: danh sách file đổi ⊆ danh sách cho phép trong §Verification.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Version pack tăng đúng luật.</td><td><code>wf_mail_send</code> 1.2.0 ⇒ <strong>2.0.0</strong> (dev đã có 1.3.0 — xem Design A), <code>pack_version</code> 1.5.0 ⇒ 1.6.0; <code>scripts/check_pack_versions.py</code> (cả <code>--base HEAD</code> và <code>--base origin/ci</code>) xanh. Golden <code>wf_mail_send.jsonl</code> vẫn xanh. Sau deploy, đồng bộ pack <code>mail-worker</code> không báo "already published with a DIFFERENT definition".</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>Hướng dẫn người dùng.</td><td><code>docs/guide/user-guide.html</code> + <code>docs/guide/agentops-user-guide.html</code>: mục Phiếu duyệt thêm đoạn mô tả phiếu gửi thư.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+    <p class="muted"><strong>Ngoài phạm vi (B 2026-12-15):</strong> mục C — bỏ hai dòng trùng (tiêu đề, tệp) khỏi <code>approval_summary</code> ở <code>authoring/blocks/ams_data_export.json</code> và <code>authoring/fragments/wf_ams_sr_20_1.json</code>, nên khối "Ghi chú từ quy trình" của phiếu AMS vẫn còn hai dòng lặp. Cũng ngoài phạm vi: phiếu thư ĐANG chờ duyệt (mang payload cũ, không có <code>mail_view</code>) vẫn hiện kiểu cũ — xem OQ-2; bỏ đường dẫn lưu trữ khỏi payload (cần hàm lấy tên file trong biểu thức pack) — OQ-4; hiển thị chờ phản hồi / thời hạn.</p>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng dữ liệu — chỗ nào đổi, chỗ nào giữ</h3>
+    <div class="flow">
+      <div class="fnode act"><span class="t">mail-worker.json</span><span class="d">approve_send khai title / summary / mail_view</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode same"><span class="t">Engine + API</span><span class="d">card_text / resolve_display, /approvals — KHÔNG đổi</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode act"><span class="t">mailViewOf()</span><span class="d">đọc phòng thủ; null ⇒ không làm gì</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">MailViewPanel + dòng phụ</span><span class="d">chỉ khi mail_view ≠ null</span></div>
+    </div>
+    <div class="legend"><span class="l-accent">Đổi</span><span class="l-ok">Mới</span><span class="l-same">Giữ nguyên</span></div>
+
+    <h3>A. Pack — <code>mail-worker.json</code>, workflow <code>wf_mail_send</code>, bước <code>approve_send</code></h3>
+    <pre>"payload": {
+  "title": "Duyệt gửi thư",
+  "summary": "Gửi thư tới ${mail.to}: ${mail.subject}",
+  "mail_view": {
+    "to": "${mail.to}",
+    "cc": "${mail.cc?}",
+    "subject": "${mail.subject}",
+    "attachments": "${mail.attachments?}",
+    "note": "${mail.approval_summary?}"
+  }
+}</pre>
+    <ul>
+      <li>Engine KHÔNG đổi: <code>card_text</code> → <code>resolve_display</code> (<code>services/runtime/specs/text_render.py</code>) đi vào từng khoá của dict; một chuỗi chỉ gồm đúng một <code>${ref}</code> GIỮ KIỂU (mảng vẫn là mảng), chuỗi nhúng ref được ghép chữ ("a, b"). <code>${ref?}</code> đứng một mình mà vắng ⇒ <code>None</code> (<code>workflow_resolve.py</code>, không ném <code>UnresolvedReferenceError</code>).</li>
+      <li><code>to</code> và <code>subject</code> không có <code>?</code> vì <code>mail_flows._validate</code> đã bắt buộc cả hai trước khi gửi.</li>
+      <li><code>summary</code> giữ là MỘT câu: Cowork (<code>DecisionView.tsx</code>, <code>InboxPanel.tsx</code>) hiển thị <code>payload.summary</code> làm dòng chính của phiếu.</li>
+      <li><strong>Version — đã kiểm trên dev EKS ngày 2026-12-15 (đọc <code>workflows</code> + <code>workflow_versions</code>, chỉ đọc):</strong>
+        <table>
+          <tr><th>Đơn vị</th><th>Version đã có trên dev</th><th>Bản 1.3.0</th></tr>
+          <tr><td><code>wf_mail_send.fptshop</code></td><td>1.0.1, 1.1.0, 1.2.0 (seed từ pack), <strong>1.3.0</strong></td><td>published_by <code>factory.admin.fpt</code>, 2026-12-09, changelog trống, <code>definition_hash</code> TRÙNG bản 1.2.0</td></tr>
+          <tr><td><code>wf_mail_send.long_chau</code></td><td>1.0.1, 1.1.0, 1.2.0 (seed từ pack), <strong>1.3.0</strong></td><td>published_by <code>factory.admin</code>, 2026-12-12, changelog trống, <code>definition_hash</code> TRÙNG bản 1.2.0</td></tr>
+        </table>
+        Repo (<code>origin/ci</code>) vẫn ghi <code>wf_mail_send</code> 1.2.0, <code>pack_version</code> 1.5.0. Bản 1.3.0 trên dev là người dùng Portal bấm phát hành lại cùng một định nghĩa (không phải sửa nội dung), nhưng con số 1.3.0 ĐÃ BỊ DÙNG. Nếu pack ship 1.3.0 với định nghĩa mới, đồng bộ pack sẽ thấy "1.3.0 đã phát hành với định nghĩa KHÁC" và từ chối cả pack (đúng lỗi commit #3177 từng gặp với <code>wf_mail_track_replies</code>; <code>check_pack_versions.py</code> không bắt được vì nó chỉ so với git, không so với DB dev).
+        ⇒ Chọn <strong><code>wf_mail_send</code> 2.0.0</strong> (theo tiền lệ #3177), <code>pack_version</code> 1.5.0 ⇒ 1.6.0. Chưa kiểm được môi trường prod từ máy này (GitOps riêng); 2.0.0 vẫn an toàn trừ khi prod đã có 2.x của workflow này (rất khó xảy ra). Ngay trước khi commit sẽ kiểm lại dev một lần nữa.</li>
+    </ul>
+
+    <h3>B. Giao diện — chỉ thêm, mọi nhánh gắn vào <code>mailViewOf(approval)</code></h3>
+    <table>
+      <tr><th>File</th><th>Thay đổi</th></tr>
+      <tr><td><code>services/ui-v2/src/lib/approvalMailView.ts</code> (mới)</td><td><code>MailView</code>, <code>mailViewOf(approval)</code> (R-2), <code>attachmentNameOf(ref)</code> (phần cuối đường dẫn, bỏ scheme/query, giải mã %xx an toàn), <code>mailLineOf(view)</code> cho danh sách. Mẫu: <code>lib/approvalTicketView.ts</code>. Đọc qua <code>approval.payload?.mail_view</code> — <code>ApprovalPayload</code> đã có chữ ký chỉ mục <code>[key: string]: unknown</code> nên KHÔNG sửa <code>lib/approvalsApi.ts</code> (file đang đúng 500 dòng, kín ngân sách).</td></tr>
+      <tr><td><code>components/approvals/MailViewPanel.tsx</code> (mới)</td><td>Hai khối: "Thư sẽ gửi nếu bạn đồng ý" (<code>dl</code> các dòng R-3) và "Ghi chú từ quy trình" (R-4). Token ngữ nghĩa, chip như badge hiện có, <code>data-testid="mail-view"</code>. Mẫu: <code>TicketViewPanel.tsx</code>.</td></tr>
+      <tr><td><code>components/approvals/ApprovalDecisionDialog.tsx</code> (289 dòng)</td><td>+ <code>&lt;MailViewPanel approval={approval} /&gt;</code> cạnh <code>TicketViewPanel</code>; đoạn in <code>summary</code> thêm điều kiện <code>&amp;&amp; !mailView</code>. Ước tính +4 dòng (≤300). Nếu vượt ⇒ gom điều kiện vào <code>MailViewPanel</code> (export một hàm <code>showsSummary(approval)</code>).</td></tr>
+      <tr><td><code>components/approvals/ApprovalList.tsx</code> (169 dòng)</td><td>Phiếu có <code>mail_view</code> ⇒ thêm dòng phụ (R-5) và đưa dòng đó vào <code>aria-label</code>. Phiếu khác: không đổi dòng nào.</td></tr>
+      <tr><td><code>i18n</code> (<code>src/i18n/en/work.json</code>, <code>vi.json</code>)</td><td>Chữ mới qua <code>defineMessages</code>/<code>t()</code> (id <code>work.approvals.mail-view.*</code>): tiêu đề hai khối, nhãn Gửi tới / CC / Tiêu đề / Tệp đính kèm, "Không có", "Tới {to} · {subject}". EN giữ thứ tự khoá cũ (chỉ thêm).</td></tr>
+      <tr><td>Docs</td><td><code>docs/guide/user-guide.html</code>, <code>docs/guide/agentops-user-guide.html</code> (mục Phiếu duyệt).</td></tr>
+    </table>
+
+    <h3>Cam kết "không đổi phiếu khác" — ba lớp</h3>
+    <table>
+      <tr><th>Lớp</th><th>Điều đảm bảo</th><th>Cách kiểm bằng lệnh</th></tr>
+      <tr><td>Dữ liệu</td><td>Chỉ MỘT bước của MỘT workflow đổi payload. Không pack nào khác chạm. Khoá <code>mail_view</code> hiện không ai dùng (đã grep <code>services/ apps/ contracts/ scripts/</code>: 0 kết quả).</td><td><code>git diff --name-only origin/ci</code> ⊆ danh sách cho phép; <code>scripts/check_pack_versions.py</code> xanh (nó đỏ nếu bất kỳ workflow nào khác đổi nội dung mà không đổi version).</td></tr>
+      <tr><td>Mã</td><td>Mọi nhánh mới đều bắt đầu bằng <code>mailViewOf(approval)</code> và thoát ngay khi <code>null</code>. Không sửa <code>approvalTitle</code>/<code>approvalOwnTitle</code>, <code>TicketViewPanel</code>, <code>PlannedActionsPanel</code>, <code>useApprovalTitle</code>, API client, Cowork, backend.</td><td><code>grep -rn "mail_view\|mailViewOf" services apps</code> chỉ ra các file trong danh sách cho phép.</td></tr>
+      <tr><td>Hành vi</td><td>Phiếu không có <code>mail_view</code> render y hệt cũ.</td><td>Test mô tả hành vi (T-1) viết và chạy xanh TRÊN MÃ CHƯA SỬA, rồi giữ nguyên xanh sau khi sửa. Gỡ điều kiện <code>mailViewOf</code> ⇒ phải đỏ.</td></tr>
+    </table>
+
+    <h3>Boundary contracts</h3>
+    <ul>
+      <li><code>mail-worker.json</code> ⇄ <code>approvalMailView.ts</code>: khoá <code>to, cc, subject, attachments, note</code>; kiểu mảng/chuỗi/null. Test cả hai phía cùng task: pytest render payload bằng chính <code>card_text</code>; vitest nạp đúng shape đó.</li>
+      <li><code>mail_flows._validate</code>: <code>approver</code>, <code>approval_summary</code> là chuỗi (đã có). Không đổi.</li>
+      <li>Test <code>test_ams_2613_golden</code> chốt tập khoá của <code>mail</code> mà W7 gửi sang: spec này KHÔNG thêm khoá vào <code>mail</code> (đó chính là lý do bỏ mục C).</li>
+    </ul>
+
+    <h3>IA</h3>
+    <p>Không thêm trang, nav hay route. Chỉ đổi nội dung hộp quyết định và một dòng phụ ở danh sách của phiếu thư.</p>
+
+    <h3>Technology verification</h3>
+    <p>Không thêm thư viện. React 19.3.1, Tailwind 4.3.3, vitest 3.2.7 (đã đo ở đợt trước), FastAPI/engine không đổi.</p>
+
+    <h3>Autonomous Decisions</h3>
+    <ul><li>Dùng <code>wf_mail_send</code> 2.0.0 / <code>pack_version</code> 1.6.0 vì dev EKS đã có 1.3.0 (Portal publish lại) trong khi repo ở 1.2.0.</li><li>Pytest pack chạy cục bộ với <code>--noconftest</code> (không cần DB); golden <code>wf_mail_send.jsonl</code> chưa chạy được cục bộ.</li><li>Khoá EN thêm vào cuối <code>en/work.json</code>, khoá VI sinh bằng <code>i18n:extract</code>.</li><li>Mục C không làm: khối "Ghi chú từ quy trình" của phiếu AMS vẫn còn lặp tiêu đề + tệp.</li></ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-0</td><td>Issue GitLab (<code>kind::feature</code>, <code>P2</code>, <code>area::ui</code>), <code>claim.sh &lt;n&gt; --spec approval-mail-card</code>.</td><td>M</td><td>approve</td><td>✅</td></tr>
+      <tr><td>T-1</td><td>Test mô tả hành vi (characterization) trên mã CHƯA SỬA: <code>ApprovalDecisionDialog</code> + dòng <code>ApprovalList</code> với ≥5 hình dạng phiếu: chỉ <code>summary</code>; có <code>title</code>; <code>ticket_view</code>; <code>planned_actions</code>; ô sửa được (<code>editable_inputs</code>). Khẳng định: có đoạn <code>summary</code> khi ≠ tiêu đề, không có <code>data-testid="mail-view"</code>, dòng phụ y cũ.</td><td>M</td><td>T-0</td><td>✅</td></tr>
+      <tr><td>T-2</td><td>Pack: sửa <code>approve_send</code> + tăng version (<code>wf_mail_send</code> 2.0.0, <code>pack_version</code> 1.6.0; kiểm lại dev ngay trước khi commit); <code>services/tests/test_mail_approval_card.py</code> (render qua <code>card_text</code>: kiểu mảng giữ nguyên, <code>cc</code>/<code>attachments</code>/<code>approval_summary</code> vắng ⇒ <code>None</code>, <code>summary</code> một câu); chạy golden <code>wf_mail_send</code>; <code>check_pack_versions.py</code>.</td><td>M</td><td>T-0</td><td>✅</td></tr>
+      <tr><td>T-3</td><td>FE: <code>approvalMailView.ts</code>, <code>MailViewPanel.tsx</code>, nối vào dialog + list, i18n, test (reader, panel, dialog, list; gỡ <code>mailViewOf</code> ⇒ T-1 đỏ).</td><td>M</td><td>T-1</td><td>✅</td></tr>
+      <tr><td>T-4</td><td>Hướng dẫn người dùng VN + EN.</td><td>M</td><td>T-3</td><td>✅</td></tr>
+      <tr><td>T-5</td><td>Cổng drift (<code>git diff --name-only origin/ci</code> ⊆ cho phép) → review (G8) → scan (G9) → commit sau khi B xác nhận → MR vào <code>ci</code> có <code>Closes #&lt;n&gt;</code> → B kiểm một phiếu thư MỚI sau khi deploy.</td><td>M</td><td>T-2, T-4</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">DAG: T-1 → T-3 → T-4; T-2 chạy song song (khác file). Pytest chỉ chạy trên EKS (<code>bash scripts/test-eks.sh …</code>); trên Windows script cần shim như lần trước (đã ghi trong MR !945).</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><strong>Cổng FE:</strong> <code>cd services/ui-v2 &amp;&amp; npm run check:fe</code> + vitest <code>src/components/approvals src/lib/approvalMailView*</code> + <code>src/pages/Approvals</code>.</li>
+      <li><strong>R-1/R-7 (pack):</strong> <code>bash scripts/test-eks.sh services/tests/test_mail_approval_card.py services/tests/test_3168_mail_scan_interval.py -o addopts=''</code>; golden <code>wf_mail_send.jsonl</code> (ca <code>send_without_tracking</code> không có cc/attachments/approval_summary ⇒ phải vẫn xanh, chứng minh <code>${…?}</code> vắng không làm vỡ); <code>python scripts/check_pack_versions.py</code> và <code>--base origin/ci</code> xanh.</li>
+      <li><strong>R-2..R-5 (FE):</strong> reader nhận mảng/chuỗi/vắng; tên tệp từ <code>minio://agentos-ci/tenants/long_chau/mcp/jira-files/ingest/run_x/Test.xlsx</code> ⇒ <code>Test.xlsx</code>; CC rỗng ⇒ "Không có"; <code>note</code> nhiều dòng giữ dòng và link bấm được; dialog có <code>mail_view</code> ⇒ tiêu đề "Duyệt gửi thư" và KHÔNG có đoạn <code>summary</code>; list có dòng phụ + <code>aria-label</code> chứa tiêu đề thư.</li>
+      <li><strong>R-6 (chỉ phiếu mail):</strong> (1) T-1 xanh trước và sau; (2) gỡ điều kiện <code>mailViewOf</code> khỏi dialog ⇒ test mô tả hành vi hoặc test panel phải đỏ; (3) cổng drift: danh sách cho phép = <code>mail-worker.json</code>, <code>approvalMailView.ts</code>, <code>MailViewPanel.tsx</code>, <code>ApprovalDecisionDialog.tsx</code>, <code>ApprovalList.tsx</code>, test cạnh chúng, <code>test_mail_approval_card.py</code>, <code>i18n/*</code>, <code>docs/guide/*</code>, <code>docs/specs/approval-mail-card.html</code>, <code>docs/_handoff/approval-mail-card*</code>; file nào ngoài danh sách ⇒ dừng, hỏi B.</li>
+      <li><strong>E2E (G1.7):</strong> chưa chạy được trên máy này (cần cluster). Sau merge + deploy, B mở MỘT phiếu thư MỚI (phiếu cũ vẫn kiểu cũ — OQ-2) và một phiếu thuộc loại khác (ticket, ghi hệ thống) để thấy không đổi.</li>
+      <li><strong>Số đo được:</strong> tiêu đề hộp thoại phiếu thư 5 dòng ⇒ 1 dòng; số lần tiêu đề thư xuất hiện trong phần phiếu do spec này sinh ra 2 ⇒ 1 (phần lặp do quy trình gọi ghép sẵn vẫn còn, ngoài phạm vi); số phiếu loại khác có DOM đổi: 0 (T-1).</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Mục C (bỏ dòng trùng trong <code>approval_summary</code> của quy trình AMS)?</td><td>Không làm (B). Hệ quả: khối "Ghi chú từ quy trình" của phiếu AMS còn lặp tiêu đề thư và tên tệp.</td><td>2026-12-15</td></tr>
+      <tr><td>OQ-2</td><td>Phiếu thư ĐANG chờ duyệt (payload cũ, không có <code>mail_view</code>): giữ kiểu cũ cho tới khi được duyệt/từ chối, chỉ phiếu mới theo bố cục mới?</td><td>Chỉ phiếu MỚI theo bố cục mới (B). Phiếu đang chờ giữ kiểu cũ; không dựng lại từ chuỗi chữ (cấm đoán chữ).</td><td>2026-12-15</td></tr>
+      <tr><td>OQ-3</td><td>Số version mới của <code>wf_mail_send</code> và <code>pack_version</code>: dev có bản cao hơn không (như #3177)?</td><td>Đã kiểm (xem Design A): dev có 1.3.0 ⇒ chọn <code>wf_mail_send</code> 2.0.0, <code>pack_version</code> 1.6.0. Prod chưa kiểm được từ máy này.</td><td>2026-12-15</td></tr>
+      <tr><td>OQ-4</td><td>Đường dẫn lưu trữ vẫn nằm trong <code>mail_view.attachments</code> (chỉ giao diện che đi). Muốn bỏ hẳn khỏi payload thì cần hàm lấy tên file trong biểu thức pack.</td><td>Ngoài phạm vi; không tệ hơn hôm nay (hiện đường dẫn đã nằm trong <code>summary</code>).</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>services/runtime/workforce_seed/packs/mail-worker.json</code> (<code>wf_mail_send.approve_send</code>); <code>services/runtime/specs/text_render.py</code> (<code>resolve_display</code>); <code>services/runtime/workflow_resolve.py</code> (<code>${ref?}</code>); <code>services/runtime/activities/mail_flows.py</code> (<code>_validate</code>).</li>
+      <li><code>services/ui-v2/src/components/approvals/ApprovalDecisionDialog.tsx</code>, <code>ApprovalList.tsx</code>, <code>TicketViewPanel.tsx</code> (mẫu), <code>lib/approvalTicketView.ts</code> (mẫu), <code>lib/approvalsApi.ts</code> (<code>approvalOwnTitle</code>).</li>
+      <li>Cowork đọc <code>payload.summary</code>: <code>apps/cowork/src/ui/DecisionView.tsx</code>, <code>InboxPanel.tsx</code>.</li>
+      <li><code>scripts/check-pack-versions-gate.sh</code>, <code>scripts/check_pack_versions.py</code>; commit #3177 (cách tăng version <code>mail-worker.json</code>).</li>
+      <li>Spec liên quan: <code>docs/specs/ui-ux-polish-wave-2.html</code> (đợt trước, cùng trang Phiếu duyệt).</li>
+      <li><code>.kiro/steering/rules.md</code> G0, G1, G4, G5, P1, P4.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-12-15</h3>
+    <p class="muted">Chưa review (spec chờ duyệt).</p>
+    <h3>Pass 2 — 2026-12-01</h3><p>Tự rà theo yêu cầu làm nhanh: spec đối chiếu code; chỉ 14 file trong danh sách cho phép (không trùng file ci đã đổi); test bảo vệ phiếu khác đỏ khi cho <code>mailViewOf</code> trả view cho mọi phiếu và xanh lại sau khi hoàn; pytest pack xanh với pack mới, đỏ khi hoàn pack cũ; <code>check:fe</code> xanh; vitest 338 test xanh; dev EKS chỉ có <code>wf_mail_send</code> tới 1.3.0 nên 2.0.0 hợp lệ. Chưa chạy: E2E thật, golden <code>wf_mail_send.jsonl</code>. Không còn finding P0–P3.</p>
+  </section>
+</div>
+</body>
+</html>

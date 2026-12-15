@@ -30,6 +30,7 @@ def _note(check_id: str, *, project: str = "FADS", pl_in: str = "",
         "check_id": check_id, "has_promo": True, "status_label": "Nhãn", "detail": "Chi tiết.",
         "missing_lines": [], "error_lines": [], "payment_unverified": False, "unverified_text": "",
         "link_kind": "", "other_read_failed": False, "evidence_ref": "", "project_key": project,
+        "display_label": "", "display_detail": "", "display_mismatch": False, "display_has_image": False, "display_seen": False, "display_flag": False, "claim_read_failed": False, "lookup_failed": False,
         "pl_in": pl_in, "conclusions_cfg": rows or _table(PACK_ID, "ams_w4_conclusions"),
         "summary": "", "description": "", "reporter": "", "reporter_name": "",
         "epic_rules": _table(PACK_ID, "ams_w4_inc_02_epic_rules")})
@@ -74,4 +75,4 @@ def test_the_golden_cards_name_a_pl_that_w1_02_can_assign(tmp_path):
                     "monitor": sent["monitor"], "handoff_parent": "run-1"})
         assert run["conclusion_run"] is True and run["uc_unassigned"] is False, case["id"]
         seen.add(vars_["s08a_detect"]["decisions"][0]["check_id"])
-    assert seen == set(ERRORS)
+    assert seen == set(ERRORS) | {"web_display_mismatch"}  # #3204: the display conclusion is a W1-02 card too

@@ -61,7 +61,7 @@ def _rules() -> list:
 
 def test_the_keyword_rows_are_exactly_the_five_ad14_rows_and_fads_only():
     table = next(t for t in _w1()["tables"] if t["name"] == "ams_use_case_keywords")
-    assert table["version"] == "1.43.0"
+    assert table["version"] == "1.51.0"
     assert [r for r in table["rows"] if r["use_case"] == UC] == AD14
     assert {r["project"] for r in table["rows"] if r["use_case"] == UC} == {"FADS"}
 
@@ -103,12 +103,12 @@ def test_the_rows_are_red_when_removed():
 def test_the_dispatcher_may_hand_over_to_inc021_and_its_contract_holds():
     w1 = _w1()
     w101 = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert w101["version"] == "1.138.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert w101["version"] == "1.154.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
     dispatch = next(s for s in w101["definition"]["steps"] if s["id"] == "s07c_action")["params"]
     assert WF in dispatch["allowed_targets"]
     assert len(dispatch["allowed_targets"]) == len(set(dispatch["allowed_targets"]))
     me = next(w for w in load_pack("ams-w4-channel-integration-check")["workflows"] if w["id"] == WF)
-    assert me["status"] == "published" and me["version"] == "1.6.2"  # #3188 chưa thu tiền; 1.6.1 #3183; 1.5.3 #3043 greeting; #3037; #3024
+    assert me["status"] == "published" and me["version"] == "1.7.3"  # #3204 hiển thị (1.7.1 cờ tắt, 1.7.2 cờ ở s00b, 1.7.3 cờ chặn s00h); 1.6.2 #3188 chưa thu tiền; 1.6.1 #3183; 1.5.3 #3043 greeting; #3037; #3024
     declared = {i["name"]: i for i in me["definition"]["inputs"]}
     passed = set(dispatch["handoff_inputs"])
     assert passed <= set(declared), sorted(passed - set(declared))      # else refused at run time

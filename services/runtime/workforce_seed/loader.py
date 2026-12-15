@@ -298,12 +298,28 @@ def seed_worker_pack(store, pack: dict | str, *, tenant_id: str | None = None,
     # instance this pack no longer has is archived (pack_retire, R-8b).
     instances = [_seed_instance(store, pack_v2.instance_view(document, t), t, on_older)
                  for t in tenants]
+    _sync_owned(store, document, tenant_id, instances)
     from .pack_retire import archive_stale_workflows  # R-8b: instances the pack dropped
 
     return {"pack_id": document["pack_id"], "pack_version": document["pack_version"],
             "kind": pack_v2.KIND_WORKER, "instances": instances,
             "archived_workflows": archive_stale_workflows(store, document, tenant_id)}
 
+
+def _sync_owned(store, document: dict, tenant_id: str | None,
+                instances: list[dict]) -> None:
+    """#3213 AD-4: copy every ``owner_tenant`` table to the pack's other tenants; each merge
+    note joins the ``table_merge`` of the instance it concerns (pack_sync_db.merge_items)."""
+    from .pack_tables_owner import sync_owned_copies
+
+    try:
+        notes = sync_owned_copies(store, document, tenant_id)
+    except pack_tables.PackTableError as exc:
+        raise PackValidationError(f"pack {document.get('pack_id')!r}: {exc}") from exc
+    by_tenant = {inst["tenant_id"]: inst for inst in instances}
+    for note in notes:
+        tenant = note.pop("tenant_id")
+        (by_tenant.get(tenant) or instances[0]).setdefault("table_merge", []).append(note)
 
 def _seed_instance(store, document: dict, tenant: str,
                    on_older: str = pack_tables.ON_OLDER_REFUSE) -> dict:

@@ -56,7 +56,7 @@ def test_a_fragment_carried_verbatim_equal_to_the_generator_long_chau_only():
     gen = next(w for w in json.loads(finished_text("ams-w2-order-payment-investigation"))["workflows"] if w["id"] == WF)
     assert json.dumps(_wf(), ensure_ascii=False, indent=2) == json.dumps(gen, ensure_ascii=False, indent=2)
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert (_wf()["version"], _wf()["status"]) == ("1.6.3", "published")  # 1.6.1: orphan_book gán thẳng 105671 (chuongnv16) qua ams_w2_conclusions 1.61.0; 1.6.0: đọc thêm MSP / mã shop từ comment bổ sung của người dùng (lọc comment bot AMS); 1.5.0: kịch bản comment mẫu AMS (reply_text cho missing_info / no_book / book_has_transactions; team_comment + skip_narrative cho orphan_book / book_qty_mismatch theo Support Request & Incident); 1.4.3 / 1.4.2: khai báo đủ handoff_only connector_code & shop_info từ W1-01 (fix HandoffInputInvalid); 1.4.1: bump tránh trùng 1.4.0 đã publish trên ci; 1.4.0: Phương án 1 tách book_qty_mismatch (PL5.2) / book_has_transactions (match → reply requester), no_book reply_only, PL5.2 PIC từ ams_assignee_by_pl, dọn comment #2474; #2469: ô monitor; #2466: ảnh tối đa 20 giao dịch; #2377: W1-04 for missing_info / read_failed
+    assert (_wf()["version"], _wf()["status"]) == ("1.6.4", "published")  # 1.6.4: truyền awaiting_requester=handoff_reply_only sang W1-02 để Bước 8 (no_book / book_has_transactions) không gắn Due date, chỉ Bước 5/6 mới gắn Due date; 1.6.1: orphan_book gán thẳng 105671 (chuongnv16) qua ams_w2_conclusions 1.61.0; 1.6.0: đọc thêm MSP / mã shop từ comment bổ sung của người dùng (lọc comment bot AMS); 1.5.0: kịch bản comment mẫu AMS (reply_text cho missing_info / no_book / book_has_transactions; team_comment + skip_narrative cho orphan_book / book_qty_mismatch theo Support Request & Incident); 1.4.3 / 1.4.2: khai báo đủ handoff_only connector_code & shop_info từ W1-01 (fix HandoffInputInvalid); 1.4.1: bump tránh trùng 1.4.0 đã publish trên ci; 1.4.0: Phương án 1 tách book_qty_mismatch (PL5.2) / book_has_transactions (match → reply requester), no_book reply_only, PL5.2 PIC từ ams_assignee_by_pl, dọn comment #2474; #2469: ô monitor; #2466: ảnh tối đa 20 giao dịch; #2377: W1-04 for missing_info / read_failed
     assert _wf()["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
     assert [s["id"] for s in _wf()["definition"]["steps"]] == STEPS
 def test_the_runner_chooses_the_monitor_like_2218_and_it_both_reads_rsa_and_goes_to_w1_02():
@@ -138,7 +138,7 @@ def test_both_book_conclusions_share_one_row_shape_pl5_2_and_nobody_is_in_the_da
         assert (rows[cid]["pl"], rows[cid]["assignee"], rows[cid]["epic"], rows[cid]["pl_classify_only"], rows[cid]["in_masterdata"]) == ("PL5.2", "", "TADS-29776", True, True), cid
     for cid in ("missing_info", "read_failed"):  # ask back / tell Monitor: no PL, no Epic, nobody assigned
         assert (rows[cid]["pl"], rows[cid]["assignee"], rows[cid]["epic"], rows[cid]["in_masterdata"]) == ("", "", "", True), cid
-    assert _table("ams_w2_conclusions")["version"] == "1.65.0"  # 1.61.0: SR-24.01 orphan_book → PL5.2 + TADS-8763 + 105671; các case còn lại → PL5.2 + TADS-29776
+    assert _table("ams_w2_conclusions")["version"] == "1.66.0"  # 1.61.0: SR-24.01 orphan_book → PL5.2 + TADS-8763 + 105671; các case còn lại → PL5.2 + TADS-29776
     assert "105671" not in json.dumps(_wf(), ensure_ascii=False)  # the person is table data, never workflow code
 def test_the_workflow_has_no_attachment_gate_skill_and_writes_nothing():
     text = json.dumps(_wf(), ensure_ascii=False)

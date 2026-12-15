@@ -25,32 +25,32 @@ def test_the_three_rows_put_the_confirmer_on_the_label_line():
     chains = next(t for t in _pack()["tables"] if t["name"] == "ams_data_export_chains")
     rows = {r["use_case"]: r["mail_body_template"] for r in chains["rows"]}
     for uc in ("SR-06.1", "SR-07.1", "SR-08.1"):
-        assert "\nNgười confirm: {confirm_block}\n" in rows[uc], uc
+        assert "+ **Người confirm:** {confirm_block}\n" in rows[uc], uc  # #3205 layout
         assert "Người confirm:\n" not in rows[uc], uc
 
 @pytest.mark.parametrize("wf_id", WFS)
-def test_a_comment_confirmer_is_code_name_title_on_one_line(wf_id):
+def test_a_comment_confirmer_is_name_email_title_on_one_line(wf_id):
     v = run(wf_id, reporter="NV-MOCK-2603",
             comments=[comment("NV-MOCK-2602", "Đồng ý, cf", name="Phó Phòng Mẫu")])
     mail = _mail(v)
     title = {p["code"]: p for p in v["ib_titles"]["rows_derived"][0]["ranked"]}["NV-MOCK-2602"]
     assert title["title"]
-    assert mail["confirm_block"] == f"NV-MOCK-2602 - Phó Phòng Mẫu - {title['title']}"
-    assert (f"<br>\nNgười confirm: NV-MOCK-2602 - Phó Phòng Mẫu - {title['title']}<br>"
+    assert mail["confirm_block"] == f"Phó Phòng Mẫu - {title['email']} - {title['title']}"  # #3205
+    assert (f"<b>Người confirm:</b> Phó Phòng Mẫu - {title['email']} - {title['title']}<br>"
             in mail["mail_body_html"])
-    assert "+ " not in mail["mail_body_html"]
+    assert not mail["confirm_block"].startswith("+ ")  # #3205: the layout's own «+ » bullets are B's
 
 def test_a_bod_confirmer_reads_bod():
     mail = _mail_of(confirmer={"account": "NV-MOCK-2692", "name": "Người Mẫu 2692"},
                     bod_accounts=["NV-MOCK-2692"], confirm_image=None)
-    assert mail["confirm_block"] == "NV-MOCK-2692 - Người Mẫu 2692 - BOD"
+    assert mail["confirm_block"] == "Người Mẫu 2692 - BOD"  # #3205: no code; no Inside email here
 
 @pytest.mark.parametrize("wf_id", WFS)
 def test_an_image_confirm_is_exactly_attached_without_the_file_name(wf_id):
     v = run(wf_id, reporter="NV-MOCK-2603", images={"confirm.png": "Re: xuất data — Đồng ý, A."})
     mail = _mail(v)
     assert mail["confirm_block"] == "Ảnh xác nhận đính kèm"
-    assert "<br>\nNgười confirm: Ảnh xác nhận đính kèm<br>\n" in mail["mail_body_html"]
+    assert "<b>Người confirm:</b> Ảnh xác nhận đính kèm<br>\n" in mail["mail_body_html"]
     assert "confirm.png" not in mail["mail_body_html"]
     assert "confirm.png" in [a["filename"] for a in mail["mail_attachments"]]  # still attached
 
@@ -58,7 +58,8 @@ def test_no_confirmer_no_image_is_the_confirm_line_without_a_bullet():
     mail = _mail_of(confirmer=None, confirm_image=None,
                     confirm_line="Không cần confirm: Reporter là BOD.")
     assert mail["confirm_block"] == "Không cần confirm: Reporter là BOD."
-    assert "Người confirm: Không cần confirm: Reporter là BOD.<br>" in mail["mail_body_html"]
+    assert ("<b>Người confirm:</b> Không cần confirm: Reporter là BOD.<br>"
+            in mail["mail_body_html"])
 
 @pytest.mark.parametrize("wf_id", WFS)
 def test_a_description_template_adds_no_template_sentence(wf_id):

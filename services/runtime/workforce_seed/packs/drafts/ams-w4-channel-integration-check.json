@@ -560,6 +560,126 @@
             "type": "ai_generated"
           },
           {
+            "id": "s00g_claim_text",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "depends_on": [
+              "s00c_inputs_extract"
+            ],
+            "type": "ai_generated",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#0.4",
+            "title": "Lời báo: ghép chữ ticket, cắt hàng «Kết quả mong muốn»",
+            "params": {
+              "derivations": "TODO_AUTHOR"
+            }
+          },
+          {
+            "id": "s00h_claim_extract",
+            "skill_ref": {
+              "skill_id": "document_field_extract",
+              "version": "1.0.0"
+            },
+            "depends_on": [
+              "s00g_claim_text"
+            ],
+            "type": "ai_generated",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#0.5",
+            "title": "Lời báo: đọc ô và giá trị người báo nói màn hình đang hiện (model, có trích dẫn)",
+            "params": {}
+          },
+          {
+            "id": "s00i_claims",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "depends_on": [
+              "s00h_claim_extract"
+            ],
+            "type": "ai_generated",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#0.6",
+            "title": "Lời báo: hậu kiểm tất định theo triệu chứng, ánh xạ nhãn → ô, chuẩn hoá số",
+            "params": {
+              "derivations": "TODO_AUTHOR"
+            }
+          },
+          {
+            "id": "s00j_get_attachment",
+            "skill_ref": {
+              "skill_id": "mcp_jira_files_jira_get_attachment",
+              "version": "1.2.0"
+            },
+            "depends_on": [
+              "s00c_inputs_extract"
+            ],
+            "type": "ai_generated",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#0.7",
+            "title": "Ảnh: tải từng ảnh đọc được của ticket",
+            "params": {}
+          },
+          {
+            "id": "s00k_image_ocr",
+            "skill_ref": {
+              "skill_id": "document_text_extract",
+              "version": "1.0.0"
+            },
+            "depends_on": [
+              "s00j_get_attachment"
+            ],
+            "type": "ai_generated",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#0.8",
+            "title": "Ảnh: đọc chữ (OCR) từng ảnh",
+            "params": {}
+          },
+          {
+            "id": "s00l_image_text",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "depends_on": [
+              "s00k_image_ocr"
+            ],
+            "type": "ai_generated",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#0.9",
+            "title": "Ảnh: gom chữ OCR theo ảnh, ghi ảnh không đọc được",
+            "params": {
+              "derivations": "TODO_AUTHOR"
+            }
+          },
+          {
+            "id": "s00m_image_fields",
+            "skill_ref": {
+              "skill_id": "document_image_extract",
+              "version": "1.2.0"
+            },
+            "depends_on": [
+              "s00l_image_text"
+            ],
+            "type": "ai_generated",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#0.10",
+            "title": "Ảnh: đọc số tiền và nhãn trên màn hình thanh toán (vision tự host, đối chiếu chữ OCR)",
+            "params": {}
+          },
+          {
+            "id": "s00n_image_read",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "depends_on": [
+              "s00m_image_fields"
+            ],
+            "type": "ai_generated",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#0.11",
+            "title": "Ảnh: đọc kép nhãn↔số với chữ OCR rồi chuẩn hoá số tiền",
+            "params": {
+              "derivations": "TODO_AUTHOR"
+            }
+          },
+          {
             "depends_on": [
               "s00c_inputs_extract"
             ],
@@ -674,7 +794,9 @@
               "s06a_get_promotion_by_code",
               "s06b_get_promotion_rules_by_code",
               "s07a_get_order",
-              "s07b_get_payment"
+              "s07b_get_payment",
+              "s00i_claims",
+              "s00n_image_read"
             ],
             "id": "s07c_facts",
             "params": {},
@@ -703,8 +825,38 @@
             "type": "ai_generated"
           },
           {
+            "id": "s08b0_view",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
             "depends_on": [
               "s08a_detect"
+            ],
+            "type": "ai_generated",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#8.2b",
+            "title": "Kết luận hiển thị và bảng dòng lệch cho ảnh bằng chứng",
+            "params": {
+              "derivations": "TODO_AUTHOR"
+            }
+          },
+          {
+            "id": "s08b1_display_rows",
+            "skill_ref": {
+              "skill_id": "table_unnest",
+              "version": "1.0.0"
+            },
+            "depends_on": [
+              "s08b0_view"
+            ],
+            "type": "ai_generated",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-02.1#8.2c",
+            "title": "Bảng dòng hiển thị trong ảnh bằng chứng",
+            "params": {}
+          },
+          {
+            "depends_on": [
+              "s08b1_display_rows"
             ],
             "id": "s08b_result",
             "params": {
@@ -802,7 +954,16 @@
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "workflow_id": "wf_ams_inc_02_1"
+        "workflow_id": "wf_ams_inc_02_1",
+        "mcp_server_strategies": {
+          "ict-order-read": "item_actor_sso",
+          "ict-payment-read": "item_actor_sso",
+          "ict-product-read": "item_actor_sso",
+          "ict-product-search": "item_actor_sso",
+          "ict-promotion-read": "item_actor_sso",
+          "jira-requester-read": "skill_owner_secret",
+          "jira-files": "skill_owner_secret"
+        }
       },
       "description": "Giỏ hàng/ thanh toán (Sai số tiền màn hình thanh toán, không add được KM, lỗi thanh toán) – giỏ hàng, thanh toán, sai số tiền, không add được KM, khuyến mãi, lỗi thanh toán, Web/App FPTShop. Đầu vào: Link/mã sản phẩm; luồng thao tác tái hiện; tên/mã cơ cấu KM; ảnh chụp lỗi. Kết quả: Bước 8: phản hồi Requester (KM đúng cấu hình); Bước 5: gán PL (KM sai cấu hình, PL chưa nêu); Bước 7 (theo v01, KM không load như báo).",
       "domain": "ams",

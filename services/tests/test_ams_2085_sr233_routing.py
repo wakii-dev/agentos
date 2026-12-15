@@ -105,7 +105,10 @@ def test_an_einvoice_problem_beside_another_use_case_never_steals_it():
     # #2583: 240 combos — spec ams-w1-01-keyword-fix removed/narrowed broad single-word
     # rows (bare «shop», «mã shop» now needs a verb, …), so 4 fewer literal rows qualify.
     # #2837 scoped SR-03.1 rows to VADS, #2757 rewrote the SR-09.1 literal as a regex: 231.
-    assert len(matrix) >= 231 and len({uc for _t, uc in matrix}) >= 8
+    # SR-12.1 (#2459, spec ams-sr-12-1-aegis): 5 FADS literal rows became regexes
+    # («Outside» → outside|ouside|outsite, …), each leaving the literal matrix — ci's
+    # 225 minus 3 more regex-rewrites (2 of the 5 rows were already regex-shaped): 222.
+    assert len(matrix) >= 222 and len({uc for _t, uc in matrix}) >= 8
     assert [(t, _route("FADS-6", t)) for t, uc in matrix if not _kept(t, uc)] == []
     stolen = [t for t, uc in matrix if not _kept(t, uc, rules=_problem_rows_heavy())]
     assert len(stolen) >= 0.9 * len(matrix)  # red when reverted: 246 / 252 went to SR-23.3 at weight 2 (#2552)

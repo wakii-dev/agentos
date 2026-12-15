@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3217 (2026-12-15, AMS VADS-35640/35641): pack 0.7.86 — wf_ams_sr_02_1_vac / sr_02_2_vac / sr_02_3_vac 1.3.0, wf_ams_sr_03_1 2.10.0, ams_w2_conclusions 1.66.0 — mã đơn tiêm chủng = ĐÚNG 23 chữ số (^[0-9]{23}$; regex_findall '(?<![0-9])[0-9]{23}(?![0-9])'), bỏ luật «bắt đầu bằng 58» ở input pattern / note / x-agentos-pattern-reason / derivation / requester_reply_cause (SR-03.1 order_not_found). Cùng quy tắc với bảng W1 ams_required_fields 1.56.0. Không đụng use case khác.",
     "#3087 (VADS-35414, owner 2026-12-11 A+B): đọc bình luận bổ sung của MỌI người trừ comment bot đã đăng (sổ ticket_agent_comments → excluded_indexes, không theo tên tác giả); bình luận người SAU lần bot hỏi/báo một mã (bot nêu mã đó, người đưa mã khác cùng dạng, không nhắc lại mã cũ) thay mã cũ — MỘT biểu thức line_text chép y hệt ở W1 s03l + W2 s00l (SR-23.3, SR-02.1/2/3 VAC) + W5 s00l (SR-14.1, SR-16.1, SR-18.1; req_comments); INC-03.1/03.2 thêm khối ams_agent_comments (sổ comment bot) cho requester_comments. Pack 0.7.71.",
     "#3109: SR-23.3 1.3.1 nhận các dòng mới của bảng ams_required_fields 1.44.0 (W1). Nhận mã người thực hiện và yêu cầu kiểm tra trong câu, hỏi riêng từng mục.",
     "#2171 (2026-12-14, tester TADS-68689): wf_ams_inc_14_1 2.4.0 (pack 0.7.82) — đơn khớp và isPayment = false ⇒ đọc ảnh giao dịch trên ticket (s02c tải ảnh jira-files skill_owner_secret, s02d OCR, s02e chữ từng ảnh, s02f đọc trên ảnh, s02g đối chiếu). Luật khớp (chủ chốt cách 2, MỘT chỗ ở s02g rule_checks): giao dịch thành công + số tiền ≥ số phải trả + người nhận Long Châu + giờ giao dịch trong [giờ tạo đơn, +24 giờ] (giờ tạo đơn = 13 số cuối mã đơn 23 số; không biết giờ tạo đơn ⇒ chưa khớp); không bắt mã đơn trên ảnh. Khớp ⇒ kết luận mới paid_unrecorded → WF-W1-02 PL1.1 team Payment label PayNT, comment theo câu mẫu AMS #5 (team_comment). Ảnh chuyển khoản chưa khớp ⇒ not_paid nêu lý do, không nhờ gửi ảnh lại. Bảng riêng ams_inc_14_1_conclusions 1.0.0 (chủ chốt 14/12 phương án a: chỉ các dòng của INC-14.1) cho s03b; ams_w2_conclusions không đổi. Sau khi merge chủ phải gắn Jira PAT cho wf_ams_inc_14_1 · s02c_jira_get_attachment · jira-files trên CI.",
@@ -281,7 +282,7 @@
       "INC-21.2 (2026-12-11, #3068, spec ams-inc-21-2-aegis, owner duyệt): wf_ams_inc_21_2 1.0.0 (status tested, fragment wf_ams_inc_21_2.json, tenant fptshop) — pack 0.7.76, ams_w2_conclusions 1.63.0 (10 dòng INC-21.2 · FADS: unexplained 1, excluded_by_hotsale 2, need_info 3, promo_not_found 4, promo_not_in_effect 5, shop_not_applied 6, sku_not_in_promo 7, promo_kind_not_on_boom 8, boom_data_stale 9, boom_missing 10 — PL Data, nhánh phản hồi requester pl_classify_only = true; boom_missing để trống PL, OQ-6), bảng mới ams_boom_promo_outputs 1.0.0 (loại KM lên boom, dòng khởi tạo là giả thuyết chờ T-9). Chưa publish, chưa thêm vào allowed_targets của W1-01."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.84",
+    "pack_version": "0.7.86",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -384,7 +385,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.65.0",
+        "version": "1.66.0",
         "columns": [
           {
             "name": "team",
@@ -2005,7 +2006,7 @@
             "pl_classify_only": false,
             "priority": 4,
             "project": "VADS",
-            "requester_reply_cause": "Nhờ anh/chị kiểm tra lại mã đơn tiêm chủng (23 chữ số bắt đầu bằng 58) trên ticket.",
+            "requester_reply_cause": "Nhờ anh/chị kiểm tra lại mã đơn tiêm chủng (23 chữ số) trên ticket.",
             "requester_reply_result": "không tìm thấy đơn hàng trên hệ thống RSA Vaccine.",
             "team": "",
             "use_case": "SR-03.1"

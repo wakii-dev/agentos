@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3217 (2026-12-15, AMS VADS-35640/35641): pack 0.7.86 — wf_ams_sr_02_1_vac / sr_02_2_vac / sr_02_3_vac 1.3.0, wf_ams_sr_03_1 2.10.0, ams_w2_conclusions 1.66.0 — mã đơn tiêm chủng = ĐÚNG 23 chữ số (^[0-9]{23}$; regex_findall '(?<![0-9])[0-9]{23}(?![0-9])'), bỏ luật «bắt đầu bằng 58» ở input pattern / note / x-agentos-pattern-reason / derivation / requester_reply_cause (SR-03.1 order_not_found). Cùng quy tắc với bảng W1 ams_required_fields 1.56.0. Không đụng use case khác.",
     "SR-22.2 1.5.0 — mã CTKM Requester nêu bị nuốt + Type không đổi về Support Request (2026-12-15, #3189, TADS-68943 chị Ngân + chị Quyên). #2398 TÁI DIỄN: cùng trường promo_code nhưng hai nơi hai mẫu — cổng dữ liệu (ams_required_fields) dùng km-\\\\d{4}-\\\\d{3} KHÔNG có \\\\b nên «KM-1026-057888» khớp ⇒ «đủ thông tin»; còn s00b_ticket_facts.text_codes dùng (?i)\\\\bkm-\\\\d{4}-\\\\d{3}\\\\b CÓ \\\\b nên KHÔNG khớp ⇒ danh sách mã rỗng. Cổng cho qua mà WF trích tay trắng ⇒ hiểu nhầm «Requester không nêu CTKM nào» ⇒ bỏ qua mã được hỏi, chỉ đối chiếu CTKM sẵn có trên đơn rồi kết luận «đều đạt» và đẩy Bước 5. Cả hai mẫu vào cùng commit d26a3ce652 (#2630, 01/12). SỬA: (1) một nguồn — cả hai dùng km-\\\\d+-\\\\d+, đọc mọi mã dạng KM-số-số, KHÔNG đoán định dạng hợp lệ (mẫu AMS gửi có cả KM-1023-0099 4 số cuối), để Promotion Thuốc quyết định mã có tồn tại không. (2) ca mới promo_code_not_found đặt TRƯỚC mismatch_found: mã Requester nêu tra Promotion không thấy (found=0, không phải lỗi tra) ⇒ Bước 8, hỏi lại Requester đúng câu AMS định nghĩa «CTKM … không tồn tại trên hệ thống nhờ anh/chị kiểm tra lại và điều chỉnh trên Description giúp em»; lỗi tra cứu vẫn giữ nhánh cũ, không kết luận bừa. (3) comment nêu rõ CTKM Requester hỏi, tách khỏi CTKM trên đơn (chị Quyên 15/12: «nếu trên ticket cần kiểm tra 1 CTKM khác có trên đơn thì có kết luận được không á — chị thấy là nó chưa bắt được»): dòng «CTKM cần kiểm tra (Requester nêu): … (có trên đơn / không có trên đơn / không tồn tại trên Promotion)» + đổi tiêu đề «CTKM trên đơn» → «CTKM đã đối chiếu». (4) issue_type_to = 'Support Request' truyền sang W1-02, giống SR-22.1 đã nghiệm thu — SR-22.2 trước đây bị sót. PHẠM VI: chỉ SR-22.2; SR-23.2 dính cùng lỗi (cùng commit) nhưng là UC của người khác ⇒ GIỮ NGUYÊN, tách issue riêng. ams_required_fields 1.52.0 → 1.53.0, wf_ams_w1_01 1.149.0 → 1.150.0.",
     "#2088 (2026-12-14, SR-02.3 VAC 1.2.0): pack 0.7.81 — wf_ams_sr_02_3_vac 1.2.0 (1.1.0 của #3087 + phần dưới): hoá đơn hệ thống không trả về (404 = chưa có HĐ, 403, 5xx, hết giờ) đọc mềm (mcp_lc_rsa_order_invoice_read_get_order_invoice@1.1.0, library-lc 1.16.0) ⇒ không còn là lỗi hệ thống; invoice_unread ⇒ WF-W1-02 PL Vaccine / rsa_vaccine, comment nhờ team kiểm hoá đơn trên RSA, không ảnh; lỗi đăng nhập ⇒ dừng trung tính. ams_w2_conclusions 1.64.0: + một dòng SR-02.3-VAC invoice_unread; không đổi dòng nào khác.",
     "INC-07.1 + INC-19.1 đọc mã đơn trong bình luận, bắt mã như cổng W1 (2026-12-14, #3164 #3165, lặp lỗi #3163): wf_ams_inc_07_1 2.2.0, wf_ams_inc_19_1 2.14.0 (pack 0.7.78) — cả hai gắn khối ams_agent_comments (#3087: loại bình luận bot theo SỔ tool_invocations, KHÔNG theo tên tác giả); s00b_ticket_facts nhận thêm comments + excluded_indexes, raw nối thân bình luận của người sau tiêu đề/mô tả; all_codes đổi từ cắt từ rồi so '^(\\d{23})$' sang regex_findall '(?<![0-9])[0-9]{23}(?![0-9])' — ĐÚNG regex cổng W1, nên hết cảnh cổng W1 bảo đủ mà use case bảo thiếu, và hết lỗi \\r (Jira xuống dòng \\r\\n, danh sách thay thế của cách cắt từ không có \\r ⇒ mã đơn đứng CUỐI DÒNG, kể cả trong Mô tả, bị trượt). Bỏ derivation tokens. INC-19.1 trước đó đã nhận comments nhưng chỉ dùng tính thời điểm (ask_at, first_check_date), raw không nối ⇒ vẫn mù bình luận. CHƯA sửa: ask_at / first_check_date của INC-19.1 vẫn nhận bình luận bot bằng author_name == monitor_name (trái #3087) — đổi hành vi thấy được, tách riêng ở #3165. KHÔNG đụng Monitor/Assignee, phiếu duyệt hay quy trình chuẩn.",
@@ -762,7 +763,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.84",
+  "pack_version": "0.7.86",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -2441,7 +2442,7 @@
           "pl_classify_only": false,
           "priority": 4,
           "project": "VADS",
-          "requester_reply_cause": "Nhờ anh/chị kiểm tra lại mã đơn tiêm chủng (23 chữ số bắt đầu bằng 58) trên ticket.",
+          "requester_reply_cause": "Nhờ anh/chị kiểm tra lại mã đơn tiêm chủng (23 chữ số) trên ticket.",
           "requester_reply_result": "không tìm thấy đơn hàng trên hệ thống RSA Vaccine.",
           "team": "",
           "use_case": "SR-03.1"
@@ -2537,7 +2538,7 @@
           "use_case": "SR-02.3-VAC"
         }
       ],
-      "version": "1.65.0"
+      "version": "1.66.0"
     },
     {
       "columns": [
@@ -29511,11 +29512,11 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
-            "note": "Mã đơn tiêm chủng 23 chữ số bắt đầu bằng 58 (tùy chọn khi chạy từ chat; phiếu có nhiều mã đơn thì quy trình tự đọc tối đa 5 mã từ nội dung phiếu).",
-            "pattern": "^58[0-9]{21}$",
+            "note": "Mã đơn tiêm chủng 23 chữ số (tùy chọn khi chạy từ chat; phiếu có nhiều mã đơn thì quy trình tự đọc tối đa 5 mã từ nội dung phiếu).",
+            "pattern": "^[0-9]{23}$",
             "required": false,
             "type": "string",
-            "x-agentos-pattern-reason": "Mã đơn tiêm chủng gồm 23 chữ số, bắt đầu bằng 58."
+            "x-agentos-pattern-reason": "Mã đơn tiêm chủng gồm 23 chữ số."
           },
           {
             "label": "Monitor (AMS)",
@@ -30033,7 +30034,7 @@
               "derivations": [
                 {
                   "as": "raw_codes",
-                  "expr": "([cell_text(col['order_code_in'])] if regex_match(cell_text(col['order_code_in']), '^58[0-9]{21}$') else []) + regex_findall(cell_text(col['ticket_text'])[:10000], '(?<![0-9])58[0-9]{21}(?![0-9])')"
+                  "expr": "([cell_text(col['order_code_in'])] if regex_match(cell_text(col['order_code_in']), '^[0-9]{23}$') else []) + regex_findall(cell_text(col['ticket_text'])[:10000], '(?<![0-9])[0-9]{23}(?![0-9])')"
                 },
                 {
                   "as": "all_codes",
@@ -30984,11 +30985,13 @@
                 "pl",
                 "monitor",
                 "reply_only",
+                "awaiting_requester",
                 "reply_text"
               ],
               "handoff_inputs": {
                 "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
                 "assignee_team": "${s03d_ticket_text.rows_derived.0.handoff_team?}",
+                "awaiting_requester": "${s03d_ticket_text.rows_derived.0.handoff_reply_only}",
                 "evidence_filename": "vac-inc-evidence-${run_id}.png",
                 "evidence_ref": "${s03c_evidence.report.ref?}",
                 "issue_key": "${issue_key}",
@@ -31018,7 +31021,7 @@
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_03_1",
-        "version": "2.9.2"
+        "version": "2.10.0"
       },
       "description": "Kiểm tra điểm thưởng (INC) của nhân viên bán hàng trên đơn tiêm chủng Long Châu (VADS): nhận 1 hoặc nhiều mã đơn (tối đa 5 đơn), mã NV tạo đơn, link báo cáo; tra đơn trên RSA Vaccine (vac-order-check-read), tra cơ cấu điểm thưởng theo từng SKU (vac-reward-rule-read) và giao dịch điểm thưởng thực tế (vac-reward-transaction-read). Đơn chưa hoàn tất / đã huỷ hoặc không có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 8 phản hồi Requester; có ít nhất 1 sản phẩm có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 5 chuyển PL Data (AnhLND4) kèm ảnh bằng chứng.",
       "domain": "ams",
@@ -31049,7 +31052,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.9.2"
+      "version": "2.10.0"
     },
     {
       "data_classes": [
@@ -46559,7 +46562,7 @@
     },
     {
       "id": "wf_ams_sr_24_1",
-      "version": "1.6.3",
+      "version": "1.6.4",
       "status": "published",
       "domain": "ams",
       "name": "SR-24.01 - Hỗ trợ kiểm tra MSP hiển thị bị book nhưng không tìm được phiếu book",
@@ -48004,6 +48007,7 @@
                 "pl_classify_only",
                 "monitor",
                 "reply_only",
+                "awaiting_requester",
                 "reply_result",
                 "reply_cause",
                 "reply_action",
@@ -48012,6 +48016,7 @@
               ],
               "handoff_inputs": {
                 "assignee": "${s03c_ticket_text.rows_derived.0.handoff_assignee?}",
+                "awaiting_requester": "${s03c_ticket_text.rows_derived.0.handoff_reply_only}",
                 "epic": "${s03c_ticket_text.rows_derived.0.handoff_epic?}",
                 "evidence_files": "${s03c_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
@@ -49778,10 +49783,10 @@
             "label": "Mã đơn hàng",
             "name": "order_code",
             "note": "Mã đơn đầu tiên do W1 chuyển hoặc mã đơn để kiểm tra trên phiếu.",
-            "pattern": "^58[0-9]{21}$",
+            "pattern": "^[0-9]{23}$",
             "required": false,
             "type": "string",
-            "x-agentos-pattern-reason": "Mã đơn tiêm chủng gồm 23 chữ số, bắt đầu bằng 58."
+            "x-agentos-pattern-reason": "Mã đơn tiêm chủng gồm 23 chữ số."
           },
           {
             "label": "Mong muốn của requester (chat)",
@@ -51140,7 +51145,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.3.0"
     },
     {
       "data_classes": [
@@ -51201,11 +51206,11 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
-            "note": "Chat: một mã đơn tiêm chủng gồm 23 chữ số, bắt đầu bằng 58, phải là một trong các mã ghi trên phiếu (tối đa 3 mã đầu được tra). Phiếu có nhiều mã đơn thì quy trình tự đọc các mã từ nội dung phiếu.",
-            "pattern": "^58[0-9]{21}$",
+            "note": "Chat: một mã đơn tiêm chủng gồm 23 chữ số, phải là một trong các mã ghi trên phiếu (tối đa 3 mã đầu được tra). Phiếu có nhiều mã đơn thì quy trình tự đọc các mã từ nội dung phiếu.",
+            "pattern": "^[0-9]{23}$",
             "required": false,
             "type": "string",
-            "x-agentos-pattern-reason": "Mã đơn tiêm chủng gồm 23 chữ số, bắt đầu bằng 58."
+            "x-agentos-pattern-reason": "Mã đơn tiêm chủng gồm 23 chữ số."
           },
           {
             "label": "Mong muốn của requester (chat)",
@@ -53174,7 +53179,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.3.0"
     },
     {
       "data_classes": [
@@ -58571,11 +58576,11 @@
           {
             "label": "Mã đơn hàng",
             "name": "order_code",
-            "note": "Tra cứu theo một mã đơn tiêm chủng gồm 23 chữ số, bắt đầu bằng 58, ghi trên phiếu.",
-            "pattern": "^58[0-9]{21}$",
+            "note": "Tra cứu theo một mã đơn tiêm chủng gồm 23 chữ số, ghi trên phiếu.",
+            "pattern": "^[0-9]{23}$",
             "required": false,
             "type": "string",
-            "x-agentos-pattern-reason": "Mã đơn tiêm chủng gồm 23 chữ số, bắt đầu bằng 58."
+            "x-agentos-pattern-reason": "Mã đơn tiêm chủng gồm 23 chữ số."
           },
           {
             "label": "Mong muốn của requester (chat)",
@@ -59786,7 +59791,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.3.0"
     },
     {
       "data_classes": [
@@ -60898,7 +60903,7 @@
                 },
                 {
                   "as": "texts",
-                  "expr": "[cell_text(v) for v in [map_value('lastModificationTime', (map_value('items', b, []) or [None])[0]) for b in (col['boom_items'] or []) if not_null(b)] + [map_value(k, p) for p in (col['promo_items'] or []) if not_null(p) for k in ['fromDate', 'toDate']] + [map_value(k, s) for p in (col['promo_items'] or []) if not_null(p) for s in (map_value('shopConditions', p) or []) for k in ['fromDate', 'toDate']] + [map_value('creationTime', r) for r in (col['rules_items'] or []) if not_null(r)] if cell_text(v) != '']"
+                  "expr": "[cell_text(v) for v in [map_value('lastModificationTime', (map_value('items', b, []) or [None])[0]) for b in (col['boom_items'] or []) if not_null(b)] + [map_value(k, p) for p in (col['promo_items'] or []) if not_null(p) for k in ['fromDate', 'toDate']] + [map_value(k, s) for p in (col['promo_items'] or []) if not_null(p) for s in (map_value('shopConditions', p) or []) for k in ['fromDate', 'toDate']] + [map_value('creationTime', r) for r in (col['rules_items'] or []) if not_null(r)] if cell_text(v) != '' and not regex_match(cell_text(v), '^\\\\s*0001-.*$')]"
                 },
                 {
                   "as": "date_rows",
@@ -62427,7 +62432,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.0.1"
     }
   ]
 }

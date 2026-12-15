@@ -23,10 +23,10 @@ BUSINESS = ["no_book", "orphan_book", "book_qty_mismatch", "book_has_transaction
 CHASE = ["missing_info", "read_failed"]
 FALLBACK = "105671"
 PINS = {
-    "ams_required_fields": "1.55.0",
-    "wf_ams_w1_01": "1.152.0",
-    "ams_w2_conclusions": "1.65.0",
-    WF: "1.6.3",
+    "ams_required_fields": "1.56.0",
+    "wf_ams_w1_01": "1.154.0",
+    "ams_w2_conclusions": "1.66.0",
+    WF: "1.6.4",
 }
 ALL = ["missing_info", "read_failed", *BUSINESS]
 @pytest.fixture(scope="module")
@@ -108,8 +108,10 @@ def test_the_w1_04_hand_off_reads_the_reply_columns_of_the_derived_step():
         assert h[key] == "${s03c_ticket_text.rows_derived.0." + col + "}" and col in derived
     h2 = _steps(WF)["s03d_handoff"]["params"]["handoff_inputs"]
     for key, col in (("reply_text", "reply_text"), ("team_comment", "team_comment"),
-                     ("skip_narrative", "handoff_skip_narrative")):
+                     ("skip_narrative", "handoff_skip_narrative"),
+                     ("awaiting_requester", "handoff_reply_only")):
         assert h2[key] == "${s03c_ticket_text.rows_derived.0." + col + "}" and col in derived
+    assert "awaiting_requester" in _steps(WF)["s03d_handoff"]["params"]["business_keys"]
 
 
 @pytest.mark.parametrize("check_id", ["orphan_book", "book_qty_mismatch"])
