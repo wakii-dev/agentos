@@ -428,7 +428,7 @@ def test_media_rows_follow_the_use_case_workflows_own_media_check():
     rows = _rows()
     media = {r["use_case"] for r in rows if r["source"] == "media_attachment"}
     image = {r["use_case"] for r in rows if r["source"] == "image_attachment"}
-    assert media == {"INC-02.3", "INC-08.1", "INC-09.1", "INC-11.1", "INC-21.1"}  # mp4 / mov (INC-02.3: #2425)
+    assert media == {"INC-02.3", "INC-08.1", "INC-09.1", "INC-11.1", "INC-21.1", "INC-21.2"}  # mp4 / mov (INC-02.3: #2425; INC-21.2: #3068, as INC-21.1)
     assert {"INC-03.1", "INC-03.2", "INC-07.1", "INC-14.1"} <= image  # sheet: image only
     skill = next(e for e in _load(PACKS / "library-ams-intake.json")["skills"]
                  if e["skill_id"] == "ams_ticket_required_check")

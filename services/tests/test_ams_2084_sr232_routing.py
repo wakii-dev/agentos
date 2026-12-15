@@ -49,8 +49,9 @@ PASSING_MENTIONS = {
     "Không in được BOM sản phẩm khuyến mãi": None,
     "Voucher đổi điểm khuyến mãi không hoàn tất đơn": None,
     "Khách không nhận voucher ORCA khuyến mãi": None,
-    "Boom giá sản phẩm hotsale không in được BOM, shop đã áp mã KM": "INC-21.1",
-    "In Bom: sản phẩm có CTKM nhưng không lên boom giá": "INC-21.1",
+    # #3068 (INC-21.2, owner 2026-12-14): boom + a KM word now routes to INC-21.2, so both of these moved from INC-21.1
+    "Boom giá sản phẩm hotsale không in được BOM, shop đã áp mã KM": "INC-21.2",
+    "In Bom: sản phẩm có CTKM nhưng không lên boom giá": "INC-21.2",
     "Đơn hàng đã được ghi nhận thanh toán bằng Phương thức đã chọn, đơn có áp CTKM": "INC-08.1",
     "Lệch trạng thái đơn RSA, đơn có mã KM giảm giá": "INC-18.1",
     "Check log thao tác user trên đơn hàng, đơn có áp CTKM": "SR-23.1",  # #2126: log thao tác → SR-23.1

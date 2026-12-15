@@ -89,7 +89,8 @@
     "wf_ams_sr_20_1",
     "wf_ams_inc_26_1",
     "wf_ams_sr_03_1",
-    "wf_ams_sr_02_3_vac"
+    "wf_ams_sr_02_3_vac",
+    "wf_ams_inc_21_2"
   ],
   "pack": {
     "_comment": [
@@ -276,10 +277,11 @@
       "#3045 (2026-12-10, spec ams-sr-20-1-software-key T-9): pack 0.7.62 — wf_ams_sr_20_1 1.2.0: mọi mã đạt ⇒ soạn mail xin KhoiPD duyệt từ dòng FADS · SR-20.1 của ams_data_export_chains (W7) và chuyển wf_mail_send (s03a_mail / s03b_body_ref / s03c_mail_send, cùng biểu thức ib_mail của khối W7); kết quả thư về wf_ams_sr_data_export_mail_result 1.1.0 (W7 1.5.0). Kết luận khác không đổi.",
       "R-14/R-15: pack 0.7.79 — wf_ams_sr_23_2 1.7.0: R-14 / R-15 (AMS chị QuyenLT26 14/12, FADS-53865 / FADS-53875, spec AD-25): kết luận Bước 5 ⇒ issue_type_to = Support Request + epic FADS-21589 (ams_w2_conclusions, s03e epic) + comment theo mẫu AMS «Dear {assignee}, Reporter cần kiểm tra thông tin như sau:» (mã đơn, thời gian / user thao tác / mong muốn nếu ticket có dòng nhãn, CTKM cần kiểm tra, CTKM có trên đơn) qua đầu vào team_comment có sẵn của W1-02; thiếu thông tin ⇒ «Dear [~reporter], nhờ anh/ chị cung cấp thêm thông tin … và bổ sung đầy đủ lên Description giúp em».",
       "R-13: pack 0.7.80 — wf_ams_sr_23_2 1.8.0: R-13 (#3171, AMS chị QuyenLT26 14/12, FADS-53851, spec AD-24): ảnh kết quả gọn — 6 dòng đơn (mã, trạng thái nguyên văn RSA, tạo lúc, hoàn tất = giờ xác nhận thu tiền, user tạo, user hoàn tất = user xác nhận thu tiền) và 7 dòng mỗi mã cơ cấu (thời gian hiệu lực, kênh, đối tượng áp dụng, điều kiện đầu vào, loại trừ thuộc tính, điều kiện đầu ra, cơ cấu loại trừ chỉ so các mã có trên đơn); tên thay mã qua aegis getPromotionTargetsByCode / getPromotionFieldConfigures (aegis !549), lỗi / chưa mở ⇒ ghi nguyên mã. Dòng điều kiện cũ (cond_rows) vẫn tính kết luận — kết luận và comment không đổi.",
-      "0.7.83 — wf_ams_sr_23_2 1.8.1: #3184 (retest FADS-53891 14/12, anh AnhHH30: «làm giống mẫu»): comment hỏi thiếu thông tin đúng mẫu AMS FADS-53875 — bỏ «(ticket có nhắc nhưng chưa đọc được mã)» (R-15a)."
+      "0.7.83 — wf_ams_sr_23_2 1.8.1: #3184 (retest FADS-53891 14/12, anh AnhHH30: «làm giống mẫu»): comment hỏi thiếu thông tin đúng mẫu AMS FADS-53875 — bỏ «(ticket có nhắc nhưng chưa đọc được mã)» (R-15a).",
+      "INC-21.2 (2026-12-11, #3068, spec ams-inc-21-2-aegis, owner duyệt): wf_ams_inc_21_2 1.0.0 (status tested, fragment wf_ams_inc_21_2.json, tenant fptshop) — pack 0.7.76, ams_w2_conclusions 1.63.0 (10 dòng INC-21.2 · FADS: unexplained 1, excluded_by_hotsale 2, need_info 3, promo_not_found 4, promo_not_in_effect 5, shop_not_applied 6, sku_not_in_promo 7, promo_kind_not_on_boom 8, boom_data_stale 9, boom_missing 10 — PL Data, nhánh phản hồi requester pl_classify_only = true; boom_missing để trống PL, OQ-6), bảng mới ams_boom_promo_outputs 1.0.0 (loại KM lên boom, dòng khởi tạo là giả thuyết chờ T-9). Chưa publish, chưa thêm vào allowed_targets của W1-01."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.83",
+    "pack_version": "0.7.84",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -382,7 +384,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.64.0",
+        "version": "1.65.0",
         "columns": [
           {
             "name": "team",
@@ -720,6 +722,156 @@
             "requester_reply_result": "đã có boom trên màn In Bom.",
             "requester_reply_cause": "Dữ liệu In Bom của shop đã có đủ mẫu boom cần in; nhờ anh/chị chọn lý do in «Thường» (lý do «Thay đổi …» chỉ hiện sản phẩm có thay đổi từ 20:00 hôm trước), đúng loại boom và đúng shop.",
             "pl_classify_only": true
+          },
+          {
+            "use_case": "INC-21.2",
+            "project": "FADS",
+            "conclusion": "unexplained",
+            "pl": "Data",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": 1,
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": "",
+            "pl_classify_only": false
+          },
+          {
+            "use_case": "INC-21.2",
+            "project": "FADS",
+            "conclusion": "excluded_by_hotsale",
+            "pl": "Data",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": 2,
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": "",
+            "pl_classify_only": false
+          },
+          {
+            "use_case": "INC-21.2",
+            "project": "FADS",
+            "conclusion": "need_info",
+            "pl": "Data",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": 3,
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "chưa đủ thông tin để kiểm tra.",
+            "requester_reply_cause": "Ticket còn thiếu thông tin cần để kiểm tra khuyến mãi trên boom; nhờ anh/chị bổ sung mã shop, mã sản phẩm, mã chương trình khuyến mãi và ảnh màn hình boom.",
+            "pl_classify_only": true
+          },
+          {
+            "use_case": "INC-21.2",
+            "project": "FADS",
+            "conclusion": "promo_not_found",
+            "pl": "Data",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": 4,
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "mã chương trình khuyến mãi không có trên hệ thống.",
+            "requester_reply_cause": "Mã chương trình khuyến mãi không có trên hệ thống Promotion; nhờ anh/chị kiểm tra lại mã khuyến mãi rồi gửi lại.",
+            "pl_classify_only": true
+          },
+          {
+            "use_case": "INC-21.2",
+            "project": "FADS",
+            "conclusion": "promo_not_in_effect",
+            "pl": "Data",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": 5,
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "chương trình khuyến mãi chưa tới hoặc đã hết hiệu lực lúc báo lỗi.",
+            "requester_reply_cause": "Chương trình khuyến mãi chưa tới hoặc đã hết hiệu lực vào lúc anh/chị báo lỗi nên không hiện trên boom; đây là thiết kế của hệ thống.",
+            "pl_classify_only": true
+          },
+          {
+            "use_case": "INC-21.2",
+            "project": "FADS",
+            "conclusion": "shop_not_applied",
+            "pl": "Data",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": 6,
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "chương trình khuyến mãi không áp dụng cho shop.",
+            "requester_reply_cause": "Chương trình khuyến mãi không áp dụng cho shop này nên không hiện trên boom; đây là thiết kế của hệ thống.",
+            "pl_classify_only": true
+          },
+          {
+            "use_case": "INC-21.2",
+            "project": "FADS",
+            "conclusion": "sku_not_in_promo",
+            "pl": "Data",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": 7,
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "sản phẩm không thuộc chương trình khuyến mãi.",
+            "requester_reply_cause": "Sản phẩm không thuộc (hoặc bị loại trừ khỏi) chương trình khuyến mãi nên không hiện trên boom; đây là thiết kế của hệ thống.",
+            "pl_classify_only": true
+          },
+          {
+            "use_case": "INC-21.2",
+            "project": "FADS",
+            "conclusion": "promo_kind_not_on_boom",
+            "pl": "Data",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": 8,
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "loại khuyến mãi này không lên boom.",
+            "requester_reply_cause": "Loại KM này không lên boom theo quy định hiện hành.",
+            "pl_classify_only": true
+          },
+          {
+            "use_case": "INC-21.2",
+            "project": "FADS",
+            "conclusion": "boom_data_stale",
+            "pl": "Data",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": 9,
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "dữ liệu boom chưa cập nhật sau khi tạo chương trình khuyến mãi.",
+            "requester_reply_cause": "Dữ liệu boom chưa cập nhật sau khi chương trình khuyến mãi được tạo; nhờ anh/chị in lại sau lần cập nhật dữ liệu boom kế tiếp.",
+            "pl_classify_only": true
+          },
+          {
+            "use_case": "INC-21.2",
+            "project": "FADS",
+            "conclusion": "boom_missing",
+            "pl": "",
+            "in_masterdata": false,
+            "labels": [],
+            "team": "",
+            "priority": 10,
+            "assignee": "",
+            "epic": "",
+            "requester_reply_result": "",
+            "requester_reply_cause": "",
+            "pl_classify_only": false
           },
           {
             "use_case": "SR-22.3",
@@ -4641,6 +4793,79 @@
             "requester_reply_result": "",
             "requester_reply_cause": "",
             "pl_classify_only": false
+          }
+        ]
+      },
+      {
+        "name": "ams_boom_promo_outputs",
+        "version": "1.0.0",
+        "description": "Loại khuyến mãi nào lên boom (spec ams-inc-21-2-aegis AD-5, AD-6; AMS 11/12: giảm giá giá gạch, tặng phiếu mua hàng, trả góp 0%; loại khác không lên boom). Một dòng = một điều kiện trên dữ liệu cơ cấu: source = output (mỗi phần tử outputs[] của getPromotionRulesByCode) hoặc promotion (chính cơ cấu của getPromotionByCode); field = tên trường; test = positive (số > 0) | text (chữ không rỗng) | list (danh sách không rỗng); khớp ⇒ kind + on_boom (true: lên boom, false: không lên) + label (chữ hiển thị). boom_kind của cặp: on_boom nếu có phần tử khớp dòng on_boom = true; not_on_boom nếu mọi phần tử outputs[] đều khớp dòng on_boom = false; còn lại unknown (⇒ chuyển Data). Các dòng khởi tạo là GIẢ THUYẾT theo tên trường (verified_against rỗng) cho tới khi kiểm bằng response thật ở T-9; loại KM không lên boom (vd bảo hành 1 đổi 1) thêm bằng dòng on_boom = false từ response thật, không sửa quy trình.",
+        "columns": [
+          {
+            "name": "source",
+            "type": "string"
+          },
+          {
+            "name": "field",
+            "type": "string"
+          },
+          {
+            "name": "test",
+            "type": "string"
+          },
+          {
+            "name": "kind",
+            "type": "string"
+          },
+          {
+            "name": "on_boom",
+            "type": "boolean"
+          },
+          {
+            "name": "label",
+            "type": "string"
+          },
+          {
+            "name": "verified_against",
+            "type": "string"
+          }
+        ],
+        "rows": [
+          {
+            "source": "output",
+            "field": "discount",
+            "test": "positive",
+            "kind": "gia_gach",
+            "on_boom": true,
+            "label": "giảm giá (giá gạch)",
+            "verified_against": null
+          },
+          {
+            "source": "output",
+            "field": "couponCode",
+            "test": "text",
+            "kind": "tang_pmh",
+            "on_boom": true,
+            "label": "tặng phiếu mua hàng",
+            "verified_against": null
+          },
+          {
+            "source": "output",
+            "field": "giftCode",
+            "test": "text",
+            "kind": "tang_pmh",
+            "on_boom": true,
+            "label": "tặng phiếu mua hàng",
+            "verified_against": null
+          },
+          {
+            "source": "promotion",
+            "field": "installmentConditions",
+            "test": "list",
+            "kind": "tra_gop_0",
+            "on_boom": true,
+            "label": "trả góp 0%",
+            "verified_against": null
           }
         ]
       }
