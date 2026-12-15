@@ -291,6 +291,15 @@ def validate_brief(brief: object, *, partial: bool = False) -> dict:
                 for d in step.get("depends_on") or []
                 if d not in ids
             ]
+    cases = [c for c in brief.get("rule_cases") or [] if isinstance(c, dict)]
+    if len({c.get("id") for c in cases}) != len(cases):
+        problems.append("$.rule_cases: duplicate id")
+    problems += [  # an empty side checks nothing, so it would always pass
+        f"$.rule_cases[{i}].{k}: empty"
+        for i, c in enumerate(cases)
+        for k in ("when", "then")
+        if c.get(k) == {}
+    ]
     if problems or (missing and not partial):
         raise BriefError(problems or [f"$.{k}: missing" for k in missing], questions)
     return brief
