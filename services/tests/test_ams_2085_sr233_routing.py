@@ -81,7 +81,6 @@ def _matrix(phrases: list[str] = PHRASES) -> list[tuple[str, str]]:
     return out
 
 
-@pytest.mark.timeout(900)  # ma trận route ~4phút trên bảng keyword đầy đủ — 300s của gate quá sát
 def test_no_passing_einvoice_phrase_steals_any_fads_use_case():
     matrix = _matrix()
     assert len({uc for _t, uc in matrix}) >= 8  # the matrix really spans the FADS use cases
