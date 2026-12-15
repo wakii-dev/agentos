@@ -85,6 +85,54 @@ def skipped_detail(items: list[dict]) -> str | None:
         + (f" ({i.get('tenant_id')})" if several else "") for i in items)
 
 
+def merge_items(summary: dict) -> list[dict]:
+    """``[{kind, table, key, column, tenant_id}]`` — what the three-way table merges of
+    the install reported (``pack_tables.merge_note``; spec pack-sync-skip-older R-9, R-10)."""
+    return [{**note, "tenant_id": inst.get("tenant_id")}
+            for inst in summary.get("instances") or [summary]
+            for note in inst.get("table_merge") or []]
+
+#: Overwritten cells named in ``detail`` (the rest only counted; every one is logged).
+MERGE_DETAIL_CELLS = 20
+
+def merge_detail(items: list[dict]) -> str | None:
+    """The ``detail`` wording of the merge notes (``None`` when there are none)."""
+    from .pack_tables import NOTE_NO_BASE, NOTE_OVERWRITTEN
+
+    if not items:
+        return None
+    several = len({i.get("tenant_id") for i in items}) > 1
+
+    def tag(i: dict) -> str:
+        return f" ({i.get('tenant_id')})" if several else ""
+
+    parts = []
+    over = [i for i in items if i["kind"] == NOTE_OVERWRITTEN]
+    if over:
+        shown = "; ".join(f"{i['table']} [{i['key']}] {i['column']}{tag(i)}"
+                          for i in over[:MERGE_DETAIL_CELLS])
+        more = len(over) - MERGE_DETAIL_CELLS
+        parts.append(f"pack đè {len(over)} ô Portal đã sửa: " + shown
+                     + (f"; … và {more} ô khác (xem log)" if more > 0 else ""))
+    nobase = [i for i in items if i["kind"] == NOTE_NO_BASE]
+    if nobase:
+        parts.append("chưa có bản pack đã cài, giữ nguyên DB: " + ", ".join(
+            f"{i['table']}{tag(i)}" for i in nobase))
+    return "; ".join(parts)
+
+def count_merge(pack_id: str, items: list[dict]) -> None:
+    """One WARNING line + one metric count per cell the pack overwrote (R-10)."""
+    from ..factory_metrics import record_pack_sync_cell_overwritten
+    from .pack_tables import NOTE_OVERWRITTEN
+
+    for item in items:
+        if item["kind"] != NOTE_OVERWRITTEN:
+            continue
+        logger.warning("pack sync %s: table %s row [%s] column %s (tenant %s) — changed by "
+                       "both the pack and the Portal, the pack's value wins", pack_id,
+                       item["table"], item["key"], item["column"], item.get("tenant_id"))
+        record_pack_sync_cell_overwritten(pack=pack_id)
+
 def count_skipped(pack_id: str, items: list[dict]) -> None:
     """One WARNING line + one metric count per skipped item."""
     from ..factory_metrics import record_pack_sync_skipped

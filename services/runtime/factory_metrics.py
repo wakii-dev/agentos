@@ -136,6 +136,21 @@ def record_pack_sync_skipped(*, pack: object, kind: object) -> None:
         return
 
 
+#: Table cells a pack sync's three-way merge gave to the pack although the Portal had
+#: changed them too (spec pack-sync-skip-older R-10, #3191).
+PACK_SYNC_CELLS_OVERWRITTEN = Counter(
+    "agentos_pack_sync_table_cells_overwritten_total",
+    "Pack table cells changed by both the pack and a Portal edit; the pack's value won",
+    ["pack"],
+)
+
+def record_pack_sync_cell_overwritten(*, pack: object) -> None:
+    """Count one overwritten table cell of a pack. Never raises."""
+    try:
+        PACK_SYNC_CELLS_OVERWRITTEN.labels(_id_label(pack)).inc()
+    except Exception:  # noqa: BLE001 - observability is best-effort by design
+        return
+
 #: Automatic re-hands of an item whose version is a content fingerprint (#2375, spec
 #: ams-ticket-content-version R-5): the content changed, a Re-Open, or refused by the daily cap.
 HANDOFF_RERUN_REASONS: tuple[str, ...] = ("content_changed", "reopen", "limit")
@@ -159,6 +174,7 @@ __all__ = [
     "PACK_SYNC", "PACK_SYNC_ITEMS_SKIPPED", "PACK_SYNC_OUTCOMES", "PACK_SYNC_SKIPPED_KINDS",
     "RUN_OUTCOMES", "SCAN_BLOCK_EVENTS", "TICKET_SCAN_BLOCKS",
     "TRIGGERS", "record_handoff_rerun", "record_pack_sync", "record_pack_sync_skipped",
+    "record_pack_sync_cell_overwritten",
     "record_run", "record_scan_block",
     "record_suggestion", "run_labels",
 ]

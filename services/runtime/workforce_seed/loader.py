@@ -309,6 +309,7 @@ def _seed_instance(store, document: dict, tenant: str,
                    on_older: str = pack_tables.ON_OLDER_REFUSE) -> dict:
     """Install ONE tenant instance of a worker pack in ONE transaction."""
     skipped: list[dict] = []  # on_older='skip': items left as the database has them
+    merge_notes: list[dict] = []  # #3191 R-9/R-10: what a three-way table merge reports
     workflows = pack_v2.pack_workflows(document)
     from .pack_portals import audit_portal_writes, seed_portals
     from .pack_tools import audit_reseeds, catalog_lookup
@@ -321,7 +322,8 @@ def _seed_instance(store, document: dict, tenant: str,
         manager_count = _seed_manager_overrides(store, conn, document, tenant)
         portal_count, portals = seed_portals(store, conn, document, tenant, PackValidationError)
         pack_tables.install_tables(store, conn, document, tenant, PackValidationError,
-                                   on_older=on_older, skipped=skipped)
+                                   on_older=on_older, skipped=skipped,
+                                   merge_notes=merge_notes)
         results = [_seed_workflow(store, conn, document, wf, tenant, worker_id, tools,
                                   on_older) for wf in workflows]
         conn.commit()
@@ -344,6 +346,7 @@ def _seed_instance(store, document: dict, tenant: str,
         "unpublished": {r["workflow_id"]: r["reason"] for r in results
                         if not r["published"] and not r.get("skipped")},
         "skipped": skipped,
+        "table_merge": merge_notes,
         "skill_refs": sum(r["skill_refs"] for r in results),
         "mcp_servers": server_count, "mcp_server_tools": tool_count,
         "manager_overrides": manager_count, "portals": portal_count,

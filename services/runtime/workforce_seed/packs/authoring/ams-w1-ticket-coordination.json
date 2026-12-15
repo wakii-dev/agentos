@@ -162,6 +162,7 @@
         ],
         "description": "Project + PL → người phụ trách (username Jira đã kiểm tồn tại + đang hoạt động) + vai trò (masterdata AMS). Một dòng mỗi PL × SM: PL có nhiều dòng ⇒ W1-02 không tự gán (AMS chọn theo module/đội); username chưa kiểm ⇒ để trống.",
         "name": "ams_assignee_by_pl",
+        "row_key": ["project", "pl", "assignee_role"],
         "rows": [
           {
             "assignee": "DungDV18",
@@ -718,6 +719,7 @@
       },
       {
         "name": "ams_team_pic",
+        "row_key": ["project", "team"],
         "version": "1.7.1",
         "description": "Project + đội → người phụ trách (username Jira) + vai trò (masterdata AMS). Thiếu dòng hoặc thiếu người ⇒ không gán, nêu lý do trên ticket.",
         "columns": [

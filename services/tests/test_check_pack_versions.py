@@ -71,6 +71,10 @@ def test_a_changed_table_read_by_an_unbumped_workflow_is_flagged_2066():
     assert stale_table_reads(old, pack([{"a": 1}], "1.0.0")) == ([], [])
     # workflow does not read this table → clean
     assert stale_table_reads(old, pack([{"a": 2}], "1.0.0", reads="${table.other}")) == ([], [])
+    # #3191: only the row key (or description) changed → the bound rows are the same → clean
+    keyed = pack([{"a": 1}], "1.0.0")
+    keyed["tables"][0].update(row_key=["a"], description="x")
+    assert stale_table_reads(old, keyed) == ([], [])
 
 
 def test_shared_table_warns_siblings_when_one_reader_bumped_2068():

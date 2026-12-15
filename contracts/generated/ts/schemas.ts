@@ -4186,6 +4186,13 @@ export interface WorkerPackTable {
    */
   rows: [{}, ...{}[]];
   /**
+   * Columns (string, number, integer or boolean) that identify a row across versions, for the three-way merge of a newer pack version with Portal edits (spec pack-sync-skip-older AD-8). Absent = match by every scalar column of the earlier row; an unmatched row is only added.
+   *
+   * @minItems 1
+   * @maxItems 30
+   */
+  row_key?: [string, ...string[]];
+  /**
    * Roles allowed to edit this table in the holder's own tenant. An omitted or empty list leaves editing to holders of admin_flags.manage.
    *
    * @maxItems 8

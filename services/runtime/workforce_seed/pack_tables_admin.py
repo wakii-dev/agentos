@@ -63,7 +63,8 @@ def _json(value: Any) -> Any:
 def _versions(store, conn, tenant_id: str, name: str) -> list[dict]:
     rows = store._fetchall(
         conn, "SELECT name, version, pack_id, description, columns_json, rows_json, "
-              "content_hash, installed_at, edit_roles_json FROM pack_tables WHERE tenant_id = %s "
+              "content_hash, installed_at, edit_roles_json, pack_rows_json "
+              "FROM pack_tables WHERE tenant_id = %s "
               "AND name = %s AND status = 'active'", (tenant_id, name))
     return sorted((dict(r) for r in rows), key=lambda r: _semver_key(str(r["version"])))
 
@@ -169,13 +170,16 @@ def save_version(store, tenant_id: str, name: str, *, base_version: str, rows: A
             raise PackTableConflict(f"table {name!r}: the rows are unchanged — nothing saved")
         inserted = store._fetchone(
             conn, "INSERT INTO pack_tables (tenant_id, name, version, pack_id, description, "
-                  "columns_json, rows_json, content_hash, edit_roles_json) "
-                  "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                  "columns_json, rows_json, content_hash, edit_roles_json, pack_rows_json) "
+                  "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
                   "RETURNING version, pack_id, description, columns_json, rows_json, "
                   "content_hash, installed_at",
             (tenant_id, name, candidate["version"], top["pack_id"], top["description"],
              store._json(candidate["columns"]), store._json(rows), digest,
-             store._json(_json(top["edit_roles_json"]))))
+             store._json(_json(top["edit_roles_json"])),
+             # #3191 AD-10: the pack rows of the edited version stay A of the next merge
+             None if top.get("pack_rows_json") is None
+             else store._json(_json(top["pack_rows_json"]))))
         bound = bound_workflows(store, conn, tenant_id, name)
         view = _view(tenant_id, name, [*versions, inserted], bound)
     store.audit(event_type=AUDIT_EVENT, actor=actor_sub, tenant_id=tenant_id,
