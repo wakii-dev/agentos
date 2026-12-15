@@ -252,7 +252,7 @@ def test_the_hand_off_cards_follow_the_standard():
     # AD-28 + AD-32 (#2602): FADS · INC-02.2 · spec_mismatch & spec_match -> PL ICT2.1 in ams_w4_conclusions
     # (1.3.0 kể từ INC-09.1 #2176 thêm dòng kết luận của mình)
     concl = next(t for t in pack["tables"] if t["name"] == "ams_w4_conclusions")
-    assert concl["version"] == "1.5.1"  # #3037 dòng chỉ phân loại; 1.4.0 #2999
+    assert concl["version"] == "1.6.0"  # #3204 hàng INC-02.1/web_display_mismatch; 1.5.1 #3037 dòng chỉ phân loại; 1.4.0 #2999
     assert {"use_case": "INC-02.2", "project": "FADS", "conclusion": "spec_mismatch",
             "pl": "ICT2.1", "in_masterdata": True, "labels": []} in concl["rows"]
     assert {"use_case": "INC-02.2", "project": "FADS", "conclusion": "spec_match",
