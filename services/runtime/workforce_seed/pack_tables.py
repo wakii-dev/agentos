@@ -208,7 +208,9 @@ def table_problems(pack: dict) -> list[str]:
         if name in seen:
             out.append(f"table {name}: listed twice")
         seen.add(name)
-    return out
+    from .pack_tables_owner import owner_problems  # #3213 AD-6: checked at pack level
+
+    return out + owner_problems(pack)
 
 
 def content_hash(table: dict) -> str:
@@ -277,6 +279,7 @@ def _install(store, conn, pack: dict, tenant_id: str, on_older: str,
     done = []
     for table in pack_tables(pack):
         name, version, digest = table["name"], table["version"], content_hash(table)
+        owner_tenant = table.get("owner_tenant")
         edit_roles = sorted(set(table.get("edit_roles", [])))
         owner = store._fetchone(
             conn, "SELECT pack_id FROM pack_tables WHERE tenant_id = %s AND name = %s "
@@ -288,6 +291,11 @@ def _install(store, conn, pack: dict, tenant_id: str, on_older: str,
             conn, "SELECT version FROM pack_tables WHERE tenant_id = %s AND name = %s",
             (tenant_id, name))]
         newest = max(versions, key=_semver_key) if versions else None
+        if owner_tenant and owner_tenant != tenant_id and newest:
+            # #3213 AD-4: a held copy is written by pack_tables_owner.sync_owned_copies; a
+            # tenant without one gets the pack rows so its workflows bind, then the sync
+            # aligns it with the owner's newest version.
+            continue
         row = store._fetchone(
             conn, "SELECT content_hash, edit_roles_json, columns_json, pack_rows_json "
                   "FROM pack_tables WHERE tenant_id = %s AND name = %s "
@@ -318,10 +326,10 @@ def _install(store, conn, pack: dict, tenant_id: str, on_older: str,
             store._exec(
                 conn, "INSERT INTO pack_tables (tenant_id, name, version, pack_id, "
                       "description, columns_json, rows_json, content_hash, edit_roles_json, "
-                      "pack_rows_json) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                      "pack_rows_json, owner_tenant) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                 (tenant_id, name, version, pack_id, str(table.get("description") or ""),
                  store._json(table["columns"]), store._json(rows), content_hash(merged),
-                 store._json(edit_roles), store._json(table["rows"])))
+                 store._json(edit_roles), store._json(table["rows"]), owner_tenant))
         done.append(f"{name}@{version}")
     return done
 

@@ -89,6 +89,20 @@ def _unknown(name: str):
         field="name", resource_id=name, **_SCOPE)
 
 
+def _not_owner(exc):
+    return workflow_problem(
+        "RESOURCE_CONFLICT",
+        detail=f"Bảng '{exc.name}' do chuỗi {exc.owner_tenant} quản lý; chuỗi này giữ bản chép.",
+        detail_en=f"Table '{exc.name}' is managed by tenant {exc.owner_tenant}; this tenant "
+                  "holds a copy.",
+        resolution=f"Sửa bảng ở chuỗi {exc.owner_tenant}; bản chép ở đây tự cập nhật. "
+                   "Chưa có gì được lưu.",
+        resolution_en=f"Edit the table in tenant {exc.owner_tenant}; the copy here follows. "
+                      "Nothing was saved.",
+        step_name="Lưu phiên bản", step_name_en="Save version",
+        step_task="Sửa ở chuỗi quản lý bảng.", step_task_en="Edit in the owning tenant.",
+        field="tenant_id", resource_id=exc.name, **_SCOPE)
+
 @router.get("/admin/pack-tables")
 @canonical_errors("VALIDATION_ERROR", "PERMISSION_DENIED")
 async def list_pack_tables(
@@ -104,7 +118,7 @@ async def list_pack_tables(
 
 
 @router.get("/admin/pack-tables/{name}")
-@canonical_errors("VALIDATION_ERROR", "PERMISSION_DENIED")
+@canonical_errors("VALIDATION_ERROR", "RESOURCE_CONFLICT", "PERMISSION_DENIED")
 async def get_pack_table(
     name: str,
     tenant_id: str = Query(..., description="Target tenant slug (admin is cross-tenant)"),
@@ -117,6 +131,8 @@ async def get_pack_table(
         return admin.table_view(_get_store(), tenant, name, roles=roles)
     except admin.PackTableAccessDenied:
         raise permission_denied(PACK_TABLE_EDIT_CAPABILITY) from None
+    except admin.PackTableNotOwner as exc:
+        raise _not_owner(exc) from None
     except admin.PackTableNotFound:
         raise _unknown(name) from None
 
@@ -137,6 +153,8 @@ async def create_pack_table_version(
                                   rows=body.rows, actor_sub=p.username, roles=roles)
     except admin.PackTableAccessDenied:
         raise permission_denied(PACK_TABLE_EDIT_CAPABILITY) from None
+    except admin.PackTableNotOwner as exc:
+        raise _not_owner(exc) from None
     except admin.PackTableNotFound:
         raise _unknown(name) from None
     except admin.PackTableConflict as exc:

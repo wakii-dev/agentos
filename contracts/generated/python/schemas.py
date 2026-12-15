@@ -3200,6 +3200,10 @@ class WorkerPackTable(BaseModel):
     description: str | None = None
     columns: Annotated[list[Column2], Field(max_length=30, min_length=1)]
     rows: Annotated[list[dict[str, Any]], Field(max_length=500, min_length=1)]
+    owner_tenant: Annotated[str | None, Field(min_length=1)] = None
+    """
+    ho_shared packs only (spec pack-table-owner-tenant, #3213): the one tenant of deployment.tenants that edits this table. The other tenants hold an exact copy, written when the owner saves on the Portal and on pack sync; they cannot edit it. Absent = every tenant edits its own copy.
+    """
     row_key: Annotated[list[RowKeyItem] | None, Field(max_length=30, min_length=1)] = None
     """
     Columns (string, number, integer or boolean) that identify a row across versions, for the three-way merge of a newer pack version with Portal edits (spec pack-sync-skip-older AD-8). Absent = match by every scalar column of the earlier row; an unmatched row is only added.

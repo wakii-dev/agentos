@@ -4186,6 +4186,10 @@ export interface WorkerPackTable {
    */
   rows: [{}, ...{}[]];
   /**
+   * ho_shared packs only (spec pack-table-owner-tenant, #3213): the one tenant of deployment.tenants that edits this table. The other tenants hold an exact copy, written when the owner saves on the Portal and on pack sync; they cannot edit it. Absent = every tenant edits its own copy.
+   */
+  owner_tenant?: string;
+  /**
    * Columns (string, number, integer or boolean) that identify a row across versions, for the three-way merge of a newer pack version with Portal edits (spec pack-sync-skip-older AD-8). Absent = match by every scalar column of the earlier row; an unmatched row is only added.
    *
    * @minItems 1
