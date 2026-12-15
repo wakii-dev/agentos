@@ -7195,8 +7195,8 @@
       "fixture_overrides": {
         "119100000000000000000001": {
           "orderCode": "119100000000000000000001",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -7230,8 +7230,8 @@
         },
         "119100000000000000000002": {
           "orderCode": "119100000000000000000002",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -7265,8 +7265,8 @@
         },
         "119100000000000000000003": {
           "orderCode": "119100000000000000000003",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -7300,8 +7300,8 @@
         },
         "119100000000000000000004": {
           "orderCode": "119100000000000000000004",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -7335,8 +7335,8 @@
         },
         "119100000000000000000005": {
           "orderCode": "119100000000000000000005",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -7370,8 +7370,8 @@
         },
         "119100000000000000000006": {
           "orderCode": "119100000000000000000006",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -7405,8 +7405,8 @@
         },
         "119100000000000000000007": {
           "orderCode": "119100000000000000000007",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -7440,8 +7440,8 @@
         },
         "119100000000000000000008": {
           "orderCode": "119100000000000000000008",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -7475,8 +7475,8 @@
         },
         "119100000000000000000009": {
           "orderCode": "119100000000000000000009",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -7510,8 +7510,8 @@
         },
         "119100000000000000000010": {
           "orderCode": "119100000000000000000010",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -7545,8 +7545,8 @@
         },
         "119100000000000000000011": {
           "orderCode": "119100000000000000000011",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -7580,8 +7580,8 @@
         },
         "119100000000000000000012": {
           "orderCode": "119100000000000000000012",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -7625,8 +7625,8 @@
         },
         "119100000000000000000013": {
           "orderCode": "119100000000000000000013",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -7670,8 +7670,8 @@
         },
         "119100000000000000000014": {
           "orderCode": "119100000000000000000014",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -7715,8 +7715,8 @@
         },
         "119100000000000000000015": {
           "orderCode": "119100000000000000000015",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -7755,8 +7755,8 @@
         },
         "119100000000000000000020": {
           "orderCode": "119100000000000000000020",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "119200000000000000000020",
           "payments": [
@@ -7790,8 +7790,8 @@
         },
         "119100000000000000000021": {
           "orderCode": "119100000000000000000021",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "7",
           "orderIdBase": "119200000000000000000021",
           "payments": [],
@@ -7806,8 +7806,8 @@
         },
         "119100000000000000000022": {
           "orderCode": "119100000000000000000022",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "119200000000000000000022",
           "payments": [
@@ -7841,8 +7841,8 @@
         },
         "119100000000000000000023": {
           "orderCode": "119100000000000000000023",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "119200000000000000000023",
           "payments": [
@@ -7876,8 +7876,8 @@
         },
         "119100000000000000000024": {
           "orderCode": "119100000000000000000024",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "7",
           "orderIdBase": "",
           "payments": [],
@@ -7892,8 +7892,8 @@
         },
         "119100000000000000000025": {
           "orderCode": "119100000000000000000025",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "7",
           "orderIdBase": "119200000000000000000025",
           "payments": [],
@@ -7908,8 +7908,8 @@
         },
         "119100000000000000000026": {
           "orderCode": "119100000000000000000026",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": 7,
           "orderIdBase": "",
           "payments": [
@@ -7943,8 +7943,8 @@
         },
         "119100000000000000000027": {
           "orderCode": "119100000000000000000027",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "119100000000000000000027",
           "payments": [
@@ -7978,8 +7978,8 @@
         },
         "119100000000000000000028": {
           "orderCode": "119100000000000000000028",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "119200000000000000000028",
           "payments": [
@@ -8013,8 +8013,8 @@
         },
         "119100000000000000000029": {
           "orderCode": "119100000000000000000029",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "119200000000000000000029",
           "payments": [
@@ -8048,8 +8048,8 @@
         },
         "119100000000000000000030": {
           "orderCode": "119100000000000000000030",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -8077,8 +8077,8 @@
         },
         "119100000000000000000031": {
           "orderCode": "119100000000000000000031",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -8107,8 +8107,8 @@
         },
         "119100000000000000000032": {
           "orderCode": "119100000000000000000032",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -8142,8 +8142,8 @@
         },
         "119100000000000000000033": {
           "orderCode": "119100000000000000000033",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -8170,8 +8170,8 @@
         },
         "119100000000000000000034": {
           "orderCode": "119100000000000000000034",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -8199,8 +8199,8 @@
         },
         "119100000000000000000035": {
           "orderCode": "119100000000000000000035",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -8234,8 +8234,8 @@
         },
         "119100000000000000000036": {
           "orderCode": "119100000000000000000036",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -8264,8 +8264,8 @@
         },
         "119100000000000000000037": {
           "orderCode": "119100000000000000000037",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -8294,8 +8294,8 @@
         },
         "119100000000000000000038": {
           "orderCode": "119100000000000000000038",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -8324,8 +8324,8 @@
         },
         "119100000000000000000040": {
           "orderCode": "119100000000000000000040",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -8359,8 +8359,8 @@
         },
         "119100000000000000000041": {
           "orderCode": "119100000000000000000041",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -8394,8 +8394,8 @@
         },
         "119100000000000000000042": {
           "orderCode": "119100000000000000000042",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -8429,8 +8429,8 @@
         },
         "119100000000000000000043": {
           "orderCode": "119100000000000000000043",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -8471,8 +8471,8 @@
         },
         "119100000000000000000072": {
           "orderCode": "119100000000000000000072",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "119200000000000000000072",
           "payments": [
@@ -8515,8 +8515,8 @@
         },
         "119100000000000000000047": {
           "orderCode": "119100000000000000000047",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -8550,8 +8550,8 @@
         },
         "119100000000000000000073": {
           "orderCode": "119100000000000000000073",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -8585,8 +8585,8 @@
         },
         "119100000000000000000074": {
           "orderCode": "119100000000000000000074",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -8620,8 +8620,8 @@
         },
         "119100000000000000000056": {
           "orderCode": "119100000000000000000056",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -8655,8 +8655,8 @@
         },
         "119100000000000000000058": {
           "orderCode": "119100000000000000000058",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -8690,8 +8690,8 @@
         },
         "119100000000000000000059": {
           "orderCode": "119100000000000000000059",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "",
           "payments": [
@@ -9112,8 +9112,8 @@
         "119100000000000000000062": {},
         "119200000000000000000020": {
           "orderCode": "119200000000000000000020",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "7",
           "orderIdBase": "119100000000000000000020",
           "payments": [],
@@ -9128,8 +9128,8 @@
         },
         "119200000000000000000021": {
           "orderCode": "119200000000000000000021",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "1",
           "orderIdBase": "119100000000000000000021",
           "payments": [
@@ -9163,8 +9163,8 @@
         },
         "119200000000000000000022": {
           "orderCode": "119200000000000000000022",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "7",
           "orderIdBase": "119100000000000000000099",
           "payments": [],
@@ -9180,8 +9180,8 @@
         "119200000000000000000023": {},
         "119200000000000000000025": {
           "orderCode": "119200000000000000000025",
-          "orderStatus": 3,
-          "orderStatusName": "Hoàn tất",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
           "orderType": "7",
           "orderIdBase": "119100000000000000000025",
           "payments": [],
@@ -9199,6 +9199,167 @@
         },
         "119200000000000000000029": {
           "$tool_error": "call failed, status: 504, response: {\"error\":{\"code\":\"upstream_timeout\",\"message\":\"upstream timed out (mock)\"}}"
+        },
+        "119100000000000000000080": {
+          "orderCode": "119100000000000000000080",
+          "orderStatus": 3,
+          "orderStatusName": "FullReturn",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000081": {
+          "orderCode": "119100000000000000000081",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000082": {
+          "orderCode": "119100000000000000000082",
+          "orderStatus": 99,
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
+        },
+        "119100000000000000000083": {
+          "orderCode": "119100000000000000000083",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": []
+        },
+        "119100000000000000000084": {
+          "orderCode": "119100000000000000000084",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "1",
+          "orderIdBase": "",
+          "payments": [
+            {
+              "methods": [
+                {
+                  "name": "Tiền mặt"
+                }
+              ]
+            }
+          ],
+          "details": [
+            {
+              "itemCode": "SKU-MOCK-PHONE-01",
+              "itemName": "Điện thoại mẫu",
+              "quantity": 1
+            },
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "quantity": 1
+            }
+          ],
+          "warrantyDetails": [
+            {
+              "itemCode": "00925035",
+              "itemName": "Bảo hành mẫu 12 tháng",
+              "itemCodeRoot": "SKU-MOCK-PHONE-01"
+            }
+          ]
         }
       },
       "annotations": {
