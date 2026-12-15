@@ -387,3 +387,53 @@ def test_s04c_and_s06e_when_all_optional_steps_skipped():
     assert s06e["to_w104"] == 1
     assert s06e["labels"] == []
     assert "||Mục||Kết quả||" in s06e["reply_body"]
+
+
+def test_s06e_ncc_not_found_asks_new_ticket_create_supplier_account():
+    """SR-12.1 v2.1.3: ncc_not_found tells requester NCC has no Outside account and asks to log a new ticket for Tạo account nhà cung cấp."""
+    steps = _sr121_steps()
+    s06e = _run_derivations(steps["s06e_ticket_text"], {
+        "bad_text": "",
+        "cap_note": "",
+        "check_id": "ncc_not_found",
+        "checked_text": "PO trên MRP (PO20261207_0007), trạng thái đẩy Outside, hạn xác nhận, chuyển POS, tài khoản NCC active và nhóm quyền trên Outside",
+        "code": "PO20261207_0007",
+        "codes_text": "PO20261207_0007",
+        "detail": "",
+        "accounts_text": "0 tài khoản active / 0 tài khoản của NCC",
+        "deadline_text": "PO20261207_0007: 2026-12-21",
+        "epic_row": "",
+        "fetch_failed_text": "",
+        "group_hints": "",
+        "labels_row": [],
+        "lookup_err": 0,
+        "missing_text": "",
+        "pl_row": "",
+        "po_lines": ["PO PO20261207_0007 / POMRP PO20261207_0007 — NCC 00520007 — Chờ NCC (2)"],
+        "pos_text": "Chưa chuyển POS",
+        "pushed_text": "PO20261207_0007: chưa thấy trên Outside",
+        "reason": "NCC chưa khai trên Outside (C5) -> WF-W1-04",
+        "reporter": "nv.mau01",
+        "reporter_name": "nv.mau01",
+        "sku_lines": [],
+        "sku_more": 0,
+        "pim_items": [],
+        "supplier_text": "00520007",
+        "typed_note": "",
+    })
+    assert s06e["to_w104"] == 1
+    assert s06e["to_w102"] == 0
+    assert s06e["reply_conclusion"] == "Nhà cung cấp trên PO chưa có tài khoản trên cổng Outside."
+    assert s06e["reply_action"] == (
+        "Nhà cung cấp chưa có tài khoản trên cổng Outside — "
+        "nhờ anh/chị log ticket mới theo luồng Tạo account nhà cung cấp."
+    )
+    body = s06e["reply_body"]
+    assert "Kết luận: Nhà cung cấp trên PO chưa có tài khoản trên cổng Outside." in body
+    assert (
+        "Việc cần làm: Nhà cung cấp chưa có tài khoản trên cổng Outside — "
+        "nhờ anh/chị log ticket mới theo luồng Tạo account nhà cung cấp."
+    ) in body
+    assert not INTERNAL_LEAK_RE.search(body)
+    assert "@" not in body
+    assert "||Mục||Kết quả||" in body
