@@ -133,7 +133,7 @@ def test_the_dispatcher_may_hand_over_to_inc022_and_its_contract_holds():
     extra = [i for i in me["definition"]["inputs"] if i["name"] not in ("issue_key", "project_key",
                                                                          "issue_type", "product_ref", "sku", "pl")]
     assert extra and all(i.get("handoff_only") and not i["required"] and i.get("advanced") for i in extra)
-    assert (me["version"], me["status"]) == ("1.5.3", "published")  # #3190; 1.5.2 #3037; 1.4.2 #3024 Epic; 1.3.0 = spec_match no-error rule 26/11 + match_note + Re-Open reminder + dynamic PNG conclusion (#2602, AD-32..AD-36)
+    assert (me["version"], me["status"]) == ("1.5.4", "published")  # #3190; 1.5.2 #3037; 1.4.2 #3024 Epic; 1.3.0 = spec_match no-error rule 26/11 + match_note + Re-Open reminder + dynamic PNG conclusion (#2602, AD-32..AD-36)
 
 
 def _inc022_w1_case(case_id: str, key: str, *, monitor_name: str | None) -> dict:
