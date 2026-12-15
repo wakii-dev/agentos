@@ -87,5 +87,5 @@ def test_both_flows_still_go_to_the_same_team(check_id):
 
 
 def test_versions():
-    assert _wf()["version"] == "2.3.0"
-    assert _pack("authoring/" + PACK)["workflows"][WF]["version"] == "2.3.0"
+    assert _wf()["version"] == "2.4.0"
+    assert _pack("authoring/" + PACK)["workflows"][WF]["version"] == "2.4.0"

@@ -224,8 +224,8 @@ def test_the_intent_matches_what_the_workflow_can_actually_do():
 
 def test_versions():
     pack = _pack()
-    assert _wf(pack)["version"] == "2.3.0"
+    assert _wf(pack)["version"] == "2.4.0"
     assert next(t["version"] for t in pack["tables"] if t["name"] == "ams_tcqg_error_rules") == "1.1.0"
     overlay = json.loads((PACKS / "authoring/ams-w5-customer-vaccination-data.json").read_text("utf-8"))
-    assert overlay["workflows"][WF]["version"] == "2.3.0"
+    assert overlay["workflows"][WF]["version"] == "2.4.0"
     assert set(overlay["workflows"][WF]["steps"]) == set(_steps(pack))
