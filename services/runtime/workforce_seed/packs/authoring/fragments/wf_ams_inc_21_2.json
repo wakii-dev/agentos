@@ -1114,7 +1114,7 @@
               },
               {
                 "as": "texts",
-                "expr": "[cell_text(v) for v in [map_value('lastModificationTime', (map_value('items', b, []) or [None])[0]) for b in (col['boom_items'] or []) if not_null(b)] + [map_value(k, p) for p in (col['promo_items'] or []) if not_null(p) for k in ['fromDate', 'toDate']] + [map_value(k, s) for p in (col['promo_items'] or []) if not_null(p) for s in (map_value('shopConditions', p) or []) for k in ['fromDate', 'toDate']] + [map_value('creationTime', r) for r in (col['rules_items'] or []) if not_null(r)] if cell_text(v) != '']"
+                "expr": "[cell_text(v) for v in [map_value('lastModificationTime', (map_value('items', b, []) or [None])[0]) for b in (col['boom_items'] or []) if not_null(b)] + [map_value(k, p) for p in (col['promo_items'] or []) if not_null(p) for k in ['fromDate', 'toDate']] + [map_value(k, s) for p in (col['promo_items'] or []) if not_null(p) for s in (map_value('shopConditions', p) or []) for k in ['fromDate', 'toDate']] + [map_value('creationTime', r) for r in (col['rules_items'] or []) if not_null(r)] if cell_text(v) != '' and not regex_match(cell_text(v), '^\\\\s*0001-.*$')]"
               },
               {
                 "as": "date_rows",
@@ -2644,7 +2644,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   "external_tables": [
     "ams_required_fields"
