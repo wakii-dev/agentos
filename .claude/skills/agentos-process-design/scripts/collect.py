@@ -7,7 +7,8 @@ agentos-process-design-skill R-15). Read-only: GET calls only.
 
 Saves in the work folder, for ``_api_repo.load`` and the other scripts:
 ``catalog.json`` (``GET /skill-catalog``: skills by category, usable + blockers, systems — for
-the profile's tenant) · ``workflows.json`` (every workflow the profile sees) ·
+the profile's tenant) · ``tools.json`` (``GET /tools``: the output
+fields AgentOS declares per MCP tool) · ``workflows.json`` (every workflow the profile sees) ·
 ``sources/<wf>.json`` (``GET /workflows/<wf>.<tenant>/source``: the target, when it runs on
 CI, and the ``--models`` workflows closest to the request) · ``collect.json`` (what was read,
 when, for which tenant; whether the target exists).
@@ -27,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _api import ApiError, call  # noqa: E402
 from _api_repo import CATALOG, LISTING, META, SOURCES  # noqa: E402
 from _repo import strip_tenant, tokens  # noqa: E402
+from _tool_fields import TOOLS, declared  # noqa: E402
 
 PAGE = 100
 
@@ -102,6 +104,9 @@ def main(argv: list[str] | None = None) -> int:
         (work / CATALOG).write_text(
             json.dumps(catalog, ensure_ascii=False) + "\n", encoding="utf-8"
         )
+        tools = call("GET", "/tools", profile=a.profile)
+        fields = declared(tools["tools"])  # another shape is an error, never "no tools"
+        (work / TOOLS).write_text(json.dumps(fields, ensure_ascii=False) + "\n", encoding="utf-8")
         raw = _listing(a.profile)
         (work / LISTING).write_text(json.dumps(raw, ensure_ascii=False) + "\n", encoding="utf-8")
         listed = [
@@ -158,6 +163,7 @@ def main(argv: list[str] | None = None) -> int:
                 "environment": catalog.get("environment"),
                 "skills": skills,
                 "systems": len(catalog.get("systems") or []),
+                "tools": len(fields),
                 "workflows": len(listed),
                 "target": target,
                 "target_exists": exists,

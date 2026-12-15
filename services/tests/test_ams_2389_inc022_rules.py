@@ -503,6 +503,8 @@ FACTS = {
     "need_media": {"state": "need_media"}, "no_monitor": {"state": "no_monitor"},
     "lookup_error": {"state": "lookup_error"}, "product_unresolved": {"state": "product_unresolved"},
     "spec_mismatch": {"state": "checked", "n_compared": 3, "n_mismatch": 1, "n_unchecked": 1, "has_checked_result": True},
+    "web_display_mismatch": {"state": "checked", "n_compared": 3, "n_mismatch": 0, "n_unchecked": 0, "n_display": 1,
+                             "has_checked_result": True},
     "spec_match": {"state": "checked", "n_compared": 3, "n_mismatch": 0, "n_unchecked": 0, "has_checked_result": True},
     "spec_unchecked": {"state": "checked", "n_compared": 3, "n_mismatch": 0, "n_unchecked": 1, "has_checked_result": True},
     "manual_check": {"state": "checked", "n_compared": 0, "n_mismatch": 0, "n_unchecked": 0, "has_checked_result": False},
@@ -511,9 +513,14 @@ FACTS = {
 
 def test_each_fact_fires_exactly_one_rule_and_each_rule_is_red_when_removed():
     rules = STEPS["s03a_detect"]["params"]["rules"]
-    assert [r["id"] for r in rules] == list(FACTS)          # top-down, the catch-all last
+    # top-down, the catch-all last; lookup_error has three rules (#3227: a failed picture/claim read stops the verdict)
+    assert [r["id"] for r in rules] == [
+        "ticket_unreadable", "need_input", "need_media", "no_monitor", "lookup_error", "product_unresolved",
+        "spec_mismatch", "web_display_mismatch", "lookup_error", "lookup_error", "spec_match", "spec_unchecked",
+        "manual_check"]
     for want, fact in FACTS.items():
-        full = {"n_compared": 0, "n_mismatch": 0, "n_unchecked": 0, "has_checked_result": False, **fact}
+        full = {"n_compared": 0, "n_mismatch": 0, "n_unchecked": 0, "n_display": 0, "display_read_failed": False,
+                "has_checked_result": False, **fact}
         assert _fires(rules, full) == [want], want
         assert _fires([r for r in rules if r["id"] != want], full) == [], want
 
@@ -523,7 +530,7 @@ def test_the_two_hand_offs_are_disjoint_and_cover_every_conclusion_but_the_stops
     w102 = STEPS["s03f_handoff"]["guard"]
     to_ask = set(re.findall(r"'([a-z_]+)'", ask))
     to102 = set(re.findall(r"'([a-z_]+)'", w102))
-    assert to102 == {"spec_mismatch", "spec_unchecked", "spec_match"}
+    assert to102 == {"spec_mismatch", "spec_unchecked", "spec_match", "web_display_mismatch"}
     assert to_ask == {"need_input", "need_media", "product_unresolved", "lookup_error"}
     assert not to_ask & to102
     assert set(FACTS) - to_ask - to102 == {"ticket_unreadable", "no_monitor", "manual_check"}
@@ -637,13 +644,21 @@ def test_app_pictures_on_a_page_of_320_specs_stay_within_the_engine_ceiling():
     assert by["spec001"] == "image_mismatch" and by["spec002"] == "ok" and len(got["rows"]) == 320
 
 
+# #3227 display read: lists that are scanned more than once per element, all small by construction (vision schema = 8 label/value
+# slots per picture; claim cases = the sentences of one ticket; spec forms of one product) or scanned in sequence, not nested.
+BOUNDED_RESCANS_3227 = {("s00i_claims", "forms"), ("s01i2_web_specs", "pairs2"), ("s01i2_web_specs", "pairs4"),
+                        ("s02g2_case_class", "sysv"), ("s02g_display_check", "web_disp"), ("s02g_display_check", "cl_ok"),
+                        ("s03d_ticket_note", "disp_rows")}
+
+
 def test_no_inc022_derivation_scans_a_list_inside_a_loop_over_the_same_list():
     """The shape that broke: `… for x in col['A'] … [… for y in col['A'] …]` is O(n²) in the engine's count."""
     for step_id, step in STEPS.items():
         for d in (step.get("params") or {}).get("derivations") or []:
             for name in set(re.findall(r" in col\['(\w+)'\]", d["expr"])):
                 hits = len(re.findall(r" for [\w, ]+ in (?:enumerate\()?\(?col\['" + name + r"'\]", d["expr"]))
-                assert hits <= 1 or name in ("fe_idx", "pim_idx", "pv_by", "fv_by", "fd_by"), (step_id, d["as"], name)
+                assert hits <= 1 or name in ("fe_idx", "pim_idx", "pv_by", "fv_by", "fd_by") \
+                    or (step_id, name) in BOUNDED_RESCANS_3227, (step_id, d["as"], name)
 
 
 # ── AD-28 (1.2.5): dynamic label/group matching, both_empty, PL ICT2.1, Jira wiki table ──
@@ -702,8 +717,8 @@ def test_both_empty_is_never_be_missing_or_mismatch():
     assert got["both_empty_named_names"] == ["Tốc độ RAM"] and got["has_checked_result"] is True
     rules = STEPS["s03a_detect"]["params"]["rules"]
     assert _fires(rules, {"state": got["state"], "n_compared": got["n_compared"],
-                          "n_mismatch": got["n_mismatch"], "n_unchecked": got["n_unchecked"],
-                          "has_checked_result": got["has_checked_result"]}) == ["spec_match"]
+                          "n_mismatch": got["n_mismatch"], "n_unchecked": got["n_unchecked"], "n_display": 0,
+                          "display_read_failed": False, "has_checked_result": got["has_checked_result"]}) == ["spec_match"]
 
 
 def test_conclusion_pl_and_per_spec_sentences_in_ticket_note_and_w1_04_reply():

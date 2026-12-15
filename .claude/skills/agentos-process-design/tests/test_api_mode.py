@@ -85,7 +85,7 @@ def work(tmp_path):
     return w
 
 
-def _round(w: Path, brief: dict, n: int) -> dict:
+def _round(w: Path, brief: dict, *extra: str) -> dict:
     (w / "brief.json").write_text(json.dumps(brief, ensure_ascii=False), encoding="utf-8")
     cwd = w.parent
     ok(
@@ -122,8 +122,7 @@ def _round(w: Path, brief: dict, n: int) -> dict:
             str(w / "brief.json"),
             "--draft",
             str(w / "pack.json"),
-            "--round",
-            str(n),
+            *extra,
         )
     )
 
@@ -136,7 +135,7 @@ def _next_text(page: str) -> str:
 
 
 def test_ready_plan_ends_with_a_prompt_for_the_agent(work):
-    info = _round(work, BRIEF, 1)
+    info = _round(work, BRIEF)
     assert (info["status"], info["next"]) == ("ready", "prompt")
     page = Path(info["plan"]).read_text(encoding="utf-8")
     assert "{{" not in page and 'data-status="ready"' in page
@@ -172,7 +171,7 @@ def test_a_missing_tool_ends_with_a_message_to_the_platform_team(work):
             "need": {"kind": "data", "owner": "data_owner", "text": "Chưa có bảng mã lỗi hoá đơn."},
         }
     )
-    info = _round(work, brief, 1)
+    info = _round(work, brief)
     assert (info["status"], info["next"]) == ("wait_capability", "team")
     assert info["platform_orders"] == 1 and info["chain_tasks"] == 1
     text = _next_text(Path(info["plan"]).read_text(encoding="utf-8"))
@@ -186,7 +185,7 @@ def test_open_questions_end_with_the_answers_block_then_the_loop_closes(work):
         **BRIEF,
         "questions": [{"id": "Q-1", "text": "Link hay tệp?", "options": ["Link", "Tệp"]}],
     }
-    info = _round(work, brief, 1)
+    info = _round(work, brief)
     assert (info["status"], info["next"]) == ("clarify", "answers")
     pasted = "- Q-1: Tệp\nAGENTOS-ANSWERS " + json.dumps(
         {"slug": "test-change", "round": 1, "answers": {"Q-1": "Tệp"}}
@@ -205,7 +204,7 @@ def test_open_questions_end_with_the_answers_block_then_the_loop_closes(work):
         )
     )
     again = json.loads((work / "brief.json").read_text(encoding="utf-8"))
-    info2 = _round(work, again, 2)
+    info2 = _round(work, again)
     assert info2["next"] == "prompt" and "Q-1: Tệp" in _next_text(
         Path(info2["plan"]).read_text(encoding="utf-8")
     )
@@ -313,7 +312,7 @@ def test_the_plan_draws_the_flow_as_a_node_graph_from_the_dependencies(work):
             },
         }
     )
-    page = Path(_round(work, brief, 1)["plan"]).read_text(encoding="utf-8")
+    page = Path(_round(work, brief)["plan"]).read_text(encoding="utf-8")
     main = _flow_data(page)[0]
     by_title = {n["title"]: n for n in main["nodes"]}
     assert by_title["Tra cổng thuế"]["status"] == "need"
@@ -328,7 +327,7 @@ def test_the_plan_draws_the_flow_as_a_node_graph_from_the_dependencies(work):
 def test_flow_data_cannot_close_its_script_or_read_as_a_slot(work):
     brief = {**BRIEF, "request": "</script><b>x</b> {{NEXT}}"}
     brief["steps"] = [{**BRIEF["steps"][0], "title": "</script>{{TITLE}}"}]
-    page = Path(_round(work, brief, 1)["plan"]).read_text(encoding="utf-8")
+    page = Path(_round(work, brief)["plan"]).read_text(encoding="utf-8")
     assert _flow_data(page)[0]["nodes"][1]["title"] == "</script>{{TITLE}}"
     assert page.count("</script>") == page.count("<script")
 
@@ -415,7 +414,7 @@ def test_an_edit_says_what_changes_against_the_running_version(work):
             "need": {"kind": "capability", "owner": "mcp_team", "text": "Chưa có tool."},
         }
     )
-    page = Path(_round(work, brief, 1)["plan"]).read_text(encoding="utf-8")
+    page = Path(_round(work, brief)["plan"]).read_text(encoding="utf-8")
     changes = page[page.index('id="h-changes"') : page.index('id="flow"')]
     assert "<b>Sửa quy trình đang chạy</b>" in changes and "1.2.0" in changes
     assert "Giữ nguyên 1 bước" in changes  # s01_read

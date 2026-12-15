@@ -515,7 +515,7 @@ def test_the_pack_keeps_the_other_servers_and_the_jira_confluence_entry_other_wo
     pack = _pack()
     servers = {s["server_key"] for s in pack["mcp_servers"]}
     assert {SERVER, "jira-requester-read", "jira-confluence", "rsa-vaccine"} <= servers  # the pack-level entry stays: other UCs use it
-    assert f"workflow:{WF}" in pack["intent_labels"] and pack["pack_version"] == "1.0.0"
+    assert f"workflow:{WF}" in pack["intent_labels"] and pack["pack_version"] == "1.0.1"
     assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.11.1"]
     for other in ("wf_ams_sr_18_2", "wf_ams_sr_14_1", "wf_ams_sr_04_2", "wf_ams_sr_15_1"):
         assert _wf(pack, other)["id"] == other  # neighbours untouched

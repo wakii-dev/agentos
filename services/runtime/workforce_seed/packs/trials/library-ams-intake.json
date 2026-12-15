@@ -9,7 +9,9 @@
     "#3100 (2026-12-11): ams_ticket_required_check@1.5.0 reuses the 1.4.0 contract cases (same contract; image links no longer count, new image_link_only column).",
     "#3082/#3083 (2026-12-11, spec ams-w1-stable-rule-detect): ams_use_case_detect@1.2.0 reuses the 1.1.0 contract cases (same contract; memo only).",
     "#3149 (2026-12-14): reply_approval_classify@1.0.0 — contract case like ams_use_case_detect (extract simulated in trial, two fixed fields, a usage cannot set fields).",
-    "#3157 (2026-12-14, TADS-68884): 1.18.0 — ams_ticket_required_check@1.6.0: image_link_only xét MỌI bình luận người sau bình luận bot gần nhất (link rồi «Đã bổ sung» vẫn nhắc upload lại); chưa có gì sau bot ⇒ như 1.5.0."
+    "#3157 (2026-12-14, TADS-68884): 1.18.0 — ams_ticket_required_check@1.6.0: image_link_only xét MỌI bình luận người sau bình luận bot gần nhất (link rồi «Đã bổ sung» vẫn nhắc upload lại); chưa có gì sau bot ⇒ như 1.5.0.",
+    "#3230 (2026-12-15): ams_requester_ask_text@1.3.0 = 1.2.0 (every blocking rule, flag reask_after_reply, id ledger) + ONE rule: a comment of somebody but AgentOS (excluded_indexes) after the latest ask of AgentOS ⇒ ask again once (generic sentence); no new comment ⇒ no repeat; the bot's own re-ask is the new marker.",
+    "#3230 fix pass 1: the generic sentence goes right after the «Dear …» greeting (dear_who), after the tag for the default style; an ask that holds no ask_universe item (order_mismatch) is a re-ask too; the greeting-first re-ask is its own marker. Fix pass 2: rows MOCK-307..312 pin the 1.2.0 blocking rules kept as they were (flag, id ledger, reshuffle, latest comment) — no behaviour change outside the re-ask path. Fix pass 3: rows MOCK-313..317 — a default-style ask that already opens with a tag keeps the sentence after the tag; a re-ask the ledger has no row for is still AgentOS (no repeat every scan, a new person comment asks again); the FIRST ask after an ack of AgentOS and a person's comment carries no sentence (the previous comment of AgentOS is not an ask)."
   ],
   "cases": [
     {
@@ -2463,6 +2465,593 @@
             "posted_before": 1,
             "monitor_email": "",
             "body": "Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT"
+          }
+        ]
+      }
+    },
+    {
+      "skill_id": "ams_requester_ask_text",
+      "version": "1.3.0",
+      "params": {},
+      "inputs": {
+        "rows": [
+          {
+            "ticket_monitor_email": "nv.ams@mock.example",
+            "reporter_name": "nv.r",
+            "ask_universe": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "key": "MOCK-301",
+            "body": "Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT",
+            "comments": [
+              {
+                "body": "[~nv.r] Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT",
+                "created": "2026-12-09T15:42:00.000+0700"
+              },
+              {
+                "body": "đã gửi mã đơn",
+                "created": "2026-12-09T15:50:00.000+0700"
+              }
+            ],
+            "excluded_indexes": "0",
+            "asks_now": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "updated": "2026-12-09T15:50:00.000+0700"
+          },
+          {
+            "ticket_monitor_email": "nv.ams@mock.example",
+            "reporter_name": "nv.r",
+            "ask_universe": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "key": "MOCK-302",
+            "body": "Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT",
+            "comments": [
+              {
+                "body": "[~nv.r] Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT",
+                "created": "2026-12-09T15:42:00.000+0700"
+              }
+            ],
+            "excluded_indexes": "0",
+            "asks_now": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "updated": "2026-12-09T15:42:00.000+0700"
+          },
+          {
+            "ticket_monitor_email": "nv.ams@mock.example",
+            "reporter_name": "nv.r",
+            "ask_universe": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "key": "MOCK-303",
+            "body": "Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT",
+            "comments": [
+              {
+                "body": "[~nv.r] Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT",
+                "created": "2026-12-09T15:42:00.000+0700"
+              },
+              {
+                "body": "đã gửi mã đơn",
+                "created": "2026-12-09T15:50:00.000+0700"
+              },
+              {
+                "body": "AMS đã nhận phản hồi nhưng thông tin chưa hợp lệ. [~nv.r] Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT",
+                "created": "2026-12-09T15:55:00.000+0700"
+              }
+            ],
+            "excluded_indexes": "0\n2",
+            "asks_now": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "updated": "2026-12-09T15:55:00.000+0700"
+          },
+          {
+            "ticket_monitor_email": "nv.ams@mock.example",
+            "ask_universe": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "updated": "2026-12-09T15:50:00.000+0700",
+            "asks_now": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "excluded_indexes": "0",
+            "dear_who": "[~nv.r]",
+            "key": "MOCK-304",
+            "reporter_name": "",
+            "body": "Dear [~nv.r], AMS đã tiếp nhận ticket MOCK-304. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: thiếu mã đơn hàng, thiếu SĐT.",
+            "comments": [
+              {
+                "created": "2026-12-09T15:42:00.000+0700",
+                "body": "Dear [~nv.r], AMS đã tiếp nhận ticket MOCK-304. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: thiếu mã đơn hàng, thiếu SĐT."
+              },
+              {
+                "body": "đã gửi mã đơn",
+                "created": "2026-12-09T15:50:00.000+0700"
+              }
+            ]
+          },
+          {
+            "ticket_monitor_email": "nv.ams@mock.example",
+            "ask_universe": [],
+            "updated": "2026-12-09T15:50:00.000+0700",
+            "asks_now": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "excluded_indexes": "0",
+            "dear_who": "[~nv.r]",
+            "key": "MOCK-305",
+            "reporter_name": "",
+            "body": "Dear [~nv.r] Thông tin mã đơn hàng chưa khớp ở Tiêu đề (1) và Description (2), nhờ anh/ chị kiểm tra lại",
+            "comments": [
+              {
+                "created": "2026-12-09T15:42:00.000+0700",
+                "body": "Dear [~nv.r] Thông tin mã đơn hàng chưa khớp ở Tiêu đề (1) và Description (2), nhờ anh/ chị kiểm tra lại"
+              },
+              {
+                "body": "đã gửi mã đơn",
+                "created": "2026-12-09T15:50:00.000+0700"
+              }
+            ]
+          },
+          {
+            "ticket_monitor_email": "nv.ams@mock.example",
+            "ask_universe": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "updated": "2026-12-09T15:55:00.000+0700",
+            "asks_now": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "excluded_indexes": "0\n2",
+            "dear_who": "[~nv.r]",
+            "key": "MOCK-306",
+            "reporter_name": "",
+            "body": "Dear [~nv.r], AMS đã tiếp nhận ticket MOCK-304. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: thiếu mã đơn hàng, thiếu SĐT.",
+            "comments": [
+              {
+                "created": "2026-12-09T15:42:00.000+0700",
+                "body": "Dear [~nv.r], AMS đã tiếp nhận ticket MOCK-304. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: thiếu mã đơn hàng, thiếu SĐT."
+              },
+              {
+                "body": "đã gửi mã đơn",
+                "created": "2026-12-09T15:50:00.000+0700"
+              },
+              {
+                "body": "Dear [~nv.r], AMS đã nhận phản hồi nhưng thông tin chưa hợp lệ. AMS đã tiếp nhận ticket MOCK-304. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: thiếu mã đơn hàng, thiếu SĐT.",
+                "created": "2026-12-09T15:55:00.000+0700"
+              }
+            ]
+          },
+          {
+            "key": "MOCK-307",
+            "body": "Dear [~nv.r] Đơn khác: thiếu mã đơn hàng, thiếu SĐT",
+            "comments": [
+              {
+                "id": "101",
+                "body": "Dear [~nv.r] Đơn cũ: thiếu mã đơn hàng, thiếu SĐT",
+                "created": "2026-12-09T15:42:00.000+0700"
+              }
+            ],
+            "ticket_monitor_email": "nv.ams@mock.example",
+            "reporter_name": "",
+            "ask_universe": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "asks_now": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "reask_after_reply": 1,
+            "agent_comment_times": [
+              {
+                "created": "2026-12-09T08:42:00.123456Z",
+                "id": "101"
+              }
+            ],
+            "excluded_indexes": "0",
+            "updated": "2026-12-09T15:50:00.000+0700"
+          },
+          {
+            "key": "MOCK-308",
+            "body": "Dear [~nv.r] Đơn cũ: thiếu mã đơn hàng, thiếu SĐT",
+            "comments": [
+              {
+                "id": "101",
+                "body": "Dear [~nv.r] Đơn cũ: thiếu mã đơn hàng, thiếu SĐT",
+                "created": "2026-12-09T15:42:00.000+0700"
+              }
+            ],
+            "ticket_monitor_email": "nv.ams@mock.example",
+            "reporter_name": "",
+            "ask_universe": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "asks_now": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "reask_after_reply": 1,
+            "agent_comment_times": [
+              {
+                "created": "2026-12-09T08:42:00.123456Z",
+                "id": "101"
+              }
+            ],
+            "excluded_indexes": "0",
+            "updated": "2026-12-09T15:42:00.000+0700"
+          },
+          {
+            "key": "MOCK-309",
+            "body": "Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT",
+            "comments": [
+              {
+                "id": "101",
+                "body": "[~nv.r] Nhờ cung cấp thiếu SĐT, thiếu mã đơn hàng",
+                "created": "2026-12-09T15:42:00.000+0700"
+              }
+            ],
+            "ticket_monitor_email": "nv.ams@mock.example",
+            "reporter_name": "nv.r",
+            "ask_universe": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "asks_now": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "reask_after_reply": 0,
+            "agent_comment_times": [
+              {
+                "created": "2026-12-09T08:42:00.123456Z",
+                "id": "101"
+              }
+            ],
+            "updated": "2026-12-09T15:50:00.000+0700"
+          },
+          {
+            "key": "MOCK-310",
+            "body": "Dear [~nv.r] Đơn cũ: thiếu mã đơn hàng, thiếu SĐT",
+            "comments": [
+              {
+                "id": "101",
+                "body": "Dear [~nv.r] Đơn cũ: thiếu mã đơn hàng, thiếu SĐT",
+                "created": "2026-12-09T15:42:00.000+0700"
+              },
+              {
+                "id": "102",
+                "body": "AMS đã tiếp nhận",
+                "created": "2026-12-09T15:50:00.000+0700"
+              }
+            ],
+            "ticket_monitor_email": "nv.ams@mock.example",
+            "reporter_name": "",
+            "ask_universe": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "asks_now": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "reask_after_reply": 1,
+            "agent_comment_times": [
+              {
+                "created": "2026-12-09T08:42:00.123456Z",
+                "id": "101"
+              },
+              {
+                "created": "2026-12-09T08:50:00.000000Z",
+                "id": "102"
+              }
+            ],
+            "excluded_indexes": "0\n1",
+            "updated": "2026-12-09T15:50:00.000+0700"
+          },
+          {
+            "key": "MOCK-311",
+            "body": "Dear [~nv.r] Đơn cũ: thiếu mã đơn hàng, thiếu SĐT",
+            "comments": [
+              {
+                "id": "101",
+                "body": "Dear [~nv.r] Đơn cũ: thiếu mã đơn hàng, thiếu SĐT",
+                "created": "2026-12-09T15:42:00.000+0700"
+              },
+              {
+                "id": "103",
+                "body": "đã gửi",
+                "created": "2026-12-09T15:50:00.000+0700"
+              }
+            ],
+            "ticket_monitor_email": "nv.ams@mock.example",
+            "reporter_name": "",
+            "ask_universe": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "asks_now": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "reask_after_reply": 1,
+            "agent_comment_times": [
+              {
+                "created": "2026-12-09T08:42:00.123456Z",
+                "id": "101"
+              }
+            ],
+            "excluded_indexes": "0",
+            "dear_who": "[~nv.r]",
+            "updated": "2026-12-09T15:50:00.000+0700"
+          },
+          {
+            "key": "MOCK-312",
+            "body": "Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT",
+            "comments": [
+              {
+                "body": "[~nv.r] Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT",
+                "created": "2026-12-09T15:42:00.000+0700"
+              },
+              {
+                "body": "đã gửi",
+                "created": "2026-12-09T15:50:00.000+0700"
+              }
+            ],
+            "ticket_monitor_email": "nv.ams@mock.example",
+            "reporter_name": "nv.r",
+            "ask_universe": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "asks_now": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "updated": "2026-12-09T15:50:00.000+0700"
+          },
+          {
+            "key": "MOCK-313",
+            "body": "[~nv.r] AMS đã tiếp nhận ticket MOCK-313. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: thiếu mã đơn hàng, thiếu SĐT.",
+            "comments": [
+              {
+                "body": "[~nv.r] AMS đã tiếp nhận ticket MOCK-313. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: thiếu mã đơn hàng, thiếu SĐT.",
+                "created": "2026-12-09T15:42:00.000+0700"
+              },
+              {
+                "body": "đã gửi mã đơn",
+                "created": "2026-12-09T15:50:00.000+0700"
+              }
+            ],
+            "ticket_monitor_email": "nv.ams@mock.example",
+            "reporter_name": "",
+            "ask_universe": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "asks_now": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "excluded_indexes": "0",
+            "updated": "2026-12-09T15:50:00.000+0700"
+          },
+          {
+            "key": "MOCK-314",
+            "body": "Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT",
+            "comments": [
+              {
+                "body": "[~nv.r] Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT",
+                "created": "2026-12-09T15:42:00.000+0700"
+              },
+              {
+                "body": "đã gửi mã đơn",
+                "created": "2026-12-09T15:50:00.000+0700"
+              },
+              {
+                "body": "[~nv.r] AMS đã nhận phản hồi nhưng thông tin chưa hợp lệ. Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT",
+                "created": "2026-12-09T15:55:00.000+0700"
+              }
+            ],
+            "ticket_monitor_email": "nv.ams@mock.example",
+            "reporter_name": "nv.r",
+            "ask_universe": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "asks_now": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "excluded_indexes": "0",
+            "updated": "2026-12-09T15:55:00.000+0700"
+          },
+          {
+            "key": "MOCK-315",
+            "body": "Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT",
+            "comments": [
+              {
+                "body": "[~nv.r] Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT",
+                "created": "2026-12-09T15:42:00.000+0700"
+              },
+              {
+                "body": "đã gửi mã đơn",
+                "created": "2026-12-09T15:50:00.000+0700"
+              },
+              {
+                "body": "[~nv.r] AMS đã nhận phản hồi nhưng thông tin chưa hợp lệ. Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT",
+                "created": "2026-12-09T15:55:00.000+0700"
+              },
+              {
+                "body": "vẫn chưa đúng",
+                "created": "2026-12-09T15:58:00.000+0700"
+              }
+            ],
+            "ticket_monitor_email": "nv.ams@mock.example",
+            "reporter_name": "nv.r",
+            "ask_universe": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "asks_now": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "excluded_indexes": "0",
+            "updated": "2026-12-09T15:58:00.000+0700"
+          },
+          {
+            "key": "MOCK-316",
+            "body": "Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT",
+            "comments": [
+              {
+                "body": "AMS đã tiếp nhận ticket MOCK-316",
+                "created": "2026-12-09T15:42:00.000+0700"
+              },
+              {
+                "body": "chào AMS",
+                "created": "2026-12-09T15:50:00.000+0700"
+              }
+            ],
+            "ticket_monitor_email": "nv.ams@mock.example",
+            "reporter_name": "nv.r",
+            "ask_universe": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "asks_now": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "excluded_indexes": "0",
+            "updated": "2026-12-09T15:50:00.000+0700"
+          },
+          {
+            "key": "MOCK-317",
+            "ticket_monitor_email": "nv.ams@mock.example",
+            "reporter_name": "",
+            "ask_universe": [],
+            "asks_now": [
+              "thiếu mã đơn hàng",
+              "thiếu SĐT"
+            ],
+            "excluded_indexes": "0",
+            "dear_who": "[~nv.r]",
+            "updated": "2026-12-09T15:50:00.000+0700",
+            "body": "Dear [~nv.r] Thông tin mã đơn hàng chưa khớp ở Tiêu đề (1) và Description (2), nhờ anh/ chị kiểm tra lại",
+            "comments": [
+              {
+                "body": "Dear [~nv.r] Thông tin mã đơn hàng chưa khớp ở Tiêu đề (1) và Description (2), nhờ anh/ chị kiểm tra lại",
+                "created": "2026-12-09T15:42:00.000+0700"
+              },
+              {
+                "body": "đã sửa rồi",
+                "created": "2026-12-09T15:50:00.000+0700"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "posted_before": 0,
+            "monitor_email": "nv.ams@mock.example",
+            "body": "[~nv.r] AMS đã nhận phản hồi nhưng thông tin chưa hợp lệ. Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT"
+          },
+          {
+            "posted_before": 1,
+            "monitor_email": "nv.ams@mock.example",
+            "body": "[~nv.r] Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT"
+          },
+          {
+            "posted_before": 1,
+            "monitor_email": "nv.ams@mock.example",
+            "body": "[~nv.r] Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT"
+          },
+          {
+            "posted_before": 0,
+            "monitor_email": "nv.ams@mock.example",
+            "body": "Dear [~nv.r], AMS đã nhận phản hồi nhưng thông tin chưa hợp lệ. AMS đã tiếp nhận ticket MOCK-304. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: thiếu mã đơn hàng, thiếu SĐT."
+          },
+          {
+            "posted_before": 0,
+            "monitor_email": "nv.ams@mock.example",
+            "body": "Dear [~nv.r] AMS đã nhận phản hồi nhưng thông tin chưa hợp lệ. Thông tin mã đơn hàng chưa khớp ở Tiêu đề (1) và Description (2), nhờ anh/ chị kiểm tra lại"
+          },
+          {
+            "posted_before": 1,
+            "monitor_email": "nv.ams@mock.example",
+            "body": "Dear [~nv.r], AMS đã tiếp nhận ticket MOCK-304. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: thiếu mã đơn hàng, thiếu SĐT."
+          },
+          {
+            "posted_before": 0,
+            "monitor_email": "nv.ams@mock.example",
+            "body": "Dear [~nv.r] Đơn khác: thiếu mã đơn hàng, thiếu SĐT"
+          },
+          {
+            "posted_before": 1,
+            "monitor_email": "nv.ams@mock.example",
+            "body": "Dear [~nv.r] Đơn cũ: thiếu mã đơn hàng, thiếu SĐT"
+          },
+          {
+            "posted_before": 1,
+            "monitor_email": "nv.ams@mock.example",
+            "body": "[~nv.r] Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT"
+          },
+          {
+            "posted_before": 0,
+            "monitor_email": "nv.ams@mock.example",
+            "body": "Dear [~nv.r] Đơn cũ: thiếu mã đơn hàng, thiếu SĐT"
+          },
+          {
+            "posted_before": 0,
+            "monitor_email": "nv.ams@mock.example",
+            "body": "Dear [~nv.r] AMS đã nhận phản hồi nhưng thông tin chưa hợp lệ. Đơn cũ: thiếu mã đơn hàng, thiếu SĐT"
+          },
+          {
+            "posted_before": 1,
+            "monitor_email": "nv.ams@mock.example",
+            "body": "[~nv.r] Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT"
+          },
+          {
+            "posted_before": 0,
+            "monitor_email": "nv.ams@mock.example",
+            "body": "[~nv.r] AMS đã nhận phản hồi nhưng thông tin chưa hợp lệ. AMS đã tiếp nhận ticket MOCK-313. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: thiếu mã đơn hàng, thiếu SĐT."
+          },
+          {
+            "posted_before": 1,
+            "monitor_email": "nv.ams@mock.example",
+            "body": "[~nv.r] Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT"
+          },
+          {
+            "posted_before": 0,
+            "monitor_email": "nv.ams@mock.example",
+            "body": "[~nv.r] AMS đã nhận phản hồi nhưng thông tin chưa hợp lệ. Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT"
+          },
+          {
+            "posted_before": 0,
+            "monitor_email": "nv.ams@mock.example",
+            "body": "[~nv.r] Nhờ cung cấp thiếu mã đơn hàng, thiếu SĐT"
+          },
+          {
+            "posted_before": 0,
+            "monitor_email": "nv.ams@mock.example",
+            "body": "Dear [~nv.r] AMS đã nhận phản hồi nhưng thông tin chưa hợp lệ. Thông tin mã đơn hàng chưa khớp ở Tiêu đề (1) và Description (2), nhờ anh/ chị kiểm tra lại"
           }
         ]
       }

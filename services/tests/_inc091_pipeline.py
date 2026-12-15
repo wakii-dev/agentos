@@ -1,4 +1,4 @@
-"""INC-09.1 1.8.0 — chạy biểu thức của PACK THÀNH PHẨM qua engine thật (derive_column, detect = rule_table_decision,
+"""INC-09.1 1.15.0 — chạy biểu thức của PACK THÀNH PHẨM qua engine thật (derive_column, detect = rule_table_decision,
 pandas) trên dữ liệu dựng của ``_inc091_oracle``. Không chép biểu thức nào: mọi derivation / luật đọc từ
 ``packs/ams-w4-channel-integration-check.json`` (hoặc từ một bản pack truyền vào — test lỗi cố ý). Glue Python ở
 đây chỉ làm việc của nền tảng: trả lời lời đọc (vai trò for_each + mock), tách mỗi gói một dòng (table_unnest),
@@ -88,7 +88,8 @@ def _py(v: Any) -> Any:
 def consts(pack: dict) -> dict:
     """The constants row through the pack's own s00d_constants (the table bound by name, as install does)."""
     st = steps(pack)
-    return derive(st["s00d_constants"], [{"consts": copy.deepcopy(table(pack, "ams_w4_inc_09_1_constants"))}])[0]
+    return derive(st["s00d_constants"], [{"consts": copy.deepcopy(table(pack, "ams_w4_inc_09_1_constants")),
+                                        "status_map": copy.deepcopy(table(pack, "ams_w4_status_map"))}])[0]
 
 
 def answer(out: Any) -> list:
@@ -115,7 +116,8 @@ class Pipeline:
         b_items = [] if need_b != 1 else (answer({"$error": 1}) if b_read in ("biz", "sys") else answer(b or {}))
         row = {"gate_a": "", "go": 1, "a": a if a else None, "b_items": b_items, "b_report": [],
                "source": "ticket", "in_ticket": 0, "from_w1": 0, "monitor": "monitor.mau@mock.example",
-               "k_split": k["k_split"],
+               "k_split": k["k_split"], "k_order_done": k["k_order_done"],
+               "status_map": copy.deepcopy(table(self.pack, "ams_w4_status_map")),
                **{x: r1[x] for x in ("a_read", "a_err", "a_code", "a_kind", "a_base_kind", "need_b", "b_code")}}
         r2 = derive(self.st["s01d_origin"], [row])[0]
         r2["need_b"] = need_b
@@ -146,7 +148,8 @@ class Pipeline:
         row = {"decisions": decisions, "guide": copy.deepcopy(table(self.pack, "ams_w4_inc_09_1_guidance")),
                "project_key": "FADS",
                "pl_in": None, "order_code": "000000000000000000000011", "codes_text": "", "orig_code": "",
-               "split_code": "", "err1": "", "err2": "", "err3": "", "foreign_w": 0, "foreign_r": 0, **extra}
+               "split_code": "", "err1": "", "err2": "", "err3": "", "foreign_w": 0, "foreign_r": 0,
+               "origin_status": "Hoàn tất", **extra}
         return derive(self.st["s06b_pick"], [row])[0]
 
     def run_packages(self, pkg_rows: list[dict]) -> dict:
@@ -155,10 +158,10 @@ class Pipeline:
 
 def pkg_row(k: dict, rs_values: tuple, hd, hpc, tt="3", code="00925035") -> dict:
     """One package row as s05b_package_rows emits it, from a return state tuple of ``_inc091_oracle.RET``."""
-    rf, tr, inc, dm, tot, found, pst, a13 = rs_values
+    rf, tr, inc, dm, tot, found, pst, p13, a13 = rs_values
     return {"code": code, "name": "BH", "gate": "", "hd": hd, "status_name": "", "tt": tt, "hpc": hpc,
             "read_failed": rf, "truncated": tr, "incomplete": inc, "details_missing": dm, "total_raw": tot,
-            "pkg_found": found, "pkg_status": pst, "all_13": a13, "return_text": "", "unread": 0,
+            "pkg_found": found, "pkg_status": pst, "pkg_13": p13, "all_13": a13, "return_text": "", "unread": 0,
             **{c: k[c] for c in ("k_trans", "k_active", "k_cancel", "k_done", "k_pending")}}
 
 

@@ -52,6 +52,7 @@ def build(
     related: list[str] | None = None,
     catalog: dict | None = None,
     ask_tests: bool = False,
+    rule_steps: list[str] | None = None,
 ) -> PlanModel:
     env = (rep.get("sources") or {}).get("environment")
     rep, resolved, note = _spec_catalog.apply(
@@ -73,6 +74,7 @@ def build(
         related=related,
         shipped_triggers=[t.get("kind") for t in shipped.get("triggers") or []] or None,
         ask_tests=ask_tests,
+        rule_steps=rule_steps,
     )
     open_n = _spec_questions.open_count(questions)
     return PlanModel(

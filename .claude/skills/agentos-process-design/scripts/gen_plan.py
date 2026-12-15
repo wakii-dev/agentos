@@ -3,18 +3,21 @@
 R-14, R-16). Works from any folder: it reads only the work folder (``collect.py``,
 ``draft_pack.py --api``, ``check_api.py``) and ``templates/plan.html``.
 
-    gen_plan.py --work <dir> --brief brief.json --draft pack.json [--round N] [--out plan.html]
+    gen_plan.py --work <dir> --brief brief.json --draft pack.json [--note "<what was just done>"]
 
 The page: status + phases, figures, the request, the flows, the orders, the open questions
-(answered on the page), the test runs of the draft (``check_runs.py``'s ``runs-check.json``,
-when there is one), and at the bottom the NEXT STEP to copy:
+(answered on the page), the rule cases, the test runs of the draft (``check_runs.py``'s
+``runs-check.json``, when there is one) and its comparison with the running version, and at the bottom the NEXT STEP to copy:
 answers to paste back in chat (questions open, a conclusion without its test case among
 them) · a message to the AgentOS / aegis team (something only they can add) · a prompt for
 an AI agent to build the draft, test-run every conclusion and publish (nothing missing) ·
-the publish step alone (every test run of the draft passed). Prints ``{plan, round,
+the publish step alone (every test run of the draft passed) · nothing, once
+``published.json`` (the publish call's answer) says the draft is live. Prints ``{plan, round,
 status, next, open_questions}``.
 
-Never overwrites a plan (one file per round). Exit 0 · 4 bad input, unfilled template slot.
+One page per design, ``<work>/plan.html``, updated in place after every step; it carries the
+log of its updates (``_plan_file``). Exit 0 · 4 bad input, unfilled template slot, or the
+file there is not this design's plan (left as it is).
 """
 
 from __future__ import annotations
@@ -23,13 +26,16 @@ import argparse
 import json
 import re
 import sys
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _plan_file  # noqa: E402
 import _plan_model  # noqa: E402
 import _plan_next  # noqa: E402
 import _plan_view as V  # noqa: E402
+import _rule_cases  # noqa: E402
 import _spec_questions  # noqa: E402
 from _api_repo import load  # noqa: E402
 from _plan_graph import flows  # noqa: E402
@@ -39,9 +45,13 @@ from _spec_common import E  # noqa: E402
 from _spec_flow import flows_html  # noqa: E402
 from _spec_view import gap_tables  # noqa: E402
 from check_runs import RUNS_CHECK  # noqa: E402
+from compare_runs import RUNS_COMPARE  # noqa: E402
 
 TEMPLATE = Path(__file__).resolve().parent.parent / "templates" / "plan.html"
 
+
+#: the answer of ``POST /workflows/<id>/publish``, saved by the agent that published
+PUBLISHED = "published.json"
 
 SLOT = re.compile(r"\{\{([A-Z_]+)\}\}")
 
@@ -58,22 +68,62 @@ def _optional(path: Path) -> dict | None:
     return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
 
 
+def _published(work: Path, draft: Path, runs: dict | None) -> tuple[dict | None, dict | None]:
+    """``(the publish answer when this draft is the live one, the runs that still count)``.
+    A draft rewritten after the publish is a new change: nothing about it is live, and the
+    test runs of the published draft prove nothing for it."""
+    doc = _optional(work / PUBLISHED)
+    if not doc or doc.get("status") != "published":
+        return None, runs
+    if (work / PUBLISHED).stat().st_mtime_ns >= draft.stat().st_mtime_ns:
+        return doc, runs
+    old = {doc.get("draft_version_id"), doc.get("version_id")}
+    return None, None if (runs or {}).get("version_id") in old else runs
+
+
 def build(
-    work: Path, brief: dict, draft_pack: dict, round_no: int, plan_path: Path, draft_path: Path
+    work: Path,
+    brief: dict,
+    draft_pack: dict,
+    plan_path: Path,
+    draft_path: Path,
+    note: str | None = None,
 ) -> tuple[str, dict]:
+    log = _plan_file.read_log(plan_path, brief["slug"])
+    round_no = len(log) + 1
     repo = load(work)
     meta = json.loads((work / "collect.json").read_text(encoding="utf-8"))
     catalog = json.loads((work / "catalog.json").read_text(encoding="utf-8"))
     rep = json.loads((work / "check.json").read_text(encoding="utf-8"))
     dry = _optional(work / "dryrun.json")
     runs = _optional(work / RUNS_CHECK)
+    live, runs = _published(work, draft_path, runs)
     wf = next(w for w in draft_pack["workflows"] if w["id"] == brief["wf_id"])
     shown = display_steps(brief, wf)
-    m = _plan_model.build(brief, rep, shown=shown, repo=repo, catalog=catalog, ask_tests=True)
+    m = _plan_model.build(
+        brief,
+        rep,
+        shown=shown,
+        repo=repo,
+        catalog=catalog,
+        ask_tests=True,
+        rule_steps=_rule_cases.steps_to_ask(brief, wf["definition"]["steps"], repo),
+    )
+    if live:  # it runs already: a question left open no longer waits for an answer here
+        m = replace(m, questions=[q for q in m.questions if q.get("answer")], open_questions=0)
+    compared = _optional(work / RUNS_COMPARE)
+    if not runs or (compared or {}).get("new", {}).get("version_id") != runs.get("version_id"):
+        compared = None  # a comparison of another draft says nothing about this one
     orders = _plan_next.platform_orders(m.missing)
     n_platform = sum(len(v) for v in orders.values())
     tenant = meta.get("tenant") or ""
-    if m.open_questions:
+    if live:
+        mode, title = "done", "Đã xong"
+        body = (
+            f'<p class="ok">Đang chạy thật: bản {E(live.get("version") or live.get("version_id"))}'
+            f" của <code>{E(live.get('id') or brief['wf_id'])}</code>.</p>"
+        )
+    elif m.open_questions:
         mode, title = "answers", "Gửi câu trả lời"
         body = _spec_questions.answers_block(brief["slug"], round_no, m.questions)
     elif orders:
@@ -94,6 +144,9 @@ def build(
                 environment=meta.get("environment"),
                 target=str(runs.get("workflow_id") or f"{brief['wf_id']}.{tenant}"),
                 runs=runs,
+                work=str(work),
+                draft_path=str(draft_path),
+                scripts=str(Path(__file__).resolve().parent),
             ),
             "Mọi ca chạy thử đã đạt. Copy prompt dưới, dán cho agent; agent hỏi bạn trước "
             "khi publish.",
@@ -167,15 +220,24 @@ def build(
         + gap_tables(m.new_gaps, m.old_gaps, m.resolved, m.catalog_note)
         + "</div>"
     )
-    code = m.states[0][0]
+    states = [("ready", "Đã chạy thật", 1)] if mode == "done" else m.states
+    code = states[0][0]
+    log.append(
+        {
+            "n": round_no,
+            "at": f"{datetime.now(UTC):%Y-%m-%d %H:%M} UTC",
+            "note": note or ("Cập nhật kế hoạch" if log else "Tạo kế hoạch"),
+            "status": states[0][1],
+        }
+    )
     slots = {
         "TITLE": E(brief["name"]),
         "DESCRIPTION": E(brief["description"]),
         "REQUEST": E(brief["request"]),
         "PHASES": V.phases(V.NEXT_INDEX[mode]),
         "TONE": V.tone(code),
-        "STATUS": V.status(m.states),
-        "LEAD": V.lead(mode, m, n_platform),
+        "STATUS": V.status(states),
+        "LEAD": V.lead(mode, m, n_platform) + _plan_file.latest(log),
         "CARDS": V.cards(m, n_platform),
         "CHANGES": V.changes(
             brief,
@@ -186,21 +248,23 @@ def build(
         ),
         "FLOW_DATA": V.flow_json(flows(shown, repo)),
         "FLOWS_STATIC": flows_html(shown, repo),
-        "RUNS": V.runs(runs, brief.get("outcomes") or []),
+        "RUNS": _rule_cases.section(brief, runs)
+        + V.runs(runs, brief.get("outcomes") or [], compared),
         "WHO": V.who(m.new_gaps, {s["id"]: str(s.get("title") or s["id"]) for s in shown}),
         "QUESTIONS": _spec_questions.section(m.questions),
         "NEXT_TITLE": E(title),
         "NEXT": body,
-        "TECH": tech,
+        "TECH": tech + _plan_file.log_table(log),
         "FOOTER": (
             f"Sinh bởi skill agentos-process-design · {E(brief['slug'])} · lượt "
             f"{round_no} · {datetime.now(UTC):%Y-%m-%d %H:%M} UTC · trang không "
             "gửi dữ liệu đi đâu, không phải nút duyệt."
-        ),
+        )
+        + _plan_file.embed(brief["slug"], log),
     }
     info = {
         "round": round_no,
-        "status": m.status,
+        "status": "published" if mode == "done" else m.status,
         "next": mode,
         "open_questions": m.open_questions,
         "platform_orders": n_platform,
@@ -214,13 +278,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--work", type=Path, required=True)
     ap.add_argument("--brief", type=Path, required=True)
     ap.add_argument("--draft", type=Path, required=True)
-    ap.add_argument("--round", type=int, default=1)
-    ap.add_argument("--out", type=Path)
+    ap.add_argument("--note", help="what was just done, for the page's log")
     a = ap.parse_args(argv)
-    out = (a.out or a.work / f"plan-r{a.round}.html").resolve()
-    if out.exists():
-        print(f"gen_plan: {out} exists — one plan per round, never overwritten", file=sys.stderr)
-        return 4
+    out = (a.work / _plan_file.PLAN).resolve()
     try:
         repo = load(a.work)
         brief = validate_brief(complete_brief(repo, json.loads(a.brief.read_text("utf-8"))))
@@ -228,14 +288,14 @@ def main(argv: list[str] | None = None) -> int:
             a.work.resolve(),
             brief,
             json.loads(a.draft.read_text(encoding="utf-8")),
-            a.round,
             out,
             a.draft.resolve(),
+            a.note,
         )
+        _plan_file.write(out, page)
     except (BriefError, OSError, ValueError, KeyError, StopIteration) as exc:
         print(f"gen_plan: {exc}", file=sys.stderr)
         return 4
-    out.write_text(page, encoding="utf-8")
     print(json.dumps({"plan": str(out), **info}, ensure_ascii=False))
     return 0
 

@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3233 (2026-12-15, sửa CI sau #3232, spec pack-sync-skip-older): CHỈ nâng version, không đổi hàng, bước hay định nghĩa — pack 1.0.0 → 1.0.1, ams_w5_conclusions 1.1.0 → 1.1.1, wf_ams_sr_01_2 2.4.1 → 2.4.2, wf_ams_sr_15_1 2.2.1 → 2.2.2. Bảng nâng để boot sync cài lại đúng hàng seed (CI đang giữ hàng cũ do #3191); workflow nâng để publish bản mới bind lại bảng đó. [bump-3233: pack=1.0.1; ams_w5_conclusions=1.1.1; wf_ams_sr_01_2=2.4.2; wf_ams_sr_15_1=2.2.2]",
     "SR-15.1 2.0.0 (#2655, spec ams-sr-15-1 R-1…R-8): hand-written replacement of the draft workflow of the same id (the overlay marks the draft `deploy: false`, this fragment carries the body), built on the SR-13.1 2.3.0 pattern (#2172): read the ticket with the runner's account (s00a), phone / date / time from the ticket by the W1 ams_required_fields row (typed values win), window = time ± 2 h or the whole day (VN time), PTT list_messages 1.1.0 AND the call log list_calls 1.0.0 (RSA Vaccine) read-only, only records inside the window count, decision by record count (any message or call = system_sent, none = not_sent, missing phone / date = need_info), PL + assignee from the W5 table ams_w5_conclusions (not_sent ⇒ PL Vaccine / DungDV18 = the AMS table row «PTT/BApp – VADS»; system_sent has no PL = W1-02 keeps the status), ONE WF-W1-02 card with evidence image, reply_result / reply_cause and no phone number. The workflow never writes Jira itself.",
     "#2812 (AMS góp ý 08/12): comment tự động gọn, không lộ thông tin quy trình — câu trả lời requester đi qua reply_body của W1-04 (reply_text: «Dear anh/chị [~user],» + câu kết quả, không nhãn Kết quả / Nguyên nhân); ghi chú cho dự án bỏ mã UC, số ticket, tên hệ thống, «ảnh đính kèm», tên PL.",
     "#3212 (2026-12-15): wf_ams_sr_15_1 2.2.1 + ams_w5_conclusions 1.1.0 — dòng not_sent có epic VADS-2192 (epic «2.3.1.VR. Hỗ trợ kiểm tra thông tin ZNS/SMS» của trang Confluence «00. VACCINE - EPIC LINK»; mẫu SR-13.1 / TADS-2424): s05_text.handoff_epic đã có sẵn (chỉ khi có PL), s06_handoff truyền epic sang WF-W1-02. system_sent / need_info không PL ⇒ không gắn Epic."
@@ -1352,13 +1353,13 @@
         "kind": "chat"
       }
     ],
-    "version": "2.2.1",
+    "version": "2.2.2",
     "approver_role": "ams.approver"
   },
   "tables": [
     {
       "name": "ams_w5_conclusions",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "description": "W5 — kết luận của SR-15.1 (Hỗ trợ kiểm tra thông tin ZNS/SMS): project + kết luận → PL + người phụ trách (dòng «PTT/BApp – VADS» của bảng AMS) + câu nhờ Requester bổ sung. system_sent không PL (W1-02 giữ trạng thái, W1-04 phản hồi). Epic Link (VADS-2192 «2.3.1.VR. Hỗ trợ kiểm tra thông tin ZNS/SMS», trang Confluence «00. VACCINE - EPIC LINK») chỉ ở dòng có PL: W1-02 chỉ gắn Epic khi có PL.",
       "columns": [
         {

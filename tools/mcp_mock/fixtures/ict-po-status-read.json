@@ -5,7 +5,7 @@
     "aegis ict-po-status-read (spec ams-sr-12-1-aegis D.0.3/D.0.4; aegis !541 đã merge — kong-routes/apis/ict-report-api/, uc-aegis UC-AO-001): hai tool đọc của be ci-report-api qua Kong ICT.",
     "getMrpPoStatus = GET /api/Mrp/po-status?poCode= ; getOutsidePoStatus = GET /api/Outside/po-status?poCode=&supplierCode= (supplierCode lấy từ data.poMrps[].supplierCode của MRP — tra theo poCode chỉ khi MRP chưa trả). Upstream luôn HTTP 200; kết quả ở `code`: SUCCESS | PO_NOT_FOUND | NCC_NOT_FOUND (Outside) | SYSTEM_ERROR, `message` tiếng Việt, `data` {} (object rỗng, KHÔNG null) khi lỗi — inputSchema không khai pattern/maxLength cho poCode nên workflow tự lọc mã sai khuôn trước khi gọi.",
     "Hình dạng = allowlist `select` của aegis (bản quyết định 14/12): MRP giữ code/message/data.poTong/data.id/data.poMrps[].{poMrp,supplierCode,poType{code,name},status{code,name},approvedAt,outside{required,confirmDeadline},posPomsTransfer{code,name},items[].{sku,name,industry{code,name},category{code,name},brand{code,name}}}; Outside giữ code/message/data.supplierFound/data.supplierCode/data.poMrps[].{poMrp,status,approvedAt,confirmDeadline,supplierSubmitted,skus}/data.accounts[].{active,poVisibility,permissions} — KHÔNG có accounts[].email (PII, cắt ở select; workflow và comment không đọc email).",
-    "Dữ liệu thật đối chiếu: docs/SR-12-1-aegis-mcp-11-12/{mrp,outside}-sample.json + smoke CI 14/12 (smoke-ci-14-12.md) sau khi !541 merge: MRP data.id là SỐ, poType/category.name có thể null, Outside permissions category.code \"\" nghĩa mọi Loại, Outside không trả poMrps[].id/accounts[].email, và data {} (không null) khi lỗi.",
+    "Dữ liệu thật đối chiếu: docs/SR-12-1-aegis-mcp-11-12/{mrp,outside}-sample.json + smoke CI 14/12 (smoke-ci-14-12.md) + E2E CI 15/12: MRP data.id có thể là SỐ (41) hoặc CHUỖI ('12','5','41'), poType/category.name có thể null, Outside permissions category.code \"\" nghĩa mọi Loại, Outside không trả poMrps[].id/accounts[].email, và data {} (không null) khi lỗi.",
     "records: {by_argument: poCode, field: poCode} — golden seed một record theo mã PO của case, outputs[<tool>] là nguyên envelope post-select (kể cả $tool_error để đóng ca lookup_error). fixture_by_argument của getOutsidePoStatus = [poCode, supplierCode]: khoá `poCode|supplierCode` cho ca riêng, tiền tố `poCode` cho mọi NCC."
   ],
   "wire": {
@@ -72,6 +72,7 @@
               "id": {
                 "type": [
                   "integer",
+                  "string",
                   "null"
                 ]
               },

@@ -6,7 +6,9 @@ the next (so an answer pasted back always lands on the question it answers):
 
 * ``brief.questions`` — written by the agent while investigating (``Q-1`` …);
 * derived from the design itself: specs that already talk about the workflow
-  (``AUTO-SPEC``), a redesign that changes how the workflow starts (``AUTO-TRIGGER``);
+  (``AUTO-SPEC``), a redesign that changes how the workflow starts (``AUTO-TRIGGER``), a
+  changed rule without rule cases (``AUTO-RULE-<step>``), a tool field whose values nobody
+  explained (``AUTO-FIELD-<n>``);
 * every gap still ``unknown`` after the live catalog was applied (``GAP-<8 hex>`` of its
   layer + subject).
 
@@ -42,11 +44,13 @@ def collect(
     related: list[str] | None,
     shipped_triggers: list[str] | None,
     ask_tests: bool = False,
+    rule_steps: list[str] | None = None,
 ) -> list[dict]:
     """Every question of this round, in order: the agent's, then derived ones, then gaps.
     ``ask_tests`` (the plan page, R-18): one ``AUTO-TEST-<code>`` per outcome without its
     test case (``test_inputs`` + ``expect``) — the draft is published only after a test run
-    of each conclusion passes, and the inputs are the user's choice."""
+    of each conclusion passes, and the inputs are the user's choice. ``rule_steps`` (R-20): the
+    steps whose rule changed and that no ``rule_cases`` entry covers."""
     out = [
         {
             "id": q["id"],
@@ -100,6 +104,35 @@ def collect(
                 "dụ lấy từ một lượt chạy trước của quy trình mẫu) và chỗ đọc kết luận, ví dụ "
                 "s05_decide.conclusion.",
                 "options": [],
+                "default": None,
+            }
+        )
+    for f in brief.get("fields") or []:
+        if f.get("values"):
+            continue
+        digest = hashlib.sha1(f"{f['tool']}|{f['field']}".encode()).hexdigest()[:8]
+        out.append(
+            {
+                "id": f"AUTO-FIELD-{digest}",
+                "source": "design",
+                "text": f"Trường {f['field']} ({f['tool']}) có những giá trị nào, mỗi giá trị "
+                "nghĩa là gì?",
+                "why": "Luật dựa vào trường này. Nói rõ cả ba trường hợp: không có giá trị "
+                "(null), để trống và false, vì mỗi trường hợp có thể cho kết quả khác nhau.",
+                "options": [],
+                "default": None,
+            }
+        )
+    for step in rule_steps or []:
+        out.append(
+            {
+                "id": f"AUTO-RULE-{step}",
+                "source": "design",
+                "text": f"Luật ở bước {step} đổi. Với từng trường hợp (kể cả trống, false và "
+                "mã lạ), dòng có giá trị gì thì phải ra kết quả gì?",
+                "why": "Lượt chạy có thể kết thúc đúng trong khi một nhánh của luật sai. Các "
+                "trường hợp này được so với từng dòng thật của lượt chạy thử.",
+                "options": ["Không cần: thay đổi này không làm đổi kết quả của dòng nào"],
                 "default": None,
             }
         )

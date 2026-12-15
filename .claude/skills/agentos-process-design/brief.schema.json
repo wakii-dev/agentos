@@ -304,6 +304,72 @@
       },
       "x-question": "Quy trình kết thúc bằng những kết luận nào (mã + câu trả lời cho người yêu cầu)?"
     },
+    "rule_cases": {
+      "type": "array",
+      "description": "What a changed rule must give, per branch (R-20): a row with the values of `when` must have the values of `then`, in the output rows of `step`. The user approves them on the plan page; check_runs.py compares them with every row of the test runs. null, \"\" and false are different values; \"<blank>\" = null, missing or empty text.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "step",
+          "when",
+          "then"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^RC-[0-9]+$"
+          },
+          "step": {
+            "type": "string",
+            "pattern": "^s[0-9]{2}[a-z0-9_]*$"
+          },
+          "output": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Output of the step that holds the rows; absent = its longest table."
+          },
+          "when": {
+            "type": "object"
+          },
+          "then": {
+            "type": "object"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "fields": {
+      "type": "array",
+      "description": "Tool fields a rule relies on (R-21), and what each value means to the business. A field AgentOS does not declare for the tool becomes an order; a field without `values` becomes a question.",
+      "items": {
+        "type": "object",
+        "required": [
+          "tool",
+          "field"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "tool": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+            "description": "<server>.<tool>, as in tools.json"
+          },
+          "field": {
+            "type": "string",
+            "minLength": 1
+          },
+          "values": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Each value and its meaning in the user's words, null / empty / false included."
+          }
+        }
+      }
+    },
     "tables": {
       "type": "array",
       "items": {

@@ -62,7 +62,7 @@ VERSION = {"ams_ticket_fields_plan": "1.6.0",  # #3166 R-14 (1.5.0: #2993 R-13)
            # #3157: 1.6.0 - image_link_only reads every human comment after the bot's last one
            "ams_ticket_required_check": "1.6.0",
            "ams_use_case_detect": "1.2.0",  # #3082: memo on extract_fields
-           "ams_requester_ask_text": "1.2.0",  # #2938: + the no-new-information re-ask rule (1.1.0 kept)
+           "ams_requester_ask_text": "1.3.0",  # #3230: re-ask once per person comment, ledger by UTC time (1.2.0 / 1.1.0 kept)
            # #2375 (AD-12): + optional mode / evidence_file_pattern
            "ams_requester_version": "1.1.0"}
 #: #2375 AD-12: the one definition whose usage parameters choose the version RULE (mode,
@@ -77,6 +77,7 @@ KEPT = {("ams_ticket_fields_plan", "1.1.0"), ("ams_ticket_fields_plan", "1.2.0")
         ("ams_use_case_route", "1.2.2"), ("ams_use_case_route", "1.3.0"), ("ams_use_case_route", "1.4.0"),
         ("ams_requester_ask_text", "1.0.0"),
         ("ams_requester_ask_text", "1.1.0"),  # #2938: W1-01 moved to 1.2.0; kept (test_ams_2703 reads it)
+        ("ams_requester_ask_text", "1.2.0"),  # #3230: W1-01 moved to 1.3.0; kept for the comparison (test_ams_3230)
         # #2613: W2, its fragments and the intake block still pin these (W1-01 1.87.0 moved, T-5)
         ("ams_ticket_required_check", "1.2.0"), ("ams_use_case_detect", "1.0.0"),
         ("ams_ticket_required_check", "1.3.0"),
