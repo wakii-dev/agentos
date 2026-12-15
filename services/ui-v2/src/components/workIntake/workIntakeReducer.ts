@@ -25,7 +25,7 @@ import type {
   WorkIntakeDetail, WorkIntakeDuplicateAck, WorkIntakeSixClear, WorkIntakeSixClearFieldId, WorkIntakeStatus,
   WorkIntakeStory, WorkIntakeStoryBody, WorkIntakeStoryStep, WorkIntakeStoryWireStep, WorkIntakeWorkplaceMode,
 } from "@/lib/workIntakeTypes";
-import { openOption } from "@/components/workIntake/workIntakeModel";
+import { openOption, SENDABLE } from "@/components/workIntake/workIntakeModel";
 
 export type DraftPart = "story" | "answers" | "sixClear";
 
@@ -205,11 +205,16 @@ function fromIntake(intake: WorkIntake): Partial<WorkIntakeDraftState> {
   return { intakeId: intake.intake_id, revision: intake.revision, status: intake.status };
 }
 
-/** Bản trống giữ chế độ + phiếu (CLEAR / LOAD_EXAMPLE / SET_MODE): xoá câu trả lời, ghi chú tệp, ô sửa tay (P:450). */
+/**
+ * Bản trống giữ chế độ + phiếu (CLEAR / LOAD_EXAMPLE / SET_MODE): xoá câu trả lời, ghi chú tệp, ô sửa tay (P:450).
+ * Chỉ đánh dấu answers / sixClear "chưa lưu" khi server đang giữ phần đó (`SENDABLE`); ngoài tập đó server không có
+ * gì để xoá và cửa lưu trả 409 (#3237).
+ */
 function resetBody(state: WorkIntakeDraftState): Partial<WorkIntakeDraftState> {
+  const held = state.status !== null && SENDABLE.includes(state.status) ? 1 : 0;
   return {
     answers: {}, missingFiles: {}, sixClearEdits: {},
-    edits: { story: state.edits.story, answers: state.edits.answers + 1, sixClear: state.edits.sixClear + 1 },
+    edits: { story: state.edits.story, answers: state.edits.answers + held, sixClear: state.edits.sixClear + held },
   };
 }
 
@@ -217,6 +222,8 @@ export function workIntakeReducer(state: WorkIntakeDraftState, action: WorkIntak
   switch (action.type) {
     case "HYDRATE": {
       const { detail } = action;
+      // Bản đọc CŨ hơn revision đang giữ (đọc chạy song song với một lần lưu đã xong) không được ghi đè (#3237).
+      if (state.intakeId === detail.intake.intake_id && state.revision !== null && detail.intake.revision < state.revision) return state;
       const keepStory = isDirty(state, "story");
       const keepAnswers = isDirty(state, "answers");
       const keepSix = isDirty(state, "sixClear");

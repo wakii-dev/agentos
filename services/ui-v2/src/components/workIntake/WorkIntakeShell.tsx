@@ -10,7 +10,7 @@
  * Trạng thái Portal (Spinner / ErrorNote / NoPermission / NotFoundPage) render NGOÀI `.wi-root`: khối trả
  * nền của work-intake.css tắt margin/padding/border của utility Tailwind bên trong gốc (hệ quả của ADR-0114).
  */
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import "@/styles/work-intake.css";
 import { ErrorNote, Spinner } from "@/components/ui";
@@ -94,11 +94,13 @@ function Frame({ view, status, intakeId, children }: { view: WorkIntakeView; sta
   );
 }
 
-function DraftView({ view, intakeId }: { view: Exclude<WorkIntakeView, "home">; intakeId: string | null }) {
+function DraftView({ view, intakeId, onCreated }: {
+  view: Exclude<WorkIntakeView, "home">; intakeId: string | null; onCreated: (id: string) => void;
+}) {
   const navigate = useNavigate();
   const draft: WorkIntakeDraft = useWorkIntakeDraft({
     intakeId,
-    onCreated: (id) => navigate(workIntakePath(view, id), { replace: true }),
+    onCreated: (id) => { onCreated(id); navigate(workIntakePath(view, id), { replace: true }); },
   });
   const { state, loading, loadError } = draft;
   const id = intakeId ?? state.intakeId;
@@ -134,5 +136,22 @@ export function WorkIntakeShell({ view, intakeId = null }: { view: WorkIntakeVie
       </Frame>
     );
   }
-  return <DraftView key={intakeId ?? "new"} view={view} intakeId={intakeId} />;
+  return <DraftSession view={view} intakeId={intakeId} />;
+}
+
+/**
+ * Một phiên sửa = một bản `DraftView` (một reducer). Đổi sang phiếu KHÁC ⇒ phiên mới (dựng lại). Riêng `/new` → `/:id`
+ * do chính phiên này tạo phiếu (`onCreated`) vẫn là phiên cũ: dựng lại ở đó bỏ mất lời kể chưa lưu và nạp lại bản
+ * đọc cũ của phiếu vừa tạo (#3237).
+ */
+function DraftSession({ view, intakeId }: { view: Exclude<WorkIntakeView, "home">; intakeId: string | null }) {
+  const [session, setSession] = useState({ gen: 0, intakeId, created: null as string | null });
+  if (session.intakeId !== intakeId) {
+    const adopted = session.intakeId === null && intakeId !== null && intakeId === session.created;
+    setSession({ gen: adopted ? session.gen : session.gen + 1, intakeId, created: null });
+  }
+  return (
+    <DraftView key={session.gen} view={view} intakeId={intakeId}
+      onCreated={(id) => setSession((s) => ({ ...s, created: id }))} />
+  );
 }

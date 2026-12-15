@@ -185,6 +185,12 @@ export const SUBMITTER_EDITABLE: readonly WorkIntakeStatus[] = ["draft", "asking
  */
 export const PRE_SUBMIT: readonly WorkIntakeStatus[] = ["draft", "asking"];
 
+/**
+ * Trạng thái server nhận câu trả lời hỏi lại + ô sửa 6 RÕ (BE `lifecycle.SENDABLE`): ngoài tập này server chưa giữ
+ * phần đó nên phía khách không có gì để lưu (`draft` ⇒ PUT /answers trả 409, #3237).
+ */
+export const SENDABLE: readonly WorkIntakeStatus[] = ["asking", "need_info"];
+
 /** Phiếu chưa gửi lần nào: phiếu mới chưa có trên server (`null`) hoặc trạng thái trong `PRE_SUBMIT`. */
 export const isPreSubmit = (status: WorkIntakeStatus | null): boolean => status === null || PRE_SUBMIT.includes(status);
 
