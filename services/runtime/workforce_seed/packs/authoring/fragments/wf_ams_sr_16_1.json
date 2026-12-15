@@ -2,11 +2,12 @@
   "_comment": [
     "SR-16.1 «Cập nhật Account tiêm chủng quốc gia» (shop mới), Long Châu / VADS (spec ams-sr-16-1, #3012): use case là Bước 4 của quy trình chuẩn (Bước 1-3, 5, 7-9 là các workflow W1 dùng chung). Hand-written workflow, cùng khuôn wf_ams_sr_14_1 (#2731): file này là nguồn (include_workflows của overlay W5), thay bản sinh tự động 1.2.7 (rsa-vaccine get_shop theo địa chỉ + account, comment riêng, bàn giao thẳng W1-04).",
     "2.0.0: đọc ticket bằng jira-requester-read (runner_pat mặc định của server, không override — #2773). Cổng Bước 4 = ams_required_fields SR-16.1 (năm dòng: mã shop, tên shop, account shop, password theo NHÃN, ảnh QR OTP). Bước 4.1 = DSMS dsms-shop-read.findDsmsShop bằng SSO của Monitor (item_actor_sso, như SR-05.1), lấy dòng có code BẰNG ĐÚNG mã shop, so name sau khi bỏ khác biệt hoa / thường và khoảng trắng. Một bàn giao WF-W1-02 (matched ⇒ PL Vaccine + Epic VADS-3400 + đội rsa_vaccine; shop_not_found / name_mismatch ⇒ reply_only với câu cố định, không giá trị DSMS). Không ghi hệ thống nào, không bước LLM, không duyệt riêng.",
-    "2.2.0 (#3141, B 2026-12-10/11, nối #3012): sau findDsmsShop gọi thêm dsms-shop-read.getDsmsShop (SSO Monitor, chỉ khi kết luận là matched); shopFeatures có DTLD (điểm tiêm lưu động) ⇒ kết luận mobile_shop, KHÔNG bàn giao, dừng cho người xem, lý do «thuộc SR-16.2». Không chặn theo ngày mở shop, không đọc accDQG / pwDQG (ngoài phạm vi chỉ đọc). Đọc getDsmsShop lỗi ⇒ read_failed (không kết luận được shop có phải lưu động hay không)."
+    "2.2.0 (#3141, B 2026-12-10/11, nối #3012): sau findDsmsShop gọi thêm dsms-shop-read.getDsmsShop (SSO Monitor, chỉ khi kết luận là matched); shopFeatures có DTLD (điểm tiêm lưu động) ⇒ kết luận mobile_shop, KHÔNG bàn giao, dừng cho người xem, lý do «thuộc SR-16.2». Không chặn theo ngày mở shop, không đọc accDQG / pwDQG (ngoài phạm vi chỉ đọc). Đọc getDsmsShop lỗi ⇒ read_failed (không kết luận được shop có phải lưu động hay không).",
+    "2.3.0 (#3186, B 2026-12-15, khuôn SR-09.1 3.7.0 / SR-18.1 req_comments): s00b_ticket_facts đọc mã shop + tên shop theo thứ tự comment của requester (mới nhất trước, tối đa 8, bỏ comment AgentOS theo sổ #2403 qua excluded_indexes của s00l_comment_history) → mô tả → tiêu đề; mã và tên lấy CÙNG một nguồn (nguồn đầu tiên có đủ cả hai), không ghép chéo. Không cột dẫn xuất nào giữ nguyên văn comment / mô tả (password nằm trong đó)."
   ],
   "workflow": {
     "id": "wf_ams_sr_16_1",
-    "version": "2.2.0",
+    "version": "2.3.0",
     "status": "published",
     "domain": "ams",
     "name": "SR-16.1 - Cập nhật Account tiêm chủng quốc gia",
@@ -685,12 +686,16 @@
           "title": "Bước 4: mã shop và tên shop trên ticket (ô 1–2 của dòng bảng có mã 58xxx, hoặc nhãn), Monitor; password và mã QR OTP chỉ kiểm có / không ở cổng ams_required_fields, giá trị không vào cột nào; danh sách tra một dòng chỉ khi đủ dữ liệu và có Monitor",
           "depends_on": [
             "s00a_jira_get_issue",
-            "s00r_required"
+            "s00r_required",
+            "s00l_comment_history"
           ],
           "inputs": {
             "rows": [
               {
+                "comments": "${s00a_jira_get_issue.comments?}",
                 "description": "${s00a_jira_get_issue.description?}",
+                "excluded_indexes": "${s00l_comment_history.rows_derived.0._excluded_indexes?}",
+                "summary": "${s00a_jira_get_issue.summary?}",
                 "gate_complete": "${s00r_required.rows_derived.0.complete}",
                 "gate_missing": "${s00r_required.rows_derived.0.missing_text}",
                 "monitor_email_raw": "${s00a_jira_get_issue.monitor_email?}",
@@ -702,28 +707,24 @@
             "column_formats": {},
             "derivations": [
               {
-                "as": "row_code",
-                "expr": "regex_extract(cell_text(col['description'])[:10000], '(?m)^[ \\\\t]*\\\\|[ \\\\t]*(58[0-9]{3})[ \\\\t]*\\\\|([^|\\\\n]*)\\\\|', 1)"
+                "as": "src_codes",
+                "expr": "[regex_extract(t, '(?m)^[ \\\\t]*\\\\|[ \\\\t]*(58[0-9]{3})[ \\\\t]*\\\\|([^|\\\\n]*)\\\\|', 1) or regex_extract(fold_text(t), '\\\\bshop\\\\b[^a-z0-9\\\\n]{0,12}(58[0-9]{3})\\\\b', 1) for t in [cell_text(h[1])[:10000] for h in sorted([[cell_text(map_value('created', c, '')), cell_text(map_value('body', c, ''))] for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], reverse=True)][:8] + [cell_text(col['description'])[:10000], cell_text(col['summary'])[:10000]]]"
               },
               {
-                "as": "row_name",
-                "expr": "regex_extract(cell_text(col['description'])[:10000], '(?m)^[ \\\\t]*\\\\|[ \\\\t]*(58[0-9]{3})[ \\\\t]*\\\\|([^|\\\\n]*)\\\\|', 2)"
+                "as": "src_names",
+                "expr": "[join_text(split_text(cell_text(regex_extract(t, '(?m)^[ \\\\t]*\\\\|[ \\\\t]*(58[0-9]{3})[ \\\\t]*\\\\|([^|\\\\n]*)\\\\|', 2) if regex_extract(t, '(?m)^[ \\\\t]*\\\\|[ \\\\t]*(58[0-9]{3})[ \\\\t]*\\\\|([^|\\\\n]*)\\\\|', 1) else regex_extract(t, '(?i)\\\\bt[êe]n[ \\\\t]*(?:shop|c[ửu]a[ \\\\t]*h[àa]ng)[ \\\\t]*[:=-][ \\\\t]*([^|\\\\n]*[^|\\\\s])', 1)), ' '), ' ') for t in [cell_text(h[1])[:10000] for h in sorted([[cell_text(map_value('created', c, '')), cell_text(map_value('body', c, ''))] for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], reverse=True)][:8] + [cell_text(col['description'])[:10000], cell_text(col['summary'])[:10000]]]"
               },
               {
-                "as": "label_code",
-                "expr": "regex_extract(fold_text(cell_text(col['description'])[:10000]), '\\\\bshop\\\\b[^a-z0-9\\\\n]{0,12}(58[0-9]{3})\\\\b', 1)"
-              },
-              {
-                "as": "label_name",
-                "expr": "regex_extract(cell_text(col['description'])[:10000], '(?i)\\\\bt[êe]n[ \\\\t]*(?:shop|c[ửu]a[ \\\\t]*h[àa]ng)[ \\\\t]*[:=-][ \\\\t]*([^|\\\\n]*[^|\\\\s])', 1)"
+                "as": "src_pick",
+                "expr": "[i for i, c in enumerate(col['src_codes']) if c and col['src_names'][i]]"
               },
               {
                 "as": "shop_code",
-                "expr": "col['row_code'] or col['label_code']"
+                "expr": "col['src_codes'][col['src_pick'][0]] if col['src_pick'] else ''"
               },
               {
                 "as": "shop_name",
-                "expr": "join_text(split_text(cell_text(col['row_name'] if col['row_code'] else col['label_name']), ' '), ' ')"
+                "expr": "col['src_names'][col['src_pick'][0]] if col['src_pick'] else ''"
               },
               {
                 "as": "monitor_email",
