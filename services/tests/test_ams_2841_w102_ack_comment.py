@@ -162,7 +162,7 @@ def test_only_the_fields_handoff_carries_the_ack_comment_to_w1_02():
 
 
 def test_the_versions():
-    assert (_wf("wf_ams_w1_01")["version"], _wf("wf_ams_w1_02")["version"]) == ("1.149.1", "2.0.1")
+    assert (_wf("wf_ams_w1_01")["version"], _wf("wf_ams_w1_02")["version"]) == ("1.150.1", "2.0.1")
     overlay = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
     assert overlay["workflows"]["wf_ams_w1_02"]["version"] == "2.0.1"
     for doc in (_pack(), overlay):

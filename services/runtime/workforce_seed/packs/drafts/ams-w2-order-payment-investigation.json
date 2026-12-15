@@ -3339,6 +3339,7 @@
           }
         ],
         "mcp_server_strategies": {
+          "jira-files": "skill_owner_secret",
           "lc-payment-read": "item_actor_sso",
           "lc-rsa-order-read": "item_actor_sso"
         },
@@ -3490,6 +3491,86 @@
             "depends_on": [
               "s02b_check"
             ],
+            "id": "s02c_jira_get_attachment",
+            "params": {
+              "attachment_id": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_files_jira_get_attachment",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#4.2",
+            "title": "Tải ảnh của ticket để đọc giao dịch của khách (PNG/JPEG ≤ 3 MB, tối đa 5 ảnh; chỉ khi đơn khớp và isPayment = false)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02c_jira_get_attachment"
+            ],
+            "id": "s02d_image_ocr",
+            "params": {},
+            "skill_ref": {
+              "skill_id": "document_text_extract",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#4.2",
+            "title": "Đọc chữ trong từng ảnh (OCR, tier vision tự host)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02d_image_ocr"
+            ],
+            "id": "s02e_image_text",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#4.2",
+            "title": "Chữ đọc được của từng ảnh, gắn tên tệp",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02e_image_text"
+            ],
+            "id": "s02f_image_fields",
+            "params": {
+              "fields": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "document_image_extract",
+              "version": "1.2.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#4.2",
+            "title": "Đọc từng ảnh trên chính ảnh (vision tự host), đối chiếu chữ OCR của cùng ảnh: loại màn, số tiền, thời gian, mã giao dịch, người nhận",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02f_image_fields"
+            ],
+            "id": "s02g_image_match",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#4.2",
+            "title": "Đối chiếu ảnh giao dịch với đơn (luật khớp ở một chỗ: thành công, số tiền ≥ số phải trả, người nhận Long Châu, giờ giao dịch trong 24 giờ kể từ giờ tạo đơn)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02g_image_match"
+            ],
             "id": "s03a_detect",
             "params": {
               "rules": "TODO_AUTHOR"
@@ -3516,7 +3597,7 @@
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-14.1#5",
-            "title": "Tra PL + đội + label theo kết luận (bảng ams_w2_conclusions)",
+            "title": "Tra PL + đội + label theo kết luận (bảng ams_inc_14_1_conclusions)",
             "type": "ai_generated"
           },
           {

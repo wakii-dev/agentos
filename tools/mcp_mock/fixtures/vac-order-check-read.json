@@ -2638,6 +2638,82 @@
               "totalBill": 1850000
             }
           ]
+        },
+        "58002999990000000000238": {
+          "orderCode": "58002999990000000000238",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "8",
+          "orderChanel": "14",
+          "shopCode": "58002",
+          "shopName": "VX HCM 224A Lê Văn Lương, P. Tân Hưng",
+          "isCompleted": true,
+          "createdDate": "2026-11-28T07:17:02.234Z",
+          "createdBy": "42118",
+          "modifiedDate": "2026-11-28T07:21:03.446Z",
+          "modifiedBy": "42118",
+          "commitTime": "2026-11-28T07:20:30.000Z",
+          "orderCompletedDate": "2026-11-28T07:21:03.446Z",
+          "reasonCancel": null,
+          "totalBill": 1850000,
+          "totalDiscount": 0,
+          "total": 1850000,
+          "isHasInvoice": true,
+          "einvoices": [],
+          "employees": [
+            {
+              "employeeCode": "42118",
+              "step": 1,
+              "createdDate": "2026-11-28T14:17:02.100000",
+              "modifiedDate": "2026-11-28T14:17:02.100001",
+              "orderCancelChannel": null
+            },
+            {
+              "employeeCode": "42118",
+              "step": 2,
+              "createdDate": "2026-11-28T07:21:01.22",
+              "modifiedDate": "2026-11-28T07:21:01.22",
+              "orderCancelChannel": 5
+            },
+            {
+              "employeeCode": "52572",
+              "step": 99,
+              "createdDate": "2026-11-28T14:30:00.000000",
+              "modifiedDate": "2026-11-28T14:30:00.000000",
+              "orderCancelChannel": null
+            }
+          ],
+          "paymentMethods": [
+            {
+              "type": 1,
+              "paymentMethod": "Tiền mặt",
+              "amount": 1850000,
+              "dateOfPayment": "2026-11-28T07:19:15.933Z",
+              "employeeCode": "42118"
+            },
+            {
+              "type": 2,
+              "paymentMethod": "Tiền mặt",
+              "amount": 100000,
+              "dateOfPayment": "2026-11-28T07:25:00.000Z",
+              "employeeCode": "52572"
+            }
+          ],
+          "promotions": [],
+          "promotionGroup": [],
+          "lines": [
+            {
+              "itemCode": "00040035",
+              "itemName": "Dịch vụ tiêm chủng Vắc-xin",
+              "quantity": 1,
+              "price": 1850000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "total": 1850000,
+              "totalBill": 1850000
+            }
+          ]
         }
       },
       "annotations": {

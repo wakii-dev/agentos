@@ -79,7 +79,7 @@ def _names(node):
 def test_the_pack_appends_the_assignment_read_last_at_1_12_0():
     pack = load_pack(PACK_ID)
     keys = [(e["skill_id"], e["version"]) for e in pack["skills"]]
-    assert pack["pack_version"] == "1.15.0" and keys[-4] == (SID, "1.0.0") and len(set(keys)) == len(keys)
+    assert pack["pack_version"] == "1.16.0" and keys[-5] == (SID, "1.0.0") and len(set(keys)) == len(keys)
 
 
 def test_the_definition_is_one_aegis_read_with_an_optional_page():

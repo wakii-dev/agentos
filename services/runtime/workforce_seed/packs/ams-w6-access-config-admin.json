@@ -1,7 +1,7 @@
 {
   "_comment": [
     "SR-10.1 2.3.1 (spec ams-sr-12-1-aegis, finish sửa được trên ci): đầu vào handoff shop_value của W1-01 dispatch đứng đúng vị trí widen_contracts (finished cross-pack bằng shipped từng byte — test_sr10_scoped_finish xanh lại).",
-    "SR-12.1 «NCC chưa thấy được PO do chưa được phân quyền nhãn» 2.0.3 (spec ams-sr-12-1-aegis, nháp 3): hand-written fragment — tra PO trên MRP + Outside qua aegis ict-po-status-read và tên Loại trên PIM (ict-pim-category-read) bằng phiên SSO của Monitor (for_each actor_from; chỉ đọc, không ghi); ticket đọc bằng jira-requester-read (skill_owner_secret), tệp csv/ảnh OCR chỉ trích mã PO; bảng luật 19 check_id → đúng một handoff WF-W1-02 (PL Data / ICT5) hoặc WF-W1-04 keep_status; không email / PII trong output; bảng mới ams_w6_po_type + ams_w6_conclusions 1.0.0.",
+    "SR-12.1 «NCC chưa thấy được PO do chưa được phân quyền nhãn» 2.0.4 (spec ams-sr-12-1-aegis, nháp 4: skill params snake_case): hand-written fragment — tra PO trên MRP + Outside qua aegis ict-po-status-read và tên Loại trên PIM (ict-pim-category-read) bằng phiên SSO của Monitor (for_each actor_from; chỉ đọc, không ghi); ticket đọc bằng jira-requester-read (skill_owner_secret), tệp csv/ảnh OCR chỉ trích mã PO; bảng luật 19 check_id → đúng một handoff WF-W1-02 (PL Data / ICT5) hoặc WF-W1-04 keep_status; không email / PII trong output; bảng mới ams_w6_po_type + ams_w6_conclusions 1.0.0.",
     "#3179 (2026-12-14, spec ams-sr-data-export R-39, AD-59, owner chọn A «SOT»): wf_ams_sr_09_1 3.8.0, pack 1.4.0 — block ams_confirm_evidence đổi y hệt block W7: ib_facts.ams_accounts chỉ còn Monitor của ticket (AMS khác Monitor được tính là người xác nhận, vẫn qua tra chức danh như mọi người), said bỏ comment hệ thống theo kind system-line của bảng W7 ams_data_export_words (input words mới của ib_facts). Không đổi bước nào khác.",
     "#3167 (2026-12-14, spec ams-sr-09-1 R-2, R-5, RW-2; khuôn SR-18.1): wf_ams_sr_09_1 3.7.0 — (1) comment nguồn = mọi comment của ticket trừ comment AgentOS theo sổ #2403 (bước s00r_agent_comments + s00l_comment_history, excluded_indexes, như SR-18.1 req_comments) và trừ ghi chú 5.1 của chính quy trình, xếp mới nhất trước; bỏ danh sách câu `bot` và bỏ lọc theo tên reporter. (2) câu «mã (Inside / NV) đúng (là) X» (như SR-18.1 new_codes) ⇒ X là mã của nguồn đó; inside_code = mã đầu của nguồn thắng (bỏ luật «đúng một mã»). Ví dụ TADS-68920: mô tả mã A không có trên IAM, comment «Mã Inside đúng: B» ⇒ tra B. (3) D — Tài liệu phân quyền ở 5.1: hệ thống có doc_link riêng giữ link riêng, còn lại dùng link chung của sheet Masterdata Owner r24 (một chỗ: doc_link_default của s00b). (4) E — hệ thống ngoài bảng owner: người được AMS / Monitor tag [~X] là người confirm hợp lệ, chỉ qua comment của X sau lần tag đầu (bước s02t_tag_opinion, cùng ams_reply_opinion); trạng thái mới `tagged` của s02a_confirm. Hệ thống trong bảng giữ luật PIC. W1-01 1.149.0 / ams_required_fields 1.52.0: dòng chức danh của SR-09.1 nhận mã hoặc tên chức danh (B).",
     "#3167 (2026-12-14, spec ams-sr-09-1 R-2): wf_ams_sr_09_1 3.7.0 — TODO",
@@ -8089,7 +8089,7 @@
     },
     {
       "id": "wf_ams_sr_12_1",
-      "version": "2.0.3",
+      "version": "2.0.4",
       "status": "published",
       "domain": "ams",
       "name": "SR-12.1 - NCC chưa thấy được PO do chưa được phân quyền nhãn",
@@ -9221,7 +9221,7 @@
             "title": "Tra PO trên MRP qua aegis ict-po-status-read (phiên SSO của Monitor): trạng thái, NCC, ngành/loại/nhãn SKU, hạn Outside, chuyển POS — mỗi mã PO một lời gọi",
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#3.1",
             "skill_ref": {
-              "skill_id": "mcp_ict_po_status_read_get_mrp_po_status",
+              "skill_id": "mcp_ict_po_status_read_get_mrp_po_status_v2",
               "version": "1.0.0"
             },
             "depends_on": [
@@ -9236,7 +9236,7 @@
             },
             "guard": "s02d_po_codes.rows_derived.0.lookup == 1",
             "params": {
-              "poCode": "${po.po_code}"
+              "po_code": "${po.po_code}"
             }
           },
           {
@@ -9323,7 +9323,7 @@
             "title": "Tra Outside qua aegis ict-po-status-read (phiên SSO của Monitor): tài khoản NCC active, nhóm quyền Ngành–Loại–Nhãn, PO đã đẩy + submit + hiển thị — supplierCode lấy từ MRP",
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#4.1",
             "skill_ref": {
-              "skill_id": "mcp_ict_po_status_read_get_outside_po_status",
+              "skill_id": "mcp_ict_po_status_read_get_outside_po_status_v2",
               "version": "1.0.0"
             },
             "depends_on": [
@@ -9338,8 +9338,8 @@
             },
             "guard": "(s03b_mrp_facts.rows_derived.0.outside_count or 0) > 0",
             "params": {
-              "poCode": "${po.po_code}",
-              "supplierCode": "${po.supplier_code}"
+              "po_code": "${po.po_code}",
+              "supplier_code": "${po.supplier_code}"
             }
           },
           {

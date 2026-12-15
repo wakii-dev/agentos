@@ -62,8 +62,11 @@ def mock():
     return pkg
 
 
-def _entry() -> dict:
-    (entry,) = [e for e in load_pack(PACK_ID)["skills"] if e["skill_id"] == SKILL_ID]
+def _entry(version: str = "1.0.0") -> dict:
+    # One entry per version; 1.0.0 is the hard read every earlier workflow pins
+    # Mỗi phiên bản một mục; 1.0.0 là bản đọc cứng các workflow cũ ghim
+    (entry,) = [e for e in load_pack(PACK_ID)["skills"]
+                if e["skill_id"] == SKILL_ID and e["version"] == version]
     return entry
 
 
@@ -233,3 +236,33 @@ def test_the_golden_invoices(mock):
         {"type": "text", "text": error["$tool_error"]}]}) == 403
     default = _invoice(mock, f"99001{2299:018d}")
     assert default["orderCode"] == f"99001{2200:018d}" and default["numBill"]
+
+
+
+def test_1_1_0_is_1_0_0_plus_the_soft_read_and_1_0_0_is_unchanged(mock):
+    """#2088 (SR-02.3 VAC): 1.1.0 is APPENDED last = 1.0.0 + op params on_tool_error degrade and one
+    mission sentence; same server, tool, I/O, credential and level, so SR-22.3 (pinned to 1.0.0) and
+    the mock contract are untouched. Red when the declaration is dropped or 1.0.0 is edited.
+    1.1.0 = 1.0.0 + đọc mềm; 1.0.0 giữ nguyên nên SR-22.3 không đổi hành vi."""
+    from services.runtime.tools.mcp_soft_read import DEGRADE, ON_ERROR_KEY
+
+    pack = load_pack(PACK_ID)
+    keys = [(e["skill_id"], e["version"]) for e in pack["skills"]]
+    assert keys[-1] == (SKILL_ID, "1.1.0") and pack["pack_version"] == "1.16.0"
+    old, new = _entry("1.0.0"), _entry("1.1.0")
+    (old_op,), (new_op,) = old["spec"]["operations"], new["spec"]["operations"]
+    assert ON_ERROR_KEY not in old_op["params"]  # the hard read stays hard / bản cứng vẫn cứng
+    assert new_op["params"] == {**old_op["params"], ON_ERROR_KEY: DEGRADE}
+    assert new["spec"]["mission"].startswith(old["spec"]["mission"]) and "Đọc mềm" in new["spec"]["mission"]
+    assert new_op["description"].startswith(old_op["description"])
+
+    def strip(e):
+        e = copy.deepcopy(e)
+        e["version"] = "-"
+        e["spec"]["mission"] = "-"
+        e["spec"]["operations"][0]["description"] = "-"
+        e["spec"]["operations"][0]["params"].pop(ON_ERROR_KEY, None)
+        return e
+
+    assert strip(new) == strip(old)
+    assert trial(mock, new)

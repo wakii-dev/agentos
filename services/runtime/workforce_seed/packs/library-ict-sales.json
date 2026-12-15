@@ -1,8 +1,9 @@
 {
   "pack_id": "library-ict-sales",
-  "pack_version": "1.15.0",
+  "pack_version": "1.16.0",
   "schema": 2,
   "_comment": [
+    "1.16.0 (#2459, spec ams-sr-12-1-aegis, R-20): contract move on the two po-status reads = NEW skill_ids mcp_ict_po_status_read_get_mrp_po_status_v2 + mcp_ict_po_status_read_get_outside_po_status_v2 @1.0.0; the camelCase-param ids REMOVED (skill params must match ^[a-z][a-z0-9_]*$ — poCode/supplierCode → po_code/supplier_code; aegis tool args stay camelCase). Only wf_ams_sr_12_1 calls them.",
     "1.15.0 (#2459, spec ams-sr-12-1-aegis D.0.4): two one-tool reads APPENDED — mcp_ict_po_status_read_get_mrp_po_status@1.0.0 + mcp_ict_po_status_read_get_outside_po_status@1.0.0 (tools getMrpPoStatus / getOutsidePoStatus on server ict-po-status-read, aegis !541; select drops data.id and accounts[].email — PII). Read L0, credential lc-sso.",
     "1.13.0 (#3151, spec ams-inc-09-1-aegis; aegis !538 / aegis#558, R-20): NEW definition mcp_ict_warranty_read_get_warranty_transactions_by_order_code @1.0.0 ADDED (a contract move is a new id) and the superseded ..._order_codes @1.1.0 REMOVED from this pack (the tool no longer accepts its orderCodes arg, so its contract trial could only fail; no workflow pins it) — the tool arg orderCodes (array of 1) becomes orderCode (ONE string, ^[0-9]{20,25}$ checked at the arg by aegis; aegis wraps [code] for the upstream), like ict-return-read. Input order_codes (array) → order_code (string). Only wf_ams_inc_09_1 uses the warranty tool; every other definition untouched.",
     "1.12.0 (#3064, spec ams-inc-09-1-aegis): warranty definition 1.1.0 = soft read (on_tool_error = degrade); return definition 1.1.0 = the flat camelCase shape aegis response.select really returns. Both used by INC-09.1 only.",
@@ -1944,7 +1945,7 @@
       }
     },
     {
-      "skill_id": "mcp_ict_po_status_read_get_mrp_po_status",
+      "skill_id": "mcp_ict_po_status_read_get_mrp_po_status_v2",
       "version": "1.0.0",
       "status": "published",
       "mcp_server": "ict-po-status-read",
@@ -1955,19 +1956,19 @@
       "delegation_level": "L0",
       "parameters": [
         {
-          "name": "poCode",
+          "name": "po_code",
           "description": "Mã PO tổng (PO<12 số>_<số>) hoặc Id POMRP số",
           "required": true
         }
       ],
       "spec": {
-        "skill_id": "mcp_ict_po_status_read_get_mrp_po_status",
+        "skill_id": "mcp_ict_po_status_read_get_mrp_po_status_v2",
         "name": "Tra trạng thái một PO trên MRP FPT Shop (aegis)",
         "skill_type": "fetch",
         "mission": "Tra một PO trên MRP FPT Shop theo mã PO tổng hoặc Id POMRP: code (SUCCESS / PO_NOT_FOUND / SYSTEM_ERROR), poTong, mỗi poMrps[] gồm supplierCode, poType, status, approvedAt, outside{required,confirmDeadline}, posPomsTransfer.code và items[] (sku, name, Ngành–Loại–Nhãn theo code). items có thể rất nhiều dòng. Chỉ đọc. Qua aegis (ict-po-status-read).",
         "inputs": [
           {
-            "name": "poCode",
+            "name": "po_code",
             "type": "string",
             "required": true,
             "description": "Mã PO tổng (PO<12 số>_<số>) hoặc Id POMRP số"
@@ -1998,7 +1999,7 @@
               "tool": "getMrpPoStatus",
               "idempotency": "none",
               "arguments": {
-                "poCode": "${poCode}"
+                "poCode": "${po_code}"
               }
             }
           }
@@ -2011,7 +2012,7 @@
       }
     },
     {
-      "skill_id": "mcp_ict_po_status_read_get_outside_po_status",
+      "skill_id": "mcp_ict_po_status_read_get_outside_po_status_v2",
       "version": "1.0.0",
       "status": "published",
       "mcp_server": "ict-po-status-read",
@@ -2022,30 +2023,30 @@
       "delegation_level": "L0",
       "parameters": [
         {
-          "name": "poCode",
+          "name": "po_code",
           "description": "Mã PO tổng / Id POMRP (cùng khoá tra với MRP)",
           "required": true
         },
         {
-          "name": "supplierCode",
+          "name": "supplier_code",
           "description": "Mã nhà cung cấp trên PO (data.poMrps[].supplierCode của MRP)",
           "required": true
         }
       ],
       "spec": {
-        "skill_id": "mcp_ict_po_status_read_get_outside_po_status",
+        "skill_id": "mcp_ict_po_status_read_get_outside_po_status_v2",
         "name": "Tra trạng thái một PO trên Outside FPT Shop (aegis)",
         "skill_type": "fetch",
         "mission": "Tra một PO trên Outside FPT Shop theo mã PO + mã NCC (supplierCode lấy từ kết quả MRP): code (SUCCESS / PO_NOT_FOUND / NCC_NOT_FOUND / SYSTEM_ERROR), supplierFound, poMrps[] (đã đẩy, supplierSubmitted, confirmDeadline, skus), accounts[] của NCC (active, poVisibility theo PO, permissions theo tuple Ngành–Loại–Nhãn — không email). Chỉ đọc. Qua aegis (ict-po-status-read).",
         "inputs": [
           {
-            "name": "poCode",
+            "name": "po_code",
             "type": "string",
             "required": true,
             "description": "Mã PO tổng / Id POMRP (cùng khoá tra với MRP)"
           },
           {
-            "name": "supplierCode",
+            "name": "supplier_code",
             "type": "string",
             "required": true,
             "description": "Mã nhà cung cấp trên PO (data.poMrps[].supplierCode của MRP)"
@@ -2076,8 +2077,8 @@
               "tool": "getOutsidePoStatus",
               "idempotency": "none",
               "arguments": {
-                "poCode": "${poCode}",
-                "supplierCode": "${supplierCode}"
+                "poCode": "${po_code}",
+                "supplierCode": "${supplier_code}"
               }
             }
           }

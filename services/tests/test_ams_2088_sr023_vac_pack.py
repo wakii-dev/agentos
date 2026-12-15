@@ -1,8 +1,9 @@
-"""#2088 SR-02.3 VAC (VADS): the e-invoice check of a vaccine order, wf_ams_sr_02_3_vac 1.0.0.
+"""#2088 SR-02.3 VAC (VADS): the e-invoice check of a vaccine order, wf_ams_sr_02_3_vac 1.2.0.
 
 Kiểm tra xuất hoá đơn điện tử đơn tiêm chủng: đọc đơn (vac-order-check-read) rồi hoá đơn của cùng mã
 (lc-rsa-order-invoice-read) bằng SSO Monitor. Chính thức / nháp / chưa có ⇒ W1-02 PL Vaccine, comment theo câu
-mẫu AMS + ảnh; không thấy đơn ⇒ W1-04 câu mẫu 4; đọc hoá đơn lỗi (kể cả 404) / không xác định ⇒ dừng trung tính.
+mẫu AMS + ảnh; không thấy đơn ⇒ W1-04 câu mẫu 4; hệ thống không trả hoá đơn (404 = chưa có HĐ, 500, …; đọc mềm
+1.1.0) ⇒ W1-02 nhờ team kiểm hoá đơn trên RSA, không ảnh; lỗi đăng nhập / không xác định ⇒ dừng trung tính.
 
 Red when reverted: each mutant below breaks exactly the golden cases of its rule.
 """
@@ -67,7 +68,7 @@ def _mutant(step_id, as_, old, new):
 
 def test_the_finished_workflow_is_the_fragment_scoped_to_long_chau():
     pack = _load(W2)
-    assert _wf(pack) == _load(FRAGMENT)["workflow"] and _wf(pack)["version"] == "1.1.0"
+    assert _wf(pack) == _load(FRAGMENT)["workflow"] and _wf(pack)["version"] == "1.2.0"
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     assert f"workflow:{WF}" in pack["intent_labels"]
     assert WF in _load(PACKS / "authoring/ams-w2-order-payment-investigation.json")["include_workflows"]
@@ -79,7 +80,8 @@ def test_both_reads_are_the_monitor_sso_and_read_only():
     assert d["mcp_server_strategies"]["lc-rsa-order-invoice-read"] == "item_actor_sso"
     s = _steps()
     assert s["s02a_get_order_invoice"]["for_each"]["actor_from"] == "${invoice.monitor_email}"
-    assert s["s02a_get_order_invoice"]["skill_ref"]["skill_id"] == "mcp_lc_rsa_order_invoice_read_get_order_invoice"
+    assert s["s02a_get_order_invoice"]["skill_ref"] == {
+        "skill_id": "mcp_lc_rsa_order_invoice_read_get_order_invoice", "version": "1.1.0"}  # the soft read / đọc mềm
     skills = {x["skill_ref"]["skill_id"] for x in s.values()}
     assert not any(re.search(r"jira_(add_comment|update|transition)", k) for k in skills)  # UC never writes Jira
 
@@ -94,19 +96,30 @@ def test_one_conclusion_hand_off_to_w102_and_one_reply_to_w104():
     assert "{assignee}" in json.dumps(s["s03d_ticket_text"], ensure_ascii=False)  # W1-02 tags the assignee
 
 
-def test_conclusion_rows_are_four_vads_rows_and_no_other_row_changed():
-    base_rows = [r for r in _table(_load(W2), "ams_w2_conclusions")["rows"] if r["use_case"] == UC]
+def test_conclusion_rows_are_five_vads_rows_and_no_other_row_changed():
+    rows = _table(_load(W2), "ams_w2_conclusions")["rows"]
+    base_rows = [r for r in rows if r["use_case"] == UC]
     assert {r["conclusion"]: (r["pl"], r["team"]) for r in base_rows} == {
         "invoice_issued": ("Vaccine", "rsa_vaccine"), "invoice_draft": ("Vaccine", "rsa_vaccine"),
-        "invoice_none": ("Vaccine", "rsa_vaccine"), "order_not_found": ("", "")}
-    assert _table(_load(W2), "ams_w2_conclusions")["version"] == "1.63.0"
+        "invoice_none": ("Vaccine", "rsa_vaccine"), "invoice_unread": ("Vaccine", "rsa_vaccine"),
+        "order_not_found": ("", "")}
+    # 1.64.0 (#2088): the unread row is invoice_none's twin, no key collides / dòng mới = bản sao invoice_none, không trùng khoá
+    unread, none = (next(r for r in base_rows if r["conclusion"] == c) for c in ("invoice_unread", "invoice_none"))
+    assert unread == {**none, "conclusion": "invoice_unread"}
+    keys = [(r["use_case"], r["project"], r["conclusion"]) for r in rows]
+    assert len(keys) == len(set(keys))
+    assert _table(_load(W2), "ams_w2_conclusions")["version"] == "1.64.0"
+    overlay = next(t for t in _load(PACKS / "authoring/ams-w2-order-payment-investigation.json")["pack"]["tables"]
+                   if t["name"] == "ams_w2_conclusions")
+    assert overlay["version"] == "1.64.0" and unread in overlay["rows"]
 
 
 def test_nothing_shown_reads_a_buyer_field_the_search_code_or_technical_words():
     text = json.dumps(_wf()["definition"]["steps"], ensure_ascii=False)
     # Only these invoice fields are read / Chỉ đọc các trường hoá đơn này (không người mua, không mã tra cứu)
     read = set(re.findall(r"s02a_get_order_invoice\.items\.0\.(\w+)", text))
-    assert read == {"invoiceDate", "form", "orderCode", "invoiceType", "numBill", "status", "symBill", "typeBill"}
+    assert read == {"invoiceDate", "form", "orderCode", "invoiceType", "numBill", "status", "symBill", "typeBill",
+                    "tool_error"}  # tool_error = the soft read's reason, never shown / lý do đọc mềm, không hiển thị
     # Every expected comment / reply of the golden is plain AMS wording / Câu comment không chữ kỹ thuật
     for row in GOLDEN.read_text("utf-8").splitlines()[1:]:
         exp = json.loads(row)["expect"]["decisions"]
@@ -120,6 +133,9 @@ def test_the_reply_and_the_transfer_sentences_are_the_ams_templates():
     td = json.dumps(_steps()["s03d_ticket_text"], ensure_ascii=False)
     assert "Nhờ {assignee} hỗ trợ yêu cầu này giúp AMS ạ." in td
     assert "Nhờ team dự án của {assignee} kiểm tra và xử lý giúp AMS case này ạ." in td
+    # 1.2.0: the invoice the system did not return ⇒ the team checks it on RSA / HĐ hệ thống không trả ⇒ team kiểm trên RSA
+    assert "Nhờ {assignee} kiểm tra hoá đơn của đơn trên RSA và hỗ trợ yêu cầu này giúp AMS ạ." in td
+    assert "Nhờ team dự án của {assignee} kiểm tra hoá đơn của đơn trên RSA và xử lý giúp AMS case này ạ." in td
     assert ("check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống. Nếu vẫn tiếp tục có nhu "
             "cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ.") in td
 
@@ -135,13 +151,15 @@ def test_the_golden_passes_strict_and_its_broken_twin_fails_on_exactly_the_verdi
 
 def test_every_verdict_has_a_golden_case():
     kinds = {json.loads(line)["kind"] for line in GOLDEN.read_text("utf-8").splitlines()[1:]}
-    assert {"invoice_issued", "invoice_draft", "invoice_none", "invoice_unread", "invoice_unclear",
+    assert {"invoice_issued", "invoice_draft", "invoice_none", "invoice_unread", "invoice_signin", "invoice_unclear",
             "order_not_found", "lookup_error", "no_monitor", "missing_info"} <= kinds
 
 
 @pytest.mark.parametrize("as_,old,new,broken", [
-    # 404 read as «no invoice» ⇒ the 404 case concludes / 404 coi như chưa có HĐ ⇒ ca 404 kết luận sai
-    ("read_ok", "cell_text(col['item_status']) == 'succeeded'", "True", {"vac_invoice_404_is_a_neutral_stop", "vac_invoice_500_is_a_neutral_stop"}),
+    # an unreturned invoice read as an answer ⇒ 404 / 500 not handed over / HĐ không trả coi như có câu trả lời
+    ("read_ok", " and cell_text(col['tool_error']) == ''", "", {"vac_invoice_404_asks_the_team_to_check_on_rsa", "vac_invoice_500_asks_the_team_to_check_on_rsa"}),
+    # sign-in refusal sent to the team / lỗi đăng nhập bị chuyển team
+    ("signin", "in ['auth', 'sso_required', 'sso_relogin']", "in []", {"vac_invoice_signin_refused_is_a_neutral_stop"}),
     # official without a number ⇒ unclear case concludes / chính thức không cần số
     ("kind", "col['type_code'] == '1' and cell_text(col['num']) != ''", "col['type_code'] == '1'", {"vac_invoice_type_1_without_number_is_not_concluded"}),
     # answer for another order accepted / nhận câu trả lời của đơn khác
@@ -153,15 +171,25 @@ def test_each_rule_is_red_when_reverted(as_, old, new, broken):
     assert broken <= set(_failing(_mutant("s02b_invoice_facts", as_, old, new)))
 
 
+def test_the_hard_read_holds_the_hand_off_of_the_invoice_the_system_did_not_return():
+    """Red when reverted to 1.0.0: the failed read is a system fault, the run's hand-off is held.
+    Quay về 1.0.0: lỗi đọc là lỗi hệ thống, bàn giao bị giữ ⇒ ca 404 / 500 đỏ."""
+    pack = _load(W2)
+    step = next(s for s in _wf(pack)["definition"]["steps"] if s["id"] == "s02a_get_order_invoice")
+    step["skill_ref"]["version"] = "1.0.0"
+    assert {"vac_invoice_404_asks_the_team_to_check_on_rsa",
+            "vac_invoice_500_asks_the_team_to_check_on_rsa"} <= set(_failing(pack))
+
+
 def test_the_incident_ticket_gets_the_incident_template():
     pack = _mutant("s03d_ticket_text", "ask_line", "(?i)incident", "(?i)nothing-matches")
-    assert "vac_invoice_official_incident_ticket" in _failing(pack)
+    assert {"vac_invoice_official_incident_ticket", "vac_invoice_404_incident_asks_the_project_team"} <= set(_failing(pack))
 
 
 def test_the_mock_fixtures_only_gained_the_sr023_codes():
     inv = _load(FIX / "lc-rsa-order-invoice-read.json")["tools"][0]
     order = _load(FIX / "vac-order-check-read.json")["tools"][0]
-    new = {f"58002999990000000000{n}" for n in range(231, 238)}
+    new = {f"58002999990000000000{n}" for n in range(231, 239)}
     assert new <= set(inv["fixture_overrides"]) and new <= set(order["fixture_overrides"])
     assert "x-agentos-absent-on" not in json.dumps(inv["output_schema"])  # the shared contract is unchanged
     for code in new:
@@ -186,4 +214,4 @@ def test_w1_routes_the_use_case_and_only_the_vads_exam_lane_takes_it():
     assert WF in st["s07c_exam_action"]["params"]["allowed_targets"]
     assert WF not in st["s07c_action"]["params"]["allowed_targets"]
     assert f"!= '{WF}'" in st["s07c_action"]["guard"] and f"== '{WF}'" in st["s07c_exam_action"]["guard"]
-    assert w101["version"] == _load(PACKS / "authoring/ams-w1-ticket-coordination.json")["workflows"]["wf_ams_w1_01"]["version"] == "1.149.1"
+    assert w101["version"] == _load(PACKS / "authoring/ams-w1-ticket-coordination.json")["workflows"]["wf_ams_w1_01"]["version"] == "1.150.1"

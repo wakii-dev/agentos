@@ -56,7 +56,7 @@ def test_every_workflow_names_its_golden_and_the_files_load():
 @pytest.mark.parametrize(("workflow", "tenant"), RUNS)
 def test_the_golden_passes_every_r8_gate(tmp_path, monkeypatch, workflow, tenant):
     with platform_run_ids(workflow):
-        code, scores = _run(tmp_path, GOLDEN / f"{workflow}.jsonl", tenant, **_doubles(monkeypatch, workflow))
+        code, scores = _run(tmp_path, GOLDEN / f"{workflow}.jsonl", tenant, **{**_doubles(monkeypatch, workflow), **(__import__("services.tests._w2_inc141_doubles", fromlist=["doubles"]).doubles(monkeypatch) if workflow == "wf_ams_inc_14_1" else {})})
     assert code == 0, [c for c in scores["cases"] if not c["strict"]]
     assert scores["metrics"]["decision_strict"] == 1.0
     assert scores["metrics"]["evidence_rate"] == 1.0
@@ -68,7 +68,7 @@ def test_the_golden_passes_every_r8_gate(tmp_path, monkeypatch, workflow, tenant
 def test_the_deliberately_broken_case_exits_non_zero(tmp_path, monkeypatch, workflow):
     tenant = pack_v2.workflow_scope(_pack(), workflow)[0]
     code, scores = _run(tmp_path, GOLDEN / f"{workflow}_broken.jsonl", tenant,
-                        **_doubles(monkeypatch, workflow))
+                        **{**_doubles(monkeypatch, workflow), **(__import__("services.tests._w2_inc141_doubles", fromlist=["doubles"]).doubles(monkeypatch) if workflow == "wf_ams_inc_14_1" else {})})
     assert code == 1
     assert scores["metrics"]["decision_strict"] == 0.0
 
@@ -96,7 +96,7 @@ def test_a_mismatched_paid_order_never_hands_back_even_with_a_pl():
 def test_inc14_reads_only_and_concludes_on_ispayment():  # #2171: no 'bấm Thanh toán', no approval
     cases = _cases("wf_ams_inc_14_1").values()
     got = [c["expect"]["decisions"].get("outputs.s03a_detect.decisions.0.check_id") for c in cases]
-    assert {"order_not_found", "paid", "not_paid"} == {g for g in got if isinstance(g, str)}  # 2.1.0: W1 gate (#2171)
+    assert {"order_not_found", "paid", "paid_unrecorded", "not_paid"} == {g for g in got if isinstance(g, str)}  # 2.4.0: + transfer pictures (#2171)
     assert all(c["approvals"] == [] and c["expect"]["decisions"]["writes"] == 0 for c in cases)
 
 

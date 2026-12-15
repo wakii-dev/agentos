@@ -103,12 +103,12 @@ def test_the_rows_are_red_when_removed():
 def test_the_dispatcher_may_hand_over_to_inc021_and_its_contract_holds():
     w1 = _w1()
     w101 = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert w101["version"] == "1.149.1"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert w101["version"] == "1.150.1"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
     dispatch = next(s for s in w101["definition"]["steps"] if s["id"] == "s07c_action")["params"]
     assert WF in dispatch["allowed_targets"]
     assert len(dispatch["allowed_targets"]) == len(set(dispatch["allowed_targets"]))
     me = next(w for w in load_pack("ams-w4-channel-integration-check")["workflows"] if w["id"] == WF)
-    assert me["status"] == "published" and me["version"] == "1.6.1"  # #3183; 1.5.3 #3043 greeting; #3037; #3024
+    assert me["status"] == "published" and me["version"] == "1.6.2"  # #3188 chưa thu tiền; 1.6.1 #3183; 1.5.3 #3043 greeting; #3037; #3024
     declared = {i["name"]: i for i in me["definition"]["inputs"]}
     passed = set(dispatch["handoff_inputs"])
     assert passed <= set(declared), sorted(passed - set(declared))      # else refused at run time

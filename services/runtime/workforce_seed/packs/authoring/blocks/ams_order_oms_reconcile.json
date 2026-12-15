@@ -2,7 +2,8 @@
   "_comment": [
     "Khối chung #3183 (spec ams-inc-02-1-aegis): đối chiếu số tiền cổng thanh toán (payments) ↔ OMS (omsPayments) theo mã đơn + mã thanh toán, dung sai 0, cùng khuôn s01h–s01m của INC-08.1 (keyed_reconcile). Chỉ wf_ams_inc_02_1 gọi; INC-08.1 giữ bước riêng.",
     "Mọi bước ib_* đều có guard: ib_order_rows chạy khi s07a đã đọc (lookup + có mã đơn), các bước sau chỉ khi đơn có CẢ HAI phía (oms_known = omsPayments khác null và khác rỗng). Thiếu một phía ⇒ các bước bị bỏ qua, s07c đọc kết quả bằng `?` và báo «chưa đối chiếu được» (payment_unverified), không coi là 0 hay là lỗi.",
-    "Khối không gọi MCP và không đọc bảng. Đầu ra cho s07c: ib_reconcile_summary.summary (n_*_row theo đơn) và ib_reconcile_state.rows_derived (từng mã, có total_left_text / total_right_text đã định dạng 1.764.000)."
+    "Khối không gọi MCP và không đọc bảng. Đầu ra cho s07c: ib_reconcile_summary.summary (n_*_row theo đơn) và ib_reconcile_state.rows_derived (từng mã, có total_left_text / total_right_text đã định dạng 1.764.000).",
+    "#3188 (FADS-53869): gw_rows mang pay_state (isPayment → paid/unpaid/unknown), không lọc dòng; ib_reconcile_state tách mismatch của dòng CHƯA thu thành _match='uncollected' (uncollected_row/uncollected_kind), amount_mismatch_row chỉ còn dòng đã thu; ib_reconcile_summary thêm n_uncollected_row. Cổng chưa thu tiền không bao giờ là lỗi thanh toán."
   ],
   "requires_steps": [
     "s07a_get_order"
@@ -41,7 +42,7 @@
           },
           {
             "as": "gw_rows",
-            "expr": "[{'orderCode': cell_text(map_value('orderCode', col['order'])), 'paymentCode': map_value('paymentCode', p), 'total': map_value('total', p)} for p in map_value('payments', col['order'])] if col['oms_known'] == 1 else []"
+            "expr": "[{'orderCode': cell_text(map_value('orderCode', col['order'])), 'paymentCode': map_value('paymentCode', p), 'total': map_value('total', p), 'pay_state': ('paid' if map_value('isPayment', p) == True else ('unpaid' if map_value('isPayment', p) == False else 'unknown'))} for p in map_value('payments', col['order'])] if col['oms_known'] == 1 else []"
           },
           {
             "as": "oms_rows",
@@ -179,7 +180,7 @@
         "derivations": [
           {
             "as": "_match",
-            "expr": "'amount_unknown' if col['_match'] in ['match', 'mismatch'] and (is_null(col['total_left']) or is_null(col['total_right'])) else col['_match']"
+            "expr": "'amount_unknown' if col['_match'] in ['match', 'mismatch'] and (is_null(col['total_left']) or is_null(col['total_right'])) else ('uncollected' if col['_match'] == 'mismatch' and cell_text(col['pay_state']) != 'paid' else col['_match'])"
           },
           {
             "as": "checked_row",
@@ -192,6 +193,14 @@
           {
             "as": "amount_unknown_row",
             "expr": "1 if col['_match'] == 'amount_unknown' else 0"
+          },
+          {
+            "as": "uncollected_row",
+            "expr": "1 if col['_match'] == 'uncollected' else 0"
+          },
+          {
+            "as": "uncollected_kind",
+            "expr": "('unpaid' if cell_text(col['pay_state']) == 'unpaid' else 'unknown') if col['_match'] == 'uncollected' else ''"
           },
           {
             "as": "oms_only_row",
@@ -215,7 +224,7 @@
     {
       "id": "ib_reconcile_summary",
       "type": "ai_generated",
-      "title": "Đếm mã lệch số tiền / chưa có số tiền / chỉ một bên có của đơn",
+      "title": "Đếm mã lệch số tiền / chưa thu tiền / chưa có số tiền / chỉ một bên có của đơn",
       "skill_ref": {
         "skill_id": "table_group_summary",
         "version": "1.0.1"
@@ -247,6 +256,11 @@
             "field": "amount_unknown_row",
             "func": "sum",
             "as": "n_amount_unknown_row"
+          },
+          {
+            "field": "uncollected_row",
+            "func": "sum",
+            "as": "n_uncollected_row"
           },
           {
             "field": "oms_only_row",
