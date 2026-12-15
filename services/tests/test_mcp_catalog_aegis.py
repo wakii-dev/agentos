@@ -707,7 +707,7 @@ LC_INSIDE_HR_ROW_FIELDS = {
 
 
 def test_lc_inside_hr_answers_the_resigned_contract_field_for_field():
-    """R-14: ``{totalEmployee, data[]}`` with exactly the 18 fields, every canned answer
+    """R-14: ``{totalEmployee, data[]}`` with the 18 fields + the optional R-25 flag, every answer
     valid against the platform contract; the golden periods are keyed by ``fromDate``."""
     import jsonschema
 
@@ -727,7 +727,7 @@ def test_lc_inside_hr_answers_the_resigned_contract_field_for_field():
                                          {"fromDate": day, "toDate": "2026-12-31"})
         jsonschema.validate(answer, schema)
         assert answer["totalEmployee"] == len(answer["data"]) > 0, day
-        assert all(set(row) == LC_INSIDE_HR_ROW_FIELDS for row in answer["data"]), day
+        assert all(set(r) == LC_INSIDE_HR_ROW_FIELDS | {"dualInsuranceFlag"} for r in answer["data"]), day
     assert mcp_mock.resolve_output("lc-inside-hr", "getResignedEmployees", {
         "fromDate": "2026-08-31", "toDate": "2026-09-29"})["totalEmployee"] == 10
 

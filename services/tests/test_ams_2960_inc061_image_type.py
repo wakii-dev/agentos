@@ -150,7 +150,7 @@ def test_image_carrier_required_row_and_wiring():
 
 
 def test_w1_01_version_bumped_for_carrier():
-    assert next(w["version"] for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01") == "1.152.1"
+    assert next(w["version"] for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01") == "1.153.1"
 
 
 def test_two_rsa_images_still_block():
@@ -214,7 +214,7 @@ def test_ocr_steps_present_and_wired():
     assert s03r["inputs"]["rows"][0]["provided"]["image"] == \
         "${s03i_req_classify.rows_derived.0.image_ok_flag || ''}"
     assert "s03i_req_classify" in s03r["depends_on"]
-    assert _wf(_pack())["version"] == "1.152.1"
+    assert _wf(_pack())["version"] == "1.153.1"
 
 
 # --- #3128 (TADS-68795, TADS-68802) ---------------------------------------

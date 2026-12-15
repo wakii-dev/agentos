@@ -762,7 +762,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.84",
+  "pack_version": "0.7.85",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -30984,11 +30984,13 @@
                 "pl",
                 "monitor",
                 "reply_only",
+                "awaiting_requester",
                 "reply_text"
               ],
               "handoff_inputs": {
                 "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
                 "assignee_team": "${s03d_ticket_text.rows_derived.0.handoff_team?}",
+                "awaiting_requester": "${s03d_ticket_text.rows_derived.0.handoff_reply_only}",
                 "evidence_filename": "vac-inc-evidence-${run_id}.png",
                 "evidence_ref": "${s03c_evidence.report.ref?}",
                 "issue_key": "${issue_key}",
@@ -31018,7 +31020,7 @@
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_03_1",
-        "version": "2.9.2"
+        "version": "2.9.3"
       },
       "description": "Kiểm tra điểm thưởng (INC) của nhân viên bán hàng trên đơn tiêm chủng Long Châu (VADS): nhận 1 hoặc nhiều mã đơn (tối đa 5 đơn), mã NV tạo đơn, link báo cáo; tra đơn trên RSA Vaccine (vac-order-check-read), tra cơ cấu điểm thưởng theo từng SKU (vac-reward-rule-read) và giao dịch điểm thưởng thực tế (vac-reward-transaction-read). Đơn chưa hoàn tất / đã huỷ hoặc không có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 8 phản hồi Requester; có ít nhất 1 sản phẩm có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 5 chuyển PL Data (AnhLND4) kèm ảnh bằng chứng.",
       "domain": "ams",
@@ -31049,7 +31051,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.9.2"
+      "version": "2.9.3"
     },
     {
       "data_classes": [
@@ -46559,7 +46561,7 @@
     },
     {
       "id": "wf_ams_sr_24_1",
-      "version": "1.6.3",
+      "version": "1.6.4",
       "status": "published",
       "domain": "ams",
       "name": "SR-24.01 - Hỗ trợ kiểm tra MSP hiển thị bị book nhưng không tìm được phiếu book",
@@ -48004,6 +48006,7 @@
                 "pl_classify_only",
                 "monitor",
                 "reply_only",
+                "awaiting_requester",
                 "reply_result",
                 "reply_cause",
                 "reply_action",
@@ -48012,6 +48015,7 @@
               ],
               "handoff_inputs": {
                 "assignee": "${s03c_ticket_text.rows_derived.0.handoff_assignee?}",
+                "awaiting_requester": "${s03c_ticket_text.rows_derived.0.handoff_reply_only}",
                 "epic": "${s03c_ticket_text.rows_derived.0.handoff_epic?}",
                 "evidence_files": "${s03c_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
@@ -60898,7 +60902,7 @@
                 },
                 {
                   "as": "texts",
-                  "expr": "[cell_text(v) for v in [map_value('lastModificationTime', (map_value('items', b, []) or [None])[0]) for b in (col['boom_items'] or []) if not_null(b)] + [map_value(k, p) for p in (col['promo_items'] or []) if not_null(p) for k in ['fromDate', 'toDate']] + [map_value(k, s) for p in (col['promo_items'] or []) if not_null(p) for s in (map_value('shopConditions', p) or []) for k in ['fromDate', 'toDate']] + [map_value('creationTime', r) for r in (col['rules_items'] or []) if not_null(r)] if cell_text(v) != '']"
+                  "expr": "[cell_text(v) for v in [map_value('lastModificationTime', (map_value('items', b, []) or [None])[0]) for b in (col['boom_items'] or []) if not_null(b)] + [map_value(k, p) for p in (col['promo_items'] or []) if not_null(p) for k in ['fromDate', 'toDate']] + [map_value(k, s) for p in (col['promo_items'] or []) if not_null(p) for s in (map_value('shopConditions', p) or []) for k in ['fromDate', 'toDate']] + [map_value('creationTime', r) for r in (col['rules_items'] or []) if not_null(r)] if cell_text(v) != '' and not regex_match(cell_text(v), '^\\\\s*0001-.*$')]"
                 },
                 {
                   "as": "date_rows",
@@ -62427,7 +62431,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.0.1"
     }
   ]
 }
