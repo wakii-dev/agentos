@@ -230,6 +230,26 @@ VOCAB: dict[str, dict[str, Enum]] = {
         # an expired one (R-16 retention sweep) keeps its row, its object is deleted.
         "status": Enum(("active", "removed", "expired")),
     },
+    # spec work-intake T-2 — "Đăng ký Oshin số" (mirrored by runtime/work_intake).
+    "work_intake": {
+        "workplace_mode": Enum(("office", "fptshop", "longchau")),
+        "status": Enum(("draft", "asking", "submitted", "triaging", "need_info", "approved",
+                        "in_build", "live", "rejected", "duplicate", "withdrawn")),
+        # NULL until the team approves (teach|factory|kb) or rejects (not_fit).
+        "lane": Enum(("teach", "factory", "kb", "not_fit")),
+    },
+    "work_intake_events": {
+        "actor_kind": Enum(("submitter", "team", "system")),
+        "kind": Enum(("created", "status_changed", "reply", "duplicate_checked",
+                      "duplicate_ack", "lane_set", "teach_linked", "live_linked",
+                      "updated")),  # updated = a team PATCH of accounts / duplicate_of (D22)
+    },
+    "work_intake_attachments": {
+        "role": Enum(("input", "result", "other")),
+        # removed = taken off by the submitter (object kept until the sweep);
+        # expired = the retention sweep deleted the object (the row stays).
+        "status": Enum(("active", "removed", "expired")),
+    },
     # spec cowork-chat-sessions H1 §1 — Cowork conversations stored server-side.
     "cowork_conversations": {
         "title_source": Enum(("auto", "user"), name="chk_cowork_conversations_title_source"),

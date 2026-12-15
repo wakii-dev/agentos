@@ -499,21 +499,30 @@ def _sweeps(monkeypatch, fail: set[str]) -> list[str]:
     monkeypatch.setattr(ar, "expire_artifacts", make("artifacts", {"orphans": 0}))
     monkeypatch.setattr(retention, "expire_attachments", make("feedback", {"expired": {}}))
     monkeypatch.setattr(retention, "expire_orphans", make("feedback_orphans", {"deleted": 0}))
+    from services.runtime.work_intake import retention as wi_retention
+    monkeypatch.setattr(wi_retention, "expire_attachments", make("work_intake", {"expired": {}}))
+    monkeypatch.setattr(wi_retention, "expire_orphans", make("work_intake_orphans",
+                                                             {"deleted": 0}))
+    monkeypatch.setattr(wi_retention, "withdraw_idle_drafts", make("work_intake_drafts",
+                                                                   {"withdrawn": {}}))
     return ran
 
 
-@pytest.mark.parametrize("failing", ["ocr", "artifacts", "feedback", "feedback_orphans"])
+_ALL = ["ocr", "artifacts", "feedback", "feedback_orphans", "work_intake",
+        "work_intake_orphans", "work_intake_drafts"]
+
+
+@pytest.mark.parametrize("failing", _ALL)
 def test_one_failing_sweep_never_skips_the_others(monkeypatch, failing):
     from services.runtime import artifact_retention as ar
 
     ran = _sweeps(monkeypatch, {failing})
     with pytest.raises(ar.RetentionSweepError, match=failing) as err:
         ar.expire_all(object(), now=NOW, client=FakeS3(), bucket=BUCKET)
-    assert ran == ["ocr", "artifacts", "feedback", "feedback_orphans"]
+    assert ran == _ALL
     sweeps = err.value.result["sweeps"]
     assert sweeps[failing].startswith("error: RuntimeError")
-    assert {k for k, v in sweeps.items() if v == "ok"} == {
-        "ocr", "artifacts", "feedback", "feedback_orphans"} - {failing}
+    assert {k for k, v in sweeps.items() if v == "ok"} == set(_ALL) - {failing}
 
 
 def test_all_sweeps_ok_returns_the_combined_result(monkeypatch):
@@ -523,8 +532,9 @@ def test_all_sweeps_ok_returns_the_combined_result(monkeypatch):
     result = ar.expire_all(object(), now=NOW, client=FakeS3(), bucket=BUCKET)
     assert result == {"deleted": {}, "artifacts": {"orphans": 0},
                       "feedback": {"expired": {}}, "feedback_orphans": {"deleted": 0},
-                      "sweeps": {"ocr": "ok", "artifacts": "ok", "feedback": "ok",
-                                 "feedback_orphans": "ok"}}
+                      "work_intake": {"expired": {}}, "work_intake_orphans": {"deleted": 0},
+                      "work_intake_drafts": {"withdrawn": {}},
+                      "sweeps": {name: "ok" for name in _ALL}}
 
 
 class _JobStore:

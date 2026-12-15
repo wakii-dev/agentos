@@ -881,6 +881,41 @@ export type WorkIntakeFlowGroup = "get" | "do" | "out";
  */
 export type WorkIntakeSixClearState = "story" | "answer" | "suggested" | "override" | "missing" | "optional";
 /**
+ * Where a step is done (the 11 places of the form, in form order). `other` is the fixed value of 'Khác': the typed system_name names the place.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeStepWhere".
+ */
+export type WorkIntakeStepWhere =
+  | "internal_system"
+  | "external_website"
+  | "excel_file"
+  | "shared_file"
+  | "email"
+  | "report_dashboard"
+  | "marketplace_social"
+  | "mobile_app"
+  | "pdf_document"
+  | "paper_notebook"
+  | "other";
+/**
+ * For an e-mail step: one_way = only sends; two_way = sends and reads the replies.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeStepEmailMode".
+ */
+export type WorkIntakeStepEmailMode = "one_way" | "two_way";
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeVolumePer".
+ */
+export type WorkIntakeVolumePer = "day" | "week" | "month";
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeRunModeKind".
+ */
+export type WorkIntakeRunModeKind = "schedule" | "on_new_data" | "manual" | "other";
+/**
  * A seed pack: DATA that installs one digital worker (and its workflows) or a set of shared skill-library definitions through the ONE loader services/runtime/workforce_seed/loader.py::seed_worker_pack (spec digital-worker-factory R-2, R-19). One format, three closed shapes told apart by the `schema` key: v1 (no `schema`, or `schema: 1`) is the original single-`workflow` pack and stays valid unchanged; v2 worker (`schema: 2` + `worker` + `workflows[]`) whose skill steps only REFERENCE library definitions (`skill_ref` + `params`); v2 library (`schema: 2` + `skills[]`, no worker) that publishes the shared definitions. A pack never carries a secret: an MCP skill only declares `credential: required`, and the owner binds a credential to each skill usage after seeding (token_strategy `skill_owner_secret`, mcp-enabler R-6/R-7).
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
@@ -1094,6 +1129,14 @@ export type VendorProfileEnvironment = "ci" | "uat" | "prod";
  * via the `definition` "VendorProfileIdempotency".
  */
 export type VendorProfileIdempotency = "required" | "none";
+/**
+ * The 9 completeness items, in rail order (go_live is required only in the office mode).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeChecklistKey".
+ */
+export type WorkIntakeChecklistKey =
+  "title" | "steps" | "input_files" | "volume_count" | "volume_minutes" | "run_mode" | "recipient" | "pic" | "go_live";
 
 /**
  * Generated index of the AgentOS contract set — one entry per file in contracts/schemas/. Do not edit: it is rebuilt by scripts/contracts/bundle.mjs on every generation run. Its only job is to give the TypeScript, Python and Rust generators one identical, self-contained input so the three languages cannot drift apart at a boundary.
@@ -1112,6 +1155,7 @@ export interface AgentosContracts {
   vendor_profile?: VendorProfile;
   work_intake_ask_back_question?: WorkIntakeAskBackQuestion;
   work_intake_six_clear?: WorkIntakeSixClear;
+  work_intake_story?: WorkIntakeStory;
   worker_pack?: WorkerPack;
 }
 /**
@@ -3525,14 +3569,14 @@ export interface WorkIntakeAskBackQuestion {
   evidence?: string | null;
   text: string;
   /**
-   * Distinct closed choices; never an 'other' choice (that is allow_other).
+   * Distinct closed choices. With allow_other=true the LAST option is the open one (e.g. 'Còn thứ khác'): choosing it opens the free-text box.
    *
    * @minItems 2
    * @maxItems 4
    */
   options: [string, string] | [string, string, string] | [string, string, string, string];
   /**
-   * Offer 'Khác' with a free-text box.
+   * true = the LAST option opens a free-text box (other_text); false = closed choices only.
    */
   allow_other: boolean;
   /**
@@ -3581,6 +3625,463 @@ export interface WorkIntakeSixClearField {
    * True for a hand-edited field whose prefill source changed after the edit (the edit is kept).
    */
   stale: boolean;
+}
+/**
+ * The structured story of a work-intake ticket (spec work-intake R-5): steps, pain, volume, run mode, go-live, recipient, pic_name / teacher_name as typed names (never accounts), pii_attested, extra. Closed shape (unknown key => 422); every key optional (completeness is the checklist, not the schema); an empty object for a new draft. OWNER: services/runtime/work_intake/story_schema.py (published by scripts/contracts/dump-owned.py; do not edit the JSON by hand). Stored redacted.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeStory".
+ */
+export interface WorkIntakeStory {
+  /**
+   * @maxItems 20
+   */
+  steps?:
+    | []
+    | [WorkIntakeStoryStep]
+    | [WorkIntakeStoryStep, WorkIntakeStoryStep]
+    | [WorkIntakeStoryStep, WorkIntakeStoryStep, WorkIntakeStoryStep]
+    | [WorkIntakeStoryStep, WorkIntakeStoryStep, WorkIntakeStoryStep, WorkIntakeStoryStep]
+    | [WorkIntakeStoryStep, WorkIntakeStoryStep, WorkIntakeStoryStep, WorkIntakeStoryStep, WorkIntakeStoryStep]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ];
+  /**
+   * The step that most often goes wrong or takes longest.
+   */
+  pain?: string | null;
+  volume?: WorkIntakeStoryVolume;
+  run_mode?: WorkIntakeStoryRunMode;
+  go_live?: WorkIntakeStoryGoLive;
+  /**
+   * Who receives the result.
+   */
+  recipient?: string | null;
+  /**
+   * Person in charge, as typed (not an account).
+   */
+  pic_name?: string | null;
+  /**
+   * Who will teach the job, as typed (not an account).
+   */
+  teacher_name?: string | null;
+  /**
+   * The submitter confirms customer data in the sample files is masked (required before submit).
+   */
+  pii_attested?: boolean;
+  extra?: string | null;
+}
+/**
+ * One step of the job. `key` is its stable id (attachments and missing-file notes refer to it); unique within the story.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeStoryStep".
+ */
+export interface WorkIntakeStoryStep {
+  key: string;
+  where?: WorkIntakeStepWhere | null;
+  /**
+   * Name of the system / site / file; for where=other the place itself.
+   */
+  system_name?: string | null;
+  /**
+   * http(s) link, no user-info; never fetched.
+   */
+  access_link?: string | null;
+  email_mode?: WorkIntakeStepEmailMode | null;
+  /**
+   * @maxItems 20
+   */
+  actions?:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string, string, string]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ];
+  /**
+   * What the person has in hand when the step is done.
+   */
+  have_after?: string | null;
+}
+/**
+ * n times per day|week|month, `minutes` each; hours per month = n x minutes x {day 26, week 4, month 1} / 60 (computed, never stored).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeStoryVolume".
+ */
+export interface WorkIntakeStoryVolume {
+  n?: number | null;
+  per?: WorkIntakeVolumePer | null;
+  minutes?: number | null;
+}
+/**
+ * How the job should run; `detail` = the schedule / condition (not used by manual).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeStoryRunMode".
+ */
+export interface WorkIntakeStoryRunMode {
+  kind?: WorkIntakeRunModeKind | null;
+  detail?: string | null;
+}
+/**
+ * Wanted go-live date (YYYY-MM-DD; required only in the office mode) and why.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeStoryGoLive".
+ */
+export interface WorkIntakeStoryGoLive {
+  date?: string | null;
+  why?: string | null;
 }
 /**
  * Original pack: one worker, one workflow with embedded skill specs. Unchanged; still loads.

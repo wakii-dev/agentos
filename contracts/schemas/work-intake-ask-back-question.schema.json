@@ -67,7 +67,7 @@
       "type": "array",
       "minItems": 2,
       "maxItems": 4,
-      "description": "Distinct closed choices; never an 'other' choice (that is allow_other).",
+      "description": "Distinct closed choices. With allow_other=true the LAST option is the open one (e.g. 'Còn thứ khác'): choosing it opens the free-text box.",
       "items": {
         "type": "string",
         "minLength": 1,
@@ -76,7 +76,7 @@
     },
     "allow_other": {
       "type": "boolean",
-      "description": "Offer 'Khác' with a free-text box."
+      "description": "true = the LAST option opens a free-text box (other_text); false = closed choices only."
     },
     "group": {
       "description": "Flow-diagram lane, set by the server from `field` (deterministic table); null = not a diagram node.",

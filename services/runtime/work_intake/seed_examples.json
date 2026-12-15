@@ -1,0 +1,743 @@
+{
+ "version": "prototype-2f74cedfedb6",
+ "source": "docs/prototypes/work-intake.html",
+ "sha256": "2f74cedfedb6c8ba67ec99d5ef3ca4f0671ec5e7fd87a4a84663a73281ecf3cb",
+ "generator": "services/tests/fixtures/work_intake/gen_prototype_examples.js",
+ "note": "Seed examples (AD-17) generated from the prototype's EX examples; served verbatim by GET /work-intake/examples.",
+ "examples": [
+  {
+   "index": 0,
+   "mode": "office",
+   "dept": "Kế toán · Đối soát tiền mặt",
+   "out": "File chênh lệch CL_GOM, CL_Thu, CL_Chi",
+   "title": "Đối soát tiền mặt: Báo cáo quỹ trên Report với Bravo (TK 111)",
+   "story": {
+    "steps": [
+     {
+      "key": "s1",
+      "where": "internal_system",
+      "actions": [
+       "Mở report.frt.vn, nhập tài khoản, mật khẩu và mã OTP",
+       "Vào tab Tài chính – Kế toán, chọn Báo cáo quỹ",
+       "Lọc Ngày hạch toán (mỗi lần tối đa 10 ngày), Loại shop: Long Châu, Phương thức thanh toán: Tiền mặt",
+       "Nhập mã OTP, bấm xuất file .csv"
+      ],
+      "system_name": "Report FRT · Báo cáo quỹ",
+      "access_link": "report.frt.vn/report/stockPrice/fafFundReport",
+      "have_after": "File Báo cáo quỹ (.csv)"
+     },
+     {
+      "key": "s2",
+      "where": "internal_system",
+      "actions": [
+       "Mở Bravo, vào Bảng kê chứng từ theo tài khoản",
+       "Chọn tài khoản 111000000, chọn loại bộ phận và cùng khoảng ngày",
+       "Bấm xuất .xlsx, chờ khoảng 20 phút cho 10 ngày"
+      ],
+      "system_name": "Bravo",
+      "have_after": "File Bravo TK 111 (.xlsx)"
+     },
+     {
+      "key": "s3",
+      "where": "excel_file",
+      "actions": [
+       "Trong file Bravo, chỉ giữ dòng có cột User Name trống (bút toán tự động)",
+       "Xoá dòng có cột Description chứa \"Nộp tiền bán hàng\"",
+       "Ghép với Báo cáo quỹ theo số đơn RSA: Số Đơn Bán Hàng RSA, Số Đơn Trả Hàng RSA, Số Đơn Hàng Gom RSA",
+       "Tách các dòng lệch ra 3 file CL_GOM, CL_Thu, CL_Chi"
+      ],
+      "have_after": "3 file chênh lệch"
+     }
+    ],
+    "pain": "Bước tải số liệu: Báo cáo quỹ mỗi lần chỉ tải được 10 ngày, Bravo mất khoảng 20 phút mỗi lần xuất",
+    "volume": {
+     "n": 1,
+     "per": "week",
+     "minutes": 180
+    },
+    "run_mode": {
+     "kind": "schedule",
+     "detail": "Sáng thứ Hai hằng tuần"
+    },
+    "go_live": {
+     "date": "2027-01-15",
+     "why": "Kịp kỳ chốt sổ tháng 1/2027"
+    },
+    "recipient": "Nhóm kế toán đối soát",
+    "pic_name": "Trưởng nhóm kế toán đối soát",
+    "teacher_name": null
+   },
+   "files": [
+    {
+     "file_name": "BaoCaoQuy_mau.csv",
+     "role": "input",
+     "step_key": "s3"
+    },
+    {
+     "file_name": "Bravo_TK111_mau.xlsx",
+     "role": "input",
+     "step_key": "s3"
+    },
+    {
+     "file_name": "CL_Thu_ky_truoc.xlsx",
+     "role": "result",
+     "step_key": "s3"
+    }
+   ]
+  },
+  {
+   "index": 1,
+   "mode": "office",
+   "dept": "Kế toán thuế · Đối soát hoá đơn",
+   "out": "Danh sách hoá đơn lệch (DS_HD_Lech)",
+   "title": "Đối soát hoá đơn bán ra trên cổng thuế với báo cáo bán hàng BI (FAF001)",
+   "story": {
+    "steps": [
+     {
+      "key": "s1",
+      "where": "external_website",
+      "actions": [
+       "Đăng nhập pháp nhân HCM: tên đăng nhập, mật khẩu, mã CAPTCHA",
+       "Vào Tra cứu HĐ bán ra → HĐ điện tử, lọc từ ngày đầu đến ngày cuối tháng, Ký hiệu mẫu số = 1, xuất .xlsx",
+       "Sang tab HĐ có mã khởi tạo từ máy tính tiền, cùng bộ lọc, xuất .xlsx",
+       "Đăng xuất, làm lại các thao tác trên với pháp nhân HNI và DAG",
+       "Gộp các file, thêm cột MAP (ký hiệu + số hoá đơn + ngày)"
+      ],
+      "system_name": "Cổng hoá đơn điện tử của cơ quan thuế",
+      "access_link": "hoadondientu.gdt.gov.vn",
+      "have_after": "File HDBR_CQT"
+     },
+     {
+      "key": "s2",
+      "where": "internal_system",
+      "actions": [
+       "Đăng nhập BI: tài khoản, mật khẩu, mã OTP",
+       "Mở báo cáo FAF001, chọn kỳ, bấm Export CSV (tải về file .zip)",
+       "Xoá các dòng có TenSP chứa \"vật phẩm\" và \"cục nóng\"",
+       "Gom theo hoá đơn, cộng Doanh số thực, VAT, Thành tiền; thêm cột MAP"
+      ],
+      "system_name": "BI FPTShop · báo cáo FAF001",
+      "access_link": "bi.fptshop.com.vn",
+      "have_after": "File HDBR_BCBH"
+     },
+     {
+      "key": "s3",
+      "where": "excel_file",
+      "actions": [
+       "Ghép hai file theo cột MAP, giữ cả dòng chỉ có ở một bên",
+       "So tiền chưa thuế, tiền thuế, tổng thanh toán và ngày hoá đơn",
+       "Ghi ra HD_CQT_Loi, HD_BCBH_Loi và DS_HD_Lech"
+      ],
+      "have_after": "Danh sách hoá đơn lệch"
+     },
+     {
+      "key": "s4",
+      "where": "internal_system",
+      "actions": [
+       "Đăng nhập, chọn pháp nhân theo mã số thuế",
+       "Tra từng hoá đơn lệch hoặc lủng số",
+       "Hoá đơn \"Không hợp lệ\": bấm Gửi lại CQT; hoá đơn máy tính tiền: bấm Gom MTT gửi lại CQT"
+      ],
+      "system_name": "eInvoice FRT",
+      "access_link": "einvoice-app.frt.vn",
+      "have_after": "Hoá đơn đã gửi lại CQT"
+     }
+    ],
+    "pain": "Bước tải trên cổng thuế: 3 pháp nhân, mỗi lần đăng nhập đều phải gõ mã CAPTCHA",
+    "volume": {
+     "n": 1,
+     "per": "month",
+     "minutes": 480
+    },
+    "run_mode": {
+     "kind": "schedule",
+     "detail": "Ngày 5 hằng tháng"
+    },
+    "go_live": {
+     "date": "2027-02-01",
+     "why": "Kịp kỳ kê khai thuế tháng 1/2027"
+    },
+    "recipient": "Nhóm kế toán thuế",
+    "pic_name": "Trưởng nhóm kế toán thuế",
+    "teacher_name": null
+   },
+   "files": [
+    {
+     "file_name": "HDBR_CQT_mau.xlsx",
+     "role": "input",
+     "step_key": "s3"
+    },
+    {
+     "file_name": "BaoCaoBHCT_FAF001_mau.csv",
+     "role": "input",
+     "step_key": "s3"
+    },
+    {
+     "file_name": "DS_HD_Lech_thang_truoc.xlsx",
+     "role": "result",
+     "step_key": "s3"
+    }
+   ]
+  },
+  {
+   "index": 2,
+   "mode": "office",
+   "dept": "Nhân sự · BHXH",
+   "out": "File D02-LT, sheet Điều chỉnh lương - BHXH",
+   "title": "Lập file điều chỉnh lương BHXH hằng tháng (mẫu D02-LT)",
+   "story": {
+    "steps": [
+     {
+      "key": "s1",
+      "where": "internal_system",
+      "actions": [
+       "Đăng nhập Inside",
+       "Lấy danh sách nhân viên có lương chức danh tháng này khác tháng trước",
+       "Xuất danh sách ra Excel"
+      ],
+      "system_name": "Inside",
+      "have_after": "Danh sách nhân viên đổi lương"
+     },
+     {
+      "key": "s2",
+      "where": "excel_file",
+      "actions": [
+       "Mở mẫu D02-LT, vào sheet \"Điều chỉnh lương - BHXH\"",
+       "Với từng người, tra file quy đổi BHXH để lấy mức đóng mới",
+       "Điền mã số BHXH, mức đóng, từ tháng cho từng người",
+       "Kiểm lại số người khớp với danh sách từ Inside"
+      ],
+      "have_after": "File D02-LT"
+     },
+     {
+      "key": "s3",
+      "where": "email",
+      "actions": [
+       "Gửi file D02-LT cho HR QHLĐ-BHXH duyệt",
+       "HR duyệt xong tự nộp hồ sơ BHXH"
+      ],
+      "email_mode": "one_way",
+      "have_after": "File đã gửi duyệt"
+     }
+    ],
+    "pain": "Bước điền mẫu: tra file quy đổi cho từng người nên dễ sai mức đóng",
+    "volume": {
+     "n": 1,
+     "per": "month",
+     "minutes": 240
+    },
+    "run_mode": {
+     "kind": "schedule",
+     "detail": "Ngày 16 hằng tháng"
+    },
+    "go_live": {
+     "date": "2027-02-01",
+     "why": "Kịp kỳ báo BHXH tháng 2/2027"
+    },
+    "recipient": "HR QHLĐ-BHXH",
+    "pic_name": "Trưởng nhóm QHLĐ-BHXH",
+    "teacher_name": null
+   },
+   "files": [
+    {
+     "file_name": "ds_doi_luong_mau.xlsx",
+     "role": "input",
+     "step_key": "s2"
+    },
+    {
+     "file_name": "file_quy_doi_bhxh_mau.xlsx",
+     "role": "input",
+     "step_key": "s2"
+    },
+    {
+     "file_name": "D02-LT_thang_truoc.xlsx",
+     "role": "result",
+     "step_key": "s2"
+    }
+   ]
+  },
+  {
+   "index": 3,
+   "mode": "office",
+   "dept": "AMS · Nhắc ticket im lặng",
+   "out": "Comment nhắc trên Jira + tin FPT Chat",
+   "title": "Nhắc người xử lý khi ticket Jira quá 24 giờ không có comment mới",
+   "story": {
+    "steps": [
+     {
+      "key": "s1",
+      "where": "internal_system",
+      "actions": [
+       "Mở reqs.frt.vn, vào Issues, chọn dự án FADS (FPTShop) hoặc TADS, VADS (Long Châu)",
+       "Lọc loại Incident, Support Request; trạng thái 1. Confirm, 2. In Progress, 3. Testing",
+       "Tìm ticket quá 24 giờ chưa có comment mới và còn trống Rootcause, Hướng xử lý hoặc Fixversion"
+      ],
+      "system_name": "Jira",
+      "access_link": "reqs.frt.vn",
+      "have_after": "Danh sách ticket cần nhắc"
+     },
+     {
+      "key": "s2",
+      "where": "internal_system",
+      "actions": [
+       "Vào từng ticket, viết comment tag người cần trả lời: [~tên tài khoản] Nhắc hạn xử lý…",
+       "Comment cuối không tag ai thì tag Monitor hoặc người được giao (Assignee)"
+      ],
+      "system_name": "Jira",
+      "access_link": "reqs.frt.vn",
+      "have_after": "Comment nhắc đã đăng"
+     },
+     {
+      "key": "s3",
+      "where": "mobile_app",
+      "actions": [
+       "Gộp các ticket của cùng một người thành một tin",
+       "Gửi tin cho từng người qua FPT Chat, kèm link ticket"
+      ],
+      "system_name": "FPT Chat",
+      "have_after": "Tin nhắc đã gửi"
+     }
+    ],
+    "pain": "Bước lọc: từng quét ra 612 ticket mở đã quá hạn, có ticket từ 2022, lọc tay không xuể",
+    "volume": {
+     "n": 10,
+     "per": "day",
+     "minutes": 20
+    },
+    "run_mode": {
+     "kind": "schedule",
+     "detail": "Mỗi giờ, từ 8 giờ đến 17 giờ, thứ Hai đến thứ Bảy"
+    },
+    "go_live": {
+     "date": "2027-01-04",
+     "why": null
+    },
+    "recipient": "Người xử lý ticket, Monitor của dự án",
+    "pic_name": "Trưởng nhóm AMS",
+    "teacher_name": null
+   },
+   "files": [
+    {
+     "file_name": "anh_bo_loc_jira.png",
+     "role": "input",
+     "step_key": "s1"
+    },
+    {
+     "file_name": "comment_nhac_mau.png",
+     "role": "input",
+     "step_key": "s1"
+    }
+   ]
+  },
+  {
+   "index": 4,
+   "mode": "fptshop",
+   "dept": "Không in được boom giá",
+   "out": "Ticket FADS đủ thông tin",
+   "title": "Báo lỗi khi shop không in được boom giá, boom hotsale, boom cấu hình",
+   "story": {
+    "steps": [
+     {
+      "key": "s1",
+      "where": "internal_system",
+      "actions": [
+       "Mở RSA trên web, vào màn In Bom",
+       "Tìm mã sản phẩm, chọn loại boom (boom giá, hotsale, cấu hình), lý do in: Thường, bấm In",
+       "Báo lỗi thì chụp màn hình lỗi, ghi lại mã sản phẩm và giờ lỗi"
+      ],
+      "system_name": "RSA (web) · màn In Bom",
+      "have_after": "Ảnh lỗi, mã sản phẩm, giờ lỗi"
+     },
+     {
+      "key": "s2",
+      "where": "internal_system",
+      "actions": [
+       "Tạo ticket dự án FADS",
+       "Điền Mã shop, Mã sản phẩm, Thời gian lỗi, Nền tảng: RSA",
+       "Ghi Mô tả lỗi (Actual) và Kết quả mong muốn (Expected): in được boom giá",
+       "Đính kèm ảnh lỗi, bấm Create, chép mã ticket"
+      ],
+      "system_name": "Jira · dự án FADS",
+      "access_link": "reqs.frt.vn",
+      "have_after": "Ticket FADS"
+     },
+     {
+      "key": "s3",
+      "where": "mobile_app",
+      "actions": [
+       "Nhắn quản lý shop mã ticket",
+       "Khi ticket được xử lý xong, vào lại In Bom và in lại"
+      ],
+      "system_name": "FPT Chat",
+      "have_after": "Boom đã in lại"
+     }
+    ],
+    "pain": "Bước tạo ticket: hay thiếu mã sản phẩm hoặc giờ lỗi nên phải bổ sung, mất thêm thời gian",
+    "volume": {
+     "n": 3,
+     "per": "week",
+     "minutes": 20
+    },
+    "run_mode": {
+     "kind": "manual",
+     "detail": null
+    },
+    "go_live": {
+     "date": null,
+     "why": null
+    },
+    "recipient": "AMS qua ticket FADS, báo lại quản lý shop",
+    "pic_name": "Quản lý shop",
+    "teacher_name": null
+   },
+   "files": [
+    {
+     "file_name": "anh_loi_in_bom.jpg",
+     "role": "input",
+     "step_key": "s1"
+    },
+    {
+     "file_name": "ticket_FADS_mau.png",
+     "role": "result",
+     "step_key": "s1"
+    }
+   ]
+  },
+  {
+   "index": 5,
+   "mode": "fptshop",
+   "dept": "Kiểm kê, xác nhận lệch tồn",
+   "out": "Phiếu xác nhận kiểm kê",
+   "title": "Kiểm kê hàng trên app và xác nhận các mã lệch tồn",
+   "story": {
+    "steps": [
+     {
+      "key": "s1",
+      "where": "mobile_app",
+      "actions": [
+       "Mở app kiểm kê, chọn ngành hàng cần kiểm",
+       "Bắn mã từng sản phẩm trên kệ để ghi số lượng thực tế",
+       "Gửi kết quả kiểm kê"
+      ],
+      "system_name": "App kiểm kê",
+      "have_after": "Số lượng thực tế đã bắn"
+     },
+     {
+      "key": "s2",
+      "where": "internal_system",
+      "actions": [
+       "Mở báo cáo kiểm kê, chọn shop và ngày kiểm",
+       "Xem các mã lệch (thừa, thiếu) giữa số đã bắn và tồn hệ thống",
+       "Vào phần Xác nhận kiểm kê, nhập lại số lượng shop xác nhận cho từng mã lệch"
+      ],
+      "system_name": "Report FRT · báo cáo kiểm kê",
+      "access_link": "report.frt.vn/report/ict/POS001_002",
+      "have_after": "Kết quả xác nhận kiểm kê"
+     },
+     {
+      "key": "s3",
+      "where": "internal_system",
+      "actions": [
+       "Nếu tồn trên app kiểm kê khác tồn trên POS, tạo ticket FADS",
+       "Ghi mã shop, mã sản phẩm, tồn trên app, tồn trên POS, ngày kiểm"
+      ],
+      "system_name": "Jira · dự án FADS",
+      "access_link": "reqs.frt.vn",
+      "have_after": "Ticket lệch tồn"
+     }
+    ],
+    "pain": "Bước xác nhận: phải dò từng mã lệch, có lúc app kiểm kê hiện tồn khác POS",
+    "volume": {
+     "n": 1,
+     "per": "week",
+     "minutes": 90
+    },
+    "run_mode": {
+     "kind": "manual",
+     "detail": null
+    },
+    "go_live": {
+     "date": null,
+     "why": null
+    },
+    "recipient": "Quản lý shop, kế toán kho",
+    "pic_name": "Quản lý shop",
+    "teacher_name": null
+   },
+   "files": [
+    {
+     "file_name": "anh_bao_cao_kiem_ke.jpg",
+     "role": "input",
+     "step_key": "s1"
+    }
+   ]
+  },
+  {
+   "index": 6,
+   "mode": "fptshop",
+   "dept": "Chốt quỹ, giải trình lệch quỹ",
+   "out": "Calllog quỹ đã giải trình",
+   "title": "Chốt quỹ cuối ngày và giải trình khi lệch quỹ",
+   "story": {
+    "steps": [
+     {
+      "key": "s1",
+      "where": "internal_system",
+      "actions": [
+       "Mở màn hình Chốt quỹ, chọn ngày cần chốt",
+       "Kiểm số tiền quỹ trên hệ thống với tiền thực tế",
+       "Bấm chốt quỹ"
+      ],
+      "system_name": "Màn hình Chốt quỹ của shop",
+      "have_after": "Phiếu chốt quỹ"
+     },
+     {
+      "key": "s2",
+      "where": "other",
+      "actions": [
+       "Nộp tiền quỹ vào tài khoản ngân hàng của công ty",
+       "Giữ biên lai nộp tiền, chụp ảnh"
+      ],
+      "system_name": "Ngân hàng",
+      "have_after": "Biên lai nộp tiền"
+     },
+     {
+      "key": "s3",
+      "where": "internal_system",
+      "actions": [
+       "Mở calllog quỹ của shop khi hệ thống báo lệch",
+       "Chọn nguyên nhân lệch quỹ (bắt buộc), ghi giải trình",
+       "Đính kèm ảnh biên lai, chuyển bước"
+      ],
+      "system_name": "Calllog quỹ",
+      "have_after": "Calllog đã giải trình"
+     }
+    ],
+    "pain": "Bước giải trình: phải tìm lại biên lai và lý do lệch, hay thiếu ảnh nên kế toán hỏi lại",
+    "volume": {
+     "n": 1,
+     "per": "day",
+     "minutes": 20
+    },
+    "run_mode": {
+     "kind": "manual",
+     "detail": null
+    },
+    "go_live": {
+     "date": null,
+     "why": null
+    },
+    "recipient": "Kế toán HO (KTHO)",
+    "pic_name": "Quản lý shop",
+    "teacher_name": null
+   },
+   "files": [
+    {
+     "file_name": "anh_phieu_chot_quy.jpg",
+     "role": "input",
+     "step_key": "s1"
+    },
+    {
+     "file_name": "anh_bien_lai_nop_tien.jpg",
+     "role": "input",
+     "step_key": "s1"
+    }
+   ]
+  },
+  {
+   "index": 7,
+   "mode": "longchau",
+   "dept": "Xuất sổ GPP khi có đoàn kiểm tra",
+   "out": "Bộ sổ GPP đã xuất",
+   "title": "Xuất các sổ GPP của nhà thuốc khi có đoàn kiểm tra",
+   "story": {
+    "steps": [
+     {
+      "key": "s1",
+      "where": "internal_system",
+      "actions": [
+       "Mở RSA trên web, vào mục báo cáo GPP",
+       "Chọn sổ cần xuất: Phiếu theo dõi nhiệt độ tủ lạnh, Sổ kiểm soát chất lượng thuốc định kỳ (002), Sổ nhập thuốc có điều kiện bảo quản 2-8°C",
+       "Chọn từng tháng trong khoảng đoàn yêu cầu, bấm xuất file"
+      ],
+      "system_name": "RSA (web) · báo cáo GPP",
+      "have_after": "Các file sổ GPP"
+     },
+     {
+      "key": "s2",
+      "where": "excel_file",
+      "actions": [
+       "Mở từng file, kiểm có đủ dữ liệu từng tháng",
+       "Đặt tên file theo sổ và tháng, in ra nếu đoàn cần bản giấy"
+      ],
+      "have_after": "Bộ sổ đã kiểm"
+     },
+     {
+      "key": "s3",
+      "where": "internal_system",
+      "actions": [
+       "Nếu file xuất ra không có dữ liệu, tạo ticket TADS",
+       "Ghi Mã shop, Mô tả lỗi (Actual): tên sổ và khoảng thời gian, Kết quả mong muốn (Expected): hỗ trợ xuất báo cáo, hạn cần nộp"
+      ],
+      "system_name": "Jira · dự án TADS",
+      "access_link": "reqs.frt.vn",
+      "have_after": "Ticket hỗ trợ xuất sổ"
+     }
+    ],
+    "pain": "Bước xuất: phải xuất từng sổ, từng tháng; có lúc file không có dữ liệu phải nhờ hệ thống xuất gấp trước ngày đoàn đến",
+    "volume": {
+     "n": 2,
+     "per": "month",
+     "minutes": 60
+    },
+    "run_mode": {
+     "kind": "manual",
+     "detail": null
+    },
+    "go_live": {
+     "date": null,
+     "why": null
+    },
+    "recipient": "Trưởng quản lý nhà thuốc",
+    "pic_name": "Trưởng quản lý nhà thuốc",
+    "teacher_name": null
+   },
+   "files": [
+    {
+     "file_name": "phieu_nhiet_do_tu_lanh_mau.xlsx",
+     "role": "input",
+     "step_key": "s2"
+    }
+   ]
+  },
+  {
+   "index": 8,
+   "mode": "longchau",
+   "dept": "Kiểm kê sản phẩm cận date",
+   "out": "Báo cáo kiểm kê cận date",
+   "title": "Kiểm kê sản phẩm cận date của nhà thuốc",
+   "story": {
+    "steps": [
+     {
+      "key": "s1",
+      "where": "mobile_app",
+      "actions": [
+       "Mở chức năng kiểm kê cận date, tải danh sách cận date theo tồn kho của nhà thuốc",
+       "Quét barcode từng sản phẩm, chọn đúng lô date",
+       "In barcode cận date, dán lên sản phẩm"
+      ],
+      "system_name": "mRSA Thuốc · kiểm kê cận date",
+      "have_after": "Sản phẩm cận date đã dán barcode"
+     },
+     {
+      "key": "s2",
+      "where": "internal_system",
+      "actions": [
+       "Mở báo cáo kiểm kê cận date của nhà thuốc",
+       "Đối chiếu số lượng đã kiểm với danh sách cận date"
+      ],
+      "system_name": "Report FRT · báo cáo kiểm kê cận date",
+      "have_after": "Báo cáo kiểm kê cận date"
+     }
+    ],
+    "pain": "Bước quét: danh sách dài, dễ chọn nhầm lô date",
+    "volume": {
+     "n": 1,
+     "per": "week",
+     "minutes": 90
+    },
+    "run_mode": {
+     "kind": "schedule",
+     "detail": "Sáng thứ Hai hằng tuần"
+    },
+    "go_live": {
+     "date": null,
+     "why": null
+    },
+    "recipient": "Trưởng quản lý nhà thuốc",
+    "pic_name": "Trưởng quản lý nhà thuốc",
+    "teacher_name": null
+   },
+   "files": [
+    {
+     "file_name": "anh_ds_can_date.jpg",
+     "role": "input",
+     "step_key": "s1"
+    }
+   ]
+  },
+  {
+   "index": 9,
+   "mode": "longchau",
+   "dept": "Báo đơn huỷ chưa hoàn điểm",
+   "out": "Ticket TADS đủ thông tin",
+   "title": "Báo lỗi đơn đã huỷ nhưng chưa hoàn điểm cho khách",
+   "story": {
+    "steps": [
+     {
+      "key": "s1",
+      "where": "internal_system",
+      "actions": [
+       "Mở đơn hàng trên RSA Thuốc theo mã đơn",
+       "Kiểm đơn đã ở trạng thái huỷ, có dòng thanh toán bằng voucher đổi điểm, ghi giờ huỷ",
+       "Chụp màn hình đơn"
+      ],
+      "system_name": "RSA Thuốc",
+      "have_after": "Ảnh đơn và giờ huỷ"
+     },
+     {
+      "key": "s2",
+      "where": "internal_system",
+      "actions": [
+       "Tạo ticket TADS",
+       "Ghi Mã shop, mã đơn, số điện thoại khách (che bớt số), số điểm cần hoàn",
+       "Đính kèm ảnh đơn, bấm Create, chép mã ticket"
+      ],
+      "system_name": "Jira · dự án TADS",
+      "access_link": "reqs.frt.vn",
+      "have_after": "Ticket TADS"
+     },
+     {
+      "key": "s3",
+      "where": "mobile_app",
+      "actions": [
+       "Báo trưởng ca mã ticket",
+       "Khi điểm đã hoàn, báo lại khách"
+      ],
+      "system_name": "FPT Chat",
+      "have_after": "Khách đã được báo"
+     }
+    ],
+    "pain": "Bước tạo ticket: hay thiếu số điểm hoặc giờ huỷ nên AMS phải hỏi lại",
+    "volume": {
+     "n": 2,
+     "per": "week",
+     "minutes": 20
+    },
+    "run_mode": {
+     "kind": "manual",
+     "detail": null
+    },
+    "go_live": {
+     "date": null,
+     "why": null
+    },
+    "recipient": "AMS qua ticket TADS, báo lại trưởng ca",
+    "pic_name": "Trưởng quản lý nhà thuốc",
+    "teacher_name": null
+   },
+   "files": [
+    {
+     "file_name": "anh_don_huy_mau.jpg",
+     "role": "input",
+     "step_key": "s1"
+    },
+    {
+     "file_name": "ticket_TADS_mau.png",
+     "role": "result",
+     "step_key": "s1"
+    }
+   ]
+  }
+ ]
+}

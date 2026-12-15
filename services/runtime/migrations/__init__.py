@@ -100,6 +100,7 @@ from .domain_period_dataset import apply_postgres as _apply_domain_period_datase
 from .dataset_completeness import apply_postgres as _apply_dataset_completeness
 from .guard_tables import apply_postgres as _apply_guard_tables_postgres
 from .platform_feedback import apply_postgres as _apply_platform_feedback_postgres
+from .work_intake import apply_postgres as _apply_work_intake_postgres
 from .kb_entity_layer import apply_postgres as _apply_kb_entity_layer_postgres
 # v3 chặng 1 wave 1 — intent gateway (T-15), HO read policy (T-23), ETL (T-33).
 from .intent_gateway import apply_postgres as _apply_intent_gateway_postgres
@@ -405,10 +406,9 @@ def _apply_all(conn) -> None:
     _apply_guard_tables_postgres(conn)
     _apply_platform_feedback_postgres(conn)
     # ── v3 chặng 1 wave 1 ────────────────────────────────────────────────────
-    # Intent gateway (T-15): intent_example (pgvector kNN corpus) + intent_event
-    # (every decision, also read by the product-funnel exporter). AFTER the
-    # knowledge layer, which owns the pgvector baseline both share.
+    # Intent gateway (T-15): kNN corpus + decisions; AFTER the KB layer's pgvector baseline.
     _apply_intent_gateway_postgres(conn)
+    _apply_work_intake_postgres(conn)  # work-intake T-2: HNSW on the ticket embedding (pgvector)
     # MCP tool hub (T-16): mcp_servers + mcp_server_tools (schema snapshot +
     # per-tool policy) + tool_invocations (the idempotency ledger that makes a
     # Temporal retry unable to double-file a company ticket) +

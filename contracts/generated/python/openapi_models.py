@@ -1810,11 +1810,11 @@ class AskBackQuestion(BaseModel):
     text: Annotated[str, Field(max_length=160, min_length=8)]
     options: Annotated[list[Option], Field(max_length=4, min_length=2)]
     """
-    Distinct closed choices; never an 'other' choice (that is allow_other).
+    Distinct closed choices. With allow_other=true the LAST option is the open one (e.g. 'Còn thứ khác'): choosing it opens the free-text box.
     """
     allow_other: bool
     """
-    Offer 'Khác' with a free-text box.
+    true = the LAST option opens a free-text box (other_text); false = closed choices only.
     """
     group: WorkIntakeFlowGroup | None
     """
@@ -1985,6 +1985,7 @@ class Kind3(StrEnum):
     lane_set = 'lane_set'
     teach_linked = 'teach_linked'
     live_linked = 'live_linked'
+    updated = 'updated'
 
 
 class WorkIntakeEvent(BaseModel):
@@ -2022,22 +2023,6 @@ class WorkIntakeAttachmentRole(StrEnum):
     other = 'other'
 
 
-class WorkIntakeChecklistItem(BaseModel):
-    """
-    One of the 9 completeness items (computed, never stored; owner `work_intake/story.py`).
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    key: Annotated[str, Field(min_length=1)]
-    done: bool
-    required: bool
-    """
-    False for go-live outside the office mode.
-    """
-
-
 class WorkIntakeAnswer(BaseModel):
     """
     One answer: a `choice` from the question's `options`, and/or `other_text` where the question `allow_other`.
@@ -2070,26 +2055,6 @@ class LlmReason(Enum):
     guard_output_block = 'guard_output_block'
     context_too_long = 'context_too_long'
     NoneType_None = None
-
-
-class WorkIntakeAskBack(BaseModel):
-    """
-    The questions of the ticket and their answers. `questions_stale` = the story
-    changed after the questions were built (ask again). `llm_outcome` / `llm_reason`
-    say what the LLM pass gave (phase 2): `bank_only` with a reason is the visible
-    note "Oshin số chưa gợi ý được câu riêng: <lý do>"; null before any pass.
-
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    questions: list[AskBackQuestion]
-    answers: list[WorkIntakeAnswer]
-    missing_file_notes: Annotated[str | None, Field(max_length=2000)]
-    questions_stale: bool
-    llm_outcome: LlmOutcome | None
-    llm_reason: LlmReason | None
 
 
 class Kind4(StrEnum):
@@ -2186,19 +2151,76 @@ class WorkIntakeDuplicateAck(BaseModel):
     at: AwareDatetime
 
 
-class WorkIntakeStory(BaseModel):
-    """
-    The structured story (steps, pain, volume, run mode, go-live, recipient,
-    `pic_name` / `teacher_name` as typed names — never accounts, `pii_attested`,
-    extra). Closed shape (unknown key ⇒ `422`) owned and validated by
-    `services/runtime/work_intake/story.py::validate_story`; an empty object for a
-    new draft.
+class Action(RootModel[str]):
+    root: Annotated[str, Field(max_length=300)]
 
+
+class WorkIntakeStepWhere(StrEnum):
+    """
+    Where a step is done (the 11 places of the form, in form order). `other` is the fixed value of 'Khác': the typed system_name names the place.
+    """
+
+    internal_system = 'internal_system'
+    external_website = 'external_website'
+    excel_file = 'excel_file'
+    shared_file = 'shared_file'
+    email = 'email'
+    report_dashboard = 'report_dashboard'
+    marketplace_social = 'marketplace_social'
+    mobile_app = 'mobile_app'
+    pdf_document = 'pdf_document'
+    paper_notebook = 'paper_notebook'
+    other = 'other'
+
+
+class WorkIntakeStepEmailMode(StrEnum):
+    """
+    For an e-mail step: one_way = only sends; two_way = sends and reads the replies.
+    """
+
+    one_way = 'one_way'
+    two_way = 'two_way'
+
+
+class WorkIntakeVolumePer(StrEnum):
+    day = 'day'
+    week = 'week'
+    month = 'month'
+
+
+class WorkIntakeRunModeKind(StrEnum):
+    schedule = 'schedule'
+    on_new_data = 'on_new_data'
+    manual = 'manual'
+    other = 'other'
+
+
+class WorkIntakeStoryGoLive(BaseModel):
+    """
+    Wanted go-live date (YYYY-MM-DD; required only in the office mode) and why.
     """
 
     model_config = ConfigDict(
-        extra='allow',
+        extra='forbid',
     )
+    date: str | None = None
+    why: Annotated[str | None, Field(max_length=300)] = None
+
+
+class WorkIntakeChecklistKey(StrEnum):
+    """
+    The 9 completeness items, in rail order (go_live is required only in the office mode).
+    """
+
+    title = 'title'
+    steps = 'steps'
+    input_files = 'input_files'
+    volume_count = 'volume_count'
+    volume_minutes = 'volume_minutes'
+    run_mode = 'run_mode'
+    recipient = 'recipient'
+    pic = 'pic'
+    go_live = 'go_live'
 
 
 class Limits1(BaseModel):
@@ -2288,15 +2310,6 @@ class TeachBrief(BaseModel):
     samples: list[Sample]
 
 
-class WorkIntakeAskResult(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    intake: WorkIntake
-    askback: WorkIntakeAskBack
-    duplicate_check: DuplicateCheck
-
-
 class WorkIntakeCreate(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -2312,12 +2325,47 @@ class WorkIntakeRevision(BaseModel):
     expected_revision: Annotated[int, Field(ge=1)]
 
 
-class WorkIntakeStoryPut(BaseModel):
+WorkIntakeMissingFileNotesAdditionalProperty = TypeAliasType(
+    "WorkIntakeMissingFileNotesAdditionalProperty", Annotated[str, Field(max_length=1000)]
+)
+
+
+class WorkIntakeMissingFileNotes(
+    RootModel[dict[constr(pattern=r'^[A-Za-z0-9_-]{1,64}$'), WorkIntakeMissingFileNotesAdditionalProperty]]
+):
+    root: Annotated[
+        dict[constr(pattern=r'^[A-Za-z0-9_-]{1,64}$'), WorkIntakeMissingFileNotesAdditionalProperty],
+        Field(max_length=20),
+    ]
+    """
+    "Thiếu file ở bước nào?" (D6): story step `key` → what is missing there (redacted;
+    may be empty when the person only ticked the step). Every key must be a step of the
+    story (else `422`). Empty object = nothing reported missing.
+
+    """
+
+
+class WorkIntakeRevisionResult(BaseModel):
+    """
+    Answer of `delete_work_intake_attachment` (D34): the ticket's new `revision`.
+    """
+
     model_config = ConfigDict(
         extra='forbid',
     )
-    story: WorkIntakeStory
-    expected_revision: Annotated[int, Field(ge=1)]
+    revision: Annotated[int, Field(ge=1)]
+
+
+class WorkIntakeReplyResult(BaseModel):
+    """
+    Answer of `create_work_intake_reply` (D5): the reply event and the ticket's new `revision`. A reply is a message only and never moves the ticket (D29); from `need_info` only `submit_work_intake` returns it to the team.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    event: WorkIntakeEvent
+    revision: Annotated[int, Field(ge=1)]
 
 
 class WorkIntakeAttachmentForm(BaseModel):
@@ -2348,7 +2396,7 @@ class WorkIntakeAnswersPut(BaseModel):
         extra='forbid',
     )
     answers: list[WorkIntakeAnswer]
-    missing_file_notes: Annotated[str | None, Field(max_length=2000)] = None
+    missing_file_notes: WorkIntakeMissingFileNotes | None = None
     expected_revision: Annotated[int, Field(ge=1)]
 
 
@@ -6469,7 +6517,7 @@ class KbChatSwitchMessage(BaseModel):
     row_version: Annotated[int, Field(ge=0)]
 
 
-class Action(StrEnum):
+class Action1(StrEnum):
     off = 'off'
     on = 'on'
     message = 'message'
@@ -6477,7 +6525,7 @@ class Action(StrEnum):
 
 class KbChatSwitchLogEntry(BaseModel):
     id: int
-    action: Action
+    action: Action1
     actor: str
     created_at: AwareDatetime
     reason: str | None
@@ -9504,7 +9552,7 @@ class KbShorthandImportForm(BaseModel):
     """
 
 
-class Action1(StrEnum):
+class Action2(StrEnum):
     new = 'new'
     overwrite = 'overwrite'
     skip = 'skip'
@@ -9529,7 +9577,7 @@ class KbShorthandImportRow(BaseModel):
     """
     Abbreviation meaning (empty for a set).
     """
-    action: Action1
+    action: Action2
     reason: str | None
     """
     `shared_entry` | `same_meaning` | `kept_existing` | `reuse` (a rejected row is reused), or the Vietnamese error text.
@@ -9691,7 +9739,7 @@ class KbSynonymMineRequest(BaseModel):
     """
 
 
-class Action2(StrEnum):
+class Action3(StrEnum):
     created = 'created'
     added_to = 'added_to'
     skipped = 'skipped'
@@ -9716,7 +9764,7 @@ class KbSynonymSuggestion(BaseModel):
     One AI / sample synonym suggestion (`kb_synonym_sets.suggest_set`, v2 R-44) — never active.
     """
 
-    action: Action2
+    action: Action3
     terms: list[str]
     """
     The suggested terms (for `added_to`, the members added).
@@ -10527,31 +10575,91 @@ class WorkIntakeAttachment(BaseModel):
     created_at: AwareDatetime
 
 
-class WorkIntakeDetail(BaseModel):
+class WorkIntakeChecklistItem(BaseModel):
     """
-    A ticket with everything the three steps and the detail screens read. `story` has
-    a closed shape owned by `services/runtime/work_intake/story.py` (stored redacted);
-    `six_ro` is the whole Phiếu 6 RÕ form (`fields` = 15, projected — only hand edits are
-    stored); `hours_per_month` and `checklist` are computed, never stored;
-    `duplicate_check` / `duplicate_ack` = the latest check and its answer (null before).
-    Events oldest first; `expired_attachments` = files the retention sweep deleted.
+    One of the 9 completeness items (computed, never stored; owner `work_intake/story.py`).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    key: WorkIntakeChecklistKey
+    done: bool
+    required: bool
+    """
+    False for go-live outside the office mode.
+    """
+
+
+class WorkIntakeAskBack(BaseModel):
+    """
+    The questions of the ticket and their answers. `questions_stale` = the story
+    changed after the questions were built (ask again). `llm_outcome` / `llm_reason`
+    say what the LLM pass gave (phase 2): `bank_only` with a reason is the visible
+    note "Oshin số chưa gợi ý được câu riêng: <lý do>"; null before any pass.
 
     """
 
     model_config = ConfigDict(
         extra='forbid',
     )
-    intake: WorkIntake
-    story: WorkIntakeStory
-    askback: WorkIntakeAskBack
-    six_ro: WorkIntakeSixClear
-    checklist: list[WorkIntakeChecklistItem]
-    hours_per_month: Annotated[float | None, Field(ge=0.0)]
-    duplicate_check: DuplicateCheck | None
-    duplicate_ack: WorkIntakeDuplicateAck | None
-    events: list[WorkIntakeEvent]
-    attachments: list[WorkIntakeAttachment]
-    expired_attachments: Annotated[int, Field(ge=0)]
+    questions: list[AskBackQuestion]
+    answers: list[WorkIntakeAnswer]
+    missing_file_notes: WorkIntakeMissingFileNotes
+    questions_stale: bool
+    llm_outcome: LlmOutcome | None
+    llm_reason: LlmReason | None
+
+
+class WorkIntakeStoryStep(BaseModel):
+    """
+    One step of the job. `key` is its stable id (attachments and missing-file notes refer to it); unique within the story.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    key: Annotated[str, Field(pattern='^[A-Za-z0-9_-]{1,64}$')]
+    where: WorkIntakeStepWhere | None = None
+    system_name: Annotated[str | None, Field(max_length=200)] = None
+    """
+    Name of the system / site / file; for where=other the place itself.
+    """
+    access_link: Annotated[str | None, Field(max_length=2000)] = None
+    """
+    http(s) link, no user-info; never fetched.
+    """
+    email_mode: WorkIntakeStepEmailMode | None = None
+    actions: Annotated[list[Action] | None, Field(max_length=20)] = None
+    have_after: Annotated[str | None, Field(max_length=300)] = None
+    """
+    What the person has in hand when the step is done.
+    """
+
+
+class WorkIntakeStoryVolume(BaseModel):
+    """
+    n times per day|week|month, `minutes` each; hours per month = n x minutes x {day 26, week 4, month 1} / 60 (computed, never stored).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    n: Annotated[float | None, Field(ge=0.0, le=100000.0)] = None
+    per: WorkIntakeVolumePer | None = None
+    minutes: Annotated[float | None, Field(ge=0.0, le=100000.0)] = None
+
+
+class WorkIntakeStoryRunMode(BaseModel):
+    """
+    How the job should run; `detail` = the schedule / condition (not used by manual).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    kind: WorkIntakeRunModeKind | None = None
+    detail: Annotated[str | None, Field(max_length=300)] = None
 
 
 class WorkIntakeSettings(BaseModel):
@@ -10569,11 +10677,18 @@ class WorkIntakeSettings(BaseModel):
     Extensions and MIME types, usable as an `<input accept>` list.
     """
     workplace_modes: list[WorkIntakeWorkplaceMode]
-    where_vocab: list[str]
+    where_vocab: list[WorkIntakeStepWhere]
     """
-    The place values of a story step (owner `work_intake/story.py`).
+    The 11 place values of a story step, in form order (owner `work_intake/story_schema.py`); `other` is the fixed value of "Khác".
     """
     lanes: list[WorkIntakeLane]
+    """
+    Every lane (filters, display).
+    """
+    approve_lanes: list[WorkIntakeLane]
+    """
+    The lanes an approve may choose (`work_intake.APPROVE_LANES`, the one source; `not_fit` is not one). The approve form offers exactly these.
+    """
     six_ro_fields: list[WorkIntakeSixRoFieldSpec]
     """
     The 15 Phiếu 6 RÕ fields in form order: which workplace modes require each, and its flow-diagram lane.
@@ -10583,6 +10698,39 @@ class WorkIntakeSettings(BaseModel):
     """
     Status → the statuses it may move to. The ONE source is the server (`work_intake.TRANSITIONS`); an illegal move is `409 WORK_INTAKE_ILLEGAL_TRANSITION`.
     """
+
+
+class WorkIntakeAskResult(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    intake: WorkIntake
+    askback: WorkIntakeAskBack
+    duplicate_check: DuplicateCheck
+
+
+class WorkIntakeSixClearResult(BaseModel):
+    """
+    Answer of `put_work_intake_six_clear` (D5): the whole recomputed form and the new `revision`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    six_ro: WorkIntakeSixClear
+    revision: Annotated[int, Field(ge=1)]
+
+
+class WorkIntakeAttachmentsResult(BaseModel):
+    """
+    Answer of `upload_work_intake_attachments` (D34): the stored files and the ticket's new `revision`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    attachments: list[WorkIntakeAttachment]
+    revision: Annotated[int, Field(ge=1)]
 
 
 class ChatTurnRequest(BaseModel):
@@ -11458,6 +11606,58 @@ class SkillCatalogItem(BaseModel):
     blockers: list[SkillBlocker]
 
 
+class WorkIntakeStory(BaseModel):
+    """
+    The structured story of a work-intake ticket (spec work-intake R-5): steps, pain, volume, run mode, go-live, recipient, pic_name / teacher_name as typed names (never accounts), pii_attested, extra. Closed shape (unknown key => 422); every key optional (completeness is the checklist, not the schema); an empty object for a new draft. OWNER: services/runtime/work_intake/story_schema.py (published by scripts/contracts/dump-owned.py; do not edit the JSON by hand). Stored redacted.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    steps: Annotated[list[WorkIntakeStoryStep] | None, Field(max_length=20)] = None
+    pain: Annotated[str | None, Field(max_length=1000)] = None
+    """
+    The step that most often goes wrong or takes longest.
+    """
+    volume: WorkIntakeStoryVolume | None = None
+    run_mode: WorkIntakeStoryRunMode | None = None
+    go_live: WorkIntakeStoryGoLive | None = None
+    recipient: Annotated[str | None, Field(max_length=300)] = None
+    """
+    Who receives the result.
+    """
+    pic_name: Annotated[str | None, Field(max_length=200)] = None
+    """
+    Person in charge, as typed (not an account).
+    """
+    teacher_name: Annotated[str | None, Field(max_length=200)] = None
+    """
+    Who will teach the job, as typed (not an account).
+    """
+    pii_attested: bool | None = None
+    """
+    The submitter confirms customer data in the sample files is masked (required before submit).
+    """
+    extra: Annotated[str | None, Field(max_length=4000)] = None
+
+
+class WorkIntakeStoryPut(BaseModel):
+    """
+    The draft autosave (D4). `title` / `workplace_mode` are columns saved in the same
+    write when sent. Changing `workplace_mode` after the draft exists is confirmed by the
+    person first (OQ-11) and sent with the reset story in this same PUT.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    story: WorkIntakeStory
+    title: Annotated[str | None, Field(max_length=200, min_length=1)] = None
+    workplace_mode: WorkIntakeWorkplaceMode | None = None
+    expected_revision: Annotated[int, Field(ge=1)]
+
+
 class RecordingParamSchema(BaseModel):
     """
     Mirror of `contracts/schemas/recording-param-schema.schema.json`
@@ -11639,6 +11839,33 @@ class SkillCatalogCategory(BaseModel):
     """
     label: str
     skills: list[SkillCatalogItem]
+
+
+class WorkIntakeDetail(BaseModel):
+    """
+    A ticket with everything the three steps and the detail screens read. `story` has
+    a closed shape owned by `services/runtime/work_intake/story.py` (stored redacted);
+    `six_ro` is the whole Phiếu 6 RÕ form (`fields` = 15, projected — only hand edits are
+    stored); `hours_per_month` and `checklist` are computed, never stored;
+    `duplicate_check` / `duplicate_ack` = the latest check and its answer (null before).
+    Events oldest first; `expired_attachments` = files the retention sweep deleted.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    intake: WorkIntake
+    story: WorkIntakeStory
+    askback: WorkIntakeAskBack
+    six_ro: WorkIntakeSixClear
+    checklist: list[WorkIntakeChecklistItem]
+    hours_per_month: Annotated[float | None, Field(ge=0.0)]
+    duplicate_check: DuplicateCheck | None
+    duplicate_ack: WorkIntakeDuplicateAck | None
+    events: list[WorkIntakeEvent]
+    attachments: list[WorkIntakeAttachment]
+    expired_attachments: Annotated[int, Field(ge=0)]
 
 
 class KbDocument(BaseModel):

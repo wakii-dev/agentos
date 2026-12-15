@@ -248,6 +248,8 @@ WORK_INTAKE_MAX_TICKET_BYTES_DEFAULT = 50 * 1024 * 1024
 WORK_INTAKE_MAX_FILES_DEFAULT = 20
 WORK_INTAKE_MAX_FILES_PER_STEP_DEFAULT = 5
 WORK_INTAKE_ATTACHMENT_RETENTION_DAYS_DEFAULT = 180
+#: A draft (never submitted) untouched this many days is withdrawn by the sweep (D12).
+WORK_INTAKE_DRAFT_IDLE_DAYS_DEFAULT = 180
 
 
 def get_work_intake_max_file_bytes() -> int:
@@ -288,6 +290,16 @@ def get_work_intake_attachment_retention_days() -> int:
 
     return _at_least_one("AGENTOS_WORK_INTAKE_ATTACHMENT_RETENTION_DAYS",
                          WORK_INTAKE_ATTACHMENT_RETENTION_DAYS_DEFAULT)
+
+
+def get_work_intake_draft_idle_days() -> int:
+    """Days a never-submitted draft (``draft`` / ``asking``) may sit untouched before the
+    retention sweep withdraws it (``AGENTOS_WORK_INTAKE_DRAFT_IDLE_DAYS``, default 180,
+    clamped ``>= 1``; spec work-intake R-11, decision D12)."""
+    from .config_tunables import _at_least_one
+
+    return _at_least_one("AGENTOS_WORK_INTAKE_DRAFT_IDLE_DAYS",
+                         WORK_INTAKE_DRAFT_IDLE_DAYS_DEFAULT)
 
 
 # ── Đăng ký Oshin số: duplicate-check τ (spec work-intake R-14, §Design "Kiểm trùng") ──
@@ -343,7 +355,8 @@ __all__ = [
     "get_teach_lesson_idle_timeout_min", "get_teach_lesson_token_budget",
     "is_test_ticket_env", "pinned_test_ticket_env",
     "TICKET_TEST_CADENCE_DEFAULT", "get_ticket_test_cadence", "use_test_cadence",
-    "WORK_INTAKE_ATTACHMENT_RETENTION_DAYS_DEFAULT", "WORK_INTAKE_MAX_FILE_BYTES_DEFAULT",
+    "WORK_INTAKE_ATTACHMENT_RETENTION_DAYS_DEFAULT", "WORK_INTAKE_DRAFT_IDLE_DAYS_DEFAULT",
+    "get_work_intake_draft_idle_days", "WORK_INTAKE_MAX_FILE_BYTES_DEFAULT",
     "WORK_INTAKE_MAX_FILES_DEFAULT", "WORK_INTAKE_MAX_FILES_PER_STEP_DEFAULT",
     "WORK_INTAKE_MAX_TICKET_BYTES_DEFAULT", "get_work_intake_attachment_retention_days",
     "get_work_intake_max_file_bytes", "get_work_intake_max_files",
