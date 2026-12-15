@@ -2,8 +2,8 @@
   "server_key": "iam-user-access",
   "display_name": "Long Châu — người dùng IAM, ứng dụng và role của họ (aegis iam-user-access)",
   "_comment": [
-    "aegis iam-user-access (spec ams-sr-09-1 R-2, #3142 / #3132; contract aegis main 560cb479 (kong-routes/apis/lc-iam-service/tools.yaml), aegis#571): THREE read tools: findIamUser = GET User/{tenantId}/{pageSize}/{pageIndex}/{searchText} (pageIndex starts at 1, pageSize fixed 20, answer {total, users:[{userId, employeeCode, titleCode, title}]}, no name / email); listIamUserApplications = GET User/ApplicationTenant/{userId} (bare array); listIamUserRoles = GET UserRole/Role/{applicationTenantId}/{userId} (bare array [{roleId, name, description, isGroup}], [] = no role; roles through a group included). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text; a bare array is read as {items: [...]}). auth lc-sso-user => the caller's own SSO token. Read only (L0). NOT yet called on CI by this repo: verified_against stays null (spec T-4); the web IAM answered 200 for the same calls with the Monitor account (#3132).",
-    "SYNTHETIC (employee codes 9000x), keyed by ONE argument: findIamUser by searchText, listIamUserApplications / listIamUserRoles by userId (u-<code>). 90001 = holds 'Mock Editor' directly; 90002 = only 'Mock Viewer'; 90003 = not found (total 0); 90004 = TWO users (90004 and 90041: a free-text search also matches other people, the consumer keeps only the row whose employeeCode equals the code it searched); 90005 = findIamUser upstream failure (500); 90006 = found, roles [] (no role); 90007 = holds 'Mock Editor' only through a group (isGroup true); 90008 = found, but listIamUserRoles answers 403 IAMAPI:00212 (cannot check). Any other searchText = not found; any other userId = roles [] / apps []."
+    "aegis iam-user-access (spec ams-sr-09-1 R-2, #3142 / #3132; contract aegis main 560cb479 (kong-routes/apis/lc-iam-service/tools.yaml), aegis#571): THREE read tools: findIamUser = GET User/{tenantId}/{pageSize}/{pageIndex}/{searchText} (pageIndex starts at 1, pageSize fixed 20, searchText = employee code OR full mail (aegis#573, main 45335281); answer {total, users:[{userId, employeeCode, titleCode, title, email}]}, no name); listIamUserApplications = GET User/ApplicationTenant/{userId} (bare array); listIamUserRoles = GET UserRole/Role/{applicationTenantId}/{userId} (bare array [{roleId, name, description, isGroup}], [] = no role; roles through a group included). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text; a bare array is read as {items: [...]}). auth lc-sso-user => the caller's own SSO token. Read only (L0). NOT yet called on CI by this repo: verified_against stays null (spec T-4); the web IAM answered 200 for the same calls with the Monitor account (#3132).",
+    "SYNTHETIC (employee codes 9000x), keyed by ONE argument: findIamUser by searchText, listIamUserApplications / listIamUserRoles by userId (u-<code>). 90001 = holds 'Mock Editor' directly; 90002 = only 'Mock Viewer'; 90003 = not found (total 0); 90004 = TWO users (90004 and 90041: a free-text search also matches other people, the consumer keeps only the row whose employeeCode equals the code it searched); 90005 = findIamUser upstream failure (500); 90006 = found, roles [] (no role); 90007 = holds 'Mock Editor' only through a group (isGroup true); 90008 = found, but listIamUserRoles answers 403 IAMAPI:00212 (cannot check). Any other searchText = not found; any other userId = roles [] / apps []. Mail searches (aegis#573, #3167 C): mock90001@example.com / mock90002@example.com = that one user; alias90006@example.com = user 90006 whose email is the alias (a mail that reaches the same person as the code); any other mail = not found. Every 9000x user has email mock<code>@example.com."
   ],
   "wire": {
     "mcp_path": "/mcp/iam-user-access",
@@ -14,7 +14,7 @@
   "tools": [
     {
       "name": "findIamUser",
-      "description": "Tìm một nhân viên theo mã nhân viên (employeeCode) trong một tenant IAM: userId, mã nhân viên, mã và tên chức danh. Chỉ nhận dòng có employeeCode đúng bằng mã đã tìm; tìm tự do có thể khớp người khác. Mỗi trang tối đa 20 dòng; pageIndex bắt đầu từ 1; nếu tổng (total) lớn hơn thì gọi lại với pageIndex tiếp theo. total 0 là không tìm thấy. searchText chỉ là mã nhân viên, không có / ? # %. tenantId lấy từ listIamApplications; userId trả về dùng cho listIamUserApplications và listIamUserRoles. Chỉ đọc.",
+      "description": "Tìm một nhân viên theo mã nhân viên (employeeCode) hoặc mail đầy đủ trong một tenant IAM: userId, mã nhân viên, mã và tên chức danh, email. Chỉ nhận dòng có employeeCode hoặc email đúng bằng giá trị đã tìm; tìm tự do có thể khớp người khác. Mỗi trang tối đa 20 dòng; pageIndex bắt đầu từ 1; nếu tổng (total) lớn hơn thì gọi lại với pageIndex tiếp theo. total 0 là không tìm thấy. searchText là mã nhân viên hoặc mail đầy đủ (được có @ và .), không có / ? # %. tenantId lấy từ listIamApplications; userId trả về dùng cho listIamUserApplications và listIamUserRoles. Chỉ đọc.",
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
@@ -34,7 +34,7 @@
           },
           "searchText": {
             "type": "string",
-            "description": "Mã nhân viên cần tìm, chỉ mã, không có / ? # %"
+            "description": "Mã nhân viên hoặc mail đầy đủ cần tìm, không có / ? # %"
           },
           "pageIndex": {
             "type": "integer",
@@ -83,6 +83,12 @@
                     "string",
                     "null"
                   ]
+                },
+                "email": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               }
             }
@@ -104,7 +110,8 @@
               "userId": "u-90001",
               "employeeCode": "90001",
               "titleCode": "T-MOCK",
-              "title": "Mock Staff"
+              "title": "Mock Staff",
+              "email": "mock90001@example.com"
             }
           ]
         },
@@ -115,7 +122,8 @@
               "userId": "u-90002",
               "employeeCode": "90002",
               "titleCode": "T-MOCK",
-              "title": "Mock Staff"
+              "title": "Mock Staff",
+              "email": "mock90002@example.com"
             }
           ]
         },
@@ -130,13 +138,15 @@
               "userId": "u-90004",
               "employeeCode": "90004",
               "titleCode": "T-MOCK",
-              "title": "Mock Staff"
+              "title": "Mock Staff",
+              "email": "mock90004@example.com"
             },
             {
               "userId": "u-90041",
               "employeeCode": "90041",
               "titleCode": "T-MOCK",
-              "title": "Mock Lead"
+              "title": "Mock Lead",
+              "email": "mock90041@example.com"
             }
           ]
         },
@@ -150,7 +160,8 @@
               "userId": "u-90006",
               "employeeCode": "90006",
               "titleCode": "T-MOCK",
-              "title": "Mock Staff"
+              "title": "Mock Staff",
+              "email": "mock90006@example.com"
             }
           ]
         },
@@ -161,7 +172,8 @@
               "userId": "u-90007",
               "employeeCode": "90007",
               "titleCode": "T-MOCK",
-              "title": "Mock Staff"
+              "title": "Mock Staff",
+              "email": "mock90007@example.com"
             }
           ]
         },
@@ -172,7 +184,44 @@
               "userId": "u-90008",
               "employeeCode": "90008",
               "titleCode": "T-MOCK",
-              "title": "Mock Staff"
+              "title": "Mock Staff",
+              "email": "mock90008@example.com"
+            }
+          ]
+        },
+        "mock90001@example.com": {
+          "total": 1,
+          "users": [
+            {
+              "userId": "u-90001",
+              "employeeCode": "90001",
+              "titleCode": "T-MOCK",
+              "title": "Mock Staff",
+              "email": "mock90001@example.com"
+            }
+          ]
+        },
+        "mock90002@example.com": {
+          "total": 1,
+          "users": [
+            {
+              "userId": "u-90002",
+              "employeeCode": "90002",
+              "titleCode": "T-MOCK",
+              "title": "Mock Staff",
+              "email": "mock90002@example.com"
+            }
+          ]
+        },
+        "alias90006@example.com": {
+          "total": 1,
+          "users": [
+            {
+              "userId": "u-90006",
+              "employeeCode": "90006",
+              "titleCode": "T-MOCK",
+              "title": "Mock Staff",
+              "email": "alias90006@example.com"
             }
           ]
         }

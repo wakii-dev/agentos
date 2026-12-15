@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3167 mục C (2026-12-15, spec ams-sr-09-1 R-2; aegis#573 / !550 đã merge): wf_ams_sr_09_1 3.9.0 — tra IAM ưu tiên mã Inside, mã sai hoặc lệch thì tra mail. s00b thêm ticket_mail (nguồn comment > mô tả > tiêu đề, như mã Inside). Bước mới s01e_need_mail (mã không ra đúng một người, hoặc ra một người mà email khác mail ticket ⇒ cần tra mail) + s01e_mail (findIamUser searchText = mail, phiên SSO của Monitor, chỉ chạy khi cần). s01e_pick gộp hai lần tra: mã không có ⇒ dùng người có email = mail ticket; mã ra người A mà mail ticket không ra đúng A ⇒ không chọn (reason user_mismatch, hỏi requester nêu cả mã và mail). Lần đọc lại sau cấp (s04b_pick) giữ người đã chọn nếu đã tra qua mail. Mail chỉ để so, không vào comment / log / ảnh bằng chứng (R-11). tools/mcp_mock/fixtures/iam-user-access.json khớp aegis#573 (searchText nhận mail, trả email).",
     "#3179 (2026-12-14, spec ams-sr-data-export R-39, AD-59, owner chọn A «SOT»): wf_ams_sr_09_1 3.8.0, pack 1.4.0 — block ams_confirm_evidence đổi y hệt block W7: ib_facts.ams_accounts chỉ còn Monitor của ticket (AMS khác Monitor được tính là người xác nhận, vẫn qua tra chức danh như mọi người), said bỏ comment hệ thống theo kind system-line của bảng W7 ams_data_export_words (input words mới của ib_facts). Không đổi bước nào khác.",
     "#3167 (2026-12-14, spec ams-sr-09-1 R-2, R-5, RW-2; khuôn SR-18.1): wf_ams_sr_09_1 3.7.0 — (1) comment nguồn = mọi comment của ticket trừ comment AgentOS theo sổ #2403 (bước s00r_agent_comments + s00l_comment_history, excluded_indexes, như SR-18.1 req_comments) và trừ ghi chú 5.1 của chính quy trình, xếp mới nhất trước; bỏ danh sách câu `bot` và bỏ lọc theo tên reporter. (2) câu «mã (Inside / NV) đúng (là) X» (như SR-18.1 new_codes) ⇒ X là mã của nguồn đó; inside_code = mã đầu của nguồn thắng (bỏ luật «đúng một mã»). Ví dụ TADS-68920: mô tả mã A không có trên IAM, comment «Mã Inside đúng: B» ⇒ tra B. (3) D — Tài liệu phân quyền ở 5.1: hệ thống có doc_link riêng giữ link riêng, còn lại dùng link chung của sheet Masterdata Owner r24 (một chỗ: doc_link_default của s00b). (4) E — hệ thống ngoài bảng owner: người được AMS / Monitor tag [~X] là người confirm hợp lệ, chỉ qua comment của X sau lần tag đầu (bước s02t_tag_opinion, cùng ams_reply_opinion); trạng thái mới `tagged` của s02a_confirm. Hệ thống trong bảng giữ luật PIC. W1-01 1.149.0 / ams_required_fields 1.52.0: dòng chức danh của SR-09.1 nhận mã hoặc tên chức danh (B).",
     "#3167 (2026-12-14, spec ams-sr-09-1 R-2): wf_ams_sr_09_1 3.7.0 — TODO",
@@ -4506,7 +4507,7 @@
     },
     {
       "id": "wf_ams_sr_09_1",
-      "version": "3.8.0",
+      "version": "3.9.0",
       "status": "published",
       "domain": "ams",
       "name": "SR-09.1 - Phân quyền IAM",
@@ -5871,6 +5872,22 @@
                   "expr": "join_text(regex_findall(col['project_text'], 'https?://[^\\\\s)\\\\]|]+'), ' ') if col['project_commented'] == 1 else ''"
                 },
                 {
+                  "as": "mail_all",
+                  "expr": "[[m for m in regex_findall(s, '[a-z0-9._%+-]+@[a-z0-9-]+(?:\\\\.[a-z0-9-]+)*\\\\.[a-z]{2,}') if m != fold_text(cell_text(col['monitor_email']))] for s in col['srcs']]"
+                },
+                {
+                  "as": "mail_hit",
+                  "expr": "[h for h in col['mail_all'] if len(h) > 0]"
+                },
+                {
+                  "as": "ticket_mails",
+                  "expr": "[c for i, c in enumerate(col['mail_hit'][0]) if c not in col['mail_hit'][0][:i]] if len(col['mail_hit']) > 0 else []"
+                },
+                {
+                  "as": "ticket_mail",
+                  "expr": "col['ticket_mails'][0] if len(col['ticket_mails']) > 0 else ''"
+                },
+                {
                   "as": "can_read",
                   "expr": "1 if col['ticket_unread'] == 0 and col['has_monitor'] == 1 and col['inside_code'] != '' else 0"
                 },
@@ -6208,7 +6225,7 @@
             }
           },
           {
-            "id": "s01e_pick",
+            "id": "s01e_need_mail",
             "type": "ai_generated",
             "depends_on": [
               "s01e_user"
@@ -6219,7 +6236,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#1",
-            "title": "Bước 2.2: chọn đúng dòng có employeeCode = mã Inside, lấy userId",
+            "title": "Bước 2.2: tra mã Inside không ra đúng một người, hoặc ra người có email khác mail ticket ⇒ cần tra thêm bằng mail",
             "inputs": {
               "rows": [
                 {
@@ -6229,8 +6246,9 @@
                   "tool_error": "",
                   "users": "${s01e_user.items.0.users?}",
                   "code": "${s00b_ticket_facts.rows_derived.0.inside_code}",
+                  "mail": "${s00b_ticket_facts.rows_derived.0.ticket_mail || ''}",
                   "monitor_email": "${s01d_app_final.rows_derived.0.lookup.0.monitor_email || ''}",
-                  "att_id": "${s01d_app_final.rows_derived.0.lookup.0.att_id || ''}"
+                  "tenant_id": "${s01d_app_final.rows_derived.0.lookup.0.tenant_id || ''}"
                 }
               ]
             },
@@ -6244,6 +6262,139 @@
                 {
                   "as": "matched",
                   "expr": "[u for u in (col['users'] or []) if u and cell_text(map_value('employeeCode', u, '')) == col['code']]"
+                },
+                {
+                  "as": "code_found",
+                  "expr": "1 if col['lookup_ok'] == 1 and len(col['matched']) == 1 else 0"
+                },
+                {
+                  "as": "code_user_id",
+                  "expr": "cell_text(map_value('userId', col['matched'][0], '')) if col['code_found'] == 1 else ''"
+                },
+                {
+                  "as": "code_mail",
+                  "expr": "fold_text(cell_text(map_value('email', col['matched'][0], ''))) if col['code_found'] == 1 else ''"
+                },
+                {
+                  "as": "mail_agree",
+                  "expr": "1 if col['code_found'] == 1 and (col['mail'] == '' or col['code_mail'] == '' or col['code_mail'] == col['mail']) else 0"
+                },
+                {
+                  "as": "need_mail",
+                  "expr": "1 if col['mail'] != '' and col['lookup_ok'] == 1 and col['mail_agree'] == 0 and col['monitor_email'] != '' else 0"
+                },
+                {
+                  "as": "mlookup",
+                  "expr": "[{'monitor_email': col['monitor_email'], 'tenant_id': col['tenant_id'], 'mail': col['mail']}] if col['need_mail'] == 1 else []"
+                }
+              ]
+            }
+          },
+          {
+            "id": "s01e_mail",
+            "type": "ai_generated",
+            "depends_on": [
+              "s01e_need_mail"
+            ],
+            "guard": "s01e_need_mail.rows_derived.0.mlookup.0",
+            "skill_ref": {
+              "skill_id": "mcp_iam_user_access_find_iam_user",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#1",
+            "title": "Bước 2.2: tìm người cần quyền theo mail ticket (chỉ đọc; chỉ khi mã Inside sai hoặc lệch mail) bằng phiên SSO của Monitor",
+            "for_each": {
+              "actor_from": "${cust.monitor_email}",
+              "as": "cust",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s01e_need_mail.rows_derived.0.mlookup}"
+            },
+            "params": {
+              "tenant_id": "${cust.tenant_id}",
+              "search_text": "${cust.mail}",
+              "page_index": 1
+            }
+          },
+          {
+            "id": "s01e_pick",
+            "type": "ai_generated",
+            "depends_on": [
+              "s01e_user",
+              "s01e_need_mail",
+              "s01e_mail"
+            ],
+            "guard": "s01d_app_final.rows_derived.0.lookup.0",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-09.1#1",
+            "title": "Bước 2.2: chọn người cần quyền: dòng có employeeCode = mã Inside; mã sai / lệch mail thì dòng có email = mail ticket; lấy userId",
+            "inputs": {
+              "rows": [
+                {
+                  "count": "${s01e_user.count || 0}",
+                  "failed": "${s01e_user.failed || 0}",
+                  "status": "${s01e_user.report.0.status || ''}",
+                  "tool_error": "",
+                  "users": "${s01e_user.items.0.users?}",
+                  "code": "${s00b_ticket_facts.rows_derived.0.inside_code}",
+                  "monitor_email": "${s01d_app_final.rows_derived.0.lookup.0.monitor_email || ''}",
+                  "att_id": "${s01d_app_final.rows_derived.0.lookup.0.att_id || ''}",
+                  "need_mail": "${s01e_need_mail.rows_derived.0.need_mail || 0}",
+                  "code_found": "${s01e_need_mail.rows_derived.0.code_found || 0}",
+                  "code_user_id": "${s01e_need_mail.rows_derived.0.code_user_id || ''}",
+                  "mail": "${s00b_ticket_facts.rows_derived.0.ticket_mail || ''}",
+                  "mcount": "${s01e_mail.count || 0}",
+                  "mfailed": "${s01e_mail.failed || 0}",
+                  "mstatus": "${s01e_mail.report.0.status || ''}",
+                  "musers": "${s01e_mail.items.0.users?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "lookup_ok0",
+                  "expr": "1 if col['count'] == 1 and col['failed'] == 0 and col['status'] == 'succeeded' and col['tool_error'] == '' else 0"
+                },
+                {
+                  "as": "matched0",
+                  "expr": "[u for u in (col['users'] or []) if u and cell_text(map_value('employeeCode', u, '')) == col['code']]"
+                },
+                {
+                  "as": "mok",
+                  "expr": "1 if col['mcount'] == 1 and col['mfailed'] == 0 and col['mstatus'] == 'succeeded' else 0"
+                },
+                {
+                  "as": "mmatched",
+                  "expr": "[u for u in (col['musers'] or []) if u and fold_text(cell_text(map_value('email', u, ''))) == col['mail']] if col['mail'] != '' else []"
+                },
+                {
+                  "as": "mfound",
+                  "expr": "1 if col['mok'] == 1 and len(col['mmatched']) == 1 else 0"
+                },
+                {
+                  "as": "same",
+                  "expr": "1 if col['mfound'] == 1 and col['code_found'] == 1 and cell_text(map_value('userId', col['mmatched'][0], '')) == col['code_user_id'] else 0"
+                },
+                {
+                  "as": "lookup_ok",
+                  "expr": "1 if col['lookup_ok0'] == 1 and (col['need_mail'] == 0 or col['mok'] == 1) else 0"
+                },
+                {
+                  "as": "mismatch",
+                  "expr": "1 if col['lookup_ok'] == 1 and col['need_mail'] == 1 and col['code_found'] == 1 and col['same'] == 0 else 0"
+                },
+                {
+                  "as": "via_mail",
+                  "expr": "1 if col['lookup_ok'] == 1 and col['need_mail'] == 1 and col['code_found'] == 0 and col['mfound'] == 1 else 0"
+                },
+                {
+                  "as": "matched",
+                  "expr": "col['mmatched'] if col['via_mail'] == 1 else ([] if col['mismatch'] == 1 else col['matched0'])"
                 },
                 {
                   "as": "user_found",
@@ -6320,6 +6471,8 @@
             "title": "Kết quả 2.2: has_role / no_role / cannot_check; chỉ nhận dòng user có employeeCode đúng mã Inside",
             "depends_on": [
               "s01e_user",
+              "s01e_need_mail",
+              "s01e_mail",
               "s01e_pick",
               "s01e_uroles",
               "s03a_roles",
@@ -6353,7 +6506,9 @@
                   "ufailed": "${s01e_uroles.failed || 0}",
                   "ustatus": "${s01e_uroles.report.0.status || ''}",
                   "user_roles": "${s01e_uroles.items.0.items?}",
-                  "utool_error": ""
+                  "utool_error": "",
+                  "pick_ok": "${s01e_pick.rows_derived.0.lookup_ok || 0}",
+                  "mismatch": "${s01e_pick.rows_derived.0.mismatch || 0}"
                 }
               ]
             },
@@ -6362,7 +6517,7 @@
               "derivations": [
                 {
                   "as": "lookup_ok",
-                  "expr": "1 if col['count'] == 1 and col['failed'] == 0 and col['status'] == 'succeeded' and col['tool_error'] == '' else 0"
+                  "expr": "1 if col['pick_ok'] == 1 else 0"
                 },
                 {
                   "as": "matched",
@@ -6406,7 +6561,7 @@
                 },
                 {
                   "as": "reason",
-                  "expr": "'ticket_unread' if col['ticket_unread'] == 1 else ('no_monitor' if col['has_monitor'] == 0 else ('no_code' if col['code'] == '' else ('apps_failed' if col['apps_read_ok'] == 0 else ('no_app' if col['app_ok'] == 0 else ('iam_failed' if col['lookup_ok'] == 0 else ('no_user' if col['user_found'] == 0 else ('user_roles_failed' if col['uroles_ok'] == 0 else ('roles_failed' if col['conclusion_exists'] == 0 and len(col['roles_now']) > 0 and col['roles_ok'] == 0 else ''))))))))"
+                  "expr": "'ticket_unread' if col['ticket_unread'] == 1 else ('no_monitor' if col['has_monitor'] == 0 else ('no_code' if col['code'] == '' else ('apps_failed' if col['apps_read_ok'] == 0 else ('no_app' if col['app_ok'] == 0 else ('iam_failed' if col['lookup_ok'] == 0 else (('user_mismatch' if col['mismatch'] == 1 else 'no_user') if col['user_found'] == 0 else ('user_roles_failed' if col['uroles_ok'] == 0 else ('roles_failed' if col['conclusion_exists'] == 0 and len(col['roles_now']) > 0 and col['roles_ok'] == 0 else ''))))))))"
                 },
                 {
                   "as": "iam_state",
@@ -6708,7 +6863,8 @@
             "id": "s04b_pick",
             "type": "ai_generated",
             "depends_on": [
-              "s04b_user_after"
+              "s04b_user_after",
+              "s01e_pick"
             ],
             "guard": "s02a_confirm.rows_derived.0.grant_due == 1",
             "skill_ref": {
@@ -6727,7 +6883,9 @@
                   "users": "${s04b_user_after.items.0.users?}",
                   "code": "${s00b_ticket_facts.rows_derived.0.inside_code}",
                   "monitor_email": "${s01d_app_final.rows_derived.0.lookup.0.monitor_email || ''}",
-                  "att_id": "${s01d_app_final.rows_derived.0.lookup.0.att_id || ''}"
+                  "att_id": "${s01d_app_final.rows_derived.0.lookup.0.att_id || ''}",
+                  "via_mail": "${s01e_pick.rows_derived.0.via_mail || 0}",
+                  "prior": "${s01e_pick.rows_derived.0.matched?}"
                 }
               ]
             },
@@ -6740,7 +6898,7 @@
                 },
                 {
                   "as": "matched",
-                  "expr": "[u for u in (col['users'] or []) if u and cell_text(map_value('employeeCode', u, '')) == col['code']]"
+                  "expr": "col['prior'] if col['via_mail'] == 1 else [u for u in (col['users'] or []) if u and cell_text(map_value('employeeCode', u, '')) == col['code']]"
                 },
                 {
                   "as": "user_found",
@@ -6900,7 +7058,7 @@
                 },
                 {
                   "as": "outcome",
-                  "expr": "(('not_found' if col['reason'] == 'no_user' and col['conclusion_exists'] == 0 else 'cannot_check') if col['iam_state'] == 'cannot_check' else (('waiting' if col['project_commented'] == 0 else ('granted' if col['granted'] == 1 else 'not_granted')) if col['conclusion_exists'] == 1 else ('has_role' if col['iam_state'] == 'has_role' else ('to_project' if num(col['confirmed']) == 1 else ('ask_requester' if num(col['to_w104']) == 1 else 'unresolved')))))"
+                  "expr": "(('not_found' if col['reason'] in ['no_user', 'user_mismatch'] and col['conclusion_exists'] == 0 else 'cannot_check') if col['iam_state'] == 'cannot_check' else (('waiting' if col['project_commented'] == 0 else ('granted' if col['granted'] == 1 else 'not_granted')) if col['conclusion_exists'] == 1 else ('has_role' if col['iam_state'] == 'has_role' else ('to_project' if num(col['confirmed']) == 1 else ('ask_requester' if num(col['to_w104']) == 1 else 'unresolved')))))"
                 }
               ]
             }
@@ -7047,7 +7205,8 @@
                   "evidence_ref": "${s05c_evidence.items.0.report.ref?}",
                   "evidence_filename": "iam-access-check-${run_id}.png",
                   "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
-                  "review_reason": "${s02a_confirm.rows_derived.0.review_reason}"
+                  "review_reason": "${s02a_confirm.rows_derived.0.review_reason}",
+                  "ticket_mail": "${s00b_ticket_facts.rows_derived.0.ticket_mail || ''}"
                 }
               ]
             },
@@ -7116,7 +7275,7 @@
                 },
                 {
                   "as": "not_found_what",
-                  "expr": "'mã Inside ' + col['code']"
+                  "expr": "('mã Inside ' + col['code'] + ' và mail trên ticket') if col['ticket_mail'] != '' else 'mã Inside ' + col['code']"
                 },
                 {
                   "as": "reply_result",
@@ -7152,7 +7311,7 @@
                 },
                 {
                   "as": "stop_reason",
-                  "expr": "map_value(col['outcome'], {'cannot_check': map_value(col['reason'], {'ticket_unread': 'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Chạy lại sau.', 'no_monitor': 'Lượt chạy chưa có Monitor của ticket (mở từ chat / chạy tay, hoặc ticket chưa gắn Monitor có email Jira). Gắn Monitor trên ticket để bộ quét ticket giao lại.', 'no_code': 'Chưa tìm thấy đúng một mã Inside trên ticket. Kiểm tra ticket, ghi rõ mã Inside rồi chạy lại.', 'apps_failed': 'Chưa đọc được danh sách ứng dụng IAM (lỗi hệ thống hoặc thiếu quyền). Không coi là chưa có role; xử lý tay rồi chạy lại.', 'no_app': 'Chưa chọn được ứng dụng IAM. Chạy lại và chọn ứng dụng trên phiếu.', 'iam_failed': 'IAM chưa trả kết quả (lỗi hệ thống hoặc thiếu quyền). Không coi là chưa có role; xử lý tay rồi chạy lại.', 'roles_failed': 'Chưa đọc được danh sách role của ứng dụng IAM (lỗi hệ thống hoặc thiếu quyền) nên chưa biết người dùng đã có role ticket xin hay chưa. Không coi là chưa có role; xử lý tay rồi chạy lại.', 'no_user': 'IAM không thấy người dùng mã Inside ' + col['code'] + ' trên ứng dụng ' + col['app_name'] + '. Kiểm tra mã Inside hoặc ứng dụng, xử lý tay rồi chạy lại.'}, 'Chưa kiểm tra được quyền trên IAM.'), 'not_granted': 'Đã đọc lại IAM sau khi AMS cấp nhưng ' + col['reread_note'] + '. Chưa báo requester; kiểm tra role trên IAM rồi chạy lại.', 'unresolved': col['review_reason'] or 'Chưa đủ căn cứ về confirm để kết luận. AMS xem ticket và xử lý tay.'}, '')"
+                  "expr": "map_value(col['outcome'], {'cannot_check': map_value(col['reason'], {'ticket_unread': 'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Chạy lại sau.', 'no_monitor': 'Lượt chạy chưa có Monitor của ticket (mở từ chat / chạy tay, hoặc ticket chưa gắn Monitor có email Jira). Gắn Monitor trên ticket để bộ quét ticket giao lại.', 'no_code': 'Chưa tìm thấy đúng một mã Inside trên ticket. Kiểm tra ticket, ghi rõ mã Inside rồi chạy lại.', 'apps_failed': 'Chưa đọc được danh sách ứng dụng IAM (lỗi hệ thống hoặc thiếu quyền). Không coi là chưa có role; xử lý tay rồi chạy lại.', 'no_app': 'Chưa chọn được ứng dụng IAM. Chạy lại và chọn ứng dụng trên phiếu.', 'iam_failed': 'IAM chưa trả kết quả (lỗi hệ thống hoặc thiếu quyền). Không coi là chưa có role; xử lý tay rồi chạy lại.', 'roles_failed': 'Chưa đọc được danh sách role của ứng dụng IAM (lỗi hệ thống hoặc thiếu quyền) nên chưa biết người dùng đã có role ticket xin hay chưa. Không coi là chưa có role; xử lý tay rồi chạy lại.', 'user_mismatch': 'Mã Inside ' + col['code'] + ' và mail trên ticket ra hai người khác nhau trên IAM (ứng dụng ' + col['app_name'] + '). Kiểm tra mã Inside và mail, xử lý tay rồi chạy lại.', 'no_user': 'IAM không thấy người dùng mã Inside ' + col['code'] + ' trên ứng dụng ' + col['app_name'] + '. Kiểm tra mã Inside hoặc ứng dụng, xử lý tay rồi chạy lại.'}, 'Chưa kiểm tra được quyền trên IAM.'), 'not_granted': 'Đã đọc lại IAM sau khi AMS cấp nhưng ' + col['reread_note'] + '. Chưa báo requester; kiểm tra role trên IAM rồi chạy lại.', 'unresolved': col['review_reason'] or 'Chưa đủ căn cứ về confirm để kết luận. AMS xem ticket và xử lý tay.'}, '')"
                 },
                 {
                   "as": "issue_type_to",
