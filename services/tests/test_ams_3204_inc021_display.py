@@ -553,10 +553,10 @@ def test_t07_the_new_reading_steps_exist_in_the_order_the_design_gives():
 
 def test_t07_the_whole_pack_version_pins_stay_in_step():
     wf = _wf(load_pack(PACK_ID))
-    assert wf["version"] == "1.7.1"
+    assert wf["version"] == "1.7.2"
     authored = json.loads((Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs/authoring"
                            / f"{PACK_ID}.json").read_text("utf-8"))
-    assert authored["workflows"]["wf_ams_inc_02_1"]["version"] == "1.7.1"
+    assert authored["workflows"]["wf_ams_inc_02_1"]["version"] == "1.7.2"
 
 
 # ── the switch (owner 2026-12-15): web_display_mismatch ships OFF; ON = the 1.7.0 behaviour above ──────
@@ -566,10 +566,9 @@ AUTHORING = (Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs
 
 def test_switch_ships_off_in_the_pack_and_in_the_overlay():
     """Red when the default is flipped: turning the conclusion on is one value in the pack, never the code."""
-    shipped = STEPS["s07c_facts"]["inputs"]["rows"][0]
-    assert shipped["display_conclusion_on"] is False
+    assert STEPS["s00b_media_check"]["inputs"]["rows"][0]["display_conclusion_on"] is False
     authored = json.loads(AUTHORING.read_text("utf-8"))["workflows"]["wf_ams_inc_02_1"]["steps"]
-    assert authored["s07c_facts"]["inputs"]["rows"][0]["display_conclusion_on"] is False
+    assert authored["s00b_media_check"]["inputs"]["rows"][0]["display_conclusion_on"] is False
     # a row that does not carry the switch at all (a skipped binding) is OFF, never ON
     assert _facts(REAL, claim_rows=[_c("cod", 882000.0)], display_conclusion_on=None)["display_mismatch"] is False
 
@@ -640,3 +639,75 @@ def test_switch_off_a_picture_value_never_reaches_the_note():
     note = _note("config_ok", display_flag=False, display_seen=True, display_detail=facts["display_detail"],
                  evidence_ref="evidence-ref")["ticket_note"]
     assert "Ghi chú hiển thị:" in note and "777" not in note and "ảnh bằng chứng" not in note
+
+
+# ── review r2 (P1-1 / P2-2): the switch is ONE value in s00b; OFF never reads a picture ──────────
+_SHOTS = [{"id": "9001", "filename": "checkout.png", "mime_type": "image/png", "size": 2000},
+          {"id": "9002", "filename": "other.heic", "mime_type": "image/heic", "size": 2000}]
+
+
+def _media(on) -> dict:
+    row = {"monitor_email": "m@x.vn", "ticket_attachments": _SHOTS, "ticket_error": None,
+           "display_conclusion_on": on}
+    return _derive("s00b_media_check", row)
+
+
+def test_r2_p1_one_source_the_switch_lives_in_s00b_and_s07c_reads_it_from_there():
+    assert STEPS["s00b_media_check"]["inputs"]["rows"][0]["display_conclusion_on"] is False
+    authored = json.loads(AUTHORING.read_text("utf-8"))["workflows"]["wf_ams_inc_02_1"]["steps"]
+    assert authored["s00b_media_check"]["inputs"]["rows"][0]["display_conclusion_on"] is False
+    for row in (STEPS["s07c_facts"]["inputs"]["rows"][0], authored["s07c_facts"]["inputs"]["rows"][0]):
+        assert row["display_conclusion_on"] == "${s00b_media_check.rows_derived.0.display_flag}"
+    # a skipped binding is OFF, never ON
+    assert _media(None)["display_flag"] is False and _media(None)["image_count"] == 0
+
+
+def test_r2_p1_off_no_picture_is_listed_for_reading_on_keeps_the_reading():
+    off, on = _media(False), _media(True)
+    assert off["display_flag"] is False and off["image_items"] == [] and off["image_count"] == 0
+    assert off["image_not_read"] == []
+    assert on["display_flag"] is True and [f["id"] for f in on["image_items"]] == ["9001"]
+    assert on["image_count"] == 1 and [f["file"] for f in on["image_not_read"]] == ["other.heic"]
+
+
+@pytest.mark.parametrize("fault", ["__image_busy__", "__server_error__"])
+@pytest.mark.parametrize("on", [False, True], ids=["off", "on"])
+def test_r2_p1_a_jira_files_fault_holds_the_handoff_only_when_the_switch_is_on(tmp_path, fault, on):
+    """OFF = origin/ci: the ticket is concluded and handed over although jira-files is down (the pictures are
+    not fetched). ON = the 1.7.0 behaviour: the system fault holds the run."""
+    import copy
+    import tempfile
+
+    from services.tests._golden_fake_engine import compile_workflows, run_golden
+    from services.tests._w4_inc022_doubles import inc021_doubles
+
+    golden = Path(__file__).parent / "fixtures" / "workflow_golden" / "wf_ams_inc_02_1.jsonl"
+    lines = golden.read_text("utf-8").splitlines()
+    case = next(c for c in map(json.loads, lines[1:]) if c["id"] == "inc021_display_image_cod")
+    case["mock"].setdefault("fixtures", {})["jira-files"] = {"jira-files.jira_get_attachment": fault}
+    case["mock"]["records"].pop("jira-files", None)
+    # origin/ci's answer for this ticket: concluded (config_ok), succeeded, handed to W1-02 (reply only)
+    case["expect"]["decisions"] = {"run.status": "succeeded", "outputs.s08a_detect.decisions.0.check_id": "config_ok",
+                                   "outputs.s08f_handoff.target_workflow": "wf_ams_w1_02"}
+    pack = copy.deepcopy(load_pack(PACK_ID))
+    if on:
+        next(s for s in _wf(pack)["definition"]["steps"] if s["id"] == "s00b_media_check")[
+            "inputs"]["rows"][0]["display_conclusion_on"] = True
+    g = Path(tempfile.mkdtemp(dir=tmp_path)) / "g.jsonl"
+    g.write_text(lines[0] + "\n" + json.dumps(case, ensure_ascii=False) + "\n", "utf-8")
+    with inc021_doubles() as kw:
+        _code, scores, _engine = run_golden(g, tmp_path / "out", compile_workflows(pack, "fptshop"),
+                                            tenant="fptshop", **kw)
+    assert [c["strict"] for c in scores["cases"]] == [not on], scores["cases"]
+
+
+def test_r2_p2_off_the_evidence_picture_keeps_exactly_the_old_rows():
+    """s08b0 takes the display rows only on ``display_mismatch``: with the switch OFF a seen difference adds
+    no row (and never a picture value) to the evidence picture."""
+    rows = [{"f": "cod", "v": 777000.0, "sys": 0, "basis": "image", "verdict": "web_wrong"}]
+    row = {"amounts_text": "", "check_id": "config_ok", "check_item": "Kiểm tra", "detail": "d", "display_detail": "x",
+           "display_label": "y", "display_mismatch": False, "display_rows": rows, "order_code": "O-1",
+           "status_label": "s", "target_promo": "", "target_sku": "1", "tb": 882000}
+    got = _derive("s08b0_view", row)["view_rows"]
+    assert got == [{"check_item": "Kiểm tra", "status_label": "s", "detail": "d"}]
+    assert len(_derive("s08b0_view", {**row, "display_mismatch": True})["view_rows"]) == 2

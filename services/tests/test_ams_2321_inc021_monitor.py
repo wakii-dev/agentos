@@ -157,7 +157,7 @@ def _golden_runs(tmp_path):
     import copy
 
     on = copy.deepcopy(load_pack(PACK_ID))
-    _steps(on)["s07c_facts"]["inputs"]["rows"][0]["display_conclusion_on"] = True
+    _steps(on)["s00b_media_check"]["inputs"]["rows"][0]["display_conclusion_on"] = True
     for golden, pack, out in ((GOLDEN, load_pack(PACK_ID), tmp_path / "off"), (ON_GOLDEN, on, tmp_path / "on")):
         yield from _golden_runs_of(golden, pack, out)
 

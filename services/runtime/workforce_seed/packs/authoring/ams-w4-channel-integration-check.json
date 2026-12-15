@@ -1,6 +1,6 @@
 {
   "_comment": [
-    "#3204 (2026-12-15, FADS-53869; spec ams-inc-02-1-aegis §Design «Đọc ảnh + lời báo»): wf_ams_inc_02_1 1.6.2 → 1.7.0 → 1.7.1 (cờ tắt) — Web/App hiển thị khác dữ liệu hệ thống ⇒ kết luận web_display_mismatch (PL ICT2.1, đội dự án). Nguồn: lời Requester trong ticket (s00g cắt hàng «Kết quả mong muốn» → s00h document_field_extract, lược đồ enum + trích dẫn → s00i hậu kiểm tất định theo triệu chứng: nhãn và giá trị cùng mệnh đề, ≤5 token, khoảng giữa không chữ số / nhãn mục tiêu khác; khớp nhãn cụm dài nhất; vn_amount) và ảnh Requester gửi (s00j jira-files → s00k OCR → s00l → s00m document_image_extract → s00n đọc kép số vision = số OCR ngay sau nhãn; ảnh đọc chắc thắng lời báo). s07c thêm cột display_*/claim_read_failed (status_label/detail giữ byte); s08a 13 → 17 luật (web_display_mismatch ×2, lookup_error vì không đọc được lời báo ×2; config_ok ×2 và lookup_error payment_unverified thêm display_mismatch == False); s08d.ticket_note chữ mới (giá trị đọc từ ảnh KHÔNG vào comment, R-6 #2335); s08e guard thêm web_display_mismatch; s08b0/s08b1 + s08c: ảnh bằng chứng mang bảng dòng lệch. CTKM sai / đã thu lệch ⇒ luật khuyến mãi / thanh toán thắng, lệch hiển thị ghi phụ. definition.mcp_server_strategies đủ 7 khoá (thêm jira-files). ams_w4_conclusions 1.5.1 → 1.6.0 (+ hàng INC-02.1/web_display_mismatch/ICT2.1). Epic: mặc định 02.1 (FADS-1868), không thêm hàng. Sửa ở draft + overlay rồi finish; pack đồng bộ tay (xlsx nguồn không có trong repo). #3204 CỜ TẮT MẶC ĐỊNH (chủ 2026-12-15): s07c_facts.inputs.rows[0].display_conclusion_on = false — các bước đọc lời báo / ảnh vẫn chạy (để đo), nhưng kết luận web_display_mismatch và lỗi đọc lời báo / ảnh KHÔNG vào s08a (display_mismatch / claim_read_failed = 0; kết luận như trước #3204), lệch hiển thị chỉ ghi phụ «Ghi chú hiển thị: …» trong ghi chú ticket; kết quả phân loại ở s07c.display_seen / display_class / claim_read_seen. Bật = đổi giá trị này thành true (một MR nhỏ trong pack, tăng phiên bản workflow), không sửa code.",
+    "#3204 (2026-12-15, FADS-53869; spec ams-inc-02-1-aegis §Design «Đọc ảnh + lời báo»): wf_ams_inc_02_1 1.6.2 → 1.7.0 → 1.7.1 (cờ tắt) → 1.7.2 (rà lượt 2: cờ ở s00b) — Web/App hiển thị khác dữ liệu hệ thống ⇒ kết luận web_display_mismatch (PL ICT2.1, đội dự án). Nguồn: lời Requester trong ticket (s00g cắt hàng «Kết quả mong muốn» → s00h document_field_extract, lược đồ enum + trích dẫn → s00i hậu kiểm tất định theo triệu chứng: nhãn và giá trị cùng mệnh đề, ≤5 token, khoảng giữa không chữ số / nhãn mục tiêu khác; khớp nhãn cụm dài nhất; vn_amount) và ảnh Requester gửi (s00j jira-files → s00k OCR → s00l → s00m document_image_extract → s00n đọc kép số vision = số OCR ngay sau nhãn; ảnh đọc chắc thắng lời báo). s07c thêm cột display_*/claim_read_failed (status_label/detail giữ byte); s08a 13 → 17 luật (web_display_mismatch ×2, lookup_error vì không đọc được lời báo ×2; config_ok ×2 và lookup_error payment_unverified thêm display_mismatch == False); s08d.ticket_note chữ mới (giá trị đọc từ ảnh KHÔNG vào comment, R-6 #2335); s08e guard thêm web_display_mismatch; s08b0/s08b1 + s08c: ảnh bằng chứng mang bảng dòng lệch. CTKM sai / đã thu lệch ⇒ luật khuyến mãi / thanh toán thắng, lệch hiển thị ghi phụ. definition.mcp_server_strategies đủ 7 khoá (thêm jira-files). ams_w4_conclusions 1.5.1 → 1.6.0 (+ hàng INC-02.1/web_display_mismatch/ICT2.1). Epic: mặc định 02.1 (FADS-1868), không thêm hàng. Sửa ở draft + overlay rồi finish; pack đồng bộ tay (xlsx nguồn không có trong repo). #3204 CỜ TẮT MẶC ĐỊNH (chủ 2026-12-15): s07c_facts.inputs.rows[0].display_conclusion_on = false — các bước đọc lời báo / ảnh vẫn chạy (để đo), nhưng kết luận web_display_mismatch và lỗi đọc lời báo / ảnh KHÔNG vào s08a (display_mismatch / claim_read_failed = 0; kết luận như trước #3204), lệch hiển thị chỉ ghi phụ «Ghi chú hiển thị: …» trong ghi chú ticket; kết quả phân loại ở s07c.display_seen / display_class / claim_read_seen. Bật = đổi giá trị này thành true (một MR nhỏ trong pack, tăng phiên bản workflow), không sửa code. Rà lượt 2 (#3204): cờ display_conclusion_on nằm ở MỘT chỗ, s00b_media_check (s07c đọc lại từ đó); TẮT ⇒ s00b không liệt kê ảnh nào (image_items/image_not_read rỗng) nên s00j–s00n không chạy và lỗi 503/5xx của jira-files không giữ hand-off — TẮT trung tính hoàn toàn so với origin/ci; ảnh được đo bằng Job EKS riêng với cờ BẬT. TẮT: «Ghi chú hiển thị» của config_ok/lookup_error chỉ nằm ở output s08d (s08f không mang ticket_note), tới comment ở kết luận giao W1-02; khi BẬT dòng lỗi đọc ảnh chỉ hiện thành chữ ở nhánh lookup_error.",
     "#3190 (2026-12-15, FADS-53867; spec ams-inc-02-2-aegis §2.5, rà P1-2 / P2-8): wf_ams_inc_02_2 1.5.2 → 1.5.4 (1.5.3 chưa phát hành) — s02e_spec_compare: Requester nêu đúng tên một thông số thì chỉ so thông số đó. Khớp theo cụm dài nhất: nhãn ngắn nằm trong một nhãn dài đã khớp ở cùng đoạn chữ thì bỏ («Dung lượng RAM» thắng «Dung Lượng» của ổ cứng; «RAM» trong «Dung lượng RAM» không mở nhóm RAM). Phân giải THEO TỪNG LẦN NHẮC: nhãn khớp đủ (exact_hits) chỉ dập nhóm/lõi CỦA CHÍNH nó (nhóm chứa thông số đó; chữ nằm trong nhãn dài); lần nhắc khác (nhóm khác, đồng nghĩa, lõi đứng độc lập) vẫn hợp vào ⇒ «RAM, ổ cứng» = ram + nhóm Lưu trữ, «RAM và pin» = ram + pin, «Màn hình hiển thị 8GB ở ô RAM» = ram + nhóm Màn hình (chủ chốt 15/12); không có nhãn khớp đủ ⇒ như cũ (lõi nhãn ∪ nhóm). «Phạm vi đối chiếu» ghi «thông số X» hoặc «thông số X và nhóm Y» (kèm «(quy trình mở rộng)» khi có nhóm). «Phạm vi đối chiếu» ghi «thông số X» (bỏ «(quy trình mở rộng)» khi không mở rộng thêm); «Requester báo» không liệt kê nhãn ngắn bị loại. Chỉ INC-02.2 (s02e, s03d); INC-02.1/02.3, UC khác, bảng dùng chung không đổi.",
     "#3188 (2026-12-15, FADS-53869; spec ams-inc-02-1-aegis): wf_ams_inc_02_1 1.6.1 → 1.6.2 — cổng chưa ghi nhận thu tiền không còn là lỗi thanh toán: khối ams_order_oms_reconcile thêm pay_state (isPayment) vào gw_rows, ib_reconcile_state tách mismatch của dòng chưa thu thành uncollected (không phải amount_mismatch), s07c thêm n_uncollected (amount_checked_ok đòi bằng 0; payment_error_found không đổi) ⇒ FADS-53869 ra payment_unverified (luật lookup_error «chưa đối chiếu được số tiền»), chữ «chưa ghi nhận thu tiền» vào unverified_text → ticket_note / reply; luật s08a không đổi trừ lý do luật 7. Bảng, mock, INC-02.2/02.3 và UC khác không đổi.",
     "#3183 (2026-12-15, FADS-53869; spec ams-inc-02-1-aegis AD-30…AD-33): wf_ams_inc_02_1 1.5.3 → 1.6.0 — (1) s00c phân loại link fptshop: link đơn hàng (…/<20–25 chữ số>) hoặc trang giỏ hàng/thanh toán không còn là link sản phẩm (ref_text/link_slug), mã đơn lấy từ ô ref hoặc link đơn, ticket chỉ có mã đơn nay có tra (has_any_input thêm has_order_code); (2) s07a ghim mcp_ict_order_read_get_order_by_order_code 1.1.0 và khối ams_order_oms_reconcile (ib_*, khuôn s01h–s01m của INC-08.1): đối chiếu payments ↔ omsPayments theo paymentCode, dung sai 0; chỉ `mismatch` là lỗi thanh toán, thiếu số / chỉ một phía ⇒ payment_unverified (không coi là 0); (3) s07c: lỗi đọc khuyến mãi không che lỗi thanh toán đã thấy (positive_payment_error); (4) s08a: 13 luật LOẠI TRỪ NHAU (đúng một luật khớp ở mọi tổ hợp, check_id không bao giờ ghép «a; b»), thêm luật lookup_error «chưa đối chiếu được số tiền»; (5) s08d: chữ riêng cho link không phải trang sản phẩm, đơn chưa đối chiếu tiền, tên trạng thái đơn và số tiền hai phía. Bảng ams_w4_conclusions, ams_w4_inc_02_epic_rules, file mock, INC-02.2 và UC khác không đổi.",
@@ -1516,7 +1516,8 @@
               {
                 "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
                 "ticket_attachments": "${s00a_jira_get_issue.attachments?}",
-                "ticket_error": "${s00a_jira_get_issue.tool_error?}"
+                "ticket_error": "${s00a_jira_get_issue.tool_error?}",
+                "display_conclusion_on": false
               }
             ]
           },
@@ -1576,8 +1577,12 @@
                 "expr": "[f for f in col['images_all'] if regex_match(f['mime'] + ' ' + f['filename'], '(?i)(^image/(png|jpe?g)|[.](png|jpe?g)$)') and f['size'] <= col['max_image_bytes']]"
               },
               {
+                "as": "display_flag",
+                "expr": "bool(col['display_conclusion_on'])"
+              },
+              {
                 "as": "image_items",
-                "expr": "col['images_ok'][:col['max_images']]"
+                "expr": "(col['images_ok'][:col['max_images']]) if col['display_flag'] else []"
               },
               {
                 "as": "image_count",
@@ -1585,7 +1590,7 @@
               },
               {
                 "as": "image_not_read",
-                "expr": "[{'file': f['filename'], 'why': ('chưa đọc được ảnh định dạng ' + upper_text(regex_extract(f['filename'], '(?i)[.]([a-z0-9]+)$', 1) or 'này')) if not regex_match(f['mime'] + ' ' + f['filename'], '(?i)(^image/(png|jpe?g)|[.](png|jpe?g)$)') else ('tệp lớn hơn 3 MB' if f['size'] > col['max_image_bytes'] else 'quá 10 ảnh, chỉ đọc 10 ảnh đầu')} for f in col['images_all'] if f not in col['image_items']]"
+                "expr": "([{'file': f['filename'], 'why': ('chưa đọc được ảnh định dạng ' + upper_text(regex_extract(f['filename'], '(?i)[.]([a-z0-9]+)$', 1) or 'này')) if not regex_match(f['mime'] + ' ' + f['filename'], '(?i)(^image/(png|jpe?g)|[.](png|jpe?g)$)') else ('tệp lớn hơn 3 MB' if f['size'] > col['max_image_bytes'] else 'quá 10 ảnh, chỉ đọc 10 ảnh đầu')} for f in col['images_all'] if f not in col['image_items']]) if col['display_flag'] else []"
               },
               {
                 "as": "ticket_attachments",
@@ -1597,6 +1602,10 @@
               },
               {
                 "as": "monitor_email",
+                "expr": "None"
+              },
+              {
+                "as": "display_conclusion_on",
                 "expr": "None"
               }
             ]
@@ -1921,7 +1930,7 @@
                 "r_claim": "${s00h_claim_extract.report?}",
                 "i_claim": "${s00h_claim_extract.items?}",
                 "image_errors": "${s00n_image_read.rows_derived.0.image_errors?}",
-                "display_conclusion_on": false
+                "display_conclusion_on": "${s00b_media_check.rows_derived.0.display_flag}"
               }
             ]
           },
@@ -3780,7 +3789,7 @@
           }
         }
       },
-      "version": "1.7.1",
+      "version": "1.7.2",
       "include_blocks": [
         {
           "block": "ams_order_oms_reconcile",
