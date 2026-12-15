@@ -407,7 +407,6 @@
             "s00c_image_candidates",
             "s00e_image_ocr"
           ],
-          "guard": "s00c_image_candidates.rows_derived.0.go == 1 and s00c_image_candidates.rows_derived.0.readable_count > 0",
           "id": "s00f_image_check",
           "inputs": {
             "rows": [
@@ -484,7 +483,7 @@
             "on_item_error": "continue",
             "over": "${s00b_ticket_facts.rows_derived.0.order_items}"
           },
-          "guard": "s00b_ticket_facts.rows_derived.0.ready == 1 and (s00f_image_check.rows_derived.0.image_desc_mismatch || 0) == 0",
+          "guard": "s00b_ticket_facts.rows_derived.0.ready == 1 and s00f_image_check.rows_derived.0.image_desc_mismatch == 0",
           "id": "s01a_get_vaccine_order_check",
           "params": {
             "order_code": "${item.order_code}"
@@ -503,7 +502,7 @@
             "s00f_image_check",
             "s01a_get_vaccine_order_check"
           ],
-          "guard": "s00b_ticket_facts.rows_derived.0.ready == 1 and (s00f_image_check.rows_derived.0.image_desc_mismatch || 0) == 0",
+          "guard": "s00b_ticket_facts.rows_derived.0.ready == 1 and s00f_image_check.rows_derived.0.image_desc_mismatch == 0",
           "id": "s01b_order_list",
           "inputs": {
             "rows": [
@@ -535,7 +534,7 @@
           "depends_on": [
             "s01b_order_list"
           ],
-          "guard": "s00b_ticket_facts.rows_derived.0.ready == 1 and (s00f_image_check.rows_derived.0.image_desc_mismatch || 0) == 0",
+          "guard": "s00b_ticket_facts.rows_derived.0.ready == 1 and s00f_image_check.rows_derived.0.image_desc_mismatch == 0",
           "id": "s01b_order_dates",
           "inputs": {
             "rows": "${s01b_order_list.rows_derived.0.orders}"
@@ -650,7 +649,7 @@
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-03.1#1",
           "title": "Gom danh sách SKU duy nhất và danh sách mã đơn hoàn tất để tra điểm thưởng",
           "type": "ai_generated",
-          "guard": "s00b_ticket_facts.rows_derived.0.ready == 1 and (s00f_image_check.rows_derived.0.image_desc_mismatch || 0) == 0"
+          "guard": "s00b_ticket_facts.rows_derived.0.ready == 1 and s00f_image_check.rows_derived.0.image_desc_mismatch == 0"
         },
         {
           "depends_on": [
@@ -1216,7 +1215,7 @@
       ],
       "tenant_timezone": "Asia/Ho_Chi_Minh",
       "workflow_id": "wf_ams_sr_03_1",
-      "version": "2.8.0"
+      "version": "2.9.1"
     },
     "description": "Kiểm tra điểm thưởng (INC) của nhân viên bán hàng trên đơn tiêm chủng Long Châu (VADS): nhận 1 hoặc nhiều mã đơn (tối đa 5 đơn), mã NV tạo đơn, link báo cáo; tra đơn trên RSA Vaccine (vac-order-check-read), tra cơ cấu điểm thưởng theo từng SKU (vac-reward-rule-read) và giao dịch điểm thưởng thực tế (vac-reward-transaction-read). Đơn chưa hoàn tất / đã huỷ hoặc không có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 8 phản hồi Requester; có ít nhất 1 sản phẩm có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 5 chuyển PL Data (AnhLND4) kèm ảnh bằng chứng.",
     "domain": "ams",
@@ -1247,7 +1246,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.8.0"
+    "version": "2.9.1"
   },
   "external_tables": [
     "ams_required_fields",
