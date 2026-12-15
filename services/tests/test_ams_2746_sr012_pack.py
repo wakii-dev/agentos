@@ -66,7 +66,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent", "description", "source_ref"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.3.8" and shipped["status"] == "published"
+    assert shipped["version"] == "2.4.1" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi RSA" in shipped["data_purpose"]
@@ -127,7 +127,7 @@ def test_the_workflow_uses_only_the_three_read_tools_asks_no_approval_and_runs_n
 def test_the_customer_is_read_once_as_the_monitor_and_only_the_lcv_and_the_active_flag_are_used():
     read = _steps()["s01a_get_person_by_lcv"]
     assert read["skill_ref"] == {"skill_id": SKILL, "version": "1.1.0"}
-    assert read["for_each"] == {"actor_from": "${cust.monitor_email}", "as": "cust", "max_items": 1, "on_item_error": "continue",
+    assert read["for_each"] == {"actor_from": "${cust.monitor_email}", "as": "cust", "max_items": 10, "on_item_error": "continue",
                                 "over": "${s00q_phone_resolved.rows_derived.0.lcv_lookup}"}
     assert read["guard"] == "s00q_phone_resolved.rows_derived.0.lcv_ready == 1" and read["params"] == {"lcv_id": "${cust.lcv_id}"}
     phone_read = _steps()["s00p_get_person_by_phone"]
@@ -171,7 +171,7 @@ def test_w1_02_accepts_and_consumes_every_key_the_hand_off_sends():
     assert "proof_note" in sent and "proof_note" in declared
     for key in _steps()["s02e_handoff"]["params"]["business_keys"]:
         assert key in sent, key
-    assert "epic" in sent and "labels" not in sent  # Epic VADS-998 on matched lane (as SR-18.1)
+    assert "epic" in sent and "labels" not in sent  # Epic VADS-35725 on matched lane (as SR-18.1)
     assert sent["issue_type_to"] == "${s02d_ticket_text.rows_derived.0.issue_type_to}"
     assert sent["monitor"] == "${monitor}"  # #2218: pass the chosen AMS Monitor username to W1-02
 def _w1_01_handoff_keys() -> list[str]:
@@ -229,7 +229,7 @@ def test_the_name_stops_before_a_digit_so_a_phone_is_never_copied():
     assert _facts(f"||*Mô tả*|Khách {LP} nhờ ngừng hoạt động|")["ticket_name"] == ""  # no «LP… - Họ tên»: no name, and not a stop
     assert _facts(f"||*Mô tả*|Khách {LP} nhờ ngừng hoạt động|")["ready"] == 1
 @pytest.mark.parametrize("text, typed, why", [
-    (f"||*Mô tả*|{LP} và {LP_INACTIVE} nhờ vô hiệu hóa|", "", "two LP codes"),
+    ("||*Mô tả*|" + ", ".join(f"LP9000000000000000{i:02d}" for i in range(1, 12)) + " nhờ vô hiệu hóa|", "", "over 10 LP codes"),
     ("||*Mô tả*|0912345678 và 0912345611 nhờ vô hiệu hóa|", "", "two phones without LP"),
     (f"||*Mô tả*|{LP} nhờ vô hiệu hóa|", "BADCODE", "an invalid typed code wins over the ticket's LP"),
 ])
@@ -390,9 +390,9 @@ def test_every_conclusion_hands_pl_vaccine_to_w1_02_and_only_matched_assigns_a_t
     assert sent["pl"] == "${s02d_ticket_text.rows_derived.0.pl}" and sent["pl_classify_only"] == "${s02d_ticket_text.rows_derived.0.pl_classify_only}"
     assert out["pl"] == ("Vaccine" if verdict == "matched" else "")
     assert out["pl_classify_only"] is False and bool(out["assignee_team"]) is (verdict == "matched")
-@pytest.mark.parametrize("verdict, epic", [("matched", "VADS-998"), ("already_inactive", ""), ("no_customer", ""), ("image_desc_mismatch", ""), ("tcqg_mismatch", ""), ("name_mismatch", ""), ("need_lp", ""), ("title_desc_mismatch", "")])
+@pytest.mark.parametrize("verdict, epic", [("matched", "VADS-35725"), ("already_inactive", ""), ("no_customer", ""), ("image_desc_mismatch", ""), ("tcqg_mismatch", ""), ("name_mismatch", ""), ("need_lp", ""), ("title_desc_mismatch", "")])
 def test_epic_vads_998_goes_to_w1_02_on_the_matched_lane_only(verdict, epic):
-    """Same Epic pattern as SR-18.1 (#2732): s02d derives VADS-998 on matched only, s02e hands it over to W1-02."""
+    """Same Epic pattern as SR-18.1 (#2732): s02d derives VADS-35725 on matched only, s02e hands it over to W1-02."""
     assert _s02d(verdict)["epic"] == epic
     assert _steps()["s02e_handoff"]["params"]["handoff_inputs"]["epic"] == "${s02d_ticket_text.rows_derived.0.epic}"
     w1_02 = _wf(_w1(), "wf_ams_w1_02")
@@ -469,7 +469,7 @@ def test_the_golden_covers_every_verdict_and_never_writes_or_asks_an_approval():
         phone_calls = d["calls.vac-person-lookup-by-phone.getVaccinePersonByPhone"]
         lcv_calls = d["calls.vac-person-lookup.getVaccinePersonByLcvId"]
         if phone_calls == 0:
-            assert lcv_calls == (0 if d[check] in ("missing_info", "need_lp", "title_desc_mismatch", "no_monitor") else 1), c["id"]
+            assert (lcv_calls == 0 if d[check] in ("missing_info", "need_lp", "title_desc_mismatch", "no_monitor") else 1 <= lcv_calls <= 10), c["id"]
         else:
             assert phone_calls == 1 and lcv_calls == (1 if d[check] in ("matched", "already_inactive") else 0), c["id"]
         target = d["outputs.s02e_handoff.target_workflow"]
@@ -701,15 +701,15 @@ def test_header_and_latest_human_comment_priority_matches_sr_22_1():
     assert (got_cph["latest_comment_phone"], got_cph["phone"], got_cph["need_phone_lookup"], got_cph["pre_stop"]) == (
         "0100000202", "0100000202", 1, "")
 
-    # 5) Two LPs in same Description or same latest comment still yield need_lp; Title != Desc still yields title_desc_mismatch
+    # 5) Two LPs in same Description or same latest comment are both looked up (up to 10 LCVs)
     d_two = f"||*Mô tả*|{LP} và {LP_INACTIVE} nhờ vô hiệu hóa|"
     got_two_desc = _facts(f"{s_none}\n{d_two}", summary=s_none, description=d_two)
-    assert (got_two_desc["pre_stop"], got_two_desc["ready"]) == ("need_lp", 0)
+    assert (got_two_desc["pre_stop"], got_two_desc["ready"], len(got_two_desc["lookup"])) == ("", 1, 2)
 
     two_in_latest = [{"body": f"Cũ {LP}"}, {"body": f"Mới {LP} và {LP_INACTIVE}"}]
     got_two_cmt = _facts(f"{s_none}\n{d_none}\n{LP}\n{LP_INACTIVE}",
                          summary=s_none, description=d_none, comments=two_in_latest)
-    assert (got_two_cmt["pre_stop"], got_two_cmt["ready"]) == ("need_lp", 0)
+    assert (got_two_cmt["pre_stop"], got_two_cmt["ready"], len(got_two_cmt["lookup"])) == ("", 1, 2)
 
 
 def test_name_mismatch_via_vac_person_search_matches_vads_35307():
