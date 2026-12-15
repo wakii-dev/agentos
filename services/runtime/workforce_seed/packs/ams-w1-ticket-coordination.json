@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "SR-11.1 — ticket BẮT BUỘC có ảnh (2026-12-15, #3202, AMS «Đầu vào: ảnh lỗi»). Khi dựng 2.0.0 (#3170) đã CỐ Ý bỏ dòng ảnh với lý do ghi trong changelog: «KHÔNG thêm ảnh lỗi vì luồng này không đọc ảnh». Hôm sau 2.1.0 (#3173) thêm 4 bước đọc ảnh (s00c_image_candidates → s00d_jira_get_attachment → s00e_image_ocr → s00f_image_text) để OCR câu lỗi cổng TCQG ⇒ lý do bỏ ảnh HẾT ĐÚNG từ lúc đó, nhưng dòng ảnh không được thêm lại. Hệ quả: ticket SR-11.1 không đính ảnh vẫn chạy thẳng, trong khi SR-18.1 / SR-16.1 / INC-06.1 cùng nhóm đều đòi ảnh. SỬA: thêm dòng ams_required_fields SR-11.1 · image (source=image_attachment, pattern rỗng, tier rỗng = bắt buộc) — W1-01 s03r_required kiểm mọi ticket, thiếu ảnh ⇒ hỏi lại Requester MỘT lần, giữ nguyên trạng thái, không chạy tiếp. Câu hỏi nói đúng use case («ảnh chụp màn hình thao tác đẩy lịch sử tiêm lên cổng TCQG»), không chứa nhãn mà mẫu tìm (bài học #2394). Test test_ams_3170 đổi từ test_the_required_field_is_the_lc_code_and_no_picture_is_demanded (ghim đúng cái sai) sang test_the_ticket_must_carry_the_lc_code_and_a_picture. ams_required_fields 1.54.0 → 1.55.0, wf_ams_w1_01 1.151.0 → 1.152.0.",
     "SR-22.2 1.5.0 — mã CTKM Requester nêu bị nuốt + Type không đổi về Support Request (2026-12-15, #3189, TADS-68943 chị Ngân + chị Quyên). #2398 TÁI DIỄN: cùng trường promo_code nhưng hai nơi hai mẫu — cổng dữ liệu (ams_required_fields) dùng km-\\\\d{4}-\\\\d{3} KHÔNG có \\\\b nên «KM-1026-057888» khớp ⇒ «đủ thông tin»; còn s00b_ticket_facts.text_codes dùng (?i)\\\\bkm-\\\\d{4}-\\\\d{3}\\\\b CÓ \\\\b nên KHÔNG khớp ⇒ danh sách mã rỗng. Cổng cho qua mà WF trích tay trắng ⇒ hiểu nhầm «Requester không nêu CTKM nào» ⇒ bỏ qua mã được hỏi, chỉ đối chiếu CTKM sẵn có trên đơn rồi kết luận «đều đạt» và đẩy Bước 5. Cả hai mẫu vào cùng commit d26a3ce652 (#2630, 01/12). SỬA: (1) một nguồn — cả hai dùng km-\\\\d+-\\\\d+, đọc mọi mã dạng KM-số-số, KHÔNG đoán định dạng hợp lệ (mẫu AMS gửi có cả KM-1023-0099 4 số cuối), để Promotion Thuốc quyết định mã có tồn tại không. (2) ca mới promo_code_not_found đặt TRƯỚC mismatch_found: mã Requester nêu tra Promotion không thấy (found=0, không phải lỗi tra) ⇒ Bước 8, hỏi lại Requester đúng câu AMS định nghĩa «CTKM … không tồn tại trên hệ thống nhờ anh/chị kiểm tra lại và điều chỉnh trên Description giúp em»; lỗi tra cứu vẫn giữ nhánh cũ, không kết luận bừa. (3) comment nêu rõ CTKM Requester hỏi, tách khỏi CTKM trên đơn (chị Quyên 15/12: «nếu trên ticket cần kiểm tra 1 CTKM khác có trên đơn thì có kết luận được không á — chị thấy là nó chưa bắt được»): dòng «CTKM cần kiểm tra (Requester nêu): … (có trên đơn / không có trên đơn / không tồn tại trên Promotion)» + đổi tiêu đề «CTKM trên đơn» → «CTKM đã đối chiếu». (4) issue_type_to = 'Support Request' truyền sang W1-02, giống SR-22.1 đã nghiệm thu — SR-22.2 trước đây bị sót. PHẠM VI: chỉ SR-22.2; SR-23.2 dính cùng lỗi (cùng commit) nhưng là UC của người khác ⇒ GIỮ NGUYÊN, tách issue riêng. ams_required_fields 1.52.0 → 1.53.0, wf_ams_w1_01 1.149.0 → 1.150.0.",
     "#3172 (2026-12-14, spec ams-sr-data-export R-38 / R-41, AD-58 / AD-61): W1-02 2.0.0 (dev chạy 1.77.0 Portal) — lượt kết luận final_assign_manual (SR-06.1 / 07.1 / 08.1, mail đồng ý W7): s06kmb_jira_add_comment thêm `and not final_assign_manual` (W1-02 không comment); s08km_reply_handoff truyền reply_body = s05cr_final_assignee.comment (đã tag [~assignee]) + keep_status, bỏ result / cause / requester_action / greeting, business_keys [reply_body], guard = conclusion_lane + final_assign_manual + assignee_ok + câu khác rỗng ⇒ W1-04 ghi đúng 1 comment nguyên văn, giữ trạng thái. PL / Epic / nhãn / Assignee / Due date / Start date / «1. Confirm» và mọi nhánh khác không đổi. Sửa ở finished pack; overlay chỉ nâng version.",
     "#3167 B (spec ams-sr-09-1 R-1, 2026-12-14): W1-01 1.149.0 (trên ci 1.148.0), ams_required_fields 1.52.0 (trên ci 1.51.0) — dòng job_title của SR-09.1 nhận chức danh ghi bằng mã hoặc bằng tên (sheet AMS v02 r230: «Inside, mail, chức danh»): «chức danh 01096», «Chức danh: NV bán hàng», «Chức danh - NV bán hàng», «Chức danh là NV bán hàng», «Chức danh NV bán hàng», ô bảng «| Chức danh | NV bán hàng |». Vẫn bắt buộc đủ năm mục; chỉ hỏi khi ticket không nêu chức danh nào. Dòng của UC khác không đổi.",
@@ -7221,6 +7222,20 @@
         },
         {
           "use_case": "SR-11.1",
+          "field": "image",
+          "label": "ảnh user đính kèm trên ticket",
+          "pattern": "",
+          "source": "image_attachment",
+          "ask": "ảnh chụp màn hình thao tác đẩy lịch sử tiêm lên cổng TCQG (kèm câu báo lỗi nếu có)",
+          "ask_alt": "",
+          "ask_alt_when": "",
+          "image_row": "",
+          "max_values": "",
+          "ask_over": "",
+          "tier": ""
+        },
+        {
+          "use_case": "SR-11.1",
           "field": "lcv_code",
           "label": "mã LC của khách cần đẩy lịch sử tiêm (LP…)",
           "pattern": "(?<![a-z0-9])lp\\d{7,18}(?!\\d)",
@@ -7514,7 +7529,7 @@
           "tier": ""
         }
       ],
-      "version": "1.54.0"
+      "version": "1.55.0"
     },
     {
       "name": "ams_line_evidence",
@@ -10393,7 +10408,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.151.0"
+      "version": "1.152.0"
     },
     {
       "data_classes": [
