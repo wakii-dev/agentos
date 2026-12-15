@@ -90,8 +90,13 @@ def parse_iso8601_utc(values: "pd.Series") -> "pd.Series":
     for mask in (has_offset, naive & ~has_offset):
         part = text[mask]
         if len(part):
-            out[mask.to_numpy()] = pd.to_datetime(part, format="ISO8601", errors="coerce",
-                                                  utc=True).to_numpy()
+            got = pd.to_datetime(part, format="ISO8601", errors="coerce", utc=True)
+            if got.dt.tz is None:
+                # A group where NO value is readable (e.g. ICT's "0001-01-01T00:00:00", out of
+                # the ns range) comes back all-NaT WITHOUT the UTC tag. Assigned as is, it turns
+                # ``out`` into ``object`` and the caller's ``.dt`` fails (#3207).
+                got = got.dt.tz_localize("UTC")
+            out[mask.to_numpy()] = got.array  # keeps the UTC tag; ``.to_numpy()`` drops it on all-NaT
     alone = (~(has_offset | naive | is_dt) & text.notna()).to_numpy()
     for pos in alone.nonzero()[0]:  # by position: a repeated index label stays one row
         out.iloc[pos] = _one_iso8601_utc(text.iloc[pos])
