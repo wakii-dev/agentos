@@ -153,7 +153,7 @@ def test_owner_oq3_missing_fields_read_the_data_and_ask_back_without_a_verdict()
     assert "mã user thao tác" not in d[NOTE]
     assert "chưa kết luận khuyến mãi đạt hay không đạt" in d[NOTE]  # #2812 wording
     assert _d("i2_code_label_without_a_code")["outputs.s00b_ticket_facts.rows_derived.0.missing"] == [
-        "mã / tên cơ cấu khuyến mãi (ticket có nhắc nhưng chưa đọc được mã)"]
+        "mã / tên cơ cấu khuyến mãi"]  # #3184: AMS template FADS-53875, no hint suffix
     miss = _d("a_missing_info")
     assert miss[KEY] == "missing_info" and miss["calls.ict-order-read.getOrderCheckSnapshot"] == 0
 

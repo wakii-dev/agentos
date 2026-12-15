@@ -158,7 +158,6 @@ PROMO_OK = "Mã CTKM: KM-MOCK-01."
 INVOICE_OK = "Thông tin hoá đơn điện tử: chưa thấy trên hệ thống."
 M_USER, M_GOAL = "mã user thao tác", "mong muốn"
 M_PROMO, M_TIME = "mã / tên cơ cấu khuyến mãi", "thời gian áp dụng"
-M_PROMO_SEEN = " (ticket có nhắc nhưng chưa đọc được mã)"  # the label is there, no code / name follows
 M_TIME3, M_USER3 = "thời gian tạo, hoàn tất đơn hàng", "mã user thao tác tạo / hoàn tất đơn"
 
 
@@ -199,7 +198,7 @@ CASES_232 = [
     ("bare_date_is_not_a_time", f"Mã đơn {ORDER} 31/12. {USER_OK} {PROMO_OK} {GOAL_OK}", []),  # #3025: SR-23.2 time optional
     ("time_next_to_keyword", f"{USER_OK} {PROMO_OK} Thời gian áp dụng 10/11/2026. {GOAL_OK}", []),
     ("promotion_name_without_a_code", f"{USER_OK} Chương trình KM: Giảm giá hè. {TIME_OK} {GOAL_OK}", []),
-    ("promotion_label_without_a_name", f"{USER_OK} CTKM: . {TIME_OK} {GOAL_OK}", [M_PROMO + M_PROMO_SEEN]),
+    ("promotion_label_without_a_name", f"{USER_OK} CTKM: . {TIME_OK} {GOAL_OK}", [M_PROMO]),
     ("promotion_not_stated_at_all", f"{USER_OK} {TIME_OK} {GOAL_OK}", [M_PROMO]),
     ("everything_in_other_words", "NV 106119 thao tác. Cơ cấu khuyến mãi - Giảm giá hè. Thời gian áp dụng 10:02 04/11/2026. "
                                   "Nhờ kiểm tra điều kiện giúp.", []),
@@ -336,7 +335,7 @@ def test_b1_f1_marks_do_not_invent_content_an_empty_value_stays_missing():
     assert _missing(SR233, _t233("|Mã user thao tác||", "|Mong muốn||")) == [M_USER3, "mong muốn"]
     assert _missing(SR233, _t233("**Mã user thao tác**: khuyentb")) == [M_USER3]  # no digit: still no code (#2646: on SR-23.3)
     # a parenthesis that OPENS the value is a placeholder, not a value (the golden «Mã CTKM: (chưa rõ)»)
-    assert _missing(SR232, _ticket(U232, "Mã CTKM: (chưa rõ) áp lúc 10:02 ngày 04/11/2026", G232)) == [M_PROMO + M_PROMO_SEEN]
+    assert _missing(SR232, _ticket(U232, "Mã CTKM: (chưa rõ) áp lúc 10:02 ngày 04/11/2026", G232)) == [M_PROMO]
     assert _missing(SR233, _t233("Mã user thao tác: (chưa rõ)")) == [M_USER3]
 
 
@@ -558,9 +557,10 @@ def test_b5_the_evidence_image_carries_the_promotion_names_and_applied_times():
     assert "s02g_code_table" in check["depends_on"]
     derived = {d["as"] for d in check["params"]["derivations"]}
     assert "order_promos_detail_text" in derived
-    info = {i["from"]: i["label"] for i in image["params"]["info"]}
-    assert info["order_promos_text"] == "KM trên đơn"
-    assert info["order_promos_detail_text"] == "CTKM trên đơn: tên, giờ áp"
+    # R-13 (#3171, AMS FADS-53851): the image keeps only the 6 order lines; the promotions on the order are
+    # rows of its one table (s02f); order_promos_detail_text is still derived but no longer shown
+    info = [i["from"] for i in image["params"]["info"]]
+    assert info == ["order_code", "status_plain", "created_vn", "finish_vn", "created_by_text", "finish_user"]
 
 
 def test_b5_the_detail_line_lists_only_the_codes_on_the_order():
