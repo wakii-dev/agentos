@@ -15,7 +15,7 @@ bad value is a 422 naming the field, never a Postgres 500.
 """
 from __future__ import annotations
 
-from typing import Any
+from services.runtime import object_attachments as _attachments
 
 #: ``platform_feedback.category`` CHECK.
 CATEGORIES = ("bug", "how_to", "suggestion")
@@ -126,25 +126,14 @@ def utf8_bytes(text: str, field: str) -> bytes:
         raise FeedbackValidationError(f"{field} chứa ký tự Unicode không hợp lệ") from exc
 
 
-_METRICS: dict[str, Any] = {}
-
-
 def count(name: str, documentation: str, **labels: str) -> None:
     """Increment an ``agentos_feedback_*`` counter; never load-bearing, never raises.
 
-    Same lazy pattern as ``runtime/issues.count`` (AD-15): importing this package
-    needs no ``prometheus_client`` and a double import cannot raise "duplicate".
+    Delegates to the ONE lazy counter ``object_attachments.count`` (spec work-intake S0):
+    one registry cache for every ``agentos_feedback_*`` family, so no family is ever
+    registered twice and importing this package needs no ``prometheus_client``.
     """
-    try:
-        from prometheus_client import Counter
-        metric = _METRICS.get(name)
-        if metric is None:
-            metric = Counter(name, documentation, list(labels)) if labels else \
-                Counter(name, documentation)
-            _METRICS[name] = metric
-        (metric.labels(**labels) if labels else metric).inc()
-    except Exception:  # noqa: BLE001 — metrics are observability, not behaviour
-        pass
+    _attachments.count(name, documentation, **labels)
 
 
 __all__ = [
