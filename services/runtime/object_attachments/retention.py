@@ -12,7 +12,9 @@ already gone — retried next day, never an orphan object):
 2. ``delete_object`` on the canonical client (deleting a missing key is a no-op, so a
    re-run is safe); an S3 error ⇒ ``skipped`` (``delete_failed``), row kept;
 3. ``UPDATE <table> SET status = 'expired' WHERE attachment_id AND tenant_id AND status =
-   'active'`` (the row stays for audit);
+   ANY(spec.due_statuses)`` (the row stays for audit). ``due_statuses`` defaults to
+   ``('active',)``; an area whose people may take a file off (``removed``, object kept until
+   the sweep) adds that status so the object goes at the next sweep (work-intake D15);
 4. audit ``spec.audit_event`` in the row's tenant (ids + reason, never the key or the
    file name) + ``spec.expired_metric{reason}``.
 
@@ -44,16 +46,21 @@ logger = logging.getLogger("agentos.runtime.object_attachments.retention")
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 _TABLE = re.compile(r"^[a-z_][a-z0-9_]*$")
 
-#: A keyset page: ``page(after=(created_at, attachment_id), limit=n)`` → due ``active``
-#: rows (``attachment_id``, owner column, ``tenant_id``, ``object_key``, ``created_at``,
-#: ``reason``) ordered by ``(created_at, attachment_id)``.
+#: A keyset page: ``page(after=(created_at, attachment_id), limit=n)`` → due rows (status
+#: in ``SweepSpec.due_statuses``; ``attachment_id``, owner column, ``tenant_id``,
+#: ``object_key``, ``created_at``, ``reason``) ordered by ``(created_at, attachment_id)``.
 PageFn = Callable[..., list[dict]]
+
+#: The status the sweep writes; never a due status (an expired row is done).
+EXPIRED = "expired"
 
 
 @dataclass(frozen=True)
 class SweepSpec:
     """One area's sweep: its attachments table (``attachment_id``, ``tenant_id``,
-    ``object_key``, ``status``), audit event and metric names."""
+    ``object_key``, ``status``), audit event and metric names, and the row statuses the
+    sweep may expire (``due_statuses``; WHICH of those rows are due stays the caller's
+    ``page`` SQL)."""
 
     area: AttachmentArea
     table: str
@@ -64,10 +71,14 @@ class SweepSpec:
     skipped_doc: str
     orphan_metric: str
     orphan_doc: str
+    due_statuses: tuple[str, ...] = ("active",)
 
     def __post_init__(self) -> None:
         if not _TABLE.match(self.table):
             raise ValueError(f"SweepSpec: bad table name {self.table!r}")
+        if (not self.due_statuses or EXPIRED in self.due_statuses
+                or not all(isinstance(s, str) and _TABLE.match(s) for s in self.due_statuses)):
+            raise ValueError(f"SweepSpec: bad due_statuses {self.due_statuses!r}")
 
     @property
     def label(self) -> str:
@@ -111,10 +122,10 @@ def _expire_one(store: Any, spec: SweepSpec, client: Any, bucket: str, row: dict
     with store._conn() as c:
         cur = store._exec(
             c, f"UPDATE {spec.table} SET status = 'expired' "  # noqa: S608 — validated name
-               "WHERE attachment_id = %s AND tenant_id = %s AND status = 'active'",
-            (row["attachment_id"], row["tenant_id"]))
+               "WHERE attachment_id = %s AND tenant_id = %s AND status = ANY(%s)",
+            (row["attachment_id"], row["tenant_id"], list(spec.due_statuses)))
     if not getattr(cur, "rowcount", 1):
-        return  # changed under us (already expired/removed): object gone, nothing to record
+        return  # changed under us (no longer a due status): object gone, nothing to record
     owner = spec.area.owner_field
     store.audit(event_type=spec.audit_event, tenant_id=row["tenant_id"], actor="system",
                 payload={owner: row[owner], "attachment_id": row["attachment_id"],
@@ -126,7 +137,7 @@ def _expire_one(store: Any, spec: SweepSpec, client: Any, bucket: str, row: dict
 def expire_rows(store: Any, spec: SweepSpec, *, page: PageFn, client: Any, bucket: str,
                 batch: int, max_rows: int) -> dict[str, Any]:
     """Expire every due row ``page`` yields (bounded by ``max_rows``, ``batch`` per page).
-    Idempotent: an expired row is no longer ``active``. ``more`` = rows really remain
+    Idempotent: an expired row is no longer a due status. ``more`` = rows really remain
     (one row past the bound is peeked, never processed)."""
     tally: dict[str, Any] = {"expired": {}, "skipped": {}, "more": False}
     after, seen = (EPOCH, ""), 0
@@ -199,5 +210,5 @@ def expire_orphans(store: Any, spec: SweepSpec, *, cutoff: datetime, client: Any
     return out
 
 
-__all__ = ["EPOCH", "PageFn", "SweepSpec", "expire_orphans", "expire_rows", "known_keys",
+__all__ = ["EPOCH", "EXPIRED", "PageFn", "SweepSpec", "expire_orphans", "expire_rows", "known_keys",
            "resolve_target"]

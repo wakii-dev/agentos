@@ -68,6 +68,8 @@ _INT_KNOBS = [
      5),
     ("AGENTOS_WORK_INTAKE_ATTACHMENT_RETENTION_DAYS",
      config_run_limits.get_work_intake_attachment_retention_days, 180),
+    ("AGENTOS_WORK_INTAKE_DRAFT_IDLE_DAYS", config_run_limits.get_work_intake_draft_idle_days,
+     180),
 ]
 
 
