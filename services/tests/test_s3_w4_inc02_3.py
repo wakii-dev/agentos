@@ -386,8 +386,9 @@ def test_the_handoff_to_wf_w1_02_carries_the_conclusions_own_texts_a_blank_pl_an
     ok = next(r for r in table["rows"] if r["conclusion"] == "ui_not_seen")
     # #2866 (AMS 08/12, Bước 8 «không thấy lỗi»): the AMS sentence, word for word
     # #3006: AMS «Kịch bản comment mẫu» — thông tin mô tả chưa đúng với thông tin đã verify
-    assert ok["requester_reply_result"] == ("Nhờ {reporter} check lại thông tin báo lỗi đang không khớp với thông tin "
-                                            "check được trên hệ thống.")
+    # #3201 (AMS 14/12 FADS-53870 «comment khó hiểu»): name the page opened and the attached shot
+    assert ok["requester_reply_result"] == ("Nhờ {reporter} check lại giúp: em đã mở trang {page_link} (ảnh chụp trang "
+                                            "đính kèm) nhưng chưa thấy lỗi như mô tả.")
     assert ok["requester_reply_cause"].startswith("Nếu vẫn tiếp tục có nhu cầu kiểm tra")
     seen = next(r for r in table["rows"] if r["conclusion"] == "data_ok")  # #2992: the AI DID see the error
     assert "không thấy bị lỗi" not in seen["requester_reply_result"] + seen["requester_reply_cause"]
