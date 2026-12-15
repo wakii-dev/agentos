@@ -323,7 +323,7 @@
           "type": "boolean"
         }
       ],
-      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL = ICT2.1 (FADS: WebFPTShop, CMS; assignee W1-02 tra từ Masterdata, spec AD-29); đội, Epic để trống, AMS chọn ở phiếu WF-W1-02. Mọi kết luận giữ trạng thái ticket (chuẩn AMS: W1-04 giữ trạng thái). confirmed: false (data_ok, product_unresolved) ⇒ WF-W1-02 không chuyển «1. Confirm», ticket ở lại Open; true (cms_not_published, web_image_missing) ⇒ chuyển «1. Confirm» (B 2026-11-25). #2474: câu nguyên nhân viết theo «lý do; việc tiếp theo» — ghi chú cho team dự án chỉ lấy phần trước dấu «;» đầu tiên; câu không có «;» chỉ là việc tiếp theo (kết quả đã nêu lý do) nên ghi chú không lấy. 1.4.0 (#2866, sheet 4.2 + AMS 08/12): data_ok = 4.2 «không thấy lỗi như mô tả» → Bước 8: câu trả lời nguyên văn AMS, to_testing (W1-04 chuyển Open → Testing), assignee_monitor (Assignee = Monitor của ticket). Kết luận khác giữ nguyên. 1.5.0 (#2895, sheet 4.2 chụp ảnh thật): ui_not_seen = AI so ảnh chụp trang với mô tả requester, không thấy lỗi → cùng nhánh trả lời requester, Assignee = Monitor, Testing như data_ok. 1.6.0 (#2992): data_ok = AI thấy lỗi nhưng dữ liệu, CMS đều đúng → câu trả lời riêng (không còn «không thấy bị lỗi»), vẫn Bước 8 (Testing, Assignee = Monitor); ui_page_error = AI thấy lỗi ở trang không phải trang sản phẩm → đội dự án, PL ICT2.1. 1.7.0 (#3006): câu trả lời theo «Kịch bản comment mẫu» của AMS: thông tin chưa khớp (ui_not_seen, product_unresolved) = «Nhờ {reporter} check lại thông tin báo lỗi…»; chuyển dự án (cms_not_published, web_image_missing, ui_page_error) = «Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.»; không còn lời chào «Dear anh/chị». {reporter} = tag người ghi nhận. 1.8.0 (#3079): Epic = FADS-1868 «7.7.FADS. Web/App FPTShop lỗi giao diện/thao tác» cho mọi kết luận (masterdata Epic FADS); ui_not_seen = AI không xác nhận được lỗi như mô tả (#3105).",
+      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL = ICT2.1 (FADS: WebFPTShop, CMS; assignee W1-02 tra từ Masterdata, spec AD-29); đội, Epic để trống, AMS chọn ở phiếu WF-W1-02. Mọi kết luận giữ trạng thái ticket (chuẩn AMS: W1-04 giữ trạng thái). confirmed: false (data_ok, product_unresolved) ⇒ WF-W1-02 không chuyển «1. Confirm», ticket ở lại Open; true (cms_not_published, web_image_missing) ⇒ chuyển «1. Confirm» (B 2026-11-25). #2474: câu nguyên nhân viết theo «lý do; việc tiếp theo» — ghi chú cho team dự án chỉ lấy phần trước dấu «;» đầu tiên; câu không có «;» chỉ là việc tiếp theo (kết quả đã nêu lý do) nên ghi chú không lấy. 1.4.0 (#2866, sheet 4.2 + AMS 08/12): data_ok = 4.2 «không thấy lỗi như mô tả» → Bước 8: câu trả lời nguyên văn AMS, to_testing (W1-04 chuyển Open → Testing), assignee_monitor (Assignee = Monitor của ticket). Kết luận khác giữ nguyên. 1.5.0 (#2895, sheet 4.2 chụp ảnh thật): ui_not_seen = AI so ảnh chụp trang với mô tả requester, không thấy lỗi → cùng nhánh trả lời requester, Assignee = Monitor, Testing như data_ok. 1.6.0 (#2992): data_ok = AI thấy lỗi nhưng dữ liệu, CMS đều đúng → câu trả lời riêng (không còn «không thấy bị lỗi»), vẫn Bước 8 (Testing, Assignee = Monitor); ui_page_error = AI thấy lỗi ở trang không phải trang sản phẩm → đội dự án, PL ICT2.1. 1.7.0 (#3006): câu trả lời theo «Kịch bản comment mẫu» của AMS: thông tin chưa khớp (ui_not_seen, product_unresolved) = «Nhờ {reporter} check lại thông tin báo lỗi…»; chuyển dự án (cms_not_published, web_image_missing, ui_page_error) = «Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.»; không còn lời chào «Dear anh/chị». {reporter} = tag người ghi nhận. 1.8.0 (#3079): Epic = FADS-1868 «7.7.FADS. Web/App FPTShop lỗi giao diện/thao tác» cho mọi kết luận (masterdata Epic FADS); ui_not_seen = AI không xác nhận được lỗi như mô tả (#3105). 1.9.0 (#3201, AMS 14/12 FADS-53870 «comment khó hiểu»): câu ui_not_seen nói rõ hệ thống đã mở trang nào ({page_link} = link requester gửi), ảnh chụp đính kèm và chưa thấy lỗi như mô tả, rồi nhờ ghi rõ các bước thao tác + ảnh lỗi (lỗi chỉ hiện sau thao tác không thấy được khi chỉ mở link). product_unresolved giữ câu mẫu.",
       "name": "ams_w4_inc_02_3_conclusions",
       "rows": [
         {
@@ -353,8 +353,8 @@
           "pl": "ICT2.1",
           "priority": 4,
           "project": "FADS",
-          "requester_reply_cause": "Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ.",
-          "requester_reply_result": "Nhờ {reporter} check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống.",
+          "requester_reply_cause": "Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng ghi rõ các bước thao tác để thấy lỗi (ví dụ thêm sản phẩm vào giỏ, mở danh sách chọn) và upload lại hình ảnh lỗi cho chính xác ạ.",
+          "requester_reply_result": "Nhờ {reporter} check lại giúp: em đã mở trang {page_link} (ảnh chụp trang đính kèm) nhưng chưa thấy lỗi như mô tả.",
           "team": "",
           "use_case": "INC-02.3",
           "to_testing": true,
@@ -429,7 +429,7 @@
           "assignee_monitor": false
         }
       ],
-      "version": "1.8.0"
+      "version": "1.9.0"
     }
   ],
   "worker": {
