@@ -200,6 +200,15 @@ def test_skill_catalog_is_readable_but_never_writable():
         assert api.match_route(ROUTES, method, "/skill-catalog") is None
 
 
+def test_skill_library_is_readable_but_never_writable():
+    # agentos-process-design reads the published library to map a new process (#3134)
+    for path in ("/skills", "/skills/mcp_lc_x", "/skill-types"):
+        assert api.match_route(ROUTES, "GET", path) is not None
+    for method in ("POST", "PUT", "PATCH", "DELETE"):
+        for path in ("/skills", "/skills/mcp_lc_x", "/skill-types"):
+            assert api.match_route(ROUTES, method, path) is None
+
+
 def test_routes_flag_prints_the_allowlist_without_a_profile(home):
     out = cli(home, "--routes")
     assert out.returncode == 0
