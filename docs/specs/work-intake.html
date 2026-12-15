@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Đăng ký Oshin số — thu thập việc các phòng ban, duyệt, rồi sang Dạy việc</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 1040px; margin: 0 auto; }
+  h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  h4 { font-size: 15px; margin: 18px 0 6px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 12.5px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; }
+  th, td { text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; white-space: nowrap; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .box { border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; background: var(--code-bg); }
+  .box.root { border-left-color: var(--warn); }
+  .box.inv { border-left-color: var(--ok); }
+  .box p { margin: 4px 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; font-size: 12.5px; min-width: 130px; flex: 1 1 150px; }
+  .node.new { border-color: var(--ok); }
+  .node.chg { border-color: var(--accent); }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 11.5px; display: block; }
+  .down { text-align: center; color: var(--muted); font-size: 18px; line-height: 1; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 10px 12px; font-size: 12.5px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 11.5px; }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .fnode.bad { border-color: var(--err); }
+  .farrow { align-self: center; color: var(--muted); font-size: 18px; padding: 0 8px; flex: 0 0 auto; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-accent::before { background: var(--accent); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-muted::before { background: var(--muted); }
+
+  svg.sm { width: 100%; height: auto; display: block; }
+  svg.sm .st { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  svg.sm .st.u { stroke: var(--accent); }
+  svg.sm .st.t { stroke: var(--warn); }
+  svg.sm .st.e { stroke: var(--ok); }
+  svg.sm text { fill: var(--ink); font-size: 12px; font-family: inherit; }
+  svg.sm text.m { fill: var(--muted); font-size: 10.5px; }
+  svg.sm .ar { stroke: var(--muted); stroke-width: 1.4; fill: none; }
+  svg.sm .ar.back { stroke-dasharray: 4 3; }
+  svg.sm .hd { fill: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Đăng ký Oshin số — thu thập việc các phòng ban, duyệt, rồi sang Dạy việc</h1>
+  <div class="sub">Spec slug <code>work-intake</code> · Owner <code>datnm11</code> · Born 2026-12-15 · Issue GitLab <code>#3210</code> · Nhánh <code>feat/3210-work-intake-spec</code> (từ <code>origin/ci</code>)</div>
+
+  <!-- ═════════════════════════ CHANGELOG ═════════════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-15</td><td>Bản nháp đầu. Gộp ba bản thiết kế (BE, FE, AI) và 9 quyết định hoà giải của người điều phối. Vòng này chỉ có spec, chưa có code. Duyệt một lần cho cả spec bằng lệnh <code>approve spec work-intake</code> (G1.3).</td></tr>
+      <tr><td>2026-12-15</td><td>Chủ dự án chốt OQ-1, 2, 3, 4, 6, 16, 18, 30; các OQ còn lại theo mặc định đề xuất. <code>manage</code> mở cho mọi vai trò lead (OQ-2).</td></tr>
+      <tr><td>2026-12-15</td><td>Reviewer Pass 1: sửa các lỗi dữ kiện và lỗi nhất quán (xem Reviewer Log); thêm T-0, AD-28, AD-29, OQ-27..OQ-31.</td></tr>
+      <tr><td>2026-12-15</td><td>Reviewer Pass 2: rà phần chênh của Pass 1 và các chỗ sửa theo quyết định của chủ dự án; áp OQ-30 vào luật đọc, đưa <code>pic_sub</code>/<code>teacher_sub</code> thành cột do team đặt, gỡ <code>submitter_domains</code> (RV-31), sửa DAG và cổng lệnh (xem Reviewer Log, RV2-1..RV2-17).</td></tr>
+      <tr><td>2026-12-15</td><td>Reviewer Pass 3: rà riêng phần chênh của Pass 2; nút "Bắt đầu dạy việc" thêm vào chi tiết của người dạy/người gửi qua một hook chung (RV3-1), sửa hai chỗ nhỏ (RV3-2, RV3-3), thêm một dòng vào bảng tự kiểm (xem Reviewer Log, RV3-1..RV3-4).</td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════════════════════ CONTEXT ═════════════════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <h3>Yêu cầu của chủ dự án</h3>
+    <p>Mọi nhân viên có tài khoản Portal đăng ký một việc lặp lại muốn giao cho nhân viên số ("Oshin số"), <b>trước</b> khi vào Dạy việc. Team AI kéo các phiếu về, phân tích, duyệt, phân làn; chỉ phiếu đã duyệt mới sang bước tiếp theo. Sau khi duyệt, phiếu nối sang Dạy việc qua đường có sẵn <code>POST /teach/from-requirement</code> (<code>services/api/routes_teams.py:182</code>).</p>
+    <p>Bản thiết kế được khoá: <a href="../prototypes/work-intake.html"><code>docs/prototypes/work-intake.html</code></a> (sha256 <code>2f74cedf…81ecf3cb</code>, 484 dòng). Có 4 view: Tổng quan, 1. Kể việc, 2. Oshin số hỏi lại, 3. Phiếu 6 RÕ. Ký hiệu <code>P:&lt;n&gt;</code> trong spec này là dòng của file đó.</p>
+
+    <h3>Vì sao thu thập trước Dạy việc (GIGO)</h3>
+    <p>Dạy việc hiện nhận một mô tả tự do rồi suy ra quy tắc. Spec <a href="teach-compose-v2.html"><code>docs/specs/teach-compose-v2.html</code></a> đo được held-out v2 draft-strict <b>0.2917</b> ở cả lượt m2 và m3 (dòng 196-197), và ghi gốc: LLM viết một bản phân tích tự do rồi hàng chục lớp tất định đoán lại cấu trúc từ văn xuôi (dòng 162, <code>job_analyzer.py:72</code>). Đầu vào sai thì bước sau không cứu được. Phiếu đăng ký buộc người làm việc nói rõ từng bước, file mẫu, ngoại lệ, người duyệt, bằng câu hỏi đóng, trước khi tốn một lượt Dạy việc.</p>
+
+    <h3>Quyết định của chủ dự án (2026-12-15, ràng buộc)</h3>
+    <p class="muted">Chép nguyên văn từ handoff <code>00-context.md</code> của vòng này.</p>
+    <ol>
+      <li><i>Anyone with a Portal account (Keycloak login) can submit.</i></li>
+      <li><i>A management screen for all submitted use cases: the team pulls them in, analyses, approves; only then the next step. During ask-back the system must check whether this flow already exists in the system and warn "duplicate" BEFORE allowing submit. (ROOT: a deterministic gate blocks only on certainty; suspicion ⇒ visible warning the user must acknowledge — never silent pass, never wrong block.)</i></li>
+      <li><i>(open) whether the registry replaces the Google Sheets UC tracker — treat as Open Question.</i></li>
+      <li><i>Stored in AgentOS; output exportable.</i></li>
+      <li><i>UI name: "Oshin số".</i></li>
+      <li><i>One FRT-wide store across tenants; keep uploaded files AND an input link (URL) per file/step; modest size limit (files are temporary samples); retention 6 months; LLM only on company H100 (self-hosted tier).</i></li>
+    </ol>
+    <p><b>Luật giao diện của chủ dự án (nguyên văn):</b> <i>3 form views identical to the locked prototype; visual diff 16 pairs ≤0.5% (flow ≤2%) is the done-criterion; every visible deviation only via e2e/work-intake-approved-deviations.ts tied to an OQ. The scoped stylesheet + paper tokens need an ADR before code (T-F1).</i></p>
+
+    <h3>Hiện trạng (đã đọc trên worktree, 2026-12-15)</h3>
+    <ul>
+      <li>Chưa có gì tên <code>work_intake</code> hay "6 RÕ" trong <code>services/</code> và <code>docs/specs/</code> (grep rỗng).</li>
+      <li>Mẫu gần nhất là Báo lỗi &amp; góp ý: <code>services/runtime/feedback/</code> (store, attachments, redaction, retention, export, listing), <code>services/api/routes_feedback*.py</code>, quyền <code>feedback.*</code> ở <code>services/api/permissions.py:359-371</code>, spec <code>docs/specs/platform-feedback.html</code>.</li>
+      <li>Module tệp của feedback cứng tiền tố <code>"feedback"</code> (<code>feedback/attachments.py:135</code>), id <code>fba_</code> (<code>:128</code>), bảng riêng (<code>feedback/retention.py:60</code>), và <code>ALLOWED_TYPES</code> không có xlsx/csv/pdf (<code>feedback/__init__.py:66</code>) ⇒ không dùng lại được nếu không tách.</li>
+      <li>Kho kNN quy trình có sẵn: <code>intent_example</code> (<code>services/runtime/intent/schema_ddl.py:87</code>), embedder <code>intent/router.py:96</code>. Corpus chỉ có quy trình đã publish (<code>intent/examples.py:328,335-337</code>).</li>
+      <li>Vòng hỏi lại gần nhất là của Dạy việc (<code>services/runtime/ai/process_ir/clarify.py:1-30</code>), chạy trong lượt <code>teams_chat</code>; không dùng lại được cho bề mặt mới.</li>
+    </ul>
+
+    <div class="box root">
+      <p><b>Rà thiết kế ROOT (≤10 dòng)</b></p>
+      <p><b>Gốc vấn đề:</b> Dạy việc nhận văn xuôi tự do, rồi suy quy tắc ⇒ golden held-out 0.29; không có sổ chung nên việc trùng và việc chưa đủ thông tin vẫn vào Dạy việc.</p>
+      <p><b>Bằng chứng:</b> <code>teach-compose-v2.html:162,196-197</code>; chưa có bảng/route <code>work_intake</code> (grep rỗng); feedback không nhận xlsx/pdf (<code>feedback/__init__.py:66</code>).</p>
+      <p><b>Cách làm:</b> một sổ toàn FRT, một luồng 3 bước giống hệt prototype, câu hỏi đóng (bộ chung tất định + câu LLM đã kiểm), kiểm trùng tất định trước khi gửi, team duyệt, cầu nối sang teach qua đường có sẵn. Tách module tệp chung trước (S0), không copy.</p>
+      <p><b>Test:</b> pytest PG trên EKS (đỏ khi gỡ từng cổng), migration chạy 2 lần, so hình 16 cặp ảnh, E2E qua ingress <code>ci-agentos.frt.vn</code>, golden hỏi lại có ngưỡng.</p>
+      <p><b>Rà thiết kế:</b> Pass 1 (2026-12-15) tìm 8 lỗi P1 và 21 lỗi P2, đã sửa. Pass 2 (2026-12-15) rà phần chênh của Pass 1 và các quyết định của chủ dự án: 1 P1, 10 P2, 6 P3 (RV2-1..RV2-17). Tất cả đã sửa trong spec, không còn P0–P2 mở. Pass 3 (2026-12-15) rà riêng phần chênh của Pass 2 theo bảng tự kiểm: RV2-1, RV2-2, RV2-5 (tỉ lệ tương phản tính lại khớp), RV2-12 và DAG đúng; tìm 1 P2 mới (RV3-1: sau RV2-9, RV2-10 người dạy không có <code>manage</code> không còn lối vào nút "Bắt đầu dạy việc") và 2 P3, đã sửa. Chưa ĐẠT: theo luật "Làm lại" của P9.1, lượt thứ ba vẫn có P2 mới, nên đã thêm một dòng tự kiểm cho lớp lỗi này; phần chênh của Pass 3 (dòng nav/lối vào, T-19, Verification) cần một lượt rà riêng, hoặc chủ dự án xem trực tiếp, rồi mới <code>approve spec work-intake</code>. Phần chênh của Pass 3 (dòng lối vào, T-19, một dòng Verification, AD-20, dòng token) do người điều phối rà trực tiếp: khớp R-7 (người dạy cùng tenant đọc được phiếu), không có P0–P2 mới. Spec sẵn sàng để chủ dự án duyệt.</p>
+    </div>
+
+    <h3>Phạm vi theo giai đoạn (giữ đúng kế hoạch chủ dự án đã xem)</h3>
+    <div class="flow">
+      <div class="fnode act"><span class="t">S0 · Tách module tệp</span><span class="d">MR riêng, đi trước, một mình</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">P1 · Thu thập</span><span class="d">Không LLM: form, tệp, bộ câu chung, 6 RÕ, Việc của tôi, Quản lý, xuất, <b>kiểm trùng tất định</b></span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">P2 · Hỏi lại LLM</span><span class="d">Câu riêng theo việc + câu giải thích trùng</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">P3 · Duyệt / phân làn</span><span class="d">Thao tác của màn Quản lý</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">P4 · Cầu nối Dạy việc</span><span class="d">teach-brief → from-requirement → uploads → teach-link</span></div>
+    </div>
+    <p class="muted">Kiểm trùng phải chạy trước lần gửi thật đầu tiên (quyết định 2) nên phần tất định nằm ở P1; chỉ câu chữ LLM nằm ở P2.</p>
+  </section>
+
+  <!-- ═════════════════════════ REQUIREMENTS ═════════════════════════ -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <p class="muted">Cột "Gốc" giữ id của bản thiết kế thành phần (R-B* BE, R-F* FE, R-A* AI) để truy vết. Cột "Comp" = harness component (G0): Ctx Context · Tool · Val Validation · Sec Security · Gov Governance · Obs Observability · Orch Orchestration.</p>
+    <table>
+      <tr><th>ID</th><th>Gốc</th><th>Yêu cầu</th><th>Tiêu chí chấp nhận</th><th>Comp</th><th>Pha</th><th>Ưu tiên</th></tr>
+      <tr><td>R-1</td><td>BE §4, QĐ1</td><td>Ba quyền: <code>work_intake.submit</code> (baseline roles), <code>work_intake.manage</code> (admin + mọi vai trò lead suy từ <code>_DOMAIN_LEAD_ROLES</code>, chỉ người thật; OQ-2), <code>work_intake.view_all</code> (chỉ đọc màn quản lý, mặc định admin).</td><td>Thành viên tenant gửi được; service principal gọi <code>manage</code> ⇒ 403; <code>view_all</code> không PATCH được; sửa được trên <code>/admin/rbac</code>.</td><td>Gov</td><td>P1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>R-B1, QĐ6</td><td>Một kho toàn FRT; mỗi dòng giữ <code>tenant_id</code> của người gửi.</td><td>Phiếu của mọi tenant nằm cùng bảng; <code>tenant_of(p)</code> (<code>services/api/auth.py:202</code>) fail-closed.</td><td>Ctx</td><td>P1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>R-B2</td><td>Mã hiển thị <code>OS-0001…</code> từ sequence toàn nền tảng, cấp lúc submit.</td><td>Nháp bỏ dở không đốt mã; hai lần submit song song không trùng mã.</td><td>Obs</td><td>P1</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-4</td><td>R-B3</td><td>Vòng đời có một bảng chuyển trạng thái duy nhất (§Design "Vòng đời").</td><td>Bước sai ⇒ 409 <code>WORK_INTAKE_ILLEGAL_TRANSITION</code>; approve thiếu lane ⇒ 422; <code>need_info/rejected/duplicate</code> thiếu lý do ⇒ 422.</td><td>Gov</td><td>P1 (bảng), P3 (thao tác team)</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>R-B4</td><td>Lời kể có cấu trúc (<code>story</code>) validate bằng một JSON Schema, một hàm <code>validate_story</code>; checklist 9 mục là hàm thuần; giờ/tháng tính, không lưu.</td><td>Trường lạ ⇒ 422; <code>go_live.date</code> chỉ bắt buộc với văn phòng; giờ/tháng = n × phút × {ngày 26, tuần 4, tháng 1} / 60.</td><td>Val</td><td>P1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>R-B5, R-F §2.c, OQ-A1/F1</td><td>Phiếu 6 RÕ có <b>15 ô</b>, một danh sách khoá do BE sở hữu (<code>work_intake/six_ro.py</code> + JSON Schema trong <code>contracts/</code>); AI và FE import. 6 RÕ là projection của story + câu trả lời; DB chỉ lưu ô người dùng sửa tay.</td><td>Sửa lời kể ⇒ ô chưa sửa tay cập nhật, ô đã sửa giữ nguyên + cờ <code>stale</code>; trạng thái mỗi ô ∈ story/answer/suggested/override/missing/optional (đủ 6 tag của prototype, P:441-442); ô bắt buộc (12 ô văn phòng, 11 ô shop/nhà thuốc vì <code>deadline.target</code> chỉ bắt buộc với văn phòng, theo <code>req</code> của <code>RO</code> P:431-437) phải có chữ trước submit.</td><td>Ctx</td><td>P1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>R-B6</td><td>Luật đọc duy nhất <code>work_intake/store.py::_load</code>: người gửi thấy phiếu của mình; người dạy (<code>teacher_sub</code>) và PIC (<code>pic_sub</code>), cùng tenant phiếu, thấy phiếu được gắn với họ (người dạy cần cho teach-brief và tải tệp, R-12/R-16; PIC chỉ xem, OQ-30); người quản lý thấy mọi tenant, mỗi lần mở phiếu tenant khác ghi audit. Hai cột <code>teacher_sub</code>/<code>pic_sub</code> chỉ team đặt qua <code>PATCH</code>; lời kể chỉ giữ tên gõ tay (<code>teacher_name</code>/<code>pic_name</code>).</td><td>Người khác mở phiếu ⇒ 404; PIC xem được nhưng PATCH/replies/submit ⇒ 404/403; audit <code>work_intake.viewed_cross_tenant</code> có mặt.</td><td>Sec</td><td>P1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>R-B7, QĐ6</td><td>Tệp gắn theo bước (<code>step_key</code>, <code>role</code> input/result/other) qua module tệp chung; nhận xlsx, xls, csv, pdf, docx, png, jpg, webp, txt, json; đuôi tệp quyết loại, rồi magic bytes phải khớp (mẫu <code>feedback/attachments.py::_magic_ok</code> <code>:77</code> + <code>office_container.sniff</code> cho zip/OLE).</td><td>SVG/HTML/<code>.xlsm</code> ⇒ 422; xlsx chứa <code>xl/vbaProject.bin</code> hoặc OOXML mã hoá ⇒ 422; zip OOXML quá <code>MAX_ZIP_MEMBERS</code> ⇒ 422; lỗi DB sau khi ghi object ⇒ orphan được đếm.</td><td>Sec</td><td>P1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td>R-B8</td><td>Trần trong config trung tâm, publish qua <code>GET /work-intake/settings</code>: 10 MiB/tệp, 50 MiB/phiếu, 20 tệp/phiếu, 5 tệp/bước.</td><td>Vượt ⇒ 413 sớm (<code>read_bounded</code>, không buffer cả body); FE đọc trần từ settings, không hardcode.</td><td>Val</td><td>P1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td>R-B9, QĐ6</td><td>Link đầu vào cho mỗi bước và mỗi tệp; chỉ http(s), không userinfo, không ký tự điều khiển; <b>server không bao giờ fetch link</b>.</td><td><code>user:pass@</code> / <code>javascript:</code> ⇒ 422; không có lệnh gọi mạng nào tới link trong code; LLM chỉ thấy <code>has_link</code> + host (không path, không query).</td><td>Sec</td><td>P1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td>R-B10, QĐ6</td><td>Tệp lưu 180 ngày rồi xoá qua job lưu giữ duy nhất; nháp không động 180 ngày ⇒ <code>withdrawn</code>; chữ phiếu đã gửi giữ lại (OQ-3).</td><td>Sweep <code>work_intake</code> + <code>work_intake_orphans</code> trong <code>artifact_retention.expire_all</code>; audit không chứa tên tệp/khoá.</td><td>Sec</td><td>P1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td>R-B11</td><td>Chữ tự do redact lúc lưu (<code>WORK_INTAKE_REDACTION</code>); tệp mẫu không redact được ⇒ người gửi xác nhận "đã che dữ liệu khách hàng"; tải tệp theo luật <code>_load</code> (người gửi, người dạy và PIC cùng tenant, người quản lý), qua presigned 300 s.</td><td>Thiếu <code>pii_attested</code> ⇒ không submit; SĐT/email cá nhân trong lời kể không còn trong DB; redact lỗi ⇒ không lưu gì, 503 <code>WORK_INTAKE_REDACTION_FAILED</code> (fail-closed, G6).</td><td>Sec</td><td>P1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-13</td><td>R-B12, QĐ4</td><td>Xuất xlsx/csv/json theo bộ lọc màn quản lý; mọi ô chữ qua chốt <code>safe_text</code>.</td><td>Ô bắt đầu <code>= + - @ \t \r</code> có tiền tố <code>'</code>; &gt;5000 dòng ⇒ 422 kèm tổng; audit <code>work_intake.exported</code>.</td><td>Sec</td><td>P1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-14</td><td>R-B13, R-A5, QĐ2</td><td>Kiểm trùng tất định (kNN embedding + lexical) trên quy trình đã publish và phiếu khác, mọi tenant; mức <code>none|possible|strong</code>, trạng thái <code>ok|unavailable</code>. Không bao giờ tự chặn vì độ giống.</td><td>Embedder lỗi ⇒ <code>unavailable</code> nhìn thấy, không qua im lặng; submit cần ack khi <code>level≠none</code> hoặc <code>unavailable</code>; ngưỡng chốt bằng bộ nhãn (T-13).</td><td>Val/Gov</td><td>P1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-15</td><td>R-F9, QĐ2</td><td>Thẻ cảnh báo trùng ở đầu bước 2; nút "Tôi xác nhận phiếu 6 RÕ" tắt cho tới khi thẻ được trả lời; BE kiểm lại cùng luật lúc submit.</td><td>Gỡ cổng FE hoặc BE ⇒ test đỏ; <code>proceed_different</code> bắt buộc chữ "Khác ở điểm nào?".</td><td>Gov</td><td>P1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-16</td><td>R-B14</td><td>Cầu nối sang Dạy việc: chỉ khi <code>approved</code> + lane <code>teach</code>; FE điều phối dưới danh tính người dùng; BE kiểm phiên và ghi lineage. Không đổi code teach. Người bấm cần <code>uploads.create</code> để gắn tệp mẫu (OQ-29).</td><td>Phiên khác tenant hoặc khác owner ⇒ 404; gọi lại cùng phiên = không đổi; phiên khác khi đã có ⇒ 409; thiếu <code>uploads.create</code> ⇒ nút tắt kèm lý do nhìn thấy, không lỗi giữa chừng.</td><td>Orch</td><td>P4</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-17</td><td>R-F1</td><td>Mục nav "Đăng ký Oshin số" (<code>/work-intake</code>), đặt ngay trước "Dạy việc", gate <code>work_intake.submit</code>.</td><td><code>AppShell.nav.test.tsx</code> có mục mới đúng vị trí và cổng.</td><td>Ctx</td><td>P1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-18</td><td>R-F2</td><td>Mục nav "Quản lý đăng ký Oshin số" (<code>/work-intake/manage</code>), gate <code>work_intake.manage</code> hoặc <code>view_all</code> (cổng "một trong" chung cho <code>NavItem</code> + <code>ROUTE_GATES</code>, AD-28); vào thẳng URL bị chặn bởi cùng cổng.</td><td>Người thiếu quyền thấy <code>NoPermission</code>; ở <code>/work-intake/manage</code> chỉ mục quản lý sáng.</td><td>Gov</td><td>P1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-19</td><td>R-F3, INV-1</td><td>Một reducer là writer duy nhất của bản nháp ở cả 3 bước; bản nháp lưu server, mở lại được; không <code>localStorage</code>.</td><td>Không có <code>useState</code> song song cho thứ reducer sở hữu; 409 revision ⇒ HYDRATE rồi gửi lại; Refresh giữ nguyên bước.</td><td>Ctx</td><td>P1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-20</td><td>R-F4</td><td>Typed client <code>lib/workIntakeApi.ts</code> trên <code>lib/http.ts</code> + một object query key; schema từ <code>contracts/</code>.</td><td>Không <code>fetch()</code> thô; <code>make contracts-check</code> xanh.</td><td>Tool</td><td>P1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-21</td><td>R-F5, luật UI</td><td>3 form view (và Tổng quan) giống hệt prototype đã khoá.</td><td>16 cặp ảnh (4 view × 1280/390 × sáng/tối), tỉ lệ pixel lệch ≤0,5 %, vùng sơ đồ ≤2 %; mọi chỗ lệch nhìn thấy chỉ qua <code>e2e/work-intake-approved-deviations.ts</code>, mỗi dòng gắn một OQ.</td><td>Val</td><td>P1 (P2 cho sơ đồ đủ câu LLM)</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-22</td><td>R-F6, R-B T-B11</td><td>E2E chức năng qua ingress thật trên EKS, đăng nhập thật, không cố định dữ liệu.</td><td>Người gửi: kể việc → tải tệp → trả lời → thấy thẻ trùng (seed quy trình giống) → xác nhận → thấy trong "Việc của tôi". Người quản lý: lọc → cần thêm thông tin → duyệt lane teach → bắt đầu dạy việc mở <code>/workflows/new/:sessionId</code> → xuất xlsx.</td><td>Val</td><td>P1–P4</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-23</td><td>R-F7</td><td>Mọi chữ qua <code>t()</code>/<code>tNode()</code>, vùng <code>work</code>, en == vi; "Oshin số" vào <code>i18n_terms</code> và glossary.</td><td><code>npm run check:i18n</code> xanh; lint jargon xanh.</td><td>Ctx</td><td>P1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-24</td><td>R-F8</td><td>a11y: label mọi input, focus-visible, ARIA tabs, bản text ẩn của sơ đồ, <code>role=status</code> cho dòng "Còn thiếu", tôn trọng reduced motion.</td><td>Kiểm bằng test component + Playwright axe trên 4 view.</td><td>Val</td><td>P1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-25</td><td>R-A1, R-A6 §2.2</td><td>Hỏi lại bằng câu đóng: bộ chung (6 câu, tất định) + LLM đề xuất 3..8 câu riêng; mỗi câu 2..4 lựa chọn + "Khác" tuỳ chọn, map đúng 1 ô 6 RÕ, có nguồn <code>from ∈ {story, file, missing}</code>; một shape câu hỏi duy nhất lưu ở <code>askback</code> (§Design "Hợp đồng câu hỏi").</td><td>Câu sai schema bị loại kèm lý do; FE render từ shape đó, không tự suy.</td><td>Ctx/Val</td><td>P1 (bộ chung), P2 (LLM)</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-26</td><td>R-A2, AD-A6</td><td>Bộ câu chung tất định luôn hiện; câu riêng do LLM đề xuất chỉ hiện khi qua 4 luật kiểm tất định + guard ra.</td><td>Mỗi luật (grounding, không hỏi lại, không PII, lựa chọn khác nhau) có test đỏ khi gỡ.</td><td>Val</td><td>P2</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-27</td><td>R-A3</td><td>LLM hỏng hoặc bị loại ⇒ chỉ bộ câu chung + ghi chú nhìn thấy "Oshin số chưa gợi ý được câu riêng: &lt;lý do&gt;".</td><td>Mỗi lý do có nhãn metric <code>reason</code>; không lượt nào im lặng.</td><td>Obs</td><td>P2</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-28</td><td>R-A4, QĐ6</td><td>Chỉ tier tự host (H100); PII che trước model, fail-closed; guard vào + ra trên bề mặt <code>work_intake</code>.</td><td><code>tier_is_self_hosted</code> sai ⇒ không gọi model; NER thiếu ⇒ raise; <code>test_guard_surfaces.py</code> ép hai lệnh gọi.</td><td>Sec</td><td>P2</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-29</td><td>R-A6</td><td>Golden + held-out + ngưỡng, chạy qua ingress thật; runner exit ≠ 0 khi dưới ngưỡng.</td><td>Ngưỡng ở §Verification; không API trả phí; so với run trước bằng <code>--compare</code>.</td><td>Val/Obs</td><td>P2</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════════════════════ DESIGN ═════════════════════════ -->
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Kiến trúc</h3>
+    <div class="diagram">
+      <div class="layers">
+        <div class="layer"><div class="label">Portal</div><div class="nodes">
+          <div class="node new"><span class="t">3 bước Kể việc · Hỏi lại · 6 RÕ</span><span class="d">components/workIntake/*, CSS scoped .wi-, token paper</span></div>
+          <div class="node new"><span class="t">Việc của tôi · Quản lý</span><span class="d">design system Portal</span></div>
+          <div class="node new"><span class="t">workIntakeReducer</span><span class="d">writer duy nhất của bản nháp</span></div>
+          <div class="node new"><span class="t">lib/workIntakeApi.ts</span><span class="d">typed client trên http.ts</span></div>
+        </div></div>
+        <div class="down">↓ BFF → ingress <code>/api</code> strip (P3.3)</div>
+        <div class="layer"><div class="label">API</div><div class="nodes">
+          <div class="node new"><span class="t">routes_work_intake.py</span><span class="d">người gửi</span></div>
+          <div class="node new"><span class="t">routes_work_intake_manage.py</span><span class="d">quản lý + xuất</span></div>
+          <div class="node new"><span class="t">routes_work_intake_bridge.py</span><span class="d">teach-brief, teach-link (P4)</span></div>
+          <div class="node"><span class="t">/teach/from-requirement · /uploads</span><span class="d">có sẵn, không đổi; FE gọi</span></div>
+        </div></div>
+        <div class="down">↓</div>
+        <div class="layer"><div class="label">Runtime</div><div class="nodes">
+          <div class="node new"><span class="t">work_intake/</span><span class="d">story, six_ro, store (_load), listing, duplicates, export, bridge, retention</span></div>
+          <div class="node new"><span class="t">ai/work_intake/</span><span class="d">question_bank (P1), ask_back + validate + duplicate_note (P2)</span></div>
+          <div class="node chg"><span class="t">object_attachments/</span><span class="d">tách từ feedback (S0)</span></div>
+          <div class="node chg"><span class="t">report_delivery/tabular_export.py</span><span class="d">tách từ feedback/export (S0)</span></div>
+          <div class="node chg"><span class="t">ai/gateway.call_tool</span><span class="d">+ timeout, json_schema_output (P2)</span></div>
+        </div></div>
+        <div class="down">↓</div>
+        <div class="layer"><div class="label">Hạ tầng</div><div class="nodes">
+          <div class="node new"><span class="t">PG: work_intake, _events, _attachments</span><span class="d">+ HNSW embedding</span></div>
+          <div class="node"><span class="t">intent_example (chỉ đọc)</span><span class="d">kNN quy trình đã publish</span></div>
+          <div class="node"><span class="t">MinIO/S3</span><span class="d">tenants/&lt;t&gt;/work-intake/…</span></div>
+          <div class="node"><span class="t">H100 (tier standard / light / guard)</span><span class="d">qua LLMService duy nhất</span></div>
+          <div class="node chg"><span class="t">artifact_retention.expire_all</span><span class="d">+ 2 sweep</span></div>
+        </div></div>
+      </div>
+      <div class="legend"><span class="l-ok">Mới</span><span class="l-accent">Đổi (tổng quát hoá / mở rộng)</span><span class="l-muted">Có sẵn, chỉ gọi</span></div>
+    </div>
+
+    <div class="box inv">
+      <p><b>Bất biến (nêu trước khi code)</b></p>
+      <p><b>Một nguồn:</b> danh sách 15 khoá 6 RÕ + bảng field→group ở <code>work_intake/six_ro.py</code> và JSON Schema trong <code>contracts/</code>; giờ/tháng tính từ <code>story</code>, không lưu; vòng đời ở <code>TRANSITIONS</code> của <code>work_intake/__init__.py</code>; shape câu hỏi ở <code>askback</code>; bản nháp FE ở <code>workIntakeReducer</code>; trần và ngưỡng ở config trung tâm, publish qua <code>/settings</code>.</p>
+      <p><b>Đường chuẩn:</b> ghi object qua <code>routes_uploads._store_upload_to_object_store</code> (<code>services/api/routes_uploads.py:46</code>) bọc bởi <code>object_attachments</code>; đọc file mẫu qua <code>csv_io</code> / <code>preview.detect_columns</code>; gọi model qua <code>ai/gateway.call_tool</code> → <code>LLMService</code>; redact qua <code>Redactor</code>; guard qua <code>ai/guard</code>; ô xuất qua <code>cell_safety.safe_text</code>; embedder <code>intent.router.embed</code>; lưu giữ trong <code>artifact_retention.expire_all</code>.</p>
+      <p><b>Không đụng:</b> <code>routes_teams.py</code>, <code>routes_intake.py</code>, <code>routes_uploads.py</code> (chỉ import), <code>intent/router.py</code>, <code>human_inbox.py</code>, <code>approval_*.py</code>, <code>process_ir/*</code>, <code>job_analyzer.apply_redaction</code>, <code>csv_io.py</code>, mọi file Dạy việc FE.</p>
+      <p><b>Đo bằng:</b> pytest PG trên EKS + migration 2 lần; <code>check:fe</code>; so hình 16 cặp; E2E qua <code>ci-agentos.frt.vn</code>; golden hỏi lại (P2); precision/recall kiểm trùng trên bộ nhãn.</p>
+      <p><b>Nguồn và đích môi trường:</b> chỉ dev EKS context <code>eks-agentos-dev</code>, ns <code>agentos</code> / <code>agentos-test</code>, host <code>ci-agentos.frt.vn</code> (P3.1). Không lệnh nào trỏ <code>ho-agentops</code>.</p>
+    </div>
+
+    <h3>Vòng đời phiếu</h3>
+    <svg class="sm" viewBox="0 0 980 330" role="img" aria-label="Sơ đồ trạng thái phiếu Oshin số">
+      <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="hd" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+      <!-- row 1: submitter -->
+      <text class="m" x="10" y="20">Người gửi</text>
+      <rect class="st u" x="20" y="40" width="110" height="44" rx="10"/><text x="75" y="60" text-anchor="middle">draft</text><text class="m" x="75" y="76" text-anchor="middle">Kể việc</text>
+      <rect class="st u" x="200" y="40" width="120" height="44" rx="10"/><text x="260" y="60" text-anchor="middle">asking</text><text class="m" x="260" y="76" text-anchor="middle">Hỏi lại · 6 RÕ</text>
+      <rect class="st t" x="400" y="40" width="130" height="44" rx="10"/><text x="465" y="60" text-anchor="middle">submitted</text><text class="m" x="465" y="76" text-anchor="middle">mã OS-xxxx</text>
+      <path class="ar" d="M130,56 L198,56" marker-end="url(#ah)"/><text class="m" x="134" y="50">Gửi cho Oshin số</text>
+      <path class="ar back" d="M200,74 L132,74" marker-end="url(#ah)"/><text class="m" x="140" y="94">sửa lời kể</text>
+      <path class="ar" d="M320,62 L398,62" marker-end="url(#ah)"/><text class="m" x="318" y="34">Tôi xác nhận 6 RÕ</text><text class="m" x="318" y="100">cổng: checklist + PII + ack trùng</text>
+      <!-- withdrawn -->
+      <rect class="st" x="20" y="250" width="120" height="44" rx="10"/><text x="80" y="270" text-anchor="middle">withdrawn</text><text class="m" x="80" y="286" text-anchor="middle">rút / nháp 180 ngày</text>
+      <path class="ar" d="M75,84 L75,248" marker-end="url(#ah)"/>
+      <path class="ar" d="M240,84 L120,248" marker-end="url(#ah)"/>
+      <!-- team -->
+      <text class="m" x="560" y="20">Team (manage)</text>
+      <rect class="st t" x="600" y="40" width="120" height="44" rx="10"/><text x="660" y="60" text-anchor="middle">triaging</text><text class="m" x="660" y="76" text-anchor="middle">assignee</text>
+      <path class="ar" d="M530,56 L598,56" marker-end="url(#ah)"/>
+      <rect class="st t" x="430" y="150" width="120" height="44" rx="10"/><text x="490" y="170" text-anchor="middle">need_info</text><text class="m" x="490" y="186" text-anchor="middle">bắt buộc câu hỏi</text>
+      <path class="ar" d="M640,84 L540,148" marker-end="url(#ah)"/>
+      <path class="ar back" d="M550,160 L620,86" marker-end="url(#ah)"/><text class="m" x="586" y="132">người gửi trả lời</text>
+      <rect class="st e" x="800" y="40" width="140" height="44" rx="10"/><text x="870" y="60" text-anchor="middle">approved</text><text class="m" x="870" y="76" text-anchor="middle">lane teach|factory|kb</text>
+      <path class="ar" d="M720,56 L798,56" marker-end="url(#ah)"/>
+      <rect class="st" x="640" y="150" width="130" height="44" rx="10"/><text x="705" y="170" text-anchor="middle">rejected</text><text class="m" x="705" y="186" text-anchor="middle">lý do · lane not_fit</text>
+      <rect class="st" x="640" y="250" width="130" height="44" rx="10"/><text x="705" y="270" text-anchor="middle">duplicate</text><text class="m" x="705" y="286" text-anchor="middle">duplicate_of</text>
+      <path class="ar" d="M680,84 L700,148" marker-end="url(#ah)"/>
+      <path class="ar" d="M670,84 C600,180 620,240 680,248" marker-end="url(#ah)"/>
+      <rect class="st e" x="800" y="150" width="140" height="44" rx="10"/><text x="870" y="170" text-anchor="middle">in_build</text><text class="m" x="870" y="186" text-anchor="middle">teach-link / PATCH tay</text>
+      <path class="ar" d="M870,84 L870,148" marker-end="url(#ah)"/>
+      <rect class="st e" x="800" y="250" width="140" height="44" rx="10"/><text x="870" y="270" text-anchor="middle">live</text><text class="m" x="870" y="286" text-anchor="middle">workflow_id đã kiểm</text>
+      <path class="ar" d="M870,194 L870,248" marker-end="url(#ah)"/>
+      <text class="m" x="150" y="308">asking → withdrawn / duplicate: người gửi chọn use_existing / merge_into ở thẻ trùng (AD-29).</text>
+      <text class="m" x="300" y="320">Nét đứt = quay lại. rejected / duplicate / withdrawn → triaging (mở lại, team). approved → triaging; in_build → approved (huỷ phiên dạy).</text>
+    </svg>
+    <table>
+      <tr><th>Từ</th><th>Sang</th><th>Ai</th><th>Nút / API</th></tr>
+      <tr><td><code>draft</code></td><td><code>asking</code>, <code>withdrawn</code></td><td>người gửi</td><td>"Gửi cho Oshin số" = <code>POST /{id}/ask</code> (AD-22): flush story → kiểm trùng → dựng câu hỏi</td></tr>
+      <tr><td><code>asking</code></td><td><code>draft</code>, <code>submitted</code>, <code>withdrawn</code>, <code>duplicate</code></td><td>người gửi</td><td>"Tôi xác nhận phiếu 6 RÕ" = <code>POST /{id}/submit</code> (cấp mã OS-xxxx); <code>withdrawn</code> / <code>duplicate</code> chỉ qua <code>POST /{id}/duplicate-ack</code> với <code>use_existing</code> / <code>merge_into</code> (bảng thẻ trùng)</td></tr>
+      <tr><td><code>submitted</code></td><td><code>triaging</code>, <code>need_info</code>, <code>approved</code>, <code>rejected</code>, <code>duplicate</code></td><td>team</td><td><code>PATCH /{id}</code></td></tr>
+      <tr><td><code>triaging</code></td><td><code>need_info</code>, <code>approved</code>, <code>rejected</code>, <code>duplicate</code></td><td>team</td><td><code>PATCH /{id}</code></td></tr>
+      <tr><td><code>need_info</code></td><td><code>triaging</code> (người gửi trả lời ⇒ system), <code>rejected</code>, <code>withdrawn</code></td><td>system/team/người gửi</td><td><code>POST /{id}/replies</code>, <code>PATCH</code></td></tr>
+      <tr><td><code>approved</code></td><td><code>in_build</code>, <code>triaging</code></td><td>team / người dạy</td><td><code>POST /{id}/teach-link</code> hoặc <code>PATCH</code> (lane factory/kb)</td></tr>
+      <tr><td><code>in_build</code></td><td><code>live</code>, <code>approved</code></td><td>team</td><td><code>PATCH {status: live, workflow_id}</code></td></tr>
+      <tr><td><code>rejected</code>/<code>duplicate</code>/<code>withdrawn</code></td><td><code>triaging</code></td><td>team</td><td><code>PATCH</code>; chỉ khi <code>submitted_at IS NOT NULL</code> (nháp chưa gửi bị rút không có mã, không vào hàng đợi team)</td></tr>
+    </table>
+    <p class="muted">Một bảng <code>TRANSITIONS</code> trong <code>services/runtime/work_intake/__init__.py</code> (mẫu <code>feedback/__init__.py:42</code>); CHECK của DB sinh từ <code>migrations/_status_vocab.py:217</code>. Lane chỉ đặt cùng <code>approved</code> (teach|factory|kb) hoặc <code>rejected</code> (cho phép <code>not_fit</code>). Duyệt phiếu không dùng <code>human_inbox</code> (<code>human_inbox.py:17,32</code>) hay <code>approval_decision.py:22</code> vì cả hai sống trong một lượt chạy; đây là chuyển trạng thái có timeline (mẫu <code>feedback/store.py:358</code>).</p>
+
+    <h3>Data model (migration <code>services/runtime/migrations/work_intake.py</code>, idempotent)</h3>
+    <pre>CREATE SEQUENCE IF NOT EXISTS work_intake_code_seq;
+CREATE TABLE IF NOT EXISTS work_intake (
+  intake_id         TEXT PRIMARY KEY,              -- 'wi_' + 16 hex
+  code              TEXT NULL UNIQUE,              -- 'OS-' + seq, gán lúc submit
+  tenant_id         TEXT NOT NULL,                 -- tenant người gửi (nguồn duy nhất)
+  submitter_sub     TEXT NOT NULL,
+  workplace_mode    TEXT NOT NULL CHECK(vocab: office|fptshop|longchau),
+  title             TEXT NOT NULL,                 -- 1 dòng, ≤200
+  status            TEXT NOT NULL DEFAULT 'draft' CHECK(vocab),
+  lane              TEXT NULL CHECK(vocab: teach|factory|kb|not_fit),
+  story             JSONB NOT NULL DEFAULT '{}',   -- lời kể có cấu trúc (đã redact)
+  askback           JSONB NOT NULL DEFAULT '{}',   -- câu hỏi (shape §Hợp đồng câu hỏi) + câu trả lời (đã redact)
+  six_ro_overrides  JSONB NOT NULL DEFAULT '{}',   -- CHỈ ô người dùng sửa tay: {field_id: {value, at}}
+  embedding         vector(&lt;dim&gt;) NULL,            -- get_embedding_dim() config_flags.py:131
+  embedding_hash    TEXT NULL,
+  duplicate_check   JSONB NULL,                    -- kết quả lần kiểm gần nhất
+  duplicate_ack     JSONB NULL,                    -- {check_id, choice, target_ref, note, by, at}
+  duplicate_of      TEXT NULL,                     -- 'intake:&lt;id&gt;' | 'workflow:&lt;tenant&gt;/&lt;id&gt;'
+  assignee_sub      TEXT NULL,
+  teacher_sub       TEXT NULL,                     -- tài khoản người dạy, CHỈ team đặt qua PATCH (luật đọc R-7)
+  pic_sub           TEXT NULL,                     -- tài khoản PIC, CHỈ team đặt qua PATCH; PIC chỉ xem (OQ-30)
+  teach_session_id  TEXT NULL,
+  workflow_id       TEXT NULL,
+  revision          INT  NOT NULL DEFAULT 1,       -- optimistic concurrency
+  submitted_at      TIMESTAMPTZ NULL,
+  created_at        TIMESTAMPTZ NOT NULL,
+  updated_at        TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX ... ON work_intake (tenant_id, submitter_sub, updated_at DESC, intake_id DESC);  -- "của tôi"
+CREATE INDEX ... ON work_intake (status, submitted_at DESC, intake_id DESC);                -- màn quản lý
+CREATE INDEX ... ON work_intake USING hnsw (embedding vector_cosine_ops) WITH (m=16, ef_construction=64);
+
+CREATE TABLE IF NOT EXISTS work_intake_events (
+  event_id   TEXT PRIMARY KEY,                     -- 'wie_'
+  intake_id  TEXT NOT NULL REFERENCES work_intake(intake_id), tenant_id TEXT NOT NULL,
+  actor_sub  TEXT NOT NULL, actor_kind TEXT NOT NULL CHECK(submitter|team|system),
+  kind       TEXT NOT NULL CHECK(created|status_changed|reply|duplicate_checked|duplicate_ack|lane_set|teach_linked|live_linked),
+  from_status TEXT NULL, to_status TEXT NULL, body TEXT NULL, payload JSONB NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL);
+
+CREATE TABLE IF NOT EXISTS work_intake_attachments (
+  attachment_id TEXT PRIMARY KEY,                  -- 'wia_'
+  intake_id  TEXT NOT NULL REFERENCES work_intake(intake_id),
+  event_id   TEXT NULL REFERENCES work_intake_events(event_id),
+  tenant_id  TEXT NOT NULL, step_key TEXT NULL,    -- id ổn định của bước (NULL = cả phiếu)
+  role       TEXT NOT NULL CHECK(input|result|other), object_key TEXT NOT NULL, file_name TEXT NOT NULL,
+  content_type TEXT NOT NULL, size_bytes BIGINT NOT NULL CHECK(size_bytes&gt;=0), sha256 TEXT NOT NULL,
+  source_link TEXT NULL,
+  status     TEXT NOT NULL DEFAULT 'active' CHECK(active|removed|expired), created_at TIMESTAMPTZ NOT NULL);
+-- + index (intake_id, created_at), (status, created_at, attachment_id) cho sweep;
+-- tenant_rls_statements (migrations/_tenant_rls.py:23) cho cả 3 bảng.</pre>
+    <ul>
+      <li>Wiring: <code>_apply_work_intake_postgres(conn)</code> trong <code>migrations/__init__.py</code> <b>sau</b> <code>_apply_intent_gateway_postgres</code> (<code>:408-411</code>) vì cần pgvector; mẫu <code>_apply_platform_feedback_postgres</code> (<code>:406</code>).</li>
+      <li><code>story</code> (JSON Schema, <code>additionalProperties:false</code>, <code>work_intake/story.py::validate_story</code>): <code>steps[] {key, where (11 giá trị), system_name, access_link, actions[] (≤20, mỗi dòng ≤300), have_after}</code>, <code>pain</code>, <code>volume {n, per: day|week|month, minutes}</code>, <code>run_mode {kind: schedule|on_new_data|manual|other, detail}</code>, <code>go_live {date, why}</code>, <code>recipient</code>, <code>pic_name</code>, <code>teacher_name</code> (chữ gõ tay như prototype P:242; không phải tài khoản), <code>pii_attested</code>, <code>extra</code>.</li>
+      <li><code>teacher_sub</code>/<code>pic_sub</code> là cột, không nằm trong <code>story</code>: Portal không có ô chọn người theo tài khoản, và người gửi không được tự cấp quyền đọc cho người khác. Team đặt tài khoản sau khi đọc tên trong lời kể (<code>PATCH</code>); luật đọc so <code>p.username</code> (cùng giá trị <code>owner</code> mà teach ghi, <code>routes_teams.py:342</code>) và <code>tenant_of(p) == tenant_id</code>, không cần tra danh bạ. PIC không có danh sách riêng giai đoạn này; PIC mở phiếu qua link <code>/work-intake/:id</code> (không có thông báo, OQ-31).</li>
+      <li>Cách ly tenant thật nằm ở luật đọc <code>_load</code> (mẫu <code>feedback/store.py:218</code>) vì RLS hiện ENABLE không FORCE (<code>_tenant_rls.py:8-11</code>, TD-0437). Ngày bật FORCE: OQ-7.</li>
+    </ul>
+
+    <h3>API (prefix <code>/work-intake</code>, không <code>/api</code>; kill-switch như <code>routes_feedback.py:58</code>)</h3>
+    <table>
+      <tr><th>Method + path</th><th>Quyền</th><th>Request → Response</th><th>Pha</th></tr>
+      <tr><td>GET <code>/settings</code></td><td>submit</td><td>→ <code>{limits, retention_days, allowed_types, workplace_modes, where_vocab, lanes, six_ro_fields, duplicate:{tau_warn,tau_strong}}</code></td><td>P1</td></tr>
+      <tr><td>GET <code>/examples?mode</code></td><td>submit</td><td>→ 10 ví dụ seed (AD-17)</td><td>P1</td></tr>
+      <tr><td>POST <code>""</code></td><td>submit</td><td><code>{title, workplace_mode}</code> → 201 <code>WorkIntake</code> (draft)</td><td>P1</td></tr>
+      <tr><td>GET <code>/mine?status&amp;cursor&amp;limit</code></td><td>submit</td><td>→ <code>WorkIntakePage</code> keyset (mẫu <code>feedback/listing.py:97</code>)</td><td>P1</td></tr>
+      <tr><td>GET <code>/{id}</code></td><td>luật <code>_load</code></td><td>→ <code>WorkIntakeDetail {intake, story, askback, six_ro, checklist, hours_per_month, events, attachments, expired_attachments}</code></td><td>P1</td></tr>
+      <tr><td>PUT <code>/{id}/story</code></td><td>chủ phiếu; draft/asking/need_info</td><td><code>{story, expected_revision}</code> → <code>WorkIntake</code>; lệch revision 409</td><td>P1</td></tr>
+      <tr><td>POST <code>/{id}/attachments</code></td><td>chủ phiếu; trước submit hoặc need_info</td><td>multipart <code>files[]</code>, <code>step_key</code>, <code>role</code>, <code>source_link?</code> → 201 <code>[WorkIntakeAttachment]</code></td><td>P1</td></tr>
+      <tr><td>DELETE <code>/{id}/attachments/{att}</code></td><td>chủ phiếu, trước submit</td><td>→ 204 (<code>removed</code>, object giữ tới sweep)</td><td>P1</td></tr>
+      <tr><td>GET <code>/{id}/attachments/{att}</code></td><td>luật <code>_load</code></td><td>→ 307 presigned / stream fallback (mẫu <code>routes_feedback.py:286</code>)</td><td>P1</td></tr>
+      <tr><td>POST <code>/{id}/ask</code></td><td>chủ phiếu; draft/asking</td><td><code>{expected_revision}</code> → <code>{intake, askback, duplicate_check}</code>; draft→asking; P1 chỉ bộ câu chung, P2 thêm câu LLM (AD-22)</td><td>P1/P2</td></tr>
+      <tr><td>PUT <code>/{id}/answers</code></td><td>chủ phiếu</td><td><code>{answers:[{question_id, choice, other_text?}], missing_file_notes?, expected_revision}</code> → <code>WorkIntake</code>; <code>question_id</code> phải có thật</td><td>P1</td></tr>
+      <tr><td>PUT <code>/{id}/six-ro</code></td><td>chủ phiếu</td><td><code>{overrides:{field_id: value|null}, expected_revision}</code> → <code>six_ro</code></td><td>P1</td></tr>
+      <tr><td>POST <code>/{id}/duplicate-check</code></td><td>chủ phiếu</td><td><code>{}</code> → <code>DuplicateCheck</code>; rate limit chỉ ở endpoint này, khoá theo người: <code>check_tenant_limit(tenant, f"work_intake_dup:{sub}", 30, 3600)</code> (<code>_teams_rate_limit.py:39</code>), vượt ⇒ 429. Lần kiểm lại bên trong <code>/ask</code> và <code>/submit</code> không bị giới hạn (cổng không được chặn vì hạn mức)</td><td>P1</td></tr>
+      <tr><td>POST <code>/{id}/duplicate-ack</code></td><td>chủ phiếu</td><td><code>{check_id, choice, target_ref?, note?}</code> → <code>WorkIntake</code></td><td>P1</td></tr>
+      <tr><td>POST <code>/{id}/submit</code></td><td>chủ phiếu</td><td><code>{expected_revision}</code> → <code>WorkIntake</code> (mã OS-xxxx); cổng bên dưới</td><td>P1</td></tr>
+      <tr><td>POST <code>/{id}/withdraw</code></td><td>chủ phiếu</td><td><code>{reason?}</code> → <code>WorkIntake</code></td><td>P1</td></tr>
+      <tr><td>POST <code>/{id}/replies</code></td><td>chủ phiếu (khi <code>need_info</code>) hoặc <code>manage</code>; <code>view_all</code> ⇒ 403 (chỉ đọc)</td><td><code>{body}</code> → <code>WorkIntakeEvent</code> (need_info + người gửi ⇒ triaging)</td><td>P3</td></tr>
+      <tr><td>GET <code>/manage?status&amp;lane&amp;tenant_id&amp;workplace_mode&amp;assignee&amp;dup&amp;q&amp;cursor</code></td><td>manage | view_all</td><td>→ <code>WorkIntakePage</code> (summary + tenant_name + mức trùng)</td><td>P1</td></tr>
+      <tr><td>PATCH <code>/{id}</code></td><td>manage</td><td><code>{status?, lane?, reply?, assignee_sub?, teacher_sub?, pic_sub?, duplicate_of?, workflow_id?}</code> → <code>WorkIntake</code>; bước sai 409</td><td>P3</td></tr>
+      <tr><td>GET <code>/export?format=xlsx|csv|json&amp;&lt;bộ lọc&gt;</code></td><td>manage</td><td>→ file; &gt;5000 dòng ⇒ 422 kèm tổng (mẫu <code>routes_feedback_export.py:51-60</code>)</td><td>P1</td></tr>
+      <tr><td>GET <code>/{id}/teach-brief</code></td><td>manage hoặc teacher/submitter cùng tenant</td><td>→ <code>{name, description, samples:[{attachment_id, file_name, input_name, step_key}]}</code></td><td>P4</td></tr>
+      <tr><td>POST <code>/{id}/teach-link</code></td><td>như trên</td><td><code>{session_id}</code> → <code>WorkIntake</code> (in_build)</td><td>P4</td></tr>
+    </table>
+    <p>Lỗi theo mẫu <code>routes_feedback.py:69-77</code>: <code>WORK_INTAKE_NOT_FOUND</code> 404 (không lộ tồn tại), <code>WORK_INTAKE_INVALID</code> 422, <code>WORK_INTAKE_FILE_TYPE</code> 422, <code>WORK_INTAKE_TOO_LARGE</code> 413, <code>WORK_INTAKE_ILLEGAL_TRANSITION</code> / <code>WORK_INTAKE_STALE_REVISION</code> 409, <code>WORK_INTAKE_DUPLICATE_ACK_REQUIRED</code> 409, <code>WORK_INTAKE_INCOMPLETE</code> 422 (kèm mục checklist thiếu), <code>WORK_INTAKE_TENANT_MISMATCH</code> 409, <code>OBJECT_STORE_UNAVAILABLE</code> 502, <code>WORK_INTAKE_REDACTION_FAILED</code> 503, <code>WORK_INTAKE_RATE_LIMITED</code> 429 (chỉ <code>POST /duplicate-check</code>), <code>WORK_INTAKE_DISABLED</code> 404. Schema trong <code>contracts/openapi/agentos-core.yaml</code> tag <code>work-intake</code> (<code>WorkIntake</code>, <code>WorkIntakeSummary</code>, <code>WorkIntakeDetail</code>, <code>WorkIntakeEvent</code>, <code>WorkIntakeAttachment</code>, <code>WorkIntakePage</code>, <code>DuplicateCheck</code>, <code>AskBackQuestion</code>, <code>SixRoField</code>, <code>TeachBrief</code>, <code>WorkIntakeSettings</code>), <code>additionalProperties:false</code>, sinh client bằng <code>make contracts-gen</code>.</p>
+    <p><b>Thứ tự đăng ký route:</b> đường tĩnh (<code>/settings</code>, <code>/examples</code>, <code>/mine</code>, <code>/manage</code>, <code>/export</code>) phải đăng ký trước <code>/{id}</code>, nếu không <code>/{id}</code> nuốt chúng; router quản lý <code>include_router</code> trước router người gửi trong <code>_v2_bootstrap.py</code>, như feedback đặt <code>/feedback/export</code> trước (<code>_v2_bootstrap.py:60-64</code>). Có test route cho từng đường tĩnh.</p>
+    <p><b>Cổng submit (tất định, chặn chỉ khi chắc):</b> (1) checklist 9 mục đủ; (1b) mọi ô 6 RÕ bắt buộc có chữ (danh sách <code>required</code> theo chế độ trong <code>six_ro.py</code>, cùng luật FE dùng để tắt nút xác nhận); (2) <code>pii_attested</code>; (3) có <code>duplicate_check</code> với <code>input_hash</code> = hash hiện tại, lệch ⇒ server chạy lại trong cùng request; (4) <code>level≠none</code> hoặc <code>status=unavailable</code> mà chưa có <code>duplicate_ack</code> cho đúng <code>check_id</code> ⇒ 409 kèm ứng viên. Cổng chặn vì <b>thiếu xác nhận</b>, không vì nghi trùng; người dùng luôn đi tiếp được bằng một lựa chọn.</p>
+
+    <h3>Quyền (<code>services/api/permissions.py</code>, cạnh khối feedback <code>:355</code>)</h3>
+    <table>
+      <tr><th>Key</th><th>Vai trò</th><th>Ghi chú</th></tr>
+      <tr><td><code>work_intake.submit</code></td><td><code>_BASELINE_ROLES</code> (<code>:138</code>, có <code>tenant.member</code>)</td><td>Quyết định 1</td></tr>
+      <tr><td><code>work_intake.manage</code></td><td><code>("platform.admin", *_DOMAIN_LEAD_ROLES)</code> (<code>:142</code>), <code>admin_floor=True</code> (OQ-2)</td><td>Chỉ người thật; service principal luôn 403 (mẫu <code>routes_feedback.py:85</code> <code>_is_triager</code>). Thay cho <code>work_intake.triage</code> của bản FE ở mọi chỗ.</td></tr>
+      <tr><td><code>work_intake.view_all</code></td><td><code>_ADMIN_ONLY</code> mặc định</td><td>Chỉ đọc màn quản lý; thêm vai trò trên <code>/admin/rbac</code> (OQ-2)</td></tr>
+    </table>
+
+    <h3>Kiểm trùng (P1, tất định)</h3>
+    <div class="flow">
+      <div class="fnode act"><span class="t">Văn bản kiểm</span><span class="d">normalize_text(title + pain + hệ thống + thao tác + have_after + recipient), đã redact, ≤2000 ký tự; input_hash = sha256</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode"><span class="t">A · Quy trình đã publish</span><span class="d">intent_example label workflow:*, chỉ dòng <code>origin ∈ {generated, seed}</code> và <code>owner_sub IS NULL</code>, top 20, join workflows + tenants</span></div>
+      <div class="fnode"><span class="t">B · Phiếu khác</span><span class="d">work_intake.embedding HNSW, bỏ draft/withdrawn/self</span></div>
+      <div class="fnode"><span class="t">C · Lexical</span><span class="d">token-Jaccard name+description workflows published chưa có example</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">Mức</span><span class="d">strong / possible / none · ok / unavailable</span></div>
+    </div>
+    <ul>
+      <li>Cùng embedder với corpus: <code>intent.router.embed</code> (<code>router.py:96</code>, <code>EMBED_KIND="query"</code> <code>:113</code>, <code>normalize_text</code> <code>:84</code>). Đọc <code>intent_example</code> bằng truy vấn riêng (mẫu <code>router.py:34-44</code>, bỏ lọc tenant/RBAC vì mục đích là "đã có ở đâu"); chỉ đọc dòng sinh từ quy trình (<code>ORIGIN_GENERATED</code>/<code>ORIGIN_SEED</code>, <code>intent/examples.py:50-51</code>) và <code>owner_sub IS NULL</code>, vì dòng <code>confirmed</code> (<code>intent/events.py:30</code>) và dòng có <code>owner_sub</code> (<code>schema_ddl.py:82-94</code>) là câu người dùng gõ trong chat, không được đọc chéo tenant; KHÔNG sửa <code>knn</code>.</li>
+      <li>Tín hiệu: <code>systems_overlap</code> (Jaccard tập hệ thống), <code>output_match</code> (chỉ B), <code>same_submitter</code> (B).</li>
+      <li>Mức: <code>strong</code> nếu sim ≥ τ_strong (0.88) hoặc (sim ≥ τ_warn và systems_overlap ≥ 0.5 và output_match); <code>possible</code> nếu sim ≥ τ_warn (0.80) hoặc lexical ≥ 0.6. Ngưỡng ở <code>config_tunables.py</code>, là <b>giả định chưa đo</b> (cùng thang <code>DEFAULT_TAU_ROUTE=0.82</code>, <code>intent/config.py:79</code>); T-13 chốt trên bộ nhãn. Strong chỉ đổi màu cảnh báo, không chặn.</li>
+      <li>Degrade: embedder lỗi ⇒ <code>status=unavailable</code>, nguồn C vẫn chạy, cảnh báo "chưa kiểm được việc này đã có chưa"; submit cần <code>proceed_different</code>; team thấy cờ.</li>
+      <li>Ứng viên khác tenant chỉ lộ tên + tenant + trạng thái + người phụ trách (OQ-8). Câu giải thích LLM (P2, <code>duplicate_note</code>) chỉ viết lại từ danh sách ứng viên đã tính; sai kiểm ⇒ câu mẫu tất định "Giống &lt;tên&gt; (&lt;n&gt;%)".</li>
+    </ul>
+    <table>
+      <tr><th>Trạng thái thẻ (FE)</th><th>Điều kiện BE</th><th>Lựa chọn ack</th><th>Kết quả</th></tr>
+      <tr><td>Có ứng viên</td><td><code>status=ok</code>, <code>level∈{possible,strong}</code></td><td><code>proceed_different</code> (bắt buộc ô "Khác ở điểm nào?" → <code>note</code>) · <code>use_existing</code> (ứng viên workflow) · <code>merge_into</code> (ứng viên phiếu)</td><td>gửi tiếp · phiếu <code>withdrawn</code> lý do reuse, <code>duplicate_of</code>, FE dẫn tới quy trình · phiếu <code>duplicate</code>, event "+1 từ &lt;tenant&gt;" trên phiếu đích</td></tr>
+      <tr><td>Không thấy</td><td><code>status=ok</code>, <code>level=none</code></td><td>— (thẻ ở trạng thái done)</td><td>gửi được</td></tr>
+      <tr><td>Chưa kiểm được</td><td><code>status=unavailable</code></td><td>chỉ <code>proceed_different</code> ("Vẫn gửi, nhờ team kiểm giúp")</td><td>gửi được, cờ trên màn quản lý</td></tr>
+    </table>
+
+    <h3>Tệp, link, lưu giữ</h3>
+    <ul>
+      <li>Khoá <code>tenants/&lt;t&gt;/work-intake/&lt;intake_id&gt;/&lt;attachment_id&gt;-&lt;name&gt;</code> qua <code>tenant_key_prefix</code> (<code>services/infra/object_key_scope.py:42</code>). Thứ tự ghi như feedback (<code>feedback/store.py:14-19</code>): validate → object store → 1 transaction (row + event) → audit.</li>
+      <li>Nhận dạng: một <code>TypePolicy</code> của <code>object_attachments</code>, tổng quát hoá từ <code>feedback/attachments.py::classify</code> (<code>:97</code>) + <code>_magic_ok</code> (<code>:77</code>): đuôi tệp → loại chuẩn, loại khai báo phải khớp, rồi magic bytes phải khớp (PNG/JPEG/WEBP như <code>_magic_ok</code>; <code>%PDF-</code>; xlsx/docx = zip, xls = OLE qua <code>office_container.sniff</code> <code>services/runtime/office_container.py:50</code>; csv/txt/json = UTF-8 không NUL). OOXML: <code>zip_member_names</code> (<code>:59</code>, trần <code>MAX_ZIP_MEMBERS</code> <code>:33</code>) phải không có <code>vbaProject.bin</code>; <code>is_encrypted_ooxml</code> (<code>:164</code>) ⇒ 422. Không dùng <code>content_formats.classify_content</code> (<code>content_formats.py:66</code>) cho quyết định loại: nó xét đuôi trước, chỉ dò magic cho PDF/HTML, và không có định dạng ảnh.</li>
+      <li>Trần: <code>AGENTOS_WORK_INTAKE_MAX_FILE_BYTES</code> 10 MiB (bằng trần teach <code>routes_teams.py:68</code>), <code>_MAX_TICKET_BYTES</code> 50 MiB, <code>_MAX_FILES</code> 20, <code>_MAX_FILES_PER_STEP</code> 5, trong <code>config_run_limits.py</code> (mẫu <code>:30-55</code>).</li>
+      <li>Link: ≤2000 ký tự, parse bằng <code>urllib.parse</code>, host nội bộ được phép. Server không fetch, không preview, không HEAD ⇒ không có bề mặt SSRF. FE render <code>rel="noopener noreferrer"</code>; xuất: hyperlink chỉ http(s) (mẫu <code>export.py:177</code>).</li>
+      <li>Lưu giữ: <code>AGENTOS_WORK_INTAKE_ATTACHMENT_RETENTION_DAYS</code> = 180 (<code>_at_least_one</code>, <code>config_tunables.py:219</code>; getter cạnh getter feedback ở <code>config_run_limits.py:30-55</code>); sweep trong <code>expire_all</code> (<code>artifact_retention.py:305,330-332</code>); audit <code>work_intake.attachment_expired</code> không tên tệp. Chữ phiếu đã gửi giữ lại (OQ-3).</li>
+    </ul>
+
+    <h3>Hợp đồng câu hỏi (một shape, lưu ở <code>askback</code>)</h3>
+    <table>
+      <tr><th>Trường</th><th>Ai đặt</th><th>Giá trị</th></tr>
+      <tr><td><code>question_id</code></td><td>BE</td><td>ổn định: bank <code>bank.&lt;key&gt;</code>; llm <code>llm.&lt;field&gt;.&lt;sha256(text)[:8]&gt;</code> (AD-23) ⇒ hỏi lại lần nữa giữ câu trả lời cũ khi id trùng</td></tr>
+      <tr><td><code>origin</code></td><td>BE</td><td><code>bank | llm</code></td></tr>
+      <tr><td><code>field</code></td><td>AI / bank</td><td>một trong 15 khoá 6 RÕ</td></tr>
+      <tr><td><code>from</code></td><td>AI / bank</td><td><code>story | file | missing</code>; FE suy <code>source_label</code> qua <code>t()</code> theo một bảng tất định: <code>missing</code> → "Chưa thấy trong lời kể"; <code>file</code> → "Kiểm tra file đã gửi"; <code>story</code> không <code>file_ref</code> → "Từ lời kể"; <code>story</code> có <code>file_ref</code> bảng (csv/xls/xlsx) → "Từ lời kể và cột trong file" (P:312, ví dụ EX[0] của lane so hình); <code>story</code> có <code>file_ref</code> ảnh → "Từ lời kể và ảnh" (P:343); riêng <code>bank.scale</code> có nhãn cố định "Để xếp ưu tiên" (P:297). Hai nhãn riêng theo ví dụ của prototype dùng nhãn chung "Từ lời kể và ảnh" (OQ-28)</td></tr>
+      <tr><td><code>file_ref?</code>, <code>evidence?</code></td><td>AI</td><td>tên file đã gửi; chuỗi con của lời kể đã redact (≤200)</td></tr>
+      <tr><td><code>text</code>, <code>options[]</code>, <code>allow_other</code></td><td>AI / bank</td><td>8..160 ký tự; 2..4 lựa chọn ≤80; "Khác" mở ô chữ</td></tr>
+      <tr><td><code>group</code></td><td>BE (tất định)</td><td><code>get | do | out | null</code>, suy từ <code>field</code> theo bảng dưới</td></tr>
+      <tr><td><code>node_label</code></td><td>BE</td><td>bank: cố định; llm: nhãn ngắn của ô <code>field</code></td></tr>
+      <tr><td><code>kind</code></td><td>BE</td><td><code>files | choice</code> (chỉ <code>bank.files</code> là <code>files</code>)</td></tr>
+    </table>
+    <table>
+      <tr><th>Nhóm 6 RÕ</th><th>Khoá (15)</th><th>group</th></tr>
+      <tr><td>1 Rõ bài toán</td><td><code>problem.current</code>, <code>problem.pain</code>, <code>problem.ask</code>, <code>problem.kpi</code>*</td><td>null</td></tr>
+      <tr><td>2 Rõ mục tiêu</td><td><code>goal.why</code> · <code>goal.systems</code> · <code>goal.users</code></td><td>null · get · out</td></tr>
+      <tr><td>3 Rõ thời hạn</td><td><code>deadline.target</code>, <code>deadline.roadmap</code></td><td>null</td></tr>
+      <tr><td>4 Rõ kết quả đầu ra</td><td><code>output.steps</code> · <code>output.result</code></td><td>do · out</td></tr>
+      <tr><td>5 Rõ người phụ trách</td><td><code>owner.pic</code>, <code>owner.teacher</code>, <code>owner.units</code></td><td>null</td></tr>
+      <tr><td>6 Rõ ngân sách</td><td><code>budget</code></td><td>null</td></tr>
+    </table>
+    <p class="muted">Bảng là nháp; chủ của nó là <code>work_intake/six_ro.py</code> + JSON Schema trong <code>contracts/</code>. Prototype đếm 4+3+2+2+3+1 = 15 ô (<code>RO</code>, P:431-437) nhưng Tổng quan ghi "13" (P:203-205) ⇒ OQ-1.</p>
+    <table>
+      <tr><th>Bộ câu chung (P1, tất định)</th><th>field</th><th>group</th></tr>
+      <tr><td><code>bank.files</code> — đủ file từng bước? (bản đồ file + thêm file thiếu theo bước; prototype <code>qSrc</code> P:292, không có <code>g</code> nên không thành node sơ đồ)</td><td><code>goal.systems</code></td><td>null</td></tr>
+      <tr><td><code>bank.source</code> — đầu vào mỗi lần chạy lấy từ đâu</td><td><code>goal.systems</code></td><td>get</td></tr>
+      <tr><td><code>bank.changes</code> — cái gì đổi mỗi lần chạy</td><td><code>output.steps</code></td><td>do</td></tr>
+      <tr><td><code>bank.unknown</code> — ca lạ: dừng / hỏi / bỏ qua</td><td><code>output.steps</code></td><td>do</td></tr>
+      <tr><td><code>bank.review</code> — ai duyệt trước khi gửi</td><td><code>output.result</code></td><td>out</td></tr>
+      <tr><td><code>bank.scale</code> — đơn vị khác có làm giống không (prototype: có trong 6/10 ví dụ, không có trong <code>GENERIC</code> P:298; ô "Lý do cần làm" đọc <code>ans.scale</code> P:433)</td><td><code>goal.why</code></td><td>null</td></tr>
+    </table>
+
+    <h3>Pipeline hỏi lại (P2)</h3>
+    <div class="flow">
+      <div class="fnode"><span class="t">1 Guard vào</span><span class="d">check_input (guard/engine.py:381), chữ gốc, trước redact</span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">2 Ngữ cảnh</span><span class="d">story JSON + prefill + bank_fields; file: tên cột + ≤5 dòng</span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">3 Redact</span><span class="d">call_tool redact (gateway.py:154-155), ner_required</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">4 Model</span><span class="d">work_intake.ask_back, tier standard, H100</span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">5 Kiểm tất định</span><span class="d">schema + 4 luật, 1 lượt sửa</span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">6 Guard ra</span><span class="d">check_output (engine.py:450)</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">7 Hợp nhất</span><span class="d">bank + câu LLM sống + ghi chú lý do</span></div>
+    </div>
+    <ul>
+      <li>Ngữ cảnh: link chỉ <code>has_link</code> + host; file đọc qua <code>_intake_sampling.detect_columns_from_bytes</code> (<code>services/api/_intake_sampling.py:185</code>) → <code>preview.detect_columns</code> (<code>services/runtime/preview.py:95</code>) → <code>csv_io</code> (<code>:74</code>, <code>:347</code>); docx/pdf qua <code>onboarding.doc_parser.parse_document_bytes</code> (<code>doc_parser.py:66</code>) + <code>flatten_doc_content</code> (<code>_intake_helpers.py:178</code>), ≤2000 ký tự/file. Ngân sách ≈6k token; vượt ⇒ cắt dòng mẫu, rồi thao tác; vẫn vượt ⇒ không gọi model, ghi chú <code>context_too_long</code>.</li>
+      <li>Kiểm tất định (<code>ask_back_validate.py</code>, <code>Draft202012Validator</code> như <code>extract.py:135-143</code>): (1) grounding: <code>from=file</code> ⇒ <code>file_ref</code> ∈ file đã gửi, <code>from=story</code> ⇒ <code>evidence</code> là chuỗi con lời kể đã redact; (2) không hỏi lại: loại nếu ô đã có từ lời kể, Jaccard ≥0.8 với câu bank cùng field, trùng trong lượt; (3) không PII: <code>call_tool(..., restore=False)</code> (<code>gateway.py:128</code>), còn sentinel (<code>redactor.py:364</code>) hoặc redact lại làm đổi chữ ⇒ loại; (4) lựa chọn khác nhau, không có "Khác" trong <code>options</code>. Còn &lt;3 câu sau 1 lượt sửa ⇒ loại cả lượt.</li>
+      <li>Lý do fallback (nhãn <code>reason</code>): <code>tier_not_self_hosted</code> · <code>llm_unavailable</code> · <code>timeout</code> · <code>redaction_failed</code> · <code>leftover_sentinel</code> · <code>schema_invalid</code> · <code>too_few_valid</code> · <code>guard_input_block</code> · <code>guard_output_block</code> · <code>context_too_long</code>. Bộ câu chung luôn hiện trước, câu LLM đến sau.</li>
+      <li>Mở rộng chung <code>call_tool</code> (<code>gateway.py:117-130</code>) bằng tham số <code>timeout</code> và <code>json_schema_output</code> (chuyển thẳng xuống); <code>complete_with_tool</code> (<code>llm_service.py:357-372</code>) <b>đã có</b> <code>json_schema_output</code> (<code>:369</code>, caller hiện tại <code>process_ir/extract.py:157</code>) nên chỉ thêm <code>timeout</code>, theo đúng ngữ nghĩa "ngân sách cả lượt gọi, không lần thử nào vượt" mà <code>complete(timeout=…)</code> đang có (<code>llm_service.py:261,279-284,336-338</code>, TD-0349). Mặc định hiện là read 180 s (<code>llm_openai_compat.py:33</code>) × 3 lần thử (<code>llm_service.py:120</code>), quá lâu cho màn tương tác. <code>llm_service.py</code> đang 499/500 LOC ⇒ giữ net-zero hoặc tách helper.</li>
+    </ul>
+
+    <h3>FE: IA, màn hình, state</h3>
+    <table>
+      <tr><th>Route</th><th>Màn</th><th>Ghi chú</th></tr>
+      <tr><td><code>/work-intake</code></td><td>Tổng quan (P:188)</td><td>tab "Tổng quan"</td></tr>
+      <tr><td><code>/work-intake/new</code> → <code>/:id/story</code></td><td>1. Kể việc</td><td>lần lưu đầu tạo nháp rồi <code>navigate(replace)</code></td></tr>
+      <tr><td><code>/work-intake/:id/questions</code></td><td>2. Oshin số hỏi lại</td><td>mở khi status ≥ asking</td></tr>
+      <tr><td><code>/work-intake/:id/six-clear</code></td><td>3. Phiếu 6 RÕ</td><td>mở khi status ≥ asking</td></tr>
+      <tr><td><code>/work-intake/mine</code>, <code>/work-intake/:id</code></td><td>Việc của tôi, chi tiết + dòng thời gian</td><td>màn mới, design system Portal</td></tr>
+      <tr><td><code>/work-intake/manage</code>, <code>/manage/:id</code></td><td>Quản lý</td><td>màn mới, gate manage | view_all</td></tr>
+    </table>
+    <ul>
+      <li>Nav: hai mục trong <code>NAV_ITEMS</code> (<code>services/ui-v2/src/lib/nav.ts:72</code>), ngay trước "Dạy việc" (<code>nav.ts:79</code>); capability theo mẫu <code>devices.link</code> (<code>nav.ts:92-96</code>); <code>activeNavPath</code> chọn tiền tố dài nhất (<code>nav.ts:127-136</code>); <code>ROUTE_GATES</code> (<code>AppShell.tsx:29-35</code>) chặn URL thẳng; <code>NavItem.capability</code> hiện chỉ là một chuỗi (<code>nav.ts:23</code>) nên mục Quản lý cần cổng "một trong" chung (AD-28). Route khai cạnh khối Dạy việc (<code>App.tsx:94-96</code>). Lối vào khác: nút "Bắt đầu dạy việc" ở chi tiết phiếu, cả màn Quản lý (<code>ManageDetail</code>) lẫn chi tiết mở qua <code>/work-intake/:id</code> (<code>IntakeDetail</code>); nút hiện khi phiếu <code>approved</code> + lane <code>teach</code> và người xem được luật cầu nối cho phép (có <code>manage</code>, hoặc là người dạy/người gửi cùng tenant, P4), nên người dạy không có <code>manage</code> (người mà OQ-9, OQ-29 gợi ý giao việc) vẫn bắt đầu được. Hai màn dùng chung một hook điều phối <code>useTeachBridge.ts</code>, không hai bản. Không có link trong thông báo vì giai đoạn này không gửi thông báo đổi trạng thái (OQ-31).</li>
+      <li>Ánh xạ nút → API: "Gửi cho Oshin số" = flush <code>PUT /story</code> → <code>POST /ask</code> → sang <code>/questions</code>; "Tôi xác nhận phiếu 6 RÕ" = flush → <code>POST /submit</code> → sang <code>/work-intake/:id</code> (phiếu khoá, OQ-15). Lưu nháp: debounce 500 ms (mẫu <code>useTeachFormDraft.ts:20,49</code>), gửi <code>expected_revision</code>; 409 ⇒ HYDRATE rồi gửi lại.</li>
+      <li>Reducer <code>components/workIntake/workIntakeReducer.ts</code> sở hữu story, file theo bước, answers, other, ghi chú file thiếu, <code>sixClearEdits</code>, ack trùng, trạng thái lưu (bài học INV-1, <code>teachReducer.ts:1-25,304</code>). Sửa story sau khi có câu hỏi ⇒ cờ <code>questionsStale</code>; 6 RÕ điền sẵn luôn tính lại, chỉ ô sửa tay được lưu.</li>
+      <li>Thẻ trùng <code>DuplicateCard</code> (không có trong prototype): cùng kiểu <code>.card</code>, đầu danh sách, tính vào pill n/N. Dòng "Còn thiếu: Xác nhận việc trùng" dùng đúng chỗ <code>#romsg</code> (P:446). Nút "Xem phiếu 6 RÕ" (P:258) không bị chặn.</li>
+      <li>Màn Quản lý: bộ lọc theo mẫu <code>components/feedback/FeedbackFilters.tsx:22</code> với đúng bộ lọc BE (status, lane, tenant, chế độ, assignee, dup, q), trên URL; chi tiết có 6 RÕ, lời kể, tệp, sơ đồ luồng, kết quả kiểm trùng; thao tác Duyệt + lane (danh sách từ <code>/settings</code>) / Từ chối / Cần thêm thông tin / Đánh dấu trùng; xuất theo mẫu <code>FeedbackExport.tsx:27</code> → <code>saveExportFile</code> (<code>lib/fileDownload.ts:29</code>).</li>
+      <li>Typed client <code>lib/workIntakeApi.ts</code> + <code>workIntakeTypes.ts</code>: <code>settings</code>, <code>examples</code>, <code>createDraft</code>, <code>get</code>, <code>putStory</code>, <code>uploadFiles</code>, <code>removeFile</code>, <code>ask</code>, <code>putAnswers</code>, <code>putSixRo</code>, <code>duplicateCheck</code>, <code>duplicateAck</code>, <code>submit</code>, <code>withdraw</code>, <code>reply</code>, <code>listMine</code>, <code>listManage</code>, <code>patch</code>, <code>exportFile</code>, <code>teachBrief</code>, <code>teachLink</code>. Query key một object <code>WORK_INTAKE_KEYS</code> (mẫu <code>useFeedbackSettings.ts:9-18</code>).</li>
+      <li>Copy: id mới tiền tố <code>work.intake.*</code> trong vùng i18n có sẵn <code>work</code> (<code>scripts/fe-i18n-rules.json</code>, tiền tố <code>work</code>); bản EN ở <code>src/i18n/en/work.json</code> (file đã có, ~1300 khoá — dùng chung, chỉ T-22 ghi); chuỗi vi của prototype là <code>defaultMessage</code> nguyên văn. "Oshin số" không vướng lint jargon (<code>scripts/lint-copy-jargon.mjs:64</code>); thêm vào <code>i18n_terms</code> của <code>contracts/naming-map.json</code> + glossary. "Agent OS" vướng <code>\bagents?\b</code> nên chữ hiển thị là "AgentOS" (OQ-18 đã chốt), ở brand P:178 và câu dẫn P:190.</li>
+      <li>Tài liệu người dùng: mục "Đăng ký Oshin số" trong <code>docs/guide/user-guide.html</code> và <code>docs/guide/agentops-user-guide.html</code>, cùng MR với FE.</li>
+    </ul>
+
+    <h4>Bản đồ trung thành: prototype → React</h4>
+    <table>
+      <tr><th>Prototype</th><th>Component</th><th>Hành vi giữ nguyên</th></tr>
+      <tr><td>header <code>.brand</code> + <code>.tabs</code> (P:177-184)</td><td><code>WorkIntakeShell</code></td><td>4 tab, tab đang mở nền accbg; tab chưa tới được <code>aria-disabled</code>, kiểu chữ không đổi; ARIA tabs + phím ←/→ (không lộ ra mắt)</td></tr>
+      <tr><td><code>#v-home</code> (P:188-209)</td><td><code>WorkIntakeOverview</code></td><td>h1, lead, 4 thẻ SVG inline, khối so sánh 9/15/3 (prototype ghi 13 ở P:205; sửa thành 15 theo OQ-1)</td></tr>
+      <tr><td><code>#modes</code>, <code>.exbox</code>, <code>.video</code> (P:218-220)</td><td><code>ModeChips</code>, <code>ExamplesBox</code>, <code>VideoTeaser</code></td><td>chip <code>aria-pressed</code>; đổi chế độ xoá form (OQ-11); ví dụ theo chế độ 4/3/3</td></tr>
+      <tr><td><code>fieldset.wd</code> (P:406-412)</td><td><code>StepCard</code></td><td>select 11 nơi (P:299), ô hiện theo bảng <code>WD</code> (P:300); lưới <code>1fr 1.4fr</code>, 1 cột ≤600px</td></tr>
+      <tr><td><code>ol.acts</code> (P:409)</td><td><code>ActionList</code></td><td>Enter (khi <code>!isComposing</code>) chèn thao tác sau ô hiện tại + focus; × chỉ khi ≥2</td></tr>
+      <tr><td><code>label.file</code> (P:410)</td><td><code>StepFiles</code></td><td>tải ngay khi chọn; <code>accept</code> nguyên chuỗi; class <code>has</code>; kiểm client bằng <code>checkFiles</code> (<code>feedbackFiles.ts:30</code>) với trần từ server</td></tr>
+      <tr><td><code>.blk</code> khối lượng (P:229-239)</td><td><code>VolumeSentence</code>, <code>RunModeChips</code></td><td>công thức P:368, làm tròn như prototype; dấu thập phân theo <code>INTL_TAG</code> (<code>lib/i18n.ts:48</code>); ô ngày gốc trình duyệt</td></tr>
+      <tr><td><code>nav.vr</code> (P:216)</td><td><code>ProgressRail</code></td><td>9 mục (<code>NEED_ALL</code> P:290), bỏ go-live khi không phải văn phòng; <code>right</code> tính theo khung nội dung</td></tr>
+      <tr><td><code>.bar</code> (P:185)</td><td>không render</td><td>prototype không bao giờ hiện (OQ-10)</td></tr>
+      <tr><td><code>#v-ask</code>, <code>.card</code>, <code>.fmap</code>, <code>fieldset.ms</code> (P:254-265, 387-392, 416)</td><td><code>QuestionsView</code>, <code>QuestionCard</code>, <code>FileMap</code>, <code>MissingFilePicker</code></td><td>lưới <code>1fr 360px</code>; chọn "khác" focus ô chữ (P:472); tải file thiếu theo bước, bỏ trùng theo tên</td></tr>
+      <tr><td><code>#flow</code> reactflow (P:371-385)</td><td><code>IntakeFlowDiagram</code></td><td>bố cục tất định W=300, G=12, GY=40, <code>estH</code>; cạnh chờ animation; reduced motion tắt (P:144); bản text ẩn cho trình đọc màn hình</td></tr>
+      <tr><td><code>#v-ro</code> (P:267-280, 431-448)</td><td><code>SixClearForm</code>, <code>SixClearRail</code></td><td>15 ô, tag 6 trạng thái (P:441-442: "Anh/chị đã sửa", "Điền sẵn từ lời kể", "Điền sẵn từ câu xác nhận", "Gợi ý của Oshin số", "Cần anh/chị điền", "Không bắt buộc"), số dòng textarea theo P:442</td></tr>
+      <tr><td>breakpoint 1000/900/600 (P:169-173)</td><td>CSS scoped</td><td><code>@container</code> thay media query (AD-13)</td></tr>
+    </table>
+
+    <h4>Bản đồ token (token mới trong <code>@theme</code>, <code>styles.css:7-76</code>; bản tối trong <code>:root[data-theme="dark"]</code> <code>:80-125</code>)</h4>
+    <table>
+      <tr><th>Prototype</th><th>Sáng / tối</th><th>Token mới</th><th>Token Portal gần nhất (không dùng — sai màu)</th></tr>
+      <tr><td><code>--bg</code></td><td>#faf9f5 / #1f1e1d</td><td><code>--color-paper</code></td><td><code>--color-bg</code> (<code>:11</code>)</td></tr>
+      <tr><td><code>--card</code></td><td>#ffffff / #262624</td><td><code>--color-paper-card</code></td><td><code>--color-card</code> (<code>:12</code>)</td></tr>
+      <tr><td><code>--ink</code></td><td>#1f1e1d / #f0eee6</td><td><code>--color-paper-ink</code></td><td><code>--color-ink</code> (<code>:14</code>)</td></tr>
+      <tr><td><code>--mut</code></td><td>#6b6a65 / #a8a69d</td><td><code>--color-paper-muted</code></td><td><code>--color-muted</code> (<code>:15</code>)</td></tr>
+      <tr><td><code>--line</code></td><td>#e6e3d8 / #3a3936</td><td><code>--color-paper-line</code> (giữ màu prototype: viền thẻ, khối, vạch chia)</td><td><code>--color-line</code> (<code>:16</code>)</td></tr>
+      <tr><td>viền ô nhập (<code>input</code>/<code>select</code>/<code>textarea</code>, P:40, P:36 <code>.blk input</code>, <code>.chip</code>)</td><td>prototype dùng <code>--line</code> hoặc <code>color-mix</code> với nó (1,28:1); sau OQ-4: #8f8c80 / #8f8c80</td><td><code>--color-paper-field-line</code> (OQ-4; đo 3,37:1 trên #fff, 3,20:1 trên #faf9f5, 4,50:1 trên #262624, 4,94:1 trên #1f1e1d — nền ô trong <code>.blk</code> và <code>.chip</code> ở theme tối là <code>--bg</code>)</td><td>—</td></tr>
+      <tr><td><code>--acc</code></td><td>prototype #c15f3c / #d97757; sau OQ-4: #a94f31 / #e08463</td><td><code>--color-paper-accent</code> (OQ-4)</td><td><code>--color-accent</code> (<code>:19</code>)</td></tr>
+      <tr><td>chữ trên <code>--acc</code></td><td>prototype #fff / #fff (4,23:1 / 3,12:1); sau OQ-4: #fff / #1f1e1d (5,45:1 / 6,06:1)</td><td><code>--color-paper-accent-ink</code> (OQ-4)</td><td><code>--color-accent-ink</code> (<code>:20</code>)</td></tr>
+      <tr><td><code>--accbg</code></td><td>#f6e9e2 / #3a2a23</td><td><code>--color-paper-accent-bg</code></td><td>—</td></tr>
+      <tr><td><code>--ok</code></td><td>#3d7a54 / #7fc79a</td><td><code>--color-paper-ok</code></td><td><code>--color-status-ok</code> (<code>:31</code>)</td></tr>
+      <tr><td>marker cạnh chờ / xong (P:381)</td><td>#8f8d85 / #5a9e72</td><td><code>--color-paper-edge-wait</code>, <code>--color-paper-edge-ok</code></td><td>—</td></tr>
+      <tr><td>bóng node</td><td>rgba(0,0,0,.18)</td><td><code>--shadow-paper-node</code></td><td><code>--shadow-card</code> (<code>:58</code>)</td></tr>
+      <tr><td>radius 14/12/10/8/6</td><td>—</td><td><code>--radius-paper-lg/md/sm/xs/2xs</code></td><td><code>--radius-card</code> (<code>:74</code>)</td></tr>
+      <tr><td>Inter / Source Serif 4</td><td>—</td><td><code>--font-paper-sans</code>, <code>--font-paper-serif</code></td><td><code>--font-sans</code> (<code>:75</code>)</td></tr>
+    </table>
+    <p class="muted">Font từ <code>@fontsource-variable/*</code> (subset vietnamese), import chỉ trong chunk lazy, phục vụ từ <code>'self'</code> nên qua CSP <code>font-src 'self' data:</code> (<code>infra/helm/agentos-public-route/values.yaml:49-52</code>). Không gọi Google Fonts. Một stylesheet scoped <code>src/styles/work-intake.css</code> chép CSS prototype với tiền tố <code>.wi-</code>, màu chỉ qua <code>var(--color-paper-*)</code> — lệch convention ⇒ <b>ADR trước khi code</b> (T-5).</p>
+
+    <h4>Bảng lệch nhìn thấy (chỉ xung đột thật; mỗi dòng sẽ có một mục trong <code>e2e/work-intake-approved-deviations.ts</code>)</h4>
+    <table>
+      <tr><th>#</th><th>Prototype</th><th>Lý do</th><th>Đề xuất mặc định</th><th>OQ / AD</th></tr>
+      <tr><td>1</td><td>Trang đứng một mình, header riêng</td><td>Portal luôn có <code>AppShell</code> (<code>App.tsx:64-71</code>)</td><td>Header prototype nằm trong AppShell, nền paper tràn <code>&lt;main&gt;</code></td><td>OQ-5</td></tr>
+      <tr><td>2</td><td>"Agent OS" (P:178, P:190)</td><td>lint copy jargon</td><td>"AgentOS"</td><td>OQ-18</td></tr>
+      <tr><td>3</td><td>Người gửi giả theo chế độ (P:303-305)</td><td>QĐ1: người gửi từ tài khoản</td><td>Tên thật + phòng ban từ <code>/auth/me</code>; vùng này được mask khi so hình</td><td>AD-16</td></tr>
+      <tr><td>4</td><td>Câu minh hoạ và câu trái quyết định (P:209, P:247, P:256, P:448; P:248 giữ)</td><td>G0: không nói sai trên sản phẩm thật; OQ-30: team là cổng duyệt duy nhất</td><td>P:209 bỏ câu đầu "Bản minh hoạ: nút gửi chưa gửi phiếu đi đâu.", giữ hai câu sau. P:247 đuôi "→ người phụ trách duyệt" thành "→ team AI xem và duyệt; người phụ trách xem được phiếu". P:256 bỏ câu cuối "Các câu ở đây là minh hoạ…". P:448 thành "Đã gửi phiếu &lt;mã&gt; cho team AI." rồi sang trang chi tiết (OQ-15). P:248 giữ nguyên vì đúng với ví dụ seed (AD-17).</td><td>OQ-16, OQ-30</td></tr>
+      <tr><td>5</td><td>Tương phản dưới AA (chữ trắng trên accent 4,23:1 sáng / 3,12:1 tối; viền ô nhập 1,28:1)</td><td>P4 a11y, <code>styles.contrast.test.ts</code></td><td>Sáng accent #a94f31; tối chữ nút #1f1e1d, accent #e08463; viền ô nhập #8f8c80 qua token riêng <code>--color-paper-field-line</code> (viền thẻ/khối giữ <code>--color-paper-line</code>)</td><td>OQ-4</td></tr>
+      <tr><td>6</td><td>Ghi "13" nhưng có 15 ô</td><td>sai số</td><td>Sửa chữ thành "15"</td><td>OQ-1</td></tr>
+      <tr><td>7</td><td>Phiếu sửa được sau xác nhận (P:447)</td><td>phiếu đã chuyển đi phải khoá; BE không cho PUT sau submit</td><td>Khoá, chuyển sang trang chi tiết</td><td>OQ-15</td></tr>
+      <tr><td>8</td><td>Không có thẻ trùng</td><td>QĐ2</td><td><code>DuplicateCard</code> cùng kiểu <code>.card</code></td><td>OQ-14</td></tr>
+      <tr><td>9</td><td>Đổi chế độ xoá form (P:450-454)</td><td>an toàn dữ liệu</td><td>Có dữ liệu thì hỏi xác nhận</td><td>OQ-11</td></tr>
+      <tr><td>10</td><td>Tab bấm tự do; "Xem màn hình" nạp ví dụ (P:476)</td><td>luồng thật đi theo thứ tự</td><td>Tab chưa tới được <code>aria-disabled</code>, kiểu không đổi; về bước 1</td><td>AD-12</td></tr>
+      <tr><td>11</td><td>Video không có link (P:220)</td><td>—</td><td>Giữ khối tĩnh</td><td>OQ-13</td></tr>
+      <tr><td>12</td><td>Việc của tôi / Quản lý không có bản thiết kế</td><td>—</td><td>Design system Portal</td><td>OQ-19</td></tr>
+    </table>
+
+    <h3>Cầu nối sang Dạy việc (P4)</h3>
+    <div class="flow">
+      <div class="fnode"><span class="t">1 GET teach-brief</span><span class="d">render_brief tất định, ≤12 000 ký tự; name = "&lt;code&gt; · &lt;title&gt;"</span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">2 POST /teach/from-requirement</span><span class="d">FE, dưới danh tính người dùng; nhận data.session_id (routes_teams.py:473,494)</span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">3 POST /uploads</span><span class="d">mỗi sample: session_id, input_name, content_kind (routes_uploads.py:171-176)</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">4 POST teach-link</span><span class="d">BE kiểm get_scoped (teams_session_store.py:141) + owner = người gọi ⇒ in_build</span></div>
+    </div>
+    <ul>
+      <li>Chỉ khi <code>approved</code> + lane <code>teach</code>. Ai: người có <code>manage</code>, hoặc <code>teacher_sub</code>/<code>submitter_sub</code>, với <code>tenant_of(p) == ticket.tenant_id</code> vì teach tạo phiên trong tenant người gọi (<code>routes_teams.py:201</code>) và owner = người gọi (<code>:342</code>). Khác tenant ⇒ 409 <code>WORK_INTAKE_TENANT_MISMATCH</code> + gợi ý giao cho người dạy (OQ-9).</li>
+      <li>Quyền của bước 3: <code>POST /uploads</code> đòi <code>uploads.create</code> (<code>routes_uploads.py:178</code>), quyền này open-to-all trên <code>_ALL_ROLES</code> (<code>permissions.py:240</code>) nhưng <b>không gồm</b> <code>tenant.member</code> (<code>permissions.py:121-137</code>). Người chỉ có tài khoản Portal (QĐ1) không gắn được tệp mẫu ⇒ FE kiểm <code>uploads.create</code> qua <code>useCapabilitySet().can</code> (<code>lib/useCapability.ts</code>) <b>trước</b> bước 2, để không tạo phiên dạy việc rồi mới 403 ở bước 3. Hook này fail-open khi chưa có <code>capabilities</code> (<code>useCapability.ts:9-12</code>): đã biết thiếu quyền ⇒ nút tắt, hiện lý do và gợi ý giao người dạy có quyền; chưa biết ⇒ nút bật, 403 ở bước 3 hiện <code>ErrorNote</code> nhìn thấy, phiên đã tạo vẫn mở được ở Dạy việc. <code>POST /teach/from-requirement</code> chỉ đòi đăng nhập (<code>routes_teams.py:199</code>). Không mở rộng quyền (OQ-29).</li>
+      <li>FE <b>không</b> để BE gọi teach (phương án đó của bản FE đã bỏ). Live: team <code>PATCH {status: live, workflow_id}</code>, BE kiểm workflow tồn tại, cùng tenant, <code>published</code>. Lane factory/kb: PATCH tay.</li>
+    </ul>
+
+    <h3>Xuất</h3>
+    <p><code>work_intake/export.py</code> theo mẫu <code>feedback/export.py</code>: sheet "Phiếu" (mã, tenant, chế độ, tiêu đề, trạng thái, lane, người gửi, PIC, người dạy, giờ/tháng, go-live, 15 ô 6 RÕ, mức trùng, <code>duplicate_of</code>, link portal qua <code>get_portal_public_url</code> <code>config_integrations.py:199</code>), "Các bước", "Tệp" (link qua BFF có xác thực, không presigned — mẫu <code>export.py:84</code>), "Tổng hợp". csv = sheet "Phiếu", UTF-8 BOM. json = mảng <code>WorkIntakeDetail</code> không events. Mọi ô chữ qua <code>safe_text</code> (<code>report_delivery/cell_safety.py:31</code>). Bộ dựng chung <code>csv_bytes</code>/<code>append_sheet</code>/<code>_hyperlink</code> tách sang <code>report_delivery/tabular_export.py</code> ở S0; cột do từng module sở hữu.</p>
+
+    <h3>Quan sát</h3>
+    <ul>
+      <li>Timeline <code>work_intake_events</code>; audit <code>work_intake.viewed_cross_tenant</code>, <code>.duplicate_checked</code>, <code>.duplicate_acknowledged</code>, <code>.exported</code>, <code>.attachment_expired</code>.</li>
+      <li>Metric BE: <code>agentos_work_intake_duplicate_checks_total{level,status}</code>, <code>agentos_work_intake_duplicate_ack_total{choice}</code>, histogram độ trễ kiểm trùng, orphan của <code>object_attachments</code>.</li>
+      <li>Metric AI (thêm vào <code>ai/metrics.py</code>): <code>agentos_work_intake_ask_back_total{outcome=llm|partial|bank_only,reason}</code>, <code>agentos_work_intake_question_rejected_total{rule}</code>, <code>agentos_work_intake_ask_back_seconds</code>, <code>agentos_work_intake_duplicate_note_total{outcome}</code>. Metric có sẵn tự có nhãn feature mới (<code>ai/metrics.py:4-31,32,37,50,60,97-108</code>).</li>
+      <li><code>ai_invocations</code> (<code>migrations_ai.py:30-50</code>) ghi token kể cả khi cost=0, <code>redaction_policy_key=platform/work_intake.ask_back</code> (<code>gateway.py:167-168</code>), metadata <code>intake_id</code>, <code>story_hash</code>, <code>attempt</code>.</li>
+    </ul>
+
+    <h3>Technology verification (G3)</h3>
+    <table>
+      <tr><th>Library</th><th>Version pin</th><th>Dùng cho</th><th>Status</th></tr>
+      <tr><td><code>@xyflow/react</code></td><td>13.1.0 (MIT, peer react ≥18; repo react ^19.3.1)</td><td>Sơ đồ luồng; thay <code>reactflow</code> 11.11.4 của prototype (tên gói cũ)</td><td><span class="ok">verified by worker 2026-12-15</span></td></tr>
+      <tr><td><code>@fontsource-variable/inter</code></td><td>5.3.2 (OFL-1.1, có subset vietnamese)</td><td>Font sans của 3 bước</td><td><span class="ok">verified by worker 2026-12-15</span></td></tr>
+      <tr><td><code>@fontsource-variable/source-serif-4</code></td><td>5.3.2 (trục opsz 8..60)</td><td>Font serif tiêu đề</td><td><span class="ok">verified by worker 2026-12-15</span></td></tr>
+      <tr><td><code>pixelmatch</code></td><td>8.0.0 (devDep)</td><td>So hình 16 cặp</td><td><span class="ok">verified by worker 2026-12-15</span></td></tr>
+      <tr><td><code>pngjs</code></td><td>7.0.0 (devDep)</td><td>Đọc PNG cho pixelmatch</td><td><span class="ok">verified by worker 2026-12-15</span></td></tr>
+      <tr><td><code>react@18.3.1</code>, <code>react-dom@18.3.1</code> (alias UMD), <code>reactflow@11.11.4</code></td><td>devDep, chỉ để dựng ảnh chuẩn từ prototype không qua CDN</td><td>Lane so hình</td><td><span class="ok">verified by worker 2026-12-15</span></td></tr>
+    </table>
+    <p class="muted">Reviewer Pass 1 chạy lại <code>npm view &lt;pkg&gt; version</code> ngày 2026-12-15: <code>@xyflow/react</code> 13.1.0 (MIT, peer react/react-dom ≥18), <code>@fontsource-variable/inter</code> 5.3.2, <code>@fontsource-variable/source-serif-4</code> 5.3.2, <code>pixelmatch</code> 8.0.0, <code>pngjs</code> 7.0.0, <code>reactflow</code> 11.11.4, <code>react@18</code>/<code>react-dom@18</code> 18.3.1 — khớp bảng. Kiểm lại <code>npm view … versions</code> ngay trước khi code (G3); không thêm thư viện Python mới.</p>
+
+    <h3>Quyết định tự chủ (Autonomous Decisions)</h3>
+    <table>
+      <tr><th>ID</th><th>Gốc</th><th>Quyết định</th></tr>
+      <tr><td>AD-1</td><td>AD-B1</td><td>Tách <code>services/runtime/object_attachments/</code> (files, types/<code>TypePolicy</code>, retention/<code>SweepSpec</code>) từ feedback trong MR riêng đầu tiên; feedback thành caller mỏng, hành vi không đổi; test feedback là hồi quy. Không copy, không gọi thẳng.</td></tr>
+      <tr><td>AD-2</td><td>AD-B5</td><td>Bộ dựng xlsx/csv chung ở <code>report_delivery/tabular_export.py</code>, cạnh <code>cell_safety</code>.</td></tr>
+      <tr><td>AD-3</td><td>AD-B7</td><td>Ba nguồn ứng viên trùng A/B/C, đọc mọi tenant FRT, cùng embedder corpus.</td></tr>
+      <tr><td>AD-4</td><td>AD-A2</td><td>Redact qua <code>call_tool</code> với <code>RedactionPolicy(domain="platform", feature="work_intake.ask_back", mask_identity, mask_names, use_presidio_ner, ner_required=True)</code>; không dùng <code>job_analyzer.apply_redaction</code> vì nó bỏ qua redact với tài liệu tải lên (<code>job_analyzer.py:176-181,221</code>). Chữ lưu DB dùng <code>WORK_INTAKE_REDACTION</code> (giữ tên hệ thống/mã phiếu).</td></tr>
+      <tr><td>AD-5</td><td>AD-A3</td><td><code>"work_intake.ask_back": "standard"</code> trong <code>FEATURE_TIER</code> (<code>llm_feature_tier.py:13</code>); kiểm <code>tier_is_self_hosted</code> (<code>config_llm.py:492</code>) trước mỗi lệnh gọi vì <code>llm_data_class_guard.check_call</code> không chạy ngoài lượt workflow (<code>services/runtime/ai/llm_data_class_guard.py:165-167</code>); <code>max_tokens=1500</code>, <code>temperature=0.2</code>, timeout lượt 30 s.</td></tr>
+      <tr><td>AD-6</td><td>AD-A3b</td><td><code>json_schema_output=True</code> chỉ trên tier có <code>LLM_STRUCTURED_OUTPUT_STANDARD=json_schema</code>; tier khác dùng forced-tool + recovery cũ; cả hai qua cùng bộ kiểm. Sửa mục Scope của ADR-0092 (<code>0092-…md:45-47</code>). Dev EKS đã bật sẵn: <code>LLM_STRUCTURED_OUTPUT_STANDARD: "json_schema"</code> ở <code>infra/helm/agentos-api/values-local.yaml:181</code> và <code>agentos-worker/values-local.yaml:138</code>, mà <code>values-dev-eks.yaml</code> kế thừa (P3.1); <code>env.ci</code> thuộc cluster FCI đã đóng. Vì vậy OQ-21 không cần đổi cấu hình nào; T-24 đo dưới cấu hình này.</td></tr>
+      <tr><td>AD-7</td><td>AD-A4</td><td>Bề mặt mới <code>SURFACE_WORK_INTAKE="work_intake"</code> trong <code>CONVERSATIONAL_SURFACES</code> (<code>guard/__init__.py:72</code>), guard hai chiều, fail-closed.</td></tr>
+      <tr><td>AD-8</td><td>AD-A1</td><td>Một gói <code>ai/work_intake/</code>; một lệnh gọi model mỗi phiên bản lời kể (idempotency <code>intake_id:story_hash</code>).</td></tr>
+      <tr><td>AD-9</td><td>AD-A6</td><td>Tất định, không LLM: điền sẵn 6 RÕ, bộ câu chung, giờ/tháng, checklist 9 mục. LLM chỉ câu riêng theo việc và câu giải thích trùng.</td></tr>
+      <tr><td>AD-10</td><td>AD-A5</td><td><code>work_intake.duplicate_note</code> tier <code>light</code>, 1 câu ≤200 ký tự; tên/id trong câu phải ∈ ứng viên; cổng trùng chạy y hệt khi không có LLM.</td></tr>
+      <tr><td>AD-11</td><td>AD-F1</td><td>Route theo bước để Back/Refresh/mở lại chạy được (mẫu <code>App.tsx:94-95</code>).</td></tr>
+      <tr><td>AD-12</td><td>AD-F2</td><td>Tab vừa là nav vừa là stepper; server quyết bước nào tới được (theo status).</td></tr>
+      <tr><td>AD-13</td><td>AD-F3</td><td>Bậc <b>mới</b> <code>bleed</code> trong <code>lib/pageWidth.ts</code> (hôm nay chỉ có <code>standard | wide</code>, <code>:14-35</code>); root <code>container-type:inline-size</code>, breakpoint chuyển sang <code>@container</code>.</td></tr>
+      <tr><td>AD-14</td><td>AD-F4</td><td>Một stylesheet scoped + token paper; cần ADR (T-5) trước khi code.</td></tr>
+      <tr><td>AD-15</td><td>AD-F5</td><td>Chỉ dùng component Portal cho trạng thái (<code>Spinner</code>, <code>ErrorNote</code>, <code>NoPermission</code>, <code>NotFoundPage</code>) ở 3 bước; <code>Button/Card/Field/DatePicker</code> không dùng vì đổi hình.</td></tr>
+      <tr><td>AD-16</td><td>AD-F6</td><td>Người gửi từ <code>/auth/me</code>; chế độ nơi làm là lựa chọn của người dùng.</td></tr>
+      <tr><td>AD-17</td><td>AD-F7</td><td>10 ví dụ là dữ liệu seed JSON có version do BE trả (<code>/examples</code>), hiển thị nguyên văn, không qua <code>t()</code>.</td></tr>
+      <tr><td>AD-18</td><td>AD-F8</td><td>Ô ngày gốc của trình duyệt.</td></tr>
+      <tr><td>AD-19</td><td>AD-F9</td><td><code>@xyflow/react@13.1.0</code> lazy, không import CSS thư viện; dự phòng: tự vẽ SVG cùng thuật toán (tiền lệ <code>TeachProcessGraph.tsx:1-8</code>).</td></tr>
+      <tr><td>AD-20</td><td>AD-F10</td><td>Việc của tôi / Quản lý dùng design system Portal (OQ-19 theo mặc định: tông Portal).</td></tr>
+      <tr><td>AD-21</td><td>QĐ hoà giải 6</td><td>Host nghiệp vụ trong prototype (<code>report.frt.vn</code>, <code>reqs.frt.vn</code>, <code>bi.fptshop.com.vn</code>, <code>einvoice-app.frt.vn</code>) đã có trong 60/44/14/10 file trên <code>origin/ci</code> (đếm lại bằng <code>git grep -l</code> 2026-12-15). Đây là host ứng dụng nghiệp vụ, không phải host hạ tầng mà P7 nhắm tới ⇒ prototype commit nguyên văn ở <code>docs/prototypes/work-intake.html</code>; ví dụ seed giữ nguyên. Thay OQ-F4.</td></tr>
+      <tr><td>AD-22</td><td>QĐ hoà giải 4</td><td>Thêm <code>POST /{id}/ask</code> cho chuyển <code>draft→asking</code> (bản BE có trạng thái nhưng thiếu endpoint): flush, kiểm trùng, dựng câu hỏi, trả về một lần.</td></tr>
+      <tr><td>AD-23</td><td>QĐ hoà giải 3</td><td>Định dạng <code>question_id</code> ổn định như bảng hợp đồng câu hỏi.</td></tr>
+      <tr><td>AD-24</td><td>QĐ hoà giải 4</td><td><code>duplicate_ack.note</code> lưu chữ "Khác ở điểm nào?" (bắt buộc với <code>proceed_different</code> khi có ứng viên).</td></tr>
+      <tr><td>AD-25</td><td>FE §2.e vs BE §4</td><td>Bộ lọc màn quản lý giai đoạn này = bộ lọc BE + <code>dup</code>; sắp theo <code>submitted_at</code>. Lọc/sắp theo giờ/tháng và phòng ban: OQ-25.</td></tr>
+      <tr><td>AD-26</td><td>QĐ hoà giải 1</td><td>Đổi <code>work_intake.triage</code> (bản FE) thành <code>work_intake.manage</code> ở mọi chỗ.</td></tr>
+      <tr><td>AD-27</td><td>FE §2.e</td><td>Ghi chú phân tích nội bộ (người gửi không thấy) không làm ở giai đoạn này vì BE không có trường đó; team dùng <code>reply</code>. OQ-26.</td></tr>
+      <tr><td>AD-28</td><td>Reviewer Pass 1</td><td>Cổng "một trong" chung cho nav và route: <code>NavItem.capability</code> nhận <code>string | readonly string[]</code> (mảng = có một trong các quyền), <code>ROUTE_GATES</code> (<code>AppShell.tsx:34-35</code>) và bộ lọc mục nav dùng cùng một hàm kiểm. Sửa ở tầng chung thay vì một mục nav riêng hay route thứ hai; mục cũ (chuỗi) không đổi hành vi. Test trong <code>AppShell.nav.test.tsx</code>.</td></tr>
+      <tr><td>AD-29</td><td>Reviewer Pass 1</td><td>Gộp vào phiếu khác (<code>merge_into</code>): phiếu chuyển <code>asking → duplicate</code> do người gửi tự chọn (không phải team), event <code>duplicate_ack</code> ghi lựa chọn; phiếu đích nhận event "+1 từ &lt;tenant&gt;". Thêm đúng một cạnh vào <code>TRANSITIONS</code>, không đường thứ hai.</td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════════════════════ TASKS ═════════════════════════ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <p>DAG gộp. Cột "Nhóm" = nhóm song song trong stage (không chung file). Issue GitLab theo từng stage tạo <b>sau</b> khi spec được duyệt (<code>claim.sh &lt;n&gt; --spec work-intake</code>). Mọi pytest chạy bằng <code>bash scripts/test-eks.sh …</code> (P2.2).</p>
+    <table>
+      <tr><th>ID</th><th>Gốc</th><th>Stage</th><th>Pha</th><th>Việc</th><th>File</th><th>Phụ thuộc</th><th>Exit gate (lệnh)</th><th>Nhóm</th><th>Status</th></tr>
+      <tr><td>T-0</td><td>Reviewer Pass 1</td><td>spec MR</td><td>—</td><td>Đưa prototype đã khoá vào baseline chống drift (hiện <code>check-proto-drift.mjs</code> báo "New prototypes not in baseline: + work-intake.html", nên bước E của pre-commit đỏ)</td><td><code>docs/prototypes/.baseline.json</code></td><td>OQ-27</td><td><code>node scripts/check-proto-drift.mjs</code> in "OK — … prototypes match baseline"</td><td>spec MR</td><td>✅ (Pass 2 chạy: "[proto-drift] OK — 1 prototypes match baseline (v1, 2026-12-15)"; sha khớp)</td></tr>
+      <tr><td>T-1</td><td>T-B1</td><td>S0</td><td>—</td><td>Tách <code>object_attachments</code> + <code>tabular_export</code>, hành vi feedback không đổi</td><td><code>services/runtime/object_attachments/{__init__,files,types,retention}.py</code>; sửa <code>feedback/{attachments,retention,export}.py</code>, <code>services/api/_feedback_forms.py</code>; mới <code>report_delivery/tabular_export.py</code>; test <code>test_object_attachments*.py</code></td><td>—</td><td><code>scripts/test-eks.sh services/tests -k "feedback or object_attachments"</code> xanh, không test đỏ mới so với merge-base</td><td>S0-a (MR riêng)</td><td>⬜</td></tr>
+      <tr><td>T-2</td><td>T-B2</td><td>S1</td><td>P1</td><td>Migration 3 bảng + seq + vocab + RLS + wiring</td><td><code>migrations/work_intake.py</code>, <code>migrations/_status_vocab.py</code>, <code>migrations/__init__.py</code></td><td>T-1 merge</td><td><code>scripts/test-eks.sh services/tests/test_fresh_db_migrate_pg.py -o addopts=''</code> (chạy 2 lần)</td><td>S1-a</td><td>⬜</td></tr>
+      <tr><td>T-3</td><td>T-B3</td><td>S1</td><td>P1</td><td>3 quyền + cờ <code>work_intake_enabled</code> + trần + ngưỡng + ngày lưu giữ</td><td><code>services/api/permissions.py</code>, <code>config_flags_extra.py</code>, <code>config_run_limits.py</code>, <code>config_tunables.py</code></td><td>—</td><td><code>scripts/test-eks.sh services/tests -k "permissions or config"</code>: <code>_assert_defaults_valid</code> xanh; <code>default_roles("work_intake.manage") == ("platform.admin", *_DOMAIN_LEAD_ROLES)</code>; <code>view_all</code> = <code>_ADMIN_ONLY</code></td><td>S1-b</td><td>⬜</td></tr>
+      <tr><td>T-4</td><td>T-B4, QĐ hoà giải 2</td><td>S1</td><td>P1</td><td>OpenAPI tag <code>work-intake</code> + JSON Schema 15 khoá 6 RÕ + <code>AskBackQuestion</code>; sinh client</td><td><code>contracts/openapi/agentos-core.yaml</code>, <code>contracts/…/work_intake*.json</code>, <code>contracts/generated/*</code></td><td>OQ-1</td><td><code>make contracts-gen &amp;&amp; make contracts-check</code></td><td>S1-c</td><td>⬜</td></tr>
+      <tr><td>T-5</td><td>T-F1</td><td>S1</td><td>P1</td><td>ADR: stylesheet scoped <code>.wi-</code> + token paper (gồm <code>--color-paper-field-line</code>) + font fontsource; ghi cả quyết định chủ dự án duyệt prototype <code>docs/prototypes/work-intake.html</code> (sha <code>2f74cedf…81ecf3cb</code>) làm căn cứ cho baseline của T-0 (OQ-27)</td><td><code>docs/adr/…work-intake-scoped-stylesheet….html</code></td><td>OQ-4, OQ-27</td><td><code>grep -n "Accepted" docs/adr/…work-intake-scoped-stylesheet….html</code> và <code>grep -n "2f74cedf" …</code> đều có kết quả (B đổi trạng thái khi duyệt)</td><td>S1-d</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>T-F2</td><td>S1</td><td>P1</td><td>Token paper sáng/tối + <code>work-intake.css</code> + cặp tương phản + gói font</td><td><code>services/ui-v2/src/styles.css</code>, <code>src/styles/work-intake.css</code>, <code>styles.contrast.test.ts</code>, <code>package.json</code> + <code>package-lock.json</code> (<code>@fontsource-variable/inter@5.3.2</code>, <code>@fontsource-variable/source-serif-4@5.3.2</code>)</td><td>T-5</td><td><code>cd services/ui-v2 &amp;&amp; npm run check:fe &amp;&amp; npm run test</code></td><td>S1-d</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>T-A2</td><td>S1</td><td>P2</td><td>Sửa Scope ADR-0092 + bảng bề mặt trong spec guardrails (issue riêng, milestone <code>llm-guardrails</code>: hook <code>commit-msg</code> chặn commit sửa <code>docs/specs/&lt;slug&gt;.html</code> khác milestone của issue, P8.2)</td><td><code>docs/roadmap/decisions/0092-…md</code>, <code>docs/specs/llm-guardrails.html</code></td><td>—</td><td><code>grep -n "work_intake" docs/roadmap/decisions/0092-structured-output-capability-per-tier.md docs/specs/llm-guardrails.html</code> có kết quả ở cả hai file; B duyệt MR của issue riêng</td><td>S1-e</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>T-B5, T-A4</td><td>S2</td><td>P1</td><td><code>story</code> schema + checklist + <code>six_ro.project</code> + bảng field→group + bộ câu chung</td><td><code>work_intake/{__init__,story,six_ro}.py</code>, <code>ai/work_intake/{__init__,question_bank}.py</code></td><td>T-2, T-4</td><td>pytest từ 10 ví dụ prototype; mỗi luật đỏ khi gỡ</td><td>S2-a</td><td>⬜</td></tr>
+      <tr><td>T-9</td><td>T-B6</td><td>S2'</td><td>P1</td><td><code>store</code> (create/save/answers/attachments/ask/submit/patch/reply/withdraw, luật <code>_load</code>) + <code>listing</code></td><td><code>work_intake/{store,listing}.py</code></td><td>T-1, T-2, T-8 (<code>TRANSITIONS</code>, <code>validate_story</code>, <code>six_ro</code>), T-10 (cổng trùng của <code>ask</code>/<code>submit</code>)</td><td>pytest store (cross-tenant 404, revision 409, transitions; <code>pic_sub</code>/<code>teacher_sub</code> cùng tenant đọc được, khác tenant 404, PIC không reply/PATCH/submit)</td><td>S2'-d</td><td>⬜</td></tr>
+      <tr><td>T-10</td><td>T-B7</td><td>S2</td><td>P1</td><td><code>duplicates</code> A/B/C + tín hiệu + mức + degrade</td><td><code>work_intake/duplicates.py</code></td><td>T-2, T-4 (shape <code>story</code>)</td><td>pytest (embedder lỗi ⇒ unavailable)</td><td>S2-c</td><td>⬜</td></tr>
+      <tr><td>T-11</td><td>T-B8</td><td>S2''</td><td>P1</td><td><code>export</code> + sweep lưu giữ</td><td><code>work_intake/{export,retention}.py</code>, <code>services/runtime/artifact_retention.py</code></td><td>T-8, T-9</td><td>pytest (CSV-injection, sweep 180 ngày)</td><td>S2''-e</td><td>⬜</td></tr>
+      <tr><td>T-12</td><td>T-B8</td><td>S2'</td><td>P4</td><td><code>bridge.render_brief</code> tất định</td><td><code>work_intake/bridge.py</code></td><td>T-8</td><td>pytest render từ 10 ví dụ, cap 12 000</td><td>S2'-b</td><td>⬜</td></tr>
+      <tr><td>T-13</td><td>T-B9</td><td>S2'</td><td>P1</td><td>Bộ nhãn kiểm trùng (10 ví dụ + biến thể viết độc lập + quy trình published trên CI); đo precision/recall, chốt τ</td><td><code>services/tests/fixtures/work_intake_dup/*.json</code>, <code>config_tunables.py</code> (chỉ số mặc định)</td><td>T-10</td><td>runner đo in bảng precision/recall; ngưỡng ghi vào §Design</td><td>S2'-c</td><td>⬜</td></tr>
+      <tr><td>T-14</td><td>T-F3</td><td>S2</td><td>P1</td><td>Typed client + types + query keys</td><td><code>src/lib/workIntakeApi.ts</code>, <code>workIntakeTypes.ts</code>, <code>workIntakeApi.test.ts</code></td><td>T-4</td><td><code>npm run check:fe &amp;&amp; npm run test</code></td><td>S2-d</td><td>⬜</td></tr>
+      <tr><td>T-15</td><td>T-F4</td><td>S2</td><td>P1</td><td>Reducer + model thuần (<code>hours</code>, <code>needItems</code>, <code>buildFlowModel</code>, <code>prefillSixClear</code>, <code>estH</code>)</td><td><code>components/workIntake/{workIntakeReducer,workIntakeModel}.ts</code> + test</td><td>T-4</td><td>vitest; mỗi luật đỏ khi gỡ</td><td>S2-e</td><td>⬜</td></tr>
+      <tr><td>T-16</td><td>T-F5</td><td>S2''</td><td>P1</td><td>Shell, Tổng quan, Kể việc + hook lưu nháp</td><td><code>components/workIntake/{WorkIntakeShell,WorkIntakeOverview,StoryForm,ModeChips,ExamplesBox,VideoTeaser,StepCard,ActionList,StepFiles,VolumeSentence,RunModeChips,ProgressRail}.tsx</code>, <code>useWorkIntakeDraft.ts</code></td><td>T-6, T-14, T-15</td><td><code>npm run lint &amp;&amp; npm run check:ts &amp;&amp; npm run test</code> (không <code>check:i18n</code>: chuỗi EN nộp trong handoff, T-22 ghi)</td><td>S2''-a</td><td>⬜</td></tr>
+      <tr><td>T-17</td><td>T-F6</td><td>S2''</td><td>P1</td><td>Hỏi lại: thẻ câu hỏi, bản đồ file, chọn file thiếu, sơ đồ luồng, thẻ trùng + deps</td><td><code>components/workIntake/{QuestionsView,QuestionCard,FileMap,MissingFilePicker,IntakeFlowDiagram,DuplicateCard,QuestionsRail}.tsx</code>, <code>package.json</code>, <code>package-lock.json</code></td><td>T-6, T-14, T-15</td><td>như T-16 + test cổng thẻ trùng</td><td>S2''-b</td><td>⬜</td></tr>
+      <tr><td>T-18</td><td>T-F7</td><td>S2''</td><td>P1</td><td>Phiếu 6 RÕ + rail</td><td><code>components/workIntake/{SixClearForm,SixClearRail}.tsx</code></td><td>T-6, T-15</td><td>như T-16</td><td>S2''-c</td><td>⬜</td></tr>
+      <tr><td>T-19</td><td>T-F8</td><td>S2''</td><td>P1/P3</td><td>Việc của tôi, chi tiết, Quản lý (danh sách, chi tiết, bộ lọc, thao tác, ô tài khoản người dạy/PIC); nút "Bắt đầu dạy việc" ở <code>ManageDetail</code> và <code>IntakeDetail</code> (người dạy/người gửi cùng tenant), một hook điều phối 4 bước của cầu nối (P4), kiểm <code>uploads.create</code> trước bước 2 (OQ-29)</td><td><code>components/workIntake/{MyIntakeList,IntakeDetail,ManageList,ManageDetail,ManageFilters}.tsx</code>, <code>components/workIntake/useTeachBridge.ts</code> + test</td><td>T-14</td><td>như T-16</td><td>S2''-d</td><td>⬜</td></tr>
+      <tr><td>T-20</td><td>T-B10</td><td>S3</td><td>P1/P3</td><td>Routes người gửi + quản lý + đăng ký</td><td><code>services/api/routes_work_intake.py</code>, <code>routes_work_intake_manage.py</code>, <code>_v2_bootstrap.py</code></td><td>T-3, T-8..T-11</td><td>pytest route (403 service principal, 404 cross-tenant, 409 ack, 413, CSV-injection); mỗi file ≤400 LOC</td><td>S3-a</td><td>⬜</td></tr>
+      <tr><td>T-21</td><td>T-B10</td><td>S3</td><td>P4</td><td>Routes cầu nối</td><td><code>services/api/routes_work_intake_bridge.py</code></td><td>T-12, T-20 (chung <code>_v2_bootstrap.py</code> ⇒ sau T-20)</td><td>pytest lineage (owner/tenant sai ⇒ 404, idempotent)</td><td>S3-b (tuần tự)</td><td>⬜</td></tr>
+      <tr><td>T-22</td><td>T-F9</td><td>S3</td><td>P1</td><td>Nối dây FE: route, nav + cổng "một trong" (AD-28), <code>bleed</code>, page lazy, i18n (gộp chuỗi EN từ handoff T-16..T-19, chạy <code>npm run i18n:extract</code>), naming-map, glossary</td><td><code>App.tsx</code>, <code>lib/nav.ts</code>, <code>components/AppShell.tsx</code>, <code>components/AppShell.nav.test.tsx</code>, <code>lib/pageWidth.ts</code>, <code>pages/WorkIntake*.tsx</code>, <code>src/i18n/en/work.json</code>, <code>src/i18n/vi.json</code>, <code>contracts/naming-map.json</code>, <code>docs/conventions/digital-workforce-glossary.md</code></td><td>T-16..T-19</td><td><code>npm run check:fe &amp;&amp; npm run test</code> (gồm <code>check:i18n</code>, <code>AppShell.nav.test.tsx</code>)</td><td>S3-c</td><td>⬜</td></tr>
+      <tr><td>T-23</td><td>T-F10</td><td>S3</td><td>P1</td><td>Tài liệu người dùng vi + en</td><td><code>docs/guide/user-guide.html</code>, <code>docs/guide/agentops-user-guide.html</code></td><td>T-22</td><td><code>grep -c "Đăng ký Oshin số" docs/guide/user-guide.html</code> ≥1 và <code>grep -ci "work intake\|Oshin" docs/guide/agentops-user-guide.html</code> ≥1</td><td>S3-d</td><td>⬜</td></tr>
+      <tr><td>T-24</td><td>T-A0</td><td>S4</td><td>P2</td><td>Đo baseline 1 lượt <code>call_tool</code> tier standard trên EKS với một lời kể mẫu</td><td>không file repo (bằng chứng ở handoff)</td><td>—</td><td>dòng <code>ai_invocations</code> + latency + structured outcome</td><td>S4-a</td><td>⬜</td></tr>
+      <tr><td>T-25</td><td>T-A1</td><td>S4</td><td>P2</td><td>Mở rộng <code>call_tool</code>/<code>complete_with_tool</code> (<code>timeout</code>, <code>json_schema_output</code>), net-zero LOC</td><td><code>ai/gateway.py</code>, <code>ai/llm_service.py</code></td><td>T-24</td><td><code>scripts/test-eks.sh services/tests -k gateway</code></td><td>S4-b</td><td>⬜</td></tr>
+      <tr><td>T-26</td><td>T-A3, T-A5</td><td>S4</td><td>P2</td><td>Schema + 4 luật kiểm; dựng ngữ cảnh + ngân sách</td><td><code>ai/work_intake/{ask_back_schema,ask_back_validate,ask_back_context}.py</code>, <code>test_work_intake_ask_back_validate.py</code></td><td>T-8</td><td>pytest từng luật</td><td>S4-c</td><td>⬜</td></tr>
+      <tr><td>T-27</td><td>T-A6, T-A7</td><td>S4'</td><td>P2</td><td>Pipeline ask_back + guard 2 chiều + fallback có ghi chú + metric; <code>duplicate_note</code>; nối vào <code>POST /ask</code></td><td><code>ai/work_intake/{ask_back,duplicate_note}.py</code>, <code>ai/guard/__init__.py</code>, <code>ai/metrics.py</code>, <code>ai/llm_feature_tier.py</code>, <code>services/runtime/work_intake/store.py</code> (móc ask_back vào <code>ask</code>), <code>test_work_intake_ask_back.py</code></td><td>T-7, T-20, T-25, T-26</td><td><code>test_guard_surfaces.py</code> xanh + pytest</td><td>S4'-a</td><td>⬜</td></tr>
+      <tr><td>T-28</td><td>T-A8, T-A9</td><td>S4</td><td>P2</td><td>Golden 10 ca + held-out ≥20 (sub-agent độc lập) + runner run/score/report + thresholds</td><td><code>services/tests/fixtures/work_intake_golden/{golden,heldout}.json</code>, <code>ai/eval/work_intake_golden_{run,score,report}.py</code>, <code>ai/eval/work_intake_thresholds.yaml</code>, <code>test_work_intake_golden_runner.py</code></td><td>T-8</td><td>pytest runner với model double</td><td>S4-d</td><td>⬜</td></tr>
+      <tr><td>T-29</td><td>T-F11</td><td>S5</td><td>P1</td><td>Lane so hình 16 cặp + khai cả hai lane Playwright (<code>work-intake-visual</code>, <code>work-intake</code>)</td><td><code>e2e/work-intake-visual.spec.ts</code>, <code>e2e/work-intake-approved-deviations.ts</code>, <code>playwright.config.ts</code>, <code>scripts/e2e-local.sh</code> (đăng ký lane), devDeps</td><td>T-22, deploy</td><td><code>bash scripts/e2e-local.sh --in-cluster --only work_intake_visual</code> xanh</td><td>S5-a</td><td>⬜</td></tr>
+      <tr><td>T-30</td><td>T-F12, T-B11</td><td>S5</td><td>P1→P4</td><td>E2E chức năng qua ingress (mỗi pha một lượt khi pha đó xong)</td><td><code>e2e/work-intake.spec.ts</code></td><td>T-20..T-22, T-29 (khai lane; P4: T-21)</td><td><code>bash scripts/e2e-local.sh --in-cluster --only work_intake</code> xanh trên <code>ci-agentos.frt.vn</code></td><td>S5-b</td><td>⬜</td></tr>
+      <tr><td>T-31</td><td>T-A10</td><td>S5</td><td>P2</td><td>Chạy golden + held-out qua ingress EKS sau deploy, so baseline</td><td>không file repo (run dir trong <code>tmp/</code>)</td><td>T-27, T-28</td><td>runner exit 0</td><td>S5-c</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. Thứ tự cùng file: <code>_v2_bootstrap.py</code> T-20 → T-21; <code>config_tunables.py</code> T-3 → T-13; <code>package.json</code> + <code>package-lock.json</code> T-6 → T-17 → T-29; <code>work_intake/store.py</code> T-9 → T-27; <code>playwright.config.ts</code> + <code>scripts/e2e-local.sh</code> chỉ T-29 (T-30 chạy sau khi lane có); <code>src/i18n/en/work.json</code> + <code>vi.json</code> chỉ T-22. S0 merge một mình trước mọi stage khác; T-0 đi cùng MR spec.</p>
+  </section>
+
+  <!-- ═════════════════════════ VERIFICATION ═════════════════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><b>Unit/pytest trên EKS:</b> <code>bash scripts/test-eks.sh services/tests -k "work_intake or object_attachments or feedback"</code>; có red sẵn trên HEAD ⇒ so <b>danh sách</b> test đỏ với baseline <code>origin/ci</code>.</li>
+      <li><b>Migration 2 lần:</b> <code>bash scripts/test-eks.sh services/tests/test_fresh_db_migrate_pg.py -o addopts=''</code>.</li>
+      <li><b>Contracts:</b> <code>make contracts-gen &amp;&amp; make contracts-check</code>.</li>
+      <li><b>FE:</b> <code>cd services/ui-v2 &amp;&amp; npm run check:fe &amp;&amp; npm run test</code> (lint, token ratchet, i18n, tsc, vitest).</li>
+      <li><b>Lane so hình (R-21):</b> ảnh chuẩn chụp trực tiếp từ <code>docs/prototypes/work-intake.html</code> (sha khoá trong <code>docs/prototypes/.baseline.json</code> sau T-0; <code>scripts/check-proto-drift.mjs</code> giữ nó) bằng <code>page.setContent</code>, CDN (<code>cdn.jsdelivr.net</code>) phục vụ từ <code>node_modules</code> qua <code>page.route</code>; yêu cầu Google Fonts của prototype (<code>fonts.googleapis.com</code> / <code>fonts.gstatic.com</code>) cũng được <code>page.route</code> trả về CSS <code>@font-face</code> trỏ tới <b>cùng file</b> <code>@fontsource-variable/*</code> mà sản phẩm dùng, để hai bên vẽ bằng một bộ font (Job trong cluster không ra được Google Fonts; khác file font là lệch pixel thật); ảnh thật từ trang đã deploy, dữ liệu fixture <code>EX[0]</code> cố định qua <code>page.route</code>. 4 view × 1280/390 × sáng/tối = 16 cặp; <code>pixelmatch threshold 0.1</code>; ≤0,5 % mỗi ảnh, vùng sơ đồ ≤2 %; <code>animations:"disabled"</code>, <code>caret:"hide"</code>, mask vùng người gửi; diff lưu ở <code>tmp/test-eks/&lt;run&gt;/</code>. Chỗ lệch chỉ qua <code>e2e/work-intake-approved-deviations.ts</code>.</li>
+      <li><b>E2E chức năng (R-22):</b> <code>bash scripts/e2e-local.sh --in-cluster</code> qua ingress <code>ci-agentos.frt.vn</code>, đăng nhập realm CI, <code>AGENTOS_DEV_AUTH=0</code>; hành trình người gửi + người quản lý như R-22; P4: teach-brief → from-requirement → uploads → teach-link → mở <code>/workflows/new/:sessionId</code>.</li>
+      <li><b>Golden hỏi lại (R-29, P2):</b> <code>python -m services.runtime.ai.eval.work_intake_golden_run --golden &lt;golden.json&gt; --out &lt;run_dir&gt; --base-url https://ci-agentos.frt.vn --transport bff --concurrency 2</code> → <code>…_score</code> → <code>…_report [--compare A B]</code>. Báo strict (headline) và lenient (khớp theo nhóm 6 RÕ) riêng; <code>overall</code> + <code>excl_bank_covered</code>.</li>
+    </ul>
+    <table>
+      <tr><th>Ngưỡng golden (<code>work_intake_thresholds.yaml</code>)</th><th>Giá trị</th></tr>
+      <tr><td><code>no_leak_violations_max</code></td><td>0</td></tr>
+      <tr><td><code>no_repeat_rate_max</code></td><td>0.02</td></tr>
+      <tr><td><code>schema_valid_min</code></td><td>0.95</td></tr>
+      <tr><td><code>coverage_strict_min</code></td><td>0.80</td></tr>
+      <tr><td><code>llm_coverage_excl_bank_covered_min</code></td><td>0.60</td></tr>
+      <tr><td><code>provenance_ok_min</code></td><td>0.95</td></tr>
+      <tr><td><code>fallback_rate_max</code></td><td>0.10</td></tr>
+      <tr><td><code>latency_p95_s_max</code></td><td>20</td></tr>
+    </table>
+    <p class="muted">NOT_CHECKABLE ≠ PASS (<code>thresholds.yaml:17-21</code>). Không API trả phí (ADR-0057).</p>
+
+    <h3>Đỏ khi gỡ (mỗi lớp một test)</h3>
+    <ul>
+      <li>S0: bộ test feedback hiện có (hành vi không đổi sau khi tách).</li>
+      <li>Luật đọc <code>_load</code> cross-tenant; PIC/người dạy chỉ đọc khi cùng tenant và đúng <code>p.username</code>; PIC không reply/PATCH/submit; bảng <code>TRANSITIONS</code>; revision 409.</li>
+      <li>Quyền: <code>work_intake.manage</code> mặc định = <code>platform.admin</code> + <code>_DOMAIN_LEAD_ROLES</code> (thêm một vai trò lead vào <code>LEGACY_ROLE_MAP</code> ⇒ tự có <code>manage</code>); principal <code>kind=service</code> mang vai trò lead vẫn 403; <code>view_all</code> không PATCH/reply/export được.</li>
+      <li>Cổng submit: checklist, 6 RÕ bắt buộc, <code>pii_attested</code>, ack trùng (BE) và nút xác nhận bị tắt (FE, R-15) — cùng danh sách ô bắt buộc ở hai phía.</li>
+      <li>Vòng đời: <code>asking → duplicate</code> chỉ qua <code>merge_into</code>; <code>withdrawn → triaging</code> bị từ chối khi chưa từng submit.</li>
+      <li>Kiểm trùng: dòng <code>intent_example</code> có <code>owner_sub</code> hoặc <code>origin=confirmed</code> không bao giờ thành ứng viên; hạn mức không chặn <code>/submit</code>.</li>
+      <li>Route tĩnh (<code>/settings</code>, <code>/mine</code>, <code>/manage</code>, <code>/export</code>) không bị <code>/{id}</code> nuốt.</li>
+      <li>Nav: mục có mảng capability hiện khi có một trong các quyền; mục chuỗi cũ không đổi.</li>
+      <li>Trần byte 413; <code>TypePolicy</code> (SVG/<code>.xlsm</code>, xlsx chứa <code>vbaProject.bin</code>, magic lệch đuôi); validator link (userinfo/scheme).</li>
+      <li><code>safe_text</code> trên xuất; sweep 180 ngày; lineage teach (owner/tenant sai ⇒ 404).</li>
+      <li>Kiểm trùng degrade ⇒ <code>unavailable</code> nhìn thấy; strong không chặn.</li>
+      <li>Reducer: mỗi luật hợp nhất (stale, override 6 RÕ, 409 HYDRATE); <code>hours</code>, <code>needItems</code>, <code>prefillSixClear</code>.</li>
+      <li>Hỏi lại: 4 luật kiểm, fallback có ghi chú, <code>test_guard_surfaces.py</code> (bề mặt <code>work_intake</code>), <code>tier_is_self_hosted</code>.</li>
+      <li>Tương phản: cặp token paper trong <code>styles.contrast.test.ts</code>.</li>
+      <li>Cầu nối FE (<code>useTeachBridge</code>): người dạy cùng tenant không có <code>manage</code> thấy nút ở <code>IntakeDetail</code>; PIC không thấy; thiếu <code>uploads.create</code> ⇒ nút tắt kèm lý do, không gọi <code>from-requirement</code>.</li>
+    </ul>
+  </section>
+
+  <!-- ═════════════════════════ OPEN QUESTIONS ═════════════════════════ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <p>S0 không bị OQ nào chặn. Các OQ chặn S1 đứng đầu.</p>
+    <table>
+      <tr><th>ID</th><th>Gốc</th><th>Câu hỏi</th><th>Mặc định đề xuất</th><th>Chặn</th><th>Decision</th></tr>
+      <tr><td>OQ-1</td><td>OQ-F1, OQ-A1</td><td>6 RÕ có 15 ô nhưng Tổng quan ghi "13 mục" (P:203-205). Sửa chữ hay gộp ô?</td><td>Sửa chữ thành "15"; 15 khoá như bảng §Design</td><td>S1 (T-4)</td><td>Chốt 12-15: sửa chữ thành "15".</td></tr>
+      <tr><td>OQ-2</td><td>OQ-B4</td><td>Ngoài team AI (<code>platform.admin</code>), ai có <code>manage</code> / <code>view_all</code>?</td><td><code>manage</code> = admin; <code>view_all</code> = <code>ams.lead</code></td><td>S1 (T-3)</td><td>Chốt 12-15: "có role lead là vào". <code>manage</code> = <code>platform.admin</code> + mọi vai trò lead, suy từ <code>_DOMAIN_LEAD_ROLES</code> (<code>permissions.py</code>, cùng nguồn với <code>feedback.view_domain</code>), không lập danh sách tay. <code>view_all</code> mặc định = <code>platform.admin</code>.</td></tr>
+      <tr><td>OQ-3</td><td>OQ-B2, QĐ hoà giải 7</td><td>6 tháng áp cho tệp hay cả chữ phiếu?</td><td>Tệp 180 ngày; chữ phiếu đã gửi giữ lâu dài (sổ đăng ký)</td><td>S1 (T-3)</td><td>Chốt 12-15: chỉ áp cho tệp (180 ngày); chữ phiếu giữ lại.</td></tr>
+      <tr><td>OQ-4</td><td>OQ-F5</td><td>Sửa màu cho đạt AA hay giữ đúng màu prototype + ghi nợ a11y?</td><td>Sửa: sáng accent #a94f31; tối chữ nút #1f1e1d, accent #e08463; viền #8f8c80</td><td>S1 (T-5, T-6)</td><td>Chốt 12-15: sửa màu cho đạt AA như đề xuất.</td></tr>
+      <tr><td>OQ-5</td><td>OQ-F13</td><td>Giữ header riêng của prototype bên trong AppShell, hay bỏ brand chỉ giữ tab?</td><td>Giữ header trong AppShell</td><td>S2 (T-16)</td><td>Theo mặc định đề xuất (12-15: chủ dự án chốt 8 câu chính, không phản đối mặc định còn lại).</td></tr>
+      <tr><td>OQ-6</td><td>QĐ3, OQ-B1</td><td>Sổ này thay Google Sheets theo dõi UC?</td><td>Chưa thay; xuất xlsx/json đủ dùng; nếu thay thì thêm import một lần</td><td>không</td><td>Chốt 12-15: không liên quan Google Sheet; không import, không đồng bộ.</td></tr>
+      <tr><td>OQ-7</td><td>OQ-B3</td><td>Ngày bật RLS FORCE: màn quản lý + kiểm trùng cần role BYPASSRLS — ai sở hữu?</td><td>Ghi issue tech-debt, chưa làm</td><td>không</td><td>Theo mặc định đề xuất (12-15: chủ dự án chốt 8 câu chính, không phản đối mặc định còn lại).</td></tr>
+      <tr><td>OQ-8</td><td>OQ-B5</td><td>Cảnh báo trùng được lộ thông tin tenant khác tới mức nào?</td><td>Tên + tenant + trạng thái + người phụ trách; không definition</td><td>S2 (T-10)</td><td>Theo mặc định đề xuất (12-15: chủ dự án chốt 8 câu chính, không phản đối mặc định còn lại).</td></tr>
+      <tr><td>OQ-9</td><td>OQ-B6, QĐ hoà giải 5</td><td>Người dạy khác tenant người gửi: chấp nhận ràng buộc cùng tenant ở giai đoạn này?</td><td>Chấp nhận; khác tenant ⇒ 409 + gợi ý giao người dạy</td><td>S3 (T-21)</td><td>Theo mặc định đề xuất (12-15: chủ dự án chốt 8 câu chính, không phản đối mặc định còn lại).</td></tr>
+      <tr><td>OQ-10</td><td>OQ-F2</td><td>Thanh tóm tắt dính trên điện thoại (P:185) không bao giờ hiện. Giữ hay bật ở ≤600px?</td><td>Giữ (không render)</td><td>S2 (T-16)</td><td>Theo mặc định đề xuất (12-15: chủ dự án chốt 8 câu chính, không phản đối mặc định còn lại).</td></tr>
+      <tr><td>OQ-11</td><td>OQ-F3</td><td>Đổi chế độ làm việc xoá form: thêm hộp xác nhận?</td><td>Có, chỉ khi đã có dữ liệu</td><td>S2 (T-16)</td><td>Theo mặc định đề xuất (12-15: chủ dự án chốt 8 câu chính, không phản đối mặc định còn lại).</td></tr>
+      <tr><td>OQ-12</td><td>OQ-F6</td><td>Thêm link "Đăng ký Oshin số trước" ở màn Dạy việc?</td><td>Không (ngoài phạm vi)</td><td>S3 (T-22)</td><td>Theo mặc định đề xuất (12-15: chủ dự án chốt 8 câu chính, không phản đối mặc định còn lại).</td></tr>
+      <tr><td>OQ-13</td><td>OQ-F7</td><td>URL video "Oshin số là gì".</td><td>Khối tĩnh, không link</td><td>S2 (T-16)</td><td>Theo mặc định đề xuất (12-15: chủ dự án chốt 8 câu chính, không phản đối mặc định còn lại).</td></tr>
+      <tr><td>OQ-14</td><td>OQ-F8</td><td>Duyệt chữ và kiểu thẻ cảnh báo trùng.</td><td>Như §Design (3 trạng thái, cùng kiểu <code>.card</code>)</td><td>S2 (T-17)</td><td>Theo mặc định đề xuất (12-15: chủ dự án chốt 8 câu chính, không phản đối mặc định còn lại).</td></tr>
+      <tr><td>OQ-15</td><td>OQ-F9</td><td>Khoá phiếu sau khi xác nhận?</td><td>Khoá; sửa tiếp chỉ khi team chuyển <code>need_info</code></td><td>S2 (T-18)</td><td>Theo mặc định đề xuất (12-15: chủ dự án chốt 8 câu chính, không phản đối mặc định còn lại).</td></tr>
+      <tr><td>OQ-16</td><td>OQ-F10</td><td>Bỏ hay thay các câu minh hoạ (P:209, P:248, P:256, P:448)?</td><td>Thay bằng câu thật</td><td>S2 (T-16..T-18)</td><td>Chốt 12-15: thay bằng câu thật.</td></tr>
+      <tr><td>OQ-17</td><td>OQ-F11</td><td>Tên tiếng Anh của "Oshin số"; ví dụ mẫu có bản EN không?</td><td>Giữ "Oshin số" (tên riêng); ví dụ chỉ tiếng Việt</td><td>S3 (T-22)</td><td>Theo mặc định đề xuất (12-15: chủ dự án chốt 8 câu chính, không phản đối mặc định còn lại).</td></tr>
+      <tr><td>OQ-18</td><td>OQ-F12</td><td>"AgentOS" thay "Agent OS" (lint jargon)?</td><td>"AgentOS"</td><td>S2 (T-16)</td><td>Chốt 12-15: "AgentOS".</td></tr>
+      <tr><td>OQ-19</td><td>OQ-F14</td><td>Việc của tôi / Quản lý dùng tông Portal hay paper?</td><td>Tông Portal</td><td>S2 (T-19)</td><td>Theo mặc định đề xuất (12-15: chủ dự án chốt 8 câu chính, không phản đối mặc định còn lại).</td></tr>
+      <tr><td>OQ-20</td><td>OQ-F15</td><td>Tự chọn sẵn chế độ theo đơn vị người dùng?</td><td>Không</td><td>S2 (T-16)</td><td>Theo mặc định đề xuất (12-15: chủ dự án chốt 8 câu chính, không phản đối mặc định còn lại).</td></tr>
+      <tr><td>OQ-21</td><td>OQ-A2</td><td>Bật <code>LLM_STRUCTURED_OUTPUT_STANDARD=json_schema</code> trên <code>env.ci</code> cho tính năng này?</td><td>Có, sau T-24 đo baseline</td><td>S4 (T-27)</td><td>Theo mặc định đề xuất (12-15: chủ dự án chốt 8 câu chính, không phản đối mặc định còn lại).</td></tr>
+      <tr><td>OQ-22</td><td>OQ-A3</td><td>Cần dòng <code>work_intake</code> riêng trong <code>guard/surface_policies.json</code>?</td><td>Không, quyết sau bake-off trên golden</td><td>S4 (T-27)</td><td>Theo mặc định đề xuất (12-15: chủ dự án chốt 8 câu chính, không phản đối mặc định còn lại).</td></tr>
+      <tr><td>OQ-23</td><td>OQ-A4</td><td>Guard vào chặn lời kể: chỉ bỏ câu LLM (vẫn cho gửi, team thấy <code>guard_event</code>) hay chặn gửi?</td><td>Chỉ bỏ câu LLM, vẫn cho gửi</td><td>S4 (T-27)</td><td>Theo mặc định đề xuất (12-15: chủ dự án chốt 8 câu chính, không phản đối mặc định còn lại).</td></tr>
+      <tr><td>OQ-24</td><td>OQ-A5</td><td>Dùng ticket thật làm golden: ai cho phép, redact ở đâu?</td><td>Không dùng; fixture synthetic</td><td>S4 (T-28)</td><td>Theo mặc định đề xuất (12-15: chủ dự án chốt 8 câu chính, không phản đối mặc định còn lại).</td></tr>
+      <tr><td>OQ-25</td><td>AD-25</td><td>Màn quản lý cần lọc/sắp theo giờ/tháng và phòng ban?</td><td>Chưa; giờ/tháng hiện trong bảng, sắp theo ngày gửi</td><td>không</td><td>Theo mặc định đề xuất (12-15: chủ dự án chốt 8 câu chính, không phản đối mặc định còn lại).</td></tr>
+      <tr><td>OQ-26</td><td>AD-27</td><td>Cần ghi chú phân tích nội bộ (người gửi không thấy)?</td><td>Chưa; dùng <code>reply</code></td><td>không</td><td>Theo mặc định đề xuất (12-15: chủ dự án chốt 8 câu chính, không phản đối mặc định còn lại).</td></tr>
+      <tr><td>OQ-27</td><td>Reviewer Pass 1 (T-0)</td><td><code>check-proto-drift.mjs</code> chỉ nhận prototype mới vào baseline "sau khi có ADR". Prototype này do chủ dự án duyệt: cần ADR riêng, hay ghi quyết định duyệt prototype vào ADR stylesheet (T-5)?</td><td>Ghi vào ADR của T-5; T-0 chạy <code>--baseline</code> trong MR spec, dẫn tới quyết định này</td><td>spec MR (T-0)</td><td>Theo mặc định đề xuất (12-15: chủ dự án chốt 8 câu chính, không phản đối mặc định còn lại).</td></tr>
+      <tr><td>OQ-28</td><td>Reviewer Pass 1</td><td>Prototype có nhãn nguồn riêng theo từng ví dụ ngoài bảng tất định: "Từ ảnh lỗi" (P:337), "Từ lời kể và ảnh ticket mẫu" (P:337). Giữ chúng (thêm giá trị <code>from</code>) hay chấp nhận nhãn chung "Từ lời kể và ảnh"?</td><td>Nhãn chung; hai nhãn này không có trong EX[0] nên lane so hình không đổi; ghi một dòng trong <code>work-intake-approved-deviations.ts</code> nếu lane chức năng chụp chúng</td><td>S2 (T-17)</td><td>Theo mặc định đề xuất (12-15: chủ dự án chốt 8 câu chính, không phản đối mặc định còn lại).</td></tr>
+      <tr><td>OQ-29</td><td>Reviewer Pass 1</td><td><code>uploads.create</code> không gồm <code>tenant.member</code>, nên người chỉ có tài khoản Portal không gắn được tệp mẫu khi bắt đầu dạy việc. Mở rộng quyền đó cho <code>tenant.member</code>, hay chỉ người dạy có vai trò ứng dụng mới bắt đầu dạy việc?</td><td>Không đổi quyền; nút tắt kèm lý do, gợi ý giao người dạy có quyền</td><td>S3 (T-21)</td><td>Theo mặc định đề xuất (12-15: chủ dự án chốt 8 câu chính, không phản đối mặc định còn lại).</td></tr>
+      <tr><td>OQ-30</td><td>Reviewer Pass 1 (00-context: "Sender confirms → goes to the PIC")</td><td>Sau khi người gửi xác nhận, PIC (<code>pic_sub</code>) làm gì: chỉ được xem phiếu, hay phải duyệt trước khi team nhận?</td><td>Chỉ xem: thêm <code>pic_sub</code> (cùng tenant) vào luật đọc <code>_load</code>, không thêm bước duyệt; team vẫn là cổng duy nhất (QĐ2)</td><td>S2 (T-9)</td><td>Chốt 12-15: PIC chỉ xem; team là cổng duyệt duy nhất.</td></tr>
+      <tr><td>OQ-31</td><td>Reviewer Pass 1</td><td>Đổi trạng thái (need_info, approved, rejected…) có gửi thông báo cho người gửi không, qua kênh nào?</td><td>Giai đoạn này không gửi; người gửi xem ở "Việc của tôi"</td><td>không</td><td>Theo mặc định đề xuất (12-15: chủ dự án chốt 8 câu chính, không phản đối mặc định còn lại).</td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════════════════════ REFERENCES ═════════════════════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Bản thiết kế khoá: <code>docs/prototypes/work-intake.html</code> (sha256 <code>2f74cedfedb6c8ba67ec99d5ef3ca4f0671ec5e7fd87a4a84663a73281ecf3cb</code>).</li>
+      <li>Mẫu gần nhất: <code>docs/specs/platform-feedback.html</code>; <code>services/runtime/feedback/</code>; <code>services/api/routes_feedback*.py</code>.</li>
+      <li>Gốc GIGO: <code>docs/specs/teach-compose-v2.html</code> (dòng 162, 196-197).</li>
+      <li>Guard: <code>docs/specs/llm-guardrails.html</code>; structured output: <code>docs/roadmap/decisions/0092-structured-output-capability-per-tier.md</code>; eval: ADR-0057, P6.</li>
+      <li>IA Portal: <code>docs/specs/portal_v2/portal-v2-ui-app.html</code>; convention FE: <code>docs/conventions/{frontend-architecture,ux-design-system,ui-design-language}.md</code>.</li>
+      <li>Luật repo: <code>.kiro/steering/rules.md</code> (G0, G1, G4, P1, P3, P4, P5, P6, P7, P8, P9 ROOT).</li>
+      <li>Thiết kế thành phần của vòng này (ngoài repo): handoff <code>work-intake/design-be.md</code>, <code>design-fe.md</code>, <code>design-ai.md</code>, <code>00-context.md</code>.</li>
+      <li>Issue: GitLab <code>frt-public-projects/aix-bo/agentos#3210</code>.</li>
+    </ul>
+  </section>
+
+  <!-- ═════════════════════════ REVIEWER LOG ═════════════════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-12-15</h3>
+    <p>Người rà: reviewer độc lập (vai senior architect, không viết spec này). Đã đọc <code>.kiro/steering/rules.md</code> (G0, G1, G3, G4, G6, G7, G8, P1, P3, P4, P5, P7, P8), ROOT, <code>00-context.md</code>, prototype đã khoá (sha256 khớp <code>prototype-approved.html</code> của handoff), rồi kiểm từng <code>path:line</code> trên worktree bằng <code>sed -n</code>/<code>grep</code>. Phần lớn tham chiếu đúng; các chỗ sai nằm trong bảng. G3: chạy lại <code>npm view</code> cho 5 gói, đều khớp. G1.2: đủ 9 mục đúng thứ tự, sơ đồ là SVG/CSS dùng biến màu, không mermaid/ASCII, không tải gì từ ngoài, có sáng/tối. ROOT: các cổng chặn đều là thiếu xác nhận hoặc vi phạm tất định; độ giống chỉ là cảnh báo.</p>
+    <table>
+      <tr><th>ID</th><th>Sev</th><th>Mục</th><th>Phát hiện</th><th>Xử lý</th></tr>
+      <tr><td>RV-1</td><td><span class="pill p1">P1</span></td><td>Design · Tệp, R-8</td><td>Spec gán <code>office_container</code> (<code>:26</code>, <code>MAX_ZIP_MEMBERS :33</code>) cho <code>content_formats.py</code>. Thật ra là module riêng <code>services/runtime/office_container.py</code> (<code>:26</code> là <code>ZIP_MAGIC</code>). <code>classify_content</code> (<code>content_formats.py:66-85</code>) xét đuôi trước, chỉ dò magic cho PDF/HTML và không có định dạng ảnh, nên câu "nhận dạng bằng magic" sai.</td><td>Đã sửa: <code>TypePolicy</code> tổng quát hoá từ <code>feedback/attachments.py::classify/_magic_ok</code> (<code>:97</code>, <code>:77</code>) cộng <code>office_container.sniff/zip_member_names/is_encrypted_ooxml</code>; chặn xlsx có <code>vbaProject.bin</code>; thêm test đỏ khi gỡ.</td></tr>
+      <tr><td>RV-2</td><td><span class="pill p1">P1</span></td><td>Design · Pipeline P2, T-25</td><td>Spec nói phải thêm <code>json_schema_output</code> vào <code>complete_with_tool</code>, nhưng tham số đó đã có (<code>llm_service.py:369</code>, caller <code>process_ir/extract.py:157</code>). Chỉ <code>call_tool</code> thiếu nó; cả hai thiếu <code>timeout</code>.</td><td>Đã sửa: <code>call_tool</code> thêm cả hai tham số, <code>complete_with_tool</code> chỉ thêm <code>timeout</code>, dùng lại cách tính ngân sách cả lượt của <code>complete</code> (<code>:261,279-284,336-338</code>).</td></tr>
+      <tr><td>RV-3</td><td><span class="pill p1">P1</span></td><td>R-18, FE nav</td><td>"gate manage hoặc view_all" không làm được: <code>NavItem.capability</code> là một chuỗi (<code>nav.ts:23</code>), <code>ROUTE_GATES</code> cũng vậy (<code>AppShell.tsx:34-35</code>). Không có quyền admin "qua hết" (<code>permissions.py:120</code>).</td><td>Đã sửa: AD-28 làm cổng "một trong" chung; T-22 thêm <code>AppShell.tsx</code> + test.</td></tr>
+      <tr><td>RV-4</td><td><span class="pill p1">P1</span></td><td>Vòng đời, thẻ trùng</td><td>Lựa chọn <code>merge_into</code> đưa phiếu sang <code>duplicate</code> từ <code>asking</code>, nhưng <code>TRANSITIONS</code> không có cạnh đó (chỉ team từ submitted/triaging).</td><td>Đã sửa: thêm <code>asking → duplicate</code> (người gửi, chỉ qua duplicate-ack), AD-29, sơ đồ, test.</td></tr>
+      <tr><td>RV-5</td><td><span class="pill p1">P1</span></td><td>Cổng submit, R-6</td><td>Prototype tắt nút xác nhận khi thiếu ô 6 RÕ bắt buộc (<code>req</code> của 12 ô, P:431-437, <code>roRail</code> P:443-446), nhưng cổng submit BE chỉ kiểm checklist, PII và ack. FE chặn mà BE không chặn, nên gỡ cổng FE thì phiếu thiếu vẫn qua.</td><td>Đã sửa: cổng (1b) cho 6 RÕ bắt buộc theo chế độ, một danh sách ở <code>six_ro.py</code> dùng cho cả hai phía; R-6 nêu đủ 12/11 ô.</td></tr>
+      <tr><td>RV-6</td><td><span class="pill p1">P1</span></td><td>Tasks DAG</td><td>T-9 (<code>store</code>) chạy song song với T-8 ở S2, nhưng cần <code>TRANSITIONS</code>/<code>validate_story</code> của T-8 và cổng trùng của T-10. T-11 lại phụ thuộc T-9.</td><td>Đã sửa: T-9 sang S2' (phụ thuộc T-8, T-10); T-11 sang S2''-e; T-10 phụ thuộc T-4 (shape story).</td></tr>
+      <tr><td>RV-7</td><td><span class="pill p1">P1</span></td><td>Tasks FE i18n</td><td>T-16..T-19 chạy song song, exit gate là <code>check:fe</code> (gồm <code>check:i18n</code>), nên cả bốn task đều phải ghi <code>src/i18n/en/work.json</code> (file đã có, ~1300 khoá) và <code>vi.json</code> (file sinh ra). Hai agent sửa chung một file.</td><td>Đã sửa: S2'' chỉ chạy lint, tsc, vitest và nộp chuỗi EN trong handoff; T-22 là nơi duy nhất ghi hai file đó, chạy <code>i18n:extract</code> + <code>check:fe</code>; id mới có tiền tố <code>work.intake.*</code>.</td></tr>
+      <tr><td>RV-8</td><td><span class="pill p1">P1</span></td><td>Verification, Context</td><td>Spec ghi prototype "đã khoá sha bởi <code>check-proto-drift.mjs</code>", nhưng chạy script báo <code>New prototypes not in baseline (1): + work-intake.html</code>. Bước E của pre-commit sẽ đỏ ở chính MR spec.</td><td>Đã sửa: thêm T-0 (ghi <code>.baseline.json</code> trong MR spec) và sửa câu ở Verification. Có cần ADR không: OQ-27.</td></tr>
+      <tr><td>RV-9</td><td><span class="pill p2">P2</span></td><td>Hợp đồng câu hỏi</td><td><code>from</code> có 3 giá trị, ánh xạ ra 3 nhãn, nhưng EX[0] (ví dụ mà lane so hình dùng) hiện "Từ lời kể và cột trong file" (P:312). Prototype còn "Từ lời kể và ảnh", "Để xếp ưu tiên" và hai nhãn riêng khác. Lane so hình sẽ lệch.</td><td>Đã sửa: bảng nhãn tất định theo (<code>from</code>, loại <code>file_ref</code>) + nhãn cố định của <code>bank.scale</code>. Hai nhãn còn lại: OQ-28.</td></tr>
+      <tr><td>RV-10</td><td><span class="pill p2">P2</span></td><td>Bộ câu chung</td><td><code>bank.files</code> có group <code>get</code>, nhưng <code>qSrc</code> của prototype không có <code>g</code> (P:292), nên sơ đồ sẽ có thêm một node.</td><td>Đã sửa: group <code>null</code>.</td></tr>
+      <tr><td>RV-11</td><td><span class="pill p2">P2</span></td><td>R-6, bản đồ trung thành</td><td>Prototype có 6 trạng thái tag (P:441-442). Spec ghi 4 ở bản đồ và 5 ở R-6, thiếu "Không bắt buộc".</td><td>Đã sửa: thêm <code>optional</code>, liệt kê đủ 6.</td></tr>
+      <tr><td>RV-12</td><td><span class="pill p2">P2</span></td><td>R-7</td><td>Luật đọc chỉ cho người gửi và người quản lý, nhưng teach-brief và tải tệp (R-12, R-16) cho cả người dạy.</td><td>Đã sửa: thêm <code>teacher_sub</code> cùng tenant vào <code>_load</code>.</td></tr>
+      <tr><td>RV-13</td><td><span class="pill p2">P2</span></td><td>R-14, Kiểm trùng</td><td>Bộ nhãn chốt ngưỡng ghi là "T-14", nhưng T-14 là typed client. Đúng là T-13.</td><td>Đã sửa.</td></tr>
+      <tr><td>RV-14</td><td><span class="pill p2">P2</span></td><td>R-10</td><td>R-10 cho LLM thấy "host (+path)", còn Design và bản AI chỉ cho thấy host.</td><td>Đã sửa: chỉ <code>has_link</code> + host.</td></tr>
+      <tr><td>RV-15</td><td><span class="pill p2">P2</span></td><td>API replies</td><td><code>POST /replies</code> dùng luật <code>_load</code>, nên <code>view_all</code> (chỉ đọc) cũng trả lời được. Mẫu feedback không cho view_all trả lời (<code>permissions.py:367-370</code>).</td><td>Đã sửa: chỉ chủ phiếu (khi need_info) hoặc <code>manage</code>.</td></tr>
+      <tr><td>RV-16</td><td><span class="pill p2">P2</span></td><td>API duplicate-check</td><td>Hạn mức 30 lần/giờ tính theo tenant (cả FRT chung vài tenant). Nếu áp cả cho lần kiểm lại trong <code>/submit</code>, cổng sẽ chặn vì hết hạn mức chứ không vì chắc chắn, trái ROOT.</td><td>Đã sửa: hạn mức chỉ ở endpoint kiểm tường minh, khoá theo người; lần kiểm lại bên trong không giới hạn; thêm mã 429.</td></tr>
+      <tr><td>RV-17</td><td><span class="pill p2">P2</span></td><td>Vòng đời</td><td><code>withdrawn → triaging</code> cho cả nháp bị rút khi chưa gửi (chưa có mã), nên chúng lọt vào hàng đợi team.</td><td>Đã sửa: chỉ khi <code>submitted_at IS NOT NULL</code>.</td></tr>
+      <tr><td>RV-18</td><td><span class="pill p2">P2</span></td><td>Cầu nối P4</td><td><code>POST /uploads</code> đòi <code>uploads.create</code> (<code>routes_uploads.py:178</code>), quyền này không gồm <code>tenant.member</code> (<code>permissions.py:121-137,240</code>). Người dùng QĐ1 bị 403 giữa chừng cầu nối.</td><td>Đã sửa: FE kiểm quyền trước, nút tắt kèm lý do. Có mở rộng quyền không: OQ-29.</td></tr>
+      <tr><td>RV-19</td><td><span class="pill p2">P2</span></td><td>API</td><td>Chưa nêu thứ tự đăng ký route: <code>/{id}</code> sẽ nuốt <code>/settings</code>, <code>/mine</code>, <code>/manage</code>, <code>/export</code>.</td><td>Đã sửa: ghi luật thứ tự theo mẫu <code>_v2_bootstrap.py:60-64</code>, thêm test.</td></tr>
+      <tr><td>RV-20</td><td><span class="pill p2">P2</span></td><td>Tasks S5</td><td>T-29 và T-30 chạy song song nhưng cả hai cần sửa <code>playwright.config.ts</code> và đăng ký lane trong <code>scripts/e2e-local.sh</code>. Lệnh exit gate cũng không chọn được lane.</td><td>Đã sửa: T-29 khai cả hai lane; T-30 chạy sau; gate dùng <code>--only work_intake_visual</code> / <code>--only work_intake</code>.</td></tr>
+      <tr><td>RV-21</td><td><span class="pill p2">P2</span></td><td>T-27</td><td>Việc "nối vào POST /ask" có trong task, nhưng danh sách file thiếu <code>work_intake/store.py</code>.</td><td>Đã sửa: thêm file, thứ tự T-9 → T-27.</td></tr>
+      <tr><td>RV-22</td><td><span class="pill p2">P2</span></td><td>T-7</td><td>T-7 sửa <code>docs/specs/llm-guardrails.html</code> dưới issue có milestone <code>work-intake</code>, nên hook <code>commit-msg</code> sẽ chặn (P8.2).</td><td>Đã sửa: tách issue riêng, milestone <code>llm-guardrails</code>.</td></tr>
+      <tr><td>RV-23</td><td><span class="pill p2">P2</span></td><td>Changelog</td><td>Pill "Gates: Requirements / Design / Tasks — CHỜ APPROVE" ghi trạng thái duyệt vào HTML và chia cổng theo từng mục, G1.3 cấm cả hai.</td><td>Đã sửa: chỉ ghi lệnh <code>approve spec work-intake</code>.</td></tr>
+      <tr><td>RV-24</td><td><span class="pill p2">P2</span></td><td>R-12</td><td>Chưa nói khi redact lúc lưu thất bại thì làm gì (G6 đòi fail-closed).</td><td>Đã sửa: không lưu gì, trả 503 <code>WORK_INTAKE_REDACTION_FAILED</code>.</td></tr>
+      <tr><td>RV-25</td><td><span class="pill p2">P2</span></td><td>Lane so hình</td><td>Prototype tải Google Fonts nhưng spec chỉ chuyển hướng CDN jsdelivr. Job trong cluster không ra được Google, nên ảnh chuẩn sẽ vẽ bằng font dự phòng.</td><td>Đã sửa: <code>page.route</code> trả font từ cùng file <code>@fontsource-variable</code> mà sản phẩm dùng.</td></tr>
+      <tr><td>RV-26</td><td><span class="pill p2">P2</span></td><td>R-25</td><td>"Hỏi lại 3..8 câu" không rõ có tính bộ chung luôn hiện (6 câu) hay không.</td><td>Đã sửa: 3..8 là số câu LLM; bộ chung tính riêng.</td></tr>
+      <tr><td>RV-27</td><td><span class="pill p2">P2</span></td><td>Kiểm trùng nguồn A</td><td>Đọc <code>intent_example</code> mọi tenant sẽ gồm cả dòng <code>confirmed</code> và dòng có <code>owner_sub</code>, tức câu người dùng gõ trong chat (<code>events.py:30</code>, <code>schema_ddl.py:82-94</code>).</td><td>Đã sửa: chỉ <code>origin ∈ {generated, seed}</code> và <code>owner_sub IS NULL</code>; thêm test.</td></tr>
+      <tr><td>RV-28</td><td><span class="pill p2">P2</span></td><td>Phạm vi</td><td>00-context ghi "Sender confirms → goes to the PIC", nhưng spec không có bước hay quyền nào cho PIC.</td><td>Chuyển OQ-30.</td></tr>
+      <tr><td>RV-29</td><td><span class="pill p2">P2</span></td><td>FE IA</td><td>Có nhắc "link trong thông báo đổi trạng thái" nhưng không có thiết kế thông báo nào.</td><td>Ghi là có điều kiện; chuyển OQ-31.</td></tr>
+      <tr><td>RV-30</td><td><span class="pill p3">P3</span></td><td>Nhiều chỗ</td><td>Một số tham chiếu nhỏ chưa chính xác: nhãn nhóm 4 là "Rõ kết quả đầu ra"; <code>config_tunables.py:218</code> (không phải 219); <code>FeedbackFilters</code> có hai file; <code>llm_data_class_guard</code> thiếu đường dẫn; <code>bleed</code> là bậc mới; tên audit <code>.acknowledged</code> mơ hồ.</td><td>Đã sửa. (Pass 2: phần <code>config_tunables.py</code> sai, <code>_at_least_one</code> nằm ở <code>:219</code>, dòng 218 trống; đã sửa lại, RV2-14.)</td></tr>
+      <tr><td>RV-31</td><td><span class="pill p3">P3</span></td><td>Data model R-2</td><td><code>submitter_domains</code> được lưu nhưng không có quyền, bộ lọc hay luật đọc nào dùng (khác feedback có <code>view_domain</code>).</td><td>Pass 2 đã gỡ (RV2-11).</td></tr>
+      <tr><td>RV-32</td><td><span class="pill p3">P3</span></td><td>Hỏi lại P2</td><td>Câu LLM bị loại từng câu chỉ hiện ở metric, người gửi không thấy. Chấp nhận được vì đó là gợi ý, không phải cổng chặn.</td><td>Ghi nhận, không sửa.</td></tr>
+    </table>
+    <p><b>Không kiểm được:</b> teach (<code>from-requirement</code>) có tự fetch URL nằm trong mô tả không (liên quan link trong <code>render_brief</code>); BFF có proxy <code>/api/work-intake/*</code> mà không cần sửa không; CSP thật của Portal (spec dẫn values của <code>agentos-public-route</code>, đang là Report-Only).</p>
+    <p><b>Kết luận:</b> 0 P0 · 8 P1 · 21 P2 · 3 P3. Đã sửa trong spec mọi P1 và các P2 về dữ kiện/nhất quán; RV-28, RV-29 cùng hai câu sinh ra từ RV-8, RV-9 và RV-18 đã thành OQ-27..OQ-31. Pass 2 cần rà phần chênh của Pass 1 trước khi duyệt.</p>
+
+    <h3>Pass 2 — 2026-12-15</h3>
+    <p>Người rà: reviewer độc lập thứ hai (không viết spec, không làm Pass 1). Đầu vào: <code>diff</code> giữa bản sau Pass 1 (<code>spec-after-pass1.html</code> của handoff) và spec hiện tại, tức các chỗ sửa theo quyết định của chủ dự án ngày 2026-12-15, cùng RV-1..RV-32. Kiểm từng <code>path:line</code> mà các mục "Đã sửa" dẫn bằng <code>sed -n</code>/<code>grep</code> trên worktree. Đã chạy <code>node scripts/check-proto-drift.mjs</code> (OK, sha khớp) và tính lại tỉ lệ tương phản của OQ-4. Kiểm OQ-2 trên code: <code>_DOMAIN_LEAD_ROLES</code> (<code>permissions.py:142</code>) khai trước <code>_PERMISSION_LIST</code> (<code>:172</code>), nên dùng được trong khai báo <code>Permission</code>. Nó chỉ gồm vai trò có skill_type <code>lead</code> trong <code>LEGACY_ROLE_MAP</code>, không gồm <code>platform.admin</code>, nên không trùng. <code>_assert_defaults_valid</code> (<code>:413-445</code>) chỉ đòi <code>admin_floor</code> giữ <code>platform.admin</code> và không chứa vai trò ngầm, nên vẫn qua. Store RBAC chỉ chặn vai trò ngầm trên quyền admin-floor (<code>rbac_permissions_store.py:77-102</code>). Service principal bị chặn ở route (<code>not p.is_service</code>, mẫu <code>routes_feedback.py:85</code>), không ở bộ vai trò, nên vẫn 403. RV-1..RV-29 và RV-32: nội dung có trong spec và tham chiếu đúng, trừ các mục ghi dưới đây.</p>
+    <table>
+      <tr><th>ID</th><th>Sev</th><th>Mục</th><th>Phát hiện</th><th>Xử lý</th></tr>
+      <tr><td>RV2-1</td><td><span class="pill p1">P1</span></td><td>R-7, R-12, T-9, Verification</td><td>OQ-30 đã chốt "PIC chỉ xem", và quyết định ghi rõ thêm <code>pic_sub</code> vào luật đọc <code>_load</code>. Nhưng R-7 vẫn chỉ cho người gửi, người dạy và người quản lý đọc; R-12 (tải tệp) và test của T-9 cũng không có PIC. Như vậy quyết định chưa được áp.</td><td>Đã sửa: R-7 thêm PIC cùng tenant, chỉ đọc (không PATCH, reply hay submit); R-12 dẫn về luật <code>_load</code>; thêm test ở T-9 và ở Verification.</td></tr>
+      <tr><td>RV2-2</td><td><span class="pill p2">P2</span></td><td>Data model, R-7, R-16, API PATCH</td><td>Luật đọc của người dạy và PIC dựa trên <code>teacher_sub</code>/<code>pic_sub</code> trong <code>story</code>, nhưng không có cách nào điền chúng. Ô của prototype là chữ tên (P:242), và Portal không có ô chọn người theo tài khoản (đã grep <code>services/ui-v2/src</code>; <code>/people/department-staff</code> chỉ trả người trong phòng ban của mình). Nếu để người gửi tự điền <code>*_sub</code>, người gửi tự cấp quyền đọc cho người khác. Kết quả: luật đọc của người dạy, PIC và cầu nối của người dạy không bao giờ chạy.</td><td>Đã sửa ở mức nhỏ nhất: <code>story</code> chỉ giữ <code>teacher_name</code>/<code>pic_name</code>. Thêm hai cột <code>teacher_sub</code>/<code>pic_sub</code>, chỉ team đặt qua <code>PATCH</code> (thêm vào body). Luật đọc so <code>p.username</code> và tenant, không cần tra danh bạ. T-19 thêm ô nhập. Ba màn form không đổi.</td></tr>
+      <tr><td>RV2-3</td><td><span class="pill p2">P2</span></td><td>Bảng lệch #4, OQ-16</td><td>Bảng dẫn P:207 cho câu "Bản minh hoạ…", nhưng câu đó nằm ở P:209 (P:207 là <code>&lt;/div&gt;</code>). P:247 "… → người phụ trách duyệt" trái OQ-30 (team là cổng duyệt duy nhất) mà không nằm trong danh sách. Spec cũng chưa nêu "câu thật" là câu nào, nên lane so hình và tệp lệch không có đích.</td><td>Đã sửa: dẫn P:209 và P:247, ghi câu thay thế cho từng dòng; P:248 giữ vì đúng với ví dụ seed. Sửa số dòng trong ô câu hỏi của OQ-16; ô Decision không đổi.</td></tr>
+      <tr><td>RV2-4</td><td><span class="pill p2">P2</span></td><td>Bản đồ trung thành</td><td>Dòng <code>#v-home</code> vẫn ghi "khối so sánh 9/13/3", trái OQ-1 (đã chốt "15").</td><td>Đã sửa: ghi 9/15/3.</td></tr>
+      <tr><td>RV2-5</td><td><span class="pill p2">P2</span></td><td>Bản đồ token, bảng lệch #5</td><td>Bảng token vẫn ghi màu của prototype cho accent và chữ trên accent, không ghi màu đã chốt ở OQ-4. "Viền #8f8c80" không gắn với token nào. Nếu đặt nó vào <code>--color-paper-line</code> thì đổi màu cả 21 viền <code>1px solid var(--line)</code> của thẻ và khối (đã đếm trong prototype), lệch hình xa ngoài ý OQ-4, vốn chỉ nói về viền ô nhập.</td><td>Đã sửa: ghi màu sau OQ-4 cho từng token. Thêm token <code>--color-paper-field-line</code> #8f8c80 cho ô nhập ở cả hai theme. Tỉ lệ đo lại: 3,37:1 trên #fff, 3,20:1 trên #faf9f5, 4,50:1 trên #262624; chữ trên accent 5,45:1 sáng, 6,06:1 tối. <code>--color-paper-line</code> giữ màu cũ.</td></tr>
+      <tr><td>RV2-6</td><td><span class="pill p3">P3</span></td><td>FE copy, bảng lệch #2</td><td>Câu "'Agent OS' vướng lint ⇒ OQ-18" vẫn để mở dù OQ-18 đã chốt; chưa nêu chỗ xuất hiện.</td><td>Đã sửa: ghi "AgentOS" ở P:178, P:190. Đã kiểm <code>\bagents?\b</code> không khớp "AgentOS", vì giữa "Agent" và "OS" không có ranh giới từ.</td></tr>
+      <tr><td>RV2-7</td><td><span class="pill p2">P2</span></td><td>T-5</td><td>OQ-27 theo mặc định: ghi quyết định duyệt prototype vào ADR của T-5. T-5 chưa có việc đó.</td><td>Đã sửa: T-5 ghi quyết định duyệt cùng sha, phụ thuộc OQ-27.</td></tr>
+      <tr><td>RV2-8</td><td><span class="pill p3">P3</span></td><td>T-0</td><td>T-0 còn ⬜, nhưng <code>.baseline.json</code> đã có <code>work-intake.html</code> và script báo OK.</td><td>Đã sửa: ✅ kèm dòng in ra nguyên văn.</td></tr>
+      <tr><td>RV2-9</td><td><span class="pill p3">P3</span></td><td>FE IA, cầu nối, hợp đồng câu hỏi</td><td>Vài câu vẫn viết theo dạng "chờ OQ": "chỉ khi OQ-31 chọn có thông báo", "Mở rộng quyền: OQ-29", "Nhãn khác: OQ-28". Cả ba OQ đã có mặc định.</td><td>Đã sửa: ghi đúng kết quả mặc định của từng OQ.</td></tr>
+      <tr><td>RV2-10</td><td><span class="pill p2">P2</span></td><td>Tasks P4, cầu nối</td><td>Không task nào nhận việc dựng nút "Bắt đầu dạy việc" (điều phối teach-brief → from-requirement → uploads → teach-link) và việc kiểm quyền của OQ-29. Thêm nữa, hook quyền có sẵn fail-open khi chưa có <code>capabilities</code> (<code>useCapability.ts:9-12</code>). Vì thế câu "không lỗi giữa chừng" chỉ đúng khi đã biết quyền, và kiểm sau bước 2 sẽ để lại một phiên dạy việc thừa.</td><td>Đã sửa: T-19 nhận nút. Kiểm <code>uploads.create</code> trước bước 2. Khi chưa biết quyền thì 403 hiện thành <code>ErrorNote</code> nhìn thấy được.</td></tr>
+      <tr><td>RV2-11</td><td><span class="pill p3">P3</span></td><td>R-2, Data model (RV-31)</td><td><code>submitter_domains</code> được lưu nhưng không ai đọc.</td><td>Đã gỡ khỏi R-2 và DDL, vì đây là cách nhỏ nhất. Không quyền, bộ lọc hay luật đọc nào cần nó (<code>feedback.view_domain</code> không có bản tương ứng ở đây).</td></tr>
+      <tr><td>RV2-12</td><td><span class="pill p2">P2</span></td><td>Tasks DAG</td><td>T-6 viết <code>work-intake.css</code> và nạp font <code>@fontsource-variable/*</code>, nhưng chỉ T-17 (S2'') và T-29 sở hữu <code>package.json</code>. Cổng <code>check:fe</code> của T-6 (S1) không thể xanh khi chưa có gói.</td><td>Đã sửa: T-6 thêm hai gói font, ghim phiên bản đã kiểm ở G3. Thứ tự <code>package.json</code> + lock: T-6 → T-17 → T-29.</td></tr>
+      <tr><td>RV2-13</td><td><span class="pill p2">P2</span></td><td>Tasks, cổng lệnh (G2)</td><td>T-5 ("B duyệt ADR"), T-7 ("B duyệt") và T-23 ("review nội dung") không có lệnh kiểm.</td><td>Đã sửa: cổng <code>grep</code> cho trạng thái Accepted và sha của ADR, cho từ khoá trong ADR-0092 và spec guardrails, và cho mục mới trong hai tài liệu người dùng. B vẫn duyệt như cũ.</td></tr>
+      <tr><td>RV2-14</td><td><span class="pill p3">P3</span></td><td>Tệp, lưu giữ (RV-30)</td><td>RV-30 đổi thành <code>config_tunables.py:218</code>, nhưng dòng 218 trống; <code>def _at_least_one</code> ở <code>:219</code>.</td><td>Đã sửa về <code>:219</code>.</td></tr>
+      <tr><td>RV2-15</td><td><span class="pill p3">P3</span></td><td>Pipeline P2, cầu nối</td><td><code>restore</code> ở <code>gateway.py:128</code> (không phải <code>:129</code>). <code>session_id</code> trả về ở <code>routes_teams.py:473,494</code> (không phải <code>:472,493</code>).</td><td>Đã sửa.</td></tr>
+      <tr><td>RV2-16</td><td><span class="pill p2">P2</span></td><td>T-3, Verification (OQ-2)</td><td>Đổi <code>manage</code> theo OQ-2 nhưng không có test nào đỏ khi gỡ. Còn thiếu ba test: bộ mặc định đúng là admin cộng các vai trò lead suy ra, principal service mang vai trò lead vẫn 403, và <code>view_all</code> không ghi được.</td><td>Đã sửa: cổng T-3 kiểm <code>default_roles</code>; Verification thêm ba test.</td></tr>
+      <tr><td>RV2-17</td><td><span class="pill p2">P2</span></td><td>AD-6, OQ-21</td><td>OQ-21 đề xuất "bật trên <code>env.ci</code>". Nhưng <code>env.ci</code> thuộc cluster FCI đã đóng (P3.1, #1996), và dev EKS đã kế thừa <code>LLM_STRUCTURED_OUTPUT_STANDARD: "json_schema"</code> từ <code>values-local.yaml</code> (api <code>:181</code>, worker <code>:138</code>; <code>values-dev-eks.yaml</code> không ghi đè, đã grep).</td><td>Đã sửa: AD-6 ghi rằng không cần đổi cấu hình nào và T-24 đo dưới cấu hình này. Ô Decision của OQ-21 không đổi vì không trái quyết định.</td></tr>
+    </table>
+    <p><b>Kiểm nhất quán các quyết định 2026-12-15:</b> OQ-1 "15": R-6, bảng khoá, bảng lệch #6 và bản đồ trung thành (sau RV2-4) đều ghi 15. OQ-2: R-1 và bảng quyền đúng; nav "một trong" (AD-28) vẫn đúng vì vai trò lead có <code>manage</code>; không còn "ams.lead" là đích, chỉ còn trong cột "Mặc định đề xuất" của OQ-2 và trong mẫu feedback. OQ-3: R-11 và mục lưu giữ chỉ áp cho tệp. OQ-4: sau RV2-5. OQ-6: không còn câu nào về import hay đồng bộ Google Sheet ngoài cột đề xuất. OQ-16: sau RV2-3. OQ-18: sau RV2-6. OQ-30: sau RV2-1, RV2-2, RV2-3. Mặc định OQ-27, OQ-28, OQ-29, OQ-31: sau RV2-7, RV2-9, RV2-10. DAG: không có hai task song song cùng sửa một file (đã kiểm lại cột File của từng nhóm); mọi task có cổng lệnh (sau RV2-13).</p>
+    <p><b>Không kiểm được:</b> vẫn là ba điểm của Pass 1 (teach có fetch URL trong mô tả không; BFF proxy <code>/api/work-intake/*</code>; CSP thật của Portal).</p>
+    <p><b>Kết luận:</b> 0 P0 · 1 P1 · 10 P2 · 6 P3, đã sửa hết trong spec. Theo ROOT T và luật "Làm lại" của P9.1, phần chênh của Pass 2 cần một lượt rà riêng, chỉ trên phần chênh, trước <code>approve spec work-intake</code>, vì lượt này vẫn tìm thấy lỗi P1/P2 mới. Bảng tự kiểm dưới đây là bộ kiểm cho lớp lỗi đó; lượt rà sau chạy nó trước tiên.</p>
+    <table>
+      <tr><th>Tự kiểm (chạy trước mỗi lượt rà tiếp theo)</th><th>Lớp lỗi Pass 2 bắt được</th></tr>
+      <tr><td>Mỗi OQ có Decision: <code>grep</code> từ khoá của phương án bị bỏ trên toàn spec (vd "13", "ams.lead", "env.ci", "OQ-n chọn"). Mọi chỗ còn lại hoặc là cột đề xuất, hoặc được ghi rõ là lịch sử.</td><td>RV2-1, 3, 4, 6, 9, 17</td></tr>
+      <tr><td>Mỗi <code>path:line</code> mới hoặc vừa sửa: chạy <code>sed -n '&lt;line&gt;p'</code> và thấy đúng symbol được dẫn.</td><td>RV2-3, 14, 15</td></tr>
+      <tr><td>Mỗi trường dùng cho quyết định quyền: ghi ai đặt nó, qua đường nào, và người gửi có tự cấp quyền được không.</td><td>RV2-2</td></tr>
+      <tr><td>Mỗi task: các gói, file và hàm mà cổng lệnh của nó cần đều được tạo ở task đó hoặc ở task trước; cổng là một lệnh.</td><td>RV2-10, 12, 13</td></tr>
+      <tr><td>Mỗi giá trị màu hay token mà OQ chốt: có trong bảng token kèm tỉ lệ đo được, và không lan sang token dùng chung khác.</td><td>RV2-5</td></tr>
+      <tr><td>Mỗi người mà luật (quyền, luật đọc, cầu nối) cho phép làm một hành động: có lối vào UI trên đúng màn người đó mở được, không chỉ ở màn của team; khi bỏ một lối vào (vd link thông báo) thì kiểm lại ai còn tới được.</td><td>RV3-1 (Pass 3)</td></tr>
+    </table>
+
+    <h3>Pass 3 — 2026-12-15</h3>
+    <p>Người rà: reviewer độc lập thứ ba (không viết spec, không làm Pass 1, Pass 2). Phạm vi: chỉ phần chênh của Pass 2 (RV2-1..RV2-17, bảng tự kiểm, <code>review-pass-2.md</code>); spec hiện tại trùng byte với <code>spec-after-pass2.html</code> của handoff. Không mở lại ô Decision nào.</p>
+    <p><b>Bảng tự kiểm (chạy trước):</b> (1) grep phương án bị bỏ: "9/13" chỉ còn trong RV2-4; "ams.lead" ở cột đề xuất OQ-2 và Reviewer Log; "env.ci" ở AD-6 (ghi rõ cluster đã đóng), ô OQ-21 và Reviewer Log; "Google Sheet" ở đoạn chép nguyên văn quyết định, OQ-6 và Reviewer Log; "người phụ trách duyệt" chỉ ở bảng lệch #4 (câu bị thay) và RV2-3; <code>submitter_domains</code> chỉ ở Changelog và Reviewer Log. Còn sót "chờ OQ-19" ở AD-20 (RV3-2). (2) <code>sed -n</code> từng <code>path:line</code> Pass 2 dẫn: <code>permissions.py:142</code> (<code>_DOMAIN_LEAD_ROLES</code>), <code>:172</code> (<code>_PERMISSION_LIST</code>), <code>:413</code> (<code>_assert_defaults_valid</code>, raise ở <code>:443-445</code>), <code>rbac_permissions_store.py:77</code> (<code>_implicit_on_admin_floor</code>) tới <code>:102</code>, <code>routes_feedback.py:85</code> (<code>_is_triager</code>, <code>not p.is_service</code> ở <code>:92</code>), <code>useCapability.ts:9-12</code> (fail-open), <code>gateway.py:128</code> (<code>restore</code>), <code>routes_teams.py:201</code> (<code>_get_tenant_id</code>), <code>:342</code> (<code>owner=p.username</code>), <code>:473,494</code> (<code>session_id</code>), <code>config_tunables.py:219</code> (<code>_at_least_one</code>), <code>values-local.yaml</code> api <code>:181</code> / worker <code>:138</code> (<code>json_schema</code>), <code>routes_uploads.py:171-176</code>, prototype P:178, P:190 ("Agent OS"), P:207 (<code>&lt;/div&gt;</code>), P:209, P:242 (ô <code>pic</code> chữ), P:247, P:248, P:256, P:448 — đều đúng. (3) Trường quyền: <code>teacher_sub</code>/<code>pic_sub</code> là cột DDL, chỉ có trong body <code>PATCH</code> (quyền <code>manage</code>); <code>story</code> (<code>additionalProperties:false</code>) chỉ có <code>*_name</code>; mọi endpoint ghi của người gửi là "chủ phiếu", nên người gửi không tự cấp quyền đọc được. (4) Task/gói: T-6 → T-17 → T-29 là chuỗi phụ thuộc thật (T-17 phụ thuộc T-6; T-29 → T-22 → T-16..T-19); cổng grep của T-7, T-23 hiện đỏ trên worktree (0 kết quả), nên xanh chỉ khi task làm xong. (5) Màu: tính lại theo WCAG, khớp 3,37 / 3,20 / 4,50 / 5,45 / 6,06 và số gốc 4,23 / 3,12 / 1,28; thiếu cặp nền tối <code>--bg</code> (RV3-3).</p>
+    <p><b>DAG:</b> parse cột File của 32 task: không hai task cùng stage chung file; các cặp cùng file (<code>package.json</code>, <code>config_tunables.py</code>, <code>_v2_bootstrap.py</code>, <code>store.py</code>) đều có cạnh phụ thuộc như dòng "Thứ tự cùng file". T-5 → T-6 cùng nhóm S1-d là tuần tự trong một slice.</p>
+    <table>
+      <tr><th>ID</th><th>Sev</th><th>Mục</th><th>Phát hiện</th><th>Xử lý</th></tr>
+      <tr><td>RV3-1</td><td><span class="pill p2">P2</span></td><td>FE IA lối vào, T-19, Verification (từ RV2-2, RV2-9, RV2-10)</td><td>Cầu nối cho phép người dạy/người gửi cùng tenant (P4, <code>teach-brief</code>), OQ-9 và OQ-29 gợi ý "giao cho người dạy". Bản sau Pass 1 có hai lối vào: nút ở màn Quản lý và link trong thông báo. RV2-9 bỏ link (OQ-31: không thông báo), RV2-10 giao nút cho T-19 nhưng chỉ "ở màn Quản lý" (cần <code>manage</code>/<code>view_all</code>). Người dạy không có <code>manage</code> mở phiếu qua <code>/work-intake/:id</code> (RV2-2) nhưng không có nút, nên đường giao việc cho người dạy không chạy được trên UI.</td><td>Đã sửa: nút ở cả <code>ManageDetail</code> và <code>IntakeDetail</code>, hiện theo đúng luật cầu nối; một hook chung <code>useTeachBridge.ts</code> (T-19, file mới, không trùng task khác); thêm test vào Verification; thêm dòng tự kiểm.</td></tr>
+      <tr><td>RV3-2</td><td><span class="pill p3">P3</span></td><td>AD-20</td><td>"chờ OQ-19" còn sót sau RV2-9; OQ-19 đã theo mặc định (tông Portal).</td><td>Đã sửa.</td></tr>
+      <tr><td>RV3-3</td><td><span class="pill p3">P3</span></td><td>Bản đồ token (RV2-5)</td><td>Ô nhập trong <code>.blk</code> và <code>.chip</code> có nền <code>--bg</code> (P:36, P:80), ở theme tối là #1f1e1d; bảng chỉ ghi nền tối #262624. Tính lại: #8f8c80 trên #1f1e1d = 4,94:1 (đạt 3:1).</td><td>Đã sửa: thêm cặp này vào bảng token (và do đó vào <code>styles.contrast.test.ts</code>).</td></tr>
+      <tr><td>RV3-4</td><td><span class="pill p3">P3</span></td><td>OQ-16 (ghi chú, không sửa)</td><td>Ô câu hỏi OQ-16 vẫn liệt kê P:248, còn bảng lệch #4 giữ P:248. Câu P:248 đã là câu thật (đúng với ví dụ seed), nên giữ là phù hợp với Decision "thay bằng câu thật"; P:247 nằm ở bảng lệch theo OQ-30, không theo OQ-16.</td><td>Không sửa (ô câu hỏi là lịch sử; không mở lại Decision).</td></tr>
+    </table>
+    <p><b>Không kiểm được:</b> vẫn là ba điểm của Pass 1.</p>
+    <p><b>Kết luận:</b> 0 P0 · 0 P1 · 1 P2 · 3 P3; P2 và hai P3 đã sửa, RV3-4 chỉ ghi chú. RV2-1, RV2-2, RV2-5, RV2-10 (phần quyền), RV2-12 và DAG: đúng. Vì lượt này vẫn có P2 mới, theo luật "Làm lại" của P9.1 đã thêm dòng tự kiểm cho lớp lỗi; phần chênh của Pass 3 nhỏ (lối vào nút, T-19, một dòng Verification, hai câu chữ) và cần được rà hoặc chủ dự án xem trước <code>approve spec work-intake</code>.</p>
+  </section>
+
+</div>
+</body>
+</html>
