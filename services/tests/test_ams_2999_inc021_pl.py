@@ -30,7 +30,7 @@ def _note(check_id: str, *, project: str = "FADS", pl_in: str = "",
         "check_id": check_id, "has_promo": True, "status_label": "Nhãn", "detail": "Chi tiết.",
         "missing_lines": [], "error_lines": [], "payment_unverified": False, "unverified_text": "",
         "link_kind": "", "other_read_failed": False, "evidence_ref": "", "project_key": project,
-        "display_label": "", "display_detail": "", "display_mismatch": False, "display_has_image": False, "claim_read_failed": False, "lookup_failed": False,
+        "display_label": "", "display_detail": "", "display_mismatch": False, "display_has_image": False, "display_seen": False, "display_flag": False, "claim_read_failed": False, "lookup_failed": False,
         "pl_in": pl_in, "conclusions_cfg": rows or _table(PACK_ID, "ams_w4_conclusions"),
         "summary": "", "description": "", "reporter": "", "reporter_name": "",
         "epic_rules": _table(PACK_ID, "ams_w4_inc_02_epic_rules")})

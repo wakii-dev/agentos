@@ -19,8 +19,9 @@ import pytest
 
 from services.runtime.workforce_seed import load_pack
 from services.tests.test_ams_2321_inc021_monitor import (
-    PACK_ID, _derive, _facts_row, _fires, _steps, _wf,
+    PACK_ID, _derive, _fires, _steps, _wf,
 )
+from services.tests.test_ams_2321_inc021_monitor import _facts_row as _facts_row_shipped
 from services.tests.test_ams_2389_inc022_v129_comment_evidence import _render_w102
 from services.tests.test_ams_3188_inc021_uncollected import _chain, _records
 
@@ -256,6 +257,12 @@ def test_t05_two_pictures_that_disagree_on_a_field_drop_that_field():
 
 
 # ── T-02: s07c — the display facts of one order ──────────────────────────────────────────────────
+def _facts_row(**over) -> dict:
+    """The shipped s07c row with the display switch ON (these tests pin the 1.7.0 behaviour; the
+    OFF default is pinned in the «switch» section below)."""
+    return _facts_row_shipped(**{"display_conclusion_on": True, **over})
+
+
 def _facts(order: dict, *, claim_rows=None, image_rows=None, oms_total: int | None = None, **over) -> dict:
     """``s07c_facts`` on one order: gateway/OMS lines as in the order, claim rows / image rows as given."""
     total = int(order.get("totalBill") or 0)
@@ -348,8 +355,11 @@ def _note(check_id: str, **over) -> dict:
            "conclusions_cfg": [], "summary": "", "description": "", "epic_rules": [], "reporter": "NV",
            "reporter_name": "nv.mau01", "payment_unverified": False, "unverified_text": "", "link_kind": "",
            "other_read_failed": False, "display_label": "", "display_detail": "", "display_mismatch": False,
-           "display_has_image": False, "claim_read_failed": False, "lookup_failed": False}
-    return _derive("s08d_ticket_note", {**row, **over}, STEPS["s08d_ticket_note"]["params"])
+           "display_has_image": False, "claim_read_failed": False, "lookup_failed": False,
+           "display_flag": True}
+    row.update(over)
+    row.setdefault("display_seen", bool(row["display_mismatch"]))
+    return _derive("s08d_ticket_note", row, STEPS["s08d_ticket_note"]["params"])
 
 
 def test_t07_a_sure_conclusion_only_gains_a_sentence_when_the_claim_read_failed():
@@ -543,7 +553,90 @@ def test_t07_the_new_reading_steps_exist_in_the_order_the_design_gives():
 
 def test_t07_the_whole_pack_version_pins_stay_in_step():
     wf = _wf(load_pack(PACK_ID))
-    assert wf["version"] == "1.7.0"
+    assert wf["version"] == "1.7.1"
     authored = json.loads((Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs/authoring"
                            / f"{PACK_ID}.json").read_text("utf-8"))
-    assert authored["workflows"]["wf_ams_inc_02_1"]["version"] == "1.7.0"
+    assert authored["workflows"]["wf_ams_inc_02_1"]["version"] == "1.7.1"
+
+
+# ── the switch (owner 2026-12-15): web_display_mismatch ships OFF; ON = the 1.7.0 behaviour above ──────
+AUTHORING = (Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs/authoring"
+             / f"{PACK_ID}.json")
+
+
+def test_switch_ships_off_in_the_pack_and_in_the_overlay():
+    """Red when the default is flipped: turning the conclusion on is one value in the pack, never the code."""
+    shipped = STEPS["s07c_facts"]["inputs"]["rows"][0]
+    assert shipped["display_conclusion_on"] is False
+    authored = json.loads(AUTHORING.read_text("utf-8"))["workflows"]["wf_ams_inc_02_1"]["steps"]
+    assert authored["s07c_facts"]["inputs"]["rows"][0]["display_conclusion_on"] is False
+    # a row that does not carry the switch at all (a skipped binding) is OFF, never ON
+    assert _facts(REAL, claim_rows=[_c("cod", 882000.0)], display_conclusion_on=None)["display_mismatch"] is False
+
+
+def _s08a_fact(got: dict, **over) -> dict:
+    return {"state": got["state"], "has_promo": False, "input_missing": got["input_missing"],
+            "promo_condition_ok": got["promo_condition_ok"], "promo_found": got["promo_found"],
+            "promo_loaded_on_web": got["promo_loaded_on_web"],
+            "positive_payment_error": got["positive_payment_error"],
+            "payment_unverified": got["payment_unverified"], "display_mismatch": got["display_mismatch"],
+            "claim_read_failed": got["claim_read_failed"], **over}
+
+
+@pytest.mark.parametrize("on", [True, False], ids=["on", "off"])
+def test_switch_fads_53869_concludes_only_when_on(on):
+    got = _facts(REAL, claim_rows=[_c("cod", 882000.0)], display_conclusion_on=on)
+    assert got["display_seen"] is True and got["display_class"] == "mismatch"   # measured either way
+    assert got["display_flag"] is on and got["display_mismatch"] is on
+    assert _fires(RULES, _s08a_fact(got)) == ["web_display_mismatch" if on else "config_ok"]
+
+
+@pytest.mark.parametrize("on", [True, False], ids=["on", "off"])
+@pytest.mark.parametrize(("over", "rows", "mismatch"), [
+    ({}, [_c("cod", 882000.0)], True), ({}, [_c("cod", 0.0)], False), ({}, [_c("dep_label", True)], True),
+    ({}, [_c("need", 882000.0)], False), ({}, [_c("need", 777000.0)], True), ({}, [], False),
+    ({"isCOD": "Y", "amountCOD": 882000}, [_c("cod", 500000.0)], True),
+], ids=["claim-cod", "cod-zero", "dep-label", "need-total", "need-wrong", "no-row", "cod-wrong"])
+def test_switch_the_reading_runs_either_way_the_conclusion_follows_the_switch(on, over, rows, mismatch):
+    got = _facts({**REAL, **over}, claim_rows=rows, display_conclusion_on=on)
+    assert got["display_seen"] is mismatch and got["display_mismatch"] is (mismatch and on)
+    assert got["display_class"] == ("mismatch" if mismatch else ("none" if not rows else "consistent"))
+    off = _facts({**REAL, **over}, claim_rows=rows, display_conclusion_on=False)
+    for k in ("state", "lookup_failed", "status_label", "detail", "error_lines", "payment_unverified"):
+        assert got[k] == off[k], k
+
+
+def test_switch_off_a_failed_reading_never_reaches_the_conclusion_or_the_error_lines():
+    """OFF = the 1.6.2 facts: the failed claim / picture read is only measured (claim_read_seen), not said."""
+    err = {"file": "a.png", "why": "đọc trên ảnh lỗi (dịch vụ vision)"}
+    clean = _facts(REAL, display_conclusion_on=False)
+    got = _facts(REAL, display_conclusion_on=False, image_errors=[err],
+                 r_claim=[{"index": 0, "status": "failed", "reason": "model_down"}])
+    assert got["claim_read_seen"] is True and got["claim_read_failed"] is False
+    assert got["error_lines"] == clean["error_lines"] == []
+    assert _fires(RULES, _s08a_fact(got)) == _fires(RULES, _s08a_fact(clean)) == ["config_ok"]
+    on = _facts(REAL, display_conclusion_on=True, image_errors=[err],
+                r_claim=[{"index": 0, "status": "failed", "reason": "model_down"}])
+    assert on["claim_read_failed"] is True and len(on["error_lines"]) == 2
+    assert _fires(RULES, _s08a_fact(on)) == ["lookup_error"]
+
+
+@pytest.mark.parametrize("check_id", ["config_ok", "lookup_error", "payment_error_logged", "promo_not_found"])
+def test_switch_off_the_display_difference_is_only_a_secondary_note(check_id):
+    plain = _note(check_id, display_flag=False)["ticket_note"]
+    seen = _note(check_id, display_flag=False, display_mismatch=False, display_seen=True,
+                 display_detail=CLAIM_LINE, display_has_image=True, evidence_ref="evidence-ref")["ticket_note"]
+    assert seen.startswith(plain.rstrip(".!?")) and seen.endswith(" Ghi chú hiển thị: " + CLAIM_LINE)
+    assert "ảnh bằng chứng" not in seen          # OFF: the evidence picture does not carry the display rows
+    assert "web_display_mismatch" not in seen and "Chuyển đội dự án" not in seen
+    # nothing seen ⇒ byte-equal to the plain note
+    assert _note(check_id, display_flag=False, display_seen=False, display_detail=CLAIM_LINE)["ticket_note"] == plain
+
+
+def test_switch_off_a_picture_value_never_reaches_the_note():
+    """R-6 (#2335) holds with the switch OFF too: the secondary note is the same value-free line."""
+    facts = _facts(REAL, image_rows=[_c("cod", 777000.0, "image")], display_conclusion_on=False)
+    assert facts["display_seen"] is True and facts["display_mismatch"] is False
+    note = _note("config_ok", display_flag=False, display_seen=True, display_detail=facts["display_detail"],
+                 evidence_ref="evidence-ref")["ticket_note"]
+    assert "Ghi chú hiển thị:" in note and "777" not in note and "ảnh bằng chứng" not in note

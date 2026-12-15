@@ -1,6 +1,6 @@
 {
   "_comment": [
-    "#3204 (2026-12-15, FADS-53869; spec ams-inc-02-1-aegis §Design «Đọc ảnh + lời báo»): wf_ams_inc_02_1 1.6.2 → 1.7.0 — Web/App hiển thị khác dữ liệu hệ thống ⇒ kết luận web_display_mismatch (PL ICT2.1, đội dự án). Nguồn: lời Requester trong ticket (s00g cắt hàng «Kết quả mong muốn» → s00h document_field_extract, lược đồ enum + trích dẫn → s00i hậu kiểm tất định theo triệu chứng: nhãn và giá trị cùng mệnh đề, ≤5 token, khoảng giữa không chữ số / nhãn mục tiêu khác; khớp nhãn cụm dài nhất; vn_amount) và ảnh Requester gửi (s00j jira-files → s00k OCR → s00l → s00m document_image_extract → s00n đọc kép số vision = số OCR ngay sau nhãn; ảnh đọc chắc thắng lời báo). s07c thêm cột display_*/claim_read_failed (status_label/detail giữ byte); s08a 13 → 17 luật (web_display_mismatch ×2, lookup_error vì không đọc được lời báo ×2; config_ok ×2 và lookup_error payment_unverified thêm display_mismatch == False); s08d.ticket_note chữ mới (giá trị đọc từ ảnh KHÔNG vào comment, R-6 #2335); s08e guard thêm web_display_mismatch; s08b0/s08b1 + s08c: ảnh bằng chứng mang bảng dòng lệch. CTKM sai / đã thu lệch ⇒ luật khuyến mãi / thanh toán thắng, lệch hiển thị ghi phụ. definition.mcp_server_strategies đủ 7 khoá (thêm jira-files). ams_w4_conclusions 1.5.1 → 1.6.0 (+ hàng INC-02.1/web_display_mismatch/ICT2.1). Epic: mặc định 02.1 (FADS-1868), không thêm hàng. Sửa ở draft + overlay rồi finish; pack đồng bộ tay (xlsx nguồn không có trong repo).",
+    "#3204 (2026-12-15, FADS-53869; spec ams-inc-02-1-aegis §Design «Đọc ảnh + lời báo»): wf_ams_inc_02_1 1.6.2 → 1.7.0 → 1.7.1 (cờ tắt) — Web/App hiển thị khác dữ liệu hệ thống ⇒ kết luận web_display_mismatch (PL ICT2.1, đội dự án). Nguồn: lời Requester trong ticket (s00g cắt hàng «Kết quả mong muốn» → s00h document_field_extract, lược đồ enum + trích dẫn → s00i hậu kiểm tất định theo triệu chứng: nhãn và giá trị cùng mệnh đề, ≤5 token, khoảng giữa không chữ số / nhãn mục tiêu khác; khớp nhãn cụm dài nhất; vn_amount) và ảnh Requester gửi (s00j jira-files → s00k OCR → s00l → s00m document_image_extract → s00n đọc kép số vision = số OCR ngay sau nhãn; ảnh đọc chắc thắng lời báo). s07c thêm cột display_*/claim_read_failed (status_label/detail giữ byte); s08a 13 → 17 luật (web_display_mismatch ×2, lookup_error vì không đọc được lời báo ×2; config_ok ×2 và lookup_error payment_unverified thêm display_mismatch == False); s08d.ticket_note chữ mới (giá trị đọc từ ảnh KHÔNG vào comment, R-6 #2335); s08e guard thêm web_display_mismatch; s08b0/s08b1 + s08c: ảnh bằng chứng mang bảng dòng lệch. CTKM sai / đã thu lệch ⇒ luật khuyến mãi / thanh toán thắng, lệch hiển thị ghi phụ. definition.mcp_server_strategies đủ 7 khoá (thêm jira-files). ams_w4_conclusions 1.5.1 → 1.6.0 (+ hàng INC-02.1/web_display_mismatch/ICT2.1). Epic: mặc định 02.1 (FADS-1868), không thêm hàng. Sửa ở draft + overlay rồi finish; pack đồng bộ tay (xlsx nguồn không có trong repo). #3204 CỜ TẮT MẶC ĐỊNH (chủ 2026-12-15): s07c_facts.inputs.rows[0].display_conclusion_on = false — các bước đọc lời báo / ảnh vẫn chạy (để đo), nhưng kết luận web_display_mismatch và lỗi đọc lời báo / ảnh KHÔNG vào s08a (display_mismatch / claim_read_failed = 0; kết luận như trước #3204), lệch hiển thị chỉ ghi phụ «Ghi chú hiển thị: …» trong ghi chú ticket; kết quả phân loại ở s07c.display_seen / display_class / claim_read_seen. Bật = đổi giá trị này thành true (một MR nhỏ trong pack, tăng phiên bản workflow), không sửa code.",
     "#3190 (2026-12-15, FADS-53867; spec ams-inc-02-2-aegis §2.5, rà P1-2 / P2-8): wf_ams_inc_02_2 1.5.2 → 1.5.4 (1.5.3 chưa phát hành) — s02e_spec_compare: Requester nêu đúng tên một thông số thì chỉ so thông số đó. Khớp theo cụm dài nhất: nhãn ngắn nằm trong một nhãn dài đã khớp ở cùng đoạn chữ thì bỏ («Dung lượng RAM» thắng «Dung Lượng» của ổ cứng; «RAM» trong «Dung lượng RAM» không mở nhóm RAM). Phân giải THEO TỪNG LẦN NHẮC: nhãn khớp đủ (exact_hits) chỉ dập nhóm/lõi CỦA CHÍNH nó (nhóm chứa thông số đó; chữ nằm trong nhãn dài); lần nhắc khác (nhóm khác, đồng nghĩa, lõi đứng độc lập) vẫn hợp vào ⇒ «RAM, ổ cứng» = ram + nhóm Lưu trữ, «RAM và pin» = ram + pin, «Màn hình hiển thị 8GB ở ô RAM» = ram + nhóm Màn hình (chủ chốt 15/12); không có nhãn khớp đủ ⇒ như cũ (lõi nhãn ∪ nhóm). «Phạm vi đối chiếu» ghi «thông số X» hoặc «thông số X và nhóm Y» (kèm «(quy trình mở rộng)» khi có nhóm). «Phạm vi đối chiếu» ghi «thông số X» (bỏ «(quy trình mở rộng)» khi không mở rộng thêm); «Requester báo» không liệt kê nhãn ngắn bị loại. Chỉ INC-02.2 (s02e, s03d); INC-02.1/02.3, UC khác, bảng dùng chung không đổi.",
     "#3188 (2026-12-15, FADS-53869; spec ams-inc-02-1-aegis): wf_ams_inc_02_1 1.6.1 → 1.6.2 — cổng chưa ghi nhận thu tiền không còn là lỗi thanh toán: khối ams_order_oms_reconcile thêm pay_state (isPayment) vào gw_rows, ib_reconcile_state tách mismatch của dòng chưa thu thành uncollected (không phải amount_mismatch), s07c thêm n_uncollected (amount_checked_ok đòi bằng 0; payment_error_found không đổi) ⇒ FADS-53869 ra payment_unverified (luật lookup_error «chưa đối chiếu được số tiền»), chữ «chưa ghi nhận thu tiền» vào unverified_text → ticket_note / reply; luật s08a không đổi trừ lý do luật 7. Bảng, mock, INC-02.2/02.3 và UC khác không đổi.",
     "#3183 (2026-12-15, FADS-53869; spec ams-inc-02-1-aegis AD-30…AD-33): wf_ams_inc_02_1 1.5.3 → 1.6.0 — (1) s00c phân loại link fptshop: link đơn hàng (…/<20–25 chữ số>) hoặc trang giỏ hàng/thanh toán không còn là link sản phẩm (ref_text/link_slug), mã đơn lấy từ ô ref hoặc link đơn, ticket chỉ có mã đơn nay có tra (has_any_input thêm has_order_code); (2) s07a ghim mcp_ict_order_read_get_order_by_order_code 1.1.0 và khối ams_order_oms_reconcile (ib_*, khuôn s01h–s01m của INC-08.1): đối chiếu payments ↔ omsPayments theo paymentCode, dung sai 0; chỉ `mismatch` là lỗi thanh toán, thiếu số / chỉ một phía ⇒ payment_unverified (không coi là 0); (3) s07c: lỗi đọc khuyến mãi không che lỗi thanh toán đã thấy (positive_payment_error); (4) s08a: 13 luật LOẠI TRỪ NHAU (đúng một luật khớp ở mọi tổ hợp, check_id không bao giờ ghép «a; b»), thêm luật lookup_error «chưa đối chiếu được số tiền»; (5) s08d: chữ riêng cho link không phải trang sản phẩm, đơn chưa đối chiếu tiền, tên trạng thái đơn và số tiền hai phía. Bảng ams_w4_conclusions, ams_w4_inc_02_epic_rules, file mock, INC-02.2 và UC khác không đổi.",
@@ -3631,6 +3631,10 @@
               },
               "derivations": [
                 {
+                  "as": "display_flag",
+                  "expr": "bool(col['display_conclusion_on'])"
+                },
+                {
                   "as": "target_sku",
                   "expr": "cell_text(col['sku_in']) or ([cell_text(map_value('code', s, '')) for s in (col['variant_skus'] or []) if s and map_value('isDefaultSku', s, False)] + [cell_text(map_value('code', s, '')) for s in (col['variant_skus'] or []) if s] + [''])[0]"
                 },
@@ -3640,7 +3644,7 @@
                 },
                 {
                   "as": "fails",
-                  "expr": "[[n, r[0], (i or [None])[0]] for n, r, i in [['tra mã SKU sản phẩm trên Web/App FPTShop', col['r_sku'], col['i_sku']], ['đọc trang sản phẩm trên Web/App FPTShop', col['r_variant'], col['i_variant']], ['đọc khuyến mãi hiển thị trên Web/App FPTShop', col['r_web'], col['i_web']], ['đọc cấu hình CTKM trên Portal Promotion', col['r_promo'], col['i_promo']], ['đọc quy tắc CTKM trên Portal Promotion', col['r_rules'], col['i_rules']], ['đọc đơn hàng trên RSA ICT', col['r_order'], col['i_order']], ['đọc giao dịch cổng thanh toán', col['r_pay'], col['i_pay']], ['đọc lời báo trong ticket', col['r_claim'], col['i_claim']]] + [['đọc ảnh bằng chứng trong ticket', [{'status': 'failed', 'reason': cell_text(map_value('why', e, ''))}], [None]] for e in (col['image_errors'] or [])] if r and r[0] and (cell_text(map_value('status', r[0], '')) in ['failed', 'degraded'] or cell_text(map_value('tool_error', (i or [None])[0], '')) != '')]"
+                  "expr": "[[n, r[0], (i or [None])[0]] for n, r, i in [['tra mã SKU sản phẩm trên Web/App FPTShop', col['r_sku'], col['i_sku']], ['đọc trang sản phẩm trên Web/App FPTShop', col['r_variant'], col['i_variant']], ['đọc khuyến mãi hiển thị trên Web/App FPTShop', col['r_web'], col['i_web']], ['đọc cấu hình CTKM trên Portal Promotion', col['r_promo'], col['i_promo']], ['đọc quy tắc CTKM trên Portal Promotion', col['r_rules'], col['i_rules']], ['đọc đơn hàng trên RSA ICT', col['r_order'], col['i_order']], ['đọc giao dịch cổng thanh toán', col['r_pay'], col['i_pay']], ['đọc lời báo trong ticket', (col['r_claim'] if col['display_flag'] else None), col['i_claim']]] + [['đọc ảnh bằng chứng trong ticket', [{'status': 'failed', 'reason': cell_text(map_value('why', e, ''))}], [None]] for e in ((col['image_errors'] or []) if col['display_flag'] else [])] if r and r[0] and (cell_text(map_value('status', r[0], '')) in ['failed', 'degraded'] or cell_text(map_value('tool_error', (i or [None])[0], '')) != '')]"
                 },
                 {
                   "as": "error_lines",
@@ -3871,8 +3875,16 @@
                   "expr": "[{'f': r['f'], 'v': r['v'], 'basis': r['basis'], 'sys': sy, 'verdict': ('unchecked' if (is_null(sy) or is_null(r['v'])) else ('web_wrong' if ((r['v'] not in sy) if r['f'] == 'need' else (r['v'] != sy)) else 'ok'))} for r in (col['shown_rows'] or []) for sy in [map_value(r['f'], col['sys_by'])]]"
                 },
                 {
-                  "as": "display_mismatch",
+                  "as": "display_seen",
                   "expr": "bool(len([r for r in col['display_rows'] if r['verdict'] == 'web_wrong']) > 0)"
+                },
+                {
+                  "as": "display_mismatch",
+                  "expr": "bool(col['display_seen'] and col['display_flag'])"
+                },
+                {
+                  "as": "display_class",
+                  "expr": "'mismatch' if col['display_seen'] else ('none' if len(col['display_rows']) == 0 else ('unchecked' if len([r for r in col['display_rows'] if r['verdict'] == 'unchecked']) > 0 else 'consistent'))"
                 },
                 {
                   "as": "display_lines",
@@ -3888,15 +3900,19 @@
                 },
                 {
                   "as": "display_label",
-                  "expr": "'Màn hình Web/App hiển thị khác dữ liệu hệ thống' if col['display_mismatch'] else ''"
+                  "expr": "'Màn hình Web/App hiển thị khác dữ liệu hệ thống' if col['display_seen'] else ''"
                 },
                 {
                   "as": "display_detail",
-                  "expr": "(join_text(col['display_lines'], ' ') + (' Chưa xác nhận bằng ảnh (ảnh không đọc chắc hoặc không có).' if col['display_claim_only'] else '') ) if col['display_mismatch'] else ''"
+                  "expr": "(join_text(col['display_lines'], ' ') + (' Chưa xác nhận bằng ảnh (ảnh không đọc chắc hoặc không có).' if col['display_claim_only'] else '') ) if col['display_seen'] else ''"
+                },
+                {
+                  "as": "claim_read_seen",
+                  "expr": "bool(col['r_claim'] and col['r_claim'][0] and (cell_text(map_value('status', col['r_claim'][0], '')) == 'failed' or cell_text(map_value('tool_error', (col['i_claim'] or [None])[0], '')) != ''))"
                 },
                 {
                   "as": "claim_read_failed",
-                  "expr": "bool(col['r_claim'] and col['r_claim'][0] and (cell_text(map_value('status', col['r_claim'][0], '')) == 'failed' or cell_text(map_value('tool_error', (col['i_claim'] or [None])[0], '')) != ''))"
+                  "expr": "bool(col['claim_read_seen'] and col['display_flag'])"
                 },
                 {
                   "as": "r_sku",
@@ -4005,6 +4021,10 @@
                 {
                   "as": "i_claim",
                   "expr": "None"
+                },
+                {
+                  "as": "display_conclusion_on",
+                  "expr": "None"
                 }
               ]
             },
@@ -4075,7 +4095,8 @@
                   "image_rows": "${s00n_image_read.rows_derived.0.image_rows?}",
                   "r_claim": "${s00h_claim_extract.report?}",
                   "i_claim": "${s00h_claim_extract.items?}",
-                  "image_errors": "${s00n_image_read.rows_derived.0.image_errors?}"
+                  "image_errors": "${s00n_image_read.rows_derived.0.image_errors?}",
+                  "display_conclusion_on": false
                 }
               ]
             }
@@ -4811,7 +4832,7 @@
                 },
                 {
                   "as": "ticket_note",
-                  "expr": "('Kết quả kiểm tra hiển thị trên Web/App FPTShop: ' + cell_text(col['display_label']) + '. ' + cell_text(col['display_detail']) + (' Chi tiết trong ảnh bằng chứng đính kèm.' if (col['display_has_image'] and cell_text(col['evidence_ref']) != '') else '') + (' Chưa đối chiếu được số tiền thanh toán với cổng thanh toán.' if col['payment_unverified'] else '') + ' Chuyển đội dự án kiểm tra hiển thị.') if col['check_id'] == 'web_display_mismatch' else (('Kết quả kiểm tra hiển thị trên Web/App FPTShop: Chưa đọc được lời báo trong ticket nên chưa kết luận lệch hiển thị. ' + join_text(col['error_lines'] or [], ' ') + ' Cần kiểm tra lại ticket rồi chạy lại.') if (col['check_id'] == 'lookup_error' and col['claim_read_failed'] and not col['lookup_failed'] and not col['payment_unverified']) else ((col['note_base'] + ('' if regex_match(col['note_base'], '[.!?][)\"]?\\s*$') else '.') + ' Chưa đọc được lời báo trong ticket.') if (col['check_id'] == 'lookup_error' and col['claim_read_failed']) else (col['note_base'] + ((('' if regex_match(col['note_base'], '[.!?][)\"]?\\s*$') else '.') + ' Ghi chú hiển thị: ' + cell_text(col['display_detail']) + (' Chi tiết trong ảnh bằng chứng đính kèm.' if (col['display_has_image'] and cell_text(col['evidence_ref']) != '') else '')) if (col['display_mismatch'] and col['check_id'] in ['payment_error_logged', 'promo_not_found', 'promo_not_loaded_on_web', 'promo_condition_mismatch']) else '') + ((('' if regex_match(col['note_base'], '[.!?][)\"]?\\s*$') else '.') + ' Chưa đọc được lời báo trong ticket.') if (col['claim_read_failed'] and col['check_id'] in ['payment_error_logged', 'promo_not_found', 'promo_not_loaded_on_web', 'promo_condition_mismatch'] and not col['display_mismatch']) else ''))))"
+                  "expr": "('Kết quả kiểm tra hiển thị trên Web/App FPTShop: ' + cell_text(col['display_label']) + '. ' + cell_text(col['display_detail']) + (' Chi tiết trong ảnh bằng chứng đính kèm.' if (col['display_has_image'] and cell_text(col['evidence_ref']) != '') else '') + (' Chưa đối chiếu được số tiền thanh toán với cổng thanh toán.' if col['payment_unverified'] else '') + ' Chuyển đội dự án kiểm tra hiển thị.') if col['check_id'] == 'web_display_mismatch' else (('Kết quả kiểm tra hiển thị trên Web/App FPTShop: Chưa đọc được lời báo trong ticket nên chưa kết luận lệch hiển thị. ' + join_text(col['error_lines'] or [], ' ') + ' Cần kiểm tra lại ticket rồi chạy lại.') if (col['check_id'] == 'lookup_error' and col['claim_read_failed'] and not col['lookup_failed'] and not col['payment_unverified']) else ((col['note_base'] + ('' if regex_match(col['note_base'], '[.!?][)\"]?\\s*$') else '.') + ' Chưa đọc được lời báo trong ticket.') if (col['check_id'] == 'lookup_error' and col['claim_read_failed']) else (col['note_base'] + ((('' if regex_match(col['note_base'], '[.!?][)\"]?\\s*$') else '.') + ' Ghi chú hiển thị: ' + cell_text(col['display_detail']) + (' Chi tiết trong ảnh bằng chứng đính kèm.' if (col['display_has_image'] and col['display_flag'] and cell_text(col['evidence_ref']) != '') else '')) if (col['display_seen'] and (col['check_id'] in ['payment_error_logged', 'promo_not_found', 'promo_not_loaded_on_web', 'promo_condition_mismatch'] or (not col['display_flag'] and col['check_id'] in ['config_ok', 'lookup_error']))) else '') + ((('' if regex_match(col['note_base'], '[.!?][)\"]?\\s*$') else '.') + ' Chưa đọc được lời báo trong ticket.') if (col['claim_read_failed'] and col['check_id'] in ['payment_error_logged', 'promo_not_found', 'promo_not_loaded_on_web', 'promo_condition_mismatch'] and not col['display_mismatch']) else ''))))"
                 },
                 {
                   "as": "cause_note",
@@ -4888,6 +4909,14 @@
                 {
                   "as": "epic_rules",
                   "expr": "None"
+                },
+                {
+                  "as": "display_seen",
+                  "expr": "None"
+                },
+                {
+                  "as": "display_flag",
+                  "expr": "None"
                 }
               ]
             },
@@ -4925,6 +4954,8 @@
                   "display_label": "${s07c_facts.rows_derived.0.display_label}",
                   "display_detail": "${s07c_facts.rows_derived.0.display_detail}",
                   "display_mismatch": "${s07c_facts.rows_derived.0.display_mismatch}",
+                  "display_seen": "${s07c_facts.rows_derived.0.display_seen}",
+                  "display_flag": "${s07c_facts.rows_derived.0.display_flag}",
                   "display_has_image": "${s07c_facts.rows_derived.0.display_has_image}",
                   "claim_read_failed": "${s07c_facts.rows_derived.0.claim_read_failed}",
                   "lookup_failed": "${s07c_facts.rows_derived.0.lookup_failed}"
@@ -5073,7 +5104,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.7.0"
+      "version": "1.7.1"
     },
     {
       "data_classes": [

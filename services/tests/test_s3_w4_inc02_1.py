@@ -30,8 +30,21 @@ def _lines(name: str) -> list[dict]:
     return [json.loads(x) for x in (GOLDEN / name).read_text(encoding="utf-8").splitlines() if x]
 
 
+ON_GOLDEN = GOLDEN.parent / "workflow_golden_switch_on" / f"{WF}_display.jsonl"  # #3204 switch ON
+SWITCH = "display_conclusion_on"
+
+
 def _cases() -> dict[str, dict]:
     return {c["id"]: c for c in _lines(f"{WF}.jsonl")[1:]}
+
+
+def _on_cases() -> dict[str, dict]:
+    return {c["id"]: c for c in (json.loads(x) for x in ON_GOLDEN.read_text("utf-8").splitlines() if x)
+            if "golden_config" not in c}
+
+
+def _switch_on(steps: dict[str, dict]) -> None:
+    steps["s07c_facts"]["inputs"]["rows"][0][SWITCH] = True
 
 
 def _wf(pack: dict) -> dict:
@@ -55,7 +68,7 @@ def _run_golden(tmp_path, mutate=None):
 
 def test_version_and_status():
     wf = _wf(load_pack(PACK_ID))
-    assert wf["version"] == "1.7.0"  # #3204 đọc ảnh + lời báo ⇒ web_display_mismatch; 1.6.2 #3188 chưa thu tiền ≠ lỗi thanh toán; 1.6.1 #3183 link đơn + đối chiếu số tiền; 1.5.3 #3043 greeting; #3037; #3024 Epic; #2999 PL ICT2.1; T-9 (#2321): published; 1.2.1 AD-25; 1.2.0 draft 4 Monitor identity + one hand-off per conclusion
+    assert wf["version"] == "1.7.1"  # #3204 đọc ảnh + lời báo ⇒ web_display_mismatch; 1.6.2 #3188 chưa thu tiền ≠ lỗi thanh toán; 1.6.1 #3183 link đơn + đối chiếu số tiền; 1.5.3 #3043 greeting; #3037; #3024 Epic; #2999 PL ICT2.1; T-9 (#2321): published; 1.2.1 AD-25; 1.2.0 draft 4 Monitor identity + one hand-off per conclusion
     assert wf["status"] == "published"  # AD-5 (draft 6): published after the live read of getProductPromotions
 
 
@@ -65,10 +78,12 @@ def test_the_golden_covers_every_ticket_conclusion_with_one_hand_off_and_zero_wr
     config = _lines(f"{WF}.jsonl")[0]["golden_config"]
     assert config["workflow_id"] == f"{WF}.{TENANT}" and config["synthetic"] is True
     cases = _cases()
-    assert len(cases) == 44  # 33 + the 11 inc021_display_* cases of #3204
+    assert len(cases) == 44  # 33 + the 11 inc021_display_* cases of #3204 (shipped = switch OFF)
     seen = {c["expect"]["decisions"][CID] for c in cases.values()}
-    assert seen == W102 | W104 | NO_HANDOFF
-    for cid, case in cases.items():
+    assert seen == (W102 - {"web_display_mismatch"}) | W104 | NO_HANDOFF  # OFF: never the new conclusion
+    on = _on_cases()
+    assert len(on) == 11 and {c["expect"]["decisions"][CID] for c in on.values()} >= {"web_display_mismatch"}
+    for cid, case in {**cases, **on}.items():
         d = case["expect"]["decisions"]
         assert d["writes"] == 0 and d["writes_before_approval"] == 0, cid
         to_w102 = d.get("outputs.s08e_handoff.target_workflow") == "wf_ams_w1_02"
@@ -87,6 +102,25 @@ def test_the_golden_covers_every_ticket_conclusion_with_one_hand_off_and_zero_wr
             assert d["run.status"] == "degraded", cid
         if d[CID] in {"need_media", "need_input", "input_unresolved", "config_ok"}:
             assert d["run.status"] == "succeeded", cid  # asking the requester is not degraded
+
+
+def test_the_display_switch_ships_off_and_the_golden_holds_in_both_states(tmp_path):
+    """#3204 (owner 2026-12-15): OFF = the shipped pack passes ``wf_ams_inc_02_1.jsonl`` (the old conclusions, the display
+    difference only a secondary note); ON passes the display golden (web_display_mismatch)."""
+    assert _steps(load_pack(PACK_ID))["s07c_facts"]["inputs"]["rows"][0][SWITCH] is False
+    code, failed, _ = _run_golden(tmp_path / "off")
+    assert code == 0 and not failed
+    pack = copy.deepcopy(load_pack(PACK_ID))
+    _switch_on(_steps(pack))
+    with inc021_doubles() as kw:
+        code, scores, _ = run_golden(ON_GOLDEN, tmp_path / "on", compile_workflows(pack, TENANT),
+                                     tenant=TENANT, **kw)
+    assert code == 0, [c["id"] for c in scores["cases"] if not c["strict"]]
+    # red when the switch is left OFF: the display golden (ON expectations) goes red on all 11 display cases (the switch is in the expectations)
+    with inc021_doubles() as kw:
+        code, scores, _ = run_golden(ON_GOLDEN, tmp_path / "on-but-off", compile_workflows(load_pack(PACK_ID), TENANT),
+                                     tenant=TENANT, **kw)
+    assert code == 1 and len([c for c in scores["cases"] if not c["strict"]]) == 11
 
 
 def test_every_run_reads_as_the_monitor_or_reads_nothing():

@@ -289,7 +289,7 @@ def _reply(check_id, **over):
            "evidence_ref": "", "project_key": "FADS", "pl_in": "", "conclusions_cfg": [],
            "summary": "", "description": "", "epic_rules": [], "reporter": "NV",
            "reporter_name": "nv.mau01", "payment_unverified": False, "unverified_text": "",
-           "link_kind": "", "other_read_failed": False, "display_label": "", "display_detail": "", "display_mismatch": False, "display_has_image": False, "claim_read_failed": False, "lookup_failed": False}
+           "link_kind": "", "other_read_failed": False, "display_label": "", "display_detail": "", "display_mismatch": False, "display_has_image": False, "display_seen": False, "display_flag": False, "claim_read_failed": False, "lookup_failed": False}
     return _derive("s08d_ticket_note", {**row, **over}, _steps()["s08d_ticket_note"]["params"])
 
 

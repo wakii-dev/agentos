@@ -148,13 +148,27 @@ def test_the_w1_01_hand_off_names_feed_the_gate_and_the_text_is_read_when_nothin
     assert long["text_too_long"] and long["sku"] == ""  # an oversized ticket is not scanned
 
 
+ON_GOLDEN = GOLDEN.parent.parent / "workflow_golden_switch_on" / f"{WF}_display.jsonl"
+
+
 def _golden_runs(tmp_path):
+    """Every case of the shipped golden (display switch OFF), then the display golden on the pack with the
+    switch ON (#3204, owner 2026-12-15) — the cases that conclude web_display_mismatch."""
+    import copy
+
+    on = copy.deepcopy(load_pack(PACK_ID))
+    _steps(on)["s07c_facts"]["inputs"]["rows"][0]["display_conclusion_on"] = True
+    for golden, pack, out in ((GOLDEN, load_pack(PACK_ID), tmp_path / "off"), (ON_GOLDEN, on, tmp_path / "on")):
+        yield from _golden_runs_of(golden, pack, out)
+
+
+def _golden_runs_of(golden, pack, out):
     with inc021_doubles() as kw:  # #3204: the claim extract + the checkout pictures
-        code, _scores, engine = run_golden(GOLDEN, tmp_path, compile_workflows(load_pack(PACK_ID),
-                                                                              "fptshop"), tenant="fptshop", **kw)
+        code, _scores, engine = run_golden(golden, out, compile_workflows(pack, "fptshop"),
+                                           tenant="fptshop", **kw)
     assert code == 0
     cases = {json.loads(x)["trigger"]["inputs"]["issue_key"]: json.loads(x)
-             for x in GOLDEN.read_text("utf-8").splitlines()[1:]}
+             for x in golden.read_text("utf-8").splitlines()[1:]}
     for state in engine._state.values():
         if state["compiled"].canonical.split(".")[0] != WF:
             continue
@@ -405,7 +419,7 @@ def test_the_w1_04_sentences_greet_only_the_requester(check_id):
                                        "epic_rules": [], "reporter": "Nhân viên Mẫu 01",
                                        "reporter_name": "nv.mau01", "payment_unverified": False, "other_read_failed": False,
                                        "unverified_text": "", "link_kind": "",
-                                       "display_label": "", "display_detail": "", "display_mismatch": False, "display_has_image": False, "claim_read_failed": False, "lookup_failed": False})
+                                       "display_label": "", "display_detail": "", "display_mismatch": False, "display_has_image": False, "display_seen": False, "display_flag": False, "claim_read_failed": False, "lookup_failed": False})
     assert got["reply_greeting"] == (GREET.format("nv.mau01") if check_id in REQUESTER else "")
     assert got["reply_result"] and got["reply_cause"] and got["reply_action"]
     text = " ".join(str(got[k]) for k in ("reply_result", "reply_cause", "reply_action"))
@@ -429,7 +443,7 @@ def test_the_greeting_tags_the_ticket_creator_or_stays_generic(reporter_name, re
                                        "epic_rules": [], "reporter": reporter,
                                        "reporter_name": reporter_name, "payment_unverified": False, "other_read_failed": False,
                                        "unverified_text": "", "link_kind": "",
-                                       "display_label": "", "display_detail": "", "display_mismatch": False, "display_has_image": False, "claim_read_failed": False, "lookup_failed": False})
+                                       "display_label": "", "display_detail": "", "display_mismatch": False, "display_has_image": False, "display_seen": False, "display_flag": False, "claim_read_failed": False, "lookup_failed": False})
     assert got["reply_greeting"] == greeting
     assert got["reporter"] is None and got["reporter_name"] is None
 
