@@ -22,7 +22,8 @@
     "wf_ams_sr_23_2 1.5.2 #2972 (be-tests main 72608): since #2812 the order line of a refused / failed order read lost its reason («chưa đọc được thông tin đơn nên chưa kiểm được khuyến mãi») while the CTKM branch still names it; s03d now reads s01b_order_facts.read_reason (the short label of ams_tool_error_labels, never the raw error nor a system name): «Đơn X: chưa đọc được thông tin đơn (<lý do>) nên chưa kiểm được khuyến mãi.» An empty answer (no error) keeps the old sentence.",
     "wf_ams_sr_23_2 1.6.0 #3025 (AMS chị QuyenLT26 10/12, FADS-53514, spec R-12 / AD-23): ticket thiếu thông tin (missing_info / info_incomplete) ⇒ s03d issue_type_to = 'Support Request' và, khi có mục thiếu, handoff_reply_only + handoff_reply_text «Nhờ [~reporter] cung cấp thêm thông tin: … cho yêu cầu này trước khi thực hiện trên hệ thống.» (mẫu Bước 8 của AMS); s03e truyền issue_type_to / reply_only / reply_text cho WF-W1-02 (đầu vào có sẵn từ INC-21.1 / SR-22.1). Kết luận khác không đổi. R-12d: đơn không tồn tại (lần đọc đơn trả mã OMS OMSAPI:00602, s01b.order_absent; 403 khác giữ order_not_found cũ, không hỏi requester) ⇒ «Dear [~reporter] check thấy đơn hàng X không tồn tại, nhờ anh/ chị check lại giúp em», Support Request. R-12e: mã đơn ở tiêu đề ≠ mô tả (s00b.order_mismatch) ⇒ code = '' (missing_info, không tra RSA) và «Dear [~reporter] Thông tin mã đơn hàng chưa khớp ở Tiêu đề (…) và Description (…), nhờ anh/ chị kiểm tra lại» (mẫu SR-22.1 #2845).",
     "wf_ams_sr_23_2 1.7.0 R-14 / R-15 (AMS chị QuyenLT26 14/12, FADS-53865 / FADS-53875, spec AD-25): kết luận Bước 5 ⇒ issue_type_to = Support Request + epic FADS-21589 (ams_w2_conclusions, s03e epic) + comment theo mẫu AMS «Dear {assignee}, Reporter cần kiểm tra thông tin như sau:» (mã đơn, thời gian / user thao tác / mong muốn nếu ticket có dòng nhãn, CTKM cần kiểm tra, CTKM có trên đơn) qua đầu vào team_comment có sẵn của W1-02; thiếu thông tin ⇒ «Dear [~reporter], nhờ anh/ chị cung cấp thêm thông tin … và bổ sung đầy đủ lên Description giúp em».",
-    "wf_ams_sr_23_2 1.8.0 R-13 (#3171, AMS chị QuyenLT26 14/12, FADS-53851, spec AD-24): ảnh kết quả gọn — 6 dòng đơn (mã, trạng thái nguyên văn RSA, tạo lúc, hoàn tất = giờ xác nhận thu tiền, user tạo, user hoàn tất = user xác nhận thu tiền) và 7 dòng mỗi mã cơ cấu (thời gian hiệu lực, kênh, đối tượng áp dụng, điều kiện đầu vào, loại trừ thuộc tính, điều kiện đầu ra, cơ cấu loại trừ chỉ so các mã có trên đơn); tên thay mã qua aegis getPromotionTargetsByCode / getPromotionFieldConfigures (aegis !549), lỗi / chưa mở ⇒ ghi nguyên mã. Dòng điều kiện cũ (cond_rows) vẫn tính kết luận — kết luận và comment không đổi."
+    "wf_ams_sr_23_2 1.8.0 R-13 (#3171, AMS chị QuyenLT26 14/12, FADS-53851, spec AD-24): ảnh kết quả gọn — 6 dòng đơn (mã, trạng thái nguyên văn RSA, tạo lúc, hoàn tất = giờ xác nhận thu tiền, user tạo, user hoàn tất = user xác nhận thu tiền) và 7 dòng mỗi mã cơ cấu (thời gian hiệu lực, kênh, đối tượng áp dụng, điều kiện đầu vào, loại trừ thuộc tính, điều kiện đầu ra, cơ cấu loại trừ chỉ so các mã có trên đơn); tên thay mã qua aegis getPromotionTargetsByCode / getPromotionFieldConfigures (aegis !549), lỗi / chưa mở ⇒ ghi nguyên mã. Dòng điều kiện cũ (cond_rows) vẫn tính kết luận — kết luận và comment không đổi.",
+    "wf_ams_sr_23_2 1.8.1 #3184 (retest FADS-53891 14/12, anh AnhHH30: «làm giống mẫu»): comment hỏi thiếu thông tin đúng mẫu AMS FADS-53875 — bỏ «(ticket có nhắc nhưng chưa đọc được mã)» sau «mã / tên cơ cấu khuyến mãi» (R-15a)."
   ],
   "workflow": {
     "data_classes": [
@@ -751,7 +752,7 @@
               },
               {
                 "as": "missing",
-                "expr": "([col['ticket_unread_text']] if col['ticket_unread'] == 1 else []) + [cell_text(map_value('label', r)) + (' (ticket có nhắc nhưng chưa đọc được mã)' if cell_text(map_value('field', r)) == 'promo_code' and col['code_label'] == 1 else '') for i, r in enumerate(col['req_rules'] or []) if (col['req_present'] or [])[i] == 0]"
+                "expr": "([col['ticket_unread_text']] if col['ticket_unread'] == 1 else []) + [cell_text(map_value('label', r)) for i, r in enumerate(col['req_rules'] or []) if (col['req_present'] or [])[i] == 0]"
               },
               {
                 "as": "complete",
@@ -2493,7 +2494,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.8.0"
+    "version": "1.8.1"
   },
   "external_tables": [
     "ams_required_fields"
