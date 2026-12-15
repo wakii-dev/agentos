@@ -205,7 +205,8 @@ def test_no_other_picture_download_is_left_on_1_0_0():
                 if (s.get("skill_ref") or {}).get("skill_id") == SKILL and s.get("for_each"):
                     found.add((path.name, wf["id"], s["id"]))
     assert found == ({(p, w, s) for p, w, s, _ in IMAGE_FETCHES + W7_IMAGE_FETCHES}
-                     | set(SHEET_FETCHES) | {(W4, "wf_ams_inc_02_1", "s00j_get_attachment")})  # #3204: 1.2.0 (degrade)
+                     | set(SHEET_FETCHES) | {(W4, "wf_ams_inc_02_1", "s00j_get_attachment"),  # #3204: 1.2.0 (degrade)
+                                           (W4, "wf_ams_inc_02_2", "s01e2_web_get_attachment")})  # #3227: 1.2.0 (degrade)
     text = _step(load_pack_file(W1), "wf_ams_w1_01", "s01c_jira_get_attachment")
     assert text["skill_ref"]["version"] == "1.0.0" and set(text["params"]) == {"attachment_id"}
 
