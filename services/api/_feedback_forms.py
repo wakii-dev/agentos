@@ -5,46 +5,29 @@ through the ONE bounded reader (``_upload_read.read_bounded``) with the budget
 that is LEFT of :data:`MAX_TOTAL_BYTES`, so the API pod never holds more than
 the cap + 1 byte. Names are reduced to ``Path(name).name`` (``''`` / ``..`` /
 dot-prefixed refused). Type and magic-byte checks live in the runtime
-(``feedback.attachments.classify``), shared by create and reply.
+(``feedback.attachments.classify``), shared by create and reply. The reading itself is
+the generic ``object_attachments`` area reader (spec work-intake S0 / AD-1).
 """
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
-from fastapi import HTTPException, UploadFile
+from fastapi import UploadFile
 
 from services.runtime.feedback import (
-    MAX_CONTEXT_BYTES, MAX_FILES, MAX_TOTAL_BYTES, FeedbackTooLarge,
-    FeedbackValidationError, utf8_bytes,
+    MAX_CONTEXT_BYTES, MAX_FILES, MAX_TOTAL_BYTES, FeedbackValidationError, utf8_bytes,
 )
-from services.runtime.feedback.attachments import IncomingFile, safe_file_name
+from services.runtime.feedback.attachments import AREA, IncomingFile
 
 from ._upload_read import read_bounded
 
 
 async def read_files(files: list[UploadFile] | None) -> list[IncomingFile]:
-    """The uploaded parts as :class:`IncomingFile` — count, name and size checked."""
-    parts = [f for f in (files or []) if f is not None and (f.filename or f.size)]
-    if len(parts) > MAX_FILES:
-        raise FeedbackValidationError(f"tối đa {MAX_FILES} tệp mỗi lần gửi")
-    out: list[IncomingFile] = []
-    used = 0
-    for part in parts:
-        name = safe_file_name(Path(part.filename or "").name)
-        try:
-            content = await read_bounded(part, MAX_TOTAL_BYTES - used)
-        except HTTPException as exc:
-            if exc.status_code != 413:
-                raise
-            # Alone over the cap ⇒ FILE_TOO_LARGE; together over it ⇒ FEEDBACK_TOO_LARGE.
-            code = "FILE_TOO_LARGE" if used == 0 else "FEEDBACK_TOO_LARGE"
-            raise FeedbackTooLarge(
-                f"tổng dung lượng tệp vượt {MAX_TOTAL_BYTES // (1024 * 1024)} MB",
-                code=code) from exc
-        used += len(content)
-        out.append(IncomingFile(name=name, declared_type=part.content_type, content=content))
-    return out
+    """The uploaded parts as :class:`IncomingFile` — count, name and size checked
+    (``object_attachments.files.AttachmentArea.read_parts``). Alone over the cap ⇒
+    ``FILE_TOO_LARGE``; together over it ⇒ ``FEEDBACK_TOO_LARGE``."""
+    return await AREA.read_parts(files, read=read_bounded, max_files=MAX_FILES,
+                                 max_total=MAX_TOTAL_BYTES)
 
 
 def parse_context(raw: str | None) -> dict:
