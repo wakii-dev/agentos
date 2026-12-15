@@ -481,7 +481,9 @@
     "tenant": { "vi": "Pháp nhân", "en": "Legal entity", "v2": "tenant" },
     "catalog": { "vi": "Thư viện kỹ năng", "en": "Skill catalog", "v2": "—" },
     "issue": { "vi": "Báo sai", "en": "Issue", "v2": "—" },
-    "delegation_level": { "vi": "Cấp uỷ quyền", "en": "Delegation level", "v2": "delegation level" }
+    "delegation_level": { "vi": "Cấp uỷ quyền", "en": "Delegation level", "v2": "delegation level" },
+    "six_clear": { "vi": "6 RÕ", "en": "6 CLEAR", "v2": "—" },
+    "oshin_so": { "vi": "Oshin số", "en": "Oshin số", "v2": "—" }
   },
   "copy_jargon": {
     "why": "R-1: 0 chuỗi hiển thị (vi + en) chứa jargon kỹ thuật. Gate: scripts/lint-copy-jargon.mjs.",

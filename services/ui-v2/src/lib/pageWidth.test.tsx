@@ -17,6 +17,15 @@ describe("pageWidthTier — bậc độ rộng theo route ở MỘT nơi (#1680)
     ]) expect(pageWidthTier(path), path).toBe("wide");
   });
 
+  it("luồng kể việc Đăng ký Oshin số ⇒ bleed (spec work-intake AD-13); màn Portal của nó giữ standard", () => {
+    for (const path of ["/work-intake", "/work-intake/new", "/work-intake/wi-1/story", "/work-intake/wi-1/questions", "/work-intake/wi-1/six-clear"]) {
+      expect(pageWidthTier(path), path).toBe("bleed");
+    }
+    for (const path of ["/work-intake/mine", "/work-intake/wi-1", "/work-intake/manage", "/work-intake/manage/wi-1"]) {
+      expect(pageWidthTier(path), path).toBe("standard");
+    }
+  });
+
   it("trang chưa khai ⇒ standard, y như max-w-6xl cũ (không phá trang đang ổn)", () => {
     for (const path of [
       "/overview", "/workflows", "/workflows/wf-1", "/workflows/wf-1/detail", "/runs/r-1", "/settings",
@@ -27,7 +36,7 @@ describe("pageWidthTier — bậc độ rộng theo route ở MỘT nơi (#1680)
   });
 
   it("lớp độ rộng là token ngữ nghĩa, không phải max-w thô", () => {
-    expect(PAGE_WIDTH_CLASS).toEqual({ standard: "max-w-page", wide: "max-w-page-wide" });
+    expect(PAGE_WIDTH_CLASS).toEqual({ standard: "max-w-page", wide: "max-w-page-wide", bleed: "max-w-none" });
   });
 });
 

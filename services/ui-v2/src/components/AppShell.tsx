@@ -3,8 +3,8 @@ import { type ReactNode } from "react";
 import { LogOut } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/format";
-import { activeNavPath, NAV_ITEMS } from "@/lib/nav";
-import { PAGE_WIDTH_CLASS, pageWidthTier } from "@/lib/pageWidth";
+import { activeNavPath, capabilityAllowed, NAV_ITEMS, type CapabilityGate } from "@/lib/nav";
+import { PAGE_GUTTER_CLASS, PAGE_WIDTH_CLASS, pageWidthTier } from "@/lib/pageWidth";
 import { SIDEBAR_COLLAPSED_CLASS, SIDEBAR_COLLAPSED_KEY, SIDEBAR_EXPANDED_CLASS } from "@/lib/shellLayout";
 import { useCapabilitySet } from "@/lib/useCapability";
 import { useStoredFlag } from "@/lib/useStoredFlag";
@@ -30,13 +30,14 @@ const MSG = defineMessages({
  * — `/admin/rbac`… không có mục sidebar riêng) đòi đúng permission đó. Một nguồn
  * cho cả "ẩn mục nav" lẫn "chặn vào thẳng URL", không danh sách route thứ hai.
  * Khớp tiền tố DÀI NHẤT (cùng luật `activeNavPath`) để `/workforce/:id` kế thừa
- * `workers.read` của `/workforce`.
+ * `workers.read` của `/workforce`. Cổng có thể là "một trong" nhiều quyền (AD-28); nav và route cùng
+ * kiểm bằng `capabilityAllowed`.
  */
-const ROUTE_GATES: ReadonlyArray<{ to: string; capability: string }> = [...NAV_ITEMS, ...ADMIN_SECTIONS]
+const ROUTE_GATES: ReadonlyArray<{ to: string; capability: CapabilityGate }> = [...NAV_ITEMS, ...ADMIN_SECTIONS]
   .flatMap(({ to, capability }) => (capability ? [{ to, capability }] : []));
 
-function requiredCapability(pathname: string): string | null {
-  let best: { to: string; capability: string } | null = null;
+function requiredCapability(pathname: string): CapabilityGate | null {
+  let best: { to: string; capability: CapabilityGate } | null = null;
   for (const gate of ROUTE_GATES) {
     if (pathname !== gate.to && !pathname.startsWith(`${gate.to}/`)) continue;
     if (best === null || gate.to.length > best.to.length) best = gate;
@@ -52,7 +53,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // chưa biết — xem useCapabilitySet). Chỉ dùng cho hiển thị, không phải lớp bảo vệ:
   // quyết định truy cập vẫn ở backend (`require_permission`).
   const { can, resolved, loading } = useCapabilitySet();
-  const items = NAV_ITEMS.filter((item) => !item.capability || can(item.capability));
+  const items = NAV_ITEMS.filter((item) => capabilityAllowed(item.capability, can));
   const activeTo = activeNavPath(pathname, items);
   const widthTier = pageWidthTier(pathname);
   // Chuông thông báo: MỘT bản mỗi tab — thanh trên <main> (desktop) hoặc hàng logo (mobile).
@@ -67,8 +68,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     ? children
     : loading
       ? <Spinner />
-      : resolved && !can(gate)
-        ? <NoPermission capability={gate} />
+      : resolved && !capabilityAllowed(gate, can)
+        ? <NoPermission capability={typeof gate === "string" ? gate : gate.join(" | ")} />
         : children;
 
   const onLogout = () => {
@@ -123,7 +124,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             onLogout={onLogout}
           />
         )}
-        <main className={cn("min-w-0 flex-1 scrollbar-ui overflow-y-auto px-4 pt-7 sm:px-7 lg:px-10 lg:pt-9", FAB_CLEARANCE_CLASS)}>
+        <main className={cn("min-w-0 flex-1 scrollbar-ui overflow-y-auto", PAGE_GUTTER_CLASS[widthTier], FAB_CLEARANCE_CLASS)}>
           <div className={cn("mx-auto", PAGE_WIDTH_CLASS[widthTier])} data-width-tier={widthTier}>{content}</div>
         </main>
       </div>

@@ -23,7 +23,7 @@ describe("thứ tự NAV_ITEMS (R-10, kb-faq-admin-restore)", () => {
 
   it("các mục còn lại giữ nguyên thứ tự tương đối, danh sách vẫn phẳng", () => {
     expect(order.filter((to) => to !== "/kb-admin")).toEqual([
-      "/overview", "/kb-chat", "/workflows", "/workflows/new", "/sessions", "/my-connections", "/runs", "/approvals",
+      "/overview", "/kb-chat", "/workflows", "/work-intake", "/work-intake/mine", "/work-intake/manage", "/workflows/new", "/sessions", "/my-connections", "/runs", "/approvals",
       "/tasks", "/workforce", "/department-staff", "/devices", "/templates", "/insights", "/living-enterprise/", "/audit", "/content-safety",
       "/skill-type-proposals", "/admin/users", "/settings",
     ]);

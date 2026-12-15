@@ -9,6 +9,7 @@
 import { defineMessages } from "@/lib/i18n";
 import type { CatalogSeverity } from "@/lib/auditEventCatalog";
 import { TICKET_EVENT_META } from "@/lib/auditEventCatalogTicket";
+import { WORK_INTAKE_EVENT_META } from "@/lib/auditEventCatalogWorkIntake";
 
 const M = defineMessages({
   approvalSelfDecided: { id: "admin.audit.event.approval-self-decided", defaultMessage: "Người khởi tự quyết phiếu của mình", description: "Nhãn loại sự kiện nhật ký `approval.self_decided`" },
@@ -109,5 +110,5 @@ const EXTRA_OWN_META = {
   "workflow.text_edited": { label: M.workflowTextEdited, severity: "ok" },
 } satisfies Record<string, { label: (typeof M)[keyof typeof M]; severity: CatalogSeverity }>;
 
-// #2352: the ticket labels are typed by their own messages, so they merge after the check.
-export const EXTRA_EVENT_META = { ...EXTRA_OWN_META, ...TICKET_EVENT_META };
+// #2352: the ticket (and D32 work-intake) labels are typed by their own messages, so they merge after the check.
+export const EXTRA_EVENT_META = { ...EXTRA_OWN_META, ...TICKET_EVENT_META, ...WORK_INTAKE_EVENT_META };

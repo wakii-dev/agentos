@@ -118,6 +118,7 @@
 .wi-btn:hover { border-color: var(--color-paper-muted); }
 .wi-btn.wi-pri { background: var(--color-paper-accent); border-color: var(--color-paper-accent); color: var(--color-paper-accent-ink); }
 .wi-btn.wi-pri:disabled { opacity: .45; cursor: not-allowed; }
+.wi-chip:disabled { opacity: .45; cursor: not-allowed; }
 .wi-btn.wi-sm { min-height: 44px; padding: 4px 14px; font-weight: 400; }
 .wi-video { display: flex; gap: 14px; align-items: center; border: 1px solid var(--color-paper-line); border-radius: var(--radius-paper-md); background: var(--color-paper-card); padding: 12px 16px; margin-bottom: 30px; }
 .wi-video i { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--color-paper-accent); }
@@ -249,7 +250,10 @@
 :where(.wi-flow) .react-flow__pane { z-index: 1; cursor: default; }
 :where(.wi-flow) .react-flow__viewport { transform-origin: 0 0; z-index: 2; pointer-events: none; }
 :where(.wi-flow) .react-flow__renderer { z-index: 4; }
-:where(.wi-flow) .react-flow .react-flow__edges { pointer-events: none; overflow: visible; }
+:where(.wi-flow) .react-flow .react-flow__edges { position: absolute; pointer-events: none; overflow: visible; }
+/* @xyflow/react 13 vẽ mỗi cạnh (và khung marker) trong một <svg> riêng bên trong .react-flow__edges (reactflow 11
+   của prototype vẽ chung một svg): thiếu luật này các svg nằm theo dòng chảy 300×150, cạnh bị đẩy ra ngoài khung. */
+:where(.wi-flow) .react-flow .react-flow__edges svg { position: absolute; overflow: visible; pointer-events: none; }
 :where(.wi-flow) .react-flow__edge-path { stroke: var(--color-paper-muted); stroke-width: 1.4; fill: none; }
 :where(.wi-flow) .react-flow__edge.ok .react-flow__edge-path { stroke: var(--color-paper-ok); stroke-width: 1.8; }
 :where(.wi-flow) .react-flow__edge.animated path { stroke-dasharray: 5; animation: wi-dashdraw .6s linear infinite; }
@@ -318,7 +322,9 @@
   .wi-st + .wi-st::before { display: none; }
   .wi-steps5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wi-two2 { grid-template-columns: minmax(0, 1fr); }
-  .wi-main { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  /* .wi-ask .wi-main (0,2,0) phải có mặt ở đây, nếu không cột phải 360px của bước 2 thắng luật một cột và bị cắt ở
+     390px (prototype tràn ngang 412px — lỗi prototype; review-s2fe F-7, lệch "390: cột phải xuống dưới thẻ"). */
+  .wi-main, .wi-ask .wi-main { grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .wi-rail { position: static; }
 }
 @container wi (max-width: 600px) {
