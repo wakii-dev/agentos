@@ -4,10 +4,13 @@ item, or when a group and a per-item acting person can be combined."""
 from __future__ import annotations
 
 import asyncio
+import json
+from pathlib import Path
 
 import pytest
 
 from services.runtime import step_for_each as fe
+from services.runtime.for_each_batch import MAX_BATCH
 from services.runtime.workflow_resolve import _resolve
 
 CAP = 500
@@ -67,3 +70,38 @@ def test_a_loop_without_the_key_still_runs_per_item():
     step = _step()
     del step["for_each"]["batch"]
     assert fe.resolve_items(step, _files(3), _resolve) == ["00000", "00001", "00002"]
+
+
+@pytest.mark.parametrize("ref,ok", [
+    ("${s_read.people}", True), ("${s_read.people.*.code}", True), ("${s_read.items}", True),
+    ("${s_read.other}", False)])
+def test_a_later_step_may_read_what_was_gathered(ref, ok):
+    """HR-17, 2026-12-16: the install check refused every ``gather`` name as "not an output"."""
+    from services.runtime.workforce_seed import data_flow
+
+    join = {"id": "s_join", "type": "activity", "depends_on": ["s_read"],
+            "inputs": {"reference": ref},
+            "config": {"skill_spec": {"skill_id": "join", "inputs": [
+                {"name": "reference", "type": "table", "source": "skill", "required": True}]}}}
+    read = {**_step(), "id": "s_read"}
+    problems = data_flow.check_workflow([{"name": "files", "type": "array"}], [read, join])
+    assert [p for p in problems if "'reference'" in p] == [] if ok else \
+        any("'other' is not an output" in p for p in problems)
+
+
+def test_nobody_found_is_an_empty_list_not_a_missing_one():
+    async def tool(child, scope):
+        return {"output": {"people": []}}, None
+
+    out, _ = asyncio.run(fe.run_items(_step(), _files(3), _resolve, tool))
+
+    assert out["people"] == [] and out["failed"] == 0
+
+
+def test_the_pack_contract_knows_every_key_the_loop_takes():
+    """A key the engine accepts but the schema does not is refused by the pack lint only."""
+    schema = json.loads((Path(__file__).parents[2] / "contracts/schemas/worker-pack.schema.json")
+                        .read_text(encoding="utf-8"))["$defs"]["WorkerPackForEach"]
+    assert set(schema["properties"]) == fe.CONFIG_KEYS
+    assert schema["properties"]["batch"]["maximum"] == MAX_BATCH
+    assert tuple(schema["properties"]["actor_fallback"]["enum"]) == tuple(fe.ACTOR_FALLBACKS)

@@ -12,7 +12,8 @@
 | `POST /devices/jobs/{id}/folder` | `{device_id, root}`: cấp thư mục vừa chọn và cho việc chạy |
 | Bước `edge_dispatch` `kind=file_list` | vào `{done_dir}`; ra `{job_id, device_id, grant_id, count, files[{name, bytes, modified_at}], done_dir, …}` |
 | Bước `folder_transfer` | vào `folder_job` (`${<bước đọc>.job_id}`), `files`, `skipped`, `skipped_label`, `to_fix`, `server`, `tool`, `destination` (bắt buộc), `arguments`, `argument_fields`, `url_field`, `headers_field`, `max_bytes`, `rate_per_minute`, `timeout_s`; ra `{count, done, skipped, to_fix, failed, rows[]}` |
-| `for_each.batch` | gọi một lần cho mỗi nhóm tối đa N mục; gộp bằng `gather` |
+| `for_each.batch` | gọi một lần cho mỗi nhóm tối đa N mục; gộp bằng `gather`, bước sau đọc `${<bước>.<tên trong gather>}` |
+| Bước duyệt trước `folder_transfer` | phải khai guard và không dùng `amount_expr`. Cách đơn giản nhất là `guard: "True"`; guard trùng hoặc được suy ra từ guard của bước gửi cũng được. Thiếu bước duyệt hoặc thiếu guard đều bị từ chối `ERR_MCP_APPROVAL_REQUIRED` |
 
 ## Kiểm chứng
 

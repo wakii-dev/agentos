@@ -104,6 +104,8 @@ _PATH_RE = re.compile(r"^[A-Za-z0-9_*]+(\.[A-Za-z0-9_*]+)*$")
 #: Keys of the step result a ``gather`` name may not shadow.
 RESULT_KEYS = frozenset({"items", "count", "succeeded", "failed", "skipped", "degraded",
                          "report"})
+CONFIG_KEYS = frozenset("over as max_items on_item_error gather batch actor_from "
+                        "actor_fallback".split())  # = contracts WorkerPackForEach
 _FULL_REF_RE = re.compile(r"^\$\{([^}]+)\}$")
 
 
@@ -124,8 +126,7 @@ def config_problems(step: dict) -> list[str]:
     if not isinstance(cfg, dict):
         return [f"{where} must be an object {{over, as?, max_items?, on_item_error?}}"]
     out = []
-    unknown = sorted(set(cfg) - {"over", "as", "max_items", "on_item_error", "gather",
-                                 "batch", "actor_from", "actor_fallback"})
+    unknown = sorted(set(cfg) - CONFIG_KEYS)
     if unknown:
         out.append(f"{where}: unknown key(s) {unknown}")
     over = cfg.get("over")
