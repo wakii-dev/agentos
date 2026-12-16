@@ -200,8 +200,9 @@ def test_image_carrier_all_row_exists_with_ngan_wording():
 
 def test_image_carrier_all_wired_into_required_check():
     prov = _steps(_pack())["s03r_required"]["inputs"]["rows"][0]["provided"]
-    assert prov["image_carrier_all"] == "${s03i_req_classify.rows_derived.0.carrier_all_flag || ''}"
-    assert prov["image_carrier"] == "${s03i_req_classify.rows_derived.0.carrier_ok_flag || ''}"
+    # #3261b: hai cờ này đi qua s03o_order_pick (carrier_*_eff) thay vì thẳng từ s03i
+    assert prov["image_carrier_all"] == "${s03o_order_pick.rows_derived.0.carrier_all_eff || ''}"
+    assert prov["image_carrier"] == "${s03o_order_pick.rows_derived.0.carrier_ok_eff || ''}"
 
 
 def test_image_threshold_untouched():
@@ -214,5 +215,5 @@ def test_image_threshold_untouched():
 def test_versions_pinned():
     d = _pack()
     auth = json.loads(AUTH.read_text("utf-8"))
-    assert _wf(d)["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.157.0"
+    assert _wf(d)["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.158.0"
     assert _table(d)["version"] == "1.58.0"
