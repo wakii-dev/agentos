@@ -8148,7 +8148,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_ticket_fields_plan",
-              "version": "1.6.0"
+              "version": "1.7.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.4",
             "title": "Ticket có cấu hình gắn trường: chọn Monitor (= Assignee), PL, Epic ngay khi quét",
@@ -10709,7 +10709,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.158.0"
+      "version": "1.159.0"
     },
     {
       "data_classes": [

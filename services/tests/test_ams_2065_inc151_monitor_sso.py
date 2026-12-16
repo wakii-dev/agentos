@@ -168,7 +168,7 @@ def test_w1_01_sends_a_monitorless_inc_15_1_ticket_to_w1_02_not_to_the_use_case(
     team = [{"username": "monitor.mau15", "label": "monitor.mau15 - Mau"}]
     vars_["s07d_fields"] = {"rows_derived": [
         _fields(use_case="INC-15.1", route=route, ticket_monitor="monitor.mau15",
-                ams_team=team)]}
+                ams_team=team, status="0. OPEN")]}  # #3260 R-15: an Open ticket
     # #2993 R-13: AMS Monitor + empty Assignee ⇒ W1-02 also sets Assignee = Monitor (was False)
     assert _guard(steps["s07e_fields_handoff"]["guard"], vars_) is True
     assert _guard(steps["s07c_action"]["guard"], vars_) is True
