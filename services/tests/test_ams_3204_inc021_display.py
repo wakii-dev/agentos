@@ -335,12 +335,14 @@ def test_t02_without_any_row_the_1_6_2_facts_are_unchanged():
 
 
 # ── T-07: a failed claim read never lowers a sure conclusion ─────────────────────────────────────
-def test_t07_a_failed_claim_read_sets_the_flag_and_the_line_but_not_the_state():
+def test_t07_a_failed_claim_read_is_measured_not_said():
+    """#3251 (owner 2026-12-16): a display read with no usable result never changes the verdict or the error lines
+    (1.8.0 said it: ``claim_read_failed`` + an error line); only ``claim_read_seen`` keeps the measurement."""
     ok = _facts(REAL)
     failed = _facts(REAL, r_claim=[{"index": 0, "status": "failed", "reason": "model_down"}])
-    assert failed["claim_read_failed"] is True and ok["claim_read_failed"] is False
+    assert failed["claim_read_seen"] is True and failed["claim_read_failed"] is False and ok["claim_read_failed"] is False
     assert failed["state"] == ok["state"] == "checked"
-    assert any("đọc lời báo trong ticket" in x for x in failed["error_lines"])
+    assert failed["error_lines"] == ok["error_lines"] == []
     assert failed["lookup_failed"] == ok["lookup_failed"]
 
 
@@ -447,12 +449,12 @@ def test_t09_a_failed_claim_read_with_no_other_fault_says_so_and_asks_for_a_reru
 
 
 def test_t09_a_failed_picture_read_is_named_and_never_lowers_a_conclusion():
-    """#3204 review P2-2: a vision/fetch failure is a visible error line, not a silent «no picture»."""
+    """#3204 review P2-2 → #3251: a vision/fetch failure is not said (no error line, no conclusion change): the
+    comment is the one of the switch-OFF path."""
     err = {"file": "a.png", "why": "đọc trên ảnh lỗi (dịch vụ vision)"}
     clean = _facts(REAL, claim_rows=[_c("cod", 882000.0)])
     got = _facts(REAL, claim_rows=[_c("cod", 882000.0)], image_errors=[err])
-    assert got["error_lines"] == clean["error_lines"] + [
-        "Lỗi hệ thống khi đọc ảnh bằng chứng trong ticket (đọc trên ảnh lỗi (dịch vụ vision))."]
+    assert got["error_lines"] == clean["error_lines"] == []
     for k in ("state", "read_failed", "lookup_failed", "claim_read_failed", "display_mismatch", "display_label",
               "display_detail", "status_label", "detail"):
         assert got[k] == clean[k], k
@@ -569,10 +571,10 @@ def test_r3_p3_switch_off_the_claim_extract_does_not_run_either():
 
 def test_t07_the_whole_pack_version_pins_stay_in_step():
     wf = _wf(load_pack(PACK_ID))
-    assert wf["version"] == "1.8.0"
+    assert wf["version"] == "1.8.1"
     authored = json.loads((Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs/authoring"
                            / f"{PACK_ID}.json").read_text("utf-8"))
-    assert authored["workflows"]["wf_ams_inc_02_1"]["version"] == "1.8.0"
+    assert authored["workflows"]["wf_ams_inc_02_1"]["version"] == "1.8.1"
 
 
 # ── the switch (owner 2026-12-16, #3243): web_display_mismatch ships ON; OFF stays neutral (forced in the tests) ──
@@ -631,9 +633,9 @@ def test_switch_off_a_failed_reading_never_reaches_the_conclusion_or_the_error_l
     assert got["error_lines"] == clean["error_lines"] == []
     assert _fires(RULES, _s08a_fact(got)) == _fires(RULES, _s08a_fact(clean)) == ["config_ok"]
     on = _facts(REAL, display_conclusion_on=True, image_errors=[err],
-                r_claim=[{"index": 0, "status": "failed", "reason": "model_down"}])
-    assert on["claim_read_failed"] is True and len(on["error_lines"]) == 2
-    assert _fires(RULES, _s08a_fact(on)) == ["lookup_error"]
+                r_claim=[{"index": 0, "status": "failed", "reason": "model_down"}])   # #3251: ON says nothing either
+    assert on["claim_read_seen"] is True and on["claim_read_failed"] is False and on["error_lines"] == []
+    assert _fires(RULES, _s08a_fact(on)) == ["config_ok"]
 
 
 @pytest.mark.parametrize("check_id", ["config_ok", "lookup_error", "payment_error_logged", "promo_not_found"])
