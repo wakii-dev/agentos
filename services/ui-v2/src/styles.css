@@ -75,31 +75,30 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
 
   /* Token "paper" của Đăng ký Oshin số (spec work-intake T-6, ADR docs/adr/adr-work-intake-scoped-stylesheet.html).
-     Chỉ src/styles/work-intake.css (scope .wi-) dùng. Giá trị theo prototype đã khoá docs/prototypes/work-intake.html,
-     trừ ba chỗ sửa cho đạt AA theo OQ-4: accent #a94f31 (prototype #c15f3c), viền ô nhập riêng field-line #8f8c80
-     (3,37:1 trên card, 3,20:1 trên paper; prototype dùng line 1,28:1); chữ trên accent 5,45:1;
-     ok #386f4d (prototype #3d7a54, cùng sắc độ, sáng −3,2%): pill trên accent-bg 4,98:1, tag trên nền ok 16% 4,51:1. */
-  --color-paper: #faf9f5;
-  --color-paper-card: #ffffff;
-  --color-paper-ink: #1f1e1d;
-  --color-paper-muted: #6b6a65;
-  --color-paper-line: #e6e3d8; /* viền thẻ/khối/vạch chia — giữ màu prototype, không dùng làm viền ô nhập */
-  --color-paper-field-line: #8f8c80;
-  --color-paper-accent: #a94f31;
-  --color-paper-accent-ink: #ffffff;
-  --color-paper-accent-bg: #f6e9e2;
-  --color-paper-ok: #386f4d;
-  /* Marker cạnh sơ đồ (prototype P:381) — cùng màu ở cả hai theme. */
-  --color-paper-edge-wait: #8f8d85;
-  --color-paper-edge-ok: #5a9e72;
+     Chỉ src/styles/work-intake.css (scope .wi-) dùng. Từ 2026-12-16 (#3247, chủ dự án chọn «Đồng bộ toàn bộ») mỗi
+     token màu/font là bí danh của token theme chung ở trên: một nguồn, tự theo sáng/tối, không khai lại ở khối dark.
+     Bố cục, bán kính, bóng của prototype docs/prototypes/work-intake.html giữ nguyên. */
+  --color-paper: var(--color-bg);
+  --color-paper-card: var(--color-card);
+  --color-paper-ink: var(--color-ink);
+  --color-paper-muted: var(--color-muted);
+  --color-paper-line: var(--color-line); /* viền thẻ/khối/vạch chia, không dùng làm viền ô nhập */
+  --color-paper-field-line: var(--color-line-field);
+  --color-paper-accent: var(--color-accent);
+  --color-paper-accent-ink: var(--color-accent-ink);
+  --color-paper-accent-bg: var(--color-card-2);
+  --color-paper-ok: var(--color-status-ok);
+  /* Marker cạnh sơ đồ (prototype P:381). */
+  --color-paper-edge-wait: var(--color-line-field);
+  --color-paper-edge-ok: var(--color-status-ok);
   --shadow-paper-node: 0 2px 6px -3px rgba(0, 0, 0, 0.18);
   --radius-paper-lg: 14px;
   --radius-paper-md: 12px;
   --radius-paper-sm: 10px;
   --radius-paper-xs: 8px;
   --radius-paper-2xs: 6px;
-  --font-paper-sans: "Inter Variable", Inter, system-ui, sans-serif;
-  --font-paper-serif: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif;
+  --font-paper-sans: var(--font-sans);
+  --font-paper-serif: var(--font-sans);
 }
 
 /* Dark mode: override token VALUES theo thuộc tính <html data-theme="dark"> (KHÔNG nest @theme — Tailwind v4
@@ -150,18 +149,6 @@
   --glow-ai: 0 8px 28px rgba(0, 0, 0, 0.30);
   --glow-ai-strong: 0 12px 34px rgba(0, 0, 0, 0.38);
 
-  /* Paper tối (work-intake). OQ-4: accent #e08463 (prototype #d97757), chữ trên accent #1f1e1d 6,06:1
-     (prototype trắng 3,12:1); field-line #8f8c80 4,50:1 trên card, 4,94:1 trên paper. */
-  --color-paper: #1f1e1d;
-  --color-paper-card: #262624;
-  --color-paper-ink: #f0eee6;
-  --color-paper-muted: #a8a69d;
-  --color-paper-line: #3a3936;
-  --color-paper-field-line: #8f8c80;
-  --color-paper-accent: #e08463;
-  --color-paper-accent-ink: #1f1e1d;
-  --color-paper-accent-bg: #3a2a23;
-  --color-paper-ok: #7fc79a;
 }
 :root[data-theme="light"] { color-scheme: light; }
 
