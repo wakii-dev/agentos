@@ -259,7 +259,7 @@ def test_t05_two_pictures_that_disagree_on_a_field_drop_that_field():
 # ── T-02: s07c — the display facts of one order ──────────────────────────────────────────────────
 def _facts_row(**over) -> dict:
     """The shipped s07c row with the display switch ON (these tests pin the 1.7.0 behaviour; the
-    OFF default is pinned in the «switch» section below)."""
+    OFF path is pinned in the «switch» section below)."""
     return _facts_row_shipped(**{"display_conclusion_on": True, **over})
 
 
@@ -569,22 +569,22 @@ def test_r3_p3_switch_off_the_claim_extract_does_not_run_either():
 
 def test_t07_the_whole_pack_version_pins_stay_in_step():
     wf = _wf(load_pack(PACK_ID))
-    assert wf["version"] == "1.7.4"
+    assert wf["version"] == "1.8.0"
     authored = json.loads((Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs/authoring"
                            / f"{PACK_ID}.json").read_text("utf-8"))
-    assert authored["workflows"]["wf_ams_inc_02_1"]["version"] == "1.7.4"
+    assert authored["workflows"]["wf_ams_inc_02_1"]["version"] == "1.8.0"
 
 
-# ── the switch (owner 2026-12-15): web_display_mismatch ships OFF; ON = the 1.7.0 behaviour above ──────
+# ── the switch (owner 2026-12-16, #3243): web_display_mismatch ships ON; OFF stays neutral (forced in the tests) ──
 AUTHORING = (Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs/authoring"
              / f"{PACK_ID}.json")
 
 
-def test_switch_ships_off_in_the_pack_and_in_the_overlay():
-    """Red when the default is flipped: turning the conclusion on is one value in the pack, never the code."""
-    assert STEPS["s00b_media_check"]["inputs"]["rows"][0]["display_conclusion_on"] is False
+def test_switch_ships_on_in_the_pack_and_in_the_overlay():
+    """Red when the default is flipped back (#3243, owner 2026-12-16): the switch is one value in the pack, never the code."""
+    assert STEPS["s00b_media_check"]["inputs"]["rows"][0]["display_conclusion_on"] is True
     authored = json.loads(AUTHORING.read_text("utf-8"))["workflows"]["wf_ams_inc_02_1"]["steps"]
-    assert authored["s00b_media_check"]["inputs"]["rows"][0]["display_conclusion_on"] is False
+    assert authored["s00b_media_check"]["inputs"]["rows"][0]["display_conclusion_on"] is True
     # a row that does not carry the switch at all (a skipped binding) is OFF, never ON
     assert _facts(REAL, claim_rows=[_c("cod", 882000.0)], display_conclusion_on=None)["display_mismatch"] is False
 
@@ -669,9 +669,9 @@ def _media(on) -> dict:
 
 
 def test_r2_p1_one_source_the_switch_lives_in_s00b_and_s07c_reads_it_from_there():
-    assert STEPS["s00b_media_check"]["inputs"]["rows"][0]["display_conclusion_on"] is False
+    assert STEPS["s00b_media_check"]["inputs"]["rows"][0]["display_conclusion_on"] is True
     authored = json.loads(AUTHORING.read_text("utf-8"))["workflows"]["wf_ams_inc_02_1"]["steps"]
-    assert authored["s00b_media_check"]["inputs"]["rows"][0]["display_conclusion_on"] is False
+    assert authored["s00b_media_check"]["inputs"]["rows"][0]["display_conclusion_on"] is True
     for row in (STEPS["s07c_facts"]["inputs"]["rows"][0], authored["s07c_facts"]["inputs"]["rows"][0]):
         assert row["display_conclusion_on"] == "${s00b_media_check.rows_derived.0.display_flag}"
     # a skipped binding is OFF, never ON
@@ -708,9 +708,8 @@ def test_r2_p1_a_jira_files_fault_never_holds_the_handoff_the_picture_read_degra
     case["expect"]["decisions"] = {"run.status": "succeeded", "outputs.s08a_detect.decisions.0.check_id": "config_ok",
                                    "outputs.s08f_handoff.target_workflow": "wf_ams_w1_02"}
     pack = copy.deepcopy(load_pack(PACK_ID))
-    if on:
-        next(s for s in _wf(pack)["definition"]["steps"] if s["id"] == "s00b_media_check")[
-            "inputs"]["rows"][0]["display_conclusion_on"] = True
+    next(s for s in _wf(pack)["definition"]["steps"] if s["id"] == "s00b_media_check")[
+        "inputs"]["rows"][0]["display_conclusion_on"] = on   # the shipped pack is ON: force either state
     g = Path(tempfile.mkdtemp(dir=tmp_path)) / "g.jsonl"
     g.write_text(lines[0] + "\n" + json.dumps(case, ensure_ascii=False) + "\n", "utf-8")
     with inc021_doubles() as kw:
