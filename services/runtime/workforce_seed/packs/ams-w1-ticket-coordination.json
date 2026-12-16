@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3254 (2026-12-16, TADS-69029, chị Ngân): W1-01 1.156.0, ams_required_fields 1.57.0 — INC-06.1 ticket NHIỀU ĐƠN KHÁC HÃNG. Trước đây s03i_req_classify chỉ giữ MỘT hãng cho cả ticket (ticket_carrier lấy phần tử đầu theo thứ tự bảng carrier_pairs), nên ticket Xanh SM + Ahamove bị chốt là Ahamove rồi coi ảnh Xanh SM là sai hãng → comment «ảnh không khớp nhà vận chuyển» trong khi requester đã gửi đủ 4 ảnh. Nay: ticket_carriers là DANH SÁCH hãng (khử trùng), nvc_bad chỉ gắn cờ khi hãng trong ảnh KHÔNG nằm trong danh sách. Thêm carrier_miss + dòng image_carrier_all: hãng có trong ticket mà chưa có ảnh cổng thì hỏi lại. FAIL-SAFE giữ tinh thần #3073: chỉ kiểm phủ khi can_enforce=1, đọc được hãng của MỌI ảnh nvc (nvc_unknown=0) và ticket có >= 2 hãng — ticket 1 hãng giữ nguyên hành vi cũ. KHÔNG đụng ngưỡng số ảnh (skill ams_ticket_required_check dùng chung W1/W2/W5/W6).",
     "#3233 (2026-12-15, sửa CI sau #3232, spec pack-sync-skip-older): CHỈ nâng version, không đổi hàng, bước hay định nghĩa — pack 0.1.0 → 0.1.1, ams_line_evidence 1.2.0 → 1.2.1, ams_required_fields 1.56.0 → 1.56.1, ams_use_case_fields 1.60.0 → 1.60.1, ams_use_case_keywords 1.51.0 → 1.51.1, ams_use_case_routes 1.25.0 → 1.25.1, wf_ams_w1_01 1.155.0 → 1.155.1, wf_ams_w1_02 2.1.1 → 2.1.2. Bảng nâng để boot sync cài lại đúng hàng seed (CI đang giữ hàng cũ do #3191); workflow nâng để publish bản mới bind lại bảng đó. [bump-3233: pack=0.1.1; ams_line_evidence=1.2.1; ams_required_fields=1.56.1; ams_use_case_fields=1.60.1; ams_use_case_keywords=1.51.1; ams_use_case_routes=1.25.1; wf_ams_w1_01=1.155.1; wf_ams_w1_02=2.1.2]",
     "#3217 (2026-12-15, AMS VADS-35640/35641): W1-01 1.154.0 (trên ci 1.153.0), ams_required_fields 1.56.0 (trên ci 1.55.0), ams_line_evidence 1.2.0 (trên ci 1.1.0) — mã đơn tiêm chủng của SR-02.1-VAC / SR-02.2-VAC / SR-02.3-VAC / SR-03.1 = ĐÚNG 23 chữ số; bỏ luật «bắt đầu bằng 58» (đoán ở #2086, chưa từng được xác nhận; mã thật bắt đầu bằng 57 bị hỏi lại mãi). Mã có tồn tại hay không do bước tra getVaccineOrderCheck quyết (đường «không thấy đơn» có sẵn). Mã shop 58ddd không đổi. Sửa ở finished pack; overlay chỉ nâng version.",
     "#3211 (2026-12-15, spec ams-sr-16-1; B: kh?ng ?nh h??ng SR-18.1 / UC kh?c): W1-01 1.153.0 (tr?n ci 1.152.0), ams_use_case_keywords 1.49.0 (tr?n ci 1.48.0) ? c?m tr?ng s? 3 c?a SR-16.1 nh?n th?m bi?n th? g? sai / vi?t t?t: ?Updatea / Updt / Up date?, ?cap nhat?, ?c?p nh?t l?i?, ?acc / acct?, ?tcqg?, kh?ng d?u. VADS-35701 ?Updatea account ti?m ch?ng qu?c gia? ho? 1-1 v?i SR-01.1 v? ?Updatea? kh?ng kh?p. Ch? s?a M?T m?u c?a SR-16.1; m?i d?ng SR-01.1 / SR-18.1 / UC kh?c gi? nguy?n. Kh?ng ??i b??c n?o c?a W1-01; overlay ch? n?ng version.",
@@ -6752,6 +6753,20 @@
           "tier": ""
         },
         {
+          "use_case": "INC-06.1",
+          "field": "image_carrier_all",
+          "label": "ảnh cổng nhà vận chuyển cho từng hãng trong ticket",
+          "pattern": "",
+          "source": "",
+          "ask": "thiếu ảnh trạng thái trên portal của một nhà vận chuyển trong ticket — ticket có nhiều đơn khác hãng, nhờ anh/chị gửi đủ ảnh portal cho từng hãng",
+          "ask_alt": "",
+          "ask_alt_when": "",
+          "image_row": "1",
+          "max_values": "",
+          "ask_over": "",
+          "tier": ""
+        },
+        {
           "use_case": "INC-15.2",
           "field": "order_code",
           "label": "mã đơn hàng",
@@ -7620,7 +7635,7 @@
           "tier": ""
         }
       ],
-      "version": "1.56.1"
+      "version": "1.57.0"
     },
     {
       "name": "ams_line_evidence",
@@ -9019,16 +9034,36 @@
                   "expr": "fold_text(join_text([cell_text(map_value('summary', col, '')), cell_text(map_value('description', col, ''))], ' '))"
                 },
                 {
+                  "as": "ticket_carriers_raw",
+                  "expr": "[p[0] for p in col['carrier_pairs'] if p[1] in col['ticket_fold']]"
+                },
+                {
+                  "as": "ticket_carriers",
+                  "expr": "[h for i, h in enumerate(col['ticket_carriers_raw']) if h not in col['ticket_carriers_raw'][:i]]"
+                },
+                {
                   "as": "ticket_carrier",
-                  "expr": "([p[0] for p in col['carrier_pairs'] if p[1] in col['ticket_fold']] + [''])[0]"
+                  "expr": "(col['ticket_carriers'] + [''])[0]"
+                },
+                {
+                  "as": "nvc_carriers_raw",
+                  "expr": "[([p[0] for p in col['carrier_pairs'] if p[1] in cell_text(map_value('text', t, ''))] + [''])[0] for lab, t in zip(col['labels'], col['image_texts']) if lab == 'nvc']"
+                },
+                {
+                  "as": "img_carriers",
+                  "expr": "[c for c in col['nvc_carriers_raw'] if c != '']"
+                },
+                {
+                  "as": "nvc_unknown",
+                  "expr": "len([c for c in col['nvc_carriers_raw'] if c == ''])"
                 },
                 {
                   "as": "nvc_bad",
-                  "expr": "[c for lab, t in zip(col['labels'], col['image_texts']) if lab == 'nvc' for c in [([p[0] for p in col['carrier_pairs'] if p[1] in cell_text(map_value('text', t, ''))] + [''])[0]] if c != '' and c != col['ticket_carrier']]"
+                  "expr": "[c for c in col['img_carriers'] if c not in col['ticket_carriers']]"
                 },
                 {
                   "as": "carrier_mismatch",
-                  "expr": "1 if col['ticket_carrier'] != '' and len(col['nvc_bad']) > 0 else 0"
+                  "expr": "1 if len(col['ticket_carriers']) > 0 and len(col['nvc_bad']) > 0 else 0"
                 },
                 {
                   "as": "mismatch_carrier",
@@ -9037,6 +9072,18 @@
                 {
                   "as": "carrier_ok_flag",
                   "expr": "'' if col['carrier_mismatch'] == 1 else '1'"
+                },
+                {
+                  "as": "carrier_miss",
+                  "expr": "[h for h in col['ticket_carriers'] if h not in col['img_carriers']] if (col['can_enforce'] == 1 and col['nvc_unknown'] == 0 and len(col['ticket_carriers']) >= 2) else []"
+                },
+                {
+                  "as": "miss_carrier",
+                  "expr": "(col['carrier_miss'] + [''])[0]"
+                },
+                {
+                  "as": "carrier_all_flag",
+                  "expr": "'' if len(col['carrier_miss']) > 0 else '1'"
                 }
               ]
             },
@@ -9085,7 +9132,8 @@
                     "new_region": "${s02_detect.extraction.data.new_region?}",
                     "export_rule": "${s02_detect.extraction.data.export_rule?}",
                     "image": "${s03i_req_classify.rows_derived.0.image_ok_flag || ''}",
-                    "image_carrier": "${s03i_req_classify.rows_derived.0.carrier_ok_flag || ''}"
+                    "image_carrier": "${s03i_req_classify.rows_derived.0.carrier_ok_flag || ''}",
+                    "image_carrier_all": "${s03i_req_classify.rows_derived.0.carrier_all_flag || ''}"
                   },
                   "agent_comment_times": "${s03r_required_agent_comments.rows}"
                 }
@@ -10559,7 +10607,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.155.1"
+      "version": "1.156.0"
     },
     {
       "data_classes": [
