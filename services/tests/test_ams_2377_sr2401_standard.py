@@ -26,7 +26,7 @@ PINS = {
     "ams_required_fields": "1.58.0",
     "wf_ams_w1_01": "1.158.0",
     "ams_w2_conclusions": "1.66.1",
-    WF: "1.7.0",
+    WF: "1.7.1",
 }
 ALL = ["missing_info", "read_failed", *BUSINESS]
 @pytest.fixture(scope="module")
@@ -240,6 +240,17 @@ def test_image_ocr_vs_description_match_and_fail_open():
     })
     assert (bad_shop["sku_ok"], bad_shop["shop_ok"], bad_shop["image_desc_mismatch"]) == (1, 0, 1)
     assert bad_shop["mismatch_detail"] == "Mã shop" and bad_shop["lookup"] == []
+
+    # 3b. Cross-image mismatch (TADS-69042): image 1 has right shop / wrong MSP, image 2 has right MSP / wrong shop -> pair_ok == 0 -> mismatch
+    cross = _derive("s00f_image_check", {
+        "sku": "00006938", "shop": "80006", "lookup_in": lookup_in,
+        "ocr": [
+            {"document": {"text": "80006 - LC HCM | MSP 00001313"}},
+            {"document": {"text": "80938 - LC HCM | MSP 00006938"}},
+        ],
+    })
+    assert (cross["sku_ok"], cross["shop_ok"], cross["pair_ok"], cross["image_desc_mismatch"]) == (1, 1, 0, 1)
+    assert "cùng một hình ảnh" in cross["mismatch_detail"] and cross["lookup"] == []
 
     # 4. OCR unreadable / empty -> fail-open (never blocks valid tickets or offline golden runs)
     no_ocr = _derive("s00f_image_check", {"sku": "00006938", "shop": "80006", "lookup_in": lookup_in, "ocr": []})

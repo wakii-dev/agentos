@@ -46673,7 +46673,7 @@
     },
     {
       "id": "wf_ams_sr_24_1",
-      "version": "1.7.0",
+      "version": "1.7.1",
       "status": "published",
       "domain": "ams",
       "name": "SR-24.01 - Hỗ trợ kiểm tra MSP hiển thị bị book nhưng không tìm được phiếu book",
@@ -47497,8 +47497,12 @@
                   "expr": "1 if col['has_ocr_text'] == 0 or cell_text(col['shop']) == '' or any([cell_text(col['shop']) in cp for cp in col['ocr_compacts']]) else 0"
                 },
                 {
+                  "as": "pair_ok",
+                  "expr": "1 if col['has_ocr_text'] == 0 or cell_text(col['sku']) == '' or cell_text(col['shop']) == '' or any([(cell_text(col['sku']) in cp and cell_text(col['shop']) in cp) for cp in col['ocr_compacts']]) else 0"
+                },
+                {
                   "as": "mismatch_fields",
-                  "expr": "[x for x in ['Mã sản phẩm (MSP)' if col['sku_ok'] == 0 else '', 'Mã shop' if col['shop_ok'] == 0 else ''] if x != '']"
+                  "expr": "[x for x in ['Mã sản phẩm (MSP)' if col['sku_ok'] == 0 else '', 'Mã shop' if col['shop_ok'] == 0 else ''] if x != ''] or (['Mã sản phẩm (MSP) và Mã shop không khớp trên cùng một hình ảnh'] if col['pair_ok'] == 0 else [])"
                 },
                 {
                   "as": "image_desc_mismatch",
