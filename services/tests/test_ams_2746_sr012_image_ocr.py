@@ -125,3 +125,97 @@ def test_multi_lcv_vads_35727_title_desc_check_and_verdict_aggregation():
     assert _run_multi([ok1, ok2], name_items=bad_names)["verdict"] == "name_mismatch"
     assert _run_multi([ok1, ok2], img_mis=1)["verdict"] == "image_desc_mismatch"
     assert _run_multi([ok1, ok2], lcv_report=[{"status": "succeeded"}, {"status": "failed"}], failed=1)["verdict"] == "read_failed"
+
+
+def test_a1_too_many_lps_over_10_uses_clear_limit_reply_and_keeps_regular_need_lp():
+    eleven = ", ".join(f"LP9000000000000000{i:02d}" for i in range(1, 12))
+    got = _facts(f"||*Mô tả*|{eleven} nhờ vô hiệu hóa|")
+    assert (got["lp_count"], got["too_many_lps"], got["pre_stop"], got["ready"]) == (11, 1, "need_lp", 0)
+
+    out = _s02d("need_lp", too_many_lps=1, lp_count=11, reporter_name="baobtg")
+    assert (out["reply_only"], out["awaiting_requester"], out["handoff_assignee"], out["handoff_confirmed"],
+            out["pl"], out["start_on_conclusion"], out["ticket_note"]) == (True, True, None, None, "", "", "")
+    assert out["reply_text"] == (
+        "Dear [~baobtg], ticket hiện có 11 mã LCV, vượt quá giới hạn tối đa 10 mã LCV/ticket. "
+        "Nhờ anh/chị tách bớt ticket (tối đa 10 mã LCV/ticket) để hệ thống hỗ trợ kiểm tra lại ạ."
+    )
+    assert _s02d("need_lp", too_many_lps=1, lp_count=11, reporter_name="")["reply_text"].startswith("Dear anh/chị, ticket hiện có 11 mã LCV")
+
+    # Regular need_lp (e.g. multi-family phone) still keeps the original need_lp flow
+    reg = _s02d("need_lp", too_many_lps=0, lp_count=0, reporter_name="baobtg")
+    assert (reg["reply_only"], reg["handoff_assignee"], reg["handoff_confirmed"], reg["reply_text"]) == (False, "baobtg", False, "")
+    assert "một mã LP" in reg["ticket_note"]
+
+
+def test_b3_multi_lcv_evidence_tables_and_specific_failed_lcv_replies():
+    lp1, lp2 = LP, LP_INACTIVE
+    specs = [
+        {"lcv_id": lp1, "monitor_email": MONITOR, "name": "Dx Tcqg Data Lc", "tcqg": "701411420180755"},
+        {"lcv_id": lp2, "monitor_email": MONITOR, "name": "Dx Tcqg Data Lc Vnvc", "tcqg": "701130320240072"},
+    ]
+    # 1) s00f_image_check identifies only the mismatched LCV(s)
+    ocr = [{"document": {"text": f"Dx Tcqg Data Lc | {lp1} | 701411420180755"}}]
+    img = _derive("s00f_image_check", {"lcv_id": "", "ocr": ocr, "ticket_name": "", "ticket_tcqg": "", "customers": specs})
+    assert (img["image_desc_mismatch"], img["mismatch_lcvs"]) == (1, [lp2])
+
+    # 2) s01b_customer_facts builds per-row evidence for no_customer & name_mismatch and exports bad_lcvs_text only on >=2 LCVs
+    ok1 = {"personId": "p1", "lcvId": lp1, "isActive": True, "nationalVaccineCode": "701411420180755"}
+    ok2 = {"personId": "p2", "lcvId": lp2, "isActive": True, "nationalVaccineCode": "701130320240072"}
+    base_multi = {
+        "cc": "", "customers": specs, "name_lookup": [{"lcv_id": lp1}, {"lcv_id": lp2}],
+        "count": 2, "failed": 0, "issue_key": "VADS-35799", "pre_stop": "", "image_desc_mismatch": 0,
+        "lcv_report": [{"status": "succeeded"}, {"status": "succeeded"}],
+        "name_report": [{"status": "succeeded"}, {"status": "succeeded"}],
+        "name_items": [
+            {"totalCount": 1, "items": [{"lcvId": lp1, "name": "Dx Tcqg Data Lc"}]},
+            {"totalCount": 1, "items": [{"lcvId": lp2, "name": "Dx Tcqg Data Lc Vnvc"}]},
+        ],
+    }
+    nc = _derive("s01b_customer_facts", {**base_multi, "lcv_items": [ok1, {}]})
+    assert (nc["verdict"], nc["bad_lcvs"], nc["bad_lcvs_text"], nc["has_evidence"]) == ("no_customer", [lp2], lp2, 1)
+    assert nc["evidence_rows"][0]["result"] == "Có trên hệ thống RSA Vaccine"
+    assert (nc["evidence_rows"][1]["state"], nc["evidence_rows"][1]["result"], nc["evidence_rows"][1]["tcqg"]) == (
+        "Không tìm thấy", "Không tìm thấy trên RSA Vaccine", "—")
+
+    nm = _derive("s01b_customer_facts", {
+        **base_multi, "lcv_items": [ok1, ok2],
+        "name_items": [
+            {"totalCount": 1, "items": [{"lcvId": lp1, "name": "Dx Tcqg Data Lc"}]},
+            {"totalCount": 1, "items": [{"lcvId": lp2, "name": "Tên Khác Trên RSA"}]},
+        ],
+    })
+    assert (nm["verdict"], nm["bad_lcvs"], nm["bad_lcvs_text"], nm["has_evidence"]) == ("name_mismatch", [lp2], lp2, 1)
+    assert nm["evidence_rows"][1]["result"] == "Tên KH không trùng khớp LCV"
+    assert "Tên Khác Trên RSA" not in str(nm["evidence_rows"])  # 0 RSA PII in evidence table
+
+    im = _derive("s01b_customer_facts", {**base_multi, "lcv_items": [ok1, ok2], "image_desc_mismatch": 1, "image_mismatch_lcvs": [lp2]})
+    assert (im["verdict"], im["bad_lcvs_text"], im["has_evidence"]) == ("image_desc_mismatch", lp2, 0)
+
+    # Phone-only no_customer (no LCV code) must NOT create a blank evidence table
+    phone_404 = _derive("s01b_customer_facts", {
+        "cc": "", "count": 0, "failed": 0, "issue_key": "VADS-35799", "pre_stop": "no_customer",
+        "rsa_active": None, "rsa_lcv": "", "rsa_person": "", "rsa_status": None, "rsa_tcqg": "",
+        "status": "", "ticket_name": "", "ticket_tcqg": "",
+    })
+    assert (phone_404["verdict"], phone_404["has_evidence"], phone_404["evidence_job"], phone_404["bad_lcvs_text"]) == ("no_customer", 0, [], "")
+
+    # 3) s02d_ticket_text names failed LCV(s) on >=2 LCVs while keeping 1-LCV wording byte-for-byte unchanged
+    nc_multi = _s02d("no_customer", bad_lcvs_text=lp2, reporter_name="baobtg")
+    assert len(nc_multi["evidence_files"]) == 1
+    assert f"theo mã LCV: {lp2} (ảnh kết quả kiểm tra đính kèm)." in nc_multi["reply_text"]
+    assert lp2 not in _s02d("no_customer", bad_lcvs_text="", reporter_name="baobtg")["reply_text"]
+
+    nm_multi = _s02d("name_mismatch", bad_lcvs_text=lp2, reporter_name="baobtg")
+    assert len(nm_multi["evidence_files"]) == 1
+    assert nm_multi["reply_text"] == f"Tên KH không trùng khớp LCV ({lp2}, ảnh kết quả kiểm tra đính kèm), nhờ [~baobtg] kiểm tra lại."
+    assert _s02d("name_mismatch", bad_lcvs_text="", reporter_name="baobtg")["reply_text"] == "Tên KH không trùng khớp LCV, nhờ [~baobtg] kiểm tra lại."
+
+    im_multi = _s02d("image_desc_mismatch", bad_lcvs_text=lp2, reporter_name="baobtg")
+    assert im_multi["evidence_files"] == []
+    assert im_multi["reply_text"] == f"Kiểm tra thông tin hình đính kèm và description đang không khớp chung khách hàng ({lp2}), nhờ [~baobtg] kiểm tra lại"
+    assert _s02d("image_desc_mismatch", bad_lcvs_text="", reporter_name="baobtg")["reply_text"] == (
+        "Kiểm tra thông tin hình đính kèm và description đang không khớp chung khách hàng, nhờ [~baobtg] kiểm tra lại"
+    )
+
+    tc_multi = _s02d("tcqg_mismatch", bad_lcvs_text=lp2, reporter_name="baobtg")
+    assert f"mã TCQG trên ticket ({lp2}) đang không khớp" in tc_multi["reply_text"]
