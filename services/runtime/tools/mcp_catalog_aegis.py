@@ -35,6 +35,8 @@ async def refresh_aegis_servers(
     reported in ``per_server_errors`` and the others still refresh. Each is dialled where
     the hub dials it at call time (``aegis_endpoint``, R-14): the deployment's aegis base
     wins over the row, which pack sync rewrites only when the pack itself changes."""
+    from services.runtime.ai.guard import guard_plane_catalog
+
     from . import mcp_wire
     from .mcp_aegis_result import aegis_endpoint
     from .mcp_client_hub import MCP_TIMEOUT_DEFAULT_S, McpCallError
@@ -54,6 +56,7 @@ async def refresh_aegis_servers(
             report.per_server_errors.append(
                 {"server_key": server_key, "reason": exc.reason, "error": str(exc)})
             continue
-        report.merge(apply_refresh(conn, tenant_id=tenant_id, tools=tools,
-                                   endpoint=base_url, actor=actor, server_key=server_key))
+        report.merge(await guard_plane_catalog.off_loop(lambda: apply_refresh(
+            conn, tenant_id=tenant_id, tools=tools, endpoint=base_url, actor=actor,
+            server_key=server_key)))
     return report

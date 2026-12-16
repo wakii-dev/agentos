@@ -17,6 +17,11 @@ class BreakerOpenError(LLMUnavailableError):
     """Circuit breaker is open for this tenant."""
 
 
+class PromptBlockedError(LLMUnavailableError):
+    """The guard blocked the text of a prompt, so the model is not called. A subclass of
+    :class:`LLMUnavailableError`: every caller already fails loud or degrades on that one."""
+
+
 class StructuredOutputMissingError(RuntimeError):
     """A tool call the caller needed came back without it, and the shared recovery found no
     JSON either (#2306: an anthropic ``auto`` tier — refusal, cut at ``max_tokens``, or a
@@ -24,4 +29,5 @@ class StructuredOutputMissingError(RuntimeError):
     section's error instead of publishing an empty result."""
 
 
-__all__ = ["LLMUnavailableError", "BreakerOpenError", "StructuredOutputMissingError"]
+__all__ = ["LLMUnavailableError", "BreakerOpenError", "PromptBlockedError",
+           "StructuredOutputMissingError"]

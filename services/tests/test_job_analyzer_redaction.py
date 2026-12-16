@@ -79,9 +79,9 @@ class TestStrictModeRedacts:
         captured: dict = {}
         orig = ja.defended_prompt
 
-        def _spy(system, user):
+        def _spy(system, user, **kw):
             captured["user"] = user
-            return orig(system, user)
+            return orig(system, user, **kw)
 
         monkeypatch.setattr(ja, "defended_prompt", _spy)
         analyze_requirement(_REQ, mock=True)

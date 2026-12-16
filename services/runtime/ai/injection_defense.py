@@ -125,17 +125,18 @@ def validate_output(
 # ── Public convenience ──────────────────────────────────────────────────────
 
 def defended_prompt(
-    system_prompt: str, user_text: str
+    system_prompt: str, user_text: str, surface: str | None = None
 ) -> tuple[str, str, list[str]]:
     """Apply layers 1-3 and return (final_system, wrapped_user, security_events).
 
-    Layer 4 (output validation) is applied separately after LLM response.
+    Layer 4 (output validation) is applied separately after LLM response. Raises
+    ``llm_errors.PromptBlockedError`` when the guard blocks the text (data enforce).
     """
-    all_events: list[str] = []
+    from .guard import guard_plane_data
+    system_prompt, user_text = guard_plane_data.route_prompt(system_prompt, user_text, surface)
 
     # Layer 1: sanitize
-    cleaned, events = sanitize_input(user_text)
-    all_events.extend(events)
+    cleaned, all_events = sanitize_input(user_text)
 
     # Layer 2: wrap
     wrapped = wrap_user_content(cleaned)

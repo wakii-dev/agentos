@@ -142,9 +142,9 @@ def suggest(
     payload = {"question": asked, "answer": str(answer or "")[:MAX_ANSWER_CHARS]}
     redacted, token_map = redactor.redact(payload, capture_spec_policy(),
                                           tenant_id=tenant_id)
-    system_prompt, user_prompt, _events = defended_prompt(
-        _SYSTEM_PROMPT, json.dumps(redacted, ensure_ascii=False))
     try:
+        system_prompt, user_prompt, _events = defended_prompt(
+            _SYSTEM_PROMPT, json.dumps(redacted, ensure_ascii=False), surface="kb_curation")
         resp = LLMService().complete(
             feature=FEATURE,
             system_prompt=system_prompt,

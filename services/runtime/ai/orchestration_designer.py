@@ -352,7 +352,7 @@ def _llm_design(
 ) -> dict[str, Any]:
     """Use LLM to design orchestration."""
     system, user = _build_llm_prompt(team_proposal, analysis)
-    final_system, wrapped_user, _events = defended_prompt(system, user)
+    final_system, wrapped_user, _events = defended_prompt(system, user, surface="builder")
 
     resp = llm.complete_with_tool(
         feature="design_orchestration",

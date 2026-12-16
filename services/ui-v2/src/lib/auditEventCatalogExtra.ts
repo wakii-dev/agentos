@@ -49,6 +49,7 @@ const M = defineMessages({
   feedbackViewedByDomainLead: { id: "admin.audit.event.feedback-viewed-by-domain-lead", defaultMessage: "Lead mảng xem báo lỗi & góp ý của người cùng mảng", description: "Nhãn loại sự kiện nhật ký `feedback.viewed_by_domain_lead` (spec platform-feedback R-21): lead mở chi tiết hoặc tải tệp của báo cáo không phải của mình" },
   feedbackExported: { id: "admin.audit.event.feedback-exported", defaultMessage: "Xuất danh sách báo lỗi & góp ý", description: "Nhãn loại sự kiện nhật ký `feedback.exported` (spec platform-feedback R-22): team AI tải tệp Excel/CSV" },
   // Loại sự kiện BE ghi nhưng thiếu nhãn (phát hiện khi chạy RUN_CI, #2436).
+  adminMcpToolApprove: { id: "admin.audit.event.admin-mcp-tool-approve", defaultMessage: "Duyệt công cụ bị giữ lại", description: "Nhãn loại sự kiện nhật ký `admin.mcp.tool_approve` (#3140): quản trị duyệt định nghĩa công cụ đã xem" },
   mcpFileOutbound: { id: "admin.audit.event.mcp-file-outbound", defaultMessage: "Gửi tệp sang hệ thống ngoài", description: "Nhãn loại sự kiện nhật ký `mcp.file.outbound` (tools/mcp_file_input.py): nền tảng gửi một tệp (theo tham chiếu) cho công cụ ghi của hệ thống ngoài" },
   objectRefWritten: { id: "admin.audit.event.object-ref-written", defaultMessage: "Ghi tham chiếu đối tượng", description: "Nhãn loại sự kiện nhật ký `object.ref.written`" },
   notifyBotSet: { id: "admin.audit.event.notify-bot-set", defaultMessage: "Đổi cấu hình bot thông báo", description: "Nhãn loại sự kiện nhật ký `notify.bot.set`" },
@@ -97,6 +98,7 @@ const EXTRA_OWN_META = {
   "approval.self_decided": { label: M.approvalSelfDecided, severity: "warn" },
   "admin.approval_self_decision.set": { label: M.adminApprovalSelfDecisionSet, severity: "warn" },
   "approval.auto_rule.retired": { label: M.approvalAutoRuleRetired, severity: "ok" },
+  "admin.mcp.tool_approve": { label: M.adminMcpToolApprove, severity: "ok" },
   "mcp.file.outbound": { label: M.mcpFileOutbound, severity: "ok" },
   "notify.bot.set": { label: M.notifyBotSet, severity: "ok" },
   "notify.run_failed_alert": { label: M.notifyRunFailedAlert, severity: "warn" },

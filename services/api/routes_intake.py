@@ -70,7 +70,7 @@ router.include_router(dry_run_router)
 
 def _extract_failure_status(error_code: object) -> int:
     """TD-0158: a DETERMINISTIC client-side refusal — a schema-invalid extraction or a strict-redaction policy refusal — is 422 (the same input will always fail, so a retry is pointless); only a genuine upstream outage (``LLM_UNAVAILABLE``) or an unclassified extract failure stays 503 (retryable)."""
-    return 422 if error_code in ("INVALID_INTAKE_OUTPUT", "REDACTION_FAILED") else 503
+    return 422 if error_code in ("INVALID_INTAKE_OUTPUT", "REDACTION_FAILED", "INPUT_BLOCKED") else 503
 
 
 # ── 1. POST /{session_id}/intake — extract + map + persist ────────────────────

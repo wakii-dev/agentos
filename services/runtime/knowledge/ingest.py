@@ -12,6 +12,7 @@ from datetime import date
 from typing import Any
 
 from services.runtime.knowledge.embedding import EmbedKind
+from services.runtime.knowledge.guard_plane_scan import stamp_chunks, stamped_metas
 from services.runtime.ai.redactor import (
     HRRedactor,
     PolicyRegistry,
@@ -166,7 +167,15 @@ class KnowledgeIngestor:
             content, _token_map = redactor.redact(content, policy)
             redacted = True
 
-        # Store document
+        # Chunk, embed and Guardian-stamp BEFORE the write transaction opens: the
+        # sequential engine calls must not idle inside it. The commit ends the
+        # dedup read's transaction; the tenant scope is re-set before the writes.
+        self.conn.commit()
+        chunks = _chunk_text(content)
+        embeddings = _embed_batch(chunks, kind="passage")
+        stamps = stamp_chunks(chunks, f"kb:{content_hash}")
+
+        set_tenant_scope(self.conn, self.tenant_id)
         with self.conn.cursor() as cur:
             cur.execute(
                 "INSERT INTO kb_document (collection_id, source_uri, content, hash, version) "
@@ -174,13 +183,10 @@ class KnowledgeIngestor:
                 (collection_id, source_uri, content, content_hash),
             )
             doc_id = cur.fetchone()["id"]
-
-        # Chunk and embed — one batched provider call (efficiency + R-10 metric).
-        chunks = _chunk_text(content)
-        meta_json = json.dumps(metadata or {})
-        embeddings = _embed_batch(chunks, kind="passage")
         with self.conn.cursor() as cur:
             for i, (chunk_text, embedding) in enumerate(zip(chunks, embeddings)):
+                meta_json = json.dumps(
+                    {**(metadata or {}), **({"guard_scan": stamps[i]} if stamps[i] else {})})
                 cur.execute(
                     "INSERT INTO kb_chunk (document_id, ord, text, embedding, metadata) VALUES (%s, %s, %s, %s, %s)",
                     (doc_id, i, chunk_text, json.dumps(embedding), meta_json),
@@ -367,11 +373,15 @@ class KnowledgeIngestor:
                 with _m.measure_ingest("tables"):
                     tables = table_ingest.read_tables(
                         source_bytes, (object_key or "").rsplit("/", 1)[-1])
+            # The per-chunk Guardian scan is slow too (sequential engine calls): stamp
+            # BEFORE the write window, which then only writes.
+            with _m.measure_ingest("stamp"):
+                metas = stamped_metas(metadata, chunks, doc_id)
             with _m.measure_ingest("store"):
                 set_tenant_scope(self.conn, self.tenant_id)
                 section_ids = write_sections(self.conn, doc_id, self.tenant_id, sections)
                 write_chunks(self.conn, doc_id, chunks, section_ids, embeddings, metadata,
-                             doc_title=title or "")
+                             doc_title=title or "", metas=metas)
                 # kb_table in the SAME transaction as the sections: `kb_table.section_id`
                 # points at a row written two lines up, so a table can neither outlive
                 # nor precede its section. The gate decides each table's status

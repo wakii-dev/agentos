@@ -422,8 +422,8 @@ def propose_for_sections(
     """
     from services.api.config import llm_mock_enabled
 
+    from ..ai.llm_errors import PromptBlockedError
     from . import metrics as _m
-
     use_mock = llm_mock_enabled(mock)
     limit = max_sections if max_sections and max_sections > 0 else len(sections)
     faqs: list[FaqProposal] = []
@@ -465,9 +465,9 @@ def propose_for_sections(
                                           sections, int(getattr(section, "ord", 0)),
                                           document_title=document_title))
                 )
-        except (RuntimeError, ValueError, TimeoutError, OSError) as exc:
-            # LLMUnavailableError / BreakerOpenError are RuntimeError subclasses;
-            # anything unexpected still propagates (no bare `except Exception`).
+        except (PromptBlockedError, RuntimeError, ValueError, TimeoutError,
+                OSError) as exc:
+            # A model OUTAGE propagates (not a RuntimeError): the activity retries the document.
             errors.append(f"{type(exc).__name__}: {exc}"[:200])
             logger.warning("kb_derive: section %s failed (%s)",
                            getattr(section, "ord", "?"), type(exc).__name__)

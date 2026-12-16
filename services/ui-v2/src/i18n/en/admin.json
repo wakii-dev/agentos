@@ -1176,6 +1176,7 @@
   "admin.audit.event.admin-mcp-refresh": "Tool list refreshed",
   "admin.audit.event.admin-mcp-server-create": "System connection server added",
   "admin.audit.event.admin-mcp-server-update": "System connection server updated",
+  "admin.audit.event.admin-mcp-tool-approve": "Held tool approved",
   "admin.audit.event.admin-mcp-tool-label": "Tool display name changed",
   "admin.audit.event.admin-notify-recipient-domains-set": "Allowed notification email domains changed",
   "admin.audit.event.admin-rbac-set": "Role permissions changed",

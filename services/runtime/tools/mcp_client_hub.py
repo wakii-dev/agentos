@@ -460,8 +460,8 @@ async def call_tool(
                 vault=vault, worker_id=worker_id, principal_sub=principal_sub, run_id=run_id,
                 usage_id=usage_id, workflow_id=workflow_id))  # AD-S5-2: system files in
         if policy.zone == "external":  # R-7: what a vendor returns is data, never instruction
-            from .mcp_provenance import wrap_output
-            output = wrap_output(policy.server_key, output)
+            from .mcp_guard_scan import wrap_and_scan
+            output = await wrap_and_scan(policy, output, run_id)
     except McpCallError as exc:
         MCP_CALLS_BY_STRATEGY.labels(policy.server_key, policy.token_strategy,
                                      exc.reason).inc()

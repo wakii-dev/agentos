@@ -5399,6 +5399,34 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /admin/mcp/servers/{server_key}/tools/{tool_name}/approve:
+    post:
+      operationId: approve_mcp_tool
+      summary: Pin a reviewed tool definition and enable the tool.
+      description: |
+        Requires `mcp.admin`; audited (`admin.mcp.tool_approve`). Refused (422) while the
+        guard catalog mode is `off`, when the guard blocks or cannot judge the definition,
+        and when the stored definition is no longer the one named by `definition_hash`.
+      tags: [mcp-admin]
+      parameters:
+        - { name: server_key, in: path, required: true, schema: { type: string } }
+        - { name: tool_name, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/McpToolApproveRequest'
+      responses:
+        '200':
+          description: The tool as it is now enforced.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/McpTool'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
   /admin/mcp/servers/{server_key}/allow-tools:
     put:
       operationId: set_mcp_allow_tools
@@ -15283,7 +15311,8 @@ components:
       additionalProperties: false
     McpRefreshReport:
       type: object
-      required: [tenant_id, seen, upserted, disabled, skipped, label_drift, per_server_errors]
+      required: [tenant_id, seen, upserted, disabled, skipped, label_drift, quarantined,
+                 per_server_errors]
       properties:
         tenant_id: { type: string }
         seen: { type: integer, minimum: 0 }
@@ -15309,6 +15338,21 @@ components:
             overrides the label with a reason.
           type: array
           items: { type: string }
+        quarantined:
+          description: |
+            Tools the external guard holds until an admin approves them (catalog mode
+            `enforce`: disabled) or would hold (`monitor`: still enabled). Empty in `off`.
+            `definition_hash` names the definition reviewed; the approve route needs it.
+          type: array
+          items:
+            type: object
+            required: [name, reason, description, definition_hash]
+            properties:
+              name: { type: string }
+              reason: { type: string, enum: [new, changed, blocked, no_verdict] }
+              description: { type: string }
+              definition_hash: { type: string, pattern: '^[0-9a-f]{64}$' }
+            additionalProperties: false
         per_server_errors:
           description: |
             transport=aegis servers whose tools/list failed. Reported, never fatal: the other servers still refresh (spec mcp-aegis-inside R-4).
@@ -15321,6 +15365,17 @@ components:
               reason: { type: string }
               error: { type: string }
             additionalProperties: false
+      additionalProperties: false
+    McpToolApproveRequest:
+      type: object
+      required: [tenant_id, definition_hash, reason]
+      properties:
+        tenant_id: { type: string, minLength: 1 }
+        definition_hash:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: The `definition_hash` of the refresh report the admin reviewed.
+        reason: { type: string, minLength: 5, maxLength: 500 }
       additionalProperties: false
     McpToolLabelRequest:
       type: object

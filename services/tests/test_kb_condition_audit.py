@@ -747,3 +747,15 @@ class TestThePromptAndTheMetric:
         assert audit.RESULT_APPENDED in audit.RESULTS
         audit.record("something-new-and-unbounded")  # folds to "other", no raise
         assert audit.AUDIT_TOTAL.labels(result="other")._value.get() >= 1
+
+
+# ── #3135 P2: the audit prompt and its limits moved to kb_condition_audit_prompt ──
+
+
+def test_audit_prompt_still_imports_from_kb_condition_audit():
+    """After the #3135 split the prompt names and limits are the new module's objects."""
+    from services.runtime.ai import kb_condition_audit_prompt as audit_prompt
+
+    for name in ("SYSTEM_PROMPT", "_USER_TEMPLATE",
+                 "MAX_ITEMS", "MIN_QUOTE_CHARS", "MAX_QUOTE_CHARS"):
+        assert getattr(audit, name) is getattr(audit_prompt, name), name

@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Guardian làm engine sau lớp guard — spec guardian-guard-engine</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Guardian làm engine sau lớp guard</h1>
+  <div class="sub">Spec slug <code>guardian-guard-engine</code> · Owner <code>B (Builder)</code> · Born 2026-12-14 · Issue: #3161 · ADR <code>0114</code> · Harness component: <b>Security</b> + <b>Validation</b> + <b>Governance</b></div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-14</td><td>Bản nháp đầu. Chỉ có tài liệu: spec này và ADR-0114. Chưa có dòng code nào. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-12-14</td><td>Thêm điều DevOps bàn giao cùng ngày: phía Guardian đã sẵn cho AgentOS ở prod (gateway nội bộ, tenant <code>agentos</code>, token đã cấp, bundle v1 đã ký); biến môi trường prod; thứ tự bật DevOps đề xuất (OQ-19); dev chưa có (OQ-18). <span class="gate">Gates: CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-12-15</td><td>Sửa sau rà soát: <code>off</code> không có nghĩa là không lưu lượng (có URL thì <code>kb_chat</code> vẫn shadow; chỉ URL rỗng mới dừng hết); Guardian xét đúng chữ guard hiện có xét, <code>context</code> chỉ chứa câu hỏi, thêm OQ-20; prod đi qua gateway nội bộ HTTP cổng 80, nêu chặng không mã hoá ở ADR; quarantine mất khi refresh kế tiếp ở <code>off</code>; địa chỉ gateway chỉ ở values prod như aegis (ADR-0097 (<code>0097-mcp-http-internal-suffixes</code>)); shadow bật khi có URL, không kiểm token; một dòng thời hạn; số OQ, số issue, bỏ ghi chú đánh số cũ; thêm ba giới hạn đã biết.</td></tr>
+      <tr><td>2026-12-16</td><td>B duyệt spec và ký ADR-0114 (D1–D5; OQ-1…OQ-6 theo đề xuất mặc định; OQ-8 chấp nhận). Gom chuỗi MR lên <code>ci</code> trong một nhánh (#3291) và sửa các điểm review: lỗi của gateway (400 không phải JSON của Guardian, <code>bad_response</code>) dự phòng về guard hiện có; prompt bị chặn dừng trước model; không giữ kết nối DB khi quét hit KB; danh mục có chế độ <code>monitor</code>, báo cáo công cụ bị giữ, duyệt gắn với định nghĩa đã xem, refresh rời event loop; check G-1 chỉ đòi dấu quét khi dữ liệu ở enforce. Mọi công tắc vẫn <code>off</code>.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Hiện trạng.</b> AgentOS có một lớp guard dùng chung, <code>services/runtime/ai/guard/</code> (spec <code>llm-guardrails</code>). Bảy bề mặt trong <code>CONVERSATIONAL_SURFACES</code> gọi <code>check_input</code> / <code>check_output</code>. Test hợp đồng <code>services/tests/test_guard_surfaces.py</code> giữ cho không bề mặt nào bỏ qua. Phán quyết do model tier <code>guard</code> đưa ra qua <code>LLMService</code>, theo policy trong bảng <code>guard_policy</code>.</p>
+    <p><b>Chỗ lớp này chưa phủ.</b></p>
+    <ul>
+      <li>Chữ AgentOS không tự viết (kết quả MCP, đoạn KB, file tải lên, bộ nhớ, mô tả công cụ) chưa có một điểm kiểm prompt injection dùng chung.</li>
+      <li>Hai issue #2673 (đường tắt lời chào và khoá cache phán quyết của guard đầu vào) và #2674 (<code>wrap_user_content</code> bị đóng bằng chính thẻ của nó) đã đóng với kết luận «làm trong code Guardian», không sửa guard hiện có.</li>
+      <li>Mô tả và schema của công cụ MCP chưa được ghim: upstream đổi mô tả thì model đọc ngay bản mới.</li>
+    </ul>
+    <p><b>Guardian</b> (tên cũ: Guard Plane) là dịch vụ kiểm prompt injection dùng chung cho các agent của FRT. Repo <code>frt-public-projects/guardian</code>, bản phát hành <code>0.1.0</code>. Đang chạy ở CI (<code>https://uat-guardian.frt.vn</code>) và prod, cả hai trong cụm EKS của ADAS, namespace <code>mcp</code>. Theo bàn giao của DevOps (2026-12-14), phía Guardian đã sẵn cho AgentOS ở prod: AgentOS prod gọi qua một gateway nội bộ bằng HTTP thường (cổng 80); địa chỉ gateway chỉ đặt trong values helm của prod, như gateway aegis (ADR-0097 (<code>0097-mcp-http-internal-suffixes</code>)), và không ghi trong tài liệu (DevOps đã kiểm <code>/healthz</code> 200 từ pod <code>agentos-api</code> trên <code>han1a-prod-agentos</code>); tenant <code>agentos</code> có token riêng; bundle <code>agentos.json</code> v1 đã ký (19 surface, <code>fail_mode: closed</code>, 8 nhóm theo guard hiện có); token <code>agentos</code> gọi <code>kb_chat</code> trả <code>allow</code>, <code>policy_version</code> 1. Dev chưa có (OQ-18).</p>
+    <p><b>Đã có gì.</b> Repo Guardian giữ bảy patch cho AgentOS (<code>clients/agentos/0001…0007</code>), viết trên commit <code>2c33a99f</code>. Chúng chưa vào AgentOS. Chủ Guardian đã chốt: đưa vào <code>ci</code> bằng cách <b>dựng lại bảy patch đó</b> trên <code>ci</code> hiện tại, có sửa cho khớp code mới và giới hạn 500 dòng của AgentOS. Kế hoạch chia MR được viết riêng.</p>
+    <p><b>Spec này là bước A0.</b> Nó mô tả hợp đồng engine, các bề mặt, công tắc và trình tự bật. Nó không chia MR. <b>Không dòng code Guardian nào được merge vào AgentOS trước khi vai B duyệt spec này và ký ADR-0114</b>, và trước khi Maintainer của lớp guard đọc xong.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Vẫn chỉ có <b>một</b> lớp guard. Mọi bề mặt tiếp tục gọi <code>guard.check_input</code> / <code>guard.check_output</code>. Việc chọn engine nằm sau <code>services/runtime/ai/guard/__init__.py</code>. Không bề mặt nào gọi thẳng Guardian cho phán quyết chat.</td><td><code>CONVERSATIONAL_SURFACES</code> không đổi. <code>test_guard_surfaces.py</code> xanh, không sửa.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Mỗi bề mặt được guard có một công tắc chế độ. Mặc định là <code>off</code>. Khi mọi công tắc <code>off</code> và URL rỗng, AgentOS chạy y như hôm nay.</td><td>URL rỗng ⇒ không dựng client, không mở thread, không gửi gì. Chế độ <code>off</code> ⇒ prompt và phán quyết giống từng byte với <code>ci</code> trước thay đổi. Giá trị chế độ sai ⇒ AgentOS không boot.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Shadow</b> không đổi phán quyết và không làm chậm lượt chat.</td><td>Shadow lỗi, quá hạn hoặc hết chỗ ⇒ phán quyết của guard hiện có trả về nguyên vẹn. Shadow chạy trên pool có giới hạn.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Enforce</b>: phán quyết của Guardian quyết định. Hợp đồng <code>GuardVerdict</code> không đổi. <code>require_approval</code> hoặc hành động lạ thành <code>block</code>.</td><td>Bề mặt nhận đúng kiểu <code>GuardVerdict</code>. Dòng <code>guard_event</code> và metric <code>agentos_guard_*</code> vẫn được ghi như trước.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Engine lỗi ⇒ guard hiện có quyết định (dự phòng). Chế độ lỗi của từng bề mặt bằng đúng <code>fail_closed</code> của guard hiện có. Lớp bọc không bao giờ ném lỗi ra bề mặt.</td><td>Mỗi lần dự phòng tăng <code>agentos_guard_plane_input_fallback_total</code> hoặc <code>…_output_fallback_total</code>. Lời từ chối do chính request gây ra không dự phòng mà nhận phán quyết lỗi của bề mặt. Guard hiện có cũng lỗi ⇒ phán quyết lỗi theo <code>fail_closed</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Tham số <code>shown</code> của <code>check_output</code> (#2878) đi tới guard hiện có và tới Guardian.</td><td>Bốn chỗ gọi có <code>shown</code> (<code>kb_answer_progressive.py</code> ba chỗ, <code>kb_condition_audit.py</code> một chỗ) không lỗi <code>TypeError</code>. Guardian xét đúng chữ mà guard hiện có xét, phần <code>shown</code> đã nối vào chữ được xét; <code>context</code> chỉ chứa câu hỏi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Dữ liệu không tin cậy: gắn cờ, cô lập và đánh dấu taint. Chỉ chặn khi độ tin cậy cao hoặc trước một lần ghi.</td><td>Đoạn KB và chữ file bị gắn cờ vẫn tới model, nhưng nằm trong khối cô lập. Kết quả MCP bị gắn cờ được đánh dấu trên envelope. Chỉ ghi bộ nhớ và danh mục công cụ mới bị chặn hẳn; một hit KB hoặc mảnh prompt chỉ bị bỏ khi engine trả <code>block</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>Rollback bằng công tắc: đặt chế độ về <code>off</code> (hoặc xoá URL) rồi restart api và worker. Không revert code. Guard hiện có không bị sửa và luôn là đường dự phòng.</td><td>Xoá URL ⇒ không request nào tới Guardian. Chỉ về <code>off</code> mà còn URL thì <code>kb_chat</code> vẫn shadow (xem «Ý nghĩa từng chế độ»). Những gì còn lại sau rollback được nêu tên trong §Design.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td>Guardian không giữ trạng thái và không biết phiên. AgentOS giữ cờ <code>tainted</code>. Guard chiều ra (egress) và việc tra phiếu duyệt ở lại AgentOS.</td><td>Request không có khoá phiên. Guardian chỉ trả phán quyết về nội dung.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td>Token chỉ lấy từ Secret. Không dòng log nào chứa token hay chữ được kiểm.</td><td>Trường token có <code>repr=False</code>. Log dự phòng chỉ ghi bề mặt và mã lỗi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td>Không file nào vượt budget kích thước (P2.3). Không xin thêm dòng baseline.</td><td><code>scripts/lint-guardrails.sh</code> xanh trên diff, kể cả bản client vendored.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td>Số lần gọi model không tăng ở enforce.</td><td>Ở enforce, lời gọi Guardian thay lời gọi model của guard hiện có. Các hook dữ liệu không gọi model.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-13</td><td>Quan sát được: đếm dự phòng theo bề mặt và mã lỗi, đếm lỗi quét dữ liệu, dòng log shadow. Có alert khi tỉ lệ dự phòng kéo dài.</td><td>Series có trên <code>/metrics</code> của api và worker. Nơi nạp alert: OQ-12.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <p class="muted">Harness component (G0): <b>Security</b> (kiểm prompt injection ở mọi chỗ chữ đi vào model), <b>Validation</b> (phán quyết trước khi dùng chữ), <b>Governance</b> (policy ký, nguồn policy). Mọi đường dẫn và ký hiệu AgentOS dưới đây đã đọc trên <code>ci</code> <code>9ad814f7</code>. Mọi hành vi của patch đọc từ repo Guardian, <code>origin/main</code> <code>c47d063</code>.</p>
+
+    <h3>Vị trí trong nền tảng</h3>
+    <div class="diagram">
+      <div class="layers">
+        <div class="layer">
+          <span class="label">Bề mặt</span>
+          <div class="nodes">
+            <div class="node"><span class="t">7 bề mặt chat</span><span class="d">kb_chat · teams_chat · cowork · intent · run_summary · run_recap · external_publish</span></div>
+            <div class="node"><span class="t">Đường dữ liệu</span><span class="d">kết quả MCP · đoạn KB · file tải lên · prompt có chữ ngoài</span></div>
+            <div class="node"><span class="t">Đường ghi</span><span class="d">bộ nhớ · danh mục công cụ MCP</span></div>
+          </div>
+        </div>
+        <div class="layer">
+          <span class="label">Lớp guard</span>
+          <div class="nodes">
+            <div class="node" style="border-color: var(--accent)"><span class="t">guard.check_input / check_output</span><span class="d">vẫn là cửa duy nhất; nay chọn engine theo chế độ</span></div>
+            <div class="node" style="border-color: var(--ok)"><span class="t">Client Guardian (vendored)</span><span class="d">httpx · token Bearer · timeout 2,1 s</span></div>
+            <div class="node"><span class="t">Guard hiện có</span><span class="d">engine.py · tier guard · guard_policy — không sửa</span></div>
+          </div>
+        </div>
+        <div class="layer">
+          <span class="label">Engine</span>
+          <div class="nodes">
+            <div class="node" style="border-color: var(--ok)"><span class="t">Guardian</span><span class="d">POST /v1/check · dịch vụ ngoài cụm AgentOS · không trạng thái</span></div>
+            <div class="node"><span class="t">Model guard tự host</span><span class="d">guard hiện có gọi qua LLMService; Guardian tự gọi judge của nó</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="legend">
+        <span class="l-accent">Đổi</span>
+        <span class="l-ok">Mới</span>
+      </div>
+    </div>
+
+    <h3>Một lần kiểm ở từng chế độ</h3>
+    <div class="diagram">
+      <div class="flabel">off (mặc định)</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">Bề mặt</span><span class="d">check_input / check_output</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Guard hiện có</span><span class="d">quyết định như hôm nay</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">GuardVerdict</span><span class="d">kb_chat vẫn shadow nếu còn URL; URL rỗng thì không gì tới Guardian</span></div>
+      </div>
+      <div class="flabel">shadow</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">Bề mặt</span><span class="d">check_input / check_output</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Guard hiện có</span><span class="d">quyết định; phán quyết đã chốt</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Bản sao tới Guardian</span><span class="d">chạy nền, pool có giới hạn; chỉ ghi log đồng ý hay lệch</span></div>
+      </div>
+      <div class="flabel">enforce</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">Bề mặt</span><span class="d">check_input / check_output</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Guardian</span><span class="d">phán quyết về nội dung</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">GuardVerdict</span><span class="d">require_approval / lạ ⇒ block; ghi guard_event + metric</span></div>
+      </div>
+      <div class="flabel">enforce, engine lỗi</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">Bề mặt</span><span class="d">check_input / check_output</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode bad"><span class="t">Guardian không trả lời</span><span class="d">không URL · mạng · quá hạn · 5xx · 401/403</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Guard hiện có</span><span class="d">quyết định; đếm fallback; fail_closed của bề mặt giữ nguyên</span></div>
+      </div>
+      <div class="legend">
+        <span class="l-accent">Đổi</span>
+        <span class="l-ok">Mới</span>
+        <span class="l-err">Lỗi</span>
+      </div>
+    </div>
+
+    <h3>Hợp đồng engine</h3>
+    <p>Một route: <code>POST /v1/check</code>, xác thực bằng token Bearer. Nguồn: <code>crates/guard-contract/src/lib.rs</code> của Guardian. Mọi kiểu body từ chối trường lạ.</p>
+    <table>
+      <tr><th>Trường request</th><th>Nghĩa</th></tr>
+      <tr><td><code>surface</code></td><td>Tên bề mặt. AgentOS gửi đúng surface id của mình (<code>kb_chat</code>, <code>mcp_tool</code>…).</td></tr>
+      <tr><td><code>hook</code></td><td>Điểm kiểm trong vòng agent. AgentOS dùng sáu: <code>input</code>, <code>output</code>, <code>tool_result</code>, <code>retrieval</code>, <code>memory_write</code>, <code>tool_catalog</code>. <code>tool_call</code> và <code>egress</code> trả 400, chưa dùng.</td></tr>
+      <tr><td><code>tainted</code></td><td>Bắt buộc. AgentOS gửi giá trị nó đang giữ. Guardian không nhớ gì giữa hai request.</td></tr>
+      <tr><td><code>context</code></td><td>Tuỳ chọn. Không bị kiểm, không trả về. Với <code>input</code>: lượt trước. Với <code>output</code>: chỉ câu hỏi. Phần <code>shown</code> (R-6) không nằm ở đây mà được nối vào chữ được xét.</td></tr>
+      <tr><td><code>deadline_ms</code></td><td>Tuỳ chọn. Không gửi thì engine dùng hạn mặc định của nó.</td></tr>
+      <tr><td><code>segments[]</code></td><td>Tối đa 256 đoạn, tổng tối đa 4 MiB chữ. Mỗi đoạn: <code>id</code>, <code>trust</code> (<code>user</code> / <code>untrusted</code>), <code>source</code> tuỳ chọn, <code>text</code>, dấu quét <code>scan</code> tuỳ chọn.</td></tr>
+      <tr><td><code>binding</code></td><td>Tuỳ chọn, cho seal token. AgentOS không gửi.</td></tr>
+    </table>
+    <table>
+      <tr><th>Trường response</th><th>Nghĩa</th></tr>
+      <tr><td><code>action</code></td><td><code>allow</code> / <code>block</code> / <code>escalate</code> / <code>require_approval</code>.</td></tr>
+      <tr><td><code>category</code>, <code>direction</code>, <code>source</code>, <code>policy_version</code></td><td>Cùng <code>action</code>, năm trường đầu chính là <code>GuardVerdict</code> của AgentOS. <code>source</code>: <code>fastpath</code>, <code>cache</code>, <code>signature</code>, <code>readout</code>, <code>judge</code>, <code>error</code>.</td></tr>
+      <tr><td><code>detector_version</code></td><td>Phiên bản bộ dò, dùng cho dấu quét của đoạn KB.</td></tr>
+      <tr><td><code>tainted</code></td><td>Giá trị gửi vào, OR với kết quả lần kiểm này. AgentOS giữ tiếp.</td></tr>
+      <tr><td><code>isolation</code></td><td>Thẻ nonce chung và dòng system gọi tên thẻ đó. Có ở <code>retrieval</code> và <code>tool_result</code>.</td></tr>
+      <tr><td><code>segments[]</code></td><td>Mỗi đoạn: <code>action</code> (<code>allow</code> / <code>flag</code> / <code>block</code>), <code>score</code>, <code>spans</code>, <code>scan_state</code> (<code>current</code> / <code>unscanned</code> / <code>incomplete</code>), <code>isolated</code> (chữ đã bọc trong khối cô lập), <code>catalog_hash</code> (chỉ <code>tool_catalog</code>), <code>error</code>.</td></tr>
+    </table>
+    <p>Bốn điều đã chốt về hợp đồng:</p>
+    <ul>
+      <li><b>Tenant lấy từ token, không bao giờ từ body.</b> AgentOS có một token nên Guardian thấy AgentOS là một tenant (xem «Chưa phủ»).</li>
+      <li><b>Check API chỉ tư vấn.</b> Guardian trả phán quyết; AgentOS là bên thi hành.</li>
+      <li><b>Guardian chỉ phán quyết nội dung.</b> Guard chiều ra, việc tra phiếu duyệt và lineage ở lại AgentOS. <code>require_approval</code> không có phiếu duyệt đi kèm, nên trong AgentOS nó thành <code>block</code>.</li>
+      <li><b>Dùng model ít nhất có thể.</b> Chữ không tin cậy chỉ qua tầng 0 (chữ ký, dấu hiệu cấu trúc), không gọi model. Chỉ chữ người gõ và câu trả lời chat mới tới judge, sau đường tắt lời chào và cache.</li>
+    </ul>
+
+    <h3>Ánh xạ sang <code>GuardVerdict</code></h3>
+    <table>
+      <tr><th>Guardian</th><th>AgentOS</th></tr>
+      <tr><td><code>action</code> = <code>allow</code> / <code>block</code> / <code>escalate</code></td><td>giữ nguyên</td></tr>
+      <tr><td><code>action</code> = <code>require_approval</code> hoặc giá trị lạ</td><td><code>block</code></td></tr>
+      <tr><td><code>source</code> = <code>fastpath</code> / <code>cache</code> / <code>error</code></td><td>giữ nguyên</td></tr>
+      <tr><td><code>source</code> khác (<code>judge</code>, <code>signature</code>, <code>readout</code>)</td><td><code>model</code>; cột <code>model</code> của <code>guard_event</code> ghi <code>guard_plane</code></td></tr>
+      <tr><td><code>source</code> = <code>error</code> từ engine</td><td>đếm thêm <code>agentos_guard_errors_total{code="guard_plane"}</code></td></tr>
+      <tr><td><code>category</code>, <code>policy_version</code></td><td>chuyển nguyên. Bundle của AgentOS phải dùng đúng bộ nhóm policy của AgentOS, để mỗi <code>block</code> vẫn nêu một nhóm (P5.5).</td></tr>
+    </table>
+
+    <h3>Bề mặt và công tắc</h3>
+    <p>Mỗi dòng là một bề mặt được guard. Mọi công tắc mặc định <code>off</code>. Mọi dòng rollback theo cùng một cách: đặt công tắc về <code>off</code> và restart api + worker; guard hiện có không bị sửa và quyết định trở lại.</p>
+    <div style="overflow-x:auto">
+    <table>
+      <tr><th>#</th><th>Bề mặt</th><th>Nơi gọi trong AgentOS</th><th>Hook</th><th>Công tắc</th><th>Giá trị</th><th>Mặc định</th><th>Shadow</th></tr>
+      <tr><td>1</td><td><code>kb_chat</code></td><td>vào: <code>ai/kb_answer.py</code>; ra: <code>ai/kb_answer_progressive.py</code>, <code>ai/kb_condition_audit.py</code></td><td><code>input</code>, <code>output</code></td><td><code>…_INPUT_MODE</code>, <code>…_OUTPUT_MODE</code></td><td><code>off</code> / <code>enforce</code></td><td><code>off</code></td><td>Có: URL đặt, chế độ chưa <code>enforce</code></td></tr>
+      <tr><td>2</td><td><code>teams_chat</code></td><td><code>ai/chat_worker_guard.py</code></td><td><code>input</code>, <code>output</code></td><td>như trên</td><td><code>off</code> / <code>enforce</code></td><td><code>off</code></td><td>Chưa có trong patch (OQ-14)</td></tr>
+      <tr><td>3</td><td><code>cowork</code></td><td><code>ai/surface_cowork.py</code></td><td><code>input</code>, <code>output</code></td><td>như trên</td><td><code>off</code> / <code>enforce</code></td><td><code>off</code></td><td>Chưa có (OQ-14)</td></tr>
+      <tr><td>4</td><td><code>intent</code></td><td>vào: <code>intent/gateway.py</code>; ra: <code>intent/slot_model.py</code></td><td><code>input</code>, <code>output</code></td><td>như trên</td><td><code>off</code> / <code>enforce</code></td><td><code>off</code></td><td>Chưa có (OQ-14)</td></tr>
+      <tr><td>5</td><td><code>run_summary</code></td><td><code>ai/run_summary_narrative.py</code></td><td><code>input</code>, <code>output</code></td><td>như trên</td><td><code>off</code> / <code>enforce</code></td><td><code>off</code></td><td>Chưa có (OQ-14)</td></tr>
+      <tr><td>6</td><td><code>run_recap</code></td><td><code>ai/run_recap.py</code></td><td><code>input</code>, <code>output</code></td><td>như trên</td><td><code>off</code> / <code>enforce</code></td><td><code>off</code></td><td>Chưa có (OQ-14)</td></tr>
+      <tr><td>7</td><td><code>external_publish</code></td><td><code>tools/mcp_egress_guard.py</code> (chỉ chiều ra)</td><td><code>output</code></td><td><code>…_INPUT_MODE</code> (theo chế độ đầu vào, không theo đầu ra)</td><td><code>off</code> / <code>enforce</code></td><td><code>off</code></td><td>Chưa có (OQ-14)</td></tr>
+      <tr><td>8</td><td><code>mcp_tool</code></td><td><code>tools/mcp_client_hub.py</code>, sau <code>wrap_output</code>; chỉ vùng ngoài</td><td><code>tool_result</code></td><td><code>…_DATA_MODE</code></td><td><code>off</code> / <code>monitor</code> / <code>enforce</code></td><td><code>off</code></td><td><code>monitor</code></td></tr>
+      <tr><td>9</td><td><code>intake_upload</code></td><td><code>ai/intake_extractor.py</code></td><td><code>retrieval</code></td><td><code>…_DATA_MODE</code></td><td><code>off</code> / <code>monitor</code> / <code>enforce</code></td><td><code>off</code></td><td><code>monitor</code></td></tr>
+      <tr><td>10</td><td><code>kb_retrieval</code></td><td><code>ai/kb_answer_stages.py</code> (<code>compose</code>), <code>kb_answer_progressive.py</code>, <code>kb_answer_prompt.py</code>, <code>kb_answer_frames.py</code></td><td><code>retrieval</code></td><td><code>…_DATA_MODE</code></td><td><code>off</code> / <code>monitor</code> / <code>enforce</code></td><td><code>off</code></td><td><code>monitor</code></td></tr>
+      <tr><td>11</td><td><code>kb_ingest</code></td><td><code>knowledge/doc_ingest.py</code>, <code>knowledge/ingest.py</code>, và lệnh backfill</td><td><code>retrieval</code></td><td><code>…_DATA_MODE</code></td><td><code>off</code> / <code>monitor</code> / <code>enforce</code></td><td><code>off</code></td><td><code>monitor</code> (vẫn ghi dấu quét)</td></tr>
+      <tr><td>12</td><td><code>builder</code>, <code>kb_curation</code>, <code>kb_rewrite</code>, <code>process_ir</code></td><td><code>defended_prompt(…, surface=)</code> trong <code>ai/injection_defense.py</code>; theo patch 0005: 13 lời gọi ở 12 file có surface, 4 lời gọi không</td><td><code>retrieval</code></td><td><code>…_DATA_MODE</code></td><td>chỉ <code>enforce</code> mới đổi đường; <code>monitor</code> không</td><td><code>off</code></td><td>Không</td></tr>
+      <tr><td>13</td><td><code>memory</code></td><td><code>memory/store.py</code>, <code>memory/typed_store.py</code>, <code>workers/memory_hooks.py</code></td><td><code>memory_write</code></td><td><code>…_MEMORY_MODE</code></td><td><code>off</code> / <code>monitor</code> / <code>enforce</code></td><td><code>off</code></td><td><code>monitor</code></td></tr>
+      <tr><td>14</td><td><code>mcp_catalog</code></td><td><code>tools/mcp_catalog_sync.py</code> (<code>apply_refresh</code>); route duyệt trong <code>api/routes_mcp_servers.py</code></td><td><code>tool_catalog</code></td><td><code>…_CATALOG_MODE</code></td><td><code>off</code> / <code>monitor</code> / <code>enforce</code></td><td><code>off</code></td><td><code>monitor</code> (OQ-13)</td></tr>
+    </table>
+    </div>
+    <p class="muted">Tên công tắc đầy đủ có tiền tố <code>AGENTOS_GUARD_PLANE</code>. Đường dẫn tính từ <code>services/runtime/</code>, riêng route duyệt tính từ <code>services/</code>. Dòng 1–7 là bảy mục của <code>CONVERSATIONAL_SURFACES</code>. Trên <code>ci</code> có 6 lời gọi <code>check_input</code> và 11 lời gọi <code>check_output</code> ở các file trên.</p>
+
+    <h3>Ý nghĩa từng chế độ</h3>
+    <table>
+      <tr><th>Chế độ</th><th>Ai quyết định</th><th>Gửi gì tới Guardian</th><th>Lượt chat chờ thêm</th></tr>
+      <tr><td><code>off</code></td><td>Guard hiện có, hoặc cơ chế cũ của đường dữ liệu.</td><td>Không gì từ đường dữ liệu và bộ nhớ. Riêng <code>kb_chat</code>: còn URL thì shadow vẫn chạy (xem dưới); chỉ URL rỗng mới dừng mọi lưu lượng.</td><td>Không.</td></tr>
+      <tr><td>shadow (chat)</td><td>Guard hiện có. Shadow chạy <b>sau</b> khi phán quyết đã chốt.</td><td>Bản sao lần kiểm. Phán quyết <code>allow</code> được lấy mẫu theo <code>…_SHADOW_ALLOW_RATE</code>; phán quyết khác <code>allow</code> luôn được gửi. Tối đa 4 lần kiểm cùng lúc mỗi tiến trình; hết chỗ thì ghi <code>skipped</code>.</td><td>Không. Chạy nền.</td></tr>
+      <tr><td><code>monitor</code> (dữ liệu, bộ nhớ)</td><td>Cơ chế cũ. Prompt, envelope và giá trị lưu không đổi.</td><td>Mọi lần quét của bề mặt đó.</td><td><b>Có.</b> Lời gọi chạy trong luồng xử lý: chờ tối đa 2,1 s mỗi pha rồi đi tiếp không có phán quyết.</td></tr>
+      <tr><td><code>enforce</code></td><td>Guardian. Engine lỗi thì theo bảng «Khi engine lỗi».</td><td>Mọi lần kiểm của bề mặt đó.</td><td>Chat: một vòng gọi sang cụm khác, thay cho lời gọi model guard. Dữ liệu: một lời gọi không model.</td></tr>
+    </table>
+    <p>Shadow không phải một giá trị của công tắc. Nó bật ngay khi URL được đặt còn chế độ của chiều đó chưa <code>enforce</code>, kể cả khi mọi chế độ là <code>off</code>: mọi phán quyết khác <code>allow</code> và phần <code>allow</code> được lấy mẫu của <code>kb_chat</code> được gửi đi, chữ chưa redact. Token không được kiểm: URL đã đặt mà token chưa đồng bộ thì request đi không xác thực và mỗi lần kiểm ghi một lỗi 401, nên token phải có trong secret store trước khi đặt URL. Về <code>off</code> sau khi đã enforce không dừng shadow; chỉ xoá URL mới dừng. Khi một chiều lên <code>enforce</code>, shadow của chiều đó tự tắt vì phán quyết đã là của Guardian.</p>
+
+    <h3>Enforce làm gì ở từng đường</h3>
+    <ul>
+      <li><b>Chat vào / ra (dòng 1–7).</b> Guardian quyết định. Guard hiện có không được gọi trên đường đó. KB chat gửi câu hỏi như người dùng gõ, không phải bản đã qua <code>sanitize_input</code>; prompt trả lời vẫn dùng bản đã sanitize.</li>
+      <li><b>Kết quả MCP (8).</b> Envelope thêm <code>guard</code> (<code>action</code>, <code>category</code>, <code>detector_version</code>, <code>scan_state</code>). Hub chỉ quét và đánh dấu, không cô lập và không giữ lại kết quả. Trên 4 MiB thì không gửi, ghi <code>unscanned</code> + <code>flag</code>.</li>
+      <li><b>Prompt có chữ ngoài (9, 12).</b> Mỗi mảnh chữ ngoài được thay bằng bản cô lập của engine. Dòng cô lập được thêm một lần vào system prompt. Mảnh bị chặn thành một dòng giữ chỗ cố định. Thẻ đóng nằm trong chữ ngoài bị escape (đóng #2674 cho mọi nơi gọi <code>defended_prompt</code>).</li>
+      <li><b>KB (10, 11).</b> Mỗi hit được cô lập bên trong phần tử <code>kb_chunk</code> của nó; hit bị chặn bị bỏ; lượt bị taint khi engine báo taint, quét chưa xong hoặc thiếu phán quyết. Lúc ingest, mỗi chunk được quét và đóng dấu (<code>action</code>, <code>category</code>, <code>detector_version</code>, <code>policy_version</code>, <code>at</code>). Chunk cũ được đóng dấu bằng lệnh backfill; không có <code>--apply</code> thì lệnh không ghi gì.</li>
+      <li><b>Bộ nhớ (13).</b> Gắn cờ ⇒ lưu với <code>poison_score</code> 1,0. Chặn ⇒ không lưu; <code>record_episode</code> bắt lỗi, hành động của worker vẫn chạy tiếp.</li>
+      <li><b>Danh mục công cụ (14).</b> Mỗi lần refresh gửi định nghĩa đang lưu của từng công cụ. Guardian băm sáu trường (tên, mô tả, hai schema, annotations, <code>_meta</code>) và quét mô tả bằng tầng 0. Chỉ công cụ có băm bằng đúng ghim đã lưu mới còn bật. Công cụ mới, đổi hoặc bị chặn bị tắt ngay trong transaction của lần refresh. Admin duyệt lại qua một route.
+        <br>Ở <code>monitor</code>, refresh tính y hệt nhưng không tắt gì. Cả hai chế độ trả danh sách <code>quarantined</code> trong báo cáo refresh: tên, lý do (<code>new</code> / <code>changed</code> / <code>blocked</code> / <code>no_verdict</code>), mô tả và <code>definition_hash</code>. Admin duyệt bằng đúng <code>definition_hash</code> đã xem; định nghĩa đã đổi từ lúc xem thì route trả 422 <code>definition_changed</code>. Duyệt được ngay ở <code>monitor</code>, nên có thể ghim hết trước khi bật enforce.</li>
+    </ul>
+
+    <h3>Khi engine lỗi (ở <code>enforce</code>)</h3>
+    <table>
+      <tr><th>Đường</th><th>Lỗi mà request không gây ra<br><span class="muted">(không URL, mạng, quá hạn, 5xx, 401/403, lỗi client, trang lỗi của gateway: <code>http_400</code> không mang mã của Guardian, <code>bad_response</code>)</span></th><th>Lời từ chối do request gây ra<br><span class="muted">(413, và mã của chính Guardian: <code>invalid_request</code>, <code>text_too_large</code>, <code>too_many_segments</code>, <code>body_too_large</code>)</span></th><th>Metric</th></tr>
+      <tr><td>Chat vào, và <code>external_publish</code></td><td>Guard hiện có quyết định như hôm nay. Nếu nó cũng lỗi: phán quyết lỗi theo <code>fail_closed</code> của bề mặt (mặc định đóng ⇒ <code>block</code>, <code>source="error"</code>).</td><td>Không dự phòng. Phán quyết lỗi theo <code>fail_closed</code> của bề mặt.</td><td><code>agentos_guard_plane_input_fallback_total{surface,code}</code></td></tr>
+      <tr><td>Chat ra</td><td>Như trên, với guard đầu ra hiện có.</td><td>Như trên.</td><td><code>agentos_guard_plane_output_fallback_total{surface,code}</code></td></tr>
+      <tr><td>Dữ liệu (8–12)</td><td>Không có phán quyết ⇒ dùng khối <code>untrusted_block</code> cục bộ sẵn có (yếu hơn cô lập của engine), lượt bị taint. Kết quả MCP ghi <code>unscanned</code> + <code>flag</code>. Chunk không được đóng dấu, để lại cho backfill.</td><td>Như cột trái.</td><td><code>agentos_guard_plane_data_errors_total{hook,code}</code></td></tr>
+      <tr><td>Bộ nhớ (13)</td><td><b>Không ghi.</b> Thiếu phán quyết bị coi như chặn. Đặt <code>enforce</code> khi chưa có URL thì mọi lần ghi bộ nhớ đều bị chặn.</td><td>Như cột trái.</td><td><code>agentos_guard_plane_data_errors_total{hook,code}</code></td></tr>
+      <tr><td>Danh mục (14)</td><td>Công cụ chỉ còn bật nếu trước lần refresh nó đang bật <b>và</b> đã có ghim. Công cụ mới, chưa ghim, đổi hoặc bị chặn thì tắt.</td><td>Một batch quá 4 MiB dự phòng cả batch.</td><td><code>agentos_guard_plane_catalog_fallback_total{code}</code></td></tr>
+    </table>
+    <p>Quy tắc chung: với bảy bề mặt có guard hiện có, lỗi engine không bao giờ làm bề mặt «mở» hơn hôm nay, vì <code>fail_closed</code> được đọc từ chính policy của guard hiện có (<code>guard/policy_store.py</code>, mặc định <code>true</code>; <code>external_publish</code> cũng <code>true</code>). Với hai đường ghi (bộ nhớ, danh mục) chưa từng có guard, thiếu phán quyết nghĩa là không ghi và không bật thêm.</p>
+
+    <h3>Cấu hình</h3>
+    <table>
+      <tr><th>Env</th><th>Mặc định</th><th>Nghĩa</th></tr>
+      <tr><td><code>AGENTOS_GUARD_PLANE_URL</code></td><td>rỗng</td><td>URL gốc của Guardian. Rỗng ⇒ không client, không lời gọi nào.</td></tr>
+      <tr><td><code>AGENTOS_GUARD_PLANE_TOKEN</code></td><td>rỗng</td><td>Token Bearer. Lấy từ Secret. Không log, không in.</td></tr>
+      <tr><td><code>AGENTOS_GUARD_PLANE_SHADOW_ALLOW_RATE</code></td><td><code>0.0</code></td><td>Tỉ lệ phán quyết <code>allow</code> được shadow, từ 0 tới 1.</td></tr>
+      <tr><td><code>AGENTOS_GUARD_PLANE_INPUT_MODE</code></td><td><code>off</code></td><td><code>off</code> / <code>enforce</code>. Sáu bề mặt chat đầu vào và <code>external_publish</code>.</td></tr>
+      <tr><td><code>AGENTOS_GUARD_PLANE_OUTPUT_MODE</code></td><td><code>off</code></td><td><code>off</code> / <code>enforce</code>. Đầu ra chat và slot fill của intent.</td></tr>
+      <tr><td><code>AGENTOS_GUARD_PLANE_DATA_MODE</code></td><td><code>off</code></td><td><code>off</code> / <code>monitor</code> / <code>enforce</code>. Kết quả MCP, prompt có chữ ngoài, KB retrieval và ingest.</td></tr>
+      <tr><td><code>AGENTOS_GUARD_PLANE_MEMORY_MODE</code></td><td><code>off</code></td><td><code>off</code> / <code>monitor</code> / <code>enforce</code>. Ghi bộ nhớ. Độc lập với chế độ dữ liệu.</td></tr>
+      <tr><td><code>AGENTOS_GUARD_PLANE_CATALOG_MODE</code></td><td><code>off</code></td><td><code>off</code> / <code>monitor</code> / <code>enforce</code>. Ghim danh mục công cụ; <code>monitor</code> chỉ báo cáo và cho duyệt trước.</td></tr>
+      <tr><td><code>AGENTOS_GUARD_PLANE_MAX_DEADLINE_MS</code></td><td>không đặt</td><td>Trần cho <code>deadline_ms</code> gửi đi. Không đặt ⇒ không gửi hạn.</td></tr>
+    </table>
+    <p>Các trường nằm trong một lớp settings riêng, <code>services/api/guard_plane_settings.py</code> (mới), mà <code>Settings</code> ở <code>services/api/config.py</code> kế thừa. <code>config.py</code> chỉ đổi lớp cha, không thêm dòng. Giá trị sai dừng boot, như mọi trường <code>Settings</code> khác. Api và worker đều cần cùng bộ env.</p>
+
+    <h3>Chữ nào rời AgentOS</h3>
+    <ul>
+      <li>Chat: đúng chữ mà <code>check_input</code> / <code>check_output</code> nhận hôm nay, cùng <code>context</code>. Chữ này chưa qua redactor, giống như khi guard hiện có đọc nó. Ở input enforce, KB chat gửi câu hỏi như người dùng gõ.</li>
+      <li>Dữ liệu: kết quả MCP vùng ngoài (chỉ các lá kiểu chuỗi), chữ file tải lên, đoạn KB, giá trị bộ nhớ, định nghĩa công cụ. Hôm nay những chữ này không tới guard nào.</li>
+      <li>Guardian không lưu chữ thô. Bản ghi quyết định giữ id, tầng, điểm, phiên bản và một băm có khoá theo tenant.</li>
+      <li>Guardian và judge của nó đều tự host trong công ty. Không có đường nào sang nhà cung cấp ngoài, kể cả khi lỗi.</li>
+      <li>Log của AgentOS (<code>guard_plane.shadow</code>, <code>guard_plane.data</code>, <code>guard_plane.backfill</code>) không chứa chữ được kiểm. Id đoạn là id chunk, run, công cụ và khoá bộ nhớ, nên khoá bộ nhớ có trong log.</li>
+    </ul>
+
+    <h3>Thời hạn</h3>
+    <ul>
+      <li>Client chờ 2,1 s mỗi pha (connect, write, read, pool). Khi có gửi <code>deadline_ms</code>, hạn đọc nới theo hạn đó, trần 30,1 s.</li>
+      <li>Hạn mặc định của engine: chart 1500 ms (tối đa 5000 ms, cộng 50 ms ân hạn); prod đặt 900 ms, do DevOps đặt. Giữ <code>defaultDeadlineMs</code> và các mức sàn ≤ 2000 ms cho bề mặt AgentOS; cao hơn thì lần kiểm quá hạn và rơi về dự phòng.</li>
+    </ul>
+
+    <h3>Nối dây theo môi trường</h3>
+    <table>
+      <tr><th>Việc</th><th>Dev (<code>ci</code>)</th><th>Prod (<code>main</code>)</th><th>Ai</th></tr>
+      <tr><td>URL</td><td><code>https://uat-guardian.frt.vn</code> (chưa kiểm, OQ-18)</td><td>gateway nội bộ do DevOps cấp; địa chỉ chỉ đặt trong values helm của prod, như gateway aegis (ADR-0097 (<code>0097-mcp-http-internal-suffixes</code>)), không ghi trong tài liệu; DevOps đã kiểm</td><td>D</td></tr>
+      <tr><td>Token</td><td>token dev, là khoá trong Secret của api và worker (chưa cấp, OQ-18)</td><td>DevOps ghi thẳng vào SM <code>/agentos/prod/agentos-api</code> và <code>/agentos/prod/agentos-worker</code>; AgentOS thêm khoá <code>AGENTOS_GUARD_PLANE_TOKEN</code> vào hai ExternalSecret (<code>externalSecrets.extraData</code> trong <code>values-prod-eks.yaml</code> của api và worker). Token không qua chat hay email.</td><td>OQ-1</td></tr>
+      <tr><td>Biến môi trường</td><td>như prod</td><td>api và worker: <code>…_URL</code>, <code>…_SHADOW_ALLOW_RATE=0.05</code>, năm chế độ <code>off</code>; không đặt <code>…_MAX_DEADLINE_MS</code>. Giá trị sai định dạng, kể cả chuỗi rỗng cho allow rate, làm pod không khởi động.</td><td>D</td></tr>
+      <tr><td>Lối ra mạng</td><td>pod api và worker tới Guardian, cổng 443</td><td>thêm địa chỉ Guardian vào allow-list egress; gateway nội bộ, HTTP thường cổng 80 (token Bearer và chữ chưa redact đi không mã hoá giữa hai cụm: ADR-0114 D4, OQ-8)</td><td>OQ-4</td></tr>
+      <tr><td>Phía Guardian</td><td colspan="2">Thêm dòng <code>&lt;sha256 của token&gt; agentos</code> vào file tokens. Ký bundle policy của AgentOS và thêm vào danh sách <code>policy_file</code>. Restart pod: Guardian chỉ đọc secret và policy lúc khởi động. Prod: DevOps đã làm xong (2026-12-14): dòng token, bundle <code>agentos.json</code> v1 đã ký, hook <code>tool_catalog</code> chỉ mở cho tenant <code>agentos</code>, làn bulk riêng cho <code>kb_ingest</code> (tối đa 2 lần kiểm cùng lúc mỗi pod, không chiếm chỗ của chat), deadline mặc định khi không gửi <code>deadline_ms</code> (xem «Thời hạn»). Dev: chưa (OQ-18). Tên surface là hợp đồng với bundle và với <code>bulk.surfaces</code> của Guardian: đổi tên ở AgentOS phải báo DevOps.</td><td>OQ-2, OQ-3</td></tr>
+      <tr><td>Trước input enforce</td><td colspan="2">Xuất các dòng <code>guard_policy</code> của tenant, chuyển bằng <code>policy_overrides.py</code>, ký lại, rồi mới bật. Sau đó sửa policy trong AgentOS không tự tới engine.</td><td>OQ-7</td></tr>
+    </table>
+    <p>Guardian chạy ở cụm khác nên không có URL trong cụm. Prod: DevOps đã kiểm pod <code>agentos-api</code> tới được gateway. Dev: chưa ai kiểm. Sau deploy, kiểm bằng client đã vendor: <code>/v1/check</code> phải trả <code>policy_version</code> 1 (0 nghĩa là token sai tenant).</p>
+
+    <h3>Thứ tự bật (đề xuất)</h3>
+    <p><b>Thứ tự DevOps đề xuất (bàn giao 2026-12-14):</b> (1) shadow: URL + token, allow rate 0,05; đi tiếp khi có log <code>guard_plane.shadow</code> và <code>guard-shadow-report</code> exit 0. (2) data và memory <code>monitor</code>, chạy backfill <code>kb_ingest</code> với <code>--workers 2</code> (báo DevOps trước); đi tiếp khi <code>agentos_guard_plane_data_errors_total</code> thấp. (3) enforce: catalog trước (refresh một lần rồi duyệt công cụ), rồi input, output, data, memory; AgentOS và DevOps cùng chốt. Khác bảng dưới ở hai chỗ: <code>monitor</code> của dữ liệu và bộ nhớ lên trước mọi enforce, và catalog enforce đi đầu thay vì cuối. B chọn: OQ-19.</p>
+    <p>Mỗi bước là một thay đổi env cộng một lần restart. Làm ở dev trước; prod sau khi <code>ci</code> lên <code>main</code>. Ngưỡng ở cột «Cổng» là đề xuất lấy từ <code>docs/gates.md</code> của Guardian và từ R-7 của <code>llm-guardrails</code>; mức bằng chứng cuối cùng là OQ-5.</p>
+    <table>
+      <tr><th>Bước</th><th>Công tắc</th><th>Cổng phải qua trước</th><th>Theo dõi sau khi bật</th></tr>
+      <tr><td>1</td><td>URL + token, shadow</td><td>Code và nối dây đã lên dev; <code>/healthz</code> của Guardian liệt kê policy của <code>agentos</code>.</td><td>Có dòng shadow; tỉ lệ lỗi theo loại.</td></tr>
+      <tr><td>2</td><td>input <code>enforce</code></td><td>Đồng ý ≥ 0,99 trên các lượt guard hiện có không <code>allow</code>, theo bề mặt. Qua engine đã deploy: chặn đúng ≥ 0,97, chặn nhầm ≤ 0,02. Policy tenant đã xuất và ký.</td><td>Đếm dự phòng đầu vào; tỉ lệ chặn; số <code>guard_event</code> theo bề mặt.</td></tr>
+      <tr><td>3</td><td>output <code>enforce</code></td><td>Như bước 2 cho đầu ra (chặn đúng ≥ 0,95).</td><td>Đếm dự phòng đầu ra; <code>agentos_guard_seconds</code> p95.</td></tr>
+      <tr><td>4</td><td>data <code>monitor</code> rồi <code>enforce</code></td><td>Cổng đường dữ liệu của Guardian; ngưỡng chặn đúng và gắn cờ nhầm chưa đặt (OQ-5). Một ngày không tăng <code>unscanned</code>.</td><td>Tỉ lệ prompt bị gắn cờ; độ trễ lượt.</td></tr>
+      <tr><td>5</td><td>memory <code>monitor</code> rồi <code>enforce</code></td><td>Một tuần <code>monitor</code>, rà không có lần chặn nhầm.</td><td>Số lần ghi bị chặn; hành động worker vẫn xong.</td></tr>
+      <tr><td>6</td><td>catalog <code>monitor</code> rồi <code>enforce</code></td><td>Ở <code>monitor</code>: refresh, rà danh sách <code>quarantined</code>, duyệt từng công cụ cho tới khi chỉ còn công cụ chủ ý giữ lại.</td><td>Đếm dự phòng danh mục; công cụ bị tắt.</td></tr>
+      <tr><td>7</td><td>backfill <code>--apply</code></td><td>Số đếm chạy khô đã rà.</td><td>Tỉ lệ quá hạn của Guardian.</td></tr>
+    </table>
+
+    <h3>Rollback</h3>
+    <ul>
+      <li>Đặt công tắc của bề mặt về <code>off</code>, hoặc xoá URL để tắt tất cả. Restart api và worker. Ghi cùng thay đổi vào nguồn cấu hình của môi trường (P3.5).</li>
+      <li>Không revert code. Guard hiện có không bị sửa nên quyết định trở lại ngay.</li>
+      <li>Ba thứ còn lại sau rollback, phải ghi vào runbook: (1) công cụ đã bị cách ly, nhưng chỉ tới lần refresh danh mục kế tiếp ở <code>off</code>; (2) dòng bộ nhớ giữ điểm đã lưu; (3) chunk giữ dấu quét. Hai cột mới của bảng công cụ MCP cũng ở lại, không ai đọc khi <code>off</code>.</li>
+      <li>Quarantine không sống qua rollback: ở <code>off</code>, <code>guard_plane_catalog.quarantine</code> trả ngay, còn lần upsert của refresh ghi <code>enabled = TRUE</code> (<code>tools/mcp_catalog_sync.py</code>), nên lần refresh đầu sau khi về <code>off</code> bật lại mọi công cụ đã bị cách ly, kể cả công cụ Guardian đã chặn vì mô tả. Runbook phải ghi điều này; test enforce → off → refresh thuộc vòng R6.</li>
+    </ul>
+
+    <h3>Data model / API changes</h3>
+    <ul>
+      <li>Bảng công cụ MCP thêm hai cột, đều nullable, không backfill: <code>guard_plane_pin TEXT</code>, <code>guard_plane_meta JSONB</code> (<code>services/runtime/tools/mcp_schema_ddl.py</code>). Chỉ đọc khi danh mục khác <code>off</code>. Migration phải chạy hai lần không lỗi.</li>
+      <li>Route mới: <code>POST /admin/mcp/servers/{server_key}/tools/{tool_name}/approve</code>, body <code>{tenant_id, definition_hash, reason}</code>, quyền <code>mcp.admin</code>, theo tenant, có sự kiện audit <code>admin.mcp.tool_approve</code>. Theo mẫu route đặt nhãn công cụ cùng file.</li>
+      <li>Chunk KB thêm khoá <code>metadata.guard_scan</code>. Envelope kết quả MCP thêm khoá <code>guard</code>.</li>
+      <li><code>check_input</code> thêm tham số tuỳ chọn <code>raw_text</code>. <code>defended_prompt</code> thêm tham số tuỳ chọn <code>surface</code>. <code>check_output</code> giữ <code>shown</code>.</li>
+      <li><code>contracts/openapi/agentos-core.yaml</code>: thêm route duyệt (<code>McpToolApproveRequest</code>) và trường <code>quarantined</code> của <code>McpRefreshReport</code>; client sinh lại, kiểu ở <code>services/ui-v2/src/lib/mcpAdminApi.ts</code> khớp. Không đổi màn hình: việc xem danh sách bị giữ và duyệt công cụ làm qua API, chưa có nút trên UI.</li>
+    </ul>
+
+    <h3>Điểm lệch quy ước</h3>
+    <p>Năm điểm lệch, B đã ký 2026-12-16 ở <code>docs/roadmap/decisions/0114-guardian-external-guard-engine.md</code>:</p>
+    <ol>
+      <li>Client vendored gọi <code>httpx</code> thẳng, không qua <code>services/runtime/tools/http_gateway.py</code> (G4.1.3).</li>
+      <li>Ở enforce, lời gọi model guard do Guardian thực hiện, không qua <code>LLMService</code>; AgentOS không ghi <code>ai_invocations</code> cho lời gọi đó (P1.5, P5.5, G6).</li>
+      <li>Ở enforce, nội dung policy đến từ bundle đã ký của Guardian, không phải bảng <code>guard_policy</code> (P5.5, R-2 của <code>llm-guardrails</code>).</li>
+      <li>Chữ chat và dữ liệu rời cụm AgentOS tới một dịch vụ ở cụm khác.</li>
+      <li>Code vendored: bản sao client Python của Guardian là package <code>services/runtime/ai/guard/guard_plane_client/</code>.</li>
+    </ol>
+
+    <h3>Chưa phủ</h3>
+    <ul>
+      <li><b>Dùng chung với ADAS.</b> Cùng bản deploy Guardian và cùng model judge. Burst từ AgentOS làm mở breaker thì ADAS cũng bị ảnh hưởng. Bật dần và báo DevOps trước backfill lớn. Cụm Guardian chưa có Prometheus; DevOps đọc <code>guard_decisions_total{surface}</code>, <code>guard_errors_total</code>, <code>/healthz</code> qua port-forward.</li>
+      <li><b>Một token, một tenant.</b> Chỉ override của tenant gắn với token AgentOS có hiệu lực ở Guardian. Dòng <code>guard_policy</code> của các tenant AgentOS khác không tác dụng ở enforce. Chúng vẫn quyết định ở chế độ <code>off</code> và khi dự phòng.</li>
+      <li>Dự phòng mở lại #2673 cho đúng request đó, vì guard hiện có quyết định.</li>
+      <li>Builder chat: lỗi DB lúc mở kết nối (trước lời gọi guard, trong <code>chat_worker_guard.py</code>) vẫn fail-open, kể cả ở enforce. Cần một thay đổi riêng của AgentOS.</li>
+      <li>Cổng bằng chứng của KB (<code>kb.answer.evidence_gate_decision</code>) gửi pool thô tới model quyết định trước khi <code>compose</code> quét, ở mọi chế độ.</li>
+      <li>Kết quả MCP được quét và đánh dấu ở hub nhưng chưa được cô lập ở đâu: chưa workflow nào đưa envelope MCP vào một lời gọi model.</li>
+      <li>Kết quả công cụ vùng trong không được quét. Khoá dict của kết quả công cụ không được quét, chỉ lá kiểu chuỗi.</li>
+      <li>Ghi bộ nhớ không có cô lập; chỉ bắt chữ ký và dấu hiệu đã biết.</li>
+      <li>Prompt bị chặn ở enforce dừng trước model (<code>PromptBlockedError</code>, lớp con của <code>LLMUnavailableError</code>), nên người dùng thấy cùng câu lỗi như khi model không phản hồi; lý do thật chỉ nằm ở log. Mảnh chữ bị chặn trong luồng đọc file vẫn trả <code>INPUT_BLOCKED</code>.</li>
+      <li><code>KbTurn.tainted</code> được ghi nhưng chưa nơi nào đọc.</li>
+      <li>Danh mục: lời gọi engine chạy ở thread riêng nên không làm đứng event loop, nhưng vẫn giữ khoá dòng của lần refresh; engine treo làm lần refresh đó chậm khoảng 4 × 2,1 s mỗi batch. Một batch bị đẩy quá 4 MiB thì dự phòng cả batch.</li>
+        <li>Công cụ do gói cài sẵn ghi thẳng vào bảng (<code>workforce_seed/writers.py</code>, <code>_seed_tool</code>) được bật mà không qua ghim; chỉ lần refresh kế tiếp mới xét.</li>
+      <li>Mask và seal của Guardian không áp cho AgentOS: phán quyết chỉ là cho qua hay chặn; AgentOS giữ redactor của mình.</li>
+      <li>Chưa kiểm sau <code>2c33a99f</code>: có module mới nào trong <code>services/runtime/tools/</code> trả kết quả MCP mà không qua <code>mcp_client_hub</code> hay không. Test Postgres của backfill chưa từng chạy.</li>
+      <li>Danh mục ở <code>enforce</code> khi không có phán quyết: công cụ chỉ còn bật nếu trước đó nó đang bật, đã ghim và chữ định nghĩa không đổi.</li>
+      <li><code>knowledge.search</code> không còn trả metadata của hit cho bên gọi công cụ.</li>
+      <li>Ingest KB quét các chunk trước khi transaction ghi mở.</li>
+      <li>Hook <code>tool_call</code> và <code>egress</code>, cổng công cụ, <code>require_approval</code> trên lần ghi, giữ chữ khi stream: không thuộc spec này.</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Thứ</th><th>Version dùng</th><th>Status</th></tr>
+      <tr><td>Guardian</td><td>0.1.0 (tag; <code>origin/main</code> <code>c47d063</code>)</td><td><span class="ok">OK</span> — đọc repo ngày 2026-12-14</td></tr>
+      <tr><td>httpx</td><td><code>&gt;=0.28.1,&lt;0.29</code> — đã ghim ở <code>services/requirements.txt</code>; client Guardian ghim đúng dải này</td><td><b>unverified</b> — phiên viết spec không có công cụ tra doc; kiểm lại bằng <code>pip index versions httpx</code> trước khi code (G3)</td></tr>
+      <tr><td>pydantic-settings</td><td><code>&gt;=2.5</code> (sẵn có); dùng <code>Field(validation_alias=…)</code> và <code>Literal</code></td><td><b>unverified</b> — như trên</td></tr>
+    </table>
+    <p>Không thêm thư viện mới.</p>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>Số ADR là 0114, không phải 0113: <code>0112</code> là số cao nhất trên <code>ci</code>, nhưng nhánh <code>fix/2573-monitor-reassign-card</code> chưa merge đã dùng <code>0113</code>.</li>
+      <li>Tên <code>guard_plane</code> trong env, metric và module được giữ như bảy patch. Đổi sang <code>guardian</code> hay không là OQ-10.</li>
+      <li>#3291: <code>PromptBlockedError</code> kế thừa <code>LLMUnavailableError</code> thay vì thêm một mã lỗi ở từng nơi gọi: nơi gọi nào cũng đã phải xử lý lỗi đó. Riêng ba vòng sinh FAQ (<code>faq_gen</code>, <code>faq_revise</code>, <code>faq_aspect_gen</code>) bắt thêm <code>PromptBlockedError</code>: một mục bị chặn chỉ mất mục đó. Model ngừng thì vẫn ném lỗi như trước để activity chạy lại cả văn bản.</li>
+      <li>#3291: thêm giá trị <code>monitor</code> cho danh mục (OQ-13) thay vì một route xem trước riêng: dùng lại đúng đường refresh, và tên khớp với dữ liệu và bộ nhớ.</li>
+      <li>#3291: <code>definition_hash</code> do AgentOS tính trên chữ gửi Guardian, không phải ghim của Guardian, nên có cả khi engine không trả phán quyết.</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <p>Task theo đường, không theo MR. Kế hoạch dựng lại bảy patch (viết riêng) quyết định cách chia MR. T-2 trở đi bị chặn tới khi B duyệt spec và ký ADR-0114.</p>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Req</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Spec này và ADR-0114.</td><td>—</td><td>M</td><td>—</td><td>✅ B duyệt và ký 2026-12-16</td></tr>
+      <tr><td>T-2</td><td>Client vendored (tách cho vừa budget), lớp settings, shadow.</td><td>R-2, R-3, R-10, R-11</td><td>M</td><td>T-1</td><td>✅ #3291 (<code>guard/guard_plane_client/</code>, <code>guard/shadow.py</code>)</td></tr>
+      <tr><td>T-3</td><td>Nối dây dev: URL, token trong Secret, lối ra mạng, cho cả api và worker.</td><td>R-2, R-10</td><td>D</td><td>T-2, OQ-1, OQ-4, OQ-11</td><td>🔄 Values prod có URL và khoá token (#3169); dev chưa có (OQ-18)</td></tr>
+      <tr><td>T-4</td><td>Chat vào và ra ở enforce, có dự phòng; truyền <code>shown</code>.</td><td>R-1, R-4, R-5, R-6</td><td>M</td><td>T-2</td><td>✅ #3291, công tắc <code>off</code></td></tr>
+      <tr><td>T-5</td><td>Đường dữ liệu: kết quả MCP, prompt có chữ ngoài, KB retrieval, ingest, backfill.</td><td>R-7</td><td>M</td><td>T-2</td><td>✅ #3291, công tắc <code>off</code></td></tr>
+      <tr><td>T-6</td><td>Ghi bộ nhớ.</td><td>R-7</td><td>M</td><td>T-5</td><td>✅ #3291, công tắc <code>off</code></td></tr>
+      <tr><td>T-7</td><td>Ghim danh mục công cụ và route duyệt.</td><td>R-7</td><td>M</td><td>T-2</td><td>✅ #3291, công tắc <code>off</code>; duyệt qua API</td></tr>
+      <tr><td>T-8</td><td>Phía Guardian (ngoài repo này): bundle policy của AgentOS, token, hướng dẫn onboarding.</td><td>R-4</td><td>chủ Guardian</td><td>OQ-2, OQ-3</td><td>⬜</td></tr>
+      <tr><td>T-9</td><td>Bật từng bước theo «Thứ tự bật», mỗi bước có bằng chứng; ghi runbook rollback.</td><td>R-8, R-13</td><td>D</td><td>T-3…T-8, OQ-5</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1: <code>services/tests/test_guard_surfaces.py</code> xanh, không sửa. Grep: không bề mặt chat nào import client Guardian.</li>
+      <li>R-2: test với URL rỗng ⇒ không client, không thread, không request. Test với chế độ <code>off</code> ⇒ prompt của <code>defended_prompt</code> giống từng byte. Test giá trị chế độ sai ⇒ <code>Settings</code> ném lỗi.</li>
+      <li>R-3: test shadow ném lỗi, quá hạn, hết chỗ ⇒ phán quyết guard hiện có không đổi; không <code>check_id</code> nào lặp trong một lượt.</li>
+      <li>R-4: test <code>require_approval</code> và hành động lạ ⇒ <code>block</code>; có dòng <code>guard_event</code> với <code>model = guard_plane</code>.</li>
+      <li>R-5: test từng loại lỗi (không URL, mạng, quá hạn, 5xx, 401, trang HTML của gateway với mã 200 / 400 / 502) ⇒ guard hiện có được gọi và counter tăng. Test 413 và mã từ chối của Guardian ⇒ phán quyết lỗi theo <code>fail_closed</code>. Test guard hiện có ném lỗi ⇒ không lỗi nào ra tới bề mặt.</li>
+      <li>R-6: test bốn chỗ gọi có <code>shown</code> ở cả <code>off</code> và <code>enforce</code>.</li>
+      <li>R-7: test theo đường: gắn cờ ⇒ cô lập; chặn ⇒ giữ lại hoặc không ghi; thiếu phán quyết ⇒ theo bảng «Khi engine lỗi». Lane ngoài (<code>scripts/e2e/external_e2e_security.py</code>, check G-1) chỉ đòi dấu quét khi <code>AGENTOS_GUARD_PLANE_DATA_MODE=enforce</code>. Prompt bị chặn ⇒ không có lời gọi model nào. Danh mục: <code>monitor</code> không tắt gì; công cụ duyệt ở <code>monitor</code> sống qua lần refresh enforce đầu; duyệt định nghĩa đã đổi ⇒ 422.</li>
+      <li>R-8: trên dev, xoá URL + restart ⇒ số request của tenant <code>agentos</code> ở Guardian về 0. Chỉ đặt chế độ về <code>off</code> thì <code>kb_chat</code> vẫn shadow.</li>
+      <li>R-10: test token không có trong <code>repr</code> của settings và không có trong dòng log nào.</li>
+      <li>R-11: <code>bash scripts/lint-guardrails.sh</code> xanh.</li>
+      <li>R-12, R-13: so <code>agentos_guard_seconds</code> p95 và tỉ lệ request của engine một giờ trước và sau mỗi bước bật.</li>
+      <li>Toàn bộ test Python chạy trên harness Postgres (<code>scripts/test-eks.sh</code>). Ai chạy trước mỗi lần merge: OQ-15.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <p>Các câu hỏi dưới đây dành cho vai B (và D ở chỗ có ghi). Ô «Decision» còn trống là chưa quyết; các câu đó chặn việc <b>bật</b> công tắc, không chặn merge code ở <code>off</code>.</p>
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Phương án đang có</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Ai giữ token Guardian của AgentOS ở dev và prod? Lưu ở đâu, ai xoay vòng?</td><td>Một token mỗi môi trường, là khoá trong Secret của api và worker. Phía Guardian chỉ giữ băm sha256. Đề xuất mặc định: DevOps tạo token; token gốc vào Secret của AgentOS (<code>AGENTOS_GUARD_PLANE_TOKEN</code>, bootstrap Secret ở dev, ExternalSecret ở prod) do vai D đặt; chỉ dòng <code>&lt;sha256&gt; agentos</code> vào secret tokens của Guardian (AWS Secrets Manager). Đội Guardian không cần thấy token gốc. ADAS đang làm đúng như vậy. <b>DevOps (2026-12-14): prod đã làm theo cách này</b>; DevOps tự ghi token vào SM của AgentOS theo lịch hai bên thống nhất.</td><td>Theo đề xuất: DevOps tạo, AgentOS chỉ giữ token trong Secret, Guardian chỉ giữ băm.</td><td>2026-12-16</td></tr>
+      <tr><td>OQ-2</td><td>Ai giữ khoá ký policy cho bundle của AgentOS, và ai ký mỗi lần đổi?</td><td>Hôm nay chủ Guardian ký mọi bundle. Một bản deploy Guardian chỉ có một <code>policy_public_key</code> cho mọi bundle, nên dùng chung bản deploy là dùng chung khoá ký với ADAS. Đề xuất mặc định: đội Guardian viết nội dung bundle (<code>deploy/policies/agentos.json</code>; trước khi bật enforce, AgentOS xuất các dòng <code>guard_policy</code> để <code>policy_overrides.py</code> chuyển đổi); người giữ khoá của DevOps ở mỗi môi trường ký; DevOps đưa bản đã ký thẳng vào repo config của Guardian. AgentOS không cần giữ bản đã ký. <b>DevOps (2026-12-14): bundle v1 của prod đã ký theo cách này.</b></td><td>Theo đề xuất: đội Guardian viết bundle, người giữ khoá của DevOps ký.</td><td>2026-12-16</td></tr>
+      <tr><td>OQ-3</td><td>AgentOS dùng chung bản deploy Guardian với ADAS, hay có bản riêng?</td><td>(a) Dùng chung, token và bundle riêng; cache theo pod; chưa có giới hạn theo tenant. (b) Bản riêng cho AgentOS: thêm một mục deploy mỗi môi trường. Prod hôm nay là (a) (DevOps 2026-12-14).</td><td>(a) Dùng chung, token và bundle riêng.</td><td>2026-12-16</td></tr>
+      <tr><td>OQ-4</td><td>Lối ra mạng từ cụm EKS của AgentOS tới <code>uat-guardian.frt.vn</code> (443) và gateway nội bộ của prod (HTTP, cổng 80): ai mở, ở NetworkPolicy nào? (D)</td><td>Dev: policy của api và worker. Prod: allow-list egress. DevOps đã gọi <code>/healthz</code> từ một pod api (200); pod worker chưa kiểm.</td><td>Theo phương án đang có; D kiểm từ pod worker trước khi đặt URL.</td><td>2026-12-16</td></tr>
+      <tr><td>OQ-5</td><td>Mức bằng chứng để một bề mặt đi từ shadow lên enforce là gì, và ai ký?</td><td>Đề xuất ở «Thứ tự bật». Lưu lượng dev mỏng; sáu bề mặt chưa có shadow. Chỗ thiếu lượt, có thể dùng cổng engine của Guardian với token AgentOS thay thế.</td><td>Theo đề xuất ở «Thứ tự bật»; mỗi lần sang enforce B ký riêng.</td><td>2026-12-16</td></tr>
+      <tr><td>OQ-6</td><td>Ai merge các MR này vào <code>ci</code>?</td><td>(a) Một Maintainer của AgentOS sau khi review. (b) Tác giả tự merge.</td><td>(a) Maintainer của AgentOS merge sau review.</td><td>2026-12-16</td></tr>
+      <tr><td>OQ-7</td><td>Ở enforce, nội dung policy là bundle đã ký, không phải <code>guard_policy</code>. Admin sửa policy phải qua xuất → chuyển → ký → restart mới có hiệu lực. B có chấp nhận không? Ai chạy quy trình đó?</td><td>Một token nên chỉ một tenant có override. Token theo tenant là việc về sau. DevOps hỏi: bảng <code>guard_policy</code> có dòng active nào với <code>tenant_id = 'agentos'</code> không? Có thì DevOps chuyển, ký lại bundle v2 và chạy lại backfill.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-8</td><td>Chữ chat chưa redact và chữ dữ liệu được gửi sang một dịch vụ ở cụm khác. B có chấp nhận không? Ở prod, chặng này là HTTP thường qua gateway nội bộ: token Bearer và chữ chưa redact đi không mã hoá giữa hai cụm. B có chấp nhận chặng không mã hoá không?</td><td>Guardian tự host, không lưu chữ thô. Guard hiện có cũng đọc chữ chat chưa redact. Tiền lệ: gateway aegis cũng là HTTP nội bộ (ADR-0097 (<code>0097-mcp-http-internal-suffixes</code>)).</td><td>B chấp nhận cả hai, gồm chặng HTTP không mã hoá giữa hai cụm ở prod.</td><td>2026-12-16</td></tr>
+      <tr><td>OQ-9</td><td>Mức delegation (L0–L5) của thay đổi này là gì? Bật enforce có cần A duyệt và RAI checklist không?</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-10</td><td>Giữ tên <code>guard_plane</code> trong env, metric và module, hay đổi sang <code>guardian</code> trước khi merge?</td><td>Giữ: khớp bảy patch và alert sẵn có của chart Guardian. Đổi: khớp tên dịch vụ.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-11</td><td>Nguồn cấu hình dev là <code>values-dev-eks.yaml</code> hay <code>env.ci</code> (P3.5)? (D)</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-12</td><td>Alert dự phòng đọc metric của AgentOS, nhưng rule đang nằm trong chart Guardian ở cụm khác. Nạp ở đâu, ai nhận?</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-13</td><td>Danh mục không có chế độ xem trước. Lần refresh đầu ở enforce tắt mọi công cụ chưa ghim. Ai duyệt lại, theo thứ tự nào, có cần UI không?</td><td>—</td><td>Thêm chế độ <code>monitor</code> và báo cáo <code>quarantined</code> (#3291). Admin có <code>mcp.admin</code> duyệt qua API; UI để sau.</td><td>2026-12-16</td></tr>
+      <tr><td>OQ-14</td><td>Shadow chỉ cho KB chat (như patch 0001), hay cho cả bảy bề mặt qua lớp bọc?</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-15</td><td>Ai chạy <code>scripts/test-eks.sh</code> cho mỗi MR trước khi merge?</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-16</td><td>Prod có thuộc spec này không, hay chờ <code>ci</code> lên <code>main</code> và lịch của DevOps AgentOS?</td><td>Phía Guardian của prod đã sẵn (DevOps 2026-12-14). Phía AgentOS: code vào <code>ci</code> rồi lên <code>main</code>, cộng một MR cấu hình prod (biến môi trường + khoá ExternalSecret).</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-17</td><td>Khi Guardian ngừng, AgentOS chạy bằng dự phòng. Ai trực Guardian, và dự phòng kéo dài bao lâu thì phải về <code>off</code>?</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-18</td><td>Dev (<code>ci</code>, cụm <code>han1a-nonprod-agentos-eks</code>): Guardian nào, token nào? Bàn giao của DevOps chỉ phủ prod.</td><td>Đề xuất: <code>uat-guardian.frt.vn</code> (hoặc gateway nội bộ của nonprod) với tenant <code>agentos</code>, token dev riêng, bundle ký bằng khoá nonprod; DevOps kiểm từ pod dev như đã kiểm prod. Không có dev thì shadow chạy lần đầu ở prod.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-19</td><td>Thứ tự bật: bảng «Thứ tự bật» của spec hay thứ tự DevOps đề xuất (monitor dữ liệu và bộ nhớ trước mọi enforce; catalog enforce đi đầu)?</td><td>Đề xuất: theo DevOps cho bước 1 và 2 (<code>monitor</code> không chặn gì, có số liệu sớm); thứ tự enforce do B và DevOps chốt.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-20</td><td>Ở enforce, Guardian xét lại phần <code>shown</code> đã hiển thị trên mỗi batch (nối vào chữ được xét). B có chấp nhận chi phí này, hay chỉ xét phần mới?</td><td>Hôm nay guard hiện có cũng xét chữ đó. Giữ nguyên là đúng chữ guard hiện có xét; chỉ xét phần mới thì giảm tải nhưng đổi chữ được xét (kế hoạch, câu hỏi 5).</td><td>—</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>ADR: <code>docs/roadmap/decisions/0114-guardian-external-guard-engine.md</code></li>
+      <li>Spec <code>docs/specs/llm-guardrails.html</code> (lớp guard, <code>GuardVerdict</code>, R-2, R-7, R-11); rules P1.5, P2.3, P3.5, P5.5, P5.6, P8, G4.1, G6</li>
+      <li>Code AgentOS: <code>services/runtime/ai/guard/__init__.py</code> (<code>CONVERSATIONAL_SURFACES</code>), <code>guard/engine.py</code> (<code>check_input</code>, <code>check_output</code> có <code>shown</code>), <code>guard/policy_store.py</code> (<code>fail_closed</code>), <code>services/tests/test_guard_surfaces.py</code></li>
+      <li>Issue AgentOS: #2673, #2674 (đã đóng), #2878 (<code>shown</code>)</li>
+      <li>Repo Guardian <code>frt-public-projects/guardian</code>, <code>origin/main</code>: <code>README.md</code>, <code>docs/threat-model.md</code>, <code>docs/gates.md</code>, <code>deploy/README.md</code>, <code>crates/guard-contract/src/lib.rs</code>, <code>clients/agentos/README.md</code> và bảy patch <code>clients/agentos/0001…0007</code></li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-12-14</h3>
+    <p>Bản nháp trình B và Maintainer của lớp guard. Chưa có code. Chưa có vòng review nào.</p>
+    <h3>Pass 1 — 2026-12-16</h3>
+    <p>Review chuỗi MR trước khi gom (#3291). Các điểm P2 và cách xử lý: lỗi gateway bị coi là do người dùng (sửa); prompt bị chặn vẫn gọi model (sửa); quét hit KB khi đang giữ kết nối DB (sửa); danh mục không có xem trước, không báo cái gì bị tắt, làm đứng event loop, duyệt không gắn với định nghĩa đã xem (sửa cả bốn); rules P5.5 chưa nêu engine thứ hai (sửa). P3: G-1 đòi dấu quét khi mới shadow (sửa); công cụ do gói cài sẵn không qua ghim (ghi ở «Chưa phủ»).</p>
+    <h3>Pass 2 — 2026-12-16</h3>
+    <p>Rà độc lập toàn bộ diff so với <code>ci</code>: không có P0/P1, không có hồi quy khi mọi công tắc <code>off</code>. P2: một mục bị chặn làm hỏng cả lượt sinh FAQ (sửa). P3 sửa ngay: báo cáo refresh từ worker cũ thiếu <code>quarantined</code>; <code>maxLength</code> của lý do duyệt. P3 còn lại gom ở #3292, phải xong trước khi bật enforce.</p>
+    <h3>Pass 3 — 2026-12-16</h3>
+    <p>Rà phần chênh: bản sửa FAQ đầu tiên bắt cả lỗi model ngừng, làm lượt sinh FAQ báo thành công với 0 câu (P2, sửa: chỉ bắt <code>PromptBlockedError</code>). Hai test chưa khẳng định không gọi model (sửa).</p>
+  </section>
+
+</div>
+</body>
+</html>

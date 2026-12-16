@@ -76,6 +76,12 @@ externalSecrets:
   # ONE secret /agentos/prod/agentos-worker, nested JSON {"<path>": {"<property>": …}}.
   keyPrefix: /agentos/prod
   bundle: agentos-worker
+  # Guardian bearer token: property guard-plane.token of the bundle secret. Write it to AWS SM
+  # before deploying, since a missing property fails the whole sync.
+  extraData:
+    - env: AGENTOS_GUARD_PLANE_TOKEN
+      path: guard-plane
+      property: token
   anthropicApiKey: false  # B 2026-11-25: Claude off on prod, every tier is self-hosted Gemma (ADR-0084 status)
   # The bucket secret DevOps owns (endpoint, region, bucket, access_key, secret_key):
   # read flat, outside the bundle.
@@ -162,3 +168,12 @@ env:
   AGENTOS_DOC_LIMIT_HTML_BYTES: "26214400"
   AGENTOS_DOC_LIMIT_MD_BYTES: "26214400"
   AGENTOS_DOC_LIMIT_PDF_BYTES: "26214400"
+  # Guardian (guard-plane, tenant agentos), read by the guard_plane_* patches; every mode stays
+  # off until turned on one by one. Inert on code without the patches (Settings extra="ignore").
+  AGENTOS_GUARD_PLANE_URL: "http://guardian.frt.local"
+  AGENTOS_GUARD_PLANE_SHADOW_ALLOW_RATE: "0.05"
+  AGENTOS_GUARD_PLANE_INPUT_MODE: "off"
+  AGENTOS_GUARD_PLANE_OUTPUT_MODE: "off"
+  AGENTOS_GUARD_PLANE_DATA_MODE: "off"
+  AGENTOS_GUARD_PLANE_MEMORY_MODE: "off"
+  AGENTOS_GUARD_PLANE_CATALOG_MODE: "off"

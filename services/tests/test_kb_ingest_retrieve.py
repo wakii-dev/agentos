@@ -268,7 +268,7 @@ class TestHybridRetrieval:
         hit = hits[0]
         assert set(hit) == {
             "chunk_id", "document_id", "text", "section_path", "page_from", "doc_code",
-            "title", "tenant_id", "effective_from", "effective_to", "score",
+            "title", "tenant_id", "effective_from", "effective_to", "score", "metadata",
             "vector_rank", "fts_rank", "vector_score", "fts_score", "scope_ids",
         }
         assert hit["document_id"] == out["document_id"]

@@ -66,6 +66,8 @@ _ALLOWED = {
     "services/runtime/knowledge/fact_conflict_reconcile.py": {"kb_section"},
     "services/runtime/knowledge/fact_store.py": {"kb_section"},   # retract: all sections
     "services/runtime/knowledge/faq_publish.py": {"kb_section"},  # retract cascade
+    # scan stamps: an archived chunk keeps a current stamp, so restoring it serves a scanned one
+    "services/runtime/knowledge/guard_plane_backfill.py": {"kb_chunk"},
     "services/runtime/knowledge/kb_reingest.py": {"kb_chunk", "kb_section"},  # counts
     "services/runtime/knowledge/sheet_relabel.py": {"kb_chunk", "kb_section"},  # tool
     "services/runtime/knowledge/table_ingest.py": {"kb_section"},  # v3 re-ingest delete

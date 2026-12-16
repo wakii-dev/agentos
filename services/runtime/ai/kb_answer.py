@@ -74,8 +74,9 @@ from . import kb_turn_outcome as outcome
 from . import kb_turn_trace as trace_mod
 from .chat_turn_redaction import TurnRedaction
 from .gateway import capture_spec_policy
-from .guard import SURFACE_KB_CHAT, check_input
+from .guard import SURFACE_KB_CHAT, check_input, guard_plane_input
 from .guard.prompt import format_guard_context
+from .guard.shadow import shadow_check
 from .injection_defense import sanitize_input
 from .kb_answer_frames import (
     REASON_ASK_BACK_LIMIT,
@@ -173,10 +174,14 @@ def _guard_input(turn: KbTurn) -> dict[str, Any] | None:
     # ``check_input`` re-leases lazily only to write a non-allow ``guard_event``.
     context = _guard_context(turn)
     turn.conn.commit()
+    raw = {}
+    if guard_plane_input.input_mode() == "enforce":
+        raw["raw_text"] = turn.question
     verdict = check_input(
         turn.clean_question, conn=turn.conn, surface=SURFACE_KB_CHAT,
         tenant_id=turn.tenant_id, turn_id=turn.turn_id,
-        context=context)
+        context=context, **raw)
+    shadow_check(f"{turn.turn_id}:input", "input", turn.clean_question, context, verdict)
     if verdict.action == "allow":
         return None
     reply = (kb_persona.GUARD_BUSY_REPLY if verdict.source == "error"

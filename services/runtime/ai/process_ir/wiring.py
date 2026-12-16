@@ -364,7 +364,7 @@ def fallback_assign(ir: Mapping[str, Any], text: str, *, state: Mapping[str, Any
         "are named only by the letters listed. Return every edge [from, to]: `to` reads the "
         "output of `from`. Use only listed letters; skills said to run in parallel have no edge "
         "between them; never invent a skill.",
-        f"{parts[0]}\n\nReturn the edges of the teacher sentence [turn {len(stored)}].")
+        f"{parts[0]}\n\nReturn the edges of the teacher sentence [turn {len(stored)}].", surface="process_ir")
     resp = (llm or LLMService()).complete_with_tool(
         feature=FEATURE, system_prompt=system, user_prompt=user,
         tools=[{"name": _TOOL, "description": "Submit the wiring edges", "input_schema": schema}],

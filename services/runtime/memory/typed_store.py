@@ -21,6 +21,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from services.api.config import get_memory_policy, get_memory_semantic_top_k
+from services.runtime.ai.guard.guard_plane_data import memory_poison
 from services.runtime.ai.redactor import RedactionPolicy, Redactor
 from services.runtime.knowledge.embedding import get_embedding_provider
 from services.runtime.knowledge.metrics import measure_embedding, measure_vector_search
@@ -122,7 +123,7 @@ class TypedMemoryStore:
         """Record a run-episode event (redacted). Returns ``{id, poison_score}``."""
         with _m.measure_memory("remember_episode", "episodic"):
             safe = self._maybe_redact(payload)
-            poison = _compute_poison_score(safe)
+            poison = max(_compute_poison_score(safe), memory_poison(worker_id, event_type, safe))
             payload_json = json.dumps(safe, default=str)
             expires_at = self._expires_at("episodic")
             with self.conn.cursor() as cur:
@@ -184,7 +185,8 @@ class TypedMemoryStore:
             safe_text = self._maybe_redact(text)
             if not isinstance(safe_text, str):
                 safe_text = json.dumps(safe_text, default=str)
-            poison = _compute_poison_score(safe_text)
+            poison = max(_compute_poison_score(safe_text),
+                         memory_poison(worker_id, source_ref or "semantic", safe_text))
             provider = get_embedding_provider()
             from services.api.config import get_embedding_backend
             with measure_embedding(backend=get_embedding_backend()):
