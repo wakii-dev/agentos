@@ -25,7 +25,8 @@
     "wf_ams_sr_23_2 1.8.0 R-13 (#3171, AMS chị QuyenLT26 14/12, FADS-53851, spec AD-24): ảnh kết quả gọn — 6 dòng đơn (mã, trạng thái nguyên văn RSA, tạo lúc, hoàn tất = giờ xác nhận thu tiền, user tạo, user hoàn tất = user xác nhận thu tiền) và 7 dòng mỗi mã cơ cấu (thời gian hiệu lực, kênh, đối tượng áp dụng, điều kiện đầu vào, loại trừ thuộc tính, điều kiện đầu ra, cơ cấu loại trừ chỉ so các mã có trên đơn); tên thay mã qua aegis getPromotionTargetsByCode / getPromotionFieldConfigures (aegis !549), lỗi / chưa mở ⇒ ghi nguyên mã. Dòng điều kiện cũ (cond_rows) vẫn tính kết luận — kết luận và comment không đổi.",
     "wf_ams_sr_23_2 1.8.1 #3184 (retest FADS-53891 14/12, anh AnhHH30: «làm giống mẫu»): comment hỏi thiếu thông tin đúng mẫu AMS FADS-53875 — bỏ «(ticket có nhắc nhưng chưa đọc được mã)» sau «mã / tên cơ cấu khuyến mãi» (R-15a).",
     "wf_ams_sr_23_2 1.9.0 #3255 (AMS FADS-53943 16/12, R-16): CTKM requester nêu KHÔNG TỒN TẠI trên Promotion (tra được, trả rỗng) ⇒ kết luận mới promotion_not_found, không PL (không Bước 5), trả requester ở Bước 8: «Dear [~reporter] check thấy CTKM … không tồn tại, nhờ anh/ chị check lại và chỉnh sửa lên Description giúp em». Lỗi tra / không có quyền KHÔNG tính là không tồn tại.",
-    "wf_ams_sr_23_2 1.9.1 #3256 (AMS FADS-53943 16/12, R-17; chị QuyenLT26: «lấy theo trạng thái giống RSA»): ảnh kết quả ghi trạng thái đơn bằng chữ của màn hình RSA («Trả hàng một phần»); mã lạ ⇒ giữ tên hệ thống. Chỉ ảnh — ghi chú ticket và chat giữ tên hệ thống."
+    "wf_ams_sr_23_2 1.9.1 #3256 (AMS FADS-53943 16/12, R-17; chị QuyenLT26: «lấy theo trạng thái giống RSA»): ảnh kết quả ghi trạng thái đơn bằng chữ của màn hình RSA («Trả hàng một phần»); mã lạ ⇒ giữ tên hệ thống. Chỉ ảnh — ghi chú ticket và chat giữ tên hệ thống.",
+    "wf_ams_sr_23_2 1.9.2 #3294 (R-17): bộ lọc «Trạng thái đơn hàng» của RSA ghi mã 2 là «Đơn hủy» (không phải «Đã hủy»); mã 3, 4, 5 đã khớp (Trả hàng toàn phần / Hoàn tất / Trả hàng một phần). Chỉ nhãn trên ảnh."
   ],
   "workflow": {
     "data_classes": [
@@ -1890,7 +1891,7 @@
               },
               {
                 "as": "status_plain",
-                "expr": "map_value(regex_extract(cell_text(col['status_text']), '\\\\(mã ([0-9]+)\\\\)', 1), {'1': 'Chưa hoàn tất', '2': 'Đã hủy', '3': 'Trả hàng toàn phần', '4': 'Hoàn tất', '5': 'Trả hàng một phần', '6': 'Chưa hoàn tất'}, regex_extract(cell_text(col['status_text']), '^(.*?)\\\\s*(?:\\\\(mã [0-9]+\\\\))?$', 1) or cell_text(col['status_text']) or 'chưa có')"
+                "expr": "map_value(regex_extract(cell_text(col['status_text']), '\\\\(mã ([0-9]+)\\\\)', 1), {'1': 'Chưa hoàn tất', '2': 'Đơn hủy', '3': 'Trả hàng toàn phần', '4': 'Hoàn tất', '5': 'Trả hàng một phần', '6': 'Chưa hoàn tất'}, regex_extract(cell_text(col['status_text']), '^(.*?)\\\\s*(?:\\\\(mã [0-9]+\\\\))?$', 1) or cell_text(col['status_text']) or 'chưa có')"
               },
               {
                 "as": "finish_user",
@@ -2561,7 +2562,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.9.1"
+    "version": "1.9.2"
   },
   "external_tables": [
     "ams_required_fields"

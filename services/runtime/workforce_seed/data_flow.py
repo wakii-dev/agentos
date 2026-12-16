@@ -54,7 +54,7 @@ RUN_VARS = ("run_id", "initiator", "chain", "_skip_reasons",  # specs/run_termin
 #: What an ``mcp_call`` result carries besides the tool's declared outputs (flattened).
 MCP_RESULT_KEYS = ("ok", "output", "idempotency_key", "server", "tool", "latency_ms",
                    "delegation_level", "reused")
-#: The ``for_each`` step result (``step_for_each.collect``).
+#: The ``for_each`` step result (``step_for_each.collect``), besides its ``gather`` names.
 FOR_EACH_OUTPUTS = {"items": "array", "report": "array", "count": "number",
                     "succeeded": "number", "failed": "number", "skipped": "number",
                     "degraded": "number"}
@@ -149,7 +149,10 @@ class _Scope:
     def outputs(self, step: dict) -> dict[str, str] | None:
         """Declared fields of a step's result, or ``None`` (not statically known)."""
         if step.get(FOR_EACH_KEY):
-            return dict(FOR_EACH_OUTPUTS)
+            each = step[FOR_EACH_KEY]
+            named = each.get("gather") if isinstance(each, dict) else None
+            named = named if isinstance(named, dict) else {}  # ``config_problems`` says the rest
+            return {**FOR_EACH_OUTPUTS, **{str(k): "array" for k in named}}  # flat lists
         spec = _spec(step)
         if spec is None:
             return None
