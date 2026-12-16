@@ -20696,6 +20696,10 @@
                   "expr": "1 if len(col['transfers']) > 0 else 0"
                 },
                 {
+                  "as": "early_transfer_only",
+                  "expr": "not_null(col['order_min']) and len(col['transfers']) > 0 and all([t['ok']['status'] and t['ok']['amount'] and t['ok']['recipient'] and not_null(t['img_min']) and t['img_min'] < col['order_min'] for t in col['transfers']])"
+                },
+                {
                   "as": "paid_line",
                   "expr": "join_text(['chuyển ' + cell_text(m['amount']) + 'đ thành công cho Long Châu' + ((', mã giao dịch ' + m['ref']) if m['ref'] != '' else '') + ', lúc ' + m['time_text'] for m in col['matched'][:1]], '')"
                 },
@@ -20983,6 +20987,7 @@
                   "image_note": "${s02g_image_match.rows_derived.0.image_note?}",
                   "issue_key": "${issue_key}",
                   "issue_type": "${s00a_jira_get_issue.issuetype?}",
+                  "early_transfer_only": "${s02g_image_match.rows_derived.0.early_transfer_only?}",
                   "mismatch_text": "${s02g_image_match.rows_derived.0.mismatch_text?}",
                   "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
                   "order_found": "${s01b_order_facts.rows_derived.0.order_found?}",
@@ -21046,8 +21051,12 @@
                   "expr": "(('Đơn này trên RSA thuộc shop ' + cell_text(col['order_shop']) + ', khác shop trên ticket.') if col['found'] == 1 else 'AMS chưa xem được đơn này trên RSA.') if cell_text(col['check_id']) == 'order_not_found' else (('Hệ thống chưa nhận đủ tiền nên chưa cho hoàn tất đơn' + (('; ảnh giao dịch trên ticket chưa khớp với đơn (' + cell_text(col['mismatch_text']) + ')') if num(col['has_transfer'] or 0) == 1 else ('; AMS chưa đọc được ảnh trên ticket' if num(col['unread_count'] or 0) > 0 else '')) + '.') if cell_text(col['check_id']) == 'not_paid' else '')"
                 },
                 {
+                  "as": "reply_early_transfer",
+                  "expr": "True if cell_text(col['check_id']) == 'not_paid' and col['early_transfer_only'] else None"
+                },
+                {
                   "as": "reply_action",
-                  "expr": "(('Nhờ anh chị kiểm tra lại số đơn và mã shop trên ticket rồi phản hồi lại.' if col['found'] == 1 else 'Nhờ anh chị kiểm tra lại số đơn trên ticket; nếu số đơn đúng, anh chị phản hồi để AMS kiểm tiếp.') if cell_text(col['check_id']) == 'order_not_found' else ((('Nhờ shop kiểm tra lại giao dịch của khách; nếu khách chưa thanh toán đủ thì thu đủ tiền rồi bấm hoàn tất lại.') if num(col['has_transfer'] or 0) == 1 or num(col['unread_count'] or 0) > 0 else 'Nhờ shop kiểm tra giao dịch của khách (QR / chuyển khoản / thẻ), thu đủ tiền rồi bấm hoàn tất lại; nếu khách đã trả thì gửi ảnh giao dịch thành công lên ticket.') if cell_text(col['check_id']) == 'not_paid' else ''))"
+                  "expr": "'Nhờ anh/chị gửi ảnh giao dịch thành công của đúng đơn nếu khách đã trả đủ, hoặc nhờ shop thu đủ tiền rồi bấm hoàn tất lại nếu khách chưa trả hoặc trả thiếu.' if bool(col['reply_early_transfer']) else ((('Nhờ anh chị kiểm tra lại số đơn và mã shop trên ticket rồi phản hồi lại.' if col['found'] == 1 else 'Nhờ anh chị kiểm tra lại số đơn trên ticket; nếu số đơn đúng, anh chị phản hồi để AMS kiểm tiếp.') if cell_text(col['check_id']) == 'order_not_found' else ((('Nhờ shop kiểm tra lại giao dịch của khách; nếu khách chưa thanh toán đủ thì thu đủ tiền rồi bấm hoàn tất lại.') if num(col['has_transfer'] or 0) == 1 or num(col['unread_count'] or 0) > 0 else 'Nhờ shop kiểm tra giao dịch của khách (QR / chuyển khoản / thẻ), thu đủ tiền rồi bấm hoàn tất lại; nếu khách đã trả thì gửi ảnh giao dịch thành công lên ticket.') if cell_text(col['check_id']) == 'not_paid' else '')))"
                 },
                 {
                   "as": "ask_requester",
@@ -21056,6 +21065,10 @@
                 {
                   "as": "requester_user",
                   "expr": "regex_extract(cell_text(col['reporter_user']), '^\\\\s*([A-Za-z0-9._-]{2,64})\\\\s*$', 1)"
+                },
+                {
+                  "as": "reply_greeting",
+                  "expr": "('Dear anh/chị [~' + col['requester_user'] + '],') if col['reply_early_transfer'] and col['requester_user'] else None"
                 },
                 {
                   "as": "handoff_assignee",
@@ -21121,6 +21134,8 @@
                 "project_key": "${project_key}",
                 "reply_action": "${s03d_ticket_text.rows_derived.0.reply_action}",
                 "reply_cause": "${s03d_ticket_text.rows_derived.0.reply_cause}",
+                "reply_greeting": "${s03d_ticket_text.rows_derived.0.reply_greeting?}",
+                "reply_only": "${s03d_ticket_text.rows_derived.0.reply_early_transfer?}",
                 "reply_result": "${s03d_ticket_text.rows_derived.0.reply_result}",
                 "skip_narrative": true,
                 "team_comment": "${s03d_ticket_text.rows_derived.0.team_comment}",
@@ -21172,7 +21187,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.4.0"
+      "version": "2.4.3"
     },
     {
       "data_classes": [
