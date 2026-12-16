@@ -27,6 +27,7 @@ Stdlib only.
 """
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 
@@ -36,6 +37,22 @@ ALLOWED_TARGETS_KEY = "allowed_targets"
 SERVER_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 TOOL_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,127}$")
 _BINDING_RE = re.compile(r"^\$\{[^}]+\}$")
+
+#: ``output_schema`` keyword of a tool only an activity of the platform may call, from inside
+#: its own code (``folder_transfer``): its answer is a credential (an upload link), or it is the
+#: other half of such an exchange. It is offered to nobody (chat, Dạy việc, examples) and
+#: refused as a step of its own, because a plain call stores and shows its answer. On the
+#: OUTPUT schema: the platform owns that one, a catalog refresh rewrites the input schema.
+ACTIVITY_ONLY_KEY = "x-agentos-activity-only"
+
+
+def is_activity_only(output_schema: Any) -> bool:
+    if isinstance(output_schema, str):
+        try:
+            output_schema = json.loads(output_schema)
+        except ValueError:
+            return False
+    return isinstance(output_schema, dict) and output_schema.get(ACTIVITY_ONLY_KEY) is True
 
 
 def is_binding(value: Any) -> bool:

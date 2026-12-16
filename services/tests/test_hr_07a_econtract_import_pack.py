@@ -145,7 +145,7 @@ def test_the_workflow_is_hr_07a_of_the_h5_worker_long_chau_only():
     assert wf["name"] == wf["definition"]["name"] == NAME
     assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == (
         "1.9.0", "published", WF)
-    assert pack["pack_version"] == "1.6.0" and pack["worker"]["worker_id"] == "wk_hr_h5"
+    assert pack["pack_version"] == "1.7.0" and pack["worker"]["worker_id"] == "wk_hr_h5"
     assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]  # FPT Shop has its own (AD-7)
     assert wf["triggers"] == [{"kind": "chat"}]
     assert wf["definition"]["form"] == {"columns": 2}

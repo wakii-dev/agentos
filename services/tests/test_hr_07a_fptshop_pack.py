@@ -170,7 +170,7 @@ def test_the_workflow_is_fptshop_only_in_the_h5_pack():
     assert wf["name"] == wf["definition"]["name"] == NAME
     assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == (
         "1.9.0", "published", WF)
-    assert pack["pack_version"] == "1.6.0" and pack["worker"]["worker_id"] == "wk_hr_h5"
+    assert pack["pack_version"] == "1.7.0" and pack["worker"]["worker_id"] == "wk_hr_h5"
     assert pack["deployment"]["tenants"] == ["fptshop", "long_chau"]
     assert pack_v2.workflow_scope(pack, WF) == [TENANT]
     assert pack_v2.workflow_scope(pack, LC_WF) == ["long_chau"]  # R-1: LC never gets 07a FPT
@@ -262,7 +262,7 @@ def test_every_call_is_one_read_of_the_fpt_shop_inside_tool():
         {"employeeCodes": "${s02f_with_code.unmatched.*.ma_nv}"},
         {"employeeCodes": "${s00_run_inputs.rows_derived.*.nguoi_tao}"}]
     servers = {s["server_key"]: s for s in _pack()["mcp_servers"]}
-    assert set(servers) == {"lc-hr-profile", AEGIS}
+    assert set(servers) == {"lc-hr-profile", AEGIS, "lc-employee-file-write"}  # + #3297
     h6 = next(s for s in load_pack_file("hr-h6-social-insurance.json")["mcp_servers"]
               if s["server_key"] == "lc-inside-hr")
     same = ("transport", "token_strategy", "delegation_level", "timeout_s")

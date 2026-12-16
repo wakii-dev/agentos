@@ -77,7 +77,7 @@ from ..activities.handoff_compile import compile_handoff_steps
 from ..ai.mcp_step import compile_mcp_steps
 from ..tools.mcp_catalog_levels import is_destructive
 from ..tools.mcp_gate import MCP_ACTIVITY, MCP_CALL_ACTIVITIES, assert_mcp_gate
-from ..tools.mcp_targets import call_targets
+from ..tools.mcp_targets import call_targets, is_activity_only
 from . import pack_checks, pack_tables, pack_v2
 from .pack_deploy import current_deploy_params, deploy_view
 from .skill_library import LibraryError
@@ -189,7 +189,8 @@ def _validate_workflow(pack: dict, workflow: dict, steps: list | None = None,
         decl = tools[(server, tool)]
         return {"effects": decl.get("effects") or "write",
                 "delegation_level": decl.get("delegation_level") or "L3",
-                "destructive": is_destructive(decl.get("annotations"))}
+                "destructive": is_destructive(decl.get("annotations")),
+                "activity_only": is_activity_only(decl.get("output_schema"))}
 
     # Raises (ValueError) naming the offending step when an L3+ call has no approval
     # ancestor; re-raised as a pack error so the CLI reports one type.

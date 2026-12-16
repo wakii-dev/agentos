@@ -397,6 +397,7 @@ spec:
   # ict-inside-hr, ict-hr-maternity, ict-hr-long-leave (aegis MR !436, Inside ICT) are the FPT
   # Shop twins the same HR-12a..12f call per tenant (spec hr-12-fptshop-tenant R-5); ict-hr-profile
   # (aegis MR !441) is the FPT Shop twin of lc-hr-profile WF-HR-07a calls (spec hr-07-fptshop R-2).
+  # lc-employee-file-write (#3297): the two write tools WF-HR-17 sends files to Inside with.
   replicas: 1
   selector:
     matchLabels: { app: mcp-mock, server: lc-inside-hr }
@@ -413,7 +414,7 @@ spec:
         - name: mcp-mock
           image: mcp-mock:dev
           imagePullPolicy: Never
-          args: ["--server", "lc-inside-hr,lc-hr-profile,lc-hr-long-leave,ict-inside-hr,ict-hr-maternity,ict-hr-long-leave,ict-hr-profile", "--host", "0.0.0.0", "--port", "8000"]
+          args: ["--server", "lc-inside-hr,lc-hr-profile,lc-hr-long-leave,ict-inside-hr,ict-hr-maternity,ict-hr-long-leave,ict-hr-profile,lc-employee-file-write", "--host", "0.0.0.0", "--port", "8000"]
           ports:
             - { name: http, containerPort: 8000 }
           readinessProbe:
@@ -503,6 +504,18 @@ metadata:
   name: mcp-mock-ict-hr-long-leave
   namespace: agentos
   labels: { app: mcp-mock, server: ict-hr-long-leave, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: lc-inside-hr }  # the co-hosting lc-inside-hr pod above
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-lc-employee-file-write
+  namespace: agentos
+  labels: { app: mcp-mock, server: lc-employee-file-write, role: mock-only }
 spec:
   type: ClusterIP
   selector: { app: mcp-mock, server: lc-inside-hr }  # the co-hosting lc-inside-hr pod above
