@@ -25415,6 +25415,10 @@
     "defaultMessage": "Kể việc",
     "description": "Thẻ bước 2 (P:196)"
   },
+  "work.intake.home.step.video.play": {
+    "defaultMessage": "Phát video",
+    "description": "Nút mở video Oshin số là gì ở thẻ bước 1 (#3245)"
+  },
   "work.intake.home.step.video.text": {
     "defaultMessage": "Oshin số là gì",
     "description": "Thẻ bước 1 (P:194)"
@@ -26591,9 +26595,13 @@
     "defaultMessage": "Vì sao là mốc này",
     "description": "Nhãn ô lý do mốc (P:237)"
   },
+  "work.intake.video.dialog": {
+    "defaultMessage": "Oshin số là gì",
+    "description": "Tiêu đề hộp phát video giới thiệu Oshin số (#3245)"
+  },
   "work.intake.video.hint": {
-    "defaultMessage": "Video 3 phút, nên xem trước khi điền",
-    "description": "Dòng phụ khối video (P:220)"
+    "defaultMessage": "Video 2 phút, nên xem trước khi điền",
+    "description": "Dòng phụ khối video (P:220); video dài 2:16 (#3245)"
   },
   "work.intake.video.title": {
     "defaultMessage": "Oshin số là gì và hợp với việc nào?",
