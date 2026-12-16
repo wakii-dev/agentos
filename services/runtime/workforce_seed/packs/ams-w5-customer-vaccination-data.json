@@ -9263,7 +9263,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_ticket_required_check",
-              "version": "1.4.0"
+              "version": "1.6.0"
             },
             "title": "Đối chiếu thời điểm bình luận đã ghi để lọc nội dung người yêu cầu",
             "type": "ai_generated"
@@ -9364,7 +9364,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_ticket_required_check",
-              "version": "1.4.0"
+              "version": "1.6.0"
             },
             "title": "Kiểm tra mục bắt buộc của Bước 4 trên ticket: mã shop, tên shop, account shop, password (theo nhãn), mã QR OTP (ảnh đính kèm)",
             "type": "ai_generated"
@@ -10036,7 +10036,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.3.0"
+      "version": "2.3.1"
     },
     {
       "data_classes": [
@@ -10588,7 +10588,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_ticket_required_check",
-              "version": "1.2.0"
+              "version": "1.6.0"
             },
             "title": "Đối chiếu thời điểm bình luận đã ghi để lọc nội dung người yêu cầu",
             "type": "ai_generated"
@@ -10691,7 +10691,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_ticket_required_check",
-              "version": "1.2.0"
+              "version": "1.6.0"
             },
             "title": "Kiểm tra mục bắt buộc của Bước 4 trên ticket: ảnh đính kèm, mã shop, mã khách hàng (mã LCV hoặc mã TCQG, ít nhất một)",
             "type": "ai_generated"
@@ -11822,7 +11822,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.11.1"
+      "version": "2.11.2"
     },
     {
       "data_classes": [
