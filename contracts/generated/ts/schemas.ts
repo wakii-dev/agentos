@@ -1388,7 +1388,7 @@ export interface PolicyPackAllowlist {
    */
   read_origins?: string[];
   /**
-   * Exact hosts (`host` or `host:port`, https only) a `file_upload` job may send a file to without asking per file (spec cowork-folder-transfer D-5, ADR-0113). Declared by the tenant's administrator. Absent means none: every upload is denied with `upload_host_miss`. The server sends it only to a machine whose host announced the `folder_transfer` feature, because an older host refuses a pack with an unknown member.
+   * Where a `file_upload` job may send a file without asking per file (spec cowork-folder-transfer D-5, D-25, ADR-0113): an exact host (`host` or `host:port`, https only), or a host and the first segments of the path (`host/bucket`) when several parties share it. Segments are compared whole; an entry with a path never covers a link whose path has an empty segment (one `/` at the end is fine), a dot segment, a `%`, a backslash or a character outside ASCII. Declared by the tenant's administrator. Absent means none: every upload is denied with `upload_host_miss`. The server sends it only to a machine whose host announced the `folder_transfer` feature, because an older host refuses a pack with an unknown member; an entry with a path only to one that announced `folder_transfer_form`.
    */
   upload_hosts?: string[];
 }
@@ -4938,6 +4938,16 @@ export interface WorkerPackSkillParameter {
   default?: unknown;
 }
 /**
+ * The file the destination confirmed, as the approved listing had it. Sent only to a machine that announced `folder_transfer_form`.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "EdgeJobConfirmedFile".
+ */
+export interface EdgeJobConfirmedFile {
+  bytes: number;
+  modified_at: number;
+}
+/**
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
  * via the `definition` "EdgeJobExternalUpload".
  */
@@ -4949,6 +4959,20 @@ export interface EdgeJobExternalUpload {
   headers?: {
     [k: string]: string;
   };
+  /**
+   * `PUT`: the body is the file. `POST`: a `multipart/form-data` form (S3 POST policy) of every `fields` entry, then the file last under `file_field`, with a fixed file name. The server sends `method`, `fields` and `file_field` only to a machine that announced `folder_transfer_form` (spec cowork-folder-transfer D-24, D-29).
+   */
+  method?: "PUT" | "POST";
+  /**
+   * Form fields the link was signed with, sent back unchanged. `POST` only.
+   */
+  fields?: {
+    [k: string]: string;
+  };
+  /**
+   * Name of the form field that carries the file; required with `POST`, refused with `PUT`.
+   */
+  file_field?: string;
 }
 /**
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
@@ -5005,7 +5029,7 @@ export interface EdgeJobFileListing {
   files: EdgeJobFileEntry[];
 }
 /**
- * Payload members of a `file_move` job (spec cowork-folder-transfer R-4). The host moves the file only when it holds the sent mark of `transfer_id`; a file of the same name already in `done_dir` leaves both in place and reports `name_taken`.
+ * Payload members of a `file_move` job (spec cowork-folder-transfer R-4). The host moves the file only when it holds the sent mark of `transfer_id`, or when the server says with `confirmed` that the destination has it (the answer to the sending was lost) and the file is still the one named there; a file of the same name already in `done_dir` leaves both in place and reports `name_taken`.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
  * via the `definition` "EdgeJobFileMove".
@@ -5015,9 +5039,10 @@ export interface EdgeJobFileMove {
   transfer_id: EdgeJobTransferId;
   name: string;
   done_dir: EdgeJobDoneDir;
+  confirmed?: EdgeJobConfirmedFile;
 }
 /**
- * Payload members of a `file_upload` job (spec cowork-folder-transfer R-3). `external_upload.url` is a capability: the server removes it from the stored payload once the job is terminal and neither side ever logs it. The host refuses a link that is not https, whose host is not in `upload_hosts`, or that answers with a redirect. It writes a local sent mark as soon as the destination answers 2xx, so a repeated job for the same `transfer_id` reports success without sending twice.
+ * Payload members of a `file_upload` job (spec cowork-folder-transfer R-3). `external_upload.url` is a capability: the server removes it from the stored payload once the job is terminal and neither side ever logs it. The host refuses a link that is not https, that no `upload_hosts` entry covers, or that answers with a redirect. It writes a local sent mark as soon as the destination answers 2xx, so a repeated job for the same `transfer_id` reports success without sending twice.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
  * via the `definition` "EdgeJobFileUpload".

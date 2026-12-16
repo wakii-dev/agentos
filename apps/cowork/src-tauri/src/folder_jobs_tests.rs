@@ -5,6 +5,9 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use url::Url;
+
+use super::external_upload::answer_of;
 use super::*;
 use crate::contracts::EdgeJobStatus;
 use crate::device::DeviceLink;
@@ -121,7 +124,7 @@ fn move_job() -> EdgeJob {
 async fn send(machine: &Machine, job: &EdgeJob, answer: PutAnswer) -> (Outcome, usize) {
     let calls = Arc::new(Mutex::new(0));
     let seen = calls.clone();
-    let outcome = upload_with(&machine.runtime, job, |_, _, _| async move {
+    let outcome = upload_with(&machine.runtime, job, |_, _| async move {
         *seen.lock().unwrap() += 1;
         answer
     })
@@ -430,6 +433,7 @@ fn destination(status: u16) -> (Url, std::thread::JoinHandle<(String, Vec<u8>)>)
             .iter()
             .map(|h| format!("{h}\n"))
             .collect::<String>();
+        let headers = format!("{} {}\n{headers}", request.method(), request.url());
         let location = tiny_http::Header::from_bytes("Location", next.as_bytes()).unwrap();
         let answer = tiny_http::Response::empty(status).with_header(location);
         request.respond(answer).unwrap();
@@ -449,13 +453,19 @@ async fn the_put_carries_the_signed_headers_and_follows_nothing() {
     ] {
         let (url, seen) = destination(status);
         let headers = vec![("content-type".to_string(), "application/pdf".to_string())];
-        let answer = put_external(&core(), url, headers, b"pdf".to_vec()).await;
+        let link = UploadLink {
+            url,
+            headers,
+            form: None,
+        };
+        let answer = send_external(&core(), link, b"pdf".to_vec()).await;
         assert_eq!(answer, expected, "{status}");
         let (headers, body) = seen.join().unwrap();
         assert!(
             headers.contains("content-type: application/pdf"),
             "{headers}"
         );
+        assert!(headers.starts_with("put /put\n"), "{headers}");
         assert!(!headers.contains("authorization"), "{headers}");
         assert_eq!(body, b"pdf");
     }
@@ -466,7 +476,12 @@ async fn an_unreachable_destination_is_known_not_to_have_the_file() {
     let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/put", closed.local_addr().unwrap());
     drop(closed);
-    let answer = put_external(&core(), url.parse().unwrap(), vec![], b"pdf".to_vec()).await;
+    let link = UploadLink {
+        url: url.parse().unwrap(),
+        headers: vec![],
+        form: None,
+    };
+    let answer = send_external(&core(), link, b"pdf".to_vec()).await;
     assert_eq!(answer, PutAnswer::Refused("upload_unreachable".into()));
 }
 
@@ -480,6 +495,9 @@ fn no_server_error_says_the_file_did_not_arrive() {
     assert_eq!(of(307), PutAnswer::Refused("upload_redirected".into()));
     assert_eq!(of(403), PutAnswer::Refused("http_403".into()));
 }
+
+#[path = "folder_jobs_tests_form.rs"]
+mod form;
 
 #[tokio::test]
 async fn a_restart_after_the_mark_reports_the_file_as_sent() {

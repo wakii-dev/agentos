@@ -168,7 +168,7 @@ def mcp_step_levels(definition: dict, *, tool_lookup: ToolLookup | None = None) 
     valid list ⇒ ``ERR_BINDING``."""
     from .binding import check_mcp_tool_delegation
     from .mcp_policy import _level_int
-    from .mcp_targets import call_targets, is_bound, target_problems
+    from .mcp_targets import TOOL_RE, call_targets, is_bound, target_problems
     from .mcp_soft_read import ON_ERROR_KEY
 
     levels: dict[str, str] = {}
@@ -188,6 +188,11 @@ def mcp_step_levels(definition: dict, *, tool_lookup: ToolLookup | None = None) 
         if transfer and step.get("for_each") is not None:
             raise McpGateError(ERR_BINDING, f"step {step_id!r}: folder_transfer walks the whole "
                                "folder itself and takes no for_each")
+        confirm = inputs.get("confirm")
+        if transfer and confirm is not None and not (
+                isinstance(confirm, dict) and TOOL_RE.match(str(confirm.get("tool") or ""))):
+            raise McpGateError(ERR_BINDING, f"step {step_id!r}: confirm must be an object that "
+                               "names its tool literally")
         pair_levels = []
         for server, tool in ([literal] if device else call_targets(inputs)):
             # A recorded form has no catalog entry: its level comes from the op kind alone.

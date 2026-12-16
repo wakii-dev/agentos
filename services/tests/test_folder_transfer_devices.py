@@ -6,6 +6,7 @@ What each test is red for:
 |---|---|
 | `test_a_machine_that_never_announced_keeps_its_old_pack` | a new pack member reaches a host that would refuse the whole pack |
 | `test_upload_hosts_need_the_feature_the_capability_and_a_declaration` | any one of the three stops being required |
+| `test_a_host_with_a_path_reaches_only_a_machine_that_can_read_it` | an old host gets an entry it cannot read |
 | `test_only_it_declares_upload_hosts_and_every_ready_machine_is_resigned` | the permission, the audit or the re-sign goes |
 | `test_a_host_that_needs_interpreting_is_refused` | a scheme / path / wildcard / IP becomes a destination |
 | `test_folder_jobs_are_leased_only_to_a_machine_that_can_run_them` | an old Cowork is handed a kind it cannot parse |
@@ -104,6 +105,20 @@ def test_upload_hosts_need_the_feature_the_capability_and_a_declaration(client, 
     assert "upload_hosts" not in _pack(pg_store, device_id)["allowlist"]
 
 
+def test_a_host_with_a_path_reaches_only_a_machine_that_can_read_it(client, pg_store):
+    """Red when the entry goes into an older host's pack: it would refuse the whole pack."""
+    api, headers = client
+    device_id = _link(api, headers, ALL_CAPS)
+    features.set_upload_hosts(pg_store, TENANT, [HOST, "s3.example.test/kho"])
+
+    _announce(api, headers, device_id)
+    assert _pack(pg_store, device_id)["allowlist"]["upload_hosts"] == [HOST]
+
+    _announce(api, headers, device_id, ["folder_transfer", "folder_transfer_form"])
+    assert _pack(pg_store, device_id)["allowlist"]["upload_hosts"] == [
+        HOST, "s3.example.test/kho"]
+
+
 def test_announcing_again_changes_nothing_and_unknown_names_are_dropped(client, pg_store):
     api, headers = client
     device_id = _link(api, headers)
@@ -143,7 +158,7 @@ def test_only_it_declares_upload_hosts_and_every_ready_machine_is_resigned(clien
 
 
 @pytest.mark.parametrize("raw", [
-    "https://files.example.test", "files.example.test/up", "*.example.test", "example",
+    "https://files.example.test", "files.example.test/up?x", "*.example.test", "example",
     "10.0.0.5", "127.0.0.1:9000", "[::1]", "files.example.test:0", "files.example.test:99999",
     "user@files.example.test", "files..example.test", "", " ", None, 7, "a" * 260 + ".test",
 ])
