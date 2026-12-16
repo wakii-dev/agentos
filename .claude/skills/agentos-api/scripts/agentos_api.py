@@ -27,6 +27,9 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import form_upload  # noqa: E402  (sibling module of this script)
+
 EXIT_OK, EXIT_API, EXIT_REFUSED, EXIT_LOGIN = 0, 1, 2, 3
 
 ROUTES_FILE = Path(__file__).resolve().parent.parent / "routes.json"
@@ -193,12 +196,12 @@ _OPENER = urllib.request.build_opener(_NoRedirect)
 
 
 def http_call(method: str, url: str, *, token: str | None = None, body: bytes | None = None,
-              attempts: int = 1) -> tuple[int, bytes]:
+              attempts: int = 1, content_type: str = "application/json") -> tuple[int, bytes]:
     headers = {"Accept": "application/json", "User-Agent": "agentos-api-skill"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     if body is not None:
-        headers["Content-Type"] = "application/json"
+        headers["Content-Type"] = content_type
     for attempt in range(1, attempts + 1):
         req = urllib.request.Request(url, data=body, method=method, headers=headers)
         try:
@@ -303,20 +306,23 @@ def get_token(profile: dict[str, str], cache_path: Path, *, force: bool = False)
 
 
 def call_api(profile: dict[str, str], cache_path: Path, method: str, path: str,
-             query: list[tuple[str, str]], body: bytes | None) -> tuple[int, bytes]:
+             query: list[tuple[str, str]], body: bytes | None,
+             content_type: str = "application/json") -> tuple[int, bytes]:
     url = f"{profile['AGENTOS_URL']}/api{path}"
     if query:
         url += "?" + urllib.parse.urlencode(query)
     attempts = GET_ATTEMPTS if method == "GET" else 1
     token = get_token(profile, cache_path)
     try:
-        return http_call(method, url, token=token, body=body, attempts=attempts)
+        return http_call(method, url, token=token, body=body, attempts=attempts,
+                         content_type=content_type)
     except ApiError as exc:
         if exc.status != 401:
             raise
     # 401 = the API refused the token before doing anything: renew once and resend.
     token = get_token(profile, cache_path, force=True)
-    return http_call(method, url, token=token, body=body, attempts=attempts)
+    return http_call(method, url, token=token, body=body, attempts=attempts,
+                     content_type=content_type)
 
 
 # ── output ───────────────────────────────────────────────────────────────────
@@ -419,6 +425,10 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--profile", help="profile name (default: $AGENTOS_PROFILE, else ci)")
     ap.add_argument("--query", action="append", default=[], metavar="k=v")
     ap.add_argument("--data", metavar="FILE|-", help="JSON body from a file, or - for stdin")
+    ap.add_argument("--form", action="append", default=[], metavar="name=value",
+                    help="multipart text field (routes marked multipart only)")
+    ap.add_argument("--file", action="append", default=[], metavar="name=path",
+                    help="multipart file field (routes marked multipart only)")
     ap.add_argument("--write", action="store_true",
                     help="allow a non-GET call (only after the user agreed to the change)")
     ap.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_BYTES,
@@ -452,15 +462,17 @@ def run(argv: list[str]) -> int:
                     or DEFAULT_PROFILE)
     profile = load_profile(profile_name)                       # gate 1: file mode
     check_url(profile["AGENTOS_URL"])                          # gate 2: not agentops
-    check_gates(routes, method, path, write=args.write,        # gates 3-5
-                tier=tier_of(profile))
+    route = check_gates(routes, method, path, write=args.write,        # gates 3-5
+                        tier=tier_of(profile))
     query = _parse_query(args.query)
-    body = _read_body(args.data)
+    body, ctype = _read_body(args.data), "application/json"
+    if args.form or args.file:
+        body, ctype = form_upload.build(route, args.form, args.file, body)
     if method == "GET" and body is not None:
         raise Refused("a GET call takes no --data")
 
     _, cache_path = profile_paths(profile_name)
-    _, raw = call_api(profile, cache_path, method, path, query, body)
+    _, raw = call_api(profile, cache_path, method, path, query, body, ctype)
     data = _parse(raw)
     if args.whoami and isinstance(data, dict):
         data = {"name": data.get("name"), "roles": data.get("roles")}
@@ -471,7 +483,7 @@ def run(argv: list[str]) -> int:
 def main(argv: list[str] | None = None) -> int:
     try:
         return run(sys.argv[1:] if argv is None else argv)
-    except Refused as exc:
+    except (Refused, form_upload.MultipartError) as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return EXIT_REFUSED
     except LoginFailed as exc:

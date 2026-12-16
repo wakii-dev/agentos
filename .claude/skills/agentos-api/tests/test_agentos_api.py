@@ -164,7 +164,8 @@ def cache_file(home: Path, name="ci") -> Path:
 def test_routes_file_shape_and_write_flag_matches_method():
     assert ROUTES, "allowlist must not be empty"
     for route in ROUTES:
-        assert set(route) == {"method", "path", "write", "note"}
+        assert set(route) - {"multipart"} == {"method", "path", "write", "note"}
+        assert route.get("multipart", True) is True             # the flag is only ever true
         assert route["method"] in {"GET", "POST", "PUT", "PATCH"}        # no DELETE in v1
         assert route["path"].startswith("/") and not route["path"].startswith("/api")
         assert route["write"] is (route["method"] != "GET")

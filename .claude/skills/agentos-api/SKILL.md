@@ -20,6 +20,9 @@ $A [--profile p] <METHOD> <path> [--query k=v ...] [--data file.json | --data -]
 - `<path>` has no `/api` prefix (`/workflows`, not `/api/workflows`). Parameters go in
   `--query k=v` (repeatable), never in the path.
 - `--data` takes a JSON file, or `-` to read JSON from stdin.
+- A route marked `multipart` in `routes.json` (only `POST /kb/faq/import`) takes a file
+  upload instead: `--file <field>=<path>` and `--form <field>=<value>` (repeatable), never
+  together with `--data`. The skill `kb-faq-gen` builds and sends these for you.
 - Output is JSON, cut at 20000 bytes by default (`--max-bytes N` to see more). Narrow the
   request first (`page_size`, filters) before raising the limit; pipe to `python3 -c` to pick
   fields when a response is large.

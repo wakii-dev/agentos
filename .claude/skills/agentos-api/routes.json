@@ -36,6 +36,11 @@
   {"method": "PUT", "path": "/admin/mcp/endpoints/{server_key}/{environment}", "write": true, "note": "create or edit the address of a server in one environment; body {reason, ...fields}"},
   {"method": "POST", "path": "/admin/mcp/endpoints/{server_key}/{environment}/verify", "write": true, "note": "mark a ready address as verified (changes the row, audited); body {reason}"},
 
+  {"method": "GET", "path": "/kb/faq", "write": false, "note": "FAQ of the profile's tenant; query: status, origin (generated = made by the pipeline model, manual), document_id, q, limit (max 500)"},
+  {"method": "GET", "path": "/kb/documents/{document_id}", "write": false, "note": "one knowledge-base document (title, status, lifecycle)"},
+  {"method": "GET", "path": "/kb/documents/{document_id}/content", "write": false, "note": "the document's sections (ord, section_id, section_path, text); query: limit"},
+  {"method": "POST", "path": "/kb/faq/import", "write": true, "multipart": true, "note": "import FAQ of ONE document from an xlsx (columns Câu hỏi*, Đáp án*, Mục nguồn, Cách hỏi khác); --file file=<xlsx> --form document_id=<id> --form dry_run=true|false; written rows land in Chờ duyệt"},
+
   {"method": "GET", "path": "/runs", "write": false, "note": "list runs; query: page, page_size, since, status, workflow_id, q, mine"},
   {"method": "GET", "path": "/runs/{run_id}", "write": false, "note": "one run with steps, artifacts, audit, approvals"},
   {"method": "GET", "path": "/runs/{run_id}/artifacts", "write": false, "note": "artifacts of a run"},
