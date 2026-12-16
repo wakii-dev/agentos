@@ -277,7 +277,7 @@ def test_sr181_is_monitor_first_and_routes_to_its_workflow():
 def test_versions_follow_the_changed_tables():
     pack = _pack()
     versions = {t["name"]: t["version"] for t in pack["tables"]}
-    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.57.0", "1.51.1", "1.60.1")
+    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.58.0", "1.51.1", "1.60.1")
     assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.123.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
 
 

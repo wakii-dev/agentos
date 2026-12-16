@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3256 (2026-12-16, TADS-69026, chị Ngân): W1-01 1.157.0, ams_required_fields 1.58.0 — INC-06.1 BU bỏ mã đơn trên Description, bổ sung mã khác ở bình luận kèm ảnh. Máy vẫn lấy mã trên Description (s03g_order_guard chạy ở bước 24, TRƯỚC khi đọc ảnh ở bước 28) nên kết luận sai đơn và báo «ảnh không khớp nhà vận chuyển». Thêm bước s03o_order_pick (sau s03i_req_classify): mã 23 số ở bình luận người thật mới nhất mà KHÁC Description và KHỚP mã OCR được trong ảnh thì thay mã Description; khác mà không đối chiếu được với ảnh thì để trống order_code + hạ cờ order_code_desc_sync để hỏi lại xin cập nhật Description (dòng bảng mới, câu theo Exp của chị Ngân). Mọi nhánh mới gác sau use_case == INC-06.1; KHÔNG đụng s03g_order_guard (chỗ chọn mã dùng chung SR-22.1 / SR-23.3 / …) và KHÔNG đụng skill ams_ticket_required_check (dùng chung W1/W2/W5/W6).",
     "#3254 (2026-12-16, TADS-69029, chị Ngân): W1-01 1.156.1, ams_required_fields 1.57.0 — INC-06.1 ticket NHIỀU ĐƠN KHÁC HÃNG. Trước đây s03i_req_classify chỉ giữ MỘT hãng cho cả ticket (ticket_carrier lấy phần tử đầu theo thứ tự bảng carrier_pairs), nên ticket Xanh SM + Ahamove bị chốt là Ahamove rồi coi ảnh Xanh SM là sai hãng → comment «ảnh không khớp nhà vận chuyển» trong khi requester đã gửi đủ 4 ảnh. Nay: ticket_carriers là DANH SÁCH hãng (khử trùng), nvc_bad chỉ gắn cờ khi hãng trong ảnh KHÔNG nằm trong danh sách. Thêm carrier_miss + dòng image_carrier_all: hãng có trong ticket mà chưa có ảnh cổng thì hỏi lại. FAIL-SAFE giữ tinh thần #3073: chỉ kiểm phủ khi can_enforce=1, đọc được hãng của MỌI ảnh nvc (nvc_unknown=0), ticket có >= 2 hãng VÀ số hãng không vượt số ảnh RSA (mỗi đơn một ảnh RSA — chặn ca ticket 1 đơn mà mô tả nhắc tên hãng thứ hai, vd «đơn Xanh SM nhưng trên portal Ahamove không thấy») — ticket 1 hãng giữ nguyên hành vi cũ. KHÔNG đụng ngưỡng số ảnh (skill ams_ticket_required_check dùng chung W1/W2/W5/W6).",
     "#3233 (2026-12-15, sửa CI sau #3232, spec pack-sync-skip-older): CHỈ nâng version, không đổi hàng, bước hay định nghĩa — pack 0.1.0 → 0.1.1, ams_line_evidence 1.2.0 → 1.2.1, ams_required_fields 1.56.0 → 1.56.1, ams_use_case_fields 1.60.0 → 1.60.1, ams_use_case_keywords 1.51.0 → 1.51.1, ams_use_case_routes 1.25.0 → 1.25.1, wf_ams_w1_01 1.155.0 → 1.155.1, wf_ams_w1_02 2.1.1 → 2.1.2. Bảng nâng để boot sync cài lại đúng hàng seed (CI đang giữ hàng cũ do #3191); workflow nâng để publish bản mới bind lại bảng đó. [bump-3233: pack=0.1.1; ams_line_evidence=1.2.1; ams_required_fields=1.56.1; ams_use_case_fields=1.60.1; ams_use_case_keywords=1.51.1; ams_use_case_routes=1.25.1; wf_ams_w1_01=1.155.1; wf_ams_w1_02=2.1.2]",
     "#3217 (2026-12-15, AMS VADS-35640/35641): W1-01 1.154.0 (trên ci 1.153.0), ams_required_fields 1.56.0 (trên ci 1.55.0), ams_line_evidence 1.2.0 (trên ci 1.1.0) — mã đơn tiêm chủng của SR-02.1-VAC / SR-02.2-VAC / SR-02.3-VAC / SR-03.1 = ĐÚNG 23 chữ số; bỏ luật «bắt đầu bằng 58» (đoán ở #2086, chưa từng được xác nhận; mã thật bắt đầu bằng 57 bị hỏi lại mãi). Mã có tồn tại hay không do bước tra getVaccineOrderCheck quyết (đường «không thấy đơn» có sẵn). Mã shop 58ddd không đổi. Sửa ở finished pack; overlay chỉ nâng version.",
@@ -6727,6 +6728,20 @@
         },
         {
           "use_case": "INC-06.1",
+          "field": "order_code_desc_sync",
+          "label": "mã đơn trên Description khớp với mã anh/chị bổ sung ở bình luận",
+          "pattern": "",
+          "source": "",
+          "ask": "mã đơn hàng ở bình luận khác với mã trên Description và AMS chưa đối chiếu được với ảnh — nhờ anh/chị cập nhật lại mã đơn cần hỗ trợ trên Description để AMS xử lý đúng đơn",
+          "ask_alt": "",
+          "ask_alt_when": "",
+          "image_row": "",
+          "max_values": "",
+          "ask_over": "",
+          "tier": ""
+        },
+        {
+          "use_case": "INC-06.1",
           "field": "image",
           "label": "ảnh trạng thái đơn trên RSA và ảnh trạng thái trên portal nhà vận chuyển (đủ 2 ảnh)",
           "pattern": "",
@@ -7636,7 +7651,7 @@
           "tier": ""
         }
       ],
-      "version": "1.57.0"
+      "version": "1.58.0"
     },
     {
       "name": "ams_line_evidence",
@@ -9099,11 +9114,85 @@
           {
             "depends_on": [
               "s07a_project_key",
+              "s03l_comment_history",
+              "s03g_order_guard",
+              "s03i_req_classify"
+            ],
+            "id": "s03o_order_pick",
+            "inputs": {
+              "rows": [
+                {
+                  "use_case": "${s07a_project_key.rows_derived.0.use_case || ''}",
+                  "order_code_in": "${s03g_order_guard.rows_derived.0.order_code?}",
+                  "description": "${s01a_jira_get_issue.description?}",
+                  "comments": "${s01a_jira_get_issue.comments?}",
+                  "excluded_indexes": "${s03l_comment_history.rows_derived.0._excluded_indexes?}",
+                  "image_texts": "${s03i_req_classify.rows_derived.0.image_texts}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "desc_codes",
+                  "expr": "sorted(set(regex_findall(cell_text(map_value('description', col, '')), '(?<![0-9])[0-9]{23}(?![0-9])')))"
+                },
+                {
+                  "as": "image_codes",
+                  "expr": "sorted(set([c for t in (col['image_texts'] or []) for c in regex_findall(cell_text(map_value('text', t, '')), '(?<![0-9])[0-9]{23}(?![0-9])')]))"
+                },
+                {
+                  "as": "human_code_groups",
+                  "expr": "[g for g in [sorted(set(regex_findall(cell_text(map_value('body', c, '')), '(?<![0-9])[0-9]{23}(?![0-9])'))) for i, c in enumerate(map_value('comments', col, []) or []) if c and str(i) not in split_text(cell_text(map_value('excluded_indexes', col, '')), '\\n')] if len(g) > 0]"
+                },
+                {
+                  "as": "comment_code",
+                  "expr": "col['human_code_groups'][-1][0] if len(col['human_code_groups']) > 0 else ''"
+                },
+                {
+                  "as": "is_inc061",
+                  "expr": "1 if cell_text(map_value('use_case', col, '')) == 'INC-06.1' else 0"
+                },
+                {
+                  "as": "code_is_new",
+                  "expr": "1 if col['is_inc061'] == 1 and col['comment_code'] != '' and col['comment_code'] not in col['desc_codes'] else 0"
+                },
+                {
+                  "as": "code_replaced",
+                  "expr": "col['comment_code'] if col['code_is_new'] == 1 and col['comment_code'] in col['image_codes'] else ''"
+                },
+                {
+                  "as": "code_conflict",
+                  "expr": "1 if col['code_is_new'] == 1 and col['code_replaced'] == '' and len(col['desc_codes']) > 0 else 0"
+                },
+                {
+                  "as": "order_code",
+                  "expr": "'' if col['code_conflict'] == 1 else (col['code_replaced'] if col['code_replaced'] != '' else cell_text(map_value('order_code_in', col, '')))"
+                },
+                {
+                  "as": "desc_sync_flag",
+                  "expr": "'' if col['code_conflict'] == 1 else '1'"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#3.13",
+            "title": "INC-06.1: mã đơn mới ở bình luận thay mã trên Description khi khớp mã đọc được trong ảnh; lệch thì xin cập nhật Description",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07a_project_key",
               "s03r_required_agent_comments",
               "s08k_confirm_gate",
               "s03l_line_values",
               "s03g_order_guard",
-              "s03i_req_classify"
+              "s03i_req_classify",
+              "s03o_order_pick"
             ],
             "id": "s03r_required",
             "inputs": {
@@ -9116,7 +9205,8 @@
                   "comments": "${s01a_jira_get_issue.comments?}",
                   "attachments": "${s01a_jira_get_issue.attachments?}",
                   "provided": {
-                    "order_code": "${s03g_order_guard.rows_derived.0.order_code?}",
+                    "order_code": "${s03o_order_pick.rows_derived.0.order_code?}",
+                    "order_code_desc_sync": "${s03o_order_pick.rows_derived.0.desc_sync_flag || ''}",
                     "payment_method": "${s02_detect.extraction.data.payment_method?}",
                     "return_order_code": "${s02_detect.extraction.data.return_order_code?}",
                     "export_purpose": "${s02_detect.extraction.data.export_purpose?}",
@@ -10608,7 +10698,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.156.1"
+      "version": "1.157.0"
     },
     {
       "data_classes": [
