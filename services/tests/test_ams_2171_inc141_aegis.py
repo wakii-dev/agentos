@@ -76,7 +76,7 @@ def test_read_only_on_aegis_as_the_monitor():
     # 2.2.0: ghi chú cho team dự án = kết quả + lý do (#2496)
     # 2.4.0 (#2171, tester TADS-68689): the ticket's transfer pictures are read (jira-files, owner credential)
     # 2.4.0: đọc ảnh giao dịch trên ticket (jira-files, thông tin xác thực của chủ quy trình)
-    assert wf["version"] == "2.4.0" and wf["status"] == "published"  # 2.3.2: skip_narrative (#3042); 2.3.1: reassign only with a card (#3028 review); 2.3.0: ams_ticket_fields block, Monitor card on a MANUAL run (#3028); 2.1.0: one W1-02 hand-off + W1 data gate (#2171 Pha 3); 2.0.5: + voucher_code (handoff_only, #2414); 2.0.3: #2259 (single_card)
+    assert wf["version"] == "2.4.3" and wf["status"] == "published"  # 2.3.2: skip_narrative (#3042); 2.3.1: reassign only with a card (#3028 review); 2.3.0: ams_ticket_fields block, Monitor card on a MANUAL run (#3028); 2.1.0: one W1-02 hand-off + W1 data gate (#2171 Pha 3); 2.0.5: + voucher_code (handoff_only, #2414); 2.0.3: #2259 (single_card)
     assert wf["definition"]["mcp_server_strategies"] == {
         "jira-files": "skill_owner_secret", "lc-payment-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso"}
     steps = wf["definition"]["steps"]
@@ -770,6 +770,10 @@ def test_two_pictures_keep_their_own_reads_and_one_match_is_enough():
     two, = _derive(WF, "s02g_image_match", [{"code": PIC_CODE, "due": 28000, "readable": 2,
                                              "read": [rows[1], rows[1]], "ex": bad[::-1]}])
     assert two["img_paid"] == 1  # one matching picture is enough / một ảnh khớp là đủ
+    late = {"extraction": {"data": {**ex[1]["extraction"]["data"], "paid_at": "16:00 - 11/12/2026"}}}
+    mixed, = _derive(WF, "s02g_image_match", [{"code": PIC_CODE, "due": 28000, "readable": 2,
+                                               "read": [rows[1], rows[1]], "ex": [bad[1], late]}])
+    assert mixed["img_paid"] == 0 and not mixed["early_transfer_only"]
 
 
 def test_the_file_name_never_reaches_the_text_and_an_unread_picture_is_said():
