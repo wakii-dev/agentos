@@ -77,7 +77,9 @@ def _fields(**row) -> dict:
 
     base = {"key": "TADS-1", "project_key": "TADS", "use_case": "INC-03.1", "route": "",
             "ticket_monitor": "", "ticket_pl": "",
-            "fields_cfg": _table("ams_use_case_fields")["rows"]}
+            "fields_cfg": _table("ams_use_case_fields")["rows"],
+            # #3260 R-15: s07d_fields always reads ams_open_statuses (status_open)
+            "open_cfg": _table("ams_open_statuses")["rows"]}
     col = {**base, **row}
     for d in _steps()["s07d_fields"]["params"]["derivations"]:
         col[d["as"]] = evaluate(d["expr"], {"col": col})

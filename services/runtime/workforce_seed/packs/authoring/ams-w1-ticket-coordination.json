@@ -114,6 +114,7 @@
   ],
   "pack": {
     "_comment": [
+      "#3260 (2026-12-16, spec ams-use-case-contract R-15): W1-01 1.159.0 s07d_fields → ams_ticket_fields_plan@1.7.0 (assign_pending chỉ khi ticket Open / Re-Open — ams_open_statuses; ticket ở «1. Confirm», vd đã kết luận ở W1-02, không bị chuyển lại W1-02 và không mở lại phiếu s05m_monitor_confirm_approval; TADS-68989). s07f_transition_handoff không đổi: s08k_confirm_gate.transition_due đã đòi status_open.",
       "#3166 (2026-12-14, spec ams-use-case-contract R-14): W1-01 1.148.0 s07d_fields → ams_ticket_fields_plan@1.6.0 (bỏ ams_todo_statuses: Monitor ngoài AMS gắn lại khi Open/Re-Open hoặc UC monitor_ams_required; monitor_confirm cho Monitor AMS ngoài trường hợp cũ của assign_only); W1-02 1.76.0 phiếu mới s05m_monitor_confirm_approval (ô Monitor, không tự duyệt) + s05mx/s05my/s05mz/s06ma; s05a_assign_approval và s05h_chat_approval không đổi (chính sách tự duyệt giữ nguyên).",
       "#2993 (2026-12-14, spec ams-use-case-contract R-13): W1-01 1.143.0 s07d_fields → ams_ticket_fields_plan@1.5.0 (Monitor ngoài AMS ở nhóm To Do — bảng ams_todo_statuses — hoặc UC monitor_ams_required ⇒ AMS gắn lại; Monitor AMS mà Assignee khác Monitor ⇒ gắn Assignee = Monitor, mọi use case); W1-02 1.75.0 s02h_ticket_state.monitor_outside đọc cùng bảng To Do.",
       "W1 'Điều phối ticket AMS' — FINISHED pack = drafts/ams-w1-ticket-coordination.json + authoring/ams-w1-ticket-coordination.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
@@ -1814,7 +1815,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.158.0",
+      "version": "1.159.0",
       "status": "published"
     },
     "wf_ams_w1_02": {

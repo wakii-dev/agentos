@@ -136,7 +136,9 @@ def _scan_golden(tmp_path: Path, case_id: str) -> Path:
     record = case["mock"]["records"]["jira"][0]
     record["key"] = "FADS-9101"
     issue = record["outputs"]["jira_get_issue"]
+    # #3260 R-15: the ticket is received in the real Jira Open status (ams_open_statuses)
     issue.update(key="FADS-9101", summary=summary, description=description, assignee=None,
+                 status="0. OPEN",
                  attachments=[{"id": "9001", "filename": "loi.mp4", "mime_type": "video/mp4",
                                "size": 68}] if video else [])
     if monitor is None:

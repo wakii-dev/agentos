@@ -20,7 +20,8 @@ TEAM = [{"username": "mon1", "label": "mon1 - Mau"}]
 
 
 def _vars(**row) -> dict:
-    d = _fields(use_case="SR-10.1", route=ROUTE, ams_team=TEAM, **row)
+    # #3260 R-15: Assignee hand-off only while Open / Re-Open — a received ticket is "0. OPEN"
+    d = _fields(use_case="SR-10.1", route=ROUTE, ams_team=TEAM, status="0. OPEN", **row)
     return d, {"s07d_fields": {"rows_derived": [d]},
                "s07b_route": {"rows_mapped": [{"workflow_id": ROUTE, "needs_confirmation": 1}]},
                "s08k_confirm_gate": {"rows_derived": [{"transition_due": True, "confirmed": True}]},
@@ -58,5 +59,6 @@ def test_ticket_whose_assignee_is_the_monitor_is_left_alone():
 
 def test_monitor_only_use_case_also_pends_the_assignee():
     # #2993 R-13: every use case, monitor_only included (was: never pends an Assignee)
-    d = _fields(use_case="INC-03.1", ticket_monitor="mon1", ticket_assignee="", ams_team=TEAM)
+    d = _fields(use_case="INC-03.1", ticket_monitor="mon1", ticket_assignee="", ams_team=TEAM,
+                status="0. OPEN")  # #3260 R-15
     assert d["assignee"] == "mon1" and d["assign_pending"] is True

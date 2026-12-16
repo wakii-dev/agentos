@@ -186,5 +186,5 @@ def test_shared_required_check_skill_untouched():
 def test_versions_pinned():
     d = _pack()
     auth = json.loads(AUTH.read_text("utf-8"))
-    assert _wf(d)["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.158.0"
+    assert _wf(d)["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.159.0"
     assert _table(d)["version"] == "1.58.0"

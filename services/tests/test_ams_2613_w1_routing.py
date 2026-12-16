@@ -61,7 +61,7 @@ def _tbl(name: str) -> dict:
 
 def test_versions_pins_and_tables_are_valid():
     auth = json.loads(AUTHORING.read_text("utf-8"))
-    assert _wf(_pack())["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.158.0"  # TADS-68600 INC-06.1 OCR image-type; #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert _wf(_pack())["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.159.0"  # TADS-68600 INC-06.1 OCR image-type; #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
     assert [_tbl(n)["version"] for n in ("ams_use_case_keywords", "ams_required_fields",
                                          "ams_use_case_fields")] == ["1.51.1", "1.55.0", "1.60.1"]  # #2724  # INC-12.4 Nháp 12: fields 1.36.0; #2579: fields 1.34.0 (INC-12.2)
     for name in ("ams_use_case_keywords", "ams_required_fields", "ams_use_case_fields"):
@@ -243,7 +243,8 @@ def _case(cid: str, key: str, tenant: str, *, monitor: bool, attachments: list,
     desc = "; ".join(f"{k}: {v}" for k, v in extracted.items())
     ticket = {"key": key, "summary": title, "status": "To Do", "priority": "High", "duedate": None,
               "updated": "2026-12-01T09:00:00.000+0700", "assignee": None, "reporter": "nv.mau02"}
-    issue = {"key": key, "summary": title, "issuetype": "Service Request", "status": "Open",
+    # #3260 R-15: a received ticket is in the real Jira status «0. OPEN» (ams_open_statuses)
+    issue = {"key": key, "summary": title, "issuetype": "Service Request", "status": "0. OPEN",
              "priority": "High", "assignee": None, "reporter": "nv.mau02",
              "created": "2026-12-01T08:00:00.000+0700", "updated": "2026-12-01T09:00:00.000+0700",
              "duedate": "2026-12-08", "labels": [], "description": desc, "comments": [],
