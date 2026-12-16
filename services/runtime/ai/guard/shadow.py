@@ -47,6 +47,10 @@ def shadow_check(
 ) -> None:
     """Submit the legacy verdict and the checked text to the Guard Plane shadow."""
     try:
+        from . import guard_plane_input
+
+        if hook == "input" and guard_plane_input.input_mode() == "enforce":
+            return  # the verdict being shadowed already came from the Guard Plane
         shadow = get_shadow()
         if shadow is None:
             return

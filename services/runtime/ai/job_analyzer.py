@@ -314,7 +314,7 @@ def analyze_requirement(
     # Use the redacted text (llm_text) for the prompt sent to the model. In the
     # default/skip path llm_text is the original; under strict mode it is the
     # identity-redacted text, so PII never reaches the LLM.
-    final_system, wrapped_user, defense_events = defended_prompt(_SYSTEM_PROMPT + lang_instruction, llm_text)
+    final_system, wrapped_user, defense_events = defended_prompt(_SYSTEM_PROMPT + lang_instruction, llm_text, surface="builder")
     security_events.extend(defense_events)
 
     # Step 3: LLM call (or mock)

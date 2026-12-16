@@ -11,7 +11,7 @@ from prometheus_client import Counter
 
 from services.runtime.tools.mcp_guard_scan import string_leaves
 
-from .guard_plane_client import DataSegment, DataVerdict, GuardPlaneClient
+from .guard_plane_client import DataSegment, DataVerdict, GuardPlaneClient, escape_closing_tag
 
 logger = logging.getLogger("agentos.runtime.ai.guard.guard_plane_data")
 data_log = logging.getLogger("guard_plane.data")
@@ -97,10 +97,10 @@ class Isolated(NamedTuple):
 
 
 def _local_block(text: str) -> str:
-    """Wrap text the engine did not isolate."""
+    """Wrap text the engine did not isolate, escaping any closing tag it carries."""
     from services.runtime.tools.mcp_provenance import untrusted_block
 
-    return untrusted_block(text)
+    return untrusted_block(escape_closing_tag(text, "du_lieu_ben_ngoai"))
 
 
 def blocked_intake(security_events: list[str], redaction_report: dict) -> dict:
@@ -139,6 +139,23 @@ def isolate(
             out.append(result.isolated if result and result.isolated else _local_block(seg.text))
     line = verdict.isolation.system_line if verdict.isolation else ""
     return Isolated(out, line, tainted, frozenset(blocked))
+
+
+def route_prompt(system_prompt: str, text: str, surface: str | None) -> tuple[str, str, list[str]]:
+    """In data enforce, isolate the prompt text through the engine and escape its closing tag."""
+    from services.api.config import settings
+
+    if settings.guard_plane_data_mode != "enforce":
+        return system_prompt, text, []
+    events: list[str] = []
+    if surface:
+        got = isolate([DataSegment(surface, text, f"prompt:{surface}")], "retrieval", surface)
+        text = got.texts[0]
+        if got.system_line:
+            system_prompt = f"{system_prompt}\n\n{got.system_line}"
+        if got.blocked:
+            events.append(f"guard_plane_blocked:{surface}")
+    return system_prompt, escape_closing_tag(text, "user_document"), events
 
 
 class MemoryWriteBlocked(Exception):

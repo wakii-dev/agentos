@@ -239,6 +239,7 @@ def describe_columns_from_example(
             "You describe data lineage in plain language. Use only the forced tool; do not "
             f"emit formulas, intake schemas, skills, or graphs. Write descriptions in {language}.",
             llm_text,
+            surface="builder",
         )
         try:
             response = LLMService().complete_with_tool(

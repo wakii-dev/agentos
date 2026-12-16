@@ -155,7 +155,7 @@ def call_tool(
     redacted, token_map = redactor.redact(payload, policy, tenant_id=tenant_id)
     redacted_count = len(token_map.items())
     final_system, wrapped_user, events = defended_prompt(
-        system_prompt, json.dumps(redacted, ensure_ascii=False)
+        system_prompt, json.dumps(redacted, ensure_ascii=False), surface="builder",
     )
     # Stamp redaction flags so LLMService._audit records that PII WAS masked for this
     # call (compliance: previously redaction happened with no audit trail).

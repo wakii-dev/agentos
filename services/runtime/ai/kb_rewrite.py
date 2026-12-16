@@ -364,7 +364,7 @@ def rewrite_question(
         rwcache.REWRITE_CACHE.labels(event="miss").inc()
 
     final_system, wrapped_user, events = defended_prompt(
-        SYSTEM_PROMPT, build_prompt(question, history))
+        SYSTEM_PROMPT, build_prompt(question, history), surface="kb_rewrite")
     if security_events is not None:
         security_events.extend(events)
     try:

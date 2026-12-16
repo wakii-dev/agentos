@@ -143,7 +143,7 @@ def suggest(
     redacted, token_map = redactor.redact(payload, capture_spec_policy(),
                                           tenant_id=tenant_id)
     system_prompt, user_prompt, _events = defended_prompt(
-        _SYSTEM_PROMPT, json.dumps(redacted, ensure_ascii=False))
+        _SYSTEM_PROMPT, json.dumps(redacted, ensure_ascii=False), surface="kb_curation")
     try:
         resp = LLMService().complete(
             feature=FEATURE,

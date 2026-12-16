@@ -307,7 +307,7 @@ def classify(ir: Mapping[str, Any], loop: Mapping[str, Any], turns: Sequence[str
         "named only by the letters listed. Answer one letter; `cursor` = the skill being "
         f"taught now ({current or 'none'}); `new` = a skill that does not exist yet; "
         "`general` = a general question that changes no skill. Never invent a letter.",
-        f"{parts[0]}\n\nWhich skill is the teacher sentence [turn {turn}] about?")
+        f"{parts[0]}\n\nWhich skill is the teacher sentence [turn {turn}] about?", surface="process_ir")
     resp = (llm or LLMService()).complete_with_tool(
         feature=FEATURE, system_prompt=system, user_prompt=user,
         tools=[{"name": _TOOL, "description": "Submit the skill", "input_schema": schema}],
