@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Phiếu duyệt đợt 3 — câu chữ thân thiện, đầu trang cố định, quyền xem theo Monitor</title>
+<style>
+  :root { --bg:#f5f5f7; --card:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#e3e3e6; --accent:#0071e3; --warn:#b25000; --code-bg:#f2f2f4; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#000; --card:#1c1c1e; --ink:#f5f5f7; --muted:#98989d; --line:#2c2c2e; --accent:#2997ff; --warn:#ff9f0a; --code-bg:#2c2c2e; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height:1.6; padding:48px 20px; }
+  .wrap { max-width:920px; margin:0 auto; }
+  h1 { font-size:30px; letter-spacing:-0.02em; margin:0 0 4px; }
+  .sub { color:var(--muted); font-size:15px; margin-bottom:32px; }
+  h2 { font-size:22px; margin:40px 0 12px; padding-bottom:6px; border-bottom:1px solid var(--line); }
+  h3 { font-size:17px; margin:24px 0 8px; }
+  section.card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:24px 28px; margin-bottom:20px; }
+  code, pre { font-family:ui-monospace,Menlo,Consolas,monospace; }
+  code { background:var(--code-bg); padding:1px 6px; border-radius:5px; font-size:13px; }
+  pre { background:var(--code-bg); padding:14px 16px; border-radius:10px; overflow-x:auto; font-size:12.5px; }
+  table { width:100%; border-collapse:collapse; margin:12px 0; font-size:14px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .pill { display:inline-block; padding:1px 9px; border-radius:999px; font-size:12px; font-weight:600; }
+  .p1 { background:rgba(178,80,0,.14); color:var(--warn); } .p2 { background:rgba(0,113,227,.12); color:var(--accent); }
+  .muted { color:var(--muted); } ul, ol { padding-left:22px; } li { margin:4px 0; }
+  .gate { display:inline-block; font-size:12px; font-weight:600; padding:2px 10px; border-radius:999px; background:rgba(178,80,0,.14); color:var(--warn); }
+  .flow { display:flex; flex-wrap:wrap; align-items:stretch; margin:16px 0; }
+  .fnode { flex:1 1 0; min-width:130px; background:var(--code-bg); border:1px solid var(--line); border-radius:12px; padding:12px 14px; font-size:13px; }
+  .fnode .t { font-weight:600; display:block; margin-bottom:2px; } .fnode .d { color:var(--muted); font-size:12px; }
+  .fnode.act { border-color:var(--accent); } .fnode.same { border-style:dashed; }
+  .farrow { align-self:center; color:var(--muted); font-size:20px; padding:0 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Phiếu duyệt đợt 3 — câu chữ thân thiện, đầu trang cố định, quyền xem theo Monitor</h1>
+  <div class="sub">Spec slug <code>approval-ux-wave-3</code> · Owner B (Builder) · Born 2026-12-01 · Gộp 3 việc (P-A chữ, P-B bố cục, P-C quyền xem), mỗi việc một MR riêng. Việc "Trang Giới thiệu chung" B hoãn, ghi ở Open Questions.</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-16 (rev 7)</td><td>C-2 tab Chờ duyệt: lỗi B phát hiện (khaidd3 thấy phiếu của duytt37) — ngoại lệ <code>visible_to_roles</code> không còn mở phiếu đã giao Monitor cho người thường; lead / auditor giữ nguyên.</td></tr>
+      <tr><td>2026-12-01 (rev 6)</td><td>"Cả phòng" = người thuộc lĩnh vực của quy trình (AMS thấy việc AMS, HR không thấy).</td></tr>
+      <tr><td>2026-12-01 (rev 5)</td><td>Tab Cần xử lý: dòng lỗi chưa có Monitor ⇒ cả phòng thấy; đã có ⇒ chỉ đúng Monitor đó. Admin / lead / auditor giữ nguyên.</td></tr>
+      <tr><td>2026-12-01 (rev 4)</td><td>P-C chốt lại: admin / lead / auditor không đổi; người thường giữ luật danh sách hiện có; chỉ đổi thẻ chat dùng cùng luật xem (C-3).</td></tr>
+      <tr><td>2026-12-01 (rev 3)</td><td>A-1: câu chính lấy từ câu bước khai / tiêu đề bước / câu chung theo loại việc. A-2: điều kiện nói bằng lời (khai theo bước; chưa khai ⇒ câu chung, B chọn b). A-3: kỹ thuật vào phần gập cho mọi công cụ.</td></tr>
+      <tr><td>2026-12-01 (rev 2)</td><td>Theo phản hồi của B: A-1..A-3 (mọi hệ thống ngoài một kiểu câu, bỏ dòng điều kiện, công cụ thiếu nhãn không lộ chữ thô), C-1/C-2 (phòng thấy khi chưa có Monitor, chỉ Monitor khi đã có, quản lý xem chỉ đọc), B-3 (mọi trang liên quan).</td></tr>
+      <tr><td>2026-12-01</td><td>Bản nháp đầu từ 4 yêu cầu của B và câu trả lời ngày 2026-12-01. <span class="gate">CHỜ <code>approve spec approval-ux-wave-3</code></span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><strong>P-A — khối "Nếu duyệt, hệ thống sẽ" lộ chữ kỹ thuật.</strong> Phiếu thật (ticket FADS-53943) đang hiện: tên ticket, "Chỉ chạy khi thoả điều kiện của bước", <code>jira-write.jira_update_issue</code> + <code>issue_key: …</code>, "Người duyệt: bạn · Thực hiện bằng tài khoản của người phụ trách ticket: …". Người duyệt chỉ cần biết hệ thống sẽ <em>làm gì</em>.</p>
+    <p>Nguyên nhân (đã đọc code nhánh <code>ci</code>): <code>services/runtime/tools/approval_preview.py::describe_action</code> chỉ sinh câu đọc được (<code>lines</code>) khi đối số khai trong <code>services/runtime/tools/approval_labels.json</code> có giá trị. Việc <code>jira_update_issue</code> ở phiếu này chỉ mang <code>issue_key</code> (không có <code>fields</code>), nên không có câu nào, và <code>PlannedActionsPanel.tsx</code> in thẳng tên công cụ + tham số (nhánh "chưa có câu ⇒ không gập"). Các câu có sẵn cũng ghi tên hệ thống ("Sẽ ghi lên Jira: …", "Comment lên ticket Jira"). Dòng vai trò "Người duyệt / Thực hiện bằng tài khoản" luôn hiện ở luồng chính.</p>
+    <p><strong>P-B — đầu trang cuộn mất.</strong> <code>AppShell.tsx</code> cho cả <code>&lt;main&gt;</code> cuộn; <code>PageHeader</code> không dính. Ở trang Phiếu duyệt, tiêu đề, mô tả, khối "Xác nhận gửi biểu mẫu trên máy", tab và bộ lọc đều cuộn theo danh sách. Chưa trang nào có kiểu "đầu cố định + danh sách cuộn riêng".</p>
+    <p><strong>P-C — quyền xem phiếu.</strong> Hiện trạng (đã đọc): phiếu chờ có <code>assigned_sub</code> (người được giao, lấy từ Monitor của ticket) chỉ hiện cho người đó; chưa có thì theo người duyệt được giao của nhân viên số (user / đơn vị tổ chức / role) — <code>services/api/_approval_visibility.py</code>, <code>services/runtime/workers/membership.py</code>. Tab "Cần xử lý" (<code>_approval_scope.failed_run_visible</code>) chỉ cho admin, lead/auditor của lĩnh vực và Monitor của ticket; <strong>khi chưa có Monitor thì người duyệt trong phòng không thấy</strong>. Thẻ phiếu trong chat (<code>routes_chat_gateway.py</code>) đọc mọi phiếu chờ của ca làm, không qua luật xem của danh sách (nút duyệt vẫn bị chặn bởi <code>decide_refusal</code>, nhưng nội dung thẻ hiện).</p>
+    <p><strong>Harness component (G0):</strong> #5 Governance (người đúng thấy và duyệt đúng việc) và #1 Context (câu mô tả sinh từ dữ liệu khai báo, không đoán chữ). Sửa ở tầng chung: file nhãn + <code>describe_action</code>, một khung trang chung, một hàm luật xem dùng chung cho danh sách / tab lỗi / chat.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>A-1</td><td>Mỗi việc ghi hiện MỘT câu "làm gì", không tên hệ thống (Jira, DSMS, Confluence, mail…) hay tên công cụ.</td><td>Thứ tự nguồn của câu: (1) câu hành động bước khai riêng (khoá mới <code>approval_text</code> trên bước); (2) tiêu đề bước (<code>title</code>) do người dựng quy trình viết; (3) câu chung theo loại việc trong file nhãn (<code>plain</code>, vd "Cập nhật thông tin ticket", "Thêm bình luận vào ticket", "Cập nhật trang tài liệu", "Gửi thư"). Mã ticket đi kèm câu. Câu chi tiết đã có (<code>lines</code>, vd "Sẽ ghi PL · Monitor") giữ dưới câu chính, bỏ tên hệ thống. Tiêu đề bước còn chữ nội bộ (vd "WF-W1-02") được sửa trong pack cùng MR, có tăng version theo luật. Ví dụ phiếu FADS-53943: "Gắn Monitor, Người phụ trách, PL cho ticket FADS-53943".</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>A-2</td><td>Điều kiện của việc nói bằng lời thường, không bỏ.</td><td>Bước có <code>guard</code> và khai câu điều kiện (khoá mới <code>approval_condition</code>, vd "chỉ khi ticket chưa có Monitor") ⇒ hiện câu đó dưới câu hành động. Bước có <code>guard</code> mà chưa khai (B chốt phương án b) ⇒ hiện câu chung "Có thể không thực hiện, tuỳ dữ liệu của ticket". Không dịch tự động biểu thức <code>guard</code>. Câu cũ "Chỉ chạy khi thoả điều kiện của bước" bỏ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>A-3</td><td>Mọi thứ kỹ thuật vào phần gập, không lộ chữ thô ở luồng chính.</td><td>"Chi tiết kỹ thuật" (đóng sẵn) chứa <code>server.tool</code>, tham số, "Người duyệt / Thực hiện bằng tài khoản". Áp cho cả công cụ chưa có nhãn: luồng chính vẫn có câu (từ tiêu đề bước, hoặc "Thực hiện một thao tác của quy trình" nếu không có gì). Test hợp đồng: mọi công cụ ghi mà bước duyệt của pack phát ra có <code>plain</code>, thiếu ⇒ đỏ. Metric <code>agentos_approval_unlabeled_total{tool}</code> cho môi trường thật.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>B-1</td><td>Khung trang "đầu cố định + vùng cuộn" dùng chung cho MỌI trang có danh sách.</td><td>Thành phần chung (<code>FixedHeadPage</code> hoặc tương đương trong <code>components/</code>): vùng đầu giữ nguyên khi cuộn, danh sách cuộn riêng (<code>min-h-0 flex-1 overflow-y-auto</code>), không cuộn đôi (cuộn trang + cuộn danh sách). Trang không dùng khung này không đổi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>B-2</td><td>Mọi trang liên quan dùng cùng khung và cùng nút ⓘ.</td><td>Cố định: tiêu đề, nút ⓘ, tab, bộ lọc, nút thao tác chính. Danh sách / bảng cuộn riêng, không có hai thanh cuộn. Mô tả của trang nằm trong nút ⓘ cạnh tiêu đề (bấm mở, Esc hoặc bấm lại đóng, <code>aria-expanded</code>, trả focus về nút). Phiếu duyệt: khối "Xác nhận gửi biểu mẫu trên máy" gập gọn một dòng khi không có yêu cầu chờ, mở sẵn khi có.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>B-3</td><td>Danh sách trang áp dụng (B chốt: tất cả trang liên quan).</td><td>Nhóm danh sách (áp khung đầy đủ): Phiếu duyệt, Ca làm (<code>Runs</code>), Chạy quy trình (<code>Workflows</code>), Việc chờ tôi (<code>Tasks</code>), Mẫu quy trình (<code>Templates</code>), Phiên đăng nhập (<code>Sessions</code>), Nhân viên số (<code>Workforce</code>), Thiết bị (<code>Devices</code>), Kết nối của tôi (<code>MyConnections</code>), Nhật ký (<code>Audit</code>), Quản trị kho văn bản (<code>KbAdmin</code>), Đề xuất loại kỹ năng (<code>SkillTypeProposals</code>), Góp ý của tôi (<code>MyFeedback</code>), Nhân sự phòng (<code>DepartmentStaff</code>), Sơ đồ tổ chức (<code>WorkforceOrgChart</code>). Nhóm không phải danh sách (chỉ dùng chung nút ⓘ nếu có mô tả, không cố định đầu): trang chi tiết (<code>RunResult</code>, <code>WorkflowDetail</code>, <code>WorkforceWorker</code>…), <code>TeachWorkflow</code> (đã có khung chiều cao riêng), <code>KbChat</code> (có vùng cuộn riêng), <code>Settings</code>, <code>Insights</code>, <code>GuardAdmin</code>, Recording Studio. Danh sách chính xác chốt khi làm, đối chiếu <code>nav.ts</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>C-1</td><td>Admin và lead / auditor của lĩnh vực: KHÔNG đổi gì.</td><td>Giữ nguyên luật hiện tại ở mọi tab và mọi luồng (admin thấy hết; người có <code>approvals.view_domain</code> thấy phiếu đã quyết định và dòng Cần xử lý của lĩnh vực mình, phiếu Chờ duyệt theo luật hiện có). Test hồi quy chốt hành vi này, viết TRƯỚC khi sửa.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>C-2</td><td>Người thường — danh sách giữ luật hiện có, chốt bằng test.</td><td>Chờ duyệt: phiếu chưa có Monitor ⇒ cả phòng thấy (người duyệt được giao cho nhân viên số, và người giữ vai khai trong <code>visible_to_roles</code> của bước, chỉ xem); phiếu đã giao Monitor (<code>assigned_sub</code>) ⇒ chỉ Monitor thấy. <strong>Sửa (B 2026-12-16):</strong> ngoại lệ <code>visible_to_roles</code> (<code>_approval_visibility.readmit_by_role</code>) trước đây mở cả phiếu đã giao Monitor cho mọi vai khai trong bước (W1-02 khai <code>ams.lead, ams.operator, ams.approver, ams.auditor</code>, nên nhân viên AMS khác thấy phiếu của Monitor khác); nay phiếu đã giao Monitor chỉ được mở thêm cho lead / auditor của lĩnh vực (<code>_approval_scope.manager_domains</code>, không đòi <code>approvals.view_domain</code>) — đúng những người đang thấy hôm nay. Cần xử lý: dòng lỗi đã có Monitor (<code>monitor_email</code>) ⇒ chỉ đúng Monitor đó thấy, Monitor khác không thấy; dòng lỗi CHƯA có Monitor ⇒ cả phòng thấy. "Phòng" = lĩnh vực của quy trình (cột <code>domain</code> của dòng lỗi, vd <code>ams</code>): người có bất kỳ vai nào ở lĩnh vực đó (cặp lĩnh vực–vai từ <code>authz_evaluator.principal_pairs</code>, nguồn quyền duy nhất) thấy; người lĩnh vực khác (vd HR) không thấy. Dòng lỗi không có <code>domain</code> ⇒ không mở thêm cho ai (fail-closed) — <strong>đây là thay đổi</strong> ở <code>_approval_scope.failed_run_visible</code>; quyền chạy lại / đánh dấu đã xử lý (<code>can_act</code>) giữ nguyên. Đã duyệt / Đã từ chối / Tất cả: chỉ thấy phiếu chính mình đã quyết định. Chờ duyệt và các tab đã quyết định là luật hiện tại (<code>only_assigned</code>, <code>scope_decided</code>), chỉ thêm test.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>C-3</td><td>Thẻ chat chỉ hiện phiếu của chính người xem.</td><td>Thẻ phiếu trong chat đi qua CÙNG luật xem của danh sách (<code>_visible_rows</code> / <code>scoped_inbox</code>) thay vì đọc mọi phiếu chờ của ca làm trong tenant (<code>routes_chat_gateway.py</code>). Người không thấy phiếu trong danh sách thì thẻ chat không hiện nội dung phiếu đó. Cùng với dòng lỗi chưa có Monitor (C-2), đây là hai thay đổi hành vi của phần P-C. Admin và lead/auditor trong chat theo đúng luật của họ ở danh sách (C-1).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>D-1</td><td>Hướng dẫn người dùng.</td><td><code>docs/guide/user-guide.html</code> + <code>agentops-user-guide.html</code>: khối hành động, nút ⓘ, quy tắc ai thấy phiếu.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+    <p class="muted"><strong>Ngoài phạm vi:</strong> trang Giới thiệu chung (B hoãn, OQ-5); đổi nội dung phiếu đã tạo (OQ-1); đưa tiêu đề lên thanh trên cùng (tiêu đề ở lại trong vùng đầu cố định của trang); phiếu gửi thư (đã xong ở <code>approval-mail-card</code>).</p>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>P-A — câu hành động</h3>
+    <div class="flow">
+      <div class="fnode act"><span class="t">approval_labels.json</span><span class="d">thêm <code>plain</code>, bỏ chữ Jira khỏi câu</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">describe_action</span><span class="d">lines rỗng ⇒ [plain]</span></div><span class="farrow">→</span>
+      <div class="fnode same"><span class="t">payload.planned_actions</span><span class="d">hình dạng không đổi</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">PlannedActionsPanel</span><span class="d">vai trò + tham số vào "Chi tiết kỹ thuật"</span></div>
+    </div>
+    <ul>
+      <li>Không đổi API, hợp đồng payload hay tên khoá; chỉ nội dung chuỗi và hai nhánh hiển thị. Phiếu đã tạo giữ câu cũ trong payload (OQ-1), nhưng nhánh gập chi tiết kỹ thuật và dòng vai trò áp dụng ngay cho cả phiếu cũ vì nằm ở FE.</li>
+      <li>Test cùng nhóm đã có cho <code>PlannedActionsPanel</code> và <code>approval_preview</code> được cập nhật theo chữ mới; bổ sung test "tool có nhãn, không có đối số ⇒ có câu <code>plain</code>" và "tool chưa có nhãn ⇒ hàng thô vẫn hiện".</li>
+    </ul>
+    <h3>P-A — Autonomous Decisions</h3>
+    <ul>
+      <li><strong>AD-A1 — hợp đồng hàng phiếu chỉ thêm khoá.</strong> Mỗi hàng <code>payload.planned_actions[]</code> thêm <code>action_text</code> (câu chính: <code>approval_text</code> của bước → <code>title</code> → <code>plain</code> của công cụ → <code>""</code>) và <code>condition_text</code> (<code>approval_condition</code> của bước, <code>""</code> nếu chưa khai). Không đổi tên / bỏ khoá nào; <code>label</code> chỉ có khi file nhãn khai. Câu đi qua cùng <code>_text</code> (che ref, cắt 1000 ký tự). Câu bước là chữ tĩnh, không thay <code>${…}</code>.</li>
+      <li><strong>AD-A2 — câu bước đi theo candidate.</strong> <code>mcp_egress_bindings.egress_candidates</code> (thuần, chạy trong thân workflow) mang <code>title</code> / <code>approval_text</code> / <code>approval_condition</code> của bước vào candidate; mã băm binding vẫn chỉ tính trên <code>arguments</code> nên không đổi. Phiếu cũ không có hai khoá mới: FE dùng <code>lines[0]</code> → <code>label</code> → câu chung.</li>
+      <li><strong>AD-A3 — hai khoá bước mới đăng ký ở cả hai phía.</strong> <code>contracts/schemas/worker-pack.schema.json</code> (<code>WorkerPackSkillUsageStep</code> đóng) + client sinh ra (Python / TS / Rust, viết tay theo đúng khuôn của <code>source_ref</code> vì máy này chưa cài bộ sinh — cần chạy <code>make contracts-check</code> trên máy có bộ sinh) + <code>STEP_KEYS</code> của <code>--finish</code>. <code>dsl.WorkflowStep</code> đã <code>extra="allow"</code>.</li>
+      <li><strong>AD-A4 — W1 sửa ở finished pack.</strong> Theo cách repo đang làm với W1 (overlay chỉ nâng version), <code>approval_text</code> / <code>approval_condition</code> khai thẳng ở <code>packs/ams-w1-ticket-coordination.json</code>; W1-02 2.1.2 → 2.2.0 (MINOR). <code>pack_version</code> giữ 0.1.1: cổng <code>check_pack_versions.py</code> không đòi và lịch sử pack chưa từng nâng nó khi đổi workflow. Câu điều kiện chỉ khai cho 13 bước nghĩa rõ (ảnh bằng chứng, còn trường cần ghi, ticket còn mở + chuyển được); các bước còn lại để câu chung.</li>
+      <li><strong>AD-A5 — tiêu đề bước có chữ kỹ thuật không bao giờ lên phiếu (tầng chung).</strong> 12 workflow (<code>wf_ams_log_trace</code>, <code>wf_ams_sr_04_1</code>, <code>wf_ams_sr_18_2</code>, <code>wf_ams_sr_19_1</code>, <code>wf_ams_inc_17_1</code>, <code>wf_ams_inc_17_2</code>, <code>wf_ams_sr_05_1</code>, <code>wf_ams_access_grant</code>, <code>wf_hr_08</code>, <code>wf_hr_10</code>, <code>wf_hr_11</code>, <code>wf_mkt_03</code>) có tiêu đề bước ghi chứa tên hệ thống / mã bước (vd "→ WF-W1-04 (4.1)", "vào Inside"). Thay vì sửa từng pack, <code>describe_action</code> chỉ dùng <code>title</code> khi nó qua bộ lọc DỮ LIỆU <code>not_reader_words</code> trong <code>approval_labels.json</code>; không qua ⇒ dùng câu <code>plain</code> của tool. Test <code>test_every_shipped_write_step_reaches_the_card_without_system_words</code> quét mọi bước ghi của mọi pack (đỏ khi bỏ bộ lọc: 5 test đỏ). Khai <code>approval_text</code> riêng cho các workflow đó là việc làm thêm sau, không chặn merge.</li>
+    </ul>
+    <h3>P-B / P-C — Autonomous Decisions</h3>
+    <ul>
+      <li><strong>AD-B1:</strong> trang tự bọc <code>PageFrame</code> (không thêm prop trên <code>NavItem</code>); <code>AppShell</code> không đổi.</li>
+      <li><strong>AD-B2:</strong> <code>PageHeader</code> thêm <code>descInline</code> cho hai trang dùng <code>desc</code> làm DỮ LIỆU (<code>RunResult</code> "Bắt đầu lúc…", <code>WorkforceWorker</code> chức danh) — giấu sau ⓘ thì mất thông tin.</li>
+      <li><strong>AD-B3:</strong> khối "Xác nhận gửi biểu mẫu trên máy" (Phiếu duyệt) và thẻ tải Cowork (Thiết bị) chuyển xuống đầu vùng cuộn: khi có nội dung chúng cao, để trong đầu cố định sẽ chiếm hết màn. Bộ lọc của Nhật ký nằm trong <code>AuditTimeline</code> (dùng chung với <code>/runs/:id/audit</code>) nên vẫn cuộn.</li>
+      <li><strong>AD-C1:</strong> C-3 áp cho thẻ chat ĐANG CHỜ. Thẻ đã quyết định trong lịch sử chat giữ như cũ, để người tạo yêu cầu vẫn thấy kết quả duyệt của mình.</li>
+      <li><strong>AD-C2:</strong> người không thấy phiếu đang chờ nhận thẻ trơn (chỉ mã + trạng thái, không người duyệt, không ghi chú) kèm lý do "Phiếu này không nằm trong danh sách duyệt của anh chị.".</li>
+    </ul>
+    <h3>P-B — khung trang</h3>
+    <ul>
+      <li><code>AppShell.tsx</code> hiện bọc nội dung trong <code>&lt;main&gt; … overflow-y-auto</code>. Khung mới bọc trong cột <code>flex h-full flex-col</code>, đầu <code>shrink-0</code>, thân <code>min-h-0 flex-1 overflow-y-auto</code>. Cách trang bật khung (prop trên <code>NavItem</code> hoặc component trang tự bọc) chọn theo mẫu gần nhất trong <code>nav.ts</code> / <code>AppShell</code>, ghi vào Autonomous Decisions khi làm.</li>
+      <li>Nút ⓘ dùng lại thành phần popover/disclosure đã có trong <code>components/</code> nếu có; chưa có thì thêm một thành phần nhỏ dùng chung. Mọi chữ qua <code>t()</code>, màu qua token, có a11y.</li>
+      <li>Cần xem thực tế ở độ rộng 1280 và 1920 và trên màn nhỏ (thanh topbar sticky đã chiếm một phần chiều cao).</li>
+    </ul>
+    <h3>P-C — luật xem</h3>
+    <ul>
+      <li>Gom luật vào MỘT hàm trong <code>services/api/_approval_scope.py</code> / <code>_approval_visibility.py</code> mà danh sách, tab Cần xử lý và thẻ chat cùng gọi (canonical path, không mở đường thứ hai). Ưu tiên tái dùng <code>workers/membership.py</code> (<code>visible_approvals</code>, <code>_matches_approver</code>, <code>principal_unit_refs</code>) cho nhánh "người duyệt được giao".</li>
+      <li>Fail-closed: không xác định được người duyệt ⇒ không thêm quyền xem.</li>
+      <li>Mức rủi ro cao (đổi quyền xem): test mô tả cho từng nhánh viết trước, chạy trên EKS (<code>bash scripts/test-eks.sh …</code>), và B kiểm bằng tài khoản thật sau deploy.</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-0</td><td>Ba issue GitLab (<code>kind::feature</code>, <code>P2</code>; <code>area::ui</code> cho P-A/P-B, <code>area::api</code> cho P-C), <code>claim.sh &lt;n&gt; --spec approval-ux-wave-3</code>, ba nhánh/worktree.</td><td>M</td><td>approve</td><td>✅ #3240 / #3241 / #3242</td></tr>
+      <tr><td>T-A</td><td>P-A: nhãn <code>plain</code> cho mọi công cụ ghi + <code>describe_action</code> + <code>PlannedActionsPanel</code> + test hợp đồng + metric + i18n.</td><td>M</td><td>T-0</td><td>✅ code + test (W1-02 2.2.0 khai câu); 12 workflow còn tiêu đề kỹ thuật đã được lọc ở tầng chung (AD-A5) · handoff <code>approval-ux-wave-3-stage-1-pa-done.md</code></td></tr>
+      <tr><td>T-B</td><td>P-B: khung trang + nút ⓘ dùng chung; áp vào Phiếu duyệt trước, rồi lần lượt các trang trong B-3 (mỗi trang một commit nhỏ) + test + i18n.</td><td>M</td><td>T-0</td><td>✅ 15 trang bọc <code>PageFrame</code>; ⓘ ở mọi <code>PageHeader</code> có mô tả · handoff <code>approval-ux-wave-3-stage-1-pb-done.md</code></td></tr>
+      <tr><td>T-C1</td><td>P-C: test mô tả luật xem hiện tại cho mọi tab và mọi vai (admin, lead, auditor, Monitor, người duyệt trong phòng, người ngoài) — chốt C-1, C-2.</td><td>M</td><td>T-0</td><td>✅ <code>test_approval_view_matrix.py</code> (53) · handoff <code>approval-ux-wave-3-stage-1-pc-done.md</code></td></tr>
+      <tr><td>T-C2</td><td>P-C: thẻ chat dùng cùng luật (C-3) + test.</td><td>M</td><td>T-C1</td><td>✅ <code>test_approval_chat_visibility.py</code> (14)</td></tr>
+      <tr><td>T-D</td><td>Hướng dẫn VN + EN.</td><td>M</td><td>T-A, T-B, T-C2</td><td>✅ mỗi MR sửa mục của mình</td></tr>
+      <tr><td>T-E</td><td>Cổng drift, review (G8), scan (G9), commit qua hook, MR vào <code>ci</code> (<code>Closes #n</code>) cho từng việc; B kiểm sau deploy.</td><td>M</td><td>T-D</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">DAG: T-A, T-B, T-C1 song song (khác file); T-C2 sau T-C1. Mỗi việc một MR để hoàn tác riêng.</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><strong>P-A:</strong> pytest <code>approval_preview</code> (nhãn, <code>plain</code>, unlabeled) trên EKS; vitest <code>PlannedActionsPanel</code>; ảnh chụp phiếu FADS-53943 sau khi sửa: không còn "jira", <code>server.tool</code>, "Thực hiện bằng tài khoản" ở luồng chính.</li>
+      <li><strong>P-B:</strong> vitest khung trang + nút ⓘ; chụp màn ở 1280 / 1920; cuộn danh sách thì tiêu đề, tab, bộ lọc đứng yên; không có hai thanh cuộn.</li>
+      <li><strong>P-C:</strong> pytest ma trận người xem × tab × (có/không Monitor, có/không đơn vị): Monitor, người duyệt trong phòng, người ngoài phòng, lead, auditor, admin. Chat: người không thấy ⇒ thẻ không lộ nội dung.</li>
+      <li><strong>E2E (G1.7):</strong> chưa chạy được trên máy này (cần cluster); sau deploy B kiểm bằng tài khoản thật cho P-C.</li>
+      <li><code>npm run check:fe</code>, vitest vùng đổi, <code>scripts/lint-guardrails.sh --staged</code>, <code>scripts/secret-scan.sh --staged</code>.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <ol>
+      <li><strong>OQ-1 (đề xuất, chờ B):</strong> Phiếu ĐÃ tạo giữ câu cũ trong payload (có chữ Jira). Phần gập "Chi tiết kỹ thuật" và việc bỏ dòng điều kiện áp ngay cho cả phiếu cũ vì nằm ở giao diện. Phiếu mới dùng câu hành động mới.</li>
+      <li><strong>OQ-2 (đã chốt 2026-12-01, lượt 4):</strong> Admin và lead/auditor giữ nguyên quyền hiện có, không đổi gì (C-1).</li>
+      <li><strong>OQ-3 (đã chốt):</strong> Người thường: luật danh sách giữ nguyên (C-2); chỉ đổi thẻ chat (C-3).</li>
+      <li><strong>OQ-4 (đã chốt):</strong> Khung cố định áp cho tất cả trang liên quan (B-3).</li>
+      <li><strong>OQ-5 (hoãn):</strong> Trang Giới thiệu chung đã lỗi thời; B sẽ tính sau.</li>
+      <li><strong>OQ-6 (đóng):</strong> Không thêm trưởng phòng (C-1 giữ nguyên quyền quản lý). "Cấp quản lý" = admin + lead/auditor của lĩnh vực (quyền <code>approvals.view_domain</code>). Trưởng đơn vị tổ chức (quản lý trực tiếp của phòng) hiện CHƯA có trong mô hình quyền xem phiếu: có cần thêm không? Nếu có, cần biết trưởng đơn vị lấy từ đâu (<code>org_units</code> có cột người đứng đầu không).</li>
+    </ol>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>services/runtime/tools/approval_preview.py</code>, <code>approval_labels.json</code>, <code>services/ui-v2/src/components/approvals/PlannedActionsPanel.tsx</code>, <code>lib/approvalPlannedActions.ts</code></li>
+      <li><code>services/ui-v2/src/components/AppShell.tsx</code>, <code>pages/Approvals.tsx</code>, <code>components/ui.tsx</code> (<code>PageHeader</code>)</li>
+      <li><code>services/api/_approval_visibility.py</code>, <code>_approval_scope.py</code>, <code>routes_approvals.py</code>, <code>routes_chat_gateway.py</code>, <code>_kb_chat_viewer.py</code>, <code>services/runtime/workers/membership.py</code></li>
+      <li>Spec liên quan: <code>approval-mail-card</code>, <code>ui-ux-polish-wave-2</code></li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-12-01</h3>
+    <p class="muted">Chưa review (spec chờ duyệt).</p>
+    <h3>Pass 2 — 2026-12-01</h3>
+    <p>Orchestrator rà ba handoff và diff: P-A thêm bộ lọc tiêu đề ở tầng chung thay cho sửa 12 pack (AD-A5); P-C kiểm <code>store.list_approvals(run_id=…)</code> có thật; P-B đọc <code>PageFrame</code>/<code>PageInfoButton</code> (a11y, token). Còn mở: chưa chụp ảnh thật, test PG chạy qua <code>test-eks.sh</code>, E2E sau deploy.</p>
+  </section>
+</div>
+</body>
+</html>

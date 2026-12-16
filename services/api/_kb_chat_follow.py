@@ -130,7 +130,7 @@ async def _relay_chain(prepared: Mapping[str, Any], *, tenant_id: str,
                 run_id=watched, workflow_id=workflow_id, steps_total=steps_total,
                 read_run=lambda: store.get_run(watched),
                 read_steps=lambda: store.list_steps(watched),
-                read_approval=lambda: _pending_approval(store, watched, tenant_id),
+                read_approval=lambda: _pending_approval(store, watched, principal),
                 read_recheck=lambda run: recheck_of_run(store, run),
                 max_seconds=deadline - loop.time()):
             yield card
