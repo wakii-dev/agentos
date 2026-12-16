@@ -46608,7 +46608,7 @@
     },
     {
       "id": "wf_ams_sr_24_1",
-      "version": "1.6.4",
+      "version": "1.7.0",
       "status": "published",
       "domain": "ams",
       "name": "SR-24.01 - Hỗ trợ kiểm tra MSP hiển thị bị book nhưng không tìm được phiếu book",
@@ -47284,6 +47284,173 @@
             }
           },
           {
+            "id": "s00c_image_candidates",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#2.1",
+            "title": "Ảnh đính kèm đọc được do người yêu cầu gửi (PNG/JPEG ≤ 3 MB, tối đa 5 ảnh; bỏ qua ảnh bằng chứng tự tạo)",
+            "type": "ai_generated",
+            "depends_on": [
+              "s00a_jira_get_issue",
+              "s00b_ticket_facts"
+            ],
+            "inputs": {
+              "rows": [
+                {
+                  "attachments": "${s00a_jira_get_issue.attachments?}",
+                  "can_conclude": "${s00b_ticket_facts.rows_derived.0.can_conclude}",
+                  "info_ok": "${s00b_ticket_facts.rows_derived.0.info_ok}",
+                  "images_ok": "${s00b_ticket_facts.rows_derived.0.images_ok}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "go",
+                  "expr": "1 if col['can_conclude'] == 1 and col['info_ok'] == 1 and col['images_ok'] == 1 else 0"
+                },
+                {
+                  "as": "evidence_file_pattern",
+                  "expr": "'(?i)^(book-grid-.*|[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16})[.]png$'"
+                },
+                {
+                  "as": "image_items",
+                  "expr": "[{'id': cell_text(map_value('id', a, '')), 'filename': cell_text(map_value('filename', a, ''))} for a in (col['attachments'] or []) if a and regex_match(cell_text(map_value('id', a, '')), '^[1-9][0-9]{0,19}$') and not regex_match(cell_text(map_value('filename', a, '')), col['evidence_file_pattern']) and regex_match(cell_text(map_value('mime_type', a, '')) + ' ' + cell_text(map_value('filename', a, '')), '(?i)(^image/(png|jpe?g)|[.](png|jpe?g)$)') and num(map_value('size', a, 0)) <= 3000000][:5]"
+                },
+                {
+                  "as": "readable_count",
+                  "expr": "len(col['image_items'])"
+                }
+              ]
+            }
+          },
+          {
+            "id": "s00d_jira_get_attachment",
+            "skill_ref": {
+              "skill_id": "mcp_jira_files_jira_get_attachment",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#2.2",
+            "title": "Tải từng ảnh đính kèm của người yêu cầu (PNG/JPEG ≤ 3 MB, tối đa 5 ảnh)",
+            "type": "ai_generated",
+            "depends_on": [
+              "s00c_image_candidates"
+            ],
+            "guard": "s00c_image_candidates.rows_derived.0.go == 1 and s00c_image_candidates.rows_derived.0.readable_count > 0",
+            "for_each": {
+              "as": "image",
+              "max_items": 5,
+              "on_item_error": "continue",
+              "over": "${s00c_image_candidates.rows_derived.0.image_items}"
+            },
+            "params": {
+              "attachment_id": "${image.id}",
+              "max_bytes": 300000,
+              "max_px": 1600
+            }
+          },
+          {
+            "id": "s00e_image_ocr",
+            "skill_ref": {
+              "skill_id": "document_text_extract",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#2.3",
+            "title": "Đọc chữ trong từng ảnh đính kèm (OCR tự host, không gửi ra ngoài)",
+            "type": "ai_generated",
+            "depends_on": [
+              "s00d_jira_get_attachment"
+            ],
+            "guard": "s00c_image_candidates.rows_derived.0.go == 1 and s00c_image_candidates.rows_derived.0.readable_count > 0 and shot and shot.base64 and not shot.truncated",
+            "for_each": {
+              "as": "shot",
+              "max_items": 5,
+              "on_item_error": "continue",
+              "over": "${s00d_jira_get_attachment.items}"
+            },
+            "inputs": {
+              "attachments": [
+                {
+                  "mime": "${shot.mime_type}",
+                  "ref": "${shot.base64}"
+                }
+              ]
+            },
+            "params": {
+              "max_files": 1
+            }
+          },
+          {
+            "id": "s00f_image_check",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-24.01#2.4",
+            "title": "Đối chiếu tất định chữ đọc được trên hình đính kèm với thông tin Description (MSP, Mã shop); không đọc được OCR ⇒ fail-open không chặn oan",
+            "type": "ai_generated",
+            "depends_on": [
+              "s00b_ticket_facts",
+              "s00c_image_candidates",
+              "s00e_image_ocr"
+            ],
+            "inputs": {
+              "rows": [
+                {
+                  "sku": "${s00b_ticket_facts.rows_derived.0.sku}",
+                  "shop": "${s00b_ticket_facts.rows_derived.0.shop}",
+                  "ocr": "${s00e_image_ocr.items?}",
+                  "lookup_in": "${s00b_ticket_facts.rows_derived.0.lookup}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "ocr_texts",
+                  "expr": "[tx for o in (map_value('ocr', col, []) or []) if o and 'document' in o and o['document'] and 'text' in o['document'] for tx in [join_text(split_text(split_text(fold_text(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', '')), '\\n'), ' '), ' ')] if tx != '']"
+                },
+                {
+                  "as": "ocr_compacts",
+                  "expr": "[text_replace(text_replace(tx, ' ', ''), '-', '') for tx in col['ocr_texts']]"
+                },
+                {
+                  "as": "has_ocr_text",
+                  "expr": "1 if len(col['ocr_texts']) > 0 else 0"
+                },
+                {
+                  "as": "sku_ok",
+                  "expr": "1 if col['has_ocr_text'] == 0 or cell_text(col['sku']) == '' or any([cell_text(col['sku']) in cp for cp in col['ocr_compacts']]) else 0"
+                },
+                {
+                  "as": "shop_ok",
+                  "expr": "1 if col['has_ocr_text'] == 0 or cell_text(col['shop']) == '' or any([cell_text(col['shop']) in cp for cp in col['ocr_compacts']]) else 0"
+                },
+                {
+                  "as": "mismatch_fields",
+                  "expr": "[x for x in ['Mã sản phẩm (MSP)' if col['sku_ok'] == 0 else '', 'Mã shop' if col['shop_ok'] == 0 else ''] if x != '']"
+                },
+                {
+                  "as": "image_desc_mismatch",
+                  "expr": "1 if col['has_ocr_text'] == 1 and len(col['mismatch_fields']) > 0 else 0"
+                },
+                {
+                  "as": "mismatch_detail",
+                  "expr": "join_text(col['mismatch_fields'], ', ')"
+                },
+                {
+                  "as": "lookup",
+                  "expr": "[] if col['image_desc_mismatch'] == 1 else (col['lookup_in'] or [])"
+                }
+              ]
+            }
+          },
+          {
             "id": "s01a_get_inventory",
             "skill_ref": {
               "skill_id": "mcp_lc_inventory_read_get_inventory_items_shops",
@@ -47293,14 +47460,14 @@
             "title": "Xem tồn kho MSP tại shop theo từng kho bằng phiên SSO của Monitor ticket: tổng tồn, đã đặt (book), có thể bán (Bước 3)",
             "type": "ai_generated",
             "depends_on": [
-              "s00b_ticket_facts"
+              "s00f_image_check"
             ],
             "for_each": {
               "actor_from": "${lookup.monitor_email}",
               "as": "lookup",
               "max_items": 1,
               "on_item_error": "continue",
-              "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
+              "over": "${s00f_image_check.rows_derived.0.lookup}"
             },
             "params": {
               "shop_code": "${lookup.shop}",
@@ -47317,14 +47484,14 @@
             "title": "Tra giao dịch đang book của MSP tại shop trong 90 ngày trước ngày tạo ticket (như sheet), trang 1, 200 dòng mới nhất (Bước 4)",
             "type": "ai_generated",
             "depends_on": [
-              "s00b_ticket_facts"
+              "s00f_image_check"
             ],
             "for_each": {
               "actor_from": "${lookup.monitor_email}",
               "as": "lookup",
               "max_items": 1,
               "on_item_error": "continue",
-              "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
+              "over": "${s00f_image_check.rows_derived.0.lookup}"
             },
             "params": {
               "sku": "${lookup.sku}",
@@ -47375,7 +47542,8 @@
                   "images_ok": "${s00b_ticket_facts.rows_derived.0.images_ok}",
                   "from_date": "${s00b_ticket_facts.rows_derived.0.from_date}",
                   "to_date": "${s00b_ticket_facts.rows_derived.0.to_date}",
-                  "lookup": "${s00b_ticket_facts.rows_derived.0.lookup}",
+                  "lookup": "${s00f_image_check.rows_derived.0.lookup}",
+                  "image_desc_mismatch": "${s00f_image_check.rows_derived.0.image_desc_mismatch?}",
                   "inv_items": "${s01a_get_inventory.items.0.items?}",
                   "inv_status": "${s01a_get_inventory.report.0.status?}",
                   "inv_reason": "${s01a_get_inventory.report.0.reason?}",
@@ -47392,6 +47560,10 @@
                 {
                   "as": "ready",
                   "expr": "1"
+                },
+                {
+                  "as": "image_mismatch",
+                  "expr": "1 if num(map_value('image_desc_mismatch', col, 0)) == 1 else 0"
                 },
                 {
                   "as": "looked",
@@ -47635,6 +47807,28 @@
                       "column": "images_ok",
                       "op": "==",
                       "value": 0
+                    }
+                  ]
+                },
+                {
+                  "id": "image_desc_mismatch",
+                  "severity": "info",
+                  "reason": "Thông tin mô tả trên ticket không khớp với hình ảnh đính kèm — phản hồi người yêu cầu kiểm tra và cập nhật lại",
+                  "conditions": [
+                    {
+                      "column": "info_ok",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "images_ok",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "image_mismatch",
+                      "op": "==",
+                      "value": 1
                     }
                   ]
                 },
@@ -47895,7 +48089,8 @@
                   "has_book": "${s02b_check.rows_derived.0.has_book?}",
                   "ready": "${s02b_check.rows_derived.0.ready?}",
                   "evidence_ref": "${s02c_evidence.items.0.report.ref?}",
-                  "evidence_filename": "book-grid-${run_id}.png"
+                  "evidence_filename": "book-grid-${run_id}.png",
+                  "image_mismatch_detail": "${s00f_image_check.rows_derived.0.mismatch_detail?}"
                 }
               ]
             },
@@ -47964,7 +48159,7 @@
                 },
                 {
                   "as": "reply_to",
-                  "expr": "'requester' if cell_text(col['check_id']) in ['missing_info', 'no_book', 'book_has_transactions'] else ('monitor' if cell_text(col['check_id']) == 'read_failed' else '')"
+                  "expr": "'requester' if cell_text(col['check_id']) in ['missing_info', 'image_desc_mismatch', 'no_book', 'book_has_transactions'] else ('monitor' if cell_text(col['check_id']) == 'read_failed' else '')"
                 },
                 {
                   "as": "handoff_reply_only",
@@ -47988,19 +48183,19 @@
                 },
                 {
                   "as": "reply_result",
-                  "expr": "('Chưa kiểm tra được book vì ticket chưa có ' + join_text(col['missing_parts'], ' và ') + '.') if cell_text(col['check_id']) == 'missing_info' else (('Tồn kho MSP ' + cell_text(col['sku']) + ' tại shop ' + cell_text(col['shop']) + ' hiện không còn số lượng đã đặt (book).') if cell_text(col['check_id']) == 'no_book' else (('MSP ' + cell_text(col['sku']) + ' tại shop ' + cell_text(col['shop']) + ' đang có giao dịch book khớp với số đã đặt trên tồn kho.') if cell_text(col['check_id']) == 'book_has_transactions' else (('Quy trình kiểm tra book chưa kết luận được MSP ' + cell_text(col['sku']) + ' tại shop ' + cell_text(col['shop']) + '.') if cell_text(col['check_id']) == 'read_failed' else '')))"
+                  "expr": "('Chưa kiểm tra được book vì ticket chưa có ' + join_text(col['missing_parts'], ' và ') + '.') if cell_text(col['check_id']) == 'missing_info' else (('Thông tin mô tả trên ticket không khớp với hình ảnh đính kèm' + ((' (' + cell_text(map_value('image_mismatch_detail', col, '')) + ')') if cell_text(map_value('image_mismatch_detail', col, '')) != '' else '') + '.') if cell_text(col['check_id']) == 'image_desc_mismatch' else (('Tồn kho MSP ' + cell_text(col['sku']) + ' tại shop ' + cell_text(col['shop']) + ' hiện không còn số lượng đã đặt (book).') if cell_text(col['check_id']) == 'no_book' else (('MSP ' + cell_text(col['sku']) + ' tại shop ' + cell_text(col['shop']) + ' đang có giao dịch book khớp với số đã đặt trên tồn kho.') if cell_text(col['check_id']) == 'book_has_transactions' else (('Quy trình kiểm tra book chưa kết luận được MSP ' + cell_text(col['sku']) + ' tại shop ' + cell_text(col['shop']) + '.') if cell_text(col['check_id']) == 'read_failed' else ''))))"
                 },
                 {
                   "as": "reply_cause",
-                  "expr": "join_text([x for x in [('Mô tả ticket chưa có mã sản phẩm (MSP) 6–8 chữ số' + ((' (đọc được: ' + cell_text(col['sku']) + ')') if cell_text(col['sku']) != '' else '') + '.') if col['sku_valid'] == 0 else '', ('Mô tả ticket chưa có mã shop 5 chữ số' + ((' (đọc được: ' + cell_text(col['shop']) + ')') if cell_text(col['shop']) != '' else '') + '.') if col['shop_valid'] == 0 else '', ('Ticket mới có ' + str(col['image_count']) + ' ảnh đính kèm, cần tối thiểu ' + str(col['min_images']) + ' ảnh.') if col['images_ok'] == 0 else ''] if x != ''], '\\n') if cell_text(col['check_id']) == 'missing_info' else ((cell_text(col['stock_sentence']) or 'Tồn kho không còn số lượng đã đặt (book).') if cell_text(col['check_id']) == 'no_book' else ((join_text([x for x in [cell_text(col['stock_sentence']), cell_text(col['booking_sentence']), cell_text(col['qty_sentence'])] if x != ''], '\\n') or 'Đã tìm thấy giao dịch book khớp số lượng đã đặt trên tồn kho.') if cell_text(col['check_id']) == 'book_has_transactions' else (('Chưa đọc được dữ liệu hệ thống tồn kho Long Châu — ' + cell_text(col['failure_text']) + '.') if cell_text(col['check_id']) == 'read_failed' and cell_text(col['failure_text']) != '' else ('Chưa đọc được dữ liệu hệ thống tồn kho Long Châu (không rõ lỗi nào).' if cell_text(col['check_id']) == 'read_failed' else ''))))"
+                  "expr": "join_text([x for x in [('Mô tả ticket chưa có mã sản phẩm (MSP) 6–8 chữ số' + ((' (đọc được: ' + cell_text(col['sku']) + ')') if cell_text(col['sku']) != '' else '') + '.') if col['sku_valid'] == 0 else '', ('Mô tả ticket chưa có mã shop 5 chữ số' + ((' (đọc được: ' + cell_text(col['shop']) + ')') if cell_text(col['shop']) != '' else '') + '.') if col['shop_valid'] == 0 else '', ('Ticket mới có ' + str(col['image_count']) + ' ảnh đính kèm, cần tối thiểu ' + str(col['min_images']) + ' ảnh.') if col['images_ok'] == 0 else ''] if x != ''], '\\n') if cell_text(col['check_id']) == 'missing_info' else (('Thông tin đối chiếu trên hình ảnh đính kèm chưa khớp với mô tả ticket' + ((' (' + cell_text(map_value('image_mismatch_detail', col, '')) + ')') if cell_text(map_value('image_mismatch_detail', col, '')) != '' else '') + '.') if cell_text(col['check_id']) == 'image_desc_mismatch' else ((cell_text(col['stock_sentence']) or 'Tồn kho không còn số lượng đã đặt (book).') if cell_text(col['check_id']) == 'no_book' else ((join_text([x for x in [cell_text(col['stock_sentence']), cell_text(col['booking_sentence']), cell_text(col['qty_sentence'])] if x != ''], '\\n') or 'Đã tìm thấy giao dịch book khớp số lượng đã đặt trên tồn kho.') if cell_text(col['check_id']) == 'book_has_transactions' else (('Chưa đọc được dữ liệu hệ thống tồn kho Long Châu — ' + cell_text(col['failure_text']) + '.') if cell_text(col['check_id']) == 'read_failed' and cell_text(col['failure_text']) != '' else ('Chưa đọc được dữ liệu hệ thống tồn kho Long Châu (không rõ lỗi nào).' if cell_text(col['check_id']) == 'read_failed' else '')))))"
                 },
                 {
                   "as": "reply_action",
-                  "expr": "('Nhờ anh/chị ' + join_text([x for x in [('bổ sung ' + join_text(col['missing_asks'], ' và ') + ' vào mô tả ticket') if len(col['missing_asks']) > 0 else '', ('đính kèm thêm ảnh (hiện có ' + str(col['image_count']) + ', cần tối thiểu ' + str(col['min_images']) + ')') if col['images_ok'] == 0 else ''] if x != ''], ' và ') + '.') if cell_text(col['check_id']) == 'missing_info' else ('Nhờ anh/chị kiểm tra lại màn hình tồn kho cho MSP này.' if cell_text(col['check_id']) == 'no_book' else ('Nhờ anh/chị kiểm tra trạng thái các giao dịch trên (kèm ảnh bảng giao dịch đính kèm): nếu đơn/phiếu đang xử lý thì hoàn tất hoặc huỷ để nhả book; nếu đơn đã hoàn tất hoặc đã huỷ nhưng vẫn giữ book thì phản hồi lại trên ticket để chuyển kỹ thuật hỗ trợ clear.' if cell_text(col['check_id']) == 'book_has_transactions' else ('Monitor kiểm tra và xử lý theo lý do trên (quyền đọc tồn kho, phiên đăng nhập, kết nối), rồi chạy lại quy trình kiểm tra book cho ticket này.' if cell_text(col['check_id']) == 'read_failed' else '')))"
+                  "expr": "('Nhờ anh/chị ' + join_text([x for x in [('bổ sung ' + join_text(col['missing_asks'], ' và ') + ' vào mô tả ticket') if len(col['missing_asks']) > 0 else '', ('đính kèm thêm ảnh (hiện có ' + str(col['image_count']) + ', cần tối thiểu ' + str(col['min_images']) + ')') if col['images_ok'] == 0 else ''] if x != ''], ' và ') + '.') if cell_text(col['check_id']) == 'missing_info' else ('Nhờ anh/chị cập nhật lại mô tả lỗi hoặc tải lại hình ảnh đính kèm cho khớp nhau.' if cell_text(col['check_id']) == 'image_desc_mismatch' else ('Nhờ anh/chị kiểm tra lại màn hình tồn kho cho MSP này.' if cell_text(col['check_id']) == 'no_book' else ('Nhờ anh/chị kiểm tra trạng thái các giao dịch trên (kèm ảnh bảng giao dịch đính kèm): nếu đơn/phiếu đang xử lý thì hoàn tất hoặc huỷ để nhả book; nếu đơn đã hoàn tất hoặc đã huỷ nhưng vẫn giữ book thì phản hồi lại trên ticket để chuyển kỹ thuật hỗ trợ clear.' if cell_text(col['check_id']) == 'book_has_transactions' else ('Monitor kiểm tra và xử lý theo lý do trên (quyền đọc tồn kho, phiên đăng nhập, kết nối), rồi chạy lại quy trình kiểm tra book cho ticket này.' if cell_text(col['check_id']) == 'read_failed' else ''))))"
                 },
                 {
                   "as": "reply_text",
-                  "expr": "(('Nhờ ' + col['reporter_tag'] + ' cung cấp thêm giúp AMS hình ảnh/video thao tác vấn đề đang gặp phải để thuận tiện cho việc kiểm tra và tái hiện lỗi lại trên hệ thống. (' + col['image_phrase'] + ')') if col['is_inc'] == 1 and col['sku_valid'] == 1 and col['shop_valid'] == 1 and col['images_ok'] == 0 else ('Nhờ ' + col['reporter_tag'] + ' cung cấp thêm thông tin ' + join_text(col['missing_parts'], ' và ') + ' cho yêu cầu này trước khi thực hiện trên hệ thống.')) if cell_text(col['check_id']) == 'missing_info' else (join_text([x for x in ['Nhờ ' + col['reporter_tag'] + ' check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống. Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ.', cell_text(col['stock_sentence']) or 'Tồn kho không còn số lượng đã đặt (book).'] if x != ''], '\\n') if cell_text(col['check_id']) == 'no_book' else (join_text([x for x in ['Nhờ ' + col['reporter_tag'] + ' check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống. Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ.', cell_text(col['stock_sentence']), cell_text(col['booking_sentence']), cell_text(col['qty_sentence'])] if x != ''], '\\n') if cell_text(col['check_id']) == 'book_has_transactions' else ''))"
+                  "expr": "(('Nhờ ' + col['reporter_tag'] + ' cung cấp thêm giúp AMS hình ảnh/video thao tác vấn đề đang gặp phải để thuận tiện cho việc kiểm tra và tái hiện lỗi lại trên hệ thống. (' + col['image_phrase'] + ')') if col['is_inc'] == 1 and col['sku_valid'] == 1 and col['shop_valid'] == 1 and col['images_ok'] == 0 else ('Nhờ ' + col['reporter_tag'] + ' cung cấp thêm thông tin ' + join_text(col['missing_parts'], ' và ') + ' cho yêu cầu này trước khi thực hiện trên hệ thống.')) if cell_text(col['check_id']) == 'missing_info' else (('Nhờ ' + col['reporter_tag'] + ' check lại thông tin báo lỗi đang không khớp giữa mô tả và hình ảnh đính kèm' + ((' (' + cell_text(map_value('image_mismatch_detail', col, '')) + ')') if cell_text(map_value('image_mismatch_detail', col, '')) != '' else '') + '. Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ.') if cell_text(col['check_id']) == 'image_desc_mismatch' else (join_text([x for x in ['Nhờ ' + col['reporter_tag'] + ' check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống. Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ.', cell_text(col['stock_sentence']) or 'Tồn kho không còn số lượng đã đặt (book).'] if x != ''], '\\n') if cell_text(col['check_id']) == 'no_book' else (join_text([x for x in ['Nhờ ' + col['reporter_tag'] + ' check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống. Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ.', cell_text(col['stock_sentence']), cell_text(col['booking_sentence']), cell_text(col['qty_sentence'])] if x != ''], '\\n') if cell_text(col['check_id']) == 'book_has_transactions' else '')))"
                 },
                 {
                   "as": "evidence_files",
@@ -48099,7 +48294,7 @@
             "depends_on": [
               "s03c_ticket_text"
             ],
-            "guard": "s03b_conclusion.rows_mapped.0.check_id in ['missing_info', 'read_failed']",
+            "guard": "s03b_conclusion.rows_mapped.0.check_id in ['missing_info', 'image_desc_mismatch', 'read_failed']",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_04"
@@ -48141,6 +48336,7 @@
             "value_labels": {
               "check_id": {
                 "missing_info": "Thiếu MSP, mã shop hoặc ảnh đính kèm",
+                "image_desc_mismatch": "Thông tin mô tả không khớp hình ảnh đính kèm",
                 "read_failed": "Chưa đọc được tồn kho / giao dịch book",
                 "no_book": "Không còn book",
                 "orphan_book": "Book mồ côi (không có giao dịch book trong 90 ngày)",
