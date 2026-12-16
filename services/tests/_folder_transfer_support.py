@@ -122,8 +122,11 @@ class Shelf(Destination):
             "fields": {"key": f"tmp/{file_id}", "policy": "cG9saWN5" * 300}}}}
 
     @staticmethod
-    def error(status: int, code: str) -> McpCallActivityError:
-        return McpCallActivityError("x", reason="http", upstream_code=f"{status}:{code}")
+    def error(status: int, code: str, message: str = "") -> McpCallActivityError:
+        body = {"success": False, "errorCode": code, "message": message}
+        text = f"call failed, status: {status}, response: {json.dumps(body, ensure_ascii=False)}"
+        return McpCallActivityError(f"store.x báo lỗi: {text[:300]}", reason="http",
+                                    upstream_code=f"{status}:{code}")
 
     def confirm(self, call: dict) -> dict:
         self.confirmed.append(call)

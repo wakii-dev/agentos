@@ -202,6 +202,17 @@ def test_the_systems_own_403_is_final_naming_the_approver(seams, labels):
     assert "ams.approver" in str(out) and out.code == "upstream_forbidden"
 
 
+def test_the_systems_own_code_and_words_stay_beside_our_sentence(seams, labels):
+    """Red when a caller that shows them (``folder_transfer``) can no longer read them."""
+    exc = McpCallError(
+        'kho.ghi báo lỗi: call failed, status: 403, response: {"errorCode":"FORBIDDEN",'
+        '"message":"file đã tồn tại"}', reason="not_permitted", code="upstream_forbidden",
+        upstream_code="403:FORBIDDEN")
+    out = refused_for_approver_sso(exc, object(), Policy(), APPROVER, dict(USAGE))
+    assert (out.upstream_code, out.system_words) == ("403:FORBIDDEN", "file đã tồn tại")
+    assert "file đã tồn tại" not in str(out)
+
+
 def test_other_strategies_and_reasons_pass_through_unchanged(seams, labels):
     exc = McpCallError("x", reason="auth", code=GATEWAY_UNAUTHENTICATED)
     assert refused_for_approver_sso(exc, object(), Policy(token_strategy="user"), APPROVER,

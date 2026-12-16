@@ -73,6 +73,7 @@ PRESENCE_KEY = "x-agentos-presence"
 #: response: {...}``. Anchored: an upstream body that merely mentions it is not a status.
 _STATUS_RE = re.compile(r"^\s*call failed, status:\s*(\d{3})\b")
 _ERROR_CODE_RE = re.compile(r"[A-Z][A-Z0-9_]{2,63}")
+_MESSAGE_RE = re.compile(r'"message"\s*:\s*"((?:[^"\\]|\\.)*)("?)')
 
 #: Upstream statuses that are about the CALLER's credential (R-11 b), not the call:
 #: ``(reason, contract code)``.
@@ -204,6 +205,28 @@ def system_code(text: str) -> str:
     return "429:" if match.group(1) == "429" else ""
 
 
+
+def system_message(text: str) -> str:
+    """The ``message`` beside the ``errorCode`` in an aegis error text, as the system wrote it:
+    outside text, to be shown and never decided on; ``""`` when there is none. The text may be
+    cut (``[:300]``), so a body that no longer parses is searched for it, and a cut message
+    loses its last word and ends in ``…``."""
+    body = text.partition("response:")[2].strip()
+    whole = json.JSONDecoder(strict=False)
+    try:
+        parsed, _ = whole.raw_decode(body)
+        message = parsed.get("message") if isinstance(parsed, dict) else None
+    except ValueError:
+        match = _MESSAGE_RE.search(body)
+        try:
+            message = whole.decode(f'"{match.group(1)}"') if match else None
+        except ValueError:  # an escape JSON does not know, or half of one
+            message = None
+        if message and not match.group(2):
+            message = message.rpartition(" ")[0] + "…"  # half a word may be half an email
+    return message if isinstance(message, str) else ""
+
+
 def _is_array(prop: Any) -> bool:
     kind = prop.get("type") if isinstance(prop, dict) else None
     return kind == "array" or (isinstance(kind, list) and "array" in kind)
@@ -285,4 +308,4 @@ def tool_error_hook(*, qualified: str, output_schema: Any,
 __all__ = ["ABSENT_KEY", "AEGIS_KEY_RE", "CALL_STATUS_REASONS", "PRESENCE_KEY",
            "STATUS_REASONS", "absent_output",
            "aegis_endpoint", "declared_aegis_server", "presence_view", "tool_error_hook",
-           "system_code", "upstream_code", "upstream_status", "wire_arguments"]
+           "system_code", "system_message", "upstream_code", "upstream_status", "wire_arguments"]

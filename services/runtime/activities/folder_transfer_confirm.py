@@ -61,6 +61,7 @@ class ConfirmMixin:
     async def _confirm(self: Any, row: dict, stop: str | None = None) -> bool:
         """True = taken. False = the row changed (never received, or another attempt moved
         it): deliver it as it now stands."""
+        unanswered = False
         for delay in (*CONFIRM_DELAYS_S, None):
             if self._late() or stop == "destination_down":
                 raise Refused(NOT_CONFIRMED)
@@ -74,6 +75,10 @@ class ConfirmMixin:
                     return False
                 if refused.final and not self._reopen(row, ledger.FAILED, refused.code):
                     return False
+                # Some systems refuse a second confirmation of a file they took: after a lost
+                # answer that says nothing about this person's right.
+                refused.stop = refused.stop and not unanswered
+                unanswered = unanswered or refused.outside
                 if delay is None or not refused.outside:
                     raise
             else:
@@ -112,11 +117,11 @@ class ConfirmMixin:
                 try:
                     state, code = await self._send(row, None)
                 except Refused as refused:
-                    if refused.code == NOT_CONFIRMED:
+                    if refused.code == NOT_CONFIRMED and refused.outside:
                         continue
-                    if refused.code != "busy":
+                    if refused.code not in ("busy", NOT_CONFIRMED):
                         self._mark(row, ledger.FAILED, refused.code)
-                    self._result(key, planning.FAILED, refused.code)
+                    self._result(key, planning.FAILED, refused.code, refused)
                 else:
                     self._result(key, planning.DONE, code)
                     if state != ledger.MOVED:
