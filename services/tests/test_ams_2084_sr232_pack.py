@@ -25,9 +25,10 @@ W2 = PACKS / "ams-w2-order-payment-investigation.json"
 FRAGMENT = PACKS / "authoring/fragments/wf_ams_sr_23_2.json"
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden" / "wf_ams_sr_23_2.jsonl"
 WF = "wf_ams_sr_23_2"
-CONCLUSIONS = {"missing_info", "order_not_found", "info_incomplete", "mismatch_found",
+CONCLUSIONS = {"missing_info", "order_not_found", "info_incomplete", "promotion_not_found", "mismatch_found",
                "not_compared", "conditions_not_met", "promotion_not_read", "conditions_met"}
-BUOC_8 = {"missing_info", "order_not_found", "info_incomplete"}  # no PL, ask the requester
+# no PL, ask the requester; promotion_not_found = #3255 (AMS FADS-53943): the CTKM the requester named does not exist
+BUOC_8 = {"missing_info", "order_not_found", "info_incomplete", "promotion_not_found"}
 KEY, NOTE = "outputs.s03a_detect.decisions.0.check_id", "outputs.s03d_ticket_text.rows_derived.0.ticket_note"
 #: derivations that ARE the CTKM condition rules (one source: SR-23.2 only)
 RULE_NAMES = {"rows_date", "rows_hour", "rows_shop", "rows_sku", "rows_qty", "rows_amount",
@@ -114,7 +115,7 @@ def test_conclusions_are_exclusive_and_cover_every_reachable_fact_row():
     rules = _steps()["s03a_detect"]["params"]["rules"]
     assert {r["id"] for r in rules} == CONCLUSIONS
     cols = ["code_valid", "order_found", "complete", "asked_missing", "asked_open", "any_not_met",
-            "any_unread"]
+            "any_unread", "promo_absent"]
     for combo in itertools.product((0, 1), repeat=len(cols)):
         row = dict(zip(cols, combo))
         if row["code_valid"] == 0 and row["order_found"] == 1:
@@ -382,3 +383,20 @@ def test_owner_oq4_a_returned_order_is_final_a_deposit_order_is_not():
     assert {s: state(s) for s in (1, 2, 3, 4, 5, 6)} == {
         1: "missing_open", 2: "missing_final", 3: "missing_final", 4: "missing_final",
         5: "missing_final", 6: "missing_open"}
+
+
+def test_3255_a_code_that_does_not_exist_is_answered_to_the_requester_not_sent_to_step_5():
+    """AMS FADS-53943 (16/12): a CTKM the requester named that Promotion does not have ⇒ Bước 8 reply, no PL, no Bước 5
+    comment; the reply names only the missing codes; a read error (403) is NOT «does not exist»."""
+    d = _d("y_code_does_not_exist_replies_to_requester")
+    p = "outputs.s03d_ticket_text.rows_derived.0."
+    assert d[KEY] == "promotion_not_found" and d["outputs.s03b_conclusion.rows_mapped.0.pl"] is None
+    assert d[p + "handoff_reply_text"] == ("Dear anh/chị check thấy CTKM KM-MOCK-99 không tồn tại, nhờ anh/ chị check lại "
+                                           "và chỉnh sửa lên Description giúp em")
+    assert d[p + "handoff_reply_only"] is True and d[p + "handoff_pl"] is None and d[p + "handoff_epic"] is None
+    assert d[p + "handoff_team_comment"] in ("", None) and d[p + "issue_type_to"] == "Support Request"
+    two = _d("y2_one_code_missing_one_not_on_order")  # KM-MOCK-99 (absent) + KM-MOCK-16 (exists, not on the order)
+    assert two[KEY] == "promotion_not_found" and "KM-MOCK-16" not in two[p + "handoff_reply_text"]
+    assert _d("p_promotion_read_error")[KEY] == "mismatch_found"  # 403 on KM-MOCK-98: read error, not «absent»
+    for cid in ("e_code_not_on_completed_order", "p_mismatch_promotion_not_on_order"):  # an EXISTING code not on the order
+        assert _d(cid)[KEY] == "mismatch_found" and _d(cid)["outputs.s03b_conclusion.rows_mapped.0.pl"] == "ICT1", cid
