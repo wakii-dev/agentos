@@ -218,23 +218,23 @@ class GoldenMocks:
         raise ValueError(f"unknown mock control {url}")
 
     def run(self, server: str, tool: str, arguments: dict, *, key: str | None,
-            tenant: str | None = None, run_id: str | None = None) -> dict:
+            tenant: str | None = None, run_id: str | None = None, absent_on: Any = None) -> dict:
         """``tenant`` / ``run_id`` = the ``X-AgentOS-Tenant`` / ``X-AgentOS-Run`` the hub
         sends (tenant-scoped refs; calls counted per run, D-4). The answer is returned AS
         THE HUB READS IT (``mcp_wire.hub_view`` + ``contract_view``: an aegis bare array →
         ``{"items": …}``, a declared name → value map → entries; an aegis tool error through
         the same ``mcp_aegis_result.tool_error_hook`` — a declared 404 of a read = absent),
         then validated against ``output_schema`` as the hub does (``_validate``, #1810)."""
+        from services.runtime.tools.mcp_absent_on import absent_schema
         from services.runtime.tools.mcp_aegis_result import tool_error_hook
         from services.runtime.tools.mcp_arg_format import render_arguments
         from services.runtime.tools.mcp_client_hub import _validate
         from services.runtime.tools.mcp_wire import contract_view, hub_view
         from tools.mcp_mock import MockToolError, load_fixture, run_call
-
         entry = next(t for t in load_fixture(server)["tools"] if t["name"] == tool)
-        schema = entry.get("output_schema")
+        schema = absent_schema(entry.get("output_schema"), absent_on,  # the op's own (#3307)
+                               is_write=entry.get("effects") == "write")
         from services.runtime.tools.mcp_args_check import drop_null_optionals
-
         # as the hub (checked_arguments): an optional argument that is null leaves the call (#2597, AD-22)
         arguments = drop_null_optionals(arguments, entry.get("input_schema") or {})
         arguments = render_arguments(arguments, entry.get("input_schema") or {})  # as the hub
@@ -243,7 +243,6 @@ class GoldenMocks:
                            idempotency_key=key, tenant=tenant, run_id=run_id).output
         except MockToolError as exc:  # read as the hub reads the server's isError result
             from services.runtime.tools.mcp_wire import ERROR_META_KEY, tool_output
-
             result = {"isError": True, "content": [{"type": "text", "text": exc.text}]}
             if exc.code:  # a declared contract code travels in _meta (tools/mcp_mock/server.py)
                 result["_meta"] = {ERROR_META_KEY: {"code": exc.code, "retryable": False}}
@@ -646,7 +645,8 @@ class GoldenEngine:
                     run["run_id"], step["id"], inputs, lambda: self.mocks.run(
                         inputs["server"], inputs["tool"], args,
                         key=f"{run['run_id']}:{step['id']}" if write else None,
-                        tenant=self.tenant, run_id=run["run_id"]), arguments=args)
+                        tenant=self.tenant, run_id=run["run_id"],
+                        absent_on=inputs.get("absent_on")), arguments=args)
             except McpCallError as exc:  # the activity's own rule (activities/mcp_call)
                 if degrades(inputs):
                     return degraded_output(exc.reason)

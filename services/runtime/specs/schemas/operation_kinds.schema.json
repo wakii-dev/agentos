@@ -639,6 +639,7 @@
         "arguments": { "type": "object", "description": "`mcp` source: tool arguments; `${ref}` and `{{runtime.<key>}}` values bind run inputs / upstream outputs." },
         "idempotency": { "$ref": "#/$defs/mcpIdempotency" },
         "on_tool_error": { "type": "string", "enum": ["degrade"], "description": "`mcp` source: a failure of this read ends the step with `tool_error` instead of failing the run; the call stays audited as failed (`tools/mcp_soft_read`; spec ams-log-trace-worker)." },
+        "absent_on": { "type": "array", "minItems": 1, "maxItems": 5, "uniqueItems": true, "items": { "type": "string", "pattern": "^4(?!01|03|08|29)[0-9]{2}:[A-Z][A-Z0-9_]{2,63}$" }, "description": "`mcp` source: refusals of the system that mean \"nothing found\" for this read, as `<status>:<CODE>` with the code its error body names; the call then answers the contract's required arrays empty and counts as succeeded. Never 401, 403, 408, 429 (`tools/mcp_absent_on`; #3307)." },
         "redact_items": { "type": "object", "required": ["field", "keys"], "additionalProperties": false, "properties": { "field": { "type": "string", "minLength": 1 }, "keys": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } } }, "description": "`mcp` source: item fields of the answer's array `field` masked by the platform redactor AT THE HUB, before the audit and the step output (`tools/mcp_redact_items`; spec ams-log-trace-worker)." },
         "keep_items": {
           "type": "object",

@@ -68,7 +68,8 @@ NEW_PACKS = ("library-sharepoint", "library-bapp", "library-econtract", "library
 #: 1.4.0 = hr-12-fptshop-tenant R-3 (the FPT Shop ict-* twins of the HR-12 source skills);
 #: 1.5.0 = hr-07-fptshop R-4 (the FPT Shop ict-hr-profile twin of the HR-07a profile skill);
 #: 1.6.0 = ams-sr-data-export T-1 (ict/lc-employee-title job-title skills, #2613).
-EXTENDED = {"library-inside": "1.6.0", "library-long-chill": "1.1.0", "library-hr": "1.4.0"}
+#: 1.7.0 = #3307 (mcp_lc_hr_profile_find_…: the profile read with absent_on, for HR-17).
+EXTENDED = {"library-inside": "1.7.0", "library-long-chill": "1.1.0", "library-hr": "1.4.0"}
 #: Stage 3 H2: the follow-up declaration is a NEW patch version (test_s3_h2_follow_up);
 #: S3i-gen: the small-group suppression versions.
 PATCHED = {("criteria_evidence_score", "1.0.1"), ("grouped_summary_report", "1.1.0"),
