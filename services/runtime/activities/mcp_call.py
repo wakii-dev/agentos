@@ -379,7 +379,7 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                 compiled_effects=inputs.get("compiled_effects"), step_config=inputs.get("_step_config"),
                 # skill_owner_secret: the SKILL USAGE whose owner credential is used
                 # (a for_each item ``<id>[i]`` keeps its usage id, step_for_each).
-                run_id=run_id, usage_id=usage_id, egress=egress,
+                run_id=run_id, usage_id=usage_id, egress=egress, absent_on=inputs.get("absent_on"),
                 item_actor_sub=inputs.get("_item_actor_sub"), keep_items=inputs.get("keep_items"),
                 redact_items=inputs.get("redact_items"), item_actor_fallback=inputs.get("_item_actor_fallback"))
         except McpCallError as exc:

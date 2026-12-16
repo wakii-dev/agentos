@@ -206,6 +206,25 @@ def system_code(text: str) -> str:
 
 
 
+def body_codes(text: str) -> frozenset[str]:
+    """Every code the error body names, however it is written: ``errorCode``, ``code``,
+    ``error.code``, and ``error`` when it is a code in capitals itself (Inside:
+    ``{"error": "EMPLOYEE_NOT_FOUND", …}``), not a sentence."""
+    try:
+        parsed, _ = json.JSONDecoder().raw_decode(text.partition("response:")[2].strip())
+    except ValueError:
+        return frozenset()
+    if not isinstance(parsed, dict):
+        return frozenset()
+    error = parsed.get("error")
+    named = [parsed.get("errorCode"), parsed.get("code")]
+    if isinstance(error, dict):
+        named.append(error.get("code"))
+    elif isinstance(error, str) and _ERROR_CODE_RE.fullmatch(error):
+        named.append(error)
+    return frozenset(str(code) for code in named if code not in (None, ""))
+
+
 def system_message(text: str) -> str:
     """The ``message`` beside the ``errorCode`` in an aegis error text, as the system wrote it:
     outside text, to be shown and never decided on; ``""`` when there is none. The text may be
@@ -232,15 +251,19 @@ def _is_array(prop: Any) -> bool:
     return kind == "array" or (isinstance(kind, list) and "array" in kind)
 
 
-def absent_output(schema: Any, status: int | None) -> dict[str, Any] | None:
-    """The ABSENT answer of a contract that declares ``status`` in :data:`ABSENT_KEY`:
+def absent_output(schema: Any, status: int | None,
+                  codes: frozenset[str] = frozenset()) -> dict[str, Any] | None:
+    """The ABSENT answer of a contract that declares ``status`` in :data:`ABSENT_KEY`, or
+    ``"<status>:<CODE>"`` for every one of the body's ``codes`` (an op's ``absent_on``, #3307):
     ``{<required array>: []}`` (``{}`` when nothing is required). ``None`` when the status
     is not declared, or a required field is not an array (nothing honest to answer —
     the call stays an error)."""
     if not isinstance(schema, dict) or status is None:
         return None
     declared = schema.get(ABSENT_KEY)
-    if not isinstance(declared, list) or status not in declared:
+    if not isinstance(declared, list) or not (
+            status in declared
+            or codes and all(f"{status}:{code}" in declared for code in codes)):
         return None
     props = schema.get("properties") or {}
     required = [str(name) for name in schema.get("required") or []]
@@ -286,11 +309,11 @@ def tool_error_hook(*, qualified: str, output_schema: Any,
         status = upstream_status(result)
         if status is None:
             return None
-        absent = None if is_write else absent_output(output_schema, status)
+        text = (_texts(result) or [""])[0]
+        absent = None if is_write else absent_output(output_schema, status, body_codes(text))
         if absent is not None:
             return absent
         refusal = STATUS_REASONS.get(status) or CALL_STATUS_REASONS.get(status)
-        text = (_texts(result) or [""])[0]
         named = system_code(text)
         if refusal:
             raise McpCallError(f"{qualified} báo lỗi: {text[:300]}", reason=refusal[0],
@@ -307,5 +330,6 @@ def tool_error_hook(*, qualified: str, output_schema: Any,
 
 __all__ = ["ABSENT_KEY", "AEGIS_KEY_RE", "CALL_STATUS_REASONS", "PRESENCE_KEY",
            "STATUS_REASONS", "absent_output",
-           "aegis_endpoint", "declared_aegis_server", "presence_view", "tool_error_hook",
+           "aegis_endpoint", "body_codes", "declared_aegis_server", "presence_view",
+           "tool_error_hook",
            "system_code", "system_message", "upstream_code", "upstream_status", "wire_arguments"]

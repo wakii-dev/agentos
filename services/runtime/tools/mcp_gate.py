@@ -170,6 +170,7 @@ def mcp_step_levels(definition: dict, *, tool_lookup: ToolLookup | None = None) 
     from .binding import check_mcp_tool_delegation
     from .mcp_policy import _level_int
     from .mcp_targets import TOOL_RE, call_targets, is_bound, target_problems
+    from .mcp_absent_on import ABSENT_ON_KEY, problem as absent_on_problem
     from .mcp_soft_read import ON_ERROR_KEY
 
     levels: dict[str, str] = {}
@@ -200,6 +201,9 @@ def mcp_step_levels(definition: dict, *, tool_lookup: ToolLookup | None = None) 
             problem = confirm_problem(inputs)
             if problem:
                 raise McpGateError(ERR_BINDING, f"step {step_id!r}: {problem}")
+        absent_on = inputs.get(ABSENT_ON_KEY)  # a step written by hand skips the compiler
+        if absent_on is not None and (issue := absent_on_problem(absent_on)):
+            raise McpGateError(ERR_BINDING, f"step {step_id!r}: {issue}")
         pair_levels = []
         for server, tool in ([literal] if device else call_targets(inputs)):
             # A recorded form has no catalog entry: its level comes from the op kind alone.
@@ -211,6 +215,9 @@ def mcp_step_levels(definition: dict, *, tool_lookup: ToolLookup | None = None) 
             tool_effects = str(decl.get("effects")) if decl and decl.get("effects") else None
             effects = "write" if transfer else _resolve_effects(
                 step_id, server, tool, op_effects, tool_effects)
+            if effects != "read" and absent_on is not None:
+                raise McpGateError(ERR_BINDING, f"step {step_id!r}: {ABSENT_ON_KEY} is declared "
+                                   f"but {server}.{tool} resolves to a write")
             if effects != "read" and inputs.get(ON_ERROR_KEY) is not None:  # #2094: any stamp
                 raise McpGateError(ERR_BINDING, f"step {step_id!r}: on_tool_error is declared "
                                    f"but {server}.{tool} resolves to a write — a failed write "

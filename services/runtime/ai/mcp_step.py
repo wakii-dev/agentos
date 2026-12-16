@@ -57,6 +57,8 @@ from typing import Any
 
 from ..skill_types import skill_type_for_op
 from ..tools.mcp_gate import MCP_ACTIVITY, MCP_OP_EFFECTS, MCP_ORIGIN_KEY
+from ..tools.mcp_absent_on import ABSENT_ON_KEY
+from ..tools.mcp_absent_on import problem as absent_on_problem
 from ..tools.mcp_keep_items import KEEP_ITEMS_KEY
 from ..tools.mcp_keep_items import problems as keep_items_problems
 from ..tools.mcp_redact_items import REDACT_ITEMS_KEY
@@ -78,7 +80,7 @@ _RUNTIME_REF = re.compile(r"\{\{\s*runtime\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
 _MCP_INPUT_KEYS = ("step_id", "server", "tool", "idempotency", "arguments", "run_id",
                    "tenant_id", "_tenant_id", "worker_id", "principal_token",
                    "delegation_level", "usage_id", "keep_items", "_item_actor_sub", "_item_actor_fallback",
-                   ON_ERROR_KEY,
+                   ON_ERROR_KEY, ABSENT_ON_KEY,
                    REDACT_ITEMS_KEY, ALLOWED_TARGETS_KEY)
 
 
@@ -171,6 +173,19 @@ def _on_error(params: dict, effects: str, where: str) -> str | None:
     return value
 
 
+def _absent_on(params: dict, effects: str, where: str) -> list[str] | None:
+    """The read op's declared ``absent_on`` (``tools/mcp_absent_on``), checked at build."""
+    value = params.get(ABSENT_ON_KEY)
+    if value is None:
+        return None
+    if effects != "read":
+        raise McpStepError(f"{where}: {ABSENT_ON_KEY} applies to a READ tool op only")
+    issue = absent_on_problem(value)
+    if issue:
+        raise McpStepError(f"{where}: {issue}")
+    return value
+
+
 def _redact_items(params: dict, effects: str, where: str) -> dict | None:
     """The read op's declared ``redact_items`` (``tools/mcp_redact_items``), checked at build."""
     declared = params.get(REDACT_ITEMS_KEY)
@@ -217,6 +232,7 @@ def compile_mcp_step(step: dict) -> dict:
         raise McpStepError(f"{where}: a write tool call must use idempotency 'run_step'")
     keep = _keep_items(params, effects, where)
     on_error = _on_error(params, effects, where)
+    absent_on = _absent_on(params, effects, where)
     redact = _redact_items(params, effects, where)
     target_issues = target_problems(params, effects=effects)
     if target_issues:
@@ -246,6 +262,8 @@ def compile_mcp_step(step: dict) -> dict:
             **({KEEP_ITEMS_KEY: keep} if keep is not None else {}),
             # A failure of this read degrades instead of failing the run (tools/mcp_soft_read).
             **({ON_ERROR_KEY: on_error} if on_error is not None else {}),
+            # Refusals of the system that mean "nothing found" for this read (tools/mcp_absent_on).
+            **({ABSENT_ON_KEY: absent_on} if absent_on is not None else {}),
             # Free-text item fields masked AT THE HUB (tools/mcp_redact_items).
             **({REDACT_ITEMS_KEY: redact} if redact is not None else {}),
             # The pairs a run-time ``${…}`` server/tool may resolve to (tools/mcp_targets).
