@@ -28,7 +28,7 @@ COPIES = {  # workflow id -> (pack file, fragment)
     **{w: (W5, w) for w in ("wf_ams_sr_14_1", "wf_ams_sr_16_1", "wf_ams_sr_18_1")},
 }
 VERSIONS = {"wf_ams_w1_01": "1.155.1", "wf_ams_sr_23_3": "1.4.0", "wf_ams_sr_02_1_vac": "1.2.0", "wf_ams_sr_02_2_vac": "1.2.0",
-            "wf_ams_sr_02_3_vac": "1.1.0", "wf_ams_sr_14_1": "2.1.0", "wf_ams_sr_16_1": "2.1.0", "wf_ams_sr_18_1": "2.11.1"}
+            "wf_ams_sr_02_3_vac": "1.1.0", "wf_ams_sr_14_1": "2.1.0", "wf_ams_sr_16_1": "2.1.0", "wf_ams_sr_18_1": "2.11.2"}
 REPORTER = "Nguyễn Minh Đạt"
 OLD, NEW = "KM-1126-9999", "KM-1226-0030"
 BOT = (f"Chào {REPORTER}, chưa tìm thấy thông tin khuyến mãi {OLD}, vui lòng kiểm tra lại mã khuyến mãi {OLD}.")
