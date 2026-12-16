@@ -10588,11 +10588,31 @@
             "derivations": [
               {
                 "as": "clean_details",
-                "expr": "[text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(d), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')')[:400] for d in (col['details'] or [])[:120]]"
+                "expr": "[text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(d), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')'), '!', '')[:400] for d in (col['details'] or [])[:120]]"
+              },
+              {
+                "as": "status_c",
+                "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['order_status']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')'), '!', '')[:60]"
+              },
+              {
+                "as": "pay_c",
+                "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['pay']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')'), '!', '')[:200]"
+              },
+              {
+                "as": "reason_c",
+                "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['reason']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')'), '!', '')[:600]"
+              },
+              {
+                "as": "guidance_c",
+                "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['guidance']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')'), '!', '')[:600]"
+              },
+              {
+                "as": "typed_line",
+                "expr": "('- ' + (regex_extract(cell_text(col['typed_note'])[:300], '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '')) if cell_text(col['typed_note']) != '' else ''"
               },
               {
                 "as": "head",
-                "expr": "'INC-09.1 — đơn ' + cell_text(col['order_code']) + ((' (đơn gốc ' + cell_text(col['orig_code']) + ', đơn tách ' + cell_text(col['split_code']) + ')') if cell_text(col['split_code']) != '' else '') + '. Trạng thái đơn: ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['order_status']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')')[:60] + '; thanh toán: ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['pay']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')')[:200] + '. '"
+                "expr": "join_text([x for x in ['Đơn ' + cell_text(col['order_code']), '*Đã kiểm:*', '- Trạng thái đơn: ' + col['status_c'] + '; thanh toán: ' + col['pay_c'] + '.', ('- Đơn gốc: ' + cell_text(col['orig_code']) + '; đơn tách: ' + cell_text(col['split_code']) + '.') if cell_text(col['split_code']) != '' else '', col['typed_line']] if x != ''], '\\n')"
               },
               {
                 "as": "evidence_files",
@@ -10600,27 +10620,39 @@
               },
               {
                 "as": "evidence_line",
-                "expr": "(' Ảnh bằng chứng: ' + col['evidence_filename'] + '.') if len(col['evidence_files']) > 0 else ''"
+                "expr": "('!' + col['evidence_filename'] + '|thumbnail!') if len(col['evidence_files']) > 0 else ''"
               },
               {
                 "as": "tail",
-                "expr": "' Kết luận: ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['reason']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')') + ' Hướng xử lý: ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['guidance']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')') + cell_text(col['typed_note']) + col['evidence_line']"
+                "expr": "join_text([x for x in ['*Kết luận:* ' + col['reason_c'], '*Hướng xử lý:* ' + col['guidance_c'], col['evidence_line']] if x != ''], '\\n')"
               },
               {
-                "as": "body_full",
-                "expr": "join_text(col['clean_details'], ' · ') or ''"
+                "as": "pkg_lines",
+                "expr": "['- ' + x for x in col['clean_details']]"
               },
               {
-                "as": "budget",
-                "expr": "3900 - len(col['head']) - len(col['tail'])"
+                "as": "pkg_lens",
+                "expr": "[len(x) + 1 for x in col['pkg_lines']]"
               },
               {
-                "as": "body",
-                "expr": "col['body_full'] if len(col['body_full']) <= col['budget'] else col['body_full'][:max(col['budget'] - 1, 0)] + '…'"
+                "as": "pkg_avail",
+                "expr": "3900 - len(col['head']) - len(col['tail']) - 2 - len('*Gói bảo hành:*') - 30"
+              },
+              {
+                "as": "pkg_keep",
+                "expr": "len([c for c in [sum(col['pkg_lens'][:i + 1]) for i, n in enumerate(col['pkg_lens'])] if c <= col['pkg_avail']])"
+              },
+              {
+                "as": "pkg_more",
+                "expr": "len(col['details'] or []) - col['pkg_keep']"
+              },
+              {
+                "as": "pkg_block",
+                "expr": "join_text(['*Gói bảo hành:*'] + col['pkg_lines'][:col['pkg_keep']] + (['- …còn ' + str(col['pkg_more']) + ' gói'] if col['pkg_more'] > 0 else []), '\\n') if len(col['pkg_lines']) > 0 else ''"
               },
               {
                 "as": "ticket_note",
-                "expr": "(col['head'] + col['body'] + col['tail']) if col['route'] == 'team' else ''"
+                "expr": "join_text([x for x in [col['head'], col['pkg_block'], col['tail']] if x != ''], '\\n') if col['route'] == 'team' else ''"
               },
               {
                 "as": "reporter_clean",
@@ -10770,7 +10802,7 @@
           }
         }
       },
-      "version": "1.15.0"
+      "version": "1.16.0"
     },
     "wf_ams_inc_18_1": {
       "approver_role": "ams.approver",

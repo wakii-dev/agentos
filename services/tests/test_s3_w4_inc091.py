@@ -1,4 +1,4 @@
-"""INC-09.1 1.15.0 on aegis (spec ams-inc-09-1-aegis, #2176 / #3039 / #3215) — the shipped W4
+"""INC-09.1 1.16.0 on aegis (spec ams-inc-09-1-aegis, #2176 / #3039 / #3215 / #3253) — the shipped W4
 pack, offline and PURE (no PG, no conftest: ``pytest --noconftest``).
 
 Pinned (red when the property is broken):
@@ -9,7 +9,7 @@ Pinned (red when the property is broken):
     AD-76); the table installs (pack_tables) and "7" / "3" stay strings;
   * exactly ONE hand-off per conclusion route — WF-W1-02 (team: PL ICT1 classify-only, team ict ⇒ 1. Confirm) or
     WF-W1-04 (Monitor / requester, keep_status) — never both, and the no_handback tail never adds a second (no_handback.tail_handoff);
-  * the texts of 11.D: «chưa tra log», no forbidden phrase, no Jira status name; ticket_note ≤ 3 900 on long data and still ends with «Kết luận … Hướng xử lý»; ICT text cleaned of
+  * the texts of 11.D: «chưa tra log», no forbidden phrase, no Jira status name; ticket_note ≤ 3 900 on long data and still ends with «Kết luận … Hướng xử lý» (+ the picture line, #3253); ICT text cleaned of
     markup; every regex ≤ 200 characters;
   * the other six W4 workflows are unchanged vs the shipped base, ams_w4_conclusions keeps its 6 columns;
   * the new tool contracts declare only the fields of 11.L / 11.N (no contract number / barcode / IMEI / customer).
@@ -60,7 +60,7 @@ def _text(obj) -> str:
 def test_version_status_and_the_four_servers_with_their_identity():
     pack = _pack()
     wf = _wf(pack)
-    assert (wf["version"], wf["status"]) == ("1.15.0", "published")
+    assert (wf["version"], wf["status"]) == ("1.16.0", "published")
     assert wf["definition"]["mcp_server_strategies"] == {
         "jira-requester-read": "skill_owner_secret", "ict-order-read": "item_actor_sso",
         "ict-warranty-read": "item_actor_sso", "ict-return-read": "item_actor_sso"}
@@ -261,10 +261,11 @@ def test_ticket_note_stays_within_3900_with_two_codes_and_long_package_data_and_
     for details in (long, [], ["gói 00925035 (BH): Đã trả xong"]):
         n = _note(details)["ticket_note"]
         assert len(n) <= 3900
-        assert "Kết luận: " in n and "Hướng xử lý: " in n
+        assert "*Kết luận:* " in n and "*Hướng xử lý:* " in n and n.endswith("|thumbnail!")  # #3253
         assert "000000000000000000000011" in n and "000000000000000000000022" in n
     n = _note(long)["ticket_note"]
-    assert "[~" not in n and "{" not in n and "|" not in n and "[ưu" not in n
+    # #3253: the only «|» is the picture line's own; ICT text can add none
+    assert "[~" not in n and "{" not in n and "[ưu" not in n and n.count("|") == 1 and n.count("!") == 2
 
 
 def test_the_ticket_note_and_the_image_show_the_vietnamese_status_never_the_english_upstream_name():
