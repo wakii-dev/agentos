@@ -51,6 +51,8 @@ def shadow_check(
 
         if hook == "input" and guard_plane_input.input_mode() == "enforce":
             return  # the verdict being shadowed already came from the Guard Plane
+        if hook == "output" and guard_plane_input.output_mode() == "enforce":
+            return  # the verdict being shadowed already came from the Guard Plane
         shadow = get_shadow()
         if shadow is None:
             return
