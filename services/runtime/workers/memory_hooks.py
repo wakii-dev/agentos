@@ -15,6 +15,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from services.runtime.ai.guard.guard_plane_data import MemoryWriteBlocked
 from services.runtime.memory.typed_store import TypedMemoryStore
 
 logger = logging.getLogger("agentos.runtime.workers.memory_hooks")
@@ -62,4 +63,7 @@ def record_episode(
         return mem.remember_episode(worker_id, event_type, payload, run_id=run_id)
     except _DB_ERRORS as exc:
         logger.warning("memory episode write skipped (store unavailable): %s", exc)
+        return None
+    except MemoryWriteBlocked:
+        logger.warning("memory episode write blocked: worker=%s event=%s", worker_id, event_type)
         return None

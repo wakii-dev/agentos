@@ -89,6 +89,7 @@ class EngineStub:
         self.status = status
         self.body = body
         self.delay_s = delay_s
+        self.requests: list[dict] = []
         self._server: http.server.ThreadingHTTPServer | None = None
 
     def __enter__(self) -> str:
@@ -96,7 +97,8 @@ class EngineStub:
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_POST(self) -> None:
-                self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                raw = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                stub.requests.append({"path": self.path, "body": raw})
                 time.sleep(stub.delay_s)
                 self.send_response(stub.status)
                 self.send_header("Content-Type", "application/json")
