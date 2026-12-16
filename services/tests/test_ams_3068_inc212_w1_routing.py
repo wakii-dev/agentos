@@ -154,8 +154,8 @@ def test_the_required_rows_share_one_source_with_inc_21_1_and_add_the_promotion_
 
 def test_w1_01_moved_one_version_and_still_does_not_hand_over_to_the_unpublished_use_case():
     w101 = next(w for w in _w1()["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert w101["version"] == "1.157.0"
-    assert json.loads(OVERLAY.read_text("utf-8"))["workflows"]["wf_ams_w1_01"]["version"] == "1.157.0"
+    assert w101["version"] == "1.158.0"
+    assert json.loads(OVERLAY.read_text("utf-8"))["workflows"]["wf_ams_w1_01"]["version"] == "1.158.0"
     dispatch = next(s for s in w101["definition"]["steps"] if s["id"] == "s07c_action")["params"]
     published = {w["id"] for w in load_pack("ams-w2-order-payment-investigation")["workflows"]
                  if w.get("status") == "published"}

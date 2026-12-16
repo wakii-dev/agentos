@@ -45,11 +45,13 @@ def _table(d, name="ams_required_fields"):
     return next(t for t in d["tables"] if t["name"] == name)
 
 
-def _pick(use_case, description, comments, image_texts, excluded_indexes="", order_code_in=None):
+def _pick(use_case, description, comments, image_texts, excluded_indexes="", order_code_in=None,
+          carrier_ok_in="", carrier_all_in="1"):
     st = _steps(_pack())["s03o_order_pick"]
     col = {"use_case": use_case, "description": description, "comments": comments,
            "image_texts": [{"text": t} for t in image_texts],
            "excluded_indexes": excluded_indexes,
+           "carrier_ok_in": carrier_ok_in, "carrier_all_in": carrier_all_in,
            "order_code_in": order_code_in if order_code_in is not None
            else (OLD if OLD in description else "")}
     for de in st["params"]["derivations"]:
@@ -119,6 +121,33 @@ def test_other_use_cases_untouched():
     assert c["order_code"] == OLD and c["desc_sync_flag"] == "1"
 
 
+# ── #3261b: mã đơn đã thay ⇒ không chấm ảnh cổng theo hãng của Description cũ ──────
+def test_carrier_check_skipped_once_the_order_code_came_from_a_comment():
+    """TADS-69026: Description ghi Xanh SM, đơn đang xử lý là Ahamove (mã mới từ bình luận).
+    s03i vẫn tính carrier_ok_flag='' vì nó đọc hãng từ Description — nếu truyền thẳng thì
+    ticket bị chặn bởi dòng image_carrier dù mã đơn đã nhận đúng."""
+    c = _pick("INC-06.1", DESC,
+              [{"body": f"Bổ sung lại mã đơn {NEW}"}], [IMG_NEW],
+              carrier_ok_in="", carrier_all_in="")
+    assert c["code_replaced"] == NEW
+    assert c["carrier_ok_eff"] == "1" and c["carrier_all_eff"] == "1"
+
+
+def test_carrier_check_kept_when_the_order_code_did_not_change():
+    """Không thay mã ⇒ Description vẫn mô tả đúng đơn ⇒ giữ nguyên kết quả của s03i."""
+    c = _pick("INC-06.1", DESC, [{"body": "nho team ho tro"}], [IMG_OLD],
+              carrier_ok_in="", carrier_all_in="")
+    assert c["code_replaced"] == ""
+    assert c["carrier_ok_eff"] == "" and c["carrier_all_eff"] == ""
+
+
+def test_carrier_check_kept_on_conflict():
+    """Lệch mã mà không đối chiếu được ảnh ⇒ không thay mã ⇒ không bỏ qua kiểm hãng."""
+    c = _pick("INC-06.1", DESC, [{"body": f"Bổ sung lại mã đơn {NEW}"}], [IMG_OLD],
+              carrier_ok_in="", carrier_all_in="1")
+    assert c["code_conflict"] == 1 and c["carrier_ok_eff"] == ""
+
+
 # ── nối dây + bảng + phạm vi ────────────────────────────────────────────────
 def test_step_runs_after_image_ocr_and_before_required_check():
     d = _pack()
@@ -131,6 +160,8 @@ def test_required_check_reads_the_picked_code():
     prov = _steps(_pack())["s03r_required"]["inputs"]["rows"][0]["provided"]
     assert prov["order_code"] == "${s03o_order_pick.rows_derived.0.order_code?}"
     assert prov["order_code_desc_sync"] == "${s03o_order_pick.rows_derived.0.desc_sync_flag || ''}"
+    assert prov["image_carrier"] == "${s03o_order_pick.rows_derived.0.carrier_ok_eff || ''}"
+    assert prov["image_carrier_all"] == "${s03o_order_pick.rows_derived.0.carrier_all_eff || ''}"
 
 
 def test_order_code_desc_sync_row_exists():
@@ -155,5 +186,5 @@ def test_shared_required_check_skill_untouched():
 def test_versions_pinned():
     d = _pack()
     auth = json.loads(AUTH.read_text("utf-8"))
-    assert _wf(d)["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.157.0"
+    assert _wf(d)["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.158.0"
     assert _table(d)["version"] == "1.58.0"

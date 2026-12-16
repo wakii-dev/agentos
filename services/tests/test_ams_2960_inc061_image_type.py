@@ -146,11 +146,12 @@ def test_image_carrier_required_row_and_wiring():
     row = next(r for r in t["rows"] if r["use_case"] == "INC-06.1" and r["field"] == "image_carrier")
     assert "không khớp" in row["ask"] and row["source"] == "" and row["pattern"] == ""
     prov = _steps(_pack())["s03r_required"]["inputs"]["rows"][0]["provided"]
-    assert prov["image_carrier"] == "${s03i_req_classify.rows_derived.0.carrier_ok_flag || ''}"
+    # #3261b: đi qua s03o_order_pick — mã đơn thay từ bình luận thì bỏ qua kiểm hãng
+    assert prov["image_carrier"] == "${s03o_order_pick.rows_derived.0.carrier_ok_eff || ''}"
 
 
 def test_w1_01_version_bumped_for_carrier():
-    assert next(w["version"] for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01") == "1.157.0"
+    assert next(w["version"] for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01") == "1.158.0"
 
 
 def test_two_rsa_images_still_block():
@@ -214,7 +215,7 @@ def test_ocr_steps_present_and_wired():
     assert s03r["inputs"]["rows"][0]["provided"]["image"] == \
         "${s03i_req_classify.rows_derived.0.image_ok_flag || ''}"
     assert "s03i_req_classify" in s03r["depends_on"]
-    assert _wf(_pack())["version"] == "1.157.0"
+    assert _wf(_pack())["version"] == "1.158.0"
 
 
 # --- #3128 (TADS-68795, TADS-68802) ---------------------------------------
