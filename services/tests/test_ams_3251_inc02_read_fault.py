@@ -166,6 +166,13 @@ def _case21(case_id: str, **over) -> dict:
                                       "inc021_display_image_dep_label"])
 # picture-only tickets: words that read fine would still conclude (covered by the claim tests)
 def test_021_a_picture_that_cannot_be_downloaded_concludes_as_switch_off(monkeypatch, fault, case_id):
+    """CONTROL cases, not the regression of the image-error line (review P2-2, checked): they stay green on the pre-#3251 pack.
+    Two causes. (1) The golden fake engine keeps a degraded item as ``succeeded`` (its ``_for_each`` hands ``step_for_each.collect``
+    the flat degraded output, the platform wraps it under ``output`` and marks ``report[].status = degraded``), so the fault
+    never reaches ``s00n_image_read.image_errors``; with that marking patched in, it does. (2) Even then a picture-only ticket
+    concludes ``config_ok``, a conclusion that never prints ``error_lines``: the old line «Lỗi hệ thống khi đọc ảnh…» only showed
+    beside another failed read (``lookup_error``). That bug is pinned at the facts level, red when #3251 is removed:
+    ``test_ams_3204…::test_t09_a_failed_picture_read…`` and ``test_021_the_failure_is_measured_not_said…`` below."""
     case = _case21(case_id)
     _apply_fault(monkeypatch, case, fault)
     on, off = _same_as_off(WF21, case)

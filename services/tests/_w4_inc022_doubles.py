@@ -181,6 +181,10 @@ CLAIMS_022: dict[str, dict | None] = {
     # #3254, the REAL answer of the claim model (CI run_72804d1071f44aa4, FADS-54049): it CUTS the label to «lượng Ram»
     # (the word «Dung» is lost) while the quote keeps the sentence verbatim
     "Mục Dung lượng Ram bị trống": _claim("lượng Ram", "Mục Dung lượng Ram bị trống"),
+    # #3254 (review P2-1): the same cut label with the parameter name next to punctuation in the quote
+    "Dung lượng Ram: trống": _claim("lượng Ram", "Dung lượng Ram: trống"),
+    "Dung lượng Ram, bị trống": _claim("lượng Ram", "Dung lượng Ram, bị trống"),
+    "Mục «Dung lượng Ram» bị trống": _claim("lượng Ram", "Mục «Dung lượng Ram» bị trống"),
     "Dung lượng RAM hiển thị 8GB": _claim("Dung lượng RAM", "Dung lượng RAM hiển thị 8GB", "8GB", "shows"),
 }
 IMAGES_WEB: dict[str, dict] = {

@@ -1,4 +1,4 @@
-"""#3254 (spec ams-inc-02-2-aegis; E2E CI FADS-54049, run_72804d1071f44aa4) — wf_ams_inc_02_2 1.7.2.
+"""#3254 (spec ams-inc-02-2-aegis; E2E CI FADS-54049, run_72804d1071f44aa4) — wf_ams_inc_02_2 1.7.3.
 
 The real claim model answered ``claim_1_label = «lượng Ram»`` (it lost the word «Dung») with the verbatim quote
 «Mục Dung lượng Ram bị trống»: ``s00i_claims.g3`` found no whole parameter name in the label, so the requester's words
@@ -10,6 +10,8 @@ REAL PIM label «Dung lượng RAM» (the shared mock template names the paramet
 label by accident: that is why the golden never caught it; the tests below rewrite the template label to the real one). Offline, no DB.
 """
 from __future__ import annotations
+
+import pytest
 
 from services.tests import test_ams_3227_inc022_display as t22
 from services.tests._golden_fake_engine import GoldenMocks
@@ -60,3 +62,14 @@ def test_a_cut_label_with_no_picture_that_can_help_still_concludes_from_the_word
     got = _verdicts(CUT, ("anh-chat-khac.png",), "FADS-97962")
     assert got["on"]["check_id"] == "web_display_mismatch"
     assert "Chưa xác nhận bằng ảnh" in t22._derived(got["on"], "s03d_ticket_note")["ticket_note"]
+
+
+@pytest.mark.parametrize("sentence", ["Dung lượng Ram: trống", "Dung lượng Ram, bị trống", "Mục «Dung lượng Ram» bị trống"])
+def test_a_cut_label_resolves_when_the_name_sits_next_to_punctuation_in_the_quote(monkeypatch, sentence):
+    """Review P2-1: the quote clause is normalised like the label and the PIM names (punctuation, «» → spaces)."""
+    _real_template_labels(monkeypatch)
+    got = _verdicts(sentence, WEAK, "FADS-9797" + str(len(sentence) % 10))
+    assert got["on"]["check_id"] == "web_display_mismatch"
+    claims = got["on"]["outputs"]["s00i_claims"]["rows_derived"]
+    claims = claims["records"] if isinstance(claims, dict) else claims
+    assert [c["tgt"] for c in claims[0]["g3"]] == ["ram"]
