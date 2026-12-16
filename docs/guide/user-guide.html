@@ -206,6 +206,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   <li>Thanh trên cùng (cao 48px) còn có <b>chuông thông báo</b> và <b>ảnh đại diện</b> ở góc phải; bấm ảnh đại diện để mở <b>menu tài khoản</b> (xem <a href="#logout">Đăng xuất</a>).</li>
   <li>Bấm vào mục bạn muốn mở; mục đang xem sẽ được tô đậm.</li>
   <li>Trên màn hình lớn, menu bên được <b>ghim cố định</b> theo màn hình: khi bạn cuộn trang xuống, menu vẫn hiển thị đầy đủ ở cột bên trái (tự cuộn riêng nếu danh sách dài).</li>
+  <li id="page-fixed-head"><b>Đầu trang cố định và nút ⓘ.</b> Ở các trang có danh sách (Phiếu duyệt, Ca làm, Chạy quy trình, Việc chờ tôi, Mẫu quy trình, Phiên đăng nhập, Nhân viên số, Thiết bị, Kết nối của tôi, Nhật ký, Quản trị kho văn bản, Đề xuất loại kỹ năng, Góp ý của tôi, Nhân sự phòng, Sơ đồ tổ chức), phần đầu trang gồm tiêu đề, tab, bộ lọc và nút thao tác chính luôn đứng yên trên màn hình lớn; chỉ danh sách bên dưới cuộn. Trên màn hình nhỏ cả trang cuộn như bình thường. Phần giới thiệu của từng trang nằm sau nút <b>ⓘ</b> cạnh tiêu đề: bấm để mở, bấm lại hoặc nhấn <b>Esc</b> để đóng.</li>
 </ol>
 <table class="ref">
   <thead><tr><th>Điều khiển</th><th>Ý nghĩa</th></tr></thead>
@@ -806,7 +807,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 <div class="callout warn"><b>Lưu ý.</b> Câu tóm tắt bằng lời chỉ hiện khi đã kiểm khớp với số hệ thống tính. Nếu thẻ báo câu tóm tắt bị giữ lại, hãy dựa vào bảng số.</div>
 <div class="callout role"><b>Quyền.</b> Xem ca làm: mọi người dùng đã đăng nhập, trong phạm vi chuỗi của mình (Quản trị viên xem được tất cả). Thẻ <b>Nhật ký</b> cần quyền <code>audit.read</code>; thiếu quyền thì thẻ báo <i>“Bạn chưa được cấp quyền đọc nhật ký (audit.read). Liên hệ quản trị nền tảng.”</i> Chỉ chủ máy chạy bước mới bấm được <b>Tôi đã đăng nhập</b> và <b>Mở trang đăng nhập trên máy</b>.</div></section><section id="approvals" class="feature"><h2>Phiếu duyệt &amp; Việc chờ tôi</h2>
 <p class="meta">Vị trí: menu <b>Phiếu duyệt</b> · Đường dẫn <code>/approvals</code> · Xem danh sách: mọi người dùng đã đăng nhập · Duyệt hoặc từ chối: cần quyền <code>approvals.decide</code> (mặc định: <b>finance.approver</b>, <b>platform.admin</b>). Phần <a href="#approvals-tasks">Việc chờ tôi</a> ở cuối mục này nằm ở menu <b>Việc chờ tôi</b> (<code>/tasks</code>).</p>
-<p class="lead">Những việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp. Đồng ý duyệt không bắt buộc ghi chú; <b>Từ chối</b> phải kèm <b>Ghi chú</b> nói rõ vì sao để sau này tra lại được.</p>
+<p class="lead">Mô tả trang (bấm nút <b>ⓘ</b> cạnh tiêu đề để đọc): Những việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp. Đồng ý duyệt không bắt buộc ghi chú; <b>Từ chối</b> phải kèm <b>Ghi chú</b> nói rõ vì sao để sau này tra lại được.</p>
 
 <h3>Duyệt hoặc từ chối một phiếu</h3>
 <ol class="steps">

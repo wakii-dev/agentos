@@ -244,5 +244,8 @@
   "shell.role.fn.editor": "editor",
   "shell.role.fn.analyst": "analyst",
   "shell.role.fn.director": "director",
-  "nav.department-staff": "Department staff"
+  "nav.department-staff": "Department staff",
+  "shell.page-info.label": "About this page: {title}",
+  "shell.write-confirmations.expand": "Show on-device form confirmations",
+  "shell.write-confirmations.collapse": "Hide on-device form confirmations"
 }

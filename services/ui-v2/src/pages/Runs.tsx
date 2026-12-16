@@ -1,3 +1,4 @@
+import { PageFrame } from "@/components/PageFrame";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -133,7 +134,8 @@ export function RunsPage() {
   };
 
   return (
-    <div>
+    <PageFrame head={(
+      <>
       <PageHeader title={t(MSG.title)} desc={t(MSG.desc)} />
 
       {/* Tabs */}
@@ -181,7 +183,8 @@ export function RunsPage() {
           <Download className="h-4 w-4" aria-hidden="true" /> {t(MSG.exportCsv)}
         </Button>
       </div>
-
+      </>
+    )}>
       {error && <ErrorNote message={t(MSG.loadError)} onRetry={() => { void refetch(); }} />}
       {isLoading && <Spinner />}
       {/* Chỉ kết luận "không có ca nào khớp" khi ĐÃ có phản hồi thành công (kể cả items=[]);
@@ -236,6 +239,6 @@ export function RunsPage() {
           <Button variant="ghost" disabled={page >= Math.ceil(total / PAGE_SIZE) || isPlaceholderData} onClick={() => setPage((p) => p + 1)}>{t(MSG.next)}</Button>
         </div>
       )}
-    </div>
+    </PageFrame>
   );
 }

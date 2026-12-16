@@ -14,6 +14,7 @@
  * `?system=<hệ thống>` (vd `jira` — nút "Đăng ký PAT …" của một việc chờ trong "Việc chờ
  * tôi") chọn sẵn hệ thống đó ở form đăng ký và đưa con trỏ vào ô PAT.
  */
+import { PageFrame } from "@/components/PageFrame";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
@@ -50,11 +51,14 @@ export function MyConnectionsPage() {
   const tenants = q.data?.tenants ?? [];
   const pats = q.data ? { ...q.data, items: q.data.items.filter(isPat) } : undefined;
   return (
-    <div className="ao-rise">
+    <PageFrame className="ao-rise" head={(
+      <>
       <PageHeader
         title={t(MSG.title)}
         desc={t(MSG.desc)}
       />
+      </>
+    )}>
       <div className="flex flex-col gap-5">
         <SavedNote message={saved} />
         {tenants.length > 1 && (
@@ -82,6 +86,6 @@ export function MyConnectionsPage() {
         {/* spec mcp-external-gateway T-8: tài khoản hãng ngoài (OAuth "Kết nối"). */}
         <VendorConnectionsSection tenant={tenant} onDone={setSaved} />
       </div>
-    </div>
+    </PageFrame>
   );
 }

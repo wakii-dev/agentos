@@ -1,3 +1,4 @@
+import { PageFrame } from "@/components/PageFrame";
 import { Link } from "react-router-dom";
 import { navLabel, TEACH_PATH } from "@/lib/nav";
 import { Button, Card, PageHeader, Spinner, EmptyState, ErrorNote, Badge } from "@/components/ui";
@@ -47,7 +48,8 @@ export function WorkflowsPage() {
   const filtered = activeKeys.length > 0;
 
   return (
-    <div className="ao-rise">
+    <PageFrame className="ao-rise" head={(
+      <>
       <PageHeader
         title={t(MSG.title)}
         desc={t(MSG.desc)}
@@ -64,6 +66,8 @@ export function WorkflowsPage() {
         deptProblem={deptProblem} catalogFailed={catalogFailed} onRetryDepartments={retryDepartments} onDropDept={dropDept}
         onChange={setFilter} onClear={clearFilters}
       />
+      </>
+    )}>
       {deptProblem === null && (<>
       {list.data && (
         <p className="mb-4 text-sm text-muted" role="status" aria-live="polite">
@@ -139,6 +143,6 @@ export function WorkflowsPage() {
         </div>
       )}
       </>)}
-    </div>
+    </PageFrame>
   );
 }

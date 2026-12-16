@@ -156,3 +156,30 @@ describe("Xác nhận gửi biểu mẫu trên máy", () => {
     await waitFor(() => expect(deviceWriteApi.listConfirmations).toHaveBeenCalledTimes(2));
   });
 });
+describe("Gập khu xác nhận (spec approval-ux-wave-3 B-2)", () => {
+  const toggle = (name: RegExp) => screen.findByRole("button", { name });
+
+  it("không có yêu cầu chờ ⇒ gập một dòng (nút mở, aria-expanded=false), bấm mở ra", async () => {
+    vi.mocked(deviceWriteApi.listConfirmations).mockResolvedValue({ items: [] });
+    renderSection();
+    const btn = await toggle(/^Mở khu xác nhận gửi biểu mẫu trên máy/);
+    expect(btn.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByRole("heading", { name: /Xác nhận gửi biểu mẫu trên máy/ })).toBeTruthy();
+    expect(document.getElementById("dwc-body")?.hidden).toBe(true);
+    await userEvent.click(btn);
+    const open = await toggle(/^Gập khu xác nhận gửi biểu mẫu trên máy/);
+    expect(open.getAttribute("aria-expanded")).toBe("true");
+    expect(document.getElementById("dwc-body")?.hidden).toBe(false);
+    expect(screen.getByText("Không có biểu mẫu nào đang chờ bạn xác nhận.")).toBeTruthy();
+  });
+
+  it("có yêu cầu chờ ⇒ mở sẵn; người dùng gập lại thì theo người dùng", async () => {
+    renderSection();
+    await card();
+    const btn = await toggle(/^Gập khu xác nhận gửi biểu mẫu trên máy/);
+    expect(btn.getAttribute("aria-expanded")).toBe("true");
+    await userEvent.click(btn);
+    expect((await toggle(/^Mở khu xác nhận gửi biểu mẫu trên máy/)).getAttribute("aria-expanded")).toBe("false");
+    expect(document.getElementById("dwc-body")?.hidden).toBe(true);
+  });
+});

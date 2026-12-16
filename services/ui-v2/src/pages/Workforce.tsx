@@ -6,6 +6,7 @@
  * kết quả thiếu mà người dùng không biết. Phân trang theo `next_cursor` ("Xem
  * thêm") đúng hợp đồng cursor của backend — không có số trang.
  */
+import { PageFrame } from "@/components/PageFrame";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
@@ -102,7 +103,8 @@ export function WorkforcePage() {
   };
 
   return (
-    <div className="ao-rise">
+    <PageFrame className="ao-rise" head={(
+      <>
       <PageHeader
         title={t(MSG.title)}
         desc={t(MSG.desc)}
@@ -197,7 +199,8 @@ export function WorkforcePage() {
           </select>
         </div>
       </div>
-
+      </>
+    )}>
       {page.isLoading && items.length === 0 && <Spinner label={t(MSG.loading)} />}
       {page.isError && (
         <ErrorNote message={workforceErrorMessage(page.error, t(MSG.loadError))} />
@@ -250,6 +253,6 @@ export function WorkforcePage() {
           }}
         />
       )}
-    </div>
+    </PageFrame>
   );
 }

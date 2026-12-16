@@ -4,6 +4,7 @@
  * useSessionsPage; trang chỉ compose danh sách thẻ + dialog + màn chụp + khắc phục.
  * Data CHỈ qua @/lib/api (/v2/*). Style CHỈ semantic token.
  */
+import { PageFrame } from "@/components/PageFrame";
 import { useMemo } from "react";
 import { Button, EmptyState, ErrorNote, PageHeader, Spinner } from "@/components/ui";
 import { useSessionsPage } from "@/components/sessions/useSessionsPage";
@@ -37,12 +38,15 @@ export function SessionsPage() {
   const titleCodes = useMemo(() => sessionTitleCodes(page.sessions, page.catalog), [page.sessions, page.catalog]);
 
   return (
-    <div>
+    <PageFrame head={(
+      <>
       <PageHeader
         title={t(MSG.title)}
         desc={t(MSG.desc)}
         actions={<Button onClick={page.openNewSession}>{t(MSG.newSession)}</Button>}
       />
+      </>
+    )}>
 
       {page.remediationId && (
         <RemediationPanel
@@ -126,6 +130,6 @@ export function SessionsPage() {
         onClose={page.cancelRevoke}
         onConfirm={page.confirmRevoke}
       />
-    </div>
+    </PageFrame>
   );
 }

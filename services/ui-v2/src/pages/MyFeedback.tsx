@@ -16,6 +16,7 @@
  * IA: không có mục sidebar (không ở `NAV_ITEMS`) — vào từ panel "Báo lỗi" (link "Báo cáo của tôi" và
  * link mã FB-xxxx sau khi gửi). Không thêm route mới. Backend chặn bằng `feedback.submit`.
  */
+import { PageFrame } from "@/components/PageFrame";
 import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { PageHeader } from "@/components/ui";
@@ -86,7 +87,8 @@ export function MyFeedbackPage() {
   const listPath = tab === "domain" ? `/feedback?${TAB_PARAM}=domain` : "/feedback";
 
   return (
-    <div className="ao-rise">
+    <PageFrame className="ao-rise" head={(
+      <>
       <PageHeader title={t(FEEDBACK_MSG.myReports)} desc={t(MSG.desc)} />
       {canExport && <FeedbackExport />}
       {canViewDomain && (
@@ -106,6 +108,8 @@ export function MyFeedbackPage() {
           ))}
         </div>
       )}
+      </>
+    )}>
       <div
         role={canViewDomain ? "tabpanel" : undefined}
         id={`feedback-panel-${tab}`}
@@ -129,6 +133,6 @@ export function MyFeedbackPage() {
           viewerSub={caps.username} othersReport={tab === "domain"} canTriage={canExport}
         />
       )}
-    </div>
+    </PageFrame>
   );
 }
