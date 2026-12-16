@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Paperclip, X } from "lucide-react";
 
-import { Badge, Button, ErrorNote, Spinner } from "@/components/ui";
+import { Badge, ErrorNote, Spinner } from "@/components/ui";
 
 import {
   type ChatAttachment,
@@ -141,29 +141,35 @@ export function useChatAttach(conversationId: () => string): ChatAttachState {
   };
 }
 
-/** Attach button + chip (with remove) + uploading spinner + error, under the input. */
-export function ChatAttachControls({ attach, disabled }: { attach: ChatAttachState; disabled: boolean }) {
+/** The paperclip beside the input. */
+export function ChatAttachButton({ attach, disabled }: { attach: ChatAttachState; disabled: boolean }) {
   if (!attach.enabled) return null;
-  const { pending } = attach;
   return (
-    <div className="mt-2 flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="ghost" data-testid="chat-attach" aria-label="Đính kèm bảng tính"
-          className="px-3 py-1.5 text-xs" disabled={disabled || pending?.phase === "uploading"} onClick={attach.pick}>
-          <Paperclip className="h-4 w-4" aria-hidden="true" />Đính kèm bảng tính
-        </Button>
-        {pending?.phase === "uploading" && <Spinner label={`Đang tải ${pending.name} lên…`} />}
-        {pending?.phase === "ready" && (
-          <span data-testid="chat-attach-chip" className="inline-flex items-center gap-1 rounded-full bg-card-2 px-2 py-0.5">
-            <Badge className="bg-transparent text-ink">{chipLabel(pending.attachment.filename, pending.attachment.bytes)}</Badge>
-            <button type="button" data-testid="chat-attach-remove" aria-label={`Bỏ tệp ${pending.attachment.filename}`}
-              onClick={attach.remove}
-              className="rounded p-0.5 text-muted hover:text-status-err focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-              <X className="h-3 w-3" aria-hidden="true" />
-            </button>
-          </span>
-        )}
-      </div>
+    <button type="button" data-testid="chat-attach" aria-label="Đính kèm bảng tính" title="Đính kèm bảng tính (Excel, CSV)"
+      disabled={disabled || attach.pending?.phase === "uploading"} onClick={attach.pick}
+      className="grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-xl text-muted transition hover:bg-card-2 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50">
+      <Paperclip className="h-5 w-5" aria-hidden="true" />
+    </button>
+  );
+}
+
+/** What is being attached (uploading, or a chip with remove) and why it was not; above the input. */
+export function ChatAttachTray({ attach }: { attach: ChatAttachState }) {
+  const { pending } = attach;
+  if (!attach.enabled || (!pending && !attach.error)) return null;
+  return (
+    <div className="flex flex-col gap-2 px-2 pt-1">
+      {pending?.phase === "uploading" && <Spinner label={`Đang tải ${pending.name} lên…`} />}
+      {pending?.phase === "ready" && (
+        <span data-testid="chat-attach-chip" className="inline-flex items-center gap-1 self-start rounded-full bg-card-2 px-2 py-0.5">
+          <Badge className="bg-transparent text-ink">{chipLabel(pending.attachment.filename, pending.attachment.bytes)}</Badge>
+          <button type="button" data-testid="chat-attach-remove" aria-label={`Bỏ tệp ${pending.attachment.filename}`}
+            onClick={attach.remove}
+            className="cursor-pointer rounded p-1 text-muted hover:text-status-err focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </span>
+      )}
       {attach.error && <div data-testid="chat-attach-error"><ErrorNote message={attach.error} /></div>}
     </div>
   );

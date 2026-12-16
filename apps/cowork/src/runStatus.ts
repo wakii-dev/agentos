@@ -54,7 +54,7 @@ export function parkedNotice(phase: RunPhase): string {
   if (phase === "awaiting_login") {
     return "Ca làm đang chờ anh chị đăng nhập hệ thống liên quan. Đăng nhập xong em chạy tiếp ạ.";
   }
-  return "Đã gửi cho quản lý duyệt. Em sẽ cập nhật khi có kết quả.";
+  return "Phiếu đã gửi tới người duyệt. Có kết quả em chạy tiếp và báo anh chị.";
 }
 
 /** Short Vietnamese label for a phase. */
@@ -65,7 +65,7 @@ export function phaseLabel(phase: RunPhase): string {
     case "running":
       return "Đang chạy";
     case "awaiting_approval":
-      return "Chờ quản lý duyệt";
+      return "Chờ duyệt";  // whoever may decide: for some processes that is the person who ran it
     case "awaiting_login":
       return "Chờ anh chị đăng nhập";
     case "degraded":

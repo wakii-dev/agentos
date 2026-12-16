@@ -7,9 +7,10 @@ import { CheckCircle2, Clock3, ExternalLink, PauseCircle, ShieldAlert, XCircle }
 
 import { Badge, Button, Card } from "@/components/ui";
 
-import { type ApprovalCard, type ChatCard, type ConfirmCard, type RunStatusCard, isPortalPath } from "../cards";
-import { isWaitingForPerson, phaseLabel } from "../runStatus";
+import { type ChatCard, type ConfirmCard, type RunStatusCard, isPortalPath } from "../cards";
+import { isTerminal, isWaitingForPerson, phaseLabel } from "../runStatus";
 import type { CoworkChat } from "./useCoworkChat";
+import { ApprovalView } from "./ApprovalView";
 import { ConfirmAnswered } from "./ConfirmAnswered";
 import { ErrorRecoveryView } from "./ErrorRecoveryView";
 import { FormCardView } from "./FormCardView";
@@ -42,29 +43,38 @@ function PhaseIcon({ phase }: { phase: RunStatusCard["phase"] }) {
   return <Clock3 className={cls} aria-hidden="true" />;
 }
 
-export function RunStatusView({ card, onOpen }: { card: RunStatusCard; onOpen?: (runId: string) => void }) {
+export function RunStatusView({ card, onOpen, inBlock = false }: {
+  card: RunStatusCard;
+  onOpen?: (runId: string) => void;
+  /** Inside a task block: the block is the card and its header has the phase. */
+  inBlock?: boolean;
+}) {
   const ticket = card.artifacts.map((a) => JSON.stringify(a)).join(" ").match(/SSC-[A-Za-z0-9-]+/)?.[0];
+  const live = !isTerminal(card.phase);
+  const Frame = inBlock ? "div" : Card;
   return (
-    <Card className="p-4">
+    <Frame className={inBlock ? undefined : "p-4"}>
       <div data-testid="card-run_status" data-card="run_status" data-phase={card.phase} className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge className={PHASE_TONE[card.phase]}>
-            <span className="inline-flex items-center gap-1"><PhaseIcon phase={card.phase} />{phaseLabel(card.phase)}</span>
-          </Badge>
-          {onOpen && (
-            <Button variant="ghost" className="px-2 py-0.5 text-xs" data-testid="run-status-open" onClick={() => onOpen(card.run_id)}>
+        <div className="flex flex-wrap items-center gap-2 empty:hidden">
+          {!inBlock && (
+            <Badge className={PHASE_TONE[card.phase]}>
+              <span className="inline-flex items-center gap-1"><PhaseIcon phase={card.phase} />{phaseLabel(card.phase)}</span>
+            </Badge>
+          )}
+          {live && card.steps_total > 0 && (
+            <span className="text-xs text-muted">Bước {Math.min(card.step_index + 1, card.steps_total)}/{card.steps_total}</span>
+          )}
+          {onOpen && (live || !inBlock) && (
+            <Button variant="ghost" className="px-3 py-1 text-xs" data-testid="run-status-open" onClick={() => onOpen(card.run_id)}>
               Xem trực tiếp
             </Button>
           )}
-          {card.steps_total > 0 && (
-            <span className="text-xs text-muted">· bước {Math.min(card.step_index + 1, card.steps_total)}/{card.steps_total}</span>
-          )}
         </div>
-        <p className="text-sm text-ink">{card.status_text}</p>
+        {card.status_text && <p className="text-sm text-ink">{card.status_text}</p>}
         {card.degraded_reason && <p className="rounded-xl bg-status-warn-bg px-3 py-2 text-sm text-status-warn">{card.degraded_reason}</p>}
         {ticket && <p className="text-sm text-ink">Mã phiếu: <span className="font-semibold">{ticket}</span></p>}
       </div>
-    </Card>
+    </Frame>
   );
 }
 
@@ -94,16 +104,6 @@ function ConfirmView({ card, chat }: { card: ConfirmCard; chat: CoworkChat }) {
   );
 }
 
-function ApprovalView({ card, onReview }: { card: ApprovalCard; onReview: (id: string) => void }) {
-  return (
-    <div data-testid="card-approval" data-card="approval" data-state={card.state} className="flex flex-wrap items-center gap-2 text-sm">
-      <Badge className="bg-status-warn-bg text-status-warn">Chờ duyệt</Badge>
-      <span className="text-ink">Người duyệt: <span className="font-semibold">{card.approver_display ?? card.approver_role}</span></span>
-      <Button variant="ghost" className="px-3 py-1 text-xs" data-testid={`review-${card.approval_id}`} onClick={() => onReview(card.approval_id)}>Mở phiếu duyệt</Button>
-    </div>
-  );
-}
-
 /**
  * One card inside (or under) an answer — the component registry of the chat
  * (kind → trusted component). Returns null for kinds the bubble owns; a kind this
@@ -112,7 +112,7 @@ function ApprovalView({ card, onReview }: { card: ApprovalCard; onReview: (id: s
 export function CardView({ card, chat, onReview, onOpenRun }: {
   card: ChatCard;
   chat: CoworkChat;
-  onReview: (approvalId: string) => void;
+  onReview: (approvalId: string) => void | Promise<void>;
   /** Opens "Lượt chạy" for a run (`error_recovery` "đăng nhập", `run_result` "Xem chi tiết"); optional. */
   onOpenRun?: (runId: string) => void;
 }) {
@@ -160,7 +160,7 @@ export function CardView({ card, chat, onReview, onOpenRun }: {
     case "confirm":
       return <Card className="p-4"><ConfirmView card={card} chat={chat} /></Card>;
     case "approval":
-      return <ApprovalView card={card} onReview={onReview} />;
+      return <ApprovalView card={card} chat={chat} onReview={onReview} />;
     case "held":
       return (
         <p data-testid="card-held" data-card="held" className="flex items-start gap-2 rounded-xl bg-card-2 px-3 py-2 text-sm text-muted">

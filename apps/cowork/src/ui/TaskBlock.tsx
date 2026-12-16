@@ -4,7 +4,7 @@
  *
  * It CONTAINS the existing card views (`CardView`, `RunStatusView`) — no card is
  * redrawn here and no card contract changes. Order is fixed: file preview → plan
- * → permission → run status → result → recovery. Parts the task has moved past
+ * → permission → approval or run status → result → recovery. Parts the task has moved past
  * fold to one line (a `<details>` the person can open); the part that needs the
  * person now (permission button, progress) is drawn open; once the run is done
  * the result summary is the block's main content. A parked run says what it waits
@@ -42,6 +42,8 @@ export function taskChip(block: TaskBlockData, stage: TaskStage): { text: string
       return { text: "Cần anh chị cho phép", cls: WARN };
     case "plan":
       return block.plan?.readiness.ok ? { text: "Chờ anh chị bấm Chạy", cls: INFO } : { text: "Cần chuẩn bị thêm", cls: WARN };
+    case "waiting":
+      return { text: "Chờ duyệt", cls: WARN };
     default:
       return { text: "Đã đọc file", cls: INFO };
   }
@@ -64,7 +66,7 @@ function DoneStep({ testId, line, children }: { testId: string; line: string; ch
 export function TaskBlock({ block, chat, onReview, onOpenRun }: {
   block: TaskBlockData;
   chat: CoworkChat;
-  onReview: (approvalId: string) => void;
+  onReview: (approvalId: string) => void | Promise<void>;
   onOpenRun?: (runId: string) => void;
 }) {
   const stage = taskStage(block);
@@ -74,11 +76,12 @@ export function TaskBlock({ block, chat, onReview, onOpenRun }: {
     <CardView card={c} chat={chat} onReview={onReview} onOpenRun={onOpenRun} />
   );
   const ran = block.status !== null || block.result !== null;
+  const ticket = stage === "waiting" && (!block.status || block.status.phase === "awaiting_approval") ? block.approval : null;
   // R-3: the chat relay closed before the run ended ⇒ follow the run itself.
   // R-5: a resumed conversation may hold a run that finished after its turn was
   // stored (status "succeeded", no result card) ⇒ read the result the same way.
   const resultMissing = stage === "done" && !block.result && !block.recovery &&
-    (block.status?.phase === "succeeded" || block.status?.phase === "degraded");
+    ["succeeded", "degraded", "partially_failed"].includes(block.status?.phase ?? "");
   const watch = block.runId !== null && (stage !== "done" || resultMissing) && !block.streaming && isDesktopHost();
 
   return (
@@ -102,12 +105,14 @@ export function TaskBlock({ block, chat, onReview, onOpenRun }: {
           ? <DoneStep testId="task-step-permission" line={`Đã xin phép mở ${originHost(block.permission.origin)}`}>{card(block.permission)}</DoneStep>
           : card(block.permission))}
 
-        {stage === "waiting" && block.status && (
+        {/* What the run waits for is said once: by the ticket with its button, else by the notice. */}
+        {ticket && <div key={ticket.approval_id}>{card(ticket)}</div>}
+        {stage === "waiting" && !ticket && block.status && (
           <p data-testid="task-block-notice" role="status" className="rounded-xl bg-status-info-bg px-4 py-2 text-sm text-status-info">
             {parkedNotice(block.status.phase)}
           </p>
         )}
-        {block.status && (stage !== "done" || !block.result) && <RunStatusView card={block.status} onOpen={onOpenRun} />}
+        {block.status && (stage !== "done" || !block.result) && <RunStatusView card={block.status} onOpen={onOpenRun} inBlock />}
         {block.result && card(block.result)}
         {block.recovery && card(block.recovery)}
 

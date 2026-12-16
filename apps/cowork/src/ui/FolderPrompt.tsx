@@ -21,7 +21,7 @@ import {
   type DeviceStatus, deviceJobPickFolder, deviceJobsWaiting, deviceStatus, onDeviceEvent,
 } from "../ipc";
 import {
-  type WaitingJob, describePickError, describeWaitingReason, readWaitingJobs, waitingAction,
+  FOLDER_POINTS, type WaitingJob, describePickError, describeWaitingReason, readWaitingJobs, waitingAction,
 } from "../machine";
 
 export const FOLDER_POLL_MS = 5_000;
@@ -162,10 +162,12 @@ function FolderDialog({ job, busy, error, onPick, onLater }: {
           <p className="font-medium text-ink">
             {job.workflow_name ? `${job.workflow_name}: ` : ""}{describeWaitingReason(job)}.
           </p>
-          <p className="text-muted">{waitingAction(job).hint}</p>
+          <ul className="flex list-disc flex-col gap-1 pl-5 text-muted">
+            {FOLDER_POINTS.map((point) => <li key={point}>{point}</li>)}
+          </ul>
         </div>
         {error && <ErrorNote message={error} />}
-        <div className="flex justify-end gap-2">
+        <div className="flex justify-end gap-2 pt-2">
           <Button data-testid="folder-prompt-pick" disabled={busy} onClick={onPick}>Chọn thư mục</Button>
           <Button variant="ghost" data-testid="folder-prompt-later" disabled={busy} onClick={onLater}>Để sau</Button>
         </div>

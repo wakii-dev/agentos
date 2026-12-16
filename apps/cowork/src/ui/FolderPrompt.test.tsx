@@ -36,7 +36,7 @@ describe("FolderPrompt", () => {
     await settle();
     const box = screen.getByRole("dialog");
     expect(box.textContent).toContain("Gửi hồ sơ: Cần anh chị chọn thư mục trên máy này");
-    expect(box.textContent).toContain("Cowork đọc tên và dung lượng");
+    expect(box.textContent).toContain("bật quyền đọc, ghi và gửi tệp");
     expect(document.activeElement).toBe(box);  // not a button: a space typed elsewhere presses nothing
   });
 

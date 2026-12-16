@@ -475,7 +475,7 @@ def park_confirmation(
         title=f"Xác nhận: {name}", worker_id=context.get("worker_id"),
         workflow_id=context.get("workflow_id"))
     definition = context.get("definition") or {}
-    card = cards.confirm_from_plan(plan, definition=definition, title=f"Xác nhận {name.lower()}",
+    card = cards.confirm_from_plan(plan, definition=definition, title=f"Xác nhận: {name}",
                                    edit_form=_edit_form_of(plan, definition, name, tenant_id))
     return task_id, card
 
