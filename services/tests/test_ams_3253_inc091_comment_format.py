@@ -1,4 +1,4 @@
-"""#3253 — wf_ams_inc_09_1 1.17.0: the Bước 5 comment (``ticket_note``, built at ``s06e_ticket_text``) is laid out
+"""#3253 — wf_ams_inc_09_1 1.18.0: the Bước 5 comment (``ticket_note``, built at ``s06e_ticket_text``) is laid out
 on lines like INC-18.1 and ends with the evidence picture ``!<file>|thumbnail!`` (spec ams-inc-09-1-aegis).
 
 The shipped derivations run through the real ``derive_column`` (``_inc091_pipeline.derive``), then the real W1-02
@@ -67,7 +67,17 @@ CASES = {
 
 def _problems(name: str, note: str) -> list[str]:
     over, total = CASES[name]
-    bad, lines = [], note.split("\n")
+    raw = note.split("\n")
+    bad, lines = [], [x for x in raw if x != ""]
+    if "\n\n\n" in note or note.startswith("\n") or note.endswith("\n"):
+        bad.append("dòng trống thừa")
+    for i, x in enumerate(raw[1:], 1):  # the bold labels after the list and the picture each start a paragraph
+        if (x.startswith(("*Gói bảo hành:*", "*Kết luận:* ", "*Hướng xử lý:* ", "!boltech-"))
+                and raw[i - 1] != ""):
+            bad.append(f"thiếu dòng trống trước: {x[:20]}")
+    for i, x in enumerate(raw[1:], 1):  # #3253 FADS-54063: Jira folds the line after a bullet into the bullet
+        if x != "" and raw[i - 1].startswith("- ") and not x.startswith("- "):
+            bad.append(f"thiếu dòng trống sau bullet: {x[:20]}")
     image = over.get("evidence_ref", "x") != ""
     if len(note) > 3900:
         bad.append(f"dài {len(note)}")
@@ -116,8 +126,19 @@ def test_the_shipped_comment_meets_every_invariant(name):
 def test_comment_for_the_real_ticket_shape_is_exactly_this():
     """FADS-54051: one package, return order not finished, picture attached."""
     assert _note() == (
-        f"Đơn {CODE}\n*Đã kiểm:*\n- Trạng thái đơn: Hoàn tất; thanh toán: Tiền mặt.\n*Gói bảo hành:*\n- {PKG}\n"
-        f"*Kết luận:* {REASON}\n*Hướng xử lý:* {GUIDE}\n!{IMG}|thumbnail!")
+        f"Đơn {CODE}\n*Đã kiểm:*\n- Trạng thái đơn: Hoàn tất; thanh toán: Tiền mặt.\n\n*Gói bảo hành:*\n- {PKG}\n\n"
+        f"*Kết luận:* {REASON}\n\n*Hướng xử lý:* {GUIDE}\n\n!{IMG}|thumbnail!")
+
+
+def test_a_blank_line_ends_every_bullet_list_before_the_next_label():
+    """FADS-54063: Jira wiki folds the line right after a `- ` bullet into it (the labels and the picture came out
+    indented). Every list (status bullets, packages) must be followed by an empty line; so with no packages too."""
+    for over in ({}, {"details": []}, {"split_code": SPLIT, "typed_note": "ghi chú"}):
+        raw = _note(**over).split("\n")
+        last_bullet = max(i for i, x in enumerate(raw) if x.startswith("- "))
+        assert raw[last_bullet + 1] == "" and raw[last_bullet + 2].startswith("*"), over
+    raw = _note().split("\n")
+    assert raw[raw.index("*Gói bảo hành:*") - 1] == "" and raw[raw.index(f"!{IMG}|thumbnail!") - 1] == ""
 
 
 def test_long_package_list_is_cut_by_whole_lines_and_counted_from_what_ict_sent():
@@ -163,7 +184,7 @@ def _all_clean(step: dict) -> None:
 
 
 MUTANTS = {
-    "no newline join": lambda s: _sub(s, "ticket_note", "'\\n')", "' ')"),
+    "no newline join": lambda s: _sub(s, "ticket_note", "'\\n\\n')", "' ')"),
     "no picture line": lambda s: _sub(s, "evidence_line", "('!' + col['evidence_filename'] + '|thumbnail!')", "''"),
     "picture line without a picture": lambda s: _sub(s, "evidence_line", "if len(col['evidence_files']) > 0",
                                                     "if True"),
@@ -175,6 +196,8 @@ MUTANTS = {
     "count from the cleaned list": lambda s: _sub(s, "pkg_more", "len(col['details'] or [])",
                                                   "len(col['pkg_lines'])"),
     "no typed_note": lambda s: _sub(s, "typed_line", "if cell_text(col['typed_note']) != ''", "if False"),
+    "no blank line before Kết luận": lambda s: _sub(s, "ticket_note", "'\\n\\n')", "'\\n')"),
+    "no blank line before picture": lambda s: _sub(s, "tail", "'\\n\\n')", "'\\n')"),
     "no Kết luận label": lambda s: _sub(s, "tail", "'*Kết luận:* '", "'Kết luận: '"),
 }
 
