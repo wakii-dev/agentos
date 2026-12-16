@@ -1,4 +1,4 @@
-"""Shared, read-only access to the repo for agentos-process-design (stdlib only).
+"""Shared, read-only access to the repo for agentos-workflow-design (stdlib only).
 
 One place that reads the shipped packs (worker workflows, library skills, pack tables,
 MCP server declarations) and checks a brief against ``brief.schema.json``. Nothing here

@@ -256,7 +256,7 @@ def build(
         "NEXT": body,
         "TECH": tech + _plan_file.log_table(log),
         "FOOTER": (
-            f"Sinh bởi skill agentos-process-design · {E(brief['slug'])} · lượt "
+            f"Sinh bởi skill agentos-workflow-design · {E(brief['slug'])} · lượt "
             f"{round_no} · {datetime.now(UTC):%Y-%m-%d %H:%M} UTC · trang không "
             "gửi dữ liệu đi đâu, không phải nút duyệt."
         )
