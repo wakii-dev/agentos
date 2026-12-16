@@ -349,7 +349,9 @@ def test_f4_an_ask_posted_by_a_parallel_run_counts_as_agentos():
 def test_p2_s03b_keeps_the_flag_column_and_s05a_the_flag_and_the_id_ledger_exactly_as_origin_ci_wired_them():
     steps = _steps()
     s03b = next(d["expr"] for d in steps["s03b_ask_reasons"]["params"]["derivations"] if d["as"] == "reask_after_reply")
-    assert s03b == "1 if col['ask_style'] == 'dear_ams' or num(map_value('image_link_only', col, 0)) == 1 else 0"
+    # #3259 AD-4: + the use cases whose rows read column_rule / column_template (data, no use-case name)
+    assert s03b == ("1 if col['ask_style'] == 'dear_ams' or num(map_value('image_link_only', col, 0)) == 1 or len([r for r in "
+                    "(col['rules'] or []) if r and cell_text(map_value('source', r, '')) in ['column_rule', 'column_template']]) > 0 else 0")
     row = steps["s05a_ask_text"]["inputs"]["rows"][0]
     assert row["reask_after_reply"] == "${s03b_ask_reasons.rows_derived.0.reask_after_reply || 0}"
     assert row["agent_comment_times"] == "${s03r_required_agent_comments.rows}"

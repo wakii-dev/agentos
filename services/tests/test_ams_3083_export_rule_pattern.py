@@ -58,7 +58,8 @@ def test_every_data_export_use_case_has_the_same_rule_pattern():
     rows = _rows()
     assert sorted(r["use_case"] for r in rows) == sorted(USE_CASES)
     assert len({r["pattern"] for r in rows}) == 1 and rows[0]["pattern"] != ""
-    assert all(r["source"] == "text" and r["ask"] == "thiếu rule lấy data" for r in rows)
+    # #3259: column_rule = this pattern OR a per-column condition; the ask shows how to write it
+    assert all(r["source"] == "column_rule" and r["ask"].startswith("thiếu rule lấy data") for r in rows)
     assert "(?P<value>" not in rows[0]["pattern"]  # presence only, like the AI value
 
 

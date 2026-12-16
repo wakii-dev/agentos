@@ -60,7 +60,8 @@ VERSION = {"ams_ticket_fields_plan": "1.7.0",  # #3260 R-15 (1.6.0: #3166 R-14 (
            # TADS-68538: 1.4.0 - image_attachment with pattern N needs N ticket images
            # #3100: 1.5.0 - pasted image links do not count + image_link_only
            # #3157: 1.6.0 - image_link_only reads every human comment after the bot's last one
-           "ams_ticket_required_check": "1.6.0",
+           # #3259: 1.7.0 - + source column_rule / column_template (W1-01 only)
+           "ams_ticket_required_check": "1.7.0",
            "ams_use_case_detect": "1.2.0",  # #3082: memo on extract_fields
            "ams_requester_ask_text": "1.3.0",  # #3230: re-ask once per person comment, ledger by UTC time (1.2.0 / 1.1.0 kept)
            # #2375 (AD-12): + optional mode / evidence_file_pattern
@@ -82,7 +83,8 @@ KEPT = {("ams_ticket_fields_plan", "1.1.0"), ("ams_ticket_fields_plan", "1.2.0")
         ("ams_ticket_required_check", "1.2.0"), ("ams_use_case_detect", "1.0.0"),
         ("ams_ticket_required_check", "1.3.0"),
         ("ams_ticket_required_check", "1.4.0"), ("ams_use_case_detect", "1.1.0"),
-        ("ams_ticket_required_check", "1.5.0")}  # #3157: W1-01 moved to 1.6.0  # #3082: W1-01 / W7 moved to 1.2.0 (memo)  # #3100: W1-01 moved to 1.5.0  # TADS-68538: W1-01 moved to 1.4.0; kept like fields plan 1.3.0
+        ("ams_ticket_required_check", "1.5.0"),
+        ("ams_ticket_required_check", "1.6.0")}  # #3259: W1-01 moved to 1.7.0; W5 SR-16.1 / SR-18.1 pin 1.6.0  # #3157: W1-01 moved to 1.6.0  # #3082: W1-01 / W7 moved to 1.2.0 (memo)  # #3100: W1-01 moved to 1.5.0  # TADS-68538: W1-01 moved to 1.4.0; kept like fields plan 1.3.0
 #: Operation count per skill: one job each (P1.2). #2403: the required check is still ONE job
 #: (has the ticket every required field?), built as a fixed 7-op pipeline: one row per comment,
 #: parse each comment's created as UTC, drop the ones in the AgentOS ledger, group back to one
@@ -124,7 +126,7 @@ def test_pack_loads_and_every_definition_validates():
     entries = [e for e in entries if (e["skill_id"], e["version"]) not in KEPT]
     assert sorted(e["skill_id"] for e in entries) == sorted(  # #2345; #2830 ams_reply_opinion; #3149 reply_approval_classify
         [*LIFTED, CHECK, "ams_requester_version", "ticket_agent_comments", "ams_reply_opinion",
-         "reply_approval_classify"])
+         "reply_approval_classify", "ams_export_spec_classify"])  # #3259
     for e in entries:
         assert (e["version"], e["status"], e["credential"], e["delegation_level"]) == \
             (VERSION.get(e["skill_id"], "1.0.0"), "published", "none", "L0"), e["skill_id"]

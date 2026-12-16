@@ -114,6 +114,7 @@
   ],
   "pack": {
     "_comment": [
+      "#3259 (2026-12-16, spec ams-export-rule-template-detect): W1-01 1.160.0 (trên ci 1.159.1), ams_required_fields 1.59.0, ams_data_export_template_words 1.1.0 — SR-06.1 / 07.1 / 08.1: rule lấy data viết theo cột và template gõ tay trong mô tả hoặc bình luận người (source column_rule / column_template của ams_ticket_required_check@1.7.0; ảnh không còn là template); ca mẫu cố định còn thiếu ⇒ s03x_export_check → s03x_export_model (ams_export_spec_classify@1.0.0, tự host, redact) → s03x_export_verdict (câu trích bỏ dấu phải có trong ticket) trước s03r_required; s03b reask_after_reply bật thêm cho use case có dòng column_rule / column_template (câu #3230). pack_version không đổi. Sửa ở finished pack; overlay chỉ nâng version (+ bảng template_words và s03r_required_values giữ khớp).",
       "#3260 (2026-12-16, spec ams-use-case-contract R-15): W1-01 1.159.0 s07d_fields → ams_ticket_fields_plan@1.7.0 (assign_pending chỉ khi ticket Open / Re-Open — ams_open_statuses; ticket ở «1. Confirm», vd đã kết luận ở W1-02, không bị chuyển lại W1-02 và không mở lại phiếu s05m_monitor_confirm_approval; TADS-68989). s07f_transition_handoff không đổi: s08k_confirm_gate.transition_due đã đòi status_open.",
       "#3166 (2026-12-14, spec ams-use-case-contract R-14): W1-01 1.148.0 s07d_fields → ams_ticket_fields_plan@1.6.0 (bỏ ams_todo_statuses: Monitor ngoài AMS gắn lại khi Open/Re-Open hoặc UC monitor_ams_required; monitor_confirm cho Monitor AMS ngoài trường hợp cũ của assign_only); W1-02 1.76.0 phiếu mới s05m_monitor_confirm_approval (ô Monitor, không tự duyệt) + s05mx/s05my/s05mz/s06ma; s05a_assign_approval và s05h_chat_approval không đổi (chính sách tự duyệt giữ nguyên).",
       "#2993 (2026-12-14, spec ams-use-case-contract R-13): W1-01 1.143.0 s07d_fields → ams_ticket_fields_plan@1.5.0 (Monitor ngoài AMS ở nhóm To Do — bảng ams_todo_statuses — hoặc UC monitor_ams_required ⇒ AMS gắn lại; Monitor AMS mà Assignee khác Monitor ⇒ gắn Assignee = Monitor, mọi use case); W1-02 1.75.0 s02h_ticket_state.monitor_outside đọc cùng bảng To Do.",
@@ -878,8 +879,8 @@
       },
       {
         "name": "ams_data_export_template_words",
-        "version": "1.0.0",
-        "description": "Từ khoá dùng chung W1 và W7 để nhận câu dẫn danh sách cột trong mô tả Jira. Mẫu khớp trên chữ đã bỏ dấu; câu dẫn cần cả một keyword và một marker.",
+        "version": "1.1.0",
+        "description": "Từ khoá dùng chung W1 và W7 để nhận câu dẫn danh sách cột trong mô tả Jira. Mẫu khớp trên chữ đã bỏ dấu; câu dẫn cần cả một keyword và một marker. #3259: kind column-rule-word — từ điều kiện trong ghi chú một cột («Tên: chỉ lấy …») ⇒ rule lấy data viết theo cột (ams_ticket_required_check@1.7.0 source column_rule).",
         "columns": [
           {
             "name": "kind",
@@ -898,6 +899,10 @@
           {
             "kind": "template-lead-marker",
             "pattern": "\\b(?:nhu sau|gom)\\b"
+          },
+          {
+            "kind": "column-rule-word",
+            "pattern": "\\b(?:chi lay|chi gom|lay theo|loc|theo|bat dau bang|ket thuc bang|tu\\b.{1,40}\\bden|lon hon|nho hon|khong lay|loai tru|trang thai)\\b"
           }
         ]
       }
@@ -1737,11 +1742,15 @@
               },
               {
                 "as": "parse_description",
-                "expr": "any([r['field'] == 'export_template' and map_value('source', r, '') == 'template_attachment' and col['initial_present'][i] == 0 for i, r in enumerate(col['rules'])])"
+                "expr": "any([r['field'] == 'export_template' and (map_value('source', r, '') == 'column_template' or (map_value('source', r, '') == 'template_attachment' and col['initial_present'][i] == 0)) for i, r in enumerate(col['rules'])])"
+              },
+              {
+                "as": "template_text",
+                "expr": "cell_text(col['ticket_raw'])"
               },
               {
                 "as": "description_lines",
-                "expr": "[ln[1:] for ln in split_text('|' + text_replace(cell_text(col['description']), '\\n', '\\n|'), '\\n')] if col['parse_description'] else []"
+                "expr": "[ln[1:] for ln in split_text('|' + text_replace(col['template_text'], '\\n', '\\n|'), '\\n')] if col['parse_description'] else []"
               },
               {
                 "as": "description_heads",
@@ -1785,7 +1794,7 @@
               },
               {
                 "as": "row_present",
-                "expr": "[(1 if col['values'][r['field']] else 0) if col['patterns'][i] else (1 if r['field'] == 'export_template' and map_value('source', r, '') == 'template_attachment' and len(col['description_columns']) >= 2 else col['initial_present'][i]) for i, r in enumerate(col['rules'])]"
+                "expr": "[(1 if col['values'][r['field']] else 0) if col['patterns'][i] else (1 if r['field'] == 'export_template' and map_value('source', r, '') in ['template_attachment', 'column_template'] and len(col['description_columns']) >= 2 else col['initial_present'][i]) for i, r in enumerate(col['rules'])]"
               },
               {
                 "as": "any_of_group",
@@ -1815,7 +1824,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.159.1",
+      "version": "1.160.0",
       "status": "published"
     },
     "wf_ams_w1_02": {

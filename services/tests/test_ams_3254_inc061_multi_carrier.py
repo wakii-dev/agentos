@@ -207,7 +207,7 @@ def test_image_carrier_all_wired_into_required_check():
 
 def test_image_threshold_untouched():
     """#3254 KHÔNG đụng ngưỡng số ảnh (skill dùng chung W1/W2/W5/W6)."""
-    assert _steps(_pack())["s03r_required"]["skill_ref"]["version"] == "1.6.0"
+    assert _steps(_pack())["s03r_required"]["skill_ref"]["version"] == "1.7.0"  # #3259: = 1.6.0 for image rows
     img = next(r for r in _rows(_pack()) if r["field"] == "image")
     assert img["pattern"] == "" and img["source"] == ""
 
@@ -215,5 +215,5 @@ def test_image_threshold_untouched():
 def test_versions_pinned():
     d = _pack()
     auth = json.loads(AUTH.read_text("utf-8"))
-    assert _wf(d)["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.159.1"
-    assert _table(d)["version"] == "1.58.0"
+    assert _wf(d)["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.160.0"
+    assert _table(d)["version"] == "1.59.0"

@@ -61,7 +61,7 @@ def _tbl(name: str) -> dict:
 
 def test_versions_pins_and_tables_are_valid():
     auth = json.loads(AUTHORING.read_text("utf-8"))
-    assert _wf(_pack())["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.159.1"  # TADS-68600 INC-06.1 OCR image-type; #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert _wf(_pack())["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.160.0"  # TADS-68600 INC-06.1 OCR image-type; #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
     assert [_tbl(n)["version"] for n in ("ams_use_case_keywords", "ams_required_fields",
                                          "ams_use_case_fields")] == ["1.51.1", "1.55.0", "1.60.1"]  # #2724  # INC-12.4 Nháp 12: fields 1.36.0; #2579: fields 1.34.0 (INC-12.2)
     for name in ("ams_use_case_keywords", "ams_required_fields", "ams_use_case_fields"):
@@ -150,8 +150,9 @@ def test_each_use_case_requires_exactly_the_four_items():
     for uc in UCS:
         own = [r for r in rows if r["use_case"] == uc]
         assert [r["field"] for r in own] == FIELDS, uc
-        assert [r["source"] for r in own] == ["text", "text", "text", "template_attachment"]
-        assert all(r["tier"] == "" and r["ask"] == f"thiếu {r['label']}" for r in own)
+        # #3259: rule per column + template typed or a file (never an image)
+        assert [r["source"] for r in own] == ["text", "text", "column_rule", "column_template"]
+        assert all(r["tier"] == "" and r["ask"].startswith("thiếu ") for r in own)
         # #2936: only the period carries a pattern (a date / month / quarter / year, or the
         # «thời gian cần xuất: <value>» line); purpose, rule and template stay presence-only.
         assert {r["field"]: bool(r["pattern"]) for r in own} == {
@@ -181,14 +182,14 @@ def _required(use_case: str, provided: dict, attachments: list) -> dict:
 @pytest.mark.parametrize("use_case", list(UCS))
 def test_missing_rule_and_template_are_both_listed_once(use_case):
     got = _required(use_case, {"export_purpose": "đối soát", "export_period": "2026-10"}, [])
-    assert (got["complete"], list(got["missing_list"])) == (0, ["rule lấy data",
-                                                                "template file hoặc ảnh"])
+    assert (got["complete"], list(got["missing_list"])) == (0, [  # #3259 labels
+        "rule lấy data", "template (danh sách cột hoặc file mẫu)"])
     full = _required(use_case, {"export_purpose": "đối soát", "export_period": "2026-10",
                                 "export_rule": "đơn đã huỷ"}, [XLSX])
     assert (full["complete"], list(full["missing_list"])) == (1, [])
     image = _required(use_case, {"export_purpose": "a", "export_period": "b", "export_rule": "c"},
                       [{"filename": "mau.png", "mime_type": "image/png"}])
-    assert image["complete"] == 1  # a template may be an image (R-3 ④)
+    assert image["complete"] == 0  # #3259 R-2 (owner OQ-1): an image is no template any more
 
 
 # ── R-18 Monitor by the W1 convention ───────────────────────────────────────────
@@ -271,9 +272,11 @@ def _cases() -> list[dict]:
               expect={"outputs.s07a_project_key.rows_derived.0.use_case": "SR-06.1",
                       "run.status": "degraded", "outputs.s03_evaluator.verdict.blocked": 1,
                       "outputs.s03r_required.rows_derived.0.missing_text":
-                          "rule lấy data, template file hoặc ảnh",
+                          "rule lấy data, template (danh sách cột hoặc file mẫu)",  # #3259
                       "outputs.s03b_ask_reasons.rows_derived.0.ask_text":
-                          "thiếu rule lấy data; thiếu template file hoặc ảnh",
+                          "thiếu rule lấy data (ghi theo từng cột, vd «Mã sản phẩm: chỉ lấy sku "
+                          "bán trong chương trình»); thiếu template (liệt kê các cột cần xuất "
+                          "trong ticket, hoặc đính kèm file mẫu)",
                       "steps.s07c_action.status": "skipped",
                       # #2993 R-13 (issue #2993 itself): the ask-back branch also hands W1-02
                       # Assignee = Monitor when the AMS Monitor is not the Assignee (was skipped)

@@ -90,7 +90,7 @@ def _derive(step: dict, vars_: dict) -> dict:
         "ams_data_export_template_words": tables["ams_data_export_template_words"],
     })
     row = _resolve_value(inputs["rows"][0], vars_)
-    if step.get("id") == "s03r_required":  # #2613: the skill version the step PINS
+    if step.get("id") in ("s03r_required", "s03x_export_check"):  # #2613: the PINNED version
         from services.runtime.skills.contract_trial import bind_usage
         from services.runtime.specs.interpreter import Interpreter
 
@@ -152,6 +152,10 @@ def _run(lib, use_case: str, *, extracted: dict | None = None, text: str = "",
     vars_["s03i_req_image_source"] = {"rows_derived": [_derive(steps["s03i_req_image_source"], vars_)]}
     vars_["s03i_req_image_ocr"] = {"items": []}
     vars_["s03i_req_classify"] = {"rows_derived": [_derive(steps["s03i_req_classify"], vars_)]}
+    # #3259: the export pre-check + verdict feed provided.export_rule / export_template (no model)
+    vars_["s03x_export_check"] = {"rows_derived": [_derive(steps["s03x_export_check"], vars_)]}
+    vars_["s03x_export_model"] = {"skipped": True}
+    vars_["s03x_export_verdict"] = {"rows_derived": [_derive(steps["s03x_export_verdict"], vars_)]}
     vars_["s03r_required"] = {"rows_derived": [_derive(steps["s03r_required"], vars_)]}
     vars_["s03r_required_values"] = {"rows_derived": [_derive(steps["s03r_required_values"], vars_)]}
     vars_["s03_evaluator"] = {"verdict": _verdict(lib, vars_)}
@@ -182,7 +186,9 @@ OLD_RULES = [
     *[(uc, f, r) for uc in ("SR-06.1", "SR-07.1", "SR-08.1") for f, r in (
         ("export_purpose", "thiếu mục đích xuất dữ liệu"),
         ("export_period", "thiếu thời gian cần xuất"),
-        ("export_rule", "thiếu rule lấy data"))],
+        # #3259: the rule ask carries an example of writing it per column
+        ("export_rule", "thiếu rule lấy data (ghi theo từng cột, vd «Mã sản phẩm: chỉ lấy sku bán trong "
+                        "chương trình»)"))],
     # #2757 (a02764599, sheet v02): the four old SR-09.1 rows are gone, replaced by five text rows
     # (system · inside_code · email · job_title · purpose) pinned in test_ams_2757_sr091_w1.py
 ]
@@ -358,7 +364,7 @@ def test_the_evaluator_has_no_per_use_case_presence_rule_and_one_table_source():
     assert TABLE in _w1_tables() and TABLE not in {t["name"] for t in _load(W2)["tables"]}
     assert "s03r_required_values" in steps["s03_evaluator"]["depends_on"]
     assert steps["s03r_required_values"]["depends_on"] == ["s03r_required"]
-    assert _wf()["version"] == "1.159.1"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641); #2579: W1-01 1.91.0 (INC-12.2 route 1.18.0, fields 1.34.0); #2536: W1-01 1.87.0 (INC-24.1 route 1.17.0, keywords 1.28.0, fields 1.32.0, ams_required_fields 1.5.0, allowed target); #2321: W1-01 1.82.0 (INC-02.1 published: five FADS keyword rows, keywords 1.25.0, allowed target); 2559: W1-01 1.81.0 (route readiness); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414: W1-01 1.57.2; #2375: W1-01 1.57.0; #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: 1.50.0 (s06_chat_confirm)
+    assert _wf()["version"] == "1.160.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641); #2579: W1-01 1.91.0 (INC-12.2 route 1.18.0, fields 1.34.0); #2536: W1-01 1.87.0 (INC-24.1 route 1.17.0, keywords 1.28.0, fields 1.32.0, ams_required_fields 1.5.0, allowed target); #2321: W1-01 1.82.0 (INC-02.1 published: five FADS keyword rows, keywords 1.25.0, allowed target); 2559: W1-01 1.81.0 (route readiness); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414: W1-01 1.57.2; #2375: W1-01 1.57.0; #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: 1.50.0 (s06_chat_confirm)
     table = next(t for t in _load(W1)["tables"] if t["name"] == TABLE)
     assert table["version"] == "1.37.0" and "ask" in [c["name"] for c in table["columns"]]  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user
 
