@@ -178,6 +178,9 @@ _REST = [("Dung lượng ổ cứng", "512 GB", "no"), ("Màn hình", "14 inch",
 CLAIMS_022: dict[str, dict | None] = {
     "đọc lời báo lỗi": None,  # first: it wins over the claim words of the same ticket
     "Dung lượng RAM bị trống": _claim("Dung lượng RAM", "Dung lượng RAM bị trống"),
+    # #3254, the REAL answer of the claim model (CI run_72804d1071f44aa4, FADS-54049): it CUTS the label to «lượng Ram»
+    # (the word «Dung» is lost) while the quote keeps the sentence verbatim
+    "Mục Dung lượng Ram bị trống": _claim("lượng Ram", "Mục Dung lượng Ram bị trống"),
     "Dung lượng RAM hiển thị 8GB": _claim("Dung lượng RAM", "Dung lượng RAM hiển thị 8GB", "8GB", "shows"),
 }
 IMAGES_WEB: dict[str, dict] = {
