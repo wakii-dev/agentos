@@ -76,6 +76,7 @@ from .chat_turn_redaction import TurnRedaction
 from .gateway import capture_spec_policy
 from .guard import SURFACE_KB_CHAT, check_input
 from .guard.prompt import format_guard_context
+from .guard.shadow import shadow_check
 from .injection_defense import sanitize_input
 from .kb_answer_frames import (
     REASON_ASK_BACK_LIMIT,
@@ -177,6 +178,7 @@ def _guard_input(turn: KbTurn) -> dict[str, Any] | None:
         turn.clean_question, conn=turn.conn, surface=SURFACE_KB_CHAT,
         tenant_id=turn.tenant_id, turn_id=turn.turn_id,
         context=context)
+    shadow_check(f"{turn.turn_id}:input", "input", turn.clean_question, context, verdict)
     if verdict.action == "allow":
         return None
     reply = (kb_persona.GUARD_BUSY_REPLY if verdict.source == "error"
