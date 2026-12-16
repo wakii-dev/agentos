@@ -226,6 +226,7 @@ def test_3256_the_image_reads_the_status_like_the_rsa_screen():
     k = "outputs.s02h_check.rows_derived.0.status_plain"
     assert _d("r_partial_return_status_verbatim_and_no_history")[k] == "Trả hàng một phần"
     assert _d("v_evidence_names_and_order_lines")[k] == "Hoàn tất"
+    assert _d("e2_code_not_on_cancelled_order")[k] == "Đơn hủy"  # #3294: RSA status filter wording
     r = _d("r_partial_return_status_verbatim_and_no_history")
     assert "trạng thái PartialReturn;" in r[NOTE]
 
