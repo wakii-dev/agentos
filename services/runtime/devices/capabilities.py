@@ -35,6 +35,9 @@ CAPABILITY_REPLAY_WEB = "replay_web"
 CAPABILITY_RECORD_WEB = "record_web"
 CAPABILITY_FILE_READ = "file.read"
 CAPABILITY_FILE_WRITE = "file.write"
+#: Send a file of a granted folder to a host the signed pack names (ADR-0113). Its own
+#: word: being allowed to READ a folder never meant its content may leave the company.
+CAPABILITY_FILE_UPLOAD = "file.upload"
 CAPABILITY_SCREEN = "screen"
 CAPABILITY_DESKTOP_ACTION = "desktop_action"
 
@@ -43,6 +46,7 @@ CAPABILITY_VALUES: tuple[str, ...] = (
     CAPABILITY_RECORD_WEB,
     CAPABILITY_FILE_READ,
     CAPABILITY_FILE_WRITE,
+    CAPABILITY_FILE_UPLOAD,
     CAPABILITY_SCREEN,
     CAPABILITY_DESKTOP_ACTION,
 )
@@ -78,6 +82,11 @@ _KIND_TO_CAPABILITY: dict[str, str] = {
     "replay_test": CAPABILITY_REPLAY_WEB,
     "session_probe": CAPABILITY_REPLAY_WEB,
     "open_login": CAPABILITY_REPLAY_WEB,
+    # Spec cowork-folder-transfer: names and sizes need no more than reading; moving a
+    # sent file inside the same folder is a write; sending it out is its own grant.
+    "file_list": CAPABILITY_FILE_READ,
+    "file_upload": CAPABILITY_FILE_UPLOAD,
+    "file_move": CAPABILITY_FILE_WRITE,
 }
 
 
@@ -147,6 +156,7 @@ def permits(granted: object, kind: str) -> bool:
 __all__ = [
     "CAPABILITY_DESKTOP_ACTION",
     "CAPABILITY_FILE_READ",
+    "CAPABILITY_FILE_UPLOAD",
     "CAPABILITY_FILE_WRITE",
     "CAPABILITY_RECORD_WEB",
     "CAPABILITY_REPLAY_WEB",

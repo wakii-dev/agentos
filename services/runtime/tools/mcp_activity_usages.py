@@ -18,6 +18,10 @@ ACTIVITY_MCP_SERVERS: dict[str, tuple[str, ...]] = {
     "mail_track_replies": ("mail-replies",),
 }
 
+#: The activity that calls the server its own inputs name (``mcp_gate.FOLDER_TRANSFER_ACTIVITY``,
+#: pinned by a test; a literal here so this module imports nothing).
+SERVER_FROM_INPUTS = "folder_transfer"
+
 
 def activity_usages(step: object) -> list[dict]:
     """One usage per server the step's activity calls (``usage_id`` = the step id);
@@ -25,8 +29,11 @@ def activity_usages(step: object) -> list[dict]:
     if not isinstance(step, dict):
         return []
     servers = ACTIVITY_MCP_SERVERS.get(str(step.get("activity") or ""), ())
+    if step.get("activity") == SERVER_FROM_INPUTS:
+        inputs = step.get("inputs") if isinstance(step.get("inputs"), dict) else {}
+        servers = (str(inputs["server"]),) if inputs.get("server") else ()
     return [{"usage_id": str(step.get("id")), "server_key": s, "skill_id": None}
             for s in servers]
 
 
-__all__ = ["ACTIVITY_MCP_SERVERS", "activity_usages"]
+__all__ = ["ACTIVITY_MCP_SERVERS", "SERVER_FROM_INPUTS", "activity_usages"]

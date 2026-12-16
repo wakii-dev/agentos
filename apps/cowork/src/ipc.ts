@@ -139,6 +139,7 @@ export const IPC_COMMANDS = [
   "device_jobs_waiting",
   "device_job_retry",
   "device_job_continue",
+  "device_job_pick_folder",
   "device_queue",
   "record_start",
   "record_stop",

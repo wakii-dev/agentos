@@ -105,6 +105,7 @@ const MSG = defineMessages({
   capRecordWeb: { id: "work.devices-api.cap.record-web", defaultMessage: "Ghi thao tác web", description: "Quyền máy record_web" },
   capFileRead: { id: "work.devices-api.cap.file-read", defaultMessage: "Đọc tệp trong thư mục được cấp", description: "Quyền máy file.read" },
   capFileWrite: { id: "work.devices-api.cap.file-write", defaultMessage: "Ghi tệp trong thư mục được cấp", description: "Quyền máy file.write" },
+  capFileUpload: { id: "work.devices-api.cap.file-upload", defaultMessage: "Gửi tệp đã duyệt tới hệ thống công ty", description: "Quyền máy file.upload" },
   capScreen: { id: "work.devices-api.cap.screen", defaultMessage: "Chụp màn hình", description: "Quyền máy screen" },
   capDesktop: { id: "work.devices-api.cap.desktop-action", defaultMessage: "Điều khiển chuột/bàn phím", description: "Quyền máy desktop_action" },
   grantRead: { id: "work.devices-api.grant.read", defaultMessage: "Chỉ đọc", description: "Chế độ thư mục được cấp: chỉ đọc" },
@@ -125,6 +126,7 @@ export const CAPABILITY_LABELS: Record<string, MessageDescriptor> = {
   record_web: MSG.capRecordWeb,
   "file.read": MSG.capFileRead,
   "file.write": MSG.capFileWrite,
+  "file.upload": MSG.capFileUpload,
   screen: MSG.capScreen,
   desktop_action: MSG.capDesktop,
 };

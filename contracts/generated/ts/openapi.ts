@@ -1057,6 +1057,32 @@ export interface paths {
         patch: operations["update_device"];
         trace?: never;
     };
+    "/devices/{device_id}/client": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: components["parameters"]["DeviceId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say what the installed Cowork build understands.
+         * @description Requires `devices.link`, owner only. The host calls it after it attaches
+         *     (spec cowork-folder-transfer R-10). New job kinds and new policy pack
+         *     members are sent only to a machine that announced the feature; a machine
+         *     that never did keeps the pack it has always received. A feature this
+         *     server does not know is ignored. A change re-signs the machine's pack.
+         */
+        post: operations["announce_device_client"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/devices/{device_id}/grants": {
         parameters: {
             query?: never;
@@ -1109,6 +1135,38 @@ export interface paths {
          *     alone is not enough to impersonate the device.
          */
         post: operations["enroll_device"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/jobs/{job_id}/folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a step that was waiting for its owner to choose a folder.
+         * @description Requires `devices.link` (spec cowork-folder-transfer R-1). Called by the
+         *     Cowork host right after the person chose a folder in the operating
+         *     system's own dialog. The folder is added to the machine's `read_write`
+         *     grants (the ones it holds stay), `file.read`, `file.write` and
+         *     `file.upload` are approved, the pack is re-signed, and the `file_list`
+         *     job is queued for exactly that machine.
+         *
+         *     Strictly self-scoped: a job or a machine that is not the caller's is a
+         *     `404`, for IT too. A job that is not waiting for a folder, a machine
+         *     whose Cowork is too old, or a machine already holding 20 folders is a
+         *     `409`.
+         */
+        post: operations["attach_device_job_folder"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1546,6 +1604,35 @@ export interface paths {
          */
         get: operations["get_device_test_replay_screenshot"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/upload-hosts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The hosts this tenant's machines may send files to.
+         * @description Requires `devices.manage` (spec cowork-folder-transfer D-5, ADR-0113).
+         */
+        get: operations["read_device_upload_hosts"];
+        /**
+         * Replace the hosts this tenant's machines may send files to.
+         * @description Requires `devices.manage`. The body is the whole list; an empty one stops
+         *     every upload. A `file_upload` job sends to a host of this list without
+         *     asking per file, because the step already has a human approval upstream.
+         *     Exact DNS names with an optional port: no scheme, path, wildcard or IP
+         *     address (`400`). Re-signs the pack of every machine that supports folder
+         *     transfer and writes `device.upload_hosts.updated`.
+         */
+        put: operations["replace_device_upload_hosts"];
         post?: never;
         delete?: never;
         options?: never;
@@ -8276,6 +8363,15 @@ export interface components {
          *     job of the task that creates that registry.
          */
         DeviceCapability: string;
+        DeviceClientAck: {
+            changed: boolean;
+            device_id: string;
+            features: string[];
+        };
+        DeviceClientAnnounce: {
+            /** @description Known today - `folder_transfer`. */
+            features: string[];
+        };
         DeviceEnrollRequest: {
             os_info?: components["schemas"]["DeviceOsInfo"];
             pairing_token: string;
@@ -8360,6 +8456,11 @@ export interface components {
             reason?: string;
         };
         DeviceId: string;
+        DeviceJobFolder: {
+            device_id: string;
+            /** @description Absolute folder on the machine, as the dialog returned it. */
+            root: string;
+        };
         DeviceOpenLoginAck: {
             job_id: string;
             probe_id: string;
@@ -8688,6 +8789,13 @@ export interface components {
          * @enum {string}
          */
         DeviceTestReplayVerdict: "pending" | "pass" | "fail" | "error";
+        DeviceUploadHosts: {
+            hosts: string[];
+        };
+        DeviceUploadHostsAck: {
+            hosts: string[];
+            machines: number;
+        };
         /**
          * @description Not a `*Page`: this list is capped at 50 and has no cursor, because it is
          *     a personal to-do list rather than a browsable collection.
@@ -15463,12 +15571,15 @@ export type SchemaDepartmentStaff = components['schemas']['DepartmentStaff'];
 export type SchemaDepartmentStaffPerson = components['schemas']['DepartmentStaffPerson'];
 export type SchemaDevice = components['schemas']['Device'];
 export type SchemaDeviceCapability = components['schemas']['DeviceCapability'];
+export type SchemaDeviceClientAck = components['schemas']['DeviceClientAck'];
+export type SchemaDeviceClientAnnounce = components['schemas']['DeviceClientAnnounce'];
 export type SchemaDeviceEnrollRequest = components['schemas']['DeviceEnrollRequest'];
 export type SchemaDeviceEnrollResponse = components['schemas']['DeviceEnrollResponse'];
 export type SchemaDeviceGrant = components['schemas']['DeviceGrant'];
 export type SchemaDeviceGrantsAck = components['schemas']['DeviceGrantsAck'];
 export type SchemaDeviceGrantsReplace = components['schemas']['DeviceGrantsReplace'];
 export type SchemaDeviceId = components['schemas']['DeviceId'];
+export type SchemaDeviceJobFolder = components['schemas']['DeviceJobFolder'];
 export type SchemaDeviceOpenLoginAck = components['schemas']['DeviceOpenLoginAck'];
 export type SchemaDeviceOsInfo = components['schemas']['DeviceOsInfo'];
 export type SchemaDevicePage = components['schemas']['DevicePage'];
@@ -15499,6 +15610,8 @@ export type SchemaDeviceTestReplayDiff = components['schemas']['DeviceTestReplay
 export type SchemaDeviceTestReplayList = components['schemas']['DeviceTestReplayList'];
 export type SchemaDeviceTestReplayStep = components['schemas']['DeviceTestReplayStep'];
 export type SchemaDeviceTestReplayVerdict = components['schemas']['DeviceTestReplayVerdict'];
+export type SchemaDeviceUploadHosts = components['schemas']['DeviceUploadHosts'];
+export type SchemaDeviceUploadHostsAck = components['schemas']['DeviceUploadHostsAck'];
 export type SchemaDeviceWaitingJobs = components['schemas']['DeviceWaitingJobs'];
 export type SchemaDeviceWriteConfirmation = components['schemas']['DeviceWriteConfirmation'];
 export type SchemaDeviceWriteConfirmationDecision = components['schemas']['DeviceWriteConfirmationDecision'];
@@ -17536,6 +17649,37 @@ export interface operations {
             422: components["responses"]["UnprocessableEntity"];
         };
     };
+    announce_device_client: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: components["parameters"]["DeviceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceClientAnnounce"];
+            };
+        };
+        responses: {
+            /** @description The features now on record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceClientAck"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
     replace_device_grants: {
         parameters: {
             query?: never;
@@ -17592,6 +17736,38 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    attach_device_job_folder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceJobFolder"];
+            };
+        };
+        responses: {
+            /** @description The job, back in `queued`, pinned to the machine. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EdgeJobView"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableEntity"];
         };
@@ -18068,6 +18244,56 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    read_device_upload_hosts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The declared hosts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceUploadHosts"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    replace_device_upload_hosts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceUploadHosts"];
+            };
+        };
+        responses: {
+            /** @description The stored list and how many machines were re-signed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceUploadHostsAck"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     list_device_write_confirmations: {

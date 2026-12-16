@@ -13,7 +13,7 @@
  *   each one revocable (`SiteGrantsSection`).
  * * **Ca làm đang chờ anh chị** — a shift stopped on this machine. Each row says
  *   why in words and offers what fixes THAT reason (`waitingAction`): "Tôi đã
- *   đăng nhập" for an OTP, the Portal's Thiết bị page for a missing folder grant,
+ *   đăng nhập" for an OTP, "Chọn thư mục" for a step that needs a folder, the Portal's Thiết bị page for a missing folder grant,
  *   no retry at all for a reason the server would refuse to re-queue. The list
  *   stays after the notification is gone, because the notification is easy to
  *   miss.
@@ -29,6 +29,7 @@ import { Badge, Button, Card, ErrorNote, Spinner } from "@/components/ui";
 import {
   type DeviceNotice,
   type DeviceStatus,
+  deviceJobPickFolder,
   deviceJobRetry,
   deviceJobsWaiting,
   deviceLink,
@@ -44,6 +45,7 @@ import {
   describeDevice,
   describeDeviceDetail,
   describeLastError,
+  describePickError,
   describeWaiting,
   readWaitingJobs,
   waitingAction,
@@ -54,6 +56,9 @@ import { QueueCard } from "./QueueCard";
 import { RecordCard } from "./RecordCard";
 import { SiteGrantsSection } from "./SiteGrantsSection";
 import { useRecording } from "./useRecording";
+
+/** A step waiting for a folder never reaches this machine, so no notice announces it. */
+const WAITING_REFRESH_MS = 15_000;
 
 /**
  * `request` is a teach step's recording request (R-4), held by the app so it
@@ -76,17 +81,19 @@ export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenR
   const refreshWaiting = useCallback(() => {
     void deviceJobsWaiting()
       .then((payload) => setWaiting(readWaitingJobs(payload)))
-      .catch(() => setWaiting([]));
+      .catch(() => {});  // asked again shortly; the rows already shown stay
   }, []);
 
   useEffect(() => {
     void deviceStatus().then(setStatus).catch((e: unknown) => setError(String(e)));
     refreshWaiting();
+    const timer = window.setInterval(refreshWaiting, WAITING_REFRESH_MS);
     const unlisten = [onDeviceEvent(setStatus), onDeviceNotice((next) => {
       setNotice(next);
       refreshWaiting();
     })];
     return () => {
+      window.clearInterval(timer);
       // Each listener is detached on unmount; a second mount would otherwise
       // double every status update.
       for (const pending of unlisten) {
@@ -100,19 +107,22 @@ export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenR
     setError("");
     void work
       .then(() => done?.())
-      .catch((e: unknown) => setError(String(e)))
+      .catch((e: unknown) => setError(describePickError(e)))
       .finally(() => setBusy(false));
   };
 
   const link = () => run(deviceLink().then(setStatus));
   const unlink = () => run(deviceUnlink().then(setStatus));
 
-  const resume = (jobId: string) =>
-    run(deviceJobRetry(jobId), () => {
-      setNotice((current) => (current?.job_id === jobId ? null : current));
-      setWaiting((current) => current.filter((job) => job.job_id !== jobId));
-      setNote("Đã báo hệ thống chạy tiếp ca làm.");
-    });
+  const resumed = (jobId: string) => {
+    setNotice((current) => (current?.job_id === jobId ? null : current));
+    setWaiting((current) => current.filter((job) => job.job_id !== jobId));
+    setNote("Đã báo hệ thống chạy tiếp ca làm.");
+  };
+  const resume = (jobId: string) => run(deviceJobRetry(jobId), () => resumed(jobId));
+  /** The dialog closed without a folder leaves the shift waiting, as it was. */
+  const pickFolder = (jobId: string) =>
+    run(deviceJobPickFolder(jobId).then((chosen) => { if (chosen) resumed(jobId); }));
 
   /** The buttons of one waiting row (or of the notice when no row is listed yet). */
   const actions = (jobId: string, action: WaitingAction, testid: string) => (
@@ -121,6 +131,11 @@ export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenR
         <Button variant="ghost" className="px-3 py-1 text-xs" data-testid={`${testid}-portal`}
           onClick={() => void portalOpen(action.portal?.path ?? "/").catch((e: unknown) => setError(String(e)))}>
           {action.portal.label}
+        </Button>
+      )}
+      {action.pickFolder && (
+        <Button className="px-3 py-1 text-xs" data-testid={`${testid}-folder`} disabled={busy} onClick={() => pickFolder(jobId)}>
+          {action.pickFolder}
         </Button>
       )}
       {action.resume && (

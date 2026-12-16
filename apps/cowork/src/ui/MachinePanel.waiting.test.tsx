@@ -25,6 +25,7 @@ const ipc = vi.hoisted(() => ({
   deviceStatus: vi.fn(),
   deviceJobsWaiting: vi.fn(),
   deviceJobRetry: vi.fn(),
+  deviceJobPickFolder: vi.fn(),
   // The "Việc trên máy này" card (QueueCard) reads the host's queue on mount.
   deviceQueue: vi.fn(() => Promise.resolve({ items: [] })),
   deviceJobContinue: vi.fn(),
@@ -73,6 +74,31 @@ describe("Máy này · ca làm đang chờ", () => {
     await waitFor(() => expect(screen.queryByTestId("waiting-ej_g")).toBeNull());
   });
 
+  it("asks for a folder, says what it will be used for, and waits on when none is chosen", async () => {
+    ipc.deviceStatus.mockResolvedValue(LINKED);
+    ipc.deviceJobsWaiting.mockResolvedValue({
+      items: [{ job_id: "ej_f", kind: "file_list", degrade_reason: "folder_needed", step_id: "liet_ke__device" }],
+    });
+    ipc.deviceJobPickFolder.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    render(<MachinePanel />);
+
+    await waitFor(() => expect(screen.getByTestId("waiting-ej_f")).toBeTruthy());
+    expect(screen.getByTestId("waiting-ej_f").textContent).toContain("Cần anh chị chọn thư mục trên máy này");
+    const hint = screen.getByTestId("waiting-hint-ej_f").textContent ?? "";
+    for (const said of ["đọc tên", "gửi tệp", "chuyển tệp đã gửi", "không xoá"]) expect(hint).toContain(said);
+    // A plain retry is refused by the server for this kind (409).
+    expect(screen.queryByTestId("waiting-retry-ej_f")).toBeNull();
+
+    const button = () => screen.getByTestId<HTMLButtonElement>("waiting-retry-ej_f-folder");
+    fireEvent.click(button());
+    await waitFor(() => expect(button().disabled).toBe(false));
+    expect(screen.queryByTestId("waiting-ej_f")).not.toBeNull();
+
+    fireEvent.click(button());
+    await waitFor(() => expect(screen.queryByTestId("waiting-ej_f")).toBeNull());
+    expect(ipc.deviceJobPickFolder).toHaveBeenLastCalledWith("ej_f");
+  });
+
   it("offers no retry for a reason the server will not re-queue", async () => {
     ipc.deviceStatus.mockResolvedValue(LINKED);
     ipc.deviceJobsWaiting.mockResolvedValue({ items: [{ job_id: "ej_x", degrade_reason: "extension_missing" }] });
@@ -92,5 +118,36 @@ describe("Máy này · ca làm đang chờ", () => {
     expect(screen.getByTestId("device-last-error").textContent).toBe(
       "Lần kết nối gần nhất lỗi: Chính sách của máy không hợp lệ. Cowork sẽ tự lấy lại khi kết nối. (mã: policy_invalid:rollback)",
     );
+  });
+
+  it("offers another folder when this one cannot be read, and says a refusal in words", async () => {
+    ipc.deviceStatus.mockResolvedValue(LINKED);
+    ipc.deviceJobsWaiting.mockResolvedValue({
+      items: [{ job_id: "ej_n", kind: "file_list", degrade_reason: "too_many_files", step_id: "liet_ke" }],
+    });
+    ipc.deviceJobPickFolder.mockRejectedValue("invalid request: folder_name_unreadable");
+    render(<MachinePanel />);
+
+    await waitFor(() => expect(screen.getByTestId("waiting-ej_n").textContent).toContain("5.000"));
+    expect(screen.getByTestId("waiting-hint-ej_n").textContent).toContain("bật quyền đọc, ghi và gửi tệp");
+    fireEvent.click(screen.getByTestId("waiting-retry-ej_n-folder"));
+    await waitFor(() => expect(screen.getByText(/Đổi tên thư mục rồi chọn lại/)).toBeTruthy());
+  });
+
+  it("finds a step that starts waiting while the tab is open", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      ipc.deviceStatus.mockResolvedValue(LINKED);
+      ipc.deviceJobsWaiting.mockResolvedValue({ items: [] });
+      render(<MachinePanel />);
+      await waitFor(() => expect(screen.getByTestId("machine-panel")).toBeTruthy());
+      ipc.deviceJobsWaiting.mockResolvedValue({
+        items: [{ job_id: "ej_l", kind: "file_list", degrade_reason: "folder_needed", step_id: "liet_ke" }],
+      });
+      await vi.advanceTimersByTimeAsync(15_000);
+      await waitFor(() => expect(screen.getByTestId("waiting-ej_l")).toBeTruthy());
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

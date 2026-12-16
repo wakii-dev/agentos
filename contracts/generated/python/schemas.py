@@ -845,11 +845,94 @@ class EdgeFrameVersion(IntEnum):
     integer_1 = 1
 
 
+class EdgeJobDoneDir(RootModel[str]):
+    root: Annotated[
+        str,
+        Field(
+            max_length=80,
+            min_length=1,
+            pattern='^[^/\\\\:*?"<>|\\u0000-\\u001f]+$',
+            title='EdgeJobDoneDir',
+        ),
+    ]
+    """
+    Name of the subfolder, directly inside the granted folder, that holds files already sent. One path segment; the host refuses `.` and `..`.
+    """
+
+
 class EdgeJobDownloadDir(RootModel[str]):
     root: Annotated[str, Field(max_length=1024, min_length=1, title='EdgeJobDownloadDir')]
     """
     `payload.download_dir` (TD-1135, B 2026-10-23) — the folder a downloaded file is moved into on the machine: the `root` of a `read_write` PolicyPackGrant in the pack in force for the machine the job is pinned to (`job.device_id`), verbatim — the absolute device path the person picked (`routes_device_grants.py`). Set by the server (`services/runtime/devices/replay_payload.py::download_target`) on every `replay_web` / `replay_test` job whose recording has a `download` step, and on no other; with no `read_write` grant on any eligible machine the server refuses with `download_grant_missing` and queues nothing. The host puts it in the job's write set before the browser is told anything and moves the file from the person's download folder into it through the WRITE grant check (`browser_job.rs::upload_download`; missing ⇒ `payload:download_dir_missing`). Never forwarded to the browser extension. Kept out of `payload.required` for the same reason as EdgeJobLevel.
     """
+
+
+HeadersAdditionalProperty = TypeAliasType(
+    "HeadersAdditionalProperty", Annotated[str, Field(max_length=1024)]
+)
+
+
+class EdgeJobExternalUpload(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    url: Annotated[str, Field(max_length=8192, pattern='^https://')]
+    headers: Annotated[dict[str, HeadersAdditionalProperty] | None, Field(max_length=20)] = None
+    """
+    Headers the link was signed with. The host accepts `content-type`, `content-md5` and names starting `x-amz-` or `x-goog-` only; any other name refuses the job.
+    """
+
+
+class EdgeJobFileEntry(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: Annotated[str, Field(max_length=255, min_length=1)]
+    """
+    File name exactly as the disk stores it. It is the key later `file_upload` / `file_move` jobs send back; a reader that matches text normalises it to NFC first.
+    """
+    bytes: Annotated[int, Field(ge=0)]
+    modified_at: Annotated[int, Field(ge=0)]
+    """
+    Modification time, milliseconds since the Unix epoch.
+    """
+
+
+class EdgeJobFileList(BaseModel):
+    """
+    Payload members of a `file_list` job (spec cowork-folder-transfer R-1). Kept out of `payload.required` for the same reason as EdgeJobLevel. The host lists the granted folder itself, not its subfolders, and uploads an EdgeJobFileListing to `upload_url`.
+    """
+
+    grant_id: Annotated[str, Field(max_length=64, min_length=1)]
+    """
+    `grant_id` of a `read_write` PolicyPackGrant in force on this machine. The server never sends a path.
+    """
+    done_dir: EdgeJobDoneDir
+    policy_version: Annotated[int | None, Field(ge=1)] = None
+    """
+    Version of the pack that first carries this folder. A host still holding an older pack waits for it for a short time instead of refusing with `grant_miss`.
+    """
+
+
+class EdgeJobFileListing(BaseModel):
+    """
+    The JSON document a `file_list` job reports through `result_ref`. `count` is the official number of files and always equals `files.length`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    grant_id: Annotated[str, Field(min_length=1)]
+    count: Annotated[int, Field(ge=0)]
+    skipped_hidden: Annotated[int, Field(ge=0)]
+    """
+    Hidden and operating-system files left out of `files` (for example `.DS_Store`, `Thumbs.db`).
+    """
+    skipped_dirs: Annotated[int, Field(ge=0)]
+    """
+    Subfolders left out, the done subfolder included.
+    """
+    files: Annotated[list[EdgeJobFileEntry], Field(max_length=5000)]
 
 
 class Field2(BaseModel):
@@ -890,7 +973,7 @@ class EdgeJobId(RootModel[str]):
 
 class EdgeJobKind(StrEnum):
     """
-    What the machine is asked to do. There is deliberately NO `op` kind: no interpreter is installed on a user machine, so deterministic operations run on the cluster and the machine only does the things that need to be there — the browser, the filesystem and the desktop (decisions 2026-10-14 §3). Adding `op` back would require reversing that decision in an ADR. Note this is a different vocabulary from a device *capability* (`file.read`, `screen`, …), which the user approves on their own machine. Spec teach-recorded-workflow-e2e adds three browser kinds that belong to no shift: `replay_test` — replay one recording with sample values to check it (R-6); read-only by construction: the host stops before any submit point and never sends. `session_probe` — open an origin in the given profile, detect a sign-in page, close the tab if signed in, report `ok` or `login_required` (R-13, L0). `open_login` — open the sign-in page of an origin in the given profile for the person to sign in themselves (R-8 / R-20c, L0).
+    What the machine is asked to do. There is deliberately NO `op` kind: no interpreter is installed on a user machine, so deterministic operations run on the cluster and the machine only does the things that need to be there — the browser, the filesystem and the desktop (decisions 2026-10-14 §3). Adding `op` back would require reversing that decision in an ADR. Note this is a different vocabulary from a device *capability* (`file.read`, `screen`, …), which the user approves on their own machine. Spec teach-recorded-workflow-e2e adds three browser kinds that belong to no shift: `replay_test` — replay one recording with sample values to check it (R-6); read-only by construction: the host stops before any submit point and never sends. `session_probe` — open an origin in the given profile, detect a sign-in page, close the tab if signed in, report `ok` or `login_required` (R-13, L0). `open_login` — open the sign-in page of an origin in the given profile for the person to sign in themselves (R-8 / R-20c, L0). Spec cowork-folder-transfer adds three run-bound folder kinds, delivered only to a host that announced the `folder_transfer` feature: `file_list` — names, sizes and modified times of the files directly inside ONE granted folder, content never opened (L1); `file_upload` — read one named file of that folder and PUT it to the presigned link in the payload, whose host must be in PolicyPackAllowlist `upload_hosts` (L2); `file_move` — move one file this machine has proof of uploading into the done subfolder, never overwriting, renaming or deleting (L2).
     """
 
     replay_web = 'replay_web'
@@ -901,6 +984,9 @@ class EdgeJobKind(StrEnum):
     replay_test = 'replay_test'
     session_probe = 'session_probe'
     open_login = 'open_login'
+    file_list = 'file_list'
+    file_upload = 'file_upload'
+    file_move = 'file_move'
 
 
 class EdgeJobLevel(RootModel[int]):
@@ -935,6 +1021,13 @@ class EdgeJobStatus(StrEnum):
     degraded = 'degraded'
     resolved = 'resolved'
     cancelled = 'cancelled'
+
+
+class EdgeJobTransferId(RootModel[str]):
+    root: Annotated[str, Field(pattern='^ft_[0-9a-f]{16,32}$', title='EdgeJobTransferId')]
+    """
+    One file of one folder transfer (`file_transfers.transfer_id`).
+    """
 
 
 class EdgeJobWriteConfirm(BaseModel):
@@ -1031,6 +1124,10 @@ class ReadOrigin(RootModel[str]):
     root: Annotated[str, Field(pattern='^https?://[^/\\s]+$')]
 
 
+class UploadHost(RootModel[str]):
+    root: Annotated[str, Field(pattern='^[a-z0-9.-]+(:[0-9]{1,5})?$')]
+
+
 class PolicyPackAllowlist(BaseModel):
     """
     Where the machine may act. An origin or app outside the lists is denied with `allowlist_miss`. The browser extension holds no permanent host permission: it receives the origins of one job and may attach only to tabs on those origins.
@@ -1050,6 +1147,10 @@ class PolicyPackAllowlist(BaseModel):
     read_origins: list[ReadOrigin] | None = None
     """
     Exact web origins the machine's owner granted for READ jobs only (device_site_grants, spec cowork-sheet-row-enrich H9). For a job whose web effect is not `read` only `origins` counts. Same form as `origins`; never repeats an entry of `origins`; absent means none (the server omits it when empty, so a pack without site grants is unchanged).
+    """
+    upload_hosts: list[UploadHost] | None = None
+    """
+    Exact hosts (`host` or `host:port`, https only) a `file_upload` job may send a file to without asking per file (spec cowork-folder-transfer D-5, ADR-0113). Declared by the tenant's administrator. Absent means none: every upload is denied with `upload_host_miss`. The server sends it only to a machine whose host announced the `folder_transfer` feature, because an older host refuses a pack with an unknown member.
     """
 
 
@@ -2488,8 +2589,8 @@ class Encoding(StrEnum):
     json = 'json'
 
 
-HeadersAdditionalProperty = TypeAliasType(
-    "HeadersAdditionalProperty",
+HeadersAdditionalProperty1 = TypeAliasType(
+    "HeadersAdditionalProperty1",
     Annotated[str, Field(pattern='^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$')],
 )
 
@@ -3786,6 +3887,34 @@ class EdgeFrameRevoke(BaseModel):
     reason: str | None = None
 
 
+class EdgeJobFileMove(BaseModel):
+    """
+    Payload members of a `file_move` job (spec cowork-folder-transfer R-4). The host moves the file only when it holds the sent mark of `transfer_id`; a file of the same name already in `done_dir` leaves both in place and reports `name_taken`.
+    """
+
+    grant_id: Annotated[str, Field(max_length=64, min_length=1)]
+    transfer_id: EdgeJobTransferId
+    name: Annotated[str, Field(max_length=255, min_length=1)]
+    done_dir: EdgeJobDoneDir
+
+
+class EdgeJobFileUpload(BaseModel):
+    """
+    Payload members of a `file_upload` job (spec cowork-folder-transfer R-3). `external_upload.url` is a capability: the server removes it from the stored payload once the job is terminal and neither side ever logs it. The host refuses a link that is not https, whose host is not in `upload_hosts`, or that answers with a redirect. It writes a local sent mark as soon as the destination answers 2xx, so a repeated job for the same `transfer_id` reports success without sending twice.
+    """
+
+    grant_id: Annotated[str, Field(max_length=64, min_length=1)]
+    transfer_id: EdgeJobTransferId
+    name: Annotated[str, Field(max_length=255, min_length=1)]
+    bytes: Annotated[int, Field(ge=0)]
+    """
+    Size in the approved listing. A file whose size or modified time changed since is refused with `file_changed`.
+    """
+    modified_at: Annotated[int, Field(ge=0)]
+    max_bytes: Annotated[int, Field(ge=1, le=10485760)]
+    external_upload: EdgeJobExternalUpload
+
+
 class EdgeJobProfile(BaseModel):
     """
     Browser profile rule (spec teach-recorded-workflow-e2e R-20, B 2026-10-21). `default` = the person's own everyday Chrome profile — used for a machine step that runs once (not inside a map), so a site the person is already signed in to never asks again. `isolated` = a Cowork-managed profile (its own `--user-data-dir`, mode 0700 in the Cowork data area) for ONE row of a map step whose rows are different accounts: never shared between rows, kept across runs (one sign-in per period), deleted when the row or the workflow is deleted. The host refuses an `isolated` job whose profile cannot run the Cowork extension with `profile_unavailable` and never falls back to the default profile.
@@ -4422,7 +4551,7 @@ class VendorProfileOauthRequest(BaseModel):
     """
     params: VendorProfileTemplate | None = None
     headers: Annotated[
-        dict[constr(pattern=r'^[A-Za-z0-9_-]{1,64}$'), HeadersAdditionalProperty] | None,
+        dict[constr(pattern=r'^[A-Za-z0-9_-]{1,64}$'), HeadersAdditionalProperty1] | None,
         Field(max_length=8),
     ] = None
     returns: VendorProfileOauthReturns | None = None

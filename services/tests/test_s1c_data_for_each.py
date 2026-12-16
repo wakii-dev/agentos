@@ -128,7 +128,7 @@ def test_a_cancellation_is_never_an_item_error():
     ({"for_each": {"over": "${s01.issues}", "max_items": 500}}, "max_items"),
     ({"for_each": {"over": "${s01.issues}", "as": "Item"}}, "as must match"),
     ({"for_each": {"over": "${s01.issues}", "on_item_error": "skip"}}, "on_item_error"),
-    ({"for_each": {"over": "${s01.issues}", "batch": 2}}, "unknown key"),
+    ({"for_each": {"over": "${s01.issues}", "parallel": 2}}, "unknown key"),
     ({"type": "approval"}, "runs once, never per item"),
 ])
 def test_static_shape_problems(patch, match):

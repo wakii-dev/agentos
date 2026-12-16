@@ -361,6 +361,8 @@ async fn a_long_job_does_not_stop_heartbeats_or_frame_reading() {
 
 #[path = "channel_tests_redelivery.rs"]
 mod redelivery;
+#[path = "channel_tests_sent_marks.rs"]
+mod sent_marks;
 #[path = "channel_tests_write_confirm.rs"]
 mod write_confirm;
 
@@ -368,10 +370,8 @@ mod write_confirm;
 
 #[tokio::test]
 async fn a_report_the_gateway_never_acked_is_sent_again_on_the_next_connection() {
-    // RED when the entry is dropped as soon as the report is sent (the
-    // behaviour before M4): the core errored or the socket dropped before the
-    // report landed, and the real outcome is gone — the run waits for
-    // `timeout_at`, or worse, gets `host_restarted` for a job that succeeded.
+    // RED when the entry is dropped once the report is sent: it never landed, and the
+    // run waits for `timeout_at`, or gets `host_restarted` for a job that succeeded.
     let host = linked_host();
     let journal = journal("m4");
     let taken = job("ej_4444aaaa4444");

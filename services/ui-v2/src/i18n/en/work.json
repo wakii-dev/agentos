@@ -441,6 +441,7 @@
   "work.cowork.card.title": "Download RAI Cowork",
   "work.devices-api.cap.desktop-action": "Control mouse/keyboard",
   "work.devices-api.cap.file-read": "Read files in granted folders",
+  "work.devices-api.cap.file-upload": "Send approved files to company systems",
   "work.devices-api.cap.file-write": "Write files in granted folders",
   "work.devices-api.cap.record-web": "Record web actions",
   "work.devices-api.cap.replay-web": "Replay web actions",

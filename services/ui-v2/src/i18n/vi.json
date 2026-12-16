@@ -24263,6 +24263,10 @@
     "defaultMessage": "Đọc tệp trong thư mục được cấp",
     "description": "Quyền máy file.read"
   },
+  "work.devices-api.cap.file-upload": {
+    "defaultMessage": "Gửi tệp đã duyệt tới hệ thống công ty",
+    "description": "Quyền máy file.upload"
+  },
   "work.devices-api.cap.file-write": {
     "defaultMessage": "Ghi tệp trong thư mục được cấp",
     "description": "Quyền máy file.write"

@@ -48,7 +48,7 @@ from . import register
 from ..run_faults import hold_write_after_fault, retry_pending
 from ..tools.mcp_args_check import call_is_final  # noqa: F401
 from ._db_uow import activity_audit, activity_connection
-from ._ledger_keys import restore_whole_value_keys
+from ._ledger_keys import ledger_output, restore_whole_value_keys
 
 logger = logging.getLogger("agentos.runtime.activities.mcp_call")
 
@@ -421,7 +421,8 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                                        upstream_code=getattr(exc, "upstream_code", ""),
                                        non_retryable=ext or call_is_final(exc)) from exc
 
-        response_redacted = _redact(dict(outcome.output), tenant_id)
+        response_redacted = ledger_output(inputs, outcome.output) or _redact(
+            dict(outcome.output), tenant_id)
         _finish(store, connection, key=key, status="succeeded",
                 response_redacted=response_redacted, latency_ms=outcome.latency_ms,
                 identity=outcome.identity)

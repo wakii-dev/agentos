@@ -80,16 +80,16 @@ from temporalio.exceptions import ApplicationError
 
 from .. import devices
 from ..devices import artifacts, jobs as jobs_module  # noqa: F401 — `artifacts` patched by tests
-from ..devices import recording_effect, replay_payload, write_approvals
+from ..devices import folder_jobs, recording_effect, replay_payload, write_approvals
 from . import register
 from ._edge_outcome import (
     HOST_HARD_DENIALS, WAIT_AWAITING_DEVICE, WAIT_AWAITING_GRANT, WAIT_AWAITING_LOGIN,
-    EdgeDispatchError, EdgeStepGrantMissing, EdgeStepWaiting, _wait_message, raise_for,
+    EdgeDispatchError, EdgeStepGrantMissing, EdgeStepWaiting, raise_for, waiting,
 )
 from ._db_uow import activity_audit, activity_connection
 from ._heartbeat import heartbeating
 from .edge_dispatch_kinds import (
-    ARTIFACT_KINDS, assert_capability_reachable, job_payload, job_profile, lifecycle,
+    ARTIFACT_KINDS, TRANSFER_ONLY_KINDS, assert_capability_reachable, job_payload, job_profile, lifecycle,
     map_item_progress, on_awaiting_login, on_login_resolved, record_outcome, resolve_run,
 )
 
@@ -120,6 +120,7 @@ DEFAULT_JOB_TIMEOUT_SECONDS = 12 * 3600
 DEFAULT_LEVEL_BY_KIND: dict[str, int] = {
     "file_read": 1, "record_web": 1, "replay_web": 2, "file_write": 2,
     "desktop_action": 3, "replay_test": 2, "session_probe": 0, "open_login": 0,
+    "file_list": 1, "file_upload": 2, "file_move": 2,
 }
 
 #: Re-exported for callers/tests that import them from here.
@@ -209,11 +210,11 @@ async def edge_dispatch(ctx: Any, **inputs: Any) -> dict:
             "Bước chạy trên máy thiếu run_id hoặc step_id.", reason="config")
     run_id, step_id = str(run_id), str(step_id)
     kind = inputs.get("kind")
-    if (not isinstance(kind, str) or kind not in jobs_module.JOB_KIND_VALUES
-            or kind in jobs_module.RUNLESS_KINDS):
+    allowed = [k for k in jobs_module.JOB_KIND_VALUES
+               if k not in jobs_module.RUNLESS_KINDS | TRANSFER_ONLY_KINDS]
+    if not isinstance(kind, str) or kind not in allowed:
         raise EdgeStepGrantMissing(
-            f"`kind` của bước trên máy không hợp lệ: {kind!r}. Chỉ nhận: "
-            f"{[k for k in jobs_module.JOB_KIND_VALUES if k not in jobs_module.RUNLESS_KINDS]}.")
+            f"`kind` của bước trên máy không hợp lệ: {kind!r}. Chỉ nhận: {allowed}.")
     level = job_level(inputs, kind)
     profile = job_profile(inputs, kind)  # R-20; refuses `profile_missing` before queuing
     timeout_s = int(inputs.get("timeout_s") or DEFAULT_JOB_TIMEOUT_SECONDS)
@@ -236,10 +237,15 @@ async def edge_dispatch(ctx: Any, **inputs: Any) -> dict:
             pinned = _replay_material(
                 ctx, store, connection, inputs, payload, tenant_id=tenant_id,
                 user_sub=user_sub, run_id=run_id, step_id=step_id, timeout_s=timeout_s)
-        job = jobs_module.create_or_reuse(
-            store, connection, tenant_id=tenant_id, run_id=run_id,
-            step_id=step_id, kind=kind, payload=payload,
-            user_scope=user_sub, timeout_s=timeout_s, profile=profile, device_id=pinned)
+        if kind == "file_list":  # waits for its folder before any machine sees it
+            job = folder_jobs.create_list_request(
+                store, connection, tenant_id=tenant_id, run_id=run_id, step_id=step_id,
+                payload=payload, user_scope=user_sub, timeout_s=timeout_s)
+        else:
+            job = jobs_module.create_or_reuse(
+                store, connection, tenant_id=tenant_id, run_id=run_id,
+                step_id=step_id, kind=kind, payload=payload, user_scope=user_sub,
+                timeout_s=timeout_s, profile=profile, device_id=pinned)
         online = devices.active_devices_for(
             store, connection, tenant_id=tenant_id, user_sub=user_sub)
         activity_audit(
@@ -287,10 +293,8 @@ async def edge_dispatch(ctx: Any, **inputs: Any) -> dict:
                     map_item_progress(inputs, **where, status="awaiting_login")
                 raise_for(job, end, linked_devices=linked)
                 if time.monotonic() >= deadline:
-                    state = (WAIT_AWAITING_DEVICE if not online
-                             else "awaiting_result")
-                    raise EdgeStepWaiting(
-                        state, _wait_message(state), job_id=job["job_id"])
+                    raise waiting(job, "awaiting_result" if online
+                                  else WAIT_AWAITING_DEVICE)
                 await asyncio.sleep(POLL_INTERVAL_SECONDS)
     except ApplicationError as exc:
         if exc.non_retryable:  # the child is over: named outcome on the map's item

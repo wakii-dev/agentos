@@ -95,7 +95,7 @@ def high_delegation_steps(compiled: dict) -> list[str]:
     ``skill_type``; an MCP call compiled out of its skill (``mcp_call``) is the type its
     op belongs to — a write tool is ``action``, a read ``fetch`` (``ai/mcp_step``); any
     other step is its own ``type`` (``approval``, ``notify`` …)."""
-    from services.runtime.tools.mcp_gate import MCP_ACTIVITY
+    from services.runtime.tools.mcp_gate import FOLDER_TRANSFER_ACTIVITY, MCP_ACTIVITY
     from services.runtime.workers.delegation_hint import requires_human_approval
 
     out = []
@@ -108,6 +108,8 @@ def high_delegation_steps(compiled: dict) -> list[str]:
         elif step.get("activity") == MCP_ACTIVITY:
             write = (step.get("inputs") or {}).get("compiled_effects") == "write"
             kind = "action" if write else "fetch"
+        elif step.get("activity") == FOLDER_TRANSFER_ACTIVITY:
+            kind = "action"  # sends a person's files outside
         else:
             kind = str(step.get("type") or "")
         if requires_human_approval(kind):

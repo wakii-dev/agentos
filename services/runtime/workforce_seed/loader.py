@@ -76,7 +76,7 @@ from pathlib import Path
 from ..activities.handoff_compile import compile_handoff_steps
 from ..ai.mcp_step import compile_mcp_steps
 from ..tools.mcp_catalog_levels import is_destructive
-from ..tools.mcp_gate import MCP_ACTIVITY, assert_mcp_gate
+from ..tools.mcp_gate import MCP_ACTIVITY, MCP_CALL_ACTIVITIES, assert_mcp_gate
 from ..tools.mcp_targets import call_targets
 from . import pack_checks, pack_tables, pack_v2
 from .pack_deploy import current_deploy_params, deploy_view
@@ -176,7 +176,7 @@ def _validate_workflow(pack: dict, workflow: dict, steps: list | None = None,
     except ValueError as exc:
         raise PackValidationError(str(exc)) from exc
     for step in definition["steps"]:
-        if step.get("activity") != MCP_ACTIVITY:
+        if step.get("activity") not in MCP_CALL_ACTIVITIES:
             continue
         for ref in call_targets(step.get("inputs") or {}):  # bound ⇒ each allowed pair
             if ref not in tools:  # fail loud: it would resolve to nothing at run time

@@ -69,6 +69,12 @@ logger = logging.getLogger("agentos.runtime.tools.mcp_gate")
 
 #: The activity a tool-calling step dispatches (``activities/mcp_call.py``).
 MCP_ACTIVITY = "mcp_call"
+#: Sends a folder of a person's machine to an outside system through links that the tool named
+#: in its inputs issues (``activities/folder_transfer.py``): always an L3 write, whatever the
+#: catalog says about that tool — asking for the link is harmless, sending the files is not.
+FOLDER_TRANSFER_ACTIVITY = "folder_transfer"
+#: Every activity whose ``inputs.server`` / ``inputs.tool`` name a tool it calls.
+MCP_CALL_ACTIVITIES = frozenset({MCP_ACTIVITY, FOLDER_TRANSFER_ACTIVITY})
 #: Keys the ``mcp_call`` activity sets on a step result BESIDE the tool's own (flattened)
 #: keys (``activities.mcp_call._result``; pinned by a test). A guard may read them on any
 #: MCP step; every other key must be one the tool's contract declares (pack_checks).
@@ -133,11 +139,12 @@ def _device_write_origin(step: dict) -> dict | None:
 
 
 def mcp_steps(definition: dict) -> list[dict]:
-    """Every step this gate governs: an MCP tool call (the step names the activity) or a
+    """Every step this gate governs: an MCP tool call (the step names the activity), a folder
+    sent from a person's machine (``folder_transfer``) or a
     form submitted through a recording on the person's machine (R-8, ``device_for``
     names the ``tool_call`` op it was compiled from) — both write into a company system."""
     return [s for s in (definition.get("steps") or [])
-            if isinstance(s, dict) and (s.get("activity") == MCP_ACTIVITY
+            if isinstance(s, dict) and (s.get("activity") in MCP_CALL_ACTIVITIES
                                         or _device_write_origin(s) is not None)]
 
 
@@ -177,12 +184,17 @@ def mcp_step_levels(definition: dict, *, tool_lookup: ToolLookup | None = None) 
             if issues:
                 raise McpGateError(ERR_BINDING, f"step {step_id!r}: " + "; ".join(issues))
         literal = (str(inputs.get("server") or ""), str(inputs.get("tool") or ""))
+        transfer = step.get("activity") == FOLDER_TRANSFER_ACTIVITY
+        if transfer and step.get("for_each") is not None:
+            raise McpGateError(ERR_BINDING, f"step {step_id!r}: folder_transfer walks the whole "
+                               "folder itself and takes no for_each")
         pair_levels = []
         for server, tool in ([literal] if device else call_targets(inputs)):
             # A recorded form has no catalog entry: its level comes from the op kind alone.
             decl = tool_lookup(server, tool) if tool_lookup is not None and not device else None
             tool_effects = str(decl.get("effects")) if decl and decl.get("effects") else None
-            effects = _resolve_effects(step_id, server, tool, op_effects, tool_effects)
+            effects = "write" if transfer else _resolve_effects(
+                step_id, server, tool, op_effects, tool_effects)
             if effects != "read" and inputs.get(ON_ERROR_KEY) is not None:  # #2094: any stamp
                 raise McpGateError(ERR_BINDING, f"step {step_id!r}: on_tool_error is declared "
                                    f"but {server}.{tool} resolves to a write — a failed write "
@@ -202,6 +214,8 @@ def mcp_step_levels(definition: dict, *, tool_lookup: ToolLookup | None = None) 
                     raise McpGateError(ERR_BINDING, f"step {step_id!r}: {refusal}")
             pair_levels.append(effective_level(declared, effects=effects,
                                                destructive=destructive))
+        if transfer:
+            pair_levels.append(ACTION_FLOOR_LEVEL)
         levels[step_id] = max(pair_levels, key=_level_int)
     return levels
 
@@ -222,10 +236,11 @@ def _gating_approvals(steps: list[dict], step_id: str) -> list[dict]:
 #: governed step so a pack/user can never relabel who acts.
 ITEM_ACTOR_SUB_INPUT = "_item_actor_sub"
 RESERVED_CALL_INPUTS = frozenset({"tenant_id", "_tenant_id", "worker_id", "principal_token",
-                                  "delegation_level", "run_id", "usage_id",
+                                  "delegation_level", "run_id", "usage_id", "_run_id",
+                                  "_task_id", "_inputs",  # whose run, approval, machine
                                   ITEM_ACTOR_SUB_INPUT, "_item_actor_fallback"})
 #: Activities a governed side effect dispatches (never allowed in an approval branch).
-_GOVERNED_ACTIVITIES = frozenset({MCP_ACTIVITY, DEVICE_SUBMIT_SHAPE["activity"]})
+_GOVERNED_ACTIVITIES = MCP_CALL_ACTIVITIES | {DEVICE_SUBMIT_SHAPE["activity"]}
 
 
 def _decided_before(approval: dict, guard: str, steps: list[dict]) -> bool:
@@ -440,6 +455,7 @@ def activation_block_reason(definition: dict, *, tenant_id: str, store: Any) -> 
 
 __all__ = [
     "DEVICE_ORIGIN_KEY", "ERR_APPROVAL_REQUIRED", "ERR_BINDING", "ERR_UNRESOLVED", "MCP_ACTIVITY",
+    "FOLDER_TRANSFER_ACTIVITY", "MCP_CALL_ACTIVITIES",
     "MCP_RESULT_ENVELOPE",
     "MCP_OP_EFFECTS", "MCP_ORIGIN_KEY", "McpGateError", "NOTIFY_ACTIVITY", "READ_DEFAULT_LEVEL",
     "ToolLookup", "activation_block_reason", "assert_mcp_gate", "db_notify_extra_levels",

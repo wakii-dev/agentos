@@ -151,7 +151,7 @@ def enroll(
         store._exec(
             connection,
             "UPDATE edge_devices SET display_name = ?, os_info = ?, "
-            "capabilities = ?, status = 'active', updated_at = NOW() "
+            "capabilities = ?, status = 'active', features = '[]'::jsonb, updated_at = NOW() "
             "WHERE device_id = ?",
             (name, store._json(info), store._json(list(caps)),
              existing["device_id"]),

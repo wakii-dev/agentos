@@ -130,6 +130,14 @@
             "type": "string",
             "pattern": "^https?://[^/\\s]+$"
           }
+        },
+        "upload_hosts": {
+          "type": "array",
+          "description": "Exact hosts (`host` or `host:port`, https only) a `file_upload` job may send a file to without asking per file (spec cowork-folder-transfer D-5, ADR-0113). Declared by the tenant's administrator. Absent means none: every upload is denied with `upload_host_miss`. The server sends it only to a machine whose host announced the `folder_transfer` feature, because an older host refuses a pack with an unknown member.",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9.-]+(:[0-9]{1,5})?$"
+          }
         }
       }
     },

@@ -158,6 +158,8 @@ _CQT_FETCH_ACTIVITIES = {"fetch_tax_sources", "fetch_cqt_sources"}
 # fetches. Retries transient HTTP failures; a ToS-allowlist rejection raises a
 # ValueError (TargetNotAllowedError) → non-retryable.
 _PRICE_CRAWLER_ACTIVITIES = {"fetch_competitor_prices"}
+#: ``tools.mcp_gate.FOLDER_TRANSFER_ACTIVITY`` (a literal: workflow sandbox; pinned by a test).
+FOLDER_TRANSFER_ACTIVITY = "folder_transfer"
 
 
 def _is_fetch_step(step: dict, activity_name: str = "") -> bool:
@@ -228,6 +230,13 @@ def _retry_policy_for(activity_name: str, worker_retry: dict | None = None) -> R
             maximum_attempts=3,
             non_retryable_error_types=["PermissionError", "ValueError", "TargetNotAllowedError"],
         )
+    if activity_name == FOLDER_TRANSFER_ACTIVITY:
+        # Its memory is a ledger and its limit is its own deadline (spec
+        # cowork-folder-transfer D-9): a worker that restarts or a tool that is down for an
+        # hour must not end a folder half sent. Permanent refusals are raised non-retryable.
+        return RetryPolicy(
+            initial_interval=timedelta(seconds=15), maximum_interval=timedelta(minutes=5),
+            maximum_attempts=0, non_retryable_error_types=["PermissionError", "ValueError"])
     # D1c (harness-hardening): even the DEFAULT policy marks a missing workflow/def
     # non-retryable so a permanent "not found" never storms the worker (the live
     # cluster saw create_scheduled_run/load_workflow_def retried 3000+ times).

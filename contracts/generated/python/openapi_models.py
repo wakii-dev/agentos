@@ -847,6 +847,51 @@ class DevicePage(PageMeta):
     has_more: bool
 
 
+class DeviceJobFolder(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    device_id: Annotated[str, Field(max_length=64, min_length=1)]
+    root: Annotated[str, Field(max_length=1024, min_length=1)]
+    """
+    Absolute folder on the machine, as the dialog returned it.
+    """
+
+
+class DeviceClientAnnounce(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    features: Annotated[list[str], Field(max_length=32)]
+    """
+    Known today - `folder_transfer`.
+    """
+
+
+class DeviceClientAck(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    device_id: str
+    changed: bool
+    features: list[str]
+
+
+class DeviceUploadHosts(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    hosts: Annotated[list[str], Field(max_length=20)]
+
+
+class DeviceUploadHostsAck(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    hosts: list[str]
+    machines: Annotated[int, Field(ge=0)]
+
+
 class Mode(StrEnum):
     read = 'read'
     read_write = 'read_write'

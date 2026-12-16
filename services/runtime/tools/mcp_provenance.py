@@ -34,7 +34,7 @@ from typing import Any, Callable
 
 from ..map_step import is_map_step
 from .mcp_gate import (
-    DEVICE_ORIGIN_KEY, DEVICE_SUBMIT_SHAPE, MCP_ACTIVITY, MCP_OP_EFFECTS, MCP_ORIGIN_KEY,
+    DEVICE_ORIGIN_KEY, DEVICE_SUBMIT_SHAPE, MCP_CALL_ACTIVITIES, MCP_OP_EFFECTS, MCP_ORIGIN_KEY,
     mcp_steps,
 )
 from .mcp_policy import _ancestors
@@ -199,7 +199,7 @@ def untrusted_sources(definition: dict, zone_of: ZoneOf) -> set[str]:
         if _is_device_step(step):
             out.add(str(step.get("id")))
             continue
-        if step.get("activity") != MCP_ACTIVITY:
+        if step.get("activity") not in MCP_CALL_ACTIVITIES:
             continue
         servers = target_servers(step.get("inputs") or {})  # bound: every allowed server
         if any(server and zone_of(server) == EXTERNAL_ZONE for server in servers):

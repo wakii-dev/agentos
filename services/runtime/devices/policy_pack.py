@@ -80,6 +80,7 @@ from . import credentials as credentials_module
 from .capabilities import (
     CAPABILITY_DESKTOP_ACTION, CAPABILITY_FILE_WRITE, CAPABILITY_REPLAY_WEB,
 )
+from .features import with_upload_hosts
 
 logger = logging.getLogger("agentos.runtime.devices.policy_pack")
 
@@ -397,10 +398,10 @@ def publish(
             read_origins = [o for o in kept if isinstance(o, str)] \
                 if isinstance(kept, list) else []
 
-    signed = sign_pack(build_pack(
-        tenant_id=tenant_id, policy_version=next_version,
-        capabilities=capabilities, user_sub=user_sub, device_id=device_id,
-        grants=grants, origins=origins, apps=apps, read_origins=read_origins))
+    signed = sign_pack(with_upload_hosts(store, connection, build_pack(
+        tenant_id=tenant_id, policy_version=next_version, capabilities=capabilities,
+        user_sub=user_sub, device_id=device_id, grants=grants, origins=origins, apps=apps,
+        read_origins=read_origins)))
 
     _store_signed(store, connection, tenant_id=tenant_id, scope_kind=scope_kind,
                   scope_ref=scope_ref, signed=signed, created_by="server")
