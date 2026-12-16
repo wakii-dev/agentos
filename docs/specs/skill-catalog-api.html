@@ -77,7 +77,7 @@
 <body>
 <div class="wrap">
   <h1>API danh mục kỹ năng: mọi kỹ năng người đang đăng nhập dùng được, theo chức năng, kèm lý do và việc cần đặt hàng</h1>
-  <div class="sub">Spec slug <code>skill-catalog-api</code> · Owner <code>B</code> · Born 2026-12-14 · Dùng bởi: skill <code>agentos-process-design</code> (#3134)</div>
+  <div class="sub">Spec slug <code>skill-catalog-api</code> · Owner <code>B</code> · Born 2026-12-14 · Dùng bởi: skill <code>agentos-workflow-design</code> (#3134)</div>
 
   <h2>Changelog</h2>
   <section class="card">
@@ -98,7 +98,7 @@
       <li>Kỹ năng thư viện cài từ pack bỏ mất <code>mcp_server</code>, <code>tools</code>, <code>parameters</code> khi vào DB (<code>workforce_seed/skill_library.py:137</code> chỉ kiểm rồi bỏ). Hệ thống của một kỹ năng chỉ suy được từ <code>skill_versions.spec_json</code>.</li>
       <li>"Dùng được" hiện chỉ kiểm theo <b>workflow</b> (<code>mcp_credential_gate.assert_run_ready</code>), không theo kỹ năng × người. <code>mcp_run_readiness.server_connected</code> trả <code>True</code> cho server tenant không có (dòng 138).</li>
       <li>Nguồn (aegis / MCP nội bộ / ngoài) suy được chắc chắn: <code>mcp_servers.transport='aegis'</code> chỉ hợp lệ khi <code>zone='internal'</code> (ràng buộc DB, <code>mcp_schema_ddl.py</code>).</li>
-      <li>Vì thiếu API, skill <code>agentos-process-design</code> phải đọc pack trên đĩa: không thấy kỹ năng chỉ có trên CI, không biết tenant đã nối hệ thống chưa, người dùng có PAT chưa (#3134, Reviewer Log Pass 2 và OQ-3).</li>
+      <li>Vì thiếu API, skill <code>agentos-workflow-design</code> phải đọc pack trên đĩa: không thấy kỹ năng chỉ có trên CI, không biết tenant đã nối hệ thống chưa, người dùng có PAT chưa (#3134, Reviewer Log Pass 2 và OQ-3).</li>
     </ul>
   </section>
 
@@ -112,7 +112,7 @@
       <tr><td>R-4</td><td><b>Dùng được hay không, với chính người này</b>, và nếu không thì vì sao + ai xử lý.</td><td>Mỗi kỹ năng có <code>usable</code> và danh sách <code>blockers[{code, message, owner}]</code> (bảng mã ở §Design). Mã nào cũng có test tái hiện.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-5</td><td>Phần <b>hệ thống</b> để biết đặt hàng ai: mọi hệ thống mà kỹ năng nhìn thấy cần, cộng các hệ thống có trên nền tảng (<code>mcp_endpoints</code>) mà tenant chưa nối.</td><td>Mỗi hệ thống: trạng thái ở tenant, trạng thái endpoint môi trường hiện tại, credential của chính người gọi (có/thiếu/không cần), số kỹ năng dùng nó.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-6</td><td>Contract trước: OpenAPI + client sinh ra; route chỉ đọc thêm vào allowlist của skill <code>agentos-api</code>.</td><td><code>make contracts-check</code> xanh; test allowlist.</td><td><span class="pill p1">Must</span></td></tr>
-      <tr><td>R-7</td><td>(Chuyển sang #3134 theo B 2026-12-14) Skill <code>agentos-process-design</code> dùng API này thay cho đọc pack trên đĩa khi tra kỹ năng và lớp tool/credential.</td><td><code>similar.py skills --ci-catalog</code>; SKILL.md bước 2 dùng nó; gap "chưa nối hệ thống / thiếu PAT" ra đúng owner.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-7</td><td>(Chuyển sang #3134 theo B 2026-12-14) Skill <code>agentos-workflow-design</code> dùng API này thay cho đọc pack trên đĩa khi tra kỹ năng và lớp tool/credential.</td><td><code>similar.py skills --ci-catalog</code>; SKILL.md bước 2 dùng nó; gap "chưa nối hệ thống / thiếu PAT" ra đúng owner.</td><td><span class="pill p2">Should</span></td></tr>
     </table>
   </section>
 
@@ -189,7 +189,7 @@
       <tr><td><code>contracts/openapi/agentos-core.yaml</code> + <code>contracts/generated/*</code></td><td>Path + schema <code>SkillCatalog</code>, <code>SkillCatalogItem</code>, <code>SkillBlocker</code>, <code>CatalogSystem</code>; <code>make contracts-gen</code>.</td></tr>
       <tr><td><code>services/tests/test_skill_catalog_api.py</code> (mới, PG)</td><td>R-1…R-5, mỗi blocker một test tái hiện.</td></tr>
       <tr><td><code>.claude/skills/agentos-api/routes.json</code> + test</td><td>Thêm <code>GET /skill-catalog</code> (chỉ đọc).</td></tr>
-      <tr><td><code>.claude/skills/agentos-process-design/</code></td><td>R-7: <code>similar.py skills --ci-catalog</code>, SKILL.md bước 2 và 4.</td></tr>
+      <tr><td><code>.claude/skills/agentos-workflow-design/</code></td><td>R-7: <code>similar.py skills --ci-catalog</code>, SKILL.md bước 2 và 4.</td></tr>
     </table>
     <p><b>Không đụng:</b> bảng/migration (không cột mới), <code>GET /skills</code> và contract <code>Skill</code>, <code>/capabilities/registry</code>, <code>server_connected</code> (chỉ gọi, không sửa hành vi), Portal (trang Thư viện kỹ năng để spec sau).</p>
     <p><b>Mẫu viết theo:</b> <code>capabilities/registry.py::list_capabilities</code> (lọc người dùng, đọc <code>spec_json</code>) và <code>routes_capabilities.py</code>.</p>
@@ -220,7 +220,7 @@
       <tr><td>T-3</td><td><code>skill_catalog.py</code>: tập kỹ năng (R-1), nhóm (R-2), chi tiết + nguồn (R-3).</td><td>M</td><td>T-1</td><td>✅ <code>services/runtime/capabilities/skill_catalog.py</code></td></tr>
       <tr><td>T-4</td><td>Blocker theo người (R-4) + phần hệ thống (R-5).</td><td>M</td><td>T-3</td><td>✅ cùng file; 7 blocker + hệ thống</td></tr>
       <tr><td>T-5</td><td>Route + đăng ký + test PG (R-1…R-5) chạy trên EKS, so danh sách đỏ với baseline <code>ci</code>.</td><td>M</td><td>T-2, T-4</td><td>✅ <code>routes_skill_catalog.py</code>; 20 test PG xanh trên EKS; 4 luật gỡ ⇒ test đỏ; bộ liên quan 718 qua, 4 đỏ sẵn trên ci (#3150)</td></tr>
-      <tr><td>T-6</td><td><code>agentos-api</code> allowlist + skill <code>agentos-process-design</code> dùng API (R-6, R-7).</td><td>M</td><td>T-2</td><td>✅ allowlist <code>agentos-api</code> (45 test); phần skill (R-7) chuyển #3134 theo B</td></tr>
+      <tr><td>T-6</td><td><code>agentos-api</code> allowlist + skill <code>agentos-workflow-design</code> dùng API (R-6, R-7).</td><td>M</td><td>T-2</td><td>✅ allowlist <code>agentos-api</code> (45 test); phần skill (R-7) chuyển #3134 theo B</td></tr>
       <tr><td>T-7</td><td>Rà độc lập, scan, MR (hỏi trước), deploy CI, gọi thật qua ingress (§Design "xong đo bằng gì").</td><td>M + B</td><td>T-5, T-6</td><td>✅ MR !1504 merge (<code>08ce46298</code>), auto-deploy <code>dev-08ce46298873</code>, gọi thật qua ingress CI (§Verification)</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>

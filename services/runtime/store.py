@@ -22,7 +22,7 @@ from psycopg.types.json import Json
 from .workflow_versions import pin_for_run as _pin   # R-21: the ONE pin/version path
 from .tenant_stamp import inherited_tenant_params as _tparams, inherited_tenant_sql as _tsql
 from .tools.approval_preview import strip_server_only as _server_only
-from ._runs_list_filter import filter_clauses as _filter_clauses, owner_clause as _owner_clause
+from ._runs_list_filter import filter_clauses as _filter_clauses, scope_clauses as _scope_clauses
 from .run_waits import after_run_finished, close_open_approvals  # #1616 / #2111
 from .triggers.ticket_scan_block import block_on_rejection, emit_scan_block  # #2352
 from .migrations._status_vocab import RUN_PARKED_STATUSES as _RUN_PARKED_STATUSES  # #2111
@@ -420,15 +420,7 @@ class PgStore:
         from ._store_base import paginate_query
         # Every predicate column MUST be ``r.``/``w.``-qualified: the LEFT JOIN brings in
         # ``workflows`` which also has ``tenant_id`` (else AMBIGUOUS column in Postgres).
-        clauses: list[str] = []
-        params: list[Any] = []
-        if tenant_id is not None:
-            clauses.append("(r.tenant_id = ? OR r.tenant_id IS NULL OR r.tenant_id = '')")
-            params.append(tenant_id)
-        if initiator is not None:
-            sql, p = _owner_clause(initiator)
-            clauses.append(sql)
-            params += p
+        clauses, params = _scope_clauses(tenant_id, initiator)
         fc, fp = _filter_clauses(since=since, statuses=statuses, workflow_id=workflow_id,
                                  q=q, mine_username=mine_username)
         clauses += fc

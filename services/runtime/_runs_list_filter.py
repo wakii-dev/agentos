@@ -52,3 +52,18 @@ def filter_clauses(*, since: datetime | None = None, statuses: Sequence[str] | N
         clauses.append(sql)
         params += p
     return clauses, params
+
+
+def scope_clauses(tenant_id: str | None, initiator: str | None) -> tuple[list[str], list[Any]]:
+    """The hard-isolation predicates of ``Store.list_runs`` (tenant + owner), ONE fragment
+    for the list and for every aggregate over the same rows (``_runs_overview``)."""
+    clauses: list[str] = []
+    params: list[Any] = []
+    if tenant_id is not None:
+        clauses.append("(r.tenant_id = ? OR r.tenant_id IS NULL OR r.tenant_id = '')")
+        params.append(tenant_id)
+    if initiator is not None:
+        sql, p = owner_clause(initiator)
+        clauses.append(sql)
+        params += p
+    return clauses, params

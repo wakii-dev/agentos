@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Spec generator of agentos-process-design (spec agentos-process-design-skill R-5, OQ-2).
+"""Spec generator of agentos-workflow-design (spec agentos-process-design-skill R-5, OQ-2).
 
 Two modes, one template fill (docs/specs/_template.html, 9 sections of rule G1):
 

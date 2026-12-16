@@ -1,4 +1,4 @@
-"""Shared paths and the script runner of the repo-mode tests of agentos-process-design."""
+"""Shared paths and the script runner of the repo-mode tests of agentos-workflow-design."""
 
 from __future__ import annotations
 

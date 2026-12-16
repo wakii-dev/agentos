@@ -1,9 +1,9 @@
 ---
-name: agentos-process-design
+name: agentos-workflow-design
 description: For a chain team (FPTShop, Long Châu …) that receives a process request from a requester and must build it on AgentOS. Runs from ANY folder, through the AgentOS API only (needs the agentos-api skill installed next to it and the team's own account profile). It investigates what AgentOS already has (live skill catalog, closest workflows, the workflow's running source), drafts the change, has the AgentOS server check the draft (dry run, writes nothing), and writes a process PLAN page (HTML, from the template in this skill) with the status, flows, what is missing and open questions the user answers on the page. Then it loops on the user's pasted answers until nothing is open, and ends with either a message ready to send to the AgentOS / aegis team (a skill, tool or new workflow is missing) or a prompt ready to paste into an AI agent that builds and tests the process on CI. Use it — not agentos-api alone — whenever a request asks to create, design or change a process, even when it is pasted as a table row of SR/INC codes, steps and systems. Use when the user says "có quy trình mới / yêu cầu mới cần làm trên AgentOS", "thiết kế quy trình", "quy trình này cần gì, thiếu gì", "order team AgentOS/aegis", "sửa bước X của SR-…".
 ---
 
-# agentos-process-design
+# agentos-workflow-design
 
 From a requester's request to a process plan the chain team can act on: what AgentOS can
 already do, what must be ordered from the AgentOS / aegis team, and, once nothing is missing,
@@ -41,7 +41,7 @@ ticket), go straight through phase A in ONE turn and write `plan.html`, then sen
 ## Install (once per machine)
 
 1. Put the two skill folders **side by side**, for example in `~/.claude/skills/`:
-   `agentos-process-design/` (this one) and `agentos-api/` (the API client and its safety
+   `agentos-workflow-design/` (this one) and `agentos-api/` (the API client and its safety
    rules). Alternatively, set `AGENTOS_API_SCRIPT=/path/to/agentos_api.py`.
    Kiro reads the same folders from `.kiro/skills/` (workspace) or `~/.kiro/skills/`
    (personal); in the AgentOS repo `.kiro/skills/<name>` links to `.claude/skills/<name>`,
@@ -54,7 +54,7 @@ ticket), go straight through phase A in ONE turn and write `plan.html`, then sen
 Work in any folder. Each design gets its own work folder, `./process-design/<slug>/`.
 
 ```bash
-P=<skills dir>/agentos-process-design/scripts
+P=<skills dir>/agentos-workflow-design/scripts
 W=./process-design/<slug>; mkdir -p $W
 ```
 

@@ -76,7 +76,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Skill <code>agentos-process-design</code>: từ mô tả quy trình mới tới thiết kế được duyệt, danh sách đặt hàng và quy trình chạy trên CI</h1>
+  <h1>Skill <code>agentos-workflow-design</code>: từ mô tả quy trình mới tới thiết kế được duyệt, danh sách đặt hàng và quy trình chạy trên CI</h1>
   <div class="sub">Spec slug <code>agentos-process-design-skill</code> · Owner <code>B</code> · Born 2026-12-14 · Skill anh em: <code>agentos-api</code> (#3049), <code>wf-readiness</code> (#1583)</div>
 
   <h2>Changelog</h2>
@@ -93,6 +93,7 @@
       <tr><td>2026-12-15</td><td>B (nguyên văn): "Merge phần skill version này lên ci. cho cả .claude và .kiro nhé". <code>.kiro/skills/agentos-api</code> và <code>.kiro/skills/agentos-process-design</code> là symlink tới <code>.claude/skills/</code> (một bản; Kiro đọc <code>.kiro/skills/&lt;name&gt;/SKILL.md</code> theo tài liệu kiro.dev/docs/cli/skills).</td></tr>
       <tr><td>2026-12-15</td><td>#3234, chủ dự án xem danh sách đề xuất rồi yêu cầu (nguyên văn): "Sửa skill rồi MR vào CI". Rút từ lần dùng thật đầu tiên để sửa một quy trình đang chạy (HR-12a Long Châu, #3216): thêm R-20…R-25, bước 6 "Dọn và tổng kết" vào R-18.</td></tr>
       <tr><td>2026-12-15</td><td>Chủ dự án (nguyên văn): "tài liệu plan tôi thấy sinh ra nhiều, update sau mỗi bước vào 1 file thôi". Thêm R-26: một <code>plan.html</code> cho mỗi quy trình, thay cho mỗi lượt một file (HR-12a đã ra 9 file).</td></tr>
+      <tr><td>2026-12-16</td><td>B: đổi tên skill <code>agentos-process-design</code> thành <code>agentos-workflow-design</code> (thư mục <code>.claude/skills/</code>, symlink <code>.kiro/skills/</code>, mọi chỗ gọi). Hành vi không đổi. Slug spec và milestone giữ <code>agentos-process-design-skill</code> vì các issue đã đóng trỏ vào đó; thư mục làm việc <code>process-design/</code> cũng giữ. Dòng lịch sử cũ giữ tên cũ.</td></tr>
     </table>
   </section>
 
@@ -176,14 +177,14 @@
     <h3>Vị trí và file (G4.1)</h3>
     <table>
       <tr><th>File</th><th>Vai trò</th></tr>
-      <tr><td><code>.claude/skills/agentos-process-design/SKILL.md</code></td><td>Các bước 1–10, luật dừng, khi nào gọi skill khác (<code>agentos-api</code>, <code>aegis-mcp-tool</code> nếu thiếu tool).</td></tr>
-      <tr><td><code>.claude/skills/agentos-process-design/scripts/_repo.py</code>, <code>_spec_common.py</code>, <code>_spec_brief.py</code></td><td>Đọc pack repo + kiểm brief theo schema (dùng chung); phần chung và phần brief của bộ sinh spec (tách để mỗi file &lt; 500 dòng, AD-6).</td></tr>
-      <tr><td><code>.claude/skills/agentos-process-design/tests/fixtures/</code></td><td>Brief SR-22.3 và JSON readiness thật của pack nháp tương ứng (sinh bằng <code>wf_readiness --pack</code>).</td></tr>
-      <tr><td><code>.claude/skills/agentos-process-design/brief.schema.json</code></td><td>Schema brief (R-1): trường bắt buộc và câu hỏi tương ứng.</td></tr>
-      <tr><td><code>.claude/skills/agentos-process-design/scripts/similar.py</code></td><td>R-2: xếp hạng workflow trong <code>services/runtime/workforce_seed/packs/*.json</code> theo tool, bảng, kỹ năng chung với brief; tuỳ chọn ghép thêm danh sách từ CI (file JSON do <code>agentos-api</code> xuất).</td></tr>
-      <tr><td><code>.claude/skills/agentos-process-design/scripts/draft_pack.py</code></td><td>R-3: brief + mẫu → pack nháp trong <code>tmp/process-design/&lt;slug&gt;/</code> (gitignored). Ánh xạ bước bằng kỹ năng thư viện có trên đĩa; bước không ánh xạ được ghi vào <code>declared_gaps</code> của pack nháp (schema đã có, spec wf-readiness).</td></tr>
-      <tr><td><code>.claude/skills/agentos-process-design/scripts/gen_spec.py</code></td><td>R-5: brief + readiness JSON → spec từ <code>_template.html</code>. Mang <code>gen_spec.py</code> của <code>wf-complete</code> vào repo, mở rộng thêm khối brief và mẫu tham chiếu (OQ-2).</td></tr>
-      <tr><td><code>.claude/skills/agentos-process-design/tests/</code></td><td>Test offline cho 3 script (không PG), như <code>.claude/skills/agentos-api/tests</code>.</td></tr>
+      <tr><td><code>.claude/skills/agentos-workflow-design/SKILL.md</code></td><td>Các bước 1–10, luật dừng, khi nào gọi skill khác (<code>agentos-api</code>, <code>aegis-mcp-tool</code> nếu thiếu tool).</td></tr>
+      <tr><td><code>.claude/skills/agentos-workflow-design/scripts/_repo.py</code>, <code>_spec_common.py</code>, <code>_spec_brief.py</code></td><td>Đọc pack repo + kiểm brief theo schema (dùng chung); phần chung và phần brief của bộ sinh spec (tách để mỗi file &lt; 500 dòng, AD-6).</td></tr>
+      <tr><td><code>.claude/skills/agentos-workflow-design/tests/fixtures/</code></td><td>Brief SR-22.3 và JSON readiness thật của pack nháp tương ứng (sinh bằng <code>wf_readiness --pack</code>).</td></tr>
+      <tr><td><code>.claude/skills/agentos-workflow-design/brief.schema.json</code></td><td>Schema brief (R-1): trường bắt buộc và câu hỏi tương ứng.</td></tr>
+      <tr><td><code>.claude/skills/agentos-workflow-design/scripts/similar.py</code></td><td>R-2: xếp hạng workflow trong <code>services/runtime/workforce_seed/packs/*.json</code> theo tool, bảng, kỹ năng chung với brief; tuỳ chọn ghép thêm danh sách từ CI (file JSON do <code>agentos-api</code> xuất).</td></tr>
+      <tr><td><code>.claude/skills/agentos-workflow-design/scripts/draft_pack.py</code></td><td>R-3: brief + mẫu → pack nháp trong <code>tmp/process-design/&lt;slug&gt;/</code> (gitignored). Ánh xạ bước bằng kỹ năng thư viện có trên đĩa; bước không ánh xạ được ghi vào <code>declared_gaps</code> của pack nháp (schema đã có, spec wf-readiness).</td></tr>
+      <tr><td><code>.claude/skills/agentos-workflow-design/scripts/gen_spec.py</code></td><td>R-5: brief + readiness JSON → spec từ <code>_template.html</code>. Mang <code>gen_spec.py</code> của <code>wf-complete</code> vào repo, mở rộng thêm khối brief và mẫu tham chiếu (OQ-2).</td></tr>
+      <tr><td><code>.claude/skills/agentos-workflow-design/tests/</code></td><td>Test offline cho 3 script (không PG), như <code>.claude/skills/agentos-api/tests</code>.</td></tr>
       <tr><td><code>.claude/skills/agentos-api/routes.json</code></td><td>Thêm route <b>chỉ đọc</b> <code>GET /skills</code>, <code>GET /skills/{skill_id}</code>, <code>GET /skill-types</code> (đã có trong API, <code>routes_skills.py</code>, <code>routes_workers.py</code>) để R-3 thấy thư viện đang publish trên CI.</td></tr>
     </table>
     <p><b>Không đụng:</b> code sản phẩm (<code>services/</code>), <code>scripts/wf_readiness.py</code>, <code>scripts/pack_lint.py</code>, pack đang ship (chỉ đụng ở bước 7 và 10 của từng quy trình, trong MR riêng của quy trình đó).</p>
@@ -244,14 +245,14 @@
   <h2>Verification</h2>
   <section class="card">
     <ul>
-      <li>R-1…R-5: test offline trong <code>.claude/skills/agentos-process-design/tests/</code> (pytest, không PG) + T-8 trên một quy trình thật.</li>
+      <li>R-1…R-5: test offline trong <code>.claude/skills/agentos-workflow-design/tests/</code> (pytest, không PG) + T-8 trên một quy trình thật.</li>
       <li>R-4: số gap theo owner trong spec sinh ra bằng đúng <code>summary.by_owner</code> của <code>wf_readiness --pack</code> trên cùng pack nháp (đỏ khi gỡ: sửa tay một dòng ⇒ test lệch).</li>
       <li>R-6, R-7: T-8 dừng ở cổng duyệt; phần sau đó kiểm trên quy trình thật kế tiếp (không tạo issue/ghi CI chỉ để thử skill).</li>
       <li>Thước đo: số phiên từ mô tả tới spec duyệt, số gap phát hiện sau khi duyệt (mục tiêu 0 gap "bất ngờ" như T-18 của SR-22.3).</li>
     </ul>
     <h3>Kết quả (2026-12-14)</h3>
     <ul>
-      <li>Test skill: <code>.claude/skills/agentos-process-design/tests</code> 48 passed (sau Pass 4); <code>.claude/skills/agentos-api/tests</code> 45 passed. Đỏ khi gỡ: bỏ đếm bảng qua options-from và bỏ nối lại phụ thuộc của bước <code>need</code> ⇒ đúng 2 test đỏ.</li>
+      <li>Test skill: <code>.claude/skills/agentos-workflow-design/tests</code> 48 passed (sau Pass 4); <code>.claude/skills/agentos-api/tests</code> 45 passed. Đỏ khi gỡ: bỏ đếm bảng qua options-from và bỏ nối lại phụ thuộc của bước <code>need</code> ⇒ đúng 2 test đỏ.</li>
       <li>T-8 (SR-22.3 từ yêu cầu gốc "tham khảo 22.1 và 22.2 cho các bước trước và sau quy trình chính"): <code>similar.py</code> xếp 22.1, 22.2 đầu; các bước 22.1 có mà 22.3 chưa có ở đầu/cuối = <code>s00m_monitor_email</code>, <code>s00r_required_agent_comments</code>, <code>s00r_required</code>, <code>s03ba_team_pic</code>. Pack nháp ra <b>18/18 bước cùng id và thứ tự</b> với SR-22.3 1.3.0 đã chạy trên CI (#3075, #3108), version 1.3.0. Bộ khoá của <code>definition</code> (gồm <code>mcp_server_strategies</code>, <code>result_steps</code>) cũng khớp sau bản vá P1 của lượt rà. Phần còn khác là tham số nghiệp vụ của 6 bước, việc của bước 8 (dựng trên CI).</li>
       <li>T-8, khoảng thiếu skill tự tìm ra: <code>pack_lint</code> báo <code>s00r_required</code> chép từ 22.1 dùng <code>${requester_goal}</code> mà 22.3 không có input đó (đúng chỗ lượt làm tay phải sửa); readiness báo bảng <code>ams_required_fields</code>, <code>ams_team_pic</code> chưa ghi nguồn dữ liệu (chủ dữ liệu) và 3 tool chưa đối chiếu hệ thật (Team MCP).</li>
       <li>Bản chuyển <code>gen_spec.py</code> (chế độ readiness): <code>cmp</code> spec + handoff với bản của <code>wf-complete</code> trên cùng JSON ⇒ giống từng byte.</li>

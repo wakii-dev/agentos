@@ -202,7 +202,7 @@ def test_skill_catalog_is_readable_but_never_writable():
 
 
 def test_skill_library_is_readable_but_never_writable():
-    # agentos-process-design reads the published library to map a new process (#3134)
+    # agentos-workflow-design reads the published library to map a new process (#3134)
     for path in ("/skills", "/skills/mcp_lc_x", "/skill-types"):
         assert api.match_route(ROUTES, "GET", path) is not None
     for method in ("POST", "PUT", "PATCH", "DELETE"):

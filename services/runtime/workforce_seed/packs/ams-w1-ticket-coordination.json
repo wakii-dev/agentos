@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3263 (2026-12-16, TADS-68998): W1-01 1.159.1 — s03o_order_pick (không có guard) đọc bắt buộc image_texts của s03i_req_classify (chỉ chạy INC-06.1) ⇒ mọi use case khác hỏng UNRESOLVED_REFERENCE từ 1.158.0. Đổi thành tham chiếu tuỳ chọn; giá trị không đổi với INC-06.1.",
     "#3261b (2026-12-16, TADS-69026, review sau khi merge !1615): W1-01 1.158.0 — khi mã đơn đã được thay bằng mã BU bổ sung ở bình luận (code_replaced), Description KHÔNG còn mô tả đơn đang xử lý nên không được dùng hãng đọc từ Description để chấm ảnh cổng. TADS-69026: ticket_carriers theo Description cũ là Xanh SM, ảnh là Ahamove của đơn mới ⇒ carrier_ok_flag rỗng ⇒ vẫn bị chặn bởi dòng image_carrier dù mã đơn đã nhận đúng. Nay s03o_order_pick xuất carrier_ok_eff / carrier_all_eff: code_replaced khác rỗng thì bỏ qua kiểm hãng, còn lại giữ nguyên giá trị của s03i_req_classify. Bảng không đổi (ams_required_fields giữ 1.58.0).",
     "#3256 (2026-12-16, TADS-69026, chị Ngân): W1-01 1.157.0, ams_required_fields 1.58.0 — INC-06.1 BU bỏ mã đơn trên Description, bổ sung mã khác ở bình luận kèm ảnh. Máy vẫn lấy mã trên Description (s03g_order_guard chạy ở bước 24, TRƯỚC khi đọc ảnh ở bước 28) nên kết luận sai đơn và báo «ảnh không khớp nhà vận chuyển». Thêm bước s03o_order_pick (sau s03i_req_classify): mã 23 số ở bình luận người thật mới nhất mà KHÁC Description và KHỚP mã OCR được trong ảnh thì thay mã Description; khác mà không đối chiếu được với ảnh thì để trống order_code + hạ cờ order_code_desc_sync để hỏi lại xin cập nhật Description (dòng bảng mới, câu theo Exp của chị Ngân). Mọi nhánh mới gác sau use_case == INC-06.1; KHÔNG đụng s03g_order_guard (chỗ chọn mã dùng chung SR-22.1 / SR-23.3 / …) và KHÔNG đụng skill ams_ticket_required_check (dùng chung W1/W2/W5/W6).",
     "#3254 (2026-12-16, TADS-69029, chị Ngân): W1-01 1.156.1, ams_required_fields 1.57.0 — INC-06.1 ticket NHIỀU ĐƠN KHÁC HÃNG. Trước đây s03i_req_classify chỉ giữ MỘT hãng cho cả ticket (ticket_carrier lấy phần tử đầu theo thứ tự bảng carrier_pairs), nên ticket Xanh SM + Ahamove bị chốt là Ahamove rồi coi ảnh Xanh SM là sai hãng → comment «ảnh không khớp nhà vận chuyển» trong khi requester đã gửi đủ 4 ảnh. Nay: ticket_carriers là DANH SÁCH hãng (khử trùng), nvc_bad chỉ gắn cờ khi hãng trong ảnh KHÔNG nằm trong danh sách. Thêm carrier_miss + dòng image_carrier_all: hãng có trong ticket mà chưa có ảnh cổng thì hỏi lại. FAIL-SAFE giữ tinh thần #3073: chỉ kiểm phủ khi can_enforce=1, đọc được hãng của MỌI ảnh nvc (nvc_unknown=0), ticket có >= 2 hãng VÀ số hãng không vượt số ảnh RSA (mỗi đơn một ảnh RSA — chặn ca ticket 1 đơn mà mô tả nhắc tên hãng thứ hai, vd «đơn Xanh SM nhưng trên portal Ahamove không thấy») — ticket 1 hãng giữ nguyên hành vi cũ. KHÔNG đụng ngưỡng số ảnh (skill ams_ticket_required_check dùng chung W1/W2/W5/W6).",
@@ -9128,7 +9129,7 @@
                   "description": "${s01a_jira_get_issue.description?}",
                   "comments": "${s01a_jira_get_issue.comments?}",
                   "excluded_indexes": "${s03l_comment_history.rows_derived.0._excluded_indexes?}",
-                  "image_texts": "${s03i_req_classify.rows_derived.0.image_texts}",
+                  "image_texts": "${s03i_req_classify.rows_derived.0.image_texts?}",
                 "carrier_ok_in": "${s03i_req_classify.rows_derived.0.carrier_ok_flag || ''}",
                 "carrier_all_in": "${s03i_req_classify.rows_derived.0.carrier_all_flag || ''}"
                 }
@@ -10709,7 +10710,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.159.0"
+      "version": "1.159.1"
     },
     {
       "data_classes": [

@@ -1,5 +1,7 @@
 {
   "_comment": [
+    "#3254 (2026-12-16, E2E CI FADS-54049 run_72804d1071f44aa4; spec ams-inc-02-2-aegis): wf_ams_inc_02_2 1.7.1 → 1.7.3 — s00i_claims.g3 (1.7.3: mệnh đề quote được chuẩn hoá dấu câu «» : , như nhãn, review P2-1): khi nhãn do model trả bị cắt (vd «lượng Ram» thay «Dung lượng RAM») nên không chứa trọn tên thông số, chọn thông số theo mệnh đề của quote nếu đúng MỘT tên (không phải tên chung) chứa nhãn và nằm trong mệnh đề đó; mơ hồ ⇒ bỏ như cũ. Trước đó lời báo bị bỏ im lặng ⇒ spec_match thay vì web_display_mismatch. Không đổi bước, bảng, luật hay UC khác.",
+    "#3251 (2026-12-16, E2E #3243 «tải ảnh Jira lỗi ⇒ lookup_error»; spec ams-inc-02-1-aegis / ams-inc-02-2-aegis, chủ đồng ý): wf_ams_inc_02_1 1.8.0 → 1.8.1, wf_ams_inc_02_2 1.7.0 → 1.7.1 — lỗi đọc ảnh / lời báo hiển thị (tải ảnh lỗi bất kỳ lý do, đọc ảnh hay model lỗi, degrade, bỏ qua) chỉ được ĐO (claim_read_seen, image_read_seen), không được NÓI: kết luận, comment và hand-off byte-giống đường cờ TẮT; đọc thành công vẫn dùng như cũ. 02.1: s07c_facts claim_read_failed = False, fails bỏ mục lời báo + mục ảnh (còn đúng 7 lần đọc dữ liệu như trước #3204); 02.2: s02g_display_check bỏ dfails/dimg, display_error_lines = [], display_read_failed = False. Không đổi bước, bảng, luật hay UC khác.",
     "#3243 (2026-12-16, chủ yêu cầu bật; spec ams-inc-02-1-aegis / ams-inc-02-2-aegis): CHỈ đổi giá trị cờ display_conclusion_on false → true (thiết kế đã duyệt ở #3204 / #3227, không đổi bước, bảng, luật hay UC khác) — wf_ams_inc_02_1 1.7.4 → 1.8.0 (cờ ở s00b_media_check), wf_ams_inc_02_2 1.6.0 → 1.7.0 (cờ ở s00c_inputs). Đường TẮT vẫn trung tính (ép cờ false trong test). Sửa ở overlay rồi đồng bộ pack (HAND_EDITED_PACKS).",
     "#3233 (2026-12-15, sửa CI sau #3232, spec pack-sync-skip-older): CHỈ nâng version, không đổi hàng, bước hay định nghĩa — pack 0.2.0 → 0.2.1, ams_w4_inc_09_1_guidance 1.5.0 → 1.5.1. Bảng nâng để boot sync cài lại đúng hàng seed (CI đang giữ hàng cũ do #3191); workflow nâng để publish bản mới bind lại bảng đó. [bump-3233: pack=0.2.1; ams_w4_inc_09_1_guidance=1.5.1]",
     "#3227 (2026-12-15, FADS-53925; spec ams-inc-02-2-aegis §Design «Đọc ảnh Web + lời báo (#3227)», thiết kế display-read-022 v10): wf_ams_inc_02_2 1.5.4 → 1.6.0 — Web hiển thị khác dữ liệu hệ thống ⇒ kết luận web_display_mismatch (PL ICT2.1, đội dự án), CÙNG cơ chế INC-02.1 (#3204) nhưng CỜ Ở s00c_inputs.inputs.rows[0].display_conclusion_on (ship = false; s00c là cổng vào, đọc cờ trước nên cổng «bị/để/đang trống» cũng TẮT; s00f đọc lại display_on từ s00c). Một cờ chặn cả bước đọc lời báo (s00h, model) lẫn chuỗi ảnh Web: TẮT ⇒ không gọi model, không tải/OCR/vision ảnh Web (s01e2…s01i2 guard go_web_images đòi cờ), kết luận / ghi chú / lỗi như bản 1.5.4 từng ký tự; None/False ⇒ TẮT, thiếu cột ⇒ lỗi to. Nguồn: lời Requester (s00g cắt «Kết quả mong muốn» → s00h document_field_extract → s00i hậu kiểm tất định, khớp nhãn theo lab_rows của s02e) và ảnh trang Web Requester gửi, tải SAU s02e và chỉ khi ảnh có thể đổi kết luận (WEBNEED: state checked, n_mismatch = 0, n_compared > 0): s01e2 jira-files get_attachment@1.2.0 (đọc mềm, on_tool_error degrade ⇒ usage tuỳ chọn, publish được khi chưa bind jira-files; 1.1.0 bị hook mcp_credential chặn publish như sự cố 02.1) → s01f2 OCR → s01g2 (status degraded tính như lỗi tải, schema = từ chối) → s01h2 vision → s01i2 web_items (nhãn → hàng; blank_sure; ocr = toàn chữ OCR). s02g0..s02g2 gộp ca lời báo + ảnh, phân lớp bằng claimcmp5; sys_seen (giá trị hệ thống xuất hiện ở BẤT KỲ đâu trong chữ OCR) chỉ CHẶN ô «trống chắc» từ ảnh (empty_weak), không bác lời báo; ảnh vision THẤY giá trị khớp hệ thống thì thắng lời báo. s02g_display_check: n_display, n_image_display, display_read_failed; s03a 13 luật (web_display_mismatch ×1, lookup_error vì không đọc được lời báo ×2; spec_match / spec_unchecked thêm n_display == 0, display_read_failed == False); s03b2/s03c2 ảnh bằng chứng hiển thị; s03d chữ mới (giá trị đọc từ ảnh KHÔNG vào comment); s03f guard thêm web_display_mismatch. s00c: has_blank_word «(bị|để|đang) trống» (chữ có dấu) cho qua cổng vào; bug_pattern giữ nguyên văn. ams_w4_conclusions 1.6.0 → 1.7.0 (+ INC-02.2/web_display_mismatch/ICT2.1), ams_w4_inc_02_epic_rules 1.0.2 → 1.1.0 (+ FADS-1868). Sửa ở draft + overlay rồi finish; pack đồng bộ tay (HAND_EDITED_PACKS). Không đổi INC-02.1/02.3, UC khác, W1, thư viện.",
@@ -3651,7 +3653,7 @@
                 },
                 {
                   "as": "fails",
-                  "expr": "[[n, r[0], (i or [None])[0]] for n, r, i in [['tra mã SKU sản phẩm trên Web/App FPTShop', col['r_sku'], col['i_sku']], ['đọc trang sản phẩm trên Web/App FPTShop', col['r_variant'], col['i_variant']], ['đọc khuyến mãi hiển thị trên Web/App FPTShop', col['r_web'], col['i_web']], ['đọc cấu hình CTKM trên Portal Promotion', col['r_promo'], col['i_promo']], ['đọc quy tắc CTKM trên Portal Promotion', col['r_rules'], col['i_rules']], ['đọc đơn hàng trên RSA ICT', col['r_order'], col['i_order']], ['đọc giao dịch cổng thanh toán', col['r_pay'], col['i_pay']], ['đọc lời báo trong ticket', (col['r_claim'] if col['display_flag'] else None), col['i_claim']]] + [['đọc ảnh bằng chứng trong ticket', [{'status': 'failed', 'reason': cell_text(map_value('why', e, ''))}], [None]] for e in ((col['image_errors'] or []) if col['display_flag'] else [])] if r and r[0] and (cell_text(map_value('status', r[0], '')) in ['failed', 'degraded'] or cell_text(map_value('tool_error', (i or [None])[0], '')) != '')]"
+                  "expr": "[[n, r[0], (i or [None])[0]] for n, r, i in [['tra mã SKU sản phẩm trên Web/App FPTShop', col['r_sku'], col['i_sku']], ['đọc trang sản phẩm trên Web/App FPTShop', col['r_variant'], col['i_variant']], ['đọc khuyến mãi hiển thị trên Web/App FPTShop', col['r_web'], col['i_web']], ['đọc cấu hình CTKM trên Portal Promotion', col['r_promo'], col['i_promo']], ['đọc quy tắc CTKM trên Portal Promotion', col['r_rules'], col['i_rules']], ['đọc đơn hàng trên RSA ICT', col['r_order'], col['i_order']], ['đọc giao dịch cổng thanh toán', col['r_pay'], col['i_pay']]] if r and r[0] and (cell_text(map_value('status', r[0], '')) in ['failed', 'degraded'] or cell_text(map_value('tool_error', (i or [None])[0], '')) != '')]"
                 },
                 {
                   "as": "error_lines",
@@ -3919,7 +3921,7 @@
                 },
                 {
                   "as": "claim_read_failed",
-                  "expr": "bool(col['claim_read_seen'] and col['display_flag'])"
+                  "expr": "False"
                 },
                 {
                   "as": "r_sku",
@@ -5111,7 +5113,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.8.0"
+      "version": "1.8.1"
     },
     {
       "data_classes": [
@@ -8333,7 +8335,7 @@
                 },
                 {
                   "as": "g3",
-                  "expr": "[{**s, 'afters': [[x for t in split_text((split_text('x ' + c + ' ', s['labf']) + ['', ''])[1], ' ')[:9] for x in [regex_extract(t, '^[^0-9a-z-]*(.*?[0-9a-z])[^0-9a-z]*$', 1) or ''] if x != ''] for c in s['hit']], 'tgt': tgt, 'others': [x['f'] for x in col['forms'] if x['t'] != tgt and x['f'] not in col['generic']]} for s in col['g2'] for lab in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(s['label'])), '\\n', ' '), '\\t', ' '), '&', ' '), ',', ' '), '.', ' '), ';', ' '), ':', ' '), '(', ' '), ')', ' '), '[', ' '), ']', ' '), '/', ' '), '-', ' '), '_', ' '), '|', ' '), '!', ' '), '?', ' '), '\"', ' '), '\\'', ' '), '“', ' '), '”', ' '), '‘', ' '), '’', ' '), '«', ' '), '»', ' '), ' '), ' ')] for hits in [[{'t': x['t'], 'n': len(x['f'])} for x in col['forms'] if (' ' + x['f'] + ' ') in (' ' + lab + ' ')]] for best in [max([h['n'] for h in hits]) if len(hits) > 0 else 0] for tgt in [([h['t'] for h in hits if h['n'] == best][0] if len(set([h['t'] for h in hits if h['n'] == best])) == 1 else '') if best > 0 else '']]"
+                  "expr": "[{**s, 'afters': [[x for t in split_text((split_text('x ' + c + ' ', s['labf']) + ['', ''])[1], ' ')[:9] for x in [regex_extract(t, '^[^0-9a-z-]*(.*?[0-9a-z])[^0-9a-z]*$', 1) or ''] if x != ''] for c in s['hit']], 'tgt': tgt, 'others': [x['f'] for x in col['forms'] if x['t'] != tgt and x['f'] not in col['generic']]} for s in col['g2'] for lab in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(s['label'])), '\\n', ' '), '\\t', ' '), '&', ' '), ',', ' '), '.', ' '), ';', ' '), ':', ' '), '(', ' '), ')', ' '), '[', ' '), ']', ' '), '/', ' '), '-', ' '), '_', ' '), '|', ' '), '!', ' '), '?', ' '), '\"', ' '), '\\'', ' '), '“', ' '), '”', ' '), '‘', ' '), '’', ' '), '«', ' '), '»', ' '), ' '), ' ')] for hits in [[{'t': x['t'], 'n': len(x['f'])} for x in col['forms'] if (' ' + x['f'] + ' ') in (' ' + lab + ' ')]] for best in [max([h['n'] for h in hits]) if len(hits) > 0 else 0] for tgt0 in [([h['t'] for h in hits if h['n'] == best][0] if len(set([h['t'] for h in hits if h['n'] == best])) == 1 else '') if best > 0 else ''] for cands in [sorted(set([x['t'] for x in col['forms'] if x['f'] not in col['generic'] and s['labf'] != '' and (' ' + s['labf'] + ' ') in (' ' + x['f'] + ' ') and any([(' ' + x['f'] + ' ') in (' ' + c + ' ') for c0 in s['hit'] for c in [join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(c0), '\\n', ' '), '\\t', ' '), '&', ' '), ',', ' '), '.', ' '), ';', ' '), ':', ' '), '(', ' '), ')', ' '), '[', ' '), ']', ' '), '/', ' '), '-', ' '), '_', ' '), '|', ' '), '!', ' '), '?', ' '), '\"', ' '), '\\'', ' '), '“', ' '), '”', ' '), '‘', ' '), '’', ' '), '«', ' '), '»', ' '), ' '), ' ')]])]))] for tgt in [tgt0 if tgt0 != '' else (cands[0] if len(cands) == 1 else '')]]"
                 },
                 {
                   "as": "g4",
@@ -8745,20 +8747,12 @@
                   "expr": "len(col['image_errors'] or []) > 0"
                 },
                 {
-                  "as": "dfails",
-                  "expr": "[[n, r[0], (i or [None])[0]] for n, r, i in [['đọc lời báo trong ticket', col['r_claim'], col['i_claim']]] if col['display_flag'] and r and r[0] and (cell_text(map_value('status', r[0], '')) == 'failed' or cell_text(map_value('tool_error', (i or [None])[0], '')) != '')]"
-                },
-                {
-                  "as": "dimg",
-                  "expr": "(col['image_errors'] or []) if col['display_flag'] else []"
-                },
-                {
                   "as": "display_error_lines",
-                  "expr": "[(('Monitor chưa có quyền ' + x[0] + '.') if (k == 'not_permitted' or c in ['upstream_forbidden', 'forbidden'] or h == '403') else (('Phiên đăng nhập công ty của Monitor chưa sẵn sàng khi ' + x[0] + '.') if (k in ['auth', 'sso_required', 'sso_relogin'] or c in ['upstream_unauthorized', 'unauthenticated', 'session_expired', 'pat_missing'] or h == '401') else ('Lỗi hệ thống khi ' + x[0] + ' (' + (('HTTP ' + h) if h else (c or k or 'lỗi')) + ').'))) for x in col['dfails'] for f in [x[1]] for k in [cell_text(map_value('reason', f, '')) or cell_text(map_value('tool_error', f, '')) or cell_text(map_value('tool_error', x[2], ''))] for c in [cell_text(map_value('code', f, ''))] for h in [regex_extract(cell_text(map_value('error', f, '')), 'status: ([0-9]{3})', 1)]] + [('Lỗi hệ thống khi đọc ảnh ' + cell_text(e['file']) + ': ' + cell_text(e['why']) + '.') for e in (col['dimg'] or [])]"
+                  "expr": "[]"
                 },
                 {
                   "as": "display_read_failed",
-                  "expr": "len(col['display_error_lines']) > 0"
+                  "expr": "False"
                 },
                 {
                   "as": "cases",
@@ -9924,7 +9918,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.7.0"
+      "version": "1.7.3"
     },
     {
       "data_classes": [

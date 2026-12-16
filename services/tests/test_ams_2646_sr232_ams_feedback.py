@@ -55,7 +55,7 @@ def test_fb_0025_3_no_commit_time_in_the_note_or_the_image():
         assert "sửa cuối" in sentence  # the rest of the sentence stays
         info = steps["s03c_evidence"]["params"]["info"]
         assert "commit_vn" not in [i["from"] for i in info] and "Ngày/giờ tạo đơn" in [i["label"] for i in info]
-        assert wf["version"] == "1.9.0"  # #2812; 1.8.0 R-13 (#3171)
+        assert wf["version"] == "1.9.1"  # #2812; 1.8.0 R-13 (#3171)
         assert "mã user" not in wf["description"] and "mã user" not in steps["s00b_ticket_facts"]["title"]
 
 
