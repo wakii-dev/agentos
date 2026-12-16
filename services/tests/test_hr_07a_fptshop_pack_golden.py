@@ -112,7 +112,9 @@ def test_every_row_is_valid_in_one_file_or_rejected(batch):
     # one file per eContract FORM (AD-15, OQ-16): FPT SHOP's 36-month and KXĐ contracts are two
     # forms, Việt Hàn's are one (VH_36T&KXĐ); red if the split goes back to the legal entity
     assert files == {
-        "hdtv": ["hr07a-fptshop-hdtv-BO-HDTV-2025.xlsx", "hr07a-fptshop-hdtv-FRTVH-HĐTV.xlsx"],
+        # AD-28: 0701 (FPT SHOP, job title Khối FO) → the FO form; Việt Hàn (no Khối row) → BO
+        "hdtv": ["hr07a-fptshop-hdtv-FRTVH-HĐTV.xlsx"],
+        "hdtv_fo": ["hr07a-fptshop-hdtv-fo-FO-HDTV-MOCK.xlsx"],
         "hdld12t": ["hr07a-fptshop-hdld12t-VH_12T.xlsx"],
         "hdld36t": ["hr07a-fptshop-hdld36t-HD_THOI-HAN-36-THANG.xlsx",
                     "hr07a-fptshop-hdld36t-VH_36T_KXĐ.xlsx"],
@@ -135,12 +137,12 @@ def test_each_legal_entity_gets_its_own_names_numbers_and_organisation(batch):
     ``<INS>_<Họ tên>_<So_tai_lieu>`` with FRTVH; Số tài liệu = Mã PX; 'FPTSHOP' / 'VIETHAN'
     as HR spelled them are the same entities (one key, T-12)."""
     out = _outputs(batch)
-    hdtv = _filled(out, "hdtv")
-    fpt, vh = hdtv["NV-MOCK-0701"], hdtv["NV-MOCK-0725"]  # 'FPT SHOP' · 'VIETHAN'
-    assert (fpt["so_tai_lieu"], fpt["mapx"], fpt["ten_tai_lieu"], fpt["ten_to_chuc"]) == (
+    fpt = _filled(out, "hdtv_fo")["NV-MOCK-0701"]  # 'FPT SHOP', Khối FO (AD-28)
+    vh = _filled(out, "hdtv")["NV-MOCK-0725"]  # 'VIETHAN', form BO
+    assert (fpt["so_tai_lieu"], fpt["sohdld"], fpt["ten_tai_lieu"], fpt["ten_to_chuc"]) == (
         "PPX-MOCK-0701", "PPX-MOCK-0701/03112026/THV/FRT",
         "INS-MOCK-01_PPX-MOCK-0701/03112026/THV/FRT", FPT)
-    assert (vh["mapx"], vh["ten_tai_lieu"], vh["ten_to_chuc"]) == (
+    assert (vh["so_hdld"], vh["ten_tai_lieu"], vh["ten_to_chuc"]) == (
         "PPX-MOCK-0725/01102026/THV/FRTVH",
         "INS-MOCK-01_Nhân Viên Mock 25_PPX-MOCK-0725/01102026/THV/FRTVH", VH)
     d12 = _filled(out, "hdld12t")["NV-MOCK-0721"]  # R-12's example shape
@@ -158,18 +160,31 @@ def test_each_legal_entity_gets_its_own_names_numbers_and_organisation(batch):
     assert (d12["to_chuc_ten_nguoi_duoc_cc"], d12["to_chuc_email_nguoi_duoc_cc"],
             d12["to_chuc_ten_nguoi_duoc_cc_2"], d12["to_chuc_email_nguoi_duoc_cc_2"]) == (
         "Người CC Mẫu 1", "cc1.mau@example.com", "Nguoi Tao Mau", "nguoi.tao.mau@example.com")
-    assert "to_chuc_ten_nguoi_duoc_cc" not in fpt  # the HDTV form has no CC column
+    # AD-28: both HĐTV forms carry CC 1 only (BU: no CC 2 on HĐTV); BO's signer / stamp 2 = 1
+    for row in (fpt, vh):
+        assert (row["to_chuc_ten_nguoi_duoc_cc"], row["to_chuc_email_nguoi_duoc_cc"]) == (
+            "Người CC Mẫu 1", "cc1.mau@example.com")
+        assert "to_chuc_ten_nguoi_duoc_cc_2" not in row
+    assert (vh["to_chuc_ten_nguoi_ky_2"], vh["to_chuc_email_nguoi_ky_2"],
+            vh["to_chuc_ten_nguoi_dong_dau_2"], vh["to_chuc_email_nguoi_dong_dau_2"]) == (
+        vh["to_chuc_ten_nguoi_ky_1"], vh["to_chuc_email_nguoi_ky_1"],
+        vh["to_chuc_ten_nguoi_dong_dau_1"], vh["to_chuc_email_nguoi_dong_dau_1"])
+    assert vh["to_chuc_ten_nguoi_ky_1"] == "Người Ký Mock C"
+    assert not {"to_chuc_ten_nguoi_ky_2", "to_chuc_ten_nguoi_dong_dau_2"} & set(fpt)
 
 
 def test_dates_follow_k11(batch):
-    """HĐTV: start = companyStartDate (= ngayob), + 60 days − 1; fixed term: day after the
+    """HĐTV: start = companyStartDate, + 60 days − 1; fixed term: day after the
     current end, + N months − 1 day; KXĐ: no end — the FPT SHOP KXĐ form has no end / term
     column, Việt Hàn's shared 36T&KXĐ form leaves them blank; Loai_HDLD / THOI_HAN from sheet
     Hợp đồng."""
     out = _outputs(batch)
-    hdtv = _filled(out, "hdtv")["NV-MOCK-0701"]
-    assert (hdtv["ngayob"], hdtv["ngaybatdau"], hdtv["ngayketthuc"]) == (
+    hdtv = _filled(out, "hdtv_fo")["NV-MOCK-0701"]
+    assert (hdtv["ngay_bat_dau"], hdtv["ngay_bat_dau_2"], hdtv["ngay_ket_thuc"]) == (
         "03/11/2026", "03/11/2026", "01/01/2027")
+    bo = _filled(out, "hdtv")["NV-MOCK-0725"]
+    assert (bo["ngaybatdau"], bo["ngayhieuluc2"], bo["ngayketthuc"]) == (
+        "01/10/2026", "01/10/2026", "29/11/2026")
     assert _filled(out, "hdld12t")["NV-MOCK-0721"]["ngayketthuc"] == "14/11/2027"
     fixed, vh_open = (_filled(out, "hdld36t")[c] for c in ("NV-MOCK-0715", "NV-MOCK-0722"))
     assert (fixed["ngayhieuluc"], fixed["ngayketthuc"], fixed["loai_hdld"], fixed["thoi_han"]) == (
@@ -346,12 +361,12 @@ def test_place_of_birth_is_written_and_a_blank_one_rejects_the_row(batch):
     """AD-27 (BU 2026-12-11, ends AD-9): Nơi sinh is filled from Inside's placeOfBirth; blank
     or absent on Inside, the row is Bị loại naming the field, like the other Inside fields."""
     out = _outputs(batch)
-    assert _filled(out, "hdtv")["NV-MOCK-0701"]["noisinh1"] == "Tỉnh Mock"
+    assert _filled(out, "hdtv_fo")["NV-MOCK-0701"]["noi_sinh"] == "Tỉnh Mock"
     assert _verdict(_rerun(out, "NV-MOCK-0701"), "NV-MOCK-0701") == ""
     for blank in ("", None):
         got = _rerun(out, "NV-MOCK-0701", placeOfBirth=blank)
         assert _verdict(got, "NV-MOCK-0701") == "Thiếu nơi sinh (placeOfBirth) trên Inside"
-        filled = {r["so_tai_lieu"] for r in rows(got["s10_hdtv"]["rows_templated"])}
+        filled = {r["so_tai_lieu"] for r in rows(got["s10_hdtv_fo"]["rows_templated"])}
         assert "PPX-MOCK-0701" not in filled
 
 
@@ -366,8 +381,11 @@ def test_an_employee_not_on_inside_or_of_an_unknown_entity_is_rejected(batch):
 # ── the rules are data: an edited mapping file, no workflow change ───────────
 
 
-def _mapping_run(tmp_path: Path, edit, case_id: str) -> dict:
-    """The batch case on an edited copy of the synthetic mapping file; its run record."""
+def _mapping_run(tmp_path: Path, edit, case_id: str, *, templates: dict | None = None,
+                 succeeded: bool = True) -> dict:
+    """The batch case on an edited copy of the synthetic mapping file; its run record.
+    ``templates`` = run input → marked template replacing the fixture one; ``succeeded=False``
+    = a run expected to stop (its record is returned, the stop is the caller's to pin)."""
     from openpyxl import load_workbook
 
     files = tmp_path / "golden" / "files"
@@ -381,13 +399,16 @@ def _mapping_run(tmp_path: Path, edit, case_id: str) -> dict:
     case = next(json.loads(line) for line in lines if f'"{BATCH}"' in line)
     case["id"] = case_id
     case["trigger"]["inputs"]["hdld_mapping"]["fixture_file"] = "hr07a-fptshop-mapping-edited.xlsx"
-    case["expect"] = {"decisions": {"run.status": "succeeded"},
-                      "evidence": [{"conclusion": "outputs.s08e_rejected.rows_templated",
-                                    "tools": ["ict-hr-profile.getEmployeeProfilesByCodes"]}]}
+    case["expect"] = ({"decisions": {"run.status": "succeeded"},
+                       "evidence": [{"conclusion": "outputs.s08e_rejected.rows_templated",
+                                     "tools": ["ict-hr-profile.getEmployeeProfilesByCodes"]}]}
+                      if succeeded else {"decisions": {"run.status": "failed"}, "evidence": [
+                          {"conclusion": "run.error",
+                           "tools": ["ict-hr-profile.getEmployeeProfilesByCodes"]}]})
     golden = tmp_path / "golden" / f"{WF}.jsonl"
     golden.write_text("\n".join([lines[0], json.dumps(case, ensure_ascii=False)]) + "\n", "utf-8")
     code, scores, _ = _run(tmp_path / "run", golden, TENANT, _pack(), intakes=INTAKES,
-                           templates=TEMPLATES)
+                           templates={**TEMPLATES, **(templates or {})})
     assert code == 0, scores
     return _records(tmp_path / "run")[case_id]["run"]
 
@@ -461,7 +482,7 @@ def test_unknown_contract_codes_in_the_steps_need_no_change(tmp_path):
     """A new code in sheet Hợp đồng (0006 for FPT SHOP, 24 months, slot HDLD36T, its own form)
     makes 0720's row valid with no workflow change (R-11), in a file of its own form."""
     def add(book):
-        book["Hợp đồng"].append(["FPT SHOP", "0006", "PR6", "HĐLĐ 24 tháng", "HDLD36T",
+        book["Hợp đồng"].append(["FPT SHOP", "0006", None, "PR6", "HĐLĐ 24 tháng", "HDLD36T",
                                  "HD-MOCK-24", "24", "Hợp đồng xác định thời hạn", "24 Tháng", "Có"])
 
     run = _mapping_run(tmp_path, add, "h07af_code_added")
@@ -520,8 +541,8 @@ def test_a_slot_that_is_no_form_layout_rejects_naming_it(tmp_path):
         b, "Hợp đồng", ("FPT SHOP", "0008"), "Template chuẩn sẽ tạo trên Agent (flow 0)",
         "HDLD36T&KXD"), "h07af_slot_combined")
     assert _reasons(run["outputs"])["NV-MOCK-0716"] == (
-        "Template chuẩn 'HDLD36T&KXD' (sheet Hợp đồng) không có trong 6 mẫu của quy trình "
-        "(HDTV, HDLD12T, HDLD36T, HDKXD, PL CHUC DANH, PL BO NHIEM)")
+        "Template chuẩn 'HDLD36T&KXD' (sheet Hợp đồng) không có trong 7 mẫu của quy trình "
+        "(HDTV-BO, HDTV-FO, HDLD12T, HDLD36T, HDKXD, PL CHUC DANH, PL BO NHIEM)")
     assert "s11_hdkxd" not in run["outputs"] or not rows(
         run["outputs"]["s10_hdkxd"]["rows_templated"])
 
@@ -588,7 +609,7 @@ def test_import_cells_use_slash_dates_and_dotted_salaries(batch):
     red when a form goes back to dd-MM-yyyy or to a bare number."""
     out = _outputs(batch)
     seen_dates = seen_money = 0
-    for branch in ("hdtv", "hdld12t", "hdld36t", "hdkxd", "pl_chuc_danh", "pl_bo_nhiem"):
+    for branch in BRANCHES:
         for row in _filled(out, branch).values():
             for key, value in row.items():
                 if isinstance(value, str) and re.fullmatch(r"\d\d[-/]\d\d[-/]\d{4}", value):
@@ -607,3 +628,146 @@ def test_salaries_in_the_messages_are_dotted_too(batch):
     text = json.dumps(_outputs(batch), ensure_ascii=False)
     assert "HR nhập 5.000.000 khác lương chức danh trên Inside (positionSalary) 5.560.000" in text
     assert "HR nhập 5000000" not in text
+
+
+# ── AD-28: HĐTV - BO / HĐTV - FO, chosen by Khối (BU 15-16/12/2026) ─────────────────
+
+
+def _khoi(book, key: tuple, value) -> None:
+    """Set 'Khối' of the sheet Chức danh row (PHAPNHAN, Mã chức danh) = ``key``."""
+    ws = book["Chức danh"]
+    header = [c.value for c in ws[1]]
+    pn, code, khoi = (header.index(h) for h in ("PHAPNHAN", "Mã chức danh", "Khối"))
+    for row in ws.iter_rows(min_row=2):
+        if (row[pn].value, row[code].value) == key:
+            row[khoi].value = value
+            return
+    raise AssertionError(key)
+
+
+def _hdtv_rows(run: dict, branch: str) -> dict[str, dict]:
+    return {r["so_tai_lieu"].replace("PPX-", "NV-"): r
+            for r in rows(run["outputs"][f"s10_{branch}"]["rows_templated"])}
+
+
+def test_a_bo_job_title_signs_on_the_bo_form_and_an_old_template_name_rejects(tmp_path):
+    """The same FPT SHOP 0004 row goes to the BO form when its job title is Khối BO — no
+    workflow change, the Khối is data of sheet Chức danh; the BO form repeats signer and stamp
+    (BU câu 1). A row of sheet Hợp đồng still written 'HDTV' (the 1.8.0 name) is refused naming
+    the seven templates, never filled into a form."""
+    def edit(book):
+        _khoi(book, ("FPTSHOP", "JD-MOCK-01"), "khoi bo")  # any spelling of 'Khối BO'
+        _cell(book, "Hợp đồng", ("VIỆT HÀN", "0004"), "Template chuẩn sẽ tạo trên Agent (flow 0)",
+              "HDTV")
+
+    run = _mapping_run(tmp_path, edit, "h07af_khoi_bo")
+    bo = _hdtv_rows(run, "hdtv")["NV-MOCK-0701"]
+    assert "NV-MOCK-0701" not in _hdtv_rows(run, "hdtv_fo")
+    assert (bo["form_ec"], bo["so_hdld"], bo["to_chuc_ten_nguoi_ky_2"],
+            bo["to_chuc_ten_nguoi_dong_dau_2"], bo["to_chuc_ten_nguoi_duoc_cc"]) == (
+        "BO-HDTV-2025", "PPX-MOCK-0701/03112026/THV/FRT", "Người Ký Mock A",
+        "Người Đóng Dấu Mock A", "Người CC Mẫu 1")
+    assert "hr07a-fptshop-hdtv-BO-HDTV-2025.xlsx" in [
+        d["filename"] for d in run["outputs"]["s11_hdtv"]["report"]["deliverables"]]
+    assert _reasons(run["outputs"])["NV-MOCK-0725"] == (
+        "Template chuẩn 'HDTV' (sheet Hợp đồng) không có trong 7 mẫu của quy trình "
+        "(HDTV-BO, HDTV-FO, HDLD12T, HDLD36T, HDKXD, PL CHUC DANH, PL BO NHIEM)")
+
+
+def test_a_job_title_without_khoi_rejects_naming_it(tmp_path):
+    """FPT SHOP splits 0004 by Khối: a job title with a blank Khối cannot pick a form ⇒ Bị
+    loại naming the job title; the same job title signing a code not split by Khối (0007,
+    0715) is untouched."""
+    run = _mapping_run(tmp_path, lambda b: _khoi(b, ("FPTSHOP", "JD-MOCK-01"), None),
+                       "h07af_khoi_blank")
+    reasons = _reasons(run["outputs"])
+    assert reasons["NV-MOCK-0701"] == (
+        "Thiếu Khối của chức danh 'JD-MOCK-01' ở sheet Chức danh: sheet Hợp đồng chia '0004' "
+        "của pháp nhân 'FPT SHOP' theo Khối")
+    assert "NV-MOCK-0715" not in reasons and "NV-MOCK-0715" in _hdtv_rows(run, "hdld36t")
+
+
+def test_a_khoi_with_no_row_rejects_and_a_blank_khoi_row_takes_it(tmp_path):
+    """A Khối sheet Hợp đồng has no 0004 row for ⇒ Bị loại quoting the Khối as HR wrote it;
+    with a row of blank Khối for the same code, that row is used (spec AD-28 'không có thì
+    dòng trống Khối')."""
+    run = _mapping_run(tmp_path, lambda b: _khoi(b, ("FPTSHOP", "JD-MOCK-01"), "Khối Shop"),
+                       "h07af_khoi_unknown")
+    assert _reasons(run["outputs"])["NV-MOCK-0701"] == (
+        "Sheet Hợp đồng không có dòng cho '0004' Khối 'Khối Shop' của pháp nhân 'FPT SHOP'")
+
+    def fallback(book):
+        _khoi(book, ("FPTSHOP", "JD-MOCK-01"), "Khối Shop")
+        book["Hợp đồng"].append(["FPT SHOP", "0004", None, "THV", "HĐ thử việc", "HDTV-BO",
+                                 "HDTV-MOCK-CHUNG", "TV", None, None, "Không"])
+
+    run = _mapping_run(tmp_path / "fallback", fallback, "h07af_khoi_fallback")
+    assert "NV-MOCK-0701" not in _reasons(run["outputs"])
+    assert _hdtv_rows(run, "hdtv")["NV-MOCK-0701"]["form_ec"] == "HDTV-MOCK-CHUNG"
+
+
+def test_a_khoi_row_written_twice_rejects_naming_the_count(tmp_path):
+    """(FPT SHOP, 0004, Khối FO) twice ⇒ the FO rows are Bị loại naming the count, no row is
+    doubled; the key now holds the Khối, so the BO and FO rows of 0004 are no duplicate."""
+    def twice(book):
+        ws = book["Hợp đồng"]
+        row = next(r for r in ws.iter_rows(min_row=2, values_only=True)
+                   if r[:3] == ("FPT SHOP", "0004", "Khối FO"))
+        ws.append(list(row))
+
+    run = _mapping_run(tmp_path, twice, "h07af_khoi_twice")
+    assert _reasons(run["outputs"])["NV-MOCK-0701"] == (
+        "Sheet Hợp đồng ghi 2 dòng cho '0004' của pháp nhân 'FPT SHOP'")
+    assert "NV-MOCK-0725" not in _reasons(run["outputs"])
+
+
+def test_a_blank_job_code_on_a_khoi_split_code_rejects_never_drops(batch):
+    """Senior review AD-28: Inside has no jobCode for 0701 (FPT SHOP 0004, split by Khối) ⇒
+    no Khối, no contract row, no template — the row must be Bị loại naming jobCode (as
+    v1_jobCode does for a code not split by Khối), never valid in no file."""
+    out = copy.deepcopy(_outputs(batch))
+    [row] = [r for r in rows(out["s05b_join_entity"]["rows_mapped"]) if r["ma_nv"] == "NV-MOCK-0701"]
+    row["jobCode"] = None
+    ids = [s["id"] for s in compiled_definition(_pack(), WF)["steps"]]
+    got = _run_steps(out, [i for i in ids[ids.index("s05e_join_job_title"):
+                                           ids.index("s10_pl_bo_nhiem") + 1]
+                           if not i.startswith("s11_")])
+    assert _verdict(got, "NV-MOCK-0701") == (
+        "Thiếu mã chức danh (jobCode) trên Inside: sheet Hợp đồng chia '0004' của pháp nhân "
+        "'FPT SHOP' theo Khối")
+    filled = {r["so_tai_lieu"] for b in BRANCHES for r in rows(got[f"s10_{b}"]["rows_templated"])}
+    assert "PPX-MOCK-0701" not in filled
+
+
+def _drop_column(book, sheet: str, name: str) -> None:
+    ws = book[sheet]
+    ws.delete_cols([c.value for c in ws[1]].index(name) + 1)
+
+
+@pytest.mark.parametrize("sheet", ["Hợp đồng", "Chức danh"])
+def test_a_mapping_file_without_khoi_stops_naming_the_column(tmp_path, sheet):
+    """AD-28 'Chuyển tiếp': the 1.8.0 mapping file (no Khối column) stops the run at the
+    sheet's read naming the column — never a run that guesses BO / FO; no file is filled."""
+    run = _mapping_run(tmp_path, lambda b: _drop_column(b, sheet, "Khối"), "h07af_no_khoi",
+                       succeeded=False)
+    step = {"Hợp đồng": "s04e_contract_table", "Chức danh": "s04k_job_title_table"}[sheet]
+    assert run["status"] == "failed" and run["error"].startswith(f"{step}:"), run["error"]
+    assert "thiếu cột bắt buộc: Khối" in run["error"], run["error"]
+    assert not {f"s11_{b}" for b in BRANCHES} & {s["step_id"] for s in run["steps"]}
+
+
+def test_the_old_bo_template_stops_its_fill_naming_the_marker(tmp_path):
+    """AD-28 'Chuyển tiếp': the 1.8.0 HĐTV template still stored (a 'mapx' marker the 1.9.0
+    BO select has no column for) stops s11_hdtv naming the marker, never a file with a cell
+    left out."""
+    from openpyxl import load_workbook
+
+    book = load_workbook(TEMPLATES["tpl_hdtv"])
+    ws = book["Import"]
+    ws.cell(row=2, column=ws.max_column + 1, value="{{mapx}}")
+    old = tmp_path / "hr07a-fptshop-hdtv-v1-template.xlsx"
+    book.save(old)
+    run = _mapping_run(tmp_path / "m", lambda b: None, "h07af_old_bo_template",
+                       templates={"tpl_hdtv": old}, succeeded=False)
+    assert run["status"] == "failed" and run["error"].startswith("s11_hdtv:"), run["error"]
+    assert "mapx" in run["error"], run["error"]
