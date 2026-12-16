@@ -38,6 +38,7 @@ SERVER_NOTES: dict[str, str] = {
     "lc-booking-read": "qua aegis (server lc-booking-read, be-rsa-v2-service ims-booking → IMS: giao dịch đang book của một MSP tại shop như tab Giao dịch đang book; không có trạng thái, cắt createdByName ở aegis; spec ams-sr-24-01, aegis !320 đã merge và deliver CI 18/11 — OQ-8), chỉ đọc",
     "lc-voucher-read": "qua aegis (server lc-voucher-read, lc-voucher-integration: tra voucher theo serial; 404 = không tìm thấy), chỉ đọc",
     "lc-family-read": "qua aegis (server lc-family-read, lc-be-helpdesk-service: tài khoản gia đình theo SĐT / theo mã), chỉ đọc",
+    "lc-employee-file-write": "qua aegis (server lc-employee-file-write, lc-inside-service): xin link và xác nhận file PDF vào hồ sơ nhân viên Inside (giấy khám sức khỏe 2026), ghi, chỉ sau phiếu duyệt, chỉ cấp cho HR-17",
     "lc-family-write": "qua aegis (server lc-family-write, lc-be-helpdesk-service): huỷ tài khoản gia đình, ghi không khôi phục, chỉ sau thẻ duyệt AMS",
     "lc-loyalty-point-read": "qua aegis (server lc-loyalty-point-read, lc-be-helpdesk-service: lịch sử điểm theo SĐT, ≤ 1000 dòng một trang), chỉ đọc",
     "vac-order-read": "qua aegis (server vac-order-read, RSA VAC vac-rsa-be-v2: đơn tiêm chủng theo mã đơn + mã phiếu khám, số tiền và các mã thanh toán của đơn, dòng mũi tiêm; không khách / nhân viên), chỉ đọc",

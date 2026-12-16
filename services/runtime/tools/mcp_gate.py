@@ -64,6 +64,7 @@ from .mcp_policy import (
 )
 from .mcp_catalog_levels import is_destructive
 from .mcp_schema_ddl import TABLE_SERVER_TOOLS
+from .mcp_targets import is_activity_only
 
 logger = logging.getLogger("agentos.runtime.tools.mcp_gate")
 
@@ -203,6 +204,10 @@ def mcp_step_levels(definition: dict, *, tool_lookup: ToolLookup | None = None) 
         for server, tool in ([literal] if device else call_targets(inputs)):
             # A recorded form has no catalog entry: its level comes from the op kind alone.
             decl = tool_lookup(server, tool) if tool_lookup is not None and not device else None
+            if decl and decl.get("activity_only") and not transfer:
+                raise McpGateError(ERR_BINDING, f"step {step_id!r}: {server}.{tool} answers with "
+                                   "a credential or is half of an exchange; only an activity "
+                                   "of the platform calls it (folder_transfer)")
             tool_effects = str(decl.get("effects")) if decl and decl.get("effects") else None
             effects = "write" if transfer else _resolve_effects(
                 step_id, server, tool, op_effects, tool_effects)
@@ -411,7 +416,8 @@ def db_tool_lookup(cur, tenant_id: str | None) -> ToolLookup:
         if not state["exists"]:
             return None
         cur.execute(
-            f"SELECT effects, delegation_level, annotations FROM {TABLE_SERVER_TOOLS} "
+            "SELECT effects, delegation_level, annotations, output_schema "
+            f"FROM {TABLE_SERVER_TOOLS} "
             "WHERE tenant_id = %s AND server_key = %s AND tool_name = %s AND enabled",
             (tenant_id, server, tool))
         row = cur.fetchone()
@@ -419,7 +425,8 @@ def db_tool_lookup(cur, tenant_id: str | None) -> ToolLookup:
             return None
         return {"effects": _cell(row, "effects", 0),
                 "delegation_level": _cell(row, "delegation_level", 1),
-                "destructive": is_destructive(_cell(row, "annotations", 2))}
+                "destructive": is_destructive(_cell(row, "annotations", 2)),
+                "activity_only": is_activity_only(_cell(row, "output_schema", 3))}
 
     return lookup
 

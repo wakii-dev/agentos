@@ -106,7 +106,13 @@ def test_the_generated_workflows_are_held_and_the_fragment_is_deployed_verbatim(
                                                   "thaodt70@fpt.com, duyenltk5@fpt.com"},
                                       "long_chau": {"hr07b_test_recipient":
                                                     "huynh56@fpt.com, hoant195@fpt.com"}}}
-    assert {s["server_key"] for s in pack["mcp_servers"]} == {"lc-hr-profile", "ict-hr-profile"}
+    servers = {s["server_key"]: s for s in pack["mcp_servers"]}
+    # #3297: declared for WF-HR-17, which is written on the Portal against this pack. The
+    # sending outlives the runner's token, and Inside may take 25 s to confirm one file.
+    assert set(servers) == {"lc-hr-profile", "ict-hr-profile", "lc-employee-file-write"}
+    files = servers["lc-employee-file-write"]
+    assert (files["token_strategy"], files["delegation_level"]) == ("approver_sso", "L3")
+    assert files["timeout_s"] >= 30
     assert "TODO_" not in json.dumps(pack, ensure_ascii=False)
 
 

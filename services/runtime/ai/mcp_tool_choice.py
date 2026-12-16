@@ -158,8 +158,10 @@ def tenant_mcp_tools(
 
     ``catalog`` defaults to ``binding.tool_catalog()``; ``resolve`` to the tenant's
     ``mcp_policy`` door on ``conn``. A tool the policy refuses is simply absent (that IS
-    the allow-list). No tenant ⇒ nothing is allowed (fail-closed)."""
+    the allow-list), and so is one only the platform may call (``mcp_targets.ACTIVITY_ONLY_KEY``).
+    No tenant ⇒ nothing is allowed (fail-closed)."""
     from ..tools.mcp_policy import McpPolicyDenied
+    from ..tools.mcp_targets import is_activity_only
 
     if not tenant_id:
         return {}
@@ -175,7 +177,7 @@ def tenant_mcp_tools(
     for entry in catalog:
         name = str(entry.get("name") or "")
         split = split_catalog_name(name)
-        if split is None:
+        if split is None or is_activity_only(entry.get("output_schema")):
             continue
         if conn is not None and split[0] not in roles:
             continue   # no server row for this tenant ⇒ mcp_policy refuses it anyway (no query)
