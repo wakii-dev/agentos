@@ -4,7 +4,7 @@ Spec ``docs/specs/hr-07-fptshop.html`` (B duyệt 2026-11-30, AD-7; GitLab #2530
 its own for FPT Shop, every rule DATA of the FPT Shop mapping file; Long Châu ``wf_hr_07a``
 is a separate fragment (1.9.0 since 2026-12-01, HR LC form V3). A fragment of ``hr-h5-labor-contract-review`` 1.6.0. The fake-engine golden
 run is HR-12a's ``_run`` (as ``test_hr_07a_econtract_import_pack``) with this workflow's five
-intakes (contract list + 4 sheets of the stored mapping file) and six marked templates (one per
+intakes (contract list + 4 sheets of the stored mapping file) and seven marked templates (one per
 eContract form layout of the BU's hidden FORM sheets).
 
 Pinned (red when the property breaks):
@@ -14,9 +14,12 @@ Pinned (red when the property breaks):
     ``mcp_ict_hr_profile_get_employee_profiles_by_codes``), the server reached like hr-h6's;
   * R-11 / P1.2: the steps hold no contract code, legal-entity name, suffix or eContract
     form (scan), the next-contract rule and the contract table are read from the sheets;
-  * D-5 / AD-15: each template's markers on one row = the marker rule of its header = the
-    select, in order (+ the form column); one file per eContract form (split on ``form_ec``,
-    which is no marker: the filler drops it);
+  * D-5 / AD-15: each template's markers on one row = the select, in order (+ the form
+    column), and = the marker rule of its header for the forms built from the BU's FORM sheets
+    (the HĐTV - BO / FO forms carry the BU's own markers, AD-28); one file per eContract form
+    (split on ``form_ec``, which is no marker: the filler drops it);
+  * AD-28: HĐTV is two forms (Khối BO / Khối FO), chosen by sheet Hợp đồng's Khối column and
+    the Khối of the job title (sheet Chức danh);
   * the golden passes every gate in fptshop and the broken one exits 1; every stop names
     what HR must fix and fills no file.
 Row rules (bảng điểm lệch, both legal entities, appendices, fail-loud data) are in
@@ -49,12 +52,19 @@ QUALIFIED = f"{AEGIS}.{TOOL}"
 TENANT = "fptshop"
 FILES = GOLDEN / "files"
 #: branch → (standard template of sheet Hợp đồng, template run input, marker count)
-BRANCHES = {"hdtv": ("HDTV", "tpl_hdtv", 43),
+BRANCHES = {"hdtv": ("HDTV-BO", "tpl_hdtv", 48),
+            "hdtv_fo": ("HDTV-FO", "tpl_hdtv_fo", 36),
             "hdld12t": ("HDLD12T", "tpl_hdld12t", 52),
             "hdld36t": ("HDLD36T", "tpl_hdld36t", 45),
             "hdkxd": ("HDKXD", "tpl_hdkxd", 40),
             "pl_chuc_danh": ("PL CHUC DANH", "tpl_pl_chuc_danh", 34),
             "pl_bo_nhiem": ("PL BO NHIEM", "tpl_pl_bo_nhiem", 47)}
+#: AD-28 (BU 15-16/12): the two HĐTV forms carry the BU's own markers (not the slug of the
+#: eContract variable above them); every other form follows the slug rule (AD-16)
+BU_MARKED = {"hdtv", "hdtv_fo"}
+#: run-form label of the HĐTV inputs as the BU named them (chat 15/12)
+LABELS = {"hdtv": "Mẫu import eContract HĐ thử việc (HDTV) - BO",
+          "hdtv_fo": "Mẫu import eContract HĐ thử việc (HDTV) - FO"}
 #: the split column: the eContract form of the row (sheet Hợp đồng), not a template marker
 SPLIT = "form_ec"
 TEMPLATES = {tin: FILES / f"hr07a-fptshop-{b.replace('_', '-')}-marked-template.xlsx"
@@ -88,11 +98,15 @@ STEPS = [  # (step id, skill_id, version) — the plan as built
     ("s04k_job_title_table", "uploaded_table_intake", "1.2.0"),
     ("s04l_job_title_cols", "template_columns_select", "1.0.1"),
     ("s04m_job_title_key", "column_derive", "1.1.0"),
+    ("s04n_contract_khoi_list", "table_group_summary", "1.1.0"),
     ("s05a_join_inside", "table_lookup", "1.0.0"),
     ("s05b_join_entity", "table_lookup", "1.0.0"),
+    # AD-28: the job title (its Khối) before the contract, so the contract key can hold it
+    ("s05e_join_job_title", "table_lookup", "1.0.0"),
+    ("s05g_join_contract_khoi", "table_lookup", "1.0.0"),
+    ("s05h_contract_khoi_key", "column_derive", "1.1.0"),
     ("s05c_join_contract", "table_lookup", "1.0.0"),
     ("s05d_join_rule", "table_lookup", "1.0.0"),
-    ("s05e_join_job_title", "table_lookup", "1.0.0"),
     ("s05f_join_run_inputs", "table_lookup", "1.0.0"),
     ("s06a_dates", "column_derive", "1.1.0"),
     ("s06b_texts", "column_derive", "1.1.0"),
@@ -155,7 +169,7 @@ def test_the_workflow_is_fptshop_only_in_the_h5_pack():
     pack, wf = _pack(), _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
     assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == (
-        "1.8.0", "published", WF)
+        "1.9.0", "published", WF)
     assert pack["pack_version"] == "1.6.0" and pack["worker"]["worker_id"] == "wk_hr_h5"
     assert pack["deployment"]["tenants"] == ["fptshop", "long_chau"]
     assert pack_v2.workflow_scope(pack, WF) == [TENANT]
@@ -206,7 +220,7 @@ def test_the_pack_lints_clean_but_for_the_rai_record_a_signs():
     assert {f.check for f in found} <= {"rai"}, [(f.check, f.message) for f in found]
 
 
-def test_the_run_form_is_one_upload_and_seven_stored_files():
+def test_the_run_form_is_one_upload_and_eight_stored_files():
     inputs = {i["name"]: i for i in _wf()["definition"]["inputs"]}
     assert list(inputs) == ["contract_list", *RUN_INPUTS, "hdld_mapping",
                             *(tin for _, tin, _ in BRANCHES.values())]
@@ -220,7 +234,10 @@ def test_the_run_form_is_one_upload_and_seven_stored_files():
         assert spec.get("sample", False) is (name == "contract_list"), name
     assert inputs["contract_list"]["provenance"] == "real"
     for b, (tpl, tin, _) in BRANCHES.items():
-        assert f"({tpl})" in inputs[tin]["label"], b
+        if b in LABELS:
+            assert inputs[tin]["label"] == LABELS[b], b
+        else:
+            assert f"({tpl})" in inputs[tin]["label"], b
 
 
 def test_the_steps_are_the_plan_with_their_library_skills():
@@ -262,7 +279,8 @@ def _contract_values() -> dict[str, set[str]]:
 
     book = load_workbook(FILES / "hr07a-fptshop-mapping-synthetic.xlsx", read_only=True)
     out: dict[str, set[str]] = {}
-    for sheet, columns in (("Pháp nhân", (0, 1, 2)), ("Hợp đồng", (0, 1, 2, 5)),
+    # sheet Hợp đồng: Pháp nhân, Mã, Khối (AD-28), Ký hiệu, form
+    for sheet, columns in (("Pháp nhân", (0, 1, 2)), ("Hợp đồng", (0, 1, 2, 3, 6)),
                            ("Rule warning HĐ", (0, 1)), ("Chức danh", (0,))):
         values = list(book[sheet].iter_rows(min_row=2, values_only=True))
         out[sheet] = {str(r[c]) for r in values for c in columns if r[c] not in (None, "", "Mẫu")}
@@ -306,9 +324,9 @@ def _numbered(names: list[str]) -> list[str]:
 
 @pytest.mark.parametrize("branch", list(BRANCHES))
 def test_each_template_has_its_markers_on_one_row_and_matches_the_select(branch):
-    """D-5 three-way: header row → marker (the rule) → the select's columns, in order; the
-    fill splits on the eContract form (AD-15), one file per form: the form is the select's
-    last column and no marker of the template."""
+    """D-5: header row → marker (the rule; not for the BU-marked HĐTV forms, AD-28) → the
+    select's columns, in order; the fill splits on the eContract form (AD-15), one file per
+    form: the form is the select's last column and no marker of the template."""
     from openpyxl import load_workbook
 
     tpl, template_input, count = BRANCHES[branch]
@@ -323,7 +341,9 @@ def test_each_template_has_its_markers_on_one_row_and_matches_the_select(branch)
     steps = _steps()
     selected = [c["as"] for c in steps[f"s10_{branch}"]["params"]["columns"]]
     assert selected[-1] == SPLIT and SPLIT not in markers
-    assert markers == expected == selected[:-1] and len(markers) == len(set(markers)) == count
+    assert markers == selected[:-1] and len(markers) == len(set(markers)) == count
+    if branch not in BU_MARKED:
+        assert markers == expected
     assert steps[f"s11_{branch}"]["params"] == {
         "template_input": template_input, "sheet": "Import", "mode": "marker",
         "filename": f"hr07a-fptshop-{branch.replace('_', '-')}-{{{SPLIT}}}.xlsx",

@@ -65,5 +65,13 @@ BU file has real people — fixtures use synthetic names only). No commit inside
 - Exit gate: the 07a FPT Shop / 07a / s3_h5 / 07b / split tests green; `wf_hr_07a.json` == origin/ci;
   `check_pack_versions --base origin/ci` exit 0; secret scan clean; no BU person name in the diff.
 
+### Stage 5: HĐTV - BO / HĐTV - FO by Khối (AD-28, T-20, B approved 2026-12-16) — Reads stage-4-done
+- Worker: `wf_hr_07a_fptshop` 1.9.0 — `tpl_hdtv` = BO (label), new `tpl_hdtv_fo` + branch
+  `s09…s11_hdtv_fo`; sheet Hợp đồng column Khối, key (pháp nhân, mã, Khối) with the blank-Khối row as
+  fallback (`s04n`, `s05g`, `s05h`); job title joined before the contract; 7 templates; 2 new rules.
+  Fixtures from rows 1–2 of the BU forms only; golden + tests; E2E spec; pack rebuilt (1.6.0).
+- Exit gate: 07a FPT Shop tests green (58), neighbours green bar the two reds proven on origin/ci;
+  `wf_hr_07a.json` unchanged; `check_pack_versions --base origin/ci` clean; secret scan clean.
+
 ## FINAL EXIT
 R/T ✅ per spec · golden green · Long Châu byte-equal · scan CLEAN · no commit (user commits after test).
