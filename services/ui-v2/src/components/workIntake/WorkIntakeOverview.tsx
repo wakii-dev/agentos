@@ -1,9 +1,12 @@
 /**
  * Tổng quan "Đăng ký Oshin số" (spec work-intake T-16; prototype `#v-home`, P:188-209). Khối tĩnh: 4 bước có
  * hình SVG inline, khối so sánh 9/15/3 (prototype ghi 13 — sửa 15 theo OQ-1), ghi chú. Lệch đã duyệt:
- * "AgentOS" (OQ-18); bỏ câu "Bản minh hoạ…" ở P:209 (OQ-16); "Xem màn hình" về bước 1 (AD-12, bảng lệch #10).
+ * "AgentOS" (OQ-18); bỏ câu "Bản minh hoạ…" ở P:209 (OQ-16); "Xem màn hình" về bước 1 (AD-12, bảng lệch #10);
+ * thẻ «Xem video» có nút «Phát video» mở hộp phát (OQ-13, #3245).
  */
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { IntroVideoDialog } from "@/components/workIntake/VideoTeaser";
 import { defineMessages, t } from "@/lib/i18n";
 
 export const WORK_INTAKE_NEW_PATH = "/work-intake/new";
@@ -20,6 +23,7 @@ const MSG = defineMessages({
   askText: { id: "work.intake.home.step.ask.text", defaultMessage: "Chọn đáp án để xác nhận", description: "Thẻ bước 3 (P:198)" },
   roTitle: { id: "work.intake.home.step.ro.title", defaultMessage: "Phiếu 6 RÕ", description: "Thẻ bước 4 (P:200)" },
   roText: { id: "work.intake.home.step.ro.text", defaultMessage: "Tự điền, xác nhận, gửi team AI", description: "Thẻ bước 4 (P:200; đuôi đổi theo OQ-30: team AI là cổng duyệt duy nhất)" },
+  play: { id: "work.intake.home.step.video.play", defaultMessage: "Phát video", description: "Nút mở video Oshin số là gì ở thẻ bước 1 (#3245)" },
   see: { id: "work.intake.home.see", defaultMessage: "Xem màn hình", description: "Nút mở màn hình của bước (P:196-200)" },
   cmpStory: { id: "work.intake.home.cmp.story", defaultMessage: "mục kể việc, kể theo từng bước có dẫn dắt (shop: 8 mục)", description: "Khối so sánh: số mục kể việc (P:204)" },
   cmpRo: { id: "work.intake.home.cmp.ro", defaultMessage: "mục 6 RÕ, phần đã kể được điền sẵn", description: "Khối so sánh: số mục 6 RÕ (P:205; số 15 theo OQ-1)" },
@@ -56,11 +60,13 @@ function RoArt() {
 export function WorkIntakeOverview() {
   const navigate = useNavigate();
   const go = () => navigate(WORK_INTAKE_NEW_PATH);
+  const [video, setVideo] = useState(false);
   return (
     <div className="wi-view" id="wi-v-home">
       <h1>{t(MSG.h1)}</h1>
       <p className="wi-lead">{t(MSG.lead)}</p>
 
+      <IntroVideoDialog open={video} onClose={() => setVideo(false)} />
       <div className="wi-flow4" role="group" aria-label={t(MSG.flowAria)}>
         <div className="wi-st">
           <svg viewBox="0 0 160 84" aria-hidden="true">
@@ -69,6 +75,7 @@ export function WorkIntakeOverview() {
             <path d="M75 33v18l15-9z" fill="var(--color-paper-accent-ink)" />
           </svg>
           <b>{t(MSG.videoTitle)}</b><span>{t(MSG.videoText)}</span>
+          <button type="button" className="wi-btn wi-sm" onClick={() => setVideo(true)}>{t(MSG.play)}</button>
         </div>
         <div className="wi-st">
           <svg viewBox="0 0 160 84" aria-hidden="true">

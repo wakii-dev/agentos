@@ -121,6 +121,8 @@
 .wi-chip:disabled { opacity: .45; cursor: not-allowed; }
 .wi-btn.wi-sm { min-height: 44px; padding: 4px 14px; font-weight: 400; }
 .wi-video { display: flex; gap: 14px; align-items: center; border: 1px solid var(--color-paper-line); border-radius: var(--radius-paper-md); background: var(--color-paper-card); padding: 12px 16px; margin-bottom: 30px; }
+button.wi-video { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+button.wi-video:hover { border-color: var(--color-paper-muted); }
 .wi-video i { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--color-paper-accent); }
 .wi-video i::after { content: ""; border-left: 13px solid var(--color-paper-accent-ink); border-block: 8px solid transparent; margin-left: 3px; }
 .wi-video small, .wi-note { color: var(--color-paper-muted); font-size: 14px; }
