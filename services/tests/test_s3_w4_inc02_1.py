@@ -31,6 +31,7 @@ def _lines(name: str) -> list[dict]:
 
 
 ON_GOLDEN = GOLDEN.parent / "workflow_golden_switch_on" / f"{WF}_display.jsonl"  # #3204 switch ON
+OFF_GOLDEN = GOLDEN.parent / "workflow_golden_switch_off" / f"{WF}.jsonl"  # #3243: the pre-ON golden, pins the OFF path
 SWITCH = "display_conclusion_on"
 
 
@@ -45,6 +46,10 @@ def _on_cases() -> dict[str, dict]:
 
 def _switch_on(steps: dict[str, dict]) -> None:
     steps["s00b_media_check"]["inputs"]["rows"][0][SWITCH] = True
+
+
+def _switch_off(steps: dict[str, dict]) -> None:
+    steps["s00b_media_check"]["inputs"]["rows"][0][SWITCH] = False
 
 
 def _wf(pack: dict) -> dict:
@@ -68,7 +73,7 @@ def _run_golden(tmp_path, mutate=None):
 
 def test_version_and_status():
     wf = _wf(load_pack(PACK_ID))
-    assert wf["version"] == "1.7.4"  # #3204 đọc ảnh + lời báo ⇒ web_display_mismatch; 1.6.2 #3188 chưa thu tiền ≠ lỗi thanh toán; 1.6.1 #3183 link đơn + đối chiếu số tiền; 1.5.3 #3043 greeting; #3037; #3024 Epic; #2999 PL ICT2.1; T-9 (#2321): published; 1.2.1 AD-25; 1.2.0 draft 4 Monitor identity + one hand-off per conclusion
+    assert wf["version"] == "1.8.0"  # #3243 cờ BẬT; 1.7.4 #3204 hotfix publish; #3204 đọc ảnh + lời báo ⇒ web_display_mismatch; 1.6.2 #3188 chưa thu tiền ≠ lỗi thanh toán; 1.6.1 #3183 link đơn + đối chiếu số tiền; 1.5.3 #3043 greeting; #3037; #3024 Epic; #2999 PL ICT2.1; T-9 (#2321): published; 1.2.1 AD-25; 1.2.0 draft 4 Monitor identity + one hand-off per conclusion
     assert wf["status"] == "published"  # AD-5 (draft 6): published after the live read of getProductPromotions
 
 
@@ -78,9 +83,9 @@ def test_the_golden_covers_every_ticket_conclusion_with_one_hand_off_and_zero_wr
     config = _lines(f"{WF}.jsonl")[0]["golden_config"]
     assert config["workflow_id"] == f"{WF}.{TENANT}" and config["synthetic"] is True
     cases = _cases()
-    assert len(cases) == 44  # 33 + the 11 inc021_display_* cases of #3204 (shipped = switch OFF)
+    assert len(cases) == 44  # 33 + the 11 inc021_display_* cases of #3204 (shipped = switch ON since #3243)
     seen = {c["expect"]["decisions"][CID] for c in cases.values()}
-    assert seen == (W102 - {"web_display_mismatch"}) | W104 | NO_HANDOFF  # OFF: never the new conclusion
+    assert seen == W102 | W104 | NO_HANDOFF  # ON: the new conclusion is in the shipped golden
     on = _on_cases()
     assert len(on) == 11 and {c["expect"]["decisions"][CID] for c in on.values()} >= {"web_display_mismatch"}
     for cid, case in {**cases, **on}.items():
@@ -104,21 +109,29 @@ def test_the_golden_covers_every_ticket_conclusion_with_one_hand_off_and_zero_wr
             assert d["run.status"] == "succeeded", cid  # asking the requester is not degraded
 
 
-def test_the_display_switch_ships_off_and_the_golden_holds_in_both_states(tmp_path):
-    """#3204 (owner 2026-12-15): OFF = the shipped pack passes ``wf_ams_inc_02_1.jsonl`` (the old conclusions, the display
-    difference only a secondary note); ON passes the display golden (web_display_mismatch)."""
-    assert _steps(load_pack(PACK_ID))["s00b_media_check"]["inputs"]["rows"][0][SWITCH] is False
-    code, failed, _ = _run_golden(tmp_path / "off")
+def test_the_display_switch_ships_on_and_the_golden_holds_in_both_states(tmp_path):
+    """#3243 (owner 2026-12-16): ON = the shipped pack passes ``wf_ams_inc_02_1.jsonl`` (web_display_mismatch) and the
+    display golden; OFF (forced) passes the pre-ON golden (the old conclusions, the display difference only a secondary note)."""
+    assert _steps(load_pack(PACK_ID))["s00b_media_check"]["inputs"]["rows"][0][SWITCH] is True
+    code, failed, _ = _run_golden(tmp_path / "on-shipped")
     assert code == 0 and not failed
-    pack = copy.deepcopy(load_pack(PACK_ID))
-    _switch_on(_steps(pack))
     with inc021_doubles() as kw:
-        code, scores, _ = run_golden(ON_GOLDEN, tmp_path / "on", compile_workflows(pack, TENANT),
+        code, scores, _ = run_golden(ON_GOLDEN, tmp_path / "on", compile_workflows(load_pack(PACK_ID), TENANT),
                                      tenant=TENANT, **kw)
     assert code == 0, [c["id"] for c in scores["cases"] if not c["strict"]]
-    # red when the switch is left OFF: the display golden (ON expectations) goes red on all 11 display cases (the switch is in the expectations)
+    pack = copy.deepcopy(load_pack(PACK_ID))
+    _switch_off(_steps(pack))
     with inc021_doubles() as kw:
-        code, scores, _ = run_golden(ON_GOLDEN, tmp_path / "on-but-off", compile_workflows(load_pack(PACK_ID), TENANT),
+        code, scores, _ = run_golden(OFF_GOLDEN, tmp_path / "off", compile_workflows(pack, TENANT), tenant=TENANT, **kw)
+    assert code == 0 and len(scores["cases"]) == 44, [c["id"] for c in scores["cases"] if not c["strict"]]
+    # red when the switch is turned OFF: the display golden (ON expectations) goes red on all 11 display cases
+    with inc021_doubles() as kw:
+        code, scores, _ = run_golden(ON_GOLDEN, tmp_path / "on-but-off", compile_workflows(pack, TENANT),
+                                     tenant=TENANT, **kw)
+    assert code == 1 and len([c for c in scores["cases"] if not c["strict"]]) == 11
+    # red when the shipped golden is run OFF: the same 11 cases
+    with inc021_doubles() as kw:
+        code, scores, _ = run_golden(GOLDEN / f"{WF}.jsonl", tmp_path / "shipped-but-off", compile_workflows(pack, TENANT),
                                      tenant=TENANT, **kw)
     assert code == 1 and len([c for c in scores["cases"] if not c["strict"]]) == 11
 

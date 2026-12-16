@@ -1,6 +1,6 @@
 """#3227 (spec ams-inc-02-2-aegis §Design «Đọc ảnh Web + lời báo (#3227)»; design display-read-022 v10) — wf_ams_inc_02_2 1.6.0:
 the requester's claim text and the Web page pictures can conclude ``web_display_mismatch`` (PL ICT2.1, handed to W1-02),
-behind ONE switch (``s00c_inputs.inputs.rows[0].display_conclusion_on``) that ships OFF. OFF is absolutely neutral: no
+behind ONE switch (``s00c_inputs.inputs.rows[0].display_conclusion_on``) that ships ON since #3243 (1.7.0; 1.6.0 shipped it OFF). OFF stays absolutely neutral: no
 claim model, no picture download / OCR / vision, the conclusion and the comment of 1.5.4.
 
 Everything runs the SHIPPED expressions on the real fake-engine golden (guards, ``${}`` resolver, every op real; only the
@@ -31,6 +31,7 @@ TENANT = "fptshop"
 FIXTURES = Path(__file__).parent / "fixtures"
 GOLDEN = FIXTURES / "workflow_golden" / f"{WF}.jsonl"
 ON_GOLDEN = FIXTURES / "workflow_golden_switch_on" / f"{WF}_display.jsonl"
+OFF_GOLDEN = FIXTURES / "workflow_golden_switch_off" / f"{WF}.jsonl"   # #3243: the pre-ON golden, pins the OFF path
 AUTHORING = (Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs/authoring" / f"{PACK_ID}.json")
 SWITCH = "display_conclusion_on"
 CID = "s03a_detect.decisions.0.check_id"
@@ -50,8 +51,7 @@ def _steps(pack: dict) -> dict[str, dict]:
 
 def _pack(on: bool) -> dict:
     pack = copy.deepcopy(load_pack(PACK_ID))
-    if on:
-        _steps(pack)["s00c_inputs"]["inputs"]["rows"][0][SWITCH] = True
+    _steps(pack)["s00c_inputs"]["inputs"]["rows"][0][SWITCH] = on   # the shipped pack is ON (#3243): force either state
     return pack
 
 
@@ -125,12 +125,12 @@ def _derived(res: dict, step: str) -> dict:
     return (d["records"] if isinstance(d, dict) else d)[0]
 
 
-# ── the switch (owner 2026-12-15): ONE literal, OFF ───────────────────────────────────────────────────
-def test_switch_ships_off_in_the_pack_and_in_the_overlay_and_lives_in_one_place():
-    """Red when the default flips or a second flag appears: turning it ON is one value, never the code."""
-    assert STEPS["s00c_inputs"]["inputs"]["rows"][0][SWITCH] is False
+# ── the switch (owner 2026-12-16, #3243): ONE literal, ON ───────────────────────────────────────────────────
+def test_switch_ships_on_in_the_pack_and_in_the_overlay_and_lives_in_one_place():
+    """Red when the default flips back or a second flag appears: the switch is one value, never the code."""
+    assert STEPS["s00c_inputs"]["inputs"]["rows"][0][SWITCH] is True
     authored = json.loads(AUTHORING.read_text("utf-8"))["workflows"][WF]["steps"]
-    assert authored["s00c_inputs"]["inputs"]["rows"][0][SWITCH] is False
+    assert authored["s00c_inputs"]["inputs"]["rows"][0][SWITCH] is True
     literal = [sid for sid, s in STEPS.items()
                if any(k == SWITCH and isinstance(v, bool) for row in (s.get("inputs") or {}).get("rows", [])
                       if isinstance(row, dict) for k, v in row.items())]
@@ -288,10 +288,14 @@ def test_on_a_failed_claim_read_is_a_system_miss_said_loudly_not_a_silent_match(
 
 # ── the golden, both states ──────────────────────────────────────────────────────────────────────────
 def test_the_golden_holds_in_both_states_and_the_switch_is_in_the_expectations(tmp_path):
-    """OFF: the shipped 64-case golden passes on the shipped pack. ON: the display golden (the 23 cases whose picture is
-    now fetched + the display cases) passes on the pack with the switch flipped, and goes RED on the shipped (OFF) pack."""
+    """ON (shipped, #3243): the shipped 62-case golden (the 2 inc022_off_blank_word_* cases live in the OFF golden only) and the display golden pass on the shipped pack. OFF (forced): the
+    pre-ON 64-case golden passes, the display golden goes RED (every case whose download or verdict depends on the switch)."""
     with inc022_doubles() as kw:
-        code, scores, _ = run_golden(GOLDEN, tmp_path / "off", compile_workflows(_pack(False), TENANT),
+        code, scores, _ = run_golden(GOLDEN, tmp_path / "on-shipped", compile_workflows(load_pack(PACK_ID), TENANT),
+                                     tenant=TENANT, **kw)
+    assert code == 0 and len(scores["cases"]) == 62, [c["id"] for c in scores["cases"] if not c["strict"]]
+    with inc022_doubles() as kw:
+        code, scores, _ = run_golden(OFF_GOLDEN, tmp_path / "off", compile_workflows(_pack(False), TENANT),
                                      tenant=TENANT, **kw)
     assert code == 0 and len(scores["cases"]) == 64, [c["id"] for c in scores["cases"] if not c["strict"]]
     with inc022_doubles() as kw:
@@ -460,9 +464,9 @@ def test_t07b_every_step_a_step_reads_is_its_own_ancestor_and_the_list_is_in_ord
 
 def test_the_whole_pack_version_pins_stay_in_step():
     wf = _wf(load_pack(PACK_ID))
-    assert wf["version"] == "1.6.0"
+    assert wf["version"] == "1.7.0"
     authored = json.loads(AUTHORING.read_text("utf-8"))
-    assert authored["workflows"][WF]["version"] == "1.6.0"
+    assert authored["workflows"][WF]["version"] == "1.7.0"
     tables = {t["name"]: t for t in load_pack(PACK_ID)["tables"]}
     assert tables["ams_w4_conclusions"]["version"] == "1.7.0" and tables["ams_w4_inc_02_epic_rules"]["version"] == "1.1.0"
     assert any(r["use_case"] == "INC-02.2" and r["conclusion"] == "web_display_mismatch" and r["pl"] == "ICT2.1"
