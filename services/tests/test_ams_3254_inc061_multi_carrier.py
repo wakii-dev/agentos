@@ -145,8 +145,10 @@ def test_foreign_carrier_image_flagged_even_with_two_ticket_carriers():
 
 # ── carrier_miss: thiếu ảnh cổng của một hãng ───────────────────────────────
 def test_missing_carrier_image_is_reported():
-    """2 đơn khác hãng mà chỉ gửi ảnh cổng Xanh SM ⇒ carrier_all_flag='' (hỏi xin nốt Ahamove)."""
-    c = _classify(_img(2), [_doc(RSA_TXT), _doc(NVC_XANH)], summary=SUM_2, description=DESC_2)
+    """2 đơn khác hãng, gửi đủ 2 ảnh RSA nhưng chỉ 1 ảnh cổng Xanh SM
+    ⇒ carrier_all_flag='' (hỏi xin nốt ảnh cổng Ahamove)."""
+    c = _classify(_img(3), [_doc(RSA_TXT), _doc(NVC_XANH), _doc(RSA_TXT_2)],
+                  summary=SUM_2, description=DESC_2)
     assert c["carrier_ok_flag"] == "1"          # ảnh gửi không sai hãng
     assert c["carrier_miss"] == ["ahamove"] and c["miss_carrier"] == "ahamove"
     assert c["carrier_all_flag"] == ""
@@ -164,6 +166,18 @@ def test_missing_carrier_failsafe_single_carrier_ticket():
     """Ticket 1 hãng không bao giờ bị kiểm phủ — giữ nguyên luồng cũ."""
     c = _classify(_img(2), [_doc(RSA_TXT), _doc(RSA_TXT_2)], summary=SUM_1, description=DESC_1)
     assert c["ticket_carriers"] == ["ahamove"]
+    assert c["carrier_miss"] == [] and c["carrier_all_flag"] == "1"
+
+
+def test_missing_carrier_failsafe_when_more_carriers_than_orders():
+    """Ticket 1 ĐƠN mà mô tả nhắc tên hãng thứ hai (vd «đơn Xanh SM nhưng trên portal Ahamove
+    không thấy») ⇒ ticket_carriers có 2 hãng nhưng chỉ 1 ảnh RSA. KHÔNG được đòi ảnh cổng
+    Ahamove vì đơn đó không tồn tại."""
+    c = _classify(_img(2), [_doc(RSA_TXT), _doc(NVC_XANH)],
+                  summary="Lệch trạng thái giao hàng (Xanh SM)",
+                  description="80006729301796176606344 (Xanh SM) — tra tren portal Ahamove khong thay don")
+    assert sorted(c["ticket_carriers"]) == ["ahamove", "xanh sm"]
+    assert c["rsa_count"] == 1
     assert c["carrier_miss"] == [] and c["carrier_all_flag"] == "1"
 
 
@@ -200,5 +214,5 @@ def test_image_threshold_untouched():
 def test_versions_pinned():
     d = _pack()
     auth = json.loads(AUTH.read_text("utf-8"))
-    assert _wf(d)["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.156.0"
+    assert _wf(d)["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.156.1"
     assert _table(d)["version"] == "1.57.0"
