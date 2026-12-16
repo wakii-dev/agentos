@@ -12112,7 +12112,7 @@ components:
           type: array
           maxItems: 32
           items: { type: string }
-          description: Known today - `folder_transfer`.
+          description: Known today - `folder_transfer`, `folder_transfer_form`.
 
     DeviceClientAck:
       type: object

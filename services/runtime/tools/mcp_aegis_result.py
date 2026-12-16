@@ -72,6 +72,7 @@ PRESENCE_KEY = "x-agentos-presence"
 #: aegis/Higress text of an upstream failure (probe 2026-10-27): ``call failed, status: 404,
 #: response: {...}``. Anchored: an upstream body that merely mentions it is not a status.
 _STATUS_RE = re.compile(r"^\s*call failed, status:\s*(\d{3})\b")
+_ERROR_CODE_RE = re.compile(r"[A-Z][A-Z0-9_]{2,63}")
 
 #: Upstream statuses that are about the CALLER's credential (R-11 b), not the call:
 #: ``(reason, contract code)``.
@@ -183,6 +184,26 @@ def upstream_code(text: str) -> str:
     return ""
 
 
+def system_code(text: str) -> str:
+    """``<status>:<errorCode>`` of an aegis error text whose body names an ``errorCode`` in
+    capitals (``404:FILE_NOT_FOUND``); ``429:`` for a 429 that names none (the gateway in
+    front of the system answers it too); else ``""``. For a caller that must tell the system's
+    refusals apart (``folder_transfer_refusal.system_answer``); outside
+    ``UPSTREAM_CODE_RE``, so a step report does not show it."""
+    head, _, body = text.partition("response:")
+    match = _STATUS_RE.match(head)
+    if not match:
+        return ""
+    try:
+        parsed, _ = json.JSONDecoder().raw_decode(body.strip())
+    except ValueError:
+        parsed = None
+    code = parsed.get("errorCode") if isinstance(parsed, dict) else None
+    if isinstance(code, str) and _ERROR_CODE_RE.fullmatch(code):
+        return f"{match.group(1)}:{code}"
+    return "429:" if match.group(1) == "429" else ""
+
+
 def _is_array(prop: Any) -> bool:
     kind = prop.get("type") if isinstance(prop, dict) else None
     return kind == "array" or (isinstance(kind, list) and "array" in kind)
@@ -232,8 +253,11 @@ def tool_error_hook(*, qualified: str, output_schema: Any,
                     is_write: bool) -> Callable[[dict[str, Any]], dict[str, Any] | None]:
     """The hub's reading of an aegis tool error (``mcp_wire.tool_output(tool_error=…)``):
     a READ's declared absent status ⇒ the absent answer; 401/403 ⇒ the credential reasons;
-    422/503 ⇒ :data:`CALL_STATUS_REASONS`; anything else ⇒ ``None`` (the generic path)."""
+    422/503 ⇒ :data:`CALL_STATUS_REASONS`; a body naming an ``errorCode`` ⇒ the generic error
+    with it on ``upstream_code`` (:func:`system_code`); anything else ⇒ ``None`` (the generic
+    path)."""
     from .mcp_client_hub import McpCallError
+    from .mcp_wire import _tool_error_meta
 
     def hook(result: dict[str, Any]) -> dict[str, Any] | None:
         status = upstream_status(result)
@@ -243,10 +267,16 @@ def tool_error_hook(*, qualified: str, output_schema: Any,
         if absent is not None:
             return absent
         refusal = STATUS_REASONS.get(status) or CALL_STATUS_REASONS.get(status)
+        text = (_texts(result) or [""])[0]
+        named = system_code(text)
         if refusal:
-            text = (_texts(result) or [""])[0]
             raise McpCallError(f"{qualified} báo lỗi: {text[:300]}", reason=refusal[0],
-                               code=refusal[1], upstream_code=upstream_code(text))
+                               code=refusal[1],
+                               upstream_code=upstream_code(text) or named)
+        if named:  # the generic error of ``mcp_wire.tool_output``, plus the system's code
+            reason, retryable, code = _tool_error_meta(result)
+            raise McpCallError(f"{qualified} báo lỗi: {text[:300]}", reason=reason,
+                               retryable=retryable, code=code, upstream_code=named)
         return None
 
     return hook
@@ -255,4 +285,4 @@ def tool_error_hook(*, qualified: str, output_schema: Any,
 __all__ = ["ABSENT_KEY", "AEGIS_KEY_RE", "CALL_STATUS_REASONS", "PRESENCE_KEY",
            "STATUS_REASONS", "absent_output",
            "aegis_endpoint", "declared_aegis_server", "presence_view", "tool_error_hook",
-           "upstream_code", "upstream_status", "wire_arguments"]
+           "system_code", "upstream_code", "upstream_status", "wire_arguments"]

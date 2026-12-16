@@ -1,13 +1,14 @@
 """``folder_transfer`` — send the files of one folder on a person's machine to an outside
 system, each through a link that system issues (spec ``cowork-folder-transfer`` R-3…R-7,
-D-7, D-9…D-12, D-14; ADR-0113).
+D-7, D-9…D-12, D-14, D-26…D-29; ADR-0113).
 
 Harness mapping (rules G0): **Orchestration** over **Governance**. One activity walks the
 whole folder; its memory is the ledger (``devices/file_transfers``), not Temporal's history,
 so a folder of any size is one step and a restart goes on where it stopped. For each file:
 
-    begin → link (``mcp_call``, the one tool door) → ``file_upload`` job on the machine that
-    listed the folder → ``file_move`` job
+    begin → link (``folder_transfer_tools``) → ``file_upload`` job on the machine that listed
+    the folder → confirm, when the step declares it (``folder_transfer_confirm``) →
+    ``file_move`` job
 
 What keeps it safe, each in one place:
 
@@ -19,7 +20,8 @@ What keeps it safe, each in one place:
 * **The link is a secret.** ``mcp_call`` runs with ``store_output=False``, so neither the
   ledger row nor the audit event has it; it lives in ``edge_jobs.payload`` until the job ends
   (a trigger removes it, ``migrations/file_transfers``).
-* **Never twice.** See ``devices/file_transfers``. A lost answer ends as ``uncertain``.
+* **Never twice.** See ``devices/file_transfers``. A lost answer ends as ``uncertain``, or is
+  settled by asking the destination when the step declares ``confirm``.
 
 A refused file does not stop the others. Three files in a row failing for a reason that is
 not about the file (tool or destination down), or without a clear answer, do: the step raises
@@ -40,7 +42,6 @@ from temporalio.exceptions import ApplicationError
 from .. import devices
 from ..devices import features, file_transfers as ledger, jobs as jobs_module
 from ..metrics.folder_transfer_metrics import FILES, SEND_SECONDS
-from ..run_faults import NEEDS_PERSON, classify
 from . import register
 from . import folder_transfer_plan as planning
 from ._db_uow import activity_audit, activity_connection
@@ -48,10 +49,9 @@ from ._edge_outcome import EdgeDispatchError, raise_for
 from ._heartbeat import heartbeating
 from .edge_dispatch_kinds import lifecycle, resolve_run
 from .folder_listing import listing_outputs
-from .folder_transfer_refusal import (
-    RETRY_CODES, STOP_CODES, Refused, checked_link, link_refusal,
-)
-from .mcp_call import IDEMPOTENCY_NONE, McpCallActivityError, mcp_call
+from .folder_transfer_confirm import ConfirmMixin
+from .folder_transfer_refusal import NOT_CONFIRMED, RETRY_CODES, STOP_CODES, Refused
+from .folder_transfer_tools import DestinationTools
 
 logger = logging.getLogger("agentos.runtime.activities.folder_transfer")
 
@@ -60,6 +60,10 @@ POLL_SECONDS = 1.0
 RETRY_DELAYS_S = (5, 20)
 #: This many files in a row failing for a reason outside the file = the other side is down.
 OUTAGE_STREAK = 3
+#: This many files in a row, sent just now, that this person may not confirm ⇒ stop sending.
+#: One alone must not, nor files sent earlier: they keep their receipts, so they would hold back
+#: the rest of the folder in every run.
+DENIED_STREAK = 2
 #: This many files in a row with no clear answer ⇒ stop for this run. Every further try could
 #: leave one more file a person must look up by hand.
 UNCERTAIN_LIMIT = 10
@@ -67,6 +71,8 @@ UNCERTAIN_LIMIT = 10
 MOVE_WAIT_SECONDS = 30 * 60
 #: Level of the per-file jobs on the host (``edge_dispatch.DEFAULT_LEVEL_BY_KIND``).
 JOB_LEVEL = 2
+
+
 class FolderTransferPaused(RuntimeError):
     """The other side is not answering: Temporal runs the step again and the ledger resumes."""
 
@@ -79,14 +85,14 @@ def _started_at() -> datetime:
             else datetime.now(timezone.utc))
 
 
-class _Transfer:
+class _Transfer(ConfirmMixin):
     """One run of the step. Holds no state a restart would miss."""
 
     def __init__(self, ctx: dict, store: Any, *, run_id: str, step_id: str) -> None:
         self.ctx, self.store, self.run_id, self.step_id = ctx, store, run_id, step_id
         self.started = _started_at()
         self.deadline = self.started + timedelta(days=1)  # the plan's own, once it is read
-        self.next_link_at = 0.0
+        self.forms = False  # did the machine announce ``folder_transfer_form`` (D-29)
         self.moves: dict[str, tuple[dict, str]] = {}  # name_key → (row, job_id)
         self.results: dict[str, tuple[str, str | None]] = {}
         self.rows: dict[str, dict] = {}
@@ -113,8 +119,12 @@ class _Transfer:
         for file in listing["files"]:  # a missing column is found now, not at file 700
             if file["name"] in self.plan.to_send:
                 self.plan.arguments_for(file)
+                if self.plan.confirm:
+                    self.plan.arguments_for(file, self.plan.confirm)
         self.deadline = self.started + timedelta(seconds=self.plan.timeout_s)
-        self.hosts = features.upload_hosts(self.store, self.tenant)
+        self.tools = DestinationTools(
+            self.ctx, self.plan, run_id=self.run_id, step_id=self.step_id,
+            hosts=features.upload_hosts(self.store, self.tenant), late=self._late)
         wanted = [{**f, "name": f.get("disk_name") or f["name"]}
                   for f in listing["files"] if f["name"] in self.plan.to_send]
         with activity_connection(self.ctx, self.store) as connection:
@@ -122,7 +132,8 @@ class _Transfer:
                 self.store, connection, tenant_id=self.tenant,
                 workflow_id=str(run["workflow_id"]), user_sub=self.user,
                 destination=self.plan.destination, run_id=self.run_id, step_id=self.step_id,
-                device_id=self.device, files=wanted)
+                device_id=self.device, files=wanted, confirms=self.plan.confirm is not None)
+            self._read_forms(connection)
             connection.commit()
 
     def _assert_approved(self, connection: Any) -> None:
@@ -152,16 +163,26 @@ class _Transfer:
     async def run(self) -> dict[str, Any]:
         stop: str | None = None
         silent, unsent = 0, []  # in a row: files nobody can vouch for, rows known not sent
+        denied = 0  # in a row: confirmations refused for a reason that may hold for all
+        waiting: dict[str, dict] = {}  # sent, and the destination has not said it took them
         for key in self.plan.to_send:
             row = self.rows[key]
             if row["busy"]:
                 self._result(key, planning.FAILED, "busy")
                 continue
+            sent_before = row["state"] in (*ledger.SENT_STATES, ledger.UNCERTAIN)
             try:
-                state, code = await self._send(key, row, stop)
+                state, code = await self._send(row, stop)
             except Refused as refused:
-                if refused.stop:
-                    stop = refused.code
+                if refused.final:  # an answer about the file: this person may ask
+                    denied = 0
+                if refused.code != NOT_CONFIRMED:
+                    stop = refused.code if refused.stop else stop
+                elif refused.outside:
+                    waiting[key] = row
+                elif refused.stop and not sent_before:
+                    denied += 1
+                    stop = "destination_down" if denied >= DENIED_STREAK else stop
                 if refused.outside:
                     unsent.append(row)
                     if silent + len(unsent) >= OUTAGE_STREAK:
@@ -181,18 +202,20 @@ class _Transfer:
                     stop = stop or self._pause(unsent, "upload_unknown")  # learnt now
                 continue
             if code != "already_sent":  # that says nothing about the destination today
-                silent, unsent = 0, []
+                silent, unsent, denied = 0, [], 0
             self._result(key, planning.DONE, code)
             if state != ledger.MOVED and stop == "device_revoked":
                 self._result(key, planning.DONE, "not_moved")
             elif state != ledger.MOVED:
                 self._queue_move(key, row)
+        if stop != "destination_down":
+            await self._finish_confirms(waiting)
         await self._finish_moves()
         return self._report()
 
-    async def _send(self, key: str, row: dict, stop: str | None) -> tuple[str, str | None]:
-        """``(state, code)`` of one file, or :class:`Refused`. Reads what an earlier attempt
-        or an earlier run already did with it before it does anything."""
+    async def _deliver(self, row: dict, stop: str | None) -> tuple[str, str | None]:
+        """``(state, code)`` of one file on its way there, or :class:`Refused`. Reads what an
+        earlier attempt or an earlier run already did with it before it does anything."""
         state = row["state"]
         if state == ledger.SENDING and row["job_id"]:
             state, _ = await self._job_outcome(row, row["job_id"])
@@ -227,10 +250,10 @@ class _Transfer:
         if begun is None:
             return await self._follow(row)
         row.update(begun)
-        link = await self._link(begun)
+        link, receipt = await self.tools.link(begun, forms=self.forms)
         payload = {
             "kind": "file_upload", "level": JOB_LEVEL, "grant_id": self.grant,
-            "transfer_id": begun["transfer_id"], "name": begun["name"],
+            "transfer_id": ledger.wire_id(begun), "name": begun["name"],
             "bytes": begun["bytes"], "modified_at": begun["modified_at"],
             "max_bytes": self.plan.max_bytes, "external_upload": link}
         with activity_connection(self.ctx, self.store) as connection:
@@ -238,12 +261,13 @@ class _Transfer:
                               f"{begun['transfer_id']}u{begun['attempt']}")
             if not ledger.bind_job(self.store, connection, transfer_id=begun["transfer_id"],
                                    run_id=self.run_id, attempt=begun["attempt"],
-                                   job_id=job["job_id"]):
+                                   job_id=job["job_id"], receipt=receipt):
                 connection.rollback()
                 job = None
             connection.commit()
         if job is None:
             return await self._follow(row)
+        row["receipt"] = receipt
         state, code = await self._job_outcome(begun, job["job_id"])
         SEND_SECONDS.observe(time.monotonic() - started)
         return self._sent_or_refused(state, code)
@@ -269,48 +293,29 @@ class _Transfer:
             raise Refused(str(code), outside=code in RETRY_CODES, stop=code in STOP_CODES)
         return state, code
 
-    # ── the link ────────────────────────────────────────────────────────────
-
-    async def _link(self, file: dict) -> dict[str, Any]:
-        """``external_upload`` for one file, from the tool the step names."""
-        wait = self.next_link_at - time.monotonic()
-        if wait > 0:
-            await asyncio.sleep(wait)
-        self.next_link_at = time.monotonic() + 60 / self.plan.rate_per_minute
-        try:
-            # The step's own id, no idempotency key: a link is for one try, and a call that
-            # failed for one file must not hold the next one (`run_faults`, own step).
-            answer = await mcp_call(
-                self.ctx, server=self.plan.server, tool=self.plan.tool,
-                arguments=self.plan.arguments_for(file), run_id=self.run_id,
-                step_id=self.step_id, idempotency=IDEMPOTENCY_NONE,
-                compiled_effects="write", store_output=False)
-        except McpCallActivityError as exc:
-            if classify(exc.reason, exc.code) == NEEDS_PERSON and not exc.non_retryable:
-                raise  # parked on a sign-in: the step waits, the ledger remembers
-            refusal = link_refusal(exc)
-        else:
-            return checked_link(
-                answer["output"], url_field=self.plan.url_field,
-                headers_field=self.plan.headers_field, hosts=self.hosts)
-        # Outside the ``except``: an error's chain is written to the workflow history, and a
-        # tool's error text can quote its answer, i.e. the link.
-        raise refusal
-
     # ── the machine ─────────────────────────────────────────────────────────
 
     def _late(self) -> bool:
         return datetime.now(timezone.utc) >= self.deadline
 
+    def _assert_running(self, connection: Any) -> None:
+        if jobs_module.run_has_ended(self.store, connection, run_id=self.run_id):
+            raise_for({"status": "cancelled"}, "run_ended", linked_devices=-1)
+
+    def _read_forms(self, connection: Any) -> None:
+        self.forms = features.has_feature(
+            self.store, connection, device_id=self.device,
+            feature=features.FEATURE_FOLDER_TRANSFER_FORM)
+
     async def _machine_online(self) -> None:
         """Ask for a link only when the machine can use it now. Closed ⇒ wait here."""
         while True:
             with activity_connection(self.ctx, self.store) as connection:
-                if jobs_module.run_has_ended(self.store, connection, run_id=self.run_id):
-                    raise_for({"status": "cancelled"}, "run_ended", linked_devices=-1)
+                self._assert_running(connection)
                 device = devices.get_device(
                     self.store, connection, device_id=self.device, tenant_id=self.tenant,
                     user_sub=self.user)
+                self._read_forms(connection)
             if device["status"] != "active":
                 raise Refused("device_revoked", stop=True)
             if self._late():
@@ -349,8 +354,10 @@ class _Transfer:
 
     def _queue_move(self, key: str, row: dict) -> None:
         payload = {"kind": "file_move", "level": JOB_LEVEL, "grant_id": self.grant,
-                   "transfer_id": row["transfer_id"], "name": row["name"],
+                   "transfer_id": ledger.wire_id(row), "name": row["name"],
                    "done_dir": self.done_dir}
+        if self.plan.confirm and self.forms:  # its sent mark may be missing (D-35)
+            payload["confirmed"] = {"bytes": row["bytes"], "modified_at": row["modified_at"]}
         with activity_connection(self.ctx, self.store) as connection:
             job = self._queue(connection, "file_move", payload, f"{row['transfer_id']}m")
             connection.commit()
@@ -369,6 +376,7 @@ class _Transfer:
                 await asyncio.sleep(POLL_SECONDS)
 
     def _sweep_moves(self) -> None:
+        kept = ledger.CONFIRMED if self.plan.confirm else ledger.UPLOADED
         for key, (row, job_id) in list(self.moves.items()):
             job = self._poll(job_id)
             if job is None:
@@ -379,7 +387,7 @@ class _Transfer:
                 job.get("error") or job.get("degrade_reason") or "not_moved")
             with activity_connection(self.ctx, self.store) as connection:
                 ledger.mark(self.store, connection, row, run_id=self.run_id,
-                            state=ledger.MOVED if moved else ledger.UPLOADED,
+                            state=ledger.MOVED if moved else kept,
                             error_code=code)
                 ledger.settle_job(self.store, connection, job)
                 connection.commit()
@@ -392,7 +400,7 @@ class _Transfer:
     def _result(self, key: str, group: str, code: str | None) -> None:
         self.results[key] = (group, code)
 
-    def _mark(self, row: dict, state: str, code: str) -> None:
+    def _mark(self, row: dict, state: str, code: str | None) -> None:
         with activity_connection(self.ctx, self.store) as connection:
             ledger.mark(self.store, connection, row, run_id=self.run_id, state=state,
                         error_code=code)
@@ -434,8 +442,9 @@ async def folder_transfer(ctx: Any, **inputs: Any) -> dict:
     Inputs: ``folder_job`` (``${<list step>.job_id}``), ``files`` (rows to send), ``skipped``
     + ``skipped_label``, ``to_fix`` (both with ``reason_field``), ``server`` / ``tool`` /
     ``arguments`` / ``argument_fields`` (how to ask for a link), ``url_field`` /
-    ``headers_field`` (where the answer has it), ``destination``, ``max_bytes``,
-    ``rate_per_minute``, ``timeout_s``. Result: ``folder_transfer_plan.report``."""
+    ``headers_field`` / ``method_field`` / ``form_field`` / ``form_file_field`` (where the
+    answer has each part), ``confirm`` (``folder_transfer_tools.Confirm``), ``destination``,
+    ``max_bytes``, ``rate_per_minute``, ``timeout_s``. Result: ``folder_transfer_plan.report``."""
     ctx = ctx if isinstance(ctx, dict) else {}
     store = ctx.get("store")
     # Only the platform's own: they decide whose approval and whose machine is used.

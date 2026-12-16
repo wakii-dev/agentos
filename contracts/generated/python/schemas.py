@@ -845,6 +845,18 @@ class EdgeFrameVersion(IntEnum):
     integer_1 = 1
 
 
+class EdgeJobConfirmedFile(BaseModel):
+    """
+    The file the destination confirmed, as the approved listing had it. Sent only to a machine that announced `folder_transfer_form`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    bytes: Annotated[int, Field(ge=0)]
+    modified_at: Annotated[int, Field(ge=0)]
+
+
 class EdgeJobDoneDir(RootModel[str]):
     root: Annotated[
         str,
@@ -872,6 +884,20 @@ HeadersAdditionalProperty = TypeAliasType(
 )
 
 
+class Method(StrEnum):
+    """
+    `PUT`: the body is the file. `POST`: a `multipart/form-data` form (S3 POST policy) of every `fields` entry, then the file last under `file_field`, with a fixed file name. The server sends `method`, `fields` and `file_field` only to a machine that announced `folder_transfer_form` (spec cowork-folder-transfer D-24, D-29).
+    """
+
+    PUT = 'PUT'
+    POST = 'POST'
+
+
+FieldsAdditionalProperty = TypeAliasType(
+    "FieldsAdditionalProperty", Annotated[str, Field(max_length=8192)]
+)
+
+
 class EdgeJobExternalUpload(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -880,6 +906,21 @@ class EdgeJobExternalUpload(BaseModel):
     headers: Annotated[dict[str, HeadersAdditionalProperty] | None, Field(max_length=20)] = None
     """
     Headers the link was signed with. The host accepts `content-type`, `content-md5` and names starting `x-amz-` or `x-goog-` only; any other name refuses the job.
+    """
+    method: Method | None = 'PUT'
+    """
+    `PUT`: the body is the file. `POST`: a `multipart/form-data` form (S3 POST policy) of every `fields` entry, then the file last under `file_field`, with a fixed file name. The server sends `method`, `fields` and `file_field` only to a machine that announced `folder_transfer_form` (spec cowork-folder-transfer D-24, D-29).
+    """
+    fields: Annotated[
+        dict[constr(pattern=r'^[A-Za-z0-9_.-]{1,64}$'), FieldsAdditionalProperty] | None,
+        Field(max_length=30),
+    ] = None
+    """
+    Form fields the link was signed with, sent back unchanged. `POST` only.
+    """
+    file_field: Annotated[str | None, Field(pattern='^[A-Za-z0-9_.-]{1,64}$')] = None
+    """
+    Name of the form field that carries the file; required with `POST`, refused with `PUT`.
     """
 
 
@@ -1125,7 +1166,9 @@ class ReadOrigin(RootModel[str]):
 
 
 class UploadHost(RootModel[str]):
-    root: Annotated[str, Field(pattern='^[a-z0-9.-]+(:[0-9]{1,5})?$')]
+    root: Annotated[
+        str, Field(pattern='^[a-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*$')
+    ]
 
 
 class PolicyPackAllowlist(BaseModel):
@@ -1150,7 +1193,7 @@ class PolicyPackAllowlist(BaseModel):
     """
     upload_hosts: list[UploadHost] | None = None
     """
-    Exact hosts (`host` or `host:port`, https only) a `file_upload` job may send a file to without asking per file (spec cowork-folder-transfer D-5, ADR-0113). Declared by the tenant's administrator. Absent means none: every upload is denied with `upload_host_miss`. The server sends it only to a machine whose host announced the `folder_transfer` feature, because an older host refuses a pack with an unknown member.
+    Where a `file_upload` job may send a file without asking per file (spec cowork-folder-transfer D-5, D-25, ADR-0113): an exact host (`host` or `host:port`, https only), or a host and the first segments of the path (`host/bucket`) when several parties share it. Segments are compared whole; an entry with a path never covers a link whose path has an empty segment (one `/` at the end is fine), a dot segment, a `%`, a backslash or a character outside ASCII. Declared by the tenant's administrator. Absent means none: every upload is denied with `upload_host_miss`. The server sends it only to a machine whose host announced the `folder_transfer` feature, because an older host refuses a pack with an unknown member; an entry with a path only to one that announced `folder_transfer_form`.
     """
 
 
@@ -2573,7 +2616,7 @@ class UrlFrom(StrEnum):
     base_url = 'base_url'
 
 
-class Method(StrEnum):
+class Method1(StrEnum):
     GET = 'GET'
     POST = 'POST'
     DELETE = 'DELETE'
@@ -3905,18 +3948,19 @@ class EdgeFrameRevoke(BaseModel):
 
 class EdgeJobFileMove(BaseModel):
     """
-    Payload members of a `file_move` job (spec cowork-folder-transfer R-4). The host moves the file only when it holds the sent mark of `transfer_id`; a file of the same name already in `done_dir` leaves both in place and reports `name_taken`.
+    Payload members of a `file_move` job (spec cowork-folder-transfer R-4). The host moves the file only when it holds the sent mark of `transfer_id`, or when the server says with `confirmed` that the destination has it (the answer to the sending was lost) and the file is still the one named there; a file of the same name already in `done_dir` leaves both in place and reports `name_taken`.
     """
 
     grant_id: Annotated[str, Field(max_length=64, min_length=1)]
     transfer_id: EdgeJobTransferId
     name: Annotated[str, Field(max_length=255, min_length=1)]
     done_dir: EdgeJobDoneDir
+    confirmed: EdgeJobConfirmedFile | None = None
 
 
 class EdgeJobFileUpload(BaseModel):
     """
-    Payload members of a `file_upload` job (spec cowork-folder-transfer R-3). `external_upload.url` is a capability: the server removes it from the stored payload once the job is terminal and neither side ever logs it. The host refuses a link that is not https, whose host is not in `upload_hosts`, or that answers with a redirect. It writes a local sent mark as soon as the destination answers 2xx, so a repeated job for the same `transfer_id` reports success without sending twice.
+    Payload members of a `file_upload` job (spec cowork-folder-transfer R-3). `external_upload.url` is a capability: the server removes it from the stored payload once the job is terminal and neither side ever logs it. The host refuses a link that is not https, that no `upload_hosts` entry covers, or that answers with a redirect. It writes a local sent mark as soon as the destination answers 2xx, so a repeated job for the same `transfer_id` reports success without sending twice.
     """
 
     grant_id: Annotated[str, Field(max_length=64, min_length=1)]
@@ -4560,7 +4604,7 @@ class VendorProfileOauthRequest(BaseModel):
     """
     Replaces the token URL path / is appended to the base URL. No '..'.
     """
-    method: Method
+    method: Method1
     encoding: Encoding | None = None
     """
     Where params go. Default: query for GET/DELETE, form for POST.

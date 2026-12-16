@@ -25,8 +25,9 @@ use crate::{HostState, folder_jobs};
 const ANNOUNCE_TRIES: u32 = 8;
 const ANNOUNCE_EVERY: Duration = Duration::from_secs(5);
 
-/// `POST /devices/{device_id}/client`; the answer must name the feature, or the
-/// server will not send this machine a folder job.
+/// `POST /devices/{device_id}/client`; the answer must name `folder_transfer`,
+/// or the server will not send this machine a folder job. An older server leaves
+/// the form feature out, which only means it sends no form.
 pub async fn announce(core: &CoreClient, bearer: &str, device_id: &str) -> Result<(), IpcError> {
     let device_id = safe_id("device_id", device_id)?;
     let request = core
@@ -36,7 +37,7 @@ pub async fn announce(core: &CoreClient, bearer: &str, device_id: &str) -> Resul
             bearer,
             &[],
         )?
-        .json(&serde_json::json!({ "features": [folder_jobs::FEATURE] }));
+        .json(&serde_json::json!({ "features": folder_jobs::FEATURES }));
     let body = core.json("devices.client", request).await?;
     let known = body
         .get("features")
@@ -148,4 +149,36 @@ async fn pick(app: &tauri::AppHandle) -> Result<Option<String>, IpcError> {
 #[cfg(not(desktop))]
 async fn pick(_app: &tauri::AppHandle) -> Result<Option<String>, IpcError> {
     Err(IpcError::InvalidRequest("desktop_only".into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Announces to a loopback core that answers with `known`; returns the body sent.
+    async fn announced(known: &'static str) -> (Result<(), IpcError>, serde_json::Value) {
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let base = format!("http://{}/api", server.server_addr().to_ip().unwrap());
+        let seen = std::thread::spawn(move || {
+            let mut request = server.recv().unwrap();
+            let body = serde_json::from_reader(request.as_reader()).unwrap();
+            let answer = tiny_http::Response::from_string(format!("{{\"features\": {known}}}"));
+            request.respond(answer).unwrap();
+            body
+        });
+        let core = CoreClient::new(crate::http::HostConfig::new(&base).unwrap()).unwrap();
+        let outcome = announce(&core, "bearer", "dev_7c4ab9e1").await;
+        (outcome, seen.join().unwrap())
+    }
+
+    #[tokio::test]
+    async fn this_build_announces_the_folder_kinds_and_the_signed_form() {
+        let both = serde_json::json!({ "features": ["folder_transfer", "folder_transfer_form"] });
+        let (outcome, sent) = announced(r#"["folder_transfer", "folder_transfer_form"]"#).await;
+        assert!(outcome.is_ok());
+        assert_eq!(sent, both);
+        // A server from before the form still takes the machine; one without folders does not.
+        assert!(announced(r#"["folder_transfer"]"#).await.0.is_ok());
+        assert!(announced(r#"["folder_transfer_form"]"#).await.0.is_err());
+    }
 }

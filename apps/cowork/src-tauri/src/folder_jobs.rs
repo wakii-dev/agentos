@@ -3,7 +3,7 @@
 //! | kind | does | never |
 //! |---|---|---|
 //! | `file_list` | names, sizes, modified times directly inside the folder | opens a file, enters a subfolder |
-//! | `file_upload` | one named file → PUT to the declared host | follows a redirect, sends a changed or over-size file, logs the link |
+//! | `file_upload` | one named file → PUT or signed form to the declared host | follows a redirect, sends a changed or over-size file, logs the link |
 //! | `file_move` | a file with a [`SentMark`] → the done subfolder | renames, deletes, replaces, moves an unsent file |
 //!
 //! A failed file is `error` with a bounded code, so the batch goes on with the
@@ -15,11 +15,7 @@ use std::future::Future;
 use std::path::Path;
 use std::time::{Duration, UNIX_EPOCH};
 
-use url::Url;
-
-use crate::contracts::schemas::{
-    EdgeJobExternalUpload, EdgeJobFileList, EdgeJobFileMove, EdgeJobFileUpload,
-};
+use crate::contracts::schemas::{EdgeJobFileList, EdgeJobFileMove, EdgeJobFileUpload};
 use crate::contracts::{EdgeJob, EdgeJobKind};
 use crate::enforcer::GRANT_MISS;
 use crate::folder_scope::{self, PAYLOAD_INVALID};
@@ -28,17 +24,21 @@ use crate::jobs::{self, Outcome};
 use crate::runtime::DeviceRuntime;
 use crate::sent_marks::SentMark;
 
+mod external_upload;
 mod move_exclusive;
+use external_upload::{PutAnswer, UploadLink, send_external};
 use move_exclusive::rename_no_replace;
 
-/// Feature this build announces to the server.
+/// The feature a folder job needs the server to know.
 pub const FEATURE: &str = "folder_transfer";
+/// Everything this build announces. `folder_transfer_form`: it sends a signed
+/// form, and reads `upload_hosts` entries that carry a path (D-29).
+pub const FEATURES: [&str; 2] = [FEATURE, "folder_transfer_form"];
 /// Most files one listing carries (contract `EdgeJobFileListing.files`).
 pub const MAX_FILES: usize = 5000;
 /// Longest a job waits for the pack that first carries its folder.
 const PACK_WAIT: Duration = Duration::from_secs(60);
 const PACK_POLL: Duration = Duration::from_millis(250);
-const UPLOAD_TIMEOUT: Duration = Duration::from_secs(300);
 
 const TOO_LARGE: &str = "too_large";
 const FILE_CHANGED: &str = "file_changed";
@@ -70,10 +70,7 @@ pub async fn run(runtime: &DeviceRuntime, core: &CoreClient, job: &EdgeJob) -> O
     let outcome = match job.kind {
         EdgeJobKind::FileList => list(runtime, core, job).await,
         EdgeJobKind::FileUpload => {
-            upload_with(runtime, job, |url, headers, body| {
-                put_external(core, url, headers, body)
-            })
-            .await
+            upload_with(runtime, job, |link, body| send_external(core, link, body)).await
         }
         EdgeJobKind::FileMove => move_sent(runtime, job).await,
         _ => Outcome::degraded(jobs::UNSUPPORTED_KIND),
@@ -194,21 +191,10 @@ fn modified_ms(meta: &std::fs::Metadata) -> u64 {
 
 // ── upload ──────────────────────────────────────────────────────────────────
 
-/// What the destination did with a PUT.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PutAnswer {
-    /// 2xx.
-    Stored,
-    /// Definitely not stored; the code says why.
-    Refused(String),
-    /// The request may have arrived ([`UPLOAD_UNKNOWN`]).
-    Unknown,
-}
-
 /// `file_upload`, with the network call injected (tests never leave the machine).
-pub async fn upload_with<F, Fut>(runtime: &DeviceRuntime, job: &EdgeJob, put: F) -> Outcome
+async fn upload_with<F, Fut>(runtime: &DeviceRuntime, job: &EdgeJob, send: F) -> Outcome
 where
-    F: FnOnce(Url, Vec<(String, String)>, Vec<u8>) -> Fut,
+    F: FnOnce(UploadLink, Vec<u8>) -> Fut,
     Fut: Future<Output = PutAnswer>,
 {
     let Ok(payload) = folder_scope::read_payload::<EdgeJobFileUpload>(job) else {
@@ -230,11 +216,9 @@ where
         Ok(found) => found,
         Err(reason) => return Outcome::degraded(reason),
     };
-    let (Ok(url), Ok(headers)) = (
-        Url::parse(payload.external_upload.url.as_str()),
-        signed_headers(&payload.external_upload),
-    ) else {
-        return Outcome::failed("upload_link_invalid");
+    let link = match UploadLink::read(&payload.external_upload) {
+        Ok(link) => link,
+        Err(code) => return Outcome::failed(code),
     };
     let limit = cap.unwrap_or(u64::MAX).min(payload.max_bytes.get());
     // Off the async threads: a folder on a network share can hang, the heartbeat must not.
@@ -254,7 +238,7 @@ where
         modified_at: payload.modified_at,
         sha256: jobs::sha256_hex(&bytes),
     };
-    match put(url, headers, bytes).await {
+    match send(link, bytes).await {
         PutAnswer::Stored => {
             if let Err(err) = marks.write(transfer_id, &mark) {
                 // It IS sent. Without the mark it will not be moved, which the
@@ -317,71 +301,6 @@ fn open_no_follow(path: &Path) -> std::io::Result<std::fs::File> {
     options.open(path)
 }
 
-/// The headers the link was signed with. Any other name refuses the link: a
-/// server must not be able to add, say, a cookie to a request of this machine.
-fn signed_headers(link: &EdgeJobExternalUpload) -> Result<Vec<(String, String)>, ()> {
-    link.headers
-        .iter()
-        .map(|(name, value)| {
-            let name = name.to_ascii_lowercase();
-            let known = matches!(name.as_str(), "content-type" | "content-md5")
-                || name.starts_with("x-amz-")
-                || name.starts_with("x-goog-");
-            let clean = reqwest::header::HeaderName::from_bytes(name.as_bytes()).is_ok()
-                && reqwest::header::HeaderValue::from_str(value.as_str()).is_ok();
-            if known && clean {
-                Ok((name, value.to_string()))
-            } else {
-                Err(())
-            }
-        })
-        .collect()
-}
-
-/// One PUT, no redirect, no credential of this host. The link never reaches a
-/// log line: only the code does.
-pub async fn put_external(
-    core: &CoreClient,
-    url: Url,
-    headers: Vec<(String, String)>,
-    body: Vec<u8>,
-) -> PutAnswer {
-    let builder = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(Duration::from_secs(15));
-    // The host's one proxy/TLS posture.
-    let client = match crate::http::apply_host_policy(builder, core.config().host()).build() {
-        Ok(client) => client,
-        Err(_) => return PutAnswer::Refused("upload_client".into()),
-    };
-    let mut request = client.put(url).timeout(UPLOAD_TIMEOUT).body(body);
-    for (name, value) in headers {
-        request = request.header(name, value);
-    }
-    match request.send().await {
-        Ok(answer) => answer_of(answer.status()),
-        // Never connected, so nothing was sent.
-        Err(err) if err.is_connect() || err.is_builder() => {
-            PutAnswer::Refused("upload_unreachable".into())
-        }
-        Err(_) => PutAnswer::Unknown,
-    }
-}
-
-/// What a status line says about the file. No 5xx (nor 408) says it did not arrive: a proxy
-/// answers 502, 503 or 524 on its own when the destination took the body and was slow.
-pub fn answer_of(status: reqwest::StatusCode) -> PutAnswer {
-    if status.is_success() {
-        PutAnswer::Stored
-    } else if status.is_redirection() {
-        PutAnswer::Refused("upload_redirected".into())
-    } else if status.is_client_error() && status != reqwest::StatusCode::REQUEST_TIMEOUT {
-        PutAnswer::Refused(format!("http_{}", status.as_u16()))
-    } else {
-        PutAnswer::Unknown
-    }
-}
-
 // ── move ────────────────────────────────────────────────────────────────────
 
 async fn move_sent(runtime: &DeviceRuntime, job: &EdgeJob) -> Outcome {
@@ -391,7 +310,17 @@ async fn move_sent(runtime: &DeviceRuntime, job: &EdgeJob) -> Outcome {
     let (name, done_dir) = (payload.name.to_string(), payload.done_dir.to_string());
     let mark = match runtime.sent_marks().read(payload.transfer_id.as_str()) {
         Ok(Some(mark)) => mark,
-        Ok(None) => return Outcome::failed("not_sent_from_here"),
+        // The answer to the sending was lost, so there is no mark; the server asked
+        // the destination, which has this file. `move_into` still checks it is this one.
+        Ok(None) => match &payload.confirmed {
+            Some(file) => SentMark {
+                name_sha256: crate::jobs::sha256_hex(name.as_bytes()),
+                bytes: file.bytes,
+                modified_at: file.modified_at,
+                sha256: String::new(),
+            },
+            None => return Outcome::failed("not_sent_from_here"),
+        },
         Err(_) => return Outcome::failed(MARK_UNAVAILABLE),
     };
     let root = match runtime.granted_root(&payload.grant_id) {

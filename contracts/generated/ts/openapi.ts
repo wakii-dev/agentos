@@ -8391,7 +8391,7 @@ export interface components {
             features: string[];
         };
         DeviceClientAnnounce: {
-            /** @description Known today - `folder_transfer`. */
+            /** @description Known today - `folder_transfer`, `folder_transfer_form`. */
             features: string[];
         };
         DeviceEnrollRequest: {

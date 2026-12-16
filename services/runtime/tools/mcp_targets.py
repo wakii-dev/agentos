@@ -93,10 +93,15 @@ def target_problems(params: dict, *, effects: str) -> list[str]:
 
 def call_targets(inputs: dict) -> list[tuple[str, str]]:
     """Every ``(server, tool)`` a step may call: the literal pair, or — bound — each pair
-    of ``allowed_targets`` (``[]`` when bound without a valid list: the caller refuses)."""
+    of ``allowed_targets`` (``[]`` when bound without a valid list: the caller refuses).
+    A folder transfer's ``confirm`` tool is a second literal pair on the same server."""
     if is_bound(inputs):
         return _pairs(inputs.get(ALLOWED_TARGETS_KEY)) or []
-    return [(str(inputs.get("server") or ""), str(inputs.get("tool") or ""))]
+    server, confirm = str(inputs.get("server") or ""), inputs.get("confirm")
+    out = [(server, str(inputs.get("tool") or ""))]
+    if isinstance(confirm, dict) and confirm.get("tool"):
+        out.append((server, str(confirm["tool"])))
+    return out
 
 
 def target_servers(inputs: dict) -> list[str]:

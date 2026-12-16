@@ -9,6 +9,9 @@ the real code, bad behaviour included:
   it has a mark for, never overwrites, loses its answer when told to.
 * :class:`Destination` — a presigned store: counts every body it stores, 403 once a link has
   expired. It does NOT de-duplicate: the second copy of a file is stored and visible.
+* :class:`Shelf` — the same behind a form link and a confirm call, as the API document of the
+  first real one says: a file nobody confirms is in no record, a confirmation may be repeated,
+  errors are ``{success, errorCode, message}`` under an HTTP status.
 """
 from __future__ import annotations
 
@@ -21,6 +24,8 @@ from typing import Any
 from services.runtime import devices
 from services.runtime.activities import device_result
 from services.runtime.activities import folder_transfer as activity
+from services.runtime.activities import folder_transfer_confirm, folder_transfer_tools
+from services.runtime.activities.mcp_call import McpCallActivityError
 from services.runtime.devices import artifacts, features, folder_jobs, jobs
 
 from ._de_support import OWNER, TENANT, seed_device
@@ -64,13 +69,13 @@ def seed(store: Any, *, run_id: str = RUN, approved: bool = True) -> str:
     return run_id
 
 
-def ready_device(store: Any) -> str:
+def ready_device(store: Any, *, forms: bool = False, hosts: Any = (HOST,)) -> str:
     device_id = seed_device(store, capabilities=[
         "file.read", "file.upload", "file.write", "record_web", "replay_web"])
     with store._conn() as c:
         features.announce(store, c, device_id=device_id,
-                          features=[features.FEATURE_FOLDER_TRANSFER])
-    features.set_upload_hosts(store, TENANT, [HOST])
+                          features=list(features.FEATURE_VALUES[:2 if forms else 1]))
+    features.set_upload_hosts(store, TENANT, list(hosts))
     return device_id
 
 
@@ -87,6 +92,54 @@ class Destination:
         return None
 
 
+class Shelf(Destination):
+    """``records``: what a person at the destination sees. ``answers``: error codes the next
+    confirmations get instead, oldest first (``"lost"`` = taken, and the answer never came)."""
+
+    LINK = {"url_field": "data.upload.url", "method_field": "data.upload.method",
+            "form_field": "data.upload.fields", "form_file_field": "data.upload.fileField"}
+    CONFIRM = {"tool": "confirm_file", "argument_fields": {"employee_code": "ma_nv"},
+               "arguments": {"category": "KSK"}, "receipt_fields": {"file_id": "data.fileId"},
+               "not_received_codes": ["FILE_NOT_FOUND"]}
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.held: dict[str, str] = {}  # file id → name
+        self.records: dict[str, str] = {}
+        self.confirmed: list[dict] = []
+        self.answers: list[str] = []
+
+    def put(self, url: str, name: str) -> str | None:
+        refused = super().put(url, name)
+        if not refused:
+            self.held[url.rsplit("/", 1)[1]] = self.stored[-1]
+        return refused
+
+    def link(self, call: dict) -> dict:
+        file_id = f"f{len(self.issued)}"
+        return {"success": True, "data": {"fileId": file_id, "upload": {
+            "method": "POST", "url": f"https://{HOST}/kho/{file_id}", "fileField": "file",
+            "fields": {"key": f"tmp/{file_id}", "policy": "cG9saWN5" * 300}}}}
+
+    @staticmethod
+    def error(status: int, code: str) -> McpCallActivityError:
+        return McpCallActivityError("x", reason="http", upstream_code=f"{status}:{code}")
+
+    def confirm(self, call: dict) -> dict:
+        self.confirmed.append(call)
+        file_id, said = call["arguments"]["file_id"], self.answers and self.answers.pop(0)
+        if isinstance(said, str) and said != "lost":
+            raise self.error(*{"INTERNAL_ERROR": (500, said), "": (429, ""),
+                               "FORBIDDEN": (403, said),
+                               "TOO_MANY_REQUESTS": (429, said)}.get(said, (400, said)))
+        if file_id not in self.held:
+            raise self.error(404, "FILE_NOT_FOUND")
+        self.records[file_id] = self.held[file_id]
+        if said == "lost":
+            raise McpCallActivityError("x", reason="timeout", code="outcome_unknown")
+        return {"success": True}
+
+
 class Machine:
     """The person's laptop. ``files``: ``{name on disk: (bytes, modified_at)}``."""
 
@@ -99,6 +152,8 @@ class Machine:
         self.refuse: dict[str, str] = {}      # name → error code
         self.degrade: dict[str, str] = {}     # kind → degrade_reason (the enforcer's)
         self.silent_after_send: set[str] = set()
+        self.payloads: list[dict] = []        # every `file_upload`, as the machine got it
+        self.says: dict[str, list[str]] = {}  # name → codes answered although it sent the file
 
     def listing(self) -> dict:
         files = [{"name": n, "bytes": b, "modified_at": m}
@@ -133,6 +188,7 @@ class Machine:
         if kind == "file_list":
             return {"status": "succeeded"}
         if kind == "file_upload":
+            self.payloads.append(p)
             if self.marks.get(p["transfer_id"]) == name:
                 return {"status": "succeeded"}
             if name in self.refuse:
@@ -146,9 +202,12 @@ class Machine:
                 return failed(refused)
             if name in self.silent_after_send:
                 return None
+            if self.says.get(name):
+                return failed(self.says[name].pop(0))
             self.marks[p["transfer_id"]] = name
             return {"status": "succeeded"}
-        if self.marks.get(p["transfer_id"]) != name:
+        if self.marks.get(p["transfer_id"]) != name and \
+                self.files.get(name) != tuple(p.get("confirmed", {}).values()):
             return failed("not_sent_from_here")
         if name in self.done:
             return failed("name_taken")
@@ -184,7 +243,13 @@ def install(monkeypatch: Any, machine: Machine, *, link: Any = None) -> None:
     monkeypatch.setattr(activity, "POLL_SECONDS", 0.005)
     monkeypatch.setattr(activity, "RETRY_DELAYS_S", (0, 0))
 
+    shelf = machine.destination
+    if link is None and isinstance(shelf, Shelf):
+        link = shelf.link
+
     async def issue(ctx: Any, **call: Any) -> dict:
+        if call["tool"] == Shelf.CONFIRM["tool"]:
+            return {"output": shelf.confirm(call)}
         machine.destination.issued.append(call)
         if link is not None:
             answer = link(call)
@@ -196,7 +261,10 @@ def install(monkeypatch: Any, machine: Machine, *, link: Any = None) -> None:
         return {"output": {"url": f"https://{HOST}/up/{n}?X-Amz-Signature=bi-mat-{n}",
                            "headers": {"content-type": "application/pdf"}}}
 
-    monkeypatch.setattr(activity, "mcp_call", issue)
+    monkeypatch.setattr(folder_transfer_tools, "mcp_call", issue)
+    monkeypatch.setattr(folder_transfer_confirm, "CONFIRM_DELAYS_S", (0, 0))
+    monkeypatch.setattr(folder_transfer_confirm, "CONFIRM_EVERY_SECONDS", 0.005)
+    monkeypatch.setattr(folder_transfer_confirm, "CONFIRM_WAIT_SECONDS", 0.5)
 
 
 def rows(names: Any) -> list[dict]:
@@ -211,20 +279,19 @@ async def transfer(store: Any, machine: Machine, *, run_id: str = RUN, job_id: s
             "argument_fields": {"employee_code": "ma_nv"},
             "rate_per_minute": 600, **inputs}
     alive = asyncio.create_task(machine.live()) if run_machine else None
-    original, activity_rate = activity._Transfer._link, 0.0
+    original = folder_transfer_tools.DestinationTools._pace
 
-    async def unpaced(self: Any, file: dict) -> dict:
-        self.next_link_at = activity_rate
-        return await original(self, file)
+    async def unpaced(self: Any) -> None:
+        return None
 
     if not paced:
-        activity._Transfer._link = unpaced
+        folder_transfer_tools.DestinationTools._pace = unpaced
     try:
         return await asyncio.wait_for(
             activity.folder_transfer({"store": store, "run_id": run_id, "task_id": STEP,
                                       "vars": {"chain": TENANT}}, **body), 60)
     finally:
-        activity._Transfer._link = original
+        folder_transfer_tools.DestinationTools._pace = original
         if alive is not None:
             alive.cancel()
             with contextlib.suppress(asyncio.CancelledError):
