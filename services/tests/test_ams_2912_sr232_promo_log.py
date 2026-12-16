@@ -220,6 +220,16 @@ def test_r11c_a_code_not_on_the_order_says_there_is_no_history():
     assert "Hệ thống không lưu lịch sử CTKM" not in _d("e4_code_is_only_the_voucher_code")[NOTE]
 
 
+def test_3256_the_image_reads_the_status_like_the_rsa_screen():
+    """AMS FADS-53943 (16/12, chị QuyenLT26: «lấy theo trạng thái giống RSA»): the image says «Trả hàng một phần», the
+    RSA screen's wording; the ticket note and chat keep the system name (R-11d)."""
+    k = "outputs.s02h_check.rows_derived.0.status_plain"
+    assert _d("r_partial_return_status_verbatim_and_no_history")[k] == "Trả hàng một phần"
+    assert _d("v_evidence_names_and_order_lines")[k] == "Hoàn tất"
+    r = _d("r_partial_return_status_verbatim_and_no_history")
+    assert "trạng thái PartialReturn;" in r[NOTE]
+
+
 def test_r11d_the_order_status_stays_verbatim():
     r = _d("r_partial_return_status_verbatim_and_no_history")
     assert r["outputs.s01b_order_facts.rows_derived.0.status_text"] == "PartialReturn (mã 5)"
