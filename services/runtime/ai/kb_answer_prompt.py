@@ -279,7 +279,7 @@ def _chunk_block(hit: dict[str, Any], question: str = "",
                             head_cap=MAX_CHUNK_CHARS, table_cap=MAX_TABLE_CHUNK_CHARS)
     if fit.cut and cuts is not None:
         cuts.append(fit.as_trace(int(hit["chunk_id"])))
-    text = fit.text
+    text = hit.get("isolated") or fit.text
     source = " · ".join(
         part for part in (
             str(hit.get("doc_code") or "").strip(),

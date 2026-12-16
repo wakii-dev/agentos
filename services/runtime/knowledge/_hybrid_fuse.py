@@ -46,6 +46,7 @@ def _row_to_hit(row: dict[str, Any]) -> dict[str, Any]:
         "vector_score": None,
         "fts_score": None,
         "scope_ids": [],
+        "metadata": row.get("metadata"),
     }
 
 

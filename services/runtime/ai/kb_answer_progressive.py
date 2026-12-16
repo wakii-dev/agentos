@@ -128,7 +128,10 @@ def stream_compose(turn, hits, *, resolution, mock):
     user_prompt = copy.build_user_prompt(
         turn.redacted_search_question, hits, scope_label=scope_label,
         calc_note=calc_mod.has_proven_calc(turn), cuts=trace_mod.trace_of(turn).cut_chunks)  # #2835 Q1 (b); R-7
-    final_system, wrapped_user, events = defended_prompt(copy.SYSTEM_PROMPT, user_prompt)
+    guard_line = next((h["isolation_line"] for h in hits if h.get("isolation_line")), "")
+    final_system, wrapped_user, events = defended_prompt(
+        f"{copy.SYSTEM_PROMPT}\n\n{guard_line}" if guard_line else copy.SYSTEM_PROMPT,
+        user_prompt)
     turn.security_events.extend(events)
     # Prior turns give the model the thread (R-09 bounded window), redacted.
     history = stages.model_history(turn)

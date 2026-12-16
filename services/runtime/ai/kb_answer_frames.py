@@ -145,6 +145,8 @@ class KbTurn:
     #: The question retrieval + the scope protocol actually ran on (the rewrite
     #: when there is one, else the sanitised question).
     search_question: str = ""
+    #: True once the turn read external or unscanned text (Guard Plane).
+    tainted: bool = False
 
     def __post_init__(self) -> None:
         if not self.search_question:

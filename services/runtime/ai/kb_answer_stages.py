@@ -56,6 +56,7 @@ from . import kb_rewrite_carry as carry_mod
 from . import kb_scope as scope_mod
 from . import kb_topic_closure as closure
 from . import kb_turn_trace as trace_mod
+from .guard.guard_plane_kb import scan_hits
 from .kb_answer_frames import (
     TIER_COMPOSER,
     TIER_FAQ,
@@ -392,6 +393,7 @@ def compose(
     trace = trace_mod.trace_of(turn)
     with trace.stage(trace_mod.STAGE_COMPOSE):
         hits = closure.close(turn.conn, turn.tenant_id, hits)
+        hits = scan_hits(turn, hits)
     started = time.perf_counter()
     outcome = yield from kb_answer_progressive.stream_compose(
         turn, hits, resolution=resolution, mock=mock)
