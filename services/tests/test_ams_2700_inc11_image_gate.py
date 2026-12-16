@@ -437,7 +437,7 @@ def test_epic_vads_8214_on_the_two_inc111_vads_rows():
     tables = [next(t for t in ov["pack"]["tables"] if t["name"] == "ams_w2_conclusions"),
               next(t for t in fin["tables"] if t["name"] == "ams_w2_conclusions")]
     for t in tables:
-        assert t["version"] == "1.57.0"
+        assert t["version"] == "1.58.0"
         rows = [r for r in t["rows"] if r["use_case"] == "INC-11.1" and r["project"] == "VADS"]
         assert {r["conclusion"] for r in rows} == {"payment_recorded", "payment_not_recorded"}
         assert [r["epic"] for r in rows] == ["VADS-8214", "VADS-8214"]

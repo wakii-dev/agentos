@@ -147,7 +147,7 @@ def test_the_conclusion_rows_and_the_pl():
     table = _table("ams_w2_conclusions")
     mine = {r["conclusion"]: r for r in table["rows"] if r["use_case"] == "SR-23.1"}
     assert set(mine) == {"order_read", "order_not_found", "lookup_denied", "lookup_error"}
-    assert table["version"] == "1.57.0"
+    assert table["version"] == "1.58.0"
     assert {(r["project"], r["assignee"]) for r in mine.values()} == {("FADS", "")}
     assert (mine["order_read"]["pl"], mine["order_read"]["team"]) == ("ICT1", "ict")
     assert all(not mine[k]["pl"] and not mine[k]["team"] for k in mine.keys() - {"order_read"})
