@@ -2,7 +2,7 @@ import { PageFrame } from "@/components/PageFrame";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Download } from "lucide-react";
+import { Download, X } from "lucide-react";
 import { SearchBox } from "@/components/SearchBox";
 import { api } from "@/lib/api";
 import { PageHeader, Spinner, EmptyState, ErrorNote, Badge, Button } from "@/components/ui";
@@ -12,6 +12,7 @@ import { useWorkflowNames, workflowOptions } from "@/lib/useWorkflowNames";
 import type { RunBrief } from "@/lib/types";
 import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 import { workflowDisplayName } from "@/lib/workflowName";
+import { ALL_WORKFLOWS, RUNS_TABS, useRunsUrlState, type RunsRange, type RunsTab } from "@/lib/useRunsUrlState";
 
 const MSG = defineMessages({
   tabMine: { id: "work.runs.list.tab-mine", defaultMessage: "Của tôi", description: "Tab ca làm của tôi" },
@@ -25,6 +26,9 @@ const MSG = defineMessages({
   range: { id: "work.runs.list.range", defaultMessage: "Khoảng thời gian", description: "aria-label ô chọn khoảng thời gian" },
   range7: { id: "work.runs.list.range-7d", defaultMessage: "7 ngày", description: "Khoảng thời gian 7 ngày" },
   range30: { id: "work.runs.list.range-30d", defaultMessage: "30 ngày", description: "Khoảng thời gian 30 ngày" },
+  range90: { id: "work.runs.list.range-90d", defaultMessage: "90 ngày", description: "Khoảng thời gian 90 ngày (khớp cửa sổ 90 ngày của tab Tổng quan)" },
+  onlySucceeded: { id: "work.runs.list.only-succeeded", defaultMessage: "Chỉ ca thành công", description: "Nhãn lọc đang bật khi mở từ ô Thành công của tab Tổng quan" },
+  clearStatus: { id: "work.runs.list.clear-status", defaultMessage: "Bỏ lọc chỉ ca thành công", description: "aria-label nút bỏ lọc trạng thái thành công" },
   rangeMonth: { id: "work.runs.list.range-month", defaultMessage: "Tháng này", description: "Khoảng thời gian: tháng này" },
   searchPlaceholder: { id: "work.runs.list.search-placeholder", defaultMessage: "Tìm quy trình / mã chạy…", description: "Placeholder ô tìm kiếm ca làm" },
   search: { id: "work.runs.list.search", defaultMessage: "Tìm kiếm", description: "aria-label ô tìm kiếm" },
@@ -50,16 +54,17 @@ const MSG = defineMessages({
   next: { id: "work.runs.list.next", defaultMessage: "Sau", description: "Nút trang sau" },
 });
 
-type TabKey = "mine" | "team" | "pending" | "errors";
-type DateRange = "7d" | "30d" | "month";
+type TabKey = RunsTab;
+type DateRange = RunsRange;
 const PAGE_SIZE = 20;
 const Q_DEBOUNCE_MS = 250;
 
-/** Mốc bắt đầu (ISO, UTC "Z") của khoảng ngày: 7/30 ngày gần nhất, hoặc 00:00 ngày 1 tháng này theo giờ máy. */
+/** Mốc bắt đầu (ISO, UTC "Z") của khoảng ngày: 7/30/90 ngày gần nhất, hoặc 00:00 ngày 1 tháng này theo giờ máy. */
 function sinceOf(range: DateRange): string {
   const now = new Date();
   if (range === "month") return new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-  return new Date(now.getTime() - (range === "7d" ? 7 : 30) * 86_400_000).toISOString();
+  const days = range === "7d" ? 7 : range === "30d" ? 30 : 90;
+  return new Date(now.getTime() - days * 86_400_000).toISOString();
 }
 
 // "Đang chờ", không phải "Chờ duyệt": tab này giữ MỌI ca làm đang chờ — chờ duyệt
@@ -76,9 +81,10 @@ const TAB_LABEL: Record<TabKey, MessageDescriptor> = {
  */
 export function RunsPage() {
   const navigate = useNavigate();
-  const [tab, setTab] = useState<TabKey>("mine");
-  const [workflowFilter, setWorkflowFilter] = useState("__all__");
-  const [range, setRange] = useState<DateRange>("7d");
+  // Tab · khoảng thời gian · quy trình sống trên URL (`?tab=&range=&workflow=`): link từ tab Tổng quan mở đúng danh sách.
+  const { tab, range, workflow: workflowFilter, status: statusFilter, setTab, setRange, setWorkflow: setWorkflowFilter, clearStatus } = useRunsUrlState();
+  // `?status=succeeded` (ô Thành công ở tab Tổng quan) chỉ có nghĩa ở Của tôi / Cả nhóm.
+  const onlySucceeded = statusFilter === "succeeded" && (tab === "mine" || tab === "team");
   const [query, setQuery] = useState("");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
@@ -98,9 +104,10 @@ export function RunsPage() {
     ...(tab === "mine" ? { mine: true } : {}),
     ...(tab === "pending" ? { status: [...WAITING_RUN_STATUSES] } : {}),
     ...(tab === "errors" ? { status: ["failed"] } : {}),
-    ...(workflowFilter !== "__all__" ? { workflow_id: workflowFilter } : {}),
+    ...(onlySucceeded ? { status: ["succeeded"] } : {}),
+    ...(workflowFilter !== ALL_WORKFLOWS ? { workflow_id: workflowFilter } : {}),
     ...(q ? { q } : {}),
-  }), [since, tab, workflowFilter, q]);
+  }), [since, tab, workflowFilter, q, onlySucceeded]);
 
   const { data, isLoading, isPlaceholderData, error, refetch } = useQuery({
     queryKey: ["runs", { ...filters, page, page_size: PAGE_SIZE }],
@@ -140,7 +147,7 @@ export function RunsPage() {
 
       {/* Tabs */}
       <div className="mb-4 flex gap-1 border-b border-line-soft">
-        {(["mine", "team", "pending", "errors"] as TabKey[]).map((k) => (
+        {RUNS_TABS.map((k) => (
           <button
             key={k}
             onClick={() => { setTab(k); setPage(1); }}
@@ -157,6 +164,15 @@ export function RunsPage() {
       {/* Toolbar: bộ lọc xuống dòng trong nhóm riêng; nút CSV luôn ở mép phải, không rơi lệch trái khi hẹp. */}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          {onlySucceeded && (
+            <button
+              type="button" onClick={() => { clearStatus(); setPage(1); }} aria-label={t(MSG.clearStatus)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-status-ok-bg px-3 py-1.5 text-sm font-semibold text-status-ok focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              data-testid="runs-only-succeeded"
+            >
+              {t(MSG.onlySucceeded)} <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
           <select
             aria-label={t(MSG.filterWorkflow)}
             className="rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink"
@@ -172,6 +188,7 @@ export function RunsPage() {
           >
             <option value="7d">{t(MSG.range7)}</option>
             <option value="30d">{t(MSG.range30)}</option>
+            <option value="90d">{t(MSG.range90)}</option>
             <option value="month">{t(MSG.rangeMonth)}</option>
           </select>
           <SearchBox

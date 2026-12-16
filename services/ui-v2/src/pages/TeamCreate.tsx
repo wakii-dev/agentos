@@ -12,6 +12,8 @@ import { fmtDateTime } from "@/lib/format";
 import type { DraftListItem } from "@/lib/types";
 import { defineMessages, t } from "@/lib/i18n";
 import { SHELL_PAGE_HEIGHT_CLASS } from "@/lib/shellLayout";
+import { useShellFramed } from "@/components/shell/ShellPageContext";
+import { FAB_CLEARANCE_LG_CLASS } from "@/components/feedback/FeedbackButton";
 
 const MSG = defineMessages({
   eyebrow: { id: "teach.team-create-page.eyebrow", defaultMessage: "Quản lý quy trình", description: "Dòng chữ nhỏ phía trên tiêu đề trang danh sách quy trình" },
@@ -78,6 +80,7 @@ const PHASE_LABELS = {
  * thoại là bề mặt chính".
  */
 export function TeamCreatePage() {
+  useShellFramed();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [listMode, setListMode] = useState<"setup" | "activated">("setup");
@@ -118,7 +121,7 @@ export function TeamCreatePage() {
   const visibleItems = needle ? listItems.filter((d) => (d.name ?? "").toLocaleLowerCase().includes(needle)) : listItems;
 
   return (
-    <div className={`flex flex-col ${SHELL_PAGE_HEIGHT_CLASS} lg:overflow-hidden`}>
+    <div className={`flex flex-col ${SHELL_PAGE_HEIGHT_CLASS} lg:overflow-hidden ${FAB_CLEARANCE_LG_CLASS}`}>
       <div className="shrink-0">
         <section className="relative mb-6 overflow-hidden rounded-3xl border border-accent/20 bg-card px-6 py-6 shadow-[var(--shadow-card)] sm:px-8">
         <div className="pointer-events-none absolute -right-12 -top-20 h-48 w-48 rounded-full bg-domain-operations/15 blur-3xl" aria-hidden="true" />

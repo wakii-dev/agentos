@@ -689,6 +689,7 @@
   "work.runs.list.prev": "Previous",
   "work.runs.list.range": "Time range",
   "work.runs.list.range-30d": "30 days",
+  "work.runs.list.range-90d": "90 days",
   "work.runs.list.range-7d": "7 days",
   "work.runs.list.range-month": "This month",
   "work.runs.list.search": "Search",
@@ -1776,5 +1777,7 @@
   "work.intake.six.attest.title": "Confirm customer data is masked",
   "work.intake.story.sender-error": "could not read the signed-in account",
   "work.approvals.planned.generic": "Do one step of the workflow",
-  "work.approvals.planned.maybe-skipped": "May not happen, depending on the ticket's data"
+  "work.approvals.planned.maybe-skipped": "May not happen, depending on the ticket's data",
+  "work.runs.list.only-succeeded": "Successful shifts only",
+  "work.runs.list.clear-status": "Clear the successful-only filter"
 }

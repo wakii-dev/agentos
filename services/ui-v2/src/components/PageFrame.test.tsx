@@ -4,6 +4,8 @@
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { PageFrame } from "@/components/PageFrame";
+import { FAB_CLEARANCE_LG_CLASS } from "@/components/feedback/FeedbackButton";
+import { ShellPageProvider, useShellFramedValue } from "@/components/shell/ShellPageContext";
 import { PageHeader } from "@/components/ui";
 import { SHELL_PAGE_HEIGHT_CLASS } from "@/lib/shellLayout";
 
@@ -22,6 +24,22 @@ describe("PageFrame — đầu cố định, thân cuộn riêng", () => {
     expect(body.textContent).toBe("Danh sách");
     // Đầu không nằm trong vùng cuộn.
     expect(body.contains(head)).toBe(false);
+  });
+});
+
+describe("PageFrame — báo khung cho AppShell (một thanh cuộn)", () => {
+  function Probe() {
+    return <span data-testid="framed">{String(useShellFramedValue())}</span>;
+  }
+  it("mount ⇒ framed = true; unmount ⇒ về false", () => {
+    const { rerender } = render(<ShellPageProvider><Probe /><PageFrame head={<div>d</div>}><p>x</p></PageFrame></ShellPageProvider>);
+    expect(screen.getByTestId("framed").textContent).toBe("true");
+    rerender(<ShellPageProvider><Probe /></ShellPageProvider>);
+    expect(screen.getByTestId("framed").textContent).toBe("false");
+  });
+  it("thân khung chừa chỗ nút Báo lỗi từ lg", () => {
+    render(<PageFrame head={<div>d</div>}><p>x</p></PageFrame>);
+    expect(screen.getByTestId("page-frame-body").className).toContain(FAB_CLEARANCE_LG_CLASS);
   });
 });
 

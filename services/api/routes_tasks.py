@@ -19,15 +19,11 @@ class TaskCompleteBody(BaseModel):
     response_data: dict = {}
 
 
-@router.get("/tasks/pending")
-async def list_pending_tasks(
-    p: Principal = Depends(require_permission("tasks.manage")),
-) -> list[dict]:
-    """List the current tenant's tasks a person can still act on (pending, TTL not
-    passed — ``human_inbox.ACTIONABLE_SQL``, #1655)."""
+def pending_task_rows(store, tid: str) -> list[dict]:
+    """The tenant's tasks a person can still act on (pending, TTL not passed —
+    ``human_inbox.ACTIONABLE_SQL``, #1655): the ONE read behind ``GET /tasks/pending`` and the
+    "Việc chờ tôi" count of ``GET /insights/overview``."""
     from ..runtime.human_inbox import ACTIONABLE_SQL
-    store = _get_store()
-    tid = _vault_tenant(p)
     with store._conn() as c:
         rows = store._fetchall(c,
             "SELECT id, task_type, title, description, input_fields, status, "
@@ -35,6 +31,14 @@ async def list_pending_tasks(
             f"FROM human_tasks WHERE tenant_id=%s AND {ACTIONABLE_SQL} "
             "ORDER BY created_at DESC", (tid,))
     return [store._row(r, json_cols=["input_fields"]) for r in rows]
+
+
+@router.get("/tasks/pending")
+async def list_pending_tasks(
+    p: Principal = Depends(require_permission("tasks.manage")),
+) -> list[dict]:
+    """List the current tenant's tasks a person can still act on (``pending_task_rows``)."""
+    return pending_task_rows(_get_store(), _vault_tenant(p))
 
 
 @router.get("/tasks/{task_id}")

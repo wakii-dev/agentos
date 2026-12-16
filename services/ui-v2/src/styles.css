@@ -155,7 +155,7 @@
 /* Biến layout của shell (ngoài @theme: không sinh utility). Xem spec portal-shell-layout. */
 :root {
   --shell-topbar-h: 3rem;
-  --shell-page-inset: 4.5rem;
+  --shell-page-inset: 2.25rem; /* = lg:pt-9 của <main> (pageWidth.ts MAIN_GUTTER); lề dưới bỏ ở trang bọc khung */
 }
 
 html, body, #root { height: 100%; }

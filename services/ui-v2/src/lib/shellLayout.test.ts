@@ -29,7 +29,12 @@ describe("shellLayout — chiều cao trang", () => {
   it("styles.css khai hai biến với giá trị gốc", () => {
     const css = read("src/styles.css");
     expect(css).toMatch(/--shell-topbar-h:\s*3rem\b/);
-    expect(css).toMatch(/--shell-page-inset:\s*4\.5rem\b/);
+    expect(css).toMatch(/--shell-page-inset:\s*2\.25rem\b/);
+  });
+
+  it("--shell-page-inset = đúng lề trên lg của <main> (lg:pt-9 = 2.25rem), lề dưới do trang bọc khung bỏ", () => {
+    expect(read("src/lib/pageWidth.ts")).toContain("lg:pt-9");
+    expect(read("src/components/AppShell.tsx")).toContain("lg:pb-0");
   });
 
   it.skipIf(!topbarExists)("ShellTopbar không cứng h-16/h-12, dùng hằng hoặc biến", () => {
