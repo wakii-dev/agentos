@@ -115,6 +115,10 @@ pub struct JournalEntry {
     pub kind: String,
     /// The job's hard deadline, RFC 3339.
     pub timeout_at: String,
+    /// The file a `file_upload` / `file_move` is about, so a restart can look its sent mark
+    /// up ([`crate::sent_marks::SentMarks::settle`]). An opaque id, not a name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transfer_id: Option<String>,
     /// The terminal report, once the job finished — the generated `EdgeJob`
     /// body with an EMPTY payload. Absent while the job is still running (or
     /// was running when the previous process died).
@@ -136,6 +140,11 @@ impl JournalEntry {
             step_id: job.step_id.as_str().to_string(),
             kind: job.kind.to_string(),
             timeout_at: job.timeout_at.to_rfc3339(),
+            transfer_id: job
+                .payload
+                .get("transfer_id")
+                .and_then(|v| v.as_str())
+                .map(str::to_string),
             report: None,
             report_seq: None,
         }
@@ -401,6 +410,17 @@ fn read_entry(path: &Path) -> Result<JournalEntry, JournalError> {
     serde_json::from_slice(&raw).map_err(|err| JournalError::Shape(err.to_string()))
 }
 
+/// Owner-only on unix; see [`prepare`] for Windows.
+pub(crate) fn owner_only(dir: &Path) -> Result<(), JournalError> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).map_err(unwritable)?;
+    }
+    let _ = dir;
+    Ok(())
+}
+
 /// Creates the journal's two directories and makes the root owner-only.
 ///
 /// Idempotent, and cheap enough to run before every write: a job frame arrives
@@ -408,11 +428,7 @@ fn read_entry(path: &Path) -> Result<JournalEntry, JournalError> {
 /// comes back with default permissions after a wipe.
 fn prepare(root: &Path) -> Result<(), JournalError> {
     fs::create_dir_all(root.join(JOBS_DIR)).map_err(unwritable)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::set_permissions(root, fs::Permissions::from_mode(0o700)).map_err(unwritable)?;
-    }
+    owner_only(root)?;
     // Windows: no mode to set, and none needed. The journal lives under
     // `%LOCALAPPDATA%`, whose inherited ACL grants the user, SYSTEM and
     // Administrators only — the same audience 0700 leaves on unix (an
@@ -428,7 +444,7 @@ fn prepare(root: &Path) -> Result<(), JournalError> {
 /// path, where `.` and `:` are ordinary, while here `:` names an alternate data
 /// stream on Windows and a leading `.` hides the file. Only the shape the
 /// contract ids actually have is accepted.
-fn safe_segment(id: &str) -> Result<String, JournalError> {
+pub(crate) fn safe_segment(id: &str) -> Result<String, JournalError> {
     if id.is_empty() || id.len() > MAX_SEGMENT {
         return Err(JournalError::Path("segment_length".into()));
     }
@@ -449,7 +465,7 @@ fn safe_segment(id: &str) -> Result<String, JournalError> {
 /// while the bytes have not), then the rename, then an `fsync` of the directory
 /// on unix so the rename itself survives a power cut. `fs::rename` replaces the
 /// target on every platform this host builds for, including Windows.
-fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), JournalError> {
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), JournalError> {
     let parent = path
         .parent()
         .ok_or_else(|| JournalError::Path("no_parent".into()))?;

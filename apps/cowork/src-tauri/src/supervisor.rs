@@ -436,6 +436,7 @@ async fn attach_once(
         "hello",
     );
     publish(&host.0);
+    crate::ipc_folder_grant::announce_after_attach(host.0.clone(), link.device_id.clone());
 
     channel.serve(host, &mut socket).await
 }
@@ -453,11 +454,14 @@ pub fn spawn_bridge(app: tauri::AppHandle) {
     // the default profile and no isolated job runs (`profile_unavailable`),
     // which is loud rather than wrong.
     match app.path().app_local_data_dir() {
-        Ok(dir) => app
-            .state::<HostState>()
-            .device()
-            .profile_host()
-            .set_root(dir.join(crate::profiles::PROFILES_DIR), &bridge),
+        Ok(dir) => {
+            let state = app.state::<HostState>();
+            let device = state.device();
+            device
+                .profile_host()
+                .set_root(dir.join(crate::profiles::PROFILES_DIR), &bridge);
+            device.sent_marks().set_data_dir(&dir);
+        }
         Err(err) => edge::observe("profiles_root_unknown", &err.to_string()),
     }
     let progress = app.state::<HostState>().device().record_progress();

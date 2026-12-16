@@ -39,16 +39,17 @@ def _refuse(message: str) -> Exception:
         f"bad_result: {message}", "bad_result", type="EdgeResultInvalid", non_retryable=True)
 
 
-def _read_object(object_key: str) -> bytes:
-    """The uploaded read-back, through the shared S3 gateway, bounded."""
+def _read_object(object_key: str, *, max_bytes: int = MAX_RESULT_BYTES) -> bytes:
+    """What the machine uploaded, through the shared S3 gateway, bounded: one byte over
+    ``max_bytes`` comes back so the caller can tell "too large" from "exactly full"."""
     from services.api.config_infra import get_s3_bucket_if_set
     from services.infra.s3_client import get_s3_client
 
     bucket = get_s3_bucket_if_set()
     if not bucket:
-        raise _refuse(f"S3 bucket not configured — cannot read the form result {object_key!r}")
+        raise _refuse(f"S3 bucket not configured — cannot read the device result {object_key!r}")
     obj = get_s3_client().get_object(
-        Bucket=bucket, Key=object_key, Range=f"bytes=0-{MAX_RESULT_BYTES}")
+        Bucket=bucket, Key=object_key, Range=f"bytes=0-{max_bytes}")
     return obj["Body"].read()
 
 

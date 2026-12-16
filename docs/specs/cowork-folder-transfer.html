@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cowork: chuyển file từ thư mục trên máy lên hệ thống ngoài</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Cowork: chuyển file từ thư mục trên máy lên hệ thống ngoài</h1>
+<div class="sub">Spec slug <code>cowork-folder-transfer</code> · Issue #3264 (con: #3265 #3266 #3267 #3268 #3269; aegis #576) · Born 2026-12-16</div>
+<h2>Changelog</h2>
+<section class="card">
+<table><tr><th>Date</th><th>Change</th></tr><tr><td>2026-12-16</td><td>Bản nháp đầu.</td></tr><tr><td>2026-12-16</td><td><b>Đã duyệt</b> (<code>approve spec cowork-folder-transfer</code>). OQ-2 và OQ-4 theo đề xuất.</td></tr><tr><td>2026-12-16</td><td>Theo yêu cầu bổ sung của người đặt hàng trong <code>process-design/hr-ksk-upload/plan.html</code> (cập nhật lần 8): báo cáo có thêm nhóm "Đã tồn tại hồ sơ" (R-7); bỏ bước xác nhận sau upload, gửi thành công là xong (D-7, D-9).</td></tr><tr><td>2026-12-16</td><td>Cập nhật theo code: D-2, D-9, D-12, D-14, thêm D-15 đến D-18 (quyết định tự chọn trong phạm vi đã duyệt).</td></tr></table>
+</section>
+<h2>Context</h2>
+<section class="card">
+
+<p>Chuỗi Long Châu cần quy trình HR-17 (<code>wf_hr_17</code>): mỗi HR chọn thư mục hồ sơ khám sức khỏe trên máy mình, hệ thống đọc tên file, đối chiếu Inside, HR duyệt một lần, rồi từng file đi thẳng từ máy HR lên Inside. Tổng khoảng 18.000 file của mọi HR. Số file của một lượt lấy từ thư mục lúc chạy.</p>
+<p>Spec này làm năng lực chung "chuyển file từ thư mục trên máy lên hệ thống ngoài". HR-17 là ca thử, không có tên HR hay Inside trong code.</p>
+<h3>Hiện trạng (đọc code <code>origin/ci</code>, 2026-12-16)</h3><table><tr><th>Điểm</th><th>Thực tế</th><th>Nguồn</th></tr><tr><td>Cấp quyền thư mục</td><td>Chỉ ở Portal. Chính sách mới được gateway đẩy ngay xuống máy đang nối ở nhịp presence kế tiếp. Phản hồi API vẫn ghi <code>applies_on_reconnect: true</code>, câu này đã cũ.</td><td><code>edge-gateway/src/channel/outbound.rs</code> <code>refresh_policy</code>; <code>routes_device_grants.py</code></td></tr><tr><td>Đọc file</td><td><code>file_read</code> lấy một file theo tên, gửi về kho AgentOS. Không có việc liệt kê.</td><td><code>runtime.rs</code> <code>run_file_read</code></td></tr><tr><td>Ghi file</td><td><code>file_write</code> có trong contract, Cowork trả <code>unsupported_kind</code>.</td><td><code>job_kinds.rs</code> <code>is_supported</code></td></tr><tr><td>Gửi ra ngoài</td><td>Chính sách trên máy luôn hỏi người dùng với <code>send_external</code>, kể cả khi <code>write_effects=grant</code>.</td><td><code>enforcer.rs</code> <code>decide_effect</code></td></tr><tr><td>Link upload</td><td>Phải có chữ ký S3 trong URL. <code>http.rs</code> không đặt chính sách chuyển hướng cho client.</td><td><code>jobs.rs</code> <code>upload_target</code>; <code>http.rs</code></td></tr><tr><td>Vòng lặp</td><td><code>for_each</code> tối đa 200 mục, lặp một bước. Không có <code>continue_as_new</code>.</td><td><code>step_for_each.py</code></td></tr><tr><td>Sổ gọi tool</td><td>Lần gọi đã thành công được trả lại từ bản lưu đã che dữ liệu, nên không dùng lại được link upload.</td><td><code>activities/mcp_call.py</code> <code>_claim_or_reuse</code></td></tr><tr><td>Tự duyệt</td><td>Có sẵn <code>initiator_may_decide</code>, gắn với nội dung bước lúc lưu.</td><td><code>approval_step_policy.py</code>, ADR-0109</td></tr><tr><td>API Inside</td><td>Swagger CI (InsideLCAPI 6.0.1) có <code>POST …/employee/contract-files/upload-url</code> {employeeCode, category} và <code>POST …/contract-files/confirm</code> {employeeCode, category, fileId}. Swagger không mô tả phản hồi. Chưa gọi thử vì đây là API ghi.</td><td>swagger v2 của lc-inside-service qua Kong CI</td></tr></table>
+</section>
+<h2>Requirements</h2>
+<section class="card">
+<table><tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr><tr><td>R-1</td><td>Chọn thư mục ngay trong Cowork</td><td>Hộp thoại hệ điều hành do host mở. Chọn xong lượt chạy đi tiếp, không qua Portal, không nối lại, không làm dừng việc khác trên máy.</td><td><span class="pill p1">Must</span></td></tr><tr><td>R-2</td><td>Liệt kê tên file</td><td>Trả tên, dung lượng, giờ sửa và tổng số. Không mở nội dung, không vào thư mục con. File ẩn và file hệ thống đếm riêng. Tên tiếng Việt khớp trên macOS và Windows.</td><td><span class="pill p1">Must</span></td></tr><tr><td>R-3</td><td>Gửi file thẳng lên link của hệ thống ngoài</td><td>Chỉ https, chỉ host đã khai trong chính sách có chữ ký, không theo chuyển hướng, chặn file trên 10 MB. Byte không qua AgentOS.</td><td><span class="pill p1">Must</span></td></tr><tr><td>R-4</td><td>Một lần duyệt cho cả thư mục</td><td>Bước gửi bắt buộc có bước duyệt đứng trước. Cowork không hỏi lại từng file.</td><td><span class="pill p1">Must</span></td></tr><tr><td>R-5</td><td>Chuyển file đã gửi sang "Đã xong"</td><td>Chỉ file đã gửi thành công. Không đổi tên, không xóa, không ghi đè.</td><td><span class="pill p1">Must</span></td></tr><tr><td>R-6</td><td>Chạy hết thư mục, ngắt thì chạy tiếp</td><td>Không trần 200. Xin link ngay trước khi gửi. Tắt máy hay mất mạng rồi mở lại thì chạy tiếp, không gửi lại file đã biết là thành công.</td><td><span class="pill p1">Must</span></td></tr><tr><td>R-7</td><td>Một báo cáo</td><td>Đã xong + bỏ qua + cần sửa + lỗi = tổng R-2. Lệch ⇒ bước lỗi, không ra báo cáo sai. Nhãn của nhóm "bỏ qua" do quy trình đặt; HR-17 dùng "Đã tồn tại hồ sơ". File bỏ qua không xin link, không gửi, để nguyên chỗ cũ.</td><td><span class="pill p1">Must</span></td></tr><tr><td>R-8</td><td>Đối chiếu quá 500 mã</td><td>Bước đọc tự chia lô theo trần của tool và gộp kết quả.</td><td><span class="pill p1">Must</span></td></tr><tr><td>R-9</td><td>Link upload là bí mật</td><td>Không có trong log, audit, journal, lịch sử Temporal. Xóa khỏi <code>edge_jobs.payload</code> khi việc kết thúc.</td><td><span class="pill p1">Must</span></td></tr><tr><td>R-10</td><td>Bản Cowork cũ không bị hỏng</td><td>Máy chưa cập nhật vẫn chạy việc cũ và được báo "cần cập nhật Cowork" cho việc mới.</td><td><span class="pill p1">Must</span></td></tr></table>
+</section>
+<h2>Design</h2>
+<section class="card">
+<h3>Luồng</h3><div class="diagram"><div class="flow"><div class="fnode act"><span class="t">Chọn thư mục</span><span class="d">Cowork, hộp thoại hệ điều hành</span></div><span class="farrow">→</span><div class="fnode good"><span class="t">Liệt kê</span><span class="d">tên, dung lượng, tổng số</span></div><span class="farrow">→</span><div class="fnode "><span class="t">Kiểm và đối chiếu</span><span class="d">bước có sẵn của HR-17</span></div><span class="farrow">→</span><div class="fnode "><span class="t">Duyệt một lần</span><span class="d">hr.approver</span></div></div><div class="flow"><div class="fnode good"><span class="t">Xin link</span><span class="d">tool ghi qua aegis</span></div><span class="farrow">→</span><div class="fnode good"><span class="t">Gửi</span><span class="d">máy HR → hệ thống ngoài</span></div><span class="farrow">→</span><div class="fnode good"><span class="t">Chuyển "Đã xong"</span><span class="d">trên máy</span></div><span class="farrow">→</span><div class="fnode good"><span class="t">Ghi sổ, báo cáo</span><span class="d">AgentOS</span></div></div><p class="muted">Hàng dưới lặp cho từng file trong một bước <code>folder_transfer</code>.</p><div class="legend"><span class="l-accent">Người dùng làm</span><span class="l-ok">Mới</span></div></div>
+<h3>Quyết định thiết kế</h3><table><tr><th>ID</th><th>Quyết định</th><th>Lý do</th></tr><tr><td>D-1</td><td>Ba loại việc mới: <code>file_list</code>, <code>file_upload</code>, <code>file_move</code>. Không dùng lại <code>file_write</code>.</td><td>Mỗi loại làm một việc và có luật riêng. <code>file_write</code> giữ nguyên nghĩa.</td></tr><tr><td>D-2</td><td><code>file_list</code> chưa có thư mục ⇒ degrade <code>folder_needed</code> (người dùng gỡ được). Cowork hiện nút "Chọn thư mục", host mở hộp thoại rồi gọi một cửa <code>POST /devices/jobs/{id}/folder</code>. Trong một giao dịch, máy chủ thêm thư mục vào tập quyền, ký chính sách mới và cho việc chạy trên đúng máy đó.</td><td>Một cửa thay cho ba lời gọi (cấp quyền, chờ, thử lại) nên không có trạng thái dở dang, và không ghi đè các thư mục đã cấp trước.</td></tr><tr><td>D-3</td><td>Kết quả <code>file_list</code> kèm <code>grant_id</code> và <code>device_id</code>. Các việc sau của lượt ghim vào đúng máy và thư mục đó.</td><td>Một người có thể có nhiều máy và nhiều thư mục.</td></tr><tr><td>D-4</td><td>Kết quả liệt kê là JSON gửi lên kho AgentOS như <code>file_read</code>. Tên chuẩn hóa NFC để so; host giữ tên gốc để mở file.</td><td>macOS có thể trả tên có dấu ở dạng tách dấu.</td></tr><tr><td>D-5</td><td>Chính sách thêm <code>allowlist.upload_hosts</code>. Host trong danh sách + thư mục đã cấp + bước duyệt đứng trước ⇒ cho gửi, không hỏi từng file. Mọi trường hợp khác giữ luật hỏi. Cần ADR vì nới ADR-0066.</td><td>R-4. Danh sách do quản trị đơn vị khai, máy chủ ký.</td></tr><tr><td>D-6</td><td>Client gửi riêng, không theo chuyển hướng, chỉ nhận header trong danh sách cho phép.</td><td>Chuyển hướng có thể đưa dữ liệu sức khỏe sang host khác.</td></tr><tr><td>D-7</td><td>Hệ thống đích trả 2xx cho lệnh gửi là xong, không có bước xác nhận. Sau đó máy chủ giao <code>file_move</code>.</td><td>Người đặt hàng chốt 2026-12-16. File chỉ vào "Đã xong" khi đã gửi thành công.</td></tr><tr><td>D-8</td><td>Chuyển file bằng lệnh không ghi đè của hệ điều hành (Linux <code>RENAME_NOREPLACE</code>, macOS <code>RENAME_EXCL</code>, Windows <code>MoveFileEx</code> không cờ thay thế). Trùng tên ⇒ giữ cả hai, ghi vào báo cáo.</td><td>Kiểm rồi mới đổi tên có khe hở.</td></tr><tr><td>D-9</td><td>Bước mới <code>folder_transfer</code>: một activity có heartbeat, sổ ở bảng <code>file_transfers</code>. Mỗi file: nhận dòng → xin link → gửi → chuyển. Xin link qua <code>mcp_call</code>, giao việc cho máy qua hàng đợi <code>edge_jobs</code> có sẵn. Bước duyệt của chính lượt chạy được kiểm lại trước link đầu tiên.</td><td>Lịch sử Temporal không phình theo số file, nên không cần trần 200. Phương án kia, cho <code>for_each</code> lặp nhiều bước, cần <code>continue_as_new</code> mà engine chưa có.</td></tr><tr><td>D-10</td><td>Khóa sổ: đơn vị + quy trình + người + mã đích + tên + dung lượng + giờ sửa. Lượt sau gặp file đã gửi thì chỉ chuyển thư mục.</td><td>Nhớ cả khi chưa kịp chuyển.</td></tr><tr><td>D-11</td><td>Host ghi dấu "đã gửi" xuống đĩa ngay khi nhận 2xx, trước khi báo máy chủ. Mất kết quả giữa chừng và không có dấu ⇒ <code>uncertain</code>, không tự gửi lại, vào nhóm lỗi để HR kiểm.</td><td>Còn một khe nhỏ giữa lúc hệ thống đích nhận và lúc ghi đĩa. Chỉ hệ thống đích chống trùng mới bịt được (OQ-1).</td></tr><tr><td>D-12</td><td>Mỗi lần xin link là một lời gọi riêng. <code>mcp_call</code> nhận <code>store_output=False</code>: sổ gọi tool và audit chỉ ghi tên trường, không ghi giá trị. Trigger <code>edge_jobs_drop_link</code> xóa link khỏi <code>edge_jobs.payload</code> khi việc kết thúc.</td><td>Link cũ đã hết hạn hoặc đã bị che.</td></tr><tr><td>D-13</td><td>Cowork mới tự báo tính năng hỗ trợ sau đăng nhập. Máy chủ chỉ gửi trường và loại việc mới cho máy đã báo.</td><td>Contract cấm trường lạ. Gửi <code>upload_hosts</code> cho bản cũ sẽ làm hỏng cả chính sách và mọi việc bị từ chối.</td></tr><tr><td>D-14</td><td>Nhịp gọi theo trần của tool, đặt bằng <code>rate_per_minute</code> (mặc định 30). Gateway giao khoảng một việc mỗi giây, nên mỗi file cần ít nhất khoảng 2 giây. <code>lc-inside-hr</code> đang đặt 30 lần/phút ⇒ 200 file cần ít nhất khoảng 7 phút, 1.000 file khoảng 34 phút.</td><td>Tránh bị chặn giữa lượt.</td></tr><tr><td>D-15</td><td>Ba file liên tiếp lỗi vì hệ thống ngoài không trả lời ⇒ bước tạm dừng rồi tự chạy tiếp (15 giây đến 5 phút một lần). Lý do làm mọi file đều bị từ chối (thư mục bị thu hồi, host chưa khai) ⇒ dừng gửi và vẫn ra báo cáo. Hạn chung mặc định 12 giờ, tối đa 24 giờ.</td><td>Hệ thống đích hỏng tạm thời không được biến cả thư mục thành lỗi.</td></tr><tr><td>D-16</td><td>Mỗi file trong thư mục phải nằm ở đúng một danh sách (gửi, bỏ qua, cần sửa). Thiếu hoặc trùng ⇒ không gửi file nào.</td><td>R-7: tổng phải khớp trước khi gửi, không phải sau khi đã gửi.</td></tr><tr><td>D-17</td><td>Đọc theo lô là khóa <code>batch</code> của <code>for_each</code> (<code>for_each_batch.py</code>), gộp bằng <code>gather</code>. <code>max_items</code> là số lần gọi.</td><td>Dùng lại vòng lặp có sẵn, không thêm loại bước mới.</td></tr><tr><td>D-18</td><td>Bước gửi không hỗ trợ server thuộc vùng MCP ngoài; gặp thì từ chối.</td><td>Chưa có nhu cầu, và vùng ngoài có luật duyệt riêng.</td></tr><tr><td>D-19</td><td>Mọi câu trả lời 5xx và 408 của hệ thống nhận được ghi là <code>uncertain</code>, không thử lại. Ba file liên tiếp không rõ kết quả thì tạm dừng, sau đó mỗi lần chạy tiếp chỉ thử một file. Đủ 10 file liên tiếp thì dừng lượt (<code>destination_down</code>), các file còn lại giữ nguyên là chưa gửi.</td><td>Cổng trung gian có thể tự trả 503 hay 524 sau khi đích đã nhận file. Gửi lại là gửi hai lần.</td></tr><tr><td>D-20</td><td>Mỗi lần ghi sổ <code>file_transfers</code> phải nêu lượt chạy đang giữ file và trạng thái được rời đi. Gắn việc vào file còn phải đúng số lần thử.</td><td>Hai lượt chạy, hoặc hai lần thử chồng nhau, không ghi đè kết quả của nhau.</td></tr><tr><td>D-21</td><td>Bước gửi bắt buộc khai <code>destination</code>, không có giá trị mặc định.</td><td>Hai bước dùng chung tool nhưng khác danh mục sẽ bị hiểu là cùng một nơi nhận, file bị báo “đã gửi” sai.</td></tr><tr><td>D-22</td><td>Chọn thư mục cũng là hành động bật quyền đọc, ghi và gửi tệp cho máy. Hộp thoại và dòng gợi ý trong Cowork nói rõ điều này. Quyền giữ tới khi người dùng bỏ thư mục.</td><td>Không bắt người dùng bật riêng từng quyền trước khi chọn. ADR-0113 điều kiện 4 đã sửa theo, Builder đồng ý lúc cho merge (2026-12-16).</td></tr><tr><td>D-23</td><td>Một thư mục tối đa 5.000 tệp. Báo cáo quá dài để lưu thì bước bị từ chối trước khi gửi.</td><td>Kết quả của bước có trần dung lượng.</td></tr></table>
+<h3>Contract và dữ liệu</h3><ul>
+<li><code>edge-job.schema.json</code>: ba loại việc mới, payload <code>grant_id</code>, <code>name</code>, <code>external_upload {url, headers}</code>, <code>max_bytes</code>, <code>done_dir</code>. <code>policy-pack.schema.json</code>: <code>allowlist.upload_hosts</code>. Sinh lại client TS/Py/Rust.</li>
+<li>Quyền máy mới <code>file.upload</code>, người dùng tự bật trên máy mình. Liệt kê cần <code>file.read</code>, chuyển file cần <code>file.write</code>.</li>
+<li>Bảng <code>file_transfers</code> (RLS theo đơn vị): trạng thái <code>pending · sending · uploaded · moved · failed · uncertain</code>. Nới CHECK <code>chk_edge_jobs_kind</code>. Migration chạy hai lần không lỗi.</li>
+<li>Mức ủy quyền: liệt kê L1, gửi và chuyển L2 trên máy. Bước <code>folder_transfer</code> là L3, cổng lúc cài quy trình đòi bước duyệt đứng trước.</li></ul>
+<h3>Vị trí sửa và mẫu theo</h3><table><tr><th>Component</th><th>File</th><th>Mẫu / đường chuẩn</th></tr><tr><td>Tool (Cowork)</td><td><code>job_kinds.rs</code>, <code>enforcer.rs</code>, <code>http.rs</code>, <code>ipc_device.rs</code>; mới: <code>folder_jobs.rs</code>, <code>ipc_folder_grant.rs</code>; UI "Máy này"</td><td><code>run_file_read</code>, <code>ipc_site_grant.rs</code>, <code>ipc_teach.rs</code></td></tr><tr><td>Governance</td><td><code>devices/capabilities.py</code>, <code>policy_pack.py</code>, <code>routes_device_grants.py</code>, <code>mcp_policy.py</code></td><td><code>read_origins</code> (bỏ trường khi rỗng)</td></tr><tr><td>Orchestration</td><td>mới: <code>activities/folder_transfer.py</code>, store và migration <code>file_transfers</code>; <code>edge_dispatch.py</code>, <code>edge_dispatch_kinds.py</code>, <code>devices/jobs.py</code></td><td><code>mcp_call</code>, <code>edge_dispatch</code></td></tr><tr><td>Observability</td><td>metric số file theo kết quả, độ trễ gửi, sự kiện audit không chứa link</td><td><code>activity_audit</code></td></tr></table>
+<h3>Technology verification</h3><table><tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr><tr><td>reqwest</td><td>0.13.5</td><td>0.13.5 (crates.io)</td><td><span class="ok">OK</span></td></tr><tr><td>tauri-plugin-dialog</td><td>2.8.3</td><td>2.9.0 (crates.io)</td><td>Giữ 2.8.3; API chọn thư mục đã biên dịch và dùng được ở T-2</td></tr></table><p class="muted">Không thêm thư viện mới.</p>
+</section>
+<h2>Tasks</h2>
+<section class="card">
+<table><tr><th>ID</th><th>Task</th><th>Issue</th><th>Depends</th><th>Status</th></tr><tr><td>T-1</td><td>Contract, quyền máy, chính sách <code>upload_hosts</code>, báo tính năng, migration, ADR nới ADR-0066</td><td>#3266</td><td>—</td><td>✅ code + test. ADR-0113</td></tr><tr><td>T-2</td><td>Cowork: chọn thư mục + <code>file_list</code></td><td>#3265</td><td>T-1</td><td>✅ code + test. Chưa thử trên máy Mac/Windows thật</td></tr><tr><td>T-3</td><td>Cowork: <code>file_upload</code> + dấu "đã gửi" trên đĩa</td><td>#3266</td><td>T-1</td><td>✅ code + test</td></tr><tr><td>T-4</td><td>Cowork: <code>file_move</code></td><td>#3267</td><td>T-1</td><td>✅ code + test. Chưa thử trên máy Mac/Windows thật</td></tr><tr><td>T-5</td><td>Máy chủ: <code>folder_transfer</code>, sổ, chạy tiếp, báo cáo, cổng duyệt</td><td>#3268</td><td>T-1</td><td>✅ code + test (450 file, khởi động lại worker, đóng máy giữa chừng)</td></tr><tr><td>T-6</td><td>Đọc theo lô vượt trần tool (R-8)</td><td>#3268</td><td>—</td><td>✅ code + test</td></tr><tr><td>T-7</td><td>Hệ thống đích giả lập trên CI (link, từ chối, chậm, trùng) và E2E</td><td>#3268</td><td>T-2…T-6</td><td>⬜ cần deploy nhánh lên CI</td></tr><tr><td>T-8</td><td>Tool aegis: xin link, và đọc nhân viên đã có hồ sơ</td><td>aegis #576</td><td>OQ-1</td><td>❌ chờ ngoài</td></tr><tr><td>T-9</td><td>Hướng dẫn VN + EN, checklist RAI, đánh giá tác động dữ liệu</td><td>#3264</td><td>T-5</td><td>🔶 hướng dẫn VN + EN xong; checklist RAI và đánh giá tác động chờ người ký (OQ-3)</td></tr><tr><td>T-10</td><td>Bật tự duyệt và gán quyền cho HR</td><td>#3269</td><td>chuỗi publish</td><td>❌ chờ ngoài</td></tr></table><p>T-2, T-3, T-4 cùng chạm <code>job_kinds.rs</code> và <code>enforcer.rs</code> nên một người làm tuần tự. T-5 và T-6 chạy song song với nhóm đó. T-1 đến T-7 không phải chờ Inside.</p>
+</section>
+<h2>Verification</h2>
+<section class="card">
+<table><tr><th>R</th><th>Kiểm bằng</th></tr><tr><td>R-1</td><td>Chọn thư mục khi một việc khác đang chạy: việc kia không dừng, lượt đi tiếp. Thử trên macOS và Windows.</td></tr><tr><td>R-2</td><td>Thư mục có tên dấu NFC/NFD, file ẩn, file khóa của Office, thư mục con, "Đã xong". Đếm khớp.</td></tr><tr><td>R-3</td><td>Test Rust: host lạ, http, 302/307, file 10 MB + 1 byte, liên kết mềm ra ngoài thư mục đều bị từ chối.</td></tr><tr><td>R-4</td><td>Cài quy trình thiếu bước duyệt ⇒ bị từ chối.</td></tr><tr><td>R-5</td><td>Chuyển file chưa gửi ⇒ từ chối. Trùng tên ⇒ còn đủ hai file.</td></tr><tr><td>R-6</td><td>450 file với đích giả lập; tắt Cowork và khởi động lại worker giữa lượt ⇒ mỗi file được đích nhận đúng một lần. Mất phản hồi ⇒ <code>uncertain</code>, không gửi lại.</td></tr><tr><td>R-7</td><td>Lượt có đủ bốn nhóm ⇒ tổng khớp. Cố ý làm lệch tổng ⇒ bước lỗi. File bỏ qua vẫn ở chỗ cũ và không có lần xin link nào.</td></tr><tr><td>R-8</td><td>1.100 mã ⇒ 3 lần gọi, đủ kết quả.</td></tr><tr><td>R-9</td><td>Tìm link giả lập trong log, audit, journal, Temporal, <code>edge_jobs</code> sau khi xong ⇒ 0.</td></tr><tr><td>R-10</td><td>Test hợp đồng: máy không báo tính năng nhận chính sách y như hiện nay.</td></tr><tr><td>E2E</td><td>Lượt HR-17 thật trên CI qua lối vào thật bằng dữ liệu giả, sau T-8 và T-10.</td></tr></table>
+</section>
+<h2>Open Questions</h2>
+<section class="card">
+<table><tr><th>ID</th><th>Question</th><th>Đề xuất</th><th>Decision</th></tr><tr><td>OQ-1</td><td>BA / Inside: link lấy từ <code>contract-files/upload-url</code> hay API khác? Người đặt hàng đã chốt không gọi <code>confirm</code>, nhưng Inside có API này: nhờ Inside xác nhận file vẫn hiện trong hồ sơ khi không gọi. Cần thêm: API kiểm nhân viên đã có hồ sơ, mã mục hồ sơ, host và hạn của link, header, có chống trùng không.</td><td>Không chặn T-1 đến T-7.</td><td>—</td></tr><tr><td>OQ-2</td><td>B: đồng ý D-5, gửi ra host đã khai mà không hỏi từng file?</td><td>Đồng ý, kèm ADR.</td><td>Đồng ý (2026-12-16, lúc duyệt spec)</td></tr><tr><td>OQ-3</td><td>A: hồ sơ khám sức khỏe là dữ liệu nhạy cảm và bước ghi là L3. Ai ký checklist RAI và đánh giá tác động? Phiếu đặt hàng ghi "Không duyệt" ở câu này.</td><td>Phải có người ký trước khi chạy dữ liệu thật.</td><td>—</td></tr><tr><td>OQ-4</td><td>File <code>uncertain</code>: HR tự kiểm trên Inside, hay cho gửi lại?</td><td>HR tự kiểm, tới khi OQ-1 xác nhận có chống trùng.</td><td>HR tự kiểm (2026-12-16, lúc duyệt spec)</td></tr><tr><td>OQ-5</td><td>Số file nhiều nhất của một HR?</td><td>Không chặn thiết kế, chỉ để ước thời gian chạy.</td><td>—</td></tr></table>
+</section>
+<h2>References</h2>
+<section class="card">
+<ul><li>ADR-0066 (gateway và máy người dùng), ADR-0109 (tự duyệt)</li><li>Spec <code>v3-device-execution</code>, <code>cowork-sheet-row-enrich</code></li><li>Kế hoạch của chuỗi: <code>process-design/hr-ksk-upload/plan.html</code> (chưa vào repo)</li></ul>
+</section>
+<h2>Reviewer Log</h2>
+<section class="card">
+<h3>Pass 1 · 2026-12-16</h3>
+<p>Hai lượt rà độc lập, một cho Cowork và một cho máy chủ. Kết quả: 0 P0, 3 P1, 12 P2, còn lại P3 (đã bỏ phần trùng).</p>
+<table><tr><th>Mức</th><th>Lỗi</th><th>Xử lý</th></tr>
+<tr><td>P1</td><td>503, 524 và các 5xx khác bị coi là “chưa gửi” nên có thể gửi hai lần</td><td>Đã sửa (D-19)</td></tr>
+<tr><td>P1</td><td>Đích ngừng trả lời thì cả thư mục thành “không rõ”</td><td>Đã sửa (D-19)</td></tr>
+<tr><td>P1</td><td>Lượt chạy này ghi đè kết quả của lượt chạy khác</td><td>Đã sửa (D-20)</td></tr>
+<tr><td>P2</td><td>Khởi động lại Cowork sau khi gửi xong vẫn báo “không rõ”; danh sách chờ không tự cập nhật; ổ đĩa gốc Windows và tên có dấu cách cuối; một tên lạ làm hỏng cả danh sách</td><td>Đã sửa, có test</td></tr>
+<tr><td>P2</td><td>Link có thể vào lịch sử Temporal qua chuỗi lỗi; lỗi chờ đăng nhập tự trỏ vào mình; quy trình tự khai <code>_run_id</code>, <code>_task_id</code>, <code>_inputs</code>; trùng nơi nhận; hai lần thử chồng nhau; ghi sổ chặn worker; bản Cowork cũ không được nhắc cập nhật</td><td>Đã sửa, có test (riêng ghi sổ chặn worker: không có test)</td></tr>
+<tr><td>P2</td><td>Chọn thư mục bật quyền mà không nói</td><td>Đã nói rõ trên màn (D-22)</td></tr>
+<tr><td>P3</td><td>Hạ phiên bản Cowork mà không liên kết lại: máy chủ vẫn nhớ tính năng cũ</td><td>Chưa sửa, #3286</td></tr></table>
+<h3>Pass 2 · 2026-12-16</h3>
+<p>Một lượt rà độc lập trên phần vừa sửa. Kết quả: 0 P0, 0 P1, 2 P2, 5 P3. Đã sửa cả bảy.</p>
+<table><tr><th>Mức</th><th>Lỗi</th><th>Xử lý</th></tr>
+<tr><td>P2</td><td>Lần thử cũ của cùng lượt chạy vẫn ghi đè được kết quả của lần thử mới</td><td>Ghi sổ kiểm thêm số lần thử (D-20)</td></tr>
+<tr><td>P2</td><td>File đã gửi ở lượt trước làm bộ đếm sự cố về 0</td><td>File đó không còn tính</td></tr>
+<tr><td>P3</td><td>File do lần thử chồng nhau gửi bị báo lỗi; mất báo cáo khi sự cố trùng lúc hết hạn; nơi nhận đoán sai; mất dòng log khi nhật ký hỏng; hai chỗ nối dây chưa có test</td><td>Đã sửa, có test (riêng dòng log: không có test)</td></tr></table>
+</section>
+</div>
+</body>
+</html>

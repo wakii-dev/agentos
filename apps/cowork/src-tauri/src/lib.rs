@@ -47,6 +47,8 @@ pub mod edge;
 pub mod enforcer;
 pub mod extension_setup;
 pub mod files;
+pub mod folder_jobs;
+pub mod folder_scope;
 pub mod http;
 mod http_problem;
 pub mod ipc;
@@ -55,6 +57,7 @@ pub mod ipc_chat_attach;
 pub mod ipc_commands;
 pub mod ipc_conversations;
 pub mod ipc_device;
+pub mod ipc_folder_grant;
 pub mod ipc_links;
 pub mod ipc_run;
 pub mod ipc_site_grant;
@@ -75,6 +78,7 @@ pub mod proxy;
 pub mod recording;
 pub mod release_channel;
 pub mod runtime;
+pub mod sent_marks;
 pub mod supervisor;
 pub mod teach;
 pub mod teach_schedule;
@@ -452,6 +456,7 @@ pub fn run() {
             ipc_device::device_jobs_waiting,
             ipc_device::device_job_retry,
             job_queue::device_job_continue,
+            ipc_folder_grant::device_job_pick_folder,
             job_queue::device_queue,
             ipc_device::record_start,
             ipc_device::record_stop,

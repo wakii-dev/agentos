@@ -3149,6 +3149,124 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /devices/jobs/{job_id}/folder:
+    parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: attach_device_job_folder
+      summary: Start a step that was waiting for its owner to choose a folder.
+      description: |
+        Requires `devices.link` (spec cowork-folder-transfer R-1). Called by the
+        Cowork host right after the person chose a folder in the operating
+        system's own dialog. The folder is added to the machine's `read_write`
+        grants (the ones it holds stay), `file.read`, `file.write` and
+        `file.upload` are approved, the pack is re-signed, and the `file_list`
+        job is queued for exactly that machine.
+
+        Strictly self-scoped: a job or a machine that is not the caller's is a
+        `404`, for IT too. A job that is not waiting for a folder, a machine
+        whose Cowork is too old, or a machine already holding 20 folders is a
+        `409`.
+      tags: [devices]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceJobFolder'
+      responses:
+        '200':
+          description: The job, back in `queued`, pinned to the machine.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EdgeJobView'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /devices/{device_id}/client:
+    parameters:
+      - $ref: '#/components/parameters/DeviceId'
+    post:
+      operationId: announce_device_client
+      summary: Say what the installed Cowork build understands.
+      description: |
+        Requires `devices.link`, owner only. The host calls it after it attaches
+        (spec cowork-folder-transfer R-10). New job kinds and new policy pack
+        members are sent only to a machine that announced the feature; a machine
+        that never did keeps the pack it has always received. A feature this
+        server does not know is ignored. A change re-signs the machine's pack.
+      tags: [devices]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceClientAnnounce'
+      responses:
+        '200':
+          description: The features now on record.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceClientAck'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /devices/upload-hosts:
+    get:
+      operationId: read_device_upload_hosts
+      summary: The hosts this tenant's machines may send files to.
+      description: Requires `devices.manage` (spec cowork-folder-transfer D-5, ADR-0113).
+      tags: [devices]
+      responses:
+        '200':
+          description: The declared hosts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceUploadHosts'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    put:
+      operationId: replace_device_upload_hosts
+      summary: Replace the hosts this tenant's machines may send files to.
+      description: |
+        Requires `devices.manage`. The body is the whole list; an empty one stops
+        every upload. A `file_upload` job sends to a host of this list without
+        asking per file, because the step already has a human approval upstream.
+        Exact DNS names with an optional port: no scheme, path, wildcard or IP
+        address (`400`). Re-signs the pack of every machine that supports folder
+        transfer and writes `device.upload_hosts.updated`.
+      tags: [devices]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceUploadHosts'
+      responses:
+        '200':
+          description: The stored list and how many machines were re-signed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceUploadHostsAck'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
   /devices/write-confirmations:
     get:
       operationId: list_device_write_confirmations
@@ -11945,6 +12063,60 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/Device'
+    DeviceJobFolder:
+      type: object
+      additionalProperties: false
+      required: [device_id, root]
+      properties:
+        device_id: { type: string, minLength: 1, maxLength: 64 }
+        root:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          description: Absolute folder on the machine, as the dialog returned it.
+
+    DeviceClientAnnounce:
+      type: object
+      additionalProperties: false
+      required: [features]
+      properties:
+        features:
+          type: array
+          maxItems: 32
+          items: { type: string }
+          description: Known today - `folder_transfer`.
+
+    DeviceClientAck:
+      type: object
+      additionalProperties: false
+      required: [device_id, changed, features]
+      properties:
+        device_id: { type: string }
+        changed: { type: boolean }
+        features:
+          type: array
+          items: { type: string }
+
+    DeviceUploadHosts:
+      type: object
+      additionalProperties: false
+      required: [hosts]
+      properties:
+        hosts:
+          type: array
+          maxItems: 20
+          items: { type: string }
+
+    DeviceUploadHostsAck:
+      type: object
+      additionalProperties: false
+      required: [hosts, machines]
+      properties:
+        hosts:
+          type: array
+          items: { type: string }
+        machines: { type: integer, minimum: 0 }
+
     DeviceGrant:
       type: object
       description: |

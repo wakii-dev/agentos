@@ -26,6 +26,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from .features import FOLDER_KINDS
 from .jobs import (
     DEGRADE_DEVICE_REVOKED, DEGRADE_TIMEOUT, RESOLVABLE_DEGRADE_REASONS, RUNLESS_KINDS,
     DeviceJobError, get_job,
@@ -193,6 +194,11 @@ def requeue(
         raise DeviceJobError(
             "Lần chạy thử / kiểm đăng nhập đã có kết quả — hãy chạy thử hoặc kiểm lại.",
             reason="conflict")
+    if job["kind"] in FOLDER_KINDS:
+        # Pinned to one folder on one machine; a retry clears the pin (`folder_jobs`).
+        raise DeviceJobError(
+            "Việc này gắn với một thư mục trên máy. Mở Cowork, mục Máy này, rồi bấm Chọn "
+            "thư mục.", reason="conflict")
     if job["status"] != "degraded":
         raise DeviceJobError(
             f"Chỉ việc đang chờ mới chạy lại được (hiện: {job['status']}).",

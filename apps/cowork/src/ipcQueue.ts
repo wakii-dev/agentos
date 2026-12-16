@@ -1,7 +1,7 @@
 /**
  * The machine's job line: what it is running and what waits for its browser
  * (`device_queue`), and the one button for a job stopped on a code
- * (`device_job_continue`). Re-exported by `ipc.ts`, which stays the one import;
+ * (`device_job_continue`), or on a folder (`device_job_pick_folder`). Re-exported by `ipc.ts`, which stays the one import;
  * split out because `ipc.ts` is at its size budget (TD-1940).
  */
 import { invoke } from "@tauri-apps/api/core";
@@ -28,4 +28,12 @@ export async function deviceQueue(): Promise<unknown> {
 /** "Tôi đã nhập xong" — the code was typed on the page; the stopped job carries on. */
 export async function deviceJobContinue(jobId: string): Promise<unknown> {
   return await invoke<unknown>("device_job_continue", { jobId });
+}
+
+/**
+ * "Chọn thư mục" — the host opens the system's folder dialog for this job and starts it
+ * with what was chosen. `false` when the dialog was closed. The window never sees the path.
+ */
+export async function deviceJobPickFolder(jobId: string): Promise<boolean> {
+  return await invoke<boolean>("device_job_pick_folder", { jobId });
 }

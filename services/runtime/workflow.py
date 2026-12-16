@@ -99,7 +99,7 @@ from .workflow_step_policy import (  # noqa: E402,F401
     _CQT_FETCH_ACTIVITIES,
     _FETCH_ACTIVITIES,
     _PRICE_CRAWLER_ACTIVITIES,
-    _describe_failure, is_cancellation, step_error_text,
+    FOLDER_TRANSFER_ACTIVITY, _describe_failure, is_cancellation, step_error_text,
     _is_fetch_step,
     _retry_policy_for,
 )
@@ -1107,6 +1107,8 @@ def _activity_timeout(activity_name: str = "") -> timedelta:
         return timedelta(hours=1)
     if activity_name in _FETCH_ACTIVITIES:
         return timedelta(minutes=30)
+    if activity_name == FOLDER_TRANSFER_ACTIVITY:
+        return timedelta(hours=25)  # past the step's own deadline (folder_transfer_plan, 24 h)
     # Default covers data-processing activities (transform/detect/reconcile/report)
     # which are single-shot CPU work over REAL-volume frames (e.g. a 173k-row BI
     # export reconciled against ~10k CQT invoices takes minutes). 10min was too
@@ -1119,6 +1121,8 @@ def _heartbeat_timeout(activity_name: str = "") -> timedelta:
         return timedelta(minutes=90)
     if activity_name in _FETCH_ACTIVITIES:
         return timedelta(minutes=10)
+    if activity_name == FOLDER_TRANSFER_ACTIVITY:
+        return timedelta(minutes=2)  # it beats every 20 s: a lost worker is noticed soon
     # The data-processing activities run a single _to_thread CPU op and do NOT
     # heartbeat, so a 30s heartbeat timeout KILLED a multi-minute real-volume
     # transform/reconcile (the activity was healthy, just busy). Use a generous

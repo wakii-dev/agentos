@@ -89,6 +89,8 @@ from . import kb_sync as _kb_sync  # noqa: F401,E402
 from . import mcp_call as _mcp_call  # noqa: F401,E402
 # Device step (spec v3-device-execution O-3): a job for the initiator's own machine.
 from . import edge_dispatch as _edge_dispatch  # noqa: F401,E402
+# Folder of a person's machine → an outside system (spec cowork-folder-transfer D-9).
+from . import folder_transfer as _folder_transfer  # noqa: F401,E402
 # notify skill type (spec teach-recorded-workflow-e2e D-12): the FPT Chat sender.
 from . import notify_send as _notify_send  # noqa: F401,E402
 # Reuse an earlier run's result table (GitLab #1851): a generic live capability.

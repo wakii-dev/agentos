@@ -170,9 +170,10 @@ def read_grant_origins(store: Any, connection: Any, *, tenant_id: str,
         store, connection, tenant_id=tenant_id, user_sub=user_sub) if o not in catalog]
 
 
-def republish_owner_packs(store: Any, connection: Any, *, tenant_id: str,
-                          user_sub: str) -> dict[str, int]:
-    """Re-sign the device pack of every active machine of ``user_sub``.
+def republish_owner_packs(store: Any, connection: Any, *, tenant_id: str, user_sub: str,
+                          device_id: str | None = None) -> dict[str, int]:
+    """Re-sign the device pack of every active machine of ``user_sub`` (or just
+    ``device_id`` of them).
 
     The same publisher, scope and inputs as the folder-grant route
     (``routes_device_grants.replace_device_grants``): device scope, the machine's own
@@ -189,13 +190,15 @@ def republish_owner_packs(store: Any, connection: Any, *, tenant_id: str,
     read = read_grant_origins(store, connection, tenant_id=tenant_id, user_sub=user_sub)
     for device in active_devices_for(store, connection, tenant_id=tenant_id,
                                      user_sub=user_sub, online_only=False):
-        device_id = device["device_id"]
+        if device_id is not None and device["device_id"] != device_id:
+            continue
+        target = device["device_id"]
         pack = policy_module.publish(
             store, connection, tenant_id=tenant_id,
-            scope_kind=policy_module.SCOPE_DEVICE, scope_ref=device_id,
+            scope_kind=policy_module.SCOPE_DEVICE, scope_ref=target,
             capabilities=device.get("capabilities"), user_sub=device["user_sub"],
-            device_id=device_id, origins=origins, read_origins=read)
-        versions[device_id] = int(pack["policy_version"])
+            device_id=target, origins=origins, read_origins=read)
+        versions[target] = int(pack["policy_version"])
     return versions
 
 

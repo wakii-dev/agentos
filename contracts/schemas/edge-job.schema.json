@@ -162,6 +162,98 @@
       "maxLength": 1024,
       "description": "`payload.download_dir` (TD-1135, B 2026-10-23) — the folder a downloaded file is moved into on the machine: the `root` of a `read_write` PolicyPackGrant in the pack in force for the machine the job is pinned to (`job.device_id`), verbatim — the absolute device path the person picked (`routes_device_grants.py`). Set by the server (`services/runtime/devices/replay_payload.py::download_target`) on every `replay_web` / `replay_test` job whose recording has a `download` step, and on no other; with no `read_write` grant on any eligible machine the server refuses with `download_grant_missing` and queues nothing. The host puts it in the job's write set before the browser is told anything and moves the file from the person's download folder into it through the WRITE grant check (`browser_job.rs::upload_download`; missing ⇒ `payload:download_dir_missing`). Never forwarded to the browser extension. Kept out of `payload.required` for the same reason as EdgeJobLevel."
     },
+    "EdgeJobFileList": {
+      "title": "EdgeJobFileList",
+      "type": "object",
+      "description": "Payload members of a `file_list` job (spec cowork-folder-transfer R-1). Kept out of `payload.required` for the same reason as EdgeJobLevel. The host lists the granted folder itself, not its subfolders, and uploads an EdgeJobFileListing to `upload_url`.",
+      "required": ["grant_id", "done_dir"],
+      "properties": {
+        "grant_id": { "type": "string", "minLength": 1, "maxLength": 64, "description": "`grant_id` of a `read_write` PolicyPackGrant in force on this machine. The server never sends a path." },
+        "done_dir": { "$ref": "#/$defs/EdgeJobDoneDir" },
+        "policy_version": { "type": "integer", "minimum": 1, "description": "Version of the pack that first carries this folder. A host still holding an older pack waits for it for a short time instead of refusing with `grant_miss`." }
+      }
+    },
+    "EdgeJobFileListing": {
+      "title": "EdgeJobFileListing",
+      "type": "object",
+      "description": "The JSON document a `file_list` job reports through `result_ref`. `count` is the official number of files and always equals `files.length`.",
+      "required": ["grant_id", "count", "skipped_hidden", "skipped_dirs", "files"],
+      "additionalProperties": false,
+      "properties": {
+        "grant_id": { "type": "string", "minLength": 1 },
+        "count": { "type": "integer", "minimum": 0 },
+        "skipped_hidden": { "type": "integer", "minimum": 0, "description": "Hidden and operating-system files left out of `files` (for example `.DS_Store`, `Thumbs.db`)." },
+        "skipped_dirs": { "type": "integer", "minimum": 0, "description": "Subfolders left out, the done subfolder included." },
+        "files": { "type": "array", "maxItems": 5000, "items": { "$ref": "#/$defs/EdgeJobFileEntry" } }
+      }
+    },
+    "EdgeJobFileEntry": {
+      "title": "EdgeJobFileEntry",
+      "type": "object",
+      "required": ["name", "bytes", "modified_at"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 255, "description": "File name exactly as the disk stores it. It is the key later `file_upload` / `file_move` jobs send back; a reader that matches text normalises it to NFC first." },
+        "bytes": { "type": "integer", "minimum": 0 },
+        "modified_at": { "type": "integer", "minimum": 0, "description": "Modification time, milliseconds since the Unix epoch." }
+      }
+    },
+    "EdgeJobDoneDir": {
+      "title": "EdgeJobDoneDir",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[^/\\\\:*?\"<>|\\u0000-\\u001f]+$",
+      "description": "Name of the subfolder, directly inside the granted folder, that holds files already sent. One path segment; the host refuses `.` and `..`."
+    },
+    "EdgeJobFileUpload": {
+      "title": "EdgeJobFileUpload",
+      "type": "object",
+      "description": "Payload members of a `file_upload` job (spec cowork-folder-transfer R-3). `external_upload.url` is a capability: the server removes it from the stored payload once the job is terminal and neither side ever logs it. The host refuses a link that is not https, whose host is not in `upload_hosts`, or that answers with a redirect. It writes a local sent mark as soon as the destination answers 2xx, so a repeated job for the same `transfer_id` reports success without sending twice.",
+      "required": ["grant_id", "transfer_id", "name", "bytes", "modified_at", "max_bytes", "external_upload"],
+      "properties": {
+        "grant_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "transfer_id": { "$ref": "#/$defs/EdgeJobTransferId" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "bytes": { "type": "integer", "minimum": 0, "description": "Size in the approved listing. A file whose size or modified time changed since is refused with `file_changed`." },
+        "modified_at": { "type": "integer", "minimum": 0 },
+        "max_bytes": { "type": "integer", "minimum": 1, "maximum": 10485760 },
+        "external_upload": { "$ref": "#/$defs/EdgeJobExternalUpload" }
+      }
+    },
+    "EdgeJobExternalUpload": {
+      "title": "EdgeJobExternalUpload",
+      "type": "object",
+      "required": ["url"],
+      "additionalProperties": false,
+      "properties": {
+        "url": { "type": "string", "pattern": "^https://", "maxLength": 8192 },
+        "headers": {
+          "type": "object",
+          "maxProperties": 20,
+          "additionalProperties": { "type": "string", "maxLength": 1024 },
+          "description": "Headers the link was signed with. The host accepts `content-type`, `content-md5` and names starting `x-amz-` or `x-goog-` only; any other name refuses the job."
+        }
+      }
+    },
+    "EdgeJobTransferId": {
+      "title": "EdgeJobTransferId",
+      "type": "string",
+      "pattern": "^ft_[0-9a-f]{16,32}$",
+      "description": "One file of one folder transfer (`file_transfers.transfer_id`)."
+    },
+    "EdgeJobFileMove": {
+      "title": "EdgeJobFileMove",
+      "type": "object",
+      "description": "Payload members of a `file_move` job (spec cowork-folder-transfer R-4). The host moves the file only when it holds the sent mark of `transfer_id`; a file of the same name already in `done_dir` leaves both in place and reports `name_taken`.",
+      "required": ["grant_id", "transfer_id", "name", "done_dir"],
+      "properties": {
+        "grant_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "transfer_id": { "$ref": "#/$defs/EdgeJobTransferId" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "done_dir": { "$ref": "#/$defs/EdgeJobDoneDir" }
+      }
+    },
     "EdgeJobLevel": {
       "title": "EdgeJobLevel",
       "type": "integer",
@@ -213,9 +305,12 @@
         "desktop_action",
         "replay_test",
         "session_probe",
-        "open_login"
+        "open_login",
+        "file_list",
+        "file_upload",
+        "file_move"
       ],
-      "description": "What the machine is asked to do. There is deliberately NO `op` kind: no interpreter is installed on a user machine, so deterministic operations run on the cluster and the machine only does the things that need to be there — the browser, the filesystem and the desktop (decisions 2026-10-14 §3). Adding `op` back would require reversing that decision in an ADR. Note this is a different vocabulary from a device *capability* (`file.read`, `screen`, …), which the user approves on their own machine. Spec teach-recorded-workflow-e2e adds three browser kinds that belong to no shift: `replay_test` — replay one recording with sample values to check it (R-6); read-only by construction: the host stops before any submit point and never sends. `session_probe` — open an origin in the given profile, detect a sign-in page, close the tab if signed in, report `ok` or `login_required` (R-13, L0). `open_login` — open the sign-in page of an origin in the given profile for the person to sign in themselves (R-8 / R-20c, L0)."
+      "description": "What the machine is asked to do. There is deliberately NO `op` kind: no interpreter is installed on a user machine, so deterministic operations run on the cluster and the machine only does the things that need to be there — the browser, the filesystem and the desktop (decisions 2026-10-14 §3). Adding `op` back would require reversing that decision in an ADR. Note this is a different vocabulary from a device *capability* (`file.read`, `screen`, …), which the user approves on their own machine. Spec teach-recorded-workflow-e2e adds three browser kinds that belong to no shift: `replay_test` — replay one recording with sample values to check it (R-6); read-only by construction: the host stops before any submit point and never sends. `session_probe` — open an origin in the given profile, detect a sign-in page, close the tab if signed in, report `ok` or `login_required` (R-13, L0). `open_login` — open the sign-in page of an origin in the given profile for the person to sign in themselves (R-8 / R-20c, L0). Spec cowork-folder-transfer adds three run-bound folder kinds, delivered only to a host that announced the `folder_transfer` feature: `file_list` — names, sizes and modified times of the files directly inside ONE granted folder, content never opened (L1); `file_upload` — read one named file of that folder and PUT it to the presigned link in the payload, whose host must be in PolicyPackAllowlist `upload_hosts` (L2); `file_move` — move one file this machine has proof of uploading into the done subfolder, never overwriting, renaming or deleting (L2)."
     },
     "EdgeJobStatus": {
       "title": "EdgeJobStatus",

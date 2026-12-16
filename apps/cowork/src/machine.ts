@@ -73,6 +73,10 @@ export function describeDevice(status: DeviceStatus | null): string {
  */
 const WAITING_TEXT: Record<string, string> = {
   login_required: "Cần anh chị đăng nhập rồi chạy tiếp",
+  folder_needed: "Cần anh chị chọn thư mục trên máy này",
+  folder_unreadable: "Không đọc được thư mục đã chọn",
+  file_name_unreadable: "Thư mục có tệp mang tên máy không đọc được",
+  too_many_files: "Thư mục có quá nhiều tệp (tối đa 5.000)",
   grant_miss: "Cần cấp quyền thư mục cho máy",
   // The person is signed in; the page asked for a code only they can type.
   manual_input_required: "Chưa nhập mã xác nhận trên trang nên ca làm đã dừng",
@@ -103,8 +107,36 @@ export function describeWaiting(job: WaitingJob): string {
   return step ? `${why} · bước ${step}` : why;
 }
 
+/** Said before the dialog opens: what choosing a folder lets Cowork do with it. */
+const FOLDER_HINT =
+  "Cowork đọc tên và dung lượng các tệp nằm ngay trong thư mục. Sau khi danh sách được duyệt, " +
+  "Cowork gửi tệp tới hệ thống nhận đã khai báo và chuyển tệp đã gửi vào thư mục con trong đó. " +
+  "Cowork không xoá, không đổi tên tệp. Chọn thư mục cũng là bật quyền đọc, ghi và gửi tệp cho máy " +
+  "này; bỏ thư mục ở trang Thiết bị khi không dùng nữa.";
+
+/** Why a listing step waits for a (new) folder: `job_reasons.FOLDER_REASONS` on the server. */
+const FOLDER_REASONS = new Set([
+  "folder_needed", "grant_miss", "folder_unreadable", "file_name_unreadable", "too_many_files",
+]);
+
+/** The host's own refusals around the folder dialog, in words; anything else as it came. */
+export function describePickError(error: unknown): string {
+  const raw = String(error);
+  if (raw.includes("folder_name_unreadable")) {
+    return "Tên thư mục có ký tự Cowork không đọc được. Đổi tên thư mục rồi chọn lại.";
+  }
+  if (raw.includes("folder_not_local")) return "Chọn một thư mục nằm trên máy này.";
+  if (raw.includes("device_not_linked")) return "Máy này chưa được liên kết.";
+  if (raw.includes("folder_transfer_not_supported")) {
+    return "Hệ thống chưa hỗ trợ chọn thư mục từ bản Cowork này.";
+  }
+  return raw;
+}
+
 /** What a waiting row offers, decided by its reason (not one button for every row). */
 export type WaitingAction = {
+  /** Label of the button that opens the folder dialog (a listing step only). */
+  readonly pickFolder?: string;
   /** Label of the button that re-queues the job; absent when retrying cannot help. */
   readonly resume?: string;
   /** A Portal page that fixes the cause (opened in the system browser). */
@@ -120,6 +152,11 @@ export type WaitingAction = {
  */
 export function waitingAction(job: WaitingJob): WaitingAction {
   const reason = job.degrade_reason ?? "";
+  // A listing step never re-queues: it starts with the folder the person picks. The same
+  // when the folder it had is gone (unplugged, renamed, taken back).
+  if (reason === "folder_needed" || (job.kind === "file_list" && FOLDER_REASONS.has(reason))) {
+    return { pickFolder: "Chọn thư mục", hint: FOLDER_HINT };
+  }
   switch (reason) {
     case "login_required":
       return { resume: "Tôi đã đăng nhập" };

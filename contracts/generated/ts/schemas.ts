@@ -438,7 +438,7 @@ export type PolicyPackDelegationLevel = number;
  */
 export type EdgeJobId = string;
 /**
- * What the machine is asked to do. There is deliberately NO `op` kind: no interpreter is installed on a user machine, so deterministic operations run on the cluster and the machine only does the things that need to be there — the browser, the filesystem and the desktop (decisions 2026-10-14 §3). Adding `op` back would require reversing that decision in an ADR. Note this is a different vocabulary from a device *capability* (`file.read`, `screen`, …), which the user approves on their own machine. Spec teach-recorded-workflow-e2e adds three browser kinds that belong to no shift: `replay_test` — replay one recording with sample values to check it (R-6); read-only by construction: the host stops before any submit point and never sends. `session_probe` — open an origin in the given profile, detect a sign-in page, close the tab if signed in, report `ok` or `login_required` (R-13, L0). `open_login` — open the sign-in page of an origin in the given profile for the person to sign in themselves (R-8 / R-20c, L0).
+ * What the machine is asked to do. There is deliberately NO `op` kind: no interpreter is installed on a user machine, so deterministic operations run on the cluster and the machine only does the things that need to be there — the browser, the filesystem and the desktop (decisions 2026-10-14 §3). Adding `op` back would require reversing that decision in an ADR. Note this is a different vocabulary from a device *capability* (`file.read`, `screen`, …), which the user approves on their own machine. Spec teach-recorded-workflow-e2e adds three browser kinds that belong to no shift: `replay_test` — replay one recording with sample values to check it (R-6); read-only by construction: the host stops before any submit point and never sends. `session_probe` — open an origin in the given profile, detect a sign-in page, close the tab if signed in, report `ok` or `login_required` (R-13, L0). `open_login` — open the sign-in page of an origin in the given profile for the person to sign in themselves (R-8 / R-20c, L0). Spec cowork-folder-transfer adds three run-bound folder kinds, delivered only to a host that announced the `folder_transfer` feature: `file_list` — names, sizes and modified times of the files directly inside ONE granted folder, content never opened (L1); `file_upload` — read one named file of that folder and PUT it to the presigned link in the payload, whose host must be in PolicyPackAllowlist `upload_hosts` (L2); `file_move` — move one file this machine has proof of uploading into the done subfolder, never overwriting, renaming or deleting (L2).
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
  * via the `definition` "EdgeJobKind".
@@ -451,7 +451,10 @@ export type EdgeJobKind =
   | "desktop_action"
   | "replay_test"
   | "session_probe"
-  | "open_login";
+  | "open_login"
+  | "file_list"
+  | "file_upload"
+  | "file_move";
 /**
  * Lower-case hex SHA-256.
  *
@@ -1026,12 +1029,26 @@ export type EdgeFrameType =
   | "approval_result"
   | "revoke";
 /**
+ * Name of the subfolder, directly inside the granted folder, that holds files already sent. One path segment; the host refuses `.` and `..`.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "EdgeJobDoneDir".
+ */
+export type EdgeJobDoneDir = string;
+/**
  * `payload.download_dir` (TD-1135, B 2026-10-23) — the folder a downloaded file is moved into on the machine: the `root` of a `read_write` PolicyPackGrant in the pack in force for the machine the job is pinned to (`job.device_id`), verbatim — the absolute device path the person picked (`routes_device_grants.py`). Set by the server (`services/runtime/devices/replay_payload.py::download_target`) on every `replay_web` / `replay_test` job whose recording has a `download` step, and on no other; with no `read_write` grant on any eligible machine the server refuses with `download_grant_missing` and queues nothing. The host puts it in the job's write set before the browser is told anything and moves the file from the person's download folder into it through the WRITE grant check (`browser_job.rs::upload_download`; missing ⇒ `payload:download_dir_missing`). Never forwarded to the browser extension. Kept out of `payload.required` for the same reason as EdgeJobLevel.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
  * via the `definition` "EdgeJobDownloadDir".
  */
 export type EdgeJobDownloadDir = string;
+/**
+ * One file of one folder transfer (`file_transfers.transfer_id`).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "EdgeJobTransferId".
+ */
+export type EdgeJobTransferId = string;
 /**
  * Named refusals of the long-lesson harness (R-30…R-32). CONTEXT_BUDGET_EXCEEDED: the required context part of a call is over its budget — no model call, a split-the-skill question instead (D-33). LOCKED_ELEMENT_TOUCHED: an edit with model provenance changes the element_digest of a locked skill — the whole edit is refused, surfaced as HTTP 409 SKILL_LOCKED (D-35). IR_UNGROUNDED: the exam refuses an IR with value leaves no evidence points at — HTTP 409 (D-34).
  *
@@ -1370,6 +1387,10 @@ export interface PolicyPackAllowlist {
    * Exact web origins the machine's owner granted for READ jobs only (device_site_grants, spec cowork-sheet-row-enrich H9). For a job whose web effect is not `read` only `origins` counts. Same form as `origins`; never repeats an entry of `origins`; absent means none (the server omits it when empty, so a pack without site grants is unchanged).
    */
   read_origins?: string[];
+  /**
+   * Exact hosts (`host` or `host:port`, https only) a `file_upload` job may send a file to without asking per file (spec cowork-folder-transfer D-5, ADR-0113). Declared by the tenant's administrator. Absent means none: every upload is denied with `upload_host_miss`. The server sends it only to a machine whose host announced the `folder_transfer` feature, because an older host refuses a pack with an unknown member.
+   */
+  upload_hosts?: string[];
 }
 /**
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
@@ -4907,6 +4928,103 @@ export interface WorkerPackSkillParameter {
   description?: string;
   required?: boolean;
   default?: unknown;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "EdgeJobExternalUpload".
+ */
+export interface EdgeJobExternalUpload {
+  url: string;
+  /**
+   * Headers the link was signed with. The host accepts `content-type`, `content-md5` and names starting `x-amz-` or `x-goog-` only; any other name refuses the job.
+   */
+  headers?: {
+    [k: string]: string;
+  };
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "EdgeJobFileEntry".
+ */
+export interface EdgeJobFileEntry {
+  /**
+   * File name exactly as the disk stores it. It is the key later `file_upload` / `file_move` jobs send back; a reader that matches text normalises it to NFC first.
+   */
+  name: string;
+  bytes: number;
+  /**
+   * Modification time, milliseconds since the Unix epoch.
+   */
+  modified_at: number;
+}
+/**
+ * Payload members of a `file_list` job (spec cowork-folder-transfer R-1). Kept out of `payload.required` for the same reason as EdgeJobLevel. The host lists the granted folder itself, not its subfolders, and uploads an EdgeJobFileListing to `upload_url`.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "EdgeJobFileList".
+ */
+export interface EdgeJobFileList {
+  /**
+   * `grant_id` of a `read_write` PolicyPackGrant in force on this machine. The server never sends a path.
+   */
+  grant_id: string;
+  done_dir: EdgeJobDoneDir;
+  /**
+   * Version of the pack that first carries this folder. A host still holding an older pack waits for it for a short time instead of refusing with `grant_miss`.
+   */
+  policy_version?: number;
+}
+/**
+ * The JSON document a `file_list` job reports through `result_ref`. `count` is the official number of files and always equals `files.length`.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "EdgeJobFileListing".
+ */
+export interface EdgeJobFileListing {
+  grant_id: string;
+  count: number;
+  /**
+   * Hidden and operating-system files left out of `files` (for example `.DS_Store`, `Thumbs.db`).
+   */
+  skipped_hidden: number;
+  /**
+   * Subfolders left out, the done subfolder included.
+   */
+  skipped_dirs: number;
+  /**
+   * @maxItems 5000
+   */
+  files: EdgeJobFileEntry[];
+}
+/**
+ * Payload members of a `file_move` job (spec cowork-folder-transfer R-4). The host moves the file only when it holds the sent mark of `transfer_id`; a file of the same name already in `done_dir` leaves both in place and reports `name_taken`.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "EdgeJobFileMove".
+ */
+export interface EdgeJobFileMove {
+  grant_id: string;
+  transfer_id: EdgeJobTransferId;
+  name: string;
+  done_dir: EdgeJobDoneDir;
+}
+/**
+ * Payload members of a `file_upload` job (spec cowork-folder-transfer R-3). `external_upload.url` is a capability: the server removes it from the stored payload once the job is terminal and neither side ever logs it. The host refuses a link that is not https, whose host is not in `upload_hosts`, or that answers with a redirect. It writes a local sent mark as soon as the destination answers 2xx, so a repeated job for the same `transfer_id` reports success without sending twice.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "EdgeJobFileUpload".
+ */
+export interface EdgeJobFileUpload {
+  grant_id: string;
+  transfer_id: EdgeJobTransferId;
+  name: string;
+  /**
+   * Size in the approved listing. A file whose size or modified time changed since is refused with `file_changed`.
+   */
+  bytes: number;
+  modified_at: number;
+  max_bytes: number;
+  external_upload: EdgeJobExternalUpload;
 }
 /**
  * What the person is asked to confirm: which workflow and step, which site, and every field with the value the machine filled in. The same object is stored with the confirmation (`edge_write_confirmations.summary`) for audit, for manual and standing approvals alike.

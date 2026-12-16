@@ -9,9 +9,8 @@
 //! therefore cannot gain a decision command by accident — B-P0-5 is closed by
 //! the build, not by a runtime check that someone can forget.
 //!
-//! Keep this list in sync with `cowork::ipc::IPC_COMMANDS`; `tests/ipc_surface.rs`
-//! fails when they drift. Which window may call which of them is decided by
-//! `capabilities/{main,approval}.json`, asserted by the same test.
+//! `tests/ipc_surface.rs` fails when this list and `cowork::ipc::IPC_COMMANDS` drift,
+//! or when `capabilities/{main,approval}.json` let the wrong window call one of them.
 //!
 //! **2. The release channel** (spec cowork-windows R-4, ADR-0083): the client's
 //! trust anchor (core, realm, feed, key), baked in from
@@ -66,6 +65,7 @@ fn main() {
             "device_jobs_waiting",
             "device_job_retry",
             "device_job_continue",
+            "device_job_pick_folder",
             "device_queue",
             "record_start",
             "record_stop",

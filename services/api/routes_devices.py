@@ -50,6 +50,7 @@ from ._devices_shapes import (
     DevicePatchBody, audit, decode_cursor, device_errors, device_view,
     page_cursor,
 )
+from .routes_device_folders import router as _folders_router
 from .routes_device_grants import router as _grants_router
 from .routes_device_probes import router as _probes_router
 from .routes_device_site_grants import router as _site_grants_router
@@ -374,5 +375,7 @@ router.include_router(_test_replays_router)
 router.include_router(_probes_router)
 # cowork-sheet-row-enrich H9: the sites a person lets their machines read.
 router.include_router(_site_grants_router)
+# cowork-folder-transfer: pick a step's folder, client features, upload hosts.
+router.include_router(_folders_router)
 
 __all__ = ["router"]

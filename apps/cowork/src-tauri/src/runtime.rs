@@ -101,6 +101,8 @@ pub struct DeviceRuntime {
     pacer: crate::jobs::pace::Pacer,
     /// Browser jobs waiting for their profile's extension (`crate::job_queue`).
     queue: crate::job_queue::JobQueue,
+    /// Files this machine already sent (`crate::folder_jobs`).
+    sent_marks: crate::sent_marks::SentMarks,
 }
 
 impl DeviceRuntime {
@@ -121,6 +123,7 @@ impl DeviceRuntime {
             profile_host: crate::profiles::ProfileHost::default(),
             pacer: crate::jobs::pace::Pacer::default(),
             queue: crate::job_queue::JobQueue::default(),
+            sent_marks: crate::sent_marks::SentMarks::default(),
         }
     }
 
@@ -319,6 +322,23 @@ impl DeviceRuntime {
         self.set_error(Some(REVOKED.to_string()));
     }
 
+    pub fn sent_marks(&self) -> &crate::sent_marks::SentMarks {
+        &self.sent_marks
+    }
+
+    /// The folder behind a grant id of the pack in force, and its per-file cap.
+    pub fn granted_root(
+        &self,
+        grant_id: &str,
+    ) -> Result<(std::path::PathBuf, Option<u64>), &'static str> {
+        let policy = self.policy.lock().expect("policy poisoned");
+        let pack = policy
+            .current(chrono::Utc::now())
+            .ok_or(crate::policy::PolicyError::DEGRADE_REASON)?;
+        let (root, grant) = crate::folder_scope::granted_root(pack, grant_id)?;
+        Ok((root, grant.max_bytes.map(|b| b.get())))
+    }
+
     /// Resolves a path against the grants in force, returning the path to
     /// actually open and the grant's per-file ceiling.
     ///
@@ -469,6 +489,7 @@ async fn execute_inner(runtime: &DeviceRuntime, core: &CoreClient, job: &EdgeJob
     // R-6: a paced replay waits its turn for its origin BEFORE it is decided,
     // so the pack it is decided against is the one in force when it runs.
     runtime.pacer.wait_for_turn(job).await;
+    crate::folder_jobs::wait_for_pack(runtime, job).await;
     let request = crate::job_kinds::job_request(job);
     let (decision, policy_version) = runtime.decide(&request);
     let hash = policy_version.map(|v| enforcer::decision_hash(&request, v));

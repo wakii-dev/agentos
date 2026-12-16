@@ -17,9 +17,8 @@
 //! * **Write it down, then ack it** ([`take_durably_then_ack`]) — unchanged.
 //! * **A report is owed until the gateway acks it** (M4). The terminal report
 //!   is journaled before it is sent, the entry remembers the outbound `seq`, and
-//!   only `ack{seq}` deletes it. A report the core never took is sent again on
-//!   the next attach ([`report_unfinished`]), which the server treats as a
-//!   no-op if it did arrive.
+//!   only `ack{seq}` deletes it. A report the core never took is sent again on the
+//!   next attach ([`report_unfinished`]), a no-op for the server if it did arrive.
 //! * **`revoke` wipes and stops** ([`Channel::revoke`]): running jobs are
 //!   aborted, the journal is deleted, and the link, key and rules are forgotten.
 //! * **A `hello` without a pack withdraws the pack** ([`apply_offer`], A4), and
@@ -175,6 +174,7 @@ impl Channel {
     {
         let device = host.device();
         let running = self.running.clone();
+        device.sent_marks().settle(&self.journal);
         match report_unfinished(
             &self.journal,
             socket,

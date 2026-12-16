@@ -1213,10 +1213,20 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 <ul>
   <li><b>Cần anh chị đăng nhập rồi chạy tiếp</b>: đăng nhập trên trình duyệt rồi bấm <b>Tôi đã đăng nhập</b>.</li>
   <li><b>Cần cấp quyền thư mục cho máy</b>: bấm <b>Mở trang Thiết bị</b>, cấp quyền thư mục cho máy này (chế độ <b>Đọc và ghi</b> nếu bước cần lưu tệp), rồi bấm <b>Đã cấp quyền, chạy tiếp</b>.</li>
+  <li><b>Cần chọn thư mục</b>: bấm <b>Chọn thư mục</b> và chọn thư mục chứa file cần gửi. Ca làm tự chạy tiếp, không cần mở trang Thiết bị. Chọn xong là anh chị cho máy này đọc và chuyển file trong thư mục đó. Nếu thấy <b>Cập nhật Cowork</b> thì cập nhật app rồi chọn lại.</li>
   <li><b>Máy đã bị thu hồi</b>: liên kết lại máy ở phía trên rồi bấm <b>Đã liên kết máy mới, chạy tiếp</b>.</li>
   <li>Lý do không chạy tiếp được từ đây (chưa nối tiện ích trình duyệt, trang chưa được phép, hết giờ xác nhận gửi biểu mẫu, sai tài khoản…): dòng chỉ có câu hướng dẫn, không có nút chạy tiếp. Làm theo câu đó rồi chạy lại ca làm.</li>
 </ul>
 <p>Dòng <b>Lần kết nối gần nhất lỗi</b> dưới tên máy ghi lỗi bằng lời, mã lỗi để trong ngoặc <i>(mã: …)</i> để báo bộ phận hỗ trợ.</p>
+<h3 id="cowork-folder-transfer">Cowork · Gửi cả thư mục file lên hệ thống công ty</h3>
+<p>Một số quy trình lấy file trong một thư mục trên máy anh chị và gửi lên hệ thống của công ty. Cowork đọc <b>tên, dung lượng và giờ sửa</b> của file trước. Nội dung file chỉ được đọc lúc gửi, và đi thẳng từ máy anh chị tới hệ thống nhận, không lưu ở AgentOS.</p>
+<ol>
+  <li><b>Chọn thư mục</b> khi ca làm hỏi. Thư mục con và file ẩn không được tính. Một thư mục tối đa 5.000 file. Chọn thư mục cũng là bật quyền đọc, ghi và gửi file cho máy này. Không dùng nữa thì bỏ thư mục ở trang <b>Thiết bị</b>.</li>
+  <li><b>Duyệt một lần</b> cho cả danh sách. Sau đó Cowork gửi lần lượt từng file, không hỏi lại.</li>
+  <li><b>Để máy mở và có mạng.</b> Tắt máy hay mất mạng thì ca làm dừng chờ. Mở lại là chạy tiếp, file đã gửi không gửi lại.</li>
+  <li><b>Xem báo cáo.</b> File gửi xong được chuyển vào thư mục con <b>Đã xong</b>, không đổi tên. Báo cáo có bốn nhóm: đã xong, bỏ qua, cần sửa, lỗi. Cộng bốn nhóm luôn bằng số file trong thư mục.</li>
+</ol>
+<div class="callout warn"><b>File ghi “Không rõ đã gửi tới chưa”.</b> Máy đã gửi nhưng không nhận được câu trả lời. Cowork không tự gửi lại để tránh trùng. Anh chị kiểm tra file đó trên hệ thống nhận. File lớn hơn 10 MB không gửi được.</div>
 <h3 id="cowork-chat-sheet">Cowork · Thả file bảng tính vào khung chat</h3>
 <p>Trong khung chat của app Cowork, anh chị có thể thả (hoặc đính kèm) một file Excel có cột link và nói việc cần làm, ví dụ <i>“cập nhật số lượt tương tác cho các link trong file”</i>. Không cần chọn chế độ trước — Cowork tự hiểu việc từ câu nói và file.</p>
 <ol>

@@ -39,3 +39,20 @@ def restore_whole_value_keys(original: Any, redacted: Any, key: str | None = Non
             and len(original) == len(redacted)):
         return [restore_whole_value_keys(o, r) for o, r in zip(original, redacted)]
     return redacted
+
+
+#: What the ledger and the audit event hold for an answer that must not be stored.
+NOT_STORED = {"stored": False}
+
+
+def ledger_output(inputs: dict, output: Any) -> dict[str, Any] | None:
+    """The stored form of an answer the caller declared a secret (``store_output=False``): the
+    names of its fields and nothing else. ``None`` ⇒ store it redacted, as usual.
+
+    For an answer that IS a capability, e.g. a presigned upload link: the redactor masks
+    personal data, not a signed URL, so it would sit readable in ``tool_invocations`` and
+    ``audit_events`` (spec cowork-folder-transfer R-9)."""
+    if inputs.get("store_output") is not False:
+        return None
+    fields = sorted(str(k) for k in output) if isinstance(output, dict) else []
+    return {**NOT_STORED, "fields": fields}

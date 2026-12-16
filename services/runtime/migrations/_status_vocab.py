@@ -165,7 +165,9 @@ VOCAB: dict[str, dict[str, Enum]] = {
         # 'open_login' (open the sign-in page for the owner). Widened on existing
         # databases by migrations/edge_jobs_teach_kinds.
         "kind": Enum(("replay_web", "record_web", "file_read", "file_write",
-                      "desktop_action", "replay_test", "session_probe", "open_login")),
+                      "desktop_action", "replay_test", "session_probe", "open_login",
+                      # spec cowork-folder-transfer: a granted folder on the machine.
+                      "file_list", "file_upload", "file_move")),
         "status": Enum(("queued", "leased", "running", "succeeded", "failed",
                         "degraded", "resolved", "cancelled")),
     },
@@ -261,6 +263,11 @@ VOCAB: dict[str, dict[str, Enum]] = {
     },
     "cowork_conversation_links": {
         "kind": Enum(("run", "teach", "confirm"), name="chk_cowork_conversation_links_kind"),
+    },
+    # spec cowork-folder-transfer — migrations/file_transfers.py.
+    "file_transfers": {
+        "state": Enum(("pending", "sending", "uploaded", "moved", "failed", "uncertain"),
+                      name="chk_file_transfers_state"),
     },
     "device_site_grants": {
         # What the grant lets a machine job do on the origin. Only 'read' today

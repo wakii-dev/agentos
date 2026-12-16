@@ -360,7 +360,7 @@ def _untrusted_steps(definition: Mapping[str, Any] | None, tenant_id: str, store
     flat refs), and the folded body ids of a marked ``map``; a run id is matched through
     ``base_untrusted_id``. No steps in the definition (unknown or unloadable) ⇒ every step
     of the run and the run error (fail-closed)."""
-    from ..tools.mcp_gate import MCP_ACTIVITY
+    from ..tools.mcp_gate import MCP_CALL_ACTIVITIES
     from ..tools.mcp_provenance import base_untrusted_id, untrusted_sources, \
         untrusted_step_lineage
 
@@ -368,7 +368,7 @@ def _untrusted_steps(definition: Mapping[str, Any] | None, tenant_id: str, store
     if not isinstance(definition, Mapping) or not definition.get("steps"):
         return frozenset(run_ids), True
     definition = dict(definition)
-    has_mcp = any(isinstance(s, Mapping) and s.get("activity") == MCP_ACTIVITY
+    has_mcp = any(isinstance(s, Mapping) and s.get("activity") in MCP_CALL_ACTIVITIES
                   for s in definition["steps"])
     zone_of = _zone_of(store, tenant_id) if has_mcp else (lambda _server: None)
     marked = set(untrusted_sources(definition, zone_of))
