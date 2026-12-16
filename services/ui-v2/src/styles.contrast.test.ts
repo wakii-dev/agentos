@@ -263,9 +263,9 @@ describe("styles.css: theme theo data-theme và biến shell (portal-shell-layou
     expect(CSS).toMatch(/:root\[data-theme="light"\]\s*\{\s*color-scheme:\s*light\s*;\s*\}/);
   });
 
-  it("khai báo --shell-topbar-h: 3rem và --shell-page-inset: 4.5rem đúng một lần, ngoài @theme", () => {
+  it("khai báo --shell-topbar-h: 3rem và --shell-page-inset: 2.25rem đúng một lần, ngoài @theme", () => {
     expect(count(/--shell-topbar-h:\s*3rem\s*;/g)).toBe(1);
-    expect(count(/--shell-page-inset:\s*4\.5rem\s*;/g)).toBe(1);
+    expect(count(/--shell-page-inset:\s*2\.25rem\b/g)).toBe(1);
     const theme = CSS.slice(CSS.indexOf("@theme {"), CSS.indexOf("\n}", CSS.indexOf("@theme {")));
     expect(theme).not.toContain("--shell-");
   });

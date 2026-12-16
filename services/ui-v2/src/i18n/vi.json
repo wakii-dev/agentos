@@ -16183,6 +16183,134 @@
     "defaultMessage": "Giá trị tạo ra",
     "description": "Tên chỉ số: giá trị tạo ra"
   },
+  "misc.insights.overview.approved": {
+    "defaultMessage": "Đã duyệt",
+    "description": "Ô: số phiếu đã duyệt"
+  },
+  "misc.insights.overview.avg-decide": {
+    "defaultMessage": "Thời gian duyệt trung bình",
+    "description": "Ô: thời gian trung bình từ lúc có phiếu tới lúc được duyệt hoặc từ chối"
+  },
+  "misc.insights.overview.cancelled": {
+    "defaultMessage": "Đã huỷ",
+    "description": "Ô: số phiếu đã huỷ"
+  },
+  "misc.insights.overview.dur-h": {
+    "defaultMessage": "{h} giờ",
+    "description": "Thời lượng tròn giờ; {h} = giờ"
+  },
+  "misc.insights.overview.dur-hm": {
+    "defaultMessage": "{h} giờ {m} phút",
+    "description": "Thời lượng giờ + phút; {h} = giờ, {m} = phút"
+  },
+  "misc.insights.overview.dur-less": {
+    "defaultMessage": "dưới 1 phút",
+    "description": "Thời lượng dưới một phút"
+  },
+  "misc.insights.overview.dur-m": {
+    "defaultMessage": "{m} phút",
+    "description": "Thời lượng dưới một giờ; {m} = phút"
+  },
+  "misc.insights.overview.failed": {
+    "defaultMessage": "Lỗi",
+    "description": "Ô: số ca làm lỗi"
+  },
+  "misc.insights.overview.failed-count": {
+    "defaultMessage": "{n} ca lỗi",
+    "description": "Cuối dòng quy trình lỗi nhiều; {n} = số ca làm lỗi"
+  },
+  "misc.insights.overview.group-approvals": {
+    "defaultMessage": "Phiếu duyệt trong {d} ngày",
+    "description": "Nhóm ô: số phiếu duyệt đã quyết trong khoảng ngày; {d} = số ngày"
+  },
+  "misc.insights.overview.group-attention": {
+    "defaultMessage": "Cần người xử lý ngay",
+    "description": "Nhóm ô: những việc đang chờ một người xử lý"
+  },
+  "misc.insights.overview.group-hints": {
+    "defaultMessage": "Gợi ý",
+    "description": "Nhóm: chỗ nên xem trước (quy trình lỗi nhiều, lỗi hay gặp)"
+  },
+  "misc.insights.overview.group-runs": {
+    "defaultMessage": "Ca làm trong {d} ngày",
+    "description": "Nhóm ô: số ca làm trong khoảng ngày; {d} = số ngày"
+  },
+  "misc.insights.overview.heading": {
+    "defaultMessage": "Tổng quan",
+    "description": "Tiêu đề ẩn (sr-only) của tab Tổng quan"
+  },
+  "misc.insights.overview.link-aria": {
+    "defaultMessage": "{label}: {value}. Mở danh sách.",
+    "description": "aria-label của một ô số bấm được; {label} = tên ô, {value} = giá trị"
+  },
+  "misc.insights.overview.loading": {
+    "defaultMessage": "Đang tải tổng quan…",
+    "description": "Spinner khi tải tab Tổng quan"
+  },
+  "misc.insights.overview.my-tasks": {
+    "defaultMessage": "Việc chờ tôi",
+    "description": "Ô: số việc đang chờ chính người xem làm"
+  },
+  "misc.insights.overview.needs-review": {
+    "defaultMessage": "AI chưa chắc",
+    "description": "Ô: số dòng mà quy trình dừng vì AI chưa chắc kết quả"
+  },
+  "misc.insights.overview.no-hints": {
+    "defaultMessage": "Chưa có lỗi nào để gợi ý.",
+    "description": "Trống: không có quy trình lỗi / nguyên nhân lỗi nào trong khoảng này"
+  },
+  "misc.insights.overview.pending": {
+    "defaultMessage": "Phiếu chờ duyệt",
+    "description": "Ô: số phiếu đang chờ duyệt"
+  },
+  "misc.insights.overview.pending-over-24h": {
+    "defaultMessage": "{n} phiếu chờ quá 24 giờ",
+    "description": "Dưới ô phiếu chờ: số phiếu đã chờ hơn 24 giờ; {n} = số phiếu"
+  },
+  "misc.insights.overview.reason-count": {
+    "defaultMessage": "{n} dòng",
+    "description": "Cuối dòng nguyên nhân lỗi hay gặp; {n} = số dòng"
+  },
+  "misc.insights.overview.rejected": {
+    "defaultMessage": "Đã từ chối",
+    "description": "Ô: số phiếu đã từ chối"
+  },
+  "misc.insights.overview.succeeded": {
+    "defaultMessage": "Thành công",
+    "description": "Ô: số ca làm thành công"
+  },
+  "misc.insights.overview.success-rate": {
+    "defaultMessage": "Tỉ lệ thành công",
+    "description": "Ô: tỉ lệ ca làm thành công trên số ca đã kết thúc"
+  },
+  "misc.insights.overview.system-errors": {
+    "defaultMessage": "Lỗi hệ thống",
+    "description": "Ô: số dòng lỗi do công cụ hoặc hệ thống"
+  },
+  "misc.insights.overview.top-reason-aria": {
+    "defaultMessage": "{reason}: {n} dòng. Mở danh sách.",
+    "description": "aria-label một dòng nguyên nhân lỗi; {reason} = nguyên nhân, {n} = số dòng"
+  },
+  "misc.insights.overview.top-reasons": {
+    "defaultMessage": "Lỗi hay gặp nhất",
+    "description": "Gợi ý: các nguyên nhân lỗi hay gặp nhất ở tab Cần xử lý"
+  },
+  "misc.insights.overview.top-workflow-aria": {
+    "defaultMessage": "{name}: {n} ca làm lỗi. Mở danh sách.",
+    "description": "aria-label một dòng quy trình lỗi nhiều; {name} = tên quy trình, {n} = số ca lỗi"
+  },
+  "misc.insights.overview.top-workflows": {
+    "defaultMessage": "Quy trình lỗi nhiều nhất",
+    "description": "Gợi ý: các quy trình có nhiều ca làm lỗi nhất"
+  },
+  "misc.insights.overview.trend": {
+    "defaultMessage": "Tỉ lệ thành công mỗi ngày",
+    "description": "Mô tả đường xu hướng tỉ lệ ca làm thành công theo ngày"
+  },
+  "misc.insights.overview.waiting": {
+    "defaultMessage": "Đang chờ",
+    "description": "Ô: số ca làm đang chờ (duyệt hoặc đăng nhập)"
+  },
   "misc.insights.page.days": {
     "defaultMessage": "{d} ngày",
     "description": "Nút khoảng thời gian; {d} = số ngày"
@@ -16198,6 +16326,10 @@
   "misc.insights.page.tab.goals": {
     "defaultMessage": "Mục tiêu",
     "description": "Tab mục tiêu"
+  },
+  "misc.insights.page.tab.overview": {
+    "defaultMessage": "Tổng quan",
+    "description": "Tab tổng quan (mặc định)"
   },
   "misc.insights.page.tab.value": {
     "defaultMessage": "Giá trị",
@@ -17119,140 +17251,44 @@
     "defaultMessage": "Thông báo mới",
     "description": "aria-label vùng hiện toast"
   },
-  "overview.flow.badge": {
-    "defaultMessage": "Có kiểm soát",
-    "description": "Nhãn trạng thái của khung sơ đồ"
+  "overview.flow.approval.note": {
+    "defaultMessage": "Chờ người đồng ý",
+    "description": "Ghi chú chặng 3 (Phiếu duyệt)"
   },
-  "overview.flow.daily.label": {
-    "defaultMessage": "Dùng hằng ngày",
-    "description": "Sơ đồ 4 bước — bước 4"
-  },
-  "overview.flow.daily.note": {
-    "defaultMessage": "Chạy tay hoặc theo lịch",
-    "description": "Sơ đồ 4 bước — ghi chú bước 4"
-  },
-  "overview.flow.learn.label": {
-    "defaultMessage": "AI học cách làm",
-    "description": "Sơ đồ 4 bước — bước 2"
-  },
-  "overview.flow.learn.note": {
-    "defaultMessage": "Tự dựng các bước xử lý",
-    "description": "Sơ đồ 4 bước — ghi chú bước 2"
-  },
-  "overview.flow.review.label": {
-    "defaultMessage": "Bạn kiểm tra",
-    "description": "Sơ đồ 4 bước — bước 3"
-  },
-  "overview.flow.review.note": {
-    "defaultMessage": "Chạy thử trên dữ liệu thật",
-    "description": "Sơ đồ 4 bước — ghi chú bước 3"
-  },
-  "overview.flow.sample.label": {
-    "defaultMessage": "Đưa việc mẫu",
-    "description": "Sơ đồ 4 bước — bước 1"
-  },
-  "overview.flow.sample.note": {
-    "defaultMessage": "File, portal hoặc mô tả",
-    "description": "Sơ đồ 4 bước — ghi chú bước 1"
+  "overview.flow.run.note": {
+    "defaultMessage": "Xem kết quả, chạy lại",
+    "description": "Ghi chú chặng 4 (Ca làm)"
   },
   "overview.flow.step": {
     "defaultMessage": "{index}. {label}",
-    "description": "Bước trong sơ đồ; {index} = số thứ tự, {label} = tên bước"
+    "description": "Chặng trong sơ đồ; {index} = số thứ tự, {label} = tên chặng"
   },
   "overview.flow.subtitle": {
-    "defaultMessage": "Bạn luôn kiểm tra trước khi kích hoạt",
-    "description": "Dòng phụ khung sơ đồ"
+    "defaultMessage": "Chặng nào cũng có chỗ để bạn kiểm tra",
+    "description": "Dòng phụ khung 4 chặng"
+  },
+  "overview.flow.teach.note": {
+    "defaultMessage": "Đưa việc mẫu, chạy thử",
+    "description": "Ghi chú chặng 1 (Dạy việc)"
   },
   "overview.flow.title": {
-    "defaultMessage": "Từ công việc thủ công đến tự động",
-    "description": "Tiêu đề khung sơ đồ 4 bước"
+    "defaultMessage": "Một việc đi qua hệ thống",
+    "description": "Tiêu đề khung 4 chặng"
   },
-  "overview.guide.desc": {
-    "defaultMessage": "Hiểu nhanh công dụng; mở hướng dẫn khi bạn cần.",
-    "description": "Mô tả phần khu vực chính"
+  "overview.flow.worker.label": {
+    "defaultMessage": "Nhân viên số làm",
+    "description": "Tên chặng 2"
   },
-  "overview.guide.goto": {
-    "defaultMessage": "Đi tới khu vực này",
-    "description": "Liên kết sang khu vực"
-  },
-  "overview.guide.heading": {
-    "defaultMessage": "Bốn khu vực chính:",
-    "description": "Tiêu đề phần khu vực chính"
-  },
-  "overview.guide.how": {
-    "defaultMessage": "Cách thực hiện",
-    "description": "Nút mở hướng dẫn từng bước"
-  },
-  "overview.guide.run.desc": {
-    "defaultMessage": "Tìm mọi quy trình đã sẵn sàng và bắt đầu một ca làm mới.",
-    "description": "Khu vực chạy quy trình — mô tả"
-  },
-  "overview.guide.run.step-1": {
-    "defaultMessage": "Chọn quy trình phù hợp",
-    "description": "Khu vực chạy quy trình — bước 1"
-  },
-  "overview.guide.run.step-2": {
-    "defaultMessage": "Kiểm tra dữ liệu đầu vào",
-    "description": "Khu vực chạy quy trình — bước 2"
-  },
-  "overview.guide.run.step-3": {
-    "defaultMessage": "Chạy và theo dõi kết quả",
-    "description": "Khu vực chạy quy trình — bước 3"
-  },
-  "overview.guide.runs.desc": {
-    "defaultMessage": "Theo dõi mọi ca làm, kết quả kiểm chứng và việc đang cần bạn xác nhận.",
-    "description": "Khu vực ca làm — mô tả"
-  },
-  "overview.guide.runs.step-1": {
-    "defaultMessage": "Mở ca làm gần đây",
-    "description": "Khu vực ca làm — bước 1"
-  },
-  "overview.guide.runs.step-2": {
-    "defaultMessage": "Xem báo cáo và độ tin cậy",
-    "description": "Khu vực ca làm — bước 2"
-  },
-  "overview.guide.runs.step-3": {
-    "defaultMessage": "Xử lý cảnh báo nếu có",
-    "description": "Khu vực ca làm — bước 3"
-  },
-  "overview.guide.sessions.desc": {
-    "defaultMessage": "Lưu phiên đăng nhập an toàn để quy trình có thể làm việc trên hệ thống khác.",
-    "description": "Khu vực phiên đăng nhập — mô tả"
-  },
-  "overview.guide.sessions.step-1": {
-    "defaultMessage": "Chọn portal cần kết nối",
-    "description": "Khu vực phiên đăng nhập — bước 1"
-  },
-  "overview.guide.sessions.step-2": {
-    "defaultMessage": "Đăng nhập một lần",
-    "description": "Khu vực phiên đăng nhập — bước 2"
-  },
-  "overview.guide.sessions.step-3": {
-    "defaultMessage": "Kiểm tra và làm mới khi hết hạn",
-    "description": "Khu vực phiên đăng nhập — bước 3"
-  },
-  "overview.guide.teach.desc": {
-    "defaultMessage": "Dạy hệ thống một công việc nhiều bước bằng dữ liệu mẫu và cách bạn đang làm.",
-    "description": "Khu vực Dạy việc — mô tả"
-  },
-  "overview.guide.teach.step-1": {
-    "defaultMessage": "Đưa dữ liệu và kết quả mẫu",
-    "description": "Khu vực Dạy việc — bước 1"
-  },
-  "overview.guide.teach.step-2": {
-    "defaultMessage": "Xem hệ thống đọc và dựng báo cáo",
-    "description": "Khu vực Dạy việc — bước 2"
-  },
-  "overview.guide.teach.step-3": {
-    "defaultMessage": "Chạy thử, kiểm tra rồi kích hoạt",
-    "description": "Khu vực Dạy việc — bước 3"
+  "overview.flow.worker.note": {
+    "defaultMessage": "Theo lịch hoặc khi có ticket",
+    "description": "Ghi chú chặng 2"
   },
   "overview.hero.badge": {
     "defaultMessage": "Bắt đầu trong vài phút",
     "description": "Nhãn nhỏ trên tiêu đề hero"
   },
   "overview.hero.desc": {
-    "defaultMessage": "Cho hệ thống xem một việc mẫu. Bạn kiểm tra kết quả trước, rồi mới quyết định chạy tự động.",
+    "defaultMessage": "Dạy một việc mẫu, kiểm tra kết quả, rồi mới cho chạy hằng ngày. Việc quan trọng luôn chờ người duyệt.",
     "description": "Mô tả dưới tiêu đề hero"
   },
   "overview.hero.run": {
@@ -17264,48 +17300,32 @@
     "description": "Nút chính sang tab Dạy việc"
   },
   "overview.hero.title": {
-    "defaultMessage": "Việc bạn làm mỗi ngày,<br></br><accent>để AI làm cùng.</accent>",
-    "description": "Tiêu đề hero; <br></br> = xuống dòng, <accent> = phần nhấn mạnh dòng 2"
-  },
-  "overview.intent.desc": {
-    "defaultMessage": "Chọn tình huống gần nhất để đi thẳng tới đúng nơi.",
-    "description": "Mô tả phần chọn tình huống"
+    "defaultMessage": "Việc bạn làm mỗi ngày,<br></br>để Nhân viên số làm cùng.",
+    "description": "Tiêu đề hero; <br></br> = xuống dòng"
   },
   "overview.intent.heading": {
     "defaultMessage": "Bạn muốn làm gì hôm nay?",
-    "description": "Tiêu đề phần chọn tình huống"
+    "description": "Tiêu đề phần lối tắt"
   },
-  "overview.intent.run.action": {
-    "defaultMessage": "Chọn quy trình",
-    "description": "Thẻ tình huống 2 — hành động"
+  "overview.shortcut.approvals.sub": {
+    "defaultMessage": "Việc đang chờ bạn đồng ý",
+    "description": "Dòng phụ thẻ Phiếu duyệt"
   },
-  "overview.intent.run.title": {
-    "defaultMessage": "Chạy một việc đã thiết lập",
-    "description": "Thẻ tình huống 2 — tiêu đề"
+  "overview.shortcut.kb-chat.sub": {
+    "defaultMessage": "Hỏi Tím về quy định, chính sách",
+    "description": "Dòng phụ thẻ Hỏi đáp quy định"
   },
-  "overview.intent.runs.action": {
-    "defaultMessage": "Xem ca làm",
-    "description": "Thẻ tình huống 4 — hành động (sang danh sách ca làm)"
+  "overview.shortcut.runs.sub": {
+    "defaultMessage": "Kết quả và lỗi của từng lần chạy",
+    "description": "Dòng phụ thẻ Ca làm"
   },
-  "overview.intent.runs.title": {
-    "defaultMessage": "Kiểm tra kết quả hoặc lỗi",
-    "description": "Thẻ tình huống 4 — tiêu đề"
+  "overview.shortcut.teach.sub": {
+    "defaultMessage": "Tự động hoá một việc lặp lại",
+    "description": "Dòng phụ thẻ Dạy việc"
   },
-  "overview.intent.sessions.action": {
-    "defaultMessage": "Thiết lập đăng nhập",
-    "description": "Thẻ tình huống 3 — hành động"
-  },
-  "overview.intent.sessions.title": {
-    "defaultMessage": "Kết nối với portal bên ngoài",
-    "description": "Thẻ tình huống 3 — tiêu đề"
-  },
-  "overview.intent.teach.action": {
-    "defaultMessage": "Dạy việc",
-    "description": "Thẻ tình huống 1 — hành động (sang tab Dạy việc)"
-  },
-  "overview.intent.teach.title": {
-    "defaultMessage": "Tự động hóa một việc lặp lại",
-    "description": "Thẻ tình huống 1 — tiêu đề"
+  "overview.terms.approval.meaning": {
+    "defaultMessage": "chỗ dừng chờ người đồng ý",
+    "description": "Giải nghĩa Phiếu duyệt"
   },
   "overview.terms.lead": {
     "defaultMessage": "Hiểu nhanh:",
@@ -17316,23 +17336,15 @@
     "description": "aria-label khối khái niệm"
   },
   "overview.terms.run.meaning": {
-    "defaultMessage": "một lần thực hiện",
-    "description": "Giải nghĩa lượt chạy"
+    "defaultMessage": "một lần quy trình chạy",
+    "description": "Giải nghĩa Ca làm"
   },
-  "overview.terms.run.name": {
-    "defaultMessage": "Lượt chạy",
-    "description": "Thuật ngữ: một lần chạy (EN theo glossary: Shift)"
-  },
-  "overview.terms.session.meaning": {
-    "defaultMessage": "chìa khóa vào portal",
-    "description": "Giải nghĩa phiên đăng nhập"
-  },
-  "overview.terms.session.name": {
-    "defaultMessage": "Phiên đăng nhập",
-    "description": "Thuật ngữ: phiên đăng nhập"
+  "overview.terms.worker.meaning": {
+    "defaultMessage": "đội máy làm một nhóm việc cho phòng",
+    "description": "Giải nghĩa Nhân viên số"
   },
   "overview.terms.workflow.meaning": {
-    "defaultMessage": "công việc đã được thiết lập",
+    "defaultMessage": "các bước nối thành một việc trọn vẹn",
     "description": "Giải nghĩa quy trình"
   },
   "overview.terms.workflow.name": {
@@ -26979,6 +26991,10 @@
     "defaultMessage": "Tất cả quy trình",
     "description": "Lựa chọn: tất cả quy trình"
   },
+  "work.runs.list.clear-status": {
+    "defaultMessage": "Bỏ lọc chỉ ca thành công",
+    "description": "aria-label nút bỏ lọc trạng thái thành công"
+  },
   "work.runs.list.col-creator": {
     "defaultMessage": "Người tạo",
     "description": "Cột người tạo quy trình"
@@ -27059,6 +27075,10 @@
     "defaultMessage": "Sau",
     "description": "Nút trang sau"
   },
+  "work.runs.list.only-succeeded": {
+    "defaultMessage": "Chỉ ca thành công",
+    "description": "Nhãn lọc đang bật khi mở từ ô Thành công của tab Tổng quan"
+  },
   "work.runs.list.page": {
     "defaultMessage": "Trang {page} / {pages}",
     "description": "Số trang hiện tại / tổng số trang"
@@ -27078,6 +27098,10 @@
   "work.runs.list.range-7d": {
     "defaultMessage": "7 ngày",
     "description": "Khoảng thời gian 7 ngày"
+  },
+  "work.runs.list.range-90d": {
+    "defaultMessage": "90 ngày",
+    "description": "Khoảng thời gian 90 ngày (khớp cửa sổ 90 ngày của tab Tổng quan)"
   },
   "work.runs.list.range-month": {
     "defaultMessage": "Tháng này",

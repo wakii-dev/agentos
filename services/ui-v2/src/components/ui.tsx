@@ -4,6 +4,8 @@ import { Loader2, Sparkles } from "lucide-react";
 import { cn } from "@/lib/format";
 import { defineMessages, t } from "@/lib/i18n";
 import { PageInfoButton } from "./PageInfoButton";
+import { useDesktopLayout } from "./notifications/useDesktopLayout";
+import { usePageTitle, useHasShellPage } from "./shell/ShellPageContext";
 
 const MSG = defineMessages({
   loading: { id: "shell.ui.loading", defaultMessage: "Đang tải…", description: "Chữ mặc định của Spinner khi không truyền label" },
@@ -131,6 +133,22 @@ export function EmptyState({ title, hint }: { title: string; hint?: string }) {
 export function PageHeader({ title, desc, actions, titleIsUserContent, descIsUserContent, descInline }: {
   title: string; desc?: string; actions?: ReactNode; titleIsUserContent?: boolean; descIsUserContent?: boolean; descInline?: boolean;
 }) {
+  // Từ `lg` trong AppShell: tiêu đề + ⓘ nằm ở thanh trên (spec portal-topbar-dashboard-overview R-2); trong trang
+  // chỉ còn `actions` và dòng dữ liệu `descInline`. Ngoài AppShell hoặc dưới `lg`: như cũ.
+  const hasShell = useHasShellPage();
+  const desktop = useDesktopLayout();
+  const inTopbar = hasShell && desktop;
+  usePageTitle(inTopbar ? { title, desc: desc && !descInline ? desc : undefined, titleIsUserContent, descIsUserContent } : null);
+  if (inTopbar) {
+    const inlineDesc = desc && descInline;
+    if (!inlineDesc && !actions) return null;
+    return (
+      <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        {inlineDesc && <p className="max-w-2xl text-base leading-6 text-muted" data-i18n={descIsUserContent ? "user-content" : undefined}>{desc}</p>}
+        {actions && <div className="flex shrink-0 items-center gap-2 sm:ml-auto">{actions}</div>}
+      </div>
+    );
+  }
   return (
     <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
       <div>

@@ -29,6 +29,8 @@ import { coworkTeachLink } from "@/lib/deviceStepApi";
 import { isValidSessionId } from "@/lib/sessionId";
 import { defineMessages, t } from "@/lib/i18n";
 import { SHELL_PAGE_HEIGHT_CLASS } from "@/lib/shellLayout";
+import { useShellFramed } from "@/components/shell/ShellPageContext";
+import { FAB_CLEARANCE_LG_CLASS } from "@/components/feedback/FeedbackButton";
 
 const MSG = defineMessages({
   title: { id: "teach.teach-workflow-page.title", defaultMessage: "Dạy việc", description: "Tiêu đề trang Dạy việc" },
@@ -40,6 +42,7 @@ const MSG = defineMessages({
 });
 
 export function TeachWorkflowPage() {
+  useShellFramed();
   const navigate = useNavigate();
   const { sessionId } = useParams<{ sessionId?: string }>();
   // Biểu mẫu dự phòng mở/đóng — trạng thái tạm của giao diện, không phải dữ liệu bền.
@@ -101,7 +104,7 @@ export function TeachWorkflowPage() {
   const coworkLink = currentSession ? coworkTeachLink(currentSession) : null;
 
   return (
-    <div className={`flex flex-col ${SHELL_PAGE_HEIGHT_CLASS} lg:overflow-hidden`}>
+    <div className={`flex flex-col ${SHELL_PAGE_HEIGHT_CLASS} lg:overflow-hidden ${FAB_CLEARANCE_LG_CLASS}`}>
       <PageHeader
         title={t(MSG.title)}
         desc={t(MSG.desc)}

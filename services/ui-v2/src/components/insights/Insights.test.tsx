@@ -23,7 +23,7 @@ vi.mock("@/lib/insightsApi", async (importOriginal) => {
       valueSummary: vi.fn(), valueTrend: vi.fn(), valueBreakdown: vi.fn(), valueDefinitions: vi.fn(),
       putAssumptions: vi.fn(), bottlenecks: vi.fn(), bottleneckEvidence: vi.fn(), refreshDiagnosis: vi.fn(),
       listGoals: vi.fn(), trackableMetrics: vi.fn(), goalSeries: vi.fn(), createGoal: vi.fn(),
-      updateGoal: vi.fn(), createGoalFromBottleneck: vi.fn(),
+      updateGoal: vi.fn(), createGoalFromBottleneck: vi.fn(), overview: vi.fn(),
     },
   };
 });
@@ -99,6 +99,40 @@ beforeEach(() => {
   vi.mocked(insightsApi.trackableMetrics).mockResolvedValue({ metrics: [{ key: "cycle_time_p50_seconds", unit: "seconds" }] });
 });
 
+describe("tab Tổng quan", () => {
+  beforeEach(() => {
+    vi.mocked(insightsApi.overview).mockResolvedValue({
+      window_days: 30, window_start: "2026-11-16",
+      attention: { approvals_pending: 2, approvals_pending_over_24h: 1, needs_review: 0, system_errors: 0, my_tasks: null },
+      runs: { succeeded: 3, failed: 1, waiting: 0, success_rate: 0.75, daily: [] },
+      approvals: { approved: 1, rejected: 0, cancelled: 0, avg_decide_seconds: null },
+      top_failing_workflows: [], top_failure_reasons: [],
+    });
+  });
+
+  it("/insights mở tab Tổng quan mặc định và đứng đầu dãy tab", async () => {
+    renderAt("/insights");
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.map((tb) => tb.textContent)).toEqual(["Tổng quan", "Giá trị", "Điểm nghẽn", "Mục tiêu"]);
+    expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+    await screen.findByTestId("overview-panel");
+    expect(insightsApi.overview).toHaveBeenCalledWith(30);
+    expect(insightsApi.valueSummary).not.toHaveBeenCalled();
+  });
+
+  it("/insights/overview cũng mở Tổng quan; đổi khoảng ngày gọi lại với cửa sổ mới", async () => {
+    renderAt("/insights/overview");
+    await screen.findByTestId("overview-panel");
+    fireEvent.click(screen.getByRole("button", { name: "90 ngày" }));
+    await waitFor(() => expect(insightsApi.overview).toHaveBeenLastCalledWith(90));
+  });
+
+  it("ba tab cũ giữ đường dẫn của mình", async () => {
+    renderAt("/insights/bottlenecks");
+    expect(await screen.findByText("Cổng duyệt tài chính")).toBeTruthy();
+    expect(insightsApi.overview).not.toHaveBeenCalled();
+  });
+});
 describe("hợp đồng số đo", () => {
   // Backend chỉ nhận đúng tập `_TREND_METRICS`; gửi key khác ⇒ 400 BAD_PARAM.
   it("chỉ đưa ra các số đo backend vẽ được xu hướng", () => {
@@ -110,7 +144,7 @@ describe("hợp đồng số đo", () => {
 
 describe("tab Giá trị", () => {
   it("hiện 4 số đo tổng từ summary", async () => {
-    renderAt("/insights");
+    renderAt("/insights/value");
     expect(await screen.findByText("80,0%")).toBeTruthy();          // tỷ lệ tự động
     expect(screen.getByText("9 phút")).toBeTruthy();                // p50 540s
     expect(screen.getByText("20,0%")).toBeTruthy();                 // tỷ lệ xin duyệt
@@ -119,7 +153,7 @@ describe("tab Giá trị", () => {
   });
 
   it("bảng Tách theo: ô số/tiền và tiêu đề cột số không bẻ dòng (#1720)", async () => {
-    renderAt("/insights");
+    renderAt("/insights/value");
     const cost = (await screen.findByText("1,20 USD")).closest("td");
     const row = cost?.closest("tr");
     expect(row).toBeTruthy();
@@ -137,19 +171,19 @@ describe("tab Giá trị", () => {
     vi.mocked(insightsApi.valueSummary).mockResolvedValue({
       ...SUMMARY, cycle_time: { ...SUMMARY.cycle_time, reduction: -0.07 },
     });
-    renderAt("/insights");
+    renderAt("/insights/value");
     expect(await screen.findByText(/Chậm hơn 7,0% so với/)).toBeTruthy();
     expect(screen.queryByText(/Nhanh hơn/)).toBeNull();
     expect(screen.queryByText(/-7,0%/)).toBeNull();
   });
 
   it("thời gian xử lý giảm (reduction > 0) ⇒ vẫn 'nhanh hơn'", async () => {
-    renderAt("/insights");
+    renderAt("/insights/value");
     expect(await screen.findByText(/Nhanh hơn 70,0% so với/)).toBeTruthy();
   });
 
   it("đổi số đo xu hướng gọi lại API với metric mới", async () => {
-    renderAt("/insights");
+    renderAt("/insights/value");
     await screen.findByText("80,0%");
     fireEvent.change(screen.getByLabelText("Chọn số đo cho đường xu hướng"), { target: { value: "cost_usd" } });
     await waitFor(() =>
@@ -157,7 +191,7 @@ describe("tab Giá trị", () => {
   });
 
   it("đổi khoảng thời gian gọi lại summary với cửa sổ mới", async () => {
-    renderAt("/insights");
+    renderAt("/insights/value");
     await screen.findByText("80,0%");
     const firstFrom = vi.mocked(insightsApi.valueSummary).mock.calls[0][0].from;
     fireEvent.click(screen.getByRole("button", { name: "7 ngày" }));
@@ -174,7 +208,7 @@ describe("tab Giá trị", () => {
       cost_value: { ...SUMMARY.cost_value, net_value_usd: null },
       warning_codes: ["assumptions_not_configured", "some_new_backend_warning"],
     });
-    renderAt("/insights");
+    renderAt("/insights/value");
     expect(await screen.findByText(/Chưa khai giả định quy đổi tiền/)).toBeTruthy();
     expect(screen.queryByText(/assumptions[ _]not[ _]configured/)).toBeNull();
     expect(screen.queryByText("some_new_backend_warning")).toBeNull();
@@ -189,7 +223,7 @@ describe("tab Giá trị", () => {
       warning_codes: undefined, // bản backend cũ: chỉ có câu EN — FE không còn suy mã từ câu
       warnings: ["assumptions not configured", "some new backend warning"],
     } as never);
-    renderAt("/insights");
+    renderAt("/insights/value");
     expect(await screen.findByText(/Chưa khai giả định quy đổi tiền/)).toBeTruthy(); // băng riêng do `configured`, không do cảnh báo
     expect(screen.queryByText("assumptions not configured")).toBeNull();
     expect(screen.queryByText("some new backend warning")).toBeNull();
@@ -202,14 +236,14 @@ describe("tab Giá trị", () => {
       assumptions: { ...SUMMARY.assumptions, configured: false },
       cost_value: { ...SUMMARY.cost_value, net_value_usd: null },
     });
-    renderAt("/insights");
+    renderAt("/insights/value");
     expect(await screen.findByText(/Chưa khai giả định quy đổi tiền/)).toBeTruthy();
     expect(screen.getByText("—")).toBeTruthy();
   });
 
   it("403 ⇒ nói thiếu quyền metrics.read", async () => {
     vi.mocked(insightsApi.valueSummary).mockRejectedValue(new ApiError(403, "Forbidden", ""));
-    renderAt("/insights");
+    renderAt("/insights/value");
     expect(await screen.findByText(/chưa được cấp quyền metrics.read/)).toBeTruthy();
   });
 });

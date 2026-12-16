@@ -11,7 +11,7 @@
  * trang (một lần gọi). Dòng `rerun_requested` / `resolved_*` biến khỏi danh sách sau khi làm mới.
  */
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { Badge, Button, EmptyState, ErrorNote, Spinner } from "@/components/ui";
@@ -129,7 +129,7 @@ const KIND_OPTIONS: { value: KindChoice; label: () => string }[] = [
   { value: "needs_review", label: () => t(FAILED_MSG.chipReview) },
 ];
 
-/** Bộ lọc loại dòng (#2489, R-1): state tại chỗ, không thêm tham số URL. */
+/** Bộ lọc loại dòng (#2489, R-1). `?kind=needs_review|system` là nguồn (spec portal-topbar-dashboard-overview R-6); "Tất cả" bỏ lọc. */
 function KindFilter({ value, onChange }: { value: KindChoice; onChange: (v: KindChoice) => void }) {
   return (
     <div className="flex flex-wrap gap-2" role="group" aria-label={t(FAILED_MSG.filterAria)}>
@@ -150,7 +150,15 @@ export function FailedRunsPanel() {
   const [resolving, setResolving] = useState<FailedRunItem | null>(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const [kind, setKind] = useState<KindChoice>("all");
+  const [params, setParams] = useSearchParams();
+  const rawKind = params.get("kind");
+  const kind: KindChoice = rawKind === "system" || rawKind === "needs_review" ? rawKind : "all";
+  const setKind = (next: KindChoice) => setParams((prev) => {
+    const out = new URLSearchParams(prev);
+    if (next === "all") out.delete("kind");
+    else out.set("kind", next);
+    return out;
+  }, { replace: true });
   const [query, setQuery] = useState("");
   const reload = () => queryClient.invalidateQueries({ queryKey: FAILED_RUNS_KEY });
 

@@ -17,6 +17,7 @@ import { NotificationCenter } from "@/components/notifications/NotificationCente
 import { useDesktopLayout } from "@/components/notifications/useDesktopLayout";
 import { ShellTopbar } from "@/components/shell/ShellTopbar";
 import { SidebarNav } from "@/components/shell/SidebarNav";
+import { ShellPageProvider, useShellFramedValue } from "@/components/shell/ShellPageContext";
 import { USER_MENU_MSG } from "@/components/shell/UserMenu";
 import { defineMessages, t } from "@/lib/i18n";
 
@@ -46,6 +47,10 @@ function requiredCapability(pathname: string): CapabilityGate | null {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
+  return <ShellPageProvider><AppShellLayout>{children}</AppShellLayout></ShellPageProvider>;
+}
+
+function AppShellLayout({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const user = api.currentUser();
@@ -61,6 +66,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Thu gọn chỉ có nghĩa từ `lg`: dưới đó cờ đã lưu bị bỏ qua (không dựa vào CSS ẩn).
   const [collapsed, setCollapsed] = useStoredFlag(SIDEBAR_COLLAPSED_KEY, false);
   const compact = desktop && collapsed;
+  // Trang bọc khung cao cố định (PageFrame…) tự cuộn vùng danh sách ⇒ `<main>` không cuộn, không lề dưới từ `lg`
+  // (khoảng chừa nút "Báo lỗi" nằm trong khung) — chỉ còn MỘT thanh cuộn (spec portal-topbar-dashboard-overview R-1).
+  const framed = useShellFramedValue();
   // Cùng fail-open với nav: chỉ chặn khi server ĐÃ trả `capabilities` chắc chắn.
   // Đang tải ⇒ chưa render màn (không bắn API để rồi 403), cũng không vội báo thiếu quyền.
   const gate = requiredCapability(pathname);
@@ -124,7 +132,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             onLogout={onLogout}
           />
         )}
-        <main className={cn("min-w-0 flex-1 scrollbar-ui overflow-y-auto", PAGE_GUTTER_CLASS[widthTier], FAB_CLEARANCE_CLASS)}>
+        <main className={cn("min-w-0 flex-1 scrollbar-ui overflow-y-auto", PAGE_GUTTER_CLASS[widthTier], FAB_CLEARANCE_CLASS, framed && "lg:overflow-hidden lg:pb-0")}>
           <div className={cn("mx-auto", PAGE_WIDTH_CLASS[widthTier])} data-width-tier={widthTier}>{content}</div>
         </main>
       </div>
