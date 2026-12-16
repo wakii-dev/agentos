@@ -66,7 +66,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent", "description", "source_ref"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.4.2" and shipped["status"] == "published"
+    assert shipped["version"] == "2.4.3" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi RSA" in shipped["data_purpose"]
@@ -303,7 +303,7 @@ def _s01b(*, person="p-0001", lcv=LP, active=True, rsa_status=None, tcqg="790000
 def test_the_verdict_for_every_case(kwargs, verdict):
     got = _s01b(**kwargs)
     assert got["verdict"] == verdict, got
-    assert (len(got["evidence_job"]) == 1) == (verdict in ("matched", "already_inactive", "tcqg_mismatch"))  # an image only when a record was read
+    assert (len(got["evidence_job"]) == 1) == (verdict in ("matched", "already_inactive", "tcqg_mismatch", "no_customer", "name_mismatch"))
 def test_the_evidence_table_has_only_the_lp_code_the_state_and_the_result():
     job = _s01b(active=False, tcqg="790000000000011", ticket_name=NAME)["evidence_job"][0]
     assert job["rows"] == [{"code": LP, "name": NAME, "tcqg": "790000000000011", "state": "Đã inactive", "result": "Có trên hệ thống RSA Vaccine"}]
@@ -316,7 +316,7 @@ def test_the_evidence_table_has_only_the_lp_code_the_state_and_the_result():
     assert ev["inputs"]["title"] == "Kết quả kiểm tra thông tin KH theo ticket ${job.key}"
     assert "không phải ảnh chụp màn hình" not in ev["inputs"]["source_note"].lower()
     assert ev["params"]["columns"] == ["Mã LCV", "Tên KH", "Mã TCQG", "Trạng thái", "Kết quả"]
-    assert ev["guard"] == "s01b_customer_facts.rows_derived.0.verdict in ['matched', 'already_inactive', 'tcqg_mismatch']"
+    assert ev["guard"] == "s01b_customer_facts.rows_derived.0.verdict in ['matched', 'already_inactive', 'tcqg_mismatch', 'no_customer', 'name_mismatch'] and s01b_customer_facts.rows_derived.0.has_evidence == 1"
     assert re.match(_steps()["s00v_requester_version"]["params"]["evidence_file_pattern"], "vac-customer-check-run_0123456789abcdef.png")
 def test_the_rule_table_is_exclusive_and_returns_the_verdict_for_every_case():
     rules = _steps()["s02a_detect"]["params"]["rules"]
@@ -432,9 +432,9 @@ def test_missing_info_hands_over_to_w1_02_with_sr221_style_reply_only_comment():
 @pytest.mark.parametrize("verdict", VERDICTS)
 def test_the_guards_and_the_degraded_case_of_each_verdict(verdict):
     steps = _steps()
-    state = {"s01b_customer_facts": {"rows_derived": [{"verdict": verdict}]},
+    state = {"s01b_customer_facts": {"rows_derived": [{"verdict": verdict, "has_evidence": 1}]},
              "s02d_ticket_text": {"rows_derived": [{"verdict": verdict, "stop_reason": _s02d(verdict)["stop_reason"]}]}}
-    assert eval_guard_tristate(steps["s02c_evidence"]["guard"], state) is (verdict in ("matched", "already_inactive", "tcqg_mismatch"))
+    assert eval_guard_tristate(steps["s02c_evidence"]["guard"], state) is (verdict in ("matched", "already_inactive", "tcqg_mismatch", "no_customer", "name_mismatch"))
     handoff = steps["s02e_handoff"]
     assert eval_guard_tristate(handoff["guard"], state) is (verdict in ("matched", "already_inactive", "no_customer", "image_desc_mismatch", "tcqg_mismatch", "name_mismatch", "need_lp", "title_desc_mismatch", "missing_info"))
     cases = [c for c in handoff["degrade_when_skipped"]["cases"] if eval_guard_tristate(c["when"], state) is True]
@@ -722,10 +722,10 @@ def test_name_mismatch_via_vac_person_search_matches_vads_35307():
             "name_search_total": total, "name_search_items": items,
         })
 
-    # 1) Ticket name disagrees with RSA name => name_mismatch
+    # 1) Ticket name disagrees with RSA name => name_mismatch (with 0-PII evidence table)
     mis = _s01b_with_name(ticket_name="Nguyễn Văn A", items=[{"lcvId": LP, "name": NAME, "members": []}])
-    assert (mis["name_checked"], mis["name_ok"], mis["name_mismatch"], mis["verdict"], mis["evidence_job"]) == (
-        1, 0, 1, "name_mismatch", [])
+    assert (mis["name_checked"], mis["name_ok"], mis["name_mismatch"], mis["verdict"], len(mis["evidence_job"])) == (
+        1, 0, 1, "name_mismatch", 1)
 
     # 2) Accent / case / extra-space tolerant match => matched
     ok = _s01b_with_name(ticket_name="NGUYEN  THI  MAU", items=[{"lcvId": LP, "name": NAME, "members": []}])
