@@ -49,14 +49,15 @@ describe("describeUpdate", () => {
     expect(copy.actionLabel).toBe("Cập nhật");
   });
 
-  it("shows the failure code because that is what a support request needs", () => {
+  it("keeps the failure code for a support request, out of the sentence", () => {
     const copy = describeUpdate(
       status({ stage: "error", detail: "update_check_failed:status_503:cowork_release_not_configured" }),
     );
     expect(copy.visible).toBe(true);
     expect(copy.failed).toBe(true);
     expect(copy.actionLabel).toBeNull();
-    expect(copy.message).toContain("cowork_release_not_configured");
+    expect(copy.detail).toContain("cowork_release_not_configured");
+    expect(copy.message).not.toMatch(/status_503|_/);
   });
 
   it("does not invent a version when none was given", () => {

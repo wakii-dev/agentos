@@ -22,7 +22,7 @@ afterEach(cleanup);
 
 function fakeChat(): CoworkChat {
   return {
-    turns: [], runs: {}, runOrigin: {}, late: {}, settleRun: vi.fn(), busy: false, conversationId: () => "conv_test",
+    turns: [], runs: {}, runOrigin: {}, late: {}, decisions: {}, settleRun: vi.fn(), busy: false, conversationId: () => "conv_test",
     ask: vi.fn(), attach: vi.fn(), pickChip: vi.fn(), submitForm: vi.fn(), confirm: vi.fn(),
     resumeRun: vi.fn(), openLink: vi.fn(), reset: vi.fn(),
     activeConversation: "conv_000000000000", hasOlder: false, oldestSeq: null, restore: vi.fn(), prependOlder: vi.fn(),

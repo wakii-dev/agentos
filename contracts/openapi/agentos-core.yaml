@@ -12574,6 +12574,9 @@ components:
               device_id: { type: [string, 'null'] }
               timeout_at: { type: [string, 'null'], format: date-time }
               created_at: { type: [string, 'null'], format: date-time }
+              workflow_name:
+                type: [string, 'null']
+                description: The process the step belongs to, by its name.
             additionalProperties: false
       additionalProperties: false
 

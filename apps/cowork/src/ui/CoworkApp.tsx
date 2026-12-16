@@ -17,10 +17,12 @@ import { type RecordRequest, describeRefusedLink, readRecordRequest } from "../r
 import { describeAuthError, describeSession } from "../session";
 import { readTeachOpen } from "../teachLive";
 import { ASIDE_WIDTH_KEY, ChatAsideSplitter, readAsideWidth } from "./ChatAsideSplitter";
+import { AppNotice } from "./AppNotice";
 import { ChatPanel } from "./ChatPanel";
 import { ConversationSidebar } from "./ConversationSidebar";
 import { type InboxHandle, InboxPanel } from "./InboxPanel";
 import { LoginCard, SIGNED_OUT } from "./LoginCard";
+import { FolderPrompt } from "./FolderPrompt";
 import { LoginPrompt } from "./LoginPrompt";
 import { MachinePanel } from "./MachinePanel";
 import { MyWorkPanel } from "./MyWorkPanel";
@@ -199,9 +201,10 @@ export function CoworkApp() {
       <div className="flex min-h-0 flex-1 flex-col gap-4 p-5">
         {/* Every Tauri host — desktop, iOS and Android (`isTauri`); not the plain-web bundle (R-7). */}
         {desktop && <UpdateBanner />}
-        {authError && <ErrorNote message={authError} />}
-        {linkError && <ErrorNote message={linkError} />}
+        {authError && <AppNotice message={authError} onClose={() => setAuthError("")} />}
+        {linkError && <AppNotice message={linkError} onClose={() => setLinkError("")} />}
         {resume.error && <div data-testid="conversation-error"><ErrorNote message={resume.error} /></div>}
+        {desktop && status.authenticated && <FolderPrompt />}
         {desktop && status.authenticated && <LoginPrompt onOpen={() => setAside("machine")} />}
         {!status.authenticated ? (
           <LoginCard desktop={desktop} onDone={(s) => { setStatus(s); setAuthError(""); }} onError={setAuthError} />
@@ -210,7 +213,10 @@ export function CoworkApp() {
             <ConversationSidebar transport={transport} activeId={chat.activeConversation} refreshKey={turnsDone}
               onOpen={resume.open} onNew={resume.startNew}
               onHidden={(id) => { if (id === chat.activeConversation) resume.startNew(); }} />
-            <ChatPanel chat={chat} onReview={(id) => void transport.review(id).catch((e: unknown) => setAuthError(String(e)))}
+            <ChatPanel chat={chat} onReview={(id) => (desktop
+                // A ticket that is gone may have a successor: the inbox must know it.
+                ? transport.review(id).catch((e: unknown) => { inbox.current?.refresh(); throw e; })
+                : setAside("inbox"))}
               onOpenRun={desktop ? openRun : undefined} onLoadOlder={resume.loadOlder} loadingOlder={resume.loadingOlder} />
             <ChatAsideSplitter width={asideWidth} onWidth={setAsideWidth} />
             <aside
@@ -218,14 +224,14 @@ export function CoworkApp() {
               style={{ width: `${asideWidth}px` }}
             >
               {/* The web bundle has only the host-free tabs (Hộp việc, Việc của tôi). */}
-              <nav aria-label="Bảng bên" className="flex gap-1 rounded-xl border border-line bg-card-2 p-1">
+              <nav aria-label="Bảng bên" className="flex gap-0.5 overflow-x-auto rounded-xl border border-line bg-card-2 p-1">
                 {ASIDE_TABS.filter((tab) => (desktop ? tab.id !== "run" || liveRunId : WEB_TABS.includes(tab.id))).map((tab) => (
                   <button
                     key={tab.id}
                     type="button"
                     data-testid={`aside-tab-${tab.id}`}
                     aria-current={aside === tab.id ? "page" : undefined}
-                    className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition ${
+                    className={`flex-auto cursor-pointer whitespace-nowrap rounded-lg px-1.5 py-2 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                       aside === tab.id ? "bg-card text-ink shadow-sm" : "text-muted hover:text-ink"
                     }`}
                     onClick={() => setAside(tab.id)}

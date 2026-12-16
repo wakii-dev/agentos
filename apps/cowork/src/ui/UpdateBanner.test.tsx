@@ -98,6 +98,16 @@ describe("UpdateBanner", () => {
     expect(screen.getByRole("alertdialog")).toBeTruthy();
   });
 
+  it("a failed check can be put away, and only that one stays away", async () => {
+    mount(status({ stage: "error", detail: "update_check_failed:status_503" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Đóng thông báo" }));
+    expect(screen.queryByTestId("update-banner")).toBeNull();
+    act(() => host.listener?.(status({ stage: "error", detail: "update_check_failed:status_503" })));
+    expect(screen.queryByTestId("update-banner")).toBeNull();
+    act(() => host.listener?.(status({ stage: "error", detail: "update_check_failed:tls" })));
+    expect(await screen.findByTestId("update-banner")).toBeTruthy();
+  });
+
   it("follows the host's events: an offer turned forced, then withdrawn", async () => {
     mount(status({ stage: "available", available_version: "1.0.3" }));
     await screen.findByTestId("update-banner");

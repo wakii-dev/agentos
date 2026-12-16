@@ -61,7 +61,7 @@ afterEach(() => {
 
 function fakeChat(): CoworkChat {
   return {
-    turns: [], runs: {}, runOrigin: {}, late: {}, settleRun: vi.fn(), busy: false, conversationId: () => "conv_test",
+    turns: [], runs: {}, runOrigin: {}, late: {}, decisions: {}, settleRun: vi.fn(), busy: false, conversationId: () => "conv_test",
     ask: vi.fn(), attach: vi.fn(), pickChip: vi.fn(), submitForm: vi.fn(), confirm: vi.fn(),
     resumeRun: vi.fn(), openLink: vi.fn(), reset: vi.fn(),
     activeConversation: "conv_000000000000", hasOlder: false, oldestSeq: null, restore: vi.fn(), prependOlder: vi.fn(),
@@ -136,6 +136,13 @@ describe("WorkPlanView (work_plan)", () => {
     const [sent, decision] = vi.mocked(chat.confirm).mock.calls[0]!;
     expect(decision).toBe("approve");
     expect(sent).toMatchObject({ card: "confirm", turn_id: "turn_plan01", plan_hash: "sha256:plan01" });
+  });
+
+  it("a plan that was started says so instead of offering 'Chạy' again (#3300)", () => {
+    const ready: WorkPlanCard = { ...PLAN, readiness: { ok: true, missing: [] } };
+    show(ready, { ...fakeChat(), decisions: { [PLAN.plan_id]: "approve" } });
+    expect(screen.queryByTestId("work-plan-run")).toBeNull();
+    expect(screen.getByTestId("confirm-answered").textContent).toBe("Đã xác nhận");
   });
 
   it("a refused grant, or a grant for another site, does not open 'Chạy'", async () => {

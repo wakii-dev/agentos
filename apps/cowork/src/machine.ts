@@ -15,6 +15,8 @@ export type WaitingJob = {
   readonly step_id?: string | null;
   /** The shift this job belongs to — opens it in "Lượt chạy" (R-16). */
   readonly run_id?: string | null;
+  /** The process, as the person knows it; an older server does not send it. */
+  readonly workflow_name?: string | null;
 };
 
 /**
@@ -43,6 +45,7 @@ export function readWaitingJobs(payload: unknown): WaitingJob[] {
         degrade_reason: typeof job.degrade_reason === "string" ? job.degrade_reason : null,
         step_id: typeof job.step_id === "string" ? job.step_id : null,
         run_id: typeof job.run_id === "string" && job.run_id ? job.run_id : null,
+        workflow_name: typeof job.workflow_name === "string" && job.workflow_name ? job.workflow_name : null,
       },
     ];
   });
@@ -101,18 +104,25 @@ function stepLabel(stepId: string | null | undefined): string {
   return stepId.endsWith(DEVICE_STEP_SUFFIX) ? stepId.slice(0, -DEVICE_STEP_SUFFIX.length) : stepId;
 }
 
+/** Why the job waits, without the step: the words of the folder dialog. */
+export function describeWaitingReason(job: WaitingJob): string {
+  return WAITING_TEXT[job.degrade_reason ?? ""] ?? "Ca làm đang chờ máy này";
+}
+
 export function describeWaiting(job: WaitingJob): string {
-  const why = WAITING_TEXT[job.degrade_reason ?? ""] ?? "Ca làm đang chờ máy này";
+  const why = describeWaitingReason(job);
   const step = stepLabel(job.step_id);
   return step ? `${why} · bước ${step}` : why;
 }
 
 /** Said before the dialog opens: what choosing a folder lets Cowork do with it. */
-const FOLDER_HINT =
-  "Cowork đọc tên và dung lượng các tệp nằm ngay trong thư mục. Sau khi danh sách được duyệt, " +
-  "Cowork gửi tệp tới hệ thống nhận đã khai báo và chuyển tệp đã gửi vào thư mục con trong đó. " +
-  "Cowork không xoá, không đổi tên tệp. Chọn thư mục cũng là bật quyền đọc, ghi và gửi tệp cho máy " +
-  "này; bỏ thư mục ở trang Thiết bị khi không dùng nữa.";
+export const FOLDER_POINTS: readonly string[] = [
+  "Chọn thư mục là bật quyền đọc, ghi và gửi tệp cho máy này, chỉ trong thư mục đó.",
+  "Cowork đọc tên và dung lượng các tệp nằm ngay trong thư mục.",
+  "Danh sách được duyệt rồi, Cowork mới gửi tệp và chuyển tệp đã gửi vào thư mục con. Cowork không xoá, không đổi tên tệp.",
+  "Không dùng nữa thì bỏ thư mục ở trang Thiết bị.",
+];
+const FOLDER_HINT = FOLDER_POINTS.join(" ");
 
 /** Why a listing step waits for a (new) folder: `job_reasons.FOLDER_REASONS` on the server. */
 const FOLDER_REASONS = new Set([

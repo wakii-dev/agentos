@@ -15,7 +15,8 @@ import { type MapView, itemLabel, mapItemStatusLabel, mapProgress, remainingLabe
 import { phaseLabel } from "../runStatus";
 import { ProfileReset } from "./ProfileReset";
 import { ErrorRecoveryView } from "./ErrorRecoveryView";
-import { DownloadableRunResult } from "./RunResultView";
+import type { RunResultCard } from "../cards";
+import { DownloadableRunResult, drawnWhole } from "./RunResultView";
 import type { CoworkChat } from "./useCoworkChat";
 import { useRunLive } from "./useRunLive";
 
@@ -73,6 +74,14 @@ function MapSteps({ stepId, ordinal, map }: { stepId: string; ordinal: number; m
   );
 }
 
+/** The open conversation draws this run's whole result, in the wider place: once is enough. */
+export function chatShowsResult(chat: CoworkChat, runId: string): boolean {
+  const cards = chat.turns.flatMap((turn) => (turn.role === "assistant" ? turn.cards : []));
+  const shown = cards.find((c): c is RunResultCard => c.card === "run_result" && c.run_id === runId)
+    ?? chat.late[runId]?.result;
+  return shown !== undefined && shown !== null && drawnWhole(shown) && !shown.diff?.length;
+}
+
 export function RunLivePanel({ runId, onClose, chat }: {
   runId: string;
   onClose: () => void;
@@ -81,6 +90,7 @@ export function RunLivePanel({ runId, onClose, chat }: {
 }) {
   const { state, card, recovery, error, resume } = useRunLive(runId);
   const maps = Object.entries(state.maps);
+  const inChat = chat !== undefined && chatShowsResult(chat, runId);
   return (
     <div className="flex flex-col gap-3" data-testid="run-live" data-run-id={runId} data-phase={state.phase ?? ""}>
       <Card>
@@ -133,7 +143,9 @@ export function RunLivePanel({ runId, onClose, chat }: {
       ))}
 
       {/* R-3: the one place the full cell-by-cell result is drawn (the chat shows the summary). */}
-      {card && <DownloadableRunResult card={card} />}
+      {card && (inChat
+        ? <p className="px-1 text-sm text-muted" data-testid="run-live-in-chat">Kết quả nằm trong hội thoại.</p>
+        : <DownloadableRunResult card={card} />)}
       {recovery && chat && <ErrorRecoveryView card={recovery} chat={chat} />}
       {error && <ErrorNote message={error} />}
     </div>

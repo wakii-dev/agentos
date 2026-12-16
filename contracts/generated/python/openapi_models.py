@@ -1374,6 +1374,10 @@ class Item(BaseModel):
     device_id: str | None = None
     timeout_at: AwareDatetime | None = None
     created_at: AwareDatetime | None = None
+    workflow_name: str | None = None
+    """
+    The process the step belongs to, by its name.
+    """
 
 
 class DeviceWaitingJobs(BaseModel):

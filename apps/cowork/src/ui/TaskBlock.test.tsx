@@ -189,7 +189,7 @@ describe("one place for results + no ids (R-3/R-4)", () => {
   });
 
   it("the run status card shows no run id either", () => {
-    const chat = { turns: [], runs: { [RUN]: status("running") }, runOrigin: {}, late: {}, settleRun: vi.fn(),
+    const chat = { turns: [], runs: { [RUN]: status("running") }, runOrigin: {}, late: {}, decisions: {}, settleRun: vi.fn(),
       busy: false, conversationId: () => "conv_test", ask: vi.fn(), attach: vi.fn(), pickChip: vi.fn(),
       submitForm: vi.fn(), confirm: vi.fn(), resumeRun: vi.fn(), openLink: vi.fn(), reset: vi.fn(),
     activeConversation: "conv_000000000000", hasOlder: false, oldestSeq: null, restore: vi.fn(), prependOlder: vi.fn() } as CoworkChat;
@@ -222,7 +222,7 @@ describe("one place for results + no ids (R-3/R-4)", () => {
 });
 
 describe("a run that outlives the chat turn (R-3)", () => {
-  it("follows the run itself and flips the block to done with its summary", async () => {
+  it.each(["run.succeeded", "run.partially_failed"])("follows the run itself and flips the block to done with its summary (%s)", async (ended) => {
     host.desktop = true;
     host.runsSubscribe.mockResolvedValue({ stream_id: "late1" });
     host.runSummaryGet.mockResolvedValue({ ...result, created_at: "x" });
@@ -239,8 +239,10 @@ describe("a run that outlives the chat turn (R-3)", () => {
     await waitFor(() => expect(host.runsSubscribe).toHaveBeenCalledWith(RUN, "0"));
     const ev = (id: number, event: string, data: unknown) =>
       `id: ${id}\nevent: ${event}\ndata: ${JSON.stringify({ event, data, ts: "x" })}\n\n`;
+    act(() => bus.chunk.forEach((h) => h({ stream_id: "late1", text: ev(1, ended, {}) })));
+    view.rerender(<Harness />);  // the run is over and its result is not here yet: still followed
     act(() => bus.chunk.forEach((h) => h({ stream_id: "late1", text:
-      ev(1, "run.succeeded", {}) + ev(2, "run_result", { run_id: RUN, narrative_status: "none" }) })));
+      ev(2, "run_result", { run_id: RUN, narrative_status: "none" }) })));
     await waitFor(() => expect(hook.result.current.late[RUN]?.result).toBeTruthy());
     view.rerender(<Harness />);
     const block = screen.getByTestId("task-block");
