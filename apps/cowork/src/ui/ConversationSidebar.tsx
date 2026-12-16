@@ -15,7 +15,7 @@ import { PanelLeftClose, PanelLeftOpen, Plus, Search } from "lucide-react";
 import { Button, ErrorNote, Spinner, TextInput } from "@/components/ui";
 
 import type { Transport } from "../api";
-import { groupConversations, readSidebarOpen, writeSidebarOpen } from "./conversationGroups";
+import { SIDEBAR_FITS, groupConversations, readSidebarOpen, writeSidebarOpen } from "./conversationGroups";
 import { ConversationSidebarItem } from "./ConversationSidebarItem";
 import { SEARCH_MAX, useConversationList } from "./useConversationList";
 
@@ -46,9 +46,22 @@ export function ConversationSidebar({ transport, activeId, refreshKey, onOpen, o
     // Reacts to the typing only; `list` changes every render.
   }, [term]);
 
+  // The window got too narrow for the list, or wide enough again: follow it.
+  useEffect(() => {
+    let fits = window.innerWidth >= SIDEBAR_FITS;
+    const onResize = () => {
+      const now = window.innerWidth >= SIDEBAR_FITS;
+      if (now !== fits) setOpen(readSidebarOpen(window.innerWidth));
+      fits = now;
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
   const toggle = () => {
     setOpen(!open);
-    writeSidebarOpen(!open);
+    // Opened for a look in a narrow window: not how the person wants it from now on.
+    if (window.innerWidth >= SIDEBAR_FITS) writeSidebarOpen(!open);
   };
   const toggleButton = (
     <button type="button" data-testid="sidebar-toggle" aria-expanded={open} aria-controls={open ? `${ids}-panel` : undefined}

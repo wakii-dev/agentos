@@ -103,9 +103,10 @@ export function InboxPanel({ transport, active, onDecided, register }: {
               <p className="text-sm font-medium text-ink">
                 {typeof row.payload.summary === "string" ? row.payload.summary : `Ca làm ${row.run_id}`}
               </p>
-              <p className="mt-0.5 text-xs text-muted">
-                Người duyệt: {manager?.display_name ?? manager?.username ?? row.approver_role ?? "—"} · bước {row.step_id}
-              </p>
+              {/* A role code or a step id is not for a person to read: only a name is shown. */}
+              {(manager?.display_name ?? manager?.username) && (
+                <p className="mt-0.5 text-xs text-muted">Người duyệt: {manager?.display_name ?? manager?.username}</p>
+              )}
               <div className="mt-2 flex gap-2">
                 {transport.decisionMode === "native_window" ? (
                   <Button variant="ghost" className="px-3 py-1 text-xs" data-testid={`inbox-review-${row.approval_id}`}
