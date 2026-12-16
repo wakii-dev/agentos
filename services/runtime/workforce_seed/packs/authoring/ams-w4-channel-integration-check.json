@@ -10624,7 +10624,7 @@
               },
               {
                 "as": "tail",
-                "expr": "join_text([x for x in ['*Kết luận:* ' + col['reason_c'], '*Hướng xử lý:* ' + col['guidance_c'], col['evidence_line']] if x != ''], '\\n')"
+                "expr": "join_text([x for x in ['*Kết luận:* ' + col['reason_c'], '*Hướng xử lý:* ' + col['guidance_c'], col['evidence_line']] if x != ''], '\\n\\n')"
               },
               {
                 "as": "pkg_lines",
@@ -10636,7 +10636,7 @@
               },
               {
                 "as": "pkg_avail",
-                "expr": "3900 - len(col['head']) - len(col['tail']) - 2 - len('*Gói bảo hành:*') - 30"
+                "expr": "3900 - len(col['head']) - len(col['tail']) - 4 - len('*Gói bảo hành:*') - 30"
               },
               {
                 "as": "pkg_keep",
@@ -10652,7 +10652,7 @@
               },
               {
                 "as": "ticket_note",
-                "expr": "join_text([x for x in [col['head'], col['pkg_block'], col['tail']] if x != ''], '\\n') if col['route'] == 'team' else ''"
+                "expr": "join_text([x for x in [col['head'], col['pkg_block'], col['tail']] if x != ''], '\\n\\n') if col['route'] == 'team' else ''"
               },
               {
                 "as": "reporter_clean",
@@ -10802,7 +10802,7 @@
           }
         }
       },
-      "version": "1.17.0"
+      "version": "1.18.0"
     },
     "wf_ams_inc_18_1": {
       "approver_role": "ams.approver",
