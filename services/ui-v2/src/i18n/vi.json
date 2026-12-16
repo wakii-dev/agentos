@@ -407,6 +407,10 @@
     "defaultMessage": "Sửa máy chủ kết nối hệ thống",
     "description": "Nhãn loại sự kiện nhật ký `admin.mcp.server_update`"
   },
+  "admin.audit.event.admin-mcp-tool-approve": {
+    "defaultMessage": "Duyệt công cụ bị giữ lại",
+    "description": "Nhãn loại sự kiện nhật ký `admin.mcp.tool_approve` (#3140): quản trị duyệt định nghĩa công cụ đã xem"
+  },
   "admin.audit.event.admin-mcp-tool-label": {
     "defaultMessage": "Đổi tên hiển thị của công cụ",
     "description": "Nhãn loại sự kiện nhật ký `admin.mcp.tool_label`"
