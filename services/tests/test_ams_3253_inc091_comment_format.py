@@ -1,4 +1,4 @@
-"""#3253 — wf_ams_inc_09_1 1.16.0: the Bước 5 comment (``ticket_note``, built at ``s06e_ticket_text``) is laid out
+"""#3253 — wf_ams_inc_09_1 1.17.0: the Bước 5 comment (``ticket_note``, built at ``s06e_ticket_text``) is laid out
 on lines like INC-18.1 and ends with the evidence picture ``!<file>|thumbnail!`` (spec ams-inc-09-1-aegis).
 
 The shipped derivations run through the real ``derive_column`` (``_inc091_pipeline.derive``), then the real W1-02
