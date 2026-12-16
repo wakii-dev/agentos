@@ -16,7 +16,7 @@ import {
 import { type RecordRequest, describeRefusedLink, readRecordRequest } from "../recordRequest";
 import { describeAuthError, describeSession } from "../session";
 import { readTeachOpen } from "../teachLive";
-import { ASIDE_WIDTH_KEY, ChatAsideSplitter, readAsideWidth } from "./ChatAsideSplitter";
+import { ASIDE_WIDTH_KEY, ChatAsideSplitter, fitAsideWidth, readAsideWidth } from "./ChatAsideSplitter";
 import { AppNotice } from "./AppNotice";
 import { ChatPanel } from "./ChatPanel";
 import { ConversationSidebar } from "./ConversationSidebar";
@@ -69,6 +69,13 @@ export function CoworkApp() {
       /* localStorage không khả dụng (chế độ riêng tư) — bỏ qua, chỉ mất nhớ width */
     }
   }, [asideWidth]);
+  const [windowWidth, setWindowWidth] = useState(() => window.innerWidth);
+  const asideShown = fitAsideWidth(asideWidth, windowWidth);
+  useEffect(() => {
+    const fit = () => setWindowWidth(window.innerWidth);
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
   const inbox = useRef<InboxHandle | null>(null);
   const register = useCallback((handle: InboxHandle) => { inbox.current = handle; }, []);
   // R-6: a finished turn moves its conversation to the top of the sidebar.
@@ -218,13 +225,13 @@ export function CoworkApp() {
                 ? transport.review(id).catch((e: unknown) => { inbox.current?.refresh(); throw e; })
                 : setAside("inbox"))}
               onOpenRun={desktop ? openRun : undefined} onLoadOlder={resume.loadOlder} loadingOlder={resume.loadingOlder} />
-            <ChatAsideSplitter width={asideWidth} onWidth={setAsideWidth} />
+            <ChatAsideSplitter width={asideShown} onWidth={setAsideWidth} />
             <aside
-              className="relative flex min-h-0 shrink-0 flex-col gap-3 overflow-y-auto"
-              style={{ width: `${asideWidth}px` }}
+              className="flex min-h-0 shrink-0 flex-col gap-3"
+              style={{ width: `${asideShown}px` }}
             >
               {/* The web bundle has only the host-free tabs (Hộp việc, Việc của tôi). */}
-              <nav aria-label="Bảng bên" className="flex gap-0.5 overflow-x-auto rounded-xl border border-line bg-card-2 p-1">
+              <nav aria-label="Bảng bên" className="flex shrink-0 gap-0.5 overflow-x-auto rounded-xl border border-line bg-card-2 p-1">
                 {ASIDE_TABS.filter((tab) => (desktop ? tab.id !== "run" || liveRunId : WEB_TABS.includes(tab.id))).map((tab) => (
                   <button
                     key={tab.id}
@@ -240,7 +247,8 @@ export function CoworkApp() {
                   </button>
                 ))}
               </nav>
-              <div className="min-h-0">
+              {/* Only what is under the tabs scrolls: a long list must neither squeeze nor carry them away. */}
+              <div data-testid="aside-body" className="relative min-h-0 flex-1 overflow-y-auto">
                 {aside === "inbox" && (
                   <InboxPanel transport={transport} active={status.authenticated} register={register}
                     onDecided={(row) => chat.resumeRun(row.run_id)} />

@@ -15,8 +15,11 @@
       {
         "label": "main",
         "title": "RAI Cowork",
-        "width": 1080,
-        "height": 720,
+        "width": 1280,
+        "height": 800,
+        "minWidth": 1000,
+        "minHeight": 560,
+        "preventOverflow": true,
         "visible": true
       },
       {

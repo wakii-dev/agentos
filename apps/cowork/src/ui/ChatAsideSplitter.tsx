@@ -8,14 +8,23 @@ import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPoi
 
 /** Khoá localStorage lưu bề rộng cột bên người dùng đã kéo. */
 export const ASIDE_WIDTH_KEY = "cowork.asideWidth";
-const ASIDE_WIDTH_DEFAULT = 320; // 20rem — như layout cũ
-const ASIDE_WIDTH_MIN = 280;
+/** Vừa đủ cho năm thẻ ("Lượt chạy" chỉ hiện khi đang theo dõi một lượt) trên MỘT dòng (#3306). */
+const ASIDE_WIDTH_MIN = 352;
+const ASIDE_WIDTH_DEFAULT = ASIDE_WIDTH_MIN;
 const ASIDE_WIDTH_MAX = 640;
 
 /** Kẹp bề rộng vào [min,max]; giá trị không hợp lệ → mặc định. */
 export function clampAsideWidth(px: number): number {
   if (!Number.isFinite(px)) return ASIDE_WIDTH_DEFAULT;
   return Math.min(ASIDE_WIDTH_MAX, Math.max(ASIDE_WIDTH_MIN, Math.round(px)));
+}
+
+/**
+ * Bề rộng vẽ ra trong cửa sổ rộng `windowWidth`: tối đa 42%, để bề rộng đã kéo trên màn hình
+ * lớn không chiếm hết chỗ chat. Bề rộng người dùng chọn vẫn được nhớ nguyên.
+ */
+export function fitAsideWidth(px: number, windowWidth: number): number {
+  return Math.min(clampAsideWidth(px), Math.max(ASIDE_WIDTH_MIN, Math.round(windowWidth * 0.42)));
 }
 
 /** Đọc bề rộng đã lưu; không có / lỗi storage → mặc định. */
