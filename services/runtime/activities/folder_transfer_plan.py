@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..devices.file_transfers import name_key
+from .folder_transfer_refusal import REFUSED_PREFIX
+from .folder_transfer_tools import Confirm
 
 MAX_FILE_BYTES = 10 * 1024 * 1024  # contract `EdgeJobFileUpload.max_bytes`
 DEFAULT_RATE_PER_MINUTE = 30
@@ -36,12 +38,18 @@ NOTES: dict[str, str] = {
     "device_revoked": "Máy đã bị hủy liên kết.",
     "upload_host_miss": "Địa chỉ nhận file chưa được quản trị khai cho đơn vị.",
     "destination_down": "Hệ thống nhận file đang lỗi nên dừng gửi. Chạy lại sau để gửi tiếp.",
+    "client_outdated": "Cập nhật Cowork trên máy này lên bản mới rồi chạy lại.",
+    "not_confirmed": "Hệ thống nhận chưa xác nhận đã có file. Chạy lại để kiểm tiếp. Nếu vẫn "
+                     "vậy, kiểm trên hệ thống nhận. Nếu chưa có, lưu lại file rồi chạy lại.",
+    "not_received": "Hệ thống nhận báo chưa nhận được file. Chạy lại để gửi lại.",
     "link_invalid": "Hệ thống không trả về địa chỉ nhận file hợp lệ.",
 }
 #: The report is a step result: past this size it could not be stored, after the sending.
 MAX_REPORT_BYTES = 1_800_000
 _REASON_CHARS = 300
 _OTHER_NOTE = "Chưa gửi được. Chạy lại để thử lại."
+_REFUSED_NOTE = ("Hệ thống nhận từ chối file này (mã {}). Nếu chạy lại vẫn vậy, kiểm trên hệ thống "
+                 "nhận. Nếu chưa có, lưu lại file rồi chạy lại.")
 
 
 class PlanError(ValueError):
@@ -57,24 +65,30 @@ class Plan:
     argument_fields: dict[str, str]
     url_field: str
     headers_field: str
+    method_field: str
+    form_field: str
+    form_file_field: str
     destination: str
     max_bytes: int
     rate_per_minute: int
     timeout_s: int
     skipped_label: str
+    #: ``None``: a sent file is done (D-7).
+    confirm: Confirm | None
     #: ``{name_key: row}`` of the files to send, in listing order.
     to_send: dict[str, dict]
     skipped: dict[str, str | None]
     to_fix: dict[str, str | None]
     files: list[dict] = field(default_factory=list)
 
-    def arguments_for(self, file: dict) -> dict[str, Any]:
-        """The link tool's arguments for one file: the constants, plus one column each from
-        the file's own row (``name`` and ``bytes`` are always there)."""
+    def arguments_for(self, file: dict, of: Confirm | None = None) -> dict[str, Any]:
+        """The link tool's arguments for one file (``of``: the confirm tool's): the constants,
+        plus one column each from the file's own row (``name`` and ``bytes`` are always
+        there)."""
         row = {**self.to_send[name_key(file["name"])], "name": file["name"],
                "bytes": file["bytes"]}
-        out = dict(self.arguments)
-        for argument, column in self.argument_fields.items():
+        out = dict((of or self).arguments)
+        for argument, column in (of or self).argument_fields.items():
             value = row.get(column)
             if value is None or value == "":
                 raise PlanError(f"file {file['name']!r} thiếu cột {column!r}")
@@ -119,14 +133,38 @@ def _mapping(inputs: dict, key: str) -> dict:
     return dict(value)
 
 
+def _paths(inputs: dict, key: str, what: str) -> dict[str, str]:
+    value = _mapping(inputs, key)
+    if not all(isinstance(v, str) and v for v in value.values()):
+        raise PlanError(f"`{key}` phải là {{tham số: {what}}}.")
+    return value
+
+
+def _confirm(inputs: dict) -> Confirm | None:
+    """The step's ``confirm``. A key this build does not know is refused: ignoring a
+    misspelled one would leave files unconfirmed."""
+    raw = inputs.get("confirm")
+    if raw is None:
+        return None
+    if not isinstance(raw, dict) or not set(raw) <= set(Confirm.__dataclass_fields__):
+        raise PlanError("`confirm` chỉ nhận " + ", ".join(Confirm.__dataclass_fields__) + ".")
+    tool, codes = _text(raw, "tool"), raw.get("not_received_codes") or []
+    receipt = _paths(raw, "receipt_fields", "đường dẫn trong câu trả lời xin link")
+    if not tool or not receipt:
+        raise PlanError("`confirm` thiếu `tool` hoặc `receipt_fields` (mã file để xác nhận).")
+    if not isinstance(codes, list) or not all(isinstance(c, str) and c for c in codes):
+        raise PlanError("`confirm.not_received_codes` phải là danh sách mã lỗi.")
+    return Confirm(tool=tool, arguments=_mapping(raw, "arguments"),
+                   argument_fields=_paths(raw, "argument_fields", "tên cột"),
+                   receipt_fields=receipt, not_received_codes=frozenset(codes))
+
+
 def build(inputs: dict, files: list[dict]) -> Plan:
     """Check the step's inputs against the listing ``files`` (``folder_listing`` rows)."""
     server, tool = _text(inputs, "server"), _text(inputs, "tool")
     if not server or not tool:
         raise PlanError("Thiếu `server` hoặc `tool` để xin địa chỉ nhận file.")
-    argument_fields = _mapping(inputs, "argument_fields")
-    if not all(isinstance(v, str) and v for v in argument_fields.values()):
-        raise PlanError("`argument_fields` phải là {tham số: tên cột}.")
+    argument_fields = _paths(inputs, "argument_fields", "tên cột")
     name_field = _text(inputs, "name_field", "name") or "name"
     reason_field = _text(inputs, "reason_field", "reason") or "reason"
     known = {name_key(f["name"]): f for f in files}
@@ -162,7 +200,8 @@ def build(inputs: dict, files: list[dict]) -> Plan:
                 for key, row in rows.items()}
 
     reasons = {**why(skipped), **why(to_fix)}
-    longest = max(len(note.encode()) for note in (*NOTES.values(), _OTHER_NOTE))
+    longest = max(len(note.encode()) for note in (
+        *NOTES.values(), _OTHER_NOTE, _REFUSED_NOTE.format("X" * 64)))
     size = sum(len(key.encode()) + len((reasons.get(key) or "").encode() or b" " * longest) + 80
                for key in known)
     if size > MAX_REPORT_BYTES:
@@ -174,7 +213,10 @@ def build(inputs: dict, files: list[dict]) -> Plan:
         argument_fields=argument_fields,
         url_field=_text(inputs, "url_field", "url") or "url",
         headers_field=_text(inputs, "headers_field", "headers") or "headers",
-        destination=destination,
+        method_field=_text(inputs, "method_field", "method") or "method",
+        form_field=_text(inputs, "form_field", "fields") or "fields",
+        form_file_field=_text(inputs, "form_file_field", "file_field") or "file_field",
+        destination=destination, confirm=_confirm(inputs),
         max_bytes=_whole(inputs, "max_bytes", MAX_FILE_BYTES, 1, MAX_FILE_BYTES),
         rate_per_minute=_whole(inputs, "rate_per_minute", DEFAULT_RATE_PER_MINUTE, 1, 600),
         timeout_s=_whole(inputs, "timeout_s", DEFAULT_TIMEOUT_SECONDS, 60, 24 * 3600),
@@ -184,6 +226,8 @@ def build(inputs: dict, files: list[dict]) -> Plan:
 
 
 def note_for(code: str | None) -> str | None:
+    if code and code.startswith(REFUSED_PREFIX):
+        return _REFUSED_NOTE.format(code.removeprefix(REFUSED_PREFIX))
     return None if not code else NOTES.get(code, _OTHER_NOTE)
 
 

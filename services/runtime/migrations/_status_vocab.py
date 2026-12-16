@@ -266,7 +266,8 @@ VOCAB: dict[str, dict[str, Enum]] = {
     },
     # spec cowork-folder-transfer — migrations/file_transfers.py.
     "file_transfers": {
-        "state": Enum(("pending", "sending", "uploaded", "moved", "failed", "uncertain"),
+        "state": Enum(("pending", "sending", "uploaded", "confirmed", "moved", "failed",
+                       "uncertain"),
                       name="chk_file_transfers_state"),
     },
     "device_site_grants": {

@@ -23,7 +23,9 @@ Cowork được gửi một file (`file_upload`) mà không hỏi riêng file đ
    trong thư mục đó (không qua liên kết mềm, không vào thư mục con).
 2. **Nơi nhận:** host của link có trong `allowlist.upload_hosts` của chính sách do máy chủ ký. Chỉ
    vai trò được quản lý thiết bị mới khai danh sách này, theo từng đơn vị. Chỉ https, không theo
-   chuyển hướng.
+   chuyển hướng. Host do nhiều bên dùng chung (S3 công cộng) thì phải khai kèm đoạn đầu đường dẫn
+   (`host/kho`), vì chỉ khai host là cho gửi tới kho của mọi bên trên đó. Máy chủ và Cowork cùng kiểm
+   (spec D-25, #3293, 2026-12-16).
 3. **Duyệt:** bước `folder_transfer` có bước duyệt đứng trước trong quy trình, và lượt chạy đó đã
    được duyệt. Kiểm hai lần: lúc cài quy trình (`tools/mcp_gate.py`) và lúc chạy
    (`activities/folder_transfer.py`).

@@ -209,7 +209,7 @@
     "EdgeJobFileUpload": {
       "title": "EdgeJobFileUpload",
       "type": "object",
-      "description": "Payload members of a `file_upload` job (spec cowork-folder-transfer R-3). `external_upload.url` is a capability: the server removes it from the stored payload once the job is terminal and neither side ever logs it. The host refuses a link that is not https, whose host is not in `upload_hosts`, or that answers with a redirect. It writes a local sent mark as soon as the destination answers 2xx, so a repeated job for the same `transfer_id` reports success without sending twice.",
+      "description": "Payload members of a `file_upload` job (spec cowork-folder-transfer R-3). `external_upload.url` is a capability: the server removes it from the stored payload once the job is terminal and neither side ever logs it. The host refuses a link that is not https, that no `upload_hosts` entry covers, or that answers with a redirect. It writes a local sent mark as soon as the destination answers 2xx, so a repeated job for the same `transfer_id` reports success without sending twice.",
       "required": ["grant_id", "transfer_id", "name", "bytes", "modified_at", "max_bytes", "external_upload"],
       "properties": {
         "grant_id": { "type": "string", "minLength": 1, "maxLength": 64 },
@@ -233,6 +233,24 @@
           "maxProperties": 20,
           "additionalProperties": { "type": "string", "maxLength": 1024 },
           "description": "Headers the link was signed with. The host accepts `content-type`, `content-md5` and names starting `x-amz-` or `x-goog-` only; any other name refuses the job."
+        },
+        "method": {
+          "type": "string",
+          "enum": ["PUT", "POST"],
+          "default": "PUT",
+          "description": "`PUT`: the body is the file. `POST`: a `multipart/form-data` form (S3 POST policy) of every `fields` entry, then the file last under `file_field`, with a fixed file name. The server sends `method`, `fields` and `file_field` only to a machine that announced `folder_transfer_form` (spec cowork-folder-transfer D-24, D-29)."
+        },
+        "fields": {
+          "type": "object",
+          "maxProperties": 30,
+          "propertyNames": { "pattern": "^[A-Za-z0-9_.-]{1,64}$" },
+          "additionalProperties": { "type": "string", "maxLength": 8192 },
+          "description": "Form fields the link was signed with, sent back unchanged. `POST` only."
+        },
+        "file_field": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,64}$",
+          "description": "Name of the form field that carries the file; required with `POST`, refused with `PUT`."
         }
       }
     },
@@ -245,13 +263,25 @@
     "EdgeJobFileMove": {
       "title": "EdgeJobFileMove",
       "type": "object",
-      "description": "Payload members of a `file_move` job (spec cowork-folder-transfer R-4). The host moves the file only when it holds the sent mark of `transfer_id`; a file of the same name already in `done_dir` leaves both in place and reports `name_taken`.",
+      "description": "Payload members of a `file_move` job (spec cowork-folder-transfer R-4). The host moves the file only when it holds the sent mark of `transfer_id`, or when the server says with `confirmed` that the destination has it (the answer to the sending was lost) and the file is still the one named there; a file of the same name already in `done_dir` leaves both in place and reports `name_taken`.",
       "required": ["grant_id", "transfer_id", "name", "done_dir"],
       "properties": {
         "grant_id": { "type": "string", "minLength": 1, "maxLength": 64 },
         "transfer_id": { "$ref": "#/$defs/EdgeJobTransferId" },
         "name": { "type": "string", "minLength": 1, "maxLength": 255 },
-        "done_dir": { "$ref": "#/$defs/EdgeJobDoneDir" }
+        "done_dir": { "$ref": "#/$defs/EdgeJobDoneDir" },
+        "confirmed": { "$ref": "#/$defs/EdgeJobConfirmedFile" }
+      }
+    },
+    "EdgeJobConfirmedFile": {
+      "title": "EdgeJobConfirmedFile",
+      "type": "object",
+      "description": "The file the destination confirmed, as the approved listing had it. Sent only to a machine that announced `folder_transfer_form`.",
+      "required": ["bytes", "modified_at"],
+      "additionalProperties": false,
+      "properties": {
+        "bytes": { "type": "integer", "minimum": 0 },
+        "modified_at": { "type": "integer", "minimum": 0 }
       }
     },
     "EdgeJobLevel": {

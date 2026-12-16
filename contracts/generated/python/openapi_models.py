@@ -864,7 +864,7 @@ class DeviceClientAnnounce(BaseModel):
     )
     features: Annotated[list[str], Field(max_length=32)]
     """
-    Known today - `folder_transfer`.
+    Known today - `folder_transfer`, `folder_transfer_form`.
     """
 
 

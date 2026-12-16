@@ -9,9 +9,14 @@ destination, name, size, modified time), NOT the run — that is what stops a se
 sending the same file twice.
 
 * ``state`` — ``pending`` → ``sending`` (a link was requested; from here a lost answer can
-  mean "sent") → ``uploaded`` → ``moved``. ``failed`` = known not to have been sent, may be
-  tried again. ``uncertain`` = the machine cannot tell; never re-sent by the platform, a
-  person checks the destination (OQ-4).
+  mean "sent") → ``uploaded`` → (``confirmed``, when the workflow asks the destination to
+  take the file, D-26) → ``moved``. ``failed`` = known not to have been sent, may be
+  tried again. ``uncertain`` = the machine cannot tell; re-sent only when the destination
+  itself answers that it never came (D-27), else a person checks there (OQ-4).
+* ``receipt`` — what the destination named the file when it gave the link (its file id, not
+  a secret): a confirmation after a restart needs it.
+* ``wire_id`` — the name the machine knows the file by once it was sent again (NULL =
+  ``transfer_id``): the machine never sends twice under one name.
 * the presigned link is NEVER stored here.
 * ``name_key`` — the NFC form of ``name``: macOS may hand back the same Vietnamese name
   decomposed, and it is still the same file.
@@ -22,7 +27,7 @@ vocabulary, so an existing database converges there. Idempotent; tenant RLS.
 """
 from __future__ import annotations
 
-from ._status_vocab import check_clause as _chk
+from ._status_vocab import check_clause as _chk, constraint_name
 from ._tenant_rls import tenant_rls_statements
 
 STATEMENTS: tuple[str, ...] = (
@@ -56,6 +61,12 @@ STATEMENTS: tuple[str, ...] = (
     )
     """,
     "CREATE INDEX IF NOT EXISTS idx_file_transfers_run ON file_transfers (run_id, step_id)",
+    "ALTER TABLE file_transfers ADD COLUMN IF NOT EXISTS receipt JSONB",
+    "ALTER TABLE file_transfers ADD COLUMN IF NOT EXISTS wire_id TEXT",
+    # A database made before ``confirmed``: the set only grows, so the re-ADD cannot fail.
+    f"ALTER TABLE file_transfers DROP CONSTRAINT IF EXISTS "
+    f"{constraint_name('file_transfers', 'state')}",
+    f"ALTER TABLE file_transfers ADD {_chk('file_transfers', 'state')}",
     *tenant_rls_statements("file_transfers"),
     # R-9: a presigned link is a secret with no use once its job has ended. A trigger and not
     # a line in each writer, because a job ends in many places (report, run end, deadline,

@@ -3650,6 +3650,13 @@ pub struct EdgeJob {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub user_scope: ::std::option::Option<::std::string::String>,
 }
+#[doc = "The file the destination confirmed, as the approved listing had it. Sent only to a machine that announced `folder_transfer_form`."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeJobConfirmedFile {
+    pub bytes: u64,
+    pub modified_at: u64,
+}
 #[doc = "Null until the gateway picks a machine. Set means the job is pinned to that machine."]
 #[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[serde(transparent)]
@@ -3819,6 +3826,18 @@ impl<'de> ::serde::Deserialize<'de> for EdgeJobDownloadDir {
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct EdgeJobExternalUpload {
+    #[doc = "Form fields the link was signed with, sent back unchanged. `POST` only."]
+    #[serde(
+        default,
+        skip_serializing_if = ":: std :: collections :: HashMap::is_empty"
+    )]
+    pub fields: ::std::collections::HashMap<
+        EdgeJobExternalUploadFieldsKey,
+        EdgeJobExternalUploadFieldsValue,
+    >,
+    #[doc = "Name of the form field that carries the file; required with `POST`, refused with `PUT`."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub file_field: ::std::option::Option<EdgeJobExternalUploadFileField>,
     #[doc = "Headers the link was signed with. The host accepts `content-type`, `content-md5` and names starting `x-amz-` or `x-goog-` only; any other name refuses the job."]
     #[serde(
         default,
@@ -3826,7 +3845,164 @@ pub struct EdgeJobExternalUpload {
     )]
     pub headers:
         ::std::collections::HashMap<::std::string::String, EdgeJobExternalUploadHeadersValue>,
+    #[doc = "`PUT`: the body is the file. `POST`: a `multipart/form-data` form (S3 POST policy) of every `fields` entry, then the file last under `file_field`, with a fixed file name. The server sends `method`, `fields` and `file_field` only to a machine that announced `folder_transfer_form` (spec cowork-folder-transfer D-24, D-29)."]
+    #[serde(default = "defaults::edge_job_external_upload_method")]
+    pub method: EdgeJobExternalUploadMethod,
     pub url: EdgeJobExternalUploadUrl,
+}
+#[doc = "`EdgeJobExternalUploadFieldsKey`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EdgeJobExternalUploadFieldsKey(::std::string::String);
+impl ::std::ops::Deref for EdgeJobExternalUploadFieldsKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EdgeJobExternalUploadFieldsKey> for ::std::string::String {
+    fn from(value: EdgeJobExternalUploadFieldsKey) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EdgeJobExternalUploadFieldsKey {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^[A-Za-z0-9_.-]{1,64}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[A-Za-z0-9_.-]{1,64}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeJobExternalUploadFieldsKey {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeJobExternalUploadFieldsKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EdgeJobExternalUploadFieldsKey {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`EdgeJobExternalUploadFieldsValue`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EdgeJobExternalUploadFieldsValue(::std::string::String);
+impl ::std::ops::Deref for EdgeJobExternalUploadFieldsValue {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EdgeJobExternalUploadFieldsValue> for ::std::string::String {
+    fn from(value: EdgeJobExternalUploadFieldsValue) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EdgeJobExternalUploadFieldsValue {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 8192usize {
+            return Err("longer than 8192 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeJobExternalUploadFieldsValue {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeJobExternalUploadFieldsValue {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EdgeJobExternalUploadFieldsValue {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Name of the form field that carries the file; required with `POST`, refused with `PUT`."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EdgeJobExternalUploadFileField(::std::string::String);
+impl ::std::ops::Deref for EdgeJobExternalUploadFileField {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EdgeJobExternalUploadFileField> for ::std::string::String {
+    fn from(value: EdgeJobExternalUploadFileField) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EdgeJobExternalUploadFileField {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^[A-Za-z0-9_.-]{1,64}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[A-Za-z0-9_.-]{1,64}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeJobExternalUploadFileField {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeJobExternalUploadFileField {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EdgeJobExternalUploadFileField {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
 }
 #[doc = "`EdgeJobExternalUploadHeadersValue`"]
 #[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -3876,6 +4052,62 @@ impl<'de> ::serde::Deserialize<'de> for EdgeJobExternalUploadHeadersValue {
             .map_err(|e: self::error::ConversionError| {
                 <D::Error as ::serde::de::Error>::custom(e.to_string())
             })
+    }
+}
+#[doc = "`PUT`: the body is the file. `POST`: a `multipart/form-data` form (S3 POST policy) of every `fields` entry, then the file last under `file_field`, with a fixed file name. The server sends `method`, `fields` and `file_field` only to a machine that announced `folder_transfer_form` (spec cowork-folder-transfer D-24, D-29)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum EdgeJobExternalUploadMethod {
+    #[serde(rename = "PUT")]
+    Put,
+    #[serde(rename = "POST")]
+    Post,
+}
+impl ::std::fmt::Display for EdgeJobExternalUploadMethod {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Put => f.write_str("PUT"),
+            Self::Post => f.write_str("POST"),
+        }
+    }
+}
+impl ::std::str::FromStr for EdgeJobExternalUploadMethod {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "PUT" => Ok(Self::Put),
+            "POST" => Ok(Self::Post),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeJobExternalUploadMethod {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeJobExternalUploadMethod {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::default::Default for EdgeJobExternalUploadMethod {
+    fn default() -> Self {
+        EdgeJobExternalUploadMethod::Put
     }
 }
 #[doc = "`EdgeJobExternalUploadUrl`"]
@@ -4121,9 +4353,11 @@ impl<'de> ::serde::Deserialize<'de> for EdgeJobFileListingGrantId {
             })
     }
 }
-#[doc = "Payload members of a `file_move` job (spec cowork-folder-transfer R-4). The host moves the file only when it holds the sent mark of `transfer_id`; a file of the same name already in `done_dir` leaves both in place and reports `name_taken`."]
+#[doc = "Payload members of a `file_move` job (spec cowork-folder-transfer R-4). The host moves the file only when it holds the sent mark of `transfer_id`, or when the server says with `confirmed` that the destination has it (the answer to the sending was lost) and the file is still the one named there; a file of the same name already in `done_dir` leaves both in place and reports `name_taken`."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 pub struct EdgeJobFileMove {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub confirmed: ::std::option::Option<EdgeJobConfirmedFile>,
     pub done_dir: EdgeJobDoneDir,
     pub grant_id: EdgeJobFileMoveGrantId,
     pub name: EdgeJobFileMoveName,
@@ -4235,7 +4469,7 @@ impl<'de> ::serde::Deserialize<'de> for EdgeJobFileMoveName {
             })
     }
 }
-#[doc = "Payload members of a `file_upload` job (spec cowork-folder-transfer R-3). `external_upload.url` is a capability: the server removes it from the stored payload once the job is terminal and neither side ever logs it. The host refuses a link that is not https, whose host is not in `upload_hosts`, or that answers with a redirect. It writes a local sent mark as soon as the destination answers 2xx, so a repeated job for the same `transfer_id` reports success without sending twice."]
+#[doc = "Payload members of a `file_upload` job (spec cowork-folder-transfer R-3). `external_upload.url` is a capability: the server removes it from the stored payload once the job is terminal and neither side ever logs it. The host refuses a link that is not https, that no `upload_hosts` entry covers, or that answers with a redirect. It writes a local sent mark as soon as the destination answers 2xx, so a repeated job for the same `transfer_id` reports success without sending twice."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 pub struct EdgeJobFileUpload {
     #[doc = "Size in the approved listing. A file whose size or modified time changed since is refused with `file_changed`."]
@@ -5889,7 +6123,7 @@ pub struct PolicyPackAllowlist {
     #[doc = "Exact web origins the machine's owner granted for READ jobs only (device_site_grants, spec cowork-sheet-row-enrich H9). For a job whose web effect is not `read` only `origins` counts. Same form as `origins`; never repeats an entry of `origins`; absent means none (the server omits it when empty, so a pack without site grants is unchanged)."]
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub read_origins: ::std::vec::Vec<PolicyPackAllowlistReadOriginsItem>,
-    #[doc = "Exact hosts (`host` or `host:port`, https only) a `file_upload` job may send a file to without asking per file (spec cowork-folder-transfer D-5, ADR-0113). Declared by the tenant's administrator. Absent means none: every upload is denied with `upload_host_miss`. The server sends it only to a machine whose host announced the `folder_transfer` feature, because an older host refuses a pack with an unknown member."]
+    #[doc = "Where a `file_upload` job may send a file without asking per file (spec cowork-folder-transfer D-5, D-25, ADR-0113): an exact host (`host` or `host:port`, https only), or a host and the first segments of the path (`host/bucket`) when several parties share it. Segments are compared whole; an entry with a path never covers a link whose path has an empty segment (one `/` at the end is fine), a dot segment, a `%`, a backslash or a character outside ASCII. Declared by the tenant's administrator. Absent means none: every upload is denied with `upload_host_miss`. The server sends it only to a machine whose host announced the `folder_transfer` feature, because an older host refuses a pack with an unknown member; an entry with a path only to one that announced `folder_transfer_form`."]
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub upload_hosts: ::std::vec::Vec<PolicyPackAllowlistUploadHostsItem>,
 }
@@ -6067,10 +6301,13 @@ impl ::std::str::FromStr for PolicyPackAllowlistUploadHostsItem {
     fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
         static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
             ::std::sync::LazyLock::new(|| {
-                ::regress::Regex::new("^[a-z0-9.-]+(:[0-9]{1,5})?$").unwrap()
+                ::regress::Regex::new(
+                    "^[a-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*$",
+                )
+                .unwrap()
             });
         if PATTERN.find(value).is_none() {
-            return Err("doesn't match pattern \"^[a-z0-9.-]+(:[0-9]{1,5})?$\"".into());
+            return Err ("doesn't match pattern \"^[a-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*$\"" . into ()) ;
         }
         Ok(Self(value.to_string()))
     }
@@ -27038,6 +27275,9 @@ pub mod defaults {
         <T as ::std::convert::TryFrom<::std::num::NonZeroU64>>::Error: ::std::fmt::Debug,
     {
         T::try_from(::std::num::NonZeroU64::try_from(V).unwrap()).unwrap()
+    }
+    pub(super) fn edge_job_external_upload_method() -> super::EdgeJobExternalUploadMethod {
+        super::EdgeJobExternalUploadMethod::Put
     }
     pub(super) fn vendor_profile_oauth_scope_separator() -> super::VendorProfileOauthScopeSeparator
     {
