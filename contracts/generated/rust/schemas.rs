@@ -22414,12 +22414,18 @@ pub struct WorkerPackDeploymentTenant {
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct WorkerPackForEach {
+    #[doc = "Identity used for an item whose `actor_from` field is blank (a named person who cannot act never falls back); needs `actor_from` (spec ams-w1-auto-access-monitor)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub actor_fallback: ::std::option::Option<WorkerPackForEachActorFallback>,
     #[doc = "One `${<as>.<field>}` ref read on each item to the acting person's sub, stamped per child as `_item_actor_sub` for an `item_actor_pat` MCP call (e.g. the ticket's Monitor via `${item.monitor_name}`; spec ams-w1-03-monitor-pat-auto)."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub actor_from: ::std::option::Option<WorkerPackForEachActorFrom>,
     #[doc = "Name the current item is bound to (`${item.key}`)."]
     #[serde(rename = "as", default = "defaults::worker_pack_for_each_as")]
     pub as_: WorkerPackForEachAs,
+    #[doc = "One call per group of at most this many items: the item is then the list of the group, `gather` merges the calls, `max_items` bounds the calls; not with `actor_from` (services/runtime/for_each_batch.py)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub batch: ::std::option::Option<::std::num::NonZeroU64>,
     #[doc = "Fan-in: `{name: path}` — one flat, distinct list per name walked on every succeeded item's result (`*` projects a list), e.g. `{\"groups\": \"actors.*.group\"}`; a name may not be a result key (items, count, succeeded, failed, skipped, report)."]
     #[serde(
         default,
@@ -22434,6 +22440,53 @@ pub struct WorkerPackForEach {
     pub on_item_error: WorkerPackForEachOnItemError,
     #[doc = "One `${ref}` that resolves to a list (e.g. `${s01_search.issues}`)."]
     pub over: WorkerPackForEachOver,
+}
+#[doc = "Identity used for an item whose `actor_from` field is blank (a named person who cannot act never falls back); needs `actor_from` (spec ams-w1-auto-access-monitor)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum WorkerPackForEachActorFallback {
+    #[serde(rename = "approver")]
+    Approver,
+}
+impl ::std::fmt::Display for WorkerPackForEachActorFallback {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Approver => f.write_str("approver"),
+        }
+    }
+}
+impl ::std::str::FromStr for WorkerPackForEachActorFallback {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "approver" => Ok(Self::Approver),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackForEachActorFallback {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackForEachActorFallback {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 #[doc = "One `${<as>.<field>}` ref read on each item to the acting person's sub, stamped per child as `_item_actor_sub` for an `item_actor_pat` MCP call (e.g. the ticket's Monitor via `${item.monitor_name}`; spec ams-w1-03-monitor-pat-auto)."]
 #[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

@@ -3164,6 +3164,14 @@ GatherAdditionalProperty = TypeAliasType(
 )
 
 
+class ActorFallback(StrEnum):
+    """
+    Identity used for an item whose `actor_from` field is blank (a named person who cannot act never falls back); needs `actor_from` (spec ams-w1-auto-access-monitor).
+    """
+
+    approver = 'approver'
+
+
 class WorkerPackForEach(BaseModel):
     """
     Run the step once per item of a list (services/runtime/step_for_each.py): children `<id>[i]`, results collected as `{items, count, succeeded, failed, skipped, report}`; more than max_items ⇒ fail loud; empty list (or a list read from a SKIPPED step) ⇒ count 0; `gather` adds flat lists to the result.
@@ -3195,6 +3203,14 @@ class WorkerPackForEach(BaseModel):
     actor_from: Annotated[str | None, Field(pattern='^\\$\\{[^}]+\\}$')] = None
     """
     One `${<as>.<field>}` ref read on each item to the acting person's sub, stamped per child as `_item_actor_sub` for an `item_actor_pat` MCP call (e.g. the ticket's Monitor via `${item.monitor_name}`; spec ams-w1-03-monitor-pat-auto).
+    """
+    actor_fallback: ActorFallback | None = None
+    """
+    Identity used for an item whose `actor_from` field is blank (a named person who cannot act never falls back); needs `actor_from` (spec ams-w1-auto-access-monitor).
+    """
+    batch: Annotated[int | None, Field(ge=1, le=1000)] = None
+    """
+    One call per group of at most this many items: the item is then the list of the group, `gather` merges the calls, `max_items` bounds the calls; not with `actor_from` (services/runtime/for_each_batch.py).
     """
 
 
