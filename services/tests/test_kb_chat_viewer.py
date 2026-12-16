@@ -41,6 +41,8 @@ def store(monkeypatch):
         monkeypatch.setattr(module, "_get_store", lambda: double)
     monkeypatch.setattr(membership, "may_decide", lambda s, p, *, run_id="", worker_id=None, assigned_sub=None:
                         membership.Decision(True, "legacy_no_approvers"))
+    # C-3: the card is also gated by the list rule (``visible_to``); the worker has no approvers
+    monkeypatch.setattr(membership, "decidable_run_ids", lambda target, p, run_ids: set(run_ids))
     # the per-tenant flag reads the app's DB; its default is what these tests are about
     monkeypatch.setattr(config_flags, "rbac_parameterized_enabled", lambda tenant_id=None: False)
     monkeypatch.setattr(routes_runs_views, "_workflow_owner_of_unattended_run", lambda run: "")

@@ -13,9 +13,12 @@ different, narrower rule:
 
 A failed-run row (``auto_run_failures``) follows the same domain rule on its own
 ``domain`` column, plus "the ticket's Monitor": the row's ``monitor_email`` equals the
-viewer's email (case-insensitive). A person's domains and ranks come from
-``authz_evaluator.principal_pairs`` — the one authz scope (never a second role→domain
-table). Unknown domain ⇒ only admin and the decider / Monitor see the row (fail-closed).
+viewer's email (case-insensitive). A row that has NO ``monitor_email`` is also seen by every
+member of its domain (any rank in ``principal_pairs``, ``approvals.view_domain`` not needed;
+approval-ux-wave-3 C-2); re-run / mark-handled (``can_act``) is NOT widened by that. A person's
+domains and ranks come from ``authz_evaluator.principal_pairs`` — the one authz scope (never a
+second role→domain table). Unknown domain ⇒ only admin and the decider / Monitor see the row
+(fail-closed); a service principal is never opened by domain.
 
 Pure functions plus ONE batched read (:func:`domains_of_runs`); no route knows a role name.
 Generic for every workflow: it knows no use case (rules G0 / P1.2).
@@ -71,6 +74,15 @@ def _domains(p: Any, ranks: frozenset[str]) -> frozenset[str]:
 def view_domains(p: Any) -> frozenset[str]:
     """Domains whose decided approvals + failed-run rows ``p`` may read (lead / auditor)."""
     return _domains(p, _VIEW_RANKS)
+
+
+def member_domains(p: Any) -> frozenset[str]:
+    """Domains ``p`` belongs to at ANY rank (``authz_evaluator.principal_pairs``) — no
+    ``approvals.view_domain`` needed; none for a service principal. Used only for the failed-run
+    rows nobody monitors (C-2)."""
+    if getattr(p, "is_service", False):
+        return frozenset()
+    return frozenset(d for d in (_norm(dom) for dom, _rank in _pairs(p)) if d)
 
 
 def lead_domains(p: Any) -> frozenset[str]:
@@ -159,10 +171,9 @@ def _is_monitor(p: Any, row: Mapping[str, Any]) -> bool:
     return bool(email) and email == monitor
 
 
-def failed_run_visible(p: Any, row: Mapping[str, Any],
-                       *, domains: frozenset[str] | None = None) -> bool:
-    """May ``p`` see this ``auto_run_failures`` row? Admin; lead / auditor of its domain;
-    or the ticket's Monitor. ``domains`` = :func:`view_domains` when computed for a batch."""
+def _seen_before_c2(p: Any, row: Mapping[str, Any], domains: frozenset[str] | None) -> bool:
+    """The rule BEFORE approval-ux-wave-3 C-2: admin; lead / auditor of the row's domain; or the
+    ticket's Monitor. ``can_act`` keeps asking exactly this."""
     if is_admin(p):
         return True
     dom = _norm(row.get("domain"))
@@ -171,15 +182,32 @@ def failed_run_visible(p: Any, row: Mapping[str, Any],
     return _is_monitor(p, row)
 
 
-def can_act(p: Any, row: Mapping[str, Any], *, domains: frozenset[str] | None = None) -> bool:
-    """May ``p`` re-run / mark handled this failed-run row (OQ-6)? They must see it and be
-    admin or hold ``approvals.failed_runs.act``."""
-    return failed_run_visible(p, row, domains=domains) and (
+def failed_run_visible(p: Any, row: Mapping[str, Any], *, domains: frozenset[str] | None = None,
+                       members: frozenset[str] | None = None) -> bool:
+    """May ``p`` see this ``auto_run_failures`` row? Admin; lead / auditor of its domain; the
+    ticket's Monitor; and, ONLY while the row has NO ``monitor_email`` (nobody to hand it to),
+    anyone who belongs to its domain at any rank (:func:`member_domains`) — C-2. A row without
+    a domain opens to nobody new. ``domains`` = :func:`view_domains` and ``members`` =
+    :func:`member_domains` when computed once for a batch."""
+    if _seen_before_c2(p, row, domains):
+        return True
+    dom = _norm(row.get("domain"))
+    if not dom or _norm(row.get("monitor_email")):
+        return False
+    return dom in (member_domains(p) if members is None else members)
+
+
+def can_act(p: Any, row: Mapping[str, Any], *, domains: frozenset[str] | None = None,
+            members: frozenset[str] | None = None) -> bool:
+    """May ``p`` re-run / mark handled this failed-run row (OQ-6)? They must see it AS BEFORE
+    C-2 (the domain-member view is read-only: ``members`` is accepted and ignored so a batch
+    caller passes one set to both) and be admin or hold ``approvals.failed_runs.act``."""
+    return _seen_before_c2(p, row, domains) and (
         is_admin(p) or _allowed(p, FAILED_RUNS_ACT_PERMISSION))
 
 
 __all__ = [
     "FAILED_RUNS_ACT_PERMISSION", "VIEW_DOMAIN_PERMISSION", "can_act", "can_release",
-    "domains_of_runs", "failed_run_visible", "lead_domains", "scope_decided", "scope_rows",
-    "view_domains",
+    "domains_of_runs", "failed_run_visible", "lead_domains", "member_domains", "scope_decided",
+    "scope_rows", "view_domains",
 ]

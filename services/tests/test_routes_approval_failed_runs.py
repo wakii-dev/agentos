@@ -162,6 +162,33 @@ def test_a_monitor_of_another_ticket_sees_nothing(client, store, monkeypatch, tm
     assert len(_ids(client.get("/approvals/failed-runs", headers=_h("fr.admin")))) == 1
 
 
+def test_a_row_nobody_monitors_is_seen_by_its_domain_but_only_read(
+        client, store, monkeypatch, tmp_path, engine):
+    """approval-ux-wave-3 C-2: no ``monitor_email`` ⇒ every member of the domain sees it (here an
+    ``ams.operator``, who does not hold ``approvals.view_domain``); can_act is NOT widened."""
+    _, row = _failed_ticket(store, monkeypatch, tmp_path, monitor=None)
+    for user in ("fr.admin", "fr.lead", "fr.auditor", "fr.monitor"):
+        assert _ids(client.get("/approvals/failed-runs", headers=_h(user))) == [row["id"]], user
+    [item] = client.get("/approvals/failed-runs", headers=_h("fr.monitor")).json()
+    assert item["can_act"] is False
+    assert _ids(client.get("/approvals/failed-runs", headers=_h("fr.stranger"))) == []  # finance
+    assert _ids(client.get("/approvals/failed-runs", headers=_h("fr.lead.other"))) == []  # tenant
+    assert client.get(f"/approvals/failed-runs/{row['id']}", headers=_h("fr.monitor")
+                      ).status_code == 200
+    assert client.get(f"/approvals/failed-runs/{row['id']}", headers=_h("fr.stranger")
+                      ).status_code == 404
+    for path, body in (("rerun", None), ("resolve", {"note": "đã xử lý"})):
+        r = client.post(f"/approvals/failed-runs/{row['id']}/{path}", json=body,
+                        headers=_h("fr.monitor"))
+        assert r.status_code == 403, (path, r.text)
+    assert _rows(store)[0]["status"] == "open" and engine.started == []
+
+
+def test_a_row_with_a_monitor_is_not_opened_to_the_domain(client, store, monkeypatch, tmp_path):
+    _failed_ticket(store, monkeypatch, tmp_path, monitor="someone.else@example.test")
+    assert _ids(client.get("/approvals/failed-runs", headers=_h("fr.monitor"))) == []
+
+
 def test_a_link_is_absent_when_the_ticket_page_is_not_configured(client, store, monkeypatch,
                                                                   tmp_path):
     _failed_ticket(store, monkeypatch, tmp_path)

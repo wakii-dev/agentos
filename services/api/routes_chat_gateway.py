@@ -287,13 +287,13 @@ async def _confirm_stream(prepared: Mapping[str, Any]) -> AsyncIterator[str]:
     run_id = str(prepared["run_id"])
     workflow_id = str(prepared["workflow_id"])
     store = prepared["store"]
-    tenant_id = str(prepared["tenant_id"])
+    viewer = prepared.get("principal")  # C-3: the card is read as the person who is chatting
     try:
         async for card in relay_run_status(
                 run_id=run_id, workflow_id=workflow_id,
                 steps_total=int(prepared.get("steps_total") or 0),
                 read_run=lambda: store.get_run(run_id), read_steps=lambda: store.list_steps(run_id),
-                read_approval=lambda: _pending_approval(store, run_id, tenant_id),
+                read_approval=lambda: _pending_approval(store, run_id, viewer),
                 read_recheck=lambda run: recheck_of_run(store, run)):
             yield out.card(card)
         reply = await asyncio.to_thread(tool_reply_now, prepared)  # R-7: the tool's answer
@@ -310,13 +310,12 @@ async def _confirm_stream(prepared: Mapping[str, Any]) -> AsyncIterator[str]:
         yield frame
 
 
-def _pending_approval(store: Any, run_id: str, tenant_id: str) -> dict | None:
-    """The run's pending approval row, if any (``routes_approvals`` reads the
-    same store method, so the card and the inbox cannot disagree)."""
-    for row in store.list_approvals(status="pending", tenant_id=tenant_id) or ():
-        if str(row.get("run_id")) == run_id:
-            return dict(row)
-    return None
+def _pending_approval(store: Any, run_id: str, principal: Any) -> dict | None:
+    """The run's pending approval row ``principal`` sees on /approvals, else ``None``
+    (C-3: the card goes through the list's own rule, ``_approval_visibility``)."""
+    from ._approval_visibility import visible_run_approval
+
+    return visible_run_approval(store, principal, run_id)
 
 
 def _safe_error(exc: Exception) -> str:
@@ -365,7 +364,7 @@ async def chat(
                            "Thiếu khoá chống trùng (Idempotency-Key).",
                            reason="idempotency_key_required")
         prepared = dict(await asyncio.to_thread(
-            _prepare_confirm, p, tenant_id, message, key))
+            _prepare_confirm, p, tenant_id, message, key), principal=p)
         if prepared.get("replayed_run_id"):
             from .routes_runs import _get_store as _runs_store
             prepared.update(run_id=prepared["replayed_run_id"],

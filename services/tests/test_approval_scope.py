@@ -299,7 +299,8 @@ def _failure(domain="ams", monitor_email=None) -> dict:
     (AUDITOR, _failure(), True),
     (LEAD, _failure(domain="finance"), False),
     (LEAD, _failure(domain=""), False),
-    (OPERATOR, _failure(), False),
+    (OPERATOR, _failure(), True),     # approval-ux-wave-3 C-2: no Monitor ⇒ the whole domain sees
+    (OPERATOR, _failure(monitor_email="x@frt.vn"), False),  # …but a row with a Monitor stays his
     (NOBODY, _failure(), False),
     (_p("m", "finance.approver", email="Monitor@Frt.vn"), _failure(monitor_email="monitor@frt.vn"), True),
     (_p("m", "finance.approver", email=" monitor@frt.vn "), _failure(monitor_email="MONITOR@FRT.VN"), True),

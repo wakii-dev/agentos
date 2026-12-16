@@ -170,7 +170,7 @@ async def _start_sheet_plan(principal: Principal, tenant_id: str,
     out = {"run_id": run_id, "workflow_id": workflow_id, "store": store,
            "tenant_id": tenant_id, "definition": context["definition"],
            "steps_total": context["steps_total"]}
-    return {**out, "stream": sheet_run_stream({**dict(prepared), **out})}
+    return {**out, "stream": sheet_run_stream({**dict(prepared), **out, "principal": principal})}
 
 
 async def chip_turn_stream(principal: Principal, tenant_id: str, body: Any,
@@ -221,7 +221,7 @@ async def chip_turn_stream(principal: Principal, tenant_id: str, body: Any,
     steps = definition.get("steps")
     return sheet_run_stream({"run_id": run_id, "workflow_id": workflow_id,
                              "store": _get_store(), "tenant_id": tenant_id,
-                             "definition": definition,
+                             "principal": principal, "definition": definition,
                              "steps_total": len(steps) if isinstance(steps, list) else 0})
 
 
@@ -272,14 +272,14 @@ async def sheet_run_stream(prepared: Mapping[str, Any]) -> Any:
     out = UiMessageStream("msg_" + secrets.token_hex(6))
     yield out.start()
     run_id, store = str(prepared["run_id"]), prepared["store"]
-    tenant_id = str(prepared["tenant_id"])
+    viewer = prepared.get("principal")  # C-3: the card is read as the person who is chatting
     try:
         async for card in relay_run_status(
                 run_id=run_id, workflow_id=str(prepared["workflow_id"]),
                 steps_total=int(prepared.get("steps_total") or 0),
                 read_run=lambda: store.get_run(run_id),
                 read_steps=lambda: store.list_steps(run_id),
-                read_approval=lambda: _pending_approval(store, run_id, tenant_id),
+                read_approval=lambda: _pending_approval(store, run_id, viewer),
                 read_recheck=lambda run: recheck_of_run(store, run)):
             yield out.card(card)
         run = await asyncio.to_thread(store.get_run, run_id) or {}
