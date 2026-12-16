@@ -213,23 +213,36 @@ def test_no_url_falls_back_to_legacy_and_counts_the_output_fallback(monkeypatch)
     assert output_count("kb_chat", "no_url") == before + 1
 
 
-def test_bad_response_gives_the_surface_error_verdict(monkeypatch):
-    from services.runtime.ai.guard import engine, guard_plane_input
+def test_bad_response_falls_back_to_the_legacy_output_guard(monkeypatch):
+    from services.runtime.ai.guard import guard_plane_input
 
     rec = install(monkeypatch, error=GuardPlaneError("bad_response"), mode="off")
+    set_settings(monkeypatch, guard_plane_output_mode="enforce")
+    before = output_count("kb_chat", "bad_response")
+    guard_plane_input.check_output(
+        QUESTION, ANSWER, conn=CONN, surface="kb_chat", tenant_id="t-1", turn_id="u-1"
+    )
+    assert [c[0] for c in rec.legacy] == ["output"]
+    assert output_count("kb_chat", "bad_response") == before + 1
+
+
+def test_a_refused_request_gives_the_surface_error_verdict(monkeypatch):
+    from services.runtime.ai.guard import engine, guard_plane_input
+
+    rec = install(monkeypatch, error=GuardPlaneError("invalid_request"), mode="off")
     set_settings(monkeypatch, guard_plane_output_mode="enforce")
     monkeypatch.setattr(
         engine,
         "get_guard_policy",
         lambda conn, tenant_id, surface: {"version": 7, "fail_closed": True},
     )
-    before = errors_count("bad_response")
+    before = errors_count("invalid_request")
     v = guard_plane_input.check_output(
         QUESTION, ANSWER, conn=CONN, surface="kb_chat", tenant_id="t-1", turn_id="u-1"
     )
     assert (v.action, v.source) == ("block", "error")
     assert rec.legacy == []
-    assert errors_count("bad_response") == before + 1
+    assert errors_count("invalid_request") == before + 1
 
 
 def test_external_publish_output_still_follows_the_input_mode(monkeypatch):

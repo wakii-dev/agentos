@@ -1,6 +1,6 @@
 # ADR-0114 — Guardian as the verdict engine behind the guard layer: an external service over its own HTTP client, with the legacy guard as fallback
 
-**Status:** Proposed — chờ B ký (rules G4.1.7 / P1.6: a deviation from a canonical path needs an ADR before code). No Guardian code merges into `ci` before B signs.
+**Status:** Accepted — signed by B 2026-12-16: deviations D1–D5, and the default proposals of spec OQ-1…OQ-6. B also accepts OQ-8 (unredacted text and the bearer token over plain HTTP between the two prod clusters). Every switch stays `off`; turning one to `enforce` needs its own sign-off (OQ-5).
 **Date:** 2026-12-14
 **Decider:** B (Builder). Proposed by the Guardian owner; the guard Maintainer reads it before B signs.
 **BMAD Delegation Level:** not set — see spec OQ-9.
@@ -31,7 +31,7 @@ Putting Guardian behind the guard layer departs from AgentOS conventions in five
 2. **An external service may decide.** For a surface whose switch is `enforce`, the verdict MAY come from Guardian's `POST /v1/check`. The call is made by a vendored copy of Guardian's Python client, over its own `httpx` client, with a bearer token.
 3. **The Check API is advisory.** AgentOS enforces the verdict. `require_approval` or an unknown action MUST become `block`. Guardian gives a content verdict only: the outbound guard, approval lookup and lineage stay in AgentOS.
 4. **Guardian is stateless and session-unaware.** `tainted` goes in as AgentOS holds it and comes back ORed with the check's result. AgentOS keeps it.
-5. **The legacy guard is the fallback and MUST NOT be modified.** On an engine fault the request cannot cause (no URL, transport, timeout, a 5xx, a refused token, a client exception), the legacy guard decides, and the fallback is counted (`agentos_guard_plane_input_fallback_total`, `agentos_guard_plane_output_fallback_total`, `agentos_guard_plane_catalog_fallback_total`). A refusal the request provoked (413, 400, `bad_response`) MUST NOT fall back: it takes the surface's error verdict.
+5. **The legacy guard is the fallback and MUST NOT be modified.** On an engine fault the request cannot cause (no URL, transport, timeout, a 5xx, a refused token, a client exception, or an answer that is not Guardian's: `bad_response`, or a 400 without a Guardian error code, which is what a gateway error page gives), the legacy guard decides, and the fallback is counted (`agentos_guard_plane_input_fallback_total`, `agentos_guard_plane_output_fallback_total`, `agentos_guard_plane_catalog_fallback_total`). A refusal the request provoked (413, or Guardian's own `invalid_request` / `text_too_large` / `too_many_segments` / `body_too_large`) MUST NOT fall back: it takes the surface's error verdict.
 6. **Fail modes equal the legacy `fail_closed`.** For the seven surfaces of the legacy guard, the error verdict is read from the legacy policy (`guard/policy_store.py`; default `fail_closed = true`, so `block` with `source="error"`). An engine fault MUST NOT leave a surface more open than it is today. The routing code MUST NOT raise to its caller.
 7. **Untrusted data is flagged, isolated and tainted.** A block is for high confidence or for a write. On the two write paths that have no legacy guard, no verdict means no write: a memory write is refused, and a tool stays enabled only if it was enabled with a pin before the refresh.
 8. **Every switch defaults to `off`.** With the URL empty, no client is built and nothing is sent. With a URL set, `off` does not mean no traffic: `kb_chat` is shadowed (every non-allow verdict and the sampled share of allows, text unredacted) even with every mode `off`. Rollback is the switch back to `off` and a restart of api and worker, plus an empty URL to stop all traffic; no code is reverted.
@@ -65,7 +65,7 @@ Anything beyond these five (another outbound host, a surface calling Guardian ou
 - A fallback re-opens #2673 for that request, because the legacy guard decides it.
 - A cross-cluster call sits on the chat turn in `enforce`, and on each hooked data path in `monitor` and `enforce`.
 - AgentOS's own cost and audit trail (`ai_invocations`) has no row for the judge call.
-- The catalog call is a synchronous HTTP call inside an async admin route that holds row locks; a hung engine can stall that route.
+- The catalog call runs off the event loop but inside the refresh's transaction, so a hung engine keeps that refresh's row locks for its whole timeout.
 - The alerts on the three fallback counters are rendered by Guardian's chart, in a cluster that does not scrape AgentOS.
 - Memory `enforce` with no URL blocks every memory write.
 
@@ -107,11 +107,11 @@ Nothing here starts before B signs. The MR split is in the replay plan, not in t
 
 ### Documentation
 - `docs/specs/guardian-guard-engine.html` — the spec; §Tasks and §Reviewer Log move with the code.
-- `.kiro/steering/rules.md` P5.5 — name Guardian as the second engine and this ADR, in the MR that first routes a verdict.
+- `.kiro/steering/rules.md` P5.5 — name Guardian as the second engine and this ADR (done in #3291).
 
 ## Open for B
 
-The spec lists twenty open questions and decides none. The five that gate the first merge: who holds AgentOS's Guardian token and the policy-signing key (OQ-1, OQ-2); a shared Guardian deployment or AgentOS's own (OQ-3); egress from the AgentOS EKS clusters to `uat-guardian.frt.vn` and the prod gateway (port 80) (OQ-4; DevOps called `/healthz` from an api pod, the worker is not checked); the evidence bar for shadow to enforce per surface (OQ-5); who merges into `ci` (OQ-6).
+OQ-1…OQ-6, OQ-8 and OQ-13 are decided (2026-12-16, spec §Open Questions). The others stay open and gate turning a switch on, not merging code that is `off`.
 
 ## References
 

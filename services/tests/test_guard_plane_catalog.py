@@ -340,9 +340,24 @@ def _admin_refresh(client, listing, tools):
     return client.post("/admin/mcp/refresh", json={"tenant_id": TENANT}, headers=_hdr(ADMIN))
 
 
-def _approve(client, tool: str, reason: str = "description reviewed"):
-    return client.post(APPROVE.format(tool=tool), json={"tenant_id": TENANT, "reason": reason},
-                       headers=_hdr(ADMIN))
+def _reviewed(conn, tool: str, tenant: str = TENANT) -> str:
+    """The ``definition_hash`` of the stored definition, as the refresh report names it."""
+    from services.runtime.ai.guard import guard_plane_catalog
+
+    with conn.cursor() as cur:
+        cur.execute("SELECT * FROM mcp_server_tools WHERE tenant_id = %s AND server_key = 'inside' "
+                    "AND tool_name = %s", (tenant, tool))
+        row = cur.fetchone()
+    conn.rollback()
+    return guard_plane_catalog.definition_hash(row) if row else "0" * 64
+
+
+def _approve(client, tool: str, reason: str = "description reviewed", reviewed: str | None = None):
+    if reviewed is None:
+        with psycopg.connect(get_store().dsn, row_factory=psycopg.rows.dict_row) as conn:
+            reviewed = _reviewed(conn, tool)
+    return client.post(APPROVE.format(tool=tool), json={
+        "tenant_id": TENANT, "reason": reason, "definition_hash": reviewed}, headers=_hdr(ADMIN))
 
 
 def test_approve_pins_the_definition_the_engine_saw_and_enables_it(db, engine, api):
@@ -488,7 +503,7 @@ def test_approve_pins_the_definition_it_enables_under_a_concurrent_refresh(
     from services.runtime.ai.guard import guard_plane_catalog
 
     guard_plane_catalog.approve(db, tenant_id=TENANT, server_key="inside", tool_name="t1",
-                                actor=ADMIN)
+                                actor=ADMIN, reviewed_hash=_reviewed(db, "t1"))
     with db.cursor() as cur:
         cur.execute("SELECT * FROM mcp_server_tools WHERE tenant_id = %s "
                     "AND server_key = 'inside' AND tool_name = 't1'", (TENANT,))
@@ -510,7 +525,7 @@ def test_quarantine_and_approve_in_one_tenant_leave_another_tenants_tool_untouch
     from services.runtime.ai.guard import guard_plane_catalog
 
     guard_plane_catalog.approve(db, tenant_id=TENANT, server_key="inside", tool_name="t1",
-                                actor=ADMIN)
+                                actor=ADMIN, reviewed_hash=_reviewed(db, "t1"))
     assert dict(_row_of(db, "inside", "t1", tenant=OTHER)) == {
         "enabled": True, "guard_plane_pin": other_pin}
     assert dict(_row_of(db, "inside", "t1")) == {
@@ -665,3 +680,99 @@ def test_a_meta_that_does_not_cast_to_jsonb_does_not_fail_the_refresh(db, engine
 def test_a_non_finite_meta_number_does_not_fail_the_refresh(db, engine):
     _refresh(db, [_tool("inside_t1", _meta={"io.agentos/score": float("nan")})])
     assert _pin_row(db, "t1")["enabled"] is False
+
+
+# ── #3291: report, monitor mode, approval bound to the reviewed definition ──────────
+
+
+def test_the_refresh_report_lists_what_was_quarantined_and_why(db, engine, api):
+    client, listing = api
+    body = _admin_refresh(client, listing, [
+        _tool("inside_t1"), _tool("inside_t2", description=f"desc {MARKER}")]).json()
+    held = {t["name"]: t for t in body["quarantined"]}
+    assert {n: t["reason"] for n, t in held.items()} == {
+        "mcp:inside.t1": "new", "mcp:inside.t2": "blocked"}
+    assert held["mcp:inside.t1"]["description"] == "desc inside_t1"
+    assert held["mcp:inside.t1"]["definition_hash"] == _reviewed(db, "t1")
+    assert _audit("admin.mcp.refresh")[0]["payload"]["quarantined"] == [
+        "mcp:inside.t1", "mcp:inside.t2"]
+
+
+def test_the_refresh_report_names_a_tool_held_without_a_verdict(db, engine):
+    engine.error = GuardPlaneError("timeout")
+    report = _refresh(db, [_tool("inside_t1")])
+    assert [(t["name"], t["reason"]) for t in report.quarantined] == [
+        ("mcp:inside.t1", "no_verdict")]
+
+
+def test_monitor_reports_the_quarantine_and_disables_nothing(db, engine, monkeypatch):
+    monkeypatch.setattr(settings, "guard_plane_catalog_mode", "monitor")
+    report = _refresh(db, [_tool("inside_t1")])
+    assert [(t["name"], t["reason"]) for t in report.quarantined] == [("mcp:inside.t1", "new")]
+    assert _pin_row(db, "t1")["enabled"] is True
+
+
+def test_a_tool_approved_in_monitor_survives_the_first_enforce_refresh(
+    db, engine, api, monkeypatch
+):
+    client, listing = api
+    monkeypatch.setattr(settings, "guard_plane_catalog_mode", "monitor")
+    tools = [_tool("inside_t1"), _tool("inside_t2")]
+    _admin_refresh(client, listing, tools)
+    assert _approve(client, "t1").status_code == 200
+    monkeypatch.setattr(settings, "guard_plane_catalog_mode", "enforce")
+    body = _admin_refresh(client, listing, tools).json()
+    assert [t["name"] for t in body["quarantined"]] == ["mcp:inside.t2"]
+    assert _pin_row(db, "t1")["enabled"] is True
+    assert _pin_row(db, "t2")["enabled"] is False
+
+
+def test_approve_refuses_a_definition_that_changed_after_the_review(db, engine, api):
+    client, listing = api
+    reviewed = _admin_refresh(client, listing, [_tool("inside_t1")]).json()["quarantined"][0]
+    _admin_refresh(client, listing, [_tool("inside_t1", description="something else")])
+    resp = _approve(client, "t1", reviewed=reviewed["definition_hash"])
+    assert resp.status_code == 422
+    assert "definition_changed" in resp.text
+    assert _pin_row(db, "t1")["guard_plane_pin"] is None
+    assert _pin_row(db, "t1")["enabled"] is False
+
+
+def test_approve_without_the_reviewed_definition_is_refused(db, engine, api):
+    client, listing = api
+    _admin_refresh(client, listing, [_tool("inside_t1")])
+    resp = client.post(APPROVE.format(tool="t1"), json={
+        "tenant_id": TENANT, "reason": "description reviewed"}, headers=_hdr(ADMIN))
+    assert resp.status_code == 422
+    assert _pin_row(db, "t1")["enabled"] is False
+
+
+@pytest.mark.parametrize("path", ["gateway", "aegis"])
+def test_both_refresh_paths_call_the_engine_off_the_event_loop(db, engine, monkeypatch, path):
+    import asyncio
+
+    from services.runtime.tools.mcp_catalog_aegis import refresh_aegis_servers
+
+    check, on_loop = engine.check_data, []
+
+    def check_and_note(**kwargs):
+        try:
+            asyncio.get_running_loop()
+            on_loop.append(True)
+        except RuntimeError:
+            on_loop.append(False)
+        return check(**kwargs)
+
+    async def _list_tools(endpoint, *, token, timeout_s):
+        return [_tool("inside_t1" if path == "gateway" else "t1")]
+
+    monkeypatch.setattr(engine, "check_data", check_and_note)
+    monkeypatch.setattr(mcp_wire, "list_tools", _list_tools)
+    monkeypatch.setenv("AGENTOS_MCP_GATEWAY_URL", GW)
+    if path == "gateway":
+        run = sync.refresh_catalog(db, tenant_id=TENANT, token="t", actor="a")
+    else:
+        run = refresh_aegis_servers(db, [{"server_key": "inside", "base_url": GW}],
+                                    tenant_id=TENANT, token="t", actor="a")
+    asyncio.run(run)
+    assert on_loop and not any(on_loop)

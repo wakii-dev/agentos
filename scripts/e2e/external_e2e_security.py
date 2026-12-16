@@ -81,7 +81,7 @@ def scenario_guarded_runs(ctx: dict, report: L.Report) -> None:
     ran = L.sql(f"SELECT count(*) FROM run_steps WHERE run_id='{run_id}' AND "
                 f"step_id='reply_mention'")
     guarded = True
-    if os.environ.get("AGENTOS_GUARD_PLANE_URL"):  # guardrail-ignore: standalone E2E CLI, runs outside the app (no Settings import) — TD-0366
+    if os.environ.get("AGENTOS_GUARD_PLANE_DATA_MODE") == "enforce":  # guardrail-ignore: standalone E2E CLI, runs outside the app (no Settings import) — TD-0366
         verdict = L.sql(f"SELECT concat_ws('/', "
                         f"jsonb_path_query_first(outputs_json, 'lax $.**.guard.action') #>> '{{}}', "
                         f"jsonb_path_query_first(outputs_json, 'lax $.**.guard.scan_state') #>> '{{}}') "

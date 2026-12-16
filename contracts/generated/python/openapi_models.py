@@ -4530,6 +4530,23 @@ class SkippedItem(BaseModel):
     reason: str
 
 
+class Reason(StrEnum):
+    new = 'new'
+    changed = 'changed'
+    blocked = 'blocked'
+    no_verdict = 'no_verdict'
+
+
+class QuarantinedItem(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str
+    reason: Reason
+    description: str
+    definition_hash: Annotated[str, Field(pattern='^[0-9a-f]{64}$')]
+
+
 class PerServerError(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -4555,11 +4572,30 @@ class McpRefreshReport(BaseModel):
     overrides the label with a reason.
 
     """
+    quarantined: list[QuarantinedItem]
+    """
+    Tools the external guard holds until an admin approves them (catalog mode
+    `enforce`: disabled) or would hold (`monitor`: still enabled). Empty in `off`.
+    `definition_hash` names the definition reviewed; the approve route needs it.
+
+    """
     per_server_errors: list[PerServerError]
     """
     transport=aegis servers whose tools/list failed. Reported, never fatal: the other servers still refresh (spec mcp-aegis-inside R-4).
 
     """
+
+
+class McpToolApproveRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: Annotated[str, Field(min_length=1)]
+    definition_hash: Annotated[str, Field(pattern='^[0-9a-f]{64}$')]
+    """
+    The `definition_hash` of the refresh report the admin reviewed.
+    """
+    reason: Annotated[str, Field(max_length=500, min_length=5)]
 
 
 class McpToolLabelRequest(BaseModel):
@@ -4918,7 +4954,7 @@ class RecordingParamExpectations(BaseModel):
     account_check: bool | None = None
 
 
-class Reason(StrEnum):
+class Reason1(StrEnum):
     repeated_passive = 'repeated_passive'
     duplicate_click = 'duplicate_click'
     click_no_effect = 'click_no_effect'
@@ -4931,7 +4967,7 @@ class RecordingStepNoiseHint(BaseModel):
         extra='forbid',
     )
     seq: Annotated[int, Field(ge=0)]
-    reason: Reason
+    reason: Reason1
 
 
 class Effect1(Enum):
@@ -5021,7 +5057,7 @@ class Kind11(StrEnum):
     map_fold = 'map_fold'
 
 
-class Reason1(StrEnum):
+class Reason2(StrEnum):
     shared_recording = 'shared_recording'
 
 
@@ -5045,7 +5081,7 @@ class MapFoldProposal(BaseModel):
         extra='forbid',
     )
     kind: Kind11
-    reason: Reason1
+    reason: Reason2
     op_index: Annotated[None, Field(None)] = None
     recording_id: Annotated[str, Field(min_length=1)]
     step_ids: Annotated[list[str], Field(min_length=2)]
@@ -7797,7 +7833,7 @@ class M3a(BaseModel):
     edited: KbRatio
 
 
-class Reason2(BaseModel):
+class Reason3(BaseModel):
     code: str
     count: int
     share: float | None
@@ -7809,7 +7845,7 @@ class Reason2(BaseModel):
 
 class M7(BaseModel):
     total: int
-    reasons: list[Reason2]
+    reasons: list[Reason3]
 
 
 class M8(BaseModel):
@@ -9790,7 +9826,7 @@ class Action3(StrEnum):
     skipped = 'skipped'
 
 
-class Reason3(StrEnum):
+class Reason4(StrEnum):
     """
     Only on `skipped`. `set_invalid` = the touched set has fewer than 2 active members (pre-v2 data) and must be repaired by a person first.
     """
@@ -9818,7 +9854,7 @@ class KbSynonymSuggestion(BaseModel):
     """
     The set created / added to / touched.
     """
-    reason: Reason3 | None = None
+    reason: Reason4 | None = None
     """
     Only on `skipped`. `set_invalid` = the touched set has fewer than 2 active members (pre-v2 data) and must be repaired by a person first.
     """

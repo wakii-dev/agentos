@@ -249,7 +249,8 @@ def test_engine_error_verdict_counts_in_the_fallback_metric(monkeypatch):
 
 
 @pytest.mark.parametrize("code", ["transport", "unauthorized", "http_401", "http_403", "invalid_deadline",
-                                  "deadline_exceeded", "engine_unavailable", "http_503"])
+                                  "deadline_exceeded", "engine_unavailable", "http_503",
+                                  "http_400", "bad_response"])
 def test_a_fault_outside_the_refusal_set_falls_back_and_counts(monkeypatch, code):
     from services.runtime.ai.guard import guard_plane_input
     from services.runtime.ai.guard.guard_plane_client import GuardPlaneError
@@ -263,7 +264,46 @@ def test_a_fault_outside_the_refusal_set_falls_back_and_counts(monkeypatch, code
 
 
 REFUSALS = ["text_too_large", "too_many_segments", "body_too_large", "invalid_request",
-            "http_413", "http_400", "bad_response"]
+            "http_413"]
+
+
+@pytest.mark.parametrize("status", [200, 400, 401, 429, 502])
+def test_a_gateway_error_page_falls_back_to_the_legacy_guard(monkeypatch, status):
+    """The real client against a gateway that answers HTML: never a block for every chat."""
+    import httpx
+
+    from services.runtime.ai.guard import guard_plane_data, guard_plane_input
+    from services.runtime.ai.guard.guard_plane_client import GuardPlaneClient
+    from services.tests._guard_plane_input_support import CONN, install
+
+    rec = install(monkeypatch)
+    client = GuardPlaneClient("http://guard.test", "t")
+    client._http = httpx.Client(base_url="http://guard.test", transport=httpx.MockTransport(
+        lambda request: httpx.Response(status, html="<html>gateway</html>")))
+    monkeypatch.setattr(guard_plane_data, "get_client", lambda: client)
+    v = guard_plane_input.check_input(HI_RU, conn=CONN, surface="kb_chat", tenant_id="t-1", turn_id="u-1")
+    assert [c[0] for c in rec.legacy] == ["input"]
+    assert v.action == "allow"
+
+
+def test_guardians_own_invalid_request_still_gives_the_error_verdict(monkeypatch):
+    """A JSON error code from Guardian on the same HTTP 400 is a refusal, not a fault."""
+    import httpx
+
+    from services.runtime.ai.guard import engine, guard_plane_data, guard_plane_input
+    from services.runtime.ai.guard.guard_plane_client import GuardPlaneClient
+    from services.tests._guard_plane_input_support import CONN, install
+
+    rec = install(monkeypatch)
+    monkeypatch.setattr(engine, "get_guard_policy",
+                        lambda conn, tenant_id, surface: {"version": 7, "fail_closed": True})
+    client = GuardPlaneClient("http://guard.test", "t")
+    client._http = httpx.Client(base_url="http://guard.test", transport=httpx.MockTransport(
+        lambda request: httpx.Response(400, json={"error": {"code": "invalid_request"}})))
+    monkeypatch.setattr(guard_plane_data, "get_client", lambda: client)
+    v = guard_plane_input.check_input(HI_RU, conn=CONN, surface="kb_chat", tenant_id="t-1", turn_id="u-1")
+    assert (v.action, v.source) == ("block", "error")
+    assert rec.legacy == []
 
 
 @pytest.mark.parametrize("code", REFUSALS)

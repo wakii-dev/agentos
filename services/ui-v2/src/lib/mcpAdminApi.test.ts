@@ -66,7 +66,7 @@ const HEADER_RULES_KEYS: Record<keyof McpCredentialHeaderRules, true> = {
 };
 const REFRESH_KEYS: Record<keyof McpRefreshReport, true> = {
   tenant_id: true, seen: true, upserted: true, disabled: true, skipped: true, label_drift: true,
-  per_server_errors: true,
+  quarantined: true, per_server_errors: true,
 };
 const CREATE_KEYS: Record<keyof McpServerCreate, true> = {
   tenant_id: true, server_key: true, display_name: true, base_url: true, token_strategy: true,

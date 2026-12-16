@@ -240,6 +240,24 @@ def test_monitor_hands_hits_to_the_prompt_unchanged(monkeypatch):
     assert turn.tainted is False
 
 
+@pytest.mark.parametrize("mode", ["monitor", "enforce"])
+def test_the_turn_holds_no_db_connection_while_the_engine_is_called(monkeypatch, mode):
+    order: list[str] = []
+
+    def responder(segments):
+        order.append("scan")
+        return flag_payloads(segments)
+
+    install(monkeypatch, responder, mode=mode)
+    _stub_compose(monkeypatch)
+    monkeypatch.setattr(stages.closure, "close",
+                        lambda conn, tenant, hits: order.append("read") or hits)
+    turn = _turn()
+    turn.conn = SimpleNamespace(commit=lambda: order.append("commit"))
+    _run(turn, [_hit(7, "Nghỉ 12 ngày")])
+    assert order == ["read", "commit", "scan"]
+
+
 def test_data_mode_off_makes_no_scan(monkeypatch):
     engine = install(monkeypatch, flag_payloads, mode="off")
     seen = _stub_compose(monkeypatch)
@@ -278,7 +296,8 @@ def test_malformed_stored_stamp_is_treated_as_no_stamp(monkeypatch, metadata):
     from services.runtime.ai.guard import guard_plane_kb  # new in this slice; kept lazy so the
     # rest of the module still collects while the slice is red
 
-    turn = SimpleNamespace(tainted=False, redacted_search_question="")
+    turn = SimpleNamespace(tainted=False, redacted_search_question="",
+                           conn=SimpleNamespace(commit=lambda: None))
     hits = [{"chunk_id": 1, "document_id": 3, "text": f"CHUNK {PAYLOAD}", "metadata": metadata}]
     kept = guard_plane_kb.scan_hits(turn, hits)
     assert len(kept) == 1

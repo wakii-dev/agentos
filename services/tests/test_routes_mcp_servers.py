@@ -68,7 +68,8 @@ def test_every_route_requires_mcp_admin(client):
                       json={"tenant_id": TENANT, "tools": None, "reason": "because"},
                       headers=h).status_code == 403
     assert client.post("/admin/mcp/servers/inside/tools/x/approve",
-                       json={"tenant_id": TENANT, "reason": "because"},
+                       json={"tenant_id": TENANT, "reason": "because",
+                             "definition_hash": "0" * 64},
                        headers=h).status_code == 403
 
 
@@ -288,6 +289,22 @@ def test_approve_runs_the_catalog_off_the_event_loop(client, monkeypatch):
 
     monkeypatch.setattr(guard_plane_catalog, "approve", fake_approve)
     resp = client.post("/admin/mcp/servers/inside/tools/t1/approve",
-                       json={"tenant_id": TENANT, "reason": "reviewed"}, headers=_hdr(_ADMIN))
+                       json={"tenant_id": TENANT, "reason": "reviewed",
+                             "definition_hash": "0" * 64}, headers=_hdr(_ADMIN))
     assert resp.status_code == 200, resp.text
     assert seen == {"on_loop": False}
+
+
+def test_an_external_refresh_by_an_older_worker_reports_no_quarantine(client, monkeypatch):
+    """During a rolling deploy the worker's report may lack the key; the refresh is done."""
+    from services.api import routes_mcp_servers
+
+    async def old_worker(tenant_id, actor):
+        return {"tenant_id": tenant_id, "seen": 0, "upserted": [], "disabled": [], "skipped": [],
+                "label_drift": [], "per_server_errors": []}
+
+    monkeypatch.setattr(routes_mcp_servers, "_ext_refresh", old_worker)
+    resp = client.post("/admin/mcp/refresh", json={"tenant_id": TENANT, "zone": "external"},
+                       headers=_hdr(_ADMIN))
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["quarantined"] == []

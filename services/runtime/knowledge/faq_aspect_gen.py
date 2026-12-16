@@ -127,6 +127,8 @@ def propose_section_by_aspect(section: Any, *, tenant_id: str, options: Any,
     ctx = context or SectionContext()
     text = str(getattr(section, "text", "") or "")
     section_ord = int(getattr(section, "ord", 0))
+    from ..ai.llm_errors import PromptBlockedError
+
     base = derive_payload(section, ctx, include_context=options.include_context,
                           max_chars=faq_gen.MAX_SECTION_CHARS)
     listed = faq_gen._derive_call(base, tenant_id=tenant_id, system_prompt=aspect_list_prompt(),
@@ -160,7 +162,8 @@ def propose_section_by_aspect(section: Any, *, tenant_id: str, options: Any,
                 {**base, "aspect": aspect.as_payload(), "max_faqs": per_aspect},
                 tenant_id=tenant_id, system_prompt=options.system_prompt + ASPECT_FOCUS_RULE,
                 tool=options.tool, opts=options, section_ord=section_ord)
-        except (RuntimeError, ValueError, TimeoutError, OSError) as exc:
+        except (PromptBlockedError, RuntimeError, ValueError, TimeoutError,
+                OSError) as exc:
             failures.append(exc)
             record_aspect_outcome("failed")
             logger.warning("kb_derive aspect: section %s aspect %s failed (%s)",

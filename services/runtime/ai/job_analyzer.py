@@ -256,6 +256,16 @@ def _resolve_use_mock(mode: str | None, mock: bool | None, tenant_id: str) -> tu
     return llm_mock_enabled(None), "auto"
 
 
+def _llm_unavailable(exc: LLMUnavailableError, locale: str, security_events: list[str],
+                     redaction_report: dict[str, Any]) -> dict[str, Any]:
+    """T-3.4 / F-10: no answer from the model ⇒ a stable code the route maps to 503 plus
+    locale-aware copy; never a silent fall back to mock."""
+    logger.warning("analyze_requirement: LLM unavailable: %s", exc)
+    return {"ok": False, "error": "LLM_UNAVAILABLE", "redaction_report": redaction_report,
+            "message": llm_unavailable_message(locale), "message_vi": LLM_UNAVAILABLE_MESSAGE_VI,
+            "security_events": [*security_events, f"llm_unavailable: {exc}"]}
+
+
 def analyze_requirement(
     text: str,
     *,
@@ -311,10 +321,12 @@ def analyze_requirement(
         if locale.startswith("vi") else
         "\n\nIMPORTANT: Respond ALL text fields (summary, descriptions, conditions, actions) in English."
     )
-    # Use the redacted text (llm_text) for the prompt sent to the model. In the
-    # default/skip path llm_text is the original; under strict mode it is the
-    # identity-redacted text, so PII never reaches the LLM.
-    final_system, wrapped_user, defense_events = defended_prompt(_SYSTEM_PROMPT + lang_instruction, llm_text, surface="builder")
+    # llm_text: the original text in the default/skip path, identity-redacted in strict mode.
+    try:
+        final_system, wrapped_user, defense_events = defended_prompt(
+            _SYSTEM_PROMPT + lang_instruction, llm_text, surface="builder")
+    except LLMUnavailableError as exc:  # the guard blocked the document: no model call
+        return _llm_unavailable(exc, locale, security_events, redaction_report)
     security_events.extend(defense_events)
 
     # Step 3: LLM call (or mock)
@@ -368,20 +380,7 @@ def analyze_requirement(
                     f"{stats['dropped']} dropped · {stats['asked']} asked · "
                     f"{stats['replaced'] + stats['added']} taken from the majority")
         except LLMUnavailableError as exc:
-            # T-3.4 / F-10: the LLM is missing a key, the circuit breaker is open,
-            # or the API is unreachable after retries. Degrade FRIENDLY + EXPLICIT:
-            # a stable machine code (LLM_UNAVAILABLE) the route maps to 503, plus
-            # locale-aware human copy. We do NOT silently fall back to mock here —
-            # the caller must see that AI was unavailable.
-            logger.warning("analyze_requirement: LLM unavailable: %s", exc)
-            return {
-                "ok": False,
-                "error": "LLM_UNAVAILABLE",
-                "message": llm_unavailable_message(locale),
-                "message_vi": LLM_UNAVAILABLE_MESSAGE_VI,
-                "security_events": [*security_events, f"llm_unavailable: {exc}"],
-                "redaction_report": redaction_report,
-            }
+            return _llm_unavailable(exc, locale, security_events, redaction_report)
 
     if analysis is None:
         return {

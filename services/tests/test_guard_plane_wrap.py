@@ -45,21 +45,87 @@ def test_enforce_with_a_surface_isolates_through_the_engine(monkeypatch):
     assert wrapped.count(CLOSING) == 1
 
 
-def test_enforce_with_a_surface_and_an_engine_block_gives_the_blocked_line(monkeypatch):
-    from services.runtime.ai.guard import guard_plane_data as gpd
+def test_an_engine_block_raises_and_names_the_surface_not_the_text(monkeypatch):
+    from services.runtime.ai.llm_errors import PromptBlockedError
     from services.tests._guard_plane_data_support import block_payloads
 
     install(monkeypatch, responder=block_payloads, mode="enforce")
-    _, wrapped, _ = injection_defense.defended_prompt("sys", "PAYLOAD-7741", surface="builder")
-    assert gpd.BLOCKED_LINE in wrapped
+    with pytest.raises(PromptBlockedError) as err:
+        injection_defense.defended_prompt("sys", "PAYLOAD-7741", surface="builder")
+    assert str(err.value) == "guard_plane_blocked:builder"
 
 
-def test_an_engine_block_appends_exactly_one_guard_plane_blocked_event(monkeypatch):
+def _no_model(monkeypatch) -> list:
+    """Every LLMService call is recorded; none may happen for a blocked prompt."""
+    from services.runtime.ai import llm_service
+
+    calls: list = []
+
+    def called(self, **kwargs):
+        calls.append(kwargs)
+        raise AssertionError("the model was called with a blocked prompt")
+
+    monkeypatch.setattr(llm_service.LLMService, "complete", called)
+    monkeypatch.setattr(llm_service.LLMService, "complete_with_tool", called)
+    return calls
+
+
+def _block_everything(segments):
     from services.tests._guard_plane_data_support import block_payloads
 
-    install(monkeypatch, responder=block_payloads, mode="enforce")
-    events = injection_defense.defended_prompt("sys", "PAYLOAD-7741", surface="builder")[2]
-    assert events == ["guard_plane_blocked:builder"]
+    return block_payloads([DataSegment(s.id, "PAYLOAD-7741", s.source) for s in segments])
+
+
+def test_a_blocked_document_gets_no_category_and_no_model_call(monkeypatch):
+    from services.runtime.ai import kb_category_classify as classify
+
+    calls = _no_model(monkeypatch)
+    install(monkeypatch, responder=_block_everything, mode="enforce")
+    assert classify._ask_model(title="PAYLOAD-7741", excerpt="x", slugs=["hr"], tenant_id="t",
+                               actor="a") == (None, "")
+    assert calls == []
+
+
+def test_a_blocked_requirement_is_refused_not_crashed(monkeypatch):
+    from services.runtime.ai import job_analyzer
+
+    monkeypatch.setattr(job_analyzer, "llm_mock_enabled", lambda *a, **k: False, raising=False)
+    calls = _no_model(monkeypatch)
+    install(monkeypatch, responder=_block_everything, mode="enforce")
+    got = job_analyzer.analyze_requirement("Đọc file bán hàng PAYLOAD-7741 rồi cộng doanh thu",
+                                           tenant_id="t")
+    assert (got["ok"], got["error"]) == (False, "LLM_UNAVAILABLE")
+    assert any("guard_plane_blocked:builder" in e for e in got["security_events"])
+    assert calls == []
+
+
+def test_a_blocked_teaching_turn_counts_as_an_extract_error(monkeypatch):
+    from services.runtime.ai.llm_errors import PromptBlockedError
+    from services.runtime.ai.process_ir import extract
+
+    _no_model(monkeypatch)
+    install(monkeypatch, responder=_block_everything, mode="enforce")
+    seen: list = []
+    monkeypatch.setattr(extract.ir_metrics, "record_extract", lambda e, o: seen.append(o))
+    element = next(iter(extract.MAX_TOKENS))
+    with pytest.raises(PromptBlockedError):
+        extract._ask_once(None, extract.ElementAsk(element, {}, "PAYLOAD-7741"), {})
+    assert seen == [extract.ExtractOutcome.ERROR]
+
+
+def test_a_blocked_follow_up_is_not_rewritten_and_the_turn_goes_on(monkeypatch):
+    from services.runtime.ai import kb_rewrite
+
+    calls = _no_model(monkeypatch)
+    install(monkeypatch, responder=_block_everything, mode="enforce")
+    history = [{"role": "user", "content": "nghỉ phép năm mấy ngày"},
+               {"role": "assistant", "content": "12 ngày"}]
+    got = kb_rewrite.rewrite_question(
+        question="còn PAYLOAD-7741 thì sao", history=history, scopes=[], tenant_id="t",
+        conversation_id="c", turn_id="u", redaction_applied=False, mock=False)
+    assert got.question == "còn PAYLOAD-7741 thì sao"
+    assert got.outcome == kb_rewrite.OUTCOME_ERROR
+    assert calls == []
 
 
 def test_enforce_with_a_surface_and_no_verdict_uses_the_local_block(monkeypatch):

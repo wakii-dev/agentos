@@ -160,10 +160,10 @@ def _call(llm: LLMService, element: IrElement, system: str, user: str,
 
 def _ask_once(llm: LLMService, ask: ElementAsk, meta: dict[str, Any]
               ) -> tuple[Any, ExtractOutcome, list[str]]:
-    system, user, _ = injection_defense.defended_prompt(
-        prompts.system_prompt(ask.element), ask.user, surface="process_ir")
     t0 = time.monotonic()
     try:
+        system, user, _ = injection_defense.defended_prompt(
+            prompts.system_prompt(ask.element), ask.user, surface="process_ir")
         answer = prompts.mint_ids(ask.element, _call(llm, ask.element, system, user, ask.schema, meta))
         problems = schema_problems(ask.schema, answer)
         outcome = ExtractOutcome.VALID

@@ -249,7 +249,7 @@ def apply_refresh(conn, *, tenant_id: str, tools: list[dict[str, Any]], endpoint
             report.disabled = [catalog_name(r["server_key"], r["tool_name"])
                                for r in disable_missing(cur, tenant_id, keep, actor, zone,
                                                          server_key=server_key)]
-        guard_plane_catalog.quarantine(cur, tenant_id, kept, catalog_before)
+        report.quarantined = guard_plane_catalog.quarantine(cur, tenant_id, kept, catalog_before)
     conn.commit()
     invalidate_catalog()
     return report
@@ -267,6 +267,8 @@ async def refresh_catalog(conn, *, tenant_id: str, token: str, actor: str,
     it never lists aegis servers (ADR-0095: the external zone is not affected)."""
     from services.api.config_integrations import get_mcp_gateway_url
 
+    from services.runtime.ai.guard import guard_plane_catalog
+
     from . import mcp_wire
     from .mcp_catalog_aegis import aegis_servers, refresh_aegis_servers
     from .mcp_client_hub import MCP_TIMEOUT_DEFAULT_S, McpCallError
@@ -281,8 +283,8 @@ async def refresh_catalog(conn, *, tenant_id: str, token: str, actor: str,
     report = RefreshReport(tenant_id=tenant_id)
     if endpoint:
         tools = await mcp_wire.list_tools(endpoint, token=token, timeout_s=MCP_TIMEOUT_DEFAULT_S)
-        report = apply_refresh(conn, tenant_id=tenant_id, tools=tools, endpoint=endpoint,
-                               actor=actor, zone=zone)
+        report = await guard_plane_catalog.off_loop(lambda: apply_refresh(
+            conn, tenant_id=tenant_id, tools=tools, endpoint=endpoint, actor=actor, zone=zone))
     report.merge(await refresh_aegis_servers(conn, servers, tenant_id=tenant_id,
                                              token=token, actor=actor))
     return report

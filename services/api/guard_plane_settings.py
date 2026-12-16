@@ -37,6 +37,6 @@ class GuardPlaneSettings(DatasetSettings):  # type: ignore[misc]
     guard_plane_max_deadline_ms: int | None = Field(
         default=None, gt=0, validation_alias="AGENTOS_GUARD_PLANE_MAX_DEADLINE_MS"
     )
-    guard_plane_catalog_mode: Literal["off", "enforce"] = Field(
+    guard_plane_catalog_mode: Literal["off", "monitor", "enforce"] = Field(
         default="off", validation_alias="AGENTOS_GUARD_PLANE_CATALOG_MODE"
     )

@@ -27,6 +27,9 @@ def scan_hits(turn: Any, hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
             head_cap=copy.MAX_CHUNK_CHARS, table_cap=copy.MAX_TABLE_CHUNK_CHARS).text
         segments.append(DataSegment(
             str(hit["chunk_id"]), text, f"kb:{hit.get('document_id')}", stamp))
+    # TD-0315: the scan is an HTTP call, so the turn holds no DB slot while it waits; the
+    # reads before it are done and the connection re-leases on the next query.
+    turn.conn.commit()
     result = guard_plane_data.isolate(segments, "retrieval", "kb_retrieval", turn.tainted)
     if settings.guard_plane_data_mode != "enforce":
         return hits

@@ -1,10 +1,15 @@
 """Catalog pin enforcement for refreshed MCP tools: the engine's tool_catalog verdict
-decides ``enabled`` in enforce; off keeps the legacy refresh untouched."""
+decides ``enabled`` in enforce; monitor reports what enforce would hold and lets an admin
+pin ahead of it; off keeps the legacy refresh untouched."""
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import json
 import logging
 import math
+from collections.abc import Callable
+from typing import Any
 
 from prometheus_client import Counter
 
@@ -30,6 +35,12 @@ def catalog_mode() -> str:
     return settings.guard_plane_catalog_mode
 
 
+async def off_loop(write: Callable[[], Any]) -> Any:
+    """Run one refresh write; on a worker thread when it calls the engine, so a slow engine
+    never stalls the event loop. ``off`` runs it inline, as before."""
+    return write() if catalog_mode() == "off" else await asyncio.to_thread(write)
+
+
 def _fallback(code: str, tools: int = 1) -> None:
     _FALLBACKS.labels(code=code).inc(tools)
     logger.warning(
@@ -53,13 +64,18 @@ def _tool_text(row) -> str:
     )
 
 
+def definition_hash(row) -> str:
+    """Names the definition an admin reviewed; :func:`approve` refuses any other one."""
+    return hashlib.sha256(_tool_text(row).encode("utf-8", "surrogatepass")).hexdigest()
+
+
 def snapshot(cur, tenant_id: str, rows: list[dict]) -> dict[tuple[str, str], tuple]:
     """``(enabled, guard_plane_pin, text)`` of the refreshed tools before the upsert.
 
     A tool that was enabled with a pin and whose definition is unchanged stays
     enabled on no verdict; a new, unpinned, disabled or changed one stays disabled.
     """
-    if catalog_mode() != "enforce":
+    if catalog_mode() == "off":
         return {}
     wanted = {(row["server_key"], row["tool_name"]) for row in rows}
     if not wanted:
@@ -118,7 +134,7 @@ def _meta_json(meta) -> str | None:
 
 
 def _store_meta(cur, tenant_id: str, kept: list[dict]) -> None:
-    """Write the raw upstream ``_meta`` the refresh hashes; enforce only."""
+    """Write the raw upstream ``_meta`` the refresh hashes; never in off."""
     from services.runtime.tools.mcp_schema_ddl import TABLE_SERVER_TOOLS
 
     for row in kept:
@@ -172,63 +188,76 @@ def _disable(cur, tenant_id: str, row) -> None:
     )
 
 
-def _no_verdict(cur, tenant_id: str, row, before: dict) -> None:
+def _stays_without_verdict(row, before: dict) -> bool:
     """No verdict leaves a tool disabled unless it was enabled, pinned and unchanged.
 
     Departs from patch 0007 by owner decision (R6 F1): a changed definition must
     not stay enabled just because the engine gave no verdict.
     """
     was = before.get((row["server_key"], row["tool_name"]))
-    if was is not None and was[0] and was[1] and was[2] == _tool_text(row):
-        return
-    _disable(cur, tenant_id, row)
+    return was is not None and bool(was[0] and was[1]) and was[2] == _tool_text(row)
 
 
-def quarantine(cur, tenant_id: str, kept: list[dict], before: dict) -> None:
-    """Disable every refreshed tool whose catalog decision is not ``keep``.
+def _held_reason(row, result, before: dict) -> str | None:
+    """Why a refreshed tool is held: ``new`` / ``changed`` / ``blocked`` / ``no_verdict``;
+    ``None`` = it stays enabled. ``result`` None = its batch had no verdict (counted there)."""
+    if result is not None:
+        try:
+            decision = catalog_decision(row["guard_plane_pin"], result)
+        except GuardPlaneError as exc:
+            _fallback(exc.code)
+        else:
+            return None if decision == "keep" else decision
+    return None if _stays_without_verdict(row, before) else "no_verdict"
+
+
+def quarantine(cur, tenant_id: str, kept: list[dict], before: dict) -> list[dict[str, str]]:
+    """Report every refreshed tool whose catalog decision is not ``keep``; disable it in enforce.
 
     Runs in the refresh's transaction: the upsert's ``enabled = TRUE`` is overwritten
     before commit, so no other session sees a quarantined tool as enabled. A tool
-    with no verdict takes the pre-refresh snapshot's rule.
+    with no verdict takes the pre-refresh snapshot's rule. ``monitor`` disables nothing:
+    the report is the preview of the first enforce refresh.
     """
-    if catalog_mode() != "enforce" or not kept:
-        return
+    mode = catalog_mode()
+    if mode == "off" or not kept:
+        return []
+    from services.runtime.tools.mcp_catalog_sync import catalog_name
+
     _store_meta(cur, tenant_id, kept)
     rows = _stored(cur, tenant_id, kept)
     if not rows:
-        return
-    batches = _decisions(rows)
-    if batches is None:
-        for row in rows:
-            _no_verdict(cur, tenant_id, row, before)
-        return
+        return []
+    batches = _decisions(rows) or [None] * len(_batches(rows))
+    held: list[dict[str, str]] = []
     for batch, results in zip(_batches(rows), batches):
         for i, row in enumerate(batch):
-            if results is None:
-                _no_verdict(cur, tenant_id, row, before)
-                continue
-            result = results.get(str(i))
-            if result is None:
+            result = None if results is None else results.get(str(i))
+            if results is not None and result is None:
                 _fallback("bad_response")
-                _no_verdict(cur, tenant_id, row, before)
+            reason = _held_reason(row, result, before)
+            if reason is None:
                 continue
-            try:
-                decision = catalog_decision(row["guard_plane_pin"], result)
-            except GuardPlaneError as exc:
-                _fallback(exc.code)
-                _no_verdict(cur, tenant_id, row, before)
-                continue
-            if decision != "keep":
-                logger.warning(
-                    "guard plane catalog quarantined %s.%s: %s hash=%s",
-                    row["server_key"], row["tool_name"], decision,
-                    result.catalog_hash or "-",
-                )
+            logger.warning(
+                "guard plane catalog %s %s.%s: %s hash=%s",
+                "quarantined" if mode == "enforce" else "would quarantine",
+                row["server_key"], row["tool_name"], reason,
+                getattr(result, "catalog_hash", None) or "-",
+            )
+            if mode == "enforce":
                 _disable(cur, tenant_id, row)
+            held.append({"name": catalog_name(row["server_key"], row["tool_name"]),
+                         "reason": reason, "description": row["description"] or "",
+                         "definition_hash": definition_hash(row)})
+    return held
 
 
-def approve(conn, *, tenant_id: str, server_key: str, tool_name: str, actor: str) -> dict:
-    """Pin the stored definition's current engine hash and enable the tool."""
+def approve(conn, *, tenant_id: str, server_key: str, tool_name: str, actor: str,
+            reviewed_hash: str) -> dict:
+    """Pin the stored definition's current engine hash and enable the tool.
+
+    ``reviewed_hash`` is the ``definition_hash`` of the refresh report the admin read: a
+    definition that changed since then is refused, never pinned unseen."""
     from services.runtime.tools.mcp_catalog_sync import (
         CatalogError,
         _tool_row,
@@ -237,8 +266,8 @@ def approve(conn, *, tenant_id: str, server_key: str, tool_name: str, actor: str
     )
     from services.runtime.tools.mcp_schema_ddl import TABLE_SERVER_TOOLS
 
-    if catalog_mode() != "enforce":
-        raise CatalogError("catalog_mode_off", "Catalog enforce đang tắt.")
+    if catalog_mode() == "off":
+        raise CatalogError("catalog_mode_off", "Chế độ ghim danh mục công cụ đang tắt.")
     with conn.cursor() as cur:
         cur.execute(
             f"SELECT 1 FROM {TABLE_SERVER_TOOLS} WHERE tenant_id = %s "
@@ -246,6 +275,9 @@ def approve(conn, *, tenant_id: str, server_key: str, tool_name: str, actor: str
             (tenant_id, server_key, tool_name),
         )
         row = _tool_row(cur, tenant_id, server_key, tool_name)
+        if definition_hash(row) != reviewed_hash:
+            raise CatalogError("definition_changed", "Định nghĩa công cụ đã đổi sau lần xem; "
+                               "hãy làm mới danh mục và xem lại trước khi duyệt.")
 
         def _unavailable(code: str, what: str = "verdict") -> CatalogError:
             logger.warning(

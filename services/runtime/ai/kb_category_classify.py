@@ -175,8 +175,9 @@ def _ask_model(
     user = _USER_TEMPLATE.format(
         categories="\n".join(f"- {s}" for s in slugs),
         title=redacted.get("title", ""), excerpt=redacted.get("excerpt", ""))
-    system_prompt, user_prompt, _events = defended_prompt(_SYSTEM_PROMPT, user, surface="kb_curation")
     try:
+        system_prompt, user_prompt, _events = defended_prompt(
+            _SYSTEM_PROMPT, user, surface="kb_curation")
         resp = LLMService().complete(
             feature=FEATURE, system_prompt=system_prompt, user_prompt=user_prompt,
             model_tier="auto",

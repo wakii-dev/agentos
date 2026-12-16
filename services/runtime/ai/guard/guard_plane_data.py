@@ -141,21 +141,26 @@ def isolate(
     return Isolated(out, line, tainted, frozenset(blocked))
 
 
-def route_prompt(system_prompt: str, text: str, surface: str | None) -> tuple[str, str, list[str]]:
-    """In data enforce, isolate the prompt text through the engine and escape its closing tag."""
+def route_prompt(system_prompt: str, text: str, surface: str | None) -> tuple[str, str]:
+    """In data enforce, isolate the prompt text through the engine and escape its closing tag.
+
+    A blocked text raises ``PromptBlockedError``: a model asked about a placeholder would
+    answer something plausible, and most callers would store it."""
     from services.api.config import settings
 
     if settings.guard_plane_data_mode != "enforce":
-        return system_prompt, text, []
-    events: list[str] = []
+        return system_prompt, text
     if surface:
         got = isolate([DataSegment(surface, text, f"prompt:{surface}")], "retrieval", surface)
         text = got.texts[0]
         if got.system_line:
             system_prompt = f"{system_prompt}\n\n{got.system_line}"
         if got.blocked:
-            events.append(f"guard_plane_blocked:{surface}")
-    return system_prompt, escape_closing_tag(text, "user_document"), events
+            from services.runtime.ai.llm_errors import PromptBlockedError
+
+            logger.warning("guard plane blocked a prompt: surface=%s", surface)
+            raise PromptBlockedError(f"guard_plane_blocked:{surface}")
+    return system_prompt, escape_closing_tag(text, "user_document")
 
 
 class MemoryWriteBlocked(Exception):

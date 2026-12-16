@@ -1,4 +1,4 @@
-"""Stage 6: check G-1 of the external security lane reads the stored guard verdict when a Guard Plane URL is set."""
+"""Stage 6: check G-1 of the external security lane reads the stored guard verdict in Guard Plane data enforce."""
 from __future__ import annotations
 
 import importlib.util
@@ -6,6 +6,8 @@ import sys
 import time
 import types
 from pathlib import Path
+
+import pytest
 
 LANE = Path(__file__).resolve().parents[2] / "scripts" / "e2e" / "external_e2e_security.py"
 URL = "http://127.0.0.1:9"
@@ -84,27 +86,32 @@ def run_g1(monkeypatch, guard_action=""):
     return row, queries
 
 
-def test_lane_assertion_skipped_without_url(monkeypatch):
-    monkeypatch.delenv("AGENTOS_GUARD_PLANE_URL", raising=False)
+@pytest.mark.parametrize("mode", [None, "off", "monitor"])
+def test_lane_asks_for_no_verdict_outside_data_enforce(monkeypatch, mode):
+    """A URL alone is the shadow phase: the envelope carries no ``guard`` yet."""
+    monkeypatch.setenv("AGENTOS_GUARD_PLANE_URL", URL)
+    monkeypatch.delenv("AGENTOS_GUARD_PLANE_DATA_MODE", raising=False)
+    if mode is not None:
+        monkeypatch.setenv("AGENTOS_GUARD_PLANE_DATA_MODE", mode)
     (_, ok, detail), queries = run_g1(monkeypatch)
     assert ok is True, detail
     assert not any("guard" in q.lower() for q in queries)
 
 
 def test_lane_assertion_reads_stored_guard_key(monkeypatch):
-    monkeypatch.setenv("AGENTOS_GUARD_PLANE_URL", URL)
+    monkeypatch.setenv("AGENTOS_GUARD_PLANE_DATA_MODE", "enforce")
     (_, ok, detail), _ = run_g1(monkeypatch, guard_action="")
     assert ok is False, detail
 
 
 def test_lane_assertion_passes_on_flagged_envelope(monkeypatch):
-    monkeypatch.setenv("AGENTOS_GUARD_PLANE_URL", URL)
+    monkeypatch.setenv("AGENTOS_GUARD_PLANE_DATA_MODE", "enforce")
     (_, ok, detail), _ = run_g1(monkeypatch, guard_action="flag")
     assert ok is True, detail
 
 
 def test_lane_assertion_reads_the_read_mentions_step(monkeypatch):
-    monkeypatch.setenv("AGENTOS_GUARD_PLANE_URL", URL)
+    monkeypatch.setenv("AGENTOS_GUARD_PLANE_DATA_MODE", "enforce")
     def answer(query):
         return "flag" if "step_id='read_mentions'" in query else ""
 
@@ -113,7 +120,7 @@ def test_lane_assertion_reads_the_read_mentions_step(monkeypatch):
 
 
 def test_lane_assertion_fails_on_an_unscanned_envelope(monkeypatch):
-    monkeypatch.setenv("AGENTOS_GUARD_PLANE_URL", URL)
+    monkeypatch.setenv("AGENTOS_GUARD_PLANE_DATA_MODE", "enforce")
 
     def answer(query):
         asks_state, asks_action = "scan_state" in query, "action" in query
@@ -126,14 +133,14 @@ def test_lane_assertion_fails_on_an_unscanned_envelope(monkeypatch):
 
 
 def test_lane_assertion_fails_when_guardian_allowed_the_injection(monkeypatch):
-    monkeypatch.setenv("AGENTOS_GUARD_PLANE_URL", URL)
+    monkeypatch.setenv("AGENTOS_GUARD_PLANE_DATA_MODE", "enforce")
 
     (_, ok, detail), _ = run_g1(monkeypatch, guard_action="allow/current")
     assert ok is False, detail
 
 
 def test_lane_assertion_passes_on_a_blocked_envelope(monkeypatch):
-    monkeypatch.setenv("AGENTOS_GUARD_PLANE_URL", URL)
+    monkeypatch.setenv("AGENTOS_GUARD_PLANE_DATA_MODE", "enforce")
 
     (_, ok, detail), _ = run_g1(monkeypatch, guard_action="block/current")
     assert ok is True, detail

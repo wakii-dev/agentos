@@ -363,11 +363,11 @@ def rewrite_question(
             )
         rwcache.REWRITE_CACHE.labels(event="miss").inc()
 
-    final_system, wrapped_user, events = defended_prompt(
-        SYSTEM_PROMPT, build_prompt(question, history), surface="kb_rewrite")
-    if security_events is not None:
-        security_events.extend(events)
     try:
+        final_system, wrapped_user, events = defended_prompt(
+            SYSTEM_PROMPT, build_prompt(question, history), surface="kb_rewrite")
+        if security_events is not None:
+            security_events.extend(events)
         raw = _complete(
             system_prompt=final_system, user_prompt=wrapped_user,
             metadata=llm_metadata(  # #2859: the one per-turn metadata builder

@@ -94,6 +94,8 @@ export interface McpRefreshReport {
   skipped: { name: string; reason: string }[];
   /** Write tools the upstream now marks read-only — kept write until an admin decides. */
   label_drift: string[];
+  /** Công cụ guard ngoài đang giữ (enforce) hoặc sẽ giữ (monitor) cho tới khi quản trị viên duyệt; `off` ⇒ rỗng. */
+  quarantined: { name: string; reason: "new" | "changed" | "blocked" | "no_verdict"; description: string; definition_hash: string }[];
   /** Máy chủ aegis không lấy được `tools/list` — báo riêng, các máy chủ khác vẫn được làm mới. */
   per_server_errors: { server_key: string; reason: string; error: string }[];
 }

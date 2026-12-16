@@ -54,12 +54,15 @@ def _deadline_ms() -> int | None:
 
 
 def _provoked_by_request(exc: Exception) -> bool:
-    """Whether the request itself can cause this refusal: a size/shape 4xx or an unreadable answer."""
+    """Whether the request itself causes this refusal: Guardian's own size/shape codes, or a 413.
+
+    ``http_400`` and ``bad_response`` are NOT in the set: a gateway answering with its own
+    error page gives both for every request, so they fall back to the legacy guard."""
     if not isinstance(exc, GuardPlaneError):
         return False
     return exc.code in {
         "text_too_large", "too_many_segments", "body_too_large", "invalid_request",
-        "http_413", "http_400", "bad_response",
+        "http_413",
     }
 
 

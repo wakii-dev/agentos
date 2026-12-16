@@ -313,6 +313,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/mcp/servers/{server_key}/tools/{tool_name}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pin a reviewed tool definition and enable the tool.
+         * @description Requires `mcp.admin`; audited (`admin.mcp.tool_approve`). Refused (422) while the
+         *     guard catalog mode is `off`, when the guard blocks or cannot judge the definition,
+         *     and when the stored definition is no longer the one named by `definition_hash`.
+         */
+        post: operations["approve_mcp_tool"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/mcp/servers/{server_key}/tools/{tool_name}/label": {
         parameters: {
             query?: never;
@@ -12843,6 +12865,18 @@ export interface components {
                 reason: string;
                 server_key: string;
             }[];
+            /**
+             * @description Tools the external guard holds until an admin approves them (catalog mode
+             *     `enforce`: disabled) or would hold (`monitor`: still enabled). Empty in `off`.
+             *     `definition_hash` names the definition reviewed; the approve route needs it.
+             */
+            quarantined: {
+                definition_hash: string;
+                description: string;
+                name: string;
+                /** @enum {string} */
+                reason: "new" | "changed" | "blocked" | "no_verdict";
+            }[];
             seen: number;
             skipped: {
                 name: string;
@@ -12958,6 +12992,12 @@ export interface components {
             source: "seed" | "gateway";
             tool_name: string;
             upstream_effects: components["schemas"]["McpEffects"] | null;
+        };
+        McpToolApproveRequest: {
+            /** @description The `definition_hash` of the refresh report the admin reviewed. */
+            definition_hash: string;
+            reason: string;
+            tenant_id: string;
         };
         McpToolLabelRequest: {
             /** @default false */
@@ -15958,6 +15998,7 @@ export type SchemaMcpServerList = components['schemas']['McpServerList'];
 export type SchemaMcpServerUpdateRequest = components['schemas']['McpServerUpdateRequest'];
 export type SchemaMcpSkillUsage = components['schemas']['McpSkillUsage'];
 export type SchemaMcpTool = components['schemas']['McpTool'];
+export type SchemaMcpToolApproveRequest = components['schemas']['McpToolApproveRequest'];
 export type SchemaMcpToolLabelRequest = components['schemas']['McpToolLabelRequest'];
 export type SchemaMcpToolOverride = components['schemas']['McpToolOverride'];
 export type SchemaMcpUsageStatus = components['schemas']['McpUsageStatus'];
@@ -16616,6 +16657,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["McpAllowTools"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    approve_mcp_tool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_key: string;
+                tool_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpToolApproveRequest"];
+            };
+        };
+        responses: {
+            /** @description The tool as it is now enforced. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpTool"];
                 };
             };
             401: components["responses"]["Unauthorized"];
