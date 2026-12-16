@@ -16,7 +16,8 @@
     "#3008: ams_data_export_words 1.2.0; W1 và W7 dùng cùng bảng từ khoá mẫu cột trong mô tả do W1 sở hữu (ams_data_export_template_words 1.0.0).",
     "#3046 (B 2026-12-10): mail xin duyệt bố cục mới — biến {requester} {confirm_block} {ams_owner} {export_purpose} {export_period} {template_table}; ảnh confirm đính kèm; Monitor được tra chức danh (ib_people). Chức danh tra không được ⇒ để trống.",
     "#3133 (B 2026-12-14, R-31 / R-32): confirm_block một dòng (comment: mã - tên - chức danh|BOD; ảnh: «Ảnh xác nhận đính kèm»; còn lại: confirm_line), không «+ »; ib_mail bỏ description_line khỏi thân mail và approval_summary.",
-    "#3205 (B 2026-12-15, R-42..R-44, AD-62 / AD-63): ib_titles mang email Inside (titled / ranked / monitor_titles); ib_mail: body_tpl_b đổi **…** của MẪU thành ký tự giữ chỗ \\x04 / \\x05 trước khi ghép giá trị (giá trị bị gỡ \\x04 / \\x05) rồi thành <b> / </b> sau escape; subject bỏ **; requester_line / confirm_block / ams_line = họ tên - email - chức danh (bỏ mã; BOD vẫn ở chỗ chức danh; AMS thiếu email Inside ⇒ monitor_email); chữ của link = URL; thụt đầu dòng ⇒ &nbsp;. Ảnh confirm giữ «Ảnh xác nhận đính kèm» (#3206)."
+    "#3205 (B 2026-12-15, R-42..R-44, AD-62 / AD-63): ib_titles mang email Inside (titled / ranked / monitor_titles); ib_mail: body_tpl_b đổi **…** của MẪU thành ký tự giữ chỗ \\x04 / \\x05 trước khi ghép giá trị (giá trị bị gỡ \\x04 / \\x05) rồi thành <b> / </b> sau escape; subject bỏ **; requester_line / confirm_block / ams_line = họ tên - email - chức danh (bỏ mã; BOD vẫn ở chỗ chức danh; AMS thiếu email Inside ⇒ monitor_email); chữ của link = URL; thụt đầu dòng ⇒ &nbsp;. Ảnh confirm giữ «Ảnh xác nhận đính kèm» (#3206).",
+    "#3259 (2026-12-16, spec ams-export-rule-template-detect AD-5): ib_template đọc danh sách cột gõ tay ở mô tả VÀ bình luận của người yêu cầu (author_name = reporter) khi không có tệp — template_text trước bộ parse dùng chung với W1-01 s03r_required_values (W1 đọc ticket_raw). SR-06.1 5.1.0, SR-07.1 / 08.1 4.1.0; pack_version không đổi."
   ],
   "params": {
     "use_case": {
@@ -477,7 +478,9 @@
             "conditional_words": "${ib_opinion.rows_derived.0.conditional_words}",
             "cond_finds": "${ib_opinion.rows_derived.0.cond_finds}",
             "description": "${ib_ticket.description?}",
-            "template_words": "${table.ams_data_export_template_words}"
+            "template_words": "${table.ams_data_export_template_words}",
+            "comments": "${ib_ticket.comments?}",
+            "reporter_name": "${ib_ticket.reporter_name?}"
           }
         ]
       },
@@ -581,8 +584,12 @@
             "expr": "len(col['sheet_ok']) == 0 and len(col['template_images']) == 0"
           },
           {
+            "as": "template_text",
+            "expr": "join_text([cell_text(col['description'])] + [(('Các cột gồm như sau:\\n' + b) if len([ln for ln in split_text(b, '\\n') if regex_match(ln, '\\\\S')]) >= 2 and all([regex_match(ln, '^\\\\s*(?:[-*•]|\\\\d+[.)])[ \\\\t]+\\\\S') for ln in split_text(b, '\\n') if regex_match(ln, '\\\\S')]) else b) for c in (map_value('comments', col, []) or []) if c and cell_text(col['reporter_name']) != '' and cell_text(map_value('author_name', c, '')) == cell_text(col['reporter_name']) for b in [text_replace(cell_text(map_value('body', c, '')), '\\r', '')]], '\\n')"
+          },
+          {
             "as": "description_lines",
-            "expr": "[ln[1:] for ln in split_text('|' + text_replace(cell_text(col['description']), '\\n', '\\n|'), '\\n')] if col['parse_description'] else []"
+            "expr": "[ln[1:] for ln in split_text('|' + text_replace(col['template_text'], '\\n', '\\n|'), '\\n')] if col['parse_description'] else []"
           },
           {
             "as": "description_heads",

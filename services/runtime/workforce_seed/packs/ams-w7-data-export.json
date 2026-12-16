@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3259 (2026-12-16, spec ams-export-rule-template-detect AD-5): ib_template đọc danh sách cột gõ tay ở mô tả VÀ bình luận của người yêu cầu (author_name = reporter) khi không có tệp — template_text trước bộ parse dùng chung với W1-01 s03r_required_values (W1 đọc ticket_raw). SR-06.1 5.1.0, SR-07.1 / 08.1 4.1.0; pack_version không đổi.",
     "#3205 (B 2026-12-15, spec ams-sr-data-export R-42..R-45, AD-62..AD-64): pack 1.11.0, ams_data_export_chains 1.5.0 — mail xin duyệt bố cục mới: mẫu viết **…** ⇒ in đậm (chỉ chữ của mẫu; giá trị ticket vẫn escape, ** trong giá trị giữ nguyên chữ), người yêu cầu / người confirm / AMS = họ tên - email - chức danh (email Inside getEmployeeTitle qua aegis!551; AMS thiếu ⇒ monitor_email; không dựng account@fpt.com), link ticket hiện URL đầy đủ, thụt đầu dòng giữ bằng &nbsp;; mẫu mặc định SR-06.1 / 07.1 / 08.1 theo bố cục B gửi, lời chào mặc định «Dear anh/chị,» — lời chào theo người nhận AMS sửa trên Portal SAU deploy (merge 3 chiều #3191: ô Portal pack không đổi được giữ; ô mail_body_template lần này pack đổi nên bản Portal cũ bị thay, mail_to / mail_cc pack không đổi nên giữ). SR-06.1 5.0.0, SR-07.1 / 08.1 4.0.0, mail_result 3.0.0 (vượt bản Portal trên dev 4.3.0 / 3.2.0 / 2.2.0, R-41).",
     "#3213 (2026-12-15, spec pack-table-owner-tenant): ams_title_policy_ict 1.0.1 owner_tenant fptshop, ams_title_policy_lc 1.0.1 owner_tenant long_chau — mỗi bảng chỉ sửa ở chuỗi chủ, chuỗi kia giữ bản chép (lưu Portal + pack sync chép sang). Không đổi dòng.",
     "#3179 + #3180 (2026-12-14, spec ams-sr-data-export R-39 / R-40, AD-59 / AD-60, owner chọn A «SOT»): ib_facts của hai block ams_data_export (W7) và ams_confirm_evidence (W6 SR-09.1) giữ GIỐNG HỆT — ams_accounts chỉ còn Monitor của ticket (monitor, monitor_name), bỏ danh sách ams_monitors ⇒ AMS khác Monitor được tính là người confirm (TADS-68938: duytt37 «Anh cf nha»); said bỏ thêm comment hệ thống theo NỘI DUNG — kind mới system-line của ams_data_export_words (mỗi câu ams_data_export_asks, {mention}/{ask} = .*, và các dạng câu hỏi W1-01). ams_pii_column_aliases 1.1.0: PII chỉ của khách hàng — «họ tên» bỏ nhân viên / nv / người, mọi lớp không khớp cột về shop / cửa hàng / nhân viên / nv / asm / nhà cung cấp (TADS-68934). SR-06.1 4.0.0, SR-07.1 / 08.1 3.0.0, mail_result 2.0.0 (không đổi hành vi, vượt bản Portal trên dev), ams_data_export_words 1.4.0, pack 1.10.0.",
@@ -179,7 +180,10 @@
       ],
       "description": "Chuỗi «Xuất dữ liệu» W7 theo (project · use case) — spec ams-sr-data-export R-14, AD-10. Thiếu dòng ⇒ lượt chạy dừng ở «Cần xử lý» chain_config_missing, không phiếu, không chuyển việc. extra_labels = nhãn riêng chuỗi (Phase 2, giao W1-02); mail_profile = khoá cấu hình mail vận hành (Phase 2, OQ-1 — địa chỉ mail không nằm trong bảng). 1.1.0 (#2830): mail_to / mail_cc = account người duyệt dữ liệu (chỉ account, W7 ghép @fpt.com; Admin nhập trên Portal, không ghi vào repo); mail_subject_template / mail_body_template là CHỮ THƯỜNG với biến {issue_key} {issue_link} {summary} {reporter} {confirm_line} {attachment_names} {export_rule} — cả chữ mẫu lẫn giá trị được escape, {issue_link} là link xem ticket dựng từ địa chỉ Jira của ticket (không có thì là mã ticket); mail_to trống ⇒ «Cần xử lý» mail_config_missing, biến lạ ⇒ mail_template_invalid. 1.2.0 (#3045, spec ams-sr-20-1-software-key AD-8/AD-9): thêm dòng FADS · SR-20.1 (xin KhoiPD duyệt xuất key, {export_rule} = mã đơn + mã sản phẩm × số lượng key do SR-20.1 ghép) và ba cột kết quả đồng ý agree_pl / agree_epic / agree_team_comment (wf_ams_sr_data_export_mail_result chuyển W1-02; {issue_key} được thay, {assignee} để W1-02 tag người xử lý); trống ⇒ như cũ (W7 không ghi PL / Epic / comment riêng).",
       "name": "ams_data_export_chains",
-      "row_key": ["project", "use_case"],
+      "row_key": [
+        "project",
+        "use_case"
+      ],
       "rows": [
         {
           "extra_labels": [],
@@ -259,7 +263,9 @@
       ],
       "description": "Thành viên BOD (<bod-list>, OQ-11): reporter thuộc danh sách ⇒ không cần confirm; template có dữ liệu cá nhân ⇒ cần confirm (bình luận) của BẤT KỲ ai trong danh sách. So theo username Jira hoặc mã nhân viên; label = «<mã> - <vai trò>», không họ tên. Hai dòng giả NV-MOCK-* tới khi có danh sách thật.",
       "name": "ams_bod_members",
-      "row_key": ["username"],
+      "row_key": [
+        "username"
+      ],
       "rows": [
         {
           "active": true,
@@ -300,7 +306,9 @@
         "ams.lead"
       ],
       "name": "ams_title_policy_ict",
-      "row_key": ["code"],
+      "row_key": [
+        "code"
+      ],
       "rows": [
         {
           "code": "00002",
@@ -2526,7 +2534,9 @@
         "ams.lead"
       ],
       "name": "ams_title_policy_lc",
-      "row_key": ["code"],
+      "row_key": [
+        "code"
+      ],
       "rows": [
         {
           "code": "00051",
@@ -6866,7 +6876,9 @@
                   "sheets": "${ib_facts.rows_derived.0.sheet_items}",
                   "status_any": "${ib_opinion.rows_derived.0.status_any}",
                   "tail_patterns": "${ib_opinion.rows_derived.0.tail_patterns}",
-                  "template_words": "${table.ams_data_export_template_words}"
+                  "template_words": "${table.ams_data_export_template_words}",
+                  "comments": "${ib_ticket.comments?}",
+                  "reporter_name": "${ib_ticket.reporter_name?}"
                 }
               ]
             },
@@ -6970,8 +6982,12 @@
                   "expr": "len(col['sheet_ok']) == 0 and len(col['template_images']) == 0"
                 },
                 {
+                  "as": "template_text",
+                  "expr": "join_text([cell_text(col['description'])] + [(('Các cột gồm như sau:\\n' + b) if len([ln for ln in split_text(b, '\\n') if regex_match(ln, '\\\\S')]) >= 2 and all([regex_match(ln, '^\\\\s*(?:[-*•]|\\\\d+[.)])[ \\\\t]+\\\\S') for ln in split_text(b, '\\n') if regex_match(ln, '\\\\S')]) else b) for c in (map_value('comments', col, []) or []) if c and cell_text(col['reporter_name']) != '' and cell_text(map_value('author_name', c, '')) == cell_text(col['reporter_name']) for b in [text_replace(cell_text(map_value('body', c, '')), '\\r', '')]], '\\n')"
+                },
+                {
                   "as": "description_lines",
-                  "expr": "[ln[1:] for ln in split_text('|' + text_replace(cell_text(col['description']), '\\n', '\\n|'), '\\n')] if col['parse_description'] else []"
+                  "expr": "[ln[1:] for ln in split_text('|' + text_replace(col['template_text'], '\\n', '\\n|'), '\\n')] if col['parse_description'] else []"
                 },
                 {
                   "as": "description_heads",
@@ -7884,7 +7900,7 @@
           "kind": "chat"
         }
       ],
-      "version": "5.0.0"
+      "version": "5.1.0"
     },
     {
       "data_classes": [
@@ -8844,7 +8860,9 @@
                   "sheets": "${ib_facts.rows_derived.0.sheet_items}",
                   "status_any": "${ib_opinion.rows_derived.0.status_any}",
                   "tail_patterns": "${ib_opinion.rows_derived.0.tail_patterns}",
-                  "template_words": "${table.ams_data_export_template_words}"
+                  "template_words": "${table.ams_data_export_template_words}",
+                  "comments": "${ib_ticket.comments?}",
+                  "reporter_name": "${ib_ticket.reporter_name?}"
                 }
               ]
             },
@@ -8948,8 +8966,12 @@
                   "expr": "len(col['sheet_ok']) == 0 and len(col['template_images']) == 0"
                 },
                 {
+                  "as": "template_text",
+                  "expr": "join_text([cell_text(col['description'])] + [(('Các cột gồm như sau:\\n' + b) if len([ln for ln in split_text(b, '\\n') if regex_match(ln, '\\\\S')]) >= 2 and all([regex_match(ln, '^\\\\s*(?:[-*•]|\\\\d+[.)])[ \\\\t]+\\\\S') for ln in split_text(b, '\\n') if regex_match(ln, '\\\\S')]) else b) for c in (map_value('comments', col, []) or []) if c and cell_text(col['reporter_name']) != '' and cell_text(map_value('author_name', c, '')) == cell_text(col['reporter_name']) for b in [text_replace(cell_text(map_value('body', c, '')), '\\r', '')]], '\\n')"
+                },
+                {
                   "as": "description_lines",
-                  "expr": "[ln[1:] for ln in split_text('|' + text_replace(cell_text(col['description']), '\\n', '\\n|'), '\\n')] if col['parse_description'] else []"
+                  "expr": "[ln[1:] for ln in split_text('|' + text_replace(col['template_text'], '\\n', '\\n|'), '\\n')] if col['parse_description'] else []"
                 },
                 {
                   "as": "description_heads",
@@ -9862,7 +9884,7 @@
           "kind": "chat"
         }
       ],
-      "version": "4.0.0"
+      "version": "4.1.0"
     },
     {
       "data_classes": [
@@ -10822,7 +10844,9 @@
                   "sheets": "${ib_facts.rows_derived.0.sheet_items}",
                   "status_any": "${ib_opinion.rows_derived.0.status_any}",
                   "tail_patterns": "${ib_opinion.rows_derived.0.tail_patterns}",
-                  "template_words": "${table.ams_data_export_template_words}"
+                  "template_words": "${table.ams_data_export_template_words}",
+                  "comments": "${ib_ticket.comments?}",
+                  "reporter_name": "${ib_ticket.reporter_name?}"
                 }
               ]
             },
@@ -10926,8 +10950,12 @@
                   "expr": "len(col['sheet_ok']) == 0 and len(col['template_images']) == 0"
                 },
                 {
+                  "as": "template_text",
+                  "expr": "join_text([cell_text(col['description'])] + [(('Các cột gồm như sau:\\n' + b) if len([ln for ln in split_text(b, '\\n') if regex_match(ln, '\\\\S')]) >= 2 and all([regex_match(ln, '^\\\\s*(?:[-*•]|\\\\d+[.)])[ \\\\t]+\\\\S') for ln in split_text(b, '\\n') if regex_match(ln, '\\\\S')]) else b) for c in (map_value('comments', col, []) or []) if c and cell_text(col['reporter_name']) != '' and cell_text(map_value('author_name', c, '')) == cell_text(col['reporter_name']) for b in [text_replace(cell_text(map_value('body', c, '')), '\\r', '')]], '\\n')"
+                },
+                {
                   "as": "description_lines",
-                  "expr": "[ln[1:] for ln in split_text('|' + text_replace(cell_text(col['description']), '\\n', '\\n|'), '\\n')] if col['parse_description'] else []"
+                  "expr": "[ln[1:] for ln in split_text('|' + text_replace(col['template_text'], '\\n', '\\n|'), '\\n')] if col['parse_description'] else []"
                 },
                 {
                   "as": "description_heads",
@@ -11839,7 +11867,7 @@
           "kind": "chat"
         }
       ],
-      "version": "4.0.0"
+      "version": "4.1.0"
     },
     {
       "data_classes": [

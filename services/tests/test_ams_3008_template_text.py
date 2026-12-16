@@ -145,9 +145,10 @@ def test_w1_owns_the_only_template_keywords_and_both_flows_use_the_same_parser()
     w1_authoring = json.loads(
         (PACKS / "authoring" / "ams-w1-ticket-coordination.json").read_text("utf-8")
     )
-    assert shared["version"] == "1.0.0"
+    assert shared["version"] == "1.1.0"  # #3259: + kind column-rule-word
     assert shared in w1_authoring["pack"]["tables"]
-    assert {r["kind"] for r in shared["rows"]} == {"template-lead-keyword", "template-lead-marker"}
+    assert {r["kind"] for r in shared["rows"]} == {"template-lead-keyword", "template-lead-marker",
+                                                  "column-rule-word"}
     assert all(t["name"] != shared["name"] for t in _pack()["tables"])
     words = next(t for t in _pack()["tables"] if t["name"] == "ams_data_export_words")
     assert words["version"] == "1.2.0"
@@ -189,4 +190,5 @@ def test_w1_counts_only_recognized_description_templates(use_case, description, 
     })
 
     assert got["description_columns"] == columns
-    assert got["missing_text"] == ("" if columns else "template file hoặc ảnh")
+    assert got["missing_text"] == ("" if columns else  # #3259 label
+                                   "template (danh sách cột hoặc file mẫu)")

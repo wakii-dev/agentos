@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3259 (2026-12-16, spec ams-export-rule-template-detect): W1-01 1.160.0 (trên ci 1.159.1), ams_required_fields 1.59.0, ams_data_export_template_words 1.1.0 — SR-06.1 / 07.1 / 08.1: rule lấy data viết theo cột và template gõ tay trong mô tả hoặc bình luận người (source column_rule / column_template của ams_ticket_required_check@1.7.0; ảnh không còn là template); ca mẫu cố định còn thiếu ⇒ s03x_export_check → s03x_export_model (ams_export_spec_classify@1.0.0, tự host, redact) → s03x_export_verdict (câu trích bỏ dấu phải có trong ticket) trước s03r_required; s03b reask_after_reply bật thêm cho use case có dòng column_rule / column_template (câu #3230). pack_version không đổi. Sửa ở finished pack; overlay chỉ nâng version (+ bảng template_words và s03r_required_values giữ khớp).",
     "#3263 (2026-12-16, TADS-68998): W1-01 1.159.1 — s03o_order_pick (không có guard) đọc bắt buộc image_texts của s03i_req_classify (chỉ chạy INC-06.1) ⇒ mọi use case khác hỏng UNRESOLVED_REFERENCE từ 1.158.0. Đổi thành tham chiếu tuỳ chọn; giá trị không đổi với INC-06.1.",
     "#3261b (2026-12-16, TADS-69026, review sau khi merge !1615): W1-01 1.158.0 — khi mã đơn đã được thay bằng mã BU bổ sung ở bình luận (code_replaced), Description KHÔNG còn mô tả đơn đang xử lý nên không được dùng hãng đọc từ Description để chấm ảnh cổng. TADS-69026: ticket_carriers theo Description cũ là Xanh SM, ảnh là Ahamove của đơn mới ⇒ carrier_ok_flag rỗng ⇒ vẫn bị chặn bởi dòng image_carrier dù mã đơn đã nhận đúng. Nay s03o_order_pick xuất carrier_ok_eff / carrier_all_eff: code_replaced khác rỗng thì bỏ qua kiểm hãng, còn lại giữ nguyên giá trị của s03i_req_classify. Bảng không đổi (ams_required_fields giữ 1.58.0).",
     "#3256 (2026-12-16, TADS-69026, chị Ngân): W1-01 1.157.0, ams_required_fields 1.58.0 — INC-06.1 BU bỏ mã đơn trên Description, bổ sung mã khác ở bình luận kèm ảnh. Máy vẫn lấy mã trên Description (s03g_order_guard chạy ở bước 24, TRƯỚC khi đọc ảnh ở bước 28) nên kết luận sai đơn và báo «ảnh không khớp nhà vận chuyển». Thêm bước s03o_order_pick (sau s03i_req_classify): mã 23 số ở bình luận người thật mới nhất mà KHÁC Description và KHỚP mã OCR được trong ảnh thì thay mã Description; khác mà không đối chiếu được với ảnh thì để trống order_code + hạ cờ order_code_desc_sync để hỏi lại xin cập nhật Description (dòng bảng mới, câu theo Exp của chị Ngân). Mọi nhánh mới gác sau use_case == INC-06.1; KHÔNG đụng s03g_order_guard (chỗ chọn mã dùng chung SR-22.1 / SR-23.3 / …) và KHÔNG đụng skill ams_ticket_required_check (dùng chung W1/W2/W5/W6).",
@@ -7195,8 +7196,8 @@
           "field": "export_rule",
           "label": "rule lấy data",
           "pattern": "(?:^|\\n)[\\s*•+.-]*(?:\\d{1,2}[.)]\\s*)?(?:rule|dieu\\s*kien|tieu\\s*chi|cach\\s*tinh|(?:loc|lay)\\s*theo)(?:\\s+(?:lay|loc|xuat))?(?:\\s+(?:data|du\\s*lieu))?\\s*:[ \\t]*[^\\s:]|\\bloc\\s+theo\\s+[a-z0-9]",
-          "source": "text",
-          "ask": "thiếu rule lấy data",
+          "source": "column_rule",
+          "ask": "thiếu rule lấy data (ghi theo từng cột, vd «Mã sản phẩm: chỉ lấy sku bán trong chương trình»)",
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
@@ -7207,10 +7208,10 @@
         {
           "use_case": "SR-06.1",
           "field": "export_template",
-          "label": "template file hoặc ảnh",
+          "label": "template (danh sách cột hoặc file mẫu)",
           "pattern": "",
-          "source": "template_attachment",
-          "ask": "thiếu template file hoặc ảnh",
+          "source": "column_template",
+          "ask": "thiếu template (liệt kê các cột cần xuất trong ticket, hoặc đính kèm file mẫu)",
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
@@ -7223,8 +7224,8 @@
           "field": "export_rule",
           "label": "rule lấy data",
           "pattern": "(?:^|\\n)[\\s*•+.-]*(?:\\d{1,2}[.)]\\s*)?(?:rule|dieu\\s*kien|tieu\\s*chi|cach\\s*tinh|(?:loc|lay)\\s*theo)(?:\\s+(?:lay|loc|xuat))?(?:\\s+(?:data|du\\s*lieu))?\\s*:[ \\t]*[^\\s:]|\\bloc\\s+theo\\s+[a-z0-9]",
-          "source": "text",
-          "ask": "thiếu rule lấy data",
+          "source": "column_rule",
+          "ask": "thiếu rule lấy data (ghi theo từng cột, vd «Mã sản phẩm: chỉ lấy sku bán trong chương trình»)",
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
@@ -7235,10 +7236,10 @@
         {
           "use_case": "SR-07.1",
           "field": "export_template",
-          "label": "template file hoặc ảnh",
+          "label": "template (danh sách cột hoặc file mẫu)",
           "pattern": "",
-          "source": "template_attachment",
-          "ask": "thiếu template file hoặc ảnh",
+          "source": "column_template",
+          "ask": "thiếu template (liệt kê các cột cần xuất trong ticket, hoặc đính kèm file mẫu)",
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
@@ -7251,8 +7252,8 @@
           "field": "export_rule",
           "label": "rule lấy data",
           "pattern": "(?:^|\\n)[\\s*•+.-]*(?:\\d{1,2}[.)]\\s*)?(?:rule|dieu\\s*kien|tieu\\s*chi|cach\\s*tinh|(?:loc|lay)\\s*theo)(?:\\s+(?:lay|loc|xuat))?(?:\\s+(?:data|du\\s*lieu))?\\s*:[ \\t]*[^\\s:]|\\bloc\\s+theo\\s+[a-z0-9]",
-          "source": "text",
-          "ask": "thiếu rule lấy data",
+          "source": "column_rule",
+          "ask": "thiếu rule lấy data (ghi theo từng cột, vd «Mã sản phẩm: chỉ lấy sku bán trong chương trình»)",
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
@@ -7263,10 +7264,10 @@
         {
           "use_case": "SR-08.1",
           "field": "export_template",
-          "label": "template file hoặc ảnh",
+          "label": "template (danh sách cột hoặc file mẫu)",
           "pattern": "",
-          "source": "template_attachment",
-          "ask": "thiếu template file hoặc ảnh",
+          "source": "column_template",
+          "ask": "thiếu template (liệt kê các cột cần xuất trong ticket, hoặc đính kèm file mẫu)",
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
@@ -7653,7 +7654,7 @@
           "tier": ""
         }
       ],
-      "version": "1.58.0"
+      "version": "1.59.0"
     },
     {
       "name": "ams_line_evidence",
@@ -7773,8 +7774,8 @@
     },
     {
       "name": "ams_data_export_template_words",
-      "version": "1.0.0",
-      "description": "Từ khoá dùng chung W1 và W7 để nhận câu dẫn danh sách cột trong mô tả Jira. Mẫu khớp trên chữ đã bỏ dấu; câu dẫn cần cả một keyword và một marker.",
+      "version": "1.1.0",
+      "description": "Từ khoá dùng chung W1 và W7 để nhận câu dẫn danh sách cột trong mô tả Jira. Mẫu khớp trên chữ đã bỏ dấu; câu dẫn cần cả một keyword và một marker. #3259: kind column-rule-word — từ điều kiện trong ghi chú một cột («Tên: chỉ lấy …») ⇒ rule lấy data viết theo cột (ams_ticket_required_check@1.7.0 source column_rule).",
       "columns": [
         {
           "name": "kind",
@@ -7793,6 +7794,10 @@
         {
           "kind": "template-lead-marker",
           "pattern": "\\b(?:nhu sau|gom)\\b"
+        },
+        {
+          "kind": "column-rule-word",
+          "pattern": "\\b(?:chi lay|chi gom|lay theo|loc|theo|bat dau bang|ket thuc bang|tu\\b.{1,40}\\bden|lon hon|nho hon|khong lay|loai tru|trang thai)\\b"
         }
       ]
     },
@@ -8717,7 +8722,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_ticket_required_check",
-              "version": "1.6.0"
+              "version": "1.7.0"
             },
             "title": "Đối chiếu thời điểm bình luận đã ghi để lọc nội dung người yêu cầu",
             "type": "ai_generated",
@@ -9130,8 +9135,8 @@
                   "comments": "${s01a_jira_get_issue.comments?}",
                   "excluded_indexes": "${s03l_comment_history.rows_derived.0._excluded_indexes?}",
                   "image_texts": "${s03i_req_classify.rows_derived.0.image_texts?}",
-                "carrier_ok_in": "${s03i_req_classify.rows_derived.0.carrier_ok_flag || ''}",
-                "carrier_all_in": "${s03i_req_classify.rows_derived.0.carrier_all_flag || ''}"
+                  "carrier_ok_in": "${s03i_req_classify.rows_derived.0.carrier_ok_flag || ''}",
+                  "carrier_all_in": "${s03i_req_classify.rows_derived.0.carrier_all_flag || ''}"
                 }
               ]
             },
@@ -9206,6 +9211,129 @@
               "s03i_req_classify",
               "s03o_order_pick"
             ],
+            "id": "s03x_export_check",
+            "inputs": {
+              "rows": [
+                {
+                  "use_case": "${s07a_project_key.rows_derived.0.use_case || ''}",
+                  "required": "${s03l_line_values.rows_derived.0.required?}",
+                  "summary": "${s01a_jira_get_issue.summary?}",
+                  "description": "${s01a_jira_get_issue.description?}",
+                  "comments": "${s01a_jira_get_issue.comments?}",
+                  "attachments": "${s01a_jira_get_issue.attachments?}",
+                  "provided": {
+                    "export_rule": "${s02_detect.extraction.data.export_rule?}"
+                  },
+                  "agent_comment_times": "${s03r_required_agent_comments.rows}",
+                  "template_words": "${table.ams_data_export_template_words}"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "ams_ticket_required_check",
+              "version": "1.7.0"
+            },
+            "title": "Kiểm trước rule lấy data / danh sách cột gõ tay (source column_rule / column_template, #3259): ra column_missing và chữ người (model_items) cho bước mô hình khi mẫu cố định còn thiếu",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03x_export_check"
+            ],
+            "for_each": {
+              "as": "spec_doc",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s03x_export_check.rows_derived.0.model_items}"
+            },
+            "guard": "spec_doc and spec_doc.text",
+            "id": "s03x_export_model",
+            "inputs": {
+              "document": "${spec_doc.text}"
+            },
+            "skill_ref": {
+              "skill_id": "ams_export_spec_classify",
+              "version": "1.0.0"
+            },
+            "title": "Mẫu cố định chưa nhận ra rule lấy data / danh sách cột ⇒ mô hình tự host đọc chữ người (đã redact PII, ticket là dữ liệu): yes kèm câu trích nguyên văn hoặc unclear; lỗi / hết giờ / output hỏng ⇒ không có kết quả (s03x_export_verdict ⇒ vẫn thiếu)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03x_export_check",
+              "s03x_export_model",
+              "s02_detect"
+            ],
+            "id": "s03x_export_verdict",
+            "inputs": {
+              "rows": [
+                {
+                  "ticket_raw": "${s03x_export_check.rows_derived.0.ticket_raw?}",
+                  "column_missing": "${s03x_export_check.rows_derived.0.column_missing?}",
+                  "model_items": "${s03x_export_model.items?}",
+                  "detected_rule": "${s02_detect.extraction.data.export_rule?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "model_data",
+                  "expr": "map_value('data', map_value('extraction', ((col['model_items'] or []) + [None])[0], None), None)"
+                },
+                {
+                  "as": "ticket_key",
+                  "expr": "fold_text(cell_text(col['ticket_raw']))"
+                },
+                {
+                  "as": "rule_quote",
+                  "expr": "regex_extract(cell_text(map_value('rule_evidence', col['model_data'], '')), '(?s)^\\\\s*(.*?)\\\\s*$', 1) or ''"
+                },
+                {
+                  "as": "template_quote",
+                  "expr": "regex_extract(cell_text(map_value('template_evidence', col['model_data'], '')), '(?s)^\\\\s*(.*?)\\\\s*$', 1) or ''"
+                },
+                {
+                  "as": "rule_ok",
+                  "expr": "1 if 'export_rule' in (col['column_missing'] or []) and cell_text(map_value('has_rule', col['model_data'], '')) == 'yes' and col['rule_quote'] != '' and fold_text(col['rule_quote']) in col['ticket_key'] else 0"
+                },
+                {
+                  "as": "template_ok",
+                  "expr": "1 if 'export_template' in (col['column_missing'] or []) and cell_text(map_value('has_template', col['model_data'], '')) == 'yes' and col['template_quote'] != '' and fold_text(col['template_quote']) in col['ticket_key'] else 0"
+                },
+                {
+                  "as": "export_rule",
+                  "expr": "col['rule_quote'] if col['rule_ok'] == 1 else cell_text(col['detected_rule'])"
+                },
+                {
+                  "as": "export_template",
+                  "expr": "col['template_quote'] if col['template_ok'] == 1 else ''"
+                },
+                {
+                  "as": "model_note",
+                  "expr": "join_text([x for x in [('rule lấy data do mô hình tự host đọc, câu trích: «' + col['rule_quote'][:200] + '»') if col['rule_ok'] == 1 else '', ('danh sách cột do mô hình tự host đọc, câu trích: «' + col['template_quote'][:200] + '»') if col['template_ok'] == 1 else ''] if x != ''], '; ')"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Nhận kết quả mô hình chỉ khi câu trích (bỏ dấu) có nguyên văn trong chữ người trên ticket (tất định); mô hình chỉ chuyển thiếu ⇒ đủ, không bao giờ làm mất một ô đã đủ theo mẫu",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07a_project_key",
+              "s03r_required_agent_comments",
+              "s08k_confirm_gate",
+              "s03l_line_values",
+              "s03g_order_guard",
+              "s03i_req_classify",
+              "s03o_order_pick",
+              "s03x_export_verdict"
+            ],
             "id": "s03r_required",
             "inputs": {
               "rows": [
@@ -9233,18 +9361,20 @@
                     "access_user": "${s07a_project_key.rows_derived.0.access_username || ''}",
                     "confirmation_approved": "${s08k_confirm_gate.rows_derived.0.confirmation_approved || ''}",
                     "new_region": "${s02_detect.extraction.data.new_region?}",
-                    "export_rule": "${s02_detect.extraction.data.export_rule?}",
+                    "export_rule": "${s03x_export_verdict.rows_derived.0.export_rule || ''}",
                     "image": "${s03i_req_classify.rows_derived.0.image_ok_flag || ''}",
                     "image_carrier": "${s03o_order_pick.rows_derived.0.carrier_ok_eff || ''}",
-                    "image_carrier_all": "${s03o_order_pick.rows_derived.0.carrier_all_eff || ''}"
+                    "image_carrier_all": "${s03o_order_pick.rows_derived.0.carrier_all_eff || ''}",
+                    "export_template": "${s03x_export_verdict.rows_derived.0.export_template || ''}"
                   },
-                  "agent_comment_times": "${s03r_required_agent_comments.rows}"
+                  "agent_comment_times": "${s03r_required_agent_comments.rows}",
+                  "template_words": "${table.ams_data_export_template_words}"
                 }
               ]
             },
             "skill_ref": {
               "skill_id": "ams_ticket_required_check",
-              "version": "1.6.0"
+              "version": "1.7.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#3",
             "title": "Kiểm ticket đã đủ thông tin bắt buộc của use case (bảng ams_required_fields — một nguồn cho mọi use case)",
@@ -9355,11 +9485,15 @@
                 },
                 {
                   "as": "parse_description",
-                  "expr": "any([r['field'] == 'export_template' and map_value('source', r, '') == 'template_attachment' and col['initial_present'][i] == 0 for i, r in enumerate(col['rules'])])"
+                  "expr": "any([r['field'] == 'export_template' and (map_value('source', r, '') == 'column_template' or (map_value('source', r, '') == 'template_attachment' and col['initial_present'][i] == 0)) for i, r in enumerate(col['rules'])])"
+                },
+                {
+                  "as": "template_text",
+                  "expr": "cell_text(col['ticket_raw'])"
                 },
                 {
                   "as": "description_lines",
-                  "expr": "[ln[1:] for ln in split_text('|' + text_replace(cell_text(col['description']), '\\n', '\\n|'), '\\n')] if col['parse_description'] else []"
+                  "expr": "[ln[1:] for ln in split_text('|' + text_replace(col['template_text'], '\\n', '\\n|'), '\\n')] if col['parse_description'] else []"
                 },
                 {
                   "as": "description_heads",
@@ -9403,7 +9537,7 @@
                 },
                 {
                   "as": "row_present",
-                  "expr": "[(1 if col['values'][r['field']] else 0) if col['patterns'][i] or (col['caps'][i] > 0 and cell_text(map_value('line_pattern', r))) else (1 if r['field'] == 'export_template' and map_value('source', r, '') == 'template_attachment' and len(col['description_columns']) >= 2 else col['initial_present'][i]) for i, r in enumerate(col['rules'])]"
+                  "expr": "[(1 if col['values'][r['field']] else 0) if col['patterns'][i] or (col['caps'][i] > 0 and cell_text(map_value('line_pattern', r))) else (1 if r['field'] == 'export_template' and map_value('source', r, '') in ['template_attachment', 'column_template'] and len(col['description_columns']) >= 2 else col['initial_present'][i]) for i, r in enumerate(col['rules'])]"
                 },
                 {
                   "as": "any_of_group",
@@ -9815,7 +9949,7 @@
                 },
                 {
                   "as": "reask_after_reply",
-                  "expr": "1 if col['ask_style'] == 'dear_ams' or num(map_value('image_link_only', col, 0)) == 1 else 0"
+                  "expr": "1 if col['ask_style'] == 'dear_ams' or num(map_value('image_link_only', col, 0)) == 1 or len([r for r in (col['rules'] or []) if r and cell_text(map_value('source', r, '')) in ['column_rule', 'column_template']]) > 0 else 0"
                 }
               ]
             },
@@ -9886,7 +10020,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_ticket_required_check",
-              "version": "1.6.0"
+              "version": "1.7.0"
             },
             "title": "Đối chiếu thời điểm bình luận đã ghi trên danh sách bình luận vừa đọc lại — chỉ số bình luận của AgentOS cho luật hỏi lại (#3230)",
             "type": "ai_generated",
@@ -10710,7 +10844,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.159.1"
+      "version": "1.160.0"
     },
     {
       "data_classes": [

@@ -100,7 +100,7 @@ def test_the_finished_workflow_is_the_fragment():
     assert [r for r in overlay_table["rows"] if r["use_case"] == "SR-23.3"] == [
         r for r in _table("ams_w2_conclusions")["rows"] if r["use_case"] == "SR-23.3"
     ]
-    assert overlay_table["version"] == "1.58.0"
+    assert overlay_table["version"] == "1.59.0"
 
 
 def test_the_published_version_is_rebound_when_its_required_field_rows_change():

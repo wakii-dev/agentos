@@ -180,11 +180,13 @@ def test_shared_order_guard_untouched():
 
 
 def test_shared_required_check_skill_untouched():
-    assert _steps(_pack())["s03r_required"]["skill_ref"]["version"] == "1.6.0"
+    # #3259: W1-01 pins 1.7.0 (= 1.6.0 + column sources, used only by SR-06.1/07.1/08.1 rows);
+    # 1.6.0 itself is unchanged (test_ams_3259 hashes it against ci)
+    assert _steps(_pack())["s03r_required"]["skill_ref"]["version"] == "1.7.0"
 
 
 def test_versions_pinned():
     d = _pack()
     auth = json.loads(AUTH.read_text("utf-8"))
-    assert _wf(d)["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.159.1"
-    assert _table(d)["version"] == "1.58.0"
+    assert _wf(d)["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.160.0"
+    assert _table(d)["version"] == "1.59.0"
