@@ -33,16 +33,24 @@ from .secret_patterns import mask_secret_patterns
 GATEWAY_UNAUTHENTICATED, GATEWAY_FORBIDDEN = "unauthenticated", "forbidden"
 
 REASON_HEADER = "x-authz-reason"
+#: Codes of aegis (token-exchange-svc ``domain/legacy.ts``) that a new company sign-in of that
+#: person clears or may clear: "no token" / "not a jwt" can also be a setting of the identity
+#: provider, "not available" / "wrong tenant" an account that is missing in that chain. The wait
+#: they open is bounded, and the older bare sentence covered them all. NOT here, a sign-in never
+#: helps: ``lc_sso_wrong_issuer``, ``lc_sso_broker_failed``, ``lc_sso_forbidden``.
+_SIGN_IN_CODES = ("lc_sso_expired", "lc_sso_cross_tenant_expired", "lc_sso_no_token",
+                  "lc_sso_not_jwt", "lc_sso_not_available", "lc_sso_wrong_tenant")
 #: The gateway's own reasons (a 403 ``x-authz-reason``, compared whole, case-folded) that mean
 #: "I could not use the company sign-in stored for this person" — fixed only by that person
-#: signing out and in again through company SSO. ONE list for every strategy that forwards a
-#: person's bearer (``user`` #1877, ``item_actor_sso`` #2082). Source: aegis authz-svc
-#: ``platform/runtime/authz-svc/src/app.ts`` — a token-exchange refusal WITHOUT its own reason
-#: (every ``lc-sso-user`` mint failure of token-exchange-svc ``domain/legacy.ts``: stored lc-sso
-#: token missing/expired/not linked, wrong tenant …) reads exactly ``token exchange failed``;
-#: a refusal WITH a reason (``token exchange failed: client_pat_missing: …``) is not a sign-in
-#: matter and a use-case grant denial (``UC-… not allowed on tools …``) is a real denial.
-UNUSABLE_SIGN_IN_REASONS = frozenset({"token exchange failed"})
+#: signing in again through company SSO. ONE list for every strategy that forwards a person's
+#: bearer (``user`` #1877, ``item_actor_sso`` #2082, ``approver_sso`` ADR-0111). Source: aegis
+#: authz-svc ``platform/runtime/authz-svc/src/app.ts``: ``token exchange failed: <code>``, or the
+#: bare sentence when the refusal has no code (every sign-in refusal of the older release, which
+#: may still run in production; #3296). Each code is listed, never matched by its prefix: any
+#: other one (``… client_pat_missing: …``) is not a sign-in matter, and a use-case grant denial
+#: (``UC-… not allowed on tools …``) is a real denial.
+UNUSABLE_SIGN_IN_REASONS = frozenset(
+    {"token exchange failed", *(f"token exchange failed: {code}" for code in _SIGN_IN_CODES)})
 REASON_MAX_CHARS = 200
 #: A text body longer than this is not a one-line reason (an HTML error page …).
 _TEXT_BODY_MAX_BYTES = 1024
