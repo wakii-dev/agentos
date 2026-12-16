@@ -126,7 +126,15 @@ function over(fg: RGBA, bg: RGB): RGB {
   return fg.rgb.map((c, i) => Math.round(c * fg.a + bg[i] * (1 - fg.a))) as RGB;
 }
 
-const solid = (block: string, name: string): RGB => parseColor(tokenIn(block, name)).rgb;
+/** Giá trị của token trong khối theme; token không khai ở khối dark lấy từ @theme (light). `var(--x)` (bí danh,
+ * vd token paper của work-intake #3247) được giải tiếp trong CÙNG khối theme đó, nên bí danh theo đúng sáng/tối. */
+function resolveToken(block: string, name: string): string {
+  const own = block.match(new RegExp(`${name}\\s*:\\s*([^;]+);`));
+  const value = own ? own[1].trim() : tokenIn(LIGHT_BLOCK, name);
+  const alias = value.match(/^var\((--[\w-]+)\)$/);
+  return alias ? resolveToken(block, alias[1]) : value;
+}
+const solid = (block: string, name: string): RGB => parseColor(resolveToken(block, name)).rgb;
 const AA_TEXT = 4.5;
 
 describe.each([
