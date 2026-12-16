@@ -7,6 +7,7 @@
  * nằm trong `components/audit/AuditTimeline.tsx` để chi tiết ca làm nhúng lại
  * đúng một component, không dựng bản thứ hai.
  */
+import { PageFrame } from "@/components/PageFrame";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { PageHeader, ErrorNote } from "@/components/ui";
 import { AuditTimeline } from "@/components/audit/AuditTimeline";
@@ -30,7 +31,8 @@ export function AuditPage() {
   const capability = useCapability("audit.read");
 
   return (
-    <>
+    <PageFrame head={(
+      <>
       <PageHeader
         title={t(MSG.title)}
         desc={
@@ -45,6 +47,8 @@ export function AuditPage() {
           <ErrorNote message={t(MSG.noAccess)} />
         </div>
       )}
+      </>
+    )}>
 
       {runId && (
         <p className="mb-4 flex flex-wrap items-center gap-3 text-sm text-muted">
@@ -61,6 +65,6 @@ export function AuditPage() {
       )}
 
       <AuditTimeline runId={runId} />
-    </>
+    </PageFrame>
   );
 }

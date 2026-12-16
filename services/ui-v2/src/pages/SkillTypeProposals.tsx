@@ -9,6 +9,7 @@
  * `skill_type.propose` để gửi/sửa/rút. FE chỉ bật/tắt hiển thị theo
  * `capabilities`; quyết định thật ở backend (`require_permission`).
  */
+import { PageFrame } from "@/components/PageFrame";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { EmptyState, ErrorNote, PageHeader, Spinner } from "@/components/ui";
@@ -114,7 +115,8 @@ export function SkillTypeProposalsPage() {
   const items = list.data ?? [];
 
   return (
-    <div className="ao-rise">
+    <PageFrame className="ao-rise" head={(
+      <>
       <PageHeader
         title={t(MSG.title)}
         desc={t(MSG.desc)}
@@ -148,7 +150,8 @@ export function SkillTypeProposalsPage() {
           </button>
         ))}
       </div>
-
+      </>
+    )}>
       <div role="tabpanel" id={`proposal-panel-${tab}`} aria-labelledby={`proposal-tab-${tab}`}>
         {actionError && <div className="mb-4"><ErrorNote message={actionError} /></div>}
 
@@ -184,6 +187,6 @@ export function SkillTypeProposalsPage() {
           </>
         )}
       </div>
-    </div>
+    </PageFrame>
   );
 }

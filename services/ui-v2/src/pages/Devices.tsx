@@ -18,6 +18,7 @@
  * `components/devices/CoworkDownloadCard.tsx`. Cuối trang: khu "Tự duyệt gửi biểu
  * mẫu" (spec mcp-enablement R-13) — `components/devices/StandingApprovalsSection.tsx`.
  */
+import { PageFrame } from "@/components/PageFrame";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Laptop, Plus } from "lucide-react";
@@ -165,7 +166,8 @@ export function DevicesPage() {
   const canLoadMore = !!page.data?.has_more && !!page.data?.next_cursor;
 
   return (
-    <div className="ao-rise">
+    <PageFrame className="ao-rise" head={(
+      <>
       <PageHeader
         title={t(MSG.title)}
         desc={t(MSG.desc)}
@@ -175,8 +177,6 @@ export function DevicesPage() {
           </Button>
         }
       />
-
-      <CoworkDownloadCard />
 
       <div className="mb-5 flex flex-wrap items-end gap-4">
         <div className="flex flex-col gap-1.5">
@@ -224,6 +224,9 @@ export function DevicesPage() {
           </label>
         )}
       </div>
+      </>
+    )}>
+      <CoworkDownloadCard />
 
       {page.isLoading && items.length === 0 && <Spinner label={t(MSG.loading)} />}
       {page.isError && (
@@ -284,6 +287,6 @@ export function DevicesPage() {
           onRevoked={refresh}
         />
       )}
-    </div>
+    </PageFrame>
   );
 }

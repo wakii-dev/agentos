@@ -17639,6 +17639,10 @@
     "defaultMessage": "Mở {page}",
     "description": "Nút mở trang Chạy quy trình; {page} = nhãn nav của trang đó"
   },
+  "shell.page-info.label": {
+    "defaultMessage": "Giới thiệu trang: {title}",
+    "description": "aria-label nút ⓘ cạnh tiêu đề trang; {title} = tên trang"
+  },
   "shell.role.ams-approver": {
     "defaultMessage": "Người duyệt AMS",
     "description": "Vai trò ams.approver"
@@ -17898,6 +17902,14 @@
   "shell.user-menu.account": {
     "defaultMessage": "Menu tài khoản",
     "description": "Tên truy cập của nút avatar và hộp thoại menu tài khoản"
+  },
+  "shell.write-confirmations.collapse": {
+    "defaultMessage": "Gập khu xác nhận gửi biểu mẫu trên máy",
+    "description": "aria-label nút gập khu xác nhận khi đang mở"
+  },
+  "shell.write-confirmations.expand": {
+    "defaultMessage": "Mở khu xác nhận gửi biểu mẫu trên máy",
+    "description": "aria-label nút mở khu xác nhận khi đang gập"
   },
   "teach.activate-panel.activate": {
     "defaultMessage": "Kích hoạt quy trình",

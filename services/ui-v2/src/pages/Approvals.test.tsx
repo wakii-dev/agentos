@@ -102,6 +102,23 @@ beforeEach(() => {
   vi.mocked(approvalsApi.decide).mockResolvedValue({ approval_id: "ap_1", status: "approved", terminal: true });
 });
 
+describe("ApprovalsPage — đầu trang cố định (spec approval-ux-wave-3 B-1/B-2)", () => {
+  it("tiêu đề, ⓘ, tab và bộ lọc ở vùng đầu cố định; danh sách ở vùng cuộn riêng; mô tả nằm trong ⓘ", async () => {
+    renderPage();
+    const item = await screen.findByText("Duyệt bảng đối soát tháng 9");
+    const head = screen.getByTestId("page-frame-head");
+    const body = screen.getByTestId("page-frame-body");
+    expect(head.contains(screen.getByRole("heading", { name: "Phiếu duyệt", level: 1 }))).toBe(true);
+    expect(head.contains(screen.getByRole("tablist"))).toBe(true);
+    const info = screen.getByRole("button", { name: "Giới thiệu trang: Phiếu duyệt" });
+    expect(head.contains(info)).toBe(true);
+    expect(body.contains(item)).toBe(true);
+    expect(head.contains(item)).toBe(false);
+    expect(screen.queryByText(/Những việc nhân viên số đã làm xong/)).toBeNull();
+    fireEvent.click(info);
+    expect(screen.getByText(/Những việc nhân viên số đã làm xong/)).toBeTruthy();
+  });
+});
 describe("ApprovalsPage — danh sách", () => {
   it("có khu 'Xác nhận gửi biểu mẫu trên máy' (R-13) và xin các lần đang chờ", async () => {
     renderPage();

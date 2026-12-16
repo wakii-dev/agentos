@@ -11,6 +11,7 @@
  * một lần gọi (không có tham số tìm), nên lọc tại chỗ là đúng dữ liệu đang có —
  * khác với danh sách `/workers` vốn phân trang nên phải lọc ở server.
  */
+import { PageFrame } from "@/components/PageFrame";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -80,7 +81,8 @@ export function WorkforceOrgChartPage() {
     });
 
   return (
-    <div className="ao-rise">
+    <PageFrame className="ao-rise" head={(
+      <>
       <Link
         to="/workforce"
         className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
@@ -128,7 +130,8 @@ export function WorkforceOrgChartPage() {
           </span>
         )}
       </div>
-
+      </>
+    )}>
       {chart.isLoading && <Spinner label={t(MSG.loading)} />}
       {chart.isError && (
         <ErrorNote message={workforceErrorMessage(chart.error, t(MSG.loadError))} />
@@ -146,6 +149,6 @@ export function WorkforceOrgChartPage() {
       )}
 
       {nodes.length > 0 && <OrgUnitTree nodes={nodes} openIds={openIds} onToggle={toggle} skillNames={skillNames} />}
-    </div>
+    </PageFrame>
   );
 }
