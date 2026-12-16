@@ -95,6 +95,7 @@ class _Transfer(ConfirmMixin):
         self.forms = False  # did the machine announce ``folder_transfer_form`` (D-29)
         self.moves: dict[str, tuple[dict, str]] = {}  # name_key → (row, job_id)
         self.results: dict[str, tuple[str, str | None]] = {}
+        self.words: dict[str, tuple[str, bool]] = {}  # the system's own, and "may be there"
         self.rows: dict[str, dict] = {}
 
     def open(self, inputs: dict) -> None:
@@ -124,7 +125,8 @@ class _Transfer(ConfirmMixin):
         self.deadline = self.started + timedelta(seconds=self.plan.timeout_s)
         self.tools = DestinationTools(
             self.ctx, self.plan, run_id=self.run_id, step_id=self.step_id,
-            hosts=features.upload_hosts(self.store, self.tenant), late=self._late)
+            tenant=self.tenant, hosts=features.upload_hosts(self.store, self.tenant),
+            late=self._late)
         wanted = [{**f, "name": f.get("disk_name") or f["name"]}
                   for f in listing["files"] if f["name"] in self.plan.to_send]
         with activity_connection(self.ctx, self.store) as connection:
@@ -183,13 +185,16 @@ class _Transfer(ConfirmMixin):
                 elif refused.stop and not sent_before:
                     denied += 1
                     stop = "destination_down" if denied >= DENIED_STREAK else stop
+                if refused.sent and not (refused.outside or refused.stop or sent_before):
+                    silent += 1  # sent now, and it may be there
+                    stop = stop or ("destination_down" if silent >= UNCERTAIN_LIMIT else None)
                 if refused.outside:
                     unsent.append(row)
                     if silent + len(unsent) >= OUTAGE_STREAK:
                         stop = self._pause(unsent, refused.code)
                 if refused.code != "busy":  # another run's file: its row is not ours to write
                     self._mark(row, ledger.FAILED, refused.code)
-                self._result(key, planning.FAILED, refused.code)
+                self._result(key, planning.FAILED, refused.code, refused)
                 continue
             if state == ledger.UNCERTAIN:
                 self._result(key, planning.FAILED, "uncertain")
@@ -397,8 +402,10 @@ class _Transfer(ConfirmMixin):
 
     # ── what happened ───────────────────────────────────────────────────────
 
-    def _result(self, key: str, group: str, code: str | None) -> None:
+    def _result(self, key: str, group: str, code: str | None,
+                refused: Refused | None = None) -> None:
         self.results[key] = (group, code)
+        self.words[key] = (refused.said, refused.sent) if refused else ("", False)
 
     def _mark(self, row: dict, state: str, code: str | None) -> None:
         with activity_connection(self.ctx, self.store) as connection:
@@ -419,7 +426,7 @@ class _Transfer(ConfirmMixin):
             "file đã gửi không bị gửi lại.")
 
     def _report(self) -> dict[str, Any]:
-        out = planning.report(self.plan, self.results)
+        out = planning.report(self.plan, self.results, self.words)
         for group in planning.GROUPS:
             FILES.labels(group).inc(out[group])
         with activity_connection(self.ctx, self.store) as connection:

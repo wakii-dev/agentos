@@ -193,6 +193,12 @@ def mcp_step_levels(definition: dict, *, tool_lookup: ToolLookup | None = None) 
                 isinstance(confirm, dict) and TOOL_RE.match(str(confirm.get("tool") or ""))):
             raise McpGateError(ERR_BINDING, f"step {step_id!r}: confirm must be an object that "
                                "names its tool literally")
+        if transfer:
+            from ..activities.folder_transfer_plan import confirm_problem
+
+            problem = confirm_problem(inputs)
+            if problem:
+                raise McpGateError(ERR_BINDING, f"step {step_id!r}: {problem}")
         pair_levels = []
         for server, tool in ([literal] if device else call_targets(inputs)):
             # A recorded form has no catalog entry: its level comes from the op kind alone.

@@ -103,7 +103,10 @@
 <tr><td>D-33</td><td>Tự chọn khi làm. Trả lời 200 mà <code>success=false</code> hoặc có <code>errorCode</code> được coi là từ chối, ở cả hai lệnh. Mã lỗi của hệ thống nhận (<code>errorCode</code>) đi theo lỗi của tool, kèm status.</td><td>Đọc nhầm thành "đã nhận" là đánh dấu xong sai. Trước đây <code>errorCode</code> bị bỏ ở <code>mcp_aegis_result.py</code>.</td></tr>
 <tr><td>D-34</td><td>Tự chọn khi làm. Form có trường yêu cầu chuyển hướng, hoặc có <code>${filename}</code>, thì bị từ chối ở cả hai phía. Form mà đích trả 3xx là "không rõ".</td><td>S3 trả 303 sau khi đã lưu file. Mọi file đi dưới một tên chung nên <code>${filename}</code> làm file sau đè file trước.</td></tr>
 <tr><td>D-35</td><td>Tự chọn khi làm. <code>file_move</code> có thêm trường <code>confirmed</code> (dung lượng, giờ sửa): file mà đích đã xác nhận được chuyển dù Cowork không có dấu "đã gửi", với điều kiện file trên đĩa vẫn đúng như vậy.</td><td>Mất trả lời lúc gửi thì Cowork không ghi dấu. Không có trường này, file đã nhận vẫn nằm lại trong thư mục ở mọi lượt.</td></tr>
-<tr><td>D-36</td><td>Tự chọn khi làm. Chỉ câu trả lời 4xx có mã lỗi của chính hệ thống nhận, trừ 401, 403, 409, mới cho phép bỏ mã file cũ và gửi lại. Mọi câu trả lời khác giữ mã file để hỏi lại. Hai file liên tiếp vừa gửi trong lượt mà bị từ chối quyền xác nhận thì dừng gửi; một file lẻ thì các file khác vẫn đi tiếp. Báo cáo chỉ cách gỡ: kiểm trên hệ thống nhận, chưa có thì lưu lại file rồi chạy lại.</td><td>Lần xác nhận trước có thể đã được nhận mà mất trả lời. Gửi lại lúc đó là hai bản ghi.</td></tr></table>
+<tr><td>D-36</td><td>Tự chọn khi làm. Chỉ câu trả lời 4xx có mã lỗi của chính hệ thống nhận, trừ 401, 403, 409, mới cho phép bỏ mã file cũ và gửi lại. Mọi câu trả lời khác giữ mã file để hỏi lại. Hai file liên tiếp vừa gửi trong lượt mà bị từ chối quyền xác nhận thì dừng gửi; một file lẻ thì các file khác vẫn đi tiếp. Báo cáo chỉ cách gỡ: kiểm trên hệ thống nhận, chưa có thì lưu lại file rồi chạy lại.</td><td>Lần xác nhận trước có thể đã được nhận mà mất trả lời. Gửi lại lúc đó là hai bản ghi.</td></tr>
+<tr><td>D-37</td><td>Chủ dự án chọn 2026-12-16 (#3295): báo cáo hiện nguyên câu của hệ thống nhận khi nó từ chối một file, ở cả lúc xin link và lúc xác nhận. Câu đó chỉ để hiện: cắt còn 200 ký tự, bỏ ký tự điều khiển và link, che dữ liệu cá nhân. Không có câu nào, hoặc báo cáo quá dài, thì dùng câu của AgentOS kèm mã.</td><td>Inside dùng chung mã <code>FORBIDDEN</code> cho ba trường hợp: không có quyền, sai mã nhân viên, file đã có. Không so câu chữ để phân nhóm, vì Inside đổi câu là sai.</td></tr>
+<tr><td>D-38</td><td>Tự chọn khi làm (#3295). Bị từ chối xác nhận ngay sau một lần hỏi không có trả lời thì không tính vào hai file của D-36, mà tính như file không rõ đã tới: mười file liên tiếp thì dừng gửi. Báo cáo nhắc file có thể đã tới nơi.</td><td>Inside CI trả 403 khi xác nhận lại một file đã nhận (aegis đo 2026-12-16), khác tài liệu.</td></tr>
+<tr><td>D-39</td><td>Tự chọn khi làm (#3295). Kiểm khô lúc soạn quy trình dùng chung luật <code>confirm</code> với lúc chạy.</td><td>Trước đó khóa ghi sai chỉ lộ khi chạy.</td></tr></table>
 <h3>Contract và dữ liệu</h3><ul>
 <li><code>edge-job.schema.json</code>: ba loại việc mới, payload <code>grant_id</code>, <code>name</code>, <code>external_upload {url, headers}</code>, <code>max_bytes</code>, <code>done_dir</code>. <code>policy-pack.schema.json</code>: <code>allowlist.upload_hosts</code>. Sinh lại client TS/Py/Rust.</li>
 <li>Quyền máy mới <code>file.upload</code>, người dùng tự bật trên máy mình. Liệt kê cần <code>file.read</code>, chuyển file cần <code>file.write</code>.</li>
@@ -163,6 +166,13 @@
 <tr><td>P2</td><td>File giữ mã cũ mà báo cáo không chỉ cách gỡ</td><td>Đã sửa câu báo cáo</td></tr>
 <tr><td>P2</td><td>Rà phần chênh: hai file bị từ chối ở lượt trước đứng cạnh nhau vẫn chặn lượt sau</td><td>Đã sửa, có test: chỉ đếm file vừa gửi</td></tr>
 <tr><td>P3</td><td>Lần thử khác đã mở lại file thì sổ bị ghi đè; file phải gửi lại vẫn chờ máy mở tới hết hạn</td><td>Đã sửa; ca thứ hai có test</td></tr></table>
+<h3>Pass 6 · 2026-12-16</h3>
+<p>Rà độc lập phần #3295. Kết quả: 0 P0, 0 P1, 4 P2, 3 P3. Đã sửa hết, có test.</p>
+<table><tr><th>Mức</th><th>Lỗi</th><th>Xử lý</th></tr>
+<tr><td>P2</td><td>Ký tự ẩn giúp số điện thoại và link lọt qua bước che; chuỗi rất dài làm nghẽn bước</td><td>Bỏ ký tự ẩn trước khi che, chỉ đọc 2.000 ký tự đầu, bỏ mọi từ giống link</td></tr>
+<tr><td>P2</td><td>Mọi file đều mất trả lời rồi bị 403 thì không có gì dừng việc gửi</td><td>Tính vào giới hạn mười file (D-38)</td></tr>
+<tr><td>P2</td><td>Từ chối cấp link không kèm mã thì câu của hệ thống nhận bị bỏ</td><td>Hiện câu đó</td></tr>
+<tr><td>P3</td><td>Câu hướng dẫn thiếu "chạy lại"; câu bị cắt thì mất hẳn; ba luật chưa có test</td><td>Đã sửa</td></tr></table>
 </section>
 </div>
 </body>

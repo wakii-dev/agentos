@@ -158,6 +158,11 @@ def refused_for_approver_sso(exc: McpCallError, conn: Any, policy: Any,
                        f"chưa có quyền thực hiện trên {label}. Nhờ cấp quyền cho người duyệt, "
                        "hoặc để người có quyền duyệt phiếu.")
         final.code = exc.code  # WHO refused (system vs gateway) stays readable downstream
+        if exc.code == UPSTREAM_FORBIDDEN:  # the system's code, and its words beside ours
+            from .mcp_aegis_result import system_message
+
+            final.upstream_code = getattr(exc, "upstream_code", "")
+            final.system_words = system_message(str(exc))
         return final
     return exc
 

@@ -8,10 +8,12 @@ file missing would read as "all done".
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from typing import Any
 
 from ..devices.file_transfers import name_key
+from ..tools.mcp_targets import is_binding
 from .folder_transfer_refusal import REFUSED_PREFIX
 from .folder_transfer_tools import Confirm
 
@@ -50,6 +52,12 @@ _REASON_CHARS = 300
 _OTHER_NOTE = "Chưa gửi được. Chạy lại để thử lại."
 _REFUSED_NOTE = ("Hệ thống nhận từ chối file này (mã {}). Nếu chạy lại vẫn vậy, kiểm trên hệ thống "
                  "nhận. Nếu chưa có, lưu lại file rồi chạy lại.")
+
+#: The receiving system's own words, quoted: nobody here can vouch for them.
+_SAID_NOTE = "Hệ thống nhận báo: “{}”"
+_SAID_AFTER_SENDING = (_SAID_NOTE + " File có thể đã tới nơi. Chạy lại để kiểm tiếp. Nếu vẫn vậy, "
+                       "kiểm trên hệ thống nhận. Nếu đã có, tự chuyển file sang thư mục đã xong. "
+                       "Nếu chưa có, lưu lại file rồi chạy lại.")
 
 
 class PlanError(ValueError):
@@ -159,6 +167,21 @@ def _confirm(inputs: dict) -> Confirm | None:
                    receipt_fields=receipt, not_received_codes=frozenset(codes))
 
 
+def confirm_problem(inputs: dict) -> str | None:
+    """What is wrong with the ``confirm`` of a step being WRITTEN, by the rule of the run. A
+    member that is still ``${…}`` as a whole is only known then, so it is not judged here."""
+    raw = inputs.get("confirm")
+    if isinstance(raw, dict):
+        stand_ins = {"not_received_codes": [], "receipt_fields": {"a": "b"}}
+        raw = {key: stand_ins.get(key, {}) if key != "tool" and is_binding(value) else value
+               for key, value in raw.items()}
+    try:
+        _confirm({"confirm": raw})
+    except PlanError as exc:
+        return str(exc)
+    return None
+
+
 def build(inputs: dict, files: list[dict]) -> Plan:
     """Check the step's inputs against the listing ``files`` (``folder_listing`` rows)."""
     server, tool = _text(inputs, "server"), _text(inputs, "tool")
@@ -225,15 +248,21 @@ def build(inputs: dict, files: list[dict]) -> Plan:
         skipped=why(skipped), to_fix=why(to_fix), files=list(files))
 
 
-def note_for(code: str | None) -> str | None:
+def note_for(code: str | None, said: str = "", sent: bool = False) -> str | None:
+    """``said`` / ``sent``: see ``Refused``; only a refusal of the system itself has them."""
+    if said:
+        return (_SAID_AFTER_SENDING if sent else _SAID_NOTE).format(said)
     if code and code.startswith(REFUSED_PREFIX):
         return _REFUSED_NOTE.format(code.removeprefix(REFUSED_PREFIX))
     return None if not code else NOTES.get(code, _OTHER_NOTE)
 
 
-def report(plan: Plan, results: dict[str, tuple[str, str | None]]) -> dict[str, Any]:
+def report(plan: Plan, results: dict[str, tuple[str, str | None]],
+           words: dict[str, tuple[str, bool]] | None = None) -> dict[str, Any]:
     """The step's result. ``results``: ``{name_key: (done|failed, code)}`` of every file to
-    send. Raises when the four groups do not add up to the listing."""
+    send; ``words``: ``{name_key: (said, sent)}``. Raises when the four groups do not add up to
+    the listing."""
+    words = words or {}
     rows: list[dict[str, Any]] = []
     for file in plan.files:
         key = name_key(file["name"])
@@ -244,7 +273,7 @@ def report(plan: Plan, results: dict[str, tuple[str, str | None]]) -> dict[str, 
             group, note = TO_FIX, plan.to_fix[key]
         elif key in results:
             group, code = results[key]
-            note = note_for(code)
+            note = note_for(code, *words.get(key, ()))
         else:
             raise PlanError(f"Không rõ kết quả của file {file['name']!r}.")
         rows.append({"name": key, "group": group, **({"code": code} if code else {}),
@@ -253,6 +282,8 @@ def report(plan: Plan, results: dict[str, tuple[str, str | None]]) -> dict[str, 
     if sum(counts.values()) != len(plan.files):
         raise PlanError(f"Tổng các nhóm ({sum(counts.values())}) khác số file của thư mục "
                         f"({len(plan.files)}).")
+    if words and len(json.dumps(rows, ensure_ascii=False).encode()) > MAX_REPORT_BYTES:
+        return report(plan, results)  # ``build`` made sure that our own notes fit
     return {"ok": True, "count": len(plan.files), **counts,
             "skipped_label": plan.skipped_label, "rows": rows}
 

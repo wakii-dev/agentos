@@ -7,7 +7,8 @@ Harness mapping (rules G0): **Validation**. The codes are the host's
 from __future__ import annotations
 
 import re
-from typing import Any
+import unicodedata
+from typing import Any, Callable
 from urllib.parse import urlsplit
 
 from ..devices.features import covers
@@ -37,11 +38,14 @@ _REDIRECT_FIELDS = frozenset({"success_action_redirect", "redirect"})
 class Refused(Exception):
     """This file was not sent. ``outside``: the reason is not about the file. ``stop``: it
     holds for every other file too. ``final``: the destination answered that it will never
-    take what it was sent, so the file may be sent anew."""
+    take what it was sent, so the file may be sent anew. ``said``: the system's own words about
+    this file (``clean_words``), only ever shown. ``sent``: they answer a confirmation that may
+    have gone through, so the file may be there."""
 
     def __init__(self, code: str, *, outside: bool = False, stop: bool = False,
-                 final: bool = False) -> None:
+                 final: bool = False, said: str = "") -> None:
         self.code, self.outside, self.stop, self.final = code, outside, stop, final
+        self.said, self.sent = said, False
         super().__init__(code)
 
 
@@ -59,6 +63,36 @@ def system_answer(exc: McpCallActivityError) -> tuple[int | None, str]:
     (``mcp_aegis_result.system_code``; a 429 may have none), else ``(None, "")``."""
     match = _SYSTEM_CODE.fullmatch(exc.upstream_code or "")
     return (int(match[1]), match[2] or "") if match else (None, "")
+
+
+
+#: Longest message of the receiving system shown for one file, and read of it at all.
+SAID_CHARS, _SAID_READ_CHARS = 200, 2000
+#: A word that is, or may be part of, a link: a scheme, a host with a path, a signed query.
+_SAID_LINK = re.compile(
+    r"[/\\]{2}|%2f|www\.|[a-z0-9-]\.(?:[a-z]{2,24}|[0-9]{1,3})(?::[0-9]+)?[/\\]"
+    r"|[a-z0-9]:[0-9]{2,5}[/\\]|\?\S+=|x-(?:amz|goog)-|(?:sig|signature|policy|credential|token)=",
+    re.I)
+
+
+def clean_words(text: Any, redact: Callable[[str], Any]) -> str:
+    """Outside words as one short line of plain text: no control or invisible character, no
+    personal data (``redact``), no link, nothing that looks like a credential. The invisible
+    ones go FIRST: they would hide a phone number or a link from the checks after them."""
+    from ..tools.secret_patterns import mask_secret_patterns
+
+    if not isinstance(text, str):
+        return ""
+    plain = "".join(" " if c.isspace() else c for c in text[:_SAID_READ_CHARS]
+                    if c.isspace() or unicodedata.category(c)[0] != "C")
+    plain = redact(" ".join(plain.split()))
+    if not isinstance(plain, str):  # the redaction failed: nothing is shown
+        return ""
+    plain = " ".join("…" if _SAID_LINK.search(word) else word
+                     for word in mask_secret_patterns(plain, "…").split())
+    if not any(c.isalnum() for c in plain):  # nothing but what was taken out
+        return ""
+    return plain if len(plain) <= SAID_CHARS else plain[:SAID_CHARS - 1].rstrip() + "…"
 
 
 def _about_the_file(status: int | None) -> bool:

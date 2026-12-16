@@ -15,11 +15,13 @@ from typing import Any, Callable
 
 from ..refs import walk_path
 from ..run_faults import NEEDS_PERSON, classify
+from ..tools.mcp_aegis_result import system_message
 from .folder_transfer_refusal import (
-    REFUSED_PREFIX, Refused, checked_link, confirm_refusal, link_refusal, refused_answer,
+    REFUSED_PREFIX, Refused, checked_link, clean_words, confirm_refusal, link_refusal,
+    refused_answer,
     system_answer,
 )
-from .mcp_call import IDEMPOTENCY_NONE, McpCallActivityError, mcp_call
+from .mcp_call import IDEMPOTENCY_NONE, McpCallActivityError, _redact, mcp_call
 
 #: A system that counts calls per minute said "too many": one minute starts its count over.
 #: The count may be shared by everyone who uses it, so this step's own pace cannot prevent it:
@@ -49,8 +51,8 @@ class DestinationTools:
     """One attempt's calls. ``plan``: ``folder_transfer_plan.Plan``."""
 
     def __init__(self, ctx: dict, plan: Any, *, run_id: str, step_id: str,
-                 hosts: list[str], late: Callable[[], bool]) -> None:
-        self.ctx, self.plan, self.hosts = ctx, plan, hosts
+                 tenant: str, hosts: list[str], late: Callable[[], bool]) -> None:
+        self.ctx, self.plan, self.tenant, self.hosts = ctx, plan, tenant, hosts
         self.run_id, self.step_id = run_id, step_id
         self.next_call_at, self.late = 0.0, late
 
@@ -62,7 +64,8 @@ class DestinationTools:
             raise refusal
         said = refused_answer(output, frozenset())
         if said is not None:  # nothing was sent yet: there is nothing to confirm
-            raise Refused(said.code if said.code.startswith(REFUSED_PREFIX) else "link_invalid")
+            named = said.code.startswith(REFUSED_PREFIX)
+            raise Refused(said.code if named else "link_invalid", said=self._words(output))
         link = checked_link(output, self.plan, hosts=self.hosts, forms=forms)
         return link, self._receipt(output) if self.plan.confirm else None
 
@@ -74,7 +77,14 @@ class DestinationTools:
             lambda exc: confirm_refusal(exc, rules.not_received_codes))
         refusal = refusal or refused_answer(output, rules.not_received_codes)
         if refusal is not None:
+            refusal.said = refusal.said or self._words(output)
+            refusal.sent = not refusal.final
             raise refusal
+
+    def _words(self, output: Any) -> str:
+        """What the system says in an answer or an error text, safe to show (``clean_words``)."""
+        text = output.get("message") if isinstance(output, dict) else output
+        return clean_words(text, lambda plain: _redact({"m": plain}, self.tenant).get("m"))
 
     def _receipt(self, output: Any) -> dict[str, str | int]:
         """Kept as the tool gave it. A path that leads to the link is refused: the receipt is
@@ -123,7 +133,12 @@ class DestinationTools:
             if classify(exc.reason, exc.code) == NEEDS_PERSON and not exc.non_retryable:
                 raise  # parked on a sign-in: the step waits, the ledger remembers
             limited = system_answer(exc)[0] == 429 or exc.code == "upstream_rate_limited"
-            return None, refusal_of(exc), limited
+            refusal = refusal_of(exc)
+            if not refusal.outside:  # else it is about the system, not the file
+                # ``approver_sso`` words a 403 itself and keeps the system's words beside it.
+                refusal.said = self._words(system_message(str(exc))
+                                           or getattr(exc.__cause__, "system_words", ""))
+            return None, refusal, limited
         return answer["output"], None, False
 
 
