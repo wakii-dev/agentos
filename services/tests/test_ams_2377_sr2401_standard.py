@@ -20,13 +20,13 @@ from services.tests.test_ams_2205_sr2401_pack import UC, WF, _derive, _inv, _s02
 from services.tests.test_ams_2333_required_data import _run
 ROOT = Path(__file__).resolve().parents[2]
 BUSINESS = ["no_book", "orphan_book", "book_qty_mismatch", "book_has_transactions"]
-CHASE = ["missing_info", "read_failed"]
+CHASE = ["missing_info", "image_desc_mismatch", "read_failed"]
 FALLBACK = "105671"
 PINS = {
     "ams_required_fields": "1.56.1",
     "wf_ams_w1_01": "1.155.1",
     "ams_w2_conclusions": "1.66.1",
-    WF: "1.6.4",
+    WF: "1.7.0",
 }
 ALL = ["missing_info", "read_failed", *BUSINESS]
 @pytest.fixture(scope="module")
@@ -213,6 +213,46 @@ def test_msp_and_shop_are_read_from_human_comments_and_bot_comments_are_ignored(
         "comments": [{"author": "baobtg", "body": "MSP: 00001313, Mã shop: 80006"}],
     })
     assert (d4["sku"], d4["shop"]) == ("00009999", "99242")
+
+
+def test_image_ocr_vs_description_match_and_fail_open():
+    lookup_in = [{"sku": "00006938", "shop": "80006"}]
+    # 1. Both MSP and shop present in OCR -> matches, lookup proceeds
+    ok = _derive("s00f_image_check", {
+        "sku": "00006938", "shop": "80006", "lookup_in": lookup_in,
+        "ocr": [{"document": {"text": "80006 - LC HCM 72 Tan My | STUGERON 25 | 00006938"}}],
+    })
+    assert (ok["has_ocr_text"], ok["sku_ok"], ok["shop_ok"], ok["image_desc_mismatch"]) == (1, 1, 1, 0)
+    assert ok["lookup"] == lookup_in
+
+    # 2. OCR has wrong MSP -> image_desc_mismatch, lookup cleared so RSA is not called
+    bad_sku = _derive("s00f_image_check", {
+        "sku": "00006938", "shop": "80006", "lookup_in": lookup_in,
+        "ocr": [{"document": {"text": "80006 - LC HCM | MSP 00001313"}}],
+    })
+    assert (bad_sku["sku_ok"], bad_sku["shop_ok"], bad_sku["image_desc_mismatch"]) == (0, 1, 1)
+    assert bad_sku["mismatch_detail"] == "Mã sản phẩm (MSP)" and bad_sku["lookup"] == []
+
+    # 3. OCR has wrong shop -> image_desc_mismatch
+    bad_shop = _derive("s00f_image_check", {
+        "sku": "00006938", "shop": "80006", "lookup_in": lookup_in,
+        "ocr": [{"document": {"text": "80938 - LC HCM | MSP 00006938"}}],
+    })
+    assert (bad_shop["sku_ok"], bad_shop["shop_ok"], bad_shop["image_desc_mismatch"]) == (1, 0, 1)
+    assert bad_shop["mismatch_detail"] == "Mã shop" and bad_shop["lookup"] == []
+
+    # 4. OCR unreadable / empty -> fail-open (never blocks valid tickets or offline golden runs)
+    no_ocr = _derive("s00f_image_check", {"sku": "00006938", "shop": "80006", "lookup_in": lookup_in, "ocr": []})
+    assert (no_ocr["has_ocr_text"], no_ocr["image_desc_mismatch"]) == (0, 0) and no_ocr["lookup"] == lookup_in
+
+    # 5. Reply text for image_desc_mismatch follows AMS Step 8 template
+    rep = _s03c(check_id="image_desc_mismatch", image_mismatch_detail="Mã sản phẩm (MSP)")
+    assert rep["reply_to"] == "requester" and rep["handoff_pl"] is None and rep["team_comment"] == ""
+    assert rep["reply_text"] == (
+        "Nhờ [~nvmau02] check lại thông tin báo lỗi đang không khớp giữa mô tả và hình ảnh đính kèm "
+        "(Mã sản phẩm (MSP)). Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ "
+        "upload lại hình ảnh đính kèm cho chính xác ạ."
+    )
 # ------------------------------------------------------------------------------- R-16: ams_required_fields
 def _w1_rows() -> list[dict]:
     w1 = json.loads((ROOT / "services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json").read_text("utf-8"))
