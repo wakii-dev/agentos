@@ -1,0 +1,145 @@
+"""#3285 (spec ams-inc-02-2-aegis + ams-inc-02-1-aegis; E2E CI FADS-54099 / FADS-54048) — wf_ams_inc_02_2 1.7.4, wf_ams_inc_02_1 1.8.2.
+
+Three defects of the ``web_display_mismatch`` conclusion, pinned on the SHIPPED expressions (real fake engine / real ``column_derive``):
+
+1. the comment for the project team was ONE paragraph glued with spaces; it is now the owner's multi-line template
+   (``Kết quả`` / ``Requester báo`` or ``Ảnh Requester gửi`` / ``Dữ liệu hệ thống`` / ``Bằng chứng`` / ``Kết luận`` / blank line /
+   the transfer sentence), joined with ``\\n``, in both use cases;
+2. INC-02.2 ``s02g2_case_class.sys_seen`` matched loose numbers of the WHOLE page («iPhone 16», «Xem thêm 2 ưu đãi») against the
+   system value «16 GB (2 thanh 8 GB)», so a picture whose RAM cell the vision read as empty was demoted to ``empty_weak`` and the
+   comment said «Chưa xác nhận bằng ảnh»; a picture now sees the system value only as the whole value or next to ITS label;
+3. INC-02.1 no longer writes «Chưa đối chiếu được số tiền thanh toán với cổng thanh toán.» into the display comment.
+
+Offline, no DB. The page text is the one read from CI run_a12c990a8c1d46ef (menu «iPhone 16», «Xem thêm 2 ưu đãi», RAM label with no value).
+"""
+from __future__ import annotations
+
+import pytest
+
+from services.tests import _w4_inc022_doubles as doubles
+from services.tests import test_ams_3227_inc022_display as t22
+from services.tests import test_ams_3254_inc022_truncated_label as t3254
+from services.tests import test_ams_3204_inc021_display as t21
+from services.tests._golden_fake_engine import GoldenMocks
+from services.tests.test_ams_2389_inc022_v129_comment_evidence import _render_w102
+
+REAL_RAM = "16 GB (2 thanh 8 GB)"   # FADS-54099: the system value holds the digits of «iPhone 16» and «2 ưu đãi»
+PAGE = ("Trang chủ iPhone 16 Samsung Galaxy Laptop Xem thêm 2 ưu đãi Tặng quà Chính sách bảo hành Đổi trả miễn phí "
+        "Giao hàng toàn quốc Mô tả sản phẩm Đánh giá Thông số kỹ thuật Dung lượng RAM Dung lượng ổ cứng 512 GB "
+        "Màn hình 14 inch Chip Apple M3 Pro")
+IMG = "web-ram-trong-trang-that.png"
+HEAD = "Kết quả: Màn hình Web/App hiển thị khác dữ liệu hệ thống."
+CLOSING = "Nhờ team dự án kiểm tra và xử lý giúp case này ạ."
+CONCLUSION = "Kết luận: Lỗi hiển thị Web/App, chuyển đội dự án kiểm tra."
+
+
+def _real_ram_value(monkeypatch) -> None:
+    """The mock PIM says «36 GB»; the real value of FADS-54099 is «16 GB (2 thanh 8 GB)»: rewrite it in every tool answer."""
+    t3254._real_template_labels(monkeypatch)
+    prev = GoldenMocks.run
+
+    def rename(o):
+        if isinstance(o, dict):
+            return {k: rename(v) for k, v in o.items()}
+        if isinstance(o, list):
+            return [rename(x) for x in o]
+        return REAL_RAM if o == "36 GB" else o
+
+    monkeypatch.setattr(GoldenMocks, "run", lambda self, server, tool, arguments, **kw: rename(prev(self, server, tool, arguments, **kw)))
+    monkeypatch.setitem(doubles.IMAGES_WEB, IMG, doubles._web(PAGE, [("Dung lượng RAM", "", "yes"), *doubles._REST]))
+
+
+def _case_022(monkeypatch, description: str, key: str) -> dict:
+    _real_ram_value(monkeypatch)
+    return t22._run([t22._case("c", description, (IMG,), key=key)], t22._pack(True))["c"]
+
+
+# ── INC-02.2 ────────────────────────────────────────────────────────────────────────────────────────────────
+def test_022_a_picture_with_an_empty_cell_is_proof_even_when_the_page_has_loose_numbers(monkeypatch):
+    got = _case_022(monkeypatch, t22.RAM_CLAIM + ".", "FADS-98101")
+    assert got["check_id"] == "web_display_mismatch"
+    disp = t22._derived(got, "s02g_display_check")
+    assert disp["n_image_display"] == 1, disp           # before #3285: 0 (the case was demoted to empty_weak)
+    assert [x["cls"] for x in disp["img_keep"]] == ["empty_ok"]
+
+
+def test_022_the_comment_is_the_multi_line_template_and_names_the_picture_as_proof(monkeypatch):
+    got = _case_022(monkeypatch, t22.RAM_CLAIM + ".", "FADS-98102")
+    note = t22._derived(got, "s03d_ticket_note")["ticket_note"]
+    lines = note.split("\n")
+    assert lines[0] == HEAD
+    assert lines[1] == "Ảnh Requester gửi: ô «Dung lượng RAM» trống trên trang."
+    assert lines[2].startswith("Dữ liệu hệ thống: Dung lượng RAM = «" + REAL_RAM + "»") and "(SKU " in lines[2]
+    assert lines[3].startswith("Bằng chứng: ") and "Chưa xác nhận bằng ảnh" not in note
+    assert lines[4:] == [CONCLUSION, "", CLOSING]
+    assert " Chuyển đội dự án kiểm tra hiển thị." not in note
+
+
+def test_022_a_claim_without_proof_is_the_same_template_with_its_own_words(monkeypatch):
+    _real_ram_value(monkeypatch)
+    case = t22._case("c", t22.RAM_CLAIM + ".", ("anh-chat-khac.png",), key="FADS-98103")
+    note = t22._derived(t22._run([case], t22._pack(True))["c"], "s03d_ticket_note")["ticket_note"]
+    lines = note.split("\n")
+    assert lines[0] == HEAD and lines[1] == "Requester báo: ô «Dung lượng RAM» trống trên trang."
+    assert lines[3] == "Bằng chứng: Chưa xác nhận bằng ảnh." and lines[-1] == CLOSING
+
+
+def test_022_the_comment_keeps_its_lines_through_w1_02(monkeypatch):
+    got = _case_022(monkeypatch, t22.RAM_CLAIM + ".", "FADS-98104")
+    body = _render_w102(t22._derived(got, "s03d_ticket_note")["ticket_note"])
+    assert body.count("\n") >= 6 and HEAD in body and CLOSING in body
+
+
+# ── INC-02.1 ────────────────────────────────────────────────────────────────────────────────────────────────
+def _note_021(rows_in: dict, **over) -> dict:
+    facts = t21._facts(t21.REAL, **rows_in)
+    args = {"display_label": facts["display_label"], "display_detail": facts["display_detail"],
+            "display_block": facts["display_block"], "display_mismatch": facts["display_mismatch"],
+            "display_has_image": facts["display_has_image"], "payment_unverified": facts["payment_unverified"], **over}
+    return t21._note("web_display_mismatch", **args)
+
+
+def test_021_the_claim_comment_is_the_multi_line_template():
+    note = _note_021({"claim_rows": [t21._c("cod", 882000.0)]}, evidence_ref="")["ticket_note"]
+    assert note.split("\n") == [
+        HEAD,
+        "Requester báo: màn hình hiện «Thanh toán khi nhận hàng 882.000đ».",
+        "Dữ liệu hệ thống: Thanh toán khi nhận hàng = 0đ, đơn không thu hộ (mã đơn O-1).",
+        "Bằng chứng: Chưa xác nhận bằng ảnh.", CONCLUSION, "", CLOSING]
+
+
+def test_021_every_wrong_row_has_its_own_lines_and_a_picture_is_named_as_proof():
+    rows = {"claim_rows": [t21._c("dep_label", True)], "image_rows": [t21._c("cod", 777000.0, "image")]}
+    note = _note_021(rows, evidence_ref="evidence-ref")["ticket_note"]
+    lines = note.split("\n")
+    assert lines[0] == HEAD and lines[-1] == CLOSING
+    assert sum(x.startswith("Dữ liệu hệ thống: ") for x in lines) == 2
+    assert any(x.startswith("Ảnh Requester gửi: ") for x in lines) and any(x.startswith("Requester báo: ") for x in lines)
+    assert "Bằng chứng: Ảnh đính kèm xác nhận lỗi hiển thị." in lines
+    assert "777" not in note                                 # R-6 (#2335): the vision value stays in the evidence picture
+
+
+def test_021_the_unrelated_payment_gateway_sentence_is_gone_from_the_display_comment():
+    note = _note_021({"claim_rows": [t21._c("cod", 882000.0)]}, evidence_ref="")
+    assert note["handoff_skip_narrative"] is True
+    for unverified in (False, True):
+        text = _note_021({"claim_rows": [t21._c("cod", 882000.0)]}, evidence_ref="", payment_unverified=unverified)["ticket_note"]
+        assert "cổng thanh toán" not in text and "Chưa đối chiếu được số tiền thanh toán" not in text
+
+
+def test_021_other_conclusions_keep_their_words_and_the_narrative():
+    for cid in ("payment_error_logged", "promo_not_found", "config_ok"):
+        got = t21._note(cid)
+        assert got["handoff_skip_narrative"] is False
+        assert HEAD not in got["ticket_note"]
+
+
+def test_021_the_handoff_to_w1_02_skips_the_narrative_only_through_its_own_column():
+    step = t21.STEPS["s08e_handoff"]["params"]["handoff_inputs"]
+    assert step["skip_narrative"] == "${s08d_ticket_note.rows_derived.0.handoff_skip_narrative?}"
+
+
+@pytest.mark.parametrize("row", [{"claim_rows": [t21._c("cod", 882000.0)]}])
+def test_021_the_template_survives_w1_02(row):
+    body = _render_w102(_note_021(row, evidence_ref="")["ticket_note"])
+    assert HEAD in body and CLOSING in body and body.count("\n") >= 5

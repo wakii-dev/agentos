@@ -201,7 +201,7 @@ ON_OFF = [
     # picture alone, it never vetoes the requester's words (owner 2026-12-15, design §5)
     ("card_no_claim", RAM_NO_CLAIM, ("web-ram-trong-the.png",), "spec_match", "spec_match"),
     ("card_and_claim", RAM_CLAIM + ".", ("web-ram-trong-the.png",), "spec_match", "web_display_mismatch"),
-    ("price_no_claim", RAM_NO_CLAIM, ("web-ram-trong-gia.png",), "spec_match", "spec_match"),
+    ("price_no_claim", RAM_NO_CLAIM, ("web-ram-trong-gia.png",), "spec_match", "web_display_mismatch"),  # #3285: a price far from the label is no proof
     ("price_and_claim", RAM_CLAIM + ".", ("web-ram-trong-gia.png",), "spec_match", "web_display_mismatch"),
 ]
 CASES = [_case(f"d_{n}", d, im, key=f"FADS-97{k:03d}") for k, (n, d, im, _off, _on) in enumerate(ON_OFF)]
@@ -238,7 +238,7 @@ def test_on_a_true_blank_cell_carries_its_evidence_picture_and_goes_to_w1_02(run
     r = runs["on"]["d_image_true_blank_and_claim"]
     note = _derived(r, "s03d_ticket_note")
     assert note["handoff_pl"] == "ICT2.1" and note["evidence_ref"]
-    assert "Kết quả kiểm tra hiển thị trên Web/App FPTShop" in note["ticket_note"]
+    assert "Kết quả: Màn hình Web/App hiển thị khác dữ liệu hệ thống" in note["ticket_note"]
     assert r["outputs"]["s03f_handoff"]["target_workflow"] == "wf_ams_w1_02"
     assert r["status"] == "succeeded"
 
@@ -466,9 +466,9 @@ def test_t07b_every_step_a_step_reads_is_its_own_ancestor_and_the_list_is_in_ord
 
 def test_the_whole_pack_version_pins_stay_in_step():
     wf = _wf(load_pack(PACK_ID))
-    assert wf["version"] == "1.7.3"
+    assert wf["version"] == "1.7.4"
     authored = json.loads(AUTHORING.read_text("utf-8"))
-    assert authored["workflows"][WF]["version"] == "1.7.3"
+    assert authored["workflows"][WF]["version"] == "1.7.4"
     tables = {t["name"]: t for t in load_pack(PACK_ID)["tables"]}
     assert tables["ams_w4_conclusions"]["version"] == "1.7.0" and tables["ams_w4_inc_02_epic_rules"]["version"] == "1.1.0"
     assert any(r["use_case"] == "INC-02.2" and r["conclusion"] == "web_display_mismatch" and r["pl"] == "ICT2.1"

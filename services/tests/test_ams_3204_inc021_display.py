@@ -381,25 +381,24 @@ def test_t08_the_five_controls_keep_the_1_6_2_note():
 
 # ── T-09: the words that reach the ticket comment ────────────────────────────────────────────────
 DISPLAY = {"display_mismatch": True, "display_label": "Màn hình Web/App hiển thị khác dữ liệu hệ thống"}
-CLAIM_LINE = ("Theo lời báo của Requester, màn hình hiện «Thanh toán khi nhận hàng 882.000đ», trong khi dữ liệu "
-              "hệ thống cho thấy đơn không thu hộ")
-IMAGE_LINE = ("Ảnh Requester gửi cho thấy ô «Thanh toán khi nhận hàng» có hiện số tiền, trong khi dữ liệu hệ "
-              "thống cho thấy đơn không thu hộ")
+CLAIM_LINE = "Requester báo: màn hình hiện «Thanh toán khi nhận hàng 882.000đ»."
+IMAGE_LINE = "Ảnh Requester gửi: ô «Thanh toán khi nhận hàng» có hiện số tiền."
+PROOF = "Ảnh đính kèm xác nhận lỗi hiển thị."
 VISION_VALUE = "777.000đ"
 
 
 def _display_note(rows_in: dict, **over) -> dict:
     facts = _facts(REAL, **rows_in)
     return _note("web_display_mismatch", display_label=facts["display_label"], display_detail=facts["display_detail"],
-                 display_mismatch=facts["display_mismatch"], display_has_image=facts["display_has_image"],
+                 display_block=facts["display_block"], display_mismatch=facts["display_mismatch"], display_has_image=facts["display_has_image"],
                  payment_unverified=facts["payment_unverified"], **over)
 
 
 def test_t09_the_claim_only_note_reaches_the_comment_body():
     note = _display_note({"claim_rows": [_c("cod", 882000.0)]}, evidence_ref="")
     body = _render_w102(note["ticket_note"])
-    assert CLAIM_LINE in body and "Chuyển đội dự án kiểm tra hiển thị." in body
-    assert "Chưa xác nhận bằng ảnh" in body and "Chi tiết trong ảnh bằng chứng" not in body
+    assert CLAIM_LINE in body and "chuyển đội dự án kiểm tra." in body
+    assert "Chưa xác nhận bằng ảnh" in body and PROOF not in body
     assert note["handoff_pl"] == "" or note["handoff_pl"] == "ICT2.1"
 
 
@@ -408,11 +407,11 @@ def test_t09_a_value_read_from_the_picture_never_reaches_the_comment():
     rows = {"image_rows": [_c("cod", 777000.0, "image"), _c("need", 882000.0, "image")]}
     note = _display_note(rows, evidence_ref="evidence-ref")
     body = _render_w102(note["ticket_note"])
-    assert IMAGE_LINE in body and "Chi tiết trong ảnh bằng chứng đính kèm." in body
+    assert IMAGE_LINE in body and PROOF in body
     for text in (body, note["ticket_note"], note["display_detail"] if "display_detail" in note else ""):
         assert VISION_VALUE not in text and "777000" not in text and "777" not in text
     # no evidence picture ⇒ no promise of one
-    assert "Chi tiết trong ảnh bằng chứng" not in _render_w102(_display_note(rows, evidence_ref="")["ticket_note"])
+    assert PROOF not in _render_w102(_display_note(rows, evidence_ref="")["ticket_note"])
 
 
 def test_t09_a_need_value_read_from_the_picture_never_reaches_the_comment():
@@ -421,7 +420,7 @@ def test_t09_a_need_value_read_from_the_picture_never_reaches_the_comment():
     note = _display_note(rows, evidence_ref="evidence-ref")
     assert note["display_mismatch"] is True
     body = _render_w102(note["ticket_note"])
-    assert "Cần thanh toán" in body and "Chi tiết trong ảnh bằng chứng đính kèm." in body
+    assert "Cần thanh toán" in body and PROOF in body
     for text in (body, note["ticket_note"], note.get("display_detail", "")):
         assert "777" not in text
 
@@ -571,10 +570,10 @@ def test_r3_p3_switch_off_the_claim_extract_does_not_run_either():
 
 def test_t07_the_whole_pack_version_pins_stay_in_step():
     wf = _wf(load_pack(PACK_ID))
-    assert wf["version"] == "1.8.1"
+    assert wf["version"] == "1.8.2"
     authored = json.loads((Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs/authoring"
                            / f"{PACK_ID}.json").read_text("utf-8"))
-    assert authored["workflows"]["wf_ams_inc_02_1"]["version"] == "1.8.1"
+    assert authored["workflows"]["wf_ams_inc_02_1"]["version"] == "1.8.2"
 
 
 # ── the switch (owner 2026-12-16, #3243): web_display_mismatch ships ON; OFF stays neutral (forced in the tests) ──
