@@ -233,7 +233,8 @@
     "#3060 (spec ams-epic-inc181-inc091): wf_ams_w1_01 1.141.0, wf_ams_w1_02 1.73.0 — chỉ nâng version (định nghĩa không đổi) để bản publish nhận ams_use_case_fields 1.58.0 (dòng Epic FADS · INC-18.1 / INC-09.1).",
     "#3157 (2026-12-14): W1-01 1.144.0 — s03l/s03r ghim ams_ticket_required_check@1.6.0 (link ảnh ở mọi bình luận sau câu hỏi của bot).",
     "#3068 (2026-12-14, spec ams-inc-21-2-aegis T-5; chủ chốt OQ-1 = B): W1-01 1.151.0 (trên ci 1.150.0) — CHỈ ĐỔI DỮ LIỆU, không đổi bước nào của W1-01, không bump workflow khác. INC-21.2 = «boom giá / boom hotsale in được nhưng thiếu dòng khuyến mãi» (FADS). (1) ams_use_case_routes 1.24.0: INC-21.2 → wf_ams_inc_21_2 (needs_confirmation 0, concludes true). (2) ams_use_case_keywords 1.48.0: một dòng INC-21.2 trọng số 2 = «boom» VÀ («khuyến mãi» | «KM» | «CTKM» đứng riêng thành từ; không khớp «km/h», «50km», «Kmart», «khu vực»; project trống như hai dòng INC-21.1); hai dòng INC-21.1 (trọng số 2 và 1) thêm none_of cùng mẫu chữ KM ⇒ ticket boom có nhắc KM sang INC-21.2 (không hoà điểm, không bị INC-21.1 cộng 3 điểm lấn), ticket boom không nhắc KM giữ INC-21.1 điểm và kết quả như cũ; ticket không có «boom» không đổi (không dòng nào mới khớp được nếu thiếu «boom»). Ticket vừa nhắc KM vừa có cụm yêu cầu của SR-23.2 (vd «kiểm tra giúp KM boom giá hotsale») hoà 2 – 2 với SR-23.2 ⇒ «mơ hồ», AMS chọn tay (trước đó SR-23.2 thắng 2 – 1). (3) ams_use_case_fields 1.58.0: FADS · INC-21.2 (Epic trống — OQ-7 chưa có Epic, monitor_only false như FADS · INC-21.1). (4) ams_required_fields 1.54.0: bốn dòng INC-21.2 — sku, media, shop chép nguyên từ INC-21.1 (một nguồn, #2398) + promotion_code «\\bkm-\\d{4}-\\d{4}\\b» (nhãn «mã CTKM (dạng KM-MMYY-NNNN)», không chữ số ở nhãn / câu hỏi để câu hỏi không tự trả lời, #2331 / #2394; OQ-10). s07c_action.allowed_targets CHƯA thêm wf_ams_inc_21_2 (chỉ thêm khi publish, giai đoạn 5). Publish (AD-11, Stage 5): s07c_action.allowed_targets + wf_ams_inc_21_2 (W1-01 version unchanged: still above ci).",
-    "SR-12.1 (#2459, fix lần 3): khoá FADS enriched (7 dòng, none_of 4 cụm + image), fields +1 dòng monitor_only, route concludes:true; w1_01 1.153.1 (bảng đọc đổi), keywords 1.51.0, fields 1.60.0, routes 1.25.0."
+    "SR-12.1 (#2459, fix lần 3): khoá FADS enriched (7 dòng, none_of 4 cụm + image), fields +1 dòng monitor_only, route concludes:true; w1_01 1.153.1 (bảng đọc đổi), keywords 1.51.0, fields 1.60.0, routes 1.25.0.",
+    "#3240 (2026-12-16, spec approval-ux-wave-3 A-1/A-2): W1-02 2.2.0 — mỗi bước ghi trên phiếu duyệt khai approval_text (câu thường, không tên hệ thống/công cụ, thay tiêu đề kỹ thuật «(6.3)», «#2841:» trên phiếu) và approval_condition cho bước có điều kiện rõ (ảnh bằng chứng, còn trường cần ghi, ticket còn mở + chuyển được). Sửa ở finished pack; overlay chỉ nâng version."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -12285,6 +12286,7 @@
               "s05rz_actor"
             ],
             "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run and s05r_rejecter.rows_derived.0.fields and not s05rz_actor.rows_derived.0.no_actor",
+            "approval_text": "Gắn người từ chối làm người phụ trách và Monitor của ticket",
             "id": "s05r_jira_update_issue",
             "params": {
               "fields": "${s05r_rejecter.rows_derived.0.fields}",
@@ -12310,6 +12312,8 @@
               "s05z_actor"
             ],
             "guard": "((evidence_ref or evidence_files) and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and not s04e_comment_text.rows_derived.0.dup_comment",
+            "approval_text": "Đính kèm ảnh bằng chứng vào ticket",
+            "approval_condition": "Chỉ khi có ảnh bằng chứng và chưa đính kèm trước đó",
             "id": "s06a_jira_add_attachment",
             "params": {
               "file_ref": "${item.ref}",
@@ -12349,6 +12353,7 @@
             "title": "Cập nhật 7 trường + comment lên ticket (6.2)",
             "type": "ai_generated",
             "guard": "((not s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and not (reply_only and s00_run_inputs.rows_derived.0.reply_ready)) and not s04e_comment_text.rows_derived.0.dup_comment",
+            "approval_text": "Thêm bình luận tóm tắt cho team dự án",
             "for_each": {
               "as": "item",
               "actor_from": "${item.monitor_email}",
@@ -12366,6 +12371,8 @@
               "s06b_jira_add_comment"
             ],
             "guard": "s02e_transform.rows_derived.0.fields and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run",
+            "approval_text": "Gắn PL, người phụ trách, Monitor và các trường phân loại cho ticket",
+            "approval_condition": "Chỉ khi còn trường cần cập nhật",
             "id": "s06c_jira_update_issue",
             "params": {
               "fields": "${s02e_transform.rows_derived.0.fields}",
@@ -12456,6 +12463,7 @@
               "s06qa_ack_text"
             ],
             "guard": "(not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.go",
+            "approval_text": "Thêm bình luận ghi nhận yêu cầu vào ticket",
             "id": "s06qb_jira_add_comment",
             "params": {
               "comment_body": "${s06qa_ack_text.rows_derived.0.body}",
@@ -12579,6 +12587,7 @@
               "s06qb_jira_add_comment"
             ],
             "guard": "(not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run) and s06qa_ack_text.rows_derived.0.confirm_go and s06qd_confirm_target.rows_derived.0.go",
+            "approval_text": "Chuyển ticket sang «1. Confirm»",
             "id": "s06qe_jira_transition",
             "params": {
               "issue_key": "${item.key}",
@@ -12627,6 +12636,8 @@
               "s06qd_confirm_target"
             ],
             "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and not s00_run_inputs.rows_derived.0.chat_decided_run and s07b_transition.matched.0.id and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover) and not (s06qa_ack_text.rows_derived.0.confirm_go and s06qd_confirm_target.rows_derived.0.go)",
+            "approval_text": "Chuyển ticket sang team dự án",
+            "approval_condition": "Chỉ khi ticket còn mở và chuyển được sang trạng thái đích",
             "id": "s07c_jira_transition",
             "params": {
               "issue_key": "${item.key}",
@@ -12908,6 +12919,7 @@
               "s05hrz_actor"
             ],
             "guard": "s05h_chat_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and s00_run_inputs.rows_derived.0.chat_decided_run and s05hr_rejecter.rows_derived.0.fields and not s05hrz_actor.rows_derived.0.no_actor",
+            "approval_text": "Gắn người từ chối làm người phụ trách và Monitor của ticket",
             "id": "s05hr_jira_update_issue",
             "params": {
               "fields": "${s05hr_rejecter.rows_derived.0.fields}",
@@ -12933,6 +12945,8 @@
               "s05hz_actor"
             ],
             "guard": "((evidence_ref or evidence_files) and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and s00_run_inputs.rows_derived.0.chat_decided_run) and not s04e_comment_text.rows_derived.0.dup_comment",
+            "approval_text": "Đính kèm ảnh bằng chứng vào ticket",
+            "approval_condition": "Chỉ khi có ảnh bằng chứng và chưa đính kèm trước đó",
             "id": "s06ha_jira_add_attachment",
             "params": {
               "file_ref": "${item.ref}",
@@ -12972,6 +12986,7 @@
             "title": "Phiếu chat đã duyệt: Cập nhật 7 trường + comment lên ticket (6.2)",
             "type": "ai_generated",
             "guard": "((not s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and s00_run_inputs.rows_derived.0.chat_decided_run) and not (reply_only and s00_run_inputs.rows_derived.0.reply_ready)) and not s04e_comment_text.rows_derived.0.dup_comment",
+            "approval_text": "Thêm bình luận tóm tắt cho team dự án",
             "for_each": {
               "as": "item",
               "actor_from": "${item.monitor_email}",
@@ -12989,6 +13004,8 @@
               "s06hb_jira_add_comment"
             ],
             "guard": "s02e_transform.rows_derived.0.fields and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and s00_run_inputs.rows_derived.0.chat_decided_run",
+            "approval_text": "Gắn PL, người phụ trách, Monitor và các trường phân loại cho ticket",
+            "approval_condition": "Chỉ khi còn trường cần cập nhật",
             "id": "s06hc_jira_update_issue",
             "params": {
               "fields": "${s02e_transform.rows_derived.0.fields}",
@@ -13072,6 +13089,8 @@
               "s07hb_transition"
             ],
             "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run and s00_run_inputs.rows_derived.0.chat_decided_run and s07hb_transition.matched.0.id and not (s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)",
+            "approval_text": "Chuyển ticket sang team dự án",
+            "approval_condition": "Chỉ khi ticket còn mở và chuyển được sang trạng thái đích",
             "id": "s07hc_jira_transition",
             "params": {
               "issue_key": "${item.key}",
@@ -13357,6 +13376,8 @@
               "over": "${s05tz_actor.rows_derived || s04c_actor.rows_derived}"
             },
             "guard": "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and s00_run_inputs.rows_derived.0.transition_only_run and s07t2_transition.matched.0.id",
+            "approval_text": "Chuyển ticket sang «1. Confirm»",
+            "approval_condition": "Chỉ khi ticket còn mở và chuyển được sang trạng thái đích",
             "id": "s07t3_jira_transition",
             "params": {
               "issue_key": "${item.key}",
@@ -13511,6 +13532,7 @@
               "s05az_actor"
             ],
             "guard": "s00_run_inputs.rows_derived.0.assign_only_run and s05az_actor.rows_derived.0.fields",
+            "approval_text": "Gắn Monitor làm người phụ trách của ticket",
             "id": "s06aa_jira_update_issue",
             "params": {
               "fields": "${s05az_actor.rows_derived.0.fields}",
@@ -13684,6 +13706,7 @@
               "s05mz_actor"
             ],
             "guard": "s00_run_inputs.rows_derived.0.monitor_confirm_run and s05mz_actor.rows_derived.0.fields",
+            "approval_text": "Gắn Monitor làm người phụ trách của ticket",
             "id": "s06ma_jira_update_issue",
             "params": {
               "fields": "${s05mz_actor.rows_derived.0.fields}",
@@ -14244,6 +14267,7 @@
               "s05krz_actor"
             ],
             "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.final_assign_manual and s05kr_rejecter.rows_derived.0.fields and not s05krz_actor.rows_derived.0.no_actor",
+            "approval_text": "Gắn người từ chối làm người phụ trách và Monitor của ticket",
             "id": "s05kr_jira_update_issue",
             "params": {
               "fields": "${s05kr_rejecter.rows_derived.0.fields}",
@@ -14318,6 +14342,7 @@
               "s05krz_actor"
             ],
             "guard": "s05c_conclusion_approval.status == 'rejected' and s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.final_assign_manual and reject_asks_reporter and not s05krz_actor.rows_derived.0.no_actor",
+            "approval_text": "Thêm bình luận hỏi lại người báo",
             "id": "s05kt_jira_add_comment",
             "params": {
               "comment_body": "${s05ks_reject_ask.rows_derived.0.comment_body}",
@@ -14343,6 +14368,8 @@
               "s05cz_actor"
             ],
             "guard": "((evidence_ref or evidence_files) and s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.final_assign_manual) and not s05cz_actor.rows_derived.0.posted_dup",
+            "approval_text": "Đính kèm ảnh bằng chứng vào ticket",
+            "approval_condition": "Chỉ khi có ảnh bằng chứng và chưa đính kèm trước đó",
             "id": "s06ka_jira_add_attachment",
             "params": {
               "file_ref": "${item.ref}",
@@ -14382,6 +14409,7 @@
             "title": "Lượt có kết luận: comment đề xuất lên ticket (6k.2)",
             "type": "ai_generated",
             "guard": "((s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.final_assign_manual) and not (reply_only and s00_run_inputs.rows_derived.0.reply_ready)) and not s05cz_actor.rows_derived.0.posted_dup",
+            "approval_text": "Thêm bình luận đề xuất vào ticket",
             "for_each": {
               "as": "item",
               "actor_from": "${item.monitor_email}",
@@ -14405,6 +14433,8 @@
               "s06kb_jira_add_comment"
             ],
             "guard": "s02e_transform.rows_derived.0.fields and s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.final_assign_manual",
+            "approval_text": "Cập nhật các trường của ticket theo kết luận",
+            "approval_condition": "Chỉ khi còn trường cần cập nhật",
             "id": "s06kc_jira_update_issue",
             "params": {
               "fields": "${s05cz_actor.rows_derived.0.override_fields || s02e_transform.rows_derived.0.fields}",
@@ -14496,6 +14526,8 @@
               "s07kb_transition"
             ],
             "guard": "s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.confirmed_run and s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.final_assign_manual and s07kb_transition.matched.0.id",
+            "approval_text": "Chuyển ticket sang «1. Confirm»",
+            "approval_condition": "Chỉ khi ticket còn mở và chuyển được sang trạng thái đích",
             "id": "s07kc_jira_transition",
             "params": {
               "issue_key": "${item.key}",
@@ -14568,6 +14600,8 @@
               "s05cr_final_assignee"
             ],
             "guard": "(((evidence_ref or evidence_files) and s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual) and not s05cz_actor.rows_derived.0.posted_dup) and s05cr_final_assignee.rows_derived.0.assignee_ok",
+            "approval_text": "Đính kèm ảnh bằng chứng vào ticket",
+            "approval_condition": "Chỉ khi có ảnh bằng chứng và chưa đính kèm trước đó",
             "id": "s06kma_jira_add_attachment",
             "params": {
               "file_ref": "${item.ref}",
@@ -14609,6 +14643,8 @@
               "s06kma_jira_add_attachment"
             ],
             "guard": "(s02e_transform.rows_derived.0.fields and s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual) and s05cr_final_assignee.rows_derived.0.assignee_ok",
+            "approval_text": "Cập nhật các trường của ticket theo kết luận",
+            "approval_condition": "Chỉ khi còn trường cần cập nhật",
             "id": "s06kmc_jira_update_issue",
             "params": {
               "fields": "${s05cr_final_assignee.rows_derived.0.fields}",
@@ -14646,6 +14682,7 @@
             "title": "Lượt có kết luận: comment đề xuất lên ticket (6k.2) — phiếu duyệt tay (#3047)",
             "type": "ai_generated",
             "guard": "(((s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual) and not (reply_only and s00_run_inputs.rows_derived.0.reply_ready)) and not s05cz_actor.rows_derived.0.posted_dup) and s05cr_final_assignee.rows_derived.0.assignee_ok and not s00_run_inputs.rows_derived.0.final_assign_manual",
+            "approval_text": "Thêm bình luận đề xuất vào ticket",
             "for_each": {
               "as": "item",
               "actor_from": "${item.monitor_email}",
@@ -14729,6 +14766,8 @@
               "s07kmb_transition"
             ],
             "guard": "(s02h_ticket_state.rows_derived.0.status_open and s00_run_inputs.rows_derived.0.confirmed_run and s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual and s07kmb_transition.matched.0.id) and s05cr_final_assignee.rows_derived.0.assignee_ok",
+            "approval_text": "Chuyển ticket sang «1. Confirm»",
+            "approval_condition": "Chỉ khi ticket còn mở và chuyển được sang trạng thái đích",
             "id": "s07kmc_jira_transition",
             "params": {
               "issue_key": "${item.key}",
@@ -14832,7 +14871,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.2"
+      "version": "2.2.0"
     },
     {
       "data_classes": [

@@ -37,6 +37,18 @@ ITEM_FLAG = "for_each_item"
 SETTLED_GUARD_PATCH = "approval-card-settled-guard-v1"
 
 
+#: The step's own words for the approval card, carried on its candidate row (spec
+#: approval-ux-wave-3 A-1 / A-2): ``approval_text`` = the sentence of what the write does,
+#: ``approval_condition`` = when it may not happen, ``title`` = the author's step title.
+CARD_WORD_KEYS = ("title", "approval_text", "approval_condition")
+
+
+def _card_words(step: dict) -> dict[str, str]:
+    """The non-empty :data:`CARD_WORD_KEYS` of ``step`` (pure; text only)."""
+    return {k: step[k].strip() for k in CARD_WORD_KEYS
+            if isinstance(step.get(k), str) and step[k].strip()}
+
+
 def _descendants(steps: list[dict], root: str) -> set[str]:
     children: dict[str, set[str]] = {}
     for s in steps:
@@ -111,7 +123,8 @@ def egress_candidates(steps: list[dict], approval_step_id: str, vars_: dict[str,
         if isinstance(arguments, dict):
             out.append({"step_id": str(step["id"]), "server": str(inputs.get("server") or ""),
                         "conditional": bool(step.get("guard")),
-                        "tool": str(inputs.get("tool") or ""), "arguments": arguments})
+                        "tool": str(inputs.get("tool") or ""), "arguments": arguments,
+                        **_card_words(step)})
     return out
 
 
@@ -138,7 +151,8 @@ def _item_candidates(step: dict, inputs: dict, vars_: dict[str, Any],
                         "server": str(inputs.get("server") or ""),
                         "conditional": bool(step.get("guard")),
                         "tool": str(inputs.get("tool") or ""), "arguments": arguments,
-                        "actor": actor_sub_of(step, item) or "", ITEM_FLAG: True})
+                        "actor": actor_sub_of(step, item) or "", ITEM_FLAG: True,
+                        **_card_words(step)})
     return out
 
 

@@ -1,6 +1,8 @@
 {
-  "_comment": "One source of the words an approver reads on a card row (#2361, spec ams-use-case-contract R-12). tools: tool name -> label + lines; a line says which argument it reads (arg), how (as: text = the value, field_labels = the keys of a Jira fields map named through field_ids, const = fixed words when the argument is present; a when {arg, prefix, text} swaps the words when that other argument starts with prefix, e.g. image/ ⇒ evidence image, else a plain file) and the sentence ({} = the value). A tool not listed here keeps the raw card row and is flagged unlabeled (visible, not silent). field_ids: Jira field id -> name; the order is the display order; an id not listed shows as unknown_field. Display only: the gate on what is sent stays mcp_egress_guard.",
+  "_comment": "One source of the words an approver reads on a card row (#2361, spec ams-use-case-contract R-12; approval-ux-wave-3 A-1). tools: tool name -> plain (REQUIRED for every write tool a pack can put on a card: ONE ordinary sentence of what the write does, with no system or tool name — the row's action_text when the step declares neither approval_text nor a title; a test reads every pack and fails for a write tool without it) + label + lines. A line says which argument it reads (arg), how (as: text = the value, field_labels = the keys of a Jira fields map named through field_ids, const = fixed words when the argument is present; a when {arg, prefix, text} swaps the words when that other argument starts with prefix, e.g. image/ => evidence image, else a plain file) and the sentence ({} = the value); no system or tool name in any sentence. A tool not listed here keeps the raw card row, flagged unlabeled and counted in agentos_approval_unlabeled_total{tool} (visible, not silent). field_ids: Jira field id -> name; the order is the display order; an id not listed shows as unknown_field. Display only: the gate on what is sent stays mcp_egress_guard.",
   "unknown_field": "trường khác",
+  "_not_reader_words": "Words an approver must not read on the main line (system / connector names, internal step codes, ticket ids of the spec). A step title matching it is NOT used as the card sentence (the tool's plain sentence is); every plain / label / line here must not match it (test). Case-insensitive regex.",
+  "not_reader_words": "jira|dsms|confluence|\\bmail\\b|aegis|\\beho\\b|\\binside\\b|uservices|\\bfim\\b|econtract|\\biam\\b|long chill|wf-[a-z]*\\d|\\(\\d+(\\.\\d+)?\\)|#\\d{3,}|\\bsr-\\d|\\binc-\\d|→",
   "field_ids": {
     "customfield_10530": "PL",
     "customfield_11408": "Chuỗi",
@@ -13,20 +15,110 @@
   },
   "tools": {
     "jira_update_issue": {
-      "label": "Ghi trường lên ticket Jira",
-      "lines": [{"arg": "fields", "as": "field_labels", "text": "Sẽ ghi lên Jira: {}"}]
+      "plain": "Cập nhật thông tin của ticket",
+      "label": "Ghi trường lên ticket",
+      "lines": [
+        {"arg": "fields", "as": "field_labels", "text": "Sẽ cập nhật: {}"}
+      ]
     },
     "jira_add_comment": {
-      "label": "Comment lên ticket Jira",
-      "lines": [{"arg": "comment_body", "as": "text", "text": "Comment lên ticket: {}"}]
+      "plain": "Thêm một bình luận vào ticket",
+      "label": "Bình luận vào ticket",
+      "lines": [
+        {"arg": "comment_body", "as": "text", "text": "Thêm bình luận: {}"}
+      ]
     },
     "jira_add_attachment": {
-      "label": "Đính kèm vào ticket Jira",
-      "lines": [{"arg": "filename", "as": "const", "text": "Đính kèm: tệp", "when": {"arg": "mime", "prefix": "image/", "text": "Đính kèm: ảnh bằng chứng"}}]
+      "plain": "Đính kèm tệp vào ticket",
+      "label": "Đính kèm vào ticket",
+      "lines": [
+        {"arg": "filename", "as": "const", "text": "Đính kèm: tệp", "when": {"arg": "mime", "prefix": "image/", "text": "Đính kèm: ảnh bằng chứng"}}
+      ]
     },
     "jira_transition": {
-      "label": "Chuyển trạng thái ticket Jira",
-      "lines": [{"arg": "issue_key", "as": "const", "text": "Chuyển trạng thái ticket"}]
+      "plain": "Chuyển trạng thái của ticket",
+      "label": "Chuyển trạng thái ticket",
+      "lines": [
+        {"arg": "issue_key", "as": "const", "text": "Chuyển trạng thái ticket"}
+      ]
+    },
+    "jira_add_user_to_project_role": {
+      "plain": "Thêm một người vào vai trò của dự án"
+    },
+    "jira_add_user_to_group": {
+      "plain": "Thêm một người vào nhóm quyền"
+    },
+    "confluence_grant_user_space_permissions": {
+      "plain": "Cấp quyền cho một người trên không gian tài liệu"
+    },
+    "grant_user_access": {
+      "plain": "Cấp quyền truy cập cho một người dùng"
+    },
+    "create_warehouses": {
+      "plain": "Tạo kho hàng của cửa hàng"
+    },
+    "upsert_shop": {
+      "plain": "Tạo mới hoặc cập nhật thông tin cửa hàng"
+    },
+    "createDsmsShop": {
+      "plain": "Tạo cửa hàng mới"
+    },
+    "updateDsmsShop": {
+      "plain": "Cập nhật thông tin cửa hàng"
+    },
+    "createDsmsWarehouse": {
+      "plain": "Tạo bản ghi kho của cửa hàng"
+    },
+    "create_contract": {
+      "plain": "Tạo hợp đồng"
+    },
+    "submit_contract_signing": {
+      "plain": "Chuyển hợp đồng sang bước ký"
+    },
+    "upload_content": {
+      "plain": "Đăng nội dung thông báo đến người nhận"
+    },
+    "grant_permission": {
+      "plain": "Cấp quyền cho một người dùng"
+    },
+    "attach_contract": {
+      "plain": "Lưu hợp đồng vào hồ sơ nhân viên"
+    },
+    "import_dependents": {
+      "plain": "Nhập thông tin người phụ thuộc vào hồ sơ nhân viên"
+    },
+    "add_attachment": {
+      "plain": "Đính kèm tệp vào ticket"
+    },
+    "jira_create_issue": {
+      "plain": "Tạo một ticket mới"
+    },
+    "update_page": {
+      "plain": "Cập nhật nội dung một trang tài liệu"
+    },
+    "inactivateFamily": {
+      "plain": "Huỷ tài khoản gia đình của khách hàng"
+    },
+    "send_employee_message": {
+      "plain": "Gửi tin nhắn cho nhân viên"
+    },
+    "send_mail": {
+      "plain": "Gửi một thư"
+    },
+    "update_store_profile": {
+      "plain": "Lưu hồ sơ điểm bán"
+    },
+    "request_resubmission": {
+      "plain": "Trả lượt gửi về lại khu vực"
+    },
+    "update_customer": {
+      "plain": "Cập nhật hồ sơ khách hàng"
+    },
+    "create_fim_ticket": {
+      "plain": "Tạo một yêu cầu hỗ trợ"
+    },
+    "createLeaveRequest": {
+      "plain": "Tạo đơn xin nghỉ phép"
     }
   }
 }

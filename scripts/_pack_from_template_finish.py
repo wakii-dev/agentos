@@ -42,8 +42,8 @@ an id, a skill) goes to the generator. Shape::
                                       "payload" (merged by key, an approval card),
                                       "editable_inputs" (an approval: inputs the approver may
                                       change, R-10), "amend_recheck_guard" (false: no own-guard re-check),
-                                      "title" (the author's wording when the template
-                                      cell is stale; the step itself stays generated),
+                                      "title" (the author's wording when the template cell is stale;
+                                      the step stays generated), "approval_text" / "approval_condition",
                                       "omit": true (drop a generated step the owner does
                                       not want; refused while another step needs it)}}}}}
 
@@ -97,7 +97,7 @@ WF_KEYS = {"deploy", "status", "name", "data_purpose", "data_classes", "intent",
 DEFINITION_KEYS = {"next_steps", "result_steps", "option_exclusions"}
 STEP_KEYS = {"params", "config", "approver_role", "approver_from", "guard", "degrade_when_skipped",
              "inputs", "for_each", "derive", "payload", "editable_inputs", "omit", "title",
-             "skill_ref", "amend_recheck_guard"}
+             "skill_ref", "amend_recheck_guard", "approval_text", "approval_condition"}
 #: ``derive.allowed_targets`` value: every PUBLISHED finished workflow of the dispatcher's
 #: own route table (S3i-gen) — the list follows the packs, never hand-typed.
 PUBLISHED_ROUTES = "published_routes"

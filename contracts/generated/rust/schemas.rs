@@ -23833,6 +23833,12 @@ impl<'de> ::serde::Deserialize<'de> for WorkerPackSkillRefId {
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct WorkerPackSkillUsageStep {
+    #[doc = "When this guarded write may not happen, in plain words, shown under the row on the approval card (spec approval-ux-wave-3 A-2). Absent: the card shows a generic sentence; the guard expression itself is never shown."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub approval_condition: ::std::option::Option<::std::string::String>,
+    #[doc = "One ordinary sentence of what this write does, shown as the main line of its row on the approval card instead of the step title (spec approval-ux-wave-3 A-1; tools/approval_preview.py). No system or tool name."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub approval_text: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub config: ::std::option::Option<WorkerPackSkillUsageStepConfig>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
