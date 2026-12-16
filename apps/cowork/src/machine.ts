@@ -15,6 +15,8 @@ export type WaitingJob = {
   readonly step_id?: string | null;
   /** The shift this job belongs to — opens it in "Lượt chạy" (R-16). */
   readonly run_id?: string | null;
+  /** The process, as the person knows it; an older server does not send it. */
+  readonly workflow_name?: string | null;
 };
 
 /**
@@ -43,6 +45,7 @@ export function readWaitingJobs(payload: unknown): WaitingJob[] {
         degrade_reason: typeof job.degrade_reason === "string" ? job.degrade_reason : null,
         step_id: typeof job.step_id === "string" ? job.step_id : null,
         run_id: typeof job.run_id === "string" && job.run_id ? job.run_id : null,
+        workflow_name: typeof job.workflow_name === "string" && job.workflow_name ? job.workflow_name : null,
       },
     ];
   });
@@ -101,8 +104,13 @@ function stepLabel(stepId: string | null | undefined): string {
   return stepId.endsWith(DEVICE_STEP_SUFFIX) ? stepId.slice(0, -DEVICE_STEP_SUFFIX.length) : stepId;
 }
 
+/** Why the job waits, without the step: the words of the folder dialog. */
+export function describeWaitingReason(job: WaitingJob): string {
+  return WAITING_TEXT[job.degrade_reason ?? ""] ?? "Ca làm đang chờ máy này";
+}
+
 export function describeWaiting(job: WaitingJob): string {
-  const why = WAITING_TEXT[job.degrade_reason ?? ""] ?? "Ca làm đang chờ máy này";
+  const why = describeWaitingReason(job);
   const step = stepLabel(job.step_id);
   return step ? `${why} · bước ${step}` : why;
 }

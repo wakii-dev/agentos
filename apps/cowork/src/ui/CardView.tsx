@@ -10,6 +10,7 @@ import { Badge, Button, Card } from "@/components/ui";
 import { type ApprovalCard, type ChatCard, type ConfirmCard, type RunStatusCard, isPortalPath } from "../cards";
 import { isWaitingForPerson, phaseLabel } from "../runStatus";
 import type { CoworkChat } from "./useCoworkChat";
+import { ConfirmAnswered } from "./ConfirmAnswered";
 import { ErrorRecoveryView } from "./ErrorRecoveryView";
 import { FormCardView } from "./FormCardView";
 import { PermissionRequestView } from "./PermissionRequestView";
@@ -68,6 +69,7 @@ export function RunStatusView({ card, onOpen }: { card: RunStatusCard; onOpen?: 
 }
 
 function ConfirmView({ card, chat }: { card: ConfirmCard; chat: CoworkChat }) {
+  const decision = chat.decisions[card.turn_id];
   return (
     <div data-testid="card-confirm" data-card="confirm" data-plan-hash={card.plan_hash} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -82,10 +84,12 @@ function ConfirmView({ card, chat }: { card: ConfirmCard; chat: CoworkChat }) {
           </div>
         ))}
       </dl>
-      <div className="flex gap-2">
-        <Button data-testid="confirm-submit" disabled={chat.busy} onClick={() => chat.confirm(card, "approve")}>{card.confirm_label}</Button>
-        <Button variant="ghost" data-testid="confirm-cancel" disabled={chat.busy} onClick={() => chat.confirm(card, "cancel")}>{card.cancel_label}</Button>
-      </div>
+      {decision ? <ConfirmAnswered decision={decision} /> : (
+        <div className="flex gap-2">
+          <Button data-testid="confirm-submit" disabled={chat.busy} onClick={() => chat.confirm(card, "approve")}>{card.confirm_label}</Button>
+          <Button variant="ghost" data-testid="confirm-cancel" disabled={chat.busy} onClick={() => chat.confirm(card, "cancel")}>{card.cancel_label}</Button>
+        </div>
+      )}
     </div>
   );
 }

@@ -21,6 +21,7 @@ import { ChatPanel } from "./ChatPanel";
 import { ConversationSidebar } from "./ConversationSidebar";
 import { type InboxHandle, InboxPanel } from "./InboxPanel";
 import { LoginCard, SIGNED_OUT } from "./LoginCard";
+import { FolderPrompt } from "./FolderPrompt";
 import { LoginPrompt } from "./LoginPrompt";
 import { MachinePanel } from "./MachinePanel";
 import { MyWorkPanel } from "./MyWorkPanel";
@@ -202,6 +203,7 @@ export function CoworkApp() {
         {authError && <ErrorNote message={authError} />}
         {linkError && <ErrorNote message={linkError} />}
         {resume.error && <div data-testid="conversation-error"><ErrorNote message={resume.error} /></div>}
+        {desktop && status.authenticated && <FolderPrompt />}
         {desktop && status.authenticated && <LoginPrompt onOpen={() => setAside("machine")} />}
         {!status.authenticated ? (
           <LoginCard desktop={desktop} onDone={(s) => { setStatus(s); setAuthError(""); }} onError={setAuthError} />

@@ -189,7 +189,7 @@ describe("one place for results + no ids (R-3/R-4)", () => {
   });
 
   it("the run status card shows no run id either", () => {
-    const chat = { turns: [], runs: { [RUN]: status("running") }, runOrigin: {}, late: {}, settleRun: vi.fn(),
+    const chat = { turns: [], runs: { [RUN]: status("running") }, runOrigin: {}, late: {}, decisions: {}, settleRun: vi.fn(),
       busy: false, conversationId: () => "conv_test", ask: vi.fn(), attach: vi.fn(), pickChip: vi.fn(),
       submitForm: vi.fn(), confirm: vi.fn(), resumeRun: vi.fn(), openLink: vi.fn(), reset: vi.fn(),
     activeConversation: "conv_000000000000", hasOlder: false, oldestSeq: null, restore: vi.fn(), prependOlder: vi.fn() } as CoworkChat;

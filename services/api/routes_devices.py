@@ -343,7 +343,10 @@ async def list_waiting_jobs(
         rows = store._fetchall(
             connection,
             "SELECT job_id, run_id, step_id, kind, status, degrade_reason, "
-            "device_id, timeout_at, created_at FROM edge_jobs "
+            "device_id, timeout_at, created_at, "
+            # The process by its name: Cowork asks for a folder with it (#3300).
+            "(SELECT w.name FROM runs r JOIN workflows w ON w.id = r.workflow_id "
+            " WHERE r.run_id = edge_jobs.run_id) AS workflow_name FROM edge_jobs "
             "WHERE tenant_id = ? AND user_scope = ? AND status = 'degraded' "
             # A run-less job (test replay / login check) is not parked work: its
             # outcome is already its evidence and `requeue` refuses it.

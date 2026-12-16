@@ -8835,6 +8835,8 @@ export interface components {
                 step_id: string;
                 /** Format: date-time */
                 timeout_at?: string | null;
+                /** @description The process the step belongs to, by its name. */
+                workflow_name?: string | null;
             }[];
         };
         /**

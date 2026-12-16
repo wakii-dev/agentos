@@ -196,6 +196,7 @@ def test_the_list_job_is_parked_until_its_owner_picks_a_folder(client, pg_store)
     assert _list_job(pg_store)["job_id"] == job["job_id"]
     waiting = api.get("/devices/jobs/waiting", headers=headers[OWNER]).json()["items"]
     assert [w["degrade_reason"] for w in waiting] == ["folder_needed"]
+    assert waiting[0]["workflow_name"] == "Bước chạy trên máy"  # Cowork names it in its dialog
 
 
 def test_picking_a_folder_grants_it_and_starts_the_job_on_that_machine(client, pg_store):
