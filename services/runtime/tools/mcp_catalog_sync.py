@@ -39,7 +39,6 @@ import json
 import logging
 import re
 import time
-from dataclasses import dataclass, field
 from typing import Any
 
 from .mcp_catalog_levels import (  # noqa: F401 - re-exported (public names of this module)
@@ -54,6 +53,7 @@ from .mcp_catalog_levels import (  # noqa: F401 - re-exported (public names of t
 )
 from .mcp_catalog_zone import (EXTERNAL_ZONE, INTERNAL_ZONE, check_zone, disable_missing,
                                ensure_server)
+from .mcp_catalog_report import RefreshReport
 from .mcp_contract_keys import refreshed_contract_schema
 from .mcp_schema_ddl import TABLE_SERVER_TOOLS, TABLE_SERVERS
 
@@ -86,29 +86,6 @@ def catalog_name(server_key: str, tool_name: str) -> str:
 def _schema_hash(input_schema: Any, output_schema: Any) -> str:
     blob = json.dumps([input_schema, output_schema], sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
-
-
-@dataclass
-class RefreshReport:
-    tenant_id: str
-    seen: int = 0
-    upserted: list[str] = field(default_factory=list)
-    disabled: list[str] = field(default_factory=list)
-    skipped: list[dict[str, str]] = field(default_factory=list)
-    #: Write tools the upstream now annotates read: kept WRITE until an admin decides.
-    label_drift: list[str] = field(default_factory=list)
-    #: Per-server ``tools/list`` failures (``transport='aegis'``): reported, never fatal.
-    per_server_errors: list[dict[str, str]] = field(default_factory=list)
-
-    def merge(self, other: RefreshReport) -> None:
-        self.seen += other.seen
-        for name in ("upserted", "disabled", "skipped", "label_drift", "per_server_errors"):
-            getattr(self, name).extend(getattr(other, name))
-
-    def as_dict(self) -> dict[str, Any]:
-        return {"tenant_id": self.tenant_id, "seen": self.seen, "upserted": self.upserted,
-                "disabled": self.disabled, "skipped": self.skipped,
-                "label_drift": self.label_drift, "per_server_errors": self.per_server_errors}
 
 
 def parse_gateway_tool(tool: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:
@@ -148,6 +125,7 @@ def _row_from_tool(tool: dict[str, Any], server: str, tname: str
         "declared_level": declared, "destructive": destructive,
         "idempotency": "none" if effects == "read" else "run_step",
         "schema_hash": _schema_hash(input_schema, output_schema),
+        "_meta": tool.get("_meta") if isinstance(tool.get("_meta"), dict) else None,
     }, None
 
 
@@ -252,6 +230,9 @@ def apply_refresh(conn, *, tenant_id: str, tools: list[dict[str, Any]], endpoint
         else:
             rows.append(row)
     with conn.cursor() as cur:
+        from services.runtime.ai.guard import guard_plane_catalog
+
+        catalog_before = guard_plane_catalog.snapshot(cur, tenant_id, rows)
         kept = []
         for row in rows:
             why = ensure_server(cur, tenant_id, row["server_key"], endpoint, actor, zone)
@@ -268,6 +249,7 @@ def apply_refresh(conn, *, tenant_id: str, tools: list[dict[str, Any]], endpoint
             report.disabled = [catalog_name(r["server_key"], r["tool_name"])
                                for r in disable_missing(cur, tenant_id, keep, actor, zone,
                                                          server_key=server_key)]
+        guard_plane_catalog.quarantine(cur, tenant_id, kept, catalog_before)
     conn.commit()
     invalidate_catalog()
     return report
