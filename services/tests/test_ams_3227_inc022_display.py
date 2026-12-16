@@ -277,13 +277,15 @@ def test_on_a_jira_files_fault_degrades_the_picture_read_and_the_ticket_is_still
         assert not _skipped(on[name], "s01e2_web_get_attachment")
         assert on[name]["steps"].get("s03f_handoff") != "failed" and on[name]["steps"].get("s03e_reply_handoff") != "failed"
     assert on["f_claim"]["check_id"] == "web_display_mismatch"  # the words still conclude
-    assert on["f_nothing"]["check_id"] == "lookup_error"  # a picture the system could not fetch is said, not hidden
+    # #3251: a picture the system could not fetch is measured, not said — the conclusion is the switch-OFF one
+    assert on["f_nothing"]["check_id"] == off["f_nothing"]["check_id"] == "spec_match"
 
 
-def test_on_a_failed_claim_read_is_a_system_miss_said_loudly_not_a_silent_match():
+def test_on_a_failed_claim_read_concludes_as_the_switch_off_path():
+    """#3251: a claim read with no usable result is measured, never said (1.7.0 said ``lookup_error``)."""
     cases = [_case("c_down", RAM_CLAIM + ". đọc lời báo lỗi", ("anh-chat-khac.png",), key="FADS-97910")]
     assert _run(cases, _pack(False))["c_down"]["check_id"] == "spec_match"  # OFF: the model is never called
-    assert _run(cases, _pack(True))["c_down"]["check_id"] == "lookup_error"
+    assert _run(cases, _pack(True))["c_down"]["check_id"] == "spec_match"
 
 
 # ── the golden, both states ──────────────────────────────────────────────────────────────────────────
@@ -464,9 +466,9 @@ def test_t07b_every_step_a_step_reads_is_its_own_ancestor_and_the_list_is_in_ord
 
 def test_the_whole_pack_version_pins_stay_in_step():
     wf = _wf(load_pack(PACK_ID))
-    assert wf["version"] == "1.7.0"
+    assert wf["version"] == "1.7.3"
     authored = json.loads(AUTHORING.read_text("utf-8"))
-    assert authored["workflows"][WF]["version"] == "1.7.0"
+    assert authored["workflows"][WF]["version"] == "1.7.3"
     tables = {t["name"]: t for t in load_pack(PACK_ID)["tables"]}
     assert tables["ams_w4_conclusions"]["version"] == "1.7.0" and tables["ams_w4_inc_02_epic_rules"]["version"] == "1.1.0"
     assert any(r["use_case"] == "INC-02.2" and r["conclusion"] == "web_display_mismatch" and r["pl"] == "ICT2.1"
