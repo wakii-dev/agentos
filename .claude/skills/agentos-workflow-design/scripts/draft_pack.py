@@ -37,7 +37,7 @@ from _repo import (  # noqa: E402
     validate_brief,
 )
 
-DRAFT_NOTE = "Pack nháp của skill agentos-process-design (spec {slug}); không ship, không cài."
+DRAFT_NOTE = "Pack nháp của skill agentos-workflow-design (spec {slug}); không ship, không cài."
 #: ``kind`` of a brief trigger → the pack trigger; only chat needs no extra field. The other
 #: kinds need fields only the author knows, so they become a ``structure`` gap.
 TRIGGER_FIELDS = {"ticket": "server, tool, query", "schedule": "cron", "handoff": "from"}

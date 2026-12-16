@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "agentos-process-design/brief",
+  "$id": "agentos-workflow-design/brief",
   "title": "Brief of a new AgentOS process (spec agentos-process-design-skill R-1)",
   "description": "What the user told in chat, normalised. x-question is asked (all missing ones in ONE message) when a required field is absent; never guessed.",
   "type": "object",

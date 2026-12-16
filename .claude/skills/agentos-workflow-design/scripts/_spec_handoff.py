@@ -130,7 +130,7 @@ def existing_md(rep: dict, spec_path: Path, spec_rel: str, day: str) -> str:
         f"# {wf} — readiness gap ({day})",
         "",
         (
-            "Sinh bởi `.claude/skills/agentos-process-design/scripts/gen_spec.py` từ "
+            "Sinh bởi `.claude/skills/agentos-workflow-design/scripts/gen_spec.py` từ "
             f"`{gate_cmd(wf)}` "
             f"(exit {s['exit']}, lúc {rep.get('generated_at', '')}). Spec đã có: `{spec_rel}` — "
             "KHÔNG sửa tự "

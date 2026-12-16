@@ -156,7 +156,7 @@
 
     <h3>Autonomous Decisions</h3>
     <ul>
-      <li><b>Kiro = symlink.</b> Khi làm T-3, <code>ci</code> đã có quy ước <code>.kiro/skills/&lt;name&gt; → ../../.claude/skills/&lt;name&gt;</code> (#3134: <code>agentos-api</code>, <code>agentos-process-design</code>). Dùng lại quy ước đó thay cho hai bản SKILL.md giống hệt: một nguồn, test kiểm symlink trỏ đúng.</li>
+      <li><b>Kiro = symlink.</b> Khi làm T-3, <code>ci</code> đã có quy ước <code>.kiro/skills/&lt;name&gt; → ../../.claude/skills/&lt;name&gt;</code> (#3134: <code>agentos-api</code>, <code>agentos-workflow-design</code>). Dùng lại quy ước đó thay cho hai bản SKILL.md giống hệt: một nguồn, test kiểm symlink trỏ đúng.</li>
       <li><b>Bộ mã hoá multipart ở file riêng</b> <code>agentos-api/scripts/multipart.py</code>: <code>agentos_api.py</code> chạm trần 500 dòng (498 sau khi sửa).</li>
       <li><b>Xem trước import không cần <code>--write</code>:</b> <code>dry_run=true</code> là lệnh đọc thuần ở server (<code>routes_kb_faq_import.py</code>); lệnh ghi thật vẫn cần <code>--write</code> sau khi người dùng đồng ý.</li>
       <li><b>Câu trả lời giữ nguyên xuống dòng của span</b>; nối dòng mềm do <code>answer_from_spans</code> (<code>soft_wrap.unwrap</code>) lo, không làm lại ở skill.</li>

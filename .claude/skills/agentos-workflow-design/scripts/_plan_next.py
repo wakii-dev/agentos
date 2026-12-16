@@ -118,7 +118,7 @@ def agent_prompt(
     answers: dict,
     chain: list[dict],
     tables: list[dict] | None = None,
-    scripts: str = "<skills dir>/agentos-process-design/scripts",
+    scripts: str = "<skills dir>/agentos-workflow-design/scripts",
     created_id: str | None = None,
 ) -> str:
     """The 5 steps (R-18): dry run → draft → test runs → check → publish. Every write is

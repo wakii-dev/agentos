@@ -32,11 +32,11 @@ $A [--profile p] <METHOD> <path> [--query k=v ...] [--data file.json | --data -]
 
 Recipes with exact commands and body shapes: [recipes.md](recipes.md).
 
-## A request to create or change a PROCESS: use agentos-process-design
+## A request to create or change a PROCESS: use agentos-workflow-design
 
 This skill makes single API calls. When the user brings a process request (create a
 workflow, design one, change its steps for a requester; often pasted as a table row of
-SR/INC codes, steps and systems), and the skill `agentos-process-design` is installed next
+SR/INC codes, steps and systems), and the skill `agentos-workflow-design` is installed next
 to this one, use THAT skill: it investigates through this one and writes the plan page
 (flows, what is missing, questions, the message to the platform team or the prompt to build
 and test). Do not answer such a request with a chat summary or by creating anything.

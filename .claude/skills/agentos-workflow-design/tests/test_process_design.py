@@ -1,4 +1,4 @@
-"""Tests of the agentos-process-design skill scripts — no infrastructure, stdlib + pytest.
+"""Tests of the agentos-workflow-design skill scripts — no infrastructure, stdlib + pytest.
 
 They read the packs shipped in the repo (the same files the scripts read) and write only
 under pytest's tmp_path. Spec agentos-process-design-skill T-3, T-4, T-5. Brief, similar,

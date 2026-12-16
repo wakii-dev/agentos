@@ -162,7 +162,7 @@ def build_sections(
     out: dict[str, str] = {}
     out["Changelog"] = sec(
         f"<table><tr><th>Date</th><th>Change</th></tr><tr><td>{day}</td><td>Lượt làm rõ "
-        f"{round_no}: sinh bởi skill <code>agentos-process-design</code> từ brief "
+        f"{round_no}: sinh bởi skill <code>agentos-workflow-design</code> từ brief "
         f"({len(brief.get('answers') or {})} câu đã trả lời; readiness: missing "
         f"{s.get('missing', 0)} · unknown {s.get('unknown', 0)} · ok {s.get('ok', 0)}; "
         f"catalog CI xác nhận {len(resolved)}; lint mới {len(delta)}). "

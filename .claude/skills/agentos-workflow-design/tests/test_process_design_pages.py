@@ -1,4 +1,4 @@
-"""Repo-mode tests of agentos-process-design: the live catalog (R-7, R-12), questions on the
+"""Repo-mode tests of agentos-workflow-design: the live catalog (R-7, R-12), questions on the
 page (R-10, R-11) and the overall status (R-13). Split out of test_process_design.py.
 """
 
