@@ -172,7 +172,7 @@ describe("Phiếu duyệt khác phiếu gửi thư — hiển thị không đổ
         "viecSeLam": {
           "dialog": {
             "ids": [
-              "planned-lines",
+              "planned-action",
               "planned-roles",
               "planned-technical",
             ],

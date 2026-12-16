@@ -23395,10 +23395,6 @@
     "defaultMessage": "Thực hiện bằng tài khoản của bạn (người bấm duyệt)",
     "description": "Tài khoản thực hiện lệnh ghi"
   },
-  "work.approvals.planned.conditional": {
-    "defaultMessage": "Chỉ chạy khi thoả điều kiện của bước",
-    "description": "Hành động có điều kiện"
-  },
   "work.approvals.planned.decided-by": {
     "defaultMessage": "Người duyệt: {name}",
     "description": "Người đã quyết định phiếu (phiếu đã xong); {name} = tên tài khoản"
@@ -23406,6 +23402,10 @@
   "work.approvals.planned.files": {
     "defaultMessage": "Tệp sẽ đính kèm",
     "description": "Tiêu đề danh sách tệp (vd ảnh bằng chứng) mà việc này sẽ đính kèm khi duyệt"
+  },
+  "work.approvals.planned.generic": {
+    "defaultMessage": "Thực hiện một thao tác của quy trình",
+    "description": "Câu chung của một việc sẽ chạy khi duyệt mà quy trình chưa khai câu riêng (không có tên công cụ)"
   },
   "work.approvals.planned.heading": {
     "defaultMessage": "Nếu duyệt, hệ thống sẽ",
@@ -23418,6 +23418,10 @@
   "work.approvals.planned.item": {
     "defaultMessage": "Thực hiện bằng tài khoản của người phụ trách ticket: {name}",
     "description": "Tài khoản thực hiện lệnh ghi là người đứng tên của từng ticket (vd Monitor), mỗi ticket một người; {name} tên tài khoản"
+  },
+  "work.approvals.planned.maybe-skipped": {
+    "defaultMessage": "Có thể không thực hiện, tuỳ dữ liệu của ticket",
+    "description": "Câu chung khi việc có điều kiện mà quy trình chưa khai câu điều kiện riêng"
   },
   "work.approvals.planned.owner": {
     "defaultMessage": "Thực hiện bằng tài khoản: {name}",
@@ -23437,7 +23441,7 @@
   },
   "work.approvals.planned.technical": {
     "defaultMessage": "Chi tiết kỹ thuật",
-    "description": "Phần gập chứa tên công cụ và tham số của việc sẽ chạy (chỉ cho người cần đối chiếu)"
+    "description": "Phần gập chứa tên công cụ, tham số và tài khoản thực hiện của việc sẽ chạy (chỉ cho người cần đối chiếu)"
   },
   "work.approvals.planned.unknown": {
     "defaultMessage": "Chưa xác định được tài khoản thực hiện",

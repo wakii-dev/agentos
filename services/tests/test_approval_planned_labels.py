@@ -32,9 +32,9 @@ def test_write_tools_read_in_the_approvers_words():
     fields = {"duedate": "2026-11-26", "assignee": {"name": "a"}, "customfield_11114": {"name": "m"},
               "customfield_10530": [{"id": "1"}]}
     row = _row("jira_update_issue", {"issue_key": "FADS-1", "fields": fields})
-    assert row["lines"] == ["Sẽ ghi lên Jira: PL · Người phụ trách · Hạn · Monitor"]
+    assert row["lines"] == ["Sẽ cập nhật: PL · Người phụ trách · Hạn · Monitor"]
     assert _row("jira_add_comment", {"issue_key": "FADS-1", "comment_body": "Chào bạn"})["lines"] \
-        == ["Comment lên ticket: Chào bạn"]
+        == ["Thêm bình luận: Chào bạn"]
     assert _row("jira_add_attachment", {"issue_key": "FADS-1", "filename": "a.png", "mime": "image/png"}
                 )["lines"] == ["Đính kèm: ảnh bằng chứng"]
     assert _row("jira_add_attachment", {"issue_key": "FADS-1", "filename": "a.pdf",
@@ -57,10 +57,10 @@ def test_the_row_keeps_what_the_decision_gate_and_details_read():
 
 def test_field_ids_unknown_to_the_map_show_as_another_field_never_as_the_id():
     row = _row("jira_update_issue", {"fields": {"customfield_99999": "v", "duedate": "d"}})
-    assert row["lines"] == ["Sẽ ghi lên Jira: Hạn · trường khác"]
+    assert row["lines"] == ["Sẽ cập nhật: Hạn · trường khác"]
     assert "99999" not in row["lines"][0]
     assert _row("jira_update_issue", {"fields": json.dumps({"customfield_10530": 1})})["lines"] \
-        == ["Sẽ ghi lên Jira: PL"]
+        == ["Sẽ cập nhật: PL"]
 
 
 def test_unlabeled_tool_keeps_the_old_row_and_is_flagged_not_silent():
@@ -181,7 +181,7 @@ def test_the_reject_only_write_is_labeled_even_when_its_fields_are_not_known_yet
                            "tool": step["inputs"]["tool"],
                            "arguments": _plan_time_arguments(steps, "s05c_conclusion_approval", step)},
                           strategy="item_actor_pat", owner="o", runner="r", browse_url="")
-    assert row["label"] == "Ghi trường lên ticket Jira" and not row.get("unlabeled")
+    assert row["label"] == "Ghi trường lên ticket" and not row.get("unlabeled")
 
 
 def test_the_attachment_and_transition_lines_read_the_real_arguments():

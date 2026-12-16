@@ -109,7 +109,8 @@
     "#3026 (2026-12-10): W1-02 1.66.1 — lượt fields_only có PL (vd TADS · SR-05.1, UC có ack_comment) bị hai bước cùng chuyển «1. Confirm» (s06qe của #2841 và s07c), bước tới sau bị Jira từ chối nên luôn hiện thẻ lỗi giả. Mỗi lượt chỉ còn một bước chuyển: s07c thêm «and not (confirm_go and s06qd.go)», chờ s06qd, và degrade_when_skipped.unless thêm «or (confirm_go and s06qd.go)»; s06qe, s06qd, s07a, s07b không đổi. Chỉ sửa guard, không thêm bước.",
     "#3047 (2026-12-10, spec ams-sr-data-export R-24/R-25/R-28): W1-02 1.67.0, ams_use_case_fields 1.56.0 (+ labels, final_assign_manual) — tra bảng ở lượt kết luận có use_case, phiếu duyệt tay s05cm_conclusion_manual_approval, show_when ô PL / Epic lượt monitor_only + tiêu đề «Gắn Monitor». Sửa ở finished pack; overlay chỉ nâng version.",
     "#3065: W1-02 1.69.0 — Assignee cuối của phiếu duyệt tay tra trên Jira, không có thì dùng mã Inside; ghi trường trước comment.",
-    "#3157 (2026-12-14): W1-01 1.144.0 — s03l/s03r ghim ams_ticket_required_check@1.6.0 (link ảnh ở mọi bình luận sau câu hỏi của bot)."
+    "#3157 (2026-12-14): W1-01 1.144.0 — s03l/s03r ghim ams_ticket_required_check@1.6.0 (link ảnh ở mọi bình luận sau câu hỏi của bot).",
+    "#3240 (2026-12-16, spec approval-ux-wave-3 A-1/A-2): W1-02 2.2.0 — mỗi bước ghi trên phiếu duyệt khai approval_text (câu thường, không tên hệ thống/công cụ, thay tiêu đề kỹ thuật «(6.3)», «#2841:» trên phiếu) và approval_condition cho bước có điều kiện rõ (ảnh bằng chứng, còn trường cần ghi, ticket còn mở + chuyển được). Sửa ở finished pack; overlay chỉ nâng version."
   ],
   "pack": {
     "_comment": [
@@ -2271,7 +2272,7 @@
         }
       },
       "status": "published",
-      "version": "2.1.2"
+      "version": "2.2.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [

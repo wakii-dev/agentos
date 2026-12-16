@@ -4678,6 +4678,14 @@ class WorkerPackSkillUsageStep(BaseModel):
     Usage-specific values for the definition's declared parameters (JQL template, field, key, threshold). Values may use ${…} bindings.
     """
     guard: Annotated[str | None, Field(min_length=1)] = None
+    approval_text: str | None = None
+    """
+    One ordinary sentence of what this write does, shown as the main line of its row on the approval card instead of the step title (spec approval-ux-wave-3 A-1; tools/approval_preview.py). No system or tool name.
+    """
+    approval_condition: str | None = None
+    """
+    When this guarded write may not happen, in plain words, shown under the row on the approval card (spec approval-ux-wave-3 A-2). Absent: the card shows a generic sentence; the guard expression itself is never shown.
+    """
     degrade_when_skipped: WorkerPackDegrade | None = None
     inputs: dict[constr(pattern=r'^[a-z][a-z0-9_]{0,63}$'), Any] | None = None
     """

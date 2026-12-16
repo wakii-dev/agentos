@@ -70,7 +70,6 @@
   "work.approvals.planned.technical": "Technical details",
   "work.approvals.planned.rejected": "If rejected: none of this happens.",
   "work.approvals.planned.if-rejected": "If rejected: {label}",
-  "work.approvals.planned.conditional": "Happens only if the step condition is met",
   "work.approvals.planned.owner": "Runs as account: {name}",
   "work.approvals.planned.approver": "Runs as your own account (the approver)",
   "work.approvals.planned.runner": "Runs as account: {name} (who started it)",
@@ -1775,5 +1774,7 @@
   "work.intake.six.attest.body": "Oshin số can only mask personal information in the text you type, not inside sample files. Please confirm that the files you sent contain no customer data (names, phone numbers, account numbers…) or that it has all been masked.",
   "work.intake.six.attest.ok": "I confirm customer data is masked",
   "work.intake.six.attest.title": "Confirm customer data is masked",
-  "work.intake.story.sender-error": "could not read the signed-in account"
+  "work.intake.story.sender-error": "could not read the signed-in account",
+  "work.approvals.planned.generic": "Do one step of the workflow",
+  "work.approvals.planned.maybe-skipped": "May not happen, depending on the ticket's data"
 }

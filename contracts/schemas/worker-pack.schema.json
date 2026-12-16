@@ -670,6 +670,14 @@
           "type": "string",
           "minLength": 1
         },
+        "approval_text": {
+          "type": "string",
+          "description": "One ordinary sentence of what this write does, shown as the main line of its row on the approval card instead of the step title (spec approval-ux-wave-3 A-1; tools/approval_preview.py). No system or tool name."
+        },
+        "approval_condition": {
+          "type": "string",
+          "description": "When this guarded write may not happen, in plain words, shown under the row on the approval card (spec approval-ux-wave-3 A-2). Absent: the card shows a generic sentence; the guard expression itself is never shown."
+        },
         "degrade_when_skipped": {
           "$ref": "#/$defs/WorkerPackDegrade"
         },
