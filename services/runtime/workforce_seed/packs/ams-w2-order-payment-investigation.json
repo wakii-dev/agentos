@@ -46689,7 +46689,7 @@
     },
     {
       "id": "wf_ams_sr_24_1",
-      "version": "1.8.2",
+      "version": "1.8.3",
       "status": "published",
       "domain": "ams",
       "name": "SR-24.01 - Hỗ trợ kiểm tra MSP hiển thị bị book nhưng không tìm được phiếu book",
@@ -47287,7 +47287,7 @@
                 },
                 {
                   "as": "shop_ticket",
-                  "expr": "regex_extract(col['key'], '\\\\b(?:ma\\\\s*shop|shop|nha\\\\s*thuoc)\\\\b[^a-z0-9]{0,12}(\\\\d{5})\\\\b', 1)"
+                  "expr": "regex_extract(col['key'], '(?m)(?:\\\\b(?:ma\\\\s*shop|shop|nha\\\\s*thuoc)\\\\b[^a-z0-9]{0,12}|^\\\\s*(?=\\\\d{5}\\\\s*$))(\\\\d{5})\\\\b', 1)"
                 },
                 {
                   "as": "sku_comment",
@@ -50204,7 +50204,7 @@
                 },
                 {
                   "as": "match_sentence",
-                  "expr": "((('\u0110\u01a1n ' + col['match_codes'][0]) if len(col['match_codes']) == 1 else ('C\u00e1c \u0111\u01a1n ' + join_text(col['match_codes'], ', '))) + ' hi\u1ec7n \u0111\u00e3 kh\u1edbp: nh\u1edd team ki\u1ec3m tra th\u00eam nguy\u00ean nh\u00e2n l\u1ec7ch t\u1ea1i th\u1eddi \u0111i\u1ec3m ng\u01b0\u1eddi b\u00e1o ghi nh\u1eadn.') if (col['has_pl'] == 1 and col['n_mismatch'] > 0 and len(col['match_codes']) > 0) else ''"
+                  "expr": "((('Đơn ' + col['match_codes'][0]) if len(col['match_codes']) == 1 else ('Các đơn ' + join_text(col['match_codes'], ', '))) + ' hiện đã khớp: nhờ team kiểm tra thêm nguyên nhân lệch tại thời điểm người báo ghi nhận.') if (col['has_pl'] == 1 and col['n_mismatch'] > 0 and len(col['match_codes']) > 0) else ''"
                 },
                 {
                   "as": "reply_result",

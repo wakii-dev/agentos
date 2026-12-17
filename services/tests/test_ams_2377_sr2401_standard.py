@@ -23,10 +23,10 @@ BUSINESS = ["no_book", "orphan_book", "book_qty_mismatch", "book_has_transaction
 CHASE = ["missing_info", "image_desc_mismatch", "read_failed"]
 FALLBACK = "105671"
 PINS = {
-    "ams_required_fields": "1.59.0",
-    "wf_ams_w1_01": "1.161.1",
+    "ams_required_fields": "1.59.1",
+    "wf_ams_w1_01": "1.161.2",
     "ams_w2_conclusions": "1.66.1",
-    WF: "1.8.2",
+    WF: "1.8.3",
 }
 ALL = ["missing_info", "read_failed", *BUSINESS]
 @pytest.fixture(scope="module")
@@ -331,6 +331,22 @@ def test_the_workflow_asks_for_a_second_image_when_w1_01_let_one_through():
         "created_iso": "2026-11-15T18:54:01.000+0700", "sku_input": "", "shop_input": "", "ticket_error": "",
         "monitor_email": "mon@example.com", "attachments": _images(1)})
     assert (own["info_ok"], own["image_count"], own["images_ok"]) == (1, 1, 0)
+
+
+def test_w1_01_accepts_bare_5_digit_shop_comment_and_ignores_jira_key(lib):
+    # User replies with bare 5-digit shop code on its own line (TADS-69107) -> W1-01 marks complete=1
+    w1_ok = _run(
+        lib, UC, text="MSP 00006938 bị book, không thấy phiếu.",
+        attachments=_images(2), comments=[{"body": "80006"}],
+    )["s03r_required"]["rows_derived"][0]
+    assert int(w1_ok["complete"]) == 1 and w1_ok["missing_text"] == ""
+
+    # A Jira key or employee code inline in a sentence is NEVER mistaken for a shop code
+    w1_no = _run(
+        lib, UC, text="MSP 00006938 bị book, không thấy phiếu.",
+        attachments=_images(2), comments=[{"body": "Xem giúp em ticket TADS-69107 nhé"}],
+    )["s03r_required"]["rows_derived"][0]
+    assert int(w1_no["complete"]) == 0 and "mã shop" in w1_no["missing_text"]
 # ------------------------------------------------------------------------------- R-17: who made the booking
 def test_every_booking_line_names_its_creator_by_code_only():
     d = _s02b(inv_items=_inv(40), bk_items=[
