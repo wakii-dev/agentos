@@ -46,7 +46,8 @@ ALICE = st.Viewer(sub="alice", tenant_id=T1)
 BOB = st.Viewer(sub="bob", tenant_id=T1)
 PIC_T1 = st.Viewer(sub="pic.user", tenant_id=T1)
 PIC_T2 = st.Viewer(sub="pic.user", tenant_id=T2)
-TEAM = st.Viewer(sub="lead.ai", tenant_id=T2, manage=True)
+# The admin default: both keys (the team before D44 read every ticket with manage alone).
+TEAM = st.Viewer(sub="lead.ai", tenant_id=T2, manage=True, view_all=True)
 VIEWER_ALL = st.Viewer(sub="auditor", tenant_id=T2, view_all=True)
 FAKE_EMAIL = "khach" + "@" + "gmail.com"
 FAKE_PHONE = "09" + "12345678"
@@ -736,4 +737,3 @@ def test_mine_pages_without_repeat_and_manage_lists_submitted_only(store):
         listing.list_mine(store, T1, "alice", cursor="not-a-cursor")
     with pytest.raises(wi.WorkIntakeValidationError):  # a garbage time is the 422, not a 500
         listing.list_mine(store, T1, "alice", cursor=listing.encode_cursor("hôm qua", ids[0]))
-

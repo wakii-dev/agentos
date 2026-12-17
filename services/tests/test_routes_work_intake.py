@@ -382,6 +382,66 @@ def test_view_all_reads_the_queue_but_never_writes(api):
     api.call("POST", f"/{t['intake_id']}/replies", OTHER, 403, json={"body": "xin chào"})
 
 
+# ── D44: a lead reads only its domain's tickets ───────────────────────────────
+
+def _domains_by_user(api, table: dict) -> None:
+    """Answer the domain scope per user (what ``principal_pairs`` — roles + assignment rows —
+    would), at the route's one seam; the permission checks stay the real ones."""
+    def fake(p, *, skill_type=None):
+        return frozenset(d for d, rank in table.get(p.username, ())
+                         if skill_type is None or rank == skill_type)
+    api.mp.setattr("services.api.routes_work_intake._dom", fake)
+
+
+def test_create_stores_the_submitters_domains_from_principal_pairs(api):
+    _domains_by_user(api, {OWNER: {("finance", "approver"), ("hr", "operator")}})
+    t = draft(api)
+    row = api.rows("SELECT submitter_domains FROM work_intake WHERE intake_id = %s",
+                   (t["intake_id"],))[0]
+    assert list(row["submitter_domains"]) == ["finance", "hr"]
+
+
+def test_the_real_scope_reads_principal_pairs(api):
+    from services.api import work_intake_scope
+    from services.api.auth import Principal
+    api.mp.setattr("services.api.authz_evaluator.principal_pairs",
+                   lambda p: {("hr", "lead"), ("finance", "operator")})
+    p = Principal(username="x", email="", name="", roles=[], groups=[], tenant_id="fptshop")
+    assert work_intake_scope.domains_of(p) == {"hr", "finance"}
+    assert work_intake_scope.domains_of(p, skill_type="lead") == {"hr"}
+
+
+def test_a_lead_sees_its_domain_only_and_admin_sees_all(api):
+    _domains_by_user(api, {OWNER: {("finance", "approver")}, OTHER: {("hr", "lead")}})
+    api.grant(OTHER, "work_intake.manage")
+    fin = submitted(api)["intake_id"]
+    # OTHER leads hr, the ticket is finance ⇒ empty queue and export, detail / PATCH are 404
+    assert api.call("GET", "/manage", OTHER, 200).json()["items"] == []
+    assert api.call("GET", "/export?format=json", OTHER, 200).json() == []
+    api.call("GET", f"/{fin}", OTHER, 404)
+    api.call("PATCH", f"/{fin}", OTHER, 404, json={"status": "triaging"})
+    for method, path, body in (("GET", "/attachments/wia_0000000000000000", None),
+                               ("POST", "/replies", {"body": "lead mảng khác"}),
+                               ("GET", "/teach-brief", None),
+                               ("POST", "/teach-link", {"session_id": "ts_x"})):
+        resp = api.call(method, f"/{fin}{path}", OTHER, json=body)
+        assert resp.status_code == 404, (path, resp.text)  # every team door, not only _load's
+    # the same person leading finance reads and works the ticket
+    _domains_by_user(api, {OWNER: {("finance", "approver")}, OTHER: {("finance", "lead")}})
+    assert [i["intake_id"] for i in api.call("GET", "/manage", OTHER, 200).json()["items"]] \
+        == [fin]
+    assert len(api.call("GET", "/export?format=json", OTHER, 200).json()) == 1
+    api.call("GET", f"/{fin}", OTHER, 200)
+    api.call("PATCH", f"/{fin}", OTHER, 200, json={"status": "triaging"})
+    # a ticket without domains: only admin (view_all) reads it
+    _domains_by_user(api, {})
+    bare = submitted(api, title="Không mảng")["intake_id"]
+    assert api.call("GET", "/manage", OTHER, 200).json()["items"] == []
+    api.call("GET", f"/{bare}", OTHER, 404)
+    ids = [i["intake_id"] for i in api.call("GET", "/manage", ADMIN, 200).json()["items"]]
+    assert {fin, bare} <= set(ids)
+
+
 # ── read rule + revision ─────────────────────────────────────────────────────
 
 def test_cross_tenant_and_strangers_get_404(api):

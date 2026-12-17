@@ -137,6 +137,11 @@ def statements(dim: int) -> tuple[str, ...]:
         # workplace_chain: the tenant slug of the chain the work is for (NULL = the row's
         # own tenant_id, every row before #3322). Valid pairs: work_intake.TENANT_WORKPLACE_OPTIONS.
         "ALTER TABLE work_intake ADD COLUMN IF NOT EXISTS workplace_chain TEXT NULL",
+        # D44 (#3358): every domain of the submitter, frozen at create (as platform_feedback
+        # ``reporter_domains``); a lead reads the tickets it meets. Old rows = '{}' = only
+        # ``view_all`` sees them. No index (small table; add one when measured slow).
+        "ALTER TABLE work_intake "
+        "ADD COLUMN IF NOT EXISTS submitter_domains TEXT[] NOT NULL DEFAULT '{}'",
     )
 
 

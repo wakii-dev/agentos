@@ -232,6 +232,22 @@ def test_over_the_cap_fails_loud_with_the_total(store, monkeypatch):
     assert err.value.detail == {"total": 2, "max_rows": 1}
 
 
+def test_export_follows_the_viewers_scope(store):
+    """D44: the file a lead downloads holds only its domain's tickets (the queue's rule)."""
+    hr = _ticket(store)
+    _ticket(store, title="Việc khác")
+    with store._conn() as c:
+        store._exec(c, "UPDATE work_intake SET submitter_domains = '{hr}' WHERE intake_id = %s",
+                    (hr,))
+    lead = st.Viewer(sub="hr.boss", tenant_id=T1, manage=True, lead_domains=frozenset({"hr"}))
+    other = st.Viewer(sub="fin.boss", tenant_id=T1, manage=True,
+                      lead_domains=frozenset({"finance"}))
+    admin = st.Viewer(sub="adm", tenant_id="frt", manage=True, view_all=True)
+    assert [r["intake_id"] for r in wx.collect(store, viewer=lead)[0]] == [hr]
+    assert wx.collect(store, viewer=other) == ([], [])
+    assert len(wx.collect(store, viewer=admin)[0]) == 2
+
+
 def test_drafts_are_never_exported(store):
     _ticket(store, status="draft")
     assert wx.collect(store, tenant_id=T1) == ([], [])

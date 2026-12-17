@@ -2,8 +2,10 @@
 
 Read rule — the ONE place (:func:`_load`): the submitter (same tenant AND
 ``submitter_sub``); the teacher / PIC the team set (``teacher_sub`` / ``pic_sub``) of the
-SAME tenant (read only, OQ-30); a ``manage`` / ``view_all`` holder (any tenant, audited
-``work_intake.viewed_cross_tenant`` when the ticket is another tenant's). Anyone else
+SAME tenant (read only, OQ-30); a ``view_all`` holder (any tenant, audited
+``work_intake.viewed_cross_tenant`` when the ticket is another tenant's); a ``manage``-only
+lead (D44): the tickets of the SAME tenant whose ``submitter_domains`` meets the domains
+the lead leads (:func:`.listing.team_scope`, shared with the manage queue and export). Anyone else
 gets :class:`WorkIntakeNotFound` — indistinguishable from a missing id. ``sub`` is the
 identity the teach bridge also writes as owner (``p.username``). The write doors are
 narrower (the lifecycle doors — ask, duplicate check / answer, submit, withdraw, reply,
@@ -28,7 +30,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Iterable, Mapping
 from uuid import uuid4
 
 from services.runtime.ai.redactor import RedactionPolicy, Redactor
@@ -40,7 +42,7 @@ from . import (
 )
 from . import links as _links
 from . import story as _story
-from .listing import as_json, serialize, serialize_attachment, serialize_event
+from .listing import as_json, serialize, serialize_attachment, serialize_event, team_scope
 
 #: Contact / identifier data masked before anything is stored (R-12). Names and system
 #: names are kept (``mask_names=False``): the ticket is useless without "Report FRT",
@@ -66,11 +68,15 @@ class Viewer:
     manage: bool = False
     view_all: bool = False
     service: bool = False
+    #: Domains the viewer LEADS (D44, from ``principal_pairs``, rank ``lead``): what a
+    #: ``manage``-only viewer's team scope meets ``work_intake.submitter_domains`` with.
+    lead_domains: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if self.service:
             object.__setattr__(self, "manage", False)
             object.__setattr__(self, "view_all", False)
+            object.__setattr__(self, "lead_domains", frozenset())
 
 
 # ── helpers ─────────────────────────────────────────────────────────────────
@@ -219,13 +225,18 @@ def _load(store, intake_id: str, viewer: Viewer | None, *, c=None, for_update: b
     sql, params = ("SELECT wi.*, (SELECT t.display_name FROM tenants t WHERE t.slug = "
                    "COALESCE(wi.workplace_chain, wi.tenant_id)) AS workplace_chain_name "
                    "FROM work_intake wi WHERE wi.intake_id = %s"), [intake_id]
-    if viewer is not None and (owner or not (viewer.manage or viewer.view_all)):
+    if viewer is not None and (owner or not viewer.view_all):
         if not viewer.tenant_id or not viewer.sub:
             raise WorkIntakeNotFound(f"Không tìm thấy phiếu {intake_id}")
-        sql += " AND wi.tenant_id = %s AND " + (
-            "wi.submitter_sub = %s" if owner
-            else "%s IN (wi.submitter_sub, wi.teacher_sub, wi.pic_sub)")
-        params += [viewer.tenant_id, viewer.sub]
+        if owner or not viewer.manage:
+            sql += " AND wi.tenant_id = %s AND " + (
+                "wi.submitter_sub = %s" if owner
+                else "%s IN (wi.submitter_sub, wi.teacher_sub, wi.pic_sub)")
+            params += [viewer.tenant_id, viewer.sub]
+        else:  # the team (D44): the same scope the manage queue / export apply
+            scope, scope_params = team_scope(viewer)
+            sql += f" AND {scope}"
+            params += scope_params
     if for_update:
         sql += " FOR UPDATE OF wi"
     if c is None:
@@ -317,8 +328,10 @@ def _pair(mode: str, chain: str | None, tenant_id: str | None) -> tuple[str, str
 
 
 def create(store, viewer: Viewer, *, title: str, workplace_mode: str,
-           workplace_chain: str | None = None) -> dict:
-    """A new draft (no code yet) → contract ``WorkIntake``."""
+           workplace_chain: str | None = None, submitter_domains: Iterable[str] = ()) -> dict:
+    """A new draft (no code yet) → contract ``WorkIntake``. ``submitter_domains`` (D44):
+    every domain of the submitter NOW (any rank, the caller derives them from
+    ``principal_pairs``) — frozen on the ticket, what a lead's scope meets."""
     if not viewer.tenant_id or not viewer.sub:
         raise WorkIntakeNotFound("chưa có tenant")
     mode, chain = _pair(workplace_mode, workplace_chain, viewer.tenant_id)
@@ -327,9 +340,10 @@ def create(store, viewer: Viewer, *, title: str, workplace_mode: str,
     row = {"intake_id": intake_id, "tenant_id": viewer.tenant_id}
     with store._conn() as c:
         store._exec(c, "INSERT INTO work_intake (intake_id, tenant_id, submitter_sub, "
-                       "workplace_mode, workplace_chain, title, created_at, updated_at) "
-                       "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
-                    (intake_id, viewer.tenant_id, viewer.sub, mode, chain, title, now, now))
+                       "workplace_mode, workplace_chain, title, created_at, updated_at, "
+                       "submitter_domains) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    (intake_id, viewer.tenant_id, viewer.sub, mode, chain, title, now, now,
+                     sorted({d for d in submitter_domains if d})))
         _event(store, c, row, actor_sub=viewer.sub, actor_kind="submitter", kind="created",
                now=now, to_status="draft")
     store.audit(event_type="work_intake.created", actor=viewer.sub, tenant_id=viewer.tenant_id,

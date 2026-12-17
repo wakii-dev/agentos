@@ -92,12 +92,13 @@ def list_work_intakes_manage(
     q: str | None = Query(None),
     cursor: str | None = Query(None, description="Opaque cursor from next_cursor."),
     limit: int = Query(wi_listing.DEFAULT_LIMIT, ge=1, le=wi_listing.MAX_LIMIT),
-    _v: wi_store.Viewer = Depends(require_manage_reader),
+    viewer: wi_store.Viewer = Depends(require_manage_reader),
 ) -> dict:
-    """Every tenant's submitted tickets, newest submit first (``WorkIntakePage``)."""
+    """The submitted tickets the viewer's team scope reaches (``view_all``: every tenant's),
+    newest submit first (``WorkIntakePage``)."""
     with _errors():
         return _page(wi_listing.list_manage(
-            _get_store(), cursor=cursor, limit=limit,
+            _get_store(), viewer=viewer, cursor=cursor, limit=limit,
             **_filters(status, lane, tenant_id, workplace_mode, workplace_chain, assignee, dup, q)))
 
 
@@ -121,7 +122,8 @@ def export_work_intakes(
         if format not in wi_export.FORMATS:
             raise wi.WorkIntakeValidationError(
                 f"format không hợp lệ: {format!r} (cho phép: {wi_export.FORMATS})")
-        rows, files = wi_export.collect(store, base_url=get_portal_public_url(), **filters)
+        rows, files = wi_export.collect(store, base_url=get_portal_public_url(), viewer=viewer,
+                                         **filters)
         body = wi_export.render(rows, files, format)
     store.audit(event_type="work_intake.exported", actor=viewer.sub,
                 tenant_id=filters["tenant_id"] or "",
