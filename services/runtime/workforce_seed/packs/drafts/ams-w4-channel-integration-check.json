@@ -2677,7 +2677,8 @@
           "ict-order-read": "item_actor_sso",
           "ict-return-read": "item_actor_sso",
           "ict-warranty-read": "item_actor_sso",
-          "jira-requester-read": "skill_owner_secret"
+          "jira-requester-read": "skill_owner_secret",
+          "jira-files": "skill_owner_secret"
         },
         "name": "Đơn mua bảo hành boltech, hoàn tất trả hàng báo lỗi \"Hủy hợp đồng boltech thất bại: Không tìm thấy đơn hàng, vui lòng kiểm tra lại!\"",
         "steps": [
@@ -2764,8 +2765,54 @@
             "type": "ai_generated"
           },
           {
+            "id": "s00j_get_attachment",
+            "skill_ref": {
+              "skill_id": "mcp_jira_files_jira_get_attachment",
+              "version": "1.2.0"
+            },
             "depends_on": [
-              "s00v_requester_version"
+              "s00c_order_code"
+            ],
+            "type": "ai_generated",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#0.6",
+            "title": "Ảnh: tải từng ảnh đọc được của ticket (so mã đơn trong ảnh với mô tả)",
+            "params": {}
+          },
+          {
+            "id": "s00k_image_ocr",
+            "skill_ref": {
+              "skill_id": "document_text_extract",
+              "version": "1.0.0"
+            },
+            "depends_on": [
+              "s00j_get_attachment"
+            ],
+            "type": "ai_generated",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#0.7",
+            "title": "Ảnh: đọc chữ (OCR) từng ảnh",
+            "params": {}
+          },
+          {
+            "id": "s00m_image_codes",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "depends_on": [
+              "s00k_image_ocr"
+            ],
+            "type": "ai_generated",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#0.8",
+            "title": "Ảnh: rút các mã đơn 20–25 chữ số đọc được trong ảnh",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            }
+          },
+          {
+            "depends_on": [
+              "s00v_requester_version",
+              "s00m_image_codes"
             ],
             "id": "s00e_scope",
             "params": {

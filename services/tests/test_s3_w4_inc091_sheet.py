@@ -81,7 +81,7 @@ def _media(pack: dict, filenames: list[str]) -> bool:
 
 def _gate(pack: dict, count: int, has_media: bool, **over) -> dict:
     row = {"code": A if count == 1 else "", "count": count, "from_w1": 1, "has_media": has_media, "has_monitor": 1,
-           "monitor": "mon@mock.example", "text_too_long": False, "typed_invalid": 0, **over}
+           "monitor": "mon@mock.example", "text_too_long": False, "typed_invalid": 0, "image_codes": None, **over}
     return P.derive(P.steps(pack)["s00e_scope"], [row])[0]
 
 
@@ -190,3 +190,104 @@ def test_w1_02_writes_no_due_date_when_the_requester_must_answer(monitor_only, a
     mini = {"id": "mini", "params": {"derivations": [d for d in transform["params"]["derivations"] if d["as"] in wanted]}}
     got = P.derive(mini, [{"monitor_only": monitor_only, "awaiting_requester": awaiting, "due_date": "2026-12-20"}])[0]
     assert (got["due_write"] != "") is due_written
+
+
+# ── #3328 (AMS 17/12, FADS-54187): the mã đơn read from the requester's pictures is compared with the description ──
+IMG_OTHER = "314381048821772182139999"
+A8_ACTION = ("Nhờ anh/chị check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống. "
+             "Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh "
+             "đính kèm cho chính xác ạ.")
+
+
+def _images(pack: dict, attachments: list[dict]) -> list[dict]:
+    row = {"handoff_from": "wf_ams_w1_01", "monitor_email": "mon@mock.example", "ticket_attachments": attachments}
+    return P.derive(P.steps(pack)["s00b_media_check"], [row])[0]["image_items"]
+
+
+def _image_codes(pack: dict, texts: list | None) -> dict:
+    ocr = None if texts is None else [None if t is None else {"document": {"text": t}} for t in texts]
+    return P.derive(P.steps(pack)["s00m_image_codes"], [{"ocr": ocr}])[0]
+
+
+def test_only_the_requesters_readable_images_are_downloaded_up_to_ten(pack):
+    atts = [{"id": "1", "filename": "Loi.PNG", "size": 1000}, {"id": "2", "filename": "b.jpeg", "size": 5},
+            {"id": "3", "filename": "boltech-evidence-run_0123456789abcdef.png", "size": 5},
+            {"id": "4", "filename": "clip.mp4", "size": 9}, {"id": "5", "filename": "to.png", "size": 3_000_001},
+            {"id": "6", "filename": "anh.heic", "size": 9}]
+    assert _images(pack, atts) == [{"id": "1", "filename": "Loi.PNG"}, {"id": "2", "filename": "b.jpeg"}]
+    many = [{"id": str(i), "filename": f"{i}.png", "size": 1} for i in range(15)]
+    assert len(_images(pack, many)) == 10
+
+
+def test_the_order_codes_in_the_pictures_are_the_20_to_25_digit_runs_once_each(pack):
+    got = _image_codes(pack, [f"Đơn {A}\nSĐT 0912345678", f"mã {IMG_OTHER} và {A}", "1" * 26, "2" * 19, None, ""])
+    assert got["image_codes"] == [A, IMG_OTHER] and got["read_count"] == 4 and got["ocr"] is None
+    assert _image_codes(pack, [None, None])["image_codes"] == [] and _image_codes(pack, [])["read_count"] == 0
+    assert _image_codes(pack, None)["image_codes"] == []
+
+
+def _scope(pack: dict, codes, **over) -> tuple:
+    got = _gate(pack, over.pop("count", 1), over.pop("has_media", True), image_codes=codes, **over)
+    return got["gate"], got["go"]
+
+
+@pytest.mark.parametrize(("codes", "gate"), [
+    ([IMG_OTHER], "A8"), ([IMG_OTHER, "314381048821772182138888"], "A8"),
+    ([A], ""), ([IMG_OTHER, A], ""), ([], ""), (None, "")], ids=[
+    "another code", "two other codes", "same code", "same among others", "0 code read", "no read"])
+def test_a_picture_with_another_order_code_stops_at_a8_and_a_picture_without_one_never_does(pack, codes, gate):
+    assert _scope(pack, codes) == (gate, 0 if gate else 1)
+
+
+def test_a8_comes_after_the_older_gates(pack):
+    assert _scope(pack, [IMG_OTHER], has_monitor=0, monitor="") == ("A2", 0)
+    assert _scope(pack, [IMG_OTHER], count=2) == ("A5", 0)
+    assert _scope(pack, [IMG_OTHER], count=0) == ("A4", 0)
+    assert _scope(pack, [IMG_OTHER], typed_invalid=1, from_w1=0) == ("A3m", 0)
+
+
+def test_a8_asks_the_requester_with_the_ams_sentence_and_changes_nothing_on_the_ticket(pack):
+    pl = P.Pipeline(copy.deepcopy(pack))
+    got = pl.pick([{**d, "code": ""} for d in pl.decide([{"code": "", "verdict": "A8"}])], order_code=A)
+    assert (got["final"], got["route"], got["greeting"], got["handoff_pl"], got["team"]) == (
+        "ticket_image_order_mismatch", "requester", True, "", "")
+    assert got["reply_action"] == A8_ACTION
+    assert A in got["reason"] and A in got["reply_cause"] and A in got["reply_result"]
+    assert "{" not in got["reply_result"] + got["reply_cause"] + got["reason"]
+
+
+def test_the_picture_steps_run_only_when_there_is_something_to_compare_and_never_fail_the_run(pack):
+    st = P.steps(pack)
+    base = ("s00b_media_check.rows_derived.0.has_monitor == 1 and s00c_order_code.rows_derived.0.ready == 1 "
+            "and s00b_media_check.rows_derived.0.image_count > 0")
+    for sid in ("s00j_get_attachment", "s00k_image_ocr", "s00m_image_codes"):
+        assert st[sid]["guard"].startswith(base), sid
+    assert st["s00j_get_attachment"]["for_each"]["over"] == "${s00b_media_check.rows_derived.0.image_items}"
+    assert st["s00k_image_ocr"]["for_each"]["over"] == "${s00j_get_attachment.items}"
+    for sid in ("s00j_get_attachment", "s00k_image_ocr"):
+        assert st[sid]["for_each"]["on_item_error"] == "continue" and st[sid]["for_each"]["max_items"] == 10, sid
+    assert st["s00m_image_codes"]["inputs"]["rows"][0]["ocr"] == "${s00k_image_ocr.items?}"
+    assert st["s00e_scope"]["inputs"]["rows"][0]["image_codes"] == "${s00m_image_codes.rows_derived.0.image_codes?}"
+    assert "s00m_image_codes" in st["s00e_scope"]["depends_on"]
+
+
+def _sub(step: dict, name: str, old: str, new: str) -> None:
+    d = next(x for x in step["params"]["derivations"] if x["as"] == name)
+    assert old in d["expr"], (name, old)
+    d["expr"] = d["expr"].replace(old, new)
+
+
+A8_MUTANTS = {
+    "no mismatch": lambda s: _sub(s, "image_mismatch", "1 if", "0 if"),
+    "any code blocks": lambda s: _sub(s, "image_mismatch", "not in", "in"),
+    "0 codes block": lambda s: _sub(s, "image_mismatch", "len(col['image_codes'] or []) > 0 and ", ""),
+    "gate ignores it": lambda s: _sub(s, "gate", "'A8' if col['image_mismatch'] == 1", "'A7' if False"),
+}
+
+
+@pytest.mark.parametrize("label", A8_MUTANTS)
+def test_each_a8_mutation_is_caught(pack, label):
+    broken = copy.deepcopy(pack)
+    A8_MUTANTS[label](P.steps(broken)["s00e_scope"])
+    cases = ([IMG_OTHER], [A], [], None)
+    assert [_scope(broken, c) for c in cases] != [_scope(pack, c) for c in cases], label
