@@ -282,6 +282,8 @@ IMAGES_091: dict[str, str] = {
     # the common golden picture is the mRSA return screen with the cancel error (#3340)
     "loi-tra-hang.png": "Hủy hợp đồng boltech thất bại : Hủy hợp đồng thất bại từ nhà cung cấp.",
     # the ticket's own order but only the web RSA page: no cancel error anywhere (#3340)
+    # #3340 round 2: the ticket's own order as the web RSA page only (a clip is attached as well)
+    "anh-rsa-don-dung.png": "Chi tiết đơn hàng 119100000000000000000003 Trạng thái Hoàn tất Bảo hành rơi vỡ Bolttech 1 Gói",
     "anh-rsa-khong-loi.png": "Chi tiết đơn hàng 119100000000000000000058 Trạng thái Hoàn tất Bảo hành rơi vỡ Bolttech 1 Gói",
 }
 

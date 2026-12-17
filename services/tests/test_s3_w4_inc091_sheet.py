@@ -81,7 +81,7 @@ def _media(pack: dict, filenames: list[str]) -> bool:
 def _gate(pack: dict, count: int, has_media: bool, **over) -> dict:
     row = {"code": A if count == 1 else "", "count": count, "from_w1": 1, "has_media": has_media, "has_monitor": 1,
            "monitor": "mon@mock.example", "text_too_long": False, "typed_invalid": 0, "image_codes": None, "readable_count": None,
-           "error_image_found": None, **over}
+           "error_image_found": None, "unread_count": 0, "unread_names": [], "image_count": 1, **over}
     return P.derive(P.steps(pack)["s00e_scope"], [row])[0]
 
 
@@ -313,6 +313,16 @@ def _a9(pack: dict, texts: list | None, report=None, **over) -> tuple:
     return got["gate"], got["go"]
 
 
+def _review(pack: dict, texts: list | None, report=None, **over) -> tuple:
+    """#3340 round 2: (gate, clip_review) for the pictures the run read plus the files it could not read."""
+    ocr = None if texts is None else [None if t is None else {"document": {"text": t}} for t in texts]
+    m = P.derive(P.steps(pack)["s00m_image_codes"], [{"ocr": ocr, "ocr_report": report}])[0]
+    over.setdefault("image_count", len(texts or []))
+    got = _gate(pack, over.pop("count", 1), over.pop("has_media", True), image_codes=m["image_codes"],
+                readable_count=m["readable_count"], error_image_found=m["error_image_found"], **over)
+    return got["gate"], got["clip_review"]
+
+
 @pytest.mark.parametrize(("texts", "report", "gate"), [
     ([MRSA_TEXT, RSA_TEXT], None, ""),                              # mRSA error + web RSA ⇒ goes on
     ([RSA_TEXT, MRSA_TEXT], None, ""),
@@ -389,10 +399,10 @@ A9_MUTANTS = {
     "always missing": (lambda s: _sub(s, "error_image_missing", "== 0", "== 5"), "s00e_scope"),
     "no readable check": (lambda s: _sub(s, "error_image_missing", "(col['readable_count'] or 0) > 0 and ", ""),
                           "s00e_scope"),
-    "any text is the error": (lambda s: _sub(s, "error_image_found", "regex_match(t, 'huy hop dong') and ", ""),
+    "any text is the error": (lambda s: _sub(s, "error_image_found", "regex_match(t, 'huy\\\\s+hop\\\\s+dong') and ", ""),
                               "s00m_image_codes"),
-    "needs both words": (lambda s: _sub(s, "error_image_found", "(regex_match(t, 'that bai') or regex_match(t, 'bolt?tech'))",
-                                        "regex_match(t, 'that bai') and regex_match(t, 'bolt?tech')"), "s00m_image_codes"),
+    "needs both words": (lambda s: _sub(s, "error_image_found", "(regex_match(t, 'that\\\\s+bai') or regex_match(t, 'bolt?tech'))",
+                                        "regex_match(t, 'that\\\\s+bai') and regex_match(t, 'bolt?tech')"), "s00m_image_codes"),
     "infra failure counts": (lambda s: _sub(s, "readable_count", "(image_no_text|image_bad)", ".*"), "s00m_image_codes"),
     "no-text pictures do not count": (lambda s: _sub(s, "readable_count", "len([r for r in", "0 * len([r for r in"),
                                       "s00m_image_codes"),
@@ -409,3 +419,153 @@ def test_each_a9_mutation_is_caught(pack, label):
     broken = copy.deepcopy(pack)
     fix(P.steps(broken)[sid])
     assert [_a9(broken, *c) for c in A9_CASES] != [_a9(pack, *c) for c in A9_CASES], label
+
+
+# ── #3340 round 2 (owner 17/12): a file the bot cannot read ⇒ a review card, not A9; the keywords bridge any blank ───────────
+@pytest.mark.parametrize("text", [
+    "Hủy  hợp đồng boltech", "Hủy\u00a0hợp\u00a0đồng Boltech", "Hủy\thợp   đồng\nthất\u00a0bại",
+    "HỦY   HỢP ĐỒNG  THẤT  BẠI"])
+def test_the_error_keywords_bridge_any_blank_run_including_nbsp(pack, text):
+    got = P.derive(P.steps(pack)["s00m_image_codes"], [{"ocr": [{"document": {"text": text}}], "ocr_report": None}])[0]
+    assert got["error_image_found"] == 1
+
+
+def _unread(pack: dict, attachments: list[dict]) -> tuple:
+    row = {"handoff_from": "wf_ams_w1_01", "monitor_email": "mon@mock.example", "ticket_attachments": attachments}
+    got = P.derive(P.steps(pack)["s00b_media_check"], [row])[0]
+    return got["unread_count"], got["unread_names"]
+
+
+def test_the_files_the_bot_cannot_read_are_counted_with_their_names(pack):
+    ok = [{"id": "1", "filename": "Loi.PNG", "size": 1000}, {"id": "2", "filename": "b.jpeg", "size": 5}]
+    assert _unread(pack, ok) == (0, [])
+    assert _unread(pack, ok + [{"id": "3", "filename": "clip.mp4", "size": 9}, {"id": "4", "filename": "a.MOV", "size": 9}]
+                   ) == (2, ["clip.mp4", "a.MOV"])
+    assert _unread(pack, ok + [{"id": "5", "filename": "anh.heic", "size": 9}, {"id": "6", "filename": "w.webp"}]
+                   ) == (2, ["anh.heic", "w.webp"])
+    assert _unread(pack, ok + [{"id": "7", "filename": "to.png", "size": 3_000_001}]) == (1, ["to.png"])
+    # an AgentOS evidence picture and non-media files are not the requester's media
+    assert _unread(pack, ok + [{"id": "8", "filename": "boltech-evidence-run_0123456789abcdef.png", "size": 1_000_000_000},
+                               {"id": "9", "filename": "log.txt", "size": 5}]) == (0, [])
+    many = [{"id": str(i), "filename": f"{i}.png", "size": 1} for i in range(12)]
+    assert _unread(pack, many) == (2, ["10.png", "11.png"])  # the 11th and 12th picture are beyond the 10 the run reads
+    names = [{"id": str(i), "filename": f"v{i}.mp4", "size": 1} for i in range(15)]
+    assert _unread(pack, names)[0] == 15 and len(_unread(pack, names)[1]) == 10
+
+
+@pytest.mark.parametrize(("texts", "report", "unread", "over", "want", "label"), [
+    ([RSA_TEXT], None, 1, {}, ("", 1), "clip + web RSA ⇒ review card, not A9"),
+    ([RSA_TEXT, RSA_TEXT], None, 2, {}, ("", 1), "two clips"),
+    ([MRSA_TEXT, RSA_TEXT], None, 1, {}, ("", 0), "clip + mRSA error picture ⇒ no card, no A9"),
+    ([RSA_TEXT], None, 0, {}, ("A9", 0), "no unread file ⇒ A9 as before"),
+    ([], None, 1, {"image_count": 0}, ("", 1), "a clip only (no picture at all) ⇒ review card"),
+    ([None, None], None, 1, {"image_count": 2}, ("", 0), "every download failed (+ clip) ⇒ passes, no card"),
+    ([RSA_TEXT, None], None, 0, {}, ("A9", 0), "partial failure, nothing unread ⇒ A9 (owner 17/12)"),
+    ([RSA_TEXT, None], None, 1, {}, ("", 1), "partial failure + clip ⇒ card"),
+    ([RSA_TEXT.replace(A, IMG_OTHER)], None, 1, {}, ("A8", 0), "another order's picture wins (A8), no card"),
+    ([RSA_TEXT], None, 1, {"has_monitor": 0, "monitor": ""}, ("A2", 0), "no monitor"),
+    ([RSA_TEXT], None, 1, {"count": 2}, ("A5", 0), "two codes"),
+    ([""], [OCR_NO_TEXT], 1, {}, ("", 1), "a blank picture + clip ⇒ card"),
+], ids=lambda v: v if isinstance(v, str) else "")
+def test_a_file_the_bot_cannot_read_opens_a_review_card_instead_of_a9(pack, texts, report, unread, over, want, label):
+    assert _review(pack, texts, report, unread_count=unread, unread_names=["clip.mp4"] * unread, **over) == want, label
+
+
+def test_the_review_card_uses_the_same_gate_inputs_the_scope_step_binds(pack):
+    row = P.steps(pack)["s00e_scope"]["inputs"]["rows"][0]
+    for key in ("unread_count", "unread_names", "image_count"):
+        assert row[key] == f"${{s00b_media_check.rows_derived.0.{key}}}", key
+    cs = P.steps(pack)
+    assert cs["ib_clip_card"]["inputs"]["rows"][0]["clip_review"] == "${s00e_scope.rows_derived.0.clip_review?}"
+    assert "ib_clip_approval" in cs["s01a_get_order_trace_by_order_code"]["depends_on"]
+
+
+def _card(pack: dict, names, clip_review=1, reporter_name="nv.mau", reporter="Nguyễn Văn Mẫu") -> dict:
+    row = {"clip_review": clip_review, "count": len(names), "names": names, "issue_key": "FADS-9", "order_code": A,
+           "reporter": reporter, "reporter_name": reporter_name,
+           "guide": copy.deepcopy(P.table(pack, GUIDE))}
+    return P.derive(P.steps(pack)["ib_clip_card"], [row])[0]
+
+
+def test_the_approval_card_names_the_ticket_the_files_and_why_the_bot_could_not_read_them(pack):
+    c = _card(pack, ["loi-tra-hang.mp4", "man-hinh.mov"])
+    assert c["review"] == 1 and "FADS-9" in c["card_title"]
+    assert "loi-tra-hang.mp4, man-hinh.mov" in c["card_text"] and "bot không đọc được 2 tệp" in c["card_text"]
+    assert "Duyệt =" in c["card_text"] and "Từ chối =" in c["card_text"] and "mRSA báo lỗi hủy hợp đồng" in c["card_text"]
+    assert "{" not in c["card_text"] + c["card_title"]
+    assert _card(pack, ["x.mp4"], clip_review=0)["card_text"] == ""
+    long = _card(pack, [f"v{i}.mp4" for i in range(15)])
+    assert long["card_text"].count(".mp4") == 10 and "…" in long["card_text"]
+    hostile = _card(pack, ["a|b[c]{d}!.mp4\n"])
+    assert not set("|[]{}!\n") & set(hostile["files"])
+
+
+@pytest.mark.parametrize(("reporter_name", "reporter"), [
+    ("nv.mau", "Nguyễn Văn Mẫu"), ("", "Nguyễn Văn Mẫu"), ("", ""), ("bad name!", "x|y [z]"), ("nv.mau", "")])
+def test_the_text_the_reject_path_sends_is_the_text_the_a9_path_sends(pack, reporter_name, reporter):
+    """The reject steps carry their own copy of the A9 sentence (the engine skips every other step on a rejection);
+    this test locks the two copies to the SAME words, greeting included."""
+    pl = P.Pipeline(copy.deepcopy(pack))
+    pick = pl.pick([{**d, "code": ""} for d in pl.decide([{"code": "", "verdict": "A9"}])], order_code=A)
+    t06 = P.steps(pack)["s06e_ticket_text"]
+    want_cols = set(t06["inputs"]["rows"][0])
+    row = {k: "" for k in want_cols} | {
+        "details": [], "cards": [], "greeting": pick["greeting"], "reply_result": pick["reply_result"],
+        "reply_cause": pick["reply_cause"], "reply_action": pick["reply_action"], "route": pick["route"],
+        "reason": pick["reason"], "guidance": pick["guidance"], "order_code": A, "reporter": reporter,
+        "reporter_name": reporter_name, "order_status": "", "pay": ""}
+    a9 = P.derive(t06, [row])[0]
+    card = _card(pack, ["c.mp4"], reporter_name=reporter_name, reporter=reporter)
+    for k in ("reply_greeting", "result_c", "cause_c", "action_c", "awaiting_requester"):
+        assert card[k] == a9[k], k
+    assert card["action_c"].startswith("Nhờ anh/chị cung cấp thêm giúp hình ảnh/video thao tác")
+
+
+def test_the_reject_step_hands_the_a9_question_to_w1_02_like_the_a9_path_and_only_on_a_rejection(pack):
+    st = P.steps(pack)
+    ap, rej, a9 = st["ib_clip_approval"], st["ib_clip_reject_handoff"], st["s06f_reply_handoff"]
+    assert ap["type"] == "approval" and ap["approver_role"] == "ams.approver"
+    assert ap["on_reject_steps"] == ["ib_clip_reject_handoff"] and ap["guard"] == "ib_clip_card.rows_derived.0.review == 1"
+    assert rej["guard"] == "ib_clip_approval.status == 'rejected'" and "ib_clip_approval" in rej["depends_on"]
+    for k in ("allowed_targets", "business_keys", "item_key", "item_version", "single_card", "target_workflow"):
+        assert rej["params"][k] == a9["params"][k], k
+    h, h9 = rej["params"]["handoff_inputs"], a9["params"]["handoff_inputs"]
+    assert set(h) == set(h9) and h["reply_only"] is True and h["pl_classify_only"] is True
+    assert all("ib_clip_card" in h[k] for k in ("reply_action", "reply_cause", "reply_result", "reply_greeting"))
+    # nothing outside the reject list may feed on the reject-only step; the normal path waits for the approval
+    assert not [s["id"] for s in st.values() if "ib_clip_reject_handoff" in (s.get("depends_on") or [])]
+    from services.runtime.reject_steps import validate_reject_steps
+    wf = next(w for w in pack["workflows"] if w["id"] == P.WF)
+    assert validate_reject_steps(wf["definition"]["steps"]) == []
+
+
+CLIP_MUTANTS = {
+    "A9 ignores unread files": (lambda s: _sub(s, "error_image_missing", " and (col['unread_count'] or 0) == 0", ""), "s00e_scope"),
+    "never a card": (lambda s: _sub(s, "clip_review", "1 if", "0 if"), "s00e_scope"),
+    "card although the error picture shows": (lambda s: _sub(s, "clip_review", " and (col['error_image_found'] or 0) == 0", ""),
+                                              "s00e_scope"),
+    "card when every download failed": (lambda s: _sub(s, "clip_review", "((col['readable_count'] or 0) > 0 or (col['image_count'] or 0) == 0)", "True"),
+                                        "s00e_scope"),
+    "videos are read": (lambda s: _sub(s, "unread_count", "(jpe?g|png)", "(jpe?g|png|mp4|mov)"), "s00b_media_check"),
+    "no 11th picture": (lambda s: _sub(s, "unread_count", "[:col['max_images']]", ""), "s00b_media_check"),
+    "big pictures are read": (lambda s: _sub(s, "unread_count", "<= col['max_image_bytes']", "<= 10**12"), "s00b_media_check"),
+}
+
+
+@pytest.mark.parametrize("label", CLIP_MUTANTS)
+def test_each_review_card_mutation_is_caught(pack, label):
+    fix, sid = CLIP_MUTANTS[label]
+    broken = copy.deepcopy(pack)
+    fix(P.steps(broken)[sid])
+    cases = [([RSA_TEXT], 1, {}), ([MRSA_TEXT], 1, {}), ([], 1, {"image_count": 0}), ([None, None], 1, {"image_count": 2}),
+             ([RSA_TEXT], 0, {})]
+
+    def run(p, c):
+        t, u, o = c
+        if sid == "s00b_media_check":
+            one = {"id": "1", "filename": "a.png", "size": 1}
+            sets = ([one, {"id": "2", "filename": "c.mp4", "size": 1}], [one, {"id": "3", "filename": "big.png", "size": 3_000_001}],
+                    [{"id": str(i), "filename": f"{i}.png", "size": 1} for i in range(12)])
+            return [_unread(p, s) for s in sets]
+        return _review(p, t, None, unread_count=u, unread_names=["c.mp4"] * u, **o)
+    assert [run(broken, c) for c in cases] != [run(pack, c) for c in cases], label

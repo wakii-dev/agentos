@@ -52,7 +52,7 @@
   "pack": {
     "_comment": [
       "#3334 (2026-12-17, ca FADS-54183, chủ chốt 17/12: nhận thông tin bổ sung từ bình luận của mọi người trừ bot, chuẩn #3087; spec ams-inc-09-1-aegis): wf_ams_inc_09_1 1.19.0 → 1.20.0 — s00c_order_code chỉ nhận mã đơn trong bình luận của người báo (reporter) nên bình luận mã 24 chữ số của người khác bị bỏ: run_8354b61757c94879 có typed rỗng (W1-01 không truyền order_code), comment_groups rỗng ⇒ ready 0, ticket kẹt vòng hỏi lại. Sửa: gắn khối ams_agent_comments (include_blocks, before s00c_order_code; ib_agent_comments + ib_comment_history đọc sổ tool_invocations, khuôn INC-06.1 #3163 / INC-07.1 #3164 / INC-19.1 #3165); comment_groups bỏ điều kiện reporter, chỉ loại bình luận bot theo excluded_indexes (không theo tên tác giả vì bot đăng dưới tên Monitor); s00c nhận excluded_indexes thay reporter/reporter_name (không bước nào khác dùng). Giữ nguyên regex \\\\b[0-9]{20,25}\\\\b, thứ tự: ô nhập thắng, rồi mô tả đúng 1 mã, rồi bình luận mới nhất có mã; mô tả nhiều mã hoặc không có mã mà bình luận nhiều mã vẫn hỏi lại. Không đổi W1, khối ams_agent_comments, bảng dùng chung hay workflow khác.",
-      "#3340 (2026-12-17, AMS báo FADS-54218; spec ams-inc-09-1-aegis): wf_ams_inc_09_1 1.20.0 → 1.21.0 (#3334 đã lên 1.20.0), ams_w4_inc_09_1_guidance 1.6.0 → 1.7.0 — cổng A9 ticket_missing_error_image: ticket có ảnh tải được nhưng không ảnh nào có chữ «hủy hợp đồng» + («thất bại» hoặc «boltech/bolttech») (s00m_image_codes tính readable_count — ảnh OCR trả về, kể cả không có chữ — và error_image_found từ chữ OCR s00k, bỏ dấu + thường hoá) ⇒ hỏi requester bổ sung ảnh mRSA (hàng A9 của bảng guidance, câu theo «Kịch bản comment»). Không ảnh nào tải/đọc được (lỗi tải, ảnh quá lớn, dịch vụ OCR lỗi) ⇒ cho qua. A8 trước A9; không đổi A2–A8. Không đổi W1, bảng dùng chung, workflow khác.",
+      "#3340 (2026-12-17, AMS báo FADS-54218; spec ams-inc-09-1-aegis): wf_ams_inc_09_1 1.20.0 → 1.22.0 (1.21.0 = bản đầu của #3340, chưa lên CI) (#3334 đã lên 1.20.0), ams_w4_inc_09_1_guidance 1.6.0 → 1.7.0 — cổng A9 ticket_missing_error_image: ticket có ảnh tải được nhưng không ảnh nào có chữ «hủy hợp đồng» + («thất bại» hoặc «boltech/bolttech») (s00m_image_codes tính readable_count — ảnh OCR trả về, kể cả không có chữ — và error_image_found từ chữ OCR s00k, bỏ dấu + thường hoá) ⇒ hỏi requester bổ sung ảnh mRSA (hàng A9 của bảng guidance, câu theo «Kịch bản comment»). Không ảnh nào tải/đọc được (lỗi tải, ảnh quá lớn, dịch vụ OCR lỗi) ⇒ cho qua. A8 trước A9; không đổi A2–A8. Không đổi W1, bảng dùng chung, workflow khác. Vòng 2 (chủ chốt 17/12): (a) từ khoá dùng \\s+ (nhiều dấu cách, tab, NBSP); (b) ticket có tệp bot không đọc được (video mp4/mov, ảnh HEIC/WEBP, ảnh quá lớn, ảnh thứ 11 trở đi) mà các ảnh đã đọc không có ảnh lỗi ⇒ KHÔNG A9 mà mở phiếu duyệt cho ams.approver (khối ams_clip_review: ib_clip_card, ib_clip_approval, ib_clip_reject_handoff): duyệt ⇒ chạy tiếp như đã có ảnh lỗi, từ chối ⇒ hỏi requester bằng đúng câu hàng A9 qua WF-W1-02 (on_reject_steps); lỗi tải/OCR một phần vẫn A9, không tải được ảnh nào vẫn cho qua.",
       "#3328 (2026-12-17, phản hồi AMS 17/12 điểm 3 và 5, FADS-54181 / FADS-54187; spec ams-inc-09-1-aegis): wf_ams_inc_09_1 1.18.0 → 1.19.0, ams_w4_inc_09_1_guidance 1.5.1 → 1.6.0 — (1) comment Bước 5 theo khuôn AMS: s06e_ticket_text dựng team_comment (mỗi nhãn một dòng: Đơn hàng, Trạng thái đơn, Gói bảo hành, Trạng thái đơn trả, Kết luận; dòng trống; «Nhờ anh/chị {assignee} và team kiểm tra và xử lý giúp em ạ»; ảnh bằng chứng ở cuối), s06g_handoff truyền team_comment (W1-02 thay {assignee} bằng [~người được giao]); ticket_note giữ nguyên cho phiếu duyệt; s06b_pick thêm cards. (2) đọc ảnh requester đính kèm: s00j_get_attachment → s00k_image_ocr → s00m_image_codes (mã 20–25 chữ số) trước s00e_scope; cổng A8 ticket_image_order_mismatch khi đọc được ≥ 1 mã trong ảnh mà không mã nào bằng mã đơn của lượt ⇒ nhắc requester (hàng A8 của bảng guidance, câu theo «Kịch bản comment»); ảnh không đọc được / 0 mã / lỗi tải ⇒ cho qua. Không đổi W1, bảng dùng chung, workflow khác.",
       "W4 'Kênh & tích hợp' — FINISHED pack = drafts/ams-w4-channel-integration-check.json + authoring/ams-w4-channel-integration-check.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
       "DEPLOYED: INC-18.1 and INC-09.1 (RSA ↔ POS, Boltech return — real MCP systems) published; INC-02.1/02.2/02.3 (Web/App FPTShop — planned internal MCP of the FPTShop team), INC-04.1/04.2 (Facebook — official API behind the EXTERNAL MCP gateway, spec mcp-external-gateway) and INC-06.1 (NVC portal — no API: a machine step replays a recording; none bound yet) install as 'tested' (pack_lint planned_tool / recording keep them out of 'published').",
@@ -9040,6 +9040,15 @@
         {
           "block": "ams_agent_comments",
           "before": "s00c_order_code"
+        },
+        {
+          "block": "ams_clip_review",
+          "before": "s01a_get_order_trace_by_order_code",
+          "params": {
+            "guidance_table": "ams_w4_inc_09_1_guidance",
+            "conclusion": "ticket_missing_error_image",
+            "error_label": "mRSA báo lỗi hủy hợp đồng"
+          }
         }
       ],
       "inputs": [
@@ -9180,6 +9189,14 @@
               {
                 "as": "image_count",
                 "expr": "len(col['image_items'])"
+              },
+              {
+                "as": "unread_count",
+                "expr": "len([a for m in [[a for a in (col['ticket_attachments'] or []) if a and regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](jpe?g|png|heic|webp|mp4|mov)$') and not regex_match(cell_text(map_value('filename', a, '')), col['evidence_file_pattern'])]] for r in [[x for x in m if regex_match(cell_text(map_value('filename', x, '')), '(?i)[.](jpe?g|png)$') and num(map_value('size', x, 0) or 0) <= col['max_image_bytes']][:col['max_images']]] for a in m if a not in r])"
+              },
+              {
+                "as": "unread_names",
+                "expr": "[cell_text(map_value('filename', a, ''))[:80] for a in [a for m in [[a for a in (col['ticket_attachments'] or []) if a and regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](jpe?g|png|heic|webp|mp4|mov)$') and not regex_match(cell_text(map_value('filename', a, '')), col['evidence_file_pattern'])]] for r in [[x for x in m if regex_match(cell_text(map_value('filename', x, '')), '(?i)[.](jpe?g|png)$') and num(map_value('size', x, 0) or 0) <= col['max_image_bytes']][:col['max_images']]] for a in m if a not in r]][:10]"
               },
               {
                 "as": "ticket_attachments",
@@ -9393,7 +9410,10 @@
                 "has_media": "${s00b_media_check.rows_derived.0.has_media}",
                 "image_codes": "${s00m_image_codes.rows_derived.0.image_codes?}",
                 "readable_count": "${s00m_image_codes.rows_derived.0.readable_count?}",
-                "error_image_found": "${s00m_image_codes.rows_derived.0.error_image_found?}"
+                "error_image_found": "${s00m_image_codes.rows_derived.0.error_image_found?}",
+                "unread_count": "${s00b_media_check.rows_derived.0.unread_count}",
+                "unread_names": "${s00b_media_check.rows_derived.0.unread_names}",
+                "image_count": "${s00b_media_check.rows_derived.0.image_count}"
               }
             ]
           },
@@ -9406,7 +9426,7 @@
               },
               {
                 "as": "error_image_missing",
-                "expr": "1 if (col['readable_count'] or 0) > 0 and (col['error_image_found'] or 0) == 0 else 0"
+                "expr": "1 if (col['readable_count'] or 0) > 0 and (col['error_image_found'] or 0) == 0 and (col['unread_count'] or 0) == 0 else 0"
               },
               {
                 "as": "gate",
@@ -9415,6 +9435,10 @@
               {
                 "as": "go",
                 "expr": "1 if col['gate'] == '' else 0"
+              },
+              {
+                "as": "clip_review",
+                "expr": "1 if col['gate'] == '' and (col['unread_count'] or 0) > 0 and (col['error_image_found'] or 0) == 0 and ((col['readable_count'] or 0) > 0 or (col['image_count'] or 0) == 0) else 0"
               },
               {
                 "as": "scope_items",
@@ -9430,6 +9454,10 @@
               },
               {
                 "as": "error_image_found",
+                "expr": "None"
+              },
+              {
+                "as": "image_count",
                 "expr": "None"
               }
             ]
@@ -11117,7 +11145,7 @@
               },
               {
                 "as": "error_image_found",
-                "expr": "1 if any([regex_match(t, 'huy hop dong') and (regex_match(t, 'that bai') or regex_match(t, 'bolt?tech')) for o in (col['ocr'] or []) if o and 'document' in o and o['document'] and 'text' in o['document'] for t in [fold_text(text_replace(cell_text(o['document']['text']), '\\n', ' '))]]) else 0"
+                "expr": "1 if any([regex_match(t, 'huy\\\\s+hop\\\\s+dong') and (regex_match(t, 'that\\\\s+bai') or regex_match(t, 'bolt?tech')) for o in (col['ocr'] or []) if o and 'document' in o and o['document'] and 'text' in o['document'] for t in [fold_text(text_replace(cell_text(o['document']['text']), '\\n', ' '))]]) else 0"
               },
               {
                 "as": "ocr",
@@ -11131,7 +11159,7 @@
           }
         }
       },
-      "version": "1.21.0"
+      "version": "1.22.0"
     },
     "wf_ams_inc_18_1": {
       "approver_role": "ams.approver",
