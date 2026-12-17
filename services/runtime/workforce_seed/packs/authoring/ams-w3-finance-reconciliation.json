@@ -31,7 +31,8 @@
     "#3071 (spec ams-inc-12-ams-feedback; FADS-53543): wf_ams_inc_12_1 2.7.1 — ảnh đối tác có nhiều phản hồi: bộ trích xuất ghép câu nên bị hạ về trống («thiếu (iii)»). s02d: partner_result chép nguyên văn MỘT câu, thêm partner_result_other (câu có kết quả khác, 8 trường); s02e: derivation result_other + images_merged (che từng câu, bỏ '*** ' đầu câu, bỏ trùng, nối '; ', cắt 300), s04c đọc images_merged.",
     "#3181 (spec ams-inc-12-ams-feedback; FADS-53871, chủ dự án 2026-12-14): wf_ams_inc_12_1 2.8.0 — comment kết luận ICT5 của INC-12.1 đúng khuôn AMS mong muốn: «Đã kiểm: …» + bảng 5 cột (Mã đơn hàng, Trạng thái đơn hàng, Mã giao dịch FRT đầy đủ, Trạng thái đối tác, Trạng thái FRT) chỉ gồm các giao dịch PIS có mặt trong ảnh requester (khớp theo mã giao dịch, không theo số tiền) + «Dear anh chị Assignee» + «Nhờ anh chị kiểm tra các trạng thái giao dịch trên»; không còn «Kết quả:» / «Kết luận:», «Giao dịch NCC …7 số», «… và N giao dịch khác». s04c: txn_img (trên chữ OCR gốc của các ảnh partner_check, bỏ dấu + bỏ khoảng trắng — cùng cách part_check.rw; mỗi mã PIS ≥9 số có trong chữ đó: phản hồi «không (có) ghi nhận» / «có ghi nhận» ngay sau mã; không chắc ⇒ trống, không đoán; vì s02c che dãy ≥9 số nên KHÔNG nhờ model trích mã). s06e: tx_img / rows12 / table12 / new_fmt; ticket_note rẽ theo branch INC-12.1 + có ≥1 mã khớp ảnh, còn lại (INC-12.3, ca không khớp mã nào) giữ khuôn cũ; ô đối tác không đọc được ⇒ «Chưa đọc được phản hồi». reply_body / quyết định ICT5 không đổi. Sửa ở pack thành phẩm và overlay (khuôn #3071).",
     "#3198 (spec ams-inc-12-1-aegis; FADS-53871, QC + chủ dự án 2026-12-15): wf_ams_inc_12_1 2.8.2 — comment chuyển đội khuôn AMS (new_fmt == 1) đúng khuôn QC: bảng 5 cột «Mã đơn hàng|Trạng thái đơn hàng|Mã giao dịch FRT|Trạng thái FRT|Trạng thái đối tác»; lời chào «Dear anh/ chị {assignee},» đi qua team_comment của WF-W1-02 (s04e thay chỗ giữ bằng [~người vừa được giao], không có người được giao thì «Dear anh/ chị,»); reply_greeting/reply_result/reply_cause rỗng ở nhánh này ⇒ WF-W1-02 reply_run false ⇒ WF-W1-04 không ghi comment trả lời Requester trùng. Nhánh khác (INC-12.3, ảnh không khớp, need_*, not_matched, reroute) và wf_ams_inc_12_2 không đổi.",
-    "#3337 (spec ams-inc-12-1-aegis; FADS-54119, chủ dự án 2026-12-17): wf_ams_inc_12_1 2.8.4 — s04c_facts (ii) đối chiếu mã giao dịch pending trên ảnh đối tác theo MÃ ĐƠN như theo mã PIS. (a) đường cứu trên chữ OCR thô (rw) duyệt thêm mã đơn toàn chữ số (keys_num, ≥ 9 số) ngoài mã PIS số: ảnh chat đối tác ghi «booking ID : <mã đơn>» mà bộ trích xuất trả dòng bị cắt đuôi vẫn đạt. (b) mã bộ trích xuất trả (đã chuẩn hoá) là tiền tố ≥ 20 chữ số của ĐÚNG MỘT mã (mã đơn hoặc mã PIS toàn chữ số) ⇒ khớp; là tiền tố của ≥ 2 mã khác nhau ⇒ mơ hồ ⇒ vẫn hỏi; mã có chữ, mã < 20 số: vẫn so bằng đúng. Không đổi cách che «***» trong comment. Chỉ wf_ams_inc_12_1; INC-12.2/12.3/12.4 và wf khác trong pack không đổi. pack_version giữ nguyên."
+    "#3337 (spec ams-inc-12-1-aegis; FADS-54119, chủ dự án 2026-12-17): wf_ams_inc_12_1 2.8.4 — s04c_facts (ii) đối chiếu mã giao dịch pending trên ảnh đối tác theo MÃ ĐƠN như theo mã PIS. (a) đường cứu trên chữ OCR thô (rw) duyệt thêm mã đơn toàn chữ số (keys_num, ≥ 9 số) ngoài mã PIS số: ảnh chat đối tác ghi «booking ID : <mã đơn>» mà bộ trích xuất trả dòng bị cắt đuôi vẫn đạt. (b) mã bộ trích xuất trả (đã chuẩn hoá) là tiền tố ≥ 20 chữ số của ĐÚNG MỘT mã (mã đơn hoặc mã PIS toàn chữ số) ⇒ khớp; là tiền tố của ≥ 2 mã khác nhau ⇒ mơ hồ ⇒ vẫn hỏi; mã có chữ, mã < 20 số: vẫn so bằng đúng. Không đổi cách che «***» trong comment. Chỉ wf_ams_inc_12_1; INC-12.2/12.3/12.4 và wf khác trong pack không đổi. pack_version giữ nguyên.",
+    "#3355 (spec ams-inc-12-1-aegis; INC-12.1 FADS-54232, chủ dự án 2026-12-17): wf_ams_inc_12_1 2.9.5 — mọi ca ICT5 của INC-12.1 và INC-12.3 dùng khuôn 5 cột có «Dear anh/ chị {assignee},» + câu nhờ kiểm tra, reply_* rỗng ⇒ một comment (trước đây ảnh đối tác che mã «***» ⇒ tx_img rỗng ⇒ new_fmt 0 ⇒ khuôn cũ + comment kép qua WF-W1-04). s06e: new_fmt = ict5 và có dòng (không còn điều kiện nhánh); tx_img = tx_img_hit (khớp theo mã như cũ) hoặc, khi rỗng, các giao dịch PIS Đang xử lý (ICT5 luôn có ≥ 1, mã thay | bằng /); quá 12 dòng ở nhánh dự phòng ghi «… giao dịch khác đang xử lý». Ô «Trạng thái đối tác»: dòng KHỚP MÃ = st riêng của mã trên ảnh (Không/Có ghi nhận), không có thì «Theo ảnh đính kèm» (có ảnh) hoặc «Chưa có thông tin», KHÔNG lấy chữ ảnh vì có thể nói về mã khác (#3071); dòng DỰ PHÒNG = partner_text (79 ký tự + «…»), không có chữ mà có ảnh ⇒ «Theo ảnh đính kèm», không có ảnh ⇒ «Chưa có thông tin». Cờ has_part (s04c_facts, len(part) > 0, qua s06e) nói có ảnh đối tác thật, không suy theo need_partner/nhánh. Sửa ở pack thành phẩm và overlay (khuôn #3198)."
   ],
   "pack": {
     "_comment": [
@@ -955,7 +956,7 @@
       "status": "published"
     },
     "wf_ams_inc_12_1": {
-      "version": "2.9.1",
+      "version": "2.9.5",
       "status": "published",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_12_1.jsonl",
       "approver_role": "ams.approver",
@@ -2029,6 +2030,10 @@
                 "expr": "1 if col['branch'] == 'INC-12.1' else 0"
               },
               {
+                "as": "has_part",
+                "expr": "1 if len(col['part']) > 0 else 0"
+              },
+              {
                 "as": "images_ok",
                 "expr": "1 if col['ticket_read'] == 1 and len(col['pend_ok']) >= 1 and (col['need_partner'] == 0 or len(col['part_ok']) >= 1) else 0"
               },
@@ -2335,6 +2340,7 @@
                 "mismatch_text": "${s04c_facts.rows_derived.0.mismatch_text?}",
                 "missing_text": "${s04c_facts.rows_derived.0.missing_text?}",
                 "need_partner": "${s04c_facts.rows_derived.0.need_partner?}",
+                "has_part": "${s04c_facts.rows_derived.0.has_part?}",
                 "channel_note": "${s04c_facts.rows_derived.0.channel_note?}",
                 "mixed_note": "${s04c_facts.rows_derived.0.mixed_note?}",
                 "partner_text": "${s04c_facts.rows_derived.0.partner_text?}",
@@ -2464,12 +2470,20 @@
                 "expr": "cell_text(col['reply_action'])[:400] if col['cid'] != 'ict5' else ''"
               },
               {
+                "as": "pfb",
+                "expr": "((text_replace(text_replace(cell_text(col['partner_text']), '|', '/'), '\\n', ' '))[:79] + '…' if len(text_replace(text_replace(cell_text(col['partner_text']), '|', '/'), '\\n', ' ')) > 80 else (text_replace(text_replace(cell_text(col['partner_text']), '|', '/'), '\\n', ' '))) or ('Theo ảnh đính kèm' if cell_text(col['has_part']) == '1' else 'Chưa có thông tin')"
+              },
+              {
+                "as": "tx_img_hit",
+                "expr": "[{'code': c, 'partner': 'Không ghi nhận' if m['st'] == 'no' else 'Có ghi nhận' if m['st'] == 'yes' else ('Theo ảnh đính kèm' if cell_text(col['has_part']) == '1' else 'Chưa có thông tin'), 'frt': (regex_extract(fs, '^([^(]*[^( ]) *\\\\(', 1) or fs)} for t in (col['txns'] or []) if t for c in [text_replace(cell_text(map_value('code', t, '')), ' ', '')] for m in (map_value('txn_img', col, []) or []) if m['code'] == c for fs in [text_replace(text_replace(cell_text(map_value('status_text', t, '') or 'chưa đọc được'), '|', '/'), '\\n', ' ')]]"
+              },
+              {
                 "as": "tx_img",
-                "expr": "[{'code': c, 'partner': 'Không ghi nhận' if m['st'] == 'no' else 'Có ghi nhận' if m['st'] == 'yes' else 'Chưa đọc được phản hồi', 'frt': (regex_extract(fs, '^([^(]*[^( ]) *\\\\(', 1) or fs)} for t in (col['txns'] or []) if t for c in [text_replace(cell_text(map_value('code', t, '')), ' ', '')] for m in (map_value('txn_img', col, []) or []) if m['code'] == c for fs in [text_replace(text_replace(cell_text(map_value('status_text', t, '') or 'chưa đọc được'), '|', '/'), '\\n', ' ')]]"
+                "expr": "col['tx_img_hit'] or [{'code': c, 'partner': col['pfb'], 'frt': (regex_extract(fs, '^([^(]*[^( ]) *\\\\(', 1) or fs)} for t in (col['txns'] or []) if t if cell_text(map_value('status', t, '')) == '2' for c in [text_replace(text_replace(cell_text(map_value('code', t, '')), '|', '/'), ' ', '')] for fs in [text_replace(text_replace(cell_text(map_value('status_text', t, '') or 'chưa đọc được'), '|', '/'), '\\n', ' ')]]"
               },
               {
                 "as": "rows12",
-                "expr": "['|' + text_replace(text_replace(cell_text(col['code']), '|', '/'), '\\n', ' ')[:40] + '|' + (regex_extract(col['order_cell'], '^([^(]*[^( ]) *\\\\(', 1) or col['order_cell']) + '|' + r['code'] + '|' + r['frt'] + '|' + r['partner'] + '|' for r in col['tx_img'][:12]] + (['... và ' + str(len(col['tx_img']) - 12) + ' giao dịch khác trong ảnh'] if len(col['tx_img']) > 12 else [])"
+                "expr": "['|' + text_replace(text_replace(cell_text(col['code']), '|', '/'), '\\n', ' ')[:40] + '|' + (regex_extract(col['order_cell'], '^([^(]*[^( ]) *\\\\(', 1) or col['order_cell']) + '|' + r['code'] + '|' + r['frt'] + '|' + r['partner'] + '|' for r in col['tx_img'][:12]] + (['... và ' + str(len(col['tx_img']) - 12) + (' giao dịch khác trong ảnh' if len(col['tx_img_hit']) > 0 else ' giao dịch khác đang xử lý')] if len(col['tx_img']) > 12 else [])"
               },
               {
                 "as": "table12",
@@ -2477,7 +2491,7 @@
               },
               {
                 "as": "new_fmt",
-                "expr": "1 if col['cid'] == 'ict5' and cell_text(col['branch']) == 'INC-12.1' and len(col['tx_img']) > 0 else 0"
+                "expr": "1 if col['cid'] == 'ict5' and len(col['tx_img']) > 0 else 0"
               },
               {
                 "as": "reply_greeting",

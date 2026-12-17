@@ -85,7 +85,7 @@ def test_other_kinds_are_not_promoted():
 def test_version_is_bumped_and_overlay_matches_ship():
     ov = json.loads((PACKS / f"authoring/{W3}.json").read_text(encoding="utf-8"))["workflows"][WF]
     d = json.loads((PACKS / f"{W3}.json").read_text(encoding="utf-8"))
-    assert next(w for w in d["workflows"] if w["id"] == WF)["version"] == ov["version"] == "2.9.1"
+    assert next(w for w in d["workflows"] if w["id"] == WF)["version"] == ov["version"] == "2.9.5"
     expr = ov["steps"]["s04c_facts"]["params"]["derivations"]
     ship = _ship()["s04c_facts"]["params"]["derivations"]
     assert [x["expr"] for x in expr if x["as"] == "pend"] == [x["expr"] for x in ship if x["as"] == "pend"]
