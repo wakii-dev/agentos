@@ -4,11 +4,12 @@
     "2.0.0: đọc ticket bằng jira-requester-read (runner_pat mặc định của server, không override — #2773). Cổng Bước 4 = ams_required_fields SR-16.1 (năm dòng: mã shop, tên shop, account shop, password theo NHÃN, ảnh QR OTP). Bước 4.1 = DSMS dsms-shop-read.findDsmsShop bằng SSO của Monitor (item_actor_sso, như SR-05.1), lấy dòng có code BẰNG ĐÚNG mã shop, so name sau khi bỏ khác biệt hoa / thường và khoảng trắng. Một bàn giao WF-W1-02 (matched ⇒ PL Vaccine + Epic VADS-3400 + đội rsa_vaccine; shop_not_found / name_mismatch ⇒ reply_only với câu cố định, không giá trị DSMS). Không ghi hệ thống nào, không bước LLM, không duyệt riêng.",
     "2.2.0 (#3141, B 2026-12-10/11, nối #3012): sau findDsmsShop gọi thêm dsms-shop-read.getDsmsShop (SSO Monitor, chỉ khi kết luận là matched); shopFeatures có DTLD (điểm tiêm lưu động) ⇒ kết luận mobile_shop, KHÔNG bàn giao, dừng cho người xem, lý do «thuộc SR-16.2». Không chặn theo ngày mở shop, không đọc accDQG / pwDQG (ngoài phạm vi chỉ đọc). Đọc getDsmsShop lỗi ⇒ read_failed (không kết luận được shop có phải lưu động hay không).",
     "2.3.0 (#3186, B 2026-12-15, khuôn SR-09.1 3.7.0 / SR-18.1 req_comments): s00b_ticket_facts đọc mã shop + tên shop theo thứ tự comment của requester (mới nhất trước, tối đa 8, bỏ comment AgentOS theo sổ #2403 qua excluded_indexes của s00l_comment_history) → mô tả → tiêu đề; mã và tên lấy CÙNG một nguồn (nguồn đầu tiên có đủ cả hai), không ghép chéo. Không cột dẫn xuất nào giữ nguyên văn comment / mô tả (password nằm trong đó).",
-    "2.4.0 (#3289, VADS-35780, B chốt 2026-12-16 và 2026-12-17, spec ams-sr-16-1 R-11 / AD-9…AD-12): s00b_ticket_facts đọc mã shop và tên shop ở dạng viết tự do. Mã = số 58xxx đứng riêng (ô đầu dòng bảng thắng, rồi mã cùng dòng với chữ VX + 3 chữ cái, rồi mã đầu tiên); tên = đoạn bắt đầu «VX» + khoảng trắng + ít nhất 3 chữ cái, cắt ở «|», xuống dòng hoặc nhãn password cùng dòng (ưu tiên đoạn cùng dòng với mã đã chọn). Mã và tên chọn ĐỘC LẬP, mỗi thứ từ nguồn mới nhất có nó (bỏ src_pick): comment chỉ gửi lại mã thì dùng mã mới với tên cũ, không hỏi lại tên. s01b_shop_facts so ngược: tên DSMS (bỏ dấu, hoa / thường, gộp khoảng trắng) phải nằm trong tên đọc từ ticket theo ranh giới từ (tên DSMS rỗng ⇒ name_mismatch; «VX HNI 41» không khớp «VX HNI 414»); ảnh bằng chứng ghi tên DSMS. missing_text nêu đúng phần thiếu: mã shop, tên shop hoặc cả hai. Hai dòng ams_required_fields SR-16.1 (W1 1.60.0, wf_ams_w1_01 1.162.0) nhận cùng hai dạng này. Không cột dẫn xuất nào giữ nguyên văn cả nguồn hay password (AD-11)."
+    "2.4.0 (#3289, VADS-35780, B chốt 2026-12-16 và 2026-12-17, spec ams-sr-16-1 R-11 / AD-9…AD-12): s00b_ticket_facts đọc mã shop và tên shop ở dạng viết tự do. Mã = số 58xxx đứng riêng (ô đầu dòng bảng thắng, rồi mã cùng dòng với chữ VX + 3 chữ cái, rồi mã đầu tiên); tên = đoạn bắt đầu «VX» + khoảng trắng + ít nhất 3 chữ cái, cắt ở «|», xuống dòng hoặc nhãn password cùng dòng (ưu tiên đoạn cùng dòng với mã đã chọn). Mã và tên chọn ĐỘC LẬP, mỗi thứ từ nguồn mới nhất có nó (bỏ src_pick): comment chỉ gửi lại mã thì dùng mã mới với tên cũ, không hỏi lại tên. s01b_shop_facts so ngược: tên DSMS (bỏ dấu, hoa / thường, gộp khoảng trắng) phải nằm trong tên đọc từ ticket theo ranh giới từ (tên DSMS rỗng ⇒ name_mismatch; «VX HNI 41» không khớp «VX HNI 414»); ảnh bằng chứng ghi tên DSMS. missing_text nêu đúng phần thiếu: mã shop, tên shop hoặc cả hai. Hai dòng ams_required_fields SR-16.1 (W1 1.60.0, wf_ams_w1_01 1.162.0) nhận cùng hai dạng này. Không cột dẫn xuất nào giữ nguyên văn cả nguồn hay password (AD-11).",
+    "2.4.1 (#3333): câu nhờ dự án (team_comment) thêm lời chào «Dear anh/chị {assignee}, nhờ anh/chị hỗ trợ …»; chỉ đổi chữ."
   ],
   "workflow": {
     "id": "wf_ams_sr_16_1",
-    "version": "2.4.0",
+    "version": "2.4.1",
     "status": "published",
     "domain": "ams",
     "name": "SR-16.1 - Cập nhật Account tiêm chủng quốc gia",
@@ -1185,7 +1186,7 @@
               },
               {
                 "as": "team_comment",
-                "expr": "'Nhờ {assignee} hỗ trợ cập nhật account tiêm chủng quốc gia cho shop theo yêu cầu này giúp AMS ạ.' if col['is_matched'] == 1 else ''"
+                "expr": "'Dear anh/chị {assignee}, nhờ anh/chị hỗ trợ cập nhật account tiêm chủng quốc gia cho shop theo yêu cầu này giúp AMS ạ.' if col['is_matched'] == 1 else ''"
               },
               {
                 "as": "skip_narrative",
