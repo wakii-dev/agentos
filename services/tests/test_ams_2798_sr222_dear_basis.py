@@ -113,7 +113,7 @@ def test_versions():
     w = next(w for w in _w1()["workflows"] if w["id"] == "wf_ams_w1_01")
     assert w["version"] == "1.165.0"
     assert (_w1_table("ams_ask_styles")["version"], _w1_table("ams_required_fields")["version"],
-            _w1_table("ams_use_case_fields")["version"]) == ("1.5.0", "1.55.0", "1.60.1")
+            _w1_table("ams_use_case_fields")["version"]) == ("1.5.0", "1.55.0", "1.61.0")
     pack = json.loads((PACKS / "ams-w2-order-payment-investigation.json").read_text("utf-8"))
     assert next(x for x in pack["workflows"] if x["id"] == SR)["version"] == "1.5.0"
     assert pack["pack_version"] == "0.7.53"  # 0.7.53: SR-23.2 promo log (#2912)
