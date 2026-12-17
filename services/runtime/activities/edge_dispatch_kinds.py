@@ -90,6 +90,33 @@ def _step_value(inputs: dict, key: str) -> Any:
     return config.get(key) if isinstance(config, dict) else None
 
 
+DISPATCHED = "edge.job.dispatched"
+
+
+def audit_is_due(store: Any, connection: Any, *, run_id: str, job_id: str,
+                 waits: bool) -> bool:
+    """One audit row when the job starts to wait for its person or goes on, and one more every
+    half hour: a wait is looked at every few seconds, and the stale-run reaper
+    (``Store.reap_stale_runs``, hours) ends a run whose log has gone quiet."""
+    last = store._fetchone(
+        connection,
+        "SELECT (payload_json ->> 'waits') AS waits, "
+        "created_at > NOW() - INTERVAL '30 minutes' AS recent FROM audit_events "
+        "WHERE run_id = ? AND event_type = ? AND payload_json ->> 'job_id' = ? "
+        "ORDER BY id DESC LIMIT 1", (run_id, DISPATCHED, job_id))
+    return last is None or not last["recent"] or last["waits"] != str(waits).lower()
+
+
+def machine_at_work(ctx: dict, store: Any, job: dict, *, tenant_id: str, user_sub: str) -> bool:
+    """A machine that can do ``job`` is online: its own when it has one, else any of the
+    person's. Read again at every look — a laptop may be closed in the middle of a job."""
+    with activity_connection(ctx, store) as connection:
+        online = devices.active_devices_for(
+            store, connection, tenant_id=tenant_id, user_sub=user_sub)
+    return any(caps_module.permits(d.get("capabilities"), job["kind"]) for d in online
+               if not job.get("device_id") or d["device_id"] == job["device_id"])
+
+
 def job_profile(inputs: dict, kind: str) -> dict | None:
     """The `EdgeJobProfile` of a browser job (R-20), else None. A step outside a map
     has none ⇒ the default profile. Raises a NON-retryable `profile_missing`."""
@@ -312,5 +339,5 @@ async def on_login_resolved(store: Any, *, run_id: str, step_id: str, user_sub: 
 
 
 __all__ = ["ARTIFACT_KINDS", "BROWSER_KINDS", "TRANSFER_ONLY_KINDS", "assert_capability_reachable", "job_payload",
-           "job_profile", "lifecycle", "map_item_progress", "on_awaiting_login", "on_login_resolved",
+           "job_profile", "lifecycle", "machine_at_work", "map_item_progress", "on_awaiting_login", "on_login_resolved",
            "record_outcome", "resolve_run"]

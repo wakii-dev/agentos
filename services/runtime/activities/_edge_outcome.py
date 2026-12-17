@@ -78,6 +78,11 @@ class EdgeStepWaiting(EdgeDispatchError):
     resumes when the laptop comes back.
     """
 
+    #: Read by the worker's wrapper (``step_waits``, #3349): not a failure of the step, and
+    #: how soon to look again — what the person did shows within this.
+    is_wait = True
+    retry_in_s = 15
+
     def __init__(self, state: str, message: str, *, job_id: str = "") -> None:
         self.state = state
         self.job_id = job_id
@@ -138,7 +143,7 @@ def _wait_message(state: str) -> str:
     }.get(state, "Đang chờ máy báo kết quả của bước này.")
 
 
-def _needs_folder(job: dict) -> bool:
+def needs_folder(job: dict) -> bool:
     """The job waits for its person to pick a folder in Cowork (`folder_jobs`)."""
     reason = job.get("degrade_reason")
     return job.get("status") == "degraded" and (
@@ -148,10 +153,22 @@ def _needs_folder(job: dict) -> bool:
 
 def waiting(job: dict, state: str | None = None) -> EdgeStepWaiting:
     """The retryable wait for `job`, worded for the person who has to end it."""
-    if _needs_folder(job):
+    if needs_folder(job):
         return EdgeStepWaiting(WAIT_AWAITING_GRANT, _FOLDER_MESSAGE, job_id=job["job_id"])
     state = state or _wait_state_for(job)
     return EdgeStepWaiting(state, _wait_message(state), job_id=job["job_id"])
+
+
+_EXPIRED_WAITING: dict[str, str] = {
+    jobs_module.DEGRADE_LOGIN_REQUIRED:
+        "chưa ai đăng nhập trên máy. Chạy lại rồi đăng nhập khi được hỏi.",
+    job_reasons.DEGRADE_MANUAL_INPUT_REQUIRED:
+        "chưa ai nhập mã xác nhận trên máy. Chạy lại rồi nhập mã khi được hỏi.",
+    jobs_module.DEGRADE_GRANT_MISS:
+        "máy chưa được cấp quyền cho bước này. Cấp quyền rồi chạy lại.",
+    jobs_module.DEGRADE_APPROVAL_TIMEOUT:
+        "chưa ai cho phép việc này trên máy. Chạy lại rồi trả lời khi Cowork hỏi.",
+}
 
 
 def _expiry_cause(job: dict, *, linked_devices: int) -> str:
@@ -159,9 +176,12 @@ def _expiry_cause(job: dict, *, linked_devices: int) -> str:
     if linked_devices == 0:
         return ("không có máy nào đang liên kết (máy cũ đã bị thu hồi hoặc chưa "
                 "liên kết máy) — hãy liên kết máy trong Bàn làm việc rồi chạy lại ca làm.")
+    if needs_folder(job):
+        return "chưa ai chọn thư mục trong Cowork. Chạy lại rồi chọn thư mục khi Cowork hỏi."
     reason = (job.get("degrade_reason") or "").strip()
-    if reason and reason != jobs_module.DEGRADE_TIMEOUT:
-        return f"việc vẫn đang chờ ({reason}) khi hết hạn."
+    if reason and reason != jobs_module.DEGRADE_TIMEOUT:  # never its code: a person reads this
+        return _EXPIRED_WAITING.get(
+            reason, "máy chưa làm được bước này. Mở Cowork trên máy rồi chạy lại.")
     return "máy không báo kết quả trước hạn."
 
 
@@ -193,8 +213,8 @@ def raise_for(job: dict, end: str | None, *, linked_devices: int) -> None:
             "Bước chạy trên máy đã quá hạn chờ: "
             f"{_expiry_cause(job, linked_devices=linked_devices)}",
             type="EdgeJobExpired", non_retryable=True)
-    if _needs_folder(job):
-        return  # the person is choosing: keep polling, so the shift goes on at once
+    if needs_folder(job):
+        return  # the person is choosing: the caller looks on, or lets its worker go
     if status in ("degraded", "cancelled"):
         raise waiting(job)
 
@@ -209,6 +229,7 @@ __all__ = [
     "WAIT_AWAITING_DEVICE",
     "WAIT_AWAITING_GRANT",
     "WAIT_AWAITING_LOGIN",
+    "needs_folder",
     "raise_for",
     "waiting",
 ]

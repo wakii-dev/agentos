@@ -13,6 +13,7 @@ from typing import Any
 logger = logging.getLogger("agentos.worker")
 
 # R-4: the memory-heavy KB activities share ONE bounded pool per process.
+from . import step_waits  # noqa: E402
 from .activity_slots import (  # noqa: E402 — re-exported for callers/tests
     MEMORY_BOUND_ACTIVITIES,
     _memory_bounded,
@@ -465,6 +466,12 @@ def all_activities(name_filter=None, *, store=None) -> list:
                     from .specs.run_skill_spec_exec import jsonsafe_outputs
                     return jsonsafe_outputs(result, run_id=run_id, step_id=task_id)
                 except Exception as exc:
+                    if wait := step_waits.as_wait(exc):
+                        try:
+                            step_waits.row_goes_on(_store_singleton, sid)
+                        except Exception as exc2:  # noqa: BLE001 - display row only
+                            logger.warning("step row of a wait (sid=%s): %s", sid, exc2)
+                        raise wait from exc
                     if sid is not None:
                         from .workflow_step_policy import step_error_text  # #2327 H-27
                         try:
