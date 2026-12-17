@@ -447,7 +447,7 @@ def test_b1_f1_f2_versions_and_the_provenance_line_numbers():
     assert "Chưa xác minh" in status["description"]
     versions = {w["id"]: w["version"] for w in _pack()["workflows"] if w["id"] in (SR231, SR232, SR233)}
     # #2259: each +0.0.1 — the W1-02 hand-off carries item_key + item_version + single_card
-    assert versions == {SR231: "1.1.2", SR232: "1.5.0", SR233: "1.4.0"}  # #2912: SR-23.2 1.5.0 (ICT order checks); #2630: SR-23.2 bare KM-dddd-ddd; #2523: SR-23.2 reads as the Monitor (+0.0.1); #2333: +0.0.1 each (table ams_required_fields of W1); #2126: D-9 / T-5 + review !530 Δ-F2; + columns_only on s03a_detect  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)  # #2086: +0.0.1 each (ams_required_fields 1.2.0, ams_w2_conclusions 1.42.0); SR-23.3 also its s00l_line_values
+    assert versions == {SR231: "1.2.0", SR232: "1.5.0", SR233: "1.4.0"}  # #2912: SR-23.2 1.5.0 (ICT order checks); #2630: SR-23.2 bare KM-dddd-ddd; #2523: SR-23.2 reads as the Monitor (+0.0.1); #2333: +0.0.1 each (table ams_required_fields of W1); #2126: D-9 / T-5 + review !530 Δ-F2; + columns_only on s03a_detect  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)  # #2086: +0.0.1 each (ams_required_fields 1.2.0, ams_w2_conclusions 1.42.0); SR-23.3 also its s00l_line_values
 
 
 def test_b1_f9_the_two_workflows_and_the_tables_are_byte_equal_to_the_generator():

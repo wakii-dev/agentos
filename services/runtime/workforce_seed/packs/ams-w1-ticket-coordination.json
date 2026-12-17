@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3354 (2026-12-17, AMS ticket SR-02.1 VADS + SR-23.1 FADS): ams_use_case_fields 1.61.0 → 1.62.0 — hai hàng VADS·SR-02.1-VAC và FADS·SR-23.1 đặt required_in_use_case=true (option B như SR-22.1 / SR-22.2 / SR-01.2 / SR-23.2). wf_ams_w1_01 1.168.0 → 1.169.0: s07c_exam_action / s07c_order_action truyền order_code là tuỳ chọn (order_code?) — hàng required_in_use_case=true không còn giá trị order_code ở W1-01, UC tự đọc mã đơn từ phiếu; hàng khác không đổi. Sửa ở finished pack (như #3344); pack_version giữ nguyên.",
     "#3341 (2026-12-17, AMS FADS-54217, spec ams-inc-09-1-aegis, chủ chọn cách A): ams_use_case_fields 1.61.0 (trên ci 1.60.1) — dòng FADS · INC-09.1 khai assignee = monitor (khuôn FADS · INC-12.1 / 12.3 / 18.1) nên ticket có Monitor AMS mà chưa có Assignee được gắn Assignee = Monitor lúc quét, không còn phiếu «Xác nhận Monitor AMS» chờ AMS duyệt tay. W1-01 1.165.0 (trên ci 1.164.0), W1-02 2.5.0 (trên ci 2.4.0) — chỉ nâng version (định nghĩa không đổi) để bản publish nhận bảng 1.61.0. Không đổi dòng, bước hay luật chung nào khác.",
     "#3344 (2026-12-17, spec ams-sr-20-1-software-key R-9, AD-11): pack 0.1.2 — wf_ams_w1_02 2.4.0: câu chuyển W1-04 (reply_text) được thay chỗ giữ {assignee} bằng tag người vừa gắn như team_comment (s04e_comment_text.reply_body ⇒ s08 / s08k reply_body), mọi use case; không có chỗ giữ ⇒ y như cũ. Sửa ở finished pack (draft W1 lệch sẵn, như #3252); overlay chỉ nâng version.",
     "#3287 (2026-12-17, spec ams-w1-02-monitor-stale-guard R-7): W1-02 2.3.0 → 2.3.1 — ô sửa monitor trên phiếu s05m_monitor_confirm_approval khai nhãn riêng của bước (editable_inputs[].label = «Monitor sẽ ghi»), để không trùng nhãn «Monitor hiện tại trên ticket» của khối ticket. Nhãn input monitor của quy trình không đổi; giá trị, nguồn chọn, bắt buộc không đổi. Overlay chỉ nâng version.",
@@ -5091,7 +5092,7 @@
           "type": "boolean"
         }
       ],
-      "description": "Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận. monitor_ams_required = true (#2218, spec ams-inc-15-1-aegis OQ-7 — INC-15.1 và các use case cùng khuôn) ⇒ use case nhận Monitor là username trong ams_monitors: W1-01 chỉ chuyển sang use case khi Monitor của ticket thuộc ams_monitors (mọi trạng thái), ngoài danh sách ⇒ chuyển W1-02 để AMS chọn như ticket chưa có Monitor; đầu vào monitor của use case = username Jira (không phải email). #2652: VADS · SR-18.1 monitor_only (Monitor trước, như SR-04.2). #2756: FADS · SR-20.1 monitor_only (Monitor trước; PL ICT5 + Epic FADS-3347 do wf_ams_sr_20_1 chuyển sau kết luận mọi mã đạt). #2641: TADS · SR-17.1 monitor_only (Assignee = Monitor, không gắn PL, không chuyển «1. Confirm» ở lượt ghi trường sớm — AMS 07/12, TADS-68348). Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận. monitor_ams_required = true (#2218, spec ams-inc-15-1-aegis OQ-7 — INC-15.1 và các use case cùng khuôn) ⇒ use case nhận Monitor là username trong ams_monitors: W1-01 chỉ chuyển sang use case khi Monitor của ticket thuộc ams_monitors (mọi trạng thái), ngoài danh sách ⇒ chuyển W1-02 để AMS chọn như ticket chưa có Monitor; đầu vào monitor của use case = username Jira (không phải email). #2652: VADS · SR-18.1 monitor_only (Monitor trước, như SR-04.2). #2756: FADS · SR-20.1 monitor_only (Monitor trước; PL ICT5 + Epic FADS-3347 do wf_ams_sr_20_1 chuyển sau kết luận mọi mã đạt). #2641: TADS · SR-17.1 monitor_only (Assignee = Monitor, không gắn PL, không chuyển «1. Confirm» ở lượt ghi trường sớm — AMS 07/12, TADS-68348). #2841: ack_comment (chuỗi, trống = không có) ⇒ sau khi AMS duyệt phiếu «gắn Monitor» (lượt fields_only) W1-02 ghi đúng câu này làm comment lên ticket rồi chuyển «1. Confirm» (nếu ticket đang Open / Re-Open); use case không khai ack_comment thì không comment, không chuyển như cũ. TADS · SR-05.1 = «Em nhận tin hỗ trợ tạo shop.» (AMS anh Khải, TADS-68458). #3047 (spec ams-sr-data-export R-24/R-25): labels (mảng, mặc định []) = nhãn W1-02 gắn thêm ở lượt kết luận có use_case mà không có pl truyền vào (W1-02 tra dòng project · use case lấy PL / Epic / nhãn; monitor_only của dòng KHÔNG áp ở lượt này); final_assign_manual (mặc định false) = true ⇒ phiếu kết luận của W1-02 là phiếu duyệt tay s05cm_conclusion_manual_approval: AMS nhập account Jira + mã Inside của Assignee, không bao giờ tự duyệt. FADS · SR-06.1, VADS · SR-07.1, TADS · SR-08.1 (nhãn GORIC) = true. #3012: VADS · SR-16.1 monitor_only (Monitor trước, như SR-14.1 / SR-18.1; PL Vaccine + Epic VADS-3400 + đội rsa_vaccine do wf_ams_sr_16_1 chuyển sau kết luận khớp). #3060: FADS · INC-18.1 và FADS · INC-09.1 khai Epic để ghi ngay lúc quét.",
+      "description": "Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận. monitor_ams_required = true (#2218, spec ams-inc-15-1-aegis OQ-7 — INC-15.1 và các use case cùng khuôn) ⇒ use case nhận Monitor là username trong ams_monitors: W1-01 chỉ chuyển sang use case khi Monitor của ticket thuộc ams_monitors (mọi trạng thái), ngoài danh sách ⇒ chuyển W1-02 để AMS chọn như ticket chưa có Monitor; đầu vào monitor của use case = username Jira (không phải email). #2652: VADS · SR-18.1 monitor_only (Monitor trước, như SR-04.2). #2756: FADS · SR-20.1 monitor_only (Monitor trước; PL ICT5 + Epic FADS-3347 do wf_ams_sr_20_1 chuyển sau kết luận mọi mã đạt). #2641: TADS · SR-17.1 monitor_only (Assignee = Monitor, không gắn PL, không chuyển «1. Confirm» ở lượt ghi trường sớm — AMS 07/12, TADS-68348). Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận. monitor_ams_required = true (#2218, spec ams-inc-15-1-aegis OQ-7 — INC-15.1 và các use case cùng khuôn) ⇒ use case nhận Monitor là username trong ams_monitors: W1-01 chỉ chuyển sang use case khi Monitor của ticket thuộc ams_monitors (mọi trạng thái), ngoài danh sách ⇒ chuyển W1-02 để AMS chọn như ticket chưa có Monitor; đầu vào monitor của use case = username Jira (không phải email). #2652: VADS · SR-18.1 monitor_only (Monitor trước, như SR-04.2). #2756: FADS · SR-20.1 monitor_only (Monitor trước; PL ICT5 + Epic FADS-3347 do wf_ams_sr_20_1 chuyển sau kết luận mọi mã đạt). #2641: TADS · SR-17.1 monitor_only (Assignee = Monitor, không gắn PL, không chuyển «1. Confirm» ở lượt ghi trường sớm — AMS 07/12, TADS-68348). #2841: ack_comment (chuỗi, trống = không có) ⇒ sau khi AMS duyệt phiếu «gắn Monitor» (lượt fields_only) W1-02 ghi đúng câu này làm comment lên ticket rồi chuyển «1. Confirm» (nếu ticket đang Open / Re-Open); use case không khai ack_comment thì không comment, không chuyển như cũ. TADS · SR-05.1 = «Em nhận tin hỗ trợ tạo shop.» (AMS anh Khải, TADS-68458). #3047 (spec ams-sr-data-export R-24/R-25): labels (mảng, mặc định []) = nhãn W1-02 gắn thêm ở lượt kết luận có use_case mà không có pl truyền vào (W1-02 tra dòng project · use case lấy PL / Epic / nhãn; monitor_only của dòng KHÔNG áp ở lượt này); final_assign_manual (mặc định false) = true ⇒ phiếu kết luận của W1-02 là phiếu duyệt tay s05cm_conclusion_manual_approval: AMS nhập account Jira + mã Inside của Assignee, không bao giờ tự duyệt. FADS · SR-06.1, VADS · SR-07.1, TADS · SR-08.1 (nhãn GORIC) = true. #3012: VADS · SR-16.1 monitor_only (Monitor trước, như SR-14.1 / SR-18.1; PL Vaccine + Epic VADS-3400 + đội rsa_vaccine do wf_ams_sr_16_1 chuyển sau kết luận khớp). #3060: FADS · INC-18.1 và FADS · INC-09.1 khai Epic để ghi ngay lúc quét. #3354: required_in_use_case = true cho VADS·SR-02.1-VAC và FADS·SR-23.1 (option B): W1-01 không hỏi, UC tự hỏi MỘT comment gộp.",
       "name": "ams_use_case_fields",
       "row_key": [
         "project",
@@ -5315,7 +5316,7 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false,
+          "required_in_use_case": true,
           "labels": [],
           "final_assign_manual": false
         },
@@ -5484,7 +5485,7 @@
           "monitor_only": true,
           "monitor_ams_required": false,
           "ack_comment": "",
-          "required_in_use_case": false,
+          "required_in_use_case": true,
           "labels": [],
           "final_assign_manual": false
         },
@@ -5764,7 +5765,7 @@
           "final_assign_manual": false
         }
       ],
-      "version": "1.61.0"
+      "version": "1.62.0"
     },
     {
       "columns": [
@@ -11313,7 +11314,7 @@
                 "issue_key": "${ticket.key}",
                 "project_key": "${s07a_project_key.rows_derived.0.project_key}",
                 "issue_type": "${s01a_jira_get_issue.issuetype}",
-                "order_code": "${s03r_required_values.rows_derived.0.values.order_code}",
+                "order_code": "${s03r_required_values.rows_derived.0.values.order_code?}",
                 "order_codes": "${s03r_required_values.rows_derived.0.order_codes?}",
                 "ticket_code": "${s03r_required_values.rows_derived.0.values.ticket_code?}"
               },
@@ -11411,7 +11412,7 @@
                 "issue_key": "${ticket.key}",
                 "project_key": "${s07a_project_key.rows_derived.0.project_key}",
                 "issue_type": "${s01a_jira_get_issue.issuetype}",
-                "order_code": "${s03r_required_values.rows_derived.0.values.order_code}",
+                "order_code": "${s03r_required_values.rows_derived.0.values.order_code?}",
                 "monitor": "${s07d_fields.rows_derived.0.handoff_monitor || s05a_ask_text.rows_derived.0.monitor_email || s07d_fields.rows_derived.0.monitor || ''}"
               },
               "target_workflow": "${s07b_route.rows_mapped.0.workflow_id}",
@@ -11515,7 +11516,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.168.0"
+      "version": "1.169.0"
     },
     {
       "data_classes": [

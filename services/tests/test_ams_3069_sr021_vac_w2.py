@@ -64,10 +64,14 @@ def test_two_orders_are_read_with_their_own_events_and_produce_one_evidence_and_
         "outputs.s03c_evidence.report.deliverables.0.filename": PRESENT,
         "outputs.s03c_evidence.report.deliverables.1.filename": ABSENT,
         "outputs.s03e_handoff.target_workflow": "wf_ams_w1_02",
-        "outputs.s03e_handoff.inputs.reply_result": (
-            f"AMS đã kiểm tra các thao tác ghi nhận trên các đơn tiêm chủng: {ORDER_A}, {ORDER_B}."
+        "outputs.s03e_handoff.inputs.reply_result": "",  # #3354: the Step 5 template (team_comment) is the only text, no W1-04 reply
+        "outputs.s03e_handoff.inputs.issue_type_to": "Support Request",
+        "outputs.s03e_handoff.inputs.team_comment": (
+            "Dear {assignee}, Reporter cần kiểm tra thông tin như sau:\nUser cần kiểm tra: ticket không nêu\n"
+            f"Mã đơn hàng: {ORDER_A}, {ORDER_B}\nThời gian: ticket không nêu\n"
+            "Mong muốn: Nhờ AMS kiểm tra giúp user thao tác hủy trên hai đơn "
+            f"{ORDER_A} và {ORDER_B}, phiếu khám TK580020011795775040829."
         ),
-        "outputs.s03f_reply_handoff.target_workflow": ABSENT,
     }, summary=SUMMARY_35380, description=DESCRIPTION_35380)
     steps = {s["step_id"]: s["outputs"] for s in run["steps"]}
     events = steps["s02b_event_table"]["rows_templated"]
@@ -84,14 +88,11 @@ def test_one_missing_order_creates_one_reply_that_names_the_missing_code(tmp_pat
         "outputs.s03a_detect.decisions.0.check_id": "order_not_found",
         "outputs.s03a_detect.decisions.1.check_id": ABSENT,
         "outputs.s03c_evidence.report.ref": ABSENT,
-        "outputs.s03e_handoff.target_workflow": ABSENT,
-        "outputs.s03f_reply_handoff.target_workflow": "wf_ams_w1_04",
-        "outputs.s03f_reply_handoff.inputs.result": (
-            f"AMS đã đọc thao tác trên các đơn: {ORDER_A}. "
-            f"AMS chưa tìm thấy đơn theo các mã: {MISSING}."
-        ),
-        "outputs.s03f_reply_handoff.inputs.requester_action": (
-            f"Anh/chị vui lòng kiểm tra lại mã đơn {MISSING}."
+        "outputs.s03e_handoff.target_workflow": "wf_ams_w1_02",  # #3354: the ask goes through W1-02 as a monitor-assigned Support Request
+        "outputs.s03e_handoff.inputs.issue_type_to": "Support Request",
+        "outputs.s03e_handoff.inputs.team_comment": (
+            f"Dear [~sangpt19] check thấy đơn hàng {MISSING} không tồn tại, "
+            "nhờ anh/ chị check và chỉnh sửa lại Description cho đúng giúp em"
         ),
     })
 
@@ -110,8 +111,7 @@ def test_changed_order_set_or_wrong_vendor_order_stops_the_ticket(
         VAC_CALL: calls,
         "outputs.s03a_detect.decisions.0.check_id": verdict,
         "outputs.s03c_evidence.report.ref": ABSENT,
-        "outputs.s03e_handoff.target_workflow": ABSENT,
-        "outputs.s03f_reply_handoff.target_workflow": ABSENT,
+        "outputs.s03e_handoff.target_workflow": ABSENT,  # a stop (not an ask): nothing is handed over
     })
 
 
@@ -123,8 +123,8 @@ def test_manual_run_over_the_table_limit_stops_with_the_shared_split_question(tm
         VAC_CALL: 0,
         "outputs.s03a_detect.decisions.0.check_id": "orders_over_cap",
         "outputs.s03d_ticket_text.rows_derived.0.stop_reason": rule["ask_over"],
-        "outputs.s03e_handoff.target_workflow": ABSENT,
-        "outputs.s03f_reply_handoff.target_workflow": ABSENT,
+        "outputs.s03e_handoff.target_workflow": "wf_ams_w1_02",  # #3354: the split question is one ask by the UC itself
+        "outputs.s03e_handoff.inputs.team_comment": f"Dear [~sangpt19], nhờ anh/chị {rule['ask_over']}.",
     })
 
 

@@ -178,8 +178,10 @@ def test_sr231_conclusion_and_reply_pass_the_same_content_version_with_distinct_
     steps = _sr_steps(definitions)
     for case, sid, suffix, keys in (
         ("c_complete_ticket_reads_the_order_step_5", "s03e_handoff", "conclusion",
-         ["assignee_team", "pl", "monitor", "reply_cause", "reply_result"]),
-        ("b3_order_not_found", "s03f_reply_handoff", "reply", ["result", "cause", "requester_action"]),
+         ["assignee", "assignee_team", "confirmed", "pl", "monitor", "reply_cause", "reply_result"]),
+        # #3354: the ask to the requester is the same W1-02 card (same key, the version changes with the ticket)
+        ("b3_order_not_found", "s03e_handoff", "conclusion",
+         ["assignee", "assignee_team", "confirmed", "pl", "monitor", "reply_cause", "reply_result"]),
     ):
         engine, run = _run_sr_case(case, definitions)
         state = engine._state[run["run_id"]]["vars"]

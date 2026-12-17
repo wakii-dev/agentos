@@ -89,7 +89,7 @@ def test_use_case_row_route_and_fields_are_data():
     assert route == [{"use_case": VAC, "workflow_id": "wf_ams_sr_02_1_vac", "needs_confirmation": 0, "concludes": True}]
     fields = [r for r in routing._table("ams_use_case_fields")["rows"] if r["use_case"] == VAC]
     assert fields == [{"project": "VADS", "use_case": VAC, "pl": "", "epic": "", "assignee": "", "monitor_only": True, "monitor_ams_required": False,
-                       "ack_comment": "", "required_in_use_case": False, "labels": [], "final_assign_manual": False}]  # + ack_comment (#2841), required_in_use_case (#2798)
+                       "ack_comment": "", "required_in_use_case": True, "labels": [], "final_assign_manual": False}]  # + ack_comment (#2841), required_in_use_case (#2798)
     ict = [r for r in routing._table("ams_use_case_routes")["rows"] if r["use_case"] == "SR-02.1"]
     assert ict == [{"use_case": "SR-02.1", "needs_confirmation": 0, "workflow_id": "wf_ams_sr_02_1", "concludes": False}]  # the ICT row is untouched
 
@@ -98,4 +98,4 @@ def test_the_fpt_shop_use_case_and_the_vaccine_one_are_two_workflows_with_separa
     pack = json.loads((Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs/ams-w2-order-payment-investigation.json").read_text("utf-8"))
     tenants = pack["deployment"]["workflow_tenants"]
     assert tenants["wf_ams_sr_02_1"] == ["fptshop"] and tenants["wf_ams_sr_02_1_vac"] == ["long_chau"]
-    assert {w["id"]: w["version"] for w in pack["workflows"] if w["id"].startswith("wf_ams_sr_02_1")} == {"wf_ams_sr_02_1": "2.1.5", "wf_ams_sr_02_1_vac": "1.3.1"}
+    assert {w["id"]: w["version"] for w in pack["workflows"] if w["id"].startswith("wf_ams_sr_02_1")} == {"wf_ams_sr_02_1": "2.1.5", "wf_ams_sr_02_1_vac": "1.4.0"}
