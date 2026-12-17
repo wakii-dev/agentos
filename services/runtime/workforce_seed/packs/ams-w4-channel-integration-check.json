@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3285 vòng 5 (2026-12-17; E2E CI run_b83fd285012c4baa / run_a3d3b2f41c3d4d28; spec ams-inc-02-2-aegis): wf_ams_inc_02_2 1.7.7 → 1.7.8 — ô trống «Dung lượng RAM» vẫn ra «Chưa xác nhận bằng ảnh» vì s02g2.sys_seen (nhánh ảnh) coi số trần «2» của hàng kế bên «Số khe cắm rời 2» là «giá trị hệ thống xuất hiện» (giá trị «16 GB (2 thanh 8 GB)» có số trần 16, 2, 8). Sửa ở tầng chung: (1) s01i2.web_items mang next_labs (nhãn đã chuẩn hoá của các hàng khác cùng ảnh); (2) s02g0 ca lời báo có next_labs rỗng; (3) s02g2.sys_win cắt cửa sổ 60 ký tự tại nhãn kế tiếp (sys_lab tách khỏi sys_pat); (4) s02g2.sys_seen nhánh ảnh chỉ so giá trị cả chuỗi hoặc cặp số+đơn vị (sys_pair_pats), bỏ số trần. Giữ rào OCR dài (ocr_long, mẫu ≤190) và ranh giới từ hai phía của vòng 3/4. Không đổi 02.1 / 02.3, thư viện chung, W1.",
     "#3285 vòng 4 (2026-12-17; spec ams-inc-02-1-aegis + ams-inc-02-2-aegis): wf_ams_inc_02_1 1.8.5, wf_ams_inc_02_2 1.7.7 — (1) 02.2 s02g2.sys_pat: mẫu nhãn có ranh giới từ hai phía ((?<![a-z0-9]) … (?![a-z0-9])) nên nhãn một từ như «RAM» không mở cửa sổ giả trong «LG Gram» / «program»; (2) 02.1 số OCR dự phòng loại cả «phí nhận hàng» (thêm (?<!phi )); (3) ghi nhận: khi OCR dài (ocr_long) 02.2 bỏ kiểm chéo ảnh, ô trống do vision báo được tin.",
     "#3285 vòng 3 (2026-12-17; spec ams-inc-02-1-aegis + ams-inc-02-2-aegis): wf_ams_inc_02_1 1.8.4, wf_ams_inc_02_2 1.7.6 — (1) 02.2 s02g2: cửa sổ quanh nhãn tính trên OCR đã chuẩn hoá (ocr_norm), chỉ khi ảnh, OCR không dài (ocr_long) và mẫu ≤190 ký tự, nếu không [] (không còn regex_findall trên OCR >10 000 ký tự → OperationError); cửa sổ = 60 ký tự SAU nhãn (không lấy phía trước); sys_seen với ảnh khớp theo ranh giới từ trong cửa sổ («8 GB» không khớp «128 GB»), bỏ vế dò chuỗi con toàn trang. (2) 02.1 s00n.pics.cod_value: ngoặc đúng — giá trị vision không bị bỏ khi nhãn dính dấu câu; số OCR dự phòng bỏ «giao nhận hàng» (phí giao nhận). (3) câu kết «Nhờ team dự án {assignee} kiểm tra …» đọc đúng cả khi không có người được giao; team_comment dựng riêng giữ chữ «AMS» (ticket_note không chữ AMS để qua lint R-6); dòng «Dữ liệu hệ thống» 02.2 bỏ «» cho giống 02.1.",
     "#3285 vòng 2 (2026-12-17; spec ams-inc-02-1-aegis + ams-inc-02-2-aegis): wf_ams_inc_02_1 1.8.3, wf_ams_inc_02_2 1.7.5 — (1) câu kết comment hiển thị gọi đích danh người được giao: «Nhờ team dự án của {assignee} kiểm tra và xử lý giúp case này ạ.» đi trong ticket_note và team_comment (placeholder {assignee} để WF-W1-02 s04e thay [~người vừa được giao], cách của INC-12.1 #3198); chữ «AMS» bỏ vì lint ticket_note R-6 (#2335) cấm «AMS + việc»; (2) 02.1 ảnh có bố cục cột (OCR xếp nhãn trước, số sau, đuôi nhãn «nhận hàng» đứng cạnh số): khi vision không ra cod_value và nhãn đầy đủ «Thanh toán khi nhận hàng» có trong OCR thì lấy số đứng ngay sau «nhận hàng» (s00n.pics.cod_value, pic_vals.ac), không khớp số rời toàn trang; chỉ dẫn s00m nhắc khung «Thông tin đơn hàng» chữ nhỏ.",
@@ -8453,7 +8454,7 @@
                 },
                 {
                   "as": "web_items",
-                  "expr": "[{'basis': 'image', 'label': p['label'], 'tgt': p['tgt'], 'shown': p['value'], 'symptom': 'blank' if p['empty'] else 'shows', 'blank_sure': p['blank_sure'] if p['empty'] else True, 'ocr': p['ocr'], 'file': p['file']} for p in col['pairs5'] if p['tgt'] != '' and (p['empty'] or p['value'] != '')]"
+                  "expr": "[{'basis': 'image', 'label': p['label'], 'tgt': p['tgt'], 'shown': p['value'], 'symptom': 'blank' if p['empty'] else 'shows', 'blank_sure': p['blank_sure'] if p['empty'] else True, 'ocr': p['ocr'], 'file': p['file'], 'next_labs': [o['labf'] for o in col['pairs5'] if o['file'] == p['file'] and o['labf'] != '' and o['labf'] != p['labf']]} for p in col['pairs5'] if p['tgt'] != '' and (p['empty'] or p['value'] != '')]"
                 },
                 {
                   "as": "n_web",
@@ -8520,7 +8521,7 @@
               "derivations": [
                 {
                   "as": "cases",
-                  "expr": "[{**c, 'basis': 'claim', 'blank_sure': True, 'ocr': ''} for c in (col['claim_items'] or []) if c['tgt'] != ''] + [c for c in (col['web_items'] or [])]"
+                  "expr": "[{**c, 'basis': 'claim', 'blank_sure': True, 'ocr': '', 'next_labs': []} for c in (col['claim_items'] or []) if c['tgt'] != ''] + [c for c in (col['web_items'] or [])]"
                 },
                 {
                   "as": "n_cases",
@@ -8681,16 +8682,24 @@
                   "expr": "regex_findall(fold_text(cell_text(map_value('name', col['row'], '')))[:200], '[a-z0-9]+')"
                 },
                 {
+                  "as": "sys_lab",
+                  "expr": "('(?<![a-z0-9])' + join_text(col['sys_toks'], '[^a-z0-9]+') + '(?![a-z0-9])') if len(col['sys_toks']) > 0 else ''"
+                },
+                {
                   "as": "sys_pat",
-                  "expr": "('(?<![a-z0-9])' + join_text(col['sys_toks'], '[^a-z0-9]+') + '(?![a-z0-9]).{0,60}') if len(col['sys_toks']) > 0 else ''"
+                  "expr": "(col['sys_lab'] + '.{0,60}') if col['sys_lab'] != '' else ''"
+                },
+                {
+                  "as": "sys_pair_pats",
+                  "expr": "[' ' + text_replace(regex_extract(m, '^[0-9]+(?:[.][0-9]+)?', 0), '.', ' ') + ' ?' + regex_extract(m, '[a-z%°][a-z0-9%°²³]{0,11}$', 0) + '( |$)' for t in col['sysf'] for m in regex_findall(t, '[0-9]+(?:[.][0-9]+)?\\\\s*[a-z%°][a-z0-9%°²³]{0,11}')]"
                 },
                 {
                   "as": "sys_win",
-                  "expr": "regex_findall(col['ocr_norm'], col['sys_pat']) if (col['basis'] == 'image' and not col['ocr_long'] and col['sys_pat'] != '' and len(col['sys_pat']) <= 190) else []"
+                  "expr": "[own + cut for w in regex_findall(col['ocr_norm'], col['sys_pat']) for own in [(regex_findall(w, col['sys_lab']) + [''])[0]] for tail in [w[len(own):]] for cuts in [[split_text('_' + tail + ' ', ' ' + n + ' ')[0][1:] for n in col['next_labs'] if n != '' and (' ' + n + ' ') in (tail + ' ')]] for cut in [([c for c in cuts if len(c) == min([len(u) for u in cuts])][0]) if len(cuts) > 0 else tail]] if (col['basis'] == 'image' and not col['ocr_long'] and col['sys_pat'] != '' and len(col['sys_pat']) <= 190) else []"
                 },
                 {
                   "as": "sys_seen",
-                  "expr": "cell_text(col['ocr']) != '' and ((col['basis'] != 'image' and (any([f != '' and f in col['ocr_flat'] for f in col['sys_flat']]) or (not col['ocr_long'] and any([regex_match(' ' + cell_text(col['ocr']) + ' ', ' ' + n + '( |[a-z])') for n in col['sys_nums']])))) or (col['basis'] == 'image' and not col['ocr_long'] and (any([s != '' and (' ' + s + ' ') in (' ' + wn + ' ') for wn in col['sys_win'] for s in col['sys_norm']]) or any([regex_match(' ' + wn + ' ', ' ' + n + '( |[a-z])') for wn in col['sys_win'] for n in col['sys_nums']]))))"
+                  "expr": "cell_text(col['ocr']) != '' and ((col['basis'] != 'image' and (any([f != '' and f in col['ocr_flat'] for f in col['sys_flat']]) or (not col['ocr_long'] and any([regex_match(' ' + cell_text(col['ocr']) + ' ', ' ' + n + '( |[a-z])') for n in col['sys_nums']])))) or (col['basis'] == 'image' and not col['ocr_long'] and (any([s != '' and (' ' + s + ' ') in (' ' + wn + ' ') for wn in col['sys_win'] for s in col['sys_norm']]) or any([regex_match(' ' + wn + ' ', q) for wn in col['sys_win'] for q in col['sys_pair_pats']]))))"
                 },
                 {
                   "as": "claim_cls",
@@ -9973,7 +9982,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.7.7"
+      "version": "1.7.8"
     },
     {
       "data_classes": [

@@ -231,13 +231,13 @@ def test_021_the_vision_value_still_has_to_sit_at_the_label_in_the_ocr():
 
 
 # ── round 3 (Opus review): P0 long OCR · P1 glued label · P1 8 GB / 128 GB · P2 «giao nhận hàng» · P2 no assignee ──────
-_SEEN_CHAIN = ["sysf", "ocr_flat", "sys_flat", "sys_nums", "ocr_long", "ocr_norm", "sys_norm", "sys_toks", "sys_pat", "sys_win", "sys_seen"]
+_SEEN_CHAIN = ["sysf", "ocr_flat", "sys_flat", "sys_nums", "ocr_long", "ocr_norm", "sys_norm", "sys_toks", "sys_lab", "sys_pat", "sys_pair_pats", "sys_win", "sys_seen"]
 
 
-def _sys_seen(ocr: str, name: str, sysv: str, basis: str = "image") -> dict:
+def _sys_seen(ocr: str, name: str, sysv: str, basis: str = "image", next_labs: list | None = None) -> dict:
     """Evaluate the real ``s02g2_case_class`` derivations that decide ``sys_seen`` for one row."""
     exprs = {x["as"]: x["expr"] for x in t22.STEPS["s02g2_case_class"]["params"]["derivations"]}
-    col = {"ocr": ocr, "row": {"name": name}, "sysv": [sysv], "basis": basis}
+    col = {"ocr": ocr, "row": {"name": name}, "sysv": [sysv], "basis": basis, "next_labs": next_labs or []}
     eng = ExprEngine()
     for k in _SEEN_CHAIN:
         col[k] = eng.evaluate(exprs[k], {"col": col})
