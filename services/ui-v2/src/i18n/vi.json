@@ -23656,8 +23656,8 @@
     "description": "aria-label danh sách phiếu duyệt"
   },
   "work.approvals.list.monitor": {
-    "defaultMessage": "Monitor: {name}",
-    "description": "Tài khoản Monitor đã gắn của ticket trên dòng phiếu duyệt; {name} = tài khoản"
+    "defaultMessage": "Monitor hiện tại trên ticket: {name}",
+    "description": "Tài khoản Monitor đang gắn trên ticket lúc tạo phiếu (khác ô «Monitor sẽ ghi» của phiếu, #3287); {name} = tài khoản"
   },
   "work.approvals.list.open": {
     "defaultMessage": "Mở phiếu duyệt: {title}",
@@ -24032,8 +24032,8 @@
     "description": "Nhãn mã ticket Jira"
   },
   "work.approvals.ticket-view.monitor": {
-    "defaultMessage": "Monitor",
-    "description": "Nhãn tài khoản Monitor đã gắn cho ticket"
+    "defaultMessage": "Monitor hiện tại trên ticket",
+    "description": "Nhãn tài khoản Monitor đang gắn trên ticket lúc tạo phiếu (khác ô «Monitor sẽ ghi» của phiếu, #3287)"
   },
   "work.approvals.ticket-view.open-jira": {
     "defaultMessage": "Mở ticket {key} trên Jira (tab mới)",

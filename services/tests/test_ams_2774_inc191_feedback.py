@@ -161,7 +161,7 @@ def test_versions():
                if not s["id"].startswith("ib_agent_comments") and s["id"] != "ib_comment_history"]))
     assert without_blocks == frag["workflow"]
     w1 = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
-    assert w1["workflows"]["wf_ams_w1_02"]["version"] == "2.3.0"  # #2934: W1-02 1.65.0
+    assert w1["workflows"]["wf_ams_w1_02"]["version"] == "2.3.1"  # #2934: W1-02 1.65.0
     assert NOTE not in json.dumps({d["as"]: d["expr"] for d in _w1_02_steps()["s04e_comment_text"]["params"]["derivations"]},
                                   ensure_ascii=False)
 

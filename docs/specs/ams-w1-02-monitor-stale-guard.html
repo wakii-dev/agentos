@@ -85,6 +85,7 @@
       <tr><th>Ngày</th><th>Thay đổi</th></tr>
       <tr><td>2026-12-16</td><td>Bản nháp đầu; B approve cùng ngày.</td></tr>
       <tr><td>2026-12-16</td><td>Sau SPEC-QUESTION của Kiro: thêm R-6 / T-6 (nền tảng cho biết input nào AMS đã sửa trên phiếu, B chọn), quyết định golden. Phạm vi mở rộng sang runtime — B đã chọn hướng này trong chat.</td></tr>
+      <tr><td>2026-12-17</td><td>Gộp #3287 (giao diện phiếu, B yêu cầu đưa vào cùng MR): R-7..R-9, T-7..T-9.</td></tr>
     </table>
   </section>
 
@@ -112,6 +113,9 @@
       <tr><td>R-4</td><td>Giữ đúng các ca đổi Monitor có chủ ý: ticket chưa có Monitor; W1-01 gắn lại Monitor ngoài AMS; AMS chọn người khác trên phiếu; Monitor không đổi.</td><td>Test các ca này vẫn ghi 11114 như trước.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-6</td><td>Nền tảng cho biết input nào đã được sửa trên phiếu duyệt (biến <code>amended_inputs</code>: danh sách tên input). W1-02 coi Monitor AMS sửa trên phiếu là có chủ ý, không bao giờ stale.</td><td>Ca: bên giao W2..W7 không có <code>monitor_seen</code>, AMS đổi Monitor trên <code>s05_approval</code> → ghi 11114 người AMS chọn.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-5</td><td>Khi bỏ ghi Monitor vì R-1: ghi chú lý do vào <code>note_monitor</code> / comment để người đọc ticket biết.</td><td>Ghi chú xuất hiện trong ca TADS-69016.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-7</td><td>(#3287) Hai chỗ «Monitor» khác nghĩa có nhãn khác nhau: <code>ticket_view.monitor</code> (danh sách + khối ticket) = «Monitor hiện tại trên ticket»; ô sửa <code>monitor</code> trên phiếu <code>s05m</code> = «Monitor sẽ ghi». Nhãn ô sửa khai được theo bước (<code>editable_inputs[].label</code>, tổng quát cho mọi phiếu), không đổi nhãn input của quy trình.</td><td>Vitest: danh sách + khối ticket hiện nhãn mới (vi/en cân); test API: ô sửa lấy <code>label</code> của bước khi có, giữ nhãn cũ khi không.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-8</td><td>(#3287) Phiếu có tiêu đề lấy theo tên quy trình vẫn phân biệt được bước: runtime ghi <code>payload.step_label</code> = tiêu đề tĩnh của bước (<code>approval_ticket.default_title</code>) khi tiêu đề phiếu thay bằng tên quy trình; danh sách + hộp quyết định hiện nó dưới tiêu đề. Tổng quát cho mọi phiếu.</td><td>Test <code>enrich_card</code>: có <code>step_label</code> khi tiêu đề là tên quy trình, không có khi bước tự có tiêu đề/câu hỏi; vitest dòng phụ.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-9</td><td>(#3287) Phiếu <code>s05m</code> nói rõ thao tác đứng tên ai: dòng «Thực hiện bằng tài khoản của người phụ trách ticket: X» đã có trên <code>ci</code> (<code>PlannedActionsPanel</code>, actor <code>item</code>) — chỉ kiểm, không code mới nếu đã hiện.</td><td>Test chốt: payload phiếu <code>s05m</code> có planned action actor <code>item</code>.</td><td><span class="pill p3">Could</span></td></tr>
     </table>
   </section>
 
@@ -176,6 +180,9 @@ ghi 11114 chỉ khi not monitor_stale (và monitor_ok như cũ)</pre>
       <tr><td>T-3</td><td>W1-01 3 handoff + block <code>ib_fields_handoff</code> truyền <code>monitor_seen</code>; sinh lại pack</td><td>R-4</td><td>✅ W1-01 s07e/s07f/s07r + block <code>ams_ticket_fields</code>, <code>ams_ticket_intake</code> + 6 bản nhúng W2/W3/W6; version W1-01 1.163.1, W1-02 2.3.0, inc_14_1 2.4.4, inc_15_1 1.11.8, inc_24_1 1.3.1, inc_12_1 2.8.3, inc_12_2 1.8.1, sr_12_1 2.1.5</td></tr>
       <tr><td>T-4</td><td>Test mới + golden + sửa test pin version</td><td>R-1..R-5</td><td>✅ test_ams_3246 (6 ca + đỏ khi gỡ), golden <code>wf_ams_w1_02.jsonl</code> 11 ca (bảng trong MR), pin version</td></tr>
       <tr><td>T-6</td><td>Runtime: <code>amended_inputs</code> ở <code>approval_amendments.py</code> + hai thân chạy; test runtime; pack dùng biến</td><td>R-6</td><td>✅ <code>approval_amendments.mark_amended</code> (một writer cho cả Temporal, dev engine, golden harness) + <code>RUN_VARS</code>; test_approval_amendments, test_s1c_data_flow</td></tr>
+      <tr><td>T-7</td><td>Nhãn: <code>ApprovalList.tsx</code>, <code>TicketViewPanel.tsx</code>, i18n en/vi; <code>editable_inputs[].label</code> ở đường dựng ô sửa (services/api) + pack <code>s05m</code> khai «Monitor sẽ ghi»; hướng dẫn người dùng VN/EN</td><td>R-7</td><td>✅ nhãn danh sách + khối ticket, <code>editable_inputs[].label</code> ở <code>_approval_options.py</code>, s05m «Monitor sẽ ghi» (W1-02 2.3.1); test_approval_card_field_label, vitest</td></tr>
+      <tr><td>T-8</td><td><code>payload.step_label</code> ở <code>approval_ticket.enrich_card</code> + typed client + dòng phụ ở danh sách và hộp quyết định</td><td>R-8</td><td>✅ <code>enrich_card</code> ghi <code>step_label</code>; dòng phụ ở danh sách + hộp quyết định; test_approval_ticket_step_label, vitest</td></tr>
+      <tr><td>T-9</td><td>Test chốt actor <code>item</code> trên phiếu <code>s05m</code></td><td>R-9</td><td>✅ đã có trên ci; test_ams_3287_s05m_card chốt actor <code>item</code></td></tr>
       <tr><td>T-5</td><td>Deploy CI + E2E trên ticket test</td><td>R-1..R-3</td><td>❌ chưa E2E: cần ticket thật trên CI + đổi Monitor trong cửa sổ W1-01 → W1-02; làm sau merge theo checklist trong MR</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>

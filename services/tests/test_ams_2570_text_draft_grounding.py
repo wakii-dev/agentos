@@ -35,7 +35,7 @@ APPROVAL_FINGERPRINTS = {
     "s05a_assign_approval": "9269b2610e308f2f2113b9926ab966034c3248e0d6e9fe2fca4f3766d199a6c8",
     "s05c_conclusion_approval": "9ba1d418015bea9056ca9cc4bf695bd91ab514d5484313522f87f7f545f96fcd",  # #2704; #3047: guard not final_assign_manual
     "s05cm_conclusion_manual_approval": "a03f1f653fd8b0f827510bcfb888dc0d0794f50d8164a8d93c059a543f02395d",  # #3047: AMS nhập Assignee
-    "s05m_monitor_confirm_approval": "b17361f7c0bdb4d9b1a0c3fd503f4e36b1e2fdba8b5c3d893d55313942d8d977",  # #3166 R-14: new card; #3246: guard not monitor_stale
+    "s05m_monitor_confirm_approval": "e716df6401ed15244d013439aaa1f2cd09130ab34375759bf945b91a863cf961",  # #3166 R-14: new card; #3246 guard not monitor_stale; #3287 nhãn ô «Monitor sẽ ghi»
 }
 
 
@@ -110,7 +110,7 @@ def test_both_drafting_steps_use_1_1_0_and_nothing_else_does():
             if s.get("skill_ref", {}).get("skill_id") == "text_draft"}
     assert refs == {"s04_narrative": "1.1.0", "s04k_conclusion_narrative": "1.1.0"}
     assert _w1_02()["steps"] and next(w for w in base._pack()["workflows"]
-                                      if w["id"] == "wf_ams_w1_02")["version"] == "2.3.0"  # #2934: W1-02 1.65.0
+                                      if w["id"] == "wf_ams_w1_02")["version"] == "2.3.1"  # #2934: W1-02 1.65.0
 
 
 def test_overlay_and_draft_pin_the_same_text_draft_as_the_finished_pack():

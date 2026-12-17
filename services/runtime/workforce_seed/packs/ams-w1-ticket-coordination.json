@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3287 (2026-12-17, spec ams-w1-02-monitor-stale-guard R-7): W1-02 2.3.0 → 2.3.1 — ô sửa monitor trên phiếu s05m_monitor_confirm_approval khai nhãn riêng của bước (editable_inputs[].label = «Monitor sẽ ghi»), để không trùng nhãn «Monitor hiện tại trên ticket» của khối ticket. Nhãn input monitor của quy trình không đổi; giá trị, nguồn chọn, bắt buộc không đổi. Overlay chỉ nâng version.",
     "#3246 (2026-12-16, TADS-69016, spec ams-w1-02-monitor-stale-guard): W1-02 2.2.0 → 2.3.0, W1-01 1.163.0 → 1.163.1 — W1-02 không ghi đè Monitor người dùng vừa đổi trên Jira. Gốc: W1-02 coi run input monitor là người được chọn, kể cả khi đó chỉ là Monitor bên giao đọc trên Jira trước khi người dùng sửa (TADS-69016: W1-01 đọc Monitor cũ, Reporter đổi Monitor ngay sau đó, s06kc ghi lại Monitor cũ bằng tài khoản người cũ). Thêm input monitor_seen (handoff_only) = Monitor bên giao đã đọc khi định đổi. s02e_transform: monitor_stale = monitor khác rỗng, Monitor trên Jira (ticket_monitor) khác rỗng và khác monitor, và Jira không bằng monitor_seen; monitor_effective = Monitor trên Jira khi stale; customfield_11114 chỉ ghi khi monitor_ok và không stale; note_monitor nêu lý do. s04b_monitor_email tra monitor_effective ⇒ s04c_actor (người duyệt mọi phiếu) = Monitor trên Jira khi stale; 9 actor sau phiếu: chosen_on_card chỉ đúng khi không stale (một luật chung). R-6: nền tảng đặt biến amended_inputs (approval_amendments.AMENDED_INPUTS_VAR, data_flow.RUN_VARS) sau khi AMS sửa ô trên phiếu; s02e / s05cz đọc biến này (tuỳ chọn): Monitor AMS sửa trên phiếu không bao giờ stale. s05cz_actor tính lại monitor_stale bằng reread_monitor (s05cx) + monitor_seen + amended, stale ⇒ loại customfield_11114 khỏi override_fields theo danh sách dropped_keys (drop_assignee #2587 giữ nguyên). s05m_monitor_confirm_approval (+ s05mx/s05my/s05mz/s06ma) không chạy khi stale. W1-01 s07e/s07f/s07r và block ams_ticket_fields (ib_fields_handoff) truyền monitor_seen = Monitor đọc trên Jira (không vào business_keys).",
     "#3289 (2026-12-17, VADS-35780, B chốt 2026-12-16 và 2026-12-17, spec ams-sr-16-1 R-11 (e)): W1-01 1.162.0 (trên ci 1.161.2), ams_required_fields 1.60.0 (trên ci 1.59.1) — hai dòng SR-16.1 nhận mã shop và tên shop ở dạng viết tự do, đọc trên chữ đã bỏ dấu, chữ thường: shop_code pattern → \\b58\\d{3}\\b (số 58xxx đứng riêng, không tính khi nằm trong số dài hơn), shop_name pattern → \\bvx[ \\t]+[a-z]{3} (đoạn bắt đầu «VX» + khoảng trắng + ít nhất 3 chữ cái). Không đổi dòng nào khác, không đổi bước nào của W1-01 (chỉ đọc lại bảng); wf_ams_sr_16_1 2.4.0 (pack W5) đọc và so shop theo cùng hai dạng.",
     "(2026-12-17, TADS-69076, chị Ngân): W1-01 1.161.1 — lượt chuyển use case s07c_action truyền `order_code` lấy từ s03o_order_pick (dẫn xuất mới `handoff_order_code`) thay vì thẳng từ s02_detect: mã đơn trên Description đã được thay bằng mã BU bổ sung ở bình luận (`code_replaced`) thì quy trình use case nhận MÃ MỚI. 56 workflow đích còn lại nhận Y HỆT giá trị cũ: dẫn xuất trả thẳng `map_value('order_code_detect', col, None)` chứ KHÔNG qua cell_text — chuỗi rỗng phải giữ là chuỗi rỗng vì 5 workflow (INC-01.1, INC-05.1, INC-10.1, INC-15.2, INC-16.1) khai báo order_code bắt buộc. Không thêm khoá bàn giao nào (mọi workflow đích phải khai báo đủ input của lượt bàn giao). Tham chiếu tuỳ chọn (`?`); s02_detect + s03o_order_pick vào depends_on.",
@@ -13972,6 +13973,7 @@
             "editable_inputs": [
               {
                 "name": "monitor",
+                "label": "Monitor sẽ ghi",
                 "required": true,
                 "x-agentos-options-from": {
                   "table": "ams_monitors",
@@ -15263,7 +15265,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.3.0"
+      "version": "2.3.1"
     },
     {
       "data_classes": [

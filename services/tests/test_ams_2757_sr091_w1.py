@@ -368,4 +368,4 @@ def test_versions_follow_the_changed_tables_and_the_overlay_carries_w1_01():
     w01 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"]
     assert w01 == "1.163.1"
     assert json.loads(OVERLAY.read_text("utf-8"))["workflows"]["wf_ams_w1_01"]["version"] == w01
-    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_02")["version"] == "2.3.0"  # #3172; W1-02 reads the three PL tables (8.ICT row added)
+    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_02")["version"] == "2.3.1"  # #3172; W1-02 reads the three PL tables (8.ICT row added)

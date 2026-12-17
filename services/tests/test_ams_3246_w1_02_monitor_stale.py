@@ -338,8 +338,8 @@ def test_monitor_seen_input_and_handoffs_pass_the_monitor_read_on_jira():
     block_seen = block["params"]["handoff_inputs"]["monitor_seen"]
     assert block_seen == "${ib_get_issue.monitor_name || ''}"
     assert "monitor_seen" not in block["params"]["business_keys"]
-    assert (_wf(pack, "wf_ams_w1_01")["version"], w102["version"]) == ("1.163.1", "2.3.0")
-    assert "#3246" in pack["_comment"][0]
+    assert (_wf(pack, "wf_ams_w1_01")["version"], w102["version"]) == ("1.163.1", "2.3.1")
+    assert any("#3246" in c for c in pack["_comment"][:2])  # #3287 (same MR) heads the list
 
 
 def test_new_expressions_use_the_engine_vocabulary_only():
