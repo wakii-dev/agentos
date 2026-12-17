@@ -1,5 +1,9 @@
 {
   "_comment": [
+    "#3285 vòng 4 (2026-12-17; spec ams-inc-02-1-aegis + ams-inc-02-2-aegis): wf_ams_inc_02_1 1.8.5, wf_ams_inc_02_2 1.7.7 — (1) 02.2 s02g2.sys_pat: mẫu nhãn có ranh giới từ hai phía ((?<![a-z0-9]) … (?![a-z0-9])) nên nhãn một từ như «RAM» không mở cửa sổ giả trong «LG Gram» / «program»; (2) 02.1 số OCR dự phòng loại cả «phí nhận hàng» (thêm (?<!phi )); (3) ghi nhận: khi OCR dài (ocr_long) 02.2 bỏ kiểm chéo ảnh, ô trống do vision báo được tin.",
+    "#3285 vòng 3 (2026-12-17; spec ams-inc-02-1-aegis + ams-inc-02-2-aegis): wf_ams_inc_02_1 1.8.4, wf_ams_inc_02_2 1.7.6 — (1) 02.2 s02g2: cửa sổ quanh nhãn tính trên OCR đã chuẩn hoá (ocr_norm), chỉ khi ảnh, OCR không dài (ocr_long) và mẫu ≤190 ký tự, nếu không [] (không còn regex_findall trên OCR >10 000 ký tự → OperationError); cửa sổ = 60 ký tự SAU nhãn (không lấy phía trước); sys_seen với ảnh khớp theo ranh giới từ trong cửa sổ («8 GB» không khớp «128 GB»), bỏ vế dò chuỗi con toàn trang. (2) 02.1 s00n.pics.cod_value: ngoặc đúng — giá trị vision không bị bỏ khi nhãn dính dấu câu; số OCR dự phòng bỏ «giao nhận hàng» (phí giao nhận). (3) câu kết «Nhờ team dự án {assignee} kiểm tra …» đọc đúng cả khi không có người được giao; team_comment dựng riêng giữ chữ «AMS» (ticket_note không chữ AMS để qua lint R-6); dòng «Dữ liệu hệ thống» 02.2 bỏ «» cho giống 02.1.",
+    "#3285 vòng 2 (2026-12-17; spec ams-inc-02-1-aegis + ams-inc-02-2-aegis): wf_ams_inc_02_1 1.8.3, wf_ams_inc_02_2 1.7.5 — (1) câu kết comment hiển thị gọi đích danh người được giao: «Nhờ team dự án của {assignee} kiểm tra và xử lý giúp case này ạ.» đi trong ticket_note và team_comment (placeholder {assignee} để WF-W1-02 s04e thay [~người vừa được giao], cách của INC-12.1 #3198); chữ «AMS» bỏ vì lint ticket_note R-6 (#2335) cấm «AMS + việc»; (2) 02.1 ảnh có bố cục cột (OCR xếp nhãn trước, số sau, đuôi nhãn «nhận hàng» đứng cạnh số): khi vision không ra cod_value và nhãn đầy đủ «Thanh toán khi nhận hàng» có trong OCR thì lấy số đứng ngay sau «nhận hàng» (s00n.pics.cod_value, pic_vals.ac), không khớp số rời toàn trang; chỉ dẫn s00m nhắc khung «Thông tin đơn hàng» chữ nhỏ.",
+    "#3285 (2026-12-16, E2E CI FADS-54099 / FADS-54048; spec ams-inc-02-2-aegis + ams-inc-02-1-aegis): wf_ams_inc_02_2 1.7.3 → 1.7.4, wf_ams_inc_02_1 1.8.1 → 1.8.2 — comment web_display_mismatch theo khuôn nhiều dòng của chủ (Kết quả / Requester báo hoặc Ảnh Requester gửi / Dữ liệu hệ thống (SKU, mã đơn) / Bằng chứng / Kết luận / dòng trống / câu chuyển đội), nối bằng \\n, mỗi hàng lệch hai dòng; 02.1 bỏ câu «Chưa đối chiếu được số tiền thanh toán với cổng thanh toán» khỏi comment hiển thị và bỏ đoạn tóm tắt của handoff (skip_narrative như 02.2); 02.2 s02g2_case_class.sys_seen: ca ảnh chỉ «thấy giá trị hệ thống» khi nguyên chuỗi có trong OCR hoặc số nằm trong 60 ký tự quanh nhãn của chính hàng đó (không còn khớp số rời toàn trang như «iPhone 16», «Xem thêm 2 ưu đãi»), ca lời báo giữ nguyên.",
     "#3254 (2026-12-16, E2E CI FADS-54049 run_72804d1071f44aa4; spec ams-inc-02-2-aegis): wf_ams_inc_02_2 1.7.1 → 1.7.3 — s00i_claims.g3 (1.7.3: mệnh đề quote được chuẩn hoá dấu câu «» : , như nhãn, review P2-1): khi nhãn do model trả bị cắt (vd «lượng Ram» thay «Dung lượng RAM») nên không chứa trọn tên thông số, chọn thông số theo mệnh đề của quote nếu đúng MỘT tên (không phải tên chung) chứa nhãn và nằm trong mệnh đề đó; mơ hồ ⇒ bỏ như cũ. Trước đó lời báo bị bỏ im lặng ⇒ spec_match thay vì web_display_mismatch. Không đổi bước, bảng, luật hay UC khác.",
     "#3251 (2026-12-16, E2E #3243 «tải ảnh Jira lỗi ⇒ lookup_error»; spec ams-inc-02-1-aegis / ams-inc-02-2-aegis, chủ đồng ý): wf_ams_inc_02_1 1.8.0 → 1.8.1, wf_ams_inc_02_2 1.7.0 → 1.7.1 — lỗi đọc ảnh / lời báo hiển thị (tải ảnh lỗi bất kỳ lý do, đọc ảnh hay model lỗi, degrade, bỏ qua) chỉ được ĐO (claim_read_seen, image_read_seen), không được NÓI: kết luận, comment và hand-off byte-giống đường cờ TẮT; đọc thành công vẫn dùng như cũ. 02.1: s07c_facts claim_read_failed = False, fails bỏ mục lời báo + mục ảnh (còn đúng 7 lần đọc dữ liệu như trước #3204); 02.2: s02g_display_check bỏ dfails/dimg, display_error_lines = [], display_read_failed = False. Không đổi bước, bảng, luật hay UC khác.",
     "#3243 (2026-12-16, chủ yêu cầu bật; spec ams-inc-02-1-aegis / ams-inc-02-2-aegis): CHỈ đổi giá trị cờ display_conclusion_on false → true (thiết kế đã duyệt ở #3204 / #3227, không đổi bước, bảng, luật hay UC khác) — wf_ams_inc_02_1 1.7.4 → 1.8.0 (cờ ở s00b_media_check), wf_ams_inc_02_2 1.6.0 → 1.7.0 (cờ ở s00c_inputs). Đường TẮT vẫn trung tính (ép cờ false trong test). Sửa ở overlay rồi đồng bộ pack (HAND_EDITED_PACKS).",
@@ -2208,6 +2212,10 @@
                 "expr": "len(col['display_lines']) > 0 and all([r['basis'] == 'claim' for r in col['display_rows'] if r['verdict'] == 'web_wrong'])"
               },
               {
+                "as": "display_block",
+                "expr": "join_text([('Ảnh Requester gửi: ' if r['basis'] == 'image' else 'Requester báo: ') + (('ô «Thanh toán khi nhận hàng» có hiện số tiền' if r['basis'] == 'image' else ('màn hình hiện «Thanh toán khi nhận hàng ' + join_text([s[max(0, len(s) - 3 * (k + 1)):len(s) - 3 * k] for s in [cell_text(int(int(r['v'])))] for k in range((len(s) + 2) // 3 - 1, -1, -1)], '.') + 'đ' + '»')) if r['f'] == 'cod' else ('màn hình hiện nhãn «Số tiền cần đặt cọc»' if r['f'] == 'dep_label' else ('ô «Cần thanh toán» hiện số tiền khác' if r['basis'] == 'image' else ('màn hình hiện «Cần thanh toán ' + join_text([s[max(0, len(s) - 3 * (k + 1)):len(s) - 3 * k] for s in [cell_text(int(int(r['v'])))] for k in range((len(s) + 2) // 3 - 1, -1, -1)], '.') + 'đ' + '»')))) + '.\\n' + 'Dữ liệu hệ thống: ' + (('Thanh toán khi nhận hàng = ' + ('0đ, đơn không thu hộ' if r['sys'] == 0 else (join_text([s[max(0, len(s) - 3 * (k + 1)):len(s) - 3 * k] for s in [cell_text(int(r['sys']))] for k in range((len(s) + 2) // 3 - 1, -1, -1)], '.') + 'đ'))) if r['f'] == 'cod' else ('đơn này không phải đơn đặt cọc' if r['f'] == 'dep_label' else ('Cần thanh toán = ' + join_text([s[max(0, len(s) - 3 * (k + 1)):len(s) - 3 * k] for s in [cell_text(int(int(col['tb'])))] for k in range((len(s) + 2) // 3 - 1, -1, -1)], '.') + 'đ'))) + ((' (mã đơn ' + cell_text(col['order_code']) + ')') if cell_text(col['order_code']) != '' else '') + '.' for r in col['display_rows'] if r['verdict'] == 'web_wrong'], '\\n') if col['display_seen'] else ''"
+              },
+              {
                 "as": "display_label",
                 "expr": "'Màn hình Web/App hiển thị khác dữ liệu hệ thống' if col['display_seen'] else ''"
               },
@@ -2975,7 +2983,8 @@
                 "display_flag": "${s07c_facts.rows_derived.0.display_flag}",
                 "display_has_image": "${s07c_facts.rows_derived.0.display_has_image}",
                 "claim_read_failed": "${s07c_facts.rows_derived.0.claim_read_failed}",
-                "lookup_failed": "${s07c_facts.rows_derived.0.lookup_failed}"
+                "lookup_failed": "${s07c_facts.rows_derived.0.lookup_failed}",
+                "display_block": "${s07c_facts.rows_derived.0.display_block}"
               }
             ]
           },
@@ -2988,7 +2997,15 @@
               },
               {
                 "as": "ticket_note",
-                "expr": "('Kết quả kiểm tra hiển thị trên Web/App FPTShop: ' + cell_text(col['display_label']) + '. ' + cell_text(col['display_detail']) + (' Chi tiết trong ảnh bằng chứng đính kèm.' if (col['display_has_image'] and cell_text(col['evidence_ref']) != '') else '') + (' Chưa đối chiếu được số tiền thanh toán với cổng thanh toán.' if col['payment_unverified'] else '') + ' Chuyển đội dự án kiểm tra hiển thị.') if col['check_id'] == 'web_display_mismatch' else (('Kết quả kiểm tra hiển thị trên Web/App FPTShop: Chưa đọc được lời báo trong ticket nên chưa kết luận lệch hiển thị. ' + join_text(col['error_lines'] or [], ' ') + ' Cần kiểm tra lại ticket rồi chạy lại.') if (col['check_id'] == 'lookup_error' and col['claim_read_failed'] and not col['lookup_failed'] and not col['payment_unverified']) else ((col['note_base'] + ('' if regex_match(col['note_base'], '[.!?][)\"]?\\s*$') else '.') + ' Chưa đọc được lời báo trong ticket.') if (col['check_id'] == 'lookup_error' and col['claim_read_failed']) else (col['note_base'] + ((('' if regex_match(col['note_base'], '[.!?][)\"]?\\s*$') else '.') + ' Ghi chú hiển thị: ' + cell_text(col['display_detail']) + (' Chi tiết trong ảnh bằng chứng đính kèm.' if (col['display_has_image'] and col['display_flag'] and cell_text(col['evidence_ref']) != '') else '')) if (col['display_seen'] and (col['check_id'] in ['payment_error_logged', 'promo_not_found', 'promo_not_loaded_on_web', 'promo_condition_mismatch'] or (not col['display_flag'] and col['check_id'] in ['config_ok', 'lookup_error']))) else '') + ((('' if regex_match(col['note_base'], '[.!?][)\"]?\\s*$') else '.') + ' Chưa đọc được lời báo trong ticket.') if (col['claim_read_failed'] and col['check_id'] in ['payment_error_logged', 'promo_not_found', 'promo_not_loaded_on_web', 'promo_condition_mismatch'] and not col['display_mismatch']) else ''))))"
+                "expr": "('Kết quả: Màn hình Web/App hiển thị khác dữ liệu hệ thống.\\n' + cell_text(col['display_block']) + '\\nBằng chứng: ' + ('Ảnh đính kèm xác nhận lỗi hiển thị.' if (col['display_has_image'] and cell_text(col['evidence_ref']) != '') else ('Chưa xác nhận bằng ảnh.' if not col['display_has_image'] else 'Ảnh Requester gửi cho thấy lỗi hiển thị.')) + '\\nKết luận: Lỗi hiển thị Web/App, chuyển đội dự án kiểm tra.\\n\\nNhờ team dự án {assignee} kiểm tra và xử lý giúp case này ạ.') if col['check_id'] == 'web_display_mismatch' else (('Kết quả kiểm tra hiển thị trên Web/App FPTShop: Chưa đọc được lời báo trong ticket nên chưa kết luận lệch hiển thị. ' + join_text(col['error_lines'] or [], ' ') + ' Cần kiểm tra lại ticket rồi chạy lại.') if (col['check_id'] == 'lookup_error' and col['claim_read_failed'] and not col['lookup_failed'] and not col['payment_unverified']) else ((col['note_base'] + ('' if regex_match(col['note_base'], '[.!?][)\"]?\\s*$') else '.') + ' Chưa đọc được lời báo trong ticket.') if (col['check_id'] == 'lookup_error' and col['claim_read_failed']) else (col['note_base'] + ((('' if regex_match(col['note_base'], '[.!?][)\"]?\\s*$') else '.') + ' Ghi chú hiển thị: ' + cell_text(col['display_detail']) + (' Chi tiết trong ảnh bằng chứng đính kèm.' if (col['display_has_image'] and col['display_flag'] and cell_text(col['evidence_ref']) != '') else '')) if (col['display_seen'] and (col['check_id'] in ['payment_error_logged', 'promo_not_found', 'promo_not_loaded_on_web', 'promo_condition_mismatch'] or (not col['display_flag'] and col['check_id'] in ['config_ok', 'lookup_error']))) else '') + ((('' if regex_match(col['note_base'], '[.!?][)\"]?\\s*$') else '.') + ' Chưa đọc được lời báo trong ticket.') if (col['claim_read_failed'] and col['check_id'] in ['payment_error_logged', 'promo_not_found', 'promo_not_loaded_on_web', 'promo_condition_mismatch'] and not col['display_mismatch']) else ''))))"
+              },
+              {
+                "as": "team_comment",
+                "expr": "text_replace(col['ticket_note'], 'giúp case này ạ.', 'giúp AMS case này ạ.') if col['check_id'] == 'web_display_mismatch' else None"
+              },
+              {
+                "as": "handoff_skip_narrative",
+                "expr": "col['check_id'] == 'web_display_mismatch'"
               },
               {
                 "as": "cause_note",
@@ -3118,7 +3135,9 @@
               "monitor": "${s00a_jira_get_issue.monitor_name?}",
               "pl": "${s08d_ticket_note.rows_derived.0.handoff_pl}",
               "project_key": "${project_key}",
-              "ticket_note": "${s08d_ticket_note.rows_derived.0.ticket_note}"
+              "ticket_note": "${s08d_ticket_note.rows_derived.0.ticket_note}",
+              "skip_narrative": "${s08d_ticket_note.rows_derived.0.handoff_skip_narrative?}",
+              "team_comment": "${s08d_ticket_note.rows_derived.0.team_comment?}"
             },
             "item_key": "${issue_key}:conclusion",
             "item_version": "${s00a_jira_get_issue.updated?}",
@@ -3632,12 +3651,12 @@
               {
                 "name": "cod_value",
                 "type": "string",
-                "instruction": "Số tiền in cạnh nhãn «Thanh toán khi nhận hàng» (hoặc «COD») trên màn hình, chép đúng như trên ảnh kể cả đơn vị (ví dụ 882.000đ). Nhãn không có trên màn, không có số cạnh nhãn, hoặc mờ không đọc chắc thì để trống."
+                "instruction": "Số tiền in cạnh nhãn «Thanh toán khi nhận hàng» (hoặc «COD») trên màn hình, chép đúng như trên ảnh kể cả đơn vị (ví dụ 882.000đ). Khung «Thông tin đơn hàng» chữ nhỏ, mỗi dòng nhãn bên trái và số căn phải cùng hàng: đọc kỹ từng hàng. Nhãn không có trên màn, không có số cạnh nhãn, hoặc mờ không đọc chắc thì để trống."
               },
               {
                 "name": "need_value",
                 "type": "string",
-                "instruction": "Số tiền in cạnh nhãn «Cần thanh toán» trên màn hình, chép đúng như trên ảnh kể cả đơn vị (ví dụ 882.000đ). Nhãn không có trên màn, không có số cạnh nhãn, hoặc mờ không đọc chắc thì để trống."
+                "instruction": "Số tiền in cạnh nhãn «Cần thanh toán» trên màn hình, chép đúng như trên ảnh kể cả đơn vị (ví dụ 882.000đ). Khung «Thông tin đơn hàng» chữ nhỏ, mỗi dòng nhãn bên trái và số căn phải cùng hàng: đọc kỹ từng hàng. Nhãn không có trên màn, không có số cạnh nhãn, hoặc mờ không đọc chắc thì để trống."
               },
               {
                 "name": "dep_label_seen",
@@ -3679,11 +3698,11 @@
               },
               {
                 "as": "pics",
-                "expr": "[{'file': f['file'], 'kind': cell_text(map_value('screen_type', f['d'], '')), 'ocr': join_text(split_text(fold_text(f['text']), ' '), ' '), 'ocr_clean': join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(f['text'])), '\\n', ' '), '\\t', ' '), '&', ' '), ',', ' '), '.', ' '), ';', ' '), ':', ' '), '(', ' '), ')', ' '), '[', ' '), ']', ' '), '/', ' '), '-', ' '), '_', ' '), '|', ' '), '!', ' '), '?', ' '), '\"', ' '), '\\'', ' '), '“', ' '), '”', ' '), '‘', ' '), '’', ' '), '«', ' '), '»', ' '), ' '), ' '), 'cod_value': cell_text(map_value('cod_value', f['d'], '')), 'need_value': cell_text(map_value('need_value', f['d'], '')), 'dep_seen': cell_text(map_value('dep_label_seen', f['d'], ''))} for f in col['fields_read'] if f['ok'] == 1]"
+                "expr": "[{'file': f['file'], 'kind': cell_text(map_value('screen_type', f['d'], '')), 'ocr': join_text(split_text(fold_text(f['text']), ' '), ' '), 'ocr_clean': join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(f['text'])), '\\n', ' '), '\\t', ' '), '&', ' '), ',', ' '), '.', ' '), ';', ' '), ':', ' '), '(', ' '), ')', ' '), '[', ' '), ']', ' '), '/', ' '), '-', ' '), '_', ' '), '|', ' '), '!', ' '), '?', ' '), '\"', ' '), '\\'', ' '), '“', ' '), '”', ' '), '‘', ' '), '’', ' '), '«', ' '), '»', ' '), ' '), ' '), 'cod_value': cell_text(map_value('cod_value', f['d'], '')) or ((regex_extract(join_text(split_text(fold_text(cell_text(f['text'])), ' '), ' '), '(?<!giao )(?<!phi )nhan hang ([0-9][0-9.,]*d)(?:[^a-z0-9]|$)', 1) or '') if ' thanh toan khi nhan hang ' in (' ' + join_text(split_text(fold_text(cell_text(f['text'])), ' '), ' ') + ' ') else ''), 'need_value': cell_text(map_value('need_value', f['d'], '')), 'dep_seen': cell_text(map_value('dep_label_seen', f['d'], ''))} for f in col['fields_read'] if f['ok'] == 1]"
               },
               {
                 "as": "pic_vals",
-                "expr": "[{'file': p['file'], 'kind': p['kind'], 'cod': vc if (p['kind'] == 'checkout' and tc != '' and tc in ac) else None, 'need': vn if (p['kind'] == 'checkout' and tn != '' and tn in an) else None, 'dep': p['kind'] == 'checkout' and p['dep_seen'] == 'yes' and (' so tien can dat coc ' in (' ' + p['ocr_clean'] + ' '))} for p in col['pics'] for tc in [(regex_extract(fold_text(cell_text(p['cod_value'])), '^[^0-9a-z-]*(.*?[0-9a-z])[^0-9a-z]*$', 1) or '')] for tn in [(regex_extract(fold_text(cell_text(p['need_value'])), '^[^0-9a-z-]*(.*?[0-9a-z])[^0-9a-z]*$', 1) or '')] for ac in [[x for t in split_text((split_text('x ' + p['ocr'] + ' ', 'thanh toan khi nhan hang') + ['', ''])[1], ' ')[:6] for x in [regex_extract(t, '^[^0-9a-z-]*(.*?[0-9a-z])[^0-9a-z]*$', 1) or ''] if x != '']] for an in [[x for t in split_text((split_text('x ' + p['ocr'] + ' ', 'can thanh toan') + ['', ''])[1], ' ')[:6] for x in [regex_extract(t, '^[^0-9a-z-]*(.*?[0-9a-z])[^0-9a-z]*$', 1) or ''] if x != '']] for e in [(regex_extract(fold_text(cell_text(p['cod_value'])), '^[^0-9a-z-]*(.*?[0-9a-z])[^0-9a-z]*$', 1) or '')] for full in [regex_match(e, '^[^0-9-]{0,3}[0-9][0-9.,]*[ ]?(?:k|nghin|ngan|tr|trieu)?[ ]?(?:d|dong|vnd)?$')] for body in [regex_extract(e, '^[^0-9-]{0,3}([0-9][0-9.,]*)', 1)] for unit in [regex_extract(e, '[0-9.,][ ]?(k|nghin|ngan|tr|trieu)[ ]?(?:d|dong|vnd)?$', 1) or ''] for mult in [1000000 if unit in ['tr', 'trieu'] else (1000 if unit in ['k', 'nghin', 'ngan'] else 1)] for vv in [None if not full else ((num(text_replace(text_replace(body, '.', ''), ',', '')) * mult if (regex_match(body, '^[0-9]{1,3}([.,][0-9]{3})+$') and unit == '') else (num(body) * mult if regex_match(body, '^[0-9]+$') else (num(text_replace(body, ',', '.')) * mult if (regex_match(body, '^[0-9]+[.,][0-9]{1,2}$') and unit != '') else None))))] for vc in [vv] for e in [(regex_extract(fold_text(cell_text(p['need_value'])), '^[^0-9a-z-]*(.*?[0-9a-z])[^0-9a-z]*$', 1) or '')] for full in [regex_match(e, '^[^0-9-]{0,3}[0-9][0-9.,]*[ ]?(?:k|nghin|ngan|tr|trieu)?[ ]?(?:d|dong|vnd)?$')] for body in [regex_extract(e, '^[^0-9-]{0,3}([0-9][0-9.,]*)', 1)] for unit in [regex_extract(e, '[0-9.,][ ]?(k|nghin|ngan|tr|trieu)[ ]?(?:d|dong|vnd)?$', 1) or ''] for mult in [1000000 if unit in ['tr', 'trieu'] else (1000 if unit in ['k', 'nghin', 'ngan'] else 1)] for vv in [None if not full else ((num(text_replace(text_replace(body, '.', ''), ',', '')) * mult if (regex_match(body, '^[0-9]{1,3}([.,][0-9]{3})+$') and unit == '') else (num(body) * mult if regex_match(body, '^[0-9]+$') else (num(text_replace(body, ',', '.')) * mult if (regex_match(body, '^[0-9]+[.,][0-9]{1,2}$') and unit != '') else None))))] for vn in [vv]]"
+                "expr": "[{'file': p['file'], 'kind': p['kind'], 'cod': vc if (p['kind'] == 'checkout' and tc != '' and tc in ac) else None, 'need': vn if (p['kind'] == 'checkout' and tn != '' and tn in an) else None, 'dep': p['kind'] == 'checkout' and p['dep_seen'] == 'yes' and (' so tien can dat coc ' in (' ' + p['ocr_clean'] + ' '))} for p in col['pics'] for tc in [(regex_extract(fold_text(cell_text(p['cod_value'])), '^[^0-9a-z-]*(.*?[0-9a-z])[^0-9a-z]*$', 1) or '')] for tn in [(regex_extract(fold_text(cell_text(p['need_value'])), '^[^0-9a-z-]*(.*?[0-9a-z])[^0-9a-z]*$', 1) or '')] for ac in [[x for t in split_text((split_text('x ' + p['ocr'] + ' ', 'thanh toan khi nhan hang') + ['', ''])[1], ' ')[:6] for x in [regex_extract(t, '^[^0-9a-z-]*(.*?[0-9a-z])[^0-9a-z]*$', 1) or ''] if x != ''] + [x for x in [regex_extract(p['ocr'], '(?<!giao )(?<!phi )nhan hang ([0-9][0-9.,]*d)(?:[^a-z0-9]|$)', 1) or ''] if x != '' and ' thanh toan khi nhan hang ' in (' ' + p['ocr'] + ' ')]] for an in [[x for t in split_text((split_text('x ' + p['ocr'] + ' ', 'can thanh toan') + ['', ''])[1], ' ')[:6] for x in [regex_extract(t, '^[^0-9a-z-]*(.*?[0-9a-z])[^0-9a-z]*$', 1) or ''] if x != '']] for e in [(regex_extract(fold_text(cell_text(p['cod_value'])), '^[^0-9a-z-]*(.*?[0-9a-z])[^0-9a-z]*$', 1) or '')] for full in [regex_match(e, '^[^0-9-]{0,3}[0-9][0-9.,]*[ ]?(?:k|nghin|ngan|tr|trieu)?[ ]?(?:d|dong|vnd)?$')] for body in [regex_extract(e, '^[^0-9-]{0,3}([0-9][0-9.,]*)', 1)] for unit in [regex_extract(e, '[0-9.,][ ]?(k|nghin|ngan|tr|trieu)[ ]?(?:d|dong|vnd)?$', 1) or ''] for mult in [1000000 if unit in ['tr', 'trieu'] else (1000 if unit in ['k', 'nghin', 'ngan'] else 1)] for vv in [None if not full else ((num(text_replace(text_replace(body, '.', ''), ',', '')) * mult if (regex_match(body, '^[0-9]{1,3}([.,][0-9]{3})+$') and unit == '') else (num(body) * mult if regex_match(body, '^[0-9]+$') else (num(text_replace(body, ',', '.')) * mult if (regex_match(body, '^[0-9]+[.,][0-9]{1,2}$') and unit != '') else None))))] for vc in [vv] for e in [(regex_extract(fold_text(cell_text(p['need_value'])), '^[^0-9a-z-]*(.*?[0-9a-z])[^0-9a-z]*$', 1) or '')] for full in [regex_match(e, '^[^0-9-]{0,3}[0-9][0-9.,]*[ ]?(?:k|nghin|ngan|tr|trieu)?[ ]?(?:d|dong|vnd)?$')] for body in [regex_extract(e, '^[^0-9-]{0,3}([0-9][0-9.,]*)', 1)] for unit in [regex_extract(e, '[0-9.,][ ]?(k|nghin|ngan|tr|trieu)[ ]?(?:d|dong|vnd)?$', 1) or ''] for mult in [1000000 if unit in ['tr', 'trieu'] else (1000 if unit in ['k', 'nghin', 'ngan'] else 1)] for vv in [None if not full else ((num(text_replace(text_replace(body, '.', ''), ',', '')) * mult if (regex_match(body, '^[0-9]{1,3}([.,][0-9]{3})+$') and unit == '') else (num(body) * mult if regex_match(body, '^[0-9]+$') else (num(text_replace(body, ',', '.')) * mult if (regex_match(body, '^[0-9]+[.,][0-9]{1,2}$') and unit != '') else None))))] for vn in [vv]]"
               },
               {
                 "as": "image_rows",
@@ -3791,7 +3810,7 @@
           }
         }
       },
-      "version": "1.8.1",
+      "version": "1.8.5",
       "include_blocks": [
         {
           "block": "ams_order_oms_reconcile",
@@ -6286,15 +6305,15 @@
               },
               {
                 "as": "disp_lines",
-                "expr": "[('Ảnh Requester gửi cho thấy ' if r['basis'] == 'image' else 'Theo lời báo của Requester, ') + ('ô «' + nm + '» ' + (('trống trên trang, trong khi dữ liệu hệ thống có giá trị «' + sy + '»') if r['kind'] == 'blank' else (('hiển thị giá trị khác dữ liệu hệ thống «' + sy + '»') if r['basis'] == 'image' else ('hiển thị «' + sh + '», trong khi dữ liệu hệ thống là «' + sy + '»')))) + '.' for r in col['disp_rows'] for nm0 in [text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(r['name']), '\\r', ' '), '\\n', ' '), '|', '/'), '[~', '('), '{', '('), '}', ')')] for nm in [((nm0[:79] + '…') if len(nm0) > 80 else nm0)] for sy0 in [text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(r['sys']), '\\r', ' '), '\\n', ' '), '|', '/'), '[~', '('), '{', '('), '}', ')')] for sy in [((sy0[:119] + '…') if len(sy0) > 120 else sy0)] for sh0 in [text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(r['shown']), '\\r', ' '), '\\n', ' '), '|', '/'), '[~', '('), '{', '('), '}', ')')] for sh in [((sh0[:119] + '…') if len(sh0) > 120 else sh0)]]"
+                "expr": "[('Ảnh Requester gửi: ' if r['basis'] == 'image' else 'Requester báo: ') + ('ô «' + nm + '» ' + ('trống trên trang' if r['kind'] == 'blank' else ('hiển thị giá trị khác dữ liệu hệ thống' if r['basis'] == 'image' else 'hiển thị «' + sh + '»'))) + '.\\nDữ liệu hệ thống: ' + nm + ' = ' + sy + ((' (SKU ' + col['sku_c'] + ')') if col['sku_c'] != '—' else '') + '.' for r in col['disp_rows'] for nm0 in [text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(r['name']), '\\r', ' '), '\\n', ' '), '|', '/'), '[~', '('), '{', '('), '}', ')')] for nm in [((nm0[:79] + '…') if len(nm0) > 80 else nm0)] for sy0 in [text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(r['sys']), '\\r', ' '), '\\n', ' '), '|', '/'), '[~', '('), '{', '('), '}', ')')] for sy in [((sy0[:119] + '…') if len(sy0) > 120 else sy0)] for sh0 in [text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(r['shown']), '\\r', ' '), '\\n', ' '), '|', '/'), '[~', '('), '{', '('), '}', ')')] for sh in [((sh0[:119] + '…') if len(sh0) > 120 else sh0)]]"
               },
               {
                 "as": "disp_end",
-                "expr": "(' Chi tiết trong ảnh bằng chứng đính kèm.' if (any([r['basis'] == 'image' for r in col['disp_rows']]) and col['has_evidence']) else '') + (' Chưa xác nhận bằng ảnh (ảnh không đọc chắc hoặc không có).' if all([r['basis'] == 'claim' for r in col['disp_rows']]) else '') + ' Chuyển đội dự án kiểm tra hiển thị.'"
+                "expr": "'\\nBằng chứng: ' + ('Ảnh đính kèm xác nhận lỗi hiển thị.' if (any([r['basis'] == 'image' for r in col['disp_rows']]) and col['has_evidence']) else ('Chưa xác nhận bằng ảnh.' if all([r['basis'] == 'claim' for r in col['disp_rows']]) else 'Ảnh Requester gửi cho thấy lỗi hiển thị.')) + '\\nKết luận: Lỗi hiển thị Web/App, chuyển đội dự án kiểm tra.\\n\\nNhờ team dự án {assignee} kiểm tra và xử lý giúp case này ạ.'"
               },
               {
                 "as": "disp_fit_k",
-                "expr": "([k for k in range(min(len(col['disp_lines']), 10), 0, -1) if len('Kết quả kiểm tra hiển thị trên Web/App FPTShop: ') + sum([len(ln) + 1 for ln in col['disp_lines'][:k]]) + len(((' (còn ' + str(len(col['disp_rows']) - k) + ' thông số khác.)') if len(col['disp_rows']) > k else '')) + len(col['disp_end']) <= 3900] + [1])[0] if len(col['disp_lines']) > 0 else 0"
+                "expr": "([k for k in range(min(len(col['disp_lines']), 10), 0, -1) if len('Kết quả: Màn hình Web/App hiển thị khác dữ liệu hệ thống.\\n') + sum([len(ln) + 1 for ln in col['disp_lines'][:k]]) + len(((' (còn ' + str(len(col['disp_rows']) - k) + ' thông số khác.)') if len(col['disp_rows']) > k else '')) + len(col['disp_end']) <= 3900] + [1])[0] if len(col['disp_lines']) > 0 else 0"
               },
               {
                 "as": "body_budget",
@@ -6370,7 +6389,7 @@
               },
               {
                 "as": "disp_note",
-                "expr": "'' if len(col['disp_rows']) == 0 else 'Kết quả kiểm tra hiển thị trên Web/App FPTShop: ' + join_text(col['disp_lines'][:col['disp_fit_k']], ' ') + ((' (còn ' + str(len(col['disp_rows']) - col['disp_fit_k']) + ' thông số khác.)') if len(col['disp_rows']) > col['disp_fit_k'] else '') + col['disp_end']"
+                "expr": "'' if len(col['disp_rows']) == 0 else 'Kết quả: Màn hình Web/App hiển thị khác dữ liệu hệ thống.\\n' + join_text(col['disp_lines'][:col['disp_fit_k']], '\\n') + (('\\n(còn ' + str(len(col['disp_rows']) - col['disp_fit_k']) + ' thông số khác.)') if len(col['disp_rows']) > col['disp_fit_k'] else '') + col['disp_end']"
               },
               {
                 "as": "note_old",
@@ -6379,6 +6398,10 @@
               {
                 "as": "ticket_note",
                 "expr": "col['disp_note'] if col['check_id'] == 'web_display_mismatch' else col['note_old']"
+              },
+              {
+                "as": "team_comment",
+                "expr": "text_replace(col['ticket_note'], 'giúp case này ạ.', 'giúp AMS case này ạ.') if col['check_id'] == 'web_display_mismatch' else None"
               },
               {
                 "as": "reply_result",
@@ -6647,7 +6670,8 @@
               "reply_to_testing": "${s03d_ticket_note.rows_derived.0.handoff_reply_to_testing}",
               "skip_narrative": "${s03d_ticket_note.rows_derived.0.handoff_skip_narrative?}",
               "ticket_note": "${s03d_ticket_note.rows_derived.0.ticket_note}",
-              "epic": "${s03d_ticket_note.rows_derived.0.handoff_epic}"
+              "epic": "${s03d_ticket_note.rows_derived.0.handoff_epic}",
+              "team_comment": "${s03d_ticket_note.rows_derived.0.team_comment?}"
             },
             "item_key": "${issue_key}:conclusion",
             "item_version": "${s00a_jira_get_issue.updated?}",
@@ -7530,8 +7554,28 @@
                 "expr": "len(cell_text(col['ocr'])) > 9000"
               },
               {
+                "as": "ocr_norm",
+                "expr": "join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(col['ocr'])), '\\n', ' '), '\\t', ' '), '&', ' '), ',', ' '), '.', ' '), ';', ' '), ':', ' '), '(', ' '), ')', ' '), '[', ' '), ']', ' '), '/', ' '), '-', ' '), '_', ' '), '|', ' '), '!', ' '), '?', ' '), '\"', ' '), '\\'', ' '), '“', ' '), '”', ' '), '‘', ' '), '’', ' '), '«', ' '), '»', ' '), ' '), ' ')"
+              },
+              {
+                "as": "sys_norm",
+                "expr": "[join_text(split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(x)), '\\n', ' '), '\\t', ' '), '&', ' '), ',', ' '), '.', ' '), ';', ' '), ':', ' '), '(', ' '), ')', ' '), '[', ' '), ']', ' '), '/', ' '), '-', ' '), '_', ' '), '|', ' '), '!', ' '), '?', ' '), '\"', ' '), '\\'', ' '), '“', ' '), '”', ' '), '‘', ' '), '’', ' '), '«', ' '), '»', ' '), ' '), ' ') for x in col['sysv']]"
+              },
+              {
+                "as": "sys_toks",
+                "expr": "regex_findall(fold_text(cell_text(map_value('name', col['row'], '')))[:200], '[a-z0-9]+')"
+              },
+              {
+                "as": "sys_pat",
+                "expr": "('(?<![a-z0-9])' + join_text(col['sys_toks'], '[^a-z0-9]+') + '(?![a-z0-9]).{0,60}') if len(col['sys_toks']) > 0 else ''"
+              },
+              {
+                "as": "sys_win",
+                "expr": "regex_findall(col['ocr_norm'], col['sys_pat']) if (col['basis'] == 'image' and not col['ocr_long'] and col['sys_pat'] != '' and len(col['sys_pat']) <= 190) else []"
+              },
+              {
                 "as": "sys_seen",
-                "expr": "cell_text(col['ocr']) != '' and (any([f != '' and f in col['ocr_flat'] for f in col['sys_flat']]) or (not col['ocr_long'] and any([regex_match(' ' + cell_text(col['ocr']) + ' ', ' ' + n + '( |[a-z])') for n in col['sys_nums']])))"
+                "expr": "cell_text(col['ocr']) != '' and ((col['basis'] != 'image' and (any([f != '' and f in col['ocr_flat'] for f in col['sys_flat']]) or (not col['ocr_long'] and any([regex_match(' ' + cell_text(col['ocr']) + ' ', ' ' + n + '( |[a-z])') for n in col['sys_nums']])))) or (col['basis'] == 'image' and not col['ocr_long'] and (any([s != '' and (' ' + s + ' ') in (' ' + wn + ' ') for wn in col['sys_win'] for s in col['sys_norm']]) or any([regex_match(' ' + wn + ' ', ' ' + n + '( |[a-z])') for wn in col['sys_win'] for n in col['sys_nums']]))))"
               },
               {
                 "as": "claim_cls",
@@ -7738,7 +7782,7 @@
           }
         }
       },
-      "version": "1.7.3"
+      "version": "1.7.7"
     },
     "wf_ams_inc_02_3": {
       "data_classes": [
