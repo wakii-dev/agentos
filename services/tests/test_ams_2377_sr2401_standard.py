@@ -26,7 +26,7 @@ PINS = {
     "ams_required_fields": "1.59.0",
     "wf_ams_w1_01": "1.160.0",
     "ams_w2_conclusions": "1.66.1",
-    WF: "1.8.1",
+    WF: "1.8.2",
 }
 ALL = ["missing_info", "read_failed", *BUSINESS]
 @pytest.fixture(scope="module")
@@ -130,15 +130,21 @@ def test_step6_escalation_uses_ams_team_comment_template(check_id, issue_type, o
     assert "Tồn kho mẫu." in d["team_comment"] and "Kết luận: r." in d["team_comment"]
 
 
-@pytest.mark.parametrize("check_id", ["no_book", "book_has_transactions"])
-def test_step8_mismatch_reply_uses_ams_comment_template(check_id):
-    d = _s03c(check_id=check_id, stock_sentence="Tồn kho mẫu.", booking_sentence="Giao dịch mẫu.", qty_sentence="Khớp.")
+def test_step8_mismatch_reply_uses_ams_comment_template():
+    d_nb = _s03c(check_id="no_book", stock_sentence="Tồn kho mẫu.")
+    assert d_nb["reply_text"] == (
+        "Dear anh/chị [~nvmau02], hiện AMS kiểm tra tồn kho MSP 00001313 tại shop 80006 "
+        "không còn số lượng bị book (đã đặt = 0). Nhờ anh/chị kiểm tra lại màn hình tồn kho ạ."
+    )
+    assert d_nb["handoff_reply_only"] is True and d_nb["handoff_skip_narrative"] is False and d_nb["team_comment"] == ""
+
+    d_tx = _s03c(check_id="book_has_transactions", stock_sentence="Tồn kho mẫu.", booking_sentence="Giao dịch mẫu.", qty_sentence="Khớp.")
     want = (
         "Nhờ [~nvmau02] check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống. "
         "Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ."
     )
-    assert d["reply_text"].splitlines()[0] == want
-    assert d["handoff_reply_only"] is True and d["handoff_skip_narrative"] is False and d["team_comment"] == ""
+    assert d_tx["reply_text"].splitlines()[0] == want
+    assert d_tx["handoff_reply_only"] is True and d_tx["handoff_skip_narrative"] is False and d_tx["team_comment"] == ""
 
 
 def test_step8_missing_info_uses_ams_template_for_support_request_and_incident():
