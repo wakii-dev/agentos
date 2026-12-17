@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3344 (2026-12-17, spec ams-sr-20-1-software-key R-9, AD-11): pack 0.7.97 — wf_ams_sr_20_1 1.3.0: verdict not_on_rsa ⇒ reply_only + reply_text «Dear anh/chị [~reporter], em chưa tìm thấy đơn hàng {order} trên hệ thống bán hàng ICT, nhờ anh chị kiểm tra lại mã đơn giúp em.» (câu ở texts.not_on_rsa) ⇒ W1-04 đăng, W1-02 không comment.",
     "#2171 (2026-12-16, tester TADS-69085 / TADS-69089): wf_ams_inc_14_1 2.5.0, ams_inc_14_1_conclusions 1.1.0 — (1) đơn đã thanh toán (paid / paid_unrecorded) gán cứng Epic TADS-36578 qua cột epic của bảng riêng INC-14.1, s03e chuyển sang WF-W1-02; not_paid / order_not_found không có dòng ⇒ giữ như cũ (không gán Epic). (2) Đơn chưa thanh toán đủ mà ticket không có ảnh giao dịch (không ảnh chuyển khoản và không ảnh chưa đọc được) ⇒ chỉ MỘT comment soạn sẵn (reply_text + reply_only) tag reporter, nhờ bổ sung ảnh giao dịch; không còn comment chi tiết đơn / thanh toán. Bảng W1 không đổi.",
     "#3233 (2026-12-15, sửa CI sau #3232, spec pack-sync-skip-older): CHỈ nâng version, không đổi hàng, bước hay định nghĩa — pack 0.7.87 → 0.7.88, ams_w2_conclusions 1.66.0 → 1.66.1, wf_ams_inc_11_1 2.13.0 → 2.13.1, wf_ams_sr_02_1_vac 1.3.0 → 1.3.1, wf_ams_sr_02_2_vac 1.3.0 → 1.3.1, wf_ams_sr_02_3_vac 1.3.0 → 1.3.1, wf_ams_sr_03_1 2.10.0 → 2.10.1. Bảng nâng để boot sync cài lại đúng hàng seed (CI đang giữ hàng cũ do #3191); workflow nâng để publish bản mới bind lại bảng đó. [bump-3233: pack=0.7.88; ams_w2_conclusions=1.66.1; wf_ams_inc_11_1=2.13.1; wf_ams_sr_02_1_vac=1.3.1; wf_ams_sr_02_2_vac=1.3.1; wf_ams_sr_02_3_vac=1.3.1; wf_ams_sr_03_1=2.10.1]",
     "#3217 (2026-12-15, AMS VADS-35640/35641): pack 0.7.86 — wf_ams_sr_02_1_vac / sr_02_2_vac / sr_02_3_vac 1.3.0, wf_ams_sr_03_1 2.10.0, ams_w2_conclusions 1.66.0 — mã đơn tiêm chủng = ĐÚNG 23 chữ số (^[0-9]{23}$; regex_findall '(?<![0-9])[0-9]{23}(?![0-9])'), bỏ luật «bắt đầu bằng 58» ở input pattern / note / x-agentos-pattern-reason / derivation / requester_reply_cause (SR-03.1 order_not_found). Cùng quy tắc với bảng W1 ams_required_fields 1.56.0. Không đụng use case khác.",
@@ -292,7 +293,7 @@
       "0.7.96 — wf_ams_sr_23_2 1.12.1 + ams_order_channel_map 1.2.0: #3321 R-18 (h): «Kênh áp dụng» ghi kênh đơn như màn RSA («Mobile app RSA», ict-rsa-web listOrderChannel; mã không có nhãn ghi tên kênh Promotion); thêm kênh 8 → AppCTV, 13 → AppFPTShop. Chỉ ảnh."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.96",
+    "pack_version": "0.7.97",
     "worker": {
       "owner_sub": "khoipd"
     },

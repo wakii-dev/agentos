@@ -147,7 +147,7 @@ def test_versions():
     pack = json.loads((PACKS / "ams-w2-order-payment-investigation.json").read_text("utf-8"))
     overlay = json.loads((PACKS / "authoring/ams-w2-order-payment-investigation.json").read_text("utf-8"))
     frag = json.loads((PACKS / "authoring/fragments/wf_ams_inc_19_1.json").read_text("utf-8"))
-    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.96"  # 0.7.53: SR-23.2 promo log (#2912)
+    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.97"  # 0.7.53: SR-23.2 promo log (#2912)
     # #3165: fragment gắn khối ams_agent_comments ⇒ pack có thêm các bước ib_* do finisher chèn;
     # phần còn lại phải vẫn khớp nguyên văn fragment.
     built = next(w for w in pack["workflows"] if w["id"] == "wf_ams_inc_19_1")
@@ -161,7 +161,7 @@ def test_versions():
                if not s["id"].startswith("ib_agent_comments") and s["id"] != "ib_comment_history"]))
     assert without_blocks == frag["workflow"]
     w1 = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
-    assert w1["workflows"]["wf_ams_w1_02"]["version"] == "2.3.1"  # #2934: W1-02 1.65.0
+    assert w1["workflows"]["wf_ams_w1_02"]["version"] == "2.4.0"  # #2934: W1-02 1.65.0
     assert NOTE not in json.dumps({d["as"]: d["expr"] for d in _w1_02_steps()["s04e_comment_text"]["params"]["derivations"]},
                                   ensure_ascii=False)
 

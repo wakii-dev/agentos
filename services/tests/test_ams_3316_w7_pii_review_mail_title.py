@@ -350,7 +350,7 @@ def test_the_title_skill_is_an_l0_self_hosted_extractor_with_two_fields():
 # ── R-10: other use cases and versions ─────────────────────────────────────────
 def test_versions_pass_the_portal_ones_and_the_pack_keeps_its_rai_version():
     assert [_wf(w)["version"] for w in WFS] == ["5.7.0", "4.8.0", "4.8.0"]  # #3339 > dev 5.6.0 / 4.7.0
-    assert _pack()["pack_version"] == "1.11.0"
+    assert _pack()["pack_version"] == "1.12.0"
 
 
 def test_the_mail_body_template_cells_are_untouched_by_the_pack():
@@ -366,7 +366,7 @@ def test_the_sr_20_1_row_and_the_mail_result_flow_are_unchanged():
     chains = next(t for t in _pack()["tables"] if t["name"] == "ams_data_export_chains")
     row = next(r for r in chains["rows"] if r["use_case"] == "SR-20.1")
     assert row["mail_subject_template"] == "[Request - Data - Key phần mềm] Hỗ trợ xuất key phần mềm {summary}"
-    assert _wf("wf_ams_sr_data_export_mail_result")["version"] == "3.4.0"  # #3339 comment
+    assert _wf("wf_ams_sr_data_export_mail_result")["version"] == "3.5.0"  # #3339 comment
 
 
 # ── #3339: the model writes the whole part after the prefix; no repeated time ──

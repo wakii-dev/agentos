@@ -196,7 +196,7 @@ def test_w1_02_reply_only_drops_only_the_proposal_comment():
     for sid in ("s06ka_jira_add_attachment", "s06kc_jira_update_issue", "s08k_reply_handoff"):
         assert "reply_only" not in steps[sid].get("guard", ""), sid
     assert steps["s08k_reply_handoff"]["params"]["handoff_inputs"]["reply_body"] == \
-        "${reply_text?}"
+        "${s04e_comment_text.rows_derived.0.reply_body || reply_text?}"  # #3344
 
 
 def test_w1_02_reply_text_alone_is_a_ready_reply():
