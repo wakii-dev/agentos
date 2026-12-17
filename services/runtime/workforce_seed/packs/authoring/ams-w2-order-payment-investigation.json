@@ -293,7 +293,7 @@
       "0.7.96 — wf_ams_sr_23_2 1.12.1 + ams_order_channel_map 1.2.0: #3321 R-18 (h): «Kênh áp dụng» ghi kênh đơn như màn RSA («Mobile app RSA», ict-rsa-web listOrderChannel; mã không có nhãn ghi tên kênh Promotion); thêm kênh 8 → AppCTV, 13 → AppFPTShop. Chỉ ảnh."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.97",
+    "pack_version": "0.7.98",
     "worker": {
       "owner_sub": "khoipd"
     },

@@ -26,7 +26,7 @@ PINS = {
     "ams_required_fields": "1.61.0",
     "wf_ams_w1_01": "1.164.0",
     "ams_w2_conclusions": "1.67.0",
-    WF: "1.8.4",
+    WF: "1.8.5",
 }
 ALL = ["missing_info", "read_failed", *BUSINESS]
 @pytest.fixture(scope="module")
@@ -574,4 +574,24 @@ def test_multi_msp_multi_shop_golden_case_runs_end_to_end():
     assert _value(cid, "outputs.s03a_detect.decisions.0.check_id") == "orphan_book"
     assert _value(cid, "outputs.s03d_handoff.target_workflow") == "wf_ams_w1_02"
     assert _value(cid, "outputs.s03c_ticket_text.rows_derived.0.evidence_files.0.ref") is not None
+
+
+def test_comment_pair_overrides_stale_w1_01_shop_code_handoff():
+    """TADS-69162: W1-01 forwards shop_code from Description (80938) with empty sku_code; a newer user comment
+    naming both MSP and shop (MSP 00001313 shop 80006) must win instead of pairing 00001313 with stale 80938."""
+    d = _derive("s00b_ticket_facts", {
+        "summary": "[AI-TEST][SR-24.01] Demo 2b - Không còn book (MSP: 00006938, Shop: 80938)",
+        "description": "|*Mã shop*|80938|\n|*MSP*|00006938|",
+        "created": "2026-12-17T22:16:00.000+0700",
+        "created_iso": "2026-12-17T22:16:00.000+0700",
+        "sku_input": "",
+        "shop_input": "80938",
+        "ticket_error": "",
+        "monitor_email": "mon@example.com",
+        "attachments": _images(3),
+        "comments": [{"body": "MSP 00001313 shop 80006"}],
+    })
+    assert d["pairs"] == [{"sku": "00001313", "shop": "80006"}]
+    assert (d["sku"], d["shop"]) == ("00001313", "80006")
+
 
