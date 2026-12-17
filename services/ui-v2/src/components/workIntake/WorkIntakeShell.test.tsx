@@ -144,9 +144,24 @@ describe("bước 1 — Kể việc", () => {
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Đổi và xoá" }));
     await waitFor(() => expect(document.querySelectorAll(".wi-wd")).toHaveLength(1));
-    expect(screen.getByLabelText("Quản lý trực tiếp")).toBeTruthy();
+    expect(screen.getByLabelText(/^Quản lý trực tiếp \* \(bắt buộc\)$/)).toBeTruthy(); // ô bắt buộc mang dấu *
     await waitFor(() => expect(api.putStory).toHaveBeenCalled(), { timeout: 3000 });
     expect(api.putStory.mock.calls.at(-1)![1]).toMatchObject({ workplace_mode: "fptshop" });
+  });
+  it("feedback BU 17/12: ô bắt buộc có *, ô khuyến khích ghi (Nên có), ô không bắt buộc không ghi gì; cách chạy là một câu hỏi", async () => {
+    mount(`/work-intake/${ID}/story`);
+    await screen.findByDisplayValue(/Đối soát tiền mặt/);
+    const form = document.querySelector("#wi-v-form")!;
+    expect([...form.querySelectorAll(".wi-opt")].map((e) => e.textContent)).toEqual([]); // hết "nếu có" / "không bắt buộc"
+    for (const name of [/^Việc anh\/chị muốn giao là gì\? \* \(bắt buộc\)$/, /^Kết quả gửi cho ai\? \* \(bắt buộc\)$/]) {
+      expect(screen.getByLabelText(name)).toBeTruthy();
+    }
+    expect(screen.getByLabelText(/^Bước nào hay sai hoặc mất thời gian nhất\? \(Nên có\)$/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Vì sao là mốc này$/)).toBeTruthy();
+    const run = document.getElementById("wi-lab-run")!;
+    expect(run.className).toBe("wi-lab");
+    expect(run.parentElement!.className).toBe("wi-q");
+    expect(screen.getByRole("group", { name: /^Muốn Oshin số chạy việc này thế nào\?\s+\(bắt buộc\)$/ })).toBeTruthy();
   });
 
   it("Enter trong ô thao tác chèn ô mới ngay sau và focus nó", async () => {

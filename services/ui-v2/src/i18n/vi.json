@@ -26211,6 +26211,18 @@
     "defaultMessage": "Quản lý đăng ký Oshin số",
     "description": "Tiêu đề màn quản lý phiếu"
   },
+  "work.intake.mark.legend": {
+    "defaultMessage": "Mục có dấu * là bắt buộc.",
+    "description": "Chú thích dấu * ở đầu form Kể việc"
+  },
+  "work.intake.mark.recommended": {
+    "defaultMessage": "(Nên có)",
+    "description": "Dấu in đậm cạnh nhãn ô khuyến khích điền"
+  },
+  "work.intake.mark.required": {
+    "defaultMessage": "bắt buộc",
+    "description": "Chữ cho trình đọc màn hình sau dấu * của ô bắt buộc"
+  },
   "work.intake.mine.col.code": {
     "defaultMessage": "Mã",
     "description": "Cột mã phiếu"

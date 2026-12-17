@@ -4,9 +4,10 @@
  * (`StepFiles`), "có gì trong tay", bỏ bước (khi ≥2 bước). Lưới 1fr 1.4fr, 1 cột ≤600px (CSS).
  */
 import { ActionList } from "@/components/workIntake/ActionList";
+import { RecMark, ReqMark } from "@/components/workIntake/FieldMarks";
 import { StepFiles } from "@/components/workIntake/StepFiles";
 import {
-  EMAIL_MODES, emailHowLabel, emailModeLabel, optText, whereDetail, whereLabelForMode,
+  EMAIL_MODES, emailHowLabel, emailModeLabel, whereDetail, whereLabelForMode,
 } from "@/components/workIntake/workIntakeCopy";
 import type { WorkIntakeAction } from "@/components/workIntake/workIntakeReducer";
 import { defineMessages, t } from "@/lib/i18n";
@@ -53,12 +54,15 @@ export function StepCard({ step, index, count, mode, whereVocab, attachments, ac
   const patch = (p: Partial<Omit<WorkIntakeStoryStep, "key" | "actions">>) => dispatch({ type: "PATCH_STEP", key: step.key, patch: p });
   const coach = [MSG.coach1, MSG.coach2, MSG.coach3][Math.min(j, 2)]!;
   const fileLabel = d.fileLabel ?? t(d.sampleFile ? MSG.fileSample : MSG.fileScreen);
+  // Bắt buộc = ít nhất một bước có nơi làm + thao tác và cả phiếu có ít nhất một file mẫu (rail `needItems`):
+  // dấu * đặt ở bước 1; các bước sau không đánh dấu.
+  const req = j === 0 ? <> <ReqMark /></> : null;
   return (
     <fieldset className="wi-wd">
       <legend>{t(MSG.legend, { n: j + 1 })}</legend>
       <p className="wi-coach wi-full">{t(coach)}</p>
       <div className="wi-full">
-        <label htmlFor={`wi-st-w-${j}`}>{t(MSG.where)}</label>
+        <label htmlFor={`wi-st-w-${j}`}>{t(MSG.where)}{req}</label>
         <select
           id={`wi-st-w-${j}`} value={step.where ?? ""}
           onChange={(e) => patch({ where: (e.target.value || null) as WorkIntakeStepWhere | null })}
@@ -78,7 +82,7 @@ export function StepCard({ step, index, count, mode, whereVocab, attachments, ac
       )}
       {d.link && (
         <div>
-          <label htmlFor={`wi-st-u-${j}`}>{t(MSG.link)} <span className="wi-opt">{optText("ifAny")}</span></label>
+          <label htmlFor={`wi-st-u-${j}`}>{t(MSG.link)}</label>
           <input
             type="text" id={`wi-st-u-${j}`} value={step.access_link} placeholder={t(MSG.linkPh)} inputMode="url"
             onChange={(e) => patch({ access_link: e.target.value })}
@@ -98,17 +102,17 @@ export function StepCard({ step, index, count, mode, whereVocab, attachments, ac
           </div>
         </div>
       )}
-      <ActionList stepKey={step.key} index={j} actions={step.actions} examples={d.actionExamples} dispatch={dispatch} />
+      <ActionList stepKey={step.key} index={j} actions={step.actions} examples={d.actionExamples} dispatch={dispatch} required={j === 0} />
       <StepFiles
-        stepKey={step.key} role="input" label={fileLabel} ariaLabel={t(MSG.ariaInput, { n: j + 1 })}
+        stepKey={step.key} role="input" label={<>{fileLabel}{req}</>} ariaLabel={t(MSG.ariaInput, { n: j + 1 })}
         attachments={attachments} accept={accept} onFiles={onFiles}
       />
       <StepFiles
-        stepKey={step.key} role="result" label={<>{t(MSG.fileResult)} <span className="wi-opt">{optText("ifAny")}</span></>}
+        stepKey={step.key} role="result" label={t(MSG.fileResult)}
         ariaLabel={t(MSG.ariaResult, { n: j + 1 })} attachments={attachments} accept={accept} onFiles={onFiles}
       />
       <div className="wi-full">
-        <label htmlFor={`wi-st-o-${j}`}>{t(MSG.after)} <span className="wi-opt">{optText("shouldHave")}</span></label>
+        <label htmlFor={`wi-st-o-${j}`}>{t(MSG.after)} <RecMark /></label>
         <input
           type="text" id={`wi-st-o-${j}`} value={step.have_after} placeholder={t(MSG.afterPh)}
           onChange={(e) => patch({ have_after: e.target.value })}
