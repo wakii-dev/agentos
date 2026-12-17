@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3285 vòng 6 (2026-12-17; E2E CI run_638a151994434fcd FADS-54186; spec ams-inc-02-2-aegis): wf_ams_inc_02_2 1.7.8 → 1.7.9 — ô RAM trống vẫn ra «Chưa xác nhận bằng ảnh» vì OCR nền tảng ghi dấu «[không đọc được]» vào đúng ô trống (ocr_page.py), nên s01i2.pairs5.blank_sure coi «có chữ» và hạ ca xuống empty_weak. Sửa chung cho mọi ô trống: dấu đó chỉ được coi là «ô trống» khi nó là TOÀN BỘ nội dung giữa nhãn và nhãn kế (cut sau fold_text, bỏ khoảng trắng/dấu câu bao quanh); dấu lẫn chữ/số khác, hai dấu liền, hay dấu cộng một ký tự chữ vẫn blank_sure False. Mọi điều kiện còn lại giữ nguyên (in_ocr, bounded, ≤2000, vision empty=yes, ≥2 cặp khác vseen, ocr_long, sys_seen vòng 5). Cùng vòng (luật test_no_inc022_derivation_scans…, đỏ từ vòng 5): next_labs tính một lần trong pairs5 (quét pairs4 đã được liệt kê là có giới hạn) thay vì quét lại pairs5 trong web_items; sys_seen duyệt sys_win một lần (hai any() hợp thành một vòng); hành vi không đổi.",
     "#3285 vòng 5 (2026-12-17; E2E CI run_b83fd285012c4baa / run_a3d3b2f41c3d4d28; spec ams-inc-02-2-aegis): wf_ams_inc_02_2 1.7.7 → 1.7.8 — ô trống «Dung lượng RAM» vẫn ra «Chưa xác nhận bằng ảnh» vì s02g2.sys_seen (nhánh ảnh) coi số trần «2» của hàng kế bên «Số khe cắm rời 2» là «giá trị hệ thống xuất hiện» (giá trị «16 GB (2 thanh 8 GB)» có số trần 16, 2, 8). Sửa ở tầng chung: (1) s01i2.web_items mang next_labs (nhãn đã chuẩn hoá của các hàng khác cùng ảnh); (2) s02g0 ca lời báo có next_labs rỗng; (3) s02g2.sys_win cắt cửa sổ 60 ký tự tại nhãn kế tiếp (sys_lab tách khỏi sys_pat); (4) s02g2.sys_seen nhánh ảnh chỉ so giá trị cả chuỗi hoặc cặp số+đơn vị (sys_pair_pats), bỏ số trần. Giữ rào OCR dài (ocr_long, mẫu ≤190) và ranh giới từ hai phía của vòng 3/4. Không đổi 02.1 / 02.3, thư viện chung, W1.",
     "#3285 vòng 4 (2026-12-17; spec ams-inc-02-1-aegis + ams-inc-02-2-aegis): wf_ams_inc_02_1 1.8.5, wf_ams_inc_02_2 1.7.7 — (1) 02.2 s02g2.sys_pat: mẫu nhãn có ranh giới từ hai phía ((?<![a-z0-9]) … (?![a-z0-9])) nên nhãn một từ như «RAM» không mở cửa sổ giả trong «LG Gram» / «program»; (2) 02.1 số OCR dự phòng loại cả «phí nhận hàng» (thêm (?<!phi )); (3) ghi nhận: khi OCR dài (ocr_long) 02.2 bỏ kiểm chéo ảnh, ô trống do vision báo được tin.",
     "#3285 vòng 3 (2026-12-17; spec ams-inc-02-1-aegis + ams-inc-02-2-aegis): wf_ams_inc_02_1 1.8.4, wf_ams_inc_02_2 1.7.6 — (1) 02.2 s02g2: cửa sổ quanh nhãn tính trên OCR đã chuẩn hoá (ocr_norm), chỉ khi ảnh, OCR không dài (ocr_long) và mẫu ≤190 ký tự, nếu không [] (không còn regex_findall trên OCR >10 000 ký tự → OperationError); cửa sổ = 60 ký tự SAU nhãn (không lấy phía trước); sys_seen với ảnh khớp theo ranh giới từ trong cửa sổ («8 GB» không khớp «128 GB»), bỏ vế dò chuỗi con toàn trang. (2) 02.1 s00n.pics.cod_value: ngoặc đúng — giá trị vision không bị bỏ khi nhãn dính dấu câu; số OCR dự phòng bỏ «giao nhận hàng» (phí giao nhận). (3) câu kết «Nhờ team dự án {assignee} kiểm tra …» đọc đúng cả khi không có người được giao; team_comment dựng riêng giữ chữ «AMS» (ticket_note không chữ AMS để qua lint R-6); dòng «Dữ liệu hệ thống» 02.2 bỏ «» cho giống 02.1.",
@@ -7369,11 +7370,11 @@
               },
               {
                 "as": "pairs5",
-                "expr": "[{**p, 'blank_sure': p['empty'] and p['in_ocr'] and p['bounded'] and len(p['cut']) <= 2000 and not regex_match(p['cut'], '[a-z0-9]') and len([q for q in col['pairs4'] if q['file'] == p['file'] and q['vseen']]) >= 2} for p in col['pairs4']]"
+                "expr": "[{**p, 'blank_sure': p['empty'] and p['in_ocr'] and p['bounded'] and len(p['cut']) <= 2000 and (not regex_match(p['cut'], '[a-z0-9]') or regex_match(p['cut'], '^[ _]*khong doc duoc[ _]*$')) and len([q for q in col['pairs4'] if q['file'] == p['file'] and q['vseen']]) >= 2, 'next_labs': [o['labf'] for o in col['pairs4'] if o['file'] == p['file'] and o['labf'] != '' and o['labf'] != p['labf']]} for p in col['pairs4']]"
               },
               {
                 "as": "web_items",
-                "expr": "[{'basis': 'image', 'label': p['label'], 'tgt': p['tgt'], 'shown': p['value'], 'symptom': 'blank' if p['empty'] else 'shows', 'blank_sure': p['blank_sure'] if p['empty'] else True, 'ocr': p['ocr'], 'file': p['file'], 'next_labs': [o['labf'] for o in col['pairs5'] if o['file'] == p['file'] and o['labf'] != '' and o['labf'] != p['labf']]} for p in col['pairs5'] if p['tgt'] != '' and (p['empty'] or p['value'] != '')]"
+                "expr": "[{'basis': 'image', 'label': p['label'], 'tgt': p['tgt'], 'shown': p['value'], 'symptom': 'blank' if p['empty'] else 'shows', 'blank_sure': p['blank_sure'] if p['empty'] else True, 'ocr': p['ocr'], 'file': p['file'], 'next_labs': p['next_labs']} for p in col['pairs5'] if p['tgt'] != '' and (p['empty'] or p['value'] != '')]"
               },
               {
                 "as": "n_web",
@@ -7584,7 +7585,7 @@
               },
               {
                 "as": "sys_seen",
-                "expr": "cell_text(col['ocr']) != '' and ((col['basis'] != 'image' and (any([f != '' and f in col['ocr_flat'] for f in col['sys_flat']]) or (not col['ocr_long'] and any([regex_match(' ' + cell_text(col['ocr']) + ' ', ' ' + n + '( |[a-z])') for n in col['sys_nums']])))) or (col['basis'] == 'image' and not col['ocr_long'] and (any([s != '' and (' ' + s + ' ') in (' ' + wn + ' ') for wn in col['sys_win'] for s in col['sys_norm']]) or any([regex_match(' ' + wn + ' ', q) for wn in col['sys_win'] for q in col['sys_pair_pats']]))))"
+                "expr": "cell_text(col['ocr']) != '' and ((col['basis'] != 'image' and (any([f != '' and f in col['ocr_flat'] for f in col['sys_flat']]) or (not col['ocr_long'] and any([regex_match(' ' + cell_text(col['ocr']) + ' ', ' ' + n + '( |[a-z])') for n in col['sys_nums']])))) or (col['basis'] == 'image' and not col['ocr_long'] and any([any([s != '' and (' ' + s + ' ') in (' ' + wn + ' ') for s in col['sys_norm']]) or any([regex_match(' ' + wn + ' ', q) for q in col['sys_pair_pats']]) for wn in col['sys_win']])))"
               },
               {
                 "as": "claim_cls",
@@ -7791,7 +7792,7 @@
           }
         }
       },
-      "version": "1.7.8"
+      "version": "1.7.9"
     },
     "wf_ams_inc_02_3": {
       "data_classes": [
