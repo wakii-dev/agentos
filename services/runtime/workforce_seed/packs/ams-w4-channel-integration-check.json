@@ -2,6 +2,7 @@
   "_comment": [
     "#3334 (2026-12-17, ca FADS-54183, chủ chốt 17/12: nhận thông tin bổ sung từ bình luận của mọi người trừ bot, chuẩn #3087; spec ams-inc-09-1-aegis): wf_ams_inc_09_1 1.19.0 → 1.20.0 — s00c_order_code chỉ nhận mã đơn trong bình luận của người báo (reporter) nên bình luận mã 24 chữ số của người khác bị bỏ: run_8354b61757c94879 có typed rỗng (W1-01 không truyền order_code), comment_groups rỗng ⇒ ready 0, ticket kẹt vòng hỏi lại. Sửa: gắn khối ams_agent_comments (include_blocks, before s00c_order_code; ib_agent_comments + ib_comment_history đọc sổ tool_invocations, khuôn INC-06.1 #3163 / INC-07.1 #3164 / INC-19.1 #3165); comment_groups bỏ điều kiện reporter, chỉ loại bình luận bot theo excluded_indexes (không theo tên tác giả vì bot đăng dưới tên Monitor); s00c nhận excluded_indexes thay reporter/reporter_name (không bước nào khác dùng). Giữ nguyên regex \\\\b[0-9]{20,25}\\\\b, thứ tự: ô nhập thắng, rồi mô tả đúng 1 mã, rồi bình luận mới nhất có mã; mô tả nhiều mã hoặc không có mã mà bình luận nhiều mã vẫn hỏi lại. Không đổi W1, khối ams_agent_comments, bảng dùng chung hay workflow khác.",
     "#3285 vòng 6 (2026-12-17; E2E CI run_638a151994434fcd FADS-54186; spec ams-inc-02-2-aegis): wf_ams_inc_02_2 1.7.8 → 1.7.9 — ô RAM trống vẫn ra «Chưa xác nhận bằng ảnh» vì OCR nền tảng ghi dấu «[không đọc được]» vào đúng ô trống (ocr_page.py), nên s01i2.pairs5.blank_sure coi «có chữ» và hạ ca xuống empty_weak. Sửa chung cho mọi ô trống: dấu đó chỉ được coi là «ô trống» khi nó là TOÀN BỘ nội dung giữa nhãn và nhãn kế (cut sau fold_text, bỏ khoảng trắng/dấu câu bao quanh); dấu lẫn chữ/số khác, hai dấu liền, hay dấu cộng một ký tự chữ vẫn blank_sure False. Mọi điều kiện còn lại giữ nguyên (in_ocr, bounded, ≤2000, vision empty=yes, ≥2 cặp khác vseen, ocr_long, sys_seen vòng 5). Cùng vòng (luật test_no_inc022_derivation_scans…, đỏ từ vòng 5): next_labs tính một lần trong pairs5 (quét pairs4 đã được liệt kê là có giới hạn) thay vì quét lại pairs5 trong web_items; sys_seen duyệt sys_win một lần (hai any() hợp thành một vòng); hành vi không đổi.",
+    "#3340 (2026-12-17, AMS báo FADS-54218; spec ams-inc-09-1-aegis): wf_ams_inc_09_1 1.20.0 → 1.21.0 (#3334 đã lên 1.20.0), ams_w4_inc_09_1_guidance 1.6.0 → 1.7.0 — cổng A9 ticket_missing_error_image: ticket có ảnh tải được nhưng không ảnh nào có chữ «hủy hợp đồng» + («thất bại» hoặc «boltech/bolttech») (s00m_image_codes tính readable_count — ảnh OCR trả về, kể cả không có chữ — và error_image_found từ chữ OCR s00k, bỏ dấu + thường hoá) ⇒ hỏi requester bổ sung ảnh mRSA (hàng A9 của bảng guidance, câu theo «Kịch bản comment»). Không ảnh nào tải/đọc được (lỗi tải, ảnh quá lớn, dịch vụ OCR lỗi) ⇒ cho qua. A8 trước A9; không đổi A2–A8. Không đổi W1, bảng dùng chung, workflow khác.",
     "#3328 (2026-12-17, phản hồi AMS 17/12 điểm 3 và 5, FADS-54181 / FADS-54187; spec ams-inc-09-1-aegis): wf_ams_inc_09_1 1.18.0 → 1.19.0, ams_w4_inc_09_1_guidance 1.5.1 → 1.6.0 — (1) comment Bước 5 theo khuôn AMS: s06e_ticket_text dựng team_comment (mỗi nhãn một dòng: Đơn hàng, Trạng thái đơn, Gói bảo hành, Trạng thái đơn trả, Kết luận; dòng trống; «Nhờ anh/chị {assignee} và team kiểm tra và xử lý giúp em ạ»; ảnh bằng chứng ở cuối), s06g_handoff truyền team_comment (W1-02 thay {assignee} bằng [~người được giao]); ticket_note giữ nguyên cho phiếu duyệt; s06b_pick thêm cards. (2) đọc ảnh requester đính kèm: s00j_get_attachment → s00k_image_ocr → s00m_image_codes (mã 20–25 chữ số) trước s00e_scope; cổng A8 ticket_image_order_mismatch khi đọc được ≥ 1 mã trong ảnh mà không mã nào bằng mã đơn của lượt ⇒ nhắc requester (hàng A8 của bảng guidance, câu theo «Kịch bản comment»); ảnh không đọc được / 0 mã / lỗi tải ⇒ cho qua. Không đổi W1, bảng dùng chung, workflow khác.",
     "#3285 vòng 5 (2026-12-17; E2E CI run_b83fd285012c4baa / run_a3d3b2f41c3d4d28; spec ams-inc-02-2-aegis): wf_ams_inc_02_2 1.7.7 → 1.7.8 — ô trống «Dung lượng RAM» vẫn ra «Chưa xác nhận bằng ảnh» vì s02g2.sys_seen (nhánh ảnh) coi số trần «2» của hàng kế bên «Số khe cắm rời 2» là «giá trị hệ thống xuất hiện» (giá trị «16 GB (2 thanh 8 GB)» có số trần 16, 2, 8). Sửa ở tầng chung: (1) s01i2.web_items mang next_labs (nhãn đã chuẩn hoá của các hàng khác cùng ảnh); (2) s02g0 ca lời báo có next_labs rỗng; (3) s02g2.sys_win cắt cửa sổ 60 ký tự tại nhãn kế tiếp (sys_lab tách khỏi sys_pat); (4) s02g2.sys_seen nhánh ảnh chỉ so giá trị cả chuỗi hoặc cặp số+đơn vị (sys_pair_pats), bỏ số trần. Giữ rào OCR dài (ocr_long, mẫu ≤190) và ranh giới từ hai phía của vòng 3/4. Không đổi 02.1 / 02.3, thư viện chung, W1.",
     "#3285 vòng 4 (2026-12-17; spec ams-inc-02-1-aegis + ams-inc-02-2-aegis): wf_ams_inc_02_1 1.8.5, wf_ams_inc_02_2 1.7.7 — (1) 02.2 s02g2.sys_pat: mẫu nhãn có ranh giới từ hai phía ((?<![a-z0-9]) … (?![a-z0-9])) nên nhãn một từ như «RAM» không mở cửa sổ giả trong «LG Gram» / «program»; (2) 02.1 số OCR dự phòng loại cả «phí nhận hàng» (thêm (?<!phi )); (3) ghi nhận: khi OCR dài (ocr_long) 02.2 bỏ kiểm chéo ảnh, ô trống do vision báo được tin.",
@@ -1086,6 +1087,22 @@
           "epic": "FADS-27169"
         },
         {
+          "code": "A9",
+          "conclusion": "ticket_missing_error_image",
+          "greeting": true,
+          "guidance": "",
+          "label": "Thiếu ảnh báo lỗi hủy hợp đồng",
+          "priority": 1,
+          "reason": "Ảnh đính kèm không có ảnh mRSA báo lỗi hủy hợp đồng Boltech — chưa tra, đã hỏi requester bổ sung",
+          "reply_action": "Nhờ anh/chị cung cấp thêm giúp hình ảnh/video thao tác vấn đề đang gặp phải, gồm ảnh chụp màn hình mRSA báo lỗi hủy hợp đồng khi trả hàng, để thuận tiện cho việc kiểm tra và tái hiện lỗi lại trên hệ thống.",
+          "reply_cause": "Các ảnh đính kèm trên ticket chưa có ảnh màn hình mRSA báo lỗi hủy hợp đồng Boltech khi trả hàng.",
+          "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech cho đơn {order} vì ticket chưa có ảnh mRSA báo lỗi hủy hợp đồng.",
+          "route": "requester",
+          "team": "",
+          "pl": "",
+          "epic": "FADS-27169"
+        },
+        {
           "code": "B2",
           "conclusion": "lookup_error",
           "greeting": false,
@@ -1422,7 +1439,7 @@
           "epic": "FADS-27169"
         }
       ],
-      "version": "1.6.0"
+      "version": "1.7.0"
     },
     {
       "columns": [
@@ -13137,7 +13154,19 @@
                   "expr": "len([o for o in (col['ocr'] or []) if o and 'document' in o and o['document'] and cell_text(map_value('text', o['document'], '')) != ''])"
                 },
                 {
+                  "as": "readable_count",
+                  "expr": "len([o for o in (col['ocr'] or []) if o and 'document' in o and o['document']]) + len([r for r in (col['ocr_report'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and regex_match(cell_text(map_value('error', r, '')), '(image_no_text|image_bad)')])"
+                },
+                {
+                  "as": "error_image_found",
+                  "expr": "1 if any([regex_match(t, 'huy hop dong') and (regex_match(t, 'that bai') or regex_match(t, 'bolt?tech')) for o in (col['ocr'] or []) if o and 'document' in o and o['document'] and 'text' in o['document'] for t in [fold_text(text_replace(cell_text(o['document']['text']), '\\n', ' '))]]) else 0"
+                },
+                {
                   "as": "ocr",
+                  "expr": "None"
+                },
+                {
+                  "as": "ocr_report",
                   "expr": "None"
                 }
               ]
@@ -13146,7 +13175,8 @@
             "inputs": {
               "rows": [
                 {
-                  "ocr": "${s00k_image_ocr.items?}"
+                  "ocr": "${s00k_image_ocr.items?}",
+                  "ocr_report": "${s00k_image_ocr.report?}"
                 }
               ]
             }
@@ -13168,7 +13198,9 @@
                   "text_too_long": "${s00c_order_code.rows_derived.0.text_too_long}",
                   "typed_invalid": "${s00c_order_code.rows_derived.0.typed_invalid}",
                   "has_media": "${s00b_media_check.rows_derived.0.has_media}",
-                  "image_codes": "${s00m_image_codes.rows_derived.0.image_codes?}"
+                  "image_codes": "${s00m_image_codes.rows_derived.0.image_codes?}",
+                  "readable_count": "${s00m_image_codes.rows_derived.0.readable_count?}",
+                  "error_image_found": "${s00m_image_codes.rows_derived.0.error_image_found?}"
                 }
               ]
             },
@@ -13180,8 +13212,12 @@
                   "expr": "1 if len(col['image_codes'] or []) > 0 and col['code'] not in (col['image_codes'] or []) else 0"
                 },
                 {
+                  "as": "error_image_missing",
+                  "expr": "1 if (col['readable_count'] or 0) > 0 and (col['error_image_found'] or 0) == 0 else 0"
+                },
+                {
                   "as": "gate",
-                  "expr": "'A3m' if col['typed_invalid'] == 1 and col['from_w1'] == 0 else ('A2' if col['has_monitor'] == 0 else ('A3w' if col['typed_invalid'] == 1 else ('A6' if col['count'] == 0 and col['text_too_long'] else (('A4' if col['has_media'] else 'A4m') if col['count'] == 0 else (('A5' if col['has_media'] else 'A5m') if col['count'] > 1 else ('A8' if col['image_mismatch'] == 1 else ('' if col['has_media'] else 'A7')))))))"
+                  "expr": "'A3m' if col['typed_invalid'] == 1 and col['from_w1'] == 0 else ('A2' if col['has_monitor'] == 0 else ('A3w' if col['typed_invalid'] == 1 else ('A6' if col['count'] == 0 and col['text_too_long'] else (('A4' if col['has_media'] else 'A4m') if col['count'] == 0 else (('A5' if col['has_media'] else 'A5m') if col['count'] > 1 else ('A8' if col['image_mismatch'] == 1 else ('A9' if col['error_image_missing'] == 1 else ('' if col['has_media'] else 'A7'))))))))"
                 },
                 {
                   "as": "go",
@@ -13193,6 +13229,14 @@
                 },
                 {
                   "as": "image_codes",
+                  "expr": "None"
+                },
+                {
+                  "as": "readable_count",
+                  "expr": "None"
+                },
+                {
+                  "as": "error_image_found",
                   "expr": "None"
                 }
               ]
@@ -14006,6 +14050,20 @@
                   ],
                   "id": "ticket_image_order_mismatch",
                   "reason": "ticket_image_order_mismatch",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "A9"
+                      ]
+                    }
+                  ],
+                  "id": "ticket_missing_error_image",
+                  "reason": "ticket_missing_error_image",
                   "severity": "info"
                 },
                 {
@@ -14983,7 +15041,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.20.0"
+      "version": "1.21.0"
     },
     {
       "data_classes": [

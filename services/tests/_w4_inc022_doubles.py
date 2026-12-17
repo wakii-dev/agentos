@@ -276,7 +276,13 @@ def _read_document_021(data, params, ctx) -> dict:
 #: codes of the golden: 24 digits, not real orders). A picture not listed has no readable text (a blurred one).
 IMAGES_091: dict[str, str] = {
     "anh-don-khac.png": "Chi tiết đơn hàng 119100000000000000099999 Trạng thái Hoàn tất",  # another order than the ticket's
-    "anh-don-dung.png": "Chi tiết đơn hàng 119100000000000000000003 Trạng thái Hoàn tất",  # the ticket's own order
+    # the ticket's own order, and the mRSA return screen with the cancel error (#3340: A9 wants that error on a picture)
+    "anh-don-dung.png": ("Chi tiết đơn hàng 119100000000000000000003 Trạng thái Hoàn tất "
+                         "Hủy hợp đồng boltech thất bại : Hủy hợp đồng thất bại từ nhà cung cấp."),
+    # the common golden picture is the mRSA return screen with the cancel error (#3340)
+    "loi-tra-hang.png": "Hủy hợp đồng boltech thất bại : Hủy hợp đồng thất bại từ nhà cung cấp.",
+    # the ticket's own order but only the web RSA page: no cancel error anywhere (#3340)
+    "anh-rsa-khong-loi.png": "Chi tiết đơn hàng 119100000000000000000058 Trạng thái Hoàn tất Bảo hành rơi vỡ Bolttech 1 Gói",
 }
 
 

@@ -80,7 +80,8 @@ def _media(pack: dict, filenames: list[str]) -> bool:
 
 def _gate(pack: dict, count: int, has_media: bool, **over) -> dict:
     row = {"code": A if count == 1 else "", "count": count, "from_w1": 1, "has_media": has_media, "has_monitor": 1,
-           "monitor": "mon@mock.example", "text_too_long": False, "typed_invalid": 0, "image_codes": None, **over}
+           "monitor": "mon@mock.example", "text_too_long": False, "typed_invalid": 0, "image_codes": None, "readable_count": None,
+           "error_image_found": None, **over}
     return P.derive(P.steps(pack)["s00e_scope"], [row])[0]
 
 
@@ -205,7 +206,7 @@ def _images(pack: dict, attachments: list[dict]) -> list[dict]:
 
 def _image_codes(pack: dict, texts: list | None) -> dict:
     ocr = None if texts is None else [None if t is None else {"document": {"text": t}} for t in texts]
-    return P.derive(P.steps(pack)["s00m_image_codes"], [{"ocr": ocr}])[0]
+    return P.derive(P.steps(pack)["s00m_image_codes"], [{"ocr": ocr, "ocr_report": None}])[0]
 
 
 def test_only_the_requesters_readable_images_are_downloaded_up_to_ten(pack):
@@ -290,3 +291,121 @@ def test_each_a8_mutation_is_caught(pack, label):
     A8_MUTANTS[label](P.steps(broken)["s00e_scope"])
     cases = ([IMG_OTHER], [A], [], None)
     assert [_scope(broken, c) for c in cases] != [_scope(pack, c) for c in cases], label
+
+
+# ── #3340 (AMS FADS-54218): A9 — a readable picture must show the mRSA «hủy hợp đồng … thất bại» error ───────────────
+# Texts are what the sample pictures say (docs/INC-09-1-anh-rsa: the mRSA return screen and a web RSA order page).
+MRSA_TEXT = ("09:57 Hủy hợp đồng boltech thất bại : Hủy hợp đồng thất bại từ nhà cung cấp. Tiền mặt Chuyển khoản "
+             "Biên bản trả hàng Xem trước Nhân viên trả hàng 10488 - NV Cua Hang Tiền trả khách 0đ Hoàn tất")
+RSA_TEXT = (f"Trang chủ / Quản lý đơn hàng / Chi tiết đơn hàng {A} Hoàn tất Tiến trình đơn hàng Giao hàng thành công "
+            "iPhone 17 256GB Xanh Mist Bảo hành rơi vỡ Bolttech cho iPhone 15.000.001 - 25.000.000 6 tháng 1 Gói")
+OCR_SERVICE_FAILED = {"status": "failed", "error": "ocr_service_failed:timeout"}
+OCR_NO_TEXT = {"status": "failed", "error": "image_no_text"}
+OCR_BAD = {"status": "failed", "error": "image_bad"}
+
+
+def _a9(pack: dict, texts: list | None, report=None, **over) -> tuple:
+    """s00m (real ops on the pack) → s00e (real ops): the gate for the pictures the run read."""
+    ocr = None if texts is None else [None if t is None else {"document": {"text": t}} for t in texts]
+    m = P.derive(P.steps(pack)["s00m_image_codes"], [{"ocr": ocr, "ocr_report": report}])[0]
+    got = _gate(pack, over.pop("count", 1), over.pop("has_media", True), image_codes=m["image_codes"],
+                readable_count=m["readable_count"], error_image_found=m["error_image_found"], **over)
+    return got["gate"], got["go"]
+
+
+@pytest.mark.parametrize(("texts", "report", "gate"), [
+    ([MRSA_TEXT, RSA_TEXT], None, ""),                              # mRSA error + web RSA ⇒ goes on
+    ([RSA_TEXT, MRSA_TEXT], None, ""),
+    ([MRSA_TEXT], None, ""),
+    ([RSA_TEXT], None, "A9"),                                       # only the web RSA picture
+    ([RSA_TEXT, RSA_TEXT.replace("Hoàn tất", "Đã hủy")], None, "A9"),
+    ([""], [OCR_NO_TEXT], "A9"),                                    # downloaded, OCR read nothing
+    ([None, None], [OCR_NO_TEXT, OCR_NO_TEXT], "A9"),
+    ([None], [OCR_BAD], "A9"),                                      # a corrupt picture
+    ([RSA_TEXT, None], [None, OCR_NO_TEXT], "A9"),
+    ([], None, ""),                                                 # nothing downloaded / no picture
+    ([None, None], None, ""),                                       # jira-files failed for every picture
+    ([None, None], [{"status": "skipped"}, {"status": "skipped"}], ""),   # too big / cut: s00k skipped them
+    (None, None, ""),                                               # s00m skipped
+    ([None, None], [OCR_SERVICE_FAILED, OCR_SERVICE_FAILED], ""),   # the OCR service was down
+    ([None], [{"status": "failed", "error": "read_ref: storage unreachable"}], ""),   # any other infra failure
+    ([RSA_TEXT, None], [None, OCR_SERVICE_FAILED], "A9"),           # one picture was read
+    ([MRSA_TEXT, None], None, ""),
+    ([RSA_TEXT, None], None, "A9"),                                 # one failed download, the other read
+], ids=["mrsa+rsa", "rsa+mrsa", "mrsa only", "rsa only", "rsa x2", "empty ocr", "two empty", "bad image",
+        "read+empty", "no download", "all failed", "skipped", "s00m skipped", "ocr down", "infra failure",
+        "read+ocr down", "mrsa+failed", "rsa+failed"])
+def test_a9_stops_only_when_a_readable_picture_exists_and_none_shows_the_cancel_error(pack, texts, report, gate):
+    assert _a9(pack, texts, report) == (gate, 0 if gate else 1)
+
+
+@pytest.mark.parametrize(("text", "found"), [
+    (MRSA_TEXT, 1), ("HỦY HỢP ĐỒNG BOLTECH THẤT BẠI", 1), ("Huy hop dong that bai", 1),
+    ("Hủy hợp đồng\nBoltech", 1), ("hủy hợp đồng bolttech", 1),       # OCR may drop «thất bại»: the vendor name stands in
+    (RSA_TEXT, 0), ("Hợp đồng bảo hành Bolttech: Hoàn tất", 0), ("Hủy đơn hàng thất bại", 0), ("Hủy hợp đồng", 0),
+    ("Giao hàng thất bại", 0), ("", 0)])
+def test_the_error_keywords_match_the_cancel_screen_and_not_the_order_page(pack, text, found):
+    got = P.derive(P.steps(pack)["s00m_image_codes"], [{"ocr": [{"document": {"text": text}}],
+                                                        "ocr_report": None}])[0]
+    assert got["error_image_found"] == found and got["readable_count"] == 1
+
+
+def test_a9_comes_after_a8_and_the_older_gates(pack):
+    assert _a9(pack, [RSA_TEXT.replace(A, IMG_OTHER)]) == ("A8", 0)                # a picture of ANOTHER order wins
+    assert _a9(pack, [RSA_TEXT]) == ("A9", 0)
+    assert _a9(pack, [RSA_TEXT], has_monitor=0, monitor="") == ("A2", 0)
+    assert _a9(pack, [RSA_TEXT], count=2) == ("A5", 0)
+    assert _a9(pack, [RSA_TEXT], count=0) == ("A4", 0)
+    assert _a9(pack, [RSA_TEXT], typed_invalid=1, from_w1=0) == ("A3m", 0)
+    assert _a9(pack, [MRSA_TEXT.replace("boltech", f"boltech {IMG_OTHER}")]) == ("A8", 0)   # error shown, wrong order
+
+
+def test_no_picture_at_all_still_asks_for_media_with_a7_not_a9(pack):
+    assert _a9(pack, [], has_media=False) == ("A7", 0)
+    assert _a9(pack, [], has_media=True) == ("", 1)                                     # e.g. a clip only
+
+
+def test_a9_asks_the_requester_for_the_mrsa_error_picture_and_changes_nothing_on_the_ticket(pack):
+    pl = P.Pipeline(copy.deepcopy(pack))
+    got = pl.pick([{**d, "code": ""} for d in pl.decide([{"code": "", "verdict": "A9"}])], order_code=A)
+    assert (got["final"], got["route"], got["greeting"], got["handoff_pl"], got["team"]) == (
+        "ticket_missing_error_image", "requester", True, "", "")
+    assert got["reply_action"].startswith("Nhờ anh/chị cung cấp thêm giúp hình ảnh/video thao tác")
+    assert "mRSA báo lỗi hủy hợp đồng" in got["reply_action"] and "AMS" not in got["reply_action"]
+    assert A in got["reply_result"] and "{" not in got["reply_result"] + got["reply_cause"] + got["reason"]
+
+
+def test_a9_reads_what_the_picture_steps_produce(pack):
+    st = P.steps(pack)
+    row = st["s00m_image_codes"]["inputs"]["rows"][0]
+    assert row["ocr"] == "${s00k_image_ocr.items?}" and row["ocr_report"] == "${s00k_image_ocr.report?}"
+    row = st["s00e_scope"]["inputs"]["rows"][0]
+    assert row["readable_count"] == "${s00m_image_codes.rows_derived.0.readable_count?}"
+    assert row["error_image_found"] == "${s00m_image_codes.rows_derived.0.error_image_found?}"
+
+
+A9_MUTANTS = {
+    "no A9": (lambda s: _sub(s, "gate", "('A9' if col['error_image_missing'] == 1 else ", "(''  if False else "), "s00e_scope"),
+    "always missing": (lambda s: _sub(s, "error_image_missing", "== 0", "== 5"), "s00e_scope"),
+    "no readable check": (lambda s: _sub(s, "error_image_missing", "(col['readable_count'] or 0) > 0 and ", ""),
+                          "s00e_scope"),
+    "any text is the error": (lambda s: _sub(s, "error_image_found", "regex_match(t, 'huy hop dong') and ", ""),
+                              "s00m_image_codes"),
+    "needs both words": (lambda s: _sub(s, "error_image_found", "(regex_match(t, 'that bai') or regex_match(t, 'bolt?tech'))",
+                                        "regex_match(t, 'that bai') and regex_match(t, 'bolt?tech')"), "s00m_image_codes"),
+    "infra failure counts": (lambda s: _sub(s, "readable_count", "(image_no_text|image_bad)", ".*"), "s00m_image_codes"),
+    "no-text pictures do not count": (lambda s: _sub(s, "readable_count", "len([r for r in", "0 * len([r for r in"),
+                                      "s00m_image_codes"),
+}
+A9_CASES = [([MRSA_TEXT, RSA_TEXT], None), ([RSA_TEXT], None), ([""], [OCR_NO_TEXT]), ([None], [OCR_BAD]),
+            ([], None), ([None], None), ([None], [{"status": "skipped"}]), ([None], [OCR_SERVICE_FAILED]),
+            ([None], [{"status": "failed", "error": "read_ref: storage unreachable"}]),
+            ([RSA_TEXT.replace("Bolttech", "")], None), (["Hủy hợp đồng thất bại"], None), (["Hủy hợp đồng Boltech"], None)]
+
+
+@pytest.mark.parametrize("label", A9_MUTANTS)
+def test_each_a9_mutation_is_caught(pack, label):
+    fix, sid = A9_MUTANTS[label]
+    broken = copy.deepcopy(pack)
+    fix(P.steps(broken)[sid])
+    assert [_a9(broken, *c) for c in A9_CASES] != [_a9(pack, *c) for c in A9_CASES], label
