@@ -24,7 +24,8 @@ def _run(step_id: str, row: dict, pack=None) -> dict:
 
 def _facts(**kw) -> dict:
     row = {"order_code": "", "ticket_attachments": [{"filename": "screenshot-1.png"}], "monitor_raw": "monitor@example.com",
-           "ticket_code_in": "", "order_codes_in": None}
+           "ticket_code_in": "", "order_codes_in": None,
+           "summary": "", "description": "", "comments": None, "monitor_name": "", "reporter_name": ""}  # #3352: title/description code check
     row.update(kw)
     return _run("s00b_ticket_facts", row)
 
@@ -43,7 +44,8 @@ def _gate_all(facts: list[dict], codes: list[str], new_files: list[str] | None =
     lk = [{"order_code": c, "monitor_email": "m"} for c in codes]
     return _run("s00d2_gate_all", {"go": 1, "orders_label": "các đơn " + ", ".join(codes), "in_lookup": [],
                                    "in_lookup_code": lk, "facts": facts, "new_files": new_files,
-                                   "ask_at": None, "asked_body": None, "talk_after_ask": None, "fresh_ids": None})
+                                   "ask_at": None, "asked_body": None, "talk_after_ask": None, "fresh_ids": None,
+                                   "mismatch": 0, "mm_body": "", "mm_same": 0})
 
 
 # ── s00b: one list of codes ────────────────────────────────────────────────────────────────────────

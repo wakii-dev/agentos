@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3352 (2026-12-17, AMS VADS-35827): wf_ams_inc_11_1 2.14.0 (pack 0.7.101) — mã đơn 23 số ở Tiêu đề và ở Description không có mã chung ⇒ lệch mã: s00b_ticket_facts tính title_codes/desc_codes/mm (mm=1 khi chưa có bình luận người sau lời hỏi chọn được mã; mã Tiêu đề nằm trong Description ⇒ ticket nhiều đơn như cũ, chỉ Description có mã ⇒ như cũ), go=0 (không đọc ảnh, không tra RSA), s00d2_gate_all verdict 'mismatch' đứng đầu, reply_body = «Dear [~reporter], thông tin mã đơn hàng chưa khớp ở Tiêu đề (A) và Description (B). Nhờ anh/chị xác nhận lại mã đơn đúng để AMS hỗ trợ ạ.» (reporter không hợp ^[A-Za-z0-9._-]{2,64}$ ⇒ «Dear anh/chị,»), s00e_image_reply bàn giao WF-W1-04 như lời xin ảnh (keep_status, không đẩy dự án, không xin ảnh); đã hỏi mà Requester chưa bình luận ⇒ same_ask, không hỏi lại. Bình luận người (không phải Monitor) sau lời hỏi mang đúng 1 mã 23 số (hoặc đúng 1 trong các mã Tiêu đề/Description) ⇒ pick_code, codes=[pick_code], chạy tiếp, không hỏi lại. Luật ảnh của từng đơn (#3228 / !1585) không đổi. Không đụng W1.",
     "#3344 (2026-12-17, spec ams-sr-20-1-software-key R-9, AD-11): pack 0.7.97 — wf_ams_sr_20_1 1.3.0: verdict not_on_rsa ⇒ reply_only + reply_text «Dear anh/chị [~reporter], em chưa tìm thấy đơn hàng {order} trên hệ thống bán hàng ICT, nhờ anh chị kiểm tra lại mã đơn giúp em.» (câu ở texts.not_on_rsa) ⇒ W1-04 đăng, W1-02 không comment.",
     "#2171 (2026-12-16, tester TADS-69085 / TADS-69089): wf_ams_inc_14_1 2.5.0, ams_inc_14_1_conclusions 1.1.0 — (1) đơn đã thanh toán (paid / paid_unrecorded) gán cứng Epic TADS-36578 qua cột epic của bảng riêng INC-14.1, s03e chuyển sang WF-W1-02; not_paid / order_not_found không có dòng ⇒ giữ như cũ (không gán Epic). (2) Đơn chưa thanh toán đủ mà ticket không có ảnh giao dịch (không ảnh chuyển khoản và không ảnh chưa đọc được) ⇒ chỉ MỘT comment soạn sẵn (reply_text + reply_only) tag reporter, nhờ bổ sung ảnh giao dịch; không còn comment chi tiết đơn / thanh toán. Bảng W1 không đổi.",
     "#3233 (2026-12-15, sửa CI sau #3232, spec pack-sync-skip-older): CHỈ nâng version, không đổi hàng, bước hay định nghĩa — pack 0.7.87 → 0.7.88, ams_w2_conclusions 1.66.0 → 1.66.1, wf_ams_inc_11_1 2.13.0 → 2.13.1, wf_ams_sr_02_1_vac 1.3.0 → 1.3.1, wf_ams_sr_02_2_vac 1.3.0 → 1.3.1, wf_ams_sr_02_3_vac 1.3.0 → 1.3.1, wf_ams_sr_03_1 2.10.0 → 2.10.1. Bảng nâng để boot sync cài lại đúng hàng seed (CI đang giữ hàng cũ do #3191); workflow nâng để publish bản mới bind lại bảng đó. [bump-3233: pack=0.7.88; ams_w2_conclusions=1.66.1; wf_ams_inc_11_1=2.13.1; wf_ams_sr_02_1_vac=1.3.1; wf_ams_sr_02_2_vac=1.3.1; wf_ams_sr_02_3_vac=1.3.1; wf_ams_sr_03_1=2.10.1]",
@@ -98,6 +99,7 @@
   ],
   "pack": {
     "_comment": [
+      "#3352 (2026-12-17, AMS VADS-35827): wf_ams_inc_11_1 2.14.0 (pack 0.7.101) — mã đơn 23 số ở Tiêu đề và ở Description không có mã chung ⇒ lệch mã: s00b_ticket_facts tính title_codes/desc_codes/mm (mm=1 khi chưa có bình luận người sau lời hỏi chọn được mã; mã Tiêu đề nằm trong Description ⇒ ticket nhiều đơn như cũ, chỉ Description có mã ⇒ như cũ), go=0 (không đọc ảnh, không tra RSA), s00d2_gate_all verdict 'mismatch' đứng đầu, reply_body = «Dear [~reporter], thông tin mã đơn hàng chưa khớp ở Tiêu đề (A) và Description (B). Nhờ anh/chị xác nhận lại mã đơn đúng để AMS hỗ trợ ạ.» (reporter không hợp ^[A-Za-z0-9._-]{2,64}$ ⇒ «Dear anh/chị,»), s00e_image_reply bàn giao WF-W1-04 như lời xin ảnh (keep_status, không đẩy dự án, không xin ảnh); đã hỏi mà Requester chưa bình luận ⇒ same_ask, không hỏi lại. Bình luận người (không phải Monitor) sau lời hỏi mang đúng 1 mã 23 số (hoặc đúng 1 trong các mã Tiêu đề/Description) ⇒ pick_code, codes=[pick_code], chạy tiếp, không hỏi lại. Luật ảnh của từng đơn (#3228 / !1585) không đổi. Không đụng W1.",
       "INC-11.1 ảnh của đơn khác trong cùng ticket (2026-12-15, #3228, VADS-35717, AMS test): wf_ams_inc_11_1 2.13.0 (pack 0.7.87) — s00d0 chuyển mã các đơn khác của ticket (ticket_codes, một nguồn s00b codes) vào từng dòng đơn; s00d chạy MỘT bộ luật khớp mã (đầy đủ / đuôi ngắn suffix_exact_min..max / mã vision đã verified) cho [đơn này] + các đơn khác (đơn khác trùng đuôi với đơn này thì bỏ, mơ hồ ⇒ tính cho cả hai như cũ); ảnh KHÔNG có mã đơn này mà có mã một đơn anh em ⇒ lớp mới sibling_order «ảnh của đơn khác trong ticket» (đứng trước other_order/err, không tính err cho đơn này, không xin «ảnh là đơn khác ticket»; chỉ khi ảnh không có mã lạ). Mã đầy đủ của đơn anh em không còn là f_long_other; mã vision của đơn anh em không còn là t_head. sibling_order không thêm ghi chú «Xem lại ảnh» khi pass. Ticket 1 đơn không đổi (ticket_codes rỗng). Đơn còn thiếu ảnh lỗi ⇒ s00d2 missing ⇒ clear ⇒ W1-04 xin ảnh lỗi của đúng đơn đó.",
       "#2088 (2026-12-14, SR-02.3 VAC 1.2.0): pack 0.7.81 — wf_ams_sr_02_3_vac 1.2.0 (1.1.0 của #3087 + phần dưới): hoá đơn hệ thống không trả về (404 = chưa có HĐ, 403, 5xx, hết giờ) đọc mềm (mcp_lc_rsa_order_invoice_read_get_order_invoice@1.1.0, library-lc 1.16.0) ⇒ không còn là lỗi hệ thống; invoice_unread ⇒ WF-W1-02 PL Vaccine / rsa_vaccine, comment nhờ team kiểm hoá đơn trên RSA, không ảnh; lỗi đăng nhập ⇒ dừng trung tính. ams_w2_conclusions 1.64.0: + một dòng SR-02.3-VAC invoice_unread; không đổi dòng nào khác.",
       "INC-07.1 + INC-19.1 đọc mã đơn trong bình luận, bắt mã như cổng W1 (2026-12-14, #3164 #3165, lặp lỗi #3163): wf_ams_inc_07_1 2.2.0, wf_ams_inc_19_1 2.14.0 (pack 0.7.78) — cả hai gắn khối ams_agent_comments (#3087: loại bình luận bot theo SỔ tool_invocations, KHÔNG theo tên tác giả); s00b_ticket_facts nhận thêm comments + excluded_indexes, raw nối thân bình luận của người sau tiêu đề/mô tả; all_codes đổi từ cắt từ rồi so '^(\\d{23})$' sang regex_findall '(?<![0-9])[0-9]{23}(?![0-9])' — ĐÚNG regex cổng W1, nên hết cảnh cổng W1 bảo đủ mà use case bảo thiếu, và hết lỗi \\r (Jira xuống dòng \\r\\n, danh sách thay thế của cách cắt từ không có \\r ⇒ mã đơn đứng CUỐI DÒNG, kể cả trong Mô tả, bị trượt). Bỏ derivation tokens. INC-19.1 trước đó đã nhận comments nhưng chỉ dùng tính thời điểm (ask_at, first_check_date), raw không nối ⇒ vẫn mù bình luận. CHƯA sửa: ask_at / first_check_date của INC-19.1 vẫn nhận bình luận bot bằng author_name == monitor_name (trái #3087) — đổi hành vi thấy được, tách riêng ở #3165. KHÔNG đụng Monitor/Assignee, phiếu duyệt hay quy trình chuẩn.",
@@ -293,7 +295,7 @@
       "0.7.96 — wf_ams_sr_23_2 1.12.1 + ams_order_channel_map 1.2.0: #3321 R-18 (h): «Kênh áp dụng» ghi kênh đơn như màn RSA («Mobile app RSA», ict-rsa-web listOrderChannel; mã không có nhãn ghi tên kênh Promotion); thêm kênh 8 → AppCTV, 13 → AppFPTShop. Chỉ ảnh."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.100",
+    "pack_version": "0.7.101",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -13078,7 +13080,8 @@
             "verdict": {
               "clear": "Chặn: nhờ gửi hình ảnh báo lỗi",
               "pass": "Tiếp tục tra RSA VAC",
-              "prerequisite": "Chưa đủ điều kiện đọc ảnh"
+              "prerequisite": "Chưa đủ điều kiện đọc ảnh",
+              "mismatch": "Chặn: nhờ xác nhận mã đơn đúng"
             }
           }
         }
@@ -13098,7 +13101,12 @@
                 "ticket_attachments": "${s00a_jira_get_issue.attachments?}",
                 "monitor_raw": "${s00a_jira_get_issue.monitor_email?}",
                 "ticket_code_in": "${ticket_code?}",
-                "order_codes_in": "${order_codes?}"
+                "order_codes_in": "${order_codes?}",
+                "summary": "${s00a_jira_get_issue.summary?}",
+                "description": "${s00a_jira_get_issue.description?}",
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "monitor_name": "${s00a_jira_get_issue.monitor_name?}",
+                "reporter_name": "${s00a_jira_get_issue.reporter_name?}"
               }
             ]
           },
@@ -13122,8 +13130,52 @@
                 "expr": "5"
               },
               {
-                "as": "codes",
+                "as": "monitor_key",
+                "expr": "cell_text(col['monitor_name'])"
+              },
+              {
+                "as": "title_codes",
+                "expr": "[x for ls in [regex_findall(cell_text(col['summary'])[:5000], '(?<![0-9])[0-9]{23}(?![0-9])')] for i, x in enumerate(ls) if x not in ls[:i]]"
+              },
+              {
+                "as": "desc_codes",
+                "expr": "[x for ls in [regex_findall(cell_text(col['description'])[:5000], '(?<![0-9])[0-9]{23}(?![0-9])')] for i, x in enumerate(ls) if x not in ls[:i]]"
+              },
+              {
+                "as": "mm_raw",
+                "expr": "1 if len(col['title_codes']) > 0 and len(col['desc_codes']) > 0 and len([x for x in col['title_codes'] if x in col['desc_codes']]) == 0 else 0"
+              },
+              {
+                "as": "mm_ask_re",
+                "expr": "'thong tin ma don hang chua khop o tieu de'"
+              },
+              {
+                "as": "mm_ask_at",
+                "expr": "([''] + sorted([cell_text(map_value('created', c, '')) for c in (col['comments'] or []) if c and col['monitor_key'] != '' and cell_text(map_value('author_name', c, '')) == col['monitor_key'] and regex_match(fold_text(cell_text(map_value('body', c, ''))[:5000]), col['mm_ask_re'])]))[-1]"
+              },
+              {
+                "as": "mm_asked_body",
+                "expr": "([''] + [cell_text(map_value('body', c, '')) for c in (col['comments'] or []) if c and col['mm_ask_at'] != '' and cell_text(map_value('author_name', c, '')) == col['monitor_key'] and cell_text(map_value('created', c, '')) == col['mm_ask_at']])[-1]"
+              },
+              {
+                "as": "mm_talk",
+                "expr": "len([c for c in (col['comments'] or []) if c and col['mm_ask_at'] != '' and col['monitor_key'] != '' and cell_text(map_value('author_name', c, '')) not in ['', col['monitor_key']] and cell_text(map_value('created', c, '')) > col['mm_ask_at']])"
+              },
+              {
+                "as": "pick_list",
+                "expr": "[cell_text(map_value('created', c, '')) + '|' + p[0] for c in (col['comments'] or []) if c and col['mm_ask_at'] != '' and col['monitor_key'] != '' and cell_text(map_value('author_name', c, '')) not in ['', col['monitor_key']] and cell_text(map_value('created', c, '')) > col['mm_ask_at'] for ls in [regex_findall(cell_text(map_value('body', c, ''))[:5000], '(?<![0-9])[0-9]{23}(?![0-9])')] for fl in [[x for i, x in enumerate(ls) if x not in ls[:i]]] for p in [fl if len(fl) == 1 else [x for x in fl if x in col['title_codes'] or x in col['desc_codes']]] if len(p) == 1]"
+              },
+              {
+                "as": "pick_code",
+                "expr": "([''] + sorted(col['pick_list']))[-1][-23:]"
+              },
+              {
+                "as": "codes_in",
                 "expr": "[c for L in [[cell_text(x) for x in (col['order_codes_in'] or []) if cell_text(x) != ''] or [cell_text(col['order_code'])]] for i, c in enumerate(L) if c not in L[:i]]"
+              },
+              {
+                "as": "codes",
+                "expr": "[col['pick_code']] if col['mm_raw'] == 1 and col['pick_code'] != '' else col['codes_in']"
               },
               {
                 "as": "n_orders",
@@ -13142,6 +13194,30 @@
                 "expr": "1 if col['n_orders'] > col['max_orders'] else 0"
               },
               {
+                "as": "mm",
+                "expr": "1 if col['mm_raw'] == 1 and col['pick_code'] == '' and col['has_monitor'] == 1 and col['over_cap'] == 0 else 0"
+              },
+              {
+                "as": "mm_who",
+                "expr": "('Dear [~' + cell_text(col['reporter_name']) + '],') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else 'Dear anh/chị,'"
+              },
+              {
+                "as": "mm_title_text",
+                "expr": "join_text(col['title_codes'], ', ')"
+              },
+              {
+                "as": "mm_desc_text",
+                "expr": "join_text(col['desc_codes'], ', ')"
+              },
+              {
+                "as": "mm_body",
+                "expr": "col['mm_who'] + ' thông tin mã đơn hàng chưa khớp ở Tiêu đề (' + col['mm_title_text'] + ') và Description (' + col['mm_desc_text'] + '). Nhờ anh/chị xác nhận lại mã đơn đúng để AMS hỗ trợ ạ.'"
+              },
+              {
+                "as": "mm_same",
+                "expr": "1 if col['mm'] == 1 and col['mm_ask_at'] != '' and col['mm_talk'] == 0 and join_text(regex_findall(fold_text(cell_text(col['mm_asked_body'])), '[a-z0-9]+'), ' ') == join_text(regex_findall(fold_text(col['mm_body']), '[a-z0-9]+'), ' ') else 0"
+              },
+              {
                 "as": "ticket_code",
                 "expr": "cell_text(col['ticket_code_in']) if col['n_orders'] == 1 else ''"
               },
@@ -13151,11 +13227,11 @@
               },
               {
                 "as": "go",
-                "expr": "1 if col['has_media'] and col['has_monitor'] == 1 and col['over_cap'] == 0 else 0"
+                "expr": "1 if col['has_media'] and col['has_monitor'] == 1 and col['over_cap'] == 0 and col['mm'] == 0 else 0"
               },
               {
                 "as": "stop_reason",
-                "expr": "'' if col['go'] == 1 else (('Ticket chưa có ảnh/clip đính kèm — chưa tra RSA VAC cho đơn ' + col['orders_text'] + '. AMS xin Requester đính kèm ảnh hoặc clip lỗi (jpg, png, heic, webp, mp4, mov) vào ticket rồi chạy lại.') if not col['has_media'] else ('Ticket chưa có Monitor — INC-11.1 tra RSA VAC và cổng thanh toán bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ' + col['orders_text'] + ', chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại.') if col['has_monitor'] == 0 else ('Ticket có ' + cell_text(col['n_orders']) + ' mã đơn (' + col['orders_text'] + '), nhiều hơn ' + cell_text(col['max_orders']) + ' mã tối đa mỗi lượt — chưa tra RSA VAC, chưa kết luận. AMS xin Requester tách ticket (mỗi ticket tối đa ' + cell_text(col['max_orders']) + ' mã đơn) rồi chạy lại.'))"
+                "expr": "'' if col['go'] == 1 else ('Mã đơn ở Tiêu đề (' + col['mm_title_text'] + ') và Description (' + col['mm_desc_text'] + ') chưa khớp — chưa đọc ảnh, chưa tra RSA VAC. ' + ('Đã hỏi Requester mã đơn đúng; sau lời hỏi đó Requester chưa bình luận — không hỏi lại, chờ Requester.' if col['mm_same'] == 1 else 'Đã nhờ Requester xác nhận mã đơn đúng (WF-W1-04, Monitor duyệt).')) if col['mm'] == 1 else (('Ticket chưa có ảnh/clip đính kèm — chưa tra RSA VAC cho đơn ' + col['orders_text'] + '. AMS xin Requester đính kèm ảnh hoặc clip lỗi (jpg, png, heic, webp, mp4, mov) vào ticket rồi chạy lại.') if not col['has_media'] else ('Ticket chưa có Monitor — INC-11.1 tra RSA VAC và cổng thanh toán bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ' + col['orders_text'] + ', chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại.') if col['has_monitor'] == 0 else ('Ticket có ' + cell_text(col['n_orders']) + ' mã đơn (' + col['orders_text'] + '), nhiều hơn ' + cell_text(col['max_orders']) + ' mã tối đa mỗi lượt — chưa tra RSA VAC, chưa kết luận. AMS xin Requester tách ticket (mỗi ticket tối đa ' + cell_text(col['max_orders']) + ' mã đơn) rồi chạy lại.'))"
               },
               {
                 "as": "lookup",
@@ -13934,7 +14010,10 @@
                 "ask_at": "${s00c_image_candidates.rows_derived.0.ask_at?}",
                 "asked_body": "${s00c_image_candidates.rows_derived.0.asked_body?}",
                 "talk_after_ask": "${s00c_image_candidates.rows_derived.0.talk_after_ask?}",
-                "fresh_ids": "${s00c_image_candidates.rows_derived.0.fresh_ids?}"
+                "fresh_ids": "${s00c_image_candidates.rows_derived.0.fresh_ids?}",
+                "mismatch": "${s00b_ticket_facts.rows_derived.0.mm}",
+                "mm_body": "${s00b_ticket_facts.rows_derived.0.mm_body}",
+                "mm_same": "${s00b_ticket_facts.rows_derived.0.mm_same}"
               }
             ]
           },
@@ -13983,15 +14062,15 @@
               },
               {
                 "as": "verdict",
-                "expr": "'prerequisite' if col['go'] != 1 else 'clear' if col['has_other'] == 1 or col['has_pass'] == 0 else 'pass'"
+                "expr": "'mismatch' if col['mismatch'] == 1 else 'prerequisite' if col['go'] != 1 else 'clear' if col['has_other'] == 1 or col['has_pass'] == 0 else 'pass'"
               },
               {
                 "as": "lookup",
-                "expr": "[] if col['verdict'] == 'clear' else col['in_lookup']"
+                "expr": "[] if col['verdict'] in ['clear', 'mismatch'] else col['in_lookup']"
               },
               {
                 "as": "lookup_code",
-                "expr": "[] if col['verdict'] == 'clear' else col['in_lookup_code']"
+                "expr": "[] if col['verdict'] in ['clear', 'mismatch'] else col['in_lookup_code']"
               },
               {
                 "as": "other_codes",
@@ -14007,7 +14086,7 @@
               },
               {
                 "as": "image_check",
-                "expr": "col['f0']['image_check'] if col['one'] == 1 else ('Ảnh là của đơn khác ticket' if col['verdict'] == 'clear' and col['has_other'] == 1 else (('Chưa thấy ảnh thông báo lỗi của ' + col['missing_label']) if col['verdict'] == 'clear' else map_value(col['verdict'], {'pass': 'Tiếp tục tra RSA VAC', 'prerequisite': ''}, '')))"
+                "expr": "'Mã đơn ở Tiêu đề và Description chưa khớp — chưa đọc ảnh' if col['mismatch'] == 1 else col['f0']['image_check'] if col['one'] == 1 else ('Ảnh là của đơn khác ticket' if col['verdict'] == 'clear' and col['has_other'] == 1 else (('Chưa thấy ảnh thông báo lỗi của ' + col['missing_label']) if col['verdict'] == 'clear' else map_value(col['verdict'], {'pass': 'Tiếp tục tra RSA VAC', 'prerequisite': ''}, '')))"
               },
               {
                 "as": "parts_all",
@@ -14015,7 +14094,7 @@
               },
               {
                 "as": "note",
-                "expr": "col['f0']['note'] if col['one'] == 1 else ('' if col['verdict'] != 'pass' else ('Xem lại ảnh đính kèm: ' + join_text(col['parts_all'], '; ')) if len(col['parts_all']) > 0 else '')"
+                "expr": "'' if col['mismatch'] == 1 else col['f0']['note'] if col['one'] == 1 else ('' if col['verdict'] != 'pass' else ('Xem lại ảnh đính kèm: ' + join_text(col['parts_all'], '; ')) if len(col['parts_all']) > 0 else '')"
               },
               {
                 "as": "readable",
@@ -14027,18 +14106,18 @@
               },
               {
                 "as": "reply_body",
-                "expr": "col['f0']['reply_body'] if col['one'] == 1 else col['f0']['greeting'] + ' ' + ((('Ảnh đính kèm đang là đơn ' + col['other_code'] + ', không phải ' + cell_text(col['orders_label']) + ' ghi trên ticket.' if col['other_code'] != '' else 'Ảnh đính kèm không phải của ' + cell_text(col['orders_label']) + ' ghi trên ticket.') + ' Nhờ anh/chị check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống. Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ.') if col['has_other'] == 1 else col['fact_text'] + ' Nhờ anh/chị cung cấp thêm giúp AMS hình ảnh/video thao tác vấn đề đang gặp phải để thuận tiện cho việc kiểm tra và tái hiện lỗi lại trên hệ thống.')"
+                "expr": "col['mm_body'] if col['mismatch'] == 1 else col['f0']['reply_body'] if col['one'] == 1 else col['f0']['greeting'] + ' ' + ((('Ảnh đính kèm đang là đơn ' + col['other_code'] + ', không phải ' + cell_text(col['orders_label']) + ' ghi trên ticket.' if col['other_code'] != '' else 'Ảnh đính kèm không phải của ' + cell_text(col['orders_label']) + ' ghi trên ticket.') + ' Nhờ anh/chị check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống. Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ.') if col['has_other'] == 1 else col['fact_text'] + ' Nhờ anh/chị cung cấp thêm giúp AMS hình ảnh/video thao tác vấn đề đang gặp phải để thuận tiện cho việc kiểm tra và tái hiện lỗi lại trên hệ thống.')"
               },
               {
                 "as": "same_ask",
-                "expr": "1 if col['verdict'] == 'clear' and cell_text(col['ask_at']) != '' and len(col['fresh_ids'] or []) == 0 and num(col['talk_after_ask'] or 0) == 0 and join_text(regex_findall(fold_text(cell_text(col['asked_body'])), '[a-z0-9]+'), ' ') == join_text(regex_findall(fold_text(cell_text(col['reply_body'])), '[a-z0-9]+'), ' ') else 0"
+                "expr": "col['mm_same'] if col['mismatch'] == 1 else 1 if col['verdict'] == 'clear' and cell_text(col['ask_at']) != '' and len(col['fresh_ids'] or []) == 0 and num(col['talk_after_ask'] or 0) == 0 and join_text(regex_findall(fold_text(cell_text(col['asked_body'])), '[a-z0-9]+'), ' ') == join_text(regex_findall(fold_text(cell_text(col['reply_body'])), '[a-z0-9]+'), ' ') else 0"
               }
             ]
           },
           "title": "Cổng ảnh cả phiếu: nhiều đơn chỉ đủ khi MỌI đơn có ≥1 ảnh lỗi (ảnh không mã đơn tính cho mọi đơn); thiếu ⇒ xin ảnh của đơn còn thiếu; 'ảnh là đơn khác' chỉ xét ảnh mới sau lời xin; 1 đơn ⇒ y hệt s00d"
         },
         "s00e_image_reply": {
-          "guard": "s00d2_gate_all.rows_derived.0.verdict == 'clear' and s00d2_gate_all.rows_derived.0.same_ask != 1",
+          "guard": "(s00d2_gate_all.rows_derived.0.verdict == 'clear' or s00d2_gate_all.rows_derived.0.verdict == 'mismatch') and s00d2_gate_all.rows_derived.0.same_ask != 1",
           "params": {
             "allowed_targets": [
               "wf_ams_w1_04"
@@ -14857,7 +14936,7 @@
           }
         }
       },
-      "version": "2.13.1",
+      "version": "2.14.0",
       "name": "INC-11.1 - Lỗi hoàn tất báo lỗi \"Pay_Core.0090x\""
     },
     "wf_ams_inc_14_1": {
