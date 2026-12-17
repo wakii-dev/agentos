@@ -301,7 +301,10 @@ def test_inc121_no_run_of_nine_digits_outside_the_ocr_step(tmp_path, monkeypatch
                      ("c121_partner_txn_pis_digits_mismatch", "s02b_image_ocr"),
                      # AD-68: the long chat — its runs and phones stay in the OCR output only
                      ("c121_partner_chat_long_many_digit_runs", "s02b_image_ocr"),
-                     *(("c121_partner_txn_lettered_serial_masked", step)
+                     # #3337: the cut chat line (a 22-digit run glued to «-») is no lone run, so it
+                     # stays in the text the extractor reads and in what it returns
+                     *((case, step) for case in ("c121_partner_txn_lettered_serial_masked",
+                                                 "c121_partner_chat_order_code_booking")
                        for step in ("s02b_image_ocr", "s02c_image_text", "s02d_image_fields"))}
     # the spaced phone (the partner's answer) is masked from s02c on, the dotted one from s02e on
     where = {(r["id"], step) for r in results for step, value in r["run"]["outputs"].items()

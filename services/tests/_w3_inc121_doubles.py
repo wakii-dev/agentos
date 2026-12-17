@@ -41,7 +41,13 @@ PIS_32 = SHOP + "8" * 27
 OTHER_23 = SHOP + "6" * 18   # a run of 23 digits on the partner screen that is no code of the order
 #: order code → its PIS transaction code (digits), added to the mocks by :func:`doubles`
 PIS_DIGIT_ORDERS = {f"{SHOP}-MOCK-ORDER-1210014": PIS_23, f"{SHOP}-MOCK-ORDER-1210015": PIS_32}
-PIS_DIGIT_CODES = tuple(PIS_DIGIT_ORDERS.values())
+# #3337 (2.8.4): the order code itself is a run of digits (the real booking id, 24 digits; built at
+# run time like the PIS codes) and the extractor returned the partner chat's CUT line (22 digits)
+BOOKING_ORDER = SHOP + "4" * 19
+BOOKING_PIS = SHOP + "2" * 27
+BOOKING_CUT = BOOKING_ORDER[:22]
+PIS_DIGIT_ORDERS[BOOKING_ORDER] = BOOKING_PIS
+PIS_DIGIT_CODES = (*PIS_DIGIT_ORDERS.values(), BOOKING_ORDER)  # the codes the doubles build
 # F-81: a phone in groups — spaces in the OCR text, dots in the handler the extractor returns
 PHONE_SPACED = " ".join(("090", "111", "2222"))
 PHONE_DOTTED = ".".join(("090", "111", "2222"))
@@ -85,6 +91,18 @@ def chat_long_text() -> str:
     return "\n".join(lines)
 
 
+def booking_chat_text() -> str:
+    """#3337: the partner chat of the real ticket (FADS-54119 shape). FRT writes «booking ID :
+    <order code> - <time>»; the OCR also carries the same line cut at the tail (a 22-digit run
+    glued to «-», which the workflow's mask leaves alone, so the extractor reads THAT one)."""
+    return "\n".join([
+        "CSKH XPLORI - FRT", f"booking ID : {BOOKING_ORDER} - 16/12/2026 14:18:47",
+        "Sim Du Lịch Trung Quốc 1 ngày 600MB",
+        "Nhờ anh/chị kiểm tra có ghi nhận mã booking id này không ạ, giao dịch đang bị treo ạ",
+        "Đang xử lý Số đơn hàng 2034579 MÃ GD FRT 2036194",
+        "XPLORI: @FRT bên mình chưa ghi nhận nhé 14:21", f"booking ID : {BOOKING_CUT}-"])
+
+
 def _pending(suffix: str) -> dict[str, str | None]:
     return {"image_kind": "pending_status", "order_suffix": suffix}
 
@@ -115,6 +133,12 @@ IMAGES: dict[str, dict[str, str | None]] = {
     # AD-68: the long chat — the PIS code is masked in the text the extractor reads, (ii) finds it
     # in the raw OCR text
     CHAT_LONG: {**_partner(PIS_32), "ocr": chat_long_text()},
+    # #3337 (2.8.4): the partner chat shows the ORDER code (a booking id), the extractor returns
+    # its cut line; the app screen carries the 7-digit order number
+    "pending-booking.png": _pending(BOOKING_ORDER[-7:]),
+    "doi-tac-chat-booking.png": {**_partner(BOOKING_CUT, result="bên mình chưa ghi nhận nhé"),
+                                 "partner_handler": "XPLORI", "order_code": "2036194",
+                                 "ocr": booking_chat_text()},
     # F-81: a phone in groups in the partner's answer (in the OCR text) and in the handler name
     # the extractor returns (not on the image: the extractor broke its instruction)
     "doi-tac-sdt-nhom.png": {**_partner(_code("1210001"), result="Đối tác hẹn gọi lại số "
