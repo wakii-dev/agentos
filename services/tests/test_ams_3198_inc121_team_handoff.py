@@ -168,7 +168,7 @@ def test_overlay_and_shipped_pack_agree_on_what_this_change_touched():
     shipped = json.loads((PACK_PATH.parent / f"{W3}.json").read_text("utf-8"))
     overlay = json.loads((PACK_PATH.parent / "authoring" / f"{W3}.json").read_text("utf-8"))
     ov = overlay["workflows"][WF]
-    assert ov["version"] == next(w for w in shipped["workflows"] if w["id"] == WF)["version"] == "2.9.0"
+    assert ov["version"] == next(w for w in shipped["workflows"] if w["id"] == WF)["version"] == "2.9.1"
     got = {d["as"]: d["expr"] for d in
            _step(shipped, WF, "s06e_ticket_text")["params"]["derivations"]}
     want = {d["as"]: d["expr"] for d in ov["steps"]["s06e_ticket_text"]["params"]["derivations"]}
