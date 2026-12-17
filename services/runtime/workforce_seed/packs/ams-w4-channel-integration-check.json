@@ -2,6 +2,7 @@
   "_comment": [
     "#3334 (2026-12-17, ca FADS-54183, chủ chốt 17/12: nhận thông tin bổ sung từ bình luận của mọi người trừ bot, chuẩn #3087; spec ams-inc-09-1-aegis): wf_ams_inc_09_1 1.19.0 → 1.20.0 — s00c_order_code chỉ nhận mã đơn trong bình luận của người báo (reporter) nên bình luận mã 24 chữ số của người khác bị bỏ: run_8354b61757c94879 có typed rỗng (W1-01 không truyền order_code), comment_groups rỗng ⇒ ready 0, ticket kẹt vòng hỏi lại. Sửa: gắn khối ams_agent_comments (include_blocks, before s00c_order_code; ib_agent_comments + ib_comment_history đọc sổ tool_invocations, khuôn INC-06.1 #3163 / INC-07.1 #3164 / INC-19.1 #3165); comment_groups bỏ điều kiện reporter, chỉ loại bình luận bot theo excluded_indexes (không theo tên tác giả vì bot đăng dưới tên Monitor); s00c nhận excluded_indexes thay reporter/reporter_name (không bước nào khác dùng). Giữ nguyên regex \\\\b[0-9]{20,25}\\\\b, thứ tự: ô nhập thắng, rồi mô tả đúng 1 mã, rồi bình luận mới nhất có mã; mô tả nhiều mã hoặc không có mã mà bình luận nhiều mã vẫn hỏi lại. Không đổi W1, khối ams_agent_comments, bảng dùng chung hay workflow khác.",
     "#3285 vòng 6 (2026-12-17; E2E CI run_638a151994434fcd FADS-54186; spec ams-inc-02-2-aegis): wf_ams_inc_02_2 1.7.8 → 1.7.9 — ô RAM trống vẫn ra «Chưa xác nhận bằng ảnh» vì OCR nền tảng ghi dấu «[không đọc được]» vào đúng ô trống (ocr_page.py), nên s01i2.pairs5.blank_sure coi «có chữ» và hạ ca xuống empty_weak. Sửa chung cho mọi ô trống: dấu đó chỉ được coi là «ô trống» khi nó là TOÀN BỘ nội dung giữa nhãn và nhãn kế (cut sau fold_text, bỏ khoảng trắng/dấu câu bao quanh); dấu lẫn chữ/số khác, hai dấu liền, hay dấu cộng một ký tự chữ vẫn blank_sure False. Mọi điều kiện còn lại giữ nguyên (in_ocr, bounded, ≤2000, vision empty=yes, ≥2 cặp khác vseen, ocr_long, sys_seen vòng 5). Cùng vòng (luật test_no_inc022_derivation_scans…, đỏ từ vòng 5): next_labs tính một lần trong pairs5 (quét pairs4 đã được liệt kê là có giới hạn) thay vì quét lại pairs5 trong web_items; sys_seen duyệt sys_win một lần (hai any() hợp thành một vòng); hành vi không đổi.",
+    "#3340 (2026-12-17, AMS báo FADS-54218; spec ams-inc-09-1-aegis): wf_ams_inc_09_1 1.20.0 → 1.24.0 (1.21.0, 1.22.0, 1.23.0 = bản đầu của #3340, chưa lên CI) (#3334 đã lên 1.20.0), ams_w4_inc_09_1_guidance 1.6.0 → 1.7.0 — cổng A9 ticket_missing_error_image: ticket có ảnh tải được nhưng không ảnh nào có chữ «hủy hợp đồng» + («thất bại» hoặc «boltech/bolttech») (s00m_image_codes tính readable_count — ảnh OCR trả về, kể cả không có chữ — và error_image_found từ chữ OCR s00k, bỏ dấu + thường hoá) ⇒ hỏi requester bổ sung ảnh mRSA (hàng A9 của bảng guidance, câu theo «Kịch bản comment»). Không ảnh nào tải/đọc được (lỗi tải, ảnh quá lớn, dịch vụ OCR lỗi) ⇒ cho qua. A8 trước A9; không đổi A2–A8. Không đổi W1, bảng dùng chung, workflow khác. Vòng 2 (chủ chốt 17/12): (a) từ khoá dùng \\s+ (nhiều dấu cách, tab, NBSP); (b) ticket có tệp bot không đọc được (video mp4/mov, ảnh HEIC/WEBP, ảnh quá lớn, ảnh thứ 11 trở đi) mà các ảnh đã đọc không có ảnh lỗi ⇒ KHÔNG A9 mà mở phiếu duyệt cho ams.approver (khối ams_clip_review: ib_clip_card, ib_clip_approval, ib_clip_reject_handoff): duyệt ⇒ chạy tiếp như đã có ảnh lỗi, từ chối ⇒ hỏi requester bằng đúng câu hàng A9 qua WF-W1-02 (on_reject_steps); lỗi tải/OCR một phần vẫn A9, không tải được ảnh nào vẫn cho qua. Vòng 3 (chủ chốt 18/12, «tệp bot không đọc được ⇒ phiếu duyệt»): ảnh tải được nhưng không phải ảnh đọc được (image_bad, vd HEIC đặt tên .jpg) KHÔNG tính là ảnh đã đọc mà tính là tệp chưa đọc (s00m bad_count/bad_names ⇒ s00e unread_all) ⇒ phiếu duyệt, không A9; lỗi OCR hệ thống một phần vẫn A9. Thẻ phiếu đọc clip_pending (không phụ thuộc cổng) để pack_lint user_text W4 xanh; epic của bước từ chối lấy từ hàng guidance như s06f. Vòng 4: ảnh bị aegis/jira-files từ chối vì chính tệp (422 image_unreadable / image_not_shrinkable / image_too_many_pixels ⇒ s00j failed invalid_arguments hoặc degraded schema, mẫu refused_idx của INC-02.1) cũng là tệp chưa đọc ⇒ phiếu duyệt (s00m đọc s00j.report vào bad_count/bad_names); lỗi tải hệ thống (auth, timeout, 5xx) giữ như cũ; thẻ phiếu thêm «…» theo số tệp thật, không theo danh sách đã cắt.",
     "#3328 (2026-12-17, phản hồi AMS 17/12 điểm 3 và 5, FADS-54181 / FADS-54187; spec ams-inc-09-1-aegis): wf_ams_inc_09_1 1.18.0 → 1.19.0, ams_w4_inc_09_1_guidance 1.5.1 → 1.6.0 — (1) comment Bước 5 theo khuôn AMS: s06e_ticket_text dựng team_comment (mỗi nhãn một dòng: Đơn hàng, Trạng thái đơn, Gói bảo hành, Trạng thái đơn trả, Kết luận; dòng trống; «Nhờ anh/chị {assignee} và team kiểm tra và xử lý giúp em ạ»; ảnh bằng chứng ở cuối), s06g_handoff truyền team_comment (W1-02 thay {assignee} bằng [~người được giao]); ticket_note giữ nguyên cho phiếu duyệt; s06b_pick thêm cards. (2) đọc ảnh requester đính kèm: s00j_get_attachment → s00k_image_ocr → s00m_image_codes (mã 20–25 chữ số) trước s00e_scope; cổng A8 ticket_image_order_mismatch khi đọc được ≥ 1 mã trong ảnh mà không mã nào bằng mã đơn của lượt ⇒ nhắc requester (hàng A8 của bảng guidance, câu theo «Kịch bản comment»); ảnh không đọc được / 0 mã / lỗi tải ⇒ cho qua. Không đổi W1, bảng dùng chung, workflow khác.",
     "#3285 vòng 5 (2026-12-17; E2E CI run_b83fd285012c4baa / run_a3d3b2f41c3d4d28; spec ams-inc-02-2-aegis): wf_ams_inc_02_2 1.7.7 → 1.7.8 — ô trống «Dung lượng RAM» vẫn ra «Chưa xác nhận bằng ảnh» vì s02g2.sys_seen (nhánh ảnh) coi số trần «2» của hàng kế bên «Số khe cắm rời 2» là «giá trị hệ thống xuất hiện» (giá trị «16 GB (2 thanh 8 GB)» có số trần 16, 2, 8). Sửa ở tầng chung: (1) s01i2.web_items mang next_labs (nhãn đã chuẩn hoá của các hàng khác cùng ảnh); (2) s02g0 ca lời báo có next_labs rỗng; (3) s02g2.sys_win cắt cửa sổ 60 ký tự tại nhãn kế tiếp (sys_lab tách khỏi sys_pat); (4) s02g2.sys_seen nhánh ảnh chỉ so giá trị cả chuỗi hoặc cặp số+đơn vị (sys_pair_pats), bỏ số trần. Giữ rào OCR dài (ocr_long, mẫu ≤190) và ranh giới từ hai phía của vòng 3/4. Không đổi 02.1 / 02.3, thư viện chung, W1.",
     "#3285 vòng 4 (2026-12-17; spec ams-inc-02-1-aegis + ams-inc-02-2-aegis): wf_ams_inc_02_1 1.8.5, wf_ams_inc_02_2 1.7.7 — (1) 02.2 s02g2.sys_pat: mẫu nhãn có ranh giới từ hai phía ((?<![a-z0-9]) … (?![a-z0-9])) nên nhãn một từ như «RAM» không mở cửa sổ giả trong «LG Gram» / «program»; (2) 02.1 số OCR dự phòng loại cả «phí nhận hàng» (thêm (?<!phi )); (3) ghi nhận: khi OCR dài (ocr_long) 02.2 bỏ kiểm chéo ảnh, ô trống do vision báo được tin.",
@@ -1086,6 +1087,22 @@
           "epic": "FADS-27169"
         },
         {
+          "code": "A9",
+          "conclusion": "ticket_missing_error_image",
+          "greeting": true,
+          "guidance": "",
+          "label": "Thiếu ảnh báo lỗi hủy hợp đồng",
+          "priority": 1,
+          "reason": "Ảnh đính kèm không có ảnh mRSA báo lỗi hủy hợp đồng Boltech — chưa tra, đã hỏi requester bổ sung",
+          "reply_action": "Nhờ anh/chị cung cấp thêm giúp hình ảnh/video thao tác vấn đề đang gặp phải, gồm ảnh chụp màn hình mRSA báo lỗi hủy hợp đồng khi trả hàng, để thuận tiện cho việc kiểm tra và tái hiện lỗi lại trên hệ thống.",
+          "reply_cause": "Các ảnh đính kèm trên ticket chưa có ảnh màn hình mRSA báo lỗi hủy hợp đồng Boltech khi trả hàng.",
+          "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech cho đơn {order} vì ticket chưa có ảnh mRSA báo lỗi hủy hợp đồng.",
+          "route": "requester",
+          "team": "",
+          "pl": "",
+          "epic": "FADS-27169"
+        },
+        {
           "code": "B2",
           "conclusion": "lookup_error",
           "greeting": false,
@@ -1422,7 +1439,7 @@
           "epic": "FADS-27169"
         }
       ],
-      "version": "1.6.0"
+      "version": "1.7.0"
     },
     {
       "columns": [
@@ -12750,6 +12767,14 @@
                   "expr": "len(col['image_items'])"
                 },
                 {
+                  "as": "unread_count",
+                  "expr": "len([a for m in [[a for a in (col['ticket_attachments'] or []) if a and regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](jpe?g|png|heic|webp|mp4|mov)$') and not regex_match(cell_text(map_value('filename', a, '')), col['evidence_file_pattern'])]] for r in [[x for x in m if regex_match(cell_text(map_value('filename', x, '')), '(?i)[.](jpe?g|png)$') and num(map_value('size', x, 0) or 0) <= col['max_image_bytes']][:col['max_images']]] for a in m if a not in r])"
+                },
+                {
+                  "as": "unread_names",
+                  "expr": "[cell_text(map_value('filename', a, ''))[:80] for a in [a for m in [[a for a in (col['ticket_attachments'] or []) if a and regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](jpe?g|png|heic|webp|mp4|mov)$') and not regex_match(cell_text(map_value('filename', a, '')), col['evidence_file_pattern'])]] for r in [[x for x in m if regex_match(cell_text(map_value('filename', x, '')), '(?i)[.](jpe?g|png)$') and num(map_value('size', x, 0) or 0) <= col['max_image_bytes']][:col['max_images']]] for a in m if a not in r]][:10]"
+                },
+                {
                   "as": "ticket_attachments",
                   "expr": "None"
                 },
@@ -13137,7 +13162,39 @@
                   "expr": "len([o for o in (col['ocr'] or []) if o and 'document' in o and o['document'] and cell_text(map_value('text', o['document'], '')) != ''])"
                 },
                 {
+                  "as": "readable_count",
+                  "expr": "len([o for o in (col['ocr'] or []) if o and 'document' in o and o['document']]) + len([r for r in (col['ocr_report'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and regex_match(cell_text(map_value('error', r, '')), 'image_no_text')])"
+                },
+                {
+                  "as": "refused_idx",
+                  "expr": "[k for k, r in enumerate(map_value('fetch', col, None) or []) if r and ((cell_text(map_value('status', r, '')) == 'failed' and regex_match(cell_text(map_value('code', r, '')), '^invalid.arguments$')) or (cell_text(map_value('status', r, '')) == 'degraded' and cell_text(map_value('tool_error', r, '')) in ['schema']))]"
+                },
+                {
+                  "as": "bad_names",
+                  "expr": "([cell_text(map_value('filename', col['image_items'][i], ''))[:80] for i in [int(num(map_value('index', r, -1))) for r in (col['ocr_report'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and regex_match(cell_text(map_value('error', r, '')), 'image.bad')] if 0 <= i < len(col['image_items'] or [])]) + [cell_text(map_value('filename', col['image_items'][k], ''))[:80] for k in col['refused_idx'] if 0 <= k < len(col['image_items'] or [])]"
+                },
+                {
+                  "as": "bad_count",
+                  "expr": "len([r for r in (col['ocr_report'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and regex_match(cell_text(map_value('error', r, '')), 'image.bad')]) + len(col['refused_idx'])"
+                },
+                {
+                  "as": "error_image_found",
+                  "expr": "1 if any([regex_match(t, 'huy\\\\s+hop\\\\s+dong') and (regex_match(t, 'that\\\\s+bai') or regex_match(t, 'bolt?tech')) for o in (col['ocr'] or []) if o and 'document' in o and o['document'] and 'text' in o['document'] for t in [fold_text(text_replace(cell_text(o['document']['text']), '\\n', ' '))]]) else 0"
+                },
+                {
                   "as": "ocr",
+                  "expr": "None"
+                },
+                {
+                  "as": "ocr_report",
+                  "expr": "None"
+                },
+                {
+                  "as": "image_items",
+                  "expr": "None"
+                },
+                {
+                  "as": "fetch",
                   "expr": "None"
                 }
               ]
@@ -13146,7 +13203,10 @@
             "inputs": {
               "rows": [
                 {
-                  "ocr": "${s00k_image_ocr.items?}"
+                  "ocr": "${s00k_image_ocr.items?}",
+                  "ocr_report": "${s00k_image_ocr.report?}",
+                  "image_items": "${s00b_media_check.rows_derived.0.image_items?}",
+                  "fetch": "${s00j_get_attachment.report?}"
                 }
               ]
             }
@@ -13168,7 +13228,14 @@
                   "text_too_long": "${s00c_order_code.rows_derived.0.text_too_long}",
                   "typed_invalid": "${s00c_order_code.rows_derived.0.typed_invalid}",
                   "has_media": "${s00b_media_check.rows_derived.0.has_media}",
-                  "image_codes": "${s00m_image_codes.rows_derived.0.image_codes?}"
+                  "image_codes": "${s00m_image_codes.rows_derived.0.image_codes?}",
+                  "readable_count": "${s00m_image_codes.rows_derived.0.readable_count?}",
+                  "error_image_found": "${s00m_image_codes.rows_derived.0.error_image_found?}",
+                  "unread_count": "${s00b_media_check.rows_derived.0.unread_count}",
+                  "unread_names": "${s00b_media_check.rows_derived.0.unread_names}",
+                  "image_count": "${s00b_media_check.rows_derived.0.image_count}",
+                  "bad_count": "${s00m_image_codes.rows_derived.0.bad_count?}",
+                  "bad_names": "${s00m_image_codes.rows_derived.0.bad_names?}"
                 }
               ]
             },
@@ -13176,16 +13243,36 @@
               "column_formats": {},
               "derivations": [
                 {
+                  "as": "unread_all",
+                  "expr": "(col['unread_count'] or 0) + (col['bad_count'] or 0)"
+                },
+                {
+                  "as": "unread_all_names",
+                  "expr": "((col['unread_names'] or []) + (col['bad_names'] or []))[:10]"
+                },
+                {
                   "as": "image_mismatch",
                   "expr": "1 if len(col['image_codes'] or []) > 0 and col['code'] not in (col['image_codes'] or []) else 0"
                 },
                 {
+                  "as": "error_image_missing",
+                  "expr": "1 if (col['readable_count'] or 0) > 0 and (col['error_image_found'] or 0) == 0 and col['unread_all'] == 0 else 0"
+                },
+                {
                   "as": "gate",
-                  "expr": "'A3m' if col['typed_invalid'] == 1 and col['from_w1'] == 0 else ('A2' if col['has_monitor'] == 0 else ('A3w' if col['typed_invalid'] == 1 else ('A6' if col['count'] == 0 and col['text_too_long'] else (('A4' if col['has_media'] else 'A4m') if col['count'] == 0 else (('A5' if col['has_media'] else 'A5m') if col['count'] > 1 else ('A8' if col['image_mismatch'] == 1 else ('' if col['has_media'] else 'A7')))))))"
+                  "expr": "'A3m' if col['typed_invalid'] == 1 and col['from_w1'] == 0 else ('A2' if col['has_monitor'] == 0 else ('A3w' if col['typed_invalid'] == 1 else ('A6' if col['count'] == 0 and col['text_too_long'] else (('A4' if col['has_media'] else 'A4m') if col['count'] == 0 else (('A5' if col['has_media'] else 'A5m') if col['count'] > 1 else ('A8' if col['image_mismatch'] == 1 else ('A9' if col['error_image_missing'] == 1 else ('' if col['has_media'] else 'A7'))))))))"
                 },
                 {
                   "as": "go",
                   "expr": "1 if col['gate'] == '' else 0"
+                },
+                {
+                  "as": "clip_pending",
+                  "expr": "1 if col['unread_all'] > 0 and (col['error_image_found'] or 0) == 0 and ((col['readable_count'] or 0) > 0 or (col['bad_count'] or 0) > 0 or (col['image_count'] or 0) == 0) else 0"
+                },
+                {
+                  "as": "clip_review",
+                  "expr": "1 if col['gate'] == '' and col['clip_pending'] == 1 else 0"
                 },
                 {
                   "as": "scope_items",
@@ -13193,6 +13280,18 @@
                 },
                 {
                   "as": "image_codes",
+                  "expr": "None"
+                },
+                {
+                  "as": "readable_count",
+                  "expr": "None"
+                },
+                {
+                  "as": "error_image_found",
+                  "expr": "None"
+                },
+                {
+                  "as": "image_count",
                   "expr": "None"
                 }
               ]
@@ -13207,7 +13306,198 @@
           },
           {
             "depends_on": [
-              "s00e_scope"
+              "s00e_scope",
+              "s00a_jira_get_issue",
+              "s00c_order_code"
+            ],
+            "id": "ib_clip_card",
+            "inputs": {
+              "rows": [
+                {
+                  "count": "${s00e_scope.rows_derived.0.unread_all?}",
+                  "names": "${s00e_scope.rows_derived.0.unread_all_names?}",
+                  "issue_key": "${issue_key}",
+                  "order_code": "${s00c_order_code.rows_derived.0.code}",
+                  "reporter": "${s00a_jira_get_issue.reporter?}",
+                  "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
+                  "guide": "${table.ams_w4_inc_09_1_guidance}",
+                  "clip_pending": "${s00e_scope.rows_derived.0.clip_pending?}",
+                  "project_key": "${project_key}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "files",
+                  "expr": "join_text([text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(n), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')'), '!', '')[:80] for n in (col['names'] or [])[:10]], ', ') + ((' …' ) if (col['count'] or 0) > min(len(col['names'] or []), 10) else '')"
+                },
+                {
+                  "as": "review",
+                  "expr": "1 if col['clip_pending'] == 1 else 0"
+                },
+                {
+                  "as": "card_title",
+                  "expr": "'[' + cell_text(col['issue_key']) + '] Xem tệp bot không đọc được: có thao tác mRSA báo lỗi hủy hợp đồng không'"
+                },
+                {
+                  "as": "card_text",
+                  "expr": "('Ticket ' + cell_text(col['issue_key']) + ': bot không đọc được ' + str(col['count']) + ' tệp đính kèm (video, ảnh định dạng không đọc được, ảnh quá lớn hoặc vượt số ảnh bot đọc): ' + col['files'] + '. Các ảnh bot đã đọc không có ảnh mRSA báo lỗi hủy hợp đồng. Anh/chị mở các tệp trên ticket để xem. Duyệt = tệp có thao tác mRSA báo lỗi hủy hợp đồng, quy trình chạy tiếp như đã có ảnh lỗi; Từ chối = hỏi requester bổ sung ảnh.') if col['review'] == 1 else ''"
+                },
+                {
+                  "as": "g",
+                  "expr": "([r for r in (col['guide'] or []) if r and cell_text(map_value('conclusion', r, '')) == 'ticket_missing_error_image'] + [None])[0]"
+                },
+                {
+                  "as": "uc_epic",
+                  "expr": "cell_text(map_value('epic', col['g'], ''))"
+                },
+                {
+                  "as": "epic",
+                  "expr": "col['uc_epic'] if col['uc_epic'][:len(cell_text(col['project_key'])) + 1] == cell_text(col['project_key']) + '-' else ''"
+                },
+                {
+                  "as": "raw_result",
+                  "expr": "text_replace(cell_text(map_value('reply_result', col['g'], '')), '{order}', cell_text(col['order_code']))"
+                },
+                {
+                  "as": "raw_cause",
+                  "expr": "text_replace(cell_text(map_value('reply_cause', col['g'], '')), '{order}', cell_text(col['order_code']))"
+                },
+                {
+                  "as": "raw_action",
+                  "expr": "text_replace(cell_text(map_value('reply_action', col['g'], '')), '{order}', cell_text(col['order_code']))"
+                },
+                {
+                  "as": "greeting",
+                  "expr": "map_value('greeting', col['g'], False) == True"
+                },
+                {
+                  "as": "reporter_clean",
+                  "expr": "regex_extract(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['reporter']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')')[:80], '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
+                },
+                {
+                  "as": "reply_greeting",
+                  "expr": "(('Dear anh/chị [~' + cell_text(col['reporter_name']) + '],') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else (('Dear anh/chị ' + col['reporter_clean'] + ',') if col['reporter_clean'] != '' else 'Dear anh/chị,')) if col['greeting'] == True else ''"
+                },
+                {
+                  "as": "result_c",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['raw_result']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')')[:500]"
+                },
+                {
+                  "as": "cause_c",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['raw_cause']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')')[:900]"
+                },
+                {
+                  "as": "action_c",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['raw_action']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')')[:500]"
+                },
+                {
+                  "as": "awaiting_requester",
+                  "expr": "True"
+                },
+                {
+                  "as": "guide",
+                  "expr": "None"
+                },
+                {
+                  "as": "names",
+                  "expr": "None"
+                },
+                {
+                  "as": "reporter",
+                  "expr": "None"
+                },
+                {
+                  "as": "reporter_name",
+                  "expr": "None"
+                },
+                {
+                  "as": "project_key",
+                  "expr": "None"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Tệp bot không đọc được: nội dung phiếu duyệt và câu hỏi requester sẵn sàng (#3340)",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "ams.approver",
+            "depends_on": [
+              "ib_clip_card"
+            ],
+            "guard": "s00e_scope.rows_derived.0.clip_review == 1 and ib_clip_card.rows_derived.0.review == 1",
+            "id": "ib_clip_approval",
+            "on_reject_steps": [
+              "ib_clip_reject_handoff"
+            ],
+            "payload": {
+              "approver_hint": "AMS xác nhận trên AgentOS",
+              "summary": "${ib_clip_card.rows_derived.0.card_text}",
+              "title": "${ib_clip_card.rows_derived.0.card_title}"
+            },
+            "title": "AMS xem tệp bot không đọc được (clip, ảnh lạ) — có thao tác mRSA báo lỗi hủy hợp đồng thì chạy tiếp, không thì hỏi requester",
+            "type": "approval"
+          },
+          {
+            "depends_on": [
+              "ib_clip_approval",
+              "ib_clip_card",
+              "s00v_requester_version",
+              "s00a_jira_get_issue"
+            ],
+            "guard": "ib_clip_approval.status == 'rejected'",
+            "id": "ib_clip_reject_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "business_keys": [
+                "reply_result",
+                "reply_cause",
+                "reply_action",
+                "reply_greeting",
+                "awaiting_requester",
+                "epic",
+                "monitor"
+              ],
+              "handoff_inputs": {
+                "epic": "${ib_clip_card.rows_derived.0.epic}",
+                "issue_key": "${issue_key}",
+                "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
+                "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "pl_classify_only": true,
+                "project_key": "${project_key}",
+                "reply_action": "${ib_clip_card.rows_derived.0.action_c}",
+                "reply_cause": "${ib_clip_card.rows_derived.0.cause_c}",
+                "reply_greeting": "${ib_clip_card.rows_derived.0.reply_greeting}",
+                "reply_only": true,
+                "reply_result": "${ib_clip_card.rows_derived.0.result_c}",
+                "skip_narrative": true,
+                "awaiting_requester": "${ib_clip_card.rows_derived.0.awaiting_requester}"
+              },
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00v_requester_version.rows_derived.0.version}",
+              "single_card": true,
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.3.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#0.5",
+            "title": "Từ chối phiếu: hỏi requester bổ sung ảnh mRSA báo lỗi hủy hợp đồng → WF-W1-02 (giữ trạng thái ticket)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00e_scope",
+              "ib_clip_approval"
             ],
             "for_each": {
               "actor_from": "${item.monitor_email}",
@@ -14006,6 +14296,20 @@
                   ],
                   "id": "ticket_image_order_mismatch",
                   "reason": "ticket_image_order_mismatch",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "verdict",
+                      "op": "in",
+                      "value": [
+                        "A9"
+                      ]
+                    }
+                  ],
+                  "id": "ticket_missing_error_image",
+                  "reason": "ticket_missing_error_image",
                   "severity": "info"
                 },
                 {
@@ -14983,7 +15287,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.20.0"
+      "version": "1.24.0"
     },
     {
       "data_classes": [

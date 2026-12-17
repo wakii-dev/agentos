@@ -97,7 +97,9 @@ def test_d_the_shared_bot_comment_block_is_wired_and_the_reporter_is_gone(pack):
 def test_the_block_is_declared_in_the_overlay_and_both_versions_agree(pack):
     overlay = json.loads((PACKS / "authoring/ams-w4-channel-integration-check.json")
                          .read_text("utf-8"))["workflows"]["wf_ams_inc_09_1"]
-    assert overlay["include_blocks"] == [{"block": "ams_agent_comments", "before": "s00c_order_code"}]
+    # #3340 round 2 adds the review-card block (ams_clip_review) after the comment block
+    assert [(b["block"], b["before"]) for b in overlay["include_blocks"]] == [
+        ("ams_agent_comments", "s00c_order_code"), ("ams_clip_review", "s01a_get_order_trace_by_order_code")]
     wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_inc_09_1")
-    assert overlay["version"] == wf["version"] == "1.20.0"
+    assert overlay["version"] == wf["version"]  # not pinned: every later change of the workflow bumps it
     assert "reporter" not in json.dumps(overlay["steps"]["s00c_order_code"])
