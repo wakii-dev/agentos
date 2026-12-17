@@ -57,6 +57,8 @@ export interface LateRun {
   readonly phase: RunPhase | null;
   readonly result: RunResultCard | null;
   readonly recovery: ErrorRecoveryCard | null;
+  /** Where and why a failed run stopped (`""` = not known); `null` = not asked yet (#3345). */
+  readonly failure: string | null;
 }
 
 export type ConfirmDecision = "approve" | "cancel";
@@ -194,8 +196,10 @@ export function useCoworkChat(
         phase: update.phase ?? known?.phase ?? null,
         result: update.result ?? known?.result ?? null,
         recovery: update.recovery ?? known?.recovery ?? null,
+        failure: update.failure ?? known?.failure ?? null,
       };
-      if (known && known.phase === next.phase && known.result === next.result && known.recovery === next.recovery) {
+      if (known && known.phase === next.phase && known.result === next.result && known.recovery === next.recovery &&
+          known.failure === next.failure) {
         return all;
       }
       return { ...all, [runId]: next };

@@ -34,6 +34,8 @@ from typing import Any, Mapping
 
 import anyio
 
+from services.runtime.ai.chat_cards import _PHASE_TEXT
+
 from ._chat_dispatch import tool_reply_now
 from ._kb_chat_contract import done_payload
 from ._kb_chat_sse import _sse_frame
@@ -52,6 +54,8 @@ def _without_reason(card: Mapping[str, Any]) -> dict[str, Any]:
     out = dict(card)
     if out.get("card") == "run_status":
         out["degraded_reason"] = None
+        if out.get("phase") == "failed":  # its sentence carries the reason (#3345)
+            out["status_text"] = _PHASE_TEXT["failed"]
     return out
 
 

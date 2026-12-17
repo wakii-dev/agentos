@@ -42,8 +42,10 @@ def _step_titles(store: Any, run: dict, run_id: str) -> dict[str, str]:
 @router.get("/runs/{run_id}/activity")
 async def get_run_activity(run_id: str, p: Principal = Depends(current_principal)) -> dict[str, Any]:
     """What a live run is doing now, in one line (#3326): the step by its name, the machine,
-    what it waits for. A client that follows the run asks again when an event arrives."""
+    what it waits for. A failed run: the step it stopped at and why (#3345). A client that
+    follows the run asks again when an event arrives."""
     from services.runtime.ai.chat_stream import _step_progress
+    from services.runtime.ai.run_failure import read_failure_sentence
     from services.runtime.devices.step_words import run_step_text
 
     from .routes_runs import _get_store
@@ -56,6 +58,8 @@ async def get_run_activity(run_id: str, p: Principal = Depends(current_principal
         if not run or not _run_visible_to(run, p):
             return None
         phase = str(run.get("status") or "")
+        if phase == "failed":
+            return {"run_id": run_id, "status": phase, "text": read_failure_sentence(store, run)}
         with store._conn() as c:  # not ``list_steps``: that loads every step's outputs
             steps = [dict(r) for r in store._fetchall(
                 c, "SELECT step_id, status FROM run_steps WHERE run_id = ? "

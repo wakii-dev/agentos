@@ -28,6 +28,10 @@ import {
 /** The line about the current step is asked for again this often, and soon after an event. */
 export const ACTIVITY_MS = 10_000;
 const AFTER_EVENT_MS = 1_000;
+/** The server will not show this run to this account (#3345): not a dropped connection. */
+const REFUSED = /\bstatus_40[34]\b/;
+export const REFUSED_TEXT =
+  "Tài khoản đang đăng nhập không xem được diễn biến của lượt chạy này. Đây không phải lỗi của lượt chạy.";
 
 type Action =
   | { readonly type: "reset"; readonly runId: string }
@@ -53,6 +57,10 @@ export type RunLive = {
   readonly error: string;
   /** What the run is doing now, in the server's words; "" = nothing to say. */
   readonly doing: string;
+  /** Where and why a failed run stopped, in the server's words; `null` = not answered yet. */
+  readonly failure: string | null;
+  /** The server refuses this run to this account: nothing more will come. */
+  readonly refused: boolean;
   resume(wait: AwaitingLoginEvent): void;
 };
 
@@ -62,12 +70,14 @@ export function useRunLive(runId: string): RunLive {
   const [recovery, setRecovery] = useState<ErrorRecoveryCard | null>(null);
   const [error, setError] = useState("");
   const [doing, setDoing] = useState("");
+  const [failure, setFailure] = useState<string | null>(null);
+  const [refused, setRefused] = useState(false);
   const askSoon = useRef<() => void>(() => {});
 
   const over = state.phase !== null && state.phase !== "running" && state.phase !== "pending";
   useEffect(() => {
     setDoing("");
-    if (over) return;
+    if (over || refused) return;
     let live = true;
     let soon: number | undefined;
     let asked = 0;
@@ -99,13 +109,40 @@ export function useRunLive(runId: string): RunLive {
       window.clearTimeout(soon);
       window.clearInterval(timer);
     };
-  }, [over, runId]);
+  }, [over, refused, runId]);
+
+  const failed = state.phase === "failed";
+  useEffect(() => {
+    setFailure(null);
+    if (!failed) return;
+    let live = true;
+    let again: number | undefined;
+    const ask = (triesLeft: number) => {
+      void runActivityGet(runId)
+        .then((answer) => {
+          const text = (answer as { text?: unknown } | null)?.text;
+          if (live) setFailure(typeof text === "string" ? text : "");
+        })
+        .catch(() => {
+          if (!live) return;
+          if (triesLeft === 0) setFailure("");
+          else again = window.setTimeout(() => ask(triesLeft - 1), AFTER_EVENT_MS);
+        });
+    };
+    ask(2);
+    return () => {
+      live = false;
+      window.clearTimeout(again);
+    };
+  }, [failed, runId]);
 
   useEffect(() => {
     dispatch({ type: "reset", runId });
     setCard(null);
     setRecovery(null);
     setError("");
+    setRefused(false);
+    const refuses = (e: unknown) => REFUSED.test(String(e));
     const sub = follow(
       (last) => runsSubscribe(runId, last),
       (sse) => {
@@ -115,7 +152,11 @@ export function useRunLive(runId: string): RunLive {
       },
       {
         lastEventId: RUN_STREAM_FROM_START,
-        onError: (e: unknown) => setError(`Mất kết nối lượt chạy, đang nối lại… (${String(e)})`),
+        isFinal: refuses,
+        onError: (e: unknown) => {
+          setRefused(refuses(e));
+          setError(refuses(e) ? REFUSED_TEXT : `Mất kết nối lượt chạy, đang nối lại… (${String(e)})`);
+        },
       },
     );
     return () => sub.stop();
@@ -146,5 +187,5 @@ export function useRunLive(runId: string): RunLive {
       .catch((e: unknown) => setError(String(e)));
   }, []);
 
-  return { state, card, recovery, error, doing, resume };
+  return { state, card, recovery, error, doing, failure, refused, resume };
 }

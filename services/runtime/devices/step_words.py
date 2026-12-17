@@ -57,7 +57,21 @@ def step_words(definition: dict, step_id: str) -> tuple[str, str]:
     return task, title
 
 
-def _names(store: Any, connection: Any, run_id: str, version: str) -> dict[str, str]:
+def step_names(definition: Any) -> dict[str, str]:
+    """``{step id: name}`` of a definition; a step nobody named is left out."""
+    definition = _as_definition(definition)
+    names = {}
+    for step in definition.get("steps") or []:
+        if isinstance(step, dict) and step.get("id"):
+            # A builder writes the id where nobody gave a title: that is no name either.
+            name = next((w for w in step_words(definition, step["id"]) if w and w != step["id"]),
+                        None)
+            if name:
+                names[str(step["id"])] = name
+    return names
+
+
+def run_step_names(store: Any, connection: Any, run_id: str, version: str) -> dict[str, str]:
     """``{step id: name}`` of the definition the run is pinned to (``version`` = its
     ``workflow_version_id``, ``""`` for a run that has none)."""
     with _NAMES_LOCK:
@@ -69,15 +83,7 @@ def _names(store: Any, connection: Any, run_id: str, version: str) -> dict[str, 
         "SELECT COALESCE(v.definition_json, w.definition_json) AS definition FROM runs r "
         "JOIN workflows w ON w.id = r.workflow_id LEFT JOIN workflow_versions v "
         "ON v.id = r.workflow_version_id WHERE r.run_id = ?", (run_id,))
-    definition = _as_definition(dict(row or {}).get("definition"))
-    names = {}
-    for step in definition.get("steps") or []:
-        if isinstance(step, dict) and step.get("id"):
-            # A builder writes the id where nobody gave a title: that is no name either.
-            name = next((w for w in step_words(definition, step["id"]) if w and w != step["id"]),
-                        None)
-            if name:
-                names[str(step["id"])] = name
+    names = step_names(dict(row or {}).get("definition"))
     if version:
         with _NAMES_LOCK:
             _NAMES[version] = names
@@ -126,7 +132,7 @@ def waiting_jobs(store: Any, connection: Any, *, tenant_id: str, user_sub: str) 
     out = []
     for row in rows:
         item = dict(row)
-        names = _names(store, connection, item["run_id"], str(item.pop("version") or ""))
+        names = run_step_names(store, connection, item["run_id"], str(item.pop("version") or ""))
         item["step_name"] = names.get(base_step(item["step_id"]))
         out.append(item)
     return out
@@ -174,7 +180,7 @@ def run_step_text(store: Any, run_id: str, step_id: str | None) -> str:
         run = dict(store._fetchone(
             connection, "SELECT workflow_version_id AS version FROM runs WHERE run_id = ?",
             (run_id,)) or {})
-        names = _names(store, connection, run_id, str(run.get("version") or ""))
+        names = run_step_names(store, connection, run_id, str(run.get("version") or ""))
         row = store._fetchone(
             connection,
             # Live work first; else the last one, so that the machine of a step that sends
@@ -205,4 +211,5 @@ def run_step_text(store: Any, run_id: str, step_id: str | None) -> str:
     return f"Đang làm{where}: {name}."
 
 
-__all__ = ["base_step", "machine_label", "run_step_text", "step_words", "waiting_jobs"]
+__all__ = ["base_step", "machine_label", "run_step_names", "run_step_text", "step_names",
+           "step_words", "waiting_jobs"]

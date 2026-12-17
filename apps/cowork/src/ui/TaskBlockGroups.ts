@@ -209,6 +209,9 @@ export function groupTasks(
     const status = runs[block.runId] ?? null;
     const after = late[block.runId];
     block.status = status && after?.phase ? { ...status, phase: after.phase } : status;
+    if (block.status && after?.phase === "failed") {  // not the relay's last line about a step
+      block.status = { ...block.status, status_text: `Việc chạy không thành công. ${after.failure ?? ""}`.trim() };
+    }
     block.result ??= after?.result ?? null;
     block.recovery ??= after?.recovery ?? null;
   }
