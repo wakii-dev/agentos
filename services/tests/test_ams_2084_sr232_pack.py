@@ -176,7 +176,7 @@ def test_a_code_on_the_order_failing_a_condition_concludes_not_met():
     # R-13 (#3171): the image groups the checks into 7 rows per code (time, input…)
     # m2: KM-MOCK-04 both misses the SKU and excludes MOCK-SKU-001 — two rows since R-13 split them
     for case, condition in (("m_code_on_order_ended", ["Thời gian hiệu lực"]),
-                            ("m2_code_on_order_other_sku", ["Điều kiện đầu vào", "Loại trừ thuộc tính"]),
+                            ("m2_code_on_order_other_sku", ["Điều kiện đầu vào"]),  # R-18: the excluded SKU folds into the input row
                             ("m3_code_on_order_below_minimum_bill", ["Điều kiện đầu vào"])):
         assert _d(case)[KEY] == "conditions_not_met", case
         assert [r["condition"] for r in _rows(case) if r["status"] == "không đạt"] == condition
@@ -400,3 +400,42 @@ def test_3255_a_code_that_does_not_exist_is_answered_to_the_requester_not_sent_t
     assert _d("p_promotion_read_error")[KEY] == "mismatch_found"  # 403 on KM-MOCK-98: read error, not «absent»
     for cid in ("e_code_not_on_completed_order", "p_mismatch_promotion_not_on_order"):  # an EXISTING code not on the order
         assert _d(cid)[KEY] == "mismatch_found" and _d(cid)["outputs.s03b_conclusion.rows_mapped.0.pl"] == "ICT1", cid
+
+
+def test_r18_the_image_rows_ams_asked_for():
+    """#3321 R-18 (AMS 17/12, FADS-54120): five rows per code, no «Đối tượng áp dụng» / «Loại trừ thuộc tính»; an excluded SKU on
+    the order still reads «không đạt» on «Điều kiện đầu vào» (the image never contradicts the conclusion); «Cơ cấu loại trừ»
+    compares a code on the order with the code the requester asked for too."""
+    rows = _rows("e_code_not_on_completed_order")  # asked KM-MOCK-16 (not on the order) + KM-MOCK-01 (on the order)
+    assert [r["condition"] for r in rows if r["code"] == "KM-MOCK-01"] == [
+        "Thời gian hiệu lực", "Kênh áp dụng", "Điều kiện đầu vào", "Điều kiện đầu ra", "Cơ cấu loại trừ"]
+    excl = {r["code"]: r["required"] for r in rows if r["condition"] == "Cơ cấu loại trừ"}
+    assert excl == {"KM-MOCK-16": "so với KM-MOCK-01", "KM-MOCK-01": "so với KM-MOCK-16"}
+    m2 = [r for r in _rows("m2_code_on_order_other_sku") if r["condition"] == "Điều kiện đầu vào"]
+    assert m2[0]["status"] == "không đạt" and "thuộc danh sách loại trừ: MOCK-SKU-001" in m2[0]["actual"]
+
+
+def test_r18_the_discount_on_the_order_is_rounded():
+    """999.999,9973 đ of two discount lines reads 1000000 đ, not 999999 đ (AMS FADS-54120)."""
+    from services.runtime.specs.expr_engine import evaluate
+
+    lines = [{"promotionCode": "KM-1026-0151", "discount": 89433.5873}, {"promotionCode": "KM-1026-0151", "discount": 910566.41}]
+    expr = ("cell_text(int(round(sum([num(map_value('discount', r)) or 0 for r in rows "
+            "if upper_text(cell_text(map_value('promotionCode', r))) == 'KM-1026-0151']))))")
+    d_output = next(x["expr"] for x in _steps()["s02e_promo_conditions"]["params"]["derivations"] if x["as"] == "d_output")
+    assert "cell_text(int(round(sum([num(map_value('discount', r)) or 0" in d_output
+    assert evaluate(expr, {"rows": lines}) == "1000000"
+
+
+def test_r18_channel_all_is_met_and_a_listed_channel_is_not_compared_yet():
+    """chị QuyenLT26 17/12 (Promotion portal): «Kênh áp dụng = Tất cả» (channels []) = every channel ⇒ «đạt»; a CTKM that lists
+    channels needs the order's channel, which the order read does not return yet ⇒ «không đối chiếu» (never a guess)."""
+    from services.runtime.specs.expr_engine import evaluate
+
+    expr = next(x["expr"] for x in _steps()["s02e_promo_conditions"]["params"]["derivations"] if x["as"] == "d_channel")
+    col = {"fc_name": {"Channel|mRSA": "mRSA"},
+           "promos": [{"i": 0, "code": "KM-A", "found": 1, "p": {"channels": []}},
+                      {"i": 1, "code": "KM-B", "found": 1, "p": {"channels": ["mRSA"]}}]}
+    rows = evaluate(expr, {"col": col, **col})
+    assert [(r["code"], r["required"], r["status"]) for r in rows] == [
+        ("KM-A", "Tất cả", "đạt"), ("KM-B", "mRSA", "không đối chiếu")]
