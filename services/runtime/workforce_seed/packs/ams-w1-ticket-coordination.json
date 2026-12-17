@@ -1,6 +1,6 @@
 {
   "_comment": [
-    "(2026-12-17, TADS-69076, chị Ngân): W1-01 1.161.0 — lượt chuyển use case s07c_action truyền `order_code` lấy từ s03o_order_pick (dẫn xuất mới `handoff_order_code`) thay vì thẳng từ s02_detect: khi mã đơn trên Description đã được thay bằng mã BU bổ sung ở bình luận (`code_replaced`) thì quy trình use case nhận MÃ MỚI, còn lại nhận đúng giá trị cũ của s02_detect (null khi trống) — không thêm khoá bàn giao nào (mọi workflow đích phải khai báo đủ input của lượt bàn giao). Tham chiếu tuỳ chọn (`?`), s03o_order_pick vào depends_on của s07c_action.",
+    "(2026-12-17, TADS-69076, chị Ngân): W1-01 1.161.1 — lượt chuyển use case s07c_action truyền `order_code` lấy từ s03o_order_pick (dẫn xuất mới `handoff_order_code`) thay vì thẳng từ s02_detect: mã đơn trên Description đã được thay bằng mã BU bổ sung ở bình luận (`code_replaced`) thì quy trình use case nhận MÃ MỚI. 56 workflow đích còn lại nhận Y HỆT giá trị cũ: dẫn xuất trả thẳng `map_value('order_code_detect', col, None)` chứ KHÔNG qua cell_text — chuỗi rỗng phải giữ là chuỗi rỗng vì 5 workflow (INC-01.1, INC-05.1, INC-10.1, INC-15.2, INC-16.1) khai báo order_code bắt buộc. Không thêm khoá bàn giao nào (mọi workflow đích phải khai báo đủ input của lượt bàn giao). Tham chiếu tuỳ chọn (`?`); s02_detect + s03o_order_pick vào depends_on.",
     "#3259 (2026-12-16, spec ams-export-rule-template-detect): W1-01 1.160.0 (trên ci 1.159.1), ams_required_fields 1.59.0, ams_data_export_template_words 1.1.0 — SR-06.1 / 07.1 / 08.1: rule lấy data viết theo cột và template gõ tay trong mô tả hoặc bình luận người (source column_rule / column_template của ams_ticket_required_check@1.7.0; ảnh không còn là template); ca mẫu cố định còn thiếu ⇒ s03x_export_check → s03x_export_model (ams_export_spec_classify@1.0.0, tự host, redact) → s03x_export_verdict (câu trích bỏ dấu phải có trong ticket) trước s03r_required; s03b reask_after_reply bật thêm cho use case có dòng column_rule / column_template (câu #3230). pack_version không đổi. Sửa ở finished pack; overlay chỉ nâng version (+ bảng template_words và s03r_required_values giữ khớp).",
     "#3263 (2026-12-16, TADS-68998): W1-01 1.159.1 — s03o_order_pick (không có guard) đọc bắt buộc image_texts của s03i_req_classify (chỉ chạy INC-06.1) ⇒ mọi use case khác hỏng UNRESOLVED_REFERENCE từ 1.158.0. Đổi thành tham chiếu tuỳ chọn; giá trị không đổi với INC-06.1.",
     "#3261b (2026-12-16, TADS-69026, review sau khi merge !1615): W1-01 1.158.0 — khi mã đơn đã được thay bằng mã BU bổ sung ở bình luận (code_replaced), Description KHÔNG còn mô tả đơn đang xử lý nên không được dùng hãng đọc từ Description để chấm ảnh cổng. TADS-69026: ticket_carriers theo Description cũ là Xanh SM, ảnh là Ahamove của đơn mới ⇒ carrier_ok_flag rỗng ⇒ vẫn bị chặn bởi dòng image_carrier dù mã đơn đã nhận đúng. Nay s03o_order_pick xuất carrier_ok_eff / carrier_all_eff: code_replaced khác rỗng thì bỏ qua kiểm hãng, còn lại giữ nguyên giá trị của s03i_req_classify. Bảng không đổi (ams_required_fields giữ 1.58.0).",
@@ -9124,7 +9124,8 @@
               "s07a_project_key",
               "s03l_comment_history",
               "s03g_order_guard",
-              "s03i_req_classify"
+              "s03i_req_classify",
+              "s02_detect"
             ],
             "id": "s03o_order_pick",
             "inputs": {
@@ -9195,7 +9196,7 @@
                 },
                 {
                   "as": "handoff_order_code",
-                  "expr": "col['code_replaced'] if col['code_replaced'] != '' else (cell_text(map_value('order_code_detect', col, '')) or None)"
+                  "expr": "col['code_replaced'] if col['code_replaced'] != '' else map_value('order_code_detect', col, None)"
                 }
               ]
             },
@@ -10851,7 +10852,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.161.0"
+      "version": "1.161.1"
     },
     {
       "data_classes": [

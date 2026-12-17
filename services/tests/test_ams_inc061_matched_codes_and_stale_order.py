@@ -126,9 +126,23 @@ def test_without_a_replacement_the_value_of_s02_detect_is_handed_over_unchanged(
     assert col["handoff_order_code"] == DESC_CODE
 
 
-def test_an_empty_detect_stays_null_so_the_hand_over_is_as_before():
-    assert _pick("không có mã", [], [], detect="")["handoff_order_code"] is None
-    assert _pick("không có mã", [], [], detect=None)["handoff_order_code"] is None
+def test_the_detect_value_is_handed_over_byte_for_byte():
+    """5 workflow đích khai báo order_code BẮT BUỘC (INC-01.1, 05.1, 10.1, 15.2, 16.1):
+    chuỗi rỗng phải đi tiếp là chuỗi rỗng, null phải đi tiếp là null."""
+    for detect in ("", None, "SO-123", "  80006924811796617440188  "):
+        assert _pick("không có mã", [], [], detect=detect)["handoff_order_code"] == detect \
+            or (detect is None and _pick("không có mã", [], [],
+                                         detect=detect)["handoff_order_code"] is None)
+
+
+def test_every_hand_over_target_declares_order_code():
+    w1 = _pack(W1)
+    st = next(s for w in w1["workflows"] if w["id"] == "wf_ams_w1_01"
+              for s in w["definition"]["steps"] if s["id"] == "s07c_action")
+    found = {w["id"]: w for p in (w1, _pack(W2)) for w in p["workflows"]}
+    for t in st["params"]["allowed_targets"]:
+        if t in found:
+            assert "order_code" in {i["name"] for i in found[t]["definition"]["inputs"]}, t
 
 
 def test_another_use_case_hands_over_exactly_what_s02_detect_found():
@@ -238,7 +252,7 @@ def test_the_fragment_and_the_pack_say_the_same_thing():
 
 
 def test_versions_pinned():
-    assert _wf(W1, "wf_ams_w1_01")["version"] == "1.161.0"
+    assert _wf(W1, "wf_ams_w1_01")["version"] == "1.161.1"
     assert json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json")
-                      .read_text("utf-8"))["workflows"]["wf_ams_w1_01"]["version"] == "1.161.0"
+                      .read_text("utf-8"))["workflows"]["wf_ams_w1_01"]["version"] == "1.161.1"
     assert _pack(W2)["pack_version"] == "0.7.92"
