@@ -99,3 +99,16 @@ def test_the_hand_off_uses_w1_02_own_inputs():
     declared = {i["name"]: i for i in w102["definition"]["inputs"]}
     assert declared["reply_to_testing"]["type"] == "boolean" and declared["assignee"]["type"] == "string"
     assert set(hi) <= set(declared), sorted(set(hi) - set(declared))
+
+
+def test_only_ui_not_seen_changes_the_type_to_support_request():
+    """#3315 (AMS 17/12 «không phải lỗi thì chuyển Type Incident → Support Request»): the type changes when the page
+    shows no error as described (ui_not_seen). A seen error (data_ok, ui_page_error, CMS / web image faults) and an
+    unfound product stay an Incident. The value is DATA (table column) handed to W1-02's own `issue_type_to`, which
+    writes issuetype after the approval card and only when it differs from the current type (INC-21.1 #2535)."""
+    assert {k: r["issue_type_to"] for k, r in _rows().items()} == {
+        "ui_not_seen": "Support Request", "data_ok": "", "ui_page_error": "", "cms_not_published": "",
+        "web_image_missing": "", "product_unresolved": ""}
+    sent = _steps()["s03e_handoff"]["params"]["handoff_inputs"]
+    assert sent["issue_type_to"] == "${s03b_conclusion.rows_mapped.0.issue_type_to?}"
+

@@ -17,7 +17,8 @@ export const WORK_INTAKE_STATUSES = [
 ] as const;
 export type WorkIntakeStatus = (typeof WORK_INTAKE_STATUSES)[number];
 
-export const WORK_INTAKE_WORKPLACE_MODES = ["office", "fptshop", "longchau"] as const;
+/** Mọi chế độ nơi làm (lọc ở màn quản lý). Form chỉ hiện `settings.workplace_modes` = các chế độ của tenant người gửi. */
+export const WORK_INTAKE_WORKPLACE_MODES = ["office", "fptshop", "longchau", "vaccine", "lab"] as const;
 export type WorkIntakeWorkplaceMode = (typeof WORK_INTAKE_WORKPLACE_MODES)[number];
 
 export const WORK_INTAKE_LANES = ["teach", "factory", "kb", "not_fit"] as const;
@@ -90,6 +91,10 @@ export interface WorkIntake {
   tenant_id: string;
   submitter_sub: string;
   workplace_mode: WorkIntakeWorkplaceMode;
+  /** Slug tenant của chuỗi mà việc này làm cho (phiếu cũ = chính tenant của phiếu). */
+  workplace_chain: string;
+  /** `tenants.display_name` của `workplace_chain`. */
+  workplace_chain_name: string | null;
   title: string;
   status: WorkIntakeStatus;
   lane: WorkIntakeLane | null;
@@ -114,6 +119,8 @@ export interface WorkIntakeSummary {
   tenant_name: string | null;
   submitter_sub: string;
   workplace_mode: WorkIntakeWorkplaceMode;
+  workplace_chain: string;
+  workplace_chain_name: string | null;
   title: string;
   status: WorkIntakeStatus;
   lane: WorkIntakeLane | null;
@@ -302,6 +309,12 @@ export interface WorkIntakeSixRoFieldSpec {
   group: WorkIntakeFlowGroup | null;
 }
 
+export interface WorkIntakeWorkplaceOption {
+  mode: WorkIntakeWorkplaceMode;
+  chain: string;
+  chain_name: string | null;
+}
+
 export interface WorkIntakeSettings {
   enabled: true;
   limits: { max_file_bytes: number; max_files: number; max_files_per_step: number; max_ticket_bytes: number };
@@ -309,6 +322,8 @@ export interface WorkIntakeSettings {
   /** Đuôi + MIME, dùng thẳng cho `<input accept>`. */
   allowed_types: string[];
   workplace_modes: WorkIntakeWorkplaceMode[];
+  /** Nơi làm của tenant người gọi, thứ tự chip; định danh là CẶP (mode, chain). */
+  workplace_options: WorkIntakeWorkplaceOption[];
   /** Id nơi làm của bước, thứ tự select (D2); `"other"` = "Khác". */
   where_vocab: WorkIntakeStepWhere[];
   lanes: WorkIntakeLane[];
@@ -361,6 +376,8 @@ export interface TeachBrief {
 export interface WorkIntakeCreate {
   title: string;
   workplace_mode: WorkIntakeWorkplaceMode;
+  /** Bỏ trống = chuỗi duy nhất của chế độ đó; hub `frt` phải gửi (2 khối văn phòng). */
+  workplace_chain?: string | null;
 }
 
 export interface WorkIntakeAttachmentInput {
@@ -395,6 +412,7 @@ export interface WorkIntakeManageFilters {
   lane?: WorkIntakeLane;
   tenant_id?: string;
   workplace_mode?: WorkIntakeWorkplaceMode;
+  workplace_chain?: string;
   assignee?: string;
   dup?: WorkIntakeDupFilter;
   q?: string;

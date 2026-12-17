@@ -17,8 +17,30 @@ from __future__ import annotations
 
 from services.runtime.migrations import _status_vocab as _vocab
 
-#: ``work_intake.workplace_mode`` CHECK (office = khối văn phòng; FPTShop; Long Châu).
+#: ``work_intake.workplace_mode`` CHECK (office = khối văn phòng; FPTShop; Nhà thuốc LC;
+#: Tiêm chủng LC; Lab).
 WORKPLACE_MODES: tuple[str, ...] = _vocab.values("work_intake", "workplace_mode")
+#: Tenant (the JWT chain slug, ``auth.tenant_of``) → the workplaces its people may pick, in
+#: chip order, each a PAIR ``(mode, chain)``: ``chain`` is the tenant slug of the chain the
+#: work is for (``tenants.display_name`` names it). The ``frt`` hub picks an office per
+#: chain. A tenant not listed here sees every mode, chain = itself. Served by
+#: ``GET /work-intake/settings`` and enforced on create / workplace change.
+TENANT_WORKPLACE_OPTIONS: dict[str, tuple[tuple[str, str], ...]] = {
+    "fptshop": (("office", "fptshop"), ("fptshop", "fptshop")),
+    "long_chau": (("office", "long_chau"), ("longchau", "long_chau"),
+                  ("vaccine", "long_chau"), ("lab", "long_chau")),
+    "frt": (("office", "fptshop"), ("office", "long_chau")),
+}
+if any(m not in WORKPLACE_MODES for opts in TENANT_WORKPLACE_OPTIONS.values() for m, _ in opts):
+    raise RuntimeError("TENANT_WORKPLACE_OPTIONS names a mode outside the workplace_mode CHECK")
+
+
+def workplace_options_for(tenant_id: str | None) -> tuple[tuple[str, str], ...]:
+    """The ``(mode, chain)`` workplaces a person of ``tenant_id`` may pick (every mode,
+    chain = the tenant itself, if unlisted)."""
+    if tenant_id in TENANT_WORKPLACE_OPTIONS:
+        return TENANT_WORKPLACE_OPTIONS[tenant_id]
+    return tuple((m, tenant_id or "") for m in WORKPLACE_MODES)
 #: ``work_intake.status`` CHECK.
 STATUSES: tuple[str, ...] = _vocab.values("work_intake", "status")
 #: ``work_intake.lane`` CHECK (NULL until approved / rejected).
@@ -201,8 +223,8 @@ def allowed_types() -> list[str]:
 __all__ = [
     "ALLOWED_TYPES", "AREA", "MAX_FILE_NAME", "ORPHAN_METRIC", "allowed_types",
     "ACTOR_KINDS", "APPROVE_LANES", "ATTACHMENT_ROLES", "ATTACHMENT_STATUSES",
-    "EVENT_KINDS", "LANES", "PRE_SUBMIT", "REOPENABLE", "STATUSES", "TRANSITIONS",
-    "WORKPLACE_MODES", "WorkIntakeConflict", "WorkIntakeDuplicateAckRequired",
+    "EVENT_KINDS", "LANES", "PRE_SUBMIT", "REOPENABLE", "STATUSES", "TENANT_WORKPLACE_OPTIONS",
+    "TRANSITIONS", "WORKPLACE_MODES", "workplace_options_for", "WorkIntakeConflict", "WorkIntakeDuplicateAckRequired",
     "WorkIntakeError", "WorkIntakeFileType", "WorkIntakeIncomplete", "WorkIntakeNotFound",
     "WorkIntakeRateLimited", "WorkIntakeRedactionFailed", "WorkIntakeStaleRevision",
     "WorkIntakeStorageUnavailable", "WorkIntakeTenantMismatch", "WorkIntakeTooLarge",

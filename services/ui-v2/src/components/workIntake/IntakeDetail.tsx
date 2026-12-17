@@ -22,7 +22,7 @@ import { IntakeFlowDiagram } from "@/components/workIntake/IntakeFlowDiagram";
 import { sixClearConfirmLabel } from "@/components/workIntake/SixClearRail";
 import { useTeachBridge } from "@/components/workIntake/useTeachBridge";
 import {
-  modePicLabel, needLabel, perLabel, runLabel, sixClearGroupOf, sixClearGroupTitle, sixClearLabel, sixClearTag,
+  modePicLabel, needLabel, perLabel, rowWorkplaceLabel, runLabel, sixClearGroupOf, sixClearGroupTitle, sixClearLabel, sixClearTag,
   whereLabelForMode, type SixClearGroup,
 } from "@/components/workIntake/workIntakeCopy";
 import { formatHours, stepActions, SUBMITTER_EDITABLE, type IntakeModelInput } from "@/components/workIntake/workIntakeModel";
@@ -44,6 +44,7 @@ const MSG = defineMessages({
   haveAfter: { id: "work.intake.detail.have-after", defaultMessage: "Có trong tay sau bước: {value}", description: "Kết quả của một bước" },
   volume: { id: "work.intake.detail.volume", defaultMessage: "{n} lần mỗi {per}, {minutes} phút mỗi lần", description: "Khối lượng việc; {per} = ngày/tuần/tháng" },
   hours: { id: "work.intake.detail.hours", defaultMessage: "Khoảng {hours} giờ mỗi tháng", description: "Số giờ mỗi tháng do server tính" },
+  workplace: { id: "work.intake.detail.workplace", defaultMessage: "Nơi làm", description: "Nhãn dòng nơi làm (chế độ + chuỗi) của phiếu" },
   volumeLabel: { id: "work.intake.detail.volume-label", defaultMessage: "Khối lượng", description: "Nhãn dòng khối lượng việc" },
   extra: { id: "work.intake.detail.extra", defaultMessage: "Ghi chú thêm", description: "Nhãn ghi chú thêm của lời kể" },
   sixRo: { id: "work.intake.detail.six-ro", defaultMessage: "Phiếu 6 RÕ", description: "Tiêu đề khối phiếu 6 RÕ chỉ đọc" },
@@ -104,6 +105,7 @@ function StorySummary({ detail }: { detail: WorkIntakeDetail }) {
         ))}
       </ol>
       <dl className="flex flex-col gap-2">
+        <Row label={t(MSG.workplace)} value={rowWorkplaceLabel(detail.intake)} />
         <Row label={sixClearLabel("problem.pain")} value={story.pain} />
         <Row label={t(MSG.volumeLabel)} value={[volume, hours].filter(Boolean).join(" · ")} />
         <Row label={needLabel("run_mode")} value={run} />

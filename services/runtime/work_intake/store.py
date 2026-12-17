@@ -36,7 +36,7 @@ from services.runtime.ai.redactor import RedactionPolicy, Redactor
 from . import (
     PRE_SUBMIT, WORKPLACE_MODES, WorkIntakeConflict, WorkIntakeNotFound,
     WorkIntakeRedactionFailed, WorkIntakeStaleRevision, WorkIntakeValidationError,
-    check_transition, six_ro,
+    check_transition, six_ro, workplace_options_for,
 )
 from . import links as _links
 from . import story as _story
@@ -158,7 +158,17 @@ def _update(store, c, row: Mapping, now, **sets: Any) -> dict:
     out = store._fetchone(c, f"UPDATE work_intake SET {', '.join(cols)} "  # noqa: S608
                              "WHERE intake_id = %s RETURNING *",
                           tuple([*vals, now, row["intake_id"]]))
-    return dict(out)
+    out = dict(out)
+    out["workplace_chain_name"] = (_chain_name(store, c, out) if "workplace_chain" in sets
+                                   else row.get("workplace_chain_name"))
+    return out
+
+
+def _chain_name(store, c, row: Mapping) -> str | None:
+    """``tenants.display_name`` of the chain a ticket is for."""
+    got = store._fetchone(c, "SELECT display_name FROM tenants WHERE slug = %s",
+                          (_story.chain_of(row),))
+    return dict(got)["display_name"] if got else None
 
 
 def _move(store, c, row: dict, target: str, *, actor_sub: str, actor_kind: str, now,
@@ -206,15 +216,18 @@ def _need_status(row: Mapping, allowed: tuple[str, ...]) -> None:
 def _load(store, intake_id: str, viewer: Viewer | None, *, c=None, for_update: bool = False,
           owner: bool = False) -> dict:
     """THE read rule (``viewer=None`` = internal read; ``owner`` = the owner doors)."""
-    sql, params = "SELECT * FROM work_intake WHERE intake_id = %s", [intake_id]
+    sql, params = ("SELECT wi.*, (SELECT t.display_name FROM tenants t WHERE t.slug = "
+                   "COALESCE(wi.workplace_chain, wi.tenant_id)) AS workplace_chain_name "
+                   "FROM work_intake wi WHERE wi.intake_id = %s"), [intake_id]
     if viewer is not None and (owner or not (viewer.manage or viewer.view_all)):
         if not viewer.tenant_id or not viewer.sub:
             raise WorkIntakeNotFound(f"Không tìm thấy phiếu {intake_id}")
-        sql += " AND tenant_id = %s AND " + (
-            "submitter_sub = %s" if owner else "%s IN (submitter_sub, teacher_sub, pic_sub)")
+        sql += " AND wi.tenant_id = %s AND " + (
+            "wi.submitter_sub = %s" if owner
+            else "%s IN (wi.submitter_sub, wi.teacher_sub, wi.pic_sub)")
         params += [viewer.tenant_id, viewer.sub]
     if for_update:
-        sql += " FOR UPDATE"
+        sql += " FOR UPDATE OF wi"
     if c is None:
         with store._conn() as conn:
             row = store._fetchone(conn, sql, tuple(params))
@@ -288,23 +301,40 @@ def attachment_row(store, intake_id: str, attachment_id: str, viewer: Viewer) ->
 
 # ── owner: create, story, answers, 6 RÕ ─────────────────────────────────────
 
-def create(store, viewer: Viewer, *, title: str, workplace_mode: str) -> dict:
+def _pair(mode: str, chain: str | None, tenant_id: str | None) -> tuple[str, str]:
+    """THE workplace rule: ``(mode, chain)`` must be one of the tenant's options
+    (:func:`workplace_options_for`). No chain ⇒ the mode's only option, else a 422."""
+    options = workplace_options_for(tenant_id)
+    _enum("workplace_mode", mode, WORKPLACE_MODES)
+    _enum("workplace_mode", mode, tuple(dict.fromkeys(m for m, _ in options)))
+    chains = [ch for m, ch in options if m == mode]
+    if chain is None and len(chains) == 1:
+        chain = chains[0]
+    if chain not in chains:
+        raise WorkIntakeValidationError(
+            f"workplace_chain không hợp lệ: {chain!r} (cho phép với {mode}: {tuple(chains)})")
+    return mode, chain
+
+
+def create(store, viewer: Viewer, *, title: str, workplace_mode: str,
+           workplace_chain: str | None = None) -> dict:
     """A new draft (no code yet) → contract ``WorkIntake``."""
     if not viewer.tenant_id or not viewer.sub:
         raise WorkIntakeNotFound("chưa có tenant")
-    mode = _enum("workplace_mode", workplace_mode, WORKPLACE_MODES)
+    mode, chain = _pair(workplace_mode, workplace_chain, viewer.tenant_id)
     title = _redact({"t": _title(title)})["t"]
     now, intake_id = store._now(), f"wi_{uuid4().hex[:16]}"
     row = {"intake_id": intake_id, "tenant_id": viewer.tenant_id}
     with store._conn() as c:
         store._exec(c, "INSERT INTO work_intake (intake_id, tenant_id, submitter_sub, "
-                       "workplace_mode, title, created_at, updated_at) "
-                       "VALUES (%s,%s,%s,%s,%s,%s,%s)",
-                    (intake_id, viewer.tenant_id, viewer.sub, mode, title, now, now))
+                       "workplace_mode, workplace_chain, title, created_at, updated_at) "
+                       "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                    (intake_id, viewer.tenant_id, viewer.sub, mode, chain, title, now, now))
         _event(store, c, row, actor_sub=viewer.sub, actor_kind="submitter", kind="created",
                now=now, to_status="draft")
     store.audit(event_type="work_intake.created", actor=viewer.sub, tenant_id=viewer.tenant_id,
-                payload={"intake_id": intake_id, "workplace_mode": mode})
+                payload={"intake_id": intake_id, "workplace_mode": mode,
+                         "workplace_chain": chain})
     return serialize(_load(store, intake_id, None))
 
 
@@ -315,23 +345,36 @@ def _enum(field: str, value: Any, allowed: tuple[str, ...]) -> str:
 
 
 def save_story(store, viewer: Viewer, intake_id: str, *, story: Any, expected_revision: Any,
-               title: Any = None, workplace_mode: Any = None) -> dict:
+               title: Any = None, workplace_mode: Any = None,
+               workplace_chain: Any = None) -> dict:
     """``PUT /story`` (D4): story (+ title / mode) → ``WorkIntake``. Editing the story
-    after the questions were built flags them stale; a mode change (pre-submit only)
-    also drops the hand edits of Phiếu 6 RÕ (a new form)."""
+    after the questions were built flags them stale; a workplace change (mode or chain,
+    pre-submit only) also drops the hand edits of Phiếu 6 RÕ (a new form)."""
     clean = redact_story(_story.validate_story(story))
     sets: dict[str, Any] = {"story": clean}
     if title is not None:
         sets["title"] = _redact({"t": _title(title)})["t"]
     if workplace_mode is not None:
         _enum("workplace_mode", workplace_mode, WORKPLACE_MODES)
+    if workplace_chain is not None and workplace_mode is None:
+        raise WorkIntakeValidationError("workplace_chain cần đi kèm workplace_mode")
     with store._conn() as c:
         row = _load(store, intake_id, viewer, c=c, for_update=True, owner=True)
         _need_status(row, EDITABLE)
         _need_rev(row, expected_revision)
-        if workplace_mode is not None and workplace_mode != row["workplace_mode"]:
-            _need_status(row, PRE_SUBMIT)
-            sets.update(workplace_mode=workplace_mode, six_ro_overrides={})
+        if workplace_mode is not None:
+            # Identity is the PAIR; a missing chain keeps the ticket's own when it is still
+            # an option of this mode (old rows: NULL = own tenant).
+            had = _story.chain_of(row)
+            want = workplace_chain
+            if want is None and workplace_mode == row["workplace_mode"]:
+                want = had
+            if (workplace_mode, want) != (row["workplace_mode"], had):
+                _need_status(row, PRE_SUBMIT)
+                # Only a CHANGE is checked against the ticket's tenant: a draft already in
+                # a workplace its tenant no longer offers still saves its story unchanged.
+                mode, chain = _pair(workplace_mode, want, row["tenant_id"])
+                sets.update(workplace_mode=mode, workplace_chain=chain, six_ro_overrides={})
         ab = _askback(row)
         if ab["questions"] and clean != as_json(row["story"], {}):
             sets["askback"] = {**ab, "questions_stale": True}

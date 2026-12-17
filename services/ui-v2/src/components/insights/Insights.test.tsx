@@ -1,13 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { InsightsPage } from "@/pages/Insights";
 import {
   TREND_METRICS, insightsApi, type DiagnosisResult, type Objective, type ObjectivesResult,
   type ValueBreakdown, type ValueSummary, type ValueTrend,
 } from "@/lib/insightsApi";
+import { insightsTicketsApi, type TicketSummary } from "@/lib/insightsTicketsApi";
 import { ApiError } from "@/lib/http";
+
+// `null` = chưa biết quyền (fail-open, như `useCapabilitySet` khi /auth/me chưa trả); mảng = đúng các quyền đó.
+const caps = vi.hoisted(() => ({ list: null as string[] | null }));
+vi.mock("@/lib/useCapability", () => {
+  const can = (p: string) => caps.list === null || caps.list.includes(p);
+  return {
+    useCapabilitySet: () => ({ can, resolved: caps.list !== null, loading: false }),
+    useCapability: (p: string) => ({ allowed: can(p), resolved: caps.list !== null, loading: false }),
+  };
+});
 
 // Cột "Quy trình" tra tên qua api.listWorkflows (useWorkflowNames) — các test cũ không cần tên.
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -23,10 +34,21 @@ vi.mock("@/lib/insightsApi", async (importOriginal) => {
       valueSummary: vi.fn(), valueTrend: vi.fn(), valueBreakdown: vi.fn(), valueDefinitions: vi.fn(),
       putAssumptions: vi.fn(), bottlenecks: vi.fn(), bottleneckEvidence: vi.fn(), refreshDiagnosis: vi.fn(),
       listGoals: vi.fn(), trackableMetrics: vi.fn(), goalSeries: vi.fn(), createGoal: vi.fn(),
-      updateGoal: vi.fn(), createGoalFromBottleneck: vi.fn(), overview: vi.fn(),
+      updateGoal: vi.fn(), createGoalFromBottleneck: vi.fn(),
     },
   };
 });
+vi.mock("@/lib/insightsTicketsApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/insightsTicketsApi")>();
+  return { ...actual, insightsTicketsApi: { departments: vi.fn(), summary: vi.fn(), items: vi.fn(), exportFile: vi.fn() } };
+});
+
+const TICKETS: TicketSummary = {
+  department: "ams", window: "7", as_of: "2026-12-17T02:40:00Z",
+  period: { from: "2026-12-11", to: "2026-12-17" }, previous: { from: "2026-12-04", to: "2026-12-10" },
+  status: null, projects: null, request_types: null, reminders: null,
+  approvals: { auto: 0, human: 0, previous: { auto: 0, human: 0 } },
+};
 
 const SUMMARY: ValueSummary = {
   tenant_id: "ho", window: { from: "2026-09-17T00:00:00Z", to: "2026-10-17T00:00:00Z" }, workflow_id: null,
@@ -71,14 +93,19 @@ const OBJECTIVE: Objective = {
 };
 const GOALS: ObjectivesResult = { workspace: "ho", domain: null, objectives: [OBJECTIVE] };
 
+function Where() {
+  const loc = useLocation();
+  return <p data-testid="where">{loc.pathname + loc.search}</p>;
+}
+
 function renderAt(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route path="/insights" element={<InsightsPage />} />
-          <Route path="/insights/:tab" element={<InsightsPage />} />
+          <Route path="/insights" element={<><InsightsPage /><Where /></>} />
+          <Route path="/insights/:tab" element={<><InsightsPage /><Where /></>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -87,6 +114,9 @@ function renderAt(path: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  caps.list = null;
+  vi.mocked(insightsTicketsApi.departments).mockResolvedValue({ can_pick: false, items: [{ id: "ams", name: "AMS", configured: true }] });
+  vi.mocked(insightsTicketsApi.summary).mockResolvedValue(TICKETS);
   vi.mocked(insightsApi.valueSummary).mockResolvedValue(SUMMARY);
   vi.mocked(insightsApi.valueTrend).mockResolvedValue(TREND);
   vi.mocked(insightsApi.valueBreakdown).mockResolvedValue(BREAKDOWN);
@@ -99,38 +129,64 @@ beforeEach(() => {
   vi.mocked(insightsApi.trackableMetrics).mockResolvedValue({ metrics: [{ key: "cycle_time_p50_seconds", unit: "seconds" }] });
 });
 
-describe("tab Tổng quan", () => {
-  beforeEach(() => {
-    vi.mocked(insightsApi.overview).mockResolvedValue({
-      window_days: 30, window_start: "2026-11-16",
-      attention: { approvals_pending: 2, approvals_pending_over_24h: 1, needs_review: 0, system_errors: 0, my_tasks: null },
-      runs: { succeeded: 3, failed: 1, waiting: 0, success_rate: 0.75, daily: [] },
-      approvals: { approved: 1, rejected: 0, cancelled: 0, avg_decide_seconds: null },
-      top_failing_workflows: [], top_failure_reasons: [],
-    });
-  });
+describe("tab Tổng quan — quyền và kỳ (spec insights-ticket-dashboard §Design 1, 1b, 7)", () => {
+  const tabNames = () => screen.getAllByRole("tab").map((tb) => tb.textContent);
 
-  it("/insights mở tab Tổng quan mặc định và đứng đầu dãy tab", async () => {
+  it("có insights.view_domain: /insights mở Tổng quan đứng đầu, kỳ mặc định 7 ngày", async () => {
+    caps.list = ["insights.view_domain", "metrics.read"];
     renderAt("/insights");
-    const tabs = screen.getAllByRole("tab");
-    expect(tabs.map((tb) => tb.textContent)).toEqual(["Tổng quan", "Giá trị", "Điểm nghẽn", "Mục tiêu"]);
-    expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+    expect(tabNames()).toEqual(["Tổng quan", "Giá trị", "Điểm nghẽn", "Mục tiêu"]);
+    expect(screen.getAllByRole("tab")[0].getAttribute("aria-selected")).toBe("true");
     await screen.findByTestId("overview-panel");
-    expect(insightsApi.overview).toHaveBeenCalledWith(30);
+    expect(insightsTicketsApi.summary).toHaveBeenCalledWith({ department: "ams", window: "7" });
+    expect(screen.getByRole("button", { name: "7 ngày" }).getAttribute("aria-pressed")).toBe("true");
     expect(insightsApi.valueSummary).not.toHaveBeenCalled();
   });
 
-  it("/insights/overview cũng mở Tổng quan; đổi khoảng ngày gọi lại với cửa sổ mới", async () => {
-    renderAt("/insights/overview");
-    await screen.findByTestId("overview-panel");
-    fireEvent.click(screen.getByRole("button", { name: "90 ngày" }));
-    await waitFor(() => expect(insightsApi.overview).toHaveBeenLastCalledWith(90));
+  it("chỉ có metrics.read: không có tab Tổng quan, /insights vào thẳng tab Giá trị", async () => {
+    caps.list = ["metrics.read"];
+    renderAt("/insights");
+    expect(tabNames()).toEqual(["Giá trị", "Điểm nghẽn", "Mục tiêu"]);
+    expect(await screen.findByText("80,0%")).toBeTruthy();
+    expect(insightsTicketsApi.departments).not.toHaveBeenCalled();
   });
 
-  it("ba tab cũ giữ đường dẫn của mình", async () => {
+  it("chỉ có metrics.read mở /insights/overview ⇒ trạng thái thiếu quyền, không gọi API", async () => {
+    caps.list = ["metrics.read"];
+    renderAt("/insights/overview");
+    expect(await screen.findByText("Bạn chưa có quyền xem tab Tổng quan")).toBeTruthy();
+    expect(insightsTicketsApi.departments).not.toHaveBeenCalled();
+    expect(insightsTicketsApi.summary).not.toHaveBeenCalled();
+  });
+
+  it("chỉ có insights.view_domain: vẫn thấy ba tab kia (backend chặn số liệu bằng metrics.read)", () => {
+    caps.list = ["insights.view_domain"];
+    renderAt("/insights/overview");
+    expect(tabNames()).toEqual(["Tổng quan", "Giá trị", "Điểm nghẽn", "Mục tiêu"]);
+  });
+
+  it("'Hôm nay' chỉ ở Tổng quan; chọn Hôm nay rồi sang tab khác ⇒ về 7 ngày, kỳ nằm trên URL", async () => {
+    renderAt("/insights/overview");
+    await screen.findByTestId("overview-panel");
+    fireEvent.click(screen.getByRole("button", { name: "Hôm nay" }));
+    await waitFor(() => expect(insightsTicketsApi.summary).toHaveBeenLastCalledWith({ department: "ams", window: "today" }));
+    expect(screen.getByTestId("where").textContent).toBe("/insights/overview?window=today");
+    fireEvent.click(screen.getByRole("tab", { name: "Giá trị" }));
+    expect(screen.getByTestId("where").textContent).toBe("/insights/value?window=7");
+    expect(screen.queryByRole("button", { name: "Hôm nay" })).toBeNull();
+    expect(screen.getByRole("button", { name: "7 ngày" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("F5 giữ kỳ trên URL: /insights/overview?window=90 gọi summary 90 ngày", async () => {
+    renderAt("/insights/overview?window=90");
+    await waitFor(() => expect(insightsTicketsApi.summary).toHaveBeenCalledWith({ department: "ams", window: "90" }));
+  });
+
+  it("ba tab cũ giữ đường dẫn và mặc định 30 ngày của mình", async () => {
     renderAt("/insights/bottlenecks");
     expect(await screen.findByText("Cổng duyệt tài chính")).toBeTruthy();
-    expect(insightsApi.overview).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "30 ngày" }).getAttribute("aria-pressed")).toBe("true");
+    expect(insightsTicketsApi.summary).not.toHaveBeenCalled();
   });
 });
 describe("hợp đồng số đo", () => {
@@ -199,6 +255,25 @@ describe("tab Giá trị", () => {
       const calls = vi.mocked(insightsApi.valueSummary).mock.calls;
       expect(calls[calls.length - 1][0].from).not.toBe(firstFrom);
     });
+  });
+
+  it("kỳ không đổi ⇒ `to` giữ nguyên dù trang vẽ lại; đổi kỳ ⇒ chốt `to` mới (không fetch lại vô hạn)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-17T02:00:00Z"));
+      renderAt("/insights/value");
+      await screen.findByText("80,0%");
+      vi.setSystemTime(new Date("2026-12-17T03:00:00Z"));
+      // Vẫn 30 ngày (mặc định) nhưng URL đổi ⇒ trang vẽ lại với cùng số ngày.
+      fireEvent.click(screen.getByRole("button", { name: "30 ngày" }));
+      await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/insights/value?window=30"));
+      const tos = new Set(vi.mocked(insightsApi.valueSummary).mock.calls.map((c) => c[0].to));
+      expect([...tos]).toEqual(["2026-12-17T02:00:00.000Z"]);
+      fireEvent.click(screen.getByRole("button", { name: "7 ngày" }));
+      await waitFor(() => expect(vi.mocked(insightsApi.valueSummary).mock.lastCall?.[0].to).toBe("2026-12-17T03:00:00.000Z"));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("cảnh báo máy của backend không bị in nguyên: câu đã có băng riêng thì ẩn, câu lạ thành câu trung tính", async () => {

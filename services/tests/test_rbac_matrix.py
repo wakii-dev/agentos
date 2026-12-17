@@ -250,6 +250,10 @@ _EXPECTED_DEFAULTS = {
     # decided approvals + failed-run rows of their domain, and who may re-run / resolve one.
     "approvals.view_domain": ("ams.lead", "ams.auditor"),
     "approvals.failed_runs.act": ("ams.lead", "ams.operator", "ams.approver"),
+    # spec insights-ticket-dashboard §Design 1b: admin + every lead role of legacy_role_map
+    # (derived in code); the department comes from principal_pairs rank "lead". Not admin-class.
+    "insights.view_domain": ("platform.admin", "finance.tax_lead", "hr.lead", "legal.lead",
+                             "ecommerce.lead", "marketing.lead", "ams.lead", "kb.lead"),
     # spec cross-tenant-staff R-1 (_people_permissions.py): the domain leads + admin.
     "people.cross_tenant.manage": ("finance.tax_lead", "hr.lead", "legal.lead",
                                    "ecommerce.lead", "marketing.lead", "ams.lead",

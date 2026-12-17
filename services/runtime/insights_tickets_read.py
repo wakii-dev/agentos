@@ -1,0 +1,124 @@
+"""The batched reads behind the ticket dashboard (spec insights-ticket-dashboard §Design 1b, 2):
+they run the statements of ``insights_tickets_sql`` and join their rows in Python.
+
+Own file to keep ``insights_tickets`` under its 500-LOC budget. A ticket row is built from
+five small statements joined by ``(tenant_id, item_key)`` — seen, tree, newest intake run,
+its fields, failures — never one big statement (#3313: the planner misestimated the CTE joins
+and the one statement ran > 100 s on CI data). Titles are read for the screen only and are
+never logged.
+"""
+from __future__ import annotations
+
+from typing import Any, Iterable
+
+from . import insights_tickets_sql as q
+
+Ticket = tuple[str, str]
+
+
+def fetch(store: Any, sql: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+    from .workers.membership import fetch_rows
+
+    return fetch_rows(store, sql, params)
+
+
+def terminal() -> list[str]:
+    """The terminal ``runs.status`` set — the ONE list ``Store.set_run_status`` uses."""
+    from .store import _RUN_TERMINAL_STATUSES
+
+    return list(_RUN_TERMINAL_STATUSES)
+
+
+def in_department(store: Any, department: str, rows: list[dict], wf_key: str, run_key: str
+                  ) -> list[dict]:
+    """The ``rows`` whose process belongs to ``department``: ``workflows.domain``, blank ⇒ the
+    pinned definition's (``_approval_scope.domains_of_runs``, one sample run per process, so
+    the batch costs one statement + one load per blank process). A process whose department
+    cannot be told belongs to NO department's dashboard — an admin's included (§Design 1b)."""
+    wf_ids = sorted({str(r[wf_key]) for r in rows if r.get(wf_key)})
+    if not wf_ids:
+        return []
+    domains = {r["id"]: r["domain"] for r in fetch(store, q.WORKFLOW_DOMAINS_SQL, {"ids": wf_ids})}
+    blank = {wf: next((r[run_key] for r in rows if r.get(wf_key) == wf and r.get(run_key)), None)
+             for wf in wf_ids if not domains.get(wf)}
+    if any(blank.values()):
+        from services.api._approval_scope import domains_of_runs
+
+        by_run = domains_of_runs(store, [r for r in blank.values() if r])
+        domains.update({wf: by_run.get(run, "") for wf, run in blank.items() if run})
+    return [r for r in rows if domains.get(str(r.get(wf_key)), "") == department]
+
+
+def _by_ticket(rows: Iterable[dict]) -> dict[Ticket, dict]:
+    return {(r["tenant_id"], str(r["item_key"])): r for r in rows}
+
+
+def _named(tickets: Iterable[Ticket]) -> dict[str, list[str]]:
+    tickets = list(tickets)
+    return {"tenant_ids": [t for t, _ in tickets], "keys": [k for _, k in tickets]}
+
+
+def _newest_intake(store: Any, intake: str, tickets: list[Ticket]) -> dict[Ticket, str]:
+    """``{ticket: run_id}`` of the newest intake run (``outputs_json`` not read)."""
+    params = {"intake": intake, "completed": list(q.COMPLETED), **_named(tickets)}
+    return {t: str(r["run_id"]) for t, r in
+            _by_ticket(fetch(store, q.NEWEST_INTAKE_SQL, params)).items()}
+
+
+def _intake_fields(store: Any, run_ids: Iterable[str], fields: dict[str, Any]
+                   ) -> dict[str, dict]:
+    """``{run_id: {title, request_type}}`` read for ``run_ids`` only."""
+    ids = sorted(set(run_ids))
+    if not ids:
+        return {}
+    return {str(r["run_id"]): r for r in fetch(store, q.INTAKE_FIELDS_SQL,
+                                               {**fields, "run_ids": ids})}
+
+
+def ticket_reads(store: Any, params: dict[str, Any]) -> list[dict[str, Any]]:
+    """One raw row per ticket first seen in ``[start, end)`` (newest first): its first sighting,
+    the newest intake run (+ its title and request-type frame), what its tree of runs says and
+    its failure rows. ``params``: ``intake``, ``conclude``, ``tenants``, ``start``, ``end``,
+    ``terminal``, ``title_path*``, ``type_path*``, ``type_field``."""
+    seen = fetch(store, q.SEEN_SQL, params)
+    if not seen:
+        return []
+    tickets = [(r["tenant_id"], str(r["item_key"])) for r in seen]
+    tree = _by_ticket(fetch(store, q.TREE_SQL, params))
+    newest = _newest_intake(store, params["intake"], tickets)
+    fields = _intake_fields(store, newest.values(), {
+        k: params[k] for k in ("title_path", "title_path_out", "type_path", "type_path_out",
+                               "type_field")})
+    fails = _by_ticket(fetch(store, q.FAILURES_SQL, _named(tickets)))
+    out = []
+    for row, ticket in zip(seen, tickets):
+        run_id = newest.get(ticket)
+        x, t, f = fields.get(run_id or "", {}), tree.get(ticket, {}), fails.get(ticket, {})
+        out.append({**row, "intake_run_id": run_id, "title": x.get("title"),
+                    "request_type": x.get("request_type"),
+                    "running": bool(t.get("running")), "concluded": bool(t.get("concluded")),
+                    **{k: f.get(k) for k in ("last_failure_status", "open_kind", "open_code",
+                                             "open_step", "open_run_id", "open_workflow_name")}})
+    return out
+
+
+def titles(store: Any, intake: Any, pairs: Iterable[Ticket]) -> dict[Ticket, str | None]:
+    """``{(tenant, key): title}`` of named tickets (an approval's ticket may have arrived outside
+    the period): the newest intake run of each picked first, then the one field read for those
+    runs. ``intake`` = ``schema.IntakeRole`` or ``None`` (not configured ⇒ no titles)."""
+    tickets = sorted(set(pairs))
+    if intake is None or not tickets:
+        return {}
+    newest = _newest_intake(store, intake.workflow, tickets)
+    fields = _intake_fields(store, newest.values(), {
+        **q.path_params("title", (intake.ticket_step, intake.title_field)),
+        **q.path_params("type", None), "type_field": None})
+    out: dict[Ticket, str | None] = {}
+    for ticket, run_id in newest.items():
+        title = fields.get(run_id, {}).get("title")
+        if isinstance(title, str):
+            out[ticket] = title.strip() or None
+    return out
+
+
+__all__ = ["fetch", "in_department", "terminal", "ticket_reads", "titles"]

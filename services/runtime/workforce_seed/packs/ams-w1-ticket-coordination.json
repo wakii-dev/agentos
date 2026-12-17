@@ -1,5 +1,7 @@
 {
   "_comment": [
+    "#3289 (2026-12-17, VADS-35780, B chốt 2026-12-16 và 2026-12-17, spec ams-sr-16-1 R-11 (e)): W1-01 1.162.0 (trên ci 1.161.2), ams_required_fields 1.60.0 (trên ci 1.59.1) — hai dòng SR-16.1 nhận mã shop và tên shop ở dạng viết tự do, đọc trên chữ đã bỏ dấu, chữ thường: shop_code pattern → \\b58\\d{3}\\b (số 58xxx đứng riêng, không tính khi nằm trong số dài hơn), shop_name pattern → \\bvx[ \\t]+[a-z]{3} (đoạn bắt đầu «VX» + khoảng trắng + ít nhất 3 chữ cái). Không đổi dòng nào khác, không đổi bước nào của W1-01 (chỉ đọc lại bảng); wf_ams_sr_16_1 2.4.0 (pack W5) đọc và so shop theo cùng hai dạng.",
+    "(2026-12-17, TADS-69076, chị Ngân): W1-01 1.161.1 — lượt chuyển use case s07c_action truyền `order_code` lấy từ s03o_order_pick (dẫn xuất mới `handoff_order_code`) thay vì thẳng từ s02_detect: mã đơn trên Description đã được thay bằng mã BU bổ sung ở bình luận (`code_replaced`) thì quy trình use case nhận MÃ MỚI. 56 workflow đích còn lại nhận Y HỆT giá trị cũ: dẫn xuất trả thẳng `map_value('order_code_detect', col, None)` chứ KHÔNG qua cell_text — chuỗi rỗng phải giữ là chuỗi rỗng vì 5 workflow (INC-01.1, INC-05.1, INC-10.1, INC-15.2, INC-16.1) khai báo order_code bắt buộc. Không thêm khoá bàn giao nào (mọi workflow đích phải khai báo đủ input của lượt bàn giao). Tham chiếu tuỳ chọn (`?`); s02_detect + s03o_order_pick vào depends_on.",
     "#3259 (2026-12-16, spec ams-export-rule-template-detect): W1-01 1.160.0 (trên ci 1.159.1), ams_required_fields 1.59.0, ams_data_export_template_words 1.1.0 — SR-06.1 / 07.1 / 08.1: rule lấy data viết theo cột và template gõ tay trong mô tả hoặc bình luận người (source column_rule / column_template của ams_ticket_required_check@1.7.0; ảnh không còn là template); ca mẫu cố định còn thiếu ⇒ s03x_export_check → s03x_export_model (ams_export_spec_classify@1.0.0, tự host, redact) → s03x_export_verdict (câu trích bỏ dấu phải có trong ticket) trước s03r_required; s03b reask_after_reply bật thêm cho use case có dòng column_rule / column_template (câu #3230). pack_version không đổi. Sửa ở finished pack; overlay chỉ nâng version (+ bảng template_words và s03r_required_values giữ khớp).",
     "#3263 (2026-12-16, TADS-68998): W1-01 1.159.1 — s03o_order_pick (không có guard) đọc bắt buộc image_texts của s03i_req_classify (chỉ chạy INC-06.1) ⇒ mọi use case khác hỏng UNRESOLVED_REFERENCE từ 1.158.0. Đổi thành tham chiếu tuỳ chọn; giá trị không đổi với INC-06.1.",
     "#3261b (2026-12-16, TADS-69026, review sau khi merge !1615): W1-01 1.158.0 — khi mã đơn đã được thay bằng mã BU bổ sung ở bình luận (code_replaced), Description KHÔNG còn mô tả đơn đang xử lý nên không được dùng hãng đọc từ Description để chấm ảnh cổng. TADS-69026: ticket_carriers theo Description cũ là Xanh SM, ảnh là Ahamove của đơn mới ⇒ carrier_ok_flag rỗng ⇒ vẫn bị chặn bởi dòng image_carrier dù mã đơn đã nhận đúng. Nay s03o_order_pick xuất carrier_ok_eff / carrier_all_eff: code_replaced khác rỗng thì bỏ qua kiểm hãng, còn lại giữ nguyên giá trị của s03i_req_classify. Bảng không đổi (ams_required_fields giữ 1.58.0).",
@@ -6971,7 +6973,7 @@
           "use_case": "SR-24.01",
           "field": "shop",
           "label": "mã shop",
-          "pattern": "\\b(?:ma\\s*shop|shop|nha\\s*thuoc)\\b[^a-z0-9]{0,12}\\d{5}\\b",
+          "pattern": "(?m)(?:\\b(?:ma\\s*shop|shop|nha\\s*thuoc)\\b[^a-z0-9]{0,12}|^\\s*(?=\\d{5}\\s*$))\\d{5}\\b",
           "source": "text",
           "ask": "thiếu mã shop 5 chữ số",
           "ask_alt": "",
@@ -7377,7 +7379,7 @@
           "use_case": "SR-16.1",
           "field": "shop_code",
           "label": "mã shop (58xxx)",
-          "pattern": "\\bshop\\b[^a-z0-9\\n]{0,12}58\\d{3}\\b|(?m:^)[ \\t]*58\\d{3}[ \\t]+[a-z]",
+          "pattern": "\\b58\\d{3}\\b",
           "source": "text",
           "ask": "mã shop (5 số, 58xxx)",
           "ask_alt": "",
@@ -7391,7 +7393,7 @@
           "use_case": "SR-16.1",
           "field": "shop_name",
           "label": "tên shop",
-          "pattern": "(?m:^)[ \\t]*58\\d{3}[ \\t]+[a-z]|\\bten[ \\t]*(?:shop|cua[ \\t]*hang)\\b[ \\t]*[:=-][ \\t]*[a-z]",
+          "pattern": "\\bvx[ \\t]+[a-z]{3}",
           "source": "text",
           "ask": "tên shop (ghi cùng dòng với mã shop)",
           "ask_alt": "",
@@ -7654,7 +7656,7 @@
           "tier": ""
         }
       ],
-      "version": "1.59.0"
+      "version": "1.60.0"
     },
     {
       "name": "ams_line_evidence",
@@ -9123,7 +9125,8 @@
               "s07a_project_key",
               "s03l_comment_history",
               "s03g_order_guard",
-              "s03i_req_classify"
+              "s03i_req_classify",
+              "s02_detect"
             ],
             "id": "s03o_order_pick",
             "inputs": {
@@ -9131,6 +9134,7 @@
                 {
                   "use_case": "${s07a_project_key.rows_derived.0.use_case || ''}",
                   "order_code_in": "${s03g_order_guard.rows_derived.0.order_code?}",
+                  "order_code_detect": "${s02_detect.extraction.data.order_code?}",
                   "description": "${s01a_jira_get_issue.description?}",
                   "comments": "${s01a_jira_get_issue.comments?}",
                   "excluded_indexes": "${s03l_comment_history.rows_derived.0._excluded_indexes?}",
@@ -9190,6 +9194,10 @@
                 {
                   "as": "carrier_all_eff",
                   "expr": "'1' if col['code_replaced'] != '' else cell_text(map_value('carrier_all_in', col, ''))"
+                },
+                {
+                  "as": "handoff_order_code",
+                  "expr": "col['code_replaced'] if col['code_replaced'] != '' else map_value('order_code_detect', col, None)"
                 }
               ]
             },
@@ -10453,7 +10461,8 @@
               "s06m_chat_confirm_monitor",
               "s03v_requester_version",
               "s01t_tracking",
-              "s03r_required_values"
+              "s03r_required_values",
+              "s03o_order_pick"
             ],
             "guard": "s03_evaluator.verdict.blocked == 0 and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and not s01t_tracking.rows_derived.0.skip and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_inc_11_1' and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_23_1' and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_23_3' and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_02_1_vac' and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_02_2_vac' and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_02_3_vac'",
             "id": "s07c_action",
@@ -10537,7 +10546,7 @@
                 "message_content": "${s02_detect.extraction.data.message_content?}",
                 "message_date": "${s02_detect.extraction.data.message_date?}",
                 "new_region": "${s02_detect.extraction.data.new_region?}",
-                "order_code": "${s02_detect.extraction.data.order_code?}",
+                "order_code": "${s03o_order_pick.rows_derived.0.handoff_order_code?}",
                 "payment_method": "${s02_detect.extraction.data.payment_method?}",
                 "period": "${s02_detect.extraction.data.export_period?}",
                 "po_no": "${s02_detect.extraction.data.po_no?}",
@@ -10844,7 +10853,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.160.0"
+      "version": "1.162.0"
     },
     {
       "data_classes": [

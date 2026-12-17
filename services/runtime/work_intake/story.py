@@ -30,11 +30,31 @@ from . import links as _links
 from .story_schema import (CHECKLIST_KEYS, EMAIL_MODES, PER, RUN_MODES, STORY_SCHEMA, WHERE,
                            WHERE_OTHER)
 
-#: Workplace mode → the label of the form (MODES[].label, P:302-305).
-MODE_LABEL: dict[str, str] = {"office": "Khối văn phòng", "fptshop": "Shop FPTShop",
-                              "longchau": "Nhà thuốc Long Châu"}
 #: Workplace mode → the unit word of the form (MODES[].unit, P:302-305).
-MODE_UNIT: dict[str, str] = {"office": "phòng ban", "fptshop": "shop", "longchau": "nhà thuốc"}
+MODE_UNIT: dict[str, str] = {"office": "phòng ban", "fptshop": "shop", "longchau": "nhà thuốc",
+                             "vaccine": "trung tâm tiêm", "lab": "lab"}
+if set(MODE_UNIT) != set(WORKPLACE_MODES):
+    raise RuntimeError("MODE_UNIT must cover every workplace mode")
+#: Workplace mode → the word before the chain name ("Shop FPTShop", "Lab Long Châu").
+_MODE_WORD: dict[str, str] = {"fptshop": "Shop", "longchau": "Nhà thuốc",
+                              "vaccine": "Tiêm chủng", "lab": "Lab"}
+
+
+def chain_of(row: Mapping[str, Any]) -> str | None:
+    """The chain a ticket is for: ``workplace_chain``, NULL (old rows) = its own tenant."""
+    return row.get("workplace_chain") or row.get("tenant_id")
+
+
+def workplace_label(mode: str, chain_name: str | None, hub: bool = False) -> str:
+    """The server-side label of a workplace (export, teach brief); the Portal composes
+    the same strings in ``workIntakeCopy.workplaceLabel``. ``hub`` = the ticket's tenant
+    is not the chain, so an office names its chain ("Khối văn phòng FPTShop")."""
+    if mode == "office":
+        return f"Khối văn phòng {chain_name}" if hub and chain_name else "Khối văn phòng"
+    word = _MODE_WORD.get(mode, mode)
+    return f"{word} {chain_name}" if chain_name else word
+
+
 #: Modes in which the go-live date is required (NEED_ALL drops ``golive`` elsewhere).
 GO_LIVE_REQUIRED_MODES: tuple[str, ...] = ("office",)
 
@@ -179,7 +199,7 @@ def missing_checklist(items: Iterable[Mapping[str, Any]]) -> list[str]:
 
 
 __all__ = [
-    "CHECKLIST_KEYS", "EMAIL_MODES", "GO_LIVE_REQUIRED_MODES", "MODE_LABEL", "MODE_UNIT", "PER",
+    "CHECKLIST_KEYS", "EMAIL_MODES", "GO_LIVE_REQUIRED_MODES", "MODE_UNIT", "PER",
     "RUN_MODES", "STORY_SCHEMA", "WHERE", "WHERE_OTHER", "actions", "checklist",
     "file_names", "format_hours", "format_number", "hours_per_month",
     "missing_checklist", "run_text", "validate_story", "where_label",

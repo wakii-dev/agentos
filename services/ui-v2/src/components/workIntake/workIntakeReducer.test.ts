@@ -17,7 +17,7 @@ import { WORK_INTAKE_SIX_CLEAR_FIELD_IDS } from "@/lib/workIntakeTypes";
 const run = (state: WorkIntakeDraftState, ...actions: WorkIntakeAction[]) => actions.reduce(workIntakeReducer, state);
 
 const intake = (over: Partial<WorkIntake> = {}): WorkIntake => ({
-  intake_id: "wi_1", code: null, tenant_id: "t1", submitter_sub: "u1", workplace_mode: "office", title: "Việc trên server",
+  intake_id: "wi_1", code: null, tenant_id: "t1", submitter_sub: "u1", workplace_mode: "office", workplace_chain: "t1", workplace_chain_name: null, title: "Việc trên server",
   status: "asking", lane: null, assignee_sub: null, teacher_sub: null, pic_sub: null, duplicate_of: null,
   teach_session_id: null, workflow_id: null, revision: 5, submitted_at: null, created_at: "2026-12-15T00:00:00Z",
   updated_at: "2026-12-15T00:00:00Z", ...over,
@@ -233,6 +233,24 @@ describe("luật 6 — chế độ (D4)", () => {
     s = run(s, { type: "SAVED", part: "story", upTo: s.edits.story, intake: intake({ workplace_mode: "fptshop", revision: 6 }) });
     expect(s.modeDirty).toBe(false);
     expect(run(s, { type: "SET_MODE", mode: "fptshop" })).toBe(s);
+  });
+
+  it("#3322: hub — cùng chế độ khác chuỗi là MỘT lần đổi nơi làm (modeDirty), cùng cặp thì không; HYDRATE giữ cặp chưa lưu", () => {
+    const hub = run(initialWorkIntakeState(), { type: "HYDRATE", detail: detail({ intake: intake({ tenant_id: "frt", workplace_chain: "fptshop", workplace_chain_name: "FPTShop" }) }) });
+    expect(hub).toMatchObject({ mode: "office", chain: "fptshop", modeDirty: false });
+    expect(run(hub, { type: "SET_MODE", mode: "office", chain: "fptshop" })).toBe(hub);
+    const s = run(hub, { type: "SET_MODE", mode: "office", chain: "long_chau" });
+    expect(s).toMatchObject({ mode: "office", chain: "long_chau", modeDirty: true, answers: {} });
+    expect(run(s, { type: "HYDRATE", detail: detail() })).toMatchObject({ chain: "long_chau", modeDirty: true });
+    const saved = run(s, { type: "SAVED", part: "story", upTo: s.edits.story, intake: intake({ workplace_chain: "long_chau", revision: 6 }) });
+    expect(saved.modeDirty).toBe(false);
+  });
+
+  it("#3322: tạo phiếu không chọn chuỗi ⇒ nhận chuỗi server đã lưu; đã chọn chuỗi khác thì giữ", () => {
+    const fresh = initialWorkIntakeState();
+    expect(run(fresh, { type: "CREATED", intake: intake({ workplace_chain: "fptshop" }) }).chain).toBe("fptshop");
+    const picked = run(fresh, { type: "SET_MODE", mode: "office", chain: "long_chau" }, { type: "CREATED", intake: intake({ workplace_chain: "long_chau" }) });
+    expect(picked.chain).toBe("long_chau");
   });
 });
 

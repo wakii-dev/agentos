@@ -84,7 +84,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _load(PACKS / "authoring/fragments/wf_ams_sr_16_1.json")["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.3.1" and shipped["status"] == "published"  # #3186: comment > mô tả > tiêu đề
+    assert shipped["version"] == "2.4.0" and shipped["status"] == "published"  # #3289: mã và tên đọc tự do, so ngược tên DSMS
     assert [s["id"] for s in shipped["definition"]["steps"]] == STEPS
     assert shipped["definition"]["steps"] == frag["definition"]["steps"]
 
@@ -119,6 +119,8 @@ def test_the_w1_rows():
     assert [(r["field"], r["source"]) for r in gate] == [
         ("shop_code", "text"), ("shop_name", "text"), ("shop_account", "text"), ("password", "text"), ("qr_otp", "image_attachment")]
     assert all(len(r["pattern"]) <= 200 and r["tier"] == "" for r in gate)
+    # #3289 (R-11 e): the gate reads the same two free-text forms as s00b — «58xxx» standing alone, «VX» + 3 letters (folded text)
+    assert gate[0]["pattern"] == r"\b58\d{3}\b" and gate[1]["pattern"] == r"\bvx[ \t]+[a-z]{3}"
     fields = _w1_rows("ams_use_case_fields")
     assert len(fields) == 1 and fields[0]["project"] == "VADS" and fields[0]["monitor_only"] is True
     assert (fields[0]["pl"], fields[0]["epic"], fields[0]["assignee"]) == ("", "", "")
@@ -162,8 +164,8 @@ def test_the_qr_otp_is_any_image_attachment_but_not_an_agentos_image():
 
 
 def _s00b(desc: str, monitor: str = "m.mau@mock.example", complete: int = 1, comments=None, summary: str = "",
-          excluded: str = "") -> dict:
-    return _derive("s00b_ticket_facts", {"description": desc, "gate_complete": complete, "gate_missing": "",
+          excluded: str = "", missing: str = "") -> dict:
+    return _derive("s00b_ticket_facts", {"description": desc, "gate_complete": complete, "gate_missing": missing,
                                          "monitor_email_raw": monitor, "ticket_error": "", "comments": comments or [],
                                          "summary": summary, "excluded_indexes": excluded})
 
@@ -183,10 +185,10 @@ def test_s00b_takes_labels_without_a_table_and_stops_without_a_monitor():
     assert _s00b(_desc(), complete=0)["pre_stop"] == "missing_info"
 
 
-def _s01b(items: list | None, name: str = "VX MOCK 11 Đường Mẫu, P. Mẫu", failed: int = 0) -> dict:
+def _s01b(items: list | None, name: str = "VX MOCK 11 Đường Mẫu, P. Mẫu", failed: int = 0, code: str = "58911") -> dict:
     finds = [None if items is None else {"total": len(items), "items": items}]
     return _derive("s01b_shop_facts", {"count": 1, "failed": failed, "finds": finds, "issue_key": "VADS-1", "monitor_email": "m.mau@mock.example", "pre_stop": "",
-                                       "shop_code": "58911", "shop_name": name})
+                                       "shop_code": code, "shop_name": name})
 
 
 SHOP = {"id": "x", "code": "58911", "name": "VX MOCK 11 Đường Mẫu, P. Mẫu", "status": True}
@@ -196,7 +198,7 @@ SHOP = {"id": "x", "code": "58911", "name": "VX MOCK 11 Đường Mẫu, P. Mẫ
     ([SHOP], "VX MOCK 11 Đường Mẫu, P. Mẫu", 0, "matched"),
     ([SHOP], "vx mock 11   đường mẫu, p. mẫu", 0, "matched"),
     ([SHOP], "VX MOCK 11 Đường Mẫu", 0, "name_mismatch"),
-    ([SHOP], "VX MOCK 11 Duong Mau, P. Mau", 0, "name_mismatch"),  # diacritics are part of the name
+    ([SHOP], "VX MOCK 11 Duong Mau, P. Mau", 0, "matched"),  # #3289: diacritics are folded on both sides
     ([], "VX MOCK 11 Đường Mẫu, P. Mẫu", 0, "shop_not_found"),
     ([dict(SHOP, code="158911")], "VX MOCK 11 Đường Mẫu, P. Mẫu", 0, "shop_not_found"),
     ([SHOP, dict(SHOP, id="y")], "VX MOCK 11 Đường Mẫu, P. Mẫu", 0, "read_failed"),
@@ -244,7 +246,7 @@ def test_the_golden_covers_every_conclusion_and_never_writes():
 
 
 def test_3186_shop_facts_read_comment_then_description_then_title():
-    """#3186: s00b_ticket_facts takes the shop code + name from the first source that has BOTH (comment > description > title)."""
+    """#3186: s00b_ticket_facts reads the shop code + name in the order comment > description > title (#3289: each picked on its own)."""
     wf = _load(PACKS / "authoring/fragments/wf_ams_sr_16_1.json")["workflow"]
     step = next(s for s in wf["definition"]["steps"] if s["id"] == "s00b_ticket_facts")
     assert "s00l_comment_history" in step["depends_on"]
@@ -255,12 +257,18 @@ def test_3186_shop_facts_read_comment_then_description_then_title():
     codes = ders["src_codes"]
     assert "[:8]" in codes and "reverse=True" in codes
     assert codes.index("col['comments']") < codes.index("col['description']") < codes.index("col['summary']")
-    assert not {"srcs", "req_comments"} & set(ders)  # no derived column keeps raw comment / description text (password)
-    assert "src_pick" in ders["shop_code"] and "src_pick" in ders["shop_name"]  # one source for both, no cross mix
+    assert not {"srcs", "req_comments", "src_pick"} & set(ders)  # no derived column keeps raw comment / description text (password)
+    # #3289 (R-11 c): code and name are picked INDEPENDENTLY, each from the newest source that has it (no shared src_pick)
+    assert "src_codes" in ders["shop_code"] and "src_names" not in ders["shop_code"]
+    assert "src_names" in ders["shop_name"] and "src_codes" not in ders["shop_name"]
+    names = ders["src_names"]
+    assert "[:8]" in names and "reverse=True" in names
+    assert names.index("col['comments']") < names.index("col['description']") < names.index("col['summary']")
 
 
 def test_3186_shop_facts_source_order_behaviour():
-    """#3186: newest requester comment wins over the description, the title is last, code + name never come from two sources."""
+    """#3186: newest requester comment wins over the description, the title is last. #3289: the code and the name are taken
+    independently, each from the newest source that has it."""
     desc = "|58911|VX MOCK 11|acc|Account chính|x|"
     cm = lambda body, created: {"body": body, "created": created}  # noqa: E731
     # comment (newest) beats description
@@ -269,14 +277,151 @@ def test_3186_shop_facts_source_order_behaviour():
     # an AgentOS comment (excluded index) is ignored
     r = _s00b(desc, comments=[cm("|58912|VX MOCK 12|acc|a|x|", "2026-12-02T09:00:00")], excluded="0")
     assert (r["shop_code"], r["shop_name"]) == ("58911", "VX MOCK 11")
-    # a comment with only a code is skipped (no cross mix with the description name)
+    # a comment with only a code: the new code with the name of the older source (#3289 R-11 c, no question about the name)
     r = _s00b(desc, comments=[cm("shop 58912 nhờ kiểm tra", "2026-12-02T09:00:00")])
-    assert (r["shop_code"], r["shop_name"]) == ("58911", "VX MOCK 11")
+    assert (r["shop_code"], r["shop_name"]) == ("58912", "VX MOCK 11") and r["complete"] == 1
     # title is the last source
     r = _s00b("không có thông tin", summary="Update account TCQG shop 58911, tên shop: VX MOCK 11")
     assert (r["shop_code"], r["shop_name"]) == ("58911", "VX MOCK 11")
     r = _s00b(desc, summary="shop 58999 tên shop: TITLE")
     assert (r["shop_code"], r["shop_name"]) == ("58911", "VX MOCK 11")
-    # nothing with both ⇒ empty
+    # a name that does not start with «VX» + 3 letters is no name (#3289); the code is still read
     r = _s00b("shop 58911", summary="tên shop: ABC")
-    assert (r["shop_code"], r["shop_name"]) == ("", "")
+    assert (r["shop_code"], r["shop_name"]) == ("58911", "") and r["complete"] == 0 and r["missing_text"] == "tên shop"
+    r = _s00b(desc.replace("VX MOCK 11", "OLD"), summary="tên shop: ABC")
+    assert (r["shop_code"], r["shop_name"]) == ("58911", "") and r["pre_stop"] == "missing_info"
+
+
+# ── #3289 (spec ams-sr-16-1 R-11, AD-9…AD-12): mã 58xxx và tên «VX …» viết tự do, so tên DSMS ngược về chữ ticket ────────────
+HNI = "VX HNI 414 Nguyễn Văn Cừ, P. Bồ Đề"
+FREE_COMMENT = "58900 - " + HNI + " đây ạ"
+FREE = "Chuyển shop 58900 - " + HNI + "\r\nacc: mk_dv_longchau900\r\nPass: pass chính"
+
+
+def _cm(body: str, created: str = "2026-12-02T09:00:00") -> dict:
+    return {"body": body, "created": created}
+
+
+def _code_name(row: dict) -> tuple[str, str]:
+    return row["shop_code"], row["shop_name"]
+
+
+def test_3289_every_expression_fits_the_engine_limits():
+    """The engine refuses an expression over 4000 characters (and a regex over 200): both steps stay inside."""
+    from services.runtime.specs.expr_engine import MAX_EXPRESSION_LENGTH
+
+    for sid in ("s00b_ticket_facts", "s01b_shop_facts"):
+        for d in _steps()[sid]["params"]["derivations"]:
+            assert len(d["expr"]) <= MAX_EXPRESSION_LENGTH, (sid, d["as"], len(d["expr"]))
+
+
+def test_3289_a_free_text_comment_gives_the_code_and_the_whole_name_segment():
+    """«58900 - VX HNI … đây ạ»: the code stands alone, the name segment runs to the end of the line."""
+    r = _s00b("không có thông tin", comments=[_cm(FREE_COMMENT)])
+    assert _code_name(r) == ("58900", HNI + " đây ạ") and r["complete"] == 1 and r["ready"] == 1
+
+
+def test_3289_the_words_after_the_name_do_not_break_the_match_and_the_evidence_shows_the_dsms_name():
+    r = _s00b("không có thông tin", comments=[_cm(FREE_COMMENT)])
+    got = _s01b([dict(SHOP, code="58900", name=HNI)], r["shop_name"], code=r["shop_code"])
+    assert got["verdict"] == "matched"
+    assert got["evidence_job"][0]["rows"][0]["shop_name"] == HNI  # the DSMS name, not «… đây ạ»
+
+
+def test_3289_a_free_text_title_is_read_like_a_comment():
+    r = _s00b("không có thông tin", summary="Update account TCQG cho shop mới 58911 - VX MOCK 11 Đường Mẫu, P. Mẫu")
+    assert _code_name(r) == ("58911", "VX MOCK 11 Đường Mẫu, P. Mẫu")
+
+
+def test_3289_two_codes_the_table_cell_wins_then_the_code_on_the_vx_line_then_the_first():
+    row = "|58274|VX MOCK 74 Đường Mẫu, P. Mẫu|acc|a|x|"
+    r = _s00b("Chuyển shop 58017 qua shop 58274\r\n" + row)  # the table row beats the first code in the text
+    assert _code_name(r) == ("58274", "VX MOCK 74 Đường Mẫu, P. Mẫu")
+    r = _s00b("Shop cũ 58017.\r\nShop mới 58274 - VX MOCK 74 Đường Mẫu, P. Mẫu")  # no table: the code on the VX line
+    assert _code_name(r) == ("58274", "VX MOCK 74 Đường Mẫu, P. Mẫu")
+    assert _s00b("Chuyển shop 58017 qua shop 58274")["shop_code"] == "58017"  # neither: the first code
+
+
+def test_3289_a_code_inside_a_longer_number_or_word_is_not_a_code():
+    r = _s00b("Mã đơn 158911, 5891100, A58912, 58911a. VX MOCK 11 Đường Mẫu")
+    assert _code_name(r) == ("", "VX MOCK 11 Đường Mẫu")
+    assert r["complete"] == 0 and r["missing_text"] == "mã shop"
+    assert _s00b("|158911|VX MOCK 11 Đường Mẫu|acc|a|x|")["shop_code"] == ""  # a table cell is a whole code too
+
+
+@pytest.mark.parametrize("desc, missing", [
+    ("Shop 58911 HNI 414 Nguyễn Văn Cừ", "tên shop"),
+    ("Nhờ cập nhật account, VX MOCK 11 Đường Mẫu", "mã shop"),
+    ("Nhờ cập nhật account cho shop mới", "mã shop và tên shop"),
+])
+def test_3289_the_missing_text_names_only_what_is_missing(desc, missing):
+    got = _s00b(desc)
+    assert got["complete"] == 0 and got["missing_text"] == missing and got["pre_stop"] == "missing_info"
+    # what the gate already said is kept as it is
+    assert _s00b(desc, missing="ảnh mã QR OTP")["missing_text"] == "ảnh mã QR OTP"
+
+
+def test_3289_a_label_before_the_name_still_gives_the_name():
+    got = _s00b("Mã shop: 58912\nTên shop: VX MOCK 12 Đường Mẫu, X. Mẫu\nacc: mk_dv_longchau912\npass: pass chính")
+    assert _code_name(got) == ("58912", "VX MOCK 12 Đường Mẫu, X. Mẫu")
+
+
+@pytest.mark.parametrize("sep", [":", " = ", "-"])
+@pytest.mark.parametrize("label", ["pass", "Pas", "passs", "Password", "pasword", "passwork", "passwd", "pwd", "pw", "mk",
+                                   "Mật khẩu", "mat khau", "matkhau", "Mật khảu"])
+def test_3289_the_name_stops_before_a_password_label_on_the_same_line(label, sep):
+    """AD-11: the name segment never carries the password (R-3), whichever label the requester used."""
+    got = _s00b(f"Shop 58911: {HNI} {label}{sep}{SECRET}\r\nacc: mk_dv_longchau911")
+    assert got["shop_name"] == HNI
+    derived = {k: v for k, v in got.items() if k != "description"}
+    assert SECRET not in json.dumps(derived, ensure_ascii=False)
+
+
+def test_3289_a_password_label_right_after_a_comma_is_cut_too():
+    """AD-11: no space before the label («…,pass: x») still never lets the password into the name."""
+    got = _s00b(f"Shop 58911: {HNI},pass: {SECRET}")
+    assert SECRET not in json.dumps({k: v for k, v in got.items() if k != "description"}, ensure_ascii=False)
+    assert got["shop_name"].startswith(HNI)
+
+
+def test_3289_a_new_code_with_the_old_name_is_checked_against_dsms_not_assumed():
+    """AD-9: the new code + the older name only matches when DSMS says that code carries that name."""
+    desc = "|58911|VX MOCK 11 Đường Mẫu, P. Mẫu|acc|a|x|"
+    r = _s00b(desc, comments=[_cm("Nhờ team kiểm tra giúp em shop 58912")])
+    assert _code_name(r) == ("58912", "VX MOCK 11 Đường Mẫu, P. Mẫu")
+    other = {"id": "y", "code": "58912", "name": "VX MOCK 12 Đường Mẫu, X. Mẫu", "status": True}
+    assert _s01b([other], r["shop_name"], code=r["shop_code"])["verdict"] == "name_mismatch"
+    # the comment sends the same code again: the old name is the right one for DSMS ⇒ matched, no question about the name
+    r = _s00b(desc, comments=[_cm("Em gửi lại shop 58911, nhờ team kiểm tra")])
+    assert _code_name(r) == ("58911", "VX MOCK 11 Đường Mẫu, P. Mẫu")
+    assert _s01b([SHOP], r["shop_name"], code=r["shop_code"])["verdict"] == "matched"
+
+
+@pytest.mark.parametrize("dsms, ticket, verdict", [
+    ("", HNI, "name_mismatch"),  # AD-10: an empty DSMS name is never «inside» the ticket name
+    (None, HNI, "name_mismatch"),
+    ("VX HNI 41", "VX HNI 414 Nguyễn Văn Cừ", "name_mismatch"),  # a word boundary, not a prefix
+    ("VX HNI 414", "VX HNI 41", "name_mismatch"),
+    ("VX HNI 414", "VX HNI 4141", "name_mismatch"),
+    ("VX HNI 414", "AVX HNI 414", "name_mismatch"),
+    ("VX HNI 414", "VX HNI 414, Nguyễn Văn Cừ", "matched"),  # punctuation after the name is a boundary
+    ("VX HNI 414", "VX HNI 414.", "matched"),
+    ("VX HNI 414", "(VX HNI 414)", "matched"),
+    (HNI, HNI + " đây ạ", "matched"),
+    (HNI, "vx hni 414 nguyen van cu,   p. bo de", "matched"),  # no diacritics, any case and spacing
+    (HNI, "VX HNI 414 Nguyễn Văn Cừ, P. Bồ Đỏ", "name_mismatch"),  # a different name is still different
+])
+def test_3289_the_dsms_name_must_lie_inside_the_ticket_name_on_word_boundaries(dsms, ticket, verdict):
+    assert _s01b([dict(SHOP, name=dsms)], ticket)["verdict"] == verdict
+
+
+def test_3289_the_gate_takes_a_free_text_code_and_name():
+    assert _gate(FREE)["complete"] == 1
+    assert _gate(FREE.replace("58900 - ", ""))["complete"] == 0  # no code on the ticket: not complete
+
+
+def test_3289_the_gate_asks_only_for_what_a_free_text_ticket_lacks():
+    got = _gate(FREE.replace("VX HNI", "HNI"))  # a name that does not start with «VX» + 3 letters is no name
+    assert got["complete"] == 0 and got["missing_text"] == "tên shop"
+    got = _gate(FREE.replace("58900", "158900"))  # the code sits inside a longer number
+    assert got["complete"] == 0 and got["missing_text"] == "mã shop (58xxx)"

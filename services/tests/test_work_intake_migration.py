@@ -19,8 +19,8 @@ from services.runtime.migrations import work_intake
 TENANT = "t_work_intake_mig"
 TABLES: dict[str, set[str]] = {
     "work_intake": {
-        "intake_id", "code", "tenant_id", "submitter_sub", "workplace_mode", "title",
-        "status", "lane", "story", "askback", "six_ro_overrides", "embedding",
+        "intake_id", "code", "tenant_id", "submitter_sub", "workplace_mode", "workplace_chain",
+        "title", "status", "lane", "story", "askback", "six_ro_overrides", "embedding",
         "embedding_hash", "duplicate_check", "duplicate_ack", "duplicate_of",
         "assignee_sub", "teacher_sub", "pic_sub", "teach_session_id", "workflow_id",
         "revision", "submitted_at", "created_at", "updated_at"},
@@ -184,6 +184,18 @@ def test_applying_twice_is_a_no_op(pg_conn):
     work_intake.apply_postgres(pg_conn)
     work_intake.apply_postgres(pg_conn)
     assert _signature(pg_conn) == before
+
+
+def test_workplace_chain_is_added_to_a_database_created_before(pg_conn):
+    """#3322: an existing ``work_intake`` gets the nullable column from the same statements."""
+    with pg_conn.cursor() as cur:
+        cur.execute("ALTER TABLE work_intake DROP COLUMN workplace_chain")
+    work_intake.apply_postgres(pg_conn)
+    assert "workplace_chain" in _columns(pg_conn, "work_intake")
+    _intake(pg_conn)
+    with pg_conn.cursor() as cur:
+        cur.execute("SELECT workplace_chain FROM work_intake")
+        assert cur.fetchone()["workplace_chain"] is None
 
 
 def test_a_non_positive_dimension_fails_loud():

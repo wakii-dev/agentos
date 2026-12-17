@@ -14923,6 +14923,10 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
             workflow_id: string | null;
+            /** @description Tenant slug of the chain the work is for (NULL in the table = the ticket's own tenant_id, so never null here). */
+            workplace_chain: string;
+            /** @description `tenants.display_name` of `workplace_chain`. */
+            workplace_chain_name: string | null;
             workplace_mode: components["schemas"]["WorkIntakeWorkplaceMode"];
         };
         /** @description One answer: a `choice` from the question's `options`, and/or `other_text` where the question `allow_other`. */
@@ -15008,6 +15012,8 @@ export interface components {
         WorkIntakeChecklistKey: "title" | "steps" | "input_files" | "volume_count" | "volume_minutes" | "run_mode" | "recipient" | "pic" | "go_live";
         WorkIntakeCreate: {
             title: string;
+            /** @description Omitted/null = the only chain of that mode in the caller's tenant; required (422 otherwise) where the tenant offers the mode for several chains (the frt hub). */
+            workplace_chain?: string | null;
             workplace_mode: components["schemas"]["WorkIntakeWorkplaceMode"];
         };
         /**
@@ -15173,7 +15179,16 @@ export interface components {
             };
             /** @description The 11 place values of a story step, in form order (owner `work_intake/story_schema.py`); `other` is the fixed value of "Khác". */
             where_vocab: components["schemas"]["WorkIntakeStepWhere"][];
+            /** @description Distinct modes of `workplace_options`, same order (kept for compatibility). */
             workplace_modes: components["schemas"]["WorkIntakeWorkplaceMode"][];
+            /** @description The workplaces of the caller's tenant, in chip order; identity is the pair (mode, chain). Owner `work_intake.TENANT_WORKPLACE_OPTIONS`. */
+            workplace_options: {
+                /** @description Tenant slug of the chain. */
+                chain: string;
+                /** @description `tenants.display_name` of the chain. */
+                chain_name: string | null;
+                mode: components["schemas"]["WorkIntakeWorkplaceMode"];
+            }[];
         };
         /** @description Phiếu 6 RÕ of one work-intake ticket (spec work-intake R-6, OQ-1): the 15 fields in form order, each with its current text and where that text came from. The ONE list of the 15 keys is WorkIntakeSixClearFieldId below; the server (services/runtime/work_intake/six_ro.py) projects the fields from the story + the ask-back answers and stores only the fields a person edited by hand. Which fields are required depends on the workplace mode (deadline.target only for office) and is published by GET /work-intake/settings (six_ro_fields). */
         WorkIntakeSixClear: {
@@ -15255,6 +15270,8 @@ export interface components {
             expected_revision: number;
             story: components["schemas"]["WorkIntakeStory"];
             title?: string;
+            /** @description With `workplace_mode`; a change of mode OR chain is a workplace change. */
+            workplace_chain?: string | null;
             workplace_mode?: components["schemas"]["WorkIntakeWorkplaceMode"];
         };
         /** @description How the job should run; `detail` = the schedule / condition (not used by manual). */
@@ -15303,6 +15320,10 @@ export interface components {
             title: string;
             /** Format: date-time */
             updated_at: string;
+            /** @description Tenant slug of the chain the work is for (NULL in the table = the ticket's own tenant_id, so never null here). */
+            workplace_chain: string;
+            /** @description `tenants.display_name` of `workplace_chain`. */
+            workplace_chain_name: string | null;
             workplace_mode: components["schemas"]["WorkIntakeWorkplaceMode"];
         };
         WorkIntakeTeachLinkPost: {
@@ -15314,10 +15335,10 @@ export interface components {
             reason?: string;
         };
         /**
-         * @description Văn phòng / FPT Shop / Long Châu (chosen by the submitter).
+         * @description Văn phòng / Shop / Nhà thuốc / Tiêm chủng / Lab (chosen by the submitter, among the options of the submitter's tenant: `WorkIntakeSettings.workplace_options`).
          * @enum {string}
          */
-        WorkIntakeWorkplaceMode: "office" | "fptshop" | "longchau";
+        WorkIntakeWorkplaceMode: "office" | "fptshop" | "longchau" | "vaccine" | "lab";
         /**
          * @description Where this worker's steps may run.
          * @enum {string}
@@ -25463,6 +25484,8 @@ export interface operations {
                 q?: string;
                 status?: components["schemas"]["WorkIntakeStatus"];
                 tenant_id?: string;
+                /** @description Tenant slug of the chain the work is for (`workplace_chain`; NULL rows count as their own tenant). */
+                workplace_chain?: string;
                 workplace_mode?: components["schemas"]["WorkIntakeWorkplaceMode"];
             };
             header?: never;
@@ -25505,6 +25528,8 @@ export interface operations {
                 q?: string;
                 status?: components["schemas"]["WorkIntakeStatus"];
                 tenant_id?: string;
+                /** @description Tenant slug of the chain the work is for (`workplace_chain`; NULL rows count as their own tenant). */
+                workplace_chain?: string;
                 workplace_mode?: components["schemas"]["WorkIntakeWorkplaceMode"];
             };
             header?: never;

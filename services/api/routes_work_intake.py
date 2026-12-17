@@ -156,12 +156,14 @@ class _Body(BaseModel):
 class WorkIntakeCreateBody(_Body):
     title: str
     workplace_mode: str
+    workplace_chain: str | None = None
 
 
 class WorkIntakeStoryPutBody(_Body):
     story: dict[str, Any]
     title: str | None = None
     workplace_mode: str | None = None
+    workplace_chain: str | None = None
     expected_revision: int
 
 
@@ -199,7 +201,7 @@ class EmptyBody(_Body):
 @router.get("/settings")
 def get_work_intake_settings(_v: wi_store.Viewer = Depends(require_submit)) -> dict:
     """Contract ``WorkIntakeSettings`` — the ONE place the Portal reads caps, vocabularies,
-    the 6 RÕ field table, the duplicate thresholds and the transition table."""
+    the 6 RÕ field table, the duplicate thresholds and the transition table (modes: tenant's)."""
     from . import config_run_limits as lim
     from .config_tunables import get_work_intake_dup_tau_strong, get_work_intake_dup_tau_warn
 
@@ -210,7 +212,7 @@ def get_work_intake_settings(_v: wi_store.Viewer = Depends(require_submit)) -> d
                        "max_files_per_step": lim.get_work_intake_max_files_per_step()},
             "retention_days": lim.get_work_intake_attachment_retention_days(),
             "allowed_types": wi.allowed_types(),
-            "workplace_modes": list(wi.WORKPLACE_MODES),
+            **wi_listing.workplace_settings(_get_store(), _v.tenant_id),
             "where_vocab": list(wi_story_schema.WHERE),
             "lanes": list(wi.LANES), "approve_lanes": list(wi.APPROVE_LANES),
             "six_ro_fields": wi_six_ro.field_specs(),
@@ -226,8 +228,7 @@ def create_work_intake(body: WorkIntakeCreateBody,
     """Start a draft (no code yet) → ``WorkIntake``. No tenant ⇒ ``403 NO_TENANT``."""
     tenant_of(p)
     with _errors():
-        return wi_store.create(_get_store(), viewer, title=body.title,
-                               workplace_mode=body.workplace_mode)
+        return wi_store.create(_get_store(), viewer, **body.model_dump())
 
 
 @router.get("/mine")
@@ -259,9 +260,7 @@ def put_work_intake_story(intake_id: str, body: WorkIntakeStoryPutBody,
                           viewer: wi_store.Viewer = Depends(require_submit)) -> dict:
     """Draft autosave (D4) → ``WorkIntake`` with the new ``revision``."""
     with _errors():
-        return wi_store.save_story(_get_store(), viewer, intake_id, story=body.story,
-                                   expected_revision=body.expected_revision,
-                                   title=body.title, workplace_mode=body.workplace_mode)
+        return wi_store.save_story(_get_store(), viewer, intake_id, **body.model_dump())
 
 
 @router.post("/{intake_id}/attachments", status_code=201)

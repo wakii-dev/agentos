@@ -1,8 +1,8 @@
 /**
  * Trang "Phiếu duyệt" (`/approvals`) — parity v2 `pages-next/Approvals.tsx`.
  *
- * `GET /approvals?status=` + `POST /approvals/{id}/decide`. Từ chối phải kèm ghi chú,
- * Đồng ý thì không (ADR-0104); hộp quyết định ở `components/approvals/`.
+ * `GET /approvals?status=` + `POST /approvals/{id}/decide`. Đồng ý gửi ngay (không ghi chú); Từ chối
+ * mở hộp ghi chú bắt buộc (ADR-0104, approval-mail-row-reject-note); hộp quyết định ở `components/approvals/`.
  *
  * Hai điều dễ sai, xử lý tường minh ở đây:
  *   1. **Chưa đủ quorum**: backend trả `{status:"pending", approvals:k, required:N}`
@@ -55,7 +55,7 @@ const MSG = defineMessages({
   title: { id: "work.approvals.page.title", defaultMessage: "Phiếu duyệt", description: "Tiêu đề trang Phiếu duyệt" },
   desc: {
     id: "work.approvals.page.desc",
-    defaultMessage: "Những việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp. Đồng ý duyệt không bắt buộc ghi chú; Từ chối phải kèm ghi chú nói rõ vì sao để sau này tra lại được.",
+    defaultMessage: "Những việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp. Đồng ý duyệt là gửi ngay; Từ chối sẽ hỏi một ghi chú nói rõ vì sao để sau này tra lại được.",
     description: "Mô tả trang Phiếu duyệt",
   },
   noDecide: {

@@ -27,6 +27,7 @@ create first.
 from __future__ import annotations
 
 from ._status_vocab import check_clause as _chk
+from ._status_vocab import constraint_name as _name
 from ._tenant_rls import tenant_rls_statements
 from .intent_gateway import _embedding_dim
 
@@ -51,6 +52,7 @@ def statements(dim: int) -> tuple[str, ...]:
             tenant_id         TEXT NOT NULL,
             submitter_sub     TEXT NOT NULL,
             workplace_mode    TEXT NOT NULL {_chk('work_intake', 'workplace_mode')},
+            workplace_chain   TEXT NULL,
             title             TEXT NOT NULL,
             status            TEXT NOT NULL DEFAULT 'draft' {_chk('work_intake', 'status')},
             lane              TEXT NULL {_chk('work_intake', 'lane')},
@@ -125,6 +127,16 @@ def statements(dim: int) -> tuple[str, ...]:
         "CREATE INDEX IF NOT EXISTS idx_work_intake_attachments_status_created "
         "ON work_intake_attachments (status, created_at, attachment_id)",
         *(stmt for table in TABLES for stmt in tenant_rls_statements(table)),
+        # workplace_mode ⊕ vaccine, lab: a FRESH database gets the wide CHECK inline above;
+        # this DROP/ADD converges a database created before (the edge_jobs_teach_kinds
+        # pattern, rendered from the vocabulary). The set only GROWS, so the ADD cannot
+        # fail on existing rows.
+        "ALTER TABLE work_intake DROP CONSTRAINT IF EXISTS "
+        f"{_name('work_intake', 'workplace_mode')}",
+        f"ALTER TABLE work_intake ADD {_chk('work_intake', 'workplace_mode')}",
+        # workplace_chain: the tenant slug of the chain the work is for (NULL = the row's
+        # own tenant_id, every row before #3322). Valid pairs: work_intake.TENANT_WORKPLACE_OPTIONS.
+        "ALTER TABLE work_intake ADD COLUMN IF NOT EXISTS workplace_chain TEXT NULL",
     )
 
 

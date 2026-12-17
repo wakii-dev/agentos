@@ -1,37 +1,72 @@
-/** Chuỗi hiển thị của tab "Tổng quan" (spec portal-topbar-dashboard-overview R-4, R-6). */
-import { defineMessages } from "@/lib/i18n";
+/**
+ * Chuỗi dùng chung của tab "Tổng quan" theo ticket (spec insights-ticket-dashboard): nhãn nhóm trạng thái,
+ * nhãn trạng thái của dòng nguồn, "Chưa cấu hình", định dạng kỳ. Chuỗi riêng của một khối nằm ở file khối đó.
+ */
+import { fmtDate } from "@/lib/format";
+import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
+import type { DateRange, StatusGroupId } from "@/lib/insightsTicketsApi";
 
 export const MSG = defineMessages({
-  heading: { id: "misc.insights.overview.heading", defaultMessage: "Tổng quan", description: "Tiêu đề ẩn (sr-only) của tab Tổng quan" },
-  loading: { id: "misc.insights.overview.loading", defaultMessage: "Đang tải tổng quan…", description: "Spinner khi tải tab Tổng quan" },
-  groupAttention: { id: "misc.insights.overview.group-attention", defaultMessage: "Cần người xử lý ngay", description: "Nhóm ô: những việc đang chờ một người xử lý" },
-  groupRuns: { id: "misc.insights.overview.group-runs", defaultMessage: "Ca làm trong {d} ngày", description: "Nhóm ô: số ca làm trong khoảng ngày; {d} = số ngày" },
-  groupApprovals: { id: "misc.insights.overview.group-approvals", defaultMessage: "Phiếu duyệt trong {d} ngày", description: "Nhóm ô: số phiếu duyệt đã quyết trong khoảng ngày; {d} = số ngày" },
-  groupHints: { id: "misc.insights.overview.group-hints", defaultMessage: "Gợi ý", description: "Nhóm: chỗ nên xem trước (quy trình lỗi nhiều, lỗi hay gặp)" },
-  pending: { id: "misc.insights.overview.pending", defaultMessage: "Phiếu chờ duyệt", description: "Ô: số phiếu đang chờ duyệt" },
-  pendingOver24h: { id: "misc.insights.overview.pending-over-24h", defaultMessage: "{n} phiếu chờ quá 24 giờ", description: "Dưới ô phiếu chờ: số phiếu đã chờ hơn 24 giờ; {n} = số phiếu" },
-  needsReview: { id: "misc.insights.overview.needs-review", defaultMessage: "AI chưa chắc", description: "Ô: số dòng mà quy trình dừng vì AI chưa chắc kết quả" },
-  systemErrors: { id: "misc.insights.overview.system-errors", defaultMessage: "Lỗi hệ thống", description: "Ô: số dòng lỗi do công cụ hoặc hệ thống" },
-  myTasks: { id: "misc.insights.overview.my-tasks", defaultMessage: "Việc chờ tôi", description: "Ô: số việc đang chờ chính người xem làm" },
-  succeeded: { id: "misc.insights.overview.succeeded", defaultMessage: "Thành công", description: "Ô: số ca làm thành công" },
-  failed: { id: "misc.insights.overview.failed", defaultMessage: "Lỗi", description: "Ô: số ca làm lỗi" },
-  waiting: { id: "misc.insights.overview.waiting", defaultMessage: "Đang chờ", description: "Ô: số ca làm đang chờ (duyệt hoặc đăng nhập)" },
-  successRate: { id: "misc.insights.overview.success-rate", defaultMessage: "Tỉ lệ thành công", description: "Ô: tỉ lệ ca làm thành công trên số ca đã kết thúc" },
-  trend: { id: "misc.insights.overview.trend", defaultMessage: "Tỉ lệ thành công mỗi ngày", description: "Mô tả đường xu hướng tỉ lệ ca làm thành công theo ngày" },
-  approved: { id: "misc.insights.overview.approved", defaultMessage: "Đã duyệt", description: "Ô: số phiếu đã duyệt" },
-  rejected: { id: "misc.insights.overview.rejected", defaultMessage: "Đã từ chối", description: "Ô: số phiếu đã từ chối" },
-  cancelled: { id: "misc.insights.overview.cancelled", defaultMessage: "Đã huỷ", description: "Ô: số phiếu đã huỷ" },
-  avgDecide: { id: "misc.insights.overview.avg-decide", defaultMessage: "Thời gian duyệt trung bình", description: "Ô: thời gian trung bình từ lúc có phiếu tới lúc được duyệt hoặc từ chối" },
-  durHm: { id: "misc.insights.overview.dur-hm", defaultMessage: "{h} giờ {m} phút", description: "Thời lượng giờ + phút; {h} = giờ, {m} = phút" },
-  durH: { id: "misc.insights.overview.dur-h", defaultMessage: "{h} giờ", description: "Thời lượng tròn giờ; {h} = giờ" },
-  durM: { id: "misc.insights.overview.dur-m", defaultMessage: "{m} phút", description: "Thời lượng dưới một giờ; {m} = phút" },
-  durLess: { id: "misc.insights.overview.dur-less", defaultMessage: "dưới 1 phút", description: "Thời lượng dưới một phút" },
-  linkAria: { id: "misc.insights.overview.link-aria", defaultMessage: "{label}: {value}. Mở danh sách.", description: "aria-label của một ô số bấm được; {label} = tên ô, {value} = giá trị" },
-  topWorkflows: { id: "misc.insights.overview.top-workflows", defaultMessage: "Quy trình lỗi nhiều nhất", description: "Gợi ý: các quy trình có nhiều ca làm lỗi nhất" },
-  topReasons: { id: "misc.insights.overview.top-reasons", defaultMessage: "Lỗi hay gặp nhất", description: "Gợi ý: các nguyên nhân lỗi hay gặp nhất ở tab Cần xử lý" },
-  topWorkflowAria: { id: "misc.insights.overview.top-workflow-aria", defaultMessage: "{name}: {n} ca làm lỗi. Mở danh sách.", description: "aria-label một dòng quy trình lỗi nhiều; {name} = tên quy trình, {n} = số ca lỗi" },
-  topReasonAria: { id: "misc.insights.overview.top-reason-aria", defaultMessage: "{reason}: {n} dòng. Mở danh sách.", description: "aria-label một dòng nguyên nhân lỗi; {reason} = nguyên nhân, {n} = số dòng" },
-  failedCount: { id: "misc.insights.overview.failed-count", defaultMessage: "{n} ca lỗi", description: "Cuối dòng quy trình lỗi nhiều; {n} = số ca làm lỗi" },
-  reasonCount: { id: "misc.insights.overview.reason-count", defaultMessage: "{n} dòng", description: "Cuối dòng nguyên nhân lỗi hay gặp; {n} = số dòng" },
-  noHints: { id: "misc.insights.overview.no-hints", defaultMessage: "Chưa có lỗi nào để gợi ý.", description: "Trống: không có quy trình lỗi / nguyên nhân lỗi nào trong khoảng này" },
+  heading: { id: "misc.insights.tickets.heading", defaultMessage: "Tổng quan ticket", description: "Tiêu đề ẩn (sr-only) của tab Tổng quan" },
+  loading: { id: "misc.insights.tickets.loading", defaultMessage: "Đang tải tổng quan…", description: "Spinner khi tải tab Tổng quan" },
+  notConfigured: { id: "misc.insights.tickets.not-configured", defaultMessage: "Chưa cấu hình", description: "Một khối của tab Tổng quan khi phòng ban chưa khai vai cho khối đó" },
+  notConfiguredHint: { id: "misc.insights.tickets.not-configured-hint", defaultMessage: "Phòng này chưa khai cách tính cho khối này.", description: "Giải thích dưới 'Chưa cấu hình'" },
+  emptyPeriod: { id: "misc.insights.tickets.empty-period", defaultMessage: "Chưa có ticket nào trong kỳ này.", description: "Một khối của tab Tổng quan khi kỳ không có dữ liệu" },
+  openAria: { id: "misc.insights.tickets.open-aria", defaultMessage: "{text}. Mở danh sách nguồn.", description: "aria-label của một con số bấm được; {text} = mô tả đủ nghĩa của số" },
+  range: { id: "misc.insights.tickets.range", defaultMessage: "{from} – {to}", description: "Khoảng ngày của một kỳ; {from}/{to} = ngày đầu/cuối" },
+  todayRange: { id: "misc.insights.tickets.today-range", defaultMessage: "Hôm nay {date} (ngày chưa hết)", description: "Kỳ 'Hôm nay'; {date} = ngày hôm nay" },
+  current: { id: "misc.insights.tickets.period-current", defaultMessage: "Kỳ này", description: "Nhãn kỳ đang xem" },
+  previous: { id: "misc.insights.tickets.period-previous", defaultMessage: "Kỳ trước", description: "Nhãn kỳ liền trước, dài bằng kỳ đang xem" },
+  // Nhóm trạng thái (§Design 2) — nhóm 6 và 7 chung một đoạn xám trên thanh, tách riêng ở tooltip và ngăn.
+  sAutoDone: { id: "misc.insights.tickets.status.auto-done", defaultMessage: "Trọn luồng", description: "Nhóm: quy trình kết luận thành công, chưa từng lỗi" },
+  sRerunDone: { id: "misc.insights.tickets.status.rerun-done", defaultMessage: "Chạy lại thành công", description: "Nhóm: lỗi rồi chạy lại thành công" },
+  sManualDone: { id: "misc.insights.tickets.status.manual-done", defaultMessage: "Xử lý tay", description: "Nhóm: lỗi rồi được người xử lý tay" },
+  sSystemError: { id: "misc.insights.tickets.status.system-error", defaultMessage: "Lỗi hệ thống", description: "Nhóm: đang có lỗi do hệ thống hoặc công cụ" },
+  sNeedsReview: { id: "misc.insights.tickets.status.needs-review", defaultMessage: "AI chưa chắc", description: "Nhóm: quy trình dừng vì AI chưa chắc kết quả" },
+  sRunning: { id: "misc.insights.tickets.status.running", defaultMessage: "Đang chạy / chờ người", description: "Nhóm: còn lượt chạy chưa kết thúc hoặc đang chờ người" },
+  sUnconcluded: { id: "misc.insights.tickets.status.unconcluded", defaultMessage: "Chưa có kết luận", description: "Nhóm: không còn lượt chạy nhưng quy trình chưa kết luận" },
+  sProcessing: { id: "misc.insights.tickets.status.processing", defaultMessage: "Đang xử lý", description: "Đoạn xám của thanh trạng thái: gộp 'đang chạy / chờ người' và 'chưa có kết luận'" },
+  // Trạng thái của dòng nhắc / phiếu trong ngăn nguồn.
+  stSucceeded: { id: "misc.insights.tickets.state.succeeded", defaultMessage: "Đã ghi nhắc", description: "Dòng nhắc: ghi nhắc thành công" },
+  stFailed: { id: "misc.insights.tickets.state.failed", defaultMessage: "Ghi nhắc lỗi", description: "Dòng nhắc: lần ghi nhắc bị lỗi" },
+  stApproved: { id: "misc.insights.tickets.state.approved", defaultMessage: "Đã duyệt", description: "Dòng phiếu: đã duyệt" },
+  stRejected: { id: "misc.insights.tickets.state.rejected", defaultMessage: "Đã từ chối", description: "Dòng phiếu: đã từ chối" },
 });
+
+const STATUS_LABELS: Record<StatusGroupId, MessageDescriptor> = {
+  auto_done: MSG.sAutoDone,
+  rerun_done: MSG.sRerunDone,
+  manual_done: MSG.sManualDone,
+  system_error: MSG.sSystemError,
+  needs_review: MSG.sNeedsReview,
+  running: MSG.sRunning,
+  unconcluded: MSG.sUnconcluded,
+};
+
+const STATE_LABELS: Record<string, MessageDescriptor> = {
+  ...STATUS_LABELS,
+  succeeded: MSG.stSucceeded,
+  failed: MSG.stFailed,
+  approved: MSG.stApproved,
+  rejected: MSG.stRejected,
+};
+
+export function statusLabel(id: StatusGroupId): string {
+  return t(STATUS_LABELS[id]);
+}
+
+/** Nhãn của `state` một dòng nguồn; mã lạ ⇒ in nguyên mã, rỗng ⇒ "—". */
+export function stateLabel(state: string | null | undefined): string {
+  if (!state) return "—";
+  const msg = STATE_LABELS[state];
+  return msg ? t(msg) : state;
+}
+
+/** Khoảng ngày của một kỳ theo ngôn ngữ đang chọn; kỳ "Hôm nay" ghi rõ là ngày chưa hết (R-2). */
+export function rangeLabel(range: DateRange, today = false): string {
+  if (today) return t(MSG.todayRange, { date: fmtDate(range.to) });
+  if (range.from === range.to) return fmtDate(range.from);
+  return t(MSG.range, { from: fmtDate(range.from), to: fmtDate(range.to) });
+}
+
+export const openAria = (text: string): string => t(MSG.openAria, { text });

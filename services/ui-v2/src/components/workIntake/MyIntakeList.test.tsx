@@ -18,7 +18,7 @@ const { MyIntakeList, mineRowPath } = await import("@/components/workIntake/MyIn
 
 function row(over: Partial<WorkIntakeSummary>): WorkIntakeSummary {
   return {
-    intake_id: "wi-1", code: "OS-0001", tenant_id: "t1", tenant_name: null, submitter_sub: "sub1", workplace_mode: "office",
+    intake_id: "wi-1", code: "OS-0001", tenant_id: "t1", tenant_name: null, submitter_sub: "sub1", workplace_mode: "office", workplace_chain: "t1", workplace_chain_name: null,
     title: "Đối soát", status: "submitted", lane: null, assignee_sub: null, duplicate_level: null, duplicate_status: null,
     hours_per_month: null, submitted_at: null, created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z", ...over,
   };

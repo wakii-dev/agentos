@@ -6,6 +6,8 @@
    "tenant_id": "t1",
    "submitter_sub": "u1",
    "workplace_mode": "office",
+   "workplace_chain": "t1",
+   "workplace_chain_name": "FPTShop",
    "title": "Đối soát tiền mặt: Báo cáo quỹ trên Report với Bravo (TK 111)",
    "status": "asking",
    "lane": null,
@@ -438,6 +440,11 @@
    "office",
    "fptshop",
    "longchau"
+  ],
+  "workplace_options": [
+   { "mode": "office", "chain": "t1", "chain_name": "FPTShop" },
+   { "mode": "fptshop", "chain": "t1", "chain_name": "FPTShop" },
+   { "mode": "longchau", "chain": "t1", "chain_name": "FPTShop" }
   ],
   "where_vocab": [
    "internal_system",

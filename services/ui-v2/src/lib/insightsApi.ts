@@ -204,44 +204,6 @@ export interface CreateObjectiveBody {
   bottleneck_ref?: { ref: string; kind?: string };
 }
 
-// ── Tổng quan (routes_insights_overview.py) ──────────────────────────────────
-/** Hình `GET /insights/overview?days=N` — chỉ SỐ + tên/mã, mọi số theo đúng quyền xem của người gọi. */
-export interface OverviewDaily {
-  day: string;
-  succeeded: number;
-  failed: number;
-}
-export interface InsightsOverview {
-  window_days: number;
-  /** Ngày đầu cửa sổ (yyyy-mm-dd, giờ tenant) — `?from=` của các tab phiếu đã quyết để số = danh sách. */
-  window_start: string;
-  attention: {
-    approvals_pending: number;
-    approvals_pending_over_24h: number;
-    needs_review: number;
-    system_errors: number;
-    /** `null` = người xem không có quyền mở "Việc chờ tôi" ⇒ ẩn ô. */
-    my_tasks: number | null;
-  };
-  runs: {
-    succeeded: number;
-    failed: number;
-    waiting: number;
-    success_rate: number | null;
-    daily: OverviewDaily[];
-  };
-  approvals: {
-    approved: number;
-    rejected: number;
-    cancelled: number;
-    avg_decide_seconds: number | null;
-  };
-  top_failing_workflows: { workflow_id: string; name: string | null; failed: number }[];
-  top_failure_reasons: { code: string; count: number }[];
-}
-/** Khoảng thời gian dùng chung cho cả 3 tab (backend chỉ nhận preset ở `/diagnosis/refresh`). */
-export const WINDOW_DAYS = [7, 30, 90] as const;
-
 /** Chỉ số vẽ được đường xu hướng — **đúng tập** `_TREND_METRICS` của backend
  * (`services/runtime/metrics/value_service.py:456`); gửi key ngoài tập ⇒ 400 BAD_PARAM. */
 export const TREND_METRICS = [
@@ -378,7 +340,7 @@ export function insightsErrorMessage(error: unknown, permission: string): string
   return t(MSG.loadError);
 }
 
-/** ISO của mốc "N ngày trước" (cửa sổ trượt, khớp preset `WINDOW_DAYS`). */
+/** ISO của mốc "N ngày trước" (cửa sổ trượt 7/30/90 ngày của tab Giá trị). */
 export function isoDaysAgo(days: number): string {
   return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
 }
@@ -405,11 +367,6 @@ export const insightsApi = {
   },
   putAssumptions(body: AssumptionsBody): Promise<Record<string, unknown>> {
     return call(`/metrics/value/assumptions`, { method: "PUT", body });
-  },
-
-  // Tổng quan: các con số của người đang mở (không chia theo ai khác)
-  overview(days: number): Promise<InsightsOverview> {
-    return call(`/insights/overview${qs({ days })}`);
   },
 
   // Điểm nghẽn

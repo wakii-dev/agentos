@@ -1881,12 +1881,14 @@ class AskBackQuestion(BaseModel):
 
 class WorkIntakeWorkplaceMode(StrEnum):
     """
-    Văn phòng / FPT Shop / Long Châu (chosen by the submitter).
+    Văn phòng / Shop / Nhà thuốc / Tiêm chủng / Lab (chosen by the submitter, among the options of the submitter's tenant: `WorkIntakeSettings.workplace_options`).
     """
 
     office = 'office'
     fptshop = 'fptshop'
     longchau = 'longchau'
+    vaccine = 'vaccine'
+    lab = 'lab'
 
 
 class WorkIntakeStatus(StrEnum):
@@ -1955,6 +1957,14 @@ class WorkIntake(BaseModel):
     """
     submitter_sub: str
     workplace_mode: WorkIntakeWorkplaceMode
+    workplace_chain: str
+    """
+    Tenant slug of the chain the work is for (NULL in the table = the ticket's own tenant_id, so never null here).
+    """
+    workplace_chain_name: str | None
+    """
+    `tenants.display_name` of `workplace_chain`.
+    """
     title: Annotated[str, Field(max_length=200, min_length=1)]
     status: WorkIntakeStatus
     lane: WorkIntakeLane | None
@@ -1992,6 +2002,14 @@ class WorkIntakeSummary(BaseModel):
     tenant_name: str | None
     submitter_sub: str
     workplace_mode: WorkIntakeWorkplaceMode
+    workplace_chain: str
+    """
+    Tenant slug of the chain the work is for (NULL in the table = the ticket's own tenant_id, so never null here).
+    """
+    workplace_chain_name: str | None
+    """
+    `tenants.display_name` of `workplace_chain`.
+    """
     title: Annotated[str, Field(max_length=200, min_length=1)]
     status: WorkIntakeStatus
     lane: WorkIntakeLane | None
@@ -2294,6 +2312,21 @@ class Limits1(BaseModel):
     """
 
 
+class WorkplaceOption(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    mode: WorkIntakeWorkplaceMode
+    chain: str
+    """
+    Tenant slug of the chain.
+    """
+    chain_name: str | None
+    """
+    `tenants.display_name` of the chain.
+    """
+
+
 class Duplicate(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -2365,6 +2398,10 @@ class WorkIntakeCreate(BaseModel):
     )
     title: Annotated[str, Field(max_length=200, min_length=1)]
     workplace_mode: WorkIntakeWorkplaceMode
+    workplace_chain: str | None = None
+    """
+    Omitted/null = the only chain of that mode in the caller's tenant; required (422 otherwise) where the tenant offers the mode for several chains (the frt hub).
+    """
 
 
 class WorkIntakeRevision(BaseModel):
@@ -10762,6 +10799,13 @@ class WorkIntakeSettings(BaseModel):
     Extensions and MIME types, usable as an `<input accept>` list.
     """
     workplace_modes: list[WorkIntakeWorkplaceMode]
+    """
+    Distinct modes of `workplace_options`, same order (kept for compatibility).
+    """
+    workplace_options: list[WorkplaceOption]
+    """
+    The workplaces of the caller's tenant, in chip order; identity is the pair (mode, chain). Owner `work_intake.TENANT_WORKPLACE_OPTIONS`.
+    """
     where_vocab: list[WorkIntakeStepWhere]
     """
     The 11 place values of a story step, in form order (owner `work_intake/story_schema.py`); `other` is the fixed value of "Khác".
@@ -11740,6 +11784,10 @@ class WorkIntakeStoryPut(BaseModel):
     story: WorkIntakeStory
     title: Annotated[str | None, Field(max_length=200, min_length=1)] = None
     workplace_mode: WorkIntakeWorkplaceMode | None = None
+    workplace_chain: str | None = None
+    """
+    With `workplace_mode`; a change of mode OR chain is a workplace change.
+    """
     expected_revision: Annotated[int, Field(ge=1)]
 
 

@@ -67,5 +67,22 @@
     "runs.manage": ["ams.lead"],
     "audit.read": ["ams.auditor"],
     "runs.audit_export": ["ams.auditor"]
+  },
+  "insights": {
+    "intake": {
+      "workflow": "wf_ams_w1_01",
+      "ticket_step": "s01a_jira_get_issue",
+      "title_field": "summary",
+      "type_path": ["s07a_project_key", "rows_derived"],
+      "type_field": "use_case"
+    },
+    "conclude": {"workflow": "wf_ams_w1_04"},
+    "reminder": {
+      "workflow": "wf_ams_w1_03",
+      "items_path": ["s03_stale", "stale"],
+      "key_field": "key",
+      "title_field": "summary",
+      "write_step": "s05_jira_add_comment"
+    }
   }
 }

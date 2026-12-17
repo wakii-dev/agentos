@@ -1,125 +1,98 @@
 /**
- * Tab "Tổng quan" của màn "Giá trị & điểm nghẽn" (spec portal-topbar-dashboard-overview R-3, R-4, R-6).
+ * Tab "Tổng quan" theo ticket của màn "Giá trị & điểm nghẽn" (spec insights-ticket-dashboard R-1…R-12).
  *
- * MỘT lần gọi `GET /insights/overview?days=N`: mọi số đã đi qua đúng luật xem của danh sách mà ô đó mở
- * ra, nên số trên ô = số dòng người đọc thấy khi bấm vào. FE không tính lại số nào — chỉ định dạng và
- * dựng liên kết (`lib/overviewLinks.ts`). `my_tasks === null` = người xem không có quyền mở "Việc chờ
- * tôi" ⇒ ô ẩn (không hiện 0).
+ * MỘT lần gọi `GET /insights/tickets/summary` cho 4 khối: Trạng thái ticket; Ticket theo dự án và loại yêu cầu;
+ * Nhắc ticket im lặng; Phiếu được tự duyệt. Mỗi số là một nút: rê / focus hiện tooltip, bấm mở ngăn nguồn với
+ * đúng danh sách tạo ra số đó (`items` cùng hàm backend với `summary`). FE không tính lại số nào. Phòng, kỳ và ngăn
+ * đang mở nằm trên URL (`overviewUrl.ts`). Khối `null` = phòng chưa khai vai đó ⇒ "Chưa cấu hình" trong thẻ.
  */
 import { useQuery } from "@tanstack/react-query";
-import { ErrorNote, Spinner } from "@/components/ui";
-import { Sparkline } from "@/components/insights/Sparkline";
-import { Group, RankList, StatCell } from "@/components/insights/OverviewCells";
-import { MSG } from "@/components/insights/OverviewPanel.messages";
-import { pct } from "@/components/insights/format";
-import { failedReasonLabel } from "@/components/approvals/FailedRunsPanel.messages";
-import { insightsApi, insightsErrorMessage, type InsightsOverview } from "@/lib/insightsApi";
-import { fmtNumber } from "@/lib/format";
-import { t } from "@/lib/i18n";
-import { fmtDecideTime, overviewLinks as link } from "@/lib/overviewLinks";
-import { workflowDisplayName } from "@/lib/workflowName";
+import { EmptyState, ErrorNote, Spinner } from "@/components/ui";
+import { fmtDateTime } from "@/lib/format";
+import { defineMessages, t } from "@/lib/i18n";
+import { formatApiError } from "@/lib/teachErrors";
+import { AutoApprovalCard } from "@/components/insights/AutoApprovalCard";
+import { DepartmentPicker, useDepartment } from "@/components/insights/DepartmentPicker";
+import { ExportButton } from "@/components/insights/ExportButton";
+import { MSG as SHARED, rangeLabel } from "@/components/insights/OverviewPanel.messages";
+import { ProjectsAndTypes } from "@/components/insights/ProjectsAndTypes";
+import { ReminderChart } from "@/components/insights/ReminderChart";
+import { SourceDrawer } from "@/components/insights/SourceDrawer";
+import { TicketStatusBar } from "@/components/insights/TicketStatusBar";
+import { useOverviewUrl } from "@/components/insights/overviewUrl";
+import { insightsTicketsApi, type TicketScope, type TicketWindow } from "@/lib/insightsTicketsApi";
 
-export const OVERVIEW_KEY = ["insights", "overview"] as const;
+const MSG = defineMessages({
+  loadingDepartments: { id: "misc.insights.tickets.department.loading", defaultMessage: "Đang tải danh sách phòng…", description: "Spinner khi tải phòng ban" },
+  noDepartment: { id: "misc.insights.tickets.department.none", defaultMessage: "Bạn chưa xem được dashboard của phòng nào", description: "Người xem không lead phòng nào có dashboard" },
+  noDepartmentHint: { id: "misc.insights.tickets.department.none-hint", defaultMessage: "Tab này dành cho trưởng phòng và quản trị nền tảng.", description: "Giải thích khi không có phòng nào" },
+  unknownDepartment: { id: "misc.insights.tickets.department.unknown", defaultMessage: "Bạn không xem được dashboard của phòng {id}.", description: "Mã phòng trên URL không thuộc các phòng người xem được xem" },
+  notConfigured: { id: "misc.insights.tickets.department.not-configured", defaultMessage: "Phòng này chưa có dashboard", description: "Phòng ban chưa khai khối insights" },
+  notConfiguredHint: { id: "misc.insights.tickets.department.not-configured-hint", defaultMessage: "Gói phòng ban chưa khai cách tính số cho tab Tổng quan.", description: "Giải thích phòng chưa có dashboard" },
+  periodLine: { id: "misc.insights.tickets.period-line", defaultMessage: "Kỳ này: {current} · so với kỳ trước: {previous} · số lúc {asOf}", description: "Dòng mô tả kỳ của tab Tổng quan" },
+  loadError: { id: "misc.insights.tickets.load-error", defaultMessage: "Không tải được tổng quan — vui lòng thử lại.", description: "Lỗi tải summary" },
+});
 
-const ERR = "text-status-err";
-const WARN = "text-status-warn";
-const OK = "text-status-ok";
+/** Phòng đang xem + phạm vi gọi API; `scope === null` khi chưa có phòng hợp lệ. */
+function useScope(win: TicketWindow) {
+  const url = useOverviewUrl();
+  const dep = useDepartment(url.department);
+  const scope: TicketScope | null = dep.selected ? { department: dep.selected.id, window: win } : null;
+  return { url, dep, scope };
+}
 
-/** Tô màu cảnh báo chỉ khi có việc chờ (0 thì để màu thường — không báo động giả). */
-const alertTone = (n: number, tone: string): string | undefined => (n > 0 ? tone : undefined);
-
-function AttentionGroup({ data }: { data: InsightsOverview }) {
-  const a = data.attention;
+/** Phần cạnh bộ chọn kỳ: ô chọn phòng + "Xuất Excel" toàn màn (R-7, R-12). */
+export function OverviewToolbar({ win }: { win: TicketWindow }) {
+  const { url, dep, scope } = useScope(win);
   return (
-    <Group title={t(MSG.groupAttention)}>
-      <StatCell
-        to={link.pending()} label={t(MSG.pending)} value={fmtNumber(a.approvals_pending)}
-        tone={alertTone(a.approvals_pending, WARN)}
-        extra={{ to: link.pendingOldest(), text: t(MSG.pendingOver24h, { n: fmtNumber(a.approvals_pending_over_24h) }) }}
-      />
-      <StatCell
-        to={link.failed("needs_review")} label={t(MSG.needsReview)} value={fmtNumber(a.needs_review)}
-        tone={alertTone(a.needs_review, WARN)}
-      />
-      <StatCell
-        to={link.failed("system")} label={t(MSG.systemErrors)} value={fmtNumber(a.system_errors)}
-        tone={alertTone(a.system_errors, ERR)}
-      />
-      {a.my_tasks !== null && (
-        <StatCell to={link.tasks()} label={t(MSG.myTasks)} value={fmtNumber(a.my_tasks)} tone={alertTone(a.my_tasks, WARN)} />
-      )}
-    </Group>
+    <>
+      <DepartmentPicker canPick={dep.canPick} items={dep.items} value={dep.selected?.id ?? null} onChange={url.setDepartment} />
+      {scope && dep.selected?.configured && <ExportButton scope={scope} testId="overview-export" />}
+    </>
   );
 }
 
-function RunsGroup({ data }: { data: InsightsOverview }) {
-  const { runs, window_days: days } = data;
-  const trend = runs.daily.map((d) => {
-    const finished = d.succeeded + d.failed;
-    return { label: d.day, value: finished > 0 ? d.succeeded / finished : null };
+function Dashboard({ scope }: { scope: TicketScope }) {
+  const { drawer, openDrawer, closeDrawer } = useOverviewUrl();
+  const summary = useQuery({
+    queryKey: ["insights", "tickets", "summary", scope.department ?? "", scope.window],
+    queryFn: () => insightsTicketsApi.summary(scope),
   });
-  return (
-    <Group title={t(MSG.groupRuns, { d: days })}>
-      <StatCell to={link.runs("team", days, undefined, "succeeded")} label={t(MSG.succeeded)} value={fmtNumber(runs.succeeded)} tone={OK} />
-      <StatCell to={link.runs("errors", days)} label={t(MSG.failed)} value={fmtNumber(runs.failed)} tone={alertTone(runs.failed, ERR)} />
-      <StatCell to={link.runs("pending", days)} label={t(MSG.waiting)} value={fmtNumber(runs.waiting)} />
-      <StatCell to={link.runs("team", days)} label={t(MSG.successRate)} value={pct(runs.success_rate)}>
-        <Sparkline points={trend} label={t(MSG.trend)} format={pct} />
-      </StatCell>
-    </Group>
-  );
-}
-
-function ApprovalsGroup({ data }: { data: InsightsOverview }) {
-  const a = data.approvals;
-  return (
-    <Group title={t(MSG.groupApprovals, { d: data.window_days })}>
-      <StatCell to={link.approved(data.window_start)} label={t(MSG.approved)} value={fmtNumber(a.approved)} tone={OK} />
-      <StatCell to={link.rejected(data.window_start)} label={t(MSG.rejected)} value={fmtNumber(a.rejected)} />
-      <StatCell to={link.cancelled(data.window_start)} label={t(MSG.cancelled)} value={fmtNumber(a.cancelled)} />
-      <StatCell to={link.decided(data.window_start)} label={t(MSG.avgDecide)} value={fmtDecideTime(a.avg_decide_seconds)} />
-    </Group>
-  );
-}
-
-function HintsGroup({ data }: { data: InsightsOverview }) {
-  const { top_failing_workflows: workflows, top_failure_reasons: reasons, window_days: days } = data;
-  return (
-    <Group title={t(MSG.groupHints)}>
-      <RankList
-        title={t(MSG.topWorkflows)} rows={workflows} empty={t(MSG.noHints)}
-        to={(w) => link.runs("errors", days, w.workflow_id)}
-        name={(w) => {
-          const n = workflowDisplayName(w.name, w.workflow_id);
-          return <span data-i18n={n.isUserContent ? "user-content" : undefined}>{n.text}</span>;
-        }}
-        ariaOf={(w) => t(MSG.topWorkflowAria, { name: workflowDisplayName(w.name, w.workflow_id).text, n: fmtNumber(w.failed) })}
-        tail={(w) => t(MSG.failedCount, { n: fmtNumber(w.failed) })}
-      />
-      <RankList
-        title={t(MSG.topReasons)} rows={reasons} empty={t(MSG.noHints)}
-        to={() => link.failed()}
-        name={(r) => failedReasonLabel(r.code)}
-        ariaOf={(r) => t(MSG.topReasonAria, { reason: failedReasonLabel(r.code), n: fmtNumber(r.count) })}
-        tail={(r) => t(MSG.reasonCount, { n: fmtNumber(r.count) })}
-      />
-    </Group>
-  );
-}
-
-export function OverviewPanel({ days }: { days: number }) {
-  const overview = useQuery({ queryKey: [...OVERVIEW_KEY, days], queryFn: () => insightsApi.overview(days) });
-  if (overview.isLoading) return <Spinner label={t(MSG.loading)} />;
-  if (overview.isError || !overview.data) {
-    return <ErrorNote message={insightsErrorMessage(overview.error, "metrics.read")} onRetry={() => { void overview.refetch(); }} />;
+  if (summary.isLoading) return <Spinner label={t(SHARED.loading)} />;
+  if (summary.isError || !summary.data) {
+    return <ErrorNote message={formatApiError(summary.error, t(MSG.loadError))} onRetry={() => { void summary.refetch(); }} />;
   }
+  const s = summary.data;
+  const labels = { current: rangeLabel(s.period, s.window === "today"), previous: rangeLabel(s.previous) };
   return (
-    <div data-testid="overview-panel">
-      <h2 className="sr-only">{t(MSG.heading)}</h2>
-      <AttentionGroup data={overview.data} />
-      <RunsGroup data={overview.data} />
-      <ApprovalsGroup data={overview.data} />
-      <HintsGroup data={overview.data} />
+    <div data-testid="overview-panel" className="flex flex-col gap-4">
+      <h2 className="sr-only">{t(SHARED.heading)}</h2>
+      <p className="text-xs text-muted">
+        {t(MSG.periodLine, { current: labels.current, previous: labels.previous, asOf: fmtDateTime(s.as_of) })}
+      </p>
+      <TicketStatusBar block={s.status} onOpen={openDrawer} />
+      {/* Như mockup: dự án + loại yêu cầu bên trái, cột phải 20rem là nhắc quá hạn rồi tự duyệt; hẹp hơn `lg`
+          thì xếp một cột. */}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <ProjectsAndTypes projects={s.projects} types={s.request_types} labels={labels} onOpen={openDrawer} />
+        <div className="flex min-w-0 flex-col gap-4">
+          <ReminderChart block={s.reminders} today={s.period.to} onOpen={openDrawer} />
+          <AutoApprovalCard block={s.approvals} onOpen={openDrawer} />
+        </div>
+      </div>
+      {drawer && <SourceDrawer target={drawer} scope={scope} summary={s} onClose={closeDrawer} onChange={openDrawer} />}
     </div>
   );
+}
+
+export function OverviewPanel({ win }: { win: TicketWindow }) {
+  const { dep, scope } = useScope(win);
+  if (dep.query.isLoading) return <Spinner label={t(MSG.loadingDepartments)} />;
+  if (dep.query.isError) {
+    return <ErrorNote message={formatApiError(dep.query.error, t(MSG.loadError))} onRetry={() => { void dep.query.refetch(); }} />;
+  }
+  if (dep.unknown) return <ErrorNote message={t(MSG.unknownDepartment, { id: dep.unknown })} />;
+  if (!dep.selected || !scope) return <EmptyState title={t(MSG.noDepartment)} hint={t(MSG.noDepartmentHint)} />;
+  if (!dep.selected.configured) return <EmptyState title={t(MSG.notConfigured)} hint={t(MSG.notConfiguredHint)} />;
+  return <Dashboard scope={scope} />;
 }

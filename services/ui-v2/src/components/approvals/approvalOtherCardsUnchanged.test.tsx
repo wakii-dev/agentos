@@ -1,8 +1,9 @@
 /**
  * Phiếu duyệt KHÁC phiếu gửi thư phải hiển thị Y HỆT trước khi có khối "Thư sẽ gửi"
- * (spec `approval-mail-card` R-6). Ghi lại hiện trạng (chữ + `data-testid`) của hộp quyết định và
- * dòng danh sách cho nhiều hình dạng phiếu: bản ghi này được chụp trên mã CHƯA sửa rồi giữ nguyên —
- * đổi hiển thị của bất kỳ phiếu nào trong đây là test đỏ.
+ * (spec `approval-mail-card` R-6; `approval-mail-row-reject-note` R-7). Ghi lại hiện trạng (chữ + `data-testid`) của
+ * hộp quyết định và dòng danh sách cho nhiều hình dạng phiếu: bản ghi này được chụp trên mã CHƯA sửa rồi giữ
+ * nguyên — đổi hiển thị của bất kỳ phiếu nào trong đây là test đỏ. Ngoại lệ DUY NHẤT (R-4): phần ghi chú
+ * («Ghi chú * (bắt buộc khi Từ chối)…» + gợi ý) đã bỏ khỏi hộp quyết định; dòng danh sách không đổi một chữ.
  *
  * Gồm cả phiếu "giống mail" nhưng KHÔNG có `payload.mail_view` hợp lệ: chỉ khoá `mail_view` có
  * `to`/`subject` mới đổi hiển thị.
@@ -100,7 +101,7 @@ describe("Phiếu duyệt khác phiếu gửi thư — hiển thị không đổ
         "chiCoSummary": {
           "dialog": {
             "ids": [],
-            "text": "Duyệt đối soát sổ phụ tháng 11Chờ duyệtCa làm: run_1Tạo lúc <giờ>Ghi chú * (bắt buộc khi Từ chối)Không bắt buộc khi Đồng ý; bắt buộc (ít nhất 10 ký tự) khi Từ chối. Chỉ lưu ở nhật ký duyệt, không đăng lên Jira.Từ chốiĐồng ý duyệt",
+            "text": "Duyệt đối soát sổ phụ tháng 11Chờ duyệtCa làm: run_1Tạo lúc <giờ>Từ chốiĐồng ý duyệt",
           },
           "list": {
             "ids": [],
@@ -110,7 +111,7 @@ describe("Phiếu duyệt khác phiếu gửi thư — hiển thị không đổ
         "giongMailNhungKhongCoMailView": {
           "dialog": {
             "ids": [],
-            "text": "Duyệt gửi thư tayChờ duyệtCa làm: run_1Tạo lúc <giờ>Gửi thư tới a@x.vn: ChàoGhi chú * (bắt buộc khi Từ chối)Không bắt buộc khi Đồng ý; bắt buộc (ít nhất 10 ký tự) khi Từ chối. Chỉ lưu ở nhật ký duyệt, không đăng lên Jira.Từ chốiĐồng ý duyệt",
+            "text": "Duyệt gửi thư tayChờ duyệtCa làm: run_1Tạo lúc <giờ>Gửi thư tới a@x.vn: ChàoTừ chốiĐồng ý duyệt",
           },
           "list": {
             "ids": [],
@@ -120,7 +121,7 @@ describe("Phiếu duyệt khác phiếu gửi thư — hiển thị không đổ
         "mailViewSaiKieu": {
           "dialog": {
             "ids": [],
-            "text": "Phiếu lạ 2Chờ duyệtCa làm: run_1Tạo lúc <giờ>Tóm tắt lạ 2Ghi chú * (bắt buộc khi Từ chối)Không bắt buộc khi Đồng ý; bắt buộc (ít nhất 10 ký tự) khi Từ chối. Chỉ lưu ở nhật ký duyệt, không đăng lên Jira.Từ chốiĐồng ý duyệt",
+            "text": "Phiếu lạ 2Chờ duyệtCa làm: run_1Tạo lúc <giờ>Tóm tắt lạ 2Từ chốiĐồng ý duyệt",
           },
           "list": {
             "ids": [],
@@ -130,7 +131,7 @@ describe("Phiếu duyệt khác phiếu gửi thư — hiển thị không đổ
         "mailViewThieuToVaSubject": {
           "dialog": {
             "ids": [],
-            "text": "Phiếu lạChờ duyệtCa làm: run_1Tạo lúc <giờ>Tóm tắt lạGhi chú * (bắt buộc khi Từ chối)Không bắt buộc khi Đồng ý; bắt buộc (ít nhất 10 ký tự) khi Từ chối. Chỉ lưu ở nhật ký duyệt, không đăng lên Jira.Từ chốiĐồng ý duyệt",
+            "text": "Phiếu lạChờ duyệtCa làm: run_1Tạo lúc <giờ>Tóm tắt lạTừ chốiĐồng ý duyệt",
           },
           "list": {
             "ids": [],
@@ -142,7 +143,7 @@ describe("Phiếu duyệt khác phiếu gửi thư — hiển thị không đổ
             "ids": [
               "ticket-view",
             ],
-            "text": "[AUTO ASSIGN][TADS-1] Gắn trường monitorChờ duyệtCa làm: run_1Tạo lúc <giờ>Gắn Monitor cho ticket TADS-1Thông tin ticketTiêu đềVoucher hoàn điểm saiMức ưu tiênHighNgười tạoan.nvTrạng tháiOpenMã ticketTADS-1Ghi chú * (bắt buộc khi Từ chối)Không bắt buộc khi Đồng ý; bắt buộc (ít nhất 10 ký tự) khi Từ chối. Chỉ lưu ở nhật ký duyệt, không đăng lên Jira.Từ chốiĐồng ý duyệt",
+            "text": "[AUTO ASSIGN][TADS-1] Gắn trường monitorChờ duyệtCa làm: run_1Tạo lúc <giờ>Gắn Monitor cho ticket TADS-1Thông tin ticketTiêu đềVoucher hoàn điểm saiMức ưu tiênHighNgười tạoan.nvTrạng tháiOpenMã ticketTADS-1Từ chốiĐồng ý duyệt",
           },
           "list": {
             "ids": [],
@@ -152,7 +153,7 @@ describe("Phiếu duyệt khác phiếu gửi thư — hiển thị không đổ
         "suaTruocKhiDuyet": {
           "dialog": {
             "ids": [],
-            "text": "Phân quyền Jira cho 31184Chờ duyệtCa làm: run_1Tạo lúc <giờ>Người xin: DatNM11Sửa trước khi duyệtChỉ các ô quy trình cho phép sửa. Giá trị mới được kiểm lại trước khi chạy tiếp và ghi vết (ai, lúc nào, cũ → mới).Project JiraGiá trị: TADSGhi chú * (bắt buộc khi Từ chối)Không bắt buộc khi Đồng ý; bắt buộc (ít nhất 10 ký tự) khi Từ chối. Chỉ lưu ở nhật ký duyệt, không đăng lên Jira.Từ chốiĐồng ý duyệt",
+            "text": "Phân quyền Jira cho 31184Chờ duyệtCa làm: run_1Tạo lúc <giờ>Người xin: DatNM11Sửa trước khi duyệtChỉ các ô quy trình cho phép sửa. Giá trị mới được kiểm lại trước khi chạy tiếp và ghi vết (ai, lúc nào, cũ → mới).Project JiraGiá trị: TADSTừ chốiĐồng ý duyệt",
           },
           "list": {
             "ids": [],
@@ -162,7 +163,7 @@ describe("Phiếu duyệt khác phiếu gửi thư — hiển thị không đổ
         "titleVaSummary": {
           "dialog": {
             "ids": [],
-            "text": "Phân quyền Jira cho 31184Chờ duyệtCa làm: run_1Tạo lúc <giờ>Người xin: DatNM11 · Người được cấp: 31184Ghi chú * (bắt buộc khi Từ chối)Không bắt buộc khi Đồng ý; bắt buộc (ít nhất 10 ký tự) khi Từ chối. Chỉ lưu ở nhật ký duyệt, không đăng lên Jira.Từ chốiĐồng ý duyệt",
+            "text": "Phân quyền Jira cho 31184Chờ duyệtCa làm: run_1Tạo lúc <giờ>Người xin: DatNM11 · Người được cấp: 31184Từ chốiĐồng ý duyệt",
           },
           "list": {
             "ids": [],
@@ -176,7 +177,7 @@ describe("Phiếu duyệt khác phiếu gửi thư — hiển thị không đổ
               "planned-roles",
               "planned-technical",
             ],
-            "text": "Ghi comment lên ticketChờ duyệtCa làm: run_1Tạo lúc <giờ>Nếu duyệt, hệ thống sẽComment: Đã kiểmTADS-1Chi tiết kỹ thuậtjira.add_commentissue: TADS-1Người duyệt: bạn · Thực hiện bằng tài khoản dịch vụNếu từ chối: không thực hiện các việc này.Ghi chú * (bắt buộc khi Từ chối)Không bắt buộc khi Đồng ý; bắt buộc (ít nhất 10 ký tự) khi Từ chối. Chỉ lưu ở nhật ký duyệt, không đăng lên Jira.Từ chốiĐồng ý duyệt",
+            "text": "Ghi comment lên ticketChờ duyệtCa làm: run_1Tạo lúc <giờ>Nếu duyệt, hệ thống sẽComment: Đã kiểmTADS-1Chi tiết kỹ thuậtjira.add_commentissue: TADS-1Người duyệt: bạn · Thực hiện bằng tài khoản dịch vụNếu từ chối: không thực hiện các việc này.Từ chốiĐồng ý duyệt",
           },
           "list": {
             "ids": [],
