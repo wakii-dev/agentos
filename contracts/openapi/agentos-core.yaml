@@ -13021,8 +13021,8 @@ components:
           description: files = the file-map question (only bank.files); choice = every other question.
     WorkIntakeWorkplaceMode:
       type: string
-      description: 'Văn phòng / FPT Shop / Long Châu (chosen by the submitter).'
-      enum: [office, fptshop, longchau]
+      description: 'Văn phòng / FPT Shop / Nhà thuốc LC / Tiêm chủng LC / Lab (chosen by the submitter, among the modes of the submitter''s tenant: `WorkIntakeSettings.workplace_modes`).'
+      enum: [office, fptshop, longchau, vaccine, lab]
     WorkIntakeStatus:
       type: string
       description: 'Lifecycle; the one transition table is `work_intake.TRANSITIONS` (published in `WorkIntakeSettings.transitions`).'

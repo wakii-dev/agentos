@@ -15291,10 +15291,10 @@ export interface components {
             reason?: string;
         };
         /**
-         * @description Văn phòng / FPT Shop / Long Châu (chosen by the submitter).
+         * @description Văn phòng / FPT Shop / Nhà thuốc LC / Tiêm chủng LC / Lab (chosen by the submitter, among the modes of the submitter's tenant: `WorkIntakeSettings.workplace_modes`).
          * @enum {string}
          */
-        WorkIntakeWorkplaceMode: "office" | "fptshop" | "longchau";
+        WorkIntakeWorkplaceMode: "office" | "fptshop" | "longchau" | "vaccine" | "lab";
         /**
          * @description Where this worker's steps may run.
          * @enum {string}

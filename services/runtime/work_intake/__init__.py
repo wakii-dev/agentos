@@ -17,8 +17,23 @@ from __future__ import annotations
 
 from services.runtime.migrations import _status_vocab as _vocab
 
-#: ``work_intake.workplace_mode`` CHECK (office = khối văn phòng; FPTShop; Long Châu).
+#: ``work_intake.workplace_mode`` CHECK (office = khối văn phòng; FPTShop; Nhà thuốc LC;
+#: Tiêm chủng LC; Lab).
 WORKPLACE_MODES: tuple[str, ...] = _vocab.values("work_intake", "workplace_mode")
+#: Tenant (the JWT chain slug, ``auth.tenant_of``) → the workplace modes its people may
+#: pick, in chip order. A tenant not listed here (the ``frt`` hub, a new chain) sees every
+#: mode. Served by ``GET /work-intake/settings`` and enforced on create / mode change.
+TENANT_WORKPLACE_MODES: dict[str, tuple[str, ...]] = {
+    "fptshop": ("office", "fptshop"),
+    "long_chau": ("office", "longchau", "vaccine", "lab"),
+}
+if any(m not in WORKPLACE_MODES for modes in TENANT_WORKPLACE_MODES.values() for m in modes):
+    raise RuntimeError("TENANT_WORKPLACE_MODES names a mode outside the workplace_mode CHECK")
+
+
+def workplace_modes_for(tenant_id: str | None) -> tuple[str, ...]:
+    """The workplace modes a person of ``tenant_id`` may pick (every mode if unlisted)."""
+    return TENANT_WORKPLACE_MODES.get(tenant_id or "", WORKPLACE_MODES)
 #: ``work_intake.status`` CHECK.
 STATUSES: tuple[str, ...] = _vocab.values("work_intake", "status")
 #: ``work_intake.lane`` CHECK (NULL until approved / rejected).
@@ -201,8 +216,8 @@ def allowed_types() -> list[str]:
 __all__ = [
     "ALLOWED_TYPES", "AREA", "MAX_FILE_NAME", "ORPHAN_METRIC", "allowed_types",
     "ACTOR_KINDS", "APPROVE_LANES", "ATTACHMENT_ROLES", "ATTACHMENT_STATUSES",
-    "EVENT_KINDS", "LANES", "PRE_SUBMIT", "REOPENABLE", "STATUSES", "TRANSITIONS",
-    "WORKPLACE_MODES", "WorkIntakeConflict", "WorkIntakeDuplicateAckRequired",
+    "EVENT_KINDS", "LANES", "PRE_SUBMIT", "REOPENABLE", "STATUSES", "TENANT_WORKPLACE_MODES",
+    "TRANSITIONS", "WORKPLACE_MODES", "workplace_modes_for", "WorkIntakeConflict", "WorkIntakeDuplicateAckRequired",
     "WorkIntakeError", "WorkIntakeFileType", "WorkIntakeIncomplete", "WorkIntakeNotFound",
     "WorkIntakeRateLimited", "WorkIntakeRedactionFailed", "WorkIntakeStaleRevision",
     "WorkIntakeStorageUnavailable", "WorkIntakeTenantMismatch", "WorkIntakeTooLarge",

@@ -122,12 +122,18 @@ export const emailHowLabel = (): string => t(WD.emailHow);
 const MODE = defineMessages({
   officeLabel: { id: "work.intake.mode.office.label", defaultMessage: "Khối văn phòng", description: "Chip chế độ nơi làm (P:303)" },
   fptshopLabel: { id: "work.intake.mode.fptshop.label", defaultMessage: "Shop FPTShop", description: "Chip chế độ nơi làm (P:304)" },
-  longchauLabel: { id: "work.intake.mode.longchau.label", defaultMessage: "Nhà thuốc Long Châu", description: "Chip chế độ nơi làm (P:305)" },
+  longchauLabel: { id: "work.intake.mode.longchau.label", defaultMessage: "Nhà thuốc LC", description: "Chip chế độ nơi làm (P:305)" },
   officeUnit: { id: "work.intake.mode.office.unit", defaultMessage: "phòng ban", description: "Đơn vị của chế độ văn phòng (P:303)" },
   fptshopUnit: { id: "work.intake.mode.fptshop.unit", defaultMessage: "shop", description: "Đơn vị của chế độ FPTShop (P:304)" },
   longchauUnit: { id: "work.intake.mode.longchau.unit", defaultMessage: "nhà thuốc", description: "Đơn vị của chế độ Long Châu (P:305)" },
+  vaccineLabel: { id: "work.intake.mode.vaccine.label", defaultMessage: "Tiêm chủng LC", description: "Chip chế độ nơi làm (tenant Long Châu)" },
+  labLabel: { id: "work.intake.mode.lab.label", defaultMessage: "Lab", description: "Chip chế độ nơi làm (tenant Long Châu)" },
+  vaccineUnit: { id: "work.intake.mode.vaccine.unit", defaultMessage: "trung tâm tiêm chủng", description: "Đơn vị của chế độ Tiêm chủng LC" },
+  labUnit: { id: "work.intake.mode.lab.unit", defaultMessage: "phòng xét nghiệm", description: "Đơn vị của chế độ Lab" },
   fptshopSys: { id: "work.intake.mode.fptshop.sys", defaultMessage: "Máy bán hàng, hệ thống của shop", description: "Nhãn 'Hệ thống nội bộ' ở chế độ FPTShop (P:304)" },
   longchauSys: { id: "work.intake.mode.longchau.sys", defaultMessage: "Hệ thống của nhà thuốc", description: "Nhãn 'Hệ thống nội bộ' ở chế độ Long Châu (P:305)" },
+  vaccineSys: { id: "work.intake.mode.vaccine.sys", defaultMessage: "Hệ thống của trung tâm tiêm chủng", description: "Nhãn 'Hệ thống nội bộ' ở chế độ Tiêm chủng LC" },
+  labSys: { id: "work.intake.mode.lab.sys", defaultMessage: "Hệ thống của phòng xét nghiệm", description: "Nhãn 'Hệ thống nội bộ' ở chế độ Lab" },
   officeStory: { id: "work.intake.mode.office.story-hint", defaultMessage: "Kể lần lượt từng bước như đang chỉ việc cho người mới. Mỗi bước làm ở một nơi; trong bước, kể lần lượt từng thao tác 1.1, 1.2, 1.3: mở đâu, bấm gì, chọn gì, nhập gì. Kèm file hoặc ảnh chụp màn hình của một lần làm gần đây. Che thông tin cá nhân nếu có.", description: "Gợi ý dưới câu 'qua những bước nào' ở chế độ văn phòng (P:303)" },
   shopStory: { id: "work.intake.mode.shop.story-hint", defaultMessage: "Kể 2 đến 3 bước là đủ. Trong mỗi bước, ghi từng thao tác 1.1, 1.2 (mở đâu, bấm gì), kèm ảnh chụp màn hình hoặc ảnh tờ giấy đang ghi. Che thông tin khách hàng.", description: "Gợi ý dưới câu 'qua những bước nào' ở chế độ shop/nhà thuốc (P:301)" },
   officePic: { id: "work.intake.mode.office.pic", defaultMessage: "Người quyết định cuối cùng", description: "Nhãn ô người phụ trách ở chế độ văn phòng (P:303)" },
@@ -135,15 +141,18 @@ const MODE = defineMessages({
 });
 
 export const modeLabel = (m: WorkIntakeWorkplaceMode): string =>
-  t({ office: MODE.officeLabel, fptshop: MODE.fptshopLabel, longchau: MODE.longchauLabel }[m]);
+  t({ office: MODE.officeLabel, fptshop: MODE.fptshopLabel, longchau: MODE.longchauLabel, vaccine: MODE.vaccineLabel, lab: MODE.labLabel }[m]);
 export const modeUnit = (m: WorkIntakeWorkplaceMode): string =>
-  t({ office: MODE.officeUnit, fptshop: MODE.fptshopUnit, longchau: MODE.longchauUnit }[m]);
+  t({ office: MODE.officeUnit, fptshop: MODE.fptshopUnit, longchau: MODE.longchauUnit, vaccine: MODE.vaccineUnit, lab: MODE.labUnit }[m]);
+const MODE_SYS: Record<Exclude<WorkIntakeWorkplaceMode, "office">, MessageDescriptor> = {
+  fptshop: MODE.fptshopSys, longchau: MODE.longchauSys, vaccine: MODE.vaccineSys, lab: MODE.labSys,
+};
 export const modeStoryHint = (m: WorkIntakeWorkplaceMode): string => t(m === "office" ? MODE.officeStory : MODE.shopStory);
 export const modePicLabel = (m: WorkIntakeWorkplaceMode): string => t(m === "office" ? MODE.officePic : MODE.shopPic);
 
 /** Nhãn nơi làm trong select / bản đồ tệp: "Hệ thống nội bộ" đổi theo chế độ (`mode.sys`, P:406, P:389). */
 export function whereLabelForMode(where: string, m: WorkIntakeWorkplaceMode): string {
-  if (where === "internal_system" && m !== "office") return t(m === "fptshop" ? MODE.fptshopSys : MODE.longchauSys);
+  if (where === "internal_system" && m !== "office") return t(MODE_SYS[m]);
   return whereLabel(where);
 }
 

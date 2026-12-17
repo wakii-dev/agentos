@@ -1,7 +1,8 @@
 /**
  * Ví dụ mẫu theo chế độ (spec work-intake T-16; prototype `.exbox`, P:219 + `load` P:455). Ví dụ là dữ liệu
  * seed có version do BE trả (`GET /work-intake/examples`, AD-17), hiện nguyên văn (không qua `t()`). Bấm một
- * ví dụ ⇒ nạp tên việc + lời kể (reducer `LOAD_EXAMPLE`); chip của ví dụ đang nạp `aria-pressed`.
+ * ví dụ ⇒ nạp tên việc + lời kể (reducer `LOAD_EXAMPLE`); chip của ví dụ đang nạp `aria-pressed`. Chế độ không có
+ * ví dụ nào ⇒ không hiện khối.
  */
 import { useQuery } from "@tanstack/react-query";
 import { defineMessages, t } from "@/lib/i18n";
@@ -39,6 +40,8 @@ export function ExamplesBox({ mode, selected, onPick }: {
 }) {
   const q = useQuery({ queryKey: WORK_INTAKE_KEYS.examples(mode), queryFn: () => workIntakeApi.examples(mode), staleTime: 30 * 60 * 1000 });
   const examples = toExamples(q.data?.items ?? []);
+  // Chế độ chưa có ví dụ seed (Tiêm chủng, Lab) ⇒ ẩn cả khối, không hiện khung trống.
+  if (q.isSuccess && examples.length === 0) return null;
   return (
     <div className="wi-exbox" role="group" aria-labelledby="wi-exlab">
       <b id="wi-exlab">{t(MSG.title)}</b>

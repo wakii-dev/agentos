@@ -312,7 +312,7 @@ CREATE TABLE IF NOT EXISTS work_intake (
   code              TEXT NULL UNIQUE,              -- 'OS-' + seq, gán lúc submit
   tenant_id         TEXT NOT NULL,                 -- tenant người gửi (nguồn duy nhất)
   submitter_sub     TEXT NOT NULL,
-  workplace_mode    TEXT NOT NULL CHECK(vocab: office|fptshop|longchau),
+  workplace_mode    TEXT NOT NULL CHECK(vocab: office|fptshop|longchau|vaccine|lab),  -- chế độ theo tenant: fptshop ⇒ office|fptshop; long_chau ⇒ office|longchau|vaccine|lab; tenant khác ⇒ tất cả (work_intake.TENANT_WORKPLACE_MODES, UAT 16/12)
   title             TEXT NOT NULL,                 -- 1 dòng, ≤200
   status            TEXT NOT NULL DEFAULT 'draft' CHECK(vocab),
   lane              TEXT NULL CHECK(vocab: teach|factory|kb|not_fit),

@@ -33,7 +33,9 @@ def test_the_seed_comes_from_the_locked_prototype():
     assert (ROOT / SEED["generator"]).is_file()  # D13: regenerable from the repo
     assert len(EXAMPLES) == 10
     assert sorted(EXPECTED) == [e["index"] for e in SEED["examples"]]  # sidecar ↔ seed 1:1
-    assert {e["mode"] for e in EXAMPLES} == set(wi.WORKPLACE_MODES)
+    # the prototype has examples for its three modes; vaccine / lab (tenant long_chau) have none
+    assert {e["mode"] for e in EXAMPLES} == {"office", "fptshop", "longchau"}
+    assert {e["mode"] for e in EXAMPLES} <= set(wi.WORKPLACE_MODES)
 
 
 @pytest.mark.parametrize("example", EXAMPLES, ids=lambda e: f"ex{e['index']}")
@@ -113,6 +115,14 @@ def test_hours_need_both_count_and_minutes():
 
 
 # ── checklist (NEED_ALL, P:290) ──────────────────────────────────────────────
+
+def test_workplace_modes_follow_the_tenant():
+    assert wi.workplace_modes_for("fptshop") == ("office", "fptshop")
+    assert wi.workplace_modes_for("long_chau") == ("office", "longchau", "vaccine", "lab")
+    for other in ("frt", None, ""):  # hub / new chain: every mode
+        assert wi.workplace_modes_for(other) == wi.WORKPLACE_MODES
+    assert set(st.MODE_LABEL) == set(st.MODE_UNIT) == set(wi.WORKPLACE_MODES)
+
 
 def test_go_live_is_required_only_in_the_office_mode():
     for mode in wi.WORKPLACE_MODES:
