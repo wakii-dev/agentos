@@ -30,7 +30,8 @@
     "wf_ams_sr_23_2 1.10.0 #3321 R-18 (AMS 17/12, FADS-54120): ảnh kết quả — số tiền giảm làm tròn (không cắt lẻ); bỏ dòng «Đối tượng áp dụng» và «Loại trừ thuộc tính»; «Cơ cấu loại trừ» so mỗi mã với mọi mã đang xét (trên đơn + mã requester nêu); «Điều kiện đầu vào» nối các sản phẩm CTKM khai báo bằng «hoặc». Chỉ ảnh — kết luận và comment không đổi.",
     "wf_ams_sr_23_2 1.10.1 #3321 R-18 (chị QuyenLT26 17/12, màn Promotion): «Kênh áp dụng» — CTKM để trống danh sách kênh (Promotion ghi «Tất cả») ⇒ mọi kênh đều thoả, «đạt»; CTKM liệt kê kênh ⇒ «không đối chiếu» (snapshot đơn chưa có kênh). Chỉ ảnh.",
     "wf_ams_sr_23_2 1.11.0 #3321 R-18 (f) (chủ use case xác nhận 17/12: kênh đơn 2 = mRSA): «Kênh áp dụng» so kênh bán của đơn (orderChanel, aegis !555) với kênh CTKM liệt kê qua bảng ams_order_channel_map — có trong danh sách ⇒ đạt, không có ⇒ không đạt; đơn chưa có kênh hoặc kênh ngoài bảng ⇒ không đối chiếu. Chỉ ảnh.",
-    "wf_ams_sr_23_2 1.12.0 #3321 R-18 (g): «Điều kiện đầu vào» — CTKM không giới hạn shop ⇒ bỏ phần shop (không còn «shop mọi shop» / «shop đơn chưa có mã shop»); sản phẩm nhóm «Hoặc» (itemInputs[].itemInputReplaces, aegis getPromotionTargetsByCode.itemInputGroups — tool SR-23.2 đã đọc ở s02i; không nới getPromotionByCode vì tool VAC phải chứa đủ khóa của nó) nối bằng «hoặc»; điều kiện ngành hàng so với sectorCode của dòng hàng (Promotion CategoryCode = PIM cấp 1, promotion-portal-api PIMProfile.cs:24) — khớp ⇒ đạt, lệch ⇒ không đạt, đơn chưa có ngành hàng ⇒ không đối chiếu; thương hiệu chỉ đạt khi trùng mã, lệch ⇒ không đối chiếu (chưa xác nhận hai bên cùng bảng mã). Chỉ ảnh."
+    "wf_ams_sr_23_2 1.12.0 #3321 R-18 (g): «Điều kiện đầu vào» — CTKM không giới hạn shop ⇒ bỏ phần shop (không còn «shop mọi shop» / «shop đơn chưa có mã shop»); sản phẩm nhóm «Hoặc» (itemInputs[].itemInputReplaces, aegis getPromotionTargetsByCode.itemInputGroups — tool SR-23.2 đã đọc ở s02i; không nới getPromotionByCode vì tool VAC phải chứa đủ khóa của nó) nối bằng «hoặc»; điều kiện ngành hàng so với sectorCode của dòng hàng (Promotion CategoryCode = PIM cấp 1, promotion-portal-api PIMProfile.cs:24) — khớp ⇒ đạt, lệch ⇒ không đạt, đơn chưa có ngành hàng ⇒ không đối chiếu; thương hiệu chỉ đạt khi trùng mã, lệch ⇒ không đối chiếu (chưa xác nhận hai bên cùng bảng mã). Chỉ ảnh.",
+    "wf_ams_sr_23_2 1.12.1 #3321 R-18 (h) (chủ use case 17/12: màn đơn ghi «Kênh bán hàng: Mobile app RSA»): cột thực tế của «Kênh áp dụng» ghi đúng chữ màn RSA, không thêm gì («Mobile app RSA»; ams_order_channel_map.rsa_label = ict-rsa-web listOrderChannel); mã RSA không có nhãn ⇒ tên kênh Promotion («WebFSTUDIO»), không có cả hai ⇒ «kênh đơn mã 9 chưa có trong bảng ánh xạ kênh». Cách chấm không đổi. Chỉ ảnh."
   ],
   "workflow": {
     "data_classes": [
@@ -1673,7 +1674,7 @@
               },
               {
                 "as": "d_channel",
-                "expr": "[{'i': x['i'], 'code': x['code'], 'condition': 'Kênh áp dụng', 'required': join_text([map_value('Channel|' + ch, col['fc_name'], 'mã ' + ch) for ch in chs], ', ') or 'Tất cả', 'actual': 'mọi kênh đều thoả' if len(chs) == 0 else ('đơn chưa có dữ liệu kênh' if oc == '' else (('kênh đơn mã ' + oc + ' chưa có trong bảng ánh xạ kênh') if pc == '' else (map_value('Channel|' + pc, col['fc_name'], pc) + ' (kênh đơn mã ' + oc + ')'))), 'status': 'đạt' if len(chs) == 0 else ('không đối chiếu' if oc == '' or pc == '' else ('đạt' if pc in chs else 'không đạt'))} for x in col['promos'] if x['found'] == 1 for chs in [[cell_text(ch) for ch in (map_value('channels', x['p']) or []) if cell_text(ch) != '']] for oc in [cell_text(col['order_channel']) if not_null(col['order_channel']) else ''] for pc in [first_text([cell_text(map_value('promotion_channel', r)) for r in (col['channel_map'] or []) if oc != '' and cell_text(map_value('order_channel', r)) == oc])]]"
+                "expr": "[{'i': x['i'], 'code': x['code'], 'condition': 'Kênh áp dụng', 'required': join_text([map_value('Channel|' + ch, col['fc_name'], 'mã ' + ch) for ch in chs], ', ') or 'Tất cả', 'actual': 'mọi kênh đều thoả' if len(chs) == 0 else ('đơn chưa có dữ liệu kênh' if oc == '' else (lb if lb != '' else (('kênh đơn mã ' + oc + ' chưa có trong bảng ánh xạ kênh') if pc == '' else map_value('Channel|' + pc, col['fc_name'], pc)))), 'status': 'đạt' if len(chs) == 0 else ('không đối chiếu' if oc == '' or pc == '' else ('đạt' if pc in chs else 'không đạt'))} for x in col['promos'] if x['found'] == 1 for chs in [[cell_text(ch) for ch in (map_value('channels', x['p']) or []) if cell_text(ch) != '']] for oc in [cell_text(col['order_channel']) if not_null(col['order_channel']) else ''] for pc in [first_text([cell_text(map_value('promotion_channel', r)) for r in (col['channel_map'] or []) if oc != '' and cell_text(map_value('order_channel', r)) == oc])] for lb in [first_text([cell_text(map_value('rsa_label', r)) for r in (col['channel_map'] or []) if oc != '' and cell_text(map_value('order_channel', r)) == oc])]]"
               },
               {
                 "as": "d_target",
@@ -2568,7 +2569,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.12.0"
+    "version": "1.12.1"
   },
   "external_tables": [
     "ams_required_fields"
