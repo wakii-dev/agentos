@@ -43,7 +43,7 @@ function Field({ f, onEdit }: { f: SixRoField; onEdit: (value: string) => void }
     <div className="wi-rof-f">
       <label htmlFor={id}>
         {sixClearLabel(f.field_id)}
-        {f.required ? <> <span className="wi-req" style={{ color: "var(--color-paper-accent)" }}>*</span></> : null}
+        {f.required ? <> <span className="wi-req">*</span></> : null}
         <span className={`wi-tag${tag.variant ? ` wi-${tag.variant}` : ""}`}>{tag.label}</span>
       </label>
       <textarea id={id} rows={sixClearRows(f.value)} value={f.value} onChange={(e) => onEdit(e.target.value)} />
