@@ -48,6 +48,8 @@ def test_s00b_extracts_numeric_pomrp_id_from_ticket_text(text: str, expected: li
     step = _sr121_steps()["s00b_ticket_facts"]
     out = _run_derivations(step, {
         "attachments": [],
+        "comments": None,
+        "excluded_indexes": None,
         "description": text,
         "error": "",
         "monitor_email": "monitor@example.com",
@@ -71,6 +73,8 @@ def test_s02c_extracts_numeric_pomrp_id_from_file_or_ocr(text: str, expected: li
     steps = _sr121_steps()
     s00b = _run_derivations(steps["s00b_ticket_facts"], {
         "attachments": [],
+        "comments": None,
+        "excluded_indexes": None,
         "description": "",
         "error": "",
         "monitor_email": "monitor@example.com",
