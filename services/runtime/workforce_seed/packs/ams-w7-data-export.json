@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3344 (2026-12-17, spec ams-sr-20-1-software-key R-9, AD-11): pack 1.12.0 — wf_ams_sr_data_export_mail_result 3.5.0: mail đồng ý mà dòng chuỗi có agree_team_comment (SR-20.1) ⇒ r05_w102 chuyển W1-02 reply_only + reply_text = chữ đó ⇒ W1-02 chỉ ghi trường, W1-04 đăng comment; dòng trống (SR-06/07/08.1) không đổi.",
     "#3259 (2026-12-16, spec ams-export-rule-template-detect AD-5): ib_template đọc danh sách cột gõ tay ở mô tả VÀ bình luận của người yêu cầu (author_name = reporter) khi không có tệp — template_text trước bộ parse dùng chung với W1-01 s03r_required_values (W1 đọc ticket_raw). SR-06.1 5.1.0, SR-07.1 / 08.1 4.1.0; pack_version không đổi.",
     "#3205 (B 2026-12-15, spec ams-sr-data-export R-42..R-45, AD-62..AD-64): pack 1.11.0, ams_data_export_chains 1.5.0 — mail xin duyệt bố cục mới: mẫu viết **…** ⇒ in đậm (chỉ chữ của mẫu; giá trị ticket vẫn escape, ** trong giá trị giữ nguyên chữ), người yêu cầu / người confirm / AMS = họ tên - email - chức danh (email Inside getEmployeeTitle qua aegis!551; AMS thiếu ⇒ monitor_email; không dựng account@fpt.com), link ticket hiện URL đầy đủ, thụt đầu dòng giữ bằng &nbsp;; mẫu mặc định SR-06.1 / 07.1 / 08.1 theo bố cục B gửi, lời chào mặc định «Dear anh/chị,» — lời chào theo người nhận AMS sửa trên Portal SAU deploy (merge 3 chiều #3191: ô Portal pack không đổi được giữ; ô mail_body_template lần này pack đổi nên bản Portal cũ bị thay, mail_to / mail_cc pack không đổi nên giữ). SR-06.1 5.0.0, SR-07.1 / 08.1 4.0.0, mail_result 3.0.0 (vượt bản Portal trên dev 4.3.0 / 3.2.0 / 2.2.0, R-41).",
     "#3213 (2026-12-15, spec pack-table-owner-tenant): ams_title_policy_ict 1.0.1 owner_tenant fptshop, ams_title_policy_lc 1.0.1 owner_tenant long_chau — mỗi bảng chỉ sửa ở chuỗi chủ, chuỗi kia giữ bản chép (lưu Portal + pack sync chép sang). Không đổi dòng.",
@@ -128,7 +129,7 @@
     }
   ],
   "pack_id": "ams-w7-data-export",
-  "pack_version": "1.11.0",
+  "pack_version": "1.12.0",
   "requested_by": "khoipd",
   "schema": 2,
   "tables": [
@@ -13111,6 +13112,10 @@
                   "expr": "text_replace(cell_text(map_value('agree_team_comment', col['chain'], '')), '{issue_key}', cell_text(col['issue_key']))"
                 },
                 {
+                  "as": "agree_reply_only",
+                  "expr": "col['agree_team_comment'] != ''"
+                },
+                {
                   "as": "team_comment",
                   "expr": "col['agree_team_comment'] if col['agree_team_comment'] != '' else ('Dear {assignee}, xử lý tick này giúp em\\nEm đính kèm tiêu đề mail đã được anh ' + col['to_account'] + ' approve : ' + col['mail_subject'])"
                 },
@@ -13167,7 +13172,9 @@
                 "team_comment": "${r04_decide.rows_derived.0.team_comment}",
                 "use_case": "${r04_decide.rows_derived.0.use_case}",
                 "skip_narrative": true,
-                "proof_note": "${r04_decide.rows_derived.0.model_note}"
+                "proof_note": "${r04_decide.rows_derived.0.model_note}",
+                "reply_only": "${r04_decide.rows_derived.0.agree_reply_only}",
+                "reply_text": "${r04_decide.rows_derived.0.agree_team_comment}"
               },
               "item_key": "${correlation_id}:mail-result",
               "item_version": "${received_at?}",
@@ -13322,7 +13329,7 @@
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1",
       "status": "published",
       "triggers": [],
-      "version": "3.4.0"
+      "version": "3.5.0"
     }
   ]
 }

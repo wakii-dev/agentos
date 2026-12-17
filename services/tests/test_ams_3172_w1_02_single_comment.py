@@ -97,9 +97,9 @@ def test_w1_04_passes_the_real_sentence_through_its_leak_check():
 #: sha256 of json.dumps(step, sort_keys=True, ensure_ascii=False) on origin/ci 5fbeb4edc
 CI_STEP_SHA256 = {
     "s06b_jira_add_comment": "16e970cf63ebed9cb873167e284bd54b6ff4090b87ae8c0ba555e593eb05fdae",
-    "s08_reply_handoff": "013d1787e6d49918d93ecf47dcfe9ddbc756fe64a60b527d3bb55ca17b721558",
+    "s08_reply_handoff": "10708142d768e70406d017f411ceffdcff37d5d75229e297ad95ddfbc153d5a5",  # #3344: reply_body = s04e reply_body (assignee tag)
     "s06kb_jira_add_comment": "ba4866f5a0edf27c9f462543923d6258d10c90307f4e0b8ebf59558e81f0d281",
-    "s08k_reply_handoff": "0f18c333941ca24084300d18b0ca21ab6b15eebff9d3d4a51047e5e5d99dcb01"}
+    "s08k_reply_handoff": "89f7b4424b12bae20c754c6b6387a8739bff90c32801fc1b8a388c9d9edb2922"}  # #3344
 
 @pytest.mark.parametrize("sid", sorted(CI_STEP_SHA256))
 def test_other_lanes_are_unchanged(sid):

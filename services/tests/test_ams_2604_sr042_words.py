@@ -31,7 +31,7 @@ def test_the_reply_hand_off_of_w1_02_needs_only_reply_text():
     for sid in ("s08_reply_handoff", "s08k_reply_handoff"):
         hi = st[sid]["params"]["handoff_inputs"]
         assert hi["result"] == "${reply_result?}" and hi["cause"] == "${reply_cause?}"
-        assert hi["reply_body"] == "${reply_text?}"
+        assert hi["reply_body"] == "${s04e_comment_text.rows_derived.0.reply_body || reply_text?}"  # #3344: assignee tag filled
 
 
 @pytest.mark.parametrize("body", ["ok", "Oke", "okie nha", "okay", "dong y", "xac nhan",

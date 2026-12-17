@@ -83,7 +83,7 @@ def test_the_fragment_is_included_and_is_what_the_pack_ships():
     assert WF in overlay["include_workflows"] and WF not in (overlay.get("workflows") or {})
     shipped, frag = _wf(), _fragment()["workflow"]
     assert shipped == frag  # the finish adds nothing: W1-01's hand-over keys are declared by the fragment itself
-    assert (shipped["version"], shipped["status"]) == ("1.2.0", "published")  # 1.2.0: #3045 mail to KhoiPD
+    assert (shipped["version"], shipped["status"]) == ("1.3.0", "published")  # 1.2.0: #3045 mail to KhoiPD; 1.3.0: #3344 not_on_rsa via W1-04
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_20_1.jsonl"
     pack = _pack()
     assert pack["deployment"]["workflow_tenants"][WF] == ["fptshop"] and f"workflow:{WF}" in pack["intent_labels"]
@@ -321,7 +321,9 @@ def test_problems_of_three_kinds_are_one_sentence():
 
 def test_not_on_rsa_is_a_card_without_pl_and_a_pos_note():
     out = _s02d("not_on_rsa")
-    assert (out["pl"], out["reply_only"], out["reply_text"], out["team_comment"]) == ("", False, "", "")
+    assert (out["pl"], out["reply_only"], out["team_comment"]) == ("", True, "")  # #3344 R-9: W1-04 posts it
+    assert out["reply_text"] == (f"Dear anh/chị [~nvmau20], em chưa tìm thấy đơn hàng {ORDER} trên hệ thống bán hàng ICT, "
+                                 "nhờ anh chị kiểm tra lại mã đơn giúp em.")
     assert "POS ICT" in out["ticket_note"] and ORDER in out["ticket_note"]
     assert "ICT1" in out["proof_note"]  # AMS attaches ICT1 by hand once the order is found on POS (AD-6)
 

@@ -289,7 +289,7 @@ def test_every_ticket_write_is_a_hand_off_to_w1_04_with_its_existing_inputs(wf_i
     assert params["item_key"] == "${issue_key}:reply"
     assert params["item_version"] == "${ib_ticket.updated?}" and params["single_card"] is True
     version = "5.7.0" if wf_id == "wf_ams_sr_06_1" else "4.8.0"  # #3339 (> dev 5.6.0 / 4.7.0); #3316 (> dev 5.3.0 / 4.4.0); #3309; #3259; #3205; #3179/#3180; #3160; #3149; #3133; #3082 (detect@1.2.0); #3046, #3047
-    assert pack["pack_version"] == "1.11.0" and _wf(wf_id)["version"] == version  # 1.6.0: #3045, #3047 chains row SR-20.1
+    assert pack["pack_version"] == "1.12.0" and _wf(wf_id)["version"] == version  # 1.6.0: #3045, #3047 chains row SR-20.1
 
 
 def test_tenants_sr_06_1_fptshop_only_the_others_long_chau():
