@@ -33,11 +33,11 @@ UCS = {
 }
 _NEED = {
     "wf_ams_inc_12_1": ["max_text_chars", "online_shop", "shop_pattern", "so_pattern", "skip_pattern",
-                        "ticket_error", "ticket_read", "text_too_long", "comment_text", "comment_scan",
+                        "ticket_error", "ticket_read", "text_too_long", "comment_bodies", "comment_kept", "comment_scan",
                         "desc_codes", "comment_codes_all", "comment_codes", "ticket_codes", "typed",
                         "codes", "count", "code", "ticket_shop", "shop_source", "shop", "branch"],
     "wf_ams_inc_12_2": ["max_text_chars", "max_codes", "code_pattern", "find_pattern", "ticket_error",
-                        "ticket_read", "text_too_long", "comment_text", "comment_scan", "ticket_found",
+                        "ticket_read", "text_too_long", "comment_bodies", "comment_kept", "comment_scan", "ticket_found",
                         "ticket_codes", "typed_raw", "typed_given", "typed_ok", "codes_src", "codes_all",
                         "codes", "count"],
 }
@@ -132,7 +132,27 @@ def test_a_long_description_does_not_blank_the_comment_part(uc):
 def test_a_very_long_comment_is_cut_not_dropped(uc):
     wf, c1, _ = uc
     col = _run(wf, comments=[_c(f"{c1} " + "y" * 20000)])
-    assert col["codes"] == [c1] and len(col["comment_scan"]) == 10000
+    assert col["codes"] == [c1] and len(col["comment_scan"]) <= 10000
+
+
+def test_an_old_long_comment_does_not_hide_the_newest_comment(uc):
+    """#3336-style: giữ bình luận MỚI NHẤT trong giới hạn, không giữ 10.000 ký tự ĐẦU."""
+    wf, c1, _ = uc
+    old = [_c("z" * 9000), _c("w" * 9000)]
+    col = _run(wf, comments=old + [_c(f"mã mới nhất {c1}")])
+    assert col["codes"] == [c1]
+
+
+LONG = {"wf_ams_inc_12_1": "12345" + "A1B2C3D4E5" * 2 + "F6G7H8I", "wf_ams_inc_12_2": "12345" + "A1B2C3D4E5" * 3 + "F6G7H"}
+
+
+def test_a_code_is_never_cut_in_half_at_the_limit(uc):
+    """Mã dài nhất của UC đứng ở bình luận mới; bình luận cũ gần đầy: cắt cứng 10.000 ký tự ĐẦU sẽ chặt
+    đuôi mã (vẫn khớp regex ⇒ mã SAI). Cắt ở ranh giới bình luận thì mã còn nguyên."""
+    wf, _, _ = uc
+    code = LONG[wf]
+    col = _run(wf, comments=[_c("a " * 4985), _c(code)])
+    assert col["codes"] == [code]
 
 
 def test_no_code_anywhere_still_asks(uc):
@@ -157,7 +177,7 @@ def test_the_shared_bot_comment_block_is_wired_in_the_pack(wf_id):
     assert "ib_comment_history" in facts["depends_on"]
 
 
-@pytest.mark.parametrize("wf_id,version", [("wf_ams_inc_12_1", "2.9.0"), ("wf_ams_inc_12_2", "1.9.0")])
+@pytest.mark.parametrize("wf_id,version", [("wf_ams_inc_12_1", "2.9.1"), ("wf_ams_inc_12_2", "1.9.1")])
 def test_overlay_and_pack_agree_on_block_and_version(wf_id, version):
     ov = _overlay()["workflows"][wf_id]
     assert [b["block"] for b in ov["include_blocks"]] == ["ams_ticket_fields", "ams_agent_comments"]
