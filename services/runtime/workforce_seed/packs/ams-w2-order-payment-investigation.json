@@ -197,7 +197,8 @@
     "#3144 (2026-12-14): INC-03.1 2.22.0 / INC-03.2 2.21.0 — s00b_ticket_facts thêm code_candidates = mã 23 số + đuôi 6–9 số của từng mã; s02d_image_fields + s02d4_detail_reread nhận làm code_candidates (nguồn (c) của ocr-core-quality R-5) ⇒ số đơn ảnh chi tiết trùng đuôi mã ticket được xác nhận. s02d2_code_reread giữ mã 23 số.",
     "R-14/R-15: pack 0.7.79 — wf_ams_sr_23_2 1.7.0: R-14 / R-15 (AMS chị QuyenLT26 14/12, FADS-53865 / FADS-53875, spec AD-25): kết luận Bước 5 ⇒ issue_type_to = Support Request + epic FADS-21589 (ams_w2_conclusions, s03e epic) + comment theo mẫu AMS «Dear {assignee}, Reporter cần kiểm tra thông tin như sau:» (mã đơn, thời gian / user thao tác / mong muốn nếu ticket có dòng nhãn, CTKM cần kiểm tra, CTKM có trên đơn) qua đầu vào team_comment có sẵn của W1-02; thiếu thông tin ⇒ «Dear [~reporter], nhờ anh/ chị cung cấp thêm thông tin … và bổ sung đầy đủ lên Description giúp em».",
     "R-13: pack 0.7.80 — wf_ams_sr_23_2 1.8.0: R-13 (#3171, AMS chị QuyenLT26 14/12, FADS-53851, spec AD-24): ảnh kết quả gọn — 6 dòng đơn (mã, trạng thái nguyên văn RSA, tạo lúc, hoàn tất = giờ xác nhận thu tiền, user tạo, user hoàn tất = user xác nhận thu tiền) và 7 dòng mỗi mã cơ cấu (thời gian hiệu lực, kênh, đối tượng áp dụng, điều kiện đầu vào, loại trừ thuộc tính, điều kiện đầu ra, cơ cấu loại trừ chỉ so các mã có trên đơn); tên thay mã qua aegis getPromotionTargetsByCode / getPromotionFieldConfigures (aegis !549), lỗi / chưa mở ⇒ ghi nguyên mã. Dòng điều kiện cũ (cond_rows) vẫn tính kết luận — kết luận và comment không đổi.",
-    "INC-21.2 (2026-12-11, #3068, spec ams-inc-21-2-aegis, owner duyệt): wf_ams_inc_21_2 1.0.0 (status tested, fragment wf_ams_inc_21_2.json, tenant fptshop) — pack 0.7.76, ams_w2_conclusions 1.63.0 (10 dòng INC-21.2 · FADS: unexplained 1, excluded_by_hotsale 2, need_info 3, promo_not_found 4, promo_not_in_effect 5, shop_not_applied 6, sku_not_in_promo 7, promo_kind_not_on_boom 8, boom_data_stale 9, boom_missing 10 — PL Data, nhánh phản hồi requester pl_classify_only = true; boom_missing để trống PL, OQ-6), bảng mới ams_boom_promo_outputs 1.0.0 (loại KM lên boom, dòng khởi tạo là giả thuyết chờ T-9). Chưa publish, chưa thêm vào allowed_targets của W1-01."
+    "INC-21.2 (2026-12-11, #3068, spec ams-inc-21-2-aegis, owner duyệt): wf_ams_inc_21_2 1.0.0 (status tested, fragment wf_ams_inc_21_2.json, tenant fptshop) — pack 0.7.76, ams_w2_conclusions 1.63.0 (10 dòng INC-21.2 · FADS: unexplained 1, excluded_by_hotsale 2, need_info 3, promo_not_found 4, promo_not_in_effect 5, shop_not_applied 6, sku_not_in_promo 7, promo_kind_not_on_boom 8, boom_data_stale 9, boom_missing 10 — PL Data, nhánh phản hồi requester pl_classify_only = true; boom_missing để trống PL, OQ-6), bảng mới ams_boom_promo_outputs 1.0.0 (loại KM lên boom, dòng khởi tạo là giả thuyết chờ T-9). Chưa publish, chưa thêm vào allowed_targets của W1-01.",
+    "0.7.94 — wf_ams_sr_23_2 1.11.0: #3321 R-18 (f) (chủ use case xác nhận 17/12: kênh đơn 2 = mRSA): «Kênh áp dụng» so kênh bán của đơn (orderChanel, aegis !555) với kênh CTKM liệt kê qua bảng mới ams_order_channel_map 1.0.0 — có trong danh sách ⇒ đạt, không có ⇒ không đạt; đơn chưa có kênh hoặc kênh ngoài bảng ⇒ không đối chiếu. Chỉ ảnh."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -766,7 +767,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.93",
+  "pack_version": "0.7.94",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -5306,6 +5307,32 @@
           "source": "promotion",
           "test": "list",
           "verified_against": null
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "columns": [
+        {
+          "name": "order_channel",
+          "type": "string"
+        },
+        {
+          "name": "order_channel_name",
+          "type": "string"
+        },
+        {
+          "name": "promotion_channel",
+          "type": "string"
+        }
+      ],
+      "description": "Kênh bán của đơn RSA ICT (getOrderCheckSnapshot.orderChanel, mã OrderChanel) → mã kênh của Promotion ICT (PromotionDto.channels, nhóm Channel của getPromotionFieldConfigures) cho dòng «Kênh áp dụng» của SR-23.2 (spec ams-sr-23-ict-order-checks R-18 (f), #3321). Mã đơn: enum OrderChanel (docs/specs/ams-inc-18-1-aegis.html bảng OrderChanel: 1 WebKH, 2 MobileRSA, 5 WebRSA, 6 MobileKH, 7 WebRSAEcom, 8 AppCTV, 12 FStudio, 13 AppFPT). Chỉ dòng đã được xác nhận: 2 = mRSA (chủ use case xác nhận 17/12/2026). Kênh đơn ngoài bảng ⇒ «không đối chiếu», không đoán. Thêm kênh = thêm dòng.",
+      "name": "ams_order_channel_map",
+      "rows": [
+        {
+          "order_channel": "2",
+          "order_channel_name": "MobileRSA",
+          "promotion_channel": "mRSA"
         }
       ],
       "version": "1.0.0"
@@ -35480,6 +35507,7 @@
               "rows": [
                 {
                   "asked_rows": "${s01b_order_facts.rows_derived.0.asked_rows?}",
+                  "channel_map": "${table.ams_order_channel_map}",
                   "codes": "${s01b_order_facts.rows_derived.0.promo_codes}",
                   "created": "${s01a_get_order_check_snapshot.items.0.createdDate?}",
                   "created_raw": "${s01a_get_order_check_snapshot.items.0.createdDate?}",
@@ -35488,6 +35516,7 @@
                   "fc_items": "${s02j_get_promotion_field_configures.items.0?}",
                   "items": "${s02a_get_promotion_by_code.items}",
                   "lines": "${s01a_get_order_check_snapshot.items.0.lines?}",
+                  "order_channel": "${s01a_get_order_check_snapshot.items.0.orderChanel?}",
                   "order_code": "${s01a_get_order_check_snapshot.items.0.orderCode?}",
                   "promotions": "${s01a_get_order_check_snapshot.items.0.promotions?}",
                   "report": "${s02a_get_promotion_by_code.report}",
@@ -35684,7 +35713,7 @@
                 },
                 {
                   "as": "d_channel",
-                  "expr": "[{'i': x['i'], 'code': x['code'], 'condition': 'Kênh áp dụng', 'required': join_text([map_value('Channel|' + ch, col['fc_name'], 'mã ' + ch) for ch in chs], ', ') or 'Tất cả', 'actual': 'mọi kênh đều thoả' if len(chs) == 0 else 'đơn chưa có dữ liệu kênh', 'status': 'đạt' if len(chs) == 0 else 'không đối chiếu'} for x in col['promos'] if x['found'] == 1 for chs in [[cell_text(ch) for ch in (map_value('channels', x['p']) or []) if cell_text(ch) != '']]]"
+                  "expr": "[{'i': x['i'], 'code': x['code'], 'condition': 'Kênh áp dụng', 'required': join_text([map_value('Channel|' + ch, col['fc_name'], 'mã ' + ch) for ch in chs], ', ') or 'Tất cả', 'actual': 'mọi kênh đều thoả' if len(chs) == 0 else ('đơn chưa có dữ liệu kênh' if oc == '' else (('kênh đơn mã ' + oc + ' chưa có trong bảng ánh xạ kênh') if pc == '' else (map_value('Channel|' + pc, col['fc_name'], pc) + ' (kênh đơn mã ' + oc + ')'))), 'status': 'đạt' if len(chs) == 0 else ('không đối chiếu' if oc == '' or pc == '' else ('đạt' if pc in chs else 'không đạt'))} for x in col['promos'] if x['found'] == 1 for chs in [[cell_text(ch) for ch in (map_value('channels', x['p']) or []) if cell_text(ch) != '']] for oc in [cell_text(col['order_channel']) if not_null(col['order_channel']) else ''] for pc in [first_text([cell_text(map_value('promotion_channel', r)) for r in (col['channel_map'] or []) if oc != '' and cell_text(map_value('order_channel', r)) == oc])]]"
                 },
                 {
                   "as": "d_target",
@@ -36586,7 +36615,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.10.1"
+      "version": "1.11.0"
     },
     {
       "data_classes": [
