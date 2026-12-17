@@ -66,9 +66,10 @@ describe("approval-card-prefill — phiếu duyệt", () => {
 
   it("Từ chối ⇒ không gửi ô điền sẵn", () => {
     const onDecide = renderDialog();
+    fireEvent.click(screen.getByRole("button", { name: /^Từ chối/ }));
     fireEvent.change(screen.getByRole("textbox", { name: /^Ghi chú/ }),
       { target: { value: "Sai thông tin shop, nhờ KSNH gửi lại." } });
-    fireEvent.click(screen.getByRole("button", { name: /^Từ chối/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Xác nhận từ chối" }));
     expect(onDecide).toHaveBeenCalledWith("rejected", "Sai thông tin shop, nhờ KSNH gửi lại.", undefined);
   });
 });

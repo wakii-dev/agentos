@@ -3,7 +3,7 @@
  * đang xem quyết định được; hộp quyết định + client là của `/approvals`; mọi kết cục nạp lại thẻ.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ChatApprovalCard } from "@/components/kb/ChatApprovalCard";
@@ -52,8 +52,18 @@ async function openDialog() {
   return approve;
 }
 
+/** Từ chối: bấm nút ở chân hộp phiếu ⇒ hộp ghi chú mở, gõ ghi chú, rồi Xác nhận từ chối. */
+function openRejectBox() {
+  fireEvent.click(screen.getByRole("button", { name: "Từ chối" }));
+  return screen.getByRole("dialog", { name: "Từ chối phiếu" });
+}
+
 function fillReason(note = "Đã đối chiếu đủ chứng từ") {
   fireEvent.change(screen.getByRole("textbox", { name: /^Ghi chú/ }), { target: { value: note } });
+}
+
+function confirmReject() {
+  fireEvent.click(screen.getByRole("button", { name: "Xác nhận từ chối" }));
 }
 
 /** Câu lỗi TẢI của `listLoadErrorMessage` (#1657), không nói về một quyết định. */
@@ -116,12 +126,10 @@ describe("hộp quyết định dùng chung với /approvals (R-3)", () => {
     expect(approvalsApi.list).toHaveBeenCalledWith("pending");
     expect(screen.getByRole("dialog", { name: "Chuyển ticket FADS-1 cho AMS" })).toBeTruthy();
 
-    fillReason();
     fireEvent.click(approve);
     await waitFor(() => expect(onDecided).toHaveBeenCalledTimes(1));
-    expect(approvalsApi.decide).toHaveBeenCalledWith("apr_1", {
-      status: "approved", reason_note: "Đã đối chiếu đủ chứng từ",
-    });
+    // Đồng ý không còn ghi chú (approval-mail-row-reject-note R-4): thân không có `reason_note`.
+    expect(approvalsApi.decide).toHaveBeenCalledWith("apr_1", { status: "approved" });
     expect(screen.queryByRole("dialog")).toBeNull();
     // /approvals và trang ca làm cũng thấy kết quả (R-6).
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["approvals"] });
@@ -135,7 +143,6 @@ describe("hộp quyết định dùng chung với /approvals (R-3)", () => {
     const onDecided = vi.fn(() => new Promise<void>((done) => { release = done; }));
     renderCard(DECIDABLE, onDecided);
     const approve = await openDialog();
-    fillReason();
     fireEvent.click(approve);
     await waitFor(() => expect(onDecided).toHaveBeenCalled());
     expect(screen.queryByRole("button", BUTTON)).toBeNull();
@@ -143,12 +150,41 @@ describe("hộp quyết định dùng chung với /approvals (R-3)", () => {
     await act(async () => release());
   });
 
-  it("Từ chối vẫn đòi ghi chú như hộp ở /approvals: thiếu ghi chú ⇒ không gọi decide", async () => {
+  it("Từ chối vẫn đòi ghi chú như hộp ở /approvals: bấm Từ chối mở hộp ghi chú; thiếu ghi chú ⇒ không gọi decide", async () => {
     renderCard(DECIDABLE, vi.fn());
     await openDialog();
-    fireEvent.click(screen.getByRole("button", { name: "Từ chối" }));
+    openRejectBox();
+    expect(approvalsApi.decide).not.toHaveBeenCalled();
+    confirmReject();
     expect(await screen.findByText(/Từ chối cần ghi chú ít nhất 10 ký tự/)).toBeTruthy();
     expect(approvalsApi.decide).not.toHaveBeenCalled();
+  });
+
+  it("Từ chối kèm ghi chú ⇒ decide đúng id + status + reason_note; xong thì đóng cả hai hộp và nạp lại thẻ", async () => {
+    vi.mocked(approvalsApi.decide).mockResolvedValue({ status: "rejected", terminal: true });
+    const onDecided = vi.fn();
+    renderCard(DECIDABLE, onDecided);
+    await openDialog();
+    openRejectBox();
+    fillReason();
+    confirmReject();
+    await waitFor(() => expect(onDecided).toHaveBeenCalledTimes(1));
+    expect(approvalsApi.decide).toHaveBeenCalledWith("apr_1", {
+      status: "rejected", reason_note: "Đã đối chiếu đủ chứng từ",
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("server từ chối lần gửi từ chối (409) ⇒ lời lỗi hiện TRONG hộp ghi chú (một nơi), chữ đã gõ còn nguyên", async () => {
+    vi.mocked(approvalsApi.decide).mockRejectedValue(conflict());
+    renderCard(DECIDABLE, vi.fn());
+    await openDialog();
+    const box = openRejectBox();
+    fillReason();
+    confirmReject();
+    expect(await within(box).findByText("Phiếu này đã được người khác quyết định.")).toBeTruthy();
+    expect(screen.getAllByText("Phiếu này đã được người khác quyết định.")).toHaveLength(1);
+    expect((screen.getByRole("textbox", { name: /^Ghi chú/ }) as HTMLTextAreaElement).value).toBe("Đã đối chiếu đủ chứng từ");
   });
 
   it("trong lúc nạp lại thẻ không có nút mở lại phiếu vừa quyết", async () => {
@@ -157,8 +193,9 @@ describe("hộp quyết định dùng chung với /approvals (R-3)", () => {
     const onDecided = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
     renderCard(DECIDABLE, onDecided);
     await openDialog();
+    openRejectBox();
     fillReason();
-    fireEvent.click(screen.getByRole("button", { name: "Từ chối" }));
+    confirmReject();
     await waitFor(() => expect(onDecided).toHaveBeenCalled());
     expect(screen.queryByRole("button", BUTTON)).toBeNull();
     finish();
@@ -169,7 +206,6 @@ describe("hộp quyết định dùng chung với /approvals (R-3)", () => {
     vi.mocked(approvalsApi.decide).mockResolvedValue({ status: "pending", approvals: 1, required: 3 });
     renderCard(DECIDABLE, vi.fn());
     const approve = await openDialog();
-    fillReason();
     fireEvent.click(approve);
     expect((await screen.findByRole("status")).textContent).toContain("2 người duyệt");
   });
@@ -181,7 +217,6 @@ describe("lỗi: lời thân thiện + nạp lại thẻ (R-6)", () => {
     const onDecided = vi.fn();
     const { invalidate } = renderCard(DECIDABLE, onDecided);
     const approve = await openDialog();
-    fillReason();
     fireEvent.click(approve);
     expect(await screen.findByText("Phiếu này đã được người khác quyết định.")).toBeTruthy();
     expect(screen.getByRole("dialog")).toBeTruthy();
@@ -195,7 +230,6 @@ describe("lỗi: lời thân thiện + nạp lại thẻ (R-6)", () => {
     const onDecided = vi.fn();
     renderCard(DECIDABLE, onDecided);
     const approve = await openDialog();
-    fillReason();
     fireEvent.click(approve);
     await waitFor(() => expect(onDecided).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -215,7 +249,6 @@ describe("lỗi: lời thân thiện + nạp lại thẻ (R-6)", () => {
     );
     const { rerender } = render(ui(DECIDABLE));
     const approve = await openDialog();
-    fillReason();
     fireEvent.click(approve);
     const message = "Bạn là người tạo yêu cầu này nên không thể tự duyệt.";
     expect(await screen.findByText(message)).toBeTruthy();

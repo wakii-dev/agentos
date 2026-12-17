@@ -17,7 +17,8 @@ import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
 import { TicketScanBlockAction } from "@/components/approvals/TicketScanBlockAction";
 import { approvalStatusLabel, egressBindingsOf, riskLabel, shownAtOf, type Approval } from "@/lib/approvalsApi";
 import { ticketLineOf, ticketViewOf } from "@/lib/approvalTicketView";
-import { mailLineOf, mailViewOf } from "@/lib/approvalMailView";
+import { mailOpenTitleOf, mailViewOf } from "@/lib/approvalMailView";
+import { ApprovalMailLines } from "@/components/approvals/ApprovalMailLines";
 import { isWaitingForActor } from "@/lib/approvalActorReadiness";
 import { cn, fmtDateTime } from "@/lib/format";
 import { deciderLabel, isApprovalDecided } from "@/lib/approvalDecider";
@@ -56,13 +57,18 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
   // mức ưu tiên đứng đầu dòng (#2151) để thấy độ gấp trước khi mở phiếu.
   const ticket = ticketViewOf(approval);
   const ticketLine = ticketLineOf(ticket);
-  // Phiếu gửi thư (approval-mail-card R-5): dòng phụ "Tới … · tiêu đề"; phiếu khác ⇒ null, không đổi gì.
-  const mailLine = mailLineOf(mailViewOf(approval));
+  // Phiếu gửi thư (approval-mail-row-reject-note R-2): hai dòng Tiêu đề / To thay dòng phụ "Tới … · tiêu đề"
+  // và bỏ người duyệt / người gửi / giờ khi còn chờ; phiếu khác ⇒ null, không đổi gì.
+  const mail = mailViewOf(approval);
   const st = approvalStatusLabel(approval.status);
   const risk = riskLabel(approval.payload?.risk);
   const submittedBy = approval.payload?.submittedBy;
   // Phiếu đã có quyết định: hiện đúng người đã quyết định thay cho vai trò bắt buộc.
   const decider = isApprovalDecided(approval.status) ? deciderLabel(approval.decided_by) : null;
+  const decidedBy = decider ? tNode(approval.status === "rejected" ? MSG.rejectedBy : MSG.approvedBy, {
+    name: decider,
+    b: (chunks) => <strong className="font-medium text-ink">{chunks}</strong>,
+  }) : null;
   // Cờ R-7 hiện ngay ở dòng danh sách để người duyệt thấy trước khi mở phiếu.
   const externalContent = egressBindingsOf(approval).some((b) => b.external_content);
   // #2156: người phụ trách chưa có PAT ⇒ dòng tô vàng (token status-warn) + huy hiệu.
@@ -84,7 +90,7 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
         <button
           type="button"
           onClick={onOpen}
-          aria-label={t(MSG.open, { title: mailLine ? `${title} — ${mailLine}` : title })}
+          aria-label={t(MSG.open, { title: mail ? mailOpenTitleOf(mail, title) : title })}
           className="min-w-0 flex-1 rounded-xl text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <span className="flex items-center gap-2">
@@ -97,38 +103,33 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
           {ticketLine && ticketLine !== title && (
             <span className="mt-1 block truncate text-sm text-ink" data-i18n="user-content">{ticketLine}</span>
           )}
-          {mailLine && (
-            <span className="mt-1 block truncate text-sm text-ink" data-i18n="user-content" data-testid="mail-line">{mailLine}</span>
-          )}
+          {mail && <ApprovalMailLines approval={approval} view={mail} decidedBy={decidedBy} />}
           {ticket?.monitor && (
             <span className="mt-0.5 block truncate text-xs text-muted" data-i18n="user-content">
               {t(MSG.monitor, { name: ticket.monitor })}
             </span>
           )}
-          <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-            {risk && <Badge className={risk.cls}>{risk.text}</Badge>}
-            {approval.escalated && <EscalatedBadge />}
-            {externalContent && <ExternalContentBadge />}
-            <QuorumProgress approvals={approval.approvals} required={approval.required} />
-            {decider ? (
-              <span>
-                {tNode(approval.status === "rejected" ? MSG.rejectedBy : MSG.approvedBy, {
-                  name: decider,
-                  b: (chunks) => <strong className="font-medium text-ink">{chunks}</strong>,
-                })}
-              </span>
-            ) : approval.approver_role && (
-              <span>
-                {tNode(MSG.approver, {
-                  role: <RoleName code={approval.approver_role} />,
-                  b: (chunks) => <strong className="font-medium text-ink">{chunks}</strong>,
-                })}
-              </span>
-            )}
-            {typeof submittedBy === "string" && submittedBy && <span>{t(MSG.submittedBy, { name: submittedBy })}</span>}
-            <span>{fmtDateTime(shownAtOf(approval))}</span>
-            <ApprovalExpiryNote approval={approval} />
-          </span>
+          {!mail && (
+            <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+              {risk && <Badge className={risk.cls}>{risk.text}</Badge>}
+              {approval.escalated && <EscalatedBadge />}
+              {externalContent && <ExternalContentBadge />}
+              <QuorumProgress approvals={approval.approvals} required={approval.required} />
+              {decidedBy ? (
+                <span>{decidedBy}</span>
+              ) : approval.approver_role && (
+                <span>
+                  {tNode(MSG.approver, {
+                    role: <RoleName code={approval.approver_role} />,
+                    b: (chunks) => <strong className="font-medium text-ink">{chunks}</strong>,
+                  })}
+                </span>
+              )}
+              {typeof submittedBy === "string" && submittedBy && <span>{t(MSG.submittedBy, { name: submittedBy })}</span>}
+              <span>{fmtDateTime(shownAtOf(approval))}</span>
+              <ApprovalExpiryNote approval={approval} />
+            </span>
+          )}
         </button>
 
         <div className="flex shrink-0 flex-col items-start gap-1.5 sm:items-end">
