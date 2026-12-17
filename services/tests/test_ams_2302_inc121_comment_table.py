@@ -98,18 +98,11 @@ def _cases(st: dict) -> dict[str, dict]:
                  order_status="Hoàn tất cọc (6) " + "z|" * 200,
                  partner_text="đối tác trả lời rất dài | " * 120, reporter_name="u" * 300,
                  typed_note=" Mã đơn nhập khi chạy (" + "Q" * 500 + ") không có trong ticket.")
-    # #3355: an ICT5 with no code matched in the partner image now takes the QC template (see
-    # test_ams_3355). The legacy «Kết quả / Đã kiểm / Kết luận» note is what INC-12.3 keeps when its image
-    # matches a code, so these cases are INC-12.3 with one matched code.
-    def old(txns, **kw):
-        c = txns[0]["code"]
-        return _row(branch="INC-12.3", txns=txns, txn_img=[{"code": c, "st": "no"}], **kw)
-
     return {
-        "ict5_one": old([t(1, 2)], partner_text="NCC-MOCK: giao dịch còn treo (mẫu)"),
-        "ict5_four_mixed": old([t(1, 9), t(2, 3), t(3, 2), t(4, 9)], mixed_note="lệch"),
-        "ict5_over_n": old(many),
-        "ict5_worst": old(**worst),
+        "ict5_one": _row(txns=[t(1, 2)], partner_text="NCC-MOCK: giao dịch còn treo (mẫu)"),
+        "ict5_four_mixed": _row(txns=[t(1, 9), t(2, 3), t(3, 2), t(4, 9)], mixed_note="lệch"),
+        "ict5_over_n": _row(txns=many),
+        "ict5_worst": _row(**worst),
         "need_info": _row(check_id="need_info", txns=[t(1, 2)], images_ok=0,
                           asks=["thiếu ảnh check với đối tác (mẫu)", "ảnh a.png chưa thấy số đơn"]),
         "need_info_worst": _row(check_id="need_info", images_ok=0,
@@ -169,6 +162,22 @@ def _problems(cid: str, comment: str, txns: list) -> list[str]:
         return [] if ok else ["sai khuôn hỏi bổ sung"]
     if len(comment) > 4000 or "đã cắt" in comment:
         bad.append(f"dài {len(comment)} / bị cắt")
+    if cid == "ict5":  # #3355: every ICT5 is the QC 5-column template + the ask (no «Kết quả/Kết luận»)
+        lines = comment.split("\n")
+        rows = [ln for ln in lines if ln.startswith("|") and not ln.startswith("||")]
+        if NEW_HEAD not in lines:
+            bad.append("thiếu tiêu đề bảng 5 cột")
+        if not rows or any(len(r.strip("|").split("|")) != 5 for r in rows):
+            bad.append("dòng bảng không đủ 5 cột")
+        if any(len(r.split("|")[5]) > 80 for r in rows):
+            bad.append("ô đối tác dài quá 80")
+        if len(rows) > 12:
+            bad.append(f"{len(rows)} dòng bảng > 12")
+        if "Dear anh/ chị" not in comment or "Nhờ anh chị kiểm tra" not in comment:
+            bad.append("thiếu lời chào / câu nhờ Assignee")
+        if "Kết luận" in comment or "Kết quả:" in comment:
+            bad.append("còn khuôn cũ")
+        return bad
     if not re.search(r"(?m)^Kết luận: \S", comment):
         bad.append("thiếu dòng Kết luận")
     if not re.search(r"(?m)^Kết quả: \S", comment):
@@ -226,7 +235,7 @@ def _comments(w3: dict, w1: dict, step: dict) -> dict[str, tuple[str, str, list]
 def test_pack_is_2_1_7_and_hands_the_table_over(packs):
     w3, _ = packs
     wf = _wf(w3, WF)
-    assert wf["version"] == "2.9.2"  # 2.9.2 #3355; 2.9.1 #3335 (cắt bình luận); 2.9.0 #3335; 2.8.4 #3337; 2.8.3 #3246; 2.8.2 #3198; 2.8.1 #3181 review; 2.8.0 #3181; 2.7.1 #3071; 2.7.0 #3059; 2.6.1 #2958; 2.6.0 #2932 (reply to requester after ICT5; lookup_error to the #2517 fallback); 2.5.0 #2903 (log part only when read); 2.4.0 #2903; 2.3.0 spec ams-inc-12-1-ncc-log; 2.2.1 #2783: rerouted run ends reviewed — no W1-02 fallback card
+    assert wf["version"] == "2.9.3"  # 2.9.3 #3355 (review: mọi ICT5); 2.9.2 #3355; 2.9.1 #3335 (cắt bình luận); 2.9.0 #3335; 2.8.4 #3337; 2.8.3 #3246; 2.8.2 #3198; 2.8.1 #3181 review; 2.8.0 #3181; 2.7.1 #3071; 2.7.0 #3059; 2.6.1 #2958; 2.6.0 #2932 (reply to requester after ICT5; lookup_error to the #2517 fallback); 2.5.0 #2903 (log part only when read); 2.4.0 #2903; 2.3.0 spec ams-inc-12-1-ncc-log; 2.2.1 #2783: rerouted run ends reviewed — no W1-02 fallback card
     s06f = _step(w3, WF, "s06f_reply_handoff")["params"]["handoff_inputs"]
     s06g = _step(w3, WF, "s06g_handoff")["params"]["handoff_inputs"]
     assert s06f["reply_text"] == "${s06e_ticket_text.rows_derived.0.reply_body}"
@@ -248,13 +257,12 @@ def test_every_outcome_gets_the_table_comment(packs):
     assert {cid for cid, _, _ in comments.values()} == {"ict5", *TO_W1_04}
 
 
-def test_over_ten_transactions_fold_and_keep_the_pending_rows(packs):
+def test_over_ten_transactions_list_only_the_pending_rows(packs):
+    """#3355: the template lists the «Đang xử lý» transactions (here 2 of 15), not the 13 failed ones."""
     w3, w1 = packs
     _, comment, _ = _comments(w3, w1, _step(w3, WF, "s06e_ticket_text"))["ict5_over_n"]
-    rows = [ln for ln in comment.split("\n") if ln.startswith("|Giao dịch NCC …")]
-    assert len(rows) == N_ROWS
-    assert rows[0].endswith("← cần cập nhật|") and rows[1].endswith("← cần cập nhật|")
-    assert "|… và 5 giao dịch khác|Thất bại (9)|" in comment.split("\n")
+    rows = [ln for ln in comment.split("\n") if ln.startswith("|") and not ln.startswith("||")]
+    assert [r.split("|")[4] for r in rows] == ["Đang xử lý"] * 2 and "Thất bại" not in comment
 
 
 def test_not_matched_keeps_the_business_condition(packs):
@@ -304,14 +312,14 @@ def _mutated(w3: dict, name: str, old: str, new: str) -> dict:
 
 
 MUTANTS = {
-    "no N limit": ("tx_shown", "col['tx_order'][:10]", "col['tx_order'][:99]"),
-    "'|' kept in a cell": ("tx", "or 'chưa đọc được'), '|', '/')", "or 'chưa đọc được'), '§', '/')"),
-    "internal rule sentence": ("lead", "' có giao dịch đang chờ",
-                               "' — luật PL ICT5 của INC-12.1; có giao dịch đang chờ"),
+    # #3355: ICT5 is the 5-column template; these break the template path (the old note is no longer
+    # reachable for ict5)
+    "no N limit": ("rows12", "col['tx_img'][:12]", "col['tx_img'][:99]"),
+    "'|' kept in a cell": ("tx_img", "text_replace(text_replace(cell_text(map_value('code', t, '')), '|', '/'), ' ', '')",
+                           "text_replace(cell_text(map_value('code', t, '')), ' ', '')"),
+    "no ask to the Assignee": ("ticket_note", "'Nhờ anh chị kiểm tra các trạng thái giao dịch trên'", "''"),
+    "partner text uncapped": ("pfb", "> 80 else", "> 8000 else"),
     "full transaction code": ("tx", "('…' + c[-7:]) if len(c) > 7", "c if len(c) > 7"),
-    "partner text uncapped": ("extra_rows", "[:299] + '…' if len(text_replace(text_replace(cell_text(col['partner_text'])",
-                              "[:2999] + '…' if len(text_replace(text_replace(cell_text(col['partner_text'])"),
-    "no Kết luận line": ("ticket_note", "'Kết luận: ' + col['concl']", "''"),
 }
 
 
@@ -361,11 +369,10 @@ def test_inc121_unread_partner_reply_is_never_guessed(packs):
     assert [r.split("|")[5] for r in rows] == ["Không ghi nhận", "Chưa đọc được phản hồi", "Có ghi nhận"]
 
 
-def test_inc123_with_a_matched_code_keeps_the_old_comment(packs):
-    """#3355: no code match no longer means the old comment (it takes the template); INC-12.3 whose image
-    matched a code still does."""
+def test_inc123_with_a_matched_code_takes_the_template_too(packs):
+    """#3355: INC-12.3 ICT5 is the template whether or not its image matched a code."""
     note = _note(packs, _img13(_status(packs[0]), [(3, "no")], branch="INC-12.3"))
-    assert NEW_HEAD not in note and TABLE_HEAD in note.split("\n") and "Kết luận: " in note
+    assert NEW_HEAD in note.split("\n") and "Kết luận" not in note and "Nhờ anh chị kiểm tra" in note
 
 
 @pytest.mark.parametrize("label", ["lists every PIS txn", "table without the image filter"])

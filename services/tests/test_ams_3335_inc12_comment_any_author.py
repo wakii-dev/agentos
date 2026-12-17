@@ -177,7 +177,7 @@ def test_the_shared_bot_comment_block_is_wired_in_the_pack(wf_id):
     assert "ib_comment_history" in facts["depends_on"]
 
 
-@pytest.mark.parametrize("wf_id,version", [("wf_ams_inc_12_1", "2.9.2"), ("wf_ams_inc_12_2", "1.9.1")])
+@pytest.mark.parametrize("wf_id,version", [("wf_ams_inc_12_1", "2.9.3"), ("wf_ams_inc_12_2", "1.9.1")])
 def test_overlay_and_pack_agree_on_block_and_version(wf_id, version):
     ov = _overlay()["workflows"][wf_id]
     assert [b["block"] for b in ov["include_blocks"]] == ["ams_ticket_fields", "ams_agent_comments"]

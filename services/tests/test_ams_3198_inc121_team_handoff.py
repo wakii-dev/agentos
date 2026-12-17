@@ -7,7 +7,7 @@ transaction matched in the requester's image) in QC's shape.
   just assigned, #2383): ``[~VanLTB8]`` when W1-02 assigned somebody, «Dear anh/ chị,» when nobody;
 * ``reply_greeting`` / ``reply_result`` / ``reply_cause`` are empty on that branch ⇒ W1-02 ``reply_run``
   is false ⇒ W1-04 posts no second comment to the requester;
-* every other branch (INC-12.3 with a matched image, need_*, not_matched …; an ICT5 with NO matched image
+* every other branch (need_*, not_matched …; an ICT5 with NO matched image
   moved to the template in #3355, see test_ams_3355_inc121_masked_partner_code.py) is unchanged: it keeps ``reply_*``
   and sends no ``team_comment``.
 
@@ -132,7 +132,6 @@ def _other_rows(w3: dict) -> dict[str, dict]:
     st = _status(w3)
     t = lambda i, s: _txn(st, i, s)  # noqa: E731
     return {
-        "inc123_ict5": _img13(st, [(3, "no")], branch="INC-12.3"),
         "need_info": _row(check_id="need_info", txns=[t(1, 2)], images_ok=0, asks=["thiếu ảnh (mẫu)"]),
         "need_code": _row(check_id="need_code", code="", missing_text="mã đơn hàng",
                           missing=["mã đơn hàng"], txns=None),
@@ -141,7 +140,7 @@ def _other_rows(w3: dict) -> dict[str, dict]:
     }
 
 
-@pytest.mark.parametrize("case", ["inc123_ict5", "need_info", "need_code",
+@pytest.mark.parametrize("case", ["need_info", "need_code",
                                   "not_matched", "pis_not_found"])
 def test_other_branches_keep_reply_fields_and_send_no_team_comment(w3, case):
     got = _s06e(w3, _other_rows(w3)[case])
@@ -168,7 +167,7 @@ def test_overlay_and_shipped_pack_agree_on_what_this_change_touched():
     shipped = json.loads((PACK_PATH.parent / f"{W3}.json").read_text("utf-8"))
     overlay = json.loads((PACK_PATH.parent / "authoring" / f"{W3}.json").read_text("utf-8"))
     ov = overlay["workflows"][WF]
-    assert ov["version"] == next(w for w in shipped["workflows"] if w["id"] == WF)["version"] == "2.9.2"
+    assert ov["version"] == next(w for w in shipped["workflows"] if w["id"] == WF)["version"] == "2.9.3"
     got = {d["as"]: d["expr"] for d in
            _step(shipped, WF, "s06e_ticket_text")["params"]["derivations"]}
     want = {d["as"]: d["expr"] for d in ov["steps"]["s06e_ticket_text"]["params"]["derivations"]}
