@@ -130,11 +130,11 @@ def test_inc111_lane_uses_vads_and_covers_the_vaccine_outcomes():
     row = next(r for r in LANE.load_rows() if r["workflow_id"] == "wf_ams_inc_11_1")
     plan = LANE.plan_row(row)
     assert plan.tenant == "long_chau"
-    assert plan.needed[plan.instance] == ("ams-w2-order-payment-investigation", "2.13.1")
+    assert plan.needed[plan.instance] == ("ams-w2-order-payment-investigation", "2.14.0")
     assert "VADS, Long Châu" in row["ref"] and "2.1.1" in row["ref"]
     cases = {c["id"]: c for c in load_golden(plan.golden).cases}
     assert {c["trigger"]["inputs"]["issue_key"] for c in cases.values()} == {
-        f"VADS-{key}" for key in (*range(9301, 9333), *range(9340, 9352))}  # 9340…9351: #2700 / #2842 / #2915 / #2927 image gate
+        f"VADS-{key}" for key in (*range(9301, 9333), *range(9340, 9354))}  # 9340…9351: #2700 / #2842 / #2915 / #2927 image gate; 9352-9353: #3352 code mismatch
     assert {c["trigger"]["inputs"]["project_key"] for c in cases.values()} == {"VADS"}
     for cid in ("no_monitor_makes_no_aegis_call", "order_not_found_degrades"):
         assert cases[cid]["expect"]["decisions"]["steps.s03f_evidence.status"] == "skipped"

@@ -33,6 +33,7 @@ def _gate(s00c: dict, facts: list[dict], codes: list[str], pack=None) -> dict:
            "in_lookup": [], "in_lookup_code": [{"order_code": c, "monitor_email": "m"} for c in codes], "facts": facts}
     for k in ("new_files", "ask_at", "asked_body", "talk_after_ask", "fresh_ids"):
         row[k] = s00c.get(k)
+    row.update({"mismatch": 0, "mm_body": "", "mm_same": 0})  # #3352
     return _run("s00d2_gate_all", row, pack)
 
 

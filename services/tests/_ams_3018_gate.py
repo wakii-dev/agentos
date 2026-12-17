@@ -30,7 +30,8 @@ def aggregate(rows: list[dict], *, go: int = 1, pack: dict | None = None, new_fi
     codes = [r["order_code"] for r in rows]
     label = ("đơn " + codes[0]) if len(codes) == 1 else "các đơn " + ", ".join(codes)
     return _run(AGG, {"go": go, "orders_label": label, "in_lookup": [{"order_code": c} for c in codes], "in_lookup_code": [], "facts": facts, "new_files": new_files,
-                      "ask_at": None, "asked_body": None, "talk_after_ask": None, "fresh_ids": None}, pack)
+                      "ask_at": None, "asked_body": None, "talk_after_ask": None, "fresh_ids": None,
+                      "mismatch": 0, "mm_body": "", "mm_same": 0}, pack)  # #3352: the s00b title/description code check
 
 
 __all__ = ["AGG", "INC11", "aggregate", "gate_rows"]

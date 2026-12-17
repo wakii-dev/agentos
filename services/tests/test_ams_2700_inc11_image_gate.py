@@ -489,7 +489,7 @@ def test_w1_04_reply_check_is_ready_on_the_gate_reply_body():
 
 def test_versions_and_strategy():
     pack = _pack()
-    assert _wf(pack, INC11)["version"] == "2.13.1" and pack["pack_version"] == "0.7.97"  # 0.7.70: #3089 R-24 (mã ngắn 5+7); 0.7.59: INC-11.1 many orders (#3018); 0.7.53: SR-23.2 promo log (#2912)
+    assert _wf(pack, INC11)["version"] == "2.14.0" and pack["pack_version"] == "0.7.101"  # 0.7.70: #3089 R-24 (mã ngắn 5+7); 0.7.59: INC-11.1 many orders (#3018); 0.7.53: SR-23.2 promo log (#2912)
     assert _wf(pack, INC11)["definition"]["mcp_server_strategies"]["jira-files"] == "skill_owner_secret"
 
 
@@ -532,7 +532,7 @@ def test_lexicons_live_only_in_the_gate():
 def test_block_is_a_w1_04_handoff_that_keeps_the_status():
     steps = _steps(_pack())
     s = steps["s00e_image_reply"]
-    assert s["guard"] == f"{AGG}.rows_derived.0.verdict == 'clear' and {AGG}.rows_derived.0.same_ask != 1"  # #3152
+    assert s["guard"] == f"({AGG}.rows_derived.0.verdict == 'clear' or {AGG}.rows_derived.0.verdict == 'mismatch') and {AGG}.rows_derived.0.same_ask != 1"  # #3152, #3352
     assert s["params"]["target_workflow"] == "wf_ams_w1_04" and s["params"]["allowed_targets"] == ["wf_ams_w1_04"]
     hi = s["params"]["handoff_inputs"]
     assert hi["keep_status"] is True and hi["reply_body"] == "${" + AGG + ".rows_derived.0.reply_body}"

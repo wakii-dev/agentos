@@ -149,7 +149,8 @@ def test_the_same_image_again_is_the_same_ask():
     out = aggregate(rows(RAWS, [O1, O2], ex=_REAL["ex"]))
     facts = [_run("s00d1_gate_facts", r)["fact"] for r in rows(RAWS, [O1, O2], ex=_REAL["ex"])]
     row = {"go": 1, "orders_label": f"các đơn {O1}, {O2}", "in_lookup": [], "in_lookup_code": [], "facts": facts, "new_files": None,
-           "ask_at": "2026-12-15T10:00:00.000+0700", "asked_body": out["reply_body"], "talk_after_ask": 0, "fresh_ids": []}
+           "ask_at": "2026-12-15T10:00:00.000+0700", "asked_body": out["reply_body"], "talk_after_ask": 0, "fresh_ids": [],
+           "mismatch": 0, "mm_body": "", "mm_same": 0}
     assert _run(AGG, row)["same_ask"] == 1
     assert _run(AGG, {**row, "talk_after_ask": 1})["same_ask"] == 0
 
