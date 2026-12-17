@@ -8237,6 +8237,121 @@
             "type": "ai_generated"
           },
           {
+            "id": "s07l_ticket_links",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Link trong tiêu đề + mô tả ticket, tất định (#3353): các link đầu tiên vừa giới hạn 512 ký tự của access_request (không cắt cứng 3 link), bỏ ngoặc/dấu câu; link thật thắng chuỗi model trích khi chuỗi đó không chứa URL — cho bàn giao (TADS-69133: link Jira /browse/DF-6 nằm ở mô tả)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#3353",
+            "depends_on": [
+              "s07a_project_key",
+              "s02_detect"
+            ],
+            "inputs": {
+              "rows": [
+                {
+                  "text": "${s01a_jira_get_issue.summary || ''} ${s01a_jira_get_issue.description || ''}",
+                  "extracted": "${s02_detect.extraction.data.access_request?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "t0",
+                  "expr": "cell_text(map_value('text', col, ''))[:9000]"
+                },
+                {
+                  "as": "l1",
+                  "expr": "regex_extract(col['t0'], '(?i)https?://[^\\\\s\\\\]\\\\[<>()\\\\x22\\\\x27|]{0,148}[^\\\\s\\\\]\\\\[<>()\\\\x22\\\\x27|.,;:!?]')"
+                },
+                {
+                  "as": "t1",
+                  "expr": "text_replace(col['t0'], col['l1'], ' ') if col['l1'] != '' else ''"
+                },
+                {
+                  "as": "l2",
+                  "expr": "regex_extract(col['t1'], '(?i)https?://[^\\\\s\\\\]\\\\[<>()\\\\x22\\\\x27|]{0,148}[^\\\\s\\\\]\\\\[<>()\\\\x22\\\\x27|.,;:!?]')"
+                },
+                {
+                  "as": "t2",
+                  "expr": "text_replace(col['t1'], col['l2'], ' ') if col['l2'] != '' else ''"
+                },
+                {
+                  "as": "l3",
+                  "expr": "regex_extract(col['t2'], '(?i)https?://[^\\\\s\\\\]\\\\[<>()\\\\x22\\\\x27|]{0,148}[^\\\\s\\\\]\\\\[<>()\\\\x22\\\\x27|.,;:!?]')"
+                },
+                {
+                  "as": "t3",
+                  "expr": "text_replace(col['t2'], col['l3'], ' ') if col['l3'] != '' else ''"
+                },
+                {
+                  "as": "l4",
+                  "expr": "regex_extract(col['t3'], '(?i)https?://[^\\\\s\\\\]\\\\[<>()\\\\x22\\\\x27|]{0,148}[^\\\\s\\\\]\\\\[<>()\\\\x22\\\\x27|.,;:!?]')"
+                },
+                {
+                  "as": "t4",
+                  "expr": "text_replace(col['t3'], col['l4'], ' ') if col['l4'] != '' else ''"
+                },
+                {
+                  "as": "l5",
+                  "expr": "regex_extract(col['t4'], '(?i)https?://[^\\\\s\\\\]\\\\[<>()\\\\x22\\\\x27|]{0,148}[^\\\\s\\\\]\\\\[<>()\\\\x22\\\\x27|.,;:!?]')"
+                },
+                {
+                  "as": "t5",
+                  "expr": "text_replace(col['t4'], col['l5'], ' ') if col['l5'] != '' else ''"
+                },
+                {
+                  "as": "l6",
+                  "expr": "regex_extract(col['t5'], '(?i)https?://[^\\\\s\\\\]\\\\[<>()\\\\x22\\\\x27|]{0,148}[^\\\\s\\\\]\\\\[<>()\\\\x22\\\\x27|.,;:!?]')"
+                },
+                {
+                  "as": "t6",
+                  "expr": "text_replace(col['t5'], col['l6'], ' ') if col['l6'] != '' else ''"
+                },
+                {
+                  "as": "l7",
+                  "expr": "regex_extract(col['t6'], '(?i)https?://[^\\\\s\\\\]\\\\[<>()\\\\x22\\\\x27|]{0,148}[^\\\\s\\\\]\\\\[<>()\\\\x22\\\\x27|.,;:!?]')"
+                },
+                {
+                  "as": "t7",
+                  "expr": "text_replace(col['t6'], col['l7'], ' ') if col['l7'] != '' else ''"
+                },
+                {
+                  "as": "l8",
+                  "expr": "regex_extract(col['t7'], '(?i)https?://[^\\\\s\\\\]\\\\[<>()\\\\x22\\\\x27|]{0,148}[^\\\\s\\\\]\\\\[<>()\\\\x22\\\\x27|.,;:!?]')"
+                },
+                {
+                  "as": "all_links",
+                  "expr": "[x for x in [col['l1'], col['l2'], col['l3'], col['l4'], col['l5'], col['l6'], col['l7'], col['l8']] if x != '']"
+                },
+                {
+                  "as": "uniq",
+                  "expr": "[x for i, x in enumerate(col['all_links']) if x not in col['all_links'][:i]]"
+                },
+                {
+                  "as": "within",
+                  "expr": "[x for i, x in enumerate(col['uniq']) if sum([len(y) + 1 for y in col['uniq'][:i + 1]]) <= 500]"
+                },
+                {
+                  "as": "links_text",
+                  "expr": "join_text(col['within'], ' ') or None"
+                },
+                {
+                  "as": "extracted_has_url",
+                  "expr": "1 if regex_match(cell_text(map_value('extracted', col, '')), '(?i)https?://') else 0"
+                },
+                {
+                  "as": "access_final",
+                  "expr": "(cell_text(map_value('extracted', col, '')) if col['extracted_has_url'] == 1 else (join_text([y for y in [cell_text(map_value('extracted', col, '')), col['links_text'] or ''] if y != ''], ' ')[:512] or None))"
+                }
+              ]
+            }
+          },
+          {
             "depends_on": [
               "s07a_project_key"
             ],
@@ -10332,10 +10447,10 @@
           },
           {
             "depends_on": [
+              "s01a_jira_get_issue",
               "s03r_required",
-              "s05r_reread_comments",
               "s05l_comment_history",
-              "s01a_jira_get_issue"
+              "s05r_reread_comments"
             ],
             "id": "s05h_reask_hold",
             "inputs": {
@@ -10346,7 +10461,10 @@
                   "old_link_only": "${s03r_required.rows_derived.0.image_link_only || 0}",
                   "new_link_only": "${s05l_comment_history.rows_derived.0.image_link_only || 0}",
                   "old_attachments": "${s01a_jira_get_issue.attachments?}",
-                  "new_attachments": "${s05r_reread_comments.attachments?}"
+                  "new_attachments": "${s05r_reread_comments.attachments?}",
+                  "old_comments": "${s01a_jira_get_issue.comments?}",
+                  "new_comments": "${s05r_reread_comments.comments?}",
+                  "excluded": "${s05l_comment_history.rows_derived.0._excluded_indexes || ''}"
                 }
               ]
             },
@@ -10382,8 +10500,24 @@
                   "expr": "[k for k in [cell_text(map_value('id', a, '')) + '|' + cell_text(map_value('filename', a, '')) for a in (map_value('new_attachments', col, []) or []) if a and not regex_match(cell_text(map_value('filename', a, '')), '(?i)-run_[0-9a-f]{16}[.]png$')] if k not in col['old_files']]"
                 },
                 {
+                  "as": "old_cmt_keys",
+                  "expr": "[cell_text(map_value('created', c, '')) + '|' + cell_text(map_value('body', c, '')) for c in (map_value('old_comments', col, []) or []) if c]"
+                },
+                {
+                  "as": "new_cmt_keys",
+                  "expr": "[cell_text(map_value('created', c, '')) + '|' + cell_text(map_value('body', c, '')) if c else '' for c in (map_value('new_comments', col, []) or [])]"
+                },
+                {
+                  "as": "bot_idx",
+                  "expr": "[int(x) for x in regex_findall(cell_text(map_value('excluded', col, '')), '[0-9]+')]"
+                },
+                {
+                  "as": "new_comments_human",
+                  "expr": "[i for i in range(len(col['new_cmt_keys'])) if col['new_cmt_keys'][i] != '' and col['new_cmt_keys'][i] not in col['old_cmt_keys'] and i not in col['bot_idx']]"
+                },
+                {
                   "as": "hold",
-                  "expr": "1 if col['score_changed'] == 1 or len(col['new_files']) > 0 else 0"
+                  "expr": "1 if col['score_changed'] == 1 or len(col['new_files']) > 0 or len(col['new_comments_human']) > 0 else 0"
                 }
               ]
             },
@@ -10392,7 +10526,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#3252",
-            "title": "Hoãn hỏi lại khi ticket đổi trong lúc lượt chạy (#3252): chấm lại trên bình luận vừa đọc (s05l) khác kết quả đầu lượt (s03r_required), hoặc có tệp đính kèm mới chưa đọc ⇒ hold = 1, lượt này không tạo phiếu, không đăng; lượt quét sau làm tiếp trên dữ liệu mới",
+            "title": "Hoãn hỏi lại khi ticket đổi trong lúc lượt chạy (#3252): chấm lại trên bình luận vừa đọc (s05l) khác kết quả đầu lượt (s03r_required), hoặc có tệp đính kèm mới chưa đọc, hoặc có BÌNH LUẬN mới của người (không phải AgentOS) giữa lần đọc đầu lượt (s01a) và lần đọc lại (s05r) — cổng xác nhận / mọi verdict chặn khác dựng trên s01a (#3353) ⇒ hold = 1, lượt này không tạo phiếu, không đăng; lượt quét sau làm tiếp trên dữ liệu mới",
             "type": "ai_generated",
             "guard": "s03_evaluator.verdict.blocked > 0"
           },
@@ -10753,6 +10887,140 @@
             "auto_approve_allowed": true
           },
           {
+            "id": "s05p_reread_before_post",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_issue",
+              "version": "1.0.3"
+            },
+            "title": "Đọc lại ticket NGAY SAU khi AMS duyệt phiếu, trước khi đăng (#3353): phiếu có thể chờ nhiều phút, người khác có thể đã trả lời hoặc lượt chạy song song đã đăng cùng câu hỏi",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#3353",
+            "depends_on": [
+              "s04_approval",
+              "s05a_ask_text",
+              "s05h_reask_hold"
+            ],
+            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip and not (s08c_confirm_facts.rows_derived.0.listed_refused or False) and not s05h_reask_hold.rows_derived.0.hold",
+            "params": {
+              "issue_key": "${ticket.key}"
+            }
+          },
+          {
+            "id": "s05pk_post_agent_comments",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "ticket_agent_comments",
+              "version": "1.0.0"
+            },
+            "title": "Sổ bình luận đã ghi, đọc SAU lần đọc lại trước khi đăng (#3353): bình luận của AgentOS (lượt chạy song song vừa đăng) không tính là người trả lời",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#3353",
+            "depends_on": [
+              "s05p_reread_before_post"
+            ],
+            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip and not (s08c_confirm_facts.rows_derived.0.listed_refused or False) and not s05h_reask_hold.rows_derived.0.hold",
+            "inputs": {
+              "issue_key": "${ticket.key}"
+            }
+          },
+          {
+            "id": "s05pl_post_history",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "ams_ticket_required_check",
+              "version": "1.7.0"
+            },
+            "title": "Chỉ số bình luận của AgentOS trên danh sách vừa đọc lại trước khi đăng (#3353) — cùng kỹ năng, cùng sổ như s05l; chỉ dùng _excluded_indexes",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#3353",
+            "depends_on": [
+              "s05p_reread_before_post",
+              "s05pk_post_agent_comments"
+            ],
+            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip and not (s08c_confirm_facts.rows_derived.0.listed_refused or False) and not s05h_reask_hold.rows_derived.0.hold and s05pk_post_agent_comments.rows.0",
+            "inputs": {
+              "rows": [
+                {
+                  "use_case": "",
+                  "required": [],
+                  "summary": "",
+                  "description": "",
+                  "comments": "${s05p_reread_before_post.comments?}",
+                  "attachments": [],
+                  "provided": {},
+                  "agent_comment_times": "${s05pk_post_agent_comments.rows}"
+                }
+              ]
+            }
+          },
+          {
+            "id": "s05q_post_check",
+            "type": "ai_generated",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Bỏ đăng khi sau duyệt ticket có bình luận mới của NGƯỜI (không tính bình luận của AgentOS) hoặc bình luận giống hệt câu hỏi này — skip = 1 kèm lý do thấy được ở run (degrade_when_skipped của bước bàn giao); lượt quét sau làm trên dữ liệu mới (#3353)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#3353",
+            "depends_on": [
+              "s05p_reread_before_post",
+              "s05r_reread_comments",
+              "s05a_ask_text",
+              "s05pl_post_history"
+            ],
+            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip and not (s08c_confirm_facts.rows_derived.0.listed_refused or False) and not s05h_reask_hold.rows_derived.0.hold",
+            "inputs": {
+              "rows": [
+                {
+                  "read_key": "${s05p_reread_before_post.key}",
+                  "seen_comments": "${s05r_reread_comments.comments?}",
+                  "now_comments": "${s05p_reread_before_post.comments?}",
+                  "ask_body": "${s05a_ask_text.rows_derived.0.body || ''}",
+                  "excluded": "${s05pl_post_history.rows_derived.0._excluded_indexes || ''}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "seen_keys",
+                  "expr": "[cell_text(map_value('created', c, '')) + '|' + cell_text(map_value('body', c, '')) for c in (map_value('seen_comments', col, []) or []) if c]"
+                },
+                {
+                  "as": "now_list",
+                  "expr": "(map_value('now_comments', col, []) or [])"
+                },
+                {
+                  "as": "now_keys",
+                  "expr": "[(cell_text(map_value('created', c, '')) + '|' + cell_text(map_value('body', c, ''))) if c else '' for c in col['now_list']]"
+                },
+                {
+                  "as": "bot_idx",
+                  "expr": "[int(x) for x in regex_findall(cell_text(map_value('excluded', col, '')), '[0-9]+')]"
+                },
+                {
+                  "as": "newer_idx",
+                  "expr": "[i for i in range(len(col['now_keys'])) if col['now_keys'][i] != '' and col['now_keys'][i] not in col['seen_keys']]"
+                },
+                {
+                  "as": "person_idx",
+                  "expr": "[i for i in col['newer_idx'] if i not in col['bot_idx']]"
+                },
+                {
+                  "as": "same_ask",
+                  "expr": "[i for i in col['newer_idx'] if fold_text(cell_text(map_value('ask_body', col, ''))) != '' and fold_text(cell_text(map_value('body', col['now_list'][i], ''))) == fold_text(cell_text(map_value('ask_body', col, '')))]"
+                },
+                {
+                  "as": "skip",
+                  "expr": "1 if len(col['person_idx']) > 0 or len(col['same_ask']) > 0 else 0"
+                },
+                {
+                  "as": "reason",
+                  "expr": "'' if col['skip'] == 0 else ('Chưa đăng câu hỏi lại: ticket đã có bình luận giống hệt câu hỏi này (lượt chạy khác vừa đăng) — không đăng trùng.' if len(col['same_ask']) > 0 else 'Chưa đăng câu hỏi lại: ticket có bình luận mới của người sau lần đọc trước khi duyệt — lượt quét sau làm trên dữ liệu mới.')"
+                }
+              ]
+            }
+          },
+          {
             "depends_on": [
               "s04_approval",
               "s05a_ask_text",
@@ -10761,7 +11029,8 @@
               "s06_chat_confirm",
               "s06m_chat_confirm_monitor",
               "s01t_tracking",
-              "s05h_reask_hold"
+              "s05h_reask_hold",
+              "s05q_post_check"
             ],
             "for_each": {
               "as": "item",
@@ -10770,7 +11039,7 @@
               "on_item_error": "fail",
               "over": "${s05a_ask_text.rows_derived}"
             },
-            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip and not (s08c_confirm_facts.rows_derived.0.listed_refused or False) and not s05h_reask_hold.rows_derived.0.hold",
+            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip and not (s08c_confirm_facts.rows_derived.0.listed_refused or False) and not s05h_reask_hold.rows_derived.0.hold and not s05q_post_check.rows_derived.0.skip",
             "id": "s05_jira_add_comment",
             "params": {
               "comment_body": "${item.body}",
@@ -10813,7 +11082,15 @@
                 },
                 {
                   "reason": "Ticket còn thiếu thông tin — đã hỏi lại requester, chưa chuyển sang workflow use case.",
-                  "when": "s03_evaluator.verdict.blocked > 0 and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip"
+                  "when": "s03_evaluator.verdict.blocked > 0 and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip and not s05h_reask_hold.rows_derived.0.hold and not s05q_post_check.rows_derived.0.skip"
+                },
+                {
+                  "reason": "Ticket còn thiếu thông tin nhưng chưa hỏi lại requester: ticket vừa đổi trong lúc lượt chạy (điểm chấm, tệp đính kèm hoặc bình luận mới của người) — lượt quét sau làm trên dữ liệu mới.",
+                  "when": "s03_evaluator.verdict.blocked > 0 and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip and s05h_reask_hold.rows_derived.0.hold"
+                },
+                {
+                  "reason": "Ticket còn thiếu thông tin. ${s05q_post_check.rows_derived.0.reason}",
+                  "when": "s03_evaluator.verdict.blocked > 0 and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip and not s05h_reask_hold.rows_derived.0.hold and s05q_post_check.rows_derived.0.skip"
                 }
               ],
               "reason": "Chưa chuyển sang quy trình xử lý.",
@@ -10830,7 +11107,8 @@
               "s01t_tracking",
               "s03r_required_values",
               "s03o_order_pick",
-              "s03f_required_find_verdict"
+              "s03f_required_find_verdict",
+              "s07l_ticket_links"
             ],
             "guard": "s03_evaluator.verdict.blocked == 0 and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and not s01t_tracking.rows_derived.0.skip and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_inc_11_1' and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_23_1' and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_23_3' and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_02_1_vac' and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_02_2_vac' and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_02_3_vac'",
             "id": "s07c_action",
@@ -10894,7 +11172,7 @@
                 "wf_ams_inc_21_2"
               ],
               "handoff_inputs": {
-                "access_request": "${s02_detect.extraction.data.access_request || s01a_jira_get_issue.summary}",
+                "access_request": "${s07l_ticket_links.rows_derived.0.access_final || s01a_jira_get_issue.summary}",
                 "approval_group_mail": "${s02_detect.extraction.data.approval_group_mail?}",
                 "attachment_id": "${s01a_jira_get_issue.attachments.0.id?}",
                 "channel": "${s02_detect.extraction.data.channel?}",
@@ -10997,7 +11275,15 @@
                 },
                 {
                   "reason": "Ticket còn thiếu thông tin — đã hỏi lại requester, chưa chuyển sang workflow use case.",
-                  "when": "s03_evaluator.verdict.blocked > 0 and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip"
+                  "when": "s03_evaluator.verdict.blocked > 0 and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip and not s05h_reask_hold.rows_derived.0.hold and not s05q_post_check.rows_derived.0.skip"
+                },
+                {
+                  "reason": "Ticket còn thiếu thông tin nhưng chưa hỏi lại requester: ticket vừa đổi trong lúc lượt chạy (điểm chấm, tệp đính kèm hoặc bình luận mới của người) — lượt quét sau làm trên dữ liệu mới.",
+                  "when": "s03_evaluator.verdict.blocked > 0 and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip and s05h_reask_hold.rows_derived.0.hold"
+                },
+                {
+                  "reason": "Ticket còn thiếu thông tin. ${s05q_post_check.rows_derived.0.reason}",
+                  "when": "s03_evaluator.verdict.blocked > 0 and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip and not s05h_reask_hold.rows_derived.0.hold and s05q_post_check.rows_derived.0.skip"
                 }
               ],
               "reason": "Chưa chuyển sang quy trình xử lý.",
@@ -11089,7 +11375,15 @@
                 },
                 {
                   "reason": "Ticket còn thiếu thông tin — đã hỏi lại requester, chưa chuyển sang workflow use case.",
-                  "when": "s03_evaluator.verdict.blocked > 0 and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip"
+                  "when": "s03_evaluator.verdict.blocked > 0 and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip and not s05h_reask_hold.rows_derived.0.hold and not s05q_post_check.rows_derived.0.skip"
+                },
+                {
+                  "reason": "Ticket còn thiếu thông tin nhưng chưa hỏi lại requester: ticket vừa đổi trong lúc lượt chạy (điểm chấm, tệp đính kèm hoặc bình luận mới của người) — lượt quét sau làm trên dữ liệu mới.",
+                  "when": "s03_evaluator.verdict.blocked > 0 and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip and s05h_reask_hold.rows_derived.0.hold"
+                },
+                {
+                  "reason": "Ticket còn thiếu thông tin. ${s05q_post_check.rows_derived.0.reason}",
+                  "when": "s03_evaluator.verdict.blocked > 0 and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip and not s05h_reask_hold.rows_derived.0.hold and s05q_post_check.rows_derived.0.skip"
                 }
               ],
               "reason": "Chưa chuyển sang quy trình xử lý.",
@@ -11221,7 +11515,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.165.0"
+      "version": "1.168.0"
     },
     {
       "data_classes": [
