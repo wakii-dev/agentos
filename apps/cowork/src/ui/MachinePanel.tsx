@@ -44,6 +44,7 @@ import {
   type WaitingJob,
   describeDevice,
   describeDeviceDetail,
+  isOurs,
   describeLastError,
   describePickError,
   describeWaiting,
@@ -187,7 +188,7 @@ export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenR
           </span>
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
-          {status.linked ? (
+          {isOurs(status) ? (
             <Button variant="ghost" data-testid="device-unlink" disabled={busy} onClick={unlink}>
               <Link2Off className="h-4 w-4" aria-hidden="true" />Huỷ liên kết
             </Button>
@@ -205,7 +206,7 @@ export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenR
       </Card>
 
       {/* What the machine is doing and what waits for its browser; empty ⇒ not drawn. */}
-      {status.linked && (
+      {isOurs(status) && (
         <QueueCard
           onError={setError}
           onContinued={(jobId) =>
@@ -216,7 +217,7 @@ export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenR
 
       {/* Gone by itself once the loaded extension connects (extension = true). */}
       {status.local_runtime && !status.extension && <ExtensionSetupCard />}
-      {status.linked && status.local_runtime && (
+      {isOurs(status) && status.local_runtime && (
         <RecordCard rec={rec} busy={busy} request={request} onDismiss={onRequestDone} />
       )}
       {/* Right under the action the person just took — not below the waiting list,

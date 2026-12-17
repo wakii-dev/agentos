@@ -283,3 +283,22 @@ fn an_old_session_is_ended_only_when_the_new_one_is_another() {
     assert!(!unreadable.may_end(Some(&old)));
     assert!(!old.may_end(Some(&unreadable)));
 }
+
+#[test]
+fn signing_in_as_somebody_else_holds_the_machine() {
+    // #3346. RED when the sign-in does not reach the link: the channel goes on.
+    let mut host = host();
+    let store = || Box::new(crate::keychain::MemorySecretStore::default());
+    host.device = crate::runtime::DeviceRuntime::new(store(), store());
+    host.adopt(tokens("r1", "a")).unwrap();
+    let link = crate::runtime::holder::tests::link_of(Some("a"));
+    host.device().adopt(link).unwrap();
+    host.sign_out().unwrap();
+    assert!(!host.device().of_another());
+    host.adopt(tokens("r2", "b")).unwrap();
+    assert!(host.device().of_another());
+    host.sign_out().unwrap();
+    assert!(host.device().of_another(), "not back to the work of \"a\"");
+    host.adopt(tokens("r3", "a")).unwrap();
+    assert!(!host.device().of_another());
+}

@@ -63,6 +63,9 @@ export function readWaitingJobs(payload: unknown): WaitingJob[] {
   });
 }
 
+/** Linked, and to the person who is signed in. */
+export const isOurs = (status: DeviceStatus): boolean => status.linked && !status.of_another;
+
 /**
  * What the person is told about this machine.
  *
@@ -73,6 +76,7 @@ export function readWaitingJobs(payload: unknown): WaitingJob[] {
 export function describeDevice(status: DeviceStatus | null): string {
   if (!status) return "Đang kiểm tra máy này…";
   if (!status.linked) return "Máy này chưa được liên kết";
+  if (status.of_another) return "Máy này đang liên kết với tài khoản khác";
   if (status.status === "pending") return "Đang chờ quản trị duyệt máy này";
   if (status.status === "revoked") return "Máy này đã bị thu hồi";
   if (status.status === "expired") return "Liên kết máy này đã hết hạn";
@@ -159,6 +163,15 @@ export function describePickError(error: unknown): string {
   }
   if (raw.includes("folder_not_local")) return "Chọn một thư mục nằm trên máy này.";
   if (raw.includes("device_not_linked")) return "Máy này chưa được liên kết.";
+  if (raw.includes("device_of_another")) {
+    return "Máy này đang liên kết với tài khoản khác. Bấm “Liên kết máy này” để dùng máy bằng tài khoản đang đăng nhập.";
+  }
+  if (raw.includes("profile_in_use")) {
+    return "Đóng các cửa sổ Chrome mà Cowork đã mở, rồi bấm lại.";
+  }
+  if (raw.includes("status_404")) {
+    return "Máy chủ không tìm thấy việc này cho tài khoản đang đăng nhập. Mở thẻ Máy này xem máy đang liên kết với ai, rồi thử lại.";
+  }
   if (raw.includes("folder_transfer_not_supported")) {
     return "Hệ thống chưa hỗ trợ chọn thư mục từ bản Cowork này.";
   }

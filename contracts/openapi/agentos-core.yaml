@@ -12112,6 +12112,23 @@ components:
         proof:
           type: string
           description: base64url Ed25519 signature over `pairing_token || sub`.
+        replaces:
+          type: object
+          description: |
+            The machine is linked to somebody else (#3346: one machine, one person). Proof
+            that it holds the OLD key; the core retires that link in the same transaction.
+          required: [pubkey_ed25519, proof]
+          properties:
+            pubkey_ed25519:
+              type: string
+              description: The old key. base64url, raw 32 bytes.
+            proof:
+              type: string
+              description: |
+                base64url Ed25519 signature made with the old key over
+                `replace`, `pairing_token`, `sub` and the new `pubkey_ed25519`,
+                joined by a line feed.
+          additionalProperties: false
       additionalProperties: false
     DeviceEnrollResponse:
       type: object

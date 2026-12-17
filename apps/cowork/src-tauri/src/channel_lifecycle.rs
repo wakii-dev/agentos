@@ -15,6 +15,19 @@ impl Channel {
         }
     }
 
+    /// Somebody else signed in (#3346): every job stops, here and in the browser. The
+    /// journal stays — these jobs are reported as cut off when the owner is back.
+    pub async fn pause(&self, device: &DeviceRuntime) {
+        let mut running = device.queue().running();
+        self.running.abort_all();
+        // One may have got its turn in between.
+        running.extend(device.queue().running());
+        running.sort_by(|a, b| a.0.cmp(&b.0));
+        running.dedup_by(|a, b| a.0 == b.0);
+        device.halt(running).await;
+        edge::observe("channel_paused", "another_person");
+    }
+
     /// The gateway revoked this machine: stop every job, delete the journal
     /// (the core refuses reports from a revoked machine, so the entries can
     /// never be settled, and a revoked laptop keeps no record of its work —

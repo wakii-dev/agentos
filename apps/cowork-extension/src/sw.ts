@@ -45,6 +45,7 @@ import { describe } from "./replay";
 import {
   PAUSED_JOB_MISMATCH,
   type ReplayJobHost,
+  cancelAttaching,
   cancelNamesAnotherJob,
   cancelPersonWait,
   continueReplayJob,
@@ -335,6 +336,7 @@ export async function handleHostMessage(message: HostMessage): Promise<void> {
         send("replay.done", id, { status: "failed", reason: PAUSED_JOB_MISMATCH });
         return;
       }
+      cancelAttaching(message);
       await release();
       send("replay.done", id, { status: "failed", reason: "cancelled" });
       return;

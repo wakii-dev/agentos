@@ -37,6 +37,7 @@ pub mod auth;
 pub mod bridge;
 pub mod browser_detect;
 pub mod browser_job;
+pub mod change_hands;
 pub mod channel;
 pub mod chat;
 pub mod chrome;
@@ -319,6 +320,7 @@ pub fn spawn_session_keeper(app: tauri::AppHandle) {
             publish_auth(&app, event, state.status(), error);
         }
         loop {
+            app.state::<HostState>().settle_holder();
             tokio::time::sleep(KEEPER_TICK).await;
             let state = app.state::<HostState>();
             if let Some((event, error)) = state.keep_alive().await {

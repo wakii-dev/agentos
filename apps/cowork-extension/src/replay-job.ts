@@ -92,6 +92,18 @@ export type ReplayJobHost = {
   send(type: "replay.done" | "replay.event" | "replay.chunk", id: string, body: Record<string, unknown>): void;
 };
 
+/** A start that has no session yet: a cancel finds nothing to release, so it marks this. */
+type Attaching = { jobId: string | undefined; cancelled: boolean };
+let attaching: Attaching | undefined;
+
+/** `replay.cancel` for a job still attaching to its tab: it ends before its first step. */
+export function cancelAttaching(message: HostMessage): void {
+  const named = readJobId(message.job_id);
+  if (attaching && (named === undefined || named === attaching.jobId)) {
+    attaching.cancelled = true;
+  }
+}
+
 /**
  * `replay.start {steps, dynamic_params?, stop_before_seq?, checks?, test_mode?,
  * screenshot_on_failure?, tab?, capture?}`. With `test_mode` (spec
@@ -156,12 +168,23 @@ export async function startReplay(host: ReplayJobHost, message: HostMessage, id:
   const dynamicParams = readParams(message.dynamic_params);
 
   let session: CdpSession;
+  const start: Attaching = { jobId, cancelled: false };
+  attaching = start;
   try {
     // `withPopups` starts watching for tabs the page opens NOW: the popup is
     // created by a click that comes before the `new_page` step.
     session = withPopups(tab === undefined ? await attachTab(await activeTabId()) : await attachJobWindow());
   } catch (error) {
     host.send("replay.done", id, { status: "failed", reason: describe(error) });
+    return;
+  } finally {
+    if (attaching === start) {
+      attaching = undefined;
+    }
+  }
+  if (start.cancelled) {
+    await session.detach();
+    host.send("replay.done", id, { status: "failed", reason: "cancelled" });
     return;
   }
   const progress = progressOf(steps);

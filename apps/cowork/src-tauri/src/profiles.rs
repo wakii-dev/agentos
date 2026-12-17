@@ -125,6 +125,15 @@ pub fn job_profile(job: &EdgeJob) -> Result<JobProfile, &'static str> {
     Ok(JobProfile { slot, label })
 }
 
+/// Beside the profiles; not a profile key, so never taken for one.
+const PERSON_FILE: &str = "person";
+
+fn digest(person: &str) -> String {
+    use base64::Engine as _;
+    use sha2::Digest as _;
+    crate::device::B64.encode(sha2::Sha256::digest(person.as_bytes()))
+}
+
 /// The isolated profiles on this machine: one owner-only directory per key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProfileStore {
@@ -175,6 +184,24 @@ impl ProfileStore {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(e) => Err(format!("profile_delete:{}", e.kind())),
         }
+    }
+
+    /// Writes down whose sign-ins these profiles hold (a digest, not the name): a profile
+    /// is named by the work, so the next person's work would open it (#3346).
+    pub fn belongs_to(&self, person: &str) {
+        let written = create_owner_only(&self.root)
+            .and_then(|()| std::fs::write(self.root.join(PERSON_FILE), digest(person)));
+        if let Err(err) = written {
+            // Nobody's, rather than still the person before.
+            let _ = std::fs::remove_file(self.root.join(PERSON_FILE));
+            crate::edge::observe("profiles_person_not_written", &err.kind().to_string());
+        }
+    }
+
+    /// The profiles are known to be of somebody other than `person`.
+    pub fn of_another(&self, person: &str) -> bool {
+        std::fs::read_to_string(self.root.join(PERSON_FILE))
+            .is_ok_and(|known| known != digest(person))
     }
 
     /// The keys that have a profile directory.

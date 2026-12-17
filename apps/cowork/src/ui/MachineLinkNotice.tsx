@@ -1,5 +1,5 @@
 /**
- * This machine is not linked (any more), so the steps that run on a machine will not
+ * This machine is not linked (any more), or to somebody else (#3346), so the steps that run on a machine will not
  * run here (#3327, #3303). Said in a dialog once; "Để sau" leaves a band at the top of
  * the window, on every tab, until the machine is linked. Both go by themselves then.
  */
@@ -16,12 +16,13 @@ export const LINK_POLL_MS = 5_000;
 /** A refusal can be a gateway that is restarting; one that lasts is the link. */
 export const REFUSED_FOR_MS = 30_000;
 
-export type LinkProblem = "unlinked" | "relink";
+export type LinkProblem = "unlinked" | "another" | "relink";
 
 /** What is wrong with this machine's link; `refusedFor` = how long the server has refused it. */
 export function linkProblem(device: DeviceStatus | null, refusedFor = 0): LinkProblem | null {
   if (!device?.local_runtime) return null;  // the web bundle and phones run no step
   if (!device.linked) return "unlinked";
+  if (device.of_another) return "another";
   if (device.status === "revoked" || device.status === "expired") return "relink";
   return refused(device) && refusedFor >= REFUSED_FOR_MS ? "relink" : null;
 }
@@ -34,6 +35,12 @@ const WORDS: Record<LinkProblem, { title: string; body: string; band: string; ac
     title: "Máy này chưa được liên kết",
     body: "Các bước cần chạy trên máy, như chọn thư mục, gửi tệp hay thao tác trên trình duyệt, sẽ không chạy được ở đây.",
     band: "Máy này chưa được liên kết. Các bước chạy trên máy sẽ không chạy được ở đây.",
+    action: "Liên kết máy này",
+  },
+  another: {
+    title: "Máy này đang liên kết với tài khoản khác",
+    body: "Các bước cần chạy trên máy sẽ không chạy được ở đây. Liên kết máy này thì máy chuyển sang tài khoản đang đăng nhập; tài khoản trước muốn dùng lại máy thì phải liên kết lại.",
+    band: "Máy này đang liên kết với tài khoản khác. Các bước chạy trên máy sẽ không chạy được ở đây.",
     action: "Liên kết máy này",
   },
   relink: {
@@ -79,8 +86,8 @@ export function MachineLinkNotice({ onAsking }: { /** The dialog is open (not th
   const link = () => {
     setBusy(true);
     setError("");
-    // A link that is refused is in the way of a new one.
-    void (device?.linked ? deviceUnlink() : Promise.resolve())
+    // A link that is refused is in the way of a new one; somebody else's is retired by ours.
+    void (device?.linked && !device.of_another ? deviceUnlink() : Promise.resolve())
       .then(() => deviceLink())
       .then((now) => { setDevice(now); setProblem(linkProblem(now)); })
       .catch((e: unknown) => setError(describePickError(e)))

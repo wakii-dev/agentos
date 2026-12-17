@@ -137,8 +137,16 @@ async def enroll_device(
             store, connection, tenant_id=tenant_id, user_sub=user_sub,
             pairing_token=body.pairing_token,
             pubkey_ed25519=body.pubkey_ed25519, proof=body.proof,
-            os_info=body.os_info)
+            os_info=body.os_info,
+            replaces=body.replaces.model_dump() if body.replaces else None)
         device = result.pop("_device")
+        replaced = result.pop("_replaced")
+        if replaced:  # in the tenant the old link was of, which need not be the caller's
+            audit(store, connection, actor=f"user:{user_sub}",
+                  event_type="device.revoked", tenant_id=replaced["tenant_id"],
+                  payload={"device_id": replaced["device_id"],
+                           "reason": replaced["revoke_reason"],
+                           "cancelled_jobs": replaced.get("cancelled_jobs", 0)})
         audit(store, connection, actor=f"user:{user_sub}",
               event_type="device.enrolled", tenant_id=tenant_id,
               payload={"device_id": device["device_id"],

@@ -73,6 +73,15 @@ class DevicePairingCreateBody(BaseModel):
     requested_caps: list[str] | None = None
 
 
+class DeviceReplacesBody(BaseModel):
+    """The old key of a machine that was linked to somebody else, and a proof of it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pubkey_ed25519: str = Field(min_length=32, max_length=128)
+    proof: str = Field(min_length=32, max_length=256)
+
+
 class DeviceEnrollBody(BaseModel):
     """``DeviceEnrollRequest``: what the Cowork host sends to redeem a pairing.
 
@@ -86,6 +95,7 @@ class DeviceEnrollBody(BaseModel):
     pubkey_ed25519: str = Field(min_length=32, max_length=128)
     os_info: dict | None = None
     proof: str = Field(min_length=32, max_length=256)
+    replaces: DeviceReplacesBody | None = None
 
 
 class DevicePatchBody(BaseModel):

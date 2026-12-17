@@ -34,6 +34,11 @@ R-5/R-6: máy user liên kết bằng danh tính Keycloak không mật khẩu tr
 3. **Client phía máy là Rust trong host Tauri** (ADR-0059 vòng 3): không sidecar Python, không PyInstaller ⇒ WSS client, policy enforcer, grant thư mục, hash/upload đều ở host Rust; trình duyệt do extension TS điều khiển qua native messaging.
 4. **Tên hạ tầng theo deployment mới** (ADR-0069): chart/deployment `agentos-edge-gateway`, namespace `agentos`, host `agentos.test` (local), env prefix `AGENTOS_*`; path `/devices`, `/edge/connect` **không tiền tố version**.
 
+## Cập nhật quyết định (B, 2026-12-17 — #3346)
+
+- **Một máy một người.** Máy chỉ chạy việc của người đã liên kết. Người khác đăng nhập trên máy thì host ngắt kênh và dừng việc đang chạy.
+- **Đổi chủ:** `POST /devices/enroll` nhận thêm `replaces {pubkey_ed25519, proof}`; `proof` là chữ ký bằng **khóa cũ** trên `replace ⏎ pairing_token ⏎ sub ⏎ pubkey mới`. Core thu hồi liên kết cũ trong cùng giao dịch và ghi audit ở tenant của liên kết cũ. Khóa không được dùng lại cho người mới.
+
 ## Consequences
 
 ### Positive

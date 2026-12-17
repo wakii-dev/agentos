@@ -69,6 +69,17 @@ describe("MachineLinkNotice", () => {
     expect(document.activeElement?.textContent).toContain("B");
   });
 
+  it("says the machine is somebody else's, and links it without unlinking theirs (#3346)", async () => {
+    await shown({ ...LINKED, online: false, of_another: true });
+    expect(prompt()?.textContent).toContain("đang liên kết với tài khoản khác");
+    ipc.deviceLink.mockRejectedValueOnce("invalid_request:profile_in_use").mockResolvedValue(LINKED);
+    await act(async () => { fireEvent.click(screen.getByTestId("machine-link-now")); });
+    expect(prompt()?.textContent).toContain("Đóng các cửa sổ Chrome");
+    await act(async () => { fireEvent.click(screen.getByTestId("machine-link-now")); });
+    expect(ipc.deviceUnlink).not.toHaveBeenCalled();
+    expect(prompt()).toBeNull();
+  });
+
   it("links from the dialog and goes away", async () => {
     await shown(UNLINKED);
     ipc.deviceLink.mockResolvedValue(LINKED);

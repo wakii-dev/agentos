@@ -169,7 +169,7 @@ describe("FolderPrompt", () => {
 
   it.each([
     ["not linked", { ...READY, linked: false }], ["not approved yet", { ...READY, status: "pending" }],
-    ["revoked", { ...READY, status: "revoked" }], ["a phone", { ...READY, local_runtime: false }],
+    ["revoked", { ...READY, status: "revoked" }], ["somebody else's", { ...READY, of_another: true }], ["a phone", { ...READY, local_runtime: false }],
   ])("asks nothing on a machine that cannot choose a folder (%s)", async (_name, status) => {
     waiting(job("ej_1"));
     ipc.deviceStatus.mockResolvedValue(status);
@@ -187,6 +187,16 @@ describe("FolderPrompt", () => {
     await act(async () => { fireEvent.click(screen.getByTestId("folder-prompt-pick")); });
     expect(dialog()?.textContent).toContain("Chọn một thư mục nằm trên máy này.");
     expect(screen.getByTestId("folder-prompt-pick")).toHaveProperty("disabled", false);
+  });
+
+  it("never shows the server's 404 as it is (#3346)", async () => {
+    waiting(job("ej_1"));
+    ipc.deviceJobPickFolder.mockRejectedValue("status_404:Not Found");
+    render(<FolderPrompt />);
+    await settle();
+    await act(async () => { fireEvent.click(screen.getByTestId("folder-prompt-pick")); });
+    expect(dialog()?.textContent).toContain("cho tài khoản đang đăng nhập");
+    expect(dialog()?.textContent).not.toContain("404");
   });
 
   it.each(["button", "Escape"])("leaves the work in Máy này on Để sau (%s), and asks again for a new reason", async (how) => {

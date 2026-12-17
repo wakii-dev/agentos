@@ -775,6 +775,29 @@ class DevicePairing(BaseModel):
     expires_at: AwareDatetime
 
 
+class Replaces(BaseModel):
+    """
+    The machine is linked to somebody else (#3346: one machine, one person). Proof
+    that it holds the OLD key; the core retires that link in the same transaction.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    pubkey_ed25519: str
+    """
+    The old key. base64url, raw 32 bytes.
+    """
+    proof: str
+    """
+    base64url Ed25519 signature made with the old key over
+    `replace`, `pairing_token`, `sub` and the new `pubkey_ed25519`,
+    joined by a line feed.
+
+    """
+
+
 class DeviceEnrollRequest(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -788,6 +811,12 @@ class DeviceEnrollRequest(BaseModel):
     proof: str
     """
     base64url Ed25519 signature over `pairing_token || sub`.
+    """
+    replaces: Replaces | None = None
+    """
+    The machine is linked to somebody else (#3346: one machine, one person). Proof
+    that it holds the OLD key; the core retires that link in the same transaction.
+
     """
 
 
