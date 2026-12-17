@@ -28,7 +28,8 @@
     "wf_ams_sr_23_2 1.9.1 #3256 (AMS FADS-53943 16/12, R-17; chị QuyenLT26: «lấy theo trạng thái giống RSA»): ảnh kết quả ghi trạng thái đơn bằng chữ của màn hình RSA («Trả hàng một phần»); mã lạ ⇒ giữ tên hệ thống. Chỉ ảnh — ghi chú ticket và chat giữ tên hệ thống.",
     "wf_ams_sr_23_2 1.9.2 #3294 (R-17): bộ lọc «Trạng thái đơn hàng» của RSA ghi mã 2 là «Đơn hủy» (không phải «Đã hủy»); mã 3, 4, 5 đã khớp (Trả hàng toàn phần / Hoàn tất / Trả hàng một phần). Chỉ nhãn trên ảnh.",
     "wf_ams_sr_23_2 1.10.0 #3321 R-18 (AMS 17/12, FADS-54120): ảnh kết quả — số tiền giảm làm tròn (không cắt lẻ); bỏ dòng «Đối tượng áp dụng» và «Loại trừ thuộc tính»; «Cơ cấu loại trừ» so mỗi mã với mọi mã đang xét (trên đơn + mã requester nêu); «Điều kiện đầu vào» nối các sản phẩm CTKM khai báo bằng «hoặc». Chỉ ảnh — kết luận và comment không đổi.",
-    "wf_ams_sr_23_2 1.10.1 #3321 R-18 (chị QuyenLT26 17/12, màn Promotion): «Kênh áp dụng» — CTKM để trống danh sách kênh (Promotion ghi «Tất cả») ⇒ mọi kênh đều thoả, «đạt»; CTKM liệt kê kênh ⇒ «không đối chiếu» (snapshot đơn chưa có kênh). Chỉ ảnh."
+    "wf_ams_sr_23_2 1.10.1 #3321 R-18 (chị QuyenLT26 17/12, màn Promotion): «Kênh áp dụng» — CTKM để trống danh sách kênh (Promotion ghi «Tất cả») ⇒ mọi kênh đều thoả, «đạt»; CTKM liệt kê kênh ⇒ «không đối chiếu» (snapshot đơn chưa có kênh). Chỉ ảnh.",
+    "wf_ams_sr_23_2 1.11.0 #3321 R-18 (f) (chủ use case xác nhận 17/12: kênh đơn 2 = mRSA): «Kênh áp dụng» so kênh bán của đơn (orderChanel, aegis !555) với kênh CTKM liệt kê qua bảng ams_order_channel_map — có trong danh sách ⇒ đạt, không có ⇒ không đạt; đơn chưa có kênh hoặc kênh ngoài bảng ⇒ không đối chiếu. Chỉ ảnh."
   ],
   "workflow": {
     "data_classes": [
@@ -1482,7 +1483,9 @@
                 "asked_rows": "${s01b_order_facts.rows_derived.0.asked_rows?}",
                 "tgt_items": "${s02i_get_promotion_targets_by_code.items?}",
                 "tgt_report": "${s02i_get_promotion_targets_by_code.report?}",
-                "fc_items": "${s02j_get_promotion_field_configures.items.0?}"
+                "fc_items": "${s02j_get_promotion_field_configures.items.0?}",
+                "order_channel": "${s01a_get_order_check_snapshot.items.0.orderChanel?}",
+                "channel_map": "${table.ams_order_channel_map}"
               }
             ]
           },
@@ -1669,7 +1672,7 @@
               },
               {
                 "as": "d_channel",
-                "expr": "[{'i': x['i'], 'code': x['code'], 'condition': 'Kênh áp dụng', 'required': join_text([map_value('Channel|' + ch, col['fc_name'], 'mã ' + ch) for ch in chs], ', ') or 'Tất cả', 'actual': 'mọi kênh đều thoả' if len(chs) == 0 else 'đơn chưa có dữ liệu kênh', 'status': 'đạt' if len(chs) == 0 else 'không đối chiếu'} for x in col['promos'] if x['found'] == 1 for chs in [[cell_text(ch) for ch in (map_value('channels', x['p']) or []) if cell_text(ch) != '']]]"
+                "expr": "[{'i': x['i'], 'code': x['code'], 'condition': 'Kênh áp dụng', 'required': join_text([map_value('Channel|' + ch, col['fc_name'], 'mã ' + ch) for ch in chs], ', ') or 'Tất cả', 'actual': 'mọi kênh đều thoả' if len(chs) == 0 else ('đơn chưa có dữ liệu kênh' if oc == '' else (('kênh đơn mã ' + oc + ' chưa có trong bảng ánh xạ kênh') if pc == '' else (map_value('Channel|' + pc, col['fc_name'], pc) + ' (kênh đơn mã ' + oc + ')'))), 'status': 'đạt' if len(chs) == 0 else ('không đối chiếu' if oc == '' or pc == '' else ('đạt' if pc in chs else 'không đạt'))} for x in col['promos'] if x['found'] == 1 for chs in [[cell_text(ch) for ch in (map_value('channels', x['p']) or []) if cell_text(ch) != '']] for oc in [cell_text(col['order_channel']) if not_null(col['order_channel']) else ''] for pc in [first_text([cell_text(map_value('promotion_channel', r)) for r in (col['channel_map'] or []) if oc != '' and cell_text(map_value('order_channel', r)) == oc])]]"
               },
               {
                 "as": "d_target",
@@ -2564,7 +2567,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.10.1"
+    "version": "1.11.0"
   },
   "external_tables": [
     "ams_required_fields"

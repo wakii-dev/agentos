@@ -427,15 +427,47 @@ def test_r18_the_discount_on_the_order_is_rounded():
     assert evaluate(expr, {"rows": lines}) == "1000000"
 
 
-def test_r18_channel_all_is_met_and_a_listed_channel_is_not_compared_yet():
-    """chị QuyenLT26 17/12 (Promotion portal): «Kênh áp dụng = Tất cả» (channels []) = every channel ⇒ «đạt»; a CTKM that lists
-    channels needs the order's channel, which the order read does not return yet ⇒ «không đối chiếu» (never a guess)."""
+def test_r18_channel_the_order_channel_against_the_listed_channels():
+    """#3321 R-18 (f): «Kênh áp dụng = Tất cả» (channels []) = every channel ⇒ «đạt» (chị QuyenLT26 17/12); a CTKM that lists
+    channels is compared with the order's channel (orderChanel, aegis !555) through ams_order_channel_map — listed ⇒
+    «đạt», not listed ⇒ «không đạt»; no order channel, or a channel the table does not map ⇒ «không đối chiếu» (no guess)."""
     from services.runtime.specs.expr_engine import evaluate
 
     expr = next(x["expr"] for x in _steps()["s02e_promo_conditions"]["params"]["derivations"] if x["as"] == "d_channel")
-    col = {"fc_name": {"Channel|mRSA": "mRSA"},
-           "promos": [{"i": 0, "code": "KM-A", "found": 1, "p": {"channels": []}},
-                      {"i": 1, "code": "KM-B", "found": 1, "p": {"channels": ["mRSA"]}}]}
-    rows = evaluate(expr, {"col": col, **col})
-    assert [(r["code"], r["required"], r["status"]) for r in rows] == [
-        ("KM-A", "Tất cả", "đạt"), ("KM-B", "mRSA", "không đối chiếu")]
+    cmap = next(t for t in _load(W2)["tables"] if t["name"] == "ams_order_channel_map")["rows"]
+    promos = [{"i": 0, "code": "KM-A", "found": 1, "p": {"channels": []}},
+              {"i": 1, "code": "KM-B", "found": 1, "p": {"channels": ["mRSA", "WebRSA"]}},
+              {"i": 2, "code": "KM-C", "found": 1, "p": {"channels": ["WebRSA"]}},
+              {"i": 3, "code": "KM-D", "found": 0, "p": None}]
+
+    def run(order_channel):
+        col = {"fc_name": {"Channel|mRSA": "mRSA", "Channel|WebRSA": "WebRSA"}, "promos": promos,
+               "order_channel": order_channel, "channel_map": cmap}
+        return [(r["code"], r["required"], r["actual"], r["status"]) for r in evaluate(expr, {"col": col, **col})]
+
+    all_met = ("KM-A", "Tất cả", "mọi kênh đều thoả", "đạt")
+    assert run("2") == run(2) == [all_met, ("KM-B", "mRSA, WebRSA", "mRSA (kênh đơn mã 2)", "đạt"),
+                                  ("KM-C", "WebRSA", "mRSA (kênh đơn mã 2)", "không đạt")]
+    for missing in (None, ""):
+        assert run(missing) == [all_met, ("KM-B", "mRSA, WebRSA", "đơn chưa có dữ liệu kênh", "không đối chiếu"),
+                                ("KM-C", "WebRSA", "đơn chưa có dữ liệu kênh", "không đối chiếu")]
+    assert [r[3] for r in run("5")] == ["đạt", "không đối chiếu", "không đối chiếu"]
+    assert "kênh đơn mã 5 chưa có trong bảng ánh xạ kênh" in run("5")[1][2]
+
+
+def test_r18_channel_wiring_one_table_and_the_contract():
+    """The order channel reaches s02e from the order read, the mapping is ONE data table (only the confirmed row:
+    OrderChanel 2 = mRSA, 17/12), and the contract fixture — the seed output_schema the hub prunes with
+    (additionalProperties false) — declares the keys aegis !555 adds, or the hub would drop them silently."""
+    row = _steps()["s02e_promo_conditions"]["inputs"]["rows"][0]
+    assert row["order_channel"] == "${s01a_get_order_check_snapshot.items.0.orderChanel?}"
+    assert row["channel_map"] == "${table.ams_order_channel_map}"
+    table = next(t for t in _load(W2)["tables"] if t["name"] == "ams_order_channel_map")
+    assert table["version"] == "1.0.0"
+    assert table["rows"] == [{"order_channel": "2", "order_channel_name": "MobileRSA", "promotion_channel": "mRSA"}]
+    fx = _load(ROOT / "tools/mcp_mock/fixtures/ict-order-read.json")
+    schema = next(t for t in fx["tools"] if t["name"] == "getOrderCheckSnapshot")["output_schema"]
+    assert {"orderChanel", "shopCode"} <= set(schema["properties"]) and schema["additionalProperties"] is False
+    line = schema["properties"]["lines"]["items"]
+    assert {"sectorCode", "sectorName", "productTypeCode", "productTypeName", "brandCode", "brandName"} <= set(
+        line["properties"]) and line["additionalProperties"] is False

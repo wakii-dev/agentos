@@ -1448,6 +1448,20 @@
             ],
             "description": "Loại đơn (chuỗi của hệ thống)"
           },
+          "orderChanel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Kênh bán của đơn (mã OrderChanel của RSA, ví dụ 2 = MobileRSA / mRSA); aegis !555"
+          },
+          "shopCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã shop của đơn; aegis !555"
+          },
           "createdDate": {
             "type": [
               "string",
@@ -1625,6 +1639,48 @@
                     "null"
                   ],
                   "description": "Mã combo (nếu có)"
+                },
+                "sectorCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Ngành hàng (productSector.uniqueId); aegis !555"
+                },
+                "sectorName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên ngành hàng; aegis !555"
+                },
+                "productTypeCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Loại hàng (productType.uniqueId); aegis !555"
+                },
+                "productTypeName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên loại hàng; aegis !555"
+                },
+                "brandCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Thương hiệu (brandObj.code); aegis !555"
+                },
+                "brandName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên thương hiệu; aegis !555"
                 }
               }
             }
