@@ -208,9 +208,9 @@ def test_the_export_rule_ask_is_only_that_it_is_missing(uc):
 
 def test_versions():
     wf = next(w for w in _w1()["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert wf["version"] == "1.164.0"
+    assert wf["version"] == "1.165.0"
     auth = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
-    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.164.0"
+    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.165.0"
     assert next(t for t in _w1()["tables"]
                 if t["name"] == "ams_required_fields")["version"] == "1.61.0"
     lib = json.loads((PACKS / "library-ams-intake.json").read_text("utf-8"))
