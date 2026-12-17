@@ -205,8 +205,9 @@ def test_the_overlay_carries_the_same_change_versions_and_label():
         assert o["steps"][sid]["params"]["derivations"] == f[sid]["params"]["derivations"], sid
         assert o["steps"][sid]["inputs"] == f[sid]["inputs"], sid
     assert o["steps"]["s00e_image_reply"]["guard"] == f["s00e_image_reply"]["guard"]
-    assert o["version"] == "2.14.0" and ov["pack"]["pack_version"] == pack["pack_version"] == "0.7.101"
-    assert "#3352" in pack["_comment"][0] and ov["pack"]["_comment"][0] == pack["_comment"][0]
+    assert o["version"] == "2.14.0" and ov["pack"]["pack_version"] == pack["pack_version"] == "0.7.102"
+    note = [c for c in pack["_comment"] if c.startswith("#3352 ")]  # newer notes go first (#3356 came after)
+    assert len(note) == 1 and note[0] in ov["pack"]["_comment"]
     wf = next(w for w in pack["workflows"] if w["name"] == o["name"])
     assert wf["version"] == "2.14.0"
     labels = next(r for r in wf["definition"]["result_steps"] if r["step"] == "s00d2_gate_all")["value_labels"]["verdict"]
