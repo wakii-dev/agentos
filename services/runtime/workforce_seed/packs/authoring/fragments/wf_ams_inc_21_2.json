@@ -2,7 +2,7 @@
   "_comment": [
     "INC-21.2 1.0.0 (#3068, spec ams-inc-21-2-aegis, owner duyệt 2026-12-11): shop in được boom giá thường / boom hotsale của SKU nhưng thiếu dòng khuyến mãi (FADS, FPT Shop). Workflow riêng đi đường tổng quát: đọc ticket + kiểm dữ liệu bắt buộc theo bảng W1 (mã shop, mã sản phẩm, ảnh/clip, mã CTKM — một nguồn), tra RSA ICT In Bom + PIM mỗi SKU (≤ 10) và Promotion ICT (getPromotionByCode + getPromotionRulesByCode) mỗi mã CTKM (≤ 5, bỏ trùng) bằng phiên SSO của Monitor, dựng một dòng dữ kiện cho mỗi cặp SKU × mã, kết luận bằng bảng quyết định (rule_table_decision, 10 luật loại trừ nhau + lookup_failed), tra PL / đội / độ ưu tiên ở ams_w2_conclusions, ghi chú + ảnh + một comment tag reporter qua một thẻ WF-W1-02 (khuôn INC-21.1 1.13.1). Nền tảng chưa có gọi workflow con đồng bộ nên các bước đọc ticket và phần kết chép từ wf_ams_inc_21_1 (như INC-26.1).",
     "Loại khuyến mãi lên boom (AD-5, AD-6): bảng ams_boom_promo_outputs 1.0.0 là DỮ LIỆU — mỗi dòng {source: output | promotion, field, test: positive | text | list, kind, on_boom, label, verified_against}; boom_kind = on_boom (có phần tử khớp dòng on_boom = true) | not_on_boom (mọi phần tử khớp dòng on_boom = false) | unknown (còn lại ⇒ unexplained, PL Data). Dòng khởi tạo là GIẢ THUYẾT theo tên trường (verified_against = null), kiểm bằng response thật ở T-9; thêm loại KM không lên boom = thêm dòng on_boom = false, không sửa workflow.",
-    "OQ-12 TẠM (chờ owner chốt): excluded_by_hotsale tính MỌI kiểu promotionExcludeType (hotsale_code ∈ promotionExcludes[].code, hotsale ≠ chính mã đang xét); kiểu loại trừ ghi ở cột excl_type để sau này giới hạn một kiểu chỉ là sửa biểu thức hotsale_hits. Hiệu lực trong ngày: fromHour / toHour là cửa sổ UTC so với giờ UTC tạo ticket (như SR-23.2, ICT không offset = UTC), ngày so theo giờ VN; ngày không đọc được ⇒ coi là không chứng minh được hết hiệu lực (không kết luận promo_not_in_effect)."
+    "OQ-12 TẠM (chờ owner chốt): excluded_by_hotsale tính MỌI kiểu promotionExcludeType (hotsale_code ∈ promotionExcludes[].code, hotsale ≠ chính mã đang xét); kiểu loại trừ ghi ở cột excl_type để sau này giới hạn một kiểu chỉ là sửa biểu thức hotsale_hits. Hiệu lực trong ngày: mốc ngày giờ của ICT Promotion không có offset (fromDate, toDate, shopConditions, creationTime, fromHour, toHour) là giờ Việt Nam (AD-14, #3311), mốc có offset (lastModificationTime của boom) quy về giờ VN; fromHour / toHour so với giờ VN tạo ticket; ngày không đọc được ⇒ coi là không chứng minh được hết hiệu lực (không kết luận promo_not_in_effect)."
   ],
   "workflow": {
     "approver_role": "ams.approver",
@@ -1102,11 +1102,7 @@
               },
               {
                 "as": "ct",
-                "expr": "dt_text(col['created'], 'HH:mm') if not_null(col['created']) else ''"
-              },
-              {
-                "as": "vn_off",
-                "expr": "int(dt_hours_between(col['created'], col['created_vn'])) if not_null(col['created_vn']) else 7"
+                "expr": "col['cv'][11:16] if col['cv'] != '' else ''"
               },
               {
                 "as": "created_text",
@@ -1118,7 +1114,7 @@
               },
               {
                 "as": "date_rows",
-                "expr": "[{'text': t, 'iso': t, 'bare': 1 if regex_match(regex_extract(t, '^\\\\s*(.*?)\\\\s*$', 1), '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') else 0} for i, t in enumerate(col['texts']) if t not in col['texts'][:i]]"
+                "expr": "[{'text': t, 'iso': t, 'bare': 1 if regex_match(regex_extract(t, '^\\\\s*(.*?)\\\\s*$', 1), '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') else 0, 'aware': 1 if regex_match(t, '[T ][0-9]{2}:[0-9]{2}(:[0-9]{2})?([.][0-9]+)?[ ]?(Z|[+-][0-9]{2}(:?[0-9]{2})?)[ ]*$') else 0} for i, t in enumerate(col['texts']) if t not in col['texts'][:i]]"
               }
             ]
           },
@@ -1146,7 +1142,7 @@
             "derivations": [
               {
                 "as": "vn_a",
-                "expr": "dt_text(dt_in_zone(col['iso'], run_zone), 'yyyy-MM-dd HH:mm:ss') if not_null(col['iso']) else ''"
+                "expr": "(dt_text(dt_in_zone(col['iso'], run_zone), 'yyyy-MM-dd HH:mm:ss') if col['aware'] == 1 else dt_text(col['iso'], 'yyyy-MM-dd HH:mm:ss')) if not_null(col['iso']) else ''"
               }
             ]
           },
@@ -1155,7 +1151,7 @@
             "version": "1.0.1"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.2#4.2",
-          "title": "Đọc các mốc thời gian theo ISO-8601 (không có offset = UTC), quy về giờ Việt Nam; không đọc được ⇒ trống",
+          "title": "Đọc các mốc thời gian theo ISO-8601: mốc có offset quy về giờ Việt Nam, mốc ICT không có offset đã là giờ Việt Nam (giữ nguyên giờ, AD-14); không đọc được ⇒ trống",
           "type": "ai_generated",
           "guard": "s00c_ticket_fields.rows_derived.0.has_monitor == 1"
         },
@@ -1191,8 +1187,7 @@
                 "rules_report": "${s04_get_promotion_rules_by_code.report}",
                 "shop": "${s00c_ticket_fields.rows_derived.0.shop}",
                 "skus_text": "${s00c_ticket_fields.rows_derived.0.skus_text}",
-                "use_case": "INC-21.2",
-                "vn_off": "${s05a_dates.rows_derived.0.vn_off}"
+                "use_case": "INC-21.2"
               }
             ]
           },
@@ -1281,7 +1276,6 @@
               "day_only",
               "cv",
               "ct",
-              "vn_off",
               "created_text",
               "kinds"
             ],
@@ -1464,7 +1458,7 @@
               },
               {
                 "as": "hour_text",
-                "expr": "(', trong ngày ' + ('0' + str((int(col['hour_lo'][:2]) + int(num(col['vn_off']) or 7)) % 24))[-2:] + col['hour_lo'][2:] + '–' + ('0' + str((int(col['hour_hi'][:2]) + int(num(col['vn_off']) or 7)) % 24))[-2:] + col['hour_hi'][2:] + ' giờ VN') if (col['fh'] != '' or col['th'] != '') and not (col['hour_lo'] == '00:00' and col['hour_hi'] == '23:59') else ''"
+                "expr": "(', trong ngày ' + col['hour_lo'] + '–' + col['hour_hi'] + ' giờ VN') if (col['fh'] != '' or col['th'] != '') and not (col['hour_lo'] == '00:00' and col['hour_hi'] == '23:59') else ''"
               },
               {
                 "as": "effect_text",
@@ -2644,7 +2638,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.0.1"
+    "version": "1.0.2"
   },
   "external_tables": [
     "ams_required_fields"

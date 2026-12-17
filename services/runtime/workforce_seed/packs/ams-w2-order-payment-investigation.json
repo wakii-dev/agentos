@@ -766,7 +766,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.92",
+  "pack_version": "0.7.93",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -61494,11 +61494,7 @@
                 },
                 {
                   "as": "ct",
-                  "expr": "dt_text(col['created'], 'HH:mm') if not_null(col['created']) else ''"
-                },
-                {
-                  "as": "vn_off",
-                  "expr": "int(dt_hours_between(col['created'], col['created_vn'])) if not_null(col['created_vn']) else 7"
+                  "expr": "col['cv'][11:16] if col['cv'] != '' else ''"
                 },
                 {
                   "as": "created_text",
@@ -61510,7 +61506,7 @@
                 },
                 {
                   "as": "date_rows",
-                  "expr": "[{'text': t, 'iso': t, 'bare': 1 if regex_match(regex_extract(t, '^\\\\s*(.*?)\\\\s*$', 1), '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') else 0} for i, t in enumerate(col['texts']) if t not in col['texts'][:i]]"
+                  "expr": "[{'text': t, 'iso': t, 'bare': 1 if regex_match(regex_extract(t, '^\\\\s*(.*?)\\\\s*$', 1), '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') else 0, 'aware': 1 if regex_match(t, '[T ][0-9]{2}:[0-9]{2}(:[0-9]{2})?([.][0-9]+)?[ ]?(Z|[+-][0-9]{2}(:?[0-9]{2})?)[ ]*$') else 0} for i, t in enumerate(col['texts']) if t not in col['texts'][:i]]"
                 }
               ]
             },
@@ -61538,7 +61534,7 @@
               "derivations": [
                 {
                   "as": "vn_a",
-                  "expr": "dt_text(dt_in_zone(col['iso'], run_zone), 'yyyy-MM-dd HH:mm:ss') if not_null(col['iso']) else ''"
+                  "expr": "(dt_text(dt_in_zone(col['iso'], run_zone), 'yyyy-MM-dd HH:mm:ss') if col['aware'] == 1 else dt_text(col['iso'], 'yyyy-MM-dd HH:mm:ss')) if not_null(col['iso']) else ''"
                 }
               ]
             },
@@ -61547,7 +61543,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.2#4.2",
-            "title": "Đọc các mốc thời gian theo ISO-8601 (không có offset = UTC), quy về giờ Việt Nam; không đọc được ⇒ trống",
+            "title": "Đọc các mốc thời gian theo ISO-8601: mốc có offset quy về giờ Việt Nam, mốc ICT không có offset đã là giờ Việt Nam (giữ nguyên giờ, AD-14); không đọc được ⇒ trống",
             "type": "ai_generated"
           },
           {
@@ -61592,8 +61588,7 @@
                   "rules_report": "${s04_get_promotion_rules_by_code.report}",
                   "shop": "${s00c_ticket_fields.rows_derived.0.shop}",
                   "skus_text": "${s00c_ticket_fields.rows_derived.0.skus_text}",
-                  "use_case": "INC-21.2",
-                  "vn_off": "${s05a_dates.rows_derived.0.vn_off}"
+                  "use_case": "INC-21.2"
                 }
               ]
             },
@@ -61672,7 +61667,6 @@
                 "day_only",
                 "cv",
                 "ct",
-                "vn_off",
                 "created_text",
                 "kinds"
               ],
@@ -61856,7 +61850,7 @@
                 },
                 {
                   "as": "hour_text",
-                  "expr": "(', trong ngày ' + ('0' + str((int(col['hour_lo'][:2]) + int(num(col['vn_off']) or 7)) % 24))[-2:] + col['hour_lo'][2:] + '–' + ('0' + str((int(col['hour_hi'][:2]) + int(num(col['vn_off']) or 7)) % 24))[-2:] + col['hour_hi'][2:] + ' giờ VN') if (col['fh'] != '' or col['th'] != '') and not (col['hour_lo'] == '00:00' and col['hour_hi'] == '23:59') else ''"
+                  "expr": "(', trong ngày ' + col['hour_lo'] + '–' + col['hour_hi'] + ' giờ VN') if (col['fh'] != '' or col['th'] != '') and not (col['hour_lo'] == '00:00' and col['hour_hi'] == '23:59') else ''"
                 },
                 {
                   "as": "effect_text",
@@ -63035,7 +63029,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.1"
+      "version": "1.0.2"
     }
   ]
 }
