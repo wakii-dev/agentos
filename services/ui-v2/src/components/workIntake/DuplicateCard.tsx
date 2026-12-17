@@ -6,6 +6,8 @@
  *  - không thấy (ok + none): thẻ đã xong, không cần chọn;
  *  - chưa kiểm được (unavailable): chỉ "Vẫn gửi, nhờ team kiểm giúp".
  * Đã trả lời cho ĐÚNG `check_id` ⇒ thẻ xong (`duplicateAckPending`). Nút "Xem phiếu 6 RÕ" không bị chặn.
+ * Thẻ cần chọn (có ứng viên / chưa kiểm được) mang dấu `*`: BE `submit` chặn khi chưa trả lời (#3332);
+ * 6 câu hỏi lại không bắt buộc nên không có dấu.
  * "Dùng quy trình có sẵn" / "Gộp vào phiếu này" khoá phiếu không quay lại được (AD-29: withdrawn / duplicate) ⇒ hỏi
  * xác nhận trước (`ConfirmDialog`, portal ngoài `.wi-root`). Trạng thái ứng viên hiện bằng nhãn (phiếu: nhãn trạng
  * thái phiếu; quy trình: nhãn trạng thái quy trình), không in mã máy. Sau lần gửi đầu (`need_info`) không còn
@@ -13,6 +15,7 @@
  */
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/sessions/ConfirmDialog";
+import { ReqMark } from "@/components/workIntake/FieldMarks";
 import { statusLabel } from "@/components/workIntake/workIntakePortal";
 import { duplicateAckPending } from "@/components/workIntake/workIntakeModel";
 import { defineMessages, t } from "@/lib/i18n";
@@ -46,6 +49,9 @@ const MSG = defineMessages({
 });
 
 /** Trạng thái ứng viên ⇒ nhãn (phiếu: vốn từ trạng thái phiếu; quy trình: vốn từ `workflows.status`). */
+/** Thẻ đòi người gửi chọn trước khi xác nhận phiếu (BE `WorkIntakeDuplicateAckRequired`); "không thấy" thì không. */
+export const duplicateNeedsChoice = (check: DuplicateCheck | null): boolean =>
+  check !== null && (check.status === "unavailable" || (check.status === "ok" && check.level !== "none"));
 export const candidateStatus = (c: DuplicateCandidate): string =>
   (c.kind === "workflow" ? workflowStatusLabel(c.status) : statusLabel(c.status));
 
@@ -79,7 +85,7 @@ export function DuplicateCard({ check, ack, busy, canMerge = true, onAck }: {
   return (
     <div className={`wi-card${pending ? "" : " wi-done"}`} data-testid="wi-dup-card">
       <div className="wi-from">{t(MSG.from)}</div>
-      <div className="wi-ask-q">{check.note?.trim() || t(text)}</div>
+      <div className="wi-ask-q">{check.note?.trim() || t(text)}{duplicateNeedsChoice(check) ? <> <ReqMark /></> : null}</div>
       {hasCandidates && (
         <ul className="wi-next" style={{ marginBottom: 12 }}>
           {check.candidates.map((c) => <CandidateLine key={`${c.kind}:${c.ref}`} c={c} />)}

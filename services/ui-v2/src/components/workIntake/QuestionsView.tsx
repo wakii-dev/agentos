@@ -5,7 +5,8 @@
  * (OQ-16). "Xem phiếu 6 RÕ" không bị chặn (lưu trước khi sang).
  */
 import { useNavigate } from "react-router-dom";
-import { DuplicateCard } from "@/components/workIntake/DuplicateCard";
+import { DuplicateCard, duplicateNeedsChoice } from "@/components/workIntake/DuplicateCard";
+import { MarkLegend } from "@/components/workIntake/FieldMarks";
 import { FileMap } from "@/components/workIntake/FileMap";
 import { MissingFilePicker } from "@/components/workIntake/MissingFilePicker";
 import { QuestionCard } from "@/components/workIntake/QuestionCard";
@@ -41,6 +42,7 @@ export function QuestionsView({ draft }: { draft: WorkIntakeDraft }) {
     <div className="wi-view wi-ask" id="wi-v-ask">
       <h1>{t(MSG.h1)}</h1>
       <p className="wi-lead">{t(MSG.lead)}</p>
+      {duplicateNeedsChoice(state.duplicateCheck) && <MarkLegend />}
       <div className="wi-main">
         <div>
           <div>
