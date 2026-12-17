@@ -19,7 +19,8 @@
     "#3205 (B 2026-12-15, R-42..R-44, AD-62 / AD-63): ib_titles mang email Inside (titled / ranked / monitor_titles); ib_mail: body_tpl_b đổi **…** của MẪU thành ký tự giữ chỗ \\x04 / \\x05 trước khi ghép giá trị (giá trị bị gỡ \\x04 / \\x05) rồi thành <b> / </b> sau escape; subject bỏ **; requester_line / confirm_block / ams_line = họ tên - email - chức danh (bỏ mã; BOD vẫn ở chỗ chức danh; AMS thiếu email Inside ⇒ monitor_email); chữ của link = URL; thụt đầu dòng ⇒ &nbsp;. Ảnh confirm giữ «Ảnh xác nhận đính kèm» (#3206).",
     "#3259 (2026-12-16, spec ams-export-rule-template-detect AD-5): ib_template đọc danh sách cột gõ tay ở mô tả VÀ bình luận của người yêu cầu (author_name = reporter) khi không có tệp — template_text trước bộ parse dùng chung với W1-01 s03r_required_values (W1 đọc ticket_raw). SR-06.1 5.1.0, SR-07.1 / 08.1 4.1.0; pack_version không đổi.",
     "#3312 / #3316 / #3318 (2026-12-17, spec ams-w7-pii-review-mail-title): ib_template bỏ ảnh khỏi nguồn template (tệp → danh sách gõ tay; chỉ có ảnh ⇒ template-missing / W1-04); ib_pii_review (approval Monitor, ams.approver, editable_inputs pii_review agree|disagree, amend_recheck_guard false, không tự duyệt) khi có cột dữ liệu cá nhân và reporter không BOD; ib_decide.need đọc pii_review (thiếu = agree); ib_mail giữ thụt lề giá trị nhiều dòng, biến {ticket_title_short} / {period_text}; ib_mail_title_model (ams_mail_title_write@1.0.0) + ib_mail_title (kiểm R-9, không đạt ⇒ bản tất định).",
-    "#3339 (2026-12-17): tiêu đề mail = «[Request - Data - <chuỗi>] Hỗ trợ xuất data » + subject_rest do mô hình viết cả phần sau (gồm thời gian), kiểm tất định: một dòng, ≤120, không tag/mã SR-INC, cụm hành động đầu bị cắt (không loại cả câu), mọi từ có trong tiêu đề/mục đích/thời gian ticket, mọi số thuộc thời gian detect (+ năm tạo ticket), đủ số của thời gian detect, không số nào lặp; không đạt ⇒ tiêu đề ticket đã bỏ cụm thời gian + « - » + thời gian detect (TADS-69150 lặp «tháng 11»)."
+    "#3339 (2026-12-17): tiêu đề mail = «[Request - Data - <chuỗi>] Hỗ trợ xuất data » + subject_rest do mô hình viết cả phần sau (gồm thời gian), kiểm tất định: một dòng, ≤120, không tag/mã SR-INC, cụm hành động đầu bị cắt (không loại cả câu), mọi từ có trong tiêu đề/mục đích/thời gian ticket, mọi số thuộc thời gian detect (+ năm tạo ticket), đủ số của thời gian detect, không số nào lặp; không đạt ⇒ tiêu đề ticket đã bỏ cụm thời gian + « - » + thời gian detect (TADS-69150 lặp «tháng 11»).",
+    "#3342-mail (2026-12-17, spec ams-sr-data-export R-4 sửa): ib_mail bỏ nguyên dòng mẫu mà mọi biến trong dòng đều rỗng (cả chữ dẫn, vd «+ **Người confirm:** {confirm_block}»); confirm_block rỗng khi need none-bod / none-title (lý do vẫn ở approval_summary qua confirm_line). ib_sheet_header dùng ref_table_header@1.1.0 (sample_rows 50): ib_template.template_rows = tối đa 50 dòng đầu có giá trị của TỆP ĐẦU, căn theo cột template; table_html thêm <tr><td> (escape HTML như ô tiêu đề), không che dữ liệu cá nhân; template gõ tay chỉ có dòng tiêu đề; phiếu (approval_summary, pii_card_text) không có dòng dữ liệu. SR-06.1 5.8.0, SR-07.1 / 08.1 4.9.0."
   ],
   "params": {
     "use_case": {
@@ -360,10 +361,10 @@
     {
       "id": "ib_sheet_header",
       "type": "ai_generated",
-      "title": "Đọc dòng tên cột của từng tệp bảng tính (csv_io, không đọc dòng dữ liệu, không gọi mô hình)",
+      "title": "Đọc dòng tên cột và tối đa 50 dòng dữ liệu đầu có giá trị của từng tệp bảng tính (csv_io, không gọi mô hình; dòng dữ liệu chỉ vào bảng Template của mail, #3342)",
       "skill_ref": {
         "skill_id": "ref_table_header",
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:{{use_case}}#2",
       "depends_on": [
@@ -502,7 +503,7 @@
         "derivations": [
           {
             "as": "sheet_files",
-            "expr": "[{'file': cell_text(s['filename']), 'columns': [cell_text(x) for x in (map_value('columns', map_value('header', (col['sheet_header'] or [])[i] if i < len(col['sheet_header'] or []) else None, None), []) or []) if cell_text(x) != ''], 'ref': cell_text(map_value('base64', (col['sheet_fetch'] or [])[i] if i < len(col['sheet_fetch'] or []) else None, ''))} for i, s in enumerate(col['sheets'] or [])]"
+            "expr": "[{'file': cell_text(s['filename']), 'columns': [cell_text(x) for x in (map_value('columns', map_value('header', (col['sheet_header'] or [])[i] if i < len(col['sheet_header'] or []) else None, None), []) or []) if cell_text(x) != ''], 'ref': cell_text(map_value('base64', (col['sheet_fetch'] or [])[i] if i < len(col['sheet_fetch'] or []) else None, '')), 'rows': (map_value('rows', ((map_value('files', map_value('header', (col['sheet_header'] or [])[i] if i < len(col['sheet_header'] or []) else None, None), []) or []) + [None])[0], []) or [])[:50]} for i, s in enumerate(col['sheets'] or [])]"
           },
           {
             "as": "sheet_failed",
@@ -647,6 +648,10 @@
           {
             "as": "named_columns",
             "expr": "col['sheet_columns'] if col['template_source'] == 'sheet' else (col['description_columns'] if col['template_source'] == 'description' else [])"
+          },
+          {
+            "as": "template_rows",
+            "expr": "[[cell_text(map_value(c, dict(zip(f['columns'], r)), '')) for c in col['sheet_columns']] for f in col['sheet_ok'][:1] for r in f['rows'] if r] if col['template_source'] == 'sheet' else []"
           },
           {
             "as": "fields",
@@ -1335,7 +1340,9 @@
             "monitor_people": "${ib_titles.rows_derived.0.monitor_titles?}",
             "monitor_email": "${ib_ticket.monitor_email?}",
             "title_short": "${ib_mail_title.rows_derived.0.subject_rest?}",
-            "period_short": "${ib_mail_title.rows_derived.0.period_part?}"
+            "period_short": "${ib_mail_title.rows_derived.0.period_part?}",
+            "need": "${ib_decide.rows_derived.0.need}",
+            "template_rows": "${ib_template.rows_derived.0.template_rows?}"
           }
         ]
       },
@@ -1412,7 +1419,7 @@
           },
           {
             "as": "confirm_block",
-            "expr": "join_text([x for x in [cell_text(map_value('name', col['confirmer'], '')) or cell_text(map_value('name', col['confirmer_p'], '')), cell_text(map_value('email', col['confirmer_p'], '')), ('BOD' if col['confirmer_code'] in (col['bod_accounts'] or []) else cell_text(map_value('title', col['confirmer_p'], '')))] if x != ''], ' - ') if col['confirmer_code'] != '' else ('Ảnh xác nhận đính kèm' if not is_null(col['confirm_image']) else cell_text(col['confirm_line']))"
+            "expr": "'' if cell_text(col['need']) in ['none-bod', 'none-title'] else (join_text([x for x in [cell_text(map_value('name', col['confirmer'], '')) or cell_text(map_value('name', col['confirmer_p'], '')), cell_text(map_value('email', col['confirmer_p'], '')), ('BOD' if col['confirmer_code'] in (col['bod_accounts'] or []) else cell_text(map_value('title', col['confirmer_p'], '')))] if x != ''], ' - ') if col['confirmer_code'] != '' else ('Ảnh xác nhận đính kèm' if not is_null(col['confirm_image']) else cell_text(col['confirm_line'])))"
           },
           {
             "as": "purpose_text",
@@ -1428,7 +1435,7 @@
           },
           {
             "as": "table_html",
-            "expr": "('<table border=\"1\" cellpadding=\"4\" cellspacing=\"0\" style=\"border-collapse:collapse\"><tr>' + join_text(['<th>' + text_replace(text_replace(text_replace(text_replace(text_replace(c, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), \"'\", '&#39;') + '</th>' for c in col['table_columns']], '') + '</tr></table>') if len(col['table_columns']) > 0 else ('(xem ảnh template đính kèm)' if cell_text(col['template_source']) == 'image' else '(xem tệp đính kèm)')"
+            "expr": "('<table border=\"1\" cellpadding=\"4\" cellspacing=\"0\" style=\"border-collapse:collapse\"><tr>' + join_text(['<th>' + text_replace(text_replace(text_replace(text_replace(text_replace(c, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), \"'\", '&#39;') + '</th>' for c in col['table_columns']], '') + '</tr>' + join_text(['<tr>' + join_text(['<td>' + text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(v), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '\"', '&quot;'), \"'\", '&#39;') + '</td>' for v in r], '') + '</tr>' for r in ((col['template_rows'] or [])[:50] if cell_text(col['template_source']) == 'sheet' else []) if len(r) == len(col['table_columns'])], '') + '</table>') if len(col['table_columns']) > 0 else ('(xem ảnh template đính kèm)' if cell_text(col['template_source']) == 'image' else '(xem tệp đính kèm)')"
           },
           {
             "as": "values",
@@ -1445,6 +1452,18 @@
           {
             "as": "body_values",
             "expr": "[[p[0], join_text([ls[0]] + ['\\n' + map_value(p[0], col['tpl_leads'], '') + x for x in ls[1:] if x != ''], '') if len(ls) > 0 else ''] for p in col['value_lines'] for ls in [[x for i, x in enumerate(p[1]) if x != '' or i == 0]]]"
+          },
+          {
+            "as": "empty_vars",
+            "expr": "[p[0] for p in col['values'] if not regex_match(p[1], '\\\\S')]"
+          },
+          {
+            "as": "drop_lines",
+            "expr": "[ln for k in col['empty_vars'] for ln in regex_findall(col['body_tpl_b'], '[^\\n]*' + text_replace(text_replace(k, '{', '\\\\{'), '}', '\\\\}') + '[^\\n]*(?:\\n|$)') if all([v in col['empty_vars'] for v in regex_findall(ln, '\\\\{[^{}\\\\s]{1,40}\\\\}')])]"
+          },
+          {
+            "as": "body_tpl_c",
+            "expr": "([col['body_tpl_b']] + [x for x in [col['body_tpl_b']] for ln in col['drop_lines'] for x in [text_replace(x, ln, '')]])[-1]"
           },
           {
             "as": "plain_values",
@@ -1464,7 +1483,7 @@
           },
           {
             "as": "body_text",
-            "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['body_tpl_b'], '{issue_link}', '\\x02'), '{template_table}', '\\x03'), '{issue_key}', col['body_values'][0][1]), '{summary}', col['body_values'][1][1]), '{reporter}', col['body_values'][2][1]), '{confirm_line}', col['body_values'][3][1]), '{attachment_names}', col['body_values'][4][1]), '{export_rule}', col['body_values'][5][1]), '{requester}', col['body_values'][6][1]), '{confirm_block}', col['body_values'][7][1]), '{ams_owner}', col['body_values'][8][1]), '{export_purpose}', col['body_values'][9][1]), '{export_period}', col['body_values'][10][1]), '{ticket_title_short}', col['body_values'][11][1]), '{period_text}', col['body_values'][12][1]), '\\x01', '{')"
+            "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['body_tpl_c'], '{issue_link}', '\\x02'), '{template_table}', '\\x03'), '{issue_key}', col['body_values'][0][1]), '{summary}', col['body_values'][1][1]), '{reporter}', col['body_values'][2][1]), '{confirm_line}', col['body_values'][3][1]), '{attachment_names}', col['body_values'][4][1]), '{export_rule}', col['body_values'][5][1]), '{requester}', col['body_values'][6][1]), '{confirm_block}', col['body_values'][7][1]), '{ams_owner}', col['body_values'][8][1]), '{export_purpose}', col['body_values'][9][1]), '{export_period}', col['body_values'][10][1]), '{ticket_title_short}', col['body_values'][11][1]), '{period_text}', col['body_values'][12][1]), '\\x01', '{')"
           },
           {
             "as": "mail_subject",

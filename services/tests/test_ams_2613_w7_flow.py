@@ -288,7 +288,7 @@ def test_every_ticket_write_is_a_hand_off_to_w1_04_with_its_existing_inputs(wf_i
     # review P1-4: a reply hand, re-handed when the ticket changed (like wf_ams_inc_15_1 s04f)
     assert params["item_key"] == "${issue_key}:reply"
     assert params["item_version"] == "${ib_ticket.updated?}" and params["single_card"] is True
-    version = "5.7.0" if wf_id == "wf_ams_sr_06_1" else "4.8.0"  # #3339 (> dev 5.6.0 / 4.7.0); #3316 (> dev 5.3.0 / 4.4.0); #3309; #3259; #3205; #3179/#3180; #3160; #3149; #3133; #3082 (detect@1.2.0); #3046, #3047
+    version = "5.8.0" if wf_id == "wf_ams_sr_06_1" else "4.9.0"  # #3342-mail (> CI 5.7.0 / 4.8.0); #3339 (> dev 5.6.0 / 4.7.0); #3316 (> dev 5.3.0 / 4.4.0); #3309; #3259; #3205; #3179/#3180; #3160; #3149; #3133; #3082 (detect@1.2.0); #3046, #3047
     assert pack["pack_version"] == "1.12.0" and _wf(wf_id)["version"] == version  # 1.6.0: #3045, #3047 chains row SR-20.1
 
 
@@ -539,8 +539,10 @@ def test_a_card_outcome_hands_the_mail_built_from_the_chain_template():
     assert mail["attachment_names"] == "mau-xuat.xlsx"
     assert (mail["mail_to"], mail["mail_cc"]) == (["nv.duyet.mau@fpt.com"], ["nv.cc.mau@fpt.com"])
     body = mail["mail_body_html"]
-    for part in ("TADS-9001", "Theo cửa hàng, theo tháng", "Không cần confirm"):
+    for part in ("TADS-9001", "Theo cửa hàng, theo tháng"):
         assert part in body
+    assert "Không cần confirm" not in body  # #3342-mail: the reason is on the card only
+    assert "Không cần confirm" in mail["approval_summary"]
     assert "<th>" in body  # #3046: the template is a table of column names; the file is attached
     assert mail["ref_files"] == ["minio://agentos/t/mau-xuat.xlsx"]  # already a platform ref
     sent = v["ib_mail_send"]["inputs"]["mail"]

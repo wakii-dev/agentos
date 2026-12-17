@@ -348,7 +348,10 @@ def test_the_body_ref_is_the_rendered_template(runs, wf):
     assert body.startswith("Dear anh/chị,<br>\n") and trigger["issue_key"] in body
     assert trigger["export_rule"] in body and "<th>" in body  # #3046: columns, file attached
     assert "mau-xuat.csv" in _value(m, "outputs.ib_mail.rows_derived.0.attachment_names")
-    assert body.count("Không cần confirm") == 1
+    # #3342-mail (owner 2026-12-17): no confirm needed ⇒ no «Người confirm» line in the mail;
+    # the reason stays on the card (approval_summary)
+    assert "Không cần confirm" not in body and "Người confirm" not in body
+    assert "Không cần confirm" in _value(m, "outputs.ib_mail_send.inputs.mail.approval_summary")
 
 def _body(runs, wf: str, cid: str) -> str:
     ref = _value(runs[wf][3][cid], "outputs.ib_mail_send.inputs.mail.body_ref")

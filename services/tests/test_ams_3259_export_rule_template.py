@@ -284,7 +284,7 @@ def test_r4_reply_still_missing_is_asked_again_with_the_3230_sentence():
     assert v["s03b_ask_reasons"]["rows_derived"][0]["reask_after_reply"] == 1
     out = v["s05a_ask_text"]["rows_derived"][0]
     assert (out["reasked"], out["posted_before"]) == (1, 0)
-    assert CLAUSE in out["body"] and "theo từng cột" in out["body"]
+    assert CLAUSE in out["body"] and "thiếu rule lấy data" in out["body"]  # #3342: no example in the ask
 
 
 def test_r4_no_reply_is_not_posted_again():

@@ -39,10 +39,10 @@ SERVERS = ("lc-rsa-order-read", "lc-rsa-ecom-assignment-read")
 W1_ROWS = [
     {"use_case": UC, "field": "image", "label": "ảnh lỗi đính kèm (đơn hàng, màn Quản lý phân công)", "pattern": "",
      "source": "image_attachment", "ask": "thiếu ảnh lỗi đính kèm (đơn hàng, màn Quản lý phân công)",
-     "ask_alt": "", "ask_alt_when": "", "image_row": "", "max_values": "", "ask_over": "", "tier": ""},  # #3018: + max_values / ask_over  # #2922: ams_required_fields + ask_alt / ask_alt_when
+     "ask_alt": "", "ask_alt_when": "", "image_row": "", "model_find": "", "max_values": "", "ask_over": "", "tier": ""},  # #3018: + max_values / ask_over  # #2922: ams_required_fields + ask_alt / ask_alt_when
     {"use_case": UC, "field": "order_code", "label": "mã đơn hàng ecom (23 chữ số)",
      "pattern": "(?<![0-9])[0-9]{23}(?![0-9])", "source": "text", "ask": "thiếu mã đơn hàng ecom (23 chữ số)",
-     "ask_alt": "", "ask_alt_when": "", "image_row": "", "max_values": "", "ask_over": "", "tier": ""},
+     "ask_alt": "", "ask_alt_when": "", "image_row": "", "model_find": "", "max_values": "", "ask_over": "", "tier": ""},
 ]
 
 
