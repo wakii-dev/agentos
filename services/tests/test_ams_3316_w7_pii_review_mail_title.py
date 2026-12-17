@@ -339,7 +339,7 @@ def test_the_model_runs_only_on_a_card_outcome_and_the_mail_waits_for_the_title(
 
 def test_the_title_skill_is_an_l0_self_hosted_extractor_with_two_fields():
     lib = json.loads((PACKS / "library-ams-intake.json").read_text("utf-8"))
-    entry = next(e for e in lib["skills"] if e["skill_id"] == "ams_mail_title_write")
+    entry = next(e for e in lib["skills"] if e["skill_id"] == "ams_mail_title_write" and e["version"] == "1.1.0")
     assert (entry["version"], entry["delegation_level"], entry["spec"]["skill_type"]) == (
         "1.1.0", "L0", "extractor")
     op = entry["spec"]["operations"][0]
@@ -409,3 +409,17 @@ def test_the_subject_template_has_no_second_period():
     chains = next(t for t in _pack()["tables"] if t["name"] == "ams_data_export_chains")
     for row in chains["rows"]:
         assert "{period_text}" not in row["mail_subject_template"], row["use_case"]
+
+
+def test_every_title_skill_version_passes_its_contract_trial():
+    """#3339: ams_mail_title_write 1.1.0 shipped without a contract case ⇒ the trial fell to
+    rule_trial (params ``rules``) and the boot pack sync of library-ams-intake failed on dev."""
+    import tools.mcp_mock as mock
+    from services.runtime.skills.contract_trial import trial
+    from services.runtime.skills.versioning import gate_signature
+
+    lib = json.loads((PACKS / "library-ams-intake.json").read_text("utf-8"))
+    entries = [e for e in lib["skills"] if e["skill_id"] == "ams_mail_title_write"]
+    assert sorted(e["version"] for e in entries) == ["1.0.0", "1.1.0"]
+    for e in entries:
+        assert trial(mock, e) == gate_signature(e["spec"]), e["version"]

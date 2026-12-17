@@ -85,7 +85,8 @@ KEPT = {("ams_ticket_fields_plan", "1.1.0"), ("ams_ticket_fields_plan", "1.2.0")
         ("ams_ticket_required_check", "1.3.0"),
         ("ams_ticket_required_check", "1.4.0"), ("ams_use_case_detect", "1.1.0"),
         ("ams_ticket_required_check", "1.5.0"),
-        ("ams_ticket_required_check", "1.6.0")}  # #3259: W1-01 moved to 1.7.0; W5 SR-16.1 / SR-18.1 pin 1.6.0  # #3157: W1-01 moved to 1.6.0  # #3082: W1-01 / W7 moved to 1.2.0 (memo)  # #3100: W1-01 moved to 1.5.0  # TADS-68538: W1-01 moved to 1.4.0; kept like fields plan 1.3.0
+        ("ams_ticket_required_check", "1.6.0"),
+        ("ams_mail_title_write", "1.0.0")}  # #3339: W7 moved to 1.1.0; 1.0.0 kept (published on dev)  # #3259: W1-01 moved to 1.7.0; W5 SR-16.1 / SR-18.1 pin 1.6.0  # #3157: W1-01 moved to 1.6.0  # #3082: W1-01 / W7 moved to 1.2.0 (memo)  # #3100: W1-01 moved to 1.5.0  # TADS-68538: W1-01 moved to 1.4.0; kept like fields plan 1.3.0
 #: Operation count per skill: one job each (P1.2). #2403: the required check is still ONE job
 #: (has the ticket every required field?), built as a fixed 7-op pipeline: one row per comment,
 #: parse each comment's created as UTC, drop the ones in the AgentOS ledger, group back to one
