@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "INC-12.1 (gồm nhánh INC-12.3) + INC-12.2 nhận mã từ bình luận của MỌI người trừ bot (2026-12-17, #3335, chủ chốt, chuẩn #3087; thiết kế docs/ams-review/comment-source-audit-1712.md §2.2): wf_ams_inc_12_1 2.9.1, wf_ams_inc_12_2 1.9.1 — gắn khối ams_agent_comments (loại bình luận bot theo SỔ tool_invocations, KHÔNG theo tên tác giả vì bot đăng dưới tên Monitor; bảng kết quả của UC hay nhắc mã); s00b_ticket_facts nhận thêm comments + excluded_indexes, quét mã trên thân bình luận của người SAU tiêu đề/mô tả bằng đúng regex mã của UC (so_pattern / find_pattern), ô nhập/W1 vẫn thắng, mã mô tả đứng trước. Phần bình luận có ngưỡng riêng, giữ bình luận MỚI NHẤT (như SR-12.1 #3336): mỗi thân cắt ở max_text_chars, giữ các bình luận cuối trong tổng max_text_chars, cắt ở ranh giới bình luận, KHÔNG làm rỗng — text_too_long vẫn chỉ tính tiêu đề + mô tả. 12.1: mã bình luận trùng mã mô tả bị bỏ (không thành «2 mã» để hỏi lại); hai mã khác nhau vẫn hỏi lại như cũ. 12.2: khử trùng sẵn ở codes_all. Mô tả/paid_quote/waiver KHÔNG đọc bình luận. Không đụng W1/W2, UC khác cùng pack.",
     "W3 'Đối soát tài chính' — FINISHED pack = drafts/ams-w3-finance-reconciliation.json + authoring/ams-w3-finance-reconciliation.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
     "PILOT: INC-01.1, INC-05.1, INC-13.1, INC-16.1, INC-16.2 (long_chau per the template); INC-12.1 (fptshop) and INC-19.1 (long_chau) finished at S4 once Wave L defined their reads (PIM, AR, RSA Ecom); the template names no PL for them, so AMS gives it (run input pl). Comparison steps (keyed_reconcile) and the hand-back to WF-W1-02 are the generator's; rules, bindings and the PL/Label tables (sheet Bước, verbatim) are the author's.",
     "S1e: INC-05.1 compares RSA ↔ Báo cáo quỹ ↔ Bravo (per-key totals of consecutive sources, folded by table_union — TD-1971); INC-16.1/16.2 count duplicated lines per key (key_duplicate_count — TD-1972) before the comparison; rule tables on rule_table_decision@1.1.0 (conditions only — TD-1975).",
@@ -2985,8 +2986,52 @@
           },
           {
             "depends_on": [
+              "s00a_jira_get_issue"
+            ],
+            "id": "ib_agent_comments",
+            "inputs": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "ticket_agent_comments",
+              "version": "1.0.0"
+            },
+            "title": "Đọc lịch sử bình luận đã ghi trên phiếu (#2403, #3087)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "ib_agent_comments",
+              "s00a_jira_get_issue"
+            ],
+            "guard": "ib_agent_comments.rows.0",
+            "id": "ib_comment_history",
+            "inputs": {
+              "rows": [
+                {
+                  "agent_comment_times": "${ib_agent_comments.rows}",
+                  "attachments": [],
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "description": "",
+                  "provided": {},
+                  "required": [],
+                  "summary": "",
+                  "use_case": ""
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "ams_ticket_required_check",
+              "version": "1.2.0"
+            },
+            "title": "Đối chiếu thời điểm bình luận đã ghi để lọc bình luận của bot",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
               "s00a_jira_get_issue",
-              "ib_fields_handoff"
+              "ib_fields_handoff",
+              "ib_comment_history"
             ],
             "id": "s00b_ticket_facts",
             "inputs": {
@@ -3001,7 +3046,9 @@
                   "rerouted_from": "${rerouted_from?}",
                   "summary": "${s00a_jira_get_issue.summary?}",
                   "typed_code": "${order_code?}",
-                  "typed_shop": "${shop_code?}"
+                  "typed_shop": "${shop_code?}",
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "excluded_indexes": "${ib_comment_history.rows_derived.0._excluded_indexes?}"
                 }
               ]
             },
@@ -3073,8 +3120,32 @@
                   "expr": "1 if col['ticket_read'] == 1 and len(cell_text(col['summary'])) + 1 + len(cell_text(col['description'])) > col['max_text_chars'] else 0"
                 },
                 {
-                  "as": "ticket_codes",
+                  "as": "comment_bodies",
+                  "expr": "[b for b in [cell_text(map_value('body', c, ''))[:col['max_text_chars']] for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')] if b != ''] if col['ticket_read'] == 1 else []"
+                },
+                {
+                  "as": "comment_kept",
+                  "expr": "[b for k, b in enumerate(col['comment_bodies']) if len(join_text(col['comment_bodies'][k:], '\\n')) <= col['max_text_chars']]"
+                },
+                {
+                  "as": "comment_scan",
+                  "expr": "join_text(col['comment_kept'], '\\n')"
+                },
+                {
+                  "as": "desc_codes",
                   "expr": "[] if col['ticket_read'] == 0 or col['text_too_long'] == 1 else [c for c in regex_findall(cell_text(col['summary']) + '\\n' + cell_text(col['description']), col['so_pattern']) if not regex_match(c, col['skip_pattern'])]"
+                },
+                {
+                  "as": "comment_codes_all",
+                  "expr": "[c for c in regex_findall(col['comment_scan'], col['so_pattern']) if not regex_match(c, col['skip_pattern'])]"
+                },
+                {
+                  "as": "comment_codes",
+                  "expr": "[c for i, c in enumerate(col['comment_codes_all']) if c not in col['comment_codes_all'][:i] and c not in col['desc_codes']]"
+                },
+                {
+                  "as": "ticket_codes",
+                  "expr": "col['desc_codes'] + col['comment_codes']"
                 },
                 {
                   "as": "typed",
@@ -3202,6 +3273,14 @@
                 },
                 {
                   "as": "description",
+                  "expr": "None"
+                },
+                {
+                  "as": "comments",
+                  "expr": "None"
+                },
+                {
+                  "as": "excluded_indexes",
                   "expr": "None"
                 },
                 {
@@ -4248,10 +4327,10 @@
                   "as": "pis_digits",
                   "expr": "[c for c in [text_replace(cell_text(p), ' ', '') for p in (col['pis_codes'] or [])] if regex_match(c, '^[0-9]{9,}$')]"
                 },
-              {
-                "as": "keys_num",
-                "expr": "sorted(set([k for k in col['keys_all'] if regex_match(k, '^[0-9]{9,}$')]))"
-              },
+                {
+                  "as": "keys_num",
+                  "expr": "sorted(set([k for k in col['keys_all'] if regex_match(k, '^[0-9]{9,}$')]))"
+                },
                 {
                   "as": "pend",
                   "expr": "[i for i in (col['images'] or []) if i['kind'] == 'pending_status'] + ([i for i in (col['images'] or []) if i['kind'] == 'partner_check' and i['handler'] == '' and i['txn'] == '' and i['code_ok']] if col['branch'] != 'INC-12.1' and len([j for j in (col['images'] or []) if j['kind'] == 'pending_status']) == 0 else [])"
@@ -5019,7 +5098,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.8.4"
+      "version": "2.9.1"
     },
     {
       "data_classes": [
@@ -5680,8 +5759,52 @@
           },
           {
             "depends_on": [
+              "s00a_jira_get_issue"
+            ],
+            "id": "ib_agent_comments",
+            "inputs": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "ticket_agent_comments",
+              "version": "1.0.0"
+            },
+            "title": "Đọc lịch sử bình luận đã ghi trên phiếu (#2403, #3087)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "ib_agent_comments",
+              "s00a_jira_get_issue"
+            ],
+            "guard": "ib_agent_comments.rows.0",
+            "id": "ib_comment_history",
+            "inputs": {
+              "rows": [
+                {
+                  "agent_comment_times": "${ib_agent_comments.rows}",
+                  "attachments": [],
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "description": "",
+                  "provided": {},
+                  "required": [],
+                  "summary": "",
+                  "use_case": ""
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "ams_ticket_required_check",
+              "version": "1.2.0"
+            },
+            "title": "Đối chiếu thời điểm bình luận đã ghi để lọc bình luận của bot",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
               "s00a_jira_get_issue",
-              "ib_fields_handoff"
+              "ib_fields_handoff",
+              "ib_comment_history"
             ],
             "id": "s00b_ticket_facts",
             "inputs": {
@@ -5696,7 +5819,9 @@
                   "rerouted_from": "${rerouted_from?}",
                   "shop_code": "${shop_code?}",
                   "summary": "${s00a_jira_get_issue.summary?}",
-                  "typed_code": "${order_code?}"
+                  "typed_code": "${order_code?}",
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "excluded_indexes": "${ib_comment_history.rows_derived.0._excluded_indexes?}"
                 }
               ]
             },
@@ -5772,8 +5897,20 @@
                   "expr": "1 if col['ticket_read'] == 1 and len(cell_text(col['summary'])) + 1 + len(cell_text(col['description'])) > col['max_text_chars'] else 0"
                 },
                 {
+                  "as": "comment_bodies",
+                  "expr": "[b for b in [cell_text(map_value('body', c, ''))[:col['max_text_chars']] for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')] if b != ''] if col['ticket_read'] == 1 else []"
+                },
+                {
+                  "as": "comment_kept",
+                  "expr": "[b for k, b in enumerate(col['comment_bodies']) if len(join_text(col['comment_bodies'][k:], '\\n')) <= col['max_text_chars']]"
+                },
+                {
+                  "as": "comment_scan",
+                  "expr": "join_text(col['comment_kept'], '\\n')"
+                },
+                {
                   "as": "ticket_found",
-                  "expr": "[] if col['ticket_read'] == 0 or col['text_too_long'] == 1 else regex_findall(cell_text(col['summary']) + '\\n' + cell_text(col['description']), col['find_pattern'])"
+                  "expr": "([] if col['ticket_read'] == 0 or col['text_too_long'] == 1 else regex_findall(cell_text(col['summary']) + '\\n' + cell_text(col['description']), col['find_pattern'])) + ([] if col['ticket_read'] == 0 else regex_findall(col['comment_scan'], col['find_pattern']))"
                 },
                 {
                   "as": "ticket_codes",
@@ -5945,6 +6082,14 @@
                 },
                 {
                   "as": "description",
+                  "expr": "None"
+                },
+                {
+                  "as": "comments",
+                  "expr": "None"
+                },
+                {
+                  "as": "excluded_indexes",
                   "expr": "None"
                 },
                 {
@@ -7093,7 +7238,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.8.1"
+      "version": "1.9.1"
     },
     {
       "data_classes": [

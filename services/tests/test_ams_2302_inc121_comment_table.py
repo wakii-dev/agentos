@@ -219,7 +219,7 @@ def _comments(w3: dict, w1: dict, step: dict) -> dict[str, tuple[str, str, list]
 def test_pack_is_2_1_7_and_hands_the_table_over(packs):
     w3, _ = packs
     wf = _wf(w3, WF)
-    assert wf["version"] == "2.8.4"  # 2.8.4 #3337; 2.8.3 #3246; 2.8.2 #3198; 2.8.1 #3181 review; 2.8.0 #3181; 2.7.1 #3071; 2.7.0 #3059; 2.6.1 #2958; 2.6.0 #2932 (reply to requester after ICT5; lookup_error to the #2517 fallback); 2.5.0 #2903 (log part only when read); 2.4.0 #2903; 2.3.0 spec ams-inc-12-1-ncc-log; 2.2.1 #2783: rerouted run ends reviewed — no W1-02 fallback card
+    assert wf["version"] == "2.9.1"  # 2.9.1 #3335 (cắt bình luận); 2.9.0 #3335; 2.8.4 #3337; 2.8.3 #3246; 2.8.2 #3198; 2.8.1 #3181 review; 2.8.0 #3181; 2.7.1 #3071; 2.7.0 #3059; 2.6.1 #2958; 2.6.0 #2932 (reply to requester after ICT5; lookup_error to the #2517 fallback); 2.5.0 #2903 (log part only when read); 2.4.0 #2903; 2.3.0 spec ams-inc-12-1-ncc-log; 2.2.1 #2783: rerouted run ends reviewed — no W1-02 fallback card
     s06f = _step(w3, WF, "s06f_reply_handoff")["params"]["handoff_inputs"]
     s06g = _step(w3, WF, "s06g_handoff")["params"]["handoff_inputs"]
     assert s06f["reply_text"] == "${s06e_ticket_text.rows_derived.0.reply_body}"

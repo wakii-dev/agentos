@@ -120,7 +120,7 @@ def test_the_changed_expressions_stay_under_the_engine_limit(name):
 
 def test_only_inc_12_1_changed_in_the_pack_and_the_version_is_bumped():
     pack = load_pack(PACK_ID)
-    assert next(w for w in pack["workflows"] if w["id"] == INC121)["version"] == "2.8.4"
+    assert next(w for w in pack["workflows"] if w["id"] == INC121)["version"] == "2.9.1"
     for wf in pack["workflows"]:
         if wf["id"] == INC121:
             continue

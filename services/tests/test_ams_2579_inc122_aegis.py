@@ -130,7 +130,7 @@ def _gate(typed=None, text: str = "") -> dict:
     step = _step(_pack(), "s00b_ticket_facts")
     row = {"summary": "", "description": text, "attachments": [], "error": "", "typed_code": typed,
            "handoff_parent": "", "monitor_email": "m@mock.example", "monitor_reassign": None,
-           "shop_code": None}
+           "shop_code": None, "comments": None, "excluded_indexes": None}
     return _derive(step, row)
 
 
@@ -188,7 +188,7 @@ def test_without_the_newline_guard_a_trailing_newline_would_pass():
             d["expr"] = d["expr"].replace("not regex_match(c, '[\\r\\n]') and ", "")
     row = {"summary": "", "description": "", "attachments": [], "error": "", "typed_code": GOOD + "\n",
            "handoff_parent": "", "monitor_email": "m@mock.example", "monitor_reassign": None,
-           "shop_code": None}
+           "shop_code": None, "comments": None, "excluded_indexes": None}
     assert _derive(step, row)["codes"] == [GOOD + "\n"]
 
 
@@ -516,7 +516,7 @@ def test_w1_routes_inc122_and_inc124_to_the_same_workflow():
 
 def test_every_pim_read_acts_as_the_tickets_monitor_and_reads_only():
     wf = _wf()
-    assert wf["version"] == "1.8.1" and wf["status"] == "published"  # 1.8.1 #3246; 1.8.0 #3059; 1.7.3 #2950 (pending label cut / junk code, read from the OCR text); 1.7.1 #2945 (txn_code with a glued time); 1.7.0 #2932 (reply to requester after ICT5); 1.6.0 #2929 (one pending image); 1.5.0 #2903; 1.4.1 #2783: reroute stop reviewed — no W1-02 fallback card
+    assert wf["version"] == "1.9.1" and wf["status"] == "published"  # 1.9.1 #3335 (cắt bình luận); 1.9.0 #3335; 1.8.1 #3246; 1.8.0 #3059; 1.7.3 #2950 (pending label cut / junk code, read from the OCR text); 1.7.1 #2945 (txn_code with a glued time); 1.7.0 #2932 (reply to requester after ICT5); 1.6.0 #2929 (one pending image); 1.5.0 #2903; 1.4.1 #2783: reroute stop reviewed — no W1-02 fallback card
     assert wf["definition"]["mcp_server_strategies"] == {
         "ict-pis-portal-read": "item_actor_sso", "jira-files": "skill_owner_secret",
         "jira-requester-read": "skill_owner_secret"}

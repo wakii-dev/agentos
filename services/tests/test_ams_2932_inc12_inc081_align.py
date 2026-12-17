@@ -69,7 +69,7 @@ def _check_id(run: dict) -> str:
 
 def test_versions_and_the_overlay_say_the_same():
     pack, over = _json(f"{W3}.json"), _json(f"authoring/{W3}.json")["workflows"]
-    for wid, version in ((WF121, "2.8.4"), (WF122, "1.8.1")):
+    for wid, version in ((WF121, "2.9.1"), (WF122, "1.9.1")):
         assert _wf(pack, wid)["version"] == over[wid]["version"] == version
         ship = _steps(wid)
         for sid in ("s06f_reply_handoff", "s06g_handoff"):

@@ -153,7 +153,7 @@ def test_pack_overlay_and_description_agree():
     ship_wf = next(w for w in _json(f"{W3}.json")["workflows"] if w["id"] == INC122)
     draft_wf = next(w for w in _json(f"drafts/{W3}.json")["workflows"] if w["id"] == INC122)
     over = _json(f"authoring/{W3}.json")["workflows"][INC122]
-    assert ship_wf["version"] == over["version"] == "1.8.1"
+    assert ship_wf["version"] == over["version"] == "1.9.1"
     assert ship_wf["description"] == draft_wf["description"]
     assert "KTHO" not in ship_wf["description"] and "đối tác" not in ship_wf["description"]
 
