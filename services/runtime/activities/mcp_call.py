@@ -410,10 +410,10 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                 return _result(output=degraded_output(exc.reason), key=key, server_key=server_key,
                                tool_name=tool_name, latency_ms=0, reused=False,
                                delegation_level=str(inputs.get("delegation_level") or ""))
-            from ..tools.mcp_person_pat import park_if_person_wait  # PAT / session: wait
-            exc = await park_if_person_wait(exc, store, run_id=run_id, tenant_id=tenant_id,
-                                            step_id=step_id, worker_id=worker_id) or exc
-            # The message may quote upstream text: redacted for the step error, fail-closed.
+            from ..tools.mcp_company_sign_in import park_person_wait  # PAT / session: wait
+            exc = await park_person_wait(
+                exc, store, connection, principal_sub, run_id=run_id, tenant_id=tenant_id,
+                step_id=step_id, worker_id=worker_id) or exc  # below: upstream text redacted
             shown = _redact({"m": str(exc)}, tenant_id).get("m") or (
                 f"Công cụ {server_key}.{tool_name} báo lỗi ({exc.reason}).")
             # A password sign-in, or a refused personal PAT (R-11 b): re-running cannot fix either.

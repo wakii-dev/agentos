@@ -5876,6 +5876,31 @@ paths:
                 $ref: '#/components/schemas/AuthMe'
         '401': { $ref: '#/components/responses/Unauthorized' }
 
+  /auth/company-sign-in:
+    post:
+      operationId: post_auth_company_sign_in
+      summary: Tell core the caller just signed in with the company account.
+      description: |
+        For a client that signs in with Keycloak by itself (Cowork): called once, right
+        after the code exchange, with the access token of that sign-in. Runs of the caller
+        that stopped because their company sign-in had run out go on from that step. A
+        password sign-in resumes nothing. Takes no body and no refresh token.
+      tags: [auth]
+      responses:
+        '200':
+          description: How many waiting runs go on.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [resumed]
+                properties:
+                  resumed: { type: integer, minimum: 0 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503':
+          description: The staff directory could not answer. Try again.
+
   /admin/sso-providers:
     get:
       operationId: list_sso_providers

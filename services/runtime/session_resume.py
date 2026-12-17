@@ -425,8 +425,8 @@ def pending_login_waits(
         return []
     # A wait whose run already ended is no wait (#1616): rows left pending before
     # ``close_login_waits`` existed must never "resume" — i.e. re-start — a finished run.
-    sql = ("SELECT id, run_id, step_id, source_system, worker_id, assignee, wait_cause "
-           "FROM human_tasks WHERE tenant_id=? AND assignee=? AND task_type=? "
+    sql = ("SELECT id, run_id, step_id, source_system, worker_id, assignee, wait_cause, "
+           "created_at FROM human_tasks WHERE tenant_id=? AND assignee=? AND task_type=? "
            "AND status='pending' AND NOT EXISTS (SELECT 1 FROM runs r WHERE "
            "r.run_id = human_tasks.run_id AND r.status = ANY(?))")
     from .store import _RUN_TERMINAL_STATUSES

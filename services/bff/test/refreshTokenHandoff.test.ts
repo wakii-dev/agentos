@@ -189,6 +189,7 @@ describe('RefreshTokenHandoff', () => {
 describe('cổng trao token không đi qua /api/* proxy', () => {
   it('nằm trong DENIED_CORE_PATHS và một phiên web gọi ⇒ 404 core_path_not_proxied', async () => {
     expect(DENIED_CORE_PATHS.has(SESSION_REFRESH_TOKEN_PATH)).toBe(true);
+    expect(DENIED_CORE_PATHS.has('/auth/company-sign-in')).toBe(true); // #3310
     const core = recordingCore();
     const server = app(core, createMetrics());
     const cookies = cookieValues((await ssoLogin(server)).headers['set-cookie']);

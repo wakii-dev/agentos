@@ -176,6 +176,15 @@ def wait_cause_of(wait: dict) -> str:
     return BROKER_TOKEN_CAUSE if wait.get("wait_cause") == BROKER_TOKEN_CAUSE else BEARER_CAUSE
 
 
+def waited_before(wait: dict, signed_in_at: float | None) -> bool:
+    """Was ``wait`` already there when the person signed in (epoch seconds, ``None`` = not
+    asked)? The two clocks (IdP, database) may differ by :data:`CLOCK_SKEW_S`."""
+    began = wait.get("created_at")
+    if signed_in_at is None or not hasattr(began, "timestamp"):
+        return signed_in_at is None
+    return began.timestamp() <= signed_in_at + CLOCK_SKEW_S
+
+
 def _refill_one(conn, vault: Any, wait: dict, *, tenant_id: str, person: str,
                 token: str) -> bool:
     """Write ``token`` into the slot ``wait``'s parked step reads, as that step reads it
@@ -210,7 +219,7 @@ def _refill_one(conn, vault: Any, wait: dict, *, tenant_id: str, person: str,
 
 def refill_waits(store: Any, conn, vault: Any, *, tenant_id: str, person: str,
                  token: str | None, home_tenant: str | None = None,
-                 cause: str = BEARER_CAUSE) -> list[str]:
+                 cause: str = BEARER_CAUSE, signed_in_at: float | None = None) -> list[str]:
     """``person`` presented a live ``token``: refill every session wait of ``cause`` assigned
     to them and return the wait sources to resume (the API signals them). A dead token, or
     no wait, refills nothing. Per-wait faults are logged, never raised (the login stands).
@@ -220,6 +229,9 @@ def refill_waits(store: Any, conn, vault: Any, *, tenant_id: str, person: str,
     :data:`BROKER_TOKEN_CAUSE` wait is left untouched (no slot written, no source returned,
     so no signal and no login wait consumed). The refresh-token handoff of a new company
     sign-in passes :data:`BROKER_TOKEN_CAUSE` and refills exactly those.
+
+    ``signed_in_at`` (#3310) = when that sign-in happened: a wait that began AFTER it is left
+    alone (:func:`waited_before`), because this very sign-in is what the gateway refused.
 
     ``home_tenant`` = the tenant the person signed in to. A wait in ANOTHER tenant is
     refilled only while the person holds a live grant there (spec cross-tenant-staff R-6,
@@ -233,7 +245,7 @@ def refill_waits(store: Any, conn, vault: Any, *, tenant_id: str, person: str,
         if not access(conn, person_sub=person, target_tenant=tenant_id).active:
             return []
     waits = [w for w in pending_login_waits(store, tenant_id=tenant_id, assignee=person)
-             if is_session_wait(w.get("source_system"))]
+             if is_session_wait(w.get("source_system")) and waited_before(w, signed_in_at)]
     sources: list[str] = []
     for wait in waits:
         if (found := wait_cause_of(wait)) != cause:
@@ -267,4 +279,5 @@ __all__ = [
     "session_message",
     "wait_cause_of",
     "wait_source",
+    "waited_before",
 ]

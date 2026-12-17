@@ -12604,7 +12604,7 @@
     "description": "Nút mở ca làm của thẻ ý định"
   },
   "kb.labels.intent-session-wait": {
-    "defaultMessage": "Phiên đăng nhập đã hết hạn — anh chị mở lại / đăng nhập lại Portal, việc sẽ tự chạy tiếp.",
+    "defaultMessage": "Phiên đăng nhập đã hết hạn — anh chị đăng xuất rồi đăng nhập lại bằng tài khoản công ty (trên Cowork hoặc Portal), việc sẽ tự chạy tiếp.",
     "description": "Trạng thái thẻ khi lượt chạy chờ người đăng nhập lại do phiên hết hạn"
   },
   "kb.labels.intent-steps": {

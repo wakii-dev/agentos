@@ -242,3 +242,36 @@ async def auth_me(p: Principal = Depends(current_principal),
     return {"username": p.username, "email": p.email, "name": p.name,
             "roles": p.roles, "groups": p.groups, "capabilities": capabilities,
             "tenant_id": p.tenant_id, "identity_provider": p.identity_provider}
+
+
+@router.post("/auth/company-sign-in")
+async def company_sign_in(p: Principal = Depends(current_principal),
+                          creds: HTTPAuthorizationCredentials | None = Depends(bearer)) -> dict:
+    """The caller JUST signed in with the company account through a client of their own (#3310).
+
+    Runs of theirs that wait for a sign-in go on from the step that stopped.
+    The Portal tells core the same through the BFF (``/internal/bff/session/refresh-token``);
+    Cowork signs in with Keycloak directly, and a bearer does not say whether it comes from a
+    new sign-in (no ``auth_time``, and the session id may be an old one). So the client says
+    it, once, after the code exchange. It can only touch the caller's own waits, with the
+    caller's own bearer. A password sign-in resumes nothing. No refresh token is accepted."""
+    from ..runtime.tools.mcp_actor_subject import actor_subject
+    from ..runtime.tools.mcp_client_hub import McpCallError
+    from ..runtime.tools.mcp_person_session import bearer_claims
+    from .routes_sessions_resume import resume_after_client_sign_in
+
+    token = getattr(creds, "credentials", None)
+    issued = (bearer_claims(token) or {}).get("iat")
+    if (p.kind != "human" or not p.identity_provider or not p.tenant_id
+            or isinstance(issued, bool) or not isinstance(issued, (int, float))):
+        return {"resumed": 0}
+    try:
+        person = actor_subject(p.username)
+    except McpCallError as exc:  # an email-shaped username the directory did not resolve
+        if exc.retryable:
+            raise HTTPException(503, "directory unavailable") from exc
+        person = p.username  # nobody holds it: the name ``/auth/me`` resumes with
+    runs = await resume_after_client_sign_in(
+        _get_store(), tenant_id=p.tenant_id, actor=person, token=token,
+        signed_in_at=float(issued))
+    return {"resumed": len(runs)}
