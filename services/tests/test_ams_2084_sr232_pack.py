@@ -451,23 +451,73 @@ def test_r18_channel_the_order_channel_against_the_listed_channels():
     for missing in (None, ""):
         assert run(missing) == [all_met, ("KM-B", "mRSA, WebRSA", "đơn chưa có dữ liệu kênh", "không đối chiếu"),
                                 ("KM-C", "WebRSA", "đơn chưa có dữ liệu kênh", "không đối chiếu")]
-    assert [r[3] for r in run("5")] == ["đạt", "không đối chiếu", "không đối chiếu"]
-    assert "kênh đơn mã 5 chưa có trong bảng ánh xạ kênh" in run("5")[1][2]
+    assert [r[3] for r in run("5")] == ["đạt", "đạt", "đạt"]  # 5 = WebRSA (1.1.0), listed by KM-B and KM-C
+    assert [r[3] for r in run("6")] == ["đạt", "không đối chiếu", "không đối chiếu"]  # 6: sources disagree, not mapped
+    assert "kênh đơn mã 6 chưa có trong bảng ánh xạ kênh" in run("6")[1][2]
 
 
 def test_r18_channel_wiring_one_table_and_the_contract():
-    """The order channel reaches s02e from the order read, the mapping is ONE data table (only the confirmed row:
-    OrderChanel 2 = mRSA, 17/12), and the contract fixture — the seed output_schema the hub prunes with
-    (additionalProperties false) — declares the keys aegis !555 adds, or the hub would drop them silently."""
+    """The order channel reaches s02e from the order read, the mapping is ONE data table (2 = mRSA confirmed 17/12; 1.1.0
+    adds only the codes every source agrees on — 6, 8, 13 disagree between sources and stay out), and the contract
+    fixture — the seed output_schema the hub prunes with (additionalProperties false) — declares the keys aegis !555
+    adds, or the hub would drop them silently."""
     row = _steps()["s02e_promo_conditions"]["inputs"]["rows"][0]
     assert row["order_channel"] == "${s01a_get_order_check_snapshot.items.0.orderChanel?}"
     assert row["channel_map"] == "${table.ams_order_channel_map}"
     table = next(t for t in _load(W2)["tables"] if t["name"] == "ams_order_channel_map")
-    assert table["version"] == "1.0.0"
-    assert table["rows"] == [{"order_channel": "2", "order_channel_name": "MobileRSA", "promotion_channel": "mRSA"}]
+    assert table["version"] == "1.1.0"
+    assert {r["order_channel"]: r["promotion_channel"] for r in table["rows"]} == {
+        "1": "WebFPTSHOP", "2": "mRSA", "5": "WebRSA", "7": "RSAEcom", "12": "WebFSTUDIO"}
     fx = _load(ROOT / "tools/mcp_mock/fixtures/ict-order-read.json")
     schema = next(t for t in fx["tools"] if t["name"] == "getOrderCheckSnapshot")["output_schema"]
     assert {"orderChanel", "shopCode"} <= set(schema["properties"]) and schema["additionalProperties"] is False
     line = schema["properties"]["lines"]["items"]
     assert {"sectorCode", "sectorName", "productTypeCode", "productTypeName", "brandCode", "brandName"} <= set(
         line["properties"]) and line["additionalProperties"] is False
+
+
+def test_r18_the_input_row_shop_or_products_and_category():
+    """#3321 R-18 (g): a CTKM with no shop condition puts no shop part on «Điều kiện đầu vào» (no «shop mọi shop» / «shop
+    đơn chưa có mã shop»); the «Hoặc» products (itemInputs[].itemInputReplaces) are joined with «hoặc» and count as the
+    product condition; a category condition is compared with the line's sectorCode (Promotion CategoryCode = PIM level 1,
+    promotion-portal-api PIMProfile.cs:24); a brand that differs never reads «không đạt» (the two code lists are not
+    confirmed to be the same) and a line without a category reads «không đối chiếu»."""
+    from services.runtime.specs.expr_engine import evaluate
+
+    expr = next(x["expr"] for x in _steps()["s02e_promo_conditions"]["params"]["derivations"] if x["as"] == "d_input")
+    lines = [{"itemCode": "SKU-A", "sectorCode": "01", "brandCode": "B1"}, {"itemCode": "SKU-N", "sectorCode": ""}]
+    promos = [
+        {"i": 0, "code": "KM-OR", "found": 1, "skus": ["SKU-C"], "p": {"itemInputs": [{"itemCode": "SKU-A"}]}},
+        {"i": 1, "code": "KM-CAT", "found": 1, "skus": ["SKU-A"], "p": {"itemInputs": [{"categoryCode": "01"}]}},
+        {"i": 2, "code": "KM-CAT2", "found": 1, "skus": ["SKU-A"], "p": {"itemInputs": [{"categoryCode": "02"}]}},
+        {"i": 3, "code": "KM-NOCAT", "found": 1, "skus": ["SKU-N"], "p": {"itemInputs": [{"categoryCode": "02"}]}},
+        {"i": 4, "code": "KM-BRAND", "found": 1, "skus": ["SKU-A"], "p": {"itemInputs": [{"brandCode": "B9"}]}},
+        {"i": 5, "code": "KM-SHOP", "found": 1, "skus": ["SKU-A"], "p": {"itemInputs": []}}]
+    rows_shop = [{"i": k, "required": "mọi shop", "actual": "đơn chưa có mã shop (OQ-20)", "status": "đạt"}
+                 for k in range(5)] + [{"i": 5, "required": "31438", "actual": "31438", "status": "đạt"}]
+    # the «Hoặc» group comes from getPromotionTargetsByCode.itemInputGroups (s02i), read only when that answer is the code's
+    tgts = [{"i": 0, "ok": 1, "grp": [{"itemCode": "SKU-A", "replaces": [{"itemCode": "SKU-B"}, {"itemCode": "SKU-C"}]}]},
+            {"i": 1, "ok": 0, "grp": [{"itemCode": "X", "replaces": [{"itemCode": "SKU-A"}]}]}]
+    col = {"promos": promos, "line_rows": lines, "rows_qty": [], "rows_amount": [], "rows_shop": rows_shop, "tgts": tgts}
+    got = {r["code"]: r for r in evaluate(expr, {"col": col, **col})}
+    assert got["KM-OR"]["required"] == "sản phẩm áp: SKU-A hoặc SKU-B hoặc SKU-C" and got["KM-OR"]["status"] == "đạt"
+    assert [got[c]["status"] for c in ("KM-CAT", "KM-CAT2", "KM-NOCAT", "KM-BRAND")] == [
+        "đạt", "không đạt", "không đối chiếu", "không đối chiếu"]
+    assert "ngành hàng / thương hiệu trên đơn: 01 / B1" in got["KM-CAT"]["actual"]
+    for code in ("KM-OR", "KM-CAT", "KM-BRAND"):
+        assert "shop" not in got[code]["required"] and "shop" not in got[code]["actual"], code
+    assert got["KM-SHOP"]["required"].endswith("; shop 31438") and got["KM-SHOP"]["actual"].endswith("; shop 31438")
+
+
+def test_r18_the_promotion_contract_declares_the_or_products():
+    """aegis getPromotionTargetsByCode adds itemInputGroups (itemCode + replaces = itemInputReplaces); the seed output_schema
+    (additionalProperties false) must declare it or the hub drops it silently; tgts carries it to d_input."""
+    fx = _load(ROOT / "tools/mcp_mock/fixtures/ict-promotion-read.json")
+    props = next(t for t in fx["tools"] if t["name"] == "getPromotionTargetsByCode")["output_schema"]["properties"]
+    grp = props["itemInputGroups"]["items"]
+    rep = grp["properties"]["replaces"]["items"]
+    assert grp["additionalProperties"] is False and rep["additionalProperties"] is False
+    assert set(grp["properties"]) == {"itemCode", "replaces"}
+    assert set(rep["properties"]) == {"itemCode", "categoryCode", "brandCode", "quantity"}
+    tgts = next(x["expr"] for x in _steps()["s02e_promo_conditions"]["params"]["derivations"] if x["as"] == "tgts")
+    assert "'grp': [g for g in (map_value('itemInputGroups', r) or [])" in tgts
