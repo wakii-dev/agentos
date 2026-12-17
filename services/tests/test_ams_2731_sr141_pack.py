@@ -217,7 +217,7 @@ def test_two_customers_no_longer_mask_to_the_same_string():
     from services.runtime.specs.expr_engine import evaluate
 
     a, b = "LP999000111222333444", "LP999000111222555444"  # tổng hợp, cùng dạng mã thật
-    wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_sr_14_1")
+    wf = _wf()
     step = next(s for s in wf["definition"]["steps"] if s["id"] == "s01e_customer_facts")
     expr = next(d["expr"] for d in step["params"]["derivations"] if d["as"] == "masked")
     masked = evaluate(expr, {"col": {"customers": [{"lcv_id": a}, {"lcv_id": b}]}})
