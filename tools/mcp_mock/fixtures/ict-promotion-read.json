@@ -4256,6 +4256,62 @@
                 "null"
               ]
             }
+          },
+          "itemInputGroups": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Mỗi dòng itemInputs: itemCode và các sản phẩm thay thế (nhóm «Hoặc» trên màn Promotion); aegis #3321",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "itemCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "replaces": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "itemCode": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "categoryCode": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "brandCode": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "quantity": {
+                        "type": [
+                          "number",
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       },

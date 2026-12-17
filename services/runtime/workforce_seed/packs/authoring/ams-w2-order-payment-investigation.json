@@ -286,10 +286,11 @@
       "0.7.90 — wf_ams_sr_23_2 1.9.1: #3256 (AMS FADS-53943 16/12, R-17; chị QuyenLT26: «lấy theo trạng thái giống RSA»): ảnh kết quả ghi trạng thái đơn bằng chữ của màn hình RSA («Trả hàng một phần»); mã lạ ⇒ giữ tên hệ thống. Chỉ ảnh — ghi chú ticket và chat giữ tên hệ thống.",
       "0.7.91 — wf_ams_sr_23_2 1.9.2: #3294 (R-17): bộ lọc «Trạng thái đơn hàng» của RSA ghi mã 2 là «Đơn hủy» (không phải «Đã hủy»); mã 3, 4, 5 đã khớp (Trả hàng toàn phần / Hoàn tất / Trả hàng một phần). Chỉ nhãn trên ảnh.",
       "0.7.93 — wf_ams_sr_23_2 1.10.1 (1.10.0 + kênh «Tất cả» = đạt): #3321 R-18 (AMS 17/12, FADS-54120): ảnh kết quả — số tiền giảm làm tròn (không cắt lẻ); bỏ dòng «Đối tượng áp dụng» và «Loại trừ thuộc tính»; «Cơ cấu loại trừ» so mỗi mã với mọi mã đang xét (trên đơn + mã requester nêu); «Điều kiện đầu vào» nối các sản phẩm CTKM khai báo bằng «hoặc». Chỉ ảnh — kết luận và comment không đổi.",
-      "0.7.94 — wf_ams_sr_23_2 1.11.0: #3321 R-18 (f) (chủ use case xác nhận 17/12: kênh đơn 2 = mRSA): «Kênh áp dụng» so kênh bán của đơn (orderChanel, aegis !555) với kênh CTKM liệt kê qua bảng mới ams_order_channel_map 1.0.0 — có trong danh sách ⇒ đạt, không có ⇒ không đạt; đơn chưa có kênh hoặc kênh ngoài bảng ⇒ không đối chiếu. Chỉ ảnh."
+      "0.7.94 — wf_ams_sr_23_2 1.11.0: #3321 R-18 (f) (chủ use case xác nhận 17/12: kênh đơn 2 = mRSA): «Kênh áp dụng» so kênh bán của đơn (orderChanel, aegis !555) với kênh CTKM liệt kê qua bảng mới ams_order_channel_map 1.0.0 — có trong danh sách ⇒ đạt, không có ⇒ không đạt; đơn chưa có kênh hoặc kênh ngoài bảng ⇒ không đối chiếu. Chỉ ảnh.",
+      "0.7.95 — wf_ams_sr_23_2 1.12.0 + ams_order_channel_map 1.1.0: #3321 R-18 (g): bỏ phần shop khi CTKM không giới hạn shop; sản phẩm nhóm «Hoặc»; ngành hàng / thương hiệu so với dòng hàng; thêm kênh đơn 1, 5, 7, 12 (các nguồn khớp nhau). Chỉ ảnh."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.94",
+    "pack_version": "0.7.95",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -4879,8 +4880,8 @@
       },
       {
         "name": "ams_order_channel_map",
-        "version": "1.0.0",
-        "description": "Kênh bán của đơn RSA ICT (getOrderCheckSnapshot.orderChanel, mã OrderChanel) → mã kênh của Promotion ICT (PromotionDto.channels, nhóm Channel của getPromotionFieldConfigures) cho dòng «Kênh áp dụng» của SR-23.2 (spec ams-sr-23-ict-order-checks R-18 (f), #3321). Mã đơn: enum OrderChanel (docs/specs/ams-inc-18-1-aegis.html bảng OrderChanel: 1 WebKH, 2 MobileRSA, 5 WebRSA, 6 MobileKH, 7 WebRSAEcom, 8 AppCTV, 12 FStudio, 13 AppFPT). Chỉ dòng đã được xác nhận: 2 = mRSA (chủ use case xác nhận 17/12/2026). Kênh đơn ngoài bảng ⇒ «không đối chiếu», không đoán. Thêm kênh = thêm dòng.",
+        "version": "1.1.0",
+        "description": "Kênh bán của đơn RSA ICT (getOrderCheckSnapshot.orderChanel, mã OrderChanel) → mã kênh của Promotion ICT (PromotionDto.channels, nhóm Channel của getPromotionFieldConfigures) cho dòng «Kênh áp dụng» của SR-23.2 (spec ams-sr-23-ict-order-checks R-18 (f), #3321). Mã đơn: enum OrderChanel (docs/specs/ams-inc-18-1-aegis.html bảng OrderChanel: 1 WebKH, 2 MobileRSA, 5 WebRSA, 6 MobileKH, 7 WebRSAEcom, 8 AppCTV, 12 FStudio, 13 AppFPT). Dòng 2 = mRSA: chủ use case xác nhận 17/12/2026. 1.1.0 thêm các mã mà mọi nguồn đọc được khớp nhau (ict-be-rsa-ecom-service src/modules/shipment/shipment.controller.ts:52-59 ChannelType {WebFPTSHOP=1, mRSA=2, WebRSA=5, RSAEcom=7, WebFSTUDIO=12}; ict-return-home-api OMSAPIUtilities.cs OrderChanel 1 Web Ecom / 2 mRSA / 5 Web RSA / 7 RSA Ecom; fpt-shop-revamp/game-core RoundSources.cs 1 = WebFPTShop, 12 = WebFStudio). KHÔNG có 6, 8, 13: các nguồn vênh nhau (rsa-ecom 6 = AppFPTSHOP; game-core 13 = AppFPTShop; return-home 8 = WebFPTSHOP; enum ict-nest-oms 8 = AppCTV) — chờ AMS xác nhận. Kênh đơn ngoài bảng ⇒ «không đối chiếu», không đoán. Thêm kênh = thêm dòng.",
         "columns": [
           {
             "name": "order_channel",
@@ -4897,9 +4898,29 @@
         ],
         "rows": [
           {
+            "order_channel": "1",
+            "order_channel_name": "WebKH",
+            "promotion_channel": "WebFPTSHOP"
+          },
+          {
             "order_channel": "2",
             "order_channel_name": "MobileRSA",
             "promotion_channel": "mRSA"
+          },
+          {
+            "order_channel": "5",
+            "order_channel_name": "WebRSA",
+            "promotion_channel": "WebRSA"
+          },
+          {
+            "order_channel": "7",
+            "order_channel_name": "WebRSAEcom",
+            "promotion_channel": "RSAEcom"
+          },
+          {
+            "order_channel": "12",
+            "order_channel_name": "FStudio",
+            "promotion_channel": "WebFSTUDIO"
           }
         ]
       }
