@@ -26,7 +26,7 @@ PINS = {
     "ams_required_fields": "1.59.0",
     "wf_ams_w1_01": "1.160.0",
     "ams_w2_conclusions": "1.66.1",
-    WF: "1.8.0",
+    WF: "1.8.1",
 }
 ALL = ["missing_info", "read_failed", *BUSINESS]
 @pytest.fixture(scope="module")
@@ -89,8 +89,11 @@ def test_a_dev_escalation_conclusion_has_no_requester_reply(check_id):
     assert [d[k] for k in ("reply_greeting", "reply_result", "reply_cause", "reply_action")] == ["", "", "", ""]
 @pytest.mark.parametrize("check_id", ["no_book", "book_has_transactions"])
 def test_requester_reply_conclusions_use_reply_only_and_tag_reporter(check_id):
-    d = _s03c(check_id=check_id, stock_sentence="Tồn kho mẫu.", booking_sentence="Giao dịch mẫu.", qty_sentence="Khớp.")
+    d = _s03c(check_id=check_id, pl_row="PL5.2", epic_row="TADS-29776", pl_classify_only_row=True,
+              stock_sentence="Tồn kho mẫu.", booking_sentence="Giao dịch mẫu.", qty_sentence="Khớp.")
     assert d["reply_to"] == "requester" and d["handoff_reply_only"] is True
+    assert d["handoff_pl"] is None and d["handoff_epic"] is None and d["handoff_assignee"] is None
+    assert d["handoff_pl_classify_only"] is False
     assert d["reply_greeting"] == "Dear anh/chị [~nvmau02],"
     assert d["reply_result"].strip() and d["reply_cause"].strip() and d["reply_action"].strip()
 @pytest.mark.parametrize("check_id", CHASE)
