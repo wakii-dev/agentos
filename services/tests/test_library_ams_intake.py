@@ -126,7 +126,8 @@ def test_pack_loads_and_every_definition_validates():
     entries = [e for e in entries if (e["skill_id"], e["version"]) not in KEPT]
     assert sorted(e["skill_id"] for e in entries) == sorted(  # #2345; #2830 ams_reply_opinion; #3149 reply_approval_classify
         [*LIFTED, CHECK, "ams_requester_version", "ticket_agent_comments", "ams_reply_opinion",
-         "reply_approval_classify", "ams_export_spec_classify"])  # #3259
+         "reply_approval_classify", "ams_export_spec_classify",  # #3259
+         "ams_mail_title_write"])  # #3318
     for e in entries:
         assert (e["version"], e["status"], e["credential"], e["delegation_level"]) == \
             (VERSION.get(e["skill_id"], "1.0.0"), "published", "none", "L0"), e["skill_id"]

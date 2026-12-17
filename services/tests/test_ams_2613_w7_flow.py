@@ -288,7 +288,7 @@ def test_every_ticket_write_is_a_hand_off_to_w1_04_with_its_existing_inputs(wf_i
     # review P1-4: a reply hand, re-handed when the ticket changed (like wf_ams_inc_15_1 s04f)
     assert params["item_key"] == "${issue_key}:reply"
     assert params["item_version"] == "${ib_ticket.updated?}" and params["single_card"] is True
-    version = "5.3.0" if wf_id == "wf_ams_sr_06_1" else "4.4.0"  # #3309; #3259; #3205; #3179/#3180; #3160; #3149; #3133; #3082 (detect@1.2.0); #3046, #3047
+    version = "5.4.0" if wf_id == "wf_ams_sr_06_1" else "4.5.0"  # #3316 (> dev 5.3.0 / 4.4.0); #3309; #3259; #3205; #3179/#3180; #3160; #3149; #3133; #3082 (detect@1.2.0); #3046, #3047
     assert pack["pack_version"] == "1.11.0" and _wf(wf_id)["version"] == version  # 1.6.0: #3045, #3047 chains row SR-20.1
 
 
@@ -322,7 +322,8 @@ def test_only_ocr_and_the_w1_rule_extraction_call_a_model(wf_id):
         "column_derive", "mcp_jira_jira_get_issue", "mcp_jira_files_jira_get_attachment",
         "ref_table_header", "document_text_extract", "mcp_ict_employee_title_get_employee_title",
         "mcp_lc_employee_title_get_employee_title", "workflow_handoff", "ams_use_case_detect",
-        "ams_reply_opinion", "write_ref"}  # #2830: deterministic, no model
+        "ams_reply_opinion", "write_ref",
+        "ams_mail_title_write"}  # #2830: deterministic, no model; #3318: the mail title proposal (checked by code)
 
 
 def test_title_reads_run_in_parallel_as_the_monitor():
@@ -338,7 +339,8 @@ def test_title_reads_run_in_parallel_as_the_monitor():
 def test_one_hand_off_to_wf_mail_send_and_no_approval_in_w7():
     # #2830 R-1 / R-6: the ONE approval is approve_send of wf_mail_send (Monitor)
     steps = _steps("wf_ams_sr_08_1")
-    assert not [s for s in steps.values() if s.get("type") == "approval"]
+    # #3316: the only W7 card is the AMS review of the AI's personal-data verdict, never on the mail
+    assert [s["id"] for s in steps.values() if s.get("type") == "approval"] == ["ib_pii_review"]
     hand = steps["ib_mail_send"]["params"]
     assert hand["target_workflow"] == "wf_mail_send" and hand["allowed_targets"] == ["wf_mail_send"]
     assert hand["item_key"] == "${issue_key}"
@@ -400,11 +402,11 @@ def test_a_missing_chain_row_stops_before_any_read():
     assert reviews("wf_ams_sr_06_1", v) == ["chain_config_missing"]
 
 
-def test_an_image_without_text_and_no_sheet_is_template_unreadable():
+def test_an_image_without_text_and_no_sheet_is_template_missing():
+    # #3312 (spec ams-w7-pii-review-mail-title R-1): an image is never a template ⇒ asked for one
     v = run(sheets={}, images={"mau.png": ""})
-    assert outcome(v) == "template-unreadable"
-    assert reviews("wf_ams_sr_06_1", v) == ["template_unreadable"]
-    assert "mau.png" in v["ib_decide"]["rows_derived"][0]["unread_line"]
+    assert outcome(v) == "template-missing" and v["ib_w104"] == {"handed": True}
+    assert reviews("wf_ams_sr_06_1", v) == []
 
 
 def test_a_broken_sheet_is_unreadable_when_it_is_the_only_template():
@@ -521,10 +523,11 @@ def test_the_tenant_image_limits_reach_the_download_as_integers():
     assert (facts["image_max_bytes"], facts["image_max_px"]) == (300000, 1600)
 
 
-def test_an_image_template_is_read_for_pii():
+def test_an_image_is_not_a_template_any_more():
+    # #3312 R-1: the image's columns are not read for PII; an image-only ticket asks for a template
     v = run(reporter="NV-MOCK-2602", sheets={}, images={"mau.png": "Mã KH | Họ tên | Doanh thu"})
-    assert v["ib_template"]["rows_derived"][0]["has_pii"] == 1
-    assert outcome(v) == "confirm-missing"  # PII ⇒ BOD, even for a Phó phòng
+    assert v["ib_template"]["rows_derived"][0]["has_pii"] == 0
+    assert outcome(v) == "template-missing"
 
 
 def test_a_card_outcome_hands_the_mail_built_from_the_chain_template():

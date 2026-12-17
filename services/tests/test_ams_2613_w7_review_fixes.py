@@ -274,10 +274,9 @@ def test_a_personal_data_image_is_scanned_and_asks_for_bod():
     v = run(reporter="NV-MOCK-2602", sheets={},  # Phó phòng: no PII ⇒ no confirm needed
             images={"mau.png": "Họ tên | SĐT | Ngày sinh"})
     tpl = v["ib_template"]["rows_derived"][0]
-    assert tpl["has_pii"] == 1 and tpl["confirm_images"] == [] and tpl["role_unclear"] == []
-    assert outcome(v) == "confirm-missing" and _decide(v)["reply_text"] == (
-        "Nhờ anh/chị [~NV-MOCK-2602] cung cấp thêm confirm của BOD vì yêu cầu xuất data này "
-        "có dữ liệu cá nhân của khách hàng")  # #2936, #3047 R-26
+    # #3312 R-1: the image is no template ⇒ not scanned for PII; the template is asked for
+    assert tpl["has_pii"] == 0 and tpl["confirm_images"] == [] and tpl["role_unclear"] == []
+    assert outcome(v) == "template-missing"
 
 
 # ── N2: a confirm word AND personal data on one image ⇒ role unclear ────────
@@ -300,9 +299,8 @@ def test_a_header_with_a_confirm_word_is_a_template_not_a_confirm():
     v = run(reporter=STAFF, sheets={},
             images={"cot-them.png": "Mã cửa hàng | Doanh thu | Ngày duyệt"})
     tpl = v["ib_template"]["rows_derived"][0]
-    assert tpl["confirm_images"] == [] and [t["file"] for t in tpl["template_images"]] == [
-        "cot-them.png"]
-    assert outcome(v) == "confirm-missing" and "ảnh cot-them.png" in tpl["template_line"]
+    assert tpl["confirm_images"] == []  # still no confirm; #3312 R-1: nor a template
+    assert outcome(v) == "template-missing" and "cot-them.png" not in tpl["template_line"]
 
 
 @pytest.mark.parametrize("text", ["Mã cửa hàng | Doanh thu | Người xác nhận",
@@ -311,8 +309,9 @@ def test_a_header_with_a_confirm_word_is_a_template_not_a_confirm():
 def test_a_header_only_image_is_the_template_even_without_a_sheet(text):
     v = run(reporter=STAFF, sheets={}, images={"cot.png": text})
     tpl = v["ib_template"]["rows_derived"][0]
-    assert tpl["confirm_images"] == [] and tpl["template_line"] == "ảnh cot.png"
-    assert outcome(v) == "confirm-missing"  # not «chỉ là ảnh xác nhận, chưa có template»
+    # #3312 (spec ams-w7-pii-review-mail-title R-1): a header image is no template ⇒ ask for one
+    assert tpl["confirm_images"] == [] and tpl["template_line"] == ""
+    assert outcome(v) == "template-missing"
 
 
 def test_a_header_and_a_confirm_in_prose_on_one_image_goes_to_review():
@@ -327,7 +326,7 @@ def test_a_refusal_screenshot_is_neither_a_template_nor_a_confirm():
     v = run(reporter=STAFF, images={"no.png": "Anh không đồng ý xuất dữ liệu"},
             comments=[comment(TPM, "Đồng ý")])
     tpl = v["ib_template"]["rows_derived"][0]
-    assert tpl["refused_images"] == ["no.png"] and tpl["template_images"] == []
+    assert tpl["refused_images"] == ["no.png"] and "template_images" not in tpl  # #3312
     assert "no.png" not in tpl["template_line"]
     assert "no.png" not in [a["filename"] for a in tpl["attachments"]]
     assert outcome(v) == "card"  # the valid comment confirm stands
@@ -353,7 +352,7 @@ def test_an_image_that_asks_or_states_a_status_is_no_confirm_image(text):
     v = run(reporter=STAFF, images={"c.png": text})
     tpl = v["ib_template"]["rows_derived"][0]
     assert tpl["confirm_images"] == [] and tpl["role_unclear"] == []
-    assert tpl["template_images"] == [] and tpl["refused_images"] == []  # no role: ignored
+    assert tpl["refused_images"] == [] and "template_images" not in tpl  # no role: ignored
     assert outcome(v) == "confirm-missing"
 
 
@@ -392,7 +391,7 @@ def test_an_asking_image_with_a_header_is_a_template_not_role_unclear():
             images={"cot.png": "Anh đồng ý chưa?\nMã cửa hàng | Doanh thu"})
     tpl = v["ib_template"]["rows_derived"][0]
     assert tpl["role_unclear"] == [] and tpl["confirm_images"] == []
-    assert tpl["template_line"] == "ảnh cot.png" and outcome(v) == "confirm-missing"
+    assert tpl["template_line"] == "" and outcome(v) == "template-missing"  # #3312 R-1
 
 
 def test_an_asking_image_alone_asks_for_the_template_as_before():
@@ -402,10 +401,12 @@ def test_an_asking_image_alone_asks_for_the_template_as_before():
 
 # ── P2-1: no OCR line leaves the run in a mail / card ───────────────────────
 def test_the_mail_names_the_class_and_a_token_never_the_ocr_line():
-    v = run(reporter=BOD, sheets={}, images={"mau.png": "Họ tên: Nguyễn Văn Mẫu | Doanh thu"})
+    # #3312: a typed list is the template; the image is only a picture (never scanned, never in the mail)
+    v = run(reporter=BOD, sheets={}, images={"mau.png": "Họ tên: Nguyễn Văn Mẫu | Doanh thu"},
+            description="Các cột gồm như sau:\n- Họ tên\n- Doanh thu")
     assert outcome(v) == "card"
     found = v["ib_template"]["rows_derived"][0]["pii_found"]
-    assert [(h["column"], h["pii"]) for h in found] == [("ho ten", "họ tên")]
+    assert [(h["column"], h["pii"]) for h in found] == [("Họ tên", "họ tên")]
     # #2830: the body is the chain's template; no OCR line reaches it, nor the card summary
     mail = v["ib_mail"]["rows_derived"][0]
     for text in (mail["mail_body_html"], mail["approval_summary"], mail["mail_subject"]):
@@ -421,7 +422,8 @@ def test_a_sheet_header_is_named_but_capped():
 
 def test_the_ask_back_names_tokens_not_lines():
     v = run(reporter=STAFF, sheets={}, images={"mau.png": "Họ tên: Nguyễn Văn Mẫu"})
-    assert outcome(v) == "confirm-missing" and "Nguyễn" not in _decide(v)["reply_text"]
+    # #3312: an image-only ticket asks for the template; no OCR text reaches the ask
+    assert outcome(v) == "template-missing" and "Nguyễn" not in _decide(v)["reply_text"]
 
 
 # ── P2-2: one template definition; a confirm screenshot alone asks for the template ──
