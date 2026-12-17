@@ -1,13 +1,13 @@
-"""#3355 (wf_ams_inc_12_1 2.9.4): EVERY ICT5 of INC-12.1 and INC-12.3 hands the team the QC template.
+"""#3355 (wf_ams_inc_12_1 2.9.5): EVERY ICT5 of INC-12.1 and INC-12.3 hands the team the QC template.
 
 The old «Kết quả / Đã kiểm / Kết luận» note had no ask to the Assignee and came with a second reply to
 the requester through W1-04. Now ``new_fmt == 1`` for every ``ict5`` (owner: «sửa cả nhánh ICT5 của
 INC-12.3»): the 5-column table (#3198), «Dear anh/ chị {assignee},» + the ask, ``reply_*`` empty ⇒ one
 comment. The table lists the transactions matched in the partner image; when none matches (the image hides
 the code «***», or INC-12.3 has no partner image) it lists the PIS «Đang xử lý» transactions instead, and
-«Trạng thái đối tác» (EVERY row, matched or fallback): the transaction's own status on the image, else the
-image's own text, else «Theo ảnh đính kèm» when a partner image exists but is unreadable (``has_part``),
-else «Chưa có thông tin».
+«Trạng thái đối tác»: a MATCHED row = the code's own status on the image, else «Theo ảnh đính kèm» (never
+the image's text, #3071); a FALLBACK row = the image's text, else «Theo ảnh đính kèm» when a partner image
+exists (``has_part``), else «Chưa có thông tin».
 
 Real ``s06e`` derivations of the shipped pack + the real W1-02 ``reply_run``; no DB. Synthetic data only.
 """
@@ -96,16 +96,18 @@ def test_a_partner_image_that_is_not_readable_points_to_the_attachment(w3, branc
 
 
 @pytest.mark.parametrize("branch", BRANCHES)
-def test_matched_rows_follow_the_same_cell_rule(w3, branch):
-    """own status > the image's text > «Theo ảnh đính kèm» > «Chưa có thông tin» (matched rows too)."""
+def test_matched_row_never_takes_the_image_text(w3, branch):
+    """#3071: a matched code's cell is its OWN status on the image (st); without one it points to the image
+    (or says there is none). The image's free text is for the fallback rows only: it may be about
+    another code."""
     st = _status(w3)
-    imgs = [(3, "no"), (7, ""), (11, "")]
+    imgs = [(3, "no"), (7, ""), (11, "yes")]
     cells = lambda **kw: _partner_cells(  # noqa: E731
         _s06e(w3, _img13(st, imgs, branch=branch, **kw))["ticket_note"])
-    assert cells(has_part=1, partner_text="Đối tác đã xử lý") == ["Không ghi nhận", "Đối tác đã xử lý",
-                                                                 "Đối tác đã xử lý"]
-    assert cells(has_part=1, partner_text="") == ["Không ghi nhận", "Theo ảnh đính kèm", "Theo ảnh đính kèm"]
-    assert cells(has_part=0, partner_text="") == ["Không ghi nhận", "Chưa có thông tin", "Chưa có thông tin"]
+    assert cells(has_part=1, partner_text="Đối tác đã xử lý mã khác") == [
+        "Không ghi nhận", "Theo ảnh đính kèm", "Có ghi nhận"]
+    assert cells(has_part=1, partner_text="") == ["Không ghi nhận", "Theo ảnh đính kèm", "Có ghi nhận"]
+    assert cells(has_part=0, partner_text="") == ["Không ghi nhận", "Chưa có thông tin", "Có ghi nhận"]
 
 
 def test_fallback_overflow_line_does_not_claim_the_rows_are_in_the_image(w3):

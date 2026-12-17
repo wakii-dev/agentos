@@ -36,7 +36,7 @@
   ],
   "pack": {
     "_comment": [
-      "W3 'Đối soát tài chính' — FINISHED pack = drafts/ams-w3-finance-reconciliation.json + authoring/ams-w3-finance-reconciliation.json, merged by scripts/pack_from_template.py --finish (never hand-edited). (v3, vòng 2) Ô «Trạng thái đối tác» theo một quy tắc cho MỌI dòng ICT5 (khớp mã và dự phòng): trạng thái riêng của giao dịch trên ảnh; không có thì chữ đọc được trên ảnh đối tác (79 ký tự + «…»); có ảnh đối tác (cờ has_part ở s04c_facts) mà không đọc được ⇒ «Theo ảnh đính kèm»; không có ảnh ⇒ «Chưa có thông tin».",
+      "W3 'Đối soát tài chính' — FINISHED pack = drafts/ams-w3-finance-reconciliation.json + authoring/ams-w3-finance-reconciliation.json, merged by scripts/pack_from_template.py --finish (never hand-edited). (v3, vòng 2) Ô «Trạng thái đối tác» theo một quy tắc cho MỌI dòng ICT5 (khớp mã và dự phòng): trạng thái riêng của giao dịch trên ảnh; không có thì chữ đọc được trên ảnh đối tác (79 ký tự + «…»); có ảnh đối tác (cờ has_part ở s04c_facts) mà không đọc được ⇒ «Theo ảnh đính kèm»; không có ảnh ⇒ «Chưa có thông tin». (v4) Dòng KHỚP MÃ không lấy partner_text của ảnh (chỉ trạng thái riêng của mã đó, #3071): có st ⇒ st; không ⇒ «Theo ảnh đính kèm» (có ảnh) / «Chưa có thông tin». Chỉ dòng dự phòng dùng partner_text.",
       "PILOT: INC-01.1, INC-05.1, INC-13.1, INC-16.1, INC-16.2 (long_chau per the template); INC-12.1 (fptshop) and INC-19.1 (long_chau) finished at S4 once Wave L defined their reads (PIM, AR, RSA Ecom); the template names no PL for them, so AMS gives it (run input pl). Comparison steps (keyed_reconcile) and the hand-back to WF-W1-02 are the generator's; rules, bindings and the PL/Label tables (sheet Bước, verbatim) are the author's.",
       "S1e: INC-05.1 compares RSA ↔ Báo cáo quỹ ↔ Bravo (per-key totals of consecutive sources, folded by table_union — TD-1971); INC-16.1/16.2 count duplicated lines per key (key_duplicate_count — TD-1972) before the comparison; rule tables on rule_table_decision@1.1.0 (conditions only — TD-1975).",
       "S1e TD-1977: every hand-back to WF-W1-02 looks its conclusion up in the generated table ams_w3_conclusions (template 'Kết quả cuối có thể có' → masterdata PL code + label list) and carries pl + labels; decision ids are the generated conclusion ids (pl_<slug>/label_<slug>).",
@@ -956,7 +956,7 @@
       "status": "published"
     },
     "wf_ams_inc_12_1": {
-      "version": "2.9.4",
+      "version": "2.9.5",
       "status": "published",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_12_1.jsonl",
       "approver_role": "ams.approver",
@@ -2475,7 +2475,7 @@
               },
               {
                 "as": "tx_img_hit",
-                "expr": "[{'code': c, 'partner': 'Không ghi nhận' if m['st'] == 'no' else 'Có ghi nhận' if m['st'] == 'yes' else col['pfb'], 'frt': (regex_extract(fs, '^([^(]*[^( ]) *\\\\(', 1) or fs)} for t in (col['txns'] or []) if t for c in [text_replace(cell_text(map_value('code', t, '')), ' ', '')] for m in (map_value('txn_img', col, []) or []) if m['code'] == c for fs in [text_replace(text_replace(cell_text(map_value('status_text', t, '') or 'chưa đọc được'), '|', '/'), '\\n', ' ')]]"
+                "expr": "[{'code': c, 'partner': 'Không ghi nhận' if m['st'] == 'no' else 'Có ghi nhận' if m['st'] == 'yes' else ('Theo ảnh đính kèm' if cell_text(col['has_part']) == '1' else 'Chưa có thông tin'), 'frt': (regex_extract(fs, '^([^(]*[^( ]) *\\\\(', 1) or fs)} for t in (col['txns'] or []) if t for c in [text_replace(cell_text(map_value('code', t, '')), ' ', '')] for m in (map_value('txn_img', col, []) or []) if m['code'] == c for fs in [text_replace(text_replace(cell_text(map_value('status_text', t, '') or 'chưa đọc được'), '|', '/'), '\\n', ' ')]]"
               },
               {
                 "as": "tx_img",
