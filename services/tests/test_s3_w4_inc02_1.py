@@ -73,7 +73,7 @@ def _run_golden(tmp_path, mutate=None):
 
 def test_version_and_status():
     wf = _wf(load_pack(PACK_ID))
-    assert wf["version"] == "1.8.3"  # #3251 lỗi đọc hiển thị không đổi kết luận; 1.8.0 #3243 cờ BẬT; 1.7.4 #3204 hotfix publish; #3204 đọc ảnh + lời báo ⇒ web_display_mismatch; 1.6.2 #3188 chưa thu tiền ≠ lỗi thanh toán; 1.6.1 #3183 link đơn + đối chiếu số tiền; 1.5.3 #3043 greeting; #3037; #3024 Epic; #2999 PL ICT2.1; T-9 (#2321): published; 1.2.1 AD-25; 1.2.0 draft 4 Monitor identity + one hand-off per conclusion
+    assert wf["version"] == "1.8.4"  # #3251 lỗi đọc hiển thị không đổi kết luận; 1.8.0 #3243 cờ BẬT; 1.7.4 #3204 hotfix publish; #3204 đọc ảnh + lời báo ⇒ web_display_mismatch; 1.6.2 #3188 chưa thu tiền ≠ lỗi thanh toán; 1.6.1 #3183 link đơn + đối chiếu số tiền; 1.5.3 #3043 greeting; #3037; #3024 Epic; #2999 PL ICT2.1; T-9 (#2321): published; 1.2.1 AD-25; 1.2.0 draft 4 Monitor identity + one hand-off per conclusion
     assert wf["status"] == "published"  # AD-5 (draft 6): published after the live read of getProductPromotions
 
 

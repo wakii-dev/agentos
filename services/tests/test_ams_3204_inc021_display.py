@@ -570,10 +570,10 @@ def test_r3_p3_switch_off_the_claim_extract_does_not_run_either():
 
 def test_t07_the_whole_pack_version_pins_stay_in_step():
     wf = _wf(load_pack(PACK_ID))
-    assert wf["version"] == "1.8.3"
+    assert wf["version"] == "1.8.4"
     authored = json.loads((Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs/authoring"
                            / f"{PACK_ID}.json").read_text("utf-8"))
-    assert authored["workflows"]["wf_ams_inc_02_1"]["version"] == "1.8.3"
+    assert authored["workflows"]["wf_ams_inc_02_1"]["version"] == "1.8.4"
 
 
 # ── the switch (owner 2026-12-16, #3243): web_display_mismatch ships ON; OFF stays neutral (forced in the tests) ──

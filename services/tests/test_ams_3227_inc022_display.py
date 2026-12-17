@@ -197,11 +197,12 @@ ON_OFF = [
     ("image_differs_8gb", RAM_NO_CLAIM, ("web-ram-8gb.png",), "spec_match", "web_display_mismatch"),
     ("image_sees_36gb_claim_blank", RAM_CLAIM + ".", ("web-ram-36gb.png",), "spec_match", "spec_match"),
     ("claim_shows_8gb", "Dung lượng RAM hiển thị 8GB.", ("anh-chat-khac.png",), "spec_match", "web_display_mismatch"),
-    # the value «36» sits in a card ABOVE the label / in a price: weak proof, it blocks an «empty cell» read of the
-    # picture alone, it never vetoes the requester's words (owner 2026-12-15, design §5)
-    ("card_no_claim", RAM_NO_CLAIM, ("web-ram-trong-the.png",), "spec_match", "spec_match"),
+    # #3285 reverses #3227 §5 «card / price = weak proof»: only a value inside the 60-character window AFTER the label
+    # demotes a blank-cell picture to «empty_weak». A value in a card ABOVE the label or in a price far from it is a loose
+    # number of the page, no proof the cell holds it (FADS-54099).
+    ("card_no_claim", RAM_NO_CLAIM, ("web-ram-trong-the.png",), "spec_match", "web_display_mismatch"),
     ("card_and_claim", RAM_CLAIM + ".", ("web-ram-trong-the.png",), "spec_match", "web_display_mismatch"),
-    ("price_no_claim", RAM_NO_CLAIM, ("web-ram-trong-gia.png",), "spec_match", "web_display_mismatch"),  # #3285: a price far from the label is no proof
+    ("price_no_claim", RAM_NO_CLAIM, ("web-ram-trong-gia.png",), "spec_match", "web_display_mismatch"),
     ("price_and_claim", RAM_CLAIM + ".", ("web-ram-trong-gia.png",), "spec_match", "web_display_mismatch"),
 ]
 CASES = [_case(f"d_{n}", d, im, key=f"FADS-97{k:03d}") for k, (n, d, im, _off, _on) in enumerate(ON_OFF)]
@@ -466,9 +467,9 @@ def test_t07b_every_step_a_step_reads_is_its_own_ancestor_and_the_list_is_in_ord
 
 def test_the_whole_pack_version_pins_stay_in_step():
     wf = _wf(load_pack(PACK_ID))
-    assert wf["version"] == "1.7.5"
+    assert wf["version"] == "1.7.6"
     authored = json.loads(AUTHORING.read_text("utf-8"))
-    assert authored["workflows"][WF]["version"] == "1.7.5"
+    assert authored["workflows"][WF]["version"] == "1.7.6"
     tables = {t["name"]: t for t in load_pack(PACK_ID)["tables"]}
     assert tables["ams_w4_conclusions"]["version"] == "1.7.0" and tables["ams_w4_inc_02_epic_rules"]["version"] == "1.1.0"
     assert any(r["use_case"] == "INC-02.2" and r["conclusion"] == "web_display_mismatch" and r["pl"] == "ICT2.1"

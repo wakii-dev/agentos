@@ -36,7 +36,8 @@ PAGE = ("Trang chủ iPhone 16 Samsung Galaxy Laptop Xem thêm 2 ưu đãi Tặn
         "Màn hình 14 inch Chip Apple M3 Pro")
 IMG = "web-ram-trong-trang-that.png"
 HEAD = "Kết quả: Màn hình Web/App hiển thị khác dữ liệu hệ thống."
-CLOSING = "Nhờ team dự án của {assignee} kiểm tra và xử lý giúp case này ạ."
+CLOSING = "Nhờ team dự án {assignee} kiểm tra và xử lý giúp case này ạ."
+CLOSING_AMS = CLOSING.replace("giúp case", "giúp AMS case")   # the owner wording, only in team_comment (R-6 bans «AMS + việc» in ticket_note)
 CONCLUSION = "Kết luận: Lỗi hiển thị Web/App, chuyển đội dự án kiểm tra."
 
 
@@ -76,7 +77,7 @@ def test_022_the_comment_is_the_multi_line_template_and_names_the_picture_as_pro
     lines = note.split("\n")
     assert lines[0] == HEAD
     assert lines[1] == "Ảnh Requester gửi: ô «Dung lượng RAM» trống trên trang."
-    assert lines[2].startswith("Dữ liệu hệ thống: Dung lượng RAM = «" + REAL_RAM + "»") and "(SKU " in lines[2]
+    assert lines[2].startswith("Dữ liệu hệ thống: Dung lượng RAM = " + REAL_RAM) and "(SKU " in lines[2]
     assert lines[3].startswith("Bằng chứng: ") and "Chưa xác nhận bằng ảnh" not in note
     assert lines[4:] == [CONCLUSION, "", CLOSING]
     assert " Chuyển đội dự án kiểm tra hiển thị." not in note
@@ -164,7 +165,8 @@ def _team_body(team_comment: str, assignee: str) -> str:
 
 def test_closing_names_the_assignee_and_the_handoff_carries_the_same_text_as_team_comment():
     note = _note_021({"claim_rows": [t21._c("cod", 882000.0)]}, evidence_ref="")
-    assert note["team_comment"] == note["ticket_note"] and note["ticket_note"].endswith(CLOSING)
+    assert note["team_comment"] == note["ticket_note"].replace("giúp case", "giúp AMS case") and note["ticket_note"].endswith(CLOSING)
+    assert note["team_comment"].endswith(CLOSING_AMS)
     assert t21._note("config_ok")["team_comment"] in ("", None)       # every other conclusion sends no team_comment
     assert t21.STEPS["s08e_handoff"]["params"]["handoff_inputs"]["team_comment"] == "${s08d_ticket_note.rows_derived.0.team_comment?}"
     h22 = t22.STEPS["s03f_handoff"]["params"]["handoff_inputs"]["team_comment"]
@@ -174,14 +176,14 @@ def test_closing_names_the_assignee_and_the_handoff_carries_the_same_text_as_tea
 def test_w1_02_replaces_the_placeholder_with_the_person_it_assigned(monkeypatch):
     got = _case_022(monkeypatch, t22.RAM_CLAIM + ".", "FADS-98105")
     team = t22._derived(got, "s03d_ticket_note")["team_comment"]
-    assert team == t22._derived(got, "s03d_ticket_note")["ticket_note"] and "{assignee}" in team
+    assert team == t22._derived(got, "s03d_ticket_note")["ticket_note"].replace("giúp case", "giúp AMS case")
     body = _team_body(team, "VanLTB8")
-    assert body.endswith("Nhờ team dự án của [~VanLTB8] kiểm tra và xử lý giúp case này ạ.") and "{assignee}" not in body
+    assert body.endswith("Nhờ team dự án [~VanLTB8] kiểm tra và xử lý giúp AMS case này ạ.") and "{assignee}" not in body
     assert body.split("\n")[0] == HEAD
 
 
 def test_the_closing_sentence_passes_the_ticket_note_lint():
-    """R-6 (#2335) forbids «AMS + việc» in ticket_note, so the approved «…giúp AMS case này ạ» loses «AMS» (design-3285.md)."""
+    """R-6 (#2335) forbids «AMS + việc» in ticket_note, so «AMS» lives only in ``team_comment`` (design-3285.md)."""
     from scripts._pack_lint_ticket_note import note_hits
     from services.runtime.workforce_seed import load_pack
 
@@ -226,3 +228,69 @@ def test_021_the_vision_value_still_has_to_sit_at_the_label_in_the_ocr():
     assert _cod_of(wrong) == []                                         # vision says 777.000đ, the label's number is 882.000đ
     agree = t21._image(t21._pic(ocr=COLUMN_OCR, cod_value="882.000đ", need_value=None, dep_label_seen=None))
     assert _cod_of(agree) == [882000.0]
+
+
+# ── round 3 (Opus review): P0 long OCR · P1 glued label · P1 8 GB / 128 GB · P2 «giao nhận hàng» · P2 no assignee ──────
+_SEEN_CHAIN = ["sysf", "ocr_flat", "sys_flat", "sys_nums", "ocr_long", "ocr_norm", "sys_norm", "sys_toks", "sys_pat", "sys_win", "sys_seen"]
+
+
+def _sys_seen(ocr: str, name: str, sysv: str, basis: str = "image") -> dict:
+    """Evaluate the real ``s02g2_case_class`` derivations that decide ``sys_seen`` for one row."""
+    exprs = {x["as"]: x["expr"] for x in t22.STEPS["s02g2_case_class"]["params"]["derivations"]}
+    col = {"ocr": ocr, "row": {"name": name}, "sysv": [sysv], "basis": basis}
+    eng = ExprEngine()
+    for k in _SEEN_CHAIN:
+        col[k] = eng.evaluate(exprs[k], {"col": col})
+    return col
+
+
+def test_022_long_ocr_or_a_very_long_label_does_not_break_the_run():
+    """P0: ``regex_findall`` raises above 10 000 chars (text) / 200 chars (pattern): the window degrades to «none»."""
+    page = "dung luong ram 16 gb " + "trang san pham " * 800            # > 10 000 characters
+    col = _sys_seen(page, "Dung lượng RAM", "16 GB")
+    assert len(page) > 10000 and col["ocr_long"] is True and col["sys_win"] == [] and col["sys_seen"] is False
+    long_name = " ".join(f"w{i}" for i in range(40))                # 40 distinct short words: the joined pattern is > 200 characters
+    col = _sys_seen("trang " * 50, long_name, "16 GB")
+    assert len(col["sys_pat"]) > 190 and col["sys_win"] == []
+
+
+def test_022_a_run_with_an_over_long_page_still_finishes_and_keeps_the_picture_proof(monkeypatch):
+    _real_ram_value(monkeypatch)
+    big = PAGE + " Chính sách " * 1200
+    monkeypatch.setitem(doubles.IMAGES_WEB, IMG, doubles._web(big, [("Dung lượng RAM", "", "yes"), *doubles._REST]))
+    got = t22._run([t22._case("c", t22.RAM_CLAIM + ".", (IMG,), key="FADS-98106")], t22._pack(True))["c"]
+    assert got["check_id"] == "web_display_mismatch"                     # before the guard: OperationError in s02g2_case_class
+
+
+def test_022_8gb_ram_is_not_seen_in_a_128gb_storage_value_elsewhere_on_the_page():
+    """P1: the whole-string branch matched «8gb» inside «128gb» anywhere on the page."""
+    page = "Dung lượng RAM Bộ nhớ trong 128 GB Pin 5000 mAh"
+    col = _sys_seen(page, "Dung lượng RAM", "8 GB")
+    assert col["sys_seen"] is False
+    assert _sys_seen("Dung lượng RAM 8 GB Bộ nhớ trong 128 GB", "Dung lượng RAM", "8 GB")["sys_seen"] is True
+
+
+def test_022_the_window_is_the_text_after_the_label_not_the_row_above():
+    page = "Thời lượng pin 16 giờ Dung lượng RAM Bộ nhớ trong 512 GB Màn hình 14 inch"
+    assert _sys_seen(page, "Dung lượng RAM", "16 GB")["sys_seen"] is False          # «16» belongs to the row above
+    assert _sys_seen("Dung lượng RAM 16 GB Pin", "Dung lượng RAM", "16 GB")["sys_seen"] is True
+
+
+def test_021_a_vision_value_is_kept_when_the_label_is_glued_to_punctuation():
+    """P1: precedence bug dropped the vision value unless the OCR held « thanh toan khi nhan hang » with spaces."""
+    for ocr in ("Thanh toán khi nhận hàng: 882.000đ", "Cần thanh toán 882.000đ Thanh toán khi nhận hàng882.000đ"):
+        got = t21._image(t21._pic(ocr=ocr, cod_value="882.000đ", need_value=None, dep_label_seen=None))
+        assert _cod_of(got) == [882000.0], ocr
+
+
+def test_021_a_delivery_fee_next_to_the_word_nhan_hang_is_not_the_cod_value():
+    page = "Phương thức Thanh toán khi nhận hàng Phí giao nhận hàng 30.000đ Tổng tiền 882.000đ"
+    assert _cod_of(t21._image(t21._pic(ocr=page, cod_value=None, need_value=None, dep_label_seen=None))) == []
+
+
+@pytest.mark.parametrize("assignee", ["", "   ", "not a user!"])
+def test_closing_reads_naturally_when_nobody_was_assigned(assignee):
+    note = _note_021({"claim_rows": [t21._c("cod", 882000.0)]}, evidence_ref="")
+    body = _team_body(note["team_comment"], assignee)
+    assert "{assignee}" not in body and "của kiểm tra" not in body
+    assert body.endswith("Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ."), body[-80:]
