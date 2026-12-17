@@ -48,7 +48,7 @@ vi.mock("../ipc", async () => {
   const unlisten = () => Promise.resolve(() => {});
   return {
     ...ipc,
-    onDeviceEvent: () => unlisten(),
+    onDeviceEvent: () => unlisten(), onAuthEvent: () => unlisten(),
     onDeviceNotice: (handler: (notice: DeviceNotice) => void) => {
       handlers.notice = handler;
       return unlisten();

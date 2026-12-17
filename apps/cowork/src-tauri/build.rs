@@ -1,6 +1,4 @@
-//! Build script for the RAI Cowork host.
-//!
-//! Two compile-time facts are decided here.
+//! Build script for the RAI Cowork host: two compile-time facts.
 //!
 //! **1. The IPC surface.** `AppManifest::commands` is what makes the IPC surface
 //! a *compile-time* fact: a command that is not in this list has no `allow-…`
@@ -106,6 +104,8 @@ fn main() {
             "auth_providers",
             "auth_login",
             "auth_login_cancel",
+            "company_sign_in",
+            "company_sign_in_again",
             "auth_status",
             "auth_sign_out",
             "chat_send",

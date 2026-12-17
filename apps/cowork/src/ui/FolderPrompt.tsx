@@ -10,6 +10,7 @@
  * "Để sau" holds for that job AND reason; after a folder was chosen the server is
  * believed again, so one that turns out unreadable is asked about once more. Only a
  * linked, approved desktop host is asked: nowhere else can a folder be chosen.
+ * When the company sign-in has run out, the dialog asks for that first (#3301).
  */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -23,6 +24,7 @@ import {
 import {
   FOLDER_POINTS, type WaitingJob, describePickError, describeWaitingReason, readWaitingJobs, waitingAction,
 } from "../machine";
+import { CompanySignInAsk, type CompanySignInGate, useCompanySignIn } from "./CompanySignIn";
 
 export const FOLDER_POLL_MS = 5_000;
 
@@ -44,6 +46,17 @@ export function FolderPrompt() {
   const epoch = useRef(0);
   const picking = useRef(false);
   const able = canPick(device);
+  const gate = useCompanySignIn();
+  /** The job whose company sign-in was asked about; its dialog waits for the answer. */
+  const [asked, setAsked] = useState("");
+  const jobId = job?.job_id ?? "";
+  const { check } = gate;
+  useEffect(() => {
+    if (!jobId) return;
+    let live = true;
+    void check().then(() => { if (live) setAsked(jobId); });
+    return () => { live = false; };
+  }, [jobId, check]);
 
   useEffect(() => {
     void deviceStatus().then(setDevice).catch(() => {});
@@ -82,7 +95,7 @@ export function FolderPrompt() {
     };
   }, [able, choose]);
 
-  if (!job || !able) return null;
+  if (!job || !able || asked !== jobId) return null;
   /** This one is dealt with: the next one waiting, if any. */
   const next = () => {
     const rest = waiting.current.filter((row) => row.job_id !== job.job_id);
@@ -93,7 +106,9 @@ export function FolderPrompt() {
     picking.current = true;
     setBusy(true);
     setError({ of: "", text: "" });
-    void deviceJobPickFolder(job.job_id)
+    // Asked again: the dialog may have been open for hours.
+    void gate.check()
+      .then((again) => !again && deviceJobPickFolder(job.job_id))
       .then((chosen) => {
         if (!chosen) return;  // closed without a folder: still asked
         epoch.current += 1;
@@ -106,14 +121,16 @@ export function FolderPrompt() {
       });
   };
   const notNow = () => {
+    if (gate.busy) gate.cancel();
     later.current.add(keyOf(job));
     next();
   };
-  return <FolderDialog key={keyOf(job)} job={job} busy={busy} error={error.of === keyOf(job) ? error.text : ""} onPick={pick} onLater={notNow} />;
+  return <FolderDialog key={keyOf(job)} job={job} gate={gate} busy={busy} error={error.of === keyOf(job) ? error.text : ""} onPick={pick} onLater={notNow} />;
 }
 
-function FolderDialog({ job, busy, error, onPick, onLater }: {
+function FolderDialog({ job, gate, busy, error, onPick, onLater }: {
   job: WaitingJob;
+  gate: CompanySignInGate;
   busy: boolean;
   error: string;
   onPick: () => void;
@@ -156,21 +173,32 @@ function FolderDialog({ job, busy, error, onPick, onLater }: {
       <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={bodyId}
         className="flex w-full max-w-md flex-col gap-3 rounded-2xl border border-line bg-card p-5 shadow-2xl focus:outline-none">
         <h2 id={titleId} className="flex items-center gap-2 text-lg font-semibold text-ink">
-          <FolderOpen className="h-5 w-5 shrink-0" aria-hidden="true" />Chọn thư mục để chạy tiếp
+          <FolderOpen className="h-5 w-5 shrink-0" aria-hidden="true" />
+          {gate.needed ? "Đăng nhập lại để chạy tiếp" : "Chọn thư mục để chạy tiếp"}
         </h2>
         <div id={bodyId} className="flex flex-col gap-2 text-sm">
           <p className="font-medium text-ink">
             {job.workflow_name ? `${job.workflow_name}: ` : ""}{describeWaitingReason(job)}.
           </p>
-          <ul className="flex list-disc flex-col gap-1 pl-5 text-muted">
-            {FOLDER_POINTS.map((point) => <li key={point}>{point}</li>)}
-          </ul>
+          {!gate.needed && (
+            <ul className="flex list-disc flex-col gap-1 pl-5 text-muted">
+              {FOLDER_POINTS.map((point) => <li key={point}>{point}</li>)}
+            </ul>
+          )}
         </div>
-        {error && <ErrorNote message={error} />}
-        <div className="flex justify-end gap-2 pt-2">
-          <Button data-testid="folder-prompt-pick" disabled={busy} onClick={onPick}>Chọn thư mục</Button>
-          <Button variant="ghost" data-testid="folder-prompt-later" disabled={busy} onClick={onLater}>Để sau</Button>
-        </div>
+        {gate.needed ? (
+          <CompanySignInAsk gate={gate}>
+            <Button variant="ghost" data-testid="folder-prompt-later" onClick={onLater}>Để sau</Button>
+          </CompanySignInAsk>
+        ) : (
+          <>
+            {error && <ErrorNote message={error} />}
+            <div className="flex justify-end gap-2 pt-2">
+              <Button data-testid="folder-prompt-pick" disabled={busy} onClick={onPick}>Chọn thư mục</Button>
+              <Button variant="ghost" data-testid="folder-prompt-later" disabled={busy} onClick={onLater}>Để sau</Button>
+            </div>
+          </>
+        )}
       </div>
     </div>,
     document.body,

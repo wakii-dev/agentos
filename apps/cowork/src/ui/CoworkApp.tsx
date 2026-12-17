@@ -167,11 +167,17 @@ export function CoworkApp() {
 
   // Owner-only threads (R-6): another person signing in on this machine never sees
   // the previous one's open conversation, even one whose load was still in flight.
-  const lastUser = useRef<string | null>(null);
+  const [lastUser, shownUser] = [useRef<string | null>(null), useRef<string | null>(null)];
   const { startNew } = resume;
   useEffect(() => {
     const user = status.authenticated ? status.username : null;
-    if (user && lastUser.current && user !== lastUser.current) startNew();
+    if (user && lastUser.current && user !== lastUser.current) {
+      startNew();
+      teachSessionId.current = null; setLiveRunId(null); setAside((tab) => (tab === "run" ? "inbox" : tab));
+    }
+    // Cleared when someone LEAVES: a link that arrives after that belongs to whoever comes.
+    if (shownUser.current && user !== shownUser.current) { setTeachOpen(null); setRecordRequest(null); }
+    shownUser.current = user;
     if (user) lastUser.current = user;
   }, [startNew, status.authenticated, status.username]);
 
@@ -211,12 +217,13 @@ export function CoworkApp() {
         {authError && <AppNotice message={authError} onClose={() => setAuthError("")} />}
         {linkError && <AppNotice message={linkError} onClose={() => setLinkError("")} />}
         {resume.error && <div data-testid="conversation-error"><ErrorNote message={resume.error} /></div>}
-        {desktop && status.authenticated && <FolderPrompt />}
-        {desktop && status.authenticated && <LoginPrompt onOpen={() => setAside("machine")} />}
+        {desktop && status.authenticated && <FolderPrompt key={`folder-${status.username ?? ""}`} />}
+        {desktop && status.authenticated && <LoginPrompt key={`login-${status.username ?? ""}`} onOpen={() => setAside("machine")} />}
         {!status.authenticated ? (
           <LoginCard desktop={desktop} onDone={(s) => { setStatus(s); setAuthError(""); }} onError={setAuthError} />
         ) : (
-          <div className="flex min-h-0 flex-1 gap-0">
+          // Keyed by the person: nothing a panel loaded for one is shown to the next (#3301).
+          <div key={status.username ?? ""} className="flex min-h-0 flex-1 gap-0">
             <ConversationSidebar transport={transport} activeId={chat.activeConversation} refreshKey={turnsDone}
               onOpen={resume.open} onNew={resume.startNew}
               onHidden={(id) => { if (id === chat.activeConversation) resume.startNew(); }} />

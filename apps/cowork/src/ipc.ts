@@ -180,6 +180,8 @@ export const IPC_COMMANDS = [
   "auth_providers",
   "auth_login",
   "auth_login_cancel",
+  "company_sign_in",
+  "company_sign_in_again",
   "auth_status",
   "auth_sign_out",
   "chat_send",

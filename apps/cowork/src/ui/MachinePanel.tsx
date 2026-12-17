@@ -51,6 +51,7 @@ import {
   waitingAction,
 } from "../machine";
 import type { RecordRequest } from "../recordRequest";
+import { CompanySignInAsk, useCompanySignIn } from "./CompanySignIn";
 import { ExtensionSetupCard } from "./ExtensionSetupCard";
 import { QueueCard } from "./QueueCard";
 import { RecordCard } from "./RecordCard";
@@ -76,6 +77,7 @@ export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenR
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
+  const gate = useCompanySignIn();
   const rec = useRecording({ setBusy, setError, setNote, request, onRequestDone });
 
   const refreshWaiting = useCallback(() => {
@@ -122,7 +124,9 @@ export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenR
   const resume = (jobId: string) => run(deviceJobRetry(jobId), () => resumed(jobId));
   /** The dialog closed without a folder leaves the shift waiting, as it was. */
   const pickFolder = (jobId: string) =>
-    run(deviceJobPickFolder(jobId).then((chosen) => { if (chosen) resumed(jobId); }));
+    run(gate.check()
+      .then((again) => !again && deviceJobPickFolder(jobId))
+      .then((chosen) => { if (chosen) resumed(jobId); }));
 
   /** The buttons of one waiting row (or of the notice when no row is listed yet). */
   const actions = (jobId: string, action: WaitingAction, testid: string) => (
@@ -222,6 +226,7 @@ export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenR
         </p>
       )}
       {error && <ErrorNote message={error} />}
+      {gate.needed && <Card><CompanySignInAsk gate={gate} /></Card>}
 
       {(notice || waiting.length > 0) && (
         <Card data-testid="waiting-card">

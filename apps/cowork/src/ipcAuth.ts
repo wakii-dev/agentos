@@ -26,6 +26,8 @@ export type AuthStatus = {
  * is what makes an expired session visible instead of the UI going quiet.
  */
 export type AuthEvent = {
+  /** `restore`, `renew`, `renew_failed`, `sign_in_again`, `ended`: a renewal is not a new sign-in. */
+  readonly event: string;
   readonly status: AuthStatus;
   readonly error: string | null;
 };
@@ -78,6 +80,22 @@ export async function authStatus(): Promise<AuthStatus> {
  */
 export async function authSignOut(): Promise<AuthStatus> {
   return await invoke<AuthStatus>("auth_sign_out");
+}
+
+/** Mirror of `cowork::auth::CompanySignIn`. `unknown` asks the person nothing. */
+export type CompanySignIn = "usable" | "sign_in_again" | "unknown";
+
+/** Would a call to a company system be let through now? (#3301) */
+export async function companySignIn(): Promise<CompanySignIn> {
+  return await invoke<CompanySignIn>("company_sign_in");
+}
+
+/**
+ * The company login page again, although this app is still signed in. Rejects with
+ * [`LOGIN_CANCELLED`] like [`authLogin`]; the new status also comes as [`AUTH_EVENT`].
+ */
+export async function companySignInAgain(): Promise<AuthStatus> {
+  return await invoke<AuthStatus>("company_sign_in_again");
 }
 
 /** Background session changes: a silent renewal, or a session that ended. */

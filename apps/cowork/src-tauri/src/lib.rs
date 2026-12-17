@@ -79,6 +79,7 @@ pub mod recording;
 pub mod release_channel;
 pub mod runtime;
 pub mod sent_marks;
+pub mod sign_in;
 pub mod supervisor;
 pub mod teach;
 pub mod teach_schedule;
@@ -90,7 +91,7 @@ pub mod write_confirm_run;
 pub mod write_gate;
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
 use tauri::{Emitter as _, Manager as _};
@@ -139,7 +140,13 @@ pub struct HostState {
     /// macOS asks the user for every keychain read by a binary the item's ACL
     /// does not trust; the keeper renews every few minutes, so reading the store
     /// on each renewal turned into a password prompt every few minutes.
-    refresh_cache: Mutex<Option<keychain::Secret>>,
+    refresh_cache: Mutex<Option<sign_in::SignIn>>,
+    /// Why the last sign-in ended by itself, until the keeper tells the person.
+    ended: Mutex<Option<auth::AuthError>>,
+    /// Sign-ins to end on the realm, with the tries so far (`sign_in`).
+    retired: Mutex<Vec<(sign_in::SignIn, u32)>>,
+    /// Logins waiting in the browser right now.
+    signing_in: AtomicU32,
 }
 
 impl HostState {
@@ -171,6 +178,9 @@ impl HostState {
             files: files::FileBroker::new(),
             credential_present: AtomicBool::new(false),
             refresh_cache: Mutex::new(None),
+            ended: Mutex::new(None),
+            retired: Mutex::new(Vec::new()),
+            signing_in: AtomicU32::new(0),
         }
     }
 
@@ -206,99 +216,6 @@ impl HostState {
         session.status(flow)
     }
 
-    /// Stores the result of a token exchange.
-    pub fn adopt(&self, tokens: auth::Tokens) -> Result<AuthStatus, IpcError> {
-        if let Some(refresh) = tokens.refresh.as_ref() {
-            // A keychain that refuses the write is reported, not swallowed: the
-            // user would otherwise silently have to log in again every launch.
-            let cached = self
-                .refresh_cache
-                .lock()
-                .expect("refresh cache poisoned")
-                .clone();
-            // Write only when the realm actually rotated it — each write is a
-            // keychain access too.
-            if cached.as_ref().map(|c| c.expose()) != Some(refresh.expose()) {
-                self.tokens.save_refresh(refresh)?;
-            }
-            *self.refresh_cache.lock().expect("refresh cache poisoned") = Some(refresh.clone());
-            self.credential_present.store(true, Ordering::Release);
-        }
-        self.session
-            .lock()
-            .expect("session lock poisoned")
-            .adopt(tokens);
-        Ok(self.status())
-    }
-
-    /// Forgets the session (memory + keychain).
-    ///
-    /// The device link is deliberately left alone: the machine stays enrolled
-    /// across a sign-out, and unlinking it is its own action
-    /// (`device_unlink`). The offered files ARE dropped — they belong to the
-    /// person who chose them.
-    pub fn sign_out(&self) -> Result<(), IpcError> {
-        self.files.clear();
-        self.session.lock().expect("session lock poisoned").clear();
-        self.credential_present.store(false, Ordering::Release);
-        *self.refresh_cache.lock().expect("refresh cache poisoned") = None;
-        self.tokens.clear()?;
-        Ok(())
-    }
-
-    /// Drops the stored credential and the live session.
-    ///
-    /// Used when the realm has rejected the refresh token: keeping it would make
-    /// every launch and every keeper tick retry a grant that will never be
-    /// accepted, and the user would see an app that is neither signed in nor
-    /// asking them to sign in.
-    fn forget_dead_credential(&self) {
-        self.session.lock().expect("session lock poisoned").clear();
-        self.credential_present.store(false, Ordering::Release);
-        *self.refresh_cache.lock().expect("refresh cache poisoned") = None;
-        // A keychain that will not delete is not worth failing the sign-in path
-        // over — the credential is already unusable and the next renewal will
-        // reach the same conclusion. The write failure is logged by the caller.
-        let _ = self.tokens.clear();
-    }
-
-    /// Renews the session from the stored refresh token.
-    ///
-    /// `Err(IpcError::NotAuthenticated)` when there is nothing stored, so a
-    /// first run is not reported as a failure.
-    pub async fn renew(&self) -> Result<AuthStatus, IpcError> {
-        let cached = self
-            .refresh_cache
-            .lock()
-            .expect("refresh cache poisoned")
-            .clone();
-        let stored = match cached {
-            Some(secret) => Some(secret),
-            None => {
-                let loaded = self.tokens.load_refresh()?;
-                *self.refresh_cache.lock().expect("refresh cache poisoned") = loaded.clone();
-                loaded
-            }
-        };
-        let Some(refresh) = stored else {
-            self.credential_present.store(false, Ordering::Release);
-            return Err(IpcError::NotAuthenticated);
-        };
-        self.credential_present.store(true, Ordering::Release);
-        let config = auth::OidcConfig::from_env()?;
-        let client = auth::oidc_client(&config)?;
-        match auth::refresh_tokens(&client, &config, &refresh).await {
-            Ok(tokens) => self.adopt(tokens),
-            Err(err) if err.is_session_expired() => {
-                self.forget_dead_credential();
-                Err(IpcError::Auth(err))
-            }
-            // A network failure or a 500 from the realm leaves the credential
-            // alone: it is probably still good, and the keeper will try again.
-            Err(err) => Err(IpcError::Auth(err)),
-        }
-    }
-
     /// Brings back the session of a previous run, if there is one.
     ///
     /// Called once at startup. "Nothing stored" is `Ok` with an unauthenticated
@@ -320,6 +237,9 @@ impl HostState {
         if !self.credential_present.load(Ordering::Acquire) {
             return false;
         }
+        if self.sign_in_is_over() {
+            return true;
+        }
         let status = self.status();
         if !status.authenticated {
             return true;
@@ -339,7 +259,8 @@ impl HostState {
     pub async fn bearer(&self) -> Result<String, IpcError> {
         // The guard is dropped before any await: a std Mutex must not be held
         // across one, and the bearer is cloned out anyway.
-        if let Some(bearer) = self.session.lock().expect("session lock poisoned").bearer() {
+        let live = self.session.lock().expect("session lock poisoned").bearer();
+        if let Some(bearer) = live.filter(|_| !self.sign_in_is_over()) {
             return Ok(bearer);
         }
         self.renew().await?;
@@ -368,7 +289,12 @@ fn observe_auth(event: &str, status: &AuthStatus, error: Option<&str>) {
 /// Publishes a session change to the main window.
 fn publish_auth(app: &tauri::AppHandle, event: &str, status: AuthStatus, error: Option<String>) {
     observe_auth(event, &status, error.as_deref());
-    let _ = app.emit_to(MAIN_WINDOW, AUTH_EVENT, AuthEvent { status, error });
+    let payload = AuthEvent {
+        event: event.to_string(),
+        status,
+        error,
+    };
+    let _ = app.emit_to(MAIN_WINDOW, AUTH_EVENT, payload);
 }
 
 /// Restores the previous session, then keeps it alive for as long as the app
@@ -382,27 +308,24 @@ pub fn spawn_session_keeper(app: tauri::AppHandle) {
     tauri::async_runtime::spawn(async move {
         {
             let state = app.state::<HostState>();
-            match state.restore().await {
-                Ok(status) => publish_auth(&app, "restore", status, None),
-                Err(err) => publish_auth(
-                    &app,
-                    "restore_failed",
-                    state.status(),
-                    Some(err.to_string()),
-                ),
-            }
+            let failed = state.restore().await.err().map(|err| err.to_string());
+            // A sign-in found dead says why; it is the same loss, told once.
+            let error = state.take_ended().map(|err| err.to_string()).or(failed);
+            let event = if error.is_some() {
+                "restore_failed"
+            } else {
+                "restore"
+            };
+            publish_auth(&app, event, state.status(), error);
         }
         loop {
             tokio::time::sleep(KEEPER_TICK).await;
             let state = app.state::<HostState>();
-            if !state.needs_renewal() {
-                continue;
+            if let Some((event, error)) = state.keep_alive().await {
+                publish_auth(&app, event, state.status(), error);
             }
-            match state.renew().await {
-                Ok(status) => publish_auth(&app, "renew", status, None),
-                Err(err) => {
-                    publish_auth(&app, "renew_failed", state.status(), Some(err.to_string()))
-                }
+            if let Ok(config) = auth::OidcConfig::from_env() {
+                state.end_old_sessions(&config).await;
             }
         }
     });
@@ -497,6 +420,8 @@ pub fn run() {
             ipc_auth::auth_providers,
             ipc_auth::auth_login,
             ipc_auth::auth_login_cancel,
+            ipc_auth::company_sign_in,
+            ipc_auth::company_sign_in_again,
             ipc_auth::auth_status,
             ipc_auth::auth_sign_out,
             ipc::chat_send,
@@ -650,7 +575,7 @@ mod tests {
             .lock()
             .unwrap()
             .clone()
-            .map(|s| s.expose().to_string());
+            .map(|s| s.refresh.expose().to_string());
         assert_eq!(cached.as_deref(), Some("refresh-2"));
         assert_eq!(store.reads.load(Ordering::SeqCst), 0);
     }
@@ -673,7 +598,8 @@ mod tests {
             host.tokens()
                 .load_refresh()
                 .unwrap()
-                .map(|s| s.expose().to_string()),
+                .and_then(|s| sign_in::SignIn::decode(&s))
+                .map(|s| s.refresh.expose().to_string()),
             Some("refresh-1".to_string())
         );
     }
@@ -716,7 +642,8 @@ mod tests {
         })
         .expect("adopt");
 
-        host.forget_dead_credential();
+        let dead = host.current_sign_in().expect("signed in");
+        host.forget_dead_credential(&dead, auth::AuthError::SessionExpired("x".into()));
         assert_eq!(host.tokens().load_refresh().unwrap(), None);
         assert!(!host.status().authenticated);
         assert!(!host.needs_renewal());
@@ -751,6 +678,7 @@ mod tests {
         })
         .expect("adopt");
         let event = AuthEvent {
+            event: "ended".into(),
             status: host.status(),
             error: Some("session_expired:invalid_grant".into()),
         };

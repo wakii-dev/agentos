@@ -30,11 +30,11 @@ WHAT IT RECONCILES (nothing else — it is not a realm importer)
   ``AGENTOS_KEYCLOAK_JWKS_URL`` (``:261``). Mismatch = ``401 Invalid issuer`` on every
   endpoint — that is TD-0426, already paid for once.
 * session/token lifespans — ``accessTokenLifespan`` (short) plus
-  ``ssoSession*``/``offlineSession*`` (long enough to work a full day). This matters
-  because RAI Cowork asks for ``scope=openid profile email``
-  (``apps/cowork/src-tauri/src/auth.rs:208``) and NOT ``offline_access``, so its
-  refresh token is an ordinary one bound to the SSO session: at Keycloak's default
-  30-minute ``ssoSessionIdleTimeout`` a coffee break logs the user out.
+  ``ssoSession*``/``offlineSession*`` (long enough to work a full day). The Portal's
+  refresh token is bound to the SSO session: at Keycloak's default 30-minute
+  ``ssoSessionIdleTimeout`` a coffee break logs the user out. RAI Cowork asks for
+  ``offline_access`` (GitLab #3301) and lives on the offline session instead; the app
+  itself ends it after 10 hours (``apps/cowork/src-tauri/src/sign_in.rs``).
 
 USAGE  python3 infra/keycloak/provision-realm-settings.py [--dry-run | --apply]
        (install-all.sh runs it with --apply after the Keycloak install)
