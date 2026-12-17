@@ -36,7 +36,7 @@ from services.runtime.ai.redactor import RedactionPolicy, Redactor
 from . import (
     PRE_SUBMIT, WORKPLACE_MODES, WorkIntakeConflict, WorkIntakeNotFound,
     WorkIntakeRedactionFailed, WorkIntakeStaleRevision, WorkIntakeValidationError,
-    check_transition, six_ro,
+    check_transition, six_ro, workplace_modes_for,
 )
 from . import links as _links
 from . import story as _story
@@ -293,6 +293,7 @@ def create(store, viewer: Viewer, *, title: str, workplace_mode: str) -> dict:
     if not viewer.tenant_id or not viewer.sub:
         raise WorkIntakeNotFound("chưa có tenant")
     mode = _enum("workplace_mode", workplace_mode, WORKPLACE_MODES)
+    _enum("workplace_mode", mode, workplace_modes_for(viewer.tenant_id))
     title = _redact({"t": _title(title)})["t"]
     now, intake_id = store._now(), f"wi_{uuid4().hex[:16]}"
     row = {"intake_id": intake_id, "tenant_id": viewer.tenant_id}
@@ -331,6 +332,9 @@ def save_story(store, viewer: Viewer, intake_id: str, *, story: Any, expected_re
         _need_rev(row, expected_revision)
         if workplace_mode is not None and workplace_mode != row["workplace_mode"]:
             _need_status(row, PRE_SUBMIT)
+            # Only a CHANGE is checked against the ticket's tenant: a draft already in a
+            # mode its tenant no longer offers still saves its story unchanged.
+            _enum("workplace_mode", workplace_mode, workplace_modes_for(row["tenant_id"]))
             sets.update(workplace_mode=workplace_mode, six_ro_overrides={})
         ab = _askback(row)
         if ab["questions"] and clean != as_json(row["story"], {}):

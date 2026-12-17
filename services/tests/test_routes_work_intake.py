@@ -209,7 +209,9 @@ def test_examples_are_the_seed_items_of_that_mode_in_order(api, mode):
     body = api.call("GET", f"/examples?mode={mode}", OWNER, 200).json()
     assert body == {"version": seed["version"], "mode": mode,
                     "items": [e for e in seed["examples"] if e["mode"] == mode]}
-    assert body["items"] and all("expected" not in e for e in body["items"])
+    # vaccine / lab have no prototype example: an empty list, the Portal hides the box
+    assert bool(body["items"]) is (mode in ("office", "fptshop", "longchau"))
+    assert all("expected" not in e for e in body["items"])
     assert list(_contract_validator("WorkIntakeExamples").iter_errors(body)) == []
 
 
@@ -250,6 +252,28 @@ def test_settings_publish_the_one_sources(api):
     # D37 (review-s3 F-3): the approve form reads the runtime's approve set, not `lanes`
     assert body["approve_lanes"] == list(wi.APPROVE_LANES)
     assert "not_fit" in body["lanes"] and "not_fit" not in body["approve_lanes"]
+
+
+def test_settings_offer_the_workplace_modes_of_the_callers_tenant(api):
+    """UAT 16/12: FPTShop sees Văn phòng + Shop FPTShop; Long Châu sees Văn phòng + Nhà
+    thuốc + Tiêm chủng + Lab."""
+    assert api.call("GET", "/settings", OWNER, 200).json()["workplace_modes"] \
+        == ["office", "fptshop"]
+    api.grant(CROSS, "work_intake.submit")
+    assert api.call("GET", "/settings", CROSS, 200).json()["workplace_modes"] \
+        == ["office", "longchau", "vaccine", "lab"]
+
+
+def test_a_mode_outside_the_callers_tenant_is_a_422(api):
+    for mode in ("longchau", "vaccine", "lab"):
+        resp = api.call("POST", "", OWNER, 422, json={"title": "x", "workplace_mode": mode})
+        assert "workplace_mode" in resp.text
+    t = draft(api)
+    body = {"story": {}, "workplace_mode": "vaccine", "expected_revision": t["revision"]}
+    api.call("PUT", f"/{t['intake_id']}/story", OWNER, 422, json=body)
+    body["workplace_mode"] = "fptshop"
+    assert api.call("PUT", f"/{t['intake_id']}/story", OWNER, 200,
+                    json=body).json()["workplace_mode"] == "fptshop"
 
 
 ALL_ROUTES = [("GET", "/settings"), ("GET", "/examples?mode=office"), ("POST", ""),

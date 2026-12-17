@@ -17,7 +17,8 @@ export const WORK_INTAKE_STATUSES = [
 ] as const;
 export type WorkIntakeStatus = (typeof WORK_INTAKE_STATUSES)[number];
 
-export const WORK_INTAKE_WORKPLACE_MODES = ["office", "fptshop", "longchau"] as const;
+/** Mọi chế độ nơi làm (lọc ở màn quản lý). Form chỉ hiện `settings.workplace_modes` = các chế độ của tenant người gửi. */
+export const WORK_INTAKE_WORKPLACE_MODES = ["office", "fptshop", "longchau", "vaccine", "lab"] as const;
 export type WorkIntakeWorkplaceMode = (typeof WORK_INTAKE_WORKPLACE_MODES)[number];
 
 export const WORK_INTAKE_LANES = ["teach", "factory", "kb", "not_fit"] as const;

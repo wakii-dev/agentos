@@ -32,9 +32,13 @@ from .story_schema import (CHECKLIST_KEYS, EMAIL_MODES, PER, RUN_MODES, STORY_SC
 
 #: Workplace mode → the label of the form (MODES[].label, P:302-305).
 MODE_LABEL: dict[str, str] = {"office": "Khối văn phòng", "fptshop": "Shop FPTShop",
-                              "longchau": "Nhà thuốc Long Châu"}
+                              "longchau": "Nhà thuốc LC",
+                              "vaccine": "Tiêm chủng LC", "lab": "Lab"}
 #: Workplace mode → the unit word of the form (MODES[].unit, P:302-305).
-MODE_UNIT: dict[str, str] = {"office": "phòng ban", "fptshop": "shop", "longchau": "nhà thuốc"}
+MODE_UNIT: dict[str, str] = {"office": "phòng ban", "fptshop": "shop", "longchau": "nhà thuốc",
+                             "vaccine": "trung tâm tiêm chủng", "lab": "phòng xét nghiệm"}
+if set(MODE_LABEL) != set(WORKPLACE_MODES) or set(MODE_UNIT) != set(WORKPLACE_MODES):
+    raise RuntimeError("MODE_LABEL / MODE_UNIT must cover every workplace mode")
 #: Modes in which the go-live date is required (NEED_ALL drops ``golive`` elsewhere).
 GO_LIVE_REQUIRED_MODES: tuple[str, ...] = ("office",)
 

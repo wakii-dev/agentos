@@ -1881,12 +1881,14 @@ class AskBackQuestion(BaseModel):
 
 class WorkIntakeWorkplaceMode(StrEnum):
     """
-    Văn phòng / FPT Shop / Long Châu (chosen by the submitter).
+    Văn phòng / FPT Shop / Nhà thuốc LC / Tiêm chủng LC / Lab (chosen by the submitter, among the modes of the submitter's tenant: `WorkIntakeSettings.workplace_modes`).
     """
 
     office = 'office'
     fptshop = 'fptshop'
     longchau = 'longchau'
+    vaccine = 'vaccine'
+    lab = 'lab'
 
 
 class WorkIntakeStatus(StrEnum):

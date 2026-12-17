@@ -234,7 +234,9 @@ VOCAB: dict[str, dict[str, Enum]] = {
     },
     # spec work-intake T-2 — "Đăng ký Oshin số" (mirrored by runtime/work_intake).
     "work_intake": {
-        "workplace_mode": Enum(("office", "fptshop", "longchau")),
+        # vaccine = Tiêm chủng LC, lab = Lab (tenant long_chau); which tenant sees
+        # which mode is ``work_intake.TENANT_WORKPLACE_MODES``.
+        "workplace_mode": Enum(("office", "fptshop", "longchau", "vaccine", "lab")),
         "status": Enum(("draft", "asking", "submitted", "triaging", "need_info", "approved",
                         "in_build", "live", "rejected", "duplicate", "withdrawn")),
         # NULL until the team approves (teach|factory|kb) or rejects (not_fit).

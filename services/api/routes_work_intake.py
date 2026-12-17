@@ -199,7 +199,7 @@ class EmptyBody(_Body):
 @router.get("/settings")
 def get_work_intake_settings(_v: wi_store.Viewer = Depends(require_submit)) -> dict:
     """Contract ``WorkIntakeSettings`` — the ONE place the Portal reads caps, vocabularies,
-    the 6 RÕ field table, the duplicate thresholds and the transition table."""
+    the 6 RÕ field table, the duplicate thresholds and the transition table (modes: tenant's)."""
     from . import config_run_limits as lim
     from .config_tunables import get_work_intake_dup_tau_strong, get_work_intake_dup_tau_warn
 
@@ -210,7 +210,7 @@ def get_work_intake_settings(_v: wi_store.Viewer = Depends(require_submit)) -> d
                        "max_files_per_step": lim.get_work_intake_max_files_per_step()},
             "retention_days": lim.get_work_intake_attachment_retention_days(),
             "allowed_types": wi.allowed_types(),
-            "workplace_modes": list(wi.WORKPLACE_MODES),
+            "workplace_modes": list(wi.workplace_modes_for(_v.tenant_id)),
             "where_vocab": list(wi_story_schema.WHERE),
             "lanes": list(wi.LANES), "approve_lanes": list(wi.APPROVE_LANES),
             "six_ro_fields": wi_six_ro.field_specs(),

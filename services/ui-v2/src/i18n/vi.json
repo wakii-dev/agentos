@@ -25843,8 +25843,20 @@
     "defaultMessage": "shop",
     "description": "Đơn vị của chế độ FPTShop (P:304)"
   },
+  "work.intake.mode.lab.label": {
+    "defaultMessage": "Lab",
+    "description": "Chip chế độ nơi làm (tenant Long Châu)"
+  },
+  "work.intake.mode.lab.sys": {
+    "defaultMessage": "Hệ thống của phòng xét nghiệm",
+    "description": "Nhãn 'Hệ thống nội bộ' ở chế độ Lab"
+  },
+  "work.intake.mode.lab.unit": {
+    "defaultMessage": "phòng xét nghiệm",
+    "description": "Đơn vị của chế độ Lab"
+  },
   "work.intake.mode.longchau.label": {
-    "defaultMessage": "Nhà thuốc Long Châu",
+    "defaultMessage": "Nhà thuốc LC",
     "description": "Chip chế độ nơi làm (P:305)"
   },
   "work.intake.mode.longchau.sys": {
@@ -25878,6 +25890,18 @@
   "work.intake.mode.shop.story-hint": {
     "defaultMessage": "Kể 2 đến 3 bước là đủ. Trong mỗi bước, ghi từng thao tác 1.1, 1.2 (mở đâu, bấm gì), kèm ảnh chụp màn hình hoặc ảnh tờ giấy đang ghi. Che thông tin khách hàng.",
     "description": "Gợi ý dưới câu 'qua những bước nào' ở chế độ shop/nhà thuốc (P:301)"
+  },
+  "work.intake.mode.vaccine.label": {
+    "defaultMessage": "Tiêm chủng LC",
+    "description": "Chip chế độ nơi làm (tenant Long Châu)"
+  },
+  "work.intake.mode.vaccine.sys": {
+    "defaultMessage": "Hệ thống của trung tâm tiêm chủng",
+    "description": "Nhãn 'Hệ thống nội bộ' ở chế độ Tiêm chủng LC"
+  },
+  "work.intake.mode.vaccine.unit": {
+    "defaultMessage": "trung tâm tiêm chủng",
+    "description": "Đơn vị của chế độ Tiêm chủng LC"
   },
   "work.intake.nav.manage": {
     "defaultMessage": "Quản lý đăng ký Oshin số",
