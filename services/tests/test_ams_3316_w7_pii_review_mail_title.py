@@ -349,7 +349,7 @@ def test_the_title_skill_is_an_l0_self_hosted_extractor_with_two_fields():
 
 # ── R-10: other use cases and versions ─────────────────────────────────────────
 def test_versions_pass_the_portal_ones_and_the_pack_keeps_its_rai_version():
-    assert [_wf(w)["version"] for w in WFS] == ["5.7.0", "4.8.0", "4.8.0"]  # #3339 > dev 5.6.0 / 4.7.0
+    assert [_wf(w)["version"] for w in WFS] == ["5.8.0", "4.9.0", "4.9.0"]  # #3342-mail > CI 5.7.0 / 4.8.0; #3339 > dev 5.6.0 / 4.7.0
     assert _pack()["pack_version"] == "1.12.0"
 
 

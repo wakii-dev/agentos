@@ -3,6 +3,7 @@
     "#3344 (2026-12-17, spec ams-sr-20-1-software-key R-9, AD-11): pack 0.1.2 — wf_ams_w1_02 2.4.0: câu chuyển W1-04 (reply_text) được thay chỗ giữ {assignee} bằng tag người vừa gắn như team_comment (s04e_comment_text.reply_body ⇒ s08 / s08k reply_body), mọi use case; không có chỗ giữ ⇒ y như cũ. Sửa ở finished pack (draft W1 lệch sẵn, như #3252); overlay chỉ nâng version.",
     "#3287 (2026-12-17, spec ams-w1-02-monitor-stale-guard R-7): W1-02 2.3.0 → 2.3.1 — ô sửa monitor trên phiếu s05m_monitor_confirm_approval khai nhãn riêng của bước (editable_inputs[].label = «Monitor sẽ ghi»), để không trùng nhãn «Monitor hiện tại trên ticket» của khối ticket. Nhãn input monitor của quy trình không đổi; giá trị, nguồn chọn, bắt buộc không đổi. Overlay chỉ nâng version.",
     "#3246 (2026-12-16, TADS-69016, spec ams-w1-02-monitor-stale-guard): W1-02 2.2.0 → 2.3.0, W1-01 1.163.0 → 1.163.1 — W1-02 không ghi đè Monitor người dùng vừa đổi trên Jira. Gốc: W1-02 coi run input monitor là người được chọn, kể cả khi đó chỉ là Monitor bên giao đọc trên Jira trước khi người dùng sửa (TADS-69016: W1-01 đọc Monitor cũ, Reporter đổi Monitor ngay sau đó, s06kc ghi lại Monitor cũ bằng tài khoản người cũ). Thêm input monitor_seen (handoff_only) = Monitor bên giao đã đọc khi định đổi. s02e_transform: monitor_stale = monitor khác rỗng, Monitor trên Jira (ticket_monitor) khác rỗng và khác monitor, và Jira không bằng monitor_seen; monitor_effective = Monitor trên Jira khi stale; customfield_11114 chỉ ghi khi monitor_ok và không stale; note_monitor nêu lý do. s04b_monitor_email tra monitor_effective ⇒ s04c_actor (người duyệt mọi phiếu) = Monitor trên Jira khi stale; 9 actor sau phiếu: chosen_on_card chỉ đúng khi không stale (một luật chung). R-6: nền tảng đặt biến amended_inputs (approval_amendments.AMENDED_INPUTS_VAR, data_flow.RUN_VARS) sau khi AMS sửa ô trên phiếu; s02e / s05cz đọc biến này (tuỳ chọn): Monitor AMS sửa trên phiếu không bao giờ stale. s05cz_actor tính lại monitor_stale bằng reread_monitor (s05cx) + monitor_seen + amended, stale ⇒ loại customfield_11114 khỏi override_fields theo danh sách dropped_keys (drop_assignee #2587 giữ nguyên). s05m_monitor_confirm_approval (+ s05mx/s05my/s05mz/s06ma) không chạy khi stale. W1-01 s07e/s07f/s07r và block ams_ticket_fields (ib_fields_handoff) truyền monitor_seen = Monitor đọc trên Jira (không vào business_keys).",
+    "#3342 (2026-12-17, VADS-35842 / VADS-35851): W1-01 1.164.0 (trên ci 1.163.1), ams_required_fields 1.61.0, library-ams-intake 1.25.0 — ô bắt buộc mà luật tất định báo THIẾU được hỏi mô hình tự host (như #3149 reply_approval_classify): bảng có cột mới model_find ('1' = dòng được hỏi mô hình; bật cho SR-06.1 / 07.1 / 08.1 export_purpose, export_period, export_rule — mở dòng khác = sửa dữ liệu bảng, không sửa bước). Ba bước mới sau s03r_required_values: s03f_required_find (column_derive: chữ người = s03r_required.ticket_raw — tiêu đề + mô tả + bình luận của người, đã bỏ bình luận AgentOS theo sổ thời điểm — bỏ markup Jira {color…} {*} *…*; chỉ dòng model_find còn thiếu, tối đa 5), s03f_required_find_model (ams_required_value_find@1.0.0 cho từng ô, for_each on_item_error continue, guard), s03f_required_find_verdict (column_derive, tất định: nhận khi found = yes, câu trích ≥ 4 ký tự có nguyên văn trong chữ người — so sau fold_text, bỏ khoảng trắng và dấu * — và dòng text có pattern thì pattern khớp câu trích đã fold_text; giá trị = CÂU TRÍCH, không bao giờ là diễn giải của mô hình). present / missing_text gộp ⇒ s03_evaluator, s03b_ask_reasons đọc từ verdict, ô tìm được không bị hỏi lại; s07c_action chuyển export_purpose / period = giá trị s02_detect, không có thì câu trích. Lỗi / hết giờ / không tìm được ⇒ y như 1.163.1. Câu hỏi lại export_rule chỉ còn «thiếu rule lấy data» (người yêu cầu tự biết cách điền).",
     "#3289 (2026-12-17, VADS-35780, B chốt 2026-12-16 và 2026-12-17, spec ams-sr-16-1 R-11 (e)): W1-01 1.162.0 (trên ci 1.161.2), ams_required_fields 1.60.0 (trên ci 1.59.1) — hai dòng SR-16.1 nhận mã shop và tên shop ở dạng viết tự do, đọc trên chữ đã bỏ dấu, chữ thường: shop_code pattern → \\b58\\d{3}\\b (số 58xxx đứng riêng, không tính khi nằm trong số dài hơn), shop_name pattern → \\bvx[ \\t]+[a-z]{3} (đoạn bắt đầu «VX» + khoảng trắng + ít nhất 3 chữ cái). Không đổi dòng nào khác, không đổi bước nào của W1-01 (chỉ đọc lại bảng); wf_ams_sr_16_1 2.4.0 (pack W5) đọc và so shop theo cùng hai dạng.",
     "(2026-12-17, TADS-69076, chị Ngân): W1-01 1.161.1 — lượt chuyển use case s07c_action truyền `order_code` lấy từ s03o_order_pick (dẫn xuất mới `handoff_order_code`) thay vì thẳng từ s02_detect: mã đơn trên Description đã được thay bằng mã BU bổ sung ở bình luận (`code_replaced`) thì quy trình use case nhận MÃ MỚI. 56 workflow đích còn lại nhận Y HỆT giá trị cũ: dẫn xuất trả thẳng `map_value('order_code_detect', col, None)` chứ KHÔNG qua cell_text — chuỗi rỗng phải giữ là chuỗi rỗng vì 5 workflow (INC-01.1, INC-05.1, INC-10.1, INC-15.2, INC-16.1) khai báo order_code bắt buộc. Không thêm khoá bàn giao nào (mọi workflow đích phải khai báo đủ input của lượt bàn giao). Tham chiếu tuỳ chọn (`?`); s02_detect + s03o_order_pick vào depends_on.",
     "#3259 (2026-12-16, spec ams-export-rule-template-detect): W1-01 1.160.0 (trên ci 1.159.1), ams_required_fields 1.59.0, ams_data_export_template_words 1.1.0 — SR-06.1 / 07.1 / 08.1: rule lấy data viết theo cột và template gõ tay trong mô tả hoặc bình luận người (source column_rule / column_template của ams_ticket_required_check@1.7.0; ảnh không còn là template); ca mẫu cố định còn thiếu ⇒ s03x_export_check → s03x_export_model (ams_export_spec_classify@1.0.0, tự host, redact) → s03x_export_verdict (câu trích bỏ dấu phải có trong ticket) trước s03r_required; s03b reask_after_reply bật thêm cho use case có dòng column_rule / column_template (câu #3230). pack_version không đổi. Sửa ở finished pack; overlay chỉ nâng version (+ bảng template_words và s03r_required_values giữ khớp).",
@@ -5879,6 +5880,10 @@
           "type": "string"
         },
         {
+          "name": "model_find",
+          "type": "string"
+        },
+        {
           "name": "max_values",
           "type": "string"
         },
@@ -5891,7 +5896,7 @@
           "type": "string"
         }
       ],
-      "description": "Thông tin ticket phải có theo use case — MỘT nguồn dữ liệu bắt buộc cho mọi use case AMS (spec ams-use-case-contract R-2 / K3, #2333). Pack W1 sở hữu (W1-01 s03r_required kiểm mọi ticket); W2 (INC-15.1 qua khối ams_ticket_intake, SR-22.x / SR-23.x s00b_ticket_facts) đọc theo tên như đọc ams_use_case_routes. 1.0.0 = nội dung ams_ticket_required_fields 1.7.0 của pack W2 (lịch sử bên dưới), đổi tên vì một tên bảng thuộc một pack (pack_tables) và W1 được cài trước W2. Cột: use_case, field, label, pattern (đọc trên chữ đã fold_text — viết không dấu, chữ thường; rỗng ⇒ chỉ tính là có khi lượt chạy đã điền/trích được trường), source = text | image_attachment | media_attachment (ảnh HOẶC clip, đuôi tệp theo bước kiểm ảnh/clip của WF use case), ask (câu hỏi lại requester; rỗng ⇒ label). Đọc bằng kỹ năng ams_ticket_required_check@1.1.0. — Lịch sử (bảng cũ): Thông tin ticket phải có theo sheet AMS Bước 4.1, mỗi use case một bộ (spec ams-sr-23-ict-order-checks, một nguồn cho SR-23.2 và SR-23.3). `pattern` đọc trên chữ ticket đã chuẩn hoá `fold_text` (bỏ dấu + viết thường, một nguồn `text_utils`: Hóa / Hoá / hoa / NFD như nhau — rà độc lập P1-2), nên viết không dấu, chữ thường; `pattern` rỗng ⇒ bước tự tính (mã CTKM đã tách); ô chat đã điền (mong muốn, số / ngày HĐ) tính là có. Mã đơn hàng thiếu là điểm dừng cứng, không nằm ở đây. Thiếu ⇒ vẫn đọc dữ liệu, kết luận «chưa đủ thông tin» và soạn câu hỏi lại người yêu cầu (OQ-3). Bản 1.2.0 (#2121): mỗi `pattern` đòi NỘI DUNG chứ không chỉ nhãn — mã user = token có chữ số đứng ngay sau user / nhân viên / NV (nhãn để trống ⇒ thiếu); mong muốn = từ khoá (mong muốn / mong đợi / đề nghị / nhờ / cần kiểm tra) theo sau là chữ trên cùng dòng; thời gian = ngày / giờ đứng trong 30 ký tự cạnh từ khoá (áp dụng / thời gian / ngày / lúc, SR-23.3 thêm tạo đơn / hoàn tất), một mốc ngày giờ trơn («mã đơn 31/12») không tính; mã / tên cơ cấu KM = mã CTKM (bước tự tính) HOẶC từ khoá CTKM / chương trình / cơ cấu + dấu : hoặc - hoặc ngoặc kép + tên. Mọi pattern ≤ 200 ký tự (giới hạn regex_match). Mẫu thiếu ⇒ vẫn đọc dữ liệu rồi hỏi lại (OQ-3), không chặn. Bản 1.2.1 (review !530 F-1 / F-2): `pattern` không đổi; chữ ticket mà bước `s00b_ticket_facts` đưa vào so mẫu (`text` → `key`) đã được chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.2 và SR-23.3: ký tự đánh dấu wiki / markdown / bảng `* | { } [ ] ~ ^ #` và gạch dài thành khoảng trắng, dấu `)` ngay trước dấu hai chấm (ghi chú của nhãn, «Mã user thao tác (NV): …») bị bỏ, còn dấu `(` mở đầu một giá trị («Mã CTKM: (chưa rõ)») giữ nguyên nên vẫn là «không có giá trị» (dấu gạch dưới chỉ khi đứng cạnh khoảng trắng, dấu hai chấm hoặc xuống dòng, nên mã `nv_mock_011` còn nguyên); dòng ngay sau một dòng kết thúc bằng dấu hai chấm được nối vào dòng đó khi nó không phải một nhãn khác (dạng «chữ…:» ở đầu dòng) và không phải lời kết thư (xin cảm ơn / cảm ơn / trân trọng / thanks / best regards); dòng trống bị bỏ qua. Nhãn trống rồi tới nhãn khác vẫn là thiếu. Bản 1.3.0 (#2126): thêm bộ SR-23.1 (sheet AMS Bước 1: số đơn — điểm dừng cứng ngoài bảng —, mô tả hành động của user trên đơn, mã user thao tác, mong muốn). `user` và `goal` của SR-23.1 CÙNG `pattern` với SR-23.2 / SR-23.3 (một mẫu cho một trường — test ép); `action` (T-3, quyết định 2026-11-15): một động từ thao tác (tạo / sửa / huỷ / thu tiền / áp / gỡ / hoàn tất / xuất) đứng trong 25 ký tự cạnh chữ «đơn» — nhận nhầm một cụm gần giống thì AMS chặn ở thẻ duyệt trước khi ghi (D-5), nhận thiếu thì hỏi lại Requester. Chữ ticket đưa vào so mẫu cũng chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.1 / 23.2 / 23.3; lời kết thư chỉ tính khi CẢ dòng kế là lời kết (review !530 Δ-F2): «Cảm ơn AMS kiểm tra giúp KM» là yêu cầu thật, «Xin cảm ơn.» không phải giá trị của nhãn. Bản 1.5.0 (#2132, spec ams-sr-22-1-aegis R-2): thêm bộ SR-22.1 (Long Châu / TADS, sheet AMS Bước 2.1: số đơn — điểm dừng cứng ngoài bảng —, mô tả hành động, mã user thao tác, mong muốn) với CÙNG nhãn và `pattern` như SR-23.1 (một mẫu cho một trường). 1.5.0 (#2132 review F-2): mọi dòng 'user' thêm chặn token toàn số ≥ 15 chữ số (mã đơn 23 số đứng sau «user tạo đơn» không phải mã user); bản đã publish của SR-23.1/23.2/23.3/22.2 giữ dòng cũ tới khi bind lại (#2133). Bản 1.6.0 (#2275, spec ams-w1-intake-skills AD-3): thêm cột `source` — `text` (so `pattern` trên chữ ticket đã chuẩn hoá, như trước; mọi dòng cũ là `text`, `pattern` không đổi) | `image_attachment` (có khi ticket có tệp ảnh: mime image/* hoặc đuôi .png/.jpg/.jpeg/.gif/.webp/.heic/.bmp; `pattern` bỏ trống) — và bộ INC-15.1 (template Bước 2.1, thay regex viết cứng của s00c_requester_info): mã đơn hàng (`pattern` rỗng ⇒ chỉ ô nhập của lượt), SĐT khách hàng, điểm cần hoàn (mẫu không dấu tương đương mẫu cũ của s00c, đọc trên fold_text), ảnh đính kèm. Đọc bằng kỹ năng dùng chung ams_ticket_required_check@1.0.0 (khối ams_ticket_intake); SR-22.x / SR-23.x lọc theo use_case và không đọc cột `source`. Ô nhập đã điền của lượt (`provided`: order_code, customer_phone) tính là có. Bản 1.7.0 (#2333, spec ams-use-case-contract R-2 / K3): MỘT nguồn dữ liệu bắt buộc cho mọi use case — W1-01 (1.49.0) kiểm mọi ticket bằng cùng kỹ năng ams_ticket_required_check@1.0.0 (bước s03r_required), s03_evaluator chỉ còn một check tổng missing_fields. Thêm cột `ask` — câu hỏi lại requester cho trường đó (rỗng ⇒ dùng `label`). Dòng mới: (a) các luật «thiếu trường» viết cứng trong s03_evaluator của W1-01 1.48.0 (INC-01.1, INC-05.1, INC-16.1, INC-16.2, SR-06.1/07.1/08.1, SR-09.1, SR-10.1 tài khoản, ảnh INC-03.1) — `pattern` rỗng ⇒ chỉ tính là có khi W1-01 đã trích được giá trị (`provided` = trường s02_detect đã trích, SR-10.1 = tài khoản s07a đọc được), như luật cũ; `ask` = nguyên văn lý do cũ. (b) cột «Thông tin đầu vào cần có trên ticket» của sheet cho UC Done + Testing, chỉ trường nhận biết tất định: mã đơn theo đúng mẫu của WF use case (23 chữ số cho INC-03.x / 07.1 / 19.1, 20–25 chữ số cho INC-08.1), ảnh đính kèm (`image_attachment`), mã sản phẩm 8 chữ số INC-21.1, SĐT khách hàng (mẫu của INC-15.1); mã đơn của INC-11.1 / INC-15.2 chỉ tính theo ô đã trích (WF use case bắt buộc ô đó). `source` media_attachment (#2333 D-B, kỹ năng 1.1.0): có khi ticket đính kèm ảnh HOẶC clip — đuôi tệp theo đúng bước kiểm ảnh/clip của WF use case (s00b_media_check: jpg/jpeg/png/heic/webp/mp4/mov); dùng cho INC-08.1, INC-11.1, INC-21.1 (sheet «ảnh lỗi», WF nhận cả clip); INC-03.x / INC-07.1 / INC-14.1 giữ image_attachment. Review #2333 (P1, one evaluation): SR-22.x / SR-23.x now run the SAME kỹ năng ams_ticket_required_check@1.1.0 as W1-01 (bước s00r_required; chữ ticket gồm tiêu đề + mô tả + comment), so their own text derivations became the row patterns: promo_code also takes «mã KM / mã CTKM / mã khuyến mãi / cơ cấu … (là|số)? [:#]? <mã có chữ số>» (the SR text_codes rule: «Mã KM: KM230045» was missing for W1-01, complete for the SR); invoice_info also takes «số HĐĐT …» / «ngày HĐĐT …» (the SR text_no / text_day rule). Chat inputs (expected_promotion_code, expected_invoice_number/date, requester_goal) go through `provided`. Delta review #2333: promo_code nhận mã KHÔNG cần dấu tách chỉ sau đúng các tiền tố của luật text_codes của SR (mã KM / mã khuyến mãi / CTKM / cơ cấu KM | cơ cấu khuyến mãi) và mã phải có chữ số; «chương trình» / «cơ cấu» đứng một mình vẫn cần «:» / «-» / ngoặc kép như trước. SR-22.x / SR-23.x đọc chữ ticket đã chuẩn hoá (cột text / key) do chính kỹ năng ams_ticket_required_check xuất ra — không bước nào tự dựng chữ ticket thứ hai. Bản 1.1.0 (#2394, spec ams-inc-21-1 D-L1, chủ dự án chốt Q1 2026-11-21): INC-21.1 thêm «mã shop» (shop: nhãn mã shop / shop / cửa hàng + 5 số, hoặc 5 số đứng đầu tiêu đề) và «Loại in bom» (print_type: boom giá / hotsale / cấu hình) — dòng text, pattern viết không dấu cho chữ đã fold_text; s00c của INC-21.1 trích cùng hai giá trị (test tương đồng). — #2524 (1.1.12): + SR-23.2 order_code (pattern rỗng: chỉ tính là có khi lượt chạy đã trích được mã đơn, cùng cách INC-01.1 / INC-15.1) — vòng hỏi bổ sung đầu tiên nêu cả mã đơn, không để tới bước kết luận mới hỏi lần hai. — #2538 (1.1.13): SR-23.2 order_code có pattern mã đơn ICT 20–25 chữ số (như INC-08.1), đọc trên tiêu đề + mô tả + comment: requester trả lời mã đơn trong comment thì được tính (sheet v01 Bước 4.1 «thông tin Requester đã cung cấp trên ticket»; spec ams-use-case-contract R-2). Nhóm (?P<line_value>…): lấy đúng một giá trị từ cùng dòng trên phiếu hoặc bình luận của người yêu cầu, trước khi kiểm các trường đã điền. Bản 1.4.1 (#2607, spec ams-sr-17-1-go-live R-6, OQ-3; theo khuôn INC-21.1 / SR-23.2): thêm bộ SR-17.1 — mã shop (CÙNG pattern với dòng shop của INC-21.1: nhãn mã shop / shop / cửa hàng + 5 số, hoặc 5 số đứng đầu tiêu đề) và khu vực mới (nhãn «khu vực» / «vùng miền» + dấu : = - CÙNG DÒNG rồi tên khu vực, hoặc «sang / thành khu vực <tên>»; tên bắt đầu bằng chữ cái (một số không phải tên khu vực); «khu vực mới» không kèm tên, «mã shop», «shop», «khác», «nào», «của», «cho», «này», «hiện», «đang», «bị» không tính; «vùng» đứng một mình và «về khu vực …» không tính — thà hỏi lại còn hơn đọc nhầm; review MR !940). Đọc trên tiêu đề + mô tả + bình luận, nên requester trả lời trong bình luận vẫn được tính; wf_ams_sr_17_1 1.5.0 đọc cùng hai dòng này (s00r_required). Bản 1.4.2 (#2607, review MR !940 lượt 2): mẫu new_region của SR-17.1 không vượt xuống dòng ở nhãn / dấu tách («khu vực mới» rồi gạch đầu dòng «- Mã shop: …» đọc nhầm khu vực «ma shop: 89901»); các luật ở câu SR-17.1 phía trên là của bản này. Bản 1.6.1 (#2646, AMS FB-0022 SR-23.2): bỏ hàng SR-23.2 «mã user thao tác» — requester không cần nêu user, SR-23.2 tự đọc người thao tác theo bước trên RSA ICT (giống SR-22.2 ở #2488). Bản 1.8.2 (#2683, trên 1.7.3 của #2688; 1.8.0 / 1.8.1 chưa từng lên ci, AMS chị Ngân 03/12/2026, sheet AMS-Top20-v02 INC-06.1 Bước 2.1 «Check ticket phải có đủ thông tin: Mã đơn hàng, Hình ảnh trạng thái giao hàng trên portal của NVC»): thêm bộ INC-06.1 — mã đơn hàng 23 chữ số (cùng mẫu INC-19.1 / INC-24.1) và ảnh trạng thái giao hàng trên portal nhà vận chuyển (image_attachment; W1-01 chỉ kiểm có tệp ảnh, kết luận của INC-06.1 vẫn đọc API lúc chạy). Trước bản này INC-06.1 không có dòng nào nên ticket thiếu mã đơn / ảnh vẫn chuyển thẳng sang WF. #2652 (SR-18.1, VADS, sheet Bước 4): bốn dòng RIÊNG, đòi đủ cả bốn — image (ảnh đính kèm), lcv_code (LP + đúng 18 số), tcqg_code (đúng 15 số, không nằm trong dãy số dài hơn), shop_code (58xxx); không còn «ít nhất một mã». «Lý do ticket» là từ khoá của bảng ams_use_case_keywords, không phải một dòng ở đây. Câu hỏi lại không chứa từ khoá của mẫu (#2394). #2724 (1.10.0, SR-01.1, VADS): bốn dòng riêng — image (ảnh đính kèm), customer_code (mã khách hàng ĐÚNG: LP + 18 số sau nhãn đúng / cần gắn / nhận mã cùng dòng), customer_code_other (mã CÒN LẠI: sau nhãn còn lại / sai / cần gỡ / xoá cùng dòng; hai dòng này giữ mã trong nhóm bắt (1) để bước đọc ticket của use case lấy giá trị; không dùng nhóm có tên line_value vì W1-01 chỉ chuyển ô order_code của nhóm đó sang kiểm bắt buộc), tcqg_code (đúng 15 số, như SR-18.1). #2756 (1.13.0, SR-20.1 «Cung cấp file KEY phần mềm», FADS, spec ams-sr-20-1-software-key R-1 / AD-4): bốn dòng — order_code (mã đơn ICT 20–25 chữ số, cùng mẫu SR-23.2), sku (8 chữ số, cùng mẫu INC-21.1), quantity (nhãn «số lượng» / «SL» (+ key / bản quyền) rồi số, nhóm bắt (1) = số lượng; wf_ams_sr_20_1 ghép số lượng với mã sản phẩm trên CÙNG dòng bằng chính mẫu này), confirmation_approved (pattern rỗng ⇒ có khi W1-01 s08k_confirm_gate xác nhận hợp lệ qua ams_confirmers SR-20.1 hoặc ảnh, như SR-04.2). Thiếu bất kỳ dòng nào ⇒ W1-01 hỏi lại requester MỘT comment gộp (cmt 0). #2848 (1.20.0, INC-11.1 không có mã phiếu khám): `tier` có thêm giá trị `optional` — luật CÓ nhãn và vẫn được đọc để trích giá trị (`values`), nhưng không bao giờ tính là thiếu (W1-01 s03r_required_values: present = 1), nên không hỏi lại requester; dùng cho INC-11.1 · ticket_code (W2 tra đơn theo mã phiếu khám khi có, theo mã đơn một mình khi không có). #2919 (1.25.0, SR-09.1 bước 2.1 «link HOẶC ảnh», spec ams-sr-09-1 R-1): `tier` có thêm giá trị `any_of` — các dòng CÙNG use_case + field cùng khai `any_of` là MỘT nhóm «một là đủ»: nhóm có khi ít nhất một dòng có (mỗi dòng chấm theo source của nó như trước); thiếu cả nhóm ⇒ chỉ dòng ĐẦU của nhóm được tính là thiếu (label / ask của dòng đầu), nên hỏi lại requester đúng một lần. Dòng không khai `any_of` chấm riêng như cũ. W1-01 s03r_required_values gộp nhóm (present). SR-09.1 · system: dòng text (link / chữ nhắc ảnh) + dòng image_attachment (ticket có tệp ảnh). #2937 (1.29.0, FADS-53349): SR-06.1 / SR-07.1 / SR-08.1 · export_period có pattern (trước đây rỗng ⇒ chỉ tính là có khi s02_detect trích được, nên cùng một ticket có lần bị hỏi «thiếu thời gian cần xuất»): đọc tiêu đề + mô tả + bình luận đã fold_text, nhận «từ dd/mm[/yyyy] đến dd/mm[/yyyy]», «dd/mm/yyyy - dd/mm/yyyy», «tháng 10[/2026]», «T10/2026», «Q3/2026», «quý 3», «tuần 48», «năm 2026», «thời gian cần xuất: <chữ cùng dòng>». Giá trị bộ trích (provided) vẫn là nguồn thêm: có một trong hai là đủ. Pattern 192 ký tự (≤ 200, giới hạn regex_match). 1.30.0 (#3006, AMS 08/12 FADS-53248): INC-02.3 product_ref chấp nhận MỌI link *.fptshop.com.vn (trang chủ, landing, category, giỏ hàng, sản phẩm) hoặc «sku <số>»; không còn đòi đường dẫn sản phẩm. 1.33.0 (#2724, feedback AMS VADS-35362): dòng full_name của SR-01.1 cũng khớp khi ticket có mã TCQG (15 số) — ticket ghi mã TCQG không bị W1-01 hỏi họ tên; SR-01.1 tự quyết: đủ cả mã LC Vaccine và mã TCQG thì không cần họ tên (so cả hai mã với hệ thống), chỉ có mã TCQG thì SR-01.1 nhờ requester bổ sung họ tên (có Start Date + label như mọi kết luận). Nhánh thêm không có nhóm bắt nên SR-01.1 vẫn đọc họ tên từ nhánh tên; mẫu ≤ 200 ký tự (giới hạn regex của engine). 1.39.0 (#3012, SR-16.1 «Cập nhật Account tiêm chủng quốc gia», VADS, sheet AMS v02 Bước 4 «Check thông tin trên ticket phải có đủ»; spec ams-sr-16-1 R-2 / R-2a): năm dòng RIÊNG, đòi đủ cả năm — shop_code (mã 58xxx sau chữ shop, hoặc ô đầu của dòng bảng |58xxx|tên|…), shop_name (ô thứ hai của dòng bảng đó, hoặc nhãn «tên shop:»), shop_account (tài khoản dạng <tỉnh>_…longchau…, hoặc một token có dấu gạch dưới trên dòng bảng |58xxx|…, hoặc nhãn acc / account / tài khoản / tk + dấu tách), password (CHỈ theo NHÃN, không theo vị trí ô vì ô thứ tư có ticket là loại account: pass / pas / passs / password / pasword / passwork / passwd / pwd / pw / mk / mật khẩu, đứng riêng, theo sau là : = hoặc - rồi một ký tự; «Pass: pass chính» là CÓ, AMS xác nhận), qr_otp (image_attachment: ít nhất một ảnh không phải ảnh AgentOS tự tạo; không xét tên tệp, không đọc nội dung ảnh — OQ-10). Thêm cách viết nhãn mới = sửa pattern của dòng password. Câu hỏi lại không chứa nhãn mà mẫu tìm (bài học #2394). wf_ams_sr_16_1 2.0.0 đọc cùng các dòng này (s00r_required). #3100: image_row = '1' đánh dấu dòng ảnh mà workflow tự kiểm (source trống, vd INC-06.1 s03i_*) để ams_ticket_required_check 1.5.0 bật image_link_only khi dòng đó còn thiếu.",
+      "description": "Thông tin ticket phải có theo use case — MỘT nguồn dữ liệu bắt buộc cho mọi use case AMS (spec ams-use-case-contract R-2 / K3, #2333). Pack W1 sở hữu (W1-01 s03r_required kiểm mọi ticket); W2 (INC-15.1 qua khối ams_ticket_intake, SR-22.x / SR-23.x s00b_ticket_facts) đọc theo tên như đọc ams_use_case_routes. 1.0.0 = nội dung ams_ticket_required_fields 1.7.0 của pack W2 (lịch sử bên dưới), đổi tên vì một tên bảng thuộc một pack (pack_tables) và W1 được cài trước W2. Cột: use_case, field, label, pattern (đọc trên chữ đã fold_text — viết không dấu, chữ thường; rỗng ⇒ chỉ tính là có khi lượt chạy đã điền/trích được trường), source = text | image_attachment | media_attachment (ảnh HOẶC clip, đuôi tệp theo bước kiểm ảnh/clip của WF use case), ask (câu hỏi lại requester; rỗng ⇒ label). Đọc bằng kỹ năng ams_ticket_required_check@1.1.0. — Lịch sử (bảng cũ): Thông tin ticket phải có theo sheet AMS Bước 4.1, mỗi use case một bộ (spec ams-sr-23-ict-order-checks, một nguồn cho SR-23.2 và SR-23.3). `pattern` đọc trên chữ ticket đã chuẩn hoá `fold_text` (bỏ dấu + viết thường, một nguồn `text_utils`: Hóa / Hoá / hoa / NFD như nhau — rà độc lập P1-2), nên viết không dấu, chữ thường; `pattern` rỗng ⇒ bước tự tính (mã CTKM đã tách); ô chat đã điền (mong muốn, số / ngày HĐ) tính là có. Mã đơn hàng thiếu là điểm dừng cứng, không nằm ở đây. Thiếu ⇒ vẫn đọc dữ liệu, kết luận «chưa đủ thông tin» và soạn câu hỏi lại người yêu cầu (OQ-3). Bản 1.2.0 (#2121): mỗi `pattern` đòi NỘI DUNG chứ không chỉ nhãn — mã user = token có chữ số đứng ngay sau user / nhân viên / NV (nhãn để trống ⇒ thiếu); mong muốn = từ khoá (mong muốn / mong đợi / đề nghị / nhờ / cần kiểm tra) theo sau là chữ trên cùng dòng; thời gian = ngày / giờ đứng trong 30 ký tự cạnh từ khoá (áp dụng / thời gian / ngày / lúc, SR-23.3 thêm tạo đơn / hoàn tất), một mốc ngày giờ trơn («mã đơn 31/12») không tính; mã / tên cơ cấu KM = mã CTKM (bước tự tính) HOẶC từ khoá CTKM / chương trình / cơ cấu + dấu : hoặc - hoặc ngoặc kép + tên. Mọi pattern ≤ 200 ký tự (giới hạn regex_match). Mẫu thiếu ⇒ vẫn đọc dữ liệu rồi hỏi lại (OQ-3), không chặn. Bản 1.2.1 (review !530 F-1 / F-2): `pattern` không đổi; chữ ticket mà bước `s00b_ticket_facts` đưa vào so mẫu (`text` → `key`) đã được chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.2 và SR-23.3: ký tự đánh dấu wiki / markdown / bảng `* | { } [ ] ~ ^ #` và gạch dài thành khoảng trắng, dấu `)` ngay trước dấu hai chấm (ghi chú của nhãn, «Mã user thao tác (NV): …») bị bỏ, còn dấu `(` mở đầu một giá trị («Mã CTKM: (chưa rõ)») giữ nguyên nên vẫn là «không có giá trị» (dấu gạch dưới chỉ khi đứng cạnh khoảng trắng, dấu hai chấm hoặc xuống dòng, nên mã `nv_mock_011` còn nguyên); dòng ngay sau một dòng kết thúc bằng dấu hai chấm được nối vào dòng đó khi nó không phải một nhãn khác (dạng «chữ…:» ở đầu dòng) và không phải lời kết thư (xin cảm ơn / cảm ơn / trân trọng / thanks / best regards); dòng trống bị bỏ qua. Nhãn trống rồi tới nhãn khác vẫn là thiếu. Bản 1.3.0 (#2126): thêm bộ SR-23.1 (sheet AMS Bước 1: số đơn — điểm dừng cứng ngoài bảng —, mô tả hành động của user trên đơn, mã user thao tác, mong muốn). `user` và `goal` của SR-23.1 CÙNG `pattern` với SR-23.2 / SR-23.3 (một mẫu cho một trường — test ép); `action` (T-3, quyết định 2026-11-15): một động từ thao tác (tạo / sửa / huỷ / thu tiền / áp / gỡ / hoàn tất / xuất) đứng trong 25 ký tự cạnh chữ «đơn» — nhận nhầm một cụm gần giống thì AMS chặn ở thẻ duyệt trước khi ghi (D-5), nhận thiếu thì hỏi lại Requester. Chữ ticket đưa vào so mẫu cũng chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.1 / 23.2 / 23.3; lời kết thư chỉ tính khi CẢ dòng kế là lời kết (review !530 Δ-F2): «Cảm ơn AMS kiểm tra giúp KM» là yêu cầu thật, «Xin cảm ơn.» không phải giá trị của nhãn. Bản 1.5.0 (#2132, spec ams-sr-22-1-aegis R-2): thêm bộ SR-22.1 (Long Châu / TADS, sheet AMS Bước 2.1: số đơn — điểm dừng cứng ngoài bảng —, mô tả hành động, mã user thao tác, mong muốn) với CÙNG nhãn và `pattern` như SR-23.1 (một mẫu cho một trường). 1.5.0 (#2132 review F-2): mọi dòng 'user' thêm chặn token toàn số ≥ 15 chữ số (mã đơn 23 số đứng sau «user tạo đơn» không phải mã user); bản đã publish của SR-23.1/23.2/23.3/22.2 giữ dòng cũ tới khi bind lại (#2133). Bản 1.6.0 (#2275, spec ams-w1-intake-skills AD-3): thêm cột `source` — `text` (so `pattern` trên chữ ticket đã chuẩn hoá, như trước; mọi dòng cũ là `text`, `pattern` không đổi) | `image_attachment` (có khi ticket có tệp ảnh: mime image/* hoặc đuôi .png/.jpg/.jpeg/.gif/.webp/.heic/.bmp; `pattern` bỏ trống) — và bộ INC-15.1 (template Bước 2.1, thay regex viết cứng của s00c_requester_info): mã đơn hàng (`pattern` rỗng ⇒ chỉ ô nhập của lượt), SĐT khách hàng, điểm cần hoàn (mẫu không dấu tương đương mẫu cũ của s00c, đọc trên fold_text), ảnh đính kèm. Đọc bằng kỹ năng dùng chung ams_ticket_required_check@1.0.0 (khối ams_ticket_intake); SR-22.x / SR-23.x lọc theo use_case và không đọc cột `source`. Ô nhập đã điền của lượt (`provided`: order_code, customer_phone) tính là có. Bản 1.7.0 (#2333, spec ams-use-case-contract R-2 / K3): MỘT nguồn dữ liệu bắt buộc cho mọi use case — W1-01 (1.49.0) kiểm mọi ticket bằng cùng kỹ năng ams_ticket_required_check@1.0.0 (bước s03r_required), s03_evaluator chỉ còn một check tổng missing_fields. Thêm cột `ask` — câu hỏi lại requester cho trường đó (rỗng ⇒ dùng `label`). Dòng mới: (a) các luật «thiếu trường» viết cứng trong s03_evaluator của W1-01 1.48.0 (INC-01.1, INC-05.1, INC-16.1, INC-16.2, SR-06.1/07.1/08.1, SR-09.1, SR-10.1 tài khoản, ảnh INC-03.1) — `pattern` rỗng ⇒ chỉ tính là có khi W1-01 đã trích được giá trị (`provided` = trường s02_detect đã trích, SR-10.1 = tài khoản s07a đọc được), như luật cũ; `ask` = nguyên văn lý do cũ. (b) cột «Thông tin đầu vào cần có trên ticket» của sheet cho UC Done + Testing, chỉ trường nhận biết tất định: mã đơn theo đúng mẫu của WF use case (23 chữ số cho INC-03.x / 07.1 / 19.1, 20–25 chữ số cho INC-08.1), ảnh đính kèm (`image_attachment`), mã sản phẩm 8 chữ số INC-21.1, SĐT khách hàng (mẫu của INC-15.1); mã đơn của INC-11.1 / INC-15.2 chỉ tính theo ô đã trích (WF use case bắt buộc ô đó). `source` media_attachment (#2333 D-B, kỹ năng 1.1.0): có khi ticket đính kèm ảnh HOẶC clip — đuôi tệp theo đúng bước kiểm ảnh/clip của WF use case (s00b_media_check: jpg/jpeg/png/heic/webp/mp4/mov); dùng cho INC-08.1, INC-11.1, INC-21.1 (sheet «ảnh lỗi», WF nhận cả clip); INC-03.x / INC-07.1 / INC-14.1 giữ image_attachment. Review #2333 (P1, one evaluation): SR-22.x / SR-23.x now run the SAME kỹ năng ams_ticket_required_check@1.1.0 as W1-01 (bước s00r_required; chữ ticket gồm tiêu đề + mô tả + comment), so their own text derivations became the row patterns: promo_code also takes «mã KM / mã CTKM / mã khuyến mãi / cơ cấu … (là|số)? [:#]? <mã có chữ số>» (the SR text_codes rule: «Mã KM: KM230045» was missing for W1-01, complete for the SR); invoice_info also takes «số HĐĐT …» / «ngày HĐĐT …» (the SR text_no / text_day rule). Chat inputs (expected_promotion_code, expected_invoice_number/date, requester_goal) go through `provided`. Delta review #2333: promo_code nhận mã KHÔNG cần dấu tách chỉ sau đúng các tiền tố của luật text_codes của SR (mã KM / mã khuyến mãi / CTKM / cơ cấu KM | cơ cấu khuyến mãi) và mã phải có chữ số; «chương trình» / «cơ cấu» đứng một mình vẫn cần «:» / «-» / ngoặc kép như trước. SR-22.x / SR-23.x đọc chữ ticket đã chuẩn hoá (cột text / key) do chính kỹ năng ams_ticket_required_check xuất ra — không bước nào tự dựng chữ ticket thứ hai. Bản 1.1.0 (#2394, spec ams-inc-21-1 D-L1, chủ dự án chốt Q1 2026-11-21): INC-21.1 thêm «mã shop» (shop: nhãn mã shop / shop / cửa hàng + 5 số, hoặc 5 số đứng đầu tiêu đề) và «Loại in bom» (print_type: boom giá / hotsale / cấu hình) — dòng text, pattern viết không dấu cho chữ đã fold_text; s00c của INC-21.1 trích cùng hai giá trị (test tương đồng). — #2524 (1.1.12): + SR-23.2 order_code (pattern rỗng: chỉ tính là có khi lượt chạy đã trích được mã đơn, cùng cách INC-01.1 / INC-15.1) — vòng hỏi bổ sung đầu tiên nêu cả mã đơn, không để tới bước kết luận mới hỏi lần hai. — #2538 (1.1.13): SR-23.2 order_code có pattern mã đơn ICT 20–25 chữ số (như INC-08.1), đọc trên tiêu đề + mô tả + comment: requester trả lời mã đơn trong comment thì được tính (sheet v01 Bước 4.1 «thông tin Requester đã cung cấp trên ticket»; spec ams-use-case-contract R-2). Nhóm (?P<line_value>…): lấy đúng một giá trị từ cùng dòng trên phiếu hoặc bình luận của người yêu cầu, trước khi kiểm các trường đã điền. Bản 1.4.1 (#2607, spec ams-sr-17-1-go-live R-6, OQ-3; theo khuôn INC-21.1 / SR-23.2): thêm bộ SR-17.1 — mã shop (CÙNG pattern với dòng shop của INC-21.1: nhãn mã shop / shop / cửa hàng + 5 số, hoặc 5 số đứng đầu tiêu đề) và khu vực mới (nhãn «khu vực» / «vùng miền» + dấu : = - CÙNG DÒNG rồi tên khu vực, hoặc «sang / thành khu vực <tên>»; tên bắt đầu bằng chữ cái (một số không phải tên khu vực); «khu vực mới» không kèm tên, «mã shop», «shop», «khác», «nào», «của», «cho», «này», «hiện», «đang», «bị» không tính; «vùng» đứng một mình và «về khu vực …» không tính — thà hỏi lại còn hơn đọc nhầm; review MR !940). Đọc trên tiêu đề + mô tả + bình luận, nên requester trả lời trong bình luận vẫn được tính; wf_ams_sr_17_1 1.5.0 đọc cùng hai dòng này (s00r_required). Bản 1.4.2 (#2607, review MR !940 lượt 2): mẫu new_region của SR-17.1 không vượt xuống dòng ở nhãn / dấu tách («khu vực mới» rồi gạch đầu dòng «- Mã shop: …» đọc nhầm khu vực «ma shop: 89901»); các luật ở câu SR-17.1 phía trên là của bản này. Bản 1.6.1 (#2646, AMS FB-0022 SR-23.2): bỏ hàng SR-23.2 «mã user thao tác» — requester không cần nêu user, SR-23.2 tự đọc người thao tác theo bước trên RSA ICT (giống SR-22.2 ở #2488). Bản 1.8.2 (#2683, trên 1.7.3 của #2688; 1.8.0 / 1.8.1 chưa từng lên ci, AMS chị Ngân 03/12/2026, sheet AMS-Top20-v02 INC-06.1 Bước 2.1 «Check ticket phải có đủ thông tin: Mã đơn hàng, Hình ảnh trạng thái giao hàng trên portal của NVC»): thêm bộ INC-06.1 — mã đơn hàng 23 chữ số (cùng mẫu INC-19.1 / INC-24.1) và ảnh trạng thái giao hàng trên portal nhà vận chuyển (image_attachment; W1-01 chỉ kiểm có tệp ảnh, kết luận của INC-06.1 vẫn đọc API lúc chạy). Trước bản này INC-06.1 không có dòng nào nên ticket thiếu mã đơn / ảnh vẫn chuyển thẳng sang WF. #2652 (SR-18.1, VADS, sheet Bước 4): bốn dòng RIÊNG, đòi đủ cả bốn — image (ảnh đính kèm), lcv_code (LP + đúng 18 số), tcqg_code (đúng 15 số, không nằm trong dãy số dài hơn), shop_code (58xxx); không còn «ít nhất một mã». «Lý do ticket» là từ khoá của bảng ams_use_case_keywords, không phải một dòng ở đây. Câu hỏi lại không chứa từ khoá của mẫu (#2394). #2724 (1.10.0, SR-01.1, VADS): bốn dòng riêng — image (ảnh đính kèm), customer_code (mã khách hàng ĐÚNG: LP + 18 số sau nhãn đúng / cần gắn / nhận mã cùng dòng), customer_code_other (mã CÒN LẠI: sau nhãn còn lại / sai / cần gỡ / xoá cùng dòng; hai dòng này giữ mã trong nhóm bắt (1) để bước đọc ticket của use case lấy giá trị; không dùng nhóm có tên line_value vì W1-01 chỉ chuyển ô order_code của nhóm đó sang kiểm bắt buộc), tcqg_code (đúng 15 số, như SR-18.1). #2756 (1.13.0, SR-20.1 «Cung cấp file KEY phần mềm», FADS, spec ams-sr-20-1-software-key R-1 / AD-4): bốn dòng — order_code (mã đơn ICT 20–25 chữ số, cùng mẫu SR-23.2), sku (8 chữ số, cùng mẫu INC-21.1), quantity (nhãn «số lượng» / «SL» (+ key / bản quyền) rồi số, nhóm bắt (1) = số lượng; wf_ams_sr_20_1 ghép số lượng với mã sản phẩm trên CÙNG dòng bằng chính mẫu này), confirmation_approved (pattern rỗng ⇒ có khi W1-01 s08k_confirm_gate xác nhận hợp lệ qua ams_confirmers SR-20.1 hoặc ảnh, như SR-04.2). Thiếu bất kỳ dòng nào ⇒ W1-01 hỏi lại requester MỘT comment gộp (cmt 0). #2848 (1.20.0, INC-11.1 không có mã phiếu khám): `tier` có thêm giá trị `optional` — luật CÓ nhãn và vẫn được đọc để trích giá trị (`values`), nhưng không bao giờ tính là thiếu (W1-01 s03r_required_values: present = 1), nên không hỏi lại requester; dùng cho INC-11.1 · ticket_code (W2 tra đơn theo mã phiếu khám khi có, theo mã đơn một mình khi không có). #2919 (1.25.0, SR-09.1 bước 2.1 «link HOẶC ảnh», spec ams-sr-09-1 R-1): `tier` có thêm giá trị `any_of` — các dòng CÙNG use_case + field cùng khai `any_of` là MỘT nhóm «một là đủ»: nhóm có khi ít nhất một dòng có (mỗi dòng chấm theo source của nó như trước); thiếu cả nhóm ⇒ chỉ dòng ĐẦU của nhóm được tính là thiếu (label / ask của dòng đầu), nên hỏi lại requester đúng một lần. Dòng không khai `any_of` chấm riêng như cũ. W1-01 s03r_required_values gộp nhóm (present). SR-09.1 · system: dòng text (link / chữ nhắc ảnh) + dòng image_attachment (ticket có tệp ảnh). #2937 (1.29.0, FADS-53349): SR-06.1 / SR-07.1 / SR-08.1 · export_period có pattern (trước đây rỗng ⇒ chỉ tính là có khi s02_detect trích được, nên cùng một ticket có lần bị hỏi «thiếu thời gian cần xuất»): đọc tiêu đề + mô tả + bình luận đã fold_text, nhận «từ dd/mm[/yyyy] đến dd/mm[/yyyy]», «dd/mm/yyyy - dd/mm/yyyy», «tháng 10[/2026]», «T10/2026», «Q3/2026», «quý 3», «tuần 48», «năm 2026», «thời gian cần xuất: <chữ cùng dòng>». Giá trị bộ trích (provided) vẫn là nguồn thêm: có một trong hai là đủ. Pattern 192 ký tự (≤ 200, giới hạn regex_match). 1.30.0 (#3006, AMS 08/12 FADS-53248): INC-02.3 product_ref chấp nhận MỌI link *.fptshop.com.vn (trang chủ, landing, category, giỏ hàng, sản phẩm) hoặc «sku <số>»; không còn đòi đường dẫn sản phẩm. 1.33.0 (#2724, feedback AMS VADS-35362): dòng full_name của SR-01.1 cũng khớp khi ticket có mã TCQG (15 số) — ticket ghi mã TCQG không bị W1-01 hỏi họ tên; SR-01.1 tự quyết: đủ cả mã LC Vaccine và mã TCQG thì không cần họ tên (so cả hai mã với hệ thống), chỉ có mã TCQG thì SR-01.1 nhờ requester bổ sung họ tên (có Start Date + label như mọi kết luận). Nhánh thêm không có nhóm bắt nên SR-01.1 vẫn đọc họ tên từ nhánh tên; mẫu ≤ 200 ký tự (giới hạn regex của engine). 1.39.0 (#3012, SR-16.1 «Cập nhật Account tiêm chủng quốc gia», VADS, sheet AMS v02 Bước 4 «Check thông tin trên ticket phải có đủ»; spec ams-sr-16-1 R-2 / R-2a): năm dòng RIÊNG, đòi đủ cả năm — shop_code (mã 58xxx sau chữ shop, hoặc ô đầu của dòng bảng |58xxx|tên|…), shop_name (ô thứ hai của dòng bảng đó, hoặc nhãn «tên shop:»), shop_account (tài khoản dạng <tỉnh>_…longchau…, hoặc một token có dấu gạch dưới trên dòng bảng |58xxx|…, hoặc nhãn acc / account / tài khoản / tk + dấu tách), password (CHỈ theo NHÃN, không theo vị trí ô vì ô thứ tư có ticket là loại account: pass / pas / passs / password / pasword / passwork / passwd / pwd / pw / mk / mật khẩu, đứng riêng, theo sau là : = hoặc - rồi một ký tự; «Pass: pass chính» là CÓ, AMS xác nhận), qr_otp (image_attachment: ít nhất một ảnh không phải ảnh AgentOS tự tạo; không xét tên tệp, không đọc nội dung ảnh — OQ-10). Thêm cách viết nhãn mới = sửa pattern của dòng password. Câu hỏi lại không chứa nhãn mà mẫu tìm (bài học #2394). wf_ams_sr_16_1 2.0.0 đọc cùng các dòng này (s00r_required). #3100: image_row = '1' đánh dấu dòng ảnh mà workflow tự kiểm (source trống, vd INC-06.1 s03i_*) để ams_ticket_required_check 1.5.0 bật image_link_only khi dòng đó còn thiếu. #3342 (1.61.0): cột model_find — '1' ⇒ khi luật tất định báo thiếu, W1-01 hỏi mô hình tự host tìm giá trị trong chữ người trên ticket (s03f_required_find*); chỉ nhận khi câu trích có nguyên văn trong ticket (và khớp pattern của dòng text), giá trị = câu trích. Bật cho SR-06.1 / 07.1 / 08.1 export_purpose, export_period, export_rule. Câu hỏi lại export_rule = «thiếu rule lấy data».",
       "name": "ams_required_fields",
       "rows": [
         {
@@ -5904,6 +5909,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -5918,6 +5924,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -5932,6 +5939,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -5946,6 +5954,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -5960,6 +5969,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -5974,6 +5984,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -5988,6 +5999,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6002,6 +6014,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6016,6 +6029,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6030,6 +6044,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6044,6 +6059,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6058,6 +6074,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6072,6 +6089,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6086,6 +6104,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6100,6 +6119,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6114,6 +6134,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6128,6 +6149,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6142,6 +6164,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6156,6 +6179,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6170,6 +6194,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6184,6 +6209,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6198,6 +6224,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6212,6 +6239,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6226,6 +6254,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6240,6 +6269,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6254,6 +6284,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6268,6 +6299,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6282,6 +6314,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6296,6 +6329,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "1",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6310,6 +6344,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "1",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6324,6 +6359,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "1",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6338,6 +6374,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "1",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6352,6 +6389,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "1",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6366,6 +6404,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "1",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6380,6 +6419,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": "any_of"
@@ -6394,6 +6434,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": "any_of"
@@ -6408,6 +6449,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6422,6 +6464,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6436,6 +6479,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6450,6 +6494,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6464,6 +6509,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6478,6 +6524,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6492,6 +6539,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6506,6 +6554,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6520,6 +6569,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6534,6 +6584,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6548,6 +6599,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6562,6 +6614,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6576,6 +6629,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6590,6 +6644,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6604,6 +6659,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6618,6 +6674,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "5",
           "ask_over": "tách ticket, mỗi ticket tối đa 5 mã đơn hàng (ticket này có hơn 5 mã)",
           "tier": ""
@@ -6632,6 +6689,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6646,6 +6704,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": "optional"
@@ -6660,6 +6719,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6674,6 +6734,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6688,6 +6749,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6702,6 +6764,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6716,6 +6779,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6730,6 +6794,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6744,6 +6809,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6758,6 +6824,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "1",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6772,6 +6839,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "1",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6786,6 +6854,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "1",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6800,6 +6869,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6814,6 +6884,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6828,6 +6899,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6842,6 +6914,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6856,6 +6929,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6870,6 +6944,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6884,6 +6959,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6898,6 +6974,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6912,6 +6989,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6926,6 +7004,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6940,6 +7019,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6954,6 +7034,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6968,6 +7049,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6982,6 +7064,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -6996,6 +7079,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7010,6 +7094,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7024,6 +7109,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7038,6 +7124,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7052,6 +7139,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7066,6 +7154,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7080,6 +7169,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7094,6 +7184,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "10",
           "ask_over": "tách ticket, mỗi ticket tối đa 10 mã đơn tiêm chủng (ticket này có hơn 10 mã)",
           "tier": ""
@@ -7108,6 +7199,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7122,6 +7214,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7136,6 +7229,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": "fallback"
@@ -7150,6 +7244,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": "fallback"
@@ -7164,6 +7259,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7178,6 +7274,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7192,6 +7289,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7202,10 +7300,11 @@
           "label": "rule lấy data",
           "pattern": "(?:^|\\n)[\\s*•+.-]*(?:\\d{1,2}[.)]\\s*)?(?:rule|dieu\\s*kien|tieu\\s*chi|cach\\s*tinh|(?:loc|lay)\\s*theo)(?:\\s+(?:lay|loc|xuat))?(?:\\s+(?:data|du\\s*lieu))?\\s*:[ \\t]*[^\\s:]|\\bloc\\s+theo\\s+[a-z0-9]",
           "source": "column_rule",
-          "ask": "thiếu rule lấy data (ghi theo từng cột, vd «Mã sản phẩm: chỉ lấy sku bán trong chương trình»)",
+          "ask": "thiếu rule lấy data",
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "1",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7220,6 +7319,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7230,10 +7330,11 @@
           "label": "rule lấy data",
           "pattern": "(?:^|\\n)[\\s*•+.-]*(?:\\d{1,2}[.)]\\s*)?(?:rule|dieu\\s*kien|tieu\\s*chi|cach\\s*tinh|(?:loc|lay)\\s*theo)(?:\\s+(?:lay|loc|xuat))?(?:\\s+(?:data|du\\s*lieu))?\\s*:[ \\t]*[^\\s:]|\\bloc\\s+theo\\s+[a-z0-9]",
           "source": "column_rule",
-          "ask": "thiếu rule lấy data (ghi theo từng cột, vd «Mã sản phẩm: chỉ lấy sku bán trong chương trình»)",
+          "ask": "thiếu rule lấy data",
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "1",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7248,6 +7349,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7258,10 +7360,11 @@
           "label": "rule lấy data",
           "pattern": "(?:^|\\n)[\\s*•+.-]*(?:\\d{1,2}[.)]\\s*)?(?:rule|dieu\\s*kien|tieu\\s*chi|cach\\s*tinh|(?:loc|lay)\\s*theo)(?:\\s+(?:lay|loc|xuat))?(?:\\s+(?:data|du\\s*lieu))?\\s*:[ \\t]*[^\\s:]|\\bloc\\s+theo\\s+[a-z0-9]",
           "source": "column_rule",
-          "ask": "thiếu rule lấy data (ghi theo từng cột, vd «Mã sản phẩm: chỉ lấy sku bán trong chương trình»)",
+          "ask": "thiếu rule lấy data",
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "1",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7276,6 +7379,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7290,6 +7394,7 @@
           "ask_alt": "hình ảnh mã khách trên RSA",
           "ask_alt_when": "^(?![\\s\\S]*\\b(?:gop|xoa|gan|cap nha[tp])\\b)[\\s\\S]*\\bgo\\b",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7304,6 +7409,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7318,6 +7424,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7332,6 +7439,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7346,6 +7454,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7360,6 +7469,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7374,6 +7484,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7388,6 +7499,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7402,6 +7514,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7416,6 +7529,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7430,6 +7544,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7444,6 +7559,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7458,6 +7574,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7472,6 +7589,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7486,6 +7604,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7500,6 +7619,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7514,6 +7634,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7528,6 +7649,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7542,6 +7664,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7556,6 +7679,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7570,6 +7694,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7584,6 +7709,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7598,6 +7724,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7612,6 +7739,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7626,6 +7754,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
@@ -7640,6 +7769,7 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": "fallback"
@@ -7654,12 +7784,13 @@
           "ask_alt": "",
           "ask_alt_when": "",
           "image_row": "",
+          "model_find": "",
           "max_values": "",
           "ask_over": "",
           "tier": ""
         }
       ],
-      "version": "1.60.0"
+      "version": "1.61.0"
     },
     {
       "name": "ams_line_evidence",
@@ -9573,18 +9704,149 @@
           },
           {
             "depends_on": [
+              "s03r_required",
+              "s03r_required_values"
+            ],
+            "id": "s03f_required_find",
+            "inputs": {
+              "rows": [
+                {
+                  "rules": "${s03r_required.rows_derived.0.rules}",
+                  "present": "${s03r_required_values.rows_derived.0.present}",
+                  "ticket_raw": "${s03r_required.rows_derived.0.ticket_raw}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "readable_parts",
+                  "expr": "split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['ticket_raw']), '{color}', ' '), '{*}', ' '), '{_}', ' '), '{noformat}', ' '), '{quote}', ' '), '{{', ' '), '}}', ' '), '{color:')"
+                },
+                {
+                  "as": "readable",
+                  "expr": "join_text([regex_extract(p, '(?s)^(?:#[0-9A-Fa-f]{3,8}|[a-z]{3,12})\\\\}(.*)$', 1) or p for p in col['readable_parts']], ' ')"
+                },
+                {
+                  "as": "key",
+                  "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(text_replace(col['readable'], '*', '')), ' ', ''), '\\n', ''), '\\t', ''), '\\r', ''), '\\u00a0', '')"
+                },
+                {
+                  "as": "find_items",
+                  "expr": "[{'index': i, 'field': cell_text(map_value('field', r, '')), 'text': 'Thông tin cần tìm: ' + cell_text(map_value('label', r, '')) + '\\n\\nNội dung ticket:\\n' + col['readable']} for i, r in enumerate(col['rules'] or []) if r and (col['present'] or [])[i] == 0 and cell_text(map_value('model_find', r, '')) == '1' and cell_text(map_value('tier', r, '')) != 'optional'][:5] if col['readable'] != '' else []"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Ô bắt buộc luật tất định báo thiếu mà bảng cho hỏi mô hình (model_find = 1, #3342): chữ người trên ticket (tiêu đề + mô tả + bình luận của người, đã bỏ bình luận AgentOS và markup Jira) và từng ô cần tìm",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03f_required_find"
+            ],
+            "for_each": {
+              "as": "find_doc",
+              "max_items": 5,
+              "on_item_error": "continue",
+              "over": "${s03f_required_find.rows_derived.0.find_items}"
+            },
+            "guard": "find_doc and find_doc.text",
+            "id": "s03f_required_find_model",
+            "inputs": {
+              "document": "${find_doc.text}"
+            },
+            "skill_ref": {
+              "skill_id": "ams_required_value_find",
+              "version": "1.0.0"
+            },
+            "title": "Mô hình tự host tìm giá trị của từng ô còn thiếu trong chữ người (đã redact PII, ticket là dữ liệu): yes kèm câu trích nguyên văn hoặc unclear; lỗi / hết giờ ⇒ không có kết quả (vẫn thiếu, hỏi như trước)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03r_required",
+              "s03r_required_values",
+              "s03f_required_find",
+              "s03f_required_find_model"
+            ],
+            "id": "s03f_required_find_verdict",
+            "inputs": {
+              "rows": [
+                {
+                  "rules": "${s03r_required.rows_derived.0.rules}",
+                  "rule_present": "${s03r_required_values.rows_derived.0.present}",
+                  "rule_missing_text": "${s03r_required_values.rows_derived.0.missing_text || ''}",
+                  "order_mismatch": "${s03r_required_values.rows_derived.0.order_mismatch || 0}",
+                  "find_items": "${s03f_required_find.rows_derived.0.find_items?}",
+                  "key": "${s03f_required_find.rows_derived.0.key || ''}",
+                  "model_items": "${s03f_required_find_model.items?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "answers",
+                  "expr": "[map_value('data', map_value('extraction', it, None), None) for it in (col['model_items'] or [])]"
+                },
+                {
+                  "as": "quotes",
+                  "expr": "[regex_extract(cell_text(map_value('quote', a, '')), '(?s)^\\\\s*(.*?)\\\\s*$', 1) if cell_text(map_value('found', a, '')) == 'yes' else '' for a in col['answers']]"
+                },
+                {
+                  "as": "quote_keys",
+                  "expr": "[text_replace(text_replace(text_replace(text_replace(text_replace(fold_text(text_replace(q, '*', '')), ' ', ''), '\\n', ''), '\\t', ''), '\\r', ''), '\\u00a0', '') for q in col['quotes']]"
+                },
+                {
+                  "as": "accepted",
+                  "expr": "[it['index'] for j, it in enumerate(col['find_items'] or []) if j < len(col['quotes']) and len(col['quote_keys'][j]) >= 4 and col['quote_keys'][j] in cell_text(col['key']) for r in [col['rules'][it['index']]] if cell_text(map_value('pattern', r, '')) == '' or cell_text(map_value('source', r, '')) != 'text' or regex_match(fold_text(col['quotes'][j]), cell_text(map_value('pattern', r, '')))]"
+                },
+                {
+                  "as": "values",
+                  "expr": "dict([[it['field'], col['quotes'][j]] for j, it in enumerate(col['find_items'] or []) if it['index'] in col['accepted']])"
+                },
+                {
+                  "as": "present",
+                  "expr": "[1 if i in col['accepted'] else x for i, x in enumerate(col['rule_present'] or [])]"
+                },
+                {
+                  "as": "missing_text",
+                  "expr": "cell_text(col['rule_missing_text']) if len(col['accepted']) == 0 or num(col['order_mismatch']) == 1 else join_text([cell_text(map_value('label', r, '')) for i, r in enumerate(col['rules'] or []) if col['present'][i] == 0], ', ')"
+                },
+                {
+                  "as": "model_note",
+                  "expr": "join_text(['«' + cell_text(map_value('label', col['rules'][it['index']], '')) + '» do mô hình tự host tìm, câu trích: «' + col['quotes'][j][:200] + '»' for j, it in enumerate(col['find_items'] or []) if it['index'] in col['accepted']], '; ')"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Nhận giá trị mô hình chỉ khi câu trích có nguyên văn trong chữ người (bỏ dấu, bỏ khoảng trắng; dòng text có pattern thì pattern phải khớp) — giá trị = câu trích; mô hình chỉ chuyển thiếu ⇒ đủ, không làm mất ô đã đủ theo luật",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
               "s08g_jira_get_user_access",
               "s08h_jira_login_state",
               "s08i_confluence_find_user",
               "s08j_access_login_state",
               "s03r_required",
-              "s03r_required_values"
+              "s03r_required_values",
+              "s03f_required_find_verdict"
             ],
             "id": "s03_evaluator",
             "inputs": {
               "facts": [
                 {
-                  "missing_fields": "${s03r_required_values.rows_derived.0.missing_text}",
+                  "missing_fields": "${s03f_required_find_verdict.rows_derived.0.missing_text || s03r_required_values.rows_derived.0.missing_text}",
                   "route_workflow": "${s07b_route.rows_mapped.0.workflow_id || ''}",
                   "confirm_quote": "${s08c_confirm_facts.rows_derived.0.quote || ''}",
                   "confirmer": "${s08c_confirm_facts.rows_derived.0.confirmer || ''}",
@@ -9868,14 +10130,15 @@
               "s08c_confirm_facts",
               "s07a_project_key",
               "s01a_jira_get_issue",
-              "s03r_required_values"
+              "s03r_required_values",
+              "s03f_required_find_verdict"
             ],
             "id": "s03b_ask_reasons",
             "inputs": {
               "rows": [
                 {
                   "rules": "${s03r_required.rows_derived.0.rules?}",
-                  "present": "${s03r_required_values.rows_derived.0.present}",
+                  "present": "${s03f_required_find_verdict.rows_derived.0.present || s03r_required_values.rows_derived.0.present}",
                   "reasons": "${s03_evaluator.verdict.reasons?}",
                   "missing_hit": "${s03_evaluator.verdict.by_check.missing_fields || 0}",
                   "mention": "${s08c_confirm_facts.rows_derived.0.reporter_mention || ''}",
@@ -10565,7 +10828,8 @@
               "s03v_requester_version",
               "s01t_tracking",
               "s03r_required_values",
-              "s03o_order_pick"
+              "s03o_order_pick",
+              "s03f_required_find_verdict"
             ],
             "guard": "s03_evaluator.verdict.blocked == 0 and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and not s01t_tracking.rows_derived.0.skip and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_inc_11_1' and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_23_1' and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_23_3' and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_02_1_vac' and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_02_2_vac' and s07b_route.rows_mapped.0.workflow_id != 'wf_ams_sr_02_3_vac'",
             "id": "s07c_action",
@@ -10642,7 +10906,7 @@
                 "department": "${s02_detect.extraction.data.department?}",
                 "dose_id": "${s02_detect.extraction.data.dose_id?}",
                 "dose_info": "${s02_detect.extraction.data.dose_info?}",
-                "export_purpose": "${s02_detect.extraction.data.export_purpose?}",
+                "export_purpose": "${s02_detect.extraction.data.export_purpose || s03f_required_find_verdict.rows_derived.0.values.export_purpose?}",
                 "group": "${s02_detect.extraction.data.group?}",
                 "issue_key": "${ticket.key}",
                 "issue_type": "${s01a_jira_get_issue.issuetype}",
@@ -10651,7 +10915,7 @@
                 "new_region": "${s02_detect.extraction.data.new_region?}",
                 "order_code": "${s03o_order_pick.rows_derived.0.handoff_order_code?}",
                 "payment_method": "${s02_detect.extraction.data.payment_method?}",
-                "period": "${s02_detect.extraction.data.export_period?}",
+                "period": "${s02_detect.extraction.data.export_period || s03f_required_find_verdict.rows_derived.0.values.export_period?}",
                 "po_no": "${s02_detect.extraction.data.po_no?}",
                 "project_key": "${s07a_project_key.rows_derived.0.project_key}",
                 "promotion_code": "${s02_detect.extraction.data.promotion_code?}",
@@ -10956,7 +11220,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.163.1"
+      "version": "1.164.0"
     },
     {
       "data_classes": [

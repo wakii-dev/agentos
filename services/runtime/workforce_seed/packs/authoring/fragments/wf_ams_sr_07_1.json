@@ -15,11 +15,12 @@
     "#3205 (2026-12-15): 4.0.0 — chỉ nâng version (block ams_data_export: mail bố cục mới, họ tên - email - chức danh, in đậm từ mẫu, link URL đầy đủ; bảng ams_data_export_chains 1.5.0).",
     "#3259 (2026-12-16): 4.1.0 — block ams_data_export: ib_template đọc danh sách cột gõ tay ở bình luận của người yêu cầu.",
     "#3312/#3316/#3318 (spec ams-w7-pii-review-mail-title): 4.5.0 — template không lấy từ ảnh; phiếu AMS duyệt nhận định dữ liệu cá nhân; mail giữ thụt lề, tiêu đề do mô hình viết lại có kiểm tất định.",
-    "#3339 (2026-12-17): tiêu đề mail = «[Request - Data - <chuỗi>] Hỗ trợ xuất data » + subject_rest do mô hình viết cả phần sau (gồm thời gian), kiểm tất định: một dòng, ≤120, không tag/mã SR-INC, cụm hành động đầu bị cắt (không loại cả câu), mọi từ có trong tiêu đề/mục đích/thời gian ticket, mọi số thuộc thời gian detect (+ năm tạo ticket), đủ số của thời gian detect, không số nào lặp; không đạt ⇒ tiêu đề ticket đã bỏ cụm thời gian + « - » + thời gian detect (TADS-69150 lặp «tháng 11»). 4.8.0"
+    "#3339 (2026-12-17): tiêu đề mail = «[Request - Data - <chuỗi>] Hỗ trợ xuất data » + subject_rest do mô hình viết cả phần sau (gồm thời gian), kiểm tất định: một dòng, ≤120, không tag/mã SR-INC, cụm hành động đầu bị cắt (không loại cả câu), mọi từ có trong tiêu đề/mục đích/thời gian ticket, mọi số thuộc thời gian detect (+ năm tạo ticket), đủ số của thời gian detect, không số nào lặp; không đạt ⇒ tiêu đề ticket đã bỏ cụm thời gian + « - » + thời gian detect (TADS-69150 lặp «tháng 11»). 4.8.0",
+    "#3342-mail (2026-12-17): 4.9.0 — block ams_data_export: mail bỏ dòng «Người confirm» khi không cần confirm; bảng Template của mail có tối đa 50 dòng dữ liệu đầu của tệp template đầu (ref_table_header@1.1.0)."
   ],
   "workflow": {
     "id": "wf_ams_sr_07_1",
-    "version": "4.8.0",
+    "version": "4.9.0",
     "status": "published",
     "domain": "ams",
     "name": "Hỗ trợ xuất data của chuỗi VACCINE",

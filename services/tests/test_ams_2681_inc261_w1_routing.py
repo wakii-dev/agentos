@@ -69,7 +69,7 @@ def test_the_w1_rows_are_exactly_the_design_rows():
     assert {n: tables[n]["version"] for n in ("ams_use_case_routes", "ams_use_case_variants", "ams_use_case_fields",
                                                "ams_required_fields", "ams_use_case_keywords")} == {
         "ams_use_case_routes": "1.25.1", "ams_use_case_variants": "1.0.0", "ams_use_case_fields": "1.60.1",
-        "ams_required_fields": "1.60.0", "ams_use_case_keywords": "1.51.1"}  # #2977 resync: fields 1.53.0 (#2746/#2798/#2841); keywords = ci's 1.42.0, no INC-26.1 row / từ khoá của ci, không dòng INC-26.1
+        "ams_required_fields": "1.61.0", "ams_use_case_keywords": "1.51.1"}  # #2977 resync: fields 1.53.0 (#2746/#2798/#2841); keywords = ci's 1.42.0, no INC-26.1 row / từ khoá của ci, không dòng INC-26.1
     assert tables["ams_use_case_variants"]["rows"] == [VARIANT]
     assert [r for r in tables["ams_use_case_routes"]["rows"] if r["use_case"] == UC] == [ROUTE]
     assert [r for r in tables["ams_use_case_fields"]["rows"] if r["use_case"] == UC] == [FIELDS]
@@ -126,10 +126,10 @@ def test_without_the_variant_row_or_the_type_a_tads_incident_is_sr131():
 
 def test_w1_01_reads_the_issue_type_and_may_hand_over_to_inc_26_1():
     w101 = next(w for w in _w1()["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert w101["version"] == "1.163.1"  # TADS-68600 INC-06.1 OCR image-type
+    assert w101["version"] == "1.164.0"  # TADS-68600 INC-06.1 OCR image-type
     auth = json.loads((ROOT / "services/runtime/workforce_seed/packs/authoring/ams-w1-ticket-coordination.json")
                       .read_text("utf-8"))
-    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.163.1"
+    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.164.0"
     steps = {s["id"]: s for s in w101["definition"]["steps"]}
     s07a = steps["s07a_project_key"]
     assert s07a["skill_ref"] == {"skill_id": "ams_use_case_route", "version": "1.5.0"}  # #2724: 1.4.0 = 1.3.0 + column image
