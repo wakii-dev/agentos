@@ -23,7 +23,7 @@ TABLES: dict[str, set[str]] = {
         "title", "status", "lane", "story", "askback", "six_ro_overrides", "embedding",
         "embedding_hash", "duplicate_check", "duplicate_ack", "duplicate_of",
         "assignee_sub", "teacher_sub", "pic_sub", "teach_session_id", "workflow_id",
-        "revision", "submitted_at", "created_at", "updated_at"},
+        "revision", "submitted_at", "created_at", "updated_at", "submitter_domains"},
     "work_intake_events": {
         "event_id", "intake_id", "tenant_id", "actor_sub", "actor_kind", "kind",
         "from_status", "to_status", "body", "payload", "created_at"},
@@ -196,6 +196,19 @@ def test_workplace_chain_is_added_to_a_database_created_before(pg_conn):
     with pg_conn.cursor() as cur:
         cur.execute("SELECT workplace_chain FROM work_intake")
         assert cur.fetchone()["workplace_chain"] is None
+
+
+def test_submitter_domains_is_added_to_a_database_created_before_and_twice_is_fine(pg_conn):
+    """#3358 (D44): an existing ``work_intake`` gets the column, empty on old rows."""
+    with pg_conn.cursor() as cur:
+        cur.execute("ALTER TABLE work_intake DROP COLUMN submitter_domains")
+    work_intake.apply_postgres(pg_conn)
+    work_intake.apply_postgres(pg_conn)
+    assert "submitter_domains" in _columns(pg_conn, "work_intake")
+    _intake(pg_conn)
+    with pg_conn.cursor() as cur:
+        cur.execute("SELECT submitter_domains FROM work_intake")
+        assert cur.fetchone()["submitter_domains"] == []
 
 
 def test_a_non_positive_dimension_fails_loud():

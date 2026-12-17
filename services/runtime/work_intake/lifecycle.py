@@ -337,7 +337,7 @@ def patch(store, viewer: Viewer, intake_id: str, changes: Mapping[str, Any]) -> 
     text = _text("reply", changes.get("reply"), MAX_REPLY, required=False)
     text = _redact({"r": text})["r"] if text else None
     with store._conn() as c:
-        row = _load(store, intake_id, None, c=c, for_update=True)
+        row = _load(store, intake_id, viewer, c=c, for_update=True)
         if row["status"] in PRE_SUBMIT:
             raise WorkIntakeConflict("phiếu chưa gửi — team chưa thao tác được")
         sets: dict[str, Any] = {k: _ref(k, changes[k]) for k in REF_KEYS if k in changes}

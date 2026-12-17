@@ -158,14 +158,32 @@ def list_mine(store, tenant_id: str, submitter_sub: str, *, status: str | None =
     return _page(store, where, params, "updated_at", cursor, limit, with_tenant=False)
 
 
-def filters(*, status: str | None = None, lane: str | None = None,
+def team_scope(viewer) -> tuple[str, list]:
+    """THE team read scope (D44), ONE expression for ``store._load`` and :func:`filters`:
+    ``("", [])`` = no limit (internal read, or ``view_all``); otherwise the viewer's own
+    tickets (submitter / teacher / PIC, same tenant) OR a ticket of the viewer's tenant
+    whose ``submitter_domains`` meets the domains the viewer LEADS. An empty
+    ``submitter_domains`` (old row, no domain) never meets anything — only ``view_all``."""
+    if viewer is None or viewer.view_all:
+        return "", []
+    return ("(wi.tenant_id = %s AND (%s IN (wi.submitter_sub, wi.teacher_sub, wi.pic_sub)"
+            " OR wi.submitter_domains && %s::text[]))",
+            [viewer.tenant_id, viewer.sub, sorted(viewer.lead_domains)])
+
+
+def filters(*, viewer=None, status: str | None = None, lane: str | None = None,
             tenant_id: str | None = None, workplace_mode: str | None = None,
             workplace_chain: str | None = None,
             assignee: str | None = None, dup: str | None = None, q: str | None = None
             ) -> tuple[str, list]:
     """THE manage filter (queue + export): submitted tickets only (a draft never sent
-    has no code and is not the team's), then each given filter. ``(where, params)``."""
+    has no code and is not the team's), the viewer's :func:`team_scope`, then each given
+    filter. ``(where, params)``."""
     where, params = "wi.submitted_at IS NOT NULL", []
+    scope, scope_params = team_scope(viewer)
+    if scope:
+        where += f" AND {scope}"
+        params += scope_params
     for column, value, allowed in (("status", status, STATUSES), ("lane", lane, LANES),
                                    ("workplace_mode", workplace_mode, WORKPLACE_MODES)):
         if value is not None:
@@ -201,7 +219,7 @@ def filters(*, status: str | None = None, lane: str | None = None,
 
 def list_manage(store, *, cursor: str | None = None, limit: int = DEFAULT_LIMIT,
                 **filter_args: Any) -> tuple[list[dict], str | None, bool]:
-    """Every tenant's submitted tickets for the team, newest submit first."""
+    """The submitted tickets the viewer's :func:`team_scope` admits, newest submit first."""
     where, params = filters(**filter_args)
     return _page(store, where, params, "submitted_at", cursor, limit, with_tenant=True)
 
@@ -267,5 +285,5 @@ __all__ = [
     "DEFAULT_LIMIT", "DUP_FILTERS", "INTAKE_COLUMNS", "MAX_LIMIT", "as_json",
     "attachments_of", "count_rows", "decode_cursor", "encode_cursor", "export_rows",
     "filters", "iso", "list_manage", "list_mine", "require_enum", "serialize",
-    "serialize_attachment", "serialize_event", "serialize_summary",
+    "serialize_attachment", "serialize_event", "serialize_summary", "team_scope",
 ]

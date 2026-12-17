@@ -12,11 +12,10 @@ Gates, in order: the kill switch (router dependency — EVERY route answers
 auth) → the permission (``work_intake.submit`` for people; ``work_intake.manage`` /
 ``work_intake.view_all`` for the team) — a ``kind=service`` principal is refused on EVERY
 route (403), and ``store.Viewer`` drops manage / view_all for it too → the ONE read rule
-``work_intake.store._load`` (anyone outside it: ``404 WORK_INTAKE_NOT_FOUND``). Rules live
-in ``services/runtime/work_intake``; these handlers resolve the caller and map the typed
-errors to ``{"detail": {"error": <CODE>, "detail": <text>, …extra}}`` (the error's
-``detail`` mapping — missing items, the duplicate check, the export total — is merged in).
-Registered by ``_v2_bootstrap`` after the manage router (``/manage``, ``/export`` first).
+``work_intake.store._load`` (anyone outside it: ``404 WORK_INTAKE_NOT_FOUND``; a ``manage``
+lead reads its own domains' tickets only, D44). Handlers resolve the caller and map the typed
+errors to ``{"detail": {"error": <CODE>, "detail": <text>, …extra}}``. Registered by
+``_v2_bootstrap`` after the manage router (``/manage``, ``/export`` first).
 """
 from __future__ import annotations
 
@@ -44,6 +43,7 @@ from .auth import Principal, current_principal, tenant_of
 from .config_flags_extra import work_intake_enabled
 from .config_run_limits import work_intake_teach_bridge_enabled
 from .errors import permission_denied
+from .work_intake_scope import domains_of as _dom
 
 logger = logging.getLogger("agentos.api.routes_work_intake")
 
@@ -95,11 +95,11 @@ def _allowed(p: Principal, permission: str) -> bool:
 
 
 def viewer_of(p: Principal) -> wi_store.Viewer:
-    """The caller as the store's ``Viewer`` (manage / view_all from the RBAC matrix)."""
-    return wi_store.Viewer(sub=p.username, tenant_id=p.tenant_id,
-                           manage=_allowed(p, "work_intake.manage"),
-                           view_all=_allowed(p, "work_intake.view_all"),
-                           service=p.is_service)
+    """The caller as the store's ``Viewer`` (RBAC matrix + the domains it leads, D44)."""
+    manage = _allowed(p, "work_intake.manage")
+    return wi_store.Viewer(sub=p.username, tenant_id=p.tenant_id, manage=manage,
+                           view_all=_allowed(p, "work_intake.view_all"), service=p.is_service,
+                           lead_domains=_dom(p, skill_type="lead") if manage else frozenset())
 
 
 def _human(p: Principal, permission: str) -> None:
@@ -229,7 +229,7 @@ def create_work_intake(body: WorkIntakeCreateBody,
     """Start a draft (no code yet) → ``WorkIntake``. No tenant ⇒ ``403 NO_TENANT``."""
     tenant_of(p)
     with _errors():
-        return wi_store.create(_get_store(), viewer, **body.model_dump())
+        return wi_store.create(_get_store(), viewer, submitter_domains=_dom(p), **body.model_dump())
 
 
 @router.get("/mine")
