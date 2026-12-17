@@ -60,7 +60,7 @@
         "derivations": [
           {
             "as": "files",
-            "expr": "join_text([text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(n), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')'), '!', '')[:80] for n in (col['names'] or [])[:10]], ', ') + ((' …' ) if len(col['names'] or []) > 10 else '')"
+            "expr": "join_text([text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(n), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')'), '!', '')[:80] for n in (col['names'] or [])[:10]], ', ') + ((' …' ) if (col['count'] or 0) > min(len(col['names'] or []), 10) else '')"
           },
           {
             "as": "review",
