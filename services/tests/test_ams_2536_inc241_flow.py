@@ -51,7 +51,7 @@ def test_inc241_is_republished_and_binds_both_required_rows():
     # 1.1.0: + intake block ams_ticket_fields (Monitor card on a MANUAL run) / + khối tiếp nhận (phiếu gắn Monitor lượt tay)
     # 1.2.0: times keep the system offset, isCOD Y/N, assignment_not_found (TADS-68666) / giờ giữ offset, isCOD Y/N, luật không thấy phiếu
     # 1.3.0: paid order with 0 ticket ⇒ not an error + template 11; RSA 403 ⇒ «không có trên hệ thống bán hàng ecom»
-    assert inc._wf()["version"] == "1.3.0"
+    assert inc._wf()["version"] == "1.3.1"
     table = next(t for t in _w1()["tables"] if t["name"] == "ams_required_fields")
     step = next(s for s in inc.compiled()[f"{inc.WF}.{TENANT}"].definition["steps"] if s["id"] == "s00r_required")
     required = step["inputs"]["rows"][0]["required"]

@@ -953,7 +953,7 @@
       "status": "published"
     },
     "wf_ams_inc_12_1": {
-      "version": "2.8.2",
+      "version": "2.8.3",
       "status": "published",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_12_1.jsonl",
       "approver_role": "ams.approver",
@@ -2894,7 +2894,7 @@
       ]
     },
     "wf_ams_inc_12_2": {
-      "version": "1.8.0",
+      "version": "1.8.1",
       "status": "published",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_12_2.jsonl",
       "approver_role": "ams.approver",

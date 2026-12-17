@@ -56,7 +56,7 @@ with workflow.unsafe.imports_passed_through():
     from .specs.guard import eval_guard_tristate as _guard_tristate  # R-10 re-check
     from .approval_amendments import (  # R-10: approver amendments (pure, stdlib + guard)
         AMEND_PATCH, AMENDMENTS_KEY, EDITABLE_KEY, PROBLEM_KEY, RECHECK_KEY, RECHECK_PATCH,
-        dependent_steps, own_guard, recheck_problem)
+        dependent_steps, mark_amended, own_guard, recheck_problem)
     from .approval_repeat import fold_repeats  # #2610: pure (stdlib only), empty unless a card repeats
     # #2128: ``run_vars`` resolves a relative-date default in a zone (zoneinfo + dateutil, via
     # ``relative_date`` / ``run_param_check``): pure — no I/O, no clock, ``workflow.now()`` is
@@ -1230,6 +1230,7 @@ class RunWorkflow(FrontierSchedulerMixin):
             vars_.update(applied)
             kw["inputs"].update(applied)
             changed |= set(amended)
+            mark_amended(vars_, changed)
             for dep in dependent_steps(steps, step["id"], applied):
                 vars_.pop(dep["id"], None)
                 outputs.pop(dep["id"], None)

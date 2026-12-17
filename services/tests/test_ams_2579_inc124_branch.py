@@ -391,7 +391,7 @@ def test_the_online_runs_hand_off_once_and_carry_pim_as_source(tmp_path, monkeyp
 
 def test_the_pack_keeps_one_tool_and_drops_the_12_4_placeholder():
     pack, wf = _pack(), _wf()
-    assert wf["version"] == "1.8.0"  # 1.8.0 #3059; 1.7.3 #2950 (pending label cut / junk code, read from the OCR text); 1.7.1 #2945 (txn_code with a glued time); 1.7.0 #2932 (reply to requester after ICT5); 1.6.0 #2929 (one pending image); 1.5.0 #2903; 1.4.1 #2783: rerouted run ends reviewed — no W1-02 fallback card
+    assert wf["version"] == "1.8.1"  # 1.8.1 #3246; 1.8.0 #3059; 1.7.3 #2950 (pending label cut / junk code, read from the OCR text); 1.7.1 #2945 (txn_code with a glued time); 1.7.0 #2932 (reply to requester after ICT5); 1.6.0 #2929 (one pending image); 1.5.0 #2903; 1.4.1 #2783: rerouted run ends reviewed — no W1-02 fallback card
     text = json.dumps(wf, ensure_ascii=False)
     for gone in ("chưa xử lý tự động", "ICT2.1", "ict2_1", "has_online"):
         assert gone not in text, gone

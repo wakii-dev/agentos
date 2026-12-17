@@ -76,7 +76,7 @@ def test_read_only_on_aegis_as_the_monitor():
     # 2.2.0: ghi chú cho team dự án = kết quả + lý do (#2496)
     # 2.4.0 (#2171, tester TADS-68689): the ticket's transfer pictures are read (jira-files, owner credential)
     # 2.4.0: đọc ảnh giao dịch trên ticket (jira-files, thông tin xác thực của chủ quy trình)
-    assert wf["version"] == "2.4.3" and wf["status"] == "published"  # 2.3.2: skip_narrative (#3042); 2.3.1: reassign only with a card (#3028 review); 2.3.0: ams_ticket_fields block, Monitor card on a MANUAL run (#3028); 2.1.0: one W1-02 hand-off + W1 data gate (#2171 Pha 3); 2.0.5: + voucher_code (handoff_only, #2414); 2.0.3: #2259 (single_card)
+    assert wf["version"] == "2.4.4" and wf["status"] == "published"  # 2.4.4: monitor_seen (#3246); 2.3.2: skip_narrative (#3042); 2.3.1: reassign only with a card (#3028 review); 2.3.0: ams_ticket_fields block, Monitor card on a MANUAL run (#3028); 2.1.0: one W1-02 hand-off + W1 data gate (#2171 Pha 3); 2.0.5: + voucher_code (handoff_only, #2414); 2.0.3: #2259 (single_card)
     assert wf["definition"]["mcp_server_strategies"] == {
         "jira-files": "skill_owner_secret", "lc-payment-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso"}
     steps = wf["definition"]["steps"]
