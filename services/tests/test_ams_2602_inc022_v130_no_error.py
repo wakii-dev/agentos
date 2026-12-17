@@ -317,7 +317,7 @@ def _resolve_s03f(s03d_out: dict, *, monitor_name: str | None = "70480", run_id:
 # ── 0. Pack version & authoring sync contract ─────────────────────────────────
 
 def test_pack_versions_and_authoring_sync():
-    assert W4_WF["version"] == "1.8.0"  # #3350 link/SKU/UPC từ bình luận người (1.8.0); #3254 (1.7.2 label, 1.7.3 punctuation); 1.7.1 #3251; 1.7.0 #3243 switch ON; 1.6.0 #3227 display switch; 1.5.4 #3190; 1.5.2 #3037; #3024
+    assert W4_WF["version"] == "1.8.1"  # #3350 link/SKU/UPC từ bình luận người (1.8.0); #3254 (1.7.2 label, 1.7.3 punctuation); 1.7.1 #3251; 1.7.0 #3243 switch ON; 1.6.0 #3227 display switch; 1.5.4 #3190; 1.5.2 #3037; #3024
     assert CONCL_TABLE["version"] == "1.7.0"  # #3227: INC-02.2/web_display_mismatch row; 1.6.0 #3204: INC-02.1/web_display_mismatch row; 1.5.1 #2176: INC-09.1 rows added; #2999: INC-02.1 rows
     spec_match_rows = [r for r in CONCL if r["use_case"] == "INC-02.2" and r["conclusion"] == "spec_match"]
     assert spec_match_rows == [{
@@ -326,7 +326,7 @@ def test_pack_versions_and_authoring_sync():
     }]
     auth_wf = W4_AUTH["workflows"][WF_ID]
     auth_tbl = next(t for t in W4_AUTH["pack"]["tables"] if t["name"] == "ams_w4_conclusions")
-    assert auth_wf["version"] == "1.8.0" and auth_tbl["version"] == "1.7.0"
+    assert auth_wf["version"] == "1.8.1" and auth_tbl["version"] == "1.7.0"
     assert auth_tbl.get("extends") is True
     assert [r for r in auth_tbl["rows"] if r["use_case"] == "INC-02.2"] == [
         r for r in CONCL if r["use_case"] == "INC-02.2"]

@@ -17,7 +17,7 @@ PACKS = Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs"
 W4 = "ams-w4-channel-integration-check.json"
 GATE = {"wf_ams_inc_18_1": "s00b_ticket_facts", "wf_ams_inc_02_1": "s00c_inputs_extract",
         "wf_ams_inc_02_2": "s00c_inputs"}
-VERSION = {"wf_ams_inc_18_1": "1.6.0", "wf_ams_inc_02_1": "1.9.0", "wf_ams_inc_02_2": "1.8.0"}
+VERSION = {"wf_ams_inc_18_1": "1.6.1", "wf_ams_inc_02_1": "1.9.1", "wf_ams_inc_02_2": "1.8.1"}
 CODE = "1191000000000000000001"
 CODE2 = "1191000000000000000002"
 LINK = "https://fptshop.com.vn/dien-thoai/iphone-15"
@@ -33,6 +33,10 @@ def _pack() -> dict:
 
 def _wf(wid: str, pack: dict | None = None) -> dict:
     return next(w for w in (pack or _pack())["workflows"] if w["id"] == wid)
+
+
+def _step(wid: str, sid: str) -> dict:
+    return next(s for s in _wf(wid)["definition"]["steps"] if s["id"] == sid)
 
 
 def _gate(wid: str, wf: dict | None = None) -> dict:
@@ -79,14 +83,29 @@ def test_18_c_input_then_description_win_and_conflicts_still_ask():
     col = _d18(description=f"Đơn {CODE}", comments=[_c(f"đúng rồi {CODE}")])
     assert col["codes"] == [CODE] and col["ready"] == 1          # cùng mã ở hai nơi ⇒ một mã
     col = _d18(description=f"Đơn {CODE}", comments=[_c(f"đính chính {CODE2}")])
-    assert col["count"] == 2 and col["ready"] == 0               # hai mã khác nhau ⇒ hỏi lại, không đoán
-    assert col["ticket_codes"] == [CODE, CODE2]                  # mô tả đứng trước bình luận
+    assert col["codes"] == [CODE] and col["ready"] == 1          # mô tả có mã ⇒ bình luận không gộp vào
+    col = _d18(description=f"Đơn {CODE} và {CODE2}")
+    assert col["count"] == 2 and col["ready"] == 0               # hai mã khác nhau trong cùng nguồn ⇒ hỏi lại
+    col = _d18(comments=[_c(f"mã {CODE}"), _c(f"đính chính {CODE2}")])
+    assert col["count"] == 2 and col["ready"] == 0               # hai mã khác nhau trong bình luận ⇒ hỏi lại
+
+
+def test_18_c2_a_drive_id_in_a_comment_does_not_make_a_second_code():
+    """Mô tả 1 mã + bình luận có id Drive dài (20–32 ký tự) ⇒ vẫn 1 mã, mã của mô tả (chuẩn #3334)."""
+    long_id = "1AbCdEfGhIjKlMnOpQrStUvWxYz012345"[:28]
+    col = _d18(description=f"Đơn {CODE}", comments=[_c(f"file https://drive.google.com/file/d/{long_id}/view")])
+    assert col["ready"] == 1 and col["count"] == 1 and col["codes"] == [CODE]
+
+
+def test_18_c3_the_reask_text_says_the_code_can_be_answered_by_comment():
+    reply = next(d for d in _step("wf_ams_inc_18_1", "s03e_ticket_text")["params"]["derivations"] if d["as"] == "reply_action")
+    assert "bình luận" in reply["expr"] and "'need_code'" in reply["expr"]
 
 
 def test_18_d_a_late_comment_survives_many_long_old_ones_and_a_long_description_does_not_blank_it():
     longs = [_c(f"dòng {n} " + "z " * 3000) for n in range(4)]
     col = _d18(comments=longs + [_c(f"Mã đơn đúng: {CODE}")])
-    assert col["comment_too_long"] == 1 and col["codes"] == [CODE]
+    assert col["codes"] == [CODE]
     bot = _c(f"AMS {CODE2} " + "b " * 5000)
     assert _d18(comments=[_c(f"mã {CODE}"), bot], excluded="1")["codes"] == [CODE]
     col = _d18(description="x " * 6000 + CODE2, comments=[_c(f"mã {CODE}")])
@@ -154,7 +173,7 @@ def test_21_f_long_texts_do_not_blank_each_other():
     assert col["text_too_long"] and col["sku"] == "12345678"
     longs = [_c(f"dòng {n} " + "z " * 3000) for n in range(4)]
     col = _d21(comments=longs + [_c("SKU 12345678")])
-    assert col["comment_too_long"] == 1 and col["sku"] == "12345678"
+    assert col["sku"] == "12345678"
     assert _d21(comments=[_c("SKU 12345678")], ticket_read=0)["sku"] == ""
 
 
@@ -208,7 +227,7 @@ def test_22_e_long_texts_do_not_blank_each_other():
     assert col["text_too_long"] and col["sku"] == "12345678"
     longs = [_c(f"dòng {n} " + "z " * 3000) for n in range(4)]
     col = _d22(comments=longs + [_c("SKU: 12345678")])
-    assert col["comment_too_long"] == 1 and col["sku"] == "12345678"
+    assert col["sku"] == "12345678"
 
 
 # ---------------------------------------------------------------- structure
@@ -256,3 +275,17 @@ def test_no_derivation_name_is_defined_twice():
         inputs = set(step["inputs"]["rows"][0])
         dups = {n for n in names if names.count(n) > 1}
         assert dups <= inputs, (wid, dups - inputs)
+
+
+def test_21_g_the_newest_comment_wins_when_several_carry_a_reference():
+    col = _d21(comments=[_c("SKU 00811111"), _c("Em đính chính: SKU 00822222")])
+    assert col["sku"] == "00822222"
+    col = _d21(comments=[_c("SKU 00811111"), _c("cảm ơn nhé")])
+    assert col["sku"] == "00811111"                               # bình luận mới không có tham chiếu ⇒ lấy cái cũ hơn
+
+
+def test_22_f_the_newest_comment_wins_when_several_carry_a_reference():
+    col = _d22(comments=[_c("SKU 00811111"), _c("Em đính chính: SKU 00822222")])
+    assert col["sku"] == "00822222"
+    col = _d22(comments=[_c("UPC ABC123456"), _c("UPC XYZ987654")])
+    assert col["upc"] == "XYZ987654"
