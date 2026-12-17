@@ -222,6 +222,11 @@ def test_the_authoring_overlay_still_builds_what_the_pack_ships():
         steps = copy.deepcopy(next(w for w in draft_pack["workflows"] if w["id"] == wf)
                               ["definition"]["steps"])
         _apply_steps(steps, authored["steps"], wf)
+        if authored.get("include_blocks"):  # #3334: the shared bot-comment block (ams_agent_comments)
+            import _pack_from_template_blocks as BLOCKS
+
+            host = {"definition": {"steps": steps, "inputs": by_id[wf]["definition"]["inputs"]}}
+            BLOCKS.insert_blocks({"tables": [], "mcp_servers": []}, host, authored["include_blocks"], wf)
         assert steps == by_id[wf]["definition"]["steps"], wf
         assert authored["version"] == by_id[wf]["version"], wf
     tables = {t["name"]: t for t in built["tables"]}
