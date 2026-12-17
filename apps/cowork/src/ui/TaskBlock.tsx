@@ -83,7 +83,10 @@ export function TaskBlock({ block, chat, onReview, onOpenRun }: {
   // stored (status "succeeded", no result card) ⇒ read the result the same way.
   const resultMissing = stage === "done" && !block.result && !block.recovery &&
     ["succeeded", "degraded", "partially_failed"].includes(block.status?.phase ?? "");
-  const watch = block.runId !== null && (stage !== "done" || resultMissing) && !block.streaming && isDesktopHost();
+  // A run that failed while followed: still followed until it said where and why (#3345).
+  const late = block.runId === null ? undefined : chat.late[block.runId];
+  const failureMissing = late?.phase === "failed" && late.failure === null;
+  const watch = block.runId !== null && (stage !== "done" || resultMissing || failureMissing) && !block.streaming && isDesktopHost();
 
   return (
     <Card className="p-4">

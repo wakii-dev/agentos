@@ -5710,10 +5710,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * What a live run is doing now, in one line for a person.
+         * What a live run is doing now, or why it failed, in one line for a person.
          * @description The step by its name (never its id), the machine it runs on, and what it waits for
-         *     there and since when. `text` is empty when there is nothing to say, and once the
-         *     run is no longer `running`. Same access as `GET /runs/{run_id}`.
+         *     there and since when. For a `failed` run: the step it stopped at and why, each half
+         *     only when it is known. `text` is empty when there is nothing to say, and in every
+         *     other status. Same access as `GET /runs/{run_id}`.
          */
         get: operations["get_run_activity"];
         put?: never;

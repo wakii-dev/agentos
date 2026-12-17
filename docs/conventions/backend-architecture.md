@@ -809,7 +809,7 @@ data: <p>Approved!</p>      ← ❌ — clients expect JSON object
 |----------|------|----------------|--------|
 | `GET /api/approvals/stream` | `Depends(current_principal)` | `finance.approver`, `finance.tax_lead`, `platform.admin` | `approval.created`, `approval.approved`, `approval.rejected` + heartbeat |
 | `GET /api/runs/stream` | `Depends(current_principal)` | `finance.tax_lead`, `finance.operator`, `finance.approver`, `finance.auditor`, `platform.admin` | `run.created` + `run.<status>` transitions + heartbeat |
-| `GET /api/runs/{run_id}/events` | `Depends(current_principal)` | same as `/api/runs/stream` | run-scoped: `run.*`, `step.*`, `approval.*`, `artifact.*`, audit events + heartbeat |
+| `GET /api/runs/{run_id}/events` | `Depends(current_principal)` | whoever may read the run (`GET /runs/{run_id}`), no role on top | run-scoped: `run.*`, `step.*`, `approval.*`, `artifact.*`, audit events + heartbeat |
 
 ### 9.4 Heartbeat & reconnect
 

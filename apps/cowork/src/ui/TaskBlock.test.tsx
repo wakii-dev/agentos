@@ -239,6 +239,30 @@ describe("a run that outlives the chat turn (R-3)", () => {
     expect(screen.queryByText(/Đang chờ chọn thư mục/)).toBeNull();
   });
 
+  it("a run that fails after the turn says where and why in the chat (#3345)", async () => {
+    host.desktop = true;
+    host.runsSubscribe.mockResolvedValue({ stream_id: "late3" });
+    const old = { ...status("running"), status_text: "Đang làm: Đọc hồ sơ." };
+    const hook = await planThenRun([old]);
+    const Harness = () => {
+      const feed = groupTasks(hook.result.current.turns, hook.result.current.runs,
+        hook.result.current.runOrigin, hook.result.current.late);
+      return <>{[...feed.blocks.values()].map((b) => (
+        <TaskBlock key={b.key} block={b} chat={hook.result.current} onReview={vi.fn()} />
+      ))}</>;
+    };
+    const view = render(<Harness />);
+    await waitFor(() => expect(host.runsSubscribe).toHaveBeenCalled());
+    host.runActivityGet.mockResolvedValueOnce({ status: "failed", text: "Dừng ở bước «Đọc hồ sơ». Lý do: Không có quyền." });
+    const sse = `id: 1\nevent: run.failed\ndata: ${JSON.stringify({ event: "run.failed", data: {}, ts: "x" })}\n\n`;
+    act(() => bus.chunk.forEach((h) => h({ stream_id: "late3", text: sse })));
+    view.rerender(<Harness />); // over, its reason not here yet: still followed
+    await waitFor(() => expect(hook.result.current.late[RUN]?.failure).toBeTruthy());
+    view.rerender(<Harness />);
+    expect(screen.getByTestId("card-run_status").textContent)
+      .toBe("Việc chạy không thành công. Dừng ở bước «Đọc hồ sơ». Lý do: Không có quyền.");
+  });
+
   it.each(["run.succeeded", "run.partially_failed"])("follows the run itself and flips the block to done with its summary (%s)", async (ended) => {
     host.desktop = true;
     host.runsSubscribe.mockResolvedValue({ stream_id: "late1" });

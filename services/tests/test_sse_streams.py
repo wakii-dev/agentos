@@ -280,7 +280,8 @@ class TestAuthGates:
     def test_run_events_403_with_unknown_role(
         self, client_no_raise: TestClient, monkeypatch
     ):
-        # Forge a JWT with no roles the SSE endpoints accept.
+        # Forge a JWT with no known role: the run is somebody else's (#3345).
+        _seed_legacy_run("run_x")
         from services.api.auth import _decode_dev
         import jwt
         import time as _time

@@ -227,7 +227,7 @@ The codebase mixes REST-pure verbs with action sub-resources. Reality:
 |----------|------|----------------|----------------|
 | `GET /api/approvals/stream` | `Depends(current_principal)` (Bearer header) | `finance.approver`, `finance.tax_lead`, `platform.admin` | `approval.created`, `approval.approved`, `approval.rejected` + heartbeat |
 | `GET /api/runs/stream` | `Depends(current_principal)` (Bearer header) | `finance.tax_lead`, `finance.operator`, `finance.approver`, `finance.auditor`, `platform.admin` | `run.created`, `run.<status>` transitions + heartbeat |
-| `GET /api/runs/{run_id}/events` | `Depends(current_principal)` (Bearer header) | same as `/api/runs/stream` | run-scoped: `run.*`, `step.*`, `approval.*`, `artifact.*`, audit events + heartbeat |
+| `GET /api/runs/{run_id}/events` | `Depends(current_principal)` (Bearer header) | whoever may read the run (`GET /runs/{run_id}`), no role on top | run-scoped: `run.*`, `step.*`, `approval.*`, `artifact.*`, audit events + heartbeat |
 
 ### Wire format — real response
 

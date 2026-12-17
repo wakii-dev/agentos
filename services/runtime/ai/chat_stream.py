@@ -202,6 +202,20 @@ def _step_text_reader(run_id: str) -> Callable[[str | None], str]:
     return read
 
 
+def _failure_text(run: Mapping[str, Any], run_id: str) -> str:
+    """The failed card's line: the phase sentence, then where and why it stopped (#3345).
+    A failed read keeps the plain phase text."""
+    try:
+        from ..store import Store
+        from .run_failure import read_failure_sentence
+
+        sentence = read_failure_sentence(Store(), {**run, "run_id": run_id})
+    except Exception:  # noqa: BLE001 — words on a card never end the stream
+        logger.warning("chat relay: failure of %s not read", run_id, exc_info=True)
+        return ""
+    return f"{cards._PHASE_TEXT['failed']} {sentence}" if sentence else ""
+
+
 def _kind_and_person(answer: Any) -> tuple[str | None, str | None]:
     """A ``read_wait_kind`` answer as ``(kind, person)`` — a bare kind (older readers) has no person."""
     if isinstance(answer, tuple):
@@ -220,6 +234,7 @@ async def relay_run_status(
     read_wait_kind: Callable[[], Any] | None = None,
     read_recheck: Callable[[Mapping[str, Any]], bool] | None = None,
     read_step_text: Callable[[str | None], str] | None = None,
+    read_failure: Callable[[Mapping[str, Any], str], str] | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     """Yield ``run_status`` (and a final ``approval``) card for a started run.
 
@@ -268,6 +283,8 @@ async def relay_run_status(
         doing = ""
         if phase == "running" and read_steps is not None:
             doing = await asyncio.to_thread(read_step_text or _step_text_reader(run_id), current)
+        elif phase == "failed":
+            doing = await asyncio.to_thread(read_failure or _failure_text, run, run_id)
         signature = (phase, done, current, wait_kind, wait_for, recheck, doing)
         if signature != last:
             last = signature

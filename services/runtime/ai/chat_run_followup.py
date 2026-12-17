@@ -375,6 +375,8 @@ def compose(
     from . import chat_cards as cards
     from .chat_card_schema import TERMINAL_RUN_PHASES
     from .chat_stream import _step_progress
+    from .run_failure import failure_sentence
+    from ..devices.step_words import step_names
 
     run_id = str(run.get("run_id") or "")
     phase = str(run.get("status") or "pending")
@@ -382,8 +384,9 @@ def compose(
     borrowed = bool(chain and chain.borrowed)  # another person's run (#2372): no derived text
     notice = None if terminal or borrowed else skip_notice(definition, run, steps)
     offer_recheck = False if borrowed else recheck_offered(definition, run, steps)
-    failure = chain.failure_reason if chain else None
-    because = f" Lý do: {failure}" if failure else ""
+    failure = "" if borrowed else failure_sentence(  # where and why it stopped (#3345)
+        run, steps, step_names(definition), reason=chain.failure_reason if chain else None)
+    because = f" {failure}" if failure else ""
     lines = [f"«{name}»: {_headline(phase, run, notice, offer_recheck)}{because}"]
     if chain and chain.from_name:
         lines.append(f"Việc này được chuyển tiếp từ «{chain.from_name}».")
