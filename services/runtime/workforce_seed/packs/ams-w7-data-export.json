@@ -19,7 +19,8 @@
     "#3047 (2026-12-10, spec ams-sr-data-export R-26/R-27): 1.7.0 — ams_data_export_asks 1.2.0 (câu confirm_bod / confirm_tbp theo chủ dự án); wf_ams_sr_data_export_mail_result 1.2.0, SR-06.1 2.6.0, SR-07.1 / SR-08.1 2.4.0 — comment đồng ý (team_comment cho W1-02, skip_narrative) và từ chối (reply_body cho W1-04) theo người trả lời + tiêu đề mail (reply_sender, subject từ wf_mail_track_replies); thiếu dữ liệu ⇒ «Cần xử lý» mail_reply_incomplete. Ghép trên #3045 (SR-20.1 dùng chung flow): dòng chuỗi có agree_team_comment (SR-20.1) ⇒ comment đồng ý lấy dòng đó; use case có câu ams_reject_replies ⇒ câu từ chối lấy câu đó; chỉ khi không có hai thứ này mới dùng câu theo người trả lời và mới đòi người trả lời / tiêu đề / lý do (mail_reply_incomplete) — theo dữ liệu bảng, không if theo use case.",
     "#3082/#3083 (2026-12-11, spec ams-w1-stable-rule-detect): ib_rule_extract → ams_use_case_detect@1.2.0 (memo): wf_ams_sr_06_1 2.7.0, wf_ams_sr_07_1 2.5.0, wf_ams_sr_08_1 2.5.0.",
     "#3133 (2026-12-14, spec ams-sr-data-export R-31 / R-32, AD-50 / AD-51): 1.8.0 — ams_data_export_chains 1.4.0: mẫu mail SR-06.1 / 07.1 / 08.1 «Người confirm: {confirm_block}» một dòng; block ams_data_export: confirm_block = «mã - tên - chức danh|BOD» (comment) / «Ảnh xác nhận đính kèm» (ảnh, không tên tệp) / confirm_line (không «+ »); bỏ description_line («Template lấy từ mô tả ticket: …») khỏi thân mail và approval_summary (bảng template đã liệt kê cột). wf_ams_sr_06_1 2.8.0, wf_ams_sr_07_1 / wf_ams_sr_08_1 2.6.0. Bảng chains lên version mới ⇒ To/CC nhập trên Portal về rỗng, chủ dự án chấp nhận nhập lại sau deploy (B 2026-12-14). Dòng SR-20.1 không đổi.",
-    "#3149 (2026-12-14, spec ams-sr-data-export R-33…R-37, AD-52…AD-56): 1.9.0 — ams_data_export_words 1.3.0 (đồng ý: ok / okk / oke / okee / oki / okie / okay / okela, được / đc; phủ định trước chúng vẫn là từ chối); wf_ams_sr_data_export_mail_result 1.3.0: r03_reply_rows.body_own cắt phần trích mail gốc trước khi chấm (một biểu thức, r04 reason đọc body_own), r03c_reply_model (reply_approval_classify@1.0.0, mô hình tự host, đã redact) chỉ chạy khi regex chưa quyết; r04_decide nhận đồng ý của mô hình chỉ khi câu trích có nguyên văn trong thư và không khớp từ phủ định / từ chối của bảng, ghi verdict_source / verdict_evidence; nguồn mô hình hiện trên phiếu W1-02 (proof_note) và trong «Cần xử lý». wf_ams_sr_06_1 2.10.0 (vượt bản Portal 2.9.0 trên dev), wf_ams_sr_07_1 / 08_1 2.7.0 (bảng đổi)."
+    "#3149 (2026-12-14, spec ams-sr-data-export R-33…R-37, AD-52…AD-56): 1.9.0 — ams_data_export_words 1.3.0 (đồng ý: ok / okk / oke / okee / oki / okie / okay / okela, được / đc; phủ định trước chúng vẫn là từ chối); wf_ams_sr_data_export_mail_result 1.3.0: r03_reply_rows.body_own cắt phần trích mail gốc trước khi chấm (một biểu thức, r04 reason đọc body_own), r03c_reply_model (reply_approval_classify@1.0.0, mô hình tự host, đã redact) chỉ chạy khi regex chưa quyết; r04_decide nhận đồng ý của mô hình chỉ khi câu trích có nguyên văn trong thư và không khớp từ phủ định / từ chối của bảng, ghi verdict_source / verdict_evidence; nguồn mô hình hiện trên phiếu W1-02 (proof_note) và trong «Cần xử lý». wf_ams_sr_06_1 2.10.0 (vượt bản Portal 2.9.0 trên dev), wf_ams_sr_07_1 / 08_1 2.7.0 (bảng đổi).",
+    "#3339 (2026-12-17): tiêu đề mail = «[Request - Data - <chuỗi>] Hỗ trợ xuất data » + subject_rest do mô hình viết cả phần sau (gồm thời gian), kiểm tất định: một dòng, ≤120, không tag/mã SR-INC, cụm hành động đầu bị cắt (không loại cả câu), mọi từ có trong tiêu đề/mục đích/thời gian ticket, mọi số thuộc thời gian detect (+ năm tạo ticket), đủ số của thời gian detect, không số nào lặp; không đạt ⇒ tiêu đề ticket đã bỏ cụm thời gian + « - » + thời gian detect (TADS-69150 lặp «tháng 11»). SR-06.1 5.7.0, SR-07.1 / 08.1 4.8.0 (vượt 5.6.0 / 4.7.0 trên dev), mail_result 3.4.0 (vượt 3.3.0), ams_data_export_chains 1.7.0 (mẫu tiêu đề 3 dòng W7 bỏ « - {period_text}»)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -193,7 +194,7 @@
           "mail_body_template": "Dear anh/chị,\n\n- Nhờ anh xem xét và confirm giúp em yêu cầu xuất data ICT sau:\n    + **Người yêu cầu:** {requester}\n    + **Người confirm:** {confirm_block}\n\n- **Mục đích:** {export_purpose}\n\n- **Rule lấy:**\n    + Thời gian: {export_period}\n    + {export_rule}\n\n- **Template:**\n{template_table}\n\nAMS phụ trách: {ams_owner}\n\nTicket: {issue_link}\n\nEm cảm ơn anh,",
           "mail_cc": [],
           "mail_profile": "sr-06-1",
-          "mail_subject_template": "[Request - Data - ICT] Hỗ trợ xuất data {ticket_title_short} - {period_text}",
+          "mail_subject_template": "[Request - Data - ICT] Hỗ trợ xuất data {ticket_title_short}",
           "mail_to": [],
           "project": "FADS",
           "use_case": "SR-06.1"
@@ -206,7 +207,7 @@
           "mail_body_template": "Dear anh/chị,\n\n- Nhờ anh xem xét và confirm giúp em yêu cầu xuất data VAC sau:\n    + **Người yêu cầu:** {requester}\n    + **Người confirm:** {confirm_block}\n\n- **Mục đích:** {export_purpose}\n\n- **Rule lấy:**\n    + Thời gian: {export_period}\n    + {export_rule}\n\n- **Template:**\n{template_table}\n\nAMS phụ trách: {ams_owner}\n\nTicket: {issue_link}\n\nEm cảm ơn anh,",
           "mail_cc": [],
           "mail_profile": "sr-07-1",
-          "mail_subject_template": "[Request - Data - VAC] Hỗ trợ xuất data {ticket_title_short} - {period_text}",
+          "mail_subject_template": "[Request - Data - VAC] Hỗ trợ xuất data {ticket_title_short}",
           "mail_to": [],
           "project": "VADS",
           "use_case": "SR-07.1"
@@ -221,7 +222,7 @@
           "mail_body_template": "Dear anh/chị,\n\n- Nhờ anh xem xét và confirm giúp em yêu cầu xuất data Thuốc sau:\n    + **Người yêu cầu:** {requester}\n    + **Người confirm:** {confirm_block}\n\n- **Mục đích:** {export_purpose}\n\n- **Rule lấy:**\n    + Thời gian: {export_period}\n    + {export_rule}\n\n- **Template:**\n{template_table}\n\nAMS phụ trách: {ams_owner}\n\nTicket: {issue_link}\n\nEm cảm ơn anh,",
           "mail_cc": [],
           "mail_profile": "sr-08-1",
-          "mail_subject_template": "[Request - Data - THUỐC] Hỗ trợ xuất data {ticket_title_short} - {period_text}",
+          "mail_subject_template": "[Request - Data - THUỐC] Hỗ trợ xuất data {ticket_title_short}",
           "mail_to": [],
           "project": "TADS",
           "use_case": "SR-08.1"
@@ -240,7 +241,7 @@
           "use_case": "SR-20.1"
         }
       ],
-      "version": "1.6.0"
+      "version": "1.7.0"
     },
     {
       "columns": [
@@ -7526,7 +7527,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_mail_title_write",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#5",
             "title": "Mô hình tự host viết lại phần tiêu đề mail (#3318): cụm danh từ ngắn từ tiêu đề + mục đích ticket và thời gian đã detect (đã redact PII, ticket là dữ liệu); lỗi / hết giờ / output hỏng ⇒ không có kết quả, ib_mail_title dùng bản tất định",
@@ -7652,6 +7653,42 @@
                 {
                   "as": "period_source",
                   "expr": "'model' if col['period_ok'] == 1 else 'fallback'"
+                },
+                {
+                  "as": "m_rest_raw",
+                  "expr": "text_replace(text_replace(cell_text(map_value('subject_rest', col['model_data'], '')), '\\r', ' '), '\\n', ' ')"
+                },
+                {
+                  "as": "m_rest",
+                  "expr": "regex_extract(col['m_rest_raw'], '(?i)^\\\\s*(?:(?:hỗ trợ|nhờ|xin|yêu cầu|cần)\\\\s+)*(?:(?:xuất|trích xuất|export|cung cấp|lấy)\\\\s+)?(?:(?:data|dữ liệu)\\\\s+)?(.*?)\\\\s*$', 1)"
+                },
+                {
+                  "as": "rest_source_words",
+                  "expr": "[regex_extract(s, '([a-z0-9]+)', 1) for s in split_text(fold_text(text_replace(text_replace(cell_text(col['summary']) + ' ' + col['purpose_raw'] + ' ' + col['period_raw'], '/', ' '), '-', ' ')), ' ')]"
+                },
+                {
+                  "as": "rest_words",
+                  "expr": "[regex_extract(w, '([a-z0-9]+)', 1) for w in split_text(fold_text(text_replace(text_replace(col['m_rest'], '/', ' '), '-', ' ')), ' ') if regex_extract(w, '([a-z0-9]+)', 1) != '']"
+                },
+                {
+                  "as": "rest_nums",
+                  "expr": "[int(x) for w in split_text(text_replace(text_replace(text_replace(col['m_rest'], '/', ' '), '-', ' '), '.', ' '), ' ') for x in [regex_extract(w, '([0-9]+)', 1)] if x != '']"
+                },
+                {
+                  "as": "rest_ok",
+                  "expr": "1 if col['m_rest'] != '' and len(col['m_rest']) <= 120 and not regex_match(col['m_rest'], '[\\\\[\\\\]<>{}]') and not regex_match(fold_text(col['m_rest']), '\\\\b(sr|inc)[-_.]?\\\\d') and all([w in col['rest_source_words'] or w == col['created_year'] for w in col['rest_words']]) and all([x in col['p_nums'] or str(x) == col['created_year'] for x in col['rest_nums']]) and all([x in col['rest_nums'] for x in col['p_nums']]) and len(col['rest_nums']) == len(set(col['rest_nums'])) else 0"
+                },
+                {
+                  "as": "fallback_base",
+                  "expr": "(regex_extract(col['t_case'], '(?i)^(.*?)(?:\\\\s+(?:tháng|quý|năm|tuần|ngày|từ)\\\\b.*)?$', 1) or col['purpose_raw'])[:80]"
+                },
+                {
+                  "as": "subject_rest",
+                  "expr": "col['m_rest'] if col['rest_ok'] == 1 else (col['fallback_base'] + (' - ' + col['period_raw'] if col['period_raw'] != '' else ''))"
+                },
+                {
+                  "as": "subject_source",
+                  "expr": "'model' if col['rest_ok'] == 1 else 'fallback'"
                 }
               ]
             },
@@ -7660,7 +7697,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1#5",
-            "title": "Tiêu đề mail (#3318, tất định): nhận title_part / period_part của mô hình chỉ khi qua kiểm R-9 (độ dài, một dòng, không tag / mã SR-INC / ngày / cụm hành động đầu, mọi từ có trong tiêu đề hoặc mục đích ticket; thời gian: đúng tập số của thời gian detect, năm chỉ khi detect có hoặc = năm tạo ticket); không đạt ⇒ bản tất định từ tiêu đề ticket và thời gian detect nguyên văn",
+            "title": "Tiêu đề mail (#3318, tất định): nhận title_part / period_part của mô hình chỉ khi qua kiểm R-9 (độ dài, một dòng, không tag / mã SR-INC / ngày / cụm hành động đầu, mọi từ có trong tiêu đề hoặc mục đích ticket; thời gian: đúng tập số của thời gian detect, năm chỉ khi detect có hoặc = năm tạo ticket); không đạt ⇒ bản tất định từ tiêu đề ticket và thời gian detect nguyên văn · #3339: subject_rest = phần sau prefix do mô hình viết cả (gồm thời gian), qua kiểm không lặp số; không đạt ⇒ tiêu đề ticket bỏ cụm thời gian + « - » + thời gian detect",
             "type": "ai_generated"
           },
           {
@@ -7708,7 +7745,7 @@
                   "sheet_fetch": "${ib_sheet_fetch.items?}",
                   "summary": "${ib_ticket.summary?}",
                   "template_source": "${ib_template.rows_derived.0.template_source}",
-                  "title_short": "${ib_mail_title.rows_derived.0.title_part?}"
+                  "title_short": "${ib_mail_title.rows_derived.0.subject_rest?}"
                 }
               ]
             },
@@ -7805,7 +7842,7 @@
                 },
                 {
                   "as": "values",
-                  "expr": "[[k, text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(v), '\\x02', ''), '\\x03', ''), '\\x04', ''), '\\x05', ''), '{', '\\x01')] for k, v in [['{issue_key}', col['issue_key']], ['{summary}', col['summary']], ['{reporter}', col['reporter']], ['{confirm_line}', col['confirm_line']], ['{attachment_names}', col['attachment_names'] or 'không có'], ['{export_rule}', col['rule_text'] or '(xem ticket)'], ['{requester}', col['requester_line']], ['{confirm_block}', col['confirm_block']], ['{ams_owner}', col['ams_line']], ['{export_purpose}', col['purpose_text']], ['{export_period}', col['period_text']], ['{ticket_title_short}', cell_text(col['title_short']) or col['purpose_text']], ['{period_text}', cell_text(col['period_short']) or col['period_text']]]]"
+                  "expr": "[[k, text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(v), '\\x02', ''), '\\x03', ''), '\\x04', ''), '\\x05', ''), '{', '\\x01')] for k, v in [['{issue_key}', col['issue_key']], ['{summary}', col['summary']], ['{reporter}', col['reporter']], ['{confirm_line}', col['confirm_line']], ['{attachment_names}', col['attachment_names'] or 'không có'], ['{export_rule}', col['rule_text'] or '(xem ticket)'], ['{requester}', col['requester_line']], ['{confirm_block}', col['confirm_block']], ['{ams_owner}', col['ams_line']], ['{export_purpose}', col['purpose_text']], ['{export_period}', col['period_text']], ['{ticket_title_short}', cell_text(col['title_short']) or (col['purpose_text'] + ' - ' + col['period_text'])], ['{period_text}', cell_text(col['period_short']) or col['period_text']]]]"
                 },
                 {
                   "as": "value_lines",
@@ -8133,7 +8170,7 @@
           "kind": "chat"
         }
       ],
-      "version": "5.4.0"
+      "version": "5.7.0"
     },
     {
       "data_classes": [
@@ -9743,7 +9780,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_mail_title_write",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#5",
             "title": "Mô hình tự host viết lại phần tiêu đề mail (#3318): cụm danh từ ngắn từ tiêu đề + mục đích ticket và thời gian đã detect (đã redact PII, ticket là dữ liệu); lỗi / hết giờ / output hỏng ⇒ không có kết quả, ib_mail_title dùng bản tất định",
@@ -9869,6 +9906,42 @@
                 {
                   "as": "period_source",
                   "expr": "'model' if col['period_ok'] == 1 else 'fallback'"
+                },
+                {
+                  "as": "m_rest_raw",
+                  "expr": "text_replace(text_replace(cell_text(map_value('subject_rest', col['model_data'], '')), '\\r', ' '), '\\n', ' ')"
+                },
+                {
+                  "as": "m_rest",
+                  "expr": "regex_extract(col['m_rest_raw'], '(?i)^\\\\s*(?:(?:hỗ trợ|nhờ|xin|yêu cầu|cần)\\\\s+)*(?:(?:xuất|trích xuất|export|cung cấp|lấy)\\\\s+)?(?:(?:data|dữ liệu)\\\\s+)?(.*?)\\\\s*$', 1)"
+                },
+                {
+                  "as": "rest_source_words",
+                  "expr": "[regex_extract(s, '([a-z0-9]+)', 1) for s in split_text(fold_text(text_replace(text_replace(cell_text(col['summary']) + ' ' + col['purpose_raw'] + ' ' + col['period_raw'], '/', ' '), '-', ' ')), ' ')]"
+                },
+                {
+                  "as": "rest_words",
+                  "expr": "[regex_extract(w, '([a-z0-9]+)', 1) for w in split_text(fold_text(text_replace(text_replace(col['m_rest'], '/', ' '), '-', ' ')), ' ') if regex_extract(w, '([a-z0-9]+)', 1) != '']"
+                },
+                {
+                  "as": "rest_nums",
+                  "expr": "[int(x) for w in split_text(text_replace(text_replace(text_replace(col['m_rest'], '/', ' '), '-', ' '), '.', ' '), ' ') for x in [regex_extract(w, '([0-9]+)', 1)] if x != '']"
+                },
+                {
+                  "as": "rest_ok",
+                  "expr": "1 if col['m_rest'] != '' and len(col['m_rest']) <= 120 and not regex_match(col['m_rest'], '[\\\\[\\\\]<>{}]') and not regex_match(fold_text(col['m_rest']), '\\\\b(sr|inc)[-_.]?\\\\d') and all([w in col['rest_source_words'] or w == col['created_year'] for w in col['rest_words']]) and all([x in col['p_nums'] or str(x) == col['created_year'] for x in col['rest_nums']]) and all([x in col['rest_nums'] for x in col['p_nums']]) and len(col['rest_nums']) == len(set(col['rest_nums'])) else 0"
+                },
+                {
+                  "as": "fallback_base",
+                  "expr": "(regex_extract(col['t_case'], '(?i)^(.*?)(?:\\\\s+(?:tháng|quý|năm|tuần|ngày|từ)\\\\b.*)?$', 1) or col['purpose_raw'])[:80]"
+                },
+                {
+                  "as": "subject_rest",
+                  "expr": "col['m_rest'] if col['rest_ok'] == 1 else (col['fallback_base'] + (' - ' + col['period_raw'] if col['period_raw'] != '' else ''))"
+                },
+                {
+                  "as": "subject_source",
+                  "expr": "'model' if col['rest_ok'] == 1 else 'fallback'"
                 }
               ]
             },
@@ -9877,7 +9950,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-07.1#5",
-            "title": "Tiêu đề mail (#3318, tất định): nhận title_part / period_part của mô hình chỉ khi qua kiểm R-9 (độ dài, một dòng, không tag / mã SR-INC / ngày / cụm hành động đầu, mọi từ có trong tiêu đề hoặc mục đích ticket; thời gian: đúng tập số của thời gian detect, năm chỉ khi detect có hoặc = năm tạo ticket); không đạt ⇒ bản tất định từ tiêu đề ticket và thời gian detect nguyên văn",
+            "title": "Tiêu đề mail (#3318, tất định): nhận title_part / period_part của mô hình chỉ khi qua kiểm R-9 (độ dài, một dòng, không tag / mã SR-INC / ngày / cụm hành động đầu, mọi từ có trong tiêu đề hoặc mục đích ticket; thời gian: đúng tập số của thời gian detect, năm chỉ khi detect có hoặc = năm tạo ticket); không đạt ⇒ bản tất định từ tiêu đề ticket và thời gian detect nguyên văn · #3339: subject_rest = phần sau prefix do mô hình viết cả (gồm thời gian), qua kiểm không lặp số; không đạt ⇒ tiêu đề ticket bỏ cụm thời gian + « - » + thời gian detect",
             "type": "ai_generated"
           },
           {
@@ -9925,7 +9998,7 @@
                   "sheet_fetch": "${ib_sheet_fetch.items?}",
                   "summary": "${ib_ticket.summary?}",
                   "template_source": "${ib_template.rows_derived.0.template_source}",
-                  "title_short": "${ib_mail_title.rows_derived.0.title_part?}"
+                  "title_short": "${ib_mail_title.rows_derived.0.subject_rest?}"
                 }
               ]
             },
@@ -10022,7 +10095,7 @@
                 },
                 {
                   "as": "values",
-                  "expr": "[[k, text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(v), '\\x02', ''), '\\x03', ''), '\\x04', ''), '\\x05', ''), '{', '\\x01')] for k, v in [['{issue_key}', col['issue_key']], ['{summary}', col['summary']], ['{reporter}', col['reporter']], ['{confirm_line}', col['confirm_line']], ['{attachment_names}', col['attachment_names'] or 'không có'], ['{export_rule}', col['rule_text'] or '(xem ticket)'], ['{requester}', col['requester_line']], ['{confirm_block}', col['confirm_block']], ['{ams_owner}', col['ams_line']], ['{export_purpose}', col['purpose_text']], ['{export_period}', col['period_text']], ['{ticket_title_short}', cell_text(col['title_short']) or col['purpose_text']], ['{period_text}', cell_text(col['period_short']) or col['period_text']]]]"
+                  "expr": "[[k, text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(v), '\\x02', ''), '\\x03', ''), '\\x04', ''), '\\x05', ''), '{', '\\x01')] for k, v in [['{issue_key}', col['issue_key']], ['{summary}', col['summary']], ['{reporter}', col['reporter']], ['{confirm_line}', col['confirm_line']], ['{attachment_names}', col['attachment_names'] or 'không có'], ['{export_rule}', col['rule_text'] or '(xem ticket)'], ['{requester}', col['requester_line']], ['{confirm_block}', col['confirm_block']], ['{ams_owner}', col['ams_line']], ['{export_purpose}', col['purpose_text']], ['{export_period}', col['period_text']], ['{ticket_title_short}', cell_text(col['title_short']) or (col['purpose_text'] + ' - ' + col['period_text'])], ['{period_text}', cell_text(col['period_short']) or col['period_text']]]]"
                 },
                 {
                   "as": "value_lines",
@@ -10350,7 +10423,7 @@
           "kind": "chat"
         }
       ],
-      "version": "4.5.0"
+      "version": "4.8.0"
     },
     {
       "data_classes": [
@@ -11960,7 +12033,7 @@
             },
             "skill_ref": {
               "skill_id": "ams_mail_title_write",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#5",
             "title": "Mô hình tự host viết lại phần tiêu đề mail (#3318): cụm danh từ ngắn từ tiêu đề + mục đích ticket và thời gian đã detect (đã redact PII, ticket là dữ liệu); lỗi / hết giờ / output hỏng ⇒ không có kết quả, ib_mail_title dùng bản tất định",
@@ -12086,6 +12159,42 @@
                 {
                   "as": "period_source",
                   "expr": "'model' if col['period_ok'] == 1 else 'fallback'"
+                },
+                {
+                  "as": "m_rest_raw",
+                  "expr": "text_replace(text_replace(cell_text(map_value('subject_rest', col['model_data'], '')), '\\r', ' '), '\\n', ' ')"
+                },
+                {
+                  "as": "m_rest",
+                  "expr": "regex_extract(col['m_rest_raw'], '(?i)^\\\\s*(?:(?:hỗ trợ|nhờ|xin|yêu cầu|cần)\\\\s+)*(?:(?:xuất|trích xuất|export|cung cấp|lấy)\\\\s+)?(?:(?:data|dữ liệu)\\\\s+)?(.*?)\\\\s*$', 1)"
+                },
+                {
+                  "as": "rest_source_words",
+                  "expr": "[regex_extract(s, '([a-z0-9]+)', 1) for s in split_text(fold_text(text_replace(text_replace(cell_text(col['summary']) + ' ' + col['purpose_raw'] + ' ' + col['period_raw'], '/', ' '), '-', ' ')), ' ')]"
+                },
+                {
+                  "as": "rest_words",
+                  "expr": "[regex_extract(w, '([a-z0-9]+)', 1) for w in split_text(fold_text(text_replace(text_replace(col['m_rest'], '/', ' '), '-', ' ')), ' ') if regex_extract(w, '([a-z0-9]+)', 1) != '']"
+                },
+                {
+                  "as": "rest_nums",
+                  "expr": "[int(x) for w in split_text(text_replace(text_replace(text_replace(col['m_rest'], '/', ' '), '-', ' '), '.', ' '), ' ') for x in [regex_extract(w, '([0-9]+)', 1)] if x != '']"
+                },
+                {
+                  "as": "rest_ok",
+                  "expr": "1 if col['m_rest'] != '' and len(col['m_rest']) <= 120 and not regex_match(col['m_rest'], '[\\\\[\\\\]<>{}]') and not regex_match(fold_text(col['m_rest']), '\\\\b(sr|inc)[-_.]?\\\\d') and all([w in col['rest_source_words'] or w == col['created_year'] for w in col['rest_words']]) and all([x in col['p_nums'] or str(x) == col['created_year'] for x in col['rest_nums']]) and all([x in col['rest_nums'] for x in col['p_nums']]) and len(col['rest_nums']) == len(set(col['rest_nums'])) else 0"
+                },
+                {
+                  "as": "fallback_base",
+                  "expr": "(regex_extract(col['t_case'], '(?i)^(.*?)(?:\\\\s+(?:tháng|quý|năm|tuần|ngày|từ)\\\\b.*)?$', 1) or col['purpose_raw'])[:80]"
+                },
+                {
+                  "as": "subject_rest",
+                  "expr": "col['m_rest'] if col['rest_ok'] == 1 else (col['fallback_base'] + (' - ' + col['period_raw'] if col['period_raw'] != '' else ''))"
+                },
+                {
+                  "as": "subject_source",
+                  "expr": "'model' if col['rest_ok'] == 1 else 'fallback'"
                 }
               ]
             },
@@ -12094,7 +12203,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-08.1#5",
-            "title": "Tiêu đề mail (#3318, tất định): nhận title_part / period_part của mô hình chỉ khi qua kiểm R-9 (độ dài, một dòng, không tag / mã SR-INC / ngày / cụm hành động đầu, mọi từ có trong tiêu đề hoặc mục đích ticket; thời gian: đúng tập số của thời gian detect, năm chỉ khi detect có hoặc = năm tạo ticket); không đạt ⇒ bản tất định từ tiêu đề ticket và thời gian detect nguyên văn",
+            "title": "Tiêu đề mail (#3318, tất định): nhận title_part / period_part của mô hình chỉ khi qua kiểm R-9 (độ dài, một dòng, không tag / mã SR-INC / ngày / cụm hành động đầu, mọi từ có trong tiêu đề hoặc mục đích ticket; thời gian: đúng tập số của thời gian detect, năm chỉ khi detect có hoặc = năm tạo ticket); không đạt ⇒ bản tất định từ tiêu đề ticket và thời gian detect nguyên văn · #3339: subject_rest = phần sau prefix do mô hình viết cả (gồm thời gian), qua kiểm không lặp số; không đạt ⇒ tiêu đề ticket bỏ cụm thời gian + « - » + thời gian detect",
             "type": "ai_generated"
           },
           {
@@ -12142,7 +12251,7 @@
                   "sheet_fetch": "${ib_sheet_fetch.items?}",
                   "summary": "${ib_ticket.summary?}",
                   "template_source": "${ib_template.rows_derived.0.template_source}",
-                  "title_short": "${ib_mail_title.rows_derived.0.title_part?}"
+                  "title_short": "${ib_mail_title.rows_derived.0.subject_rest?}"
                 }
               ]
             },
@@ -12239,7 +12348,7 @@
                 },
                 {
                   "as": "values",
-                  "expr": "[[k, text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(v), '\\x02', ''), '\\x03', ''), '\\x04', ''), '\\x05', ''), '{', '\\x01')] for k, v in [['{issue_key}', col['issue_key']], ['{summary}', col['summary']], ['{reporter}', col['reporter']], ['{confirm_line}', col['confirm_line']], ['{attachment_names}', col['attachment_names'] or 'không có'], ['{export_rule}', col['rule_text'] or '(xem ticket)'], ['{requester}', col['requester_line']], ['{confirm_block}', col['confirm_block']], ['{ams_owner}', col['ams_line']], ['{export_purpose}', col['purpose_text']], ['{export_period}', col['period_text']], ['{ticket_title_short}', cell_text(col['title_short']) or col['purpose_text']], ['{period_text}', cell_text(col['period_short']) or col['period_text']]]]"
+                  "expr": "[[k, text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(v), '\\x02', ''), '\\x03', ''), '\\x04', ''), '\\x05', ''), '{', '\\x01')] for k, v in [['{issue_key}', col['issue_key']], ['{summary}', col['summary']], ['{reporter}', col['reporter']], ['{confirm_line}', col['confirm_line']], ['{attachment_names}', col['attachment_names'] or 'không có'], ['{export_rule}', col['rule_text'] or '(xem ticket)'], ['{requester}', col['requester_line']], ['{confirm_block}', col['confirm_block']], ['{ams_owner}', col['ams_line']], ['{export_purpose}', col['purpose_text']], ['{export_period}', col['period_text']], ['{ticket_title_short}', cell_text(col['title_short']) or (col['purpose_text'] + ' - ' + col['period_text'])], ['{period_text}', cell_text(col['period_short']) or col['period_text']]]]"
                 },
                 {
                   "as": "value_lines",
@@ -12566,7 +12675,7 @@
           "kind": "chat"
         }
       ],
-      "version": "4.5.0"
+      "version": "4.8.0"
     },
     {
       "data_classes": [
@@ -13003,7 +13112,7 @@
                 },
                 {
                   "as": "team_comment",
-                  "expr": "col['agree_team_comment'] if col['agree_team_comment'] != '' else ('Dear anh/chị {assignee}, nhờ anh chị xử lý tick này giúp em\\nEm đính kèm tiêu đề mail đã được anh ' + col['to_account'] + ' approve : ' + col['mail_subject'])"
+                  "expr": "col['agree_team_comment'] if col['agree_team_comment'] != '' else ('Dear {assignee}, xử lý tick này giúp em\\nEm đính kèm tiêu đề mail đã được anh ' + col['to_account'] + ' approve : ' + col['mail_subject'])"
                 },
                 {
                   "as": "refuse_result",
@@ -13213,7 +13322,7 @@
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-06.1",
       "status": "published",
       "triggers": [],
-      "version": "3.0.0"
+      "version": "3.4.0"
     }
   ]
 }
