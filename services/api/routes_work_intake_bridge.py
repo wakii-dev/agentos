@@ -36,6 +36,7 @@ from services.runtime.work_intake import store as wi_store
 from services.runtime.work_intake import story as wi_story
 from services.runtime.work_intake.listing import as_json, serialize
 
+from .config_run_limits import work_intake_teach_bridge_enabled
 from .errors import permission_denied
 from .routes_work_intake import _errors, _feature_gate, _get_store, require_reader
 
@@ -76,6 +77,8 @@ def _need_bridgeable(row: Mapping[str, Any]) -> None:
 
 def _bridge_ticket(store, intake_id: str, viewer: wi_store.Viewer) -> dict:
     row = wi_store._load(store, intake_id, viewer)
+    if not work_intake_teach_bridge_enabled():  # D43: after the read rule, before the bridge rule
+        raise wi.WorkIntakeConflict("Dạy việc từ phiếu đang tạm đóng.")
     _bridge_caller(row, viewer)
     return row
 

@@ -163,10 +163,19 @@ def test_settings_publish_the_approve_lanes(components):
         "$ref": "#/components/schemas/WorkIntakeLane"}
 
 
+def test_settings_publish_the_teach_bridge_flag(components):
+    # D43 (T-33): the Portal hides "Bắt đầu dạy việc" from this required boolean (default false).
+    settings = components["WorkIntakeSettings"]
+    assert "teach_bridge_enabled" in settings["required"]
+    prop = settings["properties"]["teach_bridge_enabled"]
+    assert prop["type"] == "boolean" and "D43" in prop["description"]
+
+
 def test_story_put_carries_title_and_workplace_mode(components):
-    # D4: {story, title?, workplace_mode?, expected_revision}.
+    # D4: {story, title?, workplace_mode?, workplace_chain?, expected_revision} (chain: #3322).
     put = components["WorkIntakeStoryPut"]
-    assert set(put["properties"]) == {"story", "title", "workplace_mode", "expected_revision"}
+    assert set(put["properties"]) == {"story", "title", "workplace_mode", "workplace_chain",
+                                      "expected_revision"}
     assert put["required"] == ["story", "expected_revision"]
     assert put["properties"]["workplace_mode"] == {
         "$ref": "#/components/schemas/WorkIntakeWorkplaceMode"}

@@ -57,7 +57,7 @@ function detail(over: Partial<WorkIntake> = {}): WorkIntakeDetail {
   };
 }
 
-const SETTINGS = { lanes: ["teach"], transitions: { need_info: ["triaging", "withdrawn"], approved: ["in_build"] } } as unknown as WorkIntakeSettings;
+const SETTINGS = { teach_bridge_enabled: true, lanes: ["teach"], transitions: { need_info: ["triaging", "withdrawn"], approved: ["in_build"] } } as unknown as WorkIntakeSettings;
 
 function renderDetail() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });

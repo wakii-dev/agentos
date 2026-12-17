@@ -317,6 +317,8 @@ export interface WorkIntakeWorkplaceOption {
 
 export interface WorkIntakeSettings {
   enabled: true;
+  /** Cầu nối "Bắt đầu dạy việc" đang mở (D43, mặc định tắt) — `AGENTOS_WORK_INTAKE_TEACH_BRIDGE_ENABLED`. */
+  teach_bridge_enabled: boolean;
   limits: { max_file_bytes: number; max_files: number; max_files_per_step: number; max_ticket_bytes: number };
   retention_days: number;
   /** Đuôi + MIME, dùng thẳng cho `<input accept>`. */

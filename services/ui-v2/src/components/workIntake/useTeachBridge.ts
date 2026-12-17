@@ -4,7 +4,7 @@
  *   1. `workIntakeApi.teachBrief` → 2. `teachApi.createSession` (POST /teach/from-requirement) →
  *   3. mỗi tệp mẫu: `workIntakeApi.attachmentFile` rồi `teachApi.uploadSample` (POST /uploads) →
  *   4. `workIntakeApi.teachLink` rồi mở phiên ở Dạy việc (`/workflows/new/:sessionId`, App.tsx).
- * Ai thấy nút: phiếu `approved` + làn `teach`, và người xem có `work_intake.manage` hoặc là người dạy / người gửi
+ * Ai thấy nút: cờ `settings.teach_bridge_enabled` bật (D43, tạm ẩn khi phân tích phiên dạy từ phiếu còn lỗi), phiếu `approved` + làn `teach`, và người xem có `work_intake.manage` hoặc là người dạy / người gửi
  * (so `username` của `/auth/me`; cùng tenant do BE kiểm ⇒ 409 `WORK_INTAKE_TENANT_MISMATCH`, OQ-9).
  * Bước 3 đòi `uploads.create` (OQ-29): ĐÃ BIẾT thiếu ⇒ nút tắt kèm lý do, không gọi bước 2; CHƯA BIẾT quyền
  * (`useCapabilitySet` fail-open) ⇒ nút bật, lỗi ở bước 3 hiện thành câu nhìn thấy + phiên đã tạo vẫn mở được.
@@ -19,6 +19,7 @@ import { defineMessages, t } from "@/lib/i18n";
 import { teachApi } from "@/lib/teachApi";
 import { formatApiError } from "@/lib/teachErrors";
 import { useCapabilitySet } from "@/lib/useCapability";
+import { useWorkIntakeSettings } from "@/components/workIntake/workIntakePortal";
 import { WORK_INTAKE_KEYS, WorkIntakeSampleBytesError, workIntakeApi, workIntakeErrorCode } from "@/lib/workIntakeApi";
 import type { WorkIntake } from "@/lib/workIntakeTypes";
 
@@ -45,8 +46,9 @@ export interface TeachBridge {
   start: () => Promise<void>;
 }
 
-/** Luật hiện nút (thuần, test được): approved + teach, và manage hoặc người dạy / người gửi. */
-export function bridgeVisible(intake: WorkIntake | null | undefined, can: (p: string) => boolean, username: string | null | undefined): boolean {
+/** Luật hiện nút (thuần, test được): cờ cầu nối bật (D43, mặc định tắt) + approved + teach, và manage hoặc người dạy / người gửi. */
+export function bridgeVisible(intake: WorkIntake | null | undefined, can: (p: string) => boolean, username: string | null | undefined, teachBridgeEnabled: boolean | undefined): boolean {
+  if (teachBridgeEnabled !== true) return false;
   if (!intake || intake.status !== "approved" || intake.lane !== "teach") return false;
   if (can("work_intake.manage")) return true;
   return Boolean(username) && (username === intake.teacher_sub || username === intake.submitter_sub);
@@ -69,7 +71,8 @@ export function useTeachBridge(intake: WorkIntake | null | undefined): TeachBrid
   const [error, setError] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
 
-  const visible = bridgeVisible(intake, caps.can, caps.username);
+  const settings = useWorkIntakeSettings();
+  const visible = bridgeVisible(intake, caps.can, caps.username, settings.data?.teach_bridge_enabled);
   const disabledReason = caps.resolved && !caps.can("uploads.create") ? t(MSG.noUpload) : null;
   const intakeId = intake?.intake_id ?? null;
 

@@ -15221,6 +15221,8 @@ export interface components {
             retention_days: number;
             /** @description The 15 Phiếu 6 RÕ fields in form order: which workplace modes require each, and its flow-diagram lane. */
             six_ro_fields: components["schemas"]["WorkIntakeSixRoFieldSpec"][];
+            /** @description Whether the "Bắt đầu dạy việc" bridge is open (`AGENTOS_WORK_INTAKE_TEACH_BRIDGE_ENABLED`, DEFAULT false; spec work-intake D43). False ⇒ the Portal hides the button and `teach-brief` / `teach-link` answer `409 WORK_INTAKE_ILLEGAL_TRANSITION`. */
+            teach_bridge_enabled: boolean;
             /** @description Status → the statuses it may move to. The ONE source is the server (`work_intake.TRANSITIONS`); an illegal move is `409 WORK_INTAKE_ILLEGAL_TRANSITION`. */
             transitions: {
                 [key: string]: components["schemas"]["WorkIntakeStatus"][];

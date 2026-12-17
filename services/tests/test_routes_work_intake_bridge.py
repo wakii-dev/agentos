@@ -22,6 +22,12 @@ PIC = "builder.tax"          # fptshop
 LEAD = "finance.lead"        # fptshop, given work_intake.manage below
 
 
+@pytest.fixture(autouse=True)
+def _bridge_open(monkeypatch):
+    """The bridge is closed by default (D43); these tests exercise it, so open it."""
+    monkeypatch.setenv("AGENTOS_WORK_INTAKE_TEACH_BRIDGE_ENABLED", "1")
+
+
 @pytest.fixture
 def sessions(api: Api) -> InMemoryTeamsSessionStore:
     double = InMemoryTeamsSessionStore()
@@ -119,3 +125,22 @@ def test_link_needs_an_approved_teach_ticket(api, sessions):
     sid = sessions.create_session("fptshop", owner=OWNER)
     api.call("POST", f"/{iid}/teach-link", OWNER, 409, json={"session_id": sid})
     api.call("POST", f"/{iid}/teach-link", OWNER, 422, json={"session_id": "  "})
+
+
+def test_bridge_closed_by_default_d43(api, sessions, monkeypatch):
+    # D43 (T-33): flag off (the default) ⇒ settings say so and both routes 409 with the
+    # existing conflict code, checked after the read rule (a stranger still gets 404).
+    iid = approved(api)
+    mine = sessions.create_session("fptshop", owner=OWNER)
+    monkeypatch.delenv("AGENTOS_WORK_INTAKE_TEACH_BRIDGE_ENABLED", raising=False)
+    assert api.call("GET", "/settings", OWNER, 200).json()["teach_bridge_enabled"] is False
+    resp = api.call("GET", f"/{iid}/teach-brief", OWNER, 409)
+    assert resp.json()["detail"]["error"] == "WORK_INTAKE_ILLEGAL_TRANSITION"
+    assert "tạm đóng" in resp.json()["detail"]["detail"]
+    api.call("POST", f"/{iid}/teach-link", OWNER, 409, json={"session_id": mine})
+    api.call("GET", f"/{iid}/teach-brief", CROSS, 404)  # read rule first: no oracle change
+    row = api.call("GET", f"/{iid}", OWNER, 200).json()["intake"]
+    assert row["status"] == "approved" and row["teach_session_id"] is None
+    monkeypatch.setenv("AGENTOS_WORK_INTAKE_TEACH_BRIDGE_ENABLED", "true")
+    assert api.call("GET", "/settings", OWNER, 200).json()["teach_bridge_enabled"] is True
+    api.call("GET", f"/{iid}/teach-brief", OWNER, 200)
