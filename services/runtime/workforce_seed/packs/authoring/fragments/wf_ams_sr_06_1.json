@@ -14,11 +14,12 @@
     "#3133 (2026-12-14): 2.8.0 — chỉ nâng version (block ams_data_export: dòng «Người confirm» một dòng, bỏ description_line khỏi mail / phiếu; bảng ams_data_export_chains 1.4.0).",
     "#3205 (2026-12-15): 5.0.0 — chỉ nâng version (block ams_data_export: mail bố cục mới, họ tên - email - chức danh, in đậm từ mẫu, link URL đầy đủ; bảng ams_data_export_chains 1.5.0).",
     "#3259 (2026-12-16): 5.1.0 — block ams_data_export: ib_template đọc danh sách cột gõ tay ở bình luận của người yêu cầu.",
-    "#3312/#3316/#3318 (spec ams-w7-pii-review-mail-title): 5.4.0 — template không lấy từ ảnh; phiếu AMS duyệt nhận định dữ liệu cá nhân; mail giữ thụt lề, tiêu đề do mô hình viết lại có kiểm tất định."
+    "#3312/#3316/#3318 (spec ams-w7-pii-review-mail-title): 5.4.0 — template không lấy từ ảnh; phiếu AMS duyệt nhận định dữ liệu cá nhân; mail giữ thụt lề, tiêu đề do mô hình viết lại có kiểm tất định.",
+    "#3339 (2026-12-17): tiêu đề mail = «[Request - Data - <chuỗi>] Hỗ trợ xuất data » + subject_rest do mô hình viết cả phần sau (gồm thời gian), kiểm tất định: một dòng, ≤120, không tag/mã SR-INC, cụm hành động đầu bị cắt (không loại cả câu), mọi từ có trong tiêu đề/mục đích/thời gian ticket, mọi số thuộc thời gian detect (+ năm tạo ticket), đủ số của thời gian detect, không số nào lặp; không đạt ⇒ tiêu đề ticket đã bỏ cụm thời gian + « - » + thời gian detect (TADS-69150 lặp «tháng 11»). 5.7.0"
   ],
   "workflow": {
     "id": "wf_ams_sr_06_1",
-    "version": "5.4.0",
+    "version": "5.7.0",
     "status": "published",
     "domain": "ams",
     "name": "Hỗ trợ xuất data của chuỗi ICT",

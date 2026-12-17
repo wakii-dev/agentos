@@ -62,7 +62,7 @@ def test_agree_team_comment_is_exact_and_skips_the_narrative():
     out = _decide("agree")
     assert out["outcome"] == "agree"
     assert out["team_comment"] == (
-        "Dear anh/chị {assignee}, nhờ anh chị xử lý tick này giúp em\nEm đính kèm tiêu đề mail đã "
+        "Dear {assignee}, xử lý tick này giúp em\nEm đính kèm tiêu đề mail đã "
         "được anh duyet.vien approve : " + SUBJECT)
     hand = _steps(RESULT_WF)["r05_w102"]["params"]["handoff_inputs"]
     assert hand["team_comment"] == "${r04_decide.rows_derived.0.team_comment}"

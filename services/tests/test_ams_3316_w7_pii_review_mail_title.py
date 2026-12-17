@@ -312,7 +312,7 @@ def test_the_subject_is_the_prefix_title_and_period_in_one_line():
     assert m["mail_state"] == "ready"
     v.pop("ib_mail_title")  # no title step output (skipped / failed) ⇒ the purpose, never empty
     m = _derive(steps["ib_mail"], _resolve(steps["ib_mail"], v))
-    assert m["mail_subject"] == "[Request - Data - ICT] Hỗ trợ xuất data Báo cáo doanh thu (mẫu) - tháng 10/2026"
+    assert m["mail_subject"].startswith("[Request - Data - ICT] Hỗ trợ xuất data Báo cáo doanh thu (mẫu) - ")  # #3339: purpose + detected period
 
 
 @pytest.mark.parametrize("wf,label", [("wf_ams_sr_06_1", "ICT"), ("wf_ams_sr_07_1", "VAC"),
@@ -323,7 +323,7 @@ def test_the_subject_template_of_each_chain(wf, label):
                                                                "wf_ams_sr_07_1": "SR-07.1",
                                                                "wf_ams_sr_08_1": "SR-08.1"}[wf])
     assert row["mail_subject_template"] == (
-        f"[Request - Data - {label}] Hỗ trợ xuất data {{ticket_title_short}} - {{period_text}}")
+        f"[Request - Data - {label}] Hỗ trợ xuất data {{ticket_title_short}}")  # #3339
 
 
 @pytest.mark.parametrize("wf", WFS)
@@ -332,7 +332,7 @@ def test_the_model_runs_only_on_a_card_outcome_and_the_mail_waits_for_the_title(
     for sid in ("ib_mail_title_model", "ib_mail_title"):
         assert steps[sid]["guard"] == "ib_decide.rows_derived.0.outcome == 'card'", sid
     assert steps["ib_mail_title_model"]["skill_ref"] == {"skill_id": "ams_mail_title_write",
-                                                         "version": "1.0.0"}
+                                                         "version": "1.1.0"}  # #3339
     assert steps["ib_mail_title_model"]["for_each"]["on_item_error"] == "continue"
     assert "ib_mail_title" in steps["ib_mail"]["depends_on"]
 
@@ -341,15 +341,15 @@ def test_the_title_skill_is_an_l0_self_hosted_extractor_with_two_fields():
     lib = json.loads((PACKS / "library-ams-intake.json").read_text("utf-8"))
     entry = next(e for e in lib["skills"] if e["skill_id"] == "ams_mail_title_write")
     assert (entry["version"], entry["delegation_level"], entry["spec"]["skill_type"]) == (
-        "1.0.0", "L0", "extractor")
+        "1.1.0", "L0", "extractor")
     op = entry["spec"]["operations"][0]
     assert op["kind"] == "extract"  # one gateway: redaction fail-closed, ai_invocations, metrics
-    assert [f["name"] for f in op["params"]["fields"]] == ["title_part", "period_part"]
+    assert [f["name"] for f in op["params"]["fields"]] == ["title_part", "period_part", "subject_rest"]
 
 
 # ── R-10: other use cases and versions ─────────────────────────────────────────
 def test_versions_pass_the_portal_ones_and_the_pack_keeps_its_rai_version():
-    assert [_wf(w)["version"] for w in WFS] == ["5.4.0", "4.5.0", "4.5.0"]  # > dev 5.3.0 / 4.4.0
+    assert [_wf(w)["version"] for w in WFS] == ["5.7.0", "4.8.0", "4.8.0"]  # #3339 > dev 5.6.0 / 4.7.0
     assert _pack()["pack_version"] == "1.11.0"
 
 
@@ -366,4 +366,46 @@ def test_the_sr_20_1_row_and_the_mail_result_flow_are_unchanged():
     chains = next(t for t in _pack()["tables"] if t["name"] == "ams_data_export_chains")
     row = next(r for r in chains["rows"] if r["use_case"] == "SR-20.1")
     assert row["mail_subject_template"] == "[Request - Data - Key phần mềm] Hỗ trợ xuất key phần mềm {summary}"
-    assert _wf("wf_ams_sr_data_export_mail_result")["version"] == "3.0.0"
+    assert _wf("wf_ams_sr_data_export_mail_result")["version"] == "3.4.0"  # #3339 comment
+
+
+# ── #3339: the model writes the whole part after the prefix; no repeated time ──
+TADS_69150 = "[AI TEST] SR-08.1 Hỗ trợ export báo cáo CSAT Long Châu tháng 11"
+
+
+def _rest(summary: str, period: str, model: dict | None) -> tuple[str, str]:
+    r = _title(summary, period, model, purpose="Phục vụ báo cáo chất lượng của QA",
+               created="2026-12-17T09:00:00.000+0700")
+    return r["subject_rest"], r["subject_source"]
+
+
+@pytest.mark.parametrize("rest,want", [
+    ("báo cáo CSAT Long Châu tháng 11/2026", "báo cáo CSAT Long Châu tháng 11/2026"),
+    ("export báo cáo CSAT Long Châu - Tháng 11/2026", "báo cáo CSAT Long Châu - Tháng 11/2026"),
+])
+def test_tads_69150_the_model_rest_is_taken_and_a_leading_action_is_cut(rest, want):
+    assert _rest(TADS_69150, "Tháng 11/2026", {"subject_rest": rest}) == (want, "model")
+
+
+@pytest.mark.parametrize("rest", [
+    "báo cáo CSAT Long Châu tháng 11 - Tháng 11/2026",  # the time twice (the TADS-69150 subject)
+    "doanh thu Shopee tháng 11/2026",                   # invented words
+    "báo cáo CSAT Long Châu tháng 12/2026",             # a number not in the detected time
+    "báo cáo CSAT Long Châu",                           # the detected time dropped
+    "[SR-08.1] báo cáo CSAT Long Châu tháng 11/2026",   # tag / code
+])
+def test_a_bad_rest_falls_back_to_title_without_time_plus_period(rest):
+    assert _rest(TADS_69150, "Tháng 11/2026", {"subject_rest": rest}) == (
+        "báo cáo CSAT Long Châu - Tháng 11/2026", "fallback")
+
+
+def test_no_model_answer_is_the_title_without_its_time_plus_period():
+    assert _rest(TADS_69150, "Tháng 11/2026", None) == (
+        "báo cáo CSAT Long Châu - Tháng 11/2026", "fallback")
+    assert _rest("Xuất data bán hàng qua GrabMart", "", None) == ("bán hàng qua GrabMart", "fallback")
+
+
+def test_the_subject_template_has_no_second_period():
+    chains = next(t for t in _pack()["tables"] if t["name"] == "ams_data_export_chains")
+    for row in chains["rows"]:
+        assert "{period_text}" not in row["mail_subject_template"], row["use_case"]

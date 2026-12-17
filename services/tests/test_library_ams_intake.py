@@ -65,7 +65,8 @@ VERSION = {"ams_ticket_fields_plan": "1.7.0",  # #3260 R-15 (1.6.0: #3166 R-14 (
            "ams_use_case_detect": "1.2.0",  # #3082: memo on extract_fields
            "ams_requester_ask_text": "1.3.0",  # #3230: re-ask once per person comment, ledger by UTC time (1.2.0 / 1.1.0 kept)
            # #2375 (AD-12): + optional mode / evidence_file_pattern
-           "ams_requester_version": "1.1.0"}
+           "ams_requester_version": "1.1.0",
+           "ams_mail_title_write": "1.1.0"}  # #3339: + subject_rest
 #: #2375 AD-12: the one definition whose usage parameters choose the version RULE (mode,
 #: evidence-file pattern) — not an op-chain edit; every other definition declares none (AD-1).
 PARAMETERS = {"ams_requester_version": ["mode", "evidence_file_pattern"]}

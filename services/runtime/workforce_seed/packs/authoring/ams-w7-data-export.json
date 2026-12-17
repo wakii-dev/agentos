@@ -16,7 +16,8 @@
     "#3046 (B 2026-12-10): ams_data_export_chains 1.2.0 — tiêu đề [Request - Data - ICT|VAC|Thuốc] Hỗ trợ xuất data <tiêu đề ticket>, mở đầu «Dear anh,», từng ý một dòng (người yêu cầu, người confirm, người phụ trách AMS, mục đích, rule, thời gian, bảng tên cột template, ticket có link); SR-06.1 2.5.0, SR-07.1 / SR-08.1 2.3.0; pack 1.5.0.",
     "#3047 (2026-12-10, spec ams-sr-data-export R-26/R-27): 1.7.0 — ams_data_export_asks 1.2.0 (câu confirm_bod / confirm_tbp theo chủ dự án); wf_ams_sr_data_export_mail_result 1.2.0, SR-06.1 2.6.0, SR-07.1 / SR-08.1 2.4.0 — comment đồng ý (team_comment cho W1-02, skip_narrative) và từ chối (reply_body cho W1-04) theo người trả lời + tiêu đề mail (reply_sender, subject từ wf_mail_track_replies); thiếu dữ liệu ⇒ «Cần xử lý» mail_reply_incomplete. Ghép trên #3045 (SR-20.1 dùng chung flow): dòng chuỗi có agree_team_comment (SR-20.1) ⇒ comment đồng ý lấy dòng đó; use case có câu ams_reject_replies ⇒ câu từ chối lấy câu đó; chỉ khi không có hai thứ này mới dùng câu theo người trả lời và mới đòi người trả lời / tiêu đề / lý do (mail_reply_incomplete) — theo dữ liệu bảng, không if theo use case.",
     "#3133 (2026-12-14, spec ams-sr-data-export R-31 / R-32, AD-50 / AD-51): 1.8.0 — ams_data_export_chains 1.4.0: mẫu mail SR-06.1 / 07.1 / 08.1 «Người confirm: {confirm_block}» một dòng; block ams_data_export: confirm_block = «mã - tên - chức danh|BOD» (comment) / «Ảnh xác nhận đính kèm» (ảnh, không tên tệp) / confirm_line (không «+ »); bỏ description_line («Template lấy từ mô tả ticket: …») khỏi thân mail và approval_summary (bảng template đã liệt kê cột). wf_ams_sr_06_1 2.8.0, wf_ams_sr_07_1 / wf_ams_sr_08_1 2.6.0. Bảng chains lên version mới ⇒ To/CC nhập trên Portal về rỗng, chủ dự án chấp nhận nhập lại sau deploy (B 2026-12-14). Dòng SR-20.1 không đổi.",
-    "#3312/#3316/#3318 (2026-12-17, spec ams-w7-pii-review-mail-title): SR-06.1 5.4.0, SR-07.1 / 08.1 4.5.0 (vượt 5.3.0 / 4.4.0 trên dev); ams_data_export_chains 1.6.0 (chỉ mẫu tiêu đề 3 dòng W7); pack_version giữ 1.11.0 (không ký lại RAI)."
+    "#3312/#3316/#3318 (2026-12-17, spec ams-w7-pii-review-mail-title): SR-06.1 5.4.0, SR-07.1 / 08.1 4.5.0 (vượt 5.3.0 / 4.4.0 trên dev); ams_data_export_chains 1.6.0 (chỉ mẫu tiêu đề 3 dòng W7); pack_version giữ 1.11.0 (không ký lại RAI).",
+    "#3339 (2026-12-17): tiêu đề mail = «[Request - Data - <chuỗi>] Hỗ trợ xuất data » + subject_rest do mô hình viết cả phần sau (gồm thời gian), kiểm tất định: một dòng, ≤120, không tag/mã SR-INC, cụm hành động đầu bị cắt (không loại cả câu), mọi từ có trong tiêu đề/mục đích/thời gian ticket, mọi số thuộc thời gian detect (+ năm tạo ticket), đủ số của thời gian detect, không số nào lặp; không đạt ⇒ tiêu đề ticket đã bỏ cụm thời gian + « - » + thời gian detect (TADS-69150 lặp «tháng 11»). SR-06.1 5.7.0, SR-07.1 / 08.1 4.8.0 (vượt 5.6.0 / 4.7.0 trên dev), mail_result 3.4.0 (vượt 3.3.0), ams_data_export_chains 1.7.0 (mẫu tiêu đề 3 dòng W7 bỏ « - {period_text}»)."
   ],
   "include_workflows": [
     "wf_ams_sr_06_1",
@@ -57,7 +58,7 @@
           "project",
           "use_case"
         ],
-        "version": "1.6.0",
+        "version": "1.7.0",
         "description": "Chuỗi «Xuất dữ liệu» W7 theo (project · use case) — spec ams-sr-data-export R-14, AD-10. Thiếu dòng ⇒ lượt chạy dừng ở «Cần xử lý» chain_config_missing, không phiếu, không chuyển việc. extra_labels = nhãn riêng chuỗi (Phase 2, giao W1-02); mail_profile = khoá cấu hình mail vận hành (Phase 2, OQ-1 — địa chỉ mail không nằm trong bảng). 1.1.0 (#2830): mail_to / mail_cc = account người duyệt dữ liệu (chỉ account, W7 ghép @fpt.com; Admin nhập trên Portal, không ghi vào repo); mail_subject_template / mail_body_template là CHỮ THƯỜNG với biến {issue_key} {issue_link} {summary} {reporter} {confirm_line} {attachment_names} {export_rule} — cả chữ mẫu lẫn giá trị được escape, {issue_link} là link xem ticket dựng từ địa chỉ Jira của ticket (không có thì là mã ticket); mail_to trống ⇒ «Cần xử lý» mail_config_missing, biến lạ ⇒ mail_template_invalid. 1.2.0 (#3045, spec ams-sr-20-1-software-key AD-8/AD-9): thêm dòng FADS · SR-20.1 (xin KhoiPD duyệt xuất key, {export_rule} = mã đơn + mã sản phẩm × số lượng key do SR-20.1 ghép) và ba cột kết quả đồng ý agree_pl / agree_epic / agree_team_comment (wf_ams_sr_data_export_mail_result chuyển W1-02; {issue_key} được thay, {assignee} để W1-02 tag người xử lý); trống ⇒ như cũ (W7 không ghi PL / Epic / comment riêng). 1.6.0 (#3318, spec ams-w7-pii-review-mail-title AD-7): mẫu tiêu đề SR-06.1 / 07.1 / 08.1 = «[Request - Data - <chuỗi>] Hỗ trợ xuất data {ticket_title_short} - {period_text}» (biến mới: phần tiêu đề do mô hình viết lại có kiểm, thời gian đã detect); mẫu body không đổi.",
         "columns": [
           {
@@ -113,7 +114,7 @@
             "mail_profile": "sr-06-1",
             "mail_to": [],
             "mail_cc": [],
-            "mail_subject_template": "[Request - Data - ICT] Hỗ trợ xuất data {ticket_title_short} - {period_text}",
+            "mail_subject_template": "[Request - Data - ICT] Hỗ trợ xuất data {ticket_title_short}",
             "mail_body_template": "Dear anh/chị,\n\n- Nhờ anh xem xét và confirm giúp em yêu cầu xuất data ICT sau:\n    + **Người yêu cầu:** {requester}\n    + **Người confirm:** {confirm_block}\n\n- **Mục đích:** {export_purpose}\n\n- **Rule lấy:**\n    + Thời gian: {export_period}\n    + {export_rule}\n\n- **Template:**\n{template_table}\n\nAMS phụ trách: {ams_owner}\n\nTicket: {issue_link}\n\nEm cảm ơn anh,",
             "agree_pl": "",
             "agree_epic": "",
@@ -126,7 +127,7 @@
             "mail_profile": "sr-07-1",
             "mail_to": [],
             "mail_cc": [],
-            "mail_subject_template": "[Request - Data - VAC] Hỗ trợ xuất data {ticket_title_short} - {period_text}",
+            "mail_subject_template": "[Request - Data - VAC] Hỗ trợ xuất data {ticket_title_short}",
             "mail_body_template": "Dear anh/chị,\n\n- Nhờ anh xem xét và confirm giúp em yêu cầu xuất data VAC sau:\n    + **Người yêu cầu:** {requester}\n    + **Người confirm:** {confirm_block}\n\n- **Mục đích:** {export_purpose}\n\n- **Rule lấy:**\n    + Thời gian: {export_period}\n    + {export_rule}\n\n- **Template:**\n{template_table}\n\nAMS phụ trách: {ams_owner}\n\nTicket: {issue_link}\n\nEm cảm ơn anh,",
             "agree_pl": "",
             "agree_epic": "",
@@ -141,7 +142,7 @@
             "mail_profile": "sr-08-1",
             "mail_to": [],
             "mail_cc": [],
-            "mail_subject_template": "[Request - Data - THUỐC] Hỗ trợ xuất data {ticket_title_short} - {period_text}",
+            "mail_subject_template": "[Request - Data - THUỐC] Hỗ trợ xuất data {ticket_title_short}",
             "mail_body_template": "Dear anh/chị,\n\n- Nhờ anh xem xét và confirm giúp em yêu cầu xuất data Thuốc sau:\n    + **Người yêu cầu:** {requester}\n    + **Người confirm:** {confirm_block}\n\n- **Mục đích:** {export_purpose}\n\n- **Rule lấy:**\n    + Thời gian: {export_period}\n    + {export_rule}\n\n- **Template:**\n{template_table}\n\nAMS phụ trách: {ams_owner}\n\nTicket: {issue_link}\n\nEm cảm ơn anh,",
             "agree_pl": "",
             "agree_epic": "",
