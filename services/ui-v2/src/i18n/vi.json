@@ -16283,6 +16283,10 @@
     "defaultMessage": "{label} · {n} phiếu · {pct} · kỳ trước {before}",
     "description": "Tooltip một đoạn tự duyệt / người duyệt"
   },
+  "misc.insights.tickets.approvals.previous-tip": {
+    "defaultMessage": "{label} · Kỳ trước ({range}) · {n} phiếu",
+    "description": "Tooltip nút 'kỳ trước N' dưới một dòng chú thích tự duyệt / người duyệt; {range} = khoảng ngày kỳ trước"
+  },
   "misc.insights.tickets.approvals.rate-tip": {
     "defaultMessage": "Tự duyệt {pct} của {total} phiếu đã quyết · kỳ trước {before}",
     "description": "Tooltip tỉ lệ tự duyệt"

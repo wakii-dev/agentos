@@ -53,6 +53,8 @@ const WIDE_ROUTES: readonly string[] = [
   "/kb-admin", // quản trị kho văn bản (bảng)
   "/recording-studio/:skillId/recordings/:recordingId/edit", // sửa các bước ghi (bảng bước + so sánh phiên bản); review/trang kỹ năng giữ standard
   "/content-safety",
+  "/insights", // Giá trị & điểm nghẽn: chỉ tab Tổng quan (ticket theo phòng) cần rộng; /insights/:tab khác giữ standard
+  "/insights/overview",
   "/admin/*", // bảng quản trị
 ];
 
