@@ -147,7 +147,7 @@ def test_pl_epic_come_from_the_conclusion_table_and_sentences_are_step_data():
         ("FADS", "all_passed", "ICT5", "FADS-3347", "", "", False)]  # assignee from W1 ams_assignee_by_pl FADS · ICT5
     overlay = _load(PACKS / f"authoring/{STEM}.json")
     over = next(t for t in overlay["pack"]["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == over["version"] == "1.59.0"
+    assert table["version"] == over["version"] == "1.59.1"
     assert [r for r in over["rows"] if r["use_case"] == "SR-20.1"] == mine
     assert {"c1", "c2", "c3", "c6", "pos", "need"} <= set(row["texts"])
     exprs = json.dumps(step["params"]["derivations"], ensure_ascii=False)

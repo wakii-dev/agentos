@@ -6972,7 +6972,7 @@
           "use_case": "SR-24.01",
           "field": "shop",
           "label": "mã shop",
-          "pattern": "\\b(?:ma\\s*shop|shop|nha\\s*thuoc)\\b[^a-z0-9]{0,12}\\d{5}\\b",
+          "pattern": "(?m)(?:\\b(?:ma\\s*shop|shop|nha\\s*thuoc)\\b[^a-z0-9]{0,12}|^\\s*(?=\\d{5}\\s*$))\\d{5}\\b",
           "source": "text",
           "ask": "thiếu mã shop 5 chữ số",
           "ask_alt": "",
@@ -7655,7 +7655,7 @@
           "tier": ""
         }
       ],
-      "version": "1.59.0"
+      "version": "1.59.1"
     },
     {
       "name": "ams_line_evidence",
@@ -10852,7 +10852,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.161.1"
+      "version": "1.161.2"
     },
     {
       "data_classes": [
