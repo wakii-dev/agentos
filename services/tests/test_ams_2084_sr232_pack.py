@@ -446,28 +446,36 @@ def test_r18_channel_the_order_channel_against_the_listed_channels():
         return [(r["code"], r["required"], r["actual"], r["status"]) for r in evaluate(expr, {"col": col, **col})]
 
     all_met = ("KM-A", "Tất cả", "mọi kênh đều thoả", "đạt")
-    assert run("2") == run(2) == [all_met, ("KM-B", "mRSA, WebRSA", "mRSA (kênh đơn mã 2)", "đạt"),
-                                  ("KM-C", "WebRSA", "mRSA (kênh đơn mã 2)", "không đạt")]
+    # R-18 (h): the order channel reads as the RSA order screen writes it («Kênh bán hàng: Mobile app RSA»)
+    assert run("2") == run(2) == [all_met, ("KM-B", "mRSA, WebRSA", "Mobile app RSA", "đạt"),
+                                  ("KM-C", "WebRSA", "Mobile app RSA", "không đạt")]
     for missing in (None, ""):
         assert run(missing) == [all_met, ("KM-B", "mRSA, WebRSA", "đơn chưa có dữ liệu kênh", "không đối chiếu"),
                                 ("KM-C", "WebRSA", "đơn chưa có dữ liệu kênh", "không đối chiếu")]
     assert [r[3] for r in run("5")] == ["đạt", "đạt", "đạt"]  # 5 = WebRSA (1.1.0), listed by KM-B and KM-C
-    assert [r[3] for r in run("6")] == ["đạt", "không đối chiếu", "không đối chiếu"]  # 6: sources disagree, not mapped
-    assert "kênh đơn mã 6 chưa có trong bảng ánh xạ kênh" in run("6")[1][2]
+    assert [r[3] for r in run("6")] == ["đạt", "không đối chiếu", "không đối chiếu"]  # 6: legacy app, not mapped
+    assert run("6")[1][2] == "App FPTSHOP"  # RSA label only, still not compared
+    # no RSA label ⇒ the Promotion channel name; neither ⇒ the old wording
+    assert run("9")[1][2] == "kênh đơn mã 9 chưa có trong bảng ánh xạ kênh"
+    assert run("12")[1][2] == "WebFSTUDIO"
 
 
 def test_r18_channel_wiring_one_table_and_the_contract():
-    """The order channel reaches s02e from the order read, the mapping is ONE data table (2 = mRSA confirmed 17/12; 1.1.0
-    adds only the codes every source agrees on — 6, 8, 13 disagree between sources and stay out), and the contract
-    fixture — the seed output_schema the hub prunes with (additionalProperties false) — declares the keys aegis !555
-    adds, or the hub would drop them silently."""
+    """The order channel reaches s02e from the order read, the mapping is ONE data table (2 = mRSA confirmed 17/12; 1, 5, 7,
+    12 where every source agrees; 1.2.0: rsa_label = ict-rsa-web listOrderChannel, and 8 / 13 as RSA itself names them;
+    6 stays unmapped), and the contract fixture — the seed output_schema the hub prunes with (additionalProperties
+    false) — declares the keys aegis !555 adds, or the hub would drop them silently."""
     row = _steps()["s02e_promo_conditions"]["inputs"]["rows"][0]
     assert row["order_channel"] == "${s01a_get_order_check_snapshot.items.0.orderChanel?}"
     assert row["channel_map"] == "${table.ams_order_channel_map}"
     table = next(t for t in _load(W2)["tables"] if t["name"] == "ams_order_channel_map")
-    assert table["version"] == "1.1.0"
-    assert {r["order_channel"]: r["promotion_channel"] for r in table["rows"]} == {
-        "1": "WebFPTSHOP", "2": "mRSA", "5": "WebRSA", "7": "RSAEcom", "12": "WebFSTUDIO"}
+    assert table["version"] == "1.2.0"
+    assert {r["order_channel"]: r["promotion_channel"] for r in table["rows"] if r["promotion_channel"]} == {
+        "1": "WebFPTSHOP", "2": "mRSA", "5": "WebRSA", "7": "RSAEcom", "8": "AppCTV", "12": "WebFSTUDIO",
+        "13": "AppFPTShop"}
+    labels = {r["order_channel"]: r["rsa_label"] for r in table["rows"]}
+    assert (labels["2"], labels["5"], labels["8"], labels["13"]) == (
+        "Mobile app RSA", "Web bán hàng RSA", "App CTV", "App FPTShop")
     fx = _load(ROOT / "tools/mcp_mock/fixtures/ict-order-read.json")
     schema = next(t for t in fx["tools"] if t["name"] == "getOrderCheckSnapshot")["output_schema"]
     assert {"orderChanel", "shopCode"} <= set(schema["properties"]) and schema["additionalProperties"] is False
