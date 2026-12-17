@@ -98,11 +98,18 @@ def _cases(st: dict) -> dict[str, dict]:
                  order_status="Hoàn tất cọc (6) " + "z|" * 200,
                  partner_text="đối tác trả lời rất dài | " * 120, reporter_name="u" * 300,
                  typed_note=" Mã đơn nhập khi chạy (" + "Q" * 500 + ") không có trong ticket.")
+    # #3355: an ICT5 with no code matched in the partner image now takes the QC template (see
+    # test_ams_3355). The legacy «Kết quả / Đã kiểm / Kết luận» note is what INC-12.3 keeps when its image
+    # matches a code, so these cases are INC-12.3 with one matched code.
+    def old(txns, **kw):
+        c = txns[0]["code"]
+        return _row(branch="INC-12.3", txns=txns, txn_img=[{"code": c, "st": "no"}], **kw)
+
     return {
-        "ict5_one": _row(txns=[t(1, 2)], partner_text="NCC-MOCK: giao dịch còn treo (mẫu)"),
-        "ict5_four_mixed": _row(txns=[t(1, 9), t(2, 3), t(3, 2), t(4, 9)], mixed_note="lệch"),
-        "ict5_over_n": _row(txns=many),
-        "ict5_worst": _row(**worst),
+        "ict5_one": old([t(1, 2)], partner_text="NCC-MOCK: giao dịch còn treo (mẫu)"),
+        "ict5_four_mixed": old([t(1, 9), t(2, 3), t(3, 2), t(4, 9)], mixed_note="lệch"),
+        "ict5_over_n": old(many),
+        "ict5_worst": old(**worst),
         "need_info": _row(check_id="need_info", txns=[t(1, 2)], images_ok=0,
                           asks=["thiếu ảnh check với đối tác (mẫu)", "ảnh a.png chưa thấy số đơn"]),
         "need_info_worst": _row(check_id="need_info", images_ok=0,
@@ -219,7 +226,7 @@ def _comments(w3: dict, w1: dict, step: dict) -> dict[str, tuple[str, str, list]
 def test_pack_is_2_1_7_and_hands_the_table_over(packs):
     w3, _ = packs
     wf = _wf(w3, WF)
-    assert wf["version"] == "2.9.1"  # 2.9.1 #3335 (cắt bình luận); 2.9.0 #3335; 2.8.4 #3337; 2.8.3 #3246; 2.8.2 #3198; 2.8.1 #3181 review; 2.8.0 #3181; 2.7.1 #3071; 2.7.0 #3059; 2.6.1 #2958; 2.6.0 #2932 (reply to requester after ICT5; lookup_error to the #2517 fallback); 2.5.0 #2903 (log part only when read); 2.4.0 #2903; 2.3.0 spec ams-inc-12-1-ncc-log; 2.2.1 #2783: rerouted run ends reviewed — no W1-02 fallback card
+    assert wf["version"] == "2.9.2"  # 2.9.2 #3355; 2.9.1 #3335 (cắt bình luận); 2.9.0 #3335; 2.8.4 #3337; 2.8.3 #3246; 2.8.2 #3198; 2.8.1 #3181 review; 2.8.0 #3181; 2.7.1 #3071; 2.7.0 #3059; 2.6.1 #2958; 2.6.0 #2932 (reply to requester after ICT5; lookup_error to the #2517 fallback); 2.5.0 #2903 (log part only when read); 2.4.0 #2903; 2.3.0 spec ams-inc-12-1-ncc-log; 2.2.1 #2783: rerouted run ends reviewed — no W1-02 fallback card
     s06f = _step(w3, WF, "s06f_reply_handoff")["params"]["handoff_inputs"]
     s06g = _step(w3, WF, "s06g_handoff")["params"]["handoff_inputs"]
     assert s06f["reply_text"] == "${s06e_ticket_text.rows_derived.0.reply_body}"
@@ -273,11 +280,13 @@ def test_the_golden_pins_the_new_comment():
               if c["expect"]["decisions"].get(key + "reply_body")]  # "" = no comment (#2932)
     assert len(notes) >= 4 and len(bodies) >= 30
     old = [n for n in notes if NEW_HEAD not in n.split("\n")]  # #3181: INC-12.1 ict5 uses the 5-column table
-    assert len(old) >= 2 and all(TABLE_HEAD in n.split("\n") and "\nKết luận: " in n for n in old)
+    # #3355: the golden has no old-format note left (an ICT5 without a matched code takes the template)
+    assert all(TABLE_HEAD in n.split("\n") and "\nKết luận: " in n for n in old)
     new = [n for n in notes if NEW_HEAD in n.split("\n")]
+    assert len(new) >= 5
     assert all("Kết luận" not in n and len(n.split("\n\n")[1].split("\n")[0].strip("|").split("||")) == 5
                and all(len(r.strip("|").split("|")) == 5 for r in n.split("\n\n")[1].split("\n")[1:])
-               for n in new)  # the golden has no 5-column note yet; the unit tests below pin it
+               for n in new)
     short = [b for b in bodies if "bổ sung thông tin còn thiếu:" in b]
     assert short and all("\nKết luận: " in b for b in bodies if b not in short)
     assert not [t for t in notes + bodies if "luật PL" in t]
@@ -352,11 +361,11 @@ def test_inc121_unread_partner_reply_is_never_guessed(packs):
     assert [r.split("|")[5] for r in rows] == ["Không ghi nhận", "Chưa đọc được phản hồi", "Có ghi nhận"]
 
 
-def test_inc121_without_a_code_match_or_on_inc123_keeps_the_old_comment(packs):
-    st = _status(packs[0])
-    for row in (_img13(st, []), _img13(st, [(3, "no")], branch="INC-12.3")):
-        note = _note(packs, row)
-        assert NEW_HEAD not in note and TABLE_HEAD in note.split("\n") and "Kết luận: " in note
+def test_inc123_with_a_matched_code_keeps_the_old_comment(packs):
+    """#3355: no code match no longer means the old comment (it takes the template); INC-12.3 whose image
+    matched a code still does."""
+    note = _note(packs, _img13(_status(packs[0]), [(3, "no")], branch="INC-12.3"))
+    assert NEW_HEAD not in note and TABLE_HEAD in note.split("\n") and "Kết luận: " in note
 
 
 @pytest.mark.parametrize("label", ["lists every PIS txn", "table without the image filter"])
@@ -365,7 +374,7 @@ def test_inc121_new_table_mutations_are_caught(packs, label):
     step = copy.deepcopy(_step(packs[0], WF, "s06e_ticket_text"))
     d = next(x for x in step["params"]["derivations"] if x["as"] == "new_fmt")
     if label == "lists every PIS txn":
-        t = next(x for x in step["params"]["derivations"] if x["as"] == "tx_img")
+        t = next(x for x in step["params"]["derivations"] if x["as"] == "tx_img_hit")
         assert "if m['code'] == c" in t["expr"]
         t["expr"] = t["expr"].replace("if m['code'] == c", "if True")
     else:
