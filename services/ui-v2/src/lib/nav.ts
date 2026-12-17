@@ -125,7 +125,9 @@ export const NAV_ITEMS: NavItem[] = [
   // nếu một ngày quyền đó bị siết, chứ không phải để ẩn với ai hôm nay.
   navItem({ to: "/devices", message: NAV_MESSAGES.devices, icon: Laptop, capability: "devices.link" }),
   navItem({ to: "/templates", message: NAV_MESSAGES.templates, icon: LayoutTemplate }),
-  navItem({ to: "/insights", message: NAV_MESSAGES.insights, icon: TrendingUp, capability: "metrics.read" }),
+  // spec insights-ticket-dashboard §Design 1: tab Tổng quan cần `insights.view_domain` (lead phòng, admin nền tảng),
+  // ba tab còn lại giữ `metrics.read` ⇒ cổng "một trong" (AD-28). Ai chỉ có `metrics.read` vào thẳng tab Giá trị.
+  navItem({ to: "/insights", message: NAV_MESSAGES.insights, icon: TrendingUp, capability: ["insights.view_domain", "metrics.read"] }),
   // Văn phòng số (spec living-enterprise R-33): app 3D riêng `apps/living-enterprise`, cùng image + cùng
   // origin (nginx `/living-enterprise/`), tự kiểm phiên BFF lúc mở. Không `capability`: ai đăng nhập
   // được đều xem được (chủ dự án 2026-11-08); đứng cạnh "Giá trị & điểm nghẽn" vì cùng là màn quan sát.

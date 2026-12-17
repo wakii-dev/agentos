@@ -16187,134 +16187,6 @@
     "defaultMessage": "Giá trị tạo ra",
     "description": "Tên chỉ số: giá trị tạo ra"
   },
-  "misc.insights.overview.approved": {
-    "defaultMessage": "Đã duyệt",
-    "description": "Ô: số phiếu đã duyệt"
-  },
-  "misc.insights.overview.avg-decide": {
-    "defaultMessage": "Thời gian duyệt trung bình",
-    "description": "Ô: thời gian trung bình từ lúc có phiếu tới lúc được duyệt hoặc từ chối"
-  },
-  "misc.insights.overview.cancelled": {
-    "defaultMessage": "Đã huỷ",
-    "description": "Ô: số phiếu đã huỷ"
-  },
-  "misc.insights.overview.dur-h": {
-    "defaultMessage": "{h} giờ",
-    "description": "Thời lượng tròn giờ; {h} = giờ"
-  },
-  "misc.insights.overview.dur-hm": {
-    "defaultMessage": "{h} giờ {m} phút",
-    "description": "Thời lượng giờ + phút; {h} = giờ, {m} = phút"
-  },
-  "misc.insights.overview.dur-less": {
-    "defaultMessage": "dưới 1 phút",
-    "description": "Thời lượng dưới một phút"
-  },
-  "misc.insights.overview.dur-m": {
-    "defaultMessage": "{m} phút",
-    "description": "Thời lượng dưới một giờ; {m} = phút"
-  },
-  "misc.insights.overview.failed": {
-    "defaultMessage": "Lỗi",
-    "description": "Ô: số ca làm lỗi"
-  },
-  "misc.insights.overview.failed-count": {
-    "defaultMessage": "{n} ca lỗi",
-    "description": "Cuối dòng quy trình lỗi nhiều; {n} = số ca làm lỗi"
-  },
-  "misc.insights.overview.group-approvals": {
-    "defaultMessage": "Phiếu duyệt trong {d} ngày",
-    "description": "Nhóm ô: số phiếu duyệt đã quyết trong khoảng ngày; {d} = số ngày"
-  },
-  "misc.insights.overview.group-attention": {
-    "defaultMessage": "Cần người xử lý ngay",
-    "description": "Nhóm ô: những việc đang chờ một người xử lý"
-  },
-  "misc.insights.overview.group-hints": {
-    "defaultMessage": "Gợi ý",
-    "description": "Nhóm: chỗ nên xem trước (quy trình lỗi nhiều, lỗi hay gặp)"
-  },
-  "misc.insights.overview.group-runs": {
-    "defaultMessage": "Ca làm trong {d} ngày",
-    "description": "Nhóm ô: số ca làm trong khoảng ngày; {d} = số ngày"
-  },
-  "misc.insights.overview.heading": {
-    "defaultMessage": "Tổng quan",
-    "description": "Tiêu đề ẩn (sr-only) của tab Tổng quan"
-  },
-  "misc.insights.overview.link-aria": {
-    "defaultMessage": "{label}: {value}. Mở danh sách.",
-    "description": "aria-label của một ô số bấm được; {label} = tên ô, {value} = giá trị"
-  },
-  "misc.insights.overview.loading": {
-    "defaultMessage": "Đang tải tổng quan…",
-    "description": "Spinner khi tải tab Tổng quan"
-  },
-  "misc.insights.overview.my-tasks": {
-    "defaultMessage": "Việc chờ tôi",
-    "description": "Ô: số việc đang chờ chính người xem làm"
-  },
-  "misc.insights.overview.needs-review": {
-    "defaultMessage": "AI chưa chắc",
-    "description": "Ô: số dòng mà quy trình dừng vì AI chưa chắc kết quả"
-  },
-  "misc.insights.overview.no-hints": {
-    "defaultMessage": "Chưa có lỗi nào để gợi ý.",
-    "description": "Trống: không có quy trình lỗi / nguyên nhân lỗi nào trong khoảng này"
-  },
-  "misc.insights.overview.pending": {
-    "defaultMessage": "Phiếu chờ duyệt",
-    "description": "Ô: số phiếu đang chờ duyệt"
-  },
-  "misc.insights.overview.pending-over-24h": {
-    "defaultMessage": "{n} phiếu chờ quá 24 giờ",
-    "description": "Dưới ô phiếu chờ: số phiếu đã chờ hơn 24 giờ; {n} = số phiếu"
-  },
-  "misc.insights.overview.reason-count": {
-    "defaultMessage": "{n} dòng",
-    "description": "Cuối dòng nguyên nhân lỗi hay gặp; {n} = số dòng"
-  },
-  "misc.insights.overview.rejected": {
-    "defaultMessage": "Đã từ chối",
-    "description": "Ô: số phiếu đã từ chối"
-  },
-  "misc.insights.overview.succeeded": {
-    "defaultMessage": "Thành công",
-    "description": "Ô: số ca làm thành công"
-  },
-  "misc.insights.overview.success-rate": {
-    "defaultMessage": "Tỉ lệ thành công",
-    "description": "Ô: tỉ lệ ca làm thành công trên số ca đã kết thúc"
-  },
-  "misc.insights.overview.system-errors": {
-    "defaultMessage": "Lỗi hệ thống",
-    "description": "Ô: số dòng lỗi do công cụ hoặc hệ thống"
-  },
-  "misc.insights.overview.top-reason-aria": {
-    "defaultMessage": "{reason}: {n} dòng. Mở danh sách.",
-    "description": "aria-label một dòng nguyên nhân lỗi; {reason} = nguyên nhân, {n} = số dòng"
-  },
-  "misc.insights.overview.top-reasons": {
-    "defaultMessage": "Lỗi hay gặp nhất",
-    "description": "Gợi ý: các nguyên nhân lỗi hay gặp nhất ở tab Cần xử lý"
-  },
-  "misc.insights.overview.top-workflow-aria": {
-    "defaultMessage": "{name}: {n} ca làm lỗi. Mở danh sách.",
-    "description": "aria-label một dòng quy trình lỗi nhiều; {name} = tên quy trình, {n} = số ca lỗi"
-  },
-  "misc.insights.overview.top-workflows": {
-    "defaultMessage": "Quy trình lỗi nhiều nhất",
-    "description": "Gợi ý: các quy trình có nhiều ca làm lỗi nhất"
-  },
-  "misc.insights.overview.trend": {
-    "defaultMessage": "Tỉ lệ thành công mỗi ngày",
-    "description": "Mô tả đường xu hướng tỉ lệ ca làm thành công theo ngày"
-  },
-  "misc.insights.overview.waiting": {
-    "defaultMessage": "Đang chờ",
-    "description": "Ô: số ca làm đang chờ (duyệt hoặc đăng nhập)"
-  },
   "misc.insights.page.days": {
     "defaultMessage": "{d} ngày",
     "description": "Nút khoảng thời gian; {d} = số ngày"
@@ -16322,6 +16194,18 @@
   "misc.insights.page.desc": {
     "defaultMessage": "Quy trình đang tiết kiệm được gì, chỗ nào đang nghẽn, và mục tiêu cải thiện đang đi tới đâu.",
     "description": "Mô tả trang"
+  },
+  "misc.insights.page.loading": {
+    "defaultMessage": "Đang tải…",
+    "description": "Spinner khi chưa biết quyền của người xem"
+  },
+  "misc.insights.page.no-overview": {
+    "defaultMessage": "Bạn chưa có quyền xem tab Tổng quan",
+    "description": "Người không có insights.view_domain mở /insights/overview"
+  },
+  "misc.insights.page.no-overview-hint": {
+    "defaultMessage": "Tab này dành cho trưởng phòng và quản trị nền tảng. Các tab Giá trị, Điểm nghẽn, Mục tiêu vẫn mở được.",
+    "description": "Giải thích thiếu quyền tab Tổng quan"
   },
   "misc.insights.page.tab.bottlenecks": {
     "defaultMessage": "Điểm nghẽn",
@@ -16333,7 +16217,7 @@
   },
   "misc.insights.page.tab.overview": {
     "defaultMessage": "Tổng quan",
-    "description": "Tab tổng quan (mặc định)"
+    "description": "Tab tổng quan (ticket theo phòng ban)"
   },
   "misc.insights.page.tab.value": {
     "defaultMessage": "Giá trị",
@@ -16346,6 +16230,10 @@
   "misc.insights.page.title": {
     "defaultMessage": "Giá trị & điểm nghẽn",
     "description": "Tiêu đề trang Giá trị & điểm nghẽn"
+  },
+  "misc.insights.page.today": {
+    "defaultMessage": "Hôm nay",
+    "description": "Nút kỳ 'Hôm nay' (chỉ tab Tổng quan)"
   },
   "misc.insights.page.window": {
     "defaultMessage": "Khoảng thời gian",
@@ -16366,6 +16254,550 @@
   "misc.insights.sparkline.empty": {
     "defaultMessage": "Không có số liệu trong khoảng này.",
     "description": "Biểu đồ xu hướng không có điểm dữ liệu"
+  },
+  "misc.insights.tickets.approvals.auto": {
+    "defaultMessage": "Tự duyệt",
+    "description": "Phiếu được hệ thống tự duyệt"
+  },
+  "misc.insights.tickets.approvals.down": {
+    "defaultMessage": "Giảm {d} điểm so với kỳ trước",
+    "description": "Chênh tỉ lệ tự duyệt, giảm"
+  },
+  "misc.insights.tickets.approvals.human": {
+    "defaultMessage": "Người duyệt",
+    "description": "Phiếu do người duyệt hoặc từ chối"
+  },
+  "misc.insights.tickets.approvals.no-previous": {
+    "defaultMessage": "Kỳ trước chưa có phiếu nào được quyết",
+    "description": "Không so được vì kỳ trước 0 phiếu"
+  },
+  "misc.insights.tickets.approvals.none": {
+    "defaultMessage": "Chưa có phiếu nào được quyết trong kỳ này.",
+    "description": "Khối tự duyệt khi 0 phiếu"
+  },
+  "misc.insights.tickets.approvals.part-tip": {
+    "defaultMessage": "{label} · {n} phiếu · {pct} · kỳ trước {before}",
+    "description": "Tooltip một đoạn tự duyệt / người duyệt"
+  },
+  "misc.insights.tickets.approvals.rate-tip": {
+    "defaultMessage": "Tự duyệt {pct} của {total} phiếu đã quyết · kỳ trước {before}",
+    "description": "Tooltip tỉ lệ tự duyệt"
+  },
+  "misc.insights.tickets.approvals.same": {
+    "defaultMessage": "Không đổi so với kỳ trước",
+    "description": "Tỉ lệ tự duyệt không đổi"
+  },
+  "misc.insights.tickets.approvals.title": {
+    "defaultMessage": "Phiếu được tự duyệt",
+    "description": "Tiêu đề khối tỉ lệ phiếu tự duyệt"
+  },
+  "misc.insights.tickets.approvals.up": {
+    "defaultMessage": "Tăng {d} điểm so với kỳ trước",
+    "description": "Chênh tỉ lệ tự duyệt, tăng; {d} = số điểm phần trăm"
+  },
+  "misc.insights.tickets.delta.aria": {
+    "defaultMessage": "{key}: {formula}",
+    "description": "aria-label nhãn tăng giảm; {formula} = công thức"
+  },
+  "misc.insights.tickets.delta.down": {
+    "defaultMessage": "Công thức: {now} so với {before}, giảm {d}",
+    "description": "Tooltip nhãn giảm"
+  },
+  "misc.insights.tickets.delta.new": {
+    "defaultMessage": "mới",
+    "description": "Nhãn: kỳ trước bằng 0"
+  },
+  "misc.insights.tickets.delta.new-tip": {
+    "defaultMessage": "Công thức: {now} so với 0 ở kỳ trước",
+    "description": "Tooltip nhãn 'mới'"
+  },
+  "misc.insights.tickets.delta.previous": {
+    "defaultMessage": "kỳ trước {n}",
+    "description": "Nút số của kỳ trước, đặt dưới / cạnh số kỳ này"
+  },
+  "misc.insights.tickets.delta.same": {
+    "defaultMessage": "Công thức: {now} so với {before}, không đổi",
+    "description": "Tooltip nhãn không đổi"
+  },
+  "misc.insights.tickets.delta.up": {
+    "defaultMessage": "Công thức: {now} so với {before}, tăng {d}",
+    "description": "Tooltip nhãn tăng"
+  },
+  "misc.insights.tickets.department.label": {
+    "defaultMessage": "Phòng ban",
+    "description": "Nhãn ô chọn phòng ban của tab Tổng quan"
+  },
+  "misc.insights.tickets.department.loading": {
+    "defaultMessage": "Đang tải danh sách phòng…",
+    "description": "Spinner khi tải phòng ban"
+  },
+  "misc.insights.tickets.department.none": {
+    "defaultMessage": "Bạn chưa xem được dashboard của phòng nào",
+    "description": "Người xem không lead phòng nào có dashboard"
+  },
+  "misc.insights.tickets.department.none-hint": {
+    "defaultMessage": "Tab này dành cho trưởng phòng và quản trị nền tảng.",
+    "description": "Giải thích khi không có phòng nào"
+  },
+  "misc.insights.tickets.department.not-configured": {
+    "defaultMessage": "Phòng này chưa có dashboard",
+    "description": "Phòng ban chưa khai khối insights"
+  },
+  "misc.insights.tickets.department.not-configured-hint": {
+    "defaultMessage": "Gói phòng ban chưa khai cách tính số cho tab Tổng quan.",
+    "description": "Giải thích phòng chưa có dashboard"
+  },
+  "misc.insights.tickets.department.unknown": {
+    "defaultMessage": "Bạn không xem được dashboard của phòng {id}.",
+    "description": "Mã phòng trên URL không thuộc các phòng người xem được xem"
+  },
+  "misc.insights.tickets.drawer.changed": {
+    "defaultMessage": "Số vừa thay đổi từ {from} thành {to}.",
+    "description": "Số trên ô khác tổng dòng vì dữ liệu vừa đổi"
+  },
+  "misc.insights.tickets.drawer.choices": {
+    "defaultMessage": "Chọn danh sách",
+    "description": "Nhãn a11y nhóm nút chuyển danh sách trong ngăn"
+  },
+  "misc.insights.tickets.drawer.close": {
+    "defaultMessage": "Đóng",
+    "description": "aria-label nút đóng ngăn nguồn"
+  },
+  "misc.insights.tickets.drawer.empty": {
+    "defaultMessage": "Không có dòng nào trong danh sách này.",
+    "description": "Ngăn nguồn trống"
+  },
+  "misc.insights.tickets.drawer.error": {
+    "defaultMessage": "Không tải được danh sách — vui lòng thử lại.",
+    "description": "Lỗi tải dòng nguồn"
+  },
+  "misc.insights.tickets.drawer.how": {
+    "defaultMessage": "Cách tính",
+    "description": "Nhãn phần cách tính"
+  },
+  "misc.insights.tickets.drawer.how-all": {
+    "defaultMessage": "Mỗi ticket tính một lần, vào kỳ có lần đầu hệ thống thấy nó.",
+    "description": "Cách tính: mọi ticket"
+  },
+  "misc.insights.tickets.drawer.how-approval-all": {
+    "defaultMessage": "Mọi phiếu đã duyệt hoặc từ chối, theo thời điểm quyết. Không tính phiếu đã huỷ.",
+    "description": "Cách tính: mọi phiếu đã quyết"
+  },
+  "misc.insights.tickets.drawer.how-auto": {
+    "defaultMessage": "Phiếu được duyệt mà người quyết là hệ thống, theo thời điểm quyết.",
+    "description": "Cách tính: tự duyệt"
+  },
+  "misc.insights.tickets.drawer.how-auto-done": {
+    "defaultMessage": "Quy trình đã kết luận thành công và ticket chưa từng có dòng lỗi.",
+    "description": "Cách tính: trọn luồng"
+  },
+  "misc.insights.tickets.drawer.how-human": {
+    "defaultMessage": "Phiếu do người duyệt hoặc từ chối, theo thời điểm quyết. Không tính phiếu đã huỷ.",
+    "description": "Cách tính: người duyệt"
+  },
+  "misc.insights.tickets.drawer.how-manual-done": {
+    "defaultMessage": "Dòng lỗi mới nhất đã được người xử lý tay.",
+    "description": "Cách tính: xử lý tay"
+  },
+  "misc.insights.tickets.drawer.how-needs-review": {
+    "defaultMessage": "Ticket đang có dòng mở vì AI chưa chắc kết quả.",
+    "description": "Cách tính: AI chưa chắc"
+  },
+  "misc.insights.tickets.drawer.how-project": {
+    "defaultMessage": "Ticket có mã bắt đầu bằng {key}-, tính vào kỳ có lần đầu hệ thống thấy ticket.",
+    "description": "Cách tính: theo dự án"
+  },
+  "misc.insights.tickets.drawer.how-reminder": {
+    "defaultMessage": "Mỗi ticket khác nhau đã được ghi nhắc thành công ở mốc này, tính một lần.",
+    "description": "Cách tính: ticket đã nhắc"
+  },
+  "misc.insights.tickets.drawer.how-reminder-failed": {
+    "defaultMessage": "Các lần ghi nhắc bị lỗi ở mốc này.",
+    "description": "Cách tính: ghi nhắc lỗi"
+  },
+  "misc.insights.tickets.drawer.how-rerun-done": {
+    "defaultMessage": "Dòng lỗi mới nhất đã được chạy lại và quy trình đã kết luận thành công.",
+    "description": "Cách tính: chạy lại thành công"
+  },
+  "misc.insights.tickets.drawer.how-running": {
+    "defaultMessage": "Ticket còn lượt chạy chưa kết thúc hoặc đang chờ người.",
+    "description": "Cách tính: đang chạy / chờ người"
+  },
+  "misc.insights.tickets.drawer.how-system-error": {
+    "defaultMessage": "Ticket đang có dòng lỗi mở do hệ thống hoặc công cụ.",
+    "description": "Cách tính: lỗi hệ thống"
+  },
+  "misc.insights.tickets.drawer.how-type": {
+    "defaultMessage": "Ticket có mã loại {code} ở lượt tiếp nhận mới nhất.",
+    "description": "Cách tính: theo loại yêu cầu"
+  },
+  "misc.insights.tickets.drawer.how-unclassified": {
+    "defaultMessage": "Lượt tiếp nhận mới nhất của ticket không có mã loại.",
+    "description": "Cách tính: chưa phân loại"
+  },
+  "misc.insights.tickets.drawer.how-unconcluded": {
+    "defaultMessage": "Không còn lượt chạy nào nhưng quy trình chưa có kết luận.",
+    "description": "Cách tính: chưa có kết luận"
+  },
+  "misc.insights.tickets.drawer.loading": {
+    "defaultMessage": "Đang tải danh sách…",
+    "description": "Spinner khi tải dòng nguồn"
+  },
+  "misc.insights.tickets.drawer.more": {
+    "defaultMessage": "Tải thêm",
+    "description": "Nút tải trang tiếp theo"
+  },
+  "misc.insights.tickets.drawer.period": {
+    "defaultMessage": "Kỳ",
+    "description": "Nhãn kỳ của danh sách"
+  },
+  "misc.insights.tickets.drawer.title-approval-all": {
+    "defaultMessage": "Phiếu đã quyết",
+    "description": "Tiêu đề ngăn: mọi phiếu đã duyệt hoặc từ chối"
+  },
+  "misc.insights.tickets.drawer.title-auto": {
+    "defaultMessage": "Phiếu tự duyệt",
+    "description": "Tiêu đề ngăn: phiếu được tự duyệt"
+  },
+  "misc.insights.tickets.drawer.title-human": {
+    "defaultMessage": "Phiếu người duyệt",
+    "description": "Tiêu đề ngăn: phiếu do người quyết"
+  },
+  "misc.insights.tickets.drawer.title-project": {
+    "defaultMessage": "Ticket dự án {key}",
+    "description": "Tiêu đề ngăn: ticket của một dự án"
+  },
+  "misc.insights.tickets.drawer.title-reminder": {
+    "defaultMessage": "Ticket được nhắc {label}",
+    "description": "Tiêu đề ngăn: ticket đã nhắc ở một mốc"
+  },
+  "misc.insights.tickets.drawer.title-reminder-failed": {
+    "defaultMessage": "Lần ghi nhắc lỗi {label}",
+    "description": "Tiêu đề ngăn: các lần ghi nhắc lỗi ở một mốc"
+  },
+  "misc.insights.tickets.drawer.title-status": {
+    "defaultMessage": "Ticket: {label}",
+    "description": "Tiêu đề ngăn: ticket của một nhóm trạng thái"
+  },
+  "misc.insights.tickets.drawer.title-status-all": {
+    "defaultMessage": "Ticket tiếp nhận",
+    "description": "Tiêu đề ngăn: mọi ticket của kỳ"
+  },
+  "misc.insights.tickets.drawer.title-type": {
+    "defaultMessage": "Ticket loại {code}",
+    "description": "Tiêu đề ngăn: ticket của một loại yêu cầu"
+  },
+  "misc.insights.tickets.drawer.title-unclassified": {
+    "defaultMessage": "Ticket chưa phân loại",
+    "description": "Tiêu đề ngăn: ticket chưa phân loại"
+  },
+  "misc.insights.tickets.drawer.total": {
+    "defaultMessage": "{n} dòng",
+    "description": "Tổng số dòng của danh sách"
+  },
+  "misc.insights.tickets.empty-period": {
+    "defaultMessage": "Chưa có ticket nào trong kỳ này.",
+    "description": "Một khối của tab Tổng quan khi kỳ không có dữ liệu"
+  },
+  "misc.insights.tickets.export.error": {
+    "defaultMessage": "Không xuất được tệp Excel.",
+    "description": "Lỗi xuất khi server không trả câu cụ thể"
+  },
+  "misc.insights.tickets.export.running": {
+    "defaultMessage": "Đang xuất…",
+    "description": "Nút Xuất Excel khi đang tải"
+  },
+  "misc.insights.tickets.export.xlsx": {
+    "defaultMessage": "Xuất Excel",
+    "description": "Nút tải tệp xlsx của tab Tổng quan"
+  },
+  "misc.insights.tickets.heading": {
+    "defaultMessage": "Tổng quan ticket",
+    "description": "Tiêu đề ẩn (sr-only) của tab Tổng quan"
+  },
+  "misc.insights.tickets.load-error": {
+    "defaultMessage": "Không tải được tổng quan — vui lòng thử lại.",
+    "description": "Lỗi tải summary"
+  },
+  "misc.insights.tickets.loading": {
+    "defaultMessage": "Đang tải tổng quan…",
+    "description": "Spinner khi tải tab Tổng quan"
+  },
+  "misc.insights.tickets.not-configured": {
+    "defaultMessage": "Chưa cấu hình",
+    "description": "Một khối của tab Tổng quan khi phòng ban chưa khai vai cho khối đó"
+  },
+  "misc.insights.tickets.not-configured-hint": {
+    "defaultMessage": "Phòng này chưa khai cách tính cho khối này.",
+    "description": "Giải thích dưới 'Chưa cấu hình'"
+  },
+  "misc.insights.tickets.open-aria": {
+    "defaultMessage": "{text}. Mở danh sách nguồn.",
+    "description": "aria-label của một con số bấm được; {text} = mô tả đủ nghĩa của số"
+  },
+  "misc.insights.tickets.period-current": {
+    "defaultMessage": "Kỳ này",
+    "description": "Nhãn kỳ đang xem"
+  },
+  "misc.insights.tickets.period-line": {
+    "defaultMessage": "Kỳ này: {current} · so với kỳ trước: {previous} · số lúc {asOf}",
+    "description": "Dòng mô tả kỳ của tab Tổng quan"
+  },
+  "misc.insights.tickets.period-previous": {
+    "defaultMessage": "Kỳ trước",
+    "description": "Nhãn kỳ liền trước, dài bằng kỳ đang xem"
+  },
+  "misc.insights.tickets.projects.bar-tip": {
+    "defaultMessage": "{key} · {period} ({range}) · {n} ticket",
+    "description": "Tooltip số / thanh của một kỳ; {key} = dự án hoặc loại, {period} = Kỳ này/Kỳ trước"
+  },
+  "misc.insights.tickets.projects.heading": {
+    "defaultMessage": "Theo dự án",
+    "description": "Tiêu đề phần dự án khi chưa cấu hình (không có tổng)"
+  },
+  "misc.insights.tickets.projects.heading-total": {
+    "defaultMessage": "Theo dự án · tổng {total}, kỳ trước {previous}",
+    "description": "Tiêu đề phần dự án; {total}/{previous} = tổng ticket các dự án kỳ này / kỳ trước"
+  },
+  "misc.insights.tickets.projects.title": {
+    "defaultMessage": "Ticket theo dự án và loại yêu cầu",
+    "description": "Tiêu đề khối dự án + loại yêu cầu"
+  },
+  "misc.insights.tickets.range": {
+    "defaultMessage": "{from} – {to}",
+    "description": "Khoảng ngày của một kỳ; {from}/{to} = ngày đầu/cuối"
+  },
+  "misc.insights.tickets.reminders.before": {
+    "defaultMessage": "{label} {n}",
+    "description": "Số ticket nhắc ở mốc liền trước; {label} = ngày hoặc giờ"
+  },
+  "misc.insights.tickets.reminders.before-yesterday": {
+    "defaultMessage": "hôm qua {n}",
+    "description": "Số ticket nhắc ở mốc liền trước khi mốc đó là hôm qua (giữa câu, viết thường)"
+  },
+  "misc.insights.tickets.reminders.chart": {
+    "defaultMessage": "Số ticket được nhắc theo thời gian",
+    "description": "Nhãn nhóm các điểm của đường nhắc"
+  },
+  "misc.insights.tickets.reminders.empty": {
+    "defaultMessage": "Chưa có lượt quét nào trong kỳ này.",
+    "description": "Đường nhắc khi không có lượt quét"
+  },
+  "misc.insights.tickets.reminders.err": {
+    "defaultMessage": "Có lần ghi nhắc lỗi",
+    "description": "Nhãn a11y dấu ! đầu dòng tóm tắt"
+  },
+  "misc.insights.tickets.reminders.failed": {
+    "defaultMessage": "{n} lỗi",
+    "description": "Số lần ghi nhắc lỗi ở mốc gần nhất"
+  },
+  "misc.insights.tickets.reminders.failed-tip": {
+    "defaultMessage": "{label} · {n} lần ghi nhắc bị lỗi",
+    "description": "Tooltip số lần ghi nhắc lỗi"
+  },
+  "misc.insights.tickets.reminders.last-run": {
+    "defaultMessage": "Lượt quét gần nhất: {time}",
+    "description": "Thời điểm lượt quét nhắc gần nhất"
+  },
+  "misc.insights.tickets.reminders.latest": {
+    "defaultMessage": "{n} ticket",
+    "description": "Số ticket nhắc ở mốc gần nhất"
+  },
+  "misc.insights.tickets.reminders.latest-tip": {
+    "defaultMessage": "{label} · {n} ticket đã nhắc",
+    "description": "Tooltip số ticket nhắc của một mốc"
+  },
+  "misc.insights.tickets.reminders.ok": {
+    "defaultMessage": "Không có lần ghi nhắc lỗi",
+    "description": "Nhãn a11y dấu ✓ đầu dòng tóm tắt"
+  },
+  "misc.insights.tickets.reminders.point-tip": {
+    "defaultMessage": "{label} · {n} ticket đã nhắc · {f} lần ghi lỗi",
+    "description": "Tooltip một điểm của đường nhắc; {label} = ngày hoặc giờ"
+  },
+  "misc.insights.tickets.reminders.title": {
+    "defaultMessage": "Nhắc ticket im lặng",
+    "description": "Tiêu đề khối đường nhắc ticket"
+  },
+  "misc.insights.tickets.reminders.today": {
+    "defaultMessage": "Hôm nay",
+    "description": "Đầu dòng tóm tắt: mốc gần nhất là hôm nay"
+  },
+  "misc.insights.tickets.reminders.when": {
+    "defaultMessage": "{day} {time}",
+    "description": "Mốc gần nhất ở đầu dòng tóm tắt; {day} = Hôm nay/Hôm qua/ngày, {time} = giờ quét"
+  },
+  "misc.insights.tickets.reminders.yesterday": {
+    "defaultMessage": "Hôm qua",
+    "description": "Đầu dòng tóm tắt: mốc gần nhất là hôm qua"
+  },
+  "misc.insights.tickets.rows.approval": {
+    "defaultMessage": "Phiếu duyệt",
+    "description": "Link mở danh sách phiếu duyệt của ticket"
+  },
+  "misc.insights.tickets.rows.approval-aria": {
+    "defaultMessage": "Mở phiếu duyệt của ticket {key}",
+    "description": "aria-label link phiếu duyệt"
+  },
+  "misc.insights.tickets.rows.caption": {
+    "defaultMessage": "Dòng gốc của số này",
+    "description": "Caption (sr-only) bảng dòng nguồn"
+  },
+  "misc.insights.tickets.rows.col-at": {
+    "defaultMessage": "Thời điểm",
+    "description": "Cột thời điểm của dòng"
+  },
+  "misc.insights.tickets.rows.col-open": {
+    "defaultMessage": "Mở",
+    "description": "Cột liên kết ca làm / phiếu duyệt"
+  },
+  "misc.insights.tickets.rows.col-state": {
+    "defaultMessage": "Trạng thái",
+    "description": "Cột trạng thái / nguyên nhân"
+  },
+  "misc.insights.tickets.rows.col-ticket": {
+    "defaultMessage": "Ticket",
+    "description": "Cột mã ticket"
+  },
+  "misc.insights.tickets.rows.col-title": {
+    "defaultMessage": "Tiêu đề",
+    "description": "Cột tiêu đề ticket"
+  },
+  "misc.insights.tickets.rows.decided-by": {
+    "defaultMessage": "người quyết {who}",
+    "description": "Người quyết phiếu; {who} = định danh"
+  },
+  "misc.insights.tickets.rows.jira-aria": {
+    "defaultMessage": "Mở ticket {key} trên Jira (tab mới)",
+    "description": "aria-label link Jira"
+  },
+  "misc.insights.tickets.rows.no-key": {
+    "defaultMessage": "Không có mã",
+    "description": "Dòng không gắn mã ticket"
+  },
+  "misc.insights.tickets.rows.no-title": {
+    "defaultMessage": "Chưa có tiêu đề",
+    "description": "Ticket chưa đọc được tiêu đề"
+  },
+  "misc.insights.tickets.rows.run": {
+    "defaultMessage": "Ca làm",
+    "description": "Link mở ca làm"
+  },
+  "misc.insights.tickets.rows.run-aria": {
+    "defaultMessage": "Mở ca làm của ticket {key}",
+    "description": "aria-label link ca làm"
+  },
+  "misc.insights.tickets.state.approved": {
+    "defaultMessage": "Đã duyệt",
+    "description": "Dòng phiếu: đã duyệt"
+  },
+  "misc.insights.tickets.state.failed": {
+    "defaultMessage": "Ghi nhắc lỗi",
+    "description": "Dòng nhắc: lần ghi nhắc bị lỗi"
+  },
+  "misc.insights.tickets.state.rejected": {
+    "defaultMessage": "Đã từ chối",
+    "description": "Dòng phiếu: đã từ chối"
+  },
+  "misc.insights.tickets.state.succeeded": {
+    "defaultMessage": "Đã ghi nhắc",
+    "description": "Dòng nhắc: ghi nhắc thành công"
+  },
+  "misc.insights.tickets.status.auto-done": {
+    "defaultMessage": "Trọn luồng",
+    "description": "Nhóm: quy trình kết luận thành công, chưa từng lỗi"
+  },
+  "misc.insights.tickets.status.group-auto": {
+    "defaultMessage": "Tự động hoàn toàn",
+    "description": "Nhóm chú thích: xong không cần người"
+  },
+  "misc.insights.tickets.status.group-error": {
+    "defaultMessage": "Đang lỗi",
+    "description": "Nhóm chú thích: đang lỗi hệ thống hoặc AI chưa chắc"
+  },
+  "misc.insights.tickets.status.group-intervened": {
+    "defaultMessage": "Xong sau can thiệp",
+    "description": "Nhóm chú thích: xong sau khi chạy lại hoặc xử lý tay"
+  },
+  "misc.insights.tickets.status.group-processing": {
+    "defaultMessage": "Đang xử lý",
+    "description": "Nhóm chú thích: đang chạy hoặc chưa có kết luận"
+  },
+  "misc.insights.tickets.status.manual-done": {
+    "defaultMessage": "Xử lý tay",
+    "description": "Nhóm: lỗi rồi được người xử lý tay"
+  },
+  "misc.insights.tickets.status.needs-review": {
+    "defaultMessage": "AI chưa chắc",
+    "description": "Nhóm: quy trình dừng vì AI chưa chắc kết quả"
+  },
+  "misc.insights.tickets.status.processing": {
+    "defaultMessage": "Đang xử lý",
+    "description": "Đoạn xám của thanh trạng thái: gộp 'đang chạy / chờ người' và 'chưa có kết luận'"
+  },
+  "misc.insights.tickets.status.rerun-done": {
+    "defaultMessage": "Chạy lại thành công",
+    "description": "Nhóm: lỗi rồi chạy lại thành công"
+  },
+  "misc.insights.tickets.status.running": {
+    "defaultMessage": "Đang chạy / chờ người",
+    "description": "Nhóm: còn lượt chạy chưa kết thúc hoặc đang chờ người"
+  },
+  "misc.insights.tickets.status.split": {
+    "defaultMessage": "{running}: {a} · {unconcluded}: {b}",
+    "description": "Dòng 2 tooltip đoạn xám: tách hai loại đang xử lý"
+  },
+  "misc.insights.tickets.status.system-error": {
+    "defaultMessage": "Lỗi hệ thống",
+    "description": "Nhóm: đang có lỗi do hệ thống hoặc công cụ"
+  },
+  "misc.insights.tickets.status.tip": {
+    "defaultMessage": "{label} · {n} ticket · {pct}",
+    "description": "Tooltip một nhóm trạng thái; {pct} = tỉ lệ trên tổng"
+  },
+  "misc.insights.tickets.status.title": {
+    "defaultMessage": "Trạng thái ticket",
+    "description": "Tiêu đề khối thanh trạng thái ticket"
+  },
+  "misc.insights.tickets.status.total": {
+    "defaultMessage": "{n} ticket tiếp nhận",
+    "description": "Tổng ticket tiếp nhận trong kỳ (bấm được); {n} = số"
+  },
+  "misc.insights.tickets.status.total-aria": {
+    "defaultMessage": "Ticket tiếp nhận trong kỳ: {n}",
+    "description": "aria-label của tổng ticket"
+  },
+  "misc.insights.tickets.status.unconcluded": {
+    "defaultMessage": "Chưa có kết luận",
+    "description": "Nhóm: không còn lượt chạy nhưng quy trình chưa kết luận"
+  },
+  "misc.insights.tickets.today-range": {
+    "defaultMessage": "Hôm nay {date} (ngày chưa hết)",
+    "description": "Kỳ 'Hôm nay'; {date} = ngày hôm nay"
+  },
+  "misc.insights.tickets.types.classified": {
+    "defaultMessage": "{x} / {y} ticket đã phân loại",
+    "description": "Số ticket đã phân loại trên tổng"
+  },
+  "misc.insights.tickets.types.heading": {
+    "defaultMessage": "Top 5 loại yêu cầu",
+    "description": "Tiêu đề phần loại yêu cầu"
+  },
+  "misc.insights.tickets.types.no-name": {
+    "defaultMessage": "{code} · chưa có tên",
+    "description": "Loại yêu cầu không có tên đầy đủ; {code} = mã loại"
+  },
+  "misc.insights.tickets.types.tip": {
+    "defaultMessage": "{name} · Kỳ này: {now} · Kỳ trước: {before}",
+    "description": "Tooltip một loại yêu cầu; {name} = mã và tên đầy đủ"
+  },
+  "misc.insights.tickets.types.unclassified": {
+    "defaultMessage": "{n} chưa phân loại",
+    "description": "Nút: số ticket chưa phân loại"
+  },
+  "misc.insights.tickets.types.unclassified-tip": {
+    "defaultMessage": "Chưa phân loại · {n} ticket · {pct}",
+    "description": "Tooltip ticket chưa phân loại"
   },
   "misc.insights.unit.hours": {
     "defaultMessage": "{n} giờ",

@@ -388,6 +388,13 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
                "Xem phiếu đã quyết và lượt chạy lỗi của mảng mình"),
     Permission("approvals.failed_runs.act", ("ams.lead", "ams.operator", "ams.approver"),
                "Chạy lại / đánh dấu đã xử lý lượt chạy lỗi của ticket"),
+    # ── Tổng quan ticket theo phòng ban (spec insights-ticket-dashboard §Design 1b) ──
+    # view_domain: the dashboard of the departments the caller LEADS (rank from
+    # authz_evaluator.principal_pairs) + platform.admin (every department). Lead roles are
+    # DERIVED from LEGACY_ROLE_MAP like feedback.view_domain, so a new department's lead gets
+    # it without touching this file. Not admin-class; editable on /admin/rbac.
+    Permission("insights.view_domain", ("platform.admin", *_DOMAIN_LEAD_ROLES),
+               "Xem tổng quan ticket của phòng mình (lead)"),
 )
 
 # Public registry: key → Permission. The authoritative code-default + seed source.

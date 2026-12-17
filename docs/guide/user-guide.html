@@ -147,7 +147,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
     <tr><td><b>Nhân viên số</b></td><td><code>/workforce</code></td><td><code>workers.read</code></td><td>Danh sách nhân viên số, sơ đồ tổ chức, hồ sơ, người được giao và vòng đời — xem mục <a href="#workforce">Nhân viên số</a>.</td></tr>
     <tr><td><b>Thiết bị</b></td><td><code>/devices</code></td><td><code>devices.link</code> (mọi người đã đăng nhập)</td><td>Máy bạn đã liên kết để nhân viên số làm việc ngay trên máy của bạn — xem mục <a href="#devices">Thiết bị</a>.</td></tr>
     <tr><td><b>Mẫu quy trình</b></td><td><code>/templates</code></td><td>Mọi người</td><td>Mẫu quy trình đã phát hành; cài cho pháp nhân rồi chạy ở <b>Chạy quy trình</b>.</td></tr>
-    <tr><td><b>Giá trị &amp; điểm nghẽn</b></td><td><code>/insights</code></td><td><code>metrics.read</code></td><td>Quy trình tiết kiệm được gì, chỗ nào đang nghẽn, mục tiêu cải thiện tới đâu.</td></tr>
+    <tr><td><b>Giá trị &amp; điểm nghẽn</b></td><td><code>/insights</code></td><td><code>insights.view_domain</code> hoặc <code>metrics.read</code></td><td>Tab Tổng quan: ticket của phòng bạn lead (trưởng phòng, quản trị nền tảng). Ba tab còn lại: quy trình tiết kiệm được gì, chỗ nào đang nghẽn, mục tiêu cải thiện tới đâu.</td></tr>
     <tr><td><b>Văn phòng số</b></td><td><code>/living-enterprise/</code></td><td>Mọi người</td><td>Văn phòng 3D của nhân viên số và con người, dành cho lãnh đạo; mở thành một trang riêng. Xem <a href="#digital-office">Văn phòng số</a>.</td></tr>
     <tr><td><b>Nhật ký</b></td><td><code>/audit</code></td><td><code>audit.read</code></td><td>Vết kiểm toán toàn cục của đơn vị.</td></tr>
     <tr><td><b>An toàn nội dung</b></td><td><code>/content-safety</code></td><td><code>guard.admin</code></td><td>Chính sách chặn nội dung vào/ra theo nhóm chủ đề và nhật ký câu bị chặn (đã che danh tính).</td></tr>
@@ -363,7 +363,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 
 <p class="meta">Vị trí: <b>Giới thiệu chung</b> · Đường dẫn <code>/overview</code> (cũng là trang mở đầu khi bạn vào <code>/</code>) · Vai trò: <b>Mọi người</b> (không cần quyền quản trị)</p>
 
-<p class="lead">Giới thiệu chung là cửa vào dành cho người mới: nền tảng giúp gì cho công việc hằng ngày của bạn, một việc đi qua hệ thống thế nào, và nên bắt đầu từ đâu. Trang này chỉ hướng dẫn và dẫn đường — <b>không có số liệu</b>; muốn xem số liệu, hãy mở <b>Phiếu duyệt</b>, <b>Ca làm</b> hoặc tab <b>Tổng quan</b> của <b>Giá trị &amp; điểm nghẽn</b>.</p>
+<p class="lead">Giới thiệu chung là cửa vào dành cho người mới: nền tảng giúp gì cho công việc hằng ngày của bạn, một việc đi qua hệ thống thế nào, và nên bắt đầu từ đâu. Trang này chỉ hướng dẫn và dẫn đường — <b>không có số liệu</b>; muốn xem số liệu, hãy mở <b>Phiếu duyệt</b>, <b>Ca làm</b> hoặc màn <b>Giá trị &amp; điểm nghẽn</b>.</p>
 
 <h3>1. Ô đầu trang</h3>
 <ol class="steps">
@@ -403,7 +403,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 
 <div class="callout tip"><b>Mẹo.</b> Lần đầu dùng, hãy bắt đầu bằng <b>Dạy việc</b>: đưa cho hệ thống một việc mẫu, kiểm tra kết quả chạy thử rồi mới quyết định chạy tự động.</div>
 
-<div class="callout warn"><b>Lưu ý.</b> Trang Giới thiệu chung không hiển thị dữ liệu của bạn nên không có trạng thái “đang tải” hay “trống”. Số lượng việc chờ duyệt, ca làm và xu hướng nằm ở tab <b>Tổng quan</b> của <b>Giá trị &amp; điểm nghẽn</b>.</div>
+<div class="callout warn"><b>Lưu ý.</b> Trang Giới thiệu chung không hiển thị dữ liệu của bạn nên không có trạng thái “đang tải” hay “trống”. Số lượng việc chờ duyệt và ca làm nằm ở <b>Phiếu duyệt</b> và <b>Ca làm</b>; số ticket theo phòng ban nằm ở tab <b>Tổng quan</b> của <b>Giá trị &amp; điểm nghẽn</b>.</div>
 
 <div class="callout role"><b>Quyền.</b> Dành cho mọi người dùng đã đăng nhập, không cần quyền quản trị.</div></section><section id="templates" class="feature"><h2>Chạy quy trình — danh sách, chi tiết &amp; khởi chạy</h2>
 
@@ -636,7 +636,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <li>Bấm các tab phía trên danh sách: <b>Của tôi</b> (ca làm do bạn chạy), <b>Cả nhóm</b> (không lọc theo người), <b>Đang chờ</b> (ca làm đang chờ), <b>Lỗi</b> (ca làm ở trạng thái <b>Lỗi</b>).</li>
   <li>Mở ô <b>Lọc theo quy trình</b> để chọn một quy trình, hoặc giữ <b>Tất cả quy trình</b>.</li>
   <li>Mở ô <b>Khoảng thời gian</b> và chọn <b>7 ngày</b>, <b>30 ngày</b>, <b>90 ngày</b> hoặc <b>Tháng này</b>.</li>
-  <li>Tab, khoảng thời gian và quy trình nằm trên địa chỉ trang (<code>?tab=&amp;range=&amp;workflow=</code>), nên một liên kết từ tab <b>Tổng quan</b> của <b>Giá trị &amp; điểm nghẽn</b> mở đúng danh sách. Mở từ ô <b>Thành công</b> (<code>?status=succeeded</code>) thì trên danh sách có nhãn <b>Chỉ ca thành công</b>; bấm nhãn đó để bỏ lọc.</li>
+  <li>Tab, khoảng thời gian và quy trình nằm trên địa chỉ trang (<code>?tab=&amp;range=&amp;workflow=</code>), nên một liên kết gửi cho đồng nghiệp mở đúng danh sách. Mở bằng liên kết có <code>?status=succeeded</code> thì trên danh sách có nhãn <b>Chỉ ca thành công</b>; bấm nhãn đó để bỏ lọc.</li>
   <li>Dùng ô tìm kiếm (gợi ý <i>Tìm quy trình / mã chạy…</i>) để tìm theo mã ca làm, mã hoặc tên quy trình, hoặc tên người chạy (không phân biệt hoa/thường).</li>
   <li>Quy trình chưa đặt tên hiện <i>Quy trình chưa đặt tên (&lt;mã&gt;)</i> ở cột Quy trình, trong ô <b>Lọc theo quy trình</b>, trong tệp CSV xuất ra và ở tiêu đề trang kết quả — không còn ô trống.</li>
   <li>Tab, khoảng thời gian, quy trình và ô tìm được lọc trên <b>toàn bộ</b> ca làm của bạn, rồi mới chia trang (mỗi trang 20 ca làm). Số trang ở cuối danh sách đếm theo kết quả đã lọc; chỉ có một trang thì không có thanh chuyển trang. Đổi bộ lọc thì danh sách về trang 1.</li>
@@ -2231,22 +2231,29 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 </ul>
 <p>Dán, đánh dấu hoặc gửi cho đồng nghiệp được.</p>
 <div class="callout role"><b>Quyền.</b> Thiếu <code>kb.admin</code> thì trang nói rõ và mọi thao tác bị từ chối. Cấp 1 / Cấp 2 theo phòng ban do hệ thống định danh (SSO/IAM, Keycloak) cấp — xem thẻ <b>Quyền của tôi</b>; muốn đổi thì liên hệ quản trị định danh. Cấu hình và Kill switch cần <code>kb.config</code>. Mọi thao tác ghi được ghi nhật ký kiểm toán.</div></section></div><div class="group" id="grp-insight"><div class="group-band">Phân tích, cài đặt & gói nghiệp vụ</div><section id="insights" class="feature"><h2>Giá trị & Phân tích</h2>
-<p class="meta">Vị trí: <b>Menu chính → Giá trị & điểm nghẽn</b> · Đường dẫn <code>/insights</code> (tab: <code>/insights/overview</code>, <code>/insights/value</code>, <code>/insights/bottlenecks</code>, <code>/insights/goals</code>) · Cần quyền <code>metrics.read</code> để thấy mục menu (mặc định: <code>finance.tax_lead</code>, <code>finance.operator</code>, <code>finance.approver</code>, <code>finance.auditor</code>, <code>platform.admin</code>) · Sửa/ghi: <code>finance.tax_lead</code>, <code>platform.admin</code></p>
-<p class="lead">Menu chỉ có <b>một</b> mục <b>Giá trị & điểm nghẽn</b>, chia thành bốn tab <b>Tổng quan</b> · <b>Giá trị</b> · <b>Điểm nghẽn</b> · <b>Mục tiêu</b>. <b>Tổng quan</b> là tab mở mặc định. Đọc tiếp theo thứ tự: quy trình đang tiết kiệm được gì, chỗ nào đang nghẽn, rồi đặt mục tiêu cải thiện cho chỗ nghẽn ấy. Trang có dòng mô tả “Quy trình đang tiết kiệm được gì, chỗ nào đang nghẽn, và mục tiêu cải thiện đang đi tới đâu.”</p>
+<p class="meta">Vị trí: <b>Menu chính → Giá trị & điểm nghẽn</b> · Đường dẫn <code>/insights</code> (tab: <code>/insights/overview</code>, <code>/insights/value</code>, <code>/insights/bottlenecks</code>, <code>/insights/goals</code>) · Thấy mục menu khi có <code>insights.view_domain</code> (trưởng phòng, <code>platform.admin</code>) <b>hoặc</b> <code>metrics.read</code> (mặc định: <code>finance.tax_lead</code>, <code>finance.operator</code>, <code>finance.approver</code>, <code>finance.auditor</code>, <code>platform.admin</code>) · Sửa/ghi: <code>finance.tax_lead</code>, <code>platform.admin</code></p>
+<p class="lead">Menu chỉ có <b>một</b> mục <b>Giá trị & điểm nghẽn</b>, chia thành bốn tab <b>Tổng quan</b> · <b>Giá trị</b> · <b>Điểm nghẽn</b> · <b>Mục tiêu</b>. Tab <b>Tổng quan</b> chỉ hiện với trưởng phòng và quản trị nền tảng, và là tab mở mặc định của họ; người chỉ có <code>metrics.read</code> không thấy tab này và vào thẳng tab <b>Giá trị</b>. Đọc tiếp theo thứ tự: quy trình đang tiết kiệm được gì, chỗ nào đang nghẽn, rồi đặt mục tiêu cải thiện cho chỗ nghẽn ấy. Trang có dòng mô tả “Quy trình đang tiết kiệm được gì, chỗ nào đang nghẽn, và mục tiêu cải thiện đang đi tới đâu.”</p>
 
-<div class="callout tip"><b>Đường dẫn cũ.</b> Đường dẫn <code>/value</code> không còn là một trang: mở nó sẽ chuyển về <code>/workflows</code>. Muốn xem giá trị, vào <code>/insights/value</code> (hoặc mở mục <b>Giá trị & điểm nghẽn</b> rồi chọn tab <b>Giá trị</b>). Tab nằm trên đường dẫn nên nhấn F5 hoặc nút Quay lại vẫn giữ đúng tab; mở <code>/insights</code> hoặc một tên tab lạ thì vào tab <b>Tổng quan</b>.</div>
+<div class="callout tip"><b>Đường dẫn cũ.</b> Đường dẫn <code>/value</code> không còn là một trang: mở nó sẽ chuyển về <code>/workflows</code>. Muốn xem giá trị, vào <code>/insights/value</code> (hoặc mở mục <b>Giá trị & điểm nghẽn</b> rồi chọn tab <b>Giá trị</b>). Tab, khoảng thời gian, phòng ban và ngăn nguồn đang mở nằm trên đường dẫn nên nhấn F5 hoặc nút Quay lại vẫn giữ đúng màn; mở một tên tab lạ thì hiện trang “Không tìm thấy trang”. Người không có quyền tab Tổng quan mở <code>/insights/overview</code> thì thấy “Bạn chưa có quyền xem tab Tổng quan”.</div>
 
-<h3>Khoảng thời gian dùng chung</h3>
-<p>Ở góc trên phải của tab <b>Tổng quan</b>, tab <b>Giá trị</b> và tab <b>Điểm nghẽn</b> có ba nút <b>7 ngày</b>, <b>30 ngày</b>, <b>90 ngày</b> (mặc định <b>30 ngày</b>). Ba tab dùng chung một lựa chọn, nên số ở ba tab luôn nói về cùng một khoảng. Tab <b>Mục tiêu</b> không có nhóm nút này.</p>
+<h3>Khoảng thời gian</h3>
+<p>Ở góc trên phải, tab <b>Tổng quan</b> có bốn nút <b>Hôm nay</b>, <b>7 ngày</b>, <b>30 ngày</b>, <b>90 ngày</b> (mặc định <b>7 ngày</b>). Kỳ tính theo ngày lịch giờ Việt Nam và gồm cả hôm nay; kỳ trước dài bằng kỳ này, liền trước nó; <b>Hôm nay</b> so với cả ngày hôm qua và ghi rõ là ngày chưa hết. Tab <b>Giá trị</b> và tab <b>Điểm nghẽn</b> có ba nút <b>7 ngày</b>, <b>30 ngày</b>, <b>90 ngày</b> (mặc định <b>30 ngày</b>) và dùng chung lựa chọn với nhau; đang ở <b>Hôm nay</b> mà chuyển sang hai tab này thì về <b>7 ngày</b>. Tab <b>Mục tiêu</b> không có nhóm nút này.</p>
 
 <h3>Tab Tổng quan (<code>/insights/overview</code>)</h3>
-<p>Tab mở mặc định, cần quyền <code>metrics.read</code> như cả trang. Số trên tab là số <b>theo đúng quyền xem của người đang mở</b>: hai người có quyền khác nhau có thể thấy số khác nhau. Bấm một ô thì mở danh sách đã lọc sẵn, số dòng khớp số trên ô.</p>
+<p>Dashboard ticket <b>theo phòng ban</b>, cần quyền <code>insights.view_domain</code>. Trưởng phòng nào thấy dashboard phòng đó, với mọi ticket thuộc pháp nhân của mình; quản trị nền tảng thấy mọi phòng. Xem được nhiều phòng thì có ô <b>Phòng ban</b> cạnh nhóm nút kỳ; phòng đang chọn nằm trên đường dẫn (<code>?department=</code>). Phòng chưa khai dashboard hiện “Phòng này chưa có dashboard”. Một khối mà phòng chưa khai cách tính hiện “Chưa cấu hình” ngay trong khối đó, không hiện 0.</p>
 <ul class="steps">
-  <li><b>Cần người xử lý ngay</b> — <b>Phiếu chờ duyệt</b> (kèm “N phiếu chờ quá 24 giờ”), <b>AI chưa chắc</b>, <b>Lỗi hệ thống</b> và <b>Việc chờ tôi</b> (ô này chỉ hiện với người có quyền Việc chờ tôi). <b>AI chưa chắc</b> và <b>Lỗi hệ thống</b> là các dòng đang mở ở tab <b>Cần xử lý</b> của Phiếu duyệt, <b>không</b> theo khoảng ngày.</li>
-  <li><b>Ca làm trong N ngày</b> — <b>Thành công</b>, <b>Lỗi</b>, <b>Đang chờ</b>, <b>Tỉ lệ thành công</b> và đường xu hướng <b>Tỉ lệ thành công mỗi ngày</b>.</li>
-  <li><b>Phiếu duyệt trong N ngày</b> — <b>Đã duyệt</b>, <b>Đã từ chối</b>, <b>Đã huỷ</b> (tính theo phiếu <b>tạo</b> trong khoảng) và <b>Thời gian duyệt trung bình</b>.</li>
-  <li><b>Gợi ý</b> — <b>Quy trình lỗi nhiều nhất</b> (5 quy trình) và <b>Lỗi hay gặp nhất</b> (5 nguyên nhân).</li>
+  <li><b>Trạng thái ticket</b> — thanh xếp chồng toàn chiều ngang và chú thích bốn nhóm: <b>Tự động hoàn toàn</b> (Trọn luồng), <b>Xong sau can thiệp</b> (Chạy lại thành công, Xử lý tay), <b>Đang lỗi</b> (Lỗi hệ thống, AI chưa chắc), <b>Đang xử lý</b> (Đang chạy / chờ người, Chưa có kết luận). Hai loại đang xử lý vẽ chung một đoạn xám; rê chuột vào đoạn đó thấy số của từng loại. Mỗi ticket tính một lần, vào kỳ có lần đầu hệ thống thấy nó.</li>
+  <li><b>Ticket theo dự án và loại yêu cầu</b> — mỗi dự án có thanh kỳ này và kỳ trước cùng nhãn tăng giảm; chỉ dự án tăng nhanh nhất có nhãn đậm. Bên cạnh là <b>Top 5 loại yêu cầu</b> (nhãn “mới” khi kỳ trước bằng 0), dòng “x / y ticket đã phân loại” và nút “N chưa phân loại”.</li>
+  <li><b>Nhắc ticket im lặng</b> — đường số ticket được nhắc mỗi ngày (kỳ <b>Hôm nay</b> vẽ theo giờ), dòng đầu có giờ quét, số ticket và số lần ghi nhắc lỗi hôm nay, cùng số của hôm qua. Ngày không có lượt quét để trống, không vẽ 0.</li>
+  <li><b>Phiếu được tự duyệt</b> — tỉ lệ phiếu tự duyệt trên số phiếu đã duyệt hoặc từ chối (không tính phiếu huỷ), chênh lệch với kỳ trước ghi bằng “điểm”, và thanh hai đoạn <b>Tự duyệt</b> / <b>Người duyệt</b>.</li>
 </ul>
+<ol class="steps">
+  <li><b>Rê chuột</b> (hoặc dùng phím Tab tới) một đoạn, một thanh, một điểm hay một con số: tooltip hiện tên, số chính xác và tỉ lệ hoặc kỳ trước. Nhấn Esc để ẩn.</li>
+  <li><b>Bấm</b> vào đó: ngăn <b>nguồn dữ liệu</b> mở ở bên phải, gồm tên số, cách tính, kỳ, tổng số dòng và bảng dòng gốc. Mỗi dòng có mã ticket (mở Jira ở tab mới), tiêu đề (chưa đọc được thì ghi “Chưa có tiêu đề”), thời điểm, trạng thái hoặc nguyên nhân lỗi, và link <b>Ca làm</b> hoặc <b>Phiếu duyệt</b> nếu bạn mở được. Bấm <b>Tải thêm</b> để xem trang tiếp theo. Ngăn có nút chuyển sang kỳ trước, hoặc giữa “Đang chạy / chờ người” và “Chưa có kết luận”.</li>
+  <li>Số trên ô và số dòng trong ngăn ra từ cùng một cách tính. Dữ liệu đổi giữa hai lần xem thì ngăn hiện số mới kèm dòng “Số vừa thay đổi từ X thành Y”.</li>
+  <li><b>Xuất Excel</b>: nút cạnh nhóm nút kỳ tải tệp <code>insights-tickets-YYYYMMDD.xlsx</code> cho cả màn; nút trong ngăn chỉ xuất danh sách đang xem, đủ mọi dòng. Một sheet quá 20.000 dòng thì không có tệp, màn hiện câu báo số dòng và gợi ý chọn kỳ ngắn hơn.</li>
+  <li>Nhấn Esc hoặc nút đóng để đóng ngăn; focus quay về con số vừa bấm.</li>
+</ol>
 <h3>Tab Giá trị (<code>/insights/value</code>)</h3>
 <p>Tab này cho biết các quy trình đang tự động hóa được bao nhiêu, nhanh thế nào, phải xin duyệt nhiều không và quy ra bao nhiêu tiền.</p>
 

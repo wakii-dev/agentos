@@ -21,8 +21,7 @@ class TaskCompleteBody(BaseModel):
 
 def pending_task_rows(store, tid: str) -> list[dict]:
     """The tenant's tasks a person can still act on (pending, TTL not passed —
-    ``human_inbox.ACTIONABLE_SQL``, #1655): the ONE read behind ``GET /tasks/pending`` and the
-    "Việc chờ tôi" count of ``GET /insights/overview``."""
+    ``human_inbox.ACTIONABLE_SQL``, #1655): the ONE read behind ``GET /tasks/pending``."""
     from ..runtime.human_inbox import ACTIONABLE_SQL
     with store._conn() as c:
         rows = store._fetchall(c,
