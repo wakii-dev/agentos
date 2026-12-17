@@ -46688,7 +46688,7 @@
     },
     {
       "id": "wf_ams_sr_24_1",
-      "version": "1.7.1",
+      "version": "1.8.0",
       "status": "published",
       "domain": "ams",
       "name": "SR-24.01 - Hỗ trợ kiểm tra MSP hiển thị bị book nhưng không tìm được phiếu book",
@@ -46703,7 +46703,7 @@
         "ticket_content"
       ],
       "data_purpose": "Đọc ticket Jira (kết nối Jira của chủ nhân viên số) để lấy MSP và mã shop, rồi đọc tồn kho của MSP tại shop và danh sách giao dịch đang book trên hệ thống tồn kho Long Châu qua phiên đăng nhập của Monitor được chọn; chỉ đọc. Kết luận tất định (không còn book, book mồ côi, còn book và có giao dịch nhưng lệch số lượng / chưa đối soát đủ, còn book và có giao dịch khớp số lượng, không đọc được, thiếu thông tin) rồi chuyển WF-W1-02 (kết luận nghiệp vụ: chuyển PL5.2 cho book mồ côi / lệch số lượng, hoặc phản hồi thẳng người yêu cầu qua W1-04 khi không còn book / giao dịch khớp số lượng) hoặc WF-W1-04 (chưa kết luận). Không ghi vào hệ thống tồn kho: clear book, đồng bộ Redis và kiểm lại tồn kho do kỹ thuật làm tay. Không dữ liệu khách hàng.",
-      "description": "Kiểm tra ticket «MSP hiển thị bị book ở màn tồn kho nhưng không tìm thấy giao dịch book» của hệ thống Long Châu: lấy MSP và mã shop từ ticket, đọc tồn kho theo kho (đã đặt = book) và giao dịch book trong 90 ngày trước ngày tạo ticket đến hết năm tạo ticket (như sheet), đối soát tổng giao dịch với số đã đặt theo từng kho. Đầu vào: mã sản phẩm (MSP), mã shop. Tra cứu bằng phiên đăng nhập của Monitor được chọn. Kết quả: không còn book (phản hồi người yêu cầu); còn book và có giao dịch khớp số lượng (đính kèm ảnh lưới giao dịch, phản hồi người yêu cầu kiểm tra trạng thái đơn/phiếu); book mồ côi hoặc có giao dịch nhưng lệch số lượng / chưa đối soát đủ (chuyển PL5.2 để kỹ thuật kiểm tra thêm giao dịch cũ hơn 90 ngày, clear / đồng bộ Redis thủ công, rồi kiểm lại tồn kho báo người yêu cầu); không đọc được (báo Monitor); thiếu MSP / mã shop / chưa đủ 2 ảnh (hỏi lại người yêu cầu).",
+      "description": "Kiểm tra ticket «MSP hiển thị bị book ở màn tồn kho nhưng không tìm thấy giao dịch book» của hệ thống Long Châu (hỗ trợ 1 hoặc nhiều cặp MSP/Shop, tối đa 10 cặp/ticket, đa shop, tự lọc trùng): lấy danh sách cặp MSP và mã shop từ ticket/bình luận, đối chiếu OCR hình ảnh đính kèm với mô tả, đọc tồn kho theo kho (đã đặt = book) và giao dịch book trong 90 ngày trước ngày tạo ticket đến hết năm tạo ticket, đối soát tổng giao dịch với số đã đặt theo từng kho. Kết quả: không còn book hoặc có giao dịch khớp số lượng (phản hồi Bước 8, không gắn Due date); có ít nhất 1 cặp book mồ côi hoặc lệch số lượng / chưa đối soát đủ (chuyển PL5.2 kèm chi tiết từng cặp và ảnh lưới giao dịch); không đọc được (báo Monitor); thiếu MSP / mã shop / chưa đủ 2 ảnh hoặc ảnh lệch mô tả (hỏi lại người yêu cầu).",
       "intent": {
         "examples": [
           "MSP bị book ở màn tồn kho nhưng không tìm được giao dịch book",
@@ -47305,12 +47305,148 @@
                   "expr": "regex_extract(col['comments_key'], '(?<![a-z0-9-])(\\\\d{5})(?![a-z0-9-])', 1)"
                 },
                 {
-                  "as": "sku",
+                  "as": "sku_single",
                   "expr": "col['sku_typed'] if col['sku_typed'] != '' else (col['sku_comment'] if col['sku_comment'] != '' else (col['sku_ticket'] if col['sku_ticket'] != '' else col['sku_comment_bare']))"
                 },
                 {
-                  "as": "shop",
+                  "as": "shop_single",
                   "expr": "col['shop_typed'] if col['shop_typed'] != '' else (col['shop_comment'] if col['shop_comment'] != '' else (col['shop_ticket'] if col['shop_ticket'] != '' else col['shop_comment_bare']))"
+                },
+                {
+                  "as": "ticket_lines",
+                  "expr": "[ln for ln in split_text(col['key'], '\\n') if cell_text(ln) != '']"
+                },
+                {
+                  "as": "ticket_has_both_kw",
+                  "expr": "1 if regex_match(col['key'], '\\\\b(?:msp|ma\\\\s*san\\\\s*pham|ma\\\\s*sp|sku)\\\\b') and regex_match(col['key'], '\\\\b(?:ma\\\\s*shop|shop|nha\\\\s*thuoc)\\\\b') else 0"
+                },
+                {
+                  "as": "ticket_line_parsed",
+                  "expr": "[{'skus': [n for seg in regex_findall(ln, '\\\\b(?:msp|ma\\\\s*san\\\\s*pham|ma\\\\s*sp|sku)\\\\b[^a-z0-9]{0,12}\\\\d{6,8}(?!\\\\d)(?:[^\\\\na-z0-9]{0,12}\\\\d{6,8}(?!\\\\d))*') for n in regex_findall(seg, '(?<!\\\\d)\\\\d{6,8}(?!\\\\d)')], 'shops': [n for seg in regex_findall(ln, '\\\\b(?:ma\\\\s*shop|shop|nha\\\\s*thuoc)\\\\b[^a-z0-9]{0,12}\\\\d{5}(?!\\\\d)(?:[^\\\\na-z0-9]{0,12}\\\\d{5}(?!\\\\d))*') for n in regex_findall(seg, '(?<!\\\\d)\\\\d{5}(?!\\\\d)')], 'bare_skus': regex_findall(ln, '(?<![a-z0-9-])\\\\d{6,8}(?![a-z0-9-])') if col['ticket_has_both_kw'] == 1 and regex_match(ln, '^\\\\s*(?:[-*]\\\\s*)?(?:\\\\d{1,2}[.)]\\\\s*)?(?:\\\\d{6,8}|\\\\d{5})(?![a-z0-9-])') else [], 'bare_shops': regex_findall(ln, '(?<![a-z0-9-])\\\\d{5}(?![a-z0-9-])') if col['ticket_has_both_kw'] == 1 and regex_match(ln, '^\\\\s*(?:[-*]\\\\s*)?(?:\\\\d{1,2}[.)]\\\\s*)?(?:\\\\d{6,8}|\\\\d{5})(?![a-z0-9-])') else []} for ln in col['ticket_lines']]"
+                },
+                {
+                  "as": "ticket_line_pairs",
+                  "expr": "[{'sku': p['skus'][i] if i < len(p['skus']) else p['skus'][-1], 'shop': p['shops'][i] if i < len(p['shops']) else p['shops'][-1]} for p in col['ticket_line_parsed'] if len(p['skus']) > 0 and len(p['shops']) > 0 for i in range(max(len(p['skus']), len(p['shops'])))] + [{'sku': p['bare_skus'][i] if i < len(p['bare_skus']) else p['bare_skus'][-1], 'shop': p['bare_shops'][i] if i < len(p['bare_shops']) else p['bare_shops'][-1]} for p in col['ticket_line_parsed'] if len(p['skus']) == 0 and len(p['shops']) == 0 and len(p['bare_skus']) > 0 and len(p['bare_shops']) > 0 for i in range(max(len(p['bare_skus']), len(p['bare_shops'])))]"
+                },
+                {
+                  "as": "ticket_all_skus_raw",
+                  "expr": "[s for p in col['ticket_line_parsed'] for s in (p['skus'] or p['bare_skus'])]"
+                },
+                {
+                  "as": "ticket_all_skus",
+                  "expr": "[s for i, s in enumerate(col['ticket_all_skus_raw']) if s not in col['ticket_all_skus_raw'][:i]]"
+                },
+                {
+                  "as": "ticket_all_shops_raw",
+                  "expr": "[s for p in col['ticket_line_parsed'] for s in (p['shops'] or p['bare_shops'])]"
+                },
+                {
+                  "as": "ticket_all_shops",
+                  "expr": "[s for i, s in enumerate(col['ticket_all_shops_raw']) if s not in col['ticket_all_shops_raw'][:i]]"
+                },
+                {
+                  "as": "ticket_paired_skus",
+                  "expr": "[p['sku'] for p in col['ticket_line_pairs']]"
+                },
+                {
+                  "as": "ticket_paired_shops",
+                  "expr": "[p['shop'] for p in col['ticket_line_pairs']]"
+                },
+                {
+                  "as": "ticket_extra_pairs",
+                  "expr": "([{'sku': s, 'shop': col['ticket_all_shops'][0]} for s in col['ticket_all_skus'] if s not in col['ticket_paired_skus']] if len(col['ticket_all_shops']) > 0 else []) + ([{'sku': col['ticket_all_skus'][0], 'shop': sh} for sh in col['ticket_all_shops'] if sh not in col['ticket_paired_shops']] if len(col['ticket_all_skus']) > 0 else [])"
+                },
+                {
+                  "as": "ticket_pairs",
+                  "expr": "(col['ticket_line_pairs'] + col['ticket_extra_pairs']) if len(col['ticket_line_pairs']) > 0 else ([{'sku': col['ticket_all_skus'][i] if i < len(col['ticket_all_skus']) else col['ticket_all_skus'][-1], 'shop': col['ticket_all_shops'][i] if i < len(col['ticket_all_shops']) else col['ticket_all_shops'][-1]} for i in range(max(len(col['ticket_all_skus']), len(col['ticket_all_shops'])))] if len(col['ticket_all_skus']) > 0 and len(col['ticket_all_shops']) > 0 else [])"
+                },
+                {
+                  "as": "comment_keys_list",
+                  "expr": "[fold_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(c, '*', ' '), '|', ' '), '_', ' '), '{', ' '), '}', ' '), '[', ' '), ']', ' '), '~', ' '), '^', ' '), '+', ' '), '#', ' '))[:4000] for c in col['human_comments']]"
+                },
+                {
+                  "as": "comment_per_item",
+                  "expr": "[{'lines': [ln for ln in split_text(ck, '\\n') if cell_text(ln) != ''], 'has_both_kw': 1 if regex_match(ck, '\\\\b(?:msp|ma\\\\s*san\\\\s*pham|ma\\\\s*sp|sku)\\\\b') and regex_match(ck, '\\\\b(?:ma\\\\s*shop|shop|nha\\\\s*thuoc)\\\\b') else 0} for ck in col['comment_keys_list']]"
+                },
+                {
+                  "as": "comment_parsed_list",
+                  "expr": "[{'parsed': [{'skus': [n for seg in regex_findall(ln, '\\\\b(?:msp|ma\\\\s*san\\\\s*pham|ma\\\\s*sp|sku)\\\\b[^a-z0-9]{0,12}\\\\d{6,8}(?!\\\\d)(?:[^\\\\na-z0-9]{0,12}\\\\d{6,8}(?!\\\\d))*') for n in regex_findall(seg, '(?<!\\\\d)\\\\d{6,8}(?!\\\\d)')], 'shops': [n for seg in regex_findall(ln, '\\\\b(?:ma\\\\s*shop|shop|nha\\\\s*thuoc)\\\\b[^a-z0-9]{0,12}\\\\d{5}(?!\\\\d)(?:[^\\\\na-z0-9]{0,12}\\\\d{5}(?!\\\\d))*') for n in regex_findall(seg, '(?<!\\\\d)\\\\d{5}(?!\\\\d)')], 'bare_skus': regex_findall(ln, '(?<![a-z0-9-])\\\\d{6,8}(?![a-z0-9-])') if ci['has_both_kw'] == 1 and regex_match(ln, '^\\\\s*(?:[-*]\\\\s*)?(?:\\\\d{1,2}[.)]\\\\s*)?(?:\\\\d{6,8}|\\\\d{5})(?![a-z0-9-])') else [], 'bare_shops': regex_findall(ln, '(?<![a-z0-9-])\\\\d{5}(?![a-z0-9-])') if ci['has_both_kw'] == 1 and regex_match(ln, '^\\\\s*(?:[-*]\\\\s*)?(?:\\\\d{1,2}[.)]\\\\s*)?(?:\\\\d{6,8}|\\\\d{5})(?![a-z0-9-])') else []} for ln in ci['lines']]} for ci in col['comment_per_item']]"
+                },
+                {
+                  "as": "comment_pair_groups",
+                  "expr": "[{'lp': [{'sku': p['skus'][i] if i < len(p['skus']) else p['skus'][-1], 'shop': p['shops'][i] if i < len(p['shops']) else p['shops'][-1]} for p in cp['parsed'] if len(p['skus']) > 0 and len(p['shops']) > 0 for i in range(max(len(p['skus']), len(p['shops'])))] + [{'sku': p['bare_skus'][i] if i < len(p['bare_skus']) else p['bare_skus'][-1], 'shop': p['bare_shops'][i] if i < len(p['bare_shops']) else p['bare_shops'][-1]} for p in cp['parsed'] if len(p['skus']) == 0 and len(p['shops']) == 0 and len(p['bare_skus']) > 0 and len(p['bare_shops']) > 0 for i in range(max(len(p['bare_skus']), len(p['bare_shops'])))], 'skus': [s for p in cp['parsed'] for s in (p['skus'] or p['bare_skus'])], 'shops': [s for p in cp['parsed'] for s in (p['shops'] or p['bare_shops'])]} for cp in col['comment_parsed_list']]"
+                },
+                {
+                  "as": "comment_built_groups",
+                  "expr": "[g['lp'] if len(g['lp']) > 0 else ([{'sku': g['skus'][i] if i < len(g['skus']) else g['skus'][-1], 'shop': g['shops'][i] if i < len(g['shops']) else g['shops'][-1]} for i in range(max(len(g['skus']), len(g['shops'])))] if len(g['skus']) > 0 and len(g['shops']) > 0 else []) for g in col['comment_pair_groups']]"
+                },
+                {
+                  "as": "comment_nonempty_groups",
+                  "expr": "[grp for grp in col['comment_built_groups'] if len(grp) > 0]"
+                },
+                {
+                  "as": "comment_pairs",
+                  "expr": "col['comment_nonempty_groups'][0] if len(col['comment_nonempty_groups']) > 0 else []"
+                },
+                {
+                  "as": "comment_sku_groups",
+                  "expr": "[g['skus'] for g in col['comment_pair_groups'] if len(g['skus']) > 0]"
+                },
+                {
+                  "as": "comment_shop_groups",
+                  "expr": "[g['shops'] for g in col['comment_pair_groups'] if len(g['shops']) > 0]"
+                },
+                {
+                  "as": "comment_all_skus_raw",
+                  "expr": "col['comment_sku_groups'][0] if len(col['comment_sku_groups']) > 0 else []"
+                },
+                {
+                  "as": "comment_all_skus",
+                  "expr": "[s for i, s in enumerate(col['comment_all_skus_raw']) if s not in col['comment_all_skus_raw'][:i]]"
+                },
+                {
+                  "as": "comment_all_shops_raw",
+                  "expr": "col['comment_shop_groups'][0] if len(col['comment_shop_groups']) > 0 else []"
+                },
+                {
+                  "as": "comment_all_shops",
+                  "expr": "[s for i, s in enumerate(col['comment_all_shops_raw']) if s not in col['comment_all_shops_raw'][:i]]"
+                },
+                {
+                  "as": "raw_pairs",
+                  "expr": "[{'sku': col['sku_typed'], 'shop': col['shop_typed']}] if col['sku_typed'] != '' and col['shop_typed'] != '' else ([{'sku': col['sku_typed'], 'shop': sh} for sh in (col['comment_all_shops'] or col['ticket_all_shops'] or ([col['shop_single']] if col['shop_single'] != '' else []))] if col['sku_typed'] != '' else ([{'sku': s, 'shop': col['shop_typed']} for s in (col['comment_all_skus'] or col['ticket_all_skus'] or ([col['sku_single']] if col['sku_single'] != '' else []))] if col['shop_typed'] != '' else (col['comment_pairs'] if len(col['comment_pairs']) > 0 else ([{'sku': col['comment_all_skus'][i] if i < len(col['comment_all_skus']) else col['comment_all_skus'][-1], 'shop': col['ticket_all_shops'][i] if i < len(col['ticket_all_shops']) else col['ticket_all_shops'][-1]} for i in range(max(len(col['comment_all_skus']), len(col['ticket_all_shops'])))] if len(col['comment_all_skus']) > 0 and len(col['ticket_all_shops']) > 0 else ([{'sku': col['ticket_all_skus'][i] if i < len(col['ticket_all_skus']) else col['ticket_all_skus'][-1], 'shop': col['comment_all_shops'][i] if i < len(col['comment_all_shops']) else col['comment_all_shops'][-1]} for i in range(max(len(col['ticket_all_skus']), len(col['comment_all_shops'])))] if len(col['ticket_all_skus']) > 0 and len(col['comment_all_shops']) > 0 else (col['ticket_pairs'] if len(col['ticket_pairs']) > 0 else ([{'sku': s, 'shop': col['shop_comment_bare']} for s in col['ticket_all_skus']] if len(col['ticket_all_skus']) > 0 and col['shop_comment_bare'] != '' else ([{'sku': col['sku_comment_bare'], 'shop': sh} for sh in col['ticket_all_shops']] if len(col['ticket_all_shops']) > 0 and col['sku_comment_bare'] != '' else ([{'sku': col['sku_single'], 'shop': col['shop_single']}] if col['sku_single'] != '' and col['shop_single'] != '' else [])))))))))"
+                },
+                {
+                  "as": "pair_keys",
+                  "expr": "[p['sku'] + ':' + p['shop'] for p in col['raw_pairs']]"
+                },
+                {
+                  "as": "all_pairs",
+                  "expr": "[p for i, p in enumerate(col['raw_pairs']) if col['pair_keys'][i] not in col['pair_keys'][:i]]"
+                },
+                {
+                  "as": "pairs",
+                  "expr": "col['all_pairs'][:10]"
+                },
+                {
+                  "as": "skipped_pairs",
+                  "expr": "col['all_pairs'][10:]"
+                },
+                {
+                  "as": "n_pairs",
+                  "expr": "len(col['pairs'])"
+                },
+                {
+                  "as": "pairs_label",
+                  "expr": "join_text([p['sku'] + '/' + p['shop'] for p in col['pairs']], ', ')"
+                },
+                {
+                  "as": "sku",
+                  "expr": "col['pairs'][0]['sku'] if len(col['pairs']) > 0 else col['sku_single']"
+                },
+                {
+                  "as": "shop",
+                  "expr": "col['pairs'][0]['shop'] if len(col['pairs']) > 0 else col['shop_single']"
                 },
                 {
                   "as": "sku_valid",
@@ -47358,7 +47494,7 @@
                 },
                 {
                   "as": "lookup",
-                  "expr": "[{'sku': col['sku'], 'shop': col['shop'], 'from_date': col['from_date'], 'to_date': col['to_date'], 'monitor_email': col['monitor_email']}] if col['has_monitor'] == 1 and col['info_ok'] == 1 and col['images_ok'] == 1 and col['ticket_unread'] == 0 else []"
+                  "expr": "[{'sku': p['sku'], 'shop': p['shop'], 'from_date': col['from_date'], 'to_date': col['to_date'], 'monitor_email': col['monitor_email']} for p in col['pairs']] if col['has_monitor'] == 1 and col['info_ok'] == 1 and col['images_ok'] == 1 and col['ticket_unread'] == 0 else []"
                 }
               ]
             }
@@ -47484,7 +47620,8 @@
                   "sku": "${s00b_ticket_facts.rows_derived.0.sku}",
                   "shop": "${s00b_ticket_facts.rows_derived.0.shop}",
                   "ocr": "${s00e_image_ocr.items?}",
-                  "lookup_in": "${s00b_ticket_facts.rows_derived.0.lookup}"
+                  "lookup_in": "${s00b_ticket_facts.rows_derived.0.lookup}",
+                  "pairs": "${s00b_ticket_facts.rows_derived.0.pairs?}"
                 }
               ]
             },
@@ -47504,16 +47641,20 @@
                   "expr": "1 if len(col['ocr_texts']) > 0 else 0"
                 },
                 {
+                  "as": "check_pairs",
+                  "expr": "col['pairs'] if len(map_value('pairs', col, []) or []) > 0 else ([{'sku': cell_text(col['sku']), 'shop': cell_text(col['shop'])}] if cell_text(col['sku']) != '' and cell_text(col['shop']) != '' else [])"
+                },
+                {
                   "as": "sku_ok",
-                  "expr": "1 if col['has_ocr_text'] == 0 or cell_text(col['sku']) == '' or any([cell_text(col['sku']) in cp for cp in col['ocr_compacts']]) else 0"
+                  "expr": "1 if col['has_ocr_text'] == 0 or len(col['check_pairs']) == 0 or any([p['sku'] in cp for p in col['check_pairs'] for cp in col['ocr_compacts']]) else 0"
                 },
                 {
                   "as": "shop_ok",
-                  "expr": "1 if col['has_ocr_text'] == 0 or cell_text(col['shop']) == '' or any([cell_text(col['shop']) in cp for cp in col['ocr_compacts']]) else 0"
+                  "expr": "1 if col['has_ocr_text'] == 0 or len(col['check_pairs']) == 0 or any([p['shop'] in cp for p in col['check_pairs'] for cp in col['ocr_compacts']]) else 0"
                 },
                 {
                   "as": "pair_ok",
-                  "expr": "1 if col['has_ocr_text'] == 0 or cell_text(col['sku']) == '' or cell_text(col['shop']) == '' or any([(cell_text(col['sku']) in cp and cell_text(col['shop']) in cp) for cp in col['ocr_compacts']]) else 0"
+                  "expr": "1 if col['has_ocr_text'] == 0 or len(col['check_pairs']) == 0 or any([(p['sku'] in cp and p['shop'] in cp) for p in col['check_pairs'] for cp in col['ocr_compacts']]) else 0"
                 },
                 {
                   "as": "mismatch_fields",
@@ -47549,7 +47690,7 @@
             "for_each": {
               "actor_from": "${lookup.monitor_email}",
               "as": "lookup",
-              "max_items": 1,
+              "max_items": 10,
               "on_item_error": "continue",
               "over": "${s00f_image_check.rows_derived.0.lookup}"
             },
@@ -47573,7 +47714,7 @@
             "for_each": {
               "actor_from": "${lookup.monitor_email}",
               "as": "lookup",
-              "max_items": 1,
+              "max_items": 10,
               "on_item_error": "continue",
               "over": "${s00f_image_check.rows_derived.0.lookup}"
             },
@@ -47634,7 +47775,12 @@
                   "bk_items": "${s02a_get_booking.items.0.items?}",
                   "bk_status": "${s02a_get_booking.report.0.status?}",
                   "bk_reason": "${s02a_get_booking.report.0.reason?}",
-                  "page_size": "${s00b_ticket_facts.rows_derived.0.page_size}"
+                  "page_size": "${s00b_ticket_facts.rows_derived.0.page_size}",
+                  "inv_all_items": "${s01a_get_inventory.items?}",
+                  "inv_all_reports": "${s01a_get_inventory.report?}",
+                  "bk_all_items": "${s02a_get_booking.items?}",
+                  "bk_all_reports": "${s02a_get_booking.report?}",
+                  "skipped_pairs": "${s00b_ticket_facts.rows_derived.0.skipped_pairs?}"
                 }
               ]
             },
@@ -47670,7 +47816,7 @@
                   "expr": "1 if col['looked'] == 1 and (cell_text(col['bk_status']) != 'succeeded' or col['bk_bad'] == 1) else 0"
                 },
                 {
-                  "as": "read_failed",
+                  "as": "single_read_failed",
                   "expr": "1 if col['inv_failed'] == 1 or col['bk_failed'] == 1 else 0"
                 },
                 {
@@ -47682,7 +47828,7 @@
                   "expr": "(('trả lời sai dạng (thiếu danh sách giao dịch hoặc có dòng rỗng)' if col['bk_bad'] == 1 else ('hết thời gian chờ' if cell_text(col['bk_reason']) == 'timeout' else ('lỗi kết nối' if cell_text(col['bk_reason']) == 'http' else ('bị từ chối' if cell_text(col['bk_reason']) in ['not_permitted', 'auth', 'policy', 'sso_required', 'sso_relogin'] else 'lỗi tra cứu')))) if col['bk_failed'] == 1 else '')"
                 },
                 {
-                  "as": "failure_text",
+                  "as": "single_failure_text",
                   "expr": "join_text([x for x in [('tồn kho: ' + col['inv_why']) if col['inv_failed'] == 1 else '', ('giao dịch book: ' + col['bk_why']) if col['bk_failed'] == 1 else ''] if x != ''], '; ')"
                 },
                 {
@@ -47690,27 +47836,27 @@
                   "expr": "[i for i in (col['inv_items'] or []) if i]"
                 },
                 {
-                  "as": "book_total",
+                  "as": "single_book_total",
                   "expr": "sum([num(map_value('quantityOrder', i, 0)) for i in col['inv_rows']])"
                 },
                 {
-                  "as": "has_book",
-                  "expr": "1 if col['looked'] == 1 and col['read_failed'] == 0 and len([i for i in col['inv_rows'] if num(map_value('quantityOrder', i, 0)) != 0]) > 0 else 0"
+                  "as": "single_has_book",
+                  "expr": "1 if col['looked'] == 1 and col['single_read_failed'] == 0 and len([i for i in col['inv_rows'] if num(map_value('quantityOrder', i, 0)) != 0]) > 0 else 0"
                 },
                 {
                   "as": "stock_lines",
                   "expr": "[('kho ' + cell_text(map_value('whsCode', i, '')) + ' (' + cell_text(map_value('whsName', i, '')) + '): tổng tồn ' + cell_text(map_value('quantity', i, 0)) + ', đã đặt (book) ' + cell_text(map_value('quantityOrder', i, 0)) + ', có thể bán ' + cell_text(map_value('quantityAvailable', i, 0))) for i in col['inv_rows'] if num(map_value('quantityOrder', i, 0)) != 0]"
                 },
                 {
-                  "as": "stock_sentence",
-                  "expr": "'' if col['looked'] == 0 else (('Tồn kho ' + 'MSP ' + col['sku'] + ' tại shop ' + col['shop'] + ': chưa đọc được (' + col['inv_why'] + ') — chưa kết luận.') if col['inv_failed'] == 1 else (('Tồn kho ' + 'MSP ' + col['sku'] + ' tại shop ' + col['shop'] + ': không có dòng tồn nào (tồn và book bằng 0).') if len(col['inv_rows']) == 0 else ('Tồn kho ' + 'MSP ' + col['sku'] + ' tại shop ' + col['shop'] + ' (đơn vị nhỏ nhất): tổng đã đặt (book) ' + cell_text(col['book_total']) + ' — ' + (join_text(col['stock_lines'], '; ') if len(col['stock_lines']) > 0 else 'không kho nào còn book') + '.')))"
+                  "as": "single_stock_sentence",
+                  "expr": "'' if col['looked'] == 0 else (('Tồn kho ' + 'MSP ' + col['sku'] + ' tại shop ' + col['shop'] + ': chưa đọc được (' + col['inv_why'] + ') — chưa kết luận.') if col['inv_failed'] == 1 else (('Tồn kho ' + 'MSP ' + col['sku'] + ' tại shop ' + col['shop'] + ': không có dòng tồn nào (tồn và book bằng 0).') if len(col['inv_rows']) == 0 else ('Tồn kho ' + 'MSP ' + col['sku'] + ' tại shop ' + col['shop'] + ' (đơn vị nhỏ nhất): tổng đã đặt (book) ' + cell_text(col['single_book_total']) + ' — ' + (join_text(col['stock_lines'], '; ') if len(col['stock_lines']) > 0 else 'không kho nào còn book') + '.')))"
                 },
                 {
                   "as": "txn_rows",
                   "expr": "[t for t in (col['bk_items'] or []) if t]"
                 },
                 {
-                  "as": "txn_count",
+                  "as": "single_txn_count",
                   "expr": "len(col['txn_rows'])"
                 },
                 {
@@ -47718,8 +47864,8 @@
                   "expr": "[(cell_text(map_value('transName', t, '')) + ' ' + cell_text(map_value('transNum', t, '')) + ' (loại ' + cell_text(map_value('transType', t, '')) + '): ' + cell_text(map_value('quantityTrans', t, map_value('quantity', t, 0))) + ' lúc ' + cell_text(map_value('createdDate', t, '')) + ((', người tạo ' + cell_text(map_value('createdBy', t, ''))) if cell_text(map_value('createdBy', t, '')) != '' else '')) for t in col['txn_rows'][:10]]"
                 },
                 {
-                  "as": "booking_sentence",
-                  "expr": "'' if col['looked'] == 0 else (('Giao dịch book ' + 'MSP ' + col['sku'] + ' tại shop ' + col['shop'] + ': chưa đọc được (' + col['bk_why'] + ') — chưa kết luận.') if col['bk_failed'] == 1 else ('Giao dịch book ' + 'MSP ' + col['sku'] + ' tại shop ' + col['shop'] + ', quét từ ' + col['from_date'][:10] + ' đến ' + col['to_date'][:10] + ': ' + ('không có giao dịch nào.' if col['txn_count'] == 0 else (str(col['txn_count']) + ' giao dịch' + ((' (chỉ đọc ' + str(col['page_size']) + ' giao dịch mới nhất)') if col['txn_count'] >= col['page_size'] else '') + ': ' + join_text(col['txn_lines'], '; ') + '.'))))"
+                  "as": "single_booking_sentence",
+                  "expr": "'' if col['looked'] == 0 else (('Giao dịch book ' + 'MSP ' + col['sku'] + ' tại shop ' + col['shop'] + ': chưa đọc được (' + col['bk_why'] + ') — chưa kết luận.') if col['bk_failed'] == 1 else ('Giao dịch book ' + 'MSP ' + col['sku'] + ' tại shop ' + col['shop'] + ', quét từ ' + col['from_date'][:10] + ' đến ' + col['to_date'][:10] + ': ' + ('không có giao dịch nào.' if col['single_txn_count'] == 0 else (str(col['single_txn_count']) + ' giao dịch' + ((' (chỉ đọc ' + str(col['page_size']) + ' giao dịch mới nhất)') if col['single_txn_count'] >= col['page_size'] else '') + ': ' + join_text(col['txn_lines'], '; ') + '.'))))"
                 },
                 {
                   "as": "inv_by_whs",
@@ -47735,7 +47881,7 @@
                 },
                 {
                   "as": "qty_partial",
-                  "expr": "1 if col['txn_count'] >= col['page_size'] else 0"
+                  "expr": "1 if col['single_txn_count'] >= col['page_size'] else 0"
                 },
                 {
                   "as": "qty_whs",
@@ -47746,12 +47892,12 @@
                   "expr": "[('kho ' + w + ' đã đặt ' + cell_text(map_value(w, col['inv_by_whs'], 0)) + ', tổng giao dịch book ' + cell_text(map_value(w, col['txn_by_whs'], 0))) for w in col['qty_whs'] if round(num(map_value(w, col['inv_by_whs'], 0)), 3) != round(num(map_value(w, col['txn_by_whs'], 0)), 3)]"
                 },
                 {
-                  "as": "qty_status",
-                  "expr": "'n/a' if col['has_book'] == 0 else ('missing_data' if len(col['qty_missing']) > 0 else ('partial' if col['qty_partial'] == 1 else ('match' if len(col['qty_diff']) == 0 else 'mismatch')))"
+                  "as": "single_qty_status",
+                  "expr": "'n/a' if col['single_has_book'] == 0 else ('missing_data' if len(col['qty_missing']) > 0 else ('partial' if col['qty_partial'] == 1 else ('match' if len(col['qty_diff']) == 0 else 'mismatch')))"
                 },
                 {
-                  "as": "qty_sentence",
-                  "expr": "'' if col['qty_status'] == 'n/a' else ('Số lượng giao dịch khớp số đã đặt (book) ở mọi kho.' if col['qty_status'] == 'match' else (('Lệch số lượng: ' + join_text(col['qty_diff'], '; ') + '.') if col['qty_status'] == 'mismatch' else (('Chưa đối soát được số lượng: chỉ đọc ' + str(col['page_size']) + ' giao dịch mới nhất, có thể còn nhiều hơn.') if col['qty_status'] == 'partial' else ('Chưa đối soát được số lượng: thiếu ' + join_text(col['qty_missing'], ', ') + '.'))))"
+                  "as": "single_qty_sentence",
+                  "expr": "'' if col['single_qty_status'] == 'n/a' else ('Số lượng giao dịch khớp số đã đặt (book) ở mọi kho.' if col['single_qty_status'] == 'match' else (('Lệch số lượng: ' + join_text(col['qty_diff'], '; ') + '.') if col['single_qty_status'] == 'mismatch' else (('Chưa đối soát được số lượng: chỉ đọc ' + str(col['page_size']) + ' giao dịch mới nhất, có thể còn nhiều hơn.') if col['single_qty_status'] == 'partial' else ('Chưa đối soát được số lượng: thiếu ' + join_text(col['qty_missing'], ', ') + '.'))))"
                 },
                 {
                   "as": "evidence_max_rows",
@@ -47759,11 +47905,103 @@
                 },
                 {
                   "as": "evidence_rows",
-                  "expr": "[{'kind': cell_text(map_value('transName', t, '')), 'code': cell_text(map_value('transNum', t, '')), 'whs': cell_text(map_value('whsCode', t, '')), 'qty': cell_text(map_value('quantity', t, '')), 'qty_trans': cell_text(map_value('quantityTrans', t, '')) + ((' ' + cell_text(map_value('unitName', t, ''))) if cell_text(map_value('unitName', t, '')) != '' else ''), 'creator': cell_text(map_value('createdBy', t, '')) if cell_text(map_value('createdBy', t, '')) != '' else 'chưa có', 'time': cell_text(map_value('createdDate', t, ''))} for t in col['txn_rows'][:col['evidence_max_rows']]] + ([{'kind': 'Còn ' + str(col['txn_count'] - col['evidence_max_rows']) + ' giao dịch khác, xem đủ ở trang lượt chạy', 'code': '', 'whs': '', 'qty': '', 'qty_trans': '', 'creator': '', 'time': ''}] if col['txn_count'] > col['evidence_max_rows'] else []) if col['txn_count'] > 0 else [{'kind': 'Không có giao dịch book trong khoảng ngày quét', 'code': '', 'whs': '', 'qty': '', 'qty_trans': '', 'creator': '', 'time': ''}]"
+                  "expr": "[{'kind': cell_text(map_value('transName', t, '')), 'code': cell_text(map_value('transNum', t, '')), 'whs': cell_text(map_value('whsCode', t, '')), 'qty': cell_text(map_value('quantity', t, '')), 'qty_trans': cell_text(map_value('quantityTrans', t, '')) + ((' ' + cell_text(map_value('unitName', t, ''))) if cell_text(map_value('unitName', t, '')) != '' else ''), 'creator': cell_text(map_value('createdBy', t, '')) if cell_text(map_value('createdBy', t, '')) != '' else 'chưa có', 'time': cell_text(map_value('createdDate', t, ''))} for t in col['txn_rows'][:col['evidence_max_rows']]] + ([{'kind': 'Còn ' + str(col['single_txn_count'] - col['evidence_max_rows']) + ' giao dịch khác, xem đủ ở trang lượt chạy', 'code': '', 'whs': '', 'qty': '', 'qty_trans': '', 'creator': '', 'time': ''}] if col['single_txn_count'] > col['evidence_max_rows'] else []) if col['single_txn_count'] > 0 else [{'kind': 'Không có giao dịch book trong khoảng ngày quét', 'code': '', 'whs': '', 'qty': '', 'qty_trans': '', 'creator': '', 'time': ''}]"
+                },
+                {
+                  "as": "single_evidence_job",
+                  "expr": "[{'rows': col['evidence_rows'], 'sku': col['sku'], 'shop': col['shop'], 'header': [{'sku': col['sku'], 'shop': col['shop'], 'range': col['from_date'][:10] + ' đến ' + col['to_date'][:10], 'book_by_whs': join_text([('kho ' + w + ': ' + cell_text(map_value(w, col['inv_by_whs'], 0))) for w in col['qty_whs'] if not_null(map_value(w, col['inv_by_whs'], None))], '; '), 'qty_text': col['single_qty_sentence']}]}] if col['single_has_book'] == 1 else []"
+                },
+                {
+                  "as": "multi_mode",
+                  "expr": "1 if len(col['lookup'] or []) > 1 else 0"
+                },
+                {
+                  "as": "pair_raw",
+                  "expr": "[{'sku': cell_text(map_value('sku', lk, '')), 'shop': cell_text(map_value('shop', lk, '')), 'inv_status': cell_text(map_value('status', (map_value('inv_all_reports', col, []) or [])[idx], '')) if idx < len(map_value('inv_all_reports', col, []) or []) else '', 'inv_reason': cell_text(map_value('reason', (map_value('inv_all_reports', col, []) or [])[idx], '')) if idx < len(map_value('inv_all_reports', col, []) or []) else '', 'inv_items': map_value('items', (map_value('inv_all_items', col, []) or [])[idx], None) if idx < len(map_value('inv_all_items', col, []) or []) else None, 'bk_status': cell_text(map_value('status', (map_value('bk_all_reports', col, []) or [])[idx], '')) if idx < len(map_value('bk_all_reports', col, []) or []) else '', 'bk_reason': cell_text(map_value('reason', (map_value('bk_all_reports', col, []) or [])[idx], '')) if idx < len(map_value('bk_all_reports', col, []) or []) else '', 'bk_items': map_value('items', (map_value('bk_all_items', col, []) or [])[idx], None) if idx < len(map_value('bk_all_items', col, []) or []) else None} for idx, lk in enumerate(col['lookup'] or [])] if col['multi_mode'] == 1 else []"
+                },
+                {
+                  "as": "pair_flags",
+                  "expr": "[{'sku': r['sku'], 'shop': r['shop'], 'inv_rows': [i for i in (r['inv_items'] or []) if i], 'txn_rows': [t for t in (r['bk_items'] or []) if t], 'inv_bad': 1 if r['inv_status'] == 'succeeded' and (is_null(r['inv_items']) or len([i for i in r['inv_items'] if not i or not regex_match(cell_text(map_value('quantityOrder', i, None)), '^-?\\\\d+(\\\\.\\\\d+)?$')]) > 0) else 0, 'bk_bad': 1 if r['bk_status'] == 'succeeded' and (is_null(r['bk_items']) or len([t for t in r['bk_items'] if not t]) > 0) else 0, 'inv_status': r['inv_status'], 'inv_reason': r['inv_reason'], 'bk_status': r['bk_status'], 'bk_reason': r['bk_reason']} for r in col['pair_raw']]"
+                },
+                {
+                  "as": "pair_stats",
+                  "expr": "[{'sku': r['sku'], 'shop': r['shop'], 'inv_rows': r['inv_rows'], 'txn_rows': r['txn_rows'], 'inv_failed': 1 if r['inv_status'] != 'succeeded' or r['inv_bad'] == 1 else 0, 'bk_failed': 1 if r['bk_status'] != 'succeeded' or r['bk_bad'] == 1 else 0, 'inv_why': ('trả lời sai dạng' if r['inv_bad'] == 1 else ('hết thời gian chờ' if r['inv_reason'] == 'timeout' else ('lỗi kết nối' if r['inv_reason'] == 'http' else ('bị từ chối' if r['inv_reason'] in ['not_permitted', 'auth', 'policy', 'sso_required', 'sso_relogin'] else 'lỗi tra cứu')))) if (r['inv_status'] != 'succeeded' or r['inv_bad'] == 1) else '', 'bk_why': ('trả lời sai dạng' if r['bk_bad'] == 1 else ('hết thời gian chờ' if r['bk_reason'] == 'timeout' else ('lỗi kết nối' if r['bk_reason'] == 'http' else ('bị từ chối' if r['bk_reason'] in ['not_permitted', 'auth', 'policy', 'sso_required', 'sso_relogin'] else 'lỗi tra cứu')))) if (r['bk_status'] != 'succeeded' or r['bk_bad'] == 1) else '', 'book_total': sum([num(map_value('quantityOrder', i, 0)) for i in r['inv_rows']]), 'has_book': 1 if r['inv_status'] == 'succeeded' and r['inv_bad'] == 0 and r['bk_status'] == 'succeeded' and r['bk_bad'] == 0 and len([i for i in r['inv_rows'] if num(map_value('quantityOrder', i, 0)) != 0]) > 0 else 0, 'txn_count': len(r['txn_rows']), 'qty_missing_cnt': len([t for t in r['txn_rows'] if not regex_match(cell_text(map_value('quantity', t, None)), '^-?\\\\d+(\\\\.\\\\d+)?$') or cell_text(map_value('whsCode', t, '')) == '']) + len([i for i in r['inv_rows'] if cell_text(map_value('whsCode', i, '')) == '' or not regex_match(cell_text(map_value('quantityOrder', i, None)), '^-?\\\\d+(\\\\.\\\\d+)?$')]), 'qty_whs': sorted(set([cell_text(map_value('whsCode', i, '')) for i in r['inv_rows']] + [cell_text(map_value('whsCode', t, '')) for t in r['txn_rows']])), 'inv_by_whs': {w: round(sum([num(map_value('quantityOrder', i, 0)) for i in r['inv_rows'] if cell_text(map_value('whsCode', i, '')) == w]), 3) for w in sorted(set([cell_text(map_value('whsCode', i, '')) for i in r['inv_rows']]))}, 'txn_by_whs': {w: round(sum([num(map_value('quantity', t, 0)) for t in r['txn_rows'] if cell_text(map_value('whsCode', t, '')) == w]), 3) for w in sorted(set([cell_text(map_value('whsCode', t, '')) for t in r['txn_rows']]))}} for r in col['pair_flags']]"
+                },
+                {
+                  "as": "pair_results",
+                  "expr": "[{'sku': p['sku'], 'shop': p['shop'], 'inv_failed': p['inv_failed'], 'bk_failed': p['bk_failed'], 'read_failed': 1 if p['inv_failed'] == 1 or p['bk_failed'] == 1 else 0, 'book_total': p['book_total'], 'has_book': p['has_book'], 'txn_count': p['txn_count'], 'qty_status': 'n/a' if p['has_book'] == 0 else ('missing_data' if p['qty_missing_cnt'] > 0 else ('partial' if p['txn_count'] >= col['page_size'] else ('match' if len([w for w in p['qty_whs'] if round(num(map_value(w, p['inv_by_whs'], 0)), 3) != round(num(map_value(w, p['txn_by_whs'], 0)), 3)]) == 0 else 'mismatch'))), 'verdict': 'read_failed' if (p['inv_failed'] == 1 or p['bk_failed'] == 1) else ('no_book' if p['has_book'] == 0 else ('orphan_book' if p['txn_count'] == 0 else ('book_has_transactions' if p['qty_missing_cnt'] == 0 and p['txn_count'] < col['page_size'] and len([w for w in p['qty_whs'] if round(num(map_value(w, p['inv_by_whs'], 0)), 3) != round(num(map_value(w, p['txn_by_whs'], 0)), 3)]) == 0 else 'book_qty_mismatch'))), 'why': join_text([x for x in [('tồn kho: ' + p['inv_why']) if p['inv_failed'] == 1 else '', ('giao dịch book: ' + p['bk_why']) if p['bk_failed'] == 1 else ''] if x != ''], '; '), 'txn_rows': p['txn_rows'], 'inv_rows': p['inv_rows']} for p in col['pair_stats']]"
+                },
+                {
+                  "as": "pair_summary_lines",
+                  "expr": "['- MSP ' + p['sku'] + ' · Shop ' + p['shop'] + ': ' + (('chưa đọc được (' + p['why'] + ')') if p['verdict'] == 'read_failed' else ('không còn book (đã đặt bằng 0)' if p['verdict'] == 'no_book' else (('đã đặt (book) ' + cell_text(p['book_total']) + ', 0 giao dịch trong 90 ngày — nghi book mồ côi') if p['verdict'] == 'orphan_book' else (('đã đặt (book) ' + cell_text(p['book_total']) + ', ' + str(p['txn_count']) + ' giao dịch khớp số lượng ở mọi kho') if p['verdict'] == 'book_has_transactions' else ('đã đặt (book) ' + cell_text(p['book_total']) + ', ' + str(p['txn_count']) + ' giao dịch — lệch số lượng / chưa đối soát đủ'))))) for p in col['pair_results']]"
+                },
+                {
+                  "as": "any_orphan",
+                  "expr": "1 if any([p['verdict'] == 'orphan_book' for p in col['pair_results']]) else 0"
+                },
+                {
+                  "as": "any_mismatch",
+                  "expr": "1 if any([p['verdict'] == 'book_qty_mismatch' for p in col['pair_results']]) else 0"
+                },
+                {
+                  "as": "any_read_failed",
+                  "expr": "1 if any([p['verdict'] == 'read_failed' for p in col['pair_results']]) else 0"
+                },
+                {
+                  "as": "any_has_txns",
+                  "expr": "1 if any([p['verdict'] == 'book_has_transactions' for p in col['pair_results']]) else 0"
+                },
+                {
+                  "as": "read_failed",
+                  "expr": "(1 if col['any_read_failed'] == 1 and col['any_orphan'] == 0 and col['any_mismatch'] == 0 else 0) if col['multi_mode'] == 1 else col['single_read_failed']"
+                },
+                {
+                  "as": "failure_text",
+                  "expr": "join_text(['MSP ' + p['sku'] + '/Shop ' + p['shop'] + ' (' + p['why'] + ')' for p in col['pair_results'] if p['read_failed'] == 1], '; ') if col['multi_mode'] == 1 else col['single_failure_text']"
+                },
+                {
+                  "as": "book_total",
+                  "expr": "sum([p['book_total'] for p in col['pair_results'] if p['read_failed'] == 0]) if col['multi_mode'] == 1 else col['single_book_total']"
+                },
+                {
+                  "as": "has_book",
+                  "expr": "(1 if col['read_failed'] == 0 and (col['any_orphan'] == 1 or col['any_mismatch'] == 1 or col['any_has_txns'] == 1) else 0) if col['multi_mode'] == 1 else col['single_has_book']"
+                },
+                {
+                  "as": "txn_count",
+                  "expr": "(0 if col['any_orphan'] == 1 else (sum([p['txn_count'] for p in col['pair_results'] if p['read_failed'] == 0]) if (col['any_mismatch'] == 1 or col['any_has_txns'] == 1) else 0)) if col['multi_mode'] == 1 else col['single_txn_count']"
+                },
+                {
+                  "as": "qty_status",
+                  "expr": "('n/a' if col['has_book'] == 0 else ('mismatch' if (col['any_orphan'] == 1 or col['any_mismatch'] == 1) else 'match')) if col['multi_mode'] == 1 else col['single_qty_status']"
+                },
+                {
+                  "as": "skipped_note",
+                  "expr": "('Lưu ý: ticket có ' + str(len(col['pair_results']) + len(map_value('skipped_pairs', col, []) or [])) + ' cặp MSP/Shop, hệ thống chỉ xử lý tối đa 10 cặp đầu tiên (bỏ qua ' + str(len(map_value('skipped_pairs', col, []) or [])) + ' cặp: ' + join_text([x['sku'] + '/' + x['shop'] for x in (map_value('skipped_pairs', col, []) or [])], ', ') + ').') if col['multi_mode'] == 1 and len(map_value('skipped_pairs', col, []) or []) > 0 else ''"
+                },
+                {
+                  "as": "stock_sentence",
+                  "expr": "('Kết quả kiểm tra ' + str(len(col['pair_results'])) + ' cặp MSP/Shop (quét giao dịch từ ' + col['from_date'][:10] + ' đến ' + col['to_date'][:10] + '):\\n' + join_text(col['pair_summary_lines'], '\\n') + (('\\n' + col['skipped_note']) if col['skipped_note'] != '' else '')) if col['multi_mode'] == 1 else col['single_stock_sentence']"
+                },
+                {
+                  "as": "booking_sentence",
+                  "expr": "'' if col['multi_mode'] == 1 else col['single_booking_sentence']"
+                },
+                {
+                  "as": "qty_sentence",
+                  "expr": "'' if col['multi_mode'] == 1 else col['single_qty_sentence']"
+                },
+                {
+                  "as": "multi_evidence_rows_all",
+                  "expr": "[{'kind': '[' + p['sku'] + '/' + p['shop'] + '] ' + cell_text(map_value('transName', t, '')), 'code': cell_text(map_value('transNum', t, '')), 'whs': cell_text(map_value('whsCode', t, '')), 'qty': cell_text(map_value('quantity', t, '')), 'qty_trans': cell_text(map_value('quantityTrans', t, '')) + ((' ' + cell_text(map_value('unitName', t, ''))) if cell_text(map_value('unitName', t, '')) != '' else ''), 'creator': cell_text(map_value('createdBy', t, '')) if cell_text(map_value('createdBy', t, '')) != '' else 'chưa có', 'time': cell_text(map_value('createdDate', t, ''))} for p in col['pair_results'] if p['has_book'] == 1 for t in p['txn_rows'][:10]] + [{'kind': '[' + p['sku'] + '/' + p['shop'] + '] Không có giao dịch book trong khoảng ngày quét', 'code': '', 'whs': '', 'qty': cell_text(p['book_total']), 'qty_trans': '', 'creator': '', 'time': ''} for p in col['pair_results'] if p['has_book'] == 1 and p['txn_count'] == 0] if col['multi_mode'] == 1 else []"
+                },
+                {
+                  "as": "multi_evidence_rows",
+                  "expr": "col['multi_evidence_rows_all'][:col['evidence_max_rows']] + ([{'kind': 'Còn ' + str(len(col['multi_evidence_rows_all']) - col['evidence_max_rows']) + ' dòng khác, xem đủ ở trang lượt chạy', 'code': '', 'whs': '', 'qty': '', 'qty_trans': '', 'creator': '', 'time': ''}] if len(col['multi_evidence_rows_all']) > col['evidence_max_rows'] else []) if col['multi_mode'] == 1 else []"
                 },
                 {
                   "as": "evidence_job",
-                  "expr": "[{'rows': col['evidence_rows'], 'sku': col['sku'], 'shop': col['shop'], 'header': [{'sku': col['sku'], 'shop': col['shop'], 'range': col['from_date'][:10] + ' đến ' + col['to_date'][:10], 'book_by_whs': join_text([('kho ' + w + ': ' + cell_text(map_value(w, col['inv_by_whs'], 0))) for w in col['qty_whs'] if not_null(map_value(w, col['inv_by_whs'], None))], '; '), 'qty_text': col['qty_sentence']}]}] if col['has_book'] == 1 else []"
+                  "expr": "([{'rows': col['multi_evidence_rows'], 'sku': join_text(sorted(set([p['sku'] for p in col['pair_results'] if p['has_book'] == 1])), ', ')[:60], 'shop': join_text(sorted(set([p['shop'] for p in col['pair_results'] if p['has_book'] == 1])), ', ')[:40], 'header': [{'sku': join_text([p['sku'] + '/' + p['shop'] for p in col['pair_results'] if p['has_book'] == 1], ', '), 'shop': join_text(sorted(set([p['shop'] for p in col['pair_results'] if p['has_book'] == 1])), ', '), 'range': col['from_date'][:10] + ' đến ' + col['to_date'][:10], 'book_by_whs': join_text([p['sku'] + '/' + p['shop'] + ': ' + cell_text(p['book_total']) for p in col['pair_results'] if p['has_book'] == 1], '; '), 'qty_text': 'Tổng hợp ' + str(len(col['pair_results'])) + ' cặp MSP/Shop'}]}] if col['has_book'] == 1 else []) if col['multi_mode'] == 1 else col['single_evidence_job']"
                 }
               ]
             }
@@ -48174,7 +48412,9 @@
                   "ready": "${s02b_check.rows_derived.0.ready?}",
                   "evidence_ref": "${s02c_evidence.items.0.report.ref?}",
                   "evidence_filename": "book-grid-${run_id}.png",
-                  "image_mismatch_detail": "${s00f_image_check.rows_derived.0.mismatch_detail?}"
+                  "image_mismatch_detail": "${s00f_image_check.rows_derived.0.mismatch_detail?}",
+                  "n_pairs": "${s00b_ticket_facts.rows_derived.0.n_pairs?}",
+                  "pairs_label": "${s00b_ticket_facts.rows_derived.0.pairs_label?}"
                 }
               ]
             },
@@ -48191,7 +48431,7 @@
                 },
                 {
                   "as": "ticket_sentence",
-                  "expr": "'Ticket ' + col['issue_key'] + ((' (' + cell_text(col['issue_type']) + ')') if cell_text(col['issue_type']) != '' else '') + ': kiểm book MSP ' + (cell_text(col['sku']) if cell_text(col['sku']) != '' else '(ticket chưa có MSP)') + ' tại shop ' + (cell_text(col['shop']) if cell_text(col['shop']) != '' else '(ticket chưa có mã shop)') + '.'"
+                  "expr": "('Ticket ' + col['issue_key'] + ((' (' + cell_text(col['issue_type']) + ')') if cell_text(col['issue_type']) != '' else '') + ': kiểm book ' + str(int(num(map_value('n_pairs', col, 1)))) + ' cặp MSP/Shop (' + cell_text(map_value('pairs_label', col, '')) + ').') if num(map_value('n_pairs', col, 1)) > 1 else ('Ticket ' + col['issue_key'] + ((' (' + cell_text(col['issue_type']) + ')') if cell_text(col['issue_type']) != '' else '') + ': kiểm book MSP ' + (cell_text(col['sku']) if cell_text(col['sku']) != '' else '(ticket chưa có MSP)') + ' tại shop ' + (cell_text(col['shop']) if cell_text(col['shop']) != '' else '(ticket chưa có mã shop)') + '.')"
                 },
                 {
                   "as": "missing_sentence",
@@ -48266,8 +48506,12 @@
                   "expr": "('Dear anh/chị' + ((' ' + col['who']) if col['who'] != '' else '') + ',') if col['reply_to'] == 'requester' else ''"
                 },
                 {
+                  "as": "target_label",
+                  "expr": "(str(int(num(map_value('n_pairs', col, 1)))) + ' cặp MSP/Shop (' + cell_text(map_value('pairs_label', col, '')) + ')') if num(map_value('n_pairs', col, 1)) > 1 else ('MSP ' + cell_text(col['sku']) + ' tại shop ' + cell_text(col['shop']))"
+                },
+                {
                   "as": "reply_result",
-                  "expr": "('Chưa kiểm tra được book vì ticket chưa có ' + join_text(col['missing_parts'], ' và ') + '.') if cell_text(col['check_id']) == 'missing_info' else (('Thông tin mô tả trên ticket không khớp với hình ảnh đính kèm' + ((' (' + cell_text(map_value('image_mismatch_detail', col, '')) + ')') if cell_text(map_value('image_mismatch_detail', col, '')) != '' else '') + '.') if cell_text(col['check_id']) == 'image_desc_mismatch' else (('Tồn kho MSP ' + cell_text(col['sku']) + ' tại shop ' + cell_text(col['shop']) + ' hiện không còn số lượng đã đặt (book).') if cell_text(col['check_id']) == 'no_book' else (('MSP ' + cell_text(col['sku']) + ' tại shop ' + cell_text(col['shop']) + ' đang có giao dịch book khớp với số đã đặt trên tồn kho.') if cell_text(col['check_id']) == 'book_has_transactions' else (('Quy trình kiểm tra book chưa kết luận được MSP ' + cell_text(col['sku']) + ' tại shop ' + cell_text(col['shop']) + '.') if cell_text(col['check_id']) == 'read_failed' else ''))))"
+                  "expr": "('Chưa kiểm tra được book vì ticket chưa có ' + join_text(col['missing_parts'], ' và ') + '.') if cell_text(col['check_id']) == 'missing_info' else (('Thông tin mô tả trên ticket không khớp với hình ảnh đính kèm' + ((' (' + cell_text(map_value('image_mismatch_detail', col, '')) + ')') if cell_text(map_value('image_mismatch_detail', col, '')) != '' else '') + '.') if cell_text(col['check_id']) == 'image_desc_mismatch' else (('Tồn kho ' + col['target_label'] + ' hiện không còn số lượng đã đặt (book).') if cell_text(col['check_id']) == 'no_book' else ((col['target_label'] + ' đang có giao dịch book khớp với số đã đặt trên tồn kho.') if cell_text(col['check_id']) == 'book_has_transactions' else (('Quy trình kiểm tra book chưa kết luận được ' + col['target_label'] + '.') if cell_text(col['check_id']) == 'read_failed' else ''))))"
                 },
                 {
                   "as": "reply_cause",
