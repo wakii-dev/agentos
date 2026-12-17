@@ -4308,6 +4308,11 @@ paths:
           in: query
           required: false
           schema: { $ref: '#/components/schemas/WorkIntakeWorkplaceMode' }
+        - name: workplace_chain
+          in: query
+          required: false
+          description: 'Tenant slug of the chain the work is for (`workplace_chain`; NULL rows count as their own tenant).'
+          schema: { type: string }
         - name: assignee
           in: query
           required: false
@@ -4373,6 +4378,11 @@ paths:
           in: query
           required: false
           schema: { $ref: '#/components/schemas/WorkIntakeWorkplaceMode' }
+        - name: workplace_chain
+          in: query
+          required: false
+          description: 'Tenant slug of the chain the work is for (`workplace_chain`; NULL rows count as their own tenant).'
+          schema: { type: string }
         - name: assignee
           in: query
           required: false
@@ -13021,7 +13031,7 @@ components:
           description: files = the file-map question (only bank.files); choice = every other question.
     WorkIntakeWorkplaceMode:
       type: string
-      description: 'Văn phòng / FPT Shop / Nhà thuốc LC / Tiêm chủng LC / Lab (chosen by the submitter, among the modes of the submitter''s tenant: `WorkIntakeSettings.workplace_modes`).'
+      description: 'Văn phòng / Shop / Nhà thuốc / Tiêm chủng / Lab (chosen by the submitter, among the options of the submitter''s tenant: `WorkIntakeSettings.workplace_options`).'
       enum: [office, fptshop, longchau, vaccine, lab]
     WorkIntakeStatus:
       type: string
@@ -13044,8 +13054,8 @@ components:
         One ticket (without its story / questions — see `WorkIntakeDetail`). `title` is
         stored redacted. `teacher_sub` / `pic_sub` are accounts set only by the team
         (`update_work_intake`); the story itself carries only typed names.
-      required: [intake_id, code, tenant_id, submitter_sub, workplace_mode, title, status, lane,
-                 assignee_sub, teacher_sub, pic_sub, duplicate_of, teach_session_id, workflow_id,
+      required: [intake_id, code, tenant_id, submitter_sub, workplace_mode, workplace_chain,
+                 workplace_chain_name, title, status, lane, assignee_sub, teacher_sub, pic_sub, duplicate_of, teach_session_id, workflow_id,
                  revision, submitted_at, created_at, updated_at]
       properties:
         intake_id: { type: string, pattern: '^wi_[0-9a-f]{16}$' }
@@ -13053,6 +13063,8 @@ components:
         tenant_id: { type: string, description: "The submitter's tenant (the one source of the ticket's tenant)." }
         submitter_sub: { type: string }
         workplace_mode: { $ref: '#/components/schemas/WorkIntakeWorkplaceMode' }
+        workplace_chain: { type: string, description: 'Tenant slug of the chain the work is for (NULL in the table = the ticket''s own tenant_id, so never null here).' }
+        workplace_chain_name: { type: [string, 'null'], description: '`tenants.display_name` of `workplace_chain`.' }
         title: { type: string, minLength: 1, maxLength: 200 }
         status: { $ref: '#/components/schemas/WorkIntakeStatus' }
         lane:
@@ -13074,8 +13086,8 @@ components:
     WorkIntakeSummary:
       type: object
       description: 'A list row (`list_my_work_intakes`, `list_work_intakes_manage`). `tenant_name` is filled on the manage list (null on "mine").'
-      required: [intake_id, code, tenant_id, tenant_name, submitter_sub, workplace_mode, title, status,
-                 lane, assignee_sub, duplicate_level, duplicate_status, hours_per_month, submitted_at,
+      required: [intake_id, code, tenant_id, tenant_name, submitter_sub, workplace_mode, workplace_chain,
+                 workplace_chain_name, title, status, lane, assignee_sub, duplicate_level, duplicate_status, hours_per_month, submitted_at,
                  created_at, updated_at]
       properties:
         intake_id: { type: string, pattern: '^wi_[0-9a-f]{16}$' }
@@ -13084,6 +13096,8 @@ components:
         tenant_name: { type: [string, 'null'] }
         submitter_sub: { type: string }
         workplace_mode: { $ref: '#/components/schemas/WorkIntakeWorkplaceMode' }
+        workplace_chain: { type: string, description: 'Tenant slug of the chain the work is for (NULL in the table = the ticket''s own tenant_id, so never null here).' }
+        workplace_chain_name: { type: [string, 'null'], description: '`tenants.display_name` of `workplace_chain`.' }
         title: { type: string, minLength: 1, maxLength: 200 }
         status: { $ref: '#/components/schemas/WorkIntakeStatus' }
         lane:
@@ -13476,7 +13490,7 @@ components:
       - go_live
     WorkIntakeSettings:
       type: object
-      required: [enabled, limits, retention_days, allowed_types, workplace_modes, where_vocab, lanes,
+      required: [enabled, limits, retention_days, allowed_types, workplace_modes, workplace_options, where_vocab, lanes,
                  approve_lanes, six_ro_fields, duplicate, transitions]
       properties:
         enabled: { type: boolean, const: true }
@@ -13496,7 +13510,19 @@ components:
           items: { type: string }
         workplace_modes:
           type: array
+          description: 'Distinct modes of `workplace_options`, same order (kept for compatibility).'
           items: { $ref: '#/components/schemas/WorkIntakeWorkplaceMode' }
+        workplace_options:
+          type: array
+          description: 'The workplaces of the caller''s tenant, in chip order; identity is the pair (mode, chain). Owner `work_intake.TENANT_WORKPLACE_OPTIONS`.'
+          items:
+            type: object
+            required: [mode, chain, chain_name]
+            properties:
+              mode: { $ref: '#/components/schemas/WorkIntakeWorkplaceMode' }
+              chain: { type: string, description: 'Tenant slug of the chain.' }
+              chain_name: { type: [string, 'null'], description: '`tenants.display_name` of the chain.' }
+            additionalProperties: false
         where_vocab:
           type: array
           description: 'The 11 place values of a story step, in form order (owner `work_intake/story_schema.py`); `other` is the fixed value of "Khác".'
@@ -13585,6 +13611,7 @@ components:
       properties:
         title: { type: string, minLength: 1, maxLength: 200 }
         workplace_mode: { $ref: '#/components/schemas/WorkIntakeWorkplaceMode' }
+        workplace_chain: { type: [string, 'null'], description: 'Omitted/null = the only chain of that mode in the caller''s tenant; required (422 otherwise) where the tenant offers the mode for several chains (the frt hub).' }
       additionalProperties: false
     WorkIntakeRevision:
       type: object
@@ -13603,6 +13630,7 @@ components:
         story: { $ref: '#/components/schemas/WorkIntakeStory' }
         title: { type: string, minLength: 1, maxLength: 200 }
         workplace_mode: { $ref: '#/components/schemas/WorkIntakeWorkplaceMode' }
+        workplace_chain: { type: [string, 'null'], description: 'With `workplace_mode`; a change of mode OR chain is a workplace change.' }
         expected_revision: { type: integer, minimum: 1 }
       additionalProperties: false
     WorkIntakeMissingFileNotes:

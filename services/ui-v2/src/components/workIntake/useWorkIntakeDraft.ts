@@ -98,6 +98,8 @@ export function useWorkIntakeDraft(options: UseWorkIntakeDraftOptions): WorkInta
   }, []);
 
   const settingsQ = useQuery({ queryKey: WORK_INTAKE_KEYS.settings, queryFn: () => workIntakeApi.settings(), staleTime: 5 * 60 * 1000 });
+  const settingsRef = useRef(settingsQ.data);
+  settingsRef.current = settingsQ.data;
   const id = intakeId ?? state.intakeId;
   const detailQ = useQuery({
     queryKey: WORK_INTAKE_KEYS.detail(id ?? ""), queryFn: () => workIntakeApi.get(id!), enabled: id !== null, retry: false,
@@ -125,7 +127,11 @@ export function useWorkIntakeDraft(options: UseWorkIntakeDraftOptions): WorkInta
         let current = s.intakeId;
         if (current === null) {
           if (!s.title.trim()) return "done";
-          const created = await workIntakeApi.createDraft({ title: s.title.trim(), workplace_mode: s.mode });
+          // Chuỗi chưa chọn ⇒ chip đầu của chế độ (chip đang sáng); hub `frt` có 2 khối văn phòng nên server đòi chuỗi.
+          const chain = s.chain ?? settingsRef.current?.workplace_options.find((o) => o.mode === s.mode)?.chain;
+          const created = await workIntakeApi.createDraft({
+            title: s.title.trim(), workplace_mode: s.mode, ...(chain ? { workplace_chain: chain } : {}),
+          });
           dispatch({ type: "CREATED", intake: created });
           current = created.intake_id;
           onCreated?.(current);
@@ -135,7 +141,7 @@ export function useWorkIntakeDraft(options: UseWorkIntakeDraftOptions): WorkInta
         const intake = await workIntakeApi.putStory(current, {
           story: storyToWire(latest.story),
           ...(latest.title.trim() ? { title: latest.title.trim() } : {}),
-          ...(latest.modeDirty ? { workplace_mode: latest.mode } : {}),
+          ...(latest.modeDirty ? { workplace_mode: latest.mode, ...(latest.chain !== null ? { workplace_chain: latest.chain } : {}) } : {}),
         }, latest.revision!);
         dispatch({ type: "SAVED", part: "story", upTo, intake });
         return "more";

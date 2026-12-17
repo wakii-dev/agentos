@@ -35,7 +35,9 @@ export interface WorkIntakeDraftState {
   revision: number | null;
   status: WorkIntakeStatus | null;
   mode: WorkIntakeWorkplaceMode;
-  /** Chế độ đã đổi so với phiếu trên server ⇒ lần `PUT /story` sau gửi kèm `workplace_mode` (D4). */
+  /** Chuỗi của nơi làm (slug tenant); `null` = chưa chọn (phiếu mới) ⇒ server lấy chuỗi duy nhất của chế độ. */
+  chain: string | null;
+  /** Nơi làm (chế độ HOẶC chuỗi) đã đổi so với phiếu trên server ⇒ lần `PUT /story` sau gửi kèm `workplace_mode` + `workplace_chain` (D4). */
   modeDirty: boolean;
   title: string;
   story: WorkIntakeStoryBody;
@@ -61,7 +63,7 @@ export interface WorkIntakeDraftState {
 
 export type WorkIntakeAction =
   | { type: "HYDRATE"; detail: WorkIntakeDetail }
-  | { type: "SET_MODE"; mode: WorkIntakeWorkplaceMode }
+  | { type: "SET_MODE"; mode: WorkIntakeWorkplaceMode; chain?: string | null }
   | { type: "LOAD_EXAMPLE"; exampleId: string; title: string; story: WorkIntakeStory }
   | { type: "CLEAR" }
   | { type: "SET_TITLE"; title: string }
@@ -147,7 +149,7 @@ const ZERO: Record<DraftPart, number> = { story: 0, answers: 0, sixClear: 0 };
 
 export function initialWorkIntakeState(mode: WorkIntakeWorkplaceMode = "office"): WorkIntakeDraftState {
   return {
-    intakeId: null, revision: null, status: null, mode, modeDirty: false, title: "", story: emptyStory(mode),
+    intakeId: null, revision: null, status: null, mode, chain: null, modeDirty: false, title: "", story: emptyStory(mode),
     exampleId: null, attachments: [], questions: [], questionsStale: false, answers: {}, missingFiles: {},
     sixRo: null, sixClearEdits: {}, duplicateCheck: null, duplicateAck: null, edits: { ...ZERO }, saved: { ...ZERO },
     saveError: null,
@@ -228,6 +230,7 @@ export function workIntakeReducer(state: WorkIntakeDraftState, action: WorkIntak
       const keepAnswers = isDirty(state, "answers");
       const keepSix = isDirty(state, "sixClear");
       const mode = keepStory && state.modeDirty ? state.mode : detail.intake.workplace_mode;
+      const chain = keepStory && state.modeDirty ? state.chain : detail.intake.workplace_chain;
       const serverEdits = Object.fromEntries(
         detail.six_ro.fields.filter((f) => f.state === "override").map((f) => [f.field_id, f.value]),
       ) as Partial<Record<WorkIntakeSixClearFieldId, string>>;
@@ -235,7 +238,8 @@ export function workIntakeReducer(state: WorkIntakeDraftState, action: WorkIntak
         ...state,
         ...fromIntake(detail.intake),
         mode,
-        modeDirty: mode !== detail.intake.workplace_mode,
+        chain,
+        modeDirty: mode !== detail.intake.workplace_mode || chain !== detail.intake.workplace_chain,
         title: keepStory ? state.title : detail.intake.title,
         // `pii_attested` là sự thật của server (D31: thêm tệp ⇒ server xoá) — kể cả khi lời kể đang có sửa chưa lưu,
         // để lần PUT sau không gửi lại một xác nhận cũ thay người gửi.
@@ -253,9 +257,9 @@ export function workIntakeReducer(state: WorkIntakeDraftState, action: WorkIntak
     }
 
     case "SET_MODE":
-      if (action.mode === state.mode) return state;
+      if (action.mode === state.mode && (action.chain ?? null) === state.chain) return state;
       return editStory(state, {
-        ...resetBody(state), mode: action.mode, modeDirty: state.intakeId !== null, title: "", exampleId: null,
+        ...resetBody(state), mode: action.mode, chain: action.chain ?? null, modeDirty: state.intakeId !== null, title: "", exampleId: null,
         story: emptyStory(action.mode),
       });
 
@@ -307,7 +311,11 @@ export function workIntakeReducer(state: WorkIntakeDraftState, action: WorkIntak
     }
 
     case "CREATED":
-      return { ...state, ...fromIntake(action.intake), modeDirty: false };
+      // Chuỗi chưa chọn lúc tạo (server lấy chuỗi duy nhất / chip đầu) ⇒ nhận chuỗi server đã lưu.
+      return {
+        ...state, ...fromIntake(action.intake), modeDirty: false,
+        chain: state.chain === null && state.mode === action.intake.workplace_mode ? action.intake.workplace_chain : state.chain,
+      };
 
     case "FILES_ADDED":
       // D31: server xoá `pii_attested` khi nhận tệp mới (xác nhận cũ không phủ tệp mới) ⇒ state nhận đúng hệ quả đó

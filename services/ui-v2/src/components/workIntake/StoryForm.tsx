@@ -84,8 +84,8 @@ export function StoryForm({ draft }: { draft: WorkIntakeDraft }) {
           <div className="wi-q" style={{ marginBottom: 18 }}>
             <span className="wi-lab">{t(MSG.where)}</span>
             <span className="wi-h" data-wi-mask="sender">{tNode(MSG.sender, { name: sender, b: (c) => <b style={{ fontWeight: 500 }}>{c}</b> })}</span>
-            <ModeChips modes={settings?.workplace_modes ?? []} value={mode} hasData={hasData} locked={!isPreSubmit(state.status)}
-              onChange={(m) => dispatch({ type: "SET_MODE", mode: m })}
+            <ModeChips options={settings?.workplace_options ?? []} mode={mode} chain={state.chain} hasData={hasData} locked={!isPreSubmit(state.status)}
+              onChange={(o) => dispatch({ type: "SET_MODE", mode: o.mode, chain: o.chain })}
             />
           </div>
           <ExamplesBox

@@ -29,7 +29,7 @@ const { filtersFromParams, filtersToParams } = await import("@/components/workIn
 
 const PAGE: WorkIntakePage = {
   items: [{
-    intake_id: "wi-1", code: "OS-0007", tenant_id: "t1", tenant_name: "FPT Shop", submitter_sub: "sub1", workplace_mode: "office",
+    intake_id: "wi-1", code: "OS-0007", tenant_id: "t1", tenant_name: "FPT Shop", submitter_sub: "sub1", workplace_mode: "office", workplace_chain: "t1", workplace_chain_name: null,
     title: "Đối soát ngân hàng", status: "submitted", lane: null, assignee_sub: null, duplicate_level: "possible",
     duplicate_status: "ok", hours_per_month: 12.5, submitted_at: "2026-12-01T00:00:00Z", created_at: "2026-12-01T00:00:00Z",
     updated_at: "2026-12-01T00:00:00Z",

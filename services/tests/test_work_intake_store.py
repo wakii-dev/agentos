@@ -736,3 +736,4 @@ def test_mine_pages_without_repeat_and_manage_lists_submitted_only(store):
         listing.list_mine(store, T1, "alice", cursor="not-a-cursor")
     with pytest.raises(wi.WorkIntakeValidationError):  # a garbage time is the 422, not a 500
         listing.list_mine(store, T1, "alice", cursor=listing.encode_cursor("hôm qua", ids[0]))
+

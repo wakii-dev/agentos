@@ -5,6 +5,7 @@
  * (`manage | view_all`) ở route/nav (T-22, AD-28); nút xuất chỉ với `work_intake.manage` (D39, cùng cổng BE của
  * `/export`; chưa biết quyền ⇒ hiện, backend là cổng thật).
  */
+import { rowWorkplaceLabel } from "@/components/workIntake/workIntakeCopy";
 import { useId, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Download } from "lucide-react";
@@ -28,6 +29,7 @@ const MSG = defineMessages({
   loadError: { id: "work.intake.manage.load-error", defaultMessage: "Không tải được danh sách phiếu.", description: "Lỗi tải danh sách quản lý" },
   empty: { id: "work.intake.manage.empty", defaultMessage: "Không có phiếu nào khớp bộ lọc", description: "Danh sách quản lý rỗng" },
   colCode: { id: "work.intake.manage.col.code", defaultMessage: "Mã", description: "Cột mã phiếu" },
+  colWorkplace: { id: "work.intake.manage.col.workplace", defaultMessage: "Nơi làm", description: "Cột nơi làm (chế độ + chuỗi)" },
   colTenant: { id: "work.intake.manage.col.tenant", defaultMessage: "Đơn vị", description: "Cột tên tenant" },
   colTitle: { id: "work.intake.manage.col.title", defaultMessage: "Việc muốn giao", description: "Cột tiêu đề phiếu" },
   colStatus: { id: "work.intake.manage.col.status", defaultMessage: "Trạng thái", description: "Cột trạng thái" },
@@ -96,7 +98,7 @@ export function ManageList() {
           <table className="w-full text-left text-sm" aria-label={t(MSG.title)}>
             <thead className="border-b border-line text-xs text-muted">
               <tr>
-                {[MSG.colCode, MSG.colTenant, MSG.colTitle, MSG.colStatus, MSG.colLane, MSG.colDup, MSG.colHours, MSG.colSubmitted].map((m) => (
+                {[MSG.colCode, MSG.colTenant, MSG.colWorkplace, MSG.colTitle, MSG.colStatus, MSG.colLane, MSG.colDup, MSG.colHours, MSG.colSubmitted].map((m) => (
                   <th key={m.id} scope="col" className={TH}>{t(m)}</th>
                 ))}
               </tr>
@@ -110,6 +112,7 @@ export function ManageList() {
                     </Link>
                   </td>
                   <td className={`${TD} text-ink`} data-i18n="user-content">{row.tenant_name ?? row.tenant_id}</td>
+                  <td className={`${TD} text-ink`} data-i18n="user-content">{rowWorkplaceLabel(row)}</td>
                   <td className={`${TD} text-ink`} data-i18n="user-content">{row.title}</td>
                   <td className={TD}><IntakeStatusBadge status={row.status} /></td>
                   <td className={`${TD} text-ink`}>{laneLabel(row.lane)}</td>

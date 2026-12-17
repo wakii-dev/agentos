@@ -95,8 +95,8 @@ describe("vốn từ ↔ hợp đồng sinh ra", () => {
   });
 
   it.each([
-    ["WorkIntake", allKeys<T.WorkIntake>()(["assignee_sub", "code", "created_at", "duplicate_of", "intake_id", "lane", "pic_sub", "revision", "status", "submitted_at", "submitter_sub", "teach_session_id", "teacher_sub", "tenant_id", "title", "updated_at", "workflow_id", "workplace_mode"])],
-    ["WorkIntakeSummary", allKeys<T.WorkIntakeSummary>()(["assignee_sub", "code", "created_at", "duplicate_level", "duplicate_status", "hours_per_month", "intake_id", "lane", "status", "submitted_at", "submitter_sub", "tenant_id", "tenant_name", "title", "updated_at", "workplace_mode"])],
+    ["WorkIntake", allKeys<T.WorkIntake>()(["assignee_sub", "code", "created_at", "duplicate_of", "intake_id", "lane", "pic_sub", "revision", "status", "submitted_at", "submitter_sub", "teach_session_id", "teacher_sub", "tenant_id", "title", "updated_at", "workflow_id", "workplace_chain", "workplace_chain_name", "workplace_mode"])],
+    ["WorkIntakeSummary", allKeys<T.WorkIntakeSummary>()(["assignee_sub", "code", "created_at", "duplicate_level", "duplicate_status", "hours_per_month", "intake_id", "lane", "status", "submitted_at", "submitter_sub", "tenant_id", "tenant_name", "title", "updated_at", "workplace_chain", "workplace_chain_name", "workplace_mode"])],
     ["WorkIntakeDetail", allKeys<T.WorkIntakeDetail>()(["askback", "attachments", "checklist", "duplicate_ack", "duplicate_check", "events", "expired_attachments", "hours_per_month", "intake", "six_ro", "story"])],
     ["WorkIntakeAskBack", allKeys<T.WorkIntakeAskBack>()(["answers", "llm_outcome", "llm_reason", "missing_file_notes", "questions", "questions_stale"])],
     ["WorkIntakeAskResult", allKeys<T.WorkIntakeAskResult>()(["askback", "duplicate_check", "intake"])],
@@ -114,9 +114,9 @@ describe("vốn từ ↔ hợp đồng sinh ra", () => {
     ["WorkIntakeDuplicateAck", allKeys<T.WorkIntakeDuplicateAck>()(["at", "check_id", "choice", "note", "target_ref"])],
     ["WorkIntakeDuplicateAckPost", allKeys<T.WorkIntakeDuplicateAckPost>()(["check_id", "choice", "note", "target_ref"])],
     ["WorkIntakePatch", allKeys<T.WorkIntakePatch>()(["assignee_sub", "duplicate_of", "lane", "pic_sub", "reply", "status", "teacher_sub", "workflow_id"])],
-    ["WorkIntakeSettings", allKeys<T.WorkIntakeSettings>()(["allowed_types", "approve_lanes", "duplicate", "enabled", "lanes", "limits", "retention_days", "six_ro_fields", "transitions", "where_vocab", "workplace_modes"])],
+    ["WorkIntakeSettings", allKeys<T.WorkIntakeSettings>()(["allowed_types", "approve_lanes", "duplicate", "enabled", "lanes", "limits", "retention_days", "six_ro_fields", "transitions", "where_vocab", "workplace_modes", "workplace_options"])],
     ["WorkIntakeExamples", allKeys<T.WorkIntakeExamples>()(["items", "mode", "version"])],
-    ["WorkIntakeCreate", allKeys<T.WorkIntakeCreate>()(["title", "workplace_mode"])],
+    ["WorkIntakeCreate", allKeys<T.WorkIntakeCreate>()(["title", "workplace_chain", "workplace_mode"])],
     ["TeachBrief", allKeys<T.TeachBrief>()(["description", "name", "samples"])],
   ])("trường của %s khớp hợp đồng", (name, expected) => {
     expect(fields(name)).toEqual(expected);
@@ -134,7 +134,7 @@ describe("vốn từ ↔ hợp đồng sinh ra", () => {
 
   it("body PUT: story (+ title, workplace_mode — D4); answers; overrides của six-clear; six-clear trả revision (D5)", () => {
     expect(fields("WorkIntakeStoryPut")).toEqual(
-      [...allKeys<T.WorkIntakeStoryPut>()(["story", "title", "workplace_mode"]), "expected_revision"].sort(),
+      [...allKeys<T.WorkIntakeStoryPut>()(["story", "title", "workplace_chain", "workplace_mode"]), "expected_revision"].sort(),
     );
     expect(fields("WorkIntakeSixClearResult")).toEqual(allKeys<T.WorkIntakeSixClearResult>()(["revision", "six_ro"]));
     expect(fields("WorkIntakeReplyResult")).toEqual(allKeys<T.WorkIntakeReplyResult>()(["event", "revision"]));
@@ -166,7 +166,7 @@ function pathOf(operation: string): { path: string; method: string } {
 
 describe("query + đường ↔ hợp đồng sinh ra", () => {
   it("bộ lọc màn quản lý / xuất / của tôi / ví dụ", () => {
-    const manageFilters = allKeys<T.WorkIntakeManageFilters>()(["assignee", "dup", "lane", "q", "status", "tenant_id", "workplace_mode"]);
+    const manageFilters = allKeys<T.WorkIntakeManageFilters>()(["assignee", "dup", "lane", "q", "status", "tenant_id", "workplace_chain", "workplace_mode"]);
     expect(queryParams("list_work_intakes_manage")).toEqual([...manageFilters, "cursor", "limit"].sort());
     expect(queryParams("export_work_intakes")).toEqual([...manageFilters, "format"].sort());
     expect(queryParams("list_my_work_intakes")).toEqual(["cursor", "limit", "status"]);

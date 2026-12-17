@@ -52,6 +52,7 @@ def statements(dim: int) -> tuple[str, ...]:
             tenant_id         TEXT NOT NULL,
             submitter_sub     TEXT NOT NULL,
             workplace_mode    TEXT NOT NULL {_chk('work_intake', 'workplace_mode')},
+            workplace_chain   TEXT NULL,
             title             TEXT NOT NULL,
             status            TEXT NOT NULL DEFAULT 'draft' {_chk('work_intake', 'status')},
             lane              TEXT NULL {_chk('work_intake', 'lane')},
@@ -133,6 +134,9 @@ def statements(dim: int) -> tuple[str, ...]:
         "ALTER TABLE work_intake DROP CONSTRAINT IF EXISTS "
         f"{_name('work_intake', 'workplace_mode')}",
         f"ALTER TABLE work_intake ADD {_chk('work_intake', 'workplace_mode')}",
+        # workplace_chain: the tenant slug of the chain the work is for (NULL = the row's
+        # own tenant_id, every row before #3322). Valid pairs: work_intake.TENANT_WORKPLACE_OPTIONS.
+        "ALTER TABLE work_intake ADD COLUMN IF NOT EXISTS workplace_chain TEXT NULL",
     )
 
 

@@ -55,6 +55,18 @@ def test_every_example_renders_a_contract_brief(example):
     assert _render(example) == brief  # deterministic
 
 
+def test_the_brief_names_the_workplace_with_its_chain():
+    ex = EXAMPLES[0]
+    kw = dict(code="OS-1", title="t", story=ex["story"], askback=None, files=[],
+              six_ro_form=six_ro.project(title="t", mode="office", story=ex["story"],
+                                         askback=None, files=[]))
+    for mode, name, hub, want in (("lab", "Long Châu", False, "Lab Long Châu"),
+                                  ("office", "FPTShop", True, "Khối văn phòng FPTShop"),
+                                  ("office", "FPTShop", False, "Khối văn phòng")):
+        brief = bridge.render_brief(mode=mode, workplace_chain_name=name, hub=hub, **kw)
+        assert f"\nNơi làm: {want}\n" in brief["description"]
+
+
 def test_the_first_example_reads_like_the_ticket():
     ex = EXAMPLES[0]
     questions = qb.build(mode="office", story=ex["story"], files=ex["files"])

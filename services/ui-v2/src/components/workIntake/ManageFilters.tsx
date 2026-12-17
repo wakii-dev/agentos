@@ -10,12 +10,13 @@ import {
   WORK_INTAKE_DUP_FILTERS, WORK_INTAKE_STATUSES, WORK_INTAKE_WORKPLACE_MODES, type WorkIntakeLane,
   type WorkIntakeManageFilters,
 } from "@/lib/workIntakeTypes";
-import { modeLabel } from "@/components/workIntake/workIntakeCopy";
+import { workplaceLabel } from "@/components/workIntake/workIntakeCopy";
 import { dupLabel, INPUT_CLS, laneLabel, statusLabel } from "@/components/workIntake/workIntakePortal";
 
 const MSG = defineMessages({
   status: { id: "work.intake.manage.filter.status", defaultMessage: "Trạng thái", description: "Nhãn ô lọc trạng thái" },
   lane: { id: "work.intake.manage.filter.lane", defaultMessage: "Làn xử lý", description: "Nhãn ô lọc làn" },
+  chain: { id: "work.intake.manage.filter.chain", defaultMessage: "Mã chuỗi", description: "Nhãn ô lọc theo chuỗi của nơi làm (workplace_chain)" },
   tenant: { id: "work.intake.manage.filter.tenant", defaultMessage: "Mã đơn vị", description: "Nhãn ô lọc theo tenant_id" },
   mode: { id: "work.intake.manage.filter.mode", defaultMessage: "Nơi làm", description: "Nhãn ô lọc chế độ nơi làm" },
   assignee: { id: "work.intake.manage.filter.assignee", defaultMessage: "Người phụ trách", description: "Nhãn ô lọc theo tài khoản người phụ trách" },
@@ -25,7 +26,7 @@ const MSG = defineMessages({
   any: { id: "work.intake.manage.filter.any", defaultMessage: "Tất cả", description: "Lựa chọn: không lọc" },
 });
 
-const KEYS = ["status", "lane", "tenant_id", "workplace_mode", "assignee", "dup", "q"] as const;
+const KEYS = ["status", "lane", "tenant_id", "workplace_mode", "workplace_chain", "assignee", "dup", "q"] as const;
 
 /** URL ⇒ bộ lọc (bỏ giá trị lạ của các ô enum: URL sửa tay không thành bộ lọc sai). */
 export function filtersFromParams(sp: URLSearchParams, lanes: readonly string[] = []): WorkIntakeManageFilters {
@@ -40,6 +41,7 @@ export function filtersFromParams(sp: URLSearchParams, lanes: readonly string[] 
     lane: lane && (lanes.length === 0 || lanes.includes(lane)) ? (lane as WorkIntakeLane) : undefined,
     tenant_id: text("tenant_id"),
     workplace_mode: pick("workplace_mode", WORK_INTAKE_WORKPLACE_MODES),
+    workplace_chain: text("workplace_chain"),
     assignee: text("assignee"),
     dup: pick("dup", WORK_INTAKE_DUP_FILTERS),
     q: text("q"),
@@ -100,9 +102,10 @@ export function ManageFilters({ value, lanes, onChange }: {
     <div className="flex flex-wrap items-end gap-3" role="group" aria-label={t(MSG.group)}>
       <Select id={`${ids}-status`} label={t(MSG.status)} value={value.status} options={WORK_INTAKE_STATUSES} labelOf={statusLabel} onChange={set("status")} />
       <Select id={`${ids}-lane`} label={t(MSG.lane)} value={value.lane} options={lanes} labelOf={laneLabel} onChange={set("lane")} />
-      <Select id={`${ids}-mode`} label={t(MSG.mode)} value={value.workplace_mode} options={WORK_INTAKE_WORKPLACE_MODES} labelOf={modeLabel} onChange={set("workplace_mode")} />
+      <Select id={`${ids}-mode`} label={t(MSG.mode)} value={value.workplace_mode} options={WORK_INTAKE_WORKPLACE_MODES} labelOf={(m) => workplaceLabel({ mode: m })} onChange={set("workplace_mode")} />
       <Select id={`${ids}-dup`} label={t(MSG.dup)} value={value.dup} options={WORK_INTAKE_DUP_FILTERS} labelOf={dupLabel} onChange={set("dup")} />
       <TextFilter id={`${ids}-tenant`} label={t(MSG.tenant)} value={value.tenant_id} onCommit={set("tenant_id")} />
+      <TextFilter id={`${ids}-chain`} label={t(MSG.chain)} value={value.workplace_chain} onCommit={set("workplace_chain")} />
       <TextFilter id={`${ids}-assignee`} label={t(MSG.assignee)} value={value.assignee} onCommit={set("assignee")} />
       <TextFilter id={`${ids}-q`} label={t(MSG.q)} value={value.q} onCommit={set("q")} />
     </div>

@@ -107,7 +107,8 @@ def ticket_line(row: dict, files: list[dict]) -> dict:
     hours = _story.hours_per_month(story)
     line = {
         "code": row.get("code"), "tenant": row.get("tenant_name") or row["tenant_id"],
-        "mode": _story.MODE_LABEL.get(row["workplace_mode"], row["workplace_mode"]),
+        "mode": _story.workplace_label(row["workplace_mode"], row.get("workplace_chain_name"),
+                                       _story.chain_of(row) != row["tenant_id"]),
         "title": row["title"], "status": row["status"], "lane": row.get("lane"),
         "submitter_sub": row["submitter_sub"],
         "pic": " / ".join(p for p in (story.get("pic_name"), row.get("pic_sub")) if p),
