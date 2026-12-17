@@ -173,7 +173,7 @@ def test_w1_hands_only_the_ticket_envelope_monitor_and_text_order():
                 if s["id"] == "s07c_order_action")
     handed = send["params"]["handoff_inputs"]
     assert set(handed) == {"issue_key", "project_key", "issue_type", "order_code", "monitor"}
-    assert handed["order_code"] == "${s03r_required_values.rows_derived.0.values.order_code}"
+    assert handed["order_code"] == "${s03r_required_values.rows_derived.0.values.order_code?}"  # #3354: optional, UC reads its own code
     own = {i["name"]: i for i in _wf(_load(W2))["definition"]["inputs"] if not i.get("handoff_only")}
     assert set(own) - set(handed) == {
         "expected_invoice_date", "expected_invoice_number", "requester_goal", "shop_code",

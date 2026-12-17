@@ -155,4 +155,4 @@ def test_card_title_of_a_monitor_only_run(monitor_only, title):
 def test_versions():
     assert _wf()["version"] == "2.5.0"
     assert next(t for t in json.loads((_wf.__globals__["W1"]).read_text("utf-8"))["tables"]
-                if t["name"] == "ams_use_case_fields")["version"] == "1.61.0"
+                if t["name"] == "ams_use_case_fields")["version"] == "1.62.0"

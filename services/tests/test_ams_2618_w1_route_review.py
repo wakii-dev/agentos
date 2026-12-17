@@ -110,35 +110,34 @@ ASK_1_99 = ("[~nvmau02] AMS đã tiếp nhận ticket {key}. Để xử lý ti�
 CONFLICT = " · Ticket ghi mã SR-23.3 nhưng nội dung chỉ ra SR-23.1 — theo nội dung."
 
 
-def test_the_shipped_golden_still_carries_the_1_99_question():
+def test_the_shipped_golden_hands_sr_23_1_to_the_use_case_and_asks_nothing_itself():
+    """#3354: SR-23.1 rows are ``required_in_use_case`` — W1-01 no longer asks, the use case asks (one comment)."""
     _, shipped = _golden("sr231_comment_so_ask_once")
-    assert shipped["expect"]["decisions"][BODY] == ASK_1_99.format(key="FADS-98001")
+    d = shipped["expect"]["decisions"]
+    assert d["calls.jira-write.jira_add_comment"] == 0 and d["human_approvals"] == 0 and d["steps.s07c_order_action.status"] == "succeeded"
+    assert not any(k.startswith("outputs.s05a_ask_text.") for k in d)
 
 
-def test_the_question_to_the_requester_carries_no_routing_note(tmp_path):
+def test_the_route_note_never_reaches_the_requester_and_no_question_is_posted_by_w1_01(tmp_path):
     """The ticket says «SR-23.3», its text is SR-23.1: keywords win and the code is noted —
-    on ``route_note`` (AMS reads it on the approval card), never in the Jira comment."""
+    on ``route_note`` (AMS reads it on the approval card), never in a Jira comment."""
     key = "FADS-96211"
     _run(tmp_path, [_ask_case("r1_ask_without_note", key, "SR-23.3", [], {
         base.UC: "SR-23.1", NOTE: CONFLICT,
         "outputs.s07a_project_key.rows_derived.0.route_note_requester": "",
-        "outputs.s03_evaluator.verdict.blocked": 1,
-        BODY: ASK_1_99.format(key=key), POSTED: 0,
-        "calls.jira-write.jira_add_comment": 1, "human_approvals": 1,
+        "outputs.s03_evaluator.verdict.blocked": 0,
+        "calls.jira-write.jira_add_comment": 0, "human_approvals": 0,
         "writes_before_approval": 0})])
 
 
-def test_a_ticket_already_asked_at_1_99_is_not_asked_again(tmp_path):
-    """``ams_requester_ask_text`` finds its earlier question by TEXT (``posted_before``): a
-    note appended to the body would make the 1.99.0 comment unrecognisable and the requester
-    would get the same question twice."""
+def test_an_earlier_question_on_the_ticket_does_not_make_w1_01_post_another(tmp_path):
+    """A question posted earlier (by W1-01 1.99.0, or by the use case) stays the only one: W1-01 posts nothing."""
     key = "FADS-96212"
     asked = [{"author": "AMS Bot Mẫu", "created": "2026-11-27T09:05:00.000+0700",
               "body": ASK_1_99.format(key=key)}]
     _run(tmp_path, [_ask_case("r1_no_second_ask", key, "SR-23.3", copy.deepcopy(asked), {
         base.UC: "SR-23.1", NOTE: CONFLICT,
-        "outputs.s03_evaluator.verdict.blocked": 1,
-        BODY: ASK_1_99.format(key=key), POSTED: 1,
+        "outputs.s03_evaluator.verdict.blocked": 0,
         "calls.jira-write.jira_add_comment": 0, "human_approvals": 0,
         "writes_before_approval": 0})])
 
