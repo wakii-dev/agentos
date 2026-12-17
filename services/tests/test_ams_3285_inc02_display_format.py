@@ -294,3 +294,17 @@ def test_closing_reads_naturally_when_nobody_was_assigned(assignee):
     body = _team_body(note["team_comment"], assignee)
     assert "{assignee}" not in body and "của kiểm tra" not in body
     assert body.endswith("Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ."), body[-80:]
+
+
+# ── round 4: the label needs a word boundary on the left (and right) ───────────────────────────────────────────
+def test_022_a_one_word_label_does_not_open_a_window_inside_another_word():
+    """«RAM» sits inside «LG Gram» / «program»: the number after it (16 GB, 8) is not the value of an empty RAM cell."""
+    for page in ("Laptop LG Gram 16Z90S 16GB 512GB Bộ nhớ trong 512 GB", "Chạy program 8 nhân Bộ nhớ trong 512 GB"):
+        col = _sys_seen(page, "RAM", "16 GB" if "Gram" in page else "8 GB")
+        assert col["sys_win"] == [] and col["sys_seen"] is False, page
+    assert _sys_seen("Laptop LG Gram 16Z90S RAM 16 GB Bộ nhớ trong", "RAM", "16 GB")["sys_seen"] is True   # the real label still works
+
+
+def test_021_a_handling_fee_next_to_nhan_hang_is_not_the_cod_value():
+    page = "Phương thức Thanh toán khi nhận hàng Phí nhận hàng 30.000đ Tổng tiền 882.000đ"
+    assert _cod_of(t21._image(t21._pic(ocr=page, cod_value=None, need_value=None, dep_label_seen=None))) == []
