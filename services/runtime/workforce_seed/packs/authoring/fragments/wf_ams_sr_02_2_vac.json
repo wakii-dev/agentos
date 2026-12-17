@@ -546,8 +546,28 @@
                 "expr": "fold_text(cell_text(col['line_text']))[:10000]"
               },
               {
+                "as": "km_cmt_texts",
+                "expr": "[fold_text(cell_text(map_value('body', cm, '')))[:10000] for i, cm in enumerate(col['comments'] or []) if cm and str(i) not in split_text(cell_text(col['excluded']), '\\n')]"
+              },
+              {
+                "as": "km_cmt_lists",
+                "expr": "[[upper_text(m) for m in regex_findall(t, '(?<![a-z0-9–—-])km-(?:0[1-9]|1[0-2])[0-9]{2}-[0-9]{4}(?![a-z0-9–—-])')] for t in col['km_cmt_texts']]"
+              },
+              {
+                "as": "km_cmt_at",
+                "expr": "([-1] + [i for i, l in enumerate(col['km_cmt_lists']) if len(l) > 0])[-1]"
+              },
+              {
+                "as": "km_cmt",
+                "expr": "col['km_cmt_lists'][col['km_cmt_at']] if col['km_cmt_at'] >= 0 else []"
+              },
+              {
+                "as": "km_scan",
+                "expr": "col['km_cmt_texts'][col['km_cmt_at']] if col['km_cmt_at'] >= 0 else col['km_text']"
+              },
+              {
                 "as": "km_all",
-                "expr": "[upper_text(m) for m in regex_findall(col['km_text'], '(?<![a-z0-9–—-])km-(?:0[1-9]|1[0-2])[0-9]{2}-[0-9]{4}(?![a-z0-9–—-])')]"
+                "expr": "[upper_text(m) for m in regex_findall(col['km_scan'], '(?<![a-z0-9–—-])km-(?:0[1-9]|1[0-2])[0-9]{2}-[0-9]{4}(?![a-z0-9–—-])')]"
               },
               {
                 "as": "promo_asked",
@@ -555,7 +575,7 @@
               },
               {
                 "as": "km_any",
-                "expr": "[upper_text(m) for m in regex_findall(col['km_text'], '[a-z0-9]*km[ _–—-]?[0-9]{3,8}(?:[ _–—-][0-9]{3,6})?(?:-[a-z0-9-]*)?[a-z0-9]*')]"
+                "expr": "[upper_text(m) for m in regex_findall(col['km_scan'], '[a-z0-9]*km[ _–—-]?[0-9]{3,8}(?:[ _–—-][0-9]{3,6})?(?:-[a-z0-9-]*)?[a-z0-9]*')]"
               },
               {
                 "as": "promo_malformed",
@@ -2149,7 +2169,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.4.1"
+    "version": "1.4.3"
   },
   "external_tables": [
     "ams_required_fields",

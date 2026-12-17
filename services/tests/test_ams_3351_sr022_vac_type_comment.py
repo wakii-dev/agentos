@@ -67,9 +67,9 @@ def handoff(run):
 
 
 # ----------------------------------------------------------------------------------------- phiếu thật (đã che tên)
-def _bot_row(created):
+def _bot_row(created, key="VADS-35845"):
     return {"tenant_id": TENANT, "tool_name": "jira_add_comment", "status": "succeeded", "server_key": "jira-write",
-            "request_redacted": {"issue_key": "VADS-35845"}, "response_redacted": {"id": created, "created": created}}
+            "request_redacted": {"issue_key": key}, "response_redacted": {"id": created, "created": created}}
 
 
 def _35845(new_km=PROMO_TOOL_OK):
@@ -155,6 +155,59 @@ def test_1b_red_when_the_request_text_keeps_the_old_code():
                    "if False else cell_text(col['request_text'])")
     comment = handoff(run_ticket(**_35845(), pack=pack))["team_comment"]
     assert PROMO_BAD in comment
+
+
+# #3356 (E2E VADS-35858, run_547cf6099fc44afb): SO đủ, Description KM-1126-9999 ⇒ CHÍNH UC hỏi 1c (W1-01 không thay mã nên
+# s00l superseded rỗng); Requester trả lời bằng comment mã mới ⇒ chỉ mã của comment người mới nhất được kiểm.
+ASK_1C = ("Dear [~31184], mã CTKM cung cấp không tồn tại, nhờ anh/chị kiểm tra và chỉnh sửa/bổ sung đầy đủ lên Description giúp em.")
+
+
+def _35858(*later):
+    comments = [{"author": "Monitor Mau", "author_name": "39668", "created": "2026-12-18T00:52:11.100+0700", "body": ASK_1C},
+                {"author": "Reporter Mau", "author_name": "31184", "created": "2026-12-18T00:56:12.862+0700",
+                 "body": f"{PROMO_TOOL_OK}\nChị chỉnh lại CTKM nha"}, *later]
+    return dict(summary="[AI TEST] Check thông tin khuyến mãi trên đơn hàng - E2E #3351 C1", description=_desc(ORDER_A, PROMO_BAD),
+                comments=comments, ledger=[_bot_row("2026-12-18T00:52:11.100+0700", "VADS-35858")], key="VADS-35858")
+
+
+def test_3356_a_km_the_requester_comments_after_the_1c_ask_replaces_the_km_of_the_description():
+    run = run_ticket(**_35858())
+    facts = row(run, "s00b_ticket_facts")
+    assert facts["km_cmt"] == [PROMO_TOOL_OK] and facts["km_all"] == [PROMO_TOOL_OK] and facts["promo_asked"] == [PROMO_TOOL_OK]
+    assert handoff(run)["team_comment"] == EXPECTED_1B and handoff(run).get("reply_only") in (None, False, "", 0)
+
+
+def test_3356_the_latest_human_comment_with_a_km_wins_and_a_bot_comment_never_counts():
+    later = [{"author": "Monitor Mau", "author_name": "39668", "created": "2026-12-18T01:10:00.000+0700",
+              "body": f"Chào anh/chị, AMS chưa tìm thấy {PROMO_BAD}."},
+             {"author": "Reporter Mau", "author_name": "31184", "created": "2026-12-18T01:12:00.000+0700", "body": "em bổ sung thêm ảnh"}]
+    t = _35858(*later)
+    t["ledger"] = t["ledger"] + [_bot_row("2026-12-18T01:10:00.000+0700", "VADS-35858")]
+    facts = row(run_ticket(**t), "s00b_ticket_facts")
+    assert facts["km_cmt"] == [PROMO_TOOL_OK] and facts["km_all"] == [PROMO_TOOL_OK]
+
+
+def test_3356_a_malformed_km_left_in_the_description_is_not_reported_once_a_comment_gives_a_valid_one():
+    t = _35858()
+    t["description"] = _desc(ORDER_A, "KM1126-9999")      # sai dạng (thiếu gạch) ⇒ trước đây «chưa được tra» dù comment đã sửa
+    facts = row(run_ticket(**t), "s00b_ticket_facts")
+    assert facts["promo_asked"] == [PROMO_TOOL_OK] and facts["promo_malformed"] == [] and facts["km_missing"] == 0
+    pack = _mutant("s00b_ticket_facts", "km_any", "col['km_scan']", "col['km_text']")
+    assert row(run_ticket(**t, pack=pack), "s00b_ticket_facts")["promo_malformed"] != []
+
+
+def test_3356_no_comment_with_a_valid_km_keeps_the_description_scan():
+    t = _35858()
+    t["comments"][1]["body"] = "KM 1226 0033 chị chỉnh lại nha"   # sai dạng ⇒ không có mã hợp lệ trong comment
+    facts = row(run_ticket(**t), "s00b_ticket_facts")
+    assert facts["km_cmt"] == [] and facts["promo_asked"] == [PROMO_BAD]
+
+
+def test_3356_red_when_the_comment_km_does_not_win():
+    pack = _mutant("s00b_ticket_facts", "km_all", "col['km_scan']", "col['km_text']")
+    run = run_ticket(**_35858(), pack=pack)
+    assert row(run, "s00b_ticket_facts")["km_all"] == [PROMO_BAD, PROMO_TOOL_OK]
+    assert "team_comment" not in handoff(run) or handoff(run)["team_comment"] != EXPECTED_1B
 
 
 def test_1b_w1_02_writes_the_team_comment_verbatim_and_swaps_the_placeholder_for_the_tag_of_the_assignee():
@@ -298,7 +351,7 @@ def test_a_23_digit_code_not_starting_with_58_is_still_read_and_still_compared(s
 def test_versions_and_the_pack_is_the_fragment():
     pack = _load(W2)
     fragment = _load(W2.parent / "authoring/fragments/wf_ams_sr_02_2_vac.json")
-    assert fragment["workflow"] == _wf(pack) and _wf(pack)["version"] == "1.4.1"
-    assert pack["pack_version"] == _load(W2.parent / "authoring/ams-w2-order-payment-investigation.json")["pack"]["pack_version"] == "0.7.101"
+    assert fragment["workflow"] == _wf(pack) and _wf(pack)["version"] == "1.4.3"
+    assert pack["pack_version"] == _load(W2.parent / "authoring/ams-w2-order-payment-investigation.json")["pack"]["pack_version"] == "0.7.102"
     # the newest pack note goes first (#3352 came after); the #3351 note must still be there, once
     assert sum(c.startswith("#3351 ") for c in pack["_comment"]) == 1 and "#3351" in fragment["_comment"][0]
