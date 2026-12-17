@@ -25,15 +25,14 @@ def _w1() -> dict:
     return json.loads(W1_PACK.read_text(encoding="utf-8"))
 
 
-# ── mã đơn: tiêu đề + mô tả, rồi bình luận mới nhất có mã của requester ──────────────────────────────────────
+# ── mã đơn: tiêu đề + mô tả, rồi bình luận mới nhất có mã của mọi người trừ bot (#3334) ──────────────────────────────────────
 def _comment(body: str, author_name: str = "nv.mau", author: str = "Nguyễn Văn Mẫu") -> dict:
     return {"author": author, "author_name": author_name, "body": body}
 
 
 def _code(pack: dict, comments: list, description: str = "Trả hàng lỗi", single=None, **over) -> dict:
     row = {"issue_key": "FADS-1", "single": single, "summary": "Hủy hợp đồng boltech thất bại",
-           "description": description, "comments": comments, "reporter": "Nguyễn Văn Mẫu", "reporter_name": "nv.mau",
-           **over}
+           "description": description, "comments": comments, "excluded_indexes": "", **over}
     return P.derive(P.steps(pack)["s00c_order_code"], [row])[0]
 
 
@@ -43,24 +42,24 @@ def _code(pack: dict, comments: list, description: str = "Trả hàng lỗi", si
     ([_comment(f"đơn bán {A}, đơn trả {B}")], "Trả hàng lỗi", [A, B]),
     ([_comment(f"đơn bán {A}, đơn trả {B}"), _comment(f"kiểm tra giúp đơn {A}"), _comment("em cảm ơn")],
      "Trả hàng lỗi", [A]),  # the NEWEST comment holding a code answers the A5 question
-    ([_comment(f"đơn {A}", author_name="nv.khac")], "Trả hàng lỗi", []),  # same display name, another account
-    ([_comment(f"đơn {A}", author_name="nv.khac", author="Người Khác")], "Trả hàng lỗi", []),
+    ([_comment(f"đơn {A}", author_name="nv.khac")], "Trả hàng lỗi", [A]),  # #3334: another account, same display name
+    ([_comment(f"đơn {A}", author_name="nv.khac", author="Người Khác")], "Trả hàng lỗi", [A]),  # FADS-54183
     ([_comment(f"đơn {B}")], f"Đơn {A} và {B}", [B]),
     ([_comment("em cảm ơn")], f"Đơn {A} và {B}", [A, B]),
-], ids=["mã trong bình luận", "mô tả thắng", "hai mã ⇒ A5", "bình luận mới nhất", "trùng tên hiển thị",
-        "người khác", "mô tả 2 mã", "bình luận không mã"])
-def test_the_order_code_is_read_from_the_requesters_newest_comment(pack, comments, description, codes):
+], ids=["mã trong bình luận", "mô tả thắng", "hai mã ⇒ A5", "bình luận mới nhất", "tài khoản khác, trùng tên",
+        "người khác (#3334)", "mô tả 2 mã", "bình luận không mã"])
+def test_the_order_code_is_read_from_the_newest_comment_of_anyone_but_the_bot(pack, comments, description, codes):
     got = _code(pack, comments, description)
     assert got["count"] == len(codes)
     assert got["code"] == (codes[0] if len(codes) == 1 else "")
-    for key in ("comments", "reporter", "reporter_name"):
+    for key in ("comments", "excluded_indexes"):
         assert got[key] is None, key
 
 
-def test_a_code_handed_by_w1_still_wins_and_no_reporter_reads_no_comment(pack):
+def test_a_code_handed_by_w1_still_wins_and_an_unnamed_author_is_read_too(pack):
     assert _code(pack, [_comment(f"đơn {B}")], single=A)["code"] == A
-    got = _code(pack, [{"author": "", "author_name": "", "body": f"đơn {A}"}], reporter=None, reporter_name=None)
-    assert got["count"] == 0
+    got = _code(pack, [{"author": "", "author_name": "", "body": f"đơn {A}"}])
+    assert got["count"] == 1  # #3334: the author does not matter, only the bot's own comments are skipped
     # a ticket too long to read still takes the code the requester wrote in a comment (not A6)
     assert _code(pack, [_comment(f"đơn {A}")], description="x" * 10001)["code"] == A
 

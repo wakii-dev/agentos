@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3334 (2026-12-17, ca FADS-54183, chủ chốt 17/12: nhận thông tin bổ sung từ bình luận của mọi người trừ bot, chuẩn #3087; spec ams-inc-09-1-aegis): wf_ams_inc_09_1 1.19.0 → 1.20.0 — s00c_order_code chỉ nhận mã đơn trong bình luận của người báo (reporter) nên bình luận mã 24 chữ số của người khác bị bỏ: run_8354b61757c94879 có typed rỗng (W1-01 không truyền order_code), comment_groups rỗng ⇒ ready 0, ticket kẹt vòng hỏi lại. Sửa: gắn khối ams_agent_comments (include_blocks, before s00c_order_code; ib_agent_comments + ib_comment_history đọc sổ tool_invocations, khuôn INC-06.1 #3163 / INC-07.1 #3164 / INC-19.1 #3165); comment_groups bỏ điều kiện reporter, chỉ loại bình luận bot theo excluded_indexes (không theo tên tác giả vì bot đăng dưới tên Monitor); s00c nhận excluded_indexes thay reporter/reporter_name (không bước nào khác dùng). Giữ nguyên regex \\\\b[0-9]{20,25}\\\\b, thứ tự: ô nhập thắng, rồi mô tả đúng 1 mã, rồi bình luận mới nhất có mã; mô tả nhiều mã hoặc không có mã mà bình luận nhiều mã vẫn hỏi lại. Không đổi W1, khối ams_agent_comments, bảng dùng chung hay workflow khác.",
     "#3285 vòng 6 (2026-12-17; E2E CI run_638a151994434fcd FADS-54186; spec ams-inc-02-2-aegis): wf_ams_inc_02_2 1.7.8 → 1.7.9 — ô RAM trống vẫn ra «Chưa xác nhận bằng ảnh» vì OCR nền tảng ghi dấu «[không đọc được]» vào đúng ô trống (ocr_page.py), nên s01i2.pairs5.blank_sure coi «có chữ» và hạ ca xuống empty_weak. Sửa chung cho mọi ô trống: dấu đó chỉ được coi là «ô trống» khi nó là TOÀN BỘ nội dung giữa nhãn và nhãn kế (cut sau fold_text, bỏ khoảng trắng/dấu câu bao quanh); dấu lẫn chữ/số khác, hai dấu liền, hay dấu cộng một ký tự chữ vẫn blank_sure False. Mọi điều kiện còn lại giữ nguyên (in_ocr, bounded, ≤2000, vision empty=yes, ≥2 cặp khác vseen, ocr_long, sys_seen vòng 5). Cùng vòng (luật test_no_inc022_derivation_scans…, đỏ từ vòng 5): next_labs tính một lần trong pairs5 (quét pairs4 đã được liệt kê là có giới hạn) thay vì quét lại pairs5 trong web_items; sys_seen duyệt sys_win một lần (hai any() hợp thành một vòng); hành vi không đổi.",
     "#3328 (2026-12-17, phản hồi AMS 17/12 điểm 3 và 5, FADS-54181 / FADS-54187; spec ams-inc-09-1-aegis): wf_ams_inc_09_1 1.18.0 → 1.19.0, ams_w4_inc_09_1_guidance 1.5.1 → 1.6.0 — (1) comment Bước 5 theo khuôn AMS: s06e_ticket_text dựng team_comment (mỗi nhãn một dòng: Đơn hàng, Trạng thái đơn, Gói bảo hành, Trạng thái đơn trả, Kết luận; dòng trống; «Nhờ anh/chị {assignee} và team kiểm tra và xử lý giúp em ạ»; ảnh bằng chứng ở cuối), s06g_handoff truyền team_comment (W1-02 thay {assignee} bằng [~người được giao]); ticket_note giữ nguyên cho phiếu duyệt; s06b_pick thêm cards. (2) đọc ảnh requester đính kèm: s00j_get_attachment → s00k_image_ocr → s00m_image_codes (mã 20–25 chữ số) trước s00e_scope; cổng A8 ticket_image_order_mismatch khi đọc được ≥ 1 mã trong ảnh mà không mã nào bằng mã đơn của lượt ⇒ nhắc requester (hàng A8 của bảng guidance, câu theo «Kịch bản comment»); ảnh không đọc được / 0 mã / lỗi tải ⇒ cho qua. Không đổi W1, bảng dùng chung, workflow khác.",
     "#3285 vòng 5 (2026-12-17; E2E CI run_b83fd285012c4baa / run_a3d3b2f41c3d4d28; spec ams-inc-02-2-aegis): wf_ams_inc_02_2 1.7.7 → 1.7.8 — ô trống «Dung lượng RAM» vẫn ra «Chưa xác nhận bằng ảnh» vì s02g2.sys_seen (nhánh ảnh) coi số trần «2» của hàng kế bên «Số khe cắm rời 2» là «giá trị hệ thống xuất hiện» (giá trị «16 GB (2 thanh 8 GB)» có số trần 16, 2, 8). Sửa ở tầng chung: (1) s01i2.web_items mang next_labs (nhãn đã chuẩn hoá của các hàng khác cùng ảnh); (2) s02g0 ca lời báo có next_labs rỗng; (3) s02g2.sys_win cắt cửa sổ 60 ký tự tại nhãn kế tiếp (sys_lab tách khỏi sys_pat); (4) s02g2.sys_seen nhánh ảnh chỉ so giá trị cả chuỗi hoặc cặp số+đơn vị (sys_pair_pats), bỏ số trần. Giữ rào OCR dài (ocr_long, mẫu ≤190) và ranh giới từ hai phía của vòng 3/4. Không đổi 02.1 / 02.3, thư viện chung, W1.",
@@ -12772,7 +12773,51 @@
           },
           {
             "depends_on": [
-              "s00b_media_check"
+              "s00a_jira_get_issue"
+            ],
+            "id": "ib_agent_comments",
+            "inputs": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "ticket_agent_comments",
+              "version": "1.0.0"
+            },
+            "title": "Đọc lịch sử bình luận đã ghi trên phiếu (#2403, #3087)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "ib_agent_comments",
+              "s00a_jira_get_issue"
+            ],
+            "guard": "ib_agent_comments.rows.0",
+            "id": "ib_comment_history",
+            "inputs": {
+              "rows": [
+                {
+                  "agent_comment_times": "${ib_agent_comments.rows}",
+                  "attachments": [],
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "description": "",
+                  "provided": {},
+                  "required": [],
+                  "summary": "",
+                  "use_case": ""
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "ams_ticket_required_check",
+              "version": "1.2.0"
+            },
+            "title": "Đối chiếu thời điểm bình luận đã ghi để lọc bình luận của bot",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_media_check",
+              "ib_comment_history"
             ],
             "id": "s00c_order_code",
             "inputs": {
@@ -12783,8 +12828,7 @@
                   "single": "${order_code?}",
                   "summary": "${s00a_jira_get_issue.summary?}",
                   "comments": "${s00a_jira_get_issue.comments?}",
-                  "reporter": "${s00a_jira_get_issue.reporter?}",
-                  "reporter_name": "${s00a_jira_get_issue.reporter_name?}"
+                  "excluded_indexes": "${ib_comment_history.rows_derived.0._excluded_indexes?}"
                 }
               ]
             },
@@ -12825,7 +12869,7 @@
                 },
                 {
                   "as": "comment_groups",
-                  "expr": "[g for g in [regex_findall(cell_text(map_value('body', c, ''))[:col['max_text_chars']], col['code_pattern']) for c in (col['comments'] or []) if c and (cell_text(map_value('author_name', c, '')) or cell_text(map_value('author', c, ''))) == (cell_text(col['reporter_name']) or cell_text(col['reporter']) or None)] if len(g) > 0]"
+                  "expr": "[g for g in [regex_findall(cell_text(map_value('body', c, ''))[:col['max_text_chars']], col['code_pattern']) for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')] if len(g) > 0]"
                 },
                 {
                   "as": "comment_codes",
@@ -12884,11 +12928,7 @@
                   "expr": "None"
                 },
                 {
-                  "as": "reporter",
-                  "expr": "None"
-                },
-                {
-                  "as": "reporter_name",
+                  "as": "excluded_indexes",
                   "expr": "None"
                 }
               ]
@@ -12898,7 +12938,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#0.3",
-            "title": "Mã đơn của lượt: mã nhập khi chạy (hoặc W1-01 chuyển) thắng, rồi đúng 1 mã trong tiêu đề + mô tả, rồi bình luận mới nhất có mã của người yêu cầu",
+            "title": "Mã đơn của lượt: mã nhập khi chạy (hoặc W1-01 chuyển) thắng, rồi đúng 1 mã trong tiêu đề + mô tả, rồi bình luận mới nhất có mã của mọi người trừ bình luận bot",
             "type": "ai_generated"
           },
           {
@@ -14943,7 +14983,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.19.0"
+      "version": "1.20.0"
     },
     {
       "data_classes": [

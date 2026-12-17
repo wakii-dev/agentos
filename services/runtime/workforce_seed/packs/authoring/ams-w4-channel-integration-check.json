@@ -51,6 +51,7 @@
   ],
   "pack": {
     "_comment": [
+      "#3334 (2026-12-17, ca FADS-54183, chủ chốt 17/12: nhận thông tin bổ sung từ bình luận của mọi người trừ bot, chuẩn #3087; spec ams-inc-09-1-aegis): wf_ams_inc_09_1 1.19.0 → 1.20.0 — s00c_order_code chỉ nhận mã đơn trong bình luận của người báo (reporter) nên bình luận mã 24 chữ số của người khác bị bỏ: run_8354b61757c94879 có typed rỗng (W1-01 không truyền order_code), comment_groups rỗng ⇒ ready 0, ticket kẹt vòng hỏi lại. Sửa: gắn khối ams_agent_comments (include_blocks, before s00c_order_code; ib_agent_comments + ib_comment_history đọc sổ tool_invocations, khuôn INC-06.1 #3163 / INC-07.1 #3164 / INC-19.1 #3165); comment_groups bỏ điều kiện reporter, chỉ loại bình luận bot theo excluded_indexes (không theo tên tác giả vì bot đăng dưới tên Monitor); s00c nhận excluded_indexes thay reporter/reporter_name (không bước nào khác dùng). Giữ nguyên regex \\\\b[0-9]{20,25}\\\\b, thứ tự: ô nhập thắng, rồi mô tả đúng 1 mã, rồi bình luận mới nhất có mã; mô tả nhiều mã hoặc không có mã mà bình luận nhiều mã vẫn hỏi lại. Không đổi W1, khối ams_agent_comments, bảng dùng chung hay workflow khác.",
       "#3328 (2026-12-17, phản hồi AMS 17/12 điểm 3 và 5, FADS-54181 / FADS-54187; spec ams-inc-09-1-aegis): wf_ams_inc_09_1 1.18.0 → 1.19.0, ams_w4_inc_09_1_guidance 1.5.1 → 1.6.0 — (1) comment Bước 5 theo khuôn AMS: s06e_ticket_text dựng team_comment (mỗi nhãn một dòng: Đơn hàng, Trạng thái đơn, Gói bảo hành, Trạng thái đơn trả, Kết luận; dòng trống; «Nhờ anh/chị {assignee} và team kiểm tra và xử lý giúp em ạ»; ảnh bằng chứng ở cuối), s06g_handoff truyền team_comment (W1-02 thay {assignee} bằng [~người được giao]); ticket_note giữ nguyên cho phiếu duyệt; s06b_pick thêm cards. (2) đọc ảnh requester đính kèm: s00j_get_attachment → s00k_image_ocr → s00m_image_codes (mã 20–25 chữ số) trước s00e_scope; cổng A8 ticket_image_order_mismatch khi đọc được ≥ 1 mã trong ảnh mà không mã nào bằng mã đơn của lượt ⇒ nhắc requester (hàng A8 của bảng guidance, câu theo «Kịch bản comment»); ảnh không đọc được / 0 mã / lỗi tải ⇒ cho qua. Không đổi W1, bảng dùng chung, workflow khác.",
       "W4 'Kênh & tích hợp' — FINISHED pack = drafts/ams-w4-channel-integration-check.json + authoring/ams-w4-channel-integration-check.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
       "DEPLOYED: INC-18.1 and INC-09.1 (RSA ↔ POS, Boltech return — real MCP systems) published; INC-02.1/02.2/02.3 (Web/App FPTShop — planned internal MCP of the FPTShop team), INC-04.1/04.2 (Facebook — official API behind the EXTERNAL MCP gateway, spec mcp-external-gateway) and INC-06.1 (NVC portal — no API: a machine step replays a recording; none bound yet) install as 'tested' (pack_lint planned_tool / recording keep them out of 'published').",
@@ -9018,6 +9019,12 @@
       ],
       "data_purpose": "Đọc ticket FADS bằng kết nối Jira của chủ quy trình (mã đơn, ảnh / clip, Monitor), rồi bằng danh tính Monitor của ticket đọc đơn hàng RSA ICT (truy vết đơn tách nợ khuyến mãi, tối đa một đơn liên kết), hợp đồng gói bảo hành và đơn trả của ĐƠN GỐC qua aegis; kết luận bằng bảng luật theo từng gói (không đọc log ở bản đầu); chỉ đọc (writes: 0), ghi Jira chỉ qua WF-W1-02 / WF-W1-04 sau duyệt. Không số hợp đồng, IMEI / barcode, số tiền hay thông tin khách.",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_09_1.jsonl",
+      "include_blocks": [
+        {
+          "block": "ams_agent_comments",
+          "before": "s00c_order_code"
+        }
+      ],
       "inputs": [
         {
           "label": "Mã đơn hàng",
@@ -9181,8 +9188,7 @@
                 "single": "${order_code?}",
                 "summary": "${s00a_jira_get_issue.summary?}",
                 "comments": "${s00a_jira_get_issue.comments?}",
-                "reporter": "${s00a_jira_get_issue.reporter?}",
-                "reporter_name": "${s00a_jira_get_issue.reporter_name?}"
+                "excluded_indexes": "${ib_comment_history.rows_derived.0._excluded_indexes?}"
               }
             ]
           },
@@ -9223,7 +9229,7 @@
               },
               {
                 "as": "comment_groups",
-                "expr": "[g for g in [regex_findall(cell_text(map_value('body', c, ''))[:col['max_text_chars']], col['code_pattern']) for c in (col['comments'] or []) if c and (cell_text(map_value('author_name', c, '')) or cell_text(map_value('author', c, ''))) == (cell_text(col['reporter_name']) or cell_text(col['reporter']) or None)] if len(g) > 0]"
+                "expr": "[g for g in [regex_findall(cell_text(map_value('body', c, ''))[:col['max_text_chars']], col['code_pattern']) for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')] if len(g) > 0]"
               },
               {
                 "as": "comment_codes",
@@ -9282,16 +9288,12 @@
                 "expr": "None"
               },
               {
-                "as": "reporter",
-                "expr": "None"
-              },
-              {
-                "as": "reporter_name",
+                "as": "excluded_indexes",
                 "expr": "None"
               }
             ]
           },
-          "title": "Mã đơn của lượt: mã nhập khi chạy (hoặc W1-01 chuyển) thắng, rồi đúng 1 mã trong tiêu đề + mô tả, rồi bình luận mới nhất có mã của người yêu cầu"
+          "title": "Mã đơn của lượt: mã nhập khi chạy (hoặc W1-01 chuyển) thắng, rồi đúng 1 mã trong tiêu đề + mô tả, rồi bình luận mới nhất có mã của mọi người trừ bình luận bot"
         },
         "s00d_constants": {
           "inputs": {
@@ -11071,7 +11073,7 @@
           }
         }
       },
-      "version": "1.19.0"
+      "version": "1.20.0"
     },
     "wf_ams_inc_18_1": {
       "approver_role": "ams.approver",
