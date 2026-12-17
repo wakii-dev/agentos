@@ -10009,20 +10009,49 @@
               "s05k_required_agent_comments",
               "s05r_reread_comments",
               "s07a_project_key",
-              "s08k_confirm_gate"
+              "s08k_confirm_gate",
+              "s01a_jira_get_issue",
+              "s02_detect",
+              "s03l_line_values",
+              "s03i_req_classify",
+              "s03o_order_pick",
+              "s03x_export_verdict"
             ],
             "id": "s05l_comment_history",
             "inputs": {
               "rows": [
                 {
-                  "use_case": "",
-                  "required": [],
-                  "summary": "",
-                  "description": "",
+                  "use_case": "${s07a_project_key.rows_derived.0.use_case || ''}",
+                  "required": "${s03l_line_values.rows_derived.0.required?}",
+                  "summary": "${s01a_jira_get_issue.summary?}",
+                  "description": "${s01a_jira_get_issue.description?}",
                   "comments": "${s05r_reread_comments.comments || s01a_jira_get_issue.comments?}",
-                  "attachments": [],
-                  "provided": {},
-                  "agent_comment_times": "${s05k_required_agent_comments.rows}"
+                  "attachments": "${s01a_jira_get_issue.attachments?}",
+                  "provided": {
+                    "order_code": "${s03o_order_pick.rows_derived.0.order_code?}",
+                    "order_code_desc_sync": "${s03o_order_pick.rows_derived.0.desc_sync_flag || ''}",
+                    "payment_method": "${s02_detect.extraction.data.payment_method?}",
+                    "return_order_code": "${s02_detect.extraction.data.return_order_code?}",
+                    "export_purpose": "${s02_detect.extraction.data.export_purpose?}",
+                    "export_period": "${s02_detect.extraction.data.export_period?}",
+                    "approval_confirmation": "${s02_detect.extraction.data.approval_confirmation?}",
+                    "requester_email": "${s02_detect.extraction.data.requester_email?}",
+                    "target_user": "${s02_detect.extraction.data.target_user?}",
+                    "requested_role": "${s02_detect.extraction.data.requested_role?}",
+                    "requested_scope": "${s02_detect.extraction.data.requested_scope?}",
+                    "customer_phone": "${s02_detect.extraction.data.customer_phone?}",
+                    "sku": "${s02_detect.extraction.data.sku?}",
+                    "access_user": "${s07a_project_key.rows_derived.0.access_username || ''}",
+                    "confirmation_approved": "${s08k_confirm_gate.rows_derived.0.confirmation_approved || ''}",
+                    "new_region": "${s02_detect.extraction.data.new_region?}",
+                    "export_rule": "${s03x_export_verdict.rows_derived.0.export_rule || ''}",
+                    "image": "${s03i_req_classify.rows_derived.0.image_ok_flag || ''}",
+                    "image_carrier": "${s03o_order_pick.rows_derived.0.carrier_ok_eff || ''}",
+                    "image_carrier_all": "${s03o_order_pick.rows_derived.0.carrier_all_eff || ''}",
+                    "export_template": "${s03x_export_verdict.rows_derived.0.export_template || ''}"
+                  },
+                  "agent_comment_times": "${s05k_required_agent_comments.rows}",
+                  "template_words": "${table.ams_data_export_template_words}"
                 }
               ]
             },
@@ -10030,9 +10059,75 @@
               "skill_id": "ams_ticket_required_check",
               "version": "1.7.0"
             },
-            "title": "Đối chiếu thời điểm bình luận đã ghi trên danh sách bình luận vừa đọc lại — chỉ số bình luận của AgentOS cho luật hỏi lại (#3230)",
+            "title": "Đối chiếu thời điểm bình luận đã ghi trên danh sách bình luận vừa đọc lại — chỉ số bình luận của AgentOS cho luật hỏi lại (#3230) — và chấm lại các mục bắt buộc của use case trên chính danh sách đó, cùng luật, cùng đầu vào như s03r_required trừ bình luận (#3252)",
             "type": "ai_generated",
             "guard": "s03_evaluator.verdict.blocked > 0 and s05k_required_agent_comments.rows.0"
+          },
+          {
+            "depends_on": [
+              "s03r_required",
+              "s05r_reread_comments",
+              "s05l_comment_history",
+              "s01a_jira_get_issue"
+            ],
+            "id": "s05h_reask_hold",
+            "inputs": {
+              "rows": [
+                {
+                  "old_present": "${s03r_required.rows_derived.0.present?}",
+                  "new_present": "${s05l_comment_history.rows_derived.0.present?}",
+                  "old_link_only": "${s03r_required.rows_derived.0.image_link_only || 0}",
+                  "new_link_only": "${s05l_comment_history.rows_derived.0.image_link_only || 0}",
+                  "old_attachments": "${s01a_jira_get_issue.attachments?}",
+                  "new_attachments": "${s05r_reread_comments.attachments?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "old_p",
+                  "expr": "[1 if num(x) == 1 else 0 for x in (map_value('old_present', col, []) or [])]"
+                },
+                {
+                  "as": "new_p",
+                  "expr": "[1 if num(x) == 1 else 0 for x in (map_value('new_present', col, []) or [])]"
+                },
+                {
+                  "as": "rescored",
+                  "expr": "1 if len(col['new_p']) > 0 and len(col['new_p']) == len(col['old_p']) else 0"
+                },
+                {
+                  "as": "answered",
+                  "expr": "[i for i in range(len(col['old_p'])) if col['rescored'] == 1 and col['old_p'][i] == 0 and col['new_p'][i] == 1]"
+                },
+                {
+                  "as": "score_changed",
+                  "expr": "1 if col['rescored'] == 1 and (any([col['new_p'][i] != col['old_p'][i] for i in range(len(col['old_p']))]) or num(map_value('new_link_only', col, 0)) != num(map_value('old_link_only', col, 0))) else 0"
+                },
+                {
+                  "as": "old_files",
+                  "expr": "[cell_text(map_value('id', a, '')) + '|' + cell_text(map_value('filename', a, '')) for a in (map_value('old_attachments', col, []) or []) if a]"
+                },
+                {
+                  "as": "new_files",
+                  "expr": "[k for k in [cell_text(map_value('id', a, '')) + '|' + cell_text(map_value('filename', a, '')) for a in (map_value('new_attachments', col, []) or []) if a and not regex_match(cell_text(map_value('filename', a, '')), '(?i)-run_[0-9a-f]{16}[.]png$')] if k not in col['old_files']]"
+                },
+                {
+                  "as": "hold",
+                  "expr": "1 if col['score_changed'] == 1 or len(col['new_files']) > 0 else 0"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#3252",
+            "title": "Hoãn hỏi lại khi ticket đổi trong lúc lượt chạy (#3252): chấm lại trên bình luận vừa đọc (s05l) khác kết quả đầu lượt (s03r_required), hoặc có tệp đính kèm mới chưa đọc ⇒ hold = 1, lượt này không tạo phiếu, không đăng; lượt quét sau làm tiếp trên dữ liệu mới",
+            "type": "ai_generated",
+            "guard": "s03_evaluator.verdict.blocked > 0"
           },
           {
             "depends_on": [
@@ -10373,9 +10468,10 @@
               "s07d_fields",
               "s06_chat_confirm",
               "s06m_chat_confirm_monitor",
-              "s01t_tracking"
+              "s01t_tracking",
+              "s05h_reask_hold"
             ],
-            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip",
+            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip and not s05h_reask_hold.rows_derived.0.hold",
             "id": "s04_approval",
             "payload": {
               "approver_hint": "AMS xác nhận trên AgentOS",
@@ -10394,7 +10490,8 @@
               "s07d_fields",
               "s06_chat_confirm",
               "s06m_chat_confirm_monitor",
-              "s01t_tracking"
+              "s01t_tracking",
+              "s05h_reask_hold"
             ],
             "for_each": {
               "as": "item",
@@ -10403,7 +10500,7 @@
               "on_item_error": "fail",
               "over": "${s05a_ask_text.rows_derived}"
             },
-            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip and not (s08c_confirm_facts.rows_derived.0.listed_refused or False)",
+            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != '' and not s01t_tracking.rows_derived.0.skip and not (s08c_confirm_facts.rows_derived.0.listed_refused or False) and not s05h_reask_hold.rows_derived.0.hold",
             "id": "s05_jira_add_comment",
             "params": {
               "comment_body": "${item.body}",
@@ -10853,7 +10950,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.162.0"
+      "version": "1.163.0"
     },
     {
       "data_classes": [
