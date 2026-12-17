@@ -466,9 +466,9 @@ def test_t07b_every_step_a_step_reads_is_its_own_ancestor_and_the_list_is_in_ord
 
 def test_the_whole_pack_version_pins_stay_in_step():
     wf = _wf(load_pack(PACK_ID))
-    assert wf["version"] == "1.7.4"
+    assert wf["version"] == "1.7.5"
     authored = json.loads(AUTHORING.read_text("utf-8"))
-    assert authored["workflows"][WF]["version"] == "1.7.4"
+    assert authored["workflows"][WF]["version"] == "1.7.5"
     tables = {t["name"]: t for t in load_pack(PACK_ID)["tables"]}
     assert tables["ams_w4_conclusions"]["version"] == "1.7.0" and tables["ams_w4_inc_02_epic_rules"]["version"] == "1.1.0"
     assert any(r["use_case"] == "INC-02.2" and r["conclusion"] == "web_display_mismatch" and r["pl"] == "ICT2.1"
@@ -524,12 +524,21 @@ OFF_GATE_CASES = [_case(f"g_blank_{i}", f"{t}", ("loi-trang-san-pham.png",), key
                         summary="Web FPTShop ô RAM") for i, t in enumerate(BLANK_SENTENCES)]
 
 
+def _hand_off(out: dict | None) -> str:
+    """The hand-off as sent; ``team_comment`` (#3285, 1.7.5) is null on every conclusion but ``web_display_mismatch``,
+    so a null one is the same hand-off as 1.5.4's."""
+    out = json.loads(json.dumps(out))
+    if isinstance(out, dict) and (out.get("inputs") or {}).get("team_comment", 0) is None:
+        out["inputs"].pop("team_comment")
+    return json.dumps(out, ensure_ascii=False, sort_keys=True)
+
+
 def _comparable(r: dict) -> dict:
     d = _derived(r, "s03d_ticket_note")
     return {"check_id": r["check_id"], "status": r["status"],
             "s03e": r["steps"].get("s03e_reply_handoff"), "s03f": r["steps"].get("s03f_handoff"),
             "out_e": json.dumps(r["outputs"].get("s03e_reply_handoff"), ensure_ascii=False, sort_keys=True),
-            "out_f": json.dumps(r["outputs"].get("s03f_handoff"), ensure_ascii=False, sort_keys=True),
+            "out_f": _hand_off(r["outputs"].get("s03f_handoff")),
             "s03d": {k: d[k] for k in ("ticket_note", "reply_result", "reply_cause", "reply_greeting", "evidence_ref")
                      if k in d}}
 

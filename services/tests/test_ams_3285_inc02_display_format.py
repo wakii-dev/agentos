@@ -14,14 +14,21 @@ Offline, no DB. The page text is the one read from CI run_a12c990a8c1d46ef (menu
 """
 from __future__ import annotations
 
+import asyncio
+
+import pandas as pd
 import pytest
+
+from services.runtime.operations import derive_column
+from services.runtime.operations.base import OpContext
+from services.runtime.specs.expr_engine import ExprEngine
 
 from services.tests import _w4_inc022_doubles as doubles
 from services.tests import test_ams_3227_inc022_display as t22
 from services.tests import test_ams_3254_inc022_truncated_label as t3254
 from services.tests import test_ams_3204_inc021_display as t21
 from services.tests._golden_fake_engine import GoldenMocks
-from services.tests.test_ams_2389_inc022_v129_comment_evidence import _render_w102
+from services.tests.test_ams_2389_inc022_v129_comment_evidence import W102_STEPS, _render_w102
 
 REAL_RAM = "16 GB (2 thanh 8 GB)"   # FADS-54099: the system value holds the digits of «iPhone 16» and «2 ưu đãi»
 PAGE = ("Trang chủ iPhone 16 Samsung Galaxy Laptop Xem thêm 2 ưu đãi Tặng quà Chính sách bảo hành Đổi trả miễn phí "
@@ -29,7 +36,7 @@ PAGE = ("Trang chủ iPhone 16 Samsung Galaxy Laptop Xem thêm 2 ưu đãi Tặn
         "Màn hình 14 inch Chip Apple M3 Pro")
 IMG = "web-ram-trong-trang-that.png"
 HEAD = "Kết quả: Màn hình Web/App hiển thị khác dữ liệu hệ thống."
-CLOSING = "Nhờ team dự án kiểm tra và xử lý giúp case này ạ."
+CLOSING = "Nhờ team dự án của {assignee} kiểm tra và xử lý giúp case này ạ."
 CONCLUSION = "Kết luận: Lỗi hiển thị Web/App, chuyển đội dự án kiểm tra."
 
 
@@ -143,3 +150,79 @@ def test_021_the_handoff_to_w1_02_skips_the_narrative_only_through_its_own_colum
 def test_021_the_template_survives_w1_02(row):
     body = _render_w102(_note_021(row, evidence_ref="")["ticket_note"])
     assert HEAD in body and CLOSING in body and body.count("\n") >= 5
+
+
+# ── round 2: the closing sentence names the assignee through W1-02's placeholder (INC-12.1 way, #3198) ───────────
+def _team_body(team_comment: str, assignee: str) -> str:
+    """The comment WF-W1-02 writes when the use case hands over ``team_comment`` (real ``s04e_comment_text``)."""
+    s4e = W102_STEPS["s04e_comment_text"]
+    row = {"assignee": assignee, "assignee_placeholder": "{assignee}", "old_body": "", "team_comment": team_comment,
+           "uc_note": "", "nc_text": ""}
+    out = asyncio.run(derive_column.execute(s4e["params"], pd.DataFrame([row]), OpContext(expr=ExprEngine()))).iloc[0]
+    return str(out["comment_body"])
+
+
+def test_closing_names_the_assignee_and_the_handoff_carries_the_same_text_as_team_comment():
+    note = _note_021({"claim_rows": [t21._c("cod", 882000.0)]}, evidence_ref="")
+    assert note["team_comment"] == note["ticket_note"] and note["ticket_note"].endswith(CLOSING)
+    assert t21._note("config_ok")["team_comment"] in ("", None)       # every other conclusion sends no team_comment
+    assert t21.STEPS["s08e_handoff"]["params"]["handoff_inputs"]["team_comment"] == "${s08d_ticket_note.rows_derived.0.team_comment?}"
+    h22 = t22.STEPS["s03f_handoff"]["params"]["handoff_inputs"]["team_comment"]
+    assert h22 == "${s03d_ticket_note.rows_derived.0.team_comment?}"
+
+
+def test_w1_02_replaces_the_placeholder_with_the_person_it_assigned(monkeypatch):
+    got = _case_022(monkeypatch, t22.RAM_CLAIM + ".", "FADS-98105")
+    team = t22._derived(got, "s03d_ticket_note")["team_comment"]
+    assert team == t22._derived(got, "s03d_ticket_note")["ticket_note"] and "{assignee}" in team
+    body = _team_body(team, "VanLTB8")
+    assert body.endswith("Nhờ team dự án của [~VanLTB8] kiểm tra và xử lý giúp case này ạ.") and "{assignee}" not in body
+    assert body.split("\n")[0] == HEAD
+
+
+def test_the_closing_sentence_passes_the_ticket_note_lint():
+    """R-6 (#2335) forbids «AMS + việc» in ticket_note, so the approved «…giúp AMS case này ạ» loses «AMS» (design-3285.md)."""
+    from scripts._pack_lint_ticket_note import note_hits
+    from services.runtime.workforce_seed import load_pack
+
+    pack = load_pack(t22.PACK_ID)
+    for wf in ("wf_ams_inc_02_1", "wf_ams_inc_02_2"):
+        w = next(x for x in pack["workflows"] if x["id"] == wf)
+        assert note_hits(w) == []
+
+
+# ── round 2: INC-02.1 picture whose OCR is laid out in columns (FADS-54048, run_7f4bf2afcbd349ac) ─────────────
+#: the OCR the run read from screenshot_A.png, cut to the order summary: the labels come first, the numbers later, and the
+#: last words of every label («nhận hàng») stay next to its number. The vision read of the small frame answered nothing.
+COLUMN_OCR = ("Thông tin đơn hàng Tổng tiền Tổng khuyến mãi Cần thanh toán Số tiền cần đặt cọc Thanh toán khi nhận hàng "
+              "Điểm thưởng Huỷ giao dịch Giỏ hàng Giao dịch kết thúc trong 12 : 20 Phút Giây ơn hàng 882.000đ ải 0đ 882.000đ "
+              "cọc 882.000đ nhận hàng 882.000đ 🪙+220 Huỷ giao dịch Số tiền thanh toán 882.000đ")
+
+
+def _cod_of(got: dict) -> list:
+    rows = got["image_rows"]
+    rows = rows["records"] if isinstance(rows, dict) else rows
+    return [r["v"] for r in (rows or []) if r["f"] == "cod"]
+
+
+def test_021_a_column_laid_out_summary_gives_the_cod_picture_proof_when_vision_read_nothing():
+    got = t21._image(t21._pic(ocr=COLUMN_OCR, cod_value=None, need_value=None, dep_label_seen=None))
+    assert _cod_of(got) == [882000.0]                     # before #3285: [] ⇒ «Chưa xác nhận bằng ảnh»
+    assert t21._facts(t21.REAL, image_rows=got["image_rows"])["display_has_image"] is True
+
+
+def test_021_a_loose_number_elsewhere_on_the_page_is_not_a_cod_value():
+    """No «nhận hàng» next to a number, or no full label: no value from the OCR; the case stays claim-only."""
+    page = "Thanh toán khi nhận hàng Tổng tiền Cần thanh toán Giá 882.000đ Xem thêm 2 ưu đãi iPhone 16"
+    assert _cod_of(t21._image(t21._pic(ocr=page, cod_value=None, need_value=None, dep_label_seen=None))) == []
+    cut_only = "Tổng tiền Cần thanh toán Giao nhận hàng 882.000đ"            # a tail without the full label
+    assert _cod_of(t21._image(t21._pic(ocr=cut_only, cod_value=None, need_value=None, dep_label_seen=None))) == []
+    no_number = "Thanh toán Thanh toán khi nhận hàng Cần thanh toán Đặt hàng"
+    assert _cod_of(t21._image(t21._pic(ocr=no_number, cod_value=None, need_value=None, dep_label_seen=None))) == []
+
+
+def test_021_the_vision_value_still_has_to_sit_at_the_label_in_the_ocr():
+    wrong = t21._image(t21._pic(ocr=COLUMN_OCR, cod_value="777.000đ", need_value=None, dep_label_seen=None))
+    assert _cod_of(wrong) == []                                         # vision says 777.000đ, the label's number is 882.000đ
+    agree = t21._image(t21._pic(ocr=COLUMN_OCR, cod_value="882.000đ", need_value=None, dep_label_seen=None))
+    assert _cod_of(agree) == [882000.0]
