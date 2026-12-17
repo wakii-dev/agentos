@@ -17,7 +17,7 @@ PACKS = Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs"
 W4 = "ams-w4-channel-integration-check.json"
 GATE = {"wf_ams_inc_18_1": "s00b_ticket_facts", "wf_ams_inc_02_1": "s00c_inputs_extract",
         "wf_ams_inc_02_2": "s00c_inputs"}
-VERSION = {"wf_ams_inc_18_1": "1.6.1", "wf_ams_inc_02_1": "1.9.1", "wf_ams_inc_02_2": "1.8.1"}
+VERSION = {"wf_ams_inc_18_1": "1.6.2", "wf_ams_inc_02_1": "1.9.1", "wf_ams_inc_02_2": "1.8.1"}
 CODE = "1191000000000000000001"
 CODE2 = "1191000000000000000002"
 LINK = "https://fptshop.com.vn/dien-thoai/iphone-15"
@@ -87,7 +87,11 @@ def test_18_c_input_then_description_win_and_conflicts_still_ask():
     col = _d18(description=f"Đơn {CODE} và {CODE2}")
     assert col["count"] == 2 and col["ready"] == 0               # hai mã khác nhau trong cùng nguồn ⇒ hỏi lại
     col = _d18(comments=[_c(f"mã {CODE}"), _c(f"đính chính {CODE2}")])
-    assert col["count"] == 2 and col["ready"] == 0               # hai mã khác nhau trong bình luận ⇒ hỏi lại
+    assert col["codes"] == [CODE2] and col["ready"] == 1         # bình luận mới nhất có mã thắng (như INC-09.1)
+    col = _d18(comments=[_c(f"mã {CODE}"), _c("cảm ơn nhé")])
+    assert col["codes"] == [CODE] and col["ready"] == 1          # bình luận mới không có mã ⇒ lấy cái cũ hơn
+    col = _d18(comments=[_c(f"mã {CODE} và {CODE2}")])
+    assert col["count"] == 2 and col["ready"] == 0               # hai mã trong cùng một bình luận ⇒ hỏi lại
 
 
 def test_18_c2_a_drive_id_in_a_comment_does_not_make_a_second_code():
