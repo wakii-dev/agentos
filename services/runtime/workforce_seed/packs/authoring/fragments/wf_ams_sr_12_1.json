@@ -5,7 +5,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_12_1",
-    "version": "2.2.0",
+    "version": "2.2.1",
     "status": "published",
     "domain": "ams",
     "name": "SR-12.1 - NCC chưa thấy được PO do chưa được phân quyền nhãn",
@@ -257,28 +257,40 @@
                 "expr": "1 if col['ticket_read'] == 1 and len(cell_text(col['summary'])) + 1 + len(cell_text(col['description'])) > col['max_text_chars'] else 0"
               },
               {
-                "as": "comment_raw",
-                "expr": "join_text([cell_text(map_value('body', c, '')) for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], '\\n') if col['ticket_read'] == 1 else ''"
+                "as": "comment_bodies",
+                "expr": "[b for b in [cell_text(map_value('body', c, ''))[:col['max_text_chars']] for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')] if b != ''] if col['ticket_read'] == 1 else []"
+              },
+              {
+                "as": "comment_kept",
+                "expr": "[b for k, b in enumerate(col['comment_bodies']) if len(join_text(col['comment_bodies'][k:], '\\n')) <= col['max_text_chars']]"
               },
               {
                 "as": "comment_too_long",
-                "expr": "1 if len(col['comment_raw']) > col['max_text_chars'] else 0"
+                "expr": "1 if len(col['comment_kept']) < len(col['comment_bodies']) else 0"
               },
               {
                 "as": "comment_text",
-                "expr": "'' if col['comment_too_long'] == 1 else col['comment_raw']"
+                "expr": "join_text(col['comment_kept'], '\\n')"
               },
               {
-                "as": "scan_text",
-                "expr": "'' if col['ticket_read'] == 0 else ('' if col['text_too_long'] == 1 else cell_text(col['summary']) + '\\n' + cell_text(col['description'])) + '\\n' + col['comment_text']"
+                "as": "main_text",
+                "expr": "'' if col['ticket_read'] == 0 or col['text_too_long'] == 1 else cell_text(col['summary']) + '\\n' + cell_text(col['description'])"
               },
               {
                 "as": "text_pos",
-                "expr": "[] if col['ticket_read'] == 0 else regex_findall(col['scan_text'], col['po_pattern'])"
+                "expr": "regex_findall(col['main_text'], col['po_pattern']) + regex_findall(col['comment_text'], col['po_pattern'])"
               },
               {
                 "as": "text_pomrps",
-                "expr": "[] if col['ticket_read'] == 0 else [x for x in [regex_extract(m, col['pomrp_pattern'], 1) for m in regex_findall(col['scan_text'], col['pomrp_pattern'])] if x != '']"
+                "expr": "[x for x in [regex_extract(m, col['pomrp_pattern'], 1) for m in regex_findall(col['main_text'], col['pomrp_pattern']) + regex_findall(col['comment_text'], col['pomrp_pattern'])] if x != '']"
+              },
+              {
+                "as": "desc_code_count",
+                "expr": "len(regex_findall(col['main_text'], col['po_pattern'])) + len(regex_findall(col['main_text'], col['pomrp_pattern']))"
+              },
+              {
+                "as": "comment_code_count",
+                "expr": "len(regex_findall(col['comment_text'], col['po_pattern'])) + len(regex_findall(col['comment_text'], col['pomrp_pattern']))"
               },
               {
                 "as": "typed",
@@ -552,7 +564,9 @@
                 "text_pos": "${s00b_ticket_facts.rows_derived.0.text_pos}",
                 "text_too_long": "${s00b_ticket_facts.rows_derived.0.text_too_long}",
                 "ticket_read": "${s00b_ticket_facts.rows_derived.0.ticket_read}",
-                "typed": "${s00b_ticket_facts.rows_derived.0.typed}"
+                "typed": "${s00b_ticket_facts.rows_derived.0.typed}",
+                "desc_code_count": "${s00b_ticket_facts.rows_derived.0.desc_code_count}",
+                "comment_code_count": "${s00b_ticket_facts.rows_derived.0.comment_code_count}"
               }
             ]
           },
@@ -613,7 +627,7 @@
               },
               {
                 "as": "code_source",
-                "expr": "'nhập khi chạy' if col['has_typed'] == 1 else 'tiêu đề + mô tả' if len(col['text_pos'] or []) + len(col['text_pomrps'] or []) > 0 else 'tệp đính kèm' if len(col['file_codes'] or []) > 0 else ''"
+                "expr": "'nhập khi chạy' if col['has_typed'] == 1 else 'tiêu đề + mô tả + bình luận' if col['desc_code_count'] > 0 and col['comment_code_count'] > 0 else 'bình luận' if col['comment_code_count'] > 0 else 'tiêu đề + mô tả' if col['desc_code_count'] > 0 else 'tệp đính kèm' if len(col['file_codes'] or []) > 0 else ''"
               },
               {
                 "as": "missing",

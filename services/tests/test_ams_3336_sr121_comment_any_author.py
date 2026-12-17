@@ -21,8 +21,8 @@ DESC_NO_CODE = "NCC báo không thấy PO trên cổng.\r\nNhờ AMS kiểm tra 
 BOT = {"body": f"AMS đã tra: {PO2} đang chờ NCC xác nhận."}
 HUMAN = {"body": f"Chị bổ sung mã PO: {PO}\r\nCảm ơn"}
 USED = ("max_text_chars", "po_pattern", "pomrp_pattern", "ticket_error", "ticket_read",
-        "text_too_long", "comment_raw", "comment_too_long", "comment_text", "scan_text",
-        "text_pos", "text_pomrps")
+        "text_too_long", "comment_bodies", "comment_kept", "comment_too_long", "comment_text", "main_text",
+        "text_pos", "text_pomrps", "desc_code_count", "comment_code_count")
 
 
 def _pack() -> dict:
@@ -51,7 +51,7 @@ def _derive(*, description: str = DESC_NO_CODE, summary: str = "NCC không thấ
 
 def _codes(**kw) -> list:
     col = _derive(**kw)
-    return col["text_pos"] + col["text_pomrps"]
+    return list(dict.fromkeys(col["text_pos"] + col["text_pomrps"]))  # s02d khử trùng như vậy
 
 
 def test_a_po_the_requester_adds_in_a_comment_is_read():
@@ -71,7 +71,7 @@ def test_a_po_inside_the_bots_own_comment_is_not_read():
 
 def test_the_description_code_still_wins_the_order_and_is_not_doubled():
     assert _codes(description=f"Thiếu {PO}", comments=[HUMAN]) == [PO]
-    assert _codes(description=f"Thiếu {PO2}", comments=[HUMAN]) == [PO2, PO]  # hai mã ⇒ s02d hỏi lại
+    assert _codes(description=f"Thiếu {PO2}", comments=[HUMAN]) == [PO2, PO]  # nhiều mã ⇒ s02d tra tới 5 mã (codes_capped)
     assert _codes(description=f"Thiếu {PO}", comments=[BOT], excluded="0") == [PO]
 
 
@@ -87,8 +87,37 @@ def test_a_long_description_does_not_blank_the_comments_and_vice_versa():
     assert col["text_too_long"] == 1 and col["comment_too_long"] == 0
     assert col["text_pos"] == [PO]  # mô tả quá dài vẫn bỏ như cũ, bình luận vẫn đọc
     col = _derive(description=f"Thiếu {PO}", comments=[{"body": "y " * 6000 + PO2}])
-    assert col["text_too_long"] == 0 and col["comment_too_long"] == 1
-    assert col["text_pos"] == [PO]  # bình luận quá dài bị bỏ, mô tả vẫn đọc
+    assert col["text_too_long"] == 0 and col["comment_too_long"] == 0
+    assert col["text_pos"] == [PO]  # một bình luận dài chỉ bị cắt ở max_text_chars, mô tả vẫn đọc
+
+
+def test_a_late_comment_with_the_code_is_read_after_many_long_comments():
+    longs = [{"body": f"dòng {n} " + "z " * 3000} for n in range(4)]
+    col = _derive(comments=longs + [{"body": f"Chị gửi lại mã PO: {PO}"}])
+    assert col["comment_too_long"] == 1  # bình luận cũ bị bỏ để vừa tổng 10000
+    assert col["text_pos"] == [PO]
+    # ... và bình luận bot (loại theo sổ) không chiếm chỗ của bình luận người
+    bot = {"body": f"AMS: {PO2} " + "b " * 5000}
+    col = _derive(comments=[HUMAN, bot], excluded="1")
+    assert col["text_pos"] == [PO]
+
+
+def test_code_source_names_where_the_code_came_from():
+    def source(**kw) -> str:
+        col = _derive(**kw)
+        exprs = {d["as"]: d["expr"] for d in _step_s02d()["params"]["derivations"]}
+        row = {"has_typed": 0, "file_codes": [], "desc_code_count": col["desc_code_count"],
+               "comment_code_count": col["comment_code_count"]}
+        return evaluate(exprs["code_source"], {"col": row})
+
+    assert source(description=f"Thiếu {PO}") == "tiêu đề + mô tả"
+    assert source(comments=[HUMAN]) == "bình luận"
+    assert source(description=f"Thiếu {PO}", comments=[{"body": PO2}]) == "tiêu đề + mô tả + bình luận"
+    assert source() == ""
+
+
+def _step_s02d() -> dict:
+    return next(s for s in _wf()["definition"]["steps"] if s["id"] == "s02d_po_codes")
 
 
 def test_an_unreadable_ticket_reads_nothing():
@@ -108,7 +137,7 @@ def test_the_shared_bot_comment_block_is_wired():
 def test_the_block_is_declared_in_the_fragment_and_the_versions_agree():
     frag = json.loads((PACKS / "authoring/fragments/wf_ams_sr_12_1.json").read_text("utf-8"))
     assert "ams_agent_comments" in [b["block"] for b in frag["include_blocks"]]
-    assert frag["workflow"]["version"] == _wf()["version"] == "2.2.0"
+    assert frag["workflow"]["version"] == _wf()["version"] == "2.2.1"
     assert _facts(frag["workflow"])["params"] == _facts(_wf())["params"]
     assert _facts(frag["workflow"])["inputs"] == _facts(_wf())["inputs"]
 
