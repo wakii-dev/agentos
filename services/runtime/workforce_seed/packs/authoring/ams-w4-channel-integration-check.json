@@ -51,6 +51,7 @@
   ],
   "pack": {
     "_comment": [
+      "#3328 (2026-12-17, phản hồi AMS 17/12 điểm 3 và 5, FADS-54181 / FADS-54187; spec ams-inc-09-1-aegis): wf_ams_inc_09_1 1.18.0 → 1.19.0, ams_w4_inc_09_1_guidance 1.5.1 → 1.6.0 — (1) comment Bước 5 theo khuôn AMS: s06e_ticket_text dựng team_comment (mỗi nhãn một dòng: Đơn hàng, Trạng thái đơn, Gói bảo hành, Trạng thái đơn trả, Kết luận; dòng trống; «Nhờ anh/chị {assignee} và team kiểm tra và xử lý giúp em ạ»; ảnh bằng chứng ở cuối), s06g_handoff truyền team_comment (W1-02 thay {assignee} bằng [~người được giao]); ticket_note giữ nguyên cho phiếu duyệt; s06b_pick thêm cards. (2) đọc ảnh requester đính kèm: s00j_get_attachment → s00k_image_ocr → s00m_image_codes (mã 20–25 chữ số) trước s00e_scope; cổng A8 ticket_image_order_mismatch khi đọc được ≥ 1 mã trong ảnh mà không mã nào bằng mã đơn của lượt ⇒ nhắc requester (hàng A8 của bảng guidance, câu theo «Kịch bản comment»); ảnh không đọc được / 0 mã / lỗi tải ⇒ cho qua. Không đổi W1, bảng dùng chung, workflow khác.",
       "W4 'Kênh & tích hợp' — FINISHED pack = drafts/ams-w4-channel-integration-check.json + authoring/ams-w4-channel-integration-check.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
       "DEPLOYED: INC-18.1 and INC-09.1 (RSA ↔ POS, Boltech return — real MCP systems) published; INC-02.1/02.2/02.3 (Web/App FPTShop — planned internal MCP of the FPTShop team), INC-04.1/04.2 (Facebook — official API behind the EXTERNAL MCP gateway, spec mcp-external-gateway) and INC-06.1 (NVC portal — no API: a machine step replays a recording; none bound yet) install as 'tested' (pack_lint planned_tool / recording keep them out of 'published').",
       "Every 'khớp' branch hands back to WF-W1-04 (reply to the requester, generator reply_handback); the other branch to WF-W1-02 with the decision id when AMS gave no PL.",
@@ -714,6 +715,22 @@
             "epic": "FADS-27169"
           },
           {
+            "code": "A8",
+            "conclusion": "ticket_image_order_mismatch",
+            "greeting": true,
+            "guidance": "",
+            "label": "Mã đơn trong ảnh không khớp mô tả",
+            "priority": 1,
+            "reason": "Mã đơn đọc được trong ảnh đính kèm không khớp mã đơn ghi trên ticket ({order}) — chưa tra, đã nhắc requester kiểm tra lại",
+            "reply_action": "Nhờ anh/chị check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống. Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ.",
+            "reply_cause": "Mã đơn hàng đọc được trong ảnh đính kèm không khớp với mã đơn ghi trên ticket ({order}).",
+            "reply_result": "Chưa kiểm tra được hủy hợp đồng bảo hành Boltech cho đơn {order} vì mã đơn trong ảnh không khớp mô tả.",
+            "route": "requester",
+            "team": "",
+            "pl": "",
+            "epic": "FADS-27169"
+          },
+          {
             "code": "B2",
             "conclusion": "lookup_error",
             "greeting": false,
@@ -1050,7 +1067,7 @@
             "epic": "FADS-27169"
           }
         ],
-        "version": "1.5.1"
+        "version": "1.6.0"
       },
       {
         "columns": [
@@ -9117,6 +9134,30 @@
                 "expr": "1 if cell_text(col['handoff_from']) == 'wf_ams_w1_01' else 0"
               },
               {
+                "as": "max_images",
+                "expr": "10"
+              },
+              {
+                "as": "max_image_bytes",
+                "expr": "3000000"
+              },
+              {
+                "as": "image_max_bytes",
+                "expr": "int('${tenant.image_max_bytes}') if regex_match('${tenant.image_max_bytes}', '^[0-9]+$') else None"
+              },
+              {
+                "as": "image_max_px",
+                "expr": "int('${tenant.image_max_px}') if regex_match('${tenant.image_max_px}', '^[0-9]+$') else None"
+              },
+              {
+                "as": "image_items",
+                "expr": "[{'id': cell_text(map_value('id', a, '')), 'filename': cell_text(map_value('filename', a, ''))} for a in (col['ticket_attachments'] or []) if a and regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](jpe?g|png)$') and not regex_match(cell_text(map_value('filename', a, '')), col['evidence_file_pattern']) and num(map_value('size', a, 0) or 0) <= col['max_image_bytes']][:col['max_images']]"
+              },
+              {
+                "as": "image_count",
+                "expr": "len(col['image_items'])"
+              },
+              {
                 "as": "ticket_attachments",
                 "expr": "None"
               },
@@ -9330,7 +9371,8 @@
                 "monitor": "${s00b_media_check.rows_derived.0.monitor}",
                 "text_too_long": "${s00c_order_code.rows_derived.0.text_too_long}",
                 "typed_invalid": "${s00c_order_code.rows_derived.0.typed_invalid}",
-                "has_media": "${s00b_media_check.rows_derived.0.has_media}"
+                "has_media": "${s00b_media_check.rows_derived.0.has_media}",
+                "image_codes": "${s00m_image_codes.rows_derived.0.image_codes?}"
               }
             ]
           },
@@ -9338,8 +9380,12 @@
             "column_formats": {},
             "derivations": [
               {
+                "as": "image_mismatch",
+                "expr": "1 if len(col['image_codes'] or []) > 0 and col['code'] not in (col['image_codes'] or []) else 0"
+              },
+              {
                 "as": "gate",
-                "expr": "'A3m' if col['typed_invalid'] == 1 and col['from_w1'] == 0 else ('A2' if col['has_monitor'] == 0 else ('A3w' if col['typed_invalid'] == 1 else ('A6' if col['count'] == 0 and col['text_too_long'] else (('A4' if col['has_media'] else 'A4m') if col['count'] == 0 else (('A5' if col['has_media'] else 'A5m') if col['count'] > 1 else ('' if col['has_media'] else 'A7'))))))"
+                "expr": "'A3m' if col['typed_invalid'] == 1 and col['from_w1'] == 0 else ('A2' if col['has_monitor'] == 0 else ('A3w' if col['typed_invalid'] == 1 else ('A6' if col['count'] == 0 and col['text_too_long'] else (('A4' if col['has_media'] else 'A4m') if col['count'] == 0 else (('A5' if col['has_media'] else 'A5m') if col['count'] > 1 else ('A8' if col['image_mismatch'] == 1 else ('' if col['has_media'] else 'A7')))))))"
               },
               {
                 "as": "go",
@@ -9348,6 +9394,10 @@
               {
                 "as": "scope_items",
                 "expr": "[{'order_code': col['code'], 'monitor_email': col['monitor']}] if col['go'] == 1 else []"
+              },
+              {
+                "as": "image_codes",
+                "expr": "None"
               }
             ]
           }
@@ -10065,6 +10115,20 @@
                     "column": "verdict",
                     "op": "in",
                     "value": [
+                      "A8"
+                    ]
+                  }
+                ],
+                "id": "ticket_image_order_mismatch",
+                "reason": "ticket_image_order_mismatch",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "in",
+                    "value": [
                       "B2"
                     ]
                   }
@@ -10471,6 +10535,10 @@
                 "expr": "['gói ' + r['pkg'] + ' (' + r['name'] + '): ' + r['concl'] + '; hợp đồng: ' + r['contract'] + '; đơn trả: ' + r['ret'] for r in col['evidence_rows']]"
               },
               {
+                "as": "cards",
+                "expr": "[{'pkg': r['pkg'], 'name': r['name'], 'contract': r['contract'], 'ret': r['ret']} for r in col['evidence_rows']]"
+              },
+              {
                 "as": "decisions",
                 "expr": "None"
               },
@@ -10629,7 +10697,8 @@
                 "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
                 "route": "${s06b_pick.rows_derived.0.route}",
                 "split_code": "${s01d_origin.rows_derived.0.split_code}",
-                "typed_note": "${s00c_order_code.rows_derived.0.typed_note}"
+                "typed_note": "${s00c_order_code.rows_derived.0.typed_note}",
+                "cards": "${s06b_pick.rows_derived.0.cards}"
               }
             ]
           },
@@ -10705,6 +10774,86 @@
                 "expr": "join_text([x for x in [col['head'], col['pkg_block'], col['tail']] if x != ''], '\\n\\n') if col['route'] == 'team' else ''"
               },
               {
+                "as": "c_cards",
+                "expr": "[{'pkg': text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(map_value('pkg', c, '')), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')'), '!', '')[:32], 'name': text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(map_value('name', c, '')), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')'), '!', '')[:120], 'contract': text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(map_value('contract', c, '')), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')'), '!', '')[:60], 'ret': text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(map_value('ret', c, '')), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')'), '!', '')[:160]} for c in (col['cards'] or [])[:120]]"
+              },
+              {
+                "as": "order_line",
+                "expr": "'*Đơn hàng:* ' + cell_text(col['order_code']) + ((' (đơn gốc ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['orig_code']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')'), '!', '')[:40] + '; đơn tách ' + text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['split_code']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')'), '!', '')[:40] + ')') if cell_text(col['split_code']) != '' else '')"
+              },
+              {
+                "as": "status_line",
+                "expr": "'*Trạng thái đơn:* ' + col['status_c']"
+              },
+              {
+                "as": "typed_plain",
+                "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace((regex_extract(cell_text(col['typed_note'])[:300], '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')'), '!', '')[:300]"
+              },
+              {
+                "as": "tc_head",
+                "expr": "join_text([x for x in [col['order_line'], col['status_line'], col['typed_plain']] if x != ''], '\\n')"
+              },
+              {
+                "as": "tc_concl",
+                "expr": "'*Kết luận:* ' + col['reason_c']"
+              },
+              {
+                "as": "tc_ask",
+                "expr": "'Nhờ anh/chị {assignee} và team kiểm tra và xử lý giúp em ạ'"
+              },
+              {
+                "as": "g_lines",
+                "expr": "['*Gói bảo hành:* ' + (x['name'] or x['pkg'] or 'chưa rõ tên') + '; hợp đồng: ' + (x['contract'] or 'chưa rõ') for x in col['c_cards']]"
+              },
+              {
+                "as": "r_rets_all",
+                "expr": "[x['ret'] for x in col['c_cards'] if x['ret'] != '']"
+              },
+              {
+                "as": "r_rets",
+                "expr": "[r for i, r in enumerate(col['r_rets_all']) if r not in col['r_rets_all'][:i]]"
+              },
+              {
+                "as": "r_lines",
+                "expr": "['*Trạng thái đơn trả:* ' + r for r in col['r_rets']]"
+              },
+              {
+                "as": "tc_fixed",
+                "expr": "len(col['tc_head']) + len(col['tc_concl']) + len(col['tc_ask']) + len(col['evidence_line']) + 8"
+              },
+              {
+                "as": "tc_avail",
+                "expr": "int((3900 - col['tc_fixed'] - 120) / 2)"
+              },
+              {
+                "as": "g_lens",
+                "expr": "[len(x) + 1 for x in col['g_lines']]"
+              },
+              {
+                "as": "g_keep",
+                "expr": "len([c for c in [sum(col['g_lens'][:i + 1]) for i, n in enumerate(col['g_lens'])] if c <= col['tc_avail']])"
+              },
+              {
+                "as": "r_lens",
+                "expr": "[len(x) + 1 for x in col['r_lines']]"
+              },
+              {
+                "as": "r_keep",
+                "expr": "len([c for c in [sum(col['r_lens'][:i + 1]) for i, n in enumerate(col['r_lens'])] if c <= col['tc_avail']])"
+              },
+              {
+                "as": "g_block",
+                "expr": "join_text(col['g_lines'][:col['g_keep']] + (['*Gói bảo hành:* …còn ' + str(len(col['g_lines']) - col['g_keep']) + ' gói'] if len(col['g_lines']) > col['g_keep'] else []), '\\n')"
+              },
+              {
+                "as": "r_block",
+                "expr": "join_text(col['r_lines'][:col['r_keep']] + (['*Trạng thái đơn trả:* …còn ' + str(len(col['r_lines']) - col['r_keep']) + ' đơn trả'] if len(col['r_lines']) > col['r_keep'] else []), '\\n')"
+              },
+              {
+                "as": "team_comment",
+                "expr": "(join_text([x for x in [join_text([y for y in [col['tc_head'], col['g_block'], col['r_block'], col['tc_concl']] if y != ''], '\\n'), col['tc_ask'], col['evidence_line']] if x != ''], '\\n\\n')) if col['route'] == 'team' else ''"
+              },
+              {
                 "as": "reporter_clean",
                 "expr": "regex_extract(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(col['reporter']), '\\r', ' '), '\\n', ' '), '\\t', ' '), '|', '/'), '[', '('), ']', ')'), '{', '('), '}', ')')[:80], '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
               },
@@ -10750,6 +10899,10 @@
               },
               {
                 "as": "reporter_name",
+                "expr": "None"
+              },
+              {
+                "as": "cards",
                 "expr": "None"
               }
             ]
@@ -10828,6 +10981,7 @@
             ],
             "handoff_inputs": {
               "assignee_team": "${s06b_pick.rows_derived.0.team}",
+              "epic": "${s06b_pick.rows_derived.0.epic}",
               "evidence_files": "${s06e_ticket_text.rows_derived.0.evidence_files}",
               "issue_key": "${issue_key}",
               "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
@@ -10838,8 +10992,8 @@
               "reply_only": "${s06e_ticket_text.rows_derived.0.handoff_reply_only}",
               "reply_to_testing": "${s06e_ticket_text.rows_derived.0.handoff_reply_to_testing}",
               "skip_narrative": true,
-              "ticket_note": "${s06e_ticket_text.rows_derived.0.ticket_note}",
-              "epic": "${s06b_pick.rows_derived.0.epic}"
+              "team_comment": "${s06e_ticket_text.rows_derived.0.team_comment}",
+              "ticket_note": "${s06e_ticket_text.rows_derived.0.ticket_note}"
             },
             "item_key": "${issue_key}:conclusion",
             "item_version": "${s00v_requester_version.rows_derived.0.version}",
@@ -10850,9 +11004,74 @@
             "skill_id": "workflow_handoff",
             "version": "1.3.0"
           }
+        },
+        "s00j_get_attachment": {
+          "params": {
+            "attachment_id": "${image.id}",
+            "max_bytes": "${s00b_media_check.rows_derived.0.image_max_bytes}",
+            "max_px": "${s00b_media_check.rows_derived.0.image_max_px}"
+          },
+          "guard": "s00b_media_check.rows_derived.0.has_monitor == 1 and s00c_order_code.rows_derived.0.ready == 1 and s00b_media_check.rows_derived.0.image_count > 0",
+          "for_each": {
+            "as": "image",
+            "max_items": 10,
+            "on_item_error": "continue",
+            "over": "${s00b_media_check.rows_derived.0.image_items}"
+          }
+        },
+        "s00k_image_ocr": {
+          "params": {
+            "max_files": 1
+          },
+          "guard": "s00b_media_check.rows_derived.0.has_monitor == 1 and s00c_order_code.rows_derived.0.ready == 1 and s00b_media_check.rows_derived.0.image_count > 0 and shot and shot.base64 and not shot.truncated",
+          "for_each": {
+            "as": "shot",
+            "max_items": 10,
+            "on_item_error": "continue",
+            "over": "${s00j_get_attachment.items}"
+          },
+          "inputs": {
+            "attachments": [
+              {
+                "mime": "${shot.mime_type}",
+                "ref": "${shot.base64}"
+              }
+            ]
+          }
+        },
+        "s00m_image_codes": {
+          "guard": "s00b_media_check.rows_derived.0.has_monitor == 1 and s00c_order_code.rows_derived.0.ready == 1 and s00b_media_check.rows_derived.0.image_count > 0",
+          "inputs": {
+            "rows": [
+              {
+                "ocr": "${s00k_image_ocr.items?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "code_pattern",
+                "expr": "'(?<![0-9])[0-9]{20,25}(?![0-9])'"
+              },
+              {
+                "as": "image_codes",
+                "expr": "[c for f in [[c2 for o in (col['ocr'] or []) if o and 'document' in o and o['document'] and 'text' in o['document'] for t in [cell_text(text_replace(cell_text(o['document']['text']), '\\n', ' '))] for c2 in regex_findall(t, col['code_pattern'])]] for i, c in enumerate(f) if c not in f[:i]]"
+              },
+              {
+                "as": "read_count",
+                "expr": "len([o for o in (col['ocr'] or []) if o and 'document' in o and o['document'] and cell_text(map_value('text', o['document'], '')) != ''])"
+              },
+              {
+                "as": "ocr",
+                "expr": "None"
+              }
+            ]
+          }
         }
       },
-      "version": "1.18.0"
+      "version": "1.19.0"
     },
     "wf_ams_inc_18_1": {
       "approver_role": "ams.approver",

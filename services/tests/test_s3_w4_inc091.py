@@ -1,4 +1,4 @@
-"""INC-09.1 1.18.0 on aegis (spec ams-inc-09-1-aegis, #2176 / #3039 / #3215 / #3253) — the shipped W4
+"""INC-09.1 1.19.0 on aegis (spec ams-inc-09-1-aegis, #2176 / #3039 / #3215 / #3253 / #3328) — the shipped W4
 pack, offline and PURE (no PG, no conftest: ``pytest --noconftest``).
 
 Pinned (red when the property is broken):
@@ -57,13 +57,14 @@ def _text(obj) -> str:
 
 
 # ── shape ─────────────────────────────────────────────────────────────────────────────────────────────────────
-def test_version_status_and_the_four_servers_with_their_identity():
+def test_version_status_and_the_five_servers_with_their_identity():
     pack = _pack()
     wf = _wf(pack)
-    assert (wf["version"], wf["status"]) == ("1.18.0", "published")
+    assert (wf["version"], wf["status"]) == ("1.19.0", "published")
     assert wf["definition"]["mcp_server_strategies"] == {
         "jira-requester-read": "skill_owner_secret", "ict-order-read": "item_actor_sso",
-        "ict-warranty-read": "item_actor_sso", "ict-return-read": "item_actor_sso"}
+        "ict-warranty-read": "item_actor_sso", "ict-return-read": "item_actor_sso",
+        "jira-files": "skill_owner_secret"}  # #3328: the pictures of the ticket (A8)
     by = {s["server_key"]: s for s in pack["mcp_servers"]}
     assert "getOrderTraceByOrderCode" in by["ict-order-read"]["allow_tools"]
     assert by["ict-warranty-read"]["allow_tools"] == ["getWarrantyTransactionsByOrderCode"]

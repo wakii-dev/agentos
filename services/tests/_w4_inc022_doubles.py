@@ -16,6 +16,7 @@ from services.tests._w2_inc031_doubles import image_extraction
 
 INC022 = "wf_ams_inc_02_2"
 INC021 = "wf_ams_inc_02_1"
+INC091 = "wf_ams_inc_09_1"
 #: an image whose OCR SERVICE fails (vision tier down) — synthetic name
 OCR_DOWN = "app-ocr-dich-vu-loi.png"
 #: picture → {"ocr": the screen text the OCR returns (None = no text: a blurred picture), and the
@@ -271,6 +272,30 @@ def _read_document_021(data, params, ctx) -> dict:
     return {"content_kind": "document", "text": "\n".join(texts), "metadata": {}}
 
 
+#: INC-09.1 (#3328): the OCR text of the ticket pictures, keyed by the golden's picture FILE NAME (synthetic order
+#: codes of the golden: 24 digits, not real orders). A picture not listed has no readable text (a blurred one).
+IMAGES_091: dict[str, str] = {
+    "anh-don-khac.png": "Chi tiết đơn hàng 119100000000000000099999 Trạng thái Hoàn tất",  # another order than the ticket's
+    "anh-don-dung.png": "Chi tiết đơn hàng 119100000000000000000003 Trạng thái Hoàn tất",  # the ticket's own order
+}
+
+
+def _read_document_091(data, params, ctx) -> dict:
+    """``read_document`` offline for the ticket pictures of INC-09.1 (same coded refusal as the real op)."""
+    import pandas as pd
+
+    from services.runtime.operations._ref_document import IMAGE_NO_TEXT
+    from services.runtime.operations.base import OperationError
+
+    refs = data["ref"].tolist() if isinstance(data, pd.DataFrame) else [
+        (d["ref"] if isinstance(d, dict) else d) for d in (data if isinstance(data, list) else [data])]
+    texts = [IMAGES_091.get(str(r).rsplit("/", 1)[-1]) for r in refs]
+    if not all(texts):
+        raise OperationError(f"read_ref (document): [{IMAGE_NO_TEXT}] không đọc được chữ nào từ tệp đính kèm",
+                             kind="read_ref")
+    return {"content_kind": "document", "text": "\n".join(texts), "metadata": {}}
+
+
 def doubles(monkeypatch, workflow: str) -> dict:
     """The offline doubles a W4 golden needs (INC-02.2 reads pictures; INC-02.1 reads the claim + pictures)."""
     from services.runtime.operations import _ref_document
@@ -278,6 +303,9 @@ def doubles(monkeypatch, workflow: str) -> dict:
     if workflow == INC021:
         monkeypatch.setattr(_ref_document, "read_document", _read_document_021)
         return {"model": _model_021}
+    if workflow == INC091:
+        monkeypatch.setattr(_ref_document, "read_document", _read_document_091)
+        return {}
     if workflow != INC022:
         return {}
     monkeypatch.setattr(_ref_document, "read_document", _read_document)
