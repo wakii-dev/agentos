@@ -77,7 +77,7 @@ def _row(**kw) -> dict:
     row = {"action_row": "", "asks": [], "branch": "INC-12.1", "channel_note": "", "check_id": "ict5",
            "code": ORDER, "detail": "", "missing": [], "fetch_failed_text": "", "image_check": "đạt (mẫu)",
            "log_note": "NCC đã trả kết quả cho giao dịch …1230456 (mẫu)", "mismatch_text": "",
-           "missing_text": "", "mixed_note": "", "need_partner": "1", "order_error": "",
+           "missing_text": "", "mixed_note": "", "need_partner": "1", "has_part": 1, "order_error": "",
            "order_lines": "", "order_status": "Hoàn tất cọc (6)", "order_suffix": ORDER[-7:],
            "partner_text": "", "pis_error_text": "", "pl_row": "ICT5", "provider": "NCC-MOCK",
            "provider_status": "", "reason": "r", "reporter": "Requester Mock",
@@ -235,7 +235,7 @@ def _comments(w3: dict, w1: dict, step: dict) -> dict[str, tuple[str, str, list]
 def test_pack_is_2_1_7_and_hands_the_table_over(packs):
     w3, _ = packs
     wf = _wf(w3, WF)
-    assert wf["version"] == "2.9.3"  # 2.9.3 #3355 (review: mọi ICT5); 2.9.2 #3355; 2.9.1 #3335 (cắt bình luận); 2.9.0 #3335; 2.8.4 #3337; 2.8.3 #3246; 2.8.2 #3198; 2.8.1 #3181 review; 2.8.0 #3181; 2.7.1 #3071; 2.7.0 #3059; 2.6.1 #2958; 2.6.0 #2932 (reply to requester after ICT5; lookup_error to the #2517 fallback); 2.5.0 #2903 (log part only when read); 2.4.0 #2903; 2.3.0 spec ams-inc-12-1-ncc-log; 2.2.1 #2783: rerouted run ends reviewed — no W1-02 fallback card
+    assert wf["version"] == "2.9.4"  # 2.9.4 #3355 (vòng 2); 2.9.3 #3355 (review: mọi ICT5); 2.9.2 #3355; 2.9.1 #3335 (cắt bình luận); 2.9.0 #3335; 2.8.4 #3337; 2.8.3 #3246; 2.8.2 #3198; 2.8.1 #3181 review; 2.8.0 #3181; 2.7.1 #3071; 2.7.0 #3059; 2.6.1 #2958; 2.6.0 #2932 (reply to requester after ICT5; lookup_error to the #2517 fallback); 2.5.0 #2903 (log part only when read); 2.4.0 #2903; 2.3.0 spec ams-inc-12-1-ncc-log; 2.2.1 #2783: rerouted run ends reviewed — no W1-02 fallback card
     s06f = _step(w3, WF, "s06f_reply_handoff")["params"]["handoff_inputs"]
     s06g = _step(w3, WF, "s06g_handoff")["params"]["handoff_inputs"]
     assert s06f["reply_text"] == "${s06e_ticket_text.rows_derived.0.reply_body}"
@@ -366,7 +366,7 @@ def test_inc121_table_has_only_the_image_transactions(packs):
 def test_inc121_unread_partner_reply_is_never_guessed(packs):
     note = _note(packs, _img13(_status(packs[0]), [(3, "no"), (7, ""), (11, "yes")]))
     rows = [ln for ln in note.split("\n") if ln.startswith(f"|{ORDER}|")]
-    assert [r.split("|")[5] for r in rows] == ["Không ghi nhận", "Chưa đọc được phản hồi", "Có ghi nhận"]
+    assert [r.split("|")[5] for r in rows] == ["Không ghi nhận", "Theo ảnh đính kèm", "Có ghi nhận"]
 
 
 def test_inc123_with_a_matched_code_takes_the_template_too(packs):

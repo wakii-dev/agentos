@@ -97,7 +97,10 @@ def test_partner_cell_is_read_from_the_ocr_text_after_the_code(tmp_path, monkeyp
 def test_partner_cell_without_a_reply_is_not_guessed(tmp_path, monkeypatch):
     # the only reply is too far from the code to belong to it
     ocr = f"Mã giao dịch: {PIS_32}\n" + "Thẻ nạp đang xử lý " * 4 + f"\n@FRT {FOUND} 17:13"
-    assert _partner_cell(tmp_path, monkeypatch, ocr) == ["Chưa đọc được phản hồi"]
+    # #3355: no per-code status is derived (no «Có ghi nhận» / «Không ghi nhận» classification); the cell
+    # carries the partner image's own text (the extractor's reading), as every ICT5 row does
+    cell = _partner_cell(tmp_path, monkeypatch, ocr)
+    assert cell and cell[0] not in ("Có ghi nhận", "Không ghi nhận")
 
 
 # ── s02e merge rules, on the pack's own expressions ──────────────────────────

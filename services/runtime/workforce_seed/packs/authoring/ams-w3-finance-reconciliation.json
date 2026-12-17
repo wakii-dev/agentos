@@ -36,7 +36,7 @@
   ],
   "pack": {
     "_comment": [
-      "W3 'Đối soát tài chính' — FINISHED pack = drafts/ams-w3-finance-reconciliation.json + authoring/ams-w3-finance-reconciliation.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
+      "W3 'Đối soát tài chính' — FINISHED pack = drafts/ams-w3-finance-reconciliation.json + authoring/ams-w3-finance-reconciliation.json, merged by scripts/pack_from_template.py --finish (never hand-edited). (v3, vòng 2) Ô «Trạng thái đối tác» theo một quy tắc cho MỌI dòng ICT5 (khớp mã và dự phòng): trạng thái riêng của giao dịch trên ảnh; không có thì chữ đọc được trên ảnh đối tác (79 ký tự + «…»); có ảnh đối tác (cờ has_part ở s04c_facts) mà không đọc được ⇒ «Theo ảnh đính kèm»; không có ảnh ⇒ «Chưa có thông tin».",
       "PILOT: INC-01.1, INC-05.1, INC-13.1, INC-16.1, INC-16.2 (long_chau per the template); INC-12.1 (fptshop) and INC-19.1 (long_chau) finished at S4 once Wave L defined their reads (PIM, AR, RSA Ecom); the template names no PL for them, so AMS gives it (run input pl). Comparison steps (keyed_reconcile) and the hand-back to WF-W1-02 are the generator's; rules, bindings and the PL/Label tables (sheet Bước, verbatim) are the author's.",
       "S1e: INC-05.1 compares RSA ↔ Báo cáo quỹ ↔ Bravo (per-key totals of consecutive sources, folded by table_union — TD-1971); INC-16.1/16.2 count duplicated lines per key (key_duplicate_count — TD-1972) before the comparison; rule tables on rule_table_decision@1.1.0 (conditions only — TD-1975).",
       "S1e TD-1977: every hand-back to WF-W1-02 looks its conclusion up in the generated table ams_w3_conclusions (template 'Kết quả cuối có thể có' → masterdata PL code + label list) and carries pl + labels; decision ids are the generated conclusion ids (pl_<slug>/label_<slug>).",
@@ -956,7 +956,7 @@
       "status": "published"
     },
     "wf_ams_inc_12_1": {
-      "version": "2.9.3",
+      "version": "2.9.4",
       "status": "published",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_12_1.jsonl",
       "approver_role": "ams.approver",
@@ -2030,6 +2030,10 @@
                 "expr": "1 if col['branch'] == 'INC-12.1' else 0"
               },
               {
+                "as": "has_part",
+                "expr": "1 if len(col['part']) > 0 else 0"
+              },
+              {
                 "as": "images_ok",
                 "expr": "1 if col['ticket_read'] == 1 and len(col['pend_ok']) >= 1 and (col['need_partner'] == 0 or len(col['part_ok']) >= 1) else 0"
               },
@@ -2336,6 +2340,7 @@
                 "mismatch_text": "${s04c_facts.rows_derived.0.mismatch_text?}",
                 "missing_text": "${s04c_facts.rows_derived.0.missing_text?}",
                 "need_partner": "${s04c_facts.rows_derived.0.need_partner?}",
+                "has_part": "${s04c_facts.rows_derived.0.has_part?}",
                 "channel_note": "${s04c_facts.rows_derived.0.channel_note?}",
                 "mixed_note": "${s04c_facts.rows_derived.0.mixed_note?}",
                 "partner_text": "${s04c_facts.rows_derived.0.partner_text?}",
@@ -2465,12 +2470,12 @@
                 "expr": "cell_text(col['reply_action'])[:400] if col['cid'] != 'ict5' else ''"
               },
               {
-                "as": "tx_img_hit",
-                "expr": "[{'code': c, 'partner': 'Không ghi nhận' if m['st'] == 'no' else 'Có ghi nhận' if m['st'] == 'yes' else 'Chưa đọc được phản hồi', 'frt': (regex_extract(fs, '^([^(]*[^( ]) *\\\\(', 1) or fs)} for t in (col['txns'] or []) if t for c in [text_replace(cell_text(map_value('code', t, '')), ' ', '')] for m in (map_value('txn_img', col, []) or []) if m['code'] == c for fs in [text_replace(text_replace(cell_text(map_value('status_text', t, '') or 'chưa đọc được'), '|', '/'), '\\n', ' ')]]"
+                "as": "pfb",
+                "expr": "((text_replace(text_replace(cell_text(col['partner_text']), '|', '/'), '\\n', ' '))[:79] + '…' if len(text_replace(text_replace(cell_text(col['partner_text']), '|', '/'), '\\n', ' ')) > 80 else (text_replace(text_replace(cell_text(col['partner_text']), '|', '/'), '\\n', ' '))) or ('Theo ảnh đính kèm' if cell_text(col['has_part']) == '1' else 'Chưa có thông tin')"
               },
               {
-                "as": "pfb",
-                "expr": "((text_replace(text_replace(cell_text(col['partner_text']), '|', '/'), '\\n', ' '))[:79] + '…' if len(text_replace(text_replace(cell_text(col['partner_text']), '|', '/'), '\\n', ' ')) > 80 else (text_replace(text_replace(cell_text(col['partner_text']), '|', '/'), '\\n', ' '))) or ('Theo ảnh đính kèm' if cell_text(col['need_partner']) == '1' else 'Chưa có thông tin')"
+                "as": "tx_img_hit",
+                "expr": "[{'code': c, 'partner': 'Không ghi nhận' if m['st'] == 'no' else 'Có ghi nhận' if m['st'] == 'yes' else col['pfb'], 'frt': (regex_extract(fs, '^([^(]*[^( ]) *\\\\(', 1) or fs)} for t in (col['txns'] or []) if t for c in [text_replace(cell_text(map_value('code', t, '')), ' ', '')] for m in (map_value('txn_img', col, []) or []) if m['code'] == c for fs in [text_replace(text_replace(cell_text(map_value('status_text', t, '') or 'chưa đọc được'), '|', '/'), '\\n', ' ')]]"
               },
               {
                 "as": "tx_img",
@@ -2478,7 +2483,7 @@
               },
               {
                 "as": "rows12",
-                "expr": "['|' + text_replace(text_replace(cell_text(col['code']), '|', '/'), '\\n', ' ')[:40] + '|' + (regex_extract(col['order_cell'], '^([^(]*[^( ]) *\\\\(', 1) or col['order_cell']) + '|' + r['code'] + '|' + r['frt'] + '|' + r['partner'] + '|' for r in col['tx_img'][:12]] + (['... và ' + str(len(col['tx_img']) - 12) + ' giao dịch khác trong ảnh'] if len(col['tx_img']) > 12 else [])"
+                "expr": "['|' + text_replace(text_replace(cell_text(col['code']), '|', '/'), '\\n', ' ')[:40] + '|' + (regex_extract(col['order_cell'], '^([^(]*[^( ]) *\\\\(', 1) or col['order_cell']) + '|' + r['code'] + '|' + r['frt'] + '|' + r['partner'] + '|' for r in col['tx_img'][:12]] + (['... và ' + str(len(col['tx_img']) - 12) + (' giao dịch khác trong ảnh' if len(col['tx_img_hit']) > 0 else ' giao dịch khác đang xử lý')] if len(col['tx_img']) > 12 else [])"
               },
               {
                 "as": "table12",
