@@ -108,10 +108,10 @@ def test_conclusion_rows_are_five_vads_rows_and_no_other_row_changed():
     assert unread == {**none, "conclusion": "invoice_unread"}
     keys = [(r["use_case"], r["project"], r["conclusion"]) for r in rows]
     assert len(keys) == len(set(keys))
-    assert _table(_load(W2), "ams_w2_conclusions")["version"] == "1.66.1"
+    assert _table(_load(W2), "ams_w2_conclusions")["version"] == "1.67.0"
     overlay = next(t for t in _load(PACKS / "authoring/ams-w2-order-payment-investigation.json")["pack"]["tables"]
                    if t["name"] == "ams_w2_conclusions")
-    assert overlay["version"] == "1.66.1" and unread in overlay["rows"]
+    assert overlay["version"] == "1.67.0" and unread in overlay["rows"]
 
 
 def test_nothing_shown_reads_a_buyer_field_the_search_code_or_technical_words():

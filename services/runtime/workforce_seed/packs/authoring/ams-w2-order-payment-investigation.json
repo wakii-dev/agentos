@@ -395,7 +395,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.66.1",
+        "version": "1.67.0",
         "columns": [
           {
             "name": "team",
@@ -1550,7 +1550,7 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": "105671",
+            "assignee": "",
             "epic": "TADS-8763",
             "requester_reply_result": "",
             "requester_reply_cause": "",

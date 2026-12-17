@@ -168,7 +168,7 @@ def test_the_versions():
     for doc in (_pack(), overlay):
         assert any(c.startswith("#2841 (2026-12-08, AMS anh Khải, TADS-68458):") for c in doc["_comment"])
         assert any(c.startswith("#2870 (2026-12-08): W1-02 1.63.1") for c in doc["_comment"])
-        assert any(c.startswith("#3026 (2026-12-10): W1-02 1.66.1") for c in doc["_comment"])
+        assert any(c.startswith("#3026 (2026-12-10): W1-02 1.67.0") for c in doc["_comment"])
         assert any(c.startswith("#3101 (2026-12-11, TADS-68634/68729") for c in doc["_comment"])
 
 

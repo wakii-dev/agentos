@@ -1975,7 +1975,7 @@
           "use_case": "SR-24.01"
         },
         {
-          "assignee": "105671",
+          "assignee": "",
           "conclusion": "orphan_book",
           "epic": "TADS-8763",
           "in_masterdata": true,
@@ -2545,7 +2545,7 @@
           "use_case": "SR-02.3-VAC"
         }
       ],
-      "version": "1.66.1"
+      "version": "1.67.0"
     },
     {
       "columns": [
@@ -46808,7 +46808,7 @@
     },
     {
       "id": "wf_ams_sr_24_1",
-      "version": "1.8.3",
+      "version": "1.8.4",
       "status": "published",
       "domain": "ams",
       "name": "SR-24.01 - Hỗ trợ kiểm tra MSP hiển thị bị book nhưng không tìm được phiếu book",
