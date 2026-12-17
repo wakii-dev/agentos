@@ -293,6 +293,7 @@ def start_handoff(store: Any, payload: dict[str, Any], *,
     (after :func:`tenant_instance`), so two raw spellings of one target share one lock."""
     from ..factory_metrics import record_handoff_rerun, record_run
     from ..intent.run_input_derive import prepare_handoff
+    from ..devices.origin import carried_origin
     from ..session_runner_gate import RUN_ACTOR_INPUT_KEY
     from ..triggers.spawn import mint_spawned_run, spawn_key
     from ..triggers.targets import (SpawnRefused, assert_target_runnable,
@@ -436,6 +437,7 @@ def start_handoff(store: Any, payload: dict[str, Any], *,
             tenant_id=tenant_id, origin=ORIGIN, source_ref=parent_run_id, item_key=item_key,
             item_version=item_version, workflow_id=target_id,
             inputs={**inputs, "chain": tenant_id, RUN_ACTOR_INPUT_KEY: subject,
+                    **carried_origin(_inputs_of(parent.get("inputs_json"))),
                     "_handoff": {"parent_run_id": parent_run_id, "step_id": step_id,
                                  "from_workflow": parent["workflow_id"], "item_key": item_key,
                                  "parent_started_at": _utc_text(parent.get("started_at")),

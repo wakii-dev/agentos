@@ -47,6 +47,8 @@ export * from "./ipcQueue";
 export type DeviceStatus = {
   readonly linked: boolean;
   readonly device_id: string | null;
+  /** What this machine is called. */
+  readonly name?: string;
   readonly status: string | null;
   readonly policy_version: number | null;
   readonly online: boolean;
@@ -171,6 +173,7 @@ export const IPC_COMMANDS = [
   "test_replay_start",
   "test_replay_get",
   "run_summary_get",
+  "run_activity_get",
   "profile_delete",
   "cowork_conversations_list",
   "cowork_conversation_get",

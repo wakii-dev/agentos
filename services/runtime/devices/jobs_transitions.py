@@ -176,7 +176,8 @@ def requeue(
     This is the one transition back to `queued`, and it is how O-4 ends: the
     person logs in to the portal that was asking for an OTP and says "carry on".
     The pin to the previous machine is cleared, so linking a replacement laptop
-    is also a valid resolution.
+    is also a valid resolution. A run started from a machine goes back to THAT one
+    while it is linked (`origin`, #3325).
 
     The ceiling is `timeout_at`, the deadline the job was created with — past it
     there is nothing to resume, so the row stays degraded. There is deliberately
@@ -207,15 +208,17 @@ def requeue(
     if reason not in RESOLVABLE_DEGRADE_REASONS:
         raise DeviceJobError(
             f"Lý do chờ {reason!r} không thể tự chạy lại.", reason="conflict")
+    from .origin import machine_to_resume
+
     updated = store._exec(
         connection,
-        "UPDATE edge_jobs SET status = 'queued', device_id = NULL, "
+        "UPDATE edge_jobs SET status = 'queued', device_id = ?, "
         "lease_id = NULL, lease_pod = NULL, degrade_reason = NULL, "
         "error = NULL, finished_at = NULL, dispatch_seq = NULL, acked_at = NULL, "
         # Frame seqs are per machine: the next holder starts its own numbering.
         "seq_last = 0 "
         "WHERE job_id = ? AND status = 'degraded' AND timeout_at > NOW()",
-        (job_id,),
+        (machine_to_resume(store, connection, job), job_id),
     )
     if not getattr(updated, "rowcount", 0):
         raise DeviceJobError(

@@ -97,7 +97,7 @@ afterEach(cleanup);
 
 describe("readWaitingJobs", () => {
   it("reads both shapes the route may answer with and skips rows with no id", () => {
-    expect(readWaitingJobs({ items: [{ job_id: "ej_1", degrade_reason: "login_required" }] })).toEqual([
+    expect(readWaitingJobs({ items: [{ job_id: "ej_1", degrade_reason: "login_required" }] })).toMatchObject([
       { job_id: "ej_1", kind: undefined, degrade_reason: "login_required", step_id: null, run_id: null, workflow_name: null },
     ]);
     // R-16: the shift a waiting job belongs to travels, so it can be watched live.

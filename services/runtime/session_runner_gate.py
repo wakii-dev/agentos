@@ -65,9 +65,14 @@ INITIATOR_EMPLOYEE_CODE_INPUT_KEY = "_initiator_employee_code"
 #: ``run.rerun_requested`` audit; never ``parent_run_id`` (that column is the ticket chain).
 RERUN_OF_INPUT_KEY = "_rerun_of"
 
+#: Run-input key naming the machine the run was started from (#3325, ``devices/origin``):
+#: the two doors stamp it after finding that machine among the starter's own.
+ORIGIN_DEVICE_INPUT_KEY = "_origin_device"
+
 SERVER_OWNED_RUN_INPUT_KEYS = frozenset({
     RUN_ACTOR_INPUT_KEY, "_inputs", "_run_chain", "_session_worker_map", "_handoff",
-    TRIGGER_INPUT_KEY, INITIATOR_EMPLOYEE_CODE_INPUT_KEY, RERUN_OF_INPUT_KEY})
+    TRIGGER_INPUT_KEY, INITIATOR_EMPLOYEE_CODE_INPUT_KEY, RERUN_OF_INPUT_KEY,
+    ORIGIN_DEVICE_INPUT_KEY})
 
 
 def initiator_identity_inputs(principal: Any) -> dict[str, str]:
@@ -312,6 +317,7 @@ __all__ = [
     "RERUN_OF_INPUT_KEY",
     "RUN_ACTOR_INPUT_KEY",
     "SCHEDULER_INITIATOR",
+    "ORIGIN_DEVICE_INPUT_KEY",
     "SERVER_OWNED_RUN_INPUT_KEYS",
     "TRIGGER_INPUT_KEY",
     "awaiting_login_detail",

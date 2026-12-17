@@ -80,6 +80,7 @@ from temporalio.exceptions import ApplicationError
 
 from .. import devices
 from ..devices import artifacts, jobs as jobs_module  # noqa: F401 — `artifacts` patched by tests
+from ..devices import origin as origin_module
 from ..devices import folder_jobs, recording_effect, replay_payload, write_approvals
 from . import register
 from ._edge_outcome import (
@@ -123,6 +124,9 @@ DEFAULT_LEVEL_BY_KIND: dict[str, int] = {
     "file_list": 1, "file_upload": 2, "file_move": 2,
 }
 
+#: Why one machine cannot take a download while another of the person's may.
+_NO_DOWNLOAD_FOLDER = ("download_grant_missing", "download_write_capability_missing")
+
 #: Re-exported for callers/tests that import them from here.
 _resolve_run = resolve_run
 _job_payload = job_payload
@@ -148,7 +152,7 @@ def job_level(inputs: dict, kind: str) -> int:
 
 def _replay_material(ctx: dict, store: Any, connection: Any, inputs: dict, payload: dict, *,
                      tenant_id: str, user_sub: str, run_id: str, step_id: str,
-                     timeout_s: int) -> str | None:
+                     timeout_s: int, origin: str | None = None) -> str | None:
     """R-5: a replay's steps come from the recording, never the definition. R-13 /
     TD-0674: a recording classified `write` (or never classified — fail-closed) ALWAYS
     pauses and asks before its commit point, whether or not it reads a result back; a
@@ -161,12 +165,21 @@ def _replay_material(ctx: dict, store: Any, connection: Any, inputs: dict, paylo
     from ..ai.device_step import EXPECT_RESULT
 
     expects_result = inputs.get("expect") == EXPECT_RESULT
-    try:
-        material = replay_payload.replay_web_material(
+
+    def material_on(device_id: str | None) -> dict:
+        return replay_payload.replay_web_material(
             store, connection, tenant_id=tenant_id, recording_id=inputs.get("recording_id"),
-            user_sub=user_sub, fixed_params=inputs.get("dynamic_params"),
+            user_sub=user_sub, device_id=device_id, fixed_params=inputs.get("dynamic_params"),
             run_inputs=ctx.get("inputs") or inputs.get("_inputs"),
             expect_result=expects_result)
+
+    try:
+        try:
+            material = material_on(origin)
+        except replay_payload.ReplayPayloadError as exc:
+            if origin is None or exc.reason not in _NO_DOWNLOAD_FOLDER:
+                raise
+            material = material_on(None)  # the starting machine has no folder for it
         effect = material.pop("effect")  # decides the pause (confirm block below)
         pinned = material.pop("device_id", None)  # whose grant `download_dir` is; not payload
         payload.update(material)
@@ -232,15 +245,17 @@ async def edge_dispatch(ctx: Any, **inputs: Any) -> dict:
         payload, expected_key = job_payload(
             inputs, kind=kind, level=level, tenant_id=tenant_id, run_id=run_id,
             step_id=step_id)
-        pinned = None
+        pinned = origin_module.machine_for(
+            store, connection, run_id=run_id, tenant_id=tenant_id, user_sub=user_sub, kind=kind)
         if kind == "replay_web":
             pinned = _replay_material(
                 ctx, store, connection, inputs, payload, tenant_id=tenant_id,
-                user_sub=user_sub, run_id=run_id, step_id=step_id, timeout_s=timeout_s)
+                user_sub=user_sub, run_id=run_id, step_id=step_id, timeout_s=timeout_s,
+                origin=pinned) or pinned
         if kind == "file_list":  # waits for its folder before any machine sees it
             job = folder_jobs.create_list_request(
                 store, connection, tenant_id=tenant_id, run_id=run_id, step_id=step_id,
-                payload=payload, user_scope=user_sub, timeout_s=timeout_s)
+                payload=payload, user_scope=user_sub, timeout_s=timeout_s, device_id=pinned)
         else:
             job = jobs_module.create_or_reuse(
                 store, connection, tenant_id=tenant_id, run_id=run_id,
@@ -248,6 +263,8 @@ async def edge_dispatch(ctx: Any, **inputs: Any) -> dict:
                 timeout_s=timeout_s, profile=profile, device_id=pinned)
         online = devices.active_devices_for(
             store, connection, tenant_id=tenant_id, user_sub=user_sub)
+        if job.get("device_id"):  # only its own machine can end this wait
+            online = [d for d in online if d["device_id"] == job["device_id"]]
         activity_audit(
             ctx, store, connection=connection, run_id=run_id,
             actor=f"user:{user_sub}", event_type="edge.job.dispatched",

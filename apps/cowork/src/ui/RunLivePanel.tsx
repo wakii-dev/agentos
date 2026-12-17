@@ -88,7 +88,7 @@ export function RunLivePanel({ runId, onClose, chat }: {
   /** The chat the recovery chips go back through (same as the in-chat card); absent ⇒ no recovery card. */
   chat?: CoworkChat;
 }) {
-  const { state, card, recovery, error, resume } = useRunLive(runId);
+  const { state, card, recovery, error, doing, resume } = useRunLive(runId);
   const maps = Object.entries(state.maps);
   const inChat = chat !== undefined && chatShowsResult(chat, runId);
   return (
@@ -101,6 +101,7 @@ export function RunLivePanel({ runId, onClose, chat }: {
         <p className="mt-1 text-xs text-muted" role="status" data-testid="run-live-phase">
           {state.phase ? phaseLabel(state.phase) : "Đang kết nối…"}
         </p>
+        {doing && <p className="mt-1 text-sm text-ink" data-testid="run-live-step">{doing}</p>}
         {maps.length > 0 && (
           <div className="mt-2 flex flex-col gap-2">
             {maps.map(([stepId, map], i) => <MapSteps key={stepId} stepId={stepId} ordinal={i + 1} map={map} />)}

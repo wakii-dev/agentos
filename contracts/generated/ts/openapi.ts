@@ -5700,6 +5700,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runs/{run_id}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * What a live run is doing now, in one line for a person.
+         * @description The step by its name (never its id), the machine it runs on, and what it waits for
+         *     there and since when. `text` is empty when there is nothing to say, and once the
+         *     run is no longer `running`. Same access as `GET /runs/{run_id}`.
+         */
+        get: operations["get_run_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runs/{run_id}/cancel": {
         parameters: {
             query?: never;
@@ -8850,12 +8874,21 @@ export interface components {
                 /** Format: date-time */
                 created_at?: string | null;
                 degrade_reason?: string | null;
+                /**
+                 * @description The machine the step is for, while it is linked: the one the run was
+                 *     started from, or the one that held the step. Null = any machine of the
+                 *     person. Only that machine asks in a dialog; the others list the step.
+                 */
                 device_id?: string | null;
+                device_name?: string | null;
+                device_online?: boolean;
                 job_id: string;
                 kind: string;
                 run_id: string;
                 status: string;
                 step_id: string;
+                /** @description What the step does, by its name; null when it has none. */
+                step_name?: string | null;
                 /** Format: date-time */
                 timeout_at?: string | null;
                 /** @description The process the step belongs to, by its name. */
@@ -15559,6 +15592,12 @@ export interface components {
          *     authorisation input.
          */
         AgentOSDoor: "portal" | "cowork";
+        /**
+         * @description The machine (device id) the request comes from. A run started with it belongs to
+         *     that machine: its folder question and its machine steps go there. Ignored unless it
+         *     is an active machine of the caller in the caller's tenant.
+         */
+        CoworkDevice: string;
         /** @description Opaque cursor from a previous page's `next_cursor`. */
         Cursor: string;
         DeviceId: components["schemas"]["DeviceId"];
@@ -16289,6 +16328,7 @@ export type ResponseUnauthorized = components['responses']['Unauthorized'];
 export type ResponseUnprocessableEntity = components['responses']['UnprocessableEntity'];
 export type ResponseWorkIntakeRedactionFailed = components['responses']['WorkIntakeRedactionFailed'];
 export type ParameterAgentOsDoor = components['parameters']['AgentOSDoor'];
+export type ParameterCoworkDevice = components['parameters']['CoworkDevice'];
 export type ParameterCursor = components['parameters']['Cursor'];
 export type ParameterDeviceId = components['parameters']['DeviceId'];
 export type ParameterHoSharedTenant = components['parameters']['HoSharedTenant'];
@@ -17504,6 +17544,12 @@ export interface operations {
                  *     a double-tap on "Tạo đơn" one run, not two.
                  */
                 "Idempotency-Key"?: string;
+                /**
+                 * @description The machine (device id) the request comes from. A run started with it belongs to
+                 *     that machine: its folder question and its machine steps go there. Ignored unless it
+                 *     is an active machine of the caller in the caller's tenant.
+                 */
+                "X-Cowork-Device"?: components["parameters"]["CoworkDevice"];
             };
             path?: never;
             cookie?: never;
@@ -23300,7 +23346,14 @@ export interface operations {
     create_run: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description The machine (device id) the request comes from. A run started with it belongs to
+                 *     that machine: its folder question and its machine steps go there. Ignored unless it
+                 *     is an active machine of the caller in the caller's tenant.
+                 */
+                "X-Cowork-Device"?: components["parameters"]["CoworkDevice"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -23365,6 +23418,34 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    get_run_activity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The line. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        run_id: components["schemas"]["RunId"];
+                        status: string;
+                        text: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
         };
     };

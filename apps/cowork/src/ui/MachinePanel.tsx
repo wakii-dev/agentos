@@ -47,6 +47,7 @@ import {
   describeLastError,
   describePickError,
   describeWaiting,
+  isElsewhere,
   readWaitingJobs,
   waitingAction,
 } from "../machine";
@@ -238,14 +239,14 @@ export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenR
           )}
           <ul className="mt-3 flex flex-col gap-2">
             {waiting.map((job) => {
-              const action = waitingAction(job);
+              const action = waitingAction(job, isElsewhere(job, status.device_id));
               return (
                 <li
                   key={job.job_id}
                   data-testid={`waiting-${job.job_id}`}
                   className="flex flex-col gap-2 rounded-xl border border-line bg-card-2 px-3 py-2"
                 >
-                  <span className="text-xs font-medium text-ink">{describeWaiting(job)}</span>
+                  <span className="text-xs font-medium text-ink">{describeWaiting(job, status.name)}</span>
                   {action.hint && (
                     <span className="text-xs text-muted" data-testid={`waiting-hint-${job.job_id}`}>{action.hint}</span>
                   )}

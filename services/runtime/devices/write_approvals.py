@@ -35,6 +35,7 @@ from typing import Any
 
 from . import policy_pack
 from .replay_payload import ReplayPayloadError, _json
+from .step_words import step_words
 from .write_commit_point import (  # re-exported: one import for callers
     FIELD_ACTIONS, LOGIN_PHASE_END, NAVIGATES_FLAG, STATE_CHANGING_ACTIONS, SUBMIT_MARKER,
     commit_point, is_state_changing, replayed_steps,
@@ -180,10 +181,6 @@ def _definition(ctx: dict) -> dict:
     return {}
 
 
-def _text(value: Any) -> str:
-    return value.strip() if isinstance(value, str) else ""
-
-
 def step_display_name(ctx: dict, step_id: str) -> str:
     """What the person is asked about: the TASK the step does, from the definition the
     run is pinned to — the graph node's ``data.desc`` ("Tạo tài khoản PPX"), with the
@@ -192,14 +189,7 @@ def step_display_name(ctx: dict, step_id: str) -> str:
     there), which alone does not say which form is being sent. Falls back to the
     title / ``name``, then the id."""
     definition = _definition(ctx)
-    task = ""
-    for node in definition.get("nodes") or []:
-        if isinstance(node, dict) and node.get("id") == step_id:
-            task = _text((node.get("data") or {}).get("desc"))
-    who = ""
-    for step in definition.get("steps") or []:
-        if isinstance(step, dict) and step.get("id") == step_id:
-            who = _text(step.get("title")) or _text(step.get("name"))
+    task, who = step_words(definition, step_id)
     if task and who and who != task:
         return f"{task} · {who}"
     return task or who or step_id

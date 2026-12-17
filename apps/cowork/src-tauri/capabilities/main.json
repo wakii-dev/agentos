@@ -55,6 +55,7 @@
     "allow-test-replay-start",
     "allow-test-replay-get",
     "allow-run-summary-get",
+    "allow-run-activity-get",
     "allow-profile-delete",
     "allow-cowork-conversations-list",
     "allow-cowork-conversation-get",

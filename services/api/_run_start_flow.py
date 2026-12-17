@@ -208,6 +208,10 @@ async def start_run_flow(req, p, creds: Any) -> dict:
     )
     if _source is not None:  # D-7: the server's link to the old run (client value dropped)
         run_inputs[RERUN_OF_INPUT_KEY] = record_inputs[RERUN_OF_INPUT_KEY] = req.rerun_of
+    from ..runtime.devices.origin import origin_inputs  # the machine it is started from (#3325)
+    _origin = origin_inputs(store, tenant_id=_tid, user_sub=p.username)
+    run_inputs.update(_origin)
+    record_inputs.update(_origin)
 
     def _respond(run_id: str, version_id: Any) -> dict:
         out = {"run_id": run_id, "workflow_version_id": version_id}

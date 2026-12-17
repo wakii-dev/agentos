@@ -57,15 +57,15 @@ describe("Máy này · ca làm đang chờ", () => {
   it("gives a missing folder grant its own words and buttons, not 'Tôi đã đăng nhập'", async () => {
     ipc.deviceStatus.mockResolvedValue(LINKED);
     ipc.deviceJobsWaiting.mockResolvedValue({
-      items: [{ job_id: "ej_g", degrade_reason: "grant_miss", step_id: "s03_tai_bang_ke__device" }],
+      items: [{ job_id: "ej_g", degrade_reason: "grant_miss", step_id: "s03_tai_bang_ke__device", step_name: "Tải bảng kê" }],
     });
     ipc.deviceJobRetry.mockResolvedValue({ ok: true });
     render(<MachinePanel />);
 
     await waitFor(() => expect(screen.getByTestId("waiting-ej_g")).toBeTruthy());
     const row = screen.getByTestId("waiting-ej_g").textContent ?? "";
-    expect(row).toContain("Cần cấp quyền thư mục cho máy · bước s03_tai_bang_ke");
-    expect(row).not.toContain("__device");
+    expect(row).toContain("Cần cấp quyền thư mục cho máy · Tải bảng kê");
+    expect(row).not.toContain("s03_tai_bang_ke");
     expect(row).not.toContain("Tôi đã đăng nhập");
 
     fireEvent.click(screen.getByTestId("waiting-retry-ej_g-portal"));
@@ -99,6 +99,34 @@ describe("Máy này · ca làm đang chờ", () => {
     fireEvent.click(button());
     await waitFor(() => expect(screen.queryByTestId("waiting-ej_f")).toBeNull());
     expect(ipc.deviceJobPickFolder).toHaveBeenLastCalledWith("ej_f");
+  });
+
+  it("lists a folder question of another machine, and lets the person take it over here (#3325)", async () => {
+    ipc.deviceStatus.mockResolvedValue(LINKED);
+    ipc.deviceJobsWaiting.mockResolvedValue({ items: [{
+      job_id: "ej_w", kind: "file_list", degrade_reason: "folder_needed",
+      device_id: "dev_windows", device_name: "LAPTOP-01", device_online: false,
+    }] });
+    ipc.deviceJobPickFolder.mockResolvedValue(true);
+    render(<MachinePanel />);
+
+    await waitFor(() => expect(screen.getByTestId("waiting-ej_w").textContent).toContain("trên máy LAPTOP-01"));
+    expect(screen.getByTestId("waiting-hint-ej_w").textContent).toContain(
+      "bấm chạy từ máy LAPTOP-01 (đang tắt hoặc mất kết nối)");
+    const take = screen.getByTestId("waiting-retry-ej_w-folder");
+    expect(take.textContent).toBe("Chọn thư mục trên máy này");
+    fireEvent.click(take);
+    await waitFor(() => expect(ipc.deviceJobPickFolder).toHaveBeenLastCalledWith("ej_w"));
+  });
+
+  it("sends the person to the machine that holds a step, instead of a button that would not help", async () => {
+    ipc.deviceStatus.mockResolvedValue(LINKED);
+    ipc.deviceJobsWaiting.mockResolvedValue({ items: [{
+      job_id: "ej_l", kind: "replay_web", degrade_reason: "login_required", device_id: "dev_mac", device_name: "Máy macos",
+    }] });
+    render(<MachinePanel />);
+    await waitFor(() => expect(screen.getByTestId("waiting-hint-ej_l").textContent).toContain("Việc này ở máy macos."));
+    expect(screen.queryByTestId("waiting-retry-ej_l")).toBeNull();
   });
 
   it("asks to sign in first when the company sign-in has run out (#3301)", async () => {

@@ -25,6 +25,7 @@ const host = vi.hoisted(() => ({
   desktop: false,
   runsSubscribe: vi.fn(),
   runSummaryGet: vi.fn(),
+  runActivityGet: vi.fn((_run: string): Promise<unknown> => Promise.resolve({ text: "" })),
   deviceJobRetry: vi.fn(),
   artifactDownloadUrl: vi.fn(),
   profileDelete: vi.fn(),
@@ -222,6 +223,22 @@ describe("one place for results + no ids (R-3/R-4)", () => {
 });
 
 describe("a run that outlives the chat turn (R-3)", () => {
+  it("replaces the relay's last line by what the run is doing now (#3326)", async () => {
+    host.desktop = true;
+    host.runsSubscribe.mockResolvedValue({ stream_id: "late2" });
+    host.runActivityGet.mockResolvedValueOnce({ text: "Đang làm trên máy LAPTOP-01: Gửi từng file." });
+    const old = { ...status("running"), status_text: "Đang chờ chọn thư mục trên máy LAPTOP-01 từ 14:28." };
+    const hook = await planThenRun([old]);
+    const feed = groupTasks(hook.result.current.turns, hook.result.current.runs,
+      hook.result.current.runOrigin, hook.result.current.late);
+    render(<>{[...feed.blocks.values()].map((b) => (
+      <TaskBlock key={b.key} block={b} chat={hook.result.current} onReview={vi.fn()} />
+    ))}</>);
+    await screen.findByText("Đang làm trên máy LAPTOP-01: Gửi từng file.");
+    expect(host.runActivityGet).toHaveBeenCalledWith(RUN);
+    expect(screen.queryByText(/Đang chờ chọn thư mục/)).toBeNull();
+  });
+
   it.each(["run.succeeded", "run.partially_failed"])("follows the run itself and flips the block to done with its summary (%s)", async (ended) => {
     host.desktop = true;
     host.runsSubscribe.mockResolvedValue({ stream_id: "late1" });

@@ -240,6 +240,17 @@ pub async fn run_summary_get(
     get_json(&state, "runs.summary", &segs, false).await
 }
 
+/// `run_activity_get` — `GET /runs/{id}/activity`: what a live run is doing, in one line.
+#[tauri::command]
+pub async fn run_activity_get(
+    state: tauri::State<'_, HostState>,
+    run_id: String,
+) -> Result<serde_json::Value, IpcError> {
+    let run_id = safe_id("run_id", &run_id)?;
+    let segs = ["runs", run_id.as_str(), "activity"];
+    get_json(&state, "runs.activity", &segs, false).await
+}
+
 /// Deletes one isolated profile, refusing the default one and a profile whose
 /// Chrome is still connected (its files are in use; the person closes that
 /// window first). A key with no directory is not an error.

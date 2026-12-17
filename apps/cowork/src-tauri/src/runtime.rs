@@ -41,6 +41,8 @@ pub struct DeviceStatus {
     pub linked: bool,
     /// Device id, for the "this machine" row in the portal's device list.
     pub device_id: Option<String>,
+    /// What this machine is called, as it is suggested when it is linked.
+    pub name: String,
     /// Server-side state: `pending` / `active` / `revoked` / `expired`.
     pub status: Option<String>,
     /// Version of the signed policy pack currently applied, if any.
@@ -176,6 +178,7 @@ impl DeviceRuntime {
         DeviceStatus {
             linked,
             device_id,
+            name: crate::device::suggested_display_name(),
             status,
             policy_version: self.policy.lock().expect("policy poisoned").version(),
             online: self.online.load(Ordering::Acquire),
@@ -247,6 +250,12 @@ impl DeviceRuntime {
         links?;
         keys?;
         Ok(())
+    }
+
+    /// This machine's id while it is linked and approved.
+    pub fn active_id(&self) -> Option<String> {
+        let link = self.link()?;
+        link.is_active().then_some(link.device_id)
     }
 
     /// A snapshot of the link, for the channel loop.
@@ -729,6 +738,19 @@ mod tests {
         assert!(!status.online);
         assert!(!status.extension);
         assert_eq!(status.jobs_in_flight, 0);
+    }
+
+    #[test]
+    fn a_chat_turn_names_this_machine_only_while_it_is_linked_and_approved() {
+        let runtime = runtime();
+        assert_eq!(runtime.active_id(), None);
+        let mut pending = link(&signing_key());
+        pending.status = "pending".into();
+        runtime.adopt(pending).expect("adopt");
+        assert_eq!(runtime.active_id(), None);
+        runtime.adopt(link(&signing_key())).expect("adopt");
+        assert_eq!(runtime.active_id().as_deref(), Some("dev_7c4ab9e1"));
+        assert!(!runtime.status().name.is_empty());
     }
 
     #[test]

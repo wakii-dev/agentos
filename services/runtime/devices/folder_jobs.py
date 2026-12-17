@@ -19,6 +19,7 @@ from .capabilities import (
 )
 from .features import FEATURE_FOLDER_TRANSFER, known_features
 from .job_reasons import DEGRADE_FOLDER_NEEDED, FOLDER_REASONS
+from .origin import move_run
 from .registry import get_device, update_device
 
 #: What a picked folder is for: list it, send from it, move what was sent.
@@ -28,12 +29,14 @@ FOLDER_CAPABILITIES: tuple[str, ...] = (
 
 def create_list_request(store: Any, connection: Any, *, tenant_id: str, run_id: str,
                         step_id: str, payload: dict, user_scope: str,
-                        timeout_s: int) -> dict:
+                        timeout_s: int, device_id: str | None = None) -> dict:
     """The step's ``file_list`` job, waiting for its folder. Idempotent per (run, step):
-    a retry of the step returns the same row, folder already picked or not."""
+    a retry of the step returns the same row, folder already picked or not. ``device_id`` =
+    the machine that asks (``origin``); the person may still choose on another one."""
     job = jobs.create_or_reuse(
         store, connection, tenant_id=tenant_id, run_id=run_id, step_id=step_id,
-        kind="file_list", payload=payload, user_scope=user_scope, timeout_s=timeout_s)
+        kind="file_list", payload=payload, user_scope=user_scope, timeout_s=timeout_s,
+        device_id=device_id)
     # Same transaction as the insert, so no machine can lease it before it is parked.
     store._exec(
         connection,
@@ -104,7 +107,9 @@ def attach_folder(store: Any, connection: Any, *, job_id: str, tenant_id: str,
         (device_id, store._json({"grant_id": grant["id"], "policy_version": version}),
          job_id))
     if not getattr(moved, "rowcount", 0):
-        raise jobs.DeviceJobError("Việc này đã quá hạn chờ.", reason="conflict")
+        raise jobs.DeviceJobError(
+            "Việc này vừa được chọn thư mục ở máy khác, hoặc đã quá hạn chờ.", reason="conflict")
+    move_run(store, connection, run_id=job["run_id"], device_id=device_id)
     return {"job": jobs.get_job(store, connection, job_id=job_id, tenant_id=tenant_id),
             "policy_version": version}
 

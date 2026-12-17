@@ -31,6 +31,7 @@ const ipc = vi.hoisted(() => ({
   testReplayGet: vi.fn(),
   runsSubscribe: vi.fn(),
   runSummaryGet: vi.fn(),
+  runActivityGet: vi.fn((_run: string): Promise<unknown> => Promise.resolve({ text: "" })),
   deviceJobRetry: vi.fn(),
   profileDelete: vi.fn(),
 }));
@@ -174,6 +175,13 @@ describe("a shift watched live (R-16, R-8)", () => {
 
   beforeEach(() => {
     ipc.runsSubscribe.mockResolvedValue({ stream_id: "run_s1" });
+  });
+
+  it("says what the run is doing now, and on which machine (#3326)", async () => {
+    ipc.runsSubscribe.mockResolvedValue({ stream_id: "s1" });
+    ipc.runActivityGet.mockResolvedValueOnce({ text: "Đang làm trên máy LAPTOP-01: Đọc tên file." });
+    render(<RunLivePanel runId="run_1" onClose={vi.fn()} />);
+    expect((await screen.findByTestId("run-live-step")).textContent).toContain("LAPTOP-01: Đọc tên file");
   });
 
   it("shows map items i/N and a per-row sign-in box resumed through the Portal's route", async () => {

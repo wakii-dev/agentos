@@ -14,7 +14,7 @@ import { FOLDER_POLL_MS, FolderPrompt } from "./FolderPrompt";
 const job = (id: string, reason = "folder_needed", more = {}) => ({
   job_id: id, kind: "file_list", degrade_reason: reason, step_id: "s01", workflow_name: "Gửi hồ sơ", ...more,
 });
-const READY = { linked: true, local_runtime: true, status: "active" };
+const READY = { linked: true, local_runtime: true, status: "active", device_id: "dev_here", name: "LAPTOP-01" };
 const waiting = (...items: unknown[]) => ipc.deviceJobsWaiting.mockResolvedValue({ items });
 const settle = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const dialog = () => screen.queryByTestId("folder-prompt");
@@ -40,9 +40,34 @@ describe("FolderPrompt", () => {
     render(<FolderPrompt />);
     await settle();
     const box = screen.getByRole("dialog");
-    expect(box.textContent).toContain("Gửi hồ sơ: Cần anh chị chọn thư mục trên máy này");
+    expect(box.textContent).toContain("Gửi hồ sơ: Cần anh chị chọn thư mục trên máy LAPTOP-01");
     expect(box.textContent).toContain("bật quyền đọc, ghi và gửi tệp");
     expect(document.activeElement).toBe(box);  // not a button: a space typed elsewhere presses nothing
+  });
+
+  it("asks only on the machine the run was started on, or on every one when none is named (#3325)", async () => {
+    waiting(job("ej_mac", "folder_needed", { device_id: "dev_mac", device_name: "Máy macos" }));
+    render(<FolderPrompt />);
+    await settle();
+    expect(dialog()).toBeNull();
+
+    waiting(job("ej_here", "folder_needed", { device_id: "dev_here", device_name: "LAPTOP-01", step_name: "Đọc tên file" }));
+    await settle(FOLDER_POLL_MS);
+    expect(dialog()?.dataset.jobId).toBe("ej_here");
+    expect(dialog()?.textContent).toContain("Bước: Đọc tên file");
+
+    waiting(job("ej_any", "folder_needed", { device_id: null }));
+    await settle(FOLDER_POLL_MS);
+    expect(dialog()?.dataset.jobId).toBe("ej_any");
+  });
+
+  it("waits behind another question, and comes after it", async () => {
+    waiting(job("ej_1"));
+    const view = render(<FolderPrompt hold />);
+    await settle();
+    expect(dialog()).toBeNull();
+    view.rerender(<FolderPrompt />);
+    expect(dialog()).not.toBeNull();
   });
 
   it("appears by itself for a shift that starts later, without a notice", async () => {

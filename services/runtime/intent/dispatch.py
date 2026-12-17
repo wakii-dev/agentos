@@ -33,8 +33,8 @@ from typing import Any
 from ..recording_params import ParamInvalid
 from ..run_param_check import PARAM_CLOCK_KEY, typed_run_inputs
 from ..session_runner_gate import (
-    INITIATOR_EMPLOYEE_CODE_INPUT_KEY, RUN_ACTOR_INPUT_KEY, TRIGGER_INPUT_KEY,
-    initiator_identity_inputs,
+    INITIATOR_EMPLOYEE_CODE_INPUT_KEY, ORIGIN_DEVICE_INPUT_KEY, RUN_ACTOR_INPUT_KEY,
+    TRIGGER_INPUT_KEY, initiator_identity_inputs,
 )
 from .labels import ref_of
 from .plan import GATE_ASK, GATE_DENY, JobPlan
@@ -320,6 +320,10 @@ async def start_run(
     # The asker's company employee code, from the verified token only (hr-07-fptshop AD-22).
     inputs.pop(INITIATOR_EMPLOYEE_CODE_INPUT_KEY, None)
     inputs.update(initiator_identity_inputs(principal))
+    from ..devices.origin import origin_inputs
+
+    inputs.pop(ORIGIN_DEVICE_INPUT_KEY, None)       # the machine it is started from (#3325)
+    inputs.update(origin_inputs(store, tenant_id=tenant_id, user_sub=initiator))
     _stamp_param_clock(store, row, inputs, tenant_id=tenant_id, workflow_id=workflow_id)
     # The digital worker that owns the process: plain attribution data (never a
     # secret) which the tool activity needs as its IDENTITY — the vault only
