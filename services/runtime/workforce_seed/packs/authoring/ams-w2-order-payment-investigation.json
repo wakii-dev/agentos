@@ -291,7 +291,7 @@
       "0.7.95 — wf_ams_sr_23_2 1.12.0 + ams_order_channel_map 1.1.0: #3321 R-18 (g): bỏ phần shop khi CTKM không giới hạn shop; sản phẩm nhóm «Hoặc»; ngành hàng / thương hiệu so với dòng hàng; thêm kênh đơn 1, 5, 7, 12 (các nguồn khớp nhau). Chỉ ảnh."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.95",
+    "pack_version": "0.7.96",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -394,7 +394,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.66.1",
+        "version": "1.67.0",
         "columns": [
           {
             "name": "team",
@@ -1549,7 +1549,7 @@
             "labels": [],
             "team": "",
             "priority": null,
-            "assignee": "105671",
+            "assignee": "",
             "epic": "TADS-8763",
             "requester_reply_result": "",
             "requester_reply_cause": "",

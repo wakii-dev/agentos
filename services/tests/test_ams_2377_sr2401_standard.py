@@ -25,8 +25,8 @@ FALLBACK = "105671"
 PINS = {
     "ams_required_fields": "1.60.0",
     "wf_ams_w1_01": "1.163.1",
-    "ams_w2_conclusions": "1.66.1",
-    WF: "1.8.3",
+    "ams_w2_conclusions": "1.67.0",
+    WF: "1.8.4",
 }
 ALL = ["missing_info", "read_failed", *BUSINESS]
 @pytest.fixture(scope="module")
@@ -363,7 +363,7 @@ def test_a_line_without_a_creator_does_not_invent_one():
 def test_the_conclusion_table_sends_both_book_conclusions_to_pl5_2_with_nobody_in_the_data():
     """Phương án 1: orphan_book + book_qty_mismatch → PL5.2 (in_masterdata=True, W1-02 resolves PIC); book_has_transactions (match) → no PL."""
     rows = {r["conclusion"]: r for r in _table("ams_w2_conclusions")["rows"] if r["use_case"] == UC}
-    assert (rows["orphan_book"]["pl"], rows["orphan_book"]["assignee"], rows["orphan_book"]["epic"], rows["orphan_book"]["pl_classify_only"], rows["orphan_book"]["in_masterdata"]) == ("PL5.2", FALLBACK, "TADS-8763", False, True)
+    assert (rows["orphan_book"]["pl"], rows["orphan_book"]["assignee"], rows["orphan_book"]["epic"], rows["orphan_book"]["pl_classify_only"], rows["orphan_book"]["in_masterdata"]) == ("PL5.2", "", "TADS-8763", False, True)
     assert (rows["book_qty_mismatch"]["pl"], rows["book_qty_mismatch"]["assignee"], rows["book_qty_mismatch"]["epic"], rows["book_qty_mismatch"]["pl_classify_only"], rows["book_qty_mismatch"]["in_masterdata"]) == ("PL5.2", "", "TADS-29776", False, True)
     for cid in ("book_has_transactions", "no_book"):
         assert (rows[cid]["pl"], rows[cid]["assignee"], rows[cid]["epic"], rows[cid]["pl_classify_only"], rows[cid]["in_masterdata"]) == ("PL5.2", "", "TADS-29776", True, True), cid
