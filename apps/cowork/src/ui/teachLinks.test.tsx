@@ -34,7 +34,7 @@ vi.mock("../ipc", async () => {
     ...ipc,
     // H8 attach is desktop-only; these tests render the plain chat column.
     isDesktopHost: () => false,
-    onDeviceEvent: () => unlisten(),
+    onDeviceEvent: () => unlisten(), onAuthEvent: () => unlisten(),
     onDeviceNotice: (handler: (notice: DeviceNotice) => void) => {
       handlers.notice = handler;
       return unlisten();

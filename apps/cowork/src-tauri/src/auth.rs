@@ -26,10 +26,12 @@ use url::Url;
 use crate::http::{self, HttpError};
 use crate::keychain::Secret;
 
+mod company;
 mod logout;
 mod loopback;
 
-pub use logout::logout_url;
+pub use company::{CompanySignIn, company_sign_in};
+pub use logout::{end_session, logout_url};
 pub use loopback::{LOGIN_GATE, LoginGate, LoginTicket, LoopbackRedirect};
 
 /// Keycloak client id, fixed by ADR-0059 §1 ("client Keycloak thống nhất tên").
@@ -273,7 +275,9 @@ pub fn authorize_url(
     url.query_pairs_mut()
         .append_pair("client_id", &config.client_id)
         .append_pair("response_type", "code")
-        .append_pair("scope", "openid profile email")
+        // `offline_access`: a session of this app's own, which a sign-in to the Portal
+        // does not end (#3301). How long it is used is limited in `crate::sign_in`.
+        .append_pair("scope", "openid profile email offline_access")
         .append_pair("redirect_uri", redirect_uri)
         .append_pair("state", state)
         .append_pair("code_challenge", &pkce.challenge)
@@ -460,12 +464,27 @@ fn owner_identity(access_token: &str) -> Option<String> {
 /// server reject the proof, it does not let anything through. Do not copy this
 /// for any check.
 fn unverified_claim(access_token: &str, claim: &str) -> Option<String> {
-    let payload_segment = access_token.split('.').nth(1)?;
+    let claims = unverified_claims(access_token)?;
+    claims.get(claim)?.as_str().map(|s| s.to_string())
+}
+
+fn unverified_claims(token: &str) -> Option<serde_json::Value> {
+    let payload_segment = token.split('.').nth(1)?;
     let decoded = base64::engine::general_purpose::URL_SAFE_NO_PAD
         .decode(payload_segment)
         .ok()?;
-    let claims: serde_json::Value = serde_json::from_slice(&decoded).ok()?;
-    claims.get(claim)?.as_str().map(|s| s.to_string())
+    serde_json::from_slice(&decoded).ok()
+}
+
+/// The Keycloak session a refresh token belongs to (to compare two, nothing else).
+pub fn session_id(refresh: &Secret) -> Option<String> {
+    unverified_claim(refresh.expose(), "sid")
+        .or_else(|| unverified_claim(refresh.expose(), "session_state"))
+}
+
+/// The company IdP this session signed in through; `None` for a password sign-in.
+pub fn identity_provider(bearer: &str) -> Option<String> {
+    unverified_claim(bearer, "identity_provider")
 }
 
 /// Builds the HTTP client used against the realm, reusing the host's single
@@ -648,6 +667,9 @@ mod tests {
         // Sign out → sign in must be able to switch people (requester → manager)
         // even though the browser keeps a Keycloak SSO cookie.
         assert_eq!(pairs["prompt"], "login");
+        // RED when it goes: the app shares the browser's session again, and signing in
+        // to the Portal ends it (#3301).
+        assert_eq!(pairs["scope"], "openid profile email offline_access");
         // The verifier must never travel to the authorization endpoint.
         assert!(!url.as_str().contains(pkce.verifier.expose()));
     }

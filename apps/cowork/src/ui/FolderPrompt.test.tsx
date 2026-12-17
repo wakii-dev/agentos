@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const ipc = vi.hoisted(() => ({
   deviceJobsWaiting: vi.fn(), deviceJobPickFolder: vi.fn(), deviceStatus: vi.fn(), onDeviceEvent: vi.fn(),
+  companySignIn: vi.fn(), companySignInAgain: vi.fn(), authLoginCancel: vi.fn(), onAuthEvent: vi.fn(),
+  isLoginCancelled: (e: unknown) => String(e) === "login_cancelled",
 }));
 vi.mock("../ipc", () => ipc);
 
@@ -23,6 +25,9 @@ beforeEach(() => {
   waiting();
   ipc.deviceStatus.mockResolvedValue(READY);
   ipc.onDeviceEvent.mockResolvedValue(() => {});
+  ipc.companySignIn.mockResolvedValue("usable");
+  ipc.authLoginCancel.mockResolvedValue(undefined);
+  ipc.onAuthEvent.mockResolvedValue(() => {});
 });
 afterEach(() => {
   cleanup();
@@ -189,6 +194,86 @@ describe("FolderPrompt", () => {
     fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
     expect(document.activeElement).toBe(later);
     fireEvent.click(later);
+    await settle();
     expect(dialog()?.textContent).toContain("Việc khác");
+  });
+});
+
+describe("FolderPrompt when the company sign-in has run out (#3301)", () => {
+  const again = () => screen.queryByTestId("company-sign-in-again");
+  const pick = () => screen.queryByTestId("folder-prompt-pick");
+
+  it("asks to sign in first, then for the folder", async () => {
+    waiting(job("ej_1"));
+    ipc.companySignIn.mockResolvedValue("sign_in_again");
+    ipc.companySignInAgain.mockResolvedValue({});
+    render(<FolderPrompt />);
+    await settle();
+    expect(screen.getByRole("dialog").textContent).toContain("Đăng nhập lại để chạy tiếp");
+    expect(pick()).toBeNull();
+    fireEvent.click(again()!);
+    await settle();
+    expect(pick()).not.toBeNull();
+    expect(again()).toBeNull();
+  });
+
+  it("asks nothing when that cannot be found out", async () => {
+    waiting(job("ej_1"));
+    ipc.companySignIn.mockRejectedValue("token_endpoint:timeout");
+    render(<FolderPrompt />);
+    await settle();
+    expect(pick()).not.toBeNull();
+  });
+
+  it("asks again when the dialog stayed open until it ran out", async () => {
+    waiting(job("ej_1"));
+    render(<FolderPrompt />);
+    await settle();
+    ipc.companySignIn.mockResolvedValue("sign_in_again");
+    fireEvent.click(pick()!);
+    await settle();
+    expect(ipc.deviceJobPickFolder).not.toHaveBeenCalled();
+    expect(again()).not.toBeNull();
+  });
+
+  it("stops asking once the person signed in from another place", async () => {
+    waiting(job("ej_1"));
+    ipc.companySignIn.mockResolvedValue("sign_in_again");
+    render(<FolderPrompt />);
+    await settle();
+    const tell = ipc.onAuthEvent.mock.calls[0]![0] as (e: unknown) => void;
+    // The keeper renewing this app's own session changes nothing about the company's.
+    act(() => tell({ event: "renew", status: { authenticated: true }, error: null }));
+    expect(again()).not.toBeNull();
+    act(() => tell({ event: "sign_in_again", status: { authenticated: true }, error: null }));
+    expect(pick()).not.toBeNull();
+  });
+
+  it("lets go of a sign-in that was cancelled or put off, and says why one failed", async () => {
+    waiting(job("ej_1"));
+    ipc.companySignIn.mockResolvedValue("sign_in_again");
+    let fail: (e: unknown) => void = () => {};
+    ipc.companySignInAgain.mockImplementation(() => new Promise((_, reject) => { fail = reject; }));
+    render(<FolderPrompt />);
+    await settle();
+    fireEvent.click(again()!);
+    await settle();
+    expect(again()).toBeNull();
+    fireEvent.click(screen.getByTestId("company-sign-in-cancel"));
+    fail("login_cancelled");
+    await settle();
+    expect(ipc.authLoginCancel).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    fireEvent.click(again()!);
+    fail("browser_dns:kc.example.com:unresolvable");
+    await settle();
+    expect(dialog()?.textContent).toContain("kc.example.com");
+
+    fireEvent.click(again()!);
+    fireEvent.click(screen.getByTestId("folder-prompt-later"));
+    await settle();
+    expect(ipc.authLoginCancel).toHaveBeenCalledTimes(2);
+    expect(dialog()).toBeNull();
   });
 });

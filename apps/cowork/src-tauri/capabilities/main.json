@@ -64,6 +64,8 @@
     "allow-auth-providers",
     "allow-auth-login",
     "allow-auth-login-cancel",
+    "allow-company-sign-in",
+    "allow-company-sign-in-again",
     "allow-auth-status",
     "allow-auth-sign-out",
     "allow-chat-send",

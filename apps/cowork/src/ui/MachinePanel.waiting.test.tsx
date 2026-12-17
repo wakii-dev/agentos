@@ -26,6 +26,8 @@ const ipc = vi.hoisted(() => ({
   deviceJobsWaiting: vi.fn(),
   deviceJobRetry: vi.fn(),
   deviceJobPickFolder: vi.fn(),
+  companySignIn: vi.fn(() => Promise.resolve("usable")),
+  companySignInAgain: vi.fn(() => Promise.resolve({})),
   // The "Việc trên máy này" card (QueueCard) reads the host's queue on mount.
   deviceQueue: vi.fn(() => Promise.resolve({ items: [] })),
   deviceJobContinue: vi.fn(),
@@ -38,7 +40,7 @@ vi.mock("../ipc", async () => {
   const unlisten = () => Promise.resolve(() => {});
   return {
     ...ipc,
-    onDeviceEvent: () => unlisten(),
+    onDeviceEvent: () => unlisten(), onAuthEvent: () => unlisten(),
     onDeviceNotice: () => unlisten(),
     onRecordProgress: () => unlisten(),
   };
@@ -97,6 +99,20 @@ describe("Máy này · ca làm đang chờ", () => {
     fireEvent.click(button());
     await waitFor(() => expect(screen.queryByTestId("waiting-ej_f")).toBeNull());
     expect(ipc.deviceJobPickFolder).toHaveBeenLastCalledWith("ej_f");
+  });
+
+  it("asks to sign in first when the company sign-in has run out (#3301)", async () => {
+    ipc.deviceStatus.mockResolvedValue(LINKED);
+    ipc.deviceJobsWaiting.mockResolvedValue({ items: [{ job_id: "ej_s", kind: "file_list", degrade_reason: "folder_needed" }] });
+    ipc.deviceJobPickFolder.mockClear();
+    ipc.companySignIn.mockResolvedValueOnce("sign_in_again");
+    render(<MachinePanel />);
+
+    await waitFor(() => expect(screen.getByTestId("waiting-ej_s")).toBeTruthy());
+    fireEvent.click(screen.getByTestId("waiting-retry-ej_s-folder"));
+    fireEvent.click(await screen.findByTestId("company-sign-in-again"));
+    await waitFor(() => expect(screen.queryByTestId("company-sign-in")).toBeNull());
+    expect(ipc.deviceJobPickFolder).not.toHaveBeenCalled();
   });
 
   it("offers no retry for a reason the server will not re-queue", async () => {
