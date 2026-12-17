@@ -15,6 +15,10 @@
     "error_label": {
       "description": "Tên lỗi người xem tệp phải tìm",
       "required": true
+    },
+    "source_ref": {
+      "description": "Dòng nguồn (sheet) của bước từ chối",
+      "required": true
     }
   },
   "requires_inputs": [
@@ -39,14 +43,15 @@
       "inputs": {
         "rows": [
           {
-            "clip_review": "${s00e_scope.rows_derived.0.clip_review?}",
-            "count": "${s00e_scope.rows_derived.0.unread_count?}",
-            "names": "${s00e_scope.rows_derived.0.unread_names?}",
+            "count": "${s00e_scope.rows_derived.0.unread_all?}",
+            "names": "${s00e_scope.rows_derived.0.unread_all_names?}",
             "issue_key": "${issue_key}",
             "order_code": "${s00c_order_code.rows_derived.0.code}",
             "reporter": "${s00a_jira_get_issue.reporter?}",
             "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
-            "guide": "${table.{{guidance_table}}}"
+            "guide": "${table.{{guidance_table}}}",
+            "clip_pending": "${s00e_scope.rows_derived.0.clip_pending?}",
+            "project_key": "${project_key}"
           }
         ]
       },
@@ -59,7 +64,7 @@
           },
           {
             "as": "review",
-            "expr": "1 if col['clip_review'] == 1 else 0"
+            "expr": "1 if col['clip_pending'] == 1 else 0"
           },
           {
             "as": "card_title",
@@ -72,6 +77,14 @@
           {
             "as": "g",
             "expr": "([r for r in (col['guide'] or []) if r and cell_text(map_value('conclusion', r, '')) == '{{conclusion}}'] + [None])[0]"
+          },
+          {
+            "as": "uc_epic",
+            "expr": "cell_text(map_value('epic', col['g'], ''))"
+          },
+          {
+            "as": "epic",
+            "expr": "col['uc_epic'] if col['uc_epic'][:len(cell_text(col['project_key'])) + 1] == cell_text(col['project_key']) + '-' else ''"
           },
           {
             "as": "raw_result",
@@ -128,6 +141,10 @@
           {
             "as": "reporter_name",
             "expr": "None"
+          },
+          {
+            "as": "project_key",
+            "expr": "None"
           }
         ]
       },
@@ -143,7 +160,7 @@
       "depends_on": [
         "ib_clip_card"
       ],
-      "guard": "ib_clip_card.rows_derived.0.review == 1",
+      "guard": "s00e_scope.rows_derived.0.clip_review == 1 and ib_clip_card.rows_derived.0.review == 1",
       "id": "ib_clip_approval",
       "on_reject_steps": [
         "ib_clip_reject_handoff"
@@ -179,7 +196,7 @@
           "monitor"
         ],
         "handoff_inputs": {
-          "epic": "FADS-27169",
+          "epic": "${ib_clip_card.rows_derived.0.epic}",
           "issue_key": "${issue_key}",
           "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
           "monitor": "${s00a_jira_get_issue.monitor_name?}",
@@ -202,7 +219,7 @@
         "skill_id": "workflow_handoff",
         "version": "1.3.0"
       },
-      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-09.1#0.5",
+      "source_ref": "{{source_ref}}",
       "title": "Từ chối phiếu: hỏi requester bổ sung ảnh {{error_label}} → WF-W1-02 (giữ trạng thái ticket)",
       "type": "ai_generated"
     }

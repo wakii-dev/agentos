@@ -81,7 +81,8 @@ def _media(pack: dict, filenames: list[str]) -> bool:
 def _gate(pack: dict, count: int, has_media: bool, **over) -> dict:
     row = {"code": A if count == 1 else "", "count": count, "from_w1": 1, "has_media": has_media, "has_monitor": 1,
            "monitor": "mon@mock.example", "text_too_long": False, "typed_invalid": 0, "image_codes": None, "readable_count": None,
-           "error_image_found": None, "unread_count": 0, "unread_names": [], "image_count": 1, **over}
+           "error_image_found": None, "unread_count": 0, "unread_names": [], "bad_count": None, "bad_names": None,
+           "image_count": 1, **over}
     return P.derive(P.steps(pack)["s00e_scope"], [row])[0]
 
 
@@ -307,19 +308,21 @@ OCR_BAD = {"status": "failed", "error": "image_bad"}
 def _a9(pack: dict, texts: list | None, report=None, **over) -> tuple:
     """s00m (real ops on the pack) → s00e (real ops): the gate for the pictures the run read."""
     ocr = None if texts is None else [None if t is None else {"document": {"text": t}} for t in texts]
-    m = P.derive(P.steps(pack)["s00m_image_codes"], [{"ocr": ocr, "ocr_report": report}])[0]
+    m = P.derive(P.steps(pack)["s00m_image_codes"], [{"ocr": ocr, "ocr_report": report, "image_items": over.pop("image_items", None)}])[0]
     got = _gate(pack, over.pop("count", 1), over.pop("has_media", True), image_codes=m["image_codes"],
-                readable_count=m["readable_count"], error_image_found=m["error_image_found"], **over)
+                readable_count=m["readable_count"], error_image_found=m["error_image_found"],
+                bad_count=m["bad_count"], bad_names=m["bad_names"], **over)
     return got["gate"], got["go"]
 
 
 def _review(pack: dict, texts: list | None, report=None, **over) -> tuple:
     """#3340 round 2: (gate, clip_review) for the pictures the run read plus the files it could not read."""
     ocr = None if texts is None else [None if t is None else {"document": {"text": t}} for t in texts]
-    m = P.derive(P.steps(pack)["s00m_image_codes"], [{"ocr": ocr, "ocr_report": report}])[0]
+    m = P.derive(P.steps(pack)["s00m_image_codes"], [{"ocr": ocr, "ocr_report": report, "image_items": over.pop("image_items", None)}])[0]
     over.setdefault("image_count", len(texts or []))
     got = _gate(pack, over.pop("count", 1), over.pop("has_media", True), image_codes=m["image_codes"],
-                readable_count=m["readable_count"], error_image_found=m["error_image_found"], **over)
+                readable_count=m["readable_count"], error_image_found=m["error_image_found"],
+                bad_count=m["bad_count"], bad_names=m["bad_names"], **over)
     return got["gate"], got["clip_review"]
 
 
@@ -331,7 +334,7 @@ def _review(pack: dict, texts: list | None, report=None, **over) -> tuple:
     ([RSA_TEXT, RSA_TEXT.replace("Hoàn tất", "Đã hủy")], None, "A9"),
     ([""], [OCR_NO_TEXT], "A9"),                                    # downloaded, OCR read nothing
     ([None, None], [OCR_NO_TEXT, OCR_NO_TEXT], "A9"),
-    ([None], [OCR_BAD], "A9"),                                      # a corrupt picture
+    ([None], [OCR_BAD], ""),                                        # a file the OCR cannot open: not an A9 (review card, below)
     ([RSA_TEXT, None], [None, OCR_NO_TEXT], "A9"),
     ([], None, ""),                                                 # nothing downloaded / no picture
     ([None, None], None, ""),                                       # jira-files failed for every picture
@@ -403,11 +406,11 @@ A9_MUTANTS = {
                               "s00m_image_codes"),
     "needs both words": (lambda s: _sub(s, "error_image_found", "(regex_match(t, 'that\\\\s+bai') or regex_match(t, 'bolt?tech'))",
                                         "regex_match(t, 'that\\\\s+bai') and regex_match(t, 'bolt?tech')"), "s00m_image_codes"),
-    "infra failure counts": (lambda s: _sub(s, "readable_count", "(image_no_text|image_bad)", ".*"), "s00m_image_codes"),
+    "infra failure counts": (lambda s: _sub(s, "readable_count", "'image_no_text')", "'.*')"), "s00m_image_codes"),
     "no-text pictures do not count": (lambda s: _sub(s, "readable_count", "len([r for r in", "0 * len([r for r in"),
                                       "s00m_image_codes"),
 }
-A9_CASES = [([MRSA_TEXT, RSA_TEXT], None), ([RSA_TEXT], None), ([""], [OCR_NO_TEXT]), ([None], [OCR_BAD]),
+A9_CASES = [([MRSA_TEXT, RSA_TEXT], None), ([RSA_TEXT], None), ([""], [OCR_NO_TEXT]), ([None], [OCR_NO_TEXT]), ([None], [OCR_BAD]),
             ([], None), ([None], None), ([None], [{"status": "skipped"}]), ([None], [OCR_SERVICE_FAILED]),
             ([None], [{"status": "failed", "error": "read_ref: storage unreachable"}]),
             ([RSA_TEXT.replace("Bolttech", "")], None), (["Hủy hợp đồng thất bại"], None), (["Hủy hợp đồng Boltech"], None)]
@@ -466,6 +469,10 @@ def test_the_files_the_bot_cannot_read_are_counted_with_their_names(pack):
     ([RSA_TEXT], None, 1, {"has_monitor": 0, "monitor": ""}, ("A2", 0), "no monitor"),
     ([RSA_TEXT], None, 1, {"count": 2}, ("A5", 0), "two codes"),
     ([""], [OCR_NO_TEXT], 1, {}, ("", 1), "a blank picture + clip ⇒ card"),
+    ([None], [OCR_BAD], 0, {}, ("", 1), "a picture the OCR cannot open (HEIC named .jpg) alone ⇒ card, not A9, not a silent pass"),
+    ([RSA_TEXT, None], [None, OCR_BAD], 0, {}, ("", 1), "web RSA read + one unopenable picture ⇒ card, not A9"),
+    ([MRSA_TEXT, None], [None, OCR_BAD], 0, {}, ("", 0), "mRSA error picture read + one unopenable ⇒ no card, no A9"),
+    ([RSA_TEXT, None], [None, OCR_SERVICE_FAILED], 0, {}, ("A9", 0), "an OCR system failure is not an unopenable file ⇒ A9 as before"),
 ], ids=lambda v: v if isinstance(v, str) else "")
 def test_a_file_the_bot_cannot_read_opens_a_review_card_instead_of_a9(pack, texts, report, unread, over, want, label):
     assert _review(pack, texts, report, unread_count=unread, unread_names=["clip.mp4"] * unread, **over) == want, label
@@ -473,15 +480,18 @@ def test_a_file_the_bot_cannot_read_opens_a_review_card_instead_of_a9(pack, text
 
 def test_the_review_card_uses_the_same_gate_inputs_the_scope_step_binds(pack):
     row = P.steps(pack)["s00e_scope"]["inputs"]["rows"][0]
+    for key in ("bad_count", "bad_names"):
+        assert row[key] == f"${{s00m_image_codes.rows_derived.0.{key}?}}", key
     for key in ("unread_count", "unread_names", "image_count"):
         assert row[key] == f"${{s00b_media_check.rows_derived.0.{key}}}", key
     cs = P.steps(pack)
-    assert cs["ib_clip_card"]["inputs"]["rows"][0]["clip_review"] == "${s00e_scope.rows_derived.0.clip_review?}"
+    assert cs["ib_clip_card"]["inputs"]["rows"][0]["clip_pending"] == "${s00e_scope.rows_derived.0.clip_pending?}"
+    assert cs["ib_clip_card"]["inputs"]["rows"][0]["count"] == "${s00e_scope.rows_derived.0.unread_all?}"
     assert "ib_clip_approval" in cs["s01a_get_order_trace_by_order_code"]["depends_on"]
 
 
-def _card(pack: dict, names, clip_review=1, reporter_name="nv.mau", reporter="Nguyễn Văn Mẫu") -> dict:
-    row = {"clip_review": clip_review, "count": len(names), "names": names, "issue_key": "FADS-9", "order_code": A,
+def _card(pack: dict, names, clip_pending=1, reporter_name="nv.mau", reporter="Nguyễn Văn Mẫu") -> dict:
+    row = {"clip_pending": clip_pending, "count": len(names), "names": names, "issue_key": "FADS-9", "order_code": A, "project_key": "FADS",
            "reporter": reporter, "reporter_name": reporter_name,
            "guide": copy.deepcopy(P.table(pack, GUIDE))}
     return P.derive(P.steps(pack)["ib_clip_card"], [row])[0]
@@ -493,7 +503,7 @@ def test_the_approval_card_names_the_ticket_the_files_and_why_the_bot_could_not_
     assert "loi-tra-hang.mp4, man-hinh.mov" in c["card_text"] and "bot không đọc được 2 tệp" in c["card_text"]
     assert "Duyệt =" in c["card_text"] and "Từ chối =" in c["card_text"] and "mRSA báo lỗi hủy hợp đồng" in c["card_text"]
     assert "{" not in c["card_text"] + c["card_title"]
-    assert _card(pack, ["x.mp4"], clip_review=0)["card_text"] == ""
+    assert _card(pack, ["x.mp4"], clip_pending=0)["card_text"] == ""
     long = _card(pack, [f"v{i}.mp4" for i in range(15)])
     assert long["card_text"].count(".mp4") == 10 and "…" in long["card_text"]
     hostile = _card(pack, ["a|b[c]{d}!.mp4\n"])
@@ -525,7 +535,7 @@ def test_the_reject_step_hands_the_a9_question_to_w1_02_like_the_a9_path_and_onl
     st = P.steps(pack)
     ap, rej, a9 = st["ib_clip_approval"], st["ib_clip_reject_handoff"], st["s06f_reply_handoff"]
     assert ap["type"] == "approval" and ap["approver_role"] == "ams.approver"
-    assert ap["on_reject_steps"] == ["ib_clip_reject_handoff"] and ap["guard"] == "ib_clip_card.rows_derived.0.review == 1"
+    assert ap["on_reject_steps"] == ["ib_clip_reject_handoff"] and ap["guard"] == "s00e_scope.rows_derived.0.clip_review == 1 and ib_clip_card.rows_derived.0.review == 1"
     assert rej["guard"] == "ib_clip_approval.status == 'rejected'" and "ib_clip_approval" in rej["depends_on"]
     for k in ("allowed_targets", "business_keys", "item_key", "item_version", "single_card", "target_workflow"):
         assert rej["params"][k] == a9["params"][k], k
@@ -540,12 +550,14 @@ def test_the_reject_step_hands_the_a9_question_to_w1_02_like_the_a9_path_and_onl
 
 
 CLIP_MUTANTS = {
-    "A9 ignores unread files": (lambda s: _sub(s, "error_image_missing", " and (col['unread_count'] or 0) == 0", ""), "s00e_scope"),
-    "never a card": (lambda s: _sub(s, "clip_review", "1 if", "0 if"), "s00e_scope"),
-    "card although the error picture shows": (lambda s: _sub(s, "clip_review", " and (col['error_image_found'] or 0) == 0", ""),
+    "A9 ignores unread files": (lambda s: _sub(s, "error_image_missing", " and col['unread_all'] == 0", ""), "s00e_scope"),
+    "never a card": (lambda s: _sub(s, "clip_pending", "1 if", "0 if"), "s00e_scope"),
+    "card although the error picture shows": (lambda s: _sub(s, "clip_pending", " and (col['error_image_found'] or 0) == 0", ""),
                                               "s00e_scope"),
-    "card when every download failed": (lambda s: _sub(s, "clip_review", "((col['readable_count'] or 0) > 0 or (col['image_count'] or 0) == 0)", "True"),
+    "card when every download failed": (lambda s: _sub(s, "clip_pending", "((col['readable_count'] or 0) > 0 or (col['bad_count'] or 0) > 0 or (col['image_count'] or 0) == 0)", "True"),
                                         "s00e_scope"),
+    "an unopenable picture is not an unread file": (lambda s: _sub(s, "unread_all", " + (col['bad_count'] or 0)", ""), "s00e_scope"),
+    "an unopenable picture is not counted": (lambda s: _sub(s, "bad_count", "'image.bad'", "'never'"), "s00m_image_codes"),
     "videos are read": (lambda s: _sub(s, "unread_count", "(jpe?g|png)", "(jpe?g|png|mp4|mov)"), "s00b_media_check"),
     "no 11th picture": (lambda s: _sub(s, "unread_count", "[:col['max_images']]", ""), "s00b_media_check"),
     "big pictures are read": (lambda s: _sub(s, "unread_count", "<= col['max_image_bytes']", "<= 10**12"), "s00b_media_check"),
@@ -558,14 +570,55 @@ def test_each_review_card_mutation_is_caught(pack, label):
     broken = copy.deepcopy(pack)
     fix(P.steps(broken)[sid])
     cases = [([RSA_TEXT], 1, {}), ([MRSA_TEXT], 1, {}), ([], 1, {"image_count": 0}), ([None, None], 1, {"image_count": 2}),
-             ([RSA_TEXT], 0, {})]
+             ([RSA_TEXT], 0, {}), ([RSA_TEXT, None], 0, {"report": [None, OCR_BAD]}), ([None], 0, {"report": [OCR_BAD]})]
 
     def run(p, c):
         t, u, o = c
+        o = dict(o)
+        rep = o.pop("report", None)
         if sid == "s00b_media_check":
             one = {"id": "1", "filename": "a.png", "size": 1}
             sets = ([one, {"id": "2", "filename": "c.mp4", "size": 1}], [one, {"id": "3", "filename": "big.png", "size": 3_000_001}],
                     [{"id": str(i), "filename": f"{i}.png", "size": 1} for i in range(12)])
             return [_unread(p, s) for s in sets]
-        return _review(p, t, None, unread_count=u, unread_names=["c.mp4"] * u, **o)
+        return _review(p, t, rep, unread_count=u, unread_names=["c.mp4"] * u, **o)
     assert [run(broken, c) for c in cases] != [run(pack, c) for c in cases], label
+
+
+def test_a_picture_the_ocr_cannot_open_is_counted_and_named_for_the_review_card(pack):
+    """#3340 round 3: «image_bad» (a HEIC renamed .jpg) is a file the bot could not read, never a system failure."""
+    items = [{"id": "1", "filename": "ok.png"}, {"id": "2", "filename": "iphone.jpg"}, {"id": "3", "filename": "x|y[z].jpg"}]
+    rep = [None, {"index": 1, "status": "failed", "error": "read_ref (document): [image_bad] nội dung tệp không phải image/jpeg"},
+           {"index": 2, "status": "failed", "error": "image_bad"}]
+    got = P.derive(P.steps(pack)["s00m_image_codes"], [{"ocr": [{"document": {"text": RSA_TEXT}}, None, None], "ocr_report": rep,
+                                                        "image_items": items}])[0]
+    assert (got["bad_count"], got["bad_names"], got["readable_count"]) == (2, ["iphone.jpg", "x|y[z].jpg"], 1)
+    assert _review(pack, [RSA_TEXT, None, None], rep, image_items=items, image_count=3) == ("", 1)
+    # a report row with no matching name still counts (the card then lists no name, never a silent pass)
+    lone = P.derive(P.steps(pack)["s00m_image_codes"], [{"ocr": [None], "ocr_report": [{"index": 7, "status": "failed", "error": "image_bad"}],
+                                                         "image_items": None}])[0]
+    assert (lone["bad_count"], lone["bad_names"]) == (1, [])
+    scope = _gate(pack, 1, True, readable_count=1, error_image_found=0, bad_count=2, bad_names=["iphone.jpg"], unread_count=1,
+                  unread_names=["a.mp4"])
+    assert scope["unread_all"] == 3 and scope["unread_all_names"] == ["a.mp4", "iphone.jpg"]
+
+
+def test_the_reject_hand_off_takes_the_epic_from_the_guidance_row_like_the_a9_path(pack):
+    """#3340 round 3 (review P3 #5): the block is shared, so the Epic is never a literal; a row of another project's Epic is dropped."""
+    assert _card(pack, ["x.mp4"])["epic"] == "FADS-27169"
+    row = {"clip_pending": 1, "count": 1, "names": ["x.mp4"], "issue_key": "ABC-9", "order_code": A, "project_key": "ABC",
+           "reporter": "r", "reporter_name": "r", "guide": copy.deepcopy(P.table(pack, GUIDE))}
+    assert P.derive(P.steps(pack)["ib_clip_card"], [row])[0]["epic"] == ""
+    st = P.steps(pack)
+    assert st["ib_clip_reject_handoff"]["params"]["handoff_inputs"]["epic"] == "${ib_clip_card.rows_derived.0.epic}"
+    assert st["ib_clip_card"]["inputs"]["rows"][0]["project_key"] == "${project_key}"
+
+
+def test_the_review_card_text_closure_holds_no_tool_or_field_name_so_pack_lint_w4_stays_green(pack):
+    """#3340 round 3 (review P1): the card reads `clip_pending` (no gate, so no `from_w1` literal) and no error code literal."""
+    import sys
+    from pathlib import Path
+    sys.path[:0] = [str(Path(__file__).resolve().parents[2] / "scripts")]
+    from _pack_lint_user_text import user_text_hits
+    wf = next(w for w in pack["workflows"] if w["id"] == P.WF)
+    assert [h for h in user_text_hits(wf) if h[0] == "ib_clip_approval"] == []
