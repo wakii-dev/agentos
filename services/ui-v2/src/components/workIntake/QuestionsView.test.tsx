@@ -9,7 +9,7 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import type { WorkIntakeDraft } from "@/components/workIntake/useWorkIntakeDraft";
 import { initialWorkIntakeState } from "@/components/workIntake/workIntakeReducer";
-import type { AskBackQuestion } from "@/lib/workIntakeTypes";
+import type { AskBackQuestion, DuplicateCheck } from "@/lib/workIntakeTypes";
 
 vi.mock("@/components/workIntake/QuestionsRail", () => ({ QuestionsRail: () => null }));
 
@@ -50,5 +50,35 @@ describe("QuestionsView — nhãn lựa chọn của server trong hai ghi chú (
     expect(pickerNote).toContain(`"${DONE}"`);
     expect(pickerNote).not.toContain("Đủ file rồi");
     expect(screen.getByRole("group", { name: /Thiếu file ở bước nào\?/ })).toBeTruthy();
+  });
+});
+
+function check(over: Partial<DuplicateCheck>): DuplicateCheck {
+  return {
+    check_id: "wdc_1", checked_at: "2026-12-17T00:00:00Z", input_hash: "h", level: "possible", status: "ok", note: null,
+    candidates: [{
+      kind: "workflow", ref: "workflow:t2/wf_1", name: "Đối soát quỹ", tenant_id: "t2", tenant_name: "FPTShop", status: "published",
+      owner: null, similarity: 0.8, lexical: null, systems_overlap: null, output_match: null, same_submitter: null,
+    } as DuplicateCheck["candidates"][number]],
+    ...over,
+  };
+}
+function renderWith(dup: DuplicateCheck | null) {
+  const d = draft();
+  const { container } = render(<MemoryRouter><QuestionsView draft={{ ...d, state: { ...d.state, duplicateCheck: dup, duplicateAck: null } }} /></MemoryRouter>);
+  return container;
+}
+describe("QuestionsView — dấu * chỉ ở thẻ cảnh báo trùng (#3332, luật BE submit)", () => {
+  it.each([
+    ["có ứng viên", check({}), true],
+    ["chưa kiểm được", check({ status: "unavailable", level: "none", candidates: [] }), true],
+    ["không thấy", check({ level: "none", candidates: [] }), false],
+    ["chưa kiểm trùng", null, false],
+  ])("%s", (_name, dup, starred) => {
+    const c = renderWith(dup);
+    const stars = c.querySelectorAll(".wi-req");
+    expect(stars).toHaveLength(starred ? 1 : 0);
+    if (starred) expect(stars[0]!.closest("[data-testid=wi-dup-card]")).not.toBeNull();
+    expect(c.querySelector(".wi-mark-legend") !== null).toBe(starred);
   });
 });
