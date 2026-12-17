@@ -73,7 +73,7 @@ def _run_golden(tmp_path, mutate=None):
 
 def test_version_and_status():
     wf = _wf(load_pack(PACK_ID))
-    assert wf["version"] == "1.8.5"  # #3251 lỗi đọc hiển thị không đổi kết luận; 1.8.0 #3243 cờ BẬT; 1.7.4 #3204 hotfix publish; #3204 đọc ảnh + lời báo ⇒ web_display_mismatch; 1.6.2 #3188 chưa thu tiền ≠ lỗi thanh toán; 1.6.1 #3183 link đơn + đối chiếu số tiền; 1.5.3 #3043 greeting; #3037; #3024 Epic; #2999 PL ICT2.1; T-9 (#2321): published; 1.2.1 AD-25; 1.2.0 draft 4 Monitor identity + one hand-off per conclusion
+    assert wf["version"] == "1.9.0"  # #3350 link/SKU từ bình luận người (1.9.0); 1.8.5 #3251 lỗi đọc hiển thị không đổi kết luận; 1.8.0 #3243 cờ BẬT; 1.7.4 #3204 hotfix publish; #3204 đọc ảnh + lời báo ⇒ web_display_mismatch; 1.6.2 #3188 chưa thu tiền ≠ lỗi thanh toán; 1.6.1 #3183 link đơn + đối chiếu số tiền; 1.5.3 #3043 greeting; #3037; #3024 Epic; #2999 PL ICT2.1; T-9 (#2321): published; 1.2.1 AD-25; 1.2.0 draft 4 Monitor identity + one hand-off per conclusion
     assert wf["status"] == "published"  # AD-5 (draft 6): published after the live read of getProductPromotions
 
 
@@ -83,7 +83,7 @@ def test_the_golden_covers_every_ticket_conclusion_with_one_hand_off_and_zero_wr
     config = _lines(f"{WF}.jsonl")[0]["golden_config"]
     assert config["workflow_id"] == f"{WF}.{TENANT}" and config["synthetic"] is True
     cases = _cases()
-    assert len(cases) == 44  # 33 + the 11 inc021_display_* cases of #3204 (shipped = switch ON since #3243)
+    assert len(cases) == 45  # +1 inc021_link_in_comment_of_anyone (#3350); 33 + the 11 inc021_display_* cases of #3204 (shipped = switch ON since #3243)
     seen = {c["expect"]["decisions"][CID] for c in cases.values()}
     assert seen == W102 | W104 | NO_HANDOFF  # ON: the new conclusion is in the shipped golden
     on = _on_cases()

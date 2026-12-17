@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3350 (2026-12-17, chủ chốt 17/12: nhận thông tin bổ sung từ bình luận của mọi người trừ bot, chuẩn #3087, khuôn #3334 / #3336; thiết kế docs/ams-review/comment-source-audit-1712.md mục 2.2 và 3; specs ams-inc-18-1-aegis, ams-inc-02-1-aegis, ams-inc-02-2-aegis): wf_ams_inc_18_1 1.5.0 → 1.6.0, wf_ams_inc_02_1 1.8.5 → 1.9.0, wf_ams_inc_02_2 1.7.9 → 1.8.0 — ba bước cổng đầu vào (s00b_ticket_facts, s00c_inputs_extract, s00c_inputs) chỉ quét tiêu đề + mô tả nên mã đơn / link / SKU bổ sung ở bình luận không bao giờ đọc được (requester trả lời câu hỏi lại bằng bình luận ⇒ vòng hỏi lại lặp). Sửa: gắn khối ams_agent_comments (include_blocks, before bước cổng; ib_agent_comments + ib_comment_history đọc sổ tool_invocations) và bước cổng nhận thêm comments + excluded_indexes; thân bình luận của người được cắt từng bình luận ở max_text_chars, giữ các bình luận MỚI NHẤT trong tổng max_text_chars (cắt ở ranh giới bình luận; comment_too_long = 1 khi bỏ bớt bình luận cũ), quét riêng với mô tả (mô tả quá dài không làm mất bình luận và ngược lại). Bình luận bot loại theo SỔ (excluded_indexes), KHÔNG theo tên tác giả vì bot đăng dưới tên Monitor. Giữ nguyên mọi regex; ô nhập / W1-01 thắng, rồi tiêu đề + mô tả, rồi bình luận (nguồn bình luận chỉ dùng khi tiêu đề + mô tả không cho tham chiếu nào). INC-18.1: mã đơn trong mô tả + bình luận gộp, hai mã khác nhau ⇒ hỏi lại như cũ (count ≠ 1); mã shop vẫn chỉ từ tiêu đề + mô tả. INC-02.1 / INC-02.2: CHỈ mở nguồn link / SKU / mã sản phẩm (02.2 cả UPC) của cổng đầu vào; lời báo KHÔNG đổi — s00g_claim_text / s00h / s00i, has_bug, kênh web / app, mã CTKM và mã đơn / giao dịch của 02.1 vẫn chỉ đọc tiêu đề + mô tả. INC-02.1 link_kind: bình luận chỉ có thể cho thêm link SẢN PHẨM (ref_text / product_urls / link_kind = product khi tiêu đề + mô tả không có tham chiếu); link đơn hay link giỏ hàng trong bình luận KHÔNG được đưa vào order_urls / urls nên không đổi link_kind sang order / non_product; link đơn ở mô tả giữ nguyên (order_urls); ô nhập là link / mã đơn thì bình luận không được lấy. Không đổi W1, khối ams_agent_comments, bảng, workflow khác (kể cả wf_ams_inc_09_1). Bảng không đổi nên pack_version giữ 0.2.1.",
     "#3285 vòng 6 (2026-12-17; E2E CI run_638a151994434fcd FADS-54186; spec ams-inc-02-2-aegis): wf_ams_inc_02_2 1.7.8 → 1.7.9 — ô RAM trống vẫn ra «Chưa xác nhận bằng ảnh» vì OCR nền tảng ghi dấu «[không đọc được]» vào đúng ô trống (ocr_page.py), nên s01i2.pairs5.blank_sure coi «có chữ» và hạ ca xuống empty_weak. Sửa chung cho mọi ô trống: dấu đó chỉ được coi là «ô trống» khi nó là TOÀN BỘ nội dung giữa nhãn và nhãn kế (cut sau fold_text, bỏ khoảng trắng/dấu câu bao quanh); dấu lẫn chữ/số khác, hai dấu liền, hay dấu cộng một ký tự chữ vẫn blank_sure False. Mọi điều kiện còn lại giữ nguyên (in_ocr, bounded, ≤2000, vision empty=yes, ≥2 cặp khác vseen, ocr_long, sys_seen vòng 5). Cùng vòng (luật test_no_inc022_derivation_scans…, đỏ từ vòng 5): next_labs tính một lần trong pairs5 (quét pairs4 đã được liệt kê là có giới hạn) thay vì quét lại pairs5 trong web_items; sys_seen duyệt sys_win một lần (hai any() hợp thành một vòng); hành vi không đổi.",
     "#3285 vòng 5 (2026-12-17; E2E CI run_b83fd285012c4baa / run_a3d3b2f41c3d4d28; spec ams-inc-02-2-aegis): wf_ams_inc_02_2 1.7.7 → 1.7.8 — ô trống «Dung lượng RAM» vẫn ra «Chưa xác nhận bằng ảnh» vì s02g2.sys_seen (nhánh ảnh) coi số trần «2» của hàng kế bên «Số khe cắm rời 2» là «giá trị hệ thống xuất hiện» (giá trị «16 GB (2 thanh 8 GB)» có số trần 16, 2, 8). Sửa ở tầng chung: (1) s01i2.web_items mang next_labs (nhãn đã chuẩn hoá của các hàng khác cùng ảnh); (2) s02g0 ca lời báo có next_labs rỗng; (3) s02g2.sys_win cắt cửa sổ 60 ký tự tại nhãn kế tiếp (sys_lab tách khỏi sys_pat); (4) s02g2.sys_seen nhánh ảnh chỉ so giá trị cả chuỗi hoặc cặp số+đơn vị (sys_pair_pats), bỏ số trần. Giữ rào OCR dài (ocr_long, mẫu ≤190) và ranh giới từ hai phía của vòng 3/4. Không đổi 02.1 / 02.3, thư viện chung, W1.",
     "#3285 vòng 4 (2026-12-17; spec ams-inc-02-1-aegis + ams-inc-02-2-aegis): wf_ams_inc_02_1 1.8.5, wf_ams_inc_02_2 1.7.7 — (1) 02.2 s02g2.sys_pat: mẫu nhãn có ranh giới từ hai phía ((?<![a-z0-9]) … (?![a-z0-9])) nên nhãn một từ như «RAM» không mở cửa sổ giả trong «LG Gram» / «program»; (2) 02.1 số OCR dự phòng loại cả «phí nhận hàng» (thêm (?<!phi )); (3) ghi nhận: khi OCR dài (ocr_long) 02.2 bỏ kiểm chéo ảnh, ô trống do vision báo được tin.",
@@ -51,6 +52,7 @@
   ],
   "pack": {
     "_comment": [
+      "#3350 (2026-12-17, chủ chốt 17/12: nhận thông tin bổ sung từ bình luận của mọi người trừ bot, chuẩn #3087, khuôn #3334 / #3336; thiết kế docs/ams-review/comment-source-audit-1712.md mục 2.2 và 3; specs ams-inc-18-1-aegis, ams-inc-02-1-aegis, ams-inc-02-2-aegis): wf_ams_inc_18_1 1.5.0 → 1.6.0, wf_ams_inc_02_1 1.8.5 → 1.9.0, wf_ams_inc_02_2 1.7.9 → 1.8.0 — ba bước cổng đầu vào (s00b_ticket_facts, s00c_inputs_extract, s00c_inputs) chỉ quét tiêu đề + mô tả nên mã đơn / link / SKU bổ sung ở bình luận không bao giờ đọc được (requester trả lời câu hỏi lại bằng bình luận ⇒ vòng hỏi lại lặp). Sửa: gắn khối ams_agent_comments (include_blocks, before bước cổng; ib_agent_comments + ib_comment_history đọc sổ tool_invocations) và bước cổng nhận thêm comments + excluded_indexes; thân bình luận của người được cắt từng bình luận ở max_text_chars, giữ các bình luận MỚI NHẤT trong tổng max_text_chars (cắt ở ranh giới bình luận; comment_too_long = 1 khi bỏ bớt bình luận cũ), quét riêng với mô tả (mô tả quá dài không làm mất bình luận và ngược lại). Bình luận bot loại theo SỔ (excluded_indexes), KHÔNG theo tên tác giả vì bot đăng dưới tên Monitor. Giữ nguyên mọi regex; ô nhập / W1-01 thắng, rồi tiêu đề + mô tả, rồi bình luận (nguồn bình luận chỉ dùng khi tiêu đề + mô tả không cho tham chiếu nào). INC-18.1: mã đơn trong mô tả + bình luận gộp, hai mã khác nhau ⇒ hỏi lại như cũ (count ≠ 1); mã shop vẫn chỉ từ tiêu đề + mô tả. INC-02.1 / INC-02.2: CHỈ mở nguồn link / SKU / mã sản phẩm (02.2 cả UPC) của cổng đầu vào; lời báo KHÔNG đổi — s00g_claim_text / s00h / s00i, has_bug, kênh web / app, mã CTKM và mã đơn / giao dịch của 02.1 vẫn chỉ đọc tiêu đề + mô tả. INC-02.1 link_kind: bình luận chỉ có thể cho thêm link SẢN PHẨM (ref_text / product_urls / link_kind = product khi tiêu đề + mô tả không có tham chiếu); link đơn hay link giỏ hàng trong bình luận KHÔNG được đưa vào order_urls / urls nên không đổi link_kind sang order / non_product; link đơn ở mô tả giữ nguyên (order_urls); ô nhập là link / mã đơn thì bình luận không được lấy. Không đổi W1, khối ams_agent_comments, bảng, workflow khác (kể cả wf_ams_inc_09_1). Bảng không đổi nên pack_version giữ 0.2.1.",
       "#3334 (2026-12-17, ca FADS-54183, chủ chốt 17/12: nhận thông tin bổ sung từ bình luận của mọi người trừ bot, chuẩn #3087; spec ams-inc-09-1-aegis): wf_ams_inc_09_1 1.19.0 → 1.20.0 — s00c_order_code chỉ nhận mã đơn trong bình luận của người báo (reporter) nên bình luận mã 24 chữ số của người khác bị bỏ: run_8354b61757c94879 có typed rỗng (W1-01 không truyền order_code), comment_groups rỗng ⇒ ready 0, ticket kẹt vòng hỏi lại. Sửa: gắn khối ams_agent_comments (include_blocks, before s00c_order_code; ib_agent_comments + ib_comment_history đọc sổ tool_invocations, khuôn INC-06.1 #3163 / INC-07.1 #3164 / INC-19.1 #3165); comment_groups bỏ điều kiện reporter, chỉ loại bình luận bot theo excluded_indexes (không theo tên tác giả vì bot đăng dưới tên Monitor); s00c nhận excluded_indexes thay reporter/reporter_name (không bước nào khác dùng). Giữ nguyên regex \\\\b[0-9]{20,25}\\\\b, thứ tự: ô nhập thắng, rồi mô tả đúng 1 mã, rồi bình luận mới nhất có mã; mô tả nhiều mã hoặc không có mã mà bình luận nhiều mã vẫn hỏi lại. Không đổi W1, khối ams_agent_comments, bảng dùng chung hay workflow khác.",
       "#3340 (2026-12-17, AMS báo FADS-54218; spec ams-inc-09-1-aegis): wf_ams_inc_09_1 1.20.0 → 1.24.0 (1.21.0, 1.22.0, 1.23.0 = bản đầu của #3340, chưa lên CI) (#3334 đã lên 1.20.0), ams_w4_inc_09_1_guidance 1.6.0 → 1.7.0 — cổng A9 ticket_missing_error_image: ticket có ảnh tải được nhưng không ảnh nào có chữ «hủy hợp đồng» + («thất bại» hoặc «boltech/bolttech») (s00m_image_codes tính readable_count — ảnh OCR trả về, kể cả không có chữ — và error_image_found từ chữ OCR s00k, bỏ dấu + thường hoá) ⇒ hỏi requester bổ sung ảnh mRSA (hàng A9 của bảng guidance, câu theo «Kịch bản comment»). Không ảnh nào tải/đọc được (lỗi tải, ảnh quá lớn, dịch vụ OCR lỗi) ⇒ cho qua. A8 trước A9; không đổi A2–A8. Không đổi W1, bảng dùng chung, workflow khác. Vòng 2 (chủ chốt 17/12): (a) từ khoá dùng \\s+ (nhiều dấu cách, tab, NBSP); (b) ticket có tệp bot không đọc được (video mp4/mov, ảnh HEIC/WEBP, ảnh quá lớn, ảnh thứ 11 trở đi) mà các ảnh đã đọc không có ảnh lỗi ⇒ KHÔNG A9 mà mở phiếu duyệt cho ams.approver (khối ams_clip_review: ib_clip_card, ib_clip_approval, ib_clip_reject_handoff): duyệt ⇒ chạy tiếp như đã có ảnh lỗi, từ chối ⇒ hỏi requester bằng đúng câu hàng A9 qua WF-W1-02 (on_reject_steps); lỗi tải/OCR một phần vẫn A9, không tải được ảnh nào vẫn cho qua. Vòng 3 (chủ chốt 18/12, «tệp bot không đọc được ⇒ phiếu duyệt»): ảnh tải được nhưng không phải ảnh đọc được (image_bad, vd HEIC đặt tên .jpg) KHÔNG tính là ảnh đã đọc mà tính là tệp chưa đọc (s00m bad_count/bad_names ⇒ s00e unread_all) ⇒ phiếu duyệt, không A9; lỗi OCR hệ thống một phần vẫn A9. Thẻ phiếu đọc clip_pending (không phụ thuộc cổng) để pack_lint user_text W4 xanh; epic của bước từ chối lấy từ hàng guidance như s06f. Vòng 4: ảnh bị aegis/jira-files từ chối vì chính tệp (422 image_unreadable / image_not_shrinkable / image_too_many_pixels ⇒ s00j failed invalid_arguments hoặc degraded schema, mẫu refused_idx của INC-02.1) cũng là tệp chưa đọc ⇒ phiếu duyệt (s00m đọc s00j.report vào bad_count/bad_names); lỗi tải hệ thống (auth, timeout, 5xx) giữ như cũ; thẻ phiếu thêm «…» theo số tệp thật, không theo danh sách đã cắt.",
       "#3328 (2026-12-17, phản hồi AMS 17/12 điểm 3 và 5, FADS-54181 / FADS-54187; spec ams-inc-09-1-aegis): wf_ams_inc_09_1 1.18.0 → 1.19.0, ams_w4_inc_09_1_guidance 1.5.1 → 1.6.0 — (1) comment Bước 5 theo khuôn AMS: s06e_ticket_text dựng team_comment (mỗi nhãn một dòng: Đơn hàng, Trạng thái đơn, Gói bảo hành, Trạng thái đơn trả, Kết luận; dòng trống; «Nhờ anh/chị {assignee} và team kiểm tra và xử lý giúp em ạ»; ảnh bằng chứng ở cuối), s06g_handoff truyền team_comment (W1-02 thay {assignee} bằng [~người được giao]); ticket_note giữ nguyên cho phiếu duyệt; s06b_pick thêm cards. (2) đọc ảnh requester đính kèm: s00j_get_attachment → s00k_image_ocr → s00m_image_codes (mã 20–25 chữ số) trước s00e_scope; cổng A8 ticket_image_order_mismatch khi đọc được ≥ 1 mã trong ảnh mà không mã nào bằng mã đơn của lượt ⇒ nhắc requester (hàng A8 của bảng guidance, câu theo «Kịch bản comment»); ảnh không đọc được / 0 mã / lỗi tải ⇒ cho qua. Không đổi W1, bảng dùng chung, workflow khác.",
@@ -1661,7 +1663,9 @@
                 "promo": "${promotion_code?}",
                 "ref": "${product_ref || sku || ''}",
                 "summary": "${s00a_jira_get_issue.summary?}",
-                "ticket_read": "${s00b_media_check.rows_derived.0.ticket_read}"
+                "ticket_read": "${s00b_media_check.rows_derived.0.ticket_read}",
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "excluded_indexes": "${ib_comment_history.rows_derived.0._excluded_indexes?}"
               }
             ]
           },
@@ -1689,6 +1693,22 @@
                 "expr": "'' if col['text_too_long'] else cell_text(col['summary']) + '\\n' + cell_text(col['description'])"
               },
               {
+                "as": "comment_bodies",
+                "expr": "[b for b in [cell_text(map_value('body', c, ''))[:col['max_text_chars']] for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')] if b != ''] if col['ticket_read'] else []"
+              },
+              {
+                "as": "comment_kept",
+                "expr": "[b for k, b in enumerate(col['comment_bodies']) if len(join_text(col['comment_bodies'][k:], '\\n')) <= col['max_text_chars']]"
+              },
+              {
+                "as": "comment_too_long",
+                "expr": "1 if len(col['comment_kept']) < len(col['comment_bodies']) else 0"
+              },
+              {
+                "as": "comment_text",
+                "expr": "join_text(col['comment_kept'], '\\n')"
+              },
+              {
                 "as": "ref_raw",
                 "expr": "cell_text(col['ref'])"
               },
@@ -1709,16 +1729,40 @@
                 "expr": "[u for u in col['urls'] if regex_match(u, col['order_path_re'])]"
               },
               {
-                "as": "product_urls",
+                "as": "main_product_urls",
                 "expr": "[u for u in col['urls'] if not regex_match(u, col['order_path_re']) and not regex_match(regex_extract(u, '(?i)^https?://[^/]+/([^?#\\\\s]*)', 1), col['non_product_re'])]"
+              },
+              {
+                "as": "comment_urls",
+                "expr": "[] if col['ref_raw'] != '' else regex_findall(col['comment_text'], '(?i)https?://(?:[a-z0-9-]+\\\\.)*fptshop\\\\.com\\\\.vn/[^\\\\s|\\\\[\\\\]]*[^\\\\s|\\\\[\\\\].,;:)”’»!?]')"
+              },
+              {
+                "as": "comment_product_urls",
+                "expr": "[u for u in col['comment_urls'] if not regex_match(u, col['order_path_re']) and not regex_match(regex_extract(u, '(?i)^https?://[^/]+/([^?#\\\\s]*)', 1), col['non_product_re'])]"
+              },
+              {
+                "as": "main_ref_text",
+                "expr": "col['main_product_urls'][0] if col['main_product_urls'] else ('' if (col['ref_is_fpt_url'] or col['ref_order_code'] != '') else (col['ref_raw'] or (regex_extract(col['src_text'], '(?i)\\\\bSKU\\\\b[\\\\s:#.-]*([0-9]{6,12})\\\\b', 1) or regex_extract(col['src_text'], '\\\\b([0-9]{8})\\\\b', 1))))"
+              },
+              {
+                "as": "comment_ref_text",
+                "expr": "'' if col['ref_raw'] != '' else (col['comment_product_urls'][0] if col['comment_product_urls'] else (regex_extract(col['comment_text'], '(?i)\\\\bSKU\\\\b[\\\\s:#.-]*([0-9]{6,12})\\\\b', 1) or regex_extract(col['comment_text'], '\\\\b([0-9]{8})\\\\b', 1)))"
+              },
+              {
+                "as": "from_comment",
+                "expr": "col['main_ref_text'] == '' and col['comment_ref_text'] != ''"
+              },
+              {
+                "as": "ref_text",
+                "expr": "col['comment_ref_text'] if col['from_comment'] else col['main_ref_text']"
+              },
+              {
+                "as": "product_urls",
+                "expr": "col['comment_product_urls'] if col['from_comment'] else col['main_product_urls']"
               },
               {
                 "as": "link_kind",
                 "expr": "'product' if col['product_urls'] else ('order' if col['order_urls'] else ('non_product' if col['urls'] else ''))"
-              },
-              {
-                "as": "ref_text",
-                "expr": "col['product_urls'][0] if col['product_urls'] else ('' if (col['ref_is_fpt_url'] or col['ref_order_code'] != '') else (col['ref_raw'] or (regex_extract(col['src_text'], '(?i)\\\\bSKU\\\\b[\\\\s:#.-]*([0-9]{6,12})\\\\b', 1) or regex_extract(col['src_text'], '\\\\b([0-9]{8})\\\\b', 1))))"
               },
               {
                 "as": "link_slug",
@@ -1807,9 +1851,18 @@
               {
                 "as": "description",
                 "expr": "None"
+              },
+              {
+                "as": "comments",
+                "expr": "None"
+              },
+              {
+                "as": "excluded_indexes",
+                "expr": "None"
               }
             ]
-          }
+          },
+          "title": "Chuẩn hoá link/SKU sản phẩm (đầu vào, tiêu đề + mô tả, rồi bình luận của mọi người trừ bot), mã CTKM, mã đơn/giao dịch từ đầu vào và ticket"
         },
         "s04a_get_products_by_skus": {
           "for_each": {
@@ -3847,11 +3900,15 @@
           }
         }
       },
-      "version": "1.8.5",
+      "version": "1.9.0",
       "include_blocks": [
         {
           "block": "ams_order_oms_reconcile",
           "before": "s07c_facts"
+        },
+        {
+          "block": "ams_agent_comments",
+          "before": "s00c_inputs_extract"
         }
       ]
     },
@@ -4024,7 +4081,9 @@
                 "ref": "${product_ref || sku || ''}",
                 "summary": "${s00a_jira_get_issue.summary?}",
                 "ticket_read": "${s00b_media_check.rows_derived.0.ticket_read}",
-                "display_conclusion_on": true
+                "display_conclusion_on": true,
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "excluded_indexes": "${ib_comment_history.rows_derived.0._excluded_indexes?}"
               }
             ]
           },
@@ -4056,12 +4115,64 @@
                 "expr": "len(cell_text(col['summary'])) + 1 + len(cell_text(col['description'])) > col['max_text_chars']"
               },
               {
+                "as": "comment_bodies",
+                "expr": "[b for b in [cell_text(map_value('body', c, ''))[:col['max_text_chars']] for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')] if b != ''] if col['ticket_read'] else []"
+              },
+              {
+                "as": "comment_kept",
+                "expr": "[b for k, b in enumerate(col['comment_bodies']) if len(join_text(col['comment_bodies'][k:], '\\n')) <= col['max_text_chars']]"
+              },
+              {
+                "as": "comment_too_long",
+                "expr": "1 if len(col['comment_kept']) < len(col['comment_bodies']) else 0"
+              },
+              {
+                "as": "comment_text",
+                "expr": "join_text(col['comment_kept'], '\\n')"
+              },
+              {
                 "as": "typed",
                 "expr": "cell_text(col['ref'])"
               },
               {
-                "as": "text_link",
+                "as": "main_link",
                 "expr": "'' if col['text_too_long'] else regex_extract((cell_text(col['summary']) + '\\n' + cell_text(col['description'])), '(?i)(https?://(?:[a-z0-9-]+\\\\.)*fptshop\\\\.com\\\\.vn/[^\\\\s|\\\\[\\\\]]*[^\\\\s|\\\\[\\\\].,;:)”’»!?])', 1)"
+              },
+              {
+                "as": "main_sku_labelled",
+                "expr": "'' if col['text_too_long'] else regex_extract((cell_text(col['summary']) + '\\n' + cell_text(col['description'])), '(?i)\\\\bSKU\\\\b[\\\\s:#.-]*([0-9]{6,25})\\\\b', 1)"
+              },
+              {
+                "as": "main_ref",
+                "expr": "'' if col['text_too_long'] else (col['main_link'] or col['main_sku_labelled'] or regex_extract((cell_text(col['summary']) + '\\n' + cell_text(col['description'])), '(?<![0-9])([0-9]{8})(?![0-9])', 1))"
+              },
+              {
+                "as": "comment_link",
+                "expr": "regex_extract(col['comment_text'], '(?i)(https?://(?:[a-z0-9-]+\\\\.)*fptshop\\\\.com\\\\.vn/[^\\\\s|\\\\[\\\\]]*[^\\\\s|\\\\[\\\\].,;:)”’»!?])', 1)"
+              },
+              {
+                "as": "comment_sku_labelled",
+                "expr": "regex_extract(col['comment_text'], '(?i)\\\\bSKU\\\\b[\\\\s:#.-]*([0-9]{6,25})\\\\b', 1)"
+              },
+              {
+                "as": "comment_ref",
+                "expr": "(col['comment_link'] or col['comment_sku_labelled'] or regex_extract(col['comment_text'], '(?<![0-9])([0-9]{8})(?![0-9])', 1))"
+              },
+              {
+                "as": "main_upc_text",
+                "expr": "'' if col['text_too_long'] or col['typed'] != '' else (regex_extract((cell_text(col['summary']) + '\\n' + cell_text(col['description'])), '(?i)\\\\bUPC\\\\b[ \\\\t]*[:#]?[ \\\\t]*([0-9A-Z][0-9A-Z-]{5,24})', 1) or regex_extract((cell_text(col['summary']) + '\\n' + cell_text(col['description'])), '(?<![0-9])([0-9]{12})(?![0-9])', 1))"
+              },
+              {
+                "as": "comment_upc_text",
+                "expr": "'' if col['typed'] != '' else (regex_extract(col['comment_text'], '(?i)\\\\bUPC\\\\b[ \\\\t]*[:#]?[ \\\\t]*([0-9A-Z][0-9A-Z-]{5,24})', 1) or regex_extract(col['comment_text'], '(?<![0-9])([0-9]{12})(?![0-9])', 1))"
+              },
+              {
+                "as": "from_comment",
+                "expr": "col['main_ref'] == '' and col['main_upc_text'] == '' and col['comment_ref'] != ''"
+              },
+              {
+                "as": "text_link",
+                "expr": "col['comment_link'] if col['from_comment'] else col['main_link']"
               },
               {
                 "as": "text_link_sku",
@@ -4069,11 +4180,11 @@
               },
               {
                 "as": "text_sku_labelled",
-                "expr": "'' if col['text_too_long'] else regex_extract((cell_text(col['summary']) + '\\n' + cell_text(col['description'])), '(?i)\\\\bSKU\\\\b[\\\\s:#.-]*([0-9]{6,25})\\\\b', 1)"
+                "expr": "col['comment_sku_labelled'] if col['from_comment'] else col['main_sku_labelled']"
               },
               {
                 "as": "text_ref",
-                "expr": "'' if col['text_too_long'] else (col['text_link'] or col['text_sku_labelled'] or regex_extract((cell_text(col['summary']) + '\\n' + cell_text(col['description'])), '(?<![0-9])([0-9]{8})(?![0-9])', 1))"
+                "expr": "col['comment_ref'] if col['from_comment'] else col['main_ref']"
               },
               {
                 "as": "ref_value",
@@ -4101,7 +4212,7 @@
               },
               {
                 "as": "upc",
-                "expr": "'' if col['sku'] != '' or col['link_slug'] != '' else (col['plain_code'] if regex_match(col['plain_code'], '^[0-9]{12}$') else ('' if col['text_too_long'] or col['typed'] != '' else (regex_extract((cell_text(col['summary']) + '\\n' + cell_text(col['description'])), '(?i)\\\\bUPC\\\\b[ \\\\t]*[:#]?[ \\\\t]*([0-9A-Z][0-9A-Z-]{5,24})', 1) or regex_extract((cell_text(col['summary']) + '\\n' + cell_text(col['description'])), '(?<![0-9])([0-9]{12})(?![0-9])', 1))))"
+                "expr": "'' if col['sku'] != '' or col['link_slug'] != '' else (col['plain_code'] if regex_match(col['plain_code'], '^[0-9]{12}$') else (col['main_upc_text'] or col['comment_upc_text']))"
               },
               {
                 "as": "used_device",
@@ -4190,9 +4301,18 @@
               {
                 "as": "display_conclusion_on",
                 "expr": "None"
+              },
+              {
+                "as": "comments",
+                "expr": "None"
+              },
+              {
+                "as": "excluded_indexes",
+                "expr": "None"
               }
             ]
-          }
+          },
+          "title": "Cổng đầu vào: link / SKU / UPC (nhập / W1-01 thắng chữ ticket; tiêu đề + mô tả trước, rồi bình luận của mọi người trừ bot), thông số nêu hoặc mô tả lỗi, kênh web / app"
         },
         "s00d_get_upc_only": {
           "for_each": {
@@ -7827,7 +7947,13 @@
           }
         }
       },
-      "version": "1.7.9"
+      "version": "1.8.0",
+      "include_blocks": [
+        {
+          "block": "ams_agent_comments",
+          "before": "s00c_inputs"
+        }
+      ]
     },
     "wf_ams_inc_02_3": {
       "data_classes": [
@@ -11354,7 +11480,9 @@
                 "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
                 "summary": "${s00a_jira_get_issue.summary?}",
                 "typed_code": "${order_code?}",
-                "typed_shop": "${shop_code?}"
+                "typed_shop": "${shop_code?}",
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "excluded_indexes": "${ib_comment_history.rows_derived.0._excluded_indexes?}"
               }
             ]
           },
@@ -11398,8 +11526,28 @@
                 "expr": "1 if col['ticket_read'] == 1 and len(cell_text(col['summary'])) + 1 + len(cell_text(col['description'])) > col['max_text_chars'] else 0"
               },
               {
+                "as": "comment_bodies",
+                "expr": "[b for b in [cell_text(map_value('body', c, ''))[:col['max_text_chars']] for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')] if b != ''] if col['ticket_read'] == 1 else []"
+              },
+              {
+                "as": "comment_kept",
+                "expr": "[b for k, b in enumerate(col['comment_bodies']) if len(join_text(col['comment_bodies'][k:], '\\n')) <= col['max_text_chars']]"
+              },
+              {
+                "as": "comment_too_long",
+                "expr": "1 if len(col['comment_kept']) < len(col['comment_bodies']) else 0"
+              },
+              {
+                "as": "comment_text",
+                "expr": "join_text(col['comment_kept'], '\\n')"
+              },
+              {
+                "as": "main_text",
+                "expr": "'' if col['ticket_read'] == 0 or col['text_too_long'] == 1 else cell_text(col['summary']) + '\\n' + cell_text(col['description'])"
+              },
+              {
                 "as": "found",
-                "expr": "[] if col['ticket_read'] == 0 or col['text_too_long'] == 1 else regex_findall(cell_text(col['summary']) + '\\n' + cell_text(col['description']), col['code_pattern'])"
+                "expr": "[] if col['ticket_read'] == 0 else regex_findall(col['main_text'], col['code_pattern']) + regex_findall(col['comment_text'], col['code_pattern'])"
               },
               {
                 "as": "ticket_codes",
@@ -11492,9 +11640,18 @@
               {
                 "as": "error",
                 "expr": "None"
+              },
+              {
+                "as": "comments",
+                "expr": "None"
+              },
+              {
+                "as": "excluded_indexes",
+                "expr": "None"
               }
             ]
-          }
+          },
+          "title": "Cổng đầu vào: mã đơn + mã shop (nhập / W1-01 thắng; không có thì đọc tiêu đề + mô tả rồi bình luận của mọi người trừ bot), ảnh / clip đính kèm, Monitor của ticket, lý do khi chưa đọc được ticket"
         },
         "s01_get_order_check_snapshot": {
           "for_each": {
@@ -12397,7 +12554,13 @@
           }
         }
       },
-      "version": "1.5.0"
+      "version": "1.6.0",
+      "include_blocks": [
+        {
+          "block": "ams_agent_comments",
+          "before": "s00b_ticket_facts"
+        }
+      ]
     }
   }
 }
