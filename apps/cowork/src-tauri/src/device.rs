@@ -199,11 +199,31 @@ impl OsInfo {
     }
 }
 
-/// A suggested display name for this machine: the hostname when the OS gives
-/// one, otherwise something a person can still recognise.
+/// A suggested display name for this machine: the name its owner knows it by when
+/// the OS gives one, otherwise something a person can still recognise. Read once.
 pub fn suggested_display_name() -> String {
-    // `hostname` is not in std; these are the variables the shells set. Read
-    // once, at the moment the user presses "Liên kết máy này".
+    static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    NAME.get_or_init(read_display_name).clone()
+}
+
+/// The name in System Settings. An app opened from the Dock inherits no shell
+/// variables, so without this every Mac was called the same.
+#[cfg(target_os = "macos")]
+fn computer_name() -> Option<String> {
+    let out = std::process::Command::new("/usr/sbin/scutil")
+        .args(["--get", "ComputerName"])
+        .output()
+        .ok()?;
+    let name = String::from_utf8(out.stdout).ok()?.trim().to_string();
+    (out.status.success() && !name.is_empty()).then(|| name.chars().take(64).collect())
+}
+
+fn read_display_name() -> String {
+    #[cfg(target_os = "macos")]
+    if let Some(name) = computer_name() {
+        return name;
+    }
+    // `hostname` is not in std; these are the variables the shells set.
     for key in ["HOST", "HOSTNAME", "COMPUTERNAME"] {
         if let Ok(value) = std::env::var(key) {
             let trimmed = value.trim();

@@ -20,7 +20,8 @@ import { useConversationList } from "./useConversationList";
 import { NOT_FOUND_COPY, useConversationResume } from "./useConversationResume";
 import { useCoworkChat } from "./useCoworkChat";
 
-const host = vi.hoisted(() => ({ desktop: false, runsSubscribe: vi.fn(), runSummaryGet: vi.fn() }));
+const host = vi.hoisted(() => ({ desktop: false, runsSubscribe: vi.fn(), runSummaryGet: vi.fn(),
+  runActivityGet: vi.fn((_run: string): Promise<unknown> => Promise.resolve({ text: "" })) }));
 vi.mock("../ipc", () => ({
   ...host,
   isDesktopHost: () => host.desktop,

@@ -52,6 +52,7 @@ from ._chat_dispatch import (assert_tool_still_allowed, remember_run, run_contex
                              start_confirmed_plan, tool_reply_now)
 from ._cowork_transcript import record_turn
 from ._intent_chat import teach_opener
+from ._origin_device import bind_origin_device
 from .auth import Principal, bearer, require_permission, tenant_of
 from .errors import workflow_problem
 from .rate_limit_redis import quota_guard
@@ -329,7 +330,7 @@ def _safe_error(exc: Exception) -> str:
 
 # ── route ────────────────────────────────────────────────────────────────────
 
-@router.post("/chat")
+@router.post("/chat", dependencies=[Depends(bind_origin_device)])
 async def chat(
     body: ChatBody,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,

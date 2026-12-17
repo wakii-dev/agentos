@@ -1372,11 +1372,23 @@ class Item(BaseModel):
     status: str
     degrade_reason: str | None = None
     device_id: str | None = None
+    """
+    The machine the step is for, while it is linked: the one the run was
+    started from, or the one that held the step. Null = any machine of the
+    person. Only that machine asks in a dialog; the others list the step.
+
+    """
+    device_name: str | None = None
+    device_online: bool | None = None
     timeout_at: AwareDatetime | None = None
     created_at: AwareDatetime | None = None
     workflow_name: str | None = None
     """
     The process the step belongs to, by its name.
+    """
+    step_name: str | None = None
+    """
+    What the step does, by its name; null when it has none.
     """
 
 

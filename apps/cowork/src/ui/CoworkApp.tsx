@@ -22,8 +22,7 @@ import { ChatPanel } from "./ChatPanel";
 import { ConversationSidebar } from "./ConversationSidebar";
 import { type InboxHandle, InboxPanel } from "./InboxPanel";
 import { LoginCard, SIGNED_OUT } from "./LoginCard";
-import { FolderPrompt } from "./FolderPrompt";
-import { LoginPrompt } from "./LoginPrompt";
+import { MachineNotices } from "./MachineNotices";
 import { MachinePanel } from "./MachinePanel";
 import { MyWorkPanel } from "./MyWorkPanel";
 import { RunLivePanel } from "./RunLivePanel";
@@ -217,8 +216,7 @@ export function CoworkApp() {
         {authError && <AppNotice message={authError} onClose={() => setAuthError("")} />}
         {linkError && <AppNotice message={linkError} onClose={() => setLinkError("")} />}
         {resume.error && <div data-testid="conversation-error"><ErrorNote message={resume.error} /></div>}
-        {desktop && status.authenticated && <FolderPrompt key={`folder-${status.username ?? ""}`} />}
-        {desktop && status.authenticated && <LoginPrompt key={`login-${status.username ?? ""}`} onOpen={() => setAside("machine")} />}
+        {desktop && status.authenticated && <MachineNotices key={`notices-${status.username ?? ""}`} onOpenMachine={() => setAside("machine")} />}
         {!status.authenticated ? (
           <LoginCard desktop={desktop} onDone={(s) => { setStatus(s); setAuthError(""); }} onError={setAuthError} />
         ) : (

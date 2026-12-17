@@ -105,7 +105,7 @@ describe("reading the host's queue", () => {
     // RED when every reason says "đăng nhập": a person who never logged out would
     // be told to confirm a login they did not do.
     expect(waitingAction({ job_id: "ej_1", degrade_reason: reason }).resume).toBe(label);
-    expect(describeWaiting({ job_id: "ej_1", degrade_reason: reason, step_id: "s" })).toContain("bước s");
+    expect(describeWaiting({ job_id: "ej_1", degrade_reason: reason, step_name: "Tải bảng kê" })).toContain("Tải bảng kê");
   });
 });
 

@@ -10,7 +10,7 @@
  * the result summary is the block's main content. A parked run says what it waits
  * for ONCE, in place (not one notice per status frame). Ids only under "Chi tiết".
  */
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 
 import { Badge, Card } from "@/components/ui";
@@ -75,6 +75,7 @@ export function TaskBlock({ block, chat, onReview, onOpenRun }: {
   const card = (c: Parameters<typeof CardView>[0]["card"]) => (
     <CardView card={c} chat={chat} onReview={onReview} onOpenRun={onOpenRun} />
   );
+  const [doing, setDoing] = useState("");
   const ran = block.status !== null || block.result !== null;
   const ticket = stage === "waiting" && (!block.status || block.status.phase === "awaiting_approval") ? block.approval : null;
   // R-3: the chat relay closed before the run ended ⇒ follow the run itself.
@@ -112,7 +113,10 @@ export function TaskBlock({ block, chat, onReview, onOpenRun }: {
             {parkedNotice(block.status.phase)}
           </p>
         )}
-        {block.status && (stage !== "done" || !block.result) && <RunStatusView card={block.status} onOpen={onOpenRun} inBlock />}
+        {block.status && (stage !== "done" || !block.result) && (
+          <RunStatusView card={!block.streaming && block.status.phase === "running" ? { ...block.status, status_text: doing } : block.status}
+            onOpen={onOpenRun} inBlock />
+        )}
         {block.result && card(block.result)}
         {block.recovery && card(block.recovery)}
 
@@ -122,7 +126,7 @@ export function TaskBlock({ block, chat, onReview, onOpenRun }: {
             <p className="mt-1">Mã lượt chạy: {block.runId}</p>
           </details>
         )}
-        {watch && block.runId && <LateRunWatch runId={block.runId} onSettle={chat.settleRun} />}
+        {watch && block.runId && <LateRunWatch runId={block.runId} onSettle={chat.settleRun} onDoing={setDoing} />}
       </section>
     </Card>
   );

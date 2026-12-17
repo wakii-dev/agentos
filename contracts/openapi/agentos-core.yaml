@@ -1822,6 +1822,8 @@ paths:
         that was actually used (pin handoff IR-5), so a caller never has to guess
         which definition its shift is running.
       tags: [runs]
+      parameters:
+        - $ref: '#/components/parameters/CoworkDevice'
       requestBody:
         required: true
         content:
@@ -1916,6 +1918,33 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+
+  /runs/{run_id}/activity:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    get:
+      operationId: get_run_activity
+      summary: What a live run is doing now, in one line for a person.
+      description: |
+        The step by its name (never its id), the machine it runs on, and what it waits for
+        there and since when. `text` is empty when there is nothing to say, and once the
+        run is no longer `running`. Same access as `GET /runs/{run_id}`.
+      tags: [runs]
+      responses:
+        '200':
+          description: The line.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [run_id, status, text]
+                properties:
+                  run_id: { $ref: '#/components/schemas/RunId' }
+                  status: { type: string }
+                  text: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /runs/{run_id}/summary:
     parameters:
@@ -4956,6 +4985,7 @@ paths:
             REQUIRED when `message.kind` is `confirm` (max 128 chars) — it makes
             a double-tap on "Tạo đơn" one run, not two.
           schema: { type: string, maxLength: 128 }
+        - $ref: '#/components/parameters/CoworkDevice'
       requestBody:
         required: true
         content:
@@ -11040,6 +11070,15 @@ components:
         in the OS keychain.
 
   parameters:
+    CoworkDevice:
+      name: X-Cowork-Device
+      in: header
+      required: false
+      description: |
+        The machine (device id) the request comes from. A run started with it belongs to
+        that machine: its folder question and its machine steps go there. Ignored unless it
+        is an active machine of the caller in the caller's tenant.
+      schema: { type: string, maxLength: 64 }
     KbQualitySince:
       name: since
       in: query
@@ -12606,12 +12645,22 @@ components:
               kind: { type: string }
               status: { type: string }
               degrade_reason: { type: [string, 'null'] }
-              device_id: { type: [string, 'null'] }
+              device_id:
+                type: [string, 'null']
+                description: |
+                  The machine the step is for, while it is linked: the one the run was
+                  started from, or the one that held the step. Null = any machine of the
+                  person. Only that machine asks in a dialog; the others list the step.
+              device_name: { type: [string, 'null'] }
+              device_online: { type: boolean }
               timeout_at: { type: [string, 'null'], format: date-time }
               created_at: { type: [string, 'null'], format: date-time }
               workflow_name:
                 type: [string, 'null']
                 description: The process the step belongs to, by its name.
+              step_name:
+                type: [string, 'null']
+                description: What the step does, by its name; null when it has none.
             additionalProperties: false
       additionalProperties: false
 

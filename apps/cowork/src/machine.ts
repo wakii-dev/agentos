@@ -17,6 +17,13 @@ export type WaitingJob = {
   readonly run_id?: string | null;
   /** The process, as the person knows it; an older server does not send it. */
   readonly workflow_name?: string | null;
+  /** What the step does, by its name; never its id. */
+  readonly step_name?: string | null;
+  /** The machine the step is for; null = any machine of the person (#3325). */
+  readonly device_id?: string | null;
+  readonly device_name?: string | null;
+  readonly device_online?: boolean;
+  readonly created_at?: string | null;
 };
 
 /**
@@ -46,6 +53,11 @@ export function readWaitingJobs(payload: unknown): WaitingJob[] {
         step_id: typeof job.step_id === "string" ? job.step_id : null,
         run_id: typeof job.run_id === "string" && job.run_id ? job.run_id : null,
         workflow_name: typeof job.workflow_name === "string" && job.workflow_name ? job.workflow_name : null,
+        step_name: typeof job.step_name === "string" && job.step_name ? job.step_name : null,
+        device_id: typeof job.device_id === "string" && job.device_id ? job.device_id : null,
+        device_name: typeof job.device_name === "string" && job.device_name ? job.device_name : null,
+        device_online: job.device_online === true,
+        created_at: typeof job.created_at === "string" ? job.created_at : null,
       },
     ];
   });
@@ -96,23 +108,33 @@ const WAITING_TEXT: Record<string, string> = {
   profile_unavailable: "Hồ sơ trình duyệt này chưa có tiện ích Cowork",
 };
 
-/** The suffix the dispatcher adds to a machine step's id; not part of its name. */
-const DEVICE_STEP_SUFFIX = "__device";
-
-function stepLabel(stepId: string | null | undefined): string {
-  if (!stepId) return "";
-  return stepId.endsWith(DEVICE_STEP_SUFFIX) ? stepId.slice(0, -DEVICE_STEP_SUFFIX.length) : stepId;
+/** "máy LAPTOP-01"; a machine already called "Máy …" keeps its name as it is. */
+export function machineLabel(name: string | null | undefined): string {
+  if (!name) return "máy này";
+  return /^máy\s/i.test(name) ? `m${name.slice(1)}` : `máy ${name}`;
 }
 
-/** Why the job waits, without the step: the words of the folder dialog. */
-export function describeWaitingReason(job: WaitingJob): string {
-  return WAITING_TEXT[job.degrade_reason ?? ""] ?? "Ca làm đang chờ máy này";
+/** Is this step another machine's, as far as this one can tell? */
+export function isElsewhere(job: WaitingJob, here: string | null | undefined): boolean {
+  return Boolean(job.device_id && here && job.device_id !== here);
 }
 
-export function describeWaiting(job: WaitingJob): string {
-  const why = describeWaitingReason(job);
-  const step = stepLabel(job.step_id);
-  return step ? `${why} · bước ${step}` : why;
+/**
+ * Why the job waits, and on which machine. `here` = what this machine is called, for a
+ * step any machine may take: the same question may be open on several.
+ */
+export function describeWaitingReason(job: WaitingJob, here?: string | null): string {
+  const why = WAITING_TEXT[job.degrade_reason ?? ""] ?? "Ca làm đang chờ máy này";
+  const machine = machineLabel(job.device_name ?? here);
+  if (why.includes("máy này")) return why.replace("máy này", machine);
+  return job.device_name ? `${why} (${machine})` : why;
+}
+
+export function describeWaiting(job: WaitingJob, here?: string | null): string {
+  const at = job.created_at ? new Date(job.created_at) : null;
+  const since = at && !Number.isNaN(at.getTime())
+    ? `từ ${at.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}` : null;
+  return [describeWaitingReason(job, here), job.step_name, since].filter(Boolean).join(" · ");
 }
 
 /** Said before the dialog opens: what choosing a folder lets Cowork do with it. */
@@ -160,12 +182,20 @@ export type WaitingAction = {
  * get a "chạy tiếp" button: the retry route refuses (409) every other reason, so the
  * button would only fail. The rest get a sentence that says what to do instead.
  */
-export function waitingAction(job: WaitingJob): WaitingAction {
+export function waitingAction(job: WaitingJob, elsewhere = false): WaitingAction {
   const reason = job.degrade_reason ?? "";
   // A listing step never re-queues: it starts with the folder the person picks. The same
   // when the folder it had is gone (unplugged, renamed, taken back).
   if (reason === "folder_needed" || (job.kind === "file_list" && FOLDER_REASONS.has(reason))) {
-    return { pickFolder: "Chọn thư mục", hint: FOLDER_HINT };
+    return elsewhere
+      ? {
+        pickFolder: "Chọn thư mục trên máy này",
+        hint: `Lượt này bấm chạy từ ${machineLabel(job.device_name)}${job.device_online ? "" : " (đang tắt hoặc mất kết nối)"}. Chọn thư mục ở đây thì lượt chuyển sang chạy trên máy này. ${FOLDER_HINT}`,
+      }
+      : { pickFolder: "Chọn thư mục", hint: FOLDER_HINT };
+  }
+  if (elsewhere) {
+    return { hint: `Việc này ở ${machineLabel(job.device_name)}. Mở Cowork trên máy đó để xử lý. Máy đó không dùng nữa thì bỏ liên kết ở trang Thiết bị, rồi chạy tiếp ở đây.` };
   }
   switch (reason) {
     case "login_required":

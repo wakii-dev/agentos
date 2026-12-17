@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field
 
 from .auth import Principal, bearer, current_principal, require_permission
 from .errors import canonical_errors, workflow_problem
+from ._origin_device import bind_origin_device
 from ._runs_list_query import (
     SinceQ, StatusQ, TextQ, WorkflowIdQ, run_filter_kwargs,
 )
@@ -113,7 +114,7 @@ class RerunWorkerBody(BaseModel):
 # ── Endpoints ────────────────────────────────────────────────────────────────
 
 
-@router.post("/runs")
+@router.post("/runs", dependencies=[Depends(bind_origin_device)])
 @canonical_errors(
     "RUN_NOT_RUNNABLE", "INVALID_DATE_RANGE", "SESSION_EXPIRED", "SESSION_NOT_READY",
     "SESSION_REQUIRED", "DEPENDENCY_UNAVAILABLE", "PERMISSION_DENIED", "RESOURCE_CONFLICT",

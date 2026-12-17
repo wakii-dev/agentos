@@ -39,6 +39,37 @@ def _step_titles(store: Any, run: dict, run_id: str) -> dict[str, str]:
     return run_step_notes.step_titles(definition) if summary_from_results(definition) else {}
 
 
+@router.get("/runs/{run_id}/activity")
+async def get_run_activity(run_id: str, p: Principal = Depends(current_principal)) -> dict[str, Any]:
+    """What a live run is doing now, in one line (#3326): the step by its name, the machine,
+    what it waits for. A client that follows the run asks again when an event arrives."""
+    from services.runtime.ai.chat_stream import _step_progress
+    from services.runtime.devices.step_words import run_step_text
+
+    from .routes_runs import _get_store
+    from .routes_runs_views import _run_visible_to
+
+    store = _get_store()
+
+    def read() -> dict[str, Any] | None:
+        run = store.get_run(run_id)
+        if not run or not _run_visible_to(run, p):
+            return None
+        phase = str(run.get("status") or "")
+        with store._conn() as c:  # not ``list_steps``: that loads every step's outputs
+            steps = [dict(r) for r in store._fetchall(
+                c, "SELECT step_id, status FROM run_steps WHERE run_id = ? "
+                   "ORDER BY id", (run_id,))]
+        _done, current = _step_progress(steps)
+        return {"run_id": run_id, "status": phase,
+                "text": run_step_text(store, run_id, current) if phase == "running" else ""}
+
+    out = await asyncio.to_thread(read)
+    if out is None:
+        raise HTTPException(404, "run not found")
+    return out
+
+
 @router.get("/runs/{run_id}/summary")
 async def get_run_summary(run_id: str, p: Principal = Depends(current_principal)) -> dict[str, Any]:
     from services.runtime import run_result_tables, run_step_notes, run_summary

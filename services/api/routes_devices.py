@@ -43,6 +43,7 @@ from ..runtime.devices import (
     pairings as pairings_module,
     policy_pack as policy_module,
 )
+from ..runtime.devices.step_words import waiting_jobs
 from ._device_permissions import DEVICES_LINK, DEVICES_MANAGE
 from ._devices_internal import router as _internal_router
 from ._devices_shapes import (
@@ -340,23 +341,8 @@ async def list_waiting_jobs(
     tenant_id, user_sub = _actor(p)
     store = get_store()
     with store._conn() as connection:
-        rows = store._fetchall(
-            connection,
-            "SELECT job_id, run_id, step_id, kind, status, degrade_reason, "
-            "device_id, timeout_at, created_at, "
-            # The process by its name: Cowork asks for a folder with it (#3300).
-            "(SELECT w.name FROM runs r JOIN workflows w ON w.id = r.workflow_id "
-            " WHERE r.run_id = edge_jobs.run_id) AS workflow_name FROM edge_jobs "
-            "WHERE tenant_id = ? AND user_scope = ? AND status = 'degraded' "
-            # A run-less job (test replay / login check) is not parked work: its
-            # outcome is already its evidence and `requeue` refuses it.
-            "  AND run_id IS NOT NULL "
-            # TD-0601: only work a person can still act on — its run is live
-            # and its deadline ahead (the lifecycle rule, `jobs_transitions`).
-            f"  AND timeout_at > NOW() AND {jobs_module.live_run_sql()} "
-            "ORDER BY created_at DESC LIMIT 50",
-            (tenant_id, user_sub))
-    return {"items": [dict(r) for r in rows]}
+        return {"items": waiting_jobs(store, connection, tenant_id=tenant_id,
+                                      user_sub=user_sub)}
 
 
 # The gateway's internal callbacks share this router so the app wires one object.

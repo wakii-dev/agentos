@@ -31,11 +31,10 @@ mod build_extension;
 
 const CHANNELS: &[&str] = &["local", "ci", "uat", "prod"];
 const CHANNEL_ENV: &str = "COWORK_RELEASE_CHANNEL";
-/// The same channel under a name `tauri ios|android build` forwards to the
-/// Xcode/Gradle "build Rust code" step: tauri-cli 2.12.3 (`src/mobile/mod.rs`,
-/// `env_vars`) passes on only `TAURI*`, `WRY*`, `CARGO_*`, `RUST_*`, `TMPDIR` and
-/// `PATH`, so `COWORK_RELEASE_CHANNEL` never reaches this script on mobile. Both
-/// set and different ⇒ the build stops (no silent pick).
+/// The same channel under a name `tauri ios|android build` forwards to the Xcode/Gradle
+/// "build Rust code" step: tauri-cli 2.12.3 (`src/mobile/mod.rs`, `env_vars`) passes on only
+/// `TAURI*`, `WRY*`, `CARGO_*`, `RUST_*`, `TMPDIR` and `PATH`, so `COWORK_RELEASE_CHANNEL`
+/// never reaches this script on mobile. Both set and different ⇒ the build stops.
 const MOBILE_CHANNEL_ENV: &str = "TAURI_COWORK_RELEASE_CHANNEL";
 const INGRESS_ENV: &str = "COWORK_SANDBOX_INGRESS";
 const FEED_SUFFIX: &str = "/cowork/updates/{{target}}-{{arch}}/latest.json";
@@ -95,6 +94,7 @@ fn main() {
             "test_replay_start",
             "test_replay_get",
             "run_summary_get",
+            "run_activity_get",
             "profile_delete",
             "cowork_conversations_list",
             "cowork_conversation_get",

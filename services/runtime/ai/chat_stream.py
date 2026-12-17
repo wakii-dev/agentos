@@ -187,6 +187,21 @@ def _wait_kind_reader(run_id: str) -> Callable[[], tuple[str | None, str | None]
     return read
 
 
+def _step_text_reader(run_id: str) -> Callable[[str | None], str]:
+    """Default ``read_step_text``: what the run is doing and on which machine (#3326).
+    A failed read keeps the plain phase text."""
+    def read(step_id: str | None) -> str:
+        try:
+            from ..devices.step_words import run_step_text
+            from ..store import Store
+
+            return run_step_text(Store(), run_id, step_id)
+        except Exception:  # noqa: BLE001 — words on a card never end the stream
+            logger.warning("chat relay: step of %s not read", run_id, exc_info=True)
+            return ""
+    return read
+
+
 def _kind_and_person(answer: Any) -> tuple[str | None, str | None]:
     """A ``read_wait_kind`` answer as ``(kind, person)`` — a bare kind (older readers) has no person."""
     if isinstance(answer, tuple):
@@ -204,6 +219,7 @@ async def relay_run_status(
     poll_seconds: float = RELAY_POLL_SECONDS,
     read_wait_kind: Callable[[], Any] | None = None,
     read_recheck: Callable[[Mapping[str, Any]], bool] | None = None,
+    read_step_text: Callable[[str | None], str] | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
     """Yield ``run_status`` (and a final ``approval``) card for a started run.
 
@@ -228,7 +244,7 @@ async def relay_run_status(
     """
     loop = asyncio.get_running_loop()
     deadline = loop.time() + max(1.0, float(max_seconds))
-    last: tuple[str, int, str | None, str | None, str | None, bool | None] | None = None
+    last: tuple | None = None
     while True:
         run = await asyncio.to_thread(read_run)
         if run is None:
@@ -249,14 +265,17 @@ async def relay_run_status(
                 recheck = await asyncio.to_thread(read_recheck, run)
             except Exception:  # noqa: BLE001 — unknown ⇒ the plain text; a read error never ends the stream
                 logger.warning("run %s: recheck not read", run_id, exc_info=True)
-        signature = (phase, done, current, wait_kind, wait_for, recheck)
+        doing = ""
+        if phase == "running" and read_steps is not None:
+            doing = await asyncio.to_thread(read_step_text or _step_text_reader(run_id), current)
+        signature = (phase, done, current, wait_kind, wait_for, recheck, doing)
         if signature != last:
             last = signature
             yield cards.run_status(
                 run_id=run_id, workflow_id=workflow_id, phase=phase,
                 step_index=done, steps_total=max(steps_total, done),
                 step_id=current, wait_kind=wait_kind, wait_for=wait_for, recheck=recheck,
-                degraded_reason=(str(run.get("error") or "") or None)
+                status_text=doing, degraded_reason=(str(run.get("error") or "") or None)
                 if phase == "degraded" else None)
         if phase in TERMINAL_RUN_PHASES:
             return

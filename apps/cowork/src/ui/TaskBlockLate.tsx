@@ -11,15 +11,18 @@ import { useEffect } from "react";
 import type { LateRun } from "./useCoworkChat";
 import { useRunLive } from "./useRunLive";
 
-export function LateRunWatch({ runId, onSettle }: {
+export function LateRunWatch({ runId, onSettle, onDoing }: {
   runId: string;
   onSettle: (runId: string, update: LateRun) => void;
+  /** The line about the current step: the relay's last one is out of date by now. */
+  onDoing: (text: string) => void;
 }) {
-  const { state, card, recovery } = useRunLive(runId);
+  const { state, card, recovery, doing } = useRunLive(runId);
   const phase = state.phase;
   useEffect(() => {
     if (phase === null && card === null && recovery === null) return;
     onSettle(runId, { phase, result: card, recovery });
   }, [card, onSettle, phase, recovery, runId]);
+  useEffect(() => onDoing(doing), [doing, onDoing]);
   return null;
 }

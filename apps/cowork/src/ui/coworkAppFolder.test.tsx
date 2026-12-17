@@ -16,6 +16,7 @@ vi.mock("../ipc", () => ({
 }));
 vi.mock("./FolderPrompt", () => ({ FolderPrompt: () => <p data-testid="folder-question" /> }));
 vi.mock("./LoginPrompt", () => ({ LoginPrompt: () => null }));
+vi.mock("./MachineLinkNotice", () => ({ MachineLinkNotice: () => null }));
 vi.mock("./UpdateBanner", () => ({ UpdateBanner: () => null }));
 vi.mock("./ChatPanel", () => ({ ChatPanel: () => null }));
 vi.mock("./ConversationSidebar", async () => {

@@ -411,6 +411,7 @@ pub fn run() {
             ipc_teach_live::test_replay_start,
             ipc_teach_live::test_replay_get,
             ipc_teach_live::run_summary_get,
+            ipc_teach_live::run_activity_get,
             ipc_teach_live::profile_delete,
             ipc_conversations::cowork_conversations_list,
             ipc_conversations::cowork_conversation_get,
