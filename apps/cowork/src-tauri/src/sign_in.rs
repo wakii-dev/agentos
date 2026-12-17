@@ -287,6 +287,9 @@ impl HostState {
             .lock()
             .expect("session lock poisoned")
             .adopt(tokens);
+        if let Some(person) = self.subject() {
+            self.device().signed_in(&person);
+        }
         drop(cache);
         Ok(self.status())
     }
@@ -328,6 +331,15 @@ impl HostState {
         // over — the credential is already unusable and the next renewal will
         // reach the same conclusion.
         let _ = self.tokens.clear();
+    }
+
+    /// Told after every look at the session: with none to come back, a link whose holder is
+    /// not known is its owner's (#3346).
+    pub fn settle_holder(&self) {
+        // A keychain that cannot be read says nothing about who signed in.
+        if self.device().waits_for_session() && matches!(self.load_sign_in(), Ok(None)) {
+            self.device().nobody_signed_in();
+        }
     }
 
     /// The sign-in in use, read from the keychain once per launch.

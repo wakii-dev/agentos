@@ -90,10 +90,22 @@ def enrol_proof_payload(pairing_token: str, user_sub: str) -> bytes:
     return pairing_token.encode("utf-8") + user_sub.encode("utf-8")
 
 
+def replace_proof_payload(pairing_token: str, user_sub: str, new_pubkey: str) -> bytes:
+    """What a machine's OLD key signs to leave the person it was linked to (#3346).
+    Byte-for-byte the Cowork host's ``device.rs::replace_proof_payload``: bound to this
+    enrolment's token, person and new key, and never mistaken for an enrolment proof."""
+    return "\n".join(("replace", pairing_token, user_sub, new_pubkey)).encode("utf-8")
+
+
 def verify_enrol_proof(
     *, pubkey_ed25519: str, proof: str, pairing_token: str, user_sub: str,
 ) -> bool:
-    """Does ``proof`` prove possession of ``pubkey_ed25519``'s private half?
+    """Does ``proof`` prove possession of the key being enrolled?"""
+    return _signed_with(pubkey_ed25519, proof, enrol_proof_payload(pairing_token, user_sub))
+
+
+def _signed_with(pubkey_ed25519: str, proof: str, payload: bytes) -> bool:
+    """Is ``proof`` a signature over ``payload`` by ``pubkey_ed25519``'s private half?
 
     ``verify`` on a strictly-decoded key: a key of the wrong length or a
     signature of the wrong length is a refusal, never an exception that reads as
@@ -110,7 +122,7 @@ def verify_enrol_proof(
         return False
     try:
         Ed25519PublicKey.from_public_bytes(key_bytes).verify(
-            signature, enrol_proof_payload(pairing_token, user_sub))
+            signature, payload)
     except (InvalidSignature, ValueError):
         return False
     return True
@@ -202,6 +214,30 @@ def republish_owner_packs(store: Any, connection: Any, *, tenant_id: str, user_s
     return versions
 
 
+def _retire_replaced(store: Any, connection: Any, *, replaces: dict, pairing_token: str,
+                     user_sub: str, new_pubkey: str) -> dict | None:
+    """Retire the link this machine had with somebody else; the retired row, or ``None``
+    when the server has no such active link (already removed: nothing in the way).
+
+    The caller does not own that link and needs no right over it: the OLD key is the
+    machine itself, which is all a person sitting at it can offer (#3346). The old row may
+    be of another tenant, so it is revoked under its own."""
+    old_key = replaces["pubkey_ed25519"]
+    if not _signed_with(old_key, replaces["proof"],
+                        replace_proof_payload(pairing_token, user_sub, new_pubkey)):
+        raise DeviceEnrolmentError(
+            "Không chứng minh được máy này đang giữ liên kết cũ. Anh chị thử liên kết lại.",
+            reason="forbidden")
+    row = registry_module.active_by_key(store, connection, pubkey_ed25519=old_key)
+    if row is None:
+        return None
+    reason = "machine_linked_to_another_person"
+    revoked = registry_module.revoke(
+        store, connection, tenant_id=row["tenant_id"], device_id=row["device_id"],
+        actor_sub=user_sub, reason=reason, allow_other_owner=True)
+    return {**revoked, "tenant_id": row["tenant_id"], "revoke_reason": reason}
+
+
 def enrol_with_pairing(
     store: Any,
     connection: Any,
@@ -212,13 +248,15 @@ def enrol_with_pairing(
     pubkey_ed25519: str,
     proof: str,
     os_info: object = None,
+    replaces: dict | None = None,
 ) -> dict:
     """Do the whole enrolment. Returns the ``DeviceEnrollResponse`` payload.
 
     The returned dict is exactly the published contract shape
     (``contracts/openapi/agentos-core.yaml#/components/schemas/DeviceEnrollResponse``,
-    ``additionalProperties: false``) plus the device row under ``_device`` for
-    the caller's audit line — the HTTP layer strips that before replying.
+    ``additionalProperties: false``) plus the device row under ``_device`` and the
+    link it took the place of under ``_replaced`` (``None`` = none), for the caller's
+    audit lines — the HTTP layer strips both before replying.
     """
     # 1. The pairing. Raises for unknown / used / expired / somebody else's.
     pairing = pairings_module.consume(
@@ -234,6 +272,10 @@ def enrol_with_pairing(
             "Chứng minh quyền sở hữu khoá của máy không hợp lệ — hãy thử liên "
             "kết lại từ Bàn làm việc.",
             reason="forbidden")
+
+    replaced = _retire_replaced(
+        store, connection, replaces=replaces, pairing_token=pairing_token,
+        user_sub=user_sub, new_pubkey=pubkey_ed25519) if replaces else None
 
     # 3. The machine. `capabilities` comes from the pairing the PERSON asked for,
     # never from the enrolment body: the machine does not get to widen its own
@@ -277,6 +319,7 @@ def enrol_with_pairing(
         "gateway_url": device_config.gateway_url(),
         "server_signing_pubkey": credentials_module.signing_public_key_b64(),
         "_device": {**device, "credential_kid": minted["credential_kid"]},
+        "_replaced": replaced,
     }
 
 
@@ -285,6 +328,7 @@ __all__ = [
     "enrol_proof_payload",
     "enrol_with_pairing",
     "read_grant_origins",
+    "replace_proof_payload",
     "republish_owner_packs",
     "tenant_origins",
     "verify_enrol_proof",

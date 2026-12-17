@@ -131,6 +131,15 @@ impl ApprovalGate {
         self.waiters.lock().expect("gate poisoned").remove(job_id);
     }
 
+    /// Every job was stopped: no question of theirs goes out, no answer is waited for.
+    pub fn clear(&self) {
+        self.waiters.lock().expect("gate poisoned").clear();
+        // Held only by a connection that is being served; there is none here.
+        if let Ok(mut queued) = self.rx.try_lock() {
+            while queued.try_recv().is_ok() {}
+        }
+    }
+
     /// Hands an answer to the job waiting for it. `false` = nobody was
     /// (already timed out, or a result for a job this host never paused).
     pub fn deliver(&self, job_id: &str, answer: ApprovalAnswer) -> bool {

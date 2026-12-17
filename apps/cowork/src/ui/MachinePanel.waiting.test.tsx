@@ -54,6 +54,15 @@ vi.mock("../ipcSiteGrant", async (importOriginal) => ({
 afterEach(cleanup);
 
 describe("Máy này · ca làm đang chờ", () => {
+  it("a machine linked to somebody else offers to link it, not to unlink theirs (#3346)", async () => {
+    ipc.deviceStatus.mockResolvedValue({ ...LINKED, online: false, of_another: true });
+    ipc.deviceJobsWaiting.mockResolvedValue({ items: [] });
+    render(<MachinePanel />);
+    expect((await screen.findByTestId("device-headline")).textContent).toContain("tài khoản khác");
+    expect(screen.getByTestId("device-link")).toBeTruthy();
+    expect(screen.queryByTestId("device-unlink")).toBeNull();
+  });
+
   it("gives a missing folder grant its own words and buttons, not 'Tôi đã đăng nhập'", async () => {
     ipc.deviceStatus.mockResolvedValue(LINKED);
     ipc.deviceJobsWaiting.mockResolvedValue({

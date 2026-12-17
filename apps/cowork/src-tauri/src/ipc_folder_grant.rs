@@ -109,6 +109,7 @@ pub async fn device_job_pick_folder(
         .status()
         .device_id
         .ok_or_else(|| IpcError::InvalidRequest("device_not_linked".into()))?;
+    crate::change_hands::refuse_anothers(state.device())?;
     // Before the dialog: a choice that could not be used is not asked for.
     announce(state.core(), &state.bearer().await?, &device_id).await?;
     let Some(root) = pick(&app).await? else {

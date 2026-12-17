@@ -28,6 +28,9 @@ use crate::jobs::{self, Outcome};
 use crate::keychain::{Secret, SecretStore};
 use crate::policy::PolicyState;
 
+#[path = "runtime_holder.rs"]
+pub mod holder;
+
 /// Keychain account holding the link record.
 pub const DEVICE_LINK_ACCOUNT: &str = "device-link";
 
@@ -58,22 +61,8 @@ pub struct DeviceStatus {
     pub local_runtime: bool,
     /// Last channel failure, as a stable code — never a payload.
     pub last_error: Option<String>,
-}
-
-/// The link record as stored. `gateway_url` and the policy key are re-validated
-/// on load: a keychain entry is not a trust anchor for a URL this host dials.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct StoredLink {
-    device_id: String,
-    status: String,
-    approved_caps: Vec<String>,
-    credential: String,
-    credential_kid: String,
-    expires_at: String,
-    gateway_url: String,
-    server_signing_pubkey: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    owner: Option<String>,
+    /// The machine is linked, but to somebody other than who signed in (#3346).
+    pub of_another: bool,
 }
 
 /// Everything the machine knows about itself.
@@ -81,6 +70,8 @@ pub struct DeviceRuntime {
     keys: Box<dyn SecretStore>,
     links: Box<dyn SecretStore>,
     link: Mutex<Option<DeviceLink>>,
+    /// Whether the link is the signed-in person's.
+    holder: holder::Holder,
     policy: Mutex<PolicyState>,
     seq: Mutex<SeqTracker>,
     online: AtomicBool,
@@ -113,6 +104,7 @@ impl DeviceRuntime {
             keys,
             links,
             link: Mutex::new(None),
+            holder: holder::Holder::default(),
             policy: Mutex::new(PolicyState::new()),
             seq: Mutex::new(SeqTracker::default()),
             online: AtomicBool::new(false),
@@ -186,76 +178,14 @@ impl DeviceRuntime {
             jobs_in_flight: self.jobs_in_flight.load(Ordering::Relaxed),
             local_runtime: cfg!(desktop),
             last_error: self.last_error.lock().expect("error poisoned").clone(),
+            of_another: self.of_another(),
         }
     }
 
-    /// Stores a fresh enrolment.
-    pub fn adopt(&self, link: DeviceLink) -> Result<(), DeviceError> {
-        let stored = StoredLink {
-            device_id: link.device_id.clone(),
-            status: link.status.clone(),
-            approved_caps: link.approved_caps.clone(),
-            credential: link.credential.expose().to_string(),
-            credential_kid: link.credential_kid.clone(),
-            expires_at: link.expires_at.clone(),
-            gateway_url: link.gateway_url.to_string(),
-            server_signing_pubkey: device::B64.encode(link.server_signing_key.to_bytes()),
-            owner: link.owner.clone(),
-        };
-        let json = serde_json::to_string(&stored)
-            .map_err(|e| DeviceError::Response(format!("store:{e}")))?;
-        self.links.save(&Secret::new(json))?;
-        *self.link.lock().expect("link poisoned") = Some(link);
-        *self.revoked.lock().expect("revoked poisoned") = None;
-        Ok(())
-    }
-
-    /// Brings back the link of a previous run. `Ok(false)` = never linked.
-    pub fn restore(&self, core_host: &str) -> Result<bool, DeviceError> {
-        let Some(secret) = self.links.load()? else {
-            return Ok(false);
-        };
-        let stored: StoredLink = serde_json::from_str(secret.expose())
-            .map_err(|e| DeviceError::Response(format!("stored_link:{e}")))?;
-        let link = DeviceLink {
-            device_id: stored.device_id,
-            status: stored.status,
-            approved_caps: stored.approved_caps,
-            credential: Secret::new(stored.credential),
-            credential_kid: stored.credential_kid,
-            expires_at: stored.expires_at,
-            // Re-validated, not trusted: the record is only as good as the
-            // keychain, and this URL is where a signing key answers a challenge.
-            gateway_url: device::validate_gateway_url(&stored.gateway_url, core_host)?,
-            server_signing_key: device::parse_verifying_key(&stored.server_signing_pubkey)?,
-            owner: stored.owner,
-        };
-        *self.link.lock().expect("link poisoned") = Some(link);
-        Ok(true)
-    }
-
-    /// Forgets this machine's link **and** its key, so re-linking enrols a new
-    /// device rather than resurrecting a revoked one.
-    pub fn forget(&self) -> Result<(), DeviceError> {
-        *self.link.lock().expect("link poisoned") = None;
-        *self.revoked.lock().expect("revoked poisoned") = None;
-        self.policy.lock().expect("policy poisoned").forget();
-        *self.seq.lock().expect("seq poisoned") = SeqTracker::default();
-        self.online.store(false, Ordering::Release);
-        // Both stores are cleared even if the first refuses: a key left behind
-        // because the link record could not be removed is the one thing that
-        // would let a revoked registration come back.
-        let links = self.links.clear();
-        let keys = self.keys.clear();
-        links?;
-        keys?;
-        Ok(())
-    }
-
-    /// This machine's id while it is linked and approved.
+    /// This machine's id while it is linked and approved, to the person signed in.
     pub fn active_id(&self) -> Option<String> {
         let link = self.link()?;
-        link.is_active().then_some(link.device_id)
+        (link.is_active() && !self.of_another()).then_some(link.device_id)
     }
 
     /// A snapshot of the link, for the channel loop.
@@ -325,9 +255,7 @@ impl DeviceRuntime {
             edge::observe("revoke_forget_failed", err.code());
         }
         *self.revoked.lock().expect("revoked poisoned") = device_id;
-        // The channel aborts every running job before calling this, so their
-        // `leave_job` never runs; the counter would otherwise stay stuck.
-        self.jobs_in_flight.store(0, Ordering::Relaxed);
+        self.no_jobs();
         self.set_error(Some(REVOKED.to_string()));
     }
 
@@ -442,6 +370,12 @@ impl DeviceRuntime {
 
     pub fn resume_from(&self, seq: u64) {
         self.seq.lock().expect("seq poisoned").resume_from(seq);
+    }
+
+    /// Every running job was aborted, so their `leave_job` never runs; the counter would
+    /// otherwise stay stuck.
+    fn no_jobs(&self) {
+        self.jobs_in_flight.store(0, Ordering::Relaxed);
     }
 
     fn enter_job(&self) {

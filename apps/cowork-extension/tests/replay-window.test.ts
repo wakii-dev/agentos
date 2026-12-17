@@ -131,6 +131,18 @@ describe("replay.start with tab: dedicated", () => {
     activeTabUntouched();
   });
 
+  it("a cancel that arrives while the window is still being attached stops the job (cowork #3346)", async () => {
+    // RED when the cancel only releases what is held: nothing is yet, and the job ran on.
+    const [started, cancelled] = await Promise.all([
+      host("replay.start", { job_id: JOB, steps: STEPS, tab: DEDICATED_TAB }),
+      host("replay.cancel", { job_id: JOB }),
+    ]);
+    expect(answer(cancelled)).toEqual({ status: "failed", reason: "cancelled" });
+    expect(answer(started)).toEqual({ status: "failed", reason: "cancelled" });
+    expect(chrome.windowsRemoved).toEqual([jobWindow().windowId]);
+    expect(liveKind()).toBeUndefined();
+  });
+
   it("closes the window after the resumed half", async () => {
     await host("replay.start", { job_id: JOB, steps: STEPS, tab: DEDICATED_TAB, stop_before_seq: 1 });
     expect(answer(await host("replay.resume", { job_id: JOB }))).toMatchObject({ status: "success", steps_run: 2 });

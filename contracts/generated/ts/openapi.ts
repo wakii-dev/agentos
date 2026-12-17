@@ -8449,6 +8449,20 @@ export interface components {
             proof: string;
             /** @description base64url, raw 32 bytes. */
             pubkey_ed25519: string;
+            /**
+             * @description The machine is linked to somebody else (#3346: one machine, one person). Proof
+             *     that it holds the OLD key; the core retires that link in the same transaction.
+             */
+            replaces?: {
+                /**
+                 * @description base64url Ed25519 signature made with the old key over
+                 *     `replace`, `pairing_token`, `sub` and the new `pubkey_ed25519`,
+                 *     joined by a line feed.
+                 */
+                proof: string;
+                /** @description The old key. base64url, raw 32 bytes. */
+                pubkey_ed25519: string;
+            };
         };
         DeviceEnrollResponse: {
             approved_caps: components["schemas"]["DeviceCapability"][];

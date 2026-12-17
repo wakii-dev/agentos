@@ -29,7 +29,7 @@ use crate::write_gate::PendingAsk;
 /// How long a `replay.cancel` may take. The extension answers at once; a
 /// bridge that went away fails fast. Bounded so a dead extension cannot hold
 /// the job's report back.
-const CANCEL_TIMEOUT: Duration = Duration::from_secs(10);
+pub const CANCEL_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Fills the form, asks, and submits only on a verified reference.
 pub async fn run(

@@ -257,6 +257,17 @@ impl JobQueue {
             .collect()
     }
 
+    /// The jobs a browser is working on, with its profile.
+    pub fn running(&self) -> Vec<(String, ProfileSlot)> {
+        let state = self.state.lock().expect("job queue poisoned");
+        state
+            .entries
+            .iter()
+            .filter(|entry| entry.state == ItemState::Running)
+            .map(|entry| (entry.info.job_id.clone(), entry.slot.clone()))
+            .collect()
+    }
+
     /// The profile a queued job runs in — where `replay.continue` must go.
     pub fn slot_of(&self, job_id: &str) -> Option<ProfileSlot> {
         self.with_entry(job_id, |entry| entry.slot.clone())

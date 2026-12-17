@@ -94,11 +94,21 @@ impl DeviceKey {
         if let Some(existing) = store.load()? {
             return Self::from_secret(&existing);
         }
+        let key = Self::mint();
+        key.save(store)?;
+        Ok(key)
+    }
+
+    /// A new key, not stored yet.
+    pub fn mint() -> Self {
         let mut raw = [0u8; SECRET_LEN];
         rand::fill(&mut raw);
-        let key = SigningKey::from_bytes(&raw);
-        store.save(&Secret::new(B64.encode(raw)))?;
-        Ok(Self(key))
+        Self(SigningKey::from_bytes(&raw))
+    }
+
+    pub fn save(&self, store: &dyn SecretStore) -> Result<(), DeviceError> {
+        store.save(&Secret::new(B64.encode(self.0.to_bytes())))?;
+        Ok(())
     }
 
     /// Reads the stored key without creating one. `Err(NotLinked)` when absent.
@@ -147,6 +157,15 @@ pub fn enroll_proof_payload(pairing_token: &str, sub: &str) -> Vec<u8> {
     payload.extend_from_slice(pairing_token.as_bytes());
     payload.extend_from_slice(sub.as_bytes());
     payload
+}
+
+/// Bytes the machine's OLD key signs to leave the person it was linked to (#3346):
+/// possession of that key is what allows retiring the old link. Bound to this enrolment —
+/// its token, its person and the key that takes over.
+pub fn replace_proof_payload(pairing_token: &str, sub: &str, new_pubkey: &str) -> Vec<u8> {
+    ["replace", pairing_token, sub, new_pubkey]
+        .join("\n")
+        .into_bytes()
 }
 
 /// Pulls the `code` out of a `rai-cowork://pair?code=…` deep link.

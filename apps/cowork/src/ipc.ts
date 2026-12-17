@@ -47,8 +47,7 @@ export * from "./ipcQueue";
 export type DeviceStatus = {
   readonly linked: boolean;
   readonly device_id: string | null;
-  /** What this machine is called. */
-  readonly name?: string;
+  readonly name?: string;  // what this machine is called
   readonly status: string | null;
   readonly policy_version: number | null;
   readonly online: boolean;
@@ -56,6 +55,7 @@ export type DeviceStatus = {
   readonly jobs_in_flight: number;
   readonly local_runtime: boolean;
   readonly last_error: string | null;
+  readonly of_another?: boolean;  // linked to somebody other than who signed in (#3346)
 };
 
 /**

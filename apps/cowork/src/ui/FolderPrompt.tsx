@@ -23,7 +23,7 @@ import {
   type DeviceStatus, deviceJobPickFolder, deviceJobsWaiting, deviceStatus, onDeviceEvent,
 } from "../ipc";
 import {
-  FOLDER_POINTS, type WaitingJob, describePickError, describeWaitingReason, isElsewhere, readWaitingJobs,
+  FOLDER_POINTS, type WaitingJob, describePickError, describeWaitingReason, isElsewhere, isOurs, readWaitingJobs,
   waitingAction,
 } from "../machine";
 import { PromptDialog } from "./PromptDialog";
@@ -35,7 +35,7 @@ const keyOf = (job: WaitingJob): string => `${job.job_id}:${job.degrade_reason ?
 
 /** Can this machine open a folder dialog for a shift right now? */
 const canPick = (status: DeviceStatus | null): boolean =>
-  status !== null && status.local_runtime && status.linked && status.status === "active";
+  status !== null && status.local_runtime && isOurs(status) && status.status === "active";
 
 export function FolderPrompt({ hold = false }: { /** Another question is open. */ hold?: boolean } = {}) {
   const [device, setDevice] = useState<DeviceStatus | null>(null);
