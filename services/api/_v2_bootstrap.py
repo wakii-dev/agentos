@@ -75,10 +75,11 @@ def include_tail_routers(app) -> None:
     from . import routes_embed_session
 
     app.include_router(routes_embed_session.router)
-    # spec portal-topbar-dashboard-overview R-5: GET /insights/overview (here for the app.py LOC budget).
-    from . import routes_insights_overview
+    # spec insights-ticket-dashboard T-3/T-4: /insights/departments + /insights/tickets/*
+    # (replaces GET /insights/overview; here for the app.py LOC budget).
+    from . import routes_insights_tickets
 
-    app.include_router(routes_insights_overview.router)
+    app.include_router(routes_insights_tickets.router)
     # Portal v2 BFF facade (/v2/*) — compose-only over the engine routers.
     app.include_router(routes_v2_workflows.router)
     app.include_router(routes_v2_runs.router)

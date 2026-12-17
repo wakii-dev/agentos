@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { LIVING_ENTERPRISE_PATH, NAV_ITEMS, TEACH_PATH, fullPageTarget, isFullPagePath, navLabel, safeInternalPath } from "@/lib/nav";
+import { LIVING_ENTERPRISE_PATH, NAV_ITEMS, TEACH_PATH, capabilityAllowed, fullPageTarget, isFullPagePath, navLabel, safeInternalPath } from "@/lib/nav";
+
+describe("Giá trị & điểm nghẽn (spec insights-ticket-dashboard §Design 1)", () => {
+  const gate = NAV_ITEMS.find((i) => i.to === "/insights")?.capability;
+
+  it("hiện khi có insights.view_domain HOẶC metrics.read", () => {
+    expect(gate).toEqual(["insights.view_domain", "metrics.read"]);
+    expect(capabilityAllowed(gate, (p) => p === "insights.view_domain")).toBe(true);
+    expect(capabilityAllowed(gate, (p) => p === "metrics.read")).toBe(true);
+    expect(capabilityAllowed(gate, () => false)).toBe(false);
+  });
+});
 
 describe("navLabel (TD-0530)", () => {
   it("đọc nhãn từ NAV_ITEMS — tab Dạy việc", () => {

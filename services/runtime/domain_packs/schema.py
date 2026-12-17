@@ -14,6 +14,10 @@ rejected before it ever reaches the DB):
     (fail-safe — a pack cannot hand itself admin-class powers).
   * every role named in ``permission_grants`` MUST be declared in the pack's own
     ``roles`` list (a pack only grants its OWN roles, never someone else's).
+  * the optional ``insights`` block (spec insights-ticket-dashboard §Design 2) names the
+    department's "intake" / "conclude" / "reminder" workflows and the steps holding their
+    data; every key is checked here, an UNKNOWN key fails loud (a typo never becomes a
+    silently empty dashboard).
 
 NOTE: this module is import-safe (it imports the permission registry, which is
 itself import-safe — no DB). It does NOT validate roles against
@@ -35,6 +39,46 @@ class DomainPackError(Exception):
 
 
 @dataclass(frozen=True)
+class IntakeRole:
+    """The workflow a ticket first arrives in (``run_spawns.origin='ticket'``) and where its
+    title / request type are read (``runs.outputs_json``, step id first)."""
+
+    workflow: str
+    ticket_step: str
+    title_field: str
+    type_path: tuple[str, ...] | None = None
+    type_field: str | None = None
+
+
+@dataclass(frozen=True)
+class ConcludeRole:
+    """The workflow whose success means "the ticket reached its conclusion"."""
+
+    workflow: str
+
+
+@dataclass(frozen=True)
+class ReminderRole:
+    """The scan workflow that reminds silent tickets: ``items_path`` = the frame of scanned
+    tickets, ``write_step`` = the step whose ``report[{index, status}]`` says what was written."""
+
+    workflow: str
+    items_path: tuple[str, ...]
+    key_field: str
+    title_field: str
+    write_step: str
+
+
+@dataclass(frozen=True)
+class InsightsConfig:
+    """The ``insights`` block of a department pack; a role left out is "not configured"."""
+
+    intake: IntakeRole | None = None
+    conclude: ConcludeRole | None = None
+    reminder: ReminderRole | None = None
+
+
+@dataclass(frozen=True)
 class DomainPack:
     """A validated, immutable domain-pack descriptor."""
 
@@ -50,6 +94,7 @@ class DomainPack:
     tenants: tuple[str, ...] = ()
     roles: tuple[str, ...] = ()
     permission_grants: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    insights: InsightsConfig | None = None
 
 
 def _require_str(raw: dict, key: str, *, required: bool = True,
@@ -75,6 +120,77 @@ def _str_list(raw: dict, key: str) -> tuple[str, ...]:
             raise DomainPackError(f"{key!r} entries must be non-empty strings")
         out.append(item.strip())
     return tuple(out)
+
+
+# ── the ``insights`` block (spec insights-ticket-dashboard §Design 2) ────────
+
+_INTAKE_KEYS = frozenset({"workflow", "ticket_step", "title_field", "type_path", "type_field"})
+_CONCLUDE_KEYS = frozenset({"workflow"})
+_REMINDER_KEYS = frozenset({"workflow", "items_path", "key_field", "title_field", "write_step"})
+_INSIGHTS_KEYS = frozenset({"intake", "conclude", "reminder"})
+
+
+def _role_obj(raw: Any, where: str, allowed: frozenset[str]) -> dict:
+    if not isinstance(raw, dict):
+        raise DomainPackError(f"{where!r} must be an object")
+    unknown = sorted(set(raw) - allowed)
+    if unknown:
+        raise DomainPackError(f"{where!r} has unknown key(s) {unknown} "
+                              f"(allowed: {sorted(allowed)})")
+    return raw
+
+
+def _role_str(raw: dict, where: str, key: str, *, required: bool = True) -> str | None:
+    val = raw.get(key)
+    if val is None and not required:
+        return None
+    if not isinstance(val, str) or not val.strip():
+        raise DomainPackError(f"'{where}.{key}' must be a non-empty string")
+    return val.strip()
+
+
+def _role_path(raw: dict, where: str, key: str, *, required: bool = True
+               ) -> tuple[str, ...] | None:
+    val = raw.get(key)
+    if val is None and not required:
+        return None
+    if (not isinstance(val, list) or not val
+            or not all(isinstance(p, str) and p.strip() for p in val)):
+        raise DomainPackError(f"'{where}.{key}' must be a non-empty list of non-empty strings")
+    return tuple(p.strip() for p in val)
+
+
+def _parse_insights(raw: Any) -> InsightsConfig | None:
+    """The ``insights`` block, or ``None`` when the pack declares none. Unknown keys, wrong
+    types and a half-declared request type (``type_path`` without ``type_field``) all raise."""
+    if raw is None:
+        return None
+    block = _role_obj(raw, "insights", _INSIGHTS_KEYS)
+    intake = conclude = reminder = None
+    if block.get("intake") is not None:
+        r = _role_obj(block["intake"], "insights.intake", _INTAKE_KEYS)
+        where = "insights.intake"
+        type_path = _role_path(r, where, "type_path", required=False)
+        type_field = _role_str(r, where, "type_field", required=False)
+        if (type_path is None) != (type_field is None):
+            raise DomainPackError("'insights.intake.type_path' and 'type_field' are "
+                                  "declared together or not at all")
+        intake = IntakeRole(workflow=_role_str(r, where, "workflow"),
+                            ticket_step=_role_str(r, where, "ticket_step"),
+                            title_field=_role_str(r, where, "title_field"),
+                            type_path=type_path, type_field=type_field)
+    if block.get("conclude") is not None:
+        r = _role_obj(block["conclude"], "insights.conclude", _CONCLUDE_KEYS)
+        conclude = ConcludeRole(workflow=_role_str(r, "insights.conclude", "workflow"))
+    if block.get("reminder") is not None:
+        where = "insights.reminder"
+        r = _role_obj(block["reminder"], where, _REMINDER_KEYS)
+        reminder = ReminderRole(workflow=_role_str(r, where, "workflow"),
+                                items_path=_role_path(r, where, "items_path"),
+                                key_field=_role_str(r, where, "key_field"),
+                                title_field=_role_str(r, where, "title_field"),
+                                write_step=_role_str(r, where, "write_step"))
+    return InsightsConfig(intake=intake, conclude=conclude, reminder=reminder)
 
 
 def parse(raw: Any) -> DomainPack:
@@ -177,4 +293,5 @@ def parse(raw: Any) -> DomainPack:
         tenants=tenants,
         roles=roles,
         permission_grants=permission_grants,
+        insights=_parse_insights(raw.get("insights")),
     )
