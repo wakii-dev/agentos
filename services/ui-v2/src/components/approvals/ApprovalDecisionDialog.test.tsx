@@ -175,6 +175,24 @@ describe("Hộp duyệt — link trong phần mô tả (R-20)", () => {
   });
 });
 
+describe("Hộp duyệt — tên bước dưới tiêu đề (#3287 R-8)", () => {
+  beforeEach(() => { vi.mocked(approvalAmendmentsApi.labels).mockResolvedValue({}); });
+  const stepLabel = () => document.querySelector('[data-testid="approval-step-label"]');
+
+  it("payload.step_label ⇒ dòng tên bước (đã trim, chữ người dùng, token muted)", () => {
+    renderDialog({ ...BASE, payload: { ...BASE.payload, step_label: "  Xác nhận Monitor " } } as Approval);
+    const el = stepLabel();
+    expect(el?.textContent).toBe("Xác nhận Monitor");
+    expect(el?.getAttribute("data-i18n")).toBe("user-content");
+    expect(el?.className).toContain("text-muted");
+  });
+
+  it.each([[undefined], ["  "], [3], ["Phân quyền Jira cho 31184"]])("step_label %j ⇒ không có dòng", (bad) => {
+    renderDialog({ ...BASE, payload: { ...BASE.payload, step_label: bad } } as Approval);
+    expect(stepLabel()).toBeNull();
+  });
+});
+
 describe("Hộp duyệt — ô sửa bắt buộc", () => {
   it("ô sửa required có sao đỏ + '(bắt buộc)'; ô không bắt buộc thì không", () => {
     const required: Approval = {

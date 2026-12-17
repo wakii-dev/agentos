@@ -377,13 +377,17 @@ async def _grant(ctx, **kw) -> dict:
     return {"granted": kw.get("group")}
 
 
-def _run_engine(pg_store, tmp_path, monkeypatch, script, *, editable=True):
-    """``script`` = one ``(amendments, status)`` per card the run shows."""
+def _run_engine(pg_store, tmp_path, monkeypatch, script, *, editable=True, reads_amended=False):
+    """``script`` = one ``(amendments, status)`` per card the run shows. ``reads_amended`` ⇒
+    ``lookup`` also reads ``${amended_inputs?}`` (#3246, R-6)."""
     from services.runtime import executor_governance
     from services.runtime.dsl import WorkflowDefinition
     from services.runtime.executor import Executor
 
     definition = _definition(editable=("group",) if editable else None)
+    if reads_amended:
+        lookup = next(s for s in definition["steps"] if s["id"] == "lookup")
+        lookup["inputs"]["amended"] = "${" + am.AMENDED_INPUTS_VAR + "?}"
     with pg_store._conn() as c:
         pg_store._exec(c, "INSERT INTO workflows (id, name, status, definition_json) "
                           "VALUES (%s, %s, %s, %s) ON CONFLICT (id) DO NOTHING",
@@ -442,6 +446,47 @@ def test_a_reopened_card_fixed_by_a_second_amendment_goes_on(pg_store, tmp_path,
     assert run["status"] == "succeeded", run.get("error")
     assert len(cards) == 2
     assert _CALLS[-1] == ("grant", {"group": "bo-third"})
+
+
+def test_a_rerun_step_reads_which_inputs_the_approver_changed(pg_store, tmp_path,
+                                                             monkeypatch):
+    """#3246 (R-6): after the approver changes ``group`` the re-run reader sees
+    ``${amended_inputs?}`` == ["group"]; before the card it is absent."""
+    run, _cards = _run_engine(pg_store, tmp_path, monkeypatch,
+                              [({"group": "bo-other"}, "approved")], reads_amended=True)
+    assert run["status"] == "succeeded", run.get("error")
+    lookups = [kw for n, kw in _CALLS if n == "lookup"]
+    assert len(lookups) == 2
+    assert lookups[0].get("amended") is None  # before the card: no variable
+    assert lookups[1]["amended"] == ["group"]
+
+
+def test_without_an_amendment_there_is_no_amended_inputs(pg_store, tmp_path, monkeypatch):
+    run, _cards = _run_engine(pg_store, tmp_path, monkeypatch, [({}, "approved")],
+                              reads_amended=True)
+    assert run["status"] == "succeeded", run.get("error")
+    lookups = [kw for n, kw in _CALLS if n == "lookup"]
+    assert len(lookups) == 1 and lookups[0].get("amended") is None
+
+
+def test_both_engines_set_the_amended_inputs_variable():
+    """Structural pin: the Temporal body sets the same variable as the dev engine."""
+    import inspect
+
+    from services.runtime import workflow
+
+    body = inspect.getsource(workflow.RunWorkflow._settle_amendments)
+    assert "mark_amended(vars_, changed)" in body
+    assert "mark_amended(ctx.vars, changed)" in inspect.getsource(am.settle_in_process)
+
+
+def test_mark_amended_is_sorted_cumulative_and_absent_when_empty():
+    vars_: dict = {}
+    am.mark_amended(vars_, [])
+    assert am.AMENDED_INPUTS_VAR not in vars_
+    am.mark_amended(vars_, {"monitor"})
+    am.mark_amended(vars_, ["group", "monitor"])
+    assert vars_[am.AMENDED_INPUTS_VAR] == ["group", "monitor"]
 
 
 def test_without_editable_inputs_the_engine_is_unchanged(pg_store, tmp_path, monkeypatch):

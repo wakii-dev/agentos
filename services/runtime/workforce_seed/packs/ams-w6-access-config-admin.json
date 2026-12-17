@@ -8249,7 +8249,7 @@
     },
     {
       "id": "wf_ams_sr_12_1",
-      "version": "2.1.4",
+      "version": "2.1.5",
       "status": "published",
       "domain": "ams",
       "name": "SR-12.1 - NCC chưa thấy được PO do chưa được phân quyền nhãn",
@@ -8893,6 +8893,7 @@
                 "epic": "${ib_fields_plan.rows_derived.0.epic || ''}",
                 "fields_only": true,
                 "monitor_only": "${ib_fields_plan.rows_derived.0.monitor_only}",
+                "monitor_seen": "${ib_get_issue.monitor_name || ''}",
                 "assignee_from_monitor": "${ib_fields_plan.rows_derived.0.assignee_from_monitor}",
                 "ticket_note": "",
                 "confirmed": false,

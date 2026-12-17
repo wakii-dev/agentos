@@ -459,7 +459,6 @@ class GoldenEngine:
         tool (``api/_approval_options.take_amendments``) is API-side, not modelled."""
         from services.runtime import approval_amendments as am
         from services.runtime.specs.guard import eval_guard_tristate
-
         from services.runtime.approval_repeat import expand_definition, fold_repeats
         definition = state["compiled"].definition
         vars_, sid = state["vars"], approval["step_id"]
@@ -474,6 +473,7 @@ class GoldenEngine:
         new = {name: value for name, (_old, value) in changes.items()}
         new = {**new, **fold_repeats(new, step_def)}  # a tree a for_each reads (#2610)
         vars_.update(new)
+        am.mark_amended(vars_, changes)  # #3246 R-6: as both engines do, before re-runs
         run.setdefault("amendments", []).append({"approval_id": approval["approval_id"],
                                                  "by": user, "changes": changes})
         steps = definition["steps"]

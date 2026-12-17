@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui";
 import { defineMessages, t, tNode } from "@/lib/i18n";
 import { EscalatedBadge, ExternalContentBadge, QuorumProgress } from "@/components/approvals/GovernanceBadges";
 import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
+import { approvalStepLabelOf } from "@/lib/approvalStepLabel";
 import { TicketScanBlockAction } from "@/components/approvals/TicketScanBlockAction";
 import { approvalStatusLabel, egressBindingsOf, riskLabel, shownAtOf, type Approval } from "@/lib/approvalsApi";
 import { ticketLineOf, ticketViewOf } from "@/lib/approvalTicketView";
@@ -31,7 +32,7 @@ const MSG = defineMessages({
   approvedBy: { id: "work.approvals.list.approved-by", defaultMessage: "Đã duyệt bởi <b>{name}</b>", description: "Người đã duyệt phiếu; {name} = tên tài khoản người duyệt, in đậm qua thẻ <b>" },
   rejectedBy: { id: "work.approvals.list.rejected-by", defaultMessage: "Từ chối bởi <b>{name}</b>", description: "Người đã từ chối phiếu; {name} = tên tài khoản người từ chối, in đậm qua thẻ <b>" },
   submittedBy: { id: "work.approvals.list.submitted-by", defaultMessage: "Người gửi: {name}", description: "Người gửi phiếu; {name} = tên người gửi" },
-  monitor: { id: "work.approvals.list.monitor", defaultMessage: "Monitor: {name}", description: "Tài khoản Monitor đã gắn của ticket trên dòng phiếu duyệt; {name} = tài khoản" },
+  monitor: { id: "work.approvals.list.monitor", defaultMessage: "Monitor hiện tại trên ticket: {name}", description: "Tài khoản Monitor đang gắn trên ticket lúc tạo phiếu (khác ô «Monitor sẽ ghi» của phiếu, #3287); {name} = tài khoản" },
   viewRun: { id: "work.approvals.list.view-run", defaultMessage: "Xem ca làm →", description: "Liên kết tới ca làm của phiếu" },
   list: { id: "work.approvals.list.aria", defaultMessage: "Danh sách phiếu duyệt", description: "aria-label danh sách phiếu duyệt" },
   viewOnly: { id: "work.approvals.list.view-only", defaultMessage: "Chỉ xem", description: "Huy hiệu phiếu anh chị thấy nhưng không phải người duyệt (can_decide=false)" },
@@ -53,6 +54,8 @@ function StatusIcon({ status }: { status: string }) {
 
 function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => void }) {
   const title = useApprovalTitle(approval);
+  // #3287 R-8: tiêu đề là tên quy trình ⇒ tên bước (server ghi) cho biết phiếu thuộc bước nào.
+  const stepLabel = approvalStepLabelOf(approval, title);
   // Tiêu đề ticket (Jira) để người duyệt biết phiếu nói về ticket nào ngay trên danh sách;
   // mức ưu tiên đứng đầu dòng (#2151) để thấy độ gấp trước khi mở phiếu.
   const ticket = ticketViewOf(approval);
@@ -100,6 +103,11 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
               : <StatusIcon status={String(approval.status)} />}
             <span className="truncate font-semibold text-ink" data-i18n="user-content">{title}</span>
           </span>
+          {stepLabel && !mail && (
+            <span className="mt-0.5 block truncate text-xs text-muted" data-i18n="user-content" data-testid="approval-step-label">
+              {stepLabel}
+            </span>
+          )}
           {ticketLine && ticketLine !== title && (
             <span className="mt-1 block truncate text-sm text-ink" data-i18n="user-content">{ticketLine}</span>
           )}

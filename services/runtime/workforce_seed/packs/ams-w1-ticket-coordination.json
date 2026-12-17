@@ -1,5 +1,7 @@
 {
   "_comment": [
+    "#3287 (2026-12-17, spec ams-w1-02-monitor-stale-guard R-7): W1-02 2.3.0 → 2.3.1 — ô sửa monitor trên phiếu s05m_monitor_confirm_approval khai nhãn riêng của bước (editable_inputs[].label = «Monitor sẽ ghi»), để không trùng nhãn «Monitor hiện tại trên ticket» của khối ticket. Nhãn input monitor của quy trình không đổi; giá trị, nguồn chọn, bắt buộc không đổi. Overlay chỉ nâng version.",
+    "#3246 (2026-12-16, TADS-69016, spec ams-w1-02-monitor-stale-guard): W1-02 2.2.0 → 2.3.0, W1-01 1.163.0 → 1.163.1 — W1-02 không ghi đè Monitor người dùng vừa đổi trên Jira. Gốc: W1-02 coi run input monitor là người được chọn, kể cả khi đó chỉ là Monitor bên giao đọc trên Jira trước khi người dùng sửa (TADS-69016: W1-01 đọc Monitor cũ, Reporter đổi Monitor ngay sau đó, s06kc ghi lại Monitor cũ bằng tài khoản người cũ). Thêm input monitor_seen (handoff_only) = Monitor bên giao đã đọc khi định đổi. s02e_transform: monitor_stale = monitor khác rỗng, Monitor trên Jira (ticket_monitor) khác rỗng và khác monitor, và Jira không bằng monitor_seen; monitor_effective = Monitor trên Jira khi stale; customfield_11114 chỉ ghi khi monitor_ok và không stale; note_monitor nêu lý do. s04b_monitor_email tra monitor_effective ⇒ s04c_actor (người duyệt mọi phiếu) = Monitor trên Jira khi stale; 9 actor sau phiếu: chosen_on_card chỉ đúng khi không stale (một luật chung). R-6: nền tảng đặt biến amended_inputs (approval_amendments.AMENDED_INPUTS_VAR, data_flow.RUN_VARS) sau khi AMS sửa ô trên phiếu; s02e / s05cz đọc biến này (tuỳ chọn): Monitor AMS sửa trên phiếu không bao giờ stale. s05cz_actor tính lại monitor_stale bằng reread_monitor (s05cx) + monitor_seen + amended, stale ⇒ loại customfield_11114 khỏi override_fields theo danh sách dropped_keys (drop_assignee #2587 giữ nguyên). s05m_monitor_confirm_approval (+ s05mx/s05my/s05mz/s06ma) không chạy khi stale. W1-01 s07e/s07f/s07r và block ams_ticket_fields (ib_fields_handoff) truyền monitor_seen = Monitor đọc trên Jira (không vào business_keys).",
     "#3289 (2026-12-17, VADS-35780, B chốt 2026-12-16 và 2026-12-17, spec ams-sr-16-1 R-11 (e)): W1-01 1.162.0 (trên ci 1.161.2), ams_required_fields 1.60.0 (trên ci 1.59.1) — hai dòng SR-16.1 nhận mã shop và tên shop ở dạng viết tự do, đọc trên chữ đã bỏ dấu, chữ thường: shop_code pattern → \\b58\\d{3}\\b (số 58xxx đứng riêng, không tính khi nằm trong số dài hơn), shop_name pattern → \\bvx[ \\t]+[a-z]{3} (đoạn bắt đầu «VX» + khoảng trắng + ít nhất 3 chữ cái). Không đổi dòng nào khác, không đổi bước nào của W1-01 (chỉ đọc lại bảng); wf_ams_sr_16_1 2.4.0 (pack W5) đọc và so shop theo cùng hai dạng.",
     "(2026-12-17, TADS-69076, chị Ngân): W1-01 1.161.1 — lượt chuyển use case s07c_action truyền `order_code` lấy từ s03o_order_pick (dẫn xuất mới `handoff_order_code`) thay vì thẳng từ s02_detect: mã đơn trên Description đã được thay bằng mã BU bổ sung ở bình luận (`code_replaced`) thì quy trình use case nhận MÃ MỚI. 56 workflow đích còn lại nhận Y HỆT giá trị cũ: dẫn xuất trả thẳng `map_value('order_code_detect', col, None)` chứ KHÔNG qua cell_text — chuỗi rỗng phải giữ là chuỗi rỗng vì 5 workflow (INC-01.1, INC-05.1, INC-10.1, INC-15.2, INC-16.1) khai báo order_code bắt buộc. Không thêm khoá bàn giao nào (mọi workflow đích phải khai báo đủ input của lượt bàn giao). Tham chiếu tuỳ chọn (`?`); s02_detect + s03o_order_pick vào depends_on.",
     "#3259 (2026-12-16, spec ams-export-rule-template-detect): W1-01 1.160.0 (trên ci 1.159.1), ams_required_fields 1.59.0, ams_data_export_template_words 1.1.0 — SR-06.1 / 07.1 / 08.1: rule lấy data viết theo cột và template gõ tay trong mô tả hoặc bình luận người (source column_rule / column_template của ams_ticket_required_check@1.7.0; ảnh không còn là template); ca mẫu cố định còn thiếu ⇒ s03x_export_check → s03x_export_model (ams_export_spec_classify@1.0.0, tự host, redact) → s03x_export_verdict (câu trích bỏ dấu phải có trong ticket) trước s03r_required; s03b reask_after_reply bật thêm cho use case có dòng column_rule / column_template (câu #3230). pack_version không đổi. Sửa ở finished pack; overlay chỉ nâng version (+ bảng template_words và s03r_required_values giữ khớp).",
@@ -10338,6 +10340,7 @@
                 "project_key": "${s07a_project_key.rows_derived.0.project_key}",
                 "issue_type": "${s01a_jira_get_issue.issuetype}",
                 "monitor": "${s07d_fields.rows_derived.0.monitor || ''}",
+                "monitor_seen": "${s01a_jira_get_issue.monitor_name || ''}",
                 "monitor_only": "${s07d_fields.rows_derived.0.monitor_only}",
                 "confirmed": "${s08m_confirm_data.rows_derived.0.confirmed}",
                 "transition_only": true
@@ -10387,6 +10390,7 @@
                 "pl": "${s07g_chat_decided.rows_derived.0.pl_hand}",
                 "epic": "${s07d_fields.rows_derived.0.epic || ''}",
                 "monitor": "${s07g_chat_decided.rows_derived.0.monitor_hand}",
+                "monitor_seen": "${s01a_jira_get_issue.monitor_name || ''}",
                 "assignee": "${s07d_fields.rows_derived.0.assignee || ''}",
                 "fields_only": true,
                 "assignee_from_monitor": "${s07d_fields.rows_derived.0.assignee_from_monitor}",
@@ -10443,6 +10447,7 @@
                 "pl": "${s07d_fields.rows_derived.0.pl || ''}",
                 "epic": "${s07d_fields.rows_derived.0.epic || ''}",
                 "monitor": "${s07d_fields.rows_derived.0.monitor || ''}",
+                "monitor_seen": "${s01a_jira_get_issue.monitor_name || ''}",
                 "reply_text": "${s08c_confirm_facts.rows_derived.0.refusal_text}",
                 "reply_only": true,
                 "reply_to_testing": true
@@ -10950,7 +10955,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.163.0"
+      "version": "1.163.1"
     },
     {
       "data_classes": [
@@ -11024,6 +11029,15 @@
             "label": "Monitor (username Jira)",
             "name": "monitor",
             "note": "Username Jira người monitor ticket; trống ⇒ không ghi trường Monitor.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Monitor bên giao đã đọc trên Jira",
+            "name": "monitor_seen",
+            "note": "#3246: username Monitor mà quy trình chuyển giao đọc được trên Jira khi định đổi một Monitor đang có (W1-01 gắn lại Monitor ngoài AMS, AMS chọn Monitor trên phiếu W1-01). Monitor trên Jira khác cả Monitor được truyền lẫn giá trị này ⇒ người dùng vừa đổi trên Jira: không ghi Monitor, người duyệt và người đứng tên mọi ghi Jira là Monitor đang có trên Jira. Trống ⇒ chỉ ghi Monitor khi ticket chưa có Monitor hoặc Monitor không đổi.",
             "required": false,
             "type": "string"
           },
@@ -11796,6 +11810,8 @@
                   "ticket_labels": "${s02a_jira_get_issue.labels?}",
                   "tracking_cfg": "${table.ams_ticket_tracking_labels}",
                   "monitor": "${monitor || ''}",
+                  "monitor_seen": "${monitor_seen || ''}",
+                  "amended": "${amended_inputs?}",
                   "pl": "${s00_run_inputs.rows_derived.0.pl_first || ''}",
                   "priority": "${s02a_jira_get_issue.priority || ''}",
                   "project_key": "${project_key}",
@@ -11956,6 +11972,14 @@
                   "expr": "bool(col['monitor']) and bool(regex_match(col['monitor'], '^[A-Za-z0-9._-]{2,64}$')) and 'customfield_11114' in col['ef']"
                 },
                 {
+                  "as": "monitor_stale",
+                  "expr": "cell_text(col['monitor']) != '' and cell_text(map_value('ticket_monitor', col, '')) != '' and cell_text(map_value('ticket_monitor', col, '')) != cell_text(col['monitor']) and not ('monitor' in (map_value('amended', col, None) or [])) and not (cell_text(map_value('monitor_seen', col, '')) != '' and cell_text(map_value('ticket_monitor', col, '')) == cell_text(map_value('monitor_seen', col, '')))"
+                },
+                {
+                  "as": "monitor_effective",
+                  "expr": "cell_text(map_value('ticket_monitor', col, '')) if col['monitor_stale'] else cell_text(col['monitor'])"
+                },
+                {
                   "as": "note_pl",
                   "expr": "join_text([('PL giữ chỗ ' + join_text(map_value('pl_dropped', col, None) or [], ', ') + ' coi như chưa có PL — không ghi') if map_value('pl_dropped', col, None) else '', ('chỉ gắn Monitor lúc quét (monitor_only) — Assignee = Monitor; không ghi PL, Hạn xử lý; quy trình use case gắn sau kết luận' if col['monitor_only_on'] else ('chưa có cấu hình PL/Epic cho project ' + cell_text(col['project_key']) + ' — không ghi PL, Epic') if not col['pl_list'] else ('' if not col['pl_unmatched'] else 'PL ' + join_text(col['pl_unmatched'], ', ') + ' không khớp giá trị cho phép của trường PL trên Jira — không ghi PL đó'))], ' · ')"
                 },
@@ -11965,7 +11989,7 @@
                 },
                 {
                   "as": "note_monitor",
-                  "expr": "'' if bool(col['monitor_ok']) else 'không có username Monitor hợp lệ — không ghi Monitor'"
+                  "expr": "('Monitor trên Jira vừa đổi sang ' + cell_text(map_value('ticket_monitor', col, '')) + ' — giữ người mới, không ghi Monitor ' + cell_text(col['monitor'])) if col['monitor_stale'] else ('' if bool(col['monitor_ok']) else 'không có username Monitor hợp lệ — không ghi Monitor')"
                 },
                 {
                   "as": "epic_ok",
@@ -12009,7 +12033,7 @@
                 },
                 {
                   "as": "fields",
-                  "expr": "({k: v for k, v in [['assignee', ({'name': col['assignee_final']} if col['assignee_final'] else None)]] if v}) if cell_text(map_value('no_conclusion', col, '')) in ['True', 'true', '1'] else ({k: v for k, v in [['duedate', col['due_write']], ['customfield_10403', col['start_write']], ['labels', col['labels_final']], ['assignee', ({'name': col['team_person']} if col['team_given'] and col['team_person'] else ({'name': col['assignee_final']} if col['assignee_final'] and not col['team_given'] else None))], ['customfield_10101', (cell_text(col['epic']) if bool(col['epic_ok']) else None)], ['customfield_10530', ([({'id': map_value('id', o, None)} if map_value('id', o, None) else {'value': map_value('value', o, None)}) for o in col['pl_options']] or None)], ['customfield_11408', ([({'id': map_value('id', col['chain_option'], None)} if map_value('id', col['chain_option'], None) else {'value': map_value('value', col['chain_option'], None)})] if bool(col['chain_option']) else None)], ['customfield_11114', ({'name': col['monitor']} if bool(col['monitor_ok']) else None)], ['issuetype', ({'name': map_value('type_to', col, '')} if map_value('type_to', col, '') else None)]] if v})"
+                  "expr": "({k: v for k, v in [['assignee', ({'name': col['assignee_final']} if col['assignee_final'] else None)]] if v}) if cell_text(map_value('no_conclusion', col, '')) in ['True', 'true', '1'] else ({k: v for k, v in [['duedate', col['due_write']], ['customfield_10403', col['start_write']], ['labels', col['labels_final']], ['assignee', ({'name': col['team_person']} if col['team_given'] and col['team_person'] else ({'name': col['assignee_final']} if col['assignee_final'] and not col['team_given'] else None))], ['customfield_10101', (cell_text(col['epic']) if bool(col['epic_ok']) else None)], ['customfield_10530', ([({'id': map_value('id', o, None)} if map_value('id', o, None) else {'value': map_value('value', o, None)}) for o in col['pl_options']] or None)], ['customfield_11408', ([({'id': map_value('id', col['chain_option'], None)} if map_value('id', col['chain_option'], None) else {'value': map_value('value', col['chain_option'], None)})] if bool(col['chain_option']) else None)], ['customfield_11114', ({'name': col['monitor']} if bool(col['monitor_ok']) and not col['monitor_stale'] else None)], ['issuetype', ({'name': map_value('type_to', col, '')} if map_value('type_to', col, '') else None)]] if v})"
                 },
                 {
                   "as": "assignee_from_uc_fallback",
@@ -12259,12 +12283,13 @@
           },
           {
             "depends_on": [
-              "s00_run_inputs"
+              "s00_run_inputs",
+              "s02e_transform"
             ],
             "guard": "monitor",
             "id": "s04b_monitor_email",
             "params": {
-              "username": "${monitor}"
+              "username": "${s02e_transform.rows_derived.0.monitor_effective || monitor}"
             },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_user_access",
@@ -12471,6 +12496,7 @@
                   "chosen": "${monitor || ''}",
                   "chosen_email": "${s05y_monitor_email.email || ''}",
                   "card_monitor": "${s02a_jira_get_issue.monitor_name || ''}",
+                  "monitor_stale": "${s02e_transform.rows_derived.0.monitor_stale?}",
                   "now_monitor": "${s05x_jira_get_issue.monitor_name || ''}",
                   "now_email": "${s05x_jira_get_issue.monitor_email || ''}",
                   "due": "${s02d_evidence_check.rows_derived.0.evidence_due?}",
@@ -12483,7 +12509,7 @@
               "derivations": [
                 {
                   "as": "chosen_on_card",
-                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor'])"
+                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor']) and not (cell_text(map_value('monitor_stale', col, '')) in ['True', 'true', '1'])"
                 },
                 {
                   "as": "monitor_email",
@@ -12551,6 +12577,7 @@
                   "chosen": "${monitor || ''}",
                   "chosen_email": "${s05ry_monitor_email.email || ''}",
                   "card_monitor": "${s02a_jira_get_issue.monitor_name || ''}",
+                  "monitor_stale": "${s02e_transform.rows_derived.0.monitor_stale?}",
                   "now_monitor": "${s05rx_jira_get_issue.monitor_name || ''}",
                   "now_email": "${s05rx_jira_get_issue.monitor_email || ''}"
                 }
@@ -12561,7 +12588,7 @@
               "derivations": [
                 {
                   "as": "chosen_on_card",
-                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor'])"
+                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor']) and not (cell_text(map_value('monitor_stale', col, '')) in ['True', 'true', '1'])"
                 },
                 {
                   "as": "monitor_email",
@@ -13104,6 +13131,7 @@
                   "chosen": "${monitor || ''}",
                   "chosen_email": "${s05hy_monitor_email.email || ''}",
                   "card_monitor": "${s02a_jira_get_issue.monitor_name || ''}",
+                  "monitor_stale": "${s02e_transform.rows_derived.0.monitor_stale?}",
                   "now_monitor": "${s05hx_jira_get_issue.monitor_name || ''}",
                   "now_email": "${s05hx_jira_get_issue.monitor_email || ''}",
                   "due": "${s02d_evidence_check.rows_derived.0.evidence_due?}",
@@ -13116,7 +13144,7 @@
               "derivations": [
                 {
                   "as": "chosen_on_card",
-                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor'])"
+                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor']) and not (cell_text(map_value('monitor_stale', col, '')) in ['True', 'true', '1'])"
                 },
                 {
                   "as": "monitor_email",
@@ -13184,6 +13212,7 @@
                   "chosen": "${monitor || ''}",
                   "chosen_email": "${s05hry_monitor_email.email || ''}",
                   "card_monitor": "${s02a_jira_get_issue.monitor_name || ''}",
+                  "monitor_stale": "${s02e_transform.rows_derived.0.monitor_stale?}",
                   "now_monitor": "${s05hrx_jira_get_issue.monitor_name || ''}",
                   "now_email": "${s05hrx_jira_get_issue.monitor_email || ''}"
                 }
@@ -13194,7 +13223,7 @@
               "derivations": [
                 {
                   "as": "chosen_on_card",
-                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor'])"
+                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor']) and not (cell_text(map_value('monitor_stale', col, '')) in ['True', 'true', '1'])"
                 },
                 {
                   "as": "monitor_email",
@@ -13625,6 +13654,7 @@
                   "chosen": "${monitor || ''}",
                   "chosen_email": "${s05ty_monitor_email.email || ''}",
                   "card_monitor": "${s02a_jira_get_issue.monitor_name || ''}",
+                  "monitor_stale": "${s02e_transform.rows_derived.0.monitor_stale?}",
                   "now_monitor": "${s05tx_jira_get_issue.monitor_name || ''}",
                   "now_email": "${s05tx_jira_get_issue.monitor_email || ''}"
                 }
@@ -13635,7 +13665,7 @@
               "derivations": [
                 {
                   "as": "chosen_on_card",
-                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor'])"
+                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor']) and not (cell_text(map_value('monitor_stale', col, '')) in ['True', 'true', '1'])"
                 },
                 {
                   "as": "monitor_email",
@@ -13826,6 +13856,7 @@
                   "chosen": "${monitor || ''}",
                   "chosen_email": "${s05ay_monitor_email.email || ''}",
                   "card_monitor": "${s02a_jira_get_issue.monitor_name || ''}",
+                  "monitor_stale": "${s02e_transform.rows_derived.0.monitor_stale?}",
                   "now_monitor": "${s05ax_jira_get_issue.monitor_name || ''}",
                   "now_email": "${s05ax_jira_get_issue.monitor_email || ''}",
                   "assignee_in": "${s00_run_inputs.rows_derived.0.assignee_in || ''}"
@@ -13837,7 +13868,7 @@
               "derivations": [
                 {
                   "as": "chosen_on_card",
-                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor'])"
+                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor']) and not (cell_text(map_value('monitor_stale', col, '')) in ['True', 'true', '1'])"
                 },
                 {
                   "as": "monitor_email",
@@ -13911,9 +13942,10 @@
             "depends_on": [
               "s02a_jira_get_issue",
               "s04c_actor",
-              "s02h_ticket_state"
+              "s02h_ticket_state",
+              "s02e_transform"
             ],
-            "guard": "s00_run_inputs.rows_derived.0.monitor_confirm_run",
+            "guard": "s00_run_inputs.rows_derived.0.monitor_confirm_run and not s02e_transform.rows_derived.0.monitor_stale",
             "id": "s05m_monitor_confirm_approval",
             "payload": {
               "title": "Xác nhận Monitor và Assignee cho ticket ${issue_key}",
@@ -13941,6 +13973,7 @@
             "editable_inputs": [
               {
                 "name": "monitor",
+                "label": "Monitor sẽ ghi",
                 "required": true,
                 "x-agentos-options-from": {
                   "table": "ams_monitors",
@@ -13954,7 +13987,7 @@
             "depends_on": [
               "s05m_monitor_confirm_approval"
             ],
-            "guard": "s00_run_inputs.rows_derived.0.monitor_confirm_run",
+            "guard": "s00_run_inputs.rows_derived.0.monitor_confirm_run and not s02e_transform.rows_derived.0.monitor_stale",
             "id": "s05mx_jira_get_issue",
             "params": {
               "issue_key": "${issue_key}"
@@ -13971,7 +14004,7 @@
             "depends_on": [
               "s05mx_jira_get_issue"
             ],
-            "guard": "s00_run_inputs.rows_derived.0.monitor_confirm_run and monitor",
+            "guard": "s00_run_inputs.rows_derived.0.monitor_confirm_run and not s02e_transform.rows_derived.0.monitor_stale and monitor",
             "id": "s05my_monitor_email",
             "params": {
               "username": "${monitor}"
@@ -13990,7 +14023,7 @@
               "s05mx_jira_get_issue",
               "s02b_jira_get_edit_fields"
             ],
-            "guard": "s00_run_inputs.rows_derived.0.monitor_confirm_run",
+            "guard": "s00_run_inputs.rows_derived.0.monitor_confirm_run and not s02e_transform.rows_derived.0.monitor_stale",
             "id": "s05mz_actor",
             "inputs": {
               "rows": [
@@ -13999,6 +14032,7 @@
                   "chosen": "${monitor || ''}",
                   "chosen_email": "${s05my_monitor_email.email || ''}",
                   "card_monitor": "${s02a_jira_get_issue.monitor_name || ''}",
+                  "monitor_stale": "${s02e_transform.rows_derived.0.monitor_stale?}",
                   "now_monitor": "${s05mx_jira_get_issue.monitor_name || ''}",
                   "now_email": "${s05mx_jira_get_issue.monitor_email || ''}",
                   "assignee_in": "${s00_run_inputs.rows_derived.0.assignee_in || ''}",
@@ -14011,7 +14045,7 @@
               "derivations": [
                 {
                   "as": "chosen_on_card",
-                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor'])"
+                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor']) and not (cell_text(map_value('monitor_stale', col, '')) in ['True', 'true', '1'])"
                 },
                 {
                   "as": "monitor_email",
@@ -14042,12 +14076,18 @@
           {
             "degrade_when_skipped": {
               "reason": "Không xác định được Monitor để gắn Assignee — AMS gắn trên Jira.",
-              "unless": "not s00_run_inputs.rows_derived.0.monitor_confirm_run"
+              "unless": "not s00_run_inputs.rows_derived.0.monitor_confirm_run",
+              "cases": [
+                {
+                  "when": "s02e_transform.rows_derived.0.monitor_stale",
+                  "reason": "Monitor trên Jira vừa đổi sang ${s02a_jira_get_issue.monitor_name?} — giữ người mới, không mở phiếu xác nhận Monitor ${monitor?}; lượt quét sau hỏi lại theo Monitor mới."
+                }
+              ]
             },
             "depends_on": [
               "s05mz_actor"
             ],
-            "guard": "s00_run_inputs.rows_derived.0.monitor_confirm_run and s05mz_actor.rows_derived.0.fields",
+            "guard": "s00_run_inputs.rows_derived.0.monitor_confirm_run and not s02e_transform.rows_derived.0.monitor_stale and s05mz_actor.rows_derived.0.fields",
             "approval_text": "Gắn Monitor làm người phụ trách của ticket",
             "id": "s06ma_jira_update_issue",
             "params": {
@@ -14234,6 +14274,9 @@
                   "chosen": "${monitor || ''}",
                   "chosen_email": "${s05cy_monitor_email.email || ''}",
                   "card_monitor": "${s02a_jira_get_issue.monitor_name || ''}",
+                  "card_stale": "${s02e_transform.rows_derived.0.monitor_stale?}",
+                  "monitor_seen": "${monitor_seen || ''}",
+                  "amended": "${amended_inputs?}",
                   "now_monitor": "${s05cx_jira_get_issue.monitor_name || ''}",
                   "now_email": "${s05cx_jira_get_issue.monitor_email || ''}",
                   "due": "${s02d_evidence_check.rows_derived.0.evidence_due?}",
@@ -14253,18 +14296,6 @@
             "params": {
               "column_formats": {},
               "derivations": [
-                {
-                  "as": "chosen_on_card",
-                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor'])"
-                },
-                {
-                  "as": "monitor_email",
-                  "expr": "cell_text(col['chosen_email']) if col['chosen_on_card'] else (cell_text(col['now_email']) if cell_text(col['now_monitor']) != '' else cell_text(col['chosen_email']))"
-                },
-                {
-                  "as": "evidence_items",
-                  "expr": "('Không đính kèm ảnh bằng chứng: ' + cell_text(col['problem'])) if cell_text(col['problem']) != '' else [{'key': cell_text(col['key']), 'monitor_email': cell_text(col['monitor_email']), 'ref': w['ref'], 'filename': w['filename']} for w in (col['due'] or [])]"
-                },
                 {
                   "as": "now_key_raw",
                   "expr": "map_value('key', col['now_issue'], '__MISSING__')"
@@ -14326,6 +14357,26 @@
                   "expr": "(col['now_mon_raw'] != '__MISSING__') and not_null(col['now_mon_raw']) and (col['now_mon_raw'] != cell_text(col['now_mon_raw']))"
                 },
                 {
+                  "as": "monitor_stale",
+                  "expr": "(cell_text(map_value('card_stale', col, '')) in ['True', 'true', '1']) or (cell_text(col['chosen']) != '' and col['reread_monitor'] != '' and col['reread_monitor'] != cell_text(col['chosen']) and not ('monitor' in (map_value('amended', col, None) or [])) and not (cell_text(map_value('monitor_seen', col, '')) != '' and col['reread_monitor'] == cell_text(map_value('monitor_seen', col, ''))))"
+                },
+                {
+                  "as": "chosen_on_card",
+                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor']) and not (cell_text(map_value('monitor_stale', col, '')) in ['True', 'true', '1'])"
+                },
+                {
+                  "as": "monitor_email",
+                  "expr": "cell_text(col['chosen_email']) if col['chosen_on_card'] else (cell_text(col['now_email']) if cell_text(col['now_monitor']) != '' else cell_text(col['chosen_email']))"
+                },
+                {
+                  "as": "evidence_items",
+                  "expr": "('Không đính kèm ảnh bằng chứng: ' + cell_text(col['problem'])) if cell_text(col['problem']) != '' else [{'key': cell_text(col['key']), 'monitor_email': cell_text(col['monitor_email']), 'ref': w['ref'], 'filename': w['filename']} for w in (col['due'] or [])]"
+                },
+                {
+                  "as": "drop_monitor",
+                  "expr": "col['monitor_stale'] and 'customfield_11114' in (col['planned_fields'] or {})"
+                },
+                {
                   "as": "monitor_unchanged",
                   "expr": "col['reread_mon_valid'] and (col['reread_monitor'] == cell_text(col['planned_assignee'])) and (cell_text(col['planned_assignee']) != '')"
                 },
@@ -14343,11 +14394,11 @@
                 },
                 {
                   "as": "dropped_keys",
-                  "expr": "['assignee'] if col['drop_assignee'] else []"
+                  "expr": "(['assignee'] if col['drop_assignee'] else []) + (['customfield_11114'] if col['drop_monitor'] else [])"
                 },
                 {
                   "as": "override_fields",
-                  "expr": "({k: col['planned_fields'][k] for k in (col['planned_fields'] or {}) if k != 'assignee'}) if col['drop_assignee'] else None"
+                  "expr": "({k: col['planned_fields'][k] for k in (col['planned_fields'] or {}) if k not in col['dropped_keys']}) if col['dropped_keys'] else None"
                 },
                 {
                   "as": "post_uc_note",
@@ -14359,7 +14410,7 @@
                 },
                 {
                   "as": "update_items",
-                  "expr": "[] if (col['drop_assignee'] and not col['override_fields']) else [{'key': cell_text(col['key']), 'monitor_email': cell_text(col['monitor_email'])}]"
+                  "expr": "[] if (col['dropped_keys'] and not col['override_fields']) else [{'key': cell_text(col['key']), 'monitor_email': cell_text(col['monitor_email'])}]"
                 },
                 {
                   "as": "override_dup",
@@ -14532,6 +14583,7 @@
                   "chosen": "${monitor || ''}",
                   "chosen_email": "${s05kry_monitor_email.email || ''}",
                   "card_monitor": "${s02a_jira_get_issue.monitor_name || ''}",
+                  "monitor_stale": "${s02e_transform.rows_derived.0.monitor_stale?}",
                   "now_monitor": "${s05krx_jira_get_issue.monitor_name || ''}",
                   "now_email": "${s05krx_jira_get_issue.monitor_email || ''}"
                 }
@@ -14542,7 +14594,7 @@
               "derivations": [
                 {
                   "as": "chosen_on_card",
-                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor'])"
+                  "expr": "cell_text(col['chosen']) != '' and cell_text(col['chosen']) != cell_text(col['card_monitor']) and not (cell_text(map_value('monitor_stale', col, '')) in ['True', 'true', '1'])"
                 },
                 {
                   "as": "monitor_email",
@@ -15213,7 +15265,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.2.0"
+      "version": "2.3.1"
     },
     {
       "data_classes": [

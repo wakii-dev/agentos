@@ -53,11 +53,27 @@ describe("ApprovalList — tiêu đề ticket trên dòng chờ duyệt", () => 
     expect(titleRow?.querySelector("svg")).toBeTruthy();
   });
 
-  it("ticket_view có monitor ⇒ hiện dòng Monitor; vắng ⇒ không hiện (#2144)", () => {
+  it("ticket_view có monitor ⇒ hiện dòng «Monitor hiện tại trên ticket» (#2144, #3287 R-7); vắng ⇒ không hiện", () => {
     renderList([row({ title: "Phiếu A", ticket_view: { issue_key: "TADS-3", title: "Đơn lỗi", monitor: "svc.monitor" } })]);
-    expect(screen.getByText("Monitor: svc.monitor")).toBeTruthy();
+    expect(screen.getByText("Monitor hiện tại trên ticket: svc.monitor")).toBeTruthy();
     renderList([row({ title: "Phiếu B", ticket_view: { issue_key: "TADS-4", title: "Đơn khác" } })]);
-    expect(screen.getAllByText(/^Monitor:/)).toHaveLength(1);
+    expect(screen.getAllByText(/^Monitor hiện tại trên ticket:/)).toHaveLength(1);
+  });
+
+  it("#3287 R-8: payload.step_label ⇒ dòng tên bước dưới tiêu đề; hai phiếu cùng tiêu đề vẫn phân biệt được", () => {
+    const { container } = renderList([
+      { ...row({ title: "[TADS-5] - WF-W1-02", step_label: " Xác nhận Monitor " }), approval_id: "ap_m" },
+      { ...row({ title: "[TADS-5] - WF-W1-02", step_label: "Kết luận ticket" }), approval_id: "ap_c" },
+    ]);
+    const labels = Array.from(container.querySelectorAll('[data-testid="approval-step-label"]'));
+    expect(labels.map((el) => el.textContent)).toEqual(["Xác nhận Monitor", "Kết luận ticket"]);
+    expect(labels[0].getAttribute("data-i18n")).toBe("user-content");
+    expect(labels[0].className).toContain("text-muted");
+  });
+
+  it.each([[undefined], [""], ["   "], [7], ["Phiếu E"]])("#3287 R-8: step_label %j (vắng / rỗng / sai kiểu / trùng tiêu đề) ⇒ không có dòng", (bad) => {
+    const { container } = renderList([row({ title: "Phiếu E", step_label: bad })]);
+    expect(container.querySelector('[data-testid="approval-step-label"]')).toBeNull();
   });
 
   it("phiếu không có ticket_view ⇒ không thêm dòng", () => {

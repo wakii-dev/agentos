@@ -54,6 +54,19 @@ AMEND_PATCH = "approval-amendments-v1"
 #: fails ``pack_lint``. ``RECHECK_PATCH`` = ``workflow.patched`` id of the Temporal body.
 RECHECK_KEY = "amend_recheck_guard"
 RECHECK_PATCH = "approval-amend-recheck-opt-out-v1"
+#: Run variable naming the inputs an approver changed on a card (sorted list of input
+#: names), set by both run bodies before the dependent steps run again; absent when no
+#: input was amended. A step reads it as ``${amended_inputs?}`` to tell an approver's
+#: deliberate choice from a value handed over earlier (#3246, spec R-6). Generic.
+AMENDED_INPUTS_VAR = "amended_inputs"
+
+
+def mark_amended(vars_: dict, names: Iterable[str]) -> None:
+    """Add ``names`` to the run variable :data:`AMENDED_INPUTS_VAR` (sorted, cumulative);
+    nothing when ``names`` is empty. The one writer for every run body (#3246 R-6)."""
+    names = set(names)
+    if names:
+        vars_[AMENDED_INPUTS_VAR] = sorted(set(vars_.get(AMENDED_INPUTS_VAR) or ()) | names)
 #: Bounds of one decision (a card is a handful of fields, never a bulk channel).
 MAX_AMENDMENTS = 32
 #: model-level bound of one decision (abuse stop); a card's own bound is ``MAX_AMENDMENTS``,
@@ -447,6 +460,7 @@ async def settle_in_process(executor: Any, wf: Any, step: Any, ctx: Any,
         ctx.vars.update(applied)
         ctx.inputs.update(applied)
         changed |= set(amended)
+        mark_amended(ctx.vars, changed)
         steps = [s.model_dump(exclude_none=True) for s in wf.steps]
         for dep in dependent_steps(steps, step.id, applied):
             ctx.vars.pop(dep["id"], None)
@@ -468,9 +482,10 @@ async def settle_in_process(executor: Any, wf: Any, step: Any, ctx: Any,
 
 
 __all__ = ["MAX_MULTI_ITEMS", "MULTI_KEY", "MULTI_SEP", "entry_multiple", "multi_items",
-           "SUGGESTED_FROM_KEY", "AMENDMENTS_KEY", "AMEND_PATCH", "EDITABLE_KEY", "MAX_AMENDMENTS",
+           "SUGGESTED_FROM_KEY", "AMENDED_INPUTS_VAR", "AMENDMENTS_KEY", "AMEND_PATCH",
+           "EDITABLE_KEY", "MAX_AMENDMENTS",
            "MAX_VALUE_LEN", "PROBLEM_KEY", "amended_values", "amendment_problems",
-           "conjuncts", "dependent_steps", "editable_entries", "editable_inputs",
+           "conjuncts", "dependent_steps", "editable_entries", "editable_inputs", "mark_amended",
            "effective_inputs", "find_step", "input_specs", "own_guard", "recheck_problem",
            "RECHECK_KEY", "RECHECK_PATCH",
            "record", "required_missing", "rows_for", "settle_in_process",

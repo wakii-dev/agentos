@@ -123,6 +123,8 @@ def editable_fields(store: Any, appr: Mapping[str, Any]) -> list[dict[str, Any]]
                            ) else None
         field = _build_field(spec, params=current, text="", today=date.today(),
                              required=require)
+        if isinstance(entry.get("label"), str) and entry["label"].strip():  # #3287 R-7
+            field["label"] = entry["label"].strip()  # the step's wording; the input keeps its own
         if entry_multiple(entry):  # R-26: a list, one value per line (chips on the card)
             field["multiple"] = True
         # a picker also when the run suggests values (R-11: suggestions are its first options)

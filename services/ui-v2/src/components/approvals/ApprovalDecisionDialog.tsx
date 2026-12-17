@@ -39,6 +39,7 @@ import { MailViewPanel } from "@/components/approvals/MailViewPanel";
 import { mailViewOf } from "@/lib/approvalMailView";
 import { EscalatedBadge, QuorumProgress } from "@/components/approvals/GovernanceBadges";
 import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
+import { approvalStepLabelOf } from "@/lib/approvalStepLabel";
 import { useApprovalLabels } from "@/components/approvals/useApprovalLabels";
 import { Linkify } from "@/components/kb/Linkify";
 import { ApprovalAmendFields } from "@/components/approvals/ApprovalAmendFields";
@@ -87,6 +88,7 @@ export function ApprovalDecisionDialog({
   const [terms, setTerms] = useState<Record<string, string>>({});
   const [termErrors, setTermErrors] = useState<Record<string, string>>({});
   const title = useApprovalTitle(approval);
+  const stepLabel = approvalStepLabelOf(approval, title);
   const cardLabels = useApprovalLabels(approval);
 
   // Mở phiếu khác ⇒ xoá form cũ (hộp ghi chú tự xoá chữ khi đổi `approvalId`).
@@ -180,6 +182,10 @@ export function ApprovalDecisionDialog({
       }
     >
       <div className="flex flex-col gap-4">
+        {/* #3287 R-8: tiêu đề là tên quy trình ⇒ tên bước ngay dưới tiêu đề (cùng nguồn với danh sách). */}
+        {stepLabel && !mailView && (
+          <p className="-mt-2 text-sm text-muted" data-i18n="user-content" data-testid="approval-step-label">{stepLabel}</p>
+        )}
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
           <Badge className={st.cls}>{st.text}</Badge>
           {risk && <Badge className={risk.cls}>{risk.text}</Badge>}

@@ -2964,6 +2964,7 @@
                 "issue_type": "${ib_get_issue.issuetype || issue_type}",
                 "monitor": "${ib_fields_plan.rows_derived.0.monitor || ''}",
                 "monitor_only": "${ib_fields_plan.rows_derived.0.monitor_only}",
+                "monitor_seen": "${ib_get_issue.monitor_name || ''}",
                 "pl": "${ib_fields_plan.rows_derived.0.pl || ''}",
                 "pl_classify_only": "${ib_own_route.rows_mapped.0.concludes || false}",
                 "project_key": "${project_key}",
@@ -5013,7 +5014,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.8.2"
+      "version": "2.8.3"
     },
     {
       "data_classes": [
@@ -5654,6 +5655,7 @@
                 "issue_type": "${ib_get_issue.issuetype || issue_type}",
                 "monitor": "${ib_fields_plan.rows_derived.0.monitor || ''}",
                 "monitor_only": "${ib_fields_plan.rows_derived.0.monitor_only}",
+                "monitor_seen": "${ib_get_issue.monitor_name || ''}",
                 "pl": "${ib_fields_plan.rows_derived.0.pl || ''}",
                 "pl_classify_only": "${ib_own_route.rows_mapped.0.concludes || false}",
                 "project_key": "${project_key}",
@@ -7086,7 +7088,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.8.0"
+      "version": "1.8.1"
     },
     {
       "data_classes": [

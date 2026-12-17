@@ -19,7 +19,9 @@ attachments or links). Source order (D-2), the first that has content wins:
 ``captured_at`` is the SERVER's UTC time on every branch that has a ticket_view (AD-12). Also sets
 the card title: the workflow's name with its run-mode tag (:func:`workflow_title`, spec
 ams-workflow-name-prefix R-8), or the domain's title template when it has one
-(:func:`render_title_template`, R-9); without a name, the step's own title when the payload has none (R-4). Fail-soft: enrichment never raises out
+(:func:`render_title_template`, R-9); without a name, the step's own title when the payload has none (R-4).
+When the title becomes the workflow's name, ``payload.step_label`` = the step's static title
+(:func:`default_title`) so cards of one run stay apart (#3287). Fail-soft: enrichment never raises out
 of :func:`enrich_card` (an approval must not fail to exist). Nothing of a ticket's content is ever
 logged or used as a metric label (R-8). Top-level imports are stdlib only (config and the
 definition loader are imported lazily).
@@ -371,11 +373,15 @@ async def _enrich(store, run_id, base, step, step_id, reader, definition) -> dic
     if not _is_question(base.get("title")):  # AD-7 first: a question keeps its words
         from services.api.config_integrations import get_approval_title_templates
         template = get_approval_title_templates().get(domain)
-    if template and (title := render_title_template(
-            template, ticket_key=key, workflow_name=definition.get("name"))):
-        base["title"] = title  # R-9: the domain's template (AMS: "[KEY] - name"), no tag
-    elif title := workflow_title(definition.get("name"), base.get("title"), step.get("title")):
+    if (title := (template and render_title_template(
+            template, ticket_key=key, workflow_name=definition.get("name")))
+            or workflow_title(definition.get("name"), base.get("title"), step.get("title"))):
+        # R-9 template (AMS: "[KEY] - name", no tag) else the R-8 name with its run-mode tag.
         base["title"] = title
+        # #3287 R-8: every card of a run now shares the workflow's name; the step's own static
+        # title tells them apart (shown under the title). Absent when the step has none.
+        if step_label := default_title(step):
+            base["step_label"] = step_label
     elif not str(base.get("title") or "").strip() and (title := default_title(step)):
         base["title"] = title  # R-4 fallback: a definition without a name
     if key is None and not _has_content(declared):

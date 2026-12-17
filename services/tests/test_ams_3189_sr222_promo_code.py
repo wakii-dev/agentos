@@ -64,7 +64,7 @@ def test_the_gate_and_the_extractor_agree_on_the_code_the_requester_typed():
     """#2398: có/thiếu phải suy ra từ đúng mẫu mà UC dùng để lấy giá trị."""
     import re
     gate = _required_row("SR-22.2")["pattern"]
-    text = f"Mã đơn: 8" + "0" * 22 + f"\n{BAD}"
+    text = "Mã đơn: 8" + "0" * 22 + f"\n{BAD}"
     gate_hit = bool(re.search(gate, text.lower()))
     extracted = _ev("s00b_ticket_facts", "text_codes", {"text": text, "code": ""})
     assert gate_hit is True, "cổng dữ liệu vẫn phải coi là ticket có nêu CTKM"
@@ -170,4 +170,4 @@ def test_versions():
     assert frag["workflow"]["version"] == "1.5.0"
     w1 = _pack("ams-w1-ticket-coordination.json")
     assert next(t for t in w1["tables"] if t["name"] == "ams_required_fields")["version"] == "1.60.0"
-    assert next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.163.0"
+    assert next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.163.1"
