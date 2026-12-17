@@ -13,6 +13,7 @@
     "#3183 (2026-12-15, FADS-53869; spec ams-inc-02-1-aegis AD-30…AD-33): wf_ams_inc_02_1 1.5.3 → 1.6.0 — (1) s00c phân loại link fptshop: link đơn hàng (…/<20–25 chữ số>) hoặc trang giỏ hàng/thanh toán không còn là link sản phẩm (ref_text/link_slug), mã đơn lấy từ ô ref hoặc link đơn, ticket chỉ có mã đơn nay có tra (has_any_input thêm has_order_code); (2) s07a ghim mcp_ict_order_read_get_order_by_order_code 1.1.0 và khối ams_order_oms_reconcile (ib_*, khuôn s01h–s01m của INC-08.1): đối chiếu payments ↔ omsPayments theo paymentCode, dung sai 0; chỉ `mismatch` là lỗi thanh toán, thiếu số / chỉ một phía ⇒ payment_unverified (không coi là 0); (3) s07c: lỗi đọc khuyến mãi không che lỗi thanh toán đã thấy (positive_payment_error); (4) s08a: 13 luật LOẠI TRỪ NHAU (đúng một luật khớp ở mọi tổ hợp, check_id không bao giờ ghép «a; b»), thêm luật lookup_error «chưa đối chiếu được số tiền»; (5) s08d: chữ riêng cho link không phải trang sản phẩm, đơn chưa đối chiếu tiền, tên trạng thái đơn và số tiền hai phía. Bảng ams_w4_conclusions, ams_w4_inc_02_epic_rules, file mock, INC-02.2 và UC khác không đổi.",
     "#3151 (spec ams-inc-09-1-aegis; aegis !538 / aegis#558): wf_ams_inc_09_1 1.12.0 → 1.13.0 — s03a_get_transactions_by_order_code sends ONE code (order_code, a string) to the NEW skill mcp_ict_warranty_read_get_warranty_transactions_by_order_code 1.0.0 (tool arg orderCode; aegis wraps [code] for the upstream) instead of the array order_codes; s01d_origin.lookup_items carries order_code. No other workflow or table changes.",
     "#3060 (spec ams-epic-inc181-inc091): wf_ams_inc_18_1 1.4.2 → 1.5.0, wf_ams_inc_09_1 1.11.0 → 1.12.0, ams_w4_inc_18_1_conclusions 1.2.0 + ams_w4_inc_09_1_guidance 1.3.0 — mọi bàn giao mang Epic; nhánh không lỗi / hỏi bổ sung / báo Monitor đi làn «không lỗi» của WF-W1-02 (khuôn #3037) rồi mới tới WF-W1-04.",
+    "#3315 (2026-12-17, AMS «nếu không phải lỗi thì chuyển Type Incident → Support Request»; spec ams-inc-02-3-aegis AD-44): wf_ams_inc_02_3 1.18.0, ams_w4_inc_02_3_conclusions 1.10.0 — s03e_handoff chuyển issue_type_to (cột mới của bảng kết luận; ui_not_seen = «Support Request», còn lại rỗng) cho WF-W1-02, giữ nguyên Bước 8 (comment, Monitor, Testing).",
     "#3201 (2026-12-14, AMS FADS-53870 «comment khó hiểu»; spec ams-inc-02-3-aegis AD-43): wf_ams_inc_02_3 1.17.0, ams_w4_inc_02_3_conclusions 1.9.0 — câu trả lời requester có thêm chỗ {page_link} (link trang requester gửi, s00c page_link); câu ui_not_seen nêu trang đã mở + ảnh chụp đính kèm + chưa thấy lỗi như mô tả, nhờ ghi rõ các bước thao tác và ảnh lỗi. Nhánh (Bước 8) không đổi.",
     "#3113 (2026-12-11, FADS-53672; spec ams-inc-02-3-aegis AD-42): wf_ams_inc_02_3 1.16.1 — the product table image (s03d_evidence_web, product-web-run_*.png) is made and attached only when there is product data to show (s02b found = yes) or «not found» is the conclusion (product_unresolved); a ticket with only a page link (gio-hang, trang chủ) got a table reading «ticket chưa ghi sản phẩm / Không / Chưa kiểm» that AMS read as «product not found». The page shot (product-page) is unchanged.",
     "#3105 (2026-12-11, sheet INC-02.3 4.2 + AMS 08/12, chủ W1-02 «AI không rõ sao lại báo lỗi», FADS-53609; spec ams-inc-02-3-aegis AD-40): wf_ams_inc_02_3 1.16.0 — bước 4.2 chỉ có hai nhánh theo sheet: AI thấy lỗi đúng như mô tả ⇒ 4.3/4.4; AI KHÔNG xác nhận được lỗi như mô tả (no hoặc unclear) ⇒ kết luận ui_not_seen ⇒ Bước 8 (comment mẫu, Assignee = Monitor, Testing) qua s03e_handoff như mọi kết luận — lượt chạy succeeded, không còn dừng giữa chừng / W1-02 «Không có trường nào để ghi». Lỗi hệ thống (chụp trang thất bại; phiên SSO hết hạn khi AI thấy lỗi) vẫn là lỗi.",
@@ -734,9 +735,13 @@
         {
           "name": "assignee_monitor",
           "type": "boolean"
+        },
+        {
+          "name": "issue_type_to",
+          "type": "string"
         }
       ],
-      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL = ICT2.1 (FADS: WebFPTShop, CMS; assignee W1-02 tra từ Masterdata, spec AD-29); đội, Epic để trống, AMS chọn ở phiếu WF-W1-02. Mọi kết luận giữ trạng thái ticket (chuẩn AMS: W1-04 giữ trạng thái). confirmed: false (data_ok, product_unresolved) ⇒ WF-W1-02 không chuyển «1. Confirm», ticket ở lại Open; true (cms_not_published, web_image_missing) ⇒ chuyển «1. Confirm» (B 2026-11-25). #2474: câu nguyên nhân viết theo «lý do; việc tiếp theo» — ghi chú cho team dự án chỉ lấy phần trước dấu «;» đầu tiên; câu không có «;» chỉ là việc tiếp theo (kết quả đã nêu lý do) nên ghi chú không lấy. 1.4.0 (#2866, sheet 4.2 + AMS 08/12): data_ok = 4.2 «không thấy lỗi như mô tả» → Bước 8: câu trả lời nguyên văn AMS, to_testing (W1-04 chuyển Open → Testing), assignee_monitor (Assignee = Monitor của ticket). Kết luận khác giữ nguyên. 1.5.0 (#2895, sheet 4.2 chụp ảnh thật): ui_not_seen = AI so ảnh chụp trang với mô tả requester, không thấy lỗi → cùng nhánh trả lời requester, Assignee = Monitor, Testing như data_ok. 1.6.0 (#2992): data_ok = AI thấy lỗi nhưng dữ liệu, CMS đều đúng → câu trả lời riêng (không còn «không thấy bị lỗi»), vẫn Bước 8 (Testing, Assignee = Monitor); ui_page_error = AI thấy lỗi ở trang không phải trang sản phẩm → đội dự án, PL ICT2.1. 1.7.0 (#3006): câu trả lời theo «Kịch bản comment mẫu» của AMS: thông tin chưa khớp (ui_not_seen, product_unresolved) = «Nhờ {reporter} check lại thông tin báo lỗi…»; chuyển dự án (cms_not_published, web_image_missing, ui_page_error) = «Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.»; không còn lời chào «Dear anh/chị». {reporter} = tag người ghi nhận. 1.8.0 (#3079): Epic = FADS-1868 «7.7.FADS. Web/App FPTShop lỗi giao diện/thao tác» cho mọi kết luận (masterdata Epic FADS); ui_not_seen = AI không xác nhận được lỗi như mô tả (#3105). 1.9.0 (#3201, AMS 14/12 FADS-53870 «comment khó hiểu»): câu ui_not_seen nói rõ hệ thống đã mở trang nào ({page_link} = link requester gửi), ảnh chụp đính kèm và chưa thấy lỗi như mô tả, rồi nhờ ghi rõ các bước thao tác + ảnh lỗi (lỗi chỉ hiện sau thao tác không thấy được khi chỉ mở link). product_unresolved giữ câu mẫu.",
+      "description": "INC-02.3: kết luận → PL / đội / câu phản hồi requester. PL = ICT2.1 (FADS: WebFPTShop, CMS; assignee W1-02 tra từ Masterdata, spec AD-29); đội, Epic để trống, AMS chọn ở phiếu WF-W1-02. Mọi kết luận giữ trạng thái ticket (chuẩn AMS: W1-04 giữ trạng thái). confirmed: false (data_ok, product_unresolved) ⇒ WF-W1-02 không chuyển «1. Confirm», ticket ở lại Open; true (cms_not_published, web_image_missing) ⇒ chuyển «1. Confirm» (B 2026-11-25). #2474: câu nguyên nhân viết theo «lý do; việc tiếp theo» — ghi chú cho team dự án chỉ lấy phần trước dấu «;» đầu tiên; câu không có «;» chỉ là việc tiếp theo (kết quả đã nêu lý do) nên ghi chú không lấy. 1.4.0 (#2866, sheet 4.2 + AMS 08/12): data_ok = 4.2 «không thấy lỗi như mô tả» → Bước 8: câu trả lời nguyên văn AMS, to_testing (W1-04 chuyển Open → Testing), assignee_monitor (Assignee = Monitor của ticket). Kết luận khác giữ nguyên. 1.5.0 (#2895, sheet 4.2 chụp ảnh thật): ui_not_seen = AI so ảnh chụp trang với mô tả requester, không thấy lỗi → cùng nhánh trả lời requester, Assignee = Monitor, Testing như data_ok. 1.6.0 (#2992): data_ok = AI thấy lỗi nhưng dữ liệu, CMS đều đúng → câu trả lời riêng (không còn «không thấy bị lỗi»), vẫn Bước 8 (Testing, Assignee = Monitor); ui_page_error = AI thấy lỗi ở trang không phải trang sản phẩm → đội dự án, PL ICT2.1. 1.7.0 (#3006): câu trả lời theo «Kịch bản comment mẫu» của AMS: thông tin chưa khớp (ui_not_seen, product_unresolved) = «Nhờ {reporter} check lại thông tin báo lỗi…»; chuyển dự án (cms_not_published, web_image_missing, ui_page_error) = «Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.»; không còn lời chào «Dear anh/chị». {reporter} = tag người ghi nhận. 1.8.0 (#3079): Epic = FADS-1868 «7.7.FADS. Web/App FPTShop lỗi giao diện/thao tác» cho mọi kết luận (masterdata Epic FADS); ui_not_seen = AI không xác nhận được lỗi như mô tả (#3105). 1.9.0 (#3201, AMS 14/12 FADS-53870 «comment khó hiểu»): câu ui_not_seen nói rõ hệ thống đã mở trang nào ({page_link} = link requester gửi), ảnh chụp đính kèm và chưa thấy lỗi như mô tả, rồi nhờ ghi rõ các bước thao tác + ảnh lỗi (lỗi chỉ hiện sau thao tác không thấy được khi chỉ mở link). product_unresolved giữ câu mẫu. 1.10.0 (#3315, AMS 17/12): cột issue_type_to — «Support Request» cho ui_not_seen (không phải lỗi: không thấy lỗi như mô tả ⇒ đổi Type Incident → Support Request), rỗng cho các kết luận khác; WF-W1-02 ghi issuetype sau phiếu duyệt, chỉ khi khác loại hiện tại (cùng đường INC-21.1 #2535).",
       "name": "ams_w4_inc_02_3_conclusions",
       "rows": [
         {
@@ -754,7 +759,8 @@
           "team": "",
           "use_case": "INC-02.3",
           "to_testing": true,
-          "assignee_monitor": true
+          "assignee_monitor": true,
+          "issue_type_to": ""
         },
         {
           "assignee": "",
@@ -771,7 +777,8 @@
           "team": "",
           "use_case": "INC-02.3",
           "to_testing": true,
-          "assignee_monitor": true
+          "assignee_monitor": true,
+          "issue_type_to": "Support Request"
         },
         {
           "assignee": "",
@@ -788,7 +795,8 @@
           "team": "",
           "use_case": "INC-02.3",
           "to_testing": false,
-          "assignee_monitor": false
+          "assignee_monitor": false,
+          "issue_type_to": ""
         },
         {
           "assignee": "",
@@ -805,7 +813,8 @@
           "team": "",
           "use_case": "INC-02.3",
           "to_testing": false,
-          "assignee_monitor": false
+          "assignee_monitor": false,
+          "issue_type_to": ""
         },
         {
           "assignee": "",
@@ -822,7 +831,8 @@
           "team": "",
           "use_case": "INC-02.3",
           "to_testing": false,
-          "assignee_monitor": false
+          "assignee_monitor": false,
+          "issue_type_to": ""
         },
         {
           "assignee": "",
@@ -839,10 +849,11 @@
           "team": "",
           "use_case": "INC-02.3",
           "to_testing": false,
-          "assignee_monitor": false
+          "assignee_monitor": false,
+          "issue_type_to": ""
         }
       ],
-      "version": "1.9.0"
+      "version": "1.10.0"
     },
     {
       "columns": [
@@ -11309,7 +11320,8 @@
                 "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}",
                 "reply_text": "${s03c_ticket_text.rows_derived.0.reply_text}",
                 "reply_to_testing": "${s03b_conclusion.rows_mapped.0.to_testing || false}",
-                "assignee": "${s03c_ticket_text.rows_derived.0.assignee_user}"
+                "assignee": "${s03c_ticket_text.rows_derived.0.assignee_user}",
+                "issue_type_to": "${s03b_conclusion.rows_mapped.0.issue_type_to?}"
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
@@ -11358,7 +11370,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.17.0"
+      "version": "1.18.0"
     },
     {
       "data_classes": [
