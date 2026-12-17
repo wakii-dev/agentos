@@ -1,6 +1,6 @@
 # ADR-0104 — Approval decision: no reason category; note required only to reject
 
-**Status:** Accepted
+**Status:** Accepted — superseded in part by ADR-0115
 **Date:** 2026-11-12
 **Decider:** B (owner) — approved spec `ams-inc-08-1-aegis` bản nháp 7 (2026-11-12)
 **Supersedes (in part):** ADR-0002 — the mandatory `reason_category` and the note being mandatory on **approve**. The rest of ADR-0002 (snake_case field names, `reason_note` ≥ 10 characters when given as a rejection reason, the composed legacy `comment`) stands.

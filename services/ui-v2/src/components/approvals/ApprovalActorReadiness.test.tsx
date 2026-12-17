@@ -135,13 +135,17 @@ describe("Hộp quyết định — khoá Đồng ý và Từ chối khi Monitor
     expect(reject().disabled).toBe(true);
     fireEvent.click(reject());
     expect(onDecide).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog", { name: "Từ chối phiếu" })).toBeNull(); // nút khoá ⇒ hộp ghi chú không mở
   });
 
   it("ready=false nhưng server không chặn từ chối ⇒ Đồng ý khoá, Từ chối vẫn bấm được (P2-4)", () => {
-    renderDialog(WAITING);
+    const onDecide = renderDialog(WAITING);
     expect(approve().disabled).toBe(true);
     expect(reject().disabled).toBe(false);
     expect(screen.getByTestId("actor-readiness").textContent).toContain("Từ chối vẫn dùng được");
+    fireEvent.click(reject());
+    expect(screen.getByRole("dialog", { name: "Từ chối phiếu" })).toBeTruthy(); // mở hộp ghi chú, chưa gửi gì
+    expect(onDecide).not.toHaveBeenCalled();
   });
 
   it("ready=true / khoá vắng ⇒ Đồng ý và Từ chối như cũ", () => {

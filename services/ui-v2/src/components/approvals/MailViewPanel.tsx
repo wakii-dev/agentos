@@ -1,14 +1,14 @@
 /**
  * Khối chỉ-đọc của phiếu duyệt GỬI THƯ (spec approval-mail-card R-3, R-4): "Thư sẽ gửi nếu bạn đồng ý"
- * (Gửi tới / CC / Tiêu đề / Tệp đính kèm) và "Ghi chú từ quy trình". Thuần trình bày, mọi giá trị là
- * chữ (React escape), link trong ghi chú qua `Linkify` (chỉ http/https).
+ * (Gửi tới / CC / Tiêu đề / Tệp đính kèm), rồi "Nội dung mail" (`MailBodyPanel`, thay khối "Ghi chú từ
+ * quy trình" cũ — spec approval-mail-row-reject-note R-9). Thuần trình bày, mọi giá trị là chữ (React escape).
  *
  * Phiếu không có `payload.mail_view` hợp lệ ⇒ không render gì (phiếu khác không đổi, R-6).
  */
 import type { ReactNode } from "react";
 import { Mail, Paperclip } from "lucide-react";
-import { Linkify } from "@/components/kb/Linkify";
 import { Badge } from "@/components/ui";
+import { MailBodyPanel } from "@/components/approvals/MailBodyPanel";
 import type { Approval } from "@/lib/approvalsApi";
 import { mailViewOf } from "@/lib/approvalMailView";
 import { defineMessages, t } from "@/lib/i18n";
@@ -22,7 +22,6 @@ const MSG = defineMessages({
   attachmentsCount: { id: "work.approvals.mail-view.attachments-count", defaultMessage: "Tệp đính kèm ({count})", description: "Nhãn tệp đính kèm; {count} = số tệp" },
   none: { id: "work.approvals.mail-view.none", defaultMessage: "Không có", description: "Giá trị rỗng của CC / tệp đính kèm" },
   missing: { id: "work.approvals.mail-view.missing", defaultMessage: "chưa có", description: "Giá trị thư còn thiếu (người nhận / tiêu đề)" },
-  noteHeading: { id: "work.approvals.mail-view.note-heading", defaultMessage: "Ghi chú từ quy trình", description: "Tiêu đề khối ghi chú do quy trình gọi gửi thư kèm vào phiếu" },
 });
 
 const CHIP = "border border-line bg-card font-medium text-ink";
@@ -76,14 +75,7 @@ export function MailViewPanel({ approval }: { approval: Approval }) {
           </Row>
         </dl>
       </section>
-      {view.note !== null && (
-        <section data-testid="mail-note" className="rounded-xl border border-line bg-card-2 px-4 py-3">
-          <h3 className="mb-1 text-sm font-semibold text-ink">{t(MSG.noteHeading)}</h3>
-          <p className="whitespace-pre-line text-sm leading-6 text-ink" data-i18n="user-content">
-            <Linkify text={view.note} />
-          </p>
-        </section>
-      )}
+      <MailBodyPanel approval={approval} />
     </>
   );
 }

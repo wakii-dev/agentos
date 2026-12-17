@@ -21,6 +21,7 @@ const M = defineMessages({
   approvalAutoRuleRetired: { id: "admin.audit.event.approval-auto-rule-retired", defaultMessage: "Tắt luật tự duyệt cũ", description: "Nhãn loại sự kiện nhật ký `approval.auto_rule.retired` (#2285)" },
   approvalApproverMissing: { id: "admin.audit.event.approval-approver-missing", defaultMessage: "Không tạo phiếu: người duyệt được giao không hợp lệ", description: "Nhãn loại sự kiện nhật ký `approval.approver_missing` (#1845): bước duyệt giao cho một người (vd Monitor của ticket) nhưng người đó không có tài khoản hoặc thiếu quyền duyệt" },
   approvalFilePreviewed: { id: "admin.audit.event.approval-file-previewed", defaultMessage: "Xem trước tệp sẽ đính kèm của phiếu duyệt", description: "Nhãn loại sự kiện nhật ký `approval.file_previewed` (spec run-form-inputs-image-preview R-6): người duyệt mở xem một tệp (vd ảnh bằng chứng) mà việc duyệt sẽ đính kèm" },
+  approvalMailBodyViewed: { id: "admin.audit.event.approval-mail-body-viewed", defaultMessage: "Đọc nội dung mail của phiếu duyệt gửi thư", description: "Nhãn loại sự kiện nhật ký `approval.mail_body_viewed` (spec approval-mail-row-reject-note R-10): người duyệt mở đọc phần nội dung thư sẽ gửi; nhật ký chỉ ghi mã phiếu" },
   pageShotCapture: { id: "admin.audit.event.page-shot-capture", defaultMessage: "Chụp ảnh trang web", description: "Nhãn loại sự kiện nhật ký `page_shot.capture`" },
   awaitingLogin: { id: "admin.audit.event.awaiting-login", defaultMessage: "Chờ đăng nhập trên máy", description: "Nhãn loại sự kiện nhật ký `awaiting_login`" },
   kbCategoryWrite: { id: "admin.audit.event.kb-category-write", defaultMessage: "Lưu danh mục văn bản", description: "Nhãn loại sự kiện nhật ký `kb.category.write`" },
@@ -66,6 +67,7 @@ const M = defineMessages({
 const EXTRA_OWN_META = {
   "approval.approver_missing": { label: M.approvalApproverMissing, severity: "err" },
   "approval.file_previewed": { label: M.approvalFilePreviewed, severity: "ok" },
+  "approval.mail_body_viewed": { label: M.approvalMailBodyViewed, severity: "ok" },
   "awaiting_login": { label: M.awaitingLogin, severity: "warn" },
   "kb.category.write": { label: M.kbCategoryWrite, severity: "ok" },
   "kb.collection.create": { label: M.kbCollectionCreate, severity: "ok" },

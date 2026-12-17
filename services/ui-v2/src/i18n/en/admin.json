@@ -41,6 +41,7 @@
   "admin.audit.event.approval-approved": "Approval granted",
   "admin.audit.event.approval-approver-missing": "Approval not created: assigned approver invalid",
   "admin.audit.event.approval-file-previewed": "Previewed a file the approval will attach",
+  "admin.audit.event.approval-mail-body-viewed": "Read the email content of an email approval",
   "admin.audit.event.approval-auto-approved": "Auto-approved (below threshold)",
   "admin.audit.event.approval-cancelled": "Approval closed: the shift had ended",
   "admin.audit.event.approval-created": "Approval request created",

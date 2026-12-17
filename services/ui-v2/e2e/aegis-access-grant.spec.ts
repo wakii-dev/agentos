@@ -202,13 +202,22 @@ async function decide(approver: Page, runId: string, decision: "approve" | "reje
   // Same title rule as the Portal (`approvalsApi.approvalTitle`), never the step id.
   const name = await approvalButtonName(approver, pending[0]);
   await approver.getByRole("button", { name }).first().click();
-  const dialog = approver.getByRole("dialog");
+  // `.first()`: khi Từ chối, hộp ghi chú chồng lên phiếu (hai dialog); phiếu là hộp DƯỚI, đứng trước trong DOM.
+  const dialog = approver.getByRole("dialog").first();
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText(runId)).toBeVisible();
   if (shots) await shot(approver, "06-approval");
-  await approver.getByRole("textbox", { name: /^Ghi chú/ }).fill(
-    decision === "approve" ? "Đã đối chiếu ticket, đồng ý cấp quyền" : "Ticket chưa đủ thông tin, từ chối");
-  await approver.getByRole("button", { name: decision === "approve" ? "Đồng ý duyệt" : "Từ chối" }).click();
+  if (decision === "approve") {
+    // Đồng ý gửi ngay, không có ô ghi chú (spec approval-mail-row-reject-note R-4).
+    await approver.getByRole("button", { name: "Đồng ý duyệt", exact: true }).click();
+  } else {
+    // Từ chối mở hộp ghi chú (bắt buộc ≥ 10 ký tự), rồi mới gửi (R-5).
+    await approver.getByRole("button", { name: "Từ chối", exact: true }).click();
+    const rejectBox = approver.getByRole("dialog", { name: "Từ chối phiếu" });
+    await expect(rejectBox).toBeVisible();
+    await rejectBox.getByRole("textbox", { name: /^Ghi chú/ }).fill("Ticket chưa đủ thông tin, từ chối");
+    await rejectBox.getByRole("button", { name: "Xác nhận từ chối", exact: true }).click();
+  }
   await expect(dialog).toBeHidden({ timeout: 30_000 });
 }
 

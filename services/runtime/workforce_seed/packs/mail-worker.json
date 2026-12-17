@@ -1,7 +1,7 @@
 {
   "schema": 2,
   "pack_id": "mail-worker",
-  "pack_version": "1.6.0",
+  "pack_version": "1.7.0",
   "requested_by": "110199",
   "deployment": {
     "kind": "ho_shared",
@@ -24,7 +24,7 @@
     {
       "id": "wf_mail_send",
       "name": "Gửi mail",
-      "version": "2.0.0",
+      "version": "3.0.0",
       "status": "tested",
       "triggers": [],
       "definition": {
@@ -54,7 +54,7 @@
                 "cc": "${mail.cc?}",
                 "subject": "${mail.subject}",
                 "attachments": "${mail.attachments?}",
-                "note": "${mail.approval_summary?}"
+                "ticket_key": "${mail.correlation_id?}"
               }
             }
           },
