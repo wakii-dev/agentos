@@ -61,7 +61,8 @@ def _orders(wf: dict, *, description: str, comments: list, excluded: str = "",
     col = {"summary": SUMMARY, "description": description, "comments": comments,
            "excluded_indexes": excluded, "order_code": order_code,
            "order_codes_in": order_codes_in, "max_orders": 10}
-    for name in ("raw", "all_codes", "unique_codes", "order_codes"):
+    for name in ("raw", "desc_codes", "input_code", "human_codes", "desc_superseded",
+                 "scanned_codes", "all_codes", "unique_codes", "order_codes"):
         col[name] = evaluate(exprs[name], {"col": col})
     return col["order_codes"]
 
@@ -115,9 +116,10 @@ def test_inc_06_1_now_matches_the_w1_gate_exactly():
     w1 = json.loads((PACKS / "ams-w1-ticket-coordination.json").read_text("utf-8"))
     gate = next(r["pattern"] for t in w1["tables"] if t["name"] == "ams_required_fields"
                 for r in t["rows"] if r["use_case"] == "INC-06.1" and r["field"] == "order_code")
-    all_codes = next(d["expr"] for d in _facts(_wf())["params"]["derivations"] if d["as"] == "all_codes")
-    assert gate in all_codes
-    assert "^(\\d{23})$" not in all_codes  # không còn cắt từ rồi so khớp cứng
+    exprs = {d["as"]: d["expr"] for d in _facts(_wf())["params"]["derivations"]}
+    scanned = exprs["scanned_codes"]            # 2.12.0: chỗ quét tách khỏi all_codes
+    assert gate in scanned and gate in exprs["desc_codes"] and gate in exprs["human_codes"]
+    assert "^(\\d{23})$" not in scanned  # không còn cắt từ rồi so khớp cứng
 
 
 def test_the_shared_bot_comment_block_is_wired_in_the_fragment_and_the_pack():
@@ -129,4 +131,4 @@ def test_the_shared_bot_comment_block_is_wired_in_the_fragment_and_the_pack():
     row = _facts(wf)["inputs"]["rows"][0]
     assert row["comments"] == "${s00a_jira_get_issue.comments?}"
     assert row["excluded_indexes"] == "${ib_comment_history.rows_derived.0._excluded_indexes?}"
-    assert wf["version"] == frag["workflow"]["version"] == "2.11.0"
+    assert wf["version"] == frag["workflow"]["version"] == "2.12.0"

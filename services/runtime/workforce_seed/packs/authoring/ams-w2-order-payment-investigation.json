@@ -287,7 +287,7 @@
       "0.7.91 — wf_ams_sr_23_2 1.9.2: #3294 (R-17): bộ lọc «Trạng thái đơn hàng» của RSA ghi mã 2 là «Đơn hủy» (không phải «Đã hủy»); mã 3, 4, 5 đã khớp (Trả hàng toàn phần / Hoàn tất / Trả hàng một phần). Chỉ nhãn trên ảnh."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.91",
+    "pack_version": "0.7.92",
     "worker": {
       "owner_sub": "khoipd"
     },
