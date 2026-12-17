@@ -12,7 +12,8 @@
     "#3157 (2026-12-14, TADS-68884): 1.18.0 — ams_ticket_required_check@1.6.0: image_link_only xét MỌI bình luận người sau bình luận bot gần nhất (link rồi «Đã bổ sung» vẫn nhắc upload lại); chưa có gì sau bot ⇒ như 1.5.0.",
     "#3230 (2026-12-15): ams_requester_ask_text@1.3.0 = 1.2.0 (every blocking rule, flag reask_after_reply, id ledger) + ONE rule: a comment of somebody but AgentOS (excluded_indexes) after the latest ask of AgentOS ⇒ ask again once (generic sentence); no new comment ⇒ no repeat; the bot's own re-ask is the new marker.",
     "#3230 fix pass 1: the generic sentence goes right after the «Dear …» greeting (dear_who), after the tag for the default style; an ask that holds no ask_universe item (order_mismatch) is a re-ask too; the greeting-first re-ask is its own marker. Fix pass 2: rows MOCK-307..312 pin the 1.2.0 blocking rules kept as they were (flag, id ledger, reshuffle, latest comment) — no behaviour change outside the re-ask path. Fix pass 3: rows MOCK-313..317 — a default-style ask that already opens with a tag keeps the sentence after the tag; a re-ask the ledger has no row for is still AgentOS (no repeat every scan, a new person comment asks again); the FIRST ask after an ack of AgentOS and a person's comment carries no sentence (the previous comment of AgentOS is not an ask).",
-    "#3260: ams_ticket_fields_plan@1.7.0 reuses the 1.6.0 cases + MOCK-303 (Monitor AMS, Assignee khác, «1. Confirm» ⇒ assign_pending / monitor_confirm false)."
+    "#3260: ams_ticket_fields_plan@1.7.0 reuses the 1.6.0 cases + MOCK-303 (Monitor AMS, Assignee khác, «1. Confirm» ⇒ assign_pending / monitor_confirm false).",
+    "#3318: ams_mail_title_write@1.0.0 — contract case like reply_approval_classify (extract simulated in trial)."
   ],
   "cases": [
     {
@@ -6508,6 +6509,32 @@
       "params": {},
       "inputs": {
         "document": "Nhờ xuất data:\n * Mã sản phẩm: chỉ lấy sku được mua theo chương trình\n * Doanh số thực"
+      },
+      "expect": {
+        "extraction": {
+          "validation": {
+            "outcome": "pass"
+          }
+        }
+      },
+      "simulated": [
+        "extract_fields"
+      ],
+      "refuse": [
+        {
+          "params": {
+            "fields": []
+          },
+          "match": "not inputs declared by the definition"
+        }
+      ]
+    },
+    {
+      "skill_id": "ams_mail_title_write",
+      "version": "1.0.0",
+      "params": {},
+      "inputs": {
+        "document": "Tiêu đề ticket: Xuất data bán hàng qua GrabMart\nMục đích: báo cáo\nThời gian cần xuất: 29/09 - 07/10/2026\nNăm tạo ticket: 2026"
       },
       "expect": {
         "extraction": {

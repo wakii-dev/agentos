@@ -191,7 +191,7 @@ def test_the_library_ships_1_3_0_next_to_the_kept_1_2_0_and_1_1_0():
     versions = sorted(s["version"] for s in json.loads(LIB.read_text("utf-8"))["skills"]
                       if s["skill_id"] == "ams_requester_ask_text")
     assert versions == ["1.0.0", "1.1.0", "1.2.0", "1.3.0"]
-    assert json.loads(LIB.read_text("utf-8"))["pack_version"] == "1.22.0"  # #3259; #3260; #3230 = 1.20.0 (1.13.0 was #2938)
+    assert json.loads(LIB.read_text("utf-8"))["pack_version"] == "1.23.0"  # #3318 ams_mail_title_write; #3259; #3260; #3230 = 1.20.0 (1.13.0 was #2938)
 
 
 def test_1_3_0_is_1_2_0_row_for_row_without_the_ledger_of_indexes():

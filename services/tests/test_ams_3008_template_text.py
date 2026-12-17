@@ -87,7 +87,7 @@ def test_description_without_a_two_column_template_stays_unreadable(description)
 
 @pytest.mark.parametrize(("sheets", "images", "source"), [
     ({"file.csv": ["Mã cửa hàng"]}, {"image.png": "Mã sản phẩm | Doanh số"}, "sheet"),
-    ({}, {"image.png": "Mã sản phẩm | Doanh số"}, "image"),
+    ({}, {"image.png": "Mã sản phẩm | Doanh số"}, "description"),  # #3312 R-1: an image is no template
     ({}, {"confirm.png": "Re: xuất data — Đồng ý, A."}, "description"),
 ])
 def test_template_source_priority(sheets, images, source):

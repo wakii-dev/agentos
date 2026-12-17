@@ -41,7 +41,7 @@ def test_the_three_rows_carry_the_new_subject_and_body():
     for uc, label in SUBJECT.items():
         row = rows[uc]
         assert row["mail_subject_template"] == (
-            f"[Request - Data - {label}] Hỗ trợ xuất data {{export_purpose}} - {{export_period}}")
+            f"[Request - Data - {label}] Hỗ trợ xuất data {{ticket_title_short}} - {{period_text}}")  # #3318
         body = row["mail_body_template"]
         assert body.startswith("Dear anh/chị,\n\n- Nhờ anh xem xét và confirm giúp em yêu cầu "
                                f"xuất data {BODY_LABEL[uc]} sau:\n")

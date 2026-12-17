@@ -111,7 +111,7 @@ def test_every_value_is_escaped_only_platform_markup_is_html():
 
 def test_the_seed_rows_use_the_new_layout_and_only_known_variables():
     chains = next(t for t in _pack()["tables"] if t["name"] == "ams_data_export_chains")
-    assert chains["version"] == "1.5.0"  # #3205 layout; #3045: row SR-20.1 + agree_* columns; #3133
+    assert chains["version"] == "1.6.0"  # #3318 subject; #3205 layout; #3045: row SR-20.1 + agree_* columns; #3133
     for row in chains["rows"]:
         assert row["mail_body_template"].startswith(
             "Dear anh,\n" if row["use_case"] == "SR-20.1" else "Dear anh/chị,\n")  # #3205

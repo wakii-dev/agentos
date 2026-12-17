@@ -58,11 +58,11 @@ RESULT_CASES = {"a_replied_agree": "agree", "b_replied_refuse": "refuse",
                 "e_tracking_failed": "tracking-failed", "f_replied_no_extension": "agree",
                 "g_replied_unreadable": "reply-unreadable",
                 "h_refuse_sender_missing": "reply-incomplete"}  # #3047
-W104_CASES = ("d_no_title_both_inside", "f_title_code_not_in_policy",
+W104_CASES = ("c_template_image_unreadable",  # #3312: an image is no template ⇒ asked for one
+              "d_no_title_both_inside", "f_title_code_not_in_policy",
               "h_pii_reporter_truong_phong_no_bod_confirm", "k_no_pii_staff_needs_tbp",
               "k3_confirmer_wrong_title", "w_end_date_without_start")
-REVIEW_CASES = {"b_no_monitor": "monitor_missing", "c_template_image_unreadable":
-                "template_unreadable",
+REVIEW_CASES = {"b_no_monitor": "monitor_missing",
                 "o_chain_config_missing": "chain_config_missing"}
 NEVER = ("calls.jira-write.jira_add_comment", "calls.jira-write.jira_update_issue",
          "calls.jira-write.jira_transition_issue", "calls.jira-files-write.add_attachment",
@@ -400,13 +400,19 @@ def _summary(wf: str) -> str:
     return case["mock"]["records"]["jira"][0]["outputs"]["jira_get_issue"]["summary"]
 
 
+def _title(wf: str) -> str:
+    """#3318: the deterministic title part (the model double has no answer): the ticket summary
+    minus its [tag], the action words and the trailing «(mẫu)»."""
+    return _summary(wf).split("] ", 1)[1].replace("Xin xuất dữ liệu ", "").replace(" (mẫu)", "")
+
+
 def test_each_chain_names_itself_in_the_mail_subject(runs):
     subjects = {wf: _value(runs[wf][3]["m_card_approved"],
                            "outputs.ib_mail.rows_derived.0.mail_subject") for wf in WFS}
     assert subjects == {
-        wf: f"[Request - Data - {label}] Hỗ trợ xuất data Báo cáo doanh thu (mẫu) - tháng 10/2026"
+        wf: f"[Request - Data - {label}] Hỗ trợ xuất data {_title(wf)} (mẫu) - tháng 10/2026"
         for wf, label in (("wf_ams_sr_06_1", "ICT"), ("wf_ams_sr_07_1", "VAC"),
-                          ("wf_ams_sr_08_1", "THUỐC"))}  # #3205: <purpose> - <period>
+                          ("wf_ams_sr_08_1", "THUỐC"))}  # #3318: <ticket title> - <period>
 
 # ── the ONE mail result flow (R-7) ──────────────────────────────────────────
 def test_the_result_flow_golden_covers_the_five_branches_strict(runs):
