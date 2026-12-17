@@ -168,7 +168,7 @@ def test_the_finished_workflow_is_the_fragment_and_runs_for_fptshop_only():
     fragment = json.loads(FRAGMENT.read_text("utf-8"))
     finished = json.loads(finished_text(PACK_FILE[:-5]))
     assert _wf(finished) == fragment["workflow"] == _wf(pack)  # không sửa tay bản sinh
-    assert (_wf(pack)["version"], _wf(pack)["status"]) == ("1.0.1", "published")
+    assert (_wf(pack)["version"], _wf(pack)["status"]) == ("1.0.2", "published")
     assert pack_v2.workflow_scope(pack, WF) == ["fptshop"]
     assert tuple(s["id"] for s in _wf(pack)["definition"]["steps"]) == STEPS
     assert _wf(pack)["golden"] == f"services/tests/fixtures/workflow_golden/{WF}.jsonl"
@@ -510,7 +510,7 @@ def _s05e_input(row: dict, kinds: list[dict], **over) -> dict:
              "2026-12-06T13:30:00Z": "2026-12-06 20:30:00", "2026-11-25T02:00:00Z": "2026-11-25 09:00:00"}
     return {"use_case": "INC-21.2", "project": "FADS", "shop": "99911", "ready": 1, "missing_text": "",
             "groups_wanted": ["BoomGia", "BoomGia_Hotsale"], "groups_named": 0, "date_a": dates, "day_only": {},
-            "cv": "2026-12-07 10:00:00", "ct": "03:00", "vn_off": 7, "created_text": "07/12/2026 10:00 giờ VN",
+            "cv": "2026-12-07 10:00:00", "ct": "10:00", "created_text": "07/12/2026 10:00 giờ VN",
             "kinds": kinds, **row, **over}
 
 
