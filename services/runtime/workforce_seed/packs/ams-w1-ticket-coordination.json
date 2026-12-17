@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3341 (2026-12-17, AMS FADS-54217, spec ams-inc-09-1-aegis, chủ chọn cách A): ams_use_case_fields 1.61.0 (trên ci 1.60.1) — dòng FADS · INC-09.1 khai assignee = monitor (khuôn FADS · INC-12.1 / 12.3 / 18.1) nên ticket có Monitor AMS mà chưa có Assignee được gắn Assignee = Monitor lúc quét, không còn phiếu «Xác nhận Monitor AMS» chờ AMS duyệt tay. W1-01 1.165.0 (trên ci 1.164.0), W1-02 2.5.0 (trên ci 2.4.0) — chỉ nâng version (định nghĩa không đổi) để bản publish nhận bảng 1.61.0. Không đổi dòng, bước hay luật chung nào khác.",
     "#3344 (2026-12-17, spec ams-sr-20-1-software-key R-9, AD-11): pack 0.1.2 — wf_ams_w1_02 2.4.0: câu chuyển W1-04 (reply_text) được thay chỗ giữ {assignee} bằng tag người vừa gắn như team_comment (s04e_comment_text.reply_body ⇒ s08 / s08k reply_body), mọi use case; không có chỗ giữ ⇒ y như cũ. Sửa ở finished pack (draft W1 lệch sẵn, như #3252); overlay chỉ nâng version.",
     "#3287 (2026-12-17, spec ams-w1-02-monitor-stale-guard R-7): W1-02 2.3.0 → 2.3.1 — ô sửa monitor trên phiếu s05m_monitor_confirm_approval khai nhãn riêng của bước (editable_inputs[].label = «Monitor sẽ ghi»), để không trùng nhãn «Monitor hiện tại trên ticket» của khối ticket. Nhãn input monitor của quy trình không đổi; giá trị, nguồn chọn, bắt buộc không đổi. Overlay chỉ nâng version.",
     "#3246 (2026-12-16, TADS-69016, spec ams-w1-02-monitor-stale-guard): W1-02 2.2.0 → 2.3.0, W1-01 1.163.0 → 1.163.1 — W1-02 không ghi đè Monitor người dùng vừa đổi trên Jira. Gốc: W1-02 coi run input monitor là người được chọn, kể cả khi đó chỉ là Monitor bên giao đọc trên Jira trước khi người dùng sửa (TADS-69016: W1-01 đọc Monitor cũ, Reporter đổi Monitor ngay sau đó, s06kc ghi lại Monitor cũ bằng tài khoản người cũ). Thêm input monitor_seen (handoff_only) = Monitor bên giao đã đọc khi định đổi. s02e_transform: monitor_stale = monitor khác rỗng, Monitor trên Jira (ticket_monitor) khác rỗng và khác monitor, và Jira không bằng monitor_seen; monitor_effective = Monitor trên Jira khi stale; customfield_11114 chỉ ghi khi monitor_ok và không stale; note_monitor nêu lý do. s04b_monitor_email tra monitor_effective ⇒ s04c_actor (người duyệt mọi phiếu) = Monitor trên Jira khi stale; 9 actor sau phiếu: chosen_on_card chỉ đúng khi không stale (một luật chung). R-6: nền tảng đặt biến amended_inputs (approval_amendments.AMENDED_INPUTS_VAR, data_flow.RUN_VARS) sau khi AMS sửa ô trên phiếu; s02e / s05cz đọc biến này (tuỳ chọn): Monitor AMS sửa trên phiếu không bao giờ stale. s05cz_actor tính lại monitor_stale bằng reread_monitor (s05cx) + monitor_seen + amended, stale ⇒ loại customfield_11114 khỏi override_fields theo danh sách dropped_keys (drop_assignee #2587 giữ nguyên). s05m_monitor_confirm_approval (+ s05mx/s05my/s05mz/s06ma) không chạy khi stale. W1-01 s07e/s07f/s07r và block ams_ticket_fields (ib_fields_handoff) truyền monitor_seen = Monitor đọc trên Jira (không vào business_keys).",
@@ -5598,7 +5599,7 @@
           "use_case": "INC-09.1",
           "pl": "",
           "epic": "FADS-27169",
-          "assignee": "",
+          "assignee": "monitor",
           "monitor_only": false,
           "monitor_ams_required": false,
           "ack_comment": "",
@@ -5763,7 +5764,7 @@
           "final_assign_manual": false
         }
       ],
-      "version": "1.60.1"
+      "version": "1.61.0"
     },
     {
       "columns": [
@@ -11220,7 +11221,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.164.0"
+      "version": "1.165.0"
     },
     {
       "data_classes": [
@@ -15535,7 +15536,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.4.0"
+      "version": "2.5.0"
     },
     {
       "data_classes": [

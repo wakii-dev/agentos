@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3341 (2026-12-17, AMS FADS-54217, spec ams-inc-09-1-aegis, chủ chọn cách A): ams_use_case_fields 1.61.0 (trên ci 1.60.1) — dòng FADS · INC-09.1 khai assignee = monitor (khuôn FADS · INC-12.1 / 12.3 / 18.1) nên ticket có Monitor AMS mà chưa có Assignee được gắn Assignee = Monitor lúc quét, không còn phiếu «Xác nhận Monitor AMS» chờ AMS duyệt tay. W1-01 1.165.0 (trên ci 1.164.0), W1-02 2.5.0 (trên ci 2.4.0) — chỉ nâng version (định nghĩa không đổi) để bản publish nhận bảng 1.61.0. Overlay chỉ nâng version.",
     "#3344 (2026-12-17, spec ams-sr-20-1-software-key R-9, AD-11): pack 0.1.2 — wf_ams_w1_02 2.4.0: câu chuyển W1-04 (reply_text) được thay chỗ giữ {assignee} bằng tag người vừa gắn như team_comment (s04e_comment_text.reply_body ⇒ s08 / s08k reply_body), mọi use case; không có chỗ giữ ⇒ y như cũ. Sửa ở finished pack (draft W1 lệch sẵn, như #3252); overlay chỉ nâng version.",
     "#3342 (2026-12-17): W1-01 1.164.0 — sửa ở finished pack (như #3252; --finish đang hỏng cho W1): bước s03f_required_find / s03f_required_find_model (ams_required_value_find@1.0.0) / s03f_required_find_verdict, ams_required_fields 1.61.0 (cột model_find, câu hỏi lại export_rule «thiếu rule lấy data»). Overlay chỉ nâng version.",
     "#3252 (2026-12-17, TADS-69013): W1-01 đăng «AMS đã nhận phản hồi nhưng thông tin chưa hợp lệ» và đòi lại mã đơn requester VỪA trả lời đúng — requester trả lời trong lúc lượt quét chạy, s05a ghép lần đọc lại s05r với danh sách thiếu chấm trên s01a đầu lượt. Sửa ở finished pack (tầng chung của luồng hỏi lại, mọi use case): W1-01 1.163.0 (trên ci 1.162.0). s05l_comment_history chấm THẬT (cùng skill ams_ticket_required_check 1.7.0, cùng use_case / required / summary / description / attachments / provided như s03r_required; comments = s05r, sổ = s05k) — _excluded_indexes không đổi vì chỉ phụ thuộc comments + sổ; bước mới s05h_reask_hold (column_derive 1.0.1): hold = 1 khi kết quả chấm lại (present, image_link_only) khác s03r_required hoặc s05r có tệp đính kèm mới chưa OCR (không tính ảnh AgentOS *-run_<16 hex>.png); s04_approval + s05_jira_add_comment thêm `and not s05h_reask_hold.rows_derived.0.hold` ⇒ lượt này không tạo phiếu, không đăng, lượt quét sau chấm trên dữ liệu mới và hỏi đúng mục còn thiếu. Không có gì mới ⇒ hold = 0, y như ci. R2 = HOÃN sang lượt sau: chấm lại thấy có mục vừa được bổ sung (dù còn mục khác thiếu) ⇒ lượt này không hỏi; lượt quét sau chấm trên s01a mới và chỉ hỏi các mục còn thiếu, câu «chưa hợp lệ» khi đó đã dựa trên danh sách chấm trên bình luận mới. R3 (chủ 2026-12-17): BẤT KỲ tệp mới nào của người (không chỉ khi mục thiếu phụ thuộc ảnh) ⇒ hoãn lượt này, để lượt sau OCR rồi chấm. Giới hạn đã biết: (a) chấm lại ở mức present của skill, CHƯA chạy lại phần lọc giá trị của s03r_required_values (cap max_values, mã đơn header SR-22.1); (b) sổ ticket_agent_comments trống ⇒ s05l bị guard bỏ qua, hold chỉ dựa vào tệp mới; (c) phiếu chat s06 vẫn hiện danh sách thiếu đầu lượt. Không đổi chữ comment, không đổi skill / bảng. Overlay chỉ nâng version. Test: services/tests/test_ams_3252_reask_fresh_read.py.",
@@ -1827,7 +1828,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.164.0",
+      "version": "1.165.0",
       "status": "published"
     },
     "wf_ams_w1_02": {
@@ -2285,7 +2286,7 @@
         }
       },
       "status": "published",
-      "version": "2.4.0"
+      "version": "2.5.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [
