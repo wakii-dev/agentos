@@ -283,6 +283,13 @@ def get_work_intake_max_files_per_step() -> int:
                          WORK_INTAKE_MAX_FILES_PER_STEP_DEFAULT)
 
 
+def work_intake_teach_bridge_enabled() -> bool:
+    """Kill switch of the "Bắt đầu dạy việc" bridge (spec work-intake D43, T-33):
+    ``AGENTOS_WORK_INTAKE_TEACH_BRIDGE_ENABLED``, DEFAULT OFF. Off ⇒ ``GET /settings`` says
+    ``teach_bridge_enabled: false`` and ``teach-brief`` / ``teach-link`` refuse with 409."""
+    return (os.environ.get("AGENTOS_WORK_INTAKE_TEACH_BRIDGE_ENABLED") or "0").strip().lower() in ("1", "true")
+
+
 def get_work_intake_attachment_retention_days() -> int:
     """Days a work-intake file is kept (``AGENTOS_WORK_INTAKE_ATTACHMENT_RETENTION_DAYS``,
     default 180, clamped ``>= 1``)."""

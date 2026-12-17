@@ -218,6 +218,43 @@ def test_only_the_file_question_is_kind_files_and_not_a_node():
     assert [(q["question_id"], q["group"]) for q in questions if q["kind"] == "files"] == [
         ("bank.files", None)]
     assert {q["question_id"]: q["group"] for q in questions} == {
-        "bank.files": None, "bank.source": "get", "bank.changes": "do",
-        "bank.unknown": "do", "bank.review": "out", "bank.scale": None}
+        "bank.files": None, "bank.source": "get", "bank.login": "get", "bank.changes": "do",
+        "bank.writes": "do", "bank.unknown": "do", "bank.review": "out", "bank.scale": None}
     assert qb.bank_fields() == ("goal.systems", "output.steps", "output.result", "goal.why")
+
+
+def test_bank_order_and_the_two_closed_questions_of_d42():
+    assert qb.QUESTION_IDS == tuple(f"bank.{k}" for k in (
+        "files", "source", "login", "changes", "writes", "unknown", "review", "scale"))
+    by_id = {q["question_id"]: q for q in qb.build(mode="office", story={})}
+    login, writes = by_id["bank.login"], by_id["bank.writes"]
+    assert (login["field"], login["group"], login["from"], login["kind"], login["allow_other"],
+            login["node_label"]) == ("goal.systems", "get", "missing", "choice", True,
+                                     "Cách đăng nhập")
+    assert login["options"] == ["Không cần đăng nhập", "Tài khoản và mật khẩu",
+                                "Có mã OTP hoặc captcha", "Cách khác"]
+    assert (writes["field"], writes["group"], writes["from"], writes["kind"],
+            writes["allow_other"], writes["node_label"]) == (
+        "output.steps", "do", "missing", "choice", True, "Ghi vào hệ thống")
+    assert writes["options"] == ["Chỉ xem và lấy số liệu", "Chưa rõ",
+                                 "Có, nhập hoặc sửa vào hệ thống"]
+    for q in (login, writes):
+        assert qb.TEXT_MIN <= len(q["text"]) <= qb.TEXT_MAX and 2 <= len(q["options"]) <= 4
+
+
+def test_source_answer_wins_the_get_line_when_login_is_answered_too():
+    ex = EXAMPLES[0]
+    questions = qb.build(mode=ex["mode"], story=ex["story"], files=ex["files"])
+    answers = [{"question_id": "bank.login", "choice": "Không cần đăng nhập"},
+               {"question_id": "bank.source", "choice": "Tôi tải lên mỗi lần"}]
+    steps = _values(_project(ex, {"questions": questions, "answers": answers}))["output.steps"]
+    assert "(Tôi tải lên mỗi lần)" in steps and "(Không cần đăng nhập)" not in steps
+
+
+def test_writes_answer_shows_in_output_steps():
+    ex = EXAMPLES[0]
+    questions = qb.build(mode=ex["mode"], story=ex["story"], files=ex["files"])
+    answers = [{"question_id": "bank.writes", "choice": "Có, nhập hoặc sửa vào hệ thống",
+                "other_text": "Bravo"}]
+    steps = _values(_project(ex, {"questions": questions, "answers": answers}))["output.steps"]
+    assert "Ghi vào hệ thống: Bravo" in steps

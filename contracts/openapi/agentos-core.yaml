@@ -13565,10 +13565,11 @@ components:
       - go_live
     WorkIntakeSettings:
       type: object
-      required: [enabled, limits, retention_days, allowed_types, workplace_modes, workplace_options, where_vocab, lanes,
+      required: [enabled, teach_bridge_enabled, limits, retention_days, allowed_types, workplace_modes, workplace_options, where_vocab, lanes,
                  approve_lanes, six_ro_fields, duplicate, transitions]
       properties:
         enabled: { type: boolean, const: true }
+        teach_bridge_enabled: { type: boolean, description: 'Whether the "Bắt đầu dạy việc" bridge is open (`AGENTOS_WORK_INTAKE_TEACH_BRIDGE_ENABLED`, DEFAULT false; spec work-intake D43). False ⇒ the Portal hides the button and `teach-brief` / `teach-link` answer `409 WORK_INTAKE_ILLEGAL_TRANSITION`.' }
         limits:
           type: object
           required: [max_file_bytes, max_ticket_bytes, max_files, max_files_per_step]

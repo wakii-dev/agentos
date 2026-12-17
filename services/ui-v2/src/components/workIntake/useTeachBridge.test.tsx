@@ -11,7 +11,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { ApiError } from "@/lib/http";
 import type { TeachBrief, WorkIntake } from "@/lib/workIntakeTypes";
 
-const h = vi.hoisted(() => ({ caps: [] as string[], username: "teacher1" as string | null }));
+const h = vi.hoisted(() => ({ caps: [] as string[], username: "teacher1" as string | null, bridgeOn: true }));
 
 vi.mock("@/lib/useCapability", () => ({
   useCapabilitySet: () => {
@@ -29,7 +29,7 @@ vi.mock("@/lib/workIntakeApi", async (importOriginal) => {
 });
 
 const { teachApi } = await import("@/lib/teachApi");
-const { workIntakeApi } = await import("@/lib/workIntakeApi");
+const { workIntakeApi, WORK_INTAKE_KEYS } = await import("@/lib/workIntakeApi");
 const { useTeachBridge, bridgeVisible } = await import("@/components/workIntake/useTeachBridge");
 const { TeachBridgeButton } = await import("@/components/workIntake/workIntakePortal");
 
@@ -56,6 +56,8 @@ function Harness({ intake }: { intake: WorkIntake }) {
 
 function renderBridge(intake: WorkIntake) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  // Cờ D43 đi qua cùng truy vấn settings của màn (không có đường fetch thứ hai); gieo sẵn để render đồng bộ.
+  client.setQueryData(WORK_INTAKE_KEYS.settings, { teach_bridge_enabled: h.bridgeOn });
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/work-intake/wi-1"]}>
@@ -74,6 +76,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.caps = ["uploads.create", "work_intake.submit"];
   h.username = "teacher1";
+  h.bridgeOn = true;
   vi.mocked(workIntakeApi.teachBrief).mockResolvedValue(BRIEF);
   vi.mocked(teachApi.createSession).mockResolvedValue("sess-9");
   vi.mocked(workIntakeApi.attachmentFile).mockImplementation(async (_id, att, name) => new File([att], name));
@@ -190,10 +193,28 @@ describe("useTeachBridge", () => {
   it("luật hiện nút: manage, người dạy, người gửi", () => {
     const intake = makeIntake();
     const known = (list: string[]) => (p: string) => list.includes(p);
-    expect(bridgeVisible(intake, known(["work_intake.manage"]), "x")).toBe(true);
-    expect(bridgeVisible(intake, known([]), "teacher1")).toBe(true);
-    expect(bridgeVisible(intake, known([]), "sub1")).toBe(true);
-    expect(bridgeVisible(intake, known([]), "pic1")).toBe(false);
-    expect(bridgeVisible(intake, known([]), null)).toBe(false);
+    expect(bridgeVisible(intake, known(["work_intake.manage"]), "x", true)).toBe(true);
+    expect(bridgeVisible(intake, known([]), "teacher1", true)).toBe(true);
+    expect(bridgeVisible(intake, known([]), "sub1", true)).toBe(true);
+    expect(bridgeVisible(intake, known([]), "pic1", true)).toBe(false);
+    expect(bridgeVisible(intake, known([]), null, true)).toBe(false);
+  });
+
+  it("cờ cầu nối tắt (D43, mặc định) ⇒ ẩn dù phiếu approved + teach và người xem là manage / người dạy", () => {
+    const intake = makeIntake();
+    const manage = (p: string) => p === "work_intake.manage";
+    expect(bridgeVisible(intake, manage, "teacher1", false)).toBe(false);
+    expect(bridgeVisible(intake, manage, "teacher1", undefined)).toBe(false); // chưa tải settings ⇒ ẩn
+    expect(bridgeVisible(intake, manage, "teacher1", true)).toBe(true);
+  });
+
+  it("nút Bắt đầu dạy việc ẩn khi settings.teach_bridge_enabled = false, hiện khi true", () => {
+    h.bridgeOn = false;
+    const off = renderBridge(makeIntake());
+    expect(screen.queryByRole("button", { name: "Bắt đầu dạy việc" })).toBeNull();
+    off.unmount();
+    h.bridgeOn = true;
+    renderBridge(makeIntake());
+    expect(button()).toBeTruthy();
   });
 });

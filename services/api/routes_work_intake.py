@@ -42,6 +42,7 @@ from ._teams_rate_limit import check_tenant_limit
 from ._upload_read import read_bounded
 from .auth import Principal, current_principal, tenant_of
 from .config_flags_extra import work_intake_enabled
+from .config_run_limits import work_intake_teach_bridge_enabled
 from .errors import permission_denied
 
 logger = logging.getLogger("agentos.api.routes_work_intake")
@@ -205,7 +206,7 @@ def get_work_intake_settings(_v: wi_store.Viewer = Depends(require_submit)) -> d
     from . import config_run_limits as lim
     from .config_tunables import get_work_intake_dup_tau_strong, get_work_intake_dup_tau_warn
 
-    return {"enabled": True,
+    return {"enabled": True, "teach_bridge_enabled": work_intake_teach_bridge_enabled(),
             "limits": {"max_file_bytes": lim.get_work_intake_max_file_bytes(),
                        "max_ticket_bytes": lim.get_work_intake_max_ticket_bytes(),
                        "max_files": lim.get_work_intake_max_files(),

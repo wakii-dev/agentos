@@ -47,6 +47,7 @@ function detail(over: Partial<WorkIntake> = {}): WorkIntakeDetail {
 }
 
 const SETTINGS = {
+  teach_bridge_enabled: true,
   lanes: ["teach", "factory", "kb", "not_fit"],
   approve_lanes: ["teach", "factory", "kb"],
   transitions: { triaging: ["need_info", "approved", "rejected", "duplicate"], approved: ["in_build"] },

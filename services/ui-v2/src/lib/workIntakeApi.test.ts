@@ -114,7 +114,7 @@ describe("vốn từ ↔ hợp đồng sinh ra", () => {
     ["WorkIntakeDuplicateAck", allKeys<T.WorkIntakeDuplicateAck>()(["at", "check_id", "choice", "note", "target_ref"])],
     ["WorkIntakeDuplicateAckPost", allKeys<T.WorkIntakeDuplicateAckPost>()(["check_id", "choice", "note", "target_ref"])],
     ["WorkIntakePatch", allKeys<T.WorkIntakePatch>()(["assignee_sub", "duplicate_of", "lane", "pic_sub", "reply", "status", "teacher_sub", "workflow_id"])],
-    ["WorkIntakeSettings", allKeys<T.WorkIntakeSettings>()(["allowed_types", "approve_lanes", "duplicate", "enabled", "lanes", "limits", "retention_days", "six_ro_fields", "transitions", "where_vocab", "workplace_modes", "workplace_options"])],
+    ["WorkIntakeSettings", allKeys<T.WorkIntakeSettings>()(["allowed_types", "approve_lanes", "duplicate", "enabled", "lanes", "limits", "retention_days", "six_ro_fields", "teach_bridge_enabled", "transitions", "where_vocab", "workplace_modes", "workplace_options"])],
     ["WorkIntakeExamples", allKeys<T.WorkIntakeExamples>()(["items", "mode", "version"])],
     ["WorkIntakeCreate", allKeys<T.WorkIntakeCreate>()(["title", "workplace_chain", "workplace_mode"])],
     ["TeachBrief", allKeys<T.TeachBrief>()(["description", "name", "samples"])],

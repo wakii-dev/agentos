@@ -58,6 +58,18 @@ class TestKillSwitch:
         assert config_flags_extra.work_intake_enabled() is expected
 
 
+class TestTeachBridgeSwitch:
+    def test_default_off(self, monkeypatch):  # D43
+        monkeypatch.delenv("AGENTOS_WORK_INTAKE_TEACH_BRIDGE_ENABLED", raising=False)
+        assert config_run_limits.work_intake_teach_bridge_enabled() is False
+
+    @pytest.mark.parametrize("raw,expected", [("1", True), ("TRUE", True), ("true", True),
+                                              ("0", False), ("false", False), ("", False)])
+    def test_env(self, monkeypatch, raw, expected):
+        monkeypatch.setenv("AGENTOS_WORK_INTAKE_TEACH_BRIDGE_ENABLED", raw)
+        assert config_run_limits.work_intake_teach_bridge_enabled() is expected
+
+
 _INT_KNOBS = [
     ("AGENTOS_WORK_INTAKE_MAX_FILE_BYTES", config_run_limits.get_work_intake_max_file_bytes,
      10 * 1024 * 1024),

@@ -10801,6 +10801,10 @@ class WorkIntakeSettings(BaseModel):
         extra='forbid',
     )
     enabled: Literal[True]
+    teach_bridge_enabled: bool
+    """
+    Whether the "Bắt đầu dạy việc" bridge is open (`AGENTOS_WORK_INTAKE_TEACH_BRIDGE_ENABLED`, DEFAULT false; spec work-intake D43). False ⇒ the Portal hides the button and `teach-brief` / `teach-link` answer `409 WORK_INTAKE_ILLEGAL_TRANSITION`.
+    """
     limits: Limits1
     retention_days: Annotated[int, Field(ge=1)]
     """

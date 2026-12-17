@@ -257,7 +257,7 @@ def test_editing_the_story_after_ask_flags_questions_stale(store):
     t = _new(store)
     t = st.save_story(store, ALICE, t["intake_id"], story=_story(), expected_revision=1)
     out = lc.ask(store, ALICE, t["intake_id"], expected_revision=t["revision"], embed=_down)
-    assert out["intake"]["status"] == "asking" and len(out["askback"]["questions"]) == 6
+    assert out["intake"]["status"] == "asking" and len(out["askback"]["questions"]) == 8
     assert out["duplicate_check"]["status"] == "unavailable"
     st.save_story(store, ALICE, t["intake_id"], story=_story(pain="khác"),
                   expected_revision=out["intake"]["revision"])
