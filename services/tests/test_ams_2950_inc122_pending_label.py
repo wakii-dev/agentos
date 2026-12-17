@@ -184,4 +184,4 @@ def test_the_shipped_pack_and_the_overlay_carry_the_same_expression_and_version(
     over = json.loads((PACKS / f"authoring/{W3}.json").read_text(encoding="utf-8"))
     assert "for lv0 in [" in ship["images"] and "for osk in [" in ship["images"]
     assert json.dumps(ship["images"], ensure_ascii=False)[1:-1] in json.dumps(over, ensure_ascii=False)
-    assert over["workflows"][INC122]["version"] == "1.8.1"
+    assert over["workflows"][INC122]["version"] == "1.9.0"

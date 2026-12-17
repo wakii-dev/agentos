@@ -1,6 +1,7 @@
 {
   "_comment": [
     "AUTHORING overlay of drafts/ams-w3-finance-reconciliation.json (factory S1d): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w3-finance-reconciliation.json; never edit the finished pack.",
+    "INC-12.1 (gồm nhánh INC-12.3) + INC-12.2 nhận mã từ bình luận của MỌI người trừ bot (2026-12-17, #3335, chủ chốt, chuẩn #3087; thiết kế docs/ams-review/comment-source-audit-1712.md §2.2): wf_ams_inc_12_1 2.9.0, wf_ams_inc_12_2 1.9.0 — gắn khối ams_agent_comments (loại bình luận bot theo SỔ tool_invocations, KHÔNG theo tên tác giả vì bot đăng dưới tên Monitor; bảng kết quả của UC hay nhắc mã); s00b_ticket_facts nhận thêm comments + excluded_indexes, quét mã trên thân bình luận của người SAU tiêu đề/mô tả bằng đúng regex mã của UC (so_pattern / find_pattern), ô nhập/W1 vẫn thắng, mã mô tả đứng trước. Phần bình luận có ngưỡng riêng (cắt ở 10.000 ký tự, KHÔNG làm rỗng) — text_too_long vẫn chỉ tính tiêu đề + mô tả. 12.1: mã bình luận trùng mã mô tả bị bỏ (không thành «2 mã» để hỏi lại); hai mã khác nhau vẫn hỏi lại như cũ. 12.2: khử trùng sẵn ở codes_all. Mô tả/paid_quote/waiver KHÔNG đọc bình luận. Không đụng W1/W2, UC khác cùng pack.",
     "#2219: wf_ams_inc_19_1 (1.0.5, mock rsa-by-project / fund-report / ar) removed — INC-19.1 2.0.0 lives in W2 (fragment, aegis lc-rsa-order-read + lc-refund-read; spec ams-inc-19-1-aegis).",
     "#2293: wf_ams_inc_13_1 (1.2.2, mail search → mock fund compare → FPT Chat → create ticket, cron 08:00) removed — INC-13.1 2.0.0 lives in W2 (fragment, Jira only: AMS logs the ticket from the D-1 mail, the workflow checks the 5 rows and routes it; spec ams-inc-13-1-lech-quy).",
     "#2420 (owner, aegis#311): wf_ams_inc_12_1 2.1.0 — tenant_params image_max_bytes 300000 / image_max_px 1600 (fptshop, long_chau); s00b image_max_bytes / image_max_px = int of tenant.<name> (bound at install); s02a = jira_get_attachment@1.1.0 (pinned in the draft) + max_bytes / max_px; s02c refused_codes ⇒ an aegis 422 image_* is not a download failure. Edited here AND in the finished pack.",
@@ -954,7 +955,7 @@
       "status": "published"
     },
     "wf_ams_inc_12_1": {
-      "version": "2.8.4",
+      "version": "2.9.0",
       "status": "published",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_12_1.jsonl",
       "approver_role": "ams.approver",
@@ -1085,7 +1086,9 @@
                 "handoff_parent": "${_handoff.parent_run_id?}",
                 "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
                 "monitor_reassign": "${ib_fields_plan.rows_derived.0.monitor_reassign?}",
-                "rerouted_from": "${rerouted_from?}"
+                "rerouted_from": "${rerouted_from?}",
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "excluded_indexes": "${ib_comment_history.rows_derived.0._excluded_indexes?}"
               }
             ]
           },
@@ -1157,8 +1160,28 @@
                 "expr": "1 if col['ticket_read'] == 1 and len(cell_text(col['summary'])) + 1 + len(cell_text(col['description'])) > col['max_text_chars'] else 0"
               },
               {
-                "as": "ticket_codes",
+                "as": "comment_text",
+                "expr": "join_text([cell_text(map_value('body', c, '')) for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], '\\n')"
+              },
+              {
+                "as": "comment_scan",
+                "expr": "'' if col['ticket_read'] == 0 else col['comment_text'][:10000]"
+              },
+              {
+                "as": "desc_codes",
                 "expr": "[] if col['ticket_read'] == 0 or col['text_too_long'] == 1 else [c for c in regex_findall(cell_text(col['summary']) + '\\n' + cell_text(col['description']), col['so_pattern']) if not regex_match(c, col['skip_pattern'])]"
+              },
+              {
+                "as": "comment_codes_all",
+                "expr": "[c for c in regex_findall(col['comment_scan'], col['so_pattern']) if not regex_match(c, col['skip_pattern'])]"
+              },
+              {
+                "as": "comment_codes",
+                "expr": "[c for i, c in enumerate(col['comment_codes_all']) if c not in col['comment_codes_all'][:i] and c not in col['desc_codes']]"
+              },
+              {
+                "as": "ticket_codes",
+                "expr": "col['desc_codes'] + col['comment_codes']"
               },
               {
                 "as": "typed",
@@ -1290,6 +1313,14 @@
               },
               {
                 "as": "description",
+                "expr": "None"
+              },
+              {
+                "as": "comments",
+                "expr": "None"
+              },
+              {
+                "as": "excluded_indexes",
                 "expr": "None"
               },
               {
@@ -2837,6 +2868,10 @@
             "workflow_id": "wf_ams_inc_12_1"
           },
           "before": "s00b_ticket_facts"
+        },
+        {
+          "block": "ams_agent_comments",
+          "before": "s00b_ticket_facts"
         }
       ],
       "result_steps": [
@@ -2899,7 +2934,7 @@
       ]
     },
     "wf_ams_inc_12_2": {
-      "version": "1.8.1",
+      "version": "1.9.0",
       "status": "published",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_12_2.jsonl",
       "approver_role": "ams.approver",
@@ -2976,6 +3011,10 @@
             "workflow_id": "wf_ams_inc_12_2"
           },
           "before": "s00b_ticket_facts"
+        },
+        {
+          "block": "ams_agent_comments",
+          "before": "s00b_ticket_facts"
         }
       ],
       "result_steps": [
@@ -3033,7 +3072,9 @@
                 "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
                 "monitor_reassign": "${ib_fields_plan.rows_derived.0.monitor_reassign?}",
                 "shop_code": "${shop_code?}",
-                "rerouted_from": "${rerouted_from?}"
+                "rerouted_from": "${rerouted_from?}",
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "excluded_indexes": "${ib_comment_history.rows_derived.0._excluded_indexes?}"
               }
             ]
           },
@@ -3109,8 +3150,16 @@
                 "expr": "1 if col['ticket_read'] == 1 and len(cell_text(col['summary'])) + 1 + len(cell_text(col['description'])) > col['max_text_chars'] else 0"
               },
               {
+                "as": "comment_text",
+                "expr": "join_text([cell_text(map_value('body', c, '')) for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], '\\n')"
+              },
+              {
+                "as": "comment_scan",
+                "expr": "'' if col['ticket_read'] == 0 else col['comment_text'][:10000]"
+              },
+              {
                 "as": "ticket_found",
-                "expr": "[] if col['ticket_read'] == 0 or col['text_too_long'] == 1 else regex_findall(cell_text(col['summary']) + '\\n' + cell_text(col['description']), col['find_pattern'])"
+                "expr": "([] if col['ticket_read'] == 0 or col['text_too_long'] == 1 else regex_findall(cell_text(col['summary']) + '\\n' + cell_text(col['description']), col['find_pattern'])) + ([] if col['ticket_read'] == 0 else regex_findall(col['comment_scan'], col['find_pattern']))"
               },
               {
                 "as": "ticket_codes",
@@ -3286,6 +3335,14 @@
               },
               {
                 "as": "description",
+                "expr": "None"
+              },
+              {
+                "as": "comments",
+                "expr": "None"
+              },
+              {
+                "as": "excluded_indexes",
                 "expr": "None"
               },
               {
