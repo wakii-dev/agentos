@@ -3,12 +3,15 @@
 import pytest
 
 from services.tests._ams_need_info_w102 import TRANSITIONS
-from services.tests.test_ams_2171_inc141_aegis import PIC_TEXT, WF, _derive as derive_uc, _handoffs, _pic, _w1
+from services.tests.test_ams_2171_inc141_aegis import (
+    DECISION, PIC_TEXT, WF, _cases, _derive as derive_uc, _handoffs, _pic, _w1)
 from services.tests.test_ams_2121_sr23_gapfix import _steps as uc_steps
 from services.tests.test_ams_w1_02_conclusion_approval import _derive, _guard, _resolve, _run_vars
 from services.tests.test_s3_w2_inc211 import _derive as derive_row
 
 MISMATCH = "s_transfer_picture_before_the_order_not_paid"
+MISSING_PICTURE = {"b_not_paid", "j_h3_description_not_paid"}  # golden not_paid runs with no transfer picture
+EPIC = "TADS-36578"  # 2.3.124.AMS.Lỗi hoàn tất báo lỗi "Thanh toán không thành công! Vui lòng thử lại"
 W102_COMMENTS = ("s06b_jira_add_comment", "s06hb_jira_add_comment", "s06kb_jira_add_comment")
 W102_UPDATES = ("s06c_jira_update_issue", "s06hc_jira_update_issue", "s06kc_jira_update_issue")
 W102_ATTACHMENTS = ("s06a_jira_add_attachment", "s06ha_jira_add_attachment", "s06ka_jira_add_attachment")
@@ -18,7 +21,7 @@ def _steps(wf_id):
     return {step["id"]: step for step in _w1(wf_id)["definition"]["steps"]}
 
 
-def _jira_calls(hand, *, card=None):
+def _jira_calls(hand, *, card=None, epic_link=False):
     """Resolve the shipped write guards and parameters on an approved W1-02 run and its reply."""
     w102 = _steps("wf_ams_w1_02")
     vars_ = _run_vars(ticket_monitor="39668", **{**hand, **(card or {})})
@@ -29,7 +32,7 @@ def _jira_calls(hand, *, card=None):
         "s02b_jira_get_edit_fields": {"items": [
             {"id": "customfield_10530", "allowed_values": [{"id": "1", "value": "PL1.1"}]},
             {"id": "customfield_10403", "schema_type": "date"},
-        ]},
+        ] + ([{"id": "customfield_10101"}] if epic_link else [])},
         "s02c_team_pic": {"rows_mapped": [{"assignee": "KhiemHT"}]} if hand["assignee_team"] else {},
         "item": {"key": hand["issue_key"], "ref": evidence_ref, "filename": "sample.png"},
         "evidence_ref": None,
@@ -89,9 +92,68 @@ def test_mismatched_transfer_has_one_comment_and_preserves_jira_writes(tmp_path,
         assert "shop thu đủ tiền rồi bấm hoàn tất lại nếu khách chưa trả hoặc trả thiếu" in body
         assert "Confirmed" not in body and "TADS-" not in body
 
+    missing = {cid for cid, (_, hand) in runs.items() if hand and hand["reply_text"]}
+    assert missing == MISSING_PICTURE  # 2.5.0: not paid and no transfer picture ⇒ the short reply
     for cid, (_, hand) in runs.items():
-        if cid != MISMATCH and hand:
+        if cid in missing:
+            assert hand["reply_only"] is True and "thiếu ảnh giao dịch" in hand["reply_text"], cid
+        elif cid != MISMATCH and hand:
             assert hand["reply_only"] is None and hand["reply_greeting"] is None, cid
+
+
+def test_paid_conclusions_set_the_fixed_epic(tmp_path, monkeypatch):
+    """2.5.0 (tester 16/12, TADS-69085): paid / paid_unrecorded go under Epic TADS-36578; no other branch does."""
+    code, runs = _handoffs(tmp_path, monkeypatch)
+    assert code == 0
+    paid = set()
+    for cid, (_, hand) in runs.items():
+        if not hand:
+            continue
+        writes, _, _ = _jira_calls(hand, epic_link=True)  # Epic Link editable on the ticket
+        update, = (write["fields"] for sid, write in writes.items() if sid in W102_UPDATES)
+        if _cases()[cid]["expect"]["decisions"][DECISION] in ("paid", "paid_unrecorded"):
+            paid.add(cid)
+            assert hand["epic"] == EPIC and update["customfield_10101"] == EPIC, cid
+        else:
+            assert hand["epic"] is None and "customfield_10101" not in update, cid
+    assert paid
+
+
+def _not_paid_hand(**row_values):
+    step = uc_steps(WF)["s03d_ticket_text"]
+    row = dict.fromkeys(step["inputs"]["rows"][0])
+    row.update(check_id="not_paid", issue_key="TADS-1", order_code="8662400", shop="12345",
+               amount_text="đã thu 0đ / tổng đơn 28000đ, còn thiếu 28000đ", **row_values)
+    result, = derive_uc(WF, "s03d_ticket_text", [row])
+    return _resolve(uc_steps(WF)["s03e_handoff"]["params"]["handoff_inputs"], {
+        "issue_key": "TADS-1", "issue_type": "Incident", "project_key": "TADS",
+        "s00a_jira_get_issue": {"monitor_name": "39668"},
+        "s03d_ticket_text": {"rows_derived": [result]},
+    })
+
+
+@pytest.mark.parametrize(("reporter", "greeting"), [
+    ("119999", "Dear anh/chị [~119999],"),
+    (None, "Dear anh/chị,"),
+    ("Display Name", "Dear anh/chị,"),
+])
+def test_missing_transfer_picture_has_one_short_comment(reporter, greeting):
+    """2.5.0 (tester 16/12, TADS-69089): no transfer picture on the ticket ⇒ one short comment asking for it."""
+    hand = _not_paid_hand(has_transfer=0, unread_count=0, early_transfer_only=False, reporter_user=reporter)
+    legacy = {**hand, "reply_only": None, "reply_greeting": None, "reply_text": None}
+    old_writes, old_comments, _ = _jira_calls(legacy)
+    writes, comments, body = _jira_calls(hand)
+    assert writes == old_writes and hand["epic"] is None
+    assert len(old_comments) == 2 and comments == ["s04_jira_add_comment"]
+    assert body == (greeting + "\nPhiếu đang thiếu ảnh giao dịch (chuyển khoản / QR / thẻ) của khách cho đơn "
+                    "8662400 (shop 12345). Nhờ anh/chị bổ sung ảnh giao dịch thành công của khách lên phiếu.")
+
+
+def test_unreadable_transfer_picture_keeps_the_full_reply():
+    """A picture that could not be read is not "missing": the old reply (two comments) stays."""
+    hand = _not_paid_hand(has_transfer=0, unread_count=1, early_transfer_only=False, reporter_user="119999")
+    _, comments, _ = _jira_calls(hand)
+    assert (hand["reply_only"], hand["reply_text"]) == (None, None) and len(comments) == 2
 
 
 @pytest.mark.parametrize(("picture", "reporter", "one_comment"), [

@@ -1,6 +1,7 @@
 {
   "_comment": [
     "(2026-12-17, chị Ngân TADS-69078 + TADS-69076): INC-06.1 2.12.0 (pack 0.7.92) — (a) câu cuối của comment chuyển dự án nêu rõ đơn nào đang khớp: «Đơn <mã> hiện đã khớp: …» / «Các đơn <mã>, <mã> hiện đã khớp: …», thay câu trống mã «Đơn hiện đã khớp: …» — ticket nhiều đơn thì người đọc không biết câu đó nói đơn nào. (b) TADS-69076: BU bỏ mã đơn trên Description và đưa mã khác ở bình luận kèm ảnh — cả hai mã đều vào bảng, kể cả đơn sai. Nay s00b_ticket_facts: mã đơn được truyền sang là mã 23 số MÀ KHÔNG có trên Description (trong khi Description CÓ mã khác) ⇒ W1-01 đã thay mã theo bình luận + ảnh, chỉ kiểm đúng mã đó, không quét tiêu đề / mô tả / bình luận nữa. Mọi trường hợp khác (kể cả Description không có mã nào — #3163) quét như cũ.",
+    "#2171 (2026-12-16, tester TADS-69085 / TADS-69089): wf_ams_inc_14_1 2.5.0, ams_inc_14_1_conclusions 1.1.0 — (1) đơn đã thanh toán (paid / paid_unrecorded) gán cứng Epic TADS-36578 qua cột epic của bảng riêng INC-14.1, s03e chuyển sang WF-W1-02; not_paid / order_not_found không có dòng ⇒ giữ như cũ (không gán Epic). (2) Đơn chưa thanh toán đủ mà ticket không có ảnh giao dịch (không ảnh chuyển khoản và không ảnh chưa đọc được) ⇒ chỉ MỘT comment soạn sẵn (reply_text + reply_only) tag reporter, nhờ bổ sung ảnh giao dịch; không còn comment chi tiết đơn / thanh toán. Bảng W1 không đổi.",
     "#3233 (2026-12-15, sửa CI sau #3232, spec pack-sync-skip-older): CHỈ nâng version, không đổi hàng, bước hay định nghĩa — pack 0.7.87 → 0.7.88, ams_w2_conclusions 1.66.0 → 1.66.1, wf_ams_inc_11_1 2.13.0 → 2.13.1, wf_ams_sr_02_1_vac 1.3.0 → 1.3.1, wf_ams_sr_02_2_vac 1.3.0 → 1.3.1, wf_ams_sr_02_3_vac 1.3.0 → 1.3.1, wf_ams_sr_03_1 2.10.0 → 2.10.1. Bảng nâng để boot sync cài lại đúng hàng seed (CI đang giữ hàng cũ do #3191); workflow nâng để publish bản mới bind lại bảng đó. [bump-3233: pack=0.7.88; ams_w2_conclusions=1.66.1; wf_ams_inc_11_1=2.13.1; wf_ams_sr_02_1_vac=1.3.1; wf_ams_sr_02_2_vac=1.3.1; wf_ams_sr_02_3_vac=1.3.1; wf_ams_sr_03_1=2.10.1]",
     "INC-11.1 ảnh của đơn khác trong cùng ticket (2026-12-15, #3228, VADS-35717, AMS test): wf_ams_inc_11_1 2.13.0 (pack 0.7.87) — s00d0 chuyển mã các đơn khác của ticket (ticket_codes, một nguồn s00b codes) vào từng dòng đơn; s00d chạy MỘT bộ luật khớp mã (đầy đủ / đuôi ngắn suffix_exact_min..max / mã vision đã verified) cho [đơn này] + các đơn khác (đơn khác trùng đuôi với đơn này thì bỏ, mơ hồ ⇒ tính cho cả hai như cũ); ảnh KHÔNG có mã đơn này mà có mã một đơn anh em ⇒ lớp mới sibling_order «ảnh của đơn khác trong ticket» (đứng trước other_order/err, không tính err cho đơn này, không xin «ảnh là đơn khác ticket»; chỉ khi ảnh không có mã lạ). Mã đầy đủ của đơn anh em không còn là f_long_other; mã vision của đơn anh em không còn là t_head. sibling_order không thêm ghi chú «Xem lại ảnh» khi pass. Ticket 1 đơn không đổi (ticket_codes rỗng). Đơn còn thiếu ảnh lỗi ⇒ s00d2 missing ⇒ clear ⇒ W1-04 xin ảnh lỗi của đúng đơn đó.",
     "#3217 (2026-12-15, AMS VADS-35640/35641): pack 0.7.86 — wf_ams_sr_02_1_vac / sr_02_2_vac / sr_02_3_vac 1.3.0, wf_ams_sr_03_1 2.10.0, ams_w2_conclusions 1.66.0 — mã đơn tiêm chủng = ĐÚNG 23 chữ số (^[0-9]{23}$; regex_findall '(?<![0-9])[0-9]{23}(?![0-9])'), bỏ luật «bắt đầu bằng 58» ở input pattern / note / x-agentos-pattern-reason / derivation / requester_reply_cause (SR-03.1 order_not_found). Cùng quy tắc với bảng W1 ams_required_fields 1.56.0. Không đụng use case khác.",
@@ -5199,13 +5200,13 @@
           "type": "boolean"
         }
       ],
-      "description": "Kết luận của INC-14.1 (s03b_conclusion) → PL / team / label cho WF-W1-02; cùng cột với ams_w2_conclusions. Bảng riêng của INC-14.1 (#2171, chủ chốt 14/12): paid như dòng INC-14.1 của ams_w2_conclusions; paid_unrecorded (khách đã chuyển khoản theo ảnh giao dịch, hệ thống chưa ghi nhận) chép dòng paid. Kết luận không có dòng (order_not_found, not_paid) không bàn giao PL.",
+      "description": "Kết luận của INC-14.1 (s03b_conclusion) → PL / team / label cho WF-W1-02; cùng cột với ams_w2_conclusions. Bảng riêng của INC-14.1 (#2171, chủ chốt 14/12): paid như dòng INC-14.1 của ams_w2_conclusions; paid_unrecorded (khách đã chuyển khoản theo ảnh giao dịch, hệ thống chưa ghi nhận) chép dòng paid. Kết luận không có dòng (order_not_found, not_paid) không bàn giao PL. 1.1.0 (#2171, tester 16/12 TADS-69085): dòng paid / paid_unrecorded gán cứng Epic TADS-36578 (2.3.124.AMS.Lỗi hoàn tất báo lỗi \"Thanh toán không thành công! Vui lòng thử lại\"), s03e chuyển cột epic sang WF-W1-02.",
       "name": "ams_inc_14_1_conclusions",
       "rows": [
         {
           "assignee": null,
           "conclusion": "paid",
-          "epic": "",
+          "epic": "TADS-36578",
           "in_masterdata": true,
           "labels": [
             "PayNT"
@@ -5222,7 +5223,7 @@
         {
           "assignee": null,
           "conclusion": "paid_unrecorded",
-          "epic": "",
+          "epic": "TADS-36578",
           "in_masterdata": true,
           "labels": [
             "PayNT"
@@ -5237,7 +5238,7 @@
           "use_case": "INC-14.1"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.1.0"
     },
     {
       "columns": [
@@ -21105,6 +21106,14 @@
                   "expr": "True if cell_text(col['check_id']) == 'not_paid' and col['early_transfer_only'] else None"
                 },
                 {
+                  "as": "reply_missing_image",
+                  "expr": "True if cell_text(col['check_id']) == 'not_paid' and num(col['has_transfer'] or 0) == 0 and num(col['unread_count'] or 0) == 0 else None"
+                },
+                {
+                  "as": "reply_single",
+                  "expr": "True if col['reply_early_transfer'] or col['reply_missing_image'] else None"
+                },
+                {
                   "as": "reply_action",
                   "expr": "'Nhờ anh/chị gửi ảnh giao dịch thành công của đúng đơn nếu khách đã trả đủ, hoặc nhờ shop thu đủ tiền rồi bấm hoàn tất lại nếu khách chưa trả hoặc trả thiếu.' if bool(col['reply_early_transfer']) else ((('Nhờ anh chị kiểm tra lại số đơn và mã shop trên ticket rồi phản hồi lại.' if col['found'] == 1 else 'Nhờ anh chị kiểm tra lại số đơn trên ticket; nếu số đơn đúng, anh chị phản hồi để AMS kiểm tiếp.') if cell_text(col['check_id']) == 'order_not_found' else ((('Nhờ shop kiểm tra lại giao dịch của khách; nếu khách chưa thanh toán đủ thì thu đủ tiền rồi bấm hoàn tất lại.') if num(col['has_transfer'] or 0) == 1 or num(col['unread_count'] or 0) > 0 else 'Nhờ shop kiểm tra giao dịch của khách (QR / chuyển khoản / thẻ), thu đủ tiền rồi bấm hoàn tất lại; nếu khách đã trả thì gửi ảnh giao dịch thành công lên ticket.') if cell_text(col['check_id']) == 'not_paid' else '')))"
                 },
@@ -21118,7 +21127,11 @@
                 },
                 {
                   "as": "reply_greeting",
-                  "expr": "('Dear anh/chị [~' + col['requester_user'] + '],') if col['reply_early_transfer'] and col['requester_user'] else None"
+                  "expr": "('Dear anh/chị [~' + col['requester_user'] + '],') if col['reply_single'] and col['requester_user'] else None"
+                },
+                {
+                  "as": "reply_text",
+                  "expr": "((col['reply_greeting'] or 'Dear anh/chị,') + '\\n' + 'Phiếu đang thiếu ảnh giao dịch (chuyển khoản / QR / thẻ) của khách cho ' + col['who'] + '. Nhờ anh/chị bổ sung ảnh giao dịch thành công của khách lên phiếu.') if col['reply_missing_image'] else None"
                 },
                 {
                   "as": "handoff_assignee",
@@ -21175,6 +21188,7 @@
                 "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
                 "assignee_team": "${s03b_conclusion.rows_mapped.0.team?}",
                 "confirmed": "${s03d_ticket_text.rows_derived.0.handoff_confirmed?}",
+                "epic": "${s03b_conclusion.rows_mapped.0.epic?}",
                 "evidence_files": "${s03d_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
@@ -21185,8 +21199,9 @@
                 "reply_action": "${s03d_ticket_text.rows_derived.0.reply_action}",
                 "reply_cause": "${s03d_ticket_text.rows_derived.0.reply_cause}",
                 "reply_greeting": "${s03d_ticket_text.rows_derived.0.reply_greeting?}",
-                "reply_only": "${s03d_ticket_text.rows_derived.0.reply_early_transfer?}",
+                "reply_only": "${s03d_ticket_text.rows_derived.0.reply_single?}",
                 "reply_result": "${s03d_ticket_text.rows_derived.0.reply_result}",
+                "reply_text": "${s03d_ticket_text.rows_derived.0.reply_text?}",
                 "skip_narrative": true,
                 "team_comment": "${s03d_ticket_text.rows_derived.0.team_comment}",
                 "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
@@ -21237,7 +21252,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.4.4"
+      "version": "2.5.0"
     },
     {
       "data_classes": [

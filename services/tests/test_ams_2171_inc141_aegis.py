@@ -76,7 +76,7 @@ def test_read_only_on_aegis_as_the_monitor():
     # 2.2.0: ghi chú cho team dự án = kết quả + lý do (#2496)
     # 2.4.0 (#2171, tester TADS-68689): the ticket's transfer pictures are read (jira-files, owner credential)
     # 2.4.0: đọc ảnh giao dịch trên ticket (jira-files, thông tin xác thực của chủ quy trình)
-    assert wf["version"] == "2.4.4" and wf["status"] == "published"  # 2.4.4: monitor_seen (#3246); 2.3.2: skip_narrative (#3042); 2.3.1: reassign only with a card (#3028 review); 2.3.0: ams_ticket_fields block, Monitor card on a MANUAL run (#3028); 2.1.0: one W1-02 hand-off + W1 data gate (#2171 Pha 3); 2.0.5: + voucher_code (handoff_only, #2414); 2.0.3: #2259 (single_card)
+    assert wf["version"] == "2.5.0" and wf["status"] == "published"  # 2.5.0: Epic TADS-36578 + one reply when the picture is missing (#2171, tester 16/12); 2.4.4: monitor_seen (#3246); 2.3.2: skip_narrative (#3042); 2.3.1: reassign only with a card (#3028 review); 2.3.0: ams_ticket_fields block, Monitor card on a MANUAL run (#3028); 2.1.0: one W1-02 hand-off + W1 data gate (#2171 Pha 3); 2.0.5: + voucher_code (handoff_only, #2414); 2.0.3: #2259 (single_card)
     assert wf["definition"]["mcp_server_strategies"] == {
         "jira-files": "skill_owner_secret", "lc-payment-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso"}
     steps = wf["definition"]["steps"]
@@ -146,9 +146,11 @@ def test_every_conclusion_goes_through_one_w1_02_hand_off():
     # 2.4.0 (owner 14/12, plan a): s03b reads INC-14.1's own table; paid_unrecorded goes to team Payment like
     # paid; ams_w2_conclusions is left as it was / s03b tra bảng riêng của INC-14.1, bảng chung không đổi
     assert _steps(WF)["s03b_conclusion"]["inputs"]["reference"] == "${table.ams_inc_14_1_conclusions}"
-    assert [(r["use_case"], r["project"], r["conclusion"], r["pl"], r["team"], r["labels"]) for r in table["rows"]] == [
-        (UC, "TADS", "paid", "PL1.1", "payment", ["PayNT"]),
-        (UC, "TADS", "paid_unrecorded", "PL1.1", "payment", ["PayNT"])]
+    assert [(r["use_case"], r["project"], r["conclusion"], r["pl"], r["team"], r["labels"], r["epic"])
+            for r in table["rows"]] == [
+        (UC, "TADS", "paid", "PL1.1", "payment", ["PayNT"], "TADS-36578"),
+        (UC, "TADS", "paid_unrecorded", "PL1.1", "payment", ["PayNT"], "TADS-36578")]
+    assert p["handoff_inputs"]["epic"] == "${s03b_conclusion.rows_mapped.0.epic?}"
     shared = _table("ams_w2_conclusions")
     assert {c["name"]: c["type"] for c in table["columns"]} == {c["name"]: c["type"] for c in shared["columns"]}
     assert not any(r["use_case"] == UC and r["conclusion"] == "paid_unrecorded" for r in shared["rows"])
