@@ -9953,7 +9953,7 @@
                 },
                 {
                   "as": "team_comment",
-                  "expr": "'Nhờ {assignee} hỗ trợ cập nhật account tiêm chủng quốc gia cho shop theo yêu cầu này giúp AMS ạ.' if col['is_matched'] == 1 else ''"
+                  "expr": "'Dear anh/chị {assignee}, nhờ anh/chị hỗ trợ cập nhật account tiêm chủng quốc gia cho shop theo yêu cầu này giúp AMS ạ.' if col['is_matched'] == 1 else ''"
                 },
                 {
                   "as": "skip_narrative",
@@ -10096,7 +10096,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.4.0"
+      "version": "2.4.1"
     },
     {
       "data_classes": [

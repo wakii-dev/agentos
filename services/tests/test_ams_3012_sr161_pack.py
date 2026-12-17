@@ -31,7 +31,7 @@ TECHNICAL = re.compile(r"\bAMS\b|aegis|mcp|DSMS|https?:|run_[0-9a-f]|findDsms", 
 MISMATCH = ("Nhờ [~nv.mau16] check lại mã shop / tên shop trên ticket đang không khớp với thông tin check được trên "
             "hệ thống. Nếu vẫn tiếp tục có nhu cầu cập nhật account, anh/chị vui lòng update lại mô tả cho chính xác ạ.")
 #: sheet «Kịch bản comment» dòng 6 (Bước 6, Support Request); W1-02 thay {assignee} bằng [~username]
-TEAM = "Nhờ {assignee} hỗ trợ cập nhật account tiêm chủng quốc gia cho shop theo yêu cầu này giúp AMS ạ."
+TEAM = "Dear anh/chị {assignee}, nhờ anh/chị hỗ trợ cập nhật account tiêm chủng quốc gia cho shop theo yêu cầu này giúp AMS ạ."
 SECRET = "Zq9mockSecret7"
 
 
@@ -84,7 +84,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _load(PACKS / "authoring/fragments/wf_ams_sr_16_1.json")["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.4.0" and shipped["status"] == "published"  # #3289: mã và tên đọc tự do, so ngược tên DSMS
+    assert shipped["version"] == "2.4.1" and shipped["status"] == "published"  # #3333: lời chào câu nhờ dự án; #3289: mã và tên đọc tự do, so ngược tên DSMS
     assert [s["id"] for s in shipped["definition"]["steps"]] == STEPS
     assert shipped["definition"]["steps"] == frag["definition"]["steps"]
 
