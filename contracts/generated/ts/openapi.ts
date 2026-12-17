@@ -576,6 +576,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/company-sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tell core the caller just signed in with the company account.
+         * @description For a client that signs in with Keycloak by itself (Cowork): called once, right
+         *     after the code exchange, with the access token of that sign-in. Runs of the caller
+         *     that stopped because their company sign-in had run out go on from that step. A
+         *     password sign-in resumes nothing. Takes no body and no refresh token.
+         */
+        post: operations["post_auth_company_sign_in"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/me": {
         parameters: {
             query?: never;
@@ -17067,6 +17090,36 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    post_auth_company_sign_in: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many waiting runs go on. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        resumed: number;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The staff directory could not answer. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     get_auth_me: {

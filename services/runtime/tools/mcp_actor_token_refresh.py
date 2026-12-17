@@ -164,6 +164,15 @@ def store_refresh_token(vault: Any, *, tenant_id: str, person: str,
     return True
 
 
+def forget_sign_in(vault: Any, *, tenant_id: str, person: str) -> None:
+    """Drop ``person``'s stored sign-in for ``tenant_id``: the gateway could not use it, and
+    they signed in again through a client that hands over no refresh token (#3310). The next
+    step then reads the bearer of THAT sign-in from its run slot instead of minting one more
+    from the old session."""
+    for variant in (REFRESH_VARIANT, ACCESS_VARIANT):
+        _forget(vault, tenant_id=tenant_id, person=person, variant=variant)
+
+
 def _warn_not_configured() -> None:
     global _warned_not_configured  # noqa: PLW0603 - one warning per process
     if not _warned_not_configured:
@@ -314,5 +323,6 @@ __all__ = [
     "TOKEN_REFRESH_SECONDS",
     "TOKEN_REFRESH_TOTAL",
     "actor_access_token",
+    "forget_sign_in",
     "store_refresh_token",
 ]

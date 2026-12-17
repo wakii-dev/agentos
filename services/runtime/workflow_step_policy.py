@@ -191,6 +191,12 @@ def _is_fetch_step(step: dict, activity_name: str = "") -> bool:
     return False
 
 
+#: ``AwaitingLoginError`` (Temporal sees the class NAME): the run is already parked on a person
+#: and ``frontier_with_login_waits`` owns the wait. Another attempt would only park it again,
+#: and a ``folder_transfer``, which retries without end, would never reach that wait (#3310).
+_PERSON_WAIT = "AwaitingLoginError"
+
+
 def _retry_policy_for(activity_name: str, worker_retry: dict | None = None) -> RetryPolicy:
     """Build retry policy. Worker-level config takes precedence over defaults."""
     if worker_retry:
@@ -215,6 +221,7 @@ def _retry_policy_for(activity_name: str, worker_retry: dict | None = None) -> R
                 # A missing login-session binding is DETERMINISTIC: no retry can bind a
                 # session the user never created → fail fast (was a 30+ min retry storm).
                 "SessionNotBoundError",
+                _PERSON_WAIT,
             ],
         )
     if activity_name in _PRICE_CRAWLER_ACTIVITIES:
@@ -236,7 +243,8 @@ def _retry_policy_for(activity_name: str, worker_retry: dict | None = None) -> R
         # hour must not end a folder half sent. Permanent refusals are raised non-retryable.
         return RetryPolicy(
             initial_interval=timedelta(seconds=15), maximum_interval=timedelta(minutes=5),
-            maximum_attempts=0, non_retryable_error_types=["PermissionError", "ValueError"])
+            maximum_attempts=0,
+            non_retryable_error_types=["PermissionError", "ValueError", _PERSON_WAIT])
     # D1c (harness-hardening): even the DEFAULT policy marks a missing workflow/def
     # non-retryable so a permanent "not found" never storms the worker (the live
     # cluster saw create_scheduled_run/load_workflow_def retried 3000+ times).
@@ -249,6 +257,7 @@ def _retry_policy_for(activity_name: str, worker_retry: dict | None = None) -> R
             "WorkflowDefNotFound",
             # Missing login-session binding is permanent → fail fast, never retry-storm.
             "SessionNotBoundError",
+            _PERSON_WAIT,
         ],
     )
 

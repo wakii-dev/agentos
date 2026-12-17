@@ -77,6 +77,9 @@ export const DENIED_CORE_PATHS: ReadonlySet<string> = new Set([
   // #2207: trao refresh token SSO cho core — chỉ BFF gọi (`refreshTokenHandoff.ts`).
   // Proxy được thì một phiên web tự cất refresh token vào kho của người đứng tên.
   SESSION_REFRESH_TOKEN_PATH,
+  // #3310: "vừa đăng nhập công ty xong", dành cho client tự đăng nhập (Cowork). Portal báo
+  // việc này qua đường trên; phiên web gọi được thì mở lượt chờ bằng chính phiên đã hết.
+  '/auth/company-sign-in',
 ]);
 
 /** Header hop-by-hop + header do BFF tự quyết — không chuyển tiếp từ client. */

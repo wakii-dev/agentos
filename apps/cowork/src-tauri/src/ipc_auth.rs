@@ -20,14 +20,21 @@
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use tauri::Manager as _;
 use tauri_plugin_opener::OpenerExt as _;
 use url::Url;
 
 use crate::HostState;
 use crate::auth::{self, AuthError, LoopbackRedirect, PkcePair};
-use crate::http::HttpError;
+use crate::http::{CoreClient, HttpError};
 use crate::ipc::IpcError;
 use crate::keychain::{AuthStatus, Secret};
+
+/// Tries to tell the core about a new sign-in ([`resume_after_sign_in`]): the wait
+/// doubles up to the cap, so a rollout of some minutes does not lose it.
+const ANNOUNCE_TRIES: u32 = 14;
+const ANNOUNCE_FIRST: Duration = Duration::from_secs(3);
+const ANNOUNCE_CAP: Duration = Duration::from_secs(60);
 
 /// Event carrying session changes the user did not ask for: a renewal that
 /// happened in the background, or a session that ended.
@@ -267,7 +274,57 @@ pub async fn auth_login(
         auth::exchange_code(&client, &config, &code, &pkce.verifier, &redirect_uri).await?;
     // Cancelled or superseded during the exchange: these tokens are not adopted.
     ticket.check()?;
-    state.adopt(tokens)
+    let status = state.adopt(tokens)?;
+    resume_after_sign_in(app);
+    Ok(status)
+}
+
+/// `POST /auth/company-sign-in` — the person signed in just now, so the runs that
+/// stopped because their company sign-in had run out may go on (#3310). The answer is
+/// how many did. Only the bearer goes up; the refresh token stays in the keychain.
+pub async fn announce_sign_in(core: &CoreClient, bearer: &str) -> Result<u64, IpcError> {
+    let request = core.request(
+        reqwest::Method::POST,
+        &["auth", "company-sign-in"],
+        bearer,
+        &[],
+    )?;
+    let body = core.json("auth.company_sign_in", request).await?;
+    body.get("resumed")
+        .and_then(serde_json::Value::as_u64)
+        .ok_or_else(|| IpcError::Host("company_sign_in_answer".into()))
+}
+
+/// The same question gets the same answer: the server refused it. A timeout, a quota
+/// or a server fault (408, 429, 5xx) may pass.
+fn is_final(err: &IpcError) -> bool {
+    matches!(err, IpcError::Http(http)
+        if http.status().is_some_and(|s| (400..500).contains(&s) && s != 408 && s != 429))
+}
+
+/// Tells the core in the background: the sign-in stands whatever the answer is. A
+/// waiting run depends on this call, so it is tried again when the network fails;
+/// a refusal (an older server has no such route) is final.
+fn resume_after_sign_in(app: tauri::AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let mut last = String::new();
+        let mut wait = ANNOUNCE_FIRST;
+        for _ in 0..ANNOUNCE_TRIES {
+            let state = app.state::<HostState>();
+            let outcome = match state.bearer().await {
+                Ok(bearer) => announce_sign_in(state.core(), &bearer).await,
+                Err(err) => Err(err),
+            };
+            let Err(err) = outcome else { return };
+            last = err.to_string();
+            if is_final(&err) || !state.status().authenticated {
+                break; // the same answer next time, or signed out again
+            }
+            tokio::time::sleep(wait).await;
+            wait = (wait * 2).min(ANNOUNCE_CAP);
+        }
+        crate::edge::observe("company_sign_in_failed", &last);
+    });
 }
 
 #[cfg(test)]
@@ -348,6 +405,53 @@ mod tests {
             serde_json::to_value(&err).unwrap(),
             serde_json::json!("login_cancelled")
         );
+    }
+
+    /// One scripted answer; what the core was sent: `(method, path, bearer, body)`.
+    async fn announced(status: u16, answer: &'static str) -> (Result<u64, IpcError>, [String; 4]) {
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let base = format!("http://{}/api", server.server_addr().to_ip().unwrap());
+        let seen = std::thread::spawn(move || {
+            let mut request = server.recv().unwrap();
+            let mut body = String::new();
+            request.as_reader().read_to_string(&mut body).unwrap();
+            let bearer = request
+                .headers()
+                .iter()
+                .find(|h| h.field.equiv("Authorization"))
+                .map(|h| h.value.to_string())
+                .unwrap_or_default();
+            let sent = [
+                request.method().to_string(),
+                request.url().to_string(),
+                bearer,
+                body,
+            ];
+            let reply = tiny_http::Response::from_string(answer).with_status_code(status);
+            request.respond(reply).unwrap();
+            sent
+        });
+        let core = CoreClient::new(crate::http::HostConfig::new(&base).unwrap()).unwrap();
+        let outcome = announce_sign_in(&core, "access-1").await;
+        (outcome, seen.join().unwrap())
+    }
+
+    #[tokio::test]
+    async fn a_sign_in_is_announced_with_the_bearer_alone() {
+        let (outcome, sent) = announced(200, r#"{"resumed": 2}"#).await;
+        assert_eq!(outcome.unwrap(), 2);
+        assert_eq!(
+            sent,
+            ["POST", "/api/auth/company-sign-in", "Bearer access-1", ""]
+        );
+        // An older server has no such route; an answer of another shape is no answer.
+        let (outcome, _) = announced(404, r#"{"detail": "Not Found"}"#).await;
+        assert!(is_final(&outcome.unwrap_err()));
+        for status in [408, 429, 503] {
+            let (outcome, _) = announced(status, "{}").await;
+            assert!(!is_final(&outcome.unwrap_err()), "{status}");
+        }
+        assert!(announced(200, "{}").await.0.is_err());
     }
 
     #[test]

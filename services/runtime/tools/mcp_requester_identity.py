@@ -165,8 +165,14 @@ def stale_sign_in_refusal(exc: Any, conn: Any, policy: Any) -> Any:
     tells the person how to resolve it. The gateway's reason stays on ``gateway_reason`` for
     the log; the sentence carries none of the gateway's text and nothing of the token."""
     from .mcp_client_hub import McpCallError
-    from .mcp_gateway_deny import gateway_cannot_use_sign_in  # the ONE reason list (#2082)
+    from .mcp_gateway_deny import (  # the ONE reason list (#2082)
+        GATEWAY_UNAUTHENTICATED, gateway_cannot_use_sign_in,
+    )
 
+    if (getattr(exc, "code", "") == GATEWAY_UNAUTHENTICATED and requires_company_identity(
+            token_strategy=policy.token_strategy, transport=policy.transport, zone=policy.zone)):
+        exc.person_bearer_refused = True  # #3310: whose bearer the 401 is about; same error
+        return exc
     if (not gateway_cannot_use_sign_in(exc) or policy.token_strategy != "user"
             or not requires_company_identity(token_strategy="user", transport=policy.transport,
                                              zone=policy.zone)):

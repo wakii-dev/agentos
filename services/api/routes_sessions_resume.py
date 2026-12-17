@@ -19,6 +19,7 @@ logger = logging.getLogger("agentos.api.routes_sessions_resume")
 async def resume_shifts_awaiting_login(
     store, *, tenant_id: str, actor: str, source_system: str, session_key: str,
     session_owner: str | None = None, wait_cause: str | None = None,
+    signed_in_at: float | None = None,
 ) -> list[str]:
     """Clear this person's login waits and signal each parked run to continue.
 
@@ -66,6 +67,7 @@ async def resume_shifts_awaiting_login(
     (``mcp_person_session.wait_cause_of``): two runs may wait on the same ``source_system``
     slot for different causes, and a live bearer must not clear the one that needs a new
     company sign-in. ``None`` (portal capture, PAT registration) = every wait, as before.
+    ``signed_in_at`` (#3310) leaves out the waits that began after that sign-in.
     """
     from ..runtime.session_resume import (
         login_signal_payload,
@@ -86,6 +88,9 @@ async def resume_shifts_awaiting_login(
     if wait_cause is not None:
         from ..runtime.tools.mcp_person_session import wait_cause_of
         waits = [w for w in waits if wait_cause_of(w) == wait_cause]
+    if signed_in_at is not None:
+        from ..runtime.tools.mcp_person_session import waited_before
+        waits = [w for w in waits if waited_before(w, signed_in_at)]
     for wait in waits:
         run_id = wait.get("run_id") or ""
         try:
@@ -149,14 +154,35 @@ async def resume_company_sign_in_waits(store, *, tenant_id: str | None, actor: s
                                        cause=BROKER_TOKEN_CAUSE, refresh_token=refresh_token)
 
 
+async def resume_after_client_sign_in(store, *, tenant_id: str | None, actor: str,
+                                      token: str | None, signed_in_at: float) -> list[str]:
+    """#3310 — :func:`resume_company_sign_in_waits` for a client that signs in by itself and
+    keeps its own refresh token (Cowork): core gets the bearer alone. Same per-tenant grants.
+    A new sign-in clears both causes, and this client never calls ``GET /auth/me``, so both
+    are resumed here. Only waits older than the sign-in are. Returns each run once.
+
+    A step that acts through the STORED sign-in (an approver, a per-item person) would mint
+    again from the session the gateway just refused, so that one is dropped first, and only
+    when such a wait is being resumed: any other run keeps the stored sign-in it relies on."""
+    from ..runtime.tools.mcp_person_session import WAIT_CAUSES
+
+    runs: list[str] = []
+    for cause in WAIT_CAUSES:
+        runs += await _resume_session_waits(store, tenant_id=tenant_id, actor=actor, token=token,
+                                            cause=cause, signed_in_at=signed_in_at)
+    return list(dict.fromkeys(runs))
+
+
 async def _resume_session_waits(store, *, tenant_id: str | None, actor: str,
                                 token: str | None, cause: str,
-                                refresh_token: str | None = None) -> list[str]:
+                                refresh_token: str | None = None,
+                                signed_in_at: float | None = None) -> list[str]:
     """The ONE loop of both session resumes: per tenant (:func:`_tenants_of`), refill the
     waits of ``cause`` (``refill_waits`` re-checks the grant of another tenant) and signal
     them. ``refresh_token`` set ⇒ another tenant's refresh slot is replaced first, under the
     same live-grant check; a tenant whose slot could not be replaced is not resumed."""
-    from ..runtime.tools.mcp_person_session import refill_waits
+    from ..runtime.tools.mcp_actor_token_refresh import forget_sign_in
+    from ..runtime.tools.mcp_person_session import BROKER_TOKEN_CAUSE, WAIT_SOURCE, refill_waits
     from .routes_sessions import _get_vault
 
     if not actor or not token or not tenant_id:
@@ -171,7 +197,10 @@ async def _resume_session_waits(store, *, tenant_id: str | None, actor: str,
                     continue
                 sources = refill_waits(store, conn, _get_vault(), tenant_id=tenant,
                                        person=actor, token=token, home_tenant=tenant_id,
-                                       cause=cause)
+                                       cause=cause, signed_in_at=signed_in_at)
+                if (signed_in_at is not None and cause == BROKER_TOKEN_CAUSE
+                        and any(s != WAIT_SOURCE for s in sources)):
+                    forget_sign_in(_get_vault(), tenant_id=tenant, person=actor)
         except Exception as exc:  # noqa: BLE001 — see docstring: never fail the sign-in
             logger.warning("session-wait refill failed (actor=%s tenant=%s): %s", actor,
                            tenant, type(exc).__name__)
@@ -179,7 +208,7 @@ async def _resume_session_waits(store, *, tenant_id: str | None, actor: str,
         for source in sources:
             resumed += await resume_shifts_awaiting_login(
                 store, tenant_id=tenant, actor=actor, source_system=source, session_key="",
-                wait_cause=cause)
+                wait_cause=cause, signed_in_at=signed_in_at)
     return resumed
 
 
@@ -273,5 +302,5 @@ async def _signal_run_login_ready(run_id: str, *, payload: dict) -> None:
     await _signal_workflow_approve(client, run_id, payload)
 
 
-__all__ = ["resume_company_sign_in_waits", "resume_session_waits",
+__all__ = ["resume_after_client_sign_in", "resume_company_sign_in_waits", "resume_session_waits",
            "resume_shifts_awaiting_login", "wake_revoked_waits"]
