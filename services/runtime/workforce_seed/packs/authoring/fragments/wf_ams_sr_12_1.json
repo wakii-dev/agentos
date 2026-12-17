@@ -5,7 +5,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_12_1",
-    "version": "2.1.4",
+    "version": "2.2.0",
     "status": "published",
     "domain": "ams",
     "name": "SR-12.1 - NCC chưa thấy được PO do chưa được phân quyền nhãn",
@@ -187,7 +187,9 @@
                 "summary": "${s00a_jira_get_issue.summary?}",
                 "typed_code": "${po_no?}",
                 "typed_supplier": "${supplier_code?}",
-                "typed_sku": "${sku?}"
+                "typed_sku": "${sku?}",
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "excluded_indexes": "${ib_comment_history.rows_derived.0._excluded_indexes?}"
               }
             ]
           },
@@ -255,12 +257,28 @@
                 "expr": "1 if col['ticket_read'] == 1 and len(cell_text(col['summary'])) + 1 + len(cell_text(col['description'])) > col['max_text_chars'] else 0"
               },
               {
+                "as": "comment_raw",
+                "expr": "join_text([cell_text(map_value('body', c, '')) for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], '\\n') if col['ticket_read'] == 1 else ''"
+              },
+              {
+                "as": "comment_too_long",
+                "expr": "1 if len(col['comment_raw']) > col['max_text_chars'] else 0"
+              },
+              {
+                "as": "comment_text",
+                "expr": "'' if col['comment_too_long'] == 1 else col['comment_raw']"
+              },
+              {
+                "as": "scan_text",
+                "expr": "'' if col['ticket_read'] == 0 else ('' if col['text_too_long'] == 1 else cell_text(col['summary']) + '\\n' + cell_text(col['description'])) + '\\n' + col['comment_text']"
+              },
+              {
                 "as": "text_pos",
-                "expr": "[] if col['ticket_read'] == 0 or col['text_too_long'] == 1 else regex_findall(cell_text(col['summary']) + '\\n' + cell_text(col['description']), col['po_pattern'])"
+                "expr": "[] if col['ticket_read'] == 0 else regex_findall(col['scan_text'], col['po_pattern'])"
               },
               {
                 "as": "text_pomrps",
-                "expr": "[] if col['ticket_read'] == 0 or col['text_too_long'] == 1 else [x for x in [regex_extract(m, col['pomrp_pattern'], 1) for m in regex_findall(cell_text(col['summary']) + '\\n' + cell_text(col['description']), col['pomrp_pattern'])] if x != '']"
+                "expr": "[] if col['ticket_read'] == 0 else [x for x in [regex_extract(m, col['pomrp_pattern'], 1) for m in regex_findall(col['scan_text'], col['pomrp_pattern'])] if x != '']"
               },
               {
                 "as": "typed",
@@ -356,6 +374,14 @@
               },
               {
                 "as": "typed_code",
+                "expr": "None"
+              },
+              {
+                "as": "comments",
+                "expr": "None"
+              },
+              {
+                "as": "excluded_indexes",
                 "expr": "None"
               }
             ]
@@ -1883,6 +1909,10 @@
         "use_case": "SR-12.1",
         "workflow_id": "wf_ams_sr_12_1"
       },
+      "before": "s00b_ticket_facts"
+    },
+    {
+      "block": "ams_agent_comments",
       "before": "s00b_ticket_facts"
     }
   ]
