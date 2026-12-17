@@ -26,7 +26,7 @@ PINS = {
     "ams_required_fields": "1.61.0",
     "wf_ams_w1_01": "1.164.0",
     "ams_w2_conclusions": "1.67.0",
-    WF: "1.8.5",
+    WF: "1.8.6",
 }
 ALL = ["missing_info", "read_failed", *BUSINESS]
 @pytest.fixture(scope="module")
@@ -592,6 +592,35 @@ def test_comment_pair_overrides_stale_w1_01_shop_code_handoff():
         "comments": [{"body": "MSP 00001313 shop 80006"}],
     })
     assert d["pairs"] == [{"sku": "00001313", "shop": "80006"}]
-    assert (d["sku"], d["shop"]) == ("00001313", "80006")
+    assert (d["sku"], d["shop"], d["from_comment"]) == ("00001313", "80006", 1)
+
+
+def test_ocr_is_skipped_when_msp_or_shop_comes_from_comment():
+    base = {
+        "summary": "Hỗ trợ check book MSP: 00006938. Shop: 80938",
+        "description": "|*Mã shop*|80938|\n|*MSP*|00006938|",
+        "created": "2026-12-17T22:16:00.000+0700",
+        "created_iso": "2026-12-17T22:16:00.000+0700",
+        "sku_input": "",
+        "shop_input": "",
+        "ticket_error": "",
+        "monitor_email": "mon@example.com",
+        "attachments": _images(2),
+    }
+    # 1. Comment with new MSP or shop -> from_comment = 1 -> s00c.go = 0 (skip OCR)
+    for body in ("MSP 00001313 shop 80006", "shop 80006", "00001313", "80006"):
+        f = _derive("s00b_ticket_facts", {**base, "comments": [{"body": body}]})
+        assert f["from_comment"] == 1, body
+        c = _derive("s00c_image_candidates", {
+            "attachments": _images(2), "can_conclude": 1, "info_ok": 1, "images_ok": 1, "from_comment": f["from_comment"]})
+        assert c["go"] == 0, body
+    # 2. Only bot comment or text without MSP/shop -> from_comment = 0 -> s00c.go = 1 (run OCR)
+    for body in ("Đã bổ sung hình nha", "Dear anh/chị [~baobtg], hiện AMS kiểm tra tồn kho MSP 00006938 tại shop 80938 không còn số lượng bị book (đã đặt = 0)."):
+        f = _derive("s00b_ticket_facts", {**base, "comments": [{"body": body}]})
+        assert f["from_comment"] == 0, body
+        c = _derive("s00c_image_candidates", {
+            "attachments": _images(2), "can_conclude": 1, "info_ok": 1, "images_ok": 1, "from_comment": f["from_comment"]})
+        assert c["go"] == 1, body
+
 
 

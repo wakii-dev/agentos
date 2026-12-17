@@ -771,7 +771,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.98",
+  "pack_version": "0.7.99",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -46809,7 +46809,7 @@
     },
     {
       "id": "wf_ams_sr_24_1",
-      "version": "1.8.5",
+      "version": "1.8.6",
       "status": "published",
       "domain": "ams",
       "name": "SR-24.01 - Hỗ trợ kiểm tra MSP hiển thị bị book nhưng không tìm được phiếu book",
@@ -47383,7 +47383,7 @@
                 },
                 {
                   "as": "human_comments",
-                  "expr": "[cell_text(map_value('body', c, '')) for c in (map_value('comments', col, []) or [])[::-1] if c and cell_text(map_value('body', c, '')) != '' and not regex_match(fold_text(cell_text(map_value('body', c, ''))), '(ams da tiep nhan|ton kho msp|giao dich book msp|chua kiem tra duoc book|cung cap them thong tin|cung cap them giup ams hinh anh|khong khop voi thong tin check duoc tren he thong|ho tro yeu cau nay giup ams|kiem tra va xu ly giup ams case nay|quy trinh kiem tra book chua ket luan duoc)')]"
+                  "expr": "[cell_text(map_value('body', c, '')) for c in (map_value('comments', col, []) or [])[::-1] if c and cell_text(map_value('body', c, '')) != '' and not regex_match(fold_text(cell_text(map_value('body', c, ''))), '(ams da tiep nhan|ton kho msp|giao dich book|chua kiem tra|cung cap them|khong khop|ho tro yeu cau|kiem tra va xu ly|kiem tra book)')]"
                 },
                 {
                   "as": "comments_raw",
@@ -47578,6 +47578,10 @@
                   "expr": "1 if regex_match(col['shop'], '^\\\\d{5}$') else 0"
                 },
                 {
+                  "as": "from_comment",
+                  "expr": "1 if len(col['comment_pairs']) > 0 or len(col['comment_all_skus']) > 0 or len(col['comment_all_shops']) > 0 or col['sku_comment_bare'] != '' or col['shop_comment_bare'] != '' else 0"
+                },
+                {
                   "as": "info_ok",
                   "expr": "1 if col['sku_valid'] == 1 and col['shop_valid'] == 1 else 0"
                 },
@@ -47639,7 +47643,8 @@
                   "attachments": "${s00a_jira_get_issue.attachments?}",
                   "can_conclude": "${s00b_ticket_facts.rows_derived.0.can_conclude}",
                   "info_ok": "${s00b_ticket_facts.rows_derived.0.info_ok}",
-                  "images_ok": "${s00b_ticket_facts.rows_derived.0.images_ok}"
+                  "images_ok": "${s00b_ticket_facts.rows_derived.0.images_ok}",
+                  "from_comment": "${s00b_ticket_facts.rows_derived.0.from_comment}"
                 }
               ]
             },
@@ -47648,7 +47653,7 @@
               "derivations": [
                 {
                   "as": "go",
-                  "expr": "1 if col['can_conclude'] == 1 and col['info_ok'] == 1 and col['images_ok'] == 1 else 0"
+                  "expr": "1 if col['can_conclude'] == 1 and col['info_ok'] == 1 and col['images_ok'] == 1 and num(map_value('from_comment', col, 0)) == 0 else 0"
                 },
                 {
                   "as": "evidence_file_pattern",
