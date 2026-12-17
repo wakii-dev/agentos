@@ -9459,7 +9459,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#1",
-            "title": "Bước 4: mã shop và tên shop trên ticket (ô 1–2 của dòng bảng có mã 58xxx, hoặc nhãn), Monitor; password và mã QR OTP chỉ kiểm có / không ở cổng ams_required_fields, giá trị không vào cột nào; danh sách tra một dòng chỉ khi đủ dữ liệu và có Monitor",
+            "title": "Bước 4: mã shop (số 58xxx đứng riêng) và tên shop (đoạn bắt đầu «VX» + chữ cái) trên ticket, viết tự do hoặc dòng bảng, chọn độc lập từ nguồn mới nhất có nó (comment → mô tả → tiêu đề), Monitor; password và mã QR OTP chỉ kiểm có / không ở cổng ams_required_fields, giá trị không vào cột nào; danh sách tra một dòng chỉ khi đủ dữ liệu và có Monitor",
             "depends_on": [
               "s00a_jira_get_issue",
               "s00r_required",
@@ -9484,23 +9484,19 @@
               "derivations": [
                 {
                   "as": "src_codes",
-                  "expr": "[regex_extract(t, '(?m)^[ \\\\t]*\\\\|[ \\\\t]*(58[0-9]{3})[ \\\\t]*\\\\|([^|\\\\n]*)\\\\|', 1) or regex_extract(fold_text(t), '\\\\bshop\\\\b[^a-z0-9\\\\n]{0,12}(58[0-9]{3})\\\\b', 1) for t in [cell_text(h[1])[:10000] for h in sorted([[cell_text(map_value('created', c, '')), cell_text(map_value('body', c, ''))] for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], reverse=True)][:8] + [cell_text(col['description'])[:10000], cell_text(col['summary'])[:10000]]]"
-                },
-                {
-                  "as": "src_names",
-                  "expr": "[join_text(split_text(cell_text(regex_extract(t, '(?m)^[ \\\\t]*\\\\|[ \\\\t]*(58[0-9]{3})[ \\\\t]*\\\\|([^|\\\\n]*)\\\\|', 2) if regex_extract(t, '(?m)^[ \\\\t]*\\\\|[ \\\\t]*(58[0-9]{3})[ \\\\t]*\\\\|([^|\\\\n]*)\\\\|', 1) else regex_extract(t, '(?i)\\\\bt[êe]n[ \\\\t]*(?:shop|c[ửu]a[ \\\\t]*h[àa]ng)[ \\\\t]*[:=-][ \\\\t]*([^|\\\\n]*[^|\\\\s])', 1)), ' '), ' ') for t in [cell_text(h[1])[:10000] for h in sorted([[cell_text(map_value('created', c, '')), cell_text(map_value('body', c, ''))] for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], reverse=True)][:8] + [cell_text(col['description'])[:10000], cell_text(col['summary'])[:10000]]]"
-                },
-                {
-                  "as": "src_pick",
-                  "expr": "[i for i, c in enumerate(col['src_codes']) if c and col['src_names'][i]]"
+                  "expr": "[regex_extract(t, '(?m)^[ \\\\t]*\\\\|[ \\\\t]*(58[0-9]{3})[ \\\\t]*\\\\|', 1) or regex_extract(t, '(?im)^(?=[^\\\\r\\\\n]*\\\\bvx[ \\\\t]+[^\\\\W\\\\d_]{3})[^\\\\r\\\\n]*?\\\\b(58[0-9]{3})\\\\b', 1) or regex_extract(t, '\\\\b58[0-9]{3}\\\\b') for t in [cell_text(h[1])[:10000] for h in sorted([[cell_text(map_value('created', c, '')), cell_text(map_value('body', c, ''))] for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], reverse=True)][:8] + [cell_text(col['description'])[:10000], cell_text(col['summary'])[:10000]]]"
                 },
                 {
                   "as": "shop_code",
-                  "expr": "col['src_codes'][col['src_pick'][0]] if col['src_pick'] else ''"
+                  "expr": "([c for c in col['src_codes'] if c] + [''])[0]"
+                },
+                {
+                  "as": "src_names",
+                  "expr": "[(regex_extract(t, '(?im)^(?=[^\\\\r\\\\n]*\\\\b' + col['shop_code'] + '\\\\b)[^\\\\r\\\\n]*?(\\\\bvx[ \\\\t]+[^\\\\W\\\\d_]{3}[^|\\\\r\\\\n]*?(?=[ \\\\t]*(?:[|\\\\r\\\\n]|\\\\Z)|[ \\\\t]*\\\\b(?:pas{1,3}(?:w(?:o?rd|ork|d))?|pwd?|mk|m\\\\S{1,3}t[ \\\\t]*kh\\\\S{1,3}u)[ \\\\t]*[:=-]))', 1) if col['shop_code'] else '') or regex_extract(t, '(?i)\\\\bvx[ \\\\t]+[^\\\\W\\\\d_]{3}[^|\\\\r\\\\n]*?(?=[ \\\\t]*(?:[|\\\\r\\\\n]|\\\\Z)|[ \\\\t]*\\\\b(?:pas{1,3}(?:w(?:o?rd|ork|d))?|pwd?|mk|m\\\\S{1,3}t[ \\\\t]*kh\\\\S{1,3}u)[ \\\\t]*[:=-])') for t in [cell_text(h[1])[:10000] for h in sorted([[cell_text(map_value('created', c, '')), cell_text(map_value('body', c, ''))] for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], reverse=True)][:8] + [cell_text(col['description'])[:10000], cell_text(col['summary'])[:10000]]]"
                 },
                 {
                   "as": "shop_name",
-                  "expr": "col['src_names'][col['src_pick'][0]] if col['src_pick'] else ''"
+                  "expr": "join_text(split_text(text_replace(([n for n in col['src_names'] if n] + [''])[0], '\\t', ' '), ' '), ' ')"
                 },
                 {
                   "as": "monitor_email",
@@ -9520,7 +9516,7 @@
                 },
                 {
                   "as": "missing_text",
-                  "expr": "cell_text(col['gate_missing']) or ('mã shop và tên shop' if not (col['shop_code'] and col['shop_name']) else '')"
+                  "expr": "cell_text(col['gate_missing']) or ('mã shop và tên shop' if not col['shop_code'] and not col['shop_name'] else 'mã shop' if not col['shop_code'] else 'tên shop' if not col['shop_name'] else '')"
                 },
                 {
                   "as": "pre_stop",
@@ -9602,19 +9598,35 @@
                 },
                 {
                   "as": "dsms_name",
-                  "expr": "join_text(split_text(upper_text(cell_text(map_value('name', col['same_code'][0], ''))), ' '), ' ') if len(col['same_code']) == 1 else ''"
+                  "expr": "join_text(split_text(text_replace(fold_text(cell_text(map_value('name', col['same_code'][0], ''))), '\\t', ' '), ' '), ' ') if len(col['same_code']) == 1 else ''"
                 },
                 {
                   "as": "ticket_name",
-                  "expr": "join_text(split_text(upper_text(cell_text(col['shop_name'])), ' '), ' ')"
+                  "expr": "join_text(split_text(text_replace(fold_text(cell_text(col['shop_name'])), '\\t', ' '), ' '), ' ')"
+                },
+                {
+                  "as": "ticket_pad",
+                  "expr": "' ' + col['ticket_name'] + ' '"
+                },
+                {
+                  "as": "edge_before",
+                  "expr": "[a for a in sorted(set(col['ticket_pad'])) if a not in 'abcdefghijklmnopqrstuvwxyz0123456789' and col['dsms_name'] != '' and (a + col['dsms_name']) in col['ticket_pad']]"
+                },
+                {
+                  "as": "edge_after",
+                  "expr": "[b for b in sorted(set(col['ticket_pad'])) if b not in 'abcdefghijklmnopqrstuvwxyz0123456789' and col['dsms_name'] != '' and (col['dsms_name'] + b) in col['ticket_pad']]"
+                },
+                {
+                  "as": "name_in",
+                  "expr": "1 if [a for a in col['edge_before'] if [b for b in col['edge_after'] if (a + col['dsms_name'] + b) in col['ticket_pad']]] else 0"
                 },
                 {
                   "as": "verdict",
-                  "expr": "col['pre_stop'] if col['pre_stop'] else 'read_failed' if col['lookup_ok'] == 0 or len(col['same_code']) > 1 else 'shop_not_found' if len(col['same_code']) == 0 else 'name_mismatch' if col['dsms_name'] != col['ticket_name'] else 'matched'"
+                  "expr": "col['pre_stop'] if col['pre_stop'] else 'read_failed' if col['lookup_ok'] == 0 or len(col['same_code']) > 1 else 'shop_not_found' if len(col['same_code']) == 0 else 'name_mismatch' if col['name_in'] == 0 else 'matched'"
                 },
                 {
                   "as": "evidence_job",
-                  "expr": "[{'rows': [{'shop_code': col['shop_code'], 'shop_name': col['shop_name'], 'result': 'Khớp'}], 'header': [{'key': col['issue_key'], 'overall': 'Mã shop và tên shop khớp hệ thống'}], 'key': col['issue_key']}] if col['verdict'] == 'matched' else []"
+                  "expr": "[{'rows': [{'shop_code': col['shop_code'], 'shop_name': cell_text(map_value('name', col['same_code'][0], '')), 'result': 'Khớp'}], 'header': [{'key': col['issue_key'], 'overall': 'Mã shop và tên shop khớp hệ thống'}], 'key': col['issue_key']}] if col['verdict'] == 'matched' else []"
                 },
                 {
                   "as": "get_job",
@@ -9627,7 +9639,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#2",
-            "title": "Bước 4.1: shop có mã ĐÚNG bằng mã trên ticket (DSMS tìm khớp một phần) và tên shop trên DSMS bằng tên trên ticket sau khi bỏ khác biệt hoa / thường và khoảng trắng; kết luận matched / shop_not_found / name_mismatch / read_failed + các dừng của phần đọc ticket; chuẩn bị id shop để đọc chi tiết (kiểm điểm tiêm lưu động)",
+            "title": "Bước 4.1: shop có mã ĐÚNG bằng mã trên ticket (DSMS tìm khớp một phần) và tên shop trên DSMS nằm trong tên đọc từ ticket theo ranh giới từ, sau khi bỏ dấu, hoa / thường và khoảng trắng (tên DSMS rỗng không bao giờ khớp); kết luận matched / shop_not_found / name_mismatch / read_failed + các dừng của phần đọc ticket; ảnh bằng chứng ghi tên DSMS; chuẩn bị id shop để đọc chi tiết (kiểm điểm tiêm lưu động)",
             "type": "ai_generated"
           },
           {
@@ -10084,7 +10096,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.3.1"
+      "version": "2.4.0"
     },
     {
       "data_classes": [
