@@ -7,7 +7,6 @@
  * Tệp tải qua `call()` (trả `Blob`) rồi `saveExportFile` — đường tải duy nhất (`lib/fileDownload.ts`).
  */
 import { call, qs } from "@/lib/http";
-import { datedExportFilename, type ExportFile } from "@/lib/fileDownload";
 
 /** Kỳ của tab Tổng quan; `today` chỉ có ở tab này (§Design 7). */
 export const TICKET_WINDOWS = ["today", "7", "30", "90"] as const;
@@ -139,6 +138,26 @@ export interface TicketScope {
 
 export const ITEMS_PAGE_SIZE = 50;
 
+/** Phần "loại" trong tên tệp xuất: metric của danh sách (khớp backend), `overview` cho tệp toàn màn. */
+const EXPORT_KIND: Record<TicketMetric, string> = {
+  status: "status", project: "project", request_type: "request-type", reminder: "reminder", approval: "approval",
+};
+
+/** `YYYY-MM-DD…` → `YYYYMMDD`: chỉ cắt chuỗi ngày đã có, không tính ngày. */
+const compactDay = (ymd: string): string => ymd.slice(0, 10).replace(/-/g, "");
+
+/**
+ * Tên tệp xuất — PHẢI trùng tên backend đặt: `<phòng>-<loại>-<YYYYMMDD>-<YYYYMMDD>.xlsx`, hai ngày là
+ * ngày đầu và cuối của kỳ đang xuất. Mọi ngày lấy từ `summary` của chính màn đang xem (không tính lại): kỳ trước ⇒
+ * `summary.previous`; danh sách nhắc ⇒ ngày của mốc, ghi hai lần (mốc theo giờ cũng chỉ lấy ngày).
+ */
+export function exportFilename(summary: TicketSummary, target?: TicketListTarget): string {
+  const kind = target ? EXPORT_KIND[target.metric] : "overview";
+  const range = target?.period === "previous" ? summary.previous : summary.period;
+  const [from, to]: [string, string] = target?.metric === "reminder" ? [target.value, target.value] : [range.from, range.to];
+  return `${summary.department}-${kind}-${compactDay(from)}-${compactDay(to)}.xlsx`;
+}
+
 export const insightsTicketsApi = {
   departments(): Promise<InsightsDepartments> {
     return call(`/insights/departments`);
@@ -151,11 +170,11 @@ export const insightsTicketsApi = {
     return call(`/insights/tickets/items${qs({ ...rest, limit })}`);
   },
   /**
-   * Không có `target` ⇒ tệp toàn màn (§Design 5); có ⇒ chỉ danh sách đó, đủ mọi dòng (R-8).
+   * Nội dung tệp xlsx; không có `target` ⇒ tệp toàn màn (§Design 5), có ⇒ chỉ danh sách đó, đủ mọi dòng (R-8).
+   * Tên tệp do caller dựng bằng `exportFilename(summary, target)` (header `Content-Disposition` không ra tới đây).
    * Quá trần ⇒ 422 `INSIGHTS_EXPORT_TOO_LARGE` kèm số dòng — caller hiện nguyên văn câu của server.
    */
-  async exportFile(scope: TicketScope, target?: TicketListTarget): Promise<ExportFile> {
-    const blob = await call<Blob>(`/insights/tickets/export${qs({ ...scope, ...(target ?? {}) })}`);
-    return { blob, filename: datedExportFilename("insights-tickets", "xlsx") };
+  exportBlob(scope: TicketScope, target?: TicketListTarget): Promise<Blob> {
+    return call<Blob>(`/insights/tickets/export${qs({ ...scope, ...(target ?? {}) })}`);
   },
 };

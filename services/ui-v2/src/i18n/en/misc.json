@@ -150,6 +150,7 @@
   "misc.insights.tickets.approvals.no-previous": "No approval requests were decided in the previous period",
   "misc.insights.tickets.approvals.none": "No approval requests were decided in this period.",
   "misc.insights.tickets.approvals.part-tip": "{label} · {n} approval requests · {pct} · previous period {before}",
+  "misc.insights.tickets.approvals.previous-tip": "{label} · Previous period ({range}) · {n} approval requests",
   "misc.insights.tickets.approvals.rate-tip": "Auto-approved {pct} of {total} decided approval requests · previous period {before}",
   "misc.insights.tickets.approvals.same": "Unchanged from the previous period",
   "misc.insights.tickets.approvals.title": "Auto-approved approval requests",

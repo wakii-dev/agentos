@@ -154,7 +154,7 @@ export function SourceDrawer({ target, scope, summary, onClose, onChange }: {
                 </p>
               )}
             </div>
-            <ExportButton scope={scope} target={target} testId="source-export" />
+            <ExportButton scope={scope} summary={summary} target={target} testId="source-export" />
           </div>
           <div className="mt-3">
             {q.isLoading ? (

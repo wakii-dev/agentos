@@ -1,7 +1,9 @@
 /**
  * Con số bấm được + tooltip của tab "Tổng quan" (spec insights-ticket-dashboard R-3, R-11): một `<button>` có
  * `aria-label` đủ nghĩa; rê chuột HOẶC focus bằng bàn phím là hiện tooltip, Esc ẩn. Vùng bấm tối thiểu 24px kể
- * cả đoạn thanh chỉ có 2 ticket. Tooltip portal ra `document.body` với `position: fixed` theo toạ độ của nút,
+ * cả đoạn thanh chỉ có 2 ticket — ngoại lệ có chủ đích (§Design 5b): cột của biểu đồ nhắc kỳ dài truyền
+ * `min-w-0 min-h-0` qua `className` (cn = twMerge, lớp truyền vào thắng) để hẹp hơn 24px mà vẫn liền nhau.
+ * Tooltip portal ra `document.body` với `position: fixed` theo toạ độ của nút,
  * nên không bị `overflow` của thẻ cha cắt (cùng lý do portal như `sessions/Modal.tsx`).
  */
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -84,7 +86,7 @@ export function HoverTip({ tip, label, onClick, className, style, children, test
             id={tipId}
             role="tooltip"
             className={cn(
-              "pointer-events-none fixed z-[60] max-w-xs -translate-x-1/2 rounded-lg bg-ink px-2.5 py-1.5 text-xs text-card shadow-[var(--shadow-float)]",
+              "pointer-events-none fixed z-[60] w-max max-w-xs -translate-x-1/2 rounded-lg bg-ink px-2.5 py-1.5 text-xs text-card shadow-[var(--shadow-float)]",
               !pos.below && "-translate-y-full",
             )}
             style={{ left: pos.left, top: pos.top }}

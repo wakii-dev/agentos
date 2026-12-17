@@ -5,7 +5,7 @@
  */
 import { fmtDate } from "@/lib/format";
 import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
-import { pointLabel } from "@/components/insights/ReminderChart";
+import { pointLabel } from "@/components/insights/reminderGeometry";
 import { MSG as SHARED, rangeLabel, statusLabel } from "@/components/insights/OverviewPanel.messages";
 import {
   FAILED_SUFFIX, STATUS_GROUP_IDS, UNCLASSIFIED, type StatusGroupId, type TicketListTarget, type TicketSummary,

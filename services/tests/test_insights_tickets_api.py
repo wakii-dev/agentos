@@ -18,6 +18,8 @@ Red when reverted:
   * an unknown query parameter / value not a 422 naming the field      → test_unknown_*
   * a summary number not ``len`` of the rows ``items`` returns          → test_every_cell_*
   * the export cut silently over the cap                               → test_export_over_*
+  * a file name without the exported period's dates                    → test_export_file_name_*
+  * the whole-screen file holding a raw-data sheet                     → test_export_whole_screen_*
   * a broken reminder report shown as 0                                → test_broken_source_*
   * a sync pool acquire inside an ``async def`` of the route           → test_no_sync_*
   * the AMS workflow named in platform code                            → test_no_department_*
@@ -296,7 +298,7 @@ def _cells(body):
 def _xlsx_rows(content: bytes) -> int:
     from openpyxl import load_workbook
 
-    return load_workbook(io.BytesIO(content)).active.max_row - 1
+    return load_workbook(io.BytesIO(content)).active.max_row - ix.LIST_HEADER_ROW
 
 
 def test_every_cell_count_equals_items_total_and_xlsx_rows(api):
@@ -350,30 +352,63 @@ def test_a_role_not_configured_is_a_422(api):
 
 # ── T-4: the files ───────────────────────────────────────────────────────────
 
-def test_export_whole_screen(api):
+def test_export_whole_screen_is_one_sheet_of_numbers(api):
     from openpyxl import load_workbook
 
     resp = api.get("/insights/tickets/export")
     assert resp.status_code == 200, resp.text
     assert resp.headers["content-type"] == ix.MEDIA_TYPE
     assert resp.headers["content-disposition"] == (
-        'attachment; filename="insights-tickets-20261217.xlsx"')
+        'attachment; filename="ams-overview-20261211-20261217.xlsx"')
     assert resp.headers["cache-control"] == "no-store"
     wb = load_workbook(io.BytesIO(resp.content))
-    assert wb.sheetnames == [ix.OVERVIEW_SHEET, ix.TICKET_SHEET, ix.REMINDER_SHEET,
-                             ix.APPROVAL_SHEET]
-    assert wb[ix.TICKET_SHEET].max_row - 1 == 5 + 1         # current + previous, column Kỳ
-    assert wb[ix.REMINDER_SHEET].max_row - 1 == 3
-    assert wb[ix.APPROVAL_SHEET].max_row - 1 == 3
+    assert wb.sheetnames == [ix.OVERVIEW_SHEET]            # no raw-data sheet
+    text = " ".join(str(c.value) for row in wb.active.iter_rows() for c in row if c.value)
+    assert "AMS" in text and "11/12/2026 – 17/12/2026" in text and "04/12/2026 – 10/12/2026" in text
+    assert "FADS-1" not in text                             # numbers only, no ticket row
+    body = api.get("/insights/tickets/summary").json()
+    rows = {str(r[0].value): r for r in wb.active.iter_rows() if isinstance(r[0].value, str)}
+    assert rows["Ticket tiếp nhận"][1].value == body["status"]["total"]
+    assert rows["Phiếu tự duyệt"][1].value == body["approvals"]["auto"]
+
+
+@pytest.mark.parametrize("query,name", [
+    ({"metric": "status", "value": "all"}, "ams-status-20261211-20261217.xlsx"),
+    ({"metric": "status", "value": "all", "period": "previous"},
+     "ams-status-20261204-20261210.xlsx"),
+    ({"metric": "request_type", "value": "UC1"},
+     "ams-request-type-20261211-20261217.xlsx"),
+    ({"metric": "project", "value": "FADS"}, "ams-project-20261211-20261217.xlsx"),
+    ({"metric": "approval", "value": "auto"}, "ams-approval-20261211-20261217.xlsx"),
+    ({"metric": "reminder", "value": "2026-12-16"}, "ams-reminder-20261216-20261216.xlsx"),
+    ({"metric": "reminder", "value": "2026-12-16|failed"},
+     "ams-reminder-20261216-20261216.xlsx"),
+])
+def test_export_file_name_carries_the_exported_dates(api, query, name):
+    resp = api.get("/insights/tickets/export", **query)
+    assert resp.status_code == 200, resp.text
+    assert resp.headers["content-disposition"] == f'attachment; filename="{name}"'
+
+
+def test_export_one_list_header_block_names_the_department_and_the_period(api):
+    from openpyxl import load_workbook
+
+    ws = load_workbook(io.BytesIO(api.get("/insights/tickets/export", metric="status",
+                                          value="system_error").content)).active
+    assert ws.cell(row=1, column=1).value == "Ticket: Lỗi hệ thống"
+    assert ws.cell(row=2, column=2).value == "AMS"
+    assert [c.value for c in ws[3][:2]] == ["Kỳ này", "11/12/2026 – 17/12/2026"]
+    assert ws.cell(row=5, column=2).value == 1 == ws.max_row - ix.LIST_HEADER_ROW
 
 
 def test_export_over_the_cap_fails_loud_with_the_row_count(api, monkeypatch):
     monkeypatch.setattr(ix, "MAX_ROWS", 2)
-    resp = api.get("/insights/tickets/export")
+    resp = api.get("/insights/tickets/export", metric="status", value="all")
     assert resp.status_code == 422
     detail = resp.json()["detail"]
-    assert detail["error"] == "INSIGHTS_EXPORT_TOO_LARGE" and detail["rows"] == 6
+    assert detail["error"] == "INSIGHTS_EXPORT_TOO_LARGE" and detail["rows"] == 5
     assert detail["sheet"] == ix.TICKET_SHEET and detail["max_rows"] == 2
+    assert api.get("/insights/tickets/export").status_code == 200   # the overview has no cap
 
 
 def test_broken_source_is_an_error_never_zero(api):
@@ -397,7 +432,8 @@ def test_no_department_is_named_in_platform_code():
     root = Path(__file__).resolve().parents[1]
     for rel in ("runtime/insights_tickets.py", "runtime/insights_tickets_sql.py",
                 "runtime/insights_tickets_read.py", "runtime/insights_export.py",
-                "api/routes_insights_tickets.py"):
+                "runtime/insights_export_style.py", "runtime/insights_export_overview.py",
+                "runtime/insights_export_labels.py", "api/routes_insights_tickets.py"):
         text = (root / rel).read_text("utf-8")
         assert not re.search(r"\bams\b|wf_ams|\bAMS\b|FADS|TADS|VADS", text), rel
 

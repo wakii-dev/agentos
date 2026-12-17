@@ -16,6 +16,7 @@ Red when reverted:
   * a failed / cancelled scan making its bucket 0 or ``last_run_at``  → test_reminder_points
   * a report index without a scanned ticket dropped                   → test_a_broken_report_*
   * a summary number not ``len`` of items / of the xlsx rows          → test_every_cell_*
+  * a summary number missing from the overview file                   → test_the_overview_file_*
   * another tenant or department leaking into a lead's rows           → test_scope_*
   * a ticket of no known department shown to an admin                 → test_a_ticket_of_no_*
   * a newer unfinished intake run winning over a finished one         → test_the_newest_*
@@ -30,6 +31,8 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from services.runtime import insights_export as ix
+from services.runtime import insights_export_labels as lb
+from services.runtime import insights_export_overview as ov
 from services.runtime import insights_tickets as it
 from services.runtime import insights_tickets_read as rd
 from services.runtime.domain_packs.schema import parse
@@ -330,11 +333,34 @@ def test_every_cell_count_equals_items_and_xlsx_rows(seeded, scope):
     for metric, value, period, count in _cells(body):
         rows = it.items(seeded, AMS, scope, "7", metric, value, period, NOW, link)
         assert len(rows) == count, (metric, value, period)
-        content, _ = ix.list_workbook(metric, period, rows)
-        assert load_workbook(io.BytesIO(content)).active.max_row - 1 == count
+        span = it.periods("7", NOW)[it.PERIODS.index(period)]
+        content, _ = ix.list_workbook(metric, value, period, rows, department=AMS.name,
+                                      span=span, now=NOW)
+        ws = load_workbook(io.BytesIO(content)).active
+        assert ws.max_row - ix.LIST_HEADER_ROW == count
+        assert ws.cell(row=5, column=2).value == count          # "Tổng số dòng"
         if metric == "status":
             seen += [r["ticket_key"] for r in rows]
     assert len(seen) == len(set(seen)) == body["status"]["total"]   # no ticket in two groups
+
+
+def test_the_overview_file_holds_the_summary_numbers_of_real_rows(seeded):
+    from openpyxl import load_workbook
+
+    snap = it.snapshot(seeded, AMS, ADMIN_AMS, "7", NOW, link)
+    body = it.summary_of(snap)
+    content, _ = ix.screen_workbook(snap, body)
+    wb = load_workbook(io.BytesIO(content))
+    assert wb.sheetnames == [ix.OVERVIEW_SHEET]
+    ws = wb.active
+    rows = {str(r[0].value): r for r in ws.iter_rows() if isinstance(r[0].value, str)}
+    assert rows["Ticket tiếp nhận"][1].value == body["status"]["total"]
+    for p in body["projects"]:
+        assert (rows[p["key"]][1].value, rows[p["key"]][2].value) == (p["count"], p["previous"])
+    for pt in body["reminders"]["points"]:
+        row = rows[lb.bucket_text(pt["at"])]
+        assert row[1].value == pt["tickets"]   # no scan ⇒ empty cell + note, never 0
+        assert (row[3].value == ov.NO_SCAN) is (pt["tickets"] is None)
 
 
 def test_request_type_name_comes_from_the_departments_workflows(seeded):
@@ -347,6 +373,9 @@ def test_request_type_name_comes_from_the_departments_workflows(seeded):
 def test_export_cap_on_real_rows(seeded, monkeypatch):
     monkeypatch.setattr(ix, "MAX_ROWS", 2)
     snap = it.snapshot(seeded, AMS, ADMIN_AMS, "7", NOW, link)
+    rows = it.items(seeded, AMS, ADMIN_AMS, "7", "status", "all", "current", NOW, link)
     with pytest.raises(ix.ExportTooLarge) as err:
-        ix.screen_workbook(snap, it.summary_of(snap))
-    assert err.value.rows == len(snap.tickets["current"]) + len(snap.tickets["previous"])
+        ix.list_workbook("status", "all", "current", rows, department=AMS.name,
+                         span=it.periods("7", NOW)[0], now=NOW)
+    assert err.value.rows == len(rows) > 2
+    assert ix.screen_workbook(snap, it.summary_of(snap))[0]   # the overview has no row cap

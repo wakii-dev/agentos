@@ -7,7 +7,8 @@ prefix (the ingress strips it):
 * ``GET /insights/departments``    the departments the caller may open + ``can_pick``
 * ``GET /insights/tickets/summary`` every number of the screen
 * ``GET /insights/tickets/items``   the rows behind ONE number (paged, cursor)
-* ``GET /insights/tickets/export``  the same rows as ``xlsx`` (whole screen or one list)
+* ``GET /insights/tickets/export``  ``xlsx``: the numbers of the screen (no ``metric``) or the
+  rows of ONE list
 
 Who: ``insights.view_domain`` (lead roles + platform admin, ``permissions.py``), a HUMAN (a
 service principal is 403). Which department: admin = every department whose pack declares
@@ -221,9 +222,10 @@ async def tickets_export(request: Request, department: str | None = None,
                          window: str = it.DEFAULT_WINDOW, metric: str | None = None,
                          value: str | None = None, period: str | None = None,
                          p: Principal = Depends(require_viewer)) -> Response:
-    """The whole screen (no ``metric``) or one list, as ``xlsx``; over the per-sheet cap ⇒
-    422 ``INSIGHTS_EXPORT_TOO_LARGE`` with the row count (never a cut file)."""
-    def work() -> tuple[bytes, datetime]:
+    """The whole screen (no ``metric``: the numbers, one sheet) or ONE list (every row), as
+    ``xlsx``; a list over the cap ⇒ 422 ``INSIGHTS_EXPORT_TOO_LARGE`` with the row count (never
+    a cut file). The file name carries the exported period's first and last day."""
+    def work() -> tuple[bytes, str]:
         _check_params(request, "export")
         it.check_window(window)
         if metric is None and (value is not None or period is not None):
@@ -233,17 +235,21 @@ async def tickets_export(request: Request, department: str | None = None,
         if metric is None:
             snap = it.snapshot(store, dept, scope, window, now, _link)
             body, counts = ix.screen_workbook(snap, it.summary_of(snap))
+            name = ix.filename("overview", dept.id, snap.current.first, snap.current.last)
         else:
-            rows = it.items(store, dept, scope, window, metric, value, period or "current",
-                            now, _link)
-            body, counts = ix.list_workbook(metric, period or "current", rows)
+            which = period or "current"
+            rows = it.items(store, dept, scope, window, metric, value, which, now, _link)
+            span = it.periods(window, now)[it.PERIODS.index(which)]
+            body, counts = ix.list_workbook(metric, (value or "").strip(), which, rows,
+                                            department=dept.name, span=span, now=now)
+            covered = ix.list_span(metric, (value or "").strip(), which, span)
+            name = ix.filename(metric, dept.id, covered.first, covered.last)
         # who, which department, which window, how many rows — never a title
         logger.info("insights tickets export actor=%s department=%s window=%s list=%s rows=%s",
                     p.username, dept.id, window, metric or "screen", counts)
-        return body, now
+        return body, name
 
-    body, now = await _run("export", work)
-    filename = f"insights-tickets-{now.astimezone(it.TZ):%Y%m%d}.xlsx"
+    body, filename = await _run("export", work)
     return Response(content=body, media_type=ix.MEDIA_TYPE, headers={
         "Content-Disposition": f'attachment; filename="{filename}"',
         "Cache-Control": "no-store"})

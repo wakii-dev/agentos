@@ -3,13 +3,15 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { OverviewPanel, OverviewToolbar } from "@/components/insights/OverviewPanel";
-import { insightsTicketsApi, type TicketItemsPage, type TicketSummary } from "@/lib/insightsTicketsApi";
+import {
+  exportFilename, insightsTicketsApi, type TicketItemsPage, type TicketListTarget, type TicketSummary,
+} from "@/lib/insightsTicketsApi";
 import { saveExportFile } from "@/lib/fileDownload";
 import { ApiError } from "@/lib/http";
 
 vi.mock("@/lib/insightsTicketsApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/insightsTicketsApi")>();
-  return { ...actual, insightsTicketsApi: { departments: vi.fn(), summary: vi.fn(), items: vi.fn(), exportFile: vi.fn() } };
+  return { ...actual, insightsTicketsApi: { departments: vi.fn(), summary: vi.fn(), items: vi.fn(), exportBlob: vi.fn() } };
 });
 vi.mock("@/lib/fileDownload", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/fileDownload")>();
@@ -82,12 +84,19 @@ function renderAt(path = "/insights/overview") {
 
 const where = () => screen.getByTestId("where").textContent ?? "";
 
+/** Nút xuất ở thanh trên: đã có `summary` thì mới bấm được (tên tệp lấy kỳ từ đó). */
+async function readyExportButton(): Promise<HTMLButtonElement> {
+  const button = (await screen.findByTestId("overview-export")) as HTMLButtonElement;
+  await waitFor(() => expect(button.disabled).toBe(false));
+  return button;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(insightsTicketsApi.departments).mockResolvedValue({ can_pick: false, items: [{ id: "ams", name: "AMS", configured: true }] });
   vi.mocked(insightsTicketsApi.summary).mockResolvedValue(SUMMARY);
   vi.mocked(insightsTicketsApi.items).mockResolvedValue(PAGE);
-  vi.mocked(insightsTicketsApi.exportFile).mockResolvedValue({ blob: new Blob(["x"]), filename: "insights-tickets-20261217.xlsx" });
+  vi.mocked(insightsTicketsApi.exportBlob).mockResolvedValue(new Blob(["x"]));
 });
 
 describe("bốn khối", () => {
@@ -138,6 +147,55 @@ describe("bốn khối", () => {
     expect(projects.parentElement?.className).toContain("lg:grid-cols-");
   });
 
+  it("bố cục 5b: dự án và tự duyệt cùng một lưới giãn bằng đáy; nhắc ticket có hàng riêng rộng hết trang (R-13)", async () => {
+    renderAt();
+    const panel = await screen.findByTestId("overview-panel");
+    const projects = screen.getByTestId("block-projects");
+    const approvals = screen.getByTestId("block-approvals");
+    const reminders = screen.getByTestId("block-reminders");
+    const row = projects.parentElement as HTMLElement;
+    expect(approvals.parentElement).toBe(row);
+    expect(row.className).toContain("lg:grid-cols-[minmax(0,1fr)_20rem]");
+    // Không `items-start`: ô lưới mặc định giãn hết hàng nên hai thẻ bằng đáy nhau.
+    expect(row.className).not.toMatch(/\bitems-(start|center|end)\b/);
+    expect(reminders.parentElement).toBe(panel);
+    expect(row.parentElement).toBe(panel);
+    expect(row.compareDocumentPosition(reminders) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("bố cục giống nhau ở cả bốn kỳ (kể cả 'Hôm nay' vẽ theo giờ)", async () => {
+    for (const win of ["today", "7", "30", "90"] as const) {
+      vi.mocked(insightsTicketsApi.summary).mockResolvedValue({ ...SUMMARY, window: win });
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const { unmount } = render(
+        <QueryClientProvider client={client}>
+          <MemoryRouter initialEntries={[`/insights/overview?window=${win}`]}>
+            <Routes><Route path="/insights/:tab" element={<OverviewPanel win={win} />} /></Routes>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+      const row = (await screen.findByTestId("block-projects")).parentElement as HTMLElement;
+      expect(row.className, win).toContain("lg:grid-cols-[minmax(0,1fr)_20rem]");
+      expect(screen.getByTestId("block-approvals").parentElement, win).toBe(row);
+      expect(screen.getByTestId("block-reminders").parentElement?.getAttribute("data-testid"), win).toBe("overview-panel");
+      unmount();
+    }
+  });
+
+  it("tự duyệt: dưới mỗi dòng chú thích có nút 'kỳ trước N' mở danh sách phiếu của kỳ trước", async () => {
+    renderAt();
+    await screen.findByTestId("overview-panel");
+    expect(screen.getByTestId("approval-previous-human").textContent).toBe("kỳ trước 605");
+    expect(screen.getByTestId("approval-previous-human").className).toContain("text-muted");
+    fireEvent.mouseEnter(screen.getByTestId("approval-previous-auto"));
+    expect(screen.getByRole("tooltip").textContent).toMatch(/^Tự duyệt · Kỳ trước \(04\/12\/2026 – 10\/12\/2026\) · 1\.?032 phiếu$/);
+    fireEvent.mouseLeave(screen.getByTestId("approval-previous-auto"));
+    fireEvent.click(screen.getByTestId("approval-previous-human"));
+    await waitFor(() => expect(insightsTicketsApi.items).toHaveBeenLastCalledWith(
+      expect.objectContaining({ metric: "approval", value: "human", period: "previous" })));
+    expect(where()).toContain("metric=approval&value=human&period=previous");
+  });
+
   it("loại yêu cầu: mã + tên không lặp mã, chênh tuyệt đối ▲/▼, 'mới' viền, bằng nhau không nhãn", async () => {
     renderAt();
     await screen.findByTestId("overview-panel");
@@ -166,6 +224,29 @@ describe("bốn khối", () => {
     fireEvent.click(screen.getByTestId("approval-rate"));
     await waitFor(() => expect(insightsTicketsApi.items).toHaveBeenLastCalledWith(
       expect.objectContaining({ metric: "approval", value: "all", period: "current" })));
+  });
+
+  it("tự duyệt: tỉ lệ, thanh và chú thích đi liền từ trên xuống — không giãn ra giữa, chỗ thừa dồn xuống đáy", async () => {
+    renderAt();
+    const body = await screen.findByTestId("approval-body");
+    expect(body.className).toContain("flex-col");
+    expect(body.className).not.toMatch(/\bjustify-/);
+    expect(within(body).getByTestId("approval-rate")).toBeTruthy();
+    expect(within(body).getByTestId("approval-legend-human")).toBeTruthy();
+  });
+
+  it("đường nhắc: mỗi dấu '·' đi liền với mục đứng SAU nó, không xuống dòng giữa hai thứ (không bỏ dấu lẻ cuối dòng)", async () => {
+    renderAt();
+    const header = await screen.findByTestId("reminder-header");
+    const seps = Array.from(header.querySelectorAll('[aria-hidden="true"]')).filter((el) => el.textContent === "·");
+    expect(seps).toHaveLength(3);
+    for (const sep of seps) {
+      const pair = sep.parentElement as HTMLElement;
+      expect(pair.parentElement).toBe(header);
+      expect(pair.className).toContain("whitespace-nowrap");
+      expect(pair.firstElementChild).toBe(sep);
+      expect(pair.lastElementChild?.tagName).toBe("BUTTON");
+    }
   });
 
   it("đường nhắc: dòng đầu 'Hôm nay HH:MM · N ticket · F lỗi · hôm qua M', mỗi số mở danh sách của nó", async () => {
@@ -284,25 +365,69 @@ describe("ngăn nguồn (R-4, R-5, R-6, R-8)", () => {
     expect(screen.getByText(/Dòng lỗi mới nhất đã được người xử lý tay/)).toBeTruthy();
   });
 
-  it("Xuất Excel trong ngăn chỉ xuất danh sách đó; nút cạnh kỳ xuất toàn màn", async () => {
+  it("Xuất Excel trong ngăn chỉ xuất danh sách đó (tên tệp theo kỳ trước); nút cạnh kỳ xuất toàn màn", async () => {
     renderAt("/insights/overview?metric=project&value=FADS&period=previous");
     fireEvent.click(await screen.findByTestId("source-export"));
-    await waitFor(() => expect(insightsTicketsApi.exportFile).toHaveBeenCalledWith(
+    await waitFor(() => expect(insightsTicketsApi.exportBlob).toHaveBeenCalledWith(
       { department: "ams", window: "7" }, { metric: "project", value: "FADS", period: "previous" }));
     expect(saveExportFile).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(saveExportFile).mock.calls[0][0].filename).toBe("ams-project-20261204-20261210.xlsx");
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(screen.queryByTestId("source-drawer")).toBeNull());
-    fireEvent.click(screen.getByTestId("overview-export"));
-    await waitFor(() => expect(insightsTicketsApi.exportFile).toHaveBeenLastCalledWith({ department: "ams", window: "7" }, undefined));
+    fireEvent.click(await readyExportButton());
+    await waitFor(() => expect(insightsTicketsApi.exportBlob).toHaveBeenLastCalledWith({ department: "ams", window: "7" }, undefined));
+    await waitFor(() => expect(saveExportFile).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(saveExportFile).mock.calls[1][0].filename).toBe("ams-overview-20261211-20261217.xlsx");
+  });
+
+  it("nút Xuất Excel của thanh trên khoá tới khi summary về, và dùng chung MỘT lần gọi summary với bảng", async () => {
+    let resolve: (s: TicketSummary) => void = () => undefined;
+    vi.mocked(insightsTicketsApi.summary).mockReturnValue(new Promise<TicketSummary>((r) => { resolve = r; }));
+    renderAt();
+    const button = (await screen.findByTestId("overview-export")) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(insightsTicketsApi.exportBlob).not.toHaveBeenCalled();
+    resolve(SUMMARY);
+    await screen.findByTestId("overview-panel");
+    await waitFor(() => expect(button.disabled).toBe(false));
+    expect(insightsTicketsApi.summary).toHaveBeenCalledTimes(1);
   });
 
   it("vượt trần ⇒ hiện nguyên văn câu của server", async () => {
-    vi.mocked(insightsTicketsApi.exportFile).mockRejectedValue(new ApiError(422, "Unprocessable", JSON.stringify({
+    vi.mocked(insightsTicketsApi.exportBlob).mockRejectedValue(new ApiError(422, "Unprocessable", JSON.stringify({
       detail: { error: "INSIGHTS_EXPORT_TOO_LARGE", detail: "Sheet Ticket có 25.000 dòng, quá trần 20.000. Hãy chọn kỳ ngắn hơn." },
     })));
     renderAt();
-    fireEvent.click(await screen.findByTestId("overview-export"));
+    fireEvent.click(await readyExportButton());
     expect(await screen.findByText(/25.000 dòng, quá trần 20.000/)).toBeTruthy();
+    expect(saveExportFile).not.toHaveBeenCalled();
+  });
+});
+
+describe("exportFilename — trùng tên backend: <phòng>-<loại>-<ngày đầu>-<ngày cuối>.xlsx (R-7)", () => {
+  const target = (metric: TicketListTarget["metric"], value: string, period: TicketListTarget["period"] = "current"): TicketListTarget =>
+    ({ metric, value, period });
+
+  it("tệp toàn màn ⇒ overview, kỳ này", () => {
+    expect(exportFilename(SUMMARY)).toBe("ams-overview-20261211-20261217.xlsx");
+  });
+
+  it("mỗi metric một tên loại; kỳ trước ⇒ khoảng ngày của kỳ trước", () => {
+    expect(exportFilename(SUMMARY, target("status", "running"))).toBe("ams-status-20261211-20261217.xlsx");
+    expect(exportFilename(SUMMARY, target("project", "FADS", "previous"))).toBe("ams-project-20261204-20261210.xlsx");
+    expect(exportFilename(SUMMARY, target("request_type", "RT-01"))).toBe("ams-request-type-20261211-20261217.xlsx");
+    expect(exportFilename(SUMMARY, target("approval", "auto", "previous"))).toBe("ams-approval-20261204-20261210.xlsx");
+  });
+
+  it("danh sách nhắc ⇒ ngày của mốc ghi hai lần (mốc giờ và '|failed' cũng chỉ lấy ngày)", () => {
+    expect(exportFilename(SUMMARY, target("reminder", "2026-12-16"))).toBe("ams-reminder-20261216-20261216.xlsx");
+    expect(exportFilename(SUMMARY, target("reminder", "2026-12-17T08:00|failed"))).toBe("ams-reminder-20261217-20261217.xlsx");
+  });
+
+  it("phòng lấy từ summary (phòng backend tự chọn khi scope không có), kỳ 'Hôm nay' ⇒ một ngày", () => {
+    const today: TicketSummary = { ...SUMMARY, department: "hr", window: "today", period: { from: "2026-12-17", to: "2026-12-17" } };
+    expect(exportFilename(today)).toBe("hr-overview-20261217-20261217.xlsx");
   });
 });
 

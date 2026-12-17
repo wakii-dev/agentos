@@ -40,7 +40,7 @@ vi.mock("@/lib/insightsApi", async (importOriginal) => {
 });
 vi.mock("@/lib/insightsTicketsApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/insightsTicketsApi")>();
-  return { ...actual, insightsTicketsApi: { departments: vi.fn(), summary: vi.fn(), items: vi.fn(), exportFile: vi.fn() } };
+  return { ...actual, insightsTicketsApi: { departments: vi.fn(), summary: vi.fn(), items: vi.fn(), exportBlob: vi.fn() } };
 });
 
 const TICKETS: TicketSummary = {
