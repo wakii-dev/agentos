@@ -146,7 +146,7 @@ def test_the_labelled_so_stays_first_and_the_cap_never_drops_it():
 
 
 def test_the_fourth_code_is_named_and_no_reply_is_sent():
-    pack = _swap(_load(W2), "s03b_ticket_lane", "lane", "(col['dropped'] > 0 and col['top_pl'] == '')", "False")
+    pack = _swap(_load(W2), "s03b_ticket_lane", "lane", "(col['dropped'] == 0 or (col['ask_order'] == 0 and col['ask_promo'] == 0))", "True")
     assert "vac_multi_dropped_code_with_a_reply_verdict_stops_and_sends_no_reply" in _fails(pack, "dropped_code_with_a_reply_verdict_stops_and_sends_no_reply")
     pack = _swap(_load(W2), "s03d_ticket_text", "reply_pass", " and col['dropped'] == 0", "")
     assert "vac_multi_all_three_read_orders_ok_but_a_fourth_code_sends_no_reply" in _fails(
@@ -162,16 +162,14 @@ def test_the_priority_ranks_every_verdict_so_the_worst_order_wins_whatever_the_t
     rank = ["order_not_found", "promotion_not_found", "not_on_order_unknown", "not_on_order_reason", "applied_config_differs", "no_promo_on_order", "applied_ok"]
     got = {r["conclusion"]: r["priority"] for r in _table(_load(W2), "ams_w2_conclusions")["rows"] if r["use_case"] == VAC22}
     assert [got[c] for c in rank] == [1, 2, 3, 4, 5, 6, 7]
-    # red when reverted: the 1.43.0 values (1 on five rows, null on the two reply verdicts) let an OK order listed first beat «not found»
-    old = _load(W2)
-    for r in _table(old, "ams_w2_conclusions")["rows"]:
-        if r["use_case"] == VAC22:
-            r["priority"] = None if r["conclusion"] in rank[:2] else 1
-    assert "vac_multi_not_found_listed_second_still_wins_over_an_ok_order" in _fails(old, "not_found_listed_second_still_wins_over_an_ok_order")
+    # #3351: a not-found order is an ask whatever its position (the lane reads the verdict of every order, not the top priority);
+    # red when the ask flag of «order not found» is cut off
+    pack = _swap(_load(W2), "s03b_ticket_lane", "ask_order", "1 if 'order_not_found' in", "0 if 'order_not_found' in")
+    assert "vac_multi_not_found_listed_second_still_wins_over_an_ok_order" in _fails(pack, "not_found_listed_second_still_wins_over_an_ok_order")
 
 
 def test_an_order_not_checked_stops_the_whole_ticket_a_row_never_hides_it():
-    pack = _swap(_load(W2), "s03b_ticket_lane", "lane", "col['n_not_both'] > 0 or ", "")
+    pack = _swap(_load(W2), "s03b_ticket_lane", "lane", "or col['n_unsettled'] > 0 else 'ask'", " else 'ask'")
     assert "vac_multi_system_error_on_one_order_stops_with_every_order_named" in _fails(pack, "system_error_on_one_order_stops_with_every_order_named",
                                                                                      "403_without_a_code_on_one_order_stops_the_ticket")
 
@@ -184,7 +182,10 @@ def test_the_shared_promotion_is_read_once_per_distinct_code():
 def test_one_order_keeps_its_text_byte_for_byte_no_order_prefix():
     pack = _swap(_load(W2), "s03b_order_lines", "multi", "1 if col['n_orders'] > 1 else 0", "1")
     failing = _failing(pack, {"vac_promo_applied_ok_real_order", "vac_promo_code_not_found_asked_by_the_requester_is_a_reply"})
-    assert failing == {"vac_promo_applied_ok_real_order", "vac_promo_code_not_found_asked_by_the_requester_is_a_reply"}
+    assert failing == {"vac_promo_applied_ok_real_order"}   # the not-found case is an ask now (lane ask, no order prefix at all): see the next test
+    pack = _swap(_load(W2), "s03b_order_lines", "multi", "1 if col['n_orders'] > 1 else 0", "1")
+    ask = _cases()["vac_promo_code_not_found_asked_by_the_requester_is_a_reply"]["expect"]["decisions"]
+    assert ask["outputs.s03b_ticket_lane.rows_derived.0.lane"] == "ask" and ask["outputs.s03e_handoff.target_workflow"] == "wf_ams_w1_02"
 
 
 def test_one_order_keeps_its_png_name_and_the_handoff_keys_and_only_gains_an_empty_list():
@@ -196,7 +197,7 @@ def test_one_order_keeps_its_png_name_and_the_handoff_keys_and_only_gains_an_emp
     assert multi["inputs"]["filename"] == "vac-promotion-{Mã đơn}-check-${run_id}.png" and multi["params"]["max_groups"] == 3
     keys = set(_steps()["s03e_handoff"]["params"]["handoff_inputs"])
     assert keys == {"assignee_team", "epic", "evidence_files", "evidence_filename", "evidence_ref", "issue_key", "issue_type", "labels", "monitor", "pl",
-                    "project_key", "reply_cause", "reply_result", "ticket_note"}
+                    "project_key", "reply_cause", "reply_result", "assignee", "confirmed", "issue_type_to", "reply_greeting", "team_comment"}
 
 
 # ---------------------------------------------------------------------------------------------- W2: real runs
@@ -281,7 +282,7 @@ def test_a_missing_image_is_a_visible_stop_never_a_silent_no_handoff():
     text = f"{OA} {OB} {KM}"
     run = _run("Check KM", text, _one_image_pack())
     row = _row(run, "s03d_ticket_text")
-    assert row["conclusion_ready"] == 0 and row["reply_ready"] == 0
+    assert row["conclusion_ready"] == 0 and row["handoff_ready"] == 0
     assert first_sentence(row["stop_reason"]).startswith("Chưa kiểm được đủ ảnh bằng chứng: đơn …") and "chưa có ảnh" in row["stop_reason"]
     assert _row(_run("Check KM", text, _one_image_pack(guard=False)), "s03d_ticket_text")["conclusion_ready"] == 1  # red without the count / name guard
 
@@ -317,16 +318,12 @@ def test_every_multi_order_case_hands_off_only_through_the_lane_it_declares():
         d = c["expect"]["decisions"]
         lane = d.get("outputs.s03b_ticket_lane.rows_derived.0.lane")
         a = d.get("outputs.s03e_handoff.target_workflow")
-        b = d.get("outputs.s03f_reply_handoff.target_workflow")
-        if lane == "w1_02":
-            assert a == "wf_ams_w1_02" or a is None, cid
-            assert b in (None, {"$present": False}), cid
-        elif lane == "w1_04":
-            assert b == "wf_ams_w1_04" and a in (None, {"$present": False}), cid
+        if lane in ("w1_02", "ask"):
+            assert a == "wf_ams_w1_02" or a is None, cid   # #3351: every conclusion and every ask goes through W1-02, no W1-04 lane
         elif lane == "stop":
-            assert a == {"$present": False} and b == {"$present": False} and d["writes"] == 0, cid
+            assert a == {"$present": False} and d["writes"] == 0, cid
         seen.add(lane)
-    assert {"w1_02", "w1_04", "stop"} <= seen
+    assert {"w1_02", "ask", "stop"} <= seen
 
 
 def test_the_orders_evidence_step_is_the_single_step_plus_the_order_column():
@@ -342,7 +339,7 @@ def test_a_ticket_with_a_dropped_code_and_a_reply_verdict_stops_but_keeps_what_t
     run = _engine_run(issue, order)
     row = _row(run, "s03d_ticket_text")
     assert _row(run, "s03b_ticket_lane")["lane"] == "stop"
-    assert not run["outputs"].get("s03f_reply_handoff", {}).get("handoff") and not run["outputs"].get("s03e_handoff", {}).get("handoff")
+    assert not run["outputs"].get("s03e_handoff", {}).get("handoff")
     assert len(first_sentence(row["stop_reason"])) <= MAX_REASON_CHARS
     assert "Đã kiểm đơn …999999 (không tìm thấy đơn), …222234 (chưa thấy trên đơn), …040436 (chưa thấy trên đơn)." in row["stop_reason"]
     # red when the findings are dropped from the reason

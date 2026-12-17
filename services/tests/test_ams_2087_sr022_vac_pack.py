@@ -151,12 +151,12 @@ def test_the_order_is_read_once_then_each_code_as_the_monitor_in_a_loop_capped_a
 
 def test_the_hand_off_has_the_shape_of_the_sibling_and_only_two_targets():
     steps = _steps()
-    a, b = steps["s03e_handoff"], steps["s03f_reply_handoff"]
+    a = steps["s03e_handoff"]
+    assert "s03f_reply_handoff" not in steps   # #3351: no W1-04 lane, a request to the requester goes through W1-02 as well
     assert a["params"]["allowed_targets"] == ["wf_ams_w1_02"] and a["params"]["single_card"] is True and a["params"]["item_key"] == "${issue_key}:conclusion"
-    assert sorted(a["params"]["handoff_inputs"]) == sorted(["assignee_team", "epic", "evidence_files", "evidence_filename", "evidence_ref", "issue_key", "issue_type", "labels",
-                                                           "monitor", "pl", "project_key", "reply_cause", "reply_result", "ticket_note"])
-    assert b["params"]["allowed_targets"] == ["wf_ams_w1_04"] and b["params"]["item_key"] == "${issue_key}:reply" and b["params"]["handoff_inputs"].keys() == {
-        "cause", "greeting", "issue_key", "keep_status", "requester_action", "result"}
+    assert sorted(a["params"]["handoff_inputs"]) == sorted(["assignee", "assignee_team", "confirmed", "epic", "evidence_files", "evidence_filename", "evidence_ref", "issue_key",
+                                                           "issue_type", "issue_type_to", "labels", "monitor", "pl", "project_key", "reply_cause", "reply_greeting",
+                                                           "reply_result", "team_comment"])
     assert steps["s03d_ticket_text"]["inputs"]["rows"][0]["evidence_pattern"] == "(?i)^[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16}[.]png$"
 
 
@@ -238,16 +238,25 @@ def test_every_verdict_of_the_design_has_a_golden_case_and_the_lane_of_each_is_t
     seen = {}
     for cid, c in _cases().items():
         d = c["expect"]["decisions"]
+        if cid.endswith("ends_the_mismatch"):  # a requester comment naming the code settles the mismatch: one order, a normal conclusion
+            assert d["outputs.s03b_ticket_lane.rows_derived.0.lane"] == "w1_02" and d["outputs.s03e_handoff.target_workflow"] == "wf_ams_w1_02", cid
+            continue
+        if cid.startswith("vac_3351_"):  # a mismatch / missing KM is an ask: it has no s03a verdict, it is a W1-02 hand-off typed Support Request
+            assert d["outputs.s03b_ticket_lane.rows_derived.0.lane"] == "ask" and d["outputs.s03e_handoff.target_workflow"] == "wf_ams_w1_02", cid
+            assert d["outputs.s03e_handoff.inputs.issue_type_to"] == "Support Request" and d["outputs.s03e_handoff.inputs.confirmed"] is False, cid
+            continue
         if cid.startswith("vac_multi_"):  # several orders: the lane of each is asserted in test_ams_2558 (the keys differ: s03c_evidence_orders)
             continue
         seen.setdefault(d[DET], []).append(cid)
-        a, b = d["outputs.s03e_handoff.target_workflow"], d["outputs.s03f_reply_handoff.target_workflow"]
-        if d[DET] in REPLY_ONLY:
-            assert (a, b) == ({"$present": False}, "wf_ams_w1_04"), cid
-        elif d[DET] in SUGGESTIONS:
-            assert (a, b) == ("wf_ams_w1_02", {"$present": False}) and d["outputs.s03c_evidence.report.ref"] == {"$present": True}, cid
+        a = d["outputs.s03e_handoff.target_workflow"]
+        if d[DET] in REPLY_ONLY or d[DET] in SUGGESTIONS:
+            # #3351: every conclusion and every request to the requester is a W1-02 hand-off, typed Support Request
+            assert a == "wf_ams_w1_02" and d["outputs.s03e_handoff.inputs.issue_type_to"] == "Support Request", cid
+            if d[DET] in SUGGESTIONS and d.get("outputs.s03b_ticket_lane.rows_derived.0.lane") != "ask":   # an ask (no KM code) carries no image
+                assert d["outputs.s03c_evidence.report.ref"] == {"$present": True}, cid
         else:
-            assert (a, b) == ({"$present": False}, {"$present": False}) and d["writes"] == 0, cid
+            ask = d.get("outputs.s03b_ticket_lane.rows_derived.0.lane") == "ask"   # no KM code asked: an ask to the requester, still W1-02
+            assert (a == "wf_ams_w1_02" and ask) if ask else (a == {"$present": False} and d["writes"] == 0), cid
     assert set(seen) >= SUGGESTIONS | REPLY_ONLY | {"applied_promotion_not_found", "promotion_not_read", "code_missing_for_name", "missing_info", "lookup_denied", "lookup_error", "no_monitor", "stale_order"}
 
 
