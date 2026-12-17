@@ -25611,6 +25611,10 @@
     "defaultMessage": "Lý do rút (tuỳ chọn)",
     "description": "Nhãn ô lý do rút phiếu"
   },
+  "work.intake.detail.workplace": {
+    "defaultMessage": "Nơi làm",
+    "description": "Nhãn dòng nơi làm (chế độ + chuỗi) của phiếu"
+  },
   "work.intake.draft.file-too-big": {
     "defaultMessage": "File {name} lớn quá mức cho phép.",
     "description": "Một tệp vượt trần dung lượng mỗi tệp; {name} = tên tệp"
@@ -26051,6 +26055,10 @@
     "defaultMessage": "Việc muốn giao",
     "description": "Cột tiêu đề phiếu"
   },
+  "work.intake.manage.col.workplace": {
+    "defaultMessage": "Nơi làm",
+    "description": "Cột nơi làm (chế độ + chuỗi)"
+  },
   "work.intake.manage.detail.loading": {
     "defaultMessage": "Đang tải phiếu…",
     "description": "Spinner tải chi tiết phiếu ở màn quản lý"
@@ -26098,6 +26106,10 @@
   "work.intake.manage.filter.assignee": {
     "defaultMessage": "Người phụ trách",
     "description": "Nhãn ô lọc theo tài khoản người phụ trách"
+  },
+  "work.intake.manage.filter.chain": {
+    "defaultMessage": "Mã chuỗi",
+    "description": "Nhãn ô lọc theo chuỗi của nơi làm (workplace_chain)"
   },
   "work.intake.manage.filter.dup": {
     "defaultMessage": "Mức trùng",
@@ -26311,10 +26323,6 @@
     "defaultMessage": "Đổi chế độ làm việc?",
     "description": "Tiêu đề hộp xác nhận đổi chế độ (OQ-11)"
   },
-  "work.intake.mode.fptshop.label": {
-    "defaultMessage": "Shop FPTShop",
-    "description": "Chip chế độ nơi làm (P:304)"
-  },
   "work.intake.mode.fptshop.sys": {
     "defaultMessage": "Máy bán hàng, hệ thống của shop",
     "description": "Nhãn 'Hệ thống nội bộ' ở chế độ FPTShop (P:304)"
@@ -26323,21 +26331,13 @@
     "defaultMessage": "shop",
     "description": "Đơn vị của chế độ FPTShop (P:304)"
   },
-  "work.intake.mode.lab.label": {
-    "defaultMessage": "Lab",
-    "description": "Chip chế độ nơi làm (tenant Long Châu)"
-  },
   "work.intake.mode.lab.sys": {
     "defaultMessage": "Hệ thống của phòng xét nghiệm",
     "description": "Nhãn 'Hệ thống nội bộ' ở chế độ Lab"
   },
   "work.intake.mode.lab.unit": {
-    "defaultMessage": "phòng xét nghiệm",
+    "defaultMessage": "lab",
     "description": "Đơn vị của chế độ Lab"
-  },
-  "work.intake.mode.longchau.label": {
-    "defaultMessage": "Nhà thuốc LC",
-    "description": "Chip chế độ nơi làm (P:305)"
   },
   "work.intake.mode.longchau.sys": {
     "defaultMessage": "Hệ thống của nhà thuốc",
@@ -26346,10 +26346,6 @@
   "work.intake.mode.longchau.unit": {
     "defaultMessage": "nhà thuốc",
     "description": "Đơn vị của chế độ Long Châu (P:305)"
-  },
-  "work.intake.mode.office.label": {
-    "defaultMessage": "Khối văn phòng",
-    "description": "Chip chế độ nơi làm (P:303)"
   },
   "work.intake.mode.office.pic": {
     "defaultMessage": "Người quyết định cuối cùng",
@@ -26371,17 +26367,13 @@
     "defaultMessage": "Kể 2 đến 3 bước là đủ. Trong mỗi bước, ghi từng thao tác 1.1, 1.2 (mở đâu, bấm gì), kèm ảnh chụp màn hình hoặc ảnh tờ giấy đang ghi. Che thông tin khách hàng.",
     "description": "Gợi ý dưới câu 'qua những bước nào' ở chế độ shop/nhà thuốc (P:301)"
   },
-  "work.intake.mode.vaccine.label": {
-    "defaultMessage": "Tiêm chủng LC",
-    "description": "Chip chế độ nơi làm (tenant Long Châu)"
-  },
   "work.intake.mode.vaccine.sys": {
     "defaultMessage": "Hệ thống của trung tâm tiêm chủng",
     "description": "Nhãn 'Hệ thống nội bộ' ở chế độ Tiêm chủng LC"
   },
   "work.intake.mode.vaccine.unit": {
-    "defaultMessage": "trung tâm tiêm chủng",
-    "description": "Đơn vị của chế độ Tiêm chủng LC"
+    "defaultMessage": "trung tâm tiêm",
+    "description": "Đơn vị của chế độ Tiêm chủng"
   },
   "work.intake.nav.manage": {
     "defaultMessage": "Quản lý đăng ký Oshin số",
@@ -27222,6 +27214,46 @@
   "work.intake.where.shared-file": {
     "defaultMessage": "File dùng chung (Google Sheet, OneDrive)",
     "description": "Nơi làm của một bước (P:299)"
+  },
+  "work.intake.workplace.lab": {
+    "defaultMessage": "Lab {chain}",
+    "description": "Nơi làm: lab; {chain} = tên chuỗi"
+  },
+  "work.intake.workplace.lab-bare": {
+    "defaultMessage": "Lab",
+    "description": "Nơi làm: lab, khi chưa biết chuỗi (bộ lọc)"
+  },
+  "work.intake.workplace.office": {
+    "defaultMessage": "Khối văn phòng",
+    "description": "Nơi làm: khối văn phòng của chính chuỗi"
+  },
+  "work.intake.workplace.office-chain": {
+    "defaultMessage": "Khối văn phòng {chain}",
+    "description": "Nơi làm: khối văn phòng của một chuỗi, ở tenant hub; {chain} = tên chuỗi"
+  },
+  "work.intake.workplace.pharmacy": {
+    "defaultMessage": "Nhà thuốc {chain}",
+    "description": "Nơi làm: nhà thuốc; {chain} = tên chuỗi"
+  },
+  "work.intake.workplace.pharmacy-bare": {
+    "defaultMessage": "Nhà thuốc",
+    "description": "Nơi làm: nhà thuốc, khi chưa biết chuỗi (bộ lọc)"
+  },
+  "work.intake.workplace.shop": {
+    "defaultMessage": "Shop {chain}",
+    "description": "Nơi làm: shop; {chain} = tên chuỗi"
+  },
+  "work.intake.workplace.shop-bare": {
+    "defaultMessage": "Shop",
+    "description": "Nơi làm: shop, khi chưa biết chuỗi (bộ lọc)"
+  },
+  "work.intake.workplace.vaccine": {
+    "defaultMessage": "Tiêm chủng {chain}",
+    "description": "Nơi làm: trung tâm tiêm chủng; {chain} = tên chuỗi"
+  },
+  "work.intake.workplace.vaccine-bare": {
+    "defaultMessage": "Tiêm chủng",
+    "description": "Nơi làm: tiêm chủng, khi chưa biết chuỗi (bộ lọc)"
   },
   "work.org-chart.page.back": {
     "defaultMessage": "Danh sách nhân viên số",

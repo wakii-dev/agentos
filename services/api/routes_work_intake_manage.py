@@ -73,10 +73,11 @@ def list_work_intake_examples(mode: WorkplaceMode = Query(...),
 
 
 def _filters(status: str | None, lane: str | None, tenant_id: str | None,
-             workplace_mode: str | None, assignee: str | None, dup: str | None,
-             q: str | None) -> dict[str, Any]:
+             workplace_mode: str | None, workplace_chain: str | None, assignee: str | None,
+             dup: str | None, q: str | None) -> dict[str, Any]:
     return {"status": status, "lane": lane, "tenant_id": tenant_id or None,
-            "workplace_mode": workplace_mode, "assignee": assignee or None, "dup": dup, "q": q}
+            "workplace_mode": workplace_mode, "workplace_chain": workplace_chain,
+            "assignee": assignee or None, "dup": dup, "q": q}
 
 
 @router.get("/manage")
@@ -85,6 +86,7 @@ def list_work_intakes_manage(
     lane: str | None = Query(None),
     tenant_id: str | None = Query(None),
     workplace_mode: str | None = Query(None),
+    workplace_chain: str | None = Query(None),
     assignee: str | None = Query(None),
     dup: str | None = Query(None),
     q: str | None = Query(None),
@@ -96,7 +98,7 @@ def list_work_intakes_manage(
     with _errors():
         return _page(wi_listing.list_manage(
             _get_store(), cursor=cursor, limit=limit,
-            **_filters(status, lane, tenant_id, workplace_mode, assignee, dup, q)))
+            **_filters(status, lane, tenant_id, workplace_mode, workplace_chain, assignee, dup, q)))
 
 
 @router.get("/export")
@@ -106,13 +108,14 @@ def export_work_intakes(
     lane: str | None = Query(None),
     tenant_id: str | None = Query(None),
     workplace_mode: str | None = Query(None),
+    workplace_chain: str | None = Query(None),
     assignee: str | None = Query(None),
     dup: str | None = Query(None),
     q: str | None = Query(None),
     viewer: wi_store.Viewer = Depends(require_manage),
 ) -> Response:
     """The filtered tickets as ``xlsx`` / ``csv`` / ``json`` (``export.render``)."""
-    filters = _filters(status, lane, tenant_id, workplace_mode, assignee, dup, q)
+    filters = _filters(status, lane, tenant_id, workplace_mode, workplace_chain, assignee, dup, q)
     store = _get_store()
     with _errors():
         if format not in wi_export.FORMATS:

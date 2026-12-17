@@ -49,8 +49,8 @@ export function buildAttachmentForm(input: WorkIntakeAttachmentInput): FormData 
 export const workIntakeErrorCode = feedbackErrorCode;
 
 function managedQuery(filters: WorkIntakeManageFilters): Record<string, unknown> {
-  const { status, lane, tenant_id, workplace_mode, assignee, dup, q } = filters;
-  return { status, lane, tenant_id, workplace_mode, assignee, dup, q };
+  const { status, lane, tenant_id, workplace_mode, workplace_chain, assignee, dup, q } = filters;
+  return { status, lane, tenant_id, workplace_mode, workplace_chain, assignee, dup, q };
 }
 
 /** Tệp mẫu không đọc được nguyên byte (server trả JSON đã parse) — người gọi hiện câu kèm tên tệp. */

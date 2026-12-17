@@ -12,7 +12,7 @@ import { defineMessages, t } from "@/lib/i18n";
 import { formatApiError } from "@/lib/teachErrors";
 import { WORK_INTAKE_KEYS, workIntakeApi } from "@/lib/workIntakeApi";
 import { WORK_INTAKE_STATUSES, type WorkIntakeStatus, type WorkIntakeSummary } from "@/lib/workIntakeTypes";
-import { modeLabel } from "@/components/workIntake/workIntakeCopy";
+import { rowWorkplaceLabel } from "@/components/workIntake/workIntakeCopy";
 import {
   INPUT_CLS, IntakeStatusBadge, LoadMore, statusLabel, TD, TH, useIntakePages,
 } from "@/components/workIntake/workIntakePortal";
@@ -84,7 +84,7 @@ export function MyIntakeList() {
                   </td>
                   <td className={`${TD} text-ink`} data-i18n="user-content">{row.title}</td>
                   <td className={TD}><IntakeStatusBadge status={row.status} /></td>
-                  <td className={`${TD} text-ink`}>{modeLabel(row.workplace_mode)}</td>
+                  <td className={`${TD} text-ink`}>{rowWorkplaceLabel(row)}</td>
                   <td className={`${TD} text-muted`}>{fmtDateTime(row.updated_at)}</td>
                 </tr>
               ))}

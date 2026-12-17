@@ -30,7 +30,7 @@ const { IntakeDetail } = await import("@/components/workIntake/IntakeDetail");
 
 function detail(over: Partial<WorkIntake> = {}): WorkIntakeDetail {
   const intake: WorkIntake = {
-    intake_id: "wi-1", code: "OS-0001", tenant_id: "t1", submitter_sub: "sub1", workplace_mode: "office",
+    intake_id: "wi-1", code: "OS-0001", tenant_id: "t1", submitter_sub: "sub1", workplace_mode: "office", workplace_chain: "t1", workplace_chain_name: null,
     title: "Đối soát ngân hàng", status: "approved", lane: "teach", assignee_sub: null, teacher_sub: "teacher1",
     pic_sub: "pic1", duplicate_of: null, teach_session_id: null, workflow_id: null, revision: 4,
     submitted_at: "2026-12-01T00:00:00Z", created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-02T00:00:00Z", ...over,

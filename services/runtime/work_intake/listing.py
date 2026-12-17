@@ -13,10 +13,11 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 from datetime import datetime
 from typing import Any
 
-from . import LANES, STATUSES, WORKPLACE_MODES, WorkIntakeValidationError
+from . import LANES, STATUSES, WORKPLACE_MODES, WorkIntakeValidationError, workplace_options_for
 from . import story as _story
 
 MAX_LIMIT = 200
@@ -24,17 +25,22 @@ DEFAULT_LIMIT = 50
 #: ``dup`` filter values: a level of an ``ok`` check, or ``unavailable``.
 DUP_FILTERS = ("none", "possible", "strong", "unavailable")
 MAX_QUERY = 200
+#: A tenant slug (``workplace_chain`` filter): the shape is checked, the value is not.
+_CHAIN_RE = re.compile(r"[a-z0-9_-]{1,64}")
 
 #: Columns of contract ``WorkIntake`` (the row without story / questions).
 INTAKE_COLUMNS = ("intake_id", "code", "tenant_id", "submitter_sub", "workplace_mode",
-                  "title", "status", "lane", "assignee_sub", "teacher_sub", "pic_sub",
+                  "workplace_chain", "workplace_chain_name", "title", "status", "lane", "assignee_sub", "teacher_sub", "pic_sub",
                   "duplicate_of", "teach_session_id", "workflow_id", "revision",
                   "submitted_at", "created_at", "updated_at")
 _TIMES = ("submitted_at", "created_at", "updated_at")
 _SUMMARY_SQL = ("SELECT wi.intake_id, wi.code, wi.tenant_id, wi.submitter_sub, "
-                "wi.workplace_mode, wi.title, wi.status, wi.lane, wi.assignee_sub, wi.story, "
+                "wi.workplace_mode, COALESCE(wi.workplace_chain, wi.tenant_id) AS workplace_chain, "
+                "wc.display_name AS workplace_chain_name, wi.title, wi.status, wi.lane, wi.assignee_sub, wi.story, "
                 "wi.duplicate_check, wi.submitted_at, wi.created_at, wi.updated_at, "
-                "{tenant_name} AS tenant_name FROM work_intake wi {join} ")
+                "{tenant_name} AS tenant_name FROM work_intake wi "
+                "LEFT JOIN tenants wc ON wc.slug = COALESCE(wi.workplace_chain, wi.tenant_id) "
+                "{join} ")
 
 
 def iso(value: Any) -> Any:
@@ -57,6 +63,7 @@ def require_enum(field: str, value: str | None, allowed: tuple[str, ...]) -> str
 def serialize(row: Any) -> dict:
     """A ``work_intake`` row → contract ``WorkIntake`` (exact key set)."""
     data = dict(row)
+    data["workplace_chain"] = _story.chain_of(data)  # NULL (rows before #3322) = own tenant
     return {c: (iso(data.get(c)) if c in _TIMES else data.get(c)) for c in INTAKE_COLUMNS}
 
 
@@ -68,6 +75,8 @@ def serialize_summary(row: Any) -> dict:
         "intake_id": data["intake_id"], "code": data.get("code"),
         "tenant_id": data["tenant_id"], "tenant_name": data.get("tenant_name"),
         "submitter_sub": data["submitter_sub"], "workplace_mode": data["workplace_mode"],
+        "workplace_chain": data["workplace_chain"],
+        "workplace_chain_name": data.get("workplace_chain_name"),
         "title": data["title"], "status": data["status"], "lane": data.get("lane"),
         "assignee_sub": data.get("assignee_sub"),
         "duplicate_level": check.get("level"), "duplicate_status": check.get("status"),
@@ -151,6 +160,7 @@ def list_mine(store, tenant_id: str, submitter_sub: str, *, status: str | None =
 
 def filters(*, status: str | None = None, lane: str | None = None,
             tenant_id: str | None = None, workplace_mode: str | None = None,
+            workplace_chain: str | None = None,
             assignee: str | None = None, dup: str | None = None, q: str | None = None
             ) -> tuple[str, list]:
     """THE manage filter (queue + export): submitted tickets only (a draft never sent
@@ -164,6 +174,11 @@ def filters(*, status: str | None = None, lane: str | None = None,
     if tenant_id:
         where += " AND wi.tenant_id = %s"
         params.append(tenant_id)
+    if workplace_chain is not None:
+        if not _CHAIN_RE.fullmatch(workplace_chain):
+            raise WorkIntakeValidationError(f"workplace_chain không hợp lệ: {workplace_chain!r}")
+        where += " AND COALESCE(wi.workplace_chain, wi.tenant_id) = %s"
+        params.append(workplace_chain)
     if assignee:
         where += " AND wi.assignee_sub = %s"
         params.append(assignee)
@@ -197,13 +212,33 @@ def export_rows(store, *, max_rows: int, **filter_args: Any) -> list[dict]:
     where, params = filters(**filter_args)
     with store._conn() as c:
         rows = store._fetchall(
-            c, "SELECT wi.*, t.display_name AS tenant_name, "
+            c, "SELECT wi.*, t.display_name AS tenant_name, wc.display_name AS workplace_chain_name, "
                "(SELECT count(*) FROM work_intake_attachments a WHERE a.intake_id = wi.intake_id"
                " AND a.status = 'expired') AS expired_attachments FROM work_intake wi "
-               f"LEFT JOIN tenants t ON t.slug = wi.tenant_id WHERE {where} "
+               "LEFT JOIN tenants t ON t.slug = wi.tenant_id "
+               "LEFT JOIN tenants wc ON wc.slug = COALESCE(wi.workplace_chain, wi.tenant_id) "
+               f"WHERE {where} "
                "ORDER BY wi.submitted_at DESC, wi.intake_id DESC LIMIT %s",
             tuple([*params, int(max_rows) + 1]))
     return [dict(r) for r in rows]
+
+
+def chain_names(store, slugs: list[str]) -> dict[str, str]:
+    """``tenants.display_name`` of each chain slug (one query)."""
+    with store._conn() as c:
+        rows = store._fetchall(c, "SELECT slug, display_name FROM tenants WHERE slug = ANY(%s)",
+                               (sorted(set(slugs)),))
+    return {dict(r)["slug"]: dict(r)["display_name"] for r in rows}
+
+
+def workplace_settings(store, tenant_id: str | None) -> dict:
+    """``WorkIntakeSettings.workplace_options`` (+ the compatible distinct ``workplace_modes``)
+    of ``tenant_id``: ``chain_name`` is ``tenants.display_name`` (one query)."""
+    options = workplace_options_for(tenant_id)
+    names = chain_names(store, [ch for _, ch in options])
+    return {"workplace_modes": list(dict.fromkeys(m for m, _ in options)),
+            "workplace_options": [{"mode": m, "chain": ch, "chain_name": names.get(ch)}
+                                  for m, ch in options]}
 
 
 def count_rows(store, **filter_args: Any) -> int:

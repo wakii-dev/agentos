@@ -112,13 +112,14 @@ def _answer_lines(story: Mapping[str, Any], askback: Mapping[str, Any]) -> list[
 
 def render_brief(*, code: str | None, title: str, mode: str, story: Mapping[str, Any],
                  askback: Mapping[str, Any] | None, six_ro_form: Mapping[str, Any],
-                 files: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
+                 files: Iterable[Mapping[str, Any]], workplace_chain_name: str | None = None,
+                 hub: bool = False) -> dict[str, Any]:
     """``{name, description, samples}`` (contract ``TeachBrief``)."""
     rows = list(files)
     title = _story._text(title)
     name = _cut(f"{code} · {title}" if code else title, MAX_NAME)
     head = [f"Phiếu {code}: {title}" if code else title,
-            f"Nơi làm: {_story.MODE_LABEL.get(mode, mode)}"]
+            f"Nơi làm: {_story.workplace_label(mode, workplace_chain_name, hub)}"]
     sections = [head, _six_ro_lines(six_ro_form), _step_lines(story, rows),
                 _volume_lines(story), _answer_lines(story, askback or {})]
     description = "\n\n".join("\n".join(s) for s in sections if s)

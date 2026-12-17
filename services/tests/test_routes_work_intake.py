@@ -112,7 +112,7 @@ def api(pg_store, monkeypatch):
     with pg_store._conn() as c:
         for slug, name in (("fptshop", "FPTShop"), ("long_chau", "Long Châu")):
             pg_store._exec(c, "INSERT INTO tenants (slug, display_name) VALUES (%s, %s) "
-                              "ON CONFLICT (slug) DO NOTHING", (slug, name))
+                              "ON CONFLICT (slug) DO UPDATE SET display_name = EXCLUDED.display_name", (slug, name))
     monkeypatch.setenv("AGENTOS_WORK_INTAKE_ENABLED", "1")
     monkeypatch.setattr("services.runtime.intent.router.embed", _down)
     s3 = FakeS3()
@@ -254,14 +254,55 @@ def test_settings_publish_the_one_sources(api):
     assert "not_fit" in body["lanes"] and "not_fit" not in body["approve_lanes"]
 
 
-def test_settings_offer_the_workplace_modes_of_the_callers_tenant(api):
-    """UAT 16/12: FPTShop sees Văn phòng + Shop FPTShop; Long Châu sees Văn phòng + Nhà
-    thuốc + Tiêm chủng + Lab."""
-    assert api.call("GET", "/settings", OWNER, 200).json()["workplace_modes"] \
-        == ["office", "fptshop"]
+def _opts(body: dict) -> list[tuple]:
+    return [(o["mode"], o["chain"], o["chain_name"]) for o in body["workplace_options"]]
+
+
+def test_settings_offer_the_workplace_options_of_the_callers_tenant(api):
+    """UAT 16-17/12: FPTShop sees Văn phòng + Shop; Long Châu sees Văn phòng + Nhà thuốc +
+    Tiêm chủng + Lab (all of chain Long Châu); the frt hub sees one office per chain."""
+    from services.api import routes_work_intake as r
+    from services.runtime.work_intake import store as wi_store
+
+    body = api.call("GET", "/settings", OWNER, 200).json()
+    assert body["workplace_modes"] == ["office", "fptshop"]
+    assert _opts(body) == [("office", "fptshop", "FPTShop"), ("fptshop", "fptshop", "FPTShop")]
     api.grant(CROSS, "work_intake.submit")
-    assert api.call("GET", "/settings", CROSS, 200).json()["workplace_modes"] \
-        == ["office", "longchau", "vaccine", "lab"]
+    body = api.call("GET", "/settings", CROSS, 200).json()
+    assert body["workplace_modes"] == ["office", "longchau", "vaccine", "lab"]
+    assert _opts(body) == [(m, "long_chau", "Long Châu")
+                           for m in ("office", "longchau", "vaccine", "lab")]
+    with patch("services.api.app._store", api.store):
+        hub = r.get_work_intake_settings(wi_store.Viewer(sub="hub", tenant_id="frt"))
+    assert hub["workplace_modes"] == ["office"]
+    assert _opts(hub) == [("office", "fptshop", "FPTShop"), ("office", "long_chau", "Long Châu")]
+    assert list(_contract_validator("WorkIntakeSettings").iter_errors(body)) == []
+
+
+def test_create_stores_the_chain_and_a_foreign_chain_is_a_422(api):
+    t = draft(api, CROSS)
+    assert (t["workplace_chain"], t["workplace_chain_name"]) == ("long_chau", "Long Châu")
+    assert api.rows("SELECT workplace_chain FROM work_intake WHERE intake_id = %s",
+                    (t["intake_id"],))[0]["workplace_chain"] == "long_chau"
+    resp = api.call("POST", "", OWNER, 422, json={"title": "x", "workplace_mode": "office",
+                                                  "workplace_chain": "long_chau"})
+    assert "workplace_chain" in resp.text
+    assert list(_contract_validator("WorkIntake").iter_errors(t)) == []
+
+
+def test_manage_and_export_filter_by_chain(api):
+    mine, theirs = draft(api, OWNER), draft(api, CROSS)
+    api.rows("UPDATE work_intake SET submitted_at = now() RETURNING 1")
+    api.rows("UPDATE work_intake SET workplace_chain = NULL WHERE intake_id = %s RETURNING 1",
+             (mine["intake_id"],))  # an old row: NULL = its own tenant (fptshop)
+    got = api.call("GET", "/manage?workplace_chain=fptshop", ADMIN, 200).json()["items"]
+    assert [i["intake_id"] for i in got] == [mine["intake_id"]]
+    assert (got[0]["workplace_chain"], got[0]["workplace_chain_name"]) == ("fptshop", "FPTShop")
+    got = api.call("GET", "/manage?workplace_chain=long_chau", ADMIN, 200).json()["items"]
+    assert [i["intake_id"] for i in got] == [theirs["intake_id"]]
+    api.call("GET", "/manage?workplace_chain=Long Chau!", ADMIN, 422)
+    rows = api.call("GET", "/export?format=json&workplace_chain=long_chau", ADMIN, 200).json()
+    assert [d["intake"]["intake_id"] for d in rows] == [theirs["intake_id"]]
 
 
 def test_a_mode_outside_the_callers_tenant_is_a_422(api):

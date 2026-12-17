@@ -120,16 +120,11 @@ export const emailHowLabel = (): string => t(WD.emailHow);
 // ---- chế độ nơi làm (MODES P:302-305) -----------------------------------------------------------------
 
 const MODE = defineMessages({
-  officeLabel: { id: "work.intake.mode.office.label", defaultMessage: "Khối văn phòng", description: "Chip chế độ nơi làm (P:303)" },
-  fptshopLabel: { id: "work.intake.mode.fptshop.label", defaultMessage: "Shop FPTShop", description: "Chip chế độ nơi làm (P:304)" },
-  longchauLabel: { id: "work.intake.mode.longchau.label", defaultMessage: "Nhà thuốc LC", description: "Chip chế độ nơi làm (P:305)" },
   officeUnit: { id: "work.intake.mode.office.unit", defaultMessage: "phòng ban", description: "Đơn vị của chế độ văn phòng (P:303)" },
   fptshopUnit: { id: "work.intake.mode.fptshop.unit", defaultMessage: "shop", description: "Đơn vị của chế độ FPTShop (P:304)" },
   longchauUnit: { id: "work.intake.mode.longchau.unit", defaultMessage: "nhà thuốc", description: "Đơn vị của chế độ Long Châu (P:305)" },
-  vaccineLabel: { id: "work.intake.mode.vaccine.label", defaultMessage: "Tiêm chủng LC", description: "Chip chế độ nơi làm (tenant Long Châu)" },
-  labLabel: { id: "work.intake.mode.lab.label", defaultMessage: "Lab", description: "Chip chế độ nơi làm (tenant Long Châu)" },
-  vaccineUnit: { id: "work.intake.mode.vaccine.unit", defaultMessage: "trung tâm tiêm chủng", description: "Đơn vị của chế độ Tiêm chủng LC" },
-  labUnit: { id: "work.intake.mode.lab.unit", defaultMessage: "phòng xét nghiệm", description: "Đơn vị của chế độ Lab" },
+  vaccineUnit: { id: "work.intake.mode.vaccine.unit", defaultMessage: "trung tâm tiêm", description: "Đơn vị của chế độ Tiêm chủng" },
+  labUnit: { id: "work.intake.mode.lab.unit", defaultMessage: "lab", description: "Đơn vị của chế độ Lab" },
   fptshopSys: { id: "work.intake.mode.fptshop.sys", defaultMessage: "Máy bán hàng, hệ thống của shop", description: "Nhãn 'Hệ thống nội bộ' ở chế độ FPTShop (P:304)" },
   longchauSys: { id: "work.intake.mode.longchau.sys", defaultMessage: "Hệ thống của nhà thuốc", description: "Nhãn 'Hệ thống nội bộ' ở chế độ Long Châu (P:305)" },
   vaccineSys: { id: "work.intake.mode.vaccine.sys", defaultMessage: "Hệ thống của trung tâm tiêm chủng", description: "Nhãn 'Hệ thống nội bộ' ở chế độ Tiêm chủng LC" },
@@ -140,8 +135,38 @@ const MODE = defineMessages({
   shopPic: { id: "work.intake.mode.shop.pic", defaultMessage: "Quản lý trực tiếp", description: "Nhãn ô người phụ trách ở chế độ shop/nhà thuốc (P:301)" },
 });
 
-export const modeLabel = (m: WorkIntakeWorkplaceMode): string =>
-  t({ office: MODE.officeLabel, fptshop: MODE.fptshopLabel, longchau: MODE.longchauLabel, vaccine: MODE.vaccineLabel, lab: MODE.labLabel }[m]);
+/** Nhãn nơi làm = từ của chế độ + tên chuỗi (`tenants.display_name`, server trả); ghép bằng ICU để EN đổi được thứ tự. */
+const WP = defineMessages({
+  office: { id: "work.intake.workplace.office", defaultMessage: "Khối văn phòng", description: "Nơi làm: khối văn phòng của chính chuỗi" },
+  officeChain: { id: "work.intake.workplace.office-chain", defaultMessage: "Khối văn phòng {chain}", description: "Nơi làm: khối văn phòng của một chuỗi, ở tenant hub; {chain} = tên chuỗi" },
+  shop: { id: "work.intake.workplace.shop", defaultMessage: "Shop {chain}", description: "Nơi làm: shop; {chain} = tên chuỗi" },
+  pharmacy: { id: "work.intake.workplace.pharmacy", defaultMessage: "Nhà thuốc {chain}", description: "Nơi làm: nhà thuốc; {chain} = tên chuỗi" },
+  vaccine: { id: "work.intake.workplace.vaccine", defaultMessage: "Tiêm chủng {chain}", description: "Nơi làm: trung tâm tiêm chủng; {chain} = tên chuỗi" },
+  lab: { id: "work.intake.workplace.lab", defaultMessage: "Lab {chain}", description: "Nơi làm: lab; {chain} = tên chuỗi" },
+  shopBare: { id: "work.intake.workplace.shop-bare", defaultMessage: "Shop", description: "Nơi làm: shop, khi chưa biết chuỗi (bộ lọc)" },
+  pharmacyBare: { id: "work.intake.workplace.pharmacy-bare", defaultMessage: "Nhà thuốc", description: "Nơi làm: nhà thuốc, khi chưa biết chuỗi (bộ lọc)" },
+  vaccineBare: { id: "work.intake.workplace.vaccine-bare", defaultMessage: "Tiêm chủng", description: "Nơi làm: tiêm chủng, khi chưa biết chuỗi (bộ lọc)" },
+  labBare: { id: "work.intake.workplace.lab-bare", defaultMessage: "Lab", description: "Nơi làm: lab, khi chưa biết chuỗi (bộ lọc)" },
+});
+const WP_NAMED: Record<Exclude<WorkIntakeWorkplaceMode, "office">, MessageDescriptor> = {
+  fptshop: WP.shop, longchau: WP.pharmacy, vaccine: WP.vaccine, lab: WP.lab,
+};
+const WP_BARE: Record<Exclude<WorkIntakeWorkplaceMode, "office">, MessageDescriptor> = {
+  fptshop: WP.shopBare, longchau: WP.pharmacyBare, vaccine: WP.vaccineBare, lab: WP.labBare,
+};
+
+/** `hub` = chuỗi khác tenant của phiếu / người xem (tenant `frt`) ⇒ khối văn phòng gọi tên chuỗi. Cùng chuỗi với `story.workplace_label` của server. */
+export function workplaceLabel({ mode, chainName, hub = false }: {
+  mode: WorkIntakeWorkplaceMode; chainName?: string | null; hub?: boolean;
+}): string {
+  if (mode === "office") return hub && chainName ? t(WP.officeChain, { chain: chainName }) : t(WP.office);
+  return chainName ? t(WP_NAMED[mode], { chain: chainName }) : t(WP_BARE[mode]);
+}
+
+/** Nhãn nơi làm của một dòng / phiếu: hub khi chuỗi của việc khác tenant của phiếu. */
+export const rowWorkplaceLabel = (r: {
+  workplace_mode: WorkIntakeWorkplaceMode; workplace_chain: string; workplace_chain_name: string | null; tenant_id: string;
+}): string => workplaceLabel({ mode: r.workplace_mode, chainName: r.workplace_chain_name, hub: r.workplace_chain !== r.tenant_id });
 export const modeUnit = (m: WorkIntakeWorkplaceMode): string =>
   t({ office: MODE.officeUnit, fptshop: MODE.fptshopUnit, longchau: MODE.longchauUnit, vaccine: MODE.vaccineUnit, lab: MODE.labUnit }[m]);
 const MODE_SYS: Record<Exclude<WorkIntakeWorkplaceMode, "office">, MessageDescriptor> = {

@@ -33,6 +33,7 @@ from pydantic import BaseModel, ConfigDict
 import services.runtime.work_intake as wi
 from services.runtime.work_intake import bridge as wi_bridge
 from services.runtime.work_intake import store as wi_store
+from services.runtime.work_intake import story as wi_story
 from services.runtime.work_intake.listing import as_json, serialize
 
 from .errors import permission_denied
@@ -92,7 +93,9 @@ def get_work_intake_teach_brief(intake_id: str,
         return wi_bridge.render_brief(
             code=row.get("code"), title=row["title"], mode=row["workplace_mode"],
             story=as_json(row["story"], {}), askback=wi_store._askback(row),
-            six_ro_form=wi_store._form(row, files), files=files)
+            six_ro_form=wi_store._form(row, files), files=files,
+            workplace_chain_name=row.get("workplace_chain_name"),
+            hub=wi_story.chain_of(row) != row["tenant_id"])
 
 
 def _owned_session(session_id: str, viewer: wi_store.Viewer) -> None:

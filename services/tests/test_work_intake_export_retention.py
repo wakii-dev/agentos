@@ -111,6 +111,26 @@ def test_csv_guards_every_text_cell(store):
     assert line[header.index("Liên kết")].startswith("https://portal.example.com/work-intake/")
 
 
+def test_the_workplace_cell_names_the_chain_on_the_hub_only(store):
+    """#3322 — a hub (frt) office names its chain; a chain's own office stays plain."""
+    with store._conn() as c:
+        for slug, name in (("frt", "FRT"), ("long_chau", "Long Châu")):
+            store._exec(c, "INSERT INTO tenants (slug, display_name) VALUES (%s, %s) "
+                           "ON CONFLICT (slug) DO UPDATE SET display_name = EXCLUDED.display_name", (slug, name))
+        _ticket(store, title="chain")
+    hub = st.create(store, st.Viewer(sub="h", tenant_id="frt"), title="hub",
+                    workplace_mode="office", workplace_chain="long_chau")
+    own = st.create(store, st.Viewer(sub="l", tenant_id="long_chau"), title="own",
+                    workplace_mode="lab")
+    with store._conn() as c:
+        store._exec(c, "UPDATE work_intake SET submitted_at = %s", (NOW,))
+    rows, files = wx.collect(store, base_url="")
+    cell = {r["title"]: wx.ticket_line(r, files)["mode"] for r in rows}
+    assert cell == {"chain": "Khối văn phòng", "hub": "Khối văn phòng Long Châu",
+                    "own": "Lab Long Châu"}
+    assert {hub["intake_id"], own["intake_id"]} <= {r["intake_id"] for r in rows}
+
+
 def test_xlsx_sheets_links_and_guards(store):
     from openpyxl import load_workbook
 

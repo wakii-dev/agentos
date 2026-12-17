@@ -116,12 +116,28 @@ def test_hours_need_both_count_and_minutes():
 
 # ── checklist (NEED_ALL, P:290) ──────────────────────────────────────────────
 
-def test_workplace_modes_follow_the_tenant():
-    assert wi.workplace_modes_for("fptshop") == ("office", "fptshop")
-    assert wi.workplace_modes_for("long_chau") == ("office", "longchau", "vaccine", "lab")
-    for other in ("frt", None, ""):  # hub / new chain: every mode
-        assert wi.workplace_modes_for(other) == wi.WORKPLACE_MODES
-    assert set(st.MODE_LABEL) == set(st.MODE_UNIT) == set(wi.WORKPLACE_MODES)
+def test_workplace_options_follow_the_tenant():
+    """UAT 17/12: each option is a (mode, chain) PAIR; the frt hub has one office per chain."""
+    assert wi.workplace_options_for("fptshop") == (("office", "fptshop"), ("fptshop", "fptshop"))
+    assert wi.workplace_options_for("long_chau") == (
+        ("office", "long_chau"), ("longchau", "long_chau"), ("vaccine", "long_chau"),
+        ("lab", "long_chau"))
+    assert wi.workplace_options_for("frt") == (("office", "fptshop"), ("office", "long_chau"))
+    for other in ("new_chain", None):  # unlisted: every mode, chain = the tenant itself
+        assert wi.workplace_options_for(other) == tuple((m, other or "")
+                                                        for m in wi.WORKPLACE_MODES)
+    assert set(st.MODE_UNIT) == set(wi.WORKPLACE_MODES)
+    assert (st.MODE_UNIT["vaccine"], st.MODE_UNIT["lab"]) == ("trung tâm tiêm", "lab")
+
+
+def test_workplace_label_names_the_chain():
+    assert st.workplace_label("office", "FPTShop") == "Khối văn phòng"
+    assert st.workplace_label("office", "FPTShop", hub=True) == "Khối văn phòng FPTShop"
+    assert st.workplace_label("fptshop", "FPTShop") == "Shop FPTShop"
+    assert st.workplace_label("longchau", "Long Châu") == "Nhà thuốc Long Châu"
+    assert st.workplace_label("vaccine", "Long Châu") == "Tiêm chủng Long Châu"
+    assert st.workplace_label("lab", "Long Châu") == "Lab Long Châu"
+    assert st.workplace_label("lab", None) == "Lab"
 
 
 def test_go_live_is_required_only_in_the_office_mode():
