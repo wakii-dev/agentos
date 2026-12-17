@@ -1,8 +1,10 @@
 /**
  * "Muốn Oshin số chạy việc này thế nào?" (spec work-intake T-16; prototype `#run` + `#runx`, P:233, P:398).
+ * Là một câu hỏi riêng (tiêu đề cấp 2, feedback BU 17/12) trong `.wi-q` của StoryForm.
  * Bấm lại chip đang chọn ⇒ bỏ chọn; đổi chip xoá chi tiết; chip có ô chi tiết ⇒ ô hiện ngay dưới và được focus.
  */
 import { useEffect, useRef } from "react";
+import { ReqMark } from "@/components/workIntake/FieldMarks";
 import { RUN_KINDS, runDetail, runLabel } from "@/components/workIntake/workIntakeCopy";
 import { defineMessages, t } from "@/lib/i18n";
 import type { WorkIntakeStoryBody } from "@/lib/workIntakeTypes";
@@ -24,7 +26,7 @@ export function RunModeChips({ run, onChange }: {
   const detail = run.kind ? runDetail(run.kind) : null;
   return (
     <>
-      <span className="wi-wl" id="wi-lab-run" style={{ marginTop: 16 }}>{t(MSG.label)}</span>
+      <span className="wi-lab" id="wi-lab-run">{t(MSG.label)} <ReqMark /></span>
       <div className="wi-chips" id="wi-run" role="group" aria-labelledby="wi-lab-run">
         {RUN_KINDS.map((k) => (
           <button

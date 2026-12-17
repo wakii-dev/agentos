@@ -4,6 +4,7 @@
  * qua reducer (`SET_ACTION` / `INSERT_ACTION` / `REMOVE_ACTION`).
  */
 import { useEffect, useRef, type KeyboardEvent } from "react";
+import { ReqMark } from "@/components/workIntake/FieldMarks";
 import type { WorkIntakeAction } from "@/components/workIntake/workIntakeReducer";
 import { defineMessages, t } from "@/lib/i18n";
 
@@ -17,7 +18,7 @@ const MSG = defineMessages({
   add: { id: "work.intake.step.actions.add", defaultMessage: "+ Thêm thao tác {n}", description: "Nút thêm thao tác; {n} = số thứ tự kiểu 1.3 (P:409)" },
 });
 
-export function ActionList({ stepKey, index, actions, examples, dispatch }: {
+export function ActionList({ stepKey, index, actions, examples, dispatch, required = false }: {
   stepKey: string;
   /** Số thứ tự bước (0-based). */
   index: number;
@@ -25,6 +26,8 @@ export function ActionList({ stepKey, index, actions, examples, dispatch }: {
   /** Gợi ý thao tác theo nơi làm (bảng WD `e`, mặc định ACT0). */
   examples: readonly string[];
   dispatch: (action: WorkIntakeAction) => void;
+  /** Hiện dấu * (bước 1: phiếu cần ít nhất một bước có thao tác). */
+  required?: boolean;
 }) {
   const inputs = useRef<(HTMLInputElement | null)[]>([]);
   const focusNext = useRef<number | null>(null);
@@ -43,7 +46,7 @@ export function ActionList({ stepKey, index, actions, examples, dispatch }: {
   };
   return (
     <div className="wi-full">
-      <span className="wi-wl" id={labelId}>{t(MSG.label)}</span>
+      <span className="wi-wl" id={labelId}>{t(MSG.label)}{required ? <> <ReqMark /></> : null}</span>
       <p className="wi-coach" style={{ marginBottom: 8 }}>{t(MSG.coach)}</p>
       <ol className="wi-acts" aria-labelledby={labelId}>
         {actions.map((text, k) => (

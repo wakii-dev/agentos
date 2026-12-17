@@ -7,6 +7,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { ExamplesBox } from "@/components/workIntake/ExamplesBox";
+import { MarkLegend, RecMark, ReqMark } from "@/components/workIntake/FieldMarks";
 import { ModeChips } from "@/components/workIntake/ModeChips";
 import { ProgressRail } from "@/components/workIntake/ProgressRail";
 import { RunModeChips } from "@/components/workIntake/RunModeChips";
@@ -15,7 +16,7 @@ import { VideoTeaser } from "@/components/workIntake/VideoTeaser";
 import { VolumeSentence } from "@/components/workIntake/VolumeSentence";
 import type { WorkIntakeDraft } from "@/components/workIntake/useWorkIntakeDraft";
 import { hasFormData } from "@/components/workIntake/workIntakeReducer";
-import { modePicLabel, modeStoryHint, optText } from "@/components/workIntake/workIntakeCopy";
+import { modePicLabel, modeStoryHint } from "@/components/workIntake/workIntakeCopy";
 import { isPreSubmit, needItems } from "@/components/workIntake/workIntakeModel";
 import { api } from "@/lib/api";
 import { defineMessages, t, tNode } from "@/lib/i18n";
@@ -76,13 +77,14 @@ export function StoryForm({ draft }: { draft: WorkIntakeDraft }) {
     <div className="wi-view" id="wi-v-form">
       <h1>{t(MSG.h1)}</h1>
       <p className="wi-lead">{t(MSG.lead)}</p>
+      <MarkLegend />
       <div className="wi-main wi-one">
         <ProgressRail items={items} />
         <form noValidate onSubmit={(e) => { e.preventDefault(); void submit(); }} onKeyDown={(e) => {
           if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault();
         }}>
           <div className="wi-q" style={{ marginBottom: 18 }}>
-            <span className="wi-lab">{t(MSG.where)}</span>
+            <span className="wi-lab">{t(MSG.where)} <ReqMark /></span>
             <span className="wi-h" data-wi-mask="sender">{tNode(MSG.sender, { name: sender, b: (c) => <b style={{ fontWeight: 500 }}>{c}</b> })}</span>
             <ModeChips options={settings?.workplace_options ?? []} mode={mode} chain={state.chain} hasData={hasData} locked={!isPreSubmit(state.status)}
               onChange={(o) => dispatch({ type: "SET_MODE", mode: o.mode, chain: o.chain })}
@@ -95,13 +97,13 @@ export function StoryForm({ draft }: { draft: WorkIntakeDraft }) {
           <VideoTeaser />
 
           <div className="wi-q">
-            <label htmlFor="wi-title">{t(MSG.title)}</label>
+            <label htmlFor="wi-title">{t(MSG.title)} <ReqMark /></label>
             <span className="wi-h">{t(MSG.titleHint)}</span>
             <input type="text" id="wi-title" value={state.title} onChange={(e) => dispatch({ type: "SET_TITLE", title: e.target.value })} />
           </div>
 
           <div className="wi-q">
-            <span className="wi-lab">{t(MSG.steps)}</span>
+            <span className="wi-lab">{t(MSG.steps)} <ReqMark /></span>
             <span className="wi-h">{modeStoryHint(mode)}</span>
             <div className="wi-wx" id="wi-steps">
               {story.steps.map((s, j) => (
@@ -121,7 +123,7 @@ export function StoryForm({ draft }: { draft: WorkIntakeDraft }) {
               }}
             >{t(MSG.addStep)}</button>
             <div style={{ marginTop: 18 }}>
-              <label htmlFor="wi-painpt" className="wi-wl">{t(MSG.pain)} <span className="wi-opt">{optText("shouldHave")}</span></label>
+              <label htmlFor="wi-painpt" className="wi-wl">{t(MSG.pain)} <RecMark /></label>
               <input type="text" id="wi-painpt" value={story.pain} placeholder={t(MSG.painPh)} onChange={(e) => set({ pain: e.target.value })} />
             </div>
           </div>
@@ -129,19 +131,21 @@ export function StoryForm({ draft }: { draft: WorkIntakeDraft }) {
           <section className="wi-blk" aria-labelledby="wi-blk-a">
             <h3 id="wi-blk-a">{t(MSG.blkA)}</h3>
             <div className="wi-q">
-              <span className="wi-lab">{t(MSG.volume)}</span>
+              <span className="wi-lab">{t(MSG.volume)} <ReqMark /></span>
               <VolumeSentence volume={story.volume} onChange={(volume) => set({ volume })} />
+            </div>
+            <div className="wi-q">
               <RunModeChips run={story.run_mode} onChange={(run_mode) => set({ run_mode })} />
             </div>
             <div className="wi-q">
-              <span className="wi-lab">{t(MSG.when)}</span>
+              <span className="wi-lab">{t(MSG.when)}{mode === "office" ? <> <ReqMark /></> : null}</span>
               <div className="wi-two">
                 <div>
-                  <label htmlFor="wi-golive">{t(MSG.date)} <span className="wi-opt">{mode === "office" ? "" : optText("optional")}</span></label>
+                  <label htmlFor="wi-golive">{t(MSG.date)}{mode === "office" ? <> <ReqMark /></> : null}</label>
                   <input type="date" id="wi-golive" value={story.go_live.date} onChange={(e) => set({ go_live: { ...story.go_live, date: e.target.value } })} />
                 </div>
                 <div>
-                  <label htmlFor="wi-whydate">{t(MSG.why)} <span className="wi-opt">{optText("optional")}</span></label>
+                  <label htmlFor="wi-whydate">{t(MSG.why)}</label>
                   <input type="text" id="wi-whydate" value={story.go_live.why} onChange={(e) => set({ go_live: { ...story.go_live, why: e.target.value } })} />
                 </div>
               </div>
@@ -151,15 +155,15 @@ export function StoryForm({ draft }: { draft: WorkIntakeDraft }) {
           <section className="wi-blk" aria-labelledby="wi-blk-b">
             <h3 id="wi-blk-b">{t(MSG.blkB)}</h3>
             <div className="wi-q">
-              <label htmlFor="wi-to">{t(MSG.to)}</label>
+              <label htmlFor="wi-to">{t(MSG.to)} <ReqMark /></label>
               <span className="wi-h">{t(MSG.toHint)}</span>
               <input type="text" id="wi-to" value={story.recipient} onChange={(e) => set({ recipient: e.target.value })} />
             </div>
             <div className="wi-q">
-              <span className="wi-lab">{t(MSG.who)}</span>
+              <span className="wi-lab">{t(MSG.who)} <ReqMark /></span>
               <div className="wi-two">
                 <div>
-                  <label htmlFor="wi-pic">{modePicLabel(mode)}</label>
+                  <label htmlFor="wi-pic">{modePicLabel(mode)} <ReqMark /></label>
                   <input type="text" id="wi-pic" value={story.pic_name} onChange={(e) => set({ pic_name: e.target.value })} />
                 </div>
                 <div>

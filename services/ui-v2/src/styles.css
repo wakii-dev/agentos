@@ -88,6 +88,8 @@
   --color-paper-accent-ink: var(--color-accent-ink);
   --color-paper-accent-bg: var(--color-card-2);
   --color-paper-ok: var(--color-status-ok);
+  /* Dấu * của ô bắt buộc (feedback BU 17/12, #3329). */
+  --color-paper-req: var(--color-status-err);
   /* Marker cạnh sơ đồ (prototype P:381). */
   --color-paper-edge-wait: var(--color-line-field);
   --color-paper-edge-ok: var(--color-status-ok);
