@@ -98,7 +98,8 @@ def test_the_rule_table_reads_the_new_facts_not_the_old_one():
 
 def _s00c(**over) -> dict:
     row = {"description": "", "has_media": True, "log_code": "", "monitor": "m@mock.example",
-           "promo": "", "ref": "", "summary": "", "ticket_read": True}
+           "promo": "", "ref": "", "summary": "", "ticket_read": True,
+           "comments": None, "excluded_indexes": None}   # #3350: the gate now takes the ticket's comments
     row.update(over)
     return _derive("s00c_inputs_extract", row)
 

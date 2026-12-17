@@ -103,7 +103,8 @@ def test_every_system_read_acts_as_the_tickets_monitor():
 
 def test_the_lookup_item_carries_the_monitor_and_no_monitor_means_no_read():
     base = {"ref": "00905860", "promo": "KM-MOCK-01", "log_code": "", "summary": "", "description": "",
-            "monitor": MONITOR, "has_media": True, "ticket_read": True}
+            "monitor": MONITOR, "has_media": True, "ticket_read": True,
+            "comments": None, "excluded_indexes": None}   # #3350: the gate now takes the ticket's comments
     got = _derive("s00c_inputs_extract", base)
     assert got["lookup"] and got["lookup_items"][0]["monitor_email"] == MONITOR
     assert got["lookup_items"][0]["sku"] == "00905860"
@@ -122,7 +123,7 @@ def test_the_w1_01_hand_off_names_feed_the_gate_and_the_text_is_read_when_nothin
     assert (row["ref"], row["log_code"]) == ("${product_ref || sku || ''}",
                                              "${order_or_payment_code || order_code || ''}")
     base = {"ref": "", "promo": "", "log_code": "", "monitor": MONITOR, "has_media": True,
-            "ticket_read": True, "summary": "Lỗi giỏ hàng (mẫu)"}
+            "ticket_read": True, "summary": "Lỗi giỏ hàng (mẫu)", "comments": None, "excluded_indexes": None}
     got = _derive("s00c_inputs_extract", {**base, "description":
                   "Không add được km-mock-01 cho SKU 00905860, giao dịch TXN-MOCK-0202 (mẫu)."})
     assert (got["sku"], got["promotion_code"], got["txn_code_extracted"]) == (

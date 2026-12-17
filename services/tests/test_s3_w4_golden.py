@@ -40,7 +40,7 @@ def test_the_golden_files_load_and_are_synthetic():
         golden = load_golden(GOLDEN / f"{name}.jsonl")
         assert golden.config["workflow_id"] == f"{WF}.{TENANT}"
         assert golden.config["synthetic"] is True
-    assert len(load_golden(GOLDEN / f"{WF}.jsonl").cases) == 34  # #2307 nháp 14, 1.4.1 (spec R-6, AD-40..AD-43; +403 cổng, 3↔T, note > 3.900)
+    assert len(load_golden(GOLDEN / f"{WF}.jsonl").cases) == 35  # +1 c181_34_code_in_comment_of_anyone (#3350); #2307 nháp 14, 1.4.1 (spec R-6, AD-40..AD-43; +403 cổng, 3↔T, note > 3.900)
     assert len(load_golden(GOLDEN / f"{WF}_broken.jsonl").cases) == 1
 
 
