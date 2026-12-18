@@ -21,7 +21,8 @@ carries ``error`` (``status`` is ``None``); an earlier status is never returned 
 * a tenant without an active ticket trigger on the intake process → ``no_trigger``;
 * a failed batch is retried key by key once (one unreadable key makes Jira refuse the whole
   ``key in (…)``); a failure no other key set can cure (credential, policy, schema, …) is not
-  retried, and after one timeout of a retry the remaining retries of the read are skipped;
+  retried, nor is a batch that timed out (#3382); after one timeout of a retry the remaining
+  retries of the read are skipped;
 * a key missing from an answer that came back whole → ``not_found``.
 
 Results are kept in this process for :data:`CACHE_TTL_S` per ``(tenant, key)``: the screen, the
@@ -50,14 +51,16 @@ logger = logging.getLogger("agentos.runtime.insights_tickets_jira")
 Ticket = tuple[str, str]
 
 #: Batches read at the same time (one connection of the pool each) — Jira is not flooded.
-MAX_PARALLEL = 4
+MAX_PARALLEL = 8
 #: One call to Jira, a batch or a single key.
 BATCH_TIMEOUT_S = 15.0
 #: The screen, the list and the export opened one after another show the same read: a short
 #: memory per ticket makes their numbers agree and spares Jira a re-read per click.
-CACHE_TTL_S = 30
-#: Keys per call never exceed this, whatever the tool allows (spec §Design 9a: batches of 100).
-MAX_BATCH = 100
+#: Five minutes (#3382): a re-open of the tab inside it costs no call to Jira.
+CACHE_TTL_S = 300
+#: Keys per call never exceed this, whatever the tool allows. Measured on dev (#3382): 100 keys
+#: took 9-12 s on average, up to 41 s, past BATCH_TIMEOUT_S; a smaller batch answers in time.
+MAX_BATCH = 25
 #: Entries kept at most; past it the expired ones go, then everything (a memory bound, not a rule).
 CACHE_MAX = 50_000
 #: The field of a returned ticket that holds its status (the contract of the search tool's output,
@@ -78,7 +81,8 @@ NO_PAGE_LIMIT = "no_page_limit"
 BAD_OUTPUT = "bad_output"
 FORBIDDEN = "TicketPollForbidden"
 #: A failure no other set of keys can cure — retrying key by key would only repeat it.
-WHOLE_CALL_REASONS = frozenset({"auth", "policy", "not_permitted", "schema", "ssrf",
+#: ``timeout`` is one of them (#3382): a slow Jira only gets slower when asked key by key.
+WHOLE_CALL_REASONS = frozenset({"timeout", "auth", "policy", "not_permitted", "schema", "ssrf",
                                 "sso_required", BAD_OUTPUT})
 #: Answers that are definitive (kept in the cache); every other error is read again next time.
 _KEPT = {NOT_FOUND, None}
