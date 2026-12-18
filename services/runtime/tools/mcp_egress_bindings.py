@@ -35,18 +35,34 @@ ITEM_FLAG = "for_each_item"
 #: #2511: the Temporal patch under which a downstream write whose guard is ALREADY settled
 #: false (every step it reads ran before the card) is left off the card.
 SETTLED_GUARD_PATCH = "approval-card-settled-guard-v1"
+#: The Temporal patch under which a downstream write whose guard contradicts the card's own
+#: guard (:func:`..specs.guard_algebra.contradicts`) is left off the card.
+CONTRADICT_GUARD_PATCH = "approval-card-contradict-guard-v1"
 
 
 #: The step's own words for the approval card, carried on its candidate row (spec
 #: approval-ux-wave-3 A-1 / A-2): ``approval_text`` = the sentence of what the write does,
 #: ``approval_condition`` = when it may not happen, ``title`` = the author's step title.
 CARD_WORD_KEYS = ("title", "approval_text", "approval_condition")
+#: The step key naming, per written field id, the value the approver should READ for it
+#: (``{field_id: "${…}"}``, e.g. a PL name for an option id): carried on the candidate as
+#: :data:`APPROVAL_VALUES_KEY`, resolved like the arguments (spec approval-card-concise R-3).
+APPROVAL_VALUES_KEY = "approval_values"
 
 
 def _card_words(step: dict) -> dict[str, str]:
     """The non-empty :data:`CARD_WORD_KEYS` of ``step`` (pure; text only)."""
     return {k: step[k].strip() for k in CARD_WORD_KEYS
             if isinstance(step.get(k), str) and step[k].strip()}
+
+
+def _approval_values(step: dict, vars_: dict[str, Any],
+                     resolve: Callable[..., Any]) -> dict[str, Any]:
+    """``{APPROVAL_VALUES_KEY: {field_id: resolved value}}`` of ``step`` — a value that cannot be
+    resolved now is left out (the card then shows the raw argument value); no key when the step
+    declares none or declares a non-mapping (pure)."""
+    resolved = _resolved_arguments(step.get(APPROVAL_VALUES_KEY), vars_, resolve)
+    return {APPROVAL_VALUES_KEY: resolved} if resolved else {}
 
 
 def _descendants(steps: list[dict], root: str) -> set[str]:
@@ -97,19 +113,29 @@ def _frozen(steps: list[dict], approval_step_id: str) -> set[str]:
 
 def egress_candidates(steps: list[dict], approval_step_id: str, vars_: dict[str, Any],
                       resolve: Callable[..., Any], *,
-                      drop_settled: bool = False) -> list[dict[str, Any]]:
+                      drop_settled: bool = False,
+                      drop_contradicted: bool = False) -> list[dict[str, Any]]:
     """Downstream ``mcp_call`` writes with their arguments resolved now (pure).
     ``drop_settled`` (#2511, :data:`SETTLED_GUARD_PATCH`): leave off a write whose guard is
-    already false (:func:`settled_false`)."""
+    already false (:func:`settled_false`).
+    ``drop_contradicted`` (:data:`CONTRADICT_GUARD_PATCH`): leave off a write whose guard
+    contradicts the card's own guard (``guard_algebra.contradicts``). A card is open only while
+    its guard is true, and after an approver edits an input that guard is checked again
+    (``approval_amendments.own_guard`` / ``recheck_problem``), so a write needing the opposite
+    cannot run after this card. A card with no guard to re-check (``own_guard`` is ``None``,
+    e.g. ``amend_recheck_guard: false``) drops nothing."""
     steps = [s for s in steps or [] if isinstance(s, dict)]
     below = _descendants(steps, str(approval_step_id))
     step_ids = {str(s.get("id")) for s in steps}
     frozen = _frozen(steps, approval_step_id) if drop_settled else set()
+    card_guard = _card_guard(steps, approval_step_id) if drop_contradicted else None
     out: list[dict[str, Any]] = []
     for step in steps:
         inputs = step.get("inputs") or {}
         if (str(step.get("id")) not in below or step.get("activity") != _MCP_ACTIVITY
                 or inputs.get("compiled_effects") == "read"):
+            continue
+        if card_guard and _contradicts(card_guard, step.get("guard")):
             continue
         if drop_settled and settled_false(step, step_ids, below, vars_, frozen):
             continue
@@ -124,8 +150,23 @@ def egress_candidates(steps: list[dict], approval_step_id: str, vars_: dict[str,
             out.append({"step_id": str(step["id"]), "server": str(inputs.get("server") or ""),
                         "conditional": bool(step.get("guard")),
                         "tool": str(inputs.get("tool") or ""), "arguments": arguments,
-                        **_card_words(step)})
+                        **_card_words(step), **_approval_values(step, vars_, resolve)})
     return out
+
+
+def _card_guard(steps: list[dict], approval_step_id: str) -> str | None:
+    """The guard the card re-checks after an amendment (``approval_amendments.own_guard``)."""
+    from ..approval_amendments import own_guard
+
+    card = next((s for s in steps if str(s.get("id")) == str(approval_step_id)), None)
+    guard = own_guard(card) if card is not None else None
+    return guard if isinstance(guard, str) and guard.strip() else None
+
+
+def _contradicts(card_guard: str, guard: Any) -> bool:
+    from ..specs.guard_algebra import contradicts
+
+    return isinstance(guard, str) and contradicts(card_guard, guard)
 
 
 def _item_candidates(step: dict, inputs: dict, vars_: dict[str, Any],
@@ -144,15 +185,15 @@ def _item_candidates(step: dict, inputs: dict, vars_: dict[str, Any],
         return []
     as_var, out = item_var(step), []
     for index, item in enumerate(items):
-        arguments = _resolved_arguments(inputs.get("arguments"), {**vars_, as_var: item},
-                                        resolve)
+        scope = {**vars_, as_var: item}
+        arguments = _resolved_arguments(inputs.get("arguments"), scope, resolve)
         if isinstance(arguments, dict):
             out.append({"step_id": child_id(str(step["id"]), index),
                         "server": str(inputs.get("server") or ""),
                         "conditional": bool(step.get("guard")),
                         "tool": str(inputs.get("tool") or ""), "arguments": arguments,
                         "actor": actor_sub_of(step, item) or "", ITEM_FLAG: True,
-                        **_card_words(step)})
+                        **_card_words(step), **_approval_values(step, scope, resolve)})
     return out
 
 
@@ -241,5 +282,5 @@ def bindings_for(conn, *, tenant_id: str, run_id: str,
     return out
 
 
-__all__ = ["BINDINGS_KEY", "CANDIDATES_KEY", "bindings_for", "bound_account", "egress_candidates",
-           "strip_authored"]
+__all__ = ["APPROVAL_VALUES_KEY", "BINDINGS_KEY", "CANDIDATES_KEY", "CONTRADICT_GUARD_PATCH",
+           "bindings_for", "bound_account", "egress_candidates", "strip_authored"]

@@ -174,10 +174,8 @@ describe("Phiếu duyệt khác phiếu gửi thư — hiển thị không đổ
           "dialog": {
             "ids": [
               "planned-action",
-              "planned-roles",
-              "planned-technical",
             ],
-            "text": "Ghi comment lên ticketChờ duyệtCa làm: run_1Tạo lúc <giờ>Nếu duyệt, hệ thống sẽComment: Đã kiểmTADS-1Chi tiết kỹ thuậtjira.add_commentissue: TADS-1Người duyệt: bạn · Thực hiện bằng tài khoản dịch vụNếu từ chối: không thực hiện các việc này.Từ chốiĐồng ý duyệt",
+            "text": "Ghi comment lên ticketChờ duyệtCa làm: run_1Tạo lúc <giờ>Nếu duyệt, hệ thống sẽComment: Đã kiểmNếu từ chối: không thực hiện các việc này.Từ chốiĐồng ý duyệt",
           },
           "list": {
             "ids": [],

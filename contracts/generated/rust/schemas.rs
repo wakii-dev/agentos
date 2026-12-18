@@ -24848,6 +24848,12 @@ pub struct WorkerPackSkillUsageStep {
     #[doc = "One ordinary sentence of what this write does, shown as the main line of its row on the approval card instead of the step title (spec approval-ux-wave-3 A-1; tools/approval_preview.py). No system or tool name."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub approval_text: ::std::option::Option<::std::string::String>,
+    #[doc = "Readable value of a written field on the approval card (spec approval-card-concise R-3): field id → `${…}` binding of its display (an option's name, the person's email). Display only; the sent arguments never change. An unresolvable binding shows the raw value."]
+    #[serde(
+        default,
+        skip_serializing_if = ":: std :: collections :: HashMap::is_empty"
+    )]
+    pub approval_values: ::std::collections::HashMap<::std::string::String, ::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub config: ::std::option::Option<WorkerPackSkillUsageStepConfig>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
