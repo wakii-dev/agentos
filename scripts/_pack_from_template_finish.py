@@ -96,8 +96,8 @@ WF_KEYS = {"deploy", "status", "name", "data_purpose", "data_classes", "intent",
 #: table the run page shows, ``run_result_tables`` — checked by ``pack_checks``).
 DEFINITION_KEYS = {"next_steps", "result_steps", "option_exclusions"}
 STEP_KEYS = {"params", "config", "approver_role", "approver_from", "guard", "degrade_when_skipped",
-             "inputs", "for_each", "derive", "payload", "editable_inputs", "omit", "title",
-             "skill_ref", "amend_recheck_guard", "approval_text", "approval_condition"}
+             "inputs", "for_each", "derive", "payload", "editable_inputs", "omit", "title", "skill_ref",
+             "amend_recheck_guard", "approval_text", "approval_condition", "approval_values"}
 #: ``derive.allowed_targets`` value: every PUBLISHED finished workflow of the dispatcher's
 #: own route table (S3i-gen) — the list follows the packs, never hand-typed.
 PUBLISHED_ROUTES = "published_routes"

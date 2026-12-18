@@ -4649,6 +4649,12 @@ export interface WorkerPackSkillUsageStep {
    * When this guarded write may not happen, in plain words, shown under the row on the approval card (spec approval-ux-wave-3 A-2). Absent: the card shows a generic sentence; the guard expression itself is never shown.
    */
   approval_condition?: string;
+  /**
+   * Readable value of a written field on the approval card (spec approval-card-concise R-3): field id → `${…}` binding of its display (an option's name, the person's email). Display only; the sent arguments never change. An unresolvable binding shows the raw value.
+   */
+  approval_values?: {
+    [k: string]: string;
+  };
   degrade_when_skipped?: WorkerPackDegrade;
   /**
    * Run-time data of the definition's `source: skill|user|upload|fetch` inputs (S1c-data): input name → `${<workflow input>}`, `${<earlier step>.<declared output>[.<i>…]}`, `${table.<pack table>}` (bound at install), `${<for_each as>…}`, a template string or a literal that nests refs (`[{"k": "${x}"}]` = one-row table). Parameters stay in `params`. Unknown input, type mismatch or a required input left unbound ⇒ install / lint fail (workforce_seed/data_flow.py).

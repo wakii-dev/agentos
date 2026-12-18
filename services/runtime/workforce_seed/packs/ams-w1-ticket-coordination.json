@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3378 (2026-12-18, spec approval-card-concise R-3): pack 0.1.3 — wf_ams_w1_02 2.6.0: bước s06kc_jira_update_issue / s06kmc_jira_update_issue khai approval_values (PL = pl_all, Monitor = email Monitor của item) để phiếu duyệt hiện từng trường = giá trị đọc được. Chỉ hiển thị, tham số gửi Jira không đổi. Sửa ở finished pack (như #3344); overlay chỉ nâng version.",
     "#3384 (2026-12-18, FADS-54296 test lại #3371; spec ams-inc-02-3-aegis AD-46): W1-01 1.172.0 — CHỈ nâng version, không đổi hàng, bước hay định nghĩa. 1.169.1 (hai hàng từ khoá INC-02.3 lỗi ảnh, ams_use_case_keywords 1.52.0) đã seed nhưng không thành bản chạy: factory.admin publish lại W1-01 trên portal thành 1.170.0 (định nghĩa giống hệt 1.169.0) và pack sync bỏ qua bản thấp hơn (#3233), nên ticket lỗi ảnh vẫn sang INC-02.1. 1.172.0 vượt bản portal; 1.171.0 đã bị chiếm bởi lần republish-latest-tables qua API (18/12 14:2x, gắn ams_use_case_keywords 1.52.0) nên bản pack phải cao hơn.",
     "#3371 (2026-12-17, AMS FADS-54236 «Không đọc được ticket»; spec ams-inc-02-3-aegis AD-45): ams_use_case_keywords 1.52.0 — thêm HAI hàng FADS cho INC-02.3: «vỡ ảnh / lỗi ảnh / mất ảnh / ảnh bị vỡ» và «thumbnail» (cùng none_of «thông số»). Ticket «Web/App FPTShop Lỗi ảnh thumbnail … vỡ ảnh» chỉ khớp hàng INC-02.1 «Web/App FPT Shop» (0,25) nên W1-01 chuyển sang INC-02.1 (đọc dữ liệu thanh toán, degraded) dù AI đã trích đúng INC-02.3 (nội dung thắng mã trong ticket, theo thiết kế). Chỉ dữ liệu, không đổi bước; W1-01 1.169.1 (trên ci 1.169.0) vì bản đã publish giữ dòng bảng cũ (#2066).",
     "#3354 (2026-12-17, AMS ticket SR-02.1 VADS + SR-23.1 FADS): ams_use_case_fields 1.61.0 → 1.62.0 — hai hàng VADS·SR-02.1-VAC và FADS·SR-23.1 đặt required_in_use_case=true (option B như SR-22.1 / SR-22.2 / SR-01.2 / SR-23.2). wf_ams_w1_01 1.168.0 → 1.169.0: s07c_exam_action / s07c_order_action truyền order_code là tuỳ chọn (order_code?) — hàng required_in_use_case=true không còn giá trị order_code ở W1-01, UC tự đọc mã đơn từ phiếu; hàng khác không đổi. Sửa ở finished pack (như #3344); pack_version giữ nguyên.",
@@ -378,7 +379,7 @@
     }
   ],
   "pack_id": "ams-w1-ticket-coordination",
-  "pack_version": "0.1.2",
+  "pack_version": "0.1.3",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -15421,6 +15422,10 @@
             "guard": "s02e_transform.rows_derived.0.fields and s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0.final_assign_manual",
             "approval_text": "Cập nhật các trường của ticket theo kết luận",
             "approval_condition": "Chỉ khi còn trường cần cập nhật",
+            "approval_values": {
+              "customfield_10530": "${s02e_transform.rows_derived.0.pl_all || ''}",
+              "customfield_11114": "${item.monitor_email || ''}"
+            },
             "id": "s06kc_jira_update_issue",
             "params": {
               "fields": "${s05cz_actor.rows_derived.0.override_fields || s02e_transform.rows_derived.0.fields}",
@@ -15631,6 +15636,10 @@
             "guard": "(s02e_transform.rows_derived.0.fields and s02h_ticket_state.rows_derived.0.conclusion_lane and s00_run_inputs.rows_derived.0.final_assign_manual) and s05cr_final_assignee.rows_derived.0.assignee_ok",
             "approval_text": "Cập nhật các trường của ticket theo kết luận",
             "approval_condition": "Chỉ khi còn trường cần cập nhật",
+            "approval_values": {
+              "customfield_10530": "${s02e_transform.rows_derived.0.pl_all || ''}",
+              "customfield_11114": "${item.monitor_email || ''}"
+            },
             "id": "s06kmc_jira_update_issue",
             "params": {
               "fields": "${s05cr_final_assignee.rows_derived.0.fields}",
@@ -15857,7 +15866,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.5.0"
+      "version": "2.6.0"
     },
     {
       "data_classes": [

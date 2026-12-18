@@ -4,6 +4,8 @@ words — the technical tool / field ids stay in the row for the gate and the co
 One source: ``tools/approval_labels.json``. Red when reverted:
   * ``describe_action`` adds no ``label``/``lines``              → test_write_tools_*, test_unknown_*
   * a field id shown raw / the ``unknown_field`` fallback gone   → test_field_ids_*
+  * the «<tên>: <giá trị>» reading (approval-card-concise R-3/R-4) → test_the_fields_*, test_value_*,
+    test_approval_values_*
   * an unlabeled tool passes silently                            → test_unlabeled_*
   * W1-02 title keeps ``[MODE ASSIGN]`` / ``(bước N)``, the card shows the skipped-field
     line or lacks the decision hint                             → test_w1_02_card_*
@@ -32,9 +34,9 @@ def test_write_tools_read_in_the_approvers_words():
     fields = {"duedate": "2026-11-26", "assignee": {"name": "a"}, "customfield_11114": {"name": "m"},
               "customfield_10530": [{"id": "1"}]}
     row = _row("jira_update_issue", {"issue_key": "FADS-1", "fields": fields})
-    assert row["lines"] == ["Sẽ cập nhật: PL · Người phụ trách · Hạn · Monitor"]
+    assert row["lines"] == ["PL: 1 · Người phụ trách: a · Hạn: 26/11/2026 · Monitor: m"]
     assert _row("jira_add_comment", {"issue_key": "FADS-1", "comment_body": "Chào bạn"})["lines"] \
-        == ["Thêm bình luận: Chào bạn"]
+        == ["Chào bạn"]
     assert _row("jira_add_attachment", {"issue_key": "FADS-1", "filename": "a.png", "mime": "image/png"}
                 )["lines"] == ["Đính kèm: ảnh bằng chứng"]
     assert _row("jira_add_attachment", {"issue_key": "FADS-1", "filename": "a.pdf",
@@ -57,10 +59,10 @@ def test_the_row_keeps_what_the_decision_gate_and_details_read():
 
 def test_field_ids_unknown_to_the_map_show_as_another_field_never_as_the_id():
     row = _row("jira_update_issue", {"fields": {"customfield_99999": "v", "duedate": "d"}})
-    assert row["lines"] == ["Sẽ cập nhật: Hạn · trường khác"]
+    assert row["lines"] == ["Hạn: d · trường khác: v"]
     assert "99999" not in row["lines"][0]
     assert _row("jira_update_issue", {"fields": json.dumps({"customfield_10530": 1})})["lines"] \
-        == ["Sẽ cập nhật: PL"]
+        == ["PL: 1"]
 
 
 def test_unlabeled_tool_keeps_the_old_row_and_is_flagged_not_silent():
@@ -169,6 +171,9 @@ def test_every_w1_02_write_row_has_a_readable_line_from_its_real_arguments(step_
                            "tool": step["inputs"]["tool"], "arguments": arguments},
                           strategy="item_actor_pat", owner="o", runner="r", browse_url="")
     assert not row.get("unlabeled"), step_id
+    if step_id.startswith("s07kc_"):  # a transition: its main sentence says it all, no line
+        assert row["lines"] == [], (step_id, row.get("lines"))
+        return
     assert [line for line in row["lines"] if line], (step_id, arguments, row.get("lines"))
 
 
@@ -189,7 +194,8 @@ def test_the_attachment_and_transition_lines_read_the_real_arguments():
         == ["Đính kèm: ảnh bằng chứng"]
     assert _row("jira_add_attachment", {"filename": "a.pdf", "mime": "application/pdf"})["lines"] \
         == ["Đính kèm: tệp"]
-    assert _row("jira_transition", {"issue_key": "FADS-1"})["lines"] == ["Chuyển trạng thái ticket"]
+    # the main sentence already says it all: no second line repeating it
+    assert _row("jira_transition", {"issue_key": "FADS-1"})["lines"] == []
 
 
 def test_a_reject_only_step_row_is_marked_apart_from_the_approve_rows():
@@ -206,3 +212,124 @@ def test_a_reject_only_step_row_is_marked_apart_from_the_approve_rows():
     mark_reject_only(rows, reject_only)
     assert [bool(r.get(ON_REJECT_KEY)) for r in rows] == [True, False, False]
     assert _reject_only_ids({"steps": steps}, None) == set()
+
+
+# ── spec approval-card-concise R-3 / R-4: «<tên>: <giá trị>», the comment as its own text ───────
+
+TADS_69177_FIELDS = {"customfield_10101": "TADS-6550", "customfield_10403": "2026-12-18",
+                     "customfield_10530": [{"id": "17929"}], "customfield_11114": {"name": "10001"},
+                     "duedate": "2026-12-31", "labels": ["GORIC", "Oshin"]}
+TADS_69177_LINE = ("PL: GORIC · Hạn: 31/12/2026 · Ngày bắt đầu: 18/12/2026 · Epic: TADS-6550 · "
+                   "Monitor: monitor01 (10001) · Nhãn: GORIC, Oshin")
+
+
+def _update_row(fields, approval_values=None) -> dict:
+    cand = {"step_id": "s06kc[0]", "server": "jira-write", "tool": "jira_update_issue",
+            "arguments": {"issue_key": "TADS-69177", "fields": fields}}
+    if approval_values is not None:
+        cand["approval_values"] = approval_values
+    return describe_action(cand, strategy="item_actor_pat", owner="o", runner="r", browse_url="")
+
+
+def test_the_fields_of_one_real_card_read_as_name_and_value(monkeypatch):
+    from services.runtime import directory_subject as ds
+
+    monkeypatch.setattr(ds, "subject_of", lambda ref: "monitor01")
+    row = _update_row(TADS_69177_FIELDS, {"customfield_10530": "GORIC",
+                                          "customfield_11114": "monitor01@example.invalid"})
+    assert row["lines"] == [TADS_69177_LINE]
+    assert "Sẽ cập nhật" not in row["lines"][0]
+
+
+def test_a_value_the_step_does_not_name_shows_raw_and_no_field_is_dropped():
+    row = _update_row(TADS_69177_FIELDS)  # no approval_values: PL = its id, Monitor = its code
+    assert row["lines"] == [TADS_69177_LINE.replace("PL: GORIC", "PL: 17929").replace(
+        "monitor01 (10001)", "10001")]
+
+
+def test_an_email_the_directory_cannot_name_stays_the_email(monkeypatch):
+    from services.runtime import directory_subject as ds
+    from services.runtime.keycloak_client import DirectoryUnavailableError
+
+    def down(ref):
+        raise DirectoryUnavailableError("down")
+
+    values = {"customfield_11114": "monitor01@example.invalid"}
+    fields = {"customfield_11114": {"name": "10001"}}
+    monkeypatch.setattr(ds, "subject_of", down)
+    assert _update_row(fields, values)["lines"] == ["Monitor: monitor01@example.invalid (10001)"]
+    monkeypatch.setattr(ds, "subject_of", lambda ref: None)
+    assert _update_row(fields, values)["lines"] == ["Monitor: monitor01@example.invalid (10001)"]
+
+
+@pytest.mark.parametrize(("raw", "named", "expected"), [
+    ({"id": "9"}, "GORIC", "PL: GORIC"),                        # id only ⇒ the name alone
+    ([{"id": "9"}, {"id": "8"}], "A, B", "PL: A, B"),
+    ({"name": "x"}, "GORIC", "PL: GORIC (x)"),                  # a real raw value follows
+    ("GORIC", "GORIC", "PL: GORIC"),                            # same ⇒ not repeated
+    (None, "GORIC", "PL: GORIC"),
+    ("x", "", "PL: x"),                                         # blank reading ⇒ raw
+])
+def test_the_step_reading_of_a_field_and_its_raw_value(raw, named, expected):
+    assert _update_row({"customfield_10530": raw}, {"customfield_10530": named})["lines"] == [expected]
+
+
+@pytest.mark.parametrize(("value", "expected"), [
+    ("2026-12-31", "Hạn: 31/12/2026"), ("2026-12-31T10:00", "Hạn: 2026-12-31T10:00"),
+    ({"value": "v"}, "Hạn: v"), ({"key": "K-1"}, "Hạn: K-1"), (["a", {"name": "b"}], "Hạn: a, b"),
+    ({"id": "7"}, "Hạn: 7"), ("", "Hạn: (trống)"), (None, "Hạn: (trống)"),
+])
+def test_value_formats(value, expected):
+    assert _update_row({"duedate": value})["lines"] == [expected]
+
+
+def test_a_value_reads_through_the_same_masking_as_every_argument():
+    row = _update_row({"labels": "s3://bucket/secret-key.png"})
+    assert "secret-key" not in row["lines"][0]
+
+
+def test_a_comment_line_is_the_comment_and_a_transition_has_none():
+    assert _row("jira_add_comment", {"comment_body": "Dear, xử lý giúp em"})["lines"] \
+        == ["Dear, xử lý giúp em"]
+    assert _row("jira_transition", {"issue_key": "X-1"})["lines"] == []
+
+
+# ── the candidate carries the step's approval_values, resolved now ───────────────────────────────
+
+def _card_steps(approval_values) -> list[dict]:
+    write = {"id": "s_upd", "activity": "mcp_call", "depends_on": ["appr"],
+             "inputs": {"server": "jira-write", "tool": "jira_update_issue",
+                        "arguments": {"issue_key": "${item.key}", "fields": {"duedate": "d"}}},
+             "for_each": {"as": "item", "over": "${rows}"}}
+    plain = {**write, "id": "s_plain", "inputs": {**write["inputs"], "arguments": {"fields": {}}}}
+    plain.pop("for_each")
+    if approval_values is not None:
+        write["approval_values"] = plain["approval_values"] = approval_values
+    return [{"id": "appr", "type": "approval"}, write, plain]
+
+
+def _candidates(approval_values) -> dict[str, dict]:
+    from services.runtime.executor import _resolve_value
+    from services.runtime.tools.mcp_egress_bindings import egress_candidates
+
+    rows = egress_candidates(_card_steps(approval_values), "appr",
+                             {"rows": [{"key": "A-1", "mon": "m@x.vn"}], "pl": "GORIC"},
+                             _resolve_value)
+    return {r["step_id"].split("[", 1)[0]: r for r in rows}
+
+
+def test_approval_values_are_resolved_for_a_plain_step_and_per_for_each_item():
+    got = _candidates({"customfield_10530": "${pl || ''}", "customfield_11114": "${item.mon || ''}",
+                       "labels": "${nowhere.x}"})
+    # a for_each item sees ``item``; a plain step does not (``|| ''`` ⇒ empty); an entry that cannot
+    # resolve at all is left out, never kept as a half-resolved template
+    assert got["s_upd"]["approval_values"] == {"customfield_10530": "GORIC",
+                                               "customfield_11114": "m@x.vn"}
+    assert got["s_plain"]["approval_values"] == {"customfield_10530": "GORIC",
+                                                 "customfield_11114": ""}
+
+
+@pytest.mark.parametrize("declared", [None, {}, "not a mapping", ["x"], {"labels": "${nowhere.x}"}])
+def test_no_approval_values_key_unless_something_resolved(declared):
+    got = _candidates(declared)
+    assert "approval_values" not in got["s_upd"] and "approval_values" not in got["s_plain"]
