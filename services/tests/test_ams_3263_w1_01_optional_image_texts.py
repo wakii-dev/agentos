@@ -83,5 +83,5 @@ def test_inc061_still_resolves():
 
 def test_version():
     auth = json.loads(AUTH.read_text("utf-8"))
-    assert _wf(_pack())["version"] == "1.169.1"
-    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.169.1"
+    assert _wf(_pack())["version"] == "1.172.0"
+    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.172.0"

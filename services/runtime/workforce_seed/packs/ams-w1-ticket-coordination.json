@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3384 (2026-12-18, FADS-54296 test lại #3371; spec ams-inc-02-3-aegis AD-46): W1-01 1.172.0 — CHỈ nâng version, không đổi hàng, bước hay định nghĩa. 1.169.1 (hai hàng từ khoá INC-02.3 lỗi ảnh, ams_use_case_keywords 1.52.0) đã seed nhưng không thành bản chạy: factory.admin publish lại W1-01 trên portal thành 1.170.0 (định nghĩa giống hệt 1.169.0) và pack sync bỏ qua bản thấp hơn (#3233), nên ticket lỗi ảnh vẫn sang INC-02.1. 1.172.0 vượt bản portal; 1.171.0 đã bị chiếm bởi lần republish-latest-tables qua API (18/12 14:2x, gắn ams_use_case_keywords 1.52.0) nên bản pack phải cao hơn.",
     "#3371 (2026-12-17, AMS FADS-54236 «Không đọc được ticket»; spec ams-inc-02-3-aegis AD-45): ams_use_case_keywords 1.52.0 — thêm HAI hàng FADS cho INC-02.3: «vỡ ảnh / lỗi ảnh / mất ảnh / ảnh bị vỡ» và «thumbnail» (cùng none_of «thông số»). Ticket «Web/App FPTShop Lỗi ảnh thumbnail … vỡ ảnh» chỉ khớp hàng INC-02.1 «Web/App FPT Shop» (0,25) nên W1-01 chuyển sang INC-02.1 (đọc dữ liệu thanh toán, degraded) dù AI đã trích đúng INC-02.3 (nội dung thắng mã trong ticket, theo thiết kế). Chỉ dữ liệu, không đổi bước; W1-01 1.169.1 (trên ci 1.169.0) vì bản đã publish giữ dòng bảng cũ (#2066).",
     "#3354 (2026-12-17, AMS ticket SR-02.1 VADS + SR-23.1 FADS): ams_use_case_fields 1.61.0 → 1.62.0 — hai hàng VADS·SR-02.1-VAC và FADS·SR-23.1 đặt required_in_use_case=true (option B như SR-22.1 / SR-22.2 / SR-01.2 / SR-23.2). wf_ams_w1_01 1.168.0 → 1.169.0: s07c_exam_action / s07c_order_action truyền order_code là tuỳ chọn (order_code?) — hàng required_in_use_case=true không còn giá trị order_code ở W1-01, UC tự đọc mã đơn từ phiếu; hàng khác không đổi. Sửa ở finished pack (như #3344); pack_version giữ nguyên.",
     "#3341 (2026-12-17, AMS FADS-54217, spec ams-inc-09-1-aegis, chủ chọn cách A): ams_use_case_fields 1.61.0 (trên ci 1.60.1) — dòng FADS · INC-09.1 khai assignee = monitor (khuôn FADS · INC-12.1 / 12.3 / 18.1) nên ticket có Monitor AMS mà chưa có Assignee được gắn Assignee = Monitor lúc quét, không còn phiếu «Xác nhận Monitor AMS» chờ AMS duyệt tay. W1-01 1.165.0 (trên ci 1.164.0), W1-02 2.5.0 (trên ci 2.4.0) — chỉ nâng version (định nghĩa không đổi) để bản publish nhận bảng 1.61.0. Không đổi dòng, bước hay luật chung nào khác.",
@@ -11541,7 +11542,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.169.1"
+      "version": "1.172.0"
     },
     {
       "data_classes": [
