@@ -91,8 +91,8 @@ pub mod write_confirm;
 pub mod write_confirm_run;
 pub mod write_gate;
 
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tauri::{Emitter as _, Manager as _};
@@ -120,6 +120,9 @@ const REFRESH_LEAD: Duration = Duration::from_secs(60);
 /// so a renewal cannot be missed because the app was busy for one tick.
 const KEEPER_TICK: Duration = Duration::from_secs(20);
 
+/// Longest the app waits, when it quits, to end the sessions it no longer uses.
+const EXIT_END_LIMIT: Duration = Duration::from_secs(5);
+
 /// Process-wide state: where the core is, who is signed in, and where the
 /// refresh token lives.
 pub struct HostState {
@@ -146,8 +149,8 @@ pub struct HostState {
     ended: Mutex<Option<auth::AuthError>>,
     /// Sign-ins to end on the realm, with the tries so far (`sign_in`).
     retired: Mutex<Vec<(sign_in::SignIn, u32)>>,
-    /// Logins waiting in the browser right now.
-    signing_in: AtomicU32,
+    /// Logins and logouts waiting in the browser right now (`sign_in::SigningIn`).
+    signing_in: Arc<AtomicU32>,
 }
 
 impl HostState {
@@ -181,7 +184,7 @@ impl HostState {
             refresh_cache: Mutex::new(None),
             ended: Mutex::new(None),
             retired: Mutex::new(Vec::new()),
-            signing_in: AtomicU32::new(0),
+            signing_in: Arc::new(AtomicU32::new(0)),
         }
     }
 
@@ -442,8 +445,29 @@ pub fn run() {
             ipc::update_status,
             ipc::update_install,
         ])
-        .run(tauri::generate_context!())
-        .expect("RAI Cowork host failed to start");
+        .build(tauri::generate_context!())
+        .expect("RAI Cowork host failed to start")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                end_old_sessions_at_exit(app);
+            }
+        });
+}
+
+/// What the app quits with is ended on the realm first (#3374), within [`EXIT_END_LIMIT`]:
+/// the list of sessions to end lives in memory only.
+fn end_old_sessions_at_exit(app: &tauri::AppHandle) {
+    let Ok(config) = auth::OidcConfig::from_env() else {
+        return;
+    };
+    let state = app.state::<HostState>();
+    let ended = tauri::async_runtime::block_on(tokio::time::timeout(
+        EXIT_END_LIMIT,
+        state.end_old_sessions_at_exit(&config),
+    ));
+    if ended.is_err() {
+        eprintln!("agentos_cowork_auth event=old_session_not_ended detail=exit_timeout");
+    }
 }
 
 #[cfg(test)]

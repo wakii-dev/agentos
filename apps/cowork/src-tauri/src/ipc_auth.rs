@@ -157,8 +157,8 @@ pub fn auth_status(state: tauri::State<'_, HostState>) -> AuthStatus {
 }
 
 /// `auth_sign_out` — forget the session in memory and in the keychain, then end
-/// this app's own Keycloak session (#3301) and the SSO session of the system
-/// browser (GitLab #2804).
+/// the SSO session of the system browser (GitLab #2804) and this app's own Keycloak
+/// session (#3301), in that order (#3374).
 ///
 /// The local sign-out never depends on the browser: offline, or with no browser
 /// to open, the host still forgets the person and only a log line is left.
@@ -170,9 +170,22 @@ pub fn auth_sign_out(
     // A login still waiting in the browser must not sign the person back in.
     auth::LOGIN_GATE.cancel();
     let id_token = state.take_id_token();
-    let local = state.sign_out();
-    end_sso_session(&app, id_token.as_ref());
-    end_old_sessions_soon(app);
+    // Nothing is ended on the realm, not even by the keeper, until the browser is back.
+    let (local, browser_busy) = state.sign_out_held();
+    let back = end_sso_session(&app, id_token.as_ref());
+    tauri::async_runtime::spawn(async move {
+        if let Some((listener, expected_state)) = back {
+            let came_back =
+                tokio::task::spawn_blocking(move || listener.wait_for_sign_out(&expected_state))
+                    .await
+                    .unwrap_or(false);
+            if !came_back {
+                eprintln!("agentos_cowork_auth event=sso_logout_not_back");
+            }
+        }
+        drop(browser_busy);
+        end_old_sessions_now(&app).await;
+    });
     local?;
     Ok(state.status())
 }
@@ -187,33 +200,56 @@ impl HostState {
     }
 }
 
-/// Opens the realm's logout page from the HOST, never via the webview. Best
-/// effort by design: a failure is logged by code only — the opener's message
-/// could echo the URL, and the URL carries the `id_token_hint`.
-fn end_sso_session(app: &tauri::AppHandle, id_token: Option<&Secret>) {
+/// Opens the realm's logout page from the HOST, never via the webview, with a way back to
+/// a loopback listener: the listener and the `state` it waits for, or `None` when nothing
+/// will come back (no listener, or no browser opened). Best effort by design: a failure is
+/// logged by code only — the opener's message could echo the URL, and the URL carries the
+/// `id_token_hint`.
+fn end_sso_session(
+    app: &tauri::AppHandle,
+    id_token: Option<&Secret>,
+) -> Option<(LoopbackRedirect, String)> {
+    let listener = LoopbackRedirect::bind_sign_out()
+        .inspect_err(|err| {
+            eprintln!(
+                "agentos_cowork_auth event=sso_logout_no_way_back detail={}",
+                err.code()
+            );
+        })
+        .ok();
+    let expected_state = auth::random_token();
+    let back = listener
+        .as_ref()
+        .map(|l| (l.redirect_uri(), expected_state.as_str()));
     let opened = auth::OidcConfig::from_env()
-        .and_then(|config| auth::logout_url(&config, id_token))
+        .and_then(|config| auth::logout_url(&config, id_token, back))
         .and_then(|url| {
             app.opener()
                 .open_url(url.as_str(), None::<&str>)
                 .map_err(|e| AuthError::BrowserOpen(e.to_string()))
         });
-    if let Err(err) = opened {
-        eprintln!(
-            "agentos_cowork_auth event=sso_logout_skipped detail={}",
-            err.code()
-        );
+    match opened {
+        Ok(()) => listener.map(|l| (l, expected_state)),
+        Err(err) => {
+            eprintln!(
+                "agentos_cowork_auth event=sso_logout_skipped detail={}",
+                err.code()
+            );
+            None
+        }
     }
 }
 
 /// Ends the sessions no longer used without making the person wait; what fails is tried
 /// again by the keeper.
 fn end_old_sessions_soon(app: tauri::AppHandle) {
-    tauri::async_runtime::spawn(async move {
-        if let Ok(config) = auth::OidcConfig::from_env() {
-            app.state::<HostState>().end_old_sessions(&config).await;
-        }
-    });
+    tauri::async_runtime::spawn(async move { end_old_sessions_now(&app).await });
+}
+
+async fn end_old_sessions_now(app: &tauri::AppHandle) {
+    if let Ok(config) = auth::OidcConfig::from_env() {
+        app.state::<HostState>().end_old_sessions(&config).await;
+    }
 }
 
 /// `auth_login_cancel` — ends a login still waiting for the browser. The wait

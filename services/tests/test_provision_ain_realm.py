@@ -337,6 +337,8 @@ def test_apply_twice_second_run_is_all_ok(prov, realm, capsys):
         "groups", "aud", "identity-provider", "departments"}, "no duplicate mappers"
     cow = next(c for c in fake.s["clients"] if c["clientId"] == "rai-cowork")
     assert cow["publicClient"] is True and cow["attributes"]["pkce.code.challenge.method"] == "S256"
+    # The app waits for the browser back from the logout before ending its own session (#3374).
+    assert cow["attributes"]["post.logout.redirect.uris"] == "http://127.0.0.1/signed-out"
     api = next(c for c in fake.s["clients"] if c["clientId"] == "agentos-api")
     assert sorted(r["name"] for r in api["roles"]) == prov.desired_state.app_roles()
     assert sorted(fake.s["saRoles"]["sa-c-agentos-admin"]) == sorted(_CONTRACT_ADMIN_ROLES)
