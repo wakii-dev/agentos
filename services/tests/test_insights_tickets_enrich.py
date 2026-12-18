@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 
+from services.runtime import insights_jira_store as jstore
 from services.runtime import insights_tickets as it
 from services.runtime import insights_tickets_enrich as en
 from services.runtime import insights_tickets_jira as jira
@@ -57,8 +58,9 @@ class Doubles:
         self.moves: dict[tuple[str, str], dict] = {}
         self.raises: Exception | None = None
 
-    def read_statuses(self, store, *, intake_workflow, tickets, now):
-        self.jira_calls.append({"workflow": intake_workflow, "tickets": list(tickets)})
+    def load(self, store, tickets):
+        """``insights_jira_store.load``: the stored status of the tickets that have a row."""
+        self.jira_calls.append({"tickets": list(tickets)})
         if self.raises:
             raise self.raises
         return {t: self.answers[t] for t in tickets if t in self.answers}
@@ -74,7 +76,7 @@ class Doubles:
 @pytest.fixture
 def reads(monkeypatch):
     d = Doubles()
-    monkeypatch.setattr(jira, "read_statuses", d.read_statuses)
+    monkeypatch.setattr(jstore, "load", d.load)
     monkeypatch.setattr(tm, "timing_rows", d.timing_rows)
     return d
 
@@ -101,7 +103,6 @@ def test_one_read_covers_both_periods_and_every_row_gets_its_facts(reads):
     out = en.enrich(object(), _dept(), groups, NOW)
     assert len(reads.jira_calls) == len(reads.timing_calls) == 1       # ONE read, not one per period
     call = reads.jira_calls[0]
-    assert call["workflow"] == "wf_in"
     assert call["tickets"] == [("t1", "AB-1"), ("t1", "AB-2"), ("t2", "AB-1")]   # distinct, sorted
     timed = reads.timing_calls[0]
     assert (timed["write"], timed["list"]) == ("w_move", "w_list")
