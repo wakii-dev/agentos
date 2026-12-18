@@ -295,10 +295,11 @@
       "0.7.94 — wf_ams_sr_23_2 1.11.0: #3321 R-18 (f) (chủ use case xác nhận 17/12: kênh đơn 2 = mRSA): «Kênh áp dụng» so kênh bán của đơn (orderChanel, aegis !555) với kênh CTKM liệt kê qua bảng mới ams_order_channel_map 1.0.0 — có trong danh sách ⇒ đạt, không có ⇒ không đạt; đơn chưa có kênh hoặc kênh ngoài bảng ⇒ không đối chiếu. Chỉ ảnh.",
       "0.7.95 — wf_ams_sr_23_2 1.12.0 + ams_order_channel_map 1.1.0: #3321 R-18 (g): bỏ phần shop khi CTKM không giới hạn shop; sản phẩm nhóm «Hoặc»; ngành hàng / thương hiệu so với dòng hàng; thêm kênh đơn 1, 5, 7, 12 (các nguồn khớp nhau). Chỉ ảnh.",
       "0.7.96 — wf_ams_sr_23_2 1.12.1 + ams_order_channel_map 1.2.0: #3321 R-18 (h): «Kênh áp dụng» ghi kênh đơn như màn RSA («Mobile app RSA», ict-rsa-web listOrderChannel; mã không có nhãn ghi tên kênh Promotion); thêm kênh 8 → AppCTV, 13 → AppFPTShop. Chỉ ảnh.",
-      "0.7.104 — wf_ams_sr_23_2 1.13.0: #3376 comment Bước 8 gộp mọi lỗi của ticket thành một danh sách đánh số (AMS 17/12)."
+      "0.7.104 — wf_ams_sr_23_2 1.13.0: #3376 comment Bước 8 gộp mọi lỗi của ticket thành một danh sách đánh số (AMS 17/12).",
+      "0.7.105 — wf_ams_sr_23_2 1.13.1: #3321 R-18 (i) ảnh bỏ dòng nguồn; kênh đơn ghi như RSA cả khi CTKM «Tất cả»."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.104",
+    "pack_version": "0.7.105",
     "worker": {
       "owner_sub": "khoipd"
     },
