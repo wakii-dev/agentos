@@ -54,8 +54,7 @@ async def list_approvals(
         decided_by: QueryList = None, created_from: str | None = None,
         created_to: str | None = None, ticket: str | None = None,
         state: QueryList = None, limit: PageLimit = None,
-        cursor: str | None = None,
-        creds: HTTPAuthorizationCredentials | None = Depends(bearer)) -> list[dict] | dict:
+        cursor: str | None = None) -> list[dict] | dict:
     """No ``limit`` ⇒ the whole visible list (array, as before); ``limit`` ⇒ one page
     ``{items, next_cursor}`` (approvals-pagination-expiry R-5/R-9). Pipeline: ``_approval_list``."""
     f = parse_filter_params(priority=priority, project=project, decided_by=decided_by, sort=sort,
@@ -63,8 +62,7 @@ async def list_approvals(
     states = parse_states(state, cursor)
     store = _get_store()
     rows = await asyncio.to_thread(_visible_rows, store, p, status)  # sync DB: off the loop (#2711)
-    return await read_list(store, p, rows, f=f, states=states, limit=limit, cursor=cursor,
-                           token=getattr(creds, "credentials", None))
+    return await read_list(store, p, rows, f=f, states=states, limit=limit, cursor=cursor)
 
 
 @router.get("/approvals/facets")

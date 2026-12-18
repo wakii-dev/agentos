@@ -1,8 +1,26 @@
 import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
-import { PlayCircle, PlusCircle, KeyRound, History, BookOpen, MessagesSquare, Library, ShieldCheck, Users, Lightbulb, Stamp, Inbox, ScrollText, LayoutTemplate, TrendingUp, ShieldHalf, SlidersHorizontal, Laptop, Link2, Building2, UserCog, type LucideIcon } from "lucide-react";
+import { PlayCircle, PlusCircle, KeyRound, History, BookOpen, MessagesSquare, Library, ShieldCheck, Users, Lightbulb, Stamp, Inbox, ScrollText, LayoutTemplate, TrendingUp, ShieldHalf, SlidersHorizontal, Laptop, Link2, Building2, UserCog, ClipboardPen, ClipboardList, ClipboardCheck, type LucideIcon } from "lucide-react";
+
+/** Đường của "Đăng ký Oshin số", "Phiếu của tôi" và màn Quản lý (spec work-intake §FE IA) — App.tsx khai route theo các hằng này. */
+export const WORK_INTAKE_PATH = "/work-intake";
+export const WORK_INTAKE_MANAGE_PATH = "/work-intake/manage";
+/** "Phiếu của tôi" (D38): kênh xem trạng thái duy nhất của người gửi (OQ-31) — mục nav + link ở chi tiết phiếu. */
+export const WORK_INTAKE_MINE_PATH = "/work-intake/mine";
 
 /** Đường của app Văn phòng số (Living Enterprise) — khớp Vite base + location nginx (spec living-enterprise R-33). */
 export const LIVING_ENTERPRISE_PATH = "/living-enterprise/";
+
+/** Cổng quyền của một mục nav / route: một permission, hoặc "một trong" các permission (AD-28). */
+export type CapabilityGate = string | readonly string[];
+
+/**
+ * MỘT hàm kiểm cổng cho cả bộ lọc nav lẫn `ROUTE_GATES` (spec work-intake AD-28): không khai ⇒ qua;
+ * chuỗi ⇒ `can(chuỗi)` (hành vi cũ, không đổi); mảng ⇒ có một trong các quyền.
+ */
+export function capabilityAllowed(gate: CapabilityGate | undefined, can: (permission: string) => boolean): boolean {
+  if (gate === undefined) return true;
+  return typeof gate === "string" ? can(gate) : gate.some(can);
+}
 
 /** Một mục điều hướng chính của Portal v2. */
 export interface NavItem {
@@ -16,11 +34,12 @@ export interface NavItem {
   readonly label: string;
   icon: LucideIcon;
   /**
-   * Permission key bắt buộc để THẤY mục này (so với `capabilities` từ /auth/me).
-   * Không khai ⇒ mọi người đã đăng nhập đều thấy. Đây chỉ là lớp hiển thị —
+   * Permission bắt buộc để THẤY mục này (so với `capabilities` từ /auth/me): một chuỗi, hoặc một mảng
+   * = có MỘT TRONG các quyền (spec work-intake AD-28). Kiểm bằng `capabilityAllowed` — cùng hàm cho nav
+   * và cổng route của AppShell. Không khai ⇒ mọi người đã đăng nhập đều thấy. Đây chỉ là lớp hiển thị —
    * quyết định truy cập vẫn ở backend (`require_permission`).
    */
-  capability?: string;
+  capability?: CapabilityGate;
   /**
    * `true` = `to` là một app RIÊNG cùng origin do nginx phục vụ (không phải route của router
    * portal) ⇒ AppShell render thẻ `<a href>` mở cả trang thay cho `<Link>` (rules P4: nav nội
@@ -35,6 +54,10 @@ const NAV_MESSAGES = defineMessages({
   kbChat: { id: "nav.kb-chat", defaultMessage: "Hỏi đáp quy định", description: "Mục điều hướng chính /kb-chat" },
   kbAdmin: { id: "nav.kb-admin", defaultMessage: "Quản trị kho văn bản", description: "Mục điều hướng chính /kb-admin" },
   workflows: { id: "nav.workflows", defaultMessage: "Chạy quy trình", description: "Mục điều hướng chính /workflows" },
+  // spec work-intake T-22: id tiền tố work.intake.* (EN ở en/work.json, R-17/R-18).
+  workIntake: { id: "work.intake.nav.register", defaultMessage: "Đăng ký Oshin số", description: "Mục điều hướng chính /work-intake (người dùng kể việc muốn giao cho Oshin số)" },
+  workIntakeMine: { id: "work.intake.nav.mine", defaultMessage: "Phiếu của tôi", description: "Mục điều hướng chính /work-intake/mine (D38: người gửi xem phiếu đã kể và trạng thái)" },
+  workIntakeManage: { id: "work.intake.nav.manage", defaultMessage: "Quản lý đăng ký Oshin số", description: "Mục điều hướng chính /work-intake/manage (team xem và xử lý phiếu đăng ký)" },
   teach: { id: "nav.teach", defaultMessage: "Dạy việc", description: "Mục điều hướng chính /workflows/new" },
   sessions: { id: "nav.sessions", defaultMessage: "Phiên đăng nhập", description: "Mục điều hướng chính /sessions" },
   myConnections: { id: "nav.my-connections", defaultMessage: "Kết nối của tôi", description: "Mục điều hướng chính /my-connections" },
@@ -76,6 +99,13 @@ export const NAV_ITEMS: NavItem[] = [
   // một miền tri thức; người không có `kb.admin` không thấy mục này nên thứ tự của họ không đổi.
   navItem({ to: "/kb-admin", message: NAV_MESSAGES.kbAdmin, icon: Library, capability: "kb.admin" }),
   navItem({ to: "/workflows", message: NAV_MESSAGES.workflows, icon: PlayCircle }),
+  // spec work-intake R-17/R-18 (+ D38): ba mục ngay trước "Dạy việc" (kể việc trước khi dạy). "Phiếu của tôi"
+  // đứng ngay sau Đăng ký, cùng cổng submit; tiền tố dài nhất ⇒ ở /work-intake/mine chỉ mục này sáng. Mục Quản lý
+  // dùng cổng "một trong" (AD-28): team (manage) hoặc người chỉ xem (view_all); `/work-intake/manage/:id` kế thừa
+  // cổng này, còn `/work-intake/*` khác (new, :id) theo cổng submit của mục đầu.
+  navItem({ to: WORK_INTAKE_PATH, message: NAV_MESSAGES.workIntake, icon: ClipboardPen, capability: "work_intake.submit" }),
+  navItem({ to: WORK_INTAKE_MINE_PATH, message: NAV_MESSAGES.workIntakeMine, icon: ClipboardList, capability: "work_intake.submit" }),
+  navItem({ to: WORK_INTAKE_MANAGE_PATH, message: NAV_MESSAGES.workIntakeManage, icon: ClipboardCheck, capability: ["work_intake.manage", "work_intake.view_all"] }),
   navItem({ to: "/workflows/new", message: NAV_MESSAGES.teach, icon: PlusCircle }),
   navItem({ to: "/sessions", message: NAV_MESSAGES.sessions, icon: KeyRound }),
   // mcp-enabler T-7 / R-11: mã truy cập cá nhân của chủ sở hữu nhân viên số — cạnh
@@ -95,7 +125,9 @@ export const NAV_ITEMS: NavItem[] = [
   // nếu một ngày quyền đó bị siết, chứ không phải để ẩn với ai hôm nay.
   navItem({ to: "/devices", message: NAV_MESSAGES.devices, icon: Laptop, capability: "devices.link" }),
   navItem({ to: "/templates", message: NAV_MESSAGES.templates, icon: LayoutTemplate }),
-  navItem({ to: "/insights", message: NAV_MESSAGES.insights, icon: TrendingUp, capability: "metrics.read" }),
+  // spec insights-ticket-dashboard §Design 1: tab Tổng quan cần `insights.view_domain` (lead phòng, admin nền tảng),
+  // ba tab còn lại giữ `metrics.read` ⇒ cổng "một trong" (AD-28). Ai chỉ có `metrics.read` vào thẳng tab Giá trị.
+  navItem({ to: "/insights", message: NAV_MESSAGES.insights, icon: TrendingUp, capability: ["insights.view_domain", "metrics.read"] }),
   // Văn phòng số (spec living-enterprise R-33): app 3D riêng `apps/living-enterprise`, cùng image + cùng
   // origin (nginx `/living-enterprise/`), tự kiểm phiên BFF lúc mở. Không `capability`: ai đăng nhập
   // được đều xem được (chủ dự án 2026-11-08); đứng cạnh "Giá trị & điểm nghẽn" vì cùng là màn quan sát.

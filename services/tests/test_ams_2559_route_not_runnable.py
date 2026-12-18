@@ -31,8 +31,8 @@ LIBRARY = PACKS / "library-table.json"
 GOLDEN = ROOT / "services/tests/fixtures/workflow_golden/wf_ams_w1_01.jsonl"
 WF = "wf_ams_w1_01"
 
-NOT_PUBLISHED = ("Quy trình xử lý cho mã {uc} hiện chưa được áp dụng cho dự án "
-                 "{pk} — AMS chọn quy trình và chạy tay.")
+NOT_PUBLISHED = ("Quy trình xử lý cho mã {uc} chưa được phát hành — AMS chọn quy trình và chạy "
+                 "tay.")  # #2939: the cause is the release state, not the project
 NOT_FOUND = ("Quy trình xử lý cho mã {uc} chưa được cài đặt cho dự án {pk} — AMS chọn quy trình "
              "và chạy tay.")
 NO_ROUTE = ("Chưa nhận diện được quy trình xử lý cho ticket này ({why}) — AMS chọn quy trình "

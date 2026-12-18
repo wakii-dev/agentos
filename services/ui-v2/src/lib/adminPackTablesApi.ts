@@ -1,13 +1,15 @@
 /**
  * Typed client cho màn "Bảng tra cứu" (`/admin/reference-tables`, factory S1e TD-1976).
  * Biên: `services/api/routes_admin_pack_tables.py` + `services/runtime/workforce_seed/
- * pack_tables_admin.py`. Quyền `admin_flags.manage`, theo từng chuỗi (`tenant_id` = chuỗi ĐÍCH).
+ * pack_tables_admin.py`. Quản trị có thể chọn chuỗi đích; người có vai trò sửa bảng dùng chuỗi của mình.
  *
  * Sửa bảng KHÔNG ghi đè: mỗi lần lưu là MỘT phiên bản mới (tăng patch), server kiểm kiểu cột
  * + không có tên/liên hệ cá nhân, ghi kiểm toán, và đánh dấu các quy trình đang dùng bản cũ cần
  * phát hành lại. `base_version` = phiên bản đang sửa (lưu trên bản cũ ⇒ 409).
  */
 import { call, qs } from "@/lib/http";
+
+export const PACK_TABLE_EDIT_CAPABILITY = "pack_tables.edit";
 
 export type PackTableColumnType = "string" | "number" | "integer" | "boolean" | "array" | "account_list";
 export type PackTableCell = string | number | boolean | string[] | null;
@@ -57,7 +59,7 @@ export interface RepublishResult {
 }
 
 export const packTablesApi = {
-  list(tenantId: string): Promise<{ tenant_id: string; tables: PackTableSummary[] }> {
+  list(tenantId?: string): Promise<{ tenant_id: string; tables: PackTableSummary[] }> {
     return call(`/admin/pack-tables${qs({ tenant_id: tenantId })}`);
   },
   get(tenantId: string, name: string): Promise<PackTableView> {

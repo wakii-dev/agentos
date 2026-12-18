@@ -111,12 +111,12 @@ def test_the_finished_workflow_is_the_fragment_scoped_to_long_chau_and_nothing_e
     pack, overlay = _load(W2), _load(PACKS / "authoring/ams-w2-order-payment-investigation.json")
     assert _load(FRAGMENT)["workflow"] == _wf(pack) and WF in overlay["include_workflows"]
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"] and f"workflow:{WF}" in pack["intent_labels"]
-    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.52" and _wf(pack)["version"] == "1.1.0"
+    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.72" and _wf(pack)["version"] == "1.2.0"  # 0.7.70: #3089 R-24 (mã ngắn 5+7); #3069: SR-02.1 VAC
     assert _wf(pack)["source_ref"] == "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.2" and _wf(pack)["golden"].endswith("wf_ams_sr_02_2_vac.jsonl")
     # the workflows whose content this change did not touch keep their version (no rerun of concluded tickets)
     assert {w["id"]: w["version"] for w in pack["workflows"] if w["id"] in ("wf_ams_sr_02_1", "wf_ams_sr_02_1_vac", "wf_ams_sr_22_2", "wf_ams_sr_23_3", "wf_ams_inc_11_1", "wf_ams_inc_15_1")} == {
-        "wf_ams_sr_02_1": "2.1.5", "wf_ams_sr_02_1_vac": "1.0.2", "wf_ams_sr_22_2": "1.4.0", "wf_ams_sr_23_3": "1.3.0", "wf_ams_inc_11_1": "2.7.0", "wf_ams_inc_15_1": "1.11.7"}
-    assert _table(pack, "ams_w2_conclusions")["version"] == "1.57.0"
+        "wf_ams_sr_02_1": "2.1.5", "wf_ams_sr_02_1_vac": "1.4.0", "wf_ams_sr_22_2": "1.4.0", "wf_ams_sr_23_3": "1.4.0", "wf_ams_inc_11_1": "2.14.0", "wf_ams_inc_15_1": "1.11.8"}
+    assert _table(pack, "ams_w2_conclusions")["version"] == "1.67.0"
     assert _wf(pack, "wf_ams_sr_22_2")["id"] and pack["deployment"]["workflow_tenants"]["wf_ams_sr_22_2"] == ["long_chau"]
 
 
@@ -151,12 +151,12 @@ def test_the_order_is_read_once_then_each_code_as_the_monitor_in_a_loop_capped_a
 
 def test_the_hand_off_has_the_shape_of_the_sibling_and_only_two_targets():
     steps = _steps()
-    a, b = steps["s03e_handoff"], steps["s03f_reply_handoff"]
+    a = steps["s03e_handoff"]
+    assert "s03f_reply_handoff" not in steps   # #3351: no W1-04 lane, a request to the requester goes through W1-02 as well
     assert a["params"]["allowed_targets"] == ["wf_ams_w1_02"] and a["params"]["single_card"] is True and a["params"]["item_key"] == "${issue_key}:conclusion"
-    assert sorted(a["params"]["handoff_inputs"]) == sorted(["assignee_team", "epic", "evidence_files", "evidence_filename", "evidence_ref", "issue_key", "issue_type", "labels",
-                                                           "monitor", "pl", "project_key", "reply_cause", "reply_result", "ticket_note"])
-    assert b["params"]["allowed_targets"] == ["wf_ams_w1_04"] and b["params"]["item_key"] == "${issue_key}:reply" and b["params"]["handoff_inputs"].keys() == {
-        "cause", "greeting", "issue_key", "keep_status", "requester_action", "result"}
+    assert sorted(a["params"]["handoff_inputs"]) == sorted(["assignee", "assignee_team", "confirmed", "epic", "evidence_files", "evidence_filename", "evidence_ref", "issue_key",
+                                                           "issue_type", "issue_type_to", "labels", "monitor", "pl", "project_key", "reply_cause", "reply_greeting",
+                                                           "reply_result", "team_comment"])
     assert steps["s03d_ticket_text"]["inputs"]["rows"][0]["evidence_pattern"] == "(?i)^[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16}[.]png$"
 
 
@@ -238,16 +238,25 @@ def test_every_verdict_of_the_design_has_a_golden_case_and_the_lane_of_each_is_t
     seen = {}
     for cid, c in _cases().items():
         d = c["expect"]["decisions"]
+        if cid.endswith("ends_the_mismatch"):  # a requester comment naming the code settles the mismatch: one order, a normal conclusion
+            assert d["outputs.s03b_ticket_lane.rows_derived.0.lane"] == "w1_02" and d["outputs.s03e_handoff.target_workflow"] == "wf_ams_w1_02", cid
+            continue
+        if cid.startswith("vac_3351_"):  # a mismatch / missing KM is an ask: it has no s03a verdict, it is a W1-02 hand-off typed Support Request
+            assert d["outputs.s03b_ticket_lane.rows_derived.0.lane"] == "ask" and d["outputs.s03e_handoff.target_workflow"] == "wf_ams_w1_02", cid
+            assert d["outputs.s03e_handoff.inputs.issue_type_to"] == "Support Request" and d["outputs.s03e_handoff.inputs.confirmed"] is False, cid
+            continue
         if cid.startswith("vac_multi_"):  # several orders: the lane of each is asserted in test_ams_2558 (the keys differ: s03c_evidence_orders)
             continue
         seen.setdefault(d[DET], []).append(cid)
-        a, b = d["outputs.s03e_handoff.target_workflow"], d["outputs.s03f_reply_handoff.target_workflow"]
-        if d[DET] in REPLY_ONLY:
-            assert (a, b) == ({"$present": False}, "wf_ams_w1_04"), cid
-        elif d[DET] in SUGGESTIONS:
-            assert (a, b) == ("wf_ams_w1_02", {"$present": False}) and d["outputs.s03c_evidence.report.ref"] == {"$present": True}, cid
+        a = d["outputs.s03e_handoff.target_workflow"]
+        if d[DET] in REPLY_ONLY or d[DET] in SUGGESTIONS:
+            # #3351: every conclusion and every request to the requester is a W1-02 hand-off, typed Support Request
+            assert a == "wf_ams_w1_02" and d["outputs.s03e_handoff.inputs.issue_type_to"] == "Support Request", cid
+            if d[DET] in SUGGESTIONS and d.get("outputs.s03b_ticket_lane.rows_derived.0.lane") != "ask":   # an ask (no KM code) carries no image
+                assert d["outputs.s03c_evidence.report.ref"] == {"$present": True}, cid
         else:
-            assert (a, b) == ({"$present": False}, {"$present": False}) and d["writes"] == 0, cid
+            ask = d.get("outputs.s03b_ticket_lane.rows_derived.0.lane") == "ask"   # no KM code asked: an ask to the requester, still W1-02
+            assert (a == "wf_ams_w1_02" and ask) if ask else (a == {"$present": False} and d["writes"] == 0), cid
     assert set(seen) >= SUGGESTIONS | REPLY_ONLY | {"applied_promotion_not_found", "promotion_not_read", "code_missing_for_name", "missing_info", "lookup_denied", "lookup_error", "no_monitor", "stale_order"}
 
 
@@ -361,7 +370,7 @@ def _w1_steps():
 def test_one_vads_lane_each_order_lane_guarded_by_its_own_workflows_and_project():
     s = _w1_steps()
     exam, order, action = s["s07c_exam_action"], s["s07c_order_action"], s["s07c_action"]
-    assert exam["params"]["allowed_targets"] == ["wf_ams_inc_11_1", "wf_ams_sr_02_1_vac", WF]
+    assert exam["params"]["allowed_targets"] == ["wf_ams_inc_11_1", "wf_ams_sr_02_1_vac", WF, "wf_ams_sr_02_3_vac"]  # + SR-02.3 VAC (#2088)
     assert order["params"]["allowed_targets"] == ["wf_ams_sr_23_1", "wf_ams_sr_23_3"]  # the FADS lane is untouched
     assert f"workflow_id != '{WF}'" in action["guard"] and f"== '{WF}'" in action["degrade_when_skipped"]["unless"]
     assert f"workflow_id == '{WF}'" in exam["guard"] and f"'{WF}'" in exam["degrade_when_skipped"]["unless"] and "!= 'VADS'" in exam["degrade_when_skipped"]["unless"]
@@ -371,11 +380,13 @@ def test_one_vads_lane_each_order_lane_guarded_by_its_own_workflows_and_project(
 def test_the_w1_tables_carry_the_new_use_case_and_every_changed_table_and_the_w1_workflow_moved_one_version():
     w1 = _load(W1)
     assert {t["name"]: t["version"] for t in w1["tables"] if t["name"] in ("ams_use_case_routes", "ams_use_case_keywords", "ams_use_case_fields", "ams_required_fields")} == {
-        "ams_use_case_routes": "1.24.0", "ams_use_case_keywords": "1.41.0", "ams_use_case_fields": "1.48.0", "ams_required_fields": "1.28.0"}  # INC-12.4 (Nháp 12): routes 1.19.0, fields 1.36.0
-    assert _wf(w1, "wf_ams_w1_01")["version"] == "1.114.0" and _load(PACKS / "authoring/ams-w1-ticket-coordination.json")["workflows"]["wf_ams_w1_01"]["version"] == "1.114.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+        "ams_use_case_routes": "1.25.1", "ams_use_case_keywords": "1.51.1", "ams_use_case_fields": "1.62.0", "ams_required_fields": "1.62.0"}  # #3069: SR-02.1 VAC order cap
+    w1_overlay = _load(PACKS / "authoring/ams-w1-ticket-coordination.json")
+    assert _wf(w1, "wf_ams_w1_01")["version"] == w1_overlay["workflows"]["wf_ams_w1_01"]["version"] == "1.126.0"
     assert [r for r in _table(w1, "ams_use_case_routes")["rows"] if r["use_case"] == VAC] == [{"use_case": VAC, "workflow_id": WF, "needs_confirmation": 0, "concludes": True}]
     assert [r for r in _table(w1, "ams_use_case_fields")["rows"] if r["use_case"] == VAC] == [
-        {"project": "VADS", "use_case": VAC, "pl": "", "epic": "", "assignee": "", "monitor_only": True, "monitor_ams_required": False}]
+        {"project": "VADS", "use_case": VAC, "pl": "", "epic": "", "assignee": "", "monitor_only": True, "monitor_ams_required": False,
+         "ack_comment": "", "required_in_use_case": False, "labels": [], "final_assign_manual": False}]  # #2841 ack_comment, #2798 required_in_use_case
 
 
 def test_the_hand_over_inputs_are_declared_by_every_target_of_the_vads_lane():

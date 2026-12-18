@@ -161,10 +161,12 @@ def test_the_card_suggests_the_ticket_type_and_picks_area_region_from_dsms():
     assert entries["shop_type"]["suggested"] == "${s01f_shop_value.rows_derived.{i}.sug_shop_type}"
     assert entries["shop_type"]["required"] is True
     # #2534: each argument is ONE ${ref} (bound_arguments); the values are pinned in test_ams_2534
-    for name, col in (("area", "opt_tpl_area"), ("region", "opt_tpl_region")):
+    # #3036: the area list is the areas OF the region on the card (test_ams_3036)
+    for name, col, tool in (("area", "opt_tpl_area", "findDsmsMasterDataByRegion"),
+                            ("region", "opt_tpl_region", "getDsmsMasterData")):
         src = entries[name]["x-agentos-options-from"]
         assert (src["server"], src["tool"], src["arguments"]["TemplateCode"], src["value"], src["label"]) == (
-            "dsms-master-data", "getDsmsMasterData", "${s01c_lookup.rows_derived.0." + col + "}",
+            "dsms-master-data", tool, "${s01c_lookup.rows_derived.0." + col + "}",
             "code", "name"), name
     assert "reference_shop_code" not in entries  # #2651: no reference shop on the card
 
@@ -175,4 +177,4 @@ def test_the_reference_lists_are_read_before_the_card_as_the_monitor():
     step = next(s for s in wf["definition"]["steps"] if s["id"] == "s01d_get_dsms_master_data")
     assert step["for_each"]["actor_from"] == "${item.monitorEmail}"
     assert step["params"] == {"tenant_name": "flc", "template_code": "${item.template}"}
-    assert wf["version"] == "1.10.1"  # 1.10.0: #2924 issue_type_to; 1.5.4: #2566, 1.5.5: #2580, 1.5.6: #2585, 1.5.7: #2597, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng
+    assert wf["version"] == "1.11.2"  # 1.10.0: #2924 issue_type_to; 1.5.4: #2566, 1.5.5: #2580, 1.5.6: #2585, 1.5.7: #2597, 1.7.0: #2610, 1.7.1: #2644, 1.7.2: #2648, 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng

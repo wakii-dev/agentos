@@ -151,7 +151,7 @@ def enroll(
         store._exec(
             connection,
             "UPDATE edge_devices SET display_name = ?, os_info = ?, "
-            "capabilities = ?, status = 'active', updated_at = NOW() "
+            "capabilities = ?, status = 'active', features = '[]'::jsonb, updated_at = NOW() "
             "WHERE device_id = ?",
             (name, store._json(info), store._json(list(caps)),
              existing["device_id"]),
@@ -264,6 +264,17 @@ def touch_presence(store: Any, connection: Any, *, device_id: str) -> bool:
     return bool(getattr(cursor, "rowcount", 0))
 
 
+def active_by_key(store: Any, connection: Any, *, pubkey_ed25519: str) -> dict | None:
+    """The link a machine key holds, in whatever tenant; ``None`` when it holds none.
+    Locked: the caller is about to end it."""
+    return _row(store._fetchone(
+        connection,
+        "SELECT device_id, tenant_id FROM edge_devices "
+        "WHERE pubkey_fp = ? AND status <> 'revoked' FOR UPDATE",
+        (pubkey_fingerprint(_decode_ed25519_pubkey(pubkey_ed25519)),),
+    )) or None
+
+
 def revoke(
     store: Any, connection: Any, *, tenant_id: str, device_id: str,
     actor_sub: str, reason: str = "", allow_other_owner: bool = False,
@@ -319,6 +330,7 @@ __all__ = [
     "PRESENCE_TTL_SECONDS",
     "STATUS_VALUES",
     "DeviceRegistryError",
+    "active_by_key",
     "active_devices_for",
     "device_auth_material",
     "enroll",

@@ -1,5 +1,37 @@
 {
   "_comment": [
+    "#3353 (2026-12-17, delta review) W1-01 1.168.0 (trên 1.167.0): access_final khi chuỗi model trích KHÔNG có URL = chuỗi đó + ' ' + các link của ticket (cắt 512) — không bỏ gợi ý hệ thống/vai trò; có URL thì giữ nguyên; rỗng thì link, rồi tiêu đề.",
+    "#3353 (2026-12-17, review CHANGES) W1-01 1.167.0 (trên 1.166.0): (P1) lượt quét giữ phiên bản mới của ticket khi run cũ còn mở (R-8) bằng cùng ticket_hold như chuỗi người — đọc lại qua đường due, không dựa vào watermark; (P2) _OPEN_CONTINUATION_SQL cùng horizon với ticket_hold.open_chain_keys; s05q chỉ bỏ đăng khi có bình luận mới của NGƯỜI (loại bình luận AgentOS bằng đúng nguồn của s05l: sổ ticket_agent_comments + ams_ticket_required_check, bước s05pk/s05pl) hoặc bình luận giống hệt câu hỏi; đọc lại s05p lỗi = lỗi bước (tham chiếu key bắt buộc), không đăng mù; hoãn s05h và bỏ đăng s05q hiện lý do ở run (degrade_when_skipped của s07c_action / s07c_exam_action / s07c_order_action, ca «đã hỏi lại» không còn nói sai); (P3) s07l lấy tới 8 link theo ngân sách 500 ký tự (không cắt cứng 3), bỏ trùng; link thật thắng chuỗi model trích khi chuỗi đó không có URL (access_final). Lọc theo host cho phép (intent.derive_hosts) vẫn do engine derive làm — allowlist là cấu hình tenant lúc chạy, biểu thức pack không đọc được.",
+    "#3353 (2026-12-17, TADS-69133) lỗi (1): W1-01 1.166.0 (trên 1.165.0). Link Jira /browse/DF-6 nằm trong MÔ TẢ ticket; bàn giao W1-01 → SR-10.1 chỉ mang access_request = model trích || tiêu đề, model trả null ⇒ chỉ còn tiêu đề ⇒ jira_project rỗng ⇒ phiếu chọn hệ thống trống (ticket TADS-69033 hôm 16/12 hỏng y vậy; ca lấy được space là ticket link Confluence do model trích ra — không phải regression). Bước mới s07l_ticket_links (column_derive 1.0.1, tất định, KHÔNG đổi skill s07a / library): tối đa 3 link http(s) đầu của tiêu đề + mô tả (bỏ ngoặc/dấu câu cuối); s07c handoff access_request = model trích || link của ticket || tiêu đề — MỘT nguồn link cho bàn giao, engine derive (run_input_derive) giữ nguyên và tự suy project/space/page_id từ link (host theo cấu hình tenant intent.derive_hosts, reqs.frt.vn + confluence.frt.vn đã có trên CI). Quyết định tự chủ: ticket ghi «Confluence» nhưng link duy nhất là Jira ⇒ hệ thống theo link (Jira, project từ /browse/KEY-n). Không `if` theo use case; use case khác nhận link đầy đủ như nhau khi model không trích được. Overlay chỉ nâng version. Test: services/tests/test_ams_3353_links_handoff.py.",
+    "#3353 (2026-12-17, TADS-69133): (3) lượt quét mở run thứ hai khi run tiếp tục <KEY>:continue còn chờ phiếu ⇒ 2 comment giống hệt — sửa ở services/runtime/triggers/spawn.py (commit trước). (2) W1-01 1.165.0 (trên ci 1.164.0): s05h_reask_hold thêm điều kiện hold = có BÌNH LUẬN mới của người (không phải AgentOS: trừ chỉ số bình luận bot của s05l) trong s05r_reread_comments mà s01a_jira_get_issue chưa có — một điều kiện chung cho mọi verdict chặn dựng trên s01a (cổng xác nhận, ...), không `if` theo use case; quy tắc xác nhận KHÔNG đổi (chủ 2026-11-16: bất kỳ comment confirm/đồng ý của người không phải requester và không phải bot đều tính). Bước mới s05p_reread_before_post (đọc lại ticket sau khi AMS duyệt phiếu s04) + s05q_post_check: có bình luận mới hơn s05r (gồm comment giống hệt do lượt song song vừa đăng) ⇒ skip = 1, reason nêu lý do; s05_jira_add_comment thêm `and not s05q_post_check.rows_derived.0.skip`. Không đổi chữ comment, skill hay bảng. Overlay chỉ nâng version. Test: services/tests/test_ams_3353_*.py.",
+    "#3341 (2026-12-17, AMS FADS-54217, spec ams-inc-09-1-aegis, chủ chọn cách A): ams_use_case_fields 1.61.0 (trên ci 1.60.1) — dòng FADS · INC-09.1 khai assignee = monitor (khuôn FADS · INC-12.1 / 12.3 / 18.1) nên ticket có Monitor AMS mà chưa có Assignee được gắn Assignee = Monitor lúc quét, không còn phiếu «Xác nhận Monitor AMS» chờ AMS duyệt tay. W1-01 1.165.0 (trên ci 1.164.0), W1-02 2.5.0 (trên ci 2.4.0) — chỉ nâng version (định nghĩa không đổi) để bản publish nhận bảng 1.61.0. Overlay chỉ nâng version.",
+    "#3344 (2026-12-17, spec ams-sr-20-1-software-key R-9, AD-11): pack 0.1.2 — wf_ams_w1_02 2.4.0: câu chuyển W1-04 (reply_text) được thay chỗ giữ {assignee} bằng tag người vừa gắn như team_comment (s04e_comment_text.reply_body ⇒ s08 / s08k reply_body), mọi use case; không có chỗ giữ ⇒ y như cũ. Sửa ở finished pack (draft W1 lệch sẵn, như #3252); overlay chỉ nâng version.",
+    "#3342 (2026-12-17): W1-01 1.164.0 — sửa ở finished pack (như #3252; --finish đang hỏng cho W1): bước s03f_required_find / s03f_required_find_model (ams_required_value_find@1.0.0) / s03f_required_find_verdict, ams_required_fields 1.61.0 (cột model_find, câu hỏi lại export_rule «thiếu rule lấy data»). Overlay chỉ nâng version.",
+    "#3252 (2026-12-17, TADS-69013): W1-01 đăng «AMS đã nhận phản hồi nhưng thông tin chưa hợp lệ» và đòi lại mã đơn requester VỪA trả lời đúng — requester trả lời trong lúc lượt quét chạy, s05a ghép lần đọc lại s05r với danh sách thiếu chấm trên s01a đầu lượt. Sửa ở finished pack (tầng chung của luồng hỏi lại, mọi use case): W1-01 1.163.0 (trên ci 1.162.0). s05l_comment_history chấm THẬT (cùng skill ams_ticket_required_check 1.7.0, cùng use_case / required / summary / description / attachments / provided như s03r_required; comments = s05r, sổ = s05k) — _excluded_indexes không đổi vì chỉ phụ thuộc comments + sổ; bước mới s05h_reask_hold (column_derive 1.0.1): hold = 1 khi kết quả chấm lại (present, image_link_only) khác s03r_required hoặc s05r có tệp đính kèm mới chưa OCR (không tính ảnh AgentOS *-run_<16 hex>.png); s04_approval + s05_jira_add_comment thêm `and not s05h_reask_hold.rows_derived.0.hold` ⇒ lượt này không tạo phiếu, không đăng, lượt quét sau chấm trên dữ liệu mới và hỏi đúng mục còn thiếu. Không có gì mới ⇒ hold = 0, y như ci. R2 = HOÃN sang lượt sau: chấm lại thấy có mục vừa được bổ sung (dù còn mục khác thiếu) ⇒ lượt này không hỏi; lượt quét sau chấm trên s01a mới và chỉ hỏi các mục còn thiếu, câu «chưa hợp lệ» khi đó đã dựa trên danh sách chấm trên bình luận mới. R3 (chủ 2026-12-17): BẤT KỲ tệp mới nào của người (không chỉ khi mục thiếu phụ thuộc ảnh) ⇒ hoãn lượt này, để lượt sau OCR rồi chấm. Giới hạn đã biết: (a) chấm lại ở mức present của skill, CHƯA chạy lại phần lọc giá trị của s03r_required_values (cap max_values, mã đơn header SR-22.1); (b) sổ ticket_agent_comments trống ⇒ s05l bị guard bỏ qua, hold chỉ dựa vào tệp mới; (c) phiếu chat s06 vẫn hiện danh sách thiếu đầu lượt. Không đổi chữ comment, không đổi skill / bảng. Overlay chỉ nâng version. Test: services/tests/test_ams_3252_reask_fresh_read.py.",
+    "#3233 (2026-12-15, sửa CI sau #3232, spec pack-sync-skip-older): CHỈ nâng version, không đổi hàng, bước hay định nghĩa — pack 0.1.0 → 0.1.1, ams_line_evidence 1.2.0 → 1.2.1, ams_required_fields 1.56.0 → 1.56.1, ams_use_case_fields 1.60.0 → 1.60.1, ams_use_case_keywords 1.51.0 → 1.51.1, ams_use_case_routes 1.25.0 → 1.25.1, wf_ams_w1_01 1.155.0 → 1.155.1, wf_ams_w1_02 2.1.1 → 2.1.2. Bảng nâng để boot sync cài lại đúng hàng seed (CI đang giữ hàng cũ do #3191); workflow nâng để publish bản mới bind lại bảng đó. [bump-3233: pack=0.1.1; ams_line_evidence=1.2.1; ams_required_fields=1.56.1; ams_use_case_fields=1.60.1; ams_use_case_keywords=1.51.1; ams_use_case_routes=1.25.1; wf_ams_w1_01=1.155.1; wf_ams_w1_02=2.1.2]",
+    "#3230 (2026-12-15, owner 2026-12-15; VADS-35641 run_d3c168675cff4b99, VADS-35737 run_e5a99a524c3e4d94): W1-01 im lặng khi requester trả lời mà trường vẫn sai. W1-01 1.155.0 (trên ci 1.154.0), ams_requester_ask_text 1.3.0, library-ams-intake 1.20.0 — có bình luận của người khác sau lần hỏi mà trường vẫn thiếu/sai ⇒ hỏi lại đúng 1 lần cho mỗi bình luận, không giới hạn, mở đầu bằng «AMS đã nhận phản hồi nhưng thông tin chưa hợp lệ.»; không có gì mới ⇒ không hỏi thêm. Chủ 2026-12-15: KHÔNG đổi hành vi use case nào khác — s03b giữ cột reask_after_reply, s05a giữ reask_after_reply + agent_comment_times như trên ci; skill 1.3.0 = 1.2.0 + một luật thêm. s05a ghim 1.3.0 (+input excluded_indexes, dear_who: câu chung đứng ngay sau lời chào «Dear …»), bước mới s05k_required_agent_comments (đọc lại sổ SAU s05r, cùng skill ticket_agent_comments với s03r) + s05l_comment_history (cùng skill / nguồn sổ với s03l, đọc rows của s05k) đưa chỉ số bình luận bot. Sửa ở finished pack; overlay chỉ nâng version.",
+    "#3217 (2026-12-15, AMS VADS-35640/35641): W1-01 1.154.0 (trên ci 1.153.0), ams_required_fields 1.56.0 (trên ci 1.55.0), ams_line_evidence 1.2.0 (trên ci 1.1.0) — mã đơn tiêm chủng của SR-02.1-VAC / SR-02.2-VAC / SR-02.3-VAC / SR-03.1 = ĐÚNG 23 chữ số; bỏ luật «bắt đầu bằng 58» (đoán ở #2086, chưa từng được xác nhận; mã thật bắt đầu bằng 57 bị hỏi lại mãi). Mã có tồn tại hay không do bước tra getVaccineOrderCheck quyết (đường «không thấy đơn» có sẵn). Mã shop 58ddd không đổi. Sửa ở finished pack; overlay chỉ nâng version.",
+    "#3158 (2026-12-14, TADS-68893): W1-02 2.1.0 (trên ci 2.0.0) — input bàn giao awaiting_requester: lượt đang hỏi lại requester ⇒ s02e_transform.due_write rỗng, không ghi Hạn xử lý. Sửa ở finished pack; overlay chỉ nâng version.",
+    "#3172 (2026-12-14, spec ams-sr-data-export R-38 / R-41, AD-58 / AD-61): W1-02 2.0.0 (dev chạy 1.77.0 Portal) — lượt kết luận final_assign_manual (SR-06.1 / 07.1 / 08.1, mail đồng ý W7): s06kmb_jira_add_comment thêm `and not final_assign_manual` (W1-02 không comment); s08km_reply_handoff truyền reply_body = s05cr_final_assignee.comment (đã tag [~assignee]) + keep_status, bỏ result / cause / requester_action / greeting, business_keys [reply_body], guard = conclusion_lane + final_assign_manual + assignee_ok + câu khác rỗng ⇒ W1-04 ghi đúng 1 comment nguyên văn, giữ trạng thái. PL / Epic / nhãn / Assignee / Due date / Start date / «1. Confirm» và mọi nhánh khác không đổi. Sửa ở finished pack; overlay chỉ nâng version.",
+    "#3141 (2026-12-14, B chốt 10–11/12, nối #3012 / spec ams-sr-16-1): W1-01 1.145.0 (trên ci 1.144.0), ams_use_case_keywords 1.47.0 (trên ci 1.46.0) — ba dòng SR-16.1 (VADS) thêm project = VADS và none_of «lưu động» (ticket shop lưu động không route, về AMS xử lý tay tới khi có SR-16.2); THÊM một dòng VADS · SR-16.1 trọng số 3 «update / cập nhật account tiêm chủng quốc gia» để không hoà điểm với SR-11.1 / SR-19.1 (cùng khớp «cổng TCQG»). Không đổi bước nào của W1-01; overlay chỉ nâng version.",
+    "#3133 (2026-12-14, spec ams-sr-data-export R-29/R-30): W1-01 1.142.0, W1-02 1.74.0, ams_required_fields 1.49.0. Sửa ở finished pack; overlay chỉ nâng version. R-29: hand-off W7 truyền epic \"\" nên `${epic || uc_epic}` lấy '' (|| chỉ bỏ None) ⇒ Epic trống; s00_run_inputs nhận input epic, derivation epic_in = epic khác rỗng hoặc uc_epic; s02e_transform đọc epic_in. R-30: pattern export_period SR-06.1/07.1/08.1 nhận thêm «01/12», «1/12», «12/2026», «T12», «tháng 12» (rút gọn còn 150 ký tự, giữ mọi dạng cũ). Test: services/tests/test_ams_3133_w1_02_epic.py.",
+    "#3076 B (2026-12-11, spec ams-sr-09-1 RW-13): ams_required_fields 1.43.0, W1-01 1.132.0 (chỉ đọc lại bảng) — SR-09.1 / system dòng chữ chỉ nhận đường dẫn http(s)://; ảnh hệ thống phải là file đính kèm thật (dòng image_attachment, gồm ảnh dán trong comment). Bỏ tên file ảnh và các cụm «ảnh chụp / ảnh màn hình / đính kèm / clip / video / screenshot» (TADS-68709: mô tả ghi «ảnh chụp màn hình đính kèm», 0 file, vẫn qua 2.1). Dòng của UC khác không đổi.",
+    "#3101 (2026-12-11, TADS-68634/68729): W1-02 1.72.0 — REVERT phần bắn câu hỏi của #3068; s06qa_ack_text về #2841 (chỉ ghi ack_comment + chuyển 1.Confirm). Câu hỏi bổ sung do W1-01 đảm nhiệm (có lời chào, không chuyển trạng thái). Không đụng fix đọc ảnh.",
+    "#3073 (2026-12-11, TADS-68687, chị Ngân): W1-01 1.127.0 — INC-06.1 phát hiện ảnh cổng NVC sai hãng ⇒ trường image_carrier báo «ảnh không khớp nhà vận chuyển» (fail-safe khi không rõ hãng). Không thêm bước/skill/connection.",
+    "#3069 (2026-12-11, TADS-68690/68696/68703, chị Ngân): W1-01 1.126.0 — s03i_req_image_source nhận ảnh theo đuôi file (.png/.jpg/.jpeg) khi attachment Jira không có mime_type (jira_get_issue chỉ trả id/filename/url) ⇒ hết «thiếu ảnh» giả. Giữ loại trừ run_<hash>.png + chặn >3MB. Không thêm bước/skill/connection.",
+    "#3068 (2026-12-11, TADS-68634, chị Ngân): W1-02 1.68.0 — lượt gắn Monitor (fields_only) sau khi phiếu được duyệt nay comment câu yêu cầu bổ sung thông tin/ảnh (input `ticket_note`, ưu tiên hơn `ack_comment`), chỉ khi KHÔNG phải team_handover (phân biệt với note kết quả W2). Thêm cờ ngắn `s00_run_inputs.ask_note_present`; guard s06qa_ack_text đổi `ack_comment` → `(ack_comment or s00_run_inputs.rows_derived.0.ask_note_present)` (không nhét ticket_note thô vào guard — note dài làm guard vượt 4000 ký tự). Không thêm bước, không MCP/connection mới.",
+    "#3012 (2026-12-10, spec ams-sr-16-1): wf_ams_w1_01 1.125.0 (trên ci 1.124.0) — chỉ đọc lại hai bảng: ams_required_fields 1.39.0 (năm dòng SR-16.1: mã shop, tên shop, account shop, password theo nhãn, ảnh QR OTP; sheet v02 Bước 4 «phải có đủ») và ams_use_case_fields 1.57.0 (VADS · SR-16.1 monitor_only). Không đổi bước nào.",
+    "#3039 (2026-12-10, sheet AMS INC-09.1): wf_ams_w1_01 1.123.0, ams_required_fields 1.37.0 — INC-09.1 bắt buộc mã đơn 20–25 chữ số và ảnh/clip lỗi (hai dòng như INC-08.1), không đổi bước nào.",
+    "#2088 (2026-12-10, SR-02.3 chuỗi Vaccine, VADS): W1-01 1.122.0 — khoá use case `SR-02.3-VAC` → wf_ams_sr_02_3_vac: routes 1.23.0 (một dòng), keywords 1.45.0 (một dòng VADS, trọng số 2: hoá đơn điện tử / HĐĐT / xuất hoá đơn / xuất HĐ / xuất VAT, loại trừ Pay_Core / thuốc / nhà thuốc / báo cáo / phiếu khám), fields 1.55.0 (một dòng như SR-02.1-VAC), ams_required_fields 1.36.0 (ba dòng BẰNG hàng SR-02.1-VAC, chỉ khác use_case); làn VADS s07c_exam_action nhận thêm wf_ams_sr_02_3_vac, s07c_action loại nó. Không đổi dòng của use case khác.",
+    "#3025 (2026-12-10, FADS-53514): W1-01 1.121.2 — ams_use_case_fields 1.54.0 (FADS · SR-23.2 required_in_use_case = true) và ams_required_fields 1.35.0 (bỏ SR-23.2 time) ở finished pack. Overlay chỉ nâng version.",
+    "#2536 (2026-12-10, retest TADS-68621: W1-01 hoà INC-03.1 / INC-03.2 vì chỉ khớp «TTOL»): W1-01 1.121.1 (trên ci 1.121.0), ams_use_case_keywords 1.44.1 ở finished pack — THÊM một dòng TADS · INC-24.1 trọng số 2: «phân công (cho / về) sale» + «TTOL thành công / thanh toán (online) thành công / đã đẩy đơn|shop», none_of của cả ba dòng INC-24.1 thêm «không thấy / chưa có / chưa được hệ thống phân công» (INC-24.02, review !1387). Không đổi dòng UC khác, không đổi bước. Overlay chỉ nâng version.",
+    "#3018 (2026-12-10, VADS-35361 run_a58c31a3b8dd4456): wf_ams_w1_01 1.121.0, ams_required_fields 1.34.0 — ticket INC-11.1 có NHIỀU mã đơn (3 dòng «SO: …») bị hỏi lại «thiếu Mã đơn hàng» vì s03r_required_values chỉ nhận đúng một mã (len(matches) <= 1 else ''). Bảng thêm hai cột DỮ LIỆU `max_values` (rỗng = một mã như trước) và `ask_over` (câu hỏi khi vượt); chỉ dòng INC-11.1 · order_code có giá trị (5 + «tách ticket»). s03r_required_values dựng danh sách mã MỘT lần (`found` → `matches` / `order_lists`, thứ tự xuất hiện, bỏ trùng): 2..max_values mã ⇒ values.order_code = mã ĐẦU theo thứ tự ticket và cột `order_codes` (cả danh sách); > max_values ⇒ ''; s03b_ask_reasons hỏi `ask_over` (không nói «thiếu mã đơn»); s07c_exam_action chuyển thêm `order_codes` (không có khoá thì None — đường một mã y hệt trước). Không đụng W1-02 / W1-04 / s03l_line_values / s03g_order_guard.",
+    "#2724 (2026-12-10): wf_ams_w1_01 1.120.0 — chỉ nâng version: CI đã có 1.119.0 xuất bản từ Portal (cùng định nghĩa 1.118.0) nên 1.119.0 của pack bị từ chối (bản đã xuất bản bất biến) và cả pack W1 không đồng bộ (bảng ams_use_case_keywords 1.44.0, ams_required_fields 1.33.0 chưa lên). Định nghĩa giữ nguyên 1.119.0 của #2724.",
+    "#2724 (2026-12-10, feedback AMS VADS-35362 / VADS-35364): wf_ams_w1_01 1.119.0 — s07a ghim ams_use_case_route@1.4.0 (cột image của dòng từ khoá); ams_use_case_keywords 1.44.0 (+ dòng SR-01.1 VADS «gỡ mã … trên profile» 0,5 khi ticket không có ảnh ⇒ hết hoà SR-01.1 / SR-18.1); ams_required_fields 1.33.0 (họ tên SR-01.1 không bắt buộc khi ticket ghi đủ mã LC Vaccine và mã TCQG).",
+    "TADS-68600 (2026-12-10, chị Ngân): W1-01 1.117.0 (trên ci 1.116.0 của #3013), ams_required_fields 1.31.0 — INC-06.1 phân biệt LOẠI ảnh: đủ 1 ảnh trạng thái trên RSA + 1 ảnh portal nhà vận chuyển (2 ảnh cùng loại ⇒ vẫn thiếu). OCR ảnh đính kèm (s03i_req_image_source/_fetch/_ocr, document_text_extract) + phân loại từ khoá (s03i_req_classify: RSA = kênh/loại đơn/NV tạo/F-Sell…; NVC = mã vận đơn/nhà vận chuyển/đã tạo–huỷ vận đơn…); đủ 2 loại ⇒ provided.image='1'. Dòng INC-06.1 image đổi source '' + pattern '' (logic ở workflow, skill không đổi). Fallback: OCR không đọc được / có ảnh dán inline ⇒ đếm ≥2 như cũ. Nối TADS-68538. (overlay chỉ nâng version; sửa ở finished pack.)",
+    "#3008: W1-01 1.118.0, ams_required_fields 1.32.0 — các yêu cầu xuất dữ liệu chấp nhận «đến hết dd/mm»; W7 hỏi ngày bắt đầu. Mẫu cột trong mô tả dùng cùng từ khoá và biểu thức với W7.",
+    "#3006 (2026-12-10): wf_ams_w1_01 1.115.1 — chỉ đọc lại ams_required_fields 1.30.0 (INC-02.3 product_ref nhận mọi link *.fptshop.com.vn: trang chủ, landing, category; AMS 08/12 FADS-53248 / 53462). Không đổi bước.",
+    "#2937 / #2938 / #2939 (2026-12-10, FADS-53349): W1-01 1.115.0 (overlay chỉ nâng version; sửa ở finished pack như #2599 / #2951): ams_required_fields 1.29.0 (pattern export_period SR-06.1 / 07.1 / 08.1), s05a_ask_text ghim ams_requester_ask_text 1.2.0 (luật không hỏi lại khi ticket không đổi) + s03b_ask_reasons.ask_universe, s07c_action ca «chưa được phát hành». Chi tiết ở _comment của finished pack.",
     "#2947 (2026-12-09, retest INC-18.1 chat, FADS-53383): W1-01 1.113.1, W1-02 1.64.2, W1-04 1.14.2 — chữ người dùng thấy trong lý do dừng (degrade_when_skipped) bỏ mã quy trình: «… đã chuyển AMS gắn Monitor (W1-02)» → «… đã chuyển AMS gắn Monitor» (s07c_action, s07c_exam_action, s07c_order_action); W1-02 s08_reply_handoff, s08k_reply_handoff, s09_continue_w1_01 bỏ «WF-W1-04» / «WF-W1-01»; W1-04 s07t_target.stop_reason bỏ «W1-04». Lint user_text quét thêm lý do dừng + payload.why và mẫu mã quy trình. Phiếu chat KHÔNG có ô PL (theo #2569).",
     "#2746 (2026-12-09, VADS-35320): W1-01 1.112.1 — ams_use_case_fields 1.53.0 ở finished pack (bật required_in_use_case = true cho VADS · SR-01.2 giống TADS · SR-22.1 #2845). Overlay chỉ nâng version.",
     "#2922 (2026-12-10, sheet AMS v02 «Kịch bản comment», anh Minh 09/12): ams_required_fields 1.27.0 — thêm cột ask_alt / ask_alt_when (regex trên tiêu đề + mô tả đã fold_text; khớp ⇒ hỏi ask_alt thay ask; mọi dòng khác để trống); bốn dòng SR-18.1 đổi `ask` thành danh từ («hình ảnh mã khách trên RSA và mã TCQG», «mã LC Vaccine của khách», «mã TCQG (15 số) của khách», «mã shop (5 số)»); dòng SR-18.1 · image: ticket có «gỡ» và không có «gộp / xoá / gắn / cập nhật» ⇒ «hình ảnh mã khách trên RSA». ams_ask_styles 1.4.0 — SR-18.1 = 'dear_info' («Dear anh/chị [~reporter], nhờ anh/chị cung cấp thêm <mục>, <mục> cho yêu cầu này trước khi thực hiện trên hệ thống ạ.»); SR-04.2 giữ 'dear'. W1-01 1.112.0 (trên ci 1.111.2) — s03b_ask_reasons đọc thêm summary / description, chọn ask_alt khi khớp, thêm nhánh style dear_info. Bắt buộc mã TCQG không đổi.",
@@ -81,12 +113,19 @@
     "#2681 (2026-12-08, rebase lên ci e33d6b007 sau khi #2762 merge): W1-01 1.106.0 (trên 1.105.0 của #2762), ams_use_case_fields 1.47.0 (trên 1.46.0 của #2762: giữ cả dòng TADS · SR-13.1 của #2762 lẫn dòng TADS · INC-26.1 của #2681), ams_required_fields 1.18.0 (trên 1.17.2). Keywords 1.41.0 của #2762 không đổi (INC-26.1 dùng lại từ khoá SR-13.1, kể cả dòng noti mới).",
     "#2841 (2026-12-08, AMS anh Khải, TADS-68458): câu ghi nhận theo use case sau khi AMS duyệt phiếu «gắn Monitor». W1-01 1.108.0 (s07d_fields rebind ams_ticket_fields_plan@1.4.0, s07e_fields_handoff chuyển ack_comment, ams_use_case_fields 1.49.0 thêm cột ack_comment) và W1-02 1.63.0 (input ack_comment + s06qa_ack_text, s06qb_jira_add_comment, s06qc_jira_get_transitions, s06qd_confirm_target, s06qe_jira_transition sau s05_approval, lượt fields_only) chỉ sửa ở finished pack, như #2062/#2154/#2378: overlay này chưa có s07d_fields / s07e_fields_handoff / s07x của W1-02 và thiếu input mới; chỉ nâng version W1-02 để bài test «overlay theo finished» còn đúng. Đưa về template trước khi --finish lại.",
     "#2870 (2026-12-08): W1-02 1.63.1 — 1.63.0 không phát hành được trên dev EKS vì bước mới s06qc_jira_get_transitions (server jira, kết nối chủ sở hữu) chưa gắn kết nối (hook mcp_credential). Bỏ s06qc / s06qcb; lượt câu ghi nhận dùng lại s07a_jira_get_transitions (đã gắn kết nối): guard của s07a thêm nhánh «hoặc lượt confirm_go» và chờ s06qb; s06qd đọc ${s07a_jira_get_transitions.items}. s07b_transition (entry_by_name, chỉ tính toán) mang cùng guard với s07a theo luật follow_up của pack_lint; s07c_jira_transition giữ nguyên guard (vẫn loại lượt fields_only không chuyển đội) nên UC không khai ack_comment không đổi.",
-    "#2934 (2026-12-09, câu mẫu AMS dòng 10/11, Xác nhận kết quả · Bước 8): W1-04 1.15.0 — comment báo kết quả (s01b_reply_check.reply_text, nhánh Kết quả/Nguyên nhân) kết bằng đúng câu mẫu AMS: Incident «Trường hợp <tiêu đề ticket> đã được xử lý. Nhờ [~reporter] kiểm tra lại và theo dõi giúp em nhé.», Support Request «Yêu cầu đã được hỗ trợ hoàn tất. Nhờ [~reporter] kiểm tra lại giúp em nhé.» (reporter không có tên đăng nhập hợp lệ ⇒ «anh/chị»). Giữ Kết quả / Nguyên nhân và việc requester cần làm. Không thêm câu kết khi keep_status (câu hỏi requester / ghi chú Monitor, chưa xử lý xong), khi có reply_body soạn sẵn và khi chưa có loại ticket (người gọi cũ). Thêm 3 ô vào hàng s01b: summary, issuetype, reporter_name đọc từ s01_jira_get_issue.",
-    "#2934 (2026-12-09, câu mẫu AMS dòng 5/6, Chuyển dự án · Bước 6): W1-02 1.65.0 — comment chuyển team dự án (s04e_comment_text.base_body, dùng cho s06b / s06hb và s05cz.override_comment, và comment_body của lượt không kết luận) mở đầu bằng đúng câu mẫu AMS: Incident «Nhờ team dự án của [~assignee] kiểm tra và xử lý giúp AMS case này ạ.», Support Request «Nhờ [~assignee] hỗ trợ yêu cầu này giúp AMS ạ.» (không có người phụ trách hợp lệ ⇒ «team dự án»). Tóm tắt của mô hình / team_comment của use case giữ nguyên, đặt sau câu mẫu một dòng trống; không có nội dung nào để ghi ⇒ base_body vẫn rỗng, không đăng comment chỉ có câu mẫu (#2774). Thêm ô issue_type vào hàng s04e (đọc s02a_jira_get_issue.issuetype).",
-    "#2934 review (2026-12-09): W1-02 1.65.0 — câu mở đầu dòng 5/6 KHÔNG đặt khi phần thân (team_comment của use case, tóm tắt, nc_text) đã có chính câu mẫu đó (khớp sau khi bỏ dấu, tag, khoảng trắng: «kiểm tra và xử lý giúp AMS case này» / «hỗ trợ yêu cầu này giúp AMS»; INC-11.1 #2927, SR-13.1 / INC-26.1 #1323 tự đặt câu này trong team_comment). Thân đã tag người phụ trách ({assignee} đã thay) ⇒ câu mở đầu không tag lần hai (lead_tag)."
+    "#3010 (2026-12-10): W1-02 1.66.0, W1-04 1.16.0 — bỏ câu mẫu AMS của #2934 (!1325): comment chuyển dự án (s04e_comment_text), câu nhắc W1-03 và comment báo kết quả (s01b_reply_check) trả về đúng như trước !1325.",
+    "#3026 (2026-12-10): W1-02 1.66.1 — lượt fields_only có PL (vd TADS · SR-05.1, UC có ack_comment) bị hai bước cùng chuyển «1. Confirm» (s06qe của #2841 và s07c), bước tới sau bị Jira từ chối nên luôn hiện thẻ lỗi giả. Mỗi lượt chỉ còn một bước chuyển: s07c thêm «and not (confirm_go and s06qd.go)», chờ s06qd, và degrade_when_skipped.unless thêm «or (confirm_go and s06qd.go)»; s06qe, s06qd, s07a, s07b không đổi. Chỉ sửa guard, không thêm bước.",
+    "#3047 (2026-12-10, spec ams-sr-data-export R-24/R-25/R-28): W1-02 1.67.0, ams_use_case_fields 1.56.0 (+ labels, final_assign_manual) — tra bảng ở lượt kết luận có use_case, phiếu duyệt tay s05cm_conclusion_manual_approval, show_when ô PL / Epic lượt monitor_only + tiêu đề «Gắn Monitor». Sửa ở finished pack; overlay chỉ nâng version.",
+    "#3065: W1-02 1.69.0 — Assignee cuối của phiếu duyệt tay tra trên Jira, không có thì dùng mã Inside; ghi trường trước comment.",
+    "#3157 (2026-12-14): W1-01 1.144.0 — s03l/s03r ghim ams_ticket_required_check@1.6.0 (link ảnh ở mọi bình luận sau câu hỏi của bot).",
+    "#3240 (2026-12-16, spec approval-ux-wave-3 A-1/A-2): W1-02 2.2.0 — mỗi bước ghi trên phiếu duyệt khai approval_text (câu thường, không tên hệ thống/công cụ, thay tiêu đề kỹ thuật «(6.3)», «#2841:» trên phiếu) và approval_condition cho bước có điều kiện rõ (ảnh bằng chứng, còn trường cần ghi, ticket còn mở + chuyển được). Sửa ở finished pack; overlay chỉ nâng version."
   ],
   "pack": {
     "_comment": [
+      "#3259 (2026-12-16, spec ams-export-rule-template-detect): W1-01 1.160.0 (trên ci 1.159.1), ams_required_fields 1.59.0, ams_data_export_template_words 1.1.0 — SR-06.1 / 07.1 / 08.1: rule lấy data viết theo cột và template gõ tay trong mô tả hoặc bình luận người (source column_rule / column_template của ams_ticket_required_check@1.7.0; ảnh không còn là template); ca mẫu cố định còn thiếu ⇒ s03x_export_check → s03x_export_model (ams_export_spec_classify@1.0.0, tự host, redact) → s03x_export_verdict (câu trích bỏ dấu phải có trong ticket) trước s03r_required; s03b reask_after_reply bật thêm cho use case có dòng column_rule / column_template (câu #3230). pack_version không đổi. Sửa ở finished pack; overlay chỉ nâng version (+ bảng template_words và s03r_required_values giữ khớp).",
+      "#3260 (2026-12-16, spec ams-use-case-contract R-15): W1-01 1.159.0 s07d_fields → ams_ticket_fields_plan@1.7.0 (assign_pending chỉ khi ticket Open / Re-Open — ams_open_statuses; ticket ở «1. Confirm», vd đã kết luận ở W1-02, không bị chuyển lại W1-02 và không mở lại phiếu s05m_monitor_confirm_approval; TADS-68989). s07f_transition_handoff không đổi: s08k_confirm_gate.transition_due đã đòi status_open.",
+      "#3166 (2026-12-14, spec ams-use-case-contract R-14): W1-01 1.148.0 s07d_fields → ams_ticket_fields_plan@1.6.0 (bỏ ams_todo_statuses: Monitor ngoài AMS gắn lại khi Open/Re-Open hoặc UC monitor_ams_required; monitor_confirm cho Monitor AMS ngoài trường hợp cũ của assign_only); W1-02 1.76.0 phiếu mới s05m_monitor_confirm_approval (ô Monitor, không tự duyệt) + s05mx/s05my/s05mz/s06ma; s05a_assign_approval và s05h_chat_approval không đổi (chính sách tự duyệt giữ nguyên).",
+      "#2993 (2026-12-14, spec ams-use-case-contract R-13): W1-01 1.143.0 s07d_fields → ams_ticket_fields_plan@1.5.0 (Monitor ngoài AMS ở nhóm To Do — bảng ams_todo_statuses — hoặc UC monitor_ams_required ⇒ AMS gắn lại; Monitor AMS mà Assignee khác Monitor ⇒ gắn Assignee = Monitor, mọi use case); W1-02 1.75.0 s02h_ticket_state.monitor_outside đọc cùng bảng To Do.",
       "W1 'Điều phối ticket AMS' — FINISHED pack = drafts/ams-w1-ticket-coordination.json + authoring/ams-w1-ticket-coordination.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
       "Owner, approver roles (ams.approver — approver-executor-split R-9; was the platform.admin stand-in of OQ-W1-2), params, bindings, guards, intent, golden and masterdata tables are the author's; step structure, the use-case route table and inputs are the generator's.",
       "S3i-gen: the dispatcher's targets follow the packs — derive.allowed_targets = every PUBLISHED workflow of the route table (finish derive_dispatch), and every required input of those targets the mapping does not pass reads the same-named extraction field (derive.handoff_inputs); s02_detect extracts each such field verbatim from the ticket (scalar types only — a list/object input is refused at run if the text does not fit).",
@@ -138,6 +177,11 @@
         ],
         "description": "Project + PL → người phụ trách (username Jira đã kiểm tồn tại + đang hoạt động) + vai trò (masterdata AMS). Một dòng mỗi PL × SM: PL có nhiều dòng ⇒ W1-02 không tự gán (AMS chọn theo module/đội); username chưa kiểm ⇒ để trống.",
         "name": "ams_assignee_by_pl",
+        "row_key": [
+          "project",
+          "pl",
+          "assignee_role"
+        ],
         "rows": [
           {
             "assignee": "DungDV18",
@@ -303,6 +347,12 @@
           },
           {
             "assignee": "",
+            "assignee_role": "Dev phụ trách FPTChat, ePurchase, ePayment – FADS",
+            "pl": "8.ICT - Hệ thống khác",
+            "project": "FADS"
+          },
+          {
+            "assignee": "",
             "assignee_role": "Dev phụ trách RSA Vaccine/RSA Ecom – VADS",
             "pl": "Vaccine",
             "project": "VADS"
@@ -362,7 +412,7 @@
             "assignee": ""
           }
         ],
-        "version": "1.6.0"
+        "version": "1.7.0"
       },
       {
         "columns": [
@@ -458,6 +508,11 @@
             "tenant": "fptshop"
           },
           {
+            "pl": "8.ICT - Hệ thống khác",
+            "project": "FADS",
+            "tenant": "fptshop"
+          },
+          {
             "pl": "ICT2.1",
             "project": "FADS",
             "tenant": "fptshop"
@@ -518,7 +573,7 @@
             "tenant": "long_chau"
           }
         ],
-        "version": "1.1.0"
+        "version": "1.2.0"
       },
       {
         "columns": [
@@ -615,6 +670,11 @@
           },
           {
             "chain": "",
+            "pl": "8.ICT - Hệ thống khác",
+            "project": "FADS"
+          },
+          {
+            "chain": "",
             "pl": "ICT2.1",
             "project": "FADS"
           },
@@ -674,11 +734,15 @@
             "project": "ADS247"
           }
         ],
-        "version": "1.1.0"
+        "version": "1.3.0"
       },
       {
         "name": "ams_team_pic",
-        "version": "1.6.0",
+        "row_key": [
+          "project",
+          "team"
+        ],
+        "version": "1.7.1",
         "description": "Project + đội → người phụ trách (username Jira) + vai trò (masterdata AMS). Thiếu dòng hoặc thiếu người ⇒ không gán, nêu lý do trên ticket.",
         "columns": [
           {
@@ -790,7 +854,7 @@
             "team": "callcenter"
           },
           {
-            "assignee": "",
+            "assignee": "AnhBLV1",
             "assignee_role": "Dev phụ trách RSA Vaccine/RSA Ecom – VADS",
             "project": "VADS",
             "team": "rsa_vaccine"
@@ -812,6 +876,41 @@
             "assignee_role": "Dev phụ trách PTT/BApp – VADS",
             "project": "VADS",
             "team": "ptt_bapp"
+          },
+          {
+            "assignee": "63628",
+            "assignee_role": "Phụ trách Data vaccine/Report (GORIC) – VADS",
+            "project": "VADS",
+            "team": "goric"
+          }
+        ]
+      },
+      {
+        "name": "ams_data_export_template_words",
+        "version": "1.1.0",
+        "description": "Từ khoá dùng chung W1 và W7 để nhận câu dẫn danh sách cột trong mô tả Jira. Mẫu khớp trên chữ đã bỏ dấu; câu dẫn cần cả một keyword và một marker. #3259: kind column-rule-word — từ điều kiện trong ghi chú một cột («Tên: chỉ lấy …») ⇒ rule lấy data viết theo cột (ams_ticket_required_check@1.7.0 source column_rule).",
+        "columns": [
+          {
+            "name": "kind",
+            "type": "string"
+          },
+          {
+            "name": "pattern",
+            "type": "string"
+          }
+        ],
+        "rows": [
+          {
+            "kind": "template-lead-keyword",
+            "pattern": "\\b(?:chi so|cot|truong|thong tin|field)\\b"
+          },
+          {
+            "kind": "template-lead-marker",
+            "pattern": "\\b(?:nhu sau|gom)\\b"
+          },
+          {
+            "kind": "column-rule-word",
+            "pattern": "\\b(?:chi lay|chi gom|lay theo|loc|theo|bat dau bang|ket thuc bang|tu\\b.{1,40}\\bden|lon hon|nho hon|khong lay|loai tru|trang thai)\\b"
           }
         ]
       }
@@ -875,7 +974,7 @@
       "owner_sub": "khoipd"
     },
     "name_code_prefix": true,
-    "pack_version": "0.1.0"
+    "pack_version": "0.1.2"
   },
   "workflows": {
     "wf_ams_w1_01": {
@@ -1587,6 +1686,138 @@
             "allowed_targets": "published_routes",
             "handoff_inputs": "${s02_detect.extraction.data.{name}?}"
           }
+        },
+        "s03r_required_values": {
+          "inputs": {
+            "rows": [
+              {
+                "rules": "${s03r_required.rows_derived.0.rules}",
+                "initial_present": "${s03r_required.rows_derived.0.present}",
+                "provided": "${s03r_required.rows_derived.0.provided}",
+                "text": "${s03r_required.rows_derived.0.text}",
+                "ticket_raw": "${s03r_required.rows_derived.0.ticket_raw}",
+                "summary": "${s01a_jira_get_issue.summary?}",
+                "description": "${s01a_jira_get_issue.description?}",
+                "comments": "${s01a_jira_get_issue.comments?}",
+                "excluded_indexes": "${s03r_required.rows_derived.0._excluded_indexes?}",
+                "use_case": "${s07a_project_key.rows_derived.0.use_case || ''}",
+                "template_words": "${table.ams_data_export_template_words}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "patterns",
+                "expr": "[cell_text(map_value('pattern', r, '')) if '(?P<value>' in cell_text(map_value('pattern', r, '')) else '' for r in col['rules']]"
+              },
+              {
+                "as": "matches",
+                "expr": "[sorted(set([regex_extract(m, p, 1) for m in ((regex_findall(fold_text(text_replace(col['ticket_raw'], ':\\n', ': ')), p) + regex_findall(fold_text(col['text'][:10000]), p)) if p[:10] == '(?P<value>' else (regex_findall(col['ticket_raw'], p) or regex_findall(col['text'][:10000], p)))])) if p else [] for p in col['patterns']]"
+              },
+              {
+                "as": "summary_order_codes",
+                "expr": "sorted(set(regex_findall(cell_text(map_value('summary', col, '')), '(?<![0-9])[0-9]{23}(?![0-9])')))"
+              },
+              {
+                "as": "desc_order_codes",
+                "expr": "sorted(set(regex_findall(cell_text(map_value('description', col, '')), '(?<![0-9])[0-9]{23}(?![0-9])')))"
+              },
+              {
+                "as": "order_mismatch",
+                "expr": "1 if cell_text(map_value('use_case', col, '')) == 'SR-22.1' and len(col['rules'] or []) > 0 and len(col['summary_order_codes']) > 0 and len(col['desc_order_codes']) > 0 and col['summary_order_codes'] != col['desc_order_codes'] else 0"
+              },
+              {
+                "as": "human_comment_code_groups",
+                "expr": "[g for g in [sorted(set(regex_findall(cell_text(map_value('body', c, '')), '(?<![0-9])[0-9]{23}(?![0-9])'))) for i, c in enumerate(map_value('comments', col, []) or []) if c and str(i) not in split_text(cell_text(map_value('excluded_indexes', col, '')), '\\n')] if len(g) > 0]"
+              },
+              {
+                "as": "latest_comment_code",
+                "expr": "(col['human_comment_code_groups'][-1][0] if len(col['human_comment_code_groups'][-1]) == 1 else '') if len(col['human_comment_code_groups']) > 0 else ''"
+              },
+              {
+                "as": "header_order_code",
+                "expr": "'' if col['order_mismatch'] == 1 else (col['summary_order_codes'][0] if len(col['summary_order_codes']) == 1 and len(col['desc_order_codes']) == 1 and col['summary_order_codes'] == col['desc_order_codes'] else (col['summary_order_codes'][0] if len(col['summary_order_codes']) == 1 and len(col['desc_order_codes']) == 0 else (col['desc_order_codes'][0] if len(col['desc_order_codes']) == 1 and len(col['summary_order_codes']) == 0 else '')))"
+              },
+              {
+                "as": "sr221_order_code",
+                "expr": "'' if cell_text(map_value('use_case', col, '')) != 'SR-22.1' or col['order_mismatch'] == 1 else (col['header_order_code'] if col['header_order_code'] != '' else (col['latest_comment_code'] if len(col['summary_order_codes']) == 0 and len(col['desc_order_codes']) == 0 else ''))"
+              },
+              {
+                "as": "values",
+                "expr": "dict([[r['field'], (('' if col['order_mismatch'] == 1 else (col['sr221_order_code'] if col['sr221_order_code'] != '' else (((col['matches'][i] + [''])[0] if len(col['matches'][i]) <= 1 else '') if len(col['summary_order_codes']) == 0 and len(col['desc_order_codes']) == 0 and len(map_value('comments', col, []) or []) == 0 else ''))) if (cell_text(map_value('use_case', col, '')) == 'SR-22.1' and r['field'] == 'order_code') else (((col['matches'][i] + [''])[0] if col['patterns'][i][:10] == '(?P<value>' else (cell_text(map_value(r['field'], col['provided'], '')) or (col['matches'][i] + [''])[0])) if len(col['matches'][i]) <= 1 else ''))] for i, r in enumerate(col['rules']) if col['patterns'][i]] + [[r['field'], cell_text(map_value(r['field'], col['provided']))] for r in col['rules'] if cell_text(map_value('line_pattern', r))])"
+              },
+              {
+                "as": "parse_description",
+                "expr": "any([r['field'] == 'export_template' and (map_value('source', r, '') == 'column_template' or (map_value('source', r, '') == 'template_attachment' and col['initial_present'][i] == 0)) for i, r in enumerate(col['rules'])])"
+              },
+              {
+                "as": "template_text",
+                "expr": "cell_text(col['ticket_raw'])"
+              },
+              {
+                "as": "description_lines",
+                "expr": "[ln[1:] for ln in split_text('|' + text_replace(col['template_text'], '\\n', '\\n|'), '\\n')] if col['parse_description'] else []"
+              },
+              {
+                "as": "description_heads",
+                "expr": "[split_text(h, '||') for ln in col['description_lines'] for h in [regex_extract(ln, '^\\\\s*\\\\|\\\\|(.+?)\\\\|\\\\|\\\\s*$', 1)] if h != '']"
+              },
+              {
+                "as": "lead_keywords",
+                "expr": "[r['pattern'] for r in (map_value('template_words', col, []) or []) if r and r['kind'] == 'template-lead-keyword']"
+              },
+              {
+                "as": "lead_markers",
+                "expr": "[r['pattern'] for r in (map_value('template_words', col, []) or []) if r and r['kind'] == 'template-lead-marker']"
+              },
+              {
+                "as": "description_bullets",
+                "expr": "[regex_extract(ln, '^\\\\s*(?:[-*•]|\\\\d+[.)])[ \\\\t]+(\\\\S.*)$', 1) for ln in col['description_lines']]"
+              },
+              {
+                "as": "description_breaks",
+                "expr": "[i for i, text in enumerate(col['description_bullets']) if text == ''] + [len(col['description_bullets'])]"
+              },
+              {
+                "as": "description_lists",
+                "expr": "[col['description_bullets'][i+1:([j for j in col['description_breaks'] if j > i])[0]] for i in col['description_breaks'][:-1] for ln in [fold_text(col['description_lines'][i])] if any([regex_match(ln, p) for p in col['lead_keywords']]) and any([regex_match(ln, p) for p in col['lead_markers']])]"
+              },
+              {
+                "as": "description_candidates",
+                "expr": "[[{'column': name, 'note': regex_extract(x, ':\\\\s*(\\\\S.*?)\\\\s*$', 1)} for x in group for name in [regex_extract(x, '^\\\\s*([^\\\\s:](?:[^:]*?[^\\\\s:])?)\\\\s*(?::|$)', 1)] if name != ''] for group in col['description_heads'] + col['description_lists']]"
+              },
+              {
+                "as": "description_unique",
+                "expr": "[[d for i, d in enumerate(group) if fold_text(d['column']) not in [fold_text(p['column']) for p in group[:i]]] for group in col['description_candidates']]"
+              },
+              {
+                "as": "description_fields",
+                "expr": "([group for group in col['description_unique'] if len(group) >= 2] + [[]])[0]"
+              },
+              {
+                "as": "description_columns",
+                "expr": "[d['column'] for d in col['description_fields']]"
+              },
+              {
+                "as": "row_present",
+                "expr": "[(1 if col['values'][r['field']] else 0) if col['patterns'][i] else (1 if r['field'] == 'export_template' and map_value('source', r, '') in ['template_attachment', 'column_template'] and len(col['description_columns']) >= 2 else col['initial_present'][i]) for i, r in enumerate(col['rules'])]"
+              },
+              {
+                "as": "any_of_group",
+                "expr": "[[j for j, q in enumerate(col['rules']) if cell_text(map_value('tier', q, '')) == 'any_of' and cell_text(map_value('field', q, '')) == cell_text(map_value('field', r, ''))] if cell_text(map_value('tier', r, '')) == 'any_of' else [] for r in col['rules']]"
+              },
+              {
+                "as": "present",
+                "expr": "[1 if cell_text(map_value('tier', r, '')) == 'optional' else ((1 if 1 in [col['row_present'][j] for j in col['any_of_group'][i]] else 0) if col['any_of_group'][i][:1] == [i] else 1) if col['any_of_group'][i] else col['row_present'][i] for i, r in enumerate(col['rules'])]"
+              },
+              {
+                "as": "missing_text",
+                "expr": "'mã đơn hàng chưa khớp giữa Tiêu đề và Description' if col['order_mismatch'] == 1 else ('' if cell_text(map_value('use_case', col, '')) == 'SR-22.1' and cell_text(map_value('order_code', col['values'], '')) != '' else join_text([cell_text(r['label']) for i, r in enumerate(col['rules']) if col['present'][i] == 0], ', '))"
+              }
+            ]
+          }
         }
       },
       "triggers": [
@@ -1601,7 +1832,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.114.0",
+      "version": "1.169.0",
       "status": "published"
     },
     "wf_ams_w1_02": {
@@ -2059,7 +2290,7 @@
         }
       },
       "status": "published",
-      "version": "1.65.0"
+      "version": "2.5.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [
@@ -2289,7 +2520,7 @@
         }
       },
       "status": "published",
-      "version": "1.15.0"
+      "version": "1.16.0"
     }
   }
 }

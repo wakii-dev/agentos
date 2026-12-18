@@ -4,13 +4,15 @@
  * Dùng lại `components/sessions/Modal` — overlay DUY NHẤT của ui-v2 đã có
  * focus-trap + Esc + `aria-modal` (rules.md §3.7 P1); không dựng overlay thứ hai.
  *
- * Ghi chú (ADR-0104, thay phần nhóm lý do + ghi chú bắt buộc khi Đồng ý của ADR-0002): không
- * còn ô "Nhóm lý do"; Đồng ý không cần ghi chú; Từ chối PHẢI có ghi chú ≥ `REASON_NOTE_MIN` ký
- * tự — một phiếu bị từ chối mà không nói rõ vì sao là không truy vết được. Ghi chú chỉ lưu ở
- * nhật ký duyệt, không đăng lên Jira (nói rõ ngay trên ô).
+ * Ghi chú (ADR-0115, spec approval-mail-row-reject-note): hộp này KHÔNG còn ô ghi chú. Đồng ý gửi ngay
+ * (ghi chú `""`); bấm Từ chối mở `ApprovalRejectDialog` chồng lên hộp này để hỏi ghi chú (bắt buộc
+ * ≥ `REASON_NOTE_MIN` ký tự — một phiếu bị từ chối mà không nói rõ vì sao là không truy vết được).
+ * Ghi chú chỉ lưu ở nhật ký duyệt, không đăng lên Jira.
  *
- * Lỗi của lần quyết định hiện NGAY TRONG hộp này (chỗ người dùng vừa bấm), đặc
- * biệt là 403 "tự duyệt việc của mình" — lời do backend viết, FE không diễn giải lại.
+ * Lỗi của lần quyết định hiện NGAY CHỖ người dùng vừa bấm: lần Đồng ý ⇒ ở đáy hộp này; lần gửi từ
+ * chối ⇒ trong hộp ghi chú khi nó đang mở (không hiện ở hai nơi). Lời lỗi của lần Đồng ý trước không
+ * được hiện trong hộp từ chối vừa mở. Đặc biệt là 403 "tự duyệt việc của mình" — lời do backend viết,
+ * FE không diễn giải lại.
  *
  * Sửa trước khi duyệt (access-request-chat-self-service R-10): ô bước duyệt khai sửa được
  * hiện ở `ApprovalAmendFields`; Đồng ý gửi kèm CHỈ các ô đã đổi (`amendments`). Từ chối
@@ -22,25 +24,31 @@
  * được qua `Linkify` dùng chung: chỉ http(s), tab mới + `rel="noopener noreferrer"`,
  * không dựng HTML từ chuỗi. Mã Jira trần (ABC-123) giữ là chữ — FE không biết host.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { t, tNode } from "@/lib/i18n";
 import { DECISION_MSG as M } from "@/components/approvals/ApprovalDecisionDialog.messages";
 import { Modal } from "@/components/sessions/Modal";
 import { Badge, Button, ErrorNote } from "@/components/ui";
+import { ApprovalRejectDialog } from "@/components/approvals/ApprovalRejectDialog";
 import { EgressBindingsPanel } from "@/components/approvals/EgressBindingsPanel";
 import { PlannedActionsPanel } from "@/components/approvals/PlannedActionsPanel";
 import { ApprovalActorReadiness } from "@/components/approvals/ApprovalActorReadiness";
 import { isRejectBlocked, isWaitingForActor } from "@/lib/approvalActorReadiness";
 import { TicketViewPanel } from "@/components/approvals/TicketViewPanel";
+import { MailViewPanel } from "@/components/approvals/MailViewPanel";
+import { mailViewOf } from "@/lib/approvalMailView";
 import { EscalatedBadge, QuorumProgress } from "@/components/approvals/GovernanceBadges";
 import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
+import { approvalStepLabelOf } from "@/lib/approvalStepLabel";
+import { useApprovalLabels } from "@/components/approvals/useApprovalLabels";
 import { Linkify } from "@/components/kb/Linkify";
 import { ApprovalAmendFields } from "@/components/approvals/ApprovalAmendFields";
 import {
   amendmentProblemOf, changedAmendments, currentValue, editableInputsOf, keptPrefilled, unpickedTermError,
+  withCardLabels,
   type ApprovalAmendments,
 } from "@/lib/approvalAmendments";
-import { REASON_NOTE_MIN, approvalStatusLabel, riskLabel, shownAtOf, type Approval } from "@/lib/approvalsApi";
+import { approvalStatusLabel, riskLabel, shownAtOf, type Approval } from "@/lib/approvalsApi";
 import { fmtDateTime, fmtNumber } from "@/lib/format";
 import { deciderLabel, isApprovalSettled } from "@/lib/approvalDecider";
 
@@ -71,61 +79,58 @@ export function ApprovalDecisionDialog({
   /** Lỗi theo ô sửa (422 `fields`) của lần gửi trước. */
   fieldErrors?: Record<string, string>;
 }) {
-  const [note, setNote] = useState("");
-  const noteRef = useRef<HTMLTextAreaElement>(null);
   const [edits, setEdits] = useState<ApprovalAmendments>({});
-  const [showValidation, setShowValidation] = useState(false);
+  /** Hộp ghi chú của Từ chối đang mở (chồng lên hộp này). */
+  const [rejectOpen, setRejectOpen] = useState(false);
+  /** Lần gửi gần nhất đến từ nút nào — để lời lỗi hiện đúng ở nơi người dùng vừa bấm. */
+  const [lastSent, setLastSent] = useState<"approved" | "rejected" | null>(null);
   /** Chữ đang gõ chưa chọn của từng ô chọn có tìm + lỗi FE khi bấm Đồng ý lúc còn chữ đó. */
   const [terms, setTerms] = useState<Record<string, string>>({});
   const [termErrors, setTermErrors] = useState<Record<string, string>>({});
   const title = useApprovalTitle(approval);
+  const stepLabel = approvalStepLabelOf(approval, title);
+  const cardLabels = useApprovalLabels(approval);
 
-  // Mở phiếu khác ⇒ xoá form cũ: giữ lý do của phiếu trước là một đường ghi sai
-  // lý do cho phiếu sau.
+  // Mở phiếu khác ⇒ xoá form cũ (hộp ghi chú tự xoá chữ khi đổi `approvalId`).
   useEffect(() => {
-    setNote("");
     setEdits({});
-    setShowValidation(false);
+    setRejectOpen(false);
+    setLastSent(null);
     setTerms({});
     setTermErrors({});
   }, [approval?.approval_id]);
 
   if (!approval) return null;
 
-  // Ghi chú chỉ bắt buộc khi Từ chối (ADR-0104); lỗi tự tắt khi đã đủ chữ.
-  const noteError = showValidation && note.trim().length < REASON_NOTE_MIN;
   const settled = isApprovalSettled(approval.status);
   const decider = deciderLabel(approval.decided_by);
   // R-21: phiếu người xem thấy nhưng không phải người duyệt — chỉ xem, không quyết định được.
   const readOnly = approval.can_decide === false;
+  const mailView = mailViewOf(approval); // phiếu gửi thư (approval-mail-card): khối riêng thay đoạn summary
   const st = approvalStatusLabel(approval.status);
   const risk = riskLabel(approval.payload?.risk);
-  const editable = editableInputsOf(approval);
+  const editable = withCardLabels(editableInputsOf(approval), cardLabels);
   const amendmentProblem = amendmentProblemOf(approval);
   // #2156/#2259: Monitor chưa có PAT ⇒ Đồng ý khoá tới khi đã sửa ô; Từ chối khoá ĐÚNG theo
   // quyết định server (`reject_blocked`: bước từ chối có ghi đứng tên người đó — P2-4).
   const waitingActor = isWaitingForActor(approval);
   const rejectBlocked = isRejectBlocked(approval);
   const actorBlocked = waitingActor && Object.keys(changedAmendments(editable, edits)).length === 0;
+  /** Hộp ghi chú chỉ hiện khi phiếu còn quyết định được (phiếu vừa đóng / chỉ xem ở lần đọc lại ⇒ tự tắt). */
+  const rejectShown = rejectOpen && !settled && !readOnly;
+  // Lời lỗi hiện đúng MỘT nơi: trong hộp ghi chú khi nó đang mở; còn ở đây thì chỉ khi nó không thuộc một
+  // lần gửi từ chối đã bị Huỷ (lời cũ của hộp đã đóng không được treo lại ở đáy hộp này).
+  const showOuterError = !!errorMessage && !rejectShown && (lastSent !== "rejected" || rejectOpen);
 
-  function decide(status: "approved" | "rejected") {
+  function approve() {
     if (deciding || readOnly) return;
-    const unpicked = status === "approved"
-      ? editable.filter((f) => (terms[f.name] ?? "").trim() !== "") : [];
+    const unpicked = editable.filter((f) => (terms[f.name] ?? "").trim() !== "");
     // R-20: ô sửa bắt buộc còn trống (giá trị hiệu dụng edits[name] ?? field.value) ⇒ chặn Đồng ý.
-    const missingRequired = status === "approved"
-      ? editable.filter((f) => f.required && (edits[f.name] ?? currentValue(f)).trim() === "") : [];
+    const missingRequired = editable.filter((f) => f.required && (edits[f.name] ?? currentValue(f)).trim() === "");
     setTermErrors({
       ...Object.fromEntries(unpicked.map((f) => [f.name, unpickedTermError(terms[f.name])])),
       ...Object.fromEntries(missingRequired.map((f) => [f.name, t(M.requiredEmpty)])),
     });
-    // Lỗi ghi chú chỉ thuộc về Từ chối: bấm Đồng ý sau đó thì tắt lỗi cũ.
-    const noteMissing = status === "rejected" && note.trim().length < REASON_NOTE_MIN;
-    setShowValidation(noteMissing);
-    if (noteMissing) {
-      noteRef.current?.focus();
-      return;
-    }
     if (unpicked.length > 0) {
       focusPicker(unpicked[0].name);
       return;
@@ -135,15 +140,25 @@ export function ApprovalDecisionDialog({
       return;
     }
     // approval-card-prefill R-4/R-8: ô điền sẵn để nguyên cũng được gửi (phiếu duyệt đúng cái đang hiện)
-    const kept = status === "approved" ? keptPrefilled(editable, edits) : {};
-    const amendments = status === "approved" ? { ...kept, ...changedAmendments(editable, edits) } : {};
+    const kept = keptPrefilled(editable, edits);
+    const amendments = { ...kept, ...changedAmendments(editable, edits) };
     const prefilled = Object.keys(kept);
     const sent = Object.keys(amendments).length > 0 ? amendments : undefined;
-    if (prefilled.length > 0) onDecide(status, note.trim(), sent, prefilled);
-    else onDecide(status, note.trim(), sent);
+    setLastSent("approved");
+    // Đồng ý không có ghi chú (ADR-0115, approval-mail-row-reject-note R-4): chữ ký `onDecide` giữ nguyên.
+    if (prefilled.length > 0) onDecide("approved", "", sent, prefilled);
+    else onDecide("approved", "", sent);
+  }
+
+  /** Gửi từ chối với ghi chú từ hộp ghi chú; Từ chối không gửi giá trị sửa. */
+  function reject(note: string) {
+    if (deciding || readOnly || rejectBlocked) return;
+    setLastSent("rejected");
+    onDecide("rejected", note, undefined);
   }
 
   return (
+    <>
     <Modal
       open
       onClose={onClose}
@@ -153,10 +168,13 @@ export function ApprovalDecisionDialog({
         // Hai nút quyết định ở chân hộp (ngoài vùng cuộn) ⇒ luôn thấy ở 1280×720 / 1440×900 (#1729).
         settled || readOnly ? undefined : (
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
-            <Button variant="danger" disabled={deciding || rejectBlocked} onClick={() => decide("rejected")}>
+            <Button variant="danger" disabled={deciding || rejectBlocked} onClick={() => {
+              setLastSent(null); // lời lỗi của lần Đồng ý trước không thuộc hộp từ chối vừa mở
+              setRejectOpen(true);
+            }}>
               {t(M.reject)}
             </Button>
-            <Button disabled={deciding || actorBlocked} onClick={() => decide("approved")}>
+            <Button disabled={deciding || actorBlocked} onClick={approve}>
               {deciding ? t(M.sending) : t(M.approve)}
             </Button>
           </div>
@@ -164,6 +182,10 @@ export function ApprovalDecisionDialog({
       }
     >
       <div className="flex flex-col gap-4">
+        {/* #3287 R-8: tiêu đề là tên quy trình ⇒ tên bước ngay dưới tiêu đề (cùng nguồn với danh sách). */}
+        {stepLabel && !mailView && (
+          <p className="-mt-2 text-sm text-muted" data-i18n="user-content" data-testid="approval-step-label">{stepLabel}</p>
+        )}
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
           <Badge className={st.cls}>{st.text}</Badge>
           {risk && <Badge className={risk.cls}>{risk.text}</Badge>}
@@ -182,7 +204,7 @@ export function ApprovalDecisionDialog({
         </div>
 
         {/* Tóm tắt đã làm tiêu đề (phiếu không có `title`) ⇒ không lặp lại lần hai. */}
-        {approval.payload?.summary && approval.payload.summary.trim() !== title && (
+        {approval.payload?.summary && !mailView && approval.payload.summary.trim() !== title && (
           <p className="whitespace-pre-line rounded-xl bg-card-2 px-4 py-3 text-sm leading-6 text-ink" data-i18n="user-content">
             <Linkify text={approval.payload.summary} />
           </p>
@@ -200,6 +222,7 @@ export function ApprovalDecisionDialog({
           </section>
         )}
 
+        <MailViewPanel approval={approval} />
         <TicketViewPanel approval={approval} />
         <PlannedActionsPanel approval={approval} />
         {!settled && <ApprovalActorReadiness approval={approval} />}
@@ -249,38 +272,17 @@ export function ApprovalDecisionDialog({
             }} />
         )}
 
-        {!settled && !readOnly && (
-          <section className="flex flex-col gap-1.5 border-t border-line pt-4">
-            <label htmlFor="approval-reason-note" className="text-sm font-medium text-ink">
-              {t(M.note)}
-              <span aria-hidden="true" className="text-status-err"> *</span>
-              <span className="font-normal text-muted"> {t(M.noteRequiredWhen)}</span>
-            </label>
-            <textarea
-              id="approval-reason-note"
-              ref={noteRef}
-              aria-invalid={noteError}
-              aria-describedby={noteError
-                ? "approval-reason-note-hint approval-reason-note-error" : "approval-reason-note-hint"}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              rows={3}
-              className="rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink placeholder:text-muted focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent"
-              placeholder={t(M.notePlaceholder)}
-            />
-            <p id="approval-reason-note-hint" className="text-xs text-muted">
-              {t(M.noteHint, { min: REASON_NOTE_MIN })}
-            </p>
-            {noteError && (
-              <p id="approval-reason-note-error" className="text-xs text-status-err" role="alert">
-                {t(M.noteRequiredOnReject, { min: REASON_NOTE_MIN })}
-              </p>
-            )}
-          </section>
-        )}
-
-        {errorMessage && <ErrorNote message={errorMessage} />}
+        {showOuterError && <ErrorNote message={errorMessage ?? ""} />}
       </div>
     </Modal>
+    <ApprovalRejectDialog
+      approvalId={approval.approval_id}
+      open={rejectShown}
+      deciding={deciding}
+      errorMessage={lastSent === "rejected" ? errorMessage : undefined}
+      onCancel={() => setRejectOpen(false)}
+      onConfirm={reject}
+    />
+    </>
   );
 }

@@ -2,10 +2,10 @@
 
 # CLAUDE.md — AgentOS v3 (`frt-public-projects/aix-bo/agentos`)
 
-> **All working rules live in `.kiro/steering/rules.md`** (imported on line 1): **G0–G13** are the
-> global baseline, copied verbatim (English) — harness north-star, lifecycle, DAG, freshness, change
+> **All working rules live in `.kiro/steering/rules.md`** (imported on line 1): **G0–G14** are the
+> global baseline, copied verbatim (English; G14 = ROOT) — harness north-star, lifecycle, DAG, freshness, change
 > discipline, code health, LLM, eval, review, security, issue tracking, roles, verify-before-claim,
-> the one AWS EKS entry point. **P1–P8** (Vietnamese) are this repo's own rules: architecture +
+> the one AWS EKS entry point, ROOT. **P1–P9** (Vietnamese) are this repo's own rules: architecture +
 > canonical paths, commands, environments, frontend, LLM routing/guard, eval thresholds, security
 > identifiers, branch/MR/GitLab tracker/BMAD. This file is **repo map + key commands only** — do not
 > duplicate rules here. Keep it current on big moves; trust the code over this list.
@@ -111,6 +111,7 @@ cd services/ui-v2 && npm run check:fe && npm run test      # lint + tokens + tsc
 cd services/bff && npm run check                           # tsc + eslint + vitest
 cd services/edge-gateway && cargo test
 make contracts-gen            # regenerate TS/Py/Rust clients;  make contracts-check in pre-commit
+python3 .claude/skills/agentos-api/scripts/agentos_api.py --routes   # project skill `agentos-api`: call the existing AgentOS APIs (workflows, pack tables, connections, runs); account in ~/.config/agentos-api/<profile>.env; spec agentos-api-skill, #3049
 .venv/bin/python scripts/wf_readiness.py --workflow <wf_id> [--endpoints tmp/endpoints.json]   # gaps mock → real E2E on CI, by owner (docs/integrations/README.md)
 ```
 

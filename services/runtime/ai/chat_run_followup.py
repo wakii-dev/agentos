@@ -304,9 +304,42 @@ def _clip(text: str) -> str:
     return head.rstrip(" ⇒→-—:;,\n") + " …"
 
 
+#: The follow message's own sentences (``compose``); the transcript overlay
+#: (``api/_kb_chat_viewer``) finds them again through :func:`restate_follow`, never by a copy.
+APPROVAL_SENT = "Em đã gửi yêu cầu đi duyệt."
+FOLLOW_PROMISE = "Có kết quả em sẽ báo ngay trong hội thoại này."
+#: Opens the line of a part not done (``{}`` = «gửi» while parked, else «làm»).
+NOTICE_LINE = "Phần chưa {} được: "
+_HEAD_LINE = re.compile(r"^(«[^»\n]*»: )(.*)$")
+
+
+def follow_headline(phase: str) -> str:
+    """The phase sentence a run still going (``run_follow``) is written with."""
+    from .chat_cards import _PHASE_TEXT
+
+    return APPROVAL_SENT if phase == "awaiting_approval" \
+        else _PHASE_TEXT.get(phase) or _PHASE_TEXT["running"]
+
+
+def restate_follow(text: str, *, stored_phase: str, live_text: str, drop_promise: bool) -> str:
+    """A stored ``run_follow`` text whose run has moved on (#2961): the phase sentence of the
+    first line becomes ``live_text`` (the live status card's own), and ``FOLLOW_PROMISE`` goes
+    when the run ended (``drop_promise``). Every other line — skip notice, hand-off line, request
+    rows, tool reply — stays. A first line that is not exactly «name»: + the stored phase's
+    sentence (an older row, a held refusal) comes back unchanged."""
+    lines = str(text or "").split("\n")
+    head = _HEAD_LINE.match(lines[0])
+    if not head or head.group(2) != follow_headline(stored_phase):
+        return text
+    lines[0] = head.group(1) + live_text
+    if drop_promise:
+        lines = [line for line in lines if line != FOLLOW_PROMISE]
+    return "\n".join(lines)
+
+
 def _headline(phase: str, run: Mapping[str, Any], notice: str | None,
               recheck: bool = True) -> str:
-    from .chat_cards import _PHASE_TEXT, DEGRADED_HANDOFF_TEXT, REJECTED_TEXT
+    from .chat_cards import DEGRADED_HANDOFF_TEXT, REJECTED_TEXT
 
     if phase == "succeeded" and str(run.get("outcome") or "") == "rejected":
         reason = str(_as_dict(run.get("outcome_detail")).get("reason") or "").strip()
@@ -315,13 +348,12 @@ def _headline(phase: str, run: Mapping[str, Any], notice: str | None,
         from .chat_run_chain import public_reason
 
         reason = public_reason(run.get("error"))
-        lead = "Đã dừng giữa chừng." if recheck else DEGRADED_HANDOFF_TEXT
-        return lead + (f" {reason}" if reason else "")
-    if phase == "awaiting_approval":
-        line = "Em đã gửi yêu cầu đi duyệt."
-        return line + (f"\nPhần chưa gửi được: {notice}" if notice else "")
-    text = _PHASE_TEXT.get(phase) or _PHASE_TEXT["running"]
-    return text + (f"\nPhần chưa làm được: {notice}" if notice else "")
+        if recheck:
+            return "Đã dừng giữa chừng." + (f" {reason}" if reason else "")
+        # A business stop: the part not done is said like on every other ended card (#2997).
+        return DEGRADED_HANDOFF_TEXT + (f"\n{NOTICE_LINE.format('làm')}{reason}" if reason else "")
+    unable = "gửi" if phase == "awaiting_approval" else "làm"
+    return follow_headline(phase) + (f"\n{NOTICE_LINE.format(unable)}{notice}" if notice else "")
 
 
 def compose(
@@ -343,6 +375,8 @@ def compose(
     from . import chat_cards as cards
     from .chat_card_schema import TERMINAL_RUN_PHASES
     from .chat_stream import _step_progress
+    from .run_failure import failure_sentence
+    from ..devices.step_words import step_names
 
     run_id = str(run.get("run_id") or "")
     phase = str(run.get("status") or "pending")
@@ -350,8 +384,9 @@ def compose(
     borrowed = bool(chain and chain.borrowed)  # another person's run (#2372): no derived text
     notice = None if terminal or borrowed else skip_notice(definition, run, steps)
     offer_recheck = False if borrowed else recheck_offered(definition, run, steps)
-    failure = chain.failure_reason if chain else None
-    because = f" Lý do: {failure}" if failure else ""
+    failure = "" if borrowed else failure_sentence(  # where and why it stopped (#3345)
+        run, steps, step_names(definition), reason=chain.failure_reason if chain else None)
+    because = f" {failure}" if failure else ""
     lines = [f"«{name}»: {_headline(phase, run, notice, offer_recheck)}{because}"]
     if chain and chain.from_name:
         lines.append(f"Việc này được chuyển tiếp từ «{chain.from_name}».")
@@ -365,7 +400,7 @@ def compose(
         lines.append(f"Xử lý xong, anh chị bấm «{RECHECK_LABEL}» để em chạy lại đúng "
                      "yêu cầu này.")
     elif not terminal:
-        lines.append("Có kết quả em sẽ báo ngay trong hội thoại này.")
+        lines.append(FOLLOW_PROMISE)
     if chain and chain.note:
         lines.append(chain.note)
     text = "\n".join(lines)
@@ -399,9 +434,10 @@ def compose(
 
 
 __all__ = [
-    "CHAT_RUN_MESSAGE", "HANDOFF_STAMP_KEYS", "KINDS", "KIND_FOLLOW", "KIND_RECAP", "KIND_RESULT",
-    "RECHECK_LABEL",
-    "RECHECK_PREFIX", "RunMessage", "SERVER_INPUT_KEYS", "blackboard", "compose",
-    "recheck_chip_id", "recheck_offered", "recheck_run_of", "request_params", "request_rows",
+    "APPROVAL_SENT", "CHAT_RUN_MESSAGE", "FOLLOW_PROMISE", "HANDOFF_STAMP_KEYS", "KINDS",
+    "KIND_FOLLOW", "KIND_RECAP", "KIND_RESULT", "NOTICE_LINE", "RECHECK_LABEL",
+    "RECHECK_PREFIX", "RunMessage",
+    "SERVER_INPUT_KEYS", "blackboard", "compose", "follow_headline", "recheck_chip_id",
+    "recheck_offered", "recheck_run_of", "request_params", "request_rows", "restate_follow",
     "skip_notice",
 ]

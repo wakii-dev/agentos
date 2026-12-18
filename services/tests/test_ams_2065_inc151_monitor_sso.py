@@ -96,7 +96,11 @@ def test_every_aegis_lookup_runs_as_the_monitor_and_only_in_inc_15_1():
         "wf_ams_sr_23_3": {"ict-order-read", "ict-einvoice-read"},
         "wf_ams_sr_02_1_vac": {"vac-order-check-read"},
         "wf_ams_sr_02_2_vac": {"vac-order-check-read", "vac-promotion-read"},
-        "wf_ams_inc_24_1": {"lc-rsa-order-read", "lc-rsa-ecom-assignment-read"}}  # #2499: + carrier read
+        "wf_ams_sr_02_3_vac": {"vac-order-check-read", "lc-rsa-order-invoice-read"},  # #2088
+        "wf_ams_inc_24_1": {"lc-rsa-order-read", "lc-rsa-ecom-assignment-read"},  # #2499: + carrier read
+        # #2837: SR-03.1 reads the VAC order + reward rules / transactions as the Monitor
+        "wf_ams_sr_03_1": {"vac-order-check-read", "vac-reward-rule-read", "vac-reward-transaction-read"},
+        "wf_ams_sr_20_1": {"ict-order-read"}}  # #2756: SR-20.1 reads the ICT order as the Monitor
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     assert {servers[k]["token_strategy"] for k in LC} == {"user"}  # INC-08.1, SR-02.1 …
     calls = {sid: s for sid, s in _steps().items() if _server(s)}
@@ -164,8 +168,9 @@ def test_w1_01_sends_a_monitorless_inc_15_1_ticket_to_w1_02_not_to_the_use_case(
     team = [{"username": "monitor.mau15", "label": "monitor.mau15 - Mau"}]
     vars_["s07d_fields"] = {"rows_derived": [
         _fields(use_case="INC-15.1", route=route, ticket_monitor="monitor.mau15",
-                ams_team=team)]}
-    assert _guard(steps["s07e_fields_handoff"]["guard"], vars_) is False
+                ams_team=team, status="0. OPEN")]}  # #3260 R-15: an Open ticket
+    # #2993 R-13: AMS Monitor + empty Assignee ⇒ W1-02 also sets Assignee = Monitor (was False)
+    assert _guard(steps["s07e_fields_handoff"]["guard"], vars_) is True
     assert _guard(steps["s07c_action"]["guard"], vars_) is True
 
 

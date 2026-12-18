@@ -15,6 +15,15 @@ export type WaitingJob = {
   readonly step_id?: string | null;
   /** The shift this job belongs to — opens it in "Lượt chạy" (R-16). */
   readonly run_id?: string | null;
+  /** The process, as the person knows it; an older server does not send it. */
+  readonly workflow_name?: string | null;
+  /** What the step does, by its name; never its id. */
+  readonly step_name?: string | null;
+  /** The machine the step is for; null = any machine of the person (#3325). */
+  readonly device_id?: string | null;
+  readonly device_name?: string | null;
+  readonly device_online?: boolean;
+  readonly created_at?: string | null;
 };
 
 /**
@@ -43,10 +52,19 @@ export function readWaitingJobs(payload: unknown): WaitingJob[] {
         degrade_reason: typeof job.degrade_reason === "string" ? job.degrade_reason : null,
         step_id: typeof job.step_id === "string" ? job.step_id : null,
         run_id: typeof job.run_id === "string" && job.run_id ? job.run_id : null,
+        workflow_name: typeof job.workflow_name === "string" && job.workflow_name ? job.workflow_name : null,
+        step_name: typeof job.step_name === "string" && job.step_name ? job.step_name : null,
+        device_id: typeof job.device_id === "string" && job.device_id ? job.device_id : null,
+        device_name: typeof job.device_name === "string" && job.device_name ? job.device_name : null,
+        device_online: job.device_online === true,
+        created_at: typeof job.created_at === "string" ? job.created_at : null,
       },
     ];
   });
 }
+
+/** Linked, and to the person who is signed in. */
+export const isOurs = (status: DeviceStatus): boolean => status.linked && !status.of_another;
 
 /**
  * What the person is told about this machine.
@@ -58,6 +76,7 @@ export function readWaitingJobs(payload: unknown): WaitingJob[] {
 export function describeDevice(status: DeviceStatus | null): string {
   if (!status) return "Đang kiểm tra máy này…";
   if (!status.linked) return "Máy này chưa được liên kết";
+  if (status.of_another) return "Máy này đang liên kết với tài khoản khác";
   if (status.status === "pending") return "Đang chờ quản trị duyệt máy này";
   if (status.status === "revoked") return "Máy này đã bị thu hồi";
   if (status.status === "expired") return "Liên kết máy này đã hết hạn";
@@ -73,6 +92,10 @@ export function describeDevice(status: DeviceStatus | null): string {
  */
 const WAITING_TEXT: Record<string, string> = {
   login_required: "Cần anh chị đăng nhập rồi chạy tiếp",
+  folder_needed: "Cần anh chị chọn thư mục trên máy này",
+  folder_unreadable: "Không đọc được thư mục đã chọn",
+  file_name_unreadable: "Thư mục có tệp mang tên máy không đọc được",
+  too_many_files: "Thư mục có quá nhiều tệp (tối đa 5.000)",
   grant_miss: "Cần cấp quyền thư mục cho máy",
   // The person is signed in; the page asked for a code only they can type.
   manual_input_required: "Chưa nhập mã xác nhận trên trang nên ca làm đã dừng",
@@ -89,22 +112,76 @@ const WAITING_TEXT: Record<string, string> = {
   profile_unavailable: "Hồ sơ trình duyệt này chưa có tiện ích Cowork",
 };
 
-/** The suffix the dispatcher adds to a machine step's id; not part of its name. */
-const DEVICE_STEP_SUFFIX = "__device";
-
-function stepLabel(stepId: string | null | undefined): string {
-  if (!stepId) return "";
-  return stepId.endsWith(DEVICE_STEP_SUFFIX) ? stepId.slice(0, -DEVICE_STEP_SUFFIX.length) : stepId;
+/** "máy LAPTOP-01"; a machine already called "Máy …" keeps its name as it is. */
+export function machineLabel(name: string | null | undefined): string {
+  if (!name) return "máy này";
+  return /^máy\s/i.test(name) ? `m${name.slice(1)}` : `máy ${name}`;
 }
 
-export function describeWaiting(job: WaitingJob): string {
+/** Is this step another machine's, as far as this one can tell? */
+export function isElsewhere(job: WaitingJob, here: string | null | undefined): boolean {
+  return Boolean(job.device_id && here && job.device_id !== here);
+}
+
+/**
+ * Why the job waits, and on which machine. `here` = what this machine is called, for a
+ * step any machine may take: the same question may be open on several.
+ */
+export function describeWaitingReason(job: WaitingJob, here?: string | null): string {
   const why = WAITING_TEXT[job.degrade_reason ?? ""] ?? "Ca làm đang chờ máy này";
-  const step = stepLabel(job.step_id);
-  return step ? `${why} · bước ${step}` : why;
+  const machine = machineLabel(job.device_name ?? here);
+  if (why.includes("máy này")) return why.replace("máy này", machine);
+  return job.device_name ? `${why} (${machine})` : why;
+}
+
+export function describeWaiting(job: WaitingJob, here?: string | null): string {
+  const at = job.created_at ? new Date(job.created_at) : null;
+  const since = at && !Number.isNaN(at.getTime())
+    ? `từ ${at.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}` : null;
+  return [describeWaitingReason(job, here), job.step_name, since].filter(Boolean).join(" · ");
+}
+
+/** Said before the dialog opens: what choosing a folder lets Cowork do with it. */
+export const FOLDER_POINTS: readonly string[] = [
+  "Chọn thư mục là bật quyền đọc, ghi và gửi tệp cho máy này, chỉ trong thư mục đó.",
+  "Cowork đọc tên và dung lượng các tệp nằm ngay trong thư mục.",
+  "Danh sách được duyệt rồi, Cowork mới gửi tệp và chuyển tệp đã gửi vào thư mục con. Cowork không xoá, không đổi tên tệp.",
+  "Không dùng nữa thì bỏ thư mục ở trang Thiết bị.",
+];
+const FOLDER_HINT = FOLDER_POINTS.join(" ");
+
+/** Why a listing step waits for a (new) folder: `job_reasons.FOLDER_REASONS` on the server. */
+const FOLDER_REASONS = new Set([
+  "folder_needed", "grant_miss", "folder_unreadable", "file_name_unreadable", "too_many_files",
+]);
+
+/** The host's own refusals around the folder dialog, in words; anything else as it came. */
+export function describePickError(error: unknown): string {
+  const raw = String(error);
+  if (raw.includes("folder_name_unreadable")) {
+    return "Tên thư mục có ký tự Cowork không đọc được. Đổi tên thư mục rồi chọn lại.";
+  }
+  if (raw.includes("folder_not_local")) return "Chọn một thư mục nằm trên máy này.";
+  if (raw.includes("device_not_linked")) return "Máy này chưa được liên kết.";
+  if (raw.includes("device_of_another")) {
+    return "Máy này đang liên kết với tài khoản khác. Bấm “Liên kết máy này” để dùng máy bằng tài khoản đang đăng nhập.";
+  }
+  if (raw.includes("profile_in_use")) {
+    return "Đóng các cửa sổ Chrome mà Cowork đã mở, rồi bấm lại.";
+  }
+  if (raw.includes("status_404")) {
+    return "Máy chủ không tìm thấy việc này cho tài khoản đang đăng nhập. Mở thẻ Máy này xem máy đang liên kết với ai, rồi thử lại.";
+  }
+  if (raw.includes("folder_transfer_not_supported")) {
+    return "Hệ thống chưa hỗ trợ chọn thư mục từ bản Cowork này.";
+  }
+  return raw;
 }
 
 /** What a waiting row offers, decided by its reason (not one button for every row). */
 export type WaitingAction = {
+  /** Label of the button that opens the folder dialog (a listing step only). */
+  readonly pickFolder?: string;
   /** Label of the button that re-queues the job; absent when retrying cannot help. */
   readonly resume?: string;
   /** A Portal page that fixes the cause (opened in the system browser). */
@@ -118,8 +195,21 @@ export type WaitingAction = {
  * get a "chạy tiếp" button: the retry route refuses (409) every other reason, so the
  * button would only fail. The rest get a sentence that says what to do instead.
  */
-export function waitingAction(job: WaitingJob): WaitingAction {
+export function waitingAction(job: WaitingJob, elsewhere = false): WaitingAction {
   const reason = job.degrade_reason ?? "";
+  // A listing step never re-queues: it starts with the folder the person picks. The same
+  // when the folder it had is gone (unplugged, renamed, taken back).
+  if (reason === "folder_needed" || (job.kind === "file_list" && FOLDER_REASONS.has(reason))) {
+    return elsewhere
+      ? {
+        pickFolder: "Chọn thư mục trên máy này",
+        hint: `Lượt này bấm chạy từ ${machineLabel(job.device_name)}${job.device_online ? "" : " (đang tắt hoặc mất kết nối)"}. Chọn thư mục ở đây thì lượt chuyển sang chạy trên máy này. ${FOLDER_HINT}`,
+      }
+      : { pickFolder: "Chọn thư mục", hint: FOLDER_HINT };
+  }
+  if (elsewhere) {
+    return { hint: `Việc này ở ${machineLabel(job.device_name)}. Mở Cowork trên máy đó để xử lý. Máy đó không dùng nữa thì bỏ liên kết ở trang Thiết bị, rồi chạy tiếp ở đây.` };
+  }
   switch (reason) {
     case "login_required":
       return { resume: "Tôi đã đăng nhập" };

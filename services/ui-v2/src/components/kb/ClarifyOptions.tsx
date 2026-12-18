@@ -79,7 +79,7 @@ export function ClarifyOptions({
               variant="ghost"
               disabled={disabled}
               onClick={() => onPick(option)}
-              className="justify-start text-left"
+              className="justify-start whitespace-normal text-left"
             >
               <span>
                 {label}
@@ -96,7 +96,7 @@ export function ClarifyOptions({
           variant="ghost"
           disabled={disabled}
           onClick={() => onPick(escape)}
-          className="mt-1 justify-start border-t border-line-soft pt-2 text-left text-xs text-muted"
+          className="mt-1 justify-start whitespace-normal border-t border-line-soft pt-2 text-left text-xs text-muted"
         >
           <span>{optionLabel(escape)}</span>
         </Button>

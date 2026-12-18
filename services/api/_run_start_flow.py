@@ -88,6 +88,34 @@ def assert_input_objects_exist(inputs: dict | None, tenant_id: str) -> None:
             for name in missing])
 
 
+def assert_may_run_source_draft(cur, wf_data: dict, defn: Any, version_id: str | None,
+                                p) -> None:
+    """R-8 (spec ``workflow-create-api``): a run pinned to a DRAFT (snapshot row) of a
+    workflow created from source (``_source_pack``) is its owner's test run — anybody
+    else, admins aside, is refused (403) before a run row exists; raised inside the pin's
+    transaction, so a snapshot that pin just wrote is rolled back too. Every other run —
+    any published version, any workflow without the stamp — is not looked at."""
+    from ..runtime.workflow_versions import is_draft_version
+    from ._workflows_lifecycle_state import can_write, owner_of
+    from ._workflows_source_publish import carries_source_pack
+
+    if not carries_source_pack(defn) or not is_draft_version(cur, version_id):
+        return
+    if can_write(wf_data, p.username, is_admin=p.is_admin):
+        return
+    logger.warning("run start denied: draft %s of %s is its owner's test run (actor=%s)",
+                   version_id, wf_data.get("id"), p.username)
+    raise workflow_problem(
+        "PERMISSION_DENIED",
+        detail=(f"Bản nháp của quy trình chỉ chủ sở hữu ({owner_of(wf_data) or 'không rõ'}) "
+                "hoặc quản trị viên chạy thử được."),
+        detail_en="Only the workflow's owner or an admin may run its draft.",
+        resolution="Nhờ chủ quy trình chạy thử, hoặc chạy bản đã publish.",
+        resolution_en="Ask the owner to run the test, or run the published version.",
+        scope="run", phase="start", resource_id=str(wf_data.get("id") or ""),
+        extensions={"reason": "draft_owner_only", "workflow_version_id": version_id})
+
+
 async def start_run_flow(req, p, creds: Any) -> dict:
     """The ``POST /runs`` body (see module docstring). ``req.rerun_of`` (optional): the
     finished run this one re-runs — its access gate (D-3), its frozen parameter clock and a
@@ -180,6 +208,10 @@ async def start_run_flow(req, p, creds: Any) -> dict:
     )
     if _source is not None:  # D-7: the server's link to the old run (client value dropped)
         run_inputs[RERUN_OF_INPUT_KEY] = record_inputs[RERUN_OF_INPUT_KEY] = req.rerun_of
+    from ..runtime.devices.origin import origin_inputs  # the machine it is started from (#3325)
+    _origin = origin_inputs(store, tenant_id=_tid, user_sub=p.username)
+    run_inputs.update(_origin)
+    record_inputs.update(_origin)
 
     def _respond(run_id: str, version_id: Any) -> dict:
         out = {"run_id": run_id, "workflow_version_id": version_id}
@@ -199,6 +231,7 @@ async def start_run_flow(req, p, creds: Any) -> dict:
         with store._conn() as _c:
             version_id, _ = pin_for_request(_c.cursor(), req.workflow_id,
                                             req.workflow_version_id)
+            assert_may_run_source_draft(_c.cursor(), wf_data, _defn, version_id, p)
     except (VersionNotFound, PublishRefused) as exc:
         raise start_service.pin_problem(exc, req.workflow_id) from exc
     client = await rr._get_temporal_client()

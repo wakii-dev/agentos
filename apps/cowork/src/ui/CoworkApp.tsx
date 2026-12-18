@@ -16,12 +16,13 @@ import {
 import { type RecordRequest, describeRefusedLink, readRecordRequest } from "../recordRequest";
 import { describeAuthError, describeSession } from "../session";
 import { readTeachOpen } from "../teachLive";
-import { ASIDE_WIDTH_KEY, ChatAsideSplitter, readAsideWidth } from "./ChatAsideSplitter";
+import { ASIDE_WIDTH_KEY, ChatAsideSplitter, fitAsideWidth, readAsideWidth } from "./ChatAsideSplitter";
+import { AppNotice } from "./AppNotice";
 import { ChatPanel } from "./ChatPanel";
 import { ConversationSidebar } from "./ConversationSidebar";
 import { type InboxHandle, InboxPanel } from "./InboxPanel";
 import { LoginCard, SIGNED_OUT } from "./LoginCard";
-import { LoginPrompt } from "./LoginPrompt";
+import { MachineNotices } from "./MachineNotices";
 import { MachinePanel } from "./MachinePanel";
 import { MyWorkPanel } from "./MyWorkPanel";
 import { RunLivePanel } from "./RunLivePanel";
@@ -67,6 +68,13 @@ export function CoworkApp() {
       /* localStorage không khả dụng (chế độ riêng tư) — bỏ qua, chỉ mất nhớ width */
     }
   }, [asideWidth]);
+  const [windowWidth, setWindowWidth] = useState(() => window.innerWidth);
+  const asideShown = fitAsideWidth(asideWidth, windowWidth);
+  useEffect(() => {
+    const fit = () => setWindowWidth(window.innerWidth);
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
   const inbox = useRef<InboxHandle | null>(null);
   const register = useCallback((handle: InboxHandle) => { inbox.current = handle; }, []);
   // R-6: a finished turn moves its conversation to the top of the sidebar.
@@ -158,11 +166,17 @@ export function CoworkApp() {
 
   // Owner-only threads (R-6): another person signing in on this machine never sees
   // the previous one's open conversation, even one whose load was still in flight.
-  const lastUser = useRef<string | null>(null);
+  const [lastUser, shownUser] = [useRef<string | null>(null), useRef<string | null>(null)];
   const { startNew } = resume;
   useEffect(() => {
     const user = status.authenticated ? status.username : null;
-    if (user && lastUser.current && user !== lastUser.current) startNew();
+    if (user && lastUser.current && user !== lastUser.current) {
+      startNew();
+      teachSessionId.current = null; setLiveRunId(null); setAside((tab) => (tab === "run" ? "inbox" : tab));
+    }
+    // Cleared when someone LEAVES: a link that arrives after that belongs to whoever comes.
+    if (shownUser.current && user !== shownUser.current) { setTeachOpen(null); setRecordRequest(null); }
+    shownUser.current = user;
     if (user) lastUser.current = user;
   }, [startNew, status.authenticated, status.username]);
 
@@ -199,33 +213,37 @@ export function CoworkApp() {
       <div className="flex min-h-0 flex-1 flex-col gap-4 p-5">
         {/* Every Tauri host — desktop, iOS and Android (`isTauri`); not the plain-web bundle (R-7). */}
         {desktop && <UpdateBanner />}
-        {authError && <ErrorNote message={authError} />}
-        {linkError && <ErrorNote message={linkError} />}
+        {authError && <AppNotice message={authError} onClose={() => setAuthError("")} />}
+        {linkError && <AppNotice message={linkError} onClose={() => setLinkError("")} />}
         {resume.error && <div data-testid="conversation-error"><ErrorNote message={resume.error} /></div>}
-        {desktop && status.authenticated && <LoginPrompt onOpen={() => setAside("machine")} />}
+        {desktop && status.authenticated && <MachineNotices key={`notices-${status.username ?? ""}`} onOpenMachine={() => setAside("machine")} />}
         {!status.authenticated ? (
           <LoginCard desktop={desktop} onDone={(s) => { setStatus(s); setAuthError(""); }} onError={setAuthError} />
         ) : (
-          <div className="flex min-h-0 flex-1 gap-0">
+          // Keyed by the person: nothing a panel loaded for one is shown to the next (#3301).
+          <div key={status.username ?? ""} className="flex min-h-0 flex-1 gap-0">
             <ConversationSidebar transport={transport} activeId={chat.activeConversation} refreshKey={turnsDone}
               onOpen={resume.open} onNew={resume.startNew}
               onHidden={(id) => { if (id === chat.activeConversation) resume.startNew(); }} />
-            <ChatPanel chat={chat} onReview={(id) => void transport.review(id).catch((e: unknown) => setAuthError(String(e)))}
+            <ChatPanel chat={chat} onReview={(id) => (desktop
+                // A ticket that is gone may have a successor: the inbox must know it.
+                ? transport.review(id).catch((e: unknown) => { inbox.current?.refresh(); throw e; })
+                : setAside("inbox"))}
               onOpenRun={desktop ? openRun : undefined} onLoadOlder={resume.loadOlder} loadingOlder={resume.loadingOlder} />
-            <ChatAsideSplitter width={asideWidth} onWidth={setAsideWidth} />
+            <ChatAsideSplitter width={asideShown} onWidth={setAsideWidth} />
             <aside
-              className="relative flex min-h-0 shrink-0 flex-col gap-3 overflow-y-auto"
-              style={{ width: `${asideWidth}px` }}
+              className="flex min-h-0 shrink-0 flex-col gap-3"
+              style={{ width: `${asideShown}px` }}
             >
               {/* The web bundle has only the host-free tabs (Hộp việc, Việc của tôi). */}
-              <nav aria-label="Bảng bên" className="flex gap-1 rounded-xl border border-line bg-card-2 p-1">
+              <nav aria-label="Bảng bên" className="flex shrink-0 gap-0.5 overflow-x-auto rounded-xl border border-line bg-card-2 p-1">
                 {ASIDE_TABS.filter((tab) => (desktop ? tab.id !== "run" || liveRunId : WEB_TABS.includes(tab.id))).map((tab) => (
                   <button
                     key={tab.id}
                     type="button"
                     data-testid={`aside-tab-${tab.id}`}
                     aria-current={aside === tab.id ? "page" : undefined}
-                    className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition ${
+                    className={`flex-auto cursor-pointer whitespace-nowrap rounded-lg px-1.5 py-2 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                       aside === tab.id ? "bg-card text-ink shadow-sm" : "text-muted hover:text-ink"
                     }`}
                     onClick={() => setAside(tab.id)}
@@ -234,7 +252,8 @@ export function CoworkApp() {
                   </button>
                 ))}
               </nav>
-              <div className="min-h-0">
+              {/* Only what is under the tabs scrolls: a long list must neither squeeze nor carry them away. */}
+              <div data-testid="aside-body" className="relative min-h-0 flex-1 overflow-y-auto">
                 {aside === "inbox" && (
                   <InboxPanel transport={transport} active={status.authenticated} register={register}
                     onDecided={(row) => chat.resumeRun(row.run_id)} />

@@ -38,6 +38,45 @@ def get_temporal_namespace(default: str = "default") -> str:
     return os.environ.get("AGENTOS_TEMPORAL_NAMESPACE", default)
 
 
+# ── Public web-page screenshot (activities/web_page_screenshot, GitLab #2895) ──
+
+
+def get_page_shot_allowed_hosts() -> tuple[str, ...]:
+    """Hosts a ``web_page_screenshot`` may open (``AGENTOS_PAGE_SHOT_ALLOWED_HOSTS``,
+    comma-separated, lowercase, suffix match: ``fptshop.com.vn`` also allows
+    ``www.fptshop.com.vn``). Default ``fptshop.com.vn``; an empty value ⇒ nothing allowed."""
+    raw = os.environ.get("AGENTOS_PAGE_SHOT_ALLOWED_HOSTS", "fptshop.com.vn")
+    return tuple(h for h in (p.strip().lower().strip(".") for p in raw.split(",")) if h)
+
+
+def _page_shot_ms(name: str, default: int, lo: int, hi: int) -> int:
+    """A millisecond env in ``[lo, hi]``; unset / junk / out of range ⇒ ``default``."""
+    try:
+        value = int(os.environ.get(name, "").strip())
+    except ValueError:
+        return default
+    return value if lo <= value <= hi else default
+
+
+def get_page_shot_timeout_ms() -> int:
+    """Navigation timeout of one page screenshot (``AGENTOS_PAGE_SHOT_TIMEOUT_MS``,
+    1000–120000, default 40000)."""
+    return _page_shot_ms("AGENTOS_PAGE_SHOT_TIMEOUT_MS", 40_000, 1_000, 120_000)
+
+
+def get_page_shot_settle_ms() -> int:
+    """Wait after ``domcontentloaded`` before the shot, for late content
+    (``AGENTOS_PAGE_SHOT_SETTLE_MS``, 0–15000, default 2500)."""
+    return _page_shot_ms("AGENTOS_PAGE_SHOT_SETTLE_MS", 2_500, 0, 15_000)
+
+
+def get_page_shot_max_bytes() -> int:
+    """Largest stored page shot, so it can be attached to Jira through the MCP gateway (its
+    request cap is ~1 MB and the file travels base64, +33%). ``AGENTOS_PAGE_SHOT_MAX_BYTES``,
+    100000-5000000, default 700000 (FADS-53464: an 840 KB PNG was refused with 413)."""
+    return _page_shot_ms("AGENTOS_PAGE_SHOT_MAX_BYTES", 700_000, 100_000, 5_000_000)
+
+
 def get_signal_reconciler_interval_seconds(default: int = 30) -> int:
     """Sweep interval (seconds) for the approval-signal reconciler loop
     (``AGENTOS_SIGNAL_RECONCILER_INTERVAL_SECONDS``).

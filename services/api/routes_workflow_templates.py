@@ -81,7 +81,7 @@ def _workflow(store, p: Principal, wf_id: str, *, write: bool) -> dict:
     try:
         return (load_for_write(store, tenant_of(p), wf_id, actor_sub=p.username,
                                is_admin=p.is_admin) if write
-                else _load(store, tenant_of(p), wf_id, is_admin=p.is_admin))
+                else _load(store, tenant_of(p), wf_id, is_admin=p.is_admin, principal=p))
     except WorkflowNotFound:
         raise HTTPException(404, detail=f"Không tìm thấy quy trình {wf_id}") from None
     except PermissionError as exc:

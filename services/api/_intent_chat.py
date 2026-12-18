@@ -21,11 +21,12 @@ uses, and only then:
   gateway path (spec access-request-chat-self-service R-1/R-2).
 
 The non-KB reply goes out as ONE ``done`` frame carrying ``cards`` (validated
-``chat_card`` union, the same builders Cowork uses). It is NOT written to the KB
-transcript: ``kb_message`` is the Q&A record (verdict/tier/citations), and the
-audit row of the turn is ``intent_event`` (written by the gateway). The frame
-therefore carries ``message_id = null`` (no feedback on a card) and echoes the
-conversation the client is in, so the FE keeps the live card on screen.
+``chat_card`` union, the same builders Cowork uses). The reply is NOT written to the
+KB transcript: ``kb_message`` is the Q&A record (verdict/tier/citations), and the
+audit row of the turn is ``intent_event`` (written by the gateway). The person's own
+row IS written, by the caller (``routes_kb_chat._prepare_turn``, #2968), so reopening
+the conversation shows what they asked. The frame carries ``message_id = null`` (no
+feedback on a card) and echoes the conversation, which the caller has already opened.
 
 Guard: the gateway's S0 runs ``guard.check_input`` on surface ``kb_chat``. When
 the turn is then handed to the KB cascade, its own input guard sees the SAME
@@ -252,6 +253,15 @@ def _route(
         problems = cards.value_problems(definition, submitted)
         text = prior_turn_text(conn, tenant_id=tenant_id, turn_id=form.get("of_turn"),
                                principal_sub=principal.username) or text
+    if form is None:
+        # #3077: a ticket of ANOTHER chain is refused with the right chain named: no run,
+        # no Jira read, no other use case (one decision in ticket_ref.other_chain)
+        foreign = ticket_ref.other_chain(conn, tenant_id=tenant_id, text=text)
+        if foreign is not None:
+            copy = ticket_ref.other_chain_refusal(foreign)
+            return [_done(reply=copy, cards=[cards.held("policy_denied", copy)],
+                          turn_id=turn_id, intent=chosen_label or "",
+                          conversation_id=conversation_id, verdict="abstained")]
     allowed = allowed_labels(conn, principal, tenant_id=tenant_id)
     # #2201: a turn that is ONLY a ticket key / link offers the tenant's intake workflow
     # (code, no model); the gateway still checks RBAC and verifies the key as the person.

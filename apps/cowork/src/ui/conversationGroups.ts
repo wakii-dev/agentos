@@ -47,7 +47,11 @@ export const SIDEBAR_WIDE_PX = 1280;
 /** The person's own choice on this device (localStorage; a per-viewer convenience). */
 export const SIDEBAR_OPEN_KEY = "cowork.sidebar.open";
 
+/** Below this the list, the chat and the side column do not fit beside each other (#3306). */
+export const SIDEBAR_FITS = 1140;
+
 export function readSidebarOpen(width: number): boolean {
+  if (width < SIDEBAR_FITS) return false;
   try {
     const saved = localStorage.getItem(SIDEBAR_OPEN_KEY);
     if (saved === "1") return true;

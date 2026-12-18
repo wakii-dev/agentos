@@ -1,14 +1,13 @@
 """Approval card amendments, API side (spec access-request-chat-self-service R-10).
 
 Harness components: **Governance** (only the inputs the approval step declares in
-``editable_inputs``; the gates of ``routes_approvals`` run first) + **Validation** (a
-new value passes the workflow's own input contract — ``runtime/approval_amendments``,
-which calls the ONE value check ``chat_card_form.value_problems``; a fixed ``values``/``enum`` list still refuses
-anything outside it) + **Context**
-(the card's pickers list the system's own choices, fetched AS THE APPROVER: their
-bearer — or the workflow OWNER's bound credential when the source server's strategy is
-``skill_owner_secret`` (spec approver-executor-split R-3) — read tools only — the rule ``tools/mcp_options.source_tool_problem`` applies
-inside ``load_options``).
+``editable_inputs``; the gates of ``routes_approvals`` run first) + **Validation** (a new value
+passes the workflow's own input contract — ``runtime/approval_amendments``, which calls the ONE
+value check ``chat_card_form.value_problems``; a fixed ``values``/``enum`` list still refuses
+anything outside it) + **Context** (the card's pickers list the system's own choices, fetched AS
+THE APPROVER: their bearer — or the workflow OWNER's bound credential when the source server's
+strategy is ``skill_owner_secret`` (spec approver-executor-split R-3) — read tools only — the rule
+``tools/mcp_options.source_tool_problem`` applies inside ``load_options``).
 
 A choices source is ``x-agentos-options-from`` on the ``editable_inputs`` entry, else on
 the workflow input. It may add ``"search": "<tool argument>"``: the search text is sent
@@ -33,6 +32,9 @@ from typing import Any, Iterable, Mapping
 
 from fastapi import HTTPException
 
+from . import _approval_read_memo as rm
+from ._approval_suggest_fanout import merge_suggested
+
 from services.runtime.db_async import options_connection
 from services.runtime.tools.mcp_options import MAX_OPTIONS, Choice
 
@@ -50,6 +52,7 @@ def _definition(store: Any, run: Mapping[str, Any]) -> dict:
     return defn or {}
 
 
+@rm.memoized(rm.card_key)
 def _context(store: Any, appr: Mapping[str, Any]) -> tuple[dict, dict]:
     run = store.get_run(str(appr.get("run_id") or "")) or {}
     if not run:
@@ -120,6 +123,8 @@ def editable_fields(store: Any, appr: Mapping[str, Any]) -> list[dict[str, Any]]
                            ) else None
         field = _build_field(spec, params=current, text="", today=date.today(),
                              required=require)
+        if isinstance(entry.get("label"), str) and entry["label"].strip():  # #3287 R-7
+            field["label"] = entry["label"].strip()  # the step's wording; the input keeps its own
         if entry_multiple(entry):  # R-26: a list, one value per line (chips on the card)
             field["multiple"] = True
         # a picker also when the run suggests values (R-11: suggestions are its first options)
@@ -146,6 +151,7 @@ def editable_fields(store: Any, appr: Mapping[str, Any]) -> list[dict[str, Any]]
     return fields
 
 
+@rm.memoized(rm.card_key)
 def prefilled_values(store: Any, appr: Mapping[str, Any]) -> dict[str, str]:
     """``{input: value}`` of the fields the card shows PREFILLED (approval-card-prefill) — what
     a list filtered by such a field must read before the approver saves anything."""
@@ -165,6 +171,7 @@ def with_editable_inputs(store: Any, rows: list[dict]) -> list[dict]:
     return rows
 
 
+@rm.memoized_async(rm.source_key)
 async def _tool_choices(store: Any, raw: Any, *, tenant_id: str, query: str,
                         token: str | None, sub: str, worker_id: str | None = None,
                         bound: dict[str, str] | None = None,
@@ -229,6 +236,7 @@ def card_edits(raw: str, allowed: Mapping[str, Any]) -> dict[str, str]:
             if k in allowed and isinstance(v, str) and v.strip()}
 
 
+@rm.memoized(rm.bound_key)
 def _bound(store: Any, raw: Any, run: Mapping[str, Any], definition: dict,
            edits: Mapping[str, str] | None = None) -> tuple[dict[str, str], list[str]]:
     """The source's ``arguments`` (``tools/mcp_options.bound_arguments``) read on the run's
@@ -241,6 +249,7 @@ def _bound(store: Any, raw: Any, run: Mapping[str, Any], definition: dict,
     return bound_arguments(raw, _board(store, run, definition, edits))
 
 
+@rm.memoized(rm.board_key)
 def _board(store: Any, run: Mapping[str, Any], definition: dict,
            edits: Mapping[str, str] | None = None) -> dict[str, Any]:
     """The run's blackboard under its effective inputs under the card's unsaved edits."""
@@ -286,18 +295,6 @@ async def _suggested(store: Any, entry: Mapping[str, Any], run: Mapping[str, Any
         needle = fold(query)
         pairs = [c for c in pairs if needle in fold(c.value) or needle in fold(c.label)]
     return pairs, reason
-
-
-def merge_suggested(suggested: list[Choice], others: list[Choice]
-                    ) -> list[tuple[Choice, bool]]:
-    """Suggestions first (marked ``True``), then the other choices not already listed. A
-    suggestion that is only a code (label == value, e.g. a ``suggested`` ``${ref}``) takes the
-    name the source gives the same value (#2672: «80002» ⇒ «Kho tổng Hà Nội»): the source row
-    was dropped as a duplicate, so its name never reached the card."""
-    named = {c.value: c for c in others if c.label and c.label != c.value}
-    seen = {c.value for c in suggested}
-    out = [(named.get(c.value, c) if c.label == c.value else c, True) for c in suggested]
-    return out + [(c, False) for c in others if c.value not in seen]
 
 
 async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
@@ -496,5 +493,5 @@ async def take_amendments(store: Any, appr: Mapping[str, Any], amendments: Mappi
 
 
 __all__ = ["DEFAULT_LIMIT", "MAX_QUERY_LEN", "SEARCH_KEY", "choices", "editable_fields",
-           "excluded_problems", "merge_suggested",
-           "refused", "take_amendments", "with_editable_inputs"]
+           "excluded_problems", "merge_suggested", "refused", "take_amendments",
+           "with_editable_inputs"]

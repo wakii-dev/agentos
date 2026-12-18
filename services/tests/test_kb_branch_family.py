@@ -136,6 +136,37 @@ def test_title_labels_keep_a_shared_word_inside_the_case_phrase():
     assert branch.option_labels(sections) == [r for _k, r, _a, _d in ROLES_REF]
 
 
+# ── #2982: one document's section labels keep compound words whole ──────────
+
+
+def _one_doc(*headings: str) -> list:
+    return [branch.Section(i, i, 1.0, h, "Chính sách hỗ trợ sinh con", "x", i, "")
+            for i, h in enumerate(headings)]
+
+
+@pytest.mark.parametrize("headings, labels", [
+    # was "đích" / "Tổ chức thực hiện": "mục" dropped as a structure word
+    (("Điều 1. Mục đích", "Điều 5. Tổ chức thực hiện"),
+     ["Mục đích", "Tổ chức thực hiện"]),
+    # was "nghĩa" / "cấp …": "định" and "phụ" dropped from inside the compounds
+    (("Điều 2. Định nghĩa", "Điều 3. Phụ cấp sinh con"), ["Định nghĩa", "Phụ cấp sinh con"]),
+    # the shared phrase still goes, so the case words are what is offered (R-3)
+    (("Điều 4. Phụ cấp trực cuối tuần cho nhân sự chính thức",
+      "Điều 8. Phụ cấp trực cuối tuần cho cộng tác viên thời vụ"),
+     ["nhân sự chính thức", "cộng tác viên thời vụ"]),
+    (("III. Nội dung", "a) Đối tượng áp dụng"), ["Nội dung", "Đối tượng áp dụng"]),
+])
+def test_one_document_labels_are_whole_phrases(headings, labels):
+    assert branch.option_labels(_one_doc(*headings)) == labels
+
+
+def test_headings_nothing_tells_apart_keep_the_word_wise_rule():
+    sections = _one_doc("1. Mức", "2. Mức")
+    shared = set.intersection(*(set(branch.tokens(s.heading)) for s in sections))
+    assert branch.option_labels(sections) == [
+        branch.distinguishing_label(s.heading, shared) or s.heading for s in sections]
+
+
 # ── G6 (N6): the named document keeps all of its sections ───────────────────
 
 
@@ -349,6 +380,26 @@ def test_picking_a_case_answers_from_that_case_whatever_the_marks(pg_conn, monke
     assert "1.740.000" in prompt and "1.130.000" not in prompt and "2.960.000" not in prompt
     assert data["verdict"] == kb_answer.VERDICT_ANSWERED, data
     assert {c["document_id"] for c in data["citations"]} == {a2}
+
+
+def test_the_pick_is_what_the_transcript_shows_for_the_user(pg_conn, monkeypatch):
+    """#2966 B02: after a pick the user bubble read as the PREVIOUS question. The user
+    row keeps the question (the cascade and the rewrite read ``content``) and carries
+    the picked option, taken from the conversation's own ask-back."""
+    docs = _referral_kb(pg_conn)
+    ForbiddenLLM().install(monkeypatch)
+    cid, question = _conversation(pg_conn), "Thưởng giới thiệu ứng viên là bao nhiêu?"
+    asked = _done(_turn(pg_conn, question, conversation_id=cid))
+    option = next(o for o in asked["clarify_options"] if o["label"] == "Kỹ thuật viên")
+    chunk = _chunk_with(pg_conn, docs["A2"]["document_id"], "1.740.000")
+    ScriptedLLM([f"Kỹ thuật viên được hưởng thưởng 1.740.000 đồng [c:{chunk}]."]
+                ).install(monkeypatch)
+    _done(_pick_turn(pg_conn, question, conversation_id=cid, section_id=option["section_id"]))
+    users = [r for r in kb_answer.store.list_messages(pg_conn, TENANT, cid)
+             if r["role"] == "user"]
+    assert [u["content"] for u in users] == [question, question]
+    assert not users[0]["clarify_options"]
+    assert users[1]["clarify_options"] == [option]
 
 
 def test_picking_a_member_retrieval_missed_fetches_its_document(pg_conn, monkeypatch):

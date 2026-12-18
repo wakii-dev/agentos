@@ -7,6 +7,8 @@ ledger's own bookkeeping.
 """
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from services.runtime.activities import mcp_call as mcp_call_mod
@@ -334,6 +336,37 @@ def test_a_whole_value_ticket_key_stays_readable_in_the_ledger_copy(key):
     assert out["nested"]["k"] == key
     assert out["keys"][0] == key
     assert "Nguyen Van An" not in out["comment_body"]
+
+
+# ── #3143: the id a tool returns survives the ledger redaction ──────────────────────────
+# Evidence: from 2026-12-09 Jira comment ids reached 1680000 and the phone rule masked them
+# («PHONE_NUMBER_1»), so _platform_writes lost the bot's own comments ⇒ use cases re-ran.
+
+@pytest.mark.parametrize("cid", ["1680000", "1696291", "1699134"])
+def test_a_returned_comment_id_stays_readable_in_the_ledger_copy(cid):
+    out = mcp_call_mod._redact(
+        {"id": cid, "created": "2026-12-12T11:43:44.120+0700",
+         "comment_id": cid, "attachments": [{"id": cid, "filename": "a.png"}]}, TENANT)
+    assert out["id"] == cid
+    assert out["comment_id"] == cid
+    assert out["attachments"][0]["id"] == cid
+
+
+def test_a_phone_number_outside_an_id_key_stays_masked():
+    phone = "0912345678"
+    out = mcp_call_mod._redact(
+        {"id": "1696291", "phone": phone, "comment_body": f"gọi em số {phone} nhé"}, TENANT)
+    assert out["id"] == "1696291"
+    assert phone not in json.dumps(out, ensure_ascii=False)
+
+
+def test_only_a_bare_number_under_an_id_key_is_restored_by_the_helper():
+    assert restore_whole_value_keys({"id": "1696291"}, {"id": "«PHONE_NUMBER_1»"}) \
+        == {"id": "1696291"}
+    assert restore_whole_value_keys({"note": "1696291"}, {"note": "«PHONE_NUMBER_1»"}) \
+        == {"note": "«PHONE_NUMBER_1»"}
+    assert restore_whole_value_keys({"id": "id 0912345678"}, {"id": "id «PHONE_NUMBER_1»"}) \
+        == {"id": "id «PHONE_NUMBER_1»"}
 
 
 def test_a_key_inside_free_text_is_not_restored_by_the_helper():

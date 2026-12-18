@@ -158,6 +158,18 @@ _CQT_FETCH_ACTIVITIES = {"fetch_tax_sources", "fetch_cqt_sources"}
 # fetches. Retries transient HTTP failures; a ToS-allowlist rejection raises a
 # ValueError (TargetNotAllowedError) → non-retryable.
 _PRICE_CRAWLER_ACTIVITIES = {"fetch_competitor_prices"}
+#: ``tools.mcp_gate.FOLDER_TRANSFER_ACTIVITY`` (a literal: workflow sandbox; pinned by a test).
+FOLDER_TRANSFER_ACTIVITY = "folder_transfer"
+#: A step on the person's own machine (``activities/edge_dispatch``; pinned by a test).
+MACHINE_STEP_ACTIVITY = "edge_dispatch"
+#: ``edge_dispatch.DEFAULT_JOB_TIMEOUT_SECONDS`` (pinned by the same test).
+_MACHINE_STEP_SECONDS = 12 * 3600
+_MACHINE_STEP_GRACE = 3 * 3600
+#: What another attempt at a machine step cannot change. Temporal compares class NAMES, so a
+#: subclass is not covered by its base: the wait itself, ``EdgeStepWaiting``, IS an
+#: ``EdgeDispatchError`` and is retried because its own name is not here (#3349, #3298).
+_MACHINE_STEP_PERMANENT = ("EdgeDispatchError", "EdgeStepGrantMissing", "DeviceJobError",
+                           "TypeError", "KeyError", "AttributeError")
 
 
 def _is_fetch_step(step: dict, activity_name: str = "") -> bool:
@@ -189,8 +201,27 @@ def _is_fetch_step(step: dict, activity_name: str = "") -> bool:
     return False
 
 
+#: ``AwaitingLoginError`` (Temporal sees the class NAME): the run is already parked on a person
+#: and ``frontier_with_login_waits`` owns the wait. Another attempt would only park it again,
+#: and a ``folder_transfer``, which retries without end, would never reach that wait (#3310).
+_PERSON_WAIT = "AwaitingLoginError"
+
+
 def _retry_policy_for(activity_name: str, worker_retry: dict | None = None) -> RetryPolicy:
     """Build retry policy. Worker-level config takes precedence over defaults."""
+    if activity_name == MACHINE_STEP_ACTIVITY:
+        # It waits for a person, up to the deadline on its job (#3349). An attempt ends after
+        # 25 minutes or with the worker that ran it (every deploy): neither is a failure, so
+        # attempts are not counted unless the step says so.
+        declared = worker_retry or {}
+        first = declared.get("initial_interval_s", 5)
+        return RetryPolicy(
+            initial_interval=timedelta(seconds=first),
+            maximum_interval=timedelta(seconds=declared.get("max_interval_s", max(first, 60))),
+            maximum_attempts=declared.get("max_attempts", 0),
+            backoff_coefficient=declared.get("backoff_coefficient", 2.0),
+            non_retryable_error_types=["PermissionError", "ValueError", _PERSON_WAIT,
+                                       *_MACHINE_STEP_PERMANENT])
     if worker_retry:
         return RetryPolicy(
             initial_interval=timedelta(seconds=worker_retry.get("initial_interval_s", 60)),
@@ -213,6 +244,7 @@ def _retry_policy_for(activity_name: str, worker_retry: dict | None = None) -> R
                 # A missing login-session binding is DETERMINISTIC: no retry can bind a
                 # session the user never created → fail fast (was a 30+ min retry storm).
                 "SessionNotBoundError",
+                _PERSON_WAIT,
             ],
         )
     if activity_name in _PRICE_CRAWLER_ACTIVITIES:
@@ -228,6 +260,15 @@ def _retry_policy_for(activity_name: str, worker_retry: dict | None = None) -> R
             maximum_attempts=3,
             non_retryable_error_types=["PermissionError", "ValueError", "TargetNotAllowedError"],
         )
+    if activity_name == FOLDER_TRANSFER_ACTIVITY:
+        # Its memory is a ledger and its limit is its own deadline (spec
+        # cowork-folder-transfer D-9): a worker that restarts or a tool that is down for an
+        # hour must not end a folder half sent. Permanent refusals are raised non-retryable.
+        return RetryPolicy(
+            initial_interval=timedelta(seconds=15), maximum_interval=timedelta(minutes=5),
+            maximum_attempts=0,
+            non_retryable_error_types=["PermissionError", "ValueError", _PERSON_WAIT,
+                                       "EdgeDispatchError"])
     # D1c (harness-hardening): even the DEFAULT policy marks a missing workflow/def
     # non-retryable so a permanent "not found" never storms the worker (the live
     # cluster saw create_scheduled_run/load_workflow_def retried 3000+ times).
@@ -240,8 +281,23 @@ def _retry_policy_for(activity_name: str, worker_retry: dict | None = None) -> R
             "WorkflowDefNotFound",
             # Missing login-session binding is permanent → fail fast, never retry-storm.
             "SessionNotBoundError",
+            _PERSON_WAIT,
         ],
     )
+
+
+def _whole_step_limit(activity_name: str, inputs: dict) -> timedelta | None:
+    """The end of a machine step over ALL its attempts; ``None`` = no such limit. Its job ends
+    at its own deadline, with a reason for the person: this comes three hours later (a worker
+    with a backlog starts late), for a step that cannot even read its job and would otherwise
+    be tried again without end."""
+    if activity_name != MACHINE_STEP_ACTIVITY:
+        return None
+    try:
+        seconds = int(inputs.get("timeout_s") or _MACHINE_STEP_SECONDS)
+        return timedelta(seconds=max(seconds, 0) + _MACHINE_STEP_GRACE)
+    except (TypeError, ValueError, OverflowError):  # the activity refuses it, by name
+        return timedelta(seconds=_MACHINE_STEP_SECONDS + _MACHINE_STEP_GRACE)
 
 
 def is_cancellation(exc: BaseException | None) -> bool:
@@ -273,4 +329,4 @@ def step_error_text(exc: BaseException) -> str:
 
 __all__ = ["is_cancellation", "MCP_CALL_CODES", "MCP_CALL_REASONS", "_BI_FETCH_ACTIVITIES", "_CQT_FETCH_ACTIVITIES",
            "_FETCH_ACTIVITIES", "_PRICE_CRAWLER_ACTIVITIES", "_describe_failure",
-           "_is_fetch_step", "_retry_policy_for", "item_error_fields", "step_error_text"]
+           "_is_fetch_step", "_retry_policy_for", "_whole_step_limit", "item_error_fields", "step_error_text"]

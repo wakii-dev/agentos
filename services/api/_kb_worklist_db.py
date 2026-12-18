@@ -26,7 +26,7 @@ The tab-signal registry (DATA)
 Each entry is ``tab_id → (module, callable)`` resolving to ``count(conn, tenant_id)
 -> int``. The counters reuse the vocabulary each owning module already declares
 (``faq_approval.IN_CHAIN_STATUSES``, ``table_verify.STATUS_QUARANTINED``,
-``doc_ingest.OCR_REVIEW_STATUS``) so a status renamed in one place cannot drift a
+``_kb_vocab.LIFECYCLE_OCR_REVIEW``) so a status renamed in one place cannot drift a
 badge out of sync. Every query is tenant-scoped in SQL and bounded (``count(*)``),
 never a Python-side filter.
 
@@ -52,7 +52,7 @@ import logging
 from typing import Any, Callable
 
 from services.runtime.knowledge import faq_approval, read_scope, table_verify, tenant_scope
-from services.runtime.knowledge.doc_ingest import OCR_REVIEW_STATUS
+from services.runtime.migrations._kb_vocab import LIFECYCLE_OCR_REVIEW
 from services.runtime.knowledge.kb_acl_predicates import row_active
 
 logger = logging.getLogger("agentos.api.kb.worklist")
@@ -113,20 +113,27 @@ def _count_feedback_negative(conn: Any, tenant_id: str, depts: frozenset[str] | 
 
 def _count_documents_ocr_review(conn: Any, tenant_id: str,
                                 depts: frozenset[str] | None) -> int:
-    """Scanned PDFs whose OCR text awaits a human release — the 'documents' tab.
+    """Documents waiting at Chờ duyệt OCR in the reader's departments — the
+    'documents' tab badge.
 
-    ``doc_ingest.OCR_REVIEW_STATUS`` is the single state a document parks on when it
-    needs the OCR review gate; serving is blocked until a human acts (R-7).
+    The WHERE is the document list's own (``_kb_doc_list.lifecycle_clauses``: the
+    ``lifecycle_status`` filter + the ``my_departments`` scope), so the badge equals
+    the ``total`` of ``GET /kb/documents?lifecycle_status=ocr_review&my_departments=true``
+    (#3125). That state is also the one the OCR buttons are offered on
+    (``doc_lifecycle_actions.rule_ocr``); a pre-lifecycle document
+    (``lifecycle_status IS NULL``) gets no OCR button and is not counted (#3123).
     """
+    from ._kb_doc_list import lifecycle_clauses
+
+    clauses, params = lifecycle_clauses(
+        {"states": [LIFECYCLE_OCR_REVIEW], "scoped": True, "read_depts": depts})
     with conn.cursor() as cur:
         cur.execute(
             "SELECT count(*) AS n FROM kb_document d "
             "JOIN kb_collection c ON c.id = d.collection_id "
             "LEFT JOIN kb_category cat ON cat.id = d.category_id "
-            "WHERE c.tenant_id = %(tenant)s AND d.status = %(status)s AND "
-            f"{read_scope.predicate('cat.owner_department_slug')}",
-            {"tenant": tenant_id, "status": OCR_REVIEW_STATUS,
-             "depts": read_scope.bind(depts)})
+            f"WHERE c.tenant_id = %(tenant)s AND {' AND '.join(clauses)}",
+            {**params, "tenant": tenant_id})
         return _scalar(cur.fetchone())
 
 

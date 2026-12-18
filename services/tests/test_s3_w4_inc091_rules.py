@@ -1,8 +1,8 @@
-"""INC-09.1 1.8.0 (spec ams-inc-09-1-aegis 12.B / 12.C / 11.B / 11.H / 11.N, #2176; spec CHƯA được duyệt) — bảng chân trị chạy
+"""INC-09.1 1.15.0 (spec ams-inc-09-1-aegis 12.B / 12.C / 11.B / 11.H / 11.N, #2176 / #3039 / #3215) — bảng chân trị chạy
 BIỂU THỨC CỦA PACK THÀNH PHẨM qua engine thật (derive_column, rule_table_decision, pandas — None đi qua pandas), so với
-kỳ vọng VIẾT TAY của mô phỏng nháp 11 (``_inc091_oracle``): 316 kịch bản cả đơn, 375 tổ hợp gói, 43 + 6 ca sai kiểu
+kỳ vọng VIẾT TAY (``_inc091_oracle``): 357 kịch bản cả đơn, 400 tổ hợp gói, 44 + 6 ca sai kiểu
 qua cổng output thật của hub (contract_view + drop_undeclared + validate_schema) với output_schema của fixture. Mỗi
-lỗi cố ý (19 loại của 11b, 11 loại của 11d/11e + 4 loại thêm) áp lên BẢN SAO TRONG BỘ NHỚ của pack thật và phải làm
+lỗi cố ý (nhóm 11b / 11d / 11e + nhóm #3215) áp lên BẢN SAO TRONG BỘ NHỚ của pack thật và phải làm
 bảng chân trị đỏ. Thuần (không PG, không conftest): ``pytest --noconftest``."""
 from __future__ import annotations
 
@@ -30,7 +30,8 @@ def run_order(pl: P.Pipeline, s: dict) -> dict:
         out["final"] = "held" if s["b_read"] == "sys" and gate == "B2" else gate
         return out
     state = s["w_state"] if s["w_state"] in ("foreign", "truncated") else "ok"
-    w = P.warranty_answer(origin["orig_code"], s["contracts_by"].get(origin["orig_code"], []), state)
+    w = None if s["w_state"] == "unread" else P.warranty_answer(  # None = the soft warranty read failed
+        origin["orig_code"], s["contracts_by"].get(origin["orig_code"], []), state)
     k = pl.contracts(origin, w)
     if k["gate"]:
         out["final"] = k["gate"]
@@ -38,8 +39,8 @@ def run_order(pl: P.Pipeline, s: dict) -> dict:
     pkgs = k["pkgs"]
     rows = []
     for p in pkgs:
-        rows.append(P.pkg_row(pl.k, O.RET[s["returns"].get(p["code"], "pending_1")], p["hd"], p["hpc"], p["tt"],
-                              p["code"]))
+        rows.append({**P.pkg_row(pl.k, O.RET[s["returns"].get(p["code"], "pending_1")], p["hd"], p["hpc"], p["tt"],
+                                 p["code"]), "unread": p["unread"]})
     if s["r_foreign"]:
         rows = [{**rows[0], "gate": "B4b"}]
     pick = pl.run_packages(rows)
@@ -68,10 +69,10 @@ def check_orders(pack: dict | None = None) -> list[str]:
 
 # ── s05b on RAW OrderReturnIndex docs (nháp 12: no envelope — flags computed in the expression) ────────────────
 def ret_doc(code="RT-1", status=4, created="2026-11-17T12:00:00", shop="Shop mẫu", pkgs=("00925035",), **kw):
-    """Một bản ghi ``Return`` (PascalCase + Details[].warrantyDetails[] camelCase — casing theo spec 12.C)."""
-    doc = {"OrderReturnId": "796f2e57-0000-0000-0000-000000000001", "OrderReturnCode": code, "Status": status,
-           "StatusName": kw.get("status_name", "Hoàn thành"), "CreatedDate": created, "ShopName": shop,
-           "Details": [{"warrantyDetails": [{"itemCode": c, "itemCodeRoot": "SKU-X"} for c in pkgs]}]}
+    """Phần phiếu trả của một bản ghi (phẳng, camelCase — response.select của aegis ict-return-read)."""
+    doc = {"orderReturnId": "796f2e57-0000-0000-0000-000000000001", "orderReturnCode": code, "status": status,
+           "orderReturnStatusName": kw.get("status_name", "Hoàn thành"), "createdDate": created, "shopName": shop,
+           "details": [{"warrantyDetails": [{"itemCode": c, "itemCodeRoot": "SKU-X"} for c in pkgs]}]}
     for k, v in kw.items():
         if k != "status_name":
             if v == "__del__":
@@ -83,8 +84,9 @@ def ret_doc(code="RT-1", status=4, created="2026-11-17T12:00:00", shop="Shop m�
 
 def _s05b(pl: P.Pipeline, returns, pkgs=None, gate="") -> dict:
     k = pl.k
-    row = {"gate1": gate, "pkgs": pkgs if pkgs is not None
-           else [{"code": "00925035", "name": "BH", "hd": 2, "status_name": "", "tt": "3", "hpc": True}],
+    row = {"gate1": gate, "w_read": "ok", "pkgs": pkgs if pkgs is not None
+           else [{"code": "00925035", "name": "BH", "hd": 2, "status_name": "", "tt": "3", "hpc": True,
+                  "unread": 0}],
            "lookup": O.A, "r_items": P.answer(returns),
            **{c: k[c] for c in ("k_split", "k_trans", "k_active", "k_cancel", "k_done", "k_ret_cancel",
                                 "k_pending")}}
@@ -120,11 +122,21 @@ def check_s05b(pack: dict | None = None) -> list[str]:
     want("tool_error: read_failed", r["r_failed"] == 1 and r["pkg_rows"][0]["read_failed"] == 1
          and "đọc đơn trả" in r["r_err"], r["r_err"])
 
-    r = _s05b(pl, P.return_answer(O.A, ["__no_return__"]))
-    want("vắng Return: incomplete", r["r_incomplete"] == 1 and r["pkg_rows"][0]["incomplete"] is True,
+    r = _s05b(pl, P.return_answer(O.A, [{}]))
+    want("không khoá phiếu trả = chưa có phiếu", r["r_incomplete"] == 0 and r["r_missing"] == 0
+         and r["r_foreign"] == 0 and r["all_13"] is False and r["pkg_rows"][0]["pkg_found"] is False,
          r["pkg_rows"][0])
 
-    r = _s05b(pl, P.return_answer(O.A, [ret_doc() | {"Details": "__del__"}]))
+    for key in ("status", "orderReturnCode"):
+        doc = ret_doc()
+        del doc[key]
+        r = _s05b(pl, P.return_answer(O.A, [doc]))
+        want(f"có phiếu mà thiếu {key}: incomplete", r["r_incomplete"] == 1
+             and r["pkg_rows"][0]["incomplete"] is True, r["pkg_rows"][0])
+
+    doc = ret_doc()
+    del doc["details"]
+    r = _s05b(pl, P.return_answer(O.A, [doc]))
     want("vắng Details: details_missing", r["r_missing"] == 1
          and r["pkg_rows"][0]["details_missing"] is True, r["pkg_rows"][0])
 
@@ -138,7 +150,33 @@ def check_s05b(pack: dict | None = None) -> list[str]:
     r = _s05b(pl, P.return_answer(O.A, []))
     want("rỗng: không lỗi, không gói", r["r_failed"] == 0 and r["total_raw"] == 0
          and r["pkg_rows"][0]["pkg_found"] is False, r["pkg_rows"][0])
+
+    # #3215: «gói nằm trong đơn trả huỷ» là cờ THEO GÓI (không còn «mọi đơn trả đã huỷ»)
+    live_other = ret_doc(code="RT-L", status=1, created="2026-11-20T09:00:00", pkgs=("00925036",))
+    r = _s05b(pl, P.return_answer(O.A, [ret_doc(code="RT-13", status=13, status_name="Đã hủy"), live_other]))
+    row = r["pkg_rows"][0]
+    want("gói chỉ ở đơn 13, đơn khác còn live: pkg_13", row["pkg_13"] is True and row["pkg_found"] is False
+         and r["all_13"] is False, row)
+    want("gói chỉ ở đơn 13: chữ cho người đọc nêu mã + tên trạng thái", "RT-13" in row["return_text"]
+         and "Đã hủy" in row["return_text"], row["return_text"])
+    r = _s05b(pl, P.return_answer(O.A, [ret_doc(code="RT-13", status=13, created="2026-11-10T09:00:00"),
+                                        ret_doc(code="RT-L", status=1, created="2026-11-20T09:00:00")]))
+    row = r["pkg_rows"][0]
+    want("gói ở cả đơn 13 và đơn live: live thắng", row["pkg_found"] is True and row["pkg_status"] == 1
+         and row["pkg_13"] is True and "RT-L" in row["return_text"], row)
+    r = _s05b(pl, P.return_answer(O.A, [live_other]))
+    want("đơn live không chứa gói: không found, không pkg_13", r["pkg_rows"][0]["pkg_found"] is False
+         and r["pkg_rows"][0]["pkg_13"] is False, r["pkg_rows"][0])
+    r = _s05b(pl, P.return_answer(O.A, [ret_doc(status=13, pkgs=("00925036",))]))
+    want("đơn 13 chứa gói KHÁC: pkg_13 false", r["pkg_rows"][0]["pkg_13"] is False, r["pkg_rows"][0])
     return bad
+
+
+def check_dup(pack: dict | None = None) -> list[str]:
+    """C18 vẫn là lưới an toàn: cùng mã gói mà hai kết luận khác nhau ⇒ Monitor (dữ liệu thật không còn tới đây, nên dựng tay)."""
+    pl = P.Pipeline(copy.deepcopy(pack) if pack else None)
+    got = pl.pick([{"code": "00925035", "check_id": "return_done"}, {"code": "00925035", "check_id": "return_cancelled"}])
+    return [] if (got["final"], got["route"]) == ("package_duplicate_conflict", "monitor") else [got["final"]]
 
 
 def check_egress(pack: dict | None = None) -> list[str]:
@@ -168,7 +206,7 @@ def check_packages(pack: dict | None = None) -> list[str]:
         by.setdefault(d["code"], []).append(d["check_id"])
     bad = []
     for i, (rs, hd, hpc) in enumerate(combos):
-        exp = O.oracle_pkg(rs, hd, hpc)
+        exp = O.oracle_pkg(rs)  # the contract (hd / hpc) is evidence only — it never decides a package (Q4)
         got = by.get(f"P{i:04d}", [])
         if got != [exp]:
             bad.append(f"{rs}/HĐ{hd}/hpc={hpc!r}: {got} != [{exp}]")
@@ -237,13 +275,13 @@ def check_f1(pack: dict | None = None, order_schema: dict | None = None, warrant
 
 
 # ── base truth tables ────────────────────────────────────────────────────────────────────────────────────────
-def test_the_316_order_scenarios_match_the_hand_written_oracle():
-    assert len(_scen()) == 316
+def test_the_357_order_scenarios_match_the_hand_written_oracle():
+    assert len(_scen()) == 357
     assert check_orders() == []
 
 
-def test_the_375_package_combinations_match_the_hand_written_oracle():
-    assert len(O.pkg_combos()) == 375
+def test_the_400_package_combinations_match_the_hand_written_oracle():
+    assert len(O.pkg_combos()) == 400
     assert check_packages() == []
 
 
@@ -277,6 +315,7 @@ def test_the_constants_stay_strings_through_the_table_and_pandas():
     k = P.consts(P.load_pack())
     assert (k["k_split"], k["k_trans"]) == ("7", "3") and isinstance(k["k_split"], str)
     assert (k["k_active"], k["k_cancel"], k["k_done"], k["k_ret_cancel"], k["k_pending"]) == (1, 2, 4, 13, [1, 2, 3])
+    assert k["k_order_done"] == "4" and isinstance(k["k_order_done"], str)  # #3215: the one cell of «đạt Bước 4.1»
     assert k["k_ok"] == 1
 
 
@@ -321,42 +360,98 @@ def many(*fns):
     return apply
 
 
+def check_order_status_text(pack: dict | None = None) -> list[str]:
+    """#3215 (review P2-1): the order status the ticket note and the evidence image show is the VIETNAMESE name read
+    from the status table by the CODE, whatever name (English on the real system) upstream sends."""
+    pl = P.Pipeline(copy.deepcopy(pack) if pack else None)
+    bad = []
+    for code, upstream, vi in ((4, "Completed", "Hoàn tất"), (3, "FullReturn", "Trả hàng toàn phần"),
+                               (5, "PartialReturn", "Trả hàng một phần"), (2, "Cancelled", "Hủy")):
+        got = pl.trace(O.order(O.A, orderStatus=code, orderStatusName=upstream), None, "ok")["order_status"]
+        if got != vi:
+            bad.append(f"mã {code} ({upstream}): hiện «{got}», cần «{vi}»")
+    got = pl.trace(O.order(O.A, orderStatus=99, orderStatusName="Whatever"), None, "ok")["order_status"]
+    if got != "không rõ":
+        bad.append(f"mã lạ: hiện «{got}»")
+    return bad
+
+
+def check_order_done_known(pack: dict | None = None) -> list[str]:
+    """#3215 (review P3-7): an order_done that is not a code of the status table stops the run (fail-loud) instead
+    of turning every known order into N1."""
+    pack = copy.deepcopy(pack) if pack else P.load_pack()
+    P.table(pack, "ams_w4_inc_09_1_constants")[0]["order_done"] = "77"
+    try:
+        P.consts(pack)
+    except Exception:  # noqa: BLE001 - the OperationError of the pack's own check
+        return []
+    return ["order_done «77» (không có trong bảng trạng thái đơn) không dừng lượt chạy"]
+
+
 ORDERS, PACKAGES, F1 = check_orders, check_packages, check_f1
-S05B, EGRESS = check_s05b, check_egress
+STATUS_TEXT, DONE_KNOWN = check_order_status_text, check_order_done_known
+S05B, EGRESS, DUP = check_s05b, check_egress, check_dup
 MUTATIONS = {
-    # nháp 11 (a)–(g) + 502 business (11b)
-    "(a) HĐ1 + đơn trả chưa xong ⇒ AMS": (patch("s05d_cells", "cell",
-        "'none_active' if col['r_state'] == 'only_13' else 'active_other'",
-        "'none_active' if col['r_state'] in ['only_13', 'pending'] else 'active_other'"), PACKAGES),
-    "(b) mọi đơn trả 13 + HĐ1 ⇒ không ra C17": (rule_values("contract_active_returns_cancelled", ["nobody"]),
-                                                PACKAGES),
-    "(c) thiếu đơn trả ⇒ ICT5": (patch("s05d_cells", "cell", "'q1_ams' if col['rri'] == 1 else ", ""), PACKAGES),
-    "(g) C14 trước mã ICT5": (set_prio("return_data_incomplete", 0), ORDERS),
-    # e2627
+    # #3215 — kết luận theo ĐƠN TRẢ của từng gói (mỗi dòng: bỏ bản sửa ⇒ bảng đỏ)
+    "đơn trả chờ coi như không có": (patch("s05d_cells", "r_state", "col['pkg_status'] in col['k_pending']", "False"),
+                                      PACKAGES),
+    "gói chỉ ở đơn 13 coi như không tìm thấy": (patch("s05d_cells", "r_state", "col['pkg_13'] == True", "False"),
+                                                 PACKAGES),
+    "trạng thái lạ coi như đã xong": (patch("s05d_cells", "r_state", "('unknown' if col['pkg_found'] == True",
+                                             "('done' if col['pkg_found'] == True"), PACKAGES),
+    "bỏ cờ đọc lỗi / cắt đơn trả (C14)": (patch("s05d_cells", "cell", "'q1_ams' if col['rri'] == 1 else ", ""),
+                                          PACKAGES),
+    "hợp đồng quyết kết luận gói": (patch("s05d_cells", "cell", "'return_' + col['r_state']",
+        "('return_' + col['r_state']) if col['hd'] in [col['k_active'], col['k_cancel']] else 'q1_ams'"), PACKAGES),
+    "luật đơn trả huỷ không khớp": (rule_values("return_cancelled", ["nobody"]), PACKAGES),
+    "luật đơn trả chờ không khớp": (rule_values("return_open_handoff", ["nobody"]), PACKAGES),
+    "luật trạng thái lạ không khớp": (rule_values("return_status_unknown", ["nobody"]), PACKAGES),
+    "bỏ cờ pkg_13 ở s05b": (patch("s05b_package_rows", "pkg_rows", "'pkg_13': h13 != None", "'pkg_13': False"),
+                            S05B),
+    "đơn trả huỷ chỉ xét đơn live": (patch("s05b_package_rows", "dead",
+        "== col['k_ret_cancel']]", "== col['k_ret_cancel'] and False]"), S05B),
+    "C14 sau Bước 5": (set_prio("return_data_incomplete", 21), ORDERS),
+    "Bước 5 trước Monitor": (set_prio("return_open_handoff", 7), ORDERS),
+    "đã xong thắng đang chờ": (set_prio("return_done", 19), ORDERS),
+    "đã huỷ thắng đã xong": (set_prio("return_cancelled", 29), ORDERS),
+    "không tìm thấy thắng đã huỷ": (set_prio("return_not_found", 29), ORDERS),
+    "bỏ phép so trùng mã khác kết quả (C18)": (patch("s06b_pick", "dup", "> 1]) > 0 else 0", "> 99]) > 0 else 0"),
+                                               DUP),
+    # #3215 — Bước 4.1 (đơn gốc Hoàn tất) và N2 (không có dòng Bảo hành Boltech)
+    "bỏ cổng N1 (mọi mã đều đạt)": (patch("s01d_origin", "gate", "col['st_raw'] != col['k_order_done']", "False"),
+                                    ORDERS),
+    "bỏ cổng B10 (mã lạ đi tiếp)": (patch("s01d_origin", "gate", "'B10' if col['st_ok'] == 0", "'B10' if False"),
+                                    ORDERS),
+    "mã trạng thái đọc từ đơn trên ticket, không từ đơn gốc": (patch("s01d_origin", "st_raw",
+        "map_value('orderStatus', col['orig'], '')", "map_value('orderStatus', col['a'], '')"), ORDERS),
+    "tập mã đạt viết cứng trong biểu thức": (patch("s01d_origin", "gate", "col['st_raw'] != col['k_order_done']",
+                                                    "col['st_raw'] not in ['3', '4', '5']"), ORDERS),
+    "mã ngoài bảng status_map vẫn đạt": (patch("s01d_origin", "st_ok", " and col['st_name'] != ''", ""), ORDERS),
+    "N2 che B9 (bỏ vế hợp đồng đọc được)": (patch("s03b_contracts", "gate",
+        "(col['w_read'] != 'ok' or len(col['contracts']) == 0)", "True"), ORDERS),
+    "N2 không xét dòng hàng": (patch("s03b_contracts", "gate", "col['wd_ok'] == 1 and col['lines_ok'] == 1 and len(col['wl']) == 0",
+                                     "col['wd_ok'] == 1 and len(col['wl']) == 0"), ORDERS),
+    "bỏ cổng N2": (patch("s03b_contracts", "gate", "'N2' if col['wd_ok'] == 1", "'N2' if False and col['wd_ok'] == 1"),
+                   ORDERS),
+    # e2627 / nháp 11
     "bỏ kiểm hai chiều": (patch("s01d_origin", "trace", " or col['b_base'] != col['a_code']", ""), ORDERS),
     "tra hợp đồng bằng mã đơn tách": (patch("s01d_origin", "orig",
         "(col['trace'] == 'pair' and col['a_kind'] != 'split')", "(col['trace'] == 'pair')"), ORDERS),
     "bỏ transType": (many(patch("s03b_contracts", "trans_ok", "map_value('transType', k, None) != col['k_trans']",
                                 "False"),
-                          patch("s05d_cells", "cell", " and col['tt'] == col['k_trans']", ""),
                           patch("s03b_contracts", "k_ok", "cell_text(map_value('transType', k, None)) == "
                                 "map_value('transType', k, None) and ", "")), ORDERS),
-    "bỏ hasProviderContract": (patch("s05d_cells", "hpc_true",
-        "1 if col['hpc'] == True and cell_text(col['hpc']) == 'True' else 0", "1"), PACKAGES),
     "warrantyDetails thiếu = không có Boltech": (patch("s03b_contracts", "wd",
         "map_value('warrantyDetails', col['orig'], None)",
         "map_value('warrantyDetails', col['orig'], None) or [{'itemCode': cell_text(map_value('warrantyItemCode', k, "
         "''))} for k in col['contracts']]"), ORDERS),
-    "một gói đạt thay vì mọi gói": (set_prio("resolved", 1), ORDERS),
     "đi tiếp sang đơn thứ ba": (patch("s01b_trace", "need_b", "col['a_base_kind'] == 'ok'",
                                       "col['a_base_kind'] in ['ok', 'bad']"), ORDERS),
-    "bỏ kiểm dòng hàng": (many(patch("s03b_contracts", "gate", "col['w_set'] == col['k_set'] == col['l_set']",
-                                     "col['w_set'] == col['k_set']"),
+    "bỏ kiểm dòng hàng": (many(patch("s03b_contracts", "gate", "col['w_set'] != col['l_set'] or ", ""),
                                patch("s03b_contracts", "counts_ok", " and col['w_cnt'][c] == col['q_sum'][c]", "")),
                           ORDERS),
-    "bỏ kiểm warrantyDetails": (many(patch("s03b_contracts", "gate", "col['w_set'] == col['k_set'] == col['l_set']",
-                                           "col['k_set'] == col['l_set']"),
-                                     patch("s03b_contracts", "gate", "len(col['wl']) == 0 or ", ""),
+    "bỏ kiểm warrantyDetails": (many(patch("s03b_contracts", "gate", "col['w_set'] != col['l_set'] or (col['w_read'] == 'ok' and col['w_set'] != col['k_set'])",
+                                           "col['k_set'] != col['l_set']"),
                                      patch("s03b_contracts", "w_set",
                                            "sorted(set([map_value('itemCode', d, '') for d in col['wl']])) if "
                                            "col['wd_ok'] == 1 else []",
@@ -364,12 +459,9 @@ MUTATIONS = {
                                            "col['contracts']]))")), ORDERS),
     "ghép theo tên": (patch("s03b_contracts", "k_set", "map_value('warrantyItemCode', k, '')",
                             "map_value('warrantyItemName', k, '')"), ORDERS),
-    "bỏ phép so trùng mã khác kết quả (C18)": (patch("s06b_pick", "dup", "> 1]) > 0 else 0", "> 99]) > 0 else 0"),
-                                               ORDERS),
-    "C6 / C7 hợp đồng 2 thành 1": (set_const("contract_cancelled", 1), PACKAGES),
     "đơn trả xong 4 thành 3": (set_const("return_done", 3), PACKAGES),
     "bỏ cổng B5 (100 dòng)": (patch("s03b_contracts", "w_state", "'truncated' if", "'ok' if"), ORDERS),
-    "bỏ cổng B6 (bảo hành rỗng)": (patch("s03b_contracts", "gate", "'B6' if len(col['contracts']) == 0 else",
+    "bỏ cổng B6 (bảo hành rỗng)": (patch("s03b_contracts", "gate", "'B6' if col['w_read'] == 'ok' and len(col['contracts']) == 0 else",
                                          "'B6' if False else"), ORDERS),
     # nháp 12 / R-51: cờ tính trên dòng thô trong biểu thức (không envelope)
     "bỏ lọc khớp khít orderCode (bảo hành)": (patch("s03b_contracts", "contracts",
@@ -379,13 +471,22 @@ MUTATIONS = {
     "bỏ lọc khớp khít orderCode (đơn trả)": (patch("s05b_package_rows", "rets",
         "cell_text(map_value('orderCode', x, '')) == cell_text(col['lookup'])", "True"), S05B),
     "đo truncated trên 50 dòng đã cắt": (patch("s05b_package_rows", "r_trunc",
-        "len(col['rets']) > 50", "len(col['rets50']) > 50"), S05B),
+        "len(col['docs']) > 50", "len(col['rets50']) > 50"), S05B),
     "bỏ cờ thiếu Return (incomplete)": (patch("s05b_package_rows", "r_incomplete",
         "1 if len(", "0 if len("), S05B),
     # 11d / 11e (kiểu + hằng)
     "bảng hằng split_order_type = 7 (số)": (set_const("split_order_type", 7), None),
     "bảng hằng boltech_trans_type = 3 (số)": (set_const("boltech_trans_type", 3), None),
+    "bảng hằng order_done = 4 (số)": (set_const("order_done", 4), None),
+    "bảng hằng order_done rỗng": (set_const("order_done", ""), None),
+    "order_done ngoài bảng trạng thái vẫn chạy": (patch("s00d_constants", "k_ok",
+        " and len([r for r in (col['status_map'] or []) if r and cell_text(map_value('side', r, '')) == 'order' and "
+        "cell_text(map_value('raw', r, '')) == col['k_order_done']]) == 1", ""), DONE_KNOWN),
+    "tên trạng thái đơn lấy từ tên upstream": (patch("s01d_origin", "order_status",
+        "([cell_text(map_value('name', r, '')) for r in (col['status_map'] or []) if r and cell_text(map_value('side', r, '')) == 'order' and cell_text(map_value('raw', r, '')) == cell_text(map_value('orderStatus', col['a'], ''))] + ['không rõ'])[0]",
+        "cell_text(map_value('orderStatusName', col['a'], ''))[:60]"), STATUS_TEXT),
     "bảng hằng boltech_trans_type = «1»": (set_const("boltech_trans_type", "1"), ORDERS),
+    "bảng hằng order_done = «3»": (set_const("order_done", "3"), ORDERS),
     "orderType so «07» như đơn tách": (patch("s01b_trace", "a_kind", "and not regex_match(col['a_type'], '^0*' + "
                                              "col['k_split'] + '$')", ""), ORDERS),
     "quantity chuỗi được nhận": (patch("s03b_contracts", "qty_ok", "cell_text(map_value('quantity', d, None)) != "
@@ -405,7 +506,10 @@ def _red(name: str) -> bool:
         except Exception:  # noqa: BLE001 - the OperationError of the pack's own type check
             return True
         return False
-    return bool(suite(pack))
+    try:
+        return bool(suite(pack))
+    except Exception:  # noqa: BLE001 - a mutation that crashes the engine is caught loudly too (e.g. no package rows)
+        return True
 
 
 @pytest.mark.parametrize("name", sorted(MUTATIONS))
@@ -467,3 +571,11 @@ def test_a_raw_float_or_object_trans_type_is_a_held_schema_fault():
         assert (st, cls) == ("fault", rf.SYSTEM), raw
         assert hub_gate(P.warranty_answer(O.A, [O.contract(tt=O.service_trans(raw))]), ws)[0] == "ok"
     assert hub_gate(P.warranty_answer(O.A, [O.contract(tt=3.0)]), ws)[0] == "ok"
+
+
+def test_the_order_status_in_the_texts_is_vietnamese_from_the_code_not_the_upstream_name():
+    assert check_order_status_text() == []
+
+
+def test_an_order_done_that_is_not_a_status_code_stops_the_run():
+    assert check_order_done_known() == []

@@ -32,11 +32,17 @@ describe("describeWaiting", () => {
     }
   });
 
-  it("shows the step's name without the dispatcher's __device suffix", () => {
-    expect(describeWaiting({ job_id: "ej", degrade_reason: "login_required", step_id: "s03_tai_bang_ke__device" }))
-      .toBe("Cần anh chị đăng nhập rồi chạy tiếp · bước s03_tai_bang_ke");
-    expect(describeWaiting({ job_id: "ej", degrade_reason: "login_required", step_id: "tai-bang-ke" }))
-      .toBe("Cần anh chị đăng nhập rồi chạy tiếp · bước tai-bang-ke");
+  it("says the step by its name, the machine and since when, and never shows an id (#3326)", () => {
+    const at = new Date(2026, 11, 17, 14, 28);
+    expect(describeWaiting({
+      job_id: "ej", degrade_reason: "folder_needed", step_id: "s01_folder", step_name: "Đọc tên file",
+      device_name: "LAPTOP-01", created_at: at.toISOString(),
+    })).toBe("Cần anh chị chọn thư mục trên máy LAPTOP-01 · Đọc tên file · từ 14:28");
+    expect(describeWaiting({ job_id: "ej", degrade_reason: "login_required", step_id: "s03__device" }))
+      .toBe("Cần anh chị đăng nhập rồi chạy tiếp");
+    // Any machine may take it: each one names itself. A name with "Máy" is not said twice.
+    expect(describeWaiting({ job_id: "ej", degrade_reason: "folder_needed" }, "Máy macos"))
+      .toBe("Cần anh chị chọn thư mục trên máy macos");
   });
 
   it("never prints an unknown reason code", () => {

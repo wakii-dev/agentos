@@ -282,6 +282,7 @@ def test_a_reopened_monitor_only_ticket_is_reassigned_without_pl_or_assignee():
 
 # ── R-2: other statuses keep the Monitor; no Monitor ⇒ as before ──────────────
 
+# #3166 R-14: re-assign only on ams_open_statuses again ⇒ 1. Confirm keeps the Monitor
 @pytest.mark.parametrize("status", ["1. Confirm", "2. In Progress"])
 def test_an_outside_monitor_on_a_ticket_not_open_is_kept(status):
     vars_ = _w1_01(status, OUTSIDER, assignee=OUTSIDER)
@@ -339,7 +340,8 @@ def test_a_use_case_without_a_fields_row_gets_the_monitor_gate_too():
     assert [_w1_01_guard(sid, blocked) for sid in ASK_BACK] == [False, False]
     # an AMS Monitor ⇒ straight to the use case, as before
     ams = _w1_01("0. OPEN", AMS, use_case=use_case)
-    assert _w1_01_guard("s07e_fields_handoff", ams) is False
+    # #2993 R-13: empty Assignee ⇒ W1-02 also sets Assignee = Monitor (s07e was False)
+    assert _w1_01_guard("s07e_fields_handoff", ams) is True
     assert _w1_01_guard("s07c_action", ams) is True
 
 
@@ -468,6 +470,7 @@ def test_the_w1_02_card_names_the_outside_monitor_and_why(status):
     assert card["ticket_view"]["monitor"] == OUTSIDER
 
 
+# #3166 R-14: 1. Confirm is not Open ⇒ no note for an outsider (as before #2993)
 @pytest.mark.parametrize("status,monitor", [
     ("0. OPEN", AMS), ("1. Confirm", OUTSIDER), ("0. OPEN", "")])
 def test_the_w1_02_card_has_no_note_otherwise(status, monitor):

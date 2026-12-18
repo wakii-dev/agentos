@@ -5,16 +5,18 @@ Intent Gateway routes to ``workflow:<id>`` park a confirmation bound to
 ``plan_hash`` (``_intent_chat.portal_turn`` → ``surface_cowork.park_confirmation``).
 This route consumes it — through the EXACT door Cowork's ``POST /chat`` confirm
 uses (``routes_chat_gateway._prepare_confirm`` → ``chat_confirm`` →
-``_chat_dispatch.start_confirmed_plan``), so there is one consume rule, one
-``runs.trigger`` check and one executor, not a Portal copy of them.
+``_chat_dispatch.start_confirmed_plan``), so there is one consume rule, one run rule
+(``dispatch.may_start_plan`` → ``membership_access.may_trigger``, spec
+kb-chat-intent-access R-9) and one executor, not a Portal copy of them.
 
 Only the RESPONSE differs: Portal is a JSON client (the run then lives on
 ``/runs/:id``), so this returns the started run and its first ``run_status`` card
 instead of relaying the run over an AI-SDK stream.
 
-A person who may route turns but not start runs (``runs.trigger``) gets a ``held`` card
-naming the roles to ask an administrator for, not a raw 403 (spec
-access-request-chat-self-service R-15); nothing is consumed and no run starts.
+A person the run rule refuses (no ``runs.trigger`` and no explicit roster row of the
+workflow's worker) gets a ``held`` card naming the roles to ask an administrator for, not
+a raw 403 (spec access-request-chat-self-service R-15); nothing is consumed and no run
+starts.
 
 ``follow: true`` (spec access-request-chat-self-service R-8/R-12): the answer is the KB
 SSE stream of ``_kb_chat_follow.follow_stream`` instead — the run relayed in the chat
@@ -40,8 +42,10 @@ from ._intent_chat import ROUTE_PERMISSION
 from ._kb_response import KbJSONResponse
 from .auth import Principal, bearer, require_permission, tenant_of
 from .rate_limit_redis import quota_guard
+from .errors import AppException
 from .routes_chat_gateway import (
-    MAX_ID_CHARS, MAX_IDEMPOTENCY_CHARS, ConfirmMessage, _prepare_confirm, _problem,
+    MAX_ID_CHARS, MAX_IDEMPOTENCY_CHARS, RUN_DENIED_REASON, ConfirmMessage, _prepare_confirm,
+    _problem,
 )
 
 router = APIRouter(tags=["kb-chat"], default_response_class=KbJSONResponse)
@@ -90,6 +94,18 @@ class KbRecheckBody(BaseModel):
     #: ``recheck:<run_id>`` — the chip id a degraded run's message offered (R-8).
     chip_id: str = Field(min_length=1, max_length=128)
     conversation_id: str | None = Field(default=None, max_length=64)
+
+
+def _held_hint(exc: AppException) -> str | None:
+    """The held card's copy for a confirm-door refusal, or ``None`` (re-raise it): the run
+    rule (R-9) → R-15's roles hint; a tool whose server no longer admits the caller
+    (R-11, re-judged at confirm — #3038) → that refusal's own copy, never the run hint."""
+    from ._chat_dispatch import TOOL_REFUSED_REASON
+
+    reason = exc.extensions.get("reason")
+    if reason == RUN_DENIED_REASON:
+        return run_role_hint()
+    return exc.safe_detail if reason == TOOL_REFUSED_REASON else None
 
 
 def _sse(stream) -> StreamingResponse:
@@ -153,22 +169,22 @@ async def kb_chat_confirm(
     key = _idempotency_key(idempotency_key)
     if body.follow:
         await _own_conversation(p, tenant_id, body.conversation_id)
-    if body.decision == "approve":
-        from .authz_evaluator import authorize
-
-        if not authorize(p, RUN_PERMISSION).allow:  # R-15: guidance, not a raw 403
-            hint = run_role_hint()
-            if body.follow:
-                return _sse(answer_stream(hint, turn_id=body.turn_id,
-                                          conversation_id=body.conversation_id,
-                                          cards=[cards.held("policy_denied", hint)]))
-            return {"ok": True, "data": {"cancelled": False, "run_id": None,
-                                         "workflow_id": None, "run_path": None,
-                                         "card": cards.held("policy_denied", hint),
-                                         "reply": hint}}
     message = ConfirmMessage(kind="confirm", of_turn=body.turn_id,
                              plan_hash=body.plan_hash, decision=body.decision)
-    prepared = dict(await asyncio.to_thread(_prepare_confirm, p, tenant_id, message, key))
+    try:  # the run rule is checked inside, BEFORE the confirmation is consumed
+        prepared = dict(await asyncio.to_thread(_prepare_confirm, p, tenant_id, message, key))
+    except AppException as exc:
+        hint = _held_hint(exc)  # R-15: guidance, not a raw 403
+        if hint is None:
+            raise
+        if body.follow:
+            return _sse(answer_stream(hint, turn_id=body.turn_id,
+                                      conversation_id=body.conversation_id,
+                                      cards=[cards.held("policy_denied", hint)]))
+        return {"ok": True, "data": {"cancelled": False, "run_id": None,
+                                     "workflow_id": None, "run_path": None,
+                                     "card": cards.held("policy_denied", hint),
+                                     "reply": hint}}
     if prepared.get("cancelled") and body.follow:
         return _sse(answer_stream("Dạ, em bỏ qua việc này. Anh chị cần gì cứ nhắn em.",
                                   turn_id=body.turn_id, conversation_id=body.conversation_id))
@@ -218,8 +234,6 @@ async def kb_chat_recheck(
     from services.runtime.ai import chat_cards as cards
     from services.runtime.ai.chat_run_followup import recheck_run_of
 
-    from .authz_evaluator import authorize
-
     tenant_id = tenant_of(p)
     key = _idempotency_key(idempotency_key)
     source = recheck_run_of(body.chip_id)
@@ -227,12 +241,15 @@ async def kb_chat_recheck(
         raise _problem("VALIDATION_ERROR", "Nút kiểm lại không hợp lệ.",
                        reason="recheck_chip_invalid")
     await _own_conversation(p, tenant_id, body.conversation_id)
-    if not authorize(p, RUN_PERMISSION).allow:  # R-15, as on Đồng ý
-        hint = run_role_hint()
+    try:  # the run rule (R-9) via the same confirm door, as on Đồng ý
+        prepared = dict(await asyncio.to_thread(prepare_recheck, p, tenant_id, source, key))
+    except AppException as exc:
+        hint = _held_hint(exc)  # R-15
+        if hint is None:
+            raise
         return _sse(answer_stream(hint, turn_id=body.chip_id,
                                   conversation_id=body.conversation_id,
                                   cards=[cards.held("policy_denied", hint)]))
-    prepared = dict(await asyncio.to_thread(prepare_recheck, p, tenant_id, source, key))
     prepared = await _started(p, tenant_id, prepared, creds)
     return _sse(follow_stream(prepared, principal=p, tenant_id=tenant_id,
                               turn_id=str(prepared["turn_id"]),

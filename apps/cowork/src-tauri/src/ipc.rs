@@ -270,6 +270,10 @@ pub async fn chat_send(
             safe_header_value("idempotency_key", key)?,
         ));
     }
+    // A run started by this turn belongs to this machine (#3325).
+    if let Some(device_id) = state.device().active_id() {
+        headers.push(("X-Cowork-Device", device_id));
+    }
     let bearer = state.bearer().await?;
     let request = state
         .core()

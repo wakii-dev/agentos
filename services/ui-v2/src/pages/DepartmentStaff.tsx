@@ -11,6 +11,7 @@
  * thị; backend vẫn chặn). Người dùng tới từ sidebar, hoặc từ câu lỗi "nhờ lead đơn vị gốc cấp
  * quyền tại Nhân sự của phòng" mà quy trình báo cho nhân viên.
  */
+import { PageFrame } from "@/components/PageFrame";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { EmptyState, ErrorNote, PageHeader, Spinner } from "@/components/ui";
@@ -75,8 +76,7 @@ export function DepartmentStaffPage() {
   const data = q.data;
 
   return (
-    <div className="ao-rise">
-      <PageHeader title={t(MSG.title)} desc={t(MSG.desc)} />
+    <PageFrame className="ao-rise" head={<PageHeader title={t(MSG.title)} desc={t(MSG.desc)} />}>
       <div className="flex flex-col gap-5">
         {data && (
           <p className="text-sm text-muted">
@@ -110,6 +110,6 @@ export function DepartmentStaffPage() {
           pending={revoke.isPending} onClose={() => setRevoking(null)}
           onConfirm={(note) => revoke.mutate({ ...revoking, note })} />
       )}
-    </div>
+    </PageFrame>
   );
 }

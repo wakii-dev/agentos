@@ -130,11 +130,11 @@ def test_inc111_lane_uses_vads_and_covers_the_vaccine_outcomes():
     row = next(r for r in LANE.load_rows() if r["workflow_id"] == "wf_ams_inc_11_1")
     plan = LANE.plan_row(row)
     assert plan.tenant == "long_chau"
-    assert plan.needed[plan.instance] == ("ams-w2-order-payment-investigation", "2.7.0")
+    assert plan.needed[plan.instance] == ("ams-w2-order-payment-investigation", "2.14.0")
     assert "VADS, Long Châu" in row["ref"] and "2.1.1" in row["ref"]
     cases = {c["id"]: c for c in load_golden(plan.golden).cases}
     assert {c["trigger"]["inputs"]["issue_key"] for c in cases.values()} == {
-        f"VADS-{key}" for key in (*range(9301, 9333), *range(9340, 9352))}  # 9340…9351: #2700 / #2842 / #2915 / #2927 image gate
+        f"VADS-{key}" for key in (*range(9301, 9333), *range(9340, 9354))}  # 9340…9351: #2700 / #2842 / #2915 / #2927 image gate; 9352-9353: #3352 code mismatch
     assert {c["trigger"]["inputs"]["project_key"] for c in cases.values()} == {"VADS"}
     for cid in ("no_monitor_makes_no_aegis_call", "order_not_found_degrades"):
         assert cases[cid]["expect"]["decisions"]["steps.s03f_evidence.status"] == "skipped"
@@ -151,8 +151,8 @@ def test_sr231_lane_includes_both_approved_destinations_and_mock_servers():
     row = next(r for r in LANE.load_rows() if r["workflow_id"] == "wf_ams_sr_23_1")
     plan = LANE.plan_row(row)
     assert plan.tenant == "fptshop"
-    assert plan.needed[plan.instance] == ("ams-w2-order-payment-investigation", "1.1.1")
-    assert set(plan.needed) == {plan.instance, "wf_ams_w1_02.fptshop", "wf_ams_w1_04.fptshop"}
+    assert plan.needed[plan.instance] == ("ams-w2-order-payment-investigation", "1.2.0")
+    assert set(plan.needed) == {plan.instance, "wf_ams_w1_02.fptshop"}
     assert set(plan.mock_servers) == {"jira", "ict-order-read"}
     assert "ticket Monitor" in row["ref"]
 
@@ -161,7 +161,7 @@ def test_sr233_lane_includes_both_approved_destinations_and_sso_servers():
     row = next(row for row in LANE.load_rows() if row["workflow_id"] == "wf_ams_sr_23_3")
     plan = LANE.plan_row(row)
     assert plan.tenant == "fptshop"
-    assert plan.needed[plan.instance] == ("ams-w2-order-payment-investigation", "1.3.0")
+    assert plan.needed[plan.instance] == ("ams-w2-order-payment-investigation", "1.4.0")
     assert set(plan.needed) == {
         plan.instance, "wf_ams_w1_02.fptshop", "wf_ams_w1_04.fptshop",
     }
@@ -173,17 +173,17 @@ def test_sr021_vac_lane_includes_both_approved_destinations_and_the_monitor_sso_
     row = next(row for row in LANE.load_rows() if row["workflow_id"] == "wf_ams_sr_02_1_vac")
     plan = LANE.plan_row(row)
     assert plan.tenant == "long_chau"
-    assert plan.needed[plan.instance] == ("ams-w2-order-payment-investigation", "1.0.2")
-    assert set(plan.needed) == {plan.instance, "wf_ams_w1_02.long_chau", "wf_ams_w1_04.long_chau"}
+    assert plan.needed[plan.instance] == ("ams-w2-order-payment-investigation", "1.0.3")
+    assert set(plan.needed) == {plan.instance, "wf_ams_w1_02.long_chau"}
     assert set(plan.company_sso_servers) == {"vac-order-check-read"}
     assert set(plan.mock_servers) == {"jira-requester-read", "vac-order-check-read"}
 
 
-def test_sr022_vac_lane_includes_both_approved_destinations_and_the_two_monitor_sso_servers():
+def test_sr022_vac_lane_includes_the_one_destination_and_the_two_monitor_sso_servers():
     row = next(row for row in LANE.load_rows() if row["workflow_id"] == "wf_ams_sr_02_2_vac")
     plan = LANE.plan_row(row)
     assert plan.tenant == "long_chau"
-    assert plan.needed[plan.instance] == ("ams-w2-order-payment-investigation", "1.1.0")
-    assert set(plan.needed) == {plan.instance, "wf_ams_w1_02.long_chau", "wf_ams_w1_04.long_chau"}
+    assert plan.needed[plan.instance] == ("ams-w2-order-payment-investigation", "1.4.3")
+    assert set(plan.needed) == {plan.instance, "wf_ams_w1_02.long_chau"}
     assert set(plan.company_sso_servers) == {"vac-order-check-read", "vac-promotion-read"}
     assert set(plan.mock_servers) == {"jira-requester-read", "vac-order-check-read", "vac-promotion-read"}

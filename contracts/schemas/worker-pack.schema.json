@@ -670,6 +670,14 @@
           "type": "string",
           "minLength": 1
         },
+        "approval_text": {
+          "type": "string",
+          "description": "One ordinary sentence of what this write does, shown as the main line of its row on the approval card instead of the step title (spec approval-ux-wave-3 A-1; tools/approval_preview.py). No system or tool name."
+        },
+        "approval_condition": {
+          "type": "string",
+          "description": "When this guarded write may not happen, in plain words, shown under the row on the approval card (spec approval-ux-wave-3 A-2). Absent: the card shows a generic sentence; the guard expression itself is never shown."
+        },
         "degrade_when_skipped": {
           "$ref": "#/$defs/WorkerPackDegrade"
         },
@@ -773,6 +781,17 @@
           "type": "string",
           "pattern": "^\\$\\{[^}]+\\}$",
           "description": "One `${<as>.<field>}` ref read on each item to the acting person's sub, stamped per child as `_item_actor_sub` for an `item_actor_pat` MCP call (e.g. the ticket's Monitor via `${item.monitor_name}`; spec ams-w1-03-monitor-pat-auto)."
+        },
+        "actor_fallback": {
+          "type": "string",
+          "enum": ["approver"],
+          "description": "Identity used for an item whose `actor_from` field is blank (a named person who cannot act never falls back); needs `actor_from` (spec ams-w1-auto-access-monitor)."
+        },
+        "batch": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "One call per group of at most this many items: the item is then the list of the group, `gather` merges the calls, `max_items` bounds the calls; not with `actor_from` (services/runtime/for_each_batch.py)."
         }
       }
     },
@@ -836,6 +855,32 @@
           "items": {
             "type": "object"
           }
+        },
+        "owner_tenant": {
+          "type": "string",
+          "minLength": 1,
+          "description": "ho_shared packs only (spec pack-table-owner-tenant, #3213): the one tenant of deployment.tenants that edits this table. The other tenants hold an exact copy, written when the owner saves on the Portal and on pack sync; they cannot edit it. Absent = every tenant edits its own copy."
+        },
+        "row_key": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 30,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "description": "Columns (string, number, integer or boolean) that identify a row across versions, for the three-way merge of a newer pack version with Portal edits (spec pack-sync-skip-older AD-8). Absent = match by every scalar column of the earlier row; an unmatched row is only added."
+        },
+        "edit_roles": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)+$"
+          },
+          "description": "Roles allowed to edit this table in the holder's own tenant. An omitted or empty list leaves editing to holders of admin_flags.manage."
         },
         "provenance": {
           "type": "string",

@@ -9,7 +9,7 @@ hand-off to WF-W1-02 for every conclusion. Pinned:
   not prove the order is missing — never «không tồn tại / khách đã ẩn đơn»), any other failed read stops the run;
 * R-3 — the order code from «SO/Chứng từ» or «h3. SO» (a short SO such as 8662400 too), the shop from the ticket;
 * R-4 — three rules in order order_not_found → paid → not_paid; no cause diagnosis;
-* R-5 — the PL / team / label is table data (ams_w2_conclusions), the person comes from W1 ams_team_pic (KhiemHT);
+* R-5 — the PL / team / label is table data (ams_inc_14_1_conclusions, 2.4.0), the person comes from W1 ams_team_pic (KhiemHT);
 * R-7 — W1 binds the Monitor first (ams_use_case_fields monitor_only), the hand-off carries issue_key + Monitor;
 * R-10 (Pha 3, Issue A) — ONE hand-off s03e to WF-W1-02 for every conclusion, business keys + reply_*; no direct
   WF-W1-04 hand-off; a conclusion without a PL keeps the ticket's status in W1-02 (#2393);
@@ -67,24 +67,30 @@ def _ticket(desc: str, attachments: list | None = None, summary: str = "", comme
     gate = _gate(desc, summary, comments, attachments)
     return {"key": gate["key"], "req_rules": gate["rules"], "text": gate["text"], "monitor_email": "m@mock.example",
             "attachments": IMAGE if attachments is None else attachments, "ticket_error": None, "typed": None,
-            "issue_key": "TADS-9140"}
+            "issue_key": "TADS-9140", "monitor_reassign": None, "fields_card": None}  # #3028: block skipped (AUTO, or its guard not met)
 
 
 def test_read_only_on_aegis_as_the_monitor():
     wf = _wf()
     # 2.2.1 (live 26/11): typed code through the W1 row, short reply, need-info back to the reporter;
     # 2.2.0: ghi chú cho team dự án = kết quả + lý do (#2496)
-    assert wf["version"] == "2.2.2" and wf["status"] == "published"  # 2.1.0: one W1-02 hand-off + W1 data gate (#2171 Pha 3); 2.0.5: + voucher_code (handoff_only, #2414); 2.0.3: #2259 (single_card)
+    # 2.4.0 (#2171, tester TADS-68689): the ticket's transfer pictures are read (jira-files, owner credential)
+    # 2.4.0: đọc ảnh giao dịch trên ticket (jira-files, thông tin xác thực của chủ quy trình)
+    assert wf["version"] == "2.5.0" and wf["status"] == "published"  # 2.5.0: Epic TADS-36578 + one reply when the picture is missing (#2171, tester 16/12); 2.4.4: monitor_seen (#3246); 2.3.2: skip_narrative (#3042); 2.3.1: reassign only with a card (#3028 review); 2.3.0: ams_ticket_fields block, Monitor card on a MANUAL run (#3028); 2.1.0: one W1-02 hand-off + W1 data gate (#2171 Pha 3); 2.0.5: + voucher_code (handoff_only, #2414); 2.0.3: #2259 (single_card)
     assert wf["definition"]["mcp_server_strategies"] == {
-        "lc-payment-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso"}
+        "jira-files": "skill_owner_secret", "lc-payment-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso"}
     steps = wf["definition"]["steps"]
     assert not [s for s in steps if s.get("type") == "approval"]
     assert {s["skill_ref"]["skill_id"] for s in steps}.isdisjoint(
         {"mcp_rsa_check_order_payment", "mcp_rsa_get_order"})
     calls = [s for s in compiled_definition(_pack(), WF)["steps"] if s.get("activity") == "mcp_call"]
     got = {(s["inputs"]["server"], s["inputs"]["tool"], s["inputs"]["compiled_effects"]) for s in calls}
+    # 2.3.0 (#3028): the shared ams_ticket_fields block re-reads the ticket with the runner's PAT (MANUAL only)
+    # 2.3.0 (#3028): khối ams_ticket_fields đọc lại ticket bằng PAT của người chạy (chỉ lượt tay)
     assert got == {("jira", "jira_get_issue", "read"), ("lc-rsa-order-read", "getOrderHistory", "read"),
-                   ("lc-payment-read", "getPaymentHistory", "read")}
+                   ("lc-payment-read", "getPaymentHistory", "read"),
+                   ("jira-requester-read", "jira_get_issue", "read"),
+                   ("jira-files", "jira_get_attachment", "read")}  # 2.4.0: the ticket's pictures / ảnh của ticket
     assert "rsa-pharmacy" not in {s["server_key"] for s in _pack()["mcp_servers"]}
     reads = _steps(WF)
     for sid in ("s01a_get_order_history", "s02a_get_payment_history"):
@@ -93,9 +99,13 @@ def test_read_only_on_aegis_as_the_monitor():
 
 def test_three_rules_in_v02_order_and_no_own_completeness_check():
     rules = _steps(WF)["s03a_detect"]["params"]["rules"]
-    assert [r["id"] for r in rules] == ["order_not_found", "paid", "not_paid"]
+    # 2.4.0: paid_unrecorded (isPayment false, a matching transfer picture) before not_paid
+    # 2.4.0: paid_unrecorded (isPayment false, ảnh giao dịch khớp) đứng trước not_paid
+    assert [r["id"] for r in rules] == ["order_not_found", "paid", "paid_unrecorded", "not_paid"]
     on = {r["id"]: {(c["column"], c["value"]) for c in r["conditions"]} for r in rules}
     assert on["paid"] >= {("is_payment", 1), ("order_ok", 1)} and on["not_paid"] >= {("is_payment", 0)}
+    assert on["paid_unrecorded"] == {("order_ok", 1), ("is_payment", 0), ("img_paid", 1)}
+    assert ("img_paid", 0) in on["not_paid"]
     text = json.dumps(_wf(), ensure_ascii=False)
     assert "missing_info" not in text and "'complete'" not in text and ".complete" not in text
 
@@ -120,17 +130,30 @@ def test_every_conclusion_goes_through_one_w1_02_hand_off():
     steps = _steps(WF)
     assert "s03f_handoff" not in steps
     hand = [s for s in steps.values() if s["skill_ref"]["skill_id"] == "workflow_handoff"]
-    assert [s["id"] for s in hand] == [HANDOFF]
+    # #3028: + the intake block's Monitor card (MANUAL only) / + phiếu gắn Monitor của khối tiếp nhận
+    assert [s["id"] for s in hand] == ["ib_fields_handoff", HANDOFF]
     p = steps[HANDOFF]["params"]
     assert steps[HANDOFF]["guard"].startswith("s03b_conclusion.rows_mapped.0.check_id and (")  # every check_id
     assert (p["target_workflow"], p["item_key"], p["single_card"]) == ("wf_ams_w1_02", "${issue_key}:conclusion", True)
+    # #3042: no W1-02 model summary before the note (it restated the requester as fact, TADS-68665)
+    # #3042: không để W1-02 viết đoạn tóm tắt trước ghi chú (chép lời requester thành khẳng định)
+    assert p["handoff_inputs"]["skip_narrative"] is True
     assert p["business_keys"] == ["assignee_team", "pl", "monitor", "reply_cause", "reply_result", "assignee",
                                   "confirmed"]
     assert {"assignee_team", "labels", "pl", "evidence_files", "ticket_note", "monitor",
             "reply_result", "reply_cause", "reply_action", "assignee", "confirmed"} <= set(p["handoff_inputs"])
-    table = _table("ams_w2_conclusions")
-    assert [(r["conclusion"], r["pl"], r["team"], r["labels"]) for r in table["rows"] if r["use_case"] == UC] == [
-        ("paid", "PL1.1", "payment", ["PayNT"])]
+    table = _table("ams_inc_14_1_conclusions")
+    # 2.4.0 (owner 14/12, plan a): s03b reads INC-14.1's own table; paid_unrecorded goes to team Payment like
+    # paid; ams_w2_conclusions is left as it was / s03b tra bảng riêng của INC-14.1, bảng chung không đổi
+    assert _steps(WF)["s03b_conclusion"]["inputs"]["reference"] == "${table.ams_inc_14_1_conclusions}"
+    assert [(r["use_case"], r["project"], r["conclusion"], r["pl"], r["team"], r["labels"], r["epic"])
+            for r in table["rows"]] == [
+        (UC, "TADS", "paid", "PL1.1", "payment", ["PayNT"], "TADS-36578"),
+        (UC, "TADS", "paid_unrecorded", "PL1.1", "payment", ["PayNT"], "TADS-36578")]
+    assert p["handoff_inputs"]["epic"] == "${s03b_conclusion.rows_mapped.0.epic?}"
+    shared = _table("ams_w2_conclusions")
+    assert {c["name"]: c["type"] for c in table["columns"]} == {c["name"]: c["type"] for c in shared["columns"]}
+    assert not any(r["use_case"] == UC and r["conclusion"] == "paid_unrecorded" for r in shared["rows"])
     w1 = json.loads(W1.read_text("utf-8"))
     pic = next(t for t in w1["tables"] if t["name"] == "ams_team_pic")["rows"]
     assert {r["assignee"] for r in pic if (r["project"], r["team"]) == ("TADS", "payment")} == {"KhiemHT"}
@@ -138,12 +161,16 @@ def test_every_conclusion_goes_through_one_w1_02_hand_off():
     assert any(r["use_case"] == UC and r["project"] == "TADS" and r["monitor_only"] for r in fields["rows"])
 
 
-def _handoffs(tmp_path: Path) -> tuple[int, dict]:
-    """``(scorer exit, {case id: (run, resolved s03e hand-off inputs | None)})`` — the golden, fake engine."""
+def _handoffs(tmp_path: Path, monkeypatch) -> tuple[int, dict]:
+    """``(scorer exit, {case id: (run, resolved s03e hand-off inputs | None)})`` — the golden, fake engine
+    (2.4.0: with the picture doubles / kèm bản giả đọc ảnh)."""
     from services.runtime.executor import _resolve_value
+    from services.tests._w2_inc032_doubles import doubles
+    from services.tests._w2_inc141_doubles import doubles as picture_doubles
 
     code, _scores, engine = run_golden(GOLDEN / f"{WF}.jsonl", tmp_path,
-                                       compile_workflows(_pack(), "long_chau"), tenant="long_chau")
+                                       compile_workflows(_pack(), "long_chau"), tenant="long_chau",
+                                       **{**doubles(monkeypatch, WF), **picture_doubles(monkeypatch)})
     out = {}
     for cid, (run_id, state) in zip(_cases(), engine._state.items(), strict=True):
         run = engine.runs[run_id]
@@ -154,24 +181,33 @@ def _handoffs(tmp_path: Path) -> tuple[int, dict]:
     return code, out
 
 
-def test_the_real_hand_off_matches_w1_02_and_keeps_the_status_without_a_pl(tmp_path):
+def test_the_real_hand_off_matches_w1_02_and_keeps_the_status_without_a_pl(tmp_path, monkeypatch):
     """The payload of each golden run against W1-02's declared inputs (both sides of the seam)."""
     from services.runtime.triggers.targets import check_declared_inputs
 
-    code, runs = _handoffs(tmp_path)
+    code, runs = _handoffs(tmp_path, monkeypatch)
     assert code == 0
     w1_02 = _w1("wf_ams_w1_02")["definition"]
     sent = {cid: payload for cid, (_run, payload) in runs.items() if payload is not None}
     assert set(runs) - set(sent) == {"d_no_order_code_stops_for_ams", "h_no_monitor", "i_payment_unreadable",
-                                     "n_typed_ticket_key_stops"}
+                                     "n_typed_ticket_key_stops", "o_no_monitor_open_opens_monitor_card",
+                                     "p_monitor_outside_ams_open_reassigns"}  # o / p: Monitor card only (#3028)
     for cid, hand in sent.items():
         check_declared_inputs(w1_02, hand)
         assert hand["monitor"] == "MonitorMau14", cid  # the ticket's Monitor (golden jira record)
         want = _cases()[cid]["expect"]["decisions"]
-        if want[DECISION] == "paid":  # the table's PL (a manual PL wins) · team payment · PayNT
+        if want[DECISION] in ("paid", "paid_unrecorded"):  # the table's PL (a manual PL wins) · team payment · PayNT
             pl = want["outputs.s03d_ticket_text.rows_derived.0.handoff_pl"]
             assert (hand["pl"], hand["assignee_team"], hand["labels"]) == (pl, "payment", ["PayNT"]), cid
             assert hand["reply_result"] == hand["reply_cause"] == "", cid  # AMS wording pending (OQ)
+            # 2.4.0: paid_unrecorded comments with the AMS template #5 (team_comment); paid keeps the note
+            # 2.4.0: paid_unrecorded comment theo câu mẫu AMS #5; paid giữ ghi chú như cũ
+            if want[DECISION] == "paid_unrecorded":
+                assert hand["team_comment"].startswith(
+                    "Nhờ team dự án của {assignee} kiểm tra và xử lý giúp AMS case này ạ.\n"), cid
+                assert "Dear" not in hand["team_comment"] and "s02" not in hand["team_comment"], cid
+            else:
+                assert hand["team_comment"] == "", cid
         else:  # no PL / team / label ⇒ W1-02 uc_unassigned keeps the status (#2393), then W1-04 replies
             assert (hand["pl"], hand["assignee_team"], hand["labels"]) == (None, None, None), cid
             assert hand["reply_result"] and hand["reply_cause"] and hand["reply_action"], cid
@@ -182,8 +218,8 @@ def test_the_real_hand_off_matches_w1_02_and_keeps_the_status_without_a_pl(tmp_p
     assert _resolve(reply["keep_status"], _run_vars(pl="")) is True
 
 
-def test_rsa_403_reads_as_unreadable_never_as_a_missing_order(tmp_path):
-    _code, runs = _handoffs(tmp_path)
+def test_rsa_403_reads_as_unreadable_never_as_a_missing_order(tmp_path, monkeypatch):
+    _code, runs = _handoffs(tmp_path, monkeypatch)
     hand = runs["f_rsa_403_not_found"][1]
     words = hand["reply_result"] + " " + hand["reply_cause"] + " " + hand["ticket_note"]
     # 2.1.1 (owner, live TADS-67659): the owner's three sentences, W1-04's «Kết quả / Nguyên nhân» + the action
@@ -212,15 +248,19 @@ def test_a_paid_conclusion_without_a_table_row_or_a_pl_stops_with_the_reason():
                                  raise_with=AssertionError)
     assert go("paid", "paid") and go("paid", None, "PL1.9") and go("not_paid") and go("order_not_found")
     assert not go("paid")
+    # 2.4.0: paid_unrecorded also needs its table row (or a manual PL) / paid_unrecorded cũng cần dòng bảng
+    assert go("paid_unrecorded", "paid_unrecorded") and go("paid_unrecorded", None, "PL1.9")
+    assert not go("paid_unrecorded")
     case, = step["degrade_when_skipped"]["cases"]
-    assert "ams_w2_conclusions" in case["reason"] and case["when"].startswith("s03b_conclusion.rows_mapped.0.check_id ==")
+    assert "ams_inc_14_1_conclusions" in case["reason"] and "'paid_unrecorded'" in case["when"]
 
 
 def test_golden_covers_each_conclusion_and_the_stops():
     absent = {"$present": False}
     got = {cid: (c["expect"]["decisions"].get(DECISION, absent), c["expect"]["decisions"]["run.status"])
            for cid, c in _cases().items()}
-    assert {v[0] for v in got.values() if v[0] != absent} == {"order_not_found", "paid", "not_paid"}
+    assert {v[0] for v in got.values() if v[0] != absent} == {"order_not_found", "paid", "paid_unrecorded",
+                                                               "not_paid"}
     assert got["f_rsa_403_not_found"] == ("order_not_found", "succeeded")  # #2190 R-20: RSA 403, not readable
     for cid in ("h_no_monitor", "d_no_order_code_stops_for_ams", "n_typed_ticket_key_stops"):
         stop = _cases()[cid]["expect"]["decisions"]
@@ -251,10 +291,21 @@ def test_ticket_facts_edge_shapes():
 def _check_row(**kw) -> dict:
     """One s02b input row for a readable, matching order / Một dòng đầu vào s02b cho đơn đọc được, khớp shop."""
     row = {"order_found": 1, "shop_match": 1, "order_is_payment": None, "payment_code": "PC-1",
-           "pay_lines": [], "total": 250000, "pay_status": "succeeded", "hist_is_payment": True,
+           "pay_lines": [], "total": 250000, "total_bill": None, "pay_status": "succeeded", "hist_is_payment": True,
            "real_amount": 250000, "qr": [], "transfers": []}
     row.update(kw)
     return row
+
+
+def test_the_amount_due_is_the_total_after_discount():
+    """2.4.0 (tester TADS-68689): RSA total 30.000, discount 2.000, totalBill 28.000 ⇒ the amount due is totalBill;
+    no totalBill ⇒ total. Red when reverted: «tổng đơn 30000đ, còn thiếu 30000đ»."""
+    row, = _derive(WF, "s02b_check", [_check_row(total=30000, total_bill=28000, real_amount=0, hist_is_payment=False)])
+    assert row["amount_text"] == "đã thu 0đ / tổng đơn 28000đ, còn thiếu 28000đ"
+    old, = _derive(WF, "s02b_check", [_check_row(total=30000, real_amount=0, hist_is_payment=False)])
+    assert old["amount_text"] == "đã thu 0đ / tổng đơn 30000đ, còn thiếu 30000đ"
+    facts, = _derive(WF, "s01b_order_facts", [{**ORDER_ROW, "total": 30000, "total_bill": 28000}])
+    assert "tổng đơn 28000đ" in facts["order_sentence"] and "30000" not in facts["order_sentence"]
 
 
 def test_ispayment_only_from_a_real_boolean_and_never_silent():
@@ -274,7 +325,8 @@ def test_ispayment_only_from_a_real_boolean_and_never_silent():
 
 ORDER_ROW = {"order_code": "8662400", "ticket_shop": "80006", "monitor_email": "m@x", "found_code": "8662400",
              "item_status": "succeeded", "item_reason": None, "item_code": None, "status": 1,
-             "status_name": "Confirmed", "shop_code": None, "total": 1000, "payment": {"paymentCode": "PC-1"}}
+             "status_name": "Confirmed", "shop_code": None, "total": 1000, "total_bill": None,
+             "payment": {"paymentCode": "PC-1"}}
 
 
 def test_order_sentence_never_borrows_the_ticket_shop():
@@ -452,7 +504,8 @@ def test_a_platform_comment_is_not_read_as_the_requester_s_order_code():
                              "attachments": IMAGE, "provided": {}, "agent_comment_times": [{"created": ledger}]}])
     row = {"key": gate["key"], "req_rules": gate["rules"], "text": gate["text"], "monitor_email": "m@mock.example",
            "attachments": IMAGE,
-           "ticket_error": None, "typed": None, "issue_key": "TADS-9140"}
+           "ticket_error": None, "typed": None, "issue_key": "TADS-9140",
+           "monitor_reassign": None, "fields_card": None}  # #3028: block skipped (AUTO, or its guard not met)
     facts, = _derive(WF, "s00b_ticket_facts", [row])
     assert (facts["code"], facts["go"]) == ("", 0) and any("mã đơn" in m for m in gate["missing_list"])
 
@@ -501,7 +554,7 @@ def inc141_note(p: dict, case: str) -> dict:
     check_id, item, report, pay = INC141_CASES[case]
     st = steps(p, WF)
     rules = {r["id"]: r["reason"] for r in st["s03a_detect"]["params"]["rules"]}
-    row = next((r for r in next(t for t in p["tables"] if t["name"] == "ams_w2_conclusions")["rows"]
+    row = next((r for r in next(t for t in p["tables"] if t["name"] == "ams_inc_14_1_conclusions")["rows"]
                 if (r["use_case"], r["conclusion"]) == (UC, check_id)), {})
     vars_ = {"s00b_ticket_facts": {"rows_derived": [{"code": "8662400", "shop": "80006", "monitor_email": "m@x"}]},
              "s01a_get_order_history": {"items": [{"orderStatus": 1, "orderStatusName": "Confirmed",
@@ -593,13 +646,13 @@ def test_a_rejected_typed_code_falls_back_to_the_ticket_s_code_and_the_stop_name
     assert _cases()["n_typed_ticket_key_stops"]["trigger"]["inputs"]["order_code"] == "TADS-9614"
 
 
-def test_every_requester_reply_is_short_plain_and_never_repeats(tmp_path):
+def test_every_requester_reply_is_short_plain_and_never_repeats(tmp_path, monkeypatch):
     """Owner 26/11: each reply ≤ 3 sentences, no internal words, no sentence twice; the note is data + result, no
     runbook step and no next step. Red when reverted: «… (RSA từ chối trả dữ liệu đơn: tài khoản Monitor …)» and
     «không đọc được đơn» said twice; «Kết luận: Bước 4.1 → Bước 8 …» in the note."""
     import re
 
-    _code, runs = _handoffs(tmp_path)
+    _code, runs = _handoffs(tmp_path, monkeypatch)
     replied = 0
     for cid, (_run, hand) in runs.items():
         if hand is None:
@@ -614,19 +667,134 @@ def test_every_requester_reply_is_short_plain_and_never_repeats(tmp_path):
         assert len(re.findall(r"[.?!](?:\s|$)", text)) <= 3, (cid, text)
         assert not re.search(_INTERNAL, text), (cid, text)
         assert len(set(parts)) == 3, (cid, parts)
-    assert replied == 5  # b, e, f, g, j
+    assert replied == 6  # b, e, f, g, j, s (2.4.0)
 
 
-def test_order_not_found_goes_back_to_the_reporter_without_status_change_or_pl(tmp_path):
+def test_order_not_found_goes_back_to_the_reporter_without_status_change_or_pl(tmp_path, monkeypatch):
     """SR-13.1's live 26/11 rule (TADS-67664) for INC-14.1's ask-the-requester outcome: Assignee = the reporter,
     confirmed=false, no PL ⇒ W1-02 never moves the status, even after AMS picks a PL + Monitor on the card;
     not_paid too (the shop acts). paid keeps its PL1.1 lane. Red when reverted: assignee / confirmed
     not handed."""
     from services.tests._ams_need_info_w102 import assert_back_to_the_requester
 
-    _code, runs = _handoffs(tmp_path)
+    _code, runs = _handoffs(tmp_path, monkeypatch)
     # review P2-7: not_paid asks the shop to act ⇒ back to the requester too (a card PL must never confirm it)
-    for cid in ("e_order_empty", "f_rsa_403_not_found", "g_shop_differs", "b_not_paid", "j_h3_description_not_paid"):
+    for cid in ("e_order_empty", "f_rsa_403_not_found", "g_shop_differs", "b_not_paid", "j_h3_description_not_paid",
+                "s_transfer_picture_before_the_order_not_paid"):
         assert_back_to_the_requester(runs[cid][1], "nv.mau14")
     hand = runs["a_paid"][1]
     assert (hand["pl"], hand["assignee"], hand["confirmed"]) == ("PL1.1", None, None)
+
+
+
+# ── 2.4.0 (#2171, tester TADS-68689, owner cách 2): the ticket's transfer picture ───────────────────────────────
+
+#: 13 last digits = epoch ms 15:25:05 10/12/2026 (VN) / 13 số cuối = giờ tạo đơn
+PIC_CODE = "99001000141796891105931"
+PIC_TEXT = "Chuyển tiền thành công 28,000 VND CONG TY CO PHAN NHA THUOC LONG CHAU (MAU)"
+
+
+def _pic(doc="transfer", amount="28,000 VND", at="15:40 - 10/12/2026", ref="ZLPMOCK1", text=PIC_TEXT,
+         code=PIC_CODE, due=28000, to="CONG TY CO PHAN NHA THUOC LONG CHAU (MAU)") -> dict:
+    """One s02g row for one read picture / Một dòng s02g cho một ảnh đã đọc."""
+    row, = _derive(WF, "s02g_image_match", [{
+        "code": code, "due": due, "readable": 1, "read": [{"file": "a.png", "text": text}],
+        "ex": [{"extraction": {"data": {"doc_type": doc, "amount": amount, "paid_at": at, "transaction_ref": ref,
+                                        "recipient": to}}}]}])
+    return row
+
+
+@pytest.mark.parametrize(("kw", "paid", "why"), [
+    ({}, 1, ""),
+    ({"at": "2026-12-10T15:25:00"}, 1, ""),                                     # the minute the order was created
+    ({"at": "10/12/2026 15:30"}, 1, ""),                                       # day-first pattern
+    ({"amount": "30.000đ"}, 1, ""),                                            # more than due is enough
+    ({"at": "21:49 - 07/10/2026"}, 0, "giao dịch lúc 21:49 07/10/2026, trước giờ tạo đơn 15:25 10/12/2026"),
+    ({"at": "16:00 - 11/12/2026"}, 0, "quá 24 giờ sau giờ tạo đơn 15:25 10/12/2026"),
+    ({"at": ""}, 0, "chưa đọc được giờ giao dịch"),
+    ({"amount": "20.000"}, 0, "số tiền 20000đ nhỏ hơn số phải trả 28000đ"),
+    ({"amount": ""}, 0, "chưa đọc được số tiền"),
+    ({"text": "Giao dịch không thành công 28,000 Long Châu"}, 0, "chưa thấy giao dịch thành công"),
+    ({"to": "CONG TY ABC"}, 0, "người nhận không phải Long Châu"),
+    # review P2: «long chau» only in the memo / chỉ nội dung chuyển khoản nhắc Long Châu
+    ({"to": "NGUYEN VAN MAU", "text": PIC_TEXT + " Nội dung: tra tien long chau"}, 0, "người nhận không phải Long Châu"),
+    ({"to": ""}, 0, "người nhận không phải Long Châu"),
+    ({"text": "Lệnh chuyển thành công, giao dịch đang được xử lý 28,000"}, 0, "chưa thấy giao dịch thành công"),  # review P3: pending
+    ({"code": "8662400"}, 0, "chưa biết giờ tạo đơn để đối chiếu giờ giao dịch"),  # a short SO tells no time
+    ({"due": None}, 0, "chưa có tổng đơn để đối chiếu số tiền"),
+])
+def test_a_transfer_picture_matches_only_on_the_owner_s_four_checks(kw, paid, why):
+    """Owner cách 2: success + amount ≥ due + recipient Long Châu + time in [order created, +24 h]; the order code on
+    the picture is not required. Red when reverted: the tester's 07/10 picture made the order paid, or a picture
+    was never read and the shop was asked to collect again."""
+    row = _pic(**kw)
+    assert (row["img_paid"], row["has_transfer"]) == (paid, 1), row["mismatch_text"]
+    assert why in row["mismatch_text"] and (row["mismatch_text"] == "") is (paid == 1)
+    if paid:
+        assert row["paid_line"].startswith("chuyển ") and "thành công cho Long Châu" in row["paid_line"]
+
+
+def test_a_picture_that_is_not_a_transfer_changes_nothing():
+    row = _pic(doc="other", text="Thanh toán [Chuyển khoản] không thành công! Vui lòng thử lại")
+    assert (row["img_paid"], row["has_transfer"], row["image_note"]) == (0, 0, "")
+    none, = _derive(WF, "s02g_image_match", [{"code": PIC_CODE, "due": 28000, "readable": 0, "read": None, "ex": None}])
+    assert (none["img_paid"], none["has_transfer"]) == (0, 0)
+
+
+def test_the_match_rule_lives_in_one_place():
+    """Changing the rule = editing s02g's constants (rule_checks …), nothing else reads the pictures' facts."""
+    steps = _steps(WF)
+    ders = {d["as"]: d["expr"] for d in steps["s02g_image_match"]["params"]["derivations"]}
+    assert ders["rule_checks"] == "['status', 'amount', 'recipient', 'time']"
+    assert "col['rule_checks']" in ders["transfers"] and "col['rule_checks']" in ders["reasons"]
+    others = json.dumps({k: v for k, v in steps.items() if k != "s02g_image_match"}, ensure_ascii=False)
+    assert "s02f_image_fields.items" not in others.replace('"${s02f_image_fields.items?}"', "")
+    assert "long chau" not in others and "window_minutes" not in others
+    # the picture chain runs only for a found order that is not paid / chỉ đọc ảnh khi đơn khớp, isPayment = false
+    for sid in ("s02c_jira_get_attachment", "s02d_image_ocr", "s02e_image_text", "s02f_image_fields"):
+        assert steps[sid]["guard"].startswith("s02b_check.rows_derived.0.order_ok == 1 and "
+                                              "s02b_check.rows_derived.0.is_payment == 0"), sid
+    assert steps["s03a_detect"]["depends_on"] == ["s02g_image_match"]
+
+
+
+def test_two_pictures_keep_their_own_reads_and_one_match_is_enough():
+    """Review P3-3: the read / extraction lists are zipped by position; the second picture can match."""
+    rows = [{"file": "x.png", "text": "Thanh toán [Chuyển khoản] không thành công! Vui lòng thử lại"},
+            {"file": "y.png", "text": PIC_TEXT}]
+    ex = [{"extraction": {"data": {"doc_type": "other"}}},
+          {"extraction": {"data": {"doc_type": "transfer", "amount": "28,000 VND", "paid_at": "15:40 - 10/12/2026",
+                                   "transaction_ref": "ZLPMOCK2", "recipient": "LONG CHAU"}}}]
+    row, = _derive(WF, "s02g_image_match", [{"code": PIC_CODE, "due": 28000, "readable": 2, "read": rows, "ex": ex}])
+    assert (row["img_paid"], row["has_transfer"], row["unread_count"]) == (1, 1, 0)
+    assert "ZLPMOCK2" in row["paid_line"]
+    bad = [ex[1], {"extraction": {"data": {**ex[1]["extraction"]["data"], "paid_at": "21:49 - 07/10/2026"}}}]
+    two, = _derive(WF, "s02g_image_match", [{"code": PIC_CODE, "due": 28000, "readable": 2,
+                                             "read": [rows[1], rows[1]], "ex": bad[::-1]}])
+    assert two["img_paid"] == 1  # one matching picture is enough / một ảnh khớp là đủ
+    late = {"extraction": {"data": {**ex[1]["extraction"]["data"], "paid_at": "16:00 - 11/12/2026"}}}
+    mixed, = _derive(WF, "s02g_image_match", [{"code": PIC_CODE, "due": 28000, "readable": 2,
+                                               "read": [rows[1], rows[1]], "ex": [bad[1], late]}])
+    assert mixed["img_paid"] == 0 and not mixed["early_transfer_only"]
+
+
+def test_the_file_name_never_reaches_the_text_and_an_unread_picture_is_said():
+    """Review P3-1 / P2-1: a picture is named by its place (the file name may carry a name or phone); a picture that
+    was not read is said in the note and the reply does not ask for a picture already on the ticket."""
+    row = _pic(at="21:49 - 07/10/2026")
+    assert row["mismatch_text"].startswith("ảnh 1: ") and "a.png" not in row["mismatch_text"] + row["image_note"]
+    unread, = _derive(WF, "s02g_image_match", [{"code": PIC_CODE, "due": 28000, "readable": 1, "read": [], "ex": []}])
+    assert (unread["unread_count"], unread["image_note"]) == (1, "Chưa đọc được 1 ảnh trên ticket.")
+    step = _steps(WF)["s03d_ticket_text"]
+    base = {k: None for k in step["inputs"]["rows"][0]}
+    base.update(check_id="not_paid", order_code="8662400", issue_key="TADS-1", amount_text="đã thu 0đ")
+    said, = _derive(WF, "s03d_ticket_text", [{**base, "unread_count": 1, "has_transfer": 0}])
+    assert "gửi ảnh" not in said["reply_action"] and "chưa đọc được ảnh" in said["reply_cause"]
+    asked, = _derive(WF, "s03d_ticket_text", [{**base, "unread_count": 0, "has_transfer": 0}])
+    assert "gửi ảnh giao dịch thành công" in asked["reply_action"]
+
+
+def test_a_total_bill_of_zero_is_no_amount_due():
+    """Review P2-2: RSA's default totalBill 0 never becomes «tổng đơn 0đ» / a free pass for any picture."""
+    row, = _derive(WF, "s02b_check", [_check_row(total=30000, total_bill=0, real_amount=0, hist_is_payment=False)])
+    assert row["amount_text"] == "đã thu 0đ / tổng đơn 30000đ, còn thiếu 30000đ"

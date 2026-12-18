@@ -12,6 +12,7 @@
  * Polling 5s giữ như v2: một việc chờ OTP mà hiện muộn vài phút thì ca làm đã hết
  * hạn. Trường `password` dùng `type="password"` để không hiện mã trên màn hình.
  */
+import { PageFrame } from "@/components/PageFrame";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2 } from "lucide-react";
@@ -167,7 +168,8 @@ export function TasksPage() {
   const tasks = query.data ?? [];
 
   return (
-    <>
+    <PageFrame head={(
+      <>
       <PageHeader
         title={t(MSG.title)}
         desc={t(MSG.desc)}
@@ -178,6 +180,8 @@ export function TasksPage() {
           <ErrorNote message={t(MSG.noManage)} />
         </div>
       )}
+      </>
+    )}>
 
       {notice && (
         <p className="mb-4 rounded-xl bg-status-ok-bg px-4 py-3 text-sm text-status-ok" role="status">
@@ -215,6 +219,6 @@ export function TasksPage() {
           })}
         </div>
       )}
-    </>
+    </PageFrame>
   );
 }

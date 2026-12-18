@@ -639,6 +639,7 @@
         "arguments": { "type": "object", "description": "`mcp` source: tool arguments; `${ref}` and `{{runtime.<key>}}` values bind run inputs / upstream outputs." },
         "idempotency": { "$ref": "#/$defs/mcpIdempotency" },
         "on_tool_error": { "type": "string", "enum": ["degrade"], "description": "`mcp` source: a failure of this read ends the step with `tool_error` instead of failing the run; the call stays audited as failed (`tools/mcp_soft_read`; spec ams-log-trace-worker)." },
+        "absent_on": { "type": "array", "minItems": 1, "maxItems": 5, "uniqueItems": true, "items": { "type": "string", "pattern": "^4(?!01|03|08|29)[0-9]{2}:[A-Z][A-Z0-9_]{2,63}$" }, "description": "`mcp` source: refusals of the system that mean \"nothing found\" for this read, as `<status>:<CODE>` with the code its error body names; the call then answers the contract's required arrays empty and counts as succeeded. Never 401, 403, 408, 429 (`tools/mcp_absent_on`; #3307)." },
         "redact_items": { "type": "object", "required": ["field", "keys"], "additionalProperties": false, "properties": { "field": { "type": "string", "minLength": 1 }, "keys": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } } }, "description": "`mcp` source: item fields of the answer's array `field` masked by the platform redactor AT THE HUB, before the audit and the step output (`tools/mcp_redact_items`; spec ams-log-trace-worker)." },
         "keep_items": {
           "type": "object",
@@ -777,7 +778,7 @@
     },
     "params_read_ref": {
       "type": "object",
-      "description": "Factory S2b: read an object-store REF an MCP tool returned (minio://|s3://<platform bucket>/<key>) as a table (csv_io), a document (text layer + KB OCR path, page/region anchors) or only the column names of spreadsheet files (header: {columns, files[{name, columns}]}, no data row; spec ams-sr-data-export R-4). operations/read_ref.py; size-capped, fail loud.",
+      "description": "Factory S2b: read an object-store REF an MCP tool returned (minio://|s3://<platform bucket>/<key>) as a table (csv_io), a document (text layer + KB OCR path, page/region anchors) or only the column names of spreadsheet files (header: {columns, files[{name, columns, rows?}]}, data rows only on opt-in sample_rows ≤ 50; spec ams-sr-data-export R-4). operations/read_ref.py; size-capped, fail loud.",
       "required": ["content_kind"],
       "properties": {
         "content_kind": { "type": "string", "enum": ["table", "document", "header"] },
@@ -785,7 +786,8 @@
         "columns": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/fieldName" }, "description": "table: schema check — every listed column must be present." },
         "max_rows": { "type": "integer", "minimum": 1, "maximum": 200000, "default": 50000 },
         "sheet": { "type": "string", "minLength": 1 },
-        "max_files": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 }
+        "max_files": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 },
+        "sample_rows": { "type": "integer", "minimum": 0, "maximum": 50, "default": 0, "description": "header only (#3342): per file the first N rows with a value as display text; 0 = none" }
       },
       "allOf": [
         { "if": { "properties": { "content_kind": { "const": "table" } } }, "then": { "required": ["columns"] } }
@@ -892,6 +894,22 @@
       },
       "additionalProperties": false
     },
+    "params_ui_issue_check": {
+      "type": "object",
+      "description": "AMS INC-02.3: ảnh trang chụp lại (đầu vào của op) so với mô tả lỗi giao diện + tối đa 3 ảnh người yêu cầu; tier vision tự host trả found ∈ yes|no|unclear + reason; câu trả lời hỏng ⇒ unclear (operations/ui_issue_check.py).",
+      "required": ["description"],
+      "properties": {
+        "description": { "type": "string", "minLength": 1, "description": "Mô tả lỗi của người yêu cầu (chữ, hoặc ${tên} đầu vào user); được che PII trước khi tới model." },
+        "references": {
+          "description": "Ảnh người yêu cầu gửi kèm {ref, mime}, tối đa 3 (hoặc ${tên} đầu vào user kiểu array).",
+          "oneOf": [
+            { "type": "string", "minLength": 1 },
+            { "type": "array", "maxItems": 3, "items": { "type": "object", "required": ["ref", "mime"], "properties": { "ref": { "type": "string", "minLength": 1 }, "mime": { "type": "string" } } } }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "params_extract": {
       "type": "object",
       "required": ["fields"],
@@ -920,6 +938,10 @@
           "description": "The independent read (OCR text) of the same document the cross_check fields are verified against: text or a DocumentEnvelope; absent ⇒ every cross_check field is unverified.",
           "oneOf": [{ "type": "string" }, { "type": "object" }, { "type": "null" }]
         },
+        "memo": {
+          "type": "boolean",
+          "description": "Remember the answer for a byte-identical model input (spec ams-w1-stable-rule-detect D-1, #3082): the same tenant, model, prompt, fields and redacted document get the answer already given instead of a new model call. Default off."
+        },
         "code_candidates": {
           "description": "Codes the pack already knows deterministically (typed in the ticket, returned by its source system) — source (c) of spec ocr-core-quality R-5: a `code` field read on an image is verified only when two of (a) the whole-image read, (b) the tile re-read, (c) these candidates agree; the OCR text (cross_text) no longer verifies a code. A still-unbound `${…}` value fails loud at run time.",
           "anyOf": [{ "type": "array", "items": { "type": "string" } }, { "$ref": "#/$defs/mcpBinding" }, { "type": "null" }]
@@ -942,7 +964,7 @@
       "required": ["id", "kind", "params"],
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
-        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness", "requester_version", "path_template_lookup", "plan_time_slices", "target_readiness", "file_protection", "write_ref"] },
+        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness", "requester_version", "path_template_lookup", "plan_time_slices", "target_readiness", "file_protection", "write_ref", "ui_issue_check"] },
         "description": { "type": "string", "description": "Human-readable, one-line summary of what this operation does (shown in the Đầu vào→Thao tác→Đầu ra view); traces to source_br." },
         "source_br": { "type": "array", "items": { "type": "string" }, "description": "Business-rule ids this operation implements." },
         "input_ref": {
@@ -992,7 +1014,8 @@
         { "if": { "properties": { "kind": { "const": "plan_time_slices" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_plan_time_slices" } } } },
         { "if": { "properties": { "kind": { "const": "target_readiness" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_target_readiness" } } } },
         { "if": { "properties": { "kind": { "const": "file_protection" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_file_protection" } } } },
-        { "if": { "properties": { "kind": { "const": "write_ref" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_write_ref" } } } }
+        { "if": { "properties": { "kind": { "const": "write_ref" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_write_ref" } } } },
+        { "if": { "properties": { "kind": { "const": "ui_issue_check" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_ui_issue_check" } } } }
       ],
       "additionalProperties": false
     }

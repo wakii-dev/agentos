@@ -56,6 +56,9 @@ export interface ApprovalEditableField {
   /** `true` ⇒ ô điền sẵn đề xuất duy nhất của lượt chạy (spec approval-card-prefill R-1):
    *  `value` là đề xuất đó; Đồng ý vẫn gửi nó (R-4) và báo tên ô ở `prefilled` (R-8). */
   prefilled?: boolean;
+  /** Nhóm của ô trên phiếu khai `repeat` (spec ams-sr-05-1-go-live R-17, AD-44), vd «Shop 83001»:
+   *  các ô liền nhau cùng nhóm vẽ thành một khối có tiêu đề. Vắng ⇒ ô đứng riêng như cũ. */
+  group?: string | null;
 }
 
 /** Tên của một giá trị theo `labels`, `null` khi không có tên khác mã (không bao giờ đoán). */
@@ -131,6 +134,28 @@ function labelsOf(raw: unknown): Record<string, string> | undefined {
   const pairs = Object.entries(raw as Record<string, unknown>)
     .filter((e): e is [string, string] => typeof e[1] === "string");
   return pairs.length > 0 ? Object.fromEntries(pairs) : undefined;
+}
+
+/** Tên của mã theo từng ô của MỘT phiếu: `GET /approvals/{id}/labels` → `labels`. */
+export type ApprovalCardLabels = Record<string, Record<string, string>>;
+
+/** `labels` của phiếu, đọc phòng thủ: chỉ nhận `{ô: {giá trị: tên}}` toàn chuỗi; sai hình ⇒ bỏ. */
+export function cardLabelsOf(raw: unknown): ApprovalCardLabels {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out: ApprovalCardLabels = {};
+  for (const [name, names] of Object.entries(raw as Record<string, unknown>)) {
+    const own = labelsOf(names);
+    if (own) out[name] = own;
+  }
+  return out;
+}
+
+/** Các ô sửa được kèm tên của mã (server tra theo phiếu đang mở); chưa có / lỗi ⇒ giữ nguyên. */
+export function withCardLabels(
+  fields: ApprovalEditableField[], cardLabels: ApprovalCardLabels | undefined,
+): ApprovalEditableField[] {
+  if (!cardLabels || Object.keys(cardLabels).length === 0) return fields;
+  return fields.map((f) => (cardLabels[f.name] ? { ...f, labels: { ...f.labels, ...cardLabels[f.name] } } : f));
 }
 
 /** Ô sửa được của phiếu (A1), đọc phòng thủ: phần tử sai hình bị bỏ, không làm vỡ hộp duyệt. */
@@ -211,6 +236,12 @@ export function amendmentFieldErrors(error: unknown): Record<string, string> {
 }
 
 export const approvalAmendmentsApi = {
+  /** Tên của mã trên MỘT phiếu (spec approval-picker-dropdown R-7, #3081): `{tên ô: {giá trị: tên}}`.
+   *  Tra khi người duyệt mở phiếu, không theo cả danh sách; lỗi / chậm ⇒ thiếu khoá, hiện mã. */
+  async labels(approvalId: string): Promise<ApprovalCardLabels> {
+    const body = await call<{ labels?: unknown }>(`/approvals/${encodeURIComponent(approvalId)}/labels`);
+    return cardLabelsOf(body?.labels);
+  },
   /** A2 — lựa chọn của một ô sửa được, tìm theo `q`. `values` = các ô đang sửa trên phiếu
    *  (chưa lưu): danh sách phụ thuộc ô khác (vai trò CỦA project đang chọn, #1831) đọc theo đó. */
   options(approvalId: string, inputName: string, q: string,

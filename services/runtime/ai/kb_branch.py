@@ -37,11 +37,13 @@ from .kb_clarify_terms import (
     LABEL_CHARS,
     covers_topic,
     distinguishing_label,
+    heading_words,
     is_row,
     passage_words,
     shared_words,
     tokens,
     topic_terms,
+    trim_common_run,
     words,
 )
 
@@ -405,21 +407,6 @@ def _title_parts(title: str) -> list[str]:
     return [p.strip() for p in _TITLE_PARTS.split(title or "") if p and p.strip()]
 
 
-def _trim_common_run(raws: Sequence[list[str]]) -> list[list[str]]:
-    """Drop the word run every list STARTS with and the one every list ENDS with
-    (compared folded), keeping each remainder verbatim and in order."""
-    folded = [[scope_mod.fold(w) for w in r] for r in raws]
-    shortest = min(len(f) for f in folded)
-    head = 0
-    while head < shortest and len({f[head] for f in folded}) == 1:
-        head += 1
-    tail = 0
-    while (tail < shortest - head
-           and len({f[len(f) - 1 - tail] for f in folded}) == 1):
-        tail += 1
-    return [r[head:len(r) - tail] for r in raws]
-
-
 def _title_labels(chosen: Sequence[Section]) -> list[str]:
     """What tells the documents' titles apart, as INTACT phrases (TD-2272).
 
@@ -435,9 +422,13 @@ def _title_labels(chosen: Sequence[Section]) -> list[str]:
     kept = [[p for p in ps if scope_mod.fold(p) not in shared] for ps in parts]
     if shared and all(kept):
         return [" ".join(k)[:LABEL_CHARS] for k in kept]
-    runs = _trim_common_run([c.document_title.split() for c in chosen])
+    return _run_labels([c.document_title.split() for c in chosen])
+
+
+def _run_labels(raws: Sequence[list[str]]) -> list[str]:
+    """Each word list minus the run they all start / end with, as an intact phrase."""
     return [" ".join(w.strip(TRIM_EDGE) for w in r).strip(TRIM_EDGE)[:LABEL_CHARS]
-            for r in runs]
+            for r in trim_common_run(raws)]
 
 
 #: Edge punctuation of a trimmed title run ("- Kỹ thuật viên" → "Kỹ thuật viên").
@@ -447,15 +438,21 @@ TRIM_EDGE = " -–—:|›,;()[]"
 def option_labels(chosen: Sequence[Section]) -> list[str]:
     """R-3 button texts for ``chosen`` (one per case, same order), never two alike.
 
-    One document ⇒ each section heading minus what the headings share (pre-R-2).
+    One document ⇒ each section heading minus its numbering and the phrase every
+    heading starts / ends with, compounds intact (#2982).
     Several documents ⇒ the distinguishing part of the TITLE, intact
     (:func:`_title_labels`) — the section heading ("Mức", "Đối tượng áp dụng") is not
     what the employee chooses between. A label that comes out empty or equal to
     another falls back to the word-wise branch-heading rule, then to the heading.
     """
     if len({c.document_title for c in chosen}) <= 1:
+        # #2982: shared leading/trailing phrase off, numbering off, compounds intact
+        # (the word-wise rule cut "Mục đích" to "đích"); it stays the fallback.
         shared: set[str] = set.intersection(*(set(tokens(c.heading)) for c in chosen))
-        labels = [distinguishing_label(c.heading, shared) for c in chosen]
+        labels = _run_labels([heading_words(c.heading) for c in chosen])
+        labels = [lab if lab and labels.count(lab) == 1
+                  else distinguishing_label(c.heading, shared)
+                  for lab, c in zip(labels, chosen)]
     else:
         labels = _title_labels(chosen)
         common = set.intersection(*(set(words(c.branch_heading)) for c in chosen))

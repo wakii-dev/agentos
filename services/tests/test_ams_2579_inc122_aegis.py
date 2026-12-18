@@ -130,7 +130,7 @@ def _gate(typed=None, text: str = "") -> dict:
     step = _step(_pack(), "s00b_ticket_facts")
     row = {"summary": "", "description": text, "attachments": [], "error": "", "typed_code": typed,
            "handoff_parent": "", "monitor_email": "m@mock.example", "monitor_reassign": None,
-           "shop_code": None}
+           "shop_code": None, "comments": None, "excluded_indexes": None}
     return _derive(step, row)
 
 
@@ -188,7 +188,7 @@ def test_without_the_newline_guard_a_trailing_newline_would_pass():
             d["expr"] = d["expr"].replace("not regex_match(c, '[\\r\\n]') and ", "")
     row = {"summary": "", "description": "", "attachments": [], "error": "", "typed_code": GOOD + "\n",
            "handoff_parent": "", "monitor_email": "m@mock.example", "monitor_reassign": None,
-           "shop_code": None}
+           "shop_code": None, "comments": None, "excluded_indexes": None}
     assert _derive(step, row)["codes"] == [GOOD + "\n"]
 
 
@@ -505,9 +505,9 @@ def test_w1_routes_inc122_and_inc124_to_the_same_workflow():
     assert fields["INC-12.2"]["monitor_only"] is True
     assert fields["INC-12.4"] == {**fields["INC-12.2"], "use_case": "INC-12.4"}
     assert (tables["ams_use_case_routes"]["version"], tables["ams_use_case_fields"]["version"]) == (
-        "1.22.0", "1.48.0")  # #2641: + SR-17.1 row
+        "1.25.1", "1.62.0")  # #2977 resync: fields 1.53.0 (#2746/#2798/#2841); #2641: + SR-17.1 row
     w101 = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert w101["version"] == "1.114.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert w101["version"] == "1.169.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
     act = next(s for s in w101["definition"]["steps"] if s["id"] == "s07c_action")["params"]
     assert INC122 in act["allowed_targets"]
     declared = {i["name"] for i in _wf()["definition"]["inputs"]}
@@ -516,7 +516,7 @@ def test_w1_routes_inc122_and_inc124_to_the_same_workflow():
 
 def test_every_pim_read_acts_as_the_tickets_monitor_and_reads_only():
     wf = _wf()
-    assert wf["version"] == "1.7.3" and wf["status"] == "published"  # 1.7.3 #2950 (pending label cut / junk code, read from the OCR text); 1.7.1 #2945 (txn_code with a glued time); 1.7.0 #2932 (reply to requester after ICT5); 1.6.0 #2929 (one pending image); 1.5.0 #2903; 1.4.1 #2783: reroute stop reviewed — no W1-02 fallback card
+    assert wf["version"] == "1.9.1" and wf["status"] == "published"  # 1.9.1 #3335 (cắt bình luận); 1.9.0 #3335; 1.8.1 #3246; 1.8.0 #3059; 1.7.3 #2950 (pending label cut / junk code, read from the OCR text); 1.7.1 #2945 (txn_code with a glued time); 1.7.0 #2932 (reply to requester after ICT5); 1.6.0 #2929 (one pending image); 1.5.0 #2903; 1.4.1 #2783: reroute stop reviewed — no W1-02 fallback card
     assert wf["definition"]["mcp_server_strategies"] == {
         "ict-pis-portal-read": "item_actor_sso", "jira-files": "skill_owner_secret",
         "jira-requester-read": "skill_owner_secret"}
@@ -528,7 +528,7 @@ def test_every_pim_read_acts_as_the_tickets_monitor_and_reads_only():
     g = _step(_pack(), "s06g_handoff")["params"]
     assert g["single_card"] is True and g["item_key"] == "${issue_key}:conclusion"
     assert g["handoff_inputs"]["skip_narrative"] is True
-    assert _step(_pack(), "s06f_reply_handoff")["params"]["handoff_inputs"]["keep_status"] is True
+    assert _step(_pack(), "s06f_reply_handoff")["params"]["handoff_inputs"]["reply_only"] is True
 
 
 # ── library definition + mock (T-4) ─────────────────────────────────────────────────────────
@@ -555,7 +555,7 @@ def test_the_library_definition_is_one_read_of_the_portal_tool():
     assert (op["kind"], op["params"]["tool"], op["params"]["arguments"]) == (
         "fetch", TOOL, {"keyword": "${keyword}"})
     assert [o["name"] for o in e["spec"]["outputs"]] == ["totalCount", "items"]
-    assert load_pack("library-ict-sales")["pack_version"] == "1.11.0"  # 1.10.0 #2307; 1.11.0 INC-09.1 (#2176)
+    assert load_pack("library-ict-sales")["pack_version"] == "1.16.0"  # 1.10.0 #2307; 1.11.0 INC-09.1 (#2176); 1.12.0 #3064; 1.13.0 #3151 warranty orderCode
 
 
 def test_the_definition_passes_the_contract_trial(mock):

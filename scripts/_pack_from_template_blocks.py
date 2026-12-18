@@ -7,6 +7,7 @@ manifest nor ``load_overlays`` takes it for a pack or an overlay)::
     {"_comment"?: [...],
      "params"?: {"<p>": {"description": str, "required": bool, "default"?: <value>}},
      "requires_inputs"?: ["<workflow input the host must declare>", …],
+     "requires_steps"?: ["<host step id a block step may name in depends_on / read>", …],
      "steps": [<steps exactly like pack workflow steps; every id starts with "ib_">],
      "exit_step": "<id of the block's gate step>",
      "tables"?: [<pack tables it reads, merged like a fragment's>],
@@ -44,7 +45,7 @@ from services.runtime.workforce_seed.data_flow import table_refs
 
 #: Overlay workflow key: the blocks inserted into that workflow, in order.
 BLOCKS_KEY = "include_blocks"
-BLOCK_KEYS = {"_comment", "params", "requires_inputs", "steps", "exit_step", "tables",
+BLOCK_KEYS = {"_comment", "params", "requires_inputs", "requires_steps", "steps", "exit_step", "tables",
               "external_tables", "mcp_servers"}
 ENTRY_KEYS = {"block", "params", "before"}
 PARAM_KEYS = {"description", "required", "default"}
@@ -101,7 +102,8 @@ def load_block(name, where: str) -> dict:
         raise FinishError(f"{where}.steps: every id is distinct and starts with "
                           f"{STEP_PREFIX!r} ({bad or 'duplicate'})")
     for step in steps:
-        outside = sorted(set(step.get("depends_on") or []) - set(ids))
+        outside = sorted(set(step.get("depends_on") or []) - set(ids)
+                         - set(block.get("requires_steps", [])))
         if outside:
             raise FinishError(f"{where}.{step['id']}: depends_on {outside} outside the block")
     if block.get("exit_step") not in ids:
@@ -175,6 +177,9 @@ def insert_blocks(pack: dict, wf: dict, entries, where: str) -> list[tuple[str, 
         if need:
             raise FinishError(f"{at}: the workflow does not declare input(s) {need}")
         host = wf["definition"]["steps"]
+        no_step = [i for i in block.get("requires_steps", []) if i not in {s["id"] for s in host}]
+        if no_step:
+            raise FinishError(f"{at}: the workflow has no step(s) {no_step} the block needs")
         clash = sorted({s["id"] for s in steps} & {s["id"] for s in host})
         if clash:
             raise FinishError(f"{at}: step id(s) {clash} are already steps of the workflow")

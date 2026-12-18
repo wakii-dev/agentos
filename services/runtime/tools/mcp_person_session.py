@@ -29,6 +29,13 @@ The rule, in one place:
   which the BFF calls with the fresh token on every sign-in and the Portal on load),
   :func:`refill_waits` writes it into exactly the slot the parked step reads, and the API
   resumes through the existing post-login path (``routes_sessions_resume``).
+* **cause** (#3070) — a wait records WHY it parked (``human_tasks.wait_cause``):
+  :data:`BEARER_CAUSE` (the AgentOS bearer is dead — any live bearer of that person clears
+  it, as above) or :data:`BROKER_TOKEN_CAUSE` (the gateway could not use the company sign-in
+  behind the person's SSO session, ``mcp_gateway_deny.UNUSABLE_SIGN_IN_REASONS``). A bearer
+  of the SAME SSO session cannot clear the second kind, so ``GET /auth/me`` leaves it
+  parked; only a new company sign-in does (the BFF's refresh-token handoff,
+  ``routes_auth_internal``), which resumes it through the same path.
 
 Never another person's bearer: a wait is refilled only by its assignee, and an approver slot
 only when that person is still the approver of the approval gating the parked step.
@@ -41,6 +48,8 @@ import json
 import logging
 import time
 from typing import Any
+
+from prometheus_client import Counter
 
 from .mcp_client_hub import McpCallError
 
@@ -59,6 +68,21 @@ _ACTOR_PART = ":actor:"
 CLOCK_SKEW_S = 30
 #: Where the person signs in again (Portal login; ``next`` brings them back to the run).
 LOGIN_PATH = "/login"
+#: ``human_tasks.wait_cause`` of a session wait (#3070). ``bearer`` is stored as NULL (every
+#: wait written before the column existed is one); ``broker_token`` = the gateway could not
+#: use the company sign-in behind the person's SSO session.
+BEARER_CAUSE, BROKER_TOKEN_CAUSE = "bearer", "broker_token"
+WAIT_CAUSES = (BEARER_CAUSE, BROKER_TOKEN_CAUSE)
+#: What a live bearer did to the session waits it met, by the wait's cause: ``refilled`` (slot
+#: written, run resumed) / ``deferred`` (left parked: this bearer cannot clear that cause).
+WAIT_REFILL_TOTAL = Counter(
+    "agentos_person_session_wait_refill_total",
+    "Session waits met by a live bearer, by wait cause (bearer/broker_token) and outcome "
+    "(refilled/deferred)",
+    ["cause", "outcome"])
+for _cause in WAIT_CAUSES:  # every series exists from the first scrape
+    for _outcome in ("refilled", "deferred"):
+        WAIT_REFILL_TOTAL.labels(_cause, _outcome)
 
 
 def session_message(person: str) -> str:
@@ -99,13 +123,24 @@ class PersonSessionExpired(McpCallError):
     """``person``'s bearer for this step is absent or expired — resolvable by THAT person
     signing in again. ``approval_id`` set ⇒ the approver slot of that approval;
     ``item_actor`` ⇒ ``person``'s own per-item slot (``item_actor_sso``). ``message`` replaces
-    :func:`session_message` when the cause is known to need more than a reload (#2082)."""
+    :func:`session_message` when the cause is known to need more than a reload (#2082).
+    ``cause`` (#3070) = which sign-in clears the wait: :data:`BEARER_CAUSE` (any live bearer
+    of that person) or :data:`BROKER_TOKEN_CAUSE` (only a new company sign-in)."""
 
     def __init__(self, person: str, *, approval_id: str | None = None,
-                 item_actor: bool = False, message: str | None = None) -> None:
+                 item_actor: bool = False, message: str | None = None,
+                 cause: str = BEARER_CAUSE) -> None:
+        if cause not in WAIT_CAUSES:
+            raise ValueError(f"unknown session wait cause: {cause!r}")
         super().__init__(message or session_message(person), reason="auth",
                          code=SESSION_EXPIRED_CODE)
         self.person, self.approval_id, self.item_actor = person, approval_id, item_actor
+        self.cause = cause
+
+    @property
+    def wait_cause(self) -> str | None:
+        """The ``human_tasks.wait_cause`` value this expiry parks with (NULL = bearer)."""
+        return None if self.cause == BEARER_CAUSE else self.cause
 
     @property
     def source(self) -> str:
@@ -134,6 +169,20 @@ def session_wait_actor(source: str | None) -> str | None:
     text = str(source or "")
     prefix = WAIT_SOURCE + _ACTOR_PART
     return (text[len(prefix):].strip() or None) if text.startswith(prefix) else None
+
+
+def wait_cause_of(wait: dict) -> str:
+    """The cause of a pending wait row (``human_tasks.wait_cause``; NULL / absent ⇒ bearer)."""
+    return BROKER_TOKEN_CAUSE if wait.get("wait_cause") == BROKER_TOKEN_CAUSE else BEARER_CAUSE
+
+
+def waited_before(wait: dict, signed_in_at: float | None) -> bool:
+    """Was ``wait`` already there when the person signed in (epoch seconds, ``None`` = not
+    asked)? The two clocks (IdP, database) may differ by :data:`CLOCK_SKEW_S`."""
+    began = wait.get("created_at")
+    if signed_in_at is None or not hasattr(began, "timestamp"):
+        return signed_in_at is None
+    return began.timestamp() <= signed_in_at + CLOCK_SKEW_S
 
 
 def _refill_one(conn, vault: Any, wait: dict, *, tenant_id: str, person: str,
@@ -169,10 +218,20 @@ def _refill_one(conn, vault: Any, wait: dict, *, tenant_id: str, person: str,
 
 
 def refill_waits(store: Any, conn, vault: Any, *, tenant_id: str, person: str,
-                 token: str | None, home_tenant: str | None = None) -> list[str]:
-    """``person`` presented a live ``token``: refill every session wait assigned to them
-    and return the wait sources to resume (the API signals them). A dead token, or no
-    wait, refills nothing. Per-wait faults are logged, never raised (the login stands).
+                 token: str | None, home_tenant: str | None = None,
+                 cause: str = BEARER_CAUSE, signed_in_at: float | None = None) -> list[str]:
+    """``person`` presented a live ``token``: refill every session wait of ``cause`` assigned
+    to them and return the wait sources to resume (the API signals them). A dead token, or
+    no wait, refills nothing. Per-wait faults are logged, never raised (the login stands).
+
+    ``cause`` (#3070) = what this sign-in can clear. The default (``GET /auth/me``: a live
+    bearer, possibly of the SAME SSO session) refills :data:`BEARER_CAUSE` waits only — a
+    :data:`BROKER_TOKEN_CAUSE` wait is left untouched (no slot written, no source returned,
+    so no signal and no login wait consumed). The refresh-token handoff of a new company
+    sign-in passes :data:`BROKER_TOKEN_CAUSE` and refills exactly those.
+
+    ``signed_in_at`` (#3310) = when that sign-in happened: a wait that began AFTER it is left
+    alone (:func:`waited_before`), because this very sign-in is what the gateway refused.
 
     ``home_tenant`` = the tenant the person signed in to. A wait in ANOTHER tenant is
     refilled only while the person holds a live grant there (spec cross-tenant-staff R-6,
@@ -186,12 +245,17 @@ def refill_waits(store: Any, conn, vault: Any, *, tenant_id: str, person: str,
         if not access(conn, person_sub=person, target_tenant=tenant_id).active:
             return []
     waits = [w for w in pending_login_waits(store, tenant_id=tenant_id, assignee=person)
-             if is_session_wait(w.get("source_system"))]
+             if is_session_wait(w.get("source_system")) and waited_before(w, signed_in_at)]
     sources: list[str] = []
     for wait in waits:
+        if (found := wait_cause_of(wait)) != cause:
+            if found == BROKER_TOKEN_CAUSE:  # a bearer cannot clear it: stays parked
+                WAIT_REFILL_TOTAL.labels(found, "deferred").inc()
+            continue
         try:
             if _refill_one(conn, vault, wait, tenant_id=tenant_id, person=person, token=token):
                 sources.append(str(wait["source_system"]))
+                WAIT_REFILL_TOTAL.labels(cause, "refilled").inc()
         except Exception as exc:  # noqa: BLE001 - one run must not block the others
             logger.warning("session refill failed (run=%s): %s", wait.get("run_id"),
                            type(exc).__name__)
@@ -199,9 +263,13 @@ def refill_waits(store: Any, conn, vault: Any, *, tenant_id: str, person: str,
 
 
 __all__ = [
+    "BEARER_CAUSE",
+    "BROKER_TOKEN_CAUSE",
     "CLOCK_SKEW_S",
     "LOGIN_PATH",
     "SESSION_EXPIRED_CODE",
+    "WAIT_CAUSES",
+    "WAIT_REFILL_TOTAL",
     "WAIT_SOURCE",
     "PersonSessionExpired",
     "bearer_claims",
@@ -209,5 +277,7 @@ __all__ = [
     "is_session_wait",
     "refill_waits",
     "session_message",
+    "wait_cause_of",
     "wait_source",
+    "waited_before",
 ]

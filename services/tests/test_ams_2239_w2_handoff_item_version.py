@@ -32,8 +32,8 @@ KNOWN = {("wf_ams_inc_07_1", "s03d_handoff"), ("wf_ams_inc_14_1", "s03e_handoff"
          ("wf_ams_inc_15_2", "s04e_handoff")}
 # #2451: later bumps (INC-07.1 #2177/#2427, INC-14.1 #2171/#2414, INC-15.1 #2297/#2409,
 # INC-15.2 b179bf5c); pack and overlay must still agree (1.7.1 > CI hand-published 1.7.0)
-VERSIONS = {"wf_ams_inc_07_1": "2.1.6", "wf_ams_inc_14_1": "2.2.2",
-            "wf_ams_inc_15_1": "1.11.7",
+VERSIONS = {"wf_ams_inc_07_1": "2.2.0", "wf_ams_inc_14_1": "2.5.0",  # 14.1 2.4.0 / 2.5.0: #2171
+            "wf_ams_inc_15_1": "1.11.8",
             "wf_ams_inc_15_2": "2.2.9"}
 
 
@@ -71,11 +71,17 @@ def test_every_item_keyed_handoff_passes_the_tickets_updated(source):
         # no ticket has no version; its finished hand is reused only while the
         # business_keys agree, so a changed proposal is handed again (not "forever").
         params = step["params"]
+        if params.get("target_workflow") == "wf_mail_send":
+            # #3045 ⇄ #2830 (B 2026-12-08): ONE approval mail per ticket — the hand to
+            # wf_mail_send is keyed by the ticket only and reused by later runs (resent only
+            # when the earlier send failed), exactly like W7 ib_mail_send; never a version.
+            assert params["item_key"] == "${issue_key}" and not version, (wf, sid)
+            continue
         if not version and params.get("single_card") is True:
             assert params.get("business_keys"), (wf, sid, "single_card without business_keys")
         else:
             assert version, f"{wf}.{sid}: item_key without item_version ⇒ reused forever"
-            if wf in {"wf_ams_sr_23_1", "wf_ams_sr_23_3", "wf_ams_sr_02_1_vac", "wf_ams_sr_02_2_vac", "wf_ams_sr_20_1"}:
+            if wf in {"wf_ams_sr_23_1", "wf_ams_sr_23_3", "wf_ams_sr_02_1_vac", "wf_ams_sr_02_2_vac", "wf_ams_sr_02_3_vac", "wf_ams_sr_20_1"}:
                 assert version == "${s00v_requester_version.rows_derived.0.version}"
             else:
                 assert ".updated" in version, (wf, sid, version)
@@ -158,7 +164,7 @@ def test_the_versions_and_the_changelog_follow_the_change():
     overlay = _load(W2_OVERLAY)
     assert {wf: finished[wf] for wf in VERSIONS} == VERSIONS
     assert {wf: overlay["workflows"][wf]["version"] for wf in VERSIONS} == VERSIONS
-    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.7.52"  # 0.7.5: SR-23.2 Monitor SSO (#2523); 0.7.4: INC-06.1 carrier (#2499); 0.7.2: #2489; #2451: 0.7.1 SR-24.01 (#2377, 7a057e85); 0.7.0: + INC-06.1 (#2025); 0.4.1: #2253; 0.5.0: #2219; 0.6.0: #2293
+    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.7.53"  # 0.7.53: SR-23.2 promo log (#2912); 0.7.5: SR-23.2 Monitor SSO (#2523); 0.7.4: INC-06.1 carrier (#2499); 0.7.2: #2489; #2451: 0.7.1 SR-24.01 (#2377, 7a057e85); 0.7.0: + INC-06.1 (#2025); 0.4.1: #2253; 0.5.0: #2219; 0.6.0: #2293
     for comments in (_load(W2)["_comment"], overlay["pack"]["_comment"]):
         assert any(c.startswith("#2239 (spec ams-w2-handoff-item-version") for c in comments)
 
@@ -172,8 +178,10 @@ def test_sr231_conclusion_and_reply_pass_the_same_content_version_with_distinct_
     steps = _sr_steps(definitions)
     for case, sid, suffix, keys in (
         ("c_complete_ticket_reads_the_order_step_5", "s03e_handoff", "conclusion",
-         ["assignee_team", "pl", "monitor", "reply_cause", "reply_result"]),
-        ("b3_order_not_found", "s03f_reply_handoff", "reply", ["result", "cause", "requester_action"]),
+         ["assignee", "assignee_team", "confirmed", "pl", "monitor", "reply_cause", "reply_result"]),
+        # #3354: the ask to the requester is the same W1-02 card (same key, the version changes with the ticket)
+        ("b3_order_not_found", "s03e_handoff", "conclusion",
+         ["assignee", "assignee_team", "confirmed", "pl", "monitor", "reply_cause", "reply_result"]),
     ):
         engine, run = _run_sr_case(case, definitions)
         state = engine._state[run["run_id"]]["vars"]

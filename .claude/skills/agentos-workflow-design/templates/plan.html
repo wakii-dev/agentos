@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
+<title>{{TITLE}} — kế hoạch quy trình</title>
+<!-- Template of the agentos-workflow-design skill (spec agentos-process-design-skill R-14, R-17).
+     For every team (business, data owners, admins, AgentOS/aegis): plain words first, technical
+     detail folded at the end. Self-contained: no font, script or style from outside.
+     gen_plan.py fills every slot (double braces); a slot left unfilled fails the generator. -->
+<style>
+  :root {
+    --bg: #f5f7fa; --surface: #fff; --surface-2: #f0f3f7; --ink: #0f172a; --ink-2: #334155;
+    --muted: #586174; --line: #dde2ea; --primary: #2563eb; --on-primary: #fff; --cta: #c2410c;
+    --ok: #15803d; --ok-bg: #e7f6ec; --warn: #a16207; --warn-bg: #fdf4e1; --err: #b91c1c;
+    --err-bg: #fdecec; --info: #1d4ed8; --info-bg: #e8effd; --code-bg: #eef1f5; --edge: #94a3b8;
+    --grid: #d3d9e2; --shadow: 0 1px 2px rgba(15,23,42,.06), 0 6px 18px rgba(15,23,42,.06);
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) { :root {
+    --bg: #0b1020; --surface: #121a2e; --surface-2: #19233b; --ink: #e7ebf3; --ink-2: #c6cddb;
+    --muted: #9aa5bb; --line: #27324e; --primary: #7aa7ff; --on-primary: #0b1020; --cta: #fb923c;
+    --ok: #4ade80; --ok-bg: #11301f; --warn: #fbbf24; --warn-bg: #33270e; --err: #f87171;
+    --err-bg: #3b1717; --info: #9bbcff; --info-bg: #172650; --code-bg: #1c2642; --edge: #5d6b88;
+    --grid: #233050; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 22px rgba(0,0,0,.28);
+  } }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+  a { color: var(--primary); }
+  code { font-family: var(--mono); font-size: .85em; background: var(--code-bg); padding: 1px 6px; border-radius: 6px; overflow-wrap: anywhere; }
+  :focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; border-radius: 8px; }
+  .skip { position: absolute; left: -999px; } .skip:focus { left: 16px; top: 12px; z-index: 100; background: var(--surface); padding: 8px 12px; }
+  .muted { color: var(--muted); } .ok { color: var(--ok); font-weight: 600; }
+  svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  header.bar { position: sticky; top: 0; z-index: 50; background: color-mix(in srgb, var(--surface) 90%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+  .bar-in { max-width: 1180px; margin: 0 auto; padding: 8px 20px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .bar-title { font-weight: 700; font-size: 15px; margin-right: auto; overflow-wrap: anywhere; }
+  nav.jump { display: flex; gap: 2px; flex-wrap: wrap; }
+  nav.jump a { text-decoration: none; color: var(--ink-2); font-size: 14px; padding: 8px 10px; border-radius: 8px; min-height: 44px; display: inline-flex; align-items: center; }
+  nav.jump a:hover { background: var(--surface-2); }
+  main { max-width: 1180px; margin: 0 auto; padding: 24px 20px 72px; }
+
+  /* hero */
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+  .hero h1 { font-size: clamp(22px, 3vw, 30px); line-height: 1.25; letter-spacing: -.02em; margin: 0 0 4px; }
+  .verdict { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 18px 20px; border-top: 5px solid var(--info); }
+  .verdict[data-tone="ready"] { border-top-color: var(--ok); } .verdict[data-tone="wait"] { border-top-color: var(--warn); }
+  .verdict .lbl { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .status { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; font-weight: 700; font-size: 15px; margin: 6px 0 8px; }
+  .status::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+  .status.ready { background: var(--ok-bg); color: var(--ok); } .status.clarify { background: var(--info-bg); color: var(--info); }
+  .status.wait { background: var(--warn-bg); color: var(--warn); }
+  .chip { display: inline-block; margin: 2px 6px 0 0; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; border: 1px solid var(--line); color: var(--ink-2); background: var(--surface); }
+  .verdict p { margin: 8px 0 0; }
+  .cta { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; background: var(--cta); color: #fff; text-decoration: none; font-weight: 700; padding: 10px 18px; border-radius: 999px; min-height: 44px; }
+  @media (prefers-color-scheme: dark) { .cta { color: #1a0d05; } }
+  .cta:hover { filter: brightness(1.08); }
+  ol.phases { list-style: none; display: flex; padding: 0; margin: 18px 0 0; counter-reset: ph; flex-wrap: wrap; }
+  ol.phases li { flex: 1 1 140px; position: relative; padding: 10px 10px 8px 42px; font-size: 14px; color: var(--muted); counter-increment: ph; border-top: 3px solid var(--line); }
+  ol.phases li::before { content: counter(ph); position: absolute; left: 8px; top: 10px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: var(--surface-2); color: var(--muted); }
+  ol.phases li.done { border-top-color: var(--ok); color: var(--ink-2); } ol.phases li.done::before { background: var(--ok); color: #fff; content: "✓"; }
+  ol.phases li.now { border-top-color: var(--primary); color: var(--ink); font-weight: 600; } ol.phases li.now::before { background: var(--primary); color: var(--on-primary); }
+  ol.phases small { display: block; font-weight: 400; font-size: 13px; color: var(--ink-2); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 20px 0 0; }
+  .card-n { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .card-n b { display: block; font-size: 26px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .card-n span { color: var(--muted); font-size: 13px; }
+  .card-n.bad b { color: var(--err); } .card-n.warn b { color: var(--warn); } .card-n.good b { color: var(--ok); } .card-n.info b { color: var(--info); }
+
+  section.block { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 22px 24px; margin: 22px 0; }
+  section.block > h2 { font-size: 20px; margin: 0 0 4px; letter-spacing: -.01em; }
+  section.block > .sub { color: var(--muted); margin: 0 0 14px; font-size: 14.5px; }
+  h3 { font-size: 16px; margin: 18px 0 8px; }
+  blockquote.req { margin: 0 0 10px; padding: 12px 16px; border-left: 4px solid var(--primary); background: var(--surface-2); border-radius: 0 10px 10px 0; white-space: pre-wrap; }
+
+  /* node canvas (React Flow look, no library) */
+  .rf { margin: 14px 0 22px; }
+  .rf-head { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 8px; }
+  .rf-titles { display: flex; flex-direction: column; margin-right: auto; }
+  .rf-tools { display: flex; gap: 6px; }
+  .rf-tools button { display: inline-flex; gap: 6px; align-items: center; min-height: 40px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); font: 600 13px var(--sans); cursor: pointer; }
+  .rf-tools button:hover { background: var(--surface-2); }
+  .rf-head h3 { margin: 0; } .rf-head .muted { font-size: 13.5px; }
+  .rf-canvas { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; height: 380px; cursor: grab; touch-action: pan-y;
+    background-color: var(--surface-2); background-image: radial-gradient(var(--grid) 1.2px, transparent 1.2px); background-size: 20px 20px; }
+  .rf-canvas.dragging { cursor: grabbing; }
+  .rf-pane { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .rf-edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+  .rf-edges path { fill: none; stroke: var(--edge); stroke-width: 2; }
+  .rf-edges path.to-need { stroke: var(--err); stroke-dasharray: 6 5; }
+  .rf-band { position: absolute; border: 1.5px dashed color-mix(in srgb, var(--primary) 45%, transparent); background: color-mix(in srgb, var(--primary) 5%, transparent); border-radius: 14px; }
+  .rf-band span { position: absolute; right: 10px; top: -11px; font-size: 12px; font-weight: 700; color: var(--primary); background: var(--surface-2); padding: 0 6px; border-radius: 6px; }
+  .rf-skip { position: absolute; font-size: 12px; font-weight: 600; color: var(--muted); background: var(--surface-2); border-radius: 6px; padding: 0 4px; white-space: nowrap; }
+  .rf-num.plus { border: 1.5px dashed var(--err); color: var(--err); }
+  .rf-num { position: absolute; left: 0; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font: 700 13px var(--sans); background: var(--surface); border: 1.5px solid var(--line); color: var(--ink-2); }
+  .rf-edges path.guard { stroke-dasharray: 3 4; } .rf-edges path.skip { opacity: .35; } .rf-edges path.planned { stroke: var(--err); stroke-dasharray: 6 5; opacity: .8; }
+  .rf-node { position: absolute; width: 220px; text-align: left; font: inherit; color: var(--ink); cursor: pointer; background: var(--surface);
+    border: 1.5px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: 10px 12px 10px 14px; transition: box-shadow .15s, border-color .15s; }
+  .rf-node:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 25%, transparent), var(--shadow); }
+  .rf-node[aria-pressed="true"] { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 35%, transparent); }
+  .rf-node .k { display: flex; gap: 6px; align-items: center; white-space: nowrap; overflow: hidden; font-size: 11.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .rf-node .k svg { width: 16px; height: 16px; } .rf-node .k span { overflow: hidden; text-overflow: ellipsis; }
+  .rf-node .t { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; font-weight: 600; font-size: 14px; line-height: 1.35; margin: 4px 0 6px; }
+  .rf-node .w { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12.5px; line-height: 1.35; color: var(--muted); margin: -2px 0 6px; }
+  .rf-node .b { display: flex; gap: 4px; flex-wrap: wrap; }
+  .pill { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); }
+  .s-new { border-left: 5px solid var(--ok); } .s-new .k { color: var(--ok); } .pill.new { background: var(--ok-bg); color: var(--ok); }
+  .s-need { border-left: 5px solid var(--err); background: var(--err-bg); } .s-need .k { color: var(--err); } .pill.need { background: var(--surface); color: var(--err); }
+  .s-approval { border-left: 5px solid var(--info); } .s-approval .k { color: var(--info); }
+  .s-kept { border-left: 5px solid var(--line); }
+  .r-handoff { border-style: dashed; }
+  .rf-detail { margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; background: var(--surface); min-height: 54px; }
+  .rf-detail h4 { margin: 0 0 4px; font-size: 15px; } .rf-detail p { margin: 4px 0; font-size: 14.5px; }
+  .rf-detail ul { margin: 6px 0 0; padding-left: 20px; font-size: 14px; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { display: inline-block; width: 20px; height: 16px; border-radius: 4px; border: 2px solid var(--edge); background: var(--surface); }
+  .legend .l-new { border-left: 5px solid var(--ok); } .legend .l-need { border-color: var(--err); background: var(--err-bg); }
+  .legend .l-apr { border-left: 5px solid var(--info); } .legend .l-hand { border-style: dashed; }
+  .legend svg.ln { width: 34px; height: 10px; } .legend svg.ln path { stroke: var(--edge); stroke-width: 2.5; fill: none; }
+  
+  /* who does what */
+  .who { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+  .team { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; background: var(--surface-2); }
+  .team h3 { margin: 0; display: flex; gap: 8px; align-items: center; font-size: 15.5px; }
+  .team .tag { font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; margin-left: auto; }
+  .team.platform .tag { background: var(--warn-bg); color: var(--warn); } .team.chain .tag { background: var(--info-bg); color: var(--info); }
+  .team ul { margin: 10px 0 0; padding-left: 20px; font-size: 14.5px; } .team li { margin: 6px 0; }
+  .badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+  .badge.missing { background: var(--err-bg); color: var(--err); } .badge.unknown { background: var(--warn-bg); color: var(--warn); }
+  .badge.pass { background: var(--ok-bg); color: var(--ok); }
+  .changes li { margin: 6px 0; } .changes .badge:not(.missing) { background: var(--ok-bg); color: var(--ok); }
+  .allgood { display: flex; gap: 10px; align-items: center; padding: 14px 16px; border-radius: 12px; background: var(--ok-bg); color: var(--ok); font-weight: 600; }
+
+  /* questions (markup from _spec_questions.py) */
+  .q { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 12px 0; background: var(--surface-2); }
+  .qh { display: flex; gap: 8px; align-items: center; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .q .qt { margin: 8px 0 4px; font-weight: 600; } .q .qw { margin: 0 0 8px; font-size: 13.5px; }
+  .q .opt { display: flex; gap: 10px; align-items: center; margin: 0; padding: 6px 10px; border-radius: 8px; cursor: pointer; min-height: 44px; }
+  .q .opt:hover { background: var(--surface); }
+  .q .opt input { margin-top: 4px; width: 18px; height: 18px; accent-color: var(--primary); }
+  textarea { width: 100%; font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: var(--surface); color: var(--ink); }
+
+  /* next step */
+  .next { border: 2px solid var(--cta); }
+  .next textarea { font-size: 14px; line-height: 1.5; min-height: 170px; }
+  button.copy, .answers button { appearance: none; border: 0; border-radius: 999px; background: var(--primary); color: var(--on-primary); font: 600 15px var(--sans); padding: 11px 22px; min-height: 44px; cursor: pointer; margin-top: 10px; }
+  button.copy:hover, .answers button:hover { filter: brightness(1.08); }
+  .notice { padding: 10px 14px; border-radius: 10px; background: var(--warn-bg); color: var(--warn); font-size: 14px; }
+
+  /* technical detail */
+  details.tech { margin: 22px 0; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 4px 22px; }
+  details.tech > summary { cursor: pointer; padding: 14px 0; font-weight: 700; min-height: 44px; }
+  details details { margin: 10px 0; border: 1px solid var(--line); border-radius: 10px; padding: 2px 12px; }
+  details details > summary { cursor: pointer; padding: 8px 0; font-weight: 600; color: var(--ink-2); }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .flow { display: flex; flex-wrap: wrap; gap: 6px 0; } .fnode { flex: 0 1 190px; background: var(--surface-2); border: 1.5px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 13px; }
+  .fnode .t { display: block; font-weight: 700; } .fnode .d { color: var(--muted); } .fnode.good { border-color: var(--ok); } .fnode.bad { border-color: var(--err); } .fnode.act { border-color: var(--info); }
+  .farrow { align-self: center; padding: 0 6px; color: var(--muted); } .flabel { font-weight: 700; margin: 12px 0 6px; }
+  footer { color: var(--muted); font-size: 13px; text-align: center; margin-top: 28px; }
+  @media (max-width: 900px) { .hero { grid-template-columns: 1fr; } }
+  @media (max-width: 640px) { section.block { padding: 18px 16px; } main { padding: 18px 14px 60px; }
+    .bar-title { display: none; } nav.jump { flex-wrap: nowrap; overflow-x: auto; width: 100%; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); } nav.jump a { white-space: nowrap; }
+    .rf-tools span { display: none; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Bỏ qua tới nội dung</a>
+<header class="bar"><div class="bar-in">
+  <span class="bar-title">{{TITLE}}</span>
+  <nav class="jump" aria-label="Mục của kế hoạch">
+    <a href="#changes">Thay đổi</a><a href="#flow">Luồng</a><a href="#who">Ai làm gì</a><a href="#questions">Câu hỏi</a><a href="#next">Bước tiếp theo</a><a href="#tech">Chi tiết kỹ thuật</a>
+  </nav>
+</div></header>
+<main id="main">
+  <div class="hero" id="overview">
+    <div>
+      <h1>{{TITLE}}</h1>
+      <p class="muted">{{DESCRIPTION}}</p>
+      <h3>Yêu cầu của requester</h3>
+      <blockquote class="req">{{REQUEST}}</blockquote>
+      {{PHASES}}
+    </div>
+    <aside class="verdict" data-tone="{{TONE}}" aria-labelledby="h-verdict">
+      <div class="lbl" id="h-verdict">Tình trạng</div>
+      {{STATUS}}
+      {{LEAD}}
+      <a class="cta" href="#next">Bước tiếp theo <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    </aside>
+  </div>
+  {{CARDS}}
+
+  <section class="block" id="changes" aria-labelledby="h-changes">
+    <h2 id="h-changes">Thay đổi</h2>
+    {{CHANGES}}
+  </section>
+
+  <section class="block" id="flow" aria-labelledby="h-flow">
+    <h2 id="h-flow">Luồng xử lý</h2>
+    <p class="sub">Mỗi ô là một việc (hoặc nhóm việc cùng loại) trong quy trình, mũi tên là thứ tự. Đọc từ trên xuống: các hàng đánh số 1, 2, 3… chạy lần lượt; các ô trong cùng một hàng (khung “Song song”) chạy cùng lúc; hàng “+” là bước sẽ thêm, chưa chạy hôm nay. Bấm vào một ô để xem chi tiết.</p>
+    <div class="legend" aria-label="Chú giải">
+      <span><i class="l-new"></i>Mới hoặc sửa trong kế hoạch này</span><span><i></i>Giữ nguyên</span>
+      <span><i class="l-apr"></i>Người duyệt</span><span><i class="l-need"></i>Chưa có, cần đặt hàng</span>
+      <span><i class="l-hand"></i>Chuyển sang quy trình con</span>
+    </div>
+    <div class="legend" aria-label="Chú giải đường nối">
+      <span><svg class="ln" viewBox="0 0 34 10" aria-hidden="true"><path d="M1 5h32"/></svg>Bước tiếp theo</span>
+      <span><svg class="ln" viewBox="0 0 34 10" aria-hidden="true"><path d="M1 5h32" stroke-dasharray="3 4"/></svg>Chỉ đi tiếp khi thoả điều kiện (di chuột lên đường để xem)</span>
+      <span><svg class="ln" viewBox="0 0 34 10" aria-hidden="true"><path d="M1 5h32" opacity=".35"/></svg>Đường vòng bên phải: còn chờ một bước ở hàng trên xa hơn (ghi “chờ bước N”)</span>
+      <span><svg class="ln" viewBox="0 0 34 10" aria-hidden="true"><path d="M1 5h32" stroke="var(--err)" stroke-dasharray="6 5"/></svg>Nối vào bước chưa có</span>
+    </div>
+    <div id="flows"></div>
+    <noscript>{{FLOWS_STATIC}}</noscript>
+    <script type="application/json" id="flow-data">{{FLOW_DATA}}</script>
+  </section>
+
+  <section class="block" id="who" aria-labelledby="h-who">
+    <h2 id="h-who">Ai cần làm gì</h2>
+    <p class="sub">Việc mới mà kế hoạch này cần, theo người làm. Việc của team nền tảng được gửi bằng tin nhắn ở cuối trang; việc phía chuỗi làm song song.</p>
+    {{WHO}}
+  </section>
+
+  {{RUNS}}
+
+  <section class="block" id="questions" aria-labelledby="h-q">
+    <h2 id="h-q">Câu hỏi cần trả lời</h2>
+    {{QUESTIONS}}
+  </section>
+
+  <section class="block next" id="next" aria-labelledby="h-next">
+    <h2 id="h-next">{{NEXT_TITLE}}</h2>
+    {{NEXT}}
+  </section>
+
+  <details class="tech" id="tech"><summary>Chi tiết kỹ thuật (cho người dựng quy trình)</summary>
+    {{TECH}}
+  </details>
+  <footer>{{FOOTER}}</footer>
+</main>
+<script>
+(function () {
+  document.querySelectorAll('button[data-copy]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var box = document.querySelector(b.getAttribute('data-copy'));
+      var done = document.querySelector(b.getAttribute('data-done'));
+      var ok = function () { if (done) done.textContent = 'Đã copy.'; };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(box.value).then(ok, function () { box.select(); document.execCommand('copy'); ok(); });
+      } else { box.select(); document.execCommand('copy'); ok(); }
+    });
+  });
+})();
+(function () {
+  var NW = 220, ROWGAP = 64, GUT = 44, PAD = 32, SVG = 'http://www.w3.org/2000/svg';
+  var ICON = {
+    system: '<path d="M12 22v-5M9 8V2M15 8V2M18 8v5a6 6 0 0 1-12 0V8z"/>',
+    ops: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+    approval: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M16 11l2 2 4-4"/>',
+    handoff: '<path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>',
+    need: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+    mixed: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'
+  };
+  var STATUS_TEXT = { 'new': 'Mới / sửa', kept: 'Giữ nguyên', approval: 'Người duyệt', need: 'Cần đặt hàng' };
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function icon(role) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + (ICON[role] || ICON.ops) + '</svg>'; }
+  var data = [];
+  try { data = JSON.parse(document.getElementById('flow-data').textContent); } catch (e) { return; }
+  var host = document.getElementById('flows');
+
+  function layout(f) {
+    var idx = {}, preds = {}, layer = {};
+    f.nodes.forEach(function (n, i) { idx[n.id] = i; preds[n.id] = []; });
+    f.edges.forEach(function (e) { if (idx[e.from] < idx[e.to]) preds[e.to].push(e.from); });
+    f.nodes.forEach(function (n) { layer[n.id] = preds[n.id].reduce(function (m, p) { return Math.max(m, layer[p] + 1); }, 0); });
+    var cols = [];
+    f.nodes.forEach(function (n) { (cols[layer[n.id]] = cols[layer[n.id]] || []).push(n.id); });
+    var pos = {};
+    cols.forEach(function (c) { c.forEach(function (id, i) { pos[id] = i; }); });
+    for (var pass = 0; pass < 2; pass++) {
+      cols.forEach(function (c, li) {
+        if (!li) return;
+        c.sort(function (a, b) {
+          var ba = preds[a].length ? preds[a].reduce(function (s, p) { return s + pos[p]; }, 0) / preds[a].length : pos[a];
+          var bb = preds[b].length ? preds[b].reduce(function (s, p) { return s + pos[p]; }, 0) / preds[b].length : pos[b];
+          return ba - bb;
+        });
+        c.forEach(function (id, i) { pos[id] = i; });
+      });
+    }
+    return { cols: cols, layer: layer };
+  }
+
+  function render(f) {
+    var box = el('div', 'rf'); var head = el('div', 'rf-head'), titles = el('div', 'rf-titles');
+    titles.appendChild(el('h3', null, f.title));
+    if (f.callers && f.callers.length) titles.appendChild(el('span', 'muted', 'được gọi từ bước: ' + f.callers.join(', ')));
+    if (f.note) titles.appendChild(el('span', 'muted', f.note));
+    head.appendChild(titles); box.appendChild(head); host.appendChild(box);
+    if (!f.nodes.length) return;
+    var canvas = el('div', 'rf-canvas'); canvas.setAttribute('role', 'group');
+    canvas.setAttribute('aria-label', 'Sơ đồ ' + f.title + ', ' + f.nodes.length + ' ô');
+    var pane = el('div', 'rf-pane'), svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('class', 'rf-edges'); pane.appendChild(svg); canvas.appendChild(pane);
+    var detail = el('div', 'rf-detail'); detail.setAttribute('aria-live', 'polite');
+    detail.appendChild(el('p', 'muted', 'Bấm vào một ô để xem chi tiết: các bước bên trong, ai làm, cần gì.'));
+    box.appendChild(canvas); box.appendChild(detail);
+    var nodes = {}, view = { x: 0, y: 0, k: 1 }, bounds = { w: 0, h: 0 };
+    f.nodes.forEach(function (n) {
+      var b = el('button', 'rf-node s-' + n.status + ' r-' + n.role); b.type = 'button'; b.setAttribute('aria-pressed', 'false');
+      var k = el('span', 'k'); k.innerHTML = icon(n.role); k.appendChild(el('span', null, n.kicker));
+      b.appendChild(k); b.appendChild(el('span', 't', n.title));
+      if (n.where) b.appendChild(el('span', 'w', n.where));
+      var badges = el('span', 'b');
+      badges.appendChild(el('span', 'pill ' + n.status, STATUS_TEXT[n.status]));
+      if (n.steps.some(function (s) { return s.guard; })) badges.appendChild(el('span', 'pill', 'Có điều kiện'));
+      b.appendChild(badges);
+      b.addEventListener('click', function () { select(n); });
+      b.addEventListener('focus', function () { reveal(n); });
+      pane.appendChild(b); nodes[n.id] = b;
+    });
+    var tools = el('div', 'rf-tools');
+    [['Phóng to', '<path d="M12 5v14M5 12h14"/>', function () { zoom(1.2); }],
+     ['Thu nhỏ', '<path d="M5 12h14"/>', function () { zoom(1 / 1.2); }],
+     ['Vừa khung', '<path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6"/>', function () { fit(); }]].forEach(function (c) {
+      var b = el('button'); b.type = 'button'; b.innerHTML = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + c[1] + '</svg>';
+      b.appendChild(el('span', null, c[0])); b.addEventListener('click', c[2]); tools.appendChild(b);
+    });
+    head.appendChild(tools);
+
+    function place() {
+      // top to bottom: one row per stage of the run (longest chain of dependencies before
+      // it); steps in the same row run side by side, rows run one after the other
+      var L = layout(f), h = 0, pts = {}, gap = canvas.clientWidth < 640 ? 20 : 36;
+      pane.querySelectorAll('.rf-band, .rf-num, .rf-skip').forEach(function (x) { x.remove(); });
+      f.nodes.forEach(function (n) { nodes[n.id].style.height = ''; });
+      f.nodes.forEach(function (n) { h = Math.max(h, nodes[n.id].offsetHeight); });
+      // a wide parallel row wraps inside its band: at most `per` cards side by side
+      var per = Math.max(2, Math.floor((canvas.clientWidth / 0.85 - GUT - 80 + gap) / (NW + gap)));
+      var maxRows = L.cols.reduce(function (m, c) { return Math.max(m, Math.min(per, c.length)); }, 1);
+      var W = maxRows * (NW + gap) - gap, skips = 0, yTop = 0, rowY = [], seq = 0, rowNo = [];
+      var status = {}; f.nodes.forEach(function (n) { status[n.id] = n.status; });
+      L.cols.forEach(function (c, li) {
+        var lines = Math.ceil(c.length / per), across = Math.min(per, c.length);
+        var rowW = across * (NW + gap) - gap, x0 = GUT + (W - rowW) / 2, y = yTop;
+        rowY[li] = y; yTop += lines * (h + gap) - gap + ROWGAP;
+        var planned = c.every(function (id) { return status[id] === 'need'; });
+        var num = el('span', 'rf-num' + (planned ? ' plus' : ''), planned ? '+' : String(++seq));
+        if (planned) num.title = 'Bước sẽ thêm, chưa chạy hôm nay';
+        num.style.top = (y + h / 2 - 14) + 'px'; pane.appendChild(num); rowNo[li] = planned ? '' : String(seq);
+        if (c.length > 1) {
+          var band = el('span', 'rf-band'); band.style.left = (x0 - 12) + 'px'; band.style.top = (y - 22) + 'px';
+          band.style.width = (rowW + 24) + 'px'; band.style.height = (lines * (h + gap) - gap + 34) + 'px';
+          band.appendChild(el('span', null, 'Song song · ' + c.length + ' việc')); pane.insertBefore(band, svg);
+        }
+        c.forEach(function (id, i) {
+          pts[id] = { x: x0 + (i % per) * (NW + gap), y: y + Math.floor(i / per) * (h + gap), l: li };
+          nodes[id].style.left = pts[id].x + 'px'; nodes[id].style.top = pts[id].y + 'px'; nodes[id].style.height = h + 'px';
+        });
+      });
+      f.edges.forEach(function (e) { var a = pts[e.from], b = pts[e.to]; if (a && b && b.l - a.l !== 1) skips++; });
+      bounds = { w: GUT + W + (skips ? 130 : 8), h: yTop - ROWGAP };
+      svg.setAttribute('width', bounds.w); svg.setAttribute('height', bounds.h);
+      svg.innerHTML = '<defs><marker id="a-' + f.id + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--edge)"/></marker></defs>';
+      var lane = 0;
+      f.edges.forEach(function (e) {
+        var a = pts[e.from], b = pts[e.to]; if (!a || !b) return;
+        var d, cls = [status[e.to] === 'need' ? 'to-need' : '', e.planned ? 'planned' : '', e.guard ? 'guard' : ''];
+        if (b.l - a.l === 1) {  // next row: straight down
+          var sx = a.x + NW / 2, sy = a.y + h, tx = b.x + NW / 2, ty = b.y, c = (ty - sy) / 2;
+          d = 'M' + sx + ' ' + sy + ' C' + sx + ' ' + (sy + c) + ' ' + tx + ' ' + (ty - c) + ' ' + tx + ' ' + ty;
+        } else {  // skips rows (uses an earlier result): around the right side, never through a card
+          var rx = GUT + W + 18 + (lane++ % 4) * 12, ay = a.y + h / 2, by = b.y + h / 2;
+          d = 'M' + (a.x + NW) + ' ' + ay + ' C' + rx + ' ' + ay + ' ' + rx + ' ' + ay + ' ' + rx + ' ' + (ay + 24) +
+              ' L' + rx + ' ' + (by - 24) + ' C' + rx + ' ' + by + ' ' + rx + ' ' + by + ' ' + (b.x + NW) + ' ' + by;
+          if (!e.planned) cls.push('skip');
+          if (rowNo[a.l]) { var lb = el('span', 'rf-skip', 'chờ bước ' + rowNo[a.l]); lb.style.left = (rx + 6) + 'px'; lb.style.top = (by - 30) + 'px'; pane.appendChild(lb); }
+        }
+        var p = document.createElementNS(SVG, 'path'); p.setAttribute('d', d); p.setAttribute('class', cls.join(' '));
+        p.setAttribute('marker-end', 'url(#a-' + f.id + ')');
+        if (e.guard) { var tt = document.createElementNS(SVG, 'title'); tt.textContent = 'Chỉ đi tiếp khi: ' + e.guard; p.appendChild(tt); }
+        svg.appendChild(p);
+      });
+      fitWidth();
+      canvas.style.height = (bounds.h * view.k + 2 * PAD) + 'px';
+      apply();
+    }
+    function fitWidth() {
+      view.k = Math.max(0.75, Math.min(1, (canvas.clientWidth - 2 * 16) / bounds.w));  // narrower: swipe sideways
+      view.x = Math.max(16, (canvas.clientWidth - bounds.w * view.k) / 2); view.y = PAD;
+    }
+    function apply() {
+      pane.style.transform = 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.k + ')';
+    }
+    function fit() { fitWidth(); canvas.style.height = (bounds.h * view.k + 2 * PAD) + 'px'; apply(); }
+    function zoom(f2, cx, cy) {
+      cx = cx == null ? canvas.clientWidth / 2 : cx; cy = cy == null ? canvas.clientHeight / 2 : cy;
+      var k = Math.max(0.3, Math.min(2, view.k * f2)); view.x = cx - (cx - view.x) * k / view.k; view.y = cy - (cy - view.y) * k / view.k; view.k = k; apply();
+    }
+    function reveal(n) {
+      var b = nodes[n.id], x = b.offsetLeft * view.k + view.x, y = b.offsetTop * view.k + view.y;
+      if (x < 0 || y < 0 || x + NW * view.k > canvas.clientWidth || y + b.offsetHeight * view.k > canvas.clientHeight) {
+        view.x = canvas.clientWidth / 2 - (b.offsetLeft + NW / 2) * view.k; view.y = canvas.clientHeight / 2 - (b.offsetTop + b.offsetHeight / 2) * view.k; apply();
+      }
+    }
+    function select(n) {
+      Object.keys(nodes).forEach(function (id) { nodes[id].setAttribute('aria-pressed', id === n.id ? 'true' : 'false'); });
+      detail.textContent = '';
+      detail.appendChild(el('h4', null, n.title));
+      detail.appendChild(el('p', 'muted', [n.kicker, n.where, STATUS_TEXT[n.status]].filter(Boolean).join(' · ')));
+      if (n.status === 'need') detail.appendChild(el('p', null, 'Chưa có năng lực này: ' + (n.detail || '') + ' Xem mục "Ai cần làm gì".'));
+      if (n.role === 'approval') detail.appendChild(el('p', null, 'Một người duyệt trước khi quy trình đi tiếp' + (n.detail ? ' (vai trò: ' + n.detail + ').' : '.')));
+      if (n.target) detail.appendChild(el('p', null, 'Chuyển việc sang quy trình "' + n.target.name + '"; sơ đồ của nó nằm bên dưới nếu đọc được.'));
+      var ul = el('ul');
+      n.steps.forEach(function (s) { var li = el('li', null, s.title + ' '); li.appendChild(el('code', null, s.id));
+        if (s.guard) li.appendChild(el('span', 'muted', ' · chỉ chạy khi: ' + s.guard)); ul.appendChild(li); });
+      detail.appendChild(el('p', null, n.steps.length > 1 ? 'Gồm ' + n.steps.length + ' bước:' : 'Bước:'));
+      detail.appendChild(ul);
+    }
+    var drag = null;
+    canvas.addEventListener('pointerdown', function (ev) {
+      if (ev.target.closest('button')) return;
+      drag = { x: ev.clientX - view.x, y: ev.clientY - view.y, touch: ev.pointerType === 'touch' };
+      if (!drag.touch) canvas.setPointerCapture(ev.pointerId); canvas.classList.add('dragging');
+    });
+    canvas.addEventListener('pointermove', function (ev) {
+      if (!drag) return; view.x = ev.clientX - drag.x;
+      if (!drag.touch) view.y = ev.clientY - drag.y; // a finger keeps scrolling the page
+      apply();
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (t) { canvas.addEventListener(t, function () { drag = null; canvas.classList.remove('dragging'); }); });
+    canvas.addEventListener('wheel', function (ev) {
+      if (!(ev.ctrlKey || ev.metaKey)) return; ev.preventDefault();
+      var r = canvas.getBoundingClientRect(); zoom(ev.deltaY < 0 ? 1.1 : 1 / 1.1, ev.clientX - r.left, ev.clientY - r.top);
+    }, { passive: false });
+    var t; window.addEventListener('resize', function () { clearTimeout(t); t = setTimeout(place, 150); });
+    place();
+  }
+  data.forEach(render);
+})();
+</script>
+</body>
+</html>

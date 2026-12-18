@@ -19,7 +19,8 @@
     "#2681 (07/12, chủ dặn): ghi chú ticket INC-26.01 viết lại cho người đọc — chỉ kết quả + việc team Notify cần làm, không tên bước / bảng / mã (s05_text: ô use_case, excluded_note_inc; nhánh need_info theo use case). Câu SR-13.1 không đổi.",
     "#2681 (2026-12-08, rebase lên ci e33d6b007 sau khi #2762 merge): wf_ams_sr_13_1 2.5.0 (trên 2.4.0 của #2762) — gộp hai bên, không đổi luật của bên nào: luật INC-26.01 (s00v_use_case, s02c_status_split, notify_sent / notify_not_sent, ghi chú team Notify) đứng cạnh luật mới của #2762 (noti_not_received, burst_note, window_text, ask_who, assignee_from_monitor, câu SR-13.1 viết lại). noti_not_received giữ không điều kiện use case như need_info, nên ticket Incident báo noti cũng có kết luận (dòng bảng INC-26.01 · noti_not_received theo luật INC-26.01: PL2.3 + team Notify 67442, epic trống). Câu need_info của INC-26.01 giữ câu của #2681, SR-13.1 dùng câu mới của #2762.",
     "#2762 (2026-12-08, tester test 08/12: TADS-68480 không có tin, TADS-68485 tin ngoài khung 2 tiếng; chủ chốt người nhận): wf_ams_sr_13_1 2.5.1 (trên 2.5.0 của INC-26.01) — comment kết luận not_sent bắt đầu đúng câu «Khách hàng báo có nhận được OTP nhưng check log PTT thì không thấy gửi. Nhờ anh/chị [~người nhận] kiểm tra.»; ca có tin ngoài khoảng thì nối sau đó «Em đã kiểm tra log gửi tin <khoảng>.» + câu số tin bị loại. Người nhận = Assignee hiện tại của ticket (s05_text.ticket_person, đã kiểm dạng tên Jira), chưa có ai thì Monitor (s00a.monitor_name; handoff_assignee_from_monitor = true), không dùng VietHQ3 của dòng bảng — W1-02 vẫn lấy người duy nhất của ams_assignee_by_pl · PL2.3 nếu bàn giao không có người, nên bàn giao truyền thẳng người đang giữ ticket. Chỉ nhánh not_sent; noti_not_received, system_sent, need_info, các nhánh notify_* của INC-26.01, PL, epic không đổi. Senior review (Opus) P1/P2: W1-02 ghép đoạn tóm tắt của mô hình lên trước ghi chú nên comment Jira không bắt đầu bằng câu tester, và khi ticket không có Assignee lẫn Monitor W1-02 gán người của ams_assignee_by_pl mà câu lại ghi «bên dự án» ⇒ not_sent truyền team_comment (s05_text.handoff_team_comment, chỗ giữ {assignee}): W1-02 đăng đúng nguyên văn (không đoạn tóm tắt) và thay {assignee} bằng tag đúng người nó vừa ghi làm Assignee (#2383). ticket_note giữ câu đã điền tên cho thẻ duyệt.",
-    "#2762 (2026-12-09, tester ca TADS-68544): wf_ams_sr_13_1 2.5.2 — nhánh not_sent bàn giao W1-02 người theo masterdata (ams_w2_conclusions · SR-13.1 · not_sent = VietHQ3, PL2.3) thay vì Assignee hiện tại của ticket / Monitor; comment kết luận tag đúng người đó (s05_text.handoff_assignee → not_sent_who). Dòng bảng không có người thì không bàn giao người nào và không rơi về Monitor (handoff_assignee_from_monitor luôn rỗng ở not_sent); comment ghi «bên dự án». Đảo quyết định 08/12 «giữ Assignee cũ» theo yêu cầu tester. Bỏ s05_text.ticket_person + cột monitor_name (không còn dùng). Mẫu comment AMS (chủ gửi 09/12; Phase Chuyển dự án Bước 6, Xác nhận kết quả Bước 8, Verify ticket Bước 8): comment tự động lên Jira theo câu mẫu — not_sent / noti_not_received (SR: «Nhờ [~assignee] hỗ trợ yêu cầu này giúp AMS ạ.»; Incident INC-26.01 và notify_sent / notify_not_sent: «Nhờ team dự án của [~assignee] kiểm tra và xử lý giúp AMS case này ạ.»), system_sent («Yêu cầu đã được hỗ trợ hoàn tất. Nhờ [~reporter] kiểm tra lại giúp em nhé.»), need_info (SR: cung cấp thêm thông tin trước khi thực hiện; Incident: hình ảnh/video thao tác); giữ phần kết quả kiểm tra log, bỏ tên team Notify / câu nội bộ. Assignee tag = người theo masterdata (s05_text.assignee_tag)."
+    "#2762 (2026-12-09, tester ca TADS-68544): wf_ams_sr_13_1 2.5.2 — nhánh not_sent bàn giao W1-02 người theo masterdata (ams_w2_conclusions · SR-13.1 · not_sent = VietHQ3, PL2.3) thay vì Assignee hiện tại của ticket / Monitor; comment kết luận tag đúng người đó (s05_text.handoff_assignee → not_sent_who). Dòng bảng không có người thì không bàn giao người nào và không rơi về Monitor (handoff_assignee_from_monitor luôn rỗng ở not_sent); comment ghi «bên dự án». Đảo quyết định 08/12 «giữ Assignee cũ» theo yêu cầu tester. Bỏ s05_text.ticket_person + cột monitor_name (không còn dùng). Mẫu comment AMS (chủ gửi 09/12; Phase Chuyển dự án Bước 6, Xác nhận kết quả Bước 8, Verify ticket Bước 8): comment tự động lên Jira theo câu mẫu — not_sent / noti_not_received (SR: «Nhờ [~assignee] hỗ trợ yêu cầu này giúp AMS ạ.»; Incident INC-26.01 và notify_sent / notify_not_sent: «Nhờ team dự án của [~assignee] kiểm tra và xử lý giúp AMS case này ạ.»), system_sent («Yêu cầu đã được hỗ trợ hoàn tất. Nhờ [~reporter] kiểm tra lại giúp em nhé.»), need_info (SR: cung cấp thêm thông tin trước khi thực hiện; Incident: hình ảnh/video thao tác); giữ phần kết quả kiểm tra log, bỏ tên team Notify / câu nội bộ. Assignee tag = người theo masterdata (s05_text.assignee_tag).",
+    "#2681 (2026-12-10): wf_ams_sr_13_1 2.5.3 — chỉ nhánh INC-26.01 (is_inc = 1) của s05_text đổi (tag người được gán ở đầu comment chuyển dự án, xem wf_ams_inc_26_1 1.1.0); SR-13.1 không đổi hành vi. Nâng version vì định nghĩa bước dùng chung đổi."
   ],
   "workflow": {
     "data_classes": [
@@ -1423,7 +1424,7 @@
               },
               {
                 "as": "transfer_line",
-                "expr": "(('Nhờ team dự án của ' + col['assignee_tag'] + ' kiểm tra và xử lý giúp AMS case này ạ.') if col['assignee_tag'] != '' else 'Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.') if col['is_inc'] == 1 else ('Nhờ ' + (col['assignee_tag'] or 'bên dự án') + ' hỗ trợ yêu cầu này giúp AMS ạ.')"
+                "expr": "(('Nhờ team dự án của anh/chị kiểm tra và xử lý giúp AMS case này ạ.') if col['assignee_tag'] != '' else 'Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.') if col['is_inc'] == 1 else ('Nhờ ' + (col['assignee_tag'] or 'bên dự án') + ' hỗ trợ yêu cầu này giúp AMS ạ.')"
               },
               {
                 "as": "not_sent_who",
@@ -1443,7 +1444,7 @@
               },
               {
                 "as": "handoff_team_comment",
-                "expr": "col['not_sent_comment'] or None"
+                "expr": "col['not_sent_comment'] or (('{assignee} ' + col['ticket_note']) if col['is_inc'] == 1 and col['assignee_tag'] != '' and col['check_id'] in ['notify_sent', 'notify_not_sent', 'noti_not_received'] else None)"
               },
               {
                 "as": "image_title",
@@ -1565,7 +1566,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.5.2",
+    "version": "2.5.3",
     "approver_role": "ams.approver"
   },
   "external_tables": [

@@ -21,7 +21,7 @@ export const KBL = defineMessages({
   scopeHint: { id: "kb.labels.scope-hint", defaultMessage: "Chỉ hiện nội dung thuộc đúng phạm vi này.", description: "Lời nhắc phạm vi" },
   scopeClear: { id: "kb.labels.scope-clear", defaultMessage: "Bỏ chọn phạm vi", description: "Nút gỡ phạm vi" },
   scopeClearAria: { id: "kb.labels.scope-clear-aria", defaultMessage: "Bỏ chọn phạm vi đang xem", description: "aria-label nút gỡ phạm vi" },
-  intentSessionWait: { id: "kb.labels.intent-session-wait", defaultMessage: "Phiên đăng nhập đã hết hạn — anh chị mở lại / đăng nhập lại Portal, việc sẽ tự chạy tiếp.", description: "Trạng thái thẻ khi lượt chạy chờ người đăng nhập lại do phiên hết hạn" },
+  intentSessionWait: { id: "kb.labels.intent-session-wait", defaultMessage: "Phiên đăng nhập đã hết hạn — anh chị đăng xuất rồi đăng nhập lại bằng tài khoản công ty (trên Cowork hoặc Portal), việc sẽ tự chạy tiếp.", description: "Trạng thái thẻ khi lượt chạy chờ người đăng nhập lại do phiên hết hạn" },
   intentOpenRun: { id: "kb.labels.intent-open-run", defaultMessage: "Xem lượt chạy", description: "Nút mở ca làm của thẻ ý định" },
   intentClarifyGroup: { id: "kb.labels.intent-clarify-group", defaultMessage: "Chọn việc anh chị muốn làm", description: "aria-label nhóm lựa chọn việc" },
   intentEdit: { id: "kb.labels.intent-edit", defaultMessage: "Sửa", description: "Nút sửa thông tin trên thẻ xác nhận chạy" },

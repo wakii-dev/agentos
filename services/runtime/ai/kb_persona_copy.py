@@ -282,8 +282,14 @@ SMALLTALK_THANKS_REPLY = (
 )
 
 
-def smalltalk_reply(question: str = "") -> str:
-    """The T0 ``smalltalk`` reply for ``question`` — one of THREE classes.
+#: T0 ``smalltalk`` MID-THREAD (#2967 B12): "Ok", "được không" after Tím already
+#: replied is an acknowledgement, not a hello — re-introducing Tím there reads as
+#: if the conversation was forgotten. Short, states NO fact, invites the next ask.
+SMALLTALK_ACK_REPLY = "Dạ, Tím đây nè 💜 Anh chị cần tra thêm gì cứ nhắn Tím nha!"
+
+
+def smalltalk_reply(question: str = "", *, in_thread: bool = False) -> str:
+    """The T0 ``smalltalk`` reply for ``question`` — one of FOUR classes.
 
     Precedence, deterministic and folded-whole-phrase throughout (no model, so a
     replayed transcript and a golden run read identically):
@@ -293,7 +299,9 @@ def smalltalk_reply(question: str = "") -> str:
        cheerful "có gì đâu".
     2. **thanks** (:data:`THANKS_TERMS`) — a closing remark is thanked back and
        invited to ask again, NEVER introduced to (see :data:`THANKS_TERMS`).
-    3. **intro** (:data:`SMALLTALK_REPLY`) — the default, and what every greeting
+    3. **ack** (:data:`SMALLTALK_ACK_REPLY`) — ``in_thread`` (Tím already replied
+       in this conversation): never the full introduction again (#2967 B12).
+    4. **intro** (:data:`SMALLTALK_REPLY`) — the default, and what every greeting
        ("xin chào", "hello", "em là ai") still gets.
     """
     folded = fold(question or "")
@@ -301,6 +309,8 @@ def smalltalk_reply(question: str = "") -> str:
         return SMALLTALK_VENTING_REPLY
     if _THANKS_RE.search(folded):
         return SMALLTALK_THANKS_REPLY
+    if in_thread:
+        return SMALLTALK_ACK_REPLY
     return SMALLTALK_REPLY
 
 #: T0 ``out_of_scope`` — a real question the KB cannot serve (logged, R-07).
@@ -390,6 +400,7 @@ FIXED_COPY = {
     "SMALLTALK_REPLY": SMALLTALK_REPLY,
     "SMALLTALK_VENTING_REPLY": SMALLTALK_VENTING_REPLY,
     "SMALLTALK_THANKS_REPLY": SMALLTALK_THANKS_REPLY,
+    "SMALLTALK_ACK_REPLY": SMALLTALK_ACK_REPLY,
     "OUT_OF_SCOPE_REPLY": OUT_OF_SCOPE_REPLY,
     "ACTION_NOT_SUPPORTED_REPLY": ACTION_NOT_SUPPORTED_REPLY,
 }
@@ -403,7 +414,7 @@ __all__ = [
     "RECAP_ACTION_OPEN_RUN", "RECAP_ACTION_RECHECK", "RECAP_ACTION_RETRY_LATER",
     "REFUSAL_CONFLICT", "REFUSAL_NO_EVIDENCE",
     "REFUSAL_VERIFY_FAILED", "REWRITE_SLOT_ASK_TEMPLATE", "REWRITE_UNCLEAR_REPLY",
-    "RUN_ERROR_PUBLIC", "SMALLTALK_REPLY",
+    "RUN_ERROR_PUBLIC", "SMALLTALK_ACK_REPLY", "SMALLTALK_REPLY",
     "SMALLTALK_THANKS_REPLY", "SMALLTALK_VENTING_REPLY", "THANKS_TERMS",
     "UNDERSTOOD_AS_PREFIX", "slot_ask_reply", "smalltalk_reply", "with_topic",
 ]

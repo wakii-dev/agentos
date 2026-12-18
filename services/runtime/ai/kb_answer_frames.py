@@ -45,6 +45,7 @@ from . import kb_clarify as clarify
 from . import kb_contact
 from . import kb_intent_guards as guards
 from . import kb_persona
+from . import kb_rewrite_carry as carry_mod
 from . import kb_scope as scope_mod
 from . import kb_turn_outcome as outcome_mod
 from . import kb_unanswered_diagnosis as unanswered_diagnosis
@@ -144,6 +145,8 @@ class KbTurn:
     #: The question retrieval + the scope protocol actually ran on (the rewrite
     #: when there is one, else the sanitised question).
     search_question: str = ""
+    #: True once the turn read external or unscanned text (Guard Plane).
+    tainted: bool = False
 
     def __post_init__(self) -> None:
         if not self.search_question:
@@ -317,7 +320,7 @@ def refuse(
         )
         # kb-learning-loop R-1/R-2: the turn's trace + cause group onto that row.
         unanswered_diagnosis.record(turn, row_id, reason=reason, tier=tier, verdict=verdict)
-    said = kb_persona.with_topic(body, clarify.topic_phrase(turn.redacted_search_question))
+    said = kb_persona.with_topic(body, carry_mod.quoted_topic(turn.redacted_search_question))
     return emit_done(
         turn, reply=said + kb_contact.note_for(contact) + copy.contact_line(contact),
         verdict=verdict, tier=tier, resolution=resolution, contact=contact,
@@ -431,7 +434,7 @@ def needs_clarify_frame(
     if _ask_back_spent(turn):
         return _ask_limit_frame(turn, resolution, contact)
     asked = kb_persona.with_topic(
-        copy.NEEDS_CLARIFY_REPLY, clarify.topic_phrase(turn.redacted_search_question))
+        copy.NEEDS_CLARIFY_REPLY, carry_mod.quoted_topic(turn.redacted_search_question))
     return emit_done(
         turn,
         reply=asked + copy.clarify_options_line(

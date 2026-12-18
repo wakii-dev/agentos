@@ -1,8 +1,8 @@
-"""#2086 SR-02.1 VAC (VADS): the workflow ``wf_ams_sr_02_1_vac`` 1.0.0 (tenant long_chau), its mock server, its tables and the W1 lane
+"""#2086 / #3069 SR-02.1 VAC (VADS): the workflow ``wf_ams_sr_02_1_vac`` (tenant long_chau), its mock server, its tables and the W1 lane
 that hands a vaccine ticket over. Business is pack DATA: no platform code, no per-use-case branch.
 
 Red when reverted: the strict goldens (found / not found OMSAPI:00602 / any other failure / ask once), the broken twin, the
-one-read-as-Monitor binding, the conclusion rows, the step table, the W1 dispatch guards of BOTH order lanes.
+per-order read-as-Monitor binding, the conclusion rows, the step table, the W1 dispatch guards of BOTH order lanes.
 """
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ def test_the_finished_workflow_is_the_fragment_scoped_to_long_chau_with_its_own_
     pack, overlay = _load(W2), _load(PACKS / "authoring/ams-w2-order-payment-investigation.json")
     assert _load(FRAGMENT)["workflow"] == _wf(pack) and WF in overlay["include_workflows"]
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"] and f"workflow:{WF}" in pack["intent_labels"]
-    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.52" and _wf(pack)["version"] == "1.0.2"
+    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.72" and _wf(pack)["version"] == "1.2.0"  # 0.7.70: #3089 R-24 (mã ngắn 5+7); #3069: multi-order VAC
     ict = _wf(pack, "wf_ams_sr_02_1")
     assert ict["version"] == "2.1.5" and pack["deployment"]["workflow_tenants"]["wf_ams_sr_02_1"] == ["fptshop"]
     assert _wf(pack)["source_ref"] == "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1" and _wf(pack)["golden"].endswith("wf_ams_sr_02_1_vac.jsonl")
@@ -69,7 +69,7 @@ def test_the_chat_intent_names_the_vaccine_chain_and_is_disjoint_from_the_long_c
     assert not set(theirs["examples"]) & set(mine["examples"]) and not set(theirs["examples"]) & set(mine["negative_examples"])
 
 
-def test_the_order_is_read_once_as_the_monitor_by_one_tool_and_the_ticket_by_the_owner():
+def test_each_order_is_read_as_the_monitor_by_one_tool_and_the_ticket_by_the_owner():
     pack, definition = _load(W2), _wf(_load(W2))["definition"]
     assert definition["mcp_server_strategies"] == {"jira-requester-read": "skill_owner_secret", SERVER: "item_actor_sso"}
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == SERVER)
@@ -77,7 +77,7 @@ def test_the_order_is_read_once_as_the_monitor_by_one_tool_and_the_ticket_by_the
     reads = [s for s in definition["steps"] if s["skill_ref"]["skill_id"].startswith("mcp_")]
     assert [s["skill_ref"]["skill_id"] for s in reads] == ["mcp_jira_requester_read_jira_get_issue", "mcp_vac_order_check_read_get_vaccine_order_check"]
     read = _steps()["s01a_get_vaccine_order_check"]
-    assert read["for_each"] == {"actor_from": "${order.monitor_email}", "as": "order", "max_items": 1, "on_item_error": "continue",
+    assert read["for_each"] == {"actor_from": "${order.monitor_email}", "as": "order", "on_item_error": "continue",
                                 "over": "${s00b_ticket_facts.rows_derived.0.lookup}"}
     assert read["guard"] == "s00b_ticket_facts.rows_derived.0.ready == 1"
     assert [s["id"] for s in definition["steps"] if "write" in json.dumps(s.get("skill_ref"))] == []
@@ -85,12 +85,12 @@ def test_the_order_is_read_once_as_the_monitor_by_one_tool_and_the_ticket_by_the
 
 def test_the_hand_off_has_the_shape_of_the_sr23_conclusions_and_never_writes():
     steps = _steps()
-    a, b = steps["s03e_handoff"], steps["s03f_reply_handoff"]
+    a = steps["s03e_handoff"]
+    assert "s03f_reply_handoff" not in steps  # #3354: Bước 5 và Bước 8 cùng qua W1-02, không còn nhánh W1-04
     assert a["params"]["allowed_targets"] == ["wf_ams_w1_02"] and a["params"]["single_card"] is True and a["params"]["item_key"] == "${issue_key}:conclusion"
-    assert sorted(a["params"]["handoff_inputs"]) == sorted(["assignee_team", "epic", "evidence_filename", "evidence_ref", "issue_key", "issue_type", "labels",
-                                                           "monitor", "pl", "project_key", "reply_cause", "reply_result", "ticket_note"])
-    assert b["params"]["allowed_targets"] == ["wf_ams_w1_04"] and b["params"]["item_key"] == "${issue_key}:reply" and b["params"]["handoff_inputs"].keys() == {
-        "cause", "greeting", "issue_key", "keep_status", "requester_action", "result"}
+    assert sorted(a["params"]["handoff_inputs"]) == sorted(["assignee", "assignee_team", "confirmed", "epic", "evidence_filename", "evidence_ref", "issue_key",
+                                                           "issue_type", "issue_type_to", "labels", "monitor", "pl", "project_key", "reply_cause",
+                                                           "reply_result", "team_comment"])
     assert "jira_add_comment" not in json.dumps(steps) and "jira_transition" not in json.dumps(steps)
 
 
@@ -98,7 +98,7 @@ def test_the_hand_off_has_the_shape_of_the_sr23_conclusions_and_never_writes():
 def test_conclusion_rows_say_it_in_business_words_and_route_to_the_vaccine_team():
     pack = _load(W2)
     rows = {r["conclusion"]: r for r in _table(pack, "ams_w2_conclusions")["rows"] if r["use_case"] == VAC}
-    assert set(rows) == {"order_read", "order_not_found"} and _table(pack, "ams_w2_conclusions")["version"] == "1.57.0"
+    assert set(rows) == {"order_read", "order_not_found"} and _table(pack, "ams_w2_conclusions")["version"] == "1.67.0"
     assert (rows["order_read"]["pl"], rows["order_read"]["team"], rows["order_read"]["project"]) == ("Vaccine", "rsa_vaccine", "VADS")
     assert rows["order_not_found"]["pl"] == "" and not rows["order_not_found"]["in_masterdata"]
     for r in rows.values():
@@ -163,13 +163,13 @@ def _cases():
 def test_only_the_business_code_makes_an_order_absent_and_any_other_failure_is_a_neutral_stop():
     cases = _cases()
     absent = cases["vac_not_found_403_oms_00602"]["expect"]["decisions"]
-    assert absent["outputs.s03a_detect.decisions.0.check_id"] == "order_not_found" and absent["outputs.s03f_reply_handoff.target_workflow"] == "wf_ams_w1_04"
+    assert absent["outputs.s03a_detect.decisions.0.check_id"] == "order_not_found" and absent["outputs.s03e_handoff.target_workflow"] == "wf_ams_w1_02"
+    assert absent["outputs.s03e_handoff.inputs.issue_type_to"] == "Support Request" and "không tồn tại" in absent["outputs.s03e_handoff.inputs.team_comment"]
     for cid, verdict in (("vac_other_403_without_business_code_is_a_neutral_stop", "lookup_denied"), ("vac_401_is_a_neutral_stop", "lookup_error"),
                          ("vac_500_is_a_neutral_stop", "lookup_error"), ("vac_504_is_a_neutral_stop", "lookup_error"),
                          ("vac_empty_answer_is_a_neutral_stop", "lookup_error"), ("vac_answer_for_another_order_is_a_neutral_stop", "lookup_error")):
         d = cases[cid]["expect"]["decisions"]
         assert d["outputs.s03a_detect.decisions.0.check_id"] == verdict and d["outputs.s03e_handoff.target_workflow"] == {"$present": False}
-        assert d["outputs.s03f_reply_handoff.target_workflow"] == {"$present": False}
     stops = _steps()["s03d_ticket_text"]["inputs"]["rows"][0]["stops"]
     assert not re.search(r"chưa được phép|không có quyền|quyền trên|Monitor|từ chối", json.dumps(stops["lookup_denied"], ensure_ascii=False), re.I)
     neutral = "Chưa đọc được đơn từ hệ thống bán hàng tiêm chủng, chưa rõ nguyên nhân. AMS kiểm tra và xử lý tiếp."
@@ -205,7 +205,7 @@ def _w1_steps():
 def test_one_vads_lane_two_order_lanes_each_guarded_by_its_own_workflows_and_project():
     s = _w1_steps()
     exam, order, action = s["s07c_exam_action"], s["s07c_order_action"], s["s07c_action"]
-    assert exam["params"]["allowed_targets"] == ["wf_ams_inc_11_1", WF, "wf_ams_sr_02_2_vac"]  # #2087: SR-02.2 VAC joins the same VADS lane
+    assert exam["params"]["allowed_targets"] == ["wf_ams_inc_11_1", WF, "wf_ams_sr_02_2_vac", "wf_ams_sr_02_3_vac"]  # #2087: SR-02.2 VAC joins the same VADS lane
     assert order["params"]["allowed_targets"] == ["wf_ams_sr_23_1", "wf_ams_sr_23_3"]  # the FADS lane is untouched
     assert f"workflow_id != '{WF}'" in action["guard"] and f"== '{WF}'" in action["degrade_when_skipped"]["unless"]
     assert f"workflow_id == '{WF}'" in exam["guard"] and f"'{WF}'" in exam["degrade_when_skipped"]["unless"] and "!= 'VADS'" in exam["degrade_when_skipped"]["unless"]

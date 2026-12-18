@@ -13,7 +13,7 @@
  *   each one revocable (`SiteGrantsSection`).
  * * **Ca làm đang chờ anh chị** — a shift stopped on this machine. Each row says
  *   why in words and offers what fixes THAT reason (`waitingAction`): "Tôi đã
- *   đăng nhập" for an OTP, the Portal's Thiết bị page for a missing folder grant,
+ *   đăng nhập" for an OTP, "Chọn thư mục" for a step that needs a folder, the Portal's Thiết bị page for a missing folder grant,
  *   no retry at all for a reason the server would refuse to re-queue. The list
  *   stays after the notification is gone, because the notification is easy to
  *   miss.
@@ -29,6 +29,7 @@ import { Badge, Button, Card, ErrorNote, Spinner } from "@/components/ui";
 import {
   type DeviceNotice,
   type DeviceStatus,
+  deviceJobPickFolder,
   deviceJobRetry,
   deviceJobsWaiting,
   deviceLink,
@@ -43,17 +44,24 @@ import {
   type WaitingJob,
   describeDevice,
   describeDeviceDetail,
+  isOurs,
   describeLastError,
+  describePickError,
   describeWaiting,
+  isElsewhere,
   readWaitingJobs,
   waitingAction,
 } from "../machine";
 import type { RecordRequest } from "../recordRequest";
+import { CompanySignInAsk, useCompanySignIn } from "./CompanySignIn";
 import { ExtensionSetupCard } from "./ExtensionSetupCard";
 import { QueueCard } from "./QueueCard";
 import { RecordCard } from "./RecordCard";
 import { SiteGrantsSection } from "./SiteGrantsSection";
 import { useRecording } from "./useRecording";
+
+/** A step waiting for a folder never reaches this machine, so no notice announces it. */
+const WAITING_REFRESH_MS = 15_000;
 
 /**
  * `request` is a teach step's recording request (R-4), held by the app so it
@@ -71,22 +79,25 @@ export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenR
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
+  const gate = useCompanySignIn();
   const rec = useRecording({ setBusy, setError, setNote, request, onRequestDone });
 
   const refreshWaiting = useCallback(() => {
     void deviceJobsWaiting()
       .then((payload) => setWaiting(readWaitingJobs(payload)))
-      .catch(() => setWaiting([]));
+      .catch(() => {});  // asked again shortly; the rows already shown stay
   }, []);
 
   useEffect(() => {
     void deviceStatus().then(setStatus).catch((e: unknown) => setError(String(e)));
     refreshWaiting();
+    const timer = window.setInterval(refreshWaiting, WAITING_REFRESH_MS);
     const unlisten = [onDeviceEvent(setStatus), onDeviceNotice((next) => {
       setNotice(next);
       refreshWaiting();
     })];
     return () => {
+      window.clearInterval(timer);
       // Each listener is detached on unmount; a second mount would otherwise
       // double every status update.
       for (const pending of unlisten) {
@@ -100,19 +111,24 @@ export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenR
     setError("");
     void work
       .then(() => done?.())
-      .catch((e: unknown) => setError(String(e)))
+      .catch((e: unknown) => setError(describePickError(e)))
       .finally(() => setBusy(false));
   };
 
   const link = () => run(deviceLink().then(setStatus));
   const unlink = () => run(deviceUnlink().then(setStatus));
 
-  const resume = (jobId: string) =>
-    run(deviceJobRetry(jobId), () => {
-      setNotice((current) => (current?.job_id === jobId ? null : current));
-      setWaiting((current) => current.filter((job) => job.job_id !== jobId));
-      setNote("Đã báo hệ thống chạy tiếp ca làm.");
-    });
+  const resumed = (jobId: string) => {
+    setNotice((current) => (current?.job_id === jobId ? null : current));
+    setWaiting((current) => current.filter((job) => job.job_id !== jobId));
+    setNote("Đã báo hệ thống chạy tiếp ca làm.");
+  };
+  const resume = (jobId: string) => run(deviceJobRetry(jobId), () => resumed(jobId));
+  /** The dialog closed without a folder leaves the shift waiting, as it was. */
+  const pickFolder = (jobId: string) =>
+    run(gate.check()
+      .then((again) => !again && deviceJobPickFolder(jobId))
+      .then((chosen) => { if (chosen) resumed(jobId); }));
 
   /** The buttons of one waiting row (or of the notice when no row is listed yet). */
   const actions = (jobId: string, action: WaitingAction, testid: string) => (
@@ -121,6 +137,11 @@ export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenR
         <Button variant="ghost" className="px-3 py-1 text-xs" data-testid={`${testid}-portal`}
           onClick={() => void portalOpen(action.portal?.path ?? "/").catch((e: unknown) => setError(String(e)))}>
           {action.portal.label}
+        </Button>
+      )}
+      {action.pickFolder && (
+        <Button className="px-3 py-1 text-xs" data-testid={`${testid}-folder`} disabled={busy} onClick={() => pickFolder(jobId)}>
+          {action.pickFolder}
         </Button>
       )}
       {action.resume && (
@@ -167,7 +188,7 @@ export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenR
           </span>
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
-          {status.linked ? (
+          {isOurs(status) ? (
             <Button variant="ghost" data-testid="device-unlink" disabled={busy} onClick={unlink}>
               <Link2Off className="h-4 w-4" aria-hidden="true" />Huỷ liên kết
             </Button>
@@ -185,7 +206,7 @@ export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenR
       </Card>
 
       {/* What the machine is doing and what waits for its browser; empty ⇒ not drawn. */}
-      {status.linked && (
+      {isOurs(status) && (
         <QueueCard
           onError={setError}
           onContinued={(jobId) =>
@@ -196,7 +217,7 @@ export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenR
 
       {/* Gone by itself once the loaded extension connects (extension = true). */}
       {status.local_runtime && !status.extension && <ExtensionSetupCard />}
-      {status.linked && status.local_runtime && (
+      {isOurs(status) && status.local_runtime && (
         <RecordCard rec={rec} busy={busy} request={request} onDismiss={onRequestDone} />
       )}
       {/* Right under the action the person just took — not below the waiting list,
@@ -207,6 +228,7 @@ export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenR
         </p>
       )}
       {error && <ErrorNote message={error} />}
+      {gate.needed && <Card><CompanySignInAsk gate={gate} /></Card>}
 
       {(notice || waiting.length > 0) && (
         <Card data-testid="waiting-card">
@@ -218,14 +240,14 @@ export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenR
           )}
           <ul className="mt-3 flex flex-col gap-2">
             {waiting.map((job) => {
-              const action = waitingAction(job);
+              const action = waitingAction(job, isElsewhere(job, status.device_id));
               return (
                 <li
                   key={job.job_id}
                   data-testid={`waiting-${job.job_id}`}
                   className="flex flex-col gap-2 rounded-xl border border-line bg-card-2 px-3 py-2"
                 >
-                  <span className="text-xs font-medium text-ink">{describeWaiting(job)}</span>
+                  <span className="text-xs font-medium text-ink">{describeWaiting(job, status.name)}</span>
                   {action.hint && (
                     <span className="text-xs text-muted" data-testid={`waiting-hint-${job.job_id}`}>{action.hint}</span>
                   )}

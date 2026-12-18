@@ -5,10 +5,13 @@ keep ``from services.api.config_tunables import get_map_max_rows``.
 """
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+
+_log = logging.getLogger(__name__)
 
 
 # ── Workflow artifact retention seeds (factory GOV2, DPIA HR pilot C-3) ───────
@@ -208,6 +211,141 @@ def get_directory_subject_cache_seconds() -> int:
     return _at_least_one("AGENTOS_DIRECTORY_SUBJECT_CACHE_SECONDS",
                          DIRECTORY_SUBJECT_CACHE_SECONDS_DEFAULT)
 
+
+# ── Teach lesson budget seeds (spec teach-compose-v2 OQ-RF1-1, B 2026-10-23) ─
+# A v3 lesson is NOT under the chat quota (R-28: no turn ceiling). Its abuse/cost guard
+# is a token budget per SITTING; a sitting ends after ``idle timeout`` minutes without a
+# lesson turn (then the budget starts again — pause and resume stays possible). Both are
+# per-tenant admin DATA (``runtime.teach_lesson_settings``, ``/admin/settings``); these
+# env vars only SEED them. Sized for a 150-turn lesson (~2 bounded calls of a few
+# thousand tokens per turn, D-33) with headroom.
+TEACH_LESSON_TOKEN_BUDGET_DEFAULT = 3_000_000
+TEACH_LESSON_IDLE_TIMEOUT_MIN_DEFAULT = 60
+
+
+def get_teach_lesson_token_budget() -> int:
+    """Seed of the lesson token budget per sitting (``AGENTOS_TEACH_LESSON_TOKEN_BUDGET``)."""
+    from .config_tunables import _at_least_one
+
+    return _at_least_one("AGENTOS_TEACH_LESSON_TOKEN_BUDGET", TEACH_LESSON_TOKEN_BUDGET_DEFAULT)
+
+
+def get_teach_lesson_idle_timeout_min() -> int:
+    """Seed of the lesson idle timeout in minutes (``AGENTOS_TEACH_LESSON_IDLE_TIMEOUT_MIN``)."""
+    from .config_tunables import _at_least_one
+
+    return _at_least_one("AGENTOS_TEACH_LESSON_IDLE_TIMEOUT_MIN",
+                         TEACH_LESSON_IDLE_TIMEOUT_MIN_DEFAULT)
+
+
+# ── Đăng ký Oshin số: file caps + retention (spec work-intake R-9, R-11, QĐ6) ──
+# Uploaded files are temporary samples (QĐ6 "modest size limit"): one file ≤ 10 MiB (the
+# teach upload cap, ``routes_teams.py``), one ticket ≤ 50 MiB / 20 files, ≤ 5 files per
+# step. ``GET /work-intake/settings`` publishes them so the FE never hardcodes a number.
+# Files are kept RETENTION days (6 months, OQ-3: files only — the ticket text stays).
+WORK_INTAKE_MAX_FILE_BYTES_DEFAULT = 10 * 1024 * 1024
+WORK_INTAKE_MAX_TICKET_BYTES_DEFAULT = 50 * 1024 * 1024
+WORK_INTAKE_MAX_FILES_DEFAULT = 20
+WORK_INTAKE_MAX_FILES_PER_STEP_DEFAULT = 5
+WORK_INTAKE_ATTACHMENT_RETENTION_DAYS_DEFAULT = 180
+#: A draft (never submitted) untouched this many days is withdrawn by the sweep (D12).
+WORK_INTAKE_DRAFT_IDLE_DAYS_DEFAULT = 180
+
+
+def get_work_intake_max_file_bytes() -> int:
+    """Byte cap of ONE file (``AGENTOS_WORK_INTAKE_MAX_FILE_BYTES``, clamped ``>= 1``)."""
+    from .config_tunables import _at_least_one
+
+    return _at_least_one("AGENTOS_WORK_INTAKE_MAX_FILE_BYTES",
+                         WORK_INTAKE_MAX_FILE_BYTES_DEFAULT)
+
+
+def get_work_intake_max_ticket_bytes() -> int:
+    """Byte cap of all active files of one ticket (``AGENTOS_WORK_INTAKE_MAX_TICKET_BYTES``)."""
+    from .config_tunables import _at_least_one
+
+    return _at_least_one("AGENTOS_WORK_INTAKE_MAX_TICKET_BYTES",
+                         WORK_INTAKE_MAX_TICKET_BYTES_DEFAULT)
+
+
+def get_work_intake_max_files() -> int:
+    """Active files one ticket may hold (``AGENTOS_WORK_INTAKE_MAX_FILES``)."""
+    from .config_tunables import _at_least_one
+
+    return _at_least_one("AGENTOS_WORK_INTAKE_MAX_FILES", WORK_INTAKE_MAX_FILES_DEFAULT)
+
+
+def get_work_intake_max_files_per_step() -> int:
+    """Active files one step of a ticket may hold (``AGENTOS_WORK_INTAKE_MAX_FILES_PER_STEP``)."""
+    from .config_tunables import _at_least_one
+
+    return _at_least_one("AGENTOS_WORK_INTAKE_MAX_FILES_PER_STEP",
+                         WORK_INTAKE_MAX_FILES_PER_STEP_DEFAULT)
+
+
+def work_intake_teach_bridge_enabled() -> bool:
+    """Kill switch of the "Bắt đầu dạy việc" bridge (spec work-intake D43, T-33):
+    ``AGENTOS_WORK_INTAKE_TEACH_BRIDGE_ENABLED``, DEFAULT OFF. Off ⇒ ``GET /settings`` says
+    ``teach_bridge_enabled: false`` and ``teach-brief`` / ``teach-link`` refuse with 409."""
+    return (os.environ.get("AGENTOS_WORK_INTAKE_TEACH_BRIDGE_ENABLED") or "0").strip().lower() in ("1", "true")
+
+
+def get_work_intake_attachment_retention_days() -> int:
+    """Days a work-intake file is kept (``AGENTOS_WORK_INTAKE_ATTACHMENT_RETENTION_DAYS``,
+    default 180, clamped ``>= 1``)."""
+    from .config_tunables import _at_least_one
+
+    return _at_least_one("AGENTOS_WORK_INTAKE_ATTACHMENT_RETENTION_DAYS",
+                         WORK_INTAKE_ATTACHMENT_RETENTION_DAYS_DEFAULT)
+
+
+def get_work_intake_draft_idle_days() -> int:
+    """Days a never-submitted draft (``draft`` / ``asking``) may sit untouched before the
+    retention sweep withdraws it (``AGENTOS_WORK_INTAKE_DRAFT_IDLE_DAYS``, default 180,
+    clamped ``>= 1``; spec work-intake R-11, decision D12)."""
+    from .config_tunables import _at_least_one
+
+    return _at_least_one("AGENTOS_WORK_INTAKE_DRAFT_IDLE_DAYS",
+                         WORK_INTAKE_DRAFT_IDLE_DAYS_DEFAULT)
+
+
+# ── Đăng ký Oshin số: duplicate-check τ (spec work-intake R-14, §Design "Kiểm trùng") ──
+# Cosine similarity on the intent corpus scale (``intent/config.py`` DEFAULT_TAU_ROUTE 0.82).
+# ``possible`` at >= WARN, ``strong`` at >= STRONG — a WARNING colour, never a block.
+# PROVISIONAL (not measured): spec T-13 fixes both on the labelled set. Each τ must be in
+# ``0 < τ <= 1`` (else its default); an inverted pair (WARN > STRONG) would mark a match
+# ``strong`` but not ``possible``, so it falls back to BOTH defaults and logs once.
+WORK_INTAKE_DUP_TAU_WARN_DEFAULT = 0.80
+WORK_INTAKE_DUP_TAU_STRONG_DEFAULT = 0.88
+_TAU_INVERTED_LOGGED: set[tuple[float, float]] = set()
+
+
+def _work_intake_dup_taus() -> tuple[float, float]:
+    """``(τ_warn, τ_strong)`` as one checked pair (the two getters below read it)."""
+    from .config_flags_extra import _unit_float
+
+    warn = _unit_float("AGENTOS_WORK_INTAKE_DUP_TAU_WARN", WORK_INTAKE_DUP_TAU_WARN_DEFAULT)
+    strong = _unit_float("AGENTOS_WORK_INTAKE_DUP_TAU_STRONG", WORK_INTAKE_DUP_TAU_STRONG_DEFAULT)
+    if warn <= strong:
+        return warn, strong
+    if (warn, strong) not in _TAU_INVERTED_LOGGED:
+        _TAU_INVERTED_LOGGED.add((warn, strong))
+        _log.warning("work-intake duplicate τ inverted (warn=%s > strong=%s); using defaults "
+                     "%s / %s", warn, strong, WORK_INTAKE_DUP_TAU_WARN_DEFAULT,
+                     WORK_INTAKE_DUP_TAU_STRONG_DEFAULT)
+    return WORK_INTAKE_DUP_TAU_WARN_DEFAULT, WORK_INTAKE_DUP_TAU_STRONG_DEFAULT
+
+
+def get_work_intake_dup_tau_warn() -> float:
+    """τ_warn (``AGENTOS_WORK_INTAKE_DUP_TAU_WARN``, default 0.80)."""
+    return _work_intake_dup_taus()[0]
+
+
+def get_work_intake_dup_tau_strong() -> float:
+    """τ_strong (``AGENTOS_WORK_INTAKE_DUP_TAU_STRONG``, default 0.88)."""
+    return _work_intake_dup_taus()[1]
+
+
 __all__ = [
     "APPROVAL_EXPIRING_SOON_HOURS", "APPROVAL_TTL_HOURS_DEFAULT", "APPROVALS_PAGE_DEFAULT",
     "APPROVALS_PAGE_MAX", "DIRECTORY_SUBJECT_CACHE_SECONDS_DEFAULT", "get_approval_ttl_hours",
@@ -220,6 +358,16 @@ __all__ = [
     "MAP_MAX_ROWS_DEFAULT", "get_artifact_retention_days",
     "get_feedback_attachment_retention_days", "get_feedback_closed_retention_days",
     "get_map_breaker_consecutive", "get_map_max_rows", "get_ticket_poll_summary_prefixes",
+    "TEACH_LESSON_IDLE_TIMEOUT_MIN_DEFAULT", "TEACH_LESSON_TOKEN_BUDGET_DEFAULT",
+    "get_teach_lesson_idle_timeout_min", "get_teach_lesson_token_budget",
     "is_test_ticket_env", "pinned_test_ticket_env",
     "TICKET_TEST_CADENCE_DEFAULT", "get_ticket_test_cadence", "use_test_cadence",
+    "WORK_INTAKE_ATTACHMENT_RETENTION_DAYS_DEFAULT", "WORK_INTAKE_DRAFT_IDLE_DAYS_DEFAULT",
+    "get_work_intake_draft_idle_days", "WORK_INTAKE_MAX_FILE_BYTES_DEFAULT",
+    "WORK_INTAKE_MAX_FILES_DEFAULT", "WORK_INTAKE_MAX_FILES_PER_STEP_DEFAULT",
+    "WORK_INTAKE_MAX_TICKET_BYTES_DEFAULT", "get_work_intake_attachment_retention_days",
+    "get_work_intake_max_file_bytes", "get_work_intake_max_files",
+    "get_work_intake_max_files_per_step", "get_work_intake_max_ticket_bytes",
+    "WORK_INTAKE_DUP_TAU_STRONG_DEFAULT", "WORK_INTAKE_DUP_TAU_WARN_DEFAULT",
+    "get_work_intake_dup_tau_strong", "get_work_intake_dup_tau_warn",
 ]

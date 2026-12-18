@@ -63,23 +63,31 @@ def test_a_valid_confirm_still_is_one():  # the baseline the cases below differ 
 
 def test_the_monitor_never_confirms_not_even_with_w7s_own_reply_text():
     asked = _decide(run(reporter=STAFF))["reply_text"]
-    assert "confirm" in asked and "xác nhận" in asked  # the reply W1-04 posts as the Monitor
+    assert "confirm" in asked  # the reply W1-04 posts as the Monitor (#2936: one short sentence)
     v = run(reporter=STAFF, monitor=TPM, comments=[comment(TPM, asked)])
     assert outcome(v) == "confirm-missing"
-    assert _facts(v)["confirmers"] == [] and TPM not in [p["code"] for p in _facts(v)["lookup"]]
+    assert _facts(v)["confirmers"] == []
+    # #3046: the Monitor IS looked up — only to name the AMS owner in the mail, tagged so the
+    # confirm rule never reads it
+    assert all(p.get("monitor") == 1 for p in _facts(v)["lookup"] if p["code"] == TPM)
 
 
-def test_an_ams_account_never_confirms():
+def test_only_the_ticket_monitor_is_never_heard_not_every_ams_account():
+    # #3179 (AD-59): the Monitor of THIS ticket never confirms; another AMS account is a person
+    # like any other (its title decides), so it is not in ams_accounts
     ams = _w1()["tables"]
     account = next(t for t in ams if t["name"] == "ams_monitors")["rows"][0]["username"]
+    assert account != MONITOR
     v = run(reporter=STAFF, comments=[comment(account, "Đồng ý, cf")])
-    assert account in _facts(v)["ams_accounts"]
+    assert set(_facts(v)["ams_accounts"]) == {MONITOR}  # monitor + monitor_name
+    assert [o["account"] for o in _facts(v)["opinions"]] == [account]
+    v = run(reporter=STAFF, monitor=account, comments=[comment(account, "Đồng ý, cf")])
     assert _facts(v)["opinions"] == [] and outcome(v) == "confirm-missing"
 
 
 def test_ams_monitors_is_read_from_w1_not_copied():
     block = json.loads(BLOCK.read_text("utf-8"))
-    assert block["external_tables"] == ["ams_monitors"]
+    assert set(block["external_tables"]) == {"ams_monitors", "ams_data_export_template_words"}
     assert "ams_monitors" not in {t["name"] for t in _pack()["tables"]}
     assert _steps("wf_ams_sr_06_1")["ib_facts"]["inputs"]["rows"][0]["ams"] == (
         "${table.ams_monitors}")
@@ -148,7 +156,7 @@ def test_the_refusal_is_one_negation_list_times_every_confirm_word():
     kinds = {k: [r["pattern"] for r in rows if r["kind"] == k] for k in
              ("confirm", "negation", "negated", "refuse", "question", "negation-gap",
               "negation-raw", "conditional", "conditional-after", "header-line", "request",
-              "status-line")}
+              "status-line", "system-line")}
     assert {r["kind"] for r in rows} == set(kinds) and all(kinds.values())
     facts = _facts(run(reporter=STAFF))
     pats = facts["refusal_patterns"]
@@ -266,8 +274,9 @@ def test_a_personal_data_image_is_scanned_and_asks_for_bod():
     v = run(reporter="NV-MOCK-2602", sheets={},  # Phó phòng: no PII ⇒ no confirm needed
             images={"mau.png": "Họ tên | SĐT | Ngày sinh"})
     tpl = v["ib_template"]["rows_derived"][0]
-    assert tpl["has_pii"] == 1 and tpl["confirm_images"] == [] and tpl["role_unclear"] == []
-    assert outcome(v) == "confirm-missing" and "thành viên BOD" in _decide(v)["reply_text"]
+    # #3312 R-1: the image is no template ⇒ not scanned for PII; the template is asked for
+    assert tpl["has_pii"] == 0 and tpl["confirm_images"] == [] and tpl["role_unclear"] == []
+    assert outcome(v) == "template-missing"
 
 
 # ── N2: a confirm word AND personal data on one image ⇒ role unclear ────────
@@ -287,11 +296,11 @@ def test_an_image_with_a_confirm_word_and_personal_data_goes_to_review(text):
 
 # ── R2 (pass 3): a confirm word in a table header is no confirm ────────────
 def test_a_header_with_a_confirm_word_is_a_template_not_a_confirm():
-    v = run(reporter=STAFF, images={"cot-them.png": "Mã cửa hàng | Doanh thu | Ngày duyệt"})
+    v = run(reporter=STAFF, sheets={},
+            images={"cot-them.png": "Mã cửa hàng | Doanh thu | Ngày duyệt"})
     tpl = v["ib_template"]["rows_derived"][0]
-    assert tpl["confirm_images"] == [] and [t["file"] for t in tpl["template_images"]] == [
-        "cot-them.png"]
-    assert outcome(v) == "confirm-missing" and "ảnh cot-them.png" in tpl["template_line"]
+    assert tpl["confirm_images"] == []  # still no confirm; #3312 R-1: nor a template
+    assert outcome(v) == "template-missing" and "cot-them.png" not in tpl["template_line"]
 
 
 @pytest.mark.parametrize("text", ["Mã cửa hàng | Doanh thu | Người xác nhận",
@@ -300,8 +309,9 @@ def test_a_header_with_a_confirm_word_is_a_template_not_a_confirm():
 def test_a_header_only_image_is_the_template_even_without_a_sheet(text):
     v = run(reporter=STAFF, sheets={}, images={"cot.png": text})
     tpl = v["ib_template"]["rows_derived"][0]
-    assert tpl["confirm_images"] == [] and tpl["template_line"] == "ảnh cot.png"
-    assert outcome(v) == "confirm-missing"  # not «chỉ là ảnh xác nhận, chưa có template»
+    # #3312 (spec ams-w7-pii-review-mail-title R-1): a header image is no template ⇒ ask for one
+    assert tpl["confirm_images"] == [] and tpl["template_line"] == ""
+    assert outcome(v) == "template-missing"
 
 
 def test_a_header_and_a_confirm_in_prose_on_one_image_goes_to_review():
@@ -316,7 +326,7 @@ def test_a_refusal_screenshot_is_neither_a_template_nor_a_confirm():
     v = run(reporter=STAFF, images={"no.png": "Anh không đồng ý xuất dữ liệu"},
             comments=[comment(TPM, "Đồng ý")])
     tpl = v["ib_template"]["rows_derived"][0]
-    assert tpl["refused_images"] == ["no.png"] and tpl["template_images"] == []
+    assert tpl["refused_images"] == ["no.png"] and "template_images" not in tpl  # #3312
     assert "no.png" not in tpl["template_line"]
     assert "no.png" not in [a["filename"] for a in tpl["attachments"]]
     assert outcome(v) == "card"  # the valid comment confirm stands
@@ -342,7 +352,7 @@ def test_an_image_that_asks_or_states_a_status_is_no_confirm_image(text):
     v = run(reporter=STAFF, images={"c.png": text})
     tpl = v["ib_template"]["rows_derived"][0]
     assert tpl["confirm_images"] == [] and tpl["role_unclear"] == []
-    assert tpl["template_images"] == [] and tpl["refused_images"] == []  # no role: ignored
+    assert tpl["refused_images"] == [] and "template_images" not in tpl  # no role: ignored
     assert outcome(v) == "confirm-missing"
 
 
@@ -381,7 +391,7 @@ def test_an_asking_image_with_a_header_is_a_template_not_role_unclear():
             images={"cot.png": "Anh đồng ý chưa?\nMã cửa hàng | Doanh thu"})
     tpl = v["ib_template"]["rows_derived"][0]
     assert tpl["role_unclear"] == [] and tpl["confirm_images"] == []
-    assert tpl["template_line"] == "ảnh cot.png" and outcome(v) == "confirm-missing"
+    assert tpl["template_line"] == "" and outcome(v) == "template-missing"  # #3312 R-1
 
 
 def test_an_asking_image_alone_asks_for_the_template_as_before():
@@ -391,10 +401,12 @@ def test_an_asking_image_alone_asks_for_the_template_as_before():
 
 # ── P2-1: no OCR line leaves the run in a mail / card ───────────────────────
 def test_the_mail_names_the_class_and_a_token_never_the_ocr_line():
-    v = run(reporter=BOD, sheets={}, images={"mau.png": "Họ tên: Nguyễn Văn Mẫu | Doanh thu"})
+    # #3312: a typed list is the template; the image is only a picture (never scanned, never in the mail)
+    v = run(reporter=BOD, sheets={}, images={"mau.png": "Họ tên: Nguyễn Văn Mẫu | Doanh thu"},
+            description="Các cột gồm như sau:\n- Họ tên\n- Doanh thu")
     assert outcome(v) == "card"
     found = v["ib_template"]["rows_derived"][0]["pii_found"]
-    assert [(h["column"], h["pii"]) for h in found] == [("ho ten", "họ tên")]
+    assert [(h["column"], h["pii"]) for h in found] == [("Họ tên", "họ tên")]
     # #2830: the body is the chain's template; no OCR line reaches it, nor the card summary
     mail = v["ib_mail"]["rows_derived"][0]
     for text in (mail["mail_body_html"], mail["approval_summary"], mail["mail_subject"]):
@@ -410,7 +422,8 @@ def test_a_sheet_header_is_named_but_capped():
 
 def test_the_ask_back_names_tokens_not_lines():
     v = run(reporter=STAFF, sheets={}, images={"mau.png": "Họ tên: Nguyễn Văn Mẫu"})
-    assert outcome(v) == "confirm-missing" and "Nguyễn" not in _decide(v)["reply_text"]
+    # #3312: an image-only ticket asks for the template; no OCR text reaches the ask
+    assert outcome(v) == "template-missing" and "Nguyễn" not in _decide(v)["reply_text"]
 
 
 # ── P2-2: one template definition; a confirm screenshot alone asks for the template ──
@@ -438,8 +451,11 @@ def test_a_confirm_screenshot_alone_asks_the_reporter_for_the_template():
     v = run(reporter=STAFF, sheets={}, images={"confirm.png": "Re: xuất data — Đồng ý, A."})
     assert outcome(v) == "template-missing" and v["ib_w104"] == {"handed": True}
     d = _decide(v)
-    assert "chưa có template" in d["reply_text"] and d["reply_text"].startswith(
-        f"Dear anh/chị [~{STAFF}], ")
+    # #2936: one short «Nhờ anh/chị [~…] …» sentence from ams_data_export_asks (other +
+    # ask_template_missing); the old «Dear … chưa có template» paragraph is gone
+    assert d["reply_text"] == (
+        f"Nhờ anh/chị [~{STAFF}] đính kèm template (file Excel/CSV hoặc ảnh danh sách cột cần "
+        "xuất) cho yêu cầu này.")
     assert v["ib_mail_send"] == {"skipped": True} and reviews("wf_ams_sr_06_1", v) == []
 
 
@@ -509,8 +525,10 @@ def test_every_review_code_and_outcome_is_labelled():
         cases = steps["s09_needs_review"]["degrade_when_skipped"]["cases"]
         assert [c["review"] for c in cases] == [
             "monitor_missing", "ticket_unread", "chain_config_missing", "reporter_missing",
-            "comment_too_long", "template_unreadable", "template_read_failed", "image_role_unclear", "title_unknown",
-            "title_read_failed",
+            "comment_too_long", "template_unreadable", "template_read_failed", "image_role_unclear",
+            # #2939: the unit-gate refusal is its own case (own sentence) under the SAME code,
+            # so no new label / outcome is needed
+            "title_read_failed", "title_read_failed",
             "mail_config_missing", "mail_template_invalid"]
         wf = next(w for w in _pack()["workflows"] if w["id"] == wf_id)
         labels = wf["definition"]["result_steps"][0]["value_labels"]["outcome"]

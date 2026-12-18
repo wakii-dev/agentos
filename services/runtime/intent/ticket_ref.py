@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Mapping, NamedTuple
 
 from .slot_derive_spec import Derive, DeriveSpecError, parse
 from .turn_context import ContextCandidate
@@ -38,22 +38,32 @@ logger = logging.getLogger("agentos.runtime.intent.ticket_ref")
 #: A ticket key: ``<PREFIX>-<number>`` (the prefix grammar of ``x-agentos-derive.projects``).
 _KEY = re.compile(r"(?P<prefix>[A-Z][A-Z0-9_]*)-[0-9]+")
 
+#: The W1 pack table that gives each Jira project its ONE tenant (#3077: the only source).
+PL_TENANT_TABLE = "ams_pl_tenant"
 
-def match(text: str, derive: Derive, hosts: frozenset[str]) -> str | None:
-    """The ticket key ``text`` is (pure), or ``None``. ``text`` must be ONE token: a key
-    whose prefix is in ``derive.projects``, or a link the declaration reads a key from."""
-    token = (text or "").strip()
-    if not token or any(c.isspace() for c in token):
-        return None
+
+def _key_of(token: str, derive: Derive, hosts: frozenset[str]) -> str | None:
+    """The ticket key ONE token names, whatever its project (pure): a link the declaration
+    reads a key from, or a bare key."""
     if "://" in token:
         from .slot_derive import link_bindings
 
-        bound = link_bindings(token, derive, hosts) or {}
-        key = bound.get("value", "")
+        key = (link_bindings(token, derive, hosts) or {}).get("value", "")
         return key if _KEY.fullmatch(key) else None
-    found = _KEY.fullmatch(token)
-    return token if found and found.group("prefix") in derive.projects else None
+    return token if _KEY.fullmatch(token) else None
 
+def _prefix(key: str) -> str:
+    return key.rsplit("-", 1)[0]
+
+def match(text: str, derive: Derive, hosts: frozenset[str]) -> str | None:
+    """The ticket key ``text`` is (pure), or ``None``. ``text`` must be ONE token: a bare
+    key or a link the declaration reads a key from, and in BOTH cases the key's prefix must
+    be in ``derive.projects`` (#3077: a link used to skip this check)."""
+    token = (text or "").strip()
+    if not token or any(c.isspace() for c in token):
+        return None
+    key = _key_of(token, derive, hosts)
+    return key if key and _prefix(key) in derive.projects else None
 
 def candidate(text: str, *, label: str, declarations: Mapping[str, Any],
               hosts_of: Callable[[str], frozenset[str]]) -> ContextCandidate | None:
@@ -149,11 +159,8 @@ def reroute(conn: Any, *, tenant_id: str, text: str, target: str) -> ContextCand
     return found
 
 
-def _named_ticket(conn: Any, *, tenant_id: str, text: str,
-                  workflow_id: str) -> ContextCandidate | None:
-    """The intake candidate when ``text`` names exactly ONE ticket of the tenant (the intake's
-    one ``into`` declaration: its projects, its link hosts); else ``None``."""
-    from . import config as intent_config
+def _intake_derive(conn: Any, *, tenant_id: str, workflow_id: str) -> tuple[str, Derive] | None:
+    """The intake workflow's ONE ``into`` declaration (input name, parsed), else ``None``."""
     from .slot_derive import declared
 
     label = f"workflow:{workflow_id}"
@@ -163,15 +170,89 @@ def _named_ticket(conn: Any, *, tenant_id: str, text: str,
         return None
     name, raw = into[0]
     try:
-        derive = parse(raw)
+        return name, parse(raw)
     except DeriveSpecError as exc:  # refused at seed time; never a guess here
         logger.error("ticket ref: %s of %s is malformed (%s)", name, label, exc)
         return None
+
+def _named_ticket(conn: Any, *, tenant_id: str, text: str,
+                  workflow_id: str) -> ContextCandidate | None:
+    """The intake candidate when ``text`` names exactly ONE ticket of the tenant (the intake's
+    one ``into`` declaration: its projects, its link hosts); else ``None``."""
+    from . import config as intent_config
+
+    found = _intake_derive(conn, tenant_id=tenant_id, workflow_id=workflow_id)
+    if found is None:
+        return None
+    name, derive = found
     key = find_one(text, derive, intent_config.derive_hosts(tenant_id, derive.hosts_config))
     if key is None:
         return None
-    return ContextCandidate(label=label, title=label, inputs={name: {derive.into: key}})
+    return ContextCandidate(label=f"workflow:{workflow_id}", title=f"workflow:{workflow_id}",
+                            inputs={name: {derive.into: key}})
 
+class OtherChain(NamedTuple):
+    """A ticket of ANOTHER chain than the chat session's (#3077): its key and that tenant."""
+    key: str
+    tenant: str
+
+def project_tenant(rows: Any, project: str) -> str | None:
+    """The ONE tenant ``project`` belongs to in the W1 pack table ``ams_pl_tenant`` (rows
+    ``{project, pl, tenant}``); none or several ⇒ ``None`` (fail closed, no chain chosen)."""
+    tenants = {str(r.get("tenant") or "") for r in rows or ()
+               if isinstance(r, Mapping) and r.get("project") == project}
+    tenants.discard("")
+    return next(iter(tenants)) if len(tenants) == 1 else None
+
+def other_chain(conn: Any, *, tenant_id: str, text: str) -> OtherChain | None:
+    """#3077: ``text`` names exactly ONE ticket, its project is not one of the session
+    tenant's intake ``projects``, and ``ams_pl_tenant`` gives that project to exactly one
+    OTHER tenant ⇒ that ticket + tenant. Everything else (no table, unknown or shared
+    project, a ticket of the session's own chain in the turn) ⇒ ``None``: the turn routes as
+    before. Reads no Jira."""
+    if conn is None:
+        return None
+    from . import config as intent_config
+
+    workflow_id = intent_config.ticket_intake_workflow(tenant_id)
+    found = None if workflow_id is None else _intake_derive(
+        conn, tenant_id=tenant_id, workflow_id=workflow_id)
+    if found is None:
+        return None
+    derive = found[1]
+    hosts = intent_config.derive_hosts(tenant_id, derive.hosts_config)
+    keys = set()
+    for raw in (text or "").split():
+        token = raw.strip(".,;:!?()[]{}<>«»\"'")
+        key = _key_of(token, derive, hosts) if token else None
+        if key:
+            keys.add(key)
+    if any(_prefix(k) in derive.projects for k in keys) or len(keys) != 1:
+        return None
+    key = next(iter(keys))
+    from services.runtime.tools.table_options import _ConnReader
+    from services.runtime.workforce_seed.pack_tables import PackTableError, read_table
+
+    try:
+        rows = read_table(_ConnReader(), conn, tenant_id, PL_TENANT_TABLE).get("rows")
+    except (PackTableError, KeyError, TypeError, ValueError) as exc:
+        logger.warning("ticket ref: %s unreadable for %s (%s)", PL_TENANT_TABLE, tenant_id, exc)
+        return None
+    owner = project_tenant(rows, _prefix(key))
+    return OtherChain(key, owner) if owner and owner != tenant_id else None
+
+def other_chain_refusal(found: OtherChain) -> str:
+    """The fixed refusal copy: names the right chain (its registry sub-label, else its id)."""
+    name = found.tenant
+    try:
+        from services.runtime import tenant_registry
+
+        sub = str((tenant_registry.get_tenant(found.tenant) or {}).get("sub_label") or "")
+        name = sub.split("·")[-1].strip() or found.tenant
+    except Exception as exc:  # display name only; the tenant id still names the chain
+        logger.warning("ticket ref: no display name for %s (%s)", found.tenant, exc)
+    return (f"Ticket {found.key} thuộc chuỗi {name}. Anh/chị đăng nhập bằng tài khoản "
+            f"{name} rồi dán lại ticket.")
 
 def intake(conn: Any, *, tenant_id: str, text: str) -> ContextCandidate | None:
     """#2507: the intake candidate for a free-text turn that names exactly one ticket of the
@@ -209,4 +290,5 @@ def propose(conn: Any, *, tenant_id: str, text: str) -> ContextCandidate | None:
                      hosts_of=lambda name: intent_config.derive_hosts(tenant_id, name))
 
 
-__all__ = ["candidate", "find_one", "intake", "match", "propose", "reroute"]
+__all__ = ["OtherChain", "candidate", "find_one", "intake", "match", "other_chain",
+           "other_chain_refusal", "project_tenant", "propose", "reroute"]

@@ -31,6 +31,7 @@ logger = logging.getLogger("agentos.api.kb_chat_viewer")
 
 _GONE = "Phiếu này không còn hiệu lực."
 _UNKNOWN = "Em chưa kiểm được quyền của anh chị với phiếu này, anh chị thử tải lại trang."
+_NOT_SHOWN = "Phiếu này không nằm trong danh sách duyệt của anh chị."
 _SIGNED = "Anh chị đã ký phiếu này, phiếu đang chờ thêm người duyệt."
 _AWAITING_APPROVAL = "awaiting_approval"
 _AWAITING_LOGIN = "awaiting_login"
@@ -45,10 +46,21 @@ def _has_signed(row: Mapping[str, Any], principal: Principal) -> bool:
                and s.get("approver") == principal.username for s in row.get("signatures") or ())
 
 
+def _hidden(live: Mapping[str, Any]) -> dict[str, Any]:
+    """The card of a PENDING approval the viewer does not see in /approvals (C-3): its ids and
+    state only — no approver, no time, no comment — read-only, with a reason."""
+    from services.runtime.ai.chat_cards import approval, approval_for_viewer
+
+    bare = approval(approval_id=str(live["approval_id"]), run_id=str(live["run_id"]),
+                    state=str(live["state"]))
+    return approval_for_viewer(bare, can_decide=False, blocked_reason=_NOT_SHOWN)
+
+
 def _approval_card(card: Mapping[str, Any], principal: Principal, store: Any) -> dict[str, Any]:
     from services.runtime.ai.chat_card_schema import APPROVAL_STATES
     from services.runtime.ai.chat_cards import approval_for_viewer, approval_from_row
 
+    from ._approval_visibility import visible_to
     from .routes_approvals import decide_refusal
 
     approval_id = str(card.get("approval_id") or "")
@@ -59,6 +71,8 @@ def _approval_card(card: Mapping[str, Any], principal: Principal, store: Any) ->
         live = approval_from_row(row)
         if live["state"] != "pending":
             return approval_for_viewer(live, can_decide=False, blocked_reason=None)
+        if not visible_to(store, principal, [row]):  # C-3: not in this person's list ⇒ no content
+            return _hidden(live)
         refusal = decide_refusal(store, approval_id, principal)
         if refusal is None and _has_signed(row, principal):
             refusal = _SIGNED
@@ -144,7 +158,8 @@ def _with_parked_approval(cards: list[dict[str, Any]], run_id: str, principal: P
     """``cards`` + the run's pending approval when it waits on one no card shows (docstring).
     Reads only when the live status says so and no card is pending already."""
     from services.runtime.ai.chat_cards import approval_from_row
-    from services.runtime.ai.chat_run_chain import pending_approval
+
+    from ._approval_visibility import visible_run_approval
 
     waiting = any(c.get("card") == "run_status" and c.get("run_id") == run_id
                   and c.get("phase") == _AWAITING_APPROVAL for c in cards)
@@ -152,7 +167,7 @@ def _with_parked_approval(cards: list[dict[str, Any]], run_id: str, principal: P
                           for c in cards):
         return cards
     try:
-        row = pending_approval(store, run_id)
+        row = visible_run_approval(store, principal, run_id)  # C-3: only a card they see
         card = approval_from_row(row) if row else None
     except Exception:  # noqa: BLE001 — the status card already says it waits; no button, no crash
         logger.warning("run %s: pending approval not read", run_id, exc_info=True)
@@ -172,7 +187,30 @@ def _with_live_state(message: Mapping[str, Any], principal: Principal, store: An
                  and c.get("run_id") == run_id else c for c in cards]
         if message.get("verdict") != HELD_VERDICT:
             cards = _with_parked_approval(cards, run_id, principal, store)
+            message = _restated(message, step, cards, run_id)
     return {**message, "next_step": {**step, "cards": cards}}
+
+
+def _restated(message: Mapping[str, Any], step: Mapping[str, Any], cards: list[dict[str, Any]],
+              run_id: str) -> Mapping[str, Any]:
+    """#2961: the text of a ``run_follow`` follows the live status card, so «Đang chạy…» does not
+    outlive the run. ``next_step`` (kind / phase, the Portal's poll input) is left as stored."""
+    from services.runtime.ai.chat_card_schema import TERMINAL_RUN_PHASES
+    from services.runtime.ai.chat_run_followup import restate_follow
+
+    def status_of(items):
+        return next((c for c in items if c.get("card") == "run_status"
+                     and c.get("run_id") == run_id), None)
+
+    live, kept = status_of(cards), status_of(step.get("cards") or [])
+    stored = str(step.get("phase") or "")
+    # the card's own sentence changed: another phase, or the same wait for another person (#2418)
+    if live is None or kept is None or not stored or not isinstance(message.get("content"), str) \
+            or live.get("status_text") == kept.get("status_text"):
+        return message
+    return {**message, "content": restate_follow(
+        message["content"], stored_phase=stored, live_text=str(live.get("status_text") or ""),
+        drop_promise=live.get("phase") in TERMINAL_RUN_PHASES)}
 
 
 def with_viewer_state(messages: Iterable[Mapping[str, Any]], principal: Principal

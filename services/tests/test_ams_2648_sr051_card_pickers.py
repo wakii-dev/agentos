@@ -127,4 +127,4 @@ def test_skip_shops_is_a_multi_pick_of_the_table_codes():
 
 
 def test_sr_05_1_is_bumped():
-    assert _workflow("wf_ams_sr_05_1")["version"] == "1.10.1"  # 1.10.0: #2924 issue_type_to; 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng
+    assert _workflow("wf_ams_sr_05_1")["version"] == "1.11.2"  # 1.10.0: #2924 issue_type_to; 1.8.0: #2651, 1.8.1: #2654, 1.9.0: #2672, 1.9.1: #2672 tóm tắt từng dòng

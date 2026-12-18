@@ -313,6 +313,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/mcp/servers/{server_key}/tools/{tool_name}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pin a reviewed tool definition and enable the tool.
+         * @description Requires `mcp.admin`; audited (`admin.mcp.tool_approve`). Refused (422) while the
+         *     guard catalog mode is `off`, when the guard blocks or cannot judge the definition,
+         *     and when the stored definition is no longer the one named by `definition_hash`.
+         */
+        post: operations["approve_mcp_tool"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/mcp/servers/{server_key}/tools/{tool_name}/label": {
         parameters: {
             query?: never;
@@ -548,6 +570,29 @@ export interface paths {
          */
         put: operations["set_workflow_ocr_setting"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/company-sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tell core the caller just signed in with the company account.
+         * @description For a client that signs in with Keycloak by itself (Cowork): called once, right
+         *     after the code exchange, with the access token of that sign-in. Runs of the caller
+         *     that stopped because their company sign-in had run out go on from that step. A
+         *     password sign-in resumes nothing. Takes no body and no refresh token.
+         */
+        post: operations["post_auth_company_sign_in"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1057,6 +1102,32 @@ export interface paths {
         patch: operations["update_device"];
         trace?: never;
     };
+    "/devices/{device_id}/client": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: components["parameters"]["DeviceId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say what the installed Cowork build understands.
+         * @description Requires `devices.link`, owner only. The host calls it after it attaches
+         *     (spec cowork-folder-transfer R-10). New job kinds and new policy pack
+         *     members are sent only to a machine that announced the feature; a machine
+         *     that never did keeps the pack it has always received. A feature this
+         *     server does not know is ignored. A change re-signs the machine's pack.
+         */
+        post: operations["announce_device_client"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/devices/{device_id}/grants": {
         parameters: {
             query?: never;
@@ -1109,6 +1180,38 @@ export interface paths {
          *     alone is not enough to impersonate the device.
          */
         post: operations["enroll_device"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/jobs/{job_id}/folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a step that was waiting for its owner to choose a folder.
+         * @description Requires `devices.link` (spec cowork-folder-transfer R-1). Called by the
+         *     Cowork host right after the person chose a folder in the operating
+         *     system's own dialog. The folder is added to the machine's `read_write`
+         *     grants (the ones it holds stay), `file.read`, `file.write` and
+         *     `file.upload` are approved, the pack is re-signed, and the `file_list`
+         *     job is queued for exactly that machine.
+         *
+         *     Strictly self-scoped: a job or a machine that is not the caller's is a
+         *     `404`, for IT too. A job that is not waiting for a folder, a machine
+         *     whose Cowork is too old, or a machine already holding 20 folders is a
+         *     `409`.
+         */
+        post: operations["attach_device_job_folder"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1546,6 +1649,35 @@ export interface paths {
          */
         get: operations["get_device_test_replay_screenshot"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/upload-hosts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The hosts this tenant's machines may send files to.
+         * @description Requires `devices.manage` (spec cowork-folder-transfer D-5, ADR-0113).
+         */
+        get: operations["read_device_upload_hosts"];
+        /**
+         * Replace the hosts this tenant's machines may send files to.
+         * @description Requires `devices.manage`. The body is the whole list; an empty one stops
+         *     every upload. A `file_upload` job sends to a host of this list without
+         *     asking per file, because the step already has a human approval upstream.
+         *     Exact DNS names with an optional port: no scheme, path, wildcard or IP
+         *     address (`400`). Re-signs the pack of every machine that supports folder
+         *     transfer and writes `device.upload_hosts.updated`.
+         */
+        put: operations["replace_device_upload_hosts"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3059,7 +3191,8 @@ export interface paths {
          *     Lifecycle filters (spec kb-doc-faq-lifecycle R-20) combine with the rest:
          *     `lifecycle_status` (comma list), `serving`, `department` (owner department slug of
          *     the category), `needs_my_review` (documents holding an FAQ THIS caller may approve
-         *     now — the `GET /kb/faq` verdict), `empty_faq_warning` (BR-06 a ∪ b). Every row
+         *     now — the `GET /kb/faq` verdict), `empty_faq_warning` (BR-06 a ∪ b),
+         *     `my_departments` (the departments this caller reads). Every row
          *     carries `allowed_actions` (the caller's document buttons, computed by the rules the
          *     write endpoints run) and `faq_counts` (FAQ per review state, ONE grouped query
          *     per page).
@@ -5567,6 +5700,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runs/{run_id}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * What a live run is doing now, or why it failed, in one line for a person.
+         * @description The step by its name (never its id), the machine it runs on, and what it waits for
+         *     there and since when. For a `failed` run: the step it stopped at and why, each half
+         *     only when it is known. `text` is empty when there is nothing to say, and in every
+         *     other status. Same access as `GET /runs/{run_id}`.
+         */
+        get: operations["get_run_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runs/{run_id}/cancel": {
         parameters: {
             query?: never;
@@ -5630,6 +5788,32 @@ export interface paths {
          *     `404` also while the shift has not finished (no summary yet).
          */
         get: operations["get_run_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/skill-catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every published skill the caller can see, by functional category.
+         * @description Requires skill.read (the gate and visibility rule of GET /skills). The caller's own
+         *     tenant only. Each skill says what it reads or writes, which systems and tools it
+         *     calls, its source (general engine skill, aegis, internal or external MCP), and
+         *     whether THIS caller can use it; when not, every blocker names who resolves it.
+         *     `systems` lists the systems the visible skills call plus the ones the endpoint
+         *     registry knows for this environment that the tenant has not connected. Read-only,
+         *     not paged.
+         */
+        get: operations["get_skill_catalog"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6404,6 +6588,506 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/work-intake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a draft ticket.
+         * @description Requires `work_intake.submit` and a tenant (`403 NO_TENANT`). The draft has no
+         *     `code` yet: the `OS-xxxx` code is assigned at submit, so an abandoned draft
+         *     never burns one. `title` is redacted before it is stored.
+         */
+        post: operations["create_work_intake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * One ticket with its story, questions, Phiếu 6 RÕ, timeline and files.
+         * @description Read rule above; anyone else ⇒ `404 WORK_INTAKE_NOT_FOUND`.
+         */
+        get: operations["get_work_intake"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Team action on a ticket — status, lane, reply, assignee, teacher / PIC accounts.
+         * @description Requires `work_intake.manage`, a HUMAN principal (`work_intake.view_all` and
+         *     service principals are `403`). Only the keys sent are applied. Status moves follow
+         *     the one transition table (illegal ⇒ `409 WORK_INTAKE_ILLEGAL_TRANSITION`);
+         *     `approved` needs `lane` ∈ teach|factory|kb; `need_info` / `rejected` / `duplicate`
+         *     need a `reply` (the reason) — else `422`. `teacher_sub` / `pic_sub` are set ONLY
+         *     here (never by the submitter): they grant that account, in the ticket's tenant,
+         *     the read rule above. `live` needs `workflow_id` of a published workflow in the
+         *     ticket's tenant.
+         */
+        patch: operations["update_work_intake"];
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save the answers to the questions.
+         * @description Owner only. Every `question_id` must be a question of this ticket (else `422`);
+         *     a `choice` must be one of its `options`; `other_text` only where `allow_other`.
+         *     Free text is redacted before it is stored (`503` on failure, nothing stored).
+         */
+        put: operations["put_work_intake_answers"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Gửi cho Oshin số" — run the duplicate check and build the questions.
+         * @description Owner only, while `draft`, `asking` or `need_info` (AD-22, D25): `draft → asking`
+         *     (`need_info` stays `need_info`), runs the duplicate check and builds the questions
+         *     in one call. Phase 1: the deterministic
+         *     bank only; phase 2 adds the LLM questions (a failed or rejected LLM pass leaves the
+         *     bank plus a visible note, never a silent gap).
+         */
+        post: operations["ask_work_intake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Attach sample files (and their input links) to one step of the ticket.
+         * @description Owner only, before submit or while `need_info`. Multipart. The extension decides
+         *     the type, then the magic bytes must match it (xlsx, xls, csv, pdf, docx, png, jpg,
+         *     webp, txt, json; macro / encrypted OOXML refused). Caps from `get_work_intake_settings`
+         *     (per file, per ticket, files per ticket, files per step) ⇒ `413` early. Files are
+         *     stored under `tenants/<tenant>/work-intake/<intake_id>/`; an object-store failure is
+         *     `502` and nothing is recorded. `source_link` is stored redacted, never fetched.
+         *     Adding a file sets the story's `pii_attested` to false (the earlier attestation
+         *     did not cover it) and bumps `revision` in the same write (D34), so a client still
+         *     holding the old story gets `409` instead of restoring the attestation; the answer
+         *     carries the new `revision`.
+         */
+        post: operations["upload_work_intake_attachments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/attachments/{attachment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attachment_id: string;
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download one file of a ticket.
+         * @description Read rule above. `307` to a presigned URL valid 300 s that forces a download;
+         *     when presigning is unavailable the bytes are streamed with
+         *     `X-Content-Type-Options: nosniff`.
+         */
+        get: operations["download_work_intake_attachment"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove one file before submit or while `need_info`.
+         * @description Owner only, before submit or while `need_info` (where files may be added). The row becomes `removed`; the object is deleted at the next retention sweep. Bumps `revision` (D34) and returns it.
+         */
+        delete: operations["delete_work_intake_attachment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/duplicate-ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer the duplicate card.
+         * @description Owner only, while `asking` or `need_info` (D25). `check_id` must be the latest check (else `409`).
+         *     `proceed_different` needs `note` ("Khác ở điểm nào?") when the check found
+         *     candidates; it is the only choice when the check was `unavailable`.
+         *     `use_existing` (a workflow candidate) ⇒ the ticket is `withdrawn` with
+         *     `duplicate_of`; `merge_into` (a ticket candidate) ⇒ the ticket is `duplicate` of
+         *     it and the target gets a "+1" event.
+         */
+        post: operations["ack_work_intake_duplicates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/duplicate-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Re-run the duplicate check on demand.
+         * @description Owner only. Deterministic (embedding kNN + lexical) over published workflows and
+         *     other tickets of every tenant; never blocks on similarity. Rate-limited per
+         *     person (30 per hour ⇒ `429 WORK_INTAKE_RATE_LIMITED`); the checks run inside
+         *     `ask_work_intake` and `submit_work_intake` are never rate-limited.
+         */
+        post: operations["check_work_intake_duplicates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reply on a ticket (owner while `need_info`, or the team).
+         * @description A message only: it never moves the ticket. The owner while `need_info`
+         *     (`actor_kind=submitter`; only `submit_work_intake`, through its gate, sends the
+         *     ticket back to the team) or a `work_intake.manage` holder (`team`).
+         *     `work_intake.view_all` alone, the PIC and service principals are `403`. The body
+         *     is redacted before it is stored.
+         */
+        post: operations["create_work_intake_reply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/six-clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save hand edits of Phiếu 6 RÕ fields.
+         * @description Owner only, before submit. `overrides` maps a field id to its hand-edited text;
+         *     `null` drops the edit (the field returns to its prefill). Only edited fields are
+         *     stored; the answer is the whole recomputed form with the new `revision`.
+         */
+        put: operations["put_work_intake_six_clear"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/story": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save the structured story (draft autosave).
+         * @description Owner only, while `draft`, `asking` or `need_info`. The story is validated
+         *     against its closed schema (unknown key ⇒ `422`) and its free text is redacted
+         *     before it is stored; a redaction failure stores nothing (`503`).
+         */
+        put: operations["put_work_intake_story"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Tôi xác nhận phiếu 6 RÕ" — send the ticket to the team.
+         * @description Owner only, while `asking` or `need_info`. Deterministic gate, blocking only on certainty:
+         *     the 9-item checklist complete and every required Phiếu 6 RÕ field has text
+         *     (`422 WORK_INTAKE_INCOMPLETE` naming what is missing); `pii_attested`; a duplicate
+         *     check for the current input (re-run in this request when stale); a check with
+         *     `level ≠ none` or `status = unavailable` without an answer for that `check_id` ⇒
+         *     `409 WORK_INTAKE_DUPLICATE_ACK_REQUIRED` with the candidates. On success the
+         *     ticket gets its `OS-xxxx` code and becomes `submitted` (locked for the owner);
+         *     from `need_info` it keeps its code and goes back to `triaging`.
+         */
+        post: operations["submit_work_intake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/teach-brief": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The deterministic brief the Portal hands to "Dạy việc" (phase 4).
+         * @description Only for an `approved` ticket with lane `teach`. A `work_intake.manage` holder,
+         *     or the teacher / submitter, whose tenant is the ticket's tenant (else
+         *     `409 WORK_INTAKE_TENANT_MISMATCH`: teach creates the session in the caller's
+         *     tenant). The Portal then calls `POST /teach/from-requirement` and `POST /uploads`
+         *     as the user, and `link_work_intake_teach_session`.
+         */
+        get: operations["get_work_intake_teach_brief"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/teach-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record the teach session started from the ticket (phase 4).
+         * @description Same callers as `get_work_intake_teach_brief`. The session must exist in the
+         *     caller's tenant and be owned by the caller (else `404`); the ticket becomes
+         *     `in_build`. The same session again ⇒ unchanged; a different session when one is
+         *     already linked ⇒ `409`.
+         */
+        post: operations["link_work_intake_teach_session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/{intake_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The owner withdraws the ticket. */
+        post: operations["withdraw_work_intake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/examples": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The seed example stories of one workplace mode (shown verbatim).
+         * @description Requires `work_intake.submit`. Versioned seed data (AD-17), returned as stored;
+         *     the Portal shows the text as is (no translation).
+         */
+        get: operations["list_work_intake_examples"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The filtered tickets as xlsx / csv / json, for the team.
+         * @description Requires `work_intake.manage` (a human; `work_intake.view_all` and service
+         *     principals are `403`). Same filters as `list_work_intakes_manage`; the WHOLE
+         *     matched set capped at 5000 rows: over the cap `422` with `total` and `max_rows`
+         *     in the body — never a silent truncation. xlsx sheets: "Phiếu" (one row per
+         *     ticket, incl. the 15 Phiếu 6 RÕ fields), "Các bước", "Tệp" (links through the
+         *     authenticated download route, never presigned) and "Tổng hợp". csv = sheet
+         *     "Phiếu", UTF-8 with BOM. json = an array of `WorkIntakeDetail` without
+         *     `events`. Text cells starting with `= + - @`, TAB or CR are prefixed with `'`.
+         *     `Cache-Control: no-store`; audited `work_intake.exported`.
+         */
+        get: operations["export_work_intakes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/manage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every tenant's submitted tickets, for the team (manage screen).
+         * @description Requires `work_intake.manage` or `work_intake.view_all` (read-only), a HUMAN
+         *     principal (a service principal is `403`). Drafts never submitted are not listed.
+         *     Newest `submitted_at` first; filters are applied in SQL before the page limit.
+         */
+        get: operations["list_work_intakes_manage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's own tickets, most recently updated first. */
+        get: operations["list_my_work_intakes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/work-intake/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Limits, vocabularies and thresholds of the work-intake form.
+         * @description Requires `work_intake.submit`. The ONE place the Portal reads the file caps,
+         *     retention, accepted types, workplace modes, step-place vocabulary, lanes, the
+         *     Phiếu 6 RÕ field table and the duplicate thresholds — it never hardcodes them.
+         */
+        get: operations["get_work_intake_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workers": {
         parameters: {
             query?: never;
@@ -6767,6 +7451,15 @@ export interface paths {
          *     credential routes) or a platform admin; anyone else gets 404. The publish gate
          *     above is unchanged, and the `workflow.published` audit row carries
          *     `acting_tenant` (the caller's home tenant).
+         *
+         *     Draft (spec `workflow-create-api` R-10): when `version_id` is given, or the
+         *     workflow was created by `POST /workflows/source-creates`, the call publishes a
+         *     draft instead (owner or admin): `version_id`, else the newest source draft. It
+         *     needs a run with `status=succeeded`, `outcome=completed` pinned to a draft with
+         *     the same definition - otherwise 409 with `extensions.reason =
+         *     "no_passing_test_run"`, unless `force=true` and a non-empty `reason` (422 when
+         *     `force` comes without `reason`). Without these parameters, a workflow not
+         *     created from source is published exactly as before.
          */
         post: operations["publish_workflow"];
         delete?: never;
@@ -6821,6 +7514,153 @@ export interface paths {
          *     cron / relative token is a `422` problem, never a wrong date.
          */
         post: operations["preview_workflow_schedule_dates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{wf_id}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The authoring source of the version that runs (pack workflows).
+         * @description Requires `workflow.read`; visibility as `GET /workflows/{wf_id}`. Returns the
+         *     `definition` as its author wrote it (`skill_ref` + `params`, `${table.*}`), as
+         *     this tenant's instance of the pack sees it: the pack's own, or the one stored
+         *     by the newest `POST …/source-edits`. `stale` is true when the running version
+         *     is newer than the source (a text edit, a table republish or a Publish came
+         *     after it). 409: the workflow is not `published`, or it is not a workflow of an
+         *     installed pack. A workflow created by `POST /workflows/source-creates` and not
+         *     yet published is served too: its newest draft.
+         */
+        get: operations["get_workflow_source"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{wf_id}/source-edits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compile an edited source and publish it as the next version.
+         * @description Requires `workflow.edit` AND `workflow.publish` AND ownership (or a platform
+         *     admin); a `department` or wider visibility additionally requires
+         *     `workflow.publish_wide`. The server compiles and checks the source with the
+         *     functions the pack install runs, so only capabilities the tenant already has
+         *     (published library skills, installed tables, the servers and tools of the
+         *     workflow's pack) can be wired in. `definition._pack_ref` and
+         *     `definition.workflow_id` cannot change. `dry_run` compiles, checks and returns
+         *     the diff without writing; the publish gate itself runs on a real request only.
+         *
+         *     409: `base_version` is not the running version, the source is stale and
+         *     `allow_stale_source` is not set, the source compiles to the running version,
+         *     there is no source, or the publish gate refused (the workflow keeps its
+         *     version). 422: the source fails a pack check; the detail names the step.
+         *
+         *     `publish: false` (spec `workflow-create-api` R-10) writes a draft instead: a
+         *     snapshot version a test run pins to (`POST /runs` with `workflow_version_id`),
+         *     published later by `POST /workflows/{wf_id}/publish`; nothing that runs
+         *     changes, `status` is `draft`. A workflow created from source and not yet
+         *     published accepts only `publish: false` (409 otherwise); `reuse_credentials`
+         *     with `publish: false` is a 409.
+         */
+        post: operations["edit_workflow_source"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{wf_id}/text-edits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change display texts and publish the result as the next version.
+         * @description Requires `workflow.edit` AND `workflow.publish` AND ownership (or a platform
+         *     admin); a `department` or wider visibility additionally requires
+         *     `workflow.publish_wide`. The server builds the new definition from the
+         *     running version, so only allowlisted text fields can change. The fill-in
+         *     placeholders (`${...}`, `{{...}}`) of a text must stay the same.
+         *
+         *     409: `base_version` is not the running version, no text differs, the
+         *     workflow is not `published`, or the publish gate refused (the workflow keeps
+         *     its version). 422: `errors[]` names every refused edit (`pointer` = its path).
+         *     Nothing is written unless the whole request passes.
+         */
+        post: operations["edit_workflow_texts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{wf_id}/texts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The editable display texts of the version that runs.
+         * @description Requires `workflow.read`; visibility as `GET /workflows/{wf_id}`. Lists the
+         *     allowlisted text fields that exist in the running published version (step
+         *     titles, input labels and notes, the title / summary / approver hint of an
+         *     approval card), each with the path `POST …/text-edits` accepts. A workflow
+         *     that is not `published` answers 409.
+         */
+        get: operations["list_workflow_texts"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7000,6 +7840,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workflows/source-creates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a new workflow from an authoring source, as a draft by default.
+         * @description Requires `workflow.edit` AND `workflow.publish`; a `department`, `tenant` or `ho`
+         *     visibility, or a step whose skill type is L3+, additionally requires
+         *     `workflow.publish_wide`. The caller owns or manages the worker (or is an `owner`
+         *     assignee, or an admin). The source (`skill_ref` + `params`, `${table.*}`) is
+         *     compiled against ONE installed pack (`pack_id`) with the functions the pack
+         *     install and `source-edits` run, so only capabilities the tenant already has can
+         *     be wired in. `definition` must not carry `_source_pack`, `triggers`,
+         *     `mcp_server_strategies`, `_authorization_grants`, an embedded `skill_spec`,
+         *     `${tenant.*}` or `${deploy.*}`.
+         *
+         *     Default: the first version is a DRAFT (`status: draft`); the owner test-runs it
+         *     with `POST /runs` + `workflow_version_id` and publishes it with
+         *     `POST /workflows/{wf_id}/publish`. `publish: true` publishes 1.0.0 at once.
+         *     `dry_run` checks everything and writes nothing.
+         *
+         *     409: the id is taken (in the database or by a pack file of the image), or a
+         *     publish gate refused. 422: the source fails a pack check (the detail names the
+         *     step), unknown `pack_id`, wrong `worker_id` or `visibility`, a server-owned
+         *     key. 403: the worker, the visibility or an L3+ step needs a right the caller
+         *     lacks.
+         */
+        post: operations["create_workflow_from_source"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workforce/org-chart": {
         parameters: {
             query?: never;
@@ -7026,6 +7905,37 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description One closed question of 'Oshin số hỏi lại' (spec work-intake R-25, §Design 'Hợp đồng câu hỏi'): the ONE shape stored in work_intake.askback and rendered by the Portal as is. Bank questions (origin=bank) are deterministic; LLM questions (origin=llm, phase 2) are shown only after the deterministic checks + the output guard pass. The Portal derives the visible source label from `from` (+ file_ref / question_id) through one fixed table; it never infers anything else. `field` is the one Phiếu 6 RÕ field the answer fills. */
+        AskBackQuestion: {
+            /** @description true = the LAST option opens a free-text box (other_text); false = closed choices only. */
+            allow_other: boolean;
+            /** @description Substring of the redacted story the question is grounded in (from=story). */
+            evidence?: string | null;
+            field: components["schemas"]["WorkIntakeSixClearFieldId"];
+            /** @description Name of an uploaded file of this ticket the question is about (from=file, or from=story with a file). */
+            file_ref?: string | null;
+            /**
+             * @description Why the question is asked: grounded in the story, in an uploaded file, or about something the story does not say.
+             * @enum {string}
+             */
+            from: "story" | "file" | "missing";
+            /** @description Flow-diagram lane, set by the server from `field` (deterministic table); null = not a diagram node. */
+            group: components["schemas"]["WorkIntakeFlowGroup"] | null;
+            /**
+             * @description files = the file-map question (only bank.files); choice = every other question.
+             * @enum {string}
+             */
+            kind: "files" | "choice";
+            /** @description Short label of the diagram node (bank: fixed; llm: the field's short label). */
+            node_label: string;
+            /** @description Distinct closed choices. With allow_other=true the LAST option is the open one (e.g. 'Còn thứ khác'): choosing it opens the free-text box. */
+            options: string[];
+            /** @enum {string} */
+            origin: "bank" | "llm";
+            /** @description Stable id (AD-23): bank.<key> for a bank question; llm.<field>.<first 8 hex of sha256(text)> for an LLM question — asking again keeps the earlier answer when the id is unchanged. */
+            question_id: string;
+            text: string;
+        };
         AuthMe: {
             /** @description Permission keys the caller holds (server-computed). */
             capabilities: string[];
@@ -7198,6 +8108,10 @@ export interface components {
         CapabilitySuggestionRejectRequest: {
             reason: string;
         };
+        /** @enum {string} */
+        CatalogCredential: "ok" | "missing" | "not_needed";
+        /** @enum {string} */
+        CatalogEndpointStatus: "planned" | "ready" | "verified" | "none";
         /** @description One catalog hit, carrying enough signal to rank by reliability. */
         CatalogEntry: {
             current_version?: string | null;
@@ -7218,6 +8132,18 @@ export interface components {
         CatalogPage: WithRequired<components["schemas"]["PageMeta"], "next_cursor" | "has_more"> & {
             items: components["schemas"]["CatalogEntry"][];
         };
+        CatalogSystem: {
+            display_name: string;
+            endpoint_status: components["schemas"]["CatalogEndpointStatus"];
+            reachable: boolean;
+            server_key: string;
+            skills: number;
+            source: components["schemas"]["SkillCatalogSource"];
+            tenant_status: components["schemas"]["CatalogSystemStatus"];
+            your_credential: components["schemas"]["CatalogCredential"];
+        };
+        /** @enum {string} */
+        CatalogSystemStatus: "connected" | "disabled" | "not_in_tenant";
         /**
          * @description A file the caller attached to this conversation (`POST /uploads` with the
          *     same `conversation_id`), plus the optional sentence saying what to do
@@ -7507,6 +8433,15 @@ export interface components {
          *     job of the task that creates that registry.
          */
         DeviceCapability: string;
+        DeviceClientAck: {
+            changed: boolean;
+            device_id: string;
+            features: string[];
+        };
+        DeviceClientAnnounce: {
+            /** @description Known today - `folder_transfer`, `folder_transfer_form`. */
+            features: string[];
+        };
         DeviceEnrollRequest: {
             os_info?: components["schemas"]["DeviceOsInfo"];
             pairing_token: string;
@@ -7514,6 +8449,20 @@ export interface components {
             proof: string;
             /** @description base64url, raw 32 bytes. */
             pubkey_ed25519: string;
+            /**
+             * @description The machine is linked to somebody else (#3346: one machine, one person). Proof
+             *     that it holds the OLD key; the core retires that link in the same transaction.
+             */
+            replaces?: {
+                /**
+                 * @description base64url Ed25519 signature made with the old key over
+                 *     `replace`, `pairing_token`, `sub` and the new `pubkey_ed25519`,
+                 *     joined by a line feed.
+                 */
+                proof: string;
+                /** @description The old key. base64url, raw 32 bytes. */
+                pubkey_ed25519: string;
+            };
         };
         DeviceEnrollResponse: {
             approved_caps: components["schemas"]["DeviceCapability"][];
@@ -7591,6 +8540,11 @@ export interface components {
             reason?: string;
         };
         DeviceId: string;
+        DeviceJobFolder: {
+            device_id: string;
+            /** @description Absolute folder on the machine, as the dialog returned it. */
+            root: string;
+        };
         DeviceOpenLoginAck: {
             job_id: string;
             probe_id: string;
@@ -7919,6 +8873,13 @@ export interface components {
          * @enum {string}
          */
         DeviceTestReplayVerdict: "pending" | "pass" | "fail" | "error";
+        DeviceUploadHosts: {
+            hosts: string[];
+        };
+        DeviceUploadHostsAck: {
+            hosts: string[];
+            machines: number;
+        };
         /**
          * @description Not a `*Page`: this list is capped at 50 and has no cursor, because it is
          *     a personal to-do list rather than a browsable collection.
@@ -7928,14 +8889,25 @@ export interface components {
                 /** Format: date-time */
                 created_at?: string | null;
                 degrade_reason?: string | null;
+                /**
+                 * @description The machine the step is for, while it is linked: the one the run was
+                 *     started from, or the one that held the step. Null = any machine of the
+                 *     person. Only that machine asks in a dialog; the others list the step.
+                 */
                 device_id?: string | null;
+                device_name?: string | null;
+                device_online?: boolean;
                 job_id: string;
                 kind: string;
                 run_id: string;
                 status: string;
                 step_id: string;
+                /** @description What the step does, by its name; null when it has none. */
+                step_name?: string | null;
                 /** Format: date-time */
                 timeout_at?: string | null;
+                /** @description The process the step belongs to, by its name. */
+                workflow_name?: string | null;
             }[];
         };
         /**
@@ -8001,6 +8973,47 @@ export interface components {
             step_name: string;
             workflow_id?: string | null;
             workflow_name: string;
+        };
+        /**
+         * @description One possible duplicate. For another tenant only name, tenant, status and the
+         *     person in charge are exposed (OQ-8) — never a definition or a story.
+         */
+        DuplicateCandidate: {
+            /** @enum {string} */
+            kind: "intake" | "workflow";
+            lexical: number | null;
+            name: string;
+            /** @description Tickets only; null for a workflow. */
+            output_match: boolean | null;
+            /** @description Person in charge (assignee / workflow owner). */
+            owner: string | null;
+            /** @description `intake:<intake_id>` (another ticket) or `workflow:<tenant_id>/<workflow_id>` (a published workflow). */
+            ref: string;
+            /** @description Tickets only; null for a workflow. */
+            same_submitter: boolean | null;
+            /** @description Embedding cosine; null for a lexical-only hit. */
+            similarity: number | null;
+            /** @description Ticket status, or `published` for a workflow. */
+            status: string;
+            systems_overlap: number | null;
+            tenant_id: string;
+            tenant_name: string | null;
+        };
+        /**
+         * @description Result of one deterministic duplicate check. `strong` only changes the warning
+         *     colour — similarity never blocks. `note` = the one-sentence explanation
+         *     (phase 2; rewritten only from these candidates, else the fixed template).
+         */
+        DuplicateCheck: {
+            candidates: components["schemas"]["DuplicateCandidate"][];
+            check_id: string;
+            /** Format: date-time */
+            checked_at: string;
+            /** @description sha256 of the normalised, redacted check text. */
+            input_hash: string;
+            level: components["schemas"]["WorkIntakeDuplicateLevel"];
+            note: string | null;
+            status: components["schemas"]["WorkIntakeDuplicateStatus"];
         };
         /**
          * @description The HTTP projection of one `edge_jobs` row, produced by the single
@@ -10111,6 +11124,8 @@ export interface components {
             retract_window_days: number;
             /** @description The filterable status vocabulary (`FAQ_STATUSES`, excludes `deleted`). */
             statuses: string[];
+            /** @description More rows may match than were returned (the list was cut at `limit`, or a lifecycle filter stopped reading at its page budget). Narrow the filters to see all. */
+            truncated?: boolean;
         };
         KbFaqListItem: components["schemas"]["KbFaq"] & {
             /** @description Actions THIS caller may take on THIS row (empty for a reader without `kb.faq.edit`). */
@@ -11923,6 +12938,18 @@ export interface components {
                 reason: string;
                 server_key: string;
             }[];
+            /**
+             * @description Tools the external guard holds until an admin approves them (catalog mode
+             *     `enforce`: disabled) or would hold (`monitor`: still enabled). Empty in `off`.
+             *     `definition_hash` names the definition reviewed; the approve route needs it.
+             */
+            quarantined: {
+                definition_hash: string;
+                description: string;
+                name: string;
+                /** @enum {string} */
+                reason: "new" | "changed" | "blocked" | "no_verdict";
+            }[];
             seen: number;
             skipped: {
                 name: string;
@@ -11936,6 +12963,12 @@ export interface components {
         };
         McpServer: {
             allow_tools: string[] | null;
+            /**
+             * @description Roles that may be offered / run this server's tools (kb-chat-intent-access
+             *     R-11, `mcp_access.tool_allowed`). null = open to everyone who may chat; an admin
+             *     always may.
+             */
+            allowed_roles?: string[] | null;
             base_url: string;
             /** @description Header names an owner credential is sent in (`skill_owner_secret`). */
             credential_headers: string[];
@@ -11988,6 +13021,8 @@ export interface components {
             tenant_id: string;
         };
         McpServerUpdateRequest: {
+            /** @description Absent = unchanged; null or [] = open; each role ∈ auth.VALID_ROLES (else 422). */
+            allowed_roles?: string[] | null;
             base_url?: string | null;
             credential_headers?: string[] | null;
             display_name?: string | null;
@@ -12030,6 +13065,12 @@ export interface components {
             source: "seed" | "gateway";
             tool_name: string;
             upstream_effects: components["schemas"]["McpEffects"] | null;
+        };
+        McpToolApproveRequest: {
+            /** @description The `definition_hash` of the refresh report the admin reviewed. */
+            definition_hash: string;
+            reason: string;
+            tenant_id: string;
         };
         McpToolLabelRequest: {
             /** @default false */
@@ -12698,6 +13739,17 @@ export interface components {
         };
         /** @description Lower-case hex SHA-256. */
         Sha256Hex: string;
+        /** @description One field of the form. */
+        SixRoField: {
+            field_id: components["schemas"]["WorkIntakeSixClearFieldId"];
+            /** @description Must have text before submit, for this ticket's workplace mode. */
+            required: boolean;
+            /** @description True for a hand-edited field whose prefill source changed after the edit (the edit is kept). */
+            stale: boolean;
+            state: components["schemas"]["WorkIntakeSixClearState"];
+            /** @description Current text (redacted); empty string when there is none. */
+            value: string;
+        };
         Skill: {
             based_on?: string | null;
             /** Format: date-time */
@@ -12732,6 +13784,67 @@ export interface components {
             force: boolean;
             reason?: string;
         };
+        SkillBlocker: {
+            code: components["schemas"]["SkillBlockerCode"];
+            message: string;
+            owner: components["schemas"]["SkillBlockerOwner"];
+            server_key: string | null;
+        };
+        /** @enum {string} */
+        SkillBlockerCode: "system_not_in_tenant" | "system_disabled" | "endpoint_not_ready" | "tool_missing" | "tool_disabled" | "tool_not_allowed" | "role_denied" | "credential_missing" | "skill_type_unknown";
+        /** @enum {string} */
+        SkillBlockerOwner: "admin" | "mcp_team" | "user" | "agentos";
+        SkillCatalog: {
+            categories: components["schemas"]["SkillCatalogCategory"][];
+            /** @description AGENTOS_PLATFORM_ENVIRONMENT of this deployment; null when not set */
+            environment: string | null;
+            systems: components["schemas"]["CatalogSystem"][];
+            tenant_id: string;
+        };
+        SkillCatalogCategory: {
+            /** @description null = a skill type the registry does not know */
+            category: components["schemas"]["SkillCategory"] | null;
+            label: string;
+            skills: components["schemas"]["SkillCatalogItem"][];
+        };
+        /** @enum {string} */
+        SkillCatalogEffects: "none" | "read" | "write" | "unknown";
+        SkillCatalogItem: {
+            blockers: components["schemas"]["SkillBlocker"][];
+            category: components["schemas"]["SkillCategory"] | null;
+            effects: components["schemas"]["SkillCatalogEffects"];
+            inputs: {
+                description: string;
+                name: string;
+                required: boolean;
+                type: string;
+            }[];
+            /** @description the id a pack skill_ref names */
+            library_id: string;
+            mission: string;
+            name: string;
+            outputs: {
+                name: string;
+                type: string;
+            }[];
+            /** @description the tenant row id (may carry a .<tenant> suffix) */
+            skill_id: string;
+            skill_type: string;
+            source: components["schemas"]["SkillCatalogSource"];
+            tools: {
+                delegation_level: string | null;
+                effects: components["schemas"]["McpEffects"] | null;
+                server_key: string;
+                tool: string;
+            }[];
+            usable: boolean;
+            version: string | null;
+            visibility: string;
+        };
+        /** @enum {string} */
+        SkillCatalogSource: "general" | "aegis" | "internal_mcp" | "external_mcp" | "mixed" | "unknown";
+        /** @enum {string} */
+        SkillCategory: "ingest" | "transform" | "assess" | "decide" | "output" | "govern" | "monitor";
         SkillClone: {
             name?: string | null;
             visibility?: components["schemas"]["Visibility"];
@@ -12952,6 +14065,18 @@ export interface components {
             };
             /** @constant */
             ok: true;
+        };
+        /** @description What the Portal sends to `POST /teach/from-requirement` and `POST /uploads` (deterministic render, ≤ 12 000 characters). */
+        TeachBrief: {
+            description: string;
+            /** @description "<code> · <title>". */
+            name: string;
+            samples: {
+                attachment_id: string;
+                file_name: string;
+                input_name: string;
+                step_key: string | null;
+            }[];
         };
         TeachChatTurnPayload: {
             /** @description A chat card (contracts/schemas/chat-card.schema.json) when the turn carries one. */
@@ -13515,9 +14640,15 @@ export interface components {
             step_id: string | null;
         };
         WorkflowPublished: {
+            /** @description The draft this publish came from (draft publish only). */
+            draft_version_id?: string;
+            /** @description True when the draft was published with `force` and no passing test run. */
+            forced?: boolean;
             id: string;
             /** @enum {string} */
             status: "published";
+            /** @description The passing test runs of the draft (draft publish only; empty when forced). */
+            test_run_ids?: string[];
             /** @description Semver assigned by the server. */
             version: string;
             /** @description The immutable version this publish created (vN+1, never reused). */
@@ -13531,6 +14662,130 @@ export interface components {
         };
         WorkflowRestore: {
             changelog?: string;
+        };
+        WorkflowSource: {
+            definition: {
+                [key: string]: unknown;
+            };
+            pack_id: string;
+            /** @enum {string} */
+            source_origin: "pack" | "api";
+            /** @description The version this source produced. */
+            source_version: string;
+            stale: boolean;
+            /** @description The running version. */
+            version: string;
+            workflow_id: string;
+        };
+        WorkflowSourceCreate: {
+            changelog?: string;
+            /** @description The whole source definition, at most 1 MiB as JSON. */
+            definition: {
+                [key: string]: unknown;
+            };
+            description: string;
+            /** @default false */
+            dry_run: boolean;
+            name: string;
+            /** @description The installed pack whose servers and tools the source uses. */
+            pack_id: string;
+            /**
+             * @description True publishes 1.0.0 at once; false (default) writes a draft.
+             * @default false
+             */
+            publish: boolean;
+            /** @default personal */
+            visibility: components["schemas"]["Visibility"];
+            /** @description The pack's digital worker (the only one accepted); omit for it. */
+            worker_id?: string | null;
+            /** @description The new id (stored as `<id>.<tenant>` on a shared pack). */
+            workflow_id: string;
+        };
+        WorkflowSourceCreated: {
+            /** @description The steps whose skill type is L3+ (they needed `workflow.publish_wide`). */
+            approval_required_steps: string[];
+            /** @description The system calls the publish gate would refuse for lack of an owner connection. */
+            credentials_missing: {
+                message: string | null;
+                reason: string | null;
+                server_key: string | null;
+                usage_id: string | null;
+            }[];
+            definition_hash?: string;
+            pack_id: string;
+            /** @enum {string} */
+            status: "draft" | "published" | "dry_run";
+            /** @description The compiled step ids, in order. */
+            steps: string[];
+            /** @description The table versions the compiled definition is bound to. */
+            tables: {
+                name: string;
+                version: string;
+            }[];
+            /** @description The draft version (`1.0.0+snapshot.<hash12>`), `1.0.0` when published or on a dry run. */
+            version: string;
+            /** @description Absent on a dry run. */
+            version_id?: string;
+            visibility: string;
+            worker_id: string;
+            workflow_id: string;
+        };
+        WorkflowSourceEdit: {
+            /** @default false */
+            allow_stale_source: boolean;
+            base_version: string;
+            changelog?: string;
+            /** @description The whole source definition, at most 1 MiB as JSON. */
+            definition: {
+                [key: string]: unknown;
+            };
+            /** @default false */
+            dry_run: boolean;
+            /**
+             * @description False writes a draft (a version test runs pin to) instead of publishing; published later by `POST /workflows/{wf_id}/publish`.
+             * @default true
+             */
+            publish: boolean;
+            /** @description New step id to a step of the running version whose active owner connection (same server) the new step reuses. Needs `mcp.credential.manage`. */
+            reuse_credentials?: {
+                [key: string]: string;
+            };
+        };
+        WorkflowSourceEdited: {
+            base_version: string;
+            /** @description Dry run - the system calls the publish gate would still refuse for lack of an owner connection. Empty on a published edit. */
+            credentials_missing?: {
+                message: string | null;
+                reason: string | null;
+                server_key: string | null;
+                usage_id: string | null;
+            }[];
+            /** @description The connections bound (dry run - that would be bound) from `reuse_credentials`. */
+            credentials_reused?: {
+                from_usage: string;
+                server_key: string;
+                usage_id: string;
+            }[];
+            /** @description Absent on a dry run. */
+            definition_hash?: string;
+            /** @description The step and input diff against the running version, as `GET …/versions/diff`. */
+            diff: {
+                [key: string]: unknown;
+            };
+            source_version: string;
+            stale: boolean;
+            /** @enum {string} */
+            status: "published" | "dry_run" | "draft";
+            /** @description The table versions the compiled definition is bound to. */
+            tables: {
+                name: string;
+                version: string;
+            }[];
+            /** @description The new version (dry run - the one it would get). */
+            version: string;
+            /** @description Absent on a dry run. */
+            version_id?: string;
+            workflow_id: string;
         };
         /**
          * @description Lifecycle vocabulary (migrations `_status_vocab.workflows.status`).
@@ -13563,6 +14818,43 @@ export interface components {
             updated_at: string;
             /** @description Semver of the live definition. */
             version: string;
+        };
+        WorkflowText: {
+            /** @description `steps.<step id>.title`, `steps.<step id>.payload.summary`, `inputs.<name>.label`, … */
+            path: string;
+            text: string;
+        };
+        WorkflowTextChange: {
+            after: string;
+            before: string;
+            path: string;
+        };
+        WorkflowTextEdit: {
+            path: string;
+            /** @description At most 2000 characters, not blank; a longer text is a 422 naming the path. */
+            text: string;
+        };
+        WorkflowTextEdited: {
+            /** @description Only the edits whose text differs from the base version. */
+            changed: components["schemas"]["WorkflowTextChange"][];
+            definition_hash: string;
+            /** @enum {string} */
+            status: "published";
+            version: string;
+            version_id: string;
+            workflow_id: string;
+        };
+        WorkflowTextEdits: {
+            base_version: string;
+            /** @description Defaults to `sửa câu chữ: N chỗ`. */
+            changelog?: string;
+            edits: components["schemas"]["WorkflowTextEdit"][];
+        };
+        WorkflowTexts: {
+            texts: components["schemas"]["WorkflowText"][];
+            /** @description The running version — send it back as `base_version`. */
+            version: string;
+            workflow_id: string;
         };
         WorkflowTransfer: {
             new_owner_sub: string;
@@ -13649,6 +14941,454 @@ export interface components {
             version_id: string;
             workflow_id: string;
         };
+        /**
+         * @description One ticket (without its story / questions — see `WorkIntakeDetail`). `title` is
+         *     stored redacted. `teacher_sub` / `pic_sub` are accounts set only by the team
+         *     (`update_work_intake`); the story itself carries only typed names.
+         */
+        WorkIntake: {
+            assignee_sub: string | null;
+            /** @description Assigned at submit; null for a draft. */
+            code: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** @description `intake:<intake_id>` or `workflow:<tenant_id>/<workflow_id>`. */
+            duplicate_of: string | null;
+            intake_id: string;
+            lane: components["schemas"]["WorkIntakeLane"] | null;
+            pic_sub: string | null;
+            /** @description Optimistic concurrency: send it back as `expected_revision`. */
+            revision: number;
+            status: components["schemas"]["WorkIntakeStatus"];
+            /** Format: date-time */
+            submitted_at: string | null;
+            submitter_sub: string;
+            teach_session_id: string | null;
+            teacher_sub: string | null;
+            /** @description The submitter's tenant (the one source of the ticket's tenant). */
+            tenant_id: string;
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+            workflow_id: string | null;
+            /** @description Tenant slug of the chain the work is for (NULL in the table = the ticket's own tenant_id, so never null here). */
+            workplace_chain: string;
+            /** @description `tenants.display_name` of `workplace_chain`. */
+            workplace_chain_name: string | null;
+            workplace_mode: components["schemas"]["WorkIntakeWorkplaceMode"];
+        };
+        /** @description One answer: a `choice` from the question's `options`, and/or `other_text` where the question `allow_other`. */
+        WorkIntakeAnswer: {
+            choice?: string | null;
+            other_text?: string | null;
+            question_id: string;
+        };
+        WorkIntakeAnswersPut: {
+            answers: components["schemas"]["WorkIntakeAnswer"][];
+            expected_revision: number;
+            missing_file_notes?: components["schemas"]["WorkIntakeMissingFileNotes"];
+        };
+        /**
+         * @description The questions of the ticket and their answers. `questions_stale` = the story
+         *     changed after the questions were built (ask again). `llm_outcome` / `llm_reason`
+         *     say what the LLM pass gave (phase 2): `bank_only` with a reason is the visible
+         *     note "Oshin số chưa gợi ý được câu riêng: <lý do>"; null before any pass.
+         */
+        WorkIntakeAskBack: {
+            answers: components["schemas"]["WorkIntakeAnswer"][];
+            /** @enum {string|null} */
+            llm_outcome: "llm" | "partial" | "bank_only" | null;
+            /** @enum {string|null} */
+            llm_reason: "tier_not_self_hosted" | "llm_unavailable" | "timeout" | "redaction_failed" | "leftover_sentinel" | "schema_invalid" | "too_few_valid" | "guard_input_block" | "guard_output_block" | "context_too_long" | null;
+            missing_file_notes: components["schemas"]["WorkIntakeMissingFileNotes"];
+            questions: components["schemas"]["AskBackQuestion"][];
+            questions_stale: boolean;
+        };
+        WorkIntakeAskResult: {
+            askback: components["schemas"]["WorkIntakeAskBack"];
+            duplicate_check: components["schemas"]["DuplicateCheck"];
+            intake: components["schemas"]["WorkIntake"];
+        };
+        /** @description A stored file of a ticket; download via `download_work_intake_attachment`. */
+        WorkIntakeAttachment: {
+            attachment_id: string;
+            content_type: string;
+            /** Format: date-time */
+            created_at: string;
+            event_id: string | null;
+            file_name: string;
+            intake_id: string;
+            role: components["schemas"]["WorkIntakeAttachmentRole"];
+            sha256: string;
+            size_bytes: number;
+            /** @description Input link as typed (http/https, no userinfo); never fetched by the server. */
+            source_link: string | null;
+            /** @description Stable id of the story step; null = the whole ticket. */
+            step_key: string | null;
+        };
+        /** @description `POST /work-intake/{intake_id}/attachments` form fields. */
+        WorkIntakeAttachmentForm: {
+            /** @description Repeat the field per file. */
+            files: string[];
+            role: components["schemas"]["WorkIntakeAttachmentRole"];
+            /** @description http(s) link where the input comes from; no userinfo, no control characters. */
+            source_link?: string;
+            /** @description Story step the files belong to; omitted = the whole ticket. */
+            step_key?: string;
+        };
+        /**
+         * @description input = a sample input of the step; result = a sample output; other.
+         * @enum {string}
+         */
+        WorkIntakeAttachmentRole: "input" | "result" | "other";
+        /** @description Answer of `upload_work_intake_attachments` (D34): the stored files and the ticket's new `revision`. */
+        WorkIntakeAttachmentsResult: {
+            attachments: components["schemas"]["WorkIntakeAttachment"][];
+            revision: number;
+        };
+        /** @description One of the 9 completeness items (computed, never stored; owner `work_intake/story.py`). */
+        WorkIntakeChecklistItem: {
+            done: boolean;
+            key: components["schemas"]["WorkIntakeChecklistKey"];
+            /** @description False for go-live outside the office mode. */
+            required: boolean;
+        };
+        /**
+         * @description The 9 completeness items, in rail order (go_live is required only in the office mode).
+         * @enum {string}
+         */
+        WorkIntakeChecklistKey: "title" | "steps" | "input_files" | "volume_count" | "volume_minutes" | "run_mode" | "recipient" | "pic" | "go_live";
+        WorkIntakeCreate: {
+            title: string;
+            /** @description Omitted/null = the only chain of that mode in the caller's tenant; required (422 otherwise) where the tenant offers the mode for several chains (the frt hub). */
+            workplace_chain?: string | null;
+            workplace_mode: components["schemas"]["WorkIntakeWorkplaceMode"];
+        };
+        /**
+         * @description A ticket with everything the three steps and the detail screens read. `story` has
+         *     a closed shape owned by `services/runtime/work_intake/story.py` (stored redacted);
+         *     `six_ro` is the whole Phiếu 6 RÕ form (`fields` = 15, projected — only hand edits are
+         *     stored); `hours_per_month` and `checklist` are computed, never stored;
+         *     `duplicate_check` / `duplicate_ack` = the latest check and its answer (null before).
+         *     Events oldest first; `expired_attachments` = files the retention sweep deleted.
+         */
+        WorkIntakeDetail: {
+            askback: components["schemas"]["WorkIntakeAskBack"];
+            attachments: components["schemas"]["WorkIntakeAttachment"][];
+            checklist: components["schemas"]["WorkIntakeChecklistItem"][];
+            duplicate_ack: components["schemas"]["WorkIntakeDuplicateAck"] | null;
+            duplicate_check: components["schemas"]["DuplicateCheck"] | null;
+            events: components["schemas"]["WorkIntakeEvent"][];
+            expired_attachments: number;
+            hours_per_month: number | null;
+            intake: components["schemas"]["WorkIntake"];
+            six_ro: components["schemas"]["WorkIntakeSixClear"];
+            story: components["schemas"]["WorkIntakeStory"];
+        };
+        /** @description The owner's answer to a duplicate check (as stored). */
+        WorkIntakeDuplicateAck: {
+            /** Format: date-time */
+            at: string;
+            check_id: string;
+            choice: components["schemas"]["WorkIntakeDuplicateChoice"];
+            /** @description "Khác ở điểm nào?" (redacted). */
+            note: string | null;
+            target_ref: string | null;
+        };
+        WorkIntakeDuplicateAckPost: {
+            check_id: string;
+            choice: components["schemas"]["WorkIntakeDuplicateChoice"];
+            /** @description "Khác ở điểm nào?" (required for proceed_different when the check found candidates). */
+            note?: string;
+            /** @description The candidate `ref` (required for use_existing / merge_into). */
+            target_ref?: string;
+        };
+        /** @enum {string} */
+        WorkIntakeDuplicateChoice: "proceed_different" | "use_existing" | "merge_into";
+        /** @enum {string} */
+        WorkIntakeDuplicateLevel: "none" | "possible" | "strong";
+        /**
+         * @description `unavailable` = the check could not run (embedder down): visible, never a silent pass.
+         * @enum {string}
+         */
+        WorkIntakeDuplicateStatus: "ok" | "unavailable";
+        /** @description One timeline entry. Who on the team acted is not exposed (`actor_kind` only). */
+        WorkIntakeEvent: {
+            /** @enum {string} */
+            actor_kind: "submitter" | "team" | "system";
+            /** @description Reply / reason text (redacted); null otherwise. */
+            body: string | null;
+            /** Format: date-time */
+            created_at: string;
+            event_id: string;
+            from_status: components["schemas"]["WorkIntakeStatus"] | null;
+            intake_id: string;
+            /** @enum {string} */
+            kind: "created" | "status_changed" | "reply" | "duplicate_checked" | "duplicate_ack" | "lane_set" | "teach_linked" | "live_linked" | "updated";
+            /** @description Kind-specific data (lane, check_id, choice, session_id, workflow_id, …); never a file name or object key. */
+            payload: {
+                [key: string]: unknown;
+            };
+            to_status: components["schemas"]["WorkIntakeStatus"] | null;
+        };
+        /** @description Versioned seed examples (AD-17), shown verbatim. Each item is the seed object as stored. */
+        WorkIntakeExamples: {
+            items: {
+                [key: string]: unknown;
+            }[];
+            mode: components["schemas"]["WorkIntakeWorkplaceMode"];
+            version: string;
+        };
+        /**
+         * @description Lane of the flow diagram a field (and the questions mapped to it) feeds: get = input data, do = processing, out = result. Fields outside the diagram have none (null where used).
+         * @enum {string}
+         */
+        WorkIntakeFlowGroup: "get" | "do" | "out";
+        /**
+         * @description Where an approved ticket goes: teach (Dạy việc), factory, kb; not_fit only with `rejected`.
+         * @enum {string}
+         */
+        WorkIntakeLane: "teach" | "factory" | "kb" | "not_fit";
+        /**
+         * @description "Thiếu file ở bước nào?" (D6): story step `key` → what is missing there (redacted;
+         *     may be empty when the person only ticked the step). Every key must be a step of the
+         *     story (else `422`). Empty object = nothing reported missing.
+         */
+        WorkIntakeMissingFileNotes: {
+            [key: string]: string;
+        };
+        WorkIntakePage: WithRequired<components["schemas"]["PageMeta"], "next_cursor" | "has_more"> & {
+            items: components["schemas"]["WorkIntakeSummary"][];
+        };
+        /** @description Only the keys sent are applied; `null` clears a nullable field. */
+        WorkIntakePatch: {
+            assignee_sub?: string | null;
+            duplicate_of?: string | null;
+            lane?: components["schemas"]["WorkIntakeLane"];
+            /** @description PIC's account (same tenant; read-only access, OQ-30). */
+            pic_sub?: string | null;
+            /** @description Reply / reason shown to the submitter (required with need_info, rejected, duplicate). */
+            reply?: string;
+            status?: components["schemas"]["WorkIntakeStatus"];
+            /** @description Teacher's account (same tenant as the ticket). */
+            teacher_sub?: string | null;
+            /** @description With `status: live` — a published workflow of the ticket's tenant. */
+            workflow_id?: string;
+        };
+        WorkIntakeReplyPost: {
+            body: string;
+        };
+        /** @description Answer of `create_work_intake_reply` (D5): the reply event and the ticket's new `revision`. A reply is a message only and never moves the ticket (D29); from `need_info` only `submit_work_intake` returns it to the team. */
+        WorkIntakeReplyResult: {
+            event: components["schemas"]["WorkIntakeEvent"];
+            revision: number;
+        };
+        WorkIntakeRevision: {
+            expected_revision: number;
+        };
+        /** @description Answer of `delete_work_intake_attachment` (D34): the ticket's new `revision`. */
+        WorkIntakeRevisionResult: {
+            revision: number;
+        };
+        /** @enum {string} */
+        WorkIntakeRunModeKind: "schedule" | "on_new_data" | "manual" | "other";
+        WorkIntakeSettings: {
+            /** @description Extensions and MIME types, usable as an `<input accept>` list. */
+            allowed_types: string[];
+            /** @description The lanes an approve may choose (`work_intake.APPROVE_LANES`, the one source; `not_fit` is not one). The approve form offers exactly these. */
+            approve_lanes: components["schemas"]["WorkIntakeLane"][];
+            duplicate: {
+                /** @description `AGENTOS_WORK_INTAKE_DUP_TAU_STRONG` (default 0.88, provisional). */
+                tau_strong: number;
+                /** @description `AGENTOS_WORK_INTAKE_DUP_TAU_WARN` (default 0.80, provisional). */
+                tau_warn: number;
+            };
+            /** @constant */
+            enabled: true;
+            /** @description Every lane (filters, display). */
+            lanes: components["schemas"]["WorkIntakeLane"][];
+            limits: {
+                /** @description `AGENTOS_WORK_INTAKE_MAX_FILE_BYTES` (default 10 MiB). */
+                max_file_bytes: number;
+                /** @description `AGENTOS_WORK_INTAKE_MAX_FILES` (default 20). */
+                max_files: number;
+                /** @description `AGENTOS_WORK_INTAKE_MAX_FILES_PER_STEP` (default 5). */
+                max_files_per_step: number;
+                /** @description `AGENTOS_WORK_INTAKE_MAX_TICKET_BYTES` (default 50 MiB). */
+                max_ticket_bytes: number;
+            };
+            /** @description Days a file is kept (`AGENTOS_WORK_INTAKE_ATTACHMENT_RETENTION_DAYS`, default 180); the ticket text is kept. */
+            retention_days: number;
+            /** @description The 15 Phiếu 6 RÕ fields in form order: which workplace modes require each, and its flow-diagram lane. */
+            six_ro_fields: components["schemas"]["WorkIntakeSixRoFieldSpec"][];
+            /** @description Whether the "Bắt đầu dạy việc" bridge is open (`AGENTOS_WORK_INTAKE_TEACH_BRIDGE_ENABLED`, DEFAULT false; spec work-intake D43). False ⇒ the Portal hides the button and `teach-brief` / `teach-link` answer `409 WORK_INTAKE_ILLEGAL_TRANSITION`. */
+            teach_bridge_enabled: boolean;
+            /** @description Status → the statuses it may move to. The ONE source is the server (`work_intake.TRANSITIONS`); an illegal move is `409 WORK_INTAKE_ILLEGAL_TRANSITION`. */
+            transitions: {
+                [key: string]: components["schemas"]["WorkIntakeStatus"][];
+            };
+            /** @description The 11 place values of a story step, in form order (owner `work_intake/story_schema.py`); `other` is the fixed value of "Khác". */
+            where_vocab: components["schemas"]["WorkIntakeStepWhere"][];
+            /** @description Distinct modes of `workplace_options`, same order (kept for compatibility). */
+            workplace_modes: components["schemas"]["WorkIntakeWorkplaceMode"][];
+            /** @description The workplaces of the caller's tenant, in chip order; identity is the pair (mode, chain). Owner `work_intake.TENANT_WORKPLACE_OPTIONS`. */
+            workplace_options: {
+                /** @description Tenant slug of the chain. */
+                chain: string;
+                /** @description `tenants.display_name` of the chain. */
+                chain_name: string | null;
+                mode: components["schemas"]["WorkIntakeWorkplaceMode"];
+            }[];
+        };
+        /** @description Phiếu 6 RÕ of one work-intake ticket (spec work-intake R-6, OQ-1): the 15 fields in form order, each with its current text and where that text came from. The ONE list of the 15 keys is WorkIntakeSixClearFieldId below; the server (services/runtime/work_intake/six_ro.py) projects the fields from the story + the ask-back answers and stores only the fields a person edited by hand. Which fields are required depends on the workplace mode (deadline.target only for office) and is published by GET /work-intake/settings (six_ro_fields). */
+        WorkIntakeSixClear: {
+            /** @description Exactly the 15 fields (the server always sends all of them), each field_id once, in WorkIntakeSixClearFieldId order. */
+            fields: components["schemas"]["SixRoField"][];
+        };
+        /**
+         * @description The 15 keys, grouped 4+3+2+2+3+1 by the six 'RÕ' (problem, goal, deadline, output, owner, budget), in form order.
+         * @enum {string}
+         */
+        WorkIntakeSixClearFieldId: "problem.current" | "problem.pain" | "problem.ask" | "problem.kpi" | "goal.why" | "goal.systems" | "goal.users" | "deadline.target" | "deadline.roadmap" | "output.steps" | "output.result" | "owner.pic" | "owner.teacher" | "owner.units" | "budget";
+        WorkIntakeSixClearPut: {
+            expected_revision: number;
+            /** @description Field id → hand-edited text; `null` drops the edit. Keys are `WorkIntakeSixClearFieldId` values (any other key ⇒ `422`). */
+            overrides: {
+                [key: string]: string | null;
+            };
+        };
+        /** @description Answer of `put_work_intake_six_clear` (D5): the whole recomputed form and the new `revision`. */
+        WorkIntakeSixClearResult: {
+            revision: number;
+            six_ro: components["schemas"]["WorkIntakeSixClear"];
+        };
+        /**
+         * @description Where the field's text comes from (the six tags of the form): story = prefilled from the story; answer = prefilled from an ask-back answer; suggested = an Oshin số suggestion; override = edited by hand; missing = required and still empty; optional = not required and empty.
+         * @enum {string}
+         */
+        WorkIntakeSixClearState: "story" | "answer" | "suggested" | "override" | "missing" | "optional";
+        WorkIntakeSixRoFieldSpec: {
+            field_id: components["schemas"]["WorkIntakeSixClearFieldId"];
+            group: components["schemas"]["WorkIntakeFlowGroup"] | null;
+            /** @description Workplace modes in which the field must have text before submit (empty = optional). */
+            required_modes: components["schemas"]["WorkIntakeWorkplaceMode"][];
+        };
+        /**
+         * @description Lifecycle; the one transition table is `work_intake.TRANSITIONS` (published in `WorkIntakeSettings.transitions`).
+         * @enum {string}
+         */
+        WorkIntakeStatus: "draft" | "asking" | "submitted" | "triaging" | "need_info" | "approved" | "in_build" | "live" | "rejected" | "duplicate" | "withdrawn";
+        /**
+         * @description For an e-mail step: one_way = only sends; two_way = sends and reads the replies.
+         * @enum {string}
+         */
+        WorkIntakeStepEmailMode: "one_way" | "two_way";
+        /**
+         * @description Where a step is done (the 11 places of the form, in form order). `other` is the fixed value of 'Khác': the typed system_name names the place.
+         * @enum {string}
+         */
+        WorkIntakeStepWhere: "internal_system" | "external_website" | "excel_file" | "shared_file" | "email" | "report_dashboard" | "marketplace_social" | "mobile_app" | "pdf_document" | "paper_notebook" | "other";
+        /** @description The structured story of a work-intake ticket (spec work-intake R-5): steps, pain, volume, run mode, go-live, recipient, pic_name / teacher_name as typed names (never accounts), pii_attested, extra. Closed shape (unknown key => 422); every key optional (completeness is the checklist, not the schema); an empty object for a new draft. OWNER: services/runtime/work_intake/story_schema.py (published by scripts/contracts/dump-owned.py; do not edit the JSON by hand). Stored redacted. */
+        WorkIntakeStory: {
+            extra?: string | null;
+            go_live?: components["schemas"]["WorkIntakeStoryGoLive"];
+            /** @description The step that most often goes wrong or takes longest. */
+            pain?: string | null;
+            /** @description Person in charge, as typed (not an account). */
+            pic_name?: string | null;
+            /** @description The submitter confirms customer data in the sample files is masked (required before submit). */
+            pii_attested?: boolean;
+            /** @description Who receives the result. */
+            recipient?: string | null;
+            run_mode?: components["schemas"]["WorkIntakeStoryRunMode"];
+            steps?: components["schemas"]["WorkIntakeStoryStep"][];
+            /** @description Who will teach the job, as typed (not an account). */
+            teacher_name?: string | null;
+            volume?: components["schemas"]["WorkIntakeStoryVolume"];
+        };
+        /** @description Wanted go-live date (YYYY-MM-DD; required only in the office mode) and why. */
+        WorkIntakeStoryGoLive: {
+            date?: string | null;
+            why?: string | null;
+        };
+        /**
+         * @description The draft autosave (D4). `title` / `workplace_mode` are columns saved in the same
+         *     write when sent. Changing `workplace_mode` after the draft exists is confirmed by the
+         *     person first (OQ-11) and sent with the reset story in this same PUT.
+         */
+        WorkIntakeStoryPut: {
+            expected_revision: number;
+            story: components["schemas"]["WorkIntakeStory"];
+            title?: string;
+            /** @description With `workplace_mode`; a change of mode OR chain is a workplace change. */
+            workplace_chain?: string | null;
+            workplace_mode?: components["schemas"]["WorkIntakeWorkplaceMode"];
+        };
+        /** @description How the job should run; `detail` = the schedule / condition (not used by manual). */
+        WorkIntakeStoryRunMode: {
+            detail?: string | null;
+            kind?: components["schemas"]["WorkIntakeRunModeKind"] | null;
+        };
+        /** @description One step of the job. `key` is its stable id (attachments and missing-file notes refer to it); unique within the story. */
+        WorkIntakeStoryStep: {
+            /** @description http(s) link, no user-info; never fetched. */
+            access_link?: string | null;
+            actions?: string[];
+            email_mode?: components["schemas"]["WorkIntakeStepEmailMode"] | null;
+            /** @description What the person has in hand when the step is done. */
+            have_after?: string | null;
+            key: string;
+            /** @description Name of the system / site / file; for where=other the place itself. */
+            system_name?: string | null;
+            where?: components["schemas"]["WorkIntakeStepWhere"] | null;
+        };
+        /** @description n times per day|week|month, `minutes` each; hours per month = n x minutes x {day 26, week 4, month 1} / 60 (computed, never stored). */
+        WorkIntakeStoryVolume: {
+            minutes?: number | null;
+            n?: number | null;
+            per?: components["schemas"]["WorkIntakeVolumePer"] | null;
+        };
+        /** @description A list row (`list_my_work_intakes`, `list_work_intakes_manage`). `tenant_name` is filled on the manage list (null on "mine"). */
+        WorkIntakeSummary: {
+            assignee_sub: string | null;
+            code: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Level of the latest duplicate check; null = never checked. */
+            duplicate_level: components["schemas"]["WorkIntakeDuplicateLevel"] | null;
+            duplicate_status: components["schemas"]["WorkIntakeDuplicateStatus"] | null;
+            /** @description Computed from the story volume (never stored); null when incomplete. */
+            hours_per_month: number | null;
+            intake_id: string;
+            lane: components["schemas"]["WorkIntakeLane"] | null;
+            status: components["schemas"]["WorkIntakeStatus"];
+            /** Format: date-time */
+            submitted_at: string | null;
+            submitter_sub: string;
+            tenant_id: string;
+            tenant_name: string | null;
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description Tenant slug of the chain the work is for (NULL in the table = the ticket's own tenant_id, so never null here). */
+            workplace_chain: string;
+            /** @description `tenants.display_name` of `workplace_chain`. */
+            workplace_chain_name: string | null;
+            workplace_mode: components["schemas"]["WorkIntakeWorkplaceMode"];
+        };
+        WorkIntakeTeachLinkPost: {
+            session_id: string;
+        };
+        /** @enum {string} */
+        WorkIntakeVolumePer: "day" | "week" | "month";
+        WorkIntakeWithdrawPost: {
+            reason?: string;
+        };
+        /**
+         * @description Văn phòng / Shop / Nhà thuốc / Tiêm chủng / Lab (chosen by the submitter, among the options of the submitter's tenant: `WorkIntakeSettings.workplace_options`).
+         * @enum {string}
+         */
+        WorkIntakeWorkplaceMode: "office" | "fptshop" | "longchau" | "vaccine" | "lab";
         /**
          * @description Where this worker's steps may run.
          * @enum {string}
@@ -13849,6 +15589,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description Redacting the text failed (`WORK_INTAKE_REDACTION_FAILED`); nothing was stored (fail-closed). */
+        WorkIntakeRedactionFailed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["KbErrorEnvelope"];
+            };
+        };
     };
     parameters: {
         /**
@@ -13860,6 +15609,12 @@ export interface components {
          *     authorisation input.
          */
         AgentOSDoor: "portal" | "cowork";
+        /**
+         * @description The machine (device id) the request comes from. A run started with it belongs to
+         *     that machine: its folder question and its machine steps go there. Ignored unless it
+         *     is an active machine of the caller in the caller's tenant.
+         */
+        CoworkDevice: string;
         /** @description Opaque cursor from a previous page's `next_cursor`. */
         Cursor: string;
         DeviceId: components["schemas"]["DeviceId"];
@@ -13895,11 +15650,13 @@ export interface components {
          *     links, so it is part of the contract.
          */
         WorkflowId: string;
+        WorkIntakeId: string;
     };
     requestBodies: never;
     headers: never;
     pathItems: never;
 }
+export type SchemaAskBackQuestion = components['schemas']['AskBackQuestion'];
 export type SchemaAuthMe = components['schemas']['AuthMe'];
 export type SchemaAuthProvider = components['schemas']['AuthProvider'];
 export type SchemaAuthProviders = components['schemas']['AuthProviders'];
@@ -13920,9 +15677,13 @@ export type SchemaCapabilityRegistryPage = components['schemas']['CapabilityRegi
 export type SchemaCapabilitySuggestionApproval = components['schemas']['CapabilitySuggestionApproval'];
 export type SchemaCapabilitySuggestionRejection = components['schemas']['CapabilitySuggestionRejection'];
 export type SchemaCapabilitySuggestionRejectRequest = components['schemas']['CapabilitySuggestionRejectRequest'];
+export type SchemaCatalogCredential = components['schemas']['CatalogCredential'];
+export type SchemaCatalogEndpointStatus = components['schemas']['CatalogEndpointStatus'];
 export type SchemaCatalogEntry = components['schemas']['CatalogEntry'];
 export type SchemaCatalogEntryKind = components['schemas']['CatalogEntryKind'];
 export type SchemaCatalogPage = components['schemas']['CatalogPage'];
+export type SchemaCatalogSystem = components['schemas']['CatalogSystem'];
+export type SchemaCatalogSystemStatus = components['schemas']['CatalogSystemStatus'];
 export type SchemaChatAttachmentMessage = components['schemas']['ChatAttachmentMessage'];
 export type SchemaChatChipMessage = components['schemas']['ChatChipMessage'];
 export type SchemaChatConfirmMessage = components['schemas']['ChatConfirmMessage'];
@@ -13952,12 +15713,15 @@ export type SchemaDepartmentStaff = components['schemas']['DepartmentStaff'];
 export type SchemaDepartmentStaffPerson = components['schemas']['DepartmentStaffPerson'];
 export type SchemaDevice = components['schemas']['Device'];
 export type SchemaDeviceCapability = components['schemas']['DeviceCapability'];
+export type SchemaDeviceClientAck = components['schemas']['DeviceClientAck'];
+export type SchemaDeviceClientAnnounce = components['schemas']['DeviceClientAnnounce'];
 export type SchemaDeviceEnrollRequest = components['schemas']['DeviceEnrollRequest'];
 export type SchemaDeviceEnrollResponse = components['schemas']['DeviceEnrollResponse'];
 export type SchemaDeviceGrant = components['schemas']['DeviceGrant'];
 export type SchemaDeviceGrantsAck = components['schemas']['DeviceGrantsAck'];
 export type SchemaDeviceGrantsReplace = components['schemas']['DeviceGrantsReplace'];
 export type SchemaDeviceId = components['schemas']['DeviceId'];
+export type SchemaDeviceJobFolder = components['schemas']['DeviceJobFolder'];
 export type SchemaDeviceOpenLoginAck = components['schemas']['DeviceOpenLoginAck'];
 export type SchemaDeviceOsInfo = components['schemas']['DeviceOsInfo'];
 export type SchemaDevicePage = components['schemas']['DevicePage'];
@@ -13988,11 +15752,15 @@ export type SchemaDeviceTestReplayDiff = components['schemas']['DeviceTestReplay
 export type SchemaDeviceTestReplayList = components['schemas']['DeviceTestReplayList'];
 export type SchemaDeviceTestReplayStep = components['schemas']['DeviceTestReplayStep'];
 export type SchemaDeviceTestReplayVerdict = components['schemas']['DeviceTestReplayVerdict'];
+export type SchemaDeviceUploadHosts = components['schemas']['DeviceUploadHosts'];
+export type SchemaDeviceUploadHostsAck = components['schemas']['DeviceUploadHostsAck'];
 export type SchemaDeviceWaitingJobs = components['schemas']['DeviceWaitingJobs'];
 export type SchemaDeviceWriteConfirmation = components['schemas']['DeviceWriteConfirmation'];
 export type SchemaDeviceWriteConfirmationDecision = components['schemas']['DeviceWriteConfirmationDecision'];
 export type SchemaDeviceWriteConfirmationList = components['schemas']['DeviceWriteConfirmationList'];
 export type SchemaDeviceWriteFormSummary = components['schemas']['DeviceWriteFormSummary'];
+export type SchemaDuplicateCandidate = components['schemas']['DuplicateCandidate'];
+export type SchemaDuplicateCheck = components['schemas']['DuplicateCheck'];
 export type SchemaEdgeJobView = components['schemas']['EdgeJobView'];
 export type SchemaError = components['schemas']['Error'];
 export type SchemaEvidenceRef = components['schemas']['EvidenceRef'];
@@ -14332,6 +16100,7 @@ export type SchemaMcpServerList = components['schemas']['McpServerList'];
 export type SchemaMcpServerUpdateRequest = components['schemas']['McpServerUpdateRequest'];
 export type SchemaMcpSkillUsage = components['schemas']['McpSkillUsage'];
 export type SchemaMcpTool = components['schemas']['McpTool'];
+export type SchemaMcpToolApproveRequest = components['schemas']['McpToolApproveRequest'];
 export type SchemaMcpToolLabelRequest = components['schemas']['McpToolLabelRequest'];
 export type SchemaMcpToolOverride = components['schemas']['McpToolOverride'];
 export type SchemaMcpUsageStatus = components['schemas']['McpUsageStatus'];
@@ -14391,8 +16160,18 @@ export type SchemaRunSummaryRowCounts = components['schemas']['RunSummaryRowCoun
 export type SchemaSchedulePreview = components['schemas']['SchedulePreview'];
 export type SchemaSchedulePreviewRequest = components['schemas']['SchedulePreviewRequest'];
 export type SchemaSha256Hex = components['schemas']['Sha256Hex'];
+export type SchemaSixRoField = components['schemas']['SixRoField'];
 export type SchemaSkill = components['schemas']['Skill'];
 export type SchemaSkillArchive = components['schemas']['SkillArchive'];
+export type SchemaSkillBlocker = components['schemas']['SkillBlocker'];
+export type SchemaSkillBlockerCode = components['schemas']['SkillBlockerCode'];
+export type SchemaSkillBlockerOwner = components['schemas']['SkillBlockerOwner'];
+export type SchemaSkillCatalog = components['schemas']['SkillCatalog'];
+export type SchemaSkillCatalogCategory = components['schemas']['SkillCatalogCategory'];
+export type SchemaSkillCatalogEffects = components['schemas']['SkillCatalogEffects'];
+export type SchemaSkillCatalogItem = components['schemas']['SkillCatalogItem'];
+export type SchemaSkillCatalogSource = components['schemas']['SkillCatalogSource'];
+export type SchemaSkillCategory = components['schemas']['SkillCategory'];
 export type SchemaSkillClone = components['schemas']['SkillClone'];
 export type SchemaSkillCreate = components['schemas']['SkillCreate'];
 export type SchemaSkillDependent = components['schemas']['SkillDependent'];
@@ -14415,6 +16194,7 @@ export type SchemaSsoProviderList = components['schemas']['SsoProviderList'];
 export type SchemaSsoProviderPatch = components['schemas']['SsoProviderPatch'];
 export type SchemaTeachActivationRequest = components['schemas']['TeachActivationRequest'];
 export type SchemaTeachActivationResult = components['schemas']['TeachActivationResult'];
+export type SchemaTeachBrief = components['schemas']['TeachBrief'];
 export type SchemaTeachChatTurnPayload = components['schemas']['TeachChatTurnPayload'];
 export type SchemaTeachDraftPatchPayload = components['schemas']['TeachDraftPatchPayload'];
 export type SchemaTeachLessonCorrectBody = components['schemas']['TeachLessonCorrectBody'];
@@ -14472,8 +16252,19 @@ export type SchemaWorkflowPendingRecording = components['schemas']['WorkflowPend
 export type SchemaWorkflowPublished = components['schemas']['WorkflowPublished'];
 export type SchemaWorkflowRef = components['schemas']['WorkflowRef'];
 export type SchemaWorkflowRestore = components['schemas']['WorkflowRestore'];
+export type SchemaWorkflowSource = components['schemas']['WorkflowSource'];
+export type SchemaWorkflowSourceCreate = components['schemas']['WorkflowSourceCreate'];
+export type SchemaWorkflowSourceCreated = components['schemas']['WorkflowSourceCreated'];
+export type SchemaWorkflowSourceEdit = components['schemas']['WorkflowSourceEdit'];
+export type SchemaWorkflowSourceEdited = components['schemas']['WorkflowSourceEdited'];
 export type SchemaWorkflowStatus = components['schemas']['WorkflowStatus'];
 export type SchemaWorkflowSummary = components['schemas']['WorkflowSummary'];
+export type SchemaWorkflowText = components['schemas']['WorkflowText'];
+export type SchemaWorkflowTextChange = components['schemas']['WorkflowTextChange'];
+export type SchemaWorkflowTextEdit = components['schemas']['WorkflowTextEdit'];
+export type SchemaWorkflowTextEdited = components['schemas']['WorkflowTextEdited'];
+export type SchemaWorkflowTextEdits = components['schemas']['WorkflowTextEdits'];
+export type SchemaWorkflowTexts = components['schemas']['WorkflowTexts'];
 export type SchemaWorkflowTransfer = components['schemas']['WorkflowTransfer'];
 export type SchemaWorkflowUnarchive = components['schemas']['WorkflowUnarchive'];
 export type SchemaWorkflowUpdate = components['schemas']['WorkflowUpdate'];
@@ -14482,6 +16273,57 @@ export type SchemaWorkflowVersion = components['schemas']['WorkflowVersion'];
 export type SchemaWorkflowVersionDiff = components['schemas']['WorkflowVersionDiff'];
 export type SchemaWorkflowVersionRef = components['schemas']['WorkflowVersionRef'];
 export type SchemaWorkflowVersionRestored = components['schemas']['WorkflowVersionRestored'];
+export type SchemaWorkIntake = components['schemas']['WorkIntake'];
+export type SchemaWorkIntakeAnswer = components['schemas']['WorkIntakeAnswer'];
+export type SchemaWorkIntakeAnswersPut = components['schemas']['WorkIntakeAnswersPut'];
+export type SchemaWorkIntakeAskBack = components['schemas']['WorkIntakeAskBack'];
+export type SchemaWorkIntakeAskResult = components['schemas']['WorkIntakeAskResult'];
+export type SchemaWorkIntakeAttachment = components['schemas']['WorkIntakeAttachment'];
+export type SchemaWorkIntakeAttachmentForm = components['schemas']['WorkIntakeAttachmentForm'];
+export type SchemaWorkIntakeAttachmentRole = components['schemas']['WorkIntakeAttachmentRole'];
+export type SchemaWorkIntakeAttachmentsResult = components['schemas']['WorkIntakeAttachmentsResult'];
+export type SchemaWorkIntakeChecklistItem = components['schemas']['WorkIntakeChecklistItem'];
+export type SchemaWorkIntakeChecklistKey = components['schemas']['WorkIntakeChecklistKey'];
+export type SchemaWorkIntakeCreate = components['schemas']['WorkIntakeCreate'];
+export type SchemaWorkIntakeDetail = components['schemas']['WorkIntakeDetail'];
+export type SchemaWorkIntakeDuplicateAck = components['schemas']['WorkIntakeDuplicateAck'];
+export type SchemaWorkIntakeDuplicateAckPost = components['schemas']['WorkIntakeDuplicateAckPost'];
+export type SchemaWorkIntakeDuplicateChoice = components['schemas']['WorkIntakeDuplicateChoice'];
+export type SchemaWorkIntakeDuplicateLevel = components['schemas']['WorkIntakeDuplicateLevel'];
+export type SchemaWorkIntakeDuplicateStatus = components['schemas']['WorkIntakeDuplicateStatus'];
+export type SchemaWorkIntakeEvent = components['schemas']['WorkIntakeEvent'];
+export type SchemaWorkIntakeExamples = components['schemas']['WorkIntakeExamples'];
+export type SchemaWorkIntakeFlowGroup = components['schemas']['WorkIntakeFlowGroup'];
+export type SchemaWorkIntakeLane = components['schemas']['WorkIntakeLane'];
+export type SchemaWorkIntakeMissingFileNotes = components['schemas']['WorkIntakeMissingFileNotes'];
+export type SchemaWorkIntakePage = components['schemas']['WorkIntakePage'];
+export type SchemaWorkIntakePatch = components['schemas']['WorkIntakePatch'];
+export type SchemaWorkIntakeReplyPost = components['schemas']['WorkIntakeReplyPost'];
+export type SchemaWorkIntakeReplyResult = components['schemas']['WorkIntakeReplyResult'];
+export type SchemaWorkIntakeRevision = components['schemas']['WorkIntakeRevision'];
+export type SchemaWorkIntakeRevisionResult = components['schemas']['WorkIntakeRevisionResult'];
+export type SchemaWorkIntakeRunModeKind = components['schemas']['WorkIntakeRunModeKind'];
+export type SchemaWorkIntakeSettings = components['schemas']['WorkIntakeSettings'];
+export type SchemaWorkIntakeSixClear = components['schemas']['WorkIntakeSixClear'];
+export type SchemaWorkIntakeSixClearFieldId = components['schemas']['WorkIntakeSixClearFieldId'];
+export type SchemaWorkIntakeSixClearPut = components['schemas']['WorkIntakeSixClearPut'];
+export type SchemaWorkIntakeSixClearResult = components['schemas']['WorkIntakeSixClearResult'];
+export type SchemaWorkIntakeSixClearState = components['schemas']['WorkIntakeSixClearState'];
+export type SchemaWorkIntakeSixRoFieldSpec = components['schemas']['WorkIntakeSixRoFieldSpec'];
+export type SchemaWorkIntakeStatus = components['schemas']['WorkIntakeStatus'];
+export type SchemaWorkIntakeStepEmailMode = components['schemas']['WorkIntakeStepEmailMode'];
+export type SchemaWorkIntakeStepWhere = components['schemas']['WorkIntakeStepWhere'];
+export type SchemaWorkIntakeStory = components['schemas']['WorkIntakeStory'];
+export type SchemaWorkIntakeStoryGoLive = components['schemas']['WorkIntakeStoryGoLive'];
+export type SchemaWorkIntakeStoryPut = components['schemas']['WorkIntakeStoryPut'];
+export type SchemaWorkIntakeStoryRunMode = components['schemas']['WorkIntakeStoryRunMode'];
+export type SchemaWorkIntakeStoryStep = components['schemas']['WorkIntakeStoryStep'];
+export type SchemaWorkIntakeStoryVolume = components['schemas']['WorkIntakeStoryVolume'];
+export type SchemaWorkIntakeSummary = components['schemas']['WorkIntakeSummary'];
+export type SchemaWorkIntakeTeachLinkPost = components['schemas']['WorkIntakeTeachLinkPost'];
+export type SchemaWorkIntakeVolumePer = components['schemas']['WorkIntakeVolumePer'];
+export type SchemaWorkIntakeWithdrawPost = components['schemas']['WorkIntakeWithdrawPost'];
+export type SchemaWorkIntakeWorkplaceMode = components['schemas']['WorkIntakeWorkplaceMode'];
 export type SchemaWorkplace = components['schemas']['Workplace'];
 export type ResponseBadRequest = components['responses']['BadRequest'];
 export type ResponseCodedUnprocessable = components['responses']['CodedUnprocessable'];
@@ -14501,7 +16343,9 @@ export type ResponseNotFound = components['responses']['NotFound'];
 export type ResponseServiceUnavailable = components['responses']['ServiceUnavailable'];
 export type ResponseUnauthorized = components['responses']['Unauthorized'];
 export type ResponseUnprocessableEntity = components['responses']['UnprocessableEntity'];
+export type ResponseWorkIntakeRedactionFailed = components['responses']['WorkIntakeRedactionFailed'];
 export type ParameterAgentOsDoor = components['parameters']['AgentOSDoor'];
+export type ParameterCoworkDevice = components['parameters']['CoworkDevice'];
 export type ParameterCursor = components['parameters']['Cursor'];
 export type ParameterDeviceId = components['parameters']['DeviceId'];
 export type ParameterHoSharedTenant = components['parameters']['HoSharedTenant'];
@@ -14520,6 +16364,7 @@ export type ParameterStepId = components['parameters']['StepId'];
 export type ParameterTeachSessionId = components['parameters']['TeachSessionId'];
 export type ParameterWorkerId = components['parameters']['WorkerId'];
 export type ParameterWorkflowId = components['parameters']['WorkflowId'];
+export type ParameterWorkIntakeId = components['parameters']['WorkIntakeId'];
 export type $defs = Record<string, never>;
 export interface operations {
     list_intent_settings: {
@@ -14922,6 +16767,36 @@ export interface operations {
             422: components["responses"]["UnprocessableEntity"];
         };
     };
+    approve_mcp_tool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_key: string;
+                tool_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpToolApproveRequest"];
+            };
+        };
+        responses: {
+            /** @description The tool as it is now enforced. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpTool"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
     set_mcp_tool_label: {
         parameters: {
             query?: never;
@@ -15272,6 +17147,36 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    post_auth_company_sign_in: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many waiting runs go on. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        resumed: number;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The staff directory could not answer. Try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     get_auth_me: {
@@ -15656,6 +17561,12 @@ export interface operations {
                  *     a double-tap on "Tạo đơn" one run, not two.
                  */
                 "Idempotency-Key"?: string;
+                /**
+                 * @description The machine (device id) the request comes from. A run started with it belongs to
+                 *     that machine: its folder question and its machine steps go there. Ignored unless it
+                 *     is an active machine of the caller in the caller's tenant.
+                 */
+                "X-Cowork-Device"?: components["parameters"]["CoworkDevice"];
             };
             path?: never;
             cookie?: never;
@@ -15948,6 +17859,37 @@ export interface operations {
             422: components["responses"]["UnprocessableEntity"];
         };
     };
+    announce_device_client: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: components["parameters"]["DeviceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceClientAnnounce"];
+            };
+        };
+        responses: {
+            /** @description The features now on record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceClientAck"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
     replace_device_grants: {
         parameters: {
             query?: never;
@@ -16004,6 +17946,38 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    attach_device_job_folder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceJobFolder"];
+            };
+        };
+        responses: {
+            /** @description The job, back in `queued`, pinned to the machine. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EdgeJobView"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableEntity"];
         };
@@ -16480,6 +18454,56 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    read_device_upload_hosts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The declared hosts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceUploadHosts"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    replace_device_upload_hosts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceUploadHosts"];
+            };
+        };
+        responses: {
+            /** @description The stored list and how many machines were re-signed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceUploadHostsAck"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     list_device_write_confirmations: {
@@ -18304,6 +20328,8 @@ export interface operations {
                 lifecycle_status?: string | null;
                 /** @description Page size; clamped into 1..500 (never rejected). */
                 limit?: number;
+                /** @description Only documents of the departments this caller reads (the scope the `documents` worklist badge counts in). */
+                my_departments?: boolean | null;
                 /** @description Only documents with ≥ 1 FAQ whose `allowed_actions` for this caller contain `approve`. */
                 needs_my_review?: boolean | null;
                 /** @description Rows to skip; negative → 0, values above 100000 are capped at 100000 in the query. */
@@ -18861,14 +20887,28 @@ export interface operations {
     kb_list_faq: {
         parameters: {
             query?: {
+                /** @description Who cancelled the FAQ. Applied before `limit`; 422 for an unknown value. */
+                cancel_by?: "AUTHOR" | "LEAD";
+                /** @description The cancel reason code (tenant data; an unknown code returns an empty list). */
+                cancel_reason_code?: string;
                 category_id?: number;
+                /** @description A display-code term (`VB-2026-00015`, `VB-2026-00015-F001`, possibly partial): keeps the FAQ of the documents whose display code contains the document part. */
+                display_code?: string;
                 document_id?: number;
+                /** @description `true` = only FAQ released with a gate override. */
+                gate_overridden?: boolean;
                 limit?: number;
                 needs_dup_review?: boolean;
                 needs_review?: boolean;
                 /** @description Not validated against the vocabulary; an unknown value returns an empty list. */
                 origin?: string;
+                /** @description Who produced the FAQ. Applied before `limit`; 422 for an unknown value. */
+                origin_kind?: "AI" | "LEAD" | "MANUAL_AUTHOR" | "MANUAL_LEAD";
+                /** @description `true` = only FAQ the gate proposes to cancel, waiting for a human decision. */
+                proposed_cancel?: boolean;
                 q?: string;
+                /** @description The states the Portal shows (any of; repeat the parameter). Applied before `limit`. 422 `VALIDATION_ERROR` (`fields.review_state`) for an unknown value. */
+                review_state?: ("open" | "pending" | "approved" | "cancelled" | "removed" | "blocked")[];
                 status?: "candidate" | "published" | "rejected" | "retracted" | "archived" | "changes_requested";
             };
             header?: never;
@@ -21323,7 +23363,14 @@ export interface operations {
     create_run: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description The machine (device id) the request comes from. A run started with it belongs to
+                 *     that machine: its folder question and its machine steps go there. Ignored unless it
+                 *     is an active machine of the caller in the caller's tenant.
+                 */
+                "X-Cowork-Device"?: components["parameters"]["CoworkDevice"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -21388,6 +23435,34 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    get_run_activity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The line. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        run_id: components["schemas"]["RunId"];
+                        status: string;
+                        text: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -21469,6 +23544,35 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    get_skill_catalog: {
+        parameters: {
+            query?: {
+                category?: components["schemas"]["SkillCategory"];
+                locale?: "vi" | "en";
+                q?: string;
+                source?: components["schemas"]["SkillCatalogSource"];
+                usable?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The catalog. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillCatalog"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     list_skill_types: {
@@ -22887,6 +24991,719 @@ export interface operations {
             422: components["responses"]["UnprocessableEntity"];
         };
     };
+    create_work_intake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkIntakeCreate"];
+            };
+        };
+        responses: {
+            /** @description The new draft. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntake"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            422: components["responses"]["KbUnprocessable"];
+            503: components["responses"]["WorkIntakeRedactionFailed"];
+        };
+    };
+    get_work_intake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ticket. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntakeDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+        };
+    };
+    update_work_intake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkIntakePatch"];
+            };
+        };
+        responses: {
+            /** @description The updated ticket. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntake"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+            503: components["responses"]["WorkIntakeRedactionFailed"];
+        };
+    };
+    put_work_intake_answers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkIntakeAnswersPut"];
+            };
+        };
+        responses: {
+            /** @description The ticket after the save. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntake"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+            503: components["responses"]["WorkIntakeRedactionFailed"];
+        };
+    };
+    ask_work_intake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkIntakeRevision"];
+            };
+        };
+        responses: {
+            /** @description The ticket, its questions and the duplicate check. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntakeAskResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    upload_work_intake_attachments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["WorkIntakeAttachmentForm"];
+            };
+        };
+        responses: {
+            /** @description The stored files and the ticket's new `revision`. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntakeAttachmentsResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            /** @description Over a file cap (`WORK_INTAKE_TOO_LARGE`; one file over the per-file cap while it is read is `FILE_TOO_LARGE`). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbErrorEnvelope"];
+                };
+            };
+            422: components["responses"]["KbUnprocessable"];
+            /** @description The object store did not keep a file (`OBJECT_STORE_UNAVAILABLE`); nothing was recorded. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    download_work_intake_attachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attachment_id: string;
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file (stream fallback). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description Redirect to the presigned object URL. */
+            307: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            /** @description The object store is not configured or could not be read. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    delete_work_intake_attachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attachment_id: string;
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed; the ticket's new `revision`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntakeRevisionResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+        };
+    };
+    ack_work_intake_duplicates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkIntakeDuplicateAckPost"];
+            };
+        };
+        responses: {
+            /** @description The ticket after the answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntake"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+            503: components["responses"]["WorkIntakeRedactionFailed"];
+        };
+    };
+    check_work_intake_duplicates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description The check. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateCheck"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            /** @description Too many on-demand checks (`WORK_INTAKE_RATE_LIMITED`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbErrorEnvelope"];
+                };
+            };
+        };
+    };
+    create_work_intake_reply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkIntakeReplyPost"];
+            };
+        };
+        responses: {
+            /** @description The reply event and the new `revision`. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntakeReplyResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+            503: components["responses"]["WorkIntakeRedactionFailed"];
+        };
+    };
+    put_work_intake_six_clear: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkIntakeSixClearPut"];
+            };
+        };
+        responses: {
+            /** @description The whole form (15 fields) and the new `revision`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntakeSixClearResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+            503: components["responses"]["WorkIntakeRedactionFailed"];
+        };
+    };
+    put_work_intake_story: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkIntakeStoryPut"];
+            };
+        };
+        responses: {
+            /** @description The ticket after the save (new `revision`). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntake"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+            503: components["responses"]["WorkIntakeRedactionFailed"];
+        };
+    };
+    submit_work_intake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkIntakeRevision"];
+            };
+        };
+        responses: {
+            /** @description The submitted ticket. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntake"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    get_work_intake_teach_brief: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The brief. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachBrief"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+        };
+    };
+    link_work_intake_teach_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkIntakeTeachLinkPost"];
+            };
+        };
+        responses: {
+            /** @description The ticket, `in_build`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntake"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    withdraw_work_intake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: components["parameters"]["WorkIntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WorkIntakeWithdrawPost"];
+            };
+        };
+        responses: {
+            /** @description The withdrawn ticket. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntake"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            409: components["responses"]["KbConflict"];
+            422: components["responses"]["KbUnprocessable"];
+            503: components["responses"]["WorkIntakeRedactionFailed"];
+        };
+    };
+    list_work_intake_examples: {
+        parameters: {
+            query: {
+                mode: components["schemas"]["WorkIntakeWorkplaceMode"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The examples of that mode. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntakeExamples"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    export_work_intakes: {
+        parameters: {
+            query?: {
+                assignee?: string;
+                dup?: "none" | "possible" | "strong" | "unavailable";
+                format?: "xlsx" | "csv" | "json";
+                lane?: components["schemas"]["WorkIntakeLane"];
+                q?: string;
+                status?: components["schemas"]["WorkIntakeStatus"];
+                tenant_id?: string;
+                /** @description Tenant slug of the chain the work is for (`workplace_chain`; NULL rows count as their own tenant). */
+                workplace_chain?: string;
+                workplace_mode?: components["schemas"]["WorkIntakeWorkplaceMode"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntakeDetail"][];
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    list_work_intakes_manage: {
+        parameters: {
+            query?: {
+                /** @description `assignee_sub` of the tickets. */
+                assignee?: string;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Level (or `unavailable`) of the latest duplicate check. */
+                dup?: "none" | "possible" | "strong" | "unavailable";
+                lane?: components["schemas"]["WorkIntakeLane"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Text search over code and title. */
+                q?: string;
+                status?: components["schemas"]["WorkIntakeStatus"];
+                tenant_id?: string;
+                /** @description Tenant slug of the chain the work is for (`workplace_chain`; NULL rows count as their own tenant). */
+                workplace_chain?: string;
+                workplace_mode?: components["schemas"]["WorkIntakeWorkplaceMode"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of tickets across tenants. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntakePage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    list_my_work_intakes: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+                status?: components["schemas"]["WorkIntakeStatus"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the caller's tickets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntakePage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    get_work_intake_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkIntakeSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+        };
+    };
     list_workers: {
         parameters: {
             query?: {
@@ -23477,12 +26294,18 @@ export interface operations {
     publish_workflow: {
         parameters: {
             query?: {
+                /** @description Publish the draft with no passing test run; needs `reason`. */
+                force?: boolean;
+                /** @description Why the draft is published with `force=true` (kept in the audit). */
+                reason?: string;
                 /**
                  * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
                  *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any
                  *     other caller gets 404. Absent ⇒ the caller's own tenant, exactly as before.
                  */
                 tenant?: components["parameters"]["HoSharedTenant"];
+                /** @description The draft version to publish (a snapshot version of this workflow with a source). */
+                version_id?: string;
             };
             header?: never;
             path: {
@@ -23510,6 +26333,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["ContractRouteValidation"];
         };
     };
     republish_latest_tables: {
@@ -23577,6 +26401,140 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    get_workflow_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The running version and its source. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowSource"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ContractRouteNotFound"];
+            409: components["responses"]["ContractRouteConflict"];
+        };
+    };
+    edit_workflow_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowSourceEdit"];
+            };
+        };
+        responses: {
+            /** @description The published version (or the dry-run preview) and the diff. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowSourceEdited"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ContractRouteNotFound"];
+            409: components["responses"]["ContractRouteConflict"];
+            422: components["responses"]["ContractRouteValidation"];
+        };
+    };
+    edit_workflow_texts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowTextEdits"];
+            };
+        };
+        responses: {
+            /** @description The newly published version and what changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowTextEdited"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ContractRouteNotFound"];
+            409: components["responses"]["ContractRouteConflict"];
+            422: components["responses"]["ContractRouteValidation"];
+        };
+    };
+    list_workflow_texts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The running version and its editable texts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowTexts"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ContractRouteNotFound"];
+            409: components["responses"]["ContractRouteConflict"];
         };
     };
     transfer_workflow: {
@@ -23792,6 +26750,34 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    create_workflow_from_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowSourceCreate"];
+            };
+        };
+        responses: {
+            /** @description The draft (or the published version, or the dry-run preview). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowSourceCreated"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["ContractRouteConflict"];
+            422: components["responses"]["ContractRouteValidation"];
         };
     };
     get_org_chart: {

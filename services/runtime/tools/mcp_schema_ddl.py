@@ -339,6 +339,15 @@ def statements() -> tuple[str, ...]:
                 CHECK (credential_system IS NULL
                        OR credential_system ~ '{CREDENTIAL_SYSTEM_PATTERN}')
         """,
+        # ── who may be offered / run this server's tools (kb-chat-intent-access R-11) ──
+        # NULL = open to everyone who may chat (the behaviour before the column). A list
+        # = only a holder of at least one of these roles (or an admin); the ONE rule is
+        # ``mcp_access.tool_allowed``. Values are validated against ``auth.VALID_ROLES``
+        # at the admin door, not here: the vocabulary lives in code, not in a CHECK.
+        f"""
+        ALTER TABLE {TABLE_SERVERS}
+            ADD COLUMN IF NOT EXISTS allowed_roles TEXT[]
+        """,
         # ── mcp-external-gateway T-13 B4: a transport override is internal-only ──
         # ``transport='aegis'`` dials ``base_url`` with the INTERNAL admin bearer; on an
         # external-zone row that would hand it to a vendor-zone URL. Added NOT VALID (new
@@ -368,6 +377,13 @@ def statements() -> tuple[str, ...]:
             END IF;
         END $$
         """,
+        # ── Guard Plane catalog pin (patch 0007) ──────────────────────────────
+        # Nullable, no backfill, read only in catalog enforce; schema_hash keeps
+        # its legacy meaning for capability cards.
+        f"ALTER TABLE {TABLE_SERVER_TOOLS} ADD COLUMN IF NOT EXISTS guard_plane_pin TEXT",
+        # Raw MCP _meta, the sixth hashed field; nullable, no backfill, read only
+        # in catalog enforce. Kept whole so a change in any _meta key needs approval.
+        f"ALTER TABLE {TABLE_SERVER_TOOLS} ADD COLUMN IF NOT EXISTS guard_plane_meta JSONB",
     )
 
 

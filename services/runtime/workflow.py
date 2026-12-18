@@ -56,7 +56,7 @@ with workflow.unsafe.imports_passed_through():
     from .specs.guard import eval_guard_tristate as _guard_tristate  # R-10 re-check
     from .approval_amendments import (  # R-10: approver amendments (pure, stdlib + guard)
         AMEND_PATCH, AMENDMENTS_KEY, EDITABLE_KEY, PROBLEM_KEY, RECHECK_KEY, RECHECK_PATCH,
-        dependent_steps, own_guard, recheck_problem)
+        dependent_steps, mark_amended, own_guard, recheck_problem)
     from .approval_repeat import fold_repeats  # #2610: pure (stdlib only), empty unless a card repeats
     # #2128: ``run_vars`` resolves a relative-date default in a zone (zoneinfo + dateutil, via
     # ``relative_date`` / ``run_param_check``): pure — no I/O, no clock, ``workflow.now()`` is
@@ -99,9 +99,11 @@ from .workflow_step_policy import (  # noqa: E402,F401
     _CQT_FETCH_ACTIVITIES,
     _FETCH_ACTIVITIES,
     _PRICE_CRAWLER_ACTIVITIES,
-    _describe_failure, is_cancellation, step_error_text,
+    FOLDER_TRANSFER_ACTIVITY,
+    MACHINE_STEP_ACTIVITY, _describe_failure, is_cancellation, step_error_text,
     _is_fetch_step,
     _retry_policy_for,
+    _whole_step_limit,
 )
 
 
@@ -1107,6 +1109,8 @@ def _activity_timeout(activity_name: str = "") -> timedelta:
         return timedelta(hours=1)
     if activity_name in _FETCH_ACTIVITIES:
         return timedelta(minutes=30)
+    if activity_name == FOLDER_TRANSFER_ACTIVITY:
+        return timedelta(hours=25)  # past the step's own deadline (folder_transfer_plan, 24 h)
     # Default covers data-processing activities (transform/detect/reconcile/report)
     # which are single-shot CPU work over REAL-volume frames (e.g. a 173k-row BI
     # export reconciled against ~10k CQT invoices takes minutes). 10min was too
@@ -1119,6 +1123,8 @@ def _heartbeat_timeout(activity_name: str = "") -> timedelta:
         return timedelta(minutes=90)
     if activity_name in _FETCH_ACTIVITIES:
         return timedelta(minutes=10)
+    if activity_name in (FOLDER_TRANSFER_ACTIVITY, MACHINE_STEP_ACTIVITY):
+        return timedelta(minutes=2)  # it beats every 20 s: a lost worker is noticed soon
     # The data-processing activities run a single _to_thread CPU op and do NOT
     # heartbeat, so a 30s heartbeat timeout KILLED a multi-minute real-volume
     # transform/reconcile (the activity was healthy, just busy). Use a generous
@@ -1226,6 +1232,7 @@ class RunWorkflow(FrontierSchedulerMixin):
             vars_.update(applied)
             kw["inputs"].update(applied)
             changed |= set(amended)
+            mark_amended(vars_, changed)
             for dep in dependent_steps(steps, step["id"], applied):
                 vars_.pop(dep["id"], None)
                 outputs.pop(dep["id"], None)
@@ -1886,6 +1893,7 @@ class RunWorkflow(FrontierSchedulerMixin):
                 task_queue=target_q,
                 start_to_close_timeout=_activity_timeout(activity_name),
                 heartbeat_timeout=_heartbeat_timeout(activity_name),
+                schedule_to_close_timeout=_whole_step_limit(activity_name, resolved),
                 retry_policy=_retry_policy_for(activity_name, worker_retry),
             )
             if isinstance(result, dict):

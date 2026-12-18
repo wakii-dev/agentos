@@ -85,12 +85,18 @@ function renderPage(url = "/approvals") {
   );
 }
 
-/** Mở hộp quyết định rồi điền lý do hợp lệ. */
-async function openAndFillReason() {
+/** Mở hộp quyết định của phiếu đầu danh sách. */
+async function openApproval() {
   fireEvent.click(await screen.findByRole("button", { name: /Mở phiếu duyệt/ }));
-  fireEvent.change(await screen.findByRole("textbox", { name: /^Ghi chú/ }), {
-    target: { value: "Khớp quy định nội bộ 2026, đã đối chiếu chứng từ." },
-  });
+  return screen.findByRole("dialog");
+}
+
+const REJECT_NOTE = "Khớp quy định nội bộ 2026, đã đối chiếu chứng từ.";
+
+/** Bấm Từ chối ⇒ hộp ghi chú; điền ghi chú hợp lệ (chưa xác nhận). */
+async function openRejectBoxWithNote(note = REJECT_NOTE) {
+  fireEvent.click(await screen.findByRole("button", { name: "Từ chối" }));
+  fireEvent.change(await screen.findByRole("textbox", { name: /^Ghi chú/ }), { target: { value: note } });
 }
 
 beforeEach(() => {
@@ -102,6 +108,23 @@ beforeEach(() => {
   vi.mocked(approvalsApi.decide).mockResolvedValue({ approval_id: "ap_1", status: "approved", terminal: true });
 });
 
+describe("ApprovalsPage — đầu trang cố định (spec approval-ux-wave-3 B-1/B-2)", () => {
+  it("tiêu đề, ⓘ, tab và bộ lọc ở vùng đầu cố định; danh sách ở vùng cuộn riêng; mô tả nằm trong ⓘ", async () => {
+    renderPage();
+    const item = await screen.findByText("Duyệt bảng đối soát tháng 9");
+    const head = screen.getByTestId("page-frame-head");
+    const body = screen.getByTestId("page-frame-body");
+    expect(head.contains(screen.getByRole("heading", { name: "Phiếu duyệt", level: 1 }))).toBe(true);
+    expect(head.contains(screen.getByRole("tablist"))).toBe(true);
+    const info = screen.getByRole("button", { name: "Giới thiệu trang: Phiếu duyệt" });
+    expect(head.contains(info)).toBe(true);
+    expect(body.contains(item)).toBe(true);
+    expect(head.contains(item)).toBe(false);
+    expect(screen.queryByText(/Những việc nhân viên số đã làm xong/)).toBeNull();
+    fireEvent.click(info);
+    expect(screen.getByText(/Những việc nhân viên số đã làm xong/)).toBeTruthy();
+  });
+});
 describe("ApprovalsPage — danh sách", () => {
   it("có khu 'Xác nhận gửi biểu mẫu trên máy' (R-13) và xin các lần đang chờ", async () => {
     renderPage();
@@ -173,50 +196,70 @@ describe("ApprovalsPage — danh sách", () => {
 });
 
 describe("ApprovalsPage — quyết định", () => {
-  it("Từ chối thiếu ghi chú / ghi chú toàn khoảng trắng ⇒ chặn, KHÔNG gọi API (ADR-0104)", async () => {
+  it("hộp quyết định không có ô ghi chú; Từ chối mở hộp ghi chú, thiếu / toàn khoảng trắng ⇒ chặn, KHÔNG gọi API (ADR-0104)", async () => {
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: /Mở phiếu duyệt/ }));
+    await openApproval();
+    expect(screen.queryByRole("textbox", { name: /^Ghi chú/ })).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "Từ chối" }));
+    expect(await screen.findByRole("dialog", { name: "Từ chối phiếu" })).toBeTruthy();
+    expect(approvalsApi.decide).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Xác nhận từ chối" }));
     expect(await screen.findByText(/Từ chối cần ghi chú ít nhất 10 ký tự/)).toBeTruthy();
     expect(screen.queryByText("Nhóm lý do")).toBeNull();
     expect(approvalsApi.decide).not.toHaveBeenCalled();
 
     // Ghi chú chỉ toàn khoảng trắng cũng không tính là đủ.
     fireEvent.change(screen.getByRole("textbox", { name: /^Ghi chú/ }), { target: { value: "          " } });
-    fireEvent.click(screen.getByRole("button", { name: "Từ chối" }));
+    fireEvent.click(screen.getByRole("button", { name: "Xác nhận từ chối" }));
+    expect(approvalsApi.decide).not.toHaveBeenCalled();
+  });
+
+  it("Huỷ hộp ghi chú ⇒ phiếu vẫn mở, chưa gọi API", async () => {
+    renderPage();
+    await openApproval();
+    fireEvent.click(await screen.findByRole("button", { name: "Từ chối" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Huỷ" }));
+    expect(screen.queryByRole("dialog", { name: "Từ chối phiếu" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Duyệt bảng đối soát tháng 9" })).toBeTruthy();
     expect(approvalsApi.decide).not.toHaveBeenCalled();
   });
 
   it("Đồng ý không ghi chú ⇒ POST decide chỉ có status (không reason_category, không reason_note)", async () => {
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: /Mở phiếu duyệt/ }));
+    await openApproval();
     fireEvent.click(await screen.findByRole("button", { name: "Đồng ý duyệt" }));
     await waitFor(() => expect(approvalsApi.decide).toHaveBeenCalledWith("ap_1", { status: "approved" }));
     expect(await screen.findByText("Đã duyệt phiếu.")).toBeTruthy();
   });
 
-  it("có ghi chú ⇒ POST decide gửi reason_note (không reason_category) rồi báo đã duyệt", async () => {
-    renderPage();
-    await openAndFillReason();
-    fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
-
-    await waitFor(() => expect(approvalsApi.decide).toHaveBeenCalled());
-    expect(approvalsApi.decide).toHaveBeenCalledWith("ap_1", {
-      status: "approved",
-      reason_note: "Khớp quy định nội bộ 2026, đã đối chiếu chứng từ.",
-    });
-    expect(await screen.findByText("Đã duyệt phiếu.")).toBeTruthy();
-  });
-
-  it("từ chối gửi status=rejected", async () => {
+  it("từ chối kèm ghi chú ⇒ POST decide gửi status=rejected + reason_note, đóng cả hai hộp, báo đã từ chối", async () => {
     vi.mocked(approvalsApi.decide).mockResolvedValue({ approval_id: "ap_1", status: "rejected", terminal: true });
     renderPage();
-    await openAndFillReason();
-    fireEvent.click(screen.getByRole("button", { name: "Từ chối" }));
+    await openApproval();
+    await openRejectBoxWithNote();
+    fireEvent.click(screen.getByRole("button", { name: "Xác nhận từ chối" }));
     await waitFor(() =>
-      expect(approvalsApi.decide).toHaveBeenCalledWith("ap_1", expect.objectContaining({ status: "rejected" })),
+      expect(approvalsApi.decide).toHaveBeenCalledWith("ap_1", { status: "rejected", reason_note: REJECT_NOTE }),
     );
     expect(await screen.findByText("Đã từ chối phiếu.")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("server lỗi khi từ chối ⇒ hộp ghi chú còn mở, lời lỗi hiện trong hộp đó, chữ đã gõ còn nguyên", async () => {
+    const { ApiError } = await import("@/lib/http");
+    vi.mocked(approvalsApi.decide).mockRejectedValue(new ApiError(409, "Conflict", JSON.stringify({
+      code: "APPROVAL_CONFLICT", detail: "Phiếu này đã được người khác quyết định.",
+    })));
+    renderPage();
+    await openApproval();
+    await openRejectBoxWithNote();
+    fireEvent.click(screen.getByRole("button", { name: "Xác nhận từ chối" }));
+    const box = await screen.findByRole("dialog", { name: "Từ chối phiếu" });
+    expect(await within(box).findByText("Phiếu này đã được người khác quyết định.")).toBeTruthy();
+    expect(screen.getAllByText("Phiếu này đã được người khác quyết định.")).toHaveLength(1);
+    expect((within(box).getByRole("textbox", { name: /^Ghi chú/ }) as HTMLTextAreaElement).value).toBe(REJECT_NOTE);
+    // Gửi lại được: nút không còn khoá sau khi lỗi.
+    expect((within(box).getByRole("button", { name: "Xác nhận từ chối" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("CHƯA đủ quorum ⇒ nói còn thiếu bao nhiêu người, KHÔNG báo 'đã duyệt'", async () => {
@@ -228,7 +271,7 @@ describe("ApprovalsPage — quyết định", () => {
       escalated: false,
     });
     renderPage();
-    await openAndFillReason();
+    await openApproval();
     fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
 
     expect(await screen.findByText(/cần thêm 2 người duyệt nữa/)).toBeTruthy();
@@ -251,7 +294,7 @@ describe("ApprovalsPage — quyết định", () => {
       ),
     );
     renderPage();
-    await openAndFillReason();
+    await openApproval();
     fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
 
     const alert = await screen.findByRole("alert");
@@ -396,12 +439,11 @@ describe("Phiếu duyệt — sửa trước khi duyệt (access-request-chat-se
     vi.mocked(approvalsApi.decide).mockRejectedValueOnce(new ApiError(422, "Unprocessable",
       JSON.stringify({ detail: { error: "VALIDATION_ERROR", fields: { jira_project: "Không có project «NOPE» trên Jira." } } })));
     renderPage();
-    await openAndFillReason();
-    fireEvent.change(screen.getByLabelText("Project Jira"), { target: { value: "NOPE" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Mở phiếu duyệt/ }));
+    fireEvent.change(await screen.findByLabelText("Project Jira"), { target: { value: "NOPE" } });
     fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
     await waitFor(() => expect(approvalsApi.decide).toHaveBeenCalledWith("ap_1", {
-      status: "approved",
-      reason_note: "Khớp quy định nội bộ 2026, đã đối chiếu chứng từ.", amendments: { jira_project: "NOPE" },
+      status: "approved", amendments: { jira_project: "NOPE" },
     }));
     expect(await screen.findByText("Không có project «NOPE» trên Jira.")).toBeTruthy();
   });

@@ -56,7 +56,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     frag = _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.2.0" and shipped["status"] == "published"
+    assert shipped["version"] == frag["version"] == "2.2.2" and shipped["status"] == "published"
     assert [s["id"] for s in shipped["definition"]["steps"]
             if not s["id"].endswith("_notice_approval")] == [s["id"] for s in frag["definition"]["steps"]]
 
@@ -67,7 +67,7 @@ def test_the_pack_declares_what_the_fragment_calls():
     assert "list_messages" in servers["ptt-notify"]["allow_tools"]
     assert "list_calls" in servers["rsa-vaccine"]["allow_tools"]  # only this workflow calls it
     # #2724 SR-01.1 ships its own table beside the shared one (a fragment table, test_ams_2724_sr011_pack.py)
-    assert {t["name"] for t in pack["tables"]} == {"ams_w5_conclusions", "ams_w5_tcqg_conclusions"}
+    assert "ams_w5_conclusions" in {t["name"] for t in pack["tables"]}  # other W5 UCs own their own tables
     assert "ams_required_fields" in _fragment()["external_tables"]  # owned by W1, one table one pack
 
 
@@ -131,6 +131,9 @@ def test_the_conclusion_rows_follow_the_ams_assignee_table():
           if r["project"] == "VADS" and r["pl"] == rows["not_sent"]["pl"] and r["assignee"] == rows["not_sent"]["assignee"]]
     assert [r["assignee_role"] for r in w1] == ["Dev phụ trách PTT/BApp – VADS"]
     assert rows["system_sent"]["pl"] == "" and rows["need_info"]["pl"] == ""  # W1-02 keeps the status
+    # #3212: the Epic Link of «2.3.1.VR. Hỗ trợ kiểm tra thông tin ZNS/SMS» rides with the PL only
+    assert rows["not_sent"]["epic"] == "VADS-2192"
+    assert rows["system_sent"]["epic"] == "" and rows["need_info"]["epic"] == ""
     assert rows["need_info"]["requester_reply_result"] and rows["need_info"]["requester_reply_cause"]
 
 

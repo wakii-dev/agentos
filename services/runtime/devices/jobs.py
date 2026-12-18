@@ -27,7 +27,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from .capabilities import DeviceCapabilityError, permits, required_capability
+from .capabilities import required_capability
+from .features import may_run
 from .ids import is_device_id, is_job_id, mint_job_id
 from .job_reasons import PARKED_REASONS
 
@@ -37,7 +38,7 @@ logger = logging.getLogger("agentos.runtime.devices.jobs")
 #: deliberately no `op`: no interpreter runs on a user's machine.
 JOB_KIND_VALUES: tuple[str, ...] = (
     "replay_web", "record_web", "file_read", "file_write", "desktop_action",
-    "replay_test", "session_probe", "open_login",
+    "replay_test", "session_probe", "open_login", "file_list", "file_upload", "file_move",
 )
 
 #: Kinds that belong to no shift (spec teach-recorded-workflow-e2e D-6 / D-11): the DB
@@ -304,7 +305,7 @@ def lease_next(
         raise DeviceJobError("Mã máy không hợp lệ.", reason="not_found")
     device = _row(store._fetchone(
         connection,
-        "SELECT device_id, tenant_id, user_sub, status, capabilities "
+        "SELECT device_id, tenant_id, user_sub, status, capabilities, features "
         "FROM edge_devices WHERE device_id = ?",
         (device_id,),
     ))
@@ -330,11 +331,7 @@ def lease_next(
     )
     for record in candidates:
         job = dict(record)
-        try:
-            allowed = permits(device["capabilities"], job["kind"])
-        except DeviceCapabilityError:  # a kind this build does not know
-            allowed = False
-        if not allowed:
+        if not may_run(device, job["kind"]):
             continue
         store._exec(
             connection,

@@ -8,6 +8,7 @@
  * Phân trang bằng `limit/offset` vì `count` của backend là số phần tử của TRANG
  * (`len(results)`), không phải tổng số mẫu — không hiện "x/y" để không nói sai số.
  */
+import { PageFrame } from "@/components/PageFrame";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Sparkles } from "lucide-react";
@@ -90,7 +91,8 @@ export function TemplatesPage() {
   const hasNext = items.length === PAGE_SIZE;
 
   return (
-    <div className="ao-rise">
+    <PageFrame className="ao-rise" head={(
+      <>
       <PageHeader
         title={t(MSG.title)}
         desc={t(MSG.desc)}
@@ -103,7 +105,8 @@ export function TemplatesPage() {
           setOffset(0);
         }}
       />
-
+      </>
+    )}>
       {!filtered && offset === 0 && discovery.data && (
         <>
           <DiscoveryRow
@@ -162,6 +165,6 @@ export function TemplatesPage() {
           </div>
         )}
       </section>
-    </div>
+    </PageFrame>
   );
 }

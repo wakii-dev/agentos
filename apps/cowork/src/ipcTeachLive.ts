@@ -98,6 +98,11 @@ export async function testReplayGet(testReplayId: string): Promise<unknown> {
   return await invoke<unknown>("test_replay_get", { testReplayId });
 }
 
+/** `GET /runs/{id}/activity` — what a live run is doing now: step, machine, what it waits for. */
+export async function runActivityGet(runId: string): Promise<unknown> {
+  return await invoke<unknown>("run_activity_get", { runId });
+}
+
 /** `GET /runs/{id}/summary` — the end-of-shift numbers behind a `run_result` event. */
 export async function runSummaryGet(runId: string): Promise<unknown> {
   return await invoke<unknown>("run_summary_get", { runId });

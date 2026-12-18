@@ -144,3 +144,111 @@ def test_route_passes_no_context_without_a_ticket(routed, monkeypatch):
     monkeypatch.setattr(ticket_ref, "propose", lambda conn, tenant_id, text: None)
     _route("tra giúp em đơn hàng")
     assert routed[0]["context"] is None
+
+
+# ── #3077: a ticket of ANOTHER chain is refused, from ONE source (ams_pl_tenant) ─────────────
+#
+# Red when reverted: ``match`` link branch without the ``derive.projects`` check (the real
+# fptshop declaration read the VADS link, VADS-35416 on CI); ``other_chain`` / ``project_tenant``
+# (no refusal; a project with 0 or 2 tenants must choose none); the pack's hand-written
+# ``ams_projects`` lists drifting from ``ams_pl_tenant``.
+import json as _json
+from pathlib import Path as _Path
+
+_PACK = _Path(__file__).resolve().parents[2] / (
+    "services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json")
+REQS = frozenset({"reqs.frt.vn"})
+
+def _w1() -> dict:
+    return _json.loads(_PACK.read_text("utf-8"))
+
+def _w1_derive(tenant: str):
+    """The W1-01 ``ticket`` declaration with the tenant's ``ams_projects`` bound, as installed."""
+    pack = _w1()
+    wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")
+    raw = next(i for i in wf["definition"]["inputs"] if i["name"] == "ticket")["x-agentos-derive"]
+    projects = pack["deployment"]["tenant_params"][tenant]["ams_projects"]
+    return {**raw, "projects": projects}
+
+def _real_table() -> list[dict]:
+    return next(t for t in _w1()["tables"] if t["name"] == "ams_pl_tenant")["rows"]
+
+def test_3077_reproduction_the_real_fptshop_intake_does_not_read_a_vads_link_or_key():
+    derive = parse(_w1_derive("fptshop"))
+    assert derive.projects == ("FADS",)
+    assert ticket_ref.match("https://reqs.frt.vn/browse/VADS-35416", derive, REQS) is None
+    assert ticket_ref.match("VADS-35416", derive, REQS) is None
+    assert ticket_ref.match("https://reqs.frt.vn/browse/FADS-1", derive, REQS) == "FADS-1"
+    lc = parse(_w1_derive("long_chau"))
+    assert ticket_ref.match("https://reqs.frt.vn/browse/VADS-35416", lc, REQS) == "VADS-35416"
+
+def test_3077_project_tenant_gives_one_tenant_or_none():
+    rows = [{"project": "A", "pl": "1", "tenant": "t1"}, {"project": "A", "pl": "2", "tenant": "t1"},
+            {"project": "B", "pl": "1", "tenant": "t1"}, {"project": "B", "pl": "2", "tenant": "t2"},
+            {"project": "C", "pl": "1", "tenant": ""}]
+    assert ticket_ref.project_tenant(rows, "A") == "t1"
+    assert ticket_ref.project_tenant(rows, "B") is None      # two tenants ⇒ none chosen
+    assert ticket_ref.project_tenant(rows, "C") is None      # empty tenant
+    assert ticket_ref.project_tenant(rows, "Z") is None      # not in the table
+    assert ticket_ref.project_tenant(None, "A") is None
+
+@pytest.fixture
+def chain(monkeypatch):
+    """A conn-less wiring of ``other_chain`` for the session tenant ``fptshop``."""
+    from services.runtime.workforce_seed import pack_tables
+
+    state = {"derive": _w1_derive("fptshop"), "rows": _real_table()}
+    monkeypatch.setattr(intent_config, "ticket_intake_workflow", lambda tenant: "wf_ams_w1_01.x")
+    monkeypatch.setattr(intent_config, "derive_hosts", lambda tenant, name: REQS)
+    monkeypatch.setattr("services.runtime.intent.slot_derive.declared",
+                        lambda conn, label, tenant_id: {"ticket": state["derive"]})
+    monkeypatch.setattr(pack_tables, "read_table",
+                        lambda store, conn, tenant, name, version=None: {"rows": state["rows"]})
+    monkeypatch.setattr("services.runtime.tenant_registry.get_tenant",
+                        lambda slug: {"sub_label": "FRT · Long Châu"} if slug == "long_chau" else None)
+    return state
+
+def _other(text, tenant="fptshop"):
+    return ticket_ref.other_chain(object(), tenant_id=tenant, text=text)
+
+@pytest.mark.parametrize("text", ["https://reqs.frt.vn/browse/VADS-35416", "VADS-35416",
+                                  "xem giúp VADS-35416 với"])
+def test_3077_a_vads_ticket_on_fptshop_is_another_chain(chain, text):
+    assert _other(text) == ticket_ref.OtherChain("VADS-35416", "long_chau")
+
+def test_3077_the_refusal_names_the_right_chain(chain):
+    copy = ticket_ref.other_chain_refusal(ticket_ref.OtherChain("VADS-35416", "long_chau"))
+    assert copy == ("Ticket VADS-35416 thuộc chuỗi Long Châu. Anh/chị đăng nhập bằng tài khoản "
+                    "Long Châu rồi dán lại ticket.")
+
+def test_3077_own_chain_and_no_ticket_are_unchanged(chain):
+    assert _other("FADS-1") is None and _other("https://reqs.frt.vn/browse/FADS-1") is None
+    assert _other("tra giúp em đơn hàng") is None
+    assert _other("VADS-1 và VADS-2") is None            # two tickets: no single chain to name
+    chain["derive"] = _w1_derive("long_chau")
+    assert _other("VADS-35416", tenant="long_chau") is None
+
+def test_3077_a_project_with_no_or_two_tenants_chooses_no_chain(chain):
+    chain["rows"] = [r for r in _real_table() if r["project"] != "VADS"]
+    assert _other("VADS-35416") is None                  # not in the table
+    chain["rows"] = _real_table() + [{"project": "VADS", "pl": "X", "tenant": "fptshop"}]
+    assert _other("VADS-35416") is None                  # two tenants
+
+def test_3077_an_unreadable_table_chooses_no_chain(chain, monkeypatch):
+    from services.runtime.workforce_seed import pack_tables
+
+    def boom(*a, **k):
+        raise pack_tables.PackTableError("not installed")
+
+    monkeypatch.setattr(pack_tables, "read_table", boom)
+    assert _other("VADS-35416") is None
+
+def test_3077_the_packs_ams_projects_lists_agree_with_ams_pl_tenant():
+    by_tenant: dict[str, set[str]] = {}
+    for row in _real_table():
+        by_tenant.setdefault(row["tenant"], set()).add(row["project"])
+    params = _w1()["deployment"]["tenant_params"]
+    assert set(params) == set(by_tenant)
+    for tenant, values in params.items():
+        listed = {p for p in values["ams_projects"].replace(",", " ").split()}
+        assert listed == by_tenant[tenant], (tenant, listed, by_tenant[tenant])

@@ -25,9 +25,10 @@ W2 = PACKS / "ams-w2-order-payment-investigation.json"
 FRAGMENT = PACKS / "authoring/fragments/wf_ams_sr_23_2.json"
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden" / "wf_ams_sr_23_2.jsonl"
 WF = "wf_ams_sr_23_2"
-CONCLUSIONS = {"missing_info", "order_not_found", "info_incomplete", "mismatch_found",
+CONCLUSIONS = {"missing_info", "order_not_found", "info_incomplete", "promotion_not_found", "mismatch_found",
                "not_compared", "conditions_not_met", "promotion_not_read", "conditions_met"}
-BUOC_8 = {"missing_info", "order_not_found", "info_incomplete"}  # no PL, ask the requester
+# no PL, ask the requester; promotion_not_found = #3255 (AMS FADS-53943): the CTKM the requester named does not exist
+BUOC_8 = {"missing_info", "order_not_found", "info_incomplete", "promotion_not_found"}
 KEY, NOTE = "outputs.s03a_detect.decisions.0.check_id", "outputs.s03d_ticket_text.rows_derived.0.ticket_note"
 #: derivations that ARE the CTKM condition rules (one source: SR-23.2 only)
 RULE_NAMES = {"rows_date", "rows_hour", "rows_shop", "rows_sku", "rows_qty", "rows_amount",
@@ -95,13 +96,17 @@ def test_reads_are_the_aegis_tools_and_nothing_is_written():
              if s["skill_ref"]["skill_id"].startswith("mcp_")}
     assert tools == {"mcp_jira_jira_get_issue", "mcp_ict_order_read_get_order_check_snapshot",
                      "mcp_ict_promotion_read_get_promotion_by_code",
-                     "mcp_ict_promotion_read_get_promotion_rules_by_code"}
+                     "mcp_ict_promotion_read_get_promotion_rules_by_code",
+                     "mcp_ict_log_read_search_rsa_order_logs_scoped",  # #2912 R-11: NV chọn / đổi KM
+                     "mcp_ict_promotion_read_get_promotion_targets_by_code",  # R-13 (#3171): tên thay mã
+                     "mcp_ict_promotion_read_get_promotion_field_configures"}
     for sid in ("s01a_get_order_check_snapshot", "s02a_get_promotion_by_code",
-                "s02b_get_promotion_rules_by_code"):
+                "s02b_get_promotion_rules_by_code", "s01e_search_promotion_log"):
         assert steps[sid]["for_each"]["on_item_error"] == "continue"  # degrade-to-resolvable
     assert steps["s02a_get_promotion_by_code"]["for_each"]["max_items"] == 5
     server = next(s for s in _load(W2)["mcp_servers"] if s["server_key"] == "ict-promotion-read")
-    assert server["allow_tools"] == ["getPromotionByCode", "getPromotionRulesByCode"]
+    assert server["allow_tools"] == ["getPromotionByCode", "getPromotionRulesByCode",
+                                     "getPromotionTargetsByCode", "getPromotionFieldConfigures"]  # R-13
     assert server["token_strategy"] == "user"
     assert steps["s03e_handoff"]["params"]["target_workflow"] == "wf_ams_w1_02"
 
@@ -110,7 +115,7 @@ def test_conclusions_are_exclusive_and_cover_every_reachable_fact_row():
     rules = _steps()["s03a_detect"]["params"]["rules"]
     assert {r["id"] for r in rules} == CONCLUSIONS
     cols = ["code_valid", "order_found", "complete", "asked_missing", "asked_open", "any_not_met",
-            "any_unread"]
+            "any_unread", "promo_absent"]
     for combo in itertools.product((0, 1), repeat=len(cols)):
         row = dict(zip(cols, combo))
         if row["code_valid"] == 0 and row["order_found"] == 1:
@@ -145,11 +150,11 @@ def test_owner_oq3_missing_fields_read_the_data_and_ask_back_without_a_verdict()
     assert d["calls.ict-order-read.getOrderCheckSnapshot"] == 1  # read anyway (AMS has the data)
     assert d["calls.ict-promotion-read.getPromotionByCode"] == 1
     assert d["outputs.s03d_ticket_text.rows_derived.0.evidence_files.0.ref"] == {"$present": True}
-    assert "Đề nghị requester bổ sung: mã / tên cơ cấu khuyến mãi" in d[NOTE]  # #2646 FB-0022: no «mã user»
+    assert "Nhờ requester bổ sung: mã / tên cơ cấu khuyến mãi" in d[NOTE]  # #2812 wording; #2646 FB-0022: no «mã user»
     assert "mã user thao tác" not in d[NOTE]
-    assert "chưa kết luận đạt / không đạt" in d[NOTE]
+    assert "chưa kết luận khuyến mãi đạt hay không đạt" in d[NOTE]  # #2812 wording
     assert _d("i2_code_label_without_a_code")["outputs.s00b_ticket_facts.rows_derived.0.missing"] == [
-        "mã / tên cơ cấu khuyến mãi (ticket có nhắc nhưng chưa đọc được mã)"]
+        "mã / tên cơ cấu khuyến mãi"]  # #3184: AMS template FADS-53875, no hint suffix
     miss = _d("a_missing_info")
     assert miss[KEY] == "missing_info" and miss["calls.ict-order-read.getOrderCheckSnapshot"] == 0
 
@@ -168,11 +173,13 @@ def test_owner_oq4_a_code_not_on_the_order_follows_the_order_status():
 
 def test_a_code_on_the_order_failing_a_condition_concludes_not_met():
     """Kiro P2-8: the not-met verdict for codes that ARE on the order (date, SKU, minimum bill)."""
-    for case, condition in (("m_code_on_order_ended", "Ngày giờ hiệu lực"),
-                            ("m2_code_on_order_other_sku", "Sản phẩm áp dụng / loại trừ"),
-                            ("m3_code_on_order_below_minimum_bill", "Giá trị hoá đơn")):
+    # R-13 (#3171): the image groups the checks into 7 rows per code (time, input…)
+    # m2: KM-MOCK-04 both misses the SKU and excludes MOCK-SKU-001 — two rows since R-13 split them
+    for case, condition in (("m_code_on_order_ended", ["Thời gian hiệu lực"]),
+                            ("m2_code_on_order_other_sku", ["Điều kiện đầu vào"]),  # R-18: the excluded SKU folds into the input row
+                            ("m3_code_on_order_below_minimum_bill", ["Điều kiện đầu vào"])):
         assert _d(case)[KEY] == "conditions_not_met", case
-        assert [r["condition"] for r in _rows(case) if r["status"] == "không đạt"] == [condition]
+        assert [r["condition"] for r in _rows(case) if r["status"] == "không đạt"] == condition
 
 
 def test_the_requesters_code_comes_from_the_ticket_text_on_the_w1_path():
@@ -184,8 +191,11 @@ def test_the_requesters_code_comes_from_the_ticket_text_on_the_w1_path():
                 for s in w["definition"]["steps"] if s["id"] == "s07c_action")
     handed = set(s07c["params"]["handoff_inputs"])
     own = {i["name"]: i for i in _wf(_load(W2))["definition"]["inputs"] if not i.get("handoff_only")}
-    assert set(own) - handed == {"expected_promotion_code", "requester_goal"}
-    assert all("chat" in own[n]["label"] for n in set(own) - handed)
+    # #2912: as_of (the log-retention anchor, like SR-23.1) is not a ticket fact — on the W1
+    # path it takes its own default «today» (seed_declared_inputs, #2128), never the chat
+    assert own["as_of"]["default"] == {"relative": "D"} and own["as_of"]["advanced"] is True
+    assert set(own) - handed - {"as_of"} == {"expected_promotion_code", "requester_goal"}
+    assert all("chat" in own[n]["label"] for n in set(own) - handed - {"as_of"})
     case = _cases()["c_conditions_met_code_from_ticket_text"]
     assert "expected_promotion_code" not in case["trigger"]["inputs"]  # exactly W1-01's inputs
     assert case["trigger"]["inputs"]["promotion_code"] == ""
@@ -212,12 +222,11 @@ def test_an_overlapping_exclusion_is_shown_not_concluded_and_unread_rules_show_t
     on the order is 'không đối chiếu' (both directions on ICT-MOCK-2302); P2-2: the output row is
     there even when the rules tool is not routed."""
     excl = {r["code"]: r["status"] for r in _rows("d_exclusion_on_order_not_concluded_and_step8")
-            if r["condition"] == "Chương trình KM loại trừ"}
+            if r["condition"] == "Cơ cấu loại trừ"}  # R-13 (#3171): the compact image's row
     assert excl == {"KM-MOCK-01": "không đối chiếu", "KM-MOCK-23": "không đối chiếu"}
     unread = {r["condition"]: r["status"] for r in _rows("h_rules_tool_not_routed")
               if r["required"] == "chưa đọc được"}
-    assert unread == dict.fromkeys(("Chương trình KM loại trừ", "Điều kiện đầu ra",
-                                    "Người cập nhật CTKM"), "không đối chiếu")
+    assert unread == {"Điều kiện đầu ra": "không đối chiếu"}  # R-13: 7 rows per code, no updater row
     assert _d("h_rules_tool_not_routed")[KEY] == "conditions_met"
 
 
@@ -262,7 +271,7 @@ def test_the_rules_read_is_one_aegis_tool_with_the_fixture_allowlist():
     import tools.mcp_mock as mock
 
     lib = load_pack("library-ict-sales")
-    assert lib["pack_version"] == "1.11.0"  # 1.5.0 SR-23.2 … 1.10.0 (#2307) getPosOrderStatus; 1.11.0 INC-09.1 (#2176)
+    assert lib["pack_version"] == "1.16.0"  # 1.15.0 SR-12.1 po-status (#2459); 1.14.0 R-13 (#3171); 1.5.0 SR-23.2 … 1.10.0 (#2307) getPosOrderStatus; 1.11.0 INC-09.1 (#2176); 1.12.0 #3064; 1.13.0 #3151 warranty orderCode
     (entry,) = [e for e in lib["skills"]
                 if e["skill_id"] == "mcp_ict_promotion_read_get_promotion_rules_by_code"]
     assert lib["skills"][11] is entry  # appended in 1.5.0, published entries untouched
@@ -374,3 +383,149 @@ def test_owner_oq4_a_returned_order_is_final_a_deposit_order_is_not():
     assert {s: state(s) for s in (1, 2, 3, 4, 5, 6)} == {
         1: "missing_open", 2: "missing_final", 3: "missing_final", 4: "missing_final",
         5: "missing_final", 6: "missing_open"}
+
+
+def test_3255_a_code_that_does_not_exist_is_answered_to_the_requester_not_sent_to_step_5():
+    """AMS FADS-53943 (16/12): a CTKM the requester named that Promotion does not have ⇒ Bước 8 reply, no PL, no Bước 5
+    comment; the reply names only the missing codes; a read error (403) is NOT «does not exist»."""
+    d = _d("y_code_does_not_exist_replies_to_requester")
+    p = "outputs.s03d_ticket_text.rows_derived.0."
+    assert d[KEY] == "promotion_not_found" and d["outputs.s03b_conclusion.rows_mapped.0.pl"] is None
+    assert d[p + "handoff_reply_text"] == ("Dear anh/chị check thấy CTKM KM-MOCK-99 không tồn tại, nhờ anh/ chị check lại "
+                                           "và chỉnh sửa lên Description giúp em")
+    assert d[p + "handoff_reply_only"] is True and d[p + "handoff_pl"] is None and d[p + "handoff_epic"] is None
+    assert d[p + "handoff_team_comment"] in ("", None) and d[p + "issue_type_to"] == "Support Request"
+    two = _d("y2_one_code_missing_one_not_on_order")  # KM-MOCK-99 (absent) + KM-MOCK-16 (exists, not on the order)
+    assert two[KEY] == "promotion_not_found" and "KM-MOCK-16" not in two[p + "handoff_reply_text"]
+    assert _d("p_promotion_read_error")[KEY] == "mismatch_found"  # 403 on KM-MOCK-98: read error, not «absent»
+    for cid in ("e_code_not_on_completed_order", "p_mismatch_promotion_not_on_order"):  # an EXISTING code not on the order
+        assert _d(cid)[KEY] == "mismatch_found" and _d(cid)["outputs.s03b_conclusion.rows_mapped.0.pl"] == "ICT1", cid
+
+
+def test_r18_the_image_rows_ams_asked_for():
+    """#3321 R-18 (AMS 17/12, FADS-54120): five rows per code, no «Đối tượng áp dụng» / «Loại trừ thuộc tính»; an excluded SKU on
+    the order still reads «không đạt» on «Điều kiện đầu vào» (the image never contradicts the conclusion); «Cơ cấu loại trừ»
+    compares a code on the order with the code the requester asked for too."""
+    rows = _rows("e_code_not_on_completed_order")  # asked KM-MOCK-16 (not on the order) + KM-MOCK-01 (on the order)
+    assert [r["condition"] for r in rows if r["code"] == "KM-MOCK-01"] == [
+        "Thời gian hiệu lực", "Kênh áp dụng", "Điều kiện đầu vào", "Điều kiện đầu ra", "Cơ cấu loại trừ"]
+    excl = {r["code"]: r["required"] for r in rows if r["condition"] == "Cơ cấu loại trừ"}
+    assert excl == {"KM-MOCK-16": "so với KM-MOCK-01", "KM-MOCK-01": "so với KM-MOCK-16"}
+    m2 = [r for r in _rows("m2_code_on_order_other_sku") if r["condition"] == "Điều kiện đầu vào"]
+    assert m2[0]["status"] == "không đạt" and "thuộc danh sách loại trừ: MOCK-SKU-001" in m2[0]["actual"]
+
+
+def test_r18_the_discount_on_the_order_is_rounded():
+    """999.999,9973 đ of two discount lines reads 1000000 đ, not 999999 đ (AMS FADS-54120)."""
+    from services.runtime.specs.expr_engine import evaluate
+
+    lines = [{"promotionCode": "KM-1026-0151", "discount": 89433.5873}, {"promotionCode": "KM-1026-0151", "discount": 910566.41}]
+    expr = ("cell_text(int(round(sum([num(map_value('discount', r)) or 0 for r in rows "
+            "if upper_text(cell_text(map_value('promotionCode', r))) == 'KM-1026-0151']))))")
+    d_output = next(x["expr"] for x in _steps()["s02e_promo_conditions"]["params"]["derivations"] if x["as"] == "d_output")
+    assert "cell_text(int(round(sum([num(map_value('discount', r)) or 0" in d_output
+    assert evaluate(expr, {"rows": lines}) == "1000000"
+
+
+def test_r18_channel_the_order_channel_against_the_listed_channels():
+    """#3321 R-18 (f): «Kênh áp dụng = Tất cả» (channels []) = every channel ⇒ «đạt» (chị QuyenLT26 17/12); a CTKM that lists
+    channels is compared with the order's channel (orderChanel, aegis !555) through ams_order_channel_map — listed ⇒
+    «đạt», not listed ⇒ «không đạt»; no order channel, or a channel the table does not map ⇒ «không đối chiếu» (no guess)."""
+    from services.runtime.specs.expr_engine import evaluate
+
+    expr = next(x["expr"] for x in _steps()["s02e_promo_conditions"]["params"]["derivations"] if x["as"] == "d_channel")
+    cmap = next(t for t in _load(W2)["tables"] if t["name"] == "ams_order_channel_map")["rows"]
+    promos = [{"i": 0, "code": "KM-A", "found": 1, "p": {"channels": []}},
+              {"i": 1, "code": "KM-B", "found": 1, "p": {"channels": ["mRSA", "WebRSA"]}},
+              {"i": 2, "code": "KM-C", "found": 1, "p": {"channels": ["WebRSA"]}},
+              {"i": 3, "code": "KM-D", "found": 0, "p": None}]
+
+    def run(order_channel):
+        col = {"fc_name": {"Channel|mRSA": "mRSA", "Channel|WebRSA": "WebRSA"}, "promos": promos,
+               "order_channel": order_channel, "channel_map": cmap}
+        return [(r["code"], r["required"], r["actual"], r["status"]) for r in evaluate(expr, {"col": col, **col})]
+
+    all_met = ("KM-A", "Tất cả", "mọi kênh đều thoả", "đạt")
+    # R-18 (h): the order channel reads as the RSA order screen writes it («Kênh bán hàng: Mobile app RSA»)
+    assert run("2") == run(2) == [all_met, ("KM-B", "mRSA, WebRSA", "Mobile app RSA", "đạt"),
+                                  ("KM-C", "WebRSA", "Mobile app RSA", "không đạt")]
+    for missing in (None, ""):
+        assert run(missing) == [all_met, ("KM-B", "mRSA, WebRSA", "đơn chưa có dữ liệu kênh", "không đối chiếu"),
+                                ("KM-C", "WebRSA", "đơn chưa có dữ liệu kênh", "không đối chiếu")]
+    assert [r[3] for r in run("5")] == ["đạt", "đạt", "đạt"]  # 5 = WebRSA (1.1.0), listed by KM-B and KM-C
+    assert [r[3] for r in run("6")] == ["đạt", "không đối chiếu", "không đối chiếu"]  # 6: legacy app, not mapped
+    assert run("6")[1][2] == "App FPTSHOP"  # RSA label only, still not compared
+    # no RSA label ⇒ the Promotion channel name; neither ⇒ the old wording
+    assert run("9")[1][2] == "kênh đơn mã 9 chưa có trong bảng ánh xạ kênh"
+    assert run("12")[1][2] == "WebFSTUDIO"
+
+
+def test_r18_channel_wiring_one_table_and_the_contract():
+    """The order channel reaches s02e from the order read, the mapping is ONE data table (2 = mRSA confirmed 17/12; 1, 5, 7,
+    12 where every source agrees; 1.2.0: rsa_label = ict-rsa-web listOrderChannel, and 8 / 13 as RSA itself names them;
+    6 stays unmapped), and the contract fixture — the seed output_schema the hub prunes with (additionalProperties
+    false) — declares the keys aegis !555 adds, or the hub would drop them silently."""
+    row = _steps()["s02e_promo_conditions"]["inputs"]["rows"][0]
+    assert row["order_channel"] == "${s01a_get_order_check_snapshot.items.0.orderChanel?}"
+    assert row["channel_map"] == "${table.ams_order_channel_map}"
+    table = next(t for t in _load(W2)["tables"] if t["name"] == "ams_order_channel_map")
+    assert table["version"] == "1.2.0"
+    assert {r["order_channel"]: r["promotion_channel"] for r in table["rows"] if r["promotion_channel"]} == {
+        "1": "WebFPTSHOP", "2": "mRSA", "5": "WebRSA", "7": "RSAEcom", "8": "AppCTV", "12": "WebFSTUDIO",
+        "13": "AppFPTShop"}
+    labels = {r["order_channel"]: r["rsa_label"] for r in table["rows"]}
+    assert (labels["2"], labels["5"], labels["8"], labels["13"]) == (
+        "Mobile app RSA", "Web bán hàng RSA", "App CTV", "App FPTShop")
+    fx = _load(ROOT / "tools/mcp_mock/fixtures/ict-order-read.json")
+    schema = next(t for t in fx["tools"] if t["name"] == "getOrderCheckSnapshot")["output_schema"]
+    assert {"orderChanel", "shopCode"} <= set(schema["properties"]) and schema["additionalProperties"] is False
+    line = schema["properties"]["lines"]["items"]
+    assert {"sectorCode", "sectorName", "productTypeCode", "productTypeName", "brandCode", "brandName"} <= set(
+        line["properties"]) and line["additionalProperties"] is False
+
+
+def test_r18_the_input_row_shop_or_products_and_category():
+    """#3321 R-18 (g): a CTKM with no shop condition puts no shop part on «Điều kiện đầu vào» (no «shop mọi shop» / «shop
+    đơn chưa có mã shop»); the «Hoặc» products (itemInputs[].itemInputReplaces) are joined with «hoặc» and count as the
+    product condition; a category condition is compared with the line's sectorCode (Promotion CategoryCode = PIM level 1,
+    promotion-portal-api PIMProfile.cs:24); a brand that differs never reads «không đạt» (the two code lists are not
+    confirmed to be the same) and a line without a category reads «không đối chiếu»."""
+    from services.runtime.specs.expr_engine import evaluate
+
+    expr = next(x["expr"] for x in _steps()["s02e_promo_conditions"]["params"]["derivations"] if x["as"] == "d_input")
+    lines = [{"itemCode": "SKU-A", "sectorCode": "01", "brandCode": "B1"}, {"itemCode": "SKU-N", "sectorCode": ""}]
+    promos = [
+        {"i": 0, "code": "KM-OR", "found": 1, "skus": ["SKU-C"], "p": {"itemInputs": [{"itemCode": "SKU-A"}]}},
+        {"i": 1, "code": "KM-CAT", "found": 1, "skus": ["SKU-A"], "p": {"itemInputs": [{"categoryCode": "01"}]}},
+        {"i": 2, "code": "KM-CAT2", "found": 1, "skus": ["SKU-A"], "p": {"itemInputs": [{"categoryCode": "02"}]}},
+        {"i": 3, "code": "KM-NOCAT", "found": 1, "skus": ["SKU-N"], "p": {"itemInputs": [{"categoryCode": "02"}]}},
+        {"i": 4, "code": "KM-BRAND", "found": 1, "skus": ["SKU-A"], "p": {"itemInputs": [{"brandCode": "B9"}]}},
+        {"i": 5, "code": "KM-SHOP", "found": 1, "skus": ["SKU-A"], "p": {"itemInputs": []}}]
+    rows_shop = [{"i": k, "required": "mọi shop", "actual": "đơn chưa có mã shop (OQ-20)", "status": "đạt"}
+                 for k in range(5)] + [{"i": 5, "required": "31438", "actual": "31438", "status": "đạt"}]
+    # the «Hoặc» group comes from getPromotionTargetsByCode.itemInputGroups (s02i), read only when that answer is the code's
+    tgts = [{"i": 0, "ok": 1, "grp": [{"itemCode": "SKU-A", "replaces": [{"itemCode": "SKU-B"}, {"itemCode": "SKU-C"}]}]},
+            {"i": 1, "ok": 0, "grp": [{"itemCode": "X", "replaces": [{"itemCode": "SKU-A"}]}]}]
+    col = {"promos": promos, "line_rows": lines, "rows_qty": [], "rows_amount": [], "rows_shop": rows_shop, "tgts": tgts}
+    got = {r["code"]: r for r in evaluate(expr, {"col": col, **col})}
+    assert got["KM-OR"]["required"] == "sản phẩm áp: SKU-A hoặc SKU-B hoặc SKU-C" and got["KM-OR"]["status"] == "đạt"
+    assert [got[c]["status"] for c in ("KM-CAT", "KM-CAT2", "KM-NOCAT", "KM-BRAND")] == [
+        "đạt", "không đạt", "không đối chiếu", "không đối chiếu"]
+    assert "ngành hàng / thương hiệu trên đơn: 01 / B1" in got["KM-CAT"]["actual"]
+    for code in ("KM-OR", "KM-CAT", "KM-BRAND"):
+        assert "shop" not in got[code]["required"] and "shop" not in got[code]["actual"], code
+    assert got["KM-SHOP"]["required"].endswith("; shop 31438") and got["KM-SHOP"]["actual"].endswith("; shop 31438")
+
+
+def test_r18_the_promotion_contract_declares_the_or_products():
+    """aegis getPromotionTargetsByCode adds itemInputGroups (itemCode + replaces = itemInputReplaces); the seed output_schema
+    (additionalProperties false) must declare it or the hub drops it silently; tgts carries it to d_input."""
+    fx = _load(ROOT / "tools/mcp_mock/fixtures/ict-promotion-read.json")
+    props = next(t for t in fx["tools"] if t["name"] == "getPromotionTargetsByCode")["output_schema"]["properties"]
+    grp = props["itemInputGroups"]["items"]
+    rep = grp["properties"]["replaces"]["items"]
+    assert grp["additionalProperties"] is False and rep["additionalProperties"] is False
+    assert set(grp["properties"]) == {"itemCode", "replaces"}
+    assert set(rep["properties"]) == {"itemCode", "categoryCode", "brandCode", "quantity"}
+    tgts = next(x["expr"] for x in _steps()["s02e_promo_conditions"]["params"]["derivations"] if x["as"] == "tgts")
+    assert "'grp': [g for g in (map_value('itemInputGroups', r) or [])" in tgts

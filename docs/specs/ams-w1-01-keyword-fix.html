@@ -118,6 +118,7 @@
         cả 5 luật SR-12.1 ⇒ vé nộp-tiền-thật rơi về «—»/hoà cho AMS chọn, không vào UC nào khác
         (FADS-51160 vốn đã «—»). Đánh số: keywords <b>1.40.1</b>, W1-01 <b>1.104.3</b>; rebase cùng
         lượt lên ci mới, giữ dòng SR-18.1 của #2806.</td></tr>
+      <tr><td>2026-12-11</td><td><b>#3093</b> (VADS-35423 «Hỗ trợ MTCQG ra khỏi profile», mô tả «Gỡ LP… ra khỏi &lt;15 số&gt;» vào nhầm SR-16.1 nhờ dòng «TCQG» 0,25): dòng VADS · SR-18.1 «gỡ … khỏi» nhận thêm <code>MTCQG</code> / <code>MTCQ</code> (cùng nghĩa «mã TCQG») và nhiều dấu cách; thêm một dòng VADS · SR-18.1 trọng số 3 «gỡ [mã] LP|LCV&lt;số&gt; [ra] khỏi». Keywords <b>1.46.0</b>, W1-01 <b>1.131.0</b>. Owner duyệt trong phiên (approve spec ams-w1-01-keyword-fix).</td></tr>
     </table>
   </section>
 
@@ -546,6 +547,7 @@ INC-12.4: «1. Mã shop hoặc Mã giao dịch lỗi có chứa 5 số đầu l�
         lại bảng luật nếu AMS nêu từ khoá mới (SR-22.x, SR-09.1).</td><td>B (AMS)</td><td>T-1</td><td>⬜</td></tr>
       <tr><td>T-7</td><td>Senior review (G8) + scan + MR vào <code>ci</code> (sau khi group-route đã merge và
         rebase xong).</td><td>M</td><td>T-5</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>#3093: SR-18.1 «gỡ LP/LCV… ra khỏi» + «MTCQG / MTCQ» (VADS-35423). Bằng chứng: <code>services/tests/test_ams_3093_sr181_lp_khoi.py</code> (đỏ khi gỡ dòng LP/LCV), test SR-18.1 / SR-01.1 / SR-01.2 cũ xanh.</td><td>M</td><td>-</td><td>✅</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. Spec-only task — không
     commit/push/MR trong phiên này.</p>

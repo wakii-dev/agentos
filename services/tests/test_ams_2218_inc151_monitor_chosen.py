@@ -141,7 +141,7 @@ def _w1_01_vars(row: dict, *, ask_email: str = "") -> dict:
             "s05a_ask_text": {"rows_derived": [{"monitor_email": ask_email}]}}
 
 
-@pytest.mark.parametrize("status", ["Open", "In Progress", "1. Confirm"])
+@pytest.mark.parametrize("status", ["0. OPEN", "In Progress", "1. Confirm"])
 def test_w1_01_hands_inc_15_1_the_ams_username_whatever_the_status(status):
     steps = _w1_steps()
     row = _fields(use_case="INC-15.1", route=ROUTE_15_1, ticket_monitor=AMS_USER,
@@ -150,7 +150,10 @@ def test_w1_01_hands_inc_15_1_the_ams_username_whatever_the_status(status):
         True, AMS_USER, AMS_USER)
     vars_ = _w1_01_vars(row, ask_email="nv90005@example.com")
     assert _guard(steps["s07c_action"]["guard"], vars_) is True
-    assert _guard(steps["s07e_fields_handoff"]["guard"], vars_) is False
+    # #2993 R-13: AMS Monitor + empty Assignee ⇒ W1-02 sets Assignee = Monitor (s07e was False);
+    # #3260 R-15: only while the ticket is Open / Re-Open — «In Progress» / «1. Confirm» are not
+    # handed for Assignee (the #2218 Monitor hand-off above stays at any status)
+    assert _guard(steps["s07e_fields_handoff"]["guard"], vars_) is (status == "0. OPEN")
     # the username wins over the email the ask-back step knows
     monitor = steps["s07c_action"]["params"]["handoff_inputs"]["monitor"]
     assert _resolve(monitor, vars_) == AMS_USER

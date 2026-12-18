@@ -211,6 +211,12 @@ describe("nhãn tiếng Việt", () => {
     expect(flagDescription(flag("x.unknown", "admin.flags.x"))).toBeNull();
   });
 
+  it("cờ tự sinh FAQ (#3194) có nhãn + mô tả VN, không lộ i18n key", () => {
+    const f = { ...flag("kb.faq_autogen", "admin.flags.kb_faq_autogen"), description: "admin.flags.kb_faq_autogen.desc" };
+    expect(flagLabel(f)).toBe("Tự sinh FAQ khi tải văn bản lên");
+    expect(flagDescription(f)).toMatch(/FAQ chỉ do quy trình biên soạn \(hybrid\) tạo/);
+  });
+
   it("nguồn + trạng thái có nhãn VN, giá trị lạ hiện nguyên văn", () => {
     expect(sourceLabel("tenant")).toBe("Riêng tenant");
     expect(sourceLabel("open_all")).toBe("Mọi vai trò");

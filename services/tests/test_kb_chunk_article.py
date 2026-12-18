@@ -256,7 +256,9 @@ class TestIngestEmbedsTheBreadcrumb:
         dieu5 = next(r for r in rows if r["section_path"] == "Chương II › Điều 5")
         assert not dieu5["text"].startswith("Chương II › Điều 5"), (
             "the breadcrumb must stay out of the stored/cited text")
-        with_path = cp.chunk_embedding_text(dieu5["section_path"], dieu5["text"])
+        # #2967 B10: the document title leads the embedded head (``_ingest`` title).
+        with_path = cp.chunk_embedding_text(dieu5["section_path"], dieu5["text"],
+                                            "Quy định nghỉ phép")
         assert _cos_to(with_path, dieu5["v"]) > 0.9999
         assert _cos_to(dieu5["text"], dieu5["v"]) < 0.9999, (
             "a bare-body vector would mean the breadcrumb never reached the embedder")

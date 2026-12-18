@@ -25,6 +25,7 @@ const host = vi.hoisted(() => ({
   desktop: false,
   runsSubscribe: vi.fn(),
   runSummaryGet: vi.fn(),
+  runActivityGet: vi.fn((_run: string): Promise<unknown> => Promise.resolve({ text: "" })),
   deviceJobRetry: vi.fn(),
   artifactDownloadUrl: vi.fn(),
   profileDelete: vi.fn(),
@@ -189,7 +190,7 @@ describe("one place for results + no ids (R-3/R-4)", () => {
   });
 
   it("the run status card shows no run id either", () => {
-    const chat = { turns: [], runs: { [RUN]: status("running") }, runOrigin: {}, late: {}, settleRun: vi.fn(),
+    const chat = { turns: [], runs: { [RUN]: status("running") }, runOrigin: {}, late: {}, decisions: {}, settleRun: vi.fn(),
       busy: false, conversationId: () => "conv_test", ask: vi.fn(), attach: vi.fn(), pickChip: vi.fn(),
       submitForm: vi.fn(), confirm: vi.fn(), resumeRun: vi.fn(), openLink: vi.fn(), reset: vi.fn(),
     activeConversation: "conv_000000000000", hasOlder: false, oldestSeq: null, restore: vi.fn(), prependOlder: vi.fn() } as CoworkChat;
@@ -222,7 +223,47 @@ describe("one place for results + no ids (R-3/R-4)", () => {
 });
 
 describe("a run that outlives the chat turn (R-3)", () => {
-  it("follows the run itself and flips the block to done with its summary", async () => {
+  it("replaces the relay's last line by what the run is doing now (#3326)", async () => {
+    host.desktop = true;
+    host.runsSubscribe.mockResolvedValue({ stream_id: "late2" });
+    host.runActivityGet.mockResolvedValueOnce({ text: "Đang làm trên máy LAPTOP-01: Gửi từng file." });
+    const old = { ...status("running"), status_text: "Đang chờ chọn thư mục trên máy LAPTOP-01 từ 14:28." };
+    const hook = await planThenRun([old]);
+    const feed = groupTasks(hook.result.current.turns, hook.result.current.runs,
+      hook.result.current.runOrigin, hook.result.current.late);
+    render(<>{[...feed.blocks.values()].map((b) => (
+      <TaskBlock key={b.key} block={b} chat={hook.result.current} onReview={vi.fn()} />
+    ))}</>);
+    await screen.findByText("Đang làm trên máy LAPTOP-01: Gửi từng file.");
+    expect(host.runActivityGet).toHaveBeenCalledWith(RUN);
+    expect(screen.queryByText(/Đang chờ chọn thư mục/)).toBeNull();
+  });
+
+  it("a run that fails after the turn says where and why in the chat (#3345)", async () => {
+    host.desktop = true;
+    host.runsSubscribe.mockResolvedValue({ stream_id: "late3" });
+    const old = { ...status("running"), status_text: "Đang làm: Đọc hồ sơ." };
+    const hook = await planThenRun([old]);
+    const Harness = () => {
+      const feed = groupTasks(hook.result.current.turns, hook.result.current.runs,
+        hook.result.current.runOrigin, hook.result.current.late);
+      return <>{[...feed.blocks.values()].map((b) => (
+        <TaskBlock key={b.key} block={b} chat={hook.result.current} onReview={vi.fn()} />
+      ))}</>;
+    };
+    const view = render(<Harness />);
+    await waitFor(() => expect(host.runsSubscribe).toHaveBeenCalled());
+    host.runActivityGet.mockResolvedValueOnce({ status: "failed", text: "Dừng ở bước «Đọc hồ sơ». Lý do: Không có quyền." });
+    const sse = `id: 1\nevent: run.failed\ndata: ${JSON.stringify({ event: "run.failed", data: {}, ts: "x" })}\n\n`;
+    act(() => bus.chunk.forEach((h) => h({ stream_id: "late3", text: sse })));
+    view.rerender(<Harness />); // over, its reason not here yet: still followed
+    await waitFor(() => expect(hook.result.current.late[RUN]?.failure).toBeTruthy());
+    view.rerender(<Harness />);
+    expect(screen.getByTestId("card-run_status").textContent)
+      .toBe("Việc chạy không thành công. Dừng ở bước «Đọc hồ sơ». Lý do: Không có quyền.");
+  });
+
+  it.each(["run.succeeded", "run.partially_failed"])("follows the run itself and flips the block to done with its summary (%s)", async (ended) => {
     host.desktop = true;
     host.runsSubscribe.mockResolvedValue({ stream_id: "late1" });
     host.runSummaryGet.mockResolvedValue({ ...result, created_at: "x" });
@@ -239,8 +280,10 @@ describe("a run that outlives the chat turn (R-3)", () => {
     await waitFor(() => expect(host.runsSubscribe).toHaveBeenCalledWith(RUN, "0"));
     const ev = (id: number, event: string, data: unknown) =>
       `id: ${id}\nevent: ${event}\ndata: ${JSON.stringify({ event, data, ts: "x" })}\n\n`;
+    act(() => bus.chunk.forEach((h) => h({ stream_id: "late1", text: ev(1, ended, {}) })));
+    view.rerender(<Harness />);  // the run is over and its result is not here yet: still followed
     act(() => bus.chunk.forEach((h) => h({ stream_id: "late1", text:
-      ev(1, "run.succeeded", {}) + ev(2, "run_result", { run_id: RUN, narrative_status: "none" }) })));
+      ev(2, "run_result", { run_id: RUN, narrative_status: "none" }) })));
     await waitFor(() => expect(hook.result.current.late[RUN]?.result).toBeTruthy());
     view.rerender(<Harness />);
     const block = screen.getByTestId("task-block");

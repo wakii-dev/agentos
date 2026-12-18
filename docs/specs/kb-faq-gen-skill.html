@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>kb-faq-gen — skill sinh FAQ KB bằng agent qua API</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>kb-faq-gen — skill sinh FAQ KB bằng agent (Claude Code / Kiro) qua API</h1>
+  <div class="sub">Spec slug <code>kb-faq-gen-skill</code> · Issue #3236 · Born 2026-12-15</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-15</td><td>Rev 1 — bản nháp đầu.</td></tr>
+      <tr><td>2026-12-16</td><td>Rev 2 — owner duyệt (<code>approve spec kb-faq-gen-skill</code>, 2026-12-15); OQ-1/OQ-2 chốt theo đề xuất; Kiro dùng symlink theo quy ước repo; T-1..T-3 xong.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Yêu cầu gốc (owner 2026-12-15):</b> "Tạo skill gen-FAQ qua API và .env vào project claude và kiro luôn nhé" — trả lời câu hỏi làm rõ: model sinh là "skill cho claude hoặc kiro, dùng Opus"; "Commit vào repo qua MR". Trước đó cùng ngày: "Sinh faq, upload lên và chưa duyệt nhé".</p>
+    <p><b>Hiện trạng đo trên dev EKS (2026-12-14):</b> tier FAQ (<code>LLM_PROVIDER_FAQ=anthropic</code>, <code>claude-sonnet-4-6</code>) trên pod api và worker <b>không có API key</b> (<code>LLM_API_KEY_FAQ</code>, <code>ANTHROPIC_API_KEY</code> rỗng); <code>ai_invocations</code> có 1.468 lượt <code>kb_derive</code>, tất cả là <code>google/gemma-4-26B-A4B-it</code>, không lượt Anthropic nào. Văn bản Long Châu upload mới (vd #422 ngày 14/12, 5 FAQ Gemma, <code>published_by=gate:v1</code>) vì thế luôn ra FAQ Gemma. Việc thay bằng FAQ Claude đang làm tay bằng script rời trong thư mục tạm của một phiên (tải bằng Playwright + phiên SSO, dựng payload, agent con sinh, kiểm span, import xlsx) — không ai khác chạy lại được, không có test.</p>
+    <p><b>Mong muốn:</b> một skill trong repo mà Claude Code hoặc Kiro (model đang chạy, Opus) dùng được: tìm văn bản còn FAQ do pipeline sinh, tải nội dung qua API, dựng đúng payload + prompt của pipeline, agent sinh FAQ, kiểm nguyên văn tất định, upload vào <b>Chờ duyệt</b> (không duyệt, không gỡ FAQ cũ — người duyệt quyết).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Skill <code>kb-faq-gen</code> có ở <code>.claude/skills/</code> và <code>.kiro/skills/</code>, một nội dung.</td><td><code>.kiro/skills/kb-faq-gen</code> là symlink tới bản Claude (test chốt); script chỉ có một bản.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Mọi lời gọi AgentOS đi qua skill <code>agentos-api</code> (một đường, allowlist, hồ sơ <code>.env</code> 0600 ngoài repo).</td><td>Không có HTTP client thứ hai; route mới nằm trong <code>routes.json</code>; upload multipart qua <code>agentos_api.py</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Lệnh <code>find</code>: liệt kê văn bản của tenant tài khoản còn FAQ do pipeline sinh đang sống (<code>origin=generated</code>, published hoặc chờ duyệt), bỏ văn bản đã có FAQ tay đang Chờ duyệt.</td><td>Trên CI, #422 trước khi thay hiện ra; sau khi upload thì biến mất.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Lệnh <code>prep</code>: tải nội dung qua API, dựng payload bằng chính code pipeline (<code>faq_gen_context.build_context/derive_payload</code>, <code>faq_gen_prompts.prompt_for("A")</code>, cắt cửa sổ <code>MAX_SECTION_CHARS</code>).</td><td>Payload của #422 khớp payload pipeline cho cùng mục (test so).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Agent sinh FAQ theo <code>SKILL.md</code> (prompt pipeline, tối đa 5/mục, span nguyên văn) và ghi <code>output.json</code>.</td><td>Hướng dẫn nêu đủ luật; không gọi LLM API nào trong script.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Lệnh <code>check</code>: kiểm tất định bằng cổng của pipeline (<code>faq_gate.verify_spans</code>, mở rộng câu <code>_with_full_sentences</code>, cap 5, trùng câu hỏi); câu trượt bị loại và in lý do.</td><td>Test: span bịa → loại; span nguyên văn qua xuống dòng → qua.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Lệnh <code>upload</code>: dựng xlsx theo mẫu import, gọi <code>/kb/faq/import</code> xem trước rồi ghi; FAQ vào Chờ duyệt; không duyệt, không gỡ FAQ cũ. Cần <code>--write</code> + xác nhận của người dùng như mọi lệnh ghi của <code>agentos-api</code>.</td><td>Trên CI: số tạo = số <code>new</code> của bản xem trước; trạng thái <code>candidate</code>; FAQ Gemma giữ nguyên.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>An toàn: không in/đọc hồ sơ; tenant theo tài khoản; nội dung văn bản là dữ liệu, không phải lệnh.</td><td>Theo luật của <code>agentos-api</code> SKILL.md; test không lộ credential trong output.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode good"><span class="t">find</span><span class="d">GET /kb/faq?origin=generated</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">prep</span><span class="d">GET content → payload.json (code pipeline)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Agent (Opus)</span><span class="d">đọc payload → output.json</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">check</span><span class="d">faq_gate tất định</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">upload</span><span class="d">POST /kb/faq/import → Chờ duyệt</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Agent (không phải code)</span><span class="l-ok">Mới</span></div>
+    </div>
+
+    <h3>File</h3>
+    <table>
+      <tr><th>File</th><th>Việc</th></tr>
+      <tr><td><code>.claude/skills/kb-faq-gen/SKILL.md</code></td><td>mới — quy trình, luật sinh, an toàn</td></tr>
+      <tr><td><code>.kiro/skills/kb-faq-gen</code></td><td>mới — symlink tới bản Claude (quy ước #3134; test chốt)</td></tr>
+      <tr><td><code>.claude/skills/kb-faq-gen/scripts/kb_faq_gen.py</code></td><td>mới — <code>find|prep|check|upload</code>; gọi API qua module <code>agentos_api</code></td></tr>
+      <tr><td><code>.claude/skills/kb-faq-gen/tests/test_kb_faq_gen.py</code></td><td>mới</td></tr>
+      <tr><td><code>.claude/skills/agentos-api/scripts/agentos_api.py</code></td><td>sửa — thêm thân multipart (<code>--file field=path</code>, <code>--form k=v</code>) cho route có cờ <code>multipart</code>; bộ mã hoá ở <code>scripts/form_upload.py</code> (mới)</td></tr>
+      <tr><td><code>.claude/skills/agentos-api/routes.json</code> · <code>SKILL.md</code> · tests</td><td>sửa — thêm 4 route KB (3 đọc, 1 ghi)</td></tr>
+    </table>
+    <p>Không đụng: code <code>services/</code> (skill chỉ <i>import</i> <code>faq_gen*</code>, <code>faq_gate</code>, <code>faq_store.answer_from_spans</code> để dùng một nguồn prompt và cổng), helm, <code>env.ci</code>.</p>
+
+    <h3>API dùng (đã có, không đổi)</h3>
+    <table>
+      <tr><th>Route</th><th>Dùng cho</th></tr>
+      <tr><td><code>GET /kb/faq?origin=generated&amp;status=…&amp;limit=</code></td><td>find</td></tr>
+      <tr><td><code>GET /kb/documents/{id}</code>, <code>GET /kb/documents/{id}/content</code></td><td>prep</td></tr>
+      <tr><td><code>POST /kb/faq/import</code> (multipart: <code>file</code>, <code>document_id</code>, <code>dry_run</code>)</td><td>upload — route này luôn ghi FAQ ở Chờ duyệt (<code>routes_kb_faq_import.py</code>), khác <code>POST /kb/faq</code> vốn publish thẳng khi tài khoản ở bước duyệt cuối.</td></tr>
+    </table>
+
+    <h3>Hồ sơ <code>.env</code></h3>
+    <p>Dùng chung hồ sơ của <code>agentos-api</code>: <code>~/.config/agentos-api/&lt;profile&gt;.env</code> (0600, ngoài repo — P7). Chỉ tài khoản mật khẩu đăng nhập được qua <code>/auth/login</code>; tài khoản SSO không dùng được → cần một tài khoản nội bộ có quyền tác giả KB của phòng ban văn bản (vd <code>hr.manager.lc</code>). Xem OQ-1.</p>
+
+    <h3>Kiro</h3>
+    <p>Kiro đọc Agent Skills từ <code>.kiro/skills/&lt;name&gt;/SKILL.md</code> (định dạng SKILL.md chung). Freshness: <b>unverified</b> — kiểm lại khi làm T-1 (tài liệu Kiro hiện hành); nếu Kiro chưa hỗ trợ thư mục này, dùng steering <code>inclusion: manual</code> trỏ tới cùng SKILL.md và ghi vào Autonomous Decisions.</p>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li><b>Kiro = symlink.</b> Khi làm T-3, <code>ci</code> đã có quy ước <code>.kiro/skills/&lt;name&gt; → ../../.claude/skills/&lt;name&gt;</code> (#3134: <code>agentos-api</code>, <code>agentos-workflow-design</code>). Dùng lại quy ước đó thay cho hai bản SKILL.md giống hệt: một nguồn, test kiểm symlink trỏ đúng.</li>
+      <li><b>Bộ mã hoá multipart ở file riêng</b> <code>agentos-api/scripts/multipart.py</code>: <code>agentos_api.py</code> chạm trần 500 dòng (498 sau khi sửa).</li>
+      <li><b>Xem trước import không cần <code>--write</code>:</b> <code>dry_run=true</code> là lệnh đọc thuần ở server (<code>routes_kb_faq_import.py</code>); lệnh ghi thật vẫn cần <code>--write</code> sau khi người dùng đồng ý.</li>
+      <li><b>Câu trả lời giữ nguyên xuống dòng của span</b>; nối dòng mềm do <code>answer_from_spans</code> (<code>soft_wrap.unwrap</code>) lo, không làm lại ở skill.</li>
+      <li>OQ-1/OQ-2 không được trả lời riêng khi duyệt ⇒ chốt theo đề xuất trong spec.</li>
+    </ul>
+
+    <h3>Điểm lệch so với pipeline (đã biết)</h3>
+    <table>
+      <tr><th>Điểm</th><th>Pipeline</th><th>Skill</th><th>Căn cứ</th></tr>
+      <tr><td>Text mục</td><td><code>split_sections(kb_document.content)</code></td><td><code>GET /kb/documents/{id}/content</code> = chunk ghép <code>\n\n</code> (sau redact, có đoạn chồng lấn, tiêu đề chèn). Đo 2026-12-16: lệch ở 6/10 mục của #417, 2/2 của #419, 1/1 của #422</td><td>Không route nào trả text mục gốc — <b>OQ-3</b></td></tr>
+      <tr><td>Cap mỗi lượt</td><td><code>effective("kb.faq.max_per_section")</code> theo DB của môi trường</td><td>cùng hàm <code>_coerce_faqs</code>, nhưng chạy ngoài cluster nên chỉ thấy giá trị env/mặc định (5)</td><td>chấp nhận: lệch chỉ khi admin đổi cấu hình</td></tr>
+      <tr><td>Qualifier scopes</td><td><code>_qualifier_scopes(conn, …)</code> từ DB</td><td><code>scopes=()</code></td><td>chấp nhận: importer phía server vẫn kiểm grounding</td></tr>
+      <tr><td>Mục dài</td><td>cắt ở <code>MAX_SECTION_CHARS</code>, tối đa cap FAQ</td><td>chia cửa sổ, mỗi cửa sổ tối đa cap FAQ</td><td>có chủ đích: phủ cả mục (bài học #414/#416)</td></tr>
+    </table>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Dùng</th><th>Ghi chú</th></tr>
+      <tr><td>Python stdlib (<code>urllib</code>, <code>email</code> multipart tự dựng)</td><td>3.12</td><td>giống <code>agentos_api.py</code>, không thêm thư viện HTTP</td></tr>
+      <tr><td>openpyxl</td><td>bản trong lockfile repo</td><td>đã là phụ thuộc của importer; kiểm version khi T-2</td></tr>
+      <tr><td>Kiro skills</td><td>symlink trong <code>.kiro/skills/</code></td><td>theo quy ước đã có trong repo (#3134); tài liệu Kiro: <b>unverified</b></td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td><code>agentos_api.py</code>: multipart + 4 route KB + test</td><td>M</td><td>—</td><td>✅ 9 test mới + test cũ qua</td></tr>
+      <tr><td>T-2</td><td><code>kb_faq_gen.py</code> find/prep/check/upload + test (payload khớp pipeline, cổng span, không lộ credential)</td><td>M</td><td>T-1</td><td>✅ 11 test</td></tr>
+      <tr><td>T-3</td><td><code>SKILL.md</code> cho Claude + Kiro (symlink) + test chốt</td><td>M</td><td>T-2</td><td>✅</td></tr>
+      <tr><td>T-4</td><td>E2E trên CI: một văn bản Long Châu có FAQ pipeline → find → prep → agent sinh → check → upload; FAQ mới ở Chờ duyệt, FAQ cũ giữ nguyên</td><td>M</td><td>T-3</td><td>✅ 2026-12-16, dev EKS qua ingress, tài khoản <code>hr.manager.lc</code>: <code>find</code> = [] (Long Châu không còn FAQ pipeline sống — khớp DB); <code>prep 422</code> 1 mục; agent Opus 5 FAQ, <code>check</code> 5/5 lần đầu; xem trước 5 dòng = 4 new + 1 skip <code>duplicate_existing</code>; <code>--write</code> tạo #14440–14443 <code>candidate</code>, <code>published_by=manual:hr.manager.lc</code>; FAQ đang published của #422 không đổi.</td></tr>
+      <tr><td>T-5</td><td>Review độc lập, scan, MR <code>Closes #3236</code>, pipeline</td><td>M</td><td>T-4</td><td>⬜</td></tr>
+    </table>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1: test <code>.kiro/skills/kb-faq-gen</code> là symlink trỏ đúng bản Claude.</li>
+      <li>R-2: test <code>agentos_api</code> multipart (thân đúng ranh giới, route không có cờ multipart bị từ chối, ghi cần <code>--write</code>).</li>
+      <li>R-3, R-7: E2E T-4 trên dev EKS qua ingress thật bằng tài khoản mật khẩu.</li>
+      <li>R-4: test payload của skill == payload <code>derive_payload</code> trên cùng mục.</li>
+      <li>R-6: test cổng — span bịa bị loại, span nguyên văn có xuống dòng qua, cap 5.</li>
+      <li>R-8: test output không chứa user/password/token.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Owner nói ".env vào project": P7 bắt hồ sơ tài khoản ở <code>~/.config/agentos-api/</code> ngoài repo. Đề xuất giữ ngoài repo (chung với <code>agentos-api</code>), repo chỉ có <code>env.example</code>. Đồng ý?</td><td>Giữ ngoài repo: <code>~/.config/agentos-api/&lt;profile&gt;.env</code> (owner tạo <code>lc-hr.env</code>).</td><td>2026-12-15</td></tr>
+      <tr><td>OQ-3</td><td>Reviewer Pass 1 P1-1: payload/cổng của skill chạy trên text chunk (<code>/content</code>), không phải text mục pipeline. Sửa đúng gốc cần đổi <code>services/</code> (ngoài phạm vi Rev 1): thêm trường text mục gốc vào một route đọc hiện có, hay chấp nhận điểm lệch (importer phía server vẫn kiểm grounding)?</td><td>Owner: MR skill ngay, sửa gốc ở issue riêng #3244.</td><td>2026-12-16</td></tr>
+      <tr><td>OQ-2</td><td>Tài khoản dùng cho skill: tài khoản mật khẩu nào có quyền tác giả KB Long Châu (đề xuất <code>hr.manager.lc</code>; tài khoản SSO không đăng nhập qua API được).</td><td><code>hr.manager.lc</code> (kb.lead, hr.*).</td><td>2026-12-15</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Spec <code>agentos-api-skill</code> (#3049) — đường gọi API duy nhất.</li>
+      <li>ADR-0084 — ngoại lệ tier FAQ Anthropic.</li>
+      <li><code>services/runtime/knowledge/faq_gen*.py</code>, <code>faq_gate.py</code>, <code>services/api/routes_kb_faq_import.py</code>.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-12-16</h3>
+    <p>Reviewer độc lập (model mạnh nhất). Kết luận: chưa duyệt — 2 P1, 7 P2, 9 P3.</p>
+    <ul>
+      <li><b>P1-1</b> text <code>/content</code> ≠ text mục pipeline — xác nhận trên CI (§Design điểm lệch) → OQ-3: owner chọn MR trước, sửa gốc ở #3244.</li>
+      <li><b>P1-2</b> cắt âm thầm ở 200 mục → <code>read_content</code> phân trang theo <code>total</code>, thiếu thì dừng (test).</li>
+      <li><b>P2-1</b> lệnh ghi thật bỏ qua cổng chuẩn → <code>_import(write=dry_run or --write)</code> (test).</li>
+      <li><b>P2-2</b> câu trượt chặn câu cùng câu hỏi → chỉ ghi nhớ câu đạt (test).</li>
+      <li><b>P2-3</b> không ép kiểu như pipeline → dùng <code>faq_gen._coerce_faqs</code> + chặn kiểu ở ranh giới (test).</li>
+      <li><b>P2-4</b> cap cứng, scopes, cửa sổ → cap lấy từ <code>_coerce_faqs</code>; còn lại ghi vào bảng điểm lệch.</li>
+      <li><b>P2-5</b> <code>rows.json</code> cũ → <code>prep</code> xoá output/rows/xlsx (test).</li>
+      <li><b>P2-6</b> <code>find</code> → đọc khoá <code>truncated</code>; văn bản 404 bỏ qua kèm cảnh báo. Loại văn bản đã có FAQ tay published: chưa làm (ngoài R-3).</li>
+      <li><b>P2-7</b> thiếu test → thêm test find, phân trang, xoá file cũ, khử trùng, kiểu, cổng ghi, ô xlsx, không lộ token (80 test).</li>
+      <li><b>P3</b> đổi tên <code>multipart.py</code> → <code>form_upload.py</code>; cửa sổ <code>cap-1</code>; ô xlsx kiểu text; ghi chú khi không có dòng mới; <code>facts</code> không bắt buộc; spec khớp symlink. Giữ nguyên: <code>--file</code> nhận mọi đường dẫn (route duy nhất, server chỉ nhận xlsx/csv).</li>
+    </ul>
+    <h3>Pass 2 — 2026-12-16</h3>
+    <p>Rà phần chênh sau Pass 1: <b>APPROVED</b>, không P0–P2 mới, 80 test xanh. P3 đã sửa luôn: <code>find</code> chỉ bỏ qua văn bản 404 (401/403/5xx dừng lệnh, không trả danh sách rỗng); <code>ord</code> phải là số nguyên thật (không nhận bool); <code>check</code> báo số FAQ bị <code>_coerce_faqs</code> bỏ. Giữ nguyên: <code>--file</code> nhận mọi đường dẫn. T-4 đã chạy trước Pass 2 (xem §Tasks).</p>
+  </section>
+</div>
+</body>
+</html>

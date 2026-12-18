@@ -527,6 +527,88 @@ class SkillPage(PageMeta):
     has_more: bool
 
 
+class Input(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str
+    type: str
+    required: bool
+    description: str
+
+
+class Output(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str
+    type: str
+
+
+class SkillCategory(StrEnum):
+    ingest = 'ingest'
+    transform = 'transform'
+    assess = 'assess'
+    decide = 'decide'
+    output = 'output'
+    govern = 'govern'
+    monitor = 'monitor'
+
+
+class SkillCatalogSource(StrEnum):
+    general = 'general'
+    aegis = 'aegis'
+    internal_mcp = 'internal_mcp'
+    external_mcp = 'external_mcp'
+    mixed = 'mixed'
+    unknown = 'unknown'
+
+
+class SkillCatalogEffects(StrEnum):
+    none = 'none'
+    read = 'read'
+    write = 'write'
+    unknown = 'unknown'
+
+
+class SkillBlockerCode(StrEnum):
+    system_not_in_tenant = 'system_not_in_tenant'
+    system_disabled = 'system_disabled'
+    endpoint_not_ready = 'endpoint_not_ready'
+    tool_missing = 'tool_missing'
+    tool_disabled = 'tool_disabled'
+    tool_not_allowed = 'tool_not_allowed'
+    role_denied = 'role_denied'
+    credential_missing = 'credential_missing'
+    skill_type_unknown = 'skill_type_unknown'
+
+
+class SkillBlockerOwner(StrEnum):
+    admin = 'admin'
+    mcp_team = 'mcp_team'
+    user = 'user'
+    agentos = 'agentos'
+
+
+class CatalogSystemStatus(StrEnum):
+    connected = 'connected'
+    disabled = 'disabled'
+    not_in_tenant = 'not_in_tenant'
+
+
+class CatalogEndpointStatus(StrEnum):
+    planned = 'planned'
+    ready = 'ready'
+    verified = 'verified'
+    none = 'none'
+
+
+class CatalogCredential(StrEnum):
+    ok = 'ok'
+    missing = 'missing'
+    not_needed = 'not_needed'
+
+
 class SkillLifecycleAck(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -693,6 +775,29 @@ class DevicePairing(BaseModel):
     expires_at: AwareDatetime
 
 
+class Replaces(BaseModel):
+    """
+    The machine is linked to somebody else (#3346: one machine, one person). Proof
+    that it holds the OLD key; the core retires that link in the same transaction.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    pubkey_ed25519: str
+    """
+    The old key. base64url, raw 32 bytes.
+    """
+    proof: str
+    """
+    base64url Ed25519 signature made with the old key over
+    `replace`, `pairing_token`, `sub` and the new `pubkey_ed25519`,
+    joined by a line feed.
+
+    """
+
+
 class DeviceEnrollRequest(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -706,6 +811,12 @@ class DeviceEnrollRequest(BaseModel):
     proof: str
     """
     base64url Ed25519 signature over `pairing_token || sub`.
+    """
+    replaces: Replaces | None = None
+    """
+    The machine is linked to somebody else (#3346: one machine, one person). Proof
+    that it holds the OLD key; the core retires that link in the same transaction.
+
     """
 
 
@@ -763,6 +874,51 @@ class DevicePage(PageMeta):
     Cursor for the next page; null when the page is the last one.
     """
     has_more: bool
+
+
+class DeviceJobFolder(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    device_id: Annotated[str, Field(max_length=64, min_length=1)]
+    root: Annotated[str, Field(max_length=1024, min_length=1)]
+    """
+    Absolute folder on the machine, as the dialog returned it.
+    """
+
+
+class DeviceClientAnnounce(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    features: Annotated[list[str], Field(max_length=32)]
+    """
+    Known today - `folder_transfer`, `folder_transfer_form`.
+    """
+
+
+class DeviceClientAck(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    device_id: str
+    changed: bool
+    features: list[str]
+
+
+class DeviceUploadHosts(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    hosts: Annotated[list[str], Field(max_length=20)]
+
+
+class DeviceUploadHostsAck(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    hosts: list[str]
+    machines: Annotated[int, Field(ge=0)]
 
 
 class Mode(StrEnum):
@@ -1245,8 +1401,24 @@ class Item(BaseModel):
     status: str
     degrade_reason: str | None = None
     device_id: str | None = None
+    """
+    The machine the step is for, while it is linked: the one the run was
+    started from, or the one that held the step. Null = any machine of the
+    person. Only that machine asks in a dialog; the others list the step.
+
+    """
+    device_name: str | None = None
+    device_online: bool | None = None
     timeout_at: AwareDatetime | None = None
     created_at: AwareDatetime | None = None
+    workflow_name: str | None = None
+    """
+    The process the step belongs to, by its name.
+    """
+    step_name: str | None = None
+    """
+    What the step does, by its name; null when it has none.
+    """
 
 
 class DeviceWaitingJobs(BaseModel):
@@ -1600,6 +1772,846 @@ class FeedbackTriagePatch(BaseModel):
     jira_key: Annotated[str | None, Field(max_length=64)] = None
 
 
+class WorkIntakeSixClearFieldId(StrEnum):
+    """
+    The 15 keys, grouped 4+3+2+2+3+1 by the six 'RÕ' (problem, goal, deadline, output, owner, budget), in form order.
+    """
+
+    problem_current = 'problem.current'
+    problem_pain = 'problem.pain'
+    problem_ask = 'problem.ask'
+    problem_kpi = 'problem.kpi'
+    goal_why = 'goal.why'
+    goal_systems = 'goal.systems'
+    goal_users = 'goal.users'
+    deadline_target = 'deadline.target'
+    deadline_roadmap = 'deadline.roadmap'
+    output_steps = 'output.steps'
+    output_result = 'output.result'
+    owner_pic = 'owner.pic'
+    owner_teacher = 'owner.teacher'
+    owner_units = 'owner.units'
+    budget = 'budget'
+
+
+class WorkIntakeSixClearState(StrEnum):
+    """
+    Where the field's text comes from (the six tags of the form): story = prefilled from the story; answer = prefilled from an ask-back answer; suggested = an Oshin số suggestion; override = edited by hand; missing = required and still empty; optional = not required and empty.
+    """
+
+    story = 'story'
+    answer = 'answer'
+    suggested = 'suggested'
+    override = 'override'
+    missing = 'missing'
+    optional = 'optional'
+
+
+class WorkIntakeFlowGroup(StrEnum):
+    """
+    Lane of the flow diagram a field (and the questions mapped to it) feeds: get = input data, do = processing, out = result. Fields outside the diagram have none (null where used).
+    """
+
+    get = 'get'
+    do = 'do'
+    out = 'out'
+
+
+class SixRoField(BaseModel):
+    """
+    One field of the form.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    field_id: WorkIntakeSixClearFieldId
+    value: Annotated[str, Field(max_length=4000)]
+    """
+    Current text (redacted); empty string when there is none.
+    """
+    state: WorkIntakeSixClearState
+    required: bool
+    """
+    Must have text before submit, for this ticket's workplace mode.
+    """
+    stale: bool
+    """
+    True for a hand-edited field whose prefill source changed after the edit (the edit is kept).
+    """
+
+
+class Origin(StrEnum):
+    bank = 'bank'
+    llm = 'llm'
+
+
+class From(StrEnum):
+    """
+    Why the question is asked: grounded in the story, in an uploaded file, or about something the story does not say.
+    """
+
+    story = 'story'
+    file = 'file'
+    missing = 'missing'
+
+
+class Option(RootModel[str]):
+    root: Annotated[str, Field(max_length=80, min_length=1)]
+
+
+class Kind2(StrEnum):
+    """
+    files = the file-map question (only bank.files); choice = every other question.
+    """
+
+    files = 'files'
+    choice = 'choice'
+
+
+class AskBackQuestion(BaseModel):
+    """
+    One closed question of 'Oshin số hỏi lại' (spec work-intake R-25, §Design 'Hợp đồng câu hỏi'): the ONE shape stored in work_intake.askback and rendered by the Portal as is. Bank questions (origin=bank) are deterministic; LLM questions (origin=llm, phase 2) are shown only after the deterministic checks + the output guard pass. The Portal derives the visible source label from `from` (+ file_ref / question_id) through one fixed table; it never infers anything else. `field` is the one Phiếu 6 RÕ field the answer fills.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    question_id: Annotated[
+        str, Field(pattern='^(bank\\.[a-z_]+|llm\\.[a-z]+(\\.[a-z]+)?\\.[0-9a-f]{8})$')
+    ]
+    """
+    Stable id (AD-23): bank.<key> for a bank question; llm.<field>.<first 8 hex of sha256(text)> for an LLM question — asking again keeps the earlier answer when the id is unchanged.
+    """
+    origin: Origin
+    field: WorkIntakeSixClearFieldId
+    from_: Annotated[From, Field(alias='from')]
+    """
+    Why the question is asked: grounded in the story, in an uploaded file, or about something the story does not say.
+    """
+    file_ref: Annotated[str | None, Field(max_length=255)] = None
+    """
+    Name of an uploaded file of this ticket the question is about (from=file, or from=story with a file).
+    """
+    evidence: Annotated[str | None, Field(max_length=200)] = None
+    """
+    Substring of the redacted story the question is grounded in (from=story).
+    """
+    text: Annotated[str, Field(max_length=160, min_length=8)]
+    options: Annotated[list[Option], Field(max_length=4, min_length=2)]
+    """
+    Distinct closed choices. With allow_other=true the LAST option is the open one (e.g. 'Còn thứ khác'): choosing it opens the free-text box.
+    """
+    allow_other: bool
+    """
+    true = the LAST option opens a free-text box (other_text); false = closed choices only.
+    """
+    group: WorkIntakeFlowGroup | None
+    """
+    Flow-diagram lane, set by the server from `field` (deterministic table); null = not a diagram node.
+    """
+    node_label: Annotated[str, Field(max_length=80, min_length=1)]
+    """
+    Short label of the diagram node (bank: fixed; llm: the field's short label).
+    """
+    kind: Kind2
+    """
+    files = the file-map question (only bank.files); choice = every other question.
+    """
+
+
+class WorkIntakeWorkplaceMode(StrEnum):
+    """
+    Văn phòng / Shop / Nhà thuốc / Tiêm chủng / Lab (chosen by the submitter, among the options of the submitter's tenant: `WorkIntakeSettings.workplace_options`).
+    """
+
+    office = 'office'
+    fptshop = 'fptshop'
+    longchau = 'longchau'
+    vaccine = 'vaccine'
+    lab = 'lab'
+
+
+class WorkIntakeStatus(StrEnum):
+    """
+    Lifecycle; the one transition table is `work_intake.TRANSITIONS` (published in `WorkIntakeSettings.transitions`).
+    """
+
+    draft = 'draft'
+    asking = 'asking'
+    submitted = 'submitted'
+    triaging = 'triaging'
+    need_info = 'need_info'
+    approved = 'approved'
+    in_build = 'in_build'
+    live = 'live'
+    rejected = 'rejected'
+    duplicate = 'duplicate'
+    withdrawn = 'withdrawn'
+
+
+class WorkIntakeLane(StrEnum):
+    """
+    Where an approved ticket goes: teach (Dạy việc), factory, kb; not_fit only with `rejected`.
+    """
+
+    teach = 'teach'
+    factory = 'factory'
+    kb = 'kb'
+    not_fit = 'not_fit'
+
+
+class WorkIntakeDuplicateLevel(StrEnum):
+    none = 'none'
+    possible = 'possible'
+    strong = 'strong'
+
+
+class WorkIntakeDuplicateStatus(StrEnum):
+    """
+    `unavailable` = the check could not run (embedder down): visible, never a silent pass.
+    """
+
+    ok = 'ok'
+    unavailable = 'unavailable'
+
+
+class WorkIntake(BaseModel):
+    """
+    One ticket (without its story / questions — see `WorkIntakeDetail`). `title` is
+    stored redacted. `teacher_sub` / `pic_sub` are accounts set only by the team
+    (`update_work_intake`); the story itself carries only typed names.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    intake_id: Annotated[str, Field(pattern='^wi_[0-9a-f]{16}$')]
+    code: Annotated[str | None, Field(pattern='^OS-[0-9]{4,}$')]
+    """
+    Assigned at submit; null for a draft.
+    """
+    tenant_id: str
+    """
+    The submitter's tenant (the one source of the ticket's tenant).
+    """
+    submitter_sub: str
+    workplace_mode: WorkIntakeWorkplaceMode
+    workplace_chain: str
+    """
+    Tenant slug of the chain the work is for (NULL in the table = the ticket's own tenant_id, so never null here).
+    """
+    workplace_chain_name: str | None
+    """
+    `tenants.display_name` of `workplace_chain`.
+    """
+    title: Annotated[str, Field(max_length=200, min_length=1)]
+    status: WorkIntakeStatus
+    lane: WorkIntakeLane | None
+    assignee_sub: str | None
+    teacher_sub: str | None
+    pic_sub: str | None
+    duplicate_of: Annotated[
+        str | None, Field(pattern='^(intake:wi_[0-9a-f]{16}|workflow:[^/]+/.+)$')
+    ]
+    """
+    `intake:<intake_id>` or `workflow:<tenant_id>/<workflow_id>`.
+    """
+    teach_session_id: str | None
+    workflow_id: str | None
+    revision: Annotated[int, Field(ge=1)]
+    """
+    Optimistic concurrency: send it back as `expected_revision`.
+    """
+    submitted_at: AwareDatetime | None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+
+
+class WorkIntakeSummary(BaseModel):
+    """
+    A list row (`list_my_work_intakes`, `list_work_intakes_manage`). `tenant_name` is filled on the manage list (null on "mine").
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    intake_id: Annotated[str, Field(pattern='^wi_[0-9a-f]{16}$')]
+    code: Annotated[str | None, Field(pattern='^OS-[0-9]{4,}$')]
+    tenant_id: str
+    tenant_name: str | None
+    submitter_sub: str
+    workplace_mode: WorkIntakeWorkplaceMode
+    workplace_chain: str
+    """
+    Tenant slug of the chain the work is for (NULL in the table = the ticket's own tenant_id, so never null here).
+    """
+    workplace_chain_name: str | None
+    """
+    `tenants.display_name` of `workplace_chain`.
+    """
+    title: Annotated[str, Field(max_length=200, min_length=1)]
+    status: WorkIntakeStatus
+    lane: WorkIntakeLane | None
+    assignee_sub: str | None
+    duplicate_level: WorkIntakeDuplicateLevel | None
+    """
+    Level of the latest duplicate check; null = never checked.
+    """
+    duplicate_status: WorkIntakeDuplicateStatus | None
+    hours_per_month: Annotated[float | None, Field(ge=0.0)]
+    """
+    Computed from the story volume (never stored); null when incomplete.
+    """
+    submitted_at: AwareDatetime | None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+
+
+class WorkIntakePage(PageMeta):
+    items: list[WorkIntakeSummary]
+    next_cursor: str | None
+    """
+    Cursor for the next page; null when the page is the last one.
+    """
+    has_more: bool
+
+
+class ActorKind1(StrEnum):
+    submitter = 'submitter'
+    team = 'team'
+    system = 'system'
+
+
+class Kind3(StrEnum):
+    created = 'created'
+    status_changed = 'status_changed'
+    reply = 'reply'
+    duplicate_checked = 'duplicate_checked'
+    duplicate_ack = 'duplicate_ack'
+    lane_set = 'lane_set'
+    teach_linked = 'teach_linked'
+    live_linked = 'live_linked'
+    updated = 'updated'
+
+
+class WorkIntakeEvent(BaseModel):
+    """
+    One timeline entry. Who on the team acted is not exposed (`actor_kind` only).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    event_id: Annotated[str, Field(pattern='^wie_[0-9a-f]{16}$')]
+    intake_id: str
+    actor_kind: ActorKind1
+    kind: Kind3
+    from_status: WorkIntakeStatus | None
+    to_status: WorkIntakeStatus | None
+    body: str | None
+    """
+    Reply / reason text (redacted); null otherwise.
+    """
+    payload: dict[str, Any]
+    """
+    Kind-specific data (lane, check_id, choice, session_id, workflow_id, …); never a file name or object key.
+    """
+    created_at: AwareDatetime
+
+
+class WorkIntakeAttachmentRole(StrEnum):
+    """
+    input = a sample input of the step; result = a sample output; other.
+    """
+
+    input = 'input'
+    result = 'result'
+    other = 'other'
+
+
+class WorkIntakeAnswer(BaseModel):
+    """
+    One answer: a `choice` from the question's `options`, and/or `other_text` where the question `allow_other`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    question_id: Annotated[str, Field(min_length=1)]
+    choice: Annotated[str | None, Field(max_length=80)] = None
+    other_text: Annotated[str | None, Field(max_length=1000)] = None
+
+
+class LlmOutcome(Enum):
+    llm = 'llm'
+    partial = 'partial'
+    bank_only = 'bank_only'
+    NoneType_None = None
+
+
+class LlmReason(Enum):
+    tier_not_self_hosted = 'tier_not_self_hosted'
+    llm_unavailable = 'llm_unavailable'
+    timeout = 'timeout'
+    redaction_failed = 'redaction_failed'
+    leftover_sentinel = 'leftover_sentinel'
+    schema_invalid = 'schema_invalid'
+    too_few_valid = 'too_few_valid'
+    guard_input_block = 'guard_input_block'
+    guard_output_block = 'guard_output_block'
+    context_too_long = 'context_too_long'
+    NoneType_None = None
+
+
+class Kind4(StrEnum):
+    intake = 'intake'
+    workflow = 'workflow'
+
+
+class DuplicateCandidate(BaseModel):
+    """
+    One possible duplicate. For another tenant only name, tenant, status and the
+    person in charge are exposed (OQ-8) — never a definition or a story.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    ref: Annotated[str, Field(pattern='^(intake:wi_[0-9a-f]{16}|workflow:[^/]+/.+)$')]
+    """
+    `intake:<intake_id>` (another ticket) or `workflow:<tenant_id>/<workflow_id>` (a published workflow).
+    """
+    kind: Kind4
+    name: str
+    tenant_id: str
+    tenant_name: str | None
+    status: str
+    """
+    Ticket status, or `published` for a workflow.
+    """
+    owner: str | None
+    """
+    Person in charge (assignee / workflow owner).
+    """
+    similarity: Annotated[float | None, Field(ge=0.0, le=1.0)]
+    """
+    Embedding cosine; null for a lexical-only hit.
+    """
+    lexical: Annotated[float | None, Field(ge=0.0, le=1.0)]
+    systems_overlap: Annotated[float | None, Field(ge=0.0, le=1.0)]
+    output_match: bool | None
+    """
+    Tickets only; null for a workflow.
+    """
+    same_submitter: bool | None
+    """
+    Tickets only; null for a workflow.
+    """
+
+
+class DuplicateCheck(BaseModel):
+    """
+    Result of one deterministic duplicate check. `strong` only changes the warning
+    colour — similarity never blocks. `note` = the one-sentence explanation
+    (phase 2; rewritten only from these candidates, else the fixed template).
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    check_id: Annotated[str, Field(min_length=1)]
+    input_hash: Annotated[str, Field(pattern='^[0-9a-f]{64}$')]
+    """
+    sha256 of the normalised, redacted check text.
+    """
+    level: WorkIntakeDuplicateLevel
+    status: WorkIntakeDuplicateStatus
+    candidates: list[DuplicateCandidate]
+    note: Annotated[str | None, Field(max_length=200)]
+    checked_at: AwareDatetime
+
+
+class WorkIntakeDuplicateChoice(StrEnum):
+    proceed_different = 'proceed_different'
+    use_existing = 'use_existing'
+    merge_into = 'merge_into'
+
+
+class WorkIntakeDuplicateAck(BaseModel):
+    """
+    The owner's answer to a duplicate check (as stored).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    check_id: Annotated[str, Field(min_length=1)]
+    choice: WorkIntakeDuplicateChoice
+    target_ref: str | None
+    note: Annotated[str | None, Field(max_length=1000)]
+    """
+    "Khác ở điểm nào?" (redacted).
+    """
+    at: AwareDatetime
+
+
+class Action(RootModel[str]):
+    root: Annotated[str, Field(max_length=300)]
+
+
+class WorkIntakeStepWhere(StrEnum):
+    """
+    Where a step is done (the 11 places of the form, in form order). `other` is the fixed value of 'Khác': the typed system_name names the place.
+    """
+
+    internal_system = 'internal_system'
+    external_website = 'external_website'
+    excel_file = 'excel_file'
+    shared_file = 'shared_file'
+    email = 'email'
+    report_dashboard = 'report_dashboard'
+    marketplace_social = 'marketplace_social'
+    mobile_app = 'mobile_app'
+    pdf_document = 'pdf_document'
+    paper_notebook = 'paper_notebook'
+    other = 'other'
+
+
+class WorkIntakeStepEmailMode(StrEnum):
+    """
+    For an e-mail step: one_way = only sends; two_way = sends and reads the replies.
+    """
+
+    one_way = 'one_way'
+    two_way = 'two_way'
+
+
+class WorkIntakeVolumePer(StrEnum):
+    day = 'day'
+    week = 'week'
+    month = 'month'
+
+
+class WorkIntakeRunModeKind(StrEnum):
+    schedule = 'schedule'
+    on_new_data = 'on_new_data'
+    manual = 'manual'
+    other = 'other'
+
+
+class WorkIntakeStoryGoLive(BaseModel):
+    """
+    Wanted go-live date (YYYY-MM-DD; required only in the office mode) and why.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    date: str | None = None
+    why: Annotated[str | None, Field(max_length=300)] = None
+
+
+class WorkIntakeChecklistKey(StrEnum):
+    """
+    The 9 completeness items, in rail order (go_live is required only in the office mode).
+    """
+
+    title = 'title'
+    steps = 'steps'
+    input_files = 'input_files'
+    volume_count = 'volume_count'
+    volume_minutes = 'volume_minutes'
+    run_mode = 'run_mode'
+    recipient = 'recipient'
+    pic = 'pic'
+    go_live = 'go_live'
+
+
+class Limits1(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    max_file_bytes: Annotated[int, Field(ge=1)]
+    """
+    `AGENTOS_WORK_INTAKE_MAX_FILE_BYTES` (default 10 MiB).
+    """
+    max_ticket_bytes: Annotated[int, Field(ge=1)]
+    """
+    `AGENTOS_WORK_INTAKE_MAX_TICKET_BYTES` (default 50 MiB).
+    """
+    max_files: Annotated[int, Field(ge=1)]
+    """
+    `AGENTOS_WORK_INTAKE_MAX_FILES` (default 20).
+    """
+    max_files_per_step: Annotated[int, Field(ge=1)]
+    """
+    `AGENTOS_WORK_INTAKE_MAX_FILES_PER_STEP` (default 5).
+    """
+
+
+class WorkplaceOption(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    mode: WorkIntakeWorkplaceMode
+    chain: str
+    """
+    Tenant slug of the chain.
+    """
+    chain_name: str | None
+    """
+    `tenants.display_name` of the chain.
+    """
+
+
+class Duplicate(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tau_warn: Annotated[float, Field(gt=0.0, le=1.0)]
+    """
+    `AGENTOS_WORK_INTAKE_DUP_TAU_WARN` (default 0.80, provisional).
+    """
+    tau_strong: Annotated[float, Field(gt=0.0, le=1.0)]
+    """
+    `AGENTOS_WORK_INTAKE_DUP_TAU_STRONG` (default 0.88, provisional).
+    """
+
+
+class WorkIntakeSixRoFieldSpec(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    field_id: WorkIntakeSixClearFieldId
+    required_modes: list[WorkIntakeWorkplaceMode]
+    """
+    Workplace modes in which the field must have text before submit (empty = optional).
+    """
+    group: WorkIntakeFlowGroup | None
+
+
+class WorkIntakeExamples(BaseModel):
+    """
+    Versioned seed examples (AD-17), shown verbatim. Each item is the seed object as stored.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    version: Annotated[str, Field(min_length=1)]
+    mode: WorkIntakeWorkplaceMode
+    items: list[dict[str, Any]]
+
+
+class Sample(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    attachment_id: Annotated[str, Field(pattern='^wia_[0-9a-f]{16}$')]
+    file_name: Annotated[str, Field(min_length=1)]
+    input_name: Annotated[str, Field(min_length=1)]
+    step_key: str | None
+
+
+class TeachBrief(BaseModel):
+    """
+    What the Portal sends to `POST /teach/from-requirement` and `POST /uploads` (deterministic render, ≤ 12 000 characters).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: Annotated[str, Field(min_length=1)]
+    """
+    "<code> · <title>".
+    """
+    description: Annotated[str, Field(max_length=12000)]
+    samples: list[Sample]
+
+
+class WorkIntakeCreate(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    title: Annotated[str, Field(max_length=200, min_length=1)]
+    workplace_mode: WorkIntakeWorkplaceMode
+    workplace_chain: str | None = None
+    """
+    Omitted/null = the only chain of that mode in the caller's tenant; required (422 otherwise) where the tenant offers the mode for several chains (the frt hub).
+    """
+
+
+class WorkIntakeRevision(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    expected_revision: Annotated[int, Field(ge=1)]
+
+
+WorkIntakeMissingFileNotesAdditionalProperty = TypeAliasType(
+    "WorkIntakeMissingFileNotesAdditionalProperty", Annotated[str, Field(max_length=1000)]
+)
+
+
+class WorkIntakeMissingFileNotes(
+    RootModel[dict[constr(pattern=r'^[A-Za-z0-9_-]{1,64}$'), WorkIntakeMissingFileNotesAdditionalProperty]]
+):
+    root: Annotated[
+        dict[constr(pattern=r'^[A-Za-z0-9_-]{1,64}$'), WorkIntakeMissingFileNotesAdditionalProperty],
+        Field(max_length=20),
+    ]
+    """
+    "Thiếu file ở bước nào?" (D6): story step `key` → what is missing there (redacted;
+    may be empty when the person only ticked the step). Every key must be a step of the
+    story (else `422`). Empty object = nothing reported missing.
+
+    """
+
+
+class WorkIntakeRevisionResult(BaseModel):
+    """
+    Answer of `delete_work_intake_attachment` (D34): the ticket's new `revision`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    revision: Annotated[int, Field(ge=1)]
+
+
+class WorkIntakeReplyResult(BaseModel):
+    """
+    Answer of `create_work_intake_reply` (D5): the reply event and the ticket's new `revision`. A reply is a message only and never moves the ticket (D29); from `need_info` only `submit_work_intake` returns it to the team.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    event: WorkIntakeEvent
+    revision: Annotated[int, Field(ge=1)]
+
+
+class WorkIntakeAttachmentForm(BaseModel):
+    """
+    `POST /work-intake/{intake_id}/attachments` form fields.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    files: Annotated[list[bytes], Field(min_length=1)]
+    """
+    Repeat the field per file.
+    """
+    step_key: Annotated[str | None, Field(max_length=64)] = None
+    """
+    Story step the files belong to; omitted = the whole ticket.
+    """
+    role: WorkIntakeAttachmentRole
+    source_link: Annotated[str | None, Field(max_length=2000)] = None
+    """
+    http(s) link where the input comes from; no userinfo, no control characters.
+    """
+
+
+class WorkIntakeAnswersPut(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    answers: list[WorkIntakeAnswer]
+    missing_file_notes: WorkIntakeMissingFileNotes | None = None
+    expected_revision: Annotated[int, Field(ge=1)]
+
+
+OverridesAdditionalProperty = TypeAliasType(
+    "OverridesAdditionalProperty", Annotated[str | None, Field(max_length=4000)]
+)
+
+
+class WorkIntakeSixClearPut(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    overrides: dict[WorkIntakeSixClearFieldId, OverridesAdditionalProperty]
+    """
+    Field id → hand-edited text; `null` drops the edit. Keys are `WorkIntakeSixClearFieldId` values (any other key ⇒ `422`).
+    """
+    expected_revision: Annotated[int, Field(ge=1)]
+
+
+class WorkIntakeDuplicateAckPost(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    check_id: Annotated[str, Field(min_length=1)]
+    choice: WorkIntakeDuplicateChoice
+    target_ref: str | None = None
+    """
+    The candidate `ref` (required for use_existing / merge_into).
+    """
+    note: Annotated[str | None, Field(max_length=1000, min_length=1)] = None
+    """
+    "Khác ở điểm nào?" (required for proceed_different when the check found candidates).
+    """
+
+
+class WorkIntakeWithdrawPost(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    reason: Annotated[str | None, Field(max_length=1000)] = None
+
+
+class WorkIntakeReplyPost(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    body: Annotated[str, Field(max_length=4000, min_length=1)]
+
+
+class WorkIntakePatch(BaseModel):
+    """
+    Only the keys sent are applied; `null` clears a nullable field.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    status: WorkIntakeStatus | None = None
+    lane: WorkIntakeLane | None = None
+    reply: Annotated[str | None, Field(max_length=4000, min_length=1)] = None
+    """
+    Reply / reason shown to the submitter (required with need_info, rejected, duplicate).
+    """
+    assignee_sub: Annotated[str | None, Field(max_length=200)] = None
+    teacher_sub: Annotated[str | None, Field(max_length=200)] = None
+    """
+    Teacher's account (same tenant as the ticket).
+    """
+    pic_sub: Annotated[str | None, Field(max_length=200)] = None
+    """
+    PIC's account (same tenant; read-only access, OQ-30).
+    """
+    duplicate_of: Annotated[
+        str | None, Field(pattern='^(intake:wi_[0-9a-f]{16}|workflow:[^/]+/.+)$')
+    ] = None
+    workflow_id: Annotated[str | None, Field(min_length=1)] = None
+    """
+    With `status: live` — a published workflow of the ticket's tenant.
+    """
+
+
+class WorkIntakeTeachLinkPost(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    session_id: Annotated[str, Field(min_length=1)]
+
+
 class CatalogEntry(BaseModel):
     """
     One catalog hit, carrying enough signal to rank by reliability.
@@ -1688,7 +2700,7 @@ class OrgChartJobRole(BaseModel):
     workers: list[OrgChartWorker]
 
 
-class Kind2(StrEnum):
+class Kind5(StrEnum):
     division = 'division'
     department = 'department'
     unit = 'unit'
@@ -1705,7 +2717,7 @@ class OrgChartNode(BaseModel):
     tenant_id: str | None = None
     slug: str
     name: str
-    kind: Kind2
+    kind: Kind5
     head_sub: str | None = None
     worker_count: Annotated[int, Field(ge=0)]
     job_roles: list[OrgChartJobRole]
@@ -2090,6 +3102,18 @@ class WorkflowPublished(BaseModel):
     """
     Semver assigned by the server.
     """
+    draft_version_id: str | None = None
+    """
+    The draft this publish came from (draft publish only).
+    """
+    test_run_ids: list[str] | None = None
+    """
+    The passing test runs of the draft (draft publish only; empty when forced).
+    """
+    forced: bool | None = None
+    """
+    True when the draft was published with `force` and no passing test run.
+    """
 
 
 class WorkflowVersionRef(BaseModel):
@@ -2152,6 +3176,194 @@ class WorkflowVersionRestored(BaseModel):
     definition_hash: str
 
 
+class WorkflowText(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    path: str
+    """
+    `steps.<step id>.title`, `steps.<step id>.payload.summary`, `inputs.<name>.label`, …
+    """
+    text: str
+
+
+class WorkflowTexts(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    workflow_id: str
+    version: str
+    """
+    The running version — send it back as `base_version`.
+    """
+    texts: list[WorkflowText]
+
+
+class WorkflowTextEdit(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    path: Annotated[str, Field(max_length=300, min_length=1)]
+    text: Annotated[str, Field(max_length=4000)]
+    """
+    At most 2000 characters, not blank; a longer text is a 422 naming the path.
+    """
+
+
+class WorkflowTextEdits(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    base_version: Annotated[str, Field(max_length=64, min_length=1)]
+    edits: Annotated[list[WorkflowTextEdit], Field(max_length=100, min_length=1)]
+    changelog: Annotated[str | None, Field(max_length=500)] = None
+    """
+    Defaults to `sửa câu chữ: N chỗ`.
+    """
+
+
+class WorkflowTextChange(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    path: str
+    before: str
+    after: str
+
+
+class WorkflowTextEdited(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    workflow_id: str
+    status: Status5
+    version: str
+    version_id: str
+    definition_hash: str
+    changed: list[WorkflowTextChange]
+    """
+    Only the edits whose text differs from the base version.
+    """
+
+
+class SourceOrigin(StrEnum):
+    pack = 'pack'
+    api = 'api'
+
+
+class WorkflowSource(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    workflow_id: str
+    version: str
+    """
+    The running version.
+    """
+    source_version: str
+    """
+    The version this source produced.
+    """
+    source_origin: SourceOrigin
+    pack_id: str
+    stale: bool
+    definition: dict[str, Any]
+
+
+class WorkflowSourceEdit(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    base_version: Annotated[str, Field(max_length=64, min_length=1)]
+    definition: dict[str, Any]
+    """
+    The whole source definition, at most 1 MiB as JSON.
+    """
+    changelog: Annotated[str | None, Field(max_length=500)] = None
+    dry_run: bool | None = False
+    allow_stale_source: bool | None = False
+    reuse_credentials: Annotated[dict[str, str] | None, Field(max_length=64)] = None
+    """
+    New step id to a step of the running version whose active owner connection (same server) the new step reuses. Needs `mcp.credential.manage`.
+    """
+    publish: bool | None = True
+    """
+    False writes a draft (a version test runs pin to) instead of publishing; published later by `POST /workflows/{wf_id}/publish`.
+    """
+
+
+class Status8(StrEnum):
+    published = 'published'
+    dry_run = 'dry_run'
+    draft = 'draft'
+
+
+class Table(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str
+    version: str
+
+
+class CredentialsReusedItem(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    usage_id: str
+    server_key: str
+    from_usage: str
+
+
+class CredentialsMissingItem(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    usage_id: str | None
+    server_key: str | None
+    reason: str | None
+    message: str | None
+
+
+class WorkflowSourceEdited(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    workflow_id: str
+    status: Status8
+    version: str
+    """
+    The new version (dry run - the one it would get).
+    """
+    version_id: str | None = None
+    """
+    Absent on a dry run.
+    """
+    definition_hash: str | None = None
+    """
+    Absent on a dry run.
+    """
+    base_version: str
+    source_version: str
+    stale: bool
+    tables: list[Table]
+    """
+    The table versions the compiled definition is bound to.
+    """
+    diff: dict[str, Any]
+    """
+    The step and input diff against the running version, as `GET …/versions/diff`.
+    """
+    credentials_reused: list[CredentialsReusedItem] | None = None
+    """
+    The connections bound (dry run - that would be bound) from `reuse_credentials`.
+    """
+    credentials_missing: list[CredentialsMissingItem] | None = None
+    """
+    Dry run - the system calls the publish gate would still refuse for lack of an owner connection. Empty on a published edit.
+    """
+
+
 class WorkflowDeprecate(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -2163,7 +3375,7 @@ class WorkflowDeprecate(BaseModel):
     """
 
 
-class Status7(StrEnum):
+class Status9(StrEnum):
     deprecated = 'deprecated'
 
 
@@ -2172,7 +3384,7 @@ class WorkflowDeprecated(BaseModel):
         extra='forbid',
     )
     workflow_id: str
-    status: Status7
+    status: Status9
     replaced_by: str | None
     grace_until: AwareDatetime | None
     """
@@ -2191,7 +3403,7 @@ class WorkflowArchive(BaseModel):
     """
 
 
-class Status8(StrEnum):
+class Status10(StrEnum):
     archived = 'archived'
 
 
@@ -2200,7 +3412,7 @@ class WorkflowArchived(BaseModel):
         extra='forbid',
     )
     workflow_id: str
-    status: Status8
+    status: Status10
     already_archived: bool
     """
     True when the call was a no-op — archiving is idempotent.
@@ -2376,7 +3588,7 @@ class IssueRegressions(BaseModel):
     verdict: Verdict
 
 
-class Kind3(StrEnum):
+class Kind6(StrEnum):
     text = 'text'
 
 
@@ -2388,7 +3600,7 @@ class ChatTextMessage(BaseModel):
     text: Annotated[str, Field(min_length=1)]
 
 
-class Kind4(StrEnum):
+class Kind7(StrEnum):
     chip = 'chip'
 
 
@@ -2409,7 +3621,7 @@ class ChatChipMessage(BaseModel):
     chip_id: Annotated[str, Field(max_length=64)]
 
 
-class Kind5(StrEnum):
+class Kind8(StrEnum):
     form = 'form'
 
 
@@ -2426,7 +3638,7 @@ class ChatFormMessage(BaseModel):
     """
 
 
-class Kind6(StrEnum):
+class Kind9(StrEnum):
     confirm = 'confirm'
 
 
@@ -2452,7 +3664,7 @@ class ChatConfirmMessage(BaseModel):
     decision: Decision1
 
 
-class Kind7(StrEnum):
+class Kind10(StrEnum):
     attachment = 'attachment'
 
 
@@ -2801,6 +4013,13 @@ class McpServer(BaseModel):
     """
     Per-server transport override (null = use AGENTOS_MCP_TRANSPORT)
     """
+    allowed_roles: list[str] | None = None
+    """
+    Roles that may be offered / run this server's tools (kb-chat-intent-access
+    R-11, `mcp_access.tool_allowed`). null = open to everyone who may chat; an admin
+    always may.
+
+    """
 
 
 class TokenStrategy1(StrEnum):
@@ -2837,6 +4056,10 @@ class McpServerUpdateRequest(BaseModel):
     timeout_s: Annotated[int | None, Field(ge=1, le=300)] = None
     enabled: bool | None = None
     credential_headers: Annotated[list[str] | None, Field(max_length=8)] = None
+    allowed_roles: Annotated[list[str] | None, Field(max_length=32)] = None
+    """
+    Absent = unchanged; null or [] = open; each role ∈ auth.VALID_ROLES (else 422).
+    """
     reason: Annotated[str, Field(max_length=500, min_length=5)]
 
 
@@ -2994,7 +4217,7 @@ class McpEndpointList(BaseModel):
     servers: list[McpEndpointServer]
 
 
-class Status9(Enum):
+class Status11(Enum):
     planned = 'planned'
     ready = 'ready'
     NoneType_None = None
@@ -3015,7 +4238,7 @@ class McpEndpointUpdateRequest(BaseModel):
     """
     '' clears the borrow
     """
-    status: Status9 | None = None
+    status: Status11 | None = None
     reason: Annotated[str, Field(max_length=500, min_length=5)]
 
 
@@ -3144,7 +4367,7 @@ class McpCredentialRegisterRequest(BaseModel):
     """
 
 
-class Status10(StrEnum):
+class Status12(StrEnum):
     active = 'active'
     revoked = 'revoked'
 
@@ -3164,7 +4387,7 @@ class CrossTenantGrant(BaseModel):
     )
     id: str
     target_tenant: str
-    status: Status10
+    status: Status12
     source: Source4
     """
     migration = converted from a self-ticked group PAT (R-13)
@@ -3265,7 +4488,7 @@ class McpCredentialRotateRequest(BaseModel):
     expires_at: AwareDatetime
 
 
-class Status11(StrEnum):
+class Status13(StrEnum):
     revoked = 'revoked'
 
 
@@ -3273,7 +4496,7 @@ class McpCredentialRevokeResult(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    status: Status11
+    status: Status13
     credential_id: str
     bindings_revoked: Annotated[int, Field(ge=0)]
 
@@ -3389,6 +4612,23 @@ class SkippedItem(BaseModel):
     reason: str
 
 
+class Reason(StrEnum):
+    new = 'new'
+    changed = 'changed'
+    blocked = 'blocked'
+    no_verdict = 'no_verdict'
+
+
+class QuarantinedItem(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str
+    reason: Reason
+    description: str
+    definition_hash: Annotated[str, Field(pattern='^[0-9a-f]{64}$')]
+
+
 class PerServerError(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -3414,11 +4654,30 @@ class McpRefreshReport(BaseModel):
     overrides the label with a reason.
 
     """
+    quarantined: list[QuarantinedItem]
+    """
+    Tools the external guard holds until an admin approves them (catalog mode
+    `enforce`: disabled) or would hold (`monitor`: still enabled). Empty in `off`.
+    `definition_hash` names the definition reviewed; the approve route needs it.
+
+    """
     per_server_errors: list[PerServerError]
     """
     transport=aegis servers whose tools/list failed. Reported, never fatal: the other servers still refresh (spec mcp-aegis-inside R-4).
 
     """
+
+
+class McpToolApproveRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: Annotated[str, Field(min_length=1)]
+    definition_hash: Annotated[str, Field(pattern='^[0-9a-f]{64}$')]
+    """
+    The `definition_hash` of the refresh report the admin reviewed.
+    """
+    reason: Annotated[str, Field(max_length=500, min_length=5)]
 
 
 class McpToolLabelRequest(BaseModel):
@@ -3777,7 +5036,7 @@ class RecordingParamExpectations(BaseModel):
     account_check: bool | None = None
 
 
-class Reason(StrEnum):
+class Reason1(StrEnum):
     repeated_passive = 'repeated_passive'
     duplicate_click = 'duplicate_click'
     click_no_effect = 'click_no_effect'
@@ -3790,7 +5049,7 @@ class RecordingStepNoiseHint(BaseModel):
         extra='forbid',
     )
     seq: Annotated[int, Field(ge=0)]
-    reason: Reason
+    reason: Reason1
 
 
 class Effect1(Enum):
@@ -3831,7 +5090,7 @@ class RecordingStepListPut(BaseModel):
     """
 
 
-class Status12(StrEnum):
+class Status14(StrEnum):
     draft = 'draft'
 
 
@@ -3846,7 +5105,7 @@ class RecordingStepListSaved(BaseModel):
     recording_id: str
     parent_recording_id: str
     version: Annotated[int, Field(ge=1)]
-    status: Status12
+    status: Status14
     submit_seq: int | None
     effect: Effect1 | None
     teach_steps_rebound: Annotated[int, Field(ge=0)]
@@ -3876,11 +5135,11 @@ class TeachSessionPage(BaseModel):
     total: Annotated[int, Field(ge=0)]
 
 
-class Kind8(StrEnum):
+class Kind11(StrEnum):
     map_fold = 'map_fold'
 
 
-class Reason1(StrEnum):
+class Reason2(StrEnum):
     shared_recording = 'shared_recording'
 
 
@@ -3903,8 +5162,8 @@ class MapFoldProposal(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    kind: Kind8
-    reason: Reason1
+    kind: Kind11
+    reason: Reason2
     op_index: Annotated[None, Field(None)] = None
     recording_id: Annotated[str, Field(min_length=1)]
     step_ids: Annotated[list[str], Field(min_length=2)]
@@ -4219,7 +5478,7 @@ class DeviceTestReplayVerdict(StrEnum):
     error = 'error'
 
 
-class Status13(StrEnum):
+class Status15(StrEnum):
     ok = 'ok'
     failed = 'failed'
     skipped = 'skipped'
@@ -4231,7 +5490,7 @@ class DeviceTestReplayStep(BaseModel):
     )
     seq: Annotated[int, Field(ge=0)]
     action: str
-    status: Status13
+    status: Status15
     error: str | None = None
     screenshot_object_key: str | None = None
     """
@@ -4482,7 +5741,7 @@ class LoginPolicy1(StrEnum):
     shared = 'shared'
 
 
-class Status14(StrEnum):
+class Status16(StrEnum):
     active = 'active'
     archived = 'archived'
 
@@ -4524,7 +5783,7 @@ class TeachActivationRequest(BaseModel):
     schedule_spec: ScheduleSpec | None = None
 
 
-class Status15(StrEnum):
+class Status17(StrEnum):
     active = 'active'
 
 
@@ -4535,7 +5794,7 @@ class Data2(BaseModel):
 
     workflow_id: str
     worker_id: str
-    status: Status15 | None = None
+    status: Status17 | None = None
     schedule_mode: ScheduleMode | None = 'auto'
     cron: str | None = None
     next_run: str | None = None
@@ -4580,7 +5839,7 @@ class LegacyRecordingFrozen(BaseModel):
     detail: Detail2
 
 
-class Table(BaseModel):
+class Table1(BaseModel):
     name: str
     version: str
     pack_id: str
@@ -4590,7 +5849,7 @@ class Table(BaseModel):
 
 class PackTableList(BaseModel):
     tenant_id: str
-    tables: list[Table]
+    tables: list[Table1]
 
 
 class Version(BaseModel):
@@ -4633,7 +5892,7 @@ class PackTableVersionResult(PackTableDetail):
     flagged: list[dict[str, Any]]
 
 
-class Status16(StrEnum):
+class Status18(StrEnum):
     unchanged = 'unchanged'
     published = 'published'
 
@@ -4646,7 +5905,7 @@ class ChangedItem(BaseModel):
 
 class PackTableRepublish(BaseModel):
     workflow_id: str
-    status: Status16
+    status: Status18
     changed: list[ChangedItem]
     version: str | None = None
     version_id: str | None = None
@@ -4662,7 +5921,7 @@ class CapabilityCatalog(RootModel[list[CapabilityCatalogItem]]):
     root: list[CapabilityCatalogItem]
 
 
-class Kind9(StrEnum):
+class Kind12(StrEnum):
     workflow = 'workflow'
     skill = 'skill'
     worker = 'worker'
@@ -4675,7 +5934,7 @@ class Instance1(BaseModel):
 
 
 class Item1(BaseModel):
-    kind: Kind9
+    kind: Kind12
     id: str
     label: str | None
     ref: str
@@ -4702,7 +5961,7 @@ class CapabilityRegistryPage(BaseModel):
     next_cursor: str | None
 
 
-class Status17(StrEnum):
+class Status19(StrEnum):
     draft = 'draft'
     approved = 'approved'
     retired = 'retired'
@@ -4715,7 +5974,7 @@ class Item2(BaseModel):
     id: str
     tenant_id: str
     label: str
-    status: Status17
+    status: Status19
     card_version: int
     card_hash: str
     body: dict[str, Any]
@@ -4745,13 +6004,13 @@ class CapabilityCardGeneration(BaseModel):
     system: CapabilityCardGenerationCounts | None = None
 
 
-class Status18(StrEnum):
+class Status20(StrEnum):
     approved = 'approved'
 
 
 class CapabilityCardApproval(BaseModel):
     card_id: str
-    status: Status18
+    status: Status20
     indexed: bool
     superseded: list[str]
     index_rows: int | None = None
@@ -4764,13 +6023,13 @@ class CapabilityCardRetireRequest(BaseModel):
     reason: Annotated[str | None, Field(max_length=200, min_length=1)] = 'rejected'
 
 
-class Status19(StrEnum):
+class Status21(StrEnum):
     retired = 'retired'
 
 
 class CapabilityCardRetirement(BaseModel):
     card_id: str
-    status: Status19
+    status: Status21
 
 
 class NotThi(BaseModel):
@@ -4800,7 +6059,7 @@ class CapabilityCardRevisionRequest(BaseModel):
     en: CapabilityCardLanguageEdit | None = None
 
 
-class Status20(StrEnum):
+class Status22(StrEnum):
     draft = 'draft'
     approved = 'approved'
     retired = 'retired'
@@ -4808,7 +6067,7 @@ class Status20(StrEnum):
 
 class CapabilityCardRevision(BaseModel):
     card_id: str
-    status: Status20
+    status: Status22
     created: bool
     from_card: str
 
@@ -4834,13 +6093,13 @@ class CapabilityCurationPage(BaseModel):
     next_cursor: str | None
 
 
-class Status21(StrEnum):
+class Status23(StrEnum):
     curated = 'curated'
 
 
 class CapabilitySuggestionApproval(BaseModel):
     event_id: int
-    status: Status21
+    status: Status23
     example_id: int
     label: str
 
@@ -4852,13 +6111,13 @@ class CapabilitySuggestionRejectRequest(BaseModel):
     reason: Annotated[str, Field(max_length=200, min_length=3)]
 
 
-class Status22(StrEnum):
+class Status24(StrEnum):
     rejected = 'rejected'
 
 
 class CapabilitySuggestionRejection(BaseModel):
     event_id: int
-    status: Status22
+    status: Status24
 
 
 class CapabilityCoverage(BaseModel):
@@ -4915,7 +6174,7 @@ class Role1(StrEnum):
     extra = 'extra'
 
 
-class Status23(StrEnum):
+class Status25(StrEnum):
     active = 'active'
     removed = 'removed'
 
@@ -4930,7 +6189,7 @@ class NotifyRecipient(BaseModel):
     Lower-cased address.
     """
     role: Role1
-    status: Status23
+    status: Status25
     added_by: str | None = None
     added_at: AwareDatetime | None = None
 
@@ -5068,7 +6327,7 @@ class Card(StrEnum):
     error_recovery = 'error_recovery'
 
 
-class Kind10(StrEnum):
+class Kind13(StrEnum):
     retry_failed = 'retry_failed'
     open_login = 'open_login'
     reteach = 'reteach'
@@ -5085,7 +6344,7 @@ class RunSummaryRecoveryAction(BaseModel):
     )
     id: str
     label: str
-    kind: Kind10
+    kind: Kind13
 
 
 class RunSummaryDiffRow(BaseModel):
@@ -5153,7 +6412,7 @@ class RunSummaryNumbers(BaseModel):
     rules: list[Rule] | None = None
 
 
-class Status24(StrEnum):
+class Status26(StrEnum):
     pending = 'pending'
     running = 'running'
     ok = 'ok'
@@ -5181,7 +6440,7 @@ class RunMapItemEvent(BaseModel):
     index: Annotated[int, Field(ge=0)]
     total: Annotated[int, Field(ge=1)]
     row_label: str | None = None
-    status: Status24
+    status: Status26
 
 
 class RunAwaitingLoginEvent(BaseModel):
@@ -5421,7 +6680,7 @@ class KbChatSwitchMessage(BaseModel):
     row_version: Annotated[int, Field(ge=0)]
 
 
-class Action(StrEnum):
+class Action1(StrEnum):
     off = 'off'
     on = 'on'
     message = 'message'
@@ -5429,7 +6688,7 @@ class Action(StrEnum):
 
 class KbChatSwitchLogEntry(BaseModel):
     id: int
-    action: Action
+    action: Action1
     actor: str
     created_at: AwareDatetime
     reason: str | None
@@ -5569,7 +6828,7 @@ class KbChatConfirmResult(BaseModel):
     data: Data4
 
 
-class Status25(StrEnum):
+class Status27(StrEnum):
     active = 'active'
     archived = 'archived'
 
@@ -5582,7 +6841,7 @@ class KbConversationBrief(BaseModel):
     id: str
     title: str
     scope_id: int | None
-    status: Status25
+    status: Status27
     created_at: AwareDatetime
     updated_at: AwareDatetime
     scope_label: str | None
@@ -5684,22 +6943,22 @@ class CoworkConversationRenamed(BaseModel):
     conversation: Conversation
 
 
-class Status27(StrEnum):
+class Status29(StrEnum):
     hidden = 'hidden'
 
 
 class CoworkConversationHidden(BaseModel):
     conversation_id: str
-    status: Status27
+    status: Status29
     changed: bool
 
 
-class Kind11(StrEnum):
+class Kind14(StrEnum):
     run = 'run'
     teach = 'teach'
 
 
-class Status28(StrEnum):
+class Status30(StrEnum):
     running = 'running'
     needs_me = 'needs_me'
     done = 'done'
@@ -5707,13 +6966,13 @@ class Status28(StrEnum):
 
 
 class CoworkMyWorkItem(BaseModel):
-    kind: Kind11
+    kind: Kind14
     id: str
     title: str
     """
     Human name, never an id.
     """
-    status: Status28
+    status: Status30
     started_at: AwareDatetime
     finished_at: AwareDatetime | None
     conversation_id: str | None
@@ -5823,7 +7082,7 @@ class Feedback2(IntEnum):
     integer__1 = -1
 
 
-class Kind12(StrEnum):
+class Kind15(StrEnum):
     faq = 'faq'
     document = 'document'
     none = 'none'
@@ -5837,7 +7096,7 @@ class KbFeedbackAnswerSource(BaseModel):
 
     """
 
-    kind: Kind12
+    kind: Kind15
     faq_id: int | None
     faq_code: str | None
     """
@@ -5950,7 +7209,7 @@ class KbRegressionCaseUpdate(BaseModel):
     expected_document_id: Annotated[int | None, Field(ge=1)] = None
 
 
-class Status29(StrEnum):
+class Status31(StrEnum):
     active = 'active'
     retired = 'retired'
 
@@ -5970,7 +7229,7 @@ class KbRegressionCase(BaseModel):
     Cause group of the backlog row when marked (R-2).
     """
     category_id: int | None
-    status: Status29
+    status: Status31
     created_by: str
     created_at: AwareDatetime
     updated_at: AwareDatetime
@@ -5993,7 +7252,7 @@ class Trigger(StrEnum):
     manual = 'manual'
 
 
-class Status30(StrEnum):
+class Status32(StrEnum):
     queued = 'queued'
     running = 'running'
     completed = 'completed'
@@ -6005,7 +7264,7 @@ class KbRegressionRun(BaseModel):
     id: int
     trigger: Trigger
     day: date_aliased | None
-    status: Status30
+    status: Status32
     case_cap: int
     case_count: int
     passed: int
@@ -6152,7 +7411,7 @@ class CancelLevel(Enum):
     NoneType_None = None
 
 
-class Kind13(StrEnum):
+class Kind16(StrEnum):
     proposed = 'proposed'
     blocked = 'blocked'
 
@@ -6162,7 +7421,7 @@ class CancelProposal(BaseModel):
     #2769 — the publish gate's verdict, never a person's (`faq_gate_proposal.proposal_of`): `proposed` = "Đề xuất huỷ" waiting in the chain for HR; `blocked` = "Cổng chặn", `rejected` with no human cancel code. `reason` = gate reason code, `detail` = the gate's sentence. Null otherwise.
     """
 
-    kind: Kind13
+    kind: Kind16
     reason: str
     detail: str
 
@@ -6598,13 +7857,13 @@ class KbWarningPendingFaq(BaseModel):
     question: str
 
 
-class Kind14(StrEnum):
+class Kind17(StrEnum):
     group = 'group'
     role = 'role'
 
 
 class KbWarningUnmatched(BaseModel):
-    kind: Kind14
+    kind: Kind17
     value: str
 
 
@@ -6656,7 +7915,7 @@ class M3a(BaseModel):
     edited: KbRatio
 
 
-class Reason2(BaseModel):
+class Reason3(BaseModel):
     code: str
     count: int
     share: float | None
@@ -6668,7 +7927,7 @@ class Reason2(BaseModel):
 
 class M7(BaseModel):
     total: int
-    reasons: list[Reason2]
+    reasons: list[Reason3]
 
 
 class M8(BaseModel):
@@ -6731,7 +7990,7 @@ class KbQualityDocumentPage(BaseModel):
     """
 
 
-class Kind15(StrEnum):
+class Kind18(StrEnum):
     breach = 'breach'
     not_configured = 'not_configured'
     not_supported = 'not_supported'
@@ -6751,7 +8010,7 @@ class KbQualityBreach(BaseModel):
 
     """
 
-    kind: Kind15
+    kind: Kind18
     metric: str
     period: Period
     department: str | None = None
@@ -6973,7 +8232,7 @@ class ValueType(StrEnum):
     text = 'text'
 
 
-class Status31(StrEnum):
+class Status33(StrEnum):
     candidate = 'candidate'
     published = 'published'
     rejected = 'rejected'
@@ -6993,7 +8252,7 @@ class KbFact(BaseModel):
     value_type: ValueType
     section_id: int | None
     evidence_span: str
-    status: Status31
+    status: Status33
     published_by: str | None
     published_at: AwareDatetime | None
     reject_reason: str | None
@@ -7039,7 +8298,7 @@ class Decision4(StrEnum):
     overridden = 'overridden'
 
 
-class Origin(StrEnum):
+class Origin1(StrEnum):
     """
     `human` when the row records an approval stage or an actor role, else `system` (the gate's own decision, v2 R-52).
     """
@@ -7071,7 +8330,7 @@ class KbGateLogEntry(BaseModel):
     """
     Owner department of `coalesce(document_id, faq.source_document_id)`; null = none (v2 R-37).
     """
-    origin: Origin
+    origin: Origin1
     """
     `human` when the row records an approval stage or an actor role, else `system` (the gate's own decision, v2 R-52).
     """
@@ -7081,7 +8340,7 @@ class KbGateLogList(BaseModel):
     entries: list[KbGateLogEntry]
 
 
-class Kind16(StrEnum):
+class Kind19(StrEnum):
     """
     `value` = contradicting values (R-25); `doc_date` = unorderable document versions (R-27).
     """
@@ -7090,14 +8349,14 @@ class Kind16(StrEnum):
     doc_date = 'doc_date'
 
 
-class Status32(StrEnum):
+class Status34(StrEnum):
     open = 'open'
     resolved = 'resolved'
 
 
 class KbConflict(BaseModel):
     id: int
-    kind: Kind16
+    kind: Kind19
     """
     `value` = contradicting values (R-25); `doc_date` = unorderable document versions (R-27).
     """
@@ -7105,7 +8364,7 @@ class KbConflict(BaseModel):
     subject_a: str
     subject_b: str
     detail: str
-    status: Status32
+    status: Status34
     scope_id: int | None
     scope_label: str | None
     resolved_by: str | None
@@ -7575,14 +8834,14 @@ class KbDocumentStatus(StrEnum):
     link_only = 'link_only'
 
 
-class Kind17(StrEnum):
+class Kind20(StrEnum):
     all = 'all'
     group = 'group'
     role = 'role'
 
 
 class KbDocumentAudienceEntry(BaseModel):
-    kind: Kind17
+    kind: Kind20
     value: str
     """
     Empty string when `kind` is `all`.
@@ -7781,7 +9040,7 @@ class KbUploadAccepted(BaseModel):
     """
 
 
-class Status33(StrEnum):
+class Status35(StrEnum):
     processing = 'processing'
     ready = 'ready'
     failed = 'failed'
@@ -7795,7 +9054,7 @@ class KbJob(BaseModel):
 
     job_id: str
     document_id: int | None
-    status: Status33
+    status: Status35
     error_code: str | None
     filename: str
     title: str
@@ -7811,7 +9070,7 @@ class KbJob(BaseModel):
     """
 
 
-class Status34(StrEnum):
+class Status36(StrEnum):
     active = 'active'
     archived = 'archived'
 
@@ -7835,7 +9094,7 @@ class KbScope(BaseModel):
     label: str
     aliases: list[str]
     source_department_codes: list[str]
-    status: Status34
+    status: Status36
 
 
 class KbScopeListItem(KbScope):
@@ -8044,7 +9303,7 @@ class Mode5(StrEnum):
     ingest = 'ingest'
 
 
-class Status35(StrEnum):
+class Status37(StrEnum):
     processing = 'processing'
 
 
@@ -8062,14 +9321,14 @@ class KbDocLinkResult(BaseModel):
     """
     Ingest job / Temporal workflow id (`kb-ingest-…`).
     """
-    status: Status35
+    status: Status37
     external_url: str
     reason: None
     reason_text: None
     document: None
 
 
-class Status36(StrEnum):
+class Status38(StrEnum):
     active = 'active'
     archived = 'archived'
 
@@ -8086,7 +9345,7 @@ class KbCategory(BaseModel):
     """
     label: str
     ord: int
-    status: Status36
+    status: Status38
     owner_contact: str | None
     owner_department_slug: str | None
     created_at: AwareDatetime
@@ -8175,7 +9434,7 @@ class KbWorklistCounts(BaseModel):
     """
 
 
-class Status37(StrEnum):
+class Status39(StrEnum):
     quarantined = 'quarantined'
 
 
@@ -8198,7 +9457,7 @@ class KbTableQuarantined(BaseModel):
     measure: str | None
     unit: str | None
     row_count: int
-    status: Status37
+    status: Status39
     quarantine_reason: QuarantineReason
     source_hash: str
     created_at: AwareDatetime
@@ -8315,7 +9574,7 @@ class KbDictionaryLevel(StrEnum):
     admin = 'admin'
 
 
-class Status38(Enum):
+class Status40(Enum):
     """
     Omitted / null ⇒ `active` for Cấp 2 / Quản trị, `proposed` for Cấp 1 (v2 R-47). Any other value ⇒ 422 `VALIDATION_ERROR`.
     """
@@ -8325,7 +9584,7 @@ class Status38(Enum):
     NoneType_None = None
 
 
-class Kind18(StrEnum):
+class Kind21(StrEnum):
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -8343,25 +9602,25 @@ class KbShorthandCreate(BaseModel):
     """
     Required (non-empty) when `status` is `active`.
     """
-    status: Status38 | None = None
+    status: Status40 | None = None
     """
     Omitted / null ⇒ `active` for Cấp 2 / Quản trị, `proposed` for Cấp 1 (v2 R-47). Any other value ⇒ 422 `VALIDATION_ERROR`.
     """
-    kind: Kind18 | None = 'abbreviation'
+    kind: Kind21 | None = 'abbreviation'
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
     note: Annotated[str | None, Field(max_length=300)] = ''
 
 
-class Status39(Enum):
+class Status41(Enum):
     active = 'active'
     proposed = 'proposed'
     rejected = 'rejected'
     NoneType_None = None
 
 
-class Kind19(Enum):
+class Kind22(Enum):
     abbreviation = 'abbreviation'
     synonym = 'synonym'
     NoneType_None = None
@@ -8372,12 +9631,12 @@ class KbShorthandPatch(BaseModel):
     At least one field must be non-null (422 otherwise).
     """
 
-    status: Status39 | None = None
+    status: Status41 | None = None
     expansion: Annotated[str | None, Field(max_length=200)] = None
     """
     Stored trimmed.
     """
-    kind: Kind19 | None = None
+    kind: Kind22 | None = None
 
 
 class KbShorthandMineRequest(BaseModel):
@@ -8456,7 +9715,7 @@ class KbShorthandImportForm(BaseModel):
     """
 
 
-class Action1(StrEnum):
+class Action2(StrEnum):
     new = 'new'
     overwrite = 'overwrite'
     skip = 'skip'
@@ -8481,7 +9740,7 @@ class KbShorthandImportRow(BaseModel):
     """
     Abbreviation meaning (empty for a set).
     """
-    action: Action1
+    action: Action2
     reason: str | None
     """
     `shared_entry` | `same_meaning` | `kept_existing` | `reuse` (a rejected row is reused), or the Vietnamese error text.
@@ -8643,13 +9902,13 @@ class KbSynonymMineRequest(BaseModel):
     """
 
 
-class Action2(StrEnum):
+class Action3(StrEnum):
     created = 'created'
     added_to = 'added_to'
     skipped = 'skipped'
 
 
-class Reason3(StrEnum):
+class Reason4(StrEnum):
     """
     Only on `skipped`. `set_invalid` = the touched set has fewer than 2 active members (pre-v2 data) and must be repaired by a person first.
     """
@@ -8668,7 +9927,7 @@ class KbSynonymSuggestion(BaseModel):
     One AI / sample synonym suggestion (`kb_synonym_sets.suggest_set`, v2 R-44) — never active.
     """
 
-    action: Action2
+    action: Action3
     terms: list[str]
     """
     The suggested terms (for `added_to`, the members added).
@@ -8677,7 +9936,7 @@ class KbSynonymSuggestion(BaseModel):
     """
     The set created / added to / touched.
     """
-    reason: Reason3 | None = None
+    reason: Reason4 | None = None
     """
     Only on `skipped`. `set_invalid` = the touched set has fewer than 2 active members (pre-v2 data) and must be repaired by a person first.
     """
@@ -8729,7 +9988,7 @@ class KbSynonymSetList(BaseModel):
     my_level: KbDictionaryLevel
 
 
-class Status40(Enum):
+class Status42(Enum):
     """
     Omitted ⇒ `active` for Cấp 2 / Quản trị, `proposed` for Cấp 1.
     """
@@ -8744,7 +10003,7 @@ class KbSynonymSetCreate(BaseModel):
     """
     2–10 distinct terms after normalisation (else 422 `SYNONYM_SET_SIZE`).
     """
-    status: Status40 | None = None
+    status: Status42 | None = None
     """
     Omitted ⇒ `active` for Cấp 2 / Quản trị, `proposed` for Cấp 1.
     """
@@ -8871,7 +10130,7 @@ class KbSource(BaseModel):
     updated_at: AwareDatetime
 
 
-class Status41(StrEnum):
+class Status43(StrEnum):
     running = 'running'
     ok = 'ok'
     partial = 'partial'
@@ -8911,7 +10170,7 @@ class KbSourceSyncRun(BaseModel):
     """
     True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).
     """
-    status: Status41
+    status: Status43
     trigger: Trigger2
     workflow_id: str
     since_cursor: str | None
@@ -8950,7 +10209,7 @@ class KbSourceList(BaseModel):
     trusted_hosts_source: TrustedHostsSource
 
 
-class Kind20(StrEnum):
+class Kind23(StrEnum):
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -8965,7 +10224,7 @@ class KbSourceCreate(BaseModel):
     """
     Stored trimmed; unique per tenant (422 on a clash).
     """
-    kind: Kind20 | None = 'connector'
+    kind: Kind23 | None = 'connector'
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -8983,7 +10242,7 @@ class KbSourceCreate(BaseModel):
     """
 
 
-class Status42(Enum):
+class Status44(Enum):
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -9008,7 +10267,7 @@ class KbSourcePatch(BaseModel):
     """
     Empty string clears it.
     """
-    status: Status42 | None = None
+    status: Status44 | None = None
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -9052,7 +10311,7 @@ class KbSourceRunList(BaseModel):
     source_id: int
 
 
-class Status43(StrEnum):
+class Status45(StrEnum):
     running = 'running'
 
 
@@ -9062,7 +10321,7 @@ class KbSourceSyncStarted(BaseModel):
     """
     `kb-sync-<source_id>-<run_id>`
     """
-    status: Status43
+    status: Status45
     source_id: int
 
 
@@ -9073,7 +10332,7 @@ class KbSettingValue(RootModel[bool | int | float | str]):
     """
 
 
-class Kind21(StrEnum):
+class Kind24(StrEnum):
     int = 'int'
     float = 'float'
     bool = 'bool'
@@ -9107,7 +10366,7 @@ class KbSetting(BaseModel):
     """
     Panel section (ingest, ocr, rerank, answer, retrieval).
     """
-    kind: Kind21
+    kind: Kind24
     value: KbSettingValue
     source: Source8
     seed_value: KbSettingValue
@@ -9224,6 +10483,87 @@ class KbSettingWrite(BaseModel):
     value: KbSettingValue
 
 
+class WorkflowSourceCreate(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    pack_id: Annotated[str, Field(max_length=128, min_length=1)]
+    """
+    The installed pack whose servers and tools the source uses.
+    """
+    workflow_id: Annotated[str, Field(pattern='^[a-z][a-z0-9_]{2,79}$')]
+    """
+    The new id (stored as `<id>.<tenant>` on a shared pack).
+    """
+    name: Annotated[str, Field(max_length=200, min_length=1)]
+    description: Annotated[str, Field(max_length=2000, min_length=1)]
+    worker_id: Annotated[str | None, Field(max_length=200)] = None
+    """
+    The pack's digital worker (the only one accepted); omit for it.
+    """
+    visibility: Visibility | None = 'personal'
+    definition: dict[str, Any]
+    """
+    The whole source definition, at most 1 MiB as JSON.
+    """
+    changelog: Annotated[str | None, Field(max_length=500)] = None
+    dry_run: bool | None = False
+    publish: bool | None = False
+    """
+    True publishes 1.0.0 at once; false (default) writes a draft.
+    """
+
+
+class Status46(StrEnum):
+    draft = 'draft'
+    published = 'published'
+    dry_run = 'dry_run'
+
+
+class Table2(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str
+    version: str
+
+
+class WorkflowSourceCreated(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    workflow_id: str
+    pack_id: str
+    worker_id: str
+    visibility: str
+    status: Status46
+    version: str
+    """
+    The draft version (`1.0.0+snapshot.<hash12>`), `1.0.0` when published or on a dry run.
+    """
+    version_id: str | None = None
+    """
+    Absent on a dry run.
+    """
+    definition_hash: str | None = None
+    tables: list[Table2]
+    """
+    The table versions the compiled definition is bound to.
+    """
+    steps: list[str]
+    """
+    The compiled step ids, in order.
+    """
+    approval_required_steps: list[str]
+    """
+    The steps whose skill type is L3+ (they needed `workflow.publish_wide`).
+    """
+    credentials_missing: list[CredentialsMissingItem]
+    """
+    The system calls the publish gate would refuse for lack of an owner connection.
+    """
+
+
 class Error(BaseModel):
     """
     The platform error envelope. Matches what the server actually emits
@@ -9244,6 +10584,40 @@ class KbErrorEnvelope(RootModel[Error | KbError]):
     """
     Either the platform `Error` (FastAPI 422 field list, legacy string refusals) or a KB code object.
     """
+
+
+class Tool(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    server_key: str
+    tool: str
+    effects: McpEffects | None
+    delegation_level: str | None
+
+
+class SkillBlocker(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    code: SkillBlockerCode
+    owner: SkillBlockerOwner
+    server_key: str | None
+    message: str
+
+
+class CatalogSystem(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    server_key: str
+    display_name: str
+    source: SkillCatalogSource
+    tenant_status: CatalogSystemStatus
+    reachable: bool
+    endpoint_status: CatalogEndpointStatus
+    your_credential: CatalogCredential
+    skills: Annotated[int, Field(ge=0)]
 
 
 class Run(BaseModel):
@@ -9321,6 +10695,216 @@ class DeviceRecordingCreate(BaseModel):
     name: Annotated[str | None, Field(max_length=200)] = None
     target_url: Annotated[str | None, Field(max_length=2048)] = None
     effect: RecordingEffect | None = None
+
+
+class WorkIntakeSixClear(BaseModel):
+    """
+    Phiếu 6 RÕ of one work-intake ticket (spec work-intake R-6, OQ-1): the 15 fields in form order, each with its current text and where that text came from. The ONE list of the 15 keys is WorkIntakeSixClearFieldId below; the server (services/runtime/work_intake/six_ro.py) projects the fields from the story + the ask-back answers and stores only the fields a person edited by hand. Which fields are required depends on the workplace mode (deadline.target only for office) and is published by GET /work-intake/settings (six_ro_fields).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    fields: list[SixRoField]
+    """
+    Exactly the 15 fields (the server always sends all of them), each field_id once, in WorkIntakeSixClearFieldId order.
+    """
+
+
+class WorkIntakeAttachment(BaseModel):
+    """
+    A stored file of a ticket; download via `download_work_intake_attachment`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    attachment_id: Annotated[str, Field(pattern='^wia_[0-9a-f]{16}$')]
+    intake_id: str
+    event_id: str | None
+    step_key: Annotated[str | None, Field(max_length=64)]
+    """
+    Stable id of the story step; null = the whole ticket.
+    """
+    role: WorkIntakeAttachmentRole
+    file_name: Annotated[str, Field(max_length=255, min_length=1)]
+    content_type: str
+    size_bytes: Annotated[int, Field(ge=0)]
+    sha256: Annotated[str, Field(pattern='^[0-9a-f]{64}$')]
+    source_link: Annotated[str | None, Field(max_length=2000)]
+    """
+    Input link as typed (http/https, no userinfo); never fetched by the server.
+    """
+    created_at: AwareDatetime
+
+
+class WorkIntakeChecklistItem(BaseModel):
+    """
+    One of the 9 completeness items (computed, never stored; owner `work_intake/story.py`).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    key: WorkIntakeChecklistKey
+    done: bool
+    required: bool
+    """
+    False for go-live outside the office mode.
+    """
+
+
+class WorkIntakeAskBack(BaseModel):
+    """
+    The questions of the ticket and their answers. `questions_stale` = the story
+    changed after the questions were built (ask again). `llm_outcome` / `llm_reason`
+    say what the LLM pass gave (phase 2): `bank_only` with a reason is the visible
+    note "Oshin số chưa gợi ý được câu riêng: <lý do>"; null before any pass.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    questions: list[AskBackQuestion]
+    answers: list[WorkIntakeAnswer]
+    missing_file_notes: WorkIntakeMissingFileNotes
+    questions_stale: bool
+    llm_outcome: LlmOutcome | None
+    llm_reason: LlmReason | None
+
+
+class WorkIntakeStoryStep(BaseModel):
+    """
+    One step of the job. `key` is its stable id (attachments and missing-file notes refer to it); unique within the story.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    key: Annotated[str, Field(pattern='^[A-Za-z0-9_-]{1,64}$')]
+    where: WorkIntakeStepWhere | None = None
+    system_name: Annotated[str | None, Field(max_length=200)] = None
+    """
+    Name of the system / site / file; for where=other the place itself.
+    """
+    access_link: Annotated[str | None, Field(max_length=2000)] = None
+    """
+    http(s) link, no user-info; never fetched.
+    """
+    email_mode: WorkIntakeStepEmailMode | None = None
+    actions: Annotated[list[Action] | None, Field(max_length=20)] = None
+    have_after: Annotated[str | None, Field(max_length=300)] = None
+    """
+    What the person has in hand when the step is done.
+    """
+
+
+class WorkIntakeStoryVolume(BaseModel):
+    """
+    n times per day|week|month, `minutes` each; hours per month = n x minutes x {day 26, week 4, month 1} / 60 (computed, never stored).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    n: Annotated[float | None, Field(ge=0.0, le=100000.0)] = None
+    per: WorkIntakeVolumePer | None = None
+    minutes: Annotated[float | None, Field(ge=0.0, le=100000.0)] = None
+
+
+class WorkIntakeStoryRunMode(BaseModel):
+    """
+    How the job should run; `detail` = the schedule / condition (not used by manual).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    kind: WorkIntakeRunModeKind | None = None
+    detail: Annotated[str | None, Field(max_length=300)] = None
+
+
+class WorkIntakeSettings(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    enabled: Literal[True]
+    teach_bridge_enabled: bool
+    """
+    Whether the "Bắt đầu dạy việc" bridge is open (`AGENTOS_WORK_INTAKE_TEACH_BRIDGE_ENABLED`, DEFAULT false; spec work-intake D43). False ⇒ the Portal hides the button and `teach-brief` / `teach-link` answer `409 WORK_INTAKE_ILLEGAL_TRANSITION`.
+    """
+    limits: Limits1
+    retention_days: Annotated[int, Field(ge=1)]
+    """
+    Days a file is kept (`AGENTOS_WORK_INTAKE_ATTACHMENT_RETENTION_DAYS`, default 180); the ticket text is kept.
+    """
+    allowed_types: list[str]
+    """
+    Extensions and MIME types, usable as an `<input accept>` list.
+    """
+    workplace_modes: list[WorkIntakeWorkplaceMode]
+    """
+    Distinct modes of `workplace_options`, same order (kept for compatibility).
+    """
+    workplace_options: list[WorkplaceOption]
+    """
+    The workplaces of the caller's tenant, in chip order; identity is the pair (mode, chain). Owner `work_intake.TENANT_WORKPLACE_OPTIONS`.
+    """
+    where_vocab: list[WorkIntakeStepWhere]
+    """
+    The 11 place values of a story step, in form order (owner `work_intake/story_schema.py`); `other` is the fixed value of "Khác".
+    """
+    lanes: list[WorkIntakeLane]
+    """
+    Every lane (filters, display).
+    """
+    approve_lanes: list[WorkIntakeLane]
+    """
+    The lanes an approve may choose (`work_intake.APPROVE_LANES`, the one source; `not_fit` is not one). The approve form offers exactly these.
+    """
+    six_ro_fields: list[WorkIntakeSixRoFieldSpec]
+    """
+    The 15 Phiếu 6 RÕ fields in form order: which workplace modes require each, and its flow-diagram lane.
+    """
+    duplicate: Duplicate
+    transitions: dict[str, list[WorkIntakeStatus]]
+    """
+    Status → the statuses it may move to. The ONE source is the server (`work_intake.TRANSITIONS`); an illegal move is `409 WORK_INTAKE_ILLEGAL_TRANSITION`.
+    """
+
+
+class WorkIntakeAskResult(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    intake: WorkIntake
+    askback: WorkIntakeAskBack
+    duplicate_check: DuplicateCheck
+
+
+class WorkIntakeSixClearResult(BaseModel):
+    """
+    Answer of `put_work_intake_six_clear` (D5): the whole recomputed form and the new `revision`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    six_ro: WorkIntakeSixClear
+    revision: Annotated[int, Field(ge=1)]
+
+
+class WorkIntakeAttachmentsResult(BaseModel):
+    """
+    Answer of `upload_work_intake_attachments` (D34): the stored files and the ticket's new `revision`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    attachments: list[WorkIntakeAttachment]
+    revision: Annotated[int, Field(ge=1)]
 
 
 class ChatTurnRequest(BaseModel):
@@ -9500,7 +11084,7 @@ class WorkflowParamSet(BaseModel):
     step_id: str
     rows: list[WorkflowParamSetRow]
     login_policy: LoginPolicy1
-    status: Status14
+    status: Status16
     updated_by: str | None = None
     updated_at: AwareDatetime | None = None
     iterate_params: list[RecordingParam] | None = None
@@ -9564,7 +11148,7 @@ class KbConversationDetail(BaseModel):
 
     id: str
     title: str
-    status: Status25
+    status: Status27
     scope: KbChatScopeOption | None
     """
     The conversation's kept scope; null when none (or the scope row is gone).
@@ -9873,6 +11457,10 @@ class KbFaqListItem(KbFaq):
 
 class KbFaqList(BaseModel):
     faq: list[KbFaqListItem]
+    truncated: bool | None = None
+    """
+    More rows may match than were returned (the list was cut at `limit`, or a lifecycle filter stopped reading at its page budget). Narrow the filters to see all.
+    """
     retract_threshold: int
     """
     👎 count that auto-retracts an FAQ.
@@ -10165,6 +11753,89 @@ class KbShorthandList(BaseModel):
     my_level: KbDictionaryLevel
 
 
+class SkillCatalogItem(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    skill_id: str
+    """
+    the tenant row id (may carry a .<tenant> suffix)
+    """
+    library_id: str
+    """
+    the id a pack skill_ref names
+    """
+    version: str | None
+    name: str
+    mission: str
+    skill_type: str
+    category: SkillCategory | None
+    source: SkillCatalogSource
+    effects: SkillCatalogEffects
+    visibility: str
+    inputs: list[Input]
+    outputs: list[Output]
+    tools: list[Tool]
+    usable: bool
+    blockers: list[SkillBlocker]
+
+
+class WorkIntakeStory(BaseModel):
+    """
+    The structured story of a work-intake ticket (spec work-intake R-5): steps, pain, volume, run mode, go-live, recipient, pic_name / teacher_name as typed names (never accounts), pii_attested, extra. Closed shape (unknown key => 422); every key optional (completeness is the checklist, not the schema); an empty object for a new draft. OWNER: services/runtime/work_intake/story_schema.py (published by scripts/contracts/dump-owned.py; do not edit the JSON by hand). Stored redacted.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    steps: Annotated[list[WorkIntakeStoryStep] | None, Field(max_length=20)] = None
+    pain: Annotated[str | None, Field(max_length=1000)] = None
+    """
+    The step that most often goes wrong or takes longest.
+    """
+    volume: WorkIntakeStoryVolume | None = None
+    run_mode: WorkIntakeStoryRunMode | None = None
+    go_live: WorkIntakeStoryGoLive | None = None
+    recipient: Annotated[str | None, Field(max_length=300)] = None
+    """
+    Who receives the result.
+    """
+    pic_name: Annotated[str | None, Field(max_length=200)] = None
+    """
+    Person in charge, as typed (not an account).
+    """
+    teacher_name: Annotated[str | None, Field(max_length=200)] = None
+    """
+    Who will teach the job, as typed (not an account).
+    """
+    pii_attested: bool | None = None
+    """
+    The submitter confirms customer data in the sample files is masked (required before submit).
+    """
+    extra: Annotated[str | None, Field(max_length=4000)] = None
+
+
+class WorkIntakeStoryPut(BaseModel):
+    """
+    The draft autosave (D4). `title` / `workplace_mode` are columns saved in the same
+    write when sent. Changing `workplace_mode` after the draft exists is confirmed by the
+    person first (OQ-11) and sent with the reset story in this same PUT.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    story: WorkIntakeStory
+    title: Annotated[str | None, Field(max_length=200, min_length=1)] = None
+    workplace_mode: WorkIntakeWorkplaceMode | None = None
+    workplace_chain: str | None = None
+    """
+    With `workplace_mode`; a change of mode OR chain is a workplace change.
+    """
+    expected_revision: Annotated[int, Field(ge=1)]
+
+
 class RecordingParamSchema(BaseModel):
     """
     Mirror of `contracts/schemas/recording-param-schema.schema.json`
@@ -10336,6 +12007,45 @@ class KbDocumentProcessingWarning(BaseModel):
     """
 
 
+class SkillCatalogCategory(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    category: SkillCategory | None
+    """
+    null = a skill type the registry does not know
+    """
+    label: str
+    skills: list[SkillCatalogItem]
+
+
+class WorkIntakeDetail(BaseModel):
+    """
+    A ticket with everything the three steps and the detail screens read. `story` has
+    a closed shape owned by `services/runtime/work_intake/story.py` (stored redacted);
+    `six_ro` is the whole Phiếu 6 RÕ form (`fields` = 15, projected — only hand edits are
+    stored); `hours_per_month` and `checklist` are computed, never stored;
+    `duplicate_check` / `duplicate_ack` = the latest check and its answer (null before).
+    Events oldest first; `expired_attachments` = files the retention sweep deleted.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    intake: WorkIntake
+    story: WorkIntakeStory
+    askback: WorkIntakeAskBack
+    six_ro: WorkIntakeSixClear
+    checklist: list[WorkIntakeChecklistItem]
+    hours_per_month: Annotated[float | None, Field(ge=0.0)]
+    duplicate_check: DuplicateCheck | None
+    duplicate_ack: WorkIntakeDuplicateAck | None
+    events: list[WorkIntakeEvent]
+    attachments: list[WorkIntakeAttachment]
+    expired_attachments: Annotated[int, Field(ge=0)]
+
+
 class KbDocument(BaseModel):
     """
     The admin projection of one `kb_document` row (`_kb_docs_db.DOC_COLS` +
@@ -10485,6 +12195,19 @@ class KbOcrReviewResult(BaseModel):
     """
     Lifecycle-managed document only — the transition (`KbDocumentTransition`).
     """
+
+
+class SkillCatalog(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: str
+    environment: str | None
+    """
+    AGENTOS_PLATFORM_ENVIRONMENT of this deployment; null when not set
+    """
+    categories: list[SkillCatalogCategory]
+    systems: list[CatalogSystem]
 
 
 class KbDocumentDatesResult(BaseModel):

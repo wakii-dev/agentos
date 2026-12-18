@@ -12,21 +12,30 @@ Per call (``_ocr_page``):
 * the vision budget comes from the admin settings by the image's pixel size
   (``ai.image_budget``, R-2): ``kb.ocr.image_tokens`` / ``_dense`` for the read,
   ``kb.ocr.image_tokens_retry`` for the one retry of a page that hit ``max_tokens`` (R-4);
+* the output ceiling is ``OCR_MAX_TOKENS_PER_PAGE``; on a frame with ``loop_stop``
+  (R-14: the ``image`` frame, the only one measured) a tile's ceiling is
+  ``kb.ocr.tile_max_tokens`` and ``kb.ocr.repetition_stop_count`` > 0 asks the endpoint
+  to end a looping generation — the guard below then cuts the repeats. A
+  ``document_page`` read (whole or tile) is sent exactly as before;
 * the read is sanitised (``sanitize_ocr_markdown``) and run through
   ``ocr_degenerate.resolve_degenerate`` (loop ⇒ retry once ⇒ cut; cap ⇒ retry once with
   the retry budget, never cut text that does not repeat).
 
 Per page IMAGE (``read_page_image``, R-10): a dense landscape image is read as a grid of
-overlapping tiles (``kb.ocr.tile_layout``), each tile through the same ``_ocr_page``.
+overlapping tiles (``kb.ocr.tile_layout``), each tile through the same ``_ocr_page``,
+up to ``kb.ocr.tile_parallel`` tiles at a time (R-15).
 
 Failures are loud: :class:`OcrUnavailable` (``image_undelivered`` / ``model_failed``).
 """
 from __future__ import annotations
 
 import base64
+import contextvars
 import logging
 import re
 import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, NamedTuple
 
 from .metrics_extra import (
@@ -45,6 +54,13 @@ OCR_MAX_TOKENS_PER_PAGE = 3000
 #: Read timeout for ONE page call (R-5). Measured 2.5–3.9 s/page; 120 s only
 #: trips on a wedged endpoint, and the gateway's own retry sits inside it.
 OCR_PAGE_TIMEOUT_S = 120.0
+
+#: R-14 (#2986): the shortest / longest repeating pattern, in tokens, the endpoint's
+#: loop stop looks for (vLLM ``repetition_detection``). 1..80 covers one looping glyph up
+#: to a looping block of table rows; the repeat count that triggers the stop is the admin
+#: setting ``kb.ocr.repetition_stop_count``. Measured with these values on the golden.
+OCR_REPETITION_MIN_PATTERN_TOKENS = 1
+OCR_REPETITION_MAX_PATTERN_TOKENS = 80
 
 SYSTEM_PROMPT = (
     "Bạn là công cụ OCR cho văn bản nội bộ tiếng Việt (quy định, quy trình, hợp đồng).\n"
@@ -86,11 +102,15 @@ IMAGE_SYSTEM_PROMPT = (
 
 class OcrFrame(NamedTuple):
     """What the model is told the input IS: the system prompt + the user prompt of a
-    whole read and of one tile (``{i}``/``{n}``)."""
+    whole read and of one tile (``{i}``/``{n}``). ``loop_stop`` (R-14, #2986): reads of
+    this frame carry the endpoint's repetition stop and its tiles the tile output
+    ceiling. Only a frame the package was MEASURED on sets it: a PDF page holds
+    legitimate long same-token runs (leader dots, rule lines) nobody measured."""
 
     system_prompt: str
     whole_prompt: str
     tile_prompt: str
+    loop_stop: bool = False
 
 
 _PAGE_USER = ("Đây là ảnh trang {i}/{n} của một văn bản nội bộ. "
@@ -106,7 +126,8 @@ OCR_FRAMES: dict[str, OcrFrame] = {
         "Đây là ảnh đính kèm. Ghi lại nguyên văn mọi chữ nhìn thấy trên ảnh dưới dạng "
         "Markdown.",
         "Đây là ô {i}/{n} của một ảnh đính kèm (ảnh được cắt thành nhiều ô chồng mép). "
-        "Ghi lại nguyên văn mọi chữ nhìn thấy trong ô này dưới dạng Markdown."),
+        "Ghi lại nguyên văn mọi chữ nhìn thấy trong ô này dưới dạng Markdown.",
+        loop_stop=True),
 }
 OCR_SOURCES = frozenset(OCR_FRAMES)
 
@@ -145,6 +166,19 @@ def pixel_size(image: bytes) -> tuple[int, int] | None:
 # ── The model call (the gateway, one door) ───────────────────────────────────
 
 
+def repetition_stop_body() -> dict[str, Any] | None:
+    """The per-call endpoint fields of the loop stop (R-14), ``None`` when
+    ``kb.ocr.repetition_stop_count`` is 0 (off — nothing is sent)."""
+    from ..kb_settings_store import effective
+
+    count = int(effective("kb.ocr.repetition_stop_count"))
+    if count <= 0:
+        return None
+    return {"repetition_detection": {"max_pattern_size": OCR_REPETITION_MAX_PATTERN_TOKENS,
+                                     "min_pattern_size": OCR_REPETITION_MIN_PATTERN_TOKENS,
+                                     "min_count": count}}
+
+
 def _ocr_page(service: Any, image_url: str, *, page_no: int, total: int,
               tenant_id: str, image_bytes: int | None = None,
               image_size: tuple[int, int] | None = None,
@@ -166,10 +200,15 @@ def _ocr_page(service: Any, image_url: str, *, page_no: int, total: int,
     also raises :class:`OcrUnavailable`: the gateway already retried, so a hard failure
     here means this page has no text — and a document with a silently missing page is
     worse than a refused one. ``source`` / ``tile`` pick the prompt frame
-    (:data:`OCR_FRAMES`, #2896); the retry keeps the same frame."""
-    ocr_frame(source)  # fail loud before any check or model call
+    (:data:`OCR_FRAMES`, #2896); the retry keeps the same frame. The output ceiling of a
+    tile of a ``loop_stop`` frame is ``kb.ocr.tile_max_tokens`` (R-14); every other read
+    keeps ``OCR_MAX_TOKENS_PER_PAGE``; reaching either is the same ``cap_hit`` (counted,
+    retried once with the same ceiling)."""
+    frame = ocr_frame(source)  # fail loud before any check or model call
     from services.runtime.ai.image_budget import choose_image_tokens, load_budget
     from services.runtime.ai.image_fetch import can_deliver_image
+
+    from ..kb_settings_store import effective
 
     if not can_deliver_image(image_url, size_bytes=image_bytes):
         OCR_FAILURES.labels(reason="image_undelivered").inc()
@@ -182,9 +221,11 @@ def _ocr_page(service: Any, image_url: str, *, page_no: int, total: int,
     budget = load_budget()  # one settings read for both budgets of this page
     read_tokens = (choose_image_tokens(image_size, budget) if image_tokens is None
                    else image_tokens)
+    max_tokens = (int(effective("kb.ocr.tile_max_tokens")) if tile and frame.loop_stop
+                  else OCR_MAX_TOKENS_PER_PAGE)
     text, tokens, cap_hit = _complete_page(service, image_url, page_no=page_no, total=total,
                                            tenant_id=tenant_id, image_tokens=read_tokens,
-                                           source=source, tile=tile)
+                                           source=source, tile=tile, max_tokens=max_tokens)
 
     def _retry(image_tokens: int | None = None) -> tuple[str, int, bool] | None:
         """The one retry: the read's budget for a loop (R-8), the retry budget after a
@@ -193,7 +234,8 @@ def _ocr_page(service: Any, image_url: str, *, page_no: int, total: int,
             return _complete_page(service, image_url, page_no=page_no, total=total,
                                   tenant_id=tenant_id, hint=OCR_RETRY_HINT,
                                   image_tokens=read_tokens if image_tokens is None
-                                  else image_tokens, source=source, tile=tile)
+                                  else image_tokens, source=source, tile=tile,
+                                  max_tokens=max_tokens)
         except OcrUnavailable as exc:  # the first read is still there to be cut
             logger.warning("kb ocr page %d/%d: degenerate-retry failed (%s)", page_no,
                            total, exc.reason)
@@ -250,9 +292,14 @@ def read_page_image(service: Any, data: bytes, media_type: str, image_url: str, 
     ``kb.ocr.image_tokens_dense``, with the prompt of the measured run (tile ``i/n``);
     texts are joined in reading order with a blank line, no marker. One tile failing
     ⇒ :class:`OcrUnavailable` for the whole image (same reason), never a partial text
-    and never a silent whole-image read. Pillow unable to cut ⇒ the whole-image read,
-    logged + counted ``crop_failed`` (resolvable, visible). ``source`` is the input kind
-    (:data:`OCR_FRAMES`, #2896) every read of this image — whole or tile — is framed as."""
+    and never a silent whole-image read. Up to ``kb.ocr.tile_parallel`` tiles are read
+    at the same time (R-15, #2995; 1 = one after another, stopping at the first failed
+    tile): each on a worker thread inside the caller's context variables; every tile
+    finishes before this returns or raises, the result is put together in tile order
+    and the failure reported is the lowest failing tile. Pillow unable to cut ⇒ the
+    whole-image read, logged + counted ``crop_failed`` (resolvable, visible). ``source``
+    is the input kind (:data:`OCR_FRAMES`, #2896) every read of this image — whole or
+    tile — is framed as."""
     ocr_frame(source)
     from services.runtime.ai.image_budget import load_budget
     from services.runtime.ai.image_tiles import TileCropError, crop
@@ -278,17 +325,33 @@ def read_page_image(service: Any, data: bytes, media_type: str, image_url: str, 
         logger.warning("kb ocr page %d/%d: image not tiled (%s) — read whole", page_no,
                        total, exc)
         return _whole()
+    count = len(tiles)
+
+    def _tile(i: int) -> tuple[str, int]:
+        tile, tile_size = tiles[i - 1]
+        return _ocr_page(
+            service, data_uri(media_type, tile), page_no=i, total=count,
+            tenant_id=tenant_id, image_bytes=len(tile), image_size=tile_size,
+            image_tokens=budget.image_tokens_dense, source=source, tile=True)
+
+    numbers = range(1, count + 1)
+    workers = min(int(effective("kb.ocr.tile_parallel")), count)
+    reads: list[Callable[[], tuple[str, int]]]
+    if workers <= 1:
+        reads = [lambda i=i: _tile(i) for i in numbers]  # read when asked, in order
+    else:
+        # The pool is joined before any result is looked at: no tile outlives this call.
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="ocr-tile") as pool:
+            reads = [pool.submit(contextvars.copy_context().run, _tile, i).result
+                     for i in numbers]
     parts: list[str] = []
     tokens = 0
-    for i, (tile, tile_size) in enumerate(tiles, start=1):
+    for i, read in zip(numbers, reads, strict=True):
         try:
-            text, tile_tokens = _ocr_page(
-                service, data_uri(media_type, tile), page_no=i, total=len(tiles),
-                tenant_id=tenant_id, image_bytes=len(tile), image_size=tile_size,
-                image_tokens=budget.image_tokens_dense, source=source, tile=True)
+            text, tile_tokens = read()
         except OcrUnavailable as exc:
             OCR_TILED_IMAGES.labels(layout=layout, outcome="failed").inc()
-            raise OcrUnavailable(f"Trang {page_no}/{total}, ô {i}/{len(tiles)} ({layout}): "
+            raise OcrUnavailable(f"Trang {page_no}/{total}, ô {i}/{count} ({layout}): "
                                  f"{exc}", reason=exc.reason) from exc
         tokens += tile_tokens
         if text:
@@ -300,14 +363,21 @@ def read_page_image(service: Any, data: bytes, media_type: str, image_url: str, 
 def _complete_page(service: Any, image_url: str, *, page_no: int, total: int,
                    tenant_id: str, hint: str = "",
                    image_tokens: int | None = None, source: str = "document_page",
-                   tile: bool = False) -> tuple[str, int, bool]:
+                   tile: bool = False,
+                   max_tokens: int = OCR_MAX_TOKENS_PER_PAGE) -> tuple[str, int, bool]:
     """ONE gateway call for one page → ``(sanitized markdown, tokens, cap_hit)``.
 
     ``hint`` extends the user prompt (the degenerate retry); ``image_tokens`` is the
     vision budget (R-2); ``source`` / ``tile`` pick the frame (#2896); every other
-    parameter is identical. ``cap_hit`` = the call
-    stopped at ``OCR_MAX_TOKENS_PER_PAGE`` (counted ``token_cap_hit`` here, R-4)."""
+    parameter is identical. ``cap_hit`` = the call stopped at ``max_tokens`` — the page
+    ceiling, or the tile ceiling the caller hands in (counted ``token_cap_hit`` here, R-4).
+    On a ``loop_stop`` frame with ``kb.ocr.repetition_stop_count`` > 0 the call carries
+    the endpoint's loop stop (R-14) through the gateway's per-call ``extra_body`` door
+    (openai_compat only); any other frame sends the body of before."""
     frame = ocr_frame(source)
+    from services.runtime.ai.gateway import with_extra_body
+
+    service = with_extra_body(service, repetition_stop_body() if frame.loop_stop else None)
     user_prompt = (frame.tile_prompt if tile else frame.whole_prompt).format(i=page_no,
                                                                           n=total)
     started = time.perf_counter()
@@ -319,7 +389,7 @@ def _complete_page(service: Any, image_url: str, *, page_no: int, total: int,
             model_tier="vision",
             images=[image_url],
             temperature=0,
-            max_tokens=OCR_MAX_TOKENS_PER_PAGE,
+            max_tokens=max_tokens,
             cache_static=False,
             timeout=OCR_PAGE_TIMEOUT_S,
             image_tokens=image_tokens,
@@ -342,7 +412,7 @@ def _complete_page(service: Any, image_url: str, *, page_no: int, total: int,
         OCR_TOKENS.labels(direction="input").inc(tokens_in)
     if tokens_out:
         OCR_TOKENS.labels(direction="output").inc(tokens_out)
-    cap_hit = tokens_out >= OCR_MAX_TOKENS_PER_PAGE
+    cap_hit = tokens_out >= max_tokens
     if cap_hit:
         # Measured 2026-10-15: 5/8 pages of a real scan stopped exactly at the cap
         # while the transcription itself was complete (trailing runaway, TD-0350
@@ -351,7 +421,7 @@ def _complete_page(service: Any, image_url: str, *, page_no: int, total: int,
         # the caller retries it once with the retry budget (R-4).
         OCR_SANITIZED.labels(kind="token_cap_hit").inc()
         logger.warning("kb ocr page %d/%d hit max_tokens=%d — review this page for "
-                       "truncation", page_no, total, OCR_MAX_TOKENS_PER_PAGE)
+                       "truncation", page_no, total, max_tokens)
     raw = (getattr(resp, "text", "") or "").replace("\r\n", "\n").replace("\r", "\n")
     text, dropped = sanitize_ocr_markdown(raw)
     if dropped:
@@ -401,7 +471,8 @@ def sanitize_ocr_markdown(text: str) -> tuple[str, int]:
 
 __all__ = [
     "IMAGE_SYSTEM_PROMPT", "OCR_FEATURE", "OCR_FRAMES", "OCR_MAX_TOKENS_PER_PAGE",
-    "OCR_PAGE_TIMEOUT_S", "OCR_SOURCES", "OcrFrame", "OcrUnavailable", "SYSTEM_PROMPT",
-    "data_uri", "ocr_frame", "pixel_size", "read_page_image", "sanitize_ocr_markdown",
-    "tile_plan",
+    "OCR_PAGE_TIMEOUT_S", "OCR_REPETITION_MAX_PATTERN_TOKENS",
+    "OCR_REPETITION_MIN_PATTERN_TOKENS", "OCR_SOURCES", "OcrFrame", "OcrUnavailable",
+    "SYSTEM_PROMPT", "data_uri", "ocr_frame", "pixel_size", "read_page_image",
+    "repetition_stop_body", "sanitize_ocr_markdown", "tile_plan",
 ]

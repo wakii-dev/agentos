@@ -9,8 +9,15 @@
 import { defineMessages } from "@/lib/i18n";
 import type { CatalogSeverity } from "@/lib/auditEventCatalog";
 import { TICKET_EVENT_META } from "@/lib/auditEventCatalogTicket";
+import { WORK_INTAKE_EVENT_META } from "@/lib/auditEventCatalogWorkIntake";
 
 const M = defineMessages({
+  deviceClientAnnounced: { id: "admin.audit.event.device-client-announced", defaultMessage: "Máy báo các tính năng hỗ trợ", description: "Nhãn loại sự kiện nhật ký `device.client.announced`" },
+  deviceJobFolderPicked: { id: "admin.audit.event.device-job-folder-picked", defaultMessage: "Chọn thư mục trên máy cho một bước", description: "Nhãn loại sự kiện nhật ký `device.job.folder_picked`" },
+  deviceUploadHostsUpdated: { id: "admin.audit.event.device-upload-hosts-updated", defaultMessage: "Đổi nơi nhận file gửi từ máy", description: "Nhãn loại sự kiện nhật ký `device.upload_hosts.updated`" },
+  folderTransferFinished: { id: "admin.audit.event.folder-transfer-finished", defaultMessage: "Xong gửi file từ thư mục trên máy", description: "Nhãn loại sự kiện nhật ký `folder_transfer.finished`" },
+  workflowCreatedFromSource: { id: "admin.audit.event.workflow-created-from-source", defaultMessage: "Tạo quy trình từ bản định nghĩa", description: "Nhãn loại sự kiện nhật ký `workflow.created_from_source`" },
+  workflowSourceDrafted: { id: "admin.audit.event.workflow-source-drafted", defaultMessage: "Lưu nháp bản định nghĩa quy trình", description: "Nhãn loại sự kiện nhật ký `workflow.source_drafted`" },
   approvalSelfDecided: { id: "admin.audit.event.approval-self-decided", defaultMessage: "Người khởi tự quyết phiếu của mình", description: "Nhãn loại sự kiện nhật ký `approval.self_decided`" },
   adminApprovalSelfDecisionSet: { id: "admin.audit.event.admin-approval-self-decision-set", defaultMessage: "Đặt cho người khởi tự quyết phiếu", description: "Nhãn loại sự kiện nhật ký `admin.approval_self_decision.set`" },
   approvalStepPolicyChanged: { id: "admin.audit.event.approval-step-policy-changed", defaultMessage: "Đổi chế độ tự duyệt của bước", description: "Nhãn loại sự kiện nhật ký `approval.step_policy.changed` (#2285)" },
@@ -20,6 +27,8 @@ const M = defineMessages({
   approvalAutoRuleRetired: { id: "admin.audit.event.approval-auto-rule-retired", defaultMessage: "Tắt luật tự duyệt cũ", description: "Nhãn loại sự kiện nhật ký `approval.auto_rule.retired` (#2285)" },
   approvalApproverMissing: { id: "admin.audit.event.approval-approver-missing", defaultMessage: "Không tạo phiếu: người duyệt được giao không hợp lệ", description: "Nhãn loại sự kiện nhật ký `approval.approver_missing` (#1845): bước duyệt giao cho một người (vd Monitor của ticket) nhưng người đó không có tài khoản hoặc thiếu quyền duyệt" },
   approvalFilePreviewed: { id: "admin.audit.event.approval-file-previewed", defaultMessage: "Xem trước tệp sẽ đính kèm của phiếu duyệt", description: "Nhãn loại sự kiện nhật ký `approval.file_previewed` (spec run-form-inputs-image-preview R-6): người duyệt mở xem một tệp (vd ảnh bằng chứng) mà việc duyệt sẽ đính kèm" },
+  approvalMailBodyViewed: { id: "admin.audit.event.approval-mail-body-viewed", defaultMessage: "Đọc nội dung mail của phiếu duyệt gửi thư", description: "Nhãn loại sự kiện nhật ký `approval.mail_body_viewed` (spec approval-mail-row-reject-note R-10): người duyệt mở đọc phần nội dung thư sẽ gửi; nhật ký chỉ ghi mã phiếu" },
+  pageShotCapture: { id: "admin.audit.event.page-shot-capture", defaultMessage: "Chụp ảnh trang web", description: "Nhãn loại sự kiện nhật ký `page_shot.capture`" },
   awaitingLogin: { id: "admin.audit.event.awaiting-login", defaultMessage: "Chờ đăng nhập trên máy", description: "Nhãn loại sự kiện nhật ký `awaiting_login`" },
   kbCategoryWrite: { id: "admin.audit.event.kb-category-write", defaultMessage: "Lưu danh mục văn bản", description: "Nhãn loại sự kiện nhật ký `kb.category.write`" },
   kbCollectionCreate: { id: "admin.audit.event.kb-collection-create", defaultMessage: "Tạo bộ sưu tập văn bản", description: "Nhãn loại sự kiện nhật ký `kb.collection.create`" },
@@ -47,6 +56,7 @@ const M = defineMessages({
   feedbackViewedByDomainLead: { id: "admin.audit.event.feedback-viewed-by-domain-lead", defaultMessage: "Lead mảng xem báo lỗi & góp ý của người cùng mảng", description: "Nhãn loại sự kiện nhật ký `feedback.viewed_by_domain_lead` (spec platform-feedback R-21): lead mở chi tiết hoặc tải tệp của báo cáo không phải của mình" },
   feedbackExported: { id: "admin.audit.event.feedback-exported", defaultMessage: "Xuất danh sách báo lỗi & góp ý", description: "Nhãn loại sự kiện nhật ký `feedback.exported` (spec platform-feedback R-22): team AI tải tệp Excel/CSV" },
   // Loại sự kiện BE ghi nhưng thiếu nhãn (phát hiện khi chạy RUN_CI, #2436).
+  adminMcpToolApprove: { id: "admin.audit.event.admin-mcp-tool-approve", defaultMessage: "Duyệt công cụ bị giữ lại", description: "Nhãn loại sự kiện nhật ký `admin.mcp.tool_approve` (#3140): quản trị duyệt định nghĩa công cụ đã xem" },
   mcpFileOutbound: { id: "admin.audit.event.mcp-file-outbound", defaultMessage: "Gửi tệp sang hệ thống ngoài", description: "Nhãn loại sự kiện nhật ký `mcp.file.outbound` (tools/mcp_file_input.py): nền tảng gửi một tệp (theo tham chiếu) cho công cụ ghi của hệ thống ngoài" },
   objectRefWritten: { id: "admin.audit.event.object-ref-written", defaultMessage: "Ghi tham chiếu đối tượng", description: "Nhãn loại sự kiện nhật ký `object.ref.written`" },
   notifyBotSet: { id: "admin.audit.event.notify-bot-set", defaultMessage: "Đổi cấu hình bot thông báo", description: "Nhãn loại sự kiện nhật ký `notify.bot.set`" },
@@ -56,11 +66,14 @@ const M = defineMessages({
   sessionRefreshed: { id: "admin.audit.event.session-refreshed", defaultMessage: "Làm mới phiên đăng nhập", description: "Nhãn loại sự kiện nhật ký `session.refreshed` (routes_runtime_sessions.py): máy chạy ghi lại phiên đăng nhập đã làm mới" },
   sessionApiRead: { id: "admin.audit.event.session-api-read", defaultMessage: "Đọc dữ liệu cổng bằng phiên đăng nhập của người chạy", description: "Nhãn loại sự kiện nhật ký `session_api.read` (activities/portal_session_api.py): đọc API JSON của cổng bằng phiên đăng nhập của chính người chạy" },
   workflowPriorTableReused: { id: "admin.audit.event.workflow-prior-table-reused", defaultMessage: "Dùng lại bảng kết quả của ca làm trước", description: "Nhãn loại sự kiện nhật ký `workflow.prior_table_reused` (activities/prior_run_table.py): dùng bảng kết quả của ca trước cùng quy trình, cùng mã tra cứu" },
+  workflowTextEdited: { id: "admin.audit.event.workflow-text-edited", defaultMessage: "Sửa câu chữ quy trình", description: "Nhãn loại sự kiện nhật ký `workflow.text_edited` (api/_workflows_text_edit.py): sửa câu chữ hiển thị, xuất bản thành version mới" },
+  workflowSourceEdited: { id: "admin.audit.event.workflow-source-edited", defaultMessage: "Sửa bước quy trình từ bản nguồn", description: "Nhãn loại sự kiện nhật ký `workflow.source_edited` (api/_workflows_source_edit.py): sửa bước từ bản nguồn dạng pack, xuất bản thành version mới" },
 });
 
 const EXTRA_OWN_META = {
   "approval.approver_missing": { label: M.approvalApproverMissing, severity: "err" },
   "approval.file_previewed": { label: M.approvalFilePreviewed, severity: "ok" },
+  "approval.mail_body_viewed": { label: M.approvalMailBodyViewed, severity: "ok" },
   "awaiting_login": { label: M.awaitingLogin, severity: "warn" },
   "kb.category.write": { label: M.kbCategoryWrite, severity: "ok" },
   "kb.collection.create": { label: M.kbCollectionCreate, severity: "ok" },
@@ -93,15 +106,25 @@ const EXTRA_OWN_META = {
   "approval.self_decided": { label: M.approvalSelfDecided, severity: "warn" },
   "admin.approval_self_decision.set": { label: M.adminApprovalSelfDecisionSet, severity: "warn" },
   "approval.auto_rule.retired": { label: M.approvalAutoRuleRetired, severity: "ok" },
+  "admin.mcp.tool_approve": { label: M.adminMcpToolApprove, severity: "ok" },
+  "device.client.announced": { label: M.deviceClientAnnounced, severity: "ok" },
+  "device.job.folder_picked": { label: M.deviceJobFolderPicked, severity: "ok" },
+  "device.upload_hosts.updated": { label: M.deviceUploadHostsUpdated, severity: "ok" },
+  "folder_transfer.finished": { label: M.folderTransferFinished, severity: "ok" },
+  "workflow.created_from_source": { label: M.workflowCreatedFromSource, severity: "ok" },
+  "workflow.source_drafted": { label: M.workflowSourceDrafted, severity: "ok" },
   "mcp.file.outbound": { label: M.mcpFileOutbound, severity: "ok" },
   "notify.bot.set": { label: M.notifyBotSet, severity: "ok" },
   "notify.run_failed_alert": { label: M.notifyRunFailedAlert, severity: "warn" },
+  "page_shot.capture": { label: M.pageShotCapture, severity: "ok" },
   "pack.catalog.reseed": { label: M.packCatalogReseed, severity: "ok" },
   "schedule.skipped": { label: M.scheduleSkipped, severity: "warn" },
   "session.refreshed": { label: M.sessionRefreshed, severity: "ok" },
   "session_api.read": { label: M.sessionApiRead, severity: "ok" },
   "workflow.prior_table_reused": { label: M.workflowPriorTableReused, severity: "ok" },
+  "workflow.source_edited": { label: M.workflowSourceEdited, severity: "ok" },
+  "workflow.text_edited": { label: M.workflowTextEdited, severity: "ok" },
 } satisfies Record<string, { label: (typeof M)[keyof typeof M]; severity: CatalogSeverity }>;
 
-// #2352: the ticket labels are typed by their own messages, so they merge after the check.
-export const EXTRA_EVENT_META = { ...EXTRA_OWN_META, ...TICKET_EVENT_META };
+// #2352: the ticket (and D32 work-intake) labels are typed by their own messages, so they merge after the check.
+export const EXTRA_EVENT_META = { ...EXTRA_OWN_META, ...TICKET_EVENT_META, ...WORK_INTAKE_EVENT_META };

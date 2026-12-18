@@ -43,10 +43,10 @@ async def _get_temporal_client():
     return await routes_workflows._get_temporal_client()
 
 
-def _assert_owned(store, wf_id: str, tenant_id: str, *, is_admin: bool = False) -> None:
-    """Delegate to the shared ownership 404 guard in ``routes_workflows``."""
-    from . import routes_workflows
-    return routes_workflows._assert_owned(store, wf_id, tenant_id, is_admin=is_admin)
+def _assert_owned(store, wf_id: str, tenant_id: str, principal, *, is_admin=False) -> None:
+    """Shared 404 guard of ``routes_workflows``; ``principal`` (R-7) is REQUIRED here."""
+    from . import routes_workflows as rw
+    return rw._assert_owned(store, wf_id, tenant_id, is_admin=is_admin, principal=principal)
 def _audit_schedule(store, p: Principal, event: str, wf_id: str, schedule_id: str,
                     **payload) -> None:
     """R-12 "sửa lịch có audit" (review MAP-5): one row per create/update/delete."""
@@ -182,7 +182,7 @@ async def create_schedule(wf_id: str, body: ScheduleCreateBody,
     store = _get_store()
     if not _validate_cron(body.cron_expression):
         raise _invalid_schedule_error(wf_id)
-    _assert_owned(store, wf_id, tenant_of(p))
+    _assert_owned(store, wf_id, tenant_of(p), p)
     if body.enabled:
         authorize_stored_workflow_schedule(store, wf_id, p)
     with store._conn() as c:
@@ -266,7 +266,7 @@ async def preview_schedule_dates(wf_id: str, body: SchedulePreviewBody,
     (e.g. previewing before a schedule exists). Returns only the resolved values +
     the next-fire instant; a malformed token surfaces a 422 (never a wrong date)."""
     store, tenant_id = _get_store(), tenant_of(p)
-    _assert_owned(store, wf_id, tenant_id)
+    _assert_owned(store, wf_id, tenant_id, p)
     defaults = schema_relative_defaults(store, wf_id, tenant_id)  # MAP-11
     if defaults:
         body = body.model_copy(update={"default_inputs": {**defaults, **body.default_inputs}})
@@ -276,7 +276,7 @@ async def preview_schedule_dates(wf_id: str, body: SchedulePreviewBody,
 @router.get("/{wf_id}/schedule")
 async def get_schedule(wf_id: str, p: Principal = Depends(current_principal)) -> dict:
     store = _get_store()
-    _assert_owned(store, wf_id, tenant_of(p), is_admin=p.is_admin)  # READ: same policy as detail
+    _assert_owned(store, wf_id, tenant_of(p), p, is_admin=p.is_admin)  # READ = detail
     with store._conn() as c:
         row = store._fetchone(c, "SELECT * FROM workflow_schedules WHERE workflow_id=%s ORDER BY created_at DESC LIMIT 1", (wf_id,))
     if not row:
@@ -367,7 +367,7 @@ async def update_schedule(wf_id: str, body: ScheduleUpdateBody,
     store = _get_store()
     if body.cron_expression and not _validate_cron(body.cron_expression):
         raise _invalid_schedule_error(wf_id)
-    _assert_owned(store, wf_id, tenant_of(p))
+    _assert_owned(store, wf_id, tenant_of(p), p)
     with store._conn() as c:
         row = store._fetchone(c, "SELECT * FROM workflow_schedules WHERE workflow_id=%s ORDER BY created_at DESC LIMIT 1", (wf_id,))
     if not row:
@@ -560,7 +560,7 @@ async def update_schedule(wf_id: str, body: ScheduleUpdateBody,
 async def delete_schedule(wf_id: str,
                           p: Principal = Depends(require_permission("workflows.manage"))) -> dict:
     store = _get_store()
-    _assert_owned(store, wf_id, tenant_of(p))
+    _assert_owned(store, wf_id, tenant_of(p), p)
     with store._conn() as c:
         row = store._fetchone(c, "SELECT * FROM workflow_schedules WHERE workflow_id=%s ORDER BY created_at DESC LIMIT 1", (wf_id,))
     if not row:

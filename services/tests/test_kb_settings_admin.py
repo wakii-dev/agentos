@@ -45,6 +45,10 @@ _EDITABLE = {
     "kb.ocr.image_tokens_retry",
     # ocr-core-quality R-10 (tiled read of dense landscape images, admin/DB-only)
     "kb.ocr.tile_layout",
+    # ocr-core-quality R-14 (loop stop: tile output cap + server-side repetition stop)
+    "kb.ocr.tile_max_tokens", "kb.ocr.repetition_stop_count",
+    # ocr-core-quality R-15 (how many tiles of one image are read at the same time)
+    "kb.ocr.tile_parallel",
 }
 _READ_ONLY = {"kb.rerank.base_url", "kb.embedding.backend"}
 
@@ -363,3 +367,63 @@ class TestOcrTileLayoutSetting:
         assert r.status_code == 200, r.text
         assert [a["payload"]["key"] for a in _audits()] == ["kb.ocr.tile_layout"]
         assert kbs.effective("kb.ocr.tile_layout", get_store()) == "grid_3x2"
+
+
+class TestOcrLoopStopSettings:
+    """ocr-core-quality R-14 (#2986): the tile output cap and the server-side repetition
+    stop are admin/DB-only ints in group ``ocr``; out-of-range is 422; a save is audited."""
+
+    _DEFAULTS = {"kb.ocr.tile_max_tokens": 1500, "kb.ocr.repetition_stop_count": 60}
+
+    def test_listed_with_the_measured_defaults(self, client):
+        for key, value in self._DEFAULTS.items():
+            row = _row(client, key)
+            assert (row["group"], row["read_only"], row["env_key"]) == ("ocr", False, ""), key
+            assert (row["kind"], row["value"], row["source"]) == ("int", value, "default"), key
+
+    @pytest.mark.parametrize("key,value", [
+        ("kb.ocr.tile_max_tokens", 199), ("kb.ocr.tile_max_tokens", 3001),
+        ("kb.ocr.tile_max_tokens", "1500"),
+        ("kb.ocr.repetition_stop_count", -1), ("kb.ocr.repetition_stop_count", 19),
+        ("kb.ocr.repetition_stop_count", 501),
+    ])
+    def test_invalid_is_422(self, client, key, value):
+        r = client.put(f"/admin/kb-settings/{key}", json={"value": value}, headers=_hdr(_ADMIN))
+        assert r.status_code == 422, r.text
+        assert _audits() == []
+
+    def test_put_is_audited_and_read_live(self, client):
+        for key, value in (("kb.ocr.tile_max_tokens", 1200),
+                           ("kb.ocr.repetition_stop_count", 0)):
+            r = client.put(f"/admin/kb-settings/{key}", json={"value": value},
+                           headers=_hdr(_ADMIN))
+            assert r.status_code == 200, r.text
+            assert kbs.effective(key, get_store()) == value
+        assert {a["payload"]["key"] for a in _audits()} == set(self._DEFAULTS)
+
+
+class TestOcrTileParallelSetting:
+    """ocr-core-quality R-15 (#2995): how many tiles of one image are read at the same
+    time is an admin/DB-only int in group ``ocr``; out-of-range is 422; a save is audited."""
+
+    _KEY = "kb.ocr.tile_parallel"
+
+    def test_listed_with_the_default(self, client):
+        row = _row(client, self._KEY)
+        assert (row["group"], row["read_only"], row["env_key"]) == ("ocr", False, "")
+        assert (row["kind"], row["value"], row["source"]) == (
+            "int", kbs.OCR_TILE_PARALLEL_DEFAULT, "default")
+
+    @pytest.mark.parametrize("value", [0, 7, -1, "3", 2.5])
+    def test_invalid_is_422(self, client, value):
+        r = client.put(f"/admin/kb-settings/{self._KEY}", json={"value": value},
+                       headers=_hdr(_ADMIN))
+        assert r.status_code == 422, r.text
+        assert _audits() == []
+
+    def test_put_is_audited_and_read_live(self, client):
+        r = client.put(f"/admin/kb-settings/{self._KEY}", json={"value": 1},
+                       headers=_hdr(_ADMIN))
+        assert r.status_code == 200, r.text
+        assert [a["payload"]["key"] for a in _audits()] == [self._KEY]
+        assert kbs.effective(self._KEY, get_store()) == 1

@@ -206,6 +206,14 @@ export function failedRunSummary(
   return t(FAILED_MSG.summaryBare, { phrase });
 }
 
+/** Nguyên nhân lỗi MỘT cụm (không kèm bước/công cụ) từ `summary_code` — dùng ở tab Tổng quan, cùng bảng nhãn với dòng. */
+export function failedReasonLabel(code: string): string {
+  if (code === RUN_FAILED) return t(FAILED_MSG.summaryRunFailed);
+  const known = REVIEW_PHRASE[code] ?? PHRASE_BY_CODE[code];
+  const phrase = known ? t(known) : t(FAILED_MSG.phUnknown, { code });
+  return phrase.charAt(0).toLocaleUpperCase() + phrase.slice(1);
+}
+
 /** `reason` (extension RFC 9457) của một problem, `""` khi thân lỗi không phải JSON. */
 function reasonOf(error: ApiError): string {
   try {

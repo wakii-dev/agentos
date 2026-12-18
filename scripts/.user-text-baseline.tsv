@@ -6,10 +6,13 @@ ams-w1-ticket-coordination	wf_ams_w1_02	s05_approval	customfield
 ams-w1-ticket-coordination	wf_ams_w1_02	s05_approval	tên tool / trường
 ams-w1-ticket-coordination	wf_ams_w1_02	s05c_conclusion_approval	customfield
 ams-w1-ticket-coordination	wf_ams_w1_02	s05c_conclusion_approval	tên tool / trường
+ams-w1-ticket-coordination	wf_ams_w1_02	s05cm_conclusion_manual_approval	customfield
+ams-w1-ticket-coordination	wf_ams_w1_02	s05cm_conclusion_manual_approval	tên tool / trường
 ams-w1-ticket-coordination	wf_ams_w1_02	s05h_chat_approval	customfield
 ams-w1-ticket-coordination	wf_ams_w1_02	s05h_chat_approval	tên tool / trường
 ams-w1-ticket-coordination	wf_ams_w1_02	s08_reply_handoff	tên tool / trường
 ams-w1-ticket-coordination	wf_ams_w1_02	s08k_reply_handoff	tên tool / trường
+ams-w1-ticket-coordination	wf_ams_w1_02	s08km_reply_handoff	tên tool / trường
 ams-w1-ticket-coordination	wf_ams_w1_04	s07c_jira_transition	tên tool / trường
 ams-w2-order-payment-investigation	wf_ams_inc_03_1	s06g_evidence	RSA
 ams-w2-order-payment-investigation	wf_ams_inc_03_1	s06g_evidence	isPayment
@@ -115,7 +118,6 @@ ams-w2-order-payment-investigation	wf_ams_sr_22_3	s03a_detect	tên tool / trư�
 ams-w2-order-payment-investigation	wf_ams_sr_22_3	s03c_evidence	API
 ams-w2-order-payment-investigation	wf_ams_sr_22_3	s03c_evidence	RSA
 ams-w2-order-payment-investigation	wf_ams_sr_23_2	s03c_evidence	RSA
-ams-w2-order-payment-investigation	wf_ams_sr_23_2	s03c_evidence	tên múi giờ
 ams-w2-order-payment-investigation	wf_ams_sr_23_3	s03e_handoff	tên tool / trường
 ams-w2-order-payment-investigation	wf_ams_sr_24_1	s02b_check	RSA
 ams-w3-finance-reconciliation	wf_ams_inc_01_1	s05c_handoff	mã quy trình
@@ -149,13 +151,14 @@ ams-w5-customer-vaccination-data	wf_ams_sr_15_1	s02_list_messages	mã quy trình
 ams-w5-customer-vaccination-data	wf_ams_sr_15_1	s02_list_messages	tên tool / trường
 ams-w5-customer-vaccination-data	wf_ams_sr_15_1	s02c_list_calls	mã quy trình
 ams-w5-customer-vaccination-data	wf_ams_sr_15_1	s02c_list_calls	tên tool / trường
-ams-w5-customer-vaccination-data	wf_ams_sr_16_1	s02a_jira_add_comment_notice_approval	mã quy trình
+ams-w5-customer-vaccination-data	wf_ams_sr_16_1	s02e_handoff	tên tool / trường
 ams-w5-customer-vaccination-data	wf_ams_sr_18_1	s02e_handoff	tên tool / trường
 ams-w5-customer-vaccination-data	wf_ams_sr_18_2	s02a_jira_add_comment_notice_approval	mã quy trình
 ams-w6-access-config-admin	wf_ams_sr_05_1	s08b_handoff	tên tool / trường
 ams-w6-access-config-admin	wf_ams_sr_09_1	s06_handoff	tên tool / trường
-ams-w6-access-config-admin	wf_ams_sr_09_1_remind	s04b_stop_check	tên tool / trường
-ams-w6-access-config-admin	wf_ams_sr_12_1	s03a_jira_add_comment_notice_approval	mã quy trình
+ams-w6-access-config-admin	wf_ams_sr_12_1	s06f_reply_handoff	tên tool / trường
+ams-w6-access-config-admin	wf_ams_sr_12_1	s06g_handoff	mã quy trình
+ams-w6-access-config-admin	wf_ams_sr_12_1	s06g_handoff	tên tool / trường
 ams-w7-data-export	wf_ams_sr_06_1	s09_needs_review	mã quy trình
 ams-w7-data-export	wf_ams_sr_06_1	s09_needs_review	tên tool / trường
 ams-w7-data-export	wf_ams_sr_07_1	s09_needs_review	mã quy trình

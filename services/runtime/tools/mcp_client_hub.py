@@ -64,6 +64,7 @@ from .mcp_file_ingest import hub_fetch, ingest_file_refs
 from .mcp_file_input import mask_content_echo, resolve_file_inputs
 from .mcp_keep_items import keep_at_hub
 from .mcp_redact_items import redact_at_hub
+from .mcp_absent_on import with_absent_on
 from .mcp_usage_policy import with_usage_strategy
 
 logger = logging.getLogger("agentos.runtime.tools.mcp_client_hub")
@@ -347,18 +348,16 @@ async def call_tool(
     tool_name: str,
     arguments: dict[str, Any],
     idempotency_key: str | None = None,
-    principal_token: str | None = None,
-    vault: Any = None,
+    principal_token: str | None = None, vault: Any = None,
     worker_id: str | None = None,
     principal_sub: str | None = None,
     compiled_effects: str | None = None,
     run_id: str | None = None,
-    usage_id: str | None = None,
-    workflow_id: str | None = None,
+    usage_id: str | None = None, workflow_id: str | None = None,
     usage_server: str | None = None,
     egress: Any = None,
     keep_items: Any = None, item_actor_sub: str | None = None, redact_items: Any = None,
-    item_actor_fallback: str | None = None, step_config: Any = None,
+    item_actor_fallback: str | None = None, step_config: Any = None, absent_on: Any = None,
 ) -> McpCallOutcome:
     """Resolve → validate input → authenticate → ONE call → validate output → bring
     declared system files into the object store (AD-S5-2, ``mcp_file_ingest``).
@@ -394,7 +393,8 @@ async def call_tool(
             reason="not_permitted")
 
     # AD-S5-1: the USAGE's token strategy (its pack's declaration), not the server default
-    policy = with_usage_strategy(conn, policy, workflow_id=workflow_id, run_id=run_id)
+    policy = with_absent_on(
+        with_usage_strategy(conn, policy, workflow_id=workflow_id, run_id=run_id), absent_on)
     if not policy.input_schema:
         MCP_CALL_ERRORS.labels(server_key, tool_name, "policy").inc()
         raise McpCallError(
@@ -460,8 +460,8 @@ async def call_tool(
                 vault=vault, worker_id=worker_id, principal_sub=principal_sub, run_id=run_id,
                 usage_id=usage_id, workflow_id=workflow_id))  # AD-S5-2: system files in
         if policy.zone == "external":  # R-7: what a vendor returns is data, never instruction
-            from .mcp_provenance import wrap_output
-            output = wrap_output(policy.server_key, output)
+            from .mcp_guard_scan import wrap_and_scan
+            output = await wrap_and_scan(policy, output, run_id)
     except McpCallError as exc:
         MCP_CALLS_BY_STRATEGY.labels(policy.server_key, policy.token_strategy,
                                      exc.reason).inc()

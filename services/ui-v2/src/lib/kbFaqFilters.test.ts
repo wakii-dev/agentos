@@ -51,6 +51,25 @@ describe("serverFaqFilters / groupByDocument", () => {
     expect(serverFaqFilters({ q: "VB-2026-1" }).q).toBeUndefined();
     expect(serverFaqFilters({ q: "12" })).toMatchObject({ q: "12", limit: 500 });
   });
+  it("trạng thái đi lên server để lọc trước khi cắt trang (#3102)", () => {
+    expect(serverFaqFilters({ state: "active" }).review_state).toEqual(["open", "pending"]);
+    expect(serverFaqFilters({ state: "blocked" }).review_state).toEqual(["blocked"]);
+    expect(serverFaqFilters({ state: "" }).review_state).toBeUndefined();
+    expect(serverFaqFilters({}).review_state).toBeUndefined();
+  });
+  it("các bộ lọc R-50 còn lại cũng đi lên server (#3112)", () => {
+    expect(serverFaqFilters({
+      q: "VB-2026-00012-F002", origin_kind: "AI", cancel_by: "LEAD", cancel_reason_code: "KHAC",
+      overridden: true, proposed_cancel: true,
+    })).toMatchObject({
+      display_code: "VB-2026-00012-F002", origin_kind: "AI", cancel_by: "LEAD",
+      cancel_reason_code: "KHAC", gate_overridden: true, proposed_cancel: true,
+    });
+    const none = serverFaqFilters({ q: "nghỉ phép" });
+    expect(none.display_code).toBeUndefined();
+    expect(none.gate_overridden).toBeUndefined();
+    expect(none.proposed_cancel).toBeUndefined();
+  });
   it("nhóm giữ thứ tự xuất hiện", () => {
     const g = groupByDocument([row({ id: 1, source_document_id: 2 }), row({ id: 2, source_document_id: 1 }),
       row({ id: 3, source_document_id: 2 })]);

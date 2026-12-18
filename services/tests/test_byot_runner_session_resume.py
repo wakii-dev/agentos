@@ -169,6 +169,52 @@ def parked(pg_store, pg_conn):
     return pg_store
 
 
+def test_wait_cause_column_is_replayable_and_round_trips(parked, pg_conn):
+    """#3070: ``human_tasks.wait_cause`` — the migration applies twice (``parked`` applied
+    it once already), a wait parked without a cause reads NULL (= bearer) and a cause given
+    to ``park_login_wait`` comes back from ``pending_login_waits``."""
+    run_awaiting_login.apply_postgres(pg_conn)
+    run_awaiting_login.apply_postgres(pg_conn)
+    with pg_conn.cursor() as cur:
+        cur.execute("SELECT data_type, is_nullable FROM information_schema.columns "
+                    "WHERE table_name = 'human_tasks' AND column_name = 'wait_cause'")
+        rows = [(r["data_type"], r["is_nullable"]) for r in cur.fetchall()]
+    pg_conn.commit()
+    assert rows == [("text", "YES")]
+    assert asyncio.run(session_resume.park_login_wait(
+        parked, run_id="run_o5", tenant_id=_TENANT, step_id="s_company", on_behalf_of=_B,
+        source_system="mcp-session", target_url="/login", wait_cause="broker_token"))
+    waits = session_resume.pending_login_waits(parked, tenant_id=_TENANT, assignee=_B)
+    assert {w["step_id"]: w["wait_cause"] for w in waits} == {
+        _WORKER: None, "s_company": "broker_token"}
+
+
+def test_a_repark_of_the_same_step_restates_the_cause(parked):
+    """#3070 (review pass 2): the same (run, step) parks again while its task is still
+    pending (another step's sign-in woke the run). The pending task is reused — no second
+    notice — but its cause and sentence follow the NEWEST refusal. Red when the first cause
+    sticks: a wait that now needs a new company sign-in would be resumed (and burned) by a
+    Portal reload, and one a reload could clear would ask for a company sign-in."""
+    def park(cause, message):
+        return asyncio.run(session_resume.park_login_wait(
+            parked, run_id="run_o5", tenant_id=_TENANT, step_id="s_company", on_behalf_of=_B,
+            source_system="mcp-session", target_url="/login", message=message,
+            wait_cause=cause))
+
+    def rows():
+        with parked._conn() as c:
+            return [(r["id"], r["wait_cause"], r["description"]) for r in parked._fetchall(
+                c, "SELECT id, wait_cause, description FROM human_tasks WHERE run_id=? "
+                   "AND step_id=? AND status='pending'", ("run_o5", "s_company"))]
+
+    first = park(None, "reload is enough")
+    assert first and rows() == [(first, None, "reload is enough")]
+    assert park("broker_token", "sign in again") == first
+    assert rows() == [(first, "broker_token", "sign in again")]
+    assert park(None, "reload is enough") == first
+    assert rows() == [(first, None, "reload is enough")]
+
+
 def _resume(store, monkeypatch, *, actor, owner, key="sess_b"):
     from services.api import routes_sessions as rs
     from services.api import routes_sessions_resume as hook

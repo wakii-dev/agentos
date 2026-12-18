@@ -25,6 +25,7 @@ import { Badge, Button, Card } from "@/components/ui";
 import type { ConfirmCard, WorkPlanCard, WorkPlanStep } from "../cards";
 import { isDesktopHost } from "../ipc";
 import { onSiteGrantDecided } from "../ipcSiteGrant";
+import { ConfirmAnswered } from "./ConfirmAnswered";
 import { originHost } from "./PermissionRequestView";
 import type { CoworkChat } from "./useCoworkChat";
 
@@ -101,6 +102,7 @@ export function WorkPlanView({ card, chat }: { card: WorkPlanCard; chat: CoworkC
   // every listed item (or the server's own ok) opens "Chạy".
   const ready = card.readiness.ok || (card.readiness.missing.length > 0 && open.length === 0);
   const confirm = planConfirm(card);
+  const decision = chat.decisions[card.plan_id];
   return (
     <Card className="p-4">
       <section data-testid="card-work_plan" data-card="work_plan" data-plan-id={card.plan_id}
@@ -141,10 +143,12 @@ export function WorkPlanView({ card, chat }: { card: WorkPlanCard; chat: CoworkC
               Còn {open.length} việc trước khi chạy: {open.map((m) => m.text).join("; ")}.
             </p>
           )}
-          <Button data-testid="work-plan-run" disabled={!ready || !confirm || chat.busy}
-            onClick={() => confirm && chat.confirm(confirm, "approve")}>
-            <Play className="h-4 w-4" aria-hidden="true" />Chạy
-          </Button>
+          {decision ? <ConfirmAnswered decision={decision} /> : (
+            <Button data-testid="work-plan-run" disabled={!ready || !confirm || chat.busy}
+              onClick={() => confirm && chat.confirm(confirm, "approve")}>
+              <Play className="h-4 w-4" aria-hidden="true" />Chạy
+            </Button>
+          )}
         </div>
         {!confirm && <p className="text-xs text-muted">Kế hoạch này chưa chạy được ngay — anh chị nói thêm với em trong khung chat nhé.</p>}
         <details className="text-xs text-muted">

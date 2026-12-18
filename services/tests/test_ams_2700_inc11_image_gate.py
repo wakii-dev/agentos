@@ -28,6 +28,7 @@ from services.tests.test_s3_w2_golden import _pack
 _PACKS = Path(__file__).parents[1] / "runtime" / "workforce_seed" / "packs"
 
 INC11, INC03, GATE = "wf_ams_inc_11_1", "wf_ams_inc_03_1", "s00d_image_gate"
+AGG = "s00d2_gate_all"  # #3018: the consumers read the AGGREGATED gate (one order ⇒ the s00d row itself)
 FIX = json.loads((Path(__file__).parent / "fixtures" / "ams_2700" / "ocr_scrubbed.json").read_text("utf-8"))
 SO = "58002025971796269622205"  # the ticket's order code (23 digits)
 OTHER = "58002335501796624868436"  # the order code on the scrubbed M1 screenshot
@@ -37,7 +38,7 @@ OWNER_SENTENCE = "Ảnh đính kèm chưa thấy thông báo lỗi của đơn {
 SO_NOERR_SENTENCE = "Ảnh đính kèm đúng đơn {so} nhưng chưa thấy thông báo lỗi. " + ASK
 REAL = json.loads((Path(__file__).parent / "fixtures" / "ams_2700" / "ocr_35243_scrubbed.json").read_text("utf-8"))
 SO_LINE = f"\nMã đơn {SO}\n"  # a line that prints the ticket's full SO
-INC03_SHA = "f49174c6cc3bd27f52049ab0fdcae879ce96cb9dabddc323a025c73b13e0d7df"  # #2823 R-5b source: INC-03.1 2.19.1; T-13 2.19.0: 4e3b0aa5… (2.18.0: 2f71ff2c…)
+INC03_SHA = "a6bda00ca3ed5ac31d630e43fddb7405614ea94403a937a2e31a17705c3d20ca"  # #3087: INC-03.1 2.21.0 (ams_agent_comments block + every non-bot comment); ci 2.20.0 (#3089) was the previous pin
 # #2915: the scrubbed M1 list screen prints ANOTHER order's 23-digit code in its search box ⇒ for a ticket with a numeric SO it
 # is now `other_order`. M1 below is the same screen with that run cut to 19 digits (not an order code): the plain «clear» list
 # screen every older test is about.
@@ -78,6 +79,7 @@ def run_gate(reads, ex="ran", *, pack=None, **kw) -> dict:
     if ex == "ran":
         ex = _ran(len(reads))
     row = {"go": 1, "order_code": SO, "original_lookup": [{"order_code": SO}], "original_lookup_code": [],  # #2848: the by-code list, own input of s00d
+           "ticket_codes": [],  # #3228: the ticket's OTHER orders (s00d0); none ⇒ the one-order behaviour
            "summary": "Pay_Core.00908",
            "description": "Pay_core.00907", "reporter_name": "abc", "reporter": "abc@x.test",
            "reads": [{"file": f"{i}.png", "text": "", "raw": t} for i, t in enumerate(reads)],
@@ -435,7 +437,7 @@ def test_epic_vads_8214_on_the_two_inc111_vads_rows():
     tables = [next(t for t in ov["pack"]["tables"] if t["name"] == "ams_w2_conclusions"),
               next(t for t in fin["tables"] if t["name"] == "ams_w2_conclusions")]
     for t in tables:
-        assert t["version"] == "1.57.0"
+        assert t["version"] == "1.59.0"
         rows = [r for r in t["rows"] if r["use_case"] == "INC-11.1" and r["project"] == "VADS"]
         assert {r["conclusion"] for r in rows} == {"payment_recorded", "payment_not_recorded"}
         assert [r["epic"] for r in rows] == ["VADS-8214", "VADS-8214"]
@@ -487,7 +489,7 @@ def test_w1_04_reply_check_is_ready_on_the_gate_reply_body():
 
 def test_versions_and_strategy():
     pack = _pack()
-    assert _wf(pack, INC11)["version"] == "2.7.0" and pack["pack_version"] == "0.7.52"
+    assert _wf(pack, INC11)["version"] == "2.14.0" and pack["pack_version"] == "0.7.103"  # 0.7.70: #3089 R-24 (mã ngắn 5+7); 0.7.59: INC-11.1 many orders (#3018); 0.7.53: SR-23.2 promo log (#2912)
     assert _wf(pack, INC11)["definition"]["mcp_server_strategies"]["jira-files"] == "skill_owner_secret"
 
 
@@ -501,8 +503,9 @@ def test_every_gate_expression_fits_the_engine_limit():
 
 
 def test_gate_has_no_so_regex_and_uses_the_input_order_code():
-    inputs = _steps(_pack())[GATE]["inputs"]["rows"][0]
-    assert inputs["order_code"] == "${s00b_ticket_facts.rows_derived.0.order_code}"
+    steps = _steps(_pack())  # #3018: s00d0 hands the gate one row per order; the codes are s00b's `codes` (one source)
+    assert steps[GATE]["inputs"] == {"rows": "${s00d0_gate_rows.rows_derived.0.orders}"}
+    assert steps["s00d0_gate_rows"]["inputs"]["rows"][0]["codes"] == "${s00b_ticket_facts.rows_derived.0.codes}"
     exprs = " ".join(d["expr"] for d in _derivations())
     assert "\\d{23}" not in exprs and "regex_findall(col['raw']" not in exprs
 
@@ -529,24 +532,24 @@ def test_lexicons_live_only_in_the_gate():
 def test_block_is_a_w1_04_handoff_that_keeps_the_status():
     steps = _steps(_pack())
     s = steps["s00e_image_reply"]
-    assert s["guard"] == f"{GATE}.rows_derived.0.verdict == 'clear'"
+    assert s["guard"] == f"({AGG}.rows_derived.0.verdict == 'clear' or {AGG}.rows_derived.0.verdict == 'mismatch') and {AGG}.rows_derived.0.same_ask != 1"  # #3152, #3352
     assert s["params"]["target_workflow"] == "wf_ams_w1_04" and s["params"]["allowed_targets"] == ["wf_ams_w1_04"]
     hi = s["params"]["handoff_inputs"]
-    assert hi["keep_status"] is True and hi["reply_body"] == "${" + GATE + ".rows_derived.0.reply_body}"
-    assert steps["s01a_get_vaccine_order_by_ticket"]["for_each"]["over"] == "${" + GATE + ".rows_derived.0.lookup}"
-    assert GATE in steps["s01a_get_vaccine_order_by_ticket"]["depends_on"]
+    assert hi["keep_status"] is True and hi["reply_body"] == "${" + AGG + ".rows_derived.0.reply_body}"
+    assert steps["s01a_get_vaccine_order_by_ticket"]["for_each"]["over"] == "${" + AGG + ".rows_derived.0.lookup}"
+    assert AGG in steps["s01a_get_vaccine_order_by_ticket"]["depends_on"]
 
 
 def test_note_goes_only_to_a_result_steps_row_never_to_ticket_note():
     wf = _wf(_pack(), INC11)["definition"]
-    row = next(r for r in wf["result_steps"] if r["step"] == GATE)
+    row = next(r for r in wf["result_steps"] if r["step"] == AGG)
     assert row["columns_only"] is True  # no raw OCR / regex / helper column on the Monitor card
     assert row["columns"] == ["verdict", "image_check", "class_summary", "other_code", "note"]
-    derived = {d["as"] for d in _derivations()}
+    derived = {d["as"] for d in _steps(_pack())[AGG]["params"]["derivations"]}
     assert set(row["columns"]) <= derived and set(row["labels"]) == set(row["columns"])
-    note = f"{GATE}.rows_derived.0.note"
+    note = f"{AGG}.rows_derived.0.note"
     for sid, st in _steps(_pack()).items():
-        if sid != GATE:
+        if sid != AGG:
             assert note not in json.dumps(st, ensure_ascii=False), sid
 
 
@@ -554,10 +557,12 @@ def test_run_summary_table_of_the_gate_has_exactly_the_declared_columns():
     from services.runtime.run_result_tables import _ordered_columns
 
     wf = _wf(_pack(), INC11)["definition"]
-    row = next(r for r in wf["result_steps"] if r["step"] == GATE)
-    out = run_gate([M1])
-    assert _ordered_columns(GATE, list(out), row["columns"], True) == row["columns"]
-    assert "cap" in out and "cap" not in row["columns"]
+    from services.tests._ams_3018_gate import aggregate, gate_rows
+
+    row = next(r for r in wf["result_steps"] if r["step"] == AGG)
+    out = aggregate(gate_rows([M1], [SO]))
+    assert _ordered_columns(AGG, list(out), row["columns"], True) == row["columns"]
+    assert "f0" in out and "f0" not in row["columns"]
 
 
 def test_reader_steps_are_copies_of_inc031():
@@ -699,11 +704,11 @@ _MUTATIONS = [
     ("refusal_re", "(tôi|i)", "(zzzz)"),
     ("f_near_0", "regex_match(l, col['near_res'][0])", "0"),
     ("f_near_1", "regex_match(l, col['near_res'][1])", "0"),
-    ("f_suffix", "regex_match(l, col['so_suffix_re'])", "0"),
-    ("so_suffix_re", "range(col['suffix_exact_min'], col['suffix_exact_max'] + 1)", "range(col['suffix_exact_min'], col['suffix_exact_min'])"),
-    ("t_so_exact", "or any(col['f_suffix'][s:e])", ""),
-    ("t_so_exact", "1 if any(col['f_so_full'][s:e]) or", "1 if"),
-    ("t_so_exact", "or (v['code_st'] == 'verified'", "or (0 and v['code_st'] == 'verified'"),
+    ("f_suf_m", "regex_match(l, sre)", "0"),  # #3228: one matcher for the own order and the siblings
+    ("m_suf", "range(col['suffix_exact_min'], col['suffix_exact_max'] + 1)", "range(col['suffix_exact_min'], col['suffix_exact_min'])"),
+    ("t_hit_m", "or any(fs[s:e])", ""),
+    ("t_hit_m", "1 if any(fm[s:e]) or", "1 if"),
+    ("t_hit_m", "or (v['code_st'] == 'verified'", "or (0 and v['code_st'] == 'verified'"),
     ("t_so_near", "or any(col['f_near_1'][s:e])", ""),
     ("t_err", "or v['err_ver'] == 1", ""),
     ("t_weak_lex", "or v['err_unv'] == 1", ""),
@@ -715,7 +720,7 @@ _MUTATIONS = [
     ("classes", "'so_uncertain' if (n or p)", "'so_uncertain' if n"),
     ("vision", "'ran': 1 if", "'ran': 1 if 1 or"),
     ("has_pass", "'err' in col['classes']", "all([k == 'err' for k in col['classes']])"),
-    ("review_parts", "if k not in ['so_noerr', 'err', 'clear', 'other_order']]", "if k not in ['err', 'clear', 'other_order']]"),
+    ("review_parts", "if k not in ['so_noerr', 'err', 'clear', 'other_order', 'sibling_order']]", "if k not in ['err', 'clear', 'other_order', 'sibling_order']]"),
     ("review_parts", "'unconfirmed_so' if k == 'unconfirmed' and x == 1 else k", "k"),
     # #2927: pass ⇔ ≥1 err image (not other_order); nothing else — each rule of the verdict and of the requester sentence is pinned
     ("verdict", " or col['has_pass'] == 0 else 'pass'", " else 'pass'"),  # an image-less / unsure-only ticket passes again
@@ -730,8 +735,8 @@ _MUTATIONS = [
     ("image_check", "chưa thấy thông báo lỗi", "x"),
     # #2915: every rule of `other_order` is pinned
     ("classes", "'other_order' if o else ", ""),  # drop the branch
-    ("classes", "'refused' if b else 'other_order' if o else 'err' if e else", "'refused' if b else 'err' if e else 'other_order' if o else"),  # after err
-    ("classes", "'unread' if a else 'refused' if b else 'other_order' if o else", "'other_order' if o else 'unread' if a else 'refused' if b else"),  # before unread / refused
+    ("classes", "'refused' if b else 'sibling_order' if sb else 'other_order' if o else 'err' if e else", "'refused' if b else 'sibling_order' if sb else 'err' if e else 'other_order' if o else"),  # after err
+    ("classes", "'unread' if a else 'refused' if b else 'sibling_order' if sb else 'other_order' if o else", "'other_order' if o else 'unread' if a else 'refused' if b else 'sibling_order' if sb else"),  # before unread / refused
     ("t_head", "if x == 0 and col['so_num'] == 1", "if col['so_num'] == 1"),  # S1 without «the image does not print the SO»
     ("t_other_runs", "if x == 0 and p == 0 else []", "if p == 0 else []"),  # S2 without «not print the SO»
     ("t_other_runs", "if x == 0 and p == 0 else []", "if x == 0 else []"),  # S2 without the 8-char piece guard (= the OCR tolerance)

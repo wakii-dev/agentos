@@ -114,22 +114,25 @@ def test_tads_68316_editing_title_or_description_with_new_mismatch_posts_again_w
     b4 = run_ask("Đơn 80006523641796138406526", "Mã đơn 80006523641796138406525", c2, t2)
     assert b4["posted_before"] == 0
 
-    # TADS-68319: mismatch + missing User thao tác -> ONE combined comment (no 2 separate rounds)
-    desc_missing_user = (
+    # TADS-68319 (updated 1.5.1: user optional): mismatch + missing mong muốn -> ONE combined comment
+    desc_missing_goal = (
         "Mã đơn 80006523641796138406525.\n"
-        "Mô tả hành động: nhân viên tạo đơn và thu tiền đơn trong ngày 12/01/2026.\n"
-        "Nhờ anh/ chị kiểm tra log user nào đã thu tiền và hoàn tất đơn giúp em nha"
+        "Mô tả hành động: nhân viên tạo đơn và thu tiền đơn trong ngày 12/01/2026."
     )
-    combined = run_ask("Đơn 80006523641796138406526", desc_missing_user, [])
+    combined = run_ask("Đơn 80006523641796138406526", desc_missing_goal, [])
     assert combined["posted_before"] == 0
     assert combined["body"] == (
         "Dear [~baobtg] Thông tin mã đơn hàng chưa khớp ở Tiêu đề (80006523641796138406526) "
         "và Description (80006523641796138406525) "
-        "và bổ sung thêm thông tin: User thao tác, ví dụ User: baobtg."
+        "và bổ sung thêm thông tin: mong muốn."
     )
 
-    # Mismatch ONLY (action, user, goal all present) -> mismatch message without extra missing suffix
-    only_mismatch = run_ask("Đơn 80006523641796138406526", desc_missing_user + "\nUser: 66096", [])
+    # Mismatch ONLY (action, goal all present; user optional) -> mismatch message without extra missing suffix
+    only_mismatch = run_ask(
+        "Đơn 80006523641796138406526",
+        desc_missing_goal + "\nNhờ anh/ chị kiểm tra log user nào đã thu tiền và hoàn tất đơn giúp em nha",
+        [],
+    )
     assert only_mismatch["body"] == (
         "Dear [~baobtg] Thông tin mã đơn hàng chưa khớp ở Tiêu đề (80006523641796138406526) "
         "và Description (80006523641796138406525), nhờ anh/ chị kiểm tra lại"
@@ -164,7 +167,7 @@ def test_tads_68404_order_not_found_sends_reply_only_tagging_reporter():
     )
     assert not_found["handoff_reply_only"] is True
     assert not_found["handoff_reply_text"] == (
-        "Dear [~baobtg] check thấy đơn hàng 80006523641796138406527 không tồn tại, nhờ anh/ chị check lại giúp em"
+        "Dear [~baobtg] check thấy đơn hàng 80006523641796138406527 không tồn tại, nhờ anh/ chị check và chỉnh sửa lại Description cho đúng giúp em"
     )
 
     no_reporter = _step5(
@@ -173,7 +176,7 @@ def test_tads_68404_order_not_found_sends_reply_only_tagging_reporter():
     )
     assert no_reporter["handoff_reply_only"] is True
     assert no_reporter["handoff_reply_text"] == (
-        "Dear anh/chị check thấy đơn hàng 80006523641796138406527 không tồn tại, nhờ anh/ chị check lại giúp em"
+        "Dear anh/chị check thấy đơn hàng 80006523641796138406527 không tồn tại, nhờ anh/ chị check và chỉnh sửa lại Description cho đúng giúp em"
     )
 
 
@@ -239,7 +242,7 @@ def test_tads_68479_matched_header_ignores_stale_comment_code_and_4b_latest_comm
     }])[0]
     assert sr3["code"] == c_6525 and sr3["code_valid"] == 1
 
-    # 4) Ambiguous single comment (two distinct 23-digit codes in the latest comment) -> stays empty
+    # 4) Multi-order comment (two distinct 23-digit codes in the latest comment) -> accepted by SR-22.1 (1.5.0)
     v4 = w1_vals("Check log thao tác user", "Nhờ kiểm tra đơn", [{"created": "2026-12-08T10:12:00.000Z",
-                                                                 "body": f"Đơn {c_6524} hay {c_6525}"}])
-    assert v4["values"]["order_code"] == "" and v4["present"][0] == 0
+                                                                 "body": f"Đơn {c_6524} và {c_6525}"}])
+    assert v4["values"]["order_code"] == c_6524 and v4["present"][0] == 1

@@ -27,10 +27,10 @@ SERVERS = (ICT, LC)
 SKILLS = {ICT: "mcp_ict_employee_title_get_employee_title",
           LC: "mcp_lc_employee_title_get_employee_title"}
 #: The fields aegis's select keeps (requirements §9, CI 2026-12-01); LC adds account + department.
-ICT_FIELDS = ("employeeCode", "employeeName", "jobTitleCode", "jobTitleName",
-              "warehouseCode", "warehouseName")
-LC_FIELDS = ("employeeCode", "employeeName", "accountName", "jobTitleCode", "jobTitleName",
-             "warehouseCode", "warehouseName", "organName")
+ICT_FIELDS = ("employeeCode", "employeeName", "email", "jobTitleCode", "jobTitleName",
+              "warehouseCode", "warehouseName")  # email: aegis!551 (#3205)
+LC_FIELDS = ("employeeCode", "employeeName", "email", "accountName", "jobTitleCode",
+             "jobTitleName", "warehouseCode", "warehouseName", "organName")
 #: The synthetic golden rows T-6 relies on: code → jobTitleName (None = Inside sends no title).
 ICT_ROWS = {"NV-MOCK-2601": "Trưởng phòng Kế toán", "NV-MOCK-2602": "Phó phòng Tài chính",
             "NV-MOCK-2603": "Nhân viên Kế toán", "NV-MOCK-2604": "Kế toán trưởng",
@@ -273,7 +273,8 @@ def test_no_fixture_value_looks_like_personal_data(mock, server):
     blob = (mock.FIXTURE_DIR / f"{server}.json").read_text(encoding="utf-8")
     assert not re.search(r"(?<![0-9])[0-9]{9,}(?![0-9])", blob)
     assert not re.search(r"(?:\+?84|0)[35789][0-9]{8}", blob)
-    assert "@" not in blob
+    # #3205 (aegis!551): the work email is in the contract; only synthetic <code>@mock.example
+    assert re.findall(r"[^\s\"]*@[^\s\"]*", blob) == re.findall(r"nv-mock-[0-9]{4}@mock\.example", blob)
 
 
 def test_the_platform_gateway_has_no_title_lookup_route():

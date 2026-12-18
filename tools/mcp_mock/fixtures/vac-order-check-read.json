@@ -5,7 +5,8 @@
     "aegis vac-order-check-read (aegis !220, kong-routes/apis/vac-rsa-be-v2): ONE tool, getVaccineOrderCheck(orderCode in path), upstream RSA VAC GET /api/v1/orders/es/for-stc/{orderCode}. Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant lc ⇒ the call carries the caller's own SSO token (SR-02.1 VAC: the ticket Monitor's, item_actor_sso). Read only (L0).",
     "output_schema = the aegis response.select (field allowlist; employee CODES only, no names, no customer): GJSON multipath omits a missing field ⇒ every field optional and nullable. REAL: the three orders 58002613731795850222234 / 58002734191795775040436 / 58002486461795769764914 and the not-found answer for 58002999991799999999999 (403, error.code OMSAPI:00602) are byte-for-byte what CI RSA Vaccine answered through aegis on 2026-11-29 (handoff live-getVaccineOrderCheck-ci.json). Times: createdDate / modifiedDate carry Z (UTC); employees[].createdDate is NAIVE and in the real answers MIXES Vietnam local time (6-digit microseconds) with UTC (3-digit milliseconds) — the pack never converts them.",
     "SYNTHETIC (PII-free, codes 58002999990000000000xxx): …0403 a 403 WITHOUT a business code (permission, not 'not found'); …0401 401; …0500 500; …0504 504; …0000 the empty answer {}; …0100 an answer carrying ANOTHER order code (…0199); …0200 completed with commitTime + orderCompletedDate + a collect and a pay-out and an unknown step 99; …0300 no employee rows. Any other code answers the default (the first real order).",
-    "SR-02.2 (#2087) orders — SYNTHETIC variants of the real order …914 that carry KM (promotionGroup): …0011 KM-1126-0101 (ended 20/11); …0012 KM-1126-0103 (last day 27/11); …0013 KM-1126-0105 (hours 15:56-15:56, the order is 15:56:04); …0014 KM-1126-0106 (hours 08-12); …0015 KM-1126-0029 + KM-1126-0104; …0016 KM-1126-9999 (a code the promotion system does not know); …0017 KM-1126-0107 (the promotion system answers another code); …0018 KM-1126-0102 (shops other than 58002); …0019 KM-1126-0109 created 26/11 17:30Z = 27/11 00:30 Vietnam; …0020 seven KM codes; …0021 KM-1126-0029 + KM-1126-9999 (one of the two is unknown to the promotion system); …0022 KM-1126-0110 (a promotion declaring nothing comparable)."
+    "SR-02.2 (#2087) orders — SYNTHETIC variants of the real order …914 that carry KM (promotionGroup): …0011 KM-1126-0101 (ended 20/11); …0012 KM-1126-0103 (last day 27/11); …0013 KM-1126-0105 (hours 15:56-15:56, the order is 15:56:04); …0014 KM-1126-0106 (hours 08-12); …0015 KM-1126-0029 + KM-1126-0104; …0016 KM-1126-9999 (a code the promotion system does not know); …0017 KM-1126-0107 (the promotion system answers another code); …0018 KM-1126-0102 (shops other than 58002); …0019 KM-1126-0109 created 26/11 17:30Z = 27/11 00:30 Vietnam; …0020 seven KM codes; …0021 KM-1126-0029 + KM-1126-9999 (one of the two is unknown to the promotion system); …0022 KM-1126-0110 (a promotion declaring nothing comparable).",
+    "SYNTHETIC SR-02.3 VAC (#2088): …0231–…0237 are copies of the completed order …0200 (only orderCode differs), read before the e-invoice of the same code in lc-rsa-order-invoice-read."
   ],
   "wire": {
     "mcp_path": "/mcp/vac-order-check-read",
@@ -383,6 +384,42 @@
                     "string",
                     "null"
                   ]
+                },
+                "attachments": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "itemCode": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "itemName": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "quantity": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "price": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
                 },
                 "itemName": {
                   "type": [
@@ -2067,6 +2104,614 @@
               "isPromotion": "N",
               "total": 380000,
               "totalBill": 280000
+            }
+          ]
+        },
+        "58002999990000000000231": {
+          "orderCode": "58002999990000000000231",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "8",
+          "orderChanel": "14",
+          "shopCode": "58002",
+          "shopName": "VX HCM 224A Lê Văn Lương, P. Tân Hưng",
+          "isCompleted": true,
+          "createdDate": "2026-11-28T07:17:02.234Z",
+          "createdBy": "42118",
+          "modifiedDate": "2026-11-28T07:21:03.446Z",
+          "modifiedBy": "42118",
+          "commitTime": "2026-11-28T07:20:30.000Z",
+          "orderCompletedDate": "2026-11-28T07:21:03.446Z",
+          "reasonCancel": null,
+          "totalBill": 1850000,
+          "totalDiscount": 0,
+          "total": 1850000,
+          "isHasInvoice": true,
+          "einvoices": [],
+          "employees": [
+            {
+              "employeeCode": "42118",
+              "step": 1,
+              "createdDate": "2026-11-28T14:17:02.100000",
+              "modifiedDate": "2026-11-28T14:17:02.100001",
+              "orderCancelChannel": null
+            },
+            {
+              "employeeCode": "42118",
+              "step": 2,
+              "createdDate": "2026-11-28T07:21:01.22",
+              "modifiedDate": "2026-11-28T07:21:01.22",
+              "orderCancelChannel": 5
+            },
+            {
+              "employeeCode": "52572",
+              "step": 99,
+              "createdDate": "2026-11-28T14:30:00.000000",
+              "modifiedDate": "2026-11-28T14:30:00.000000",
+              "orderCancelChannel": null
+            }
+          ],
+          "paymentMethods": [
+            {
+              "type": 1,
+              "paymentMethod": "Tiền mặt",
+              "amount": 1850000,
+              "dateOfPayment": "2026-11-28T07:19:15.933Z",
+              "employeeCode": "42118"
+            },
+            {
+              "type": 2,
+              "paymentMethod": "Tiền mặt",
+              "amount": 100000,
+              "dateOfPayment": "2026-11-28T07:25:00.000Z",
+              "employeeCode": "52572"
+            }
+          ],
+          "promotions": [],
+          "promotionGroup": [],
+          "lines": [
+            {
+              "itemCode": "00040035",
+              "itemName": "Dịch vụ tiêm chủng Vắc-xin",
+              "quantity": 1,
+              "price": 1850000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "total": 1850000,
+              "totalBill": 1850000
+            }
+          ]
+        },
+        "58002999990000000000232": {
+          "orderCode": "58002999990000000000232",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "8",
+          "orderChanel": "14",
+          "shopCode": "58002",
+          "shopName": "VX HCM 224A Lê Văn Lương, P. Tân Hưng",
+          "isCompleted": true,
+          "createdDate": "2026-11-28T07:17:02.234Z",
+          "createdBy": "42118",
+          "modifiedDate": "2026-11-28T07:21:03.446Z",
+          "modifiedBy": "42118",
+          "commitTime": "2026-11-28T07:20:30.000Z",
+          "orderCompletedDate": "2026-11-28T07:21:03.446Z",
+          "reasonCancel": null,
+          "totalBill": 1850000,
+          "totalDiscount": 0,
+          "total": 1850000,
+          "isHasInvoice": true,
+          "einvoices": [],
+          "employees": [
+            {
+              "employeeCode": "42118",
+              "step": 1,
+              "createdDate": "2026-11-28T14:17:02.100000",
+              "modifiedDate": "2026-11-28T14:17:02.100001",
+              "orderCancelChannel": null
+            },
+            {
+              "employeeCode": "42118",
+              "step": 2,
+              "createdDate": "2026-11-28T07:21:01.22",
+              "modifiedDate": "2026-11-28T07:21:01.22",
+              "orderCancelChannel": 5
+            },
+            {
+              "employeeCode": "52572",
+              "step": 99,
+              "createdDate": "2026-11-28T14:30:00.000000",
+              "modifiedDate": "2026-11-28T14:30:00.000000",
+              "orderCancelChannel": null
+            }
+          ],
+          "paymentMethods": [
+            {
+              "type": 1,
+              "paymentMethod": "Tiền mặt",
+              "amount": 1850000,
+              "dateOfPayment": "2026-11-28T07:19:15.933Z",
+              "employeeCode": "42118"
+            },
+            {
+              "type": 2,
+              "paymentMethod": "Tiền mặt",
+              "amount": 100000,
+              "dateOfPayment": "2026-11-28T07:25:00.000Z",
+              "employeeCode": "52572"
+            }
+          ],
+          "promotions": [],
+          "promotionGroup": [],
+          "lines": [
+            {
+              "itemCode": "00040035",
+              "itemName": "Dịch vụ tiêm chủng Vắc-xin",
+              "quantity": 1,
+              "price": 1850000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "total": 1850000,
+              "totalBill": 1850000
+            }
+          ]
+        },
+        "58002999990000000000233": {
+          "orderCode": "58002999990000000000233",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "8",
+          "orderChanel": "14",
+          "shopCode": "58002",
+          "shopName": "VX HCM 224A Lê Văn Lương, P. Tân Hưng",
+          "isCompleted": true,
+          "createdDate": "2026-11-28T07:17:02.234Z",
+          "createdBy": "42118",
+          "modifiedDate": "2026-11-28T07:21:03.446Z",
+          "modifiedBy": "42118",
+          "commitTime": "2026-11-28T07:20:30.000Z",
+          "orderCompletedDate": "2026-11-28T07:21:03.446Z",
+          "reasonCancel": null,
+          "totalBill": 1850000,
+          "totalDiscount": 0,
+          "total": 1850000,
+          "isHasInvoice": true,
+          "einvoices": [],
+          "employees": [
+            {
+              "employeeCode": "42118",
+              "step": 1,
+              "createdDate": "2026-11-28T14:17:02.100000",
+              "modifiedDate": "2026-11-28T14:17:02.100001",
+              "orderCancelChannel": null
+            },
+            {
+              "employeeCode": "42118",
+              "step": 2,
+              "createdDate": "2026-11-28T07:21:01.22",
+              "modifiedDate": "2026-11-28T07:21:01.22",
+              "orderCancelChannel": 5
+            },
+            {
+              "employeeCode": "52572",
+              "step": 99,
+              "createdDate": "2026-11-28T14:30:00.000000",
+              "modifiedDate": "2026-11-28T14:30:00.000000",
+              "orderCancelChannel": null
+            }
+          ],
+          "paymentMethods": [
+            {
+              "type": 1,
+              "paymentMethod": "Tiền mặt",
+              "amount": 1850000,
+              "dateOfPayment": "2026-11-28T07:19:15.933Z",
+              "employeeCode": "42118"
+            },
+            {
+              "type": 2,
+              "paymentMethod": "Tiền mặt",
+              "amount": 100000,
+              "dateOfPayment": "2026-11-28T07:25:00.000Z",
+              "employeeCode": "52572"
+            }
+          ],
+          "promotions": [],
+          "promotionGroup": [],
+          "lines": [
+            {
+              "itemCode": "00040035",
+              "itemName": "Dịch vụ tiêm chủng Vắc-xin",
+              "quantity": 1,
+              "price": 1850000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "total": 1850000,
+              "totalBill": 1850000
+            }
+          ]
+        },
+        "58002999990000000000234": {
+          "orderCode": "58002999990000000000234",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "8",
+          "orderChanel": "14",
+          "shopCode": "58002",
+          "shopName": "VX HCM 224A Lê Văn Lương, P. Tân Hưng",
+          "isCompleted": true,
+          "createdDate": "2026-11-28T07:17:02.234Z",
+          "createdBy": "42118",
+          "modifiedDate": "2026-11-28T07:21:03.446Z",
+          "modifiedBy": "42118",
+          "commitTime": "2026-11-28T07:20:30.000Z",
+          "orderCompletedDate": "2026-11-28T07:21:03.446Z",
+          "reasonCancel": null,
+          "totalBill": 1850000,
+          "totalDiscount": 0,
+          "total": 1850000,
+          "isHasInvoice": true,
+          "einvoices": [],
+          "employees": [
+            {
+              "employeeCode": "42118",
+              "step": 1,
+              "createdDate": "2026-11-28T14:17:02.100000",
+              "modifiedDate": "2026-11-28T14:17:02.100001",
+              "orderCancelChannel": null
+            },
+            {
+              "employeeCode": "42118",
+              "step": 2,
+              "createdDate": "2026-11-28T07:21:01.22",
+              "modifiedDate": "2026-11-28T07:21:01.22",
+              "orderCancelChannel": 5
+            },
+            {
+              "employeeCode": "52572",
+              "step": 99,
+              "createdDate": "2026-11-28T14:30:00.000000",
+              "modifiedDate": "2026-11-28T14:30:00.000000",
+              "orderCancelChannel": null
+            }
+          ],
+          "paymentMethods": [
+            {
+              "type": 1,
+              "paymentMethod": "Tiền mặt",
+              "amount": 1850000,
+              "dateOfPayment": "2026-11-28T07:19:15.933Z",
+              "employeeCode": "42118"
+            },
+            {
+              "type": 2,
+              "paymentMethod": "Tiền mặt",
+              "amount": 100000,
+              "dateOfPayment": "2026-11-28T07:25:00.000Z",
+              "employeeCode": "52572"
+            }
+          ],
+          "promotions": [],
+          "promotionGroup": [],
+          "lines": [
+            {
+              "itemCode": "00040035",
+              "itemName": "Dịch vụ tiêm chủng Vắc-xin",
+              "quantity": 1,
+              "price": 1850000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "total": 1850000,
+              "totalBill": 1850000
+            }
+          ]
+        },
+        "58002999990000000000235": {
+          "orderCode": "58002999990000000000235",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "8",
+          "orderChanel": "14",
+          "shopCode": "58002",
+          "shopName": "VX HCM 224A Lê Văn Lương, P. Tân Hưng",
+          "isCompleted": true,
+          "createdDate": "2026-11-28T07:17:02.234Z",
+          "createdBy": "42118",
+          "modifiedDate": "2026-11-28T07:21:03.446Z",
+          "modifiedBy": "42118",
+          "commitTime": "2026-11-28T07:20:30.000Z",
+          "orderCompletedDate": "2026-11-28T07:21:03.446Z",
+          "reasonCancel": null,
+          "totalBill": 1850000,
+          "totalDiscount": 0,
+          "total": 1850000,
+          "isHasInvoice": true,
+          "einvoices": [],
+          "employees": [
+            {
+              "employeeCode": "42118",
+              "step": 1,
+              "createdDate": "2026-11-28T14:17:02.100000",
+              "modifiedDate": "2026-11-28T14:17:02.100001",
+              "orderCancelChannel": null
+            },
+            {
+              "employeeCode": "42118",
+              "step": 2,
+              "createdDate": "2026-11-28T07:21:01.22",
+              "modifiedDate": "2026-11-28T07:21:01.22",
+              "orderCancelChannel": 5
+            },
+            {
+              "employeeCode": "52572",
+              "step": 99,
+              "createdDate": "2026-11-28T14:30:00.000000",
+              "modifiedDate": "2026-11-28T14:30:00.000000",
+              "orderCancelChannel": null
+            }
+          ],
+          "paymentMethods": [
+            {
+              "type": 1,
+              "paymentMethod": "Tiền mặt",
+              "amount": 1850000,
+              "dateOfPayment": "2026-11-28T07:19:15.933Z",
+              "employeeCode": "42118"
+            },
+            {
+              "type": 2,
+              "paymentMethod": "Tiền mặt",
+              "amount": 100000,
+              "dateOfPayment": "2026-11-28T07:25:00.000Z",
+              "employeeCode": "52572"
+            }
+          ],
+          "promotions": [],
+          "promotionGroup": [],
+          "lines": [
+            {
+              "itemCode": "00040035",
+              "itemName": "Dịch vụ tiêm chủng Vắc-xin",
+              "quantity": 1,
+              "price": 1850000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "total": 1850000,
+              "totalBill": 1850000
+            }
+          ]
+        },
+        "58002999990000000000236": {
+          "orderCode": "58002999990000000000236",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "8",
+          "orderChanel": "14",
+          "shopCode": "58002",
+          "shopName": "VX HCM 224A Lê Văn Lương, P. Tân Hưng",
+          "isCompleted": true,
+          "createdDate": "2026-11-28T07:17:02.234Z",
+          "createdBy": "42118",
+          "modifiedDate": "2026-11-28T07:21:03.446Z",
+          "modifiedBy": "42118",
+          "commitTime": "2026-11-28T07:20:30.000Z",
+          "orderCompletedDate": "2026-11-28T07:21:03.446Z",
+          "reasonCancel": null,
+          "totalBill": 1850000,
+          "totalDiscount": 0,
+          "total": 1850000,
+          "isHasInvoice": true,
+          "einvoices": [],
+          "employees": [
+            {
+              "employeeCode": "42118",
+              "step": 1,
+              "createdDate": "2026-11-28T14:17:02.100000",
+              "modifiedDate": "2026-11-28T14:17:02.100001",
+              "orderCancelChannel": null
+            },
+            {
+              "employeeCode": "42118",
+              "step": 2,
+              "createdDate": "2026-11-28T07:21:01.22",
+              "modifiedDate": "2026-11-28T07:21:01.22",
+              "orderCancelChannel": 5
+            },
+            {
+              "employeeCode": "52572",
+              "step": 99,
+              "createdDate": "2026-11-28T14:30:00.000000",
+              "modifiedDate": "2026-11-28T14:30:00.000000",
+              "orderCancelChannel": null
+            }
+          ],
+          "paymentMethods": [
+            {
+              "type": 1,
+              "paymentMethod": "Tiền mặt",
+              "amount": 1850000,
+              "dateOfPayment": "2026-11-28T07:19:15.933Z",
+              "employeeCode": "42118"
+            },
+            {
+              "type": 2,
+              "paymentMethod": "Tiền mặt",
+              "amount": 100000,
+              "dateOfPayment": "2026-11-28T07:25:00.000Z",
+              "employeeCode": "52572"
+            }
+          ],
+          "promotions": [],
+          "promotionGroup": [],
+          "lines": [
+            {
+              "itemCode": "00040035",
+              "itemName": "Dịch vụ tiêm chủng Vắc-xin",
+              "quantity": 1,
+              "price": 1850000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "total": 1850000,
+              "totalBill": 1850000
+            }
+          ]
+        },
+        "58002999990000000000237": {
+          "orderCode": "58002999990000000000237",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "8",
+          "orderChanel": "14",
+          "shopCode": "58002",
+          "shopName": "VX HCM 224A Lê Văn Lương, P. Tân Hưng",
+          "isCompleted": true,
+          "createdDate": "2026-11-28T07:17:02.234Z",
+          "createdBy": "42118",
+          "modifiedDate": "2026-11-28T07:21:03.446Z",
+          "modifiedBy": "42118",
+          "commitTime": "2026-11-28T07:20:30.000Z",
+          "orderCompletedDate": "2026-11-28T07:21:03.446Z",
+          "reasonCancel": null,
+          "totalBill": 1850000,
+          "totalDiscount": 0,
+          "total": 1850000,
+          "isHasInvoice": true,
+          "einvoices": [],
+          "employees": [
+            {
+              "employeeCode": "42118",
+              "step": 1,
+              "createdDate": "2026-11-28T14:17:02.100000",
+              "modifiedDate": "2026-11-28T14:17:02.100001",
+              "orderCancelChannel": null
+            },
+            {
+              "employeeCode": "42118",
+              "step": 2,
+              "createdDate": "2026-11-28T07:21:01.22",
+              "modifiedDate": "2026-11-28T07:21:01.22",
+              "orderCancelChannel": 5
+            },
+            {
+              "employeeCode": "52572",
+              "step": 99,
+              "createdDate": "2026-11-28T14:30:00.000000",
+              "modifiedDate": "2026-11-28T14:30:00.000000",
+              "orderCancelChannel": null
+            }
+          ],
+          "paymentMethods": [
+            {
+              "type": 1,
+              "paymentMethod": "Tiền mặt",
+              "amount": 1850000,
+              "dateOfPayment": "2026-11-28T07:19:15.933Z",
+              "employeeCode": "42118"
+            },
+            {
+              "type": 2,
+              "paymentMethod": "Tiền mặt",
+              "amount": 100000,
+              "dateOfPayment": "2026-11-28T07:25:00.000Z",
+              "employeeCode": "52572"
+            }
+          ],
+          "promotions": [],
+          "promotionGroup": [],
+          "lines": [
+            {
+              "itemCode": "00040035",
+              "itemName": "Dịch vụ tiêm chủng Vắc-xin",
+              "quantity": 1,
+              "price": 1850000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "total": 1850000,
+              "totalBill": 1850000
+            }
+          ]
+        },
+        "58002999990000000000238": {
+          "orderCode": "58002999990000000000238",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "8",
+          "orderChanel": "14",
+          "shopCode": "58002",
+          "shopName": "VX HCM 224A Lê Văn Lương, P. Tân Hưng",
+          "isCompleted": true,
+          "createdDate": "2026-11-28T07:17:02.234Z",
+          "createdBy": "42118",
+          "modifiedDate": "2026-11-28T07:21:03.446Z",
+          "modifiedBy": "42118",
+          "commitTime": "2026-11-28T07:20:30.000Z",
+          "orderCompletedDate": "2026-11-28T07:21:03.446Z",
+          "reasonCancel": null,
+          "totalBill": 1850000,
+          "totalDiscount": 0,
+          "total": 1850000,
+          "isHasInvoice": true,
+          "einvoices": [],
+          "employees": [
+            {
+              "employeeCode": "42118",
+              "step": 1,
+              "createdDate": "2026-11-28T14:17:02.100000",
+              "modifiedDate": "2026-11-28T14:17:02.100001",
+              "orderCancelChannel": null
+            },
+            {
+              "employeeCode": "42118",
+              "step": 2,
+              "createdDate": "2026-11-28T07:21:01.22",
+              "modifiedDate": "2026-11-28T07:21:01.22",
+              "orderCancelChannel": 5
+            },
+            {
+              "employeeCode": "52572",
+              "step": 99,
+              "createdDate": "2026-11-28T14:30:00.000000",
+              "modifiedDate": "2026-11-28T14:30:00.000000",
+              "orderCancelChannel": null
+            }
+          ],
+          "paymentMethods": [
+            {
+              "type": 1,
+              "paymentMethod": "Tiền mặt",
+              "amount": 1850000,
+              "dateOfPayment": "2026-11-28T07:19:15.933Z",
+              "employeeCode": "42118"
+            },
+            {
+              "type": 2,
+              "paymentMethod": "Tiền mặt",
+              "amount": 100000,
+              "dateOfPayment": "2026-11-28T07:25:00.000Z",
+              "employeeCode": "52572"
+            }
+          ],
+          "promotions": [],
+          "promotionGroup": [],
+          "lines": [
+            {
+              "itemCode": "00040035",
+              "itemName": "Dịch vụ tiêm chủng Vắc-xin",
+              "quantity": 1,
+              "price": 1850000,
+              "discount": 0,
+              "discountPromotion": 0,
+              "isPromotion": "N",
+              "total": 1850000,
+              "totalBill": 1850000
             }
           ]
         }

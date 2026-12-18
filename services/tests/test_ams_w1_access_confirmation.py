@@ -77,6 +77,7 @@ DETECT: dict[str, dict] = {
     "TADS-9132": {"target_user": "90002"},
     "TADS-9133": {},
     "TADS-9137": {},  # the same ask-back is already on the ticket ⇒ not posted again
+    "TADS-9138": {},  # #3230: the requester answered the ask-back and the field is still missing ⇒ asked once more
     "TADS-9134": {"target_user": "90099"},
     "FADS-9136": {"target_user": "90002"},
     "TADS-9150": {"target_user": "90002"},
@@ -100,7 +101,7 @@ CONFIRM: dict[str, dict] = {
              "confirmation_quote": f"Tôi đồng ý cấp quyền Jira project {key[:4]} cho {user}."}
        for key, user in (("TADS-9131", "90002"), ("TADS-9133", "90002"),
                          ("TADS-9134", "90099"), ("FADS-9136", "90002"),
-                         ("TADS-9137", "90002"), ("TADS-9150", "90002"))},
+                         ("TADS-9137", "90002"), ("TADS-9138", "90002"), ("TADS-9150", "90002"))},
 }
 #: The self-hosted OCR double (``read_ref`` document mode) per image file name; a file not
 #: listed is unreadable — the real reader then raises (no text ⇒ "cần người kiểm chứng").
@@ -185,11 +186,11 @@ def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval
                      "s08i_confluence_find_user", "s08j_access_login_state",
                      "s03r_required_agent_comments", "s03l_comment_history", "s03l_line_values", "s03g_order_guard", "s03r_required", "s03r_required_values",
                      "s03_evaluator",
-                     "s03b_ask_reasons", "s05r_reread_comments", "s05a_ask_text", "s06_chat_confirm",
+                     "s03b_ask_reasons", "s05r_reread_comments", "s05k_required_agent_comments", "s05l_comment_history", "s05h_reask_hold", "s05a_ask_text", "s06_chat_confirm",
                      "s06m_chat_confirm_monitor", "s08m_confirm_data", "s07g_chat_decided",
                      "s07f_transition_handoff", "s07e_fields_handoff", "s07r_refused_handoff", "s04_approval",
                      "s05_jira_add_comment", "s07c_action", "s07c_exam_action", "s07c_order_action"]
-    assert wf["version"] == "1.114.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641); #2579: W1-01 1.91.0 (INC-12.2 route 1.18.0, fields 1.34.0); #2536: W1-01 1.87.0 (INC-24.1 route 1.17.0, keywords 1.28.0, fields 1.32.0, ams_required_fields 1.5.0, allowed target); #2321: W1-01 1.82.0 (INC-02.1 published: five FADS keyword rows, keywords 1.25.0, allowed target); 2559: W1-01 1.81.0 (route readiness); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2451: #2450 (12736556)
+    assert wf["version"] == "1.169.0"  # #3230: W1-01 1.155.0 (ams_requester_ask_text 1.3.0; s05k ledger re-read + s05l indexes); #3217: 1.154.0; #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641); #2579: W1-01 1.91.0 (INC-12.2 route 1.18.0, fields 1.34.0); #2536: W1-01 1.87.0 (INC-24.1 route 1.17.0, keywords 1.28.0, fields 1.32.0, ams_required_fields 1.5.0, allowed target); #2321: W1-01 1.82.0 (INC-02.1 published: five FADS keyword rows, keywords 1.25.0, allowed target); 2559: W1-01 1.81.0 (route readiness); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2451: #2450 (12736556)
     steps = _steps()
     # #2451: + the two chat-run cards (#2201, #2380); writes still follow s04 only
     assert [s["id"] for s in steps.values() if s["type"] == "approval"] == [
@@ -204,9 +205,9 @@ def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval
         "not s05a_ask_text.rows_derived.0.posted_before and not "
         "(s07d_fields.rows_derived.0.applies == 1 and "
         "(s07d_fields.rows_derived.0.monitor or '') == '') and "
-        "((s07b_route.rows_mapped.0.workflow_id or '') != '' or "
-        "(s07b_route.rows_mapped.0.target_cause or '') == '') and "  # #2951: unknown use case asked
-        "not s01t_tracking.rows_derived.0.skip and not (s08c_confirm_facts.rows_derived.0.listed_refused or False)")
+        "(s07b_route.rows_mapped.0.workflow_id or '') != '' and "  # #3013: unknown use case not asked
+        "not s01t_tracking.rows_derived.0.skip and not (s08c_confirm_facts.rows_derived.0.listed_refused or False) "
+        "and not s05h_reask_hold.rows_derived.0.hold")  # #3252
     # R-23: s07d_fields is an ancestor of the ask-back card so its guard reads only
     # steps decided before the barrier (mcp_gate._decided_before); #2154: so is s07b_route
     assert "s07d_fields" in steps["s04_approval"]["depends_on"]
@@ -273,8 +274,8 @@ def _guard(expr: str, vars_: dict) -> bool | None:
         ("wf_ams_inc_01_1", 0, "", 0, False, False, True, False),   # other use case complete
         ("wf_ams_inc_01_1", 0, "", 1, False, True, False, False),   # other use case blocked
         ("", 0, "", 0, False, False, False, False),                 # no route
-        ("", 0, "", 1, False, True, False, False),                  # #2951 unknown use case blocked: asked
-        (None, 0, "", 1, False, True, False, False),                # #2951 no route row: asked
+        ("", 0, "", 1, False, False, False, False),                 # #2154/#3013 no route blocked: not asked
+        (None, 0, "", 1, False, False, False, False),               # #2154/#3013 no route row: not asked
         (W6, 1, "", 1, True, False, False, True),    # (a) no Monitor blocked -> W1-02
         (W6, 1, "", 0, True, False, False, True),    # (a) no Monitor complete -> W1-02
         (W6, 1, "70480", 1, True, True, False, False),   # (b) Monitor + blocked -> comment

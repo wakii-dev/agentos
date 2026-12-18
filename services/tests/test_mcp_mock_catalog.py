@@ -328,7 +328,8 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
     """``contract_server_keys`` drops exactly the fixtures whose wire publishes no
     annotations (an aegis/Higress-wrapped upstream) — never a type-2 server."""
     outside = set(mcp_mock.server_keys()) - set(mcp_mock.contract_server_keys())
-    assert outside == {"lc-family-read", "lc-family-write", "lc-leave", "lc-leave-request", "lc-inside-hr", "lc-hr-profile",
+    assert outside == {"lc-employee-file-write",  # HR-17 (#3297, aegis#576)
+                       "lc-family-read", "lc-family-write", "lc-leave", "lc-leave-request", "lc-inside-hr", "lc-hr-profile",
                        "lc-hr-long-leave",  # hr-12f #2401: aegis server of the long-leave tool
                        # hr-12-fptshop-tenant R-5: FPT Shop twins (aegis MR !436)
                        "ict-inside-hr", "ict-hr-maternity", "ict-hr-long-leave",
@@ -344,6 +345,8 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
                        # ams-inc-02-3-aegis AD-9: product page + CMS image reads
                        "ict-boom-read", "ict-pim-category-read",
                        "ict-einvoice-read", "ict-promotion-read",
+                       # ams-sr-12-1-aegis D.0.4: trạng thái PO trên MRP + Outside (aegis !541)
+                       "ict-po-status-read",
                        "ict-log-read", "ict-payment-read", "lc-order-read", "lc-payment-read",
                        # ams-log-trace-multi-chain AD-1 / R-7: one Log Center pair per chain
                        "ict-log-errors", "lc-log-read", "lc-log-errors", "vac-log-read",

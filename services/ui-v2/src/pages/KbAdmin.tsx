@@ -17,6 +17,7 @@
  *
  * R-41: dải đỏ "Chatbot đang TẮT" nằm TRÊN dải tab (mọi tab); nút của nó mở Cấu hình → Kill switch.
  */
+import { PageFrame } from "@/components/PageFrame";
 import { useEffect, type ComponentType } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
@@ -118,7 +119,8 @@ export function KbAdminPage() {
   const ActivePanel = TAB_PANELS[tab];
 
   return (
-    <>
+    <PageFrame head={(
+      <>
       <PageHeader
         title={t(MSG.title)}
         desc={t(MSG.desc)}
@@ -163,9 +165,11 @@ export function KbAdminPage() {
         })}
       </div>
 
+      </>
+    )}>
       <div role="tabpanel" id={`kb-panel-${tab}`} aria-labelledby={`kb-tab-${tab}`}>
         <ActivePanel />
       </div>
-    </>
+    </PageFrame>
   );
 }

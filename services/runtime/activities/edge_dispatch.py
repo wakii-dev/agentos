@@ -55,19 +55,17 @@ forbids. Raising keeps the shift visibly parked on a person.
 Waiting is implemented as "poll, then hand back to Temporal"
 ------------------------------------------------------------
 One attempt waits at most `MAX_WAIT_SECONDS`, heartbeating throughout, and then
-raises `EdgeStepWaiting`. Temporal re-runs the activity, which finds the SAME job
+raises `EdgeStepWaiting`. While nothing can happen until a person acts (a folder to
+choose, no machine of theirs online) it does not wait at all: it looks once and asks to
+be run again in 15 s, so a forgotten shift holds no worker slot. Only where attempts are
+not counted: a step scheduled with three of them would be over within a minute. Temporal re-runs the activity, which finds the SAME job
 row (`(run_id, step_id)` is unique) and keeps waiting. So "the laptop was off at
-07:00 and came back at 09:00" needs no workflow change at all — only a step-level
-retry policy generous enough to span it, which is DSL data:
+07:00 and came back at 09:00" needs no workflow change at all. The same goes for a
+worker that is replaced by a deploy in the middle of the wait.
 
-    {"id": "tai-bang-ke", "type": "activity", "activity": "edge_dispatch",
-     "retry_policy": {"max_attempts": 0, "initial_interval_s": 60,
-                      "max_interval_s": 900},
-     "inputs": {"kind": "replay_web", "recording_id": "rec_…",
-                "filename": "bang-ke.xlsx"}}
-
-`max_attempts: 0` is Temporal's "unlimited"; the default is 3, which is ~90
-minutes of waiting and is not enough for an overnight schedule (O-5).
+A machine step is therefore retried without a limit on attempts, whether or not the
+definition says so (`workflow_step_policy._retry_policy_for`, #3349); a definition may
+set its own `retry_policy`. What ends the wait is `timeout_s`, on the job row.
 """
 from __future__ import annotations
 
@@ -78,19 +76,21 @@ from typing import Any
 
 from temporalio.exceptions import ApplicationError
 
-from .. import devices
+from .. import devices, step_waits
 from ..devices import artifacts, jobs as jobs_module  # noqa: F401 — `artifacts` patched by tests
-from ..devices import recording_effect, replay_payload, write_approvals
+from ..devices import origin as origin_module
+from ..devices import folder_jobs, recording_effect, replay_payload, write_approvals
 from . import register
 from ._edge_outcome import (
     HOST_HARD_DENIALS, WAIT_AWAITING_DEVICE, WAIT_AWAITING_GRANT, WAIT_AWAITING_LOGIN,
-    EdgeDispatchError, EdgeStepGrantMissing, EdgeStepWaiting, _wait_message, raise_for,
+    EdgeDispatchError, EdgeStepGrantMissing, EdgeStepWaiting, needs_folder, raise_for, waiting,
 )
 from ._db_uow import activity_audit, activity_connection
 from ._heartbeat import heartbeating
 from .edge_dispatch_kinds import (
-    ARTIFACT_KINDS, assert_capability_reachable, job_payload, job_profile, lifecycle,
-    map_item_progress, on_awaiting_login, on_login_resolved, record_outcome, resolve_run,
+    ARTIFACT_KINDS, DISPATCHED, TRANSFER_ONLY_KINDS, assert_capability_reachable, audit_is_due,
+    job_payload, job_profile, lifecycle,
+    machine_at_work, map_item_progress, on_awaiting_login, on_login_resolved, record_outcome, resolve_run,
 )
 
 logger = logging.getLogger("agentos.runtime.activities.edge_dispatch")
@@ -120,7 +120,11 @@ DEFAULT_JOB_TIMEOUT_SECONDS = 12 * 3600
 DEFAULT_LEVEL_BY_KIND: dict[str, int] = {
     "file_read": 1, "record_web": 1, "replay_web": 2, "file_write": 2,
     "desktop_action": 3, "replay_test": 2, "session_probe": 0, "open_login": 0,
+    "file_list": 1, "file_upload": 2, "file_move": 2,
 }
+
+#: Why one machine cannot take a download while another of the person's may.
+_NO_DOWNLOAD_FOLDER = ("download_grant_missing", "download_write_capability_missing")
 
 #: Re-exported for callers/tests that import them from here.
 _resolve_run = resolve_run
@@ -147,7 +151,7 @@ def job_level(inputs: dict, kind: str) -> int:
 
 def _replay_material(ctx: dict, store: Any, connection: Any, inputs: dict, payload: dict, *,
                      tenant_id: str, user_sub: str, run_id: str, step_id: str,
-                     timeout_s: int) -> str | None:
+                     timeout_s: int, origin: str | None = None) -> str | None:
     """R-5: a replay's steps come from the recording, never the definition. R-13 /
     TD-0674: a recording classified `write` (or never classified — fail-closed) ALWAYS
     pauses and asks before its commit point, whether or not it reads a result back; a
@@ -160,12 +164,21 @@ def _replay_material(ctx: dict, store: Any, connection: Any, inputs: dict, paylo
     from ..ai.device_step import EXPECT_RESULT
 
     expects_result = inputs.get("expect") == EXPECT_RESULT
-    try:
-        material = replay_payload.replay_web_material(
+
+    def material_on(device_id: str | None) -> dict:
+        return replay_payload.replay_web_material(
             store, connection, tenant_id=tenant_id, recording_id=inputs.get("recording_id"),
-            user_sub=user_sub, fixed_params=inputs.get("dynamic_params"),
+            user_sub=user_sub, device_id=device_id, fixed_params=inputs.get("dynamic_params"),
             run_inputs=ctx.get("inputs") or inputs.get("_inputs"),
             expect_result=expects_result)
+
+    try:
+        try:
+            material = material_on(origin)
+        except replay_payload.ReplayPayloadError as exc:
+            if origin is None or exc.reason not in _NO_DOWNLOAD_FOLDER:
+                raise
+            material = material_on(None)  # the starting machine has no folder for it
         effect = material.pop("effect")  # decides the pause (confirm block below)
         pinned = material.pop("device_id", None)  # whose grant `download_dir` is; not payload
         payload.update(material)
@@ -203,17 +216,20 @@ async def edge_dispatch(ctx: Any, **inputs: Any) -> dict:
             "Không có kết nối dữ liệu để giao việc cho máy.", reason="config")
 
     run_id = inputs.get("run_id") or inputs.get("_run_id") or ctx.get("run_id")
-    step_id = inputs.get("step_id") or inputs.get("_task_id")
+    # The worker hands a step its id in ``ctx`` (#3298); where nobody gave one it puts the
+    # activity's own name there, which two machine steps of a run would share.
+    given = ctx.get("task_id") if ctx.get("task_id") != "edge_dispatch" else None
+    step_id = inputs.get("step_id") or inputs.get("_task_id") or given
     if not run_id or not step_id:
         raise EdgeDispatchError(
             "Bước chạy trên máy thiếu run_id hoặc step_id.", reason="config")
     run_id, step_id = str(run_id), str(step_id)
     kind = inputs.get("kind")
-    if (not isinstance(kind, str) or kind not in jobs_module.JOB_KIND_VALUES
-            or kind in jobs_module.RUNLESS_KINDS):
+    allowed = [k for k in jobs_module.JOB_KIND_VALUES
+               if k not in jobs_module.RUNLESS_KINDS | TRANSFER_ONLY_KINDS]
+    if not isinstance(kind, str) or kind not in allowed:
         raise EdgeStepGrantMissing(
-            f"`kind` của bước trên máy không hợp lệ: {kind!r}. Chỉ nhận: "
-            f"{[k for k in jobs_module.JOB_KIND_VALUES if k not in jobs_module.RUNLESS_KINDS]}.")
+            f"`kind` của bước trên máy không hợp lệ: {kind!r}. Chỉ nhận: {allowed}.")
     level = job_level(inputs, kind)
     profile = job_profile(inputs, kind)  # R-20; refuses `profile_missing` before queuing
     timeout_s = int(inputs.get("timeout_s") or DEFAULT_JOB_TIMEOUT_SECONDS)
@@ -231,28 +247,41 @@ async def edge_dispatch(ctx: Any, **inputs: Any) -> dict:
         payload, expected_key = job_payload(
             inputs, kind=kind, level=level, tenant_id=tenant_id, run_id=run_id,
             step_id=step_id)
-        pinned = None
+        pinned = origin_module.machine_for(
+            store, connection, run_id=run_id, tenant_id=tenant_id, user_sub=user_sub, kind=kind)
         if kind == "replay_web":
             pinned = _replay_material(
                 ctx, store, connection, inputs, payload, tenant_id=tenant_id,
-                user_sub=user_sub, run_id=run_id, step_id=step_id, timeout_s=timeout_s)
-        job = jobs_module.create_or_reuse(
-            store, connection, tenant_id=tenant_id, run_id=run_id,
-            step_id=step_id, kind=kind, payload=payload,
-            user_scope=user_sub, timeout_s=timeout_s, profile=profile, device_id=pinned)
+                user_sub=user_sub, run_id=run_id, step_id=step_id, timeout_s=timeout_s,
+                origin=pinned) or pinned
+        if kind == "file_list":  # waits for its folder before any machine sees it
+            job = folder_jobs.create_list_request(
+                store, connection, tenant_id=tenant_id, run_id=run_id, step_id=step_id,
+                payload=payload, user_scope=user_sub, timeout_s=timeout_s, device_id=pinned)
+        else:
+            job = jobs_module.create_or_reuse(
+                store, connection, tenant_id=tenant_id, run_id=run_id,
+                step_id=step_id, kind=kind, payload=payload, user_scope=user_sub,
+                timeout_s=timeout_s, profile=profile, device_id=pinned)
         online = devices.active_devices_for(
             store, connection, tenant_id=tenant_id, user_sub=user_sub)
-        activity_audit(
-            ctx, store, connection=connection, run_id=run_id,
-            actor=f"user:{user_sub}", event_type="edge.job.dispatched",
-            tenant_id=tenant_id,
-            payload={"job_id": job["job_id"], "step_id": step_id,
-                     "kind": kind, "object_key": expected_key or None,
-                     "devices_online": len(online),
-                     "profile_mode": (profile or {}).get("mode")})
+        if job.get("device_id"):  # only its own machine can end this wait
+            online = [d for d in online if d["device_id"] == job["device_id"]]
+        waits = job["status"] == "degraded"
+        said = audit_is_due(store, connection, run_id=run_id, job_id=job["job_id"], waits=waits)
+        if said:
+            activity_audit(
+                ctx, store, connection=connection, run_id=run_id,
+                actor=f"user:{user_sub}", event_type=DISPATCHED,
+                tenant_id=tenant_id,
+                payload={"job_id": job["job_id"], "step_id": step_id, "waits": waits,
+                         "kind": kind, "object_key": expected_key or None,
+                         "devices_online": len(online),
+                         "profile_mode": (profile or {}).get("mode")})
         connection.commit()
     where = {"run_id": run_id, "step_id": step_id, "tenant_id": tenant_id}  # map child, R-7
-    map_item_progress(inputs, **where, status="running")
+    if said and not waits:  # it starts, or goes on after a wait; not at every look
+        map_item_progress(inputs, **where, status="running")
 
     logger.info("edge_dispatch job=%s run=%s step=%s kind=%s online_devices=%s",
                 job["job_id"], run_id, step_id, kind, len(online))
@@ -286,11 +315,15 @@ async def edge_dispatch(ctx: Any, **inputs: Any) -> dict:
                             profile=profile)):
                     map_item_progress(inputs, **where, status="awaiting_login")
                 raise_for(job, end, linked_devices=linked)
+                if step_waits.may_let_go():
+                    if needs_folder(job):
+                        raise waiting(job)
+                    if not machine_at_work(ctx, store, job, tenant_id=tenant_id,
+                                           user_sub=user_sub):
+                        raise waiting(job, WAIT_AWAITING_DEVICE)
                 if time.monotonic() >= deadline:
-                    state = (WAIT_AWAITING_DEVICE if not online
-                             else "awaiting_result")
-                    raise EdgeStepWaiting(
-                        state, _wait_message(state), job_id=job["job_id"])
+                    raise waiting(job, "awaiting_result" if online
+                                  else WAIT_AWAITING_DEVICE)
                 await asyncio.sleep(POLL_INTERVAL_SECONDS)
     except ApplicationError as exc:
         if exc.non_retryable:  # the child is over: named outcome on the map's item

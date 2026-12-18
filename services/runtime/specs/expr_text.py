@@ -173,6 +173,17 @@ def _text_replace(value: Any, old: Any, new: Any, count: Any = -1) -> Any:
     return value.replace(old, new, bounded_count)
 
 
+def _lower_text(value: Any) -> Any:
+    """Closed-vocabulary ``str.lower`` (attributes stay banned), the mirror of :func:`_upper_text`
+    (spec ams-w7-pii-review-mail-title R-9: an ALL-CAPS ticket title in a mail subject).
+    Null-safe; a non-text value fails loud."""
+    if value is None:
+        return None
+    ExprSyntaxError, _limit = _expr_errors()
+    if not isinstance(value, str):
+        raise ExprSyntaxError("lower_text requires a text value")
+    return value.lower()
+
 def _upper_text(value: Any) -> Any:
     """Closed-vocabulary ``str.upper`` (attributes stay banned): compare codes typed in any case
     (spec ams-sr-23-ict-order-checks, Kiro P2-4). Null-safe; a non-text value fails loud."""

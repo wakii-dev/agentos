@@ -56,6 +56,15 @@ def _entries() -> list[dict]:
     return load_pack(PACK_ID)["skills"]
 
 
+def test_no_definition_binds_a_tool_aegis_no_longer_serves():
+    """aegis#546: aegis dropped confluence_add_user_to_group (groups sync from AD; the API
+    answered 204 and changed nothing), so the library holds no definition that calls it:
+    a workflow built from one would fail on every environment."""
+    gone = {("confluence-admin", "confluence_add_user_to_group")}
+    assert not [e["skill_id"] for e in _entries()
+                if {(e["mcp_server"], t) for t in e["tools"]} & gone]
+
+
 def _tool(server: str, tool: str) -> dict:
     doc = json.loads((ROOT / "tools" / "mcp_mock" / "fixtures" / f"{server}.json").read_text(
         encoding="utf-8"))
@@ -73,7 +82,8 @@ BUMPED = {"mcp_jira_jira_get_issue": "1.0.3", "mcp_jira_jira_get_user_access": "
 #: read must not fail the whole run of SR-22.3 / SR-23.2 / SR-23.3 (#2085 review F-2).
 SOFT = {("mcp_jira_jira_get_issue", "1.1.0"), ("mcp_jira_jira_get_issue", "1.2.0"),  # #2830
         ("mcp_jira_requester_read_jira_get_issue", "1.1.0"),  # ams-inc-12-1-aegis AD-12
-        ("mcp_jira_files_jira_get_attachment", "1.1.0")}  # #2420: + max_px / max_bytes
+        ("mcp_jira_files_jira_get_attachment", "1.1.0"),  # #2420: + max_px / max_bytes
+        ("mcp_jira_files_jira_get_attachment", "1.2.0")}  # #3204: 1.1.0 + degrade (INC-02.1 publishes)
 
 #: Published definitions an APPENDED version superseded after the tool gained OPTIONAL
 #: arguments (#2420, aegis#311: jira_get_attachment max_px / max_bytes): they keep binding the
@@ -153,7 +163,11 @@ def test_the_role_members_read_exists_only_to_read_a_grant_back():
     # on jira-requester-read (the runner's PAT; spec ams-inc-08-1-aegis R-14), … 1.14.0 the
     # Jira image download with max_bytes/max_px from tenant_params (#2420)
     # … 1.15.0 get_issue 1.2.0 + the optional output self (#2830)
-    assert load_pack(PACK_ID)["pack_version"] == "1.15.0"
+    # … 1.16.0 confluence_add_user_to_group left the pack (aegis#546)
+    # … 1.17.0 + mcp_confluence_confluence_get_page@1.0.0, a soft read (#3103)
+    # … 1.18.0 + mcp_confluence_confluence_search@1.0.0, a soft read without the page body (#3114)
+    # … 1.19.0 mcp_jira_files_jira_get_attachment@1.2.0 = 1.1.0 + degrade (#3204, INC-02.1 publishes)
+    assert load_pack(PACK_ID)["pack_version"] == "1.19.0"
     assert load_pack(PACK_ID)["deployment"] == {"kind": "ho_shared",
                                                 "tenants": ["fptshop", "long_chau"]}
 
@@ -326,6 +340,19 @@ def test_the_soft_get_issue_differs_from_1_0_3_only_by_the_degrade_declaration()
         assert soft["spec"][key] == hard["spec"][key]
     assert (soft["mcp_server"], soft["tools"], soft["credential"], soft["delegation_level"]) == (
         hard["mcp_server"], hard["tools"], hard["credential"], hard["delegation_level"])
+
+
+def test_the_soft_get_attachment_differs_from_1_1_0_only_by_the_degrade_declaration():
+    """#3204 hotfix: INC-02.1 reads pictures with 1.2.0 so the usage is optional (publishes before
+    the owner binds jira-files); 1.1.0 stays hard for INC-02.2 / W1-01."""
+    by = {e["version"]: e for e in _entries() if e["skill_id"] == "mcp_jira_files_jira_get_attachment"}
+    assert sorted(by) == ["1.0.0", "1.1.0", "1.2.0"]
+    hard, soft = by["1.1.0"], by["1.2.0"]
+    h_op, s_op = hard["spec"]["operations"][0], soft["spec"]["operations"][0]
+    assert "on_tool_error" not in h_op["params"] and s_op["params"]["on_tool_error"] == "degrade"
+    assert {k: v for k, v in s_op["params"].items() if k != "on_tool_error"} == h_op["params"]
+    for key in ("inputs", "outputs"):
+        assert soft["spec"][key] == hard["spec"][key]
 
 
 def test_the_soft_requester_get_issue_differs_from_1_0_1_only_by_the_degrade_declaration():

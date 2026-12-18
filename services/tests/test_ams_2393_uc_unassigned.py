@@ -22,7 +22,6 @@ from pathlib import Path
 import pytest
 
 from services.tests.test_ams_w1_02_conclusion_approval import _derive, _resolve, _steps, _tables
-from services.tests._ams_lead import strip_ams_lead
 
 PACKS = Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs"
 W1_PACKS = ("ams-w1-ticket-coordination", "ams-w2-order-payment-investigation",
@@ -130,6 +129,9 @@ def test_caller_naming_nobody_keeps_status_and_naming_anyone_does_not(caller):
         if not _refs(hi.get(key)):
             continue
         got = _caller_run(hi, {key})
+        if key == "pl" and hi.get("pl_classify_only") is True:  # #2515 / #3037: a classification
+            assert got["uc_unassigned"] is True and got["confirmed_run"] is False, key  # names nobody
+            continue
         assert got["uc_unassigned"] is False, key
         if hi.get("confirmed") is None:  # a caller that pins ``confirmed`` (INC-12.1 false) keeps it
             assert got["confirmed_run"] is True, key
@@ -241,10 +243,10 @@ def test_visible_note_is_business_text_on_card_comment_and_stop_reason():
     assert "uc_unassigned_note" in steps["s04e_comment_text"]["inputs"]["rows"][0]["uc_note"]
     row = _derive(steps["s04e_comment_text"], {"old_body": "Tóm tắt.", "team_comment": "",
                                                "uc_note": _note(True)})
-    assert strip_ams_lead(row["comment_body"]) == "Tóm tắt."  # #2774 (TADS-68366): the note stays on the card, not on Jira
+    assert row["comment_body"] == "Tóm tắt."  # #2774 (TADS-68366): the note stays on the card, not on Jira
     plain = _derive(steps["s04e_comment_text"], {"old_body": "Tóm tắt.", "team_comment": "",
                                                  "uc_note": _note(False)})
-    assert strip_ams_lead(plain["comment_body"]) == "Tóm tắt."
+    assert plain["comment_body"] == "Tóm tắt."
     for sid in ("s07c_jira_transition", "s07hc_jira_transition"):
         reasons = [c["reason"] for c in steps[sid]["degrade_when_skipped"]["cases"]]
         assert NOTE + "." in reasons
@@ -256,4 +258,4 @@ def test_confirmed_input_documents_the_card_edit_caveat():
               if w["id"] == "wf_ams_w1_02")
     inp = next(i for i in wf["definition"]["inputs"] if i["name"] == "confirmed")
     assert "#2393" in inp["note"] and "PL sửa trên thẻ" in inp["note"]
-    assert wf["version"] == "1.62.1"  # #2535: W1-02 1.51.0 (issue_type_to, INC-21.1 Support Request); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0); #2474: W1-02 1.46.0 (lượt có ghi chú: chỉ s04_narrative); #2483: W1-02 1.44.2 (Start Date = ngày chuyển Confirm, chỉ lượt chuyển Confirm); #2477: W1-02 1.44.0 (kết luận không PL đi nhánh kết luận); #2454: W1-02 1.43.2 (reply_greeting); #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2310: W1-02 1.39.0
+    assert wf["version"] == "1.73.0"  # #2934: W1-02 1.65.0; #2535: W1-02 1.51.0 (issue_type_to, INC-21.1 Support Request); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0); #2474: W1-02 1.46.0 (lượt có ghi chú: chỉ s04_narrative); #2483: W1-02 1.44.2 (Start Date = ngày chuyển Confirm, chỉ lượt chuyển Confirm); #2477: W1-02 1.44.0 (kết luận không PL đi nhánh kết luận); #2454: W1-02 1.43.2 (reply_greeting); #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2310: W1-02 1.39.0

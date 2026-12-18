@@ -14,7 +14,7 @@
  */
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Laptop } from "lucide-react";
+import { ChevronDown, ChevronRight, Laptop } from "lucide-react";
 import { Badge, Button, Card, ErrorNote, Spinner } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
 import { deviceErrorMessage } from "@/lib/devicesApi";
@@ -45,6 +45,8 @@ const MSG = defineMessages({
   intro: { id: "work.devices.write.intro", defaultMessage: "Nhân viên số đã điền xong biểu mẫu trên máy của bạn và đang dừng trước nút gửi. Kiểm tra từng ô rồi xác nhận hoặc huỷ — huỷ hoặc để hết giờ thì máy không gửi.", description: "Giải thích khu xác nhận gửi biểu mẫu" },
   loading: { id: "work.devices.write.loading", defaultMessage: "Đang tải biểu mẫu chờ xác nhận…", description: "Spinner khi tải biểu mẫu chờ xác nhận" },
   loadError: { id: "work.devices.write.load-error", defaultMessage: "Không tải được biểu mẫu chờ xác nhận.", description: "Lỗi tải biểu mẫu chờ xác nhận" },
+  expand: { id: "shell.write-confirmations.expand", defaultMessage: "Mở khu xác nhận gửi biểu mẫu trên máy", description: "aria-label nút mở khu xác nhận khi đang gập" },
+  collapse: { id: "shell.write-confirmations.collapse", defaultMessage: "Gập khu xác nhận gửi biểu mẫu trên máy", description: "aria-label nút gập khu xác nhận khi đang mở" },
   emptyTitle: { id: "work.devices.write.empty-title", defaultMessage: "Không có biểu mẫu nào đang chờ bạn xác nhận.", description: "Trạng thái trống" },
 });
 
@@ -173,17 +175,34 @@ export function WriteConfirmationsSection() {
     refetchInterval: PENDING_REFRESH_MS,
   });
   const items = (list.data?.items ?? []).filter((c) => c.status === "pending");
+  // Gập một dòng khi không có yêu cầu chờ, mở sẵn khi có (spec approval-ux-wave-3 B-2); người dùng bấm thì theo người dùng.
+  const [manual, setManual] = useState<boolean | null>(null);
+  const open = manual ?? (items.length > 0 || list.isError);
+  const Chevron = open ? ChevronDown : ChevronRight;
 
   return (
-    <section aria-labelledby="dwc-heading" className="mb-8">
-      <h2 id="dwc-heading" className="mb-1 text-base font-semibold text-ink">{t(MSG.heading)}</h2>
+    <section aria-labelledby="dwc-heading" className="mb-5">
+      <h2 id="dwc-heading" className="mb-1 text-base font-semibold text-ink">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls="dwc-body"
+          aria-label={t(open ? MSG.collapse : MSG.expand)}
+          onClick={() => setManual(!open)}
+          className="flex items-center gap-1.5 rounded-lg text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <Chevron className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+          {t(MSG.heading)}
+        </button>
+      </h2>
+      {notice && (
+        <p className="mb-4 rounded-xl bg-status-ok-bg px-4 py-3 text-sm text-status-ok" role="status">{notice}</p>
+      )}
+      <div id="dwc-body" hidden={!open}>
       {(items.length > 0 || list.isLoading || list.isError) && (
         <p className="mb-4 text-sm text-muted">
           {t(MSG.intro)}
         </p>
-      )}
-      {notice && (
-        <p className="mb-4 rounded-xl bg-status-ok-bg px-4 py-3 text-sm text-status-ok" role="status">{notice}</p>
       )}
       {list.isLoading && <Spinner label={t(MSG.loading)} />}
       {list.isError && (
@@ -199,6 +218,7 @@ export function WriteConfirmationsSection() {
           ))}
         </ul>
       )}
+      </div>
     </section>
   );
 }

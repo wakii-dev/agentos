@@ -323,6 +323,7 @@
           "project_key": "${project_key}",
           "issue_type": "${issue_type}",
           "monitor": "${monitor}",
+          "monitor_seen": "${ib_get_issue.monitor_name || ''}",
           "assignee": "${ib_fields_plan.rows_derived.0.assignee || ''}",
           "pl": "${ib_fields_plan.rows_derived.0.pl || ''}",
           "epic": "${ib_fields_plan.rows_derived.0.epic || ''}",

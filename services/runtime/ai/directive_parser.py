@@ -200,7 +200,7 @@ def _llm_parse(
     if scope in ("skill", "spec") and skill_id:
         user += f"\nScope: {scope} {skill_id}"
 
-    final_system, wrapped_user, sec_events = defended_prompt(system, user)
+    final_system, wrapped_user, sec_events = defended_prompt(system, user, surface="builder")
 
     resp = llm.complete_with_tool(
         feature="parse_directive",

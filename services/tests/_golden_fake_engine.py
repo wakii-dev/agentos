@@ -63,6 +63,7 @@ from services.tests._golden_fake_portal import PORTAL_STORE, PortalStore, live_p
 from services.tests._golden_fake_tenants import (  # noqa: F401 - the one door for a case's tenant
     assert_all_strict, assert_cases_run_in, golden_case_tenant, golden_tenant_groups,
     run_golden_by_tenant)
+from services.tests._golden_fake_web_shot import WEB_SHOT_STORE, WebShotStore, live_shot_ops
 from services.tests._golden_fake_workflows import WORKFLOWS_STORE, WorkflowStore
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -70,7 +71,7 @@ PACKS = ROOT / "services" / "runtime" / "workforce_seed" / "packs"
 
 Source = Callable[[dict], Any]
 #: Operation kinds that need a model — the worker test's ``model`` double answers them.
-MODEL_KINDS = frozenset({"extract", "llm_generate"})
+MODEL_KINDS = frozenset({"extract", "llm_generate", "ui_issue_check"})
 Bindings = dict[str, dict[str, dict[str, Source]]]
 def _bind(vars_: dict, sid: str, outputs: Any) -> None:
     """A step's outputs as the durable engines bind them (``workflow.py`` / ``Executor``):
@@ -191,10 +192,9 @@ class GoldenMocks:
 
         if server == LEDGER_STORE:
             return self.states.setdefault(server, Ledger())
-        # the platform dataset store, machine steps (edge_dispatch replays) and a portal API
-        # read with a session (hr-07b) are no MCP mocks
+        # platform dataset store, machine steps, a portal API read (hr-07b), a page shot: no MCP mocks
         store = {DATASET_STORE: DatasetStore, DEVICE_STORE: DeviceStore, PORTAL_STORE: PortalStore,
-                 WORKFLOWS_STORE: WorkflowStore}
+                 WEB_SHOT_STORE: WebShotStore, WORKFLOWS_STORE: WorkflowStore}
         if server in store:
             return self.states.setdefault(server, store[server](server))
         return self.states.setdefault(server, self._cls(server))
@@ -218,23 +218,23 @@ class GoldenMocks:
         raise ValueError(f"unknown mock control {url}")
 
     def run(self, server: str, tool: str, arguments: dict, *, key: str | None,
-            tenant: str | None = None, run_id: str | None = None) -> dict:
+            tenant: str | None = None, run_id: str | None = None, absent_on: Any = None) -> dict:
         """``tenant`` / ``run_id`` = the ``X-AgentOS-Tenant`` / ``X-AgentOS-Run`` the hub
         sends (tenant-scoped refs; calls counted per run, D-4). The answer is returned AS
         THE HUB READS IT (``mcp_wire.hub_view`` + ``contract_view``: an aegis bare array →
         ``{"items": …}``, a declared name → value map → entries; an aegis tool error through
         the same ``mcp_aegis_result.tool_error_hook`` — a declared 404 of a read = absent),
         then validated against ``output_schema`` as the hub does (``_validate``, #1810)."""
+        from services.runtime.tools.mcp_absent_on import absent_schema
         from services.runtime.tools.mcp_aegis_result import tool_error_hook
         from services.runtime.tools.mcp_arg_format import render_arguments
         from services.runtime.tools.mcp_client_hub import _validate
         from services.runtime.tools.mcp_wire import contract_view, hub_view
         from tools.mcp_mock import MockToolError, load_fixture, run_call
-
         entry = next(t for t in load_fixture(server)["tools"] if t["name"] == tool)
-        schema = entry.get("output_schema")
+        schema = absent_schema(entry.get("output_schema"), absent_on,  # the op's own (#3307)
+                               is_write=entry.get("effects") == "write")
         from services.runtime.tools.mcp_args_check import drop_null_optionals
-
         # as the hub (checked_arguments): an optional argument that is null leaves the call (#2597, AD-22)
         arguments = drop_null_optionals(arguments, entry.get("input_schema") or {})
         arguments = render_arguments(arguments, entry.get("input_schema") or {})  # as the hub
@@ -243,7 +243,6 @@ class GoldenMocks:
                            idempotency_key=key, tenant=tenant, run_id=run_id).output
         except MockToolError as exc:  # read as the hub reads the server's isError result
             from services.runtime.tools.mcp_wire import ERROR_META_KEY, tool_output
-
             result = {"isError": True, "content": [{"type": "text", "text": exc.text}]}
             if exc.code:  # a declared contract code travels in _meta (tools/mcp_mock/server.py)
                 result["_meta"] = {ERROR_META_KEY: {"code": exc.code, "retryable": False}}
@@ -460,7 +459,6 @@ class GoldenEngine:
         tool (``api/_approval_options.take_amendments``) is API-side, not modelled."""
         from services.runtime import approval_amendments as am
         from services.runtime.specs.guard import eval_guard_tristate
-
         from services.runtime.approval_repeat import expand_definition, fold_repeats
         definition = state["compiled"].definition
         vars_, sid = state["vars"], approval["step_id"]
@@ -475,6 +473,7 @@ class GoldenEngine:
         new = {name: value for name, (_old, value) in changes.items()}
         new = {**new, **fold_repeats(new, step_def)}  # a tree a for_each reads (#2610)
         vars_.update(new)
+        am.mark_amended(vars_, changes)  # #3246 R-6: as both engines do, before re-runs
         run.setdefault("amendments", []).append({"approval_id": approval["approval_id"],
                                                  "by": user, "changes": changes})
         steps = definition["steps"]
@@ -646,7 +645,8 @@ class GoldenEngine:
                     run["run_id"], step["id"], inputs, lambda: self.mocks.run(
                         inputs["server"], inputs["tool"], args,
                         key=f"{run['run_id']}:{step['id']}" if write else None,
-                        tenant=self.tenant, run_id=run["run_id"]), arguments=args)
+                        tenant=self.tenant, run_id=run["run_id"],
+                        absent_on=inputs.get("absent_on")), arguments=args)
             except McpCallError as exc:  # the activity's own rule (activities/mcp_call)
                 if degrades(inputs):
                     return degraded_output(exc.reason)
@@ -671,8 +671,9 @@ class GoldenEngine:
             return _interpret(spec, {n: src(vars_) for n, src in wiring.items()},
                               run["run_id"], step["id"], state["extra"])
         kinds = {op.get("kind") for op in spec.get("operations") or []}
-        if live_portal_ops(spec):  # the REAL portal_session_api over the golden's pages
-            return self.mocks.state(PORTAL_STORE).run_step(self, run, step, spec, vars_)
+        for store, ops in ((PORTAL_STORE, live_portal_ops), (WEB_SHOT_STORE, live_shot_ops)):
+            if ops(spec):  # the REAL portal_session_api / a seeded web_page_screenshot (#2895)
+                return self.mocks.state(store).run_step(self, run, step, spec, vars_)
         if isinstance(step.get("inputs"), dict) and step["inputs"] and not kinds & MODEL_KINDS:
             # the pack's own data-flow bindings (S1c-data) on the REAL interpreter
             from services.tests._golden_fake_prior_runs import fetch_data

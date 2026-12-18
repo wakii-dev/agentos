@@ -372,6 +372,9 @@ def test_prod_overlay_reads_one_bundle_per_release(chart: str) -> None:
     if chart in ("agentos-api", "agentos-worker"):
         expected |= {f"db_{p}": {"key": f"{PROD_PREFIX}/{chart}", "property": f"db.{p}"}
                      for p in ("username", "password")}
+        # values-prod-eks.yaml externalSecrets.extraData (#3169).
+        expected["agentos_guard_plane_token"] = {
+            "key": f"{PROD_PREFIX}/{chart}", "property": "guard-plane.token"}
     assert remote == expected
 
 

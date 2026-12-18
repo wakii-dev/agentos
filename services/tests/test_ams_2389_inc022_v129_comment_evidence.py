@@ -114,7 +114,7 @@ def _check_handoff_skip_narrative(steps: dict) -> None:
     assert hi.get("skip_narrative") == "${s03d_ticket_note.rows_derived.0.handoff_skip_narrative?}"
     ders = {d["as"]: d["expr"] for d in steps["s03d_ticket_note"]["params"]["derivations"]}
     assert ders.get("handoff_skip_narrative") == "True"
-    assert "skip_narrative" not in steps["s03e_reply_handoff"]["params"]["handoff_inputs"]
+    assert steps["s03e_reply_handoff"]["params"]["handoff_inputs"]["skip_narrative"] is True
 
 
 def _check_evidence_clean(title: str, source_note: str, conclusion: str, *, is_app: bool) -> None:
@@ -135,7 +135,7 @@ def _noto_cmaps() -> tuple[set[int], set[int]]:
 
 def test_v129_version_strategies_and_skip_narrative_contract_red_when_removed():
     wf = _wf()
-    assert (wf["version"], wf["status"]) == ("1.3.0", "published")
+    assert (wf["version"], wf["status"]) == ("1.8.1", "published")  # #3350 link/SKU/UPC từ bình luận người (1.8.0); #3254 (1.7.3 punctuation) cut claim label resolved; 1.7.1 #3251 read faults not said; 1.7.0 #3243 switch ON; 1.6.0 #3227 display switch; 1.5.4 #3190; 1.5.2 #3037; #3024
     assert wf["definition"]["mcp_server_strategies"] == {
         "ict-pim-portal-read": "item_actor_sso",
         "ict-product-read": "item_actor_sso",
@@ -487,6 +487,7 @@ def _run_budget_case(
         "named_empty_n", "named_mis_n", "other_rows_n", "other_ok_n", "named_labels", "grp_hit_set",
         "ticket_mention_raw", "ticket_mentions", "expanded_extra_labels", "has_checked_result",
         "n_both_empty_dropped", "n_both_empty", "app_unusable", "pim_note", "default_note",
+        "scope_kind", "scope_narrowed", "scope_names",  # #3190: new scope columns read lab_hits / exact_hits (not in this tail)
     }
     tail_ders = [d for d in s02e_all[start_idx:] if d["expr"] != "None" and d["as"] not in skip_keys]
     row2 = dict(rows=rows, app=app, pim_found=True, is_used=False, fe_read=True, default_used=False, go=True, sku="00999999")

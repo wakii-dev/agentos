@@ -15,16 +15,18 @@ import re
 #: comma-separated id list (``[c:1481, 1480]``) are tolerated: normalisation, not
 #: relaxation — the ids get PARSED (checked against this turn's hits) and the marker
 #: RECOGNISED, so :func:`strip_markers` drops it before claim extraction (else its
-#: chunk ids are read as policy figures — 2 of 6 golden fails).
-CITATION_RE = re.compile(r"\[\s*c\s*:\s*(\d+(?:\s*,\s*\d+)*)\s*\]")
+#: chunk ids are read as policy figures — 2 of 6 golden fails). #2982: the prefix may
+#: repeat inside the bracket (``[c:2455, c:2396]``) — same normalisation, same reason.
+CITATION_RE = re.compile(r"\[\s*c\s*:\s*(\d+(?:\s*,\s*(?:c\s*:\s*)?\d+)*)\s*\]")
+_MARKER_ID_RE = re.compile(r"\d+")
 
 
 def parse_markers(text: str) -> list[int]:
     """Cited ids, first-appearance order, de-duplicated (one marker may name several)."""
     out: list[int] = []
     for raw in CITATION_RE.findall(text or ""):
-        for part in raw.split(","):
-            value = int(part.strip())
+        for part in _MARKER_ID_RE.findall(raw):
+            value = int(part)
             if value not in out:
                 out.append(value)
     return out

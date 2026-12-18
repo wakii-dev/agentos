@@ -12,7 +12,6 @@ from pathlib import Path
 
 import pytest
 
-from services.tests._ams_lead import strip_ams_lead
 from services.tests._ams_required_check import required_check
 from services.tests.test_ams_2578_inc12_w1_keywords import _score_row
 from services.tests.test_ams_2077_sr223_routing import _table as _pack_table
@@ -80,8 +79,8 @@ def _missing(out):
     return [r["field"] for r, p in zip(out["rules"], out["present"], strict=True) if p == 0]
 
 
-def _route(text, rows=None):
-    return _score_row(text, _rows("ams_use_case_keywords") if rows is None else rows, project="VADS")
+def _route(text, rows=None, attachments=None):
+    return _score_row(text, _rows("ams_use_case_keywords") if rows is None else rows, project="VADS", attachments=attachments)
 
 
 # ── required data (sheet Bước 4: ảnh, lý do = từ khoá, mã LCV, mã TCQG, mã shop — đủ cả) ─────────────────────────────────
@@ -181,7 +180,8 @@ def test_the_vads_sr181_keyword_rows_are_the_two_sheet_phrases_plus_four_specifi
     vads = _vads_rows()
     # #2583 (keywords 1.40.0): «đẩy … LSTC lên» w3 moved to SR-11.1 (spec OQ-14);
     # generic «cập nhật mũi tiêm» w1 dropped → 5 VADS rows left; «khỏi» row is #2806's LCV-aware form.
-    assert len(vads) == 5 and all(r["weight"] == 3 for r in vads)
+    # #3093 (keywords 1.46.0): + «gỡ [mã] LP|LCV<số> [ra] khỏi» (VADS-35423) → 6 rows.
+    assert len(vads) == 6 and all(r["weight"] == 3 for r in vads)
     assert sum(1 for r in vads if r["none_of"]) == 1  # only the «active lại» row carries none_of
     shown = [" ".join(r["all_of"]) for r in vads]
     for part in ("trên\\ profile", "cập\\ nhật\\ thông\\ tin", "thông\\ tin\\ giám\\ hộ", "active\\ lại", "khỏi"):
@@ -218,7 +218,7 @@ def test_small_variations_of_the_sheet_phrases_route_to_sr181(text):
 @pytest.mark.parametrize("name", sorted(set(SAMPLES) - {"34855"}))
 def test_all_five_samples_route_to_sr181_with_a_margin(name):
     title, desc = SAMPLES[name]
-    use_case, scores = _route(f"{title}\n{desc}")
+    use_case, scores = _route(f"{title}\n{desc}", attachments=IMG)  # #2724: an SR-18.1 ticket carries the user's image
     assert use_case == UC, (name, scores)
     assert scores[UC] - max((v for k, v in scores.items() if k != UC), default=0) >= 2, scores
 
@@ -277,8 +277,8 @@ def test_sr181_is_monitor_first_and_routes_to_its_workflow():
 def test_versions_follow_the_changed_tables():
     pack = _pack()
     versions = {t["name"]: t["version"] for t in pack["tables"]}
-    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.28.0", "1.43.0", "1.53.0")
-    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.114.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"]) == ("1.62.0", "1.51.1", "1.62.0")
+    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.123.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
 
 
 def test_w1_01_republishes_above_ci_so_long_chau_binds_our_keywords_table():
@@ -349,4 +349,4 @@ def test_the_handoff_comment_tags_the_sm_w1_02_assigns(assignee, greeting):
     out = _derive(W1.name, "wf_ams_w1_02", "s04e_comment_text", {
         "team_comment": team, "assignee_placeholder": "{assignee}", "assignee": assignee, "old_body": "", "uc_note": "",
         "nc_text": "", "no_conclusion": "", "existing_comments": []})
-    assert strip_ams_lead(out["comment_body"]) == greeting + " nhờ anh/chị hỗ trợ cập nhật thông tin khách hàng cho yêu cầu này giúp AMS ạ."  # #2934: the sheet sentence opens it
+    assert out["comment_body"] == greeting + " nhờ anh/chị hỗ trợ cập nhật thông tin khách hàng cho yêu cầu này giúp AMS ạ."

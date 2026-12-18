@@ -47,10 +47,10 @@ def test_fix_the_conclusion_names_no_pl_move():
     steps = {s["id"]: s for s in _wf()["definition"]["steps"]}
     sentence = next(d for d in steps["s03c_ticket_text"]["params"]["derivations"] if d["as"] == "conclusion_sentence")
     assert "⇒ chuyển" not in sentence["expr"]
-    assert "Dear {assignee}, nhờ team hỗ trợ kiểm tra giúp em nhé." in sentence["expr"]  # #2807: câu chào Assignee thay câu kết luận
+    assert "Dear anh {assignee}, nhờ team hỗ trợ kiểm tra giúp em nhé." in sentence["expr"]  # #2807: câu chào Assignee thay câu kết luận
 
 
 def test_versions():
     frag = json.loads((PACKS / "authoring/fragments/wf_ams_inc_06_1.json").read_text("utf-8"))
-    assert _wf()["version"] == frag["workflow"]["version"] == "2.10.1"
-    assert _pack()["pack_version"] == "0.7.52"
+    assert _wf()["version"] == frag["workflow"]["version"] == "2.12.0"
+    assert _pack()["pack_version"] == "0.7.97"  # 0.7.78: #3163 INC-06.1 đọc mã trong bình luận; 0.7.70: #3089 R-24 (mã ngắn 5+7); 0.7.53: SR-23.2 promo log (#2912)

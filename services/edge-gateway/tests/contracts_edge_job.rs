@@ -122,6 +122,9 @@ fn every_kind_has_exactly_one_wire_name() {
         EdgeJobKind::ReplayTest,
         EdgeJobKind::SessionProbe,
         EdgeJobKind::OpenLogin,
+        EdgeJobKind::FileList,
+        EdgeJobKind::FileUpload,
+        EdgeJobKind::FileMove,
     ];
 
     for kind in kinds {
@@ -135,6 +138,9 @@ fn every_kind_has_exactly_one_wire_name() {
             EdgeJobKind::ReplayTest => "\"replay_test\"",
             EdgeJobKind::SessionProbe => "\"session_probe\"",
             EdgeJobKind::OpenLogin => "\"open_login\"",
+            EdgeJobKind::FileList => "\"file_list\"",
+            EdgeJobKind::FileUpload => "\"file_upload\"",
+            EdgeJobKind::FileMove => "\"file_move\"",
         };
         assert_eq!(wire, expected);
         assert_eq!(kind.to_string(), expected.trim_matches('"'));

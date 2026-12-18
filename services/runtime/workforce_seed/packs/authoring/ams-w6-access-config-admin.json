@@ -1,5 +1,8 @@
 {
   "_comment": [
+    "#3336 SR-12.1 nhận mã PO / Id POMRP bổ sung từ bình luận của mọi người trừ bot (2026-12-17, chủ dự án chốt 17/12, chuẩn #3087, khuôn #3163/#3164/#3165; thiết kế docs/ams-review/comment-source-audit-1712.md mục 2.2): wf_ams_sr_12_1 2.2.1 (2.2.0 là bản đầu, chưa deploy) — gắn khối ams_agent_comments trước s00b_ticket_facts (loại bình luận bot theo SỔ tool_invocations, KHÔNG theo tên tác giả vì bot đăng dưới tên Monitor); s00b_ticket_facts nhận thêm comments + excluded_indexes, nối thân bình luận của người sau tiêu đề + mô tả vào phần quét (quét riêng main_text và comment_text — engine giới hạn 10000 ký tự mỗi lần regex_findall — rồi nối danh sách mã; s02d khử trùng) bằng ĐÚNG po_pattern / pomrp_pattern cũ. Ô nhập vẫn thắng; mã trong mô tả đứng trước mã trong bình luận; nhiều mã thì tra tới 5 mã đầu như cũ (codes_capped, đủ cả mã từ bình luận), mã sai khuôn hay không có trên MRP ⇒ po_not_found như cũ; code_source ghi đúng nguồn (mô tả / bình luận / cả hai). Ngưỡng độ dài tính riêng: text_too_long vẫn chỉ tính tiêu đề + mô tả (mô tả quá dài chỉ bỏ phần mô tả, không bỏ bình luận); phần bình luận cắt từng bình luận của người ở max_text_chars (như INC-09.1) rồi lấy các bình luận MỚI NHẤT trong tổng max_text_chars (comment_too_long = 1 khi phải bỏ bình luận cũ), nên requester bình luận lại mã ở cuối thread vẫn được đọc. Không đổi bảng nên pack_version giữ 1.4.1. KHÔNG đụng W1/W2 hay UC khác trong pack.",
+    "#3233 (2026-12-15, sửa CI sau #3232, spec pack-sync-skip-older): CHỈ nâng version, không đổi hàng, bước hay định nghĩa — pack 1.4.0 → 1.4.1, wf_ams_sr_12_1 2.1.3 → 2.1.4. Bảng nâng để boot sync cài lại đúng hàng seed (CI đang giữ hàng cũ do #3191); workflow nâng để publish bản mới bind lại bảng đó. [bump-3233: pack=1.4.1; wf_ams_sr_12_1=2.1.4]",
+    "#3179 (2026-12-14, spec ams-sr-data-export R-39, AD-59, owner chọn A «SOT»): wf_ams_sr_09_1 3.8.0, pack 1.4.0 — block ams_confirm_evidence đổi y hệt block W7: ib_facts.ams_accounts chỉ còn Monitor của ticket (AMS khác Monitor được tính là người xác nhận, vẫn qua tra chức danh như mọi người), said bỏ comment hệ thống theo kind system-line của bảng W7 ams_data_export_words (input words mới của ib_facts). Không đổi bước nào khác.",
     "#2924 (2026-12-09, spec ams-sr-09-1 R-15): wf_ams_sr_09_1 2.1.0 — bàn giao kết luận sang WF-W1-02 mang issue_type_to = 'Support Request' (cột cố định ở s05d_ticket_text và s05dr_ticket_text); W1-02 ghi issuetype sau phiếu duyệt, bỏ qua khi ticket đã là Support Request. Không thêm vào business_keys, không truyền monitor_only.",
     "#2924 (2026-12-09, spec ams-sr-05-1-go-live R-21): wf_ams_sr_05_1 1.10.0 — bàn giao kết luận sang WF-W1-02 mang issue_type_to = 'Support Request' (cột cố định ở s07d_ticket_text); W1-02 ghi issuetype sau phiếu duyệt, bỏ qua khi ticket đã là Support Request. Không thêm vào business_keys, không truyền monitor_only.",
     "SR-09.1 2.0.0 (spec ams-sr-09-1, #2757): wf_ams_sr_09_1 is a hand-written fragment (authoring/fragments/wf_ams_sr_09_1.json) that replaces the 1.1.7 draft (overlay: deploy false): ticket read with jira-requester-read, IAM read through aegis iam-catalog + iam-user-access as the Monitor (item_actor_sso), no write to IAM (AMS grants by hand, AgentOS reads back), no jira-confluence, exactly one hand-off per run (W1-02). New wf_ams_sr_09_1_remind (fragment wf_ams_sr_09_1_remind.json): the 24 h reminder of step 2.4. New table ams_system_owners 1.0.0 (own table in this pack, W1 untouched). The old mock server iam (get_user_permissions, grant_permission) is gone (only SR-09.1 used it); jira gets jira_search. Finished pack spliced by hand: --finish needs the HR and AMS workbooks (as SR-18.1 #2652).",
@@ -21,6 +24,13 @@
   ],
   "pack": {
     "_comment": [
+      "SR-10.1 2.3.1 (spec ams-sr-12-1-aegis, finish sửa được trên ci): đầu vào handoff shop_value của W1-01 dispatch đứng đúng vị trí widen_contracts (finished cross-pack bằng shipped từng byte — test_sr10_scoped_finish xanh lại).",
+      "SR-12.1 «NCC chưa thấy được PO do chưa được phân quyền nhãn» 2.0.0 (spec ams-sr-12-1-aegis, nháp 3): hand-written fragment — tra PO trên MRP + Outside qua aegis ict-po-status-read và tên Loại trên PIM (ict-pim-category-read) bằng phiên SSO của Monitor (for_each actor_from; chỉ đọc, không ghi); ticket đọc bằng jira-requester-read (skill_owner_secret), tệp csv/ảnh OCR chỉ trích mã PO; bảng luật 19 check_id → đúng một handoff WF-W1-02 (PL Data / ICT5) hoặc WF-W1-04 keep_status; không email / PII trong output; bảng mới ams_w6_po_type + ams_w6_conclusions 1.0.0.",
+      "#3167 mục C (2026-12-15, spec ams-sr-09-1 R-2; aegis#573 / !550 đã merge): wf_ams_sr_09_1 3.9.0 — tra IAM ưu tiên mã Inside, mã sai hoặc lệch thì tra mail. s00b thêm ticket_mail (nguồn comment > mô tả > tiêu đề, như mã Inside). Bước mới s01e_need_mail (mã không ra đúng một người, hoặc ra một người mà email khác mail ticket ⇒ cần tra mail) + s01e_mail (findIamUser searchText = mail, phiên SSO của Monitor, chỉ chạy khi cần). s01e_pick gộp hai lần tra: mã không có ⇒ dùng người có email = mail ticket; mã ra người A mà mail ticket không ra đúng A ⇒ không chọn (reason user_mismatch, hỏi requester nêu cả mã và mail). Lần đọc lại sau cấp (s04b_pick) giữ người đã chọn nếu đã tra qua mail. Mail chỉ để so, không vào comment / log / ảnh bằng chứng (R-11). tools/mcp_mock/fixtures/iam-user-access.json khớp aegis#573 (searchText nhận mail, trả email).",
+      "#3167 (2026-12-14, spec ams-sr-09-1 R-2, R-5, RW-2; khuôn SR-18.1): wf_ams_sr_09_1 3.7.0 — (1) comment nguồn = mọi comment của ticket trừ comment AgentOS theo sổ #2403 (bước s00r_agent_comments + s00l_comment_history, excluded_indexes, như SR-18.1 req_comments) và trừ ghi chú 5.1 của chính quy trình, xếp mới nhất trước; bỏ danh sách câu `bot` và bỏ lọc theo tên reporter. (2) câu «mã (Inside / NV) đúng (là) X» (như SR-18.1 new_codes) ⇒ X là mã của nguồn đó; inside_code = mã đầu của nguồn thắng (bỏ luật «đúng một mã»). Ví dụ TADS-68920: mô tả mã A không có trên IAM, comment «Mã Inside đúng: B» ⇒ tra B. (3) D — Tài liệu phân quyền ở 5.1: hệ thống có doc_link riêng giữ link riêng, còn lại dùng link chung của sheet Masterdata Owner r24 (một chỗ: doc_link_default của s00b). (4) E — hệ thống ngoài bảng owner: người được AMS / Monitor tag [~X] là người confirm hợp lệ, chỉ qua comment của X sau lần tag đầu (bước s02t_tag_opinion, cùng ams_reply_opinion); trạng thái mới `tagged` của s02a_confirm. Hệ thống trong bảng giữ luật PIC. W1-01 1.149.0 / ams_required_fields 1.52.0: dòng chức danh của SR-09.1 nhận mã hoặc tên chức danh (B).",
+      "#3167 (2026-12-14, spec ams-sr-09-1 R-2): wf_ams_sr_09_1 3.7.0 — TODO",
+      "#3153 (2026-12-14, spec ams-sr-09-1 R-2; khuôn SR-18.1): wf_ams_sr_09_1 3.6.0 (#3162: 3.5.0 đã được bản publish lại từ Portal trên dev lấy số — 14/12 07:00, sau khi sửa ams_title_policy_ict — nên pack sync bỏ qua 3.5.0 của code; nội dung không đổi so với 3.5.0 của !1511) — thông tin ticket đọc theo thứ tự ưu tiên comment của requester (mới nhất trước, tối đa 8 comment, bỏ comment AgentOS) → mô tả → tiêu đề, thay vì gộp cả ba vào một đoạn. s00b_ticket_facts dựng `srcs` (danh sách nguồn có thứ tự); mỗi loại thông tin lấy từ nguồn đầu tiên có thông tin đó: mã Inside (inside_codes / inside_code: nguồn thắng có đúng một mã thì tra mã đó, có hai mã trở lên thì vẫn dừng no_code như 3.4.0), chức danh (titles / title_text), owner theo bảng owner (owner_hits / owner_rows / owner_match_by_src), ứng dụng IAM (s01b_app_pick, s01d_app_final: tên đầy đủ → tên dài nhất → luật owner, tính trong từng nguồn), role cần xin (s01f_iam_state: req_roles theo nguồn đầu tiên có tên role). req_text bị bỏ. Không đổi mẫu mã Inside, lọc tenant IAM, luật không khớp chữ nhận diện UC. Ví dụ TADS-68905: mã Inside trong mô tả không có trên IAM, requester comment «mã đúng là 12345» ⇒ tra 12345 ở lượt quét sau.",
+      "#3142 / #3132 (2026-12-14, spec ams-sr-09-1 R-2 / R-6): wf_ams_sr_09_1 3.4.0 (3.3.0 was published on dev with the old content, so this bump is what makes pack sync take it; #3146) — role of the person read with iam-user-access findIamUser (pageIndex 1, only the row whose employeeCode equals the Inside code) then listIamUserRoles on the chosen applicationTenantId (roles through a group count; [] = no role; 403 / error = cannot_check, reason user_roles_failed); the re-read after the grant (s04b) the same way. findIamUserAccess (POST GetUsersByApplicationId) is gone: it answered 403 IAMAPI:00212 for a Monitor and missed group roles. library-lc-iam 1.1.0.",
       "SR-09.1 2.0.0 (spec ams-sr-09-1, #2757): wf_ams_sr_09_1 is a hand-written fragment (authoring/fragments/wf_ams_sr_09_1.json) that replaces the 1.1.7 draft (overlay: deploy false): ticket read with jira-requester-read, IAM read through aegis iam-catalog + iam-user-access as the Monitor (item_actor_sso), no write to IAM (AMS grants by hand, AgentOS reads back), no jira-confluence, exactly one hand-off per run (W1-02). New wf_ams_sr_09_1_remind (fragment wf_ams_sr_09_1_remind.json): the 24 h reminder of step 2.4. New table ams_system_owners 1.0.0 (own table in this pack, W1 untouched). The old mock server iam (get_user_permissions, grant_permission) is gone (only SR-09.1 used it); jira gets jira_search. Finished pack spliced by hand: --finish needs the HR and AMS workbooks (as SR-18.1 #2652).",
       "SR-10.1 1.20.3 (spec ams-w1-auto-access-monitor R-17, #1946, OQ-6 B 2026-11-09): the card's jira_group suggestions follow the project typed on the card — suggested_from with each: jira_list_project_roles(${jira_project}) minus admin roles → jira_get_project_role per role (keep_items: group actors only, minus jira-administrators, at the hub), unioned; static suggested stays the fallback.",
       "W6 'Quản trị truy cập & cấu hình' — FINISHED pack = drafts/ams-w6-access-config-admin.json + authoring/ams-w6-access-config-admin.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
@@ -54,6 +64,8 @@
       "#2611 (2026-12-01, ticket thử TADS-67917, chủ dự án duyệt): wf_ams_sr_10_1 2.1.0 + wf_ams_access_grant 2.1.0. (1) SR-10.1: phiếu s01_select_systems cho AMS nhập luôn đích (editable_inputs thêm jira_project, jira_group, space_key, group — các ô sẵn có, không ô mới) và khai amend_recheck_guard=false: phiếu này chỉ HỎI dữ liệu còn thiếu, sau khi AMS nhập thì guard của chính nó (chưa có hệ thống nào) tất yếu sai, kiểm lại sẽ mở lại phiếu mãi; s00 vẫn chạy lại nên hệ thống được tính từ đích vừa nhập (engine: approval_amendments.own_guard, một nơi đọc khoá, workflow.patched approval-amend-recheck-opt-out-v1). (2) wf_ams_access_grant: s05a.degrade_when_skipped có thêm case: system=jira mà yêu cầu không nêu project/group thì lý do nói rõ thiếu đích (trước đây chỉ có câu chung). Confluence không đổi: s03_approval vẫn mở khi thiếu space (AMS chọn space trên phiếu; golden conf_group_only_needs_a_space). Comment hiện có giữ nguyên từng byte; s05d chưa đổi (comment lên ticket khi thiếu đích là ghi L3 không có phiếu duyệt trong lượt chạy: chờ chủ dự án quyết).",
       "#2607 (2026-12-01, sau khi ghép ci, spec ams-sr-17-1-go-live AD-15): wf_ams_sr_17_1 1.5.1 — shop_code / new_region gắn handoff_carried: true (đầu vào tuỳ chọn mà ticket có thể nêu, W1-01 bàn giao): giữ thứ tự hợp đồng chuyển giao chung của W1-01 như khi hai đầu vào còn bắt buộc; runtime không đọc cờ này.",
       "#2615 (2026-12-01, SR-10.1 ticket thử TADS-67917 vòng 2, chủ dự án duyệt): wf_ams_access_grant 2.2.0 — lượt Jira không có đích (không project, không group) mở phiếu s03_approval như nhánh Confluence không có space, để lý do «chưa nêu project hoặc group» được comment lên ticket SAU khi AMS duyệt (một bước ghi L3 luôn đứng sau người duyệt). Guard của s03_approval: nhánh Jira thêm «not có đích hoặc E_j» (E_j giữ nguyên); s04a/s04b/s04c/s05a thêm đúng guard phiếu mới làm hạng tử (mcp_gate._enforces), s05d đổi hạng tử đầu sang guard phiếu mới; không đổi engine, không thêm bước, không thêm cờ; chữ chỉ ở payload.why. wf_ams_sr_10_1 giữ 2.1.0, pack_version giữ 1.2.0.",
+      "#3103 (2026-12-11, SR-10.1 TADS-68693, chủ dự án duyệt): wf_ams_sr_10_1 2.2.0 — link Confluence rút gọn /x/<mã> cho ra space bằng PAT của chủ quy trình. Nguyên nhân: bàn giao W1-01 → SR-10.1 suy space_key bằng confluence_get_page với phiên Portal của người khởi tạo; phiên hết hạn (aegis reason=auth) ⇒ space trống ⇒ s00 không thấy hệ thống ⇒ rơi vào phiếu s01. Sửa: ô mới page_id (giải mã /x/<mã> ⇒ id trang, không from_tool); khối confluence_page_space chèn bước ib_conf_page trước s00 (mcp_confluence_confluence_get_page@1.0.0, đọc mềm on_tool_error = degrade, PAT của chủ quy trình, guard page_id and not space_key); s00 thêm cột page_space và phép tính space = space_key hoặc page_space, systems dùng space; s10_dispatch_confluence truyền space đã tính và page_id. Đọc lỗi ⇒ không có space ⇒ phiếu s01 như trước. Lõi: slot_derive.link_bindings đặt value từ query SAU decode_url. Thư viện library-atlassian-aegis 1.17.0.",
+      "#3114 (2026-12-11, SR-10.1 TADS-68693, chủ dự án duyệt phương án A): wf_ams_sr_10_1 2.3.0 — bước ib_conf_page chỉ lấy space, không đọc nội dung trang. Nguyên nhân: mcp_confluence_confluence_get_page trả {id,title,space,version,body} và đầu ra bước được lưu vào outputs_json ⇒ nội dung trang (đọc bằng PAT chủ quy trình) sẽ nằm trong run. Sửa: ib_conf_page gọi mcp_confluence_confluence_search@1.0.0 với cql `id = ${page_id}`, limit 1 (kết quả {size, results[{id,title,type,space,url}]}, không có body); s00 cột page_space = ${ib_conf_page.results.0.space?}; ô page_id thêm pattern ^[0-9]{1,20}$ để giá trị suy ra không chèn được vào CQL (guard bước không dùng được regex_match: bộ đánh giá guard không gọi được hàm). allow_tools của confluence thêm confluence_search (confluence_get_page giữ vì derive from_tool của wf_ams_access_grant còn dùng). Thư viện library-atlassian-aegis 1.18.0.",
       "#2597 (2026-11-30): wf_ams_sr_05_1 1.5.7 — ba bước ghi DSMS theo hợp đồng aegis !452 (mỗi trường template một tham số; DSMS từ chối khoá propertyName: HTTP 500 Guid, TADS-67869), định nghĩa thư viện *_by_field; Vùng BH / Tên in bill / Kho tổng chỉ nhận giá trị của ba bảng pack dsms_region_insurance, dsms_name_on_bill, dsms_warehouse_ho (ô chọn trên phiếu + kiểm ở s01g; Vùng BH I–IV ⇒ 1–4); cập nhật shop chỉ gửi 29 trường tool nhận. Spec ams-sr-05-1-go-live R-14, AD-22, AD-23, AD-24.",
       "#2641 (2026-12-01, spec ams-sr-17-1-go-live R-7, chủ UC: «cứ sửa để done UC này»): wf_ams_sr_17_1 1.6.0 — «khu vực mới» của ticket thật là tên Area (KV) của DSMS («Miền Bắc 2 - KV2»), không phải Region. s01c đọc danh mục Region VÀ Area (for_each hai mục, SSO Monitor); s01d khớp tên với Area trước (bỏ dấu, bỏ khoảng trắng) rồi kiểm tỉnh của shop (tên tỉnh theo mã tỉnh của shop trong danh mục Region) có trong tỉnh nội bộ (provinceInside, bỏ Default 10000) của KV ⇒ area_contains_province / area_mismatch; không khớp Area thì giữ cách kiểm theo Region như 1.5.x.",
       "#2641 review MR !966 (2026-12-01): wf_ams_sr_17_1 1.6.1 — câu trả lời in tên tỉnh không kèm tiền tố «Tỉnh / Thành phố / TP.» (shop_province_label): trước đó requester đọc «ĐÃ CÓ tỉnh Tỉnh Ninh Bình».",
@@ -72,9 +84,12 @@
       "#2792 (2026-12-08, owner 75981 + AMS anh Khải, TADS-68327 / TADS-68418 / TADS-68437): wf_ams_sr_05_1 1.9.4 — (1) ô Loại cửa hàng chọn nhiều mã (multiple, bỏ prefill), workflow đọc mỗi dòng một mã; gợi ý = loại DSMS đang có + loại trong bảng KSNH. (2) Địa chỉ (address) là địa chỉ 3 cấp (cũ): ô trên phiếu dùng đầu vào mới old_address, gợi ý = địa chỉ DSMS đang có; shop_address (địa chỉ 2 cấp W1-01 chuyển sang) không lên phiếu, chỉ đổ vào Địa chỉ hành chính (regulatedAddress) khi bảng KSNH không có — TADS-68418 giá trị 2 cấp đã đè địa chỉ shop 58287. (3) Shop đã có: câu trả lời «Shop X đã tồn tại trên hệ thống nên không tạo mới, đã cập nhật thông tin theo yêu cầu». (4) Năm ô địa chính đọc danh mục chuẩn Province / District / Ward / RegulatedProvince / RegulatedWard thay vì bảng đối chiếu Map* (DSMS CI 08/12/2026: MapRegulatedProvince 7 dòng, RegulatedProvince 34 dòng có 01 Hà Nội).",
       "#2799 (2026-12-08, spec ams-sr-05-1-go-live R-20, sau aegis#522 / !504): wf_ams_sr_05_1 1.9.5 — ô Phường / xã, Quận / huyện, Tỉnh / thành (địa chỉ cũ, 3 cấp) có đề xuất đọc từ dsms-master-data.findDsmsMasterDataByRegulatedWard (danh mục Ward theo mã phường mới, cùng danh mục ô Phường / xã đang đọc) theo ô Phường / xã hành chính (regulated_ward) đang chọn trên phiếu: phường cũ ứng với phường mới, kèm quận và tỉnh cũ của từng phường (nhiều phường cũ ⇒ nhiều đề xuất, không tự chọn). Đề xuất đứng đầu danh sách chọn của từng ô, danh sách đầy đủ theo ô cha giữ nguyên; ô Phường / xã hành chính còn trống hoặc tool lỗi ⇒ giữ đề xuất cũ (KSNH / DSMS đang có). Nền tảng: nguồn danh sách nhận value / label là JSON pointer vào dòng và distinct.",
       "#2834 (2026-12-08, AMS anh Khải, TADS-68458): wf_ams_sr_05_1 1.9.6 — (2) comment hoàn tất đúng mẫu AMS: khi MỌI shop đã tạo hoặc cập nhật xong, kho con đã tạo hoặc đã có sẵn và đọc lại đúng mã shop, s07d dựng done_text («Em đã hỗ trợ tạo shop mới <mã> và kho con (mã kết nối <mã>, 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090).» hoặc «Shop <mã> đã tồn tại trên hệ thống nên em không tạo mới, em đã cập nhật thông tin shop theo yêu cầu …», mỗi shop một dòng, dòng cuối «Nhờ [~<reporter>] check lại giúp em nhé», reporter không có tên đăng nhập hợp lệ thì «anh/chị») và to_testing = True; s08b hand-off W1-02 thêm reply_text, reply_only, reply_to_testing (đúng cờ W1-02 / W1-04 đã có, như SR-04.2): W1-04 đăng nguyên văn comment đó rồi chuyển ticket sang 3. Testing. Chưa xong hết (shop không ghi được, kho chưa có, đọc lại sai mã) thì ba cờ rỗng / False, hành vi cũ giữ nguyên: W1-02 viết «Kết quả / Nguyên nhân», không đổi trạng thái; reply_result / reply_cause / ticket_note không đổi. (3) ảnh bằng chứng in «tên (mã)» như phiếu duyệt (Loại cửa hàng, Pháp nhân, Vùng, Khu vực, Tỉnh, Quận / huyện, Phường / xã, Tên in bill, Phạm vi shop, Vùng BH, Kho tổng, Kho tổng MRP, Kho tổng Vaccine); tên danh mục lấy từ s01d và bảng của gói, tên địa chính đọc sau khi ghi bằng ba bước mới s07e_geo_in, s07f_find_wards (findDsmsMasterDataByDistrict, danh mục Ward) và s07g_find_regulated_wards (findDsmsMasterDataByRegulatedProvince, danh mục RegulatedWard), người thực hiện = Monitor của shop như s07a (đều L0, sau phiếu duyệt). Thiếu tên hoặc đọc lỗi thì in mã, không làm hỏng ảnh; thêm ba dòng Tỉnh/Thành hành chính, Phường/xã hành chính, Địa chỉ hành chính. library-dsms 1.4.0 thêm hai định nghĩa mcp_dsms_master_data_find_dsms_master_data_by_district và …_by_regulated_province.",
-      "#2928 (2026-12-09, theo «Kịch bản comment» của sheet AMS v02, spec ams-sr-05-1-go-live): wf_ams_sr_05_1 1.10.1 (trên 1.10.0 của #2924) — chỉ s07d_ticket_text + s08b_handoff (không đổi khuôn chung W1-01 / W1-02 / W1-04). (1) Câu xong việc #3–#7: «check lại giúp em nhé» thành «kiểm tra lại giúp em nhé.» (có dấu chấm), shop đã có thêm «hỗ trợ» («em đã hỗ trợ cập nhật thông tin shop theo yêu cầu»). (2) #8 mã shop không có trong bảng KSNH (not_in_table) hoặc không đọc được mã shop (no_shop_code): s07d dựng reply_text là câu «Nhờ [~reporter] check lại thông tin … cập nhật lại … cho chính xác ạ.»; s08b chuyển W1-02 với reply_only = True, reply_to_testing = False ⇒ W1-04 đăng nguyên văn câu đó và giữ trạng thái. (3) #10 nhiều shop, một phần xong: reply_text = dòng xong của từng shop + «Shop <mã> em đang kiểm tra thêm, sẽ cập nhật lại trên ticket ạ.», không nhờ kiểm tra, giữ trạng thái. (4) #9 / #10 còn lại (không có shop nào xong, không phải #8): s08b_handoff có guard reply_ready nên KHÔNG chuyển W1-02 / W1-04, không còn comment «Kết quả / Nguyên nhân» hay comment kết luận của W1-02 ra Jira; run degraded, lý do (ticket_note) chỉ AMS thấy (degrade_when_skipped). SR-05.1 có concludes = false nên on_no_handback (#2517) không đặt câu «Chưa kiểm được». reply_result / reply_cause / ticket_note giữ nguyên nghĩa. Không có nơi nào nhận diện comment theo câu cũ (ack «Em nhận tin hỗ trợ tạo shop.» của W1-02 #2841 giữ nguyên)."
+      "#2928 (2026-12-09, theo «Kịch bản comment» của sheet AMS v02, spec ams-sr-05-1-go-live): wf_ams_sr_05_1 1.10.1 (trên 1.10.0 của #2924) — chỉ s07d_ticket_text + s08b_handoff (không đổi khuôn chung W1-01 / W1-02 / W1-04). (1) Câu xong việc #3–#7: «check lại giúp em nhé» thành «kiểm tra lại giúp em nhé.» (có dấu chấm), shop đã có thêm «hỗ trợ» («em đã hỗ trợ cập nhật thông tin shop theo yêu cầu»). (2) #8 mã shop không có trong bảng KSNH (not_in_table) hoặc không đọc được mã shop (no_shop_code): s07d dựng reply_text là câu «Nhờ [~reporter] check lại thông tin … cập nhật lại … cho chính xác ạ.»; s08b chuyển W1-02 với reply_only = True, reply_to_testing = False ⇒ W1-04 đăng nguyên văn câu đó và giữ trạng thái. (3) #10 nhiều shop, một phần xong: reply_text = dòng xong của từng shop + «Shop <mã> em đang kiểm tra thêm, sẽ cập nhật lại trên ticket ạ.», không nhờ kiểm tra, giữ trạng thái. (4) #9 / #10 còn lại (không có shop nào xong, không phải #8): s08b_handoff có guard reply_ready nên KHÔNG chuyển W1-02 / W1-04, không còn comment «Kết quả / Nguyên nhân» hay comment kết luận của W1-02 ra Jira; run degraded, lý do (ticket_note) chỉ AMS thấy (degrade_when_skipped). SR-05.1 có concludes = false nên on_no_handback (#2517) không đặt câu «Chưa kiểm được». reply_result / reply_cause / ticket_note giữ nguyên nghĩa. Không có nơi nào nhận diện comment theo câu cũ (ack «Em nhận tin hỗ trợ tạo shop.» của W1-02 #2841 giữ nguyên).",
+      "#3036 (2026-12-11, AMS anh Khải phản hồi 10/12 TADS-68643, spec ams-sr-05-1-go-live R-22, sau aegis#554 / !537): wf_ams_sr_05_1 1.11.0 — chỉ s02_approval. Bốn ô chọn trên phiếu duyệt lọc theo ô cha đang chọn trên phiếu (cùng cách ward ← district): Tỉnh/thành phân cấp (province_inside) ← Khu vực (area) qua dsms-master-data.findDsmsMasterDataByArea (ProvinceInside?area=, bỏ mã 10000 Default bằng exclude; đề xuất suggested_from cùng nguồn nên đổi khu vực thì đề xuất tính lại); Khu vực (area) ← Vùng (region) qua findDsmsMasterDataByRegion (Area?region=); Tỉnh Thành (province) và Tỉnh/Thành hành chính (regulated_province) ← Vùng (region) qua findDsmsMasterDataByCode (Region?code=, danh sách province / regulatedProvince của dòng vùng). Nguồn tỉnh nội bộ theo khu vực là ProvinceInside?area= (đối chiếu 24 shop DSMS CI 10/12: 24 / 24, Area.provinceInside chỉ 10 / 24). Điền sẵn lúc chạy (pi_codes, AD-20) không đổi.",
+      "#3073 (2026-12-11, AMS anh Khải, TADS-68701, spec ams-sr-05-1-go-live): wf_ams_sr_05_1 1.11.1 — chỉ s07d_ticket_text (pending_codes, skipped_codes mới, partial_text). Comment cho requester khi nhiều shop xong một phần: shop AMS chủ động bỏ qua (shop_state = skipped) ghi «Shop <mã> em sẽ hỗ trợ sau, có cập nhật em báo lại trên ticket ạ.» (không nêu lý do nội bộ); shop chưa xong vì lý do khác giữ «Shop <mã> em đang kiểm tra thêm, sẽ cập nhật lại trên ticket ạ.»; có cả hai loại thì hai dòng riêng, dòng «đang kiểm tra thêm» đứng trước. Không đổi cờ reply_only / reply_to_testing, không đổi W1-01 / W1-02 / W1-04.",
+      "#3104 (2026-12-11, AMS anh Khải TADS-68734, spec ams-sr-05-1-go-live R-23): wf_ams_sr_05_1 1.11.2 — chỉ đổi thứ tự editable_inputs của s02_approval (không đổi ô, nguồn, đề xuất): ô cha luôn đứng trước ô con, gom theo 6 nhóm: Shop (bỏ qua shop, tên, tên viết tắt, loại, tình trạng, phạm vi, đặc điểm kinh doanh, tên in Bill, pháp nhân) · Vùng - khu vực (vùng, khu vực, tỉnh/thành phân cấp) · Địa chỉ cũ (tỉnh thành, quận huyện, phường xã, địa chỉ, địa chỉ viết tắt) · Địa chỉ hành chính (tỉnh/thành, phường/xã, địa chỉ, địa chỉ viết tắt) · Kho (kho tổng, MRP, vaccine, mã kết nối kho) · Tài khoản và bảo hiểm. Luật pack_lint mới chặn ô lọc theo ô khác đứng trước ô đó."
     ],
-    "pack_version": "1.2.0",
+    "pack_version": "1.4.1",
     "requested_by": "khoipd",
     "worker": {
       "owner_sub": "khoipd"
@@ -299,10 +314,18 @@
     ],
     "tenant_params": {
       "fptshop": {
-        "ams_projects": "FADS"
+        "ams_projects": "FADS",
+        "ams_title_first": "ict",
+        "image_max_bytes": "300000",
+        "image_max_px": "1600",
+        "ams_iam_tenant": "ICT"
       },
       "long_chau": {
-        "ams_projects": "TADS, VADS, LADS, ADS247"
+        "ams_projects": "TADS, VADS, LADS, ADS247",
+        "ams_title_first": "lc",
+        "image_max_bytes": "300000",
+        "image_max_px": "1600",
+        "ams_iam_tenant": "FLC"
       }
     }
   },
@@ -829,6 +852,30 @@
               "suggested": "${s01c_lookup.rows_derived.0.codes}"
             },
             {
+              "name": "shop_name",
+              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_shop_name}",
+              "repeat": {
+                "over": "${s01c_lookup.rows_derived.0.shops}",
+                "key": "code",
+                "start": 1,
+                "max": 200,
+                "into": "shop_edits"
+              },
+              "prefill": true
+            },
+            {
+              "name": "short_name",
+              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_short_name}",
+              "repeat": {
+                "over": "${s01c_lookup.rows_derived.0.shops}",
+                "key": "code",
+                "start": 1,
+                "max": 200,
+                "into": "shop_edits"
+              },
+              "prefill": true
+            },
+            {
               "name": "shop_type",
               "required": true,
               "x-agentos-options-from": {
@@ -853,15 +900,72 @@
               "multiple": true
             },
             {
-              "name": "connector_code",
-              "suggested": "${s01f_shop_value.rows_derived.{i}.sugConnector}",
+              "name": "shop_status",
+              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_shop_status}",
               "repeat": {
                 "over": "${s01c_lookup.rows_derived.0.shops}",
                 "key": "code",
                 "start": 1,
                 "max": 200,
                 "into": "shop_edits"
+              },
+              "x-agentos-options-from": {
+                "table": "dsms_shop_status",
+                "value": "code",
+                "label": "name"
+              },
+              "prefill": true
+            },
+            {
+              "name": "shop_scope",
+              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_shop_scope}",
+              "repeat": {
+                "over": "${s01c_lookup.rows_derived.0.shops}",
+                "key": "code",
+                "start": 1,
+                "max": 200,
+                "into": "shop_edits"
+              },
+              "x-agentos-options-from": {
+                "table": "dsms_shop_scope",
+                "value": "code",
+                "label": "name"
+              },
+              "prefill": true
+            },
+            {
+              "multiple": true,
+              "name": "shop_features",
+              "repeat": {
+                "into": "shop_edits",
+                "key": "code",
+                "max": 200,
+                "over": "${s01c_lookup.rows_derived.0.shops}",
+                "start": 1
+              },
+              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_shop_features}",
+              "x-agentos-options-from": {
+                "label": "name",
+                "table": "dsms_shop_features",
+                "value": "code"
               }
+            },
+            {
+              "name": "name_on_bill",
+              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_name_on_bill}",
+              "x-agentos-options-from": {
+                "table": "dsms_name_on_bill",
+                "value": "code",
+                "label": "name"
+              },
+              "repeat": {
+                "over": "${s01c_lookup.rows_derived.0.shops}",
+                "key": "code",
+                "start": 1,
+                "max": 200,
+                "into": "shop_edits"
+              },
+              "prefill": true
             },
             {
               "name": "legal_entity",
@@ -887,8 +991,19 @@
               "prefill": true
             },
             {
-              "name": "old_address",
-              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_old_address}",
+              "name": "region",
+              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_region}",
+              "x-agentos-options-from": {
+                "server": "dsms-master-data",
+                "tool": "getDsmsMasterData",
+                "arguments": {
+                  "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_region}"
+                },
+                "items": "/items",
+                "value": "code",
+                "label": "name"
+              },
               "repeat": {
                 "over": "${s01c_lookup.rows_derived.0.shops}",
                 "key": "code",
@@ -899,8 +1014,70 @@
               "prefill": true
             },
             {
-              "name": "short_address",
-              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_short_address}",
+              "name": "area",
+              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_area}",
+              "x-agentos-options-from": {
+                "server": "dsms-master-data",
+                "tool": "findDsmsMasterDataByRegion",
+                "arguments": {
+                  "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_area}",
+                  "region": "${region{s}}"
+                },
+                "items": "/items",
+                "value": "code",
+                "label": "name"
+              },
+              "repeat": {
+                "over": "${s01c_lookup.rows_derived.0.shops}",
+                "key": "code",
+                "start": 1,
+                "max": 200,
+                "into": "shop_edits"
+              },
+              "prefill": true
+            },
+            {
+              "name": "province_inside",
+              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_province_inside}",
+              "suggested_from": {
+                "server": "dsms-master-data",
+                "tool": "findDsmsMasterDataByArea",
+                "arguments": {
+                  "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_province_inside}",
+                  "area": "${area{s}}"
+                },
+                "items": "/items",
+                "value": "code",
+                "label": "name",
+                "label_fields": [
+                  "name",
+                  "code"
+                ],
+                "exclude": [
+                  "^10000$"
+                ]
+              },
+              "x-agentos-options-from": {
+                "server": "dsms-master-data",
+                "tool": "findDsmsMasterDataByArea",
+                "arguments": {
+                  "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
+                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_province_inside}",
+                  "area": "${area{s}}"
+                },
+                "items": "/items",
+                "value": "code",
+                "label": "name",
+                "label_fields": [
+                  "name",
+                  "code"
+                ],
+                "exclude": [
+                  "^10000$"
+                ]
+              },
               "repeat": {
                 "over": "${s01c_lookup.rows_derived.0.shops}",
                 "key": "code",
@@ -932,12 +1109,13 @@
               },
               "x-agentos-options-from": {
                 "server": "dsms-master-data",
-                "tool": "getDsmsMasterData",
+                "tool": "findDsmsMasterDataByCode",
                 "arguments": {
                   "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
-                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_province}"
+                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_region}",
+                  "code": "${region{s}}"
                 },
-                "items": "/items",
+                "items": "/items/0/province",
                 "value": "code",
                 "label": "name",
                 "label_fields": [
@@ -1044,19 +1222,8 @@
               "prefill": true
             },
             {
-              "name": "region",
-              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_region}",
-              "x-agentos-options-from": {
-                "server": "dsms-master-data",
-                "tool": "getDsmsMasterData",
-                "arguments": {
-                  "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
-                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_region}"
-                },
-                "items": "/items",
-                "value": "code",
-                "label": "name"
-              },
+              "name": "old_address",
+              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_old_address}",
               "repeat": {
                 "over": "${s01c_lookup.rows_derived.0.shops}",
                 "key": "code",
@@ -1067,70 +1234,8 @@
               "prefill": true
             },
             {
-              "name": "area",
-              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_area}",
-              "x-agentos-options-from": {
-                "server": "dsms-master-data",
-                "tool": "getDsmsMasterData",
-                "arguments": {
-                  "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
-                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_area}"
-                },
-                "items": "/items",
-                "value": "code",
-                "label": "name"
-              },
-              "repeat": {
-                "over": "${s01c_lookup.rows_derived.0.shops}",
-                "key": "code",
-                "start": 1,
-                "max": 200,
-                "into": "shop_edits"
-              },
-              "prefill": true
-            },
-            {
-              "name": "province_inside",
-              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_province_inside}",
-              "x-agentos-options-from": {
-                "server": "dsms-master-data",
-                "tool": "getDsmsMasterData",
-                "arguments": {
-                  "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
-                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_province_inside}"
-                },
-                "items": "/items",
-                "value": "code",
-                "label": "name",
-                "label_fields": [
-                  "name",
-                  "code"
-                ]
-              },
-              "repeat": {
-                "over": "${s01c_lookup.rows_derived.0.shops}",
-                "key": "code",
-                "start": 1,
-                "max": 200,
-                "into": "shop_edits"
-              },
-              "prefill": true
-            },
-            {
-              "name": "regulated_address",
-              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_regulated_address}",
-              "repeat": {
-                "over": "${s01c_lookup.rows_derived.0.shops}",
-                "key": "code",
-                "start": 1,
-                "max": 200,
-                "into": "shop_edits"
-              },
-              "prefill": true
-            },
-            {
-              "name": "regulated_short_address",
-              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_regulated_short_address}",
+              "name": "short_address",
+              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_short_address}",
               "repeat": {
                 "over": "${s01c_lookup.rows_derived.0.shops}",
                 "key": "code",
@@ -1145,12 +1250,13 @@
               "suggested": "${s01f_shop_value.rows_derived.{i}.sug_regulated_province}",
               "x-agentos-options-from": {
                 "server": "dsms-master-data",
-                "tool": "getDsmsMasterData",
+                "tool": "findDsmsMasterDataByCode",
                 "arguments": {
                   "TenantName": "${s01c_lookup.rows_derived.0.opt_tenant}",
-                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_regulated_province}"
+                  "TemplateCode": "${s01c_lookup.rows_derived.0.opt_tpl_region}",
+                  "code": "${region{s}}"
                 },
-                "items": "/items",
+                "items": "/items/0/regulatedProvince",
                 "value": "code",
                 "label": "name",
                 "label_fields": [
@@ -1196,13 +1302,20 @@
               "prefill": true
             },
             {
-              "name": "region_insurance",
-              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_region_insurance}",
-              "x-agentos-options-from": {
-                "table": "dsms_region_insurance",
-                "value": "code",
-                "label": "name"
+              "name": "regulated_address",
+              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_regulated_address}",
+              "repeat": {
+                "over": "${s01c_lookup.rows_derived.0.shops}",
+                "key": "code",
+                "start": 1,
+                "max": 200,
+                "into": "shop_edits"
               },
+              "prefill": true
+            },
+            {
+              "name": "regulated_short_address",
+              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_regulated_short_address}",
               "repeat": {
                 "over": "${s01c_lookup.rows_derived.0.shops}",
                 "key": "code",
@@ -1264,20 +1377,14 @@
               "prefill": true
             },
             {
-              "multiple": true,
-              "name": "shop_features",
+              "name": "connector_code",
+              "suggested": "${s01f_shop_value.rows_derived.{i}.sugConnector}",
               "repeat": {
-                "into": "shop_edits",
-                "key": "code",
-                "max": 200,
                 "over": "${s01c_lookup.rows_derived.0.shops}",
-                "start": 1
-              },
-              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_shop_features}",
-              "x-agentos-options-from": {
-                "label": "name",
-                "table": "dsms_shop_features",
-                "value": "code"
+                "key": "code",
+                "start": 1,
+                "max": 200,
+                "into": "shop_edits"
               }
             },
             {
@@ -1305,71 +1412,13 @@
               "prefill": true
             },
             {
-              "name": "shop_scope",
-              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_shop_scope}",
-              "repeat": {
-                "over": "${s01c_lookup.rows_derived.0.shops}",
-                "key": "code",
-                "start": 1,
-                "max": 200,
-                "into": "shop_edits"
-              },
+              "name": "region_insurance",
+              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_region_insurance}",
               "x-agentos-options-from": {
-                "table": "dsms_shop_scope",
+                "table": "dsms_region_insurance",
                 "value": "code",
                 "label": "name"
               },
-              "prefill": true
-            },
-            {
-              "name": "shop_status",
-              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_shop_status}",
-              "repeat": {
-                "over": "${s01c_lookup.rows_derived.0.shops}",
-                "key": "code",
-                "start": 1,
-                "max": 200,
-                "into": "shop_edits"
-              },
-              "x-agentos-options-from": {
-                "table": "dsms_shop_status",
-                "value": "code",
-                "label": "name"
-              },
-              "prefill": true
-            },
-            {
-              "name": "shop_name",
-              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_shop_name}",
-              "repeat": {
-                "over": "${s01c_lookup.rows_derived.0.shops}",
-                "key": "code",
-                "start": 1,
-                "max": 200,
-                "into": "shop_edits"
-              },
-              "prefill": true
-            },
-            {
-              "name": "name_on_bill",
-              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_name_on_bill}",
-              "x-agentos-options-from": {
-                "table": "dsms_name_on_bill",
-                "value": "code",
-                "label": "name"
-              },
-              "repeat": {
-                "over": "${s01c_lookup.rows_derived.0.shops}",
-                "key": "code",
-                "start": 1,
-                "max": 200,
-                "into": "shop_edits"
-              },
-              "prefill": true
-            },
-            {
-              "name": "short_name",
-              "suggested": "${s01f_shop_value.rows_derived.{i}.sug_short_name}",
               "repeat": {
                 "over": "${s01c_lookup.rows_derived.0.shops}",
                 "key": "code",
@@ -2539,11 +2588,15 @@
               },
               {
                 "as": "pending_codes",
-                "expr": "[cell_text(x['code']) for i, x in enumerate(col['shops_list']) if col['done_lines'][i] == '' and cell_text(x['code']) != '']"
+                "expr": "[cell_text(x['code']) for i, x in enumerate(col['shops_list']) if col['done_lines'][i] == '' and x['state'] != 'skipped' and cell_text(x['code']) != '']"
+              },
+              {
+                "as": "skipped_codes",
+                "expr": "[cell_text(x['code']) for i, x in enumerate(col['shops_list']) if col['done_lines'][i] == '' and x['state'] == 'skipped' and cell_text(x['code']) != '']"
               },
               {
                 "as": "partial_text",
-                "expr": "(join_text([l + '.' for l in col['done_lines'] if l != ''], '\\n') + '\\n' + (('Shop ' + join_text(col['pending_codes'], ', ')) if len(col['pending_codes']) > 0 else 'Shop còn lại') + ' em đang kiểm tra thêm, sẽ cập nhật lại trên ticket ạ.') if col['partial'] else ''"
+                "expr": "(join_text([l + '.' for l in col['done_lines'] if l != ''], '\\n') + (('\\nShop ' + join_text(col['pending_codes'], ', ') + ' em đang kiểm tra thêm, sẽ cập nhật lại trên ticket ạ.') if len(col['pending_codes']) > 0 else ('' if len(col['skipped_codes']) > 0 else '\\nShop còn lại em đang kiểm tra thêm, sẽ cập nhật lại trên ticket ạ.')) + (('\\nShop ' + join_text(col['skipped_codes'], ', ') + ' em sẽ hỗ trợ sau, có cập nhật em báo lại trên ticket ạ.') if len(col['skipped_codes']) > 0 else '')) if col['partial'] else ''"
               },
               {
                 "as": "reply_text",
@@ -2698,7 +2751,7 @@
           }
         }
       },
-      "version": "1.10.1",
+      "version": "1.11.2",
       "tenants": [
         "long_chau"
       ]
@@ -3200,6 +3253,24 @@
           ],
           "label": "Hệ thống cần cấp (AMS chọn khi yêu cầu chưa nêu)",
           "note": "Chỉ dùng khi yêu cầu không nêu project/group Jira hay space/group Confluence: AMS chọn một hay nhiều hệ thống trên phiếu chọn; mỗi hệ thống thành một lượt cấp quyền riêng (wf_ams_access_grant). Phiếu này KHÔNG cấp quyền."
+        },
+        {
+          "name": "page_id",
+          "type": "string",
+          "required": false,
+          "advanced": true,
+          "max_length": 20,
+          "label": "Trang Confluence trong yêu cầu (id)",
+          "note": "Tự đọc từ link rút gọn /x/… hoặc ?pageId=… trong «Link/space/project cần phân quyền»; dùng để đọc space của trang bằng PAT của chủ quy trình khi ô space trống (không dùng phiên người khởi tạo), rồi chuyển sang lượt cấp quyền Confluence.",
+          "x-agentos-derive": {
+            "from_url": {
+              "decoder": "confluence_tiny",
+              "hosts_config": "confluence",
+              "query": "pageId"
+            },
+            "on_handoff": true
+          },
+          "pattern": "^[0-9]{1,20}$"
         }
       ],
       "intent": {
@@ -3227,7 +3298,7 @@
           "tạo shop mới trên DSMS theo thông tin KSNH"
         ]
       },
-      "version": "2.1.0",
+      "version": "2.3.0",
       "steps": {
         "s00_requested_systems": {
           "inputs": {
@@ -3236,6 +3307,7 @@
                 "jira_group": "${jira_group?}",
                 "jira_project": "${jira_project?}",
                 "space_key": "${space_key?}",
+                "page_space": "${ib_conf_page.results.0.space?}",
                 "group": "${group?}"
               }
             ]
@@ -3244,8 +3316,12 @@
             "column_formats": {},
             "derivations": [
               {
+                "as": "space",
+                "expr": "cell_text(col['space_key']) or cell_text(col['page_space'])"
+              },
+              {
                 "as": "systems",
-                "expr": "[s for s in [('jira' if cell_text(col['jira_group']) or cell_text(col['jira_project']) else ''), ('confluence' if cell_text(col['space_key']) or cell_text(col['group']) else '')] if s]"
+                "expr": "[s for s in [('jira' if cell_text(col['jira_group']) or cell_text(col['jira_project']) else ''), ('confluence' if cell_text(col['space']) or cell_text(col['group']) else '')] if s]"
               }
             ]
           }
@@ -3319,8 +3395,9 @@
               "reference": "${reference?}",
               "monitor": "${monitor?}",
               "system": "confluence",
-              "space_key": "${space_key?}",
-              "group": "${group?}"
+              "space_key": "${s00_requested_systems.rows_derived.0.space?}",
+              "group": "${group?}",
+              "page_id": "${page_id?}"
             },
             "item_key": "${issue_key || run_id}:confluence"
           }
@@ -3349,82 +3426,16 @@
             ]
           }
         }
-      }
+      },
+      "include_blocks": [
+        {
+          "block": "confluence_page_space",
+          "before": "s00_requested_systems"
+        }
+      ]
     },
     "wf_ams_sr_12_1": {
-      "status": "published",
-      "data_classes": [
-        "supplier_account",
-        "purchase_order"
-      ],
-      "data_purpose": "Đối chiếu nhóm quyền/nhãn của account NCC trên Outside với ngành/loại/nhãn của SKU trong PO trên MRP để AMS kết luận; chỉ đọc, không ghi hệ thống nguồn.",
-      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_12_1.jsonl",
-      "inputs": [
-        {
-          "name": "supplier_code",
-          "label": "Account NCC",
-          "note": "Cụm 'Account NCC' của template (tên input do generator sinh, chờ cụm này vào config workflow_inputs.phrases).",
-          "max_length": 64
-        },
-        {
-          "name": "po_no",
-          "label": "Mã PO",
-          "note": "Cụm 'Mã PO' của template (tên input do generator sinh, chờ cụm này vào config workflow_inputs.phrases).",
-          "max_length": 64
-        },
-        {
-          "name": "sku",
-          "label": "SKU",
-          "note": "Danh sách SKU trong PO mà NCC không thấy (tên input do generator sinh, chờ cụm 'SKU' vào config workflow_inputs.phrases).",
-          "type": "array"
-        }
-      ],
-      "intent": {
-        "examples": [
-          "NCC chưa thấy được PO do chưa được phân quyền nhãn",
-          "nhà cung cấp không xem được PO trên Outside",
-          "NCC báo không thấy đơn mua hàng, kiểm tra quyền nhãn giúp",
-          "account NCC trên Outside thiếu quyền nhãn hàng của PO",
-          "kiểm tra nhóm quyền NCC và nhãn SKU trong PO MRP",
-          "NCC không thấy PO mới tạo trên cổng Outside",
-          "PO đã duyệt nhưng NCC không xem được, nghi chưa phân quyền nhãn",
-          "nhờ AMS check quyền ngành loại nhãn của NCC trên Outside"
-        ],
-        "negative_examples": [
-          "phân quyền IAM cho user mới",
-          "phân quyền Confluence space cho user mới",
-          "ePayment không tìm thấy Manager phê duyệt",
-          "tạo shop mới trên DSMS theo thông tin KSNH"
-        ]
-      },
-      "steps": {
-        "s01_get_supplier_account": {
-          "params": {
-            "supplier_code": "${supplier_code}"
-          }
-        },
-        "s02_classify_skus": {
-          "params": {
-            "po_no": "${po_no}",
-            "sku": "${sku}"
-          }
-        },
-        "s03a_jira_add_comment": {
-          "params": {
-            "issue_key": "${issue_key}",
-            "comment_body": "Kết quả kiểm tra PO ${po_no} cho NCC ${supplier_code}: account Outside '${s01_get_supplier_account.account}', nhóm quyền ${s01_get_supplier_account.permission_groups}, nhãn được phân quyền ${s01_get_supplier_account.brands}. Ngành/loại/nhãn SKU trong PO (MRP): ${s02_classify_skus.items}. AMS đối chiếu nhãn SKU có nằm trong quyền của NCC rồi xử lý phân quyền nhãn nếu thiếu."
-          }
-        },
-        "s03b_handoff": {
-          "params": {
-            "handoff_inputs": {
-              "issue_key": "${issue_key}"
-            }
-          }
-        }
-      },
-      "version": "1.2.7",
-      "approver_role": "ams.approver"
+      "deploy": false
     },
     "wf_ams_sr_17_1": {
       "status": "published",
@@ -4642,6 +4653,6 @@
   },
   "include_workflows": [
     "wf_ams_sr_09_1",
-    "wf_ams_sr_09_1_remind"
+    "wf_ams_sr_12_1"
   ]
 }

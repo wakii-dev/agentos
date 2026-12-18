@@ -59,6 +59,13 @@ function describeBrowserDns(raw: string): string {
   return `Máy chưa phân giải được ${host}. Anh chị kiểm tra kết nối mạng hoặc báo đội vận hành giúp em.`;
 }
 
+/** The review window did not open: why, without the host's code. */
+export function describeReviewError(error: unknown): string {
+  return /session_expired|not_authenticated|status_401/.test(String(error))
+    ? "Phiên đăng nhập đã hết hạn. Anh chị đăng nhập lại rồi mở phiếu duyệt."
+    : "Chưa mở được phiếu duyệt. Anh chị thử lại giúp em.";
+}
+
 /** Status line for a session, in the product's voice. */
 export function describeSession(authenticated: boolean, username: string | null): string {
   return authenticated ? `Đã đăng nhập: ${username ?? "?"}` : "Chưa đăng nhập.";

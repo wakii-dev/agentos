@@ -78,6 +78,7 @@ export function RunResultPage() {
       <PageHeader
         title={title.text}
         titleIsUserContent={title.isUserContent}
+        descInline
         desc={t(MSG.started, { at: fmtDateTime(data.started_at) })}
         actions={(
           <>

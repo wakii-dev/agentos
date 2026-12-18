@@ -73,6 +73,34 @@
 
   --radius-card: 16px;
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+
+  /* Token "paper" của Đăng ký Oshin số (spec work-intake T-6, ADR docs/adr/adr-work-intake-scoped-stylesheet.html).
+     Chỉ src/styles/work-intake.css (scope .wi-) dùng. Từ 2026-12-16 (#3247, chủ dự án chọn «Đồng bộ toàn bộ») mỗi
+     token màu/font là bí danh của token theme chung ở trên: một nguồn, tự theo sáng/tối, không khai lại ở khối dark.
+     Bố cục, bán kính, bóng của prototype docs/prototypes/work-intake.html giữ nguyên. */
+  --color-paper: var(--color-bg);
+  --color-paper-card: var(--color-card);
+  --color-paper-ink: var(--color-ink);
+  --color-paper-muted: var(--color-muted);
+  --color-paper-line: var(--color-line); /* viền thẻ/khối/vạch chia, không dùng làm viền ô nhập */
+  --color-paper-field-line: var(--color-line-field);
+  --color-paper-accent: var(--color-accent);
+  --color-paper-accent-ink: var(--color-accent-ink);
+  --color-paper-accent-bg: var(--color-card-2);
+  --color-paper-ok: var(--color-status-ok);
+  /* Dấu * của ô bắt buộc (feedback BU 17/12, #3329). */
+  --color-paper-req: var(--color-status-err);
+  /* Marker cạnh sơ đồ (prototype P:381). */
+  --color-paper-edge-wait: var(--color-line-field);
+  --color-paper-edge-ok: var(--color-status-ok);
+  --shadow-paper-node: 0 2px 6px -3px rgba(0, 0, 0, 0.18);
+  --radius-paper-lg: 14px;
+  --radius-paper-md: 12px;
+  --radius-paper-sm: 10px;
+  --radius-paper-xs: 8px;
+  --radius-paper-2xs: 6px;
+  --font-paper-sans: var(--font-sans);
+  --font-paper-serif: var(--font-sans);
 }
 
 /* Dark mode: override token VALUES theo thuộc tính <html data-theme="dark"> (KHÔNG nest @theme — Tailwind v4
@@ -122,13 +150,14 @@
 
   --glow-ai: 0 8px 28px rgba(0, 0, 0, 0.30);
   --glow-ai-strong: 0 12px 34px rgba(0, 0, 0, 0.38);
+
 }
 :root[data-theme="light"] { color-scheme: light; }
 
 /* Biến layout của shell (ngoài @theme: không sinh utility). Xem spec portal-shell-layout. */
 :root {
   --shell-topbar-h: 3rem;
-  --shell-page-inset: 4.5rem;
+  --shell-page-inset: 2.25rem; /* = lg:pt-9 của <main> (pageWidth.ts MAIN_GUTTER); lề dưới bỏ ở trang bọc khung */
 }
 
 html, body, #root { height: 100%; }
@@ -150,8 +179,10 @@ body {
    dính sát mép phải lệch với lề chữ px-3) và vẽ chevron riêng bằng 2 dải
    gradient màu token --color-muted (tự đổi theo dark mode), canh giữa dọc,
    cách mép phải đúng 0.75rem = lề trái px-3. Unlayered nên thắng utility px-*
-   ở padding-right → chữ dài không đè lên chevron. */
-select:not([multiple]):not([size]) {
+   ở padding-right → chữ dài không đè lên chevron.
+   Trừ ô chọn trong .wi-root (work-intake.css chép prototype trên mặc định trình duyệt, ADR work-intake
+   scoped stylesheet): :not(:where(…)) có độ ưu tiên 0 nên rule này giữ nguyên 0,2,1 với phần còn lại. */
+select:not([multiple]):not([size]):not(:where(.wi-root *)) {
   appearance: none;
   -webkit-appearance: none;
   background-image:
@@ -165,7 +196,7 @@ select:not([multiple]):not([size]) {
   padding-right: 2.25rem;
   text-overflow: ellipsis;
 }
-select:not([multiple]):not([size]):disabled { opacity: 0.6; cursor: not-allowed; }
+select:not([multiple]):not([size]):not(:where(.wi-root *)):disabled { opacity: 0.6; cursor: not-allowed; }
 
 /* Thanh cuộn của sidebar tối — thay scrollbar mặc định của OS (rãnh trắng + mũi tên,
    lạc tông trên nền gradient) bằng thanh mảnh, bo tròn, rãnh trong suốt; sáng cyan khi

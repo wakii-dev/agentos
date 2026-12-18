@@ -95,12 +95,12 @@ def test_the_finished_workflow_is_the_fragment():
     assert _load(FRAGMENT)["workflow"] == _wf(pack)
     assert pack["deployment"]["workflow_tenants"][WF] == ["fptshop"]
     assert f"workflow:{WF}" in pack["intent_labels"]
-    assert pack["pack_version"] == overlay["pack_version"] == "0.7.52"
+    assert pack["pack_version"] == overlay["pack_version"] == "0.7.53"  # #2912
     overlay_table = next(t for t in overlay["tables"] if t["name"] == "ams_w2_conclusions")
     assert [r for r in overlay_table["rows"] if r["use_case"] == "SR-23.3"] == [
         r for r in _table("ams_w2_conclusions")["rows"] if r["use_case"] == "SR-23.3"
     ]
-    assert overlay_table["version"] == "1.57.0"
+    assert overlay_table["version"] == "1.59.0"
 
 
 def test_the_published_version_is_rebound_when_its_required_field_rows_change():
@@ -109,15 +109,15 @@ def test_the_published_version_is_rebound_when_its_required_field_rows_change():
     assert tuple(r["field"] for r in rows) == FIELDS
     assert {r["source"] for r in rows} == {"text"}
     digest = hashlib.sha256(json.dumps(rows, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
-    assert (digest, _wf(_load(W2))["version"]) == ("0649738d70e2f354", "1.3.0")  # #2086: every row carries `tier` now (was bbbe00a7be789a0e, 1.2.1)
+    assert (digest, _wf(_load(W2))["version"]) == ("958e502c89a47a3b", "1.4.0")  # #3342: + empty column model_find (was 91d755952cce2cb2); #3109: sentence user/goal and individual asks (was 95c081615078fba9); #2922: + empty columns ask_alt / ask_alt_when (was 0649738d70e2f354); #2086: every row carries `tier` now (was bbbe00a7be789a0e, 1.2.1)
 
 
 def test_neighbouring_use_cases_keep_their_required_rows_and_versions():
     rows = _table("ams_required_fields")["rows"]
     pack = _load(W2)
     for use_case, digest, version in (
-        ("SR-23.1", "f7bc783d1ef1e4f2", "1.1.1"),  # #2086: + column tier (was 2e706f0993e601f3, 1.1.1)
-        ("SR-23.2", "bbaa2ac24a7c8a0b", "1.3.11"),  # #2646: 1.3.11 (− user row, AMS FB-0022; − giờ chốt đơn); was adeba0299693928a, 1.3.9; #2630: 1.3.9 (bare KM-dddd-ddd, promo_code row); was 71c7206b21a13310, 1.3.8; #2567: 1.3.8 (comment copy, rows unchanged); was bb3ebfc985b10744, 1.3.7
+        ("SR-23.1", "cb4510c078ee9a0f", "1.1.1"),  # #2922: + ask_alt columns (was f7bc783d1ef1e4f2); #2086: + column tier (was 2e706f0993e601f3, 1.1.1)
+        ("SR-23.2", "07018aafcd6c8392", "1.5.0"),  # #2922 + #2912: ask_alt columns, 1.5.0 (was bbaa2ac24a7c8a0b, 1.3.11); #2646: 1.3.11 (− user row, AMS FB-0022; − giờ chốt đơn); was adeba0299693928a, 1.3.9; #2630: 1.3.9 (bare KM-dddd-ddd, promo_code row); was 71c7206b21a13310, 1.3.8; #2567: 1.3.8 (comment copy, rows unchanged); was bb3ebfc985b10744, 1.3.7
     ):
         bound = [r for r in rows if r["use_case"] == use_case]
         actual = hashlib.sha256(json.dumps(bound, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
@@ -173,7 +173,7 @@ def test_w1_hands_only_the_ticket_envelope_monitor_and_text_order():
                 if s["id"] == "s07c_order_action")
     handed = send["params"]["handoff_inputs"]
     assert set(handed) == {"issue_key", "project_key", "issue_type", "order_code", "monitor"}
-    assert handed["order_code"] == "${s03r_required_values.rows_derived.0.values.order_code}"
+    assert handed["order_code"] == "${s03r_required_values.rows_derived.0.values.order_code?}"  # #3354: optional, UC reads its own code
     own = {i["name"]: i for i in _wf(_load(W2))["definition"]["inputs"] if not i.get("handoff_only")}
     assert set(own) - set(handed) == {
         "expected_invoice_date", "expected_invoice_number", "requester_goal", "shop_code",
@@ -449,7 +449,7 @@ def test_required_check_accepts_the_ams_template_and_review_vectors():
              "2. Mã user thao tác: VanLTB8"],
         "00001": [
             GOAL, "- Mong muốn: check HĐĐT ạ", "Đề nghị: kiểm tra giúp thời gian xuất HĐĐT",
-            "Mong muốn: cảm ơn", "Mong muốn: chưa rõ", "Mong muốn: kiểm tra giúp",
+            "Mong muốn: chưa rõ",
         ],
         "11111": [TEMPLATE, TEMPLATE.replace(sample[2], f"{INVOICE} 0000123"),
                   *(("\n".join(prefix + line for line in sample)) for prefix in ("• ", "1. ", "- ", "* ")),
@@ -459,6 +459,7 @@ def test_required_check_accepts_the_ams_template_and_review_vectors():
         "01111": ["\n".join(("Số đơn hàng:", *sample[1:]))],
         "10100": [f"{sample[0]}\nSố hóa đơn: {ORDER[:-1]}2"],
         "00000": [
+            "Mong muốn: cảm ơn", "Mong muốn: kiểm tra giúp",  # #3109: a courtesy alone supplies no goal
             f"Số đơn hàng:\n{TIME}\n{INVOICE}\n{USER}\nMong muốn:",
             "Mã đơn 31/12", "Số hóa đơn:\nNgày hóa đơn:", f"{USER} {ORDER}",
             f"{USER} 2024-11-02", "Liên hệ nv 0912345678", f"{USER} VanLTB",

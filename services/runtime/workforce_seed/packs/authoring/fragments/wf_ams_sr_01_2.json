@@ -1,12 +1,13 @@
 {
   "_comment": [
+    "#3233 (2026-12-15, sửa CI sau #3232, spec pack-sync-skip-older): CHỈ nâng version, không đổi hàng, bước hay định nghĩa — pack 1.0.0 → 1.0.1, ams_w5_conclusions 1.1.0 → 1.1.1, wf_ams_sr_01_2 2.4.1 → 2.4.2, wf_ams_sr_15_1 2.2.1 → 2.2.2. Bảng nâng để boot sync cài lại đúng hàng seed (CI đang giữ hàng cũ do #3191); workflow nâng để publish bản mới bind lại bảng đó. [bump-3233: pack=1.0.1; ams_w5_conclusions=1.1.1; wf_ams_sr_01_2=2.4.2; wf_ams_sr_15_1=2.2.2]",
     "SR-01.2 «Inactive Khách hàng», Long Châu / VADS (spec ams-sr-01-2, #2746; B 2026-12-04: phạm vi CHỈ kiểm tra và phản hồi, không ghi RSA, không gọi inactive-person). Hand-written workflow, cùng khuôn wf_ams_sr_18_1: this file is the source (include_workflows of the W5 overlay). 2.0.0 thay 1.2.7 (bản sinh có update_customer và jira_add_comment).",
     "Luồng: s00a đọc ticket (tài khoản người chạy) → s00r dòng ams_required_fields SR-01.2 (customer_code = MỘT dòng mẫu hai nhánh «mã LP hoặc SĐT, ít nhất một», description = mô tả lỗi (mục Mô tả, chỉ chặn khi để trống — OQ-12 đã chốt), image; giá trị nhập khi chạy thắng) → s00b tách mã LP và SĐT THEO TÊN TRƯỜNG trong luật của cổng (một nguồn #2398): có đúng 1 mã LP ⇒ đi thẳng s01a (0 lần gọi tra SĐT); chỉ có đúng 1 SĐT ⇒ gọi s00p_get_person_by_phone (vac-person-lookup-by-phone.getVaccinePersonByPhone, phiên SSO của Monitor) → s00q_phone_resolved (1 mã LP duy nhất ⇒ gọi tiếp s01a lấy isActive; 0 hồ sơ ⇒ no_customer; >= 2 mã LP trong gia đình ⇒ need_lp xin 1 mã LP; lỗi upstream ⇒ read_failed); nhiều mã LP hoặc nhiều SĐT ⇒ need_lp (0 lần tra). Họ tên ghi trên ticket chỉ khi ticket ghi dạng «<mã LP hoặc SĐT> - Họ tên», chép nguyên văn từ chữ ticket chưa fold (không số, không SĐT) → s01a getVaccinePersonByLcvId (chỉ đọc, phiên SSO của Monitor) → s01b chỉ dùng lcvId, nationalVaccineCode (Mã TCQG) và isActive/status (KHÔNG đọc tên / SĐT / ngày sinh) → s02a rule_table_decision → s02c ảnh bằng chứng (Mã LP, Mã TCQG, Trạng thái, Kết quả) → s02d ghi chú Bước 5 (AnhBLV1 kiểm tra lại khi chưa inactive) + phản hồi Bước 8 (yêu cầu requester nhận thông tin khi đã inactive; không in SĐT, không in mã LP cho requester, không «AMS») → s02e MỘT bàn giao sang wf_ams_w1_02.",
-    "Kết luận: matched ⇒ pl Vaccine + assignee_team rsa_vaccine + epic VADS-998 (như SR-18.1) + ảnh + ticket_note + reply_result / reply_cause («khớp» = mã LP có trên hệ thống và đang hoạt động; không nói đã inactive, không hứa xử lý); already_inactive / no_customer ⇒ reply_only + reply_text + pl Vaccine với pl_classify_only (W1-02 1.49.0: ghi PL, không giao đội, không «1. Confirm»; spec R-8, B 2026-12-05), epic rỗng; missing_info / no_monitor / read_failed ⇒ không bàn giao, degraded với mã review. Không bước duyệt, không update_customer / rsa-vaccine, không jira_add_comment, không extract / llm_generate. mcp_servers: vac-person-lookup (getVaccinePersonByLcvId) và vac-person-lookup-by-phone (getVaccinePersonByPhone)."
+    "Kết luận: matched ⇒ pl Vaccine + assignee_team rsa_vaccine + epic VADS-35725 (như SR-18.1) + ảnh + ticket_note + reply_result / reply_cause («khớp» = mã LP có trên hệ thống và đang hoạt động; không nói đã inactive, không hứa xử lý); already_inactive / no_customer ⇒ reply_only + reply_text + pl Vaccine với pl_classify_only (W1-02 1.49.0: ghi PL, không giao đội, không «1. Confirm»; spec R-8, B 2026-12-05), epic rỗng; missing_info / no_monitor / read_failed ⇒ không bàn giao, degraded với mã review. Không bước duyệt, không update_customer / rsa-vaccine, không jira_add_comment, không extract / llm_generate. mcp_servers: vac-person-lookup (getVaccinePersonByLcvId) và vac-person-lookup-by-phone (getVaccinePersonByPhone)."
   ],
   "workflow": {
     "id": "wf_ams_sr_01_2",
-    "version": "2.3.1",
+    "version": "2.4.3",
     "status": "published",
     "domain": "ams",
     "name": "SR-01.2 - Inactive khách hàng",
@@ -24,7 +25,7 @@
       "ticket_attachment"
     ],
     "data_purpose": "Đọc ticket và tra khách hàng tiêm chủng Long Châu (RSA Vaccine) theo mã LP ghi trên ticket, bằng tài khoản của Monitor, chỉ để biết mã LP có trên hệ thống không, mã TCQG và hồ sơ đang hoạt động hay đã inactive; chỉ lấy khoá người, mã LP, mã TCQG và cờ hoạt động, không lấy tên, số điện thoại, ngày sinh hay giấy tờ, không gửi dữ liệu vào LLM ngoài công ty (Nghị định 13/2023, tối thiểu hoá); họ tên ghi trên ticket do người yêu cầu nhập chỉ được chép nguyên văn vào phiếu để AMS tự đối chiếu với ảnh; chỉ đọc, kiểm tra và phản hồi, không ghi RSA, không sửa dữ liệu khách.",
-    "description": "Use case «Inactive Khách hàng» (SR-01.2, phạm vi kiểm tra và phản hồi): ticket đã đủ mã khách hàng (mã LP hoặc SĐT, ít nhất một), mô tả lỗi và ảnh (cổng W1-01, thiếu ⇒ hỏi requester một lần, Bước 8); Bước 4.1 nếu có 1 mã LP thì tra thẳng RSA Vaccine theo mã LP bằng SSO của Monitor (chỉ đọc); nếu chỉ có 1 SĐT thì tra theo SĐT (vac-person-lookup-by-phone) để lấy mã LP duy nhất rồi tra tiếp trạng thái hoạt động (nếu SĐT gắn nhiều hồ sơ gia đình ⇒ xin 1 mã LP). Bước 4.2 dựng ảnh bảng kết quả (không phải ảnh chụp màn hình). Có hồ sơ và đang hoạt động ⇒ một bàn giao sang WF-W1-02: PL Vaccine, Epic VADS-998, đội RSA Vaccine, ảnh, ghi chú cho dự án, họ tên ghi trên ticket và tên ảnh để AMS tự đối chiếu, báo requester «khớp»; đã inactive hoặc không tìm thấy khách ⇒ PL Vaccine chỉ phân loại + báo requester lý do (Bước 8). Lỗi đọc, thiếu thông tin hoặc thiếu Monitor ⇒ dừng cho người xem. Workflow không ghi RSA, không tự ghi Jira, không có bước duyệt riêng.",
+    "description": "Use case «Inactive Khách hàng» (SR-01.2, phạm vi kiểm tra và phản hồi): ticket đã đủ mã khách hàng (mã LP hoặc SĐT, ít nhất một), mô tả lỗi và ảnh (cổng W1-01, thiếu ⇒ hỏi requester một lần, Bước 8); Bước 4.1 nếu có 1 mã LP thì tra thẳng RSA Vaccine theo mã LP bằng SSO của Monitor (chỉ đọc); nếu chỉ có 1 SĐT thì tra theo SĐT (vac-person-lookup-by-phone) để lấy mã LP duy nhất rồi tra tiếp trạng thái hoạt động (nếu SĐT gắn nhiều hồ sơ gia đình ⇒ xin 1 mã LP). Bước 4.2 dựng ảnh bảng kết quả (không phải ảnh chụp màn hình). Có hồ sơ và đang hoạt động ⇒ một bàn giao sang WF-W1-02: PL Vaccine, Epic VADS-35725, đội RSA Vaccine, ảnh, ghi chú cho dự án, họ tên ghi trên ticket và tên ảnh để AMS tự đối chiếu, báo requester «khớp»; đã inactive hoặc không tìm thấy khách ⇒ PL Vaccine chỉ phân loại + báo requester lý do (Bước 8). Lỗi đọc, thiếu thông tin hoặc thiếu Monitor ⇒ dừng cho người xem. Workflow không ghi RSA, không tự ghi Jira, không có bước duyệt riêng.",
     "intent": {
       "examples": [
         "inactive khách hàng",
@@ -437,6 +438,7 @@
       ],
       "mcp_server_strategies": {
         "jira": "runner_pat",
+        "jira-files": "runner_pat",
         "vac-person-lookup": "item_actor_sso",
         "vac-person-lookup-by-phone": "item_actor_sso",
         "vac-person-search": "item_actor_sso"
@@ -460,9 +462,11 @@
           "step": "s02a_detect",
           "value_labels": {
             "check_id": {
-              "matched": "Mã LP có trên hệ thống và đang hoạt động",
-              "already_inactive": "Mã LP đã inactive trên hệ thống",
+              "matched": "Mã LCV có trên hệ thống và đang hoạt động",
+              "already_inactive": "Mã LCV đã inactive trên hệ thống",
+              "tcqg_mismatch": "Mã TCQG trên ticket không khớp với hệ thống",
               "name_mismatch": "Tên khách hàng không trùng khớp mã LCV",
+              "image_desc_mismatch": "Thông tin hình đính kèm và Description không khớp",
               "title_desc_mismatch": "Title và Description thông tin khách hàng không khớp",
               "missing_info": "Ticket thiếu thông tin",
               "need_lp": "Ticket chưa có đúng một mã LP",
@@ -730,6 +734,14 @@
                 "expr": "sorted(set([c for c in [regex_extract(m, 'lp[0-9]{7,18}', 0) for m in col['desc_cc_all']] if c != '']))"
               },
               {
+                "as": "sum_tcqgs",
+                "expr": "sorted(set(regex_findall(col['sum_fold'], '(?<![a-z0-9])[0-9]{15}(?![0-9])'))) if col['sum_fold'] != '' else []"
+              },
+              {
+                "as": "desc_tcqgs",
+                "expr": "sorted(set(regex_findall(col['desc_fold'], '(?<![a-z0-9])[0-9]{15}(?![0-9])'))) if col['desc_fold'] != '' else []"
+              },
+              {
                 "as": "both_have_cc",
                 "expr": "1 if len(col['sum_cc_all']) > 0 and len(col['desc_cc_all']) > 0 else 0"
               },
@@ -742,24 +754,32 @@
                 "expr": "sorted(set([p for p in [('0' + d[2:]) if len(d) == 11 and regex_match(d, '^84[135789][0-9]{8}$') else d for d in [text_replace(text_replace(text_replace(text_replace(m, ' ', ''), '-', ''), '.', ''), '+', '') for m in col['desc_cc_all'] if regex_extract(m, 'lp[0-9]{7,18}', 0) == '']] if regex_match(p, '^0[135789][0-9]{8}$')])) if col['both_have_cc'] == 1 or (len(col['sum_lps']) == 0 and len(col['desc_lps']) == 0) else []"
               },
               {
+                "as": "sum_name_pre",
+                "expr": "regex_extract(col['sum_raw'], '([^\\\\n|:]{2,60})\\\\s*[-–—]\\\\s*(?i:lp[0-9]{7,18}|(?:\\\\+?84|0)[135789][0-9 ]{8,11})', 1) if col['sum_raw'] != '' else ''"
+              },
+              {
+                "as": "desc_name_pre",
+                "expr": "regex_extract(col['desc_raw'], '([^\\\\n|:]{2,60})\\\\s*[-–—]\\\\s*(?i:lp[0-9]{7,18}|(?:\\\\+?84|0)[135789][0-9 ]{8,11})', 1) if col['desc_raw'] != '' else ''"
+              },
+              {
                 "as": "sum_name_raw",
-                "expr": "regex_extract(col['sum_raw'], '(?i)(?:lp[0-9]{7,18}|(?:\\\\+?84|0)[135789][0-9 ]{8,11})\\\\s*[-–—]\\\\s*((?-i:(?:[A-ZĐÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸ][^\\\\s|*0-9,;()@\\\\[\\\\]{}:+~!?#]* ?){1,6}))', 1) if col['sum_raw'] != '' else ''"
+                "expr": "(regex_extract(col['sum_raw'], '(?i)(?:lp[0-9]{7,18}|(?:\\\\+?84|0)[135789][0-9 ]{8,11})\\\\s*[-–—]\\\\s*((?-i:(?:[A-ZĐÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸ][^\\\\s|*0-9,;()@\\\\[\\\\]{}:+~!?#]* ?){1,6}))', 1) or regex_extract(col['sum_name_pre'], '^\\\\s*((?:[A-ZĐÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸ][^\\\\s|*0-9,;()@\\\\[\\\\]{}:+~!?#\\\\-–—]* ?){1,6})\\\\s*$', 1)) if col['sum_raw'] != '' else ''"
               },
               {
                 "as": "desc_name_raw",
-                "expr": "regex_extract(col['desc_raw'], '(?i)(?:lp[0-9]{7,18}|(?:\\\\+?84|0)[135789][0-9 ]{8,11})\\\\s*[-–—]\\\\s*((?-i:(?:[A-ZĐÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸ][^\\\\s|*0-9,;()@\\\\[\\\\]{}:+~!?#]* ?){1,6}))', 1) if col['desc_raw'] != '' else ''"
+                "expr": "(regex_extract(col['desc_raw'], '(?i)(?:lp[0-9]{7,18}|(?:\\\\+?84|0)[135789][0-9 ]{8,11})\\\\s*[-–—]\\\\s*((?-i:(?:[A-ZĐÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸ][^\\\\s|*0-9,;()@\\\\[\\\\]{}:+~!?#]* ?){1,6}))', 1) or regex_extract(col['desc_name_pre'], '^\\\\s*((?:[A-ZĐÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸ][^\\\\s|*0-9,;()@\\\\[\\\\]{}:+~!?#\\\\-–—]* ?){1,6})\\\\s*$', 1)) if col['desc_raw'] != '' else ''"
               },
               {
                 "as": "sum_name_norm",
-                "expr": "fold_text(regex_extract(col['sum_name_raw'], '^[\\\\s.:-]*(.*?)[\\\\s.:-]*$', 1))"
+                "expr": "'' if regex_match(fold_text(regex_extract(col['sum_name_raw'], '^[\\\\s.:-]*(.*?)[\\\\s.:-]*$', 1)), '^(mo ta|khach hang|kh|ma kh|ma lp|ma lcv|ho so|profile|inactive|shop|nguoi bao)$') else fold_text(regex_extract(col['sum_name_raw'], '^[\\\\s.:-]*(.*?)[\\\\s.:-]*$', 1))"
               },
               {
                 "as": "desc_name_norm",
-                "expr": "fold_text(regex_extract(col['desc_name_raw'], '^[\\\\s.:-]*(.*?)[\\\\s.:-]*$', 1))"
+                "expr": "'' if regex_match(fold_text(regex_extract(col['desc_name_raw'], '^[\\\\s.:-]*(.*?)[\\\\s.:-]*$', 1)), '^(mo ta|khach hang|kh|ma kh|ma lp|ma lcv|ho so|profile|inactive|shop|nguoi bao)$') else fold_text(regex_extract(col['desc_name_raw'], '^[\\\\s.:-]*(.*?)[\\\\s.:-]*$', 1))"
               },
               {
                 "as": "title_desc_mismatch",
-                "expr": "1 if (len(col['sum_lps']) > 0 and len(col['desc_lps']) > 0 and col['sum_lps'] != col['desc_lps']) or (len(col['sum_phones']) > 0 and len(col['desc_phones']) > 0 and col['sum_phones'] != col['desc_phones']) or (col['sum_name_norm'] != '' and col['desc_name_norm'] != '' and col['sum_name_norm'] != col['desc_name_norm']) else 0"
+                "expr": "1 if (len(col['sum_lps']) > 0 and len(col['desc_lps']) > 0 and col['sum_lps'] != col['desc_lps']) or (len(col['sum_phones']) > 0 and len(col['desc_phones']) > 0 and col['sum_phones'] != col['desc_phones']) or (len(col['sum_tcqgs']) > 0 and len(col['desc_tcqgs']) > 0 and col['sum_tcqgs'] != col['desc_tcqgs']) or (col['sum_name_norm'] != '' and col['desc_name_norm'] != '' and col['sum_name_norm'] != col['desc_name_norm']) else 0"
               },
               {
                 "as": "cross_phone",
@@ -774,20 +794,60 @@
                 "expr": "1 if col['cross_phone'] != '' and col['cross_lp'] != '' else 0"
               },
               {
+                "as": "sum_lps_raw",
+                "expr": "[upper_text(c) for c in [regex_extract(m, 'lp[0-9]{7,18}', 0) for m in col['sum_cc_all']] if c != '']"
+              },
+              {
+                "as": "desc_lps_raw",
+                "expr": "[upper_text(c) for c in [regex_extract(m, 'lp[0-9]{7,18}', 0) for m in col['desc_cc_all']] if c != '']"
+              },
+              {
+                "as": "sum_lps_ord",
+                "expr": "[c for i, c in enumerate(col['sum_lps_raw']) if c not in col['sum_lps_raw'][:i]]"
+              },
+              {
+                "as": "desc_lps_ord",
+                "expr": "[c for i, c in enumerate(col['desc_lps_raw']) if c not in col['desc_lps_raw'][:i]]"
+              },
+              {
+                "as": "header_lps",
+                "expr": "[] if col['title_desc_mismatch'] == 1 else (col['desc_lps_ord'] if len(col['sum_lps']) > 0 and len(col['desc_lps']) > 0 and col['sum_lps'] == col['desc_lps'] else (col['sum_lps_ord'] if len(col['sum_lps']) > 0 and len(col['desc_lps']) == 0 else (col['desc_lps_ord'] if len(col['desc_lps']) > 0 and len(col['sum_lps']) == 0 else [])))"
+              },
+              {
                 "as": "header_lp",
-                "expr": "'' if col['title_desc_mismatch'] == 1 else (col['sum_lps'][0] if len(col['sum_lps']) == 1 and len(col['desc_lps']) == 1 and col['sum_lps'] == col['desc_lps'] else (col['sum_lps'][0] if len(col['sum_lps']) == 1 and len(col['desc_lps']) == 0 else (col['desc_lps'][0] if len(col['desc_lps']) == 1 and len(col['sum_lps']) == 0 else '')))"
+                "expr": "fold_text(col['header_lps'][0]) if len(col['header_lps']) == 1 else ''"
               },
               {
                 "as": "header_phone",
                 "expr": "'' if col['title_desc_mismatch'] == 1 or len(col['sum_lps']) > 0 or len(col['desc_lps']) > 0 else (col['sum_phones'][0] if len(col['sum_phones']) == 1 and len(col['desc_phones']) == 1 and col['sum_phones'] == col['desc_phones'] else (col['sum_phones'][0] if len(col['sum_phones']) == 1 and len(col['desc_phones']) == 0 else (col['desc_phones'][0] if len(col['desc_phones']) == 1 and len(col['sum_phones']) == 0 else '')))"
               },
               {
+                "as": "header_tcqg",
+                "expr": "'' if col['title_desc_mismatch'] == 1 else (col['sum_tcqgs'][0] if len(col['sum_tcqgs']) == 1 and len(col['desc_tcqgs']) == 1 and col['sum_tcqgs'] == col['desc_tcqgs'] else (col['sum_tcqgs'][0] if len(col['sum_tcqgs']) == 1 and len(col['desc_tcqgs']) == 0 else (col['desc_tcqgs'][0] if len(col['desc_tcqgs']) == 1 and len(col['sum_tcqgs']) == 0 else '')))"
+              },
+              {
+                "as": "human_comment_tcqg_groups",
+                "expr": "[g for g in [sorted(set(regex_findall(fold_text(cell_text(map_value('body', cmt, ''))), '(?<![a-z0-9])[0-9]{15}(?![0-9])'))) for i, cmt in enumerate(map_value('comments', col, []) or []) if cmt and str(i) not in split_text(cell_text(map_value('excluded_indexes', col, '')), '\\n')] if len(g) > 0]"
+              },
+              {
+                "as": "latest_comment_tcqg",
+                "expr": "(col['human_comment_tcqg_groups'][-1][0] if len(col['human_comment_tcqg_groups'][-1]) == 1 else '') if len(col['human_comment_tcqg_groups']) > 0 else ''"
+              },
+              {
+                "as": "ticket_tcqg",
+                "expr": "col['latest_comment_tcqg'] if col['latest_comment_tcqg'] != '' else col['header_tcqg']"
+              },
+              {
                 "as": "human_comment_lp_groups",
-                "expr": "[g for g in [sorted(set([c for c in [regex_extract(m, 'lp[0-9]{7,18}', 0) for m in regex_findall(fold_text(cell_text(map_value('body', cmt, ''))), col['cc_pattern'])] if c != ''])) for i, cmt in enumerate(map_value('comments', col, []) or []) if cmt and str(i) not in split_text(cell_text(map_value('excluded_indexes', col, '')), '\\n')] if len(g) > 0] if col['cc_pattern'] else []"
+                "expr": "[g for g in [[c for idx, c in enumerate(raw) if c not in raw[:idx]] for i, cmt in enumerate(map_value('comments', col, []) or []) if cmt and str(i) not in split_text(cell_text(map_value('excluded_indexes', col, '')), '\\n') for raw in [[upper_text(x) for x in [regex_extract(m, 'lp[0-9]{7,18}', 0) for m in regex_findall(fold_text(cell_text(map_value('body', cmt, ''))), col['cc_pattern'])] if x != '']]] if len(g) > 0] if col['cc_pattern'] else []"
+              },
+              {
+                "as": "latest_comment_lps",
+                "expr": "(col['human_comment_lp_groups'][-1] if len(col['human_comment_lp_groups'][-1]) <= 10 else []) if len(col['human_comment_lp_groups']) > 0 else []"
               },
               {
                 "as": "latest_comment_lp",
-                "expr": "(col['human_comment_lp_groups'][-1][0] if len(col['human_comment_lp_groups'][-1]) == 1 else '') if len(col['human_comment_lp_groups']) > 0 else ''"
+                "expr": "fold_text(col['latest_comment_lps'][0]) if len(col['latest_comment_lps']) == 1 else ''"
               },
               {
                 "as": "human_comment_phone_groups",
@@ -799,19 +859,31 @@
               },
               {
                 "as": "cc_list",
-                "expr": "[col['header_lp']] if col['header_lp'] != '' else ([] if col['header_phone'] != '' else (([] if col['pv_is_phone'] == 1 else [col['pv_cc']]) if col['pv_cc'] != '' else ([col['latest_comment_lp']] if len(col['sum_lps']) == 0 and len(col['desc_lps']) == 0 and col['latest_comment_lp'] != '' else col['lp_hits'])))"
+                "expr": "col['header_lps'] if len(col['header_lps']) > 0 else ([] if col['header_phone'] != '' else (([] if col['pv_is_phone'] == 1 else [upper_text(col['pv_cc'])]) if col['pv_cc'] != '' else (col['latest_comment_lps'] if len(col['sum_lps']) == 0 and len(col['desc_lps']) == 0 and len(col['latest_comment_lps']) > 0 else [upper_text(c) for c in col['lp_hits']])))"
               },
               {
                 "as": "phone_list",
                 "expr": "[col['header_phone']] if col['header_phone'] != '' else (([col['pv_phone_norm']] if col['pv_is_phone'] == 1 else []) if col['pv_cc'] != '' else ([col['latest_comment_phone']] if len(col['sum_phones']) == 0 and len(col['desc_phones']) == 0 and col['latest_comment_phone'] != '' else col['phone_hits']))"
               },
               {
+                "as": "cc_list_valid",
+                "expr": "[upper_text(c) for c in col['cc_list'] if regex_match(upper_text(c), '^LP[0-9]{7,18}$')]"
+              },
+              {
                 "as": "cc",
-                "expr": "upper_text(col['cc_list'][0]) if len(col['cc_list']) == 1 else ''"
+                "expr": "col['cc_list_valid'][0] if len(col['cc_list']) == 1 and len(col['cc_list_valid']) == 1 else ''"
               },
               {
                 "as": "cc_ok",
-                "expr": "1 if regex_match(col['cc'], '^LP[0-9]{7,18}$') else 0"
+                "expr": "1 if len(col['cc_list']) >= 1 and len(col['cc_list']) <= 10 and len(col['cc_list_valid']) == len(col['cc_list']) else 0"
+              },
+              {
+                "as": "lp_count",
+                "expr": "len(col['cc_list'])"
+              },
+              {
+                "as": "too_many_lps",
+                "expr": "1 if len(col['cc_list']) > 10 else 0"
               },
               {
                 "as": "phone",
@@ -831,7 +903,7 @@
               },
               {
                 "as": "lp_note",
-                "expr": "'' if col['cc_ok'] == 1 or col['phone_ok'] == 1 or col['cc_row_present'] == 0 else ('mã LP của khách (ticket có nhiều mã LP, cần đúng một mã)' if len(col['cc_list']) > 1 else 'mã LP của khách (ticket có nhiều SĐT, cần đúng một mã LP)' if len(col['phone_list']) > 1 else 'mã LP của khách (mã chưa đúng dạng LP hoặc SĐT, cần mã LP)' if col['pv_cc'] != '' else 'mã LP của khách')"
+                "expr": "'' if col['cc_ok'] == 1 or col['phone_ok'] == 1 or col['cc_row_present'] == 0 else ('mã LP của khách (ticket có quá 10 mã LP, cần tối đa 10 mã mỗi ticket)' if len(col['cc_list']) > 10 else 'mã LP của khách (ticket có nhiều SĐT, cần đúng một mã LP)' if len(col['phone_list']) > 1 else 'mã LP của khách (mã chưa đúng dạng LP hoặc SĐT, cần mã LP)' if col['pv_cc'] != '' else 'mã LP của khách')"
               },
               {
                 "as": "complete",
@@ -867,19 +939,23 @@
               },
               {
                 "as": "lookup",
-                "expr": "[{'lcv_id': col['cc'], 'monitor_email': col['monitor_email']}] if col['ready'] == 1 and col['cc_ok'] == 1 else []"
+                "expr": "[{'lcv_id': c, 'monitor_email': col['monitor_email']} for c in col['cc_list_valid']] if col['ready'] == 1 and col['cc_ok'] == 1 else []"
               },
               {
                 "as": "name_anchor",
-                "expr": "col['cc'] if col['cc_ok'] == 1 else (text_replace(col['other_hits'][0], '+', '\\\\+') if col['phone_ok'] == 1 and len(col['other_hits']) > 0 else '')"
+                "expr": "col['cc'] if col['cc'] != '' else (text_replace(col['other_hits'][0], '+', '\\\\+') if col['phone_ok'] == 1 and len(col['other_hits']) > 0 else '')"
               },
               {
                 "as": "name_raw",
-                "expr": "regex_extract(col['ticket_raw'], '(?i)' + col['name_anchor'] + '\\\\s*[-–—]\\\\s*((?-i:(?:[A-ZĐÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸ][^\\\\s|*0-9,;()@\\\\[\\\\]{}:+~!?#]* ?){1,6}))', 1) if col['name_anchor'] != '' else ''"
+                "expr": "(regex_extract(col['ticket_raw'], '(?i)' + col['name_anchor'] + '\\\\s*[-–—]\\\\s*((?-i:(?:[A-ZĐÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸ][^\\\\s|*0-9,;()@\\\\[\\\\]{}:+~!?#]* ?){1,6}))', 1) or regex_extract(col['ticket_raw'], '(?:^|[\\\\n|:]|\\\\bKH\\\\s*[:\\\\-]?)\\\\s*((?-i:(?:[A-ZĐÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸ][^\\\\s|*0-9,;()@\\\\[\\\\]{}:+~!?#\\\\-–—]* ?){1,6}))\\\\s*[-–—]\\\\s*(?i:' + col['name_anchor'] + ')', 1)) if col['name_anchor'] != '' else ''"
+              },
+              {
+                "as": "customer_specs",
+                "expr": "[{'lcv_id': c, 'monitor_email': col['monitor_email'], 'name': ('' if regex_match(fold_text(n_clean), '^(mo ta|khach hang|kh|ma kh|ma lp|ma lcv|ho so|profile|inactive|shop|nguoi bao)$') else n_clean), 'tcqg': (t_line if t_line != '' else (col['ticket_tcqg'] if len(col['cc_list_valid']) == 1 else ''))} for c in col['cc_list_valid'] for n_raw in [regex_extract(col['ticket_raw'], '(?i)' + c + '\\\\s*[-–—]\\\\s*((?-i:(?:[A-ZĐÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸ][^\\\\s|*0-9,;()@\\\\[\\\\]{}:+~!?#]* ?){1,6}))', 1) or regex_extract(col['ticket_raw'], '(?:^|[\\\\n|:]|\\\\bKH\\\\s*[:\\\\-]?)\\\\s*((?-i:(?:[A-ZĐÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸ][^\\\\s|*0-9,;()@\\\\[\\\\]{}:+~!?#\\\\-–—]* ?){1,6}))\\\\s*[-–—]\\\\s*(?i:' + c + ')', 1)] for n_clean in [regex_extract(n_raw, '^[\\\\s.:-]*(.*?)[\\\\s.:-]*$', 1)] for t_line in [regex_extract(col['ticket_raw'], '(?i)' + c + '[^\\\\n|]{0,80}?(?<![a-z0-9])([0-9]{15})(?![0-9])', 1) or regex_extract(col['ticket_raw'], '(?<![a-z0-9])([0-9]{15})(?![0-9])[^\\\\n|]{0,80}?(?i:' + c + ')', 1)]] if col['cc_ok'] == 1 else []"
               },
               {
                 "as": "ticket_name",
-                "expr": "regex_extract(col['name_raw'], '^[\\\\s.:-]*(.*?)[\\\\s.:-]*$', 1)"
+                "expr": "(col['customer_specs'][0]['name'] if len(col['customer_specs']) == 1 else join_text([x['name'] for x in col['customer_specs'] if x['name'] != ''], ', ')) if len(col['customer_specs']) > 0 else ('' if regex_match(fold_text(regex_extract(col['name_raw'], '^[\\\\s.:-]*(.*?)[\\\\s.:-]*$', 1)), '^(mo ta|khach hang|kh|ma kh|ma lp|ma lcv|ho so|profile|inactive|shop|nguoi bao)$') else regex_extract(col['name_raw'], '^[\\\\s.:-]*(.*?)[\\\\s.:-]*$', 1))"
               },
               {
                 "as": "image_names",
@@ -939,7 +1015,11 @@
                 "p_members": "${s00p_get_person_by_phone.items.0.members?}",
                 "p_person": "${s00p_get_person_by_phone.items.0.personId?}",
                 "p_status": "${s00p_get_person_by_phone.report.0.status?}",
-                "pre_stop": "${s00b_ticket_facts.rows_derived.0.pre_stop}"
+                "pre_stop": "${s00b_ticket_facts.rows_derived.0.pre_stop}",
+                "cc_list": "${s00b_ticket_facts.rows_derived.0.cc_list_valid}",
+                "customer_specs": "${s00b_ticket_facts.rows_derived.0.customer_specs}",
+                "ticket_name": "${s00b_ticket_facts.rows_derived.0.ticket_name}",
+                "ticket_tcqg": "${s00b_ticket_facts.rows_derived.0.ticket_tcqg}"
               }
             ]
           },
@@ -979,16 +1059,204 @@
                 "expr": "col['pre_stop'] if col['need_phone_lookup'] == 0 else ('read_failed' if col['phone_ok'] == 0 else ('title_desc_mismatch' if col['phone_found'] == 0 or col['cross_target_cc'] not in col['phone_lcvs'] else '') if col['is_cross'] == 1 else ('no_customer' if col['phone_found'] == 0 else 'need_lp' if len(col['phone_lcvs']) > 1 else 'read_failed' if col['phone_cc'] == '' else ''))"
               },
               {
+                "as": "direct_ccs",
+                "expr": "[upper_text(cell_text(c)) for c in (map_value('cc_list', col, []) or []) if cell_text(c) != ''] if len(map_value('cc_list', col, []) or []) > 0 else ([upper_text(cell_text(col['cc']))] if cell_text(col['cc']) != '' else [])"
+              },
+              {
+                "as": "resolved_ccs",
+                "expr": "([col['cross_target_cc']] if col['cross_target_cc'] != '' else []) if col['is_cross'] == 1 else (([col['phone_cc']] if col['phone_cc'] != '' else []) if col['need_phone_lookup'] == 1 else col['direct_ccs'])"
+              },
+              {
                 "as": "resolved_cc",
-                "expr": "col['cross_target_cc'] if col['is_cross'] == 1 else (col['phone_cc'] if col['need_phone_lookup'] == 1 else col['cc'])"
+                "expr": "col['resolved_ccs'][0] if len(col['resolved_ccs']) == 1 else ''"
               },
               {
                 "as": "lcv_ready",
-                "expr": "1 if col['pre_stop_resolved'] == '' and col['resolved_cc'] != '' else 0"
+                "expr": "1 if col['pre_stop_resolved'] == '' and len(col['resolved_ccs']) >= 1 else 0"
               },
               {
                 "as": "lcv_lookup",
-                "expr": "[{'lcv_id': col['resolved_cc'], 'monitor_email': col['monitor_email']}] if col['lcv_ready'] == 1 else []"
+                "expr": "[{'lcv_id': c, 'monitor_email': col['monitor_email']} for c in col['resolved_ccs']] if col['lcv_ready'] == 1 else []"
+              },
+              {
+                "as": "resolved_specs",
+                "expr": "(map_value('customer_specs', col, []) or []) if col['need_phone_lookup'] == 0 and col['is_cross'] == 0 and len(map_value('customer_specs', col, []) or []) == len(col['resolved_ccs']) and len(col['resolved_ccs']) > 0 else [{'lcv_id': c, 'monitor_email': col['monitor_email'], 'name': cell_text(map_value('ticket_name', col, '')), 'tcqg': cell_text(map_value('ticket_tcqg', col, ''))} for c in col['resolved_ccs']]"
+              },
+              {
+                "as": "name_lookup",
+                "expr": "[{'lcv_id': s['lcv_id'], 'monitor_email': col['monitor_email']} for s in col['resolved_specs'] if cell_text(map_value('name', s, '')) != ''] if col['lcv_ready'] == 1 else []"
+              },
+              {
+                "as": "name_lookup_count",
+                "expr": "len(col['name_lookup'])"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s00c_image_candidates",
+          "type": "ai_generated",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#1.1",
+          "title": "Ảnh đính kèm đọc được do người yêu cầu gửi (PNG/JPEG ≤ 3 MB, tối đa 5 ảnh; bỏ qua ảnh bằng chứng tự tạo)",
+          "depends_on": [
+            "s00a_jira_get_issue",
+            "s00q_phone_resolved"
+          ],
+          "inputs": {
+            "rows": [
+              {
+                "attachments": "${s00a_jira_get_issue.attachments?}",
+                "go_in": "${s00q_phone_resolved.rows_derived.0.lcv_ready}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "go",
+                "expr": "col['go_in']"
+              },
+              {
+                "as": "evidence_file_pattern",
+                "expr": "'(?i)^[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16}[.]png$'"
+              },
+              {
+                "as": "image_items",
+                "expr": "[{'id': cell_text(map_value('id', a, '')), 'filename': cell_text(map_value('filename', a, ''))} for a in (col['attachments'] or []) if a and cell_text(map_value('id', a, '')) != '' and not regex_match(cell_text(map_value('filename', a, '')), col['evidence_file_pattern']) and regex_match(cell_text(map_value('mime_type', a, '')) + ' ' + cell_text(map_value('filename', a, '')), '(?i)(^image/(png|jpe?g)|[.](png|jpe?g)$)') and num(map_value('size', a, 0)) <= 3000000][:5]"
+              },
+              {
+                "as": "readable_count",
+                "expr": "len(col['image_items'])"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s00d_jira_get_attachment",
+          "type": "ai_generated",
+          "skill_ref": {
+            "skill_id": "mcp_jira_files_jira_get_attachment",
+            "version": "1.1.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#1.2",
+          "title": "Tải từng ảnh đính kèm của người yêu cầu (PNG/JPEG ≤ 3 MB, tối đa 5 ảnh)",
+          "depends_on": [
+            "s00c_image_candidates"
+          ],
+          "guard": "s00c_image_candidates.rows_derived.0.go == 1 and s00c_image_candidates.rows_derived.0.readable_count > 0",
+          "params": {
+            "attachment_id": "${image.id}",
+            "max_bytes": 300000,
+            "max_px": 1600
+          },
+          "for_each": {
+            "over": "${s00c_image_candidates.rows_derived.0.image_items}",
+            "as": "image",
+            "max_items": 5,
+            "on_item_error": "continue"
+          }
+        },
+        {
+          "id": "s00e_image_ocr",
+          "type": "ai_generated",
+          "skill_ref": {
+            "skill_id": "document_text_extract",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#1.3",
+          "title": "Đọc chữ trong từng ảnh đính kèm (OCR tự host, không gửi ra ngoài)",
+          "depends_on": [
+            "s00d_jira_get_attachment"
+          ],
+          "guard": "s00c_image_candidates.rows_derived.0.go == 1 and s00c_image_candidates.rows_derived.0.readable_count > 0 and shot and shot.base64 and not shot.truncated",
+          "inputs": {
+            "attachments": [
+              {
+                "ref": "${shot.base64}",
+                "mime": "${shot.mime_type}"
+              }
+            ]
+          },
+          "params": {
+            "max_files": 1
+          },
+          "for_each": {
+            "over": "${s00d_jira_get_attachment.items}",
+            "as": "shot",
+            "max_items": 5,
+            "on_item_error": "continue"
+          }
+        },
+        {
+          "id": "s00f_image_check",
+          "type": "ai_generated",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.2#1.4",
+          "title": "Đối chiếu tất định chữ đọc được trên hình đính kèm với thông tin Description (Họ tên, Mã LCV đầy đủ/rút gọn UI, Mã TCQG; không lưu chữ OCR)",
+          "depends_on": [
+            "s00b_ticket_facts",
+            "s00q_phone_resolved",
+            "s00c_image_candidates",
+            "s00e_image_ocr"
+          ],
+          "guard": "s00c_image_candidates.rows_derived.0.go == 1 and s00c_image_candidates.rows_derived.0.readable_count > 0",
+          "inputs": {
+            "rows": [
+              {
+                "lcv_id": "${s00q_phone_resolved.rows_derived.0.resolved_cc}",
+                "ocr": "${s00e_image_ocr.items?}",
+                "ticket_name": "${s00b_ticket_facts.rows_derived.0.ticket_name}",
+                "ticket_tcqg": "${s00b_ticket_facts.rows_derived.0.ticket_tcqg}",
+                "customers": "${s00q_phone_resolved.rows_derived.0.resolved_specs?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "specs",
+                "expr": "(map_value('customers', col, []) or []) if len(map_value('customers', col, []) or []) > 0 else [{'lcv_id': cell_text(map_value('lcv_id', col, '')), 'name': cell_text(map_value('ticket_name', col, '')), 'tcqg': cell_text(map_value('ticket_tcqg', col, ''))}]"
+              },
+              {
+                "as": "ocr_texts",
+                "expr": "[tx for o in (map_value('ocr', col, []) or []) if o and 'document' in o and o['document'] and 'text' in o['document'] for tx in [join_text(split_text(split_text(fold_text(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', '')), '\\n'), ' '), ' ')] if tx != '']"
+              },
+              {
+                "as": "has_ocr_text",
+                "expr": "1 if len(col['ocr_texts']) > 0 else 0"
+              },
+              {
+                "as": "per_spec",
+                "expr": "[{'lcv_id': upper_text(cell_text(map_value('lcv_id', s, ''))), 'lcv_ok': (1 if col['has_ocr_text'] == 1 and lcv_f != '' and any([(lcv_f in tx or lcv_f in cp or (lcv_d != '' and lcv_d in cp) or any([len(d) >= 4 and lcv_d != '' and (lcv_d[:len(d)] == d or lcv_d[-len(d):] == d) for c in regex_findall(cp, '(?:lp|lcv)[0-9]{4,18}') for d in [regex_extract(c, '([0-9]+)', 1)]])) for tx in col['ocr_texts'] for cp in [text_replace(tx, ' ', '')]]) else 0), 'tcqg_ok': (1 if tcqg_f == '' or (col['has_ocr_text'] == 1 and any([tcqg_f in text_replace(tx, ' ', '') for tx in col['ocr_texts']])) else 0), 'name_ok': (1 if name_f == '' or (col['has_ocr_text'] == 1 and any([name_f in tx for tx in col['ocr_texts']])) else 0)} for s in col['specs'] for lcv_f in [fold_text(cell_text(map_value('lcv_id', s, '')))] for lcv_d in [regex_extract(lcv_f, '([0-9]+)', 1)] for tcqg_f in [text_replace(cell_text(map_value('tcqg', s, '')), ' ', '')] for name_f in [join_text(split_text(fold_text(cell_text(map_value('name', s, ''))), ' '), ' ')]]"
+              },
+              {
+                "as": "lcv_ok",
+                "expr": "1 if col['has_ocr_text'] == 1 and len(col['per_spec']) > 0 and all([p['lcv_ok'] == 1 for p in col['per_spec']]) else 0"
+              },
+              {
+                "as": "tcqg_ok",
+                "expr": "1 if all([p['tcqg_ok'] == 1 for p in col['per_spec']]) else 0"
+              },
+              {
+                "as": "name_ok",
+                "expr": "1 if all([p['name_ok'] == 1 for p in col['per_spec']]) else 0"
+              },
+              {
+                "as": "mismatch_lcvs",
+                "expr": "[p['lcv_id'] for p in col['per_spec'] if p['lcv_id'] != '' and (p['lcv_ok'] == 0 or p['tcqg_ok'] == 0 or p['name_ok'] == 0)] if col['has_ocr_text'] == 1 else []"
+              },
+              {
+                "as": "image_desc_mismatch",
+                "expr": "1 if col['has_ocr_text'] == 1 and (col['lcv_ok'] == 0 or col['tcqg_ok'] == 0 or col['name_ok'] == 0) else 0"
               }
             ]
           }
@@ -1009,7 +1277,7 @@
           "for_each": {
             "actor_from": "${cust.monitor_email}",
             "as": "cust",
-            "max_items": 1,
+            "max_items": 10,
             "on_item_error": "continue",
             "over": "${s00q_phone_resolved.rows_derived.0.lcv_lookup}"
           },
@@ -1030,13 +1298,13 @@
             "s00b_ticket_facts",
             "s00q_phone_resolved"
           ],
-          "guard": "s00q_phone_resolved.rows_derived.0.lcv_ready == 1 and s00b_ticket_facts.rows_derived.0.ticket_name != ''",
+          "guard": "s00q_phone_resolved.rows_derived.0.lcv_ready == 1 and s00q_phone_resolved.rows_derived.0.name_lookup_count > 0",
           "for_each": {
             "actor_from": "${cust.monitor_email}",
             "as": "cust",
-            "max_items": 1,
+            "max_items": 10,
             "on_item_error": "continue",
-            "over": "${s00q_phone_resolved.rows_derived.0.lcv_lookup}"
+            "over": "${s00q_phone_resolved.rows_derived.0.name_lookup}"
           },
           "params": {
             "keyword": "${cust.lcv_id}"
@@ -1054,6 +1322,7 @@
           "depends_on": [
             "s00b_ticket_facts",
             "s00q_phone_resolved",
+            "s00f_image_check",
             "s01a_get_person_by_lcv",
             "s01c_search_person_name"
           ],
@@ -1063,6 +1332,8 @@
                 "cc": "${s00q_phone_resolved.rows_derived.0.resolved_cc}",
                 "count": "${s01a_get_person_by_lcv.count?}",
                 "failed": "${s01a_get_person_by_lcv.failed?}",
+                "image_desc_mismatch": "${s00f_image_check.rows_derived.0.image_desc_mismatch?}",
+                "image_mismatch_lcvs": "${s00f_image_check.rows_derived.0.mismatch_lcvs?}",
                 "issue_key": "${issue_key}",
                 "name_search_count": "${s01c_search_person_name.count?}",
                 "name_search_failed": "${s01c_search_person_name.failed?}",
@@ -1076,7 +1347,14 @@
                 "rsa_status": "${s01a_get_person_by_lcv.items.0.status?}",
                 "rsa_tcqg": "${s01a_get_person_by_lcv.items.0.nationalVaccineCode?}",
                 "status": "${s01a_get_person_by_lcv.report.0.status?}",
-                "ticket_name": "${s00b_ticket_facts.rows_derived.0.ticket_name}"
+                "ticket_name": "${s00b_ticket_facts.rows_derived.0.ticket_name}",
+                "ticket_tcqg": "${s00b_ticket_facts.rows_derived.0.ticket_tcqg}",
+                "customers": "${s00q_phone_resolved.rows_derived.0.resolved_specs?}",
+                "lcv_items": "${s01a_get_person_by_lcv.items?}",
+                "lcv_report": "${s01a_get_person_by_lcv.report?}",
+                "name_items": "${s01c_search_person_name.items?}",
+                "name_lookup": "${s00q_phone_resolved.rows_derived.0.name_lookup?}",
+                "name_report": "${s01c_search_person_name.report?}"
               }
             ]
           },
@@ -1084,104 +1362,92 @@
             "column_formats": {},
             "derivations": [
               {
+                "as": "multi_mode",
+                "expr": "1 if len(map_value('customers', col, []) or []) > 0 else 0"
+              },
+              {
+                "as": "eff_customers",
+                "expr": "(map_value('customers', col, []) or []) if col['multi_mode'] == 1 else [{'lcv_id': upper_text(cell_text(map_value('cc', col, ''))), 'name': cell_text(map_value('ticket_name', col, '')), 'tcqg': cell_text(map_value('ticket_tcqg', col, ''))}]"
+              },
+              {
+                "as": "eff_lcv_items",
+                "expr": "(map_value('lcv_items', col, []) or []) if col['multi_mode'] == 1 else [{'personId': map_value('rsa_person', col, ''), 'lcvId': map_value('rsa_lcv', col, ''), 'isActive': map_value('rsa_active', col, None), 'status': map_value('rsa_status', col, None), 'nationalVaccineCode': map_value('rsa_tcqg', col, '')}]"
+              },
+              {
+                "as": "eff_lcv_report",
+                "expr": "(map_value('lcv_report', col, []) or []) if col['multi_mode'] == 1 else [{'status': map_value('status', col, '')}]"
+              },
+              {
+                "as": "eff_name_lookup",
+                "expr": "(map_value('name_lookup', col, []) or []) if col['multi_mode'] == 1 else ([{'lcv_id': upper_text(cell_text(map_value('cc', col, '')))}] if cell_text(map_value('ticket_name', col, '')) != '' else [])"
+              },
+              {
+                "as": "eff_name_items",
+                "expr": "(map_value('name_items', col, []) or []) if col['multi_mode'] == 1 else ([{'items': map_value('name_search_items', col, []), 'totalCount': map_value('name_search_total', col, 0)}] if num(map_value('name_search_count', col, 0)) >= 1 else [])"
+              },
+              {
+                "as": "eff_name_report",
+                "expr": "(map_value('name_report', col, []) or []) if col['multi_mode'] == 1 else ([{'status': map_value('name_search_status', col, '')}] if num(map_value('name_search_count', col, 0)) >= 1 else [])"
+              },
+              {
                 "as": "lookup_ok",
-                "expr": "1 if col['count'] == 1 and col['failed'] == 0 and col['status'] == 'succeeded' else 0"
+                "expr": "1 if num(map_value('count', col, 0)) == len(col['eff_customers']) and len(col['eff_customers']) >= 1 and num(map_value('failed', col, 0)) == 0 and all([i < len(col['eff_lcv_report']) and cell_text(map_value('status', col['eff_lcv_report'][i], '')) == 'succeeded' for i in range(len(col['eff_customers']))]) else 0"
               },
               {
-                "as": "sys_person",
-                "expr": "cell_text(col['rsa_person'])"
+                "as": "per_cust",
+                "expr": "[{'code': code, 't_name': t_name, 'sys_tcqg': sys_tcqg, 'found': found, 'lcv_ok': lcv_ok, 'active_known': active_known, 'is_active': is_active, 'tcqg_mismatch': tcqg_mismatch, 'name_checked': name_checked, 'name_ok': name_ok, 'name_mismatch': name_mismatch, 'c_verdict': ('read_failed' if rep_ok == 0 else 'no_customer' if found == 0 else 'read_failed' if lcv_ok == 0 or active_known == 0 else 'tcqg_mismatch' if tcqg_mismatch == 1 else 'name_mismatch' if name_mismatch == 1 else 'matched' if is_active == 1 else 'already_inactive')} for i, c in enumerate(col['eff_customers']) for code in [upper_text(cell_text(map_value('lcv_id', c, '')))] for t_name in [cell_text(map_value('name', c, ''))] for t_name_norm in [join_text(split_text(fold_text(t_name), ' '), ' ')] for t_tcqg in [text_replace(fold_text(cell_text(map_value('tcqg', c, ''))), ' ', '')] for rep_ok in [1 if i < len(col['eff_lcv_report']) and cell_text(map_value('status', col['eff_lcv_report'][i], '')) == 'succeeded' and i < len(col['eff_lcv_items']) else 0] for item in [col['eff_lcv_items'][i] if i < len(col['eff_lcv_items']) and col['eff_lcv_items'][i] else {}] for sys_person in [cell_text(map_value('personId', item, ''))] for sys_lcv in [text_replace(fold_text(cell_text(map_value('lcvId', item, ''))), ' ', '')] for sys_tcqg_raw in [cell_text(map_value('nationalVaccineCode', item, ''))] for sys_tcqg in [sys_tcqg_raw or '—'] for sys_tcqg_clean in [text_replace(fold_text(sys_tcqg_raw), ' ', '')] for active_text in [fold_text(cell_text(map_value('isActive', item, '')))] for status_text in [fold_text(cell_text(map_value('status', item, '')))] for found in [1 if rep_ok == 1 and (sys_person != '' or sys_lcv != '') else 0] for lcv_ok in [1 if found == 1 and sys_lcv == fold_text(code) else 0] for active_from_flag in [1 if active_text == 'true' else 0 if active_text == 'false' else -1] for active_from_status in [1 if status_text in ['0', '1'] else 0 if status_text == '2' else -1] for active_known in [1 if active_from_flag in [0, 1] or active_from_status in [0, 1] else 0] for is_active in [active_from_flag if active_from_flag in [0, 1] else (active_from_status if active_from_status in [0, 1] else 0)] for tcqg_mismatch in [1 if found == 1 and lcv_ok == 1 and t_tcqg != '' and sys_tcqg_clean != t_tcqg else 0] for ns_idxs in [[j for j, nl in enumerate(col['eff_name_lookup']) if upper_text(cell_text(map_value('lcv_id', nl, ''))) == code]] for ns_j in [ns_idxs[0] if len(ns_idxs) > 0 else -1] for ns_res in [col['eff_name_items'][ns_j] if ns_j >= 0 and ns_j < len(col['eff_name_items']) and col['eff_name_items'][ns_j] else {}] for ns_items in [map_value('items', ns_res, []) or []] for ns_ok in [1 if t_name_norm != '' and ns_j >= 0 and ns_j < len(col['eff_name_report']) and cell_text(map_value('status', col['eff_name_report'][ns_j], '')) == 'succeeded' and num(map_value('totalCount', ns_res, 0)) == 1 and len(ns_items) >= 1 else 0] for cands in [([ns_items[0]] + [m for m in (map_value('members', ns_items[0], []) or []) if m]) if ns_ok == 1 else []] for name_checked in [1 if any([code != '' and code == upper_text(text_replace(cell_text(map_value('lcvId', p, '')), ' ', '')) and join_text(split_text(fold_text(cell_text(map_value('name', p, ''))), ' '), ' ') != '' for p in cands]) else 0] for name_ok in [1 if any([code != '' and code == upper_text(text_replace(cell_text(map_value('lcvId', p, '')), ' ', '')) and join_text(split_text(fold_text(cell_text(map_value('name', p, ''))), ' '), ' ') == t_name_norm for p in cands]) else 0] for name_mismatch in [1 if name_checked == 1 and name_ok == 0 else 0]]"
               },
               {
-                "as": "sys_lcv",
-                "expr": "text_replace(fold_text(cell_text(col['rsa_lcv'])), ' ', '')"
-              },
-              {
-                "as": "sys_tcqg",
-                "expr": "cell_text(col['rsa_tcqg']) or '—'"
-              },
-              {
-                "as": "customer_name",
-                "expr": "cell_text(map_value('ticket_name', col, '')) or '—'"
-              },
-              {
-                "as": "active_text",
-                "expr": "fold_text(cell_text(col['rsa_active']))"
-              },
-              {
-                "as": "status_text",
-                "expr": "fold_text(cell_text(col['rsa_status']))"
-              },
-              {
-                "as": "found",
-                "expr": "1 if col['lookup_ok'] == 1 and (col['sys_person'] != '' or col['sys_lcv'] != '') else 0"
-              },
-              {
-                "as": "lcv_ok",
-                "expr": "1 if col['found'] == 1 and col['sys_lcv'] == fold_text(col['cc']) else 0"
-              },
-              {
-                "as": "active_from_flag",
-                "expr": "1 if col['active_text'] == 'true' else 0 if col['active_text'] == 'false' else -1"
-              },
-              {
-                "as": "active_from_status",
-                "expr": "1 if col['status_text'] in ['0', '1'] else 0 if col['status_text'] == '2' else -1"
-              },
-              {
-                "as": "active_known",
-                "expr": "1 if col['active_from_flag'] in [0, 1] or col['active_from_status'] in [0, 1] else 0"
-              },
-              {
-                "as": "is_active",
-                "expr": "col['active_from_flag'] if col['active_from_flag'] in [0, 1] else (col['active_from_status'] if col['active_from_status'] in [0, 1] else 0)"
-              },
-              {
-                "as": "ticket_name_norm",
-                "expr": "join_text(split_text(fold_text(cell_text(map_value('ticket_name', col, ''))), ' '), ' ')"
-              },
-              {
-                "as": "name_search_ok",
-                "expr": "1 if col['ticket_name_norm'] != '' and num(map_value('name_search_count', col, 0)) == 1 and num(map_value('name_search_failed', col, 0)) == 0 and cell_text(map_value('name_search_status', col, '')) == 'succeeded' and num(map_value('name_search_total', col, 0)) == 1 and len(map_value('name_search_items', col, []) or []) >= 1 else 0"
-              },
-              {
-                "as": "cand_code",
-                "expr": "[1 if col['cc'] != '' and upper_text(col['cc']) == upper_text(text_replace(cell_text(map_value('lcvId', p, '')), ' ', '')) else 0 for p in (([col['name_search_items'][0]] + [m for m in (map_value('members', col['name_search_items'][0], []) or []) if m]) if col['name_search_ok'] == 1 else [])]"
-              },
-              {
-                "as": "cand_has_name",
-                "expr": "[1 if join_text(split_text(fold_text(cell_text(map_value('name', p, ''))), ' '), ' ') != '' else 0 for p in (([col['name_search_items'][0]] + [m for m in (map_value('members', col['name_search_items'][0], []) or []) if m]) if col['name_search_ok'] == 1 else [])]"
-              },
-              {
-                "as": "cand_name",
-                "expr": "[1 if col['ticket_name_norm'] != '' and join_text(split_text(fold_text(cell_text(map_value('name', p, ''))), ' '), ' ') == col['ticket_name_norm'] else 0 for p in (([col['name_search_items'][0]] + [m for m in (map_value('members', col['name_search_items'][0], []) or []) if m]) if col['name_search_ok'] == 1 else [])]"
+                "as": "tcqg_mismatch",
+                "expr": "1 if any([c['tcqg_mismatch'] == 1 for c in col['per_cust']]) else 0"
               },
               {
                 "as": "name_checked",
-                "expr": "1 if len([i for i, v in enumerate(col['cand_code']) if v == 1 and col['cand_has_name'][i] == 1]) > 0 else 0"
+                "expr": "1 if any([c['name_checked'] == 1 for c in col['per_cust']]) else 0"
               },
               {
                 "as": "name_ok",
-                "expr": "1 if len([i for i, v in enumerate(col['cand_code']) if v == 1 and col['cand_name'][i] == 1]) > 0 else 0"
+                "expr": "1 if col['name_checked'] == 1 and all([c['name_ok'] == 1 for c in col['per_cust'] if c['name_checked'] == 1]) else 0"
               },
               {
                 "as": "name_mismatch",
-                "expr": "1 if col['name_checked'] == 1 and col['name_ok'] == 0 else 0"
+                "expr": "1 if any([c['name_mismatch'] == 1 for c in col['per_cust']]) else 0"
+              },
+              {
+                "as": "img_mismatch",
+                "expr": "1 if num(map_value('image_desc_mismatch', col, 0)) == 1 else 0"
               },
               {
                 "as": "verdict",
-                "expr": "col['pre_stop'] or ('read_failed' if col['lookup_ok'] == 0 else 'no_customer' if col['found'] == 0 else 'read_failed' if col['lcv_ok'] == 0 or col['active_known'] == 0 else 'name_mismatch' if col['name_mismatch'] == 1 else 'matched' if col['is_active'] == 1 else 'already_inactive')"
+                "expr": "col['pre_stop'] or ('read_failed' if col['lookup_ok'] == 0 or any([c['c_verdict'] == 'read_failed' for c in col['per_cust']]) else 'no_customer' if any([c['c_verdict'] == 'no_customer' for c in col['per_cust']]) else 'image_desc_mismatch' if col['img_mismatch'] == 1 else 'tcqg_mismatch' if any([c['c_verdict'] == 'tcqg_mismatch' for c in col['per_cust']]) else 'name_mismatch' if any([c['c_verdict'] == 'name_mismatch' for c in col['per_cust']]) else 'matched' if any([c['c_verdict'] == 'matched' for c in col['per_cust']]) else 'already_inactive')"
+              },
+              {
+                "as": "cust_count",
+                "expr": "len([c for c in col['per_cust'] if c['code'] != ''])"
+              },
+              {
+                "as": "bad_lcvs",
+                "expr": "[c['code'] for c in col['per_cust'] if c['c_verdict'] == 'no_customer'] if col['verdict'] == 'no_customer' else ([upper_text(cell_text(x)) for x in (map_value('image_mismatch_lcvs', col, []) or []) if cell_text(x) != ''] if col['verdict'] == 'image_desc_mismatch' else ([c['code'] for c in col['per_cust'] if c['c_verdict'] == 'tcqg_mismatch'] if col['verdict'] == 'tcqg_mismatch' else ([c['code'] for c in col['per_cust'] if c['c_verdict'] == 'name_mismatch'] if col['verdict'] == 'name_mismatch' else [])))"
+              },
+              {
+                "as": "bad_lcvs_text",
+                "expr": "join_text(col['bad_lcvs'], ', ') if col['cust_count'] >= 2 and len(col['bad_lcvs']) > 0 else ''"
               },
               {
                 "as": "overall",
-                "expr": "'Mã LP có trên hệ thống, đang hoạt động' if col['verdict'] == 'matched' else 'Mã LP có trên hệ thống, đã inactive'"
+                "expr": "('Mã LCV có trên hệ thống, đang hoạt động' if all([c['is_active'] == 1 for c in col['per_cust']]) else 'Có mã LCV đang hoạt động trên hệ thống (xem chi tiết từng mã bên dưới)') if col['verdict'] == 'matched' else ('Mã TCQG trên ticket không khớp với hệ thống' if col['verdict'] == 'tcqg_mismatch' else ('Không tìm thấy mã LCV trên hệ thống RSA Vaccine' if col['verdict'] == 'no_customer' else ('Tên khách hàng không trùng khớp với mã LCV trên hệ thống' if col['verdict'] == 'name_mismatch' else 'Mã LCV có trên hệ thống, đã inactive')))"
               },
               {
                 "as": "evidence_rows",
-                "expr": "[{'code': col['cc'], 'name': col['customer_name'], 'tcqg': col['sys_tcqg'], 'state': 'Đang hoạt động' if col['is_active'] == 1 else 'Đã inactive', 'result': 'Có trên hệ thống RSA Vaccine'}]"
+                "expr": "[{'code': c['code'], 'name': (c['t_name'] or '—'), 'tcqg': ('—' if c['found'] == 0 else c['sys_tcqg']), 'state': ('Không tìm thấy' if c['found'] == 0 else ('Đang hoạt động' if c['is_active'] == 1 else 'Đã inactive')), 'result': ('Không tìm thấy trên RSA Vaccine' if c['c_verdict'] == 'no_customer' else ('Mã TCQG không khớp' if c['c_verdict'] == 'tcqg_mismatch' else ('Tên KH không trùng khớp LCV' if c['c_verdict'] == 'name_mismatch' else 'Có trên hệ thống RSA Vaccine')))} for c in col['per_cust'] if c['code'] != '']"
               },
               {
                 "as": "evidence_job",
-                "expr": "[{'rows': col['evidence_rows'], 'header': [{'key': col['issue_key'], 'overall': col['overall']}], 'key': col['issue_key']}] if col['verdict'] in ['matched', 'already_inactive'] else []"
+                "expr": "[{'rows': col['evidence_rows'], 'header': [{'key': col['issue_key'], 'overall': col['overall']}], 'key': col['issue_key']}] if col['verdict'] in ['matched', 'already_inactive', 'tcqg_mismatch', 'no_customer', 'name_mismatch'] and len(col['evidence_rows']) > 0 else []"
+              },
+              {
+                "as": "has_evidence",
+                "expr": "1 if len(col['evidence_job']) > 0 else 0"
               }
             ]
           }
@@ -1276,6 +1542,30 @@
                 ]
               },
               {
+                "id": "image_desc_mismatch",
+                "reason": "Thông tin hình đính kèm và Description không chính xác / không khớp nhau; cần người yêu cầu kiểm tra và chỉnh sửa lại.",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "image_desc_mismatch"
+                  }
+                ]
+              },
+              {
+                "id": "tcqg_mismatch",
+                "reason": "Mã TCQG ghi trên ticket không khớp với thông tin trên hệ thống tiêm chủng; cần người yêu cầu kiểm tra lại.",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "tcqg_mismatch"
+                  }
+                ]
+              },
+              {
                 "id": "name_mismatch",
                 "reason": "Tên khách hàng ghi trên ticket không trùng khớp với mã LCV trên hệ thống tiêm chủng; cần người yêu cầu kiểm tra lại.",
                 "severity": "info",
@@ -1326,7 +1616,7 @@
           "depends_on": [
             "s01b_customer_facts"
           ],
-          "guard": "s01b_customer_facts.rows_derived.0.verdict in ['matched', 'already_inactive']",
+          "guard": "s01b_customer_facts.rows_derived.0.verdict in ['matched', 'already_inactive', 'tcqg_mismatch', 'no_customer', 'name_mismatch'] and s01b_customer_facts.rows_derived.0.has_evidence == 1",
           "for_each": {
             "as": "job",
             "max_items": 1,
@@ -1405,13 +1695,16 @@
           "inputs": {
             "rows": [
               {
+                "bad_lcvs_text": "${s01b_customer_facts.rows_derived.0.bad_lcvs_text?}",
                 "evidence_filename": "vac-customer-check-${run_id}.png",
                 "evidence_ref": "${s02c_evidence.items.0.report.ref?}",
                 "image_names": "${s00b_ticket_facts.rows_derived.0.image_names}",
+                "lp_count": "${s00b_ticket_facts.rows_derived.0.lp_count?}",
                 "missing_text": "${s00b_ticket_facts.rows_derived.0.missing_text}",
                 "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
                 "ticket_name": "${s00b_ticket_facts.rows_derived.0.ticket_name}",
                 "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
+                "too_many_lps": "${s00b_ticket_facts.rows_derived.0.too_many_lps?}",
                 "verdict": "${s02a_detect.decisions.0.check_id}"
               }
             ]
@@ -1424,16 +1717,32 @@
                 "expr": "1 if col['verdict'] == 'matched' else 0"
               },
               {
+                "as": "is_too_many",
+                "expr": "1 if col['verdict'] == 'need_lp' and num(map_value('too_many_lps', col, 0)) == 1 else 0"
+              },
+              {
+                "as": "lp_count_txt",
+                "expr": "regex_extract(cell_text(map_value('lp_count', col, '')), '^([0-9]+)', 1)"
+              },
+              {
+                "as": "bad_lcvs_str",
+                "expr": "cell_text(map_value('bad_lcvs_text', col, ''))"
+              },
+              {
                 "as": "reply_only",
-                "expr": "True if col['verdict'] in ['already_inactive', 'no_customer', 'name_mismatch', 'title_desc_mismatch', 'missing_info'] else False"
+                "expr": "True if col['verdict'] in ['already_inactive', 'no_customer', 'image_desc_mismatch', 'tcqg_mismatch', 'name_mismatch', 'title_desc_mismatch', 'missing_info'] or col['is_too_many'] == 1 else False"
+              },
+              {
+                "as": "awaiting_requester",
+                "expr": "True if col['verdict'] in ['already_inactive', 'no_customer', 'image_desc_mismatch', 'tcqg_mismatch', 'name_mismatch', 'need_lp', 'title_desc_mismatch', 'missing_info'] else False"
               },
               {
                 "as": "pl",
-                "expr": "'Vaccine' if col['verdict'] in ['matched', 'already_inactive', 'no_customer', 'name_mismatch', 'title_desc_mismatch'] else ''"
+                "expr": "'Vaccine' if col['is_matched'] == 1 else ''"
               },
               {
                 "as": "pl_classify_only",
-                "expr": "True if col['verdict'] in ['already_inactive', 'no_customer', 'name_mismatch', 'title_desc_mismatch'] else False"
+                "expr": "False"
               },
               {
                 "as": "assignee_team",
@@ -1441,7 +1750,7 @@
               },
               {
                 "as": "epic",
-                "expr": "'VADS-998' if col['is_matched'] == 1 else ''"
+                "expr": "'VADS-35725' if col['is_matched'] == 1 else ''"
               },
               {
                 "as": "requester_user",
@@ -1449,11 +1758,11 @@
               },
               {
                 "as": "handoff_assignee",
-                "expr": "(col['requester_user'] or None) if col['verdict'] == 'need_lp' else None"
+                "expr": "(col['requester_user'] or None) if col['verdict'] == 'need_lp' and col['is_too_many'] == 0 else None"
               },
               {
                 "as": "handoff_confirmed",
-                "expr": "False if col['verdict'] == 'need_lp' else None"
+                "expr": "False if col['verdict'] == 'need_lp' and col['is_too_many'] == 0 else None"
               },
               {
                 "as": "skip_chain",
@@ -1465,7 +1774,7 @@
               },
               {
                 "as": "start_on_conclusion",
-                "expr": "'today' if col['verdict'] in ['matched', 'already_inactive', 'no_customer', 'name_mismatch', 'need_lp', 'title_desc_mismatch', 'missing_info'] else ''"
+                "expr": "'today' if col['is_matched'] == 1 else ''"
               },
               {
                 "as": "reporter_tag",
@@ -1477,23 +1786,23 @@
               },
               {
                 "as": "reply_result",
-                "expr": "map_value(col['verdict'], {'already_inactive': 'Hồ sơ khách hàng theo mã ghi trên ticket đã ở trạng thái inactive trên hệ thống tiêm chủng.', 'no_customer': 'Hệ thống không tìm thấy khách hàng theo mã ghi trên ticket.', 'name_mismatch': 'Tên khách hàng ghi trên ticket không trùng khớp với mã LCV trên hệ thống tiêm chủng.', 'need_lp': 'Ticket chưa nêu đúng một mã LP của khách cần xử lý nên chưa tra được hồ sơ.', 'title_desc_mismatch': 'Title và Description thông tin Khách hàng cần hỗ trợ đang không khớp.'}, '')"
+                "expr": "'Ticket vượt quá giới hạn tối đa 10 mã LCV/ticket nên chưa tra được hồ sơ.' if col['is_too_many'] == 1 else map_value(col['verdict'], {'already_inactive': 'Hồ sơ khách hàng theo mã ghi trên ticket đã ở trạng thái inactive trên hệ thống tiêm chủng.', 'no_customer': 'Hệ thống không tìm thấy khách hàng theo mã ghi trên ticket.', 'image_desc_mismatch': 'Thông tin trên hình đính kèm và mô tả trên ticket đang không chính xác.', 'tcqg_mismatch': 'Mã TCQG ghi trên ticket không khớp với thông tin trên hệ thống tiêm chủng.', 'name_mismatch': 'Tên khách hàng ghi trên ticket không trùng khớp với mã LCV trên hệ thống tiêm chủng.', 'need_lp': 'Ticket chưa nêu đúng một mã LP của khách cần xử lý nên chưa tra được hồ sơ.', 'title_desc_mismatch': 'Title và Description thông tin Khách hàng cần hỗ trợ đang không khớp.'}, '')"
               },
               {
                 "as": "reply_cause",
-                "expr": "map_value(col['verdict'], {'already_inactive': 'Hồ sơ khách hàng đã ở trạng thái inactive trên hệ thống tiêm chủng.', 'no_customer': 'Chưa có khách hàng nào ứng với mã trên ticket.', 'name_mismatch': 'Họ tên khách hàng trên ticket không khớp với hồ sơ ứng với mã LCV.', 'need_lp': 'Cần một mã LP của khách cần xử lý (số điện thoại trên ticket gắn với nhiều hồ sơ khách hàng, hoặc ticket ghi nhiều mã / chưa đúng dạng mã LP). Nhờ anh/chị bổ sung đúng một mã LP trên ticket giúp em.', 'title_desc_mismatch': 'Thông tin khách hàng ghi ở Title và Description không khớp nhau.'}, '')"
+                "expr": "'Mỗi ticket chỉ hỗ trợ kiểm tra tối đa 10 mã LCV. Nhờ anh/chị tách bớt ticket (tối đa 10 mã LCV/ticket) giúp em.' if col['is_too_many'] == 1 else map_value(col['verdict'], {'already_inactive': 'Hồ sơ khách hàng đã ở trạng thái inactive trên hệ thống tiêm chủng.', 'no_customer': 'Chưa có khách hàng nào ứng với mã trên ticket.', 'image_desc_mismatch': 'Thông tin khách hàng (họ tên, mã LCV hoặc mã TCQG) trên hình đính kèm không khớp với Description.', 'tcqg_mismatch': 'Mã TCQG trên ticket không khớp với hồ sơ ứng với mã LCV trên hệ thống tiêm chủng.', 'name_mismatch': 'Họ tên khách hàng trên ticket không khớp với hồ sơ ứng với mã LCV.', 'need_lp': 'Cần một mã LP của khách cần xử lý (số điện thoại trên ticket gắn với nhiều hồ sơ khách hàng, hoặc ticket ghi nhiều mã / chưa đúng dạng mã LP). Nhờ anh/chị bổ sung đúng một mã LP trên ticket giúp em.', 'title_desc_mismatch': 'Thông tin khách hàng ghi ở Title và Description không khớp nhau.'}, '')"
               },
               {
                 "as": "reply_action",
-                "expr": "map_value(col['verdict'], {'already_inactive': 'Nhờ anh/chị kiểm tra và xác nhận nhận thông tin giúp em.', 'no_customer': 'Nhờ anh/chị kiểm tra lại mã khách hàng và cập nhật thông tin trên ticket giúp em.', 'name_mismatch': 'Nhờ anh/chị kiểm tra lại họ tên và mã khách hàng trên ticket giúp em.', 'title_desc_mismatch': 'Nhờ anh/chị kiểm tra lại thông tin khách hàng ở Title và Description giúp em.'}, '')"
+                "expr": "map_value(col['verdict'], {'already_inactive': 'Nhờ anh/chị kiểm tra và xác nhận nhận thông tin giúp em.', 'no_customer': 'Nhờ anh/chị kiểm tra lại mã khách hàng và cập nhật thông tin trên ticket giúp em.', 'image_desc_mismatch': 'Vui lòng kiểm tra và chỉnh sửa lại thông tin hình đính kèm hoặc Description giúp em.', 'tcqg_mismatch': 'Nhờ anh/chị kiểm tra lại mã TCQG và cập nhật thông tin trên ticket giúp em.', 'name_mismatch': 'Nhờ anh/chị kiểm tra lại họ tên và mã khách hàng trên ticket giúp em.', 'title_desc_mismatch': 'Nhờ anh/chị kiểm tra lại thông tin khách hàng ở Title và Description giúp em.'}, '')"
               },
               {
                 "as": "reply_text",
-                "expr": "map_value(col['verdict'], {'already_inactive': col['reply_greeting'] + ' hồ sơ khách hàng theo mã ghi trên ticket đã ở trạng thái inactive trên hệ thống tiêm chủng' + (' (ảnh kết quả kiểm tra đính kèm).' if cell_text(col['evidence_ref']) != '' else '.') + ' ' + col['reply_action'], 'no_customer': col['reply_greeting'] + ' hệ thống không tìm thấy khách hàng theo mã ghi trên ticket. ' + col['reply_action'], 'name_mismatch': 'Tên KH không trùng khớp LCV, nhờ ' + col['reporter_tag'] + ' kiểm tra lại.', 'title_desc_mismatch': 'Title và Description thông tin Khách hàng cần hỗ trợ đang không khớp, nhờ ' + col['reporter_tag'] + ' kiểm tra lại', 'missing_info': 'Dear ' + col['reporter_tag'] + ', nhờ anh/chị bổ sung thêm thông tin còn thiếu: ' + cell_text(col['missing_text']) + '.'}, '')"
+                "expr": "('Dear ' + col['reporter_tag'] + ', ' + (('ticket hiện có ' + col['lp_count_txt'] + ' mã LCV, vượt quá') if col['lp_count_txt'] != '' else 'ticket vượt quá') + ' giới hạn tối đa 10 mã LCV/ticket. Nhờ anh/chị tách bớt ticket (tối đa 10 mã LCV/ticket) để hệ thống hỗ trợ kiểm tra lại ạ.') if col['is_too_many'] == 1 else map_value(col['verdict'], {'already_inactive': 'Hồ sơ khách hàng đã ghi nhận trạng thái inactive trên hệ thống RSA Vaccine' + (' (ảnh kết quả kiểm tra đính kèm)' if cell_text(col['evidence_ref']) != '' else '') + '. Nhờ ' + col['reporter_tag'] + ' kiểm tra lại.', 'no_customer': (col['reply_greeting'] + ' hệ thống không tìm thấy khách hàng theo mã LCV: ' + col['bad_lcvs_str'] + (' (ảnh kết quả kiểm tra đính kèm).' if cell_text(col['evidence_ref']) != '' else '.') + ' ' + col['reply_action']) if col['bad_lcvs_str'] != '' else (col['reply_greeting'] + ' hệ thống không tìm thấy khách hàng theo mã ghi trên ticket. ' + col['reply_action']), 'image_desc_mismatch': 'Kiểm tra thông tin hình đính kèm và description đang không khớp chung khách hàng' + ((' (' + col['bad_lcvs_str'] + ')') if col['bad_lcvs_str'] != '' else '') + ', nhờ ' + col['reporter_tag'] + ' kiểm tra lại', 'tcqg_mismatch': col['reply_greeting'] + ' nhờ anh/chị kiểm tra lại mã TCQG trên ticket' + ((' (' + col['bad_lcvs_str'] + ')') if col['bad_lcvs_str'] != '' else '') + ' đang không khớp với thông tin trên hệ thống' + (' (ảnh kết quả kiểm tra đính kèm ticket)' if cell_text(col['evidence_ref']) != '' else '') + '. Anh/chị vui lòng kiểm tra và cập nhật lại thông tin trên ticket cho chính xác ạ.', 'name_mismatch': ('Tên KH không trùng khớp LCV (' + col['bad_lcvs_str'] + (', ảnh kết quả kiểm tra đính kèm' if cell_text(col['evidence_ref']) != '' else '') + '), nhờ ' + col['reporter_tag'] + ' kiểm tra lại.') if col['bad_lcvs_str'] != '' else ('Tên KH không trùng khớp LCV, nhờ ' + col['reporter_tag'] + ' kiểm tra lại.'), 'title_desc_mismatch': 'Title và Description thông tin Khách hàng cần hỗ trợ đang không khớp, nhờ ' + col['reporter_tag'] + ' kiểm tra lại', 'missing_info': 'Dear ' + col['reporter_tag'] + ', nhờ anh/chị bổ sung thêm thông tin còn thiếu: ' + cell_text(col['missing_text']) + '.'}, '')"
               },
               {
                 "as": "evidence_files",
-                "expr": "[{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(col['evidence_ref']) != '' and col['verdict'] in ['matched', 'already_inactive'] else []"
+                "expr": "[{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(col['evidence_ref']) != '' and col['verdict'] in ['matched', 'already_inactive', 'tcqg_mismatch', 'no_customer', 'name_mismatch'] else []"
               },
               {
                 "as": "team_comment",
@@ -1501,7 +1810,7 @@
               },
               {
                 "as": "ticket_note",
-                "expr": "join_text([x for x in ['SR-01.2 — Chưa tra khách: ticket chưa có đúng một mã LP của khách cần xử lý. Đã nhờ requester bổ sung một mã LP.'] if x != ''], '\\n') if col['verdict'] == 'need_lp' else (('Kiểm tra mã LCV của KH trên hệ thống tiêm chủng hiện đang hoạt động' + (' (Ảnh kết quả kiểm tra đính kèm ticket)' if len(col['evidence_files']) > 0 else ' (Không dựng được ảnh kết quả tra)')) if col['is_matched'] == 1 else '')"
+                "expr": "join_text([x for x in ['SR-01.2 — Chưa tra khách: ticket chưa có đúng một mã LP của khách cần xử lý. Đã nhờ requester bổ sung một mã LP.'] if x != ''], '\\n') if col['verdict'] == 'need_lp' and col['is_too_many'] == 0 else (('Kiểm tra mã LCV của KH trên hệ thống tiêm chủng hiện đang hoạt động' + (' (Ảnh kết quả kiểm tra đính kèm ticket)' if len(col['evidence_files']) > 0 else ' (Không dựng được ảnh kết quả tra)')) if col['is_matched'] == 1 else '')"
               },
               {
                 "as": "proof_note",
@@ -1536,7 +1845,7 @@
             "s00v_requester_version",
             "s00a_jira_get_issue"
           ],
-          "guard": "s02d_ticket_text.rows_derived.0.verdict in ['matched', 'already_inactive', 'no_customer', 'name_mismatch', 'need_lp', 'title_desc_mismatch', 'missing_info']",
+          "guard": "s02d_ticket_text.rows_derived.0.verdict in ['matched', 'already_inactive', 'no_customer', 'image_desc_mismatch', 'tcqg_mismatch', 'name_mismatch', 'need_lp', 'title_desc_mismatch', 'missing_info']",
           "degrade_when_skipped": {
             "reason": "Chưa đủ căn cứ để kết luận hoặc chuyển ticket; cần người xem.",
             "cases": [
@@ -1559,6 +1868,7 @@
             "business_keys": [
               "assignee",
               "assignee_team",
+              "awaiting_requester",
               "confirmed",
               "pl",
               "monitor",
@@ -1568,6 +1878,7 @@
             "handoff_inputs": {
               "assignee": "${s02d_ticket_text.rows_derived.0.handoff_assignee?}",
               "assignee_team": "${s02d_ticket_text.rows_derived.0.assignee_team}",
+              "awaiting_requester": "${s02d_ticket_text.rows_derived.0.awaiting_requester}",
               "confirmed": "${s02d_ticket_text.rows_derived.0.handoff_confirmed?}",
               "epic": "${s02d_ticket_text.rows_derived.0.epic}",
               "evidence_files": "${s02d_ticket_text.rows_derived.0.evidence_files}",
@@ -1619,6 +1930,21 @@
       "delegation_level": "L0",
       "display_name": "Jira",
       "server_key": "jira",
+      "token_strategy": "skill_owner_secret",
+      "transport": "aegis"
+    },
+    {
+      "allow_tools": [
+        "jira_get_attachment"
+      ],
+      "base_url": "http://mcp-mock-jira-files.agentos.svc.cluster.local:8000/mcp/jira-files",
+      "credential_headers": [
+        "X-Jira-Token"
+      ],
+      "credential_system": "jira",
+      "delegation_level": "L0",
+      "display_name": "Jira — tệp đính kèm",
+      "server_key": "jira-files",
       "token_strategy": "skill_owner_secret",
       "transport": "aegis"
     },

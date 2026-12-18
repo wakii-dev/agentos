@@ -43,6 +43,8 @@ function stamp(): string {
  * cho `<main>`; đổi vị trí / cỡ nút thì sửa ở đây, một chỗ.
  */
 export const FAB_CLEARANCE_CLASS = "pb-24";
+/** Cùng khoảng chừa nhưng chỉ từ `lg` — cho thân khung cuộn riêng (`PageFrame`), nơi `<main>` đã bỏ `pb-24` từ `lg`. */
+export const FAB_CLEARANCE_LG_CLASS = "lg:pb-24";
 
 export function FeedbackButton() {
   const client = useContext(QueryClientContext);

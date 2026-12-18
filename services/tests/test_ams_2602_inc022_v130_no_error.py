@@ -317,8 +317,8 @@ def _resolve_s03f(s03d_out: dict, *, monitor_name: str | None = "70480", run_id:
 # ── 0. Pack version & authoring sync contract ─────────────────────────────────
 
 def test_pack_versions_and_authoring_sync():
-    assert W4_WF["version"] == "1.3.0"
-    assert CONCL_TABLE["version"] == "1.3.0"  # #2176: INC-09.1 rows added
+    assert W4_WF["version"] == "1.8.1"  # #3350 link/SKU/UPC từ bình luận người (1.8.0); #3254 (1.7.2 label, 1.7.3 punctuation); 1.7.1 #3251; 1.7.0 #3243 switch ON; 1.6.0 #3227 display switch; 1.5.4 #3190; 1.5.2 #3037; #3024
+    assert CONCL_TABLE["version"] == "1.7.0"  # #3227: INC-02.2/web_display_mismatch row; 1.6.0 #3204: INC-02.1/web_display_mismatch row; 1.5.1 #2176: INC-09.1 rows added; #2999: INC-02.1 rows
     spec_match_rows = [r for r in CONCL if r["use_case"] == "INC-02.2" and r["conclusion"] == "spec_match"]
     assert spec_match_rows == [{
         "use_case": "INC-02.2", "project": "FADS", "conclusion": "spec_match",
@@ -326,7 +326,7 @@ def test_pack_versions_and_authoring_sync():
     }]
     auth_wf = W4_AUTH["workflows"][WF_ID]
     auth_tbl = next(t for t in W4_AUTH["pack"]["tables"] if t["name"] == "ams_w4_conclusions")
-    assert auth_wf["version"] == "1.3.0" and auth_tbl["version"] == "1.3.0"
+    assert auth_wf["version"] == "1.8.1" and auth_tbl["version"] == "1.7.0"
     assert auth_tbl.get("extends") is True
     assert [r for r in auth_tbl["rows"] if r["use_case"] == "INC-02.2"] == [
         r for r in CONCL if r["use_case"] == "INC-02.2"]
@@ -338,12 +338,12 @@ ALL_10_ORACLES = [
     ("ticket_unreadable", None, None, False, False, ""),
     ("no_monitor", None, None, False, False, ""),
     ("manual_check", None, None, False, False, ""),
-    ("need_input", "wf_ams_w1_04", True, False, False, ""),
-    ("need_media", "wf_ams_w1_04", True, False, False, ""),
-    ("product_unresolved", "wf_ams_w1_04", True, False, False, ""),
-    ("lookup_error", "wf_ams_w1_04", True, False, False, ""),
+    ("need_input", "ask", True, False, False, "ICT2.1"),
+    ("need_media", "ask", True, False, False, "ICT2.1"),
+    ("product_unresolved", "ask", True, False, False, "ICT2.1"),
+    ("lookup_error", "ask", True, False, False, "ICT2.1"),
     ("spec_mismatch", "wf_ams_w1_02", False, False, False, "ICT2.1"),
-    ("spec_unchecked", "wf_ams_w1_02", False, False, False, ""),
+    ("spec_unchecked", "wf_ams_w1_02", False, False, True, "ICT2.1"),
     ("spec_match", "wf_ams_w1_02", True, True, True, "ICT2.1"),
 ]
 
@@ -352,11 +352,11 @@ ALL_10_ORACLES = [
 def test_all_10_check_ids_routing_flags_and_declared_inputs(row_spec):
     cid, want_target, want_flag, want_reply_only, want_pl_classify, want_pl = row_spec
     vars_cid = {"s03a_detect": {"decisions": [{"check_id": cid}]}}
-    g_w104 = _eval_guard(STEPS["s03e_reply_handoff"]["guard"], vars_cid)
+    g_ask = _eval_guard(STEPS["s03e_reply_handoff"]["guard"], vars_cid)
     g_w102 = _eval_guard(STEPS["s03f_handoff"]["guard"], vars_cid)
 
-    assert not (g_w104 and g_w102), f"{cid} triggered BOTH handoffs!"
-    assert ("wf_ams_w1_04" if g_w104 else ("wf_ams_w1_02" if g_w102 else None)) == want_target
+    assert not (g_ask and g_w102), f"{cid} triggered BOTH handoffs!"
+    assert ("ask" if g_ask else ("wf_ams_w1_02" if g_w102 else None)) == want_target
 
     out = _exec_derive(STEPS["s03d_ticket_note"]["params"], _base_s03d_row(CONCL, check_id=cid))
     assert out["handoff_skip_narrative"] is True
@@ -374,8 +374,9 @@ def test_all_10_check_ids_routing_flags_and_declared_inputs(row_spec):
         if cid in ("spec_mismatch", "spec_unchecked"):
             assert (resolved["reply_text"], resolved["reply_result"], resolved["reply_cause"]) == ("", "", "")
             assert (resolved["reply_only"], resolved["reply_to_testing"]) == (False, False)
-    elif want_target == "wf_ams_w1_04":
-        assert STEPS["s03e_reply_handoff"]["params"]["handoff_inputs"]["keep_status"] is True
+    elif want_target == "ask":
+        hand = STEPS["s03e_reply_handoff"]["params"]["handoff_inputs"]
+        assert hand["reply_only"] is True and "reply_to_testing" not in hand  # status is kept
         assert out["handoff_reply_to_testing"] is False
         assert out["reply_text"] == ""
         assert (out["reply_greeting"] == "") == (cid == "lookup_error")
@@ -460,11 +461,7 @@ def test_w102_1_55_1_exact_comment_and_posted_dup_values_on_spec_match():
 
         res = _eval_w102_chain(hi, s02a_issue=_valid_issue())
         assert res["s02e"]["ticket_note_block"] == "\n\n" + tn
-        # #2934: AMS sheet row 5 sentence first, then the note (stays on AgentOS, #2774)
-        lead = res["s04e"]["lead"]
-        assert lead.startswith("Nhờ ") and lead.endswith("giúp AMS case này ạ.")
-        assert res["s04e"]["base_body"] == lead + "\n\n" + tn
-        assert res["s04e"]["comment_body"] == lead + "\n\n" + tn
+        assert res["s04e"]["base_body"] == tn and res["s04e"]["comment_body"] == tn  # #2774: note stays on AgentOS
         assert res["s04e"]["body_key"] != bare_uc_key and "00907960" in res["s04e"]["body_key"]
         assert res["s05cz"]["override_comment"] is None and res["s05cz"]["posted_dup"] is False
         assert res["guards"]["s06kb_comment"] is False
@@ -472,8 +469,7 @@ def test_w102_1_55_1_exact_comment_and_posted_dup_values_on_spec_match():
         res_drop = _eval_w102_chain(
             hi, s02a_issue=_valid_issue(), s05cx_issue=_valid_issue(assignee_name="dev.moi02", assignee="Dev Moi")
         )
-        # #2774: no post_uc_note on Jira; #2934: the AMS sheet row 5 sentence leads the comment
-        assert res_drop["s05cz"]["override_comment"] == res_drop["s04e"]["lead"] + "\n\n" + tn
+        assert res_drop["s05cz"]["override_comment"] == tn  # #2774: no post_uc_note on Jira
         assert res_drop["s05cz"]["posted_dup"] is False
 
 
@@ -733,8 +729,7 @@ def test_length_and_expression_budgets_including_120_specs_and_w104_cliff():
     assert len(note) <= 3900
     assert "Kết luận: Lệch 30/60 thông số giữa PIM portal và trang Web, còn 20 thông số chưa đối chiếu được (PL ICT2.1)." in note
     w102 = _eval_w102_chain(_resolve_s03f(s03d, issue_key="FADS-999"), s02a_issue=_valid_issue(key="FADS-999"))
-    assert "đã cắt" not in w102["s02e"]["ticket_note_block"]
-    assert w102["s04e"]["comment_body"] == w102["s04e"]["lead"] + "\n\n" + note   # #2934 lead first
+    assert "đã cắt" not in w102["s02e"]["ticket_note_block"] and w102["s04e"]["comment_body"] == note
 
     assert _eval_w104({"issue_key": "FADS-1", "reply_body": "A" * 10000, "keep_status": False})["ready"] == 1
     assert _eval_w104({"issue_key": "FADS-1", "reply_body": "A" * 10001, "keep_status": False})["ready"] == 0

@@ -9,7 +9,7 @@ role.
 One table carries both, because they are the same fact ("this person stands in this
 relation to this worker") and splitting them would mean two rosters to keep in sync:
 
-    worker_members(worker_id, member_kind user|org_unit, member_ref,
+    worker_members(worker_id, member_kind user|org_unit|role, member_ref,
                    role owner|user|approver, granted_by, granted_at, revoked_at)
 
 Why the shape is what it is
@@ -18,6 +18,10 @@ Why the shape is what it is
   targets EITHER a person or an org unit, never both, and ``member_ref`` for a person
   is a Keycloak sub (no table to point at). A CHECK pins the vocabulary so a typo is
   a write error, not a row nobody matches.
+* ``member_kind = 'role'`` (spec ``kb-chat-intent-access`` R-1): ``member_ref`` is an
+  app role name (``hr.operator``) matched against the principal's roles — "everyone
+  holding role X", without listing people. Added after the table shipped, so the
+  named CHECK is relaxed in place by :data:`STATEMENTS` (idempotent DO block).
 * ``member_ref`` for an org unit accepts ``org_units.id`` OR its ``slug``: the roster
   UI knows slugs, the ETL knows ids, and resolving both on READ
   (:mod:`services.runtime.workers.membership`) is cheaper than forcing one side to
@@ -46,7 +50,7 @@ TABLE = "worker_members"
 #: ``_core_ddl_*`` convention: every CHECK is named so a violation says which rule
 #: was broken). Kept here as data so :mod:`services.runtime.workers.membership`
 #: validates writes against the SAME tuples the DB enforces — one vocabulary.
-MEMBER_KINDS: tuple[str, ...] = ("user", "org_unit")
+MEMBER_KINDS: tuple[str, ...] = ("user", "org_unit", "role")
 MEMBER_ROLES: tuple[str, ...] = ("owner", "user", "approver")
 
 
@@ -73,6 +77,24 @@ STATEMENTS: tuple[str, ...] = (
         granted_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         revoked_at  TIMESTAMPTZ
     )
+    """,
+    # A table created before ``role`` joined MEMBER_KINDS still carries the old named
+    # CHECK: re-create it only when its definition lacks a kind (idempotent, no lock
+    # on the second pass).
+    f"""
+    DO $$
+    BEGIN
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_constraint
+            WHERE conname = 'chk_worker_members_kind'
+              AND conrelid = '{TABLE}'::regclass
+              AND {" AND ".join(f"pg_get_constraintdef(oid) LIKE '%''{k}''%'" for k in MEMBER_KINDS)}
+        ) THEN
+            ALTER TABLE {TABLE} DROP CONSTRAINT IF EXISTS chk_worker_members_kind;
+            ALTER TABLE {TABLE} ADD CONSTRAINT chk_worker_members_kind
+                CHECK (member_kind IN ({_in_clause(MEMBER_KINDS)}));
+        END IF;
+    END $$
     """,
     # One LIVE row per (worker, member, role); history may repeat.
     f"CREATE UNIQUE INDEX IF NOT EXISTS uq_{TABLE}_live "

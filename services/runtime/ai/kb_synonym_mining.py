@@ -242,7 +242,7 @@ def _ask_model(corpus: str, *, tenant_id: str, actor: str) -> tuple[list[Any], s
     redacted, token_map = redactor.redact({"corpus": corpus}, capture_spec_policy(),
                                           tenant_id=tenant_id)
     system_prompt, user_prompt, _events = defended_prompt(
-        _SYSTEM_PROMPT, json.dumps(redacted, ensure_ascii=False))
+        _SYSTEM_PROMPT, json.dumps(redacted, ensure_ascii=False), surface="kb_curation")
     resp = LLMService().complete(
         feature=FEATURE, system_prompt=system_prompt, user_prompt=user_prompt,
         model_tier="auto",

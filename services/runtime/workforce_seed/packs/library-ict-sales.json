@@ -1,8 +1,12 @@
 {
   "pack_id": "library-ict-sales",
-  "pack_version": "1.11.0",
+  "pack_version": "1.16.0",
   "schema": 2,
   "_comment": [
+    "1.16.0 (#2459, spec ams-sr-12-1-aegis, R-20): contract move on the two po-status reads = NEW skill_ids mcp_ict_po_status_read_get_mrp_po_status_v2 + mcp_ict_po_status_read_get_outside_po_status_v2 @1.0.0; the camelCase-param ids REMOVED (skill params must match ^[a-z][a-z0-9_]*$ — poCode/supplierCode → po_code/supplier_code; aegis tool args stay camelCase). Only wf_ams_sr_12_1 calls them.",
+    "1.15.0 (#2459, spec ams-sr-12-1-aegis D.0.4): two one-tool reads APPENDED — mcp_ict_po_status_read_get_mrp_po_status@1.0.0 + mcp_ict_po_status_read_get_outside_po_status@1.0.0 (tools getMrpPoStatus / getOutsidePoStatus on server ict-po-status-read, aegis !541; select drops data.id and accounts[].email — PII). Read L0, credential lc-sso.",
+    "1.13.0 (#3151, spec ams-inc-09-1-aegis; aegis !538 / aegis#558, R-20): NEW definition mcp_ict_warranty_read_get_warranty_transactions_by_order_code @1.0.0 ADDED (a contract move is a new id) and the superseded ..._order_codes @1.1.0 REMOVED from this pack (the tool no longer accepts its orderCodes arg, so its contract trial could only fail; no workflow pins it) — the tool arg orderCodes (array of 1) becomes orderCode (ONE string, ^[0-9]{20,25}$ checked at the arg by aegis; aegis wraps [code] for the upstream), like ict-return-read. Input order_codes (array) → order_code (string). Only wf_ams_inc_09_1 uses the warranty tool; every other definition untouched.",
+    "1.12.0 (#3064, spec ams-inc-09-1-aegis): warranty definition 1.1.0 = soft read (on_tool_error = degrade); return definition 1.1.0 = the flat camelCase shape aegis response.select really returns. Both used by INC-09.1 only.",
     "Shared skill-library definitions for the FPTShop (RSA ICT) sales reads served by aegis (spec ams-inc-08-1-aegis draft 3, R-2 / T-2): ict-order-read (ict-be-rsa-v2-service — order + payment history by order code, one call); ict-order-read also serves the SR-02.1 order snapshot + e-invoice reads, and ict-payment-read (payment-gateway) the transaction → order lookup.",
     "One definition = one tool = one job; skill_id = mcp_<server>_<tool> in snake case (SKILL_ID_RE is lowercase, as mcp_lc_inside_hr_get_resigned_employees); tool contract = tools/mcp_mock/fixtures/<server>.json (the aegis response.select of the spec §Design). The snake-case input maps to the aegis camelCase argument, like library-inside.",
     "Read only (L0); auth lc-sso-user tenant fsh ⇒ credential required = the runner's own token (the pack's mcp_servers row says transport aegis). No customer / employee / bank / photo field reaches AgentOS (cut at aegis).",
@@ -19,6 +23,7 @@
     "Deployment ho_shared fptshop + long_chau like every library pack: a definition is inert in a tenant without the server row; the tenant scope of a workflow is its pack's deployment.workflow_tenants (INC-08.1 = fptshop).",
     "Contract test: services/tests/test_ict_sales_library_defs.py.",
     "1.10.0 (#2176, spec ams-inc-09-1-aegis 12.B / 12.C / 11.L / 11.N (bản code trên máy, CHƯA được duyệt; #2176)): THREE definitions @1.0.0 APPENDED, every published one untouched (the two ict-order-read definitions getOrderByOrderCode / getOrderCheckSnapshot that W2 / W3 / W4 use stay byte for byte): mcp_ict_order_read_get_order_trace_by_order_code (NEW aegis tool getOrderTraceByOrderCode on the same API GET /api/v1/order/{orderCode}, the minimal allowlist of the split-order trace — hard read), mcp_ict_warranty_read_get_warranty_transactions_by_order_code (server ict-warranty-read → aegis passthrough Kong CI → POST /api/ICT_Warranty_App_API/productwarrantypackage/get-info-transaction-by-ordercode; arg orderCodes = mảng đúng 1 mã; items = dòng THÔ 10 khoá gồm contractNumberProvider — hard read), mcp_ict_return_read_get_return_orders_by_order_code (server ict-return-read → GET /api/returnhome/Search-Return-By-OrderCode-Status?status=all&orderCode=<mã>; items = bản ghi OrderReturnIndex thô — soft read, on_tool_error degrade). KHÔNG envelope/cờ: lọc trùng khít orderCode, cắt ≥100/50 và mọi cờ chất lượng do workflow tính trong column_derive (R-51). The fields a rule checks the type of (orderType, orderIdBase, details, warrantyDetails, quantity, transType) are declared wide in the tool contract (tools/mcp_mock/fixtures, the hub's output gate) so a wrong type reaches the workflow's B7 / B8 rule instead of a schema fault (R-49). outputs[].type is not checked at run time (only output_schema is: mcp_client_hub.py:445-448). Not yet on aegis (no MR, waiting for the owner's approval + ICT / aegis / Catalyst): every call runs on the mock.",
+    "1.14.0 (#3171, spec ams-sr-23-ict-order-checks R-13 / AD-24, aegis !549): two one-tool reads APPENDED, the published definitions untouched — mcp_ict_promotion_read_get_promotion_targets_by_code@1.0.0 (tool getPromotionTargetsByCode: code + customerGroups) and mcp_ict_promotion_read_get_promotion_field_configures@1.0.0 (tool getPromotionFieldConfigures, no argument: items[{group, code, name}] = Promotion FieldConfigure). Read L0, credential required (the employee's own lc-sso token, item_actor_sso in SR-23.2).",
     "1.11.0 (#2176, owner 07/12 — KHÔNG sửa engine dùng chung): the warranty definition's INPUT becomes an array (aegis arg orderCodes = mảng đúng 1 mã; call binds the bare token orderCodes: ${order_codes} — the stock run-time substitution keeps the list as the wire array, like library-inside mcp_ict_hr_profile_get_employee_profiles_by_codes) ⇒ NEW skill_id mcp_ict_warranty_read_get_warranty_transactions_by_order_codes @1.0.0 (R-20: a contract move is a new id; the unreleased ..._order_code entry is removed, it never shipped). The tool contract drops the items pattern — aegis frt-guard tool-args enforces the declared schema per ADR-029 and the workflow s00c gate keeps ^[0-9]{20,25}(?!\\n)$ — so the stock example_value synthesis still answers the contract trial (the ict-order-read orderCode precedent). wf_ams_inc_09_1 1.8.0 builds order_codes = [orig_code] inside s01d_origin.lookup_items."
   ],
   "deployment": {
@@ -1622,67 +1627,8 @@
       }
     },
     {
-      "skill_id": "mcp_ict_warranty_read_get_warranty_transactions_by_order_codes",
-      "version": "1.0.0",
-      "status": "published",
-      "mcp_server": "ict-warranty-read",
-      "tools": [
-        "getWarrantyTransactionsByOrderCode"
-      ],
-      "credential": "required",
-      "delegation_level": "L0",
-      "parameters": [
-        {
-          "name": "order_codes",
-          "description": "Mảng đúng 1 mã đơn bán FPTShop (20–25 chữ số)",
-          "required": true
-        }
-      ],
-      "spec": {
-        "skill_id": "mcp_ict_warranty_read_get_warranty_transactions_by_order_codes",
-        "name": "Đọc hợp đồng gói bảo hành của đơn FPTShop theo mã đơn (aegis)",
-        "skill_type": "fetch",
-        "mission": "Đọc giao dịch gói bảo hành của một đơn FPTShop theo mã đơn (ict-warranty-app-api qua Kong CI, POST /api/ICT_Warranty_App_API/productwarrantypackage/get-info-transaction-by-ordercode; arg orderCodes = mảng đúng 1 mã (inputSchema minItems/maxItems 1 — aegis frt-guard tool-args kiểm theo ADR-029)): items = mảng dòng THÔ chiếu theo response.select — orderCode, warrantyItemCode, warrantyItemName, statusCode (0 Insert, 1 Hoàn tất = còn hiệu lực, 2 Đã trả hàng), statusName, providerName, startDate, endDate, transType (đi nguyên kiểu), contractNumberProvider (số hợp đồng NCC; workflow bỏ ngay sau khi tính hasProviderContract). Không có cờ envelope: lọc đúng orderCode, cắt ≥100 và mọi cờ chất lượng do workflow tính (spec 12.B, R-51). Không IMEI, không khách. Chỉ đọc, đọc cứng. Qua aegis (ict-warranty-read).",
-        "inputs": [
-          {
-            "name": "order_codes",
-            "type": "array",
-            "required": true,
-            "description": "Mảng đúng 1 mã đơn bán FPTShop (20–25 chữ số)"
-          }
-        ],
-        "outputs": [
-          {
-            "name": "items",
-            "type": "array"
-          }
-        ],
-        "operations": [
-          {
-            "id": "call_get_warranty_transactions_by_order_code",
-            "kind": "fetch",
-            "description": "Đọc giao dịch gói bảo hành của một đơn FPTShop theo mã đơn (ict-warranty-app-api qua Kong CI, POST /api/ICT_Warranty_App_API/productwarrantypackage/get-info-transaction-by-ordercode; arg orderCodes = mảng đúng 1 mã (inputSchema minItems/maxItems 1 — aegis frt-guard tool-args kiểm theo ADR-029)): items = mảng dòng THÔ chiếu theo response.select — orderCode, warrantyItemCode, warrantyItemName, statusCode (0 Insert, 1 Hoàn tất = còn hiệu lực, 2 Đã trả hàng), statusName, providerName, startDate, endDate, transType (đi nguyên kiểu), contractNumberProvider (số hợp đồng NCC; workflow bỏ ngay sau khi tính hasProviderContract). Không có cờ envelope: lọc đúng orderCode, cắt ≥100 và mọi cờ chất lượng do workflow tính (spec 12.B, R-51). Không IMEI, không khách. Chỉ đọc, đọc cứng. Qua aegis (ict-warranty-read).",
-            "params": {
-              "source": "mcp",
-              "server": "ict-warranty-read",
-              "tool": "getWarrantyTransactionsByOrderCode",
-              "idempotency": "none",
-              "arguments": {
-                "orderCodes": "${order_codes}"
-              }
-            }
-          }
-        ],
-        "acceptance_criteria": [],
-        "version": 1,
-        "provenance": {
-          "library_key": "mcp:ict-warranty-read.getWarrantyTransactionsByOrderCode"
-        }
-      }
-    },
-    {
       "skill_id": "mcp_ict_return_read_get_return_orders_by_order_code_raw",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "published",
       "mcp_server": "ict-return-read",
       "tools": [
@@ -1701,7 +1647,7 @@
         "skill_id": "mcp_ict_return_read_get_return_orders_by_order_code_raw",
         "name": "Đọc đơn trả của đơn FPTShop theo mã đơn (aegis, đọc mềm)",
         "skill_type": "fetch",
-        "mission": "Đọc các đơn trả của một đơn FPTShop theo mã đơn (ict-return-app-api qua Kong CI, GET /api/returnhome/Search-Return-By-OrderCode-Status?status=all&orderCode=<mã>; arg orderCode in:query enforce:true): items = mảng bản ghi OrderReturnIndex THÔ chiếu theo response.select — orderCode và Return {OrderReturnId, OrderReturnCode, Status (1/2/3 chưa hoàn tất, 4 hoàn thành, 13 đã hủy), StatusName, CreatedDate, ShopName, Details[{warrantyDetails[{itemCode, itemCodeRoot}]}]}; Return vắng/Details rỗng là dữ liệu thô, workflow tính incompleteData / detailsPresent. Không có cờ envelope: lọc đúng orderCode, giữ 50 đơn mới nhất và mọi cờ chất lượng do workflow tính (spec 12.C, R-51). Không khách, nhân viên, thanh toán, barcode. Chỉ đọc. Đọc mềm (on_tool_error = degrade): lỗi ⇒ {tool_error, degraded}, workflow kết luận «chưa đủ dữ liệu đơn trả». Qua aegis (ict-return-read).",
+        "mission": "Đọc các đơn trả của một đơn FPTShop theo mã đơn (ict-return-app-api qua Kong CI, GET /api/returnhome/Search-Return-By-OrderCode-Status?orderCode=<mã>; arg orderCode in:query enforce:true): items = mảng bản ghi chiếu PHẲNG theo response.select — orderCode, orderReturnId, orderReturnCode, status (1/2/3 chưa hoàn tất, 4 hoàn thành, 13 đã hủy), orderReturnStatusName, createdDate, shopName, details[{warrantyDetails[{itemCode, itemCodeRoot}]}]; bản ghi không có khoá nào của phiếu trả = đơn chưa có phiếu trả; có phiếu mà thiếu khoá ⇒ workflow tính incompleteData / detailsPresent. Không có cờ envelope: lọc đúng orderCode, giữ 50 đơn mới nhất và mọi cờ chất lượng do workflow tính (spec 12.C, R-51). Không khách, nhân viên, thanh toán, barcode. Chỉ đọc. Đọc mềm (on_tool_error = degrade): lỗi ⇒ {tool_error, degraded}, workflow kết luận «chưa đủ dữ liệu đơn trả». Qua aegis (ict-return-read).",
         "inputs": [
           {
             "name": "order_code",
@@ -1720,7 +1666,7 @@
           {
             "id": "call_get_return_orders_by_order_code",
             "kind": "fetch",
-            "description": "Đọc các đơn trả của một đơn FPTShop theo mã đơn (ict-return-app-api qua Kong CI, GET /api/returnhome/Search-Return-By-OrderCode-Status?status=all&orderCode=<mã>; arg orderCode in:query enforce:true): items = mảng bản ghi OrderReturnIndex THÔ chiếu theo response.select — orderCode và Return {OrderReturnId, OrderReturnCode, Status (1/2/3 chưa hoàn tất, 4 hoàn thành, 13 đã hủy), StatusName, CreatedDate, ShopName, Details[{warrantyDetails[{itemCode, itemCodeRoot}]}]}; Return vắng/Details rỗng là dữ liệu thô, workflow tính incompleteData / detailsPresent. Không có cờ envelope: lọc đúng orderCode, giữ 50 đơn mới nhất và mọi cờ chất lượng do workflow tính (spec 12.C, R-51). Không khách, nhân viên, thanh toán, barcode. Chỉ đọc. Đọc mềm (on_tool_error = degrade): lỗi ⇒ {tool_error, degraded}, workflow kết luận «chưa đủ dữ liệu đơn trả». Qua aegis (ict-return-read).",
+            "description": "Đọc các đơn trả của một đơn FPTShop theo mã đơn (ict-return-app-api qua Kong CI, GET /api/returnhome/Search-Return-By-OrderCode-Status?orderCode=<mã>; arg orderCode in:query enforce:true): items = mảng bản ghi chiếu PHẲNG theo response.select — orderCode, orderReturnId, orderReturnCode, status (1/2/3 chưa hoàn tất, 4 hoàn thành, 13 đã hủy), orderReturnStatusName, createdDate, shopName, details[{warrantyDetails[{itemCode, itemCodeRoot}]}]; bản ghi không có khoá nào của phiếu trả = đơn chưa có phiếu trả; có phiếu mà thiếu khoá ⇒ workflow tính incompleteData / detailsPresent. Không có cờ envelope: lọc đúng orderCode, giữ 50 đơn mới nhất và mọi cờ chất lượng do workflow tính (spec 12.C, R-51). Không khách, nhân viên, thanh toán, barcode. Chỉ đọc. Đọc mềm (on_tool_error = degrade): lỗi ⇒ {tool_error, degraded}, workflow kết luận «chưa đủ dữ liệu đơn trả». Qua aegis (ict-return-read).",
             "params": {
               "source": "mcp",
               "server": "ict-return-read",
@@ -1828,6 +1774,319 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:ict-order-read.getPosOrderStatus"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_warranty_read_get_warranty_transactions_by_order_code",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-warranty-read",
+      "tools": [
+        "getWarrantyTransactionsByOrderCode"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "order_code",
+          "description": "Một mã đơn bán FPTShop (chuỗi 20–25 chữ số)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_warranty_read_get_warranty_transactions_by_order_code",
+        "name": "Đọc hợp đồng gói bảo hành của đơn FPTShop theo mã đơn (aegis, một mã)",
+        "skill_type": "fetch",
+        "mission": "Đọc giao dịch gói bảo hành của một đơn FPTShop theo mã đơn (ict-warranty-app-api qua Kong CI, POST /api/ICT_Warranty_App_API/productwarrantypackage/get-info-transaction-by-ordercode; arg orderCode = MỘT mã đơn dạng chuỗi (aegis kiểm ^[0-9]{20,25}$ ở cấp tham số — frt-guard tool-args, ADR-029 — rồi tự bọc thành [mã] khi gọi upstream; aegis !538 / #558)): items = mảng dòng THÔ chiếu theo response.select — orderCode, warrantyItemCode, warrantyItemName, statusCode (0 Insert, 1 Hoàn tất = còn hiệu lực, 2 Đã trả hàng), statusName, providerName, startDate, endDate, transType (đi nguyên kiểu), contractNumberProvider (số hợp đồng NCC; workflow bỏ ngay sau khi tính hasProviderContract). Không có cờ envelope: lọc đúng orderCode, cắt ≥100 và mọi cờ chất lượng do workflow tính (spec 12.B, R-51). Không IMEI, không khách. Chỉ đọc. Qua aegis (ict-warranty-read). Thay skill ..._order_codes 1.1.0 (mảng orderCodes) theo aegis !538 / #558 (#3151, R-20: đổi hợp đồng ⇒ skill_id mới). Đọc mềm (on_tool_error = degrade) — công cụ lỗi / từ chối ⇒ bước không đỏ, trả {tool_error: <lý do>}; workflow coi là chưa đọc được hợp đồng và nói rõ điều đó.",
+        "inputs": [
+          {
+            "name": "order_code",
+            "type": "string",
+            "required": true,
+            "description": "Một mã đơn bán FPTShop (chuỗi 20–25 chữ số)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_warranty_transactions_by_order_code",
+            "kind": "fetch",
+            "description": "Đọc giao dịch gói bảo hành của một đơn FPTShop theo mã đơn (ict-warranty-app-api qua Kong CI, POST /api/ICT_Warranty_App_API/productwarrantypackage/get-info-transaction-by-ordercode; arg orderCode = MỘT mã đơn dạng chuỗi (aegis kiểm ^[0-9]{20,25}$ ở cấp tham số — frt-guard tool-args, ADR-029 — rồi tự bọc thành [mã] khi gọi upstream; aegis !538 / #558)): items = mảng dòng THÔ chiếu theo response.select — orderCode, warrantyItemCode, warrantyItemName, statusCode (0 Insert, 1 Hoàn tất = còn hiệu lực, 2 Đã trả hàng), statusName, providerName, startDate, endDate, transType (đi nguyên kiểu), contractNumberProvider (số hợp đồng NCC; workflow bỏ ngay sau khi tính hasProviderContract). Không có cờ envelope: lọc đúng orderCode, cắt ≥100 và mọi cờ chất lượng do workflow tính (spec 12.B, R-51). Không IMEI, không khách. Chỉ đọc. Qua aegis (ict-warranty-read). Thay skill ..._order_codes 1.1.0 (mảng orderCodes) theo aegis !538 / #558 (#3151, R-20: đổi hợp đồng ⇒ skill_id mới). Đọc mềm (on_tool_error = degrade) — công cụ lỗi / từ chối ⇒ bước không đỏ, trả {tool_error: <lý do>}; workflow coi là chưa đọc được hợp đồng và nói rõ điều đó.",
+            "params": {
+              "source": "mcp",
+              "server": "ict-warranty-read",
+              "tool": "getWarrantyTransactionsByOrderCode",
+              "idempotency": "none",
+              "arguments": {
+                "orderCode": "${order_code}"
+              },
+              "on_tool_error": "degrade"
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-warranty-read.getWarrantyTransactionsByOrderCode"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_promotion_read_get_promotion_targets_by_code",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-promotion-read",
+      "tools": [
+        "getPromotionTargetsByCode"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "promotion_code",
+          "description": "Mã chương trình khuyến mãi",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_promotion_read_get_promotion_targets_by_code",
+        "name": "Đọc đối tượng áp dụng (nhóm khách hàng) của CTKM FPTShop (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc đối tượng áp dụng HIỆN TẠI của một CTKM FPTShop theo mã: customerGroups (mã nhóm khách hàng; rỗng = không giới hạn); tên của mã đọc bằng mcp_ict_promotion_read_get_promotion_field_configures (nhóm CustomerGroup). Mã không tồn tại ⇒ code null. Chỉ đọc. Qua aegis (ict-promotion-read).",
+        "inputs": [
+          {
+            "name": "promotion_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã chương trình khuyến mãi"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "code",
+            "type": "string"
+          },
+          {
+            "name": "customerGroups",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_promotion_targets_by_code",
+            "kind": "fetch",
+            "description": "Đọc đối tượng áp dụng HIỆN TẠI của một CTKM FPTShop theo mã: customerGroups (mã nhóm khách hàng; rỗng = không giới hạn); tên của mã đọc bằng mcp_ict_promotion_read_get_promotion_field_configures (nhóm CustomerGroup). Mã không tồn tại ⇒ code null. Chỉ đọc. Qua aegis (ict-promotion-read).",
+            "params": {
+              "source": "mcp",
+              "server": "ict-promotion-read",
+              "tool": "getPromotionTargetsByCode",
+              "idempotency": "none",
+              "arguments": {
+                "promotionCode": "${promotion_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-promotion-read.getPromotionTargetsByCode"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_promotion_read_get_promotion_field_configures",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-promotion-read",
+      "tools": [
+        "getPromotionFieldConfigures"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [],
+      "spec": {
+        "skill_id": "mcp_ict_promotion_read_get_promotion_field_configures",
+        "name": "Đọc bảng mã → tên của Promotion FPTShop (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc bảng mã → tên chung của Promotion FPTShop (không theo CTKM): items[{group, code, name}] — group Channel (kênh), CustomerGroup (nhóm khách hàng), Qualifier (loại điều kiện), Operator (phép so), PromotionStatus, OrderType… Mã không có trong bảng ⇒ ghi nguyên mã. Không tham số. Chỉ đọc. Qua aegis (ict-promotion-read).",
+        "inputs": [],
+        "outputs": [
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_promotion_field_configures",
+            "kind": "fetch",
+            "description": "Đọc bảng mã → tên chung của Promotion FPTShop (không theo CTKM): items[{group, code, name}] — group Channel (kênh), CustomerGroup (nhóm khách hàng), Qualifier (loại điều kiện), Operator (phép so), PromotionStatus, OrderType… Mã không có trong bảng ⇒ ghi nguyên mã. Không tham số. Chỉ đọc. Qua aegis (ict-promotion-read).",
+            "params": {
+              "source": "mcp",
+              "server": "ict-promotion-read",
+              "tool": "getPromotionFieldConfigures",
+              "idempotency": "none",
+              "arguments": {}
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-promotion-read.getPromotionFieldConfigures"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_po_status_read_get_mrp_po_status_v2",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-po-status-read",
+      "tools": [
+        "getMrpPoStatus"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "po_code",
+          "description": "Mã PO tổng (PO<12 số>_<số>) hoặc Id POMRP số",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_po_status_read_get_mrp_po_status_v2",
+        "name": "Tra trạng thái một PO trên MRP FPT Shop (aegis)",
+        "skill_type": "fetch",
+        "mission": "Tra một PO trên MRP FPT Shop theo mã PO tổng hoặc Id POMRP: code (SUCCESS / PO_NOT_FOUND / SYSTEM_ERROR), poTong, mỗi poMrps[] gồm supplierCode, poType, status, approvedAt, outside{required,confirmDeadline}, posPomsTransfer.code và items[] (sku, name, Ngành–Loại–Nhãn theo code). items có thể rất nhiều dòng. Chỉ đọc. Qua aegis (ict-po-status-read).",
+        "inputs": [
+          {
+            "name": "po_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã PO tổng (PO<12 số>_<số>) hoặc Id POMRP số"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "code",
+            "type": "string"
+          },
+          {
+            "name": "message",
+            "type": "string"
+          },
+          {
+            "name": "data",
+            "type": "object"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_mrp_po_status",
+            "kind": "fetch",
+            "description": "Tra một PO trên MRP FPT Shop theo mã PO tổng hoặc Id POMRP: code (SUCCESS / PO_NOT_FOUND / SYSTEM_ERROR), poTong, mỗi poMrps[] gồm supplierCode, poType, status, approvedAt, outside{required,confirmDeadline}, posPomsTransfer.code và items[] (sku, name, Ngành–Loại–Nhãn theo code). items có thể rất nhiều dòng. Chỉ đọc. Qua aegis (ict-po-status-read).",
+            "params": {
+              "source": "mcp",
+              "server": "ict-po-status-read",
+              "tool": "getMrpPoStatus",
+              "idempotency": "none",
+              "arguments": {
+                "poCode": "${po_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-po-status-read.getMrpPoStatus"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_po_status_read_get_outside_po_status_v2",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-po-status-read",
+      "tools": [
+        "getOutsidePoStatus"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "po_code",
+          "description": "Mã PO tổng / Id POMRP (cùng khoá tra với MRP)",
+          "required": true
+        },
+        {
+          "name": "supplier_code",
+          "description": "Mã nhà cung cấp trên PO (data.poMrps[].supplierCode của MRP)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_po_status_read_get_outside_po_status_v2",
+        "name": "Tra trạng thái một PO trên Outside FPT Shop (aegis)",
+        "skill_type": "fetch",
+        "mission": "Tra một PO trên Outside FPT Shop theo mã PO + mã NCC (supplierCode lấy từ kết quả MRP): code (SUCCESS / PO_NOT_FOUND / NCC_NOT_FOUND / SYSTEM_ERROR), supplierFound, poMrps[] (đã đẩy, supplierSubmitted, confirmDeadline, skus), accounts[] của NCC (active, poVisibility theo PO, permissions theo tuple Ngành–Loại–Nhãn — không email). Chỉ đọc. Qua aegis (ict-po-status-read).",
+        "inputs": [
+          {
+            "name": "po_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã PO tổng / Id POMRP (cùng khoá tra với MRP)"
+          },
+          {
+            "name": "supplier_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã nhà cung cấp trên PO (data.poMrps[].supplierCode của MRP)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "code",
+            "type": "string"
+          },
+          {
+            "name": "message",
+            "type": "string"
+          },
+          {
+            "name": "data",
+            "type": "object"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_outside_po_status",
+            "kind": "fetch",
+            "description": "Tra một PO trên Outside FPT Shop theo mã PO + mã NCC (supplierCode lấy từ kết quả MRP): code (SUCCESS / PO_NOT_FOUND / NCC_NOT_FOUND / SYSTEM_ERROR), supplierFound, poMrps[] (đã đẩy, supplierSubmitted, confirmDeadline, skus), accounts[] của NCC (active, poVisibility theo PO, permissions theo tuple Ngành–Loại–Nhãn — không email). Chỉ đọc. Qua aegis (ict-po-status-read).",
+            "params": {
+              "source": "mcp",
+              "server": "ict-po-status-read",
+              "tool": "getOutsidePoStatus",
+              "idempotency": "none",
+              "arguments": {
+                "poCode": "${po_code}",
+                "supplierCode": "${supplier_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-po-status-read.getOutsidePoStatus"
         }
       }
     }

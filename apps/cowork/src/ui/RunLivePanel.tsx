@@ -15,7 +15,8 @@ import { type MapView, itemLabel, mapItemStatusLabel, mapProgress, remainingLabe
 import { phaseLabel } from "../runStatus";
 import { ProfileReset } from "./ProfileReset";
 import { ErrorRecoveryView } from "./ErrorRecoveryView";
-import { DownloadableRunResult } from "./RunResultView";
+import type { RunResultCard } from "../cards";
+import { DownloadableRunResult, drawnWhole } from "./RunResultView";
 import type { CoworkChat } from "./useCoworkChat";
 import { useRunLive } from "./useRunLive";
 
@@ -73,14 +74,23 @@ function MapSteps({ stepId, ordinal, map }: { stepId: string; ordinal: number; m
   );
 }
 
+/** The open conversation draws this run's whole result, in the wider place: once is enough. */
+export function chatShowsResult(chat: CoworkChat, runId: string): boolean {
+  const cards = chat.turns.flatMap((turn) => (turn.role === "assistant" ? turn.cards : []));
+  const shown = cards.find((c): c is RunResultCard => c.card === "run_result" && c.run_id === runId)
+    ?? chat.late[runId]?.result;
+  return shown !== undefined && shown !== null && drawnWhole(shown) && !shown.diff?.length;
+}
+
 export function RunLivePanel({ runId, onClose, chat }: {
   runId: string;
   onClose: () => void;
   /** The chat the recovery chips go back through (same as the in-chat card); absent ⇒ no recovery card. */
   chat?: CoworkChat;
 }) {
-  const { state, card, recovery, error, resume } = useRunLive(runId);
+  const { state, card, recovery, error, doing, failure, refused, resume } = useRunLive(runId);
   const maps = Object.entries(state.maps);
+  const inChat = chat !== undefined && chatShowsResult(chat, runId);
   return (
     <div className="flex flex-col gap-3" data-testid="run-live" data-run-id={runId} data-phase={state.phase ?? ""}>
       <Card>
@@ -89,8 +99,10 @@ export function RunLivePanel({ runId, onClose, chat }: {
           <Button variant="ghost" className="px-3 py-1 text-xs" data-testid="run-live-close" onClick={onClose}>Đóng</Button>
         </div>
         <p className="mt-1 text-xs text-muted" role="status" data-testid="run-live-phase">
-          {state.phase ? phaseLabel(state.phase) : "Đang kết nối…"}
+          {state.phase ? phaseLabel(state.phase) : refused ? "Không xem được diễn biến" : "Đang kết nối…"}
         </p>
+        {doing && <p className="mt-1 text-sm text-ink" data-testid="run-live-step">{doing}</p>}
+        {failure && <p role="alert" className="mt-1 text-sm text-status-err" data-testid="run-live-failure">{failure}</p>}
         {maps.length > 0 && (
           <div className="mt-2 flex flex-col gap-2">
             {maps.map(([stepId, map], i) => <MapSteps key={stepId} stepId={stepId} ordinal={i + 1} map={map} />)}
@@ -133,7 +145,9 @@ export function RunLivePanel({ runId, onClose, chat }: {
       ))}
 
       {/* R-3: the one place the full cell-by-cell result is drawn (the chat shows the summary). */}
-      {card && <DownloadableRunResult card={card} />}
+      {card && (inChat
+        ? <p className="px-1 text-sm text-muted" data-testid="run-live-in-chat">Kết quả nằm trong hội thoại.</p>
+        : <DownloadableRunResult card={card} />)}
       {recovery && chat && <ErrorRecoveryView card={recovery} chat={chat} />}
       {error && <ErrorNote message={error} />}
     </div>

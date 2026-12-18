@@ -56,7 +56,9 @@ def test_a_business_stop_gets_no_recheck_chip_and_says_a_person_takes_it_on():
     steps = [_row("s03a_detect", {"decisions": [{"check_id": "paid"}]})]
     assert recheck_offered(BUSINESS, run, steps) is False
     message = _compose(BUSINESS, run, steps)
-    assert message.text.startswith(f"«Quy trình»: {chat_cards.DEGRADED_HANDOFF_TEXT} {HANDOFF}")
+    # #2997 (owner): an ended card says the part not done on its own line, under the headline
+    assert message.text.startswith(
+        f"«Quy trình»: {chat_cards.DEGRADED_HANDOFF_TEXT}\nPhần chưa làm được: {HANDOFF}")
     assert "Đã dừng giữa chừng" not in message.text
     assert RECHECK_LABEL not in message.text and not _chip(message)
     status = message.cards[0]

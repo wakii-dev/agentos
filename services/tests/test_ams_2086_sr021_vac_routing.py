@@ -70,7 +70,8 @@ def test_other_projects_are_not_touched_the_rows_belong_to_vads():
 
 
 def test_removing_the_exclusions_or_a_bare_thao_tac_keyword_would_route_the_other_use_cases_here():
-    stripped = [dict(r, none_of=[]) if r["use_case"] == VAC else r for r in _rules()]
+    # Drop the SR-02.3-VAC row too so only SR-02.1's own exclusions are measured (#2088) / Bỏ cả dòng SR-02.3-VAC để chỉ đo none_of của SR-02.1
+    stripped = [dict(r, none_of=[]) if r["use_case"] == VAC else r for r in _rules() if r["use_case"] != "SR-02.3-VAC"]
     leaked = [t for t in STAY_OUT if _use_case("VADS", t, stripped) == VAC]
     assert len(leaked) >= 8, leaked
     bare = [dict(r, all_of=[r"(?i)\bthao t[aá]c\b"]) if r["use_case"] == VAC else r for r in _rules()]
@@ -87,7 +88,8 @@ def test_use_case_row_route_and_fields_are_data():
     route = [r for r in routing._table("ams_use_case_routes")["rows"] if r["use_case"] == VAC]
     assert route == [{"use_case": VAC, "workflow_id": "wf_ams_sr_02_1_vac", "needs_confirmation": 0, "concludes": True}]
     fields = [r for r in routing._table("ams_use_case_fields")["rows"] if r["use_case"] == VAC]
-    assert fields == [{"project": "VADS", "use_case": VAC, "pl": "", "epic": "", "assignee": "", "monitor_only": True, "monitor_ams_required": False}]
+    assert fields == [{"project": "VADS", "use_case": VAC, "pl": "", "epic": "", "assignee": "", "monitor_only": True, "monitor_ams_required": False,
+                       "ack_comment": "", "required_in_use_case": True, "labels": [], "final_assign_manual": False}]  # + ack_comment (#2841), required_in_use_case (#2798)
     ict = [r for r in routing._table("ams_use_case_routes")["rows"] if r["use_case"] == "SR-02.1"]
     assert ict == [{"use_case": "SR-02.1", "needs_confirmation": 0, "workflow_id": "wf_ams_sr_02_1", "concludes": False}]  # the ICT row is untouched
 
@@ -96,4 +98,4 @@ def test_the_fpt_shop_use_case_and_the_vaccine_one_are_two_workflows_with_separa
     pack = json.loads((Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs/ams-w2-order-payment-investigation.json").read_text("utf-8"))
     tenants = pack["deployment"]["workflow_tenants"]
     assert tenants["wf_ams_sr_02_1"] == ["fptshop"] and tenants["wf_ams_sr_02_1_vac"] == ["long_chau"]
-    assert {w["id"]: w["version"] for w in pack["workflows"] if w["id"].startswith("wf_ams_sr_02_1")} == {"wf_ams_sr_02_1": "2.1.5", "wf_ams_sr_02_1_vac": "1.0.2"}
+    assert {w["id"]: w["version"] for w in pack["workflows"] if w["id"].startswith("wf_ams_sr_02_1")} == {"wf_ams_sr_02_1": "2.1.5", "wf_ams_sr_02_1_vac": "1.4.0"}

@@ -748,6 +748,7 @@
   "tables": [
     {
       "name": "hr_bhxh_insurance_rate_codes",
+      "row_key": ["rate_code"],
       "provenance": "real",
       "owner": "HR QHLĐ",
       "version": "1.1.0",

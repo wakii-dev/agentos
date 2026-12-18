@@ -1,0 +1,2652 @@
+{
+  "_comment": [
+    "INC-21.2 1.0.0 (#3068, spec ams-inc-21-2-aegis, owner duyệt 2026-12-11): shop in được boom giá thường / boom hotsale của SKU nhưng thiếu dòng khuyến mãi (FADS, FPT Shop). Workflow riêng đi đường tổng quát: đọc ticket + kiểm dữ liệu bắt buộc theo bảng W1 (mã shop, mã sản phẩm, ảnh/clip, mã CTKM — một nguồn), tra RSA ICT In Bom + PIM mỗi SKU (≤ 10) và Promotion ICT (getPromotionByCode + getPromotionRulesByCode) mỗi mã CTKM (≤ 5, bỏ trùng) bằng phiên SSO của Monitor, dựng một dòng dữ kiện cho mỗi cặp SKU × mã, kết luận bằng bảng quyết định (rule_table_decision, 10 luật loại trừ nhau + lookup_failed), tra PL / đội / độ ưu tiên ở ams_w2_conclusions, ghi chú + ảnh + một comment tag reporter qua một thẻ WF-W1-02 (khuôn INC-21.1 1.13.1). Nền tảng chưa có gọi workflow con đồng bộ nên các bước đọc ticket và phần kết chép từ wf_ams_inc_21_1 (như INC-26.1).",
+    "Loại khuyến mãi lên boom (AD-5, AD-6): bảng ams_boom_promo_outputs 1.0.0 là DỮ LIỆU — mỗi dòng {source: output | promotion, field, test: positive | text | list, kind, on_boom, label, verified_against}; boom_kind = on_boom (có phần tử khớp dòng on_boom = true) | not_on_boom (mọi phần tử khớp dòng on_boom = false) | unknown (còn lại ⇒ unexplained, PL Data). Dòng khởi tạo là GIẢ THUYẾT theo tên trường (verified_against = null), kiểm bằng response thật ở T-9; thêm loại KM không lên boom = thêm dòng on_boom = false, không sửa workflow.",
+    "OQ-12 TẠM (chờ owner chốt): excluded_by_hotsale tính MỌI kiểu promotionExcludeType (hotsale_code ∈ promotionExcludes[].code, hotsale ≠ chính mã đang xét); kiểu loại trừ ghi ở cột excl_type để sau này giới hạn một kiểu chỉ là sửa biểu thức hotsale_hits. Hiệu lực trong ngày: mốc ngày giờ của ICT Promotion không có offset (fromDate, toDate, shopConditions, creationTime, fromHour, toHour) là giờ Việt Nam (AD-14, #3311), mốc có offset (lastModificationTime của boom) quy về giờ VN; fromHour / toHour so với giờ VN tạo ticket; ngày không đọc được ⇒ coi là không chứng minh được hết hiệu lực (không kết luận promo_not_in_effect)."
+  ],
+  "workflow": {
+    "approver_role": "ams.approver",
+    "data_classes": [
+      "sales_data",
+      "shop_master_data",
+      "ticket_content",
+      "ticket_attachment"
+    ],
+    "data_purpose": "Đọc ticket Jira (bằng PAT của người chạy: tiêu đề, mô tả để lấy mã shop, mã sản phẩm, mã chương trình khuyến mãi, loại boom; tên tệp đính kèm để biết có ảnh/clip), rồi qua aegis bằng token SSO của chính người chạy đọc dữ liệu màn In Bom của RSA ICT (SKU có boom ở shop không, các mẫu boom, mã CTKM hotsale đang in, lần cập nhật), ngành hàng / loại hàng trên PIM và cấu hình chương trình khuyến mãi trên Promotion ICT (hiệu lực, shop, sản phẩm áp dụng / loại trừ, loại khuyến mãi, giờ tạo cơ cấu, CTKM loại trừ) cho tối đa 10 SKU × 5 mã CTKM, để kết luận vì sao boom thiếu dòng khuyến mãi theo bảng quyết định; chỉ đọc, không in boom, không có dữ liệu khách hàng hay nhân viên (mã nhân viên cập nhật cơ cấu không đưa ra ghi chú). Ghi chú + ảnh bằng chứng dựng từ dữ liệu của lượt chỉ lên ticket qua WF-W1-02 sau khi AMS duyệt.",
+    "definition": {
+      "domain": "ams",
+      "inputs": [
+        {
+          "label": "Mã ticket Jira",
+          "name": "issue_key",
+          "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
+          "required": true,
+          "type": "string",
+          "x-agentos-derive": {
+            "from_url": {
+              "hosts_config": "jira",
+              "path": [
+                "/browse/{value}"
+              ]
+            }
+          },
+          "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
+        },
+        {
+          "label": "Project Jira",
+          "name": "project_key",
+          "required": true,
+          "type": "string",
+          "x-agentos-derive": {
+            "from_slot": {
+              "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
+              "slot": "issue_key"
+            }
+          }
+        },
+        {
+          "label": "Loại ticket",
+          "name": "issue_type",
+          "required": true,
+          "type": "string",
+          "x-agentos-derive": {
+            "from_tool": [
+              {
+                "args": {
+                  "issue_key": "{slot.issue_key}"
+                },
+                "server": "jira-requester-read",
+                "take": "/issuetype",
+                "tool": "jira_get_issue"
+              }
+            ]
+          }
+        },
+        {
+          "label": "Mã shop",
+          "name": "shop_code",
+          "note": "Em đọc mã shop từ tiêu đề + mô tả ticket; ticket không ghi thì em hỏi anh chị.",
+          "pattern": "^[0-9]{5}$",
+          "required": false,
+          "type": "string",
+          "x-agentos-chat-required": true,
+          "x-agentos-derive": {
+            "from_tool": [
+              {
+                "args": {
+                  "issue_key": "{slot.issue_key}"
+                },
+                "pattern": "(?i)(?:(?<![^\\W_])(?:m[ãa][ \\t]*shop|shop|c[ửu]a[ \\t]*h[àa]ng)[ \\t|*_+~^:#.\\-]*|^\\s*(?:\\[|(?=[0-9]{5}\\s)))(?P<value>[0-9]{5})(?![0-9])",
+                "server": "jira-requester-read",
+                "take": [
+                  "/summary",
+                  "/description"
+                ],
+                "tool": "jira_get_issue"
+              }
+            ]
+          },
+          "x-agentos-pattern-reason": "Mã shop FPT Shop gồm 5 chữ số."
+        },
+        {
+          "label": "Mã sản phẩm",
+          "name": "sku",
+          "note": "Một mã sản phẩm. Nhiều mã: dùng ô Các mã sản phẩm; bỏ trống cả hai thì đọc mã từ tiêu đề + mô tả ticket.",
+          "pattern": "^[0-9]{8}$",
+          "required": false,
+          "type": "string",
+          "x-agentos-pattern-reason": "Mã sản phẩm FPT Shop gồm 8 chữ số."
+        },
+        {
+          "advanced": true,
+          "label": "PL do AMS kết luận",
+          "name": "pl",
+          "note": "PL + đội lấy theo kết luận ở bảng ams_w2_conclusions (chỉ các nhánh chuyển dự án có PL); chỉ khai khi AMS muốn dùng PL khác. Nhánh phản hồi requester (Bước 8) chỉ ghi PL Data để phân loại (#2515), không chuyển đội, ô này không áp cho nhánh đó.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "items": {
+            "pattern": "^[0-9]{8}$",
+            "type": "string"
+          },
+          "label": "Các mã sản phẩm (SKU)",
+          "name": "skus",
+          "note": "Mọi SKU của ticket (tối đa 10). Em đọc từ tiêu đề + mô tả ticket; ticket không ghi thì em hỏi anh chị.",
+          "required": false,
+          "type": "array",
+          "x-agentos-chat-required": true,
+          "x-agentos-derive": {
+            "from_tool": [
+              {
+                "args": {
+                  "issue_key": "{slot.issue_key}"
+                },
+                "pattern": "(?<![0-9/_-])(?P<value>[0-9]{8})(?![0-9/_]|-[0-9])",
+                "server": "jira-requester-read",
+                "take": [
+                  "/summary",
+                  "/description"
+                ],
+                "tool": "jira_get_issue"
+              }
+            ]
+          },
+          "x-agentos-pattern-reason": "Mỗi mã sản phẩm FPT Shop gồm 8 chữ số."
+        },
+        {
+          "name": "promo_codes",
+          "type": "array",
+          "label": "Các mã chương trình khuyến mãi",
+          "required": false,
+          "x-agentos-chat-required": true,
+          "items": {
+            "type": "string",
+            "pattern": "^KM-[0-9]{4}-[0-9]{4}$"
+          },
+          "x-agentos-pattern-reason": "Mã chương trình khuyến mãi FPT Shop có dạng KM-MMYY-NNNN (ví dụ KM-1126-0810).",
+          "x-agentos-derive": {
+            "from_tool": [
+              {
+                "server": "jira-requester-read",
+                "tool": "jira_get_issue",
+                "args": {
+                  "issue_key": "{slot.issue_key}"
+                },
+                "take": [
+                  "/summary",
+                  "/description"
+                ],
+                "pattern": "(?i)(?<![0-9a-z_-])(?P<value>KM-[0-9]{4}-[0-9]{4})(?![0-9a-z_-])"
+              }
+            ]
+          },
+          "note": "Mọi mã chương trình khuyến mãi của ticket (tối đa 5). Em đọc từ tiêu đề + mô tả ticket; ticket không ghi thì em hỏi anh chị."
+        },
+        {
+          "items": {
+            "type": "string",
+            "pattern": "^(BoomGia|BoomGia_Hotsale)$"
+          },
+          "label": "Loại boom requester nêu",
+          "name": "boom_groups",
+          "note": "Bỏ trống thì đọc từ ticket (boom giá / hotsale); không nêu thì chỉ cần có boom giá hoặc boom hotsale.",
+          "required": false,
+          "type": "array",
+          "x-agentos-pattern-reason": "Loại boom là BoomGia (boom giá) hoặc BoomGia_Hotsale (boom hotsale)."
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã voucher",
+          "name": "voucher_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thông tin shop từ KSNH",
+          "name": "shop_info",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã kết nối kho",
+          "name": "connector_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã đơn hàng",
+          "name": "order_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Hình thức thanh toán",
+          "name": "payment_method",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
+          "name": "attachment_id",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
+          "name": "return_order_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mục đích xuất dữ liệu",
+          "name": "export_purpose",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Kỳ cần xuất (YYYY-MM)",
+          "name": "period",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thư công ty của người yêu cầu (nhận link)",
+          "name": "requester_email",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Tài khoản cần phân quyền",
+          "name": "username",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Vai trò IAM cần cấp",
+          "name": "role",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Phạm vi cấp quyền",
+          "name": "scope",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Monitor (AMS)",
+          "name": "monitor",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "SĐT khách hàng",
+          "name": "customer_phone",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã chương trình khuyến mãi voucher ORCA",
+          "name": "promotion_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Từ ngày kiểm tra tin PTT",
+          "name": "date_from",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "date"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Đến ngày kiểm tra tin PTT",
+          "name": "date_to",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "date"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã KH đúng (nhận mã TCQG)",
+          "name": "customer_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã KH còn lại (mã cần gỡ mã TCQG)",
+          "name": "customer_code_other",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã TCQG cần chuyển",
+          "name": "tcqg_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thông tin mũi tiêm cần cập nhật",
+          "name": "dose_info",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Ngày nhận tin (YYYY-MM-DD)",
+          "name": "message_date",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Kênh nhận tin",
+          "name": "channel",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Nội dung tin",
+          "name": "message_content",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Địa chỉ (theo ticket)",
+          "name": "shop_address",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Account shop (theo ticket)",
+          "name": "shop_account",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã mũi tiêm cần xoá",
+          "name": "dose_id",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Phòng ban",
+          "name": "department",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Email user",
+          "name": "user_email",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Group mail phân quyền phê duyệt (FLC@…)",
+          "name": "approval_group_mail",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Giá trị shop đã mã hoá (DSMS)",
+          "name": "shop_value",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Link/space/project cần phân quyền",
+          "name": "access_request",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
+          "name": "request_reason",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Group cần add (Confluence)",
+          "name": "group",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Account NCC",
+          "name": "supplier_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã PO",
+          "name": "po_no",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Khu vực mới",
+          "name": "new_region",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Project Jira cần cấp quyền",
+          "name": "jira_project",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Vai trò trong project Jira (vd: Users, Developers)",
+          "name": "jira_role",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "mcp_server_strategies": {
+        "ict-boom-read": "item_actor_sso",
+        "ict-promotion-read": "item_actor_sso"
+      },
+      "name": "INC-21.2 - Boom giá / boom hotsale hiện nhưng không có dòng khuyến mãi",
+      "result_steps": [
+        {
+          "columns": [
+            "shop",
+            "sku",
+            "sku_name",
+            "industry_text",
+            "product_type_text",
+            "groups_present_text",
+            "hotsale_text",
+            "promo_code",
+            "promo_name",
+            "effect_text",
+            "shop_text",
+            "scope_text",
+            "kind_text",
+            "promo_created_text",
+            "boom_updated_text",
+            "excl_text",
+            "check_id",
+            "detail"
+          ],
+          "headline": "detail",
+          "key_columns": [
+            "sku",
+            "promo_code",
+            "kind_text",
+            "check_id"
+          ],
+          "labels": {
+            "boom_updated_text": "Dữ liệu boom cập nhật lúc",
+            "check_id": "Kết luận",
+            "detail": "Lý do",
+            "effect_text": "Hiệu lực",
+            "excl_text": "Loại trừ CTKM hotsale",
+            "groups_present_text": "Nhóm boom có",
+            "hotsale_text": "CTKM hotsale đang in",
+            "industry_text": "Ngành hàng",
+            "kind_text": "Loại khuyến mãi",
+            "product_type_text": "Loại hàng",
+            "promo_code": "Mã KM",
+            "promo_created_text": "Cơ cấu tạo lúc",
+            "promo_name": "Tên KM",
+            "scope_text": "SKU trong cơ cấu",
+            "shop": "Shop",
+            "shop_text": "Shop áp dụng",
+            "sku": "SKU",
+            "sku_name": "Tên sản phẩm"
+          },
+          "step": "s07d_result",
+          "value_labels": {
+            "check_id": {
+              "boom_data_stale": "Dữ liệu boom chưa cập nhật (8)",
+              "boom_missing": "Boom chưa hiện (thuộc lỗi không in được boom)",
+              "excluded_by_hotsale": "Chuyển Data: cơ cấu loại trừ CTKM hotsale",
+              "lookup_failed": "Chưa tra được",
+              "need_info": "Thiếu thông tin (8)",
+              "promo_kind_not_on_boom": "Loại KM không lên boom (8)",
+              "promo_not_found": "Mã KM không có trên hệ thống (8)",
+              "promo_not_in_effect": "KM ngoài hiệu lực (8)",
+              "shop_not_applied": "KM không áp cho shop (8)",
+              "sku_not_in_promo": "SKU không thuộc KM (8)",
+              "unexplained": "Chuyển Data: chưa giải thích được"
+            }
+          }
+        },
+        {
+          "columns": [
+            "agent_comment_note"
+          ],
+          "labels": {
+            "agent_comment_note": "Ghi chú lịch sử bình luận"
+          },
+          "step": "s00r_required"
+        }
+      ],
+      "steps": [
+        {
+          "depends_on": [],
+          "id": "s00a_jira_get_issue",
+          "params": {
+            "issue_key": "${issue_key}"
+          },
+          "skill_ref": {
+            "skill_id": "mcp_jira_requester_read_jira_get_issue",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.2#0.1",
+          "title": "Đọc ticket Jira: mã shop, mã sản phẩm, mã chương trình khuyến mãi, ảnh lỗi (0.1)",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s00a_jira_get_issue"
+          ],
+          "id": "s00r_required_agent_comments",
+          "inputs": {
+            "issue_key": "${issue_key}"
+          },
+          "skill_ref": {
+            "skill_id": "ticket_agent_comments",
+            "version": "1.0.0"
+          },
+          "title": "Đọc lịch sử bình luận đã ghi trên ticket (#2403)",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s00a_jira_get_issue",
+            "s00r_required_agent_comments"
+          ],
+          "id": "s00r_required",
+          "inputs": {
+            "rows": [
+              {
+                "agent_comment_times": "${s00r_required_agent_comments.rows}",
+                "attachments": "${s00a_jira_get_issue.attachments?}",
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "description": "${s00a_jira_get_issue.description?}",
+                "provided": {},
+                "required": "${table.ams_required_fields}",
+                "summary": "${s00a_jira_get_issue.summary?}",
+                "use_case": "INC-21.2"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "ams_ticket_required_check",
+            "version": "1.2.0"
+          },
+          "title": "Kiểm mã shop, mã sản phẩm, mã chương trình khuyến mãi và ảnh/clip trong tiêu đề, mô tả và bình luận ticket theo cùng dữ liệu bắt buộc với W1",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s00a_jira_get_issue"
+          ],
+          "id": "s00b_media_check",
+          "inputs": {
+            "rows": [
+              {
+                "ticket_attachments": "${s00a_jira_get_issue.attachments?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "has_media",
+                "expr": "any([regex_match(cell_text(map_value('filename', a, '')), '(?i)\\\\.(jpe?g|png|heic|webp|mp4|mov)$') for a in (col['ticket_attachments'] or []) if a])"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#0.2",
+          "title": "Kiểm ticket đã có ảnh/clip màn hình boom đính kèm chưa (jpg, jpeg, png, heic, webp, mp4, mov)",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s00b_media_check",
+            "s00r_required"
+          ],
+          "id": "s00c_ticket_fields",
+          "inputs": {
+            "rows": [
+              {
+                "groups_typed": "${boom_groups?}",
+                "has_media": "${s00b_media_check.rows_derived.0.has_media}",
+                "key": "${s00r_required.rows_derived.0.key}",
+                "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
+                "req_present": "${s00r_required.rows_derived.0.present}",
+                "req_rules": "${s00r_required.rows_derived.0.rules}",
+                "shop_typed": "${shop_code?}",
+                "sku_typed": "${sku?}",
+                "skus_typed": "${skus?}",
+                "text": "${s00r_required.rows_derived.0.text}",
+                "promos_typed": "${promo_codes?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "shop_indices",
+                "expr": "[i for i, r in enumerate(col['req_rules']) if map_value('field', r) == 'shop']"
+              },
+              {
+                "as": "shop_index",
+                "expr": "col['shop_indices'][0] if len(col['shop_indices']) == 1 else {}['Cấu hình INC-21.1 cần đúng một dòng mã shop']"
+              },
+              {
+                "as": "shop_ticket",
+                "expr": "regex_extract(col['key'], col['req_rules'][col['shop_index']]['pattern'], 1) or regex_extract(col['key'], col['req_rules'][col['shop_index']]['pattern'], 2)"
+              },
+              {
+                "as": "shop_present",
+                "expr": "col['req_present'][col['shop_index']] == 1 and regex_match(col['shop_ticket'], '^\\\\d{5}$')"
+              },
+              {
+                "as": "sku_indices",
+                "expr": "[i for i, r in enumerate(col['req_rules']) if map_value('field', r) == 'sku']"
+              },
+              {
+                "as": "sku_index",
+                "expr": "col['sku_indices'][0] if len(col['sku_indices']) == 1 else {}['Cấu hình INC-21.1 cần đúng một dòng mã sản phẩm']"
+              },
+              {
+                "as": "sku_pattern",
+                "expr": "col['req_rules'][col['sku_index']]['pattern']"
+              },
+              {
+                "as": "group_words",
+                "expr": "[['BoomGia', 'bo{1,2}m\\\\s*gia(?!\\\\s*[/,-]?\\\\s*hot)'], ['BoomGia_Hotsale', 'hot\\\\s*-?\\\\s*sale']]"
+              },
+              {
+                "as": "all_groups",
+                "expr": "['BoomGia', 'BoomGia_Hotsale']"
+              },
+              {
+                "as": "max_skus",
+                "expr": "10"
+              },
+              {
+                "as": "shop_typed_trimmed",
+                "expr": "regex_extract(cell_text(col['shop_typed']), '^\\\\s*(.*?)\\\\s*$', 1)"
+              },
+              {
+                "as": "shop",
+                "expr": "(col['shop_typed_trimmed'] if regex_match(col['shop_typed_trimmed'], '^\\\\d{5}$') else col['shop_ticket']) if col['shop_present'] else ''"
+              },
+              {
+                "as": "phone_imei",
+                "expr": "'^(?:0[0-9]{9,10}|[0-9]{15})$'"
+              },
+              {
+                "as": "price_shape",
+                "expr": "'^[0-9]{1,3}(?:[.,][0-9]{3})+(?:d|vnd)?$'"
+              },
+              {
+                "as": "date_shape",
+                "expr": "'^[0-9]{1,4}[-/.][0-9]{1,2}[-/.][0-9]{1,4}$'"
+              },
+              {
+                "as": "typed_pieces",
+                "expr": "[q for x in (col['skus_typed'] or []) + [col['sku_typed']] for p in regex_findall(cell_text(x), '[^\\\\s,;]+') for t in [regex_extract(p, '^[.:()\\\\[\\\\]]*(.*?)[.:()\\\\[\\\\]]*$', 1)] for q in split_text(t, '/') if regex_match(q, '[0-9]') and not regex_match(fold_text(q), col['price_shape']) and not regex_match(q, col['date_shape']) and (regex_findall(q, col['sku_pattern']) == [q] or ((len(q) >= 5 or regex_match(q, '[-_]')) and not regex_match(q, col['phone_imei'])))]"
+              },
+              {
+                "as": "typed_all",
+                "expr": "[q for q in col['typed_pieces'] if regex_findall(q, col['sku_pattern']) == [q]]"
+              },
+              {
+                "as": "typed_skus",
+                "expr": "[c for i, c in enumerate(col['typed_all']) if c not in col['typed_all'][:i]]"
+              },
+              {
+                "as": "code_token",
+                "expr": "'(?i)(?<![0-9a-z_/-])(?<![0-9][.,])(?!\\\\d{1,4}[-/.]\\\\d{1,2}[-/.]\\\\d{1,4}\\\\b)[0-9a-z]*[0-9][0-9a-z]*(?:[-_][0-9a-z]+)*(?![0-9a-z_/-]|[.,][0-9a-z])'"
+              },
+              {
+                "as": "code_label",
+                "expr": "'(?<![a-z0-9])(?:ma\\\\s*s(?:an\\\\s*pham|p)|msp|skus?)\\\\b[^a-z0-9\\\\n]{0,12}(?:[0-9a-z_./-]*[0-9][0-9a-z_./-]*(?![0-9a-z_./-])[ \\\\t,;]*)*(?:\\\\n[ \\\\t]*(?:[0-9][0-9a-z_-]*(?![0-9a-z_-])[ \\\\t,;]*)+(?=\\\\n|$))*'"
+              },
+              {
+                "as": "typed_bad",
+                "expr": "[q for q in col['typed_pieces'] if regex_findall(q, col['sku_pattern']) != [q]]"
+              },
+              {
+                "as": "label_windows",
+                "expr": "regex_findall(col['key'], col['code_label'])"
+              },
+              {
+                "as": "label_pieces",
+                "expr": "[t for v in col['label_windows'] for p in regex_findall(v, '[^\\\\s,;]+') for t in [regex_extract(p, '^[.:()\\\\[\\\\]]*(.*?)[.:()\\\\[\\\\]]*$', 1)] if regex_match(t, '[0-9]')]"
+              },
+              {
+                "as": "label_split",
+                "expr": "[z for t in col['label_pieces'] if regex_match(t, '/') for z in split_text(t, '/') if regex_match(z, '[0-9]') and not regex_match(fold_text(z), col['price_shape']) and not regex_match(z, col['date_shape']) and (regex_findall(z, col['sku_pattern']) == [z] or ((len(z) >= 5 or regex_match(z, '[-_]')) and not regex_match(z, col['phone_imei'])))]"
+              },
+              {
+                "as": "label_skus",
+                "expr": "[z for z in col['label_split'] if regex_findall(z, col['sku_pattern']) == [z]]"
+              },
+              {
+                "as": "label_odd",
+                "expr": "[t for t in col['label_pieces'] if not regex_match(t, '/') and regex_match(t, '[.]') and regex_match(t, '[0-9]{5}') and not regex_match(t, '^[0-9]{1,3}(?:[.,][0-9]{3})+(?:d|vnd)?$')]"
+              },
+              {
+                "as": "label_tokens",
+                "expr": "[t for v in col['label_windows'] for t in regex_findall(v, col['code_token']) if (len(t) >= 5 or regex_match(t, '[-_]')) and not regex_match(t, col['phone_imei'])] + col['label_odd'] + [z for z in col['label_split'] if regex_findall(z, col['sku_pattern']) != [z]]"
+              },
+              {
+                "as": "text_window",
+                "expr": "cell_text(col['text'])[:10000]"
+              },
+              {
+                "as": "label_codes",
+                "expr": "[regex_extract(col['text_window'], '(?i)(?<![0-9a-z_./-])' + text_replace(t, '.', '\\\\.') + '(?![0-9a-z_./-])') or t for t in col['label_tokens']]"
+              },
+              {
+                "as": "text_skus",
+                "expr": "[s for s in regex_findall(col['key'], col['sku_pattern']) + col['label_skus'] if col['shop'] == '' or not regex_match(s, '^' + col['shop'])]"
+              },
+              {
+                "as": "base_skus",
+                "expr": "col['typed_skus'] if len(col['typed_skus']) > 0 else [c for i, c in enumerate(col['text_skus']) if c not in col['text_skus'][:i]]"
+              },
+              {
+                "as": "extra_codes",
+                "expr": "[t for t in col['typed_bad'] + col['label_codes'] if t != col['shop'] and regex_findall(t, col['sku_pattern']) != [t]]"
+              },
+              {
+                "as": "sku_all",
+                "expr": "col['base_skus'] + col['extra_codes']"
+              },
+              {
+                "as": "skus",
+                "expr": "[c for i, c in enumerate(col['sku_all']) if upper_text(c) not in [upper_text(x) for x in col['sku_all'][:i]]]"
+              },
+              {
+                "as": "sku_count",
+                "expr": "len(col['skus'])"
+              },
+              {
+                "as": "groups_asked",
+                "expr": "[g for g in col['all_groups'] if g in [cell_text(x) for x in (col['groups_typed'] or [])]] if len(col['groups_typed'] or []) > 0 else [w[0] for w in col['group_words'] if regex_match(col['key'], w[1])]"
+              },
+              {
+                "as": "groups_wanted",
+                "expr": "col['groups_asked'] if len(col['groups_asked']) > 0 else col['all_groups']"
+              },
+              {
+                "as": "groups_named",
+                "expr": "1 if len(col['groups_asked']) > 0 else 0"
+              },
+              {
+                "as": "monitor_email",
+                "expr": "cell_text(col['monitor_email'])"
+              },
+              {
+                "as": "has_monitor",
+                "expr": "1 if col['monitor_email'] != '' else 0"
+              },
+              {
+                "as": "promo_indices",
+                "expr": "[i for i, r in enumerate(col['req_rules']) if map_value('field', r) == 'promotion' + '_code']"
+              },
+              {
+                "as": "promo_index",
+                "expr": "col['promo_indices'][0] if len(col['promo_indices']) == 1 else {}['Cấu hình INC-21.2 cần đúng một dòng mã chương trình khuyến mãi']"
+              },
+              {
+                "as": "promo_pattern",
+                "expr": "col['req_rules'][col['promo_index']]['pattern']"
+              },
+              {
+                "as": "max_promos",
+                "expr": "5"
+              },
+              {
+                "as": "promo_typed",
+                "expr": "[upper_text(c) for c in [regex_extract(cell_text(x), '^\\\\s*(.*?)\\\\s*$', 1) for x in (col['promos_typed'] or [])] if c != '' and regex_match(c, '(?i)^(?:' + col['promo_pattern'] + ')$')]"
+              },
+              {
+                "as": "promo_text",
+                "expr": "[upper_text(c) for c in regex_findall(col['key'], '(?i)' + col['promo_pattern'])]"
+              },
+              {
+                "as": "promo_all",
+                "expr": "col['promo_typed'] if len(col['promo_typed']) > 0 else col['promo_text']"
+              },
+              {
+                "as": "promos",
+                "expr": "[c for i, c in enumerate(col['promo_all']) if c not in col['promo_all'][:i]]"
+              },
+              {
+                "as": "promo_count",
+                "expr": "len(col['promos'])"
+              },
+              {
+                "as": "missing",
+                "expr": "[x for x in ['mã shop' if not col['shop_present'] or col['shop'] == '' else '', 'mã sản phẩm (SKU)' if col['sku_count'] == 0 else '', 'ảnh/clip màn hình boom' if not col['has_media'] else '', 'mã chương trình khuyến mãi (dạng KM-0000-0000)' if col['promo_count'] == 0 else '', ('quá ' + cell_text(col['max_skus']) + ' mã sản phẩm một lượt (ticket có ' + cell_text(col['sku_count']) + ' mã)') if col['sku_count'] > col['max_skus'] else '', ('quá ' + cell_text(col['max_promos']) + ' mã khuyến mãi một lượt (ticket có ' + cell_text(col['promo_count']) + ' mã)') if col['promo_count'] > col['max_promos'] else ''] if x != '']"
+              },
+              {
+                "as": "ready",
+                "expr": "1 if len(col['missing']) == 0 and col['has_monitor'] == 1 else 0"
+              },
+              {
+                "as": "run_skus",
+                "expr": "col['skus'] if col['ready'] == 1 else []"
+              },
+              {
+                "as": "run_promos",
+                "expr": "col['promos'] if col['ready'] == 1 else []"
+              },
+              {
+                "as": "lookup",
+                "expr": "[{'sku': c, 'monitor_email': col['monitor_email']} for c in col['run_skus']]"
+              },
+              {
+                "as": "promo_lookup",
+                "expr": "[{'promo_code': c, 'monitor_email': col['monitor_email']} for c in col['run_promos']]"
+              },
+              {
+                "as": "missing_text",
+                "expr": "join_text(col['missing'], ', ')"
+              },
+              {
+                "as": "skus_text",
+                "expr": "join_text(col['skus'], ', ')"
+              },
+              {
+                "as": "promos_text",
+                "expr": "join_text(col['promos'], ', ')"
+              },
+              {
+                "as": "source",
+                "expr": "'nhập khi chạy' if len(col['typed_skus']) > 0 else 'đọc từ tiêu đề + mô tả ticket'"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.2#2.1",
+          "title": "Gom mã shop 5 số, mã sản phẩm, mã chương trình khuyến mãi, nhóm boom requester nêu, ảnh lỗi và Monitor để tra cứu; cùng một mẫu cho giá trị và cho có / thiếu (#2398)",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s00c_ticket_fields"
+          ],
+          "for_each": {
+            "actor_from": "${item.monitor_email}",
+            "as": "item",
+            "max_items": 10,
+            "on_item_error": "continue",
+            "over": "${s00c_ticket_fields.rows_derived.0.lookup}"
+          },
+          "guard": "s00c_ticket_fields.rows_derived.0.ready == 1",
+          "id": "s01_get_boom_status",
+          "params": {
+            "item_code": "${item.sku}",
+            "shop_code": "${s00c_ticket_fields.rows_derived.0.shop}"
+          },
+          "skill_ref": {
+            "skill_id": "mcp_ict_boom_read_get_boom_status",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#1",
+          "title": "Tra RSA ICT > In Bom: SKU có boom giá / hotsale ở shop không, CTKM hotsale đang in, giờ cập nhật (mỗi SKU một lần) — bằng phiên đăng nhập của Monitor ticket",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s01_get_boom_status"
+          ],
+          "for_each": {
+            "actor_from": "${item.monitor_email}",
+            "as": "item",
+            "max_items": 10,
+            "on_item_error": "continue",
+            "over": "${s00c_ticket_fields.rows_derived.0.lookup}"
+          },
+          "guard": "s00c_ticket_fields.rows_derived.0.ready == 1",
+          "id": "s02_get_product_by_sku",
+          "params": {
+            "sku": "${item.sku}"
+          },
+          "skill_ref": {
+            "skill_id": "mcp_ict_boom_read_get_product_by_sku",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#2",
+          "title": "Tra PIM > Quản lý sản phẩm: tên, ngành hàng, loại hàng của SKU (mỗi SKU một lần) — bằng phiên đăng nhập của Monitor ticket",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s02_get_product_by_sku"
+          ],
+          "for_each": {
+            "actor_from": "${promo.monitor_email}",
+            "as": "promo",
+            "max_items": 5,
+            "on_item_error": "continue",
+            "over": "${s00c_ticket_fields.rows_derived.0.promo_lookup}"
+          },
+          "guard": "s00c_ticket_fields.rows_derived.0.ready == 1",
+          "id": "s03_get_promotion_by_code",
+          "params": {
+            "promotion_code": "${promo.promo_code}"
+          },
+          "skill_ref": {
+            "skill_id": "mcp_ict_promotion_read_get_promotion_by_code",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.2#4.3",
+          "title": "Tra Promotion ICT: thời gian hiệu lực, shop, sản phẩm áp dụng / loại trừ, trả góp của từng mã CTKM (mỗi mã một lần) — bằng phiên đăng nhập của Monitor ticket",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s03_get_promotion_by_code"
+          ],
+          "for_each": {
+            "actor_from": "${promo.monitor_email}",
+            "as": "promo",
+            "max_items": 5,
+            "on_item_error": "continue",
+            "over": "${s00c_ticket_fields.rows_derived.0.promo_lookup}"
+          },
+          "guard": "s00c_ticket_fields.rows_derived.0.ready == 1",
+          "id": "s04_get_promotion_rules_by_code",
+          "params": {
+            "promotion_code": "${promo.promo_code}"
+          },
+          "skill_ref": {
+            "skill_id": "mcp_ict_promotion_read_get_promotion_rules_by_code",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.2#4.4",
+          "title": "Tra Promotion ICT: giờ tạo cơ cấu, CTKM loại trừ, điều kiện đầu ra (loại khuyến mãi) của từng mã CTKM (mỗi mã một lần) — bằng phiên đăng nhập của Monitor ticket",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s04_get_promotion_rules_by_code"
+          ],
+          "id": "s05a_dates",
+          "inputs": {
+            "rows": [
+              {
+                "boom_items": "${s01_get_boom_status.items?}",
+                "created": "${s00a_jira_get_issue.created?}",
+                "promo_items": "${s03_get_promotion_by_code.items?}",
+                "rules_items": "${s04_get_promotion_rules_by_code.items?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {
+              "created": "ISO8601"
+            },
+            "derivations": [
+              {
+                "as": "created_vn",
+                "expr": "dt_in_zone(col['created'], run_zone) if not_null(col['created']) else None"
+              },
+              {
+                "as": "cv",
+                "expr": "dt_text(col['created_vn'], 'yyyy-MM-dd HH:mm:ss') if not_null(col['created_vn']) else ''"
+              },
+              {
+                "as": "ct",
+                "expr": "col['cv'][11:16] if col['cv'] != '' else ''"
+              },
+              {
+                "as": "created_text",
+                "expr": "(col['cv'][8:10] + '/' + col['cv'][5:7] + '/' + col['cv'][:4] + ' ' + col['cv'][11:16] + ' giờ VN') if col['cv'] != '' else 'chưa có'"
+              },
+              {
+                "as": "texts",
+                "expr": "[cell_text(v) for v in [map_value('lastModificationTime', (map_value('items', b, []) or [None])[0]) for b in (col['boom_items'] or []) if not_null(b)] + [map_value(k, p) for p in (col['promo_items'] or []) if not_null(p) for k in ['fromDate', 'toDate']] + [map_value(k, s) for p in (col['promo_items'] or []) if not_null(p) for s in (map_value('shopConditions', p) or []) for k in ['fromDate', 'toDate']] + [map_value('creationTime', r) for r in (col['rules_items'] or []) if not_null(r)] if cell_text(v) != '' and not regex_match(cell_text(v), '^\\\\s*0001-.*$')]"
+              },
+              {
+                "as": "date_rows",
+                "expr": "[{'text': t, 'iso': t, 'bare': 1 if regex_match(regex_extract(t, '^\\\\s*(.*?)\\\\s*$', 1), '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') else 0, 'aware': 1 if regex_match(t, '[T ][0-9]{2}:[0-9]{2}(:[0-9]{2})?([.][0-9]+)?[ ]?(Z|[+-][0-9]{2}(:?[0-9]{2})?)[ ]*$') else 0} for i, t in enumerate(col['texts']) if t not in col['texts'][:i]]"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.2#4.1",
+          "title": "Các mốc thời gian cần so (giờ tạo ticket, giờ cập nhật dữ liệu boom, ngày hiệu lực CTKM và của shop, giờ tạo cơ cấu) thành một bảng; giờ tạo ticket quy về giờ Việt Nam",
+          "type": "ai_generated",
+          "guard": "s00c_ticket_fields.rows_derived.0.has_monitor == 1"
+        },
+        {
+          "depends_on": [
+            "s05a_dates"
+          ],
+          "id": "s05b_dates_vn",
+          "inputs": {
+            "rows": "${s05a_dates.rows_derived.0.date_rows}"
+          },
+          "params": {
+            "column_formats": {
+              "iso": "ISO8601"
+            },
+            "derivations": [
+              {
+                "as": "vn_a",
+                "expr": "(dt_text(dt_in_zone(col['iso'], run_zone), 'yyyy-MM-dd HH:mm:ss') if col['aware'] == 1 else dt_text(col['iso'], 'yyyy-MM-dd HH:mm:ss')) if not_null(col['iso']) else ''"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.2#4.2",
+          "title": "Đọc các mốc thời gian theo ISO-8601: mốc có offset quy về giờ Việt Nam, mốc ICT không có offset đã là giờ Việt Nam (giữ nguyên giờ, AD-14); không đọc được ⇒ trống",
+          "type": "ai_generated",
+          "guard": "s00c_ticket_fields.rows_derived.0.has_monitor == 1"
+        },
+        {
+          "depends_on": [
+            "s05b_dates_vn"
+          ],
+          "id": "s05c_gather",
+          "inputs": {
+            "rows": [
+              {
+                "boom_items": "${s01_get_boom_status.items}",
+                "boom_report": "${s01_get_boom_status.report}",
+                "codes": "${s00c_ticket_fields.rows_derived.0.run_skus}",
+                "created_text": "${s05a_dates.rows_derived.0.created_text}",
+                "ct": "${s05a_dates.rows_derived.0.ct}",
+                "cv": "${s05a_dates.rows_derived.0.cv}",
+                "dates": "${s05b_dates_vn.rows_derived?}",
+                "err_labels": "${table.ams_tool_error_labels}",
+                "groups_named": "${s00c_ticket_fields.rows_derived.0.groups_named}",
+                "groups_wanted": "${s00c_ticket_fields.rows_derived.0.groups_wanted}",
+                "kinds": "${table.ams_boom_promo_outputs}",
+                "missing_text": "${s00c_ticket_fields.rows_derived.0.missing_text}",
+                "pim_items": "${s02_get_product_by_sku.items}",
+                "pim_report": "${s02_get_product_by_sku.report}",
+                "project": "${project_key}",
+                "promo_items": "${s03_get_promotion_by_code.items}",
+                "promo_report": "${s03_get_promotion_by_code.report}",
+                "promos": "${s00c_ticket_fields.rows_derived.0.run_promos}",
+                "promos_text": "${s00c_ticket_fields.rows_derived.0.promos_text}",
+                "ready": "${s00c_ticket_fields.rows_derived.0.ready}",
+                "rules_items": "${s04_get_promotion_rules_by_code.items}",
+                "rules_report": "${s04_get_promotion_rules_by_code.report}",
+                "shop": "${s00c_ticket_fields.rows_derived.0.shop}",
+                "skus_text": "${s00c_ticket_fields.rows_derived.0.skus_text}",
+                "use_case": "INC-21.2"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "err_map",
+                "expr": "dict([[cell_text(map_value('status', r)), cell_text(map_value('label', r))] for r in (col['err_labels'] or []) if cell_text(map_value('status', r)) != '' and cell_text(map_value('server', r)) == ''])"
+              },
+              {
+                "as": "date_a",
+                "expr": "dict([[cell_text(map_value('text', r)), cell_text(map_value('vn_a', r))] for r in (map_value('records', col['dates'], col['dates']) or []) if cell_text(map_value('vn_a', r)) != ''])"
+              },
+              {
+                "as": "day_only",
+                "expr": "dict([[cell_text(map_value('text', r)), int(num(map_value('bare', r)) or 0)] for r in (map_value('records', col['dates'], col['dates']) or [])])"
+              },
+              {
+                "as": "call_err",
+                "expr": "dict([[x[0] + '|' + str(x[1]), (first_text([cell_text(map_value('label', r)) for r in (col['err_labels'] or []) if cell_text(map_value('match', r)) != '' and regex_match(cell_text(map_value('error', rep)), cell_text(map_value('match', r)))]) or map_value(regex_extract(cell_text(map_value('error', rep)), '(?:status:\\\\s*|HTTP\\\\s+)([0-9]{3})', 1), col['err_map'], 'lỗi khi tra — chi tiết ở trang lượt chạy'))] for x in [[k, i, (reps or [])[i] if i < len(reps or []) else None] for k, reps, n in [['boom', col['boom_report'], len(col['codes'] or [])], ['pim', col['pim_report'], len(col['codes'] or [])], ['promo', col['promo_report'], len(col['promos'] or [])], ['rules', col['rules_report'], len(col['promos'] or [])]] for i in range(n)] for rep in [x[2]] if cell_text(map_value('status', rep)) == 'failed'])"
+              },
+              {
+                "as": "pair_err",
+                "expr": "dict([[str(i) + '|' + str(j), join_text([t for t in [('In Bom: ' + map_value('boom|' + str(i), col['call_err'], '')) if map_value('boom|' + str(i), col['call_err'], '') != '' else '', ('PIM: ' + map_value('pim|' + str(i), col['call_err'], '')) if map_value('pim|' + str(i), col['call_err'], '') != '' else '', ('Promotion (cấu hình): ' + map_value('promo|' + str(j), col['call_err'], '')) if map_value('promo|' + str(j), col['call_err'], '') != '' else '', ('Promotion (quy tắc): ' + map_value('rules|' + str(j), col['call_err'], '')) if map_value('rules|' + str(j), col['call_err'], '') != '' else ''] if t != ''], '; ')] for i, c in enumerate(col['codes']) for j, p in enumerate(col['promos']) if col['ready'] == 1])"
+              },
+              {
+                "as": "pairs",
+                "expr": "[{'sku': c, 'promo_code': p, 'boom': (col['boom_items'] or [])[i] if i < len(col['boom_items'] or []) else None, 'pim': (col['pim_items'] or [])[i] if i < len(col['pim_items'] or []) else None, 'promo': (col['promo_items'] or [])[j] if j < len(col['promo_items'] or []) else None, 'rules': (col['rules_items'] or [])[j] if j < len(col['rules_items'] or []) else None, 'lookup_error': map_value(str(i) + '|' + str(j), col['pair_err'], '')} for i, c in enumerate(col['codes']) for j, p in enumerate(col['promos'])] if col['ready'] == 1 else [{'sku': col['skus_text'], 'promo_code': col['promos_text'], 'boom': None, 'pim': None, 'promo': None, 'rules': None, 'lookup_error': ''}]"
+              },
+              {
+                "as": "failed",
+                "expr": "[cell_text(c) + ' × ' + cell_text(p) + ' (' + map_value(str(i) + '|' + str(j), col['pair_err'], '')[:200] + ')' for i, c in enumerate(col['codes']) for j, p in enumerate(col['promos']) if map_value(str(i) + '|' + str(j), col['pair_err'], '') != '']"
+              },
+              {
+                "as": "failed_count",
+                "expr": "len(col['failed'])"
+              },
+              {
+                "as": "failed_text",
+                "expr": "join_text(col['failed'], ' · ')"
+              },
+              {
+                "as": "lookup_advice",
+                "expr": "'xử lý theo lý do trên rồi chạy lại'"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.2#4.3",
+          "title": "Gom kết quả bốn lời gọi cho từng cặp SKU × mã CTKM; cặp chưa tra được giữ dòng kèm lý do cho người đọc",
+          "type": "ai_generated",
+          "guard": "s00c_ticket_fields.rows_derived.0.has_monitor == 1",
+          "degrade_when_skipped": {
+            "cases": [
+              {
+                "reason": "Ticket chưa có Monitor — INC-21.2 tra In Bom và Promotion bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra ${s00c_ticket_fields.rows_derived.0.skus_text} / ${s00c_ticket_fields.rows_derived.0.promos_text}, chưa kết luận. Gắn Monitor cho ticket rồi chạy lại.",
+                "when": "s00c_ticket_fields.rows_derived.0.has_monitor != 1"
+              }
+            ],
+            "reason": "Chưa tra In Bom / Promotion: ticket chưa có Monitor. Gắn Monitor cho ticket rồi chạy lại."
+          }
+        },
+        {
+          "depends_on": [
+            "s05c_gather"
+          ],
+          "guard": "s00c_ticket_fields.rows_derived.0.has_monitor == 1",
+          "id": "s05d_pair_rows",
+          "inputs": {
+            "rows": "${s05c_gather.rows_derived}"
+          },
+          "params": {
+            "carry": [
+              "use_case",
+              "project",
+              "shop",
+              "ready",
+              "missing_text",
+              "groups_wanted",
+              "groups_named",
+              "date_a",
+              "day_only",
+              "cv",
+              "ct",
+              "created_text",
+              "kinds"
+            ],
+            "column": "pairs"
+          },
+          "skill_ref": {
+            "skill_id": "table_unnest",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.2#4.4",
+          "title": "Bảng các cặp SKU × mã CTKM của ticket (mỗi cặp một dòng)",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s05d_pair_rows"
+          ],
+          "id": "s05e_pair_facts",
+          "inputs": {
+            "rows": "${s05d_pair_rows.rows_unnested}"
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "lookup_ok",
+                "expr": "1 if cell_text(col['lookup_error']) == '' else 0"
+              },
+              {
+                "as": "boom_item",
+                "expr": "(map_value('items', col['boom'], []) or [None])[0]"
+              },
+              {
+                "as": "in_boom",
+                "expr": "1 if num(map_value('totalCount', col['boom'], 0)) > 0 or col['boom_item'] != None else 0"
+              },
+              {
+                "as": "all_groups",
+                "expr": "['BoomGia', 'BoomGia_Hotsale', 'BoomCauHinh']"
+              },
+              {
+                "as": "templates",
+                "expr": "[t for t in (map_value('templates', col['boom_item'], []) or []) if t]"
+              },
+              {
+                "as": "groups_present",
+                "expr": "[g for g in col['all_groups'] if g in [cell_text(map_value('groupCode', t, '')) for t in col['templates']]]"
+              },
+              {
+                "as": "groups_present_text",
+                "expr": "join_text(col['groups_present'], ', ') or 'không có'"
+              },
+              {
+                "as": "groups_need_text",
+                "expr": "join_text(col['groups_wanted'], ' + ' if col['groups_named'] == 1 else ' hoặc ') or 'chưa rõ'"
+              },
+              {
+                "as": "boom_group_ok",
+                "expr": "1 if col['in_boom'] == 1 and ((len([g for g in col['groups_wanted'] if g in col['groups_present']]) > 0) if col['groups_named'] == 0 else (len([g for g in col['groups_wanted'] if g not in col['groups_present']]) == 0)) else 0"
+              },
+              {
+                "as": "boom_ok",
+                "expr": "1 if col['in_boom'] == 1 and col['boom_group_ok'] == 1 else 0"
+              },
+              {
+                "as": "hotsale_code",
+                "expr": "upper_text(cell_text(map_value('hotSalePromotionCode', col['boom_item'], '')))"
+              },
+              {
+                "as": "hotsale_text",
+                "expr": "col['hotsale_code'] or 'không có'"
+              },
+              {
+                "as": "boom_vn",
+                "expr": "map_value(cell_text(map_value('lastModificationTime', col['boom_item'], '')), col['date_a'], '')"
+              },
+              {
+                "as": "boom_updated_text",
+                "expr": "(col['boom_vn'][8:10] + '/' + col['boom_vn'][5:7] + '/' + col['boom_vn'][:4] + ' ' + col['boom_vn'][11:16]) if col['boom_vn'] != '' else 'chưa có'"
+              },
+              {
+                "as": "pim_found",
+                "expr": "1 if cell_text(map_value('skuCode', col['pim'], '')) != '' else 0"
+              },
+              {
+                "as": "sku_name",
+                "expr": "cell_text(map_value('skuName', col['pim'], '')) or 'chưa có'"
+              },
+              {
+                "as": "industry_text",
+                "expr": "cell_text(map_value('industryName', col['pim'], '')) or 'chưa có'"
+              },
+              {
+                "as": "product_type_text",
+                "expr": "cell_text(map_value('productTypeName', col['pim'], '')) or 'chưa có'"
+              },
+              {
+                "as": "promo_code_up",
+                "expr": "upper_text(cell_text(col['promo_code']))"
+              },
+              {
+                "as": "promo_found",
+                "expr": "1 if col['promo_code_up'] != '' and upper_text(cell_text(map_value('code', col['promo'], ''))) == col['promo_code_up'] else 0"
+              },
+              {
+                "as": "promo_name",
+                "expr": "(cell_text(map_value('name', col['promo'], '')) or 'chưa có tên') if col['promo_found'] == 1 else 'chưa có'"
+              },
+              {
+                "as": "fa_raw",
+                "expr": "cell_text(map_value('fromDate', col['promo'], ''))"
+              },
+              {
+                "as": "ta_raw",
+                "expr": "cell_text(map_value('toDate', col['promo'], ''))"
+              },
+              {
+                "as": "fa",
+                "expr": "map_value(col['fa_raw'], col['date_a'], '')"
+              },
+              {
+                "as": "ta0",
+                "expr": "map_value(col['ta_raw'], col['date_a'], '')"
+              },
+              {
+                "as": "ta",
+                "expr": "(col['ta0'][:11] + '23:59:59') if col['ta0'][11:] == '00:00:00' else col['ta0']"
+              },
+              {
+                "as": "fbare",
+                "expr": "int(num(map_value(col['fa_raw'], col['day_only'], 0)) or 0)"
+              },
+              {
+                "as": "tbare",
+                "expr": "int(num(map_value(col['ta_raw'], col['day_only'], 0)) or 0)"
+              },
+              {
+                "as": "date_ok",
+                "expr": "1 if col['cv'] == '' or ((col['fa'] == '' or ((col['fa'][:10] <= col['cv'][:10]) if col['fbare'] == 1 else (col['fa'] <= col['cv']))) and (col['ta'] == '' or ((col['cv'][:10] <= col['ta'][:10]) if col['tbare'] == 1 else (col['cv'] <= col['ta'])))) else 0"
+              },
+              {
+                "as": "fh_raw",
+                "expr": "cell_text(map_value('fromHour', col['promo'], ''))"
+              },
+              {
+                "as": "th_raw",
+                "expr": "cell_text(map_value('toHour', col['promo'], ''))"
+              },
+              {
+                "as": "fh",
+                "expr": "([('0' + h)[-2:] + ':' + m for h in [regex_extract(col['fh_raw'], '^([0-9]{1,2}):([0-9]{2})(?::[0-9]{2})?$', 1)] for m in [regex_extract(col['fh_raw'], '^([0-9]{1,2}):([0-9]{2})(?::[0-9]{2})?$', 2)] if h != '' and int(h) < 24 and int(m) < 60] or [''])[0]"
+              },
+              {
+                "as": "th",
+                "expr": "([('0' + h)[-2:] + ':' + m for h in [regex_extract(col['th_raw'], '^([0-9]{1,2}):([0-9]{2})(?::[0-9]{2})?$', 1)] for m in [regex_extract(col['th_raw'], '^([0-9]{1,2}):([0-9]{2})(?::[0-9]{2})?$', 2)] if h != '' and int(h) < 24 and int(m) < 60] or [''])[0]"
+              },
+              {
+                "as": "hour_lo",
+                "expr": "col['fh'] or '00:00'"
+              },
+              {
+                "as": "hour_hi",
+                "expr": "col['th'] or '23:59'"
+              },
+              {
+                "as": "hour_ok",
+                "expr": "1 if col['ct'] == '' or ((col['ct'] >= col['hour_lo'] and col['ct'] <= col['hour_hi']) if col['hour_lo'] <= col['hour_hi'] else (col['ct'] >= col['hour_lo'] or col['ct'] <= col['hour_hi'])) else 0"
+              },
+              {
+                "as": "in_effect",
+                "expr": "1 if col['date_ok'] == 1 and col['hour_ok'] == 1 else 0"
+              },
+              {
+                "as": "from_text",
+                "expr": "((col['fa'][8:10] + '/' + col['fa'][5:7] + '/' + col['fa'][:4]) + ('' if col['fbare'] == 1 else ' ' + col['fa'][11:16])) if col['fa'] != '' else ((col['fa_raw'] + ' (không đọc được)') if col['fa_raw'] != '' else 'không giới hạn')"
+              },
+              {
+                "as": "to_text",
+                "expr": "((col['ta'][8:10] + '/' + col['ta'][5:7] + '/' + col['ta'][:4]) + ('' if col['tbare'] == 1 else ' ' + col['ta'][11:16])) if col['ta'] != '' else ((col['ta_raw'] + ' (không đọc được)') if col['ta_raw'] != '' else 'không giới hạn')"
+              },
+              {
+                "as": "hour_text",
+                "expr": "(', trong ngày ' + col['hour_lo'] + '–' + col['hour_hi'] + ' giờ VN') if (col['fh'] != '' or col['th'] != '') and not (col['hour_lo'] == '00:00' and col['hour_hi'] == '23:59') else ''"
+              },
+              {
+                "as": "effect_text",
+                "expr": "('từ ' + col['from_text'] + ' đến ' + col['to_text'] + col['hour_text']) if col['promo_found'] == 1 else 'chưa có'"
+              },
+              {
+                "as": "shop_rows",
+                "expr": "[{'code': code, 'fa': fa, 'ta': ta, 'fb': fb, 'tb': tb} for r in (map_value('shopConditions', col['promo']) or []) for code in [cell_text(map_value('shopCode', r))] if code != '' for fr in [cell_text(map_value('fromDate', r))] for tr in [cell_text(map_value('toDate', r))] for fa in [map_value(fr, col['date_a'], '')] for ta0 in [map_value(tr, col['date_a'], '')] for ta in [(ta0[:11] + '23:59:59') if ta0[11:] == '00:00:00' else ta0] for fb in [int(num(map_value(fr, col['day_only'], 0)) or 0)] for tb in [int(num(map_value(tr, col['day_only'], 0)) or 0)]]"
+              },
+              {
+                "as": "shop_match",
+                "expr": "[x for x in col['shop_rows'] if x['code'] == cell_text(col['shop'])]"
+              },
+              {
+                "as": "shop_cover",
+                "expr": "[x for x in col['shop_match'] if col['cv'] == '' or ((x['fa'] == '' or ((x['fa'][:10] <= col['cv'][:10]) if x['fb'] == 1 else (x['fa'] <= col['cv']))) and (x['ta'] == '' or ((col['cv'][:10] <= x['ta'][:10]) if x['tb'] == 1 else (col['cv'] <= x['ta']))))]"
+              },
+              {
+                "as": "shop_ok",
+                "expr": "1 if len(col['shop_rows']) == 0 or len(col['shop_cover']) > 0 else 0"
+              },
+              {
+                "as": "shop_text",
+                "expr": "'mọi shop' if len(col['shop_rows']) == 0 else join_text([x['code'] for x in col['shop_rows']], ', ')"
+              },
+              {
+                "as": "inputs_list",
+                "expr": "[r for r in (map_value('itemInputs', col['promo']) or []) if r]"
+              },
+              {
+                "as": "input_codes",
+                "expr": "[cell_text(map_value('itemCode', r)) for r in col['inputs_list'] if cell_text(map_value('itemCode', r)) != '']"
+              },
+              {
+                "as": "input_other",
+                "expr": "[r for r in col['inputs_list'] if cell_text(map_value('itemCode', r)) == '']"
+              },
+              {
+                "as": "excl_codes",
+                "expr": "[cell_text(e) for e in (map_value('itemInputExcludes', col['promo']) or []) if cell_text(e) != '']"
+              },
+              {
+                "as": "sku_scope",
+                "expr": "'excluded' if cell_text(col['sku']) in col['excl_codes'] else ('listed' if len(col['inputs_list']) == 0 or cell_text(col['sku']) in col['input_codes'] else ('not_listed' if len(col['input_codes']) > 0 and len(col['input_other']) == 0 else 'unknown'))"
+              },
+              {
+                "as": "scope_out",
+                "expr": "1 if col['sku_scope'] in ['excluded', 'not_listed'] else 0"
+              },
+              {
+                "as": "scope_text",
+                "expr": "map_value(col['sku_scope'], {'excluded': 'bị loại trừ khỏi cơ cấu', 'listed': 'có trong cơ cấu', 'not_listed': 'không có trong danh sách sản phẩm của cơ cấu', 'unknown': 'chưa đối chiếu được (cơ cấu theo ngành hàng / thương hiệu)'}, '')"
+              },
+              {
+                "as": "outs",
+                "expr": "[o for o in (map_value('outputs', col['rules']) or []) if o]"
+              },
+              {
+                "as": "out_hits",
+                "expr": "[[r for r in (col['kinds'] or []) if map_value('source', r) == 'output' and ((map_value('test', r) == 'positive' and (num(map_value(map_value('field', r), o)) or 0) > 0) or (map_value('test', r) == 'text' and cell_text(map_value(map_value('field', r), o)) != '') or (map_value('test', r) == 'list' and len(map_value(map_value('field', r), o) or []) > 0))] for o in col['outs']]"
+              },
+              {
+                "as": "promo_hits",
+                "expr": "[r for r in (col['kinds'] or []) if map_value('source', r) == 'promotion' and ((map_value('test', r) == 'positive' and (num(map_value(map_value('field', r), col['promo'])) or 0) > 0) or (map_value('test', r) == 'text' and cell_text(map_value(map_value('field', r), col['promo'])) != '') or (map_value('test', r) == 'list' and len(map_value(map_value('field', r), col['promo']) or []) > 0))]"
+              },
+              {
+                "as": "kind_on",
+                "expr": "1 if any([map_value('on_boom', r) == True for h in col['out_hits'] + [col['promo_hits']] for r in h]) else 0"
+              },
+              {
+                "as": "kind_unmatched",
+                "expr": "len([h for h in col['out_hits'] if len(h) == 0])"
+              },
+              {
+                "as": "boom_kind",
+                "expr": "'on_boom' if col['kind_on'] == 1 else ('not_on_boom' if len(col['out_hits']) + len(col['promo_hits']) > 0 and col['kind_unmatched'] == 0 else 'unknown')"
+              },
+              {
+                "as": "kind_labels",
+                "expr": "[cell_text(map_value('label', r)) for h in col['out_hits'] + [col['promo_hits']] for r in h]"
+              },
+              {
+                "as": "kind_text",
+                "expr": "join_text([x for i, x in enumerate(col['kind_labels']) if x not in col['kind_labels'][:i]], ', ') or 'chưa xác định loại'"
+              },
+              {
+                "as": "excl_rows",
+                "expr": "[[upper_text(cell_text(map_value('code', e))), cell_text(map_value('promotionExcludeType', e))] for e in (map_value('promotionExcludes', col['rules']) or []) if cell_text(map_value('code', e)) != '']"
+              },
+              {
+                "as": "hotsale_hits",
+                "expr": "[e for e in col['excl_rows'] if col['hotsale_code'] != '' and col['hotsale_code'] != col['promo_code_up'] and e[0] == col['hotsale_code']]"
+              },
+              {
+                "as": "excluded_by_hotsale",
+                "expr": "1 if len(col['hotsale_hits']) > 0 else 0"
+              },
+              {
+                "as": "excl_type",
+                "expr": "join_text([e[1] or 'kiểu chưa rõ' for e in col['hotsale_hits']], ', ')"
+              },
+              {
+                "as": "excl_text",
+                "expr": "('có — loại trừ ' + col['hotsale_code']) if col['excluded_by_hotsale'] == 1 else 'không'"
+              },
+              {
+                "as": "promo_created_vn",
+                "expr": "map_value(cell_text(map_value('creationTime', col['rules'], '')), col['date_a'], '')"
+              },
+              {
+                "as": "promo_created_text",
+                "expr": "(col['promo_created_vn'][8:10] + '/' + col['promo_created_vn'][5:7] + '/' + col['promo_created_vn'][:4] + ' ' + col['promo_created_vn'][11:16]) if col['promo_created_vn'] != '' else 'chưa có'"
+              },
+              {
+                "as": "boom_stale",
+                "expr": "1 if col['boom_vn'] != '' and col['promo_created_vn'] != '' and col['boom_vn'] < col['promo_created_vn'] else 0"
+              },
+              {
+                "as": "need_info",
+                "expr": "1 if col['ready'] != 1 or col['pim_found'] == 0 else 0"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.2#5.1",
+          "title": "Dữ kiện từng cặp SKU × mã CTKM: boom có / đủ nhóm, CTKM tồn tại, còn hiệu lực lúc tạo ticket, áp cho shop, SKU trong cơ cấu, loại KM lên boom, loại trừ CTKM hotsale, dữ liệu boom cũ hơn cơ cấu",
+          "type": "ai_generated",
+          "guard": "s00c_ticket_fields.rows_derived.0.has_monitor == 1"
+        },
+        {
+          "depends_on": [
+            "s05e_pair_facts"
+          ],
+          "guard": "s00c_ticket_fields.rows_derived.0.has_monitor == 1",
+          "id": "s06a_detect",
+          "inputs": {
+            "facts": "${s05e_pair_facts.rows_derived}"
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "lookup_ok",
+                    "op": "==",
+                    "value": 0
+                  }
+                ],
+                "id": "lookup_failed",
+                "reason": "Chưa tra được — một trong bốn lời gọi RSA ICT / PIM / Promotion của cặp SKU × mã khuyến mãi bị lỗi (lý do ở dòng của cặp); không tính vào kết luận của ticket",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "lookup_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "need_info",
+                    "op": "==",
+                    "value": 1
+                  }
+                ],
+                "id": "need_info",
+                "reason": "Bước 8: ticket chưa đủ thông tin để kiểm tra (thiếu mã shop / mã sản phẩm / mã chương trình khuyến mãi / ảnh, quá 10 SKU hoặc 5 mã, SKU không có trên PIM) — phản hồi requester bổ sung",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "lookup_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "need_info",
+                    "op": "==",
+                    "value": 0
+                  },
+                  {
+                    "column": "boom_ok",
+                    "op": "==",
+                    "value": 0
+                  }
+                ],
+                "id": "boom_missing",
+                "reason": "Boom của SKU chưa hiện ở shop (hoặc thiếu loại boom requester nêu) nên chưa kiểm được dòng khuyến mãi — thuộc lỗi không in được boom, không kết luận ở quy trình này",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "lookup_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "need_info",
+                    "op": "==",
+                    "value": 0
+                  },
+                  {
+                    "column": "boom_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "promo_found",
+                    "op": "==",
+                    "value": 0
+                  }
+                ],
+                "id": "promo_not_found",
+                "reason": "Bước 8: mã chương trình khuyến mãi không có trên Promotion — nhờ requester kiểm tra lại mã",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "lookup_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "need_info",
+                    "op": "==",
+                    "value": 0
+                  },
+                  {
+                    "column": "boom_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "promo_found",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "in_effect",
+                    "op": "==",
+                    "value": 0
+                  }
+                ],
+                "id": "promo_not_in_effect",
+                "reason": "Bước 8: chương trình khuyến mãi chưa tới hoặc đã hết hiệu lực vào lúc tạo ticket — đúng thiết kế",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "lookup_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "need_info",
+                    "op": "==",
+                    "value": 0
+                  },
+                  {
+                    "column": "boom_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "promo_found",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "in_effect",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "shop_ok",
+                    "op": "==",
+                    "value": 0
+                  }
+                ],
+                "id": "shop_not_applied",
+                "reason": "Bước 8: chương trình khuyến mãi không áp dụng cho shop — đúng thiết kế",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "lookup_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "need_info",
+                    "op": "==",
+                    "value": 0
+                  },
+                  {
+                    "column": "boom_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "promo_found",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "in_effect",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "shop_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "scope_out",
+                    "op": "==",
+                    "value": 1
+                  }
+                ],
+                "id": "sku_not_in_promo",
+                "reason": "Bước 8: SKU không thuộc hoặc bị loại trừ khỏi cơ cấu khuyến mãi — đúng thiết kế",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "lookup_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "need_info",
+                    "op": "==",
+                    "value": 0
+                  },
+                  {
+                    "column": "boom_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "promo_found",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "in_effect",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "shop_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "sku_scope",
+                    "op": "==",
+                    "value": "listed"
+                  },
+                  {
+                    "column": "boom_kind",
+                    "op": "==",
+                    "value": "not_on_boom"
+                  }
+                ],
+                "id": "promo_kind_not_on_boom",
+                "reason": "Bước 8: loại khuyến mãi này không lên boom theo quy định hiện hành",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "lookup_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "need_info",
+                    "op": "==",
+                    "value": 0
+                  },
+                  {
+                    "column": "boom_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "promo_found",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "in_effect",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "shop_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "sku_scope",
+                    "op": "==",
+                    "value": "listed"
+                  },
+                  {
+                    "column": "boom_kind",
+                    "op": "==",
+                    "value": "on_boom"
+                  },
+                  {
+                    "column": "excluded_by_hotsale",
+                    "op": "==",
+                    "value": 1
+                  }
+                ],
+                "id": "excluded_by_hotsale",
+                "reason": "Bước 5/6 (Data): cơ cấu khuyến mãi loại trừ CTKM hotsale đang in trên boom — cấu hình bất thường (KM in lên boom không loại trừ KM có cơ cấu trên Promotion)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "lookup_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "need_info",
+                    "op": "==",
+                    "value": 0
+                  },
+                  {
+                    "column": "boom_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "promo_found",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "in_effect",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "shop_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "sku_scope",
+                    "op": "==",
+                    "value": "listed"
+                  },
+                  {
+                    "column": "boom_kind",
+                    "op": "==",
+                    "value": "on_boom"
+                  },
+                  {
+                    "column": "excluded_by_hotsale",
+                    "op": "==",
+                    "value": 0
+                  },
+                  {
+                    "column": "boom_stale",
+                    "op": "==",
+                    "value": 1
+                  }
+                ],
+                "id": "boom_data_stale",
+                "reason": "Bước 8: dữ liệu boom chưa cập nhật sau khi tạo cơ cấu khuyến mãi — dòng khuyến mãi sẽ lên sau lần cập nhật dữ liệu boom kế tiếp",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "lookup_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "need_info",
+                    "op": "==",
+                    "value": 0
+                  },
+                  {
+                    "column": "boom_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "promo_found",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "in_effect",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "shop_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "sku_scope",
+                    "op": "==",
+                    "value": "unknown"
+                  }
+                ],
+                "id": "unexplained",
+                "reason": "Bước 5/6 (Data): SKU thuộc cơ cấu theo ngành hàng / thương hiệu nên chưa đối chiếu được — chuyển Data (chưa kiểm được cờ in boom)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "lookup_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "need_info",
+                    "op": "==",
+                    "value": 0
+                  },
+                  {
+                    "column": "boom_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "promo_found",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "in_effect",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "shop_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "sku_scope",
+                    "op": "==",
+                    "value": "listed"
+                  },
+                  {
+                    "column": "boom_kind",
+                    "op": "==",
+                    "value": "unknown"
+                  }
+                ],
+                "id": "unexplained",
+                "reason": "Bước 5/6 (Data): loại khuyến mãi chưa xác định là có lên boom hay không — chuyển Data (chưa kiểm được cờ in boom)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "lookup_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "need_info",
+                    "op": "==",
+                    "value": 0
+                  },
+                  {
+                    "column": "boom_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "promo_found",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "in_effect",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "shop_ok",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "sku_scope",
+                    "op": "==",
+                    "value": "listed"
+                  },
+                  {
+                    "column": "boom_kind",
+                    "op": "==",
+                    "value": "on_boom"
+                  },
+                  {
+                    "column": "excluded_by_hotsale",
+                    "op": "==",
+                    "value": 0
+                  },
+                  {
+                    "column": "boom_stale",
+                    "op": "==",
+                    "value": 0
+                  }
+                ],
+                "id": "unexplained",
+                "reason": "Bước 5/6 (Data): mọi điều kiện kiểm được đều đạt mà boom vẫn thiếu dòng khuyến mãi — chuyển Data (chưa kiểm được cờ in boom)",
+                "severity": "info"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "rule_table_decision",
+            "version": "1.1.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.2#5.1",
+          "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.1)",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s06a_detect"
+          ],
+          "guard": "s00c_ticket_fields.rows_derived.0.has_monitor == 1",
+          "id": "s06b_conclusion",
+          "inputs": {
+            "reference": "${table.ams_w2_conclusions}",
+            "rows": "${s06a_detect.decisions}"
+          },
+          "params": {
+            "left_on": [
+              "use_case",
+              "project",
+              "check_id"
+            ],
+            "right_on": [
+              "use_case",
+              "project",
+              "conclusion"
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "table_lookup",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.2#5.2",
+          "title": "Tra PL + đội + độ ưu tiên theo kết luận từng cặp (bảng ams_w2_conclusions)",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s06b_conclusion"
+          ],
+          "guard": "s00c_ticket_fields.rows_derived.0.has_monitor == 1",
+          "id": "s06c_conclusion_order",
+          "inputs": {
+            "rows": "${s06b_conclusion.rows_mapped}"
+          },
+          "params": {
+            "by": [
+              {
+                "field": "priority",
+                "order": "asc"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "table_sort",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.2#5.3",
+          "title": "Xếp các cặp theo độ ưu tiên kết luận — dòng đầu quyết kết luận, PL, đội của ticket",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s06c_conclusion_order"
+          ],
+          "id": "s07a_pair_lines",
+          "inputs": {
+            "rows": "${s06c_conclusion_order.rows_sorted}"
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "branch",
+                "expr": "'Chưa đủ thông tin' if col['check_id'] == 'need_info' else 'Boom chưa hiện' if col['check_id'] == 'boom_missing' else 'Mã KM không có' if col['check_id'] == 'promo_not_found' else 'KM ngoài hiệu lực' if col['check_id'] == 'promo_not_in_effect' else 'Shop không áp dụng' if col['check_id'] == 'shop_not_applied' else 'SKU không thuộc KM' if col['check_id'] == 'sku_not_in_promo' else 'Loại KM không lên boom' if col['check_id'] == 'promo_kind_not_on_boom' else 'Chuyển Data: loại trừ KM hotsale' if col['check_id'] == 'excluded_by_hotsale' else 'Dữ liệu boom chưa cập nhật' if col['check_id'] == 'boom_data_stale' else 'Chuyển Data: chưa giải thích được' if col['check_id'] == 'unexplained' else 'Chưa tra được' if col['check_id'] == 'lookup_failed' else ''"
+              },
+              {
+                "as": "detail",
+                "expr": "('Chưa tra được: ' + cell_text(col['lookup_error'])) if col['check_id'] == 'lookup_failed' else (('Thiếu: ' + cell_text(col['missing_text'])) if col['check_id'] == 'need_info' and col['ready'] == 0 else ('Boom có nhóm: ' + col['groups_present_text'] + '; CTKM hotsale đang in: ' + col['hotsale_text'] + '; KM ' + cell_text(col['promo_code']) + ': hiệu lực ' + col['effect_text'] + '; shop áp dụng: ' + col['shop_text'] + '; SKU ' + col['scope_text'] + '; loại KM: ' + col['kind_text'] + '; loại trừ KM hotsale: ' + col['excl_text'] + '; tạo cơ cấu ' + col['promo_created_text'] + '; boom cập nhật ' + col['boom_updated_text']))"
+              },
+              {
+                "as": "team_line",
+                "expr": "('Ticket chưa đủ thông tin để kiểm tra: thiếu ' + cell_text(col['missing_text']) + '.') if col['check_id'] == 'need_info' and col['ready'] == 0 else ('SKU ' + cell_text(col['sku']) + ' không tìm thấy trên PIM nên chưa kiểm được.') if col['check_id'] == 'need_info' else ('SKU ' + cell_text(col['sku']) + ' tại shop ' + cell_text(col['shop']) + ': boom chưa hiện trên dữ liệu In Bom (nhóm boom có: ' + col['groups_present_text'] + '; cần: ' + col['groups_need_text'] + ') nên chưa kiểm được dòng khuyến mãi — thuộc lỗi không in được boom, nhờ kiểm tra lại.') if col['check_id'] == 'boom_missing' else ('Mã ' + cell_text(col['promo_code']) + ' không có trên hệ thống Promotion.') if col['check_id'] == 'promo_not_found' else ('KM ' + cell_text(col['promo_code']) + ' (' + col['promo_name'] + ') có hiệu lực ' + col['effect_text'] + '; ticket tạo lúc ' + col['created_text'] + ' nên ngoài thời gian hiệu lực — đúng thiết kế.') if col['check_id'] == 'promo_not_in_effect' else ('KM ' + cell_text(col['promo_code']) + ' (' + col['promo_name'] + ') chỉ áp dụng cho shop ' + col['shop_text'] + '; shop ' + cell_text(col['shop']) + ' không thuộc danh sách áp dụng (hoặc ngoài khoảng ngày của shop) — đúng thiết kế.') if col['check_id'] == 'shop_not_applied' else ('SKU ' + cell_text(col['sku']) + ' ' + col['scope_text'] + ' KM ' + cell_text(col['promo_code']) + ' nên boom không có dòng khuyến mãi này — đúng thiết kế.') if col['check_id'] == 'sku_not_in_promo' else ('KM ' + cell_text(col['promo_code']) + ' (' + col['promo_name'] + ') thuộc loại không lên boom (' + col['kind_text'] + '); chỉ KM giá gạch, tặng phiếu mua hàng và trả góp 0% lên boom — đúng thiết kế.') if col['check_id'] == 'promo_kind_not_on_boom' else ('Chuyển Data: KM ' + cell_text(col['promo_code']) + ' (' + col['promo_name'] + ') loại trừ CTKM hotsale đang in trên boom (' + col['hotsale_code'] + '; kiểu loại trừ: ' + col['excl_type'] + ') — KM in lên boom không loại trừ KM có cơ cấu trên Promotion nên nghi cấu hình bất thường.') if col['check_id'] == 'excluded_by_hotsale' else ('KM ' + cell_text(col['promo_code']) + ' (' + col['promo_name'] + ') tạo lúc ' + col['promo_created_text'] + ', sau lần cập nhật dữ liệu boom gần nhất của SKU ' + cell_text(col['sku']) + ' (' + col['boom_updated_text'] + ') nên boom chưa có dòng khuyến mãi; dòng sẽ lên sau lần cập nhật dữ liệu boom kế tiếp.') if col['check_id'] == 'boom_data_stale' else ('Chuyển Data: SKU ' + cell_text(col['sku']) + ' tại shop ' + cell_text(col['shop']) + ', KM ' + cell_text(col['promo_code']) + ' (' + col['promo_name'] + '): các điều kiện kiểm được đều không giải thích được việc boom thiếu dòng khuyến mãi (hiệu lực ' + col['effect_text'] + '; shop áp dụng: ' + col['shop_text'] + '; SKU ' + col['scope_text'] + '; loại KM: ' + col['kind_text'] + ') — chưa kiểm được cờ in boom của cơ cấu (hệ thống chưa cung cấp).') if col['check_id'] == 'unexplained' else ('SKU ' + cell_text(col['sku']) + ' × mã ' + cell_text(col['promo_code']) + ': chưa tra được dữ liệu lúc chạy (' + cell_text(col['lookup_error']) + ') nên chưa kết luận cặp này.') if col['check_id'] == 'lookup_failed' else ''"
+              },
+              {
+                "as": "ticket_line",
+                "expr": "col['team_line']"
+              },
+              {
+                "as": "team_result",
+                "expr": "'chưa đủ thông tin để kiểm tra' if col['check_id'] == 'need_info' else 'boom chưa hiện, chưa kiểm được khuyến mãi' if col['check_id'] == 'boom_missing' else 'mã khuyến mãi không có trên hệ thống' if col['check_id'] == 'promo_not_found' else 'khuyến mãi ngoài thời gian hiệu lực — đúng thiết kế' if col['check_id'] == 'promo_not_in_effect' else 'khuyến mãi không áp dụng cho shop — đúng thiết kế' if col['check_id'] == 'shop_not_applied' else 'sản phẩm không thuộc cơ cấu khuyến mãi — đúng thiết kế' if col['check_id'] == 'sku_not_in_promo' else 'loại khuyến mãi không lên boom — đúng thiết kế' if col['check_id'] == 'promo_kind_not_on_boom' else 'cơ cấu khuyến mãi loại trừ CTKM hotsale đang in — chuyển Data' if col['check_id'] == 'excluded_by_hotsale' else 'dữ liệu boom chưa cập nhật sau khi tạo cơ cấu' if col['check_id'] == 'boom_data_stale' else 'chưa giải thích được — chuyển Data' if col['check_id'] == 'unexplained' else ''"
+              },
+              {
+                "as": "reply_result_line",
+                "expr": "('SKU ' + cell_text(col['sku']) + ' × mã ' + cell_text(col['promo_code']) + ': ' + cell_text(map_value('requester_reply_result', col, ''))) if col['check_id'] != 'lookup_failed' and cell_text(map_value('requester_reply_result', col, '')) != '' else ''"
+              },
+              {
+                "as": "reply_cause_line",
+                "expr": "('SKU ' + cell_text(col['sku']) + ' × mã ' + cell_text(col['promo_code']) + ': ' + cell_text(map_value('requester_reply_cause', col, ''))) if col['check_id'] != 'lookup_failed' and cell_text(map_value('requester_reply_cause', col, '')) != '' else ''"
+              },
+              {
+                "as": "reply_parts",
+                "expr": "split_text(cell_text(map_value('requester_reply_cause', col, '')), '; ')"
+              },
+              {
+                "as": "comment_line",
+                "expr": "('SKU ' + cell_text(col['sku']) + ' không tìm thấy trên hệ thống. Vui lòng kiểm tra lại mã sản phẩm.') if col['check_id'] == 'need_info' and col['ready'] == 1 else ('Ticket chưa đủ thông tin để kiểm tra: thiếu ' + cell_text(col['missing_text']) + '.') if col['check_id'] == 'need_info' else ('SKU ' + cell_text(col['sku']) + ': chưa tra được dữ liệu lúc kiểm nên chưa kết luận.') if col['check_id'] == 'lookup_failed' else ('SKU ' + cell_text(col['sku']) + ' × mã ' + cell_text(col['promo_code']) + ': ' + regex_extract(col['reply_parts'][0], '^(.*?)[.]?$', 1) + '.') if len(col['reply_parts']) > 0 and col['reply_parts'][0] != '' else ''"
+              },
+              {
+                "as": "comment_actions",
+                "expr": "[] if col['check_id'] == 'need_info' and col['ready'] == 1 else [regex_extract(p, '^(.*?)[.]?$', 1) for p in col['reply_parts'][1:]]"
+              },
+              {
+                "as": "handover",
+                "expr": "(cell_text(map_value('pl', col, '')) + '|' + cell_text(map_value('team', col, ''))) if cell_text(map_value('pl', col, '')) != '' and cell_text(map_value('pl_classify_only', col, '')) not in ['True', 'true', '1'] else ''"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.2#5.4",
+          "title": "Viết dòng bằng chứng và câu phản hồi theo nhánh của từng cặp SKU × mã CTKM",
+          "type": "ai_generated",
+          "guard": "s00c_ticket_fields.rows_derived.0.has_monitor == 1"
+        },
+        {
+          "depends_on": [
+            "s07a_pair_lines"
+          ],
+          "guard": "s00c_ticket_fields.rows_derived.0.has_monitor == 1 and s06c_conclusion_order.rows_sorted.0.conclusion and s00c_ticket_fields.rows_derived.0.ready == 1",
+          "id": "s07b_evidence",
+          "inputs": {
+            "filename": "boom-evidence-${run_id}.png",
+            "header": [
+              {
+                "reason": "${s06c_conclusion_order.rows_sorted.0.reason}",
+                "shop": "${s00c_ticket_fields.rows_derived.0.shop}"
+              }
+            ],
+            "rows": "${s07a_pair_lines.rows_derived}",
+            "source_note": "Đọc từ In Bom, PIM và Promotion lúc chạy — không phải ảnh chụp màn hình.",
+            "title": "Kiểm khuyến mãi trên boom — shop ${s00c_ticket_fields.rows_derived.0.shop}"
+          },
+          "params": {
+            "column_map": [
+              {
+                "as": "SKU",
+                "from": "sku"
+              },
+              {
+                "as": "Tên",
+                "from": "sku_name"
+              },
+              {
+                "as": "Ngành hàng",
+                "from": "industry_text"
+              },
+              {
+                "as": "Loại hàng",
+                "from": "product_type_text"
+              },
+              {
+                "as": "Nhóm boom có",
+                "from": "groups_present_text"
+              },
+              {
+                "as": "CTKM hotsale đang in",
+                "from": "hotsale_text"
+              },
+              {
+                "as": "Mã KM",
+                "from": "promo_code"
+              },
+              {
+                "as": "Tên KM",
+                "from": "promo_name"
+              },
+              {
+                "as": "Hiệu lực",
+                "from": "effect_text"
+              },
+              {
+                "as": "Shop áp dụng",
+                "from": "shop_text"
+              },
+              {
+                "as": "SKU trong cơ cấu",
+                "from": "scope_text"
+              },
+              {
+                "as": "Loại KM",
+                "from": "kind_text"
+              },
+              {
+                "as": "KM tạo lúc",
+                "from": "promo_created_text"
+              },
+              {
+                "as": "Boom cập nhật",
+                "from": "boom_updated_text"
+              },
+              {
+                "as": "Loại trừ KM hotsale",
+                "from": "excl_text"
+              },
+              {
+                "as": "Kết luận",
+                "from": "branch"
+              }
+            ],
+            "columns": [
+              "SKU",
+              "Tên",
+              "Ngành hàng",
+              "Loại hàng",
+              "Nhóm boom có",
+              "CTKM hotsale đang in",
+              "Mã KM",
+              "Tên KM",
+              "Hiệu lực",
+              "Shop áp dụng",
+              "SKU trong cơ cấu",
+              "Loại KM",
+              "KM tạo lúc",
+              "Boom cập nhật",
+              "Loại trừ KM hotsale",
+              "Kết luận"
+            ],
+            "info": [
+              {
+                "from": "shop",
+                "label": "Shop"
+              },
+              {
+                "from": "reason",
+                "label": "Kết luận ticket"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "table_evidence_image",
+            "version": "1.1.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.2#5.5",
+          "title": "Tạo ảnh bằng chứng boom / khuyến mãi từ dữ liệu của lượt",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s07b_evidence"
+          ],
+          "id": "s07c_ticket_text",
+          "inputs": {
+            "rows": [
+              {
+                "check_id": "${s06c_conclusion_order.rows_sorted.0.check_id}",
+                "check_ids": "${s07a_pair_lines.rows_derived.*.check_id}",
+                "comment_actions": "${s07a_pair_lines.rows_derived.*.comment_actions?}",
+                "comment_lines": "${s07a_pair_lines.rows_derived.*.comment_line?}",
+                "evidence_filename": "boom-evidence-${run_id}.png",
+                "evidence_ref": "${s07b_evidence.report.ref?}",
+                "handovers": "${s07a_pair_lines.rows_derived.*.handover?}",
+                "issue_key": "${issue_key}",
+                "pl_in": "${pl?}",
+                "pl_row": "${s06c_conclusion_order.rows_sorted.0.pl?}",
+                "ready": "${s00c_ticket_fields.rows_derived.0.ready}",
+                "reply_causes": "${s07a_pair_lines.rows_derived.*.reply_cause_line?}",
+                "reply_results": "${s07a_pair_lines.rows_derived.*.reply_result_line?}",
+                "reporter": "${s00a_jira_get_issue.reporter_name?}",
+                "shop": "${s00c_ticket_fields.rows_derived.0.shop}",
+                "source": "${s00c_ticket_fields.rows_derived.0.source}",
+                "ticket_lines": "${s07a_pair_lines.rows_derived.*.ticket_line?}",
+                "top_result": "${s07a_pair_lines.rows_derived.0.team_result?}",
+                "top_sku": "${s07a_pair_lines.rows_derived.0.sku?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "checked",
+                "expr": "'Đã kiểm boom đang in, cấu hình chương trình khuyến mãi trên Promotion và ngành hàng / loại hàng trên PIM'"
+              },
+              {
+                "as": "header",
+                "expr": "col['checked'] + ' (đọc qua API lúc chạy); shop ' + (cell_text(col['shop']) or 'chưa có') + ', SKU ' + col['source'] + '.'"
+              },
+              {
+                "as": "fact_lines",
+                "expr": "[cell_text(x) for x in (col['ticket_lines'] or []) if cell_text(x) != '']"
+              },
+              {
+                "as": "has_pl",
+                "expr": "1 if cell_text(col['pl_row']) != '' else 0"
+              },
+              {
+                "as": "handover",
+                "expr": "first_text(col['handovers'] or [])"
+              },
+              {
+                "as": "team_handover",
+                "expr": "col['handover'] != ''"
+              },
+              {
+                "as": "pl_classify_only",
+                "expr": "col['has_pl'] == 1 and not col['team_handover']"
+              },
+              {
+                "as": "handoff_pl",
+                "expr": "(cell_text(col['pl_in']) or regex_extract(col['handover'], '^([^|]*)', 1)) if col['team_handover'] else (col['pl_row'] if col['has_pl'] == 1 else None)"
+              },
+              {
+                "as": "handoff_team",
+                "expr": "regex_extract(col['handover'], '[|](.*)$', 1) if col['team_handover'] and regex_extract(col['handover'], '[|](.*)$', 1) != '' else None"
+              },
+              {
+                "as": "conclusion_sentence",
+                "expr": "('Kết luận của ticket (SKU ' + cell_text(col['top_sku']) + '): ' + cell_text(col['top_result']) + '.') if len(col['fact_lines']) > 1 and cell_text(col['top_result']) != '' else ''"
+              },
+              {
+                "as": "ticket_note",
+                "expr": "join_text([col['header']] + col['fact_lines'] + [x for x in [col['conclusion_sentence']] if x != ''], '\\n')"
+              },
+              {
+                "as": "evidence_files",
+                "expr": "[{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(col['evidence_ref']) != '' else []"
+              },
+              {
+                "as": "reply_result",
+                "expr": "join_text([x for x in (col['reply_results'] or []) if cell_text(x) != ''], '\\n')"
+              },
+              {
+                "as": "reply_cause",
+                "expr": "join_text([x for x in (col['reply_causes'] or []) if cell_text(x) != ''], '\\n')"
+              },
+              {
+                "as": "reply_to_testing",
+                "expr": "False"
+              },
+              {
+                "as": "issue_type_to",
+                "expr": "''"
+              },
+              {
+                "as": "reply_greeting",
+                "expr": "('[~' + cell_text(col['reporter']) + ']') if regex_match(cell_text(col['reporter']), '^[A-Za-z0-9._-]{2,64}$') else ''"
+              },
+              {
+                "as": "checked_line",
+                "expr": "(col['checked'] + ' của shop ' + cell_text(col['shop']) + '.') if col['ready'] == 1 and cell_text(col['shop']) != '' else ''"
+              },
+              {
+                "as": "action_all",
+                "expr": "[cell_text(a) for x in (col['comment_actions'] or []) for a in (x or []) if cell_text(a) != '']"
+              },
+              {
+                "as": "ask_all",
+                "expr": "[regex_extract(a, '^[Nn]hờ anh/chị (.*)$', 1) for a in col['action_all'] if regex_match(a, '^[Nn]hờ anh/chị ')]"
+              },
+              {
+                "as": "ask_parts",
+                "expr": "[a for i, a in enumerate(col['ask_all']) if a not in col['ask_all'][:i]]"
+              },
+              {
+                "as": "note_all",
+                "expr": "[upper_text(a[:1]) + a[1:] + '.' for a in col['action_all'] if not regex_match(a, '^[Nn]hờ anh/chị ')]"
+              },
+              {
+                "as": "note_lines",
+                "expr": "[a for i, a in enumerate(col['note_all']) if a not in col['note_all'][:i]]"
+              },
+              {
+                "as": "action_lines",
+                "expr": "col['note_lines'] + (['Nhờ anh/chị ' + join_text(col['ask_parts'], '; ') + '.'] if len(col['ask_parts']) > 0 else [])"
+              },
+              {
+                "as": "comment_body",
+                "expr": "[cell_text(x) for x in (col['comment_lines'] or []) if cell_text(x) != '']"
+              },
+              {
+                "as": "reply_text",
+                "expr": "join_text([x for x in [col['reply_greeting'], col['checked_line']] if x != ''] + col['comment_body'] + col['action_lines'], '\\n') if not col['team_handover'] and len(col['comment_body']) > 0 and len([x for x in (col['check_ids'] or []) if x != 'lookup_failed']) > 0 else ''"
+              },
+              {
+                "as": "reply_only",
+                "expr": "not col['team_handover'] and col['reply_text'] != ''"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.2#5.6",
+          "title": "Gộp ghi chú ticket (bằng chứng + câu phản hồi) và danh sách ảnh bằng chứng",
+          "type": "ai_generated",
+          "guard": "s00c_ticket_fields.rows_derived.0.has_monitor == 1"
+        },
+        {
+          "depends_on": [
+            "s07c_ticket_text"
+          ],
+          "guard": "s00c_ticket_fields.rows_derived.0.has_monitor == 1",
+          "id": "s07d_result",
+          "inputs": {
+            "rows": "${s07a_pair_lines.rows_derived}"
+          },
+          "params": {
+            "columns": [
+              "shop",
+              "sku",
+              "sku_name",
+              "industry_text",
+              "product_type_text",
+              "groups_present_text",
+              "hotsale_text",
+              "promo_code",
+              "promo_name",
+              "effect_text",
+              "shop_text",
+              "scope_text",
+              "kind_text",
+              "promo_created_text",
+              "boom_updated_text",
+              "excl_text",
+              "check_id",
+              "detail"
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "template_columns_select",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.2#5.7",
+          "title": "Kết quả kiểm từng cặp SKU × mã CTKM",
+          "type": "ai_generated"
+        },
+        {
+          "degrade_when_skipped": {
+            "cases": [
+              {
+                "reason": "Chưa tra được cặp SKU × mã khuyến mãi nào của ticket trên In Bom / PIM / Promotion: ${s05c_gather.rows_derived.0.failed_text} — chưa kết luận, chưa chuyển phiếu kết luận; ${s05c_gather.rows_derived.0.lookup_advice}.",
+                "when": "s06c_conclusion_order.rows_sorted.0.check_id == 'lookup_failed'"
+              },
+              {
+                "reason": "Không tra được PL + đội cho kết luận ${s06c_conclusion_order.rows_sorted.0.check_id} (INC-21.2) của project ${project_key} trong bảng kết luận — chưa chuyển phiếu kết luận; bổ sung bảng hoặc khai PL rồi chạy lại.",
+                "when": "s06c_conclusion_order.rows_sorted.0.check_id and s06c_conclusion_order.rows_sorted.0.check_id != 'lookup_failed' and not s06c_conclusion_order.rows_sorted.0.conclusion"
+              }
+            ],
+            "reason": "Chưa chuyển phiếu kết luận: chưa có kết luận nào tra được PL / đội ở bảng kết luận; kiểm tra lượt rồi chạy lại.",
+            "unless": "s00c_ticket_fields.rows_derived.0.has_monitor != 1"
+          },
+          "depends_on": [
+            "s07d_result"
+          ],
+          "guard": "s00c_ticket_fields.rows_derived.0.has_monitor == 1 and s06c_conclusion_order.rows_sorted.0.conclusion",
+          "id": "s07e_handoff",
+          "params": {
+            "allowed_targets": [
+              "wf_ams_w1_02"
+            ],
+            "business_keys": [
+              "assignee_team",
+              "issue_type_to",
+              "monitor",
+              "pl",
+              "pl_classify_only",
+              "reply_cause",
+              "reply_only",
+              "reply_result",
+              "reply_text",
+              "reply_to_testing"
+            ],
+            "handoff_inputs": {
+              "assignee_team": "${s07c_ticket_text.rows_derived.0.handoff_team?}",
+              "evidence_files": "${s07c_ticket_text.rows_derived.0.evidence_files}",
+              "issue_key": "${issue_key}",
+              "issue_type": "${issue_type}",
+              "issue_type_to": "${s07c_ticket_text.rows_derived.0.issue_type_to}",
+              "labels": "${s06c_conclusion_order.rows_sorted.0.labels?}",
+              "monitor": "${s00a_jira_get_issue.monitor_name?}",
+              "pl": "${s07c_ticket_text.rows_derived.0.handoff_pl?}",
+              "pl_classify_only": "${s07c_ticket_text.rows_derived.0.pl_classify_only}",
+              "project_key": "${project_key}",
+              "reply_cause": "${s07c_ticket_text.rows_derived.0.reply_cause}",
+              "reply_greeting": "${s07c_ticket_text.rows_derived.0.reply_greeting}",
+              "reply_only": "${s07c_ticket_text.rows_derived.0.reply_only}",
+              "reply_result": "${s07c_ticket_text.rows_derived.0.reply_result}",
+              "reply_text": "${s07c_ticket_text.rows_derived.0.reply_text}",
+              "reply_to_testing": "${s07c_ticket_text.rows_derived.0.reply_to_testing}",
+              "ticket_note": "${s07c_ticket_text.rows_derived.0.ticket_note}"
+            },
+            "item_key": "${issue_key}:conclusion",
+            "item_version": "${s00a_jira_get_issue.updated?}",
+            "single_card": true,
+            "target_workflow": "wf_ams_w1_02"
+          },
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.2#5.8",
+          "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.8)",
+          "type": "ai_generated"
+        }
+      ],
+      "tenant_timezone": "Asia/Ho_Chi_Minh",
+      "workflow_id": "wf_ams_inc_21_2"
+    },
+    "description": "Boom giá / boom hotsale in được nhưng thiếu dòng khuyến mãi (FPT Shop, FADS). Đầu vào: mã shop, mã sản phẩm, ảnh, mã chương trình khuyến mãi. Kết quả: tra boom, PIM và Promotion, kết luận theo bảng quyết định (mã KM không có, ngoài hiệu lực, không áp cho shop, SKU không thuộc cơ cấu, loại KM không lên boom, cơ cấu loại trừ CTKM hotsale, dữ liệu boom chưa cập nhật, hoặc chưa giải thích được), ghi chú + ảnh lên ticket qua một thẻ duyệt WF-W1-02.",
+    "domain": "ams",
+    "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_21_2.jsonl",
+    "id": "wf_ams_inc_21_2",
+    "intent": {
+      "examples": [
+        "boom giá có hiện nhưng không có dòng khuyến mãi",
+        "in boom hotsale thiếu thông tin khuyến mãi",
+        "boom giá thường không hiện khuyến mãi trên template",
+        "sai khuyến mãi trên boom giá của sản phẩm",
+        "boom có giá nhưng không thấy dòng quà tặng / trả góp",
+        "kiểm tra vì sao boom không có dòng khuyến mãi KM-1126-0810",
+        "boom hotsale không hiện chương trình khuyến mãi",
+        "không hiện khuyến mãi bom giá"
+      ],
+      "negative_examples": [
+        "không in được boom giá của sản phẩm tại shop",
+        "boom in sai giá so với hệ thống",
+        "boom in bị tràn chữ, xoay ngang"
+      ]
+    },
+    "name": "INC-21.2 - Boom giá / boom hotsale hiện nhưng không có dòng khuyến mãi",
+    "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.2",
+    "status": "published",
+    "triggers": [
+      {
+        "kind": "chat"
+      }
+    ],
+    "version": "1.0.2"
+  },
+  "external_tables": [
+    "ams_required_fields"
+  ],
+  "intent_labels": [
+    "workflow:wf_ams_inc_21_2"
+  ],
+  "tenants": [
+    "fptshop"
+  ]
+}

@@ -161,6 +161,7 @@ test.describe.serial("Chuỗi duyệt FAQ — 2 cấp HR", () => {
       chain.answer = doc.answer;
 
       await openTab(page, "Văn bản");
+      await page.getByRole("button", { name: "Thêm văn bản" }).click();
       await page.getByLabel("Tệp văn bản").setInputFiles(doc.file);
       await page.getByLabel("Tiêu đề").fill(`Quy dinh chuyen ca ${chain.m}`);
       await page.getByLabel("Mã văn bản").fill(`QD-${chain.m}`);
@@ -381,6 +382,7 @@ test.describe.serial("Kho văn bản & từ điển", () => {
   test("W2-D3 · R-8/V-12 — văn bản rỗng ruột bị GIỮ, màn nói rõ lý do", async ({ page }) => {
     const m = marker();
     await openTab(page, "Văn bản");
+    await page.getByRole("button", { name: "Thêm văn bản" }).click();
     await page.getByLabel("Tệp văn bản").setInputFiles(hollowDoc(m));
     await page.getByLabel("Tiêu đề").fill(`Van ban rong ruot ${m}`);
     await page.getByLabel("Mã văn bản").fill(`QD-${m}`);

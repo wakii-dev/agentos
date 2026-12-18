@@ -48,7 +48,7 @@ from . import register
 from ..run_faults import hold_write_after_fault, retry_pending
 from ..tools.mcp_args_check import call_is_final  # noqa: F401
 from ._db_uow import activity_audit, activity_connection
-from ._ledger_keys import restore_whole_value_keys
+from ._ledger_keys import ledger_output, restore_whole_value_keys
 
 logger = logging.getLogger("agentos.runtime.activities.mcp_call")
 
@@ -379,7 +379,7 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                 compiled_effects=inputs.get("compiled_effects"), step_config=inputs.get("_step_config"),
                 # skill_owner_secret: the SKILL USAGE whose owner credential is used
                 # (a for_each item ``<id>[i]`` keeps its usage id, step_for_each).
-                run_id=run_id, usage_id=usage_id, egress=egress,
+                run_id=run_id, usage_id=usage_id, egress=egress, absent_on=inputs.get("absent_on"),
                 item_actor_sub=inputs.get("_item_actor_sub"), keep_items=inputs.get("keep_items"),
                 redact_items=inputs.get("redact_items"), item_actor_fallback=inputs.get("_item_actor_fallback"))
         except McpCallError as exc:
@@ -410,10 +410,10 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                 return _result(output=degraded_output(exc.reason), key=key, server_key=server_key,
                                tool_name=tool_name, latency_ms=0, reused=False,
                                delegation_level=str(inputs.get("delegation_level") or ""))
-            from ..tools.mcp_person_pat import park_if_person_wait  # PAT / session: wait
-            exc = await park_if_person_wait(exc, store, run_id=run_id, tenant_id=tenant_id,
-                                            step_id=step_id, worker_id=worker_id) or exc
-            # The message may quote upstream text: redacted for the step error, fail-closed.
+            from ..tools.mcp_company_sign_in import park_person_wait  # PAT / session: wait
+            exc = await park_person_wait(
+                exc, store, connection, principal_sub, run_id=run_id, tenant_id=tenant_id,
+                step_id=step_id, worker_id=worker_id) or exc  # below: upstream text redacted
             shown = _redact({"m": str(exc)}, tenant_id).get("m") or (
                 f"Công cụ {server_key}.{tool_name} báo lỗi ({exc.reason}).")
             # A password sign-in, or a refused personal PAT (R-11 b): re-running cannot fix either.
@@ -421,7 +421,8 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                                        upstream_code=getattr(exc, "upstream_code", ""),
                                        non_retryable=ext or call_is_final(exc)) from exc
 
-        response_redacted = _redact(dict(outcome.output), tenant_id)
+        response_redacted = ledger_output(inputs, outcome.output) or _redact(
+            dict(outcome.output), tenant_id)
         _finish(store, connection, key=key, status="succeeded",
                 response_redacted=response_redacted, latency_ms=outcome.latency_ms,
                 identity=outcome.identity)

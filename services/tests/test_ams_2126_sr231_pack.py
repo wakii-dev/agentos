@@ -67,7 +67,7 @@ def test_the_workflow_is_a_fragment_carried_verbatim_and_equal_to_the_generator(
     assert pack["deployment"]["workflow_tenants"][SR231] == ["fptshop"]
     assert f"workflow:{SR231}" in pack["intent_labels"]
     # #2259: 1.0.3 — the W1-02 hand-off carries item_key + item_version + single_card
-    assert got["version"] == "1.1.1" and got["golden"] == f"services/tests/fixtures/workflow_golden/{SR231}.jsonl"  # #2333  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert got["version"] == "1.2.0" and got["golden"] == f"services/tests/fixtures/workflow_golden/{SR231}.jsonl"  # #2333  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
 
 
 def test_the_published_version_is_rebound_when_its_required_field_rows_change():
@@ -80,7 +80,7 @@ def test_the_published_version_is_rebound_when_its_required_field_rows_change():
             if r["use_case"] == "SR-23.1"]
     digest = hashlib.sha256(json.dumps(rows, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
     version = next(w for w in _pack()["workflows"] if w["id"] == SR231)["version"]
-    assert (digest, version) == ("f7bc783d1ef1e4f2", "1.1.1")  # #2086: every row carries the column `tier` now, so the projection digest moved with the table (was 2e706f0993e601f3)
+    assert (digest, version) == ("2185f6f2eef147c9", "1.2.0")  # #3096: SR-23.1 goal pattern + own asks (was a83008c198ff4d8d); #3018: + empty columns max_values / ask_over (was cb4510c078ee9a0f); #2922: + empty columns ask_alt / ask_alt_when (was f7bc783d1ef1e4f2); #2086: every row carries the column `tier` now, so the projection digest moved with the table (was 2e706f0993e601f3)
 
 
 def test_it_declares_every_input_w1_01_hands_over_and_the_chat_boxes():
@@ -102,18 +102,18 @@ def test_reads_are_two_tools_and_only_the_lookup_verdict_controls_the_decision()
     assert [sid for sid, s in steps.items() if s.get("degrade_when_skipped")] == ["s03e_handoff"]
     rules = steps["s03a_detect"]["params"]["rules"]
     assert {r["id"] for r in rules} == {"jira_unread", "no_monitor", "missing_info", "stale_order",
-                                       "lookup_denied", "lookup_error", "order_not_found", "order_read"}
+                                       "lookup_denied", "lookup_error", "order_not_found", "order_read",
+                                       "order_mismatch"}
     assert {c["column"] for r in rules for c in r["conditions"]} == {"verdict"}
 
 
 def test_the_only_write_paths_prepare_existing_w1_approvals():
     steps = _steps(SR231)
     handoffs = {s["id"]: s for s in steps.values() if s["skill_ref"]["skill_id"] == "workflow_handoff"}
-    assert list(handoffs) == ["s03e_handoff", "s03f_reply_handoff"]
+    assert list(handoffs) == ["s03e_handoff"]  # #3354: the reply to the requester is a W1-02 ask too, no W1-04 lane
     w1 = {w["id"]: w for w in _load(W1)["workflows"]}
     for sid, target, approval, ready in (
-        ("s03e_handoff", "wf_ams_w1_02", "s05c_conclusion_approval", "conclusion_ready"),
-        ("s03f_reply_handoff", "wf_ams_w1_04", "s03_approval", "reply_ready"),
+        ("s03e_handoff", "wf_ams_w1_02", "s05c_conclusion_approval", "handoff_ready"),
     ):
         hand = handoffs[sid]
         assert hand["params"]["allowed_targets"] == [target] == [hand["params"]["target_workflow"]]
@@ -140,14 +140,14 @@ def test_required_field_pattern_one_per_field():
         assert all(by_case[uc] not in shared for uc in ("SR-23.1", "SR-23.3"))
     mine = [r for r in rows if r["use_case"] == "SR-23.1"]
     assert [r["field"] for r in mine] == ["order_code", "action", "user", "goal"]
-    assert len({r["ask"] for r in mine}) == 1 and all(len(r["pattern"]) <= 200 for r in mine)
+    assert len({r["ask"] for r in mine}) == 4 and all(len(r["pattern"]) <= 200 for r in mine)  # #3096: own ask per row
 
 
 def test_the_conclusion_rows_and_the_pl():
     table = _table("ams_w2_conclusions")
     mine = {r["conclusion"]: r for r in table["rows"] if r["use_case"] == "SR-23.1"}
     assert set(mine) == {"order_read", "order_not_found", "lookup_denied", "lookup_error"}
-    assert table["version"] == "1.57.0"
+    assert table["version"] == "1.59.1"
     assert {(r["project"], r["assignee"]) for r in mine.values()} == {("FADS", "")}
     assert (mine["order_read"]["pl"], mine["order_read"]["team"]) == ("ICT1", "ict")
     assert all(not mine[k]["pl"] and not mine[k]["team"] for k in mine.keys() - {"order_read"})
@@ -155,7 +155,7 @@ def test_the_conclusion_rows_and_the_pl():
         assert bool(r["requester_reply_result"] and r["requester_reply_cause"]) == (
             k in {"order_read", "order_not_found"})
     w1 = _load(W1)
-    assert w1["pack_version"] == "0.1.0"
+    assert w1["pack_version"] == "0.1.1"
     team = next(t for t in w1["tables"] if t["name"] == "ams_team_pic")
     assert [r["assignee"] for r in team["rows"] if (r["project"], r["team"]) == ("FADS", "ict")] == ["VanLTB8"]
 
@@ -180,7 +180,7 @@ def test_the_conclusion_rows_and_the_pl():
     ("Liên hệ nv 0912345678", (0, 1, 0)),
     ("user 2024-11-02", (0, 1, 0)),
     # #2552 E2E FADS-52771: the labels of the AMS ticket template (run_f95cb27259d845b5 asked for them back)
-    ("Mô tả hành động cần check: kiểm tra user thao tác tạo đơn, thu tiền và hoàn tất đơn", (1, 0, 0)),
+    ("Mô tả hành động cần check: kiểm tra user thao tác tạo đơn, thu tiền và hoàn tất đơn", (1, 0, 1)),  # #3096 FADS-53618: a check line is the goal too
     ("Mã user thao tác: 106119", (0, 1, 0)),
     ("Mong muốn: kiểm tra giúp user nào đã thao tác trên đơn và thời gian tạo đơn", (0, 0, 1)),
     ("Thao tác cần kiểm tra: NV hủy đơn sau khi thu tiền", (1, 0, 0)),
@@ -374,8 +374,7 @@ def test_d9_the_goldens_pin_the_finish_sentence_of_each_workflow():
         "outputs.s02b_check.rows_derived.0.finish_time"] == ""
     notes = [c["expect"]["decisions"].get("outputs.s03d_ticket_text.rows_derived.0.ticket_note", "")
              for c in _cases(SR232).values()]
-    assert any(f"\n{FINISH_LABEL}: 04/11/2026 10:20:00." in n for n in notes)
-    assert any(f"\n{FINISH_LABEL}: chưa có." in n for n in notes)
+    assert notes and not any(FINISH_LABEL in n for n in notes)  # #2567 dropped the line (owner-approved)
 
 
 # --------------------------------------------------------------------------- D-2 / T-4: the log status line
@@ -415,8 +414,7 @@ def test_log_note_is_a_result_and_does_not_change_either_handoff():
     wf = next(w for w in _pack()["workflows"] if w["id"] == SR231)
     result = next(r for r in wf["definition"]["result_steps"] if r["step"] == "s01e_log_scope")
     assert result["columns"] == ["log_note"]
-    for sid in ("s03e_handoff", "s03f_reply_handoff"):
-        assert "log_note" not in json.dumps(_steps(SR231)[sid])
+    assert "log_note" not in json.dumps(_steps(SR231)["s03e_handoff"])
 
 
 def test_t4_the_retention_rule_is_the_one_of_sr_02_1_the_window_is_not():
@@ -456,13 +454,13 @@ def test_goldens_pin_all_lookup_outcomes_and_approval_boundaries():
     decisions = {k: v["expect"]["decisions"] for k, v in cases.items()}
     assert {d[DETECT] for d in decisions.values()} == {
         "jira_unread", "no_monitor", "missing_info", "stale_order",
-        "lookup_error", "lookup_denied", "order_not_found", "order_read",
+        "lookup_error", "lookup_denied", "order_not_found", "order_read", "order_mismatch",
     }
     for d in decisions.values():
         assert d["writes"] == d["writes_before_approval"] == d["human_approvals"] == 0
-        assert d["calls.ict-order-read.getOrderCheckSnapshot"] == int(d[DETECT].startswith(("lookup_", "order_")))
-        assert (d["steps.s03e_handoff.status"] == "succeeded") == (d[DETECT] == "order_read")
-        assert (d["steps.s03f_reply_handoff.status"] == "succeeded") == (d[DETECT] == "order_not_found")
+        assert d["calls.ict-order-read.getOrderCheckSnapshot"] == int(d[DETECT].startswith(("lookup_", "order_read", "order_not_found")))  # #3354: a mismatch asks before any read
+        # #3354: a conclusion and every ask to the reporter go through the one W1-02 hand-off
+        assert (d["steps.s03e_handoff.status"] == "succeeded") == (d[DETECT] in {"order_read", "order_not_found", "missing_info", "order_mismatch"})
     aged = decisions["f_log_expired_is_a_note_without_a_new_conclusion"]
     assert aged[DETECT] == "order_read" and aged["outputs.s01e_log_scope.rows_derived.0.log_expired"] == 1
 
@@ -494,14 +492,14 @@ def test_w1_routes_fields_dispatch_and_keywords_carry_sr_23_1():
     w1 = _load(W1)
     assert {"use_case": "SR-23.1", "workflow_id": SR231, "needs_confirmation": 0, "concludes": True} in _w1_table("ams_use_case_routes")["rows"]
     assert {"project": "FADS", "use_case": "SR-23.1", "pl": "", "epic": "", "assignee": "", "monitor_only": True,
-            "monitor_ams_required": False} in \
+            "monitor_ams_required": False, "ack_comment": "", "required_in_use_case": True, "labels": [], "final_assign_manual": False} in \
         _w1_table("ams_use_case_fields")["rows"]
     steps = _w1_steps()
     assert steps["s07c_order_action"]["params"]["allowed_targets"] == [SR231, "wf_ams_sr_23_3"]
     assert {SR231, "wf_ams_sr_23_3"}.isdisjoint(steps["s07c_action"]["params"]["allowed_targets"])
     assert {t["name"]: t["version"] for t in w1["tables"] if t["name"] in (
         "ams_use_case_routes", "ams_use_case_fields", "ams_use_case_keywords")} == {
-        "ams_use_case_routes": "1.22.0", "ams_use_case_fields": "1.48.0", "ams_use_case_keywords": "1.41.0"}  # INC-12.4 Nháp 12 (routes 1.19.0, fields 1.36.0); #2579 INC-12.2 (routes 1.18.0, fields 1.34.0); #2536 INC-24.1 (routes 1.17.0, keywords 1.28.0 two TADS rows, fields 1.32.0); #2321 INC-02.1 five FADS rows (1.25.0);  # #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.x fields (ci sync: above 1.11.0 / 1.21.0 / 1.13.0); #2053 INC-02.3 target + five FADS keyword rows (W1-01 1.50.0, ams_use_case_keywords 1.13.0); #2205 + SR-24.01 (ci had 1.10.0 / 1.20.0 / 1.11.0); #2293 INC-13.1 route / fields / keyword; fields 1.19.0: INC-19.1 monitor_ams_required (#2219); fields 1.18.0: INC-07.1 monitor_ams_required (#2177); fields 1.17.0: SR-05.1 (#2263); fields 1.16.0: SR-22.2 monitor_ams_required (#2090); #2253 INC-20.1 merged (routes 1.9.0, keywords 1.10.0); fields 1.15.0: INC-11.1 VADS (#2091); 1.14.0: monitor_ams_required (#2218); 1.13.0: INC-14.1 (#2171); + SR-22.1 (#2132); 1.7.0 / 1.11.0 / 1.7.0: + SR-22.2 (#2090); keywords 1.8.0 voucher + KM
+        "ams_use_case_routes": "1.25.1", "ams_use_case_fields": "1.62.0", "ams_use_case_keywords": "1.51.1"}  # #2746/#2798/#2841: fields 1.53.0 (+ required_in_use_case, ack_comment); #2909: keywords 1.43.0; INC-12.4 Nháp 12 (routes 1.19.0, fields 1.36.0); #2579 INC-12.2 (routes 1.18.0, fields 1.34.0); #2536 INC-24.1 (routes 1.17.0, keywords 1.28.0 two TADS rows, fields 1.32.0); #2321 INC-02.1 five FADS rows (1.25.0);  # #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.x fields (ci sync: above 1.11.0 / 1.21.0 / 1.13.0); #2053 INC-02.3 target + five FADS keyword rows (W1-01 1.50.0, ams_use_case_keywords 1.13.0); #2205 + SR-24.01 (ci had 1.10.0 / 1.20.0 / 1.11.0); #2293 INC-13.1 route / fields / keyword; fields 1.19.0: INC-19.1 monitor_ams_required (#2219); fields 1.18.0: INC-07.1 monitor_ams_required (#2177); fields 1.17.0: SR-05.1 (#2263); fields 1.16.0: SR-22.2 monitor_ams_required (#2090); #2253 INC-20.1 merged (routes 1.9.0, keywords 1.10.0); fields 1.15.0: INC-11.1 VADS (#2091); 1.14.0: monitor_ams_required (#2218); 1.13.0: INC-14.1 (#2171); + SR-22.1 (#2132); 1.7.0 / 1.11.0 / 1.7.0: + SR-22.2 (#2090); keywords 1.8.0 voucher + KM
     draft = _load(PACKS / "drafts/ams-w1-ticket-coordination.json")
     assert {"use_case": "SR-23.1", "workflow_id": SR231} in next(
         t for t in draft["tables"] if t["name"] == "ams_use_case_routes")["rows"]
@@ -609,10 +607,8 @@ def test_scanner_and_chat_item_reads_stamp_the_jira_monitor():
 def test_sr231_question_never_supplies_required_data_or_routing_keywords():
     from services.runtime.specs.expr_text import _fold_text, _regex_match
 
-    body = _cases(WF_W1)["sr231_comment_so_ask_once"]["expect"]["decisions"][
-        "outputs.s05a_ask_text.rows_derived.0.body"]
     ask = next(r["ask"] for r in _w1_table("ams_required_fields")["rows"] if r["use_case"] == "SR-23.1")
-    for text in (ask, body):
+    for text in (ask,):  # #3354: W1-01 no longer posts the question, the use case does
         for project in ("FADS", "TADS", "VADS"):
             assert _derived(f"{project}-1", text)["kw_hit_rules"] == []
         assert not any(_regex_match(_fold_text(text), r["pattern"])  # TADS-68538: image row pattern = image count
@@ -636,20 +632,20 @@ def test_sr231_ledger_only_number_does_not_reach_the_lookup():
     assert engine.mocks.state(LEDGER_STORE).rows == [record]
     row = run["outputs"]["s00b_ticket_facts"]["rows_derived"]["records"][0]
     assert row["present"] == [0, 1, 1, 1] and row["lookup"] == []
-    assert run["status"] == "degraded", run["error"]
+    assert run["status"] == "succeeded", run["error"]  # #3354: the use case asks (one comment) instead of degrading
 
 
 def test_confirmed_absence_denial_and_empty_data_have_different_handoffs():
     definitions = compile_workflows(_pack(), TENANT)
     for case, verdict, status, hand in (
-        ("b3_order_not_found", "order_not_found", "succeeded", {"s03f_reply_handoff"}),
+        ("b3_order_not_found", "order_not_found", "succeeded", {"s03e_handoff"}),
         ("b_order_refused", "lookup_denied", "degraded", set()),
         ("b2_order_empty", "lookup_error", "degraded", set()),
     ):
         _, run = _run_sr_case(case, definitions)
         assert run["outputs"]["s03a_detect"]["decisions"]["records"][0]["check_id"] == verdict
         assert run["status"] == status, run["error"]
-        assert set(run["outputs"]) & {"s03e_handoff", "s03f_reply_handoff"} == hand
+        assert set(run["outputs"]) & {"s03e_handoff"} == hand
 
 
 def test_requested_number_and_real_png_receipt_are_required_to_hand_a_conclusion():
@@ -683,7 +679,7 @@ def test_requested_number_and_real_png_receipt_are_required_to_hand_a_conclusion
             patch.setattr(GoldenEngine, "_execute", evidence_without(field))
             _, stopped = _run_sr_case("c_complete_ticket_reads_the_order_step_5", definitions)
         assert stopped["status"] == ("failed" if field == "raise" else "degraded"), stopped["error"]
-        assert not {"s03e_handoff", "s03f_reply_handoff"} & set(stopped["outputs"]), field
+        assert not {"s03e_handoff"} & set(stopped["outputs"]), field
 
     missing_mapping = deepcopy(_pack())
     table = next(t for t in missing_mapping["tables"] if t["name"] == "ams_w2_conclusions")
@@ -764,9 +760,8 @@ def test_w1_conclusion_attaches_the_png_and_routes_to_ict_before_requester_reply
     assert run["outputs"]["s06ka_jira_add_attachment"]["succeeded"] == 1
     records = run["outputs"]["s02d_evidence_check"]["rows_derived"]["records"]
     assert records[0]["evidence_due"] == [{"ref": sent["evidence_ref"], "filename": sent["evidence_filename"]}]
-    reply = run["outputs"]["s08k_reply_handoff"]
-    assert reply["target_workflow"] == "wf_ams_w1_04.fptshop"
-    assert (reply["inputs"]["result"], reply["inputs"]["cause"]) == (sent["reply_result"], sent["reply_cause"])
+    assert not (run["outputs"].get("s08k_reply_handoff") or {}).get("target_workflow")  # #3354: no W1-04 reply after the conclusion
+    assert not sent["reply_result"] and not sent["reply_cause"]
 
 
 def test_sr231_content_version_ignores_own_writes_but_counts_requester_and_reopen():

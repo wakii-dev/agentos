@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sửa bước của quy trình đang xuất bản từ bản nguồn — workflow-source-edit</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Sửa bước của quy trình đang xuất bản từ bản nguồn</h1>
+  <div class="sub">Spec slug <code>workflow-source-edit</code> · Owner B (Builder) · Born 2026-12-11 · GitLab #3078</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Ngày</th><th>Thay đổi</th></tr>
+      <tr><td>2026-12-11</td><td>Bản đầu. B giao làm ngay trong phiên ("Làm đi. Khi nào build xong ci thì báo phiên kia thử"); các quyết định tự chọn ghi ở §Design "Autonomous Decisions".</td></tr>
+      <tr><td>2026-12-11</td><td>#3095: bước MCP mới dùng kết nối của chủ sở hữu không xuất bản được (gặp ở #3075). Thêm AD-11, T-8, T-9.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Yêu cầu gốc của B, nguyên văn: <em>"Mục tiêu các quy trình có thể sửa bằng api mà không cần sửa pack nếu năng lực chung và năng lực dw đã đáp ứng"</em>. Ca dùng đầu tiên: SR 22.3 Long Châu (#3075) cần thêm bước trước và sau quy trình chính; mọi kỹ năng, bảng, kết nối đã có nhưng vẫn phải sửa pack, mở MR và deploy.</p>
+    <p>Hiện trạng đo trên code nhánh <code>ci</code> (2026-12-11):</p>
+    <ul>
+      <li><code>PUT /workflows/{id}</code> trả 409 với quy trình đang xuất bản (<code>assert_workflow_definition_mutable</code>).</li>
+      <li><code>POST /workflows/{id}/text-edits</code> (#3053) chỉ đổi câu chữ trong danh sách cho phép.</li>
+      <li>Định nghĩa trong DB là bản <strong>đã biên dịch</strong>: bước <code>skill_ref</code> đã nhúng đặc tả kỹ năng, <code>${table.x}</code> đã thay bằng dòng bảng, bước MCP đã thành <code>mcp_call</code>. Sửa trực tiếp bản này không thêm được bước dùng kỹ năng trong thư viện.</li>
+      <li>Bản tác giả viết (bản nguồn: <code>skill_ref</code> + <code>params</code>, <code>${table.x}</code>) chỉ nằm trong file pack của image; đường biên dịch và kiểm duy nhất là <code>workforce_seed.workflow_seed._seed_workflow</code>.</li>
+    </ul>
+    <p>Thành phần harness: <strong>Validation</strong> (biên dịch và kiểm bản nguồn) và <strong>Governance</strong> (cổng xuất bản, audit).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Yêu cầu</th></tr>
+      <tr><td>R-1</td><td>Đọc được bản nguồn của quy trình đang chạy: <code>GET /workflows/{id}/source</code> trả <code>definition</code> dạng pack, version nguồn, nơi lấy (pack hay lần sửa qua API) và cờ <code>stale</code>.</td></tr>
+      <tr><td>R-2</td><td>Gửi lại <code>definition</code> đã sửa: <code>POST /workflows/{id}/source-edits</code> biên dịch và kiểm bằng đúng các hàm đường cài pack dùng, rồi xuất bản thành version MINOR kế tiếp qua <code>publish_version</code> + <code>set_published</code>.</li>
+      <tr><td>R-3</td><td>Chỉ ghép từ năng lực đã đăng ký ở tenant: kỹ năng đã xuất bản trong thư viện, bảng đã cài, server và tool pack của quy trình đã khai. Thứ chưa có bị từ chối 422, nêu tên bước và lý do.</td></tr>
+      <tr><td>R-4</td><td>Chống ghi đè: <code>base_version</code> phải là version đang chạy (409). Bản nguồn cũ hơn version đang chạy (đã có sửa câu chữ, cập nhật bảng hay Publish sau đó) bị từ chối 409 trừ khi gửi <code>allow_stale_source: true</code>.</li>
+      <tr><td>R-5</td><td><code>dry_run: true</code> biên dịch, kiểm và trả diff, không ghi gì.</td></tr>
+      <tr><td>R-6</td><td>Quyền như Publish: <code>workflow.edit</code> + <code>workflow.publish</code>, <code>workflow.publish_wide</code> cho phạm vi rộng, chủ quy trình hoặc quản trị viên. Ghi audit <code>workflow.source_edited</code>.</td></tr>
+      <tr><td>R-7</td><td>Bản nguồn của version tạo qua API được lưu cùng version để lần sửa sau bắt đầu từ đó và để chép ngược về pack.</td></tr>
+      <tr><td>R-8</td><td>Skill <code>agentos-api</code> gọi được hai route (route ghi cần <code>--write</code>), có recipe; hướng dẫn sử dụng cập nhật.</td></tr>
+    </table>
+    <h3>Ngoài phạm vi</h3>
+    <ul>
+      <li>Quy trình không thuộc pack nào trong image (dựng bằng Dạy việc): từ chối 409, không có bản nguồn.</li>
+      <li><code>include_blocks</code>: là bước của công cụ dựng pack (<code>scripts/pack_from_template.py</code>), không có trong image. Qua API, chép các bước <code>ib_*</code> đã bung từ bản nguồn của một quy trình đang có khối đó.</li>
+      <li>Sửa phần ngoài <code>definition</code> của quy trình: tên, mô tả, trigger, intent, data_classes, golden.</li>
+      <li>Thêm kỹ năng mới vào thư viện, thêm server/tool mới, tạo bảng mới: vẫn đi đường pack.</li>
+      <li>Chọn số version (MAJOR/PATCH) và màn hình Portal.</li>
+    </ul>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode"><span class="t">Skill / agent</span><span class="d">GET source → sửa definition → POST source-edits</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">_workflows_source_edit.py</span><span class="d">quyền, chủ quy trình, base_version, stale</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">workflow_source.py</span><span class="d">tìm bản nguồn, biên dịch + kiểm bằng hàm của loader</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">publish_version → set_published</span><span class="d">đường chèn version duy nhất, cổng xuất bản</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Postgres</span><span class="d">version mới + source_json, audit</span></div>
+      </div>
+      <div class="legend"><span class="l-ok">Mới</span></div>
+    </div>
+
+    <h3>Bản nguồn lấy ở đâu</h3>
+    <ol>
+      <li>Ứng viên A: version mới nhất của quy trình có <code>workflow_versions.source_json</code> (tạo qua API).</li>
+      <li>Ứng viên B: quy trình cùng id trong pack của image, nhìn theo tenant (<code>deploy_view</code> + <code>pack_v2.instance_view</code>), chỉ hợp lệ khi version của pack đã có hàng trong <code>workflow_versions</code> (pack đã cài).</li>
+      <li>Chọn ứng viên có version cao hơn. <code>stale</code> = version nguồn khác version đang chạy. Không có ứng viên nào ⇒ 409.</li>
+    </ol>
+    <p>Pack của quy trình cũng cho chỉ mục tool (<code>_tool_index</code> + <code>catalog_lookup</code>) và chiến lược token (<code>_seed_usage_strategies</code>); không có pack thì không kiểm được, nên từ chối.</p>
+
+    <h3>Biên dịch và kiểm (một đường với pack)</h3>
+    <p><code>workflow_source.compile_source</code> gọi theo đúng thứ tự của <code>_seed_workflow</code>: <code>loader._resolve_steps</code> (kỹ năng thư viện, gắn bảng mới nhất) → <code>data_flow.assert_installable</code> → <code>loader._validate_workflow</code> (mọi phép kiểm của pack, cổng MCP L3+) → <code>loader.published_definition</code>. Kỹ năng đã ngừng dùng bị chặn như khi cài một version mới của pack (R-20).</p>
+    <p>Trước khi biên dịch, <code>_shape_problems</code> từ chối các thứ đường pack không bao giờ nhận từ người gọi: đổi một khoá trong <code>FROZEN_KEYS</code> (<code>_pack_ref</code>, <code>workflow_id</code>, <code>triggers</code>, <code>mcp_server_strategies</code>, <code>_authorization_grants</code>); tham chiếu lúc cài <code>${tenant.*}</code> / <code>${deploy.*}</code> (lúc cài mới được gắn giá trị); bước mới hoặc bước đã đổi tự nhúng kỹ năng (<code>config.skill_spec</code>).</p>
+
+    <h3>File</h3>
+    <table>
+      <tr><th>File</th><th>Việc</th></tr>
+      <tr><td><code>services/runtime/workforce_seed/workflow_source.py</code> (mới)</td><td><code>find_source</code>, <code>compile_source</code>, <code>SourceError</code></td></tr>
+      <tr><td><code>services/api/_workflows_source_edit.py</code> (mới)</td><td>hai route; dùng lại helper của <code>_workflows_text_edit</code></td></tr>
+      <tr><td><code>services/api/routes_workflows.py</code></td><td><code>include_router</code></td></tr>
+      <tr><td><code>services/runtime/migrations/_core_ddl_lifecycle.py</code></td><td><code>ALTER TABLE workflow_versions ADD COLUMN IF NOT EXISTS source_json JSONB</code></td></tr>
+      <tr><td><code>contracts/openapi/agentos-core.yaml</code> + client sinh ra</td><td>hai operation</td></tr>
+      <tr><td><code>services/ui-v2/src/lib/auditEventCatalogExtra.ts</code>, <code>src/i18n/en/admin.json</code>, <code>src/i18n/vi.json</code></td><td>nhãn audit <code>workflow.source_edited</code></td></tr>
+      <tr><td><code>.claude/skills/agentos-api/{routes.json,recipes.md,SKILL.md,tests/}</code>, <code>docs/guide/agentos-api-skill.md</code></td><td>route, recipe, hướng dẫn</td></tr>
+      <tr><td><code>services/tests/test_workflow_source_edit_pg.py</code> (mới)</td><td>test PG</td></tr>
+    </table>
+
+    <h3>Hợp đồng</h3>
+<pre>GET /workflows/{wf_id}/source            (workflow.read)
+200 {workflow_id, version, source_version, source_origin: "pack"|"api", pack_id, stale, definition}
+
+POST /workflows/{wf_id}/source-edits     (workflow.edit + workflow.publish)
+body {base_version, definition, changelog?, dry_run?: false, allow_stale_source?: false}
+200 {workflow_id, status: "published"|"dry_run", version, version_id?, definition_hash,
+     base_version, source_version, tables: [{name, version}], diff}
+409 base_version cũ · bản nguồn stale · không đổi gì · không có bản nguồn · cổng xuất bản từ chối
+422 definition không biên dịch hoặc không qua phép kiểm của pack (detail nêu bước và lý do)</pre>
+    <p><code>diff</code> là <code>diff_definitions</code> (đang dùng ở <code>GET versions/diff</code>) giữa bản đang chạy và bản biên dịch mới.</p>
+
+    <h3>Bảng điểm lệch so với đường cài pack</h3>
+    <table>
+      <tr><th>Hành vi</th><th>Cài pack</th><th>source-edits</th><th>Căn cứ</th></tr>
+      <tr><td>Cổng xuất bản từ chối</td><td>quy trình ở lại <code>tested</code> với định nghĩa mới</td><td>huỷ cả giao dịch, quy trình giữ version cũ</td><td>như text-edits: một lần gọi API hoặc xong hết hoặc không đổi gì</td></tr>
+      <tr><td>Người xuất bản</td><td><code>seed</code></td><td>người gọi</td><td>audit</td></tr>
+      <tr><td>Grant đọc dataset thô</td><td>không đóng dấu</td><td><code>stamp_raw_dataset_grant</code> theo người gọi</td><td>như <code>POST /publish</code>: người sửa nội dung là người cấp quyền</td></tr>
+      <tr><td>Số version</td><td>pack nêu</td><td>tự tăng MINOR</td><td>như mọi đường Publish qua API</td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <table>
+      <tr><th>ID</th><th>Quyết định</th><th>Lý do</th></tr>
+      <tr><td>AD-1</td><td>Tách issue + spec riêng (#3078), không làm trong <code>agentos-mcp</code> (#3048 đang gác).</td><td>API dùng được cho cả skill lẫn MCP; ca #3075 không phải chờ MCP.</td></tr>
+      <tr><td>AD-2</td><td>Nhận cả <code>definition</code> dạng nguồn, không làm tập lệnh "thêm bước / sửa bước".</td><td>Một hợp đồng phủ cả 7 thao tác của #3075; phép kiểm là của pack, không viết lại.</td></tr>
+      <tr><td>AD-3</td><td>Quan hệ với pack giữ luật B đã chốt ở #3050/#3053: version cao hơn thì giữ. Version API tạo cao hơn pack nên pack sync giữ nguyên; pack nâng version vượt lên thì pack thay. Muốn giữ lâu dài: chép <code>GET source</code> ngược về pack.</td><td>Không thêm cơ chế "quy trình do API quản".</td></tr>
+      <tr><td>AD-4</td><td>Lưu bản nguồn ở cột mới <code>workflow_versions.source_json</code>, ghi bằng một <code>UPDATE</code> trong cùng giao dịch sau <code>publish_version</code>.</td><td>Không đổi chữ ký đường chèn version duy nhất; trigger bất biến chỉ chặn đổi <code>definition_json</code>/<code>definition_hash</code>.</td></tr>
+      <tr><td>AD-5</td><td>Bản nguồn stale bị chặn mặc định, mở bằng <code>allow_stale_source</code>.</td><td>Stale là sự thật chắc chắn (hai số version); không chặn thì sửa câu chữ trước đó mất mà không ai thấy.</td></tr>
+      <tr><td>AD-6</td><td><code>dry_run</code> dừng trước <code>publish_version</code>; không chạy hook của <code>set_published</code>.</td><td>Không chạy cổng có ghi rồi rollback; lý do từ chối của cổng chỉ thấy ở lần gửi thật.</td></tr>
+      <tr><td>AD-8</td><td>Khoá <code>triggers</code> và <code>mcp_server_strategies</code> không sửa được qua API.</td><td>Trigger được hook xuất bản gắn lịch và chạy bằng danh nghĩa chủ nhân viên số; chiến lược credential là quyết định của pack đã qua review. (Lượt rà 1, F1 + F2.)</td></tr>
+      <tr><td>AD-9</td><td>Người sửa khác tenant của quy trình (quản trị nền tảng) bị từ chối khi bản biên dịch đọc dataset thô.</td><td>Như <code>POST /publish</code>: grant mang tenant của người gọi, runtime sẽ từ chối mọi lượt chạy theo lịch. (F3.)</td></tr>
+      <tr><td>AD-10</td><td>File pack được tìm trước khi khoá hàng; chỉ phân tích file có nhắc id quy trình; khớp thêm nhân viên số phụ trách.</td><td>Không giữ khoá trong lúc đọc file; hai pack trùng id không lẫn nhau. (F5, F11.)</td></tr>
+      <tr><td>AD-11</td><td>Thân request nhận <code>reuse_credentials</code>: <code>{id bước mới: id bước đang chạy}</code>. Bước mới dùng lại kết nối đang gắn của bước đang chạy cho cùng hệ thống. Ghi bằng đúng hàm <code>bind_credential</code>, trong cùng transaction, trước <code>set_published</code>; cần quyền <code>mcp.credential.manage</code>. <code>dry_run</code> trả <code>credentials_missing</code>.</td><td>Hiện trạng đo trên CI (#3095): thêm <code>s00m_monitor_email</code> vào SR 22.3 trả 409 <code>mcp_credential</code>, vì binding chỉ gắn được cho bước của version hiện hành còn source-edits hoàn tác cả version. Không chọn cách giữ quy trình ở <code>tested</code> như đường pack: quy trình đang chạy sẽ ngừng nhận ca cho tới khi có người gắn. Chỉ dùng lại kết nối quy trình đã có, nên không mở thêm quyền nào so với màn Kết nối. Giới hạn: (1) chỉ dùng lại trên cùng máy chủ kết nối (<code>server_key</code>); (2) kết nối do một quản trị gắn bằng kết nối của chính họ thì chỉ người đó dùng lại được (luật <code>may_bind_credential</code>), người khác nhận lỗi ngay ở <code>dry_run</code>; (3) <code>vault.bind_worker</code> ghi ngoài transaction, nhưng cặp kết nối và nhân viên số đã có sẵn nên một lần xuất bản bị từ chối không để lại quyền mới.</td></tr>
+      <tr><td>AD-7</td><td>Giới hạn <code>definition</code> 1 MiB (JSON).</td><td>Chặn body quá lớn ở mép.</td></tr>
+    </table>
+
+    <h3>Technology verification</h3>
+    <p>Không thêm thư viện. FastAPI, pydantic, psycopg dùng bản đang khoá của repo; khuôn route chép từ <code>_workflows_text_edit.py</code>.</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Việc</th><th>Trạng thái</th></tr>
+      <tr><td>T-1</td><td><code>workflow_source.py</code> + cột <code>source_json</code></td><td>✅ code + test PG</td></tr>
+      <tr><td>T-2</td><td>Hai route + contract + client sinh ra</td><td>✅ <code>make contracts-gen</code> sạch</td></tr>
+      <tr><td>T-3</td><td>Test PG chạy trên EKS; so danh sách đỏ với <code>ci</code> sạch</td><td>✅ 19 test mới xanh; 7 phép gỡ chốt đều làm test đỏ</td></tr>
+      <tr><td>T-4</td><td>Nhãn audit UI + i18n</td><td>✅ <code>check:i18n</code>, <code>tsc</code> sạch</td></tr>
+      <tr><td>T-5</td><td>Skill: route, recipe, test, hướng dẫn</td><td>✅ 44 test skill xanh</td></tr>
+      <tr><td>T-6</td><td>Review độc lập, vá, scan, MR, merge</td><td>✅ MR !1435 (#3078)</td></tr>
+      <tr><td>T-7</td><td>Sau deploy CI: gọi thật qua ingress (GET source, dry_run) và báo phiên #3075</td><td>✅ ghi chú trên #3078: đọc nguồn và dry_run của <code>wf_ams_sr_22_3.long_chau</code></td></tr>
+      <tr><td>T-8</td><td>#3095: <code>reuse_credentials</code> + <code>credentials_missing</code> (AD-11), contract, skill, hướng dẫn</td><td>✅ 9 test PG mới, 28 test source-edit xanh trên EKS; gỡ từng chốt trong 7 chốt đều đỏ</td></tr>
+      <tr><td>T-9</td><td>Sau deploy CI: dry_run có <code>credentials_missing</code> qua ingress, báo phiên #3075 ghi thật</td><td>⬜</td></tr>
+    </table>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>Test PG: cài một pack mẫu + thư viện, rồi qua route: đọc nguồn; thêm bước <code>skill_ref</code> ⇒ version MINOR mới, bước đã nhúng, <code>source_json</code> lưu; kỹ năng không có ⇒ 422; <code>base_version</code> cũ ⇒ 409; stale ⇒ 409 rồi qua với cờ; không đổi ⇒ 409; <code>dry_run</code> không ghi; đổi <code>_pack_ref</code> ⇒ 422; quy trình không thuộc pack ⇒ 409; cài lại pack sau đó giữ version API.</li>
+      <li>Đỏ khi gỡ (đã chạy 2026-12-11): bỏ kiểm <code>base_version</code>, cổng stale, chốt grant khác tenant, kiểm "không đổi gì", <code>_shape_problems</code>, <code>_validate_workflow</code>, luật trùng số version ⇒ mỗi phép gỡ làm ít nhất một test đỏ.</li>
+      <li>E2E qua ingress CI sau deploy: <code>GET source</code> và <code>POST source-edits</code> với <code>dry_run</code> trên một quy trình pack, bằng skill.</li>
+    </ul>
+    <h3>Outcome đo được</h3>
+    <p>Số MR + lượt deploy cần cho một lần ghép lại bước từ năng lực có sẵn: từ 1 MR + 1 deploy xuống 0.</p>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Câu hỏi</th><th>Trạng thái</th></tr>
+      <tr><td>OQ-1</td><td>Có cần route bung <code>include_blocks</code> phía server (đưa file khối vào image) không?</td><td>Mở; hiện chép bước <code>ib_*</code> từ quy trình khác.</td></tr>
+      <tr><td>OQ-2</td><td>Có cần cho chọn MAJOR/PATCH không?</td><td>Mở; hiện luôn MINOR.</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>GitLab #3078 (việc này), #3075 (ca dùng đầu tiên), #3048 (MCP, đang gác), #3053 (text-edits), #3050 (pack sync giữ version cao hơn).</li>
+      <li><code>services/runtime/workforce_seed/workflow_seed.py</code>, <code>loader.py</code>, <code>skill_library.py</code>, <code>pack_v2.py</code>.</li>
+      <li><code>services/api/_workflows_text_edit.py</code>, <code>_workflows_publish.py</code>.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-12-11</h3>
+    <p>Rà độc lập (vai senior architect) trên toàn bộ diff trước commit đầu. Kết quả và cách xử lý:</p>
+    <table>
+      <tr><th>ID</th><th>Mức</th><th>Lỗi</th><th>Xử lý</th></tr>
+      <tr><td>F1</td><td>P1</td><td><code>triggers</code> lọt qua <code>definition</code>, hook xuất bản sẽ gắn lịch.</td><td>Đã vá: <code>FROZEN_KEYS</code>, có test.</td></tr>
+      <tr><td>F2</td><td>P1</td><td><code>mcp_server_strategies</code> cho người sửa tự chọn chiến lược credential.</td><td>Đã vá: <code>FROZEN_KEYS</code>, có test.</td></tr>
+      <tr><td>F3</td><td>P1</td><td>Quản trị khác tenant đóng dấu grant dataset thô không dùng được.</td><td>Đã vá như <code>POST /publish</code>, có test.</td></tr>
+      <tr><td>F4</td><td>P1</td><td>Pack và bản API trùng số version: chọn nhầm bản của pack.</td><td>Đã vá (<code>&gt;=</code>), có test.</td></tr>
+      <tr><td>F5</td><td>P1</td><td>Mỗi request nạp và kiểm mọi pack, trong lúc giữ khoá hàng.</td><td>Đã vá: lọc theo chữ trong file, tìm pack trước giao dịch.</td></tr>
+      <tr><td>F6</td><td>P2</td><td><code>${tenant.*}</code> / <code>${deploy.*}</code> mới không ai gắn giá trị.</td><td>Đã vá: từ chối 422, có test.</td></tr>
+      <tr><td>F7</td><td>P2</td><td>Bước tự nhúng <code>config.skill_spec</code> không qua thư viện.</td><td>Đã vá: chỉ giữ được bước nhúng đã có và không đổi, có test.</td></tr>
+      <tr><td>F8</td><td>P2</td><td><code>_authorization_grants</code> giả trong body.</td><td>Đã vá: <code>FROZEN_KEYS</code>, có test.</td></tr>
+      <tr><td>F9</td><td>P2</td><td><code>UPDATE source_json</code> không kiểm số hàng.</td><td>Đã vá: khác 1 hàng thì huỷ giao dịch.</td></tr>
+      <tr><td>F10</td><td>P2</td><td>Test "pack check" vẫn xanh khi gỡ <code>_validate_workflow</code>.</td><td>Đã đổi test (<code>result_steps</code> sai); 7 phép gỡ chốt đều đỏ.</td></tr>
+      <tr><td>F11</td><td>P3</td><td>Luật kỹ năng ngừng dùng lỏng hơn pack; hai pack trùng id; recipe thiếu ý.</td><td>Đã vá cả ba.</td></tr>
+    </table>
+    <p>Chưa có test riêng: tool chưa khai, tool L3 thiếu bước duyệt, giới hạn 1 MiB, pack dùng chung nhiều tenant (<code>wf.&lt;tenant&gt;</code>). Ba mục đầu là hàm của đường pack đã có test ở đó; mục cuối được kiểm ở T-7 trên CI.</p>
+    <h3>Pass 2 — 2026-12-11 (#3095, AD-11)</h3>
+    <p>Rà độc lập trên diff của nhánh <code>fix/3095-workflow-source-edit</code>. Không có P0, P1.</p>
+    <table>
+      <tr><th>#</th><th>Mức</th><th>Phát hiện</th><th>Xử lý</th></tr>
+      <tr><td>G1</td><td>P2</td><td><code>dry_run</code> báo không thiếu kết nối dù lần ghi thật sẽ bị <code>bind_credential</code> từ chối (kết nối hết hạn, không phải của chủ sở hữu).</td><td>Tách luật gắn thành <code>assert_bindable</code> dùng chung; <code>dry_run</code> trả đúng lỗi đó. Có test.</td></tr>
+      <tr><td>G2</td><td>P2</td><td>Kết nối do quản trị gắn bằng kết nối của chính họ thì người khác không dùng lại được.</td><td>Giữ luật hiện hành; lỗi hiện ngay ở <code>dry_run</code>; ghi giới hạn ở AD-11.</td></tr>
+      <tr><td>G3</td><td>P2</td><td>Bước chọn máy chủ lúc chạy, có máy chủ không dùng kết nối chủ sở hữu, không dùng lại được.</td><td>Gắn cho các máy chủ mà bước nguồn có kết nối; cổng xuất bản quyết phần còn lại.</td></tr>
+      <tr><td>G4</td><td>P2</td><td>Thiếu test hoàn tác sau khi đã gắn một phần; thiếu test cho quyền, cho lỗi gắn, cho phần đọc chiến lược của <code>dry_run</code>.</td><td>Thêm 4 test; gỡ từng chốt đều đỏ.</td></tr>
+      <tr><td>G5</td><td>P3</td><td>Bước nguồn không được kiểm là bước của bản đang chạy; chữ "cùng hệ thống" thực ra là cùng máy chủ; lỗi 403 khác dạng route gắn kết nối.</td><td>Đã vá cả ba.</td></tr>
+    </table>
+    <p>Test lân cận trên EKS (684 test): 2 đỏ, cả 2 cũng đỏ khi gỡ phần sửa này.</p>
+  </section>
+</div>
+</body>
+</html>

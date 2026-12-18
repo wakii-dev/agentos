@@ -122,7 +122,10 @@ function pluralPattern(en) {
   const words = en.trim().split(/\s+/).map(escapeRe);
   const last = words.pop();
   const tail = /y$/i.test(last) ? `${last.slice(0, -1)}(?:y|ies)` : `${last}(?:s|es)?`;
-  return `\\b${[...words, tail].join('\\s+')}\\b`;
+  // Biên từ theo Unicode (chữ/số/_ của mọi ngôn ngữ), không theo \b ASCII: thuật ngữ tận cùng bằng chữ có dấu
+  // (vd "Oshin số") không bao giờ khớp \b vì "ố" không phải \w ⇒ cổng (d) đỏ oan. Regex dựng với cờ `iu`.
+  const W = '[\\p{L}\\p{N}_]';
+  return `(?<!${W})${[...words, tail].join('\\s+')}(?!${W})`;
 }
 
 export function buildGlossary(rules, namingMap) {
@@ -403,6 +406,11 @@ function selftest() {
   expect('keep token not flagged', g('Thẻ', 'Agent Card') === 0);
   expect('required term: Ca làm ⇒ Shift', g('Ca làm', 'Runs') > 0 && g('Ca làm', 'Shifts') === 0);
   expect('required term plural y→ies', g('Pháp nhân', 'Legal entities') === 0);
+  const gu = (vi, en) => glossaryFindings([{ id: 'x', vi, en }],
+    buildGlossary({ glossary: {} }, { i18n_terms: { oshin_so: { vi: 'Oshin số', en: 'Oshin số' } } })).length;
+  expect('required term ending in a non-ASCII letter (Oshin số)', gu('Gửi cho Oshin số', 'Send to Oshin số') === 0
+    && gu('Oshin số hỏi lại', 'Oshin số asks back') === 0 && gu('Gửi cho Oshin số', 'Send to Oshin') > 0
+    && gu('Gửi cho Oshin số', 'Send to Oshin sốx') > 0);
 
   const work = mkdtempSync(join(tmpdir(), 'fe-i18n-self-'));
   try {

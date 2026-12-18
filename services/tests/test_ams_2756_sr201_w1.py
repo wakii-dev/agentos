@@ -177,7 +177,8 @@ def test_red_when_the_fads_rows_are_removed_the_title_leaves_sr201():
 
 def test_sr201_is_monitor_first_and_w1_01_hands_it_over():
     assert [r for r in _rows("ams_use_case_fields") if r["use_case"] == UC] == [
-        {"project": "FADS", "use_case": UC, "pl": "", "epic": "", "assignee": "", "monitor_only": True, "monitor_ams_required": False}]
+        {"project": "FADS", "use_case": UC, "pl": "", "epic": "", "assignee": "", "monitor_only": True, "monitor_ams_required": False,
+         "ack_comment": "", "required_in_use_case": False, "labels": [], "final_assign_manual": False}]  # #2991 resync: ack_comment (#2841), required_in_use_case (#2798)
     act = next(s for s in _wf(W1_01)["definition"]["steps"] if s["id"] == "s07c_action")
     assert WF in act["params"]["allowed_targets"]
 
@@ -232,8 +233,9 @@ def test_versions_follow_the_changed_tables_and_workflows_in_both_pack_files():
     versions = {t["name"]: t["version"] for t in _pack()["tables"]}
     assert {k: versions[k] for k in ("ams_use_case_routes", "ams_confirmers", "ams_required_fields", "ams_use_case_keywords",
                                      "ams_use_case_fields", "ams_reject_replies")} == {
-        "ams_use_case_routes": "1.24.0", "ams_confirmers": "1.1.0", "ams_required_fields": "1.28.0",
-        "ams_use_case_keywords": "1.41.0", "ams_use_case_fields": "1.48.0", "ams_reject_replies": "1.0.0"}
+        "ams_use_case_routes": "1.25.1", "ams_confirmers": "1.1.0", "ams_required_fields": "1.61.0",
+        "ams_use_case_keywords": "1.51.1", "ams_use_case_fields": "1.62.0", "ams_reject_replies": "1.0.0"}
+    # #2977 resync: routes 1.22.0 (ci pack), keywords 1.43.0 (#2909), fields 1.53.0 (#2746/#2798/#2841)
     auth = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
-    assert _wf(W1_01)["version"] == auth["workflows"][W1_01]["version"] == "1.114.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
-    assert _wf(W1_02)["version"] == auth["workflows"][W1_02]["version"] == "1.62.1"
+    assert _wf(W1_01)["version"] == auth["workflows"][W1_01]["version"] == "1.169.0"  # TADS-68600 INC-06.1 OCR image-type; #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert _wf(W1_02)["version"] == auth["workflows"][W1_02]["version"] == "2.5.0"  # #2934: W1-02 1.65.0

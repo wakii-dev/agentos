@@ -254,6 +254,9 @@ describe("AuditPage", () => {
   it("không có run_id ⇒ nhật ký toàn hệ thống", async () => {
     renderNode(<AuditPage />);
     expect(await screen.findByRole("heading", { name: "Nhật ký", level: 1 })).toBeTruthy();
+    // Mô tả trang nằm trong nút ⓘ cạnh tiêu đề (spec approval-ux-wave-3 B-2): mở rồi mới khẳng định.
+    expect(screen.queryByText(/Mọi thao tác quan trọng trong hệ thống/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Giới thiệu trang: Nhật ký" }));
     expect(screen.getByText(/Mọi thao tác quan trọng trong hệ thống/)).toBeTruthy();
     expect(screen.queryByText(/Về chi tiết ca làm/)).toBeNull();
   });

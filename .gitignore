@@ -13,8 +13,9 @@ public/
 !apps/living-enterprise/public/
 !services/ui-v2/public/
 
-# Agent / IDE metadata
-.claude/
+# Agent / IDE metadata (local settings + hooks stay out; project skills are tracked)
+.claude/*
+!.claude/skills/
 
 # Office app lock files (Word/Excel/PowerPoint create ~$<filename> while open)
 ~$*
@@ -190,3 +191,4 @@ member-doc/
 
 # CI job-local tool binaries (scripts/ci/ci-tools.sh)
 /.ci-tools/
+.venv

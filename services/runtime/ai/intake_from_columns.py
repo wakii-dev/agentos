@@ -235,12 +235,13 @@ def describe_columns_from_example(
         candidate = _mock_descriptions(inputs, expected_columns_samples, portals)
     else:
         language = "Vietnamese" if locale.startswith("vi") else "English"
-        system, user, security_events = defended_prompt(
-            "You describe data lineage in plain language. Use only the forced tool; do not "
-            f"emit formulas, intake schemas, skills, or graphs. Write descriptions in {language}.",
-            llm_text,
-        )
         try:
+            system, user, security_events = defended_prompt(
+                "You describe data lineage in plain language. Use only the forced tool; do not "
+                f"emit formulas, intake schemas, skills, or graphs. Write descriptions in {language}.",
+                llm_text,
+                surface="builder",
+            )
             response = LLMService().complete_with_tool(
                 feature="map_columns", system_prompt=system, user_prompt=user,
                 tools=[DESCRIBE_COLUMNS_TOOL_SCHEMA],

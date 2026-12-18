@@ -6,6 +6,8 @@
  *  - Chip "Cần xử lý · n" (thay tab Cảnh báo, dùng `/kb/warnings`): bật ⇒ danh sách cảnh báo.
  *  - Liên kết sâu `?doc=<id>[&doc_view=info|source|content]` mở thẳng trang chi tiết và đúng
  *    tab con ("Đọc nội dung để duyệt OCR" ⇒ `content`). "Về danh sách" bỏ cả hai tham số.
+ *  - Chip "Chờ duyệt OCR · n" (#3123): n = badge của tab; bấm ⇒ lọc đúng các văn bản đó.
+ *  - "Thêm văn bản" là một nút mở hộp thoại (#3123) — danh sách là nội dung chính của tab.
  *  - Biểu mẫu tải lên ẩn với Quản trị chỉ xem (`admin_read_only`, D-15); ô danh mục chỉ có
  *    danh mục của phòng ban mà người xem có cấp (R-4, `uploadableCategories`); server vẫn chặn.
  */
@@ -22,7 +24,9 @@ import { DocumentDetailPanel } from "@/components/kb/DocumentDetailPanel";
 import { DocumentFilters } from "@/components/kb/DocumentFilters";
 import { DocumentUploadForm } from "@/components/kb/DocumentUploadForm";
 import { DocListTable } from "@/components/kb/DocListTable";
-import { DocNeedsActionChip, DocNeedsActionList } from "@/components/kb/DocNeedsAction";
+import {
+  DOC_WORK_STATE, DocNeedsActionChip, DocNeedsActionList, DocOcrReviewChip,
+} from "@/components/kb/DocNeedsAction";
 import { refreshAfterIngest } from "@/components/kb/kbIngestRefresh";
 import { KB_DOC_PARAM } from "@/components/kb/DocLifecycleShared";
 import { MyPermissionsCard } from "@/components/kb/MyPermissionsCard";
@@ -83,6 +87,7 @@ export function DocumentsTab() {
   const total = page.data?.total ?? 0;
   const offset = page.data?.offset ?? 0;
   const activeCategories = (categories.data?.categories ?? []).filter((c) => c.status === "active");
+  const ocrOnly = !needsAction && filters.lifecycle_status === DOC_WORK_STATE && !!filters.my_departments;
   const activeScopes = (scopes.data ?? []).filter((s) => s.status === "active");
 
   if (openId != null) {
@@ -101,16 +106,24 @@ export function DocumentsTab() {
     <div className="flex flex-col gap-5">
       <MyPermissionsCard />
 
-      {!me.data?.admin_read_only && (
-        <DocumentUploadForm scopes={activeScopes} categories={uploadableCategories(activeCategories, me.data)}
-          onIngested={refresh} />
-      )}
-
-      <DocumentFilters value={filters} onChange={setFilters} scopes={activeScopes} categories={activeCategories} />
+      {/* Chip đang bật mà ĐỔI ô Trạng thái ⇒ bỏ phạm vi "phòng ban của tôi" của chip; tìm / lọc khác giữ nguyên. */}
+      <DocumentFilters value={filters}
+        onChange={(f) => setFilters({ ...f, my_departments: f.lifecycle_status === DOC_WORK_STATE ? filters.my_departments : undefined })}
+        scopes={activeScopes} categories={activeCategories} />
 
       <div className="flex flex-wrap items-center gap-3">
         <DocNeedsActionChip on={needsAction} onToggle={() => setNeedsAction((v) => !v)} />
-        {!needsAction && page.data && <span className="text-xs text-muted">{t(MSG.count, { n: total })}</span>}
+        <DocOcrReviewChip on={ocrOnly} onToggle={() => {
+          setNeedsAction(false);
+          // #3125: chip = đúng điều kiện badge đếm (trạng thái + phòng ban của người xem).
+          setFilters({ ...filters, offset: 0, lifecycle_status: ocrOnly ? undefined : DOC_WORK_STATE,
+            my_departments: ocrOnly ? undefined : true });
+        }} />
+        {!needsAction && page.data && <span className="text-sm text-muted">{t(MSG.count, { n: total })}</span>}
+        {!me.data?.admin_read_only && (
+          <DocumentUploadForm scopes={activeScopes} categories={uploadableCategories(activeCategories, me.data)}
+            onIngested={refresh} />
+        )}
       </div>
 
       {needsAction ? <DocNeedsActionList /> : (

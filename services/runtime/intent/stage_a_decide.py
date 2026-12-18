@@ -104,10 +104,49 @@ def asks_about(question: str) -> bool:
     return not asks_to_do(question) or asks_wh(request_object(question))
 
 
+def policy_to_kb(question: str, scored: Sequence[Scored]) -> bool:
+    """A policy question (:func:`.mood.asks_about_policy`) AND a KB label among the
+    candidates (the caller may ask the KB) — the R-4 rule, shared with ``router.decide``."""
+    from .mood import asks_about_policy
+
+    return (any(c.label.startswith("kb:") for c in scored)
+            and asks_about_policy(question))
+
+
 def _topic_free(question: str) -> bool:
     from .mood import topic_free
 
     return topic_free(question)
+
+
+def kb_lead(question: str, ranked: Sequence[Scored], margin: float) -> Scored | None:
+    """R-5 (spec kb-chat-answer-integrity, OQ-1 decided by B 2026-12-11, #3107): the
+    mirror of :func:`effectful_rival` — a QUESTION whose KB reading clearly leads every
+    run is answered from the documents.
+
+    Returns the best ``kb:*`` label when the turn is question-shaped (it ends with "?",
+    or :func:`asks_about` reads it as a question — a WH word embedded in a request such
+    as "rà hộ em xem hoá đơn nào sai" is not), that label is first in ``ranked`` (the
+    balanced Stage-A scores BEFORE the request-mood demotion) and it beats EVERY
+    effectful label there by ``margin`` (``IntentSettings.effectful_margin``, the same
+    threshold a run needs to beat the KB). Otherwise ``None``. The request demotion
+    (R-7) still holds for statement-shaped requests and whenever a run leads or sits
+    within the margin; a miss costs a KB answer, never a run. A turn carrying a request
+    marker in request position ("cho em xin …", "… giúp em được không?") is a polite request,
+    not a question, and keeps the R-7 reading.
+    """
+    if not question or not ranked or not ranked[0].label.startswith("kb:"):
+        return None
+    if not (question.rstrip().endswith("?") or asks_about(question)):
+        return None
+    from .mood import has_request_marker
+
+    if has_request_marker(question):  # "cho em xin nghỉ 2 ngày được không?" is a request
+        return None
+    runs = [c.score for c in ranked if is_effectful_prefix(c.label)]
+    if not runs or ranked[0].score - max(runs) < margin:
+        return None
+    return ranked[0]
 
 
 def asks_for_work(question: str) -> bool:
@@ -348,6 +387,17 @@ def resolve(scored: Sequence[Scored], settings: IntentSettings, *, question: str
     grounded = router._command_target(question, names, _as_candidates(short))
     if grounded is not None:
         return out(DECISION_ROUTE, grounded, "name_grounded", "task")
+    lead = kb_lead(question, ranked, settings.effectful_margin)
+    if lead is not None and best.label != lead.label:
+        # R-5 (#3107): the request demotion moved a clearly leading KB reading of a
+        # QUESTION behind a run (#3052: kb:default 0.917 vs the best workflow 0.859).
+        return _to_kb(ranked, settings, out, "kb_lead_question")
+    if question and best.family in (FAMILY_TASK, FAMILY_STATUS) and policy_to_kb(question, scored):
+        # R-4: "quy định / chính sách / chế độ …" asks what a rule says. With every
+        # Stage-A score near 0.90 cosine cannot tell it from the run it resembles
+        # (lc-leave 0.9328 vs wf_leave_request 0.9318), so the deterministic mood
+        # decides — the KB, never a "which work?" card or the decision tier.
+        return _to_kb(scored, settings, out, "policy_question")
     if question and best.family in (FAMILY_TASK, FAMILY_STATUS) and asks_about(question):
         # "… làm thế nào / ở đâu / ai duyệt …?": a question about the procedure — not a
         # run, and not "show my runs" either (a progress question was resolved above
@@ -413,5 +463,5 @@ def resolve(scored: Sequence[Scored], settings: IntentSettings, *, question: str
 __all__ = [
     "CLARIFY_CHIPS", "DECISION_CLARIFY", "DECISION_FALLBACK", "DECISION_ROUTE",
     "DECISION_T1", "Resolution", "chips_for", "effectful_chips", "effectful_rival",
-    "resolve", "work_turn",
+    "kb_lead", "policy_to_kb", "resolve", "work_turn",
 ]

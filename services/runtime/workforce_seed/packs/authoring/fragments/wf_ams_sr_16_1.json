@@ -1,0 +1,1318 @@
+{
+  "_comment": [
+    "SR-16.1 «Cập nhật Account tiêm chủng quốc gia» (shop mới), Long Châu / VADS (spec ams-sr-16-1, #3012): use case là Bước 4 của quy trình chuẩn (Bước 1-3, 5, 7-9 là các workflow W1 dùng chung). Hand-written workflow, cùng khuôn wf_ams_sr_14_1 (#2731): file này là nguồn (include_workflows của overlay W5), thay bản sinh tự động 1.2.7 (rsa-vaccine get_shop theo địa chỉ + account, comment riêng, bàn giao thẳng W1-04).",
+    "2.0.0: đọc ticket bằng jira-requester-read (runner_pat mặc định của server, không override — #2773). Cổng Bước 4 = ams_required_fields SR-16.1 (năm dòng: mã shop, tên shop, account shop, password theo NHÃN, ảnh QR OTP). Bước 4.1 = DSMS dsms-shop-read.findDsmsShop bằng SSO của Monitor (item_actor_sso, như SR-05.1), lấy dòng có code BẰNG ĐÚNG mã shop, so name sau khi bỏ khác biệt hoa / thường và khoảng trắng. Một bàn giao WF-W1-02 (matched ⇒ PL Vaccine + Epic VADS-3400 + đội rsa_vaccine; shop_not_found / name_mismatch ⇒ reply_only với câu cố định, không giá trị DSMS). Không ghi hệ thống nào, không bước LLM, không duyệt riêng.",
+    "2.2.0 (#3141, B 2026-12-10/11, nối #3012): sau findDsmsShop gọi thêm dsms-shop-read.getDsmsShop (SSO Monitor, chỉ khi kết luận là matched); shopFeatures có DTLD (điểm tiêm lưu động) ⇒ kết luận mobile_shop, KHÔNG bàn giao, dừng cho người xem, lý do «thuộc SR-16.2». Không chặn theo ngày mở shop, không đọc accDQG / pwDQG (ngoài phạm vi chỉ đọc). Đọc getDsmsShop lỗi ⇒ read_failed (không kết luận được shop có phải lưu động hay không).",
+    "2.3.0 (#3186, B 2026-12-15, khuôn SR-09.1 3.7.0 / SR-18.1 req_comments): s00b_ticket_facts đọc mã shop + tên shop theo thứ tự comment của requester (mới nhất trước, tối đa 8, bỏ comment AgentOS theo sổ #2403 qua excluded_indexes của s00l_comment_history) → mô tả → tiêu đề; mã và tên lấy CÙNG một nguồn (nguồn đầu tiên có đủ cả hai), không ghép chéo. Không cột dẫn xuất nào giữ nguyên văn comment / mô tả (password nằm trong đó).",
+    "2.4.0 (#3289, VADS-35780, B chốt 2026-12-16 và 2026-12-17, spec ams-sr-16-1 R-11 / AD-9…AD-12): s00b_ticket_facts đọc mã shop và tên shop ở dạng viết tự do. Mã = số 58xxx đứng riêng (ô đầu dòng bảng thắng, rồi mã cùng dòng với chữ VX + 3 chữ cái, rồi mã đầu tiên); tên = đoạn bắt đầu «VX» + khoảng trắng + ít nhất 3 chữ cái, cắt ở «|», xuống dòng hoặc nhãn password cùng dòng (ưu tiên đoạn cùng dòng với mã đã chọn). Mã và tên chọn ĐỘC LẬP, mỗi thứ từ nguồn mới nhất có nó (bỏ src_pick): comment chỉ gửi lại mã thì dùng mã mới với tên cũ, không hỏi lại tên. s01b_shop_facts so ngược: tên DSMS (bỏ dấu, hoa / thường, gộp khoảng trắng) phải nằm trong tên đọc từ ticket theo ranh giới từ (tên DSMS rỗng ⇒ name_mismatch; «VX HNI 41» không khớp «VX HNI 414»); ảnh bằng chứng ghi tên DSMS. missing_text nêu đúng phần thiếu: mã shop, tên shop hoặc cả hai. Hai dòng ams_required_fields SR-16.1 (W1 1.60.0, wf_ams_w1_01 1.162.0) nhận cùng hai dạng này. Không cột dẫn xuất nào giữ nguyên văn cả nguồn hay password (AD-11).",
+    "2.4.1 (#3333): câu nhờ dự án (team_comment) thêm lời chào «Dear anh/chị {assignee}, nhờ anh/chị hỗ trợ …»; chỉ đổi chữ."
+  ],
+  "workflow": {
+    "id": "wf_ams_sr_16_1",
+    "version": "2.4.1",
+    "status": "published",
+    "domain": "ams",
+    "name": "SR-16.1 - Cập nhật Account tiêm chủng quốc gia",
+    "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1",
+    "triggers": [
+      {
+        "kind": "chat"
+      }
+    ],
+    "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_16_1.jsonl",
+    "data_classes": [
+      "internal_account",
+      "ticket",
+      "ticket_attachment"
+    ],
+    "data_purpose": "Đọc ticket «cập nhật account tiêm chủng quốc gia» (shop mới) để biết đã đủ mã shop, tên shop, account shop, password và mã QR OTP chưa, rồi tra shop trên DSMS Long Châu theo mã shop bằng tài khoản của Monitor để đối chiếu tên shop; password và mã QR OTP chỉ được kiểm có hay không, giá trị không được chép vào kết quả, bình luận, thẻ duyệt hay ảnh; không có dữ liệu khách hàng; chỉ đọc, không ghi DSMS hay cổng tiêm chủng quốc gia.",
+    "description": "Bước 4 của quy trình chuẩn AMS (use case «Cập nhật Account tiêm chủng quốc gia», shop mới; shop lưu động là SR-16.2): ticket đã đủ mã shop, tên shop, account shop, password (nhãn «pass:», «mk:»…) và ảnh mã QR OTP (cổng W1-01 ams_required_fields, thiếu ⇒ hỏi requester một lần, Bước 8); Bước 4.1 tra shop trên DSMS theo mã shop bằng SSO của Monitor (chỉ đọc), so tên shop. Khớp ⇒ một bàn giao sang WF-W1-02: PL Vaccine, Epic VADS-3400, đội RSA Vaccine, ảnh, ghi chú nhờ dự án cập nhật account (Bước 5–6); không có shop hoặc khác tên ⇒ báo requester kiểm tra lại (Bước 8), không nêu giá trị đọc từ DSMS. Shop có điểm tiêm lưu động (DTLD trong đặc điểm kinh doanh trên DSMS) thuộc SR-16.2 ⇒ không bàn giao, dừng cho người xem. Lỗi đọc, thiếu thông tin hoặc thiếu Monitor ⇒ dừng cho người xem.",
+    "intent": {
+      "examples": [
+        "cập nhật account tiêm chủng quốc gia cho shop mới",
+        "update account tiêm chủng quốc gia của shop",
+        "gửi account TCQG của shop, nhờ bỏ chặn đẩy thông tin lên cổng",
+        "shop mới khai trương, nhờ update account tiêm chủng quốc gia",
+        "account shop trên cổng tiêm chủng quốc gia cho shop 58xxx",
+        "nhờ team update acc tiêm chủng quốc gia và đẩy thông tin lên cổng",
+        "account tạm của shop cũ cho shop mới, chặn đẩy lên cổng TCQG",
+        "kiểm tra mã shop và tên shop trước khi cập nhật account TCQG"
+      ],
+      "negative_examples": [
+        "cập nhật mã TCQG sang đúng profile khách hàng",
+        "lỗi đẩy tiêm TCQG",
+        "kiểm tra lịch hẹn tiêm của KH",
+        "phân quyền IAM cho user mới"
+      ]
+    },
+    "definition": {
+      "domain": "ams",
+      "inputs": [
+        {
+          "advanced": false,
+          "label": "Mã ticket Jira",
+          "name": "issue_key",
+          "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
+          "required": true,
+          "type": "string",
+          "x-agentos-derive": {
+            "from_url": {
+              "hosts_config": "jira",
+              "path": [
+                "/browse/{value}"
+              ]
+            }
+          },
+          "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
+        },
+        {
+          "label": "Project Jira",
+          "name": "project_key",
+          "required": true,
+          "type": "string",
+          "x-agentos-derive": {
+            "from_slot": {
+              "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
+              "slot": "issue_key"
+            }
+          }
+        },
+        {
+          "label": "Loại ticket",
+          "name": "issue_type",
+          "required": true,
+          "type": "string",
+          "x-agentos-derive": {
+            "from_tool": [
+              {
+                "args": {
+                  "issue_key": "{slot.issue_key}"
+                },
+                "server": "jira-requester-read",
+                "take": "/issuetype",
+                "tool": "jira_get_issue"
+              }
+            ]
+          }
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã đơn hàng",
+          "name": "order_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Hình thức thanh toán",
+          "name": "payment_method",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã tệp ảnh báo cáo Bravo trên ticket",
+          "name": "attachment_id",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã đơn trả hàng (mã đơn gốc của đơn trả)",
+          "name": "return_order_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mục đích xuất dữ liệu",
+          "name": "export_purpose",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Kỳ cần xuất (YYYY-MM)",
+          "name": "period",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thư công ty của người yêu cầu (nhận link)",
+          "name": "requester_email",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Tài khoản cần phân quyền",
+          "name": "username",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Vai trò IAM cần cấp",
+          "name": "role",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Phạm vi cấp quyền",
+          "name": "scope",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã voucher",
+          "name": "voucher_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã chương trình khuyến mãi voucher ORCA",
+          "name": "promotion_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Từ ngày kiểm tra tin PTT",
+          "name": "date_from",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "date"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Đến ngày kiểm tra tin PTT",
+          "name": "date_to",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "date"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã sản phẩm",
+          "name": "sku",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã khách hàng (nhập khi chạy)",
+          "name": "customer_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng: mã LC đọc từ ticket theo mẫu của cổng ams_required_fields.",
+          "required": false,
+          "type": "string",
+          "max_length": 64,
+          "handoff_carried": true
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã KH còn lại",
+          "name": "customer_code_other",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã TCQG",
+          "name": "tcqg_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã shop",
+          "name": "shop_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Địa chỉ (theo ticket)",
+          "name": "shop_address",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Account shop (theo ticket)",
+          "name": "shop_account",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thông tin mũi tiêm cần cập nhật",
+          "name": "dose_info",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string",
+          "handoff_carried": true
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã mũi tiêm cần xoá",
+          "name": "dose_id",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Phòng ban",
+          "name": "department",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Email user",
+          "name": "user_email",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Group mail phân quyền phê duyệt (FLC@…)",
+          "name": "approval_group_mail",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Thông tin shop từ KSNH",
+          "name": "shop_info",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "object"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã kết nối kho",
+          "name": "connector_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Link/space/project cần phân quyền",
+          "name": "access_request",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
+          "name": "request_reason",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Group cần add (Confluence)",
+          "name": "group",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Account NCC",
+          "name": "supplier_code",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Mã PO",
+          "name": "po_no",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Khu vực mới",
+          "name": "new_region",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Project Jira cần cấp quyền",
+          "name": "jira_project",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Vai trò trong project Jira (vd: Users, Developers)",
+          "name": "jira_role",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Người Monitor (tài khoản Jira)",
+          "name": "monitor",
+          "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "mcp_server_strategies": {
+        "dsms-shop-read": "item_actor_sso"
+      },
+      "name": "SR-16.1 - Cập nhật Account tiêm chủng quốc gia",
+      "result_steps": [
+        {
+          "columns": [
+            "check_id",
+            "reason"
+          ],
+          "columns_only": true,
+          "headline": "reason",
+          "key_columns": [
+            "check_id"
+          ],
+          "labels": {
+            "check_id": "Kết luận",
+            "reason": "Lý do"
+          },
+          "step": "s02a_detect",
+          "value_labels": {
+            "check_id": {
+              "matched": "Thông tin shop khớp — chuyển dự án",
+              "shop_not_found": "Không tìm thấy shop trên hệ thống",
+              "name_mismatch": "Tên shop không khớp hệ thống",
+              "missing_info": "Ticket thiếu thông tin",
+              "no_monitor": "Ticket chưa có Monitor",
+              "read_failed": "Chưa đọc được dữ liệu",
+              "mobile_shop": "Shop tiêm lưu động — thuộc SR-16.2"
+            }
+          }
+        },
+        {
+          "columns": [
+            "ticket_note",
+            "reply_text"
+          ],
+          "labels": {
+            "ticket_note": "Ghi chú cho dự án",
+            "reply_text": "Phản hồi requester"
+          },
+          "step": "s02d_ticket_text"
+        },
+        {
+          "columns": [
+            "agent_comment_note"
+          ],
+          "labels": {
+            "agent_comment_note": "Ghi chú lịch sử bình luận"
+          },
+          "step": "s00r_required"
+        }
+      ],
+      "steps": [
+        {
+          "depends_on": [],
+          "id": "s00a_jira_get_issue",
+          "params": {
+            "issue_key": "${issue_key}"
+          },
+          "skill_ref": {
+            "skill_id": "mcp_jira_requester_read_jira_get_issue",
+            "version": "1.1.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#0",
+          "title": "Đọc ticket Jira: tiêu đề, mô tả, đính kèm, Monitor (Bước 4)",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s00a_jira_get_issue"
+          ],
+          "id": "s00r_required_agent_comments",
+          "inputs": {
+            "issue_key": "${issue_key}"
+          },
+          "skill_ref": {
+            "skill_id": "ticket_agent_comments",
+            "version": "1.0.0"
+          },
+          "title": "Đọc lịch sử bình luận đã ghi trên phiếu (#2403)",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s00r_required_agent_comments"
+          ],
+          "guard": "s00r_required_agent_comments.rows.0",
+          "id": "s00l_comment_history",
+          "inputs": {
+            "rows": [
+              {
+                "agent_comment_times": "${s00r_required_agent_comments.rows}",
+                "attachments": [],
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "description": "",
+                "provided": {},
+                "required": [],
+                "summary": "",
+                "use_case": ""
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "ams_ticket_required_check",
+            "version": "1.6.0"
+          },
+          "title": "Đối chiếu thời điểm bình luận đã ghi để lọc nội dung người yêu cầu",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s00a_jira_get_issue",
+            "s00r_required_agent_comments",
+            "s00l_comment_history"
+          ],
+          "id": "s00l_line_values",
+          "inputs": {
+            "rows": [
+              {
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "description": "${s00a_jira_get_issue.description?}",
+                "excluded_indexes": "${s00l_comment_history.rows_derived.0._excluded_indexes?}",
+                "reporter": "${s00a_jira_get_issue.reporter?}",
+                "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
+                "required": "${table.ams_required_fields}",
+                "summary": "${s00a_jira_get_issue.summary?}",
+                "use_case": "SR-16.1"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "line_rules",
+                "expr": "[r for r in (col['required'] or []) if r['use_case'] == col['use_case'] and '(?P<line_value>' in r['pattern']]"
+              },
+              {
+                "as": "thread",
+                "expr": "[[-1, fold_text(join_text([col['summary'], col['description']], '\\n')), 0]] + [[i, fold_text(cell_text(map_value('body', c, ''))), 1 if str(i) in split_text(cell_text(col['excluded_indexes']), '\\n') else 0] for i, c in enumerate(col['comments'] or []) if c]"
+              },
+              {
+                "as": "bot_tokens",
+                "expr": "sorted(set([m for t in col['thread'] if t[2] == 1 and len(t[1]) <= 10000 for m in regex_findall(t[1], '(?<![a-z0-9-])(?=[a-z0-9-]{8,30}(?![a-z0-9-]))(?=[a-z-]*[0-9])[a-z0-9-]+')]))[:8]"
+              },
+              {
+                "as": "shape_rx",
+                "expr": "dict([[m, '(?<![a-z0-9-])' + join_text(['[0-9]' if ch in '0123456789' else ('[a-z]' if ch in 'abcdefghijklmnopqrstuvwxyz' else '-') for ch in m], '') + '(?![a-z0-9-])'] for m in col['bot_tokens']])"
+              },
+              {
+                "as": "superseded",
+                "expr": "[m for m in col['bot_tokens'] if [b for b in col['thread'] if b[2] == 1 and regex_match(b[1], '(?<![a-z0-9-])' + m + '(?![a-z0-9-])') and [s for s in col['thread'] if s[2] == 0 and s[0] < b[0] and regex_match(s[1], '(?<![a-z0-9-])' + m + '(?![a-z0-9-])')] and [h for h in col['thread'] if h[2] == 0 and h[0] > b[0] and len(h[1]) <= 10000 and [u for u in regex_findall(h[1], map_value(m, col['shape_rx'])) if u != m]] and not [h for h in col['thread'] if h[2] == 0 and h[0] > b[0] and regex_match(h[1], '(?<![a-z0-9-])' + m + '(?![a-z0-9-])')]]]"
+              },
+              {
+                "as": "line_text_all",
+                "expr": "fold_text(join_text([col['summary'], col['description']] + [cell_text(map_value('body', c)) for i, c in enumerate(col['comments'] or []) if str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], '\\n')) if col['line_rules'] else ''"
+              },
+              {
+                "as": "line_text",
+                "expr": "text_replace(text_replace(text_replace(text_replace(col['line_text_all'], (col['superseded'] + ['', '', '', ''])[0], ''), (col['superseded'] + ['', '', '', ''])[1], ''), (col['superseded'] + ['', '', '', ''])[2], ''), (col['superseded'] + ['', '', '', ''])[3], '')"
+              },
+              {
+                "as": "line_matches",
+                "expr": "[sorted(set([regex_extract(m, r['pattern'], 1) for m in regex_findall(col['line_text'], r['pattern'])])) if len(col['line_text']) <= 10000 else [] for r in col['line_rules']]"
+              },
+              {
+                "as": "values",
+                "expr": "dict([[r['field'], ''] for r in col['line_rules']] + [[r['field'], col['line_matches'][i][0] if len(col['line_matches'][i]) == 1 else ''] for i, r in enumerate(col['line_rules']) if len(col['line_matches'][i]) > 0 and (not cell_text(map_value('tier', r, '')) == 'fallback' or not [j for j, q in enumerate(col['line_rules']) if q['field'] == r['field'] and not cell_text(map_value('tier', q, '')) == 'fallback' and len(col['line_matches'][j]) > 0])])"
+              },
+              {
+                "as": "required",
+                "expr": "[dict([[k, r[k]] for k in r] + [['pattern', ''], ['line_pattern', r['pattern']]]) if r in col['line_rules'] else r for r in (col['required'] or []) if r['use_case'] == col['use_case'] and not cell_text(map_value('tier', r, '')) == 'fallback']"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "title": "Đọc giá trị có nhãn trên cùng dòng của ticket (SR-16.1 không có dòng nào có nhãn: bước chung, trả nguyên các dòng ams_required_fields của SR-16.1)",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s00a_jira_get_issue",
+            "s00r_required_agent_comments",
+            "s00l_line_values"
+          ],
+          "id": "s00r_required",
+          "inputs": {
+            "rows": [
+              {
+                "agent_comment_times": "${s00r_required_agent_comments.rows}",
+                "attachments": "${s00a_jira_get_issue.attachments?}",
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "description": "${s00a_jira_get_issue.description?}",
+                "provided": {},
+                "required": "${s00l_line_values.rows_derived.0.required?}",
+                "summary": "${s00a_jira_get_issue.summary?}",
+                "use_case": "SR-16.1"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "ams_ticket_required_check",
+            "version": "1.6.0"
+          },
+          "title": "Kiểm tra mục bắt buộc của Bước 4 trên ticket: mã shop, tên shop, account shop, password (theo nhãn), mã QR OTP (ảnh đính kèm)",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s00a_jira_get_issue"
+          ],
+          "id": "s00v_requester_version",
+          "inputs": {
+            "rows": [
+              {
+                "attachments": "${s00a_jira_get_issue.attachments?}",
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "created": "${s00a_jira_get_issue.created || ''}",
+                "description": "${s00a_jira_get_issue.description || ''}",
+                "key": "${issue_key}",
+                "reopen_cfg": "${table.ams_reopen_statuses}",
+                "reporter": "${s00a_jira_get_issue.reporter || ''}",
+                "reporter_name": "${s00a_jira_get_issue.reporter_name || ''}",
+                "status": "${s00a_jira_get_issue.status || ''}",
+                "summary": "${s00a_jira_get_issue.summary || ''}",
+                "updated": "${s00a_jira_get_issue.updated || ''}"
+              }
+            ]
+          },
+          "params": {
+            "evidence_file_pattern": "(?i)^[a-z0-9-]+-(check|evidence)-run_[0-9a-f]{16}[.]png$",
+            "mode": "content"
+          },
+          "skill_ref": {
+            "skill_id": "ams_requester_version",
+            "version": "1.1.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#0",
+          "title": "Xác định phiên bản nội dung phiếu để gửi duyệt",
+          "type": "ai_generated"
+        },
+        {
+          "id": "s00b_ticket_facts",
+          "type": "ai_generated",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#1",
+          "title": "Bước 4: mã shop (số 58xxx đứng riêng) và tên shop (đoạn bắt đầu «VX» + chữ cái) trên ticket, viết tự do hoặc dòng bảng, chọn độc lập từ nguồn mới nhất có nó (comment → mô tả → tiêu đề), Monitor; password và mã QR OTP chỉ kiểm có / không ở cổng ams_required_fields, giá trị không vào cột nào; danh sách tra một dòng chỉ khi đủ dữ liệu và có Monitor",
+          "depends_on": [
+            "s00a_jira_get_issue",
+            "s00r_required",
+            "s00l_comment_history"
+          ],
+          "inputs": {
+            "rows": [
+              {
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "description": "${s00a_jira_get_issue.description?}",
+                "excluded_indexes": "${s00l_comment_history.rows_derived.0._excluded_indexes?}",
+                "summary": "${s00a_jira_get_issue.summary?}",
+                "gate_complete": "${s00r_required.rows_derived.0.complete}",
+                "gate_missing": "${s00r_required.rows_derived.0.missing_text}",
+                "monitor_email_raw": "${s00a_jira_get_issue.monitor_email?}",
+                "ticket_error": "${s00a_jira_get_issue.tool_error?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "src_codes",
+                "expr": "[regex_extract(t, '(?m)^[ \\\\t]*\\\\|[ \\\\t]*(58[0-9]{3})[ \\\\t]*\\\\|', 1) or regex_extract(t, '(?im)^(?=[^\\\\r\\\\n]*\\\\bvx[ \\\\t]+[^\\\\W\\\\d_]{3})[^\\\\r\\\\n]*?\\\\b(58[0-9]{3})\\\\b', 1) or regex_extract(t, '\\\\b58[0-9]{3}\\\\b') for t in [cell_text(h[1])[:10000] for h in sorted([[cell_text(map_value('created', c, '')), cell_text(map_value('body', c, ''))] for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], reverse=True)][:8] + [cell_text(col['description'])[:10000], cell_text(col['summary'])[:10000]]]"
+              },
+              {
+                "as": "shop_code",
+                "expr": "([c for c in col['src_codes'] if c] + [''])[0]"
+              },
+              {
+                "as": "src_names",
+                "expr": "[(regex_extract(t, '(?im)^(?=[^\\\\r\\\\n]*\\\\b' + col['shop_code'] + '\\\\b)[^\\\\r\\\\n]*?(\\\\bvx[ \\\\t]+[^\\\\W\\\\d_]{3}[^|\\\\r\\\\n]*?(?=[ \\\\t]*(?:[|\\\\r\\\\n]|\\\\Z)|[ \\\\t]*\\\\b(?:pas{1,3}(?:w(?:o?rd|ork|d))?|pwd?|mk|m\\\\S{1,3}t[ \\\\t]*kh\\\\S{1,3}u)[ \\\\t]*[:=-]))', 1) if col['shop_code'] else '') or regex_extract(t, '(?i)\\\\bvx[ \\\\t]+[^\\\\W\\\\d_]{3}[^|\\\\r\\\\n]*?(?=[ \\\\t]*(?:[|\\\\r\\\\n]|\\\\Z)|[ \\\\t]*\\\\b(?:pas{1,3}(?:w(?:o?rd|ork|d))?|pwd?|mk|m\\\\S{1,3}t[ \\\\t]*kh\\\\S{1,3}u)[ \\\\t]*[:=-])') for t in [cell_text(h[1])[:10000] for h in sorted([[cell_text(map_value('created', c, '')), cell_text(map_value('body', c, ''))] for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], reverse=True)][:8] + [cell_text(col['description'])[:10000], cell_text(col['summary'])[:10000]]]"
+              },
+              {
+                "as": "shop_name",
+                "expr": "join_text(split_text(text_replace(([n for n in col['src_names'] if n] + [''])[0], '\\t', ' '), ' '), ' ')"
+              },
+              {
+                "as": "monitor_email",
+                "expr": "regex_extract(cell_text(col['monitor_email_raw']), \"(?i)^\\\\s*((?![.])(?![^@]*\\\\.\\\\.)[a-z0-9._%+'-]+(?<!\\\\.)@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\\\.)+[a-z]{2,63})\\\\s*$\", 1)"
+              },
+              {
+                "as": "has_monitor",
+                "expr": "1 if cell_text(col['monitor_email']) else 0"
+              },
+              {
+                "as": "ticket_unread",
+                "expr": "1 if cell_text(col['ticket_error']) else 0"
+              },
+              {
+                "as": "complete",
+                "expr": "1 if col['gate_complete'] == 1 and col['shop_code'] and col['shop_name'] else 0"
+              },
+              {
+                "as": "missing_text",
+                "expr": "cell_text(col['gate_missing']) or ('mã shop và tên shop' if not col['shop_code'] and not col['shop_name'] else 'mã shop' if not col['shop_code'] else 'tên shop' if not col['shop_name'] else '')"
+              },
+              {
+                "as": "pre_stop",
+                "expr": "'read_failed' if col['ticket_unread'] == 1 else 'missing_info' if col['complete'] == 0 else 'no_monitor' if col['has_monitor'] == 0 else ''"
+              },
+              {
+                "as": "ready",
+                "expr": "0 if col['pre_stop'] else 1"
+              },
+              {
+                "as": "lookup",
+                "expr": "[{'shop_code': col['shop_code'], 'monitor_email': col['monitor_email']}] if col['ready'] == 1 else []"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s01a_find_shop",
+          "type": "ai_generated",
+          "skill_ref": {
+            "skill_id": "mcp_dsms_shop_read_find_dsms_shop",
+            "version": "1.0.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#2",
+          "title": "Bước 4.1: tra shop trên DSMS Long Châu theo mã shop (chỉ đọc) bằng phiên SSO của Monitor",
+          "depends_on": [
+            "s00b_ticket_facts"
+          ],
+          "guard": "s00b_ticket_facts.rows_derived.0.ready == 1",
+          "for_each": {
+            "actor_from": "${shop.monitor_email}",
+            "as": "shop",
+            "max_items": 1,
+            "on_item_error": "continue",
+            "over": "${s00b_ticket_facts.rows_derived.0.lookup}"
+          },
+          "params": {
+            "search_text": "${shop.shop_code}"
+          }
+        },
+        {
+          "id": "s01b_shop_facts",
+          "type": "ai_generated",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#2",
+          "title": "Bước 4.1: shop có mã ĐÚNG bằng mã trên ticket (DSMS tìm khớp một phần) và tên shop trên DSMS nằm trong tên đọc từ ticket theo ranh giới từ, sau khi bỏ dấu, hoa / thường và khoảng trắng (tên DSMS rỗng không bao giờ khớp); kết luận matched / shop_not_found / name_mismatch / read_failed + các dừng của phần đọc ticket; ảnh bằng chứng ghi tên DSMS; chuẩn bị id shop để đọc chi tiết (kiểm điểm tiêm lưu động)",
+          "depends_on": [
+            "s00b_ticket_facts",
+            "s01a_find_shop"
+          ],
+          "inputs": {
+            "rows": [
+              {
+                "count": "${s01a_find_shop.count?}",
+                "failed": "${s01a_find_shop.failed?}",
+                "finds": "${s01a_find_shop.items?}",
+                "issue_key": "${issue_key}",
+                "pre_stop": "${s00b_ticket_facts.rows_derived.0.pre_stop}",
+                "shop_code": "${s00b_ticket_facts.rows_derived.0.shop_code}",
+                "shop_name": "${s00b_ticket_facts.rows_derived.0.shop_name}",
+                "monitor_email": "${s00b_ticket_facts.rows_derived.0.monitor_email}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "find",
+                "expr": "(col['finds'] or [None])[0] if col['pre_stop'] == '' else None"
+              },
+              {
+                "as": "total",
+                "expr": "map_value('total', col['find'], None) if col['find'] is not None else None"
+              },
+              {
+                "as": "lookup_ok",
+                "expr": "1 if num(col['failed']) == 0 and num(col['count']) == 1 and col['find'] is not None and not is_null(col['total']) else 0"
+              },
+              {
+                "as": "same_code",
+                "expr": "[it for it in (map_value('items', col['find'], []) or []) if it and cell_text(map_value('code', it, '')) == cell_text(col['shop_code'])] if col['lookup_ok'] == 1 else []"
+              },
+              {
+                "as": "dsms_name",
+                "expr": "join_text(split_text(text_replace(fold_text(cell_text(map_value('name', col['same_code'][0], ''))), '\\t', ' '), ' '), ' ') if len(col['same_code']) == 1 else ''"
+              },
+              {
+                "as": "ticket_name",
+                "expr": "join_text(split_text(text_replace(fold_text(cell_text(col['shop_name'])), '\\t', ' '), ' '), ' ')"
+              },
+              {
+                "as": "ticket_pad",
+                "expr": "' ' + col['ticket_name'] + ' '"
+              },
+              {
+                "as": "edge_before",
+                "expr": "[a for a in sorted(set(col['ticket_pad'])) if a not in 'abcdefghijklmnopqrstuvwxyz0123456789' and col['dsms_name'] != '' and (a + col['dsms_name']) in col['ticket_pad']]"
+              },
+              {
+                "as": "edge_after",
+                "expr": "[b for b in sorted(set(col['ticket_pad'])) if b not in 'abcdefghijklmnopqrstuvwxyz0123456789' and col['dsms_name'] != '' and (col['dsms_name'] + b) in col['ticket_pad']]"
+              },
+              {
+                "as": "name_in",
+                "expr": "1 if [a for a in col['edge_before'] if [b for b in col['edge_after'] if (a + col['dsms_name'] + b) in col['ticket_pad']]] else 0"
+              },
+              {
+                "as": "verdict",
+                "expr": "col['pre_stop'] if col['pre_stop'] else 'read_failed' if col['lookup_ok'] == 0 or len(col['same_code']) > 1 else 'shop_not_found' if len(col['same_code']) == 0 else 'name_mismatch' if col['name_in'] == 0 else 'matched'"
+              },
+              {
+                "as": "evidence_job",
+                "expr": "[{'rows': [{'shop_code': col['shop_code'], 'shop_name': cell_text(map_value('name', col['same_code'][0], '')), 'result': 'Khớp'}], 'header': [{'key': col['issue_key'], 'overall': 'Mã shop và tên shop khớp hệ thống'}], 'key': col['issue_key']}] if col['verdict'] == 'matched' else []"
+              },
+              {
+                "as": "get_job",
+                "expr": "[{'shop_id': cell_text(map_value('id', col['same_code'][0], '')), 'monitor_email': col['monitor_email']}] if col['verdict'] == 'matched' and cell_text(map_value('id', col['same_code'][0], '')) != '' else []"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s01c_get_shop",
+          "type": "ai_generated",
+          "skill_ref": {
+            "skill_id": "mcp_dsms_shop_read_get_dsms_shop",
+            "version": "1.1.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#2",
+          "title": "Bước 4.1: đọc chi tiết shop khớp trên DSMS (chỉ đọc) bằng phiên SSO của Monitor để biết có điểm tiêm lưu động hay không",
+          "depends_on": [
+            "s01b_shop_facts"
+          ],
+          "guard": "s01b_shop_facts.rows_derived.0.verdict == 'matched'",
+          "for_each": {
+            "actor_from": "${job.monitor_email}",
+            "as": "job",
+            "max_items": 1,
+            "on_item_error": "continue",
+            "over": "${s01b_shop_facts.rows_derived.0.get_job}"
+          },
+          "params": {
+            "shop_id": "${job.shop_id}"
+          }
+        },
+        {
+          "id": "s01d_shop_kind",
+          "type": "ai_generated",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#2",
+          "title": "Bước 4.1: shop khớp mà đặc điểm kinh doanh có DTLD (điểm tiêm lưu động) ⇒ mobile_shop (thuộc SR-16.2, không bàn giao); không đọc được chi tiết shop ⇒ read_failed; còn lại giữ kết luận của bước trước",
+          "depends_on": [
+            "s01b_shop_facts",
+            "s01c_get_shop"
+          ],
+          "inputs": {
+            "rows": [
+              {
+                "count": "${s01c_get_shop.count?}",
+                "failed": "${s01c_get_shop.failed?}",
+                "got": "${s01c_get_shop.items?}",
+                "prev": "${s01b_shop_facts.rows_derived.0.verdict}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "shop",
+                "expr": "(col['got'] or [None])[0] if col['prev'] == 'matched' else None"
+              },
+              {
+                "as": "read_ok",
+                "expr": "1 if col['prev'] != 'matched' or (num(col['failed']) == 0 and num(col['count']) == 1 and col['shop'] is not None) else 0"
+              },
+              {
+                "as": "features",
+                "expr": "(map_value('shopFeatures', col['shop'], []) or []) if col['shop'] is not None else []"
+              },
+              {
+                "as": "is_mobile",
+                "expr": "1 if len([f for f in col['features'] if upper_text(cell_text(f)) == 'DTLD']) > 0 else 0"
+              },
+              {
+                "as": "verdict",
+                "expr": "'read_failed' if col['prev'] == 'matched' and col['read_ok'] == 0 else 'mobile_shop' if col['prev'] == 'matched' and col['is_mobile'] == 1 else col['prev']"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s02a_detect",
+          "type": "ai_generated",
+          "skill_ref": {
+            "skill_id": "rule_table_decision",
+            "version": "1.1.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#3",
+          "title": "Kết luận tất định của ticket (Bước 4.1 → Bước 5 / Bước 8)",
+          "depends_on": [
+            "s01d_shop_kind"
+          ],
+          "inputs": {
+            "facts": "${s01d_shop_kind.rows_derived}"
+          },
+          "params": {
+            "rules": [
+              {
+                "id": "missing_info",
+                "reason": "Ticket chưa đủ mã shop, tên shop, account shop, password hoặc mã QR OTP.",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "missing_info"
+                  }
+                ]
+              },
+              {
+                "id": "no_monitor",
+                "reason": "Ticket chưa có Monitor để tra shop trên hệ thống quản lý cửa hàng.",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "no_monitor"
+                  }
+                ]
+              },
+              {
+                "id": "read_failed",
+                "reason": "Chưa đọc được dữ liệu cần thiết (ticket hoặc shop trên hệ thống quản lý cửa hàng); không kết luận gì về shop.",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "read_failed"
+                  }
+                ]
+              },
+              {
+                "id": "shop_not_found",
+                "reason": "Hệ thống quản lý cửa hàng không có shop theo mã trên ticket.",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "shop_not_found"
+                  }
+                ]
+              },
+              {
+                "id": "name_mismatch",
+                "reason": "Tên shop trên ticket khác tên shop trên hệ thống quản lý cửa hàng.",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "name_mismatch"
+                  }
+                ]
+              },
+              {
+                "id": "mobile_shop",
+                "reason": "Shop có điểm tiêm lưu động, thuộc quy trình SR-16.2; không chuyển dự án.",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "mobile_shop"
+                  }
+                ]
+              },
+              {
+                "id": "matched",
+                "reason": "Mã shop và tên shop trên ticket khớp hệ thống quản lý cửa hàng.",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "verdict",
+                    "op": "==",
+                    "value": "matched"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "s02c_evidence",
+          "type": "ai_generated",
+          "skill_ref": {
+            "skill_id": "table_evidence_image",
+            "version": "1.1.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#3",
+          "title": "Ảnh bảng bằng chứng khi khớp (không phải ảnh chụp màn hình; chỉ mã shop, tên shop trên ticket và kết quả, không account, không password, không mã OTP); dựng ảnh lỗi thì bỏ ảnh, vẫn bàn giao",
+          "depends_on": [
+            "s01b_shop_facts",
+            "s01d_shop_kind"
+          ],
+          "guard": "s01d_shop_kind.rows_derived.0.verdict == 'matched'",
+          "for_each": {
+            "as": "job",
+            "max_items": 1,
+            "on_item_error": "continue",
+            "over": "${s01b_shop_facts.rows_derived.0.evidence_job}"
+          },
+          "inputs": {
+            "filename": "vac-shop-check-${run_id}.png",
+            "header": "${job.header}",
+            "rows": "${job.rows}",
+            "source_note": "Dữ liệu đọc từ hệ thống quản lý cửa hàng Long Châu bằng phiên đăng nhập của Monitor; không phải ảnh chụp màn hình",
+            "title": "Kết quả đối chiếu shop theo ticket ${job.key}"
+          },
+          "params": {
+            "column_map": [
+              {
+                "as": "Mã shop",
+                "from": "shop_code"
+              },
+              {
+                "as": "Tên shop (ticket)",
+                "from": "shop_name"
+              },
+              {
+                "as": "Kết quả",
+                "from": "result"
+              }
+            ],
+            "columns": [
+              "Mã shop",
+              "Tên shop (ticket)",
+              "Kết quả"
+            ],
+            "highlight": {
+              "column": "Kết quả",
+              "equals": "Không khớp"
+            },
+            "info": [
+              {
+                "from": "key",
+                "label": "Ticket"
+              },
+              {
+                "from": "overall",
+                "label": "Kết luận"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s02d_ticket_text",
+          "type": "ai_generated",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#3",
+          "title": "Ghi chú cho dự án (Bước 5), câu phản hồi requester (Bước 8: một câu cố định, không ghi giá trị đọc từ DSMS), danh sách ảnh bằng chứng và lý do dừng theo từng kết luận",
+          "depends_on": [
+            "s02a_detect",
+            "s02c_evidence",
+            "s01b_shop_facts",
+            "s00b_ticket_facts",
+            "s00a_jira_get_issue"
+          ],
+          "inputs": {
+            "rows": [
+              {
+                "evidence_filename": "vac-shop-check-${run_id}.png",
+                "evidence_ref": "${s02c_evidence.items.0.report.ref?}",
+                "missing_text": "${s00b_ticket_facts.rows_derived.0.missing_text}",
+                "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
+                "shop_code": "${s00b_ticket_facts.rows_derived.0.shop_code}",
+                "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
+                "verdict": "${s02a_detect.decisions.0.check_id}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "is_matched",
+                "expr": "1 if col['verdict'] == 'matched' else 0"
+              },
+              {
+                "as": "reply_only",
+                "expr": "True if col['verdict'] in ['shop_not_found', 'name_mismatch'] else False"
+              },
+              {
+                "as": "pl",
+                "expr": "'Vaccine' if col['is_matched'] == 1 else ''"
+              },
+              {
+                "as": "assignee_team",
+                "expr": "'rsa_vaccine' if col['is_matched'] == 1 else ''"
+              },
+              {
+                "as": "epic",
+                "expr": "'VADS-3400' if col['is_matched'] == 1 else ''"
+              },
+              {
+                "as": "reply_greeting",
+                "expr": "('Dear anh/chị [~' + cell_text(col['reporter_name']) + '],') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else 'Dear anh/chị,'"
+              },
+              {
+                "as": "reply_result",
+                "expr": "map_value(col['verdict'], {'matched': 'Thông tin shop trên ticket khớp với hệ thống.', 'shop_not_found': 'Mã shop / tên shop trên ticket đang không khớp với thông tin check được trên hệ thống.', 'name_mismatch': 'Mã shop / tên shop trên ticket đang không khớp với thông tin check được trên hệ thống.'}, '')"
+              },
+              {
+                "as": "reply_cause",
+                "expr": "map_value(col['verdict'], {'matched': 'Yêu cầu đã được chuyển cho đội dự án cập nhật account tiêm chủng quốc gia.', 'shop_not_found': 'Mã shop / tên shop trên ticket đang không khớp với thông tin check được trên hệ thống.', 'name_mismatch': 'Mã shop / tên shop trên ticket đang không khớp với thông tin check được trên hệ thống.'}, '')"
+              },
+              {
+                "as": "reply_action",
+                "expr": "'Nếu vẫn tiếp tục có nhu cầu cập nhật account, anh/chị vui lòng update lại mô tả cho chính xác ạ.' if col['verdict'] in ['shop_not_found', 'name_mismatch'] else ''"
+              },
+              {
+                "as": "reporter_tag",
+                "expr": "('[~' + cell_text(col['reporter_name']) + ']') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị'"
+              },
+              {
+                "as": "reply_text",
+                "expr": "('Nhờ ' + col['reporter_tag'] + ' check lại mã shop / tên shop trên ticket đang không khớp với thông tin check được trên hệ thống. Nếu vẫn tiếp tục có nhu cầu cập nhật account, anh/chị vui lòng update lại mô tả cho chính xác ạ.') if col['verdict'] in ['shop_not_found', 'name_mismatch'] else ''"
+              },
+              {
+                "as": "team_comment",
+                "expr": "'Dear anh/chị {assignee}, nhờ anh/chị hỗ trợ cập nhật account tiêm chủng quốc gia cho shop theo yêu cầu này giúp AMS ạ.' if col['is_matched'] == 1 else ''"
+              },
+              {
+                "as": "skip_narrative",
+                "expr": "True if col['is_matched'] == 1 else False"
+              },
+              {
+                "as": "evidence_files",
+                "expr": "[{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(col['evidence_ref']) != '' and col['is_matched'] == 1 else []"
+              },
+              {
+                "as": "ticket_note",
+                "expr": "join_text(['SR-16.1 — Cập nhật Account tiêm chủng quốc gia (shop mới).', 'Kết quả Bước 4: ticket đủ mã shop, tên shop, account shop, password và mã QR OTP.', 'Kết quả Bước 4.1: mã shop ' + cell_text(col['shop_code']) + ' và tên shop trên ticket khớp hệ thống quản lý cửa hàng.' + (' Ảnh kết quả tra đính kèm ticket.' if len(col['evidence_files']) > 0 else ' Không dựng được ảnh kết quả tra.'), 'Nhờ dự án cập nhật account tiêm chủng quốc gia theo yêu cầu trên ticket.'], '\\n') if col['is_matched'] == 1 else ''"
+              },
+              {
+                "as": "stop_reason",
+                "expr": "'Chưa đọc được ticket trên Jira (lỗi hệ thống, không phải do ticket thiếu thông tin). Kiểm tra rồi chạy lại.' if col['verdict'] == 'read_failed' and col['ticket_unread'] == 1 else map_value(col['verdict'], {'missing_info': 'Ticket chưa đủ thông tin để tra shop (còn thiếu: ' + cell_text(col['missing_text']) + '). Cần requester bổ sung trên ticket rồi chạy lại.', 'no_monitor': 'Ticket chưa có Monitor để tra shop trên hệ thống quản lý cửa hàng. Gắn Monitor cho ticket rồi chạy lại.', 'mobile_shop': 'Shop này có điểm tiêm lưu động, thuộc quy trình SR-16.2 (chưa chạy tự động). Người xem xử lý tay trên ticket.', 'read_failed': 'Chưa đọc được shop trên hệ thống quản lý cửa hàng (lỗi hệ thống hoặc Monitor chưa được cấp quyền đọc). Kiểm tra quyền của Monitor rồi chạy lại.'}, '')"
+              },
+              {
+                "as": "issue_type_to",
+                "expr": "'Support Request'"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s02e_handoff",
+          "type": "ai_generated",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-16.1#3",
+          "title": "Một bàn giao sang WF-W1-02: khớp ⇒ PL Vaccine, Epic VADS-3400, đội RSA Vaccine, ảnh, ghi chú cho dự án (Bước 5–6); không có shop / khác tên ⇒ chỉ phản hồi requester (Bước 8). W1-02 tự chuyển W1-04",
+          "depends_on": [
+            "s02d_ticket_text",
+            "s00v_requester_version",
+            "s00a_jira_get_issue"
+          ],
+          "guard": "s02d_ticket_text.rows_derived.0.verdict in ['matched', 'shop_not_found', 'name_mismatch']",
+          "degrade_when_skipped": {
+            "reason": "Chưa đủ căn cứ để kết luận hoặc chuyển ticket; cần người xem.",
+            "cases": [
+              {
+                "when": "s02d_ticket_text.rows_derived.0.verdict == 'missing_info'",
+                "reason": "${s02d_ticket_text.rows_derived.0.stop_reason}",
+                "review": "missing_info"
+              },
+              {
+                "when": "s02d_ticket_text.rows_derived.0.verdict == 'no_monitor'",
+                "reason": "${s02d_ticket_text.rows_derived.0.stop_reason}",
+                "review": "no_monitor"
+              },
+              {
+                "when": "s02d_ticket_text.rows_derived.0.verdict == 'read_failed'",
+                "reason": "${s02d_ticket_text.rows_derived.0.stop_reason}",
+                "review": "read_failed"
+              },
+              {
+                "when": "s02d_ticket_text.rows_derived.0.verdict == 'mobile_shop'",
+                "reason": "${s02d_ticket_text.rows_derived.0.stop_reason}",
+                "review": "mobile_shop"
+              }
+            ]
+          },
+          "params": {
+            "allowed_targets": [
+              "wf_ams_w1_02"
+            ],
+            "business_keys": [
+              "assignee_team",
+              "pl",
+              "monitor",
+              "reply_cause",
+              "reply_result"
+            ],
+            "handoff_inputs": {
+              "assignee_team": "${s02d_ticket_text.rows_derived.0.assignee_team}",
+              "epic": "${s02d_ticket_text.rows_derived.0.epic}",
+              "evidence_files": "${s02d_ticket_text.rows_derived.0.evidence_files}",
+              "issue_key": "${issue_key}",
+              "issue_type": "${issue_type}",
+              "issue_type_to": "${s02d_ticket_text.rows_derived.0.issue_type_to}",
+              "monitor": "${s00a_jira_get_issue.monitor_name?}",
+              "pl": "${s02d_ticket_text.rows_derived.0.pl}",
+              "project_key": "${project_key}",
+              "reply_action": "${s02d_ticket_text.rows_derived.0.reply_action}",
+              "reply_cause": "${s02d_ticket_text.rows_derived.0.reply_cause}",
+              "reply_greeting": "${s02d_ticket_text.rows_derived.0.reply_greeting}",
+              "reply_only": "${s02d_ticket_text.rows_derived.0.reply_only}",
+              "reply_result": "${s02d_ticket_text.rows_derived.0.reply_result}",
+              "reply_text": "${s02d_ticket_text.rows_derived.0.reply_text}",
+              "skip_narrative": "${s02d_ticket_text.rows_derived.0.skip_narrative}",
+              "team_comment": "${s02d_ticket_text.rows_derived.0.team_comment}",
+              "ticket_note": "${s02d_ticket_text.rows_derived.0.ticket_note}"
+            },
+            "item_key": "${issue_key}:conclusion",
+            "item_version": "${s00v_requester_version.rows_derived.0.version}",
+            "single_card": true,
+            "target_workflow": "wf_ams_w1_02"
+          }
+        }
+      ],
+      "tenant_timezone": "Asia/Ho_Chi_Minh",
+      "workflow_id": "wf_ams_sr_16_1"
+    }
+  },
+  "external_tables": [
+    "ams_required_fields",
+    "ams_reopen_statuses"
+  ],
+  "mcp_servers": [
+    {
+      "allow_tools": [
+        "findDsmsShop",
+        "findDsmsWarehouse",
+        "getDsmsShop"
+      ],
+      "base_url": "http://mcp-mock-dsms-shop-read.agentos.svc.cluster.local:8000/mcp/dsms-shop-read",
+      "delegation_level": "L0",
+      "display_name": "DSMS — tra shop và kho",
+      "server_key": "dsms-shop-read",
+      "token_strategy": "user",
+      "transport": "aegis"
+    }
+  ],
+  "intent_labels": [
+    "workflow:wf_ams_sr_16_1"
+  ]
+}

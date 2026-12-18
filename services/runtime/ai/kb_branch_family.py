@@ -39,7 +39,7 @@ from . import kb_branch as branch_mod
 from . import kb_scope as scope_mod
 from . import kb_topic_closure as closure
 from .kb_clarify_terms import (
-    MIN_TOKEN, STRUCTURE, covers_topic, shared_words, tokens, topic_terms, words,
+    MIN_TOKEN, STRUCTURE, covers_topic, shared_words, specific_topic, tokens, topic_terms, words,
 )
 
 logger = logging.getLogger("agentos.runtime.ai.kb_answer")
@@ -323,8 +323,10 @@ def _members(hits: Sequence[dict[str, Any]], *, question: str) -> list[int]:
     """The largest family among the pool's documents, best-scored first; ``[]`` when no
     two documents form one. Membership needs the shared title run to carry at least
     :data:`MIN_STEM_TERMS` of the question's topic words (:func:`same_family` with
-    ``topic``) — the title IS the grounding that every member is on the question."""
-    terms = topic_terms(question)
+    ``topic``) — the title IS the grounding that every member is on the question.
+    The topic is :func:`specific_topic` (#2966): a shared "Chính sách"/"Quy định" opens
+    every policy title, so it never makes two titles one rule for the question."""
+    terms = frozenset(token for token, _key in specific_topic(question))
     title: dict[int, str] = {}
     score: dict[int, float] = {}
     for hit in hits:

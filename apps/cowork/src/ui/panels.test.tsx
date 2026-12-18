@@ -75,7 +75,7 @@ vi.mock("../ipc", async () => {
   const unlisten = () => Promise.resolve(() => {});
   return {
     ...ipc,
-    onDeviceEvent: (handler: (status: DeviceStatus) => void) => {
+    onAuthEvent: () => Promise.resolve(() => {}), onDeviceEvent: (handler: (status: DeviceStatus) => void) => {
       handlers.device = handler;
       return unlisten();
     },
@@ -97,8 +97,8 @@ afterEach(cleanup);
 
 describe("readWaitingJobs", () => {
   it("reads both shapes the route may answer with and skips rows with no id", () => {
-    expect(readWaitingJobs({ items: [{ job_id: "ej_1", degrade_reason: "login_required" }] })).toEqual([
-      { job_id: "ej_1", kind: undefined, degrade_reason: "login_required", step_id: null, run_id: null },
+    expect(readWaitingJobs({ items: [{ job_id: "ej_1", degrade_reason: "login_required" }] })).toMatchObject([
+      { job_id: "ej_1", kind: undefined, degrade_reason: "login_required", step_id: null, run_id: null, workflow_name: null },
     ]);
     // R-16: the shift a waiting job belongs to travels, so it can be watched live.
     expect(readWaitingJobs({ items: [{ job_id: "ej_3", run_id: "run_9" }] })[0]?.run_id).toBe("run_9");

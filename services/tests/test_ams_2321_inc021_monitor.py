@@ -9,8 +9,9 @@ draft 4, R-9..R-12, AD-6..AD-10, AD-13; owner duyệt 2026-11-21).
   its 401 becomes a ``lookup_error`` note for the Monitor, pinned on the pack's own expressions.
 * Ticket-level conclusion table (data, AD-8): the pack's ``s07c_facts.state`` + ``s08a_detect`` rules
   run through the real ``column_derive`` op / the rule condition mask; each rule is red when removed.
-* §4.2 / §5.2 — the W1-02 card (PL empty unless AMS typed one, never the conclusion code; #2386) and
-  the W1-04 card (greeting only to the requester, keep_status) on the resolved hand-offs of the golden.
+* §4.2 / §5.2 — the W1-02 card (PL of ``ams_w4_conclusions`` unless AMS typed one, never the
+  conclusion code; #2386, #2999) and
+  the W1-02 «không lỗi» → W1-04 card (greeting only to the requester, keep_status) on the resolved hand-offs of the golden.
 
 Offline, no DB. Red when reverted: each test names what it pins.
 """
@@ -29,6 +30,7 @@ from services.runtime.operations.base import AwaitingLoginError
 from services.runtime.session_resume import is_awaiting_login_failure
 from services.runtime.workforce_seed import load_pack
 from services.tests._golden_fake_engine import compile_workflows, run_golden
+from services.tests._w4_inc022_doubles import inc021_doubles
 
 PACK_ID = "ams-w4-channel-integration-check"
 WF = "wf_ams_inc_02_1"
@@ -40,7 +42,7 @@ READS = ("s04a_get_products_by_skus", "s04b_get_product_variant", "s05_get_produ
          "s06a_get_promotion_by_code", "s06b_get_promotion_rules_by_code", "s07a_get_order",
          "s07b_get_payment")
 HARD = tuple(s for s in READS if s != "s04b_get_product_variant")
-GREET = "Dear anh/chị [~reporter],"
+GREET = "Dear anh/chị [~{}],"  # #3043: the ticket creator's username, as INC-02.2 greets
 REQUESTER = ("config_ok", "need_media", "need_input", "input_unresolved")
 
 
@@ -81,7 +83,8 @@ def _records(value):
 def test_every_system_read_acts_as_the_tickets_monitor():
     pack = load_pack(PACK_ID)
     assert _wf(pack)["definition"]["mcp_server_strategies"] == {
-        **{k: "item_actor_sso" for k in AS_MONITOR}, "jira-requester-read": "skill_owner_secret"}
+        **{k: "item_actor_sso" for k in AS_MONITOR}, "jira-requester-read": "skill_owner_secret",
+        "jira-files": "skill_owner_secret"}  # #3204: the ticket's pictures are read as the process owner
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     # the pack defaults stay: INC-02.3 / INC-09.1 / INC-18.1 do not inherit the override
     assert {k: servers[k]["token_strategy"] for k in AS_MONITOR} == {k: "user" for k in AS_MONITOR}
@@ -100,7 +103,8 @@ def test_every_system_read_acts_as_the_tickets_monitor():
 
 def test_the_lookup_item_carries_the_monitor_and_no_monitor_means_no_read():
     base = {"ref": "00905860", "promo": "KM-MOCK-01", "log_code": "", "summary": "", "description": "",
-            "monitor": MONITOR, "has_media": True, "ticket_read": True}
+            "monitor": MONITOR, "has_media": True, "ticket_read": True,
+            "comments": None, "excluded_indexes": None}   # #3350: the gate now takes the ticket's comments
     got = _derive("s00c_inputs_extract", base)
     assert got["lookup"] and got["lookup_items"][0]["monitor_email"] == MONITOR
     assert got["lookup_items"][0]["sku"] == "00905860"
@@ -119,7 +123,7 @@ def test_the_w1_01_hand_off_names_feed_the_gate_and_the_text_is_read_when_nothin
     assert (row["ref"], row["log_code"]) == ("${product_ref || sku || ''}",
                                              "${order_or_payment_code || order_code || ''}")
     base = {"ref": "", "promo": "", "log_code": "", "monitor": MONITOR, "has_media": True,
-            "ticket_read": True, "summary": "Lỗi giỏ hàng (mẫu)"}
+            "ticket_read": True, "summary": "Lỗi giỏ hàng (mẫu)", "comments": None, "excluded_indexes": None}
     got = _derive("s00c_inputs_extract", {**base, "description":
                   "Không add được km-mock-01 cho SKU 00905860, giao dịch TXN-MOCK-0202 (mẫu)."})
     assert (got["sku"], got["promotion_code"], got["txn_code_extracted"]) == (
@@ -145,12 +149,27 @@ def test_the_w1_01_hand_off_names_feed_the_gate_and_the_text_is_read_when_nothin
     assert long["text_too_long"] and long["sku"] == ""  # an oversized ticket is not scanned
 
 
+ON_GOLDEN = GOLDEN.parent.parent / "workflow_golden_switch_on" / f"{WF}_display.jsonl"
+
+
 def _golden_runs(tmp_path):
-    code, _scores, engine = run_golden(GOLDEN, tmp_path, compile_workflows(load_pack(PACK_ID),
-                                                                          "fptshop"), tenant="fptshop")
+    """Every case of the shipped golden (display switch OFF), then the display golden on the pack with the
+    switch ON (#3204, owner 2026-12-15) — the cases that conclude web_display_mismatch."""
+    import copy
+
+    on = copy.deepcopy(load_pack(PACK_ID))
+    _steps(on)["s00b_media_check"]["inputs"]["rows"][0]["display_conclusion_on"] = True
+    for golden, pack, out in ((GOLDEN, load_pack(PACK_ID), tmp_path / "off"), (ON_GOLDEN, on, tmp_path / "on")):
+        yield from _golden_runs_of(golden, pack, out)
+
+
+def _golden_runs_of(golden, pack, out):
+    with inc021_doubles() as kw:  # #3204: the claim extract + the checkout pictures
+        code, _scores, engine = run_golden(golden, out, compile_workflows(pack, "fptshop"),
+                                           tenant="fptshop", **kw)
     assert code == 0
     cases = {json.loads(x)["trigger"]["inputs"]["issue_key"]: json.loads(x)
-             for x in GOLDEN.read_text("utf-8").splitlines()[1:]}
+             for x in golden.read_text("utf-8").splitlines()[1:]}
     for state in engine._state.values():
         if state["compiled"].canonical.split(".")[0] != WF:
             continue
@@ -357,15 +376,18 @@ def test_fields_that_need_the_order_are_named_not_compared_and_a_missing_item_co
 
 def _sample_facts() -> dict[str, dict]:
     biz = {"state": "checked", "input_missing": False, "has_promo": True, "promo_found": True,
-           "promo_loaded_on_web": True, "promo_condition_ok": True, "payment_error_found": False}
+           "promo_loaded_on_web": True, "promo_condition_ok": True,
+           "positive_payment_error": False, "payment_unverified": False,
+           "display_mismatch": False, "claim_read_failed": False}  # #3204
     return {
         **{s: {**biz, "state": s} for s in ("ticket_unreadable", "need_media", "need_input",
                                               "no_monitor", "lookup_error")},
-        "payment_error_logged": {**biz, "payment_error_found": True},
+        "payment_error_logged": {**biz, "positive_payment_error": True},
         "input_unresolved": {**biz, "input_missing": True},
         "promo_not_found": {**biz, "promo_found": False},
         "promo_not_loaded_on_web": {**biz, "promo_loaded_on_web": False},
         "promo_condition_mismatch": {**biz, "promo_condition_ok": False},
+        "web_display_mismatch": {**biz, "display_mismatch": True},
         "config_ok": biz,
     }
 
@@ -393,12 +415,38 @@ def test_the_w1_04_sentences_greet_only_the_requester(check_id):
                                        "status_label": "Đúng cấu hình", "sku": "1", "has_promo": True,
                                        "missing_lines": ["Không tìm thấy đơn O-1 trên RSA ICT."],
                                        "error_lines": ["Lỗi hệ thống khi đọc x (HTTP 504)."],
-                                       "evidence_ref": ""})
-    assert got["reply_greeting"] == (GREET if check_id in REQUESTER else "")
+                                       "evidence_ref": "", "project_key": "FADS", "pl_in": "",
+                                       "conclusions_cfg": [], "summary": "", "description": "",
+                                       "epic_rules": [], "reporter": "Nhân viên Mẫu 01",
+                                       "reporter_name": "nv.mau01", "payment_unverified": False, "other_read_failed": False,
+                                       "unverified_text": "", "link_kind": "",
+                                       "display_label": "", "display_detail": "", "display_mismatch": False, "display_has_image": False, "display_seen": False, "display_flag": False, "claim_read_failed": False, "lookup_failed": False})
+    assert got["reply_greeting"] == (GREET.format("nv.mau01") if check_id in REQUESTER else "")
     assert got["reply_result"] and got["reply_cause"] and got["reply_action"]
     text = " ".join(str(got[k]) for k in ("reply_result", "reply_cause", "reply_action"))
     assert "1. Confirm" not in text and "|" not in text
     assert ("Monitor" in got["reply_action"]) == (check_id == "lookup_error")
+
+
+@pytest.mark.parametrize("reporter_name, reporter, greeting", [
+    ("nv.mau01", "Nhân viên Mẫu 01", "Dear anh/chị [~nv.mau01],"),
+    ("", "Nhân viên Mẫu 01", "Dear anh/chị Nhân viên Mẫu 01,"),
+    ("a] [~x", "[~x]\nNV", "Dear anh/chị (x] NV,"),
+    (None, None, "Dear anh/chị,"),
+])
+def test_the_greeting_tags_the_ticket_creator_or_stays_generic(reporter_name, reporter, greeting):
+    """#3043: never the literal «[~reporter]»; only a plain username becomes a mention."""
+    got = _derive("s08d_ticket_note", {"check_id": "config_ok", "reason": "r", "detail": "SKU 1",
+                                       "status_label": "Đúng cấu hình", "sku": "1",
+                                       "has_promo": True, "missing_lines": [], "error_lines": [],
+                                       "evidence_ref": "", "project_key": "FADS", "pl_in": "",
+                                       "conclusions_cfg": [], "summary": "", "description": "",
+                                       "epic_rules": [], "reporter": reporter,
+                                       "reporter_name": reporter_name, "payment_unverified": False, "other_read_failed": False,
+                                       "unverified_text": "", "link_kind": "",
+                                       "display_label": "", "display_detail": "", "display_mismatch": False, "display_has_image": False, "display_seen": False, "display_flag": False, "claim_read_failed": False, "lookup_failed": False})
+    assert got["reply_greeting"] == greeting
+    assert got["reporter"] is None and got["reporter_name"] is None
 
 
 def _target_inputs(target: str) -> set[str]:
@@ -409,18 +457,24 @@ def _target_inputs(target: str) -> set[str]:
 
 def test_the_hand_off_cards_follow_the_standard(tmp_path):
     steps = _steps()
-    w102, w104 = steps["s08e_handoff"]["params"], steps["s08f_handoff"]["params"]
+    w102, ask = steps["s08e_handoff"]["params"], steps["s08f_handoff"]["params"]
     # a rerun with another answer REPLACES the pending card (handoff_single_card keeps a card whose
-    # business keys did not change): PL / team are empty by decision ⇒ the note must be a key
-    assert w102["business_keys"] == ["assignee_team", "pl", "monitor", "ticket_note"]
-    assert w104["business_keys"] == ["result", "cause", "requester_action", "greeting"]
-    assert w104["single_card"] is True
+    # business keys did not change): two error conclusions share the PL ⇒ the note must be a key
+    assert w102["business_keys"] == ["assignee_team", "pl", "monitor", "ticket_note", "epic"]
+    assert ask["business_keys"] == ["reply_result", "reply_cause", "reply_action", "reply_greeting",
+                                    "pl", "epic", "monitor"]
+    assert (ask["item_key"], ask["single_card"]) == ("${issue_key}:conclusion", True)
     assert (w102["item_key"], w102["single_card"]) == ("${issue_key}:conclusion", True)
-    assert w102["handoff_inputs"]["pl"] == "${pl || ''}"  # never the conclusion code (#2386)
+    # from the conclusion table, never the conclusion code (#2386, #2999)
+    assert w102["handoff_inputs"]["pl"] == "${s08d_ticket_note.rows_derived.0.handoff_pl}"
     assert set(w102["handoff_inputs"]) <= _target_inputs("wf_ams_w1_02")
-    assert w104["handoff_inputs"]["keep_status"] is True
-    assert set(w104["handoff_inputs"]) <= _target_inputs("wf_ams_w1_04")
-    cards = {"wf_ams_w1_02": 0, "wf_ams_w1_04": 0}
+    # #3037: no fault / asking back goes through W1-02's «không lỗi» lane, which keeps the status
+    assert (ask["handoff_inputs"]["pl_classify_only"], ask["handoff_inputs"]["reply_only"]) == (True,
+                                                                                                True)
+    assert "reply_to_testing" not in ask["handoff_inputs"]
+    assert ask["handoff_inputs"]["pl"] == "${s08d_ticket_note.rows_derived.0.handoff_pl}"
+    assert set(ask["handoff_inputs"]) <= _target_inputs("wf_ams_w1_02")
+    cards = {"s08e_handoff": 0, "s08f_handoff": 0}
     for vars_, steps_c, case in _golden_runs(tmp_path):
         decision = vars_["s08a_detect"]["decisions"][0]["check_id"]
         for sid in ("s08e_handoff", "s08f_handoff"):
@@ -428,15 +482,18 @@ def test_the_hand_off_cards_follow_the_standard(tmp_path):
                 continue
             sent = _resolve_value(steps_c[sid]["inputs"], vars_)["inputs"]
             if sid == "s08e_handoff":
-                assert sent["pl"] == (case["trigger"]["inputs"].get("pl") or ""), case["id"]
+                assert sent["pl"] == (case["trigger"]["inputs"].get("pl") or "ICT2.1"), case["id"]
                 assert sent["pl"] != decision and sent["monitor"] == "monitor.mau01", case["id"]
                 assert sent["assignee_team"] == "" and sent["evidence_ref"], case["id"]
-                cards["wf_ams_w1_02"] += 1
+                cards[sid] += 1
             else:
-                assert sent["keep_status"] is True, case["id"]
-                assert sent["greeting"] == (GREET if decision in REQUESTER else ""), case["id"]
-                cards["wf_ams_w1_04"] += 1
-    assert cards["wf_ams_w1_02"] >= 5 and cards["wf_ams_w1_04"] >= 9
+                assert sent["monitor"] == "monitor.mau01", case["id"]
+                ticket = vars_["s00a_jira_get_issue"]
+                greet = (GREET.format(ticket["reporter_name"]) if ticket["reporter_name"]
+                         else f"Dear anh/chị {ticket['reporter']},")  # #3043: no username
+                assert sent["reply_greeting"] == (greet if decision in REQUESTER else ""), case["id"]
+                cards[sid] += 1
+    assert cards["s08e_handoff"] >= 5 and cards["s08f_handoff"] >= 9
 
 
 # ── W1 data (R-13 / AD-14, owner chọn (a) 2026-11-21) ──────────────────────────────────
@@ -450,7 +507,8 @@ def test_w1_carries_the_fields_row_the_keywords_and_the_allowed_target_with_the_
     tables = {t["name"]: t for t in w1["tables"]}
     rows = [r for r in tables["ams_use_case_fields"]["rows"] if r["use_case"] == "INC-02.1"]
     assert rows == [{"project": "FADS", "use_case": "INC-02.1", "pl": "", "epic": "",
-                     "assignee": "", "monitor_only": True, "monitor_ams_required": False}]
+                     "assignee": "", "monitor_only": True, "monitor_ams_required": False,
+                     "ack_comment": "", "required_in_use_case": False, "labels": [], "final_assign_manual": False}]  # #2841 ack_comment, #2798 required_in_use_case
     assert tuple(map(int, tables["ams_use_case_fields"]["version"].split("."))) >= (1, 23, 0)
     assert {"use_case": "INC-02.1", "workflow_id": WF, "needs_confirmation": 0, "concludes": False} in \
         tables["ams_use_case_routes"]["rows"]

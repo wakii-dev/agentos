@@ -56,4 +56,14 @@ from .routes_approval_failed_runs import router as _failed_runs_router  # noqa: 
 
 router.include_router(_failed_runs_router)
 
+# approval-picker-dropdown R-7 / R-11 (#3081): the names of ONE card's codes, same reason.
+from .routes_approval_labels import router as _labels_router  # noqa: E402
+
+router.include_router(_labels_router)
+
+# approval-mail-row-reject-note R-9 / R-10 (#3314): the text of ONE mail card's mail, same reason.
+from .routes_approval_mail_body import router as _mail_body_router  # noqa: E402
+
+router.include_router(_mail_body_router)
+
 __all__ = ["approval_file", "router"]

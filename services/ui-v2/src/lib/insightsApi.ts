@@ -204,9 +204,6 @@ export interface CreateObjectiveBody {
   bottleneck_ref?: { ref: string; kind?: string };
 }
 
-/** Khoảng thời gian dùng chung cho cả 3 tab (backend chỉ nhận preset ở `/diagnosis/refresh`). */
-export const WINDOW_DAYS = [7, 30, 90] as const;
-
 /** Chỉ số vẽ được đường xu hướng — **đúng tập** `_TREND_METRICS` của backend
  * (`services/runtime/metrics/value_service.py:456`); gửi key ngoài tập ⇒ 400 BAD_PARAM. */
 export const TREND_METRICS = [
@@ -343,7 +340,7 @@ export function insightsErrorMessage(error: unknown, permission: string): string
   return t(MSG.loadError);
 }
 
-/** ISO của mốc "N ngày trước" (cửa sổ trượt, khớp preset `WINDOW_DAYS`). */
+/** ISO của mốc "N ngày trước" (cửa sổ trượt 7/30/90 ngày của tab Giá trị). */
 export function isoDaysAgo(days: number): string {
   return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
 }

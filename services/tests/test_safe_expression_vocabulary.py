@@ -255,6 +255,13 @@ def test_text_replace_closed_helper_is_null_safe_and_type_checked():
         ENGINE.evaluate("text_replace(x, '-', '')", {"x": 12})
 
 
+def test_lower_text_closed_helper_is_null_safe_and_type_checked():
+    assert ENGINE.evaluate("lower_text(x)", {"x": "HỖ TRỢ KM-A1"}) == "hỗ trợ km-a1"
+    assert ENGINE.evaluate("lower_text(x)", {"x": None}) is None
+    with pytest.raises(Exception):
+        ENGINE.evaluate("lower_text(x)", {"x": 12})
+
+
 def test_upper_text_closed_helper_is_null_safe_and_type_checked():
     assert ENGINE.evaluate("upper_text(x)", {"x": "km-a1"}) == "KM-A1"
     assert ENGINE.evaluate("upper_text(x)", {"x": None}) is None

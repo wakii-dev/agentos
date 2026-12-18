@@ -7,7 +7,7 @@ import { Badge, Button, Card, ErrorNote } from "@/components/ui";
 import { ApiError, type Transport } from "../api";
 import type { DecisionStatus } from "../cards";
 import { type ApprovalRow, managerOf, toApprovalRows } from "../inbox";
-import { describeDecisionError } from "../session";
+import { describeDecisionError, describeReviewError } from "../session";
 import { WriteConfirmSection } from "./WriteConfirmSection";
 
 export interface InboxHandle {
@@ -57,6 +57,15 @@ export function InboxPanel({ transport, active, onDecided, register }: {
   useEffect(() => register({ refresh }), [refresh, register]);
   useEffect(() => refresh(), [refresh]);
 
+  const review = (row: ApprovalRow) => {
+    void transport.review(row.approval_id).catch((e: unknown) => {
+      if (!String(e).includes("approval_not_pending")) return setError(describeReviewError(e));
+      // Decided elsewhere since this list was read.
+      setRows((all) => all?.filter((r) => r.approval_id !== row.approval_id) ?? null);
+      refresh();
+    });
+  };
+
   const decide = (row: ApprovalRow, status: DecisionStatus) => {
     transport
       .decide(row.approval_id, status)
@@ -94,13 +103,14 @@ export function InboxPanel({ transport, active, onDecided, register }: {
               <p className="text-sm font-medium text-ink">
                 {typeof row.payload.summary === "string" ? row.payload.summary : `Ca làm ${row.run_id}`}
               </p>
-              <p className="mt-0.5 text-xs text-muted">
-                Người duyệt: {manager?.display_name ?? manager?.username ?? row.approver_role ?? "—"} · bước {row.step_id}
-              </p>
+              {/* A role code or a step id is not for a person to read: only a name is shown. */}
+              {(manager?.display_name ?? manager?.username) && (
+                <p className="mt-0.5 text-xs text-muted">Người duyệt: {manager?.display_name ?? manager?.username}</p>
+              )}
               <div className="mt-2 flex gap-2">
                 {transport.decisionMode === "native_window" ? (
                   <Button variant="ghost" className="px-3 py-1 text-xs" data-testid={`inbox-review-${row.approval_id}`}
-                    onClick={() => void transport.review(row.approval_id).catch((e: unknown) => setError(`Không mở được cửa sổ duyệt: ${String(e)}`))}>
+                    onClick={() => review(row)}>
                     Mở phiếu duyệt
                   </Button>
                 ) : (

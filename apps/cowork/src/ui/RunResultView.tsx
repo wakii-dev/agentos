@@ -27,7 +27,7 @@ import { Badge, Button, Card, ErrorNote } from "@/components/ui";
 
 import type { RunResultCard, RunResultDiffRow } from "../cards";
 import { artifactDownloadUrl, isDesktopHost } from "../ipc";
-import { RunResultTablesView } from "./RunResultTablesView";
+import { RunResultTablesView, TOO_LARGE } from "./RunResultTablesView";
 
 /** Generic count names the summary uses (no domain words) → Vietnamese. */
 const COUNT_LABEL: Readonly<Record<string, string>> = {
@@ -137,6 +137,12 @@ function RunResultDiff({ rows }: { rows: readonly RunResultDiffRow[] }) {
   );
 }
 
+/** The chat draws this result's tables itself: none was left out for its size. */
+export function drawnWhole(card: RunResultCard): boolean {
+  const tables = card.results ?? [];
+  return tables.length > 0 && tables.every((table) => table.status !== TOO_LARGE);
+}
+
 export type RunResultVariant = "full" | "summary";
 
 export function RunResultView({
@@ -154,7 +160,12 @@ export function RunResultView({
   onOpenDetail?: (runId: string) => void;
 }) {
   const hasDiff = card.diff !== undefined && card.diff.length > 0;
-  const counts = Object.entries(card.numbers.counts);
+  // The table below shows its own rows: their number alone says nothing more.
+  const counts = Object.entries(card.numbers.counts).filter(([key]) => key !== "result_rows" || !drawnWhole(card));
+  // The chat draws it inside the task block, which is a card already.
+  const Frame = variant === "summary" ? "div" : Card;
+  /** The live view has something the chat does not: cell changes, or nothing was drawn here. */
+  const hasMore = hasDiff || !drawnWhole(card);
   // A run that wrote an updated copy of the person's file (summary/diff present):
   // its artifact is "the updated file", so the action says exactly that.
   const updatedCopy = card.summary !== undefined || card.diff !== undefined;
@@ -163,12 +174,11 @@ export function RunResultView({
     ? "bg-status-warn-bg text-status-warn"
     : "bg-status-ok-bg text-status-ok";
   return (
-    <Card className="p-4">
+    <Frame className={variant === "summary" ? undefined : "p-4"}>
       <div data-testid="card-run_result" data-card="run_result" data-run-id={card.run_id}
         data-narrative={card.narrative_status} className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge className={tone}>Kết quả ca làm</Badge>
-        </div>
+        {/* In the chat the block's header already says the run is done. */}
+        {variant === "full" && <div><Badge className={tone}>Kết quả ca làm</Badge></div>}
         {summary && <p className="text-sm font-semibold text-ink" data-testid="run-result-summary">{summary}</p>}
         {counts.length > 0 && (
           <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm" data-testid="run-result-counts">
@@ -220,7 +230,7 @@ export function RunResultView({
             ))}
           </ul>
         )}
-        {variant === "summary" && onOpenDetail && (
+        {variant === "summary" && onOpenDetail && hasMore && (
           <Button variant="ghost" className="self-start px-3 py-1 text-xs" data-testid="run-result-open"
             onClick={() => onOpenDetail(card.run_id)}>
             Xem chi tiết
@@ -232,7 +242,7 @@ export function RunResultView({
           </p>
         )}
       </div>
-    </Card>
+    </Frame>
   );
 }
 

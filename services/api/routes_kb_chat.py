@@ -110,7 +110,13 @@ def _prepare_turn(
     conn: Any, p: Principal, tenant_id: str, body: ChatBody, turn_id: str,
     principal_token: str | None = None,
 ) -> Iterator[dict[str, Any]]:
-    """Resolve/create the conversation and build the cascade generator (sync)."""
+    """Resolve/create the conversation and build the cascade generator (sync).
+
+    The conversation exists BEFORE the gateway runs, so both branches report into it
+    (#2968). The person's row is written once per turn by the ONE writer
+    (``kb_answer_store.insert_message``): ``run_kb_turn`` writes it on the KB branch,
+    this function on a gateway-handled turn — never both.
+    """
     from services.runtime.ai import kb_answer_store as store
     from services.runtime.ai.kb_answer import run_kb_turn
 
@@ -118,23 +124,25 @@ def _prepare_turn(
     if not message:
         raise HTTPException(422, {"error": "VALIDATION_ERROR",
                                   "fields": {"message": "required"}})
-    if body.conversation_id:
-        own_conversation(conn, tenant_id, body.conversation_id, p)
-    # Spec R-1: the ONE Intent Gateway first; ``None`` ⇒ the KB cascade, unchanged.
     form = body.form.model_dump() if body.form is not None else None
     if form is not None:
         form["form_id"] = parse_intent_label(form["form_id"])  # grammar-valid or 422
-    routed = portal_turn(conn, p, tenant_id, text=message, turn_id=turn_id,
-                         conversation_id=body.conversation_id,
-                         chosen_label=parse_intent_label(body.intent_label),
-                         principal_token=principal_token, form=form)
-    if routed is not None:
-        return (frame for frame in routed)  # a generator: the stream closes it
+    chosen_label = parse_intent_label(body.intent_label)
     if body.conversation_id:
+        own_conversation(conn, tenant_id, body.conversation_id, p)
         conversation_id = body.conversation_id
     else:
         conversation_id = store.create_conversation(
             conn, tenant_id, p.username, title=message)
+    # Spec R-1: the ONE Intent Gateway first; ``None`` ⇒ the KB cascade, unchanged.
+    routed = portal_turn(conn, p, tenant_id, text=message, turn_id=turn_id,
+                         conversation_id=conversation_id, chosen_label=chosen_label,
+                         principal_token=principal_token, form=form)
+    if routed is not None:
+        # #2968: the transcript keeps what the person sent, as run_kb_turn does.
+        store.insert_message(conn, tenant_id, conversation_id, role="user", content=message)
+        store.touch_conversation(conn, tenant_id, conversation_id, title=message)
+        return (frame for frame in routed)  # a generator: the stream closes it
     return run_kb_turn(
         conn, tenant_id=tenant_id, user_sub=p.username,
         conversation_id=conversation_id, question=message,

@@ -25,12 +25,13 @@ def test_the_golden_covers_every_verdict_and_never_writes_or_asks_an_approval():
     assert {c["expect"]["decisions"][V] for c in cases} == set(VERDICTS)
     ids = {c["id"] for c in cases}
     assert {"matched_by_lp", "matched_by_lcv", "matched_by_lp_summary_tcqg", "matched_by_tcqg", "member_matched", "mismatch_name", "not_found", "ambiguous",
-            "read_failed", "need_info_no_code", "need_info_no_name", "typed_inputs_win"} <= ids
+            "read_failed", "need_info_no_code", "need_info_no_name", "typed_inputs_win",
+            "matched_without_name_both_codes", "mismatch_without_name_tcqg_differs", "title_desc_mismatch"} <= ids  # 2.5.0: AMS VADS-35362 / 35364
     for c in cases:
         d, verdict = c["expect"]["decisions"], c["expect"]["decisions"][V]
         assert d["calls.rsa-vaccine.update_customer"] == 0 and d["calls.jira-confluence.jira_add_comment"] == 0, c["id"]
         assert d["writes"] == 0 and d["human_approvals"] == 0 and c["approvals"] == [], c["id"]
-        assert d[SEARCH] == (0 if verdict in ("need_info", "out_of_scope", "no_monitor") else 1), c["id"]  # ONE RSA read, none without a code and a name
+        assert d[SEARCH] == (0 if verdict in ("need_info", "title_desc_mismatch", "out_of_scope", "no_monitor") else 1), c["id"]  # ONE RSA read; none without a code and a name, none when Title and Description disagree
         target = d.get("outputs.s02e_handoff.target_workflow")
         assert target == "wf_ams_w1_02" or target == {"$present": False}, c["id"]
         assert (target == "wf_ams_w1_02") == (verdict in HANDED_OFF), c["id"]  # ONE hand-off per conclusion, none per stop

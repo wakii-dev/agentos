@@ -118,8 +118,8 @@ for (const flow of FLOWS) {
         const a = pending[0];
         // Same title rule as the Portal (`approvalsApi.approvalTitle`), never the step id.
         await approver.getByRole("button", { name: await approvalButtonName(approver, a) }).first().click();
-        await approver.getByRole("textbox", { name: /^Ghi chú/ }).fill("E2E-4 kiểm theo hướng dẫn đội");
-        await approver.getByRole("button", { name: "Đồng ý duyệt" }).click();
+        // Đồng ý gửi ngay, không còn ô ghi chú (spec approval-mail-row-reject-note R-4).
+        await approver.getByRole("button", { name: "Đồng ý duyệt", exact: true }).click();
         await expect(approver.getByRole("dialog")).toBeHidden({ timeout: 30_000 });
         notes.push(`duyệt ${a.step_id}`);
         // the decision lands through Temporal: wait until this approval is gone

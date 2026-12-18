@@ -74,6 +74,26 @@ def review_state(row: dict[str, Any], chain: Sequence[Any] | None) -> str | None
     return REVIEW_OPEN if waiting is not None and waiting.id == chain[0].id else REVIEW_PENDING
 
 
+def statuses_for(states: Sequence[str]) -> tuple[str, ...]:
+    """Every ``kb_faq.status`` a row in one of ``states`` can have — the SQL pre-filter of
+    the list's ``review_state`` filter (#3102). A superset: Mở / Chờ duyệt share the
+    in-flight statuses and Huỷ / Cổng chặn share ``rejected``, so the caller still keeps
+    only the rows :func:`in_states` accepts."""
+    wanted = set(states)
+    out = [s for s, state in _BY_STATUS.items()
+           if state in wanted or (state == REVIEW_CANCELLED and REVIEW_BLOCKED in wanted)]
+    if wanted & {REVIEW_OPEN, REVIEW_PENDING}:
+        out.extend(_IN_FLIGHT)
+    return tuple(out)
+
+
+def in_states(state: str | None, states: Sequence[str]) -> bool:
+    """Whether a row whose computed state is ``state`` passes a ``states`` filter. An
+    unknown state (``None``: the chain could not be resolved) is kept under Chờ duyệt —
+    the row still waits on somebody, and a filter must not make it disappear."""
+    return (state or REVIEW_PENDING) in states
+
+
 def faq_display_code(document_code: Any, display_seq: Any) -> str | None:
     """``VB-YYYY-NNNNN-Fnnn`` (R-21) — ``None`` until both halves exist."""
     if not document_code or display_seq is None:
@@ -83,5 +103,5 @@ def faq_display_code(document_code: Any, display_seq: Any) -> str | None:
 
 __all__ = [
     "REVIEW_APPROVED", "REVIEW_BLOCKED", "REVIEW_CANCELLED", "REVIEW_OPEN", "REVIEW_PENDING", "REVIEW_REMOVED",
-    "REVIEW_STATES", "faq_display_code", "review_state",
+    "REVIEW_STATES", "faq_display_code", "in_states", "review_state", "statuses_for",
 ]

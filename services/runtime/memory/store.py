@@ -16,6 +16,8 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from services.runtime.ai.guard.guard_plane_data import memory_poison
+
 logger = logging.getLogger(__name__)
 
 # Redis key namespace for short-term memory entries.
@@ -132,7 +134,7 @@ class MemoryStore:
 
         now = datetime.now(timezone.utc)
         expires_at = (now + timedelta(seconds=ttl_seconds)) if ttl_seconds else None
-        poison_score = _compute_poison_score(value)
+        poison_score = max(_compute_poison_score(value), memory_poison(worker_id, key, value))
         # worker_memory.value is JSONB: a bare string ("hello") is NOT valid JSON and
         # psycopg rejects it (InvalidTextRepresentation) — the SQLite TEXT column masked
         # this. Always JSON-serialize: a str → a JSON string ('"hello"'), which the read

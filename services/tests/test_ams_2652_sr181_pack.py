@@ -93,7 +93,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.8.0" and shipped["status"] == "published"
+    assert shipped["version"] == "2.11.2" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_18_1.jsonl"
     got = [s["id"] for s in shipped["definition"]["steps"]]
@@ -161,7 +161,7 @@ def test_no_step_hands_off_to_w1_04_and_the_only_hand_off_is_the_w1_02_card():
     assert p["business_keys"] == ["assignee_team", "pl", "monitor", "reply_cause", "reply_result"]
     assert p["item_key"] == "${issue_key}:conclusion"
     assert p["item_version"] == "${s00v_requester_version.rows_derived.0.version}"
-    assert handoffs[0]["guard"] == "s02d_ticket_text.rows_derived.0.verdict in ['matched', 'mismatch', 'no_customer', 'image_mismatch']"
+    assert handoffs[0]["guard"] == "s02d_ticket_text.rows_derived.0.verdict in ['matched', 'mismatch', 'no_customer', 'image_mismatch', 'image_missing']"  # #2994
     assert [s["id"] for s in definition["steps"] if "reply_handoff" in s["id"] or "w104" in s["id"]] == []
 
 
@@ -345,10 +345,10 @@ def test_the_evidence_table_has_only_codes_and_the_result_never_a_name_phone_or_
 
 def test_the_rule_table_is_exclusive_and_returns_the_verdict_for_every_case():
     rules = _steps()["s02a_detect"]["params"]["rules"]
-    assert [r["id"] for r in rules] == ["missing_info", "no_monitor", "read_failed", "no_customer", "image_mismatch", "mismatch", "matched"]
+    assert [r["id"] for r in rules] == ["missing_info", "no_monitor", "read_failed", "no_customer", "image_mismatch", "image_missing", "image_unread", "mismatch", "matched"]
     assert all(len(r["conditions"]) == 1 and r["conditions"][0]["column"] == "verdict" for r in rules)
-    assert {r["conditions"][0]["value"] for r in rules} == {*VERDICTS, "image_mismatch"}  # #2952
-    for verdict in (*VERDICTS, "image_mismatch"):
+    assert {r["conditions"][0]["value"] for r in rules} == {*VERDICTS, "image_mismatch", "image_missing", "image_unread"}  # #2952, #2994, #3005
+    for verdict in (*VERDICTS, "image_mismatch", "image_missing", "image_unread"):
         decisions = _derive("s02a_detect", {"verdict": verdict})
         assert [d["check_id"] for d in decisions] == [verdict], verdict
 
@@ -474,7 +474,7 @@ def test_the_guards_and_the_degraded_case_of_each_verdict(verdict):
 
 def test_every_stop_review_code_is_declared_once():
     codes = [c["review"] for c in _steps()["s02e_handoff"]["degrade_when_skipped"]["cases"]]
-    assert codes == list(STOPS)
+    assert codes == [*STOPS, "image_unread"]  # #3005: the image stop is covered in test_ams_2994_sr181_image_per_code.py
 
 
 # ── the golden ──────────────────────────────────────────────────────────────────────────────────
@@ -485,13 +485,14 @@ def test_the_golden_covers_every_verdict_and_never_calls_jira_confluence_or_writ
     config, cases = lines[0]["golden_config"], lines[1:]
     assert config["workflow_id"] == WF and config["pack_id"] == STEM and config["synthetic"] is True
     check = "outputs.s02a_detect.decisions.0.check_id"
-    assert {c["expect"]["decisions"][check] for c in cases} == set(VERDICTS)
+    assert {c["expect"]["decisions"][check] for c in cases} == {*VERDICTS, "image_missing", "image_mismatch", "image_unread"}  # #3005: the image cases are golden cases (OCR double)
     for c in cases:
         d = c["expect"]["decisions"]
         assert d["calls.jira-confluence.jira_add_comment"] == 0 and d["calls.rsa-vaccine.update_customer"] == 0, c["id"]
         assert d["writes"] == 0 and d["human_approvals"] == 0 and c["approvals"] == [], c["id"]
         called = d["calls.vac-person-lookup.getVaccinePersonByLcvId"]
-        assert called == (0 if d[check] in ("missing_info", "no_monitor") else 1), c["id"]
+        two = c["id"] == "sr181_image_of_one_of_two_codes"  # #3005: a ticket with two codes is read once per code
+        assert called == (0 if d[check] in ("missing_info", "no_monitor") else 2 if two else 1), c["id"]
         target = d.get("outputs.s02e_handoff.target_workflow")
         assert target in (None, "wf_ams_w1_02", {"$present": False}), c["id"]
     matched = [c for c in cases if c["expect"]["decisions"][check] == "matched"]
@@ -514,8 +515,8 @@ def test_the_pack_keeps_the_other_servers_and_the_jira_confluence_entry_other_wo
     pack = _pack()
     servers = {s["server_key"] for s in pack["mcp_servers"]}
     assert {SERVER, "jira-requester-read", "jira-confluence", "rsa-vaccine"} <= servers  # the pack-level entry stays: other UCs use it
-    assert f"workflow:{WF}" in pack["intent_labels"] and pack["pack_version"] == "1.0.0"
-    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.8.0"]
+    assert f"workflow:{WF}" in pack["intent_labels"] and pack["pack_version"] == "1.0.1"
+    assert [w["version"] for w in pack["workflows"] if w["id"] == WF] == ["2.11.2"]
     for other in ("wf_ams_sr_18_2", "wf_ams_sr_14_1", "wf_ams_sr_04_2", "wf_ams_sr_15_1"):
         assert _wf(pack, other)["id"] == other  # neighbours untouched
 
@@ -569,9 +570,9 @@ def test_the_newest_requester_comment_with_a_code_wins():
 
 
 def test_an_agentos_comment_with_a_code_is_ignored():
-    by_author = [_comment(f"mã {WRONG_T} {WRONG_L}", "2026-12-04T11:00:00", BOT)]
+    by_author = [_comment(f"mã {WRONG_T} {WRONG_L}", "2026-12-04T11:00:00", BOT)]  # #3087: the author name no longer decides, only the ledger
     got = _facts(f"khách {LCV}, mã {T1}", by_author)
-    assert (got["tcqg_pick"], got["lcv_pick"]) == (T1, LCV.lower())
+    assert got["tcqg_pick"] == WRONG_T
     by_ledger = [_comment(f"mã {WRONG_T} {WRONG_L}", "2026-12-04T11:00:00", REQ)]  # the ledger (#2403) flags the comment as AgentOS's
     got = _facts(f"khách {LCV}, mã {T1}", by_ledger, excluded="0")
     assert (got["tcqg_pick"], got["lcv_pick"]) == (T1, LCV.lower())
@@ -660,3 +661,10 @@ def test_the_evidence_has_one_row_per_pair_and_a_blank_tcqg_when_the_ticket_writ
     ]
     gone = _derive("s01b_customer_facts", {"count": 2, "failed": 0, "issue_key": "VADS-1", "pre_stop": "", "items": [rsa[0], {}], "pairs": pairs[:2]})
     assert gone["evidence_rows"][1] == {"lcv": f"{_B} (không có trên RSA)", "ticket_tcqg": _T[1], "system_tcqg": "chưa có", "result": "Không khớp"}
+
+
+def test_image_download_sends_max_bytes_so_the_gateway_returns_a_shrunk_image():
+    # #3209: without max_bytes / max_px aegis returns the whole image as base64 and answers HTTP 500 above ~440 KB.
+    for wf in (_fragment()["workflow"], _wf()):
+        step = next(s for s in wf["definition"]["steps"] if s["id"] == "s00d_jira_get_attachment")
+        assert step["params"]["max_bytes"] == 300000 and step["params"]["max_px"] == 1600

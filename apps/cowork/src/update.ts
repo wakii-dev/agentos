@@ -30,6 +30,8 @@ export interface UpdateCopy {
   readonly actionLabel: string | null;
   /** `true` for a failure, so the view can mark it. */
   readonly failed: boolean;
+  /** The host's code of a failure, shown apart from the sentence. */
+  readonly detail?: string;
 }
 
 /** The one action label, on the banner and on the blocking layer. */
@@ -73,9 +75,9 @@ export function describeUpdate(status: UpdateStatus): UpdateCopy {
       return {
         visible: true,
         blocking: false,
-        // The code is shown on purpose: it is what a support request needs, and
-        // it is short and body-free by construction (UpdateError).
-        message: `Không kiểm tra được bản cập nhật (${status.detail ?? "không rõ"}).`,
+        message: "Chưa kiểm tra được bản cập nhật. Cowork sẽ tự thử lại.",
+        // What a support request needs; short and body-free by construction (UpdateError).
+        detail: status.detail ?? "không rõ",
         actionLabel: null,
         failed: true,
       };

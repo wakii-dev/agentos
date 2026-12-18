@@ -100,6 +100,7 @@ from .domain_period_dataset import apply_postgres as _apply_domain_period_datase
 from .dataset_completeness import apply_postgres as _apply_dataset_completeness
 from .guard_tables import apply_postgres as _apply_guard_tables_postgres
 from .platform_feedback import apply_postgres as _apply_platform_feedback_postgres
+from .work_intake import apply_postgres as _apply_work_intake_postgres
 from .kb_entity_layer import apply_postgres as _apply_kb_entity_layer_postgres
 # v3 chặng 1 wave 1 — intent gateway (T-15), HO read policy (T-23), ETL (T-33).
 from .intent_gateway import apply_postgres as _apply_intent_gateway_postgres
@@ -127,7 +128,7 @@ from .run_awaiting_login import apply_postgres as _apply_run_awaiting_login_post
 from .workflow_owner_backfill import apply_postgres as _apply_workflow_owner_backfill_postgres
 from .tenant_id_not_blank import apply_postgres as _apply_tenant_id_not_blank_postgres
 from .worker_persona_name_repair import apply_postgres as _apply_worker_persona_name_repair
-from ._steps_platform import _apply_device_layer_postgres
+from ._steps_platform import _apply_device_layer_postgres, _apply_extract_memo_postgres
 from .rbac_implicit_converge import apply_postgres as _apply_rbac_implicit_converge_postgres
 # kb-v2-port T-2 (R-19, R-26): the v2 KB schema waves, in v2 order (see _apply_all).
 from .kb_shorthand import apply_postgres as _apply_kb_shorthand_postgres
@@ -142,6 +143,7 @@ from .kb_faq_delete_wave4 import apply_postgres as _apply_kb_faq_delete_wave4_po
 from .kb_shorthand_group import apply_postgres as _apply_kb_shorthand_group_postgres
 from .kb_category_wave4 import apply_postgres as _apply_kb_category_wave4_postgres
 from .kb_chunk_status import apply_postgres as _apply_kb_chunk_status_postgres
+from .kb_chunk_title import apply_postgres as _apply_kb_chunk_title_postgres
 from .kb_retire_status import apply_postgres as _apply_kb_retire_status_postgres
 from .kb_sod_self_edit import apply_postgres as _apply_kb_sod_self_edit_postgres
 from .kb_doc_faq_lifecycle import apply_postgres as _apply_kb_doc_faq_lifecycle_postgres
@@ -404,10 +406,9 @@ def _apply_all(conn) -> None:
     _apply_guard_tables_postgres(conn)
     _apply_platform_feedback_postgres(conn)
     # ── v3 chặng 1 wave 1 ────────────────────────────────────────────────────
-    # Intent gateway (T-15): intent_example (pgvector kNN corpus) + intent_event
-    # (every decision, also read by the product-funnel exporter). AFTER the
-    # knowledge layer, which owns the pgvector baseline both share.
+    # Intent gateway (T-15): kNN corpus + decisions; AFTER the KB layer's pgvector baseline.
     _apply_intent_gateway_postgres(conn)
+    _apply_work_intake_postgres(conn)  # work-intake T-2: HNSW on the ticket embedding (pgvector)
     # MCP tool hub (T-16): mcp_servers + mcp_server_tools (schema snapshot +
     # per-tool policy) + tool_invocations (the idempotency ledger that makes a
     # Temporal retry unable to double-file a company ticket) +
@@ -444,6 +445,7 @@ def _apply_all(conn) -> None:
     _apply_run_outcome(conn)  # AD-S5-4: business outcome of a succeeded run
     _apply_worker_persona_per_tenant_postgres(conn)  # factory OQ-1b: persona unique/tenant
     _apply_unattributed_worker_postgres(conn)  # TD-0373: owner-less invocations' FK target
+    _apply_extract_memo_postgres(conn)  # #3082: remembered extract answers
     # Device layer (v3-device-execution O-1, tax-reconciliation-onboarding R-4).
     _apply_device_layer_postgres(conn)
     # v3-teach-byot O-7: every published workflow has an owning worker (seeds may not).
@@ -488,6 +490,7 @@ def _apply_all(conn) -> None:
     _apply_kb_shorthand_group_postgres(conn)  # kb_shorthand.group_id + synonym components
     _apply_kb_category_wave4_postgres(conn)  # kb_category_suggestion (HITL verdict counter)
     _apply_kb_chunk_status_postgres(conn)  # kb_chunk.status soft-retire (AD-S4-3)
+    _apply_kb_chunk_title_postgres(conn)  # kb_chunk.doc_title, embedded only (#2967 B10)
     _apply_kb_retire_status_postgres(conn)  # soft-retire section/audience/… (AD-S4-5)
     _apply_kb_sod_self_edit_postgres(conn)  # sod_mode admits no_self_edit (R-9)
     _apply_kb_tenant_vocabulary_postgres(conn)  # kb-learning-loop R-9: redaction vocab

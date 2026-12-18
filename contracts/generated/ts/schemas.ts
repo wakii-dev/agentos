@@ -438,7 +438,7 @@ export type PolicyPackDelegationLevel = number;
  */
 export type EdgeJobId = string;
 /**
- * What the machine is asked to do. There is deliberately NO `op` kind: no interpreter is installed on a user machine, so deterministic operations run on the cluster and the machine only does the things that need to be there — the browser, the filesystem and the desktop (decisions 2026-10-14 §3). Adding `op` back would require reversing that decision in an ADR. Note this is a different vocabulary from a device *capability* (`file.read`, `screen`, …), which the user approves on their own machine. Spec teach-recorded-workflow-e2e adds three browser kinds that belong to no shift: `replay_test` — replay one recording with sample values to check it (R-6); read-only by construction: the host stops before any submit point and never sends. `session_probe` — open an origin in the given profile, detect a sign-in page, close the tab if signed in, report `ok` or `login_required` (R-13, L0). `open_login` — open the sign-in page of an origin in the given profile for the person to sign in themselves (R-8 / R-20c, L0).
+ * What the machine is asked to do. There is deliberately NO `op` kind: no interpreter is installed on a user machine, so deterministic operations run on the cluster and the machine only does the things that need to be there — the browser, the filesystem and the desktop (decisions 2026-10-14 §3). Adding `op` back would require reversing that decision in an ADR. Note this is a different vocabulary from a device *capability* (`file.read`, `screen`, …), which the user approves on their own machine. Spec teach-recorded-workflow-e2e adds three browser kinds that belong to no shift: `replay_test` — replay one recording with sample values to check it (R-6); read-only by construction: the host stops before any submit point and never sends. `session_probe` — open an origin in the given profile, detect a sign-in page, close the tab if signed in, report `ok` or `login_required` (R-13, L0). `open_login` — open the sign-in page of an origin in the given profile for the person to sign in themselves (R-8 / R-20c, L0). Spec cowork-folder-transfer adds three run-bound folder kinds, delivered only to a host that announced the `folder_transfer` feature: `file_list` — names, sizes and modified times of the files directly inside ONE granted folder, content never opened (L1); `file_upload` — read one named file of that folder and PUT it to the presigned link in the payload, whose host must be in PolicyPackAllowlist `upload_hosts` (L2); `file_move` — move one file this machine has proof of uploading into the done subfolder, never overwriting, renaming or deleting (L2).
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
  * via the `definition` "EdgeJobKind".
@@ -451,7 +451,10 @@ export type EdgeJobKind =
   | "desktop_action"
   | "replay_test"
   | "session_probe"
-  | "open_login";
+  | "open_login"
+  | "file_list"
+  | "file_upload"
+  | "file_move";
 /**
  * Lower-case hex SHA-256.
  *
@@ -845,6 +848,77 @@ export type VendorProfileHttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE
  */
 export type VendorProfileAudience = "public" | "direct" | "none";
 /**
+ * The 15 keys, grouped 4+3+2+2+3+1 by the six 'RÕ' (problem, goal, deadline, output, owner, budget), in form order.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeSixClearFieldId".
+ */
+export type WorkIntakeSixClearFieldId =
+  | "problem.current"
+  | "problem.pain"
+  | "problem.ask"
+  | "problem.kpi"
+  | "goal.why"
+  | "goal.systems"
+  | "goal.users"
+  | "deadline.target"
+  | "deadline.roadmap"
+  | "output.steps"
+  | "output.result"
+  | "owner.pic"
+  | "owner.teacher"
+  | "owner.units"
+  | "budget";
+/**
+ * Lane of the flow diagram a field (and the questions mapped to it) feeds: get = input data, do = processing, out = result. Fields outside the diagram have none (null where used).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeFlowGroup".
+ */
+export type WorkIntakeFlowGroup = "get" | "do" | "out";
+/**
+ * Where the field's text comes from (the six tags of the form): story = prefilled from the story; answer = prefilled from an ask-back answer; suggested = an Oshin số suggestion; override = edited by hand; missing = required and still empty; optional = not required and empty.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeSixClearState".
+ */
+export type WorkIntakeSixClearState = "story" | "answer" | "suggested" | "override" | "missing" | "optional";
+/**
+ * Where a step is done (the 11 places of the form, in form order). `other` is the fixed value of 'Khác': the typed system_name names the place.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeStepWhere".
+ */
+export type WorkIntakeStepWhere =
+  | "internal_system"
+  | "external_website"
+  | "excel_file"
+  | "shared_file"
+  | "email"
+  | "report_dashboard"
+  | "marketplace_social"
+  | "mobile_app"
+  | "pdf_document"
+  | "paper_notebook"
+  | "other";
+/**
+ * For an e-mail step: one_way = only sends; two_way = sends and reads the replies.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeStepEmailMode".
+ */
+export type WorkIntakeStepEmailMode = "one_way" | "two_way";
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeVolumePer".
+ */
+export type WorkIntakeVolumePer = "day" | "week" | "month";
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeRunModeKind".
+ */
+export type WorkIntakeRunModeKind = "schedule" | "on_new_data" | "manual" | "other";
+/**
  * A seed pack: DATA that installs one digital worker (and its workflows) or a set of shared skill-library definitions through the ONE loader services/runtime/workforce_seed/loader.py::seed_worker_pack (spec digital-worker-factory R-2, R-19). One format, three closed shapes told apart by the `schema` key: v1 (no `schema`, or `schema: 1`) is the original single-`workflow` pack and stays valid unchanged; v2 worker (`schema: 2` + `worker` + `workflows[]`) whose skill steps only REFERENCE library definitions (`skill_ref` + `params`); v2 library (`schema: 2` + `skills[]`, no worker) that publishes the shared definitions. A pack never carries a secret: an MCP skill only declares `credential: required`, and the owner binds a credential to each skill usage after seeding (token_strategy `skill_owner_secret`, mcp-enabler R-6/R-7).
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
@@ -955,12 +1029,26 @@ export type EdgeFrameType =
   | "approval_result"
   | "revoke";
 /**
+ * Name of the subfolder, directly inside the granted folder, that holds files already sent. One path segment; the host refuses `.` and `..`.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "EdgeJobDoneDir".
+ */
+export type EdgeJobDoneDir = string;
+/**
  * `payload.download_dir` (TD-1135, B 2026-10-23) — the folder a downloaded file is moved into on the machine: the `root` of a `read_write` PolicyPackGrant in the pack in force for the machine the job is pinned to (`job.device_id`), verbatim — the absolute device path the person picked (`routes_device_grants.py`). Set by the server (`services/runtime/devices/replay_payload.py::download_target`) on every `replay_web` / `replay_test` job whose recording has a `download` step, and on no other; with no `read_write` grant on any eligible machine the server refuses with `download_grant_missing` and queues nothing. The host puts it in the job's write set before the browser is told anything and moves the file from the person's download folder into it through the WRITE grant check (`browser_job.rs::upload_download`; missing ⇒ `payload:download_dir_missing`). Never forwarded to the browser extension. Kept out of `payload.required` for the same reason as EdgeJobLevel.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
  * via the `definition` "EdgeJobDownloadDir".
  */
 export type EdgeJobDownloadDir = string;
+/**
+ * One file of one folder transfer (`file_transfers.transfer_id`).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "EdgeJobTransferId".
+ */
+export type EdgeJobTransferId = string;
 /**
  * Named refusals of the long-lesson harness (R-30…R-32). CONTEXT_BUDGET_EXCEEDED: the required context part of a call is over its budget — no model call, a split-the-skill question instead (D-33). LOCKED_ELEMENT_TOUCHED: an edit with model provenance changes the element_digest of a locked skill — the whole edit is refused, surfaced as HTTP 409 SKILL_LOCKED (D-35). IR_UNGROUNDED: the exam refuses an IR with value leaves no evidence points at — HTTP 409 (D-34).
  *
@@ -1058,6 +1146,14 @@ export type VendorProfileEnvironment = "ci" | "uat" | "prod";
  * via the `definition` "VendorProfileIdempotency".
  */
 export type VendorProfileIdempotency = "required" | "none";
+/**
+ * The 9 completeness items, in rail order (go_live is required only in the office mode).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeChecklistKey".
+ */
+export type WorkIntakeChecklistKey =
+  "title" | "steps" | "input_files" | "volume_count" | "volume_minutes" | "run_mode" | "recipient" | "pic" | "go_live";
 
 /**
  * Generated index of the AgentOS contract set — one entry per file in contracts/schemas/. Do not edit: it is rebuilt by scripts/contracts/bundle.mjs on every generation run. Its only job is to give the TypeScript, Python and Rust generators one identical, self-contained input so the three languages cannot drift apart at a boundary.
@@ -1074,6 +1170,9 @@ export interface AgentosContracts {
   skill_spec?: SkillSpec;
   teach_skill_loop?: TeachSkillLoop;
   vendor_profile?: VendorProfile;
+  work_intake_ask_back_question?: WorkIntakeAskBackQuestion;
+  work_intake_six_clear?: WorkIntakeSixClear;
+  work_intake_story?: WorkIntakeStory;
   worker_pack?: WorkerPack;
 }
 /**
@@ -1288,6 +1387,10 @@ export interface PolicyPackAllowlist {
    * Exact web origins the machine's owner granted for READ jobs only (device_site_grants, spec cowork-sheet-row-enrich H9). For a job whose web effect is not `read` only `origins` counts. Same form as `origins`; never repeats an entry of `origins`; absent means none (the server omits it when empty, so a pack without site grants is unchanged).
    */
   read_origins?: string[];
+  /**
+   * Where a `file_upload` job may send a file without asking per file (spec cowork-folder-transfer D-5, D-25, ADR-0113): an exact host (`host` or `host:port`, https only), or a host and the first segments of the path (`host/bucket`) when several parties share it. Segments are compared whole; an entry with a path never covers a link whose path has an empty segment (one `/` at the end is fine), a dot segment, a `%`, a backslash or a character outside ASCII. Declared by the tenant's administrator. Absent means none: every upload is denied with `upload_host_miss`. The server sends it only to a machine whose host announced the `folder_transfer` feature, because an older host refuses a pack with an unknown member; an entry with a path only to one that announced `folder_transfer_form`.
+   */
+  upload_hosts?: string[];
 }
 /**
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
@@ -3461,6 +3564,547 @@ export interface VendorProfileErrors {
   success_codes?: (number | string)[];
 }
 /**
+ * One closed question of 'Oshin số hỏi lại' (spec work-intake R-25, §Design 'Hợp đồng câu hỏi'): the ONE shape stored in work_intake.askback and rendered by the Portal as is. Bank questions (origin=bank) are deterministic; LLM questions (origin=llm, phase 2) are shown only after the deterministic checks + the output guard pass. The Portal derives the visible source label from `from` (+ file_ref / question_id) through one fixed table; it never infers anything else. `field` is the one Phiếu 6 RÕ field the answer fills.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeAskBackQuestion".
+ */
+export interface WorkIntakeAskBackQuestion {
+  /**
+   * Stable id (AD-23): bank.<key> for a bank question; llm.<field>.<first 8 hex of sha256(text)> for an LLM question — asking again keeps the earlier answer when the id is unchanged.
+   */
+  question_id: string;
+  origin: "bank" | "llm";
+  field: WorkIntakeSixClearFieldId;
+  /**
+   * Why the question is asked: grounded in the story, in an uploaded file, or about something the story does not say.
+   */
+  from: "story" | "file" | "missing";
+  /**
+   * Name of an uploaded file of this ticket the question is about (from=file, or from=story with a file).
+   */
+  file_ref?: string | null;
+  /**
+   * Substring of the redacted story the question is grounded in (from=story).
+   */
+  evidence?: string | null;
+  text: string;
+  /**
+   * Distinct closed choices. With allow_other=true the LAST option is the open one (e.g. 'Còn thứ khác'): choosing it opens the free-text box.
+   *
+   * @minItems 2
+   * @maxItems 4
+   */
+  options: [string, string] | [string, string, string] | [string, string, string, string];
+  /**
+   * true = the LAST option opens a free-text box (other_text); false = closed choices only.
+   */
+  allow_other: boolean;
+  /**
+   * Flow-diagram lane, set by the server from `field` (deterministic table); null = not a diagram node.
+   */
+  group: WorkIntakeFlowGroup | null;
+  /**
+   * Short label of the diagram node (bank: fixed; llm: the field's short label).
+   */
+  node_label: string;
+  /**
+   * files = the file-map question (only bank.files); choice = every other question.
+   */
+  kind: "files" | "choice";
+}
+/**
+ * Phiếu 6 RÕ of one work-intake ticket (spec work-intake R-6, OQ-1): the 15 fields in form order, each with its current text and where that text came from. The ONE list of the 15 keys is WorkIntakeSixClearFieldId below; the server (services/runtime/work_intake/six_ro.py) projects the fields from the story + the ask-back answers and stores only the fields a person edited by hand. Which fields are required depends on the workplace mode (deadline.target only for office) and is published by GET /work-intake/settings (six_ro_fields).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeSixClear".
+ */
+export interface WorkIntakeSixClear {
+  /**
+   * Exactly the 15 fields (the server always sends all of them), each field_id once, in WorkIntakeSixClearFieldId order.
+   */
+  fields: WorkIntakeSixClearField[];
+}
+/**
+ * One field of the form.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeSixClearField".
+ */
+export interface WorkIntakeSixClearField {
+  field_id: WorkIntakeSixClearFieldId;
+  /**
+   * Current text (redacted); empty string when there is none.
+   */
+  value: string;
+  state: WorkIntakeSixClearState;
+  /**
+   * Must have text before submit, for this ticket's workplace mode.
+   */
+  required: boolean;
+  /**
+   * True for a hand-edited field whose prefill source changed after the edit (the edit is kept).
+   */
+  stale: boolean;
+}
+/**
+ * The structured story of a work-intake ticket (spec work-intake R-5): steps, pain, volume, run mode, go-live, recipient, pic_name / teacher_name as typed names (never accounts), pii_attested, extra. Closed shape (unknown key => 422); every key optional (completeness is the checklist, not the schema); an empty object for a new draft. OWNER: services/runtime/work_intake/story_schema.py (published by scripts/contracts/dump-owned.py; do not edit the JSON by hand). Stored redacted.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeStory".
+ */
+export interface WorkIntakeStory {
+  /**
+   * @maxItems 20
+   */
+  steps?:
+    | []
+    | [WorkIntakeStoryStep]
+    | [WorkIntakeStoryStep, WorkIntakeStoryStep]
+    | [WorkIntakeStoryStep, WorkIntakeStoryStep, WorkIntakeStoryStep]
+    | [WorkIntakeStoryStep, WorkIntakeStoryStep, WorkIntakeStoryStep, WorkIntakeStoryStep]
+    | [WorkIntakeStoryStep, WorkIntakeStoryStep, WorkIntakeStoryStep, WorkIntakeStoryStep, WorkIntakeStoryStep]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ]
+    | [
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep,
+        WorkIntakeStoryStep
+      ];
+  /**
+   * The step that most often goes wrong or takes longest.
+   */
+  pain?: string | null;
+  volume?: WorkIntakeStoryVolume;
+  run_mode?: WorkIntakeStoryRunMode;
+  go_live?: WorkIntakeStoryGoLive;
+  /**
+   * Who receives the result.
+   */
+  recipient?: string | null;
+  /**
+   * Person in charge, as typed (not an account).
+   */
+  pic_name?: string | null;
+  /**
+   * Who will teach the job, as typed (not an account).
+   */
+  teacher_name?: string | null;
+  /**
+   * The submitter confirms customer data in the sample files is masked (required before submit).
+   */
+  pii_attested?: boolean;
+  extra?: string | null;
+}
+/**
+ * One step of the job. `key` is its stable id (attachments and missing-file notes refer to it); unique within the story.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeStoryStep".
+ */
+export interface WorkIntakeStoryStep {
+  key: string;
+  where?: WorkIntakeStepWhere | null;
+  /**
+   * Name of the system / site / file; for where=other the place itself.
+   */
+  system_name?: string | null;
+  /**
+   * http(s) link, no user-info; never fetched.
+   */
+  access_link?: string | null;
+  email_mode?: WorkIntakeStepEmailMode | null;
+  /**
+   * @maxItems 20
+   */
+  actions?:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string, string, string]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ]
+    | [
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string,
+        string
+      ];
+  /**
+   * What the person has in hand when the step is done.
+   */
+  have_after?: string | null;
+}
+/**
+ * n times per day|week|month, `minutes` each; hours per month = n x minutes x {day 26, week 4, month 1} / 60 (computed, never stored).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeStoryVolume".
+ */
+export interface WorkIntakeStoryVolume {
+  n?: number | null;
+  per?: WorkIntakeVolumePer | null;
+  minutes?: number | null;
+}
+/**
+ * How the job should run; `detail` = the schedule / condition (not used by manual).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeStoryRunMode".
+ */
+export interface WorkIntakeStoryRunMode {
+  kind?: WorkIntakeRunModeKind | null;
+  detail?: string | null;
+}
+/**
+ * Wanted go-live date (YYYY-MM-DD; required only in the office mode) and why.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "WorkIntakeStoryGoLive".
+ */
+export interface WorkIntakeStoryGoLive {
+  date?: string | null;
+  why?: string | null;
+}
+/**
  * Original pack: one worker, one workflow with embedded skill specs. Unchanged; still loads.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
@@ -3997,6 +4641,14 @@ export interface WorkerPackSkillUsageStep {
    */
   params?: {};
   guard?: string;
+  /**
+   * One ordinary sentence of what this write does, shown as the main line of its row on the approval card instead of the step title (spec approval-ux-wave-3 A-1; tools/approval_preview.py). No system or tool name.
+   */
+  approval_text?: string;
+  /**
+   * When this guarded write may not happen, in plain words, shown under the row on the approval card (spec approval-ux-wave-3 A-2). Absent: the card shows a generic sentence; the guard expression itself is never shown.
+   */
+  approval_condition?: string;
   degrade_when_skipped?: WorkerPackDegrade;
   /**
    * Run-time data of the definition's `source: skill|user|upload|fetch` inputs (S1c-data): input name → `${<workflow input>}`, `${<earlier step>.<declared output>[.<i>…]}`, `${table.<pack table>}` (bound at install), `${<for_each as>…}`, a template string or a literal that nests refs (`[{"k": "${x}"}]` = one-row table). Parameters stay in `params`. Unknown input, type mismatch or a required input left unbound ⇒ install / lint fail (workforce_seed/data_flow.py).
@@ -4104,6 +4756,14 @@ export interface WorkerPackForEach {
    * One `${<as>.<field>}` ref read on each item to the acting person's sub, stamped per child as `_item_actor_sub` for an `item_actor_pat` MCP call (e.g. the ticket's Monitor via `${item.monitor_name}`; spec ams-w1-03-monitor-pat-auto).
    */
   actor_from?: string;
+  /**
+   * Identity used for an item whose `actor_from` field is blank (a named person who cannot act never falls back); needs `actor_from` (spec ams-w1-auto-access-monitor).
+   */
+  actor_fallback?: "approver";
+  /**
+   * One call per group of at most this many items: the item is then the list of the group, `gather` merges the calls, `max_items` bounds the calls; not with `actor_from` (services/runtime/for_each_batch.py).
+   */
+  batch?: number;
 }
 /**
  * Argument (dotted path in the tool arguments) → the definition's `option_exclusions` policy that refuses its value; `value_from` reads the value from a blackboard path instead (copied-permission provenance).
@@ -4186,6 +4846,32 @@ export interface WorkerPackTable {
    */
   rows: [{}, ...{}[]];
   /**
+   * ho_shared packs only (spec pack-table-owner-tenant, #3213): the one tenant of deployment.tenants that edits this table. The other tenants hold an exact copy, written when the owner saves on the Portal and on pack sync; they cannot edit it. Absent = every tenant edits its own copy.
+   */
+  owner_tenant?: string;
+  /**
+   * Columns (string, number, integer or boolean) that identify a row across versions, for the three-way merge of a newer pack version with Portal edits (spec pack-sync-skip-older AD-8). Absent = match by every scalar column of the earlier row; an unmatched row is only added.
+   *
+   * @minItems 1
+   * @maxItems 30
+   */
+  row_key?: [string, ...string[]];
+  /**
+   * Roles allowed to edit this table in the holder's own tenant. An omitted or empty list leaves editing to holders of admin_flags.manage.
+   *
+   * @maxItems 8
+   */
+  edit_roles?:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string];
+  /**
    * Where the rows come from (spec wf-readiness R-5): `synthetic` = made up for the mock / golden lane; `real` = taken from the owning system. Absent = unknown — the readiness tool reports it, never guesses. Not part of the content hash.
    */
   provenance?: "synthetic" | "real";
@@ -4250,6 +4936,128 @@ export interface WorkerPackSkillParameter {
   description?: string;
   required?: boolean;
   default?: unknown;
+}
+/**
+ * The file the destination confirmed, as the approved listing had it. Sent only to a machine that announced `folder_transfer_form`.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "EdgeJobConfirmedFile".
+ */
+export interface EdgeJobConfirmedFile {
+  bytes: number;
+  modified_at: number;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "EdgeJobExternalUpload".
+ */
+export interface EdgeJobExternalUpload {
+  url: string;
+  /**
+   * Headers the link was signed with. The host accepts `content-type`, `content-md5` and names starting `x-amz-` or `x-goog-` only; any other name refuses the job.
+   */
+  headers?: {
+    [k: string]: string;
+  };
+  /**
+   * `PUT`: the body is the file. `POST`: a `multipart/form-data` form (S3 POST policy) of every `fields` entry, then the file last under `file_field`, with a fixed file name. The server sends `method`, `fields` and `file_field` only to a machine that announced `folder_transfer_form` (spec cowork-folder-transfer D-24, D-29).
+   */
+  method?: "PUT" | "POST";
+  /**
+   * Form fields the link was signed with, sent back unchanged. `POST` only.
+   */
+  fields?: {
+    [k: string]: string;
+  };
+  /**
+   * Name of the form field that carries the file; required with `POST`, refused with `PUT`.
+   */
+  file_field?: string;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "EdgeJobFileEntry".
+ */
+export interface EdgeJobFileEntry {
+  /**
+   * File name exactly as the disk stores it. It is the key later `file_upload` / `file_move` jobs send back; a reader that matches text normalises it to NFC first.
+   */
+  name: string;
+  bytes: number;
+  /**
+   * Modification time, milliseconds since the Unix epoch.
+   */
+  modified_at: number;
+}
+/**
+ * Payload members of a `file_list` job (spec cowork-folder-transfer R-1). Kept out of `payload.required` for the same reason as EdgeJobLevel. The host lists the granted folder itself, not its subfolders, and uploads an EdgeJobFileListing to `upload_url`.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "EdgeJobFileList".
+ */
+export interface EdgeJobFileList {
+  /**
+   * `grant_id` of a `read_write` PolicyPackGrant in force on this machine. The server never sends a path.
+   */
+  grant_id: string;
+  done_dir: EdgeJobDoneDir;
+  /**
+   * Version of the pack that first carries this folder. A host still holding an older pack waits for it for a short time instead of refusing with `grant_miss`.
+   */
+  policy_version?: number;
+}
+/**
+ * The JSON document a `file_list` job reports through `result_ref`. `count` is the official number of files and always equals `files.length`.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "EdgeJobFileListing".
+ */
+export interface EdgeJobFileListing {
+  grant_id: string;
+  count: number;
+  /**
+   * Hidden and operating-system files left out of `files` (for example `.DS_Store`, `Thumbs.db`).
+   */
+  skipped_hidden: number;
+  /**
+   * Subfolders left out, the done subfolder included.
+   */
+  skipped_dirs: number;
+  /**
+   * @maxItems 5000
+   */
+  files: EdgeJobFileEntry[];
+}
+/**
+ * Payload members of a `file_move` job (spec cowork-folder-transfer R-4). The host moves the file only when it holds the sent mark of `transfer_id`, or when the server says with `confirmed` that the destination has it (the answer to the sending was lost) and the file is still the one named there; a file of the same name already in `done_dir` leaves both in place and reports `name_taken`.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "EdgeJobFileMove".
+ */
+export interface EdgeJobFileMove {
+  grant_id: string;
+  transfer_id: EdgeJobTransferId;
+  name: string;
+  done_dir: EdgeJobDoneDir;
+  confirmed?: EdgeJobConfirmedFile;
+}
+/**
+ * Payload members of a `file_upload` job (spec cowork-folder-transfer R-3). `external_upload.url` is a capability: the server removes it from the stored payload once the job is terminal and neither side ever logs it. The host refuses a link that is not https, that no `upload_hosts` entry covers, or that answers with a redirect. It writes a local sent mark as soon as the destination answers 2xx, so a repeated job for the same `transfer_id` reports success without sending twice.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "EdgeJobFileUpload".
+ */
+export interface EdgeJobFileUpload {
+  grant_id: string;
+  transfer_id: EdgeJobTransferId;
+  name: string;
+  /**
+   * Size in the approved listing. A file whose size or modified time changed since is refused with `file_changed`.
+   */
+  bytes: number;
+  modified_at: number;
+  max_bytes: number;
+  external_upload: EdgeJobExternalUpload;
 }
 /**
  * What the person is asked to confirm: which workflow and step, which site, and every field with the value the machine filled in. The same object is stored with the confirmation (`edge_write_confirmations.summary`) for audit, for manual and standing approvals alike.

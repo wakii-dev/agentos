@@ -325,9 +325,9 @@ def _closed_sentence_cut(text: str, *, allow_eof: bool) -> int:
 
 
 #: A marker still ARRIVING at the cut: ``[``, ``[c:``, ``[c:12``, or a part-streamed
-#: id LIST (``[c:1481,``) with no ``]`` yet. A ``[`` that cannot form a marker
-#: ("[A") is prose, so a literal bracket is never held.
-_FORMING_MARKER_RE = re.compile(r"\[\s*c?\s*:?\s*\d*(?:\s*,\s*\d*)*\s*$")
+#: id LIST (``[c:1481,``, ``[c:1481, c:`` — #2982) with no ``]`` yet. A ``[`` that
+#: cannot form a marker ("[A") is prose, so a literal bracket is never held.
+_FORMING_MARKER_RE = re.compile(r"\[\s*c?\s*:?\s*\d*(?:\s*,\s*(?:c\s*:?\s*)?\d*)*\s*$")
 
 
 def _settle_cut(text: str, cut: int) -> int | None:

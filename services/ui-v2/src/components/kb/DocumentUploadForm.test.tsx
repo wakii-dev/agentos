@@ -62,6 +62,8 @@ function renderForm(categories: KbCategory[] = CATEGORIES) {
       <DocumentUploadForm scopes={SCOPES} categories={categories} onIngested={onIngested} />
     </QueryClientProvider>,
   );
+  // #3123: biểu mẫu nằm trong hộp thoại — mở bằng nút "Thêm văn bản".
+  fireEvent.click(screen.getByRole("button", { name: "Thêm văn bản" }));
   return { onIngested };
 }
 
@@ -243,7 +245,7 @@ describe("kb-upload-form-errors R-4 — đổi nguồn", () => {
 });
 
 describe("kb-upload-form-errors R-5 — reset sau khi tải lên được nhận", () => {
-  it("mọi ô về rỗng / mặc định, ô tệp hết tên tệp, khối xử lý vẫn hiện, nguồn giữ nguyên", async () => {
+  it("hộp thoại đóng, khối xử lý hiện trên trang; mở lại ⇒ mọi ô về rỗng / mặc định, ô tệp hết tên tệp", async () => {
     // job còn xử lý để thấy khối "Đang xử lý".
     vi.mocked(kbApi.getJob).mockResolvedValue({
       job_id: "job_1", document_id: null, status: "processing", error_code: null,
@@ -265,7 +267,11 @@ describe("kb-upload-form-errors R-5 — reset sau khi tải lên được nhận
       audience: [{ kind: "group", value: "/kb/finance-accounting/lead" }],
     })));
 
-    await waitFor(() => expect((screen.getByLabelText(/^Mã văn bản/) as HTMLInputElement).value).toBe(""));
+    // #3123: được nhận ⇒ hộp thoại đóng, kết quả nạp nằm trên trang.
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await screen.findByText(/Đang xử lý/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Thêm văn bản" }));
+    expect((screen.getByLabelText(/^Mã văn bản/) as HTMLInputElement).value).toBe("");
     expect((screen.getByLabelText("Tiêu đề") as HTMLInputElement).value).toBe("");
     expect((screen.getByLabelText(/^Hiệu lực từ/) as HTMLInputElement).value).toBe("");
     expect((screen.getByLabelText("Hết hiệu lực") as HTMLInputElement).value).toBe("");
@@ -275,7 +281,6 @@ describe("kb-upload-form-errors R-5 — reset sau khi tải lên được nhận
     expect((screen.getByLabelText(/^Tất cả trong tenant/) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText("Tệp văn bản") as HTMLInputElement).files?.length ?? 0).toBe(0);
     expect(screen.getByRole("button", { name: "Tải lên" })).toBeTruthy();
-    expect(await screen.findByText(/Đang xử lý/)).toBeTruthy();
   });
 
   it("thẻ đề xuất danh mục AI của văn bản trước không còn sau khi tải lên", async () => {
@@ -305,7 +310,9 @@ describe("kb-upload-form-errors R-5 — reset sau khi tải lên được nhận
     fillRequired({ file: false });
     fireEvent.click(screen.getByRole("button", { name: "Thêm bằng liên kết" }));
     await waitFor(() => expect(kbApi.createDocumentFromLink).toHaveBeenCalled());
-    await waitFor(() => expect((screen.getByLabelText("Liên kết văn bản") as HTMLInputElement).value).toBe(""));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Thêm văn bản" }));
+    expect((screen.getByLabelText("Liên kết văn bản") as HTMLInputElement).value).toBe("");
     expect((screen.getByLabelText(/Liên kết QMS/) as HTMLInputElement).checked).toBe(true);
   });
 });
@@ -700,5 +707,70 @@ describe("R-30 — đề xuất danh mục bằng AI (HITL)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Bỏ đề xuất" }));
     expect(screen.queryByRole("button", { name: "Dùng đề xuất" })).toBeNull();
+  });
+});
+
+describe("#3123 — biểu mẫu trong hộp thoại", () => {
+  const renderClosed = () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <DocumentUploadForm scopes={SCOPES} categories={CATEGORIES} onIngested={vi.fn()} />
+      </QueryClientProvider>,
+    );
+  };
+
+  it("chưa bấm ⇒ chỉ có nút; bấm “Thêm văn bản” ⇒ hộp thoại có biểu mẫu và nút gửi ở chân", () => {
+    renderClosed();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByLabelText("Tệp văn bản")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Thêm văn bản" }));
+    const dialog = screen.getByRole("dialog", { name: "Thêm văn bản" });
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(screen.getByLabelText("Tệp văn bản")).toBeTruthy();
+    // #3126: hộp thoại chia nhóm có tiêu đề; ô bắt buộc mang dấu chung của Portal.
+    expect(screen.getByRole("heading", { name: "Thông tin văn bản" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Phạm vi và quyền xem" })).toBeTruthy();
+    for (const label of [/^Mã văn bản/, /^Hiệu lực từ/, /^Danh mục nghiệp vụ/]) {
+      expect(screen.getByLabelText(label).closest("div")?.querySelector("label")?.textContent).toContain("(bắt buộc)");
+    }
+    const send = screen.getByRole("button", { name: "Tải lên" });
+    expect(send.closest("form")).toBeNull();
+    expect((send as HTMLButtonElement).form).toBe(dialog.querySelector("form"));
+  });
+
+  it("chỉ đổi Quyền xem cũng là đang nhập dở ⇒ hỏi lại", () => {
+    renderForm();
+    fireEvent.click(screen.getByLabelText("Giới hạn theo nhóm / vai trò"));
+    fireEvent.click(screen.getByRole("button", { name: "Huỷ" }));
+    expect(screen.getByText("Bỏ thông tin đã nhập?")).toBeTruthy();
+  });
+
+  it("chưa nhập gì ⇒ “Huỷ” đóng ngay", () => {
+    renderForm();
+    fireEvent.click(screen.getByRole("button", { name: "Huỷ" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("đang nhập dở ⇒ đóng thì hỏi lại; “Nhập tiếp” giữ dữ liệu, “Bỏ và đóng” đóng và reset", () => {
+    renderForm();
+    fireEvent.change(screen.getByLabelText(/^Mã văn bản/), { target: { value: "QĐ-1" } });
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.getByText("Bỏ thông tin đã nhập?")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Tải lên" })).toBeNull();
+    // Esc lần hai KHÔNG được bỏ dữ liệu: nó đóng câu hỏi, ở lại biểu mẫu.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByText("Bỏ thông tin đã nhập?")).toBeNull();
+    expect((screen.getByLabelText(/^Mã văn bản/) as HTMLInputElement).value).toBe("QĐ-1");
+    fireEvent.click(screen.getByRole("button", { name: "Huỷ" }));
+    fireEvent.click(screen.getByRole("button", { name: "Nhập tiếp" }));
+    expect((screen.getByLabelText(/^Mã văn bản/) as HTMLInputElement).value).toBe("QĐ-1");
+    expect(screen.getByRole("button", { name: "Tải lên" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Huỷ" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bỏ và đóng" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Thêm văn bản" }));
+    expect((screen.getByLabelText(/^Mã văn bản/) as HTMLInputElement).value).toBe("");
   });
 });

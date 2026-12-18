@@ -13,6 +13,7 @@ from typing import Any
 logger = logging.getLogger("agentos.worker")
 
 # R-4: the memory-heavy KB activities share ONE bounded pool per process.
+from . import step_waits  # noqa: E402
 from .activity_slots import (  # noqa: E402 — re-exported for callers/tests
     MEMORY_BOUND_ACTIVITIES,
     _memory_bounded,
@@ -203,7 +204,7 @@ def all_activities(name_filter=None, *, store=None) -> list:
     """
     from pathlib import Path
     from temporalio import activity
-    from .activities import REGISTRY
+    from .activities import REGISTRY, activity_kwargs
     from .store import Store
     from .store_boot import store_with_retry
     from .workers.registry import worker_registry
@@ -453,7 +454,7 @@ def all_activities(name_filter=None, *, store=None) -> list:
                     except Exception as exc:
                         logger.warning("step_started failed (run=%s activity=%s): %s", run_id, name, exc)
                 try:
-                    result = await fn(ctx_dict, **payload)
+                    result = await fn(ctx_dict, **activity_kwargs(fn, payload))
                     if sid is not None:
                         try:
                             _store_singleton.step_finished(
@@ -465,6 +466,12 @@ def all_activities(name_filter=None, *, store=None) -> list:
                     from .specs.run_skill_spec_exec import jsonsafe_outputs
                     return jsonsafe_outputs(result, run_id=run_id, step_id=task_id)
                 except Exception as exc:
+                    if wait := step_waits.as_wait(exc):
+                        try:
+                            step_waits.row_goes_on(_store_singleton, sid)
+                        except Exception as exc2:  # noqa: BLE001 - display row only
+                            logger.warning("step row of a wait (sid=%s): %s", sid, exc2)
+                        raise wait from exc
                     if sid is not None:
                         from .workflow_step_policy import step_error_text  # #2327 H-27
                         try:

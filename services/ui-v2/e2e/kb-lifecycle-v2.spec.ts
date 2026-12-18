@@ -334,6 +334,7 @@ test("R-31 · tải lại đúng tệp đã có ⇒ 'Trùng với văn bản đ�
   expect((await getDoc(op, id)).lifecycle_status).toBe("effective");
 
   await openTab(op, "Văn bản");
+  await op.getByRole("button", { name: "Thêm văn bản" }).click();
   await op.getByLabel("Tệp văn bản").setInputFiles(doc.file);
   await op.getByLabel("Tiêu đề").fill(`${m}-DUP2`);
   await op.getByLabel("Mã văn bản").fill(`QD-${m}-DUP2`);

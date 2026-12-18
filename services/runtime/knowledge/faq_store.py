@@ -22,6 +22,8 @@ import logging
 import re
 from typing import Any, Sequence
 
+from .soft_wrap import unwrap
+
 logger = logging.getLogger(__name__)
 
 #: The row vocabularies come from the migration that OWNS the CHECK constraints
@@ -88,8 +90,9 @@ def answer_from_spans(spans: Sequence[str]) -> str:
     """The DISPLAYED answer of a generated FAQ: the verified extracts, joined.
 
     Mirrors ``kb_answer_router._answer_text`` so what the gate proves is exactly
-    what a user is shown — no model prose can enter between the two (R-24 §1)."""
-    return "\n".join(str(s).strip() for s in spans if str(s).strip())
+    what a user is shown — no model prose can enter between the two (R-24 §1).
+    PDF soft line breaks inside a span read as one sentence (``soft_wrap.unwrap``, #3051)."""
+    return "\n".join(unwrap(str(s).strip()) for s in spans if str(s).strip())
 
 
 def embed_question(question: str) -> list[float] | None:
@@ -387,8 +390,11 @@ def list_faq(
     category_id: int | None = None, search: str | None = None, limit: int = 100,
     approval_stage_ids: Sequence[int] = (), pending: bool | None = None,
     needs_dup_review: bool | None = None, departments: Sequence[str] | None = None,
+    extra: tuple[str, dict[str, Any]] | None = None, offset: int = 0,
 ) -> list[dict[str, Any]]:
     """Admin listing, filters parameterized; ``departments`` (R-4) filters before LIMIT.
+    ``extra`` = more ANDed SQL + its params, from ``faq_list_filter.LifecycleFilter.where``
+    ONLY (constant text, #3112); ``offset`` pages through what that filter rechecks.
     A row whose department is unknown is READ by every department (OQ-15) but is never
     WORK: the queue read (``pending=True``) leaves it out, like the badge
     (``department_access.pending_counts``) — nobody may act on it (R-25 / D-17).
@@ -410,7 +416,7 @@ def list_faq(
     keeps its behaviour and a numeric question like "12" still matches its text too."""
     raw = (search or "").strip()
     search_id = int(raw) if raw.isdigit() and len(raw) <= 18 else None
-    sql = _LIST_SQL + (
+    sql = _LIST_SQL + (extra[0] if extra else "") + (
         "   AND (%(status)s::text IS NULL OR f.status = %(status)s)"
         "   AND (%(origin)s::text IS NULL OR f.origin = %(origin)s)"
         "   AND (%(review)s::boolean IS NULL OR f.needs_review = %(review)s)"
@@ -425,7 +431,7 @@ def list_faq(
         "            AND %(pending)s::boolean IS NOT TRUE))"
         "   AND (%(q)s::text IS NULL OR f.question ILIKE %(q)s OR f.answer ILIKE %(q)s"
         "        OR (%(q_id)s::bigint IS NOT NULL AND f.id = %(q_id)s::bigint))"
-        " ORDER BY f.updated_at DESC, f.id DESC LIMIT %(limit)s"
+        " ORDER BY f.updated_at DESC, f.id DESC LIMIT %(limit)s OFFSET %(offset)s"
     )
     with conn.cursor() as cur:
         cur.execute(sql, {
@@ -437,7 +443,8 @@ def list_faq(
             "depts": None if departments is None else sorted(departments),
             "pending_statuses": [STATUS_CANDIDATE, STATUS_CHANGES_REQUESTED],
             "q": f"%{raw}%" if raw else None, "q_id": search_id,
-            "limit": max(1, min(int(limit), 500)),
+            "limit": max(1, min(int(limit), 500)), "offset": max(0, int(offset)),
+            **(extra[1] if extra else {}),
         })
         return [with_section_label(r) for r in cur.fetchall()]
 

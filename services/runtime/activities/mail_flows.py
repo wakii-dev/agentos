@@ -1,6 +1,7 @@
 """Durable activities for the shared Mail worker."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -16,7 +17,9 @@ from ..tools.mcp_args_check import call_is_final
 from .mcp_call import IDEMPOTENCY_NONE, IDEMPOTENCY_RUN_STEP, McpCallActivityError, mcp_call
 
 logger = logging.getLogger(__name__)
-SCAN_INTERVAL = timedelta(minutes=15)
+#: Re-scan gap of one tracked mail; must not exceed the wf_mail_track_replies cron period
+#: (mail-worker.json, #3168) or scans in between skip the mail.
+SCAN_INTERVAL = timedelta(minutes=3)
 BATCH_SIZE = 20
 #: Failed scans of one tracked mail before it is parked (``failed_at``) for a human.
 MAX_SCAN_FAILURES = 8
@@ -25,6 +28,9 @@ _REFUSED_REASONS = frozenset({"policy", "schema", "not_permitted", "auth", "ssrf
 #: A send claim older than this whose dispatch the server never stored was abandoned
 #: (worker died before the call reached the mailbox): a later run may take it over.
 CLAIM_TTL = timedelta(minutes=10)
+#: #3035: waits (seconds) before each re-read of a ``pending`` dispatch, ~1 min in all —
+#: far inside the activity's 30 min start-to-close budget (``workflow._activity_timeout``).
+CONFIRM_DELAYS_S = (2, 4, 8, 16, 30)
 #: Errors one tracked row may raise without stopping the scan of the others.
 _ROW_ERRORS = (ApplicationError, ValueError, KeyError, RuntimeError, TimeoutError)
 #: Aegis server of each tool. Sending, reading the send status and reading replies are
@@ -156,13 +162,14 @@ def _record_result(store: Any, key: tuple, payload: dict, metadata: dict) -> dic
             store._exec(conn, """
                 INSERT INTO mail_pending (tenant_id, request_id, mailbox, conversation_id,
                     internet_message_id, sent_at, expires_at, next_scan_at, recipients,
-                    result_target, correlation_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    result_target, correlation_id, subject)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (tenant_id, request_id) DO NOTHING
                 """, (*key, metadata["mailbox"], metadata["conversation_id"],
                       metadata["internet_message_id"], sent,
                       sent + timedelta(seconds=payload["reply_timeout_seconds"]), sent,
-                      store._json(payload["to"]), payload["result_target"], payload["correlation_id"]))
+                      store._json(payload["to"]), payload["result_target"], payload["correlation_id"],
+                      payload["subject"]))
         store._exec(conn, """
             UPDATE mail_sends SET result = ?, status = ? WHERE tenant_id = ? AND request_id = ?
             """, (store._json(result), result["status"], *key))
@@ -198,7 +205,10 @@ async def send_mail(ctx: dict, *, mail: dict, allowed_targets: list[str]) -> dic
     if row["input_hash"] != fingerprint:
         raise ApplicationError("Mail request_id already has different input", non_retryable=True)
     if row["result"]:
-        return row["result"]
+        stored = row["result"] if isinstance(row["result"], dict) else json.loads(row["result"])
+        if stored.get("status") == "send_failed":  # #3019: a rerun stays loud too
+            raise _not_sent("send_failed")
+        return stored
 
     # The mail server persists the draft under this ID before asking Graph to send, and
     # dedupes on it. Only the claim holder sends; anyone else reconciles by lookup, and
@@ -214,18 +224,42 @@ async def send_mail(ctx: dict, *, mail: dict, allowed_targets: list[str]) -> dic
             logger.info("Mail send claim taken over (tenant=%s)", tenant)
             response = await _send(ctx, store, tenant, key, mail, status_args)
     if response is None:
-        return _record_failed(store, key)
+        _record_failed(store, key)
+        raise _not_sent("send_failed")
+    response = await _confirm_pending(ctx, tenant, response, status_args)
     status = response.get("status")
     if status == "sent":
         result = _record_result(store, key, mail, response)
         MAIL_SEND_TOTAL.labels(outcome="sent").inc()
         return result
     if status == "failed":
-        return _record_failed(store, key)
-    # pending (in flight) or not_found under a live claim: the UC receives send_unknown;
-    # a rerun reconciles, and past CLAIM_TTL a not_found dispatch is sent by that rerun.
+        _record_failed(store, key)
+        raise _not_sent("send_failed")
+    # pending (in flight) or not_found under a live claim: a rerun reconciles, and past
+    # CLAIM_TTL a not_found dispatch is sent by that rerun. #3019: the step fails loud so
+    # the run never reads «succeeded» for a mail nobody knows was sent.
     MAIL_SEND_TOTAL.labels(outcome="unknown").inc()
-    return {"request_id": key[1], "status": "send_unknown"}
+    raise _not_sent("send_unknown")
+
+
+async def _confirm_pending(ctx: dict, tenant: str, response: dict, status_args: dict) -> dict:
+    """#3035 (FADS-53496): the mail server answers ``pending`` right after a send (Graph
+    accepts, then delivers). Ask ``get_mail_dispatch`` again on a bounded schedule until
+    the dispatch leaves ``pending``. Read-only: this loop never sends."""
+    for delay in CONFIRM_DELAYS_S:
+        if response.get("status") != "pending":
+            return response
+        await asyncio.sleep(delay)
+        response = await _tool(ctx, tenant, "get_mail_dispatch", status_args)
+    return response
+
+
+def _not_sent(status: str) -> ApplicationError:
+    """#3019 (FADS-53496): a mail that was not confirmed sent fails the step. Returning the
+    status let the run end «succeeded» while no step read it."""
+    message = ("Thư chưa được gửi." if status == "send_failed"
+               else "Chưa xác nhận được thư đã gửi; chạy lại để đối soát.")
+    return ApplicationError(message, status, type="MailNotSent", non_retryable=True)
 
 
 async def _send(ctx: dict, store: Any, tenant: str, key: tuple, mail: dict,
@@ -312,11 +346,13 @@ async def _deliver(store: Any, row: dict, targets: list[str]) -> None:
     from ..triggers.spawn import mark_dispatched
     from ..triggers.workflows import RUN_WORKFLOW, TASK_QUEUE
 
+    # #3044 (FADS-53554): the reply is an external event found hours later, not the next step
+    # of the send ⇒ the result run roots a fresh chain (parentage kept for identity/lineage).
     spawned = start_handoff(store, {
         "parent_run_id": row["run_id"], "step_id": "mail_reply_result",
         "item_key": row["request_id"], "target_workflow": row["result_target"],
         "allowed_targets": targets, "inputs": row["result"],
-    })
+    }, event_root=True)
     if spawned.get("dispatched"):
         return
     client = await client_factory()
@@ -401,8 +437,11 @@ async def track_replies(ctx: dict, *, allowed_targets: list[str]) -> dict:
                     "sent_at": row["sent_at"].isoformat(), "expires_at": row["expires_at"].isoformat(),
                     "status": "replied" if reply else "timeout",
                 }
+                if row.get("subject"):  # #3047 AD-46; rows sent before the column have none
+                    result["subject"] = row["subject"]
                 if reply:
-                    result.update(reply_ref=reply["reply_ref"], received_at=reply["received_at"])
+                    result.update(reply_ref=reply["reply_ref"], received_at=reply["received_at"],
+                                  reply_sender=reply["sender"])
                 with store._conn() as conn:
                     store._exec(conn, """
                         UPDATE mail_pending SET result = ?

@@ -77,6 +77,7 @@ export function WorkforceWorkerPage() {
       <PageHeader
         title={data.display_name}
         titleIsUserContent
+        descInline
         desc={data.job_role?.name ? t(MSG.jobRole, { name: data.job_role.name }) : t(MSG.noJobRole)}
         actions={<Badge className={status.cls}>{status.text}</Badge>}
       />

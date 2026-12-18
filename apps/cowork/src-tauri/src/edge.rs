@@ -74,7 +74,7 @@ pub enum EdgeError {
     /// The handshake did not go as the contract says.
     #[error("edge_handshake:{0}")]
     Handshake(String),
-    /// The server closed with a code that means "do not retry like this".
+    /// The credential was refused: before the upgrade (401), or by a close code.
     #[error("edge_rejected:{0}")]
     Rejected(u16),
     #[error("edge_frame_too_large:{0}")]
@@ -125,9 +125,8 @@ pub const REFUSAL_HEADER: &str = "x-edge-refusal";
 /// Reads a refused upgrade: `Some(reason)` when the gateway said this machine is
 /// revoked or no longer its owner's (`403` + `X-Edge-Refusal: revoked|not_owner`).
 ///
-/// Everything else is `None` and stays an ordinary, retryable failure — in
-/// particular `401` (a token the gateway could not read is not a verdict on the
-/// machine) and a `403` with `unknown` or no header at all.
+/// Everything else is `None` and stays retryable — in particular `401` (a token the gateway
+/// could not read is not a verdict on the machine) and a `403` with `unknown` or no header.
 pub fn refusal(status: u16, header: Option<&str>) -> Option<&'static str> {
     if status != 403 {
         return None;
@@ -386,8 +385,7 @@ pub async fn connect(
         .send()
         .await
         .map_err(|e| EdgeError::Transport(describe(&e)))?;
-    // Read before `into_websocket`, which turns any non-101 into an opaque
-    // handshake error and drops the header that says why.
+    // Read before `into_websocket`, which drops the header that says why.
     let header = response
         .headers()
         .get(REFUSAL_HEADER)
@@ -395,13 +393,15 @@ pub async fn connect(
     if let Some(reason) = refusal(response.status().as_u16(), header) {
         return Err(EdgeError::Revoked(reason));
     }
+    if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+        return Err(EdgeError::Rejected(401)); // retried, and the person is told (#3303)
+    }
     response
         .into_websocket()
         .await
         .map_err(|e| EdgeError::Transport(describe(&e)))
 }
 
-/// Sends one JSON frame.
 /// Sends one JSON frame on anything that accepts WebSocket messages.
 ///
 /// Generic over the sink rather than taking `&mut WebSocket` so that the *order*
@@ -749,6 +749,15 @@ mod tests {
         // An ordinary drop IS retried.
         assert!(!EdgeError::Transport("connect".into()).is_terminal());
         assert!(!EdgeError::Rejected(1006).is_terminal());
+    }
+
+    #[test]
+    fn a_refused_credential_is_retried_under_its_own_name() {
+        // RED when it ends the link by itself, or reads like a network failure again: the
+        // window tells the person to link this machine again by this code (#3303).
+        let err = EdgeError::Rejected(401);
+        assert!(!err.is_terminal() && !err.is_revocation());
+        assert_eq!(err.code(), "edge_rejected");
     }
 
     #[test]

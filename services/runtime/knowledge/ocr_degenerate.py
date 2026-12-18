@@ -1,6 +1,7 @@
 """Degenerate-OCR guard for ONE page (issue #2354, spec document-image-read R-8; the
 in-line phrase ceiling was raised to 16 tokens by #2696, R-18; character runs, empty-cell
-runs and the ``max_tokens`` tail were added by #2823, spec ocr-core-quality R-4).
+runs and the ``max_tokens`` tail were added by #2823, spec ocr-core-quality R-4; line
+loops — one line of any content, or a block of lines — by #2986, R-14).
 
 A vision model that cannot read a region sometimes locks into a loop: it transcribes the
 head of a table, then repeats one phrase ("[không đọc được]") until ``max_tokens`` is
@@ -61,6 +62,20 @@ OCR_CHAR_RUN_MIN = 200
 #: read that wrote ``| |`` until 3.000 tokens. Empty cells across LINES (rows of a form
 #: table) stay legitimate. Starting value from S1; fixed by the golden runner (spec T-6).
 OCR_EMPTY_CELL_RUN_MIN = 40
+
+#: R-14 (#2986): the SAME non-empty line (whitespace-normalised) written back to back
+#: this many times is a loop whatever it holds — no letter needed, so a row of digits or
+#: glyphs counts. Measured on 30 viewed reads: a real loop repeats its line >= 115 times,
+#: a legitimate run of one identical letter-less line stays <= ~38.
+OCR_LINE_LOOP_MIN = 50
+#: R-14 (#2986): a BLOCK of 2..``OCR_BLOCK_LOOP_MAX_LINES`` non-empty lines repeated back
+#: to back at least ``OCR_BLOCK_LOOP_MIN_REPEATS`` times AND covering at least
+#: ``OCR_BLOCK_LOOP_MIN_LINES`` lines is a loop, when the block is not one identical line
+#: (that is the rule above) and holds a letter. Same 30 reads: repeated table rows and
+#: watermarks repeat their block <= 9 times, a real loop >= 115.
+OCR_BLOCK_LOOP_MAX_LINES = 8
+OCR_BLOCK_LOOP_MIN_REPEATS = 30
+OCR_BLOCK_LOOP_MIN_LINES = 60
 
 _TOKEN = re.compile(r"\S+")
 _LETTER = re.compile(r"[^\W\d_]")
@@ -131,6 +146,54 @@ def _runs(units: list[_Unit], max_period: int) -> list[tuple[int, int]]:
     return spans
 
 
+def _loop_min_repeats(gram: list[str]) -> int | None:
+    """R-14: how many times ``gram`` (the normalised lines of one block) must be written
+    back to back to be a loop; ``None`` = never. One line: the count alone decides. A
+    block: the repeat count AND the covered lines, only when the block is not one
+    identical line (that is the one-line rule) and holds a letter somewhere."""
+    if len(gram) == 1:
+        return OCR_LINE_LOOP_MIN
+    if len(set(gram)) == 1 or not any(_LETTER.search(g) for g in gram):
+        return None
+    return max(OCR_BLOCK_LOOP_MIN_REPEATS, -(-OCR_BLOCK_LOOP_MIN_LINES // len(gram)))
+
+
+def _line_loops(units: list[_Unit]) -> list[tuple[int, int]]:
+    """R-14 char spans ``(first_occurrence_end, loop_end)`` of every line loop
+    (:func:`_loop_min_repeats`) over the non-blank lines ``units``. The first block stays
+    outside the span; a trailing part of the block cut by the stop is swallowed with it.
+    A block that can never be a loop is not counted at all, so a long letter-less table
+    costs one pass, not one count per line."""
+    spans: list[tuple[int, int]] = []
+    count = len(units)
+    i = 0
+    while i < count:
+        hit: tuple[int, int] | None = None
+        for period in range(1, OCR_BLOCK_LOOP_MAX_LINES + 1):
+            gram = [u.norm for u in units[i:i + period]]
+            if len(gram) < period:
+                break
+            need = _loop_min_repeats(gram)
+            if need is None:
+                continue
+            reps = 1
+            while [u.norm for u in units[i + reps * period:i + (reps + 1) * period]] == gram:
+                reps += 1
+            if reps >= need:
+                hit = (period, reps)
+                break
+        if hit is None:
+            i += 1
+            continue
+        period, reps = hit
+        last = i + reps * period - 1
+        while last + 1 < count and units[last + 1].norm == units[last + 1 - period].norm:
+            last += 1
+        spans.append((units[i + period - 1].end, units[last].end))
+        i = last + 1
+    return spans
+
+
 def _absolute_runs(text: str) -> list[tuple[int, int]]:
     """R-4 spans that need no letter: a character run (one character stays) and a run of
     empty cells in one line (the first empty cell ``| |`` stays, the last border too)."""
@@ -144,9 +207,11 @@ def _absolute_runs(text: str) -> list[tuple[int, int]]:
 def find_repeat_spans(text: str) -> list[tuple[int, int]]:
     """Merged ``(start, end)`` char spans of ``text`` that are REPEATS of an earlier
     occurrence (the first occurrence is outside every span). ``[]`` = not degenerate."""
-    spans = sorted(_runs(_line_units(text), 1)
+    lines = _line_units(text)
+    spans = sorted(_runs(lines, 1)
                    + _runs(_token_units(text), OCR_REPEAT_MAX_PERIOD_TOKENS)
-                   + _absolute_runs(text))
+                   + _absolute_runs(text)
+                   + _line_loops(lines))
     merged: list[tuple[int, int]] = []
     for start, end in spans:
         if merged and start <= merged[-1][1]:
@@ -216,6 +281,8 @@ def resolve_degenerate(
     return best, tokens
 
 
-__all__ = ["OCR_CHAR_RUN_MIN", "OCR_EMPTY_CELL_RUN_MIN", "OCR_REPEAT_MAX_PERIOD_TOKENS",
-           "OCR_REPEAT_MIN", "OCR_RETRY_HINT", "PageRead", "cut_repeats",
-           "find_repeat_spans", "resolve_degenerate"]
+__all__ = ["OCR_BLOCK_LOOP_MAX_LINES", "OCR_BLOCK_LOOP_MIN_LINES",
+           "OCR_BLOCK_LOOP_MIN_REPEATS", "OCR_CHAR_RUN_MIN", "OCR_EMPTY_CELL_RUN_MIN",
+           "OCR_LINE_LOOP_MIN", "OCR_REPEAT_MAX_PERIOD_TOKENS", "OCR_REPEAT_MIN",
+           "OCR_RETRY_HINT", "PageRead", "cut_repeats", "find_repeat_spans",
+           "resolve_degenerate"]

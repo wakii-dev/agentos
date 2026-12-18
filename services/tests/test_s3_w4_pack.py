@@ -88,10 +88,15 @@ def test_the_pack_lints_with_no_finding():
 
 def test_only_author_data_differs_from_the_generator_draft():
     src = _wf(_draft(), WF)["definition"]["steps"]
-    got = _wf(_pack(), WF)["definition"]["steps"]
+    # #3350: the shared bot-comment block (ams_agent_comments, include_blocks) adds two steps before
+    # s00b_ticket_facts and its exit step to that step's depends_on — nothing else differs from the draft
+    block = {"ib_agent_comments", "ib_comment_history"}
+    got = [s for s in _wf(_pack(), WF)["definition"]["steps"] if s["id"] not in block]
     assert [s["id"] for s in got] == [s["id"] for s in src]
     keys = AUTHOR_KEYS_BY_WF.get(WF, AUTHOR_KEYS)
     for a, b in zip(got, src, strict=True):
+        if "depends_on" in a:
+            a = {**a, "depends_on": [d for d in a["depends_on"] if d not in block]}
         assert {k: v for k, v in a.items() if k not in keys} == \
             {k: v for k, v in b.items() if k not in keys}, a["id"]
         if WF in AUTHOR_KEYS_BY_WF:  # #2307: INC-18.1 may ADD params (evidence column_map / info), never drop

@@ -54,7 +54,8 @@ AUTHORING = PACKS / "authoring" / "ams-w1-ticket-coordination.json"
 #: the OQ-1 keys each hand-off hands (``ticket_note`` is not one); ``assign_only`` /
 #: ``transition_only`` (review P3) pick the lane, so an old card of the same data cannot absorb a
 #: hand-off that asks for another one
-BUSINESS_KEYS = ["monitor", "assignee", "pl", "epic", "confirmed", "monitor_only", "assign_only"]
+BUSINESS_KEYS = ["monitor", "assignee", "pl", "epic", "confirmed", "monitor_only", "assign_only",
+                 "monitor_confirm"]  # #3166 R-14
 TRANSITION_KEYS = ["monitor", "confirmed", "monitor_only", "transition_only"]
 KEYS_OF = {"s07e_fields_handoff": BUSINESS_KEYS, "s07f_transition_handoff": TRANSITION_KEYS}
 #: review P1-1 / P1-4: what every W1-02 card declares for the decide-time PAT gate (the generic
@@ -164,19 +165,23 @@ def _s07d(**row) -> dict:
     base = {"key": KEY, "project_key": "TADS", "use_case": "SR-10.1", "route": "wf_ams_sr_10_1",
             "ticket_monitor": "70480", "fields_cfg": _tables()["ams_use_case_fields"],
             "ticket_pl": "", "ticket_assignee": "", "status": "0. OPEN",
-            "ams_team": _tables()["ams_monitors"], "open_cfg": _tables()["ams_open_statuses"],
+            "ams_team": _tables()["ams_monitors"], "open_cfg": _tables()["ams_open_statuses"],  # #3166 R-14: no ams_todo_statuses
             "pl_hold_cfg": _tables()["ams_pl_placeholders"]}
     return _derive(_w1_01_steps()["s07d_fields"], {**base, **row})
 
 
 @pytest.mark.parametrize(("case", "row", "pending", "only"), [
     ("monitor_in_ams_no_assignee", {}, True, True),
-    ("monitor_outside_ams_kept_on_a_confirm_ticket", {"ticket_monitor": "nhanvienmau01",
-                                                      "status": "1. Confirm"}, True, False),
-    ("assignee_already_set", {"ticket_assignee": "TrungTM7"}, False, False),
+    # #2993 R-13: 1. Confirm is To Do ⇒ an outside Monitor is re-assigned (was kept + pending)
+    ("monitor_outside_ams_reassigned_on_a_confirm_ticket", {"ticket_monitor": "nhanvienmau01",
+                                                            "status": "1. Confirm"}, False, False),
+    # #2993 R-13: Assignee ≠ Monitor ⇒ set to the Monitor (was: an Assignee is kept)
+    ("assignee_already_set", {"ticket_assignee": "TrungTM7"}, True, False),  # #3166 R-14: monitor_confirm card, not assign_only
+    ("assignee_is_the_monitor", {"ticket_assignee": "70480"}, False, False),
     ("no_monitor", {"ticket_monitor": ""}, False, False),
+    # #2993 R-13: every use case (was: only use cases with an assignee=monitor row)
     ("use_case_without_assignee_rule", {"use_case": "INC-03.1", "route": "wf_ams_inc_03_1"},
-     False, False),
+     True, False),  # #3166 R-14: monitor_confirm card, not assign_only
 ], ids=lambda v: v if isinstance(v, str) else None)
 def test_assign_only_is_a_pending_assignee_with_a_monitor_of_the_team(case, row, pending, only):
     got = _s07d(**row)
@@ -343,7 +348,9 @@ def test_each_chain_reads_after_its_card_and_looks_the_monitor_up_first(lane, ca
     read, lookup, actor = CHAINS[lane]
     steps = _steps()
     all_steps = list(steps.values())
-    assert steps[read]["depends_on"] == [card]
+    # #3047: the conclusion chain also follows the manual card (only one of the two runs)
+    assert steps[read]["depends_on"] == [card] + (
+        ["s05cm_conclusion_manual_approval"] if lane == "conclusion" else [])
     assert steps[read]["skill_ref"]["skill_id"] == "mcp_jira_jira_get_issue"
     assert steps[read]["params"] == {"issue_key": "${issue_key}"}
     assert steps[lookup]["depends_on"] == [read]
@@ -464,7 +471,9 @@ def test_every_w1_02_card_with_item_actor_writes_declares_the_actor_source():
     ``actor_ref`` (the Monitor at card time) — the wrong person once the ticket changed."""
     assert _wf()["definition"]["mcp_server_strategies"]["jira-write"] == "item_actor_pat"
     cards = _cards()
-    assert set(cards) == set(CARD_OF.values())     # a new card must be added to the chains too
+    # a new card must be added to the chains too; #3047 s05cm shares the conclusion chain
+    assert set(cards) == set(CARD_OF.values()) | {"s05cm_conclusion_manual_approval",
+                                                  "s05m_monitor_confirm_approval"}  # #3166 R-14
     for sid, card in cards.items():
         assert card.get("actor_source") == ACTOR_SOURCE, sid
 
@@ -509,7 +518,8 @@ def test_the_card_input_the_approver_may_change_is_the_declared_actor_input():
     editable = {sid: [e["name"] if isinstance(e, dict) else e
                       for e in card.get("editable_inputs") or []]
                 for sid, card in cards.items()}
-    assert {sid for sid, names in editable.items() if ACTOR_SOURCE["input"] in names} == {OLD_CARD}
+    assert {sid for sid, names in editable.items() if ACTOR_SOURCE["input"] in names} == {
+        OLD_CARD, "s05m_monitor_confirm_approval"}  # #3166 R-14: AMS may change the Monitor
 
 
 # ── guards: every branch of the other cards leaves the assign-only run alone ─────────
@@ -529,7 +539,7 @@ def test_every_write_branch_guard_excludes_the_assign_only_run():
 
 def test_versions_and_overlay_follow():
     wf01 = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert (wf01["version"], _wf()["version"]) == ("1.114.0", "1.62.1")  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641); #2579: W1-01 1.91.0 (INC-12.2 route 1.18.0, fields 1.34.0); #2536: W1-01 1.87.0 (INC-24.1 route 1.17.0, keywords 1.28.0, fields 1.32.0, ams_required_fields 1.5.0, allowed target); #2321: W1-01 1.82.0 (INC-02.1 published: five FADS keyword rows, keywords 1.25.0, allowed target); 2559: W1-01 1.81.0 (route readiness); #2535: W1-02 1.51.0 (issue_type_to); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0); #2474: W1-02 1.46.0 (lượt có ghi chú: chỉ s04_narrative); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2483: W1-02 1.44.2 (Start Date = ngày chuyển Confirm, chỉ lượt chuyển Confirm); #2477: W1-02 1.44.0 (kết luận không PL đi nhánh kết luận); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2454: W1-02 1.43.2 (reply_greeting); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2443: W1-02 Start Date; #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420: W1-01 1.60.0 (s08d image shrink); #2413 R-11: W1-01 1.59.0; #2411-#2413: W1-01 1.58.0, W1-02 1.42.0; #2367 (code in name); #2414: W1-01 1.57.2 (INC-06.1 fields row); #2375: W1-01 1.57.1; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2394: W1-01 1.56.0 (INC-21.1 shop + print_type rows); #2321: W1-01 1.55.2 (FADS · INC-02.1 fields row); #2302: W1-01 1.55.1 (INC-12.3 route / keywords, INC-12.x fields; ci sync); #2371: W1-01 1.53.1 (thiếu dữ liệu giữ trạng thái); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2361 follow-up: W1-02 1.34.0 (từ chối không comment); #2345: W1-01 1.53.0 (s03v_requester_version); #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2360; #2201 K5: W1-01 1.50.0 (s06_chat_confirm); #2335: W1-02 1.31.0 (K6 comment + card); #2334: W1-02 1.30.0 (reply → W1-04); #2025 W1-01 1.47.1 (+ INC-06.1 target), then #2332: W1-01 1.48.0 (fields_plan@1.1.0, Monitor gate by route), then #2333: W1-01 1.49.0 (s03r_required); #2317: W1-02 1.29.1; #2205: W1-01 1.47.0 (+ wf_ams_sr_24_1 target, above ci 1.46.1); #2293: W1-01 1.46.1 (route INC-13.1); #2284: W1-02 1.29.0 (Due date → Thursday after the Wednesday train); #2275: W1-01 1.46.0 (library-ams-intake); #2219: W1-01 1.45.5 (fields 1.19.0); #2310: W1-02 1.39.0
+    assert (wf01["version"], _wf()["version"]) == ("1.169.0", "2.5.0")  # #2934: W1-02 1.65.0 (câu mẫu AMS; + earlier bumps #2955); #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641); #2579: W1-01 1.91.0 (INC-12.2 route 1.18.0, fields 1.34.0); #2536: W1-01 1.87.0 (INC-24.1 route 1.17.0, keywords 1.28.0, fields 1.32.0, ams_required_fields 1.5.0, allowed target); #2321: W1-01 1.82.0 (INC-02.1 published: five FADS keyword rows, keywords 1.25.0, allowed target); 2559: W1-01 1.81.0 (route readiness); #2535: W1-02 1.51.0 (issue_type_to); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0); #2474: W1-02 1.46.0 (lượt có ghi chú: chỉ s04_narrative); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2483: W1-02 1.44.2 (Start Date = ngày chuyển Confirm, chỉ lượt chuyển Confirm); #2477: W1-02 1.44.0 (kết luận không PL đi nhánh kết luận); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2454: W1-02 1.43.2 (reply_greeting); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2443: W1-02 Start Date; #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420: W1-01 1.60.0 (s08d image shrink); #2413 R-11: W1-01 1.59.0; #2411-#2413: W1-01 1.58.0, W1-02 1.42.0; #2367 (code in name); #2414: W1-01 1.57.2 (INC-06.1 fields row); #2375: W1-01 1.57.1; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2394: W1-01 1.56.0 (INC-21.1 shop + print_type rows); #2321: W1-01 1.55.2 (FADS · INC-02.1 fields row); #2302: W1-01 1.55.1 (INC-12.3 route / keywords, INC-12.x fields; ci sync); #2371: W1-01 1.53.1 (thiếu dữ liệu giữ trạng thái); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2361 follow-up: W1-02 1.34.0 (từ chối không comment); #2345: W1-01 1.53.0 (s03v_requester_version); #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2360; #2201 K5: W1-01 1.50.0 (s06_chat_confirm); #2335: W1-02 1.32.0 (K6 comment + card); #2334: W1-02 1.30.0 (reply → W1-04); #2025 W1-01 1.47.1 (+ INC-06.1 target), then #2332: W1-01 1.48.0 (fields_plan@1.1.0, Monitor gate by route), then #2333: W1-01 1.49.0 (s03r_required); #2317: W1-02 1.29.1; #2205: W1-01 1.47.0 (+ wf_ams_sr_24_1 target, above ci 1.46.1); #2293: W1-01 1.46.1 (route INC-13.1); #2284: W1-02 1.29.0 (Due date → Thursday after the Wednesday train); #2275: W1-01 1.46.0 (library-ams-intake); #2219: W1-01 1.45.5 (fields 1.19.0); #2310: W1-02 1.39.0
     overlay = json.loads(AUTHORING.read_text("utf-8"))["workflows"]["wf_ams_w1_02"]
     assert overlay["version"] == _wf()["version"]
 

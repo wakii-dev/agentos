@@ -29,13 +29,23 @@ describe("TicketViewPanel — khối chỉ-đọc Thông tin ticket (ams-w1-02-a
     expect(box.querySelector("input, textarea, select, button")).toBeNull();
   });
 
-  it("có monitor ⇒ hiện dòng Monitor; vắng/rỗng ⇒ không hiện dòng", () => {
+  it("có monitor ⇒ hiện dòng «Monitor hiện tại trên ticket» (#3287 R-7); vắng/rỗng ⇒ không hiện dòng", () => {
     const { unmount } = render(<TicketViewPanel approval={approvalWith({ ticket_view: { ...VIEW, monitor: "svc.monitor" } })} />);
-    expect(screen.getByTestId("ticket-view").textContent).toContain("Monitorsvc.monitor");
+    expect(screen.getByTestId("ticket-view").textContent).toContain("Monitor hiện tại trên ticketsvc.monitor");
     unmount();
     render(<TicketViewPanel approval={approvalWith({ ticket_view: { ...VIEW, monitor: "  " } })} />);
     expect(screen.getByTestId("ticket-view").textContent).not.toContain("Monitor");
     expect(ticketViewOf(approvalWith({ ticket_view: { ...VIEW, monitor: 7 } }))?.monitor).toBeNull();
+  });
+
+  it("en: nhãn Monitor là «Current ticket Monitor» (#3287 R-7)", async () => {
+    await setLocale("en");
+    try {
+      render(<TicketViewPanel approval={approvalWith({ ticket_view: { ...VIEW, monitor: "svc.monitor" } })} />);
+      expect(screen.getByTestId("ticket-view").textContent).toContain("Current ticket Monitorsvc.monitor");
+    } finally {
+      await setLocale("vi");
+    }
   });
 
   it("GĐ-1 không có dòng Epic (OQ-5), kể cả khi payload có epic", () => {

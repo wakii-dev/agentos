@@ -20,9 +20,14 @@ from services.tests.test_ams_2205_sr2401_pack import UC, WF, _derive, _inv, _s02
 from services.tests.test_ams_2333_required_data import _run
 ROOT = Path(__file__).resolve().parents[2]
 BUSINESS = ["no_book", "orphan_book", "book_qty_mismatch", "book_has_transactions"]
-CHASE = ["missing_info", "read_failed"]
+CHASE = ["missing_info", "image_desc_mismatch", "read_failed"]
 FALLBACK = "105671"
-PINS = {"ams_required_fields": "1.28.0", "wf_ams_w1_01": "1.114.0", "ams_w2_conclusions": "1.57.0", WF: "1.4.3"}  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+PINS = {
+    "ams_required_fields": "1.61.0",
+    "wf_ams_w1_01": "1.169.0",
+    "ams_w2_conclusions": "1.67.0",
+    WF: "1.8.6",
+}
 ALL = ["missing_info", "read_failed", *BUSINESS]
 @pytest.fixture(scope="module")
 def lib():
@@ -34,7 +39,7 @@ def _s03c(**over) -> dict:
     row = {"issue_key": "TADS-1", "issue_type": "Support Request", "sku": "00001313", "shop": "80006",
            "sku_valid": 1, "shop_valid": 1, "ticket_unread": 0, "ticket_unread_text": "", "stock_sentence": "",
            "booking_sentence": "", "failure_text": "", "check_id": "no_book", "reason": "r", "pl_row": "",
-           "assignee_row": "", "reporter": "nv.mau24", "reporter_name": "nvmau02",
+           "assignee_row": "", "epic_row": "", "pl_classify_only_row": False, "reporter": "nv.mau24", "reporter_name": "nvmau02",
            "images_known": 1, "images_ok": 1, "image_count": 2, "min_images": 2, "qty_sentence": "", "has_book": 0,
            "ready": 1, "evidence_ref": "", "evidence_filename": "book-grid-r1.png"}
     row.update(over)
@@ -84,8 +89,11 @@ def test_a_dev_escalation_conclusion_has_no_requester_reply(check_id):
     assert [d[k] for k in ("reply_greeting", "reply_result", "reply_cause", "reply_action")] == ["", "", "", ""]
 @pytest.mark.parametrize("check_id", ["no_book", "book_has_transactions"])
 def test_requester_reply_conclusions_use_reply_only_and_tag_reporter(check_id):
-    d = _s03c(check_id=check_id, stock_sentence="Tồn kho mẫu.", booking_sentence="Giao dịch mẫu.", qty_sentence="Khớp.")
+    d = _s03c(check_id=check_id, pl_row="PL5.2", epic_row="TADS-29776", pl_classify_only_row=True,
+              stock_sentence="Tồn kho mẫu.", booking_sentence="Giao dịch mẫu.", qty_sentence="Khớp.")
     assert d["reply_to"] == "requester" and d["handoff_reply_only"] is True
+    assert d["handoff_pl"] is None and d["handoff_epic"] is None and d["handoff_assignee"] is None
+    assert d["handoff_pl_classify_only"] is False
     assert d["reply_greeting"] == "Dear anh/chị [~nvmau02],"
     assert d["reply_result"].strip() and d["reply_cause"].strip() and d["reply_action"].strip()
 @pytest.mark.parametrize("check_id", CHASE)
@@ -99,8 +107,172 @@ def test_the_w1_04_hand_off_reads_the_reply_columns_of_the_derived_step():
     h = _steps(WF)["s03e_handoff_w104"]["params"]["handoff_inputs"]
     derived = {x["as"] for x in _steps(WF)["s03c_ticket_text"]["params"]["derivations"]}
     for key, col in (("result", "reply_result"), ("cause", "reply_cause"), ("requester_action", "reply_action"),
-                     ("greeting", "reply_greeting")):
+                     ("greeting", "reply_greeting"), ("reply_body", "reply_text")):
         assert h[key] == "${s03c_ticket_text.rows_derived.0." + col + "}" and col in derived
+    h2 = _steps(WF)["s03d_handoff"]["params"]["handoff_inputs"]
+    for key, col in (("reply_text", "reply_text"), ("team_comment", "team_comment"),
+                     ("skip_narrative", "handoff_skip_narrative"),
+                     ("awaiting_requester", "handoff_reply_only")):
+        assert h2[key] == "${s03c_ticket_text.rows_derived.0." + col + "}" and col in derived
+    assert "awaiting_requester" in _steps(WF)["s03d_handoff"]["params"]["business_keys"]
+
+
+@pytest.mark.parametrize("check_id", ["orphan_book", "book_qty_mismatch"])
+@pytest.mark.parametrize(("issue_type", "opening"), [
+    ("Support Request", "Nhờ {assignee} hỗ trợ yêu cầu này giúp AMS ạ."),
+    ("Incident", "Nhờ team dự án của {assignee} kiểm tra và xử lý giúp AMS case này ạ."),
+])
+def test_step6_escalation_uses_ams_team_comment_template(check_id, issue_type, opening):
+    d = _s03c(check_id=check_id, issue_type=issue_type, pl_row="PL5.2",
+              stock_sentence="Tồn kho mẫu.", booking_sentence="Giao dịch mẫu.", qty_sentence="Lệch số lượng.")
+    assert d["handoff_skip_narrative"] is True and d["reply_text"] == ""
+    assert d["team_comment"].splitlines()[0] == opening
+    assert "Tồn kho mẫu." in d["team_comment"] and "Kết luận: r." in d["team_comment"]
+
+
+def test_step8_mismatch_reply_uses_ams_comment_template():
+    d_nb = _s03c(check_id="no_book", stock_sentence="Tồn kho mẫu.")
+    assert d_nb["reply_text"] == (
+        "Dear anh/chị [~nvmau02], hiện AMS kiểm tra tồn kho MSP 00001313 tại shop 80006 "
+        "không còn số lượng bị book (đã đặt = 0). Nhờ anh/chị kiểm tra lại màn hình tồn kho ạ."
+    )
+    assert d_nb["handoff_reply_only"] is True and d_nb["handoff_skip_narrative"] is False and d_nb["team_comment"] == ""
+
+    d_tx = _s03c(check_id="book_has_transactions", stock_sentence="Tồn kho mẫu.", booking_sentence="Giao dịch mẫu.", qty_sentence="Khớp.")
+    want = (
+        "Nhờ [~nvmau02] check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống. "
+        "Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ upload lại hình ảnh đính kèm cho chính xác ạ."
+    )
+    assert d_tx["reply_text"].splitlines()[0] == want
+    assert d_tx["handoff_reply_only"] is True and d_tx["handoff_skip_narrative"] is False and d_tx["team_comment"] == ""
+
+
+def test_step8_missing_info_uses_ams_template_for_support_request_and_incident():
+    sr = _s03c(check_id="missing_info", issue_type="Support Request", sku="", shop="", sku_valid=0, shop_valid=0)
+    assert sr["reply_text"] == (
+        "Nhờ [~nvmau02] cung cấp thêm thông tin mã sản phẩm (MSP) 6–8 chữ số và mã shop 5 chữ số "
+        "cho yêu cầu này trước khi thực hiện trên hệ thống."
+    )
+    inc = _s03c(check_id="missing_info", issue_type="Incident", sku_valid=1, shop_valid=1, images_ok=0, image_count=1)
+    assert inc["reply_text"] == (
+        "Nhờ [~nvmau02] cung cấp thêm giúp AMS hình ảnh/video thao tác vấn đề đang gặp phải "
+        "để thuận tiện cho việc kiểm tra và tái hiện lỗi lại trên hệ thống. (ảnh đính kèm (hiện có 1, cần tối thiểu 2))"
+    )
+    rf = _s03c(check_id="read_failed", failure_text="tồn kho: lỗi kết nối")
+    assert rf["reply_text"] == "" and rf["team_comment"] == ""
+
+
+def test_msp_and_shop_are_read_from_human_comments_and_bot_comments_are_ignored():
+    base = {
+        "summary": "Hỗ trợ check book MSP: 00006938",
+        "description": "Nhờ kiểm tra giúp ạ",
+        "created": "2026-11-15T18:54:01.000+0700",
+        "created_iso": "2026-11-15T18:54:01.000+0700",
+        "sku_input": "",
+        "shop_input": "",
+        "ticket_error": "",
+        "monitor_email": "mon@example.com",
+        "attachments": _images(2),
+    }
+    # 1. User replies with labeled shop in comment (after W1-01 bot comment) -> extracted cleanly
+    d1 = _derive("s00b_ticket_facts", {
+        **base,
+        "comments": [
+            {"author": "ngannn", "body": "baobtg AMS đã tiếp nhận ticket TADS-68723. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: thiếu mã shop 5 chữ số."},
+            {"author": "baobtg", "body": "Mã shop: 80006 ạ"},
+        ],
+    })
+    assert (d1["sku"], d1["shop"], d1["info_ok"]) == ("00006938", "80006", 1)
+
+    # 2. User replies with bare 5-digit shop code -> extracted, while Jira key TADS-68723 is never mistaken for shop
+    d2 = _derive("s00b_ticket_facts", {
+        **base,
+        "comments": [
+            {"author": "ngannn", "body": "baobtg AMS đã tiếp nhận ticket TADS-68723. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: thiếu mã shop 5 chữ số."},
+            {"author": "baobtg", "body": "80006"},
+        ],
+    })
+    assert (d2["sku"], d2["shop"], d2["info_ok"]) == ("00006938", "80006", 1)
+
+    d_ticket_key = _derive("s00b_ticket_facts", {
+        **base,
+        "comments": [
+            {"author": "baobtg", "body": "Xem giúp em ticket TADS-68723 nhé"},
+        ],
+    })
+    assert d_ticket_key["shop"] == "" and d_ticket_key["shop_valid"] == 0
+
+    # 3. Labeled comment overrides wrong MSP / shop in description; newest comment wins; bot comment with old numbers ignored
+    d3 = _derive("s00b_ticket_facts", {
+        **base,
+        "summary": "Hỗ trợ check book MSP: 00006938. Shop: 80938",
+        "comments": [
+            {"author": "ngannn", "body": "Nhờ [~baobtg] check lại thông tin báo lỗi đang không khớp với thông tin check được trên hệ thống.\nTồn kho MSP 00006938 tại shop 80938: không có dòng tồn nào."},
+            {"author": "baobtg", "body": "Xin lỗi gửi nhầm, MSP: 00007748, Mã shop: 80605"},
+            {"author": "baobtg", "body": "Đính chính lại MSP: 00001313, Mã shop: 80006 ạ"},
+        ],
+    })
+    assert (d3["sku"], d3["shop"], d3["info_ok"]) == ("00001313", "80006", 1)
+
+    # 4. Typed chat input still takes top priority over comment
+    d4 = _derive("s00b_ticket_facts", {
+        **base,
+        "sku_input": "00009999",
+        "shop_input": "99242",
+        "comments": [{"author": "baobtg", "body": "MSP: 00001313, Mã shop: 80006"}],
+    })
+    assert (d4["sku"], d4["shop"]) == ("00009999", "99242")
+
+
+def test_image_ocr_vs_description_match_and_fail_open():
+    lookup_in = [{"sku": "00006938", "shop": "80006"}]
+    # 1. Both MSP and shop present in OCR -> matches, lookup proceeds
+    ok = _derive("s00f_image_check", {
+        "sku": "00006938", "shop": "80006", "lookup_in": lookup_in,
+        "ocr": [{"document": {"text": "80006 - LC HCM 72 Tan My | STUGERON 25 | 00006938"}}],
+    })
+    assert (ok["has_ocr_text"], ok["sku_ok"], ok["shop_ok"], ok["image_desc_mismatch"]) == (1, 1, 1, 0)
+    assert ok["lookup"] == lookup_in
+
+    # 2. OCR has wrong MSP -> image_desc_mismatch, lookup cleared so RSA is not called
+    bad_sku = _derive("s00f_image_check", {
+        "sku": "00006938", "shop": "80006", "lookup_in": lookup_in,
+        "ocr": [{"document": {"text": "80006 - LC HCM | MSP 00001313"}}],
+    })
+    assert (bad_sku["sku_ok"], bad_sku["shop_ok"], bad_sku["image_desc_mismatch"]) == (0, 1, 1)
+    assert bad_sku["mismatch_detail"] == "Mã sản phẩm (MSP)" and bad_sku["lookup"] == []
+
+    # 3. OCR has wrong shop -> image_desc_mismatch
+    bad_shop = _derive("s00f_image_check", {
+        "sku": "00006938", "shop": "80006", "lookup_in": lookup_in,
+        "ocr": [{"document": {"text": "80938 - LC HCM | MSP 00006938"}}],
+    })
+    assert (bad_shop["sku_ok"], bad_shop["shop_ok"], bad_shop["image_desc_mismatch"]) == (1, 0, 1)
+    assert bad_shop["mismatch_detail"] == "Mã shop" and bad_shop["lookup"] == []
+
+    # 3b. Cross-image mismatch (TADS-69042): image 1 has right shop / wrong MSP, image 2 has right MSP / wrong shop -> pair_ok == 0 -> mismatch
+    cross = _derive("s00f_image_check", {
+        "sku": "00006938", "shop": "80006", "lookup_in": lookup_in,
+        "ocr": [
+            {"document": {"text": "80006 - LC HCM | MSP 00001313"}},
+            {"document": {"text": "80938 - LC HCM | MSP 00006938"}},
+        ],
+    })
+    assert (cross["sku_ok"], cross["shop_ok"], cross["pair_ok"], cross["image_desc_mismatch"]) == (1, 1, 0, 1)
+    assert "cùng một hình ảnh" in cross["mismatch_detail"] and cross["lookup"] == []
+
+    # 4. OCR unreadable / empty -> fail-open (never blocks valid tickets or offline golden runs)
+    no_ocr = _derive("s00f_image_check", {"sku": "00006938", "shop": "80006", "lookup_in": lookup_in, "ocr": []})
+    assert (no_ocr["has_ocr_text"], no_ocr["image_desc_mismatch"]) == (0, 0) and no_ocr["lookup"] == lookup_in
+
+    # 5. Reply text for image_desc_mismatch follows AMS Step 8 template
+    rep = _s03c(check_id="image_desc_mismatch", image_mismatch_detail="Mã sản phẩm (MSP)")
+    assert rep["reply_to"] == "requester" and rep["handoff_pl"] is None and rep["team_comment"] == ""
+    assert rep["reply_text"] == (
+        "Nhờ [~nvmau02] check lại thông tin báo lỗi đang không khớp giữa mô tả và hình ảnh đính kèm "
+        "(Mã sản phẩm (MSP)). Nếu vẫn tiếp tục có nhu cầu kiểm tra, Anh/Chị vui lòng update lại mô tả lỗi/ "
+        "upload lại hình ảnh đính kèm cho chính xác ạ."
+    )
 # ------------------------------------------------------------------------------- R-16: ams_required_fields
 def _w1_rows() -> list[dict]:
     w1 = json.loads((ROOT / "services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json").read_text("utf-8"))
@@ -159,6 +331,22 @@ def test_the_workflow_asks_for_a_second_image_when_w1_01_let_one_through():
         "created_iso": "2026-11-15T18:54:01.000+0700", "sku_input": "", "shop_input": "", "ticket_error": "",
         "monitor_email": "mon@example.com", "attachments": _images(1)})
     assert (own["info_ok"], own["image_count"], own["images_ok"]) == (1, 1, 0)
+
+
+def test_w1_01_accepts_bare_5_digit_shop_comment_and_ignores_jira_key(lib):
+    # User replies with bare 5-digit shop code on its own line (TADS-69107) -> W1-01 marks complete=1
+    w1_ok = _run(
+        lib, UC, text="MSP 00006938 bị book, không thấy phiếu.",
+        attachments=_images(2), comments=[{"body": "80006"}],
+    )["s03r_required"]["rows_derived"][0]
+    assert int(w1_ok["complete"]) == 1 and w1_ok["missing_text"] == ""
+
+    # A Jira key or employee code inline in a sentence is NEVER mistaken for a shop code
+    w1_no = _run(
+        lib, UC, text="MSP 00006938 bị book, không thấy phiếu.",
+        attachments=_images(2), comments=[{"body": "Xem giúp em ticket TADS-69107 nhé"}],
+    )["s03r_required"]["rows_derived"][0]
+    assert int(w1_no["complete"]) == 0 and "mã shop" in w1_no["missing_text"]
 # ------------------------------------------------------------------------------- R-17: who made the booking
 def test_every_booking_line_names_its_creator_by_code_only():
     d = _s02b(inv_items=_inv(40), bk_items=[
@@ -175,10 +363,12 @@ def test_a_line_without_a_creator_does_not_invent_one():
 def test_the_conclusion_table_sends_both_book_conclusions_to_pl5_2_with_nobody_in_the_data():
     """Phương án 1: orphan_book + book_qty_mismatch → PL5.2 (in_masterdata=True, W1-02 resolves PIC); book_has_transactions (match) → no PL."""
     rows = {r["conclusion"]: r for r in _table("ams_w2_conclusions")["rows"] if r["use_case"] == UC}
-    for cid in ("orphan_book", "book_qty_mismatch"):
-        assert (rows[cid]["pl"], rows[cid]["assignee"], rows[cid]["in_masterdata"]) == ("PL5.2", "", True), cid
-    for cid in ("book_has_transactions", "no_book", "read_failed", "missing_info"):
-        assert (rows[cid]["pl"], rows[cid]["assignee"], rows[cid]["in_masterdata"]) == ("", "", True), cid
+    assert (rows["orphan_book"]["pl"], rows["orphan_book"]["assignee"], rows["orphan_book"]["epic"], rows["orphan_book"]["pl_classify_only"], rows["orphan_book"]["in_masterdata"]) == ("PL5.2", "", "TADS-8763", False, True)
+    assert (rows["book_qty_mismatch"]["pl"], rows["book_qty_mismatch"]["assignee"], rows["book_qty_mismatch"]["epic"], rows["book_qty_mismatch"]["pl_classify_only"], rows["book_qty_mismatch"]["in_masterdata"]) == ("PL5.2", "", "TADS-29776", False, True)
+    for cid in ("book_has_transactions", "no_book"):
+        assert (rows[cid]["pl"], rows[cid]["assignee"], rows[cid]["epic"], rows[cid]["pl_classify_only"], rows[cid]["in_masterdata"]) == ("PL5.2", "", "TADS-29776", True, True), cid
+    for cid in ("read_failed", "missing_info"):
+        assert (rows[cid]["pl"], rows[cid]["assignee"], rows[cid]["epic"], rows[cid]["in_masterdata"]) == ("", "", "", True), cid
     assert _table("ams_w2_conclusions")["version"] == PINS["ams_w2_conclusions"]
 @pytest.mark.parametrize("check_id", ["orphan_book", "book_qty_mismatch"])
 def test_handoff_assignee_is_none_for_pl52_so_w102_resolves_pic_from_masterdata(check_id):
@@ -253,3 +443,184 @@ def test_the_missing_info_cases_ask_the_requester_through_w1_04_and_never_throug
         assert _value(cid, W104) == "wf_ams_w1_04" and _value(cid, "steps.s03d_handoff.status") == "skipped", cid
         assert _value(cid, "outputs.s03c_ticket_text.rows_derived.0.reply_greeting") == "Dear anh/chị nv.mau24,", cid
         assert _value(cid, "run.status") == "succeeded", cid
+
+
+# ------------------------------------------------------------------------------- v1.8.0: multi-MSP / multi-shop (max 10 pairs)
+def _facts(summary: str, description: str, comments: list[dict] | None = None, **over) -> dict:
+    row = {
+        "summary": summary,
+        "description": description,
+        "created": "2026-11-15T18:54:01.000+0700",
+        "created_iso": "2026-11-15T18:54:01.000+0700",
+        "sku_input": "",
+        "shop_input": "",
+        "ticket_error": "",
+        "monitor_email": "mon@example.com",
+        "attachments": _images(2),
+        "comments": comments or [],
+    }
+    row.update(over)
+    return _derive("s00b_ticket_facts", row)
+
+
+def test_multi_msp_multi_shop_parsing_dedup_cap_at_10_and_formats():
+    # 1. Multi-line multi-shop pairs
+    d1 = _facts(
+        "Hỗ trợ check book nhiều MSP",
+        "MSP: 00006938 - Shop: 80006\nMSP: 00001313 - Shop: 80938\nMSP: 00006938 - Shop: 80006",
+    )
+    assert d1["pairs"] == [{"sku": "00006938", "shop": "80006"}, {"sku": "00001313", "shop": "80938"}]
+    assert d1["n_pairs"] == 2 and d1["skipped_pairs"] == [] and len(d1["lookup"]) == 2
+    assert (d1["sku"], d1["shop"], d1["info_ok"]) == ("00006938", "80006", 1)
+
+    # 2. Multiple MSPs at 1 shop (comma-separated, even when summary mentions first pair)
+    d2 = _facts(
+        "Check book MSP 00006938 shop 80006",
+        "|Mã shop|80006|\n|MSP|00006938, 00001313, 00007748|",
+    )
+    assert d2["pairs"] == [
+        {"sku": "00006938", "shop": "80006"},
+        {"sku": "00001313", "shop": "80006"},
+        {"sku": "00007748", "shop": "80006"},
+    ]
+
+    # 3. Single MSP at multiple shops
+    d3 = _facts("Check book", "MSP: 00006938\nMã shop: 80006, 80938")
+    assert d3["pairs"] == [{"sku": "00006938", "shop": "80006"}, {"sku": "00006938", "shop": "80938"}]
+
+    # 4. Jira table format with header row
+    d4 = _facts("Check book", "|MSP|Mã shop|\n|00006938|80006|\n|00001313|80938|")
+    assert d4["pairs"] == [{"sku": "00006938", "shop": "80006"}, {"sku": "00001313", "shop": "80938"}]
+
+    # 5. Cap at 10 distinct pairs (12 given -> 10 kept, 2 skipped)
+    lines = "\n".join(f"MSP: 000010{i:02d} - Shop: 800{i:02d}" for i in range(12))
+    d5 = _facts("Check book 12 MSP", lines)
+    assert d5["n_pairs"] == 10 and len(d5["lookup"]) == 10 and len(d5["skipped_pairs"]) == 2
+    assert d5["skipped_pairs"] == [{"sku": "00001010", "shop": "80010"}, {"sku": "00001011", "shop": "80011"}]
+
+    # 6. Newest human correction comment overrides older typo comment cleanly (without merging old typo)
+    d6 = _facts(
+        "Check book MSP: 00006938. Shop: 80938",
+        "Mô tả ban đầu",
+        comments=[
+            {"author": "baobtg", "body": "Nhầm, MSP: 00007748 - Shop: 80605"},
+            {"author": "baobtg", "body": "Đính chính lại:\nMSP: 00001313 - Shop: 80006\nMSP: 00002400 - Shop: 80938"},
+        ],
+    )
+    assert d6["pairs"] == [{"sku": "00001313", "shop": "80006"}, {"sku": "00002400", "shop": "80938"}]
+
+
+def test_multi_pair_s02b_aggregation_priority_and_combined_evidence():
+    pairs = [
+        {"sku": "00006938", "shop": "80006"},
+        {"sku": "00001313", "shop": "80938"},
+    ]
+    # 1. Mixed: orphan_book + no_book -> overall orphan_book (has_book=1, txn_count=0, qty_status=mismatch)
+    d_mix = _s02b(
+        lookup=pairs,
+        inv_all_items=[{"items": _inv(40)}, {"items": _inv(0)}],
+        inv_all_reports=[{"status": "succeeded"}, {"status": "succeeded"}],
+        bk_all_items=[{"items": []}, {"items": []}],
+        bk_all_reports=[{"status": "succeeded"}, {"status": "succeeded"}],
+        skipped_pairs=[{"sku": "00009999", "shop": "80111"}],
+    )
+    assert (d_mix["multi_mode"], d_mix["read_failed"], d_mix["has_book"], d_mix["txn_count"], d_mix["qty_status"]) == (1, 0, 1, 0, "mismatch")
+    assert "MSP 00006938 · Shop 80006" in d_mix["stock_sentence"] and "nghi book mồ côi" in d_mix["stock_sentence"]
+    assert "MSP 00001313 · Shop 80938" in d_mix["stock_sentence"] and "không còn book" in d_mix["stock_sentence"]
+    assert "bỏ qua 1 cặp: 00009999/80111" in d_mix["stock_sentence"]
+    assert len(d_mix["evidence_job"]) == 1 and "[00006938/80006]" in d_mix["evidence_job"][0]["rows"][0]["kind"]
+
+    # 2. Mixed: no_book + read_failed -> overall read_failed (never hides a read error as no_book)
+    d_rf = _s02b(
+        lookup=pairs,
+        inv_all_items=[{"items": _inv(0)}, {}],
+        inv_all_reports=[{"status": "succeeded"}, {"status": "error", "reason": "timeout"}],
+        bk_all_items=[{"items": []}, {"items": []}],
+        bk_all_reports=[{"status": "succeeded"}, {"status": "succeeded"}],
+    )
+    assert (d_rf["read_failed"], d_rf["has_book"]) == (1, 0)
+    assert "00001313/Shop 80938" in d_rf["failure_text"]
+
+    # 3. Mixed: no_book + book_has_transactions (match) -> overall book_has_transactions (qty_status=match)
+    d_ok = _s02b(
+        lookup=pairs,
+        inv_all_items=[{"items": _inv(0)}, {"items": [{"whsCode": "W1", "whsName": "Kho 1", "quantityOrder": 5}]}],
+        inv_all_reports=[{"status": "succeeded"}, {"status": "succeeded"}],
+        bk_all_items=[{"items": []}, {"items": [_txn(1, "5", "W1")]}],
+        bk_all_reports=[{"status": "succeeded"}, {"status": "succeeded"}],
+    )
+    assert (d_ok["read_failed"], d_ok["has_book"], d_ok["txn_count"], d_ok["qty_status"]) == (0, 1, 1, "match")
+
+    # 4. Multi-pair OCR check passes when at least one (sku, shop) pair appears together on an image
+    ocr_ok = _derive("s00f_image_check", {
+        "sku": "00006938", "shop": "80006", "pairs": pairs, "lookup_in": pairs,
+        "ocr": [{"document": {"text": "80938 - LC HCM | MSP 00001313"}}],
+    })
+    assert (ocr_ok["pair_ok"], ocr_ok["image_desc_mismatch"], len(ocr_ok["lookup"])) == (1, 0, 2)
+
+    # 5. Multi-pair s03c_ticket_text names pair count in ticket_sentence and reply_result
+    t_multi = _s03c(check_id="no_book", n_pairs=2, pairs_label="00006938/80006, 00001313/80938")
+    assert "2 cặp MSP/Shop (00006938/80006, 00001313/80938)" in t_multi["ticket_sentence"]
+    assert "2 cặp MSP/Shop (00006938/80006, 00001313/80938)" in t_multi["reply_result"]
+
+
+def test_multi_msp_multi_shop_golden_case_runs_end_to_end():
+    from services.tests.test_ams_2205_sr2401_pack import _value
+    cid = "y_multi_msp_multi_shop_mixed_orphan_and_no_book"
+    assert _value(cid, "run.status") == "succeeded"
+    assert _value(cid, "calls.lc-inventory-read.getInventoryItemsShops") == 2
+    assert _value(cid, "calls.lc-booking-read.getBookingTransactionBySkuWhsCode") == 2
+    assert _value(cid, "outputs.s00b_ticket_facts.rows_derived.0.n_pairs") == 2
+    assert _value(cid, "outputs.s03a_detect.decisions.0.check_id") == "orphan_book"
+    assert _value(cid, "outputs.s03d_handoff.target_workflow") == "wf_ams_w1_02"
+    assert _value(cid, "outputs.s03c_ticket_text.rows_derived.0.evidence_files.0.ref") is not None
+
+
+def test_comment_pair_overrides_stale_w1_01_shop_code_handoff():
+    """TADS-69162: W1-01 forwards shop_code from Description (80938) with empty sku_code; a newer user comment
+    naming both MSP and shop (MSP 00001313 shop 80006) must win instead of pairing 00001313 with stale 80938."""
+    d = _derive("s00b_ticket_facts", {
+        "summary": "[AI-TEST][SR-24.01] Demo 2b - Không còn book (MSP: 00006938, Shop: 80938)",
+        "description": "|*Mã shop*|80938|\n|*MSP*|00006938|",
+        "created": "2026-12-17T22:16:00.000+0700",
+        "created_iso": "2026-12-17T22:16:00.000+0700",
+        "sku_input": "",
+        "shop_input": "80938",
+        "ticket_error": "",
+        "monitor_email": "mon@example.com",
+        "attachments": _images(3),
+        "comments": [{"body": "MSP 00001313 shop 80006"}],
+    })
+    assert d["pairs"] == [{"sku": "00001313", "shop": "80006"}]
+    assert (d["sku"], d["shop"], d["from_comment"]) == ("00001313", "80006", 1)
+
+
+def test_ocr_is_skipped_when_msp_or_shop_comes_from_comment():
+    base = {
+        "summary": "Hỗ trợ check book MSP: 00006938. Shop: 80938",
+        "description": "|*Mã shop*|80938|\n|*MSP*|00006938|",
+        "created": "2026-12-17T22:16:00.000+0700",
+        "created_iso": "2026-12-17T22:16:00.000+0700",
+        "sku_input": "",
+        "shop_input": "",
+        "ticket_error": "",
+        "monitor_email": "mon@example.com",
+        "attachments": _images(2),
+    }
+    # 1. Comment with new MSP or shop -> from_comment = 1 -> s00c.go = 0 (skip OCR)
+    for body in ("MSP 00001313 shop 80006", "shop 80006", "00001313", "80006"):
+        f = _derive("s00b_ticket_facts", {**base, "comments": [{"body": body}]})
+        assert f["from_comment"] == 1, body
+        c = _derive("s00c_image_candidates", {
+            "attachments": _images(2), "can_conclude": 1, "info_ok": 1, "images_ok": 1, "from_comment": f["from_comment"]})
+        assert c["go"] == 0, body
+    # 2. Only bot comment or text without MSP/shop -> from_comment = 0 -> s00c.go = 1 (run OCR)
+    for body in ("Đã bổ sung hình nha", "Dear anh/chị [~baobtg], hiện AMS kiểm tra tồn kho MSP 00006938 tại shop 80938 không còn số lượng bị book (đã đặt = 0)."):
+        f = _derive("s00b_ticket_facts", {**base, "comments": [{"body": body}]})
+        assert f["from_comment"] == 0, body
+        c = _derive("s00c_image_candidates", {
+            "attachments": _images(2), "can_conclude": 1, "info_ok": 1, "images_ok": 1, "from_comment": f["from_comment"]})
+        assert c["go"] == 1, body
+
+
+

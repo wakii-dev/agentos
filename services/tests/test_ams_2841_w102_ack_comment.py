@@ -34,9 +34,13 @@ BEFORE_S07A = (
     "s02h_ticket_state.rows_derived.0.status_open and not s00_run_inputs.rows_derived.0.monitor_only_run"
     " and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run"
     " and not s02h_ticket_state.rows_derived.0.conclusion_lane and not s00_run_inputs.rows_derived.0."
-    "assign_only_run and not s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs."
+    "assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run"  # #3166 R-14
+    " and not s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs."
     "rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)")
 WRITES = ("s06qb_jira_add_comment", "s06qe_jira_transition")
+#: #3026: the part of the s06qe guard that is not shared with s07c; s07c runs when it is false.
+CONFIRMS = ("s06qa_ack_text.rows_derived.0.confirm_go and "
+            "s06qd_confirm_target.rows_derived.0.go")
 
 
 def _pack() -> dict:
@@ -69,20 +73,21 @@ def _derive(step_id: str, row: dict, wf_id: str = "wf_ams_w1_02") -> dict:
 
 def test_the_table_has_the_ack_column_and_only_tads_sr_05_1_fills_it():
     t = _table("ams_use_case_fields")
-    assert t["version"] == "1.53.0" and "ack_comment" in t["description"]
+    assert t["version"] == "1.62.0" and "ack_comment" in t["description"]
     assert {"name": "ack_comment", "type": "string"} in t["columns"]
     filled = {(r["project"], r["use_case"]): r["ack_comment"] for r in t["rows"] if r["ack_comment"]}
     assert filled == {("TADS", "SR-05.1"): ACK}
     assert all(isinstance(r["ack_comment"], str) for r in t["rows"])
     rows = {(r["project"], r["use_case"]): r for r in t["rows"]}
     assert rows[("VADS", "SR-05.1")]["ack_comment"] == ""        # VADS · SR-05.1 is unchanged
-    assert len(t["rows"]) == 46                                    # no row added or dropped (46 on ci, #2681)
+    assert len(t["rows"]) == 51                                    # + FADS · INC-21.2 (#3068); + VADS · SR-16.1 (#3012); + SR-02.3-VAC (#2088); + FADS · SR-12.1 monitor_only (#2459 fix-3); 50 on ci
 
 
 def test_every_other_column_of_every_row_is_the_one_of_before():
     cols = [c["name"] for c in _table("ams_use_case_fields")["columns"]]
     assert cols == ["project", "use_case", "pl", "epic", "assignee", "monitor_only",
-                    "monitor_ams_required", "ack_comment", "required_in_use_case"]  # #2798
+                    "monitor_ams_required", "ack_comment", "required_in_use_case",
+                    "labels", "final_assign_manual"]  # #2798; #3047
     for r in _table("ams_use_case_fields")["rows"]:
         assert list(r) == cols
 
@@ -103,7 +108,7 @@ def test_fields_plan_1_4_0_is_1_3_0_plus_the_ack_comment_column():
     assert [d for d in new if d["as"] != "ack_comment"] == _derivations("1.3.0")
     ack = [d for d in new if d["as"] == "ack_comment"]
     assert len(ack) == 1 and "map_value('ack_comment', col['cfg'], '')" in ack[0]["expr"]
-    assert json.loads(LIB.read_text("utf-8"))["pack_version"] == "1.11.0"
+    assert json.loads(LIB.read_text("utf-8"))["pack_version"] == "1.25.0"  # #3342 ams_required_value_find; #3339 ams_mail_title_write 1.1.0; #3318 ams_mail_title_write; #3259; #3260 R-15; #3230 = 1.20.0 (ask_text 1.3.0); #3166 R-14 = 1.19.0; #3157 (1.17.0 = #3149, 1.16.0 = #2993)
 
 
 def _plan(project: str, use_case: str, route: str = "wf_x") -> dict:
@@ -123,7 +128,7 @@ def _plan(project: str, use_case: str, route: str = "wf_x") -> dict:
 
 def test_w1_01_s07d_reads_the_ack_comment_of_the_use_case_row():
     assert _steps("wf_ams_w1_01")["s07d_fields"]["skill_ref"] == {
-        "skill_id": "ams_ticket_fields_plan", "version": "1.4.0"}
+        "skill_id": "ams_ticket_fields_plan", "version": "1.7.0"}  # #3260 R-15 (#3166 R-14 = 1.6.0)
     assert _plan("TADS", "SR-05.1")["ack_comment"] == ACK
 
 
@@ -157,12 +162,14 @@ def test_only_the_fields_handoff_carries_the_ack_comment_to_w1_02():
 
 
 def test_the_versions():
-    assert (_wf("wf_ams_w1_01")["version"], _wf("wf_ams_w1_02")["version"]) == ("1.114.0", "1.65.0")
+    assert (_wf("wf_ams_w1_01")["version"], _wf("wf_ams_w1_02")["version"]) == ("1.169.0", "2.5.0")
     overlay = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
-    assert overlay["workflows"]["wf_ams_w1_02"]["version"] == "1.65.0"
+    assert overlay["workflows"]["wf_ams_w1_02"]["version"] == "2.3.1"
     for doc in (_pack(), overlay):
         assert any(c.startswith("#2841 (2026-12-08, AMS anh Khải, TADS-68458):") for c in doc["_comment"])
         assert any(c.startswith("#2870 (2026-12-08): W1-02 1.63.1") for c in doc["_comment"])
+        assert any(c.startswith("#3026 (2026-12-10): W1-02 1.67.0") for c in doc["_comment"])
+        assert any(c.startswith("#3101 (2026-12-11, TADS-68634/68729") for c in doc["_comment"])
 
 
 # ── W1-02 structure ───────────────────────────────────────────────────────────────────
@@ -213,6 +220,8 @@ def test_every_new_write_follows_the_approval_and_runs_as_the_monitor(sid):
 
 def test_the_first_step_runs_only_in_the_approved_fields_only_lane_with_a_text():
     guard = _steps("wf_ams_w1_02")["s06qa_ack_text"]["guard"]
+    # #3101: back to the #2841 standard — s06qa fires only on the use-case ack_comment (the missing-info
+    # ask is W1-01's job). The #3068 ask-posting (ack_comment or ask_note_present) was reverted.
     assert guard.startswith("ack_comment and s00_run_inputs.rows_derived.0.fields_only_run")
     for must in ("not s00_run_inputs.rows_derived.0.transition_only_run",
                  "not s02h_ticket_state.rows_derived.0.conclusion_lane",
@@ -226,7 +235,8 @@ def test_the_first_step_runs_only_in_the_approved_fields_only_lane_with_a_text()
 #: that the approval always runs before the write (a false approval guard would auto-approve the barrier).
 APPROVAL = ("(not s00_run_inputs.rows_derived.0.transition_only_run and not s02h_ticket_state.rows_derived.0."
             "conclusion_lane and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs."
-            "rows_derived.0.chat_decided_run) and ")
+            "rows_derived.0.monitor_confirm_run"  # #3166 R-14
+            " and not s00_run_inputs.rows_derived.0.chat_decided_run) and ")
 
 
 def test_the_write_guards_and_the_transition_chain():
@@ -254,18 +264,30 @@ def test_no_new_degraded_reason_for_a_use_case_without_ack_comment():
 def test_no_step_of_before_refers_to_the_new_steps():
     for wf_id in ("wf_ams_w1_01", "wf_ams_w1_02", "wf_ams_w1_03", "wf_ams_w1_04"):
         for sid, step in _steps(wf_id).items():
-            if wf_id == "wf_ams_w1_02" and (sid in NEW or sid in (READ, "s07b_transition")):
+            # #3026: s07c reads s06qd / s06qa so that one run has exactly one transition to 1. Confirm
+            if wf_id == "wf_ams_w1_02" and (
+                    sid in NEW or sid in (READ, "s07b_transition", "s07c_jira_transition")):
                 continue
             assert "s06q" not in json.dumps(step, ensure_ascii=False), (wf_id, sid)
 
 
 def test_the_steps_after_the_shared_read_keep_their_guard():
-    """#2870: only the read and its entry_by_name are widened; the project-team transition that writes
-    keeps the guard of before (it still excludes a fields_only run without team hand-over)."""
-    guard = _steps("wf_ams_w1_02")["s07c_jira_transition"]["guard"]
-    assert "s06q" not in guard
-    assert guard.endswith("and not (s00_run_inputs.rows_derived.0.fields_only_run and not "
-                          "s00_run_inputs.rows_derived.0.team_handover)")
+    """#2870: only the read and its entry_by_name are widened. #3026: the project-team transition that
+    writes keeps the guard of before and yields to s06qe, so one run moves the ticket once."""
+    s07c = _steps("wf_ams_w1_02")["s07c_jira_transition"]
+    old = ("and not (s00_run_inputs.rows_derived.0.fields_only_run and not "
+           "s00_run_inputs.rows_derived.0.team_handover)")
+    assert s07c["guard"].endswith(old + f" and not ({CONFIRMS})")
+    assert s07c["depends_on"] == ["s07b_transition", "s06qd_confirm_target"]
+    assert s07c["degrade_when_skipped"]["unless"].endswith(f" or ({CONFIRMS})")
+
+
+def test_one_run_has_one_transition_to_confirm():
+    """#3026: s06qe and s07c exclude each other; the part of the s06qe guard that s07c lacks is
+    CONFIRMS, and s07c runs only when it is false."""
+    steps = _steps("wf_ams_w1_02")
+    assert steps["s06qe_jira_transition"]["guard"].endswith(" and " + CONFIRMS)
+    assert f"and not ({CONFIRMS})" in steps["s07c_jira_transition"]["guard"]
 
 
 def test_the_status_is_chosen_by_destination_like_w1_04():
@@ -324,6 +346,11 @@ def test_another_comment_is_not_a_duplicate():
 def test_a_ticket_that_is_not_open_gets_the_comment_but_keeps_its_status():
     out = _text(status_open=False)
     assert out["go"] is True and out["confirm_go"] is False
+
+
+# #3101 (TADS-68729): the W1-02 ask-posting of #3068 was REVERTED — s06qa_ack_text is back to the
+# #2841 standard (only the use-case ack_comment; the missing-info ask stays with W1-01). The ask
+# tests that lived here are removed with the revert.
 
 
 # ── s06qd_confirm_target: by destination status ───────────────────────────────────────

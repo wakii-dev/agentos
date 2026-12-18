@@ -42,7 +42,7 @@ def _run(tmp_path: Path, golden: Path, tenant: str, **engine_kw) -> tuple[int, d
 
 
 def test_every_workflow_names_its_golden_and_the_files_load():
-    assert len(WORKFLOWS) == 29 and len(RUNS) == 30  # + INC-26.01 (#2681, long_chau); + SR-20.1 (#2756, fptshop); + INC-24.1 (#2536, long_chau); + SR-02.2 VAC (#2087, long_chau); + SR-02.1 VAC (#2086, long_chau); + INC-06.1 (#2025, moved from W4); + SR-24.01 (#2205); + INC-13.1 (#2293, moved from W3), INC-19.1 (#2219, moved from W3), SR-22.1 (#2132), INC-21.1, SR-22.3 (#2077), SR-23.2 (#2084), SR-23.3 (#2085), SR-23.1 (#2126), SR-22.2 (#2090)
+    assert len(WORKFLOWS) == 31 and len(RUNS) == 32  # + INC-21.2 (#3068, fptshop); ghim của ci đã lệch một workflow (30 / 31 thật, ghim 29 / 30); + INC-26.01 (#2681, long_chau); + SR-20.1 (#2756, fptshop); + INC-24.1 (#2536, long_chau); + SR-02.2 VAC (#2087, long_chau); + SR-02.1 VAC (#2086, long_chau); + INC-06.1 (#2025, moved from W4); + SR-24.01 (#2205); + INC-13.1 (#2293, moved from W3), INC-19.1 (#2219, moved from W3), SR-22.1 (#2132), INC-21.1, SR-22.3 (#2077), SR-23.2 (#2084), SR-23.3 (#2085), SR-23.1 (#2126), SR-22.2 (#2090)
     for wf in _pack()["workflows"]:
         assert wf["golden"] == f"services/tests/fixtures/workflow_golden/{wf['id']}.jsonl"
         for name in (wf["id"], f"{wf['id']}_broken"):
@@ -56,7 +56,7 @@ def test_every_workflow_names_its_golden_and_the_files_load():
 @pytest.mark.parametrize(("workflow", "tenant"), RUNS)
 def test_the_golden_passes_every_r8_gate(tmp_path, monkeypatch, workflow, tenant):
     with platform_run_ids(workflow):
-        code, scores = _run(tmp_path, GOLDEN / f"{workflow}.jsonl", tenant, **_doubles(monkeypatch, workflow))
+        code, scores = _run(tmp_path, GOLDEN / f"{workflow}.jsonl", tenant, **{**_doubles(monkeypatch, workflow), **(__import__("services.tests._w2_inc141_doubles", fromlist=["doubles"]).doubles(monkeypatch) if workflow == "wf_ams_inc_14_1" else {})})
     assert code == 0, [c for c in scores["cases"] if not c["strict"]]
     assert scores["metrics"]["decision_strict"] == 1.0
     assert scores["metrics"]["evidence_rate"] == 1.0
@@ -68,7 +68,7 @@ def test_the_golden_passes_every_r8_gate(tmp_path, monkeypatch, workflow, tenant
 def test_the_deliberately_broken_case_exits_non_zero(tmp_path, monkeypatch, workflow):
     tenant = pack_v2.workflow_scope(_pack(), workflow)[0]
     code, scores = _run(tmp_path, GOLDEN / f"{workflow}_broken.jsonl", tenant,
-                        **_doubles(monkeypatch, workflow))
+                        **{**_doubles(monkeypatch, workflow), **(__import__("services.tests._w2_inc141_doubles", fromlist=["doubles"]).doubles(monkeypatch) if workflow == "wf_ams_inc_14_1" else {})})
     assert code == 1
     assert scores["metrics"]["decision_strict"] == 0.0
 
@@ -96,7 +96,7 @@ def test_a_mismatched_paid_order_never_hands_back_even_with_a_pl():
 def test_inc14_reads_only_and_concludes_on_ispayment():  # #2171: no 'bấm Thanh toán', no approval
     cases = _cases("wf_ams_inc_14_1").values()
     got = [c["expect"]["decisions"].get("outputs.s03a_detect.decisions.0.check_id") for c in cases]
-    assert {"order_not_found", "paid", "not_paid"} == {g for g in got if isinstance(g, str)}  # 2.1.0: W1 gate (#2171)
+    assert {"order_not_found", "paid", "paid_unrecorded", "not_paid"} == {g for g in got if isinstance(g, str)}  # 2.4.0: + transfer pictures (#2171)
     assert all(c["approvals"] == [] and c["expect"]["decisions"]["writes"] == 0 for c in cases)
 
 

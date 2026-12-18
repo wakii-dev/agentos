@@ -171,7 +171,7 @@ def _apply_redaction(text: str, tenant_id: str) -> tuple[str, dict[str, Any], An
                 "strict redaction produced a non-string result; refusing to send raw text"
             )
         try:
-            redactor.assert_no_leak(redacted, text, policy)
+            redactor.assert_no_leak(redacted, text, policy, tenant_id=tenant_id)
         except AssertionError as exc:
             raise RedactionStrictError(
                 f"strict redaction left identity in output: {exc}"
@@ -255,9 +255,19 @@ def extract_intake(
         if locale.startswith("vi") else
         "\n\nIMPORTANT: Respond ALL text fields (goal, descriptions, rationale) in English."
     )
-    final_system, wrapped_user, defense_events = defended_prompt(
-        _SYSTEM_PROMPT + lang_instruction, llm_text
-    )
+    system_prompt = _SYSTEM_PROMPT + lang_instruction
+    if not use_mock and llm_text:
+        from .guard import guard_plane_data
+        from .guard.guard_plane_client import DataSegment
+
+        isolated = guard_plane_data.isolate(
+            [DataSegment("upload", llm_text, "upload:intake")], "retrieval", "intake_upload")
+        if isolated.blocked:
+            return guard_plane_data.blocked_intake(security_events, redaction_report)
+        llm_text = isolated.texts[0]
+        if isolated.system_line:
+            system_prompt = f"{system_prompt}\n\n{isolated.system_line}"
+    final_system, wrapped_user, defense_events = defended_prompt(system_prompt, llm_text)
     security_events.extend(defense_events)
 
     # Step 3: LLM call (constrained tool_use) or deterministic mock.

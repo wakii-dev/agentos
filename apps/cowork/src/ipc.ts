@@ -47,6 +47,7 @@ export * from "./ipcQueue";
 export type DeviceStatus = {
   readonly linked: boolean;
   readonly device_id: string | null;
+  readonly name?: string;  // what this machine is called
   readonly status: string | null;
   readonly policy_version: number | null;
   readonly online: boolean;
@@ -54,6 +55,7 @@ export type DeviceStatus = {
   readonly jobs_in_flight: number;
   readonly local_runtime: boolean;
   readonly last_error: string | null;
+  readonly of_another?: boolean;  // linked to somebody other than who signed in (#3346)
 };
 
 /**
@@ -139,6 +141,7 @@ export const IPC_COMMANDS = [
   "device_jobs_waiting",
   "device_job_retry",
   "device_job_continue",
+  "device_job_pick_folder",
   "device_queue",
   "record_start",
   "record_stop",
@@ -170,6 +173,7 @@ export const IPC_COMMANDS = [
   "test_replay_start",
   "test_replay_get",
   "run_summary_get",
+  "run_activity_get",
   "profile_delete",
   "cowork_conversations_list",
   "cowork_conversation_get",
@@ -179,6 +183,8 @@ export const IPC_COMMANDS = [
   "auth_providers",
   "auth_login",
   "auth_login_cancel",
+  "company_sign_in",
+  "company_sign_in_again",
   "auth_status",
   "auth_sign_out",
   "chat_send",

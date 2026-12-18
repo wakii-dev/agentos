@@ -41,25 +41,28 @@ TENANT = {"wf_ams_sr_06_1": "fptshop", "wf_ams_sr_07_1": "long_chau", "wf_ams_sr
 WFS = tuple(TENANT)
 #: spec §Verification «Golden Phase 1» rows owned by W7 (a / a2 are W1's, T-5)
 PHASE_1 = {"b_no_monitor", "c_template_image_unreadable", "d_no_title_both_inside",
-           "e_title_ict_only", "e2_title_lc_only", "f_title_unknown_ke_toan_truong",
+           "e_title_ict_only", "e2_title_lc_only", "f_title_code_not_in_policy",
            "g_reporter_bod_pii", "h_pii_reporter_truong_phong_no_bod_confirm",
            "i_pii_bod_comment", "j_no_pii_reporter_pho_phong", "k_no_pii_staff_needs_tbp",
            "k2_tbp_comment_ok", "k3_confirmer_wrong_title", "l_confirm_by_image",
            "m_card_approved", "n_card_rejected", "o_chain_config_missing", "r_no_export_call",
-           "s_mail_config_missing", "t_issue_link_self", "u_issue_link_absent"}  # #2830
+           "s_mail_config_missing", "t_issue_link_self", "u_issue_link_absent",
+           "v_template_from_description", "w_end_date_without_start"}
 #: the cases whose 'card' outcome hands the mail to wf_mail_send (#2830)
 HANDOFF_CASES = ("e_title_ict_only", "e2_title_lc_only", "g_reporter_bod_pii", "i_pii_bod_comment",
                  "j_no_pii_reporter_pho_phong", "k2_tbp_comment_ok", "l_confirm_by_image",
                  "m_card_approved", "n_card_rejected", "r_no_export_call", "t_issue_link_self",
-                 "u_issue_link_absent")
+                 "u_issue_link_absent", "v_template_from_description")
 RESULT_CASES = {"a_replied_agree": "agree", "b_replied_refuse": "refuse",
                 "c_replied_unclear": "unclear", "d_timeout": "timeout",
                 "e_tracking_failed": "tracking-failed", "f_replied_no_extension": "agree",
-                "g_replied_unreadable": "reply-unreadable"}
-W104_CASES = ("d_no_title_both_inside", "h_pii_reporter_truong_phong_no_bod_confirm",
-              "k_no_pii_staff_needs_tbp", "k3_confirmer_wrong_title")
-REVIEW_CASES = {"b_no_monitor": "monitor_missing", "c_template_image_unreadable":
-                "template_unreadable", "f_title_unknown_ke_toan_truong": "title_unknown",
+                "g_replied_unreadable": "reply-unreadable",
+                "h_refuse_sender_missing": "reply-incomplete"}  # #3047
+W104_CASES = ("c_template_image_unreadable",  # #3312: an image is no template ⇒ asked for one
+              "d_no_title_both_inside", "f_title_code_not_in_policy",
+              "h_pii_reporter_truong_phong_no_bod_confirm", "k_no_pii_staff_needs_tbp",
+              "k3_confirmer_wrong_title", "w_end_date_without_start")
+REVIEW_CASES = {"b_no_monitor": "monitor_missing",
                 "o_chain_config_missing": "chain_config_missing"}
 NEVER = ("calls.jira-write.jira_add_comment", "calls.jira-write.jira_update_issue",
          "calls.jira-write.jira_transition_issue", "calls.jira-files-write.add_attachment",
@@ -116,11 +119,16 @@ def fake_read_document(data, params, ctx) -> dict:
     return {"content_kind": "document", "text": "\n".join(texts), "metadata": {}}
 
 def _pack_with(seed: bool) -> dict:
-    """The pack as shipped (``seed``) or with :data:`MOCK_ACCOUNTS` on every
+    """The pack with synthetic title policies. Use shipped mail recipients (``seed``) or with :data:`MOCK_ACCOUNTS` on every
     ams_data_export_chains row (the handoff compile; templates stay the seed's)."""
     from services.tests._golden_fake_engine import load_pack_file
+    from services.tests.test_ams_2613_w7_flow import mock_title_policy
 
     pack = copy.deepcopy(load_pack_file(PACK_FILE))
+    policies = mock_title_policy()
+    for table in pack["tables"]:
+        if table["name"] in policies:
+            table["rows"] = policies[table["name"]]
     if not seed:
         for row in next(t for t in pack["tables"] if t["name"] == "ams_data_export_chains")["rows"]:
             row.update(copy.deepcopy(MOCK_ACCOUNTS))
@@ -133,13 +141,21 @@ def _subset(golden: Path, keep) -> Path:
                    + "\n", "utf-8")
     return out
 
+def reply_model(vars_: dict, step: dict, spec: dict) -> dict:
+    """#3149: the extract double of r03c_reply_model (reply_approval_classify) — the real
+    op's output shape; the synthetic replies that reach it carry no approval ⇒ unclear."""
+    assert str(step["id"]).startswith("r03c_reply_model"), step["id"]
+    return {"extraction": {"data": {"verdict": "unclear", "evidence": None},
+                           "evidence": {"verdict": {"status": "verified", "source_span": None},
+                                        "evidence": {"status": "empty", "source_span": None}}}}
+
 def _run(golden: Path, wf: str, *, seed: bool = False):
     from services.tests._golden_fake_engine import compile_workflows, run_golden
 
     out = Path(tempfile.mkdtemp())
     tenant = TENANT.get(wf, "fptshop")
     code, scores, engine = run_golden(golden, out, compile_workflows(_pack_with(seed), tenant),
-                                      tenant=tenant)
+                                      tenant=tenant, model=reply_model)
     return code, scores, engine, out
 
 def _views(run_dir: Path) -> dict:
@@ -263,12 +279,13 @@ def test_a_reporter_comment_is_one_hand_off_to_w1_04_with_its_existing_inputs(ru
         assert hand["inputs"]["issue_key"] == trigger["issue_key"]
         assert hand["inputs"]["keep_status"] is True
         assert hand["inputs"]["greeting"] == f"[~{reporter}]"
-        assert hand["inputs"]["reply_body"].startswith(f"Dear anh/chị [~{reporter}], ")
+        assert hand["inputs"]["reply_body"].startswith(f"Nhờ anh/chị [~{reporter}] "), cid  # #2936
+        assert "Dear" not in hand["inputs"]["reply_body"], cid
         assert _value(view, "approvals.ib_card") is None, cid  # 0 card
         assert view["run"]["status"] == "succeeded" and not view["run"]["error"], cid
     assert "liên hệ đội Inside" in _value(views["d_no_title_both_inside"],
                                           "outputs.ib_w104.inputs.reply_body")
-    assert "thành viên BOD" in _value(views["h_pii_reporter_truong_phong_no_bod_confirm"],
+    assert "confirm của BOD" in _value(views["h_pii_reporter_truong_phong_no_bod_confirm"],
                                       "outputs.ib_w104.inputs.reply_body")
 
 
@@ -309,11 +326,16 @@ def test_a_card_outcome_is_one_hand_off_to_wf_mail_send_and_no_w7_approval(runs,
         assert mail["correlation_id"] == trigger["issue_key"] and mail["approver"] == trigger["monitor"]
         assert mail["body_ref"].startswith(f"minio://mock/tenants/{TENANT[wf]}/refs/"), cid
         assert mail["body_ref"].endswith("/body.html")
-        assert mail["attachments"] and all(a.startswith("minio://") for a in mail["attachments"])
+        if cid == "v_template_from_description":
+            assert mail["attachments"] == []
+            assert "Template lấy từ mô tả ticket" not in mail["approval_summary"]  # #3133 R-32
+        else:
+            assert mail["attachments"]
+            assert all(a.startswith("minio://") for a in mail["attachments"])
         summary = mail["approval_summary"]
         assert summary.startswith(trigger["issue_key"] + " · " + mail["subject"]), cid
         names = _value(view, "outputs.ib_mail.rows_derived.0.attachment_names")
-        assert "Tệp đính kèm: " + names in summary
+        assert "Tệp đính kèm: " + (names or "không có") in summary
         assert _value(view, "outputs.ib_decide.rows_derived.0.confirm_line") in summary
 
 @pytest.mark.parametrize("wf", WFS)
@@ -323,9 +345,13 @@ def test_the_body_ref_is_the_rendered_template(runs, wf):
     ref = _value(m, "outputs.ib_mail_send.inputs.mail.body_ref")
     body = objects[ref.split("://", 1)[1]].decode("utf-8")
     trigger = _cases(wf)["m_card_approved"]["trigger"]["inputs"]
-    assert body.startswith("Kính gửi anh/chị,<br>\n") and trigger["issue_key"] in body
-    assert trigger["export_rule"] in body and "mau-xuat.csv" in body
-    assert body.count("Không cần confirm") == 1
+    assert body.startswith("Dear anh/chị,<br>\n") and trigger["issue_key"] in body
+    assert trigger["export_rule"] in body and "<th>" in body  # #3046: columns, file attached
+    assert "mau-xuat.csv" in _value(m, "outputs.ib_mail.rows_derived.0.attachment_names")
+    # #3342-mail (owner 2026-12-17): no confirm needed ⇒ no «Người confirm» line in the mail;
+    # the reason stays on the card (approval_summary)
+    assert "Không cần confirm" not in body and "Người confirm" not in body
+    assert "Không cần confirm" in _value(m, "outputs.ib_mail_send.inputs.mail.approval_summary")
 
 def _body(runs, wf: str, cid: str) -> str:
     ref = _value(runs[wf][3][cid], "outputs.ib_mail_send.inputs.mail.body_ref")
@@ -336,8 +362,12 @@ def test_the_ticket_link_comes_from_jira_self_and_a_ticket_value_is_escaped(runs
     key = _cases(wf)["t_issue_link_self"]["trigger"]["inputs"]["issue_key"]
     body = _body(runs, wf, "t_issue_link_self")
     url = f"https://jira.mock.test/browse/{key}"
-    assert f'<a href="{url}">{key}</a>' in body
-    assert "<script>" not in body and "&lt;script&gt;alert(1)&lt;/script&gt;" in body
+    assert f'<a href="{url}">{url}</a>' in body  # #3205: the full URL shows
+    # #3046: the title is no longer in the body (subject only, plain text); nothing raw leaks
+    assert "<script>" not in body
+    subject = _value(runs[wf][3]["t_issue_link_self"], "outputs.ib_mail.rows_derived.0.mail_subject")
+    # #3205: the subject is <purpose> - <period>; the ticket title is not in it any more
+    assert "<script>" not in subject and "\n" not in subject
     summary = _value(runs[wf][3]["t_issue_link_self"],
                      "outputs.ib_mail_send.inputs.mail.approval_summary")
     assert f"Link ticket: {url}" in summary
@@ -347,7 +377,7 @@ def test_without_self_the_link_is_the_key_and_the_mail_is_still_handed(runs, wf)
     view = runs[wf][3]["u_issue_link_absent"]
     key = _cases(wf)["u_issue_link_absent"]["trigger"]["inputs"]["issue_key"]
     body = _body(runs, wf, "u_issue_link_absent")
-    assert "<a " not in body and f"theo ticket {key}:" in body
+    assert "<a " not in body and f"Ticket: {key}<br>" in body
     assert "Link ticket" not in _value(view, "outputs.ib_mail_send.inputs.mail.approval_summary")
     assert _value(view, "steps.ib_mail_send.status") == "succeeded"
 
@@ -368,13 +398,24 @@ def test_the_seed_rows_carry_no_account_and_no_host():
         assert "{issue_link}" in text and "<" not in text  # plain text, link from Jira
         assert "http" not in text and "@" not in text
 
+def _summary(wf: str) -> str:
+    case = _cases(wf)["m_card_approved"]
+    return case["mock"]["records"]["jira"][0]["outputs"]["jira_get_issue"]["summary"]
+
+
+def _title(wf: str) -> str:
+    """#3318: the deterministic title part (the model double has no answer): the ticket summary
+    minus its [tag], the action words and the trailing «(mẫu)»."""
+    return _summary(wf).split("] ", 1)[1].replace("Xin xuất dữ liệu ", "").replace(" (mẫu)", "")
+
+
 def test_each_chain_names_itself_in_the_mail_subject(runs):
     subjects = {wf: _value(runs[wf][3]["m_card_approved"],
                            "outputs.ib_mail.rows_derived.0.mail_subject") for wf in WFS}
     assert subjects == {
-        "wf_ams_sr_06_1": "[AMS] Xin duyệt xuất dữ liệu chuỗi ICT — ticket FADS-9615",
-        "wf_ams_sr_07_1": "[AMS] Xin duyệt xuất dữ liệu chuỗi Vaccine — ticket VADS-9715",
-        "wf_ams_sr_08_1": "[AMS] Xin duyệt xuất dữ liệu chuỗi Nhà thuốc — ticket TADS-9815"}
+        wf: f"[Request - Data - {label}] Hỗ trợ xuất data {_title(wf)} (mẫu) - tháng 10/2026"
+        for wf, label in (("wf_ams_sr_06_1", "ICT"), ("wf_ams_sr_07_1", "VAC"),
+                          ("wf_ams_sr_08_1", "THUỐC"))}  # #3318: <ticket title> - <period>
 
 # ── the ONE mail result flow (R-7) ──────────────────────────────────────────
 def test_the_result_flow_golden_covers_the_five_branches_strict(runs):

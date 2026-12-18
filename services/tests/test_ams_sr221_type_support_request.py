@@ -154,3 +154,25 @@ def test_tads_68535_w1_01_does_not_block_sr221_order_mismatch_when_rules_empty()
     assert w["s02e"]["type_to"] == SR
     assert w["s02e"]["fields"]["issuetype"] == {"name": SR}
     assert "Loại ticket: Incident → Support Request" in w["s02e"]["card_plan_note"]
+
+
+def test_sr221_step5_attaches_epic_tads_36460_only_on_step5():
+    """SR-22.1 1.5.3: Step 5 (order_read) attaches Epic TADS-36460; Step 8 leaves epic empty."""
+    hand = _steps(WF)["s03e_handoff"]["params"]
+    assert "epic" in hand["business_keys"]
+    assert hand["handoff_inputs"]["epic"] == "${s03d_ticket_text.rows_derived.0.handoff_epic?}"
+    assert _value("c_complete_ticket_order_read", "outputs.s03e_handoff.inputs.epic") == "TADS-36460"
+    for cid in ("a_missing_info", "b_order_refused_403", "d_missing_action_asks_back"):
+        assert _value(cid, "outputs.s03e_handoff.inputs.epic") == "", cid
+
+    out5 = _step5(check_id="order_read", pl_row="PL1.1", team_row="rsa_offline", reporter_name="baobtg")
+    assert out5["handoff_epic"] == "TADS-36460"
+    w5 = w102(
+        {"issue_key": "TADS-68474", "project_key": "TADS", "issue_type": SR,
+         "pl": "PL1.1", "assignee_team": "rsa_offline", "monitor": "90005",
+         "epic": out5["handoff_epic"], "issue_type_to": out5["issue_type_to"],
+         "ticket_note": out5["ticket_note"], "skip_narrative": True, "_handoff_parent": "run_epic5"},
+        ticket_monitor="90005",
+    )
+    assert w5["s02e"]["epic"] == "TADS-36460"
+

@@ -61,8 +61,10 @@ install_all() {
   [ "$(uname -s)-$(uname -m)" = "Darwin-arm64" ] || die "--install is for the macOS arm64 agent, got $(uname -s)-$(uname -m)"
   command -v curl >/dev/null && command -v unzip >/dev/null && command -v pkgutil >/dev/null || die "curl, unzip and pkgutil are expected on macOS"
   mkdir -p "$TOOLS/bin"
-  local work; work="$(mktemp -d "$TOOLS/.dl.XXXXXX")"
-  trap 'rm -rf "$work"' EXIT
+  # Not `local`: the EXIT trap runs after this function returns, and under `set -u` an unset local made a good
+  # install exit 1 (#3023).
+  work="$(mktemp -d "$TOOLS/.dl.XXXXXX")"
+  trap 'rm -rf "${work:-}"' EXIT
   if ! command -v minisign >/dev/null 2>&1; then
     curl -fsSL --retry 3 -o "$work/minisign.zip" "$MINISIGN_URL" || die "download failed: $MINISIGN_URL"
     verify_sha "$MINISIGN_SHA256" "$work/minisign.zip" "minisign $MINISIGN_VERSION"

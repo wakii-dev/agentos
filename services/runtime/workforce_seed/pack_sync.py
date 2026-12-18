@@ -19,7 +19,12 @@ there is no second install path.
 * :func:`run` — one pass under a session advisory lock (one runner across replicas).
   ``auto``: library install → trial → publish, worker install. ``approve``: library install
   → trial → ``pending_publish``; a worker whose library definitions are not published yet
-  is ``waiting_library``. One failing pack never stops another (R-4).
+  is ``waiting_library``. One failing pack never stops another (R-4). A worker pack is
+  installed with ``on_older='skip'`` (spec pack-sync-skip-older): an item the database
+  is ahead of is skipped and reported (detail, WARNING, metric, audit), the pack ``synced``.
+  Every worker pack, an unchanged one included, then passes the table gate
+  (``pack_table_gate``, #3232): a table at the pack's version with other rows is ``failed``
+  when no Portal edit explains it, else reported (WARNING, metric) and the pack stays ``synced``.
 
 Mode and maintainer are PARAMETERS (the api reads ``config_flags``; runtime never imports
 api config). The manifest lives in ``packs/sync/`` so ``available_packs`` (``packs/*.json``)
@@ -32,16 +37,16 @@ import hashlib
 import json
 import logging
 import threading
-from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Callable, Iterator
+from typing import Any, Callable
 
 from . import pack_sync_db as db
 from .pack_refs import skill_refs, tenant_skill_refs  # noqa: F401 — skill_refs re-exported
-from . import pack_retire, pack_tools, pack_v2
-from .pack_sync_db import (  # noqa: F401  (re-exported: the status vocabulary)
-    FAILED, PENDING_PUBLISH, SKIPPED, SYNCED, SYSTEM_ACTOR, WAITING_LIBRARY,
+from . import pack_retire, pack_table_gate, pack_tools, pack_v2
+from .pack_tables import ON_OLDER_SKIP
+from .pack_sync_db import (  # noqa: F401  (re-exported: the status vocabulary, the lock)
+    FAILED, LOCK_NAME, PENDING_PUBLISH, SKIPPED, SYNCED, SYSTEM_ACTOR, WAITING_LIBRARY,
 )
 from .skill_library import spec_targets
 
@@ -49,8 +54,6 @@ logger = logging.getLogger("agentos.runtime.workforce_seed.pack_sync")
 
 MODE_OFF, MODE_AUTO, MODE_APPROVE = "off", "auto", "approve"
 MODES = (MODE_OFF, MODE_AUTO, MODE_APPROVE)
-#: ``pg_try_advisory_lock(hashtext(LOCK_NAME))`` — one pass at a time across replicas (R-5).
-LOCK_NAME = "agentos-pack-sync"
 MANIFEST_PATH = Path(__file__).parent / "packs" / "sync" / "manifest.json"
 MANIFEST_LISTS = ("libraries", "workers", "excluded")
 NO_MAINTAINER = "AGENTOS_PACK_SYNC_MAINTAINER chưa đặt"
@@ -266,6 +269,10 @@ def _contract_trial(store, document: dict, maintainer_sub: str) -> list[dict]:
 def _install(store, document: dict, **kw) -> dict:
     from .loader import seed_worker_pack
 
+    if pack_v2.pack_kind(document) == pack_v2.KIND_WORKER:
+        # spec pack-sync-skip-older: the database may be AHEAD of the image (a Portal
+        # publish / table edit) — such an item is skipped and reported, never a failure.
+        kw.setdefault("on_older", ON_OLDER_SKIP)
     return seed_worker_pack(store, copy.deepcopy(document), **kw)
 
 
@@ -292,12 +299,13 @@ def _pending(missing: list[str]) -> str:
 
 
 def _sync_worker(store, item: PlanItem, outcomes: dict[str, dict],
-                 provided_by: dict[str, str]) -> tuple[str, str | None]:
+                 provided_by: dict[str, str]) -> tuple[str, str | None, list[dict]]:
+    """``(status, detail, skipped items)`` — the last only after a real install."""
     deps = dependencies(item.document, provided_by)
     broken = [f"{d}: {outcomes[d]['detail']}" for d in deps
               if outcomes.get(d, {}).get("status") == FAILED]
     if broken:
-        return WAITING_LIBRARY, "thư viện lỗi — " + "; ".join(broken)[:_DETAIL_MAX]
+        return WAITING_LIBRARY, "thư viện lỗi — " + "; ".join(broken)[:_DETAIL_MAX], []
     missing = [ref for tenant, refs in tenant_skill_refs(item.document).items()
                for ref in db.unpublished_refs(store, sorted(refs), [tenant])]
     if missing:
@@ -305,23 +313,33 @@ def _sync_worker(store, item: PlanItem, outcomes: dict[str, dict],
         for ref in missing:
             by_pack.setdefault(provided_by.get(ref.split("@")[0], "?"), []).append(ref)
         return WAITING_LIBRARY, "chờ thư viện phát hành — " + "; ".join(
-            f"{p}: {', '.join(sorted(set(r))[:5])}" for p, r in sorted(by_pack.items()))
+            f"{p}: {', '.join(sorted(set(r))[:5])}" for p, r in sorted(by_pack.items())), []
     summary = _install(store, item.document)
     held = [w for inst in summary.get("instances") or [summary]
             for w in (inst.get("unpublished") or {})]
-    return SYNCED, (f"{len(held)} quy trình ở tested (chờ chủ sở hữu)" if held else None)
+    skipped = db.skipped_items(summary)  # R-3: still ``synced``; the items are visible
+    merged = db.merge_items(summary)  # #3191 R-9/R-10: cells the pack overwrote, no-A tables
+    db.count_merge(item.pack_id, merged)
+    stale = pack_table_gate.check(store, item.pack_id, item.document)  # #3232: DB vs the seed
+    parts = [f"{len(held)} quy trình ở tested (chờ chủ sở hữu)" if held else None,
+             db.skipped_detail(skipped), db.merge_detail(merged)]
+    if stale:
+        return FAILED, stale, skipped
+    return SYNCED, "; ".join(p for p in parts if p) or None, skipped
 
 
 def _finish(store, item: PlanItem, stored: dict | None, status: str, detail: str | None,
-            *, attempted: bool, actor: str) -> dict:
+            *, attempted: bool, actor: str, skipped: list[dict] | None = None) -> dict:
     """Record one outcome: state row + audit when anything changed or work was done
-    (an unchanged waiting/pending re-check writes nothing), metric always."""
+    (an unchanged waiting/pending re-check writes nothing), metric always. ``skipped``:
+    the items the install left as the database has them (audit + WARNING + metric)."""
     detail = (detail or None) and detail[:_DETAIL_MAX]
     changed = (stored or {}).get("fingerprint") != item.fingerprint \
         or (stored or {}).get("status") != status or (stored or {}).get("detail") != detail
     if attempted or changed:
         db.record(store, item.pack_id, fingerprint=item.fingerprint, status=status,
-                  detail=detail, actor=actor)
+                  detail=detail, actor=actor, skipped=skipped)
+    db.count_skipped(item.pack_id, skipped or [])
     log = logger.error if status == FAILED else logger.info
     log("pack sync %s: %s%s", item.pack_id, status, f" — {detail}" if detail else "")
     db.count(item.pack_id, status)
@@ -334,6 +352,18 @@ def _skipped(item: PlanItem) -> dict:
     db.count(item.pack_id, SKIPPED)
     return {"pack_id": item.pack_id, "kind": item.kind, "status": SKIPPED,
             "fingerprint": item.fingerprint, "detail": None}
+
+
+def _gated_skip(store, item: PlanItem, stored: dict | None) -> dict:
+    """:func:`_skipped`, unless the table gate (#3232) finds a certainly stale table: the
+    pack is then ``failed`` (the gate also runs for a pack nothing re-installs)."""
+    try:
+        failure = pack_table_gate.check(store, item.pack_id, item.document)
+    except Exception as exc:  # noqa: BLE001 - one bad pack never stops the next (R-4)
+        failure = f"{type(exc).__name__}: {exc}"
+    if not failure:
+        return _skipped(item)
+    return _finish(store, item, stored, FAILED, failure, attempted=False, actor=SYSTEM_ACTOR)
 
 
 def _retire(store, pack_id: str, entry: dict, stored: dict | None, outcomes: dict,
@@ -368,26 +398,26 @@ def _pass(store, mode: str, maintainer: str, manifest: dict, pack_dir: Path | No
     for item in items if maintainer else ():
         stored = state.get(item.pack_id)
         if item.action == ACTION_SKIP:
-            outcomes[item.pack_id] = _skipped(item)
+            outcomes[item.pack_id] = _gated_skip(store, item, stored)
             continue
         if item.action == ACTION_RECHECK and mode == MODE_AUTO:
             # ``pending_publish`` came from ``approve`` or a manual ``--owner-sub`` install;
             # ``auto`` has no person to wait for — it trials + publishes (R-2).
             item = replace(item, action=ACTION_SYNC)
-        attempted = item.error is None and item.action == ACTION_SYNC
+        attempted, skipped = item.error is None and item.action == ACTION_SYNC, []
         try:
             if item.error is not None:
                 status, detail = FAILED, item.error
             elif item.kind == pack_v2.KIND_LIBRARY:
                 status, detail = _sync_library(store, item, mode, maintainer, trial)
             else:
-                status, detail = _sync_worker(store, item, outcomes, provided_by)
+                status, detail, skipped = _sync_worker(store, item, outcomes, provided_by)
                 attempted = attempted and status != WAITING_LIBRARY
         except Exception as exc:  # noqa: BLE001 - one bad pack never stops the next (R-4)
             status, detail = FAILED, f"{type(exc).__name__}: {exc}"
         actor = maintainer if item.kind == pack_v2.KIND_LIBRARY else SYSTEM_ACTOR
         outcomes[item.pack_id] = _finish(store, item, stored, status, detail,
-                                         attempted=attempted, actor=actor)
+                                         attempted=attempted, actor=actor, skipped=skipped)
     for pack_id, entry in manifest.get(pack_retire.RETIRED_KEY, {}).items():  # R-8a, last
         outcomes[pack_id] = _retire(store, pack_id, entry, state.get(pack_id), outcomes,
                                     documents, pack_dir)
@@ -398,30 +428,7 @@ def _pass(store, mode: str, maintainer: str, manifest: dict, pack_dir: Path | No
     return results
 
 
-@contextmanager
-def _single_runner(store) -> Iterator[bool]:
-    """Session advisory lock on ONE dedicated connection held for the pass (R-5)."""
-    with store._conn() as conn:  # noqa: SLF001 — the canonical pooled door
-        row = store._fetchone(conn, "SELECT pg_try_advisory_lock(hashtext(%s)) AS ok",
-                              (LOCK_NAME,))
-        conn.commit()
-        if not row["ok"]:
-            yield False
-            return
-        try:
-            yield True
-        finally:
-            try:
-                store._fetchone(conn, "SELECT pg_advisory_unlock(hashtext(%s)) AS ok",
-                                (LOCK_NAME,))
-                conn.commit()
-            except Exception as exc:  # noqa: BLE001 - closing the session frees it
-                # A pooled connection goes BACK to the pool: still holding the session
-                # lock, every later pass (every replica) would skip. Close it — the pool
-                # discards a closed connection.
-                logger.warning("pack sync: advisory unlock failed (%s) — closing the "
-                               "session to free the lock", exc)
-                conn.close()
+_single_runner = db.single_runner  # moved to pack_sync_db (size budget); the name stays
 
 
 def run(store, *, mode: str, maintainer_sub: str | None,
@@ -435,7 +442,7 @@ def run(store, *, mode: str, maintainer_sub: str | None,
     if mode == MODE_OFF:
         return []
     manifest = load_manifest(manifest_path)
-    with _single_runner(store) as acquired:
+    with db.single_runner(store) as acquired:
         if not acquired:
             logger.info("pack sync: another runner holds %r — this pass skipped", LOCK_NAME)
             return []

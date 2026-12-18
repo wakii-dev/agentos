@@ -18,6 +18,7 @@ Shape (``step["for_each"]``)::
 
     {"over": "${<step>.<list field>}",  # a full-match ref; must resolve to a list
      "as": "item",                       # binding of the current item (``${item.key}``)
+     "batch": 500,                       # optional: one run per GROUP (``for_each_batch``)
      "max_items": 50,                    # bound: more items ⇒ fail loud, never truncate
      "on_item_error": "fail",            # "fail" (default) | "continue"
      "gather": {"groups": "actors.*.group"}}  # optional fan-in (below)
@@ -64,6 +65,7 @@ import copy
 import re
 from typing import Any, Awaitable, Callable
 
+from .for_each_batch import batch_problems, in_batches
 from .refs import FRAME_ENVELOPE_KIND, TABLE_REF_KIND, walk_path
 
 FOR_EACH_KEY = "for_each"
@@ -102,6 +104,8 @@ _PATH_RE = re.compile(r"^[A-Za-z0-9_*]+(\.[A-Za-z0-9_*]+)*$")
 #: Keys of the step result a ``gather`` name may not shadow.
 RESULT_KEYS = frozenset({"items", "count", "succeeded", "failed", "skipped", "degraded",
                          "report"})
+CONFIG_KEYS = frozenset("over as max_items on_item_error gather batch actor_from "
+                        "actor_fallback".split())  # = contracts WorkerPackForEach
 _FULL_REF_RE = re.compile(r"^\$\{([^}]+)\}$")
 
 
@@ -122,8 +126,7 @@ def config_problems(step: dict) -> list[str]:
     if not isinstance(cfg, dict):
         return [f"{where} must be an object {{over, as?, max_items?, on_item_error?}}"]
     out = []
-    unknown = sorted(set(cfg) - {"over", "as", "max_items", "on_item_error", "gather",
-                                 "actor_from", "actor_fallback"})
+    unknown = sorted(set(cfg) - CONFIG_KEYS)
     if unknown:
         out.append(f"{where}: unknown key(s) {unknown}")
     over = cfg.get("over")
@@ -132,8 +135,7 @@ def config_problems(step: dict) -> list[str]:
     if not _AS_RE.match(str(cfg.get("as", DEFAULT_AS))):
         out.append(f"{where}.as must match {_AS_RE.pattern}")
     limit = cfg.get("max_items", DEFAULT_MAX_ITEMS)
-    if not isinstance(limit, int) or isinstance(limit, bool) \
-            or not 1 <= limit <= MAX_ITEMS_CEILING:
+    if type(limit) is not int or not 1 <= limit <= MAX_ITEMS_CEILING:
         out.append(f"{where}.max_items must be an integer 1–{MAX_ITEMS_CEILING}")
     if cfg.get("on_item_error", "fail") not in ON_ITEM_ERROR:
         out.append(f"{where}.on_item_error must be one of {ON_ITEM_ERROR}")
@@ -142,7 +144,7 @@ def config_problems(step: dict) -> list[str]:
             cfg.get("actor_fallback") not in ACTOR_FALLBACKS or not cfg.get("actor_from")):
         out.append(f"{where}.actor_fallback must be one of {ACTOR_FALLBACKS} "
                    "and needs actor_from")
-    out += _gather_problems(cfg.get("gather"), where)
+    out += batch_problems(cfg, where) + _gather_problems(cfg.get("gather"), where)
     if step.get("type") in NOT_ITERABLE_TYPES:
         out.append(f"{where}: a {step.get('type')} step runs once, never per item")
     return out
@@ -195,8 +197,7 @@ def actor_sub_of(step: dict, item: Any) -> str | None:
     per-item MCP call fails closed (``item_actor_pat`` ⇒ resolvable 'no actor named')."""
     if not (ref := for_each_config(step).get("actor_from")):
         return None
-    m = _FULL_REF_RE.match(str(ref))
-    if not m:
+    if not (m := _FULL_REF_RE.match(str(ref))):
         return None
     # path = "<as>.<field>[.<field>…]"; walk the tail on the item (the head is the binding).
     tail = m.group(1).strip().split(".")[1:]
@@ -269,8 +270,7 @@ def _skipped_source(over: str, vars_: dict) -> bool:
 def resolve_items(step: dict, vars_: dict, resolve: Callable[[Any, dict], Any]) -> list:
     """The list to iterate (fail loud on a non-list or more than ``max_items``); a list
     read from a SKIPPED step is empty (:func:`_skipped_source`)."""
-    problems = config_problems(step)
-    if problems:
+    if problems := config_problems(step):
         raise ForEachError("; ".join(problems))
     cfg = step[FOR_EACH_KEY]
     items = resolve(cfg["over"], vars_)
@@ -293,11 +293,11 @@ def resolve_items(step: dict, vars_: dict, resolve: Callable[[Any, dict], Any]) 
     if not isinstance(items, (list, tuple)):
         raise ForEachError(f"step {step['id']!r} for_each.over {cfg['over']} resolved to "
                            f"{type(items).__name__}, not a list")
-    limit = int(cfg.get("max_items", DEFAULT_MAX_ITEMS))
+    items, limit = in_batches(list(items), cfg), int(cfg.get("max_items", DEFAULT_MAX_ITEMS))
     if len(items) > limit:
         raise ForEachError(f"step {step['id']!r} for_each.over has {len(items)} items, "
                            f"more than max_items {limit} — nothing was run")
-    return list(items)
+    return items
 
 
 def _degraded(result: Any) -> bool:

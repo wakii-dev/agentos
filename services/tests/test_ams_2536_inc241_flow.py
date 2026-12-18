@@ -48,7 +48,10 @@ def _lines(path: Path) -> tuple[str, dict[str, dict]]:
 def test_inc241_is_republished_and_binds_both_required_rows():
     """1.0.1 exists only to bind the newest ``ams_required_fields`` (#2536, CI run_2fa4650676344c86); the compiled
     step carries the shipped rows, so s00b finds exactly one order-code row for INC-24.1."""
-    assert inc._wf()["version"] == "1.0.1"
+    # 1.1.0: + intake block ams_ticket_fields (Monitor card on a MANUAL run) / + khối tiếp nhận (phiếu gắn Monitor lượt tay)
+    # 1.2.0: times keep the system offset, isCOD Y/N, assignment_not_found (TADS-68666) / giờ giữ offset, isCOD Y/N, luật không thấy phiếu
+    # 1.3.0: paid order with 0 ticket ⇒ not an error + template 11; RSA 403 ⇒ «không có trên hệ thống bán hàng ecom»
+    assert inc._wf()["version"] == "1.3.1"
     table = next(t for t in _w1()["tables"] if t["name"] == "ams_required_fields")
     step = next(s for s in inc.compiled()[f"{inc.WF}.{TENANT}"].definition["steps"] if s["id"] == "s00r_required")
     required = step["inputs"]["rows"][0]["required"]
@@ -136,7 +139,7 @@ def test_case_d_w1_01_asks_the_requester_once_then_hands_over(tmp_path):
 def handoffs(tmp_path_factory):
     _, _, got = inc._run(tmp_path_factory.mktemp("g241flow"))
     return {cid: got[cid][inc.HANDOFF]["inputs"] for cid in ("a_assigned_after_push", "b_assigned_before_push",
-                                                            "i_rsa_403")}
+                                                            "i_rsa_403", "f_no_ticket")}
 
 
 def _w1_02(sent: dict) -> tuple[dict, GoldenMocks]:
@@ -203,7 +206,9 @@ def test_case_b_no_error_becomes_a_support_request_and_replies(handoffs):
 
 def test_case_c_order_not_found_goes_back_to_the_requester(handoffs):
     sent = handoffs["i_rsa_403"]
-    assert sent["reply_result"] == "AMS chưa xem được đơn 99001000000000000002209 trên RSA Ecom."
+    assert sent["reply_result"] == "Đơn 99001000000000000002209 không có trên hệ thống bán hàng ecom."  # 1.3.0: 403 OMSAPI:00602
+    assert "đơn không có trên hệ thống bán hàng ecom" in sent["ticket_note"]
+    assert "lỗi" not in sent["reply_result"] + sent["reply_cause"]  # not a system error / không phải lỗi hệ thống
     run, mocks = _w1_02(sent)
     assert run["status"] == "degraded"  # confirmed false ⇒ no transition
     assert _calls(mocks) == {"jira-write.jira_add_comment": 1, "jira-write.jira_update_issue": 1}
@@ -211,6 +216,27 @@ def test_case_c_order_not_found_goes_back_to_the_requester(handoffs):
     assert fields["assignee"] == {"name": "nv.mau24"}  # the ticket's creator (INC-14.1 AD-21)
     assert "customfield_10530" not in fields and "issuetype" not in fields
     _replies_to_w1_04(run, sent)
+
+
+def test_case_e_no_ticket_of_a_paid_order_is_not_an_error_and_says_done(handoffs):
+    """1.3.0 (owner 11/12, rule 1): paid / pushed order with 0 ticket on Quản lý phân công ⇒ not an error;
+    W1-02 turns the ticket into a Support Request and comments AMS template 11 tagging the reporter.
+    / Đơn đã thanh toán, không có phiếu phân công ⇒ không lỗi, đổi Support Request, phản hồi mẫu 11."""
+    sent = handoffs["f_no_ticket"]
+    assert "không lỗi phân công" in sent["ticket_note"]
+    assert "không có phiếu phân công nào của đơn" in sent["ticket_note"]
+    assert sent["reply_text"] == "Yêu cầu đã được hỗ trợ hoàn tất. Nhờ [~nv.mau24] kiểm tra lại giúp em nhé."
+    run, mocks = _w1_02(sent)
+    assert run["status"] == "degraded"  # no PL / team ⇒ status kept
+    calls = _calls(mocks)
+    assert calls.get("jira-write.jira_add_comment") == 1 and "jira-write.jira_transition" not in calls
+    fields = _fields(run)
+    assert fields["issuetype"] == {"name": "Support Request"}
+    assert "customfield_10530" not in fields
+    reply = run["outputs"]["s08_reply_handoff"]
+    assert reply["inputs"]["reply_body"] == sent["reply_text"]
+    for word in ("Bước", "assignment", "phiếu phân công"):  # reads as a person, no step names / codes
+        assert word not in sent["reply_text"]
 
 
 def _replies_to_w1_04(run: dict, sent: dict) -> None:

@@ -54,8 +54,13 @@ def test_any_of_is_declared_by_the_sr091_system_rows_only_and_every_group_is_wel
 
 def test_the_present_step_names_the_group_rule_once():
     ders = {d["as"]: d["expr"] for d in _steps()["s03r_required_values"]["params"]["derivations"]}
-    assert ders["row_present"] == ("[(1 if col['values'][r['field']] else 0) if col['patterns'][i] else "
-                                   "col['initial_present'][i] for i, r in enumerate(col['rules'])]")
+    assert ders["row_present"] == (
+        "[(1 if col['values'][r['field']] else 0) if col['patterns'][i] else "
+        "(1 if r['field'] == 'export_template' "
+        "and map_value('source', r, '') == 'template_attachment' "
+        "and len(col['description_columns']) >= 2 else col['initial_present'][i]) "
+        "for i, r in enumerate(col['rules'])]"
+    )
     assert "'any_of'" in ders["any_of_group"] and "'any_of'" not in ders["present"]
     order = [d["as"] for d in _steps()["s03r_required_values"]["params"]["derivations"]]
     assert order.index("row_present") < order.index("any_of_group") < order.index("present") < order.index("missing_text")

@@ -278,7 +278,7 @@ MODEL: dict[str, dict] = {
     "VADS-9181": {}, "VADS-9182": {}, "VADS-9183": {}, "FADS-9184": {}, "VADS-9185": {},
     "FADS-9166": {}, "FADS-9171": {}, "FADS-9172": {}, "FADS-9173": {}, "FADS-9174": {},
     **{f"VADS-9500{n}": {} for n in (1, 2, 3, 4, 5, 8)}, "VADS-95006": {"use_case": "SR-02.1", "use_case_keyword": "Check thao tác"}, **{k: {"use_case": uc, "use_case_keyword": "Check thao tác"} for k, uc in (("FADS-95006", "SR-02.1"), ("TADS-95041", "INC-04.1"), ("TADS-95042", "INC-04.2"), ("FADS-95051", "SR-05.1"), ("FADS-95171", "SR-17.1"))}, **{f"VADS-9600{n}": {} for n in range(1, 10)},  # #2086 SR-02.1 VAC; #2087 SR-02.2 VAC; #2559 route not runnable in the tenant (the 5 cases above)
-    **{f"FADS-{k}": {} for k in range(92571, 92581)}, **{f"TADS-{k}": {} for k in range(92401, 92409)}, **{k: {} for k in ("TADS-92611", "TADS-92612", "TADS-92613", "VADS-92614")}, **{k: {} for k in ("TADS-92611", "TADS-92612", "TADS-92613", "VADS-92614")},  # #2681 INC-26.1 by ticket type (keywords only, no code); #2578 INC-12.1/12.3 + unrouted INC-12.2/12.4 goldens; #2536 INC-24.1 routing goldens (keywords only, no code)
+    **{f"FADS-{k}": {} for k in range(92571, 92581)}, **{f"TADS-{k}": {} for k in range(92401, 92410)}, **{k: {} for k in ("TADS-92611", "TADS-92612", "TADS-92613", "VADS-92614")}, **{k: {} for k in ("TADS-92611", "TADS-92612", "TADS-92613", "VADS-92614")}, **{k: {} for k in ("FADS-93212", "FADS-93213", "FADS-93214")},  # #3068 INC-21.2 vs INC-21.1 by the word «KM» (keywords only, no code); #2681 INC-26.1 by ticket type (keywords only, no code); #2578 INC-12.1/12.3 + unrouted INC-12.2/12.4 goldens; #2536 INC-24.1 routing goldens (keywords only, no code)
 }
 #: Tickets whose extracted values must be quoted from the document s02_detect receives —
 #: here they exist only in the attachment, so this proves the file text reaches detection.
@@ -371,7 +371,7 @@ NOTE_CAP = 4000
 def _w1_02_comments(definitions, tmp_path, monkeypatch, notes: dict[str, str | None]) -> dict:
     """``{case id: comment_body}`` W1-02 writes for the golden note case run once per
     ``notes`` entry (``None`` = no ``ticket_note`` passed), on the shared fake engine."""
-    from services.tests import _ams_lead, _golden_fake_engine as fe
+    from services.tests import _golden_fake_engine as fe
 
     lines = (GOLDEN / "wf_ams_w1_02.jsonl").read_text("utf-8").splitlines()
     base = next(json.loads(ln) for ln in lines if '"ticket_note_appended_to_comment"' in ln)
@@ -400,7 +400,7 @@ def _w1_02_comments(definitions, tmp_path, monkeypatch, notes: dict[str, str | N
     monkeypatch.setattr(fe.GoldenMocks, "run", run)
     rc, scores = _score(definitions, golden, tmp_path / "out")
     assert rc == 0, [c for c in scores["cases"] if not c["strict"]]
-    return {cid: _ams_lead.strip_ams_lead(seen[f"TADS-{9300 + n}"]).replace(f"TADS-{9300 + n}", "<key>")
+    return {cid: seen[f"TADS-{9300 + n}"].replace(f"TADS-{9300 + n}", "<key>")
             for n, cid in enumerate(notes)}
 
 
@@ -603,11 +603,10 @@ def test_w1_01_hands_fields_to_w1_02_before_the_completeness_check():
 
 
 def test_w1_02_and_w1_04_approve_by_their_own_flag():
-    """R-10/R-20: W1-04 s03 still carries auto_approve_allowed; W1-02 s05 no longer does
-    (R-20: a Monitor must be chosen on it, so it is always decided by hand) and declares a
-    required editable ``monitor`` sourced from ams_monitors, visible to the AMS room (R-21).
-    W1-04 follows the parent's human approver only through the admin policy
-    ``inherit_parent`` (#2285): the pack no longer carries a parent flag."""
+    """R-10/R-20: W1-04 s03 keeps auto_approve_allowed; W1-02 s05 is always by hand (R-20) with
+    a required editable ``monitor`` from ams_monitors, visible to the AMS room (R-21); W1-04
+    follows the parent's approver only via ``inherit_parent`` (#2285); #3047 R-28 show_when."""
+    mon = "not s00_run_inputs.rows_derived.0.monitor_only_run"
     s05 = _step(_pack(), "wf_ams_w1_02", "s05_approval")
     s03 = _step(_pack(), "wf_ams_w1_04", "s03_approval")
     assert "auto_approve_allowed" not in s05 and s03.get("auto_approve_allowed") is True
@@ -621,7 +620,8 @@ def test_w1_02_and_w1_04_approve_by_their_own_flag():
         "x-agentos-options-from": {"server": "jira", "tool": "jira_get_edit_fields",
                                    "arguments": {"issue_key": "${issue_key}"},
                                    "items": "/items/[id=customfield_10530]/allowed_values",
-                                   "value": "value", "label": "value"}}, {"name": "epic"}]  # #2807: Epic sửa được
+                                   "value": "value", "label": "value"}, "show_when": mon},
+        {"name": "epic", "show_when": mon}]  # #2807: Epic sửa được
     assert s05["visible_to_roles"] == ["ams.lead", "ams.operator", "ams.approver",
                                        "ams.auditor"]
 
@@ -670,11 +670,11 @@ def test_w1_01_ask_back_is_written_as_the_ticket_monitor_or_the_approver():
     nomon = ("s07d_fields.rows_derived.0.applies == 1 and "
              "(s07d_fields.rows_derived.0.monitor or '') == ''")
     assert cmt["guard"] == ("s03_evaluator.verdict.blocked > 0 and "
-                            "not s05a_ask_text.rows_derived.0.posted_before "
-                            f"and not ({nomon}) "
+                            f"not s05a_ask_text.rows_derived.0.posted_before and not ({nomon}) "
                             "and (s07b_route.rows_mapped.0.workflow_id or '') != '' "
-                            "and not s01t_tracking.rows_derived.0.skip and "
-                            "not (s08c_confirm_facts.rows_derived.0.listed_refused or False)")  # #2154; #2375 R-7
+                            "and not s01t_tracking.rows_derived.0.skip and not (s08c_confirm_facts"
+                            ".rows_derived.0.listed_refused or False) and not s05h_reask_hold"
+                            ".rows_derived.0.hold and not s05q_post_check.rows_derived.0.skip")  # #3353
     # the ask-back email now comes only from the ticket's own Monitor (s05a), s07f removed
     monemail = {d["as"]: d["expr"] for d in steps["s05a_ask_text"]["params"]["derivations"]}
     assert monemail["monitor_email"] == "cell_text(col['ticket_monitor_email'])"
@@ -713,7 +713,7 @@ def test_w1_02_fields_only_card_title_and_inputs_read_before_the_ticket():
     assert _step(pack, "wf_ams_w1_02", "s06b_jira_add_comment")["guard"] == "((" + (
         gate + " and not s00_run_inputs.rows_derived.0.transition_only_run"
         " and not s02h_ticket_state.rows_derived.0.conclusion_lane"
-        " and not s00_run_inputs.rows_derived.0.assign_only_run"
+        " and not s00_run_inputs.rows_derived.0.assign_only_run and not s00_run_inputs.rows_derived.0.monitor_confirm_run"  # #3166 R-14
         # #2451: #2380 (0ef3ae49) — a chat-decided run wrote through the chat card already
         " and not s00_run_inputs.rows_derived.0.chat_decided_run") + f") and not (reply_only and {r})) and not s04e_comment_text.rows_derived.0.dup_comment"  # #2589
     assert _step(pack, "wf_ams_w1_02", "s05_approval")["payload"]["title"] == \
@@ -786,7 +786,7 @@ def test_inc21_boom_tickets_route_to_their_workflow_and_exclusions_do_not():
     assert {t["name"]: t["version"] for t in pack["tables"]
             if t["name"] in ("ams_use_case_routes", "ams_use_case_keywords",
                              "ams_use_case_fields")} == {
-        "ams_use_case_routes": "1.22.0", "ams_use_case_keywords": "1.41.0", "ams_use_case_fields": "1.48.0"}  # #2536 INC-24.1 (routes 1.17.0, keywords 1.28.0 two TADS rows, fields 1.32.0); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.1 + INC-12.3 fields (ci sync: above 1.11.0 / 1.13.0 / 1.21.0); #2053 INC-02.3 five FADS keyword rows (1.13.0); #2205 SR-24.01 (route, 6 TADS keyword rows, fields; one minor above ci 1.9.0 / 1.10.0 / 1.20.0); #2293 INC-13.1 route / keyword / monitor_ams_required; #2219 INC-19.1 monitor_ams_required; #2177 INC-07.1 monitor_ams_required; #2263 SR-05.1 row (1.17.0); #2090 SR-22.2 monitor_ams_required; #2253 INC-20.1 merged into INC-03.1 (route + keyword rows); #2091 INC-11.1 row TADS → VADS (OQ-16); #2218 monitor_ams_required; #2171 INC-14.1 monitor_only; #2132 SR-22.1 (route, TADS «log thao tác» row, fields); #2090 SR-22.2 (route, its TADS keyword rows, fields; keywords 1.8.0 voucher + KM); #2126 SR-23.1 (T-2: its 3 FADS keyword rows); #2077 SR-22.3 + keyword project; #2084 SR-23.2;
+        "ams_use_case_routes": "1.25.1", "ams_use_case_keywords": "1.51.1", "ams_use_case_fields": "1.62.0"}  # #2977 resync: keywords 1.43.0 (#2909), fields 1.53.0 (#2746/#2798/#2841); #2536 INC-24.1 (routes 1.17.0, keywords 1.28.0 two TADS rows, fields 1.32.0); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2413 none_of column + INC-03.1 / 03.2 / 05.1 rows; #2414 TADS · INC-06.1 fields row; #2321 FADS · INC-02.1 fields row; #2302 INC-12.3 route / keywords, INC-12.1 + INC-12.3 fields (ci sync: above 1.11.0 / 1.13.0 / 1.21.0); #2053 INC-02.3 five FADS keyword rows (1.13.0); #2205 SR-24.01 (route, 6 TADS keyword rows, fields; one minor above ci 1.9.0 / 1.10.0 / 1.20.0); #2293 INC-13.1 route / keyword / monitor_ams_required; #2219 INC-19.1 monitor_ams_required; #2177 INC-07.1 monitor_ams_required; #2263 SR-05.1 row (1.17.0); #2090 SR-22.2 monitor_ams_required; #2253 INC-20.1 merged into INC-03.1 (route + keyword rows); #2091 INC-11.1 row TADS → VADS (OQ-16); #2218 monitor_ams_required; #2171 INC-14.1 monitor_only; #2132 SR-22.1 (route, TADS «log thao tác» row, fields); #2090 SR-22.2 (route, its TADS keyword rows, fields; keywords 1.8.0 voucher + KM); #2126 SR-23.1 (T-2: its 3 FADS keyword rows); #2077 SR-22.3 + keyword project; #2084 SR-23.2;
     # #2091 INC-11.1; #2055 INC-15.2; #2085 SR-23.3 (1.5.1: problem rows 0.05, review P2-7;
     # fields 1.9.0: ci already ships 1.8.0 with the INC-15.2 row — review F-1)
     dispatch = next(st for w in pack["workflows"] if w["id"] == "wf_ams_w1_01"

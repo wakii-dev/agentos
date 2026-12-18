@@ -1,0 +1,29 @@
+{
+  "_comment": [
+    "Khối «đọc trang Confluence để lấy space» (#3103, SR-10.1 TADS-68693; #3114): link rút gọn /x/<mã> đã được giải mã ra id trang (ô page_id, x-agentos-derive không from_tool); khối tìm trang đó bằng CQL `id = <page_id>` (mcp_confluence_confluence_search@1.0.0) với PAT đã lưu của chủ quy trình (token_strategy skill_owner_secret), không dùng phiên người khởi tạo. Kết quả chỉ có id, tiêu đề, space, đường dẫn: KHÔNG đọc và KHÔNG lưu nội dung trang (đầu ra bước nằm trong outputs_json). Đọc mềm (on_tool_error = degrade): đọc lỗi ⇒ bước không đỏ, không có space, WF rơi về phiếu chọn hệ thống như trước. Chống chèn CQL: ô page_id có pattern ^[0-9]{1,20}$ (guard bước không gọi được hàm regex_match: bộ đánh giá guard thay tên bằng giá trị, hàm không chạy).",
+    "WF chủ: include_blocks [{\"block\": \"confluence_page_space\", \"before\": \"<bước đầu cần space>\"}]; tự khai ô `page_id` và `space_key`; đọc `${ib_conf_page.results.0.space?}`."
+  ],
+  "requires_inputs": [
+    "page_id",
+    "space_key"
+  ],
+  "steps": [
+    {
+      "depends_on": [],
+      "guard": "page_id and not space_key",
+      "id": "ib_conf_page",
+      "params": {
+        "cql": "id = ${page_id}",
+        "limit": 1
+      },
+      "skill_ref": {
+        "skill_id": "mcp_confluence_confluence_search",
+        "version": "1.0.0"
+      },
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#0.0",
+      "title": "Tìm trang Confluence trong link để lấy space (PAT của chủ quy trình, đọc mềm, không lấy nội dung trang)",
+      "type": "ai_generated"
+    }
+  ],
+  "exit_step": "ib_conf_page"
+}

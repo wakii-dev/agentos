@@ -4,7 +4,9 @@
     "#2681 (07/12, chủ dặn): ghi chú ticket INC-26.01 viết lại cho người đọc — chỉ kết quả + việc team Notify cần làm, không tên bước / bảng / mã (s05_text: ô use_case, excluded_note_inc; nhánh need_info theo use case). Câu SR-13.1 không đổi.",
     "#2681 (2026-12-08, rebase lên ci e33d6b007): các bước, đầu vào, thẻ kết quả chép lại từ wf_ams_sr_13_1 2.5.0 (gộp #2762: noti_not_received, burst_note, câu SR-13.1 mới; câu INC-26.01 giữ nguyên). Version 1.0.0 giữ (workflow chưa từng lên ci).",
     "#2762 (2026-12-08): wf_ams_inc_26_1 1.0.1 — chép lại các bước của wf_ams_sr_13_1 2.5.1 (bước dùng chung, test_ams_2681_inc261_split.py): chỉ câu ghi chú + người nhận của kết luận not_sent (SR-13.1) đổi; các nhánh notify_* / need_info của INC-26.01 không đổi.",
-    "#2762 (2026-12-09): wf_ams_inc_26_1 1.0.2 — chép lại các bước của wf_ams_sr_13_1 2.5.2 (bước dùng chung, test_ams_2681_inc261_split.py): chỉ người nhận của kết luận not_sent (SR-13.1) đổi sang masterdata; các nhánh notify_* / need_info của INC-26.01 không đổi. Mẫu comment AMS (chủ gửi 09/12; Phase Chuyển dự án Bước 6, Xác nhận kết quả Bước 8, Verify ticket Bước 8): comment tự động lên Jira theo câu mẫu — not_sent / noti_not_received (SR: «Nhờ [~assignee] hỗ trợ yêu cầu này giúp AMS ạ.»; Incident INC-26.01 và notify_sent / notify_not_sent: «Nhờ team dự án của [~assignee] kiểm tra và xử lý giúp AMS case này ạ.»), system_sent («Yêu cầu đã được hỗ trợ hoàn tất. Nhờ [~reporter] kiểm tra lại giúp em nhé.»), need_info (SR: cung cấp thêm thông tin trước khi thực hiện; Incident: hình ảnh/video thao tác); giữ phần kết quả kiểm tra log, bỏ tên team Notify / câu nội bộ. Assignee tag = người theo masterdata (s05_text.assignee_tag)."
+    "#2762 (2026-12-09): wf_ams_inc_26_1 1.0.2 — chép lại các bước của wf_ams_sr_13_1 2.5.2 (bước dùng chung, test_ams_2681_inc261_split.py): chỉ người nhận của kết luận not_sent (SR-13.1) đổi sang masterdata; các nhánh notify_* / need_info của INC-26.01 không đổi. Mẫu comment AMS (chủ gửi 09/12; Phase Chuyển dự án Bước 6, Xác nhận kết quả Bước 8, Verify ticket Bước 8): comment tự động lên Jira theo câu mẫu — not_sent / noti_not_received (SR: «Nhờ [~assignee] hỗ trợ yêu cầu này giúp AMS ạ.»; Incident INC-26.01 và notify_sent / notify_not_sent: «Nhờ team dự án của [~assignee] kiểm tra và xử lý giúp AMS case này ạ.»), system_sent («Yêu cầu đã được hỗ trợ hoàn tất. Nhờ [~reporter] kiểm tra lại giúp em nhé.»), need_info (SR: cung cấp thêm thông tin trước khi thực hiện; Incident: hình ảnh/video thao tác); giữ phần kết quả kiểm tra log, bỏ tên team Notify / câu nội bộ. Assignee tag = người theo masterdata (s05_text.assignee_tag).",
+    "#2681 (2026-12-10, tester TADS-68616 / 68619 / 68620): wf_ams_inc_26_1 1.1.0 — comment chuyển dự án (notify_sent, notify_not_sent, noti_not_received) mở đầu bằng tag người được gán: s05_text handoff_team_comment = «{assignee} » + ghi chú ticket, W1-02 thay {assignee} bằng tag Assignee vừa ghi (như INC-11.1); câu mẫu AMS dòng 5 nói «team dự án của anh/chị» vì người đã được tag ở đầu. Không có người ⇒ như cũ (tóm tắt + ghi chú). Epic TADS-2610 theo bảng ams_w2_conclusions 1.59.0. Bước chép lại wf_ams_sr_13_1 2.5.3 (bước dùng chung).",
+    "#2681 (2026-12-10, CI TADS-68659): wf_ams_inc_26_1 1.1.1 — định nghĩa giữ nguyên như 1.1.0; nâng version vì CI long_chau đã có một bản 1.1.0 khác (publish tay qua factory 09/12) làm pack W2 0.7.57 không nạp được. Không đổi hành vi."
   ],
   "workflow": {
     "data_classes": [
@@ -1408,7 +1410,7 @@
               },
               {
                 "as": "transfer_line",
-                "expr": "(('Nhờ team dự án của ' + col['assignee_tag'] + ' kiểm tra và xử lý giúp AMS case này ạ.') if col['assignee_tag'] != '' else 'Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.') if col['is_inc'] == 1 else ('Nhờ ' + (col['assignee_tag'] or 'bên dự án') + ' hỗ trợ yêu cầu này giúp AMS ạ.')"
+                "expr": "(('Nhờ team dự án của anh/chị kiểm tra và xử lý giúp AMS case này ạ.') if col['assignee_tag'] != '' else 'Nhờ team dự án kiểm tra và xử lý giúp AMS case này ạ.') if col['is_inc'] == 1 else ('Nhờ ' + (col['assignee_tag'] or 'bên dự án') + ' hỗ trợ yêu cầu này giúp AMS ạ.')"
               },
               {
                 "as": "not_sent_who",
@@ -1428,7 +1430,7 @@
               },
               {
                 "as": "handoff_team_comment",
-                "expr": "col['not_sent_comment'] or None"
+                "expr": "col['not_sent_comment'] or (('{assignee} ' + col['ticket_note']) if col['is_inc'] == 1 and col['assignee_tag'] != '' and col['check_id'] in ['notify_sent', 'notify_not_sent', 'noti_not_received'] else None)"
               },
               {
                 "as": "image_title",
@@ -1550,7 +1552,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.0.2",
+    "version": "1.1.1",
     "approver_role": "ams.approver"
   },
   "external_tables": [

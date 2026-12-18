@@ -166,11 +166,25 @@ def test_the_sample_tickets_are_gated_by_what_they_really_state():
     assert _missing(_check(TADS[1], TADS[2], attachments=[])) == ["system", "inside_code", "purpose"]
     # VADS: user code + mail + job title in the title, an image mentioned; the purpose is not stated
     assert _missing(_check(VADS[1], VADS[2], attachments=IMG)) == ["purpose"]
-@pytest.mark.parametrize("text", ["xem ở https://app.example.test/x", "http://10.0.0.1/portal", "xem hình image-2026-09-17-09-55.png!",
-                                  "làm theo ảnh chụp màn hình", "em gửi clip thao tác", "xem ảnh minh họa"])
-def test_the_system_row_accepts_a_link_or_a_picture_reference(text):
+@pytest.mark.parametrize("text", ["xem ở https://app.example.test/x", "http://10.0.0.1/portal"])
+def test_the_system_row_accepts_a_link(text):
     summary, desc = _full(system=True)
     assert "system" not in _missing(_check(summary, desc + "\n" + text, attachments=[]))
+
+
+@pytest.mark.parametrize("text", ["xem hình image-2026-09-17-09-55.png!", "làm theo ảnh chụp màn hình", "em gửi clip thao tác",
+                                  "xem ảnh minh họa", "(ảnh chụp màn hình đính kèm)", "screenshot đính kèm", "video hướng dẫn"])
+def test_words_about_a_picture_without_the_file_ask_for_the_system(text):
+    """#3076 B (TADS-68709): «(ảnh chụp màn hình đính kèm)» with no file passed 2.1; only a real attachment is a picture."""
+    summary, desc = _full(system=True)
+    out = _check(summary, desc + "\n" + text, attachments=[])
+    assert _missing(out) == ["system"] and out["missing_text"] == "hệ thống cần phân quyền"
+    assert "system" not in _missing(_check(summary, desc + "\n" + text, attachments=IMG))
+
+
+def test_the_system_text_row_is_a_link_only():
+    rows = [r for r in _rows("ams_required_fields") if r["use_case"] == UC and r["field"] == "system"]
+    assert [(r["source"], r["pattern"], r["tier"]) for r in rows] == [("text", "https?://", "any_of"), ("image_attachment", "", "any_of")]
 def test_the_system_row_is_asked_when_there_is_neither_a_link_nor_a_picture_word():
     summary, desc = _full(system=True)
     assert "system" in _missing(_check(summary, desc + "\nem xin phân quyền app mRSA", attachments=[]))
@@ -191,8 +205,13 @@ def test_email_needs_a_fpt_com_address(text, present):
     ("chức danh 01096 - NV Taskforce Vaccine", True), ("Chức danh: 01130-Bác sĩ trưởng eCom", True),
     ("Danh sách chức danh cần hỗ trợ :\r\n|00510 - Quản Lý|", True), ("Chức danh: Bác sĩ trưởng", True),
     ("cho chức danh này", False), ("NV Taskforce Vaccine 01096", False), ("chức danh 123456", False),
+    # #3167 B (sheet r230): the name of the title alone is a title, with or without a colon
+    ("Chức danh NV bán hàng đa nhiệm", True), ("Chức danh - NV bán hàng", True), ("Chức danh là Trưởng ca", True),
+    ("|| Chức danh | NV bán hàng |", True), ("chức danh = Kế toán kho", True),
+    ("chưa có chức danh", False), ("chức danh của người cần phân quyền", False), ("chức danh nào cũng được", False),
+    ("chức danh: ", False), ("Chức danh", False),
 ])
-def test_job_title_needs_the_label_with_a_five_digit_code_or_a_colon(text, present):
+def test_job_title_needs_the_label_with_a_code_or_a_name(text, present):
     assert ("job_title" not in _missing(_check("Phân quyền", text, attachments=[]))) is present, text
 @pytest.mark.parametrize("text,present", [
     ("Mục đích: xem đơn hàng", True), ("để xem chi tiết đơn", True), ("lý do: nhân viên mới", True), ("bỏ số ghi nhầm", False),  # «nhầm» folds to «nham»: not a purpose word
@@ -345,8 +364,8 @@ def test_versions_follow_the_changed_tables_and_the_overlay_carries_w1_01():
     versions = {t["name"]: t["version"] for t in pack["tables"]}
     # #2919: 1.25.0 = the system row of SR-09.1 is an any_of group (text + image_attachment); the other three are ci's
     assert (versions["ams_required_fields"], versions["ams_use_case_keywords"], versions["ams_use_case_fields"],
-            versions["ams_use_case_routes"]) == ("1.28.0", "1.43.0", "1.53.0", "1.22.0")
+            versions["ams_use_case_routes"]) == ("1.61.0", "1.51.1", "1.62.0", "1.25.1")  # #2954: 1.38.0 = SR-09.1 asks «thiếu …»
     w01 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"]
-    assert w01 == "1.114.0"
+    assert w01 == "1.169.0"
     assert json.loads(OVERLAY.read_text("utf-8"))["workflows"]["wf_ams_w1_01"]["version"] == w01
-    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_02")["version"] == "1.65.0"  # W1-02 reads the three PL tables (8.ICT row added)
+    assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_02")["version"] == "2.3.1"  # #3172; W1-02 reads the three PL tables (8.ICT row added)

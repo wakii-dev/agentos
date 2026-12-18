@@ -23,6 +23,10 @@
     "defaultMessage": "Cho người dùng chọn “Tự duyệt các lần sau” khi xác nhận gửi biểu mẫu trên máy (spec mcp-enablement R-13). Tắt cờ thì mọi lần gửi biểu mẫu trên máy đều dừng hỏi lại, và các tự duyệt đang có thôi được áp dụng.",
     "description": "Mô tả cờ devices.standing_approval_enabled"
   },
+  "admin.api.flag-desc.kb-faq-autogen": {
+    "defaultMessage": "Tắt để FAQ chỉ do quy trình biên soạn (hybrid) tạo; văn bản mới không được tự sinh FAQ.",
+    "description": "Mô tả cờ kb.faq_autogen"
+  },
   "admin.api.flag-desc.teach-compose-v2": {
     "defaultMessage": "Phiên Dạy việc MỚI của chuỗi dùng bộ soạn quy trình v2 (spec teach-compose-v2). Bản nháp đã mở giữ nguyên bộ soạn của nó; tắt cờ thì phiên mới quay về bộ soạn cũ ngay.",
     "description": "Mô tả cờ teach.compose_v2"
@@ -54,6 +58,10 @@
   "admin.api.flag.integrations-fptchat": {
     "defaultMessage": "Tích hợp FPT Chat",
     "description": "Nhãn cờ tính năng integrations.fptchat_enabled"
+  },
+  "admin.api.flag.kb-faq-autogen": {
+    "defaultMessage": "Tự sinh FAQ khi tải văn bản lên",
+    "description": "Nhãn cờ tính năng kb.faq_autogen"
   },
   "admin.api.flag.memory-runtime": {
     "defaultMessage": "Bộ nhớ nhân viên số lúc chạy",
@@ -399,6 +407,10 @@
     "defaultMessage": "Sửa máy chủ kết nối hệ thống",
     "description": "Nhãn loại sự kiện nhật ký `admin.mcp.server_update`"
   },
+  "admin.audit.event.admin-mcp-tool-approve": {
+    "defaultMessage": "Duyệt công cụ bị giữ lại",
+    "description": "Nhãn loại sự kiện nhật ký `admin.mcp.tool_approve` (#3140): quản trị duyệt định nghĩa công cụ đã xem"
+  },
   "admin.audit.event.admin-mcp-tool-label": {
     "defaultMessage": "Đổi tên hiển thị của công cụ",
     "description": "Nhãn loại sự kiện nhật ký `admin.mcp.tool_label`"
@@ -507,6 +519,10 @@
     "defaultMessage": "Xem trước tệp sẽ đính kèm của phiếu duyệt",
     "description": "Nhãn loại sự kiện nhật ký `approval.file_previewed` (spec run-form-inputs-image-preview R-6): người duyệt mở xem một tệp (vd ảnh bằng chứng) mà việc duyệt sẽ đính kèm"
   },
+  "admin.audit.event.approval-mail-body-viewed": {
+    "defaultMessage": "Đọc nội dung mail của phiếu duyệt gửi thư",
+    "description": "Nhãn loại sự kiện nhật ký `approval.mail_body_viewed` (spec approval-mail-row-reject-note R-10): người duyệt mở đọc phần nội dung thư sẽ gửi; nhật ký chỉ ghi mã phiếu"
+  },
   "admin.audit.event.approval-parent-approver-refused": {
     "defaultMessage": "Không tự duyệt theo người duyệt ca trước",
     "description": "Nhãn loại sự kiện nhật ký `approval.parent_approver.refused` (#1831): bước duyệt không được tự duyệt thay người đã duyệt ca trước, chờ người duyệt"
@@ -603,6 +619,10 @@
     "defaultMessage": "Phát hiện chênh lệch",
     "description": "Nhãn loại sự kiện nhật ký `detection.found`"
   },
+  "admin.audit.event.device-client-announced": {
+    "defaultMessage": "Máy báo các tính năng hỗ trợ",
+    "description": "Nhãn loại sự kiện nhật ký `device.client.announced`"
+  },
   "admin.audit.event.device-enrolled": {
     "defaultMessage": "Đăng ký thiết bị",
     "description": "Nhãn loại sự kiện nhật ký `device.enrolled`"
@@ -610,6 +630,10 @@
   "admin.audit.event.device-grants-updated": {
     "defaultMessage": "Đổi quyền của thiết bị",
     "description": "Nhãn loại sự kiện nhật ký `device.grants.updated`"
+  },
+  "admin.audit.event.device-job-folder-picked": {
+    "defaultMessage": "Chọn thư mục trên máy cho một bước",
+    "description": "Nhãn loại sự kiện nhật ký `device.job.folder_picked`"
   },
   "admin.audit.event.device-job-requeued": {
     "defaultMessage": "Xếp lại việc cho thiết bị",
@@ -654,6 +678,10 @@
   "admin.audit.event.device-updated": {
     "defaultMessage": "Sửa thông tin thiết bị",
     "description": "Nhãn loại sự kiện nhật ký `device.updated`"
+  },
+  "admin.audit.event.device-upload-hosts-updated": {
+    "defaultMessage": "Đổi nơi nhận file gửi từ máy",
+    "description": "Nhãn loại sự kiện nhật ký `device.upload_hosts.updated`"
   },
   "admin.audit.event.edge-job-degraded": {
     "defaultMessage": "Thiết bị dừng việc có lý do",
@@ -742,6 +770,10 @@
   "admin.audit.event.feedback-viewed-by-domain-lead": {
     "defaultMessage": "Lead mảng xem báo lỗi & góp ý của người cùng mảng",
     "description": "Nhãn loại sự kiện nhật ký `feedback.viewed_by_domain_lead` (spec platform-feedback R-21): lead mở chi tiết hoặc tải tệp của báo cáo không phải của mình"
+  },
+  "admin.audit.event.folder-transfer-finished": {
+    "defaultMessage": "Xong gửi file từ thư mục trên máy",
+    "description": "Nhãn loại sự kiện nhật ký `folder_transfer.finished`"
   },
   "admin.audit.event.governance-denied": {
     "defaultMessage": "Cổng quản trị từ chối thao tác",
@@ -974,6 +1006,10 @@
   "admin.audit.event.pack-waiting-library": {
     "defaultMessage": "Gói nhân viên số chờ thư viện kỹ năng",
     "description": "Nhãn loại sự kiện nhật ký `pack.waiting_library`"
+  },
+  "admin.audit.event.page-shot-capture": {
+    "defaultMessage": "Chụp ảnh trang web",
+    "description": "Nhãn loại sự kiện nhật ký `page_shot.capture`"
   },
   "admin.audit.event.param-set-updated": {
     "defaultMessage": "Sửa bộ tham số chạy",
@@ -1403,6 +1439,50 @@
     "defaultMessage": "Xem trước dữ liệu",
     "description": "Nhãn loại sự kiện nhật ký `upload.previewed`"
   },
+  "admin.audit.event.work-intake-attachment-expired": {
+    "defaultMessage": "Tệp đính kèm phiếu đăng ký Oshin số hết hạn lưu",
+    "description": "Nhãn loại sự kiện nhật ký `work_intake.attachment_expired`"
+  },
+  "admin.audit.event.work-intake-created": {
+    "defaultMessage": "Tạo phiếu đăng ký Oshin số",
+    "description": "Nhãn loại sự kiện nhật ký `work_intake.created`"
+  },
+  "admin.audit.event.work-intake-drafts-withdrawn": {
+    "defaultMessage": "Tự rút phiếu nháp đăng ký Oshin số để quá lâu",
+    "description": "Nhãn loại sự kiện nhật ký `work_intake.drafts_withdrawn` (D12: nháp không sửa quá AGENTOS_WORK_INTAKE_DRAFT_IDLE_DAYS ngày)"
+  },
+  "admin.audit.event.work-intake-duplicate-acknowledged": {
+    "defaultMessage": "Người gửi trả lời kết quả kiểm trùng phiếu đăng ký Oshin số",
+    "description": "Nhãn loại sự kiện nhật ký `work_intake.duplicate_acknowledged`"
+  },
+  "admin.audit.event.work-intake-duplicate-checked": {
+    "defaultMessage": "Kiểm trùng phiếu đăng ký Oshin số",
+    "description": "Nhãn loại sự kiện nhật ký `work_intake.duplicate_checked`"
+  },
+  "admin.audit.event.work-intake-exported": {
+    "defaultMessage": "Xuất danh sách phiếu đăng ký Oshin số",
+    "description": "Nhãn loại sự kiện nhật ký `work_intake.exported` (routes_work_intake_manage: team tải tệp Excel/CSV/JSON theo bộ lọc)"
+  },
+  "admin.audit.event.work-intake-status-changed": {
+    "defaultMessage": "Đổi trạng thái phiếu đăng ký Oshin số",
+    "description": "Nhãn loại sự kiện nhật ký `work_intake.status_changed`"
+  },
+  "admin.audit.event.work-intake-submitted": {
+    "defaultMessage": "Gửi phiếu đăng ký Oshin số cho team AI",
+    "description": "Nhãn loại sự kiện nhật ký `work_intake.submitted`"
+  },
+  "admin.audit.event.work-intake-teach-linked": {
+    "defaultMessage": "Gắn phiên dạy việc vào phiếu đăng ký Oshin số",
+    "description": "Nhãn loại sự kiện nhật ký `work_intake.teach_linked` (routes_work_intake_bridge: nút Bắt đầu dạy việc gắn phiên dạy vào phiếu)"
+  },
+  "admin.audit.event.work-intake-updated": {
+    "defaultMessage": "Sửa thông tin quản lý phiếu đăng ký Oshin số",
+    "description": "Nhãn loại sự kiện nhật ký `work_intake.updated` (D22: team sửa người phụ trách, người dạy, phiếu trùng…)"
+  },
+  "admin.audit.event.work-intake-viewed-cross-tenant": {
+    "defaultMessage": "Xem phiếu đăng ký Oshin số của pháp nhân khác",
+    "description": "Nhãn loại sự kiện nhật ký `work_intake.viewed_cross_tenant`"
+  },
   "admin.audit.event.worker-archived": {
     "defaultMessage": "Lưu trữ nhân viên số",
     "description": "Nhãn loại sự kiện nhật ký `worker.archived`"
@@ -1442,6 +1522,10 @@
   "admin.audit.event.workflow-cloned": {
     "defaultMessage": "Nhân bản quy trình",
     "description": "Nhãn loại sự kiện nhật ký `workflow.cloned`"
+  },
+  "admin.audit.event.workflow-created-from-source": {
+    "defaultMessage": "Tạo quy trình từ bản định nghĩa",
+    "description": "Nhãn loại sự kiện nhật ký `workflow.created_from_source`"
   },
   "admin.audit.event.workflow-deleted": {
     "defaultMessage": "Xóa quy trình",
@@ -1487,6 +1571,14 @@
     "defaultMessage": "Phát hành lại quy trình với bảng tra cứu mới nhất",
     "description": "Nhãn loại sự kiện nhật ký `workflow.republished_latest_tables`"
   },
+  "admin.audit.event.workflow-source-drafted": {
+    "defaultMessage": "Lưu nháp bản định nghĩa quy trình",
+    "description": "Nhãn loại sự kiện nhật ký `workflow.source_drafted`"
+  },
+  "admin.audit.event.workflow-source-edited": {
+    "defaultMessage": "Sửa bước quy trình từ bản nguồn",
+    "description": "Nhãn loại sự kiện nhật ký `workflow.source_edited` (api/_workflows_source_edit.py): sửa bước từ bản nguồn dạng pack, xuất bản thành version mới"
+  },
   "admin.audit.event.workflow-template-downloaded": {
     "defaultMessage": "Xem / tải mẫu cố định của ô tệp",
     "description": "Nhãn loại sự kiện nhật ký `workflow_template.downloaded`"
@@ -1498,6 +1590,10 @@
   "admin.audit.event.workflow-template-used": {
     "defaultMessage": "Dùng mẫu cố định của ô tệp",
     "description": "Nhãn loại sự kiện nhật ký `workflow_template.used`"
+  },
+  "admin.audit.event.workflow-text-edited": {
+    "defaultMessage": "Sửa câu chữ quy trình",
+    "description": "Nhãn loại sự kiện nhật ký `workflow.text_edited` (api/_workflows_text_edit.py): sửa câu chữ hiển thị, xuất bản thành version mới"
   },
   "admin.audit.event.workflow-transferred": {
     "defaultMessage": "Chuyển chủ quy trình",
@@ -5059,6 +5155,10 @@
     "defaultMessage": "Bảng",
     "description": "Cột tên bảng"
   },
+  "admin.pack-tables.col-table-status": {
+    "defaultMessage": "Tình trạng bảng",
+    "description": "Cột cho biết quy trình có dùng bản mới nhất của bảng"
+  },
   "admin.pack-tables.col-version": {
     "defaultMessage": "Phiên bản",
     "description": "Cột phiên bản"
@@ -5090,6 +5190,22 @@
   "admin.pack-tables.empty-title": {
     "defaultMessage": "Chuỗi này chưa có bảng tra cứu",
     "description": "Trạng thái rỗng"
+  },
+  "admin.pack-tables.filter-all": {
+    "defaultMessage": "Tất cả",
+    "description": "Hiện mọi giá trị của cột"
+  },
+  "admin.pack-tables.filter-column": {
+    "defaultMessage": "Lọc theo {column}",
+    "description": "Nhãn lọc theo cột đúng/sai"
+  },
+  "admin.pack-tables.filter-off": {
+    "defaultMessage": "Đã tắt",
+    "description": "Lọc các ô đã tắt"
+  },
+  "admin.pack-tables.filter-on": {
+    "defaultMessage": "Đã bật",
+    "description": "Lọc các ô đã bật"
   },
   "admin.pack-tables.flagged": {
     "defaultMessage": " {n, plural, other {# quy trình được đánh dấu cần phát hành lại.}}",
@@ -5123,6 +5239,10 @@
     "defaultMessage": "Chưa có quy trình nào dùng bảng này.",
     "description": "Không có quy trình dùng bảng"
   },
+  "admin.pack-tables.no-matches": {
+    "defaultMessage": "Không có dòng phù hợp.",
+    "description": "Không có dòng khớp bộ lọc và từ khoá"
+  },
   "admin.pack-tables.open": {
     "defaultMessage": "Mở",
     "description": "Nút mở bảng"
@@ -5130,6 +5250,10 @@
   "admin.pack-tables.open-aria": {
     "defaultMessage": "Mở bảng {name}",
     "description": "aria-label nút mở bảng"
+  },
+  "admin.pack-tables.own-tenant": {
+    "defaultMessage": "Chuỗi của bạn: {entity}",
+    "description": "Chuỗi của người sửa bảng, không có quyền chọn chuỗi khác"
   },
   "admin.pack-tables.region-aria": {
     "defaultMessage": "Bảng {name}",
@@ -5166,6 +5290,10 @@
   "admin.pack-tables.saved": {
     "defaultMessage": "Đã lưu bảng “{name}” thành phiên bản {version}.",
     "description": "Thông báo lưu bảng; {name} = tên bảng, {version} = phiên bản mới"
+  },
+  "admin.pack-tables.search": {
+    "defaultMessage": "Tìm trong bảng",
+    "description": "Nhãn ô tìm trong các cột chữ"
   },
   "admin.pack-tables.stale": {
     "defaultMessage": "Cần phát hành lại",
@@ -9379,6 +9507,22 @@
     "defaultMessage": "Gỡ · {reason}",
     "description": "Thông tin gỡ"
   },
+  "kb.doc-upload-dialog-footer.ask": {
+    "defaultMessage": "Bỏ thông tin đã nhập?",
+    "description": "Câu hỏi khi đóng hộp thoại đang nhập dở"
+  },
+  "kb.doc-upload-dialog-footer.cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Nút đóng hộp thoại"
+  },
+  "kb.doc-upload-dialog-footer.discard": {
+    "defaultMessage": "Bỏ và đóng",
+    "description": "Nút bỏ dữ liệu đã nhập"
+  },
+  "kb.doc-upload-dialog-footer.keep": {
+    "defaultMessage": "Nhập tiếp",
+    "description": "Nút ở lại hộp thoại"
+  },
   "kb.doc-upload-duplicates.ack": {
     "defaultMessage": "Vẫn tải lên như văn bản mới",
     "description": "Ô chọn"
@@ -9508,7 +9652,7 @@
     "description": "Nhãn"
   },
   "kb.document-filters.search-ph": {
-    "defaultMessage": "ID, mã hiệu hoặc tên (gõ không dấu cũng được)…",
+    "defaultMessage": "ID, mã, tên (không cần dấu)",
     "description": "Placeholder"
   },
   "kb.document-filters.status": {
@@ -9800,7 +9944,7 @@
     "description": "Đang chạy"
   },
   "kb.document-upload-form.code": {
-    "defaultMessage": "Mã văn bản *",
+    "defaultMessage": "Mã văn bản",
     "description": "Nhãn"
   },
   "kb.document-upload-form.code-hint": {
@@ -9816,7 +9960,7 @@
     "description": "Gợi ý"
   },
   "kb.document-upload-form.from": {
-    "defaultMessage": "Hiệu lực từ *",
+    "defaultMessage": "Hiệu lực từ",
     "description": "Nhãn"
   },
   "kb.document-upload-form.from-hint": {
@@ -9838,6 +9982,14 @@
   "kb.document-upload-form.reading-link": {
     "defaultMessage": "Đang đọc liên kết…",
     "description": "Đang chạy"
+  },
+  "kb.document-upload-form.sec-access": {
+    "defaultMessage": "Phạm vi và quyền xem",
+    "description": "Tiêu đề nhóm ô trong hộp thoại"
+  },
+  "kb.document-upload-form.sec-info": {
+    "defaultMessage": "Thông tin văn bản",
+    "description": "Tiêu đề nhóm ô trong hộp thoại"
   },
   "kb.document-upload-form.title": {
     "defaultMessage": "Thêm văn bản",
@@ -12480,7 +12632,7 @@
     "description": "Nút mở ca làm của thẻ ý định"
   },
   "kb.labels.intent-session-wait": {
-    "defaultMessage": "Phiên đăng nhập đã hết hạn — anh chị mở lại / đăng nhập lại Portal, việc sẽ tự chạy tiếp.",
+    "defaultMessage": "Phiên đăng nhập đã hết hạn — anh chị đăng xuất rồi đăng nhập lại bằng tài khoản công ty (trên Cowork hoặc Portal), việc sẽ tự chạy tiếp.",
     "description": "Trạng thái thẻ khi lượt chạy chờ người đăng nhập lại do phiên hết hạn"
   },
   "kb.labels.intent-steps": {
@@ -15340,7 +15492,7 @@
     "description": "Gợi ý"
   },
   "kb.upload-category-picker.label": {
-    "defaultMessage": "Danh mục nghiệp vụ *",
+    "defaultMessage": "Danh mục nghiệp vụ",
     "description": "Nhãn"
   },
   "kb.upload-category-picker.none": {
@@ -16071,6 +16223,18 @@
     "defaultMessage": "Quy trình đang tiết kiệm được gì, chỗ nào đang nghẽn, và mục tiêu cải thiện đang đi tới đâu.",
     "description": "Mô tả trang"
   },
+  "misc.insights.page.loading": {
+    "defaultMessage": "Đang tải…",
+    "description": "Spinner khi chưa biết quyền của người xem"
+  },
+  "misc.insights.page.no-overview": {
+    "defaultMessage": "Bạn chưa có quyền xem tab Tổng quan",
+    "description": "Người không có insights.view_domain mở /insights/overview"
+  },
+  "misc.insights.page.no-overview-hint": {
+    "defaultMessage": "Tab này dành cho trưởng phòng và quản trị nền tảng. Các tab Giá trị, Điểm nghẽn, Mục tiêu vẫn mở được.",
+    "description": "Giải thích thiếu quyền tab Tổng quan"
+  },
   "misc.insights.page.tab.bottlenecks": {
     "defaultMessage": "Điểm nghẽn",
     "description": "Tab điểm nghẽn"
@@ -16078,6 +16242,10 @@
   "misc.insights.page.tab.goals": {
     "defaultMessage": "Mục tiêu",
     "description": "Tab mục tiêu"
+  },
+  "misc.insights.page.tab.overview": {
+    "defaultMessage": "Tổng quan",
+    "description": "Tab tổng quan (ticket theo phòng ban)"
   },
   "misc.insights.page.tab.value": {
     "defaultMessage": "Giá trị",
@@ -16090,6 +16258,10 @@
   "misc.insights.page.title": {
     "defaultMessage": "Giá trị & điểm nghẽn",
     "description": "Tiêu đề trang Giá trị & điểm nghẽn"
+  },
+  "misc.insights.page.today": {
+    "defaultMessage": "Hôm nay",
+    "description": "Nút kỳ 'Hôm nay' (chỉ tab Tổng quan)"
   },
   "misc.insights.page.window": {
     "defaultMessage": "Khoảng thời gian",
@@ -16110,6 +16282,554 @@
   "misc.insights.sparkline.empty": {
     "defaultMessage": "Không có số liệu trong khoảng này.",
     "description": "Biểu đồ xu hướng không có điểm dữ liệu"
+  },
+  "misc.insights.tickets.approvals.auto": {
+    "defaultMessage": "Tự duyệt",
+    "description": "Phiếu được hệ thống tự duyệt"
+  },
+  "misc.insights.tickets.approvals.down": {
+    "defaultMessage": "Giảm {d} điểm so với kỳ trước",
+    "description": "Chênh tỉ lệ tự duyệt, giảm"
+  },
+  "misc.insights.tickets.approvals.human": {
+    "defaultMessage": "Người duyệt",
+    "description": "Phiếu do người duyệt hoặc từ chối"
+  },
+  "misc.insights.tickets.approvals.no-previous": {
+    "defaultMessage": "Kỳ trước chưa có phiếu nào được quyết",
+    "description": "Không so được vì kỳ trước 0 phiếu"
+  },
+  "misc.insights.tickets.approvals.none": {
+    "defaultMessage": "Chưa có phiếu nào được quyết trong kỳ này.",
+    "description": "Khối tự duyệt khi 0 phiếu"
+  },
+  "misc.insights.tickets.approvals.part-tip": {
+    "defaultMessage": "{label} · {n} phiếu · {pct} · kỳ trước {before}",
+    "description": "Tooltip một đoạn tự duyệt / người duyệt"
+  },
+  "misc.insights.tickets.approvals.previous-tip": {
+    "defaultMessage": "{label} · Kỳ trước ({range}) · {n} phiếu",
+    "description": "Tooltip nút 'kỳ trước N' dưới một dòng chú thích tự duyệt / người duyệt; {range} = khoảng ngày kỳ trước"
+  },
+  "misc.insights.tickets.approvals.rate-tip": {
+    "defaultMessage": "Tự duyệt {pct} của {total} phiếu đã quyết · kỳ trước {before}",
+    "description": "Tooltip tỉ lệ tự duyệt"
+  },
+  "misc.insights.tickets.approvals.same": {
+    "defaultMessage": "Không đổi so với kỳ trước",
+    "description": "Tỉ lệ tự duyệt không đổi"
+  },
+  "misc.insights.tickets.approvals.title": {
+    "defaultMessage": "Phiếu được tự duyệt",
+    "description": "Tiêu đề khối tỉ lệ phiếu tự duyệt"
+  },
+  "misc.insights.tickets.approvals.up": {
+    "defaultMessage": "Tăng {d} điểm so với kỳ trước",
+    "description": "Chênh tỉ lệ tự duyệt, tăng; {d} = số điểm phần trăm"
+  },
+  "misc.insights.tickets.delta.aria": {
+    "defaultMessage": "{key}: {formula}",
+    "description": "aria-label nhãn tăng giảm; {formula} = công thức"
+  },
+  "misc.insights.tickets.delta.down": {
+    "defaultMessage": "Công thức: {now} so với {before}, giảm {d}",
+    "description": "Tooltip nhãn giảm"
+  },
+  "misc.insights.tickets.delta.new": {
+    "defaultMessage": "mới",
+    "description": "Nhãn: kỳ trước bằng 0"
+  },
+  "misc.insights.tickets.delta.new-tip": {
+    "defaultMessage": "Công thức: {now} so với 0 ở kỳ trước",
+    "description": "Tooltip nhãn 'mới'"
+  },
+  "misc.insights.tickets.delta.previous": {
+    "defaultMessage": "kỳ trước {n}",
+    "description": "Nút số của kỳ trước, đặt dưới / cạnh số kỳ này"
+  },
+  "misc.insights.tickets.delta.same": {
+    "defaultMessage": "Công thức: {now} so với {before}, không đổi",
+    "description": "Tooltip nhãn không đổi"
+  },
+  "misc.insights.tickets.delta.up": {
+    "defaultMessage": "Công thức: {now} so với {before}, tăng {d}",
+    "description": "Tooltip nhãn tăng"
+  },
+  "misc.insights.tickets.department.label": {
+    "defaultMessage": "Phòng ban",
+    "description": "Nhãn ô chọn phòng ban của tab Tổng quan"
+  },
+  "misc.insights.tickets.department.loading": {
+    "defaultMessage": "Đang tải danh sách phòng…",
+    "description": "Spinner khi tải phòng ban"
+  },
+  "misc.insights.tickets.department.none": {
+    "defaultMessage": "Bạn chưa xem được dashboard của phòng nào",
+    "description": "Người xem không lead phòng nào có dashboard"
+  },
+  "misc.insights.tickets.department.none-hint": {
+    "defaultMessage": "Tab này dành cho trưởng phòng và quản trị nền tảng.",
+    "description": "Giải thích khi không có phòng nào"
+  },
+  "misc.insights.tickets.department.not-configured": {
+    "defaultMessage": "Phòng này chưa có dashboard",
+    "description": "Phòng ban chưa khai khối insights"
+  },
+  "misc.insights.tickets.department.not-configured-hint": {
+    "defaultMessage": "Gói phòng ban chưa khai cách tính số cho tab Tổng quan.",
+    "description": "Giải thích phòng chưa có dashboard"
+  },
+  "misc.insights.tickets.department.unknown": {
+    "defaultMessage": "Bạn không xem được dashboard của phòng {id}.",
+    "description": "Mã phòng trên URL không thuộc các phòng người xem được xem"
+  },
+  "misc.insights.tickets.drawer.changed": {
+    "defaultMessage": "Số vừa thay đổi từ {from} thành {to}.",
+    "description": "Số trên ô khác tổng dòng vì dữ liệu vừa đổi"
+  },
+  "misc.insights.tickets.drawer.choices": {
+    "defaultMessage": "Chọn danh sách",
+    "description": "Nhãn a11y nhóm nút chuyển danh sách trong ngăn"
+  },
+  "misc.insights.tickets.drawer.close": {
+    "defaultMessage": "Đóng",
+    "description": "aria-label nút đóng ngăn nguồn"
+  },
+  "misc.insights.tickets.drawer.empty": {
+    "defaultMessage": "Không có dòng nào trong danh sách này.",
+    "description": "Ngăn nguồn trống"
+  },
+  "misc.insights.tickets.drawer.error": {
+    "defaultMessage": "Không tải được danh sách — vui lòng thử lại.",
+    "description": "Lỗi tải dòng nguồn"
+  },
+  "misc.insights.tickets.drawer.how": {
+    "defaultMessage": "Cách tính",
+    "description": "Nhãn phần cách tính"
+  },
+  "misc.insights.tickets.drawer.how-all": {
+    "defaultMessage": "Mỗi ticket tính một lần, vào kỳ có lần đầu hệ thống thấy nó.",
+    "description": "Cách tính: mọi ticket"
+  },
+  "misc.insights.tickets.drawer.how-approval-all": {
+    "defaultMessage": "Mọi phiếu đã duyệt hoặc từ chối, theo thời điểm quyết. Không tính phiếu đã huỷ.",
+    "description": "Cách tính: mọi phiếu đã quyết"
+  },
+  "misc.insights.tickets.drawer.how-auto": {
+    "defaultMessage": "Phiếu được duyệt mà người quyết là hệ thống, theo thời điểm quyết.",
+    "description": "Cách tính: tự duyệt"
+  },
+  "misc.insights.tickets.drawer.how-auto-done": {
+    "defaultMessage": "Quy trình đã kết luận thành công và ticket chưa từng có dòng lỗi.",
+    "description": "Cách tính: trọn luồng"
+  },
+  "misc.insights.tickets.drawer.how-human": {
+    "defaultMessage": "Phiếu do người duyệt hoặc từ chối, theo thời điểm quyết. Không tính phiếu đã huỷ.",
+    "description": "Cách tính: người duyệt"
+  },
+  "misc.insights.tickets.drawer.how-manual-done": {
+    "defaultMessage": "Dòng lỗi mới nhất đã được người xử lý tay.",
+    "description": "Cách tính: xử lý tay"
+  },
+  "misc.insights.tickets.drawer.how-needs-review": {
+    "defaultMessage": "Ticket đang có dòng mở vì AI chưa chắc kết quả.",
+    "description": "Cách tính: AI chưa chắc"
+  },
+  "misc.insights.tickets.drawer.how-project": {
+    "defaultMessage": "Ticket có mã bắt đầu bằng {key}-, tính vào kỳ có lần đầu hệ thống thấy ticket.",
+    "description": "Cách tính: theo dự án"
+  },
+  "misc.insights.tickets.drawer.how-reminder": {
+    "defaultMessage": "Mỗi ticket khác nhau đã được ghi nhắc thành công ở mốc này, tính một lần.",
+    "description": "Cách tính: ticket đã nhắc"
+  },
+  "misc.insights.tickets.drawer.how-reminder-failed": {
+    "defaultMessage": "Các lần ghi nhắc bị lỗi ở mốc này.",
+    "description": "Cách tính: ghi nhắc lỗi"
+  },
+  "misc.insights.tickets.drawer.how-rerun-done": {
+    "defaultMessage": "Dòng lỗi mới nhất đã được chạy lại và quy trình đã kết luận thành công.",
+    "description": "Cách tính: chạy lại thành công"
+  },
+  "misc.insights.tickets.drawer.how-running": {
+    "defaultMessage": "Ticket còn lượt chạy chưa kết thúc hoặc đang chờ người.",
+    "description": "Cách tính: đang chạy / chờ người"
+  },
+  "misc.insights.tickets.drawer.how-system-error": {
+    "defaultMessage": "Ticket đang có dòng lỗi mở do hệ thống hoặc công cụ.",
+    "description": "Cách tính: lỗi hệ thống"
+  },
+  "misc.insights.tickets.drawer.how-type": {
+    "defaultMessage": "Ticket có mã loại {code} ở lượt tiếp nhận mới nhất.",
+    "description": "Cách tính: theo loại yêu cầu"
+  },
+  "misc.insights.tickets.drawer.how-unclassified": {
+    "defaultMessage": "Lượt tiếp nhận mới nhất của ticket không có mã loại.",
+    "description": "Cách tính: chưa phân loại"
+  },
+  "misc.insights.tickets.drawer.how-unconcluded": {
+    "defaultMessage": "Không còn lượt chạy nào nhưng quy trình chưa có kết luận.",
+    "description": "Cách tính: chưa có kết luận"
+  },
+  "misc.insights.tickets.drawer.loading": {
+    "defaultMessage": "Đang tải danh sách…",
+    "description": "Spinner khi tải dòng nguồn"
+  },
+  "misc.insights.tickets.drawer.more": {
+    "defaultMessage": "Tải thêm",
+    "description": "Nút tải trang tiếp theo"
+  },
+  "misc.insights.tickets.drawer.period": {
+    "defaultMessage": "Kỳ",
+    "description": "Nhãn kỳ của danh sách"
+  },
+  "misc.insights.tickets.drawer.title-approval-all": {
+    "defaultMessage": "Phiếu đã quyết",
+    "description": "Tiêu đề ngăn: mọi phiếu đã duyệt hoặc từ chối"
+  },
+  "misc.insights.tickets.drawer.title-auto": {
+    "defaultMessage": "Phiếu tự duyệt",
+    "description": "Tiêu đề ngăn: phiếu được tự duyệt"
+  },
+  "misc.insights.tickets.drawer.title-human": {
+    "defaultMessage": "Phiếu người duyệt",
+    "description": "Tiêu đề ngăn: phiếu do người quyết"
+  },
+  "misc.insights.tickets.drawer.title-project": {
+    "defaultMessage": "Ticket dự án {key}",
+    "description": "Tiêu đề ngăn: ticket của một dự án"
+  },
+  "misc.insights.tickets.drawer.title-reminder": {
+    "defaultMessage": "Ticket được nhắc {label}",
+    "description": "Tiêu đề ngăn: ticket đã nhắc ở một mốc"
+  },
+  "misc.insights.tickets.drawer.title-reminder-failed": {
+    "defaultMessage": "Lần ghi nhắc lỗi {label}",
+    "description": "Tiêu đề ngăn: các lần ghi nhắc lỗi ở một mốc"
+  },
+  "misc.insights.tickets.drawer.title-status": {
+    "defaultMessage": "Ticket: {label}",
+    "description": "Tiêu đề ngăn: ticket của một nhóm trạng thái"
+  },
+  "misc.insights.tickets.drawer.title-status-all": {
+    "defaultMessage": "Ticket tiếp nhận",
+    "description": "Tiêu đề ngăn: mọi ticket của kỳ"
+  },
+  "misc.insights.tickets.drawer.title-type": {
+    "defaultMessage": "Ticket loại {code}",
+    "description": "Tiêu đề ngăn: ticket của một loại yêu cầu"
+  },
+  "misc.insights.tickets.drawer.title-unclassified": {
+    "defaultMessage": "Ticket chưa phân loại",
+    "description": "Tiêu đề ngăn: ticket chưa phân loại"
+  },
+  "misc.insights.tickets.drawer.total": {
+    "defaultMessage": "{n} dòng",
+    "description": "Tổng số dòng của danh sách"
+  },
+  "misc.insights.tickets.empty-period": {
+    "defaultMessage": "Chưa có ticket nào trong kỳ này.",
+    "description": "Một khối của tab Tổng quan khi kỳ không có dữ liệu"
+  },
+  "misc.insights.tickets.export.error": {
+    "defaultMessage": "Không xuất được tệp Excel.",
+    "description": "Lỗi xuất khi server không trả câu cụ thể"
+  },
+  "misc.insights.tickets.export.running": {
+    "defaultMessage": "Đang xuất…",
+    "description": "Nút Xuất Excel khi đang tải"
+  },
+  "misc.insights.tickets.export.xlsx": {
+    "defaultMessage": "Xuất Excel",
+    "description": "Nút tải tệp xlsx của tab Tổng quan"
+  },
+  "misc.insights.tickets.heading": {
+    "defaultMessage": "Tổng quan ticket",
+    "description": "Tiêu đề ẩn (sr-only) của tab Tổng quan"
+  },
+  "misc.insights.tickets.load-error": {
+    "defaultMessage": "Không tải được tổng quan — vui lòng thử lại.",
+    "description": "Lỗi tải summary"
+  },
+  "misc.insights.tickets.loading": {
+    "defaultMessage": "Đang tải tổng quan…",
+    "description": "Spinner khi tải tab Tổng quan"
+  },
+  "misc.insights.tickets.not-configured": {
+    "defaultMessage": "Chưa cấu hình",
+    "description": "Một khối của tab Tổng quan khi phòng ban chưa khai vai cho khối đó"
+  },
+  "misc.insights.tickets.not-configured-hint": {
+    "defaultMessage": "Phòng này chưa khai cách tính cho khối này.",
+    "description": "Giải thích dưới 'Chưa cấu hình'"
+  },
+  "misc.insights.tickets.open-aria": {
+    "defaultMessage": "{text}. Mở danh sách nguồn.",
+    "description": "aria-label của một con số bấm được; {text} = mô tả đủ nghĩa của số"
+  },
+  "misc.insights.tickets.period-current": {
+    "defaultMessage": "Kỳ này",
+    "description": "Nhãn kỳ đang xem"
+  },
+  "misc.insights.tickets.period-line": {
+    "defaultMessage": "Kỳ này: {current} · so với kỳ trước: {previous} · số lúc {asOf}",
+    "description": "Dòng mô tả kỳ của tab Tổng quan"
+  },
+  "misc.insights.tickets.period-previous": {
+    "defaultMessage": "Kỳ trước",
+    "description": "Nhãn kỳ liền trước, dài bằng kỳ đang xem"
+  },
+  "misc.insights.tickets.projects.bar-tip": {
+    "defaultMessage": "{key} · {period} ({range}) · {n} ticket",
+    "description": "Tooltip số / thanh của một kỳ; {key} = dự án hoặc loại, {period} = Kỳ này/Kỳ trước"
+  },
+  "misc.insights.tickets.projects.heading": {
+    "defaultMessage": "Theo dự án",
+    "description": "Tiêu đề phần dự án khi chưa cấu hình (không có tổng)"
+  },
+  "misc.insights.tickets.projects.heading-total": {
+    "defaultMessage": "Theo dự án · tổng {total}, kỳ trước {previous}",
+    "description": "Tiêu đề phần dự án; {total}/{previous} = tổng ticket các dự án kỳ này / kỳ trước"
+  },
+  "misc.insights.tickets.projects.title": {
+    "defaultMessage": "Ticket theo dự án và loại yêu cầu",
+    "description": "Tiêu đề khối dự án + loại yêu cầu"
+  },
+  "misc.insights.tickets.range": {
+    "defaultMessage": "{from} – {to}",
+    "description": "Khoảng ngày của một kỳ; {from}/{to} = ngày đầu/cuối"
+  },
+  "misc.insights.tickets.reminders.before": {
+    "defaultMessage": "{label} {n}",
+    "description": "Số ticket nhắc ở mốc liền trước; {label} = ngày hoặc giờ"
+  },
+  "misc.insights.tickets.reminders.before-yesterday": {
+    "defaultMessage": "hôm qua {n}",
+    "description": "Số ticket nhắc ở mốc liền trước khi mốc đó là hôm qua (giữa câu, viết thường)"
+  },
+  "misc.insights.tickets.reminders.chart": {
+    "defaultMessage": "Số ticket được nhắc theo thời gian",
+    "description": "Nhãn nhóm các điểm của đường nhắc"
+  },
+  "misc.insights.tickets.reminders.empty": {
+    "defaultMessage": "Chưa có lượt quét nào trong kỳ này.",
+    "description": "Đường nhắc khi không có lượt quét"
+  },
+  "misc.insights.tickets.reminders.err": {
+    "defaultMessage": "Có lần ghi nhắc lỗi",
+    "description": "Nhãn a11y dấu ! đầu dòng tóm tắt"
+  },
+  "misc.insights.tickets.reminders.failed": {
+    "defaultMessage": "{n} lỗi",
+    "description": "Số lần ghi nhắc lỗi ở mốc gần nhất"
+  },
+  "misc.insights.tickets.reminders.failed-tip": {
+    "defaultMessage": "{label} · {n} lần ghi nhắc bị lỗi",
+    "description": "Tooltip số lần ghi nhắc lỗi"
+  },
+  "misc.insights.tickets.reminders.last-run": {
+    "defaultMessage": "Lượt quét gần nhất: {time}",
+    "description": "Thời điểm lượt quét nhắc gần nhất"
+  },
+  "misc.insights.tickets.reminders.latest": {
+    "defaultMessage": "{n} ticket",
+    "description": "Số ticket nhắc ở mốc gần nhất"
+  },
+  "misc.insights.tickets.reminders.latest-tip": {
+    "defaultMessage": "{label} · {n} ticket đã nhắc",
+    "description": "Tooltip số ticket nhắc của một mốc"
+  },
+  "misc.insights.tickets.reminders.ok": {
+    "defaultMessage": "Không có lần ghi nhắc lỗi",
+    "description": "Nhãn a11y dấu ✓ đầu dòng tóm tắt"
+  },
+  "misc.insights.tickets.reminders.point-tip": {
+    "defaultMessage": "{label} · {n} ticket đã nhắc · {f} lần ghi lỗi",
+    "description": "Tooltip một điểm của đường nhắc; {label} = ngày hoặc giờ"
+  },
+  "misc.insights.tickets.reminders.title": {
+    "defaultMessage": "Nhắc ticket im lặng",
+    "description": "Tiêu đề khối đường nhắc ticket"
+  },
+  "misc.insights.tickets.reminders.today": {
+    "defaultMessage": "Hôm nay",
+    "description": "Đầu dòng tóm tắt: mốc gần nhất là hôm nay"
+  },
+  "misc.insights.tickets.reminders.when": {
+    "defaultMessage": "{day} {time}",
+    "description": "Mốc gần nhất ở đầu dòng tóm tắt; {day} = Hôm nay/Hôm qua/ngày, {time} = giờ quét"
+  },
+  "misc.insights.tickets.reminders.yesterday": {
+    "defaultMessage": "Hôm qua",
+    "description": "Đầu dòng tóm tắt: mốc gần nhất là hôm qua"
+  },
+  "misc.insights.tickets.rows.approval": {
+    "defaultMessage": "Phiếu duyệt",
+    "description": "Link mở danh sách phiếu duyệt của ticket"
+  },
+  "misc.insights.tickets.rows.approval-aria": {
+    "defaultMessage": "Mở phiếu duyệt của ticket {key}",
+    "description": "aria-label link phiếu duyệt"
+  },
+  "misc.insights.tickets.rows.caption": {
+    "defaultMessage": "Dòng gốc của số này",
+    "description": "Caption (sr-only) bảng dòng nguồn"
+  },
+  "misc.insights.tickets.rows.col-at": {
+    "defaultMessage": "Thời điểm",
+    "description": "Cột thời điểm của dòng"
+  },
+  "misc.insights.tickets.rows.col-open": {
+    "defaultMessage": "Mở",
+    "description": "Cột liên kết ca làm / phiếu duyệt"
+  },
+  "misc.insights.tickets.rows.col-state": {
+    "defaultMessage": "Trạng thái",
+    "description": "Cột trạng thái / nguyên nhân"
+  },
+  "misc.insights.tickets.rows.col-ticket": {
+    "defaultMessage": "Ticket",
+    "description": "Cột mã ticket"
+  },
+  "misc.insights.tickets.rows.col-title": {
+    "defaultMessage": "Tiêu đề",
+    "description": "Cột tiêu đề ticket"
+  },
+  "misc.insights.tickets.rows.decided-by": {
+    "defaultMessage": "người quyết {who}",
+    "description": "Người quyết phiếu; {who} = định danh"
+  },
+  "misc.insights.tickets.rows.jira-aria": {
+    "defaultMessage": "Mở ticket {key} trên Jira (tab mới)",
+    "description": "aria-label link Jira"
+  },
+  "misc.insights.tickets.rows.no-key": {
+    "defaultMessage": "Không có mã",
+    "description": "Dòng không gắn mã ticket"
+  },
+  "misc.insights.tickets.rows.no-title": {
+    "defaultMessage": "Chưa có tiêu đề",
+    "description": "Ticket chưa đọc được tiêu đề"
+  },
+  "misc.insights.tickets.rows.run": {
+    "defaultMessage": "Ca làm",
+    "description": "Link mở ca làm"
+  },
+  "misc.insights.tickets.rows.run-aria": {
+    "defaultMessage": "Mở ca làm của ticket {key}",
+    "description": "aria-label link ca làm"
+  },
+  "misc.insights.tickets.state.approved": {
+    "defaultMessage": "Đã duyệt",
+    "description": "Dòng phiếu: đã duyệt"
+  },
+  "misc.insights.tickets.state.failed": {
+    "defaultMessage": "Ghi nhắc lỗi",
+    "description": "Dòng nhắc: lần ghi nhắc bị lỗi"
+  },
+  "misc.insights.tickets.state.rejected": {
+    "defaultMessage": "Đã từ chối",
+    "description": "Dòng phiếu: đã từ chối"
+  },
+  "misc.insights.tickets.state.succeeded": {
+    "defaultMessage": "Đã ghi nhắc",
+    "description": "Dòng nhắc: ghi nhắc thành công"
+  },
+  "misc.insights.tickets.status.auto-done": {
+    "defaultMessage": "Trọn luồng",
+    "description": "Nhóm: quy trình kết luận thành công, chưa từng lỗi"
+  },
+  "misc.insights.tickets.status.group-auto": {
+    "defaultMessage": "Tự động hoàn toàn",
+    "description": "Nhóm chú thích: xong không cần người"
+  },
+  "misc.insights.tickets.status.group-error": {
+    "defaultMessage": "Đang lỗi",
+    "description": "Nhóm chú thích: đang lỗi hệ thống hoặc AI chưa chắc"
+  },
+  "misc.insights.tickets.status.group-intervened": {
+    "defaultMessage": "Xong sau can thiệp",
+    "description": "Nhóm chú thích: xong sau khi chạy lại hoặc xử lý tay"
+  },
+  "misc.insights.tickets.status.group-processing": {
+    "defaultMessage": "Đang xử lý",
+    "description": "Nhóm chú thích: đang chạy hoặc chưa có kết luận"
+  },
+  "misc.insights.tickets.status.manual-done": {
+    "defaultMessage": "Xử lý tay",
+    "description": "Nhóm: lỗi rồi được người xử lý tay"
+  },
+  "misc.insights.tickets.status.needs-review": {
+    "defaultMessage": "AI chưa chắc",
+    "description": "Nhóm: quy trình dừng vì AI chưa chắc kết quả"
+  },
+  "misc.insights.tickets.status.processing": {
+    "defaultMessage": "Đang xử lý",
+    "description": "Đoạn xám của thanh trạng thái: gộp 'đang chạy / chờ người' và 'chưa có kết luận'"
+  },
+  "misc.insights.tickets.status.rerun-done": {
+    "defaultMessage": "Chạy lại thành công",
+    "description": "Nhóm: lỗi rồi chạy lại thành công"
+  },
+  "misc.insights.tickets.status.running": {
+    "defaultMessage": "Đang chạy / chờ người",
+    "description": "Nhóm: còn lượt chạy chưa kết thúc hoặc đang chờ người"
+  },
+  "misc.insights.tickets.status.split": {
+    "defaultMessage": "{running}: {a} · {unconcluded}: {b}",
+    "description": "Dòng 2 tooltip đoạn xám: tách hai loại đang xử lý"
+  },
+  "misc.insights.tickets.status.system-error": {
+    "defaultMessage": "Lỗi hệ thống",
+    "description": "Nhóm: đang có lỗi do hệ thống hoặc công cụ"
+  },
+  "misc.insights.tickets.status.tip": {
+    "defaultMessage": "{label} · {n} ticket · {pct}",
+    "description": "Tooltip một nhóm trạng thái; {pct} = tỉ lệ trên tổng"
+  },
+  "misc.insights.tickets.status.title": {
+    "defaultMessage": "Trạng thái ticket",
+    "description": "Tiêu đề khối thanh trạng thái ticket"
+  },
+  "misc.insights.tickets.status.total": {
+    "defaultMessage": "{n} ticket tiếp nhận",
+    "description": "Tổng ticket tiếp nhận trong kỳ (bấm được); {n} = số"
+  },
+  "misc.insights.tickets.status.total-aria": {
+    "defaultMessage": "Ticket tiếp nhận trong kỳ: {n}",
+    "description": "aria-label của tổng ticket"
+  },
+  "misc.insights.tickets.status.unconcluded": {
+    "defaultMessage": "Chưa có kết luận",
+    "description": "Nhóm: không còn lượt chạy nhưng quy trình chưa kết luận"
+  },
+  "misc.insights.tickets.today-range": {
+    "defaultMessage": "Hôm nay {date} (ngày chưa hết)",
+    "description": "Kỳ 'Hôm nay'; {date} = ngày hôm nay"
+  },
+  "misc.insights.tickets.types.classified": {
+    "defaultMessage": "{x} / {y} ticket đã phân loại",
+    "description": "Số ticket đã phân loại trên tổng"
+  },
+  "misc.insights.tickets.types.heading": {
+    "defaultMessage": "Top 5 loại yêu cầu",
+    "description": "Tiêu đề phần loại yêu cầu"
+  },
+  "misc.insights.tickets.types.no-name": {
+    "defaultMessage": "{code} · chưa có tên",
+    "description": "Loại yêu cầu không có tên đầy đủ; {code} = mã loại"
+  },
+  "misc.insights.tickets.types.tip": {
+    "defaultMessage": "{name} · Kỳ này: {now} · Kỳ trước: {before}",
+    "description": "Tooltip một loại yêu cầu; {name} = mã và tên đầy đủ"
+  },
+  "misc.insights.tickets.types.unclassified": {
+    "defaultMessage": "{n} chưa phân loại",
+    "description": "Nút: số ticket chưa phân loại"
+  },
+  "misc.insights.tickets.types.unclassified-tip": {
+    "defaultMessage": "Chưa phân loại · {n} ticket · {pct}",
+    "description": "Tooltip ticket chưa phân loại"
   },
   "misc.insights.unit.hours": {
     "defaultMessage": "{n} giờ",
@@ -16999,140 +17719,44 @@
     "defaultMessage": "Thông báo mới",
     "description": "aria-label vùng hiện toast"
   },
-  "overview.flow.badge": {
-    "defaultMessage": "Có kiểm soát",
-    "description": "Nhãn trạng thái của khung sơ đồ"
+  "overview.flow.approval.note": {
+    "defaultMessage": "Chờ người đồng ý",
+    "description": "Ghi chú chặng 3 (Phiếu duyệt)"
   },
-  "overview.flow.daily.label": {
-    "defaultMessage": "Dùng hằng ngày",
-    "description": "Sơ đồ 4 bước — bước 4"
-  },
-  "overview.flow.daily.note": {
-    "defaultMessage": "Chạy tay hoặc theo lịch",
-    "description": "Sơ đồ 4 bước — ghi chú bước 4"
-  },
-  "overview.flow.learn.label": {
-    "defaultMessage": "AI học cách làm",
-    "description": "Sơ đồ 4 bước — bước 2"
-  },
-  "overview.flow.learn.note": {
-    "defaultMessage": "Tự dựng các bước xử lý",
-    "description": "Sơ đồ 4 bước — ghi chú bước 2"
-  },
-  "overview.flow.review.label": {
-    "defaultMessage": "Bạn kiểm tra",
-    "description": "Sơ đồ 4 bước — bước 3"
-  },
-  "overview.flow.review.note": {
-    "defaultMessage": "Chạy thử trên dữ liệu thật",
-    "description": "Sơ đồ 4 bước — ghi chú bước 3"
-  },
-  "overview.flow.sample.label": {
-    "defaultMessage": "Đưa việc mẫu",
-    "description": "Sơ đồ 4 bước — bước 1"
-  },
-  "overview.flow.sample.note": {
-    "defaultMessage": "File, portal hoặc mô tả",
-    "description": "Sơ đồ 4 bước — ghi chú bước 1"
+  "overview.flow.run.note": {
+    "defaultMessage": "Xem kết quả, chạy lại",
+    "description": "Ghi chú chặng 4 (Ca làm)"
   },
   "overview.flow.step": {
     "defaultMessage": "{index}. {label}",
-    "description": "Bước trong sơ đồ; {index} = số thứ tự, {label} = tên bước"
+    "description": "Chặng trong sơ đồ; {index} = số thứ tự, {label} = tên chặng"
   },
   "overview.flow.subtitle": {
-    "defaultMessage": "Bạn luôn kiểm tra trước khi kích hoạt",
-    "description": "Dòng phụ khung sơ đồ"
+    "defaultMessage": "Chặng nào cũng có chỗ để bạn kiểm tra",
+    "description": "Dòng phụ khung 4 chặng"
+  },
+  "overview.flow.teach.note": {
+    "defaultMessage": "Đưa việc mẫu, chạy thử",
+    "description": "Ghi chú chặng 1 (Dạy việc)"
   },
   "overview.flow.title": {
-    "defaultMessage": "Từ công việc thủ công đến tự động",
-    "description": "Tiêu đề khung sơ đồ 4 bước"
+    "defaultMessage": "Một việc đi qua hệ thống",
+    "description": "Tiêu đề khung 4 chặng"
   },
-  "overview.guide.desc": {
-    "defaultMessage": "Hiểu nhanh công dụng; mở hướng dẫn khi bạn cần.",
-    "description": "Mô tả phần khu vực chính"
+  "overview.flow.worker.label": {
+    "defaultMessage": "Nhân viên số làm",
+    "description": "Tên chặng 2"
   },
-  "overview.guide.goto": {
-    "defaultMessage": "Đi tới khu vực này",
-    "description": "Liên kết sang khu vực"
-  },
-  "overview.guide.heading": {
-    "defaultMessage": "Bốn khu vực chính:",
-    "description": "Tiêu đề phần khu vực chính"
-  },
-  "overview.guide.how": {
-    "defaultMessage": "Cách thực hiện",
-    "description": "Nút mở hướng dẫn từng bước"
-  },
-  "overview.guide.run.desc": {
-    "defaultMessage": "Tìm mọi quy trình đã sẵn sàng và bắt đầu một ca làm mới.",
-    "description": "Khu vực chạy quy trình — mô tả"
-  },
-  "overview.guide.run.step-1": {
-    "defaultMessage": "Chọn quy trình phù hợp",
-    "description": "Khu vực chạy quy trình — bước 1"
-  },
-  "overview.guide.run.step-2": {
-    "defaultMessage": "Kiểm tra dữ liệu đầu vào",
-    "description": "Khu vực chạy quy trình — bước 2"
-  },
-  "overview.guide.run.step-3": {
-    "defaultMessage": "Chạy và theo dõi kết quả",
-    "description": "Khu vực chạy quy trình — bước 3"
-  },
-  "overview.guide.runs.desc": {
-    "defaultMessage": "Theo dõi mọi ca làm, kết quả kiểm chứng và việc đang cần bạn xác nhận.",
-    "description": "Khu vực ca làm — mô tả"
-  },
-  "overview.guide.runs.step-1": {
-    "defaultMessage": "Mở ca làm gần đây",
-    "description": "Khu vực ca làm — bước 1"
-  },
-  "overview.guide.runs.step-2": {
-    "defaultMessage": "Xem báo cáo và độ tin cậy",
-    "description": "Khu vực ca làm — bước 2"
-  },
-  "overview.guide.runs.step-3": {
-    "defaultMessage": "Xử lý cảnh báo nếu có",
-    "description": "Khu vực ca làm — bước 3"
-  },
-  "overview.guide.sessions.desc": {
-    "defaultMessage": "Lưu phiên đăng nhập an toàn để quy trình có thể làm việc trên hệ thống khác.",
-    "description": "Khu vực phiên đăng nhập — mô tả"
-  },
-  "overview.guide.sessions.step-1": {
-    "defaultMessage": "Chọn portal cần kết nối",
-    "description": "Khu vực phiên đăng nhập — bước 1"
-  },
-  "overview.guide.sessions.step-2": {
-    "defaultMessage": "Đăng nhập một lần",
-    "description": "Khu vực phiên đăng nhập — bước 2"
-  },
-  "overview.guide.sessions.step-3": {
-    "defaultMessage": "Kiểm tra và làm mới khi hết hạn",
-    "description": "Khu vực phiên đăng nhập — bước 3"
-  },
-  "overview.guide.teach.desc": {
-    "defaultMessage": "Dạy hệ thống một công việc nhiều bước bằng dữ liệu mẫu và cách bạn đang làm.",
-    "description": "Khu vực Dạy việc — mô tả"
-  },
-  "overview.guide.teach.step-1": {
-    "defaultMessage": "Đưa dữ liệu và kết quả mẫu",
-    "description": "Khu vực Dạy việc — bước 1"
-  },
-  "overview.guide.teach.step-2": {
-    "defaultMessage": "Xem hệ thống đọc và dựng báo cáo",
-    "description": "Khu vực Dạy việc — bước 2"
-  },
-  "overview.guide.teach.step-3": {
-    "defaultMessage": "Chạy thử, kiểm tra rồi kích hoạt",
-    "description": "Khu vực Dạy việc — bước 3"
+  "overview.flow.worker.note": {
+    "defaultMessage": "Theo lịch hoặc khi có ticket",
+    "description": "Ghi chú chặng 2"
   },
   "overview.hero.badge": {
     "defaultMessage": "Bắt đầu trong vài phút",
     "description": "Nhãn nhỏ trên tiêu đề hero"
   },
   "overview.hero.desc": {
-    "defaultMessage": "Cho hệ thống xem một việc mẫu. Bạn kiểm tra kết quả trước, rồi mới quyết định chạy tự động.",
+    "defaultMessage": "Dạy một việc mẫu, kiểm tra kết quả, rồi mới cho chạy hằng ngày. Việc quan trọng luôn chờ người duyệt.",
     "description": "Mô tả dưới tiêu đề hero"
   },
   "overview.hero.run": {
@@ -17144,48 +17768,32 @@
     "description": "Nút chính sang tab Dạy việc"
   },
   "overview.hero.title": {
-    "defaultMessage": "Việc bạn làm mỗi ngày,<br></br><accent>để AI làm cùng.</accent>",
-    "description": "Tiêu đề hero; <br></br> = xuống dòng, <accent> = phần nhấn mạnh dòng 2"
-  },
-  "overview.intent.desc": {
-    "defaultMessage": "Chọn tình huống gần nhất để đi thẳng tới đúng nơi.",
-    "description": "Mô tả phần chọn tình huống"
+    "defaultMessage": "Việc bạn làm mỗi ngày,<br></br>để Nhân viên số làm cùng.",
+    "description": "Tiêu đề hero; <br></br> = xuống dòng"
   },
   "overview.intent.heading": {
     "defaultMessage": "Bạn muốn làm gì hôm nay?",
-    "description": "Tiêu đề phần chọn tình huống"
+    "description": "Tiêu đề phần lối tắt"
   },
-  "overview.intent.run.action": {
-    "defaultMessage": "Chọn quy trình",
-    "description": "Thẻ tình huống 2 — hành động"
+  "overview.shortcut.approvals.sub": {
+    "defaultMessage": "Việc đang chờ bạn đồng ý",
+    "description": "Dòng phụ thẻ Phiếu duyệt"
   },
-  "overview.intent.run.title": {
-    "defaultMessage": "Chạy một việc đã thiết lập",
-    "description": "Thẻ tình huống 2 — tiêu đề"
+  "overview.shortcut.kb-chat.sub": {
+    "defaultMessage": "Hỏi Tím về quy định, chính sách",
+    "description": "Dòng phụ thẻ Hỏi đáp quy định"
   },
-  "overview.intent.runs.action": {
-    "defaultMessage": "Xem ca làm",
-    "description": "Thẻ tình huống 4 — hành động (sang danh sách ca làm)"
+  "overview.shortcut.runs.sub": {
+    "defaultMessage": "Kết quả và lỗi của từng lần chạy",
+    "description": "Dòng phụ thẻ Ca làm"
   },
-  "overview.intent.runs.title": {
-    "defaultMessage": "Kiểm tra kết quả hoặc lỗi",
-    "description": "Thẻ tình huống 4 — tiêu đề"
+  "overview.shortcut.teach.sub": {
+    "defaultMessage": "Tự động hoá một việc lặp lại",
+    "description": "Dòng phụ thẻ Dạy việc"
   },
-  "overview.intent.sessions.action": {
-    "defaultMessage": "Thiết lập đăng nhập",
-    "description": "Thẻ tình huống 3 — hành động"
-  },
-  "overview.intent.sessions.title": {
-    "defaultMessage": "Kết nối với portal bên ngoài",
-    "description": "Thẻ tình huống 3 — tiêu đề"
-  },
-  "overview.intent.teach.action": {
-    "defaultMessage": "Dạy việc",
-    "description": "Thẻ tình huống 1 — hành động (sang tab Dạy việc)"
-  },
-  "overview.intent.teach.title": {
-    "defaultMessage": "Tự động hóa một việc lặp lại",
-    "description": "Thẻ tình huống 1 — tiêu đề"
+  "overview.terms.approval.meaning": {
+    "defaultMessage": "chỗ dừng chờ người đồng ý",
+    "description": "Giải nghĩa Phiếu duyệt"
   },
   "overview.terms.lead": {
     "defaultMessage": "Hiểu nhanh:",
@@ -17196,23 +17804,15 @@
     "description": "aria-label khối khái niệm"
   },
   "overview.terms.run.meaning": {
-    "defaultMessage": "một lần thực hiện",
-    "description": "Giải nghĩa lượt chạy"
+    "defaultMessage": "một lần quy trình chạy",
+    "description": "Giải nghĩa Ca làm"
   },
-  "overview.terms.run.name": {
-    "defaultMessage": "Lượt chạy",
-    "description": "Thuật ngữ: một lần chạy (EN theo glossary: Shift)"
-  },
-  "overview.terms.session.meaning": {
-    "defaultMessage": "chìa khóa vào portal",
-    "description": "Giải nghĩa phiên đăng nhập"
-  },
-  "overview.terms.session.name": {
-    "defaultMessage": "Phiên đăng nhập",
-    "description": "Thuật ngữ: phiên đăng nhập"
+  "overview.terms.worker.meaning": {
+    "defaultMessage": "đội máy làm một nhóm việc cho phòng",
+    "description": "Giải nghĩa Nhân viên số"
   },
   "overview.terms.workflow.meaning": {
-    "defaultMessage": "công việc đã được thiết lập",
+    "defaultMessage": "các bước nối thành một việc trọn vẹn",
     "description": "Giải nghĩa quy trình"
   },
   "overview.terms.workflow.name": {
@@ -17519,6 +18119,10 @@
     "defaultMessage": "Mở {page}",
     "description": "Nút mở trang Chạy quy trình; {page} = nhãn nav của trang đó"
   },
+  "shell.page-info.label": {
+    "defaultMessage": "Giới thiệu trang: {title}",
+    "description": "aria-label nút ⓘ cạnh tiêu đề trang; {title} = tên trang"
+  },
   "shell.role.ams-approver": {
     "defaultMessage": "Người duyệt AMS",
     "description": "Vai trò ams.approver"
@@ -17778,6 +18382,14 @@
   "shell.user-menu.account": {
     "defaultMessage": "Menu tài khoản",
     "description": "Tên truy cập của nút avatar và hộp thoại menu tài khoản"
+  },
+  "shell.write-confirmations.collapse": {
+    "defaultMessage": "Gập khu xác nhận gửi biểu mẫu trên máy",
+    "description": "aria-label nút gập khu xác nhận khi đang mở"
+  },
+  "shell.write-confirmations.expand": {
+    "defaultMessage": "Mở khu xác nhận gửi biểu mẫu trên máy",
+    "description": "aria-label nút mở khu xác nhận khi đang gập"
   },
   "teach.activate-panel.activate": {
     "defaultMessage": "Kích hoạt quy trình",
@@ -22401,23 +23013,11 @@
   },
   "work.approvals.decision.note": {
     "defaultMessage": "Ghi chú",
-    "description": "Nhãn ô ghi chú của người duyệt"
-  },
-  "work.approvals.decision.note-hint": {
-    "defaultMessage": "Không bắt buộc khi Đồng ý; bắt buộc (ít nhất {min} ký tự) khi Từ chối. Chỉ lưu ở nhật ký duyệt, không đăng lên Jira.",
-    "description": "Gợi ý dưới ô ghi chú; {min} = số ký tự tối thiểu khi từ chối"
-  },
-  "work.approvals.decision.note-placeholder": {
-    "defaultMessage": "Nói rõ căn cứ quyết định để người sau tra lại được.",
-    "description": "Placeholder ô ghi chú lý do"
+    "description": "Nhãn ô ghi chú trong hộp Từ chối phiếu"
   },
   "work.approvals.decision.note-required-on-reject": {
     "defaultMessage": "Từ chối cần ghi chú ít nhất {min} ký tự — nói rõ vì sao để người sau tra lại được.",
-    "description": "Lỗi khi bấm Từ chối mà ghi chú trống hoặc quá ngắn; {min} = số ký tự tối thiểu"
-  },
-  "work.approvals.decision.note-required-when": {
-    "defaultMessage": "(bắt buộc khi Từ chối)",
-    "description": "Chữ cạnh nhãn ô ghi chú: chỉ bắt buộc khi từ chối phiếu"
+    "description": "Lỗi khi bấm Xác nhận từ chối mà ghi chú trống hoặc quá ngắn; {min} = số ký tự tối thiểu"
   },
   "work.approvals.decision.read-only": {
     "defaultMessage": "Phiếu này anh chị thấy nhưng không phải người duyệt nên chỉ xem được.",
@@ -22426,6 +23026,26 @@
   "work.approvals.decision.reject": {
     "defaultMessage": "Từ chối",
     "description": "Nút từ chối phiếu"
+  },
+  "work.approvals.decision.reject-cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Nút đóng hộp Từ chối phiếu mà chưa gửi gì"
+  },
+  "work.approvals.decision.reject-confirm": {
+    "defaultMessage": "Xác nhận từ chối",
+    "description": "Nút gửi quyết định từ chối kèm ghi chú trong hộp Từ chối phiếu"
+  },
+  "work.approvals.decision.reject-hint": {
+    "defaultMessage": "Ít nhất {min} ký tự. Chỉ lưu ở nhật ký duyệt, không đăng lên Jira.",
+    "description": "Gợi ý dưới ô ghi chú của hộp Từ chối phiếu; {min} = số ký tự tối thiểu"
+  },
+  "work.approvals.decision.reject-placeholder": {
+    "defaultMessage": "Nói rõ vì sao từ chối để người sau tra lại được.",
+    "description": "Placeholder ô ghi chú trong hộp Từ chối phiếu"
+  },
+  "work.approvals.decision.reject-title": {
+    "defaultMessage": "Từ chối phiếu",
+    "description": "Tiêu đề hộp ghi chú hiện ra khi bấm Từ chối một phiếu duyệt"
   },
   "work.approvals.decision.required-empty": {
     "defaultMessage": "Ô này bắt buộc — chọn giá trị trước khi duyệt.",
@@ -23060,8 +23680,8 @@
     "description": "aria-label danh sách phiếu duyệt"
   },
   "work.approvals.list.monitor": {
-    "defaultMessage": "Monitor: {name}",
-    "description": "Tài khoản Monitor đã gắn của ticket trên dòng phiếu duyệt; {name} = tài khoản"
+    "defaultMessage": "Monitor hiện tại trên ticket: {name}",
+    "description": "Tài khoản Monitor đang gắn trên ticket lúc tạo phiếu (khác ô «Monitor sẽ ghi» của phiếu, #3287); {name} = tài khoản"
   },
   "work.approvals.list.open": {
     "defaultMessage": "Mở phiếu duyệt: {title}",
@@ -23087,6 +23707,82 @@
     "defaultMessage": "Chờ người phụ trách đăng ký PAT",
     "description": "Huy hiệu vàng: người đứng tên các lần ghi (vd Monitor) chưa có PAT nên chưa duyệt được (#2156)"
   },
+  "work.approvals.mail-body.empty": {
+    "defaultMessage": "Thư không có nội dung để hiển thị.",
+    "description": "Thư của phiếu duyệt không có chữ hay ảnh nào để hiện"
+  },
+  "work.approvals.mail-body.error-no-read": {
+    "defaultMessage": "Bạn không có quyền đọc nội dung mail của phiếu này.",
+    "description": "Lỗi 403 khi đọc nội dung mail của phiếu duyệt gửi thư"
+  },
+  "work.approvals.mail-body.error-not-found": {
+    "defaultMessage": "Không đọc được nội dung mail của phiếu này — tệp thư không còn hoặc quá lớn để xem trên phiếu.",
+    "description": "Lỗi 404 khi đọc nội dung mail (không nêu đường dẫn tệp)"
+  },
+  "work.approvals.mail-body.error-not-pending": {
+    "defaultMessage": "Phiếu này không còn chờ duyệt nên không đọc được nội dung mail.",
+    "description": "Lỗi 409 khi đọc nội dung mail của phiếu không còn chờ"
+  },
+  "work.approvals.mail-body.error-retry": {
+    "defaultMessage": "Không tải được nội dung mail — vui lòng thử lại.",
+    "description": "Lỗi chung khi tải nội dung mail của phiếu duyệt (thao tác ĐỌC, chưa ghi gì)"
+  },
+  "work.approvals.mail-body.heading": {
+    "defaultMessage": "Nội dung mail",
+    "description": "Tiêu đề khối nội dung thư (phần thân mail sẽ gửi) trên phiếu duyệt gửi thư"
+  },
+  "work.approvals.mail-body.loading": {
+    "defaultMessage": "Đang tải nội dung mail…",
+    "description": "Đang tải nội dung thư của phiếu duyệt"
+  },
+  "work.approvals.mail-body.unavailable": {
+    "defaultMessage": "Nội dung mail chỉ xem được khi phiếu còn chờ và bạn là người duyệt",
+    "description": "Giải thích vì sao không hiện nội dung thư: phiếu đã xong hoặc người xem không phải người duyệt"
+  },
+  "work.approvals.mail-lines.missing": {
+    "defaultMessage": "chưa có",
+    "description": "Giá trị thư còn thiếu (người nhận / tiêu đề) trên dòng phiếu gửi thư"
+  },
+  "work.approvals.mail-lines.subject": {
+    "defaultMessage": "Tiêu đề",
+    "description": "Nhãn dòng tiêu đề thư trên dòng phiếu gửi thư ở danh sách; theo sau là dấu hai chấm"
+  },
+  "work.approvals.mail-lines.to": {
+    "defaultMessage": "To",
+    "description": "Nhãn dòng người nhận thư trên dòng phiếu gửi thư ở danh sách; theo sau là dấu hai chấm"
+  },
+  "work.approvals.mail-view.attachments": {
+    "defaultMessage": "Tệp đính kèm",
+    "description": "Nhãn tệp đính kèm khi chưa có tệp nào"
+  },
+  "work.approvals.mail-view.attachments-count": {
+    "defaultMessage": "Tệp đính kèm ({count})",
+    "description": "Nhãn tệp đính kèm; {count} = số tệp"
+  },
+  "work.approvals.mail-view.cc": {
+    "defaultMessage": "CC",
+    "description": "Nhãn người nhận bản sao (CC)"
+  },
+  "work.approvals.mail-view.heading": {
+    "defaultMessage": "Thư sẽ gửi nếu bạn đồng ý",
+    "description": "Tiêu đề khối thông tin thư trên phiếu duyệt gửi thư"
+  },
+  "work.approvals.mail-view.missing": {
+    "defaultMessage": "chưa có",
+    "description": "Giá trị thư còn thiếu (người nhận / tiêu đề)"
+  },
+  "work.approvals.mail-view.none": {
+    "defaultMessage": "Không có",
+    "description": "Giá trị rỗng của CC / tệp đính kèm"
+  },
+  "work.approvals.mail-view.subject": {
+    "defaultMessage": "Tiêu đề",
+    "description": "Nhãn tiêu đề thư"
+  },
+  "work.approvals.mail-view.to": {
+    "defaultMessage": "Gửi tới",
+    "description": "Nhãn người nhận thư"
+  },
   "work.approvals.page.approved": {
     "defaultMessage": "Đã duyệt phiếu.",
     "description": "Thông báo sau khi duyệt"
@@ -23096,7 +23792,7 @@
     "description": "Dòng đếm khi còn trang sau; {count} = số phiếu đang hiện"
   },
   "work.approvals.page.desc": {
-    "defaultMessage": "Những việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp. Đồng ý duyệt không bắt buộc ghi chú; Từ chối phải kèm ghi chú nói rõ vì sao để sau này tra lại được.",
+    "defaultMessage": "Những việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp. Đồng ý duyệt là gửi ngay; Từ chối sẽ hỏi một ghi chú nói rõ vì sao để sau này tra lại được.",
     "description": "Mô tả trang Phiếu duyệt"
   },
   "work.approvals.page.empty-all": {
@@ -23235,10 +23931,6 @@
     "defaultMessage": "Thực hiện bằng tài khoản của bạn (người bấm duyệt)",
     "description": "Tài khoản thực hiện lệnh ghi"
   },
-  "work.approvals.planned.conditional": {
-    "defaultMessage": "Chỉ chạy khi thoả điều kiện của bước",
-    "description": "Hành động có điều kiện"
-  },
   "work.approvals.planned.decided-by": {
     "defaultMessage": "Người duyệt: {name}",
     "description": "Người đã quyết định phiếu (phiếu đã xong); {name} = tên tài khoản"
@@ -23246,6 +23938,10 @@
   "work.approvals.planned.files": {
     "defaultMessage": "Tệp sẽ đính kèm",
     "description": "Tiêu đề danh sách tệp (vd ảnh bằng chứng) mà việc này sẽ đính kèm khi duyệt"
+  },
+  "work.approvals.planned.generic": {
+    "defaultMessage": "Thực hiện một thao tác của quy trình",
+    "description": "Câu chung của một việc sẽ chạy khi duyệt mà quy trình chưa khai câu riêng (không có tên công cụ)"
   },
   "work.approvals.planned.heading": {
     "defaultMessage": "Nếu duyệt, hệ thống sẽ",
@@ -23258,6 +23954,10 @@
   "work.approvals.planned.item": {
     "defaultMessage": "Thực hiện bằng tài khoản của người phụ trách ticket: {name}",
     "description": "Tài khoản thực hiện lệnh ghi là người đứng tên của từng ticket (vd Monitor), mỗi ticket một người; {name} tên tài khoản"
+  },
+  "work.approvals.planned.maybe-skipped": {
+    "defaultMessage": "Có thể không thực hiện, tuỳ dữ liệu của ticket",
+    "description": "Câu chung khi việc có điều kiện mà quy trình chưa khai câu điều kiện riêng"
   },
   "work.approvals.planned.owner": {
     "defaultMessage": "Thực hiện bằng tài khoản: {name}",
@@ -23277,7 +23977,7 @@
   },
   "work.approvals.planned.technical": {
     "defaultMessage": "Chi tiết kỹ thuật",
-    "description": "Phần gập chứa tên công cụ và tham số của việc sẽ chạy (chỉ cho người cần đối chiếu)"
+    "description": "Phần gập chứa tên công cụ, tham số và tài khoản thực hiện của việc sẽ chạy (chỉ cho người cần đối chiếu)"
   },
   "work.approvals.planned.unknown": {
     "defaultMessage": "Chưa xác định được tài khoản thực hiện",
@@ -23356,8 +24056,8 @@
     "description": "Nhãn mã ticket Jira"
   },
   "work.approvals.ticket-view.monitor": {
-    "defaultMessage": "Monitor",
-    "description": "Nhãn tài khoản Monitor đã gắn cho ticket"
+    "defaultMessage": "Monitor hiện tại trên ticket",
+    "description": "Nhãn tài khoản Monitor đang gắn trên ticket lúc tạo phiếu (khác ô «Monitor sẽ ghi» của phiếu, #3287)"
   },
   "work.approvals.ticket-view.open-jira": {
     "defaultMessage": "Mở ticket {key} trên Jira (tab mới)",
@@ -24075,6 +24775,10 @@
     "defaultMessage": "Đọc tệp trong thư mục được cấp",
     "description": "Quyền máy file.read"
   },
+  "work.devices-api.cap.file-upload": {
+    "defaultMessage": "Gửi tệp đã duyệt tới hệ thống công ty",
+    "description": "Quyền máy file.upload"
+  },
   "work.devices-api.cap.file-write": {
     "defaultMessage": "Ghi tệp trong thư mục được cấp",
     "description": "Quyền máy file.write"
@@ -24763,6 +25467,1834 @@
     "defaultMessage": "Trang <b>{origin}</b> · <icon></icon> máy <b>{device}</b>",
     "description": "Dòng trang web + máy của biểu mẫu chờ xác nhận; <b> bọc giá trị, <icon></icon> là biểu tượng laptop"
   },
+  "work.intake.actor.submitter": {
+    "defaultMessage": "Người gửi",
+    "description": "Người thực hiện trên dòng thời gian: người gửi phiếu"
+  },
+  "work.intake.actor.system": {
+    "defaultMessage": "Hệ thống",
+    "description": "Người thực hiện trên dòng thời gian: hệ thống"
+  },
+  "work.intake.actor.team": {
+    "defaultMessage": "Team AI",
+    "description": "Người thực hiện trên dòng thời gian: team xử lý"
+  },
+  "work.intake.ask.complete": {
+    "defaultMessage": "Đã xác nhận đủ",
+    "description": "Pill khi đã trả lời hết (P:426)"
+  },
+  "work.intake.ask.lead": {
+    "defaultMessage": "Mỗi câu là điều Oshin số rút ra từ lời kể và file. Người gửi chỉ cần chọn đáp án, không phải tự mô tả quy tắc.",
+    "description": "Câu dẫn bước 2 (P:256, bỏ câu minh hoạ theo OQ-16)"
+  },
+  "work.intake.ask.progress": {
+    "defaultMessage": "Đã trả lời {n}/{total}",
+    "description": "Pill tiến độ trả lời (P:426)"
+  },
+  "work.intake.ask.rail-aria": {
+    "defaultMessage": "Oshin số hiểu yêu cầu thế này",
+    "description": "Nhãn a11y cột sơ đồ (P:260)"
+  },
+  "work.intake.ask.rail-title": {
+    "defaultMessage": "Oshin số hiểu thế này",
+    "description": "Tiêu đề cột sơ đồ (P:261)"
+  },
+  "work.intake.ask.title": {
+    "defaultMessage": "Oshin số đã đọc phiếu và cần xác nhận vài điều",
+    "description": "Tiêu đề bước 2 (P:255)"
+  },
+  "work.intake.ask.to-six-clear": {
+    "defaultMessage": "Xem phiếu 6 RÕ",
+    "description": "Nút sang bước 3 (P:258)"
+  },
+  "work.intake.bridge.failed": {
+    "defaultMessage": "Không bắt đầu dạy việc được — vui lòng thử lại.",
+    "description": "Lỗi chung của cầu nối Dạy việc"
+  },
+  "work.intake.bridge.no-upload": {
+    "defaultMessage": "Tài khoản này chưa có quyền tải tệp mẫu lên Dạy việc (uploads.create). Hãy giao phiếu cho một người dạy có quyền này (ô Người dạy) để họ bắt đầu.",
+    "description": "Lý do nút Bắt đầu dạy việc bị tắt khi đã biết người xem thiếu quyền uploads.create (OQ-29)"
+  },
+  "work.intake.bridge.open-session": {
+    "defaultMessage": "Mở phiên ở Dạy việc",
+    "description": "Link mở phiên dạy việc đã tạo khi bước sau lỗi"
+  },
+  "work.intake.bridge.running": {
+    "defaultMessage": "Đang chuẩn bị phiên dạy việc…",
+    "description": "Nút Bắt đầu dạy việc khi đang chạy 4 bước"
+  },
+  "work.intake.bridge.sample-not-bytes": {
+    "defaultMessage": "Chưa đọc được nguyên văn file mẫu {name}, nên chưa gắn vào phiên.",
+    "description": "Lỗi cầu nối khi tệp mẫu không đọc được nguyên byte; {name} = tên tệp"
+  },
+  "work.intake.bridge.session-left": {
+    "defaultMessage": "Phiên dạy việc đã được tạo nhưng chưa hoàn tất: {reason} Phiên vẫn mở được ở Dạy việc.",
+    "description": "Lỗi ở bước 3/4 của cầu nối sau khi đã tạo phiên; {reason} = câu lỗi"
+  },
+  "work.intake.bridge.start": {
+    "defaultMessage": "Bắt đầu dạy việc",
+    "description": "Nút mở phiên Dạy việc từ phiếu đã duyệt (làn Dạy việc)"
+  },
+  "work.intake.bridge.tenant-hint": {
+    "defaultMessage": "Phiên dạy việc được tạo trong đơn vị của người bấm, nên cần người dạy cùng đơn vị với phiếu: giao phiếu cho người dạy đó (ô Người dạy) để họ bắt đầu.",
+    "description": "Gợi ý sau lỗi khác tenant khi bắt đầu dạy việc (OQ-9)"
+  },
+  "work.intake.detail.action-error": {
+    "defaultMessage": "Không thực hiện được — vui lòng thử lại.",
+    "description": "Lỗi chung của thao tác trên phiếu"
+  },
+  "work.intake.detail.cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Nút huỷ thao tác"
+  },
+  "work.intake.detail.continue": {
+    "defaultMessage": "Tiếp tục kể việc",
+    "description": "Link mở lại form kể việc của bản nháp"
+  },
+  "work.intake.detail.extra": {
+    "defaultMessage": "Ghi chú thêm",
+    "description": "Nhãn ghi chú thêm của lời kể"
+  },
+  "work.intake.detail.flow": {
+    "defaultMessage": "Sơ đồ luồng",
+    "description": "Tiêu đề khối sơ đồ luồng"
+  },
+  "work.intake.detail.have-after": {
+    "defaultMessage": "Có trong tay sau bước: {value}",
+    "description": "Kết quả của một bước"
+  },
+  "work.intake.detail.hours": {
+    "defaultMessage": "Khoảng {hours} giờ mỗi tháng",
+    "description": "Số giờ mỗi tháng do server tính"
+  },
+  "work.intake.detail.load-error": {
+    "defaultMessage": "Không tải được phiếu.",
+    "description": "Lỗi tải chi tiết phiếu"
+  },
+  "work.intake.detail.loading": {
+    "defaultMessage": "Đang tải phiếu…",
+    "description": "Spinner tải chi tiết phiếu"
+  },
+  "work.intake.detail.no-code": {
+    "defaultMessage": "Bản nháp",
+    "description": "Thay mã phiếu khi phiếu chưa gửi (chưa có mã OS-xxxx)"
+  },
+  "work.intake.detail.not-found": {
+    "defaultMessage": "Không tìm thấy phiếu",
+    "description": "Tiêu đề khi phiếu không tồn tại hoặc không được xem"
+  },
+  "work.intake.detail.not-found-hint": {
+    "defaultMessage": "Phiếu có thể đã bị xoá, hoặc tài khoản này không được xem phiếu.",
+    "description": "Gợi ý dưới tiêu đề không tìm thấy phiếu"
+  },
+  "work.intake.detail.reply": {
+    "defaultMessage": "Trả lời team AI",
+    "description": "Nhãn ô trả lời khi phiếu cần thêm thông tin"
+  },
+  "work.intake.detail.reply-hint": {
+    "defaultMessage": "Trả lời chỉ gửi lời nhắn cho team AI, phiếu vẫn ở trạng thái \"Cần thêm thông tin\". Để gửi lại phiếu cho team, sửa phiếu rồi bấm \"{button}\" ở bước Phiếu 6 RÕ.",
+    "description": "Dòng dưới ô trả lời khi need_info (D29/D36): trả lời không gửi lại phiếu; {button} = tên nút xác nhận của bước 3"
+  },
+  "work.intake.detail.reply-hint-link": {
+    "defaultMessage": "Mở Phiếu 6 RÕ để gửi lại",
+    "description": "Link từ chi tiết phiếu (need_info) sang bước 3 để gửi lại phiếu cho team AI (D36)"
+  },
+  "work.intake.detail.send": {
+    "defaultMessage": "Gửi trả lời",
+    "description": "Nút gửi trả lời"
+  },
+  "work.intake.detail.six-ro": {
+    "defaultMessage": "Phiếu 6 RÕ",
+    "description": "Tiêu đề khối phiếu 6 RÕ chỉ đọc"
+  },
+  "work.intake.detail.stale": {
+    "defaultMessage": "Lời kể đã đổi sau khi ô này được sửa",
+    "description": "Ghi chú ô 6 RÕ có cờ stale"
+  },
+  "work.intake.detail.step": {
+    "defaultMessage": "Bước {n}: {where}",
+    "description": "Tiêu đề một bước; {n} = số thứ tự, {where} = nơi làm"
+  },
+  "work.intake.detail.story": {
+    "defaultMessage": "Lời kể",
+    "description": "Tiêu đề khối lời kể tóm tắt"
+  },
+  "work.intake.detail.volume": {
+    "defaultMessage": "{n} lần mỗi {per}, {minutes} phút mỗi lần",
+    "description": "Khối lượng việc; {per} = ngày/tuần/tháng"
+  },
+  "work.intake.detail.volume-label": {
+    "defaultMessage": "Khối lượng",
+    "description": "Nhãn dòng khối lượng việc"
+  },
+  "work.intake.detail.withdraw": {
+    "defaultMessage": "Rút phiếu",
+    "description": "Nút rút phiếu của người gửi"
+  },
+  "work.intake.detail.withdraw-confirm": {
+    "defaultMessage": "Xác nhận rút phiếu",
+    "description": "Nút xác nhận rút phiếu"
+  },
+  "work.intake.detail.withdraw-reason": {
+    "defaultMessage": "Lý do rút (tuỳ chọn)",
+    "description": "Nhãn ô lý do rút phiếu"
+  },
+  "work.intake.detail.workplace": {
+    "defaultMessage": "Nơi làm",
+    "description": "Nhãn dòng nơi làm (chế độ + chuỗi) của phiếu"
+  },
+  "work.intake.draft.file-too-big": {
+    "defaultMessage": "File {name} lớn quá mức cho phép.",
+    "description": "Một tệp vượt trần dung lượng mỗi tệp; {name} = tên tệp"
+  },
+  "work.intake.draft.need-attest": {
+    "defaultMessage": "Anh/chị cần xác nhận đã che dữ liệu khách hàng trong file mẫu trước khi gửi phiếu.",
+    "description": "Chặn gửi phiếu khi người gửi chưa tự xác nhận đã che dữ liệu khách hàng (R-12)"
+  },
+  "work.intake.draft.need-title": {
+    "defaultMessage": "Điền \"Việc anh/chị muốn giao là gì?\" trước để lưu phiếu và gửi file.",
+    "description": "Chưa có tên việc nên chưa tạo được phiếu nháp (tên là bắt buộc khi tạo)"
+  },
+  "work.intake.draft.refresh-failed": {
+    "defaultMessage": "Chưa tải lại được phiếu — phiếu đang hiện có thể chưa mới nhất.",
+    "description": "Lỗi đọc lại phiếu (phiếu 6 RÕ có thể cũ)"
+  },
+  "work.intake.draft.save-failed": {
+    "defaultMessage": "Chưa lưu được bản nháp — thử lại sau ít phút.",
+    "description": "Lỗi lưu nháp phiếu đăng ký chung"
+  },
+  "work.intake.draft.stale": {
+    "defaultMessage": "Phiếu vừa được sửa ở nơi khác. Đã tải lại bản mới nhất — anh/chị kiểm tra rồi thử lại.",
+    "description": "Lỗi khi phiếu đổi ở tab khác nhiều lần liên tiếp"
+  },
+  "work.intake.dup-card.acked": {
+    "defaultMessage": "Đã ghi nhận lựa chọn của anh/chị.",
+    "description": "Thẻ trùng đã trả lời"
+  },
+  "work.intake.dup-card.candidate": {
+    "defaultMessage": "{name} · {unit} · {status}{pct, select, none {} other { · giống {pct}%}}",
+    "description": "Một ứng viên trùng; {pct} = % giống hoặc 'none'"
+  },
+  "work.intake.dup-card.choice.different": {
+    "defaultMessage": "Khác, vẫn gửi",
+    "description": "Lựa chọn: việc này khác ứng viên, vẫn gửi"
+  },
+  "work.intake.dup-card.choice.different-note": {
+    "defaultMessage": "Khác ở điểm nào?",
+    "description": "Nhãn/gợi ý ô bắt buộc khi chọn 'Khác, vẫn gửi' (AD-24)"
+  },
+  "work.intake.dup-card.choice.different-send": {
+    "defaultMessage": "Xác nhận khác",
+    "description": "Nút gửi lựa chọn 'Khác, vẫn gửi' kèm ghi chú"
+  },
+  "work.intake.dup-card.choice.merge-into-named": {
+    "defaultMessage": "Gộp vào phiếu này: {name}",
+    "description": "Lựa chọn: gộp vào phiếu ứng viên; {name} = tên phiếu"
+  },
+  "work.intake.dup-card.choice.send-anyway": {
+    "defaultMessage": "Vẫn gửi, nhờ team kiểm giúp",
+    "description": "Lựa chọn khi chưa kiểm được trùng"
+  },
+  "work.intake.dup-card.choice.use-existing-named": {
+    "defaultMessage": "Dùng quy trình có sẵn: {name}",
+    "description": "Lựa chọn: dùng quy trình ứng viên; {name} = tên quy trình"
+  },
+  "work.intake.dup-card.confirm.merge-into.body": {
+    "defaultMessage": "Phiếu này sẽ được đánh dấu trùng với phiếu \"{name}\" và không gửi riêng nữa; phiếu kia nhận thêm một lượt cần. Không mở lại phiếu được.",
+    "description": "Nội dung hộp xác nhận gộp vào phiếu ứng viên; {name} = tên phiếu"
+  },
+  "work.intake.dup-card.confirm.merge-into.ok": {
+    "defaultMessage": "Gộp phiếu",
+    "description": "Nút đồng ý gộp vào phiếu ứng viên"
+  },
+  "work.intake.dup-card.confirm.merge-into.title": {
+    "defaultMessage": "Gộp vào phiếu đã có?",
+    "description": "Tiêu đề hộp xác nhận gộp vào phiếu ứng viên (AD-29)"
+  },
+  "work.intake.dup-card.confirm.use-existing.body": {
+    "defaultMessage": "Phiếu này sẽ được rút (không gửi cho team AI nữa) và anh/chị được đưa tới quy trình \"{name}\". Không mở lại phiếu được.",
+    "description": "Nội dung hộp xác nhận dùng quy trình ứng viên; {name} = tên quy trình"
+  },
+  "work.intake.dup-card.confirm.use-existing.ok": {
+    "defaultMessage": "Rút phiếu, dùng quy trình",
+    "description": "Nút đồng ý dùng quy trình ứng viên"
+  },
+  "work.intake.dup-card.confirm.use-existing.title": {
+    "defaultMessage": "Dùng quy trình có sẵn?",
+    "description": "Tiêu đề hộp xác nhận dùng quy trình ứng viên (AD-29)"
+  },
+  "work.intake.dup-card.found": {
+    "defaultMessage": "Việc này có thể đã có người làm hoặc đã có quy trình. Anh/chị xem trước khi gửi:",
+    "description": "Câu của thẻ trùng khi có ứng viên"
+  },
+  "work.intake.dup-card.found-strong": {
+    "defaultMessage": "Việc này rất giống một việc đã có. Anh/chị xem trước khi gửi:",
+    "description": "Câu của thẻ trùng khi mức trùng mạnh"
+  },
+  "work.intake.dup-card.from": {
+    "defaultMessage": "Kiểm tra việc đã có",
+    "description": "Nhãn nguồn của thẻ trùng (cùng vị trí nhãn nguồn câu hỏi)"
+  },
+  "work.intake.dup-card.kind.intake": {
+    "defaultMessage": "phiếu",
+    "description": "Loại ứng viên: phiếu đăng ký khác"
+  },
+  "work.intake.dup-card.kind.workflow": {
+    "defaultMessage": "quy trình",
+    "description": "Loại ứng viên: quy trình đã có"
+  },
+  "work.intake.dup-card.none": {
+    "defaultMessage": "Chưa thấy việc nào giống việc này trên AgentOS.",
+    "description": "Câu của thẻ trùng khi không thấy ứng viên"
+  },
+  "work.intake.dup-card.unavailable": {
+    "defaultMessage": "Chưa kiểm được việc này đã có chưa.",
+    "description": "Câu của thẻ trùng khi kiểm trùng lỗi (degrade)"
+  },
+  "work.intake.dup-choice.merge-into": {
+    "defaultMessage": "Gộp vào việc đã có",
+    "description": "Lựa chọn của người gửi trên thẻ trùng"
+  },
+  "work.intake.dup-choice.proceed-different": {
+    "defaultMessage": "Việc khác, gửi tiếp",
+    "description": "Lựa chọn của người gửi trên thẻ trùng"
+  },
+  "work.intake.dup-choice.use-existing": {
+    "defaultMessage": "Dùng việc đã có",
+    "description": "Lựa chọn của người gửi trên thẻ trùng"
+  },
+  "work.intake.dup.none": {
+    "defaultMessage": "Không trùng",
+    "description": "Mức trùng: không thấy việc giống"
+  },
+  "work.intake.dup.possible": {
+    "defaultMessage": "Có thể trùng",
+    "description": "Mức trùng: có việc khá giống"
+  },
+  "work.intake.dup.strong": {
+    "defaultMessage": "Rất giống",
+    "description": "Mức trùng: có việc rất giống"
+  },
+  "work.intake.dup.unavailable": {
+    "defaultMessage": "Chưa kiểm được",
+    "description": "Kiểm trùng không chạy được (dịch vụ lỗi)"
+  },
+  "work.intake.email.one-way": {
+    "defaultMessage": "Chỉ gửi đi (1 chiều)",
+    "description": "Cách dùng email của bước (P:300)"
+  },
+  "work.intake.email.two-way": {
+    "defaultMessage": "Gửi và nhận thư trả lời (2 chiều)",
+    "description": "Cách dùng email của bước (P:300)"
+  },
+  "work.intake.event.created": {
+    "defaultMessage": "Tạo phiếu",
+    "description": "Sự kiện dòng thời gian: tạo bản nháp"
+  },
+  "work.intake.event.duplicate-ack": {
+    "defaultMessage": "Xác nhận kết quả kiểm trùng",
+    "description": "Sự kiện dòng thời gian: người gửi trả lời thẻ trùng"
+  },
+  "work.intake.event.duplicate-checked": {
+    "defaultMessage": "Kiểm trùng",
+    "description": "Sự kiện dòng thời gian: chạy kiểm trùng"
+  },
+  "work.intake.event.lane-set": {
+    "defaultMessage": "Chọn làn xử lý",
+    "description": "Sự kiện dòng thời gian: team chọn làn"
+  },
+  "work.intake.event.live-linked": {
+    "defaultMessage": "Nối quy trình đang chạy",
+    "description": "Sự kiện dòng thời gian: đã nối quy trình chạy thật"
+  },
+  "work.intake.event.reply": {
+    "defaultMessage": "Lời nhắn",
+    "description": "Sự kiện dòng thời gian: lời nhắn / trả lời"
+  },
+  "work.intake.event.status-changed": {
+    "defaultMessage": "Đổi trạng thái",
+    "description": "Sự kiện dòng thời gian: đổi trạng thái"
+  },
+  "work.intake.event.teach-linked": {
+    "defaultMessage": "Nối phiên Dạy việc",
+    "description": "Sự kiện dòng thời gian: đã nối phiên Dạy việc"
+  },
+  "work.intake.event.updated": {
+    "defaultMessage": "Cập nhật thông tin phiếu",
+    "description": "Sự kiện dòng thời gian: team sửa thông tin quản lý của phiếu (người phụ trách, người dạy…) (D22)"
+  },
+  "work.intake.examples.hint": {
+    "defaultMessage": "Bấm một ví dụ, toàn bộ form sẽ được điền thông tin mẫu. Anh/chị sửa trực tiếp được mọi ô của mẫu thành việc của mình, hoặc bấm \"Xoá mẫu\" để điền từ đầu.",
+    "description": "Giải thích khối ví dụ mẫu (P:219)"
+  },
+  "work.intake.examples.load-error": {
+    "defaultMessage": "Chưa tải được ví dụ mẫu.",
+    "description": "Lỗi tải ví dụ mẫu (GET /work-intake/examples)"
+  },
+  "work.intake.examples.title": {
+    "defaultMessage": "Chưa biết viết thế nào? Xem ví dụ mẫu",
+    "description": "Tiêu đề khối ví dụ mẫu (P:219)"
+  },
+  "work.intake.filemap.count": {
+    "defaultMessage": "{n}/{total} bước có file",
+    "description": "Đếm bước có file (P:389)"
+  },
+  "work.intake.filemap.no-place": {
+    "defaultMessage": "Chưa chọn nơi làm",
+    "description": "Bước chưa chọn nơi làm (P:389)"
+  },
+  "work.intake.filemap.none": {
+    "defaultMessage": "Chưa có file",
+    "description": "Ô chưa có file (P:389)"
+  },
+  "work.intake.filemap.not-attached": {
+    "defaultMessage": "{after} · chưa đính kèm",
+    "description": "Bước ghi kết quả nhưng chưa đính kèm; {after} = 'có gì trong tay' (P:389)"
+  },
+  "work.intake.filemap.note": {
+    "defaultMessage": "Bước nào ghi \"Chưa có file\" mà thật ra có dùng file, chọn \"{missing}\" rồi chọn đúng bước để đính kèm ngay bên dưới.",
+    "description": "Ghi chú dưới bản đồ file (P:389); {missing} = nhãn lựa chọn mở của câu bank.files do server trả (D19), vd Còn thiếu file"
+  },
+  "work.intake.filemap.results": {
+    "defaultMessage": "Kết quả",
+    "description": "Cột kết quả (P:389)"
+  },
+  "work.intake.filemap.samples": {
+    "defaultMessage": "File mẫu",
+    "description": "Cột file mẫu (P:389)"
+  },
+  "work.intake.filemap.step": {
+    "defaultMessage": "Bước {n} · {name}",
+    "description": "Tiêu đề bước trong bản đồ file (P:389)"
+  },
+  "work.intake.flow.default-result": {
+    "defaultMessage": "Kết quả",
+    "description": "Tên kết quả khi chưa bước nào ghi 'có gì trong tay' (D7)"
+  },
+  "work.intake.flow.no-file": {
+    "defaultMessage": "Chưa có file",
+    "description": "Node nguồn khi chưa có tệp (P:377)"
+  },
+  "work.intake.flow.send-to": {
+    "defaultMessage": "gửi {to}",
+    "description": "Dòng phụ node kết quả; {to} = người nhận (P:428)"
+  },
+  "work.intake.flow.sr-line": {
+    "defaultMessage": "{tag}: {a}{b, select, none {} other {, {b}}}",
+    "description": "Một dòng ẩn của bản chữ sơ đồ: {tag} = làn, {a} = tên node, {b} = dòng phụ ('none' nếu không có)"
+  },
+  "work.intake.flow.sr-title": {
+    "defaultMessage": "Sơ đồ luồng xử lý",
+    "description": "Tiêu đề ẩn (trình đọc màn hình) của bản chữ sơ đồ luồng"
+  },
+  "work.intake.flow.tag.do": {
+    "defaultMessage": "Xử lý",
+    "description": "Nhãn làn xử lý của sơ đồ (P:380)"
+  },
+  "work.intake.flow.tag.out": {
+    "defaultMessage": "Trả kết quả",
+    "description": "Nhãn làn kết quả của sơ đồ (P:381)"
+  },
+  "work.intake.flow.tag.src": {
+    "defaultMessage": "Lấy dữ liệu",
+    "description": "Nhãn làn nguồn của sơ đồ (P:378)"
+  },
+  "work.intake.flow.wait-confirm": {
+    "defaultMessage": "Chờ xác nhận",
+    "description": "Dòng phụ node sơ đồ khi câu chưa trả lời (P:428)"
+  },
+  "work.intake.flow.wait-how": {
+    "defaultMessage": "Chờ xác nhận cách lấy",
+    "description": "Dòng phụ node nguồn khi chưa biết cách lấy (P:427)"
+  },
+  "work.intake.flow.wait-reviewer": {
+    "defaultMessage": "chờ xác nhận người duyệt",
+    "description": "Dòng phụ node kết quả khi chưa biết người duyệt (P:428)"
+  },
+  "work.intake.home.cmp.ro": {
+    "defaultMessage": "mục 6 RÕ, phần đã kể được điền sẵn",
+    "description": "Khối so sánh: số mục 6 RÕ (P:205; số 15 theo OQ-1)"
+  },
+  "work.intake.home.cmp.story": {
+    "defaultMessage": "mục kể việc, kể theo từng bước có dẫn dắt (shop: 8 mục)",
+    "description": "Khối so sánh: số mục kể việc (P:204)"
+  },
+  "work.intake.home.cmp.who": {
+    "defaultMessage": "nhóm người dùng, một form",
+    "description": "Khối so sánh: số nhóm người dùng (P:206)"
+  },
+  "work.intake.home.flow-aria": {
+    "defaultMessage": "Luồng đăng ký gồm 4 bước",
+    "description": "Nhãn a11y của 4 thẻ bước (P:192)"
+  },
+  "work.intake.home.lead": {
+    "defaultMessage": "Form đăng ký Oshin số trên AgentOS, dùng chung cho văn phòng, shop FPTShop và nhà thuốc Long Châu.",
+    "description": "Câu dẫn Tổng quan (P:190; 'AgentOS' theo OQ-18)"
+  },
+  "work.intake.home.note": {
+    "defaultMessage": "Các bước trong ví dụ dựng theo tài liệu nghiệp vụ và ticket Jira thật của FPT Retail; tên người, tên file mẫu, số lần và số phút là giả định. Khung 6 RÕ lấy theo phiếu order trên Jira BO.",
+    "description": "Ghi chú cuối Tổng quan (P:209, bỏ câu 'Bản minh hoạ' theo OQ-16)"
+  },
+  "work.intake.home.see": {
+    "defaultMessage": "Xem màn hình",
+    "description": "Nút mở màn hình của bước (P:196-200)"
+  },
+  "work.intake.home.step.ask.text": {
+    "defaultMessage": "Chọn đáp án để xác nhận",
+    "description": "Thẻ bước 3 (P:198)"
+  },
+  "work.intake.home.step.ask.title": {
+    "defaultMessage": "Oshin số hỏi lại",
+    "description": "Thẻ bước 3 (P:198)"
+  },
+  "work.intake.home.step.ro.text": {
+    "defaultMessage": "Tự điền, xác nhận, gửi team AI",
+    "description": "Thẻ bước 4 (P:200; đuôi đổi theo OQ-30: team AI là cổng duyệt duy nhất)"
+  },
+  "work.intake.home.step.ro.title": {
+    "defaultMessage": "Phiếu 6 RÕ",
+    "description": "Thẻ bước 4 (P:200)"
+  },
+  "work.intake.home.step.story.text": {
+    "defaultMessage": "Từng bước một, kèm file hoặc ảnh",
+    "description": "Thẻ bước 2 (P:196)"
+  },
+  "work.intake.home.step.story.title": {
+    "defaultMessage": "Kể việc",
+    "description": "Thẻ bước 2 (P:196)"
+  },
+  "work.intake.home.step.video.play": {
+    "defaultMessage": "Phát video",
+    "description": "Nút mở video Oshin số là gì ở thẻ bước 1 (#3245)"
+  },
+  "work.intake.home.step.video.text": {
+    "defaultMessage": "Oshin số là gì",
+    "description": "Thẻ bước 1 (P:194)"
+  },
+  "work.intake.home.step.video.title": {
+    "defaultMessage": "Xem video",
+    "description": "Thẻ bước 1 (P:193)"
+  },
+  "work.intake.home.title": {
+    "defaultMessage": "Kể việc bằng vài câu, giao việc cho Oshin số",
+    "description": "Tiêu đề trang Tổng quan (P:189)"
+  },
+  "work.intake.lane.factory": {
+    "defaultMessage": "Team AI dựng",
+    "description": "Làn xử lý: team AI tự dựng quy trình"
+  },
+  "work.intake.lane.kb": {
+    "defaultMessage": "Kho tri thức",
+    "description": "Làn xử lý: giải bằng kho tri thức (hỏi đáp)"
+  },
+  "work.intake.lane.not-fit": {
+    "defaultMessage": "Không phù hợp",
+    "description": "Làn xử lý: việc không hợp với Oshin số"
+  },
+  "work.intake.lane.teach": {
+    "defaultMessage": "Dạy việc",
+    "description": "Làn xử lý: chuyển sang Dạy việc"
+  },
+  "work.intake.list.more": {
+    "defaultMessage": "Xem thêm",
+    "description": "Nút tải trang kế (cursor)"
+  },
+  "work.intake.list.more-error": {
+    "defaultMessage": "Không tải thêm được — thử lại.",
+    "description": "Lỗi tải trang kế"
+  },
+  "work.intake.list.more-loading": {
+    "defaultMessage": "Đang tải thêm…",
+    "description": "Nút Xem thêm khi đang tải"
+  },
+  "work.intake.manage.actions.approve": {
+    "defaultMessage": "Duyệt",
+    "description": "Nút duyệt phiếu"
+  },
+  "work.intake.manage.actions.duplicate-of": {
+    "defaultMessage": "Trùng với phiếu (mã hoặc id)",
+    "description": "Nhãn ô phiếu gốc khi đánh dấu trùng"
+  },
+  "work.intake.manage.actions.heading": {
+    "defaultMessage": "Xử lý phiếu",
+    "description": "Tiêu đề khối thao tác của team"
+  },
+  "work.intake.manage.actions.lane": {
+    "defaultMessage": "Làn xử lý",
+    "description": "Nhãn ô chọn làn khi duyệt"
+  },
+  "work.intake.manage.actions.mark-duplicate": {
+    "defaultMessage": "Đánh dấu trùng",
+    "description": "Nút đánh dấu phiếu trùng"
+  },
+  "work.intake.manage.actions.message": {
+    "defaultMessage": "Lời nhắn / lý do cho người gửi",
+    "description": "Nhãn ô lời nhắn; bắt buộc khi từ chối, cần thêm thông tin, đánh dấu trùng"
+  },
+  "work.intake.manage.actions.message-hint": {
+    "defaultMessage": "Bắt buộc khi Từ chối, Cần thêm thông tin hoặc Đánh dấu trùng. Người gửi thấy lời nhắn trên dòng thời gian.",
+    "description": "Gợi ý ô lời nhắn"
+  },
+  "work.intake.manage.actions.need-info": {
+    "defaultMessage": "Cần thêm thông tin",
+    "description": "Nút hỏi thêm người gửi"
+  },
+  "work.intake.manage.actions.no-move": {
+    "defaultMessage": "Trạng thái này không còn bước xử lý nào.",
+    "description": "Khi trạng thái hiện tại không có bước kế tiếp"
+  },
+  "work.intake.manage.actions.not-fit": {
+    "defaultMessage": "Ghi làn \"Không phù hợp\" khi từ chối",
+    "description": "Ô chọn: đặt lane not_fit cùng lúc từ chối"
+  },
+  "work.intake.manage.actions.reject": {
+    "defaultMessage": "Từ chối",
+    "description": "Nút từ chối phiếu"
+  },
+  "work.intake.manage.col.code": {
+    "defaultMessage": "Mã",
+    "description": "Cột mã phiếu"
+  },
+  "work.intake.manage.col.dup": {
+    "defaultMessage": "Mức trùng",
+    "description": "Cột mức trùng"
+  },
+  "work.intake.manage.col.hours": {
+    "defaultMessage": "Giờ/tháng",
+    "description": "Cột số giờ mỗi tháng"
+  },
+  "work.intake.manage.col.lane": {
+    "defaultMessage": "Làn",
+    "description": "Cột làn xử lý"
+  },
+  "work.intake.manage.col.status": {
+    "defaultMessage": "Trạng thái",
+    "description": "Cột trạng thái"
+  },
+  "work.intake.manage.col.submitted": {
+    "defaultMessage": "Ngày gửi",
+    "description": "Cột thời điểm gửi phiếu"
+  },
+  "work.intake.manage.col.tenant": {
+    "defaultMessage": "Đơn vị",
+    "description": "Cột tên tenant"
+  },
+  "work.intake.manage.col.title": {
+    "defaultMessage": "Việc muốn giao",
+    "description": "Cột tiêu đề phiếu"
+  },
+  "work.intake.manage.col.workplace": {
+    "defaultMessage": "Nơi làm",
+    "description": "Cột nơi làm (chế độ + chuỗi)"
+  },
+  "work.intake.manage.detail.loading": {
+    "defaultMessage": "Đang tải phiếu…",
+    "description": "Spinner tải chi tiết phiếu ở màn quản lý"
+  },
+  "work.intake.manage.empty": {
+    "defaultMessage": "Không có phiếu nào khớp bộ lọc",
+    "description": "Danh sách quản lý rỗng"
+  },
+  "work.intake.manage.error": {
+    "defaultMessage": "Không cập nhật được — vui lòng thử lại.",
+    "description": "Lỗi chung khi cập nhật phiếu"
+  },
+  "work.intake.manage.export.error": {
+    "defaultMessage": "Không xuất được danh sách phiếu.",
+    "description": "Lỗi xuất khi server không trả câu cụ thể"
+  },
+  "work.intake.manage.export.format": {
+    "defaultMessage": "Định dạng tệp",
+    "description": "Nhãn ô chọn định dạng xuất"
+  },
+  "work.intake.manage.export.format.csv": {
+    "defaultMessage": "CSV",
+    "description": "Định dạng tệp xuất: CSV"
+  },
+  "work.intake.manage.export.format.json": {
+    "defaultMessage": "JSON",
+    "description": "Định dạng tệp xuất: JSON"
+  },
+  "work.intake.manage.export.format.xlsx": {
+    "defaultMessage": "Excel (.xlsx)",
+    "description": "Định dạng tệp xuất: Excel"
+  },
+  "work.intake.manage.export.run": {
+    "defaultMessage": "Xuất tệp",
+    "description": "Nút xuất danh sách theo bộ lọc"
+  },
+  "work.intake.manage.export.running": {
+    "defaultMessage": "Đang xuất…",
+    "description": "Nút xuất khi đang tải"
+  },
+  "work.intake.manage.filter.any": {
+    "defaultMessage": "Tất cả",
+    "description": "Lựa chọn: không lọc"
+  },
+  "work.intake.manage.filter.assignee": {
+    "defaultMessage": "Người phụ trách",
+    "description": "Nhãn ô lọc theo tài khoản người phụ trách"
+  },
+  "work.intake.manage.filter.chain": {
+    "defaultMessage": "Mã chuỗi",
+    "description": "Nhãn ô lọc theo chuỗi của nơi làm (workplace_chain)"
+  },
+  "work.intake.manage.filter.dup": {
+    "defaultMessage": "Mức trùng",
+    "description": "Nhãn ô lọc mức trùng"
+  },
+  "work.intake.manage.filter.group": {
+    "defaultMessage": "Bộ lọc phiếu",
+    "description": "aria-label nhóm bộ lọc màn quản lý"
+  },
+  "work.intake.manage.filter.lane": {
+    "defaultMessage": "Làn xử lý",
+    "description": "Nhãn ô lọc làn"
+  },
+  "work.intake.manage.filter.mode": {
+    "defaultMessage": "Nơi làm",
+    "description": "Nhãn ô lọc chế độ nơi làm"
+  },
+  "work.intake.manage.filter.q": {
+    "defaultMessage": "Tìm theo mã hoặc tiêu đề",
+    "description": "Nhãn ô tìm kiếm"
+  },
+  "work.intake.manage.filter.status": {
+    "defaultMessage": "Trạng thái",
+    "description": "Nhãn ô lọc trạng thái"
+  },
+  "work.intake.manage.filter.tenant": {
+    "defaultMessage": "Mã đơn vị",
+    "description": "Nhãn ô lọc theo tenant_id"
+  },
+  "work.intake.manage.load-error": {
+    "defaultMessage": "Không tải được danh sách phiếu.",
+    "description": "Lỗi tải danh sách quản lý"
+  },
+  "work.intake.manage.loading": {
+    "defaultMessage": "Đang tải phiếu…",
+    "description": "Spinner tải danh sách quản lý"
+  },
+  "work.intake.manage.no-code": {
+    "defaultMessage": "Bản nháp",
+    "description": "Thay mã phiếu khi phiếu chưa có mã"
+  },
+  "work.intake.manage.people.assignee": {
+    "defaultMessage": "Người phụ trách (team AI)",
+    "description": "Nhãn ô tài khoản người phụ trách"
+  },
+  "work.intake.manage.people.heading": {
+    "defaultMessage": "Người liên quan (tài khoản)",
+    "description": "Tiêu đề khối ô tài khoản"
+  },
+  "work.intake.manage.people.hint": {
+    "defaultMessage": "Nhập tên đăng nhập. Người dạy và người quyết định cùng đơn vị với phiếu sẽ xem được phiếu; người dạy bắt đầu được dạy việc.",
+    "description": "Gợi ý khối ô tài khoản"
+  },
+  "work.intake.manage.people.pic": {
+    "defaultMessage": "Người quyết định",
+    "description": "Nhãn ô tài khoản PIC (pic_sub)"
+  },
+  "work.intake.manage.people.save": {
+    "defaultMessage": "Lưu người liên quan",
+    "description": "Nút lưu ô tài khoản"
+  },
+  "work.intake.manage.people.teacher": {
+    "defaultMessage": "Người dạy",
+    "description": "Nhãn ô tài khoản người dạy (teacher_sub)"
+  },
+  "work.intake.manage.reply.heading": {
+    "defaultMessage": "Nhắn người gửi",
+    "description": "Tiêu đề khối chỉ gửi lời nhắn (D39: không đổi trạng thái phiếu)"
+  },
+  "work.intake.manage.reply.hint": {
+    "defaultMessage": "Chỉ gửi lời nhắn lên dòng thời gian của phiếu, trạng thái phiếu không đổi.",
+    "description": "Gợi ý khối chỉ gửi lời nhắn (D39/D29)"
+  },
+  "work.intake.manage.reply.label": {
+    "defaultMessage": "Lời nhắn",
+    "description": "Nhãn ô lời nhắn chỉ-trả-lời của team"
+  },
+  "work.intake.manage.reply.send": {
+    "defaultMessage": "Gửi lời nhắn",
+    "description": "Nút gửi lời nhắn không đổi trạng thái"
+  },
+  "work.intake.manage.reply.sent": {
+    "defaultMessage": "Đã gửi lời nhắn.",
+    "description": "Thông báo gửi lời nhắn thành công"
+  },
+  "work.intake.manage.saved": {
+    "defaultMessage": "Đã cập nhật phiếu.",
+    "description": "Thông báo cập nhật thành công"
+  },
+  "work.intake.manage.settings-error": {
+    "defaultMessage": "Chưa tải được các bước xử lý của phiếu — tải lại trang để thử lại.",
+    "description": "Lỗi tải /work-intake/settings ở màn quản lý (không biết bước nào được phép)"
+  },
+  "work.intake.manage.title": {
+    "defaultMessage": "Quản lý đăng ký Oshin số",
+    "description": "Tiêu đề màn quản lý phiếu"
+  },
+  "work.intake.mark.legend": {
+    "defaultMessage": "Mục có dấu * là bắt buộc.",
+    "description": "Chú thích dấu * ở đầu form Kể việc"
+  },
+  "work.intake.mark.recommended": {
+    "defaultMessage": "(Nên có)",
+    "description": "Dấu in đậm cạnh nhãn ô khuyến khích điền"
+  },
+  "work.intake.mark.required": {
+    "defaultMessage": "bắt buộc",
+    "description": "Chữ cho trình đọc màn hình sau dấu * của ô bắt buộc"
+  },
+  "work.intake.mine.col.code": {
+    "defaultMessage": "Mã",
+    "description": "Cột mã phiếu"
+  },
+  "work.intake.mine.col.mode": {
+    "defaultMessage": "Nơi làm",
+    "description": "Cột chế độ nơi làm"
+  },
+  "work.intake.mine.col.status": {
+    "defaultMessage": "Trạng thái",
+    "description": "Cột trạng thái"
+  },
+  "work.intake.mine.col.title": {
+    "defaultMessage": "Việc muốn giao",
+    "description": "Cột tiêu đề phiếu"
+  },
+  "work.intake.mine.col.updated": {
+    "defaultMessage": "Cập nhật",
+    "description": "Cột thời điểm cập nhật"
+  },
+  "work.intake.mine.draft": {
+    "defaultMessage": "Bản nháp",
+    "description": "Thay mã phiếu khi phiếu chưa gửi"
+  },
+  "work.intake.mine.empty": {
+    "defaultMessage": "Chưa có phiếu nào",
+    "description": "Danh sách rỗng"
+  },
+  "work.intake.mine.empty-hint": {
+    "defaultMessage": "Kể một việc đang làm hằng ngày để giao cho Oshin số.",
+    "description": "Gợi ý dưới danh sách rỗng"
+  },
+  "work.intake.mine.filter.any": {
+    "defaultMessage": "Mọi trạng thái",
+    "description": "Lựa chọn: không lọc trạng thái"
+  },
+  "work.intake.mine.filter.status": {
+    "defaultMessage": "Trạng thái",
+    "description": "Nhãn ô lọc trạng thái"
+  },
+  "work.intake.mine.load-error": {
+    "defaultMessage": "Không tải được danh sách phiếu.",
+    "description": "Lỗi tải danh sách"
+  },
+  "work.intake.mine.loading": {
+    "defaultMessage": "Đang tải phiếu…",
+    "description": "Spinner tải danh sách"
+  },
+  "work.intake.mine.title": {
+    "defaultMessage": "Phiếu của tôi",
+    "description": "Tiêu đề danh sách phiếu của người dùng"
+  },
+  "work.intake.missing.add-result": {
+    "defaultMessage": "+ Thêm file kết quả",
+    "description": "Nút thêm file kết quả cho bước (P:390)"
+  },
+  "work.intake.missing.add-result-aria": {
+    "defaultMessage": "Thêm file kết quả của bước {n}",
+    "description": "Nhãn a11y ô thêm file kết quả (P:390)"
+  },
+  "work.intake.missing.add-sample": {
+    "defaultMessage": "+ Thêm file mẫu",
+    "description": "Nút thêm file mẫu cho bước (P:390)"
+  },
+  "work.intake.missing.add-sample-aria": {
+    "defaultMessage": "Thêm file mẫu của bước {n}",
+    "description": "Nhãn a11y ô thêm file mẫu (P:390)"
+  },
+  "work.intake.missing.done": {
+    "defaultMessage": "Thêm xong hết thì bấm \"{done}\".",
+    "description": "Ghi chú cuối bộ chọn (P:391); {done} = nhãn lựa chọn đầu của câu bank.files do server trả (D19), vd Đủ file rồi"
+  },
+  "work.intake.missing.files-aria": {
+    "defaultMessage": "File đã gửi của bước {n}",
+    "description": "Nhãn a11y danh sách tệp đã gửi của một bước trong bộ chọn"
+  },
+  "work.intake.missing.legend": {
+    "defaultMessage": "Thiếu file ở bước nào?",
+    "description": "Câu hỏi chọn bước thiếu file (P:390)"
+  },
+  "work.intake.missing.none": {
+    "defaultMessage": "Chưa có file",
+    "description": "Bước chưa có file (P:390)"
+  },
+  "work.intake.missing.note-aria": {
+    "defaultMessage": "Tên file còn thiếu ở bước {n}",
+    "description": "Nhãn a11y ô tên file còn thiếu (P:390)"
+  },
+  "work.intake.missing.note-placeholder": {
+    "defaultMessage": "Chưa có sẵn file? Ghi tên file còn thiếu",
+    "description": "Gợi ý ô tên file còn thiếu (P:390)"
+  },
+  "work.intake.missing.remove-file": {
+    "defaultMessage": "Gỡ file {name}",
+    "description": "Nhãn a11y nút × gỡ một tệp đã gửi; {name} = tên tệp"
+  },
+  "work.intake.missing.state": {
+    "defaultMessage": "{samples, plural, =0 {} other {# file mẫu}}{both, select, yes {, } other {}}{results, plural, =0 {} other {# kết quả}}",
+    "description": "Số file đã có của bước (P:390): {samples} file mẫu, {results} kết quả, {both} = yes khi có cả hai"
+  },
+  "work.intake.missing.step": {
+    "defaultMessage": "Bước {n} · {name}",
+    "description": "Nhãn một bước trong bộ chọn (P:390)"
+  },
+  "work.intake.mode.confirm.body": {
+    "defaultMessage": "Đổi sang {mode} sẽ xoá những gì anh/chị đã điền trong phiếu này.",
+    "description": "Nội dung hộp xác nhận đổi chế độ; {mode} = tên chế độ mới"
+  },
+  "work.intake.mode.confirm.ok": {
+    "defaultMessage": "Đổi và xoá",
+    "description": "Nút xác nhận đổi chế độ"
+  },
+  "work.intake.mode.confirm.title": {
+    "defaultMessage": "Đổi chế độ làm việc?",
+    "description": "Tiêu đề hộp xác nhận đổi chế độ (OQ-11)"
+  },
+  "work.intake.mode.fptshop.sys": {
+    "defaultMessage": "Máy bán hàng, hệ thống của shop",
+    "description": "Nhãn 'Hệ thống nội bộ' ở chế độ FPTShop (P:304)"
+  },
+  "work.intake.mode.fptshop.unit": {
+    "defaultMessage": "shop",
+    "description": "Đơn vị của chế độ FPTShop (P:304)"
+  },
+  "work.intake.mode.lab.sys": {
+    "defaultMessage": "Hệ thống của phòng xét nghiệm",
+    "description": "Nhãn 'Hệ thống nội bộ' ở chế độ Lab"
+  },
+  "work.intake.mode.lab.unit": {
+    "defaultMessage": "lab",
+    "description": "Đơn vị của chế độ Lab"
+  },
+  "work.intake.mode.longchau.sys": {
+    "defaultMessage": "Hệ thống của nhà thuốc",
+    "description": "Nhãn 'Hệ thống nội bộ' ở chế độ Long Châu (P:305)"
+  },
+  "work.intake.mode.longchau.unit": {
+    "defaultMessage": "nhà thuốc",
+    "description": "Đơn vị của chế độ Long Châu (P:305)"
+  },
+  "work.intake.mode.office.pic": {
+    "defaultMessage": "Người quyết định cuối cùng",
+    "description": "Nhãn ô người phụ trách ở chế độ văn phòng (P:303)"
+  },
+  "work.intake.mode.office.story-hint": {
+    "defaultMessage": "Kể lần lượt từng bước như đang chỉ việc cho người mới. Mỗi bước làm ở một nơi; trong bước, kể lần lượt từng thao tác 1.1, 1.2, 1.3: mở đâu, bấm gì, chọn gì, nhập gì. Kèm file hoặc ảnh chụp màn hình của một lần làm gần đây. Che thông tin cá nhân nếu có.",
+    "description": "Gợi ý dưới câu 'qua những bước nào' ở chế độ văn phòng (P:303)"
+  },
+  "work.intake.mode.office.unit": {
+    "defaultMessage": "phòng ban",
+    "description": "Đơn vị của chế độ văn phòng (P:303)"
+  },
+  "work.intake.mode.shop.pic": {
+    "defaultMessage": "Quản lý trực tiếp",
+    "description": "Nhãn ô người phụ trách ở chế độ shop/nhà thuốc (P:301)"
+  },
+  "work.intake.mode.shop.story-hint": {
+    "defaultMessage": "Kể 2 đến 3 bước là đủ. Trong mỗi bước, ghi từng thao tác 1.1, 1.2 (mở đâu, bấm gì), kèm ảnh chụp màn hình hoặc ảnh tờ giấy đang ghi. Che thông tin khách hàng.",
+    "description": "Gợi ý dưới câu 'qua những bước nào' ở chế độ shop/nhà thuốc (P:301)"
+  },
+  "work.intake.mode.vaccine.sys": {
+    "defaultMessage": "Hệ thống của trung tâm tiêm chủng",
+    "description": "Nhãn 'Hệ thống nội bộ' ở chế độ Tiêm chủng LC"
+  },
+  "work.intake.mode.vaccine.unit": {
+    "defaultMessage": "trung tâm tiêm",
+    "description": "Đơn vị của chế độ Tiêm chủng"
+  },
+  "work.intake.nav.manage": {
+    "defaultMessage": "Quản lý đăng ký Oshin số",
+    "description": "Mục điều hướng chính /work-intake/manage (team xem và xử lý phiếu đăng ký)"
+  },
+  "work.intake.nav.mine": {
+    "defaultMessage": "Phiếu của tôi",
+    "description": "Mục điều hướng chính /work-intake/mine (D38: người gửi xem phiếu đã kể và trạng thái)"
+  },
+  "work.intake.nav.register": {
+    "defaultMessage": "Đăng ký Oshin số",
+    "description": "Mục điều hướng chính /work-intake (người dùng kể việc muốn giao cho Oshin số)"
+  },
+  "work.intake.need.go-live": {
+    "defaultMessage": "Ngày cần chạy",
+    "description": "Mục của thanh tiến độ (P:290)"
+  },
+  "work.intake.need.input-files": {
+    "defaultMessage": "File hoặc ảnh ở ít nhất một bước",
+    "description": "Mục của thanh tiến độ (P:290)"
+  },
+  "work.intake.need.pic": {
+    "defaultMessage": "Người quyết định",
+    "description": "Mục của thanh tiến độ (P:290)"
+  },
+  "work.intake.need.recipient": {
+    "defaultMessage": "Kết quả gửi cho ai",
+    "description": "Mục của thanh tiến độ (P:290)"
+  },
+  "work.intake.need.run-mode": {
+    "defaultMessage": "Chạy tự động hay bấm tay",
+    "description": "Mục của thanh tiến độ (P:290)"
+  },
+  "work.intake.need.steps": {
+    "defaultMessage": "Các bước đang làm",
+    "description": "Mục của thanh tiến độ (P:290)"
+  },
+  "work.intake.need.title": {
+    "defaultMessage": "Việc muốn giao",
+    "description": "Mục của thanh tiến độ (P:290)"
+  },
+  "work.intake.need.volume-count": {
+    "defaultMessage": "Số lần làm",
+    "description": "Mục của thanh tiến độ (P:290)"
+  },
+  "work.intake.need.volume-minutes": {
+    "defaultMessage": "Phút mỗi lần",
+    "description": "Mục của thanh tiến độ (P:290)"
+  },
+  "work.intake.opt.if-any": {
+    "defaultMessage": "nếu có",
+    "description": "Ghi chú nhỏ cạnh nhãn: có thì điền (P:407)"
+  },
+  "work.intake.opt.multi-step": {
+    "defaultMessage": "chọn được nhiều bước",
+    "description": "Ghi chú nhỏ cạnh câu chọn bước thiếu file (P:390)"
+  },
+  "work.intake.opt.optional": {
+    "defaultMessage": "không bắt buộc",
+    "description": "Ghi chú nhỏ cạnh nhãn: không bắt buộc (P:237)"
+  },
+  "work.intake.opt.should-have": {
+    "defaultMessage": "nên có",
+    "description": "Ghi chú nhỏ cạnh nhãn: nên điền (P:211)"
+  },
+  "work.intake.per.day": {
+    "defaultMessage": "ngày",
+    "description": "Đơn vị thời gian của khối lượng (P:231)"
+  },
+  "work.intake.per.month": {
+    "defaultMessage": "tháng",
+    "description": "Đơn vị thời gian của khối lượng (P:231)"
+  },
+  "work.intake.per.week": {
+    "defaultMessage": "tuần",
+    "description": "Đơn vị thời gian của khối lượng (P:231)"
+  },
+  "work.intake.portal.download": {
+    "defaultMessage": "Tải {name} ({size})",
+    "description": "aria-label link tải tệp; {name} = tên tệp, {size} = dung lượng"
+  },
+  "work.intake.portal.dup-ack": {
+    "defaultMessage": "Người gửi chọn: {choice}",
+    "description": "Câu trả lời của người gửi trên thẻ trùng"
+  },
+  "work.intake.portal.dup-candidate": {
+    "defaultMessage": "{name} · {unit} · độ giống {score}",
+    "description": "Một ứng viên trùng; {score} = phần trăm hoặc —"
+  },
+  "work.intake.portal.dup-heading": {
+    "defaultMessage": "Kết quả kiểm trùng",
+    "description": "Tiêu đề khối kết quả kiểm trùng"
+  },
+  "work.intake.portal.dup-none": {
+    "defaultMessage": "Chưa kiểm trùng.",
+    "description": "Khi phiếu chưa có lần kiểm trùng"
+  },
+  "work.intake.portal.expired": {
+    "defaultMessage": "{count} tệp đã hết hạn lưu giữ và bị xoá.",
+    "description": "Số tệp đã xoá theo hạn lưu giữ"
+  },
+  "work.intake.portal.files": {
+    "defaultMessage": "Tệp đính kèm",
+    "description": "Tiêu đề khối tệp đính kèm"
+  },
+  "work.intake.portal.no-files": {
+    "defaultMessage": "Chưa có tệp nào.",
+    "description": "Khi phiếu không có tệp"
+  },
+  "work.intake.portal.status-move": {
+    "defaultMessage": "{from} → {to}",
+    "description": "Dòng phụ sự kiện đổi trạng thái; {from},{to} = nhãn trạng thái"
+  },
+  "work.intake.portal.timeline": {
+    "defaultMessage": "Dòng thời gian",
+    "description": "Tiêu đề khối dòng thời gian của phiếu"
+  },
+  "work.intake.question.from.file": {
+    "defaultMessage": "Kiểm tra file đã gửi",
+    "description": "Nhãn nguồn câu hỏi (P:292)"
+  },
+  "work.intake.question.from.missing": {
+    "defaultMessage": "Chưa thấy trong lời kể",
+    "description": "Nhãn nguồn câu hỏi (P:295)"
+  },
+  "work.intake.question.from.scale": {
+    "defaultMessage": "Để xếp ưu tiên",
+    "description": "Nhãn nguồn của câu hỏi đơn vị khác (P:297)"
+  },
+  "work.intake.question.from.story": {
+    "defaultMessage": "Từ lời kể",
+    "description": "Nhãn nguồn câu hỏi (P:293)"
+  },
+  "work.intake.question.from.story-image": {
+    "defaultMessage": "Từ lời kể và ảnh",
+    "description": "Nhãn nguồn câu hỏi có ảnh (P:343)"
+  },
+  "work.intake.question.from.story-table": {
+    "defaultMessage": "Từ lời kể và cột trong file",
+    "description": "Nhãn nguồn câu hỏi có file bảng (P:312)"
+  },
+  "work.intake.question.other-placeholder": {
+    "defaultMessage": "Ghi rõ câu trả lời",
+    "description": "Gợi ý ô chữ của phương án mở (hợp đồng câu hỏi chưa có gợi ý riêng)"
+  },
+  "work.intake.rail.item-done": {
+    "defaultMessage": "{label}: đã điền",
+    "description": "Nhãn a11y một mục đã điền (P:396)"
+  },
+  "work.intake.rail.item-todo": {
+    "defaultMessage": "{label}: chưa điền",
+    "description": "Nhãn a11y một mục chưa điền (P:396)"
+  },
+  "work.intake.rail.missing": {
+    "defaultMessage": "Phiếu còn {n} mục chưa điền",
+    "description": "Nhãn a11y thanh tiến độ; {n} = số mục còn thiếu (P:396)"
+  },
+  "work.intake.rail.ready": {
+    "defaultMessage": "Phiếu đủ để gửi",
+    "description": "Nhãn a11y thanh tiến độ khi đủ (P:396)"
+  },
+  "work.intake.run.label": {
+    "defaultMessage": "Muốn Oshin số chạy việc này thế nào?",
+    "description": "Nhãn chọn cách chạy (P:233)"
+  },
+  "work.intake.run.manual": {
+    "defaultMessage": "Tôi bấm chạy khi cần (thủ công)",
+    "description": "Chip cách chạy (P:398)"
+  },
+  "work.intake.run.on-new-data": {
+    "defaultMessage": "Tự động khi có dữ liệu mới",
+    "description": "Chip cách chạy (P:398)"
+  },
+  "work.intake.run.on-new-data.detail": {
+    "defaultMessage": "Dữ liệu mới là gì?",
+    "description": "Nhãn ô chi tiết (P:398)"
+  },
+  "work.intake.run.on-new-data.placeholder": {
+    "defaultMessage": "Ví dụ: có email mới, có file mới trong thư mục",
+    "description": "Gợi ý ô chi tiết (P:398)"
+  },
+  "work.intake.run.other": {
+    "defaultMessage": "Khác",
+    "description": "Chip cách chạy khác (P:398)"
+  },
+  "work.intake.run.other.detail": {
+    "defaultMessage": "Điều kiện chạy khác là gì?",
+    "description": "Nhãn ô chi tiết (P:398)"
+  },
+  "work.intake.run.other.placeholder": {
+    "defaultMessage": "Ví dụ: chạy sau khi kế toán chốt sổ, chạy khi tồn kho dưới mức tối thiểu",
+    "description": "Gợi ý ô chi tiết (P:398)"
+  },
+  "work.intake.run.schedule": {
+    "defaultMessage": "Tự động theo lịch",
+    "description": "Chip cách chạy (P:398)"
+  },
+  "work.intake.run.schedule.detail": {
+    "defaultMessage": "Chạy lúc nào?",
+    "description": "Nhãn ô chi tiết của cách chạy theo lịch (P:398)"
+  },
+  "work.intake.run.schedule.placeholder": {
+    "defaultMessage": "Ví dụ: 8 giờ sáng thứ Hai hằng tuần",
+    "description": "Gợi ý ô chi tiết (P:398)"
+  },
+  "work.intake.shell.brand": {
+    "defaultMessage": "AgentOS",
+    "description": "Tên sản phẩm ở đầu khung (P:178; 'AgentOS' theo OQ-18)"
+  },
+  "work.intake.shell.load-failed": {
+    "defaultMessage": "Chưa mở được phiếu.",
+    "description": "Lỗi tải phiếu đăng ký"
+  },
+  "work.intake.shell.loading": {
+    "defaultMessage": "Đang mở phiếu…",
+    "description": "Đang tải phiếu đăng ký"
+  },
+  "work.intake.shell.section": {
+    "defaultMessage": "/ Đăng ký Oshin số",
+    "description": "Tên màn sau tên sản phẩm (P:178)"
+  },
+  "work.intake.shell.tab.ask": {
+    "defaultMessage": "2. Oshin số hỏi lại",
+    "description": "Tab bước 2 (P:182)"
+  },
+  "work.intake.shell.tab.home": {
+    "defaultMessage": "Tổng quan",
+    "description": "Tab (P:180)"
+  },
+  "work.intake.shell.tab.ro": {
+    "defaultMessage": "3. Phiếu 6 RÕ",
+    "description": "Tab bước 3 (P:183)"
+  },
+  "work.intake.shell.tab.story": {
+    "defaultMessage": "1. Kể việc",
+    "description": "Tab bước 1 (P:181)"
+  },
+  "work.intake.six.attest.body": {
+    "defaultMessage": "Oshin số chỉ che được thông tin cá nhân trong chữ anh/chị gõ, không che được trong file mẫu. Anh/chị xác nhận các file đã gửi không còn dữ liệu khách hàng (tên, số điện thoại, số tài khoản…) hoặc đã che hết.",
+    "description": "Nội dung hộp xác nhận che dữ liệu (R-12)"
+  },
+  "work.intake.six.attest.ok": {
+    "defaultMessage": "Tôi xác nhận đã che dữ liệu khách hàng",
+    "description": "Nút đồng ý trong hộp xác nhận che dữ liệu (R-12)"
+  },
+  "work.intake.six.attest.title": {
+    "defaultMessage": "Xác nhận đã che dữ liệu khách hàng",
+    "description": "Tiêu đề hộp xác nhận che dữ liệu trước khi gửi phiếu (R-12)"
+  },
+  "work.intake.six.budget": {
+    "defaultMessage": "Nguồn và loại ngân sách",
+    "description": "Ô phiếu 6 RÕ (P:437)"
+  },
+  "work.intake.six.confirm": {
+    "defaultMessage": "Tôi xác nhận phiếu 6 RÕ",
+    "description": "Nút xác nhận phiếu (P:276)"
+  },
+  "work.intake.six.confirmed": {
+    "defaultMessage": "Đã xác nhận",
+    "description": "Pill khi đã xác nhận (P:445)"
+  },
+  "work.intake.six.deadline-roadmap": {
+    "defaultMessage": "Lộ trình: thử trước ở đâu, hay áp dụng toàn bộ",
+    "description": "Ô phiếu 6 RÕ (P:434)"
+  },
+  "work.intake.six.deadline-target": {
+    "defaultMessage": "Thời gian mong muốn và lý do",
+    "description": "Ô phiếu 6 RÕ (P:434)"
+  },
+  "work.intake.six.goal-systems": {
+    "defaultMessage": "Làm trên hệ thống nào",
+    "description": "Ô phiếu 6 RÕ (P:433)"
+  },
+  "work.intake.six.goal-users": {
+    "defaultMessage": "Ai sử dụng kết quả",
+    "description": "Ô phiếu 6 RÕ (P:433)"
+  },
+  "work.intake.six.goal-why": {
+    "defaultMessage": "Lý do cần làm",
+    "description": "Ô phiếu 6 RÕ (P:433)"
+  },
+  "work.intake.six.group-short.budget": {
+    "defaultMessage": "Rõ ngân sách",
+    "description": "Mục rail tiến độ 6 RÕ (P:444)"
+  },
+  "work.intake.six.group-short.deadline": {
+    "defaultMessage": "Rõ thời hạn",
+    "description": "Mục rail tiến độ 6 RÕ (P:444)"
+  },
+  "work.intake.six.group-short.goal": {
+    "defaultMessage": "Rõ mục tiêu",
+    "description": "Mục rail tiến độ 6 RÕ (P:444)"
+  },
+  "work.intake.six.group-short.output": {
+    "defaultMessage": "Rõ kết quả đầu ra",
+    "description": "Mục rail tiến độ 6 RÕ (P:444)"
+  },
+  "work.intake.six.group-short.owner": {
+    "defaultMessage": "Rõ người phụ trách",
+    "description": "Mục rail tiến độ 6 RÕ (P:444)"
+  },
+  "work.intake.six.group-short.problem": {
+    "defaultMessage": "Rõ bài toán",
+    "description": "Mục rail tiến độ 6 RÕ (tên nhóm bỏ số, P:444)"
+  },
+  "work.intake.six.group.budget": {
+    "defaultMessage": "6. Rõ ngân sách",
+    "description": "Nhóm phiếu 6 RÕ (P:437)"
+  },
+  "work.intake.six.group.deadline": {
+    "defaultMessage": "3. Rõ thời hạn",
+    "description": "Nhóm phiếu 6 RÕ (P:434)"
+  },
+  "work.intake.six.group.goal": {
+    "defaultMessage": "2. Rõ mục tiêu",
+    "description": "Nhóm phiếu 6 RÕ (P:433)"
+  },
+  "work.intake.six.group.output": {
+    "defaultMessage": "4. Rõ kết quả đầu ra",
+    "description": "Nhóm phiếu 6 RÕ (P:435)"
+  },
+  "work.intake.six.group.owner": {
+    "defaultMessage": "5. Rõ người phụ trách",
+    "description": "Nhóm phiếu 6 RÕ (P:436)"
+  },
+  "work.intake.six.group.problem": {
+    "defaultMessage": "1. Rõ bài toán",
+    "description": "Nhóm phiếu 6 RÕ (P:432)"
+  },
+  "work.intake.six.lead": {
+    "defaultMessage": "Anh/chị tự điền và chịu trách nhiệm về phiếu này. Những gì đã kể ở hai bước trước được điền sẵn để không phải gõ lại; mục nào cũng sửa được. Phiếu chỉ chuyển cho team AI sau khi anh/chị xác nhận.",
+    "description": "Câu dẫn bước 3 (P:269; câu cuối đổi theo OQ-30: team AI là cổng duyệt duy nhất)"
+  },
+  "work.intake.six.missing": {
+    "defaultMessage": "Còn thiếu: {items}",
+    "description": "Dòng các mục còn thiếu (P:446); {items} = danh sách nhãn"
+  },
+  "work.intake.six.missing-duplicate": {
+    "defaultMessage": "Xác nhận việc trùng",
+    "description": "Mục còn thiếu khi thẻ trùng chưa trả lời (§Design thẻ trùng)"
+  },
+  "work.intake.six.output-result": {
+    "defaultMessage": "Kết quả mong đợi",
+    "description": "Ô phiếu 6 RÕ (P:435)"
+  },
+  "work.intake.six.output-steps": {
+    "defaultMessage": "Các bước nghiệp vụ",
+    "description": "Ô phiếu 6 RÕ (P:435)"
+  },
+  "work.intake.six.owner-pic": {
+    "defaultMessage": "Người quyết định cuối cùng",
+    "description": "Ô phiếu 6 RÕ (P:436)"
+  },
+  "work.intake.six.owner-teacher": {
+    "defaultMessage": "Người dạy việc cho Oshin số",
+    "description": "Ô phiếu 6 RÕ (P:436)"
+  },
+  "work.intake.six.owner-units": {
+    "defaultMessage": "Phòng ban liên quan",
+    "description": "Ô phiếu 6 RÕ (P:436)"
+  },
+  "work.intake.six.problem-ask": {
+    "defaultMessage": "Yêu cầu Oshin số làm gì",
+    "description": "Ô phiếu 6 RÕ (P:432)"
+  },
+  "work.intake.six.problem-current": {
+    "defaultMessage": "Thực trạng hiện nay",
+    "description": "Ô phiếu 6 RÕ (P:432)"
+  },
+  "work.intake.six.problem-kpi": {
+    "defaultMessage": "Hiệu quả kỳ vọng và cách đo",
+    "description": "Ô phiếu 6 RÕ (P:432)"
+  },
+  "work.intake.six.problem-pain": {
+    "defaultMessage": "Khó khăn và số liệu",
+    "description": "Ô phiếu 6 RÕ (P:432)"
+  },
+  "work.intake.six.rail-aria": {
+    "defaultMessage": "Tiến độ phiếu 6 RÕ",
+    "description": "Nhãn a11y cột tiến độ (P:272)"
+  },
+  "work.intake.six.rail-title": {
+    "defaultMessage": "Tiến độ 6 RÕ",
+    "description": "Tiêu đề cột tiến độ (P:273)"
+  },
+  "work.intake.six.ready": {
+    "defaultMessage": "Đủ để xác nhận",
+    "description": "Pill khi đủ (P:445)"
+  },
+  "work.intake.six.remaining": {
+    "defaultMessage": "Còn {n} mục cần điền",
+    "description": "Pill số ô bắt buộc còn trống (P:445)"
+  },
+  "work.intake.six.sent": {
+    "defaultMessage": "Đã gửi phiếu {code} cho team AI.",
+    "description": "Câu sau khi xác nhận (P:448 theo OQ-16); {code} = mã phiếu OS-xxxx"
+  },
+  "work.intake.six.tag.answer": {
+    "defaultMessage": "Điền sẵn từ câu xác nhận",
+    "description": "Nhãn trạng thái ô 6 RÕ (P:441)"
+  },
+  "work.intake.six.tag.missing": {
+    "defaultMessage": "Cần anh/chị điền",
+    "description": "Nhãn trạng thái ô 6 RÕ (P:442)"
+  },
+  "work.intake.six.tag.optional": {
+    "defaultMessage": "Không bắt buộc",
+    "description": "Nhãn trạng thái ô 6 RÕ (P:442)"
+  },
+  "work.intake.six.tag.override": {
+    "defaultMessage": "Anh/chị đã sửa",
+    "description": "Nhãn trạng thái ô 6 RÕ (P:441)"
+  },
+  "work.intake.six.tag.story": {
+    "defaultMessage": "Điền sẵn từ lời kể",
+    "description": "Nhãn trạng thái ô 6 RÕ (P:441)"
+  },
+  "work.intake.six.tag.suggested": {
+    "defaultMessage": "Gợi ý của Oshin số",
+    "description": "Nhãn trạng thái ô 6 RÕ (P:441)"
+  },
+  "work.intake.six.title": {
+    "defaultMessage": "Phiếu 6 RÕ của anh/chị",
+    "description": "Tiêu đề bước 3 (P:268)"
+  },
+  "work.intake.status.approved": {
+    "defaultMessage": "Đã duyệt",
+    "description": "Trạng thái phiếu: team đã duyệt"
+  },
+  "work.intake.status.asking": {
+    "defaultMessage": "Đang xác nhận",
+    "description": "Trạng thái phiếu: đang trả lời câu hỏi / phiếu 6 RÕ"
+  },
+  "work.intake.status.draft": {
+    "defaultMessage": "Bản nháp",
+    "description": "Trạng thái phiếu: đang kể, chưa gửi"
+  },
+  "work.intake.status.duplicate": {
+    "defaultMessage": "Trùng việc khác",
+    "description": "Trạng thái phiếu: team đánh dấu trùng"
+  },
+  "work.intake.status.in-build": {
+    "defaultMessage": "Đang dạy việc",
+    "description": "Trạng thái phiếu: đã nối phiên Dạy việc"
+  },
+  "work.intake.status.live": {
+    "defaultMessage": "Đang chạy",
+    "description": "Trạng thái phiếu: quy trình đã chạy thật"
+  },
+  "work.intake.status.need-info": {
+    "defaultMessage": "Cần thêm thông tin",
+    "description": "Trạng thái phiếu: team hỏi thêm người gửi"
+  },
+  "work.intake.status.rejected": {
+    "defaultMessage": "Từ chối",
+    "description": "Trạng thái phiếu: team từ chối"
+  },
+  "work.intake.status.submitted": {
+    "defaultMessage": "Đã gửi",
+    "description": "Trạng thái phiếu: đã gửi, chờ team nhận"
+  },
+  "work.intake.status.triaging": {
+    "defaultMessage": "Đang xem xét",
+    "description": "Trạng thái phiếu: team đang xem"
+  },
+  "work.intake.status.withdrawn": {
+    "defaultMessage": "Đã rút",
+    "description": "Trạng thái phiếu: người gửi rút lại"
+  },
+  "work.intake.step.actions-example.email": {
+    "defaultMessage": "tạo thư mới gửi nhóm mua hàng|đính kèm file kết quả, bấm Gửi",
+    "description": "Gợi ý thao tác của bước (P:300), các thao tác cách nhau bởi |"
+  },
+  "work.intake.step.actions-example.excel-file": {
+    "defaultMessage": "xoá các dòng không dùng|ghép hai file theo số đơn RSA|ghi các dòng lệch ra file mới",
+    "description": "Gợi ý thao tác của bước (P:300), các thao tác cách nhau bởi |"
+  },
+  "work.intake.step.actions-example.external-website": {
+    "defaultMessage": "mở hoadondientu.gdt.gov.vn, nhập tên đăng nhập, mật khẩu, mã CAPTCHA|vào Tra cứu HĐ bán ra → HĐ điện tử, chọn từ ngày đến ngày|bấm xuất .xlsx",
+    "description": "Gợi ý thao tác của bước (P:300), các thao tác cách nhau bởi |"
+  },
+  "work.intake.step.actions-example.generic": {
+    "defaultMessage": "mở hệ thống hoặc trang web, đăng nhập|vào menu hoặc mục cần làm|chọn ngày, bộ lọc rồi bấm Xem|bấm Xuất file, lưu vào thư mục",
+    "description": "Gợi ý thao tác mặc định của bước (ACT0, P:400), các thao tác cách nhau bởi |"
+  },
+  "work.intake.step.actions-example.internal-system": {
+    "defaultMessage": "mở report.frt.vn, nhập tài khoản, mật khẩu, mã OTP|vào tab Tài chính – Kế toán, chọn Báo cáo quỹ|lọc Ngày hạch toán, Phương thức thanh toán rồi xuất .csv",
+    "description": "Gợi ý thao tác của bước (P:300), các thao tác cách nhau bởi |"
+  },
+  "work.intake.step.actions-example.marketplace-social": {
+    "defaultMessage": "đăng nhập trang người bán|vào Đơn hàng, lọc đơn trong ngày|bấm Xuất file",
+    "description": "Gợi ý thao tác của bước (P:300), các thao tác cách nhau bởi |"
+  },
+  "work.intake.step.actions-example.mobile-app": {
+    "defaultMessage": "mở ứng dụng, vào mục Tồn kho|chụp màn hình số tồn",
+    "description": "Gợi ý thao tác của bước (P:300), các thao tác cách nhau bởi |"
+  },
+  "work.intake.step.actions-example.paper-notebook": {
+    "defaultMessage": "ghi danh sách ra giấy|đi kiểm từng kệ, ghi số lượng",
+    "description": "Gợi ý thao tác của bước (P:300), các thao tác cách nhau bởi |"
+  },
+  "work.intake.step.actions-example.pdf-document": {
+    "defaultMessage": "mở hợp đồng|tìm điều khoản thanh toán, chép lại hạn thanh toán",
+    "description": "Gợi ý thao tác của bước (P:300), các thao tác cách nhau bởi |"
+  },
+  "work.intake.step.actions-example.report-dashboard": {
+    "defaultMessage": "mở dashboard doanh thu|chọn ngày hôm qua ở bộ lọc|chép số doanh thu theo shop",
+    "description": "Gợi ý thao tác của bước (P:300), các thao tác cách nhau bởi |"
+  },
+  "work.intake.step.actions-example.shared-file": {
+    "defaultMessage": "mở file, vào sheet của tháng|nhập số liệu vào cột của ngày hôm đó",
+    "description": "Gợi ý thao tác của bước (P:300), các thao tác cách nhau bởi |"
+  },
+  "work.intake.step.actions.add": {
+    "defaultMessage": "+ Thêm thao tác {n}",
+    "description": "Nút thêm thao tác; {n} = số thứ tự kiểu 1.3 (P:409)"
+  },
+  "work.intake.step.actions.aria": {
+    "defaultMessage": "Thao tác {n}",
+    "description": "Nhãn a11y của ô thao tác; {n} = số thứ tự kiểu 1.2"
+  },
+  "work.intake.step.actions.coach": {
+    "defaultMessage": "Như đang chỉ cho người mới ngồi cạnh: mở trang nào, đăng nhập, bấm vào đâu, chọn gì, nhập gì, tải hay lưu file nào. Mỗi dòng một thao tác; bấm Enter để xuống thao tác tiếp theo.",
+    "description": "Gợi ý cách kể thao tác (P:409)"
+  },
+  "work.intake.step.actions.example": {
+    "defaultMessage": "Ví dụ: {text}",
+    "description": "Gợi ý trong ô thao tác; {text} = thao tác mẫu (P:401)"
+  },
+  "work.intake.step.actions.label": {
+    "defaultMessage": "Làm gì ở bước này? Kể từng thao tác",
+    "description": "Nhãn danh sách thao tác của bước (P:409)"
+  },
+  "work.intake.step.actions.next": {
+    "defaultMessage": "Thao tác tiếp theo",
+    "description": "Gợi ý ô thao tác khi hết thao tác mẫu (P:401)"
+  },
+  "work.intake.step.actions.remove": {
+    "defaultMessage": "Bỏ thao tác {n}",
+    "description": "Nhãn a11y nút bỏ thao tác; {n} = số thứ tự kiểu 1.2"
+  },
+  "work.intake.step.after": {
+    "defaultMessage": "Xong bước này anh/chị có gì trong tay?",
+    "description": "Nhãn ô kết quả của bước (P:411)"
+  },
+  "work.intake.step.after.placeholder": {
+    "defaultMessage": "Ví dụ: file Excel, danh sách, tin nhắn đã gửi",
+    "description": "Gợi ý ô kết quả của bước (P:411)"
+  },
+  "work.intake.step.coach.first": {
+    "defaultMessage": "Việc bắt đầu từ đâu? Thường là lấy số liệu hoặc tài liệu.",
+    "description": "Gợi ý bước 1 (COACH P:404)"
+  },
+  "work.intake.step.coach.next": {
+    "defaultMessage": "Sau đó làm gì nữa? Bước cuối thường là gửi kết quả cho ai đó.",
+    "description": "Gợi ý bước 3 trở đi (COACH P:404)"
+  },
+  "work.intake.step.coach.second": {
+    "defaultMessage": "Có thứ đó rồi, anh/chị làm gì tiếp?",
+    "description": "Gợi ý bước 2 (COACH P:404)"
+  },
+  "work.intake.step.email.how": {
+    "defaultMessage": "Bước này dùng email thế nào?",
+    "description": "Nhãn chọn cách dùng email của bước Email (P:300)"
+  },
+  "work.intake.step.file.choose": {
+    "defaultMessage": "Bấm để chọn file",
+    "description": "Chữ trong ô chọn tệp khi chưa có tệp (P:410)"
+  },
+  "work.intake.step.file.input-aria": {
+    "defaultMessage": "File mẫu của bước {n}",
+    "description": "Nhãn a11y ô tệp mẫu (P:410)"
+  },
+  "work.intake.step.file.paper": {
+    "defaultMessage": "Ảnh chụp tờ giấy, sổ tay của bước này",
+    "description": "Nhãn ô tệp khi nơi làm là giấy, sổ tay (P:300)"
+  },
+  "work.intake.step.file.result": {
+    "defaultMessage": "Kết quả đã làm xong của bước này",
+    "description": "Nhãn ô tệp kết quả (P:410)"
+  },
+  "work.intake.step.file.result-aria": {
+    "defaultMessage": "Kết quả mẫu của bước {n}",
+    "description": "Nhãn a11y ô tệp kết quả (P:410)"
+  },
+  "work.intake.step.file.sample": {
+    "defaultMessage": "File mẫu đang dùng ở bước này",
+    "description": "Nhãn ô tệp mẫu khi nơi làm là file (P:410)"
+  },
+  "work.intake.step.file.screen": {
+    "defaultMessage": "Ảnh chụp màn hình hoặc file ở bước này",
+    "description": "Nhãn ô tệp mẫu mặc định (P:410)"
+  },
+  "work.intake.step.legend": {
+    "defaultMessage": "Bước {n}",
+    "description": "Tiêu đề khung một bước (P:406)"
+  },
+  "work.intake.step.link": {
+    "defaultMessage": "Link truy cập",
+    "description": "Nhãn ô link của bước (P:407)"
+  },
+  "work.intake.step.link.placeholder": {
+    "defaultMessage": "Dán đường link vào đây",
+    "description": "Gợi ý ô link (P:407)"
+  },
+  "work.intake.step.name.app": {
+    "defaultMessage": "Tên ứng dụng",
+    "description": "Nhãn ô tên ứng dụng điện thoại (P:300)"
+  },
+  "work.intake.step.name.file": {
+    "defaultMessage": "Tên file",
+    "description": "Nhãn ô tên file dùng chung (P:300)"
+  },
+  "work.intake.step.name.marketplace": {
+    "defaultMessage": "Tên sàn hoặc trang",
+    "description": "Nhãn ô tên sàn TMĐT (P:300)"
+  },
+  "work.intake.step.name.other": {
+    "defaultMessage": "Nơi khác là ở đâu?",
+    "description": "Nhãn ô tên khi nơi làm là Khác (P:300)"
+  },
+  "work.intake.step.name.report": {
+    "defaultMessage": "Tên báo cáo",
+    "description": "Nhãn ô tên báo cáo (P:300)"
+  },
+  "work.intake.step.name.system": {
+    "defaultMessage": "Tên hệ thống",
+    "description": "Nhãn ô tên nơi làm khi là hệ thống nội bộ (P:300)"
+  },
+  "work.intake.step.name.system-placeholder": {
+    "defaultMessage": "Ví dụ: Report FRT, Bravo, Inside, RSA, Jira",
+    "description": "Gợi ý ô tên hệ thống (P:300)"
+  },
+  "work.intake.step.name.website": {
+    "defaultMessage": "Tên trang web",
+    "description": "Nhãn ô tên trang web (P:300)"
+  },
+  "work.intake.step.remove": {
+    "defaultMessage": "Bỏ bước này",
+    "description": "Nút bỏ bước (P:412)"
+  },
+  "work.intake.step.where": {
+    "defaultMessage": "Làm ở đâu?",
+    "description": "Nhãn chọn nơi làm (P:406)"
+  },
+  "work.intake.step.where.pick": {
+    "defaultMessage": "Chọn nơi làm",
+    "description": "Lựa chọn trống của nơi làm (P:406)"
+  },
+  "work.intake.story.add-step": {
+    "defaultMessage": "+ Thêm bước tiếp theo",
+    "description": "Nút thêm bước (P:226)"
+  },
+  "work.intake.story.after-send": {
+    "defaultMessage": "Sau khi gửi: thông tin cá nhân được che đi → Oshin số đọc lời kể và file → hỏi lại vài câu chọn đáp án → anh/chị xác nhận phiếu 6 RÕ → team AI xem và duyệt; người phụ trách xem được phiếu.",
+    "description": "Ghi chú sau nút gửi (P:247; đuôi đổi theo OQ-16, OQ-30)"
+  },
+  "work.intake.story.block-people": {
+    "defaultMessage": "Người nhận và người phụ trách",
+    "description": "Tiêu đề khối người (P:240)"
+  },
+  "work.intake.story.block-volume": {
+    "defaultMessage": "Khối lượng và thời điểm",
+    "description": "Tiêu đề khối khối lượng (P:229)"
+  },
+  "work.intake.story.clear": {
+    "defaultMessage": "Xoá mẫu",
+    "description": "Nút xoá form (P:249)"
+  },
+  "work.intake.story.date": {
+    "defaultMessage": "Ngày",
+    "description": "Nhãn ô ngày (P:236)"
+  },
+  "work.intake.story.examples-note": {
+    "defaultMessage": "Các bước trong ví dụ mẫu lấy theo quy trình thật của FPT Retail; tên người, tên file mẫu, số lần và số phút là giả định.",
+    "description": "Ghi chú về ví dụ mẫu (P:248, giữ nguyên)"
+  },
+  "work.intake.story.job": {
+    "defaultMessage": "Việc anh/chị muốn giao là gì?",
+    "description": "Nhãn ô tên việc (P:222)"
+  },
+  "work.intake.story.job.hint": {
+    "defaultMessage": "Một dòng là đủ",
+    "description": "Gợi ý ô tên việc (P:222)"
+  },
+  "work.intake.story.lead": {
+    "defaultMessage": "Kể lại công việc như đang nhắn cho đồng nghiệp và gửi kèm file hoặc ảnh đang dùng. Mất khoảng 5 phút. Những chi tiết khó, Oshin số sẽ tự đọc rồi hỏi lại bằng câu chọn đáp án.",
+    "description": "Câu dẫn bước 1 (P:214)"
+  },
+  "work.intake.story.owner": {
+    "defaultMessage": "Ai phụ trách?",
+    "description": "Câu hỏi người phụ trách (P:242)"
+  },
+  "work.intake.story.pain": {
+    "defaultMessage": "Bước nào hay sai hoặc mất thời gian nhất?",
+    "description": "Nhãn ô bước khó (P:227)"
+  },
+  "work.intake.story.pain.placeholder": {
+    "defaultMessage": "Ví dụ: bước dò tay vì dữ liệu nhiều",
+    "description": "Gợi ý ô bước khó (P:227)"
+  },
+  "work.intake.story.recipient": {
+    "defaultMessage": "Kết quả gửi cho ai?",
+    "description": "Nhãn ô người nhận (P:241)"
+  },
+  "work.intake.story.recipient.hint": {
+    "defaultMessage": "Tên người, nhóm hoặc phòng ban",
+    "description": "Gợi ý ô người nhận (P:241)"
+  },
+  "work.intake.story.sender": {
+    "defaultMessage": "Người gửi: <b>{name}</b>",
+    "description": "Dòng người gửi (P:218; bỏ vế minh hoạ \"khi chạy thật…\" theo OQ-16); {name} = tên người đang đăng nhập"
+  },
+  "work.intake.story.sender-error": {
+    "defaultMessage": "chưa đọc được tài khoản đăng nhập",
+    "description": "Thay tên người gửi khi /auth/me lỗi"
+  },
+  "work.intake.story.steps": {
+    "defaultMessage": "Hiện giờ anh/chị làm việc này qua những bước nào?",
+    "description": "Câu hỏi các bước (P:224)"
+  },
+  "work.intake.story.submit": {
+    "defaultMessage": "Gửi cho Oshin số",
+    "description": "Nút gửi bước 1 (P:246)"
+  },
+  "work.intake.story.teacher": {
+    "defaultMessage": "Người hiểu việc này nhất",
+    "description": "Nhãn ô người dạy (P:244)"
+  },
+  "work.intake.story.teacher.placeholder": {
+    "defaultMessage": "Để trống nếu là anh/chị",
+    "description": "Gợi ý ô người dạy (P:244)"
+  },
+  "work.intake.story.title": {
+    "defaultMessage": "Giao một việc lặp lại cho Oshin số",
+    "description": "Tiêu đề bước 1 (P:213)"
+  },
+  "work.intake.story.volume": {
+    "defaultMessage": "Việc này tốn bao nhiêu công?",
+    "description": "Câu hỏi khối lượng (P:230)"
+  },
+  "work.intake.story.when": {
+    "defaultMessage": "Cần Oshin số chạy được từ khi nào?",
+    "description": "Câu hỏi ngày chạy (P:235)"
+  },
+  "work.intake.story.where": {
+    "defaultMessage": "Anh/chị làm ở đâu?",
+    "description": "Câu hỏi chế độ nơi làm (P:218)"
+  },
+  "work.intake.story.why": {
+    "defaultMessage": "Vì sao là mốc này",
+    "description": "Nhãn ô lý do mốc (P:237)"
+  },
+  "work.intake.video.dialog": {
+    "defaultMessage": "Oshin số là gì",
+    "description": "Tiêu đề hộp phát video giới thiệu Oshin số (#3245)"
+  },
+  "work.intake.video.hint": {
+    "defaultMessage": "Video 2 phút, nên xem trước khi điền",
+    "description": "Dòng phụ khối video (P:220); video dài 2:16 (#3245)"
+  },
+  "work.intake.video.title": {
+    "defaultMessage": "Oshin số là gì và hợp với việc nào?",
+    "description": "Tiêu đề khối video (P:220)"
+  },
+  "work.intake.volume.before": {
+    "defaultMessage": "Tôi làm việc này",
+    "description": "Câu khối lượng, phần trước ô số lần (P:231)"
+  },
+  "work.intake.volume.each": {
+    "defaultMessage": ", mỗi lần mất khoảng",
+    "description": "Câu khối lượng, sau đơn vị (P:231)"
+  },
+  "work.intake.volume.hours": {
+    "defaultMessage": "≈ {hours} giờ mỗi tháng Oshin số có thể làm thay{per, select, day { (tính 26 ngày làm việc)} week { (tính 4 tuần)} other {}}.",
+    "description": "Dòng giờ mỗi tháng (P:397); {hours} = số giờ, {per} = day/week/month"
+  },
+  "work.intake.volume.minutes": {
+    "defaultMessage": "phút.",
+    "description": "Câu khối lượng, cuối câu (P:231)"
+  },
+  "work.intake.volume.minutes-aria": {
+    "defaultMessage": "Số phút mỗi lần",
+    "description": "Nhãn a11y ô số phút (P:231)"
+  },
+  "work.intake.volume.n-aria": {
+    "defaultMessage": "Số lần",
+    "description": "Nhãn a11y ô số lần (P:231)"
+  },
+  "work.intake.volume.per-aria": {
+    "defaultMessage": "Đơn vị thời gian",
+    "description": "Nhãn a11y ô đơn vị (P:231)"
+  },
+  "work.intake.volume.times": {
+    "defaultMessage": "lần mỗi",
+    "description": "Câu khối lượng, giữa ô số lần và đơn vị (P:231)"
+  },
+  "work.intake.where.email": {
+    "defaultMessage": "Email",
+    "description": "Nơi làm của một bước (P:299)"
+  },
+  "work.intake.where.excel-file": {
+    "defaultMessage": "File Excel",
+    "description": "Nơi làm của một bước (P:299)"
+  },
+  "work.intake.where.external-website": {
+    "defaultMessage": "Trang web bên ngoài",
+    "description": "Nơi làm của một bước (P:299)"
+  },
+  "work.intake.where.internal-system": {
+    "defaultMessage": "Hệ thống nội bộ",
+    "description": "Nơi làm của một bước (P:299)"
+  },
+  "work.intake.where.marketplace-social": {
+    "defaultMessage": "Sàn TMĐT, mạng xã hội",
+    "description": "Nơi làm của một bước (P:299)"
+  },
+  "work.intake.where.mobile-app": {
+    "defaultMessage": "Ứng dụng trên điện thoại",
+    "description": "Nơi làm của một bước (P:299)"
+  },
+  "work.intake.where.other": {
+    "defaultMessage": "Khác",
+    "description": "Nơi làm của một bước: nơi khác (P:299)"
+  },
+  "work.intake.where.paper-notebook": {
+    "defaultMessage": "Giấy, sổ tay",
+    "description": "Nơi làm của một bước (P:299)"
+  },
+  "work.intake.where.pdf-document": {
+    "defaultMessage": "Tài liệu PDF",
+    "description": "Nơi làm của một bước (P:299)"
+  },
+  "work.intake.where.report-dashboard": {
+    "defaultMessage": "Báo cáo, dashboard",
+    "description": "Nơi làm của một bước (P:299)"
+  },
+  "work.intake.where.shared-file": {
+    "defaultMessage": "File dùng chung (Google Sheet, OneDrive)",
+    "description": "Nơi làm của một bước (P:299)"
+  },
+  "work.intake.workplace.lab": {
+    "defaultMessage": "Lab {chain}",
+    "description": "Nơi làm: lab; {chain} = tên chuỗi"
+  },
+  "work.intake.workplace.lab-bare": {
+    "defaultMessage": "Lab",
+    "description": "Nơi làm: lab, khi chưa biết chuỗi (bộ lọc)"
+  },
+  "work.intake.workplace.office": {
+    "defaultMessage": "Khối văn phòng",
+    "description": "Nơi làm: khối văn phòng của chính chuỗi"
+  },
+  "work.intake.workplace.office-chain": {
+    "defaultMessage": "Khối văn phòng {chain}",
+    "description": "Nơi làm: khối văn phòng của một chuỗi, ở tenant hub; {chain} = tên chuỗi"
+  },
+  "work.intake.workplace.pharmacy": {
+    "defaultMessage": "Nhà thuốc {chain}",
+    "description": "Nơi làm: nhà thuốc; {chain} = tên chuỗi"
+  },
+  "work.intake.workplace.pharmacy-bare": {
+    "defaultMessage": "Nhà thuốc",
+    "description": "Nơi làm: nhà thuốc, khi chưa biết chuỗi (bộ lọc)"
+  },
+  "work.intake.workplace.shop": {
+    "defaultMessage": "Shop {chain}",
+    "description": "Nơi làm: shop; {chain} = tên chuỗi"
+  },
+  "work.intake.workplace.shop-bare": {
+    "defaultMessage": "Shop",
+    "description": "Nơi làm: shop, khi chưa biết chuỗi (bộ lọc)"
+  },
+  "work.intake.workplace.vaccine": {
+    "defaultMessage": "Tiêm chủng {chain}",
+    "description": "Nơi làm: trung tâm tiêm chủng; {chain} = tên chuỗi"
+  },
+  "work.intake.workplace.vaccine-bare": {
+    "defaultMessage": "Tiêm chủng",
+    "description": "Nơi làm: tiêm chủng, khi chưa biết chuỗi (bộ lọc)"
+  },
   "work.org-chart.page.back": {
     "defaultMessage": "Danh sách nhân viên số",
     "description": "Liên kết quay về danh sách nhân viên số"
@@ -25043,6 +27575,10 @@
     "defaultMessage": "Tất cả quy trình",
     "description": "Lựa chọn: tất cả quy trình"
   },
+  "work.runs.list.clear-status": {
+    "defaultMessage": "Bỏ lọc chỉ ca thành công",
+    "description": "aria-label nút bỏ lọc trạng thái thành công"
+  },
   "work.runs.list.col-creator": {
     "defaultMessage": "Người tạo",
     "description": "Cột người tạo quy trình"
@@ -25123,6 +27659,10 @@
     "defaultMessage": "Sau",
     "description": "Nút trang sau"
   },
+  "work.runs.list.only-succeeded": {
+    "defaultMessage": "Chỉ ca thành công",
+    "description": "Nhãn lọc đang bật khi mở từ ô Thành công của tab Tổng quan"
+  },
   "work.runs.list.page": {
     "defaultMessage": "Trang {page} / {pages}",
     "description": "Số trang hiện tại / tổng số trang"
@@ -25142,6 +27682,10 @@
   "work.runs.list.range-7d": {
     "defaultMessage": "7 ngày",
     "description": "Khoảng thời gian 7 ngày"
+  },
+  "work.runs.list.range-90d": {
+    "defaultMessage": "90 ngày",
+    "description": "Khoảng thời gian 90 ngày (khớp cửa sổ 90 ngày của tab Tổng quan)"
   },
   "work.runs.list.range-month": {
     "defaultMessage": "Tháng này",

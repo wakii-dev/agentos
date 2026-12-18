@@ -228,15 +228,37 @@ def test_a_personal_workflow_of_a_shared_worker_stays_assigned_only(db):
 
 # ── the permission half + admin ──────────────────────────────────────────────
 
-def test_without_runs_trigger_nothing_runs_even_when_assigned(db):
-    """RED when the ``runs.trigger`` conjunct is dropped: membership would become
-    a way AROUND RBAC instead of an extra gate on top of it."""
-    worker = _worker(db, "wk_perm")
-    row = _workflow(db, "wf_perm", worker_id=worker)
-    _grant(db, worker, "user", ME)
+@pytest.mark.parametrize("member_role", ["owner", "user"])
+def test_without_runs_trigger_an_explicit_runner_row_runs(db, member_role):
+    """R-9 (spec kb-chat-intent-access, B 2026-12-10): an explicit roster row
+    (role owner|user) carries the right to start that worker's workflows by itself.
+    RED when ``may_run`` stops delegating to ``membership_access.may_trigger``."""
+    worker = _worker(db, f"wk_perm_{member_role}")
+    row = _workflow(db, f"wf_perm_{member_role}", worker_id=worker)
+    _grant(db, worker, "user", ME, role=member_role)
     decision = mb.may_run(db, P(ME, roles=("finance.auditor",)), row)
-    assert not decision.allowed
-    assert decision.via == "no_permission"
+    assert decision.allowed and decision.via == "explicit_user"
+
+
+def test_without_runs_trigger_only_an_explicit_runner_row_opens_the_door(db):
+    """RED when membership becomes a way AROUND RBAC beyond R-9: approver-only
+    (AD-8), a worker with no roster, a workflow with no worker and an ephemeral plan
+    all stay closed without ``runs.trigger``."""
+    me = P(ME, roles=("finance.auditor",))
+    approver_worker = _worker(db, "wk_perm_appr")
+    approver_row = _workflow(db, "wf_perm_appr", worker_id=approver_worker)
+    _grant(db, approver_worker, "user", ME, role="approver")
+    bare_worker = _worker(db, "wk_perm_bare")
+    bare_row = _workflow(db, "wf_perm_bare", worker_id=bare_worker)
+    no_worker_row = _workflow(db, "wf_perm_none")
+    runner_worker = _worker(db, "wk_perm_eph")   # ME IS a runner here: only ephemeral denies
+    _grant(db, runner_worker, "user", ME)
+    ephemeral_row = {**_workflow(db, "wf_perm_eph", worker_id=runner_worker),
+                     "ephemeral": True}
+    for row in (approver_row, bare_row, no_worker_row, ephemeral_row):
+        decision = mb.may_run(db, me, row)
+        assert not decision.allowed, row
+        assert decision.via == "no_permission", row
 
 
 def test_platform_admin_bypasses_the_roster(db):
@@ -371,3 +393,63 @@ def test_sql_predicate_and_row_check_agree_on_the_whole_truth_table(db):
                 mb.may_run(db, principal, row).allowed, (
                     f"predicate/row disagreement on {workflow_id} "
                     f"(departments={departments})")
+
+
+# ── spec kb-chat-intent-access (#2965) R-1: member_kind 'role' ───────────────
+
+def test_a_role_member_runs_for_every_holder_of_the_role(db):
+    """RED when the ``role_member`` atom leaves ``_fragments`` / ``_probe``."""
+    worker = _worker(db, "wk_by_role")
+    row = _workflow(db, "wf_by_role", worker_id=worker)
+    _grant(db, worker, "role", "hr.operator")
+    decision = mb.may_run(db, P(OTHER, roles=("hr.operator",)), row)
+    assert decision.allowed and decision.via == "member_role"
+    denied = mb.may_run(db, P(OTHER, roles=("finance.operator",)), row)
+    assert not denied.allowed and denied.via == "not_assigned"
+
+
+def test_a_role_approver_decides_for_the_worker(db):
+    worker = _worker(db, "wk_role_approver")
+    _grant(db, worker, "role", "hr.lead", role="approver")
+    assert mb.may_decide(db, P(OTHER, roles=("hr.lead",)), worker_id=worker).allowed
+    assert not mb.may_decide(db, P(OTHER, roles=("hr.operator",)), worker_id=worker).allowed
+
+
+def test_an_unknown_role_is_refused_at_write(db):
+    """Fail-loud: a role nobody can hold would arm the roster and match no one."""
+    worker = _worker(db, "wk_bad_role")
+    with pytest.raises(ms.MemberValidationError):
+        _grant(db, worker, "role", "hr.operatorr")
+    assert ms.list_members(db, worker) == ()
+
+
+def test_the_migration_relaxes_an_old_kind_check_in_place(pg_conn):
+    """A table created before ``role`` existed keeps the old named CHECK: the DO block
+    must replace it (and stay idempotent). RED when the relax statement is removed."""
+    apply_postgres(pg_conn)
+    with pg_conn.cursor() as cur:
+        cur.execute("ALTER TABLE worker_members DROP CONSTRAINT chk_worker_members_kind")
+        cur.execute("ALTER TABLE worker_members ADD CONSTRAINT chk_worker_members_kind "
+                    "CHECK (member_kind IN ('user', 'org_unit'))")
+    pg_conn.commit()
+    apply_postgres(pg_conn)
+    apply_postgres(pg_conn)
+    _worker(pg_conn, "wk_relaxed")
+    row = _grant(pg_conn, "wk_relaxed", "role", "hr.operator")
+    assert row["member_kind"] == "role"
+
+
+def test_role_members_keep_predicate_and_row_check_in_agreement(db):
+    """The truth-table guard extended with the role atom (both shapes, one rule)."""
+    cases = []
+    for idx, grant in enumerate([("role", "hr.operator"), ("role", "hr.lead"),
+                                 ("user", OTHER)]):
+        worker = _worker(db, f"wk_r{idx}", visibility="tenant")
+        row = _workflow(db, f"wf_r{idx}", worker_id=worker, visibility="tenant")
+        _grant(db, worker, *grant)
+        cases.append((f"wf_r{idx}", row))
+    for roles in (("finance.operator",), ("hr.operator",), ("hr.lead", "hr.operator")):
+        principal = P(ME, roles=roles)
+        for workflow_id, row in cases:
+            assert _predicate_says(db, principal, workflow_id) is \
+                mb.may_run(db, principal, row).allowed, (workflow_id, roles)

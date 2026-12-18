@@ -35,16 +35,16 @@ WINDOW = "since=2026-10-01T00:00:00Z&until=2026-10-08T00:00:00Z"
 
 
 def _client(user: str, *roles: str) -> TestClient:
-    from services.api import (routes_kb_feedback, routes_kb_quality, routes_kb_unanswered,
-                              routes_kb_worklist)
+    from services.api import (routes_kb_admin, routes_kb_feedback, routes_kb_quality,
+                              routes_kb_unanswered, routes_kb_worklist)
 
     from services.api.error_handlers import app_exception_handler
     from services.api.errors import AppException
 
     app = FastAPI()
     app.add_exception_handler(AppException, app_exception_handler)
-    for module in (routes_kb_feedback, routes_kb_quality, routes_kb_unanswered,
-                   routes_kb_worklist):
+    for module in (routes_kb_admin, routes_kb_feedback, routes_kb_quality,
+                   routes_kb_unanswered, routes_kb_worklist):
         app.include_router(module.router)
     app.dependency_overrides[current_principal] = lambda: principal(user, roles, TENANT)
     return TestClient(app, raise_server_exceptions=False)
@@ -221,6 +221,22 @@ def test_badges_count_what_the_scoped_lists_show(world):
     counts = _hr().get("/kb/worklist/counts").json()["counts"]
     assert (counts["unanswered"], counts["feedback"]) == (2, 0)
     assert _admin().get("/kb/worklist/counts").json()["counts"]["unanswered"] == 3
+
+
+def test_documents_badge_is_the_total_of_the_scoped_ocr_list(world):
+    """#3125: the 'documents' badge is the ``total`` of the list its chip opens — the
+    OCR filter narrowed to the reader's departments. Without ``my_departments`` the
+    list stays cross-department (other departments' documents are readable)."""
+    _sql("UPDATE kb_document SET status = 'ocr_review', lifecycle_status = 'ocr_review' "
+         "WHERE id = ANY(%s)", ([world["hr_doc"], world["fin_doc"]],))
+    ocr = {"lifecycle_status": "ocr_review"}
+    mine = _hr().get("/kb/documents", params={**ocr, "my_departments": "true"}).json()
+    assert [d["id"] for d in mine["documents"]] == [world["hr_doc"]]
+    assert _hr().get("/kb/worklist/counts").json()["counts"]["documents"] == mine["total"] == 1
+    assert _hr().get("/kb/documents", params=ocr).json()["total"] == 2
+    everything = _admin().get("/kb/documents", params={**ocr, "my_departments": "true"}).json()
+    assert _admin().get("/kb/worklist/counts").json()["counts"]["documents"] == 2
+    assert everything["total"] == 2
 
 
 # ── Nhật ký cổng (R-37) ──────────────────────────────────────────────────────

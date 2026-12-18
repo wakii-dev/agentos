@@ -3,7 +3,7 @@
  * greeting, ui-v2 ChatBubble per turn (citations folded in), cards under the
  * answer, composer at the bottom.
  */
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Send } from "lucide-react";
 
 import { Button, ErrorNote } from "@/components/ui";
@@ -16,7 +16,7 @@ import { CardView } from "./CardView";
 import { TaskBlock } from "./TaskBlock";
 import { groupTasks, isTaskCard } from "./TaskBlockGroups";
 import { CHAT_DROP_ZONE } from "../ipcChatAttach";
-import { type ChatAttachState, ChatAttachControls, ChatDropHint, useChatAttach } from "./ChatAttach";
+import { type ChatAttachState, ChatAttachButton, ChatAttachTray, ChatDropHint, useChatAttach } from "./ChatAttach";
 import type { CoworkChat } from "./useCoworkChat";
 import { useStickToBottom } from "./useStickToBottom";
 
@@ -30,6 +30,14 @@ function toKbCitation(card: CitationCard): KbCitation {
 
 function Composer({ chat, attach, onSent }: { chat: CoworkChat; attach: ChatAttachState; onSent: () => void }) {
   const [text, setText] = useState("");
+  const input = useRef<HTMLTextAreaElement | null>(null);
+  // One line until the words need more; past `max-h` it scrolls.
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [text]);
   const uploading = attach.pending?.phase === "uploading";
   const ready = attach.pending?.phase === "ready";
   const submit = () => {
@@ -51,19 +59,27 @@ function Composer({ chat, attach, onSent }: { chat: CoworkChat; attach: ChatAtta
     // scrolled up to read (only incoming content respects the reader's position).
     onSent();
   };
+  const canSend = !chat.busy && !uploading && (text.trim() !== "" || ready);
   return (
-    <form data-testid="composer" className="shrink-0 rounded-2xl border border-line bg-card p-4"
-      onSubmit={(e) => { e.preventDefault(); submit(); }}>
-      <label htmlFor="chat-input" className="text-sm font-medium text-ink">Câu hỏi hoặc việc cần làm</label>
-      <textarea id="chat-input" data-testid="chat-input" rows={2} value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }}
-        placeholder="Ví dụ: 1 năm nghỉ phép bao nhiêu ngày? · log giúp nghỉ phép thứ 3 tuần sau"
-        className="mt-1.5 w-full resize-y rounded-xl border border-line bg-card-2 px-3 py-2 text-sm leading-6 text-ink placeholder:text-muted focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent" />
-      <ChatAttachControls attach={attach} disabled={chat.busy} />
-      <div className="mt-2 flex items-center justify-between gap-3">
-        <p className="text-xs text-muted">Enter để gửi · Shift+Enter xuống dòng</p>
-        <Button type="submit" data-testid="chat-send" disabled={chat.busy || uploading || (!text.trim() && !ready)}>
+    <form data-testid="composer" onSubmit={(e) => { e.preventDefault(); submit(); }}
+      className="flex shrink-0 flex-col gap-2 rounded-2xl border border-line bg-card p-2 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/30">
+      <ChatAttachTray attach={attach} />
+      <div className="flex items-end gap-2">
+        <ChatAttachButton attach={attach} disabled={chat.busy} />
+        <label htmlFor="chat-input" className="sr-only">Câu hỏi hoặc việc cần làm</label>
+        <textarea id="chat-input" ref={input} data-testid="chat-input" rows={1} value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            // Enter that ends a word in the input method is not "send": `isComposing`, or on
+            // WebKit (the Mac app) key code 229 after the composition already ended.
+            const composing = e.nativeEvent.isComposing || e.keyCode === 229;
+            if (e.key === "Enter" && !e.shiftKey && !composing) { e.preventDefault(); submit(); }
+          }}
+          aria-describedby="chat-input-hint" title="Enter để gửi, Shift+Enter để xuống dòng"
+          placeholder="Nhập câu hỏi hoặc việc cần làm"
+          className="max-h-40 min-h-10 min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-sm leading-6 text-ink placeholder:text-muted focus:outline-none" />
+        <p id="chat-input-hint" className="sr-only">Enter để gửi, Shift+Enter để xuống dòng</p>
+        <Button type="submit" data-testid="chat-send" className="h-10 shrink-0" disabled={!canSend}>
           <Send className="h-4 w-4" aria-hidden="true" />Gửi
         </Button>
       </div>
@@ -73,7 +89,7 @@ function Composer({ chat, attach, onSent }: { chat: CoworkChat; attach: ChatAtta
 
 export function ChatPanel({ chat, onReview, onOpenRun, onLoadOlder, loadingOlder = false }: {
   chat: CoworkChat;
-  onReview: (approvalId: string) => void;
+  onReview: (approvalId: string) => void | Promise<void>;
   /** R-16: watch a shift live in the "Lượt chạy" tab (desktop only). */
   onOpenRun?: (runId: string) => void;
   /** R-5: load the stored turns older than the ones shown. */

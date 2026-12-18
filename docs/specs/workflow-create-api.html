@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>workflow-create-api — API tạo workflow từ source</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>API tạo workflow từ source: đội chuỗi tự tạo quy trình mới bằng kỹ năng, bảng và tool đã có</h1>
+  <div class="sub">Spec slug <code>workflow-create-api</code> · GitLab #3182 · Owner <code>B</code> · Born 2026-12-15 · Liên quan: <code>workflow-source-edit</code> (#3078), skill <code>agentos-workflow-design</code> (#3134)</div>
+
+  <h2>Changelog</h2>
+  <section class="card"><table><tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-12-15</td><td>Bản nháp đầu, từ khảo sát code nhánh <code>ci</code>. <span class="gate">CHỜ <code>approve spec workflow-create-api</code></span></td></tr>
+    <tr><td>2026-12-15</td><td>B (nguyên văn): "chỉ create-api liệu đủ ko, cần dryrun test check run nữa chứ". Thêm R-7…R-10: tạo ở dạng nháp, chạy thử đúng bản nháp, kiểm kết quả từng kết luận, publish chỉ khi đạt; áp cả cho sửa quy trình đang chạy.</td></tr>
+    <tr><td>2026-12-15</td><td>B (nguyên văn): "3 oq theo đề xuất" — OQ-10, OQ-11, OQ-12 chốt theo đề xuất. OQ-1…OQ-9 còn mở.</td></tr>
+    <tr><td>2026-12-15</td><td>B (nguyên văn): "Làm mới ko phá cái gì đang có". Thêm R-11 (mọi thay đổi chỉ cộng thêm; bảng điểm chạm). R-6 (đóng đường publish thô) BỎ khỏi phạm vi: trang Dạy việc của Portal dùng đúng đường đó (<code>teachActivationApi.ts</code>) — chỉ đo + mở issue riêng. OQ-9 chốt theo đó.</td></tr>
+    <tr><td>2026-12-15</td><td>B chốt OQ-1…OQ-8: OQ-1, 2, 4, 5, 6, 7, 8 theo đề xuất; OQ-3 "Tự đặt, chỉ chặn trùng". Mọi OQ đã chốt.</td></tr>
+    <tr><td>2026-12-15</td><td>Rà thiết kế độc lập (Pass 1) CHƯA ĐẠT ⇒ bổ sung §Design "Cách làm đã rà": bản nháp = hàng version đánh dấu snapshot; publish thêm <code>version_id</code>/<code>force</code>/<code>reason</code>; cổng chạy thử bản nháp theo chủ sở hữu; sửa bản nháp qua source-edits; luật lượt thử đạt; giới hạn đã biết.</td></tr></table></section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Yêu cầu gốc (B):</b> trả lời câu "Quy trình MỚI hoàn toàn: API hiện không tạo được workflow mới … Đội chuỗi làm sao?" — B chọn <i>"Làm luôn API tạo workflow"</i>: thêm route tạo workflow từ source để đội chuỗi tự tạo.</p>
+    <p><b>Hiện trạng (đọc code, 2026-12-15):</b></p>
+    <ul>
+      <li><code>POST /workflows/{wf_id}/source-edits</code> (<code>services/api/_workflows_source_edit.py:118</code>) biên dịch source (<code>skill_ref</code> + <code>params</code>, <code>${table.*}</code>) đúng như cài pack (<code>workflow_source.compile_source</code>: <code>loader._resolve_steps</code>, <code>_bind_step_tables</code>, <code>data_flow.assert_installable</code>, <code>loader._validate_workflow</code>, <code>published_definition</code>) rồi publish qua <code>publish_version</code> + <code>set_published</code> (cổng credential, data class, recording) và ghi audit <code>workflow.source_edited</code>.</li>
+      <li>Nó chỉ sửa được workflow đã có: <code>locate_pack</code> (<code>workflow_source.py:59</code>) tìm pack theo id workflow trong file pack của image; id mới không thuộc pack nào ⇒ <code>find_source</code> trả <code>no_source</code> (409).</li>
+      <li><b>Lỗ hổng có sẵn:</b> <code>POST /workflows</code> → <code>PUT /workflows/{id}</code> (bản nháp) → <code>POST /workflows/{id}/publish</code> tạo và publish được một workflow với định nghĩa <b>không biên dịch</b> (không resolve <code>skill_ref</code>, không gắn bảng, không <code>pack_checks</code>). Recipe (f) và spec <code>agentos-api-skill</code> ghi "API không tạo được workflow" là sai với code.</li>
+      <li>Sync pack (<code>pack_retire.archive_stale_workflows</code>, <code>pack_retire.py:172</code>) lưu trữ workflow mang <code>_pack_ref</code> kiểu instance mà pack không còn ship; workflow chỉ có trong DB thì bị bỏ qua, trừ khi id trùng với một workflow pack ship sau này (bị ghi đè).</li>
+      <li><b>Chạy thử:</b> <code>POST /runs</code> nhận <code>workflow_version_id</code> để ghim đúng một bản (<code>pin_for_request</code>); quy trình chưa publish vẫn chạy được: <code>ensure_pin</code> tự chụp bản nháp để ghim (<code>services/runtime/workflow_versions/store.py</code>). <i>Đọc từ code, chưa thử trên CI — T-0.</i></li>
+      <li><b>Đọc kết quả:</b> có <code>GET /runs/{id}</code>, <code>/runs/{id}/skill-work</code>, <code>/runs/{id}/artifacts</code>. Chưa có gì so "kết luận thật" với "kết luận mong đợi" của một ca thử.</li>
+      <li><b>Sửa quy trình đang chạy:</b> <code>source-edits</code> publish NGAY (bản mới thành bản mọi người dùng) — không có bước chạy thử bản mới trước khi nó lên.</li>
+    </ul>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+    <tr><td>R-1</td><td><code>POST /workflows/source-creates</code>: tạo một workflow mới trong tenant của người gọi từ source, biên dịch và kiểm <b>y như</b> <code>source-edits</code> / cài pack, publish bản <code>1.0.0</code>.</td><td>Test PG: source hợp lệ ⇒ workflow published, <code>GET /workflows/{id}/source</code> trả lại đúng source; mọi lỗi biên dịch của <code>source-edits</code> cũng bị từ chối ở đây (cùng test bảng lỗi).</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-2</td><td><code>dry_run</code>: kiểm và trả bản biên dịch + bảng gắn, không ghi gì.</td><td>Test: dry run không tạo hàng, không audit.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-3</td><td>Workflow tạo ra sửa tiếp được bằng <code>source-edits</code> (nguồn = <code>source_json</code> đã lưu + pack nó gắn vào), và không bị sync pack lưu trữ hay ghi đè.</td><td>Test: tạo → <code>source-edits</code> → 1.1.0; chạy sync pack hai lần ⇒ workflow còn nguyên.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-4</td><td>Quản trị: tenant của người gọi (fail-closed), quyền như <code>source-edits</code> (<code>workflow.edit</code> + <code>workflow.publish</code>), hiển thị rộng cần <code>workflow.publish_wide</code>, bước MCP L3+/ghi cần bước duyệt (đã có trong biên dịch); audit <code>workflow.created_from_source</code>.</td><td>Test quyền + audit; dữ liệu cá nhân chỉ tới model tự host (hook có sẵn).</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-5</td><td>Contract + client sinh ra; route chỉ ghi thêm vào allowlist <code>agentos-api</code> (cần <code>--write</code>); skill <code>agentos-workflow-design</code> dùng route này cho workflow mới (dry run ở pha kiểm, ghi thật trong prompt cho agent).</td><td><code>make contracts-check</code>; test allowlist; test skill chế độ API với workflow mới.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-6</td><td><s>Đóng đường publish thô</s> — <b>bỏ khỏi phạm vi</b> (R-11): <code>POST /workflows/{id}/publish</code> là cửa phát hành của trang Dạy việc (<code>services/ui-v2/src/lib/teachActivationApi.ts</code>) và các E2E <code>teach_byot</code>, <code>mcp_onboarding_held</code>. Chỉ sửa tài liệu sai (recipe (f), spec <code>agentos-api-skill</code>) và mở một issue riêng nếu muốn siết sau.</td><td>Publish không đổi hành vi khi quy trình không mang <code>_source_pack</code> và không có tham số mới (cổng thêm chỉ áp cho bản nháp từ source); test hiện có của nó xanh như trước.</td><td><span class="pill">Out</span></td></tr>
+  
+    <tr><td>R-7</td><td><b>Tạo ở dạng nháp:</b> <code>source-creates</code> mặc định <code>publish: false</code> — lưu bản đã biên dịch thành phiên bản nháp, hiển thị <code>personal</code>, chưa ai khác thấy hay chạy theo lịch/chat.</td><td>Test: tạo xong, quy trình không có trong danh sách của người khác, không có bản publish; <code>GET /source</code> đọc được.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-8</td><td><b>Chạy thử đúng bản nháp:</b> <code>POST /runs</code> với <code>workflow_version_id</code> của bản nháp chạy bản đó (chỉ người tạo / người có quyền sửa; chỉ môi trường CI theo luật của <code>agentos-api</code>); lượt chạy đánh dấu là lượt thử.</td><td>T-0 tái hiện trên CI trước khi code; test PG: run ghim đúng id bản nháp, người khác bị từ chối.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-9</td><td><b>Kiểm kết quả (skill, không API mới):</b> <code>agentos-workflow-design</code> thêm <code>check_runs.py</code>: mỗi kết luận của brief một ca thử (đầu vào do người dùng chọn ở pha làm rõ), chạy (hỏi trước), đợi xong, so kết luận thật với kết luận mong đợi + bước nào lỗi; kết quả hiện trên trang kế hoạch (mục "Chạy thử").</td><td>Test với API giả: đạt / sai kết luận / lỗi giữa chừng / quá thời gian đều ra đúng trạng thái; chạy thật trên CI một quy trình thử.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-10</td><td><b>Publish chỉ khi đạt:</b> <code>POST /workflows/{id}/publish</code> của bản nháp từ source cần mọi ca thử của bản đó đạt (skill kiểm và nói rõ; API ghi bản thử nào đã chạy). Áp cả cho <i>sửa</i> quy trình đang chạy: <code>source-edits</code> thêm <code>publish: false</code> để tạo bản nháp mới, chạy thử bằng <code>workflow_version_id</code>, rồi publish (OQ-10).</td><td>Test: publish bản nháp chưa có lượt thử đạt ⇒ bị chặn kèm lý do (hoặc cảnh báo — OQ-11); có lượt đạt ⇒ qua.</td><td><span class="pill p1">Must</span></td></tr>
+
+    <tr><td>R-11</td><td><b>Không phá cái đang có</b> (B). Mọi thay đổi chỉ cộng thêm: route mới, tham số mới có mặc định giữ hành vi cũ, khoá mới mà dữ liệu cũ không có. Điểm chạm và vì sao an toàn:
+      <ul>
+        <li><code>POST /workflows/{id}/source-edits</code>: thêm <code>publish</code>, mặc định <code>true</code> = như hôm nay (OQ-10).</li>
+        <li><code>POST /workflows/{id}/publish</code>: thêm tham số tuỳ chọn <code>version_id</code>, <code>force</code>, <code>reason</code>; không tham số và quy trình không mang <code>_source_pack</code> ⇒ đường cũ nguyên vẹn; điều kiện "có lượt thử đạt hoặc <code>force</code>" (R-10, OQ-11) chỉ áp cho bản nháp từ source.</li>
+        <li><code>FROZEN_KEYS</code> thêm <code>_source_pack</code>: định nghĩa hiện có không mang khoá này ⇒ so sánh "không đổi" vẫn đúng như cũ.</li>
+        <li><code>find_source</code> / <code>locate_pack</code>: thêm nguồn từ DB CHỈ khi không tìm thấy trong pack (thứ tự tra như cũ cho mọi quy trình pack).</li>
+        <li>Đồng bộ pack (<code>archive_stale_workflows</code>): không sửa; quy trình tạo từ source không mang <code>_pack_ref</code> nên nó bỏ qua (đã đọc code).</li>
+        <li>Trùng mã (OQ-3): kiểm khi TẠO (409); <code>pack_lint</code> chỉ GHI CHÚ; seed pack bỏ qua (không ghi đè) quy trình mang <code>_source_pack</code> — quy trình pack hiện có không mang khoá này nên seed với chúng như cũ.</li>
+        <li><code>POST /runs</code>: thêm một cổng chủ-sở-hữu-hoặc-admin CHỈ cho lượt chạy ghim vào bản nháp (hàng snapshot) của quy trình mang <code>_source_pack</code>; mọi lượt chạy khác đi đúng đường cũ.</li>
+        <li>Allowlist <code>agentos-api</code>: chỉ thêm route.</li>
+      </ul></td><td>Trước/sau: chạy lại các bộ test hiện có của source-edits, publish, pack sync, runs, teach activation (cùng danh sách đỏ với <code>origin/ci</code>, không đỏ mới); E2E <code>teach_byot</code> + một lượt sửa quy trình pack bằng <code>source-edits</code> trên CI chạy như cũ.</td><td><span class="pill p1">Must</span></td></tr>
+</table></section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram"><div class="flow">
+      <div class="fnode act"><span class="t">1 · Dry run</span><span class="d">source-creates / source-edits, dry_run=true: biên dịch như cài pack, không ghi</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">2 · Tạo bản nháp</span><span class="d">publish=false: phiên bản nháp, personal (R-7)</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">3 · Chạy thử</span><span class="d">POST /runs + workflow_version_id của bản nháp, mỗi kết luận một ca (R-8)</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">4 · Kiểm kết quả</span><span class="d">check_runs.py: kết luận thật = mong đợi? bước lỗi? (R-9)</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">5 · Publish</span><span class="d">chỉ khi mọi ca đạt (R-10)</span></div>
+    </div><div class="legend"><span class="l-ok">Mới</span><span class="l-accent">Dùng lại</span></div></div>
+    <h3>Body (<code>extra="forbid"</code>)</h3>
+    <table><tr><th>Trường</th><th>Luật</th></tr>
+      <tr><td><code>pack_id</code></td><td>Bắt buộc: một worker pack đã cài cho tenant; là danh sách server/tool được gọi (OQ-1).</td></tr>
+      <tr><td><code>workflow_id</code></td><td>Slug <code>wf_…</code> do người tạo đặt (không bắt tiền tố, OQ-3); server lưu <code>&lt;slug&gt;.&lt;tenant&gt;</code> với pack dùng chung; trùng với DB hoặc bất kỳ quy trình trong file pack ⇒ 409.</td></tr>
+      <tr><td><code>name</code>, <code>description</code></td><td>Bắt buộc.</td></tr>
+      <tr><td><code>worker_id</code></td><td>Mặc định worker của pack; phải thuộc pack đó (OQ-6).</td></tr>
+      <tr><td><code>visibility</code></td><td>Mặc định <code>personal</code>; rộng hơn cần <code>publish_wide</code>.</td></tr>
+      <tr><td><code>definition</code></td><td>Source (<code>skill_ref</code>, <code>params</code>, <code>${table.*}</code>); không trigger, không <code>skill_spec</code> nhúng, không <code>${tenant.*}</code>/<code>${deploy.*}</code> (OQ-7).</td></tr>
+      <tr><td><code>changelog</code>, <code>dry_run</code></td><td>Như <code>source-edits</code>.</td></tr>
+    </table>
+    <h3>Nguồn của workflow tạo ra</h3>
+    <p><code>find_source</code> / <code>locate_pack</code> thêm nguồn từ DB: <code>workflow_versions.source_json</code> mới nhất + pack ghi trong khoá mới <code>definition._source_pack</code> (KHÔNG dùng <code>_pack_ref</code> dạng instance, để <code>archive_stale_workflows</code> không lưu trữ nó). Sau đó <code>GET /source</code> và <code>source-edits</code> chạy được trên workflow tạo ra mà không đổi gì khác.</p>
+    <h3>Cách làm đã rà (Pass 1 — đọc code nhánh <code>ci</code> 5fbeb4edc)</h3>
+    <table><tr><th>Điểm</th><th>Cách làm</th><th>Vì sao không phá (R-11)</th></tr>
+      <tr><td>Bản nháp</td><td>Một hàng <code>workflow_versions</code> có <code>published_by='system:snapshot'</code>, version <code>X.Y.0+snapshot.&lt;hash12&gt;</code> (dấu có sẵn, <code>store.py:53</code>). Publish bản nháp ⇒ ghi bản <code>X.Y.0</code> qua <code>publish_version</code> + <code>set_published</code> như hôm nay.</td><td><code>resolve_pin</code> đã bỏ qua dấu snapshot ⇒ lượt chạy không ghim, lịch chạy và <code>_running_version</code> không bao giờ tự chọn bản nháp; không sửa <code>resolve_pin</code>.</td></tr>
+      <tr><td>Nguồn của bản nháp</td><td><code>find_source</code> bỏ qua hàng snapshot; nguồn của quy trình từ source chỉ đọc từ DB, pack tìm qua <code>definition._source_pack</code> (hàm mới <code>locate_source_pack</code>) khi <code>locate_pack</code> không thấy.</td><td>Hàng snapshot hiện có không có <code>source_json</code> ⇒ kết quả hôm nay giữ nguyên byte-for-byte; quy trình pack vẫn tra như cũ.</td></tr>
+      <tr><td>Tạo hàng quy trình</td><td>INSERT mới, trùng ⇒ 409 (không dùng upsert của seed); <code>definition_json</code> = bản biên dịch (các phép kiểm lúc khởi chạy đọc từ đây).</td><td>Không đụng <code>POST /workflows</code> và seed.</td></tr>
+      <tr><td>Publish</td><td><code>POST /workflows/{id}/publish</code> thêm tham số tuỳ chọn <code>version_id</code>, <code>force</code>, <code>reason</code>; nhánh mới chỉ chạy khi quy trình mang <code>_source_pack</code> hoặc có <code>version_id</code>.</td><td>Portal Dạy việc gọi không tham số ⇒ đi đúng đường cũ.</td></tr>
+      <tr><td>Lượt thử đạt</td><td>Hàng <code>runs</code> có <code>status='succeeded'</code>, <code>outcome='completed'</code>, ghim vào bản nháp có cùng hash định nghĩa (bỏ dấu cấp quyền) với bản sắp publish. Không có ⇒ 409, trừ <code>force=true</code> + <code>reason</code> (ghi audit).</td><td>Chỉ đọc cột có sẵn, không migration.</td></tr>
+      <tr><td>Ai chạy thử bản nháp</td><td>Lượt chạy ghim vào bản nháp của quy trình mang <code>_source_pack</code> chỉ cho chủ quy trình hoặc admin (cổng thêm trong <code>_run_start_service</code>).</td><td>Chỉ áp khi có <code>_source_pack</code> và version là snapshot — dữ liệu chưa từng có.</td></tr>
+      <tr><td>Sửa bản nháp</td><td><code>GET /source</code> và <code>source-edits</code> nhận thêm quy trình mang <code>_source_pack</code> chưa publish.</td><td>Quy trình khác vẫn 409 "chưa publish" như hôm nay.</td></tr>
+      <tr><td>Seed pack</td><td>Trước khi ghi, gặp hàng có <code>_source_pack</code> ⇒ bỏ qua (<code>skipped_item</code>).</td><td>Chưa hàng nào có khoá này.</td></tr>
+    </table>
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>2026-12-15 — R-7 "chưa ai khác thấy": quy tắc hiển thị hiện có cho cả tenant thấy quy trình <code>personal</code> khi worker không có danh sách thành viên. Đổi quy tắc đó là đổi hành vi đang có (R-11) ⇒ GIỮ NGUYÊN, ghi thành giới hạn (3) bên dưới; người khác vẫn KHÔNG chạy được bản nháp (cổng R-8) và không publish được (R-10).</li>
+      <li>2026-12-15 — Cổng R-8 đặt ở <code>_run_start_flow.py</code> (không phải <code>_run_start_service.py</code>, đang 499/500 dòng).</li>
+    </ul>
+    <p class="muted">Giới hạn đã biết (ghi chú, không chặn): (1) với bản nháp của một quy trình ĐÃ publish, phép kiểm lúc khởi chạy (đầu vào, credential) đọc bản đang chạy, bước chạy đọc bản nháp; (2) <code>retire_worker</code> lưu trữ mọi quy trình của worker bị gỡ, gồm quy trình từ source gắn pack đó; (3) bản nháp <code>personal</code> vẫn hiện trong danh sách của người cùng tenant khi worker không có danh sách thành viên (quy tắc hiển thị hiện có).</p>
+    <h3>File (G4.1)</h3>
+    <ul>
+      <li>Mới <code>services/api/_workflows_source_create.py</code> (route mỏng, cạnh <code>_workflows_source_edit.py</code>), đăng ký ở <code>routes_workflows.py</code>.</li>
+      <li><code>services/runtime/workforce_seed/workflow_source.py</code>: <code>_source_pack</code> vào <code>FROZEN_KEYS</code>, hàm mới <code>locate_source_pack</code>, <code>find_source</code> bỏ qua hàng snapshot. Tạo hàng quy trình bằng INSERT riêng (trùng ⇒ 409), KHÔNG dùng upsert của seed.</li>
+      <li><code>services/api/_workflows_publish.py</code>: tham số tuỳ chọn + một nhánh chuyển sang <code>_workflows_source_publish.py</code> (mới: cổng lượt thử / <code>force</code>, đưa bản nháp lên) — R-10.</li>
+      <li><code>services/runtime/workflow_versions/store.py</code>: hàm mới <code>insert_draft_version</code> (dấu snapshot có sẵn).</li>
+      <li><code>services/runtime/workforce_seed/workflow_seed.py</code>: bỏ qua hàng mang <code>_source_pack</code> trước khi ghi.</li>
+      <li><code>services/api/_run_start_service.py</code>: cổng chủ sở hữu cho lượt chạy bản nháp từ source (R-8).</li>
+      <li><code>services/api/_workflows_source_edit.py</code>: <code>publish</code> (mặc định <code>true</code>), nhận bản nháp mang <code>_source_pack</code>.</li>
+      <li><code>contracts/openapi/agentos-core.yaml</code> + client; <code>.claude/skills/agentos-api/routes.json</code> + recipe; skill <code>agentos-workflow-design</code> (R-5).</li>
+      <li>Test PG mới <code>services/tests/test_workflow_source_create.py</code>.</li>
+    </ul>
+    <p><b>Không đụng:</b> bảng/migration (dùng cột <code>source_json</code> có sẵn), quy trình cài pack, Portal.</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card"><table><tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+    <tr><td>T-0</td><td>Tái hiện trên CI (ROOT R): một quy trình chưa publish chạy được qua <code>POST /runs</code> với <code>workflow_version_id</code>? Ghi bằng chứng nguyên văn; không được ⇒ R-8 thành việc code.</td><td>M</td><td>approve</td><td>✅ Test PG trên EKS với code <code>origin/ci</code> 5fbeb4edc: quy trình chưa publish chạy được, ghim đúng hàng snapshot; chưa có cổng chủ sở hữu ⇒ R-8 thành việc code (bằng chứng: handoff stage 1).</td></tr>
+    <tr><td>T-1</td><td>Issue + claim; rà thiết kế độc lập (≤10 dòng).</td><td>M</td><td>approve</td><td>⬜</td></tr>
+    <tr><td>T-2</td><td>Nguồn DB cho <code>find_source</code>/<code>locate_pack</code> + test sửa tiếp và sync pack (R-3).</td><td>M</td><td>T-1</td><td>✅ <code>locate_source_pack</code> + <code>find_source</code> đọc nguồn từ DB, bỏ hàng snapshot; seed bỏ qua <code>_source_pack</code> — <code>test_workflow_source_create_pg.py</code> (sửa tiếp + sync pack hai lần) xanh trên EKS.</td></tr>
+    <tr><td>T-3</td><td>Route <code>source-creates</code> + dry run + audit + quyền (R-1, R-2, R-4).</td><td>M</td><td>T-2</td><td>✅ <code>POST /workflows/source-creates</code> (dry run, quyền, L3+ ⇒ publish_wide, chặn trùng mã, audit) — test PG xanh trên EKS.</td></tr>
+    <tr><td>T-4</td><td>Sửa tài liệu sai về "API không tạo được workflow" (recipe (f), spec <code>agentos-api-skill</code>); KHÔNG đóng đường publish thô (R-6 out) — tham số mới của publish thuộc T-7 (R-10).</td><td>M</td><td>T-1</td><td>✅ Recipe (a)/(f) + recipe mới (g), <code>SKILL.md</code> "cannot do", spec <code>agentos-api-skill</code> (Context + Changelog) đã sửa; <code>grep "không tạo được\|cannot create"</code> rỗng (handoff stage 2).</td></tr>
+    <tr><td>T-5</td><td>Contract, allowlist <code>agentos-api</code>, skill <code>agentos-workflow-design</code> (R-5).</td><td>M</td><td>T-3</td><td>✅ phần API: <code>agentos-core.yaml</code> có <code>POST /workflows/source-creates</code> + query publish + <code>publish</code> của source-edits, <code>make contracts-check</code> xanh; allowlist + 2 test mới, 47 test skill xanh (handoff stage 2). ⬜ phần skill <code>agentos-workflow-design</code> (cùng T-8).</td></tr>
+    <tr><td>T-6</td><td>Test PG trên EKS, rà độc lập, MR, deploy, tạo thật một workflow thử trên CI bằng tài khoản chuỗi rồi xoá/lưu trữ.</td><td>M + B</td><td>T-3…T-5</td><td>⬜</td></tr>
+  
+    <tr><td>T-7</td><td>Bản nháp + chạy thử + ghi lượt thử, publish theo OQ-11 (R-7, R-8, R-10); <code>source-edits</code> <code>publish: false</code> (OQ-10).</td><td>M</td><td>T-0, T-3</td><td>✅ Bản nháp = hàng snapshot; cổng chủ sở hữu ở <code>POST /runs</code>; publish cần lượt thử đạt hoặc force + reason; <code>source-edits</code> <code>publish</code> mặc định true — test PG xanh, đỏ khi gỡ từng luật (handoff stage 1).</td></tr>
+    <tr><td>T-8</td><td>Skill: <code>check_runs.py</code> + mục "Chạy thử" trên trang kế hoạch + prompt cho agent theo 5 bước (R-9).</td><td>M</td><td>T-7</td><td>⬜</td></tr>
+</table></section>
+
+  <h2>Verification</h2>
+  <section class="card"><ul>
+    <li>R-1…R-4, R-6: test PG (đỏ khi gỡ từng luật).</li>
+    <li>R-3: tạo → sửa → sync pack hai lần trong test.</li>
+    <li>E2E: trên CI, skill <code>agentos-workflow-design</code> chạy ngoài repo tạo một workflow thử qua prompt cho agent, chạy một lượt, rồi lưu trữ.</li>
+      <li>R-11: chạy bộ test hiện có của các điểm chạm trên <code>origin/ci</code> trước khi sửa (danh sách đỏ gốc) và sau khi sửa — không có test đỏ mới; E2E <code>teach_byot</code> và một lượt <code>source-edits</code> trên quy trình pack chạy như cũ.</li>
+</ul></section>
+
+  <h2>Open Questions</h2>
+  <section class="card"><table><tr><th>ID</th><th>Câu hỏi</th><th>Đề xuất mặc định</th><th>Decision</th></tr>
+    <tr><td>OQ-1</td><td>Workflow tạo ra phải gắn vào một pack (pack là danh sách server/tool được gọi) hay lấy catalog của tenant làm danh sách?</td><td>Gắn pack: giữ đúng cổng đã duyệt của pack; thiếu server/tool thì đặt hàng team (đúng luồng skill).</td><td><b>B 2026-12-15: gắn 1 pack có sẵn (theo đề xuất).</b></td></tr>
+    <tr><td>OQ-2</td><td>Đánh dấu nguồn bằng khoá mới <code>_source_pack</code> (đổi <code>FROZEN_KEYS</code> + contract)?</td><td>Có; không dùng <code>_pack_ref</code> dạng instance để sync không lưu trữ nhầm.</td><td><b>B 2026-12-15: theo đề xuất.</b></td></tr>
+    <tr><td>OQ-3</td><td>Tránh trùng id với workflow pack ship sau này?</td><td>Tiền tố bắt buộc <code>wf_&lt;tenant&gt;_…</code> cho workflow tạo qua API + <code>pack_lint</code> từ chối id pack trùng DB.</td><td><b>B 2026-12-15: <b>tự đặt mã, chỉ chặn trùng</b> (không bắt tiền tố). Chặn khi tạo: trùng DB hoặc trùng bất kỳ quy trình trong file pack ⇒ 409. Pack ship sau trùng mã: seed KHÔNG ghi đè quy trình mang <code>_source_pack</code> (chỉ cộng thêm, R-11) và <code>pack_lint</code> ghi chú.</b></td></tr>
+    <tr><td>OQ-4</td><td>Workflow tạo ra sống mãi trong DB hay phải chép về pack?</td><td>Sống trong DB (sửa bằng <code>source-edits</code>); chép về pack là việc tuỳ chọn của team AgentOS (sửa AD-3 của spec <code>workflow-source-edit</code>).</td><td><b>B 2026-12-15: theo đề xuất.</b></td></tr>
+    <tr><td>OQ-5</td><td>Bước có loại kỹ năng L3+ có cần người duyệt khi tạo không?</td><td>Có: workflow có bước loại L3+ cần <code>publish_wide</code> (người có vai trò duyệt) — đúng nhãn hiện có của quyền đó.</td><td><b>B 2026-12-15: cần quyền publish rộng (theo đề xuất).</b></td></tr>
+    <tr><td>OQ-6</td><td>Ai được gắn việc vào một worker?</td><td>Người gọi phải là chủ worker hoặc admin (lượt chạy và credential theo chủ worker).</td><td><b>B 2026-12-15: theo đề xuất.</b></td></tr>
+    <tr><td>OQ-7</td><td>Trigger (lịch, ticket, handoff), câu ví dụ intent, golden?</td><td>Không ở bản đầu: chạy bằng chat / <code>POST /runs</code>; câu ví dụ sinh tự động từ tên + mô tả.</td><td><b>B 2026-12-15: theo đề xuất.</b></td></tr>
+    <tr><td>OQ-8</td><td>Cổng credential từ chối thì sao?</td><td>Rollback toàn bộ (như <code>source-edits</code>), trả lý do; dry run báo trước <code>credentials_missing</code>.</td><td><b>B 2026-12-15: theo đề xuất.</b></td></tr>
+    <tr><td>OQ-9</td><td>Đóng đường publish thô (R-6) ngay trong spec này?</td><td>Có (R-6); nếu B muốn tách, mở issue <code>kind::bug</code> riêng.</td><td><b>B 2026-12-15: không đóng (R-11) — Portal Dạy việc dùng đường này.</b></td></tr>
+  
+    <tr><td>OQ-10</td><td>Sửa quy trình đang chạy cũng đi qua bản nháp + chạy thử (đổi <code>source-edits</code> thêm <code>publish: false</code>)?</td><td>Có: mặc định vẫn publish ngay như hiện nay để không đổi hành vi; skill luôn dùng <code>publish: false</code> rồi chạy thử.</td><td><b>B 2026-12-15: theo đề xuất.</b></td></tr>
+    <tr><td>OQ-11</td><td>Publish khi chưa có lượt thử đạt: API chặn cứng hay chỉ skill chặn?</td><td>API ghi lại lượt thử của từng bản; publish bản chưa có lượt đạt ⇒ cần cờ <code>force</code> + lý do (ghi audit). Không chặn cứng vì có quy trình không thử được trên CI (hệ thống thật chưa có endpoint CI).</td><td><b>B 2026-12-15: theo đề xuất.</b></td></tr>
+    <tr><td>OQ-12</td><td>Đầu vào ca thử lấy ở đâu (mã ticket, mã đơn…)?</td><td>Người dùng chọn ở pha làm rõ (câu hỏi "ca thử cho kết luận X"); skill gợi ý từ các lượt chạy cũ của quy trình mẫu (<code>GET /runs</code>). Dữ liệu CI.</td><td><b>B 2026-12-15: theo đề xuất.</b></td></tr>
+</table></section>
+
+  <h2>References</h2>
+  <section class="card"><ul>
+    <li><code>docs/specs/workflow-source-edit.html</code> (#3078), <code>docs/specs/agentos-api-skill.html</code> (#3049), <code>docs/specs/agentos-process-design-skill.html</code> (#3134).</li>
+    <li>Code: <code>services/api/_workflows_source_edit.py</code>, <code>services/runtime/workforce_seed/workflow_source.py</code>, <code>workflow_seed.py</code>, <code>pack_retire.py</code>, <code>_workflows_publish.py</code>.</li>
+  </ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card"><h3>Pass 1 — 2026-12-15 (rà thiết kế độc lập, chỉ đọc)</h3>
+    <p><b>CHƯA ĐẠT</b> ⇒ đã sửa spec: bản nháp phải là hàng snapshot (không thì lượt chạy/lịch tự ghim vào nó); <code>find_source</code> phải bỏ qua snapshot (không thì <code>source-edits</code> báo stale); publish cần <code>version_id</code>/<code>force</code>/<code>reason</code>; R-8 "người khác bị từ chối" cần cổng chủ sở hữu (hôm nay mọi thành viên worker chạy được); bản nháp phải sửa được; ghi luật lượt thử và giới hạn đã biết. Không cần migration. Bộ test chứng minh R-11 liệt kê ở handoff stage 1.</p>
+    <h3>Pass 2 — 2026-12-15 (rà lại sau khi sửa)</h3>
+    <p>5 điểm của Pass 1 đã có trong §Design. Sửa thêm 4 dòng mâu thuẫn (R-11 dòng <code>POST /runs</code>, dòng publish, §Design File, T-4). <b>Rà thiết kế: ĐẠT</b> sau khi sửa 4 dòng (kiểm lại bằng grep).</p>
+    <h3>Pass 3 — 2026-12-15 (senior review of the code)</h3>
+    <p>Rà toàn bộ diff so với <code>origin/ci</code> (backend, contract, allowlist, recipe). Phạm vi R-1…R-5, R-7, R-8, R-10, R-11 / T-0, T-2, T-3, T-4, T-5 (phần API), T-7: có code + test. T-5 phần skill <code>agentos-process-design</code>, T-6, T-8 chưa làm (ngoài lượt rà này). Biên contract ↔ code ↔ <code>routes.json</code>: khớp từng trường (tên, kiểu, optional, enum <code>status</code>, query <code>version_id/force/reason</code>).</p>
+    <ul>
+      <li><b>[P1] Publish bản nháp cũ xoá mất bản publish sau nó (lost update).</b> Bản nháp đánh số theo lần publish nó được viết cho; nếu sau đó có bản thật khác (source-edits mặc định, text-edit, republish bảng), <code>POST /publish?version_id=</code> (kể cả force) vẫn đưa bản nháp lên và bỏ thay đổi kia âm thầm. Sửa: <code>_workflows_source_publish.publish_source_draft</code> từ chối 409 <code>extensions.reason="stale_draft"</code> khi số của bản nháp &lt; <code>next_published_version</code>; recipe (g) ghi cách xử lý. Test <code>test_a_draft_older_than_a_later_publish_is_refused_even_forced</code> (đỏ khi gỡ: 200 ≠ 409).</li>
+      <li><b>[P2] Quy trình tạo từ source bị đọc như quy trình pack khi một pack ship sau trùng mã.</b> <code>locate_any</code> tra <code>locate_pack</code> trước ⇒ <code>GET /source</code> / <code>source-edits</code> lấy nguồn sai, quy trình chưa publish bị 409 <code>no_source</code>. Sửa: quy trình mang <code>_source_pack</code> chỉ tra <code>locate_source_pack</code>; quy trình khác tra như cũ (R-11). Test <code>test_a_created_workflow_keeps_its_source_when_a_pack_later_ships_its_id</code> (đỏ khi gỡ).</li>
+      <li><b>[P3] Docstring <code>next_published_version</code></b> hứa "bản nháp không đẩy số của lần publish sau" — sai với các đường dùng <code>next_version_for</code> (đếm cả hàng snapshot, giữ nguyên theo R-11). Sửa docstring, ghi hệ quả (bản nháp thành cũ ⇒ bị từ chối ở trên).</li>
+      <li><b>[P2, CHƯA SỬA — ngoài file của nhánh]</b> <code>POST /workflows/{id}/versions/{ref}/restore</code> (<code>_workflows_lifecycle_routes.py</code>, chỉ cần <code>workflow.edit</code>) nhận cả id một bản nháp từ source ⇒ publish bản nháp chưa thử, không qua cổng lượt thử / force + reason (R-10, OQ-11). Đề xuất: restore từ chối hàng snapshot có <code>source_json</code> (dữ liệu mới, không phá R-11); cần issue riêng.</li>
+      <li><b>Ghi chú (không đổi, đúng §Design):</b> bản nháp của quy trình pack (source-edits <code>publish: false</code>) chạy được bởi mọi người có <code>runs.trigger</code> — cổng chủ sở hữu R-8 chỉ áp cho quy trình mang <code>_source_pack</code> (test ghim hành vi này).</li>
+    </ul>
+    <p>Kiểm lại: ruff sạch trên mọi file py đổi; <code>make contracts-check</code> OK; <code>error_contract_inventory.py --check-baseline</code> qua; skill agentos-api 47 passed. PG trên EKS (pod tạm ns <code>agentos-test</code>, đã xoá): <code>test_workflow_source_create_pg.py</code> 22 passed; bộ R-11 (22 file + file mới) nhánh <code>3 failed, 356 passed, 1 skipped</code>, 3 test đỏ trùng danh sách đỏ của <code>origin/ci</code> (chạy lại trên cây ci: cùng 3). Mỗi bản sửa đỏ khi gỡ (2/2).</p>
+<h3>Pass 4 — 2026-12-15 (P2 còn mở của Pass 3)</h3>
+    <p><code>POST /workflows/{id}/versions/{ref}/restore</code> đưa được một bản nháp từ source lên chạy mà không qua cổng lượt thử (R-10). Sửa: route từ chối (409 <code>source_draft</code>) khi version là hàng snapshot mang <code>source_json</code> — hàng snapshot có từ trước không mang source nên không đổi gì (R-11). Test <code>test_restoring_a_source_draft_cannot_bypass_the_test_run_gate</code> đỏ khi gỡ (đã thử). EKS: file test mới 23 passed; 22 bộ R-11 + file mới: 3 failed / 357 passed / 1 skipped — đúng 3 test đỏ sẵn trên <code>origin/ci</code>, không đỏ mới.</p>
+</section>
+</div>
+</body>
+</html>

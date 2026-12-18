@@ -1,6 +1,4 @@
-//! Build script for the RAI Cowork host.
-//!
-//! Two compile-time facts are decided here.
+//! Build script for the RAI Cowork host: two compile-time facts.
 //!
 //! **1. The IPC surface.** `AppManifest::commands` is what makes the IPC surface
 //! a *compile-time* fact: a command that is not in this list has no `allow-…`
@@ -9,9 +7,8 @@
 //! therefore cannot gain a decision command by accident — B-P0-5 is closed by
 //! the build, not by a runtime check that someone can forget.
 //!
-//! Keep this list in sync with `cowork::ipc::IPC_COMMANDS`; `tests/ipc_surface.rs`
-//! fails when they drift. Which window may call which of them is decided by
-//! `capabilities/{main,approval}.json`, asserted by the same test.
+//! `tests/ipc_surface.rs` fails when this list and `cowork::ipc::IPC_COMMANDS` drift,
+//! or when `capabilities/{main,approval}.json` let the wrong window call one of them.
 //!
 //! **2. The release channel** (spec cowork-windows R-4, ADR-0083): the client's
 //! trust anchor (core, realm, feed, key), baked in from
@@ -34,11 +31,10 @@ mod build_extension;
 
 const CHANNELS: &[&str] = &["local", "ci", "uat", "prod"];
 const CHANNEL_ENV: &str = "COWORK_RELEASE_CHANNEL";
-/// The same channel under a name `tauri ios|android build` forwards to the
-/// Xcode/Gradle "build Rust code" step: tauri-cli 2.12.3 (`src/mobile/mod.rs`,
-/// `env_vars`) passes on only `TAURI*`, `WRY*`, `CARGO_*`, `RUST_*`, `TMPDIR` and
-/// `PATH`, so `COWORK_RELEASE_CHANNEL` never reaches this script on mobile. Both
-/// set and different ⇒ the build stops (no silent pick).
+/// The same channel under a name `tauri ios|android build` forwards to the Xcode/Gradle
+/// "build Rust code" step: tauri-cli 2.12.3 (`src/mobile/mod.rs`, `env_vars`) passes on only
+/// `TAURI*`, `WRY*`, `CARGO_*`, `RUST_*`, `TMPDIR` and `PATH`, so `COWORK_RELEASE_CHANNEL`
+/// never reaches this script on mobile. Both set and different ⇒ the build stops.
 const MOBILE_CHANNEL_ENV: &str = "TAURI_COWORK_RELEASE_CHANNEL";
 const INGRESS_ENV: &str = "COWORK_SANDBOX_INGRESS";
 const FEED_SUFFIX: &str = "/cowork/updates/{{target}}-{{arch}}/latest.json";
@@ -66,6 +62,7 @@ fn main() {
             "device_jobs_waiting",
             "device_job_retry",
             "device_job_continue",
+            "device_job_pick_folder",
             "device_queue",
             "record_start",
             "record_stop",
@@ -97,6 +94,7 @@ fn main() {
             "test_replay_start",
             "test_replay_get",
             "run_summary_get",
+            "run_activity_get",
             "profile_delete",
             "cowork_conversations_list",
             "cowork_conversation_get",
@@ -106,6 +104,8 @@ fn main() {
             "auth_providers",
             "auth_login",
             "auth_login_cancel",
+            "company_sign_in",
+            "company_sign_in_again",
             "auth_status",
             "auth_sign_out",
             "chat_send",

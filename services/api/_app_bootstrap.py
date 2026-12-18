@@ -371,6 +371,7 @@ def include_v3_routers(app: Any) -> None:
         routes_mcp_servers,
         routes_people_cross_tenant,
         routes_service_grants,
+        routes_skill_catalog,
         routes_skills,
         routes_skills_lifecycle,
         routes_teach,
@@ -384,6 +385,8 @@ def include_v3_routers(app: Any) -> None:
     # registered-path set is identical to a single-router registration.
     app.include_router(routes_skills.router)
     app.include_router(routes_skills_lifecycle.router)
+    # skill-catalog-api — every usable skill of the caller by category (/skill-catalog).
+    app.include_router(routes_skill_catalog.router)
     # T-29 — report-an-error inbox (/issues).
     app.include_router(routes_issues.router)
     # T-15 — intent gateway (/intent/route, /intent/confirm).

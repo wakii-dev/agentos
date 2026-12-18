@@ -64,6 +64,8 @@ from . import kb_answer_router as router
 from . import kb_answer_cache as cache_mod
 from . import kb_answer_stages as stages
 from . import kb_answer_store as store
+from . import kb_clarify as clarify
+from . import kb_clarify_pick as pick_mod
 from . import kb_evidence_admit as admit
 from . import kb_followup_topic as followup
 from . import kb_persona
@@ -72,8 +74,9 @@ from . import kb_turn_outcome as outcome
 from . import kb_turn_trace as trace_mod
 from .chat_turn_redaction import TurnRedaction
 from .gateway import capture_spec_policy
-from .guard import SURFACE_KB_CHAT, check_input
+from .guard import SURFACE_KB_CHAT, check_input, guard_plane_input
 from .guard.prompt import format_guard_context
+from .guard.shadow import shadow_check
 from .injection_defense import sanitize_input
 from .kb_answer_frames import (
     REASON_ASK_BACK_LIMIT,
@@ -171,10 +174,14 @@ def _guard_input(turn: KbTurn) -> dict[str, Any] | None:
     # ``check_input`` re-leases lazily only to write a non-allow ``guard_event``.
     context = _guard_context(turn)
     turn.conn.commit()
+    raw = {}
+    if guard_plane_input.input_mode() == "enforce":
+        raw["raw_text"] = turn.question
     verdict = check_input(
         turn.clean_question, conn=turn.conn, surface=SURFACE_KB_CHAT,
         tenant_id=turn.tenant_id, turn_id=turn.turn_id,
-        context=context)
+        context=context, **raw)
+    shadow_check(f"{turn.turn_id}:input", "input", turn.clean_question, context, verdict)
     if verdict.action == "allow":
         return None
     reply = (kb_persona.GUARD_BUSY_REPLY if verdict.source == "error"
@@ -185,6 +192,13 @@ def _guard_input(turn: KbTurn) -> dict[str, Any] | None:
                       tier=TIER_GUARD_INPUT, contact="")
     turn.conn.commit()  # persist the savepoint'd guard_event + assistant row (R-10)
     return frame
+
+
+def _in_thread(turn: KbTurn) -> bool:
+    """Has Tím already replied in this conversation? (#2967 B12 — smalltalk class)."""
+    from .kb_answer_history import prior_assistant_replies
+
+    return bool(prior_assistant_replies(turn))
 
 
 def _turn_body(
@@ -217,7 +231,8 @@ def _turn_body(
         turn.intent = router.INTENT_SMALLTALK
         trace.note_intent(closing)
         trace.stop(trace_mod.STAGE_CLOSING, router.INTENT_SMALLTALK)
-        yield emit_done(turn, reply=kb_persona.smalltalk_reply(turn.search_question),
+        yield emit_done(turn, reply=kb_persona.smalltalk_reply(
+                            turn.search_question, in_thread=_in_thread(turn)),
                         verdict=VERDICT_ABSTAINED, tier=TIER_SMALLTALK)
         return
 
@@ -225,8 +240,14 @@ def _turn_body(
     # R-9: replay this thread's own resolution of this question instead of asking
     # the model again — the growing history is what made a repeat drift (E-16).
     with trace.stage(trace_mod.STAGE_REWRITE):
-        pinned = followup.pinned(turn)
-        rewritten = pinned or stages.rewrite_phase(turn, visible=visible, mock=mock)
+        if section_id is not None:
+            # #3003: a button press answers the ask-back; the thread's memory (pin,
+            # model rewrite) must not retarget it to an EARLIER press.
+            pinned = None
+            rewritten = pick_mod.picked(turn, section_id)
+        else:
+            pinned = followup.pinned(turn)
+            rewritten = pinned or stages.rewrite_phase(turn, visible=visible, mock=mock)
         trace.note_query(turn, rewritten, pinned=pinned is not None)
     if rewritten.needs_clarify:
         trace.stop(trace_mod.STAGE_REWRITE, f"rewrite_{rewritten.outcome}")
@@ -261,7 +282,8 @@ def _turn_body(
 
     if decision.intent == router.INTENT_SMALLTALK:
         trace.stop(trace_mod.STAGE_INTENT, decision.intent)
-        yield emit_done(turn, reply=kb_persona.smalltalk_reply(turn.search_question),
+        yield emit_done(turn, reply=kb_persona.smalltalk_reply(
+                            turn.search_question, in_thread=_in_thread(turn)),
                         verdict=VERDICT_ABSTAINED, tier=TIER_SMALLTALK)
         return
     if decision.intent.startswith("action:"):
@@ -321,6 +343,24 @@ def _turn_body(
 
 
 # ── public door ──────────────────────────────────────────────────────────────
+
+
+def _picked_option(
+    conn: Any, tenant_id: str, conversation_id: str, section_id: int | None,
+) -> dict[str, Any] | None:
+    """#2966 B02 — the ask-back option a section-pinned turn answers, as ``done`` /
+    transcript shape, or ``None``. Read from the conversation's OWN last ask-back
+    (never from client text), so the user row's bubble reads as the choice ("cho cấp
+    quản lý") while ``content`` keeps the question the cascade and rewrite read."""
+    if section_id is None:
+        return None
+    rows = store.list_messages(
+        conn, tenant_id, conversation_id, limit=store.FRAME_LOOKBACK, newest=True)
+    asked = pick_mod.ask_back_row(rows, section_id)  # #3003: not only the newest reply
+    if asked is None:
+        return None
+    return next((o.as_option() for o in clarify.options_from_rows(
+        asked.get("clarify_options")) if o.section_id == int(section_id)), None)
 
 
 def run_kb_turn(
@@ -387,8 +427,10 @@ def run_kb_turn(
         # does not inherit it either (ADR-0054 §2 "đổi được bất kỳ lúc nào").
         store.set_conversation_scope(conn, tenant_id, conversation_id, None)
         kept_scope_id = None
+    picked = _picked_option(conn, tenant_id, conversation_id, section_id)
     user_message_id = store.insert_message(
-        conn, tenant_id, conversation_id, role="user", content=turn.question)
+        conn, tenant_id, conversation_id, role="user", content=turn.question,
+        clarify_options=[picked] if picked else None)
     store.touch_conversation(conn, tenant_id, conversation_id, title=turn.question)
     conn.commit()  # transcript durable before any model call; no long-lived txn
 

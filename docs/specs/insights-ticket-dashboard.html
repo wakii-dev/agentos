@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tổng quan ticket: xem nguồn và xuất Excel</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+
+  .wrap { max-width: 1040px; }
+  .mock { border:1px solid var(--line); border-radius:14px; background:var(--bg); padding:14px; font-size:12px; display:grid; gap:10px; }
+  .mock .c { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 14px; }
+  .mock .bar { display:flex; height:30px; gap:2px; margin:8px 0; } .mock .bar div { display:grid; place-items:center; color:#fff; font-weight:700; border-radius:4px; min-width:5px; }
+  .mock .two { display:grid; grid-template-columns:1fr 320px; gap:10px; }
+  .mock .tip { display:inline-block; background:var(--ink); color:var(--card); border-radius:8px; padding:5px 9px; }
+  .scroll { overflow-x:auto; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Tổng quan ticket: rê chuột xem số, bấm xem nguồn, xuất Excel</h1>
+<div class="sub">Spec slug <code>insights-ticket-dashboard</code> · Owner B (Builder) · Born 2026-12-17 · Màn <code>/insights</code>, tab Tổng quan</div>
+<h2>Changelog</h2>
+<section class="card">
+<div class="scroll"><table><tr><th>Date</th><th>Change</th></tr><tr><td>2026-12-17</td><td>Đợt 2 sau khi B dùng thử (#3323, B duyệt lại spec): Excel tổng quan chỉ có thông tin tổng quan, Excel chi tiết chỉ có danh sách đang mở, cả hai ghi rõ ngày của kỳ và có định dạng; khối nhắc ticket có hàng riêng; khối tự duyệt bằng đáy khối dự án; tab giãn tới 1600px. Thêm R-13, R-14, T-9 đến T-12, §Design 5 và 5b.</td></tr><tr><td>2026-12-17</td><td>B chốt OQ-5: dashboard theo <b>phòng ban</b>. Lead phòng nào thấy dashboard phòng đó; platform admin thấy hết và có nút chọn phòng; dashboard tổng của admin làm sau.</td></tr><tr><td>2026-12-17</td><td>B chốt OQ-1 đến OQ-4: làm lại hẳn tab Tổng quan theo ảnh; ai mở được dashboard thì xem được danh sách ticket; danh sách có mã <b>và tiêu đề</b>; giữ chung nhóm xám; ticket thử vẫn tính, không chú thích.</td></tr><tr><td>2026-12-17</td><td>Bản nháp đầu, theo ảnh mockup và yêu cầu của B: mọi ô tương tác được; rê chuột hiện số; bấm hiện nguồn dữ liệu; xuất Excel. Đã duyệt 2026-12-17, issue #3313.</td></tr></table></div>
+</section>
+<h2>Context</h2>
+<section class="card">
+<p>Tab Tổng quan hiện có (<code>portal-topbar-dashboard-overview</code>) đếm <b>phiếu duyệt và ca làm</b>. Mockup mới trả lời câu hỏi khác: <b>ticket vào bao nhiêu, đang ở đâu, dự án và loại yêu cầu nào tăng, đã nhắc ticket nào</b>. Người đọc phải lần được từ mỗi con số về đúng danh sách tạo ra nó.</p>
+<h3>Hiện trạng trong code</h3><ul>
+<li><code>GET /insights/overview</code> (<code>services/api/routes_insights_overview.py</code>, <code>_insights_overview.py</code>) chỉ trả số, chưa có số theo ticket, chưa có kỳ trước, chỉ nhận 7/30/90 ngày.</li>
+<li>FE: <code>OverviewPanel.tsx</code>, <code>OverviewCells.tsx</code>, <code>Sparkline.tsx</code> (SVG tự vẽ, chưa có điểm tương tác). Không có thư viện biểu đồ.</li>
+<li>Không có bảng "ticket". Ticket suy ra từ <code>run_spawns</code> (<code>origin='ticket'</code>, <code>item_key</code>), cây <code>runs.parent_run_id</code>, <code>auto_run_failures</code> và <code>approvals</code>.</li></ul>
+<h3>Số đo lại trên CI (chỉ đọc, 2026-12-17 khoảng 09:40, kỳ 11/12 đến 17/12)</h3><div class="scroll"><table><tr><th>Số</th><th>Mockup</th><th>Đo lại</th><th>Nhận xét</th></tr><tr><td>Ticket tiếp nhận</td><td>664</td><td>654</td><td>Theo lần đầu thấy ticket. Lệch 10, chưa rõ nguyên nhân</td></tr><tr><td>FADS / TADS / VADS</td><td>249 / 214 / 201</td><td>248 / 208 / 198</td><td>Kỳ trước khớp 172; TADS 191 (ảnh 192), VADS 117 (ảnh 121)</td></tr><tr><td>Trọn luồng</td><td>209</td><td>208</td><td>Không lỗi, không còn lượt chạy, W1-04 đã thành công</td></tr><tr><td>Chạy lại thành công / Xử lý tay</td><td>11 / 2</td><td>12 / 0</td><td>Với cùng cách tính; phần chạy lại chưa có kết luận nằm ở "chưa xong"</td></tr><tr><td>Lỗi hệ thống / AI chưa chắc</td><td>102 / 7</td><td>101 / 7</td><td>Toàn hệ thống có 102 dòng lỗi mở, 1 dòng thuộc ticket ngoài kỳ</td></tr><tr><td>Nhắc hôm nay (17/12)</td><td>45</td><td>45</td><td>Khớp: 36 Long Châu + 9 FPTShop, cùng lượt 08:00</td></tr><tr><td>Nhắc hôm qua (16/12)</td><td>49</td><td><b>52</b></td><td>Cộng các lượt trong ngày, 52 mã ticket khác nhau</td></tr><tr><td>Nhắc ngày 10/12</td><td>9</td><td>8</td><td>Chủ nhật 13/12 không có lượt quét</td></tr><tr><td>Phiếu tự duyệt / người duyệt</td><td>1.635 / 1.030</td><td>1.239 / 794</td><td>Cùng tỉ lệ 61%. Số tuyệt đối chưa tái lập được; kỳ trước đo ra 1.032 / 605</td></tr></table></div><p><b>Hệ quả:</b> số trong mockup là <b>minh hoạ bố cục</b>, không phải số nghiệm thu. Nghiệm thu theo định nghĩa ở §Design mục 2.</p>
+<p><b>Harness (G0):</b> #6 Observability và #5 Governance. Độ tin cậy đến từ việc số và danh sách cùng ra từ một hàm, không từ mô hình AI.</p>
+</section>
+<h2>Requirements</h2>
+<section class="card">
+<div class="scroll"><table><tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr><tr><td>R-1</td><td>Làm lại tab Tổng quan theo mockup</td><td>Gỡ toàn bộ ô cũ (phiếu chờ duyệt, việc chờ tôi, ca làm, phiếu duyệt, gợi ý). Đủ 4 khối: Trạng thái ticket; Ticket theo dự án và loại yêu cầu; Nhắc ticket im lặng; Phiếu được tự duyệt. 1280×800 không cuộn ngang; dưới <code>lg</code> xếp một cột.</td><td><span class="pill p1">Must</span></td></tr><tr><td>R-2</td><td>Chọn kỳ: Hôm nay, 7, 30, 90 ngày</td><td>Kỳ tính theo ngày lịch giờ Việt Nam và gồm hôm nay. Kỳ trước dài bằng kỳ này, liền trước nó. "Hôm nay" so với cả ngày hôm qua và ghi rõ là ngày chưa hết.</td><td><span class="pill p1">Must</span></td></tr><tr><td>R-3</td><td><b>Rê chuột là thấy số</b>, không cần bấm</td><td>Mọi phần tử số ở §Design mục 3 có tooltip gồm tên, số chính xác, và tỉ lệ hoặc kỳ trước nếu có. Đoạn quá hẹp để in số (11, 2, 7) vẫn rê được, vùng rê tối thiểu 24px. Focus bằng bàn phím hiện cùng tooltip; Esc ẩn.</td><td><span class="pill p1">Must</span></td></tr><tr><td>R-4</td><td><b>Bấm là thấy nguồn dữ liệu</b></td><td>Mở ngăn bên phải: tên số, cách tính bằng câu thường, kỳ, tổng số dòng và bảng dòng gốc. Bấm điểm 16/12 ra đúng các ticket đã nhắc ngày 16/12; bấm điểm 17/12 ra đúng ticket ngày 17/12.</td><td><span class="pill p1">Must</span></td></tr><tr><td>R-5</td><td>Số trên ô = số dòng trong ngăn</td><td>Cùng một hàm backend, cùng bộ lọc và quyền xem. Dữ liệu đổi giữa hai lần gọi thì ngăn hiện số mới kèm dòng "Số vừa thay đổi từ X thành Y".</td><td><span class="pill p1">Must</span></td></tr><tr><td>R-6</td><td>Từ dòng đi tiếp tới nguồn</td><td>Mỗi dòng ticket có <b>mã và tiêu đề</b>. Mã mở Jira ở tab mới; chưa đọc được tiêu đề thì ghi "Chưa có tiêu đề"; có link ca làm hoặc phiếu duyệt nếu người xem mở được. Không mở được thì không hiện link.</td><td><span class="pill p1">Must</span></td></tr><tr><td>R-7</td><td><b>Xuất Excel toàn màn</b></td><td>Nút "Xuất Excel" cạnh bộ chọn kỳ tải tệp <b>chỉ có thông tin tổng quan</b> (một sheet, §Design mục 5), ghi rõ phòng, ngày đầu và ngày cuối của kỳ này và kỳ trước. Mọi số khớp số trên màn.</td><td><span class="pill p1">Must</span></td></tr><tr><td>R-8</td><td>Xuất Excel một ô</td><td>Nút "Xuất Excel" trong ngăn chỉ xuất danh sách đang xem, đủ mọi dòng, không chỉ trang đang hiện. Đầu tệp ghi tên danh sách, phòng, khoảng ngày, cách tính, tổng số dòng.</td><td><span class="pill p1">Must</span></td></tr><tr><td>R-9</td><td>Dashboard theo phòng ban</td><td>Lead phòng nào chỉ thấy dashboard phòng đó: AMS lead thấy AMS, HR lead thấy HR. Operator, approver, auditor không thấy. Trong phòng của mình, lead thấy mọi ticket thuộc pháp nhân của mình. Thấy dashboard thì thấy được danh sách, tiêu đề và xuất Excel. Gọi API với phòng khác ⇒ 403.</td><td><span class="pill p1">Must</span></td></tr>
+<tr><td>R-12</td><td>Admin chọn phòng</td><td>Platform admin thấy mọi dashboard, mọi pháp nhân; có nút chọn phòng cạnh bộ chọn kỳ. Danh sách phòng lấy từ các phòng đã khai dashboard, hiện có AMS. Phòng đang chọn nằm trên URL. Lead một phòng không thấy nút; lead nhiều phòng chỉ chọn được các phòng mình lead.</td><td><span class="pill p1">Must</span></td></tr>
+<tr><td>R-13</td><td>Biểu đồ nhắc đọc được ở mọi kỳ</td><td>Khối nhắc có hàng riêng rộng hết trang, cùng bố cục cho cả bốn kỳ. Kỳ 90 ngày: rê và bấm trúng từng ngày, không chấm nào đè nhau, trục ngang có mốc ngày không chồng chữ. Khối tự duyệt và khối dự án bằng đáy từ <code>lg</code>.</td><td><span class="pill p1">Must</span></td></tr>
+<tr><td>R-14</td><td>Giãn theo màn hình lớn</td><td>Tab Tổng quan dùng bậc <code>wide</code> (tới 1600px). Tab Giá trị, Điểm nghẽn, Mục tiêu giữ bậc <code>standard</code>.</td><td><span class="pill p1">Must</span></td></tr>
+<tr><td>R-10</td><td>Trạng thái rõ ràng</td><td>Đang tải, trống, lỗi (có thử lại) cho từng khối. Nguồn hỏng thì báo lỗi, không hiện 0.</td><td><span class="pill p1">Must</span></td></tr><tr><td>R-11</td><td>Tiếp cận, ngôn ngữ, hướng dẫn</td><td>Mọi ô là <code>button</code> có nhãn đủ nghĩa; không phân biệt chỉ bằng màu; chữ qua <code>t()</code>, có bản EN; cập nhật hai trang hướng dẫn VN và EN.</td><td><span class="pill p1">Must</span></td></tr></table></div><p><b>Làm sau (spec riêng):</b> nội dung dashboard phòng HR và các phòng khác; dashboard tổng của admin. Spec này dựng sẵn quyền và nút chọn phòng để thêm phòng mới không phải sửa phần khung.</p><p><b>Ngoài phạm vi:</b> sửa ticket từ màn này, gửi báo cáo tự động, ba tab Giá trị / Điểm nghẽn / Mục tiêu, thư viện biểu đồ mới.</p>
+</section>
+<h2>Design</h2>
+<section class="card">
+<h3>1. Bố cục và luồng dữ liệu</h3><div class="mock" role="img" aria-label="Sơ đồ bố cục: thanh trạng thái, hai biểu đồ bên trái, ngăn nguồn dữ liệu bên phải">
+<div class="c"><b>Tổng quan</b> · Giá trị · Điểm nghẽn · Mục tiêu <span style="float:right">Hôm nay · <b>7 ngày</b> · 30 · 90 &nbsp; <b>[Xuất Excel]</b></span></div>
+<div class="c"><b>Trạng thái ticket</b><div class="bar"><div style="flex:209;background:#12806f">209</div><div style="flex:11;background:#2f6fe0"></div><div style="flex:2;background:#7a68e0"></div><div style="flex:102;background:#c22f35">102</div><div style="flex:7;background:#a86400"></div><div style="flex:333;background:#697080">333</div></div><span class="tip">Rê chuột: AI chưa chắc · 7 ticket · 1,1%</span></div>
+<div class="two"><div class="c"><b>Nhắc ticket im lặng</b>
+<svg viewBox="0 0 460 130" width="100%" aria-hidden="true"><polyline points="20,108 85,108 150,98 215,110 280,38 345,22 410,36" fill="none" stroke="var(--accent)" stroke-width="2.5"/><g fill="var(--accent)"><circle cx="20" cy="108" r="4"/><circle cx="85" cy="108" r="4"/><circle cx="150" cy="98" r="4"/><circle cx="215" cy="110" r="4"/><circle cx="280" cy="38" r="4"/><circle cx="345" cy="22" r="8"/><circle cx="410" cy="36" r="4"/></g><text x="300" y="60" font-size="12" fill="var(--ink)">16/12: bấm vào điểm này</text></svg></div>
+<div class="c" style="border-color:var(--accent)"><b>Ngăn nguồn dữ liệu</b><br>Ticket được nhắc ngày 16/12<br><span class="muted">Ticket quá 24 giờ chưa có trao đổi mới và đã ghi nhắc thành công.</span><hr style="border:0;border-top:1px solid var(--line)">Ticket ↗ · Tiêu đề · Giờ nhắc · Ca làm<br>VADS-… · Tiêu đề ticket · 08:00 · Mở<br>FADS-… · Tiêu đề ticket · 08:00 · Mở<br><b>[Xuất Excel]</b></div></div></div><div class="flow"><div class="fnode"><span class="t">Nguồn có sẵn</span><span class="d">run_spawns · runs · auto_run_failures · approvals</span></div><span class="farrow">→</span><div class="fnode good"><span class="t">Một hàm dòng gốc</span><span class="d">lọc kỳ, quyền, trạng thái</span></div><span class="farrow">→</span><div class="fnode good"><span class="t">Ba đầu ra</span><span class="d">số tổng hợp · danh sách · Excel</span></div><span class="farrow">→</span><div class="fnode act"><span class="t">Tab Tổng quan</span><span class="d">tooltip · ngăn nguồn · tải tệp</span></div></div><div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Mới</span></div>
+<p>Vị trí IA: giữ mục nav <code>/insights</code>, không thêm trang. Tab Tổng quan cần quyền mới (mục 1b). Mục nav hiện khi có quyền đó <b>hoặc</b> <code>metrics.read</code>; người chỉ có <code>metrics.read</code> không thấy tab Tổng quan và vào thẳng tab Giá trị.</p>
+<h3>1b. Quyền theo phòng ban</h3><ul>
+<li>Quyền <b>mới</b> <code>insights.view_domain</code>, cấp cho nhóm <code>_DOMAIN_LEAD_ROLES</code> (<code>permissions.py</code>) và <code>platform.admin</code>, cùng mẫu <code>feedback.view_domain</code>. Phòng mới có vai lead thì tự có quyền.</li>
+<li>Phòng được xem lấy từ <code>authz_evaluator.principal_pairs</code> với bậc <code>lead</code>, cùng nguồn với <code>_approval_scope.lead_domains</code>. Không có bảng vai thứ hai, không viết tên vai trong route.</li>
+<li>Ticket, lượt nhắc và phiếu thuộc phòng theo <code>workflows.domain</code> của quy trình; trống thì theo định nghĩa đã ghim (<code>domains_of_runs</code>). Không xác định được phòng ⇒ không nằm trong dashboard của phòng nào, kể cả khi admin xem.</li>
+<li>Phòng có dashboard khi gói phòng ban khai khối <code>insights</code>. Lead của phòng chưa khai thấy "Phòng này chưa có dashboard", không thấy số của phòng khác.</li>
+<li><code>metrics.read</code> và ba tab Giá trị, Điểm nghẽn, Mục tiêu không đổi với mọi người (B chốt 2026-12-17). Chỉ lead và platform admin có tab Tổng quan.</li></ul>
+<h3>2. Định nghĩa từng số</h3>
+<p>Đơn vị là <b>một ticket</b> (pháp nhân + mã). Ticket thuộc kỳ theo <b>lần đầu hệ thống thấy nó</b>: <code>min(run_spawns.claimed_at)</code> với <code>origin='ticket'</code>. Trạng thái là trạng thái hiện tại. Xét từ trên xuống, dừng ở dòng đúng đầu tiên, nên sáu nhóm không trùng nhau và cộng lại bằng tổng.</p><div class="scroll"><table><tr><th>Thứ tự</th><th>Nhóm</th><th>Điều kiện</th></tr><tr><td>1</td><td>Lỗi hệ thống</td><td>Có dòng <code>auto_run_failures</code> <code>open</code>, <code>kind=system</code></td></tr><tr><td>2</td><td>AI chưa chắc</td><td>Có dòng <code>open</code>, <code>kind=needs_review</code></td></tr><tr><td>3</td><td>Đang xử lý (đang chạy / chờ người)</td><td>Cây ca làm còn lượt chưa kết thúc</td></tr><tr><td>4</td><td>Xử lý tay</td><td>Dòng lỗi mới nhất là <code>resolved_manual</code></td></tr><tr><td>5</td><td>Chạy lại thành công</td><td>Dòng lỗi mới nhất là <code>resolved_rerun</code> và quy trình kết luận đã thành công</td></tr><tr><td>6</td><td>Trọn luồng</td><td>Quy trình kết luận đã thành công, chưa từng có dòng lỗi</td></tr><tr><td>7</td><td>Đang xử lý (chưa có kết luận)</td><td>Còn lại. Chung nhóm xám với dòng 3; tooltip và ngăn tách riêng hai loại</td></tr></table></div><div class="scroll"><table><tr><th>Khối</th><th>Cách tính</th></tr><tr><td>Theo dự án</td><td>Phần chữ trước dấu <code>-</code> của mã ticket. Danh sách dự án lấy từ dữ liệu, không viết cứng FADS/TADS/VADS.</td></tr><tr><td>Top 5 loại yêu cầu</td><td>Mã loại ở lượt tiếp nhận mới nhất của ticket. Không có mã ⇒ "chưa phân loại". Bằng nhau thì xếp theo mã. Kỳ trước bằng 0 ⇒ nhãn "mới".</td></tr><tr><td>Nhắc ticket im lặng</td><td>Mỗi ngày đếm số ticket khác nhau có bước ghi nhắc <code>succeeded</code>. Ghép kết quả ghi với ticket theo <code>index</code>. Đọc được cả hai dạng lưu cũ (danh sách) và mới (<code>records</code>). Ngày không có lượt quét để trống, không vẽ 0.</td></tr><tr><td>Phiếu được tự duyệt</td><td>Tự duyệt = <code>approved</code> và <code>decided_by = system:auto</code>. Người duyệt = các phiếu <code>approved</code>/<code>rejected</code> còn lại. Không tính <code>cancelled</code>. Kỳ theo <code>decided_at</code>. Chênh lệch ghi bằng "điểm".</td></tr></table></div><p><b>Không viết cứng quy trình AMS trong code nền tảng (P1.2).</b> Vai "tiếp nhận", "kết luận", "nhắc" và bước chứa dữ liệu được khai trong khối <b>mới</b> <code>insights</code> của gói phòng ban (<code>services/runtime/domain_packs/builtin/&lt;phòng&gt;.json</code>). Vai chưa khai thì khối tương ứng báo "Chưa cấu hình".</p>
+<h3>3. Rê chuột và bấm theo từng ô</h3><div class="scroll"><table><tr><th>Ô</th><th>Rê chuột hiện</th><th>Bấm mở danh sách</th></tr><tr><td>Mỗi đoạn của thanh trạng thái và dòng chú thích</td><td>Tên nhóm · số · % trên tổng; nhóm xám tách "đang chạy / chờ người" và "chưa có kết luận"</td><td>Ticket của nhóm; với lỗi có thêm nguyên nhân và bước lỗi</td></tr><tr><td>Thanh kỳ này / kỳ trước của dự án</td><td>Dự án · kỳ · khoảng ngày · số</td><td>Ticket của dự án trong đúng kỳ đó</td></tr><tr><td>Nhãn tăng giảm (45%, 16, mới)</td><td>Công thức: 249 so với 172, tăng 77</td><td>Danh sách kỳ này, có nút chuyển sang kỳ trước</td></tr><tr><td>Thanh loại yêu cầu</td><td>Mã và tên đầy đủ · kỳ này · kỳ trước</td><td>Ticket của loại đó</td></tr><tr><td>"227 chưa phân loại"</td><td>Số · %</td><td>Ticket chưa phân loại</td></tr><tr><td>Từng điểm của đường nhắc</td><td>Ngày · số ticket · số lỗi ghi</td><td><b>Ticket đã nhắc trong ngày đó</b>, giờ nhắc, ca làm</td></tr><tr><td>"45 ticket", "0 lỗi", "hôm qua 49"</td><td>Ngày · số</td><td>Ticket nhắc của ngày đó, hoặc các lần ghi nhắc bị lỗi</td></tr><tr><td>61% và hai đoạn tự duyệt / người duyệt</td><td>Số phiếu · % · kỳ trước</td><td>Phiếu: quy trình, bước, người quyết, thời điểm, mã ticket</td></tr></table></div><p>Số bằng 0 vẫn bấm được và mở ngăn trống có giải thích. Trên màn cảm ứng không có rê chuột: chạm mở ngăn, số nằm ở đầu ngăn. Trạng thái ngăn nằm trên URL để F5, Back và gửi link giữ đúng danh sách.</p>
+<h3>4. API (mới, cạnh route insights hiện có)</h3>
+<pre>GET /insights/departments   → { can_pick, items:[{id, name, configured}] }   (phòng người gọi được xem)
+
+Mọi endpoint dưới đây nhận thêm department=&lt;id&gt;; thiếu khi xem được nhiều phòng ⇒ 422
+
+GET /insights/tickets/summary?window=today|7|30|90
+  → { window, period:{from,to}, previous:{from,to}, as_of,
+      status:{total, groups:[{id,count}]},
+      projects:[{key,count,previous}],
+      request_types:{top:[{code,name,count,previous}], classified, unclassified},
+      reminders:{granularity, last_run_at, points:[{at, tickets|null, failed}]},
+      approvals:{auto, human, previous:{auto,human}} }
+
+GET /insights/tickets/items?metric=status|project|request_type|reminder|approval
+      &amp;value=&lt;nhóm&gt;&amp;at=&lt;mốc&gt;&amp;window=…&amp;period=current|previous&amp;cursor=…
+  → { total, items:[{ticket_key, title|null, ticket_url, project, request_type, state,
+      at, run_id|null, approval_id|null, reason_code|null}], next_cursor }
+
+GET /insights/tickets/export?window=…            → xlsx toàn màn
+GET /insights/tickets/export?metric=…&amp;value=…    → xlsx một ô</pre>
+<ul><li>Route không có tiền tố <code>/api</code>. Tham số lạ ⇒ 422 nêu tên trường. Trang 50 dòng, dùng cursor.</li>
+<li><code>items</code> và <code>export</code> gọi cùng hàm với <code>summary</code>. Không có câu SQL đếm riêng.</li>
+<li>Chỉ trích mã, <b>tiêu đề</b>, loại và trạng thái từ <code>outputs_json</code> ngay trong SQL; không trả bình luận, mô tả, email. Tiêu đề là bản ở lượt đọc ticket mới nhất (đo: 643/655 ticket có), hiện dạng chữ thuần, không ghi vào log hay nhãn metric.</li>
+<li>Mỗi endpoint có metric thời gian và đếm lỗi. Duyệt cây 654 ticket / 4.523 lượt đo được 53 ms trên CI; kỳ 90 ngày chưa đo, mục tiêu p95 dưới 1,5 giây.</li></ul>
+<h3>5. Tệp Excel</h3><div class="scroll"><table><tr><th>Tệp</th><th>Nội dung</th></tr>
+<tr><td>Tổng quan (nút đầu tab)</td><td>Một sheet "Tổng quan". Đầu tệp: tên báo cáo, phòng, kỳ này và kỳ trước (dd/mm/yyyy – dd/mm/yyyy), giờ xuất. Sau đó từng khối như màn: Trạng thái ticket (số, tỉ lệ, cách tính); Theo dự án và Theo loại yêu cầu (kỳ này, kỳ trước, chênh lệch, % thay đổi); Phiếu duyệt (kỳ này, tỉ lệ, kỳ trước); Nhắc ticket theo ngày hoặc giờ (số ticket, lần ghi lỗi; không có lượt quét ghi chữ, không ghi 0). Hai biểu đồ Excel: trạng thái và đường nhắc. Khối chưa khai ghi "Chưa cấu hình".</td></tr>
+<tr><td>Chi tiết (nút trong ngăn)</td><td>Một sheet. Đầu tệp: tên danh sách, phòng, kỳ và khoảng ngày, cách tính, tổng số dòng, giờ xuất; rồi bảng dòng gốc của đúng danh sách đó.</td></tr></table></div>
+<ul><li>Định dạng chung: tiêu đề cột có màu, độ rộng theo từng cột, xuống dòng ở cột dài, viền, cố định tiêu đề, bộ lọc, ngày giờ là kiểu ngày của Excel, trạng thái có màu, mã ticket mở Jira, in khổ ngang vừa bề rộng trang.</li>
+<li>Tên tệp: <code>&lt;phòng&gt;-&lt;overview|status|project|request-type|reminder|approval&gt;-&lt;YYYYMMDD&gt;-&lt;YYYYMMDD&gt;.xlsx</code>, ví dụ <code>ams-overview-20261211-20261217.xlsx</code> (B chốt thứ tự 2026-12-17), hai ngày là ngày đầu và cuối của kỳ đang xuất; danh sách nhắc dùng ngày của mốc.</li>
+<li>Vẫn qua chốt chống công thức <code>cell_safety.safe_text</code>; FE tải qua <code>saveExportFile</code>. Trần 20.000 dòng áp cho tệp chi tiết; vượt ⇒ 422 nói rõ số dòng, không cắt âm thầm. Ghi nhật ký ai xuất, kỳ nào, bao nhiêu dòng.</li></ul>
+<h3>5b. Bố cục đợt 2</h3><div class="mock" role="img" aria-label="Bố cục: trạng thái ticket rộng hết trang; dự án và tự duyệt cạnh nhau bằng đáy; nhắc ticket rộng hết trang"><div class="c"><b>Trạng thái ticket</b></div><div class="two"><div class="c"><b>Ticket theo dự án và loại yêu cầu</b></div><div class="c"><b>Phiếu được tự duyệt</b></div></div><div class="c"><b>Nhắc ticket im lặng</b><svg viewBox="0 0 460 70" width="100%" aria-hidden="true"><polyline points="10,55 70,48 130,52 190,38 250,42 310,25 370,30 450,12" fill="none" stroke="var(--accent)" stroke-width="2"/></svg></div></div>
+<ul><li>Vùng rê và bấm của mỗi mốc là một cột cao hết biểu đồ, rộng bằng khoảng cách hai mốc. Với kỳ dài, cột hẹp hơn 24px (ngoại lệ của R-3): các cột liền nhau, không đè nhau, và có bề cao đầy đủ.</li>
+<li>Quá 31 mốc thì ẩn chấm, chỉ hiện ở mốc đang rê hoặc focus. Kỳ 30 ngày ẩn chấm ở màn hẹp. Mốc không có lượt quét vẫn để trống.</li>
+<li>Mỗi mốc rộng tối thiểu 8px; không đủ chỗ thì cuộn ngang trong khối, mở ra ở mốc mới nhất.</li></ul><h3>6. File dự kiến</h3><div class="scroll"><table><tr><th>Phần</th><th>File</th></tr><tr><td>Backend mới</td><td><code>services/runtime/insights_tickets.py</code> (dòng gốc), <code>services/runtime/insights_export.py</code>, <code>services/api/routes_insights_tickets.py</code></td></tr><tr><td>Pack</td><td>Khối <code>insights</code> ở <code>domain_packs/builtin/ams.json</code>, kiểm hợp lệ ở <code>domain_packs/schema.py</code></td></tr><tr><td>FE</td><td><code>Insights.tsx</code>, <code>OverviewPanel.tsx</code>; mới trong <code>components/insights/</code>: thanh trạng thái, dự án và loại, đường nhắc, tự duyệt, tooltip, ngăn nguồn; client mới <code>lib/insightsTicketsApi.ts</code> (<code>insightsApi.ts</code> đã 446 dòng)</td></tr><tr><td>File mẫu</td><td><code>feedback/export.py</code>, <code>FeedbackExport.tsx</code>; hành vi focus trap theo <code>sessions/Modal.tsx</code></td></tr></table></div><h3>7. Autonomous Decisions</h3><ul>
+<li>Cấu hình dashboard nằm ở <b>gói phòng ban</b>, không ở pack quy trình như bản nháp: quyền cũng theo phòng, và không phải tăng phiên bản, phát hành lại quy trình AMS đang chạy.</li>
+<li>Dữ liệu ticket đọc bằng vài câu SQL nhỏ rồi ghép trong Python: bản gộp một câu vượt 100 giây trên CI, từng phần chạy riêng dưới 0,2 giây.</li>
+<li>Nhãn tăng giảm: dự án ghi phần trăm, loại yêu cầu ghi số tuyệt đối, đúng như mockup. Link phiếu duyệt mở danh sách Phiếu duyệt lọc theo mã ticket vì Portal chưa có đường dẫn tới một phiếu.</li>
+<li>Đường nhắc trả <code>points[{at,…}]</code> với <code>granularity</code> ngày hoặc giờ, thay cho <code>daily[]</code>, để kỳ "Hôm nay" vẽ theo giờ bằng cùng một hình dạng.</li>
+<li>Ticket thử <code>[AI TEST]</code> tính như mọi ticket; màn và tệp Excel không chú thích (B chốt).</li>
+<li>Gỡ hẳn <code>GET /insights/overview</code> cùng phần FE chỉ tab cũ dùng, sau khi grep xác nhận không còn nơi gọi. Bộ lọc qua URL của Phiếu duyệt và Ca làm giữ nguyên.</li>
+<li>"Hôm nay" chỉ có ở tab Tổng quan; chuyển sang tab khác thì về 7 ngày.</li>
+<li>Đường nhắc vẽ đúng các ngày của kỳ. Mockup vẽ 10/12 đến 17/12 (8 ngày) trong khi kỳ ghi 7 ngày. Kỳ "Hôm nay" vẽ theo giờ.</li>
+<li>Màu theo token ngữ nghĩa của Portal, không chép mã màu trong ảnh.</li>
+<li>Tăng số ticket không phải tốt hay xấu nên nhãn dự án dùng màu trung tính.</li></ul>
+<h3>8. Technology verification</h3><div class="scroll"><table><tr><th>Library</th><th>Dùng</th><th>Status</th></tr><tr><td>React, TanStack Query</td><td>Bản đang khai trong repo: ^19.3.1, ^5.104.5</td><td>Không nâng; bản mới nhất <b>unverified</b></td></tr><tr><td>openpyxl</td><td>Bản đang dùng trong repo</td><td>Không nâng; bản mới nhất <b>unverified</b></td></tr><tr><td>Thư viện biểu đồ</td><td>Không thêm, SVG tự vẽ</td><td>Không cần kiểm</td></tr></table></div>
+</section>
+<h2>Tasks</h2>
+<section class="card">
+<div class="scroll"><table><tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr><tr><td>T-1</td><td>Khai khối <code>insights</code> trong gói phòng ban + kiểm hợp lệ</td><td>M</td><td>—</td><td>✅ test_insights_tickets_pg/api, Job EKS</td></tr><tr><td>T-2</td><td>Hàm dòng gốc: ticket, trạng thái, dự án, loại, nhắc, phiếu + test PG</td><td>M</td><td>T-1</td><td>✅ PG thật trên EKS</td></tr><tr><td>T-3</td><td>API departments + summary + items, quyền <code>insights.view_domain</code>, metric</td><td>M</td><td>T-2</td><td>✅ test_insights_tickets_api, test_rbac_matrix</td></tr><tr><td>T-4</td><td>Xuất Excel toàn màn và một ô</td><td>M</td><td>T-2</td><td>✅ test_insights_export</td></tr><tr><td>T-5</td><td>FE: bố cục 4 khối, chọn kỳ, nút chọn phòng, tooltip</td><td>M</td><td>T-3</td><td>✅ vitest; xem trang dựng bằng dữ liệu mẫu 1040px và 390px</td></tr><tr><td>T-6</td><td>FE: ngăn nguồn, URL, link Jira / ca làm / phiếu, nút Excel</td><td>M</td><td>T-4, T-5</td><td>✅ vitest</td></tr><tr><td>T-7</td><td>i18n EN, hai trang hướng dẫn</td><td>M</td><td>T-6</td><td>✅ check:i18n</td></tr><tr><td>T-9</td><td>Excel tổng quan và chi tiết theo §Design 5 + test</td><td>M</td><td>T-4</td><td>✅ test_insights_export; mở bằng Excel thật, dữ liệu mẫu</td></tr><tr><td>T-10</td><td>FE: bố cục 5b, biểu đồ nhắc, bằng đáy, tên tệp</td><td>M</td><td>T-6</td><td>✅ vitest; đo trên trình duyệt: đáy bằng nhau, 0 cột đè nhau ở cả bốn kỳ</td></tr><tr><td>T-11</td><td>Bậc <code>wide</code> cho tab Tổng quan</td><td>M</td><td>T-6</td><td>✅ pageWidth.test; màn 1920 ⇒ khung 1584px</td></tr><tr><td>T-12</td><td>Hai trang hướng dẫn, i18n đợt 2</td><td>M</td><td>T-9, T-10</td><td>✅ check:i18n</td></tr><tr><td>T-8</td><td>Deploy EKS, E2E, đối chiếu số, rà độc lập</td><td>M</td><td>T-7</td><td>🔄 Đã đối chiếu số với CI. Chưa deploy, chưa E2E, chưa rà độc lập</td></tr></table></div><p class="muted">⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. T-3 và T-4 chạy song song.</p>
+</section>
+<h2>Verification</h2>
+<section class="card">
+<ul>
+<li><b>R-2:</b> test biên 00:00 giờ Việt Nam, kỳ trước, kỳ "Hôm nay".</li>
+<li><b>R-3:</b> Playwright rê chuột và focus từng loại ô, gồm đoạn chỉ có 2 ticket; tooltip đúng số.</li>
+<li><b>R-4:</b> trên CI bấm điểm 16/12 và 17/12; so tập mã ticket với truy vấn độc lập. Mốc đo hôm nay: 52 và 45.</li>
+<li><b>R-5:</b> test hợp đồng: với mọi ô, <code>summary.count == items.total ==</code> số dòng Excel; sáu nhóm cộng bằng tổng; không ticket nào ở hai nhóm.</li>
+<li><b>R-7, R-8:</b> mở lại tệp bằng openpyxl, so tổng; ô bắt đầu bằng <code>=</code> thành chữ; vượt trần ⇒ 422.</li>
+<li><b>R-9, R-12:</b> ma trận cho mọi endpoint: admin, AMS lead Long Châu, AMS lead FPTShop, AMS operator / approver / auditor, HR lead, lead hai phòng, finance. HR lead xin phòng AMS ⇒ 403. Test dùng một phòng giả thứ hai để chứng minh khung không gắn với AMS.</li>
+<li><b>R-10:</b> pack chưa khai vai, dữ liệu nhắc hỏng ⇒ báo rõ, không ra 0.</li>
+<li><b>R-1, R-11:</b> <code>npm run check:fe</code>, vitest, ảnh 1280×800 và mobile, sáng và tối; đi hết màn bằng bàn phím.</li>
+<li><b>E2E:</b> qua <code>ci-agentos.frt.vn</code>: đăng nhập, rê, bấm, mở Jira, tải Excel. Đo p95 kỳ 90 ngày.</li></ul>
+</section>
+<h2>Open Questions</h2>
+<section class="card">
+<table><tr><th>ID</th><th>Question</th><th>Decision (B)</th><th>Date</th></tr><tr><td>OQ-1</td><td>Ô cũ của tab Tổng quan</td><td>Bỏ, làm lại tab theo ảnh</td><td>2026-12-17</td></tr><tr><td>OQ-2</td><td>Ai xem danh sách ticket, hiện gì</td><td>Ai xem được dashboard thì xem được danh sách: cả phòng trong pháp nhân của mình, admin thấy hết. Hiện mã và tiêu đề</td><td>2026-12-17</td></tr><tr><td>OQ-3</td><td>Ticket chưa có kết luận</td><td>Giữ chung "Đang xử lý", rê chuột tách hai loại</td><td>2026-12-17</td></tr><tr><td>OQ-4</td><td>Ticket <code>[AI TEST]</code></td><td>Vẫn tính, không chú thích</td><td>2026-12-17</td></tr><tr><td>OQ-5</td><td>Ai mở được dashboard? CI đang cấp <code>metrics.read</code> cho 9 vai</td><td>Theo phòng: lead phòng nào thấy phòng đó; platform admin thấy hết, có nút chọn phòng. Dashboard tổng của admin làm sau</td><td>2026-12-17</td></tr></table>
+</section>
+<h2>References</h2>
+<section class="card">
+<ul><li><code>docs/specs/portal-topbar-dashboard-overview.html</code> (tab Tổng quan hiện tại)</li><li><code>docs/specs/ams-w1-03-stale-comment-remind.html</code>, <code>services/runtime/operations/comment_staleness.py</code> (luật nhắc)</li><li><code>services/runtime/auto_run_failure.py</code>, <code>run_lineage.py</code>, <code>approval_auto_rules.py</code></li><li>Rules G0, G4, P1.2, P3.3, P4, P9</li></ul>
+</section>
+<h2>Reviewer Log</h2>
+<section class="card">
+<h3>Pass 0 — 2026-12-17</h3><p>Bản nháp. Chưa rà độc lập, chưa duyệt.</p>
+<h3>Pass 1 — 2026-12-17</h3><p>Spec đã được B duyệt. Code do Kiro viết, Claude đọc lại và giao sửa 7 điểm: câu SQL gộp quá 100 giây, ticket không xác định được phòng, lượt quét lỗi bị vẽ thành 0, điều kiện hiện ô chọn phòng, số kỳ trước và nhãn tăng giảm, nút tỉ lệ tự duyệt, dòng đầu khối nhắc. Claude sửa tay: bố cục cột phải theo ảnh, kiểu dữ liệu ở <code>TicketStatusBar.tsx</code>.</p><p>Đo trên dữ liệu CI: nhắc 16/12 = 52, 17/12 = 45 (Long Châu 36, FPTShop 9); kỳ 7 ngày tính xong 0,5–0,9 giây, kỳ 90 ngày 1,25 giây. Đây là số đo trong pod, chưa phải p95 qua ingress. Chưa có lượt rà độc lập; làm cùng T-8.</p>
+<h3>Pass 2 — 2026-12-17</h3><p>Đợt 2 (#3323). Code do Kiro viết, Claude đọc diff, dựng màn hình và mở tệp Excel bằng dữ liệu mẫu ở bốn kỳ, giao sửa 15 điểm về hình thức. Claude sửa tay: thứ tự tên tệp, cột ghi chú của bảng nhắc, độ rộng cột, ngắt trang trước khối nhắc, nhãn số khi đỉnh sát mốc cuối. Giới hạn đã biết: trục ngang của biểu đồ 90 ngày trong Excel ghi nhãn cách quãng nên nhãn cuối là 16/12, điểm 17/12 vẫn được vẽ. Chưa có E2E trên <code>ci-agentos.frt.vn</code>.</p>
+</section>
+</div>
+</body>
+</html>

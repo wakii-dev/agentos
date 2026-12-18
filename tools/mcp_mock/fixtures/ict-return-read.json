@@ -2,8 +2,8 @@
   "server_key": "ict-return-read",
   "display_name": "FPTShop — đọc đơn trả hàng (aegis ict-return-read)",
   "_comment": [
-    "aegis ict-return-read (spec ams-inc-09-1-aegis 12.C / 11.N nháp 12, #2176): ONE read tool getReturnOrdersByOrderCode(orderCode) → Kong CI GET /api/returnhome/Search-Return-By-OrderCode-Status?status=all&orderCode=<mã> (aegis frt-guard tool-args kiểm theo ADR-029; ES cap 5.000). Chưa có trên aegis; verified_against null. (Tools !571 order-return-header / getReturnOrderDetail không dùng.)",
-    "Dòng thô OrderReturnIndex {orderCode, Return{…}} — casing ES Return.* PascalCase + Details[].warrantyDetails[] camelCase theo spec (owner chưa chốt mẫu JSON, chặn T-29). KHÔNG có envelope/cờ: lọc trùng khít orderCode, sort CreatedDate desc, cắt 50, cờ total_raw / truncated (raw ≥5.000 hoặc sau lọc >50) / incomplete / emptyUncertain / foreign tính trong wf_ams_inc_09_1 s05b (R-51). Không customer/employee/payment/barcode.",
+    "aegis ict-return-read (spec ams-inc-09-1-aegis 12.C / 11.N nháp 12, #2176): ONE read tool getReturnOrdersByOrderCode(orderCode) → Kong CI GET /api/returnhome/Search-Return-By-OrderCode-Status?orderCode=<mã> (aegis frt-guard tool-args kiểm theo ADR-029; ES cap 5.000). Trả lời thật chưa đối chiếu; verified_against null. (Tools !571 order-return-header / getReturnOrderDetail không dùng.)",
+    "Dòng PHẲNG theo response.select thật của aegis (kong-routes/apis/ict-return-api/tools.yaml, #3064): {orderCode, orderReturnId, orderReturnCode, status, orderReturnStatusName, createdDate, shopName, details[].warrantyDetails[]}; đơn chưa có phiếu trả chỉ có orderCode. KHÔNG có envelope/cờ: lọc trùng khít orderCode, sort createdDate desc, cắt 50, cờ total_raw / truncated (raw ≥5.000 hoặc sau lọc >50) / incomplete / foreign tính trong wf_ams_inc_09_1 s05b (R-51). Không customer/employee/payment/barcode.",
     "SYNTHETIC, keyed trên orderCode: các đơn golden 1191…/1192… (24 số, dựng). Ca 0043 nhiễm đơn khác (foreign), 0010 51 dòng (truncated sau lọc), 0005 rỗng. Mode __timeout__ = 504."
   ],
   "wire": {
@@ -15,7 +15,7 @@
   "tools": [
     {
       "name": "getReturnOrdersByOrderCode",
-      "description": "Đọc các đơn trả của một đơn FPTShop theo mã đơn (Kong CI GET /api/returnhome/Search-Return-By-OrderCode-Status?status=all&orderCode=<mã>): items = OrderReturnIndex thô chiếu allowlist {orderCode, Return{OrderReturnId, OrderReturnCode, Status, StatusName, CreatedDate, ShopName, Details[].warrantyDetails[]{itemCode,itemCodeRoot}}}; KHÔNG có cờ envelope — lọc đúng orderCode, sắp mới nhất, cắt 50 và mọi cờ (truncated / incomplete / emptyUncertain / foreign) do workflow tính. Chỉ đọc.",
+      "description": "Đọc các đơn trả của một đơn FPTShop theo mã đơn (Kong CI GET /api/returnhome/Search-Return-By-OrderCode-Status?orderCode=<mã>): items = bản ghi PHẲNG theo select của aegis {orderCode, orderReturnId, orderReturnCode, status, orderReturnStatusName, createdDate, shopName, details[].warrantyDetails[]{itemCode,itemCodeRoot}}; KHÔNG có cờ envelope — lọc đúng orderCode, sắp mới nhất, cắt 50 và mọi cờ (truncated / incomplete / emptyUncertain / foreign) do workflow tính. Chỉ đọc.",
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
@@ -42,7 +42,7 @@
         "properties": {
           "items": {
             "type": "array",
-            "description": "Bản ghi OrderReturnIndex thô, đã chiếu allowlist (orderCode ngoài cùng)",
+            "description": "Bản ghi đơn trả đã chiếu PHẲNG theo response.select của aegis (orderCode ngoài cùng; không có khoá phiếu trả = đơn chưa có phiếu trả)",
             "items": {
               "type": "object",
               "additionalProperties": false,
@@ -53,81 +53,71 @@
                 "orderCode": {
                   "type": "string"
                 },
-                "Return": {
+                "orderReturnId": {
                   "type": [
-                    "object",
+                    "string",
+                    "null"
+                  ]
+                },
+                "orderReturnCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "orderReturnStatusName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "createdDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "shopName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "details": {
+                  "type": [
+                    "array",
                     "null"
                   ],
-                  "description": "Thân đơn trả; null/khuyết ⇒ workflow cờ incompleteData (s05b)",
-                  "additionalProperties": false,
-                  "properties": {
-                    "OrderReturnId": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "OrderReturnCode": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "Status": {
-                      "type": [
-                        "integer",
-                        "null"
-                      ]
-                    },
-                    "StatusName": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "CreatedDate": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "ShopName": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "Details": {
-                      "type": [
-                        "array",
-                        "null"
-                      ],
-                      "items": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "properties": {
-                          "warrantyDetails": {
-                            "type": [
-                              "array",
-                              "null"
-                            ],
-                            "items": {
-                              "type": "object",
-                              "additionalProperties": false,
-                              "required": [
-                                "itemCode"
-                              ],
-                              "properties": {
-                                "itemCode": {
-                                  "type": "string"
-                                },
-                                "itemCodeRoot": {
-                                  "type": [
-                                    "string",
-                                    "null"
-                                  ]
-                                }
-                              }
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "warrantyDetails": {
+                        "type": [
+                          "array",
+                          "null"
+                        ],
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "itemCode"
+                          ],
+                          "properties": {
+                            "itemCode": {
+                              "type": "string"
+                            },
+                            "itemCodeRoot": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           }
                         }
@@ -145,24 +135,22 @@
           "items": [
             {
               "orderCode": "X-MOCK-1",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -176,24 +164,22 @@
           "items": [
             {
               "orderCode": "119100000000000000000001",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -201,24 +187,22 @@
           "items": [
             {
               "orderCode": "119100000000000000000002",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -226,24 +210,22 @@
           "items": [
             {
               "orderCode": "119100000000000000000003",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 1,
-                "StatusName": "Chưa hoàn tất",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 1,
+              "orderReturnStatusName": "Chưa hoàn tất",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -251,45 +233,41 @@
           "items": [
             {
               "orderCode": "119100000000000000000004",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 13,
-                "StatusName": "Đã hủy",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 13,
+              "orderReturnStatusName": "Đã hủy",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000004",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-2",
-                "OrderReturnCode": "RT-MOCK-2",
-                "Status": 13,
-                "StatusName": "Đã hủy",
-                "CreatedDate": "2026-11-12T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-2",
+              "orderReturnCode": "RT-MOCK-2",
+              "status": 13,
+              "orderReturnStatusName": "Đã hủy",
+              "createdDate": "2026-11-12T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -300,24 +278,22 @@
           "items": [
             {
               "orderCode": "119100000000000000000006",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 2,
-                "StatusName": "Đang lấy hàng",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 2,
+              "orderReturnStatusName": "Đang lấy hàng",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -325,24 +301,22 @@
           "items": [
             {
               "orderCode": "119100000000000000000007",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 13,
-                "StatusName": "Đã hủy",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 13,
+              "orderReturnStatusName": "Đã hủy",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -350,24 +324,22 @@
           "items": [
             {
               "orderCode": "119100000000000000000008",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -378,1074 +350,972 @@
           "items": [
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000010",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -1453,24 +1323,22 @@
           "items": [
             {
               "orderCode": "119100000000000000000011",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -1478,28 +1346,26 @@
           "items": [
             {
               "orderCode": "119100000000000000000012",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00925036",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00925036",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -1507,45 +1373,41 @@
           "items": [
             {
               "orderCode": "119100000000000000000013",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 1,
-                "StatusName": "Chưa hoàn tất",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 1,
+              "orderReturnStatusName": "Chưa hoàn tất",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "119100000000000000000013",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-2",
-                "OrderReturnCode": "RT-MOCK-2",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-12T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925036",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-2",
+              "orderReturnCode": "RT-MOCK-2",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-12T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925036",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -1553,28 +1415,26 @@
           "items": [
             {
               "orderCode": "119100000000000000000014",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00925036",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00925036",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -1582,24 +1442,22 @@
           "items": [
             {
               "orderCode": "119100000000000000000015",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -1607,24 +1465,22 @@
           "items": [
             {
               "orderCode": "119100000000000000000020",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -1632,24 +1488,22 @@
           "items": [
             {
               "orderCode": "119100000000000000000038",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -1657,45 +1511,41 @@
           "items": [
             {
               "orderCode": "119100000000000000000043",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             },
             {
               "orderCode": "999900000000000000000999",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-FOREIGN-1",
-                "OrderReturnCode": "RT-FOREIGN-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-10-20T10:00:00",
-                "ShopName": "Shop khác",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00999999",
-                        "itemCodeRoot": "SKU-F-1"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-FOREIGN-1",
+              "orderReturnCode": "RT-FOREIGN-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-10-20T10:00:00",
+              "shopName": "Shop khác",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00999999",
+                      "itemCodeRoot": "SKU-F-1"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -1703,24 +1553,22 @@
           "items": [
             {
               "orderCode": "119100000000000000000056",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -1728,24 +1576,22 @@
           "items": [
             {
               "orderCode": "119100000000000000000058",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -1753,180 +1599,178 @@
           "items": [
             {
               "orderCode": "119100000000000000000059",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 1,
-                "StatusName": "Chưa hoàn tất",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00900000",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900001",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900002",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900003",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900004",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900005",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900006",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900007",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900008",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900009",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900010",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900011",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900012",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900013",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900014",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900015",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900016",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900017",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900018",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900019",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900020",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900021",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900022",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900023",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900024",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900025",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900026",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900027",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900028",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900029",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900030",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900031",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900032",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900033",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900034",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900036",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900037",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900038",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      },
-                      {
-                        "itemCode": "00900039",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 1,
+              "orderReturnStatusName": "Chưa hoàn tất",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00900000",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900001",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900002",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900003",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900004",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900005",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900006",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900007",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900008",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900009",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900010",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900011",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900012",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900013",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900014",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900015",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900016",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900017",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900018",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900019",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900020",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900021",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900022",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900023",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900024",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900025",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900026",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900027",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900028",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900029",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900030",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900031",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900032",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900033",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900034",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900036",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900037",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900038",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    },
+                    {
+                      "itemCode": "00900039",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -1934,24 +1778,137 @@
           "items": [
             {
               "orderCode": "119200000000000000000021",
-              "Return": {
-                "OrderReturnId": "RET-MOCK-1",
-                "OrderReturnCode": "RT-MOCK-1",
-                "Status": 4,
-                "StatusName": "Hoàn thành",
-                "CreatedDate": "2026-11-11T09:00:00+07:00",
-                "ShopName": "Shop mẫu",
-                "Details": [
-                  {
-                    "warrantyDetails": [
-                      {
-                        "itemCode": "00925035",
-                        "itemCodeRoot": "SKU-MOCK-PHONE-01"
-                      }
-                    ]
-                  }
-                ]
-              }
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "119100000000000000000047": {
+          "items": [
+            {
+              "orderCode": "119100000000000000000047",
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 1,
+              "orderReturnStatusName": "Chưa hoàn tất",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "119100000000000000000073": {
+          "items": [
+            {
+              "orderCode": "119100000000000000000073",
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "119100000000000000000074": {
+          "items": [
+            {
+              "orderCode": "119100000000000000000074",
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 13,
+              "orderReturnStatusName": "Đã hủy",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "119100000000000000000083": {
+          "items": [
+            {
+              "orderCode": "119100000000000000000083",
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 4,
+              "orderReturnStatusName": "Hoàn thành",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "119100000000000000000084": {
+          "items": [
+            {
+              "orderCode": "119100000000000000000084",
+              "orderReturnId": "RET-MOCK-1",
+              "orderReturnCode": "RT-MOCK-1",
+              "status": 99,
+              "orderReturnStatusName": "Trạng thái lạ (mẫu)",
+              "createdDate": "2026-11-11T09:00:00+07:00",
+              "shopName": "Shop mẫu",
+              "details": [
+                {
+                  "warrantyDetails": [
+                    {
+                      "itemCode": "00925035",
+                      "itemCodeRoot": "SKU-MOCK-PHONE-01"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         }

@@ -30,11 +30,17 @@ from ..devices.profiles import ProfileError, normalise_profile
 from ..session_runner_gate import RUN_ACTOR_INPUT_KEY, resolve_run_actor
 from ._db_uow import activity_audit, activity_connection
 from ._edge_outcome import EdgeDispatchError, EdgeStepGrantMissing
+from .folder_listing import LISTING_CONTENT_TYPE, LISTING_FILENAME, listing_outputs
 
 logger = logging.getLogger("agentos.runtime.activities.edge_dispatch")
 
 #: Kinds whose output is a file, so the job carries a presigned upload grant.
-ARTIFACT_KINDS: frozenset[str] = frozenset({"replay_web", "record_web", "file_read"})
+ARTIFACT_KINDS: frozenset[str] = frozenset({"replay_web", "record_web", "file_read",
+                                            "file_list"})
+
+#: Kinds only `folder_transfer` may queue (spec cowork-folder-transfer D-9): one file each,
+#: behind its approval and its ledger. A step naming one directly would have neither.
+TRANSFER_ONLY_KINDS: frozenset[str] = frozenset({"file_upload", "file_move"})
 
 #: Inputs the workflow engine threads in; they are not part of the job payload.
 _CONTROL_KEYS = frozenset({
@@ -84,6 +90,33 @@ def _step_value(inputs: dict, key: str) -> Any:
     return config.get(key) if isinstance(config, dict) else None
 
 
+DISPATCHED = "edge.job.dispatched"
+
+
+def audit_is_due(store: Any, connection: Any, *, run_id: str, job_id: str,
+                 waits: bool) -> bool:
+    """One audit row when the job starts to wait for its person or goes on, and one more every
+    half hour: a wait is looked at every few seconds, and the stale-run reaper
+    (``Store.reap_stale_runs``, hours) ends a run whose log has gone quiet."""
+    last = store._fetchone(
+        connection,
+        "SELECT (payload_json ->> 'waits') AS waits, "
+        "created_at > NOW() - INTERVAL '30 minutes' AS recent FROM audit_events "
+        "WHERE run_id = ? AND event_type = ? AND payload_json ->> 'job_id' = ? "
+        "ORDER BY id DESC LIMIT 1", (run_id, DISPATCHED, job_id))
+    return last is None or not last["recent"] or last["waits"] != str(waits).lower()
+
+
+def machine_at_work(ctx: dict, store: Any, job: dict, *, tenant_id: str, user_sub: str) -> bool:
+    """A machine that can do ``job`` is online: its own when it has one, else any of the
+    person's. Read again at every look — a laptop may be closed in the middle of a job."""
+    with activity_connection(ctx, store) as connection:
+        online = devices.active_devices_for(
+            store, connection, tenant_id=tenant_id, user_sub=user_sub)
+    return any(caps_module.permits(d.get("capabilities"), job["kind"]) for d in online
+               if not job.get("device_id") or d["device_id"] == job["device_id"])
+
+
 def job_profile(inputs: dict, kind: str) -> dict | None:
     """The `EdgeJobProfile` of a browser job (R-20), else None. A step outside a map
     has none ⇒ the default profile. Raises a NON-retryable `profile_missing`."""
@@ -108,12 +141,16 @@ def job_payload(inputs: dict, *, kind: str, level: int, tenant_id: str, run_id: 
                if not k.startswith("_") and k not in _CONTROL_KEYS}
     payload["kind"] = kind
     payload["level"] = level
+    filename, content_type = inputs.get("filename"), inputs.get("content_type")
+    if kind == "file_list":
+        for picked in ("grant_id", "policy_version"):  # decided by the person, on the machine
+            payload.pop(picked, None)
+        filename, content_type = LISTING_FILENAME, LISTING_CONTENT_TYPE
     expected_key = ""
     if kind in ARTIFACT_KINDS:
         expected_key = artifacts.mint_object_key(
             tenant_id=tenant_id, run_id=run_id, step_id=step_id,
-            filename=inputs.get("filename"))
-        content_type = inputs.get("content_type")
+            filename=filename)
         payload["upload"] = artifacts.presign_put(
             expected_key,
             content_type=content_type if isinstance(content_type, str) else None)
@@ -126,8 +163,10 @@ def assert_capability_reachable(store: Any, connection: Any, *, tenant_id: str,
     your machines may read files" is not fixed by waiting; a closed laptop is)."""
     linked = devices.active_devices_for(
         store, connection, tenant_id=tenant_id, user_sub=user_sub, online_only=False)
-    if not linked:
-        return  # nothing linked yet → a wait, handled by the caller
+    if not linked or kind == "file_list":
+        # Nothing linked yet → a wait, handled by the caller. A folder listing: picking the
+        # folder is what approves the machine (`folder_jobs.attach_folder`).
+        return
     needed = caps_module.required_capability(kind)
     if not any(caps_module.permits(d.get("capabilities"), kind) for d in linked):
         raise EdgeStepGrantMissing(
@@ -176,6 +215,8 @@ def record_outcome(ctx: dict, store: Any, job: dict, *, run_id: str, tenant_id: 
 
         outputs.update(result_outputs(
             str(outputs.get("object_key") or ""), expected_fields=list(result_fields)))
+    if job["kind"] == "file_list":
+        outputs.update(listing_outputs(job, str(outputs.get("object_key") or "")))
     with activity_connection(ctx, store) as connection:
         activity_audit(
             ctx, store, connection=connection, run_id=run_id,
@@ -297,6 +338,6 @@ async def on_login_resolved(store: Any, *, run_id: str, step_id: str, user_sub: 
         await resolve_login_wait(store, task_id, run_id=run_id, resolved_by=user_sub)
 
 
-__all__ = ["ARTIFACT_KINDS", "BROWSER_KINDS", "assert_capability_reachable", "job_payload",
-           "job_profile", "lifecycle", "map_item_progress", "on_awaiting_login", "on_login_resolved",
+__all__ = ["ARTIFACT_KINDS", "BROWSER_KINDS", "TRANSFER_ONLY_KINDS", "assert_capability_reachable", "job_payload",
+           "job_profile", "lifecycle", "machine_at_work", "map_item_progress", "on_awaiting_login", "on_login_resolved",
            "record_outcome", "resolve_run"]

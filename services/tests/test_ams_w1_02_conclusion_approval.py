@@ -194,14 +194,15 @@ def test_conclusion_approval_is_auto_approvable_and_old_one_is_not():
         assert card[key] == old[key], key
     assert card["payload"]["ticket_view"] == old["payload"]["ticket_view"]
     assert card["payload"]["title"] == "${s00_run_inputs.rows_derived.0.card_title_run}"
-    assert card["guard"] == "s02h_ticket_state.rows_derived.0.conclusion_lane"
+    assert card["guard"] == ("s02h_ticket_state.rows_derived.0.conclusion_lane"
+                             " and not s00_run_inputs.rows_derived.0.final_assign_manual")  # #3047
     # the writes keep the Monitor's own PAT (R-20)
     assert definition["mcp_server_strategies"] == {"jira-write": "item_actor_pat",
                                                    "jira-files-write": "item_actor_pat"}
 
 
 def test_conclusion_card_title():
-    assert _wf()["version"] == "1.62.1"  # #2535: W1-02 1.51.0 (issue_type_to, INC-21.1 Support Request); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0); #2474: W1-02 1.46.0 (lượt có ghi chú: chỉ s04_narrative); #2483: W1-02 1.44.2 (Start Date = ngày chuyển Confirm, chỉ lượt chuyển Confirm); #2477: W1-02 1.44.0 (kết luận không PL đi nhánh kết luận); #2454: W1-02 1.43.2 (reply_greeting); #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2361 follow-up: W1-02 1.34.0 (từ chối không comment); #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2360; #2335: W1-02 1.31.0 (K6 comment + card); #2334: reply → W1-04 (s08_reply_handoff / s08k_reply_handoff); #2317: narrative refs optional; #2284: Due date → Thursday after the Wednesday train; #2259: ticket re-read after each card + assign_only_run; #2241; #2310: W1-02 1.39.0
+    assert _wf()["version"] == "2.5.0"  # #2934: W1-02 1.65.0; #2535: W1-02 1.51.0 (issue_type_to, INC-21.1 Support Request); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0); #2474: W1-02 1.46.0 (lượt có ghi chú: chỉ s04_narrative); #2483: W1-02 1.44.2 (Start Date = ngày chuyển Confirm, chỉ lượt chuyển Confirm); #2477: W1-02 1.44.0 (kết luận không PL đi nhánh kết luận); #2454: W1-02 1.43.2 (reply_greeting); #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2361 follow-up: W1-02 1.34.0 (từ chối không comment); #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2360; #2335: W1-02 1.31.0 (K6 comment + card); #2334: reply → W1-04 (s08_reply_handoff / s08k_reply_handoff); #2317: narrative refs optional; #2284: Due date → Thursday after the Wednesday train; #2259: ticket re-read after each card + assign_only_run; #2241; #2310: W1-02 1.39.0
     s00 = _run_vars()["s00_run_inputs"]["rows_derived"][0]
     assert s00["card_title_run"] == KEY + " · Gắn PL và chuyển team dự án"  # #2361
     for inputs in ({"handoff": False}, {"monitor_only": True, "fields_only": True}):
@@ -232,8 +233,10 @@ def test_each_write_is_gated_by_its_own_approval():
     by_id = {s["id"]: s for s in steps}
     for sid in OLD_WRITES + NEW_WRITES:
         assert enforced_approval_upstream(steps, by_id[sid]), sid
-    for sid in NEW_WRITES:
-        assert {a["id"] for a in _gating_approvals(steps, sid)} == {CARD}, sid
+    for sid in NEW_WRITES:  # #3047: the shared re-read s05cx also waits for the manual card
+        assert CARD in {a["id"] for a in _gating_approvals(steps, sid)}, sid
+        assert {a["id"] for a in _gating_approvals(steps, sid)} <= {
+            CARD, "s05cm_conclusion_manual_approval"}, sid
     for sid in OLD_WRITES:
         assert {a["id"] for a in _gating_approvals(steps, sid)} == {OLD_CARD}, sid
 
@@ -334,8 +337,13 @@ def test_conclusion_lane_writes_mirror_the_review_lane():
                 })
             else:
                 mirrored.append(c)
-        assert mirrored == (b.get("cases") or []), new
-        assert b["unless"] == "not s02h_ticket_state.rows_derived.0.conclusion_lane", new
+        # #3099: a no-conclusion run is told first, in plain words (the lane-only addition)
+        nc = [{"when": "s00_run_inputs.rows_derived.0.no_conclusion_run",
+               "reason": ("Chưa kiểm được tự động: ${no_conclusion_reason?} AMS (Monitor) kiểm tra tay trên ticket."
+                          if new == "s06kc_jira_update_issue" else "Ticket giữ nguyên Assignee và trạng thái.")}]
+        assert nc + mirrored == (b.get("cases") or []), new
+        assert b["unless"] == ("(not s02h_ticket_state.rows_derived.0.conclusion_lane)"
+                               " or s00_run_inputs.rows_derived.0.final_assign_manual"), new  # #3047
 
 
 def test_the_new_writes_run_as_the_tickets_monitor():

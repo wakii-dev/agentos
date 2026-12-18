@@ -42,6 +42,8 @@ DDL = (
     # A dev DB migrated by an earlier revision of this branch has the table without them.
     "ALTER TABLE mail_pending ADD COLUMN IF NOT EXISTS scan_failures INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE mail_pending ADD COLUMN IF NOT EXISTS failed_at TIMESTAMPTZ",
+    # #3047 (AD-46): the sent mail's subject, handed to the result flow with the reply.
+    "ALTER TABLE mail_pending ADD COLUMN IF NOT EXISTS subject TEXT",
     "DROP INDEX IF EXISTS mail_pending_due_idx",
     """
     CREATE INDEX IF NOT EXISTS mail_pending_open_idx

@@ -242,11 +242,6 @@ MARKER_SURFACES: dict[str, tuple[str, ...]] = {
     "lam": ("làm",), "on": ("ơn",), "xin": ("xin",),
     "nhe": ("nhé", "nhe"), "nha": ("nha",), "di": ("đi",), "voi": ("với",),
 }
-#: Folded nouns whose first syllable is the particle "hộ" once diacritics are gone
-#: ("ho so" = hồ sơ, "ho tro" = hỗ trợ, "hộ khẩu", "bảo hộ" …): a closed lexicon, not
-#: phrasings. Read on the folded text, so it also covers unaccented turns.
-_HO_NOUN_RE = re.compile(
-    r"\bho (?:so|tro|ten|khau|chieu|gia|kinh|ngheo|dan|ly|sinh)\b|\bbao ho\b")
 #: Vietnamese topic–comment "X thì <question>?": X names the situation asked about
 #: ("xin nghỉ việc … thì sao?", "… thì có khác không?"), so a request word inside X
 #: is not a request. Only the comment after the LAST "thì" is read for markers.
@@ -254,16 +249,64 @@ _TOPIC_THI_RE = re.compile(r"\bthi\b")
 #: Surface check of the topic particle itself ("thì", not "thị trường" / "thí sinh").
 _SURFACES: dict[str, tuple[str, ...]] = {**MARKER_SURFACES, "thi": ("thì",)}
 
+#: REQUEST POSITION (spec kb-chat-answer-integrity R-3). Two request words are also a
+#: plain syllable of nouns — "xin" ("vắc xin") and "hộ" ("thu hộ tiền", "bảo hộ", and
+#: unaccented "ho so" = hồ sơ) — so they count only where Vietnamese puts a request,
+#: read per clause:
+#: * "xin" at the HEAD of a clause after politeness / a want-need modal
+#:   (:data:`_HEAD_LEADS`), or right AFTER the person asking or such a modal
+#:   (:data:`XIN_SUBJECTS`, or a name the gateway masked — «NAME_1»): "xin nghỉ phép",
+#:   "chiều mai em xin off", "cho mình xin …", "«NAME_1» xin nghỉ phép";
+#: * "hộ" FOLLOWED by the person helped / an object pronoun (:data:`REQUEST_ADDRESSEES`):
+#:   "rà hộ t …", "thu hộ em khoản này". A turn that only ENDS on it is a request through
+#:   its closing particle (:data:`REQUEST_FINALS`: "làm hộ nhé"), never bare — "đồ bảo
+#:   hộ", "phí thu hộ" end a clause too.
+#: "giúp", "giùm", "nhờ" and "làm ơn" are no syllable of another word (a differently
+#: accented spelling is already masked by :data:`MARKER_SURFACES`) and count anywhere.
+#: Word classes (pronouns, modals), not a list of nouns. When unsure the reading is
+#: "no request": a missed request costs a KB answer, a false one hides the KB (R-7).
+POSITIONAL_MARKERS: tuple[str, ...] = ("xin", "ho")
+#: Folded first/second-person address terms, incl. chat spellings ("tớ", "t", "e", "c").
+REQUEST_PERSONS: tuple[str, ...] = (
+    "em", "anh", "chi", "minh", "toi", "tui", "tao", "to", "ban", "t", "e", "c")
+REQUEST_ADDRESSEES: tuple[str, ...] = (*REQUEST_PERSONS, "cai", "voi")
+#: Folded want/need modals a request follows ("muốn xin …", "cần xin …", "cho xin …").
+_WANT_MODALS: tuple[str, ...] = ("muon", "can", "dinh", "cho")
+XIN_SUBJECTS: tuple[str, ...] = (*REQUEST_PERSONS, *_WANT_MODALS)
+#: Folded politeness / want-need modals that may open a clause before "xin …" ("em ơi
+#: cho em xin …", "tôi muốn xin …"): :data:`_LEADS` minus the leads that ARE a request word.
+_HEAD_LEADS: tuple[tuple[str, ...], ...] = tuple(sorted(
+    {tuple(lead.split()) for lead in _LEADS if not {"giup", "nho"} & set(lead.split())}
+    | {("cho", "minh"), ("cho", "toi")} | {(w,) for w in XIN_SUBJECTS},
+    key=len, reverse=True))
+#: Punctuation that closes a clause (a bracketed prefix "[FADS] Xin …" too).
+_CLAUSE_SEP = r"[,;:.!?\n—–\[\](){}|]"
+_CLAUSE_SEP_RE = re.compile(_CLAUSE_SEP)
+#: One token: a masked identity (``redactor`` «TYPE_N», read as :data:`_IDENTITY`), a
+#: number with its inner punctuation ("2.5 ngày", "8:30" close no clause), a word, or
+#: clause punctuation.
+_IDENTITY = "«»"
+_TOKEN_RE = re.compile(r"«[a-z_]+_\d+»|\d+(?:[.,:/]\d+)+|\w+|" + _CLAUSE_SEP)
+_FREE_RE = re.compile(r"\b(?:" + "|".join(
+    re.escape(t) for t in REQUEST_MARKERS if t not in POSITIONAL_MARKERS) + r")\b")
+#: Surface spellings of the address terms, so "tổ" / "bán" / "chỉ" are not read as one.
+_SURFACES.update({"chi": ("chị",), "minh": ("mình",), "toi": ("tôi",), "to": ("tớ",),
+                  "ban": ("bạn",), "cai": ("cái",)})
+
 
 def _surface_folded(text: str) -> str:
     """The folded turn with every marker syllable whose SURFACE spelling is another word
-    masked out (``_``), and the "hộ"-compounds of :data:`_HO_NOUN_RE` removed."""
+    masked out (``_``); clause punctuation kept as its own token."""
     out = []
-    for token in re.findall(r"\w+", unicodedata.normalize("NFC", text or "").lower()):
-        folded = _fold(token)
+    raw = unicodedata.normalize("NFC", text or "").lower()
+    for token in _TOKEN_RE.findall(raw):
+        if token.startswith("«"):
+            out.append(_IDENTITY)
+            continue
+        folded = token if _CLAUSE_SEP_RE.fullmatch(token) else _fold(token)
         forms = _SURFACES.get(folded)
         out.append("_" if forms and token != folded and token not in forms else folded)
-    return _HO_NOUN_RE.sub(" ", " ".join(out))
+    return " ".join(out)
 
 
 def _request_scope(text: str, folded: str) -> str:
@@ -275,18 +318,37 @@ def _request_scope(text: str, folded: str) -> str:
     if not heads:
         return folded
     tail = folded[heads[-1]:].strip()
-    return tail if tail and ("?" in (text or "") or is_question(tail)) else folded
+    words = _CLAUSE_SEP_RE.sub(" ", tail).strip()
+    return tail if words and ("?" in (text or "") or is_question(words)) else folded
+
+
+def _marker_in_position(words: list[str]) -> bool:
+    """``True`` when one clause carries "xin" / "hộ" in REQUEST POSITION (R-3)."""
+    for i, word in enumerate(words[:-1]):
+        if words[i + 1] == "xin" and (word in XIN_SUBJECTS or word == _IDENTITY):
+            return True
+        if word == "ho" and i and words[i + 1] in REQUEST_ADDRESSEES:
+            return True
+    while words and (lead := next((x for x in _HEAD_LEADS if len(words) > len(x)
+                                   and tuple(words[:len(x)]) == x), None)):
+        words = words[len(lead):]
+    return bool(words) and words[0] == "xin"
 
 
 def has_request_marker(text: str) -> bool:
-    """``True`` when the turn carries a request particle (:data:`REQUEST_MARKERS`) and
-    no information/courtesy verb (:data:`INFO_VERBS`).
+    """``True`` when the turn carries a request particle (:data:`REQUEST_MARKERS`) in
+    REQUEST POSITION and no information/courtesy verb (:data:`INFO_VERBS`).
 
-    A marker counts only as the word it is spelled (:data:`MARKER_SURFACES`, not a
-    "hộ"-compound noun) and only outside the topic of a "… thì <question>" turn."""
+    A marker counts only as the word it is spelled (:data:`MARKER_SURFACES`); "xin" and
+    "hộ" only in request position (:func:`_marker_in_position`: "xin nghỉ phép", "rà hộ
+    em …", not "vắc xin", "thu hộ tiền", "hồ sơ"); and only outside the topic of a
+    "… thì <question>" turn."""
     folded = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", _fold(text))).strip()
-    scope = re.sub(r"\s+", " ", _request_scope(text, _surface_folded(text))).strip()
-    marked = bool(_REQUEST_RE.search(scope) or _FINAL_RE.search(scope))
+    scope = _request_scope(text, _surface_folded(text))
+    flat = re.sub(r"\s+", " ", _CLAUSE_SEP_RE.sub(" ", scope)).strip()
+    marked = bool(_FREE_RE.search(flat) or _FINAL_RE.search(flat))
+    marked = marked or any(
+        _marker_in_position(clause.split()) for clause in _CLAUSE_SEP_RE.split(scope))
     return marked and not _INFO_RE.search(folded)
 
 
@@ -299,6 +361,34 @@ def asks_to_do(text: str) -> bool:
     if leads_with_work_verb(text) or _REQUEST_HEAD_RE.match(strip_leads(text)):
         return True
     return has_request_marker(text)
+
+
+#: Folded nouns that name a RULE SET rather than a piece of work (spec
+#: kb-chat-intent-access R-4): "quy định / chính sách / chế độ nghỉ phép" asks what the
+#: rule says. A closed class of Vietnamese policy nouns, not phrasings of a workflow.
+POLICY_NOUNS: tuple[str, ...] = ("quy dinh", "chinh sach", "che do", "quy che", "noi quy")
+#: Folded objects that make a REQUEST one for information ("tìm thông tin về quy định …").
+INFO_OBJECTS: tuple[str, ...] = ("thong tin", "tim hieu", "tra cuu")
+#: Folded verbs that APPLY under a policy ("đăng ký chế độ thai sản", "nộp đơn …"): the
+#: policy noun is then the object of work, so the turn is not a policy question.
+APPLY_VERBS: tuple[str, ...] = ("dang ky", "nop", "lam don", "de nghi", "yeu cau")
+_POLICY_RE = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in POLICY_NOUNS) + r")\b")
+_INFO_OBJ_RE = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in INFO_OBJECTS) + r")\b")
+_APPLY_RE = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in APPLY_VERBS) + r")\b")
+
+
+def asks_about_policy(text: str) -> bool:
+    """``True`` when the turn asks what a POLICY says, not to do work under it (R-4).
+
+    A policy noun (:data:`POLICY_NOUNS`), no apply verb (:data:`APPLY_VERBS`), and either
+    no request at all ("tôi muốn hỏi quy định chế độ nghỉ phép", "chính sách nghỉ không
+    lương") or a request whose object is information ("hãy tìm thông tin về quy định …").
+    "xin nghỉ phép theo chế độ …" / "tạo đơn …" stay work. Pure, deterministic.
+    """
+    folded = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", _fold(text))).strip()
+    if not _POLICY_RE.search(folded) or _APPLY_RE.search(folded):
+        return False
+    return not asks_to_do(text) or bool(_INFO_OBJ_RE.search(folded))
 
 
 #: Closed classes of folded words that carry NO topic: greetings, acknowledgements,
@@ -339,6 +429,7 @@ def topic_free(text: str) -> bool:
 
 
 __all__ = [
+    "APPLY_VERBS", "INFO_OBJECTS", "POLICY_NOUNS", "asks_about_policy",
     "CONTENTLESS_WORDS", "request_object", "topic_free",
     "AUTOMATION_NOUNS", "INFO_VERBS", "REQUEST_FINALS", "REQUEST_HEADS",
     "REQUEST_MARKERS", "asks_to_do", "has_request_marker", "CREATE_VERBS", "IMPERATIVE_HEADS", "STATUS_MARKERS",

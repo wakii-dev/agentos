@@ -301,3 +301,152 @@ def test_allowed_actions_is_pure_and_empty_without_editor_right(client):
         row = {"status": status, "needs_review": True, "approval_stage_id": None}
         assert faq_store.allowed_actions(row, (), ("finance.lead",),
                                          is_editor=False) == []
+
+
+# ── #3102: the ``review_state`` filter runs on the SERVER, before ``limit`` ──
+
+
+def _back_in_flight(faq_ids) -> None:
+    """Put rows back at "Mở" (in flight, no step yet) and make them the OLDEST rows, so
+    an unfiltered page cut at ``limit`` would not reach them."""
+    with kb_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE kb_faq SET status = 'candidate', approval_stage_id = NULL, "
+                "updated_at = NOW() - INTERVAL '30 days' WHERE tenant_id = %s AND id = ANY(%s)",
+                (TENANT, list(faq_ids)))
+        conn.commit()
+
+
+def test_review_state_filter_is_applied_before_the_limit(client):
+    """The Portal's default "Còn hoạt động" = Mở + Chờ duyệt. Filtering the newest page
+    in the browser lost every waiting row of a tenant with more FAQ than one page."""
+    faq_ids = _seed_published()
+    waiting = faq_ids[0]
+    _back_in_flight([waiting])
+    active = [("review_state", "open"), ("review_state", "pending")]
+    res = client.get("/kb/faq", headers=_hdr(EDITOR), params=[*active, ("limit", 1)])
+    assert res.status_code == 200, res.text
+    assert [r["id"] for r in res.json()["faq"]] == [waiting]
+    res = client.get("/kb/faq", headers=_hdr(EDITOR), params=active)
+    assert {r["review_state"] for r in res.json()["faq"]} == {"open"}
+    approved = _list(client, EDITOR, review_state="approved")["faq"]
+    assert waiting not in {r["id"] for r in approved}
+    assert {r["review_state"] for r in approved} <= {"approved"}
+
+
+def test_review_state_filter_reads_every_page(client, monkeypatch):
+    """The state is computed per row, so the list pages through the candidates until
+    ``limit`` rows match — a small page must not shorten the answer."""
+    from services.api import _kb_db
+
+    faq_ids = _seed_published()
+    _back_in_flight(faq_ids)
+    monkeypatch.setattr(_kb_db, "MAX_LIST_LIMIT", 1)
+    body = _list(client, EDITOR, review_state="open", limit=100)
+    assert {r["id"] for r in body["faq"]} == set(faq_ids)
+    assert len(body["faq"]) == len(faq_ids), "a row is never returned twice"
+
+
+def test_unknown_review_state_is_rejected(client):
+    res = client.get("/kb/faq", headers=_hdr(EDITOR), params={"review_state": "active"})
+    assert res.status_code == 422, res.text
+    assert "review_state" in res.text
+
+
+def test_statuses_for_covers_every_status_a_state_can_have():
+    from services.runtime.knowledge import faq_review_state as rs
+
+    assert set(rs.statuses_for(["open", "pending"])) == {"candidate", "changes_requested"}
+    assert rs.statuses_for(["approved"]) == ("published",)
+    assert rs.statuses_for(["blocked"]) == ("rejected",) == rs.statuses_for(["cancelled"])
+    assert set(rs.statuses_for(["removed"])) == {"retracted", "archived", "deleted"}
+    assert rs.in_states(None, ["pending"]) and not rs.in_states(None, ["open"])
+    assert rs.in_states("blocked", ["blocked"]) and not rs.in_states("blocked", ["cancelled"])
+
+
+# ── #3112 / #3106: every lifecycle filter runs on the server; the scan is bounded ──
+
+
+def _decide(faq_id: int, assignments: str) -> None:
+    """Write lifecycle columns on one row and make it the OLDEST row of the tenant."""
+    with kb_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"UPDATE kb_faq SET {assignments}, updated_at = NOW() - INTERVAL '30 days' "
+                "WHERE tenant_id = %s AND id = %s", (TENANT, faq_id))
+        conn.commit()
+
+
+def _ids(client, **params) -> list[int]:
+    return [r["id"] for r in _list(client, EDITOR, **params)["faq"]]
+
+
+def test_lifecycle_filters_are_applied_before_the_limit(client):
+    faq_ids = _seed_published()
+    assert len(faq_ids) >= 2, "the cut at limit=1 must have something to cut"
+    target = faq_ids[0]
+    _decide(target, "status = 'rejected', cancel_reason_code = 'SAI_SO_LIEU', "
+                    "cancel_by_level = 1, origin_kind = 'MANUAL_LEAD', gate_override = "
+                    "'{\"by\": \"t\", \"at\": \"2026-01-01T00:00:00Z\", \"reason\": \"OCR sai\", "
+                    "\"verdict\": {}}'::jsonb")
+    assert _ids(client, limit=1) != [target], "unfiltered, the newest row comes first"
+    for params in ({"origin_kind": "MANUAL_LEAD"}, {"cancel_by": "AUTHOR"},
+                   {"cancel_reason_code": "SAI_SO_LIEU"}, {"gate_overridden": "true"}):
+        assert _ids(client, limit=1, **params) == [target], params
+    assert _ids(client, cancel_by="LEAD") == []
+    assert _ids(client, cancel_reason_code="KHAC") == []
+
+
+def test_proposed_cancel_filter_keeps_only_rows_the_gate_flagged(client):
+    faq_ids = _seed_published()
+    _decide(faq_ids[0], "status = 'candidate', approval_stage_id = NULL, needs_review = TRUE, "
+                        "needs_review_reason = 'gate_cancel:ungrounded'")
+    body = _list(client, EDITOR, proposed_cancel="true", limit=1)
+    assert [r["id"] for r in body["faq"]] == [faq_ids[0]]
+    assert body["faq"][0]["cancel_proposal"]["kind"] == "proposed"
+
+
+def test_display_code_filter_matches_the_document_part(client):
+    faq_ids = _seed_published()
+    with kb_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE kb_document SET display_code = 'VB-2026-00042' WHERE id = "
+                "(SELECT source_document_id FROM kb_faq WHERE tenant_id = %s AND id = %s)",
+                (TENANT, faq_ids[0]))
+        conn.commit()
+    assert set(_ids(client, display_code="vb-2026-00042-F001")) == set(faq_ids)
+    assert set(_ids(client, display_code="VB-2026-000")) == set(faq_ids)
+    assert _ids(client, display_code="VB-2099-00001") == []
+    assert _ids(client, display_code="-F001") == [], "no document part ⇒ nothing, not everything"
+
+
+@pytest.mark.parametrize("params", [{"origin_kind": "BOT"}, {"cancel_by": "ADMIN"}])
+def test_unknown_lifecycle_value_is_rejected(client, params):
+    res = client.get("/kb/faq", headers=_hdr(EDITOR), params=params)
+    assert res.status_code == 422, res.text
+    assert next(iter(params)) in res.text
+
+
+def test_scan_stops_at_its_page_budget_and_says_so(client, monkeypatch):
+    """#3106 — a filter that rechecks rows reads a bounded number of pages; what it could
+    not read is announced (``truncated``), never passed off as "no such FAQ"."""
+    from services.api import _kb_db, _kb_faq_list
+
+    faq_ids = _seed_published()
+    _back_in_flight(faq_ids)          # every row is "Mở": none is "Chờ duyệt"
+    monkeypatch.setattr(_kb_db, "MAX_LIST_LIMIT", 1)
+    monkeypatch.setattr(_kb_faq_list, "MAX_SCAN_PAGES", 1)
+    body = _list(client, EDITOR, review_state="pending")
+    assert body["faq"] == [] and body["truncated"] is True
+    monkeypatch.setattr(_kb_faq_list, "MAX_SCAN_PAGES", 50)
+    body = _list(client, EDITOR, review_state="pending")
+    assert body["faq"] == [] and body["truncated"] is False
+
+
+def test_truncated_tells_a_cut_list_from_a_complete_one(client):
+    faq_ids = _seed_published()
+    assert _list(client, EDITOR)["truncated"] is False
+    if len(faq_ids) >= 2:
+        assert _list(client, EDITOR, limit=1)["truncated"] is True

@@ -165,7 +165,7 @@ async def list_workflow_versions(
     """
     tenant_id, _actor_sub, is_admin = _actor(p)
     with _errors():
-        return version_rows(_store(), wf_id, tenant_id, is_admin=is_admin)
+        return version_rows(_store(), wf_id, tenant_id, is_admin=is_admin, principal=p)
 
 
 @router.get("/{wf_id}/versions/diff")
@@ -184,8 +184,10 @@ async def diff_workflow_versions(
     tenant_id, _actor_sub, is_admin = _actor(p)
     store = _store()
     with _errors():
-        before = version_row(store, wf_id, tenant_id, from_version, is_admin=is_admin)
-        after = version_row(store, wf_id, tenant_id, to_version, is_admin=is_admin)
+        before = version_row(store, wf_id, tenant_id, from_version, is_admin=is_admin,
+                             principal=p)
+        after = version_row(store, wf_id, tenant_id, to_version, is_admin=is_admin,
+                            principal=p)
     return {
         "workflow_id": wf_id,
         "from": {"version_id": before["id"], "version": before["version"]},
@@ -203,7 +205,8 @@ async def get_workflow_version(
     the semver string, so a human-written link resolves too."""
     tenant_id, _actor_sub, is_admin = _actor(p)
     with _errors():
-        return version_row(_store(), wf_id, tenant_id, version_ref, is_admin=is_admin)
+        return version_row(_store(), wf_id, tenant_id, version_ref, is_admin=is_admin,
+                           principal=p)
 
 
 @router.post("/{wf_id}/versions/{version_ref}/restore")
@@ -230,6 +233,11 @@ async def restore_workflow_version(
         row = load_for_write(store, tenant_id, wf_id, actor_sub=actor_sub,
                              is_admin=is_admin)
         source = version_row(store, wf_id, tenant_id, version_ref, is_admin=is_admin)
+    from ._workflows_source_publish import is_source_draft
+    if is_source_draft(store, source["id"]):  # spec workflow-create-api R-10: no gate bypass
+        raise HTTPException(409, "restore refused (source_draft): a draft written from a "
+                                 "source goes live only through POST /workflows/{id}/publish "
+                                 "with version_id (it needs a passing test run)")
     definition = source.get("definition")
     changelog = ((body.changelog if body else "") or "").strip() or \
         f"restore of {source['version']}"
@@ -349,7 +357,7 @@ async def clone_workflow(
     store = _store()
     from . import routes_workflows
     source = routes_workflows._load_owned_workflow(
-        store, wf_id, tenant_id, json_cols=["definition_json"], is_admin=is_admin)
+        store, wf_id, tenant_id, json_cols=["definition_json"], is_admin=is_admin, principal=p)
     if not source:
         from .errors import workflow_problem
         raise workflow_problem(
@@ -415,7 +423,7 @@ async def delete_workflow(
     with _errors():
         row = load_for_write(store, tenant_id, wf_id, actor_sub=actor_sub,
                              is_admin=is_admin)
-    await archive_workflow(wf_id, tenant_id=row["tenant_id"])
+    await archive_workflow(wf_id, tenant_id=row["tenant_id"], principal=p)
     store.audit(event_type="workflow.deleted", actor=actor_sub,
                 tenant_id=row["tenant_id"],
                 payload={"workflow_id": wf_id, "owner_sub": owner_of(row)})

@@ -47,6 +47,7 @@ from .faq_gen_prompts import (
     PROPOSE_TOOL_A as _PROPOSE_TOOL,  # noqa: F401 — variant-A alias, read by tests/tools
     SYSTEM_PROMPT_A as _SYSTEM_PROMPT,  # noqa: F401 — variant-A alias, read by tests/tools
 )
+from .soft_wrap import is_soft_break
 
 logger = logging.getLogger(__name__)
 
@@ -335,8 +336,21 @@ def _llm_section(section: Any, *, tenant_id: str, context: Any = None,
 
 
 #: Sentence/line boundaries used to widen a span. A list item / table row line is
-#: its own unit, so a newline is a boundary too.
+#: its own unit, so a newline is a boundary too — unless it is a SOFT break (#3051).
 _BOUNDARY = re.compile(r"(?<=[.!?…;])\s+|\n+")
+
+
+def _is_boundary(text: str, m: re.Match[str]) -> bool:
+    """A single newline that wraps one sentence (``soft_wrap.is_soft_break``) is not one, nor
+    is "…"/"." inside a line followed by a lower-case word ("sai quy định … xem xét", #3051)."""
+    if "\n" not in m.group():
+        nxt = text[m.end():m.end() + 1]
+        return not (m.start() > 0 and text[m.start() - 1] in ".…" and nxt.islower())
+    if m.group() != "\n":
+        return True
+    prev = text[text.rfind("\n", 0, m.start()) + 1:m.start()]
+    nxt_end = text.find("\n", m.end())
+    return not is_soft_break(prev, text[m.end():nxt_end if nxt_end >= 0 else len(text)])
 
 
 def expand_to_sentence(span: str, text: str) -> str:
@@ -346,24 +360,37 @@ def expand_to_sentence(span: str, text: str) -> str:
     and verbatim, but served alone at T1 it says nothing about WHAT is 1 day.
     Widening to the enclosing sentence keeps condition 1 of the gate (still a
     substring of the section) and restores the subject. Unchanged when the span is
-    not found or already spans several sentences.
+    not found or already spans several sentences. A PDF soft line break is not a
+    boundary (#3051); its newline stays in the span, joined only at display.
     """
     if not span or not text:
         return span
-    at = text.find(span)
+    at, length = _locate(span, text)
     if at < 0:
         return span
     start, end = 0, len(text)
     for m in _BOUNDARY.finditer(text):
+        if not _is_boundary(text, m):
+            continue
         if m.end() <= at:
             start = m.end()
-        elif m.start() >= at + len(span):
+        elif m.start() >= at + length:
             end = m.start()
             break
     widened = text[start:end].strip()
     if not widened or len(widened) > MAX_WIDENED_CHARS:
         return span
-    return widened if span in widened else span
+    return widened if text[at:at + length].strip() in widened else span
+
+
+def _locate(span: str, text: str) -> tuple[int, int]:
+    """``(start, length)`` of ``span`` in ``text`` (``(-1, 0)`` absent); whitespace-insensitive
+    like gate condition 1 — a model may rejoin a PDF-wrapped line with a space (#3051)."""
+    at = text.find(span)
+    if at >= 0:
+        return at, len(span)
+    m = re.search(r"\s+".join(map(re.escape, span.split())), text) if span.split() else None
+    return (m.start(), m.end() - m.start()) if m else (-1, 0)
 
 
 #: Never widen into a wall of text (a whole un-punctuated table dump).
@@ -395,8 +422,8 @@ def propose_for_sections(
     """
     from services.api.config import llm_mock_enabled
 
+    from ..ai.llm_errors import PromptBlockedError
     from . import metrics as _m
-
     use_mock = llm_mock_enabled(mock)
     limit = max_sections if max_sections and max_sections > 0 else len(sections)
     faqs: list[FaqProposal] = []
@@ -438,9 +465,9 @@ def propose_for_sections(
                                           sections, int(getattr(section, "ord", 0)),
                                           document_title=document_title))
                 )
-        except (RuntimeError, ValueError, TimeoutError, OSError) as exc:
-            # LLMUnavailableError / BreakerOpenError are RuntimeError subclasses;
-            # anything unexpected still propagates (no bare `except Exception`).
+        except (PromptBlockedError, RuntimeError, ValueError, TimeoutError,
+                OSError) as exc:
+            # A model OUTAGE propagates (not a RuntimeError): the activity retries the document.
             errors.append(f"{type(exc).__name__}: {exc}"[:200])
             logger.warning("kb_derive: section %s failed (%s)",
                            getattr(section, "ord", "?"), type(exc).__name__)

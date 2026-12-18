@@ -148,7 +148,9 @@ def test_multiple_tickets_keep_rows_separate_and_empty_comments_are_valid():
 
 CALLER = 'ams_ticket_required_check'
 READER = {'skill_id': 'ticket_agent_comments', 'version': '1.0.0'}
-W1_READER = 's03r_required_agent_comments'  # the one reader that reads ${ticket.key}
+W1_READER = 's03r_required_agent_comments'  # the reader that reads ${ticket.key}
+#: #3230: s05k reads the ledger AGAIN after s05r_reread_comments (a parallel run's ask counts as AgentOS) for s05l
+W1_READERS = (W1_READER, 's05k_required_agent_comments')
 TABLE = '${table.ams_required_fields}'
 TIMES = re.compile(r'\$\{(\w+)\.rows\}')
 FINISHED = ('ams-w1-ticket-coordination.json', 'ams-w2-order-payment-investigation.json')
@@ -267,7 +269,7 @@ def _binding_violations(rel, scope, by):
             continue
         if reader.get('skill_ref') != READER:
             fail(f"reader {rid!r} is {reader.get('skill_ref')!r}, not {READER!r}")
-        want = '${ticket.key}' if rid == W1_READER else '${issue_key}'
+        want = '${ticket.key}' if rid in W1_READERS else '${issue_key}'
         if (reader.get('inputs') or {}).get('issue_key') != want:
             fail(f"reader {rid!r} issue_key {(reader.get('inputs') or {}).get('issue_key')!r} != {want!r}")
         if 'authoring/ams-w2' in rel:
@@ -345,18 +347,26 @@ def _card_cases():
 
 # Pinned inventory of every ams_ticket_required_check caller the walker visits (trials excluded):
 # a dropped or added caller is a diff here AND fails the table / orphan-reader cross-checks.
+# + the callers of the workflows added since (#2681 INC-26.1, SR-20.1, SR-01.2 #2746, SR-14.1, SR-18.1
+# #2922, SR-17.1, SR-03.1 #2837/#2983)
 CALLER_INVENTORY = [
     'ams-w1-ticket-coordination.json::wf_ams_w1_01::s03l_comment_history',
     'ams-w1-ticket-coordination.json::wf_ams_w1_01::s03r_required',
+    'ams-w1-ticket-coordination.json::wf_ams_w1_01::s05l_comment_history',  # #3230
     'ams-w2-order-payment-investigation.json::wf_ams_inc_14_1::s00r_required',
     'ams-w2-order-payment-investigation.json::wf_ams_inc_15_1::ib_required',
     'ams-w2-order-payment-investigation.json::wf_ams_inc_21_1::s00r_required',
     'ams-w2-order-payment-investigation.json::wf_ams_inc_24_1::s00r_required',
+    'ams-w2-order-payment-investigation.json::wf_ams_inc_26_1::s00r_required',
     'ams-w2-order-payment-investigation.json::wf_ams_sr_02_1_vac::s00l_comment_history',
     'ams-w2-order-payment-investigation.json::wf_ams_sr_02_1_vac::s00r_required',
     'ams-w2-order-payment-investigation.json::wf_ams_sr_02_2_vac::s00l_comment_history',
     'ams-w2-order-payment-investigation.json::wf_ams_sr_02_2_vac::s00r_required',
+    'ams-w2-order-payment-investigation.json::wf_ams_sr_02_3_vac::s00l_comment_history',
+    'ams-w2-order-payment-investigation.json::wf_ams_sr_02_3_vac::s00r_required',
+    'ams-w2-order-payment-investigation.json::wf_ams_sr_03_1::s00r_required',
     'ams-w2-order-payment-investigation.json::wf_ams_sr_13_1::s00r_required',
+    'ams-w2-order-payment-investigation.json::wf_ams_sr_20_1::s00r_required',
     'ams-w2-order-payment-investigation.json::wf_ams_sr_22_1::s00r_required',
     'ams-w2-order-payment-investigation.json::wf_ams_sr_22_2::s00r_required',
     'ams-w2-order-payment-investigation.json::wf_ams_sr_23_1::s00r_required',
@@ -364,20 +374,38 @@ CALLER_INVENTORY = [
     'ams-w2-order-payment-investigation.json::wf_ams_sr_23_3::s00l_comment_history',
     'ams-w2-order-payment-investigation.json::wf_ams_sr_23_3::s00r_required',
     'ams-w5-customer-vaccination-data.json::wf_ams_sr_01_1::s00r_required',
+    'ams-w5-customer-vaccination-data.json::wf_ams_sr_01_2::s00r_required',
     'ams-w5-customer-vaccination-data.json::wf_ams_sr_04_2::s00d_comment_history',
+    'ams-w5-customer-vaccination-data.json::wf_ams_sr_14_1::s00l_comment_history',
+    'ams-w5-customer-vaccination-data.json::wf_ams_sr_14_1::s00r_required',
     'ams-w5-customer-vaccination-data.json::wf_ams_sr_15_1::s00r_required',
+    'ams-w5-customer-vaccination-data.json::wf_ams_sr_18_1::s00l_comment_history',
+    'ams-w5-customer-vaccination-data.json::wf_ams_sr_18_1::s00r_required',
+    'ams-w6-access-config-admin.json::wf_ams_sr_09_1::s00l_comment_history',  # #3167
+    'ams-w6-access-config-admin.json::wf_ams_sr_17_1::s00r_required',
     'authoring/ams-w2-order-payment-investigation.json::workflows/wf_ams_inc_14_1::s00r_required',
     'authoring/ams-w2-order-payment-investigation.json::workflows/wf_ams_inc_21_1::s00r_required',
     'authoring/blocks/ams_ticket_intake.json::<root>::ib_required',
     'authoring/fragments/wf_ams_inc_24_1.json::wf_ams_inc_24_1::s00r_required',
+    'authoring/fragments/wf_ams_inc_26_1.json::wf_ams_inc_26_1::s00r_required',
     'authoring/fragments/wf_ams_sr_01_1.json::wf_ams_sr_01_1::s00r_required',
+    'authoring/fragments/wf_ams_sr_01_2.json::wf_ams_sr_01_2::s00r_required',
     'authoring/fragments/wf_ams_sr_02_1_vac.json::wf_ams_sr_02_1_vac::s00l_comment_history',
     'authoring/fragments/wf_ams_sr_02_1_vac.json::wf_ams_sr_02_1_vac::s00r_required',
     'authoring/fragments/wf_ams_sr_02_2_vac.json::wf_ams_sr_02_2_vac::s00l_comment_history',
     'authoring/fragments/wf_ams_sr_02_2_vac.json::wf_ams_sr_02_2_vac::s00r_required',
+    'authoring/fragments/wf_ams_sr_02_3_vac.json::wf_ams_sr_02_3_vac::s00l_comment_history',
+    'authoring/fragments/wf_ams_sr_02_3_vac.json::wf_ams_sr_02_3_vac::s00r_required',
+    'authoring/fragments/wf_ams_sr_03_1.json::wf_ams_sr_03_1::s00r_required',
     'authoring/fragments/wf_ams_sr_04_2.json::wf_ams_sr_04_2::s00d_comment_history',
+    'authoring/fragments/wf_ams_sr_09_1.json::wf_ams_sr_09_1::s00l_comment_history',  # #3167
     'authoring/fragments/wf_ams_sr_13_1.json::wf_ams_sr_13_1::s00r_required',
+    'authoring/fragments/wf_ams_sr_14_1.json::wf_ams_sr_14_1::s00l_comment_history',
+    'authoring/fragments/wf_ams_sr_14_1.json::wf_ams_sr_14_1::s00r_required',
     'authoring/fragments/wf_ams_sr_15_1.json::wf_ams_sr_15_1::s00r_required',
+    'authoring/fragments/wf_ams_sr_18_1.json::wf_ams_sr_18_1::s00l_comment_history',
+    'authoring/fragments/wf_ams_sr_18_1.json::wf_ams_sr_18_1::s00r_required',
+    'authoring/fragments/wf_ams_sr_20_1.json::wf_ams_sr_20_1::s00r_required',
     'authoring/fragments/wf_ams_sr_22_1.json::wf_ams_sr_22_1::s00r_required',
     'authoring/fragments/wf_ams_sr_22_2.json::wf_ams_sr_22_2::s00r_required',
     'authoring/fragments/wf_ams_sr_23_1.json::wf_ams_sr_23_1::s00r_required',
@@ -386,6 +414,7 @@ CALLER_INVENTORY = [
     'authoring/fragments/wf_ams_sr_23_3.json::wf_ams_sr_23_3::s00r_required',
     'drafts/ams-w2-order-payment-investigation.json::wf_ams_inc_14_1::s00r_required',
     'drafts/ams-w2-order-payment-investigation.json::wf_ams_inc_21_1::s00r_required',
+    'drafts/ams-w6-access-config-admin.json::wf_ams_sr_17_1::s00r_required',
 ]
 
 
@@ -424,6 +453,7 @@ def _drop_card(doc, wid, sid):
 
 W1, W2 = FINISHED
 G1, T1 = 's03r_required', 's03l_comment_history'          # W1-01 gate and its history twin
+L5, R5 = 's05l_comment_history', 's05k_required_agent_comments'  # #3230: W1-01 re-ask history and its late reader
 R1 = W1_READER
 GW, RW = 's00r_required', 's00r_required_agent_comments'  # a plain W2 gate and its reader
 
@@ -459,6 +489,11 @@ def _mut_dep_gone(wid, sid, rid):
 
 def _mut_reader_loses_gate(doc):
     r = _step(doc, 'wf_ams_w1_01', R1)
+    r['depends_on'] = [d for d in r['depends_on'] if d != 's08k_confirm_gate']
+
+
+def _mut_late_reader_loses_gate(doc):
+    r = _step(doc, 'wf_ams_w1_01', R5)
     r['depends_on'] = [d for d in r['depends_on'] if d != 's08k_confirm_gate']
 
 
@@ -508,6 +543,7 @@ def _mut_original_2403_defect(doc):
 def _mut_drop_both_callers(doc):
     _drop_step(doc, 'wf_ams_w1_01', T1)
     _drop_step(doc, 'wf_ams_w1_01', G1)
+    _drop_step(doc, 'wf_ams_w1_01', L5)  # #3230: the third W1-01 caller
 
 
 def _lost_caller(doc, rel):
@@ -533,12 +569,16 @@ MUTATIONS = [
     ('d3 reader lost the confirm gate the caller has', W1, _mut_reader_loses_gate, _plain(), f'{G1}: depends_on (minus'),
     ('d4 gate gained a dependency the reader lacks', W2, _mut_gate_gains_dep, _plain(), f'wf_ams_sr_23_1::{GW}: depends_on (minus'),
     ('d5 gate depends on its own descendant (cycle)', W2, _mut_gate_gains_own_descendant, _plain(), f'wf_ams_sr_23_1::{GW}: depends_on (minus'),
+    ('d6 re-ask history no longer depends on its late reader (#3230)', W1, _mut_dep_gone('wf_ams_w1_01', L5, R5), _plain(), f'{L5}: depends_on does not contain'),
+    ('d7 late reader lost the confirm gate the re-ask history has (#3230)', W1, _mut_late_reader_loses_gate, _plain(), f'{L5}: depends_on (minus'),
     ('e1 gate card removed (gate and its twin fail)', W1, lambda d: _drop_card(d, 'wf_ams_w1_01', G1), _plain(True), f'{T1}: agent_comment_note'),
+    ('e3 re-ask history card removed (#3230: not a twin of a gate, declares its own)', W1, lambda d: _drop_card(d, 'wf_ams_w1_01', L5), _plain(True), f'{L5}: agent_comment_note'),
     ('e2 gate card removed in a plain workflow', W2, lambda d: _drop_card(d, 'wf_ams_sr_23_1', GW), _plain(True), f'wf_ams_sr_23_1::{GW}: agent_comment_note'),
     ('f2 twin output consumed beyond _excluded_indexes', W1, _mut_twin_consumed_elsewhere, _plain(True), f'{T1}: '),
     ('f twin whose comments binding differs', W1, _mut_twin_comments, _plain(True), f'{T1}: '),
     ('g twin with a non-empty required', W1, _mut_twin_required, _plain(True), f'{T1}: '),
     ('h1 caller deleted from W1-01 (inventory)', W1, lambda d: _drop_step(d, 'wf_ams_w1_01', T1), _lost_caller, f'{T1}'),
+    ('h3 re-ask history caller deleted from W1-01 (inventory, #3230)', W1, lambda d: _drop_step(d, 'wf_ams_w1_01', L5), _lost_caller, f'{L5}'),
     ('h2 both W1-01 callers deleted (table cross-check)', W1, _mut_drop_both_callers, _plain(), 'has no ams_ticket_required_check caller'),
     ('i extra reader nobody binds', W2, _mut_orphan_reader, _plain(), 'zz_unbound_reader: reader is bound by no caller'),
     ('j caller on skill version 1.1.0', W2, _mut_version, _plain(), "skill version '1.1.0'"),

@@ -165,7 +165,9 @@ VOCAB: dict[str, dict[str, Enum]] = {
         # 'open_login' (open the sign-in page for the owner). Widened on existing
         # databases by migrations/edge_jobs_teach_kinds.
         "kind": Enum(("replay_web", "record_web", "file_read", "file_write",
-                      "desktop_action", "replay_test", "session_probe", "open_login")),
+                      "desktop_action", "replay_test", "session_probe", "open_login",
+                      # spec cowork-folder-transfer: a granted folder on the machine.
+                      "file_list", "file_upload", "file_move")),
         "status": Enum(("queued", "leased", "running", "succeeded", "failed",
                         "degraded", "resolved", "cancelled")),
     },
@@ -230,6 +232,28 @@ VOCAB: dict[str, dict[str, Enum]] = {
         # an expired one (R-16 retention sweep) keeps its row, its object is deleted.
         "status": Enum(("active", "removed", "expired")),
     },
+    # spec work-intake T-2 — "Đăng ký Oshin số" (mirrored by runtime/work_intake).
+    "work_intake": {
+        # vaccine = Tiêm chủng LC, lab = Lab (tenant long_chau); which tenant sees
+        # which mode is ``work_intake.TENANT_WORKPLACE_OPTIONS``.
+        "workplace_mode": Enum(("office", "fptshop", "longchau", "vaccine", "lab")),
+        "status": Enum(("draft", "asking", "submitted", "triaging", "need_info", "approved",
+                        "in_build", "live", "rejected", "duplicate", "withdrawn")),
+        # NULL until the team approves (teach|factory|kb) or rejects (not_fit).
+        "lane": Enum(("teach", "factory", "kb", "not_fit")),
+    },
+    "work_intake_events": {
+        "actor_kind": Enum(("submitter", "team", "system")),
+        "kind": Enum(("created", "status_changed", "reply", "duplicate_checked",
+                      "duplicate_ack", "lane_set", "teach_linked", "live_linked",
+                      "updated")),  # updated = a team PATCH of accounts / duplicate_of (D22)
+    },
+    "work_intake_attachments": {
+        "role": Enum(("input", "result", "other")),
+        # removed = taken off by the submitter (object kept until the sweep);
+        # expired = the retention sweep deleted the object (the row stays).
+        "status": Enum(("active", "removed", "expired")),
+    },
     # spec cowork-chat-sessions H1 §1 — Cowork conversations stored server-side.
     "cowork_conversations": {
         "title_source": Enum(("auto", "user"), name="chk_cowork_conversations_title_source"),
@@ -241,6 +265,12 @@ VOCAB: dict[str, dict[str, Enum]] = {
     },
     "cowork_conversation_links": {
         "kind": Enum(("run", "teach", "confirm"), name="chk_cowork_conversation_links_kind"),
+    },
+    # spec cowork-folder-transfer — migrations/file_transfers.py.
+    "file_transfers": {
+        "state": Enum(("pending", "sending", "uploaded", "confirmed", "moved", "failed",
+                       "uncertain"),
+                      name="chk_file_transfers_state"),
     },
     "device_site_grants": {
         # What the grant lets a machine job do on the origin. Only 'read' today

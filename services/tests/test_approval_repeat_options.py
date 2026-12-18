@@ -94,12 +94,13 @@ def test_shop_1_waits_for_its_own_district_not_for_shop_2s(calls):
     assert calls == [] and out["items"] == []
 
 
-def test_the_entry_of_shop_1_keeps_repeat_and_its_name_and_group_stay_unset():
+def test_the_entry_of_shop_1_keeps_repeat_and_its_name_and_is_grouped_as_shop_1():
+    """#3034 (AD-44): on a card with more than one shop, shop 1's field is titled too."""
     from services.runtime.approval_repeat import expand_definition
     definition = expand_definition(_definition(), "approve", BOARD)
     entries = definition["steps"][0]["editable_inputs"]
     own = next(e for e in entries if isinstance(e, dict) and e["name"] == "ward")
-    assert "repeat" in own and "group" not in own
+    assert "repeat" in own and own["group"] == "Shop A1"
     assert own["x-agentos-options-from"]["arguments"]["ParentCode"] == "${district}"
 
 

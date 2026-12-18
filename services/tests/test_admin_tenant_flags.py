@@ -345,10 +345,37 @@ def test_rerun_legacy_key_still_resolves_but_registry_key_wins(pg_store, monkeyp
     assert ff_rerun_skill_enabled(tenant_id="T") is False
 
 
+def test_put_kb_faq_autogen_reaches_its_resolver(client, monkeypatch):
+    """#3194: the admin page can turn FAQ auto-generation on upload OFF per tenant; the
+    resolver ``kb_derive`` / ``routes_kb_ocr`` read must see it, other tenants stay ON."""
+    from services.api.config_flags_extra import kb_faq_autogen_enabled
+
+    monkeypatch.delenv("AGENTOS_KB_FAQ_AUTOGEN", raising=False)
+    assert kb_faq_autogen_enabled(tenant_id="fptshop") is True
+    resp = client.put(
+        "/admin/tenant-flags",
+        json={"tenant_id": "fptshop", "flag_key": "kb.faq_autogen", "enabled": False},
+        headers=_hdr(_ADMIN),
+    )
+    assert resp.status_code == 200 and resp.json()["source"] == "tenant"
+    assert kb_faq_autogen_enabled(tenant_id="fptshop") is False
+    assert kb_faq_autogen_enabled(tenant_id="long_chau") is True
+
+
+def test_kb_faq_autogen_flag_default_and_source(monkeypatch):
+    """No tenant override: default ON from code, env wins and is reported as ``env``."""
+    flag = get_flag("kb.faq_autogen")
+    assert flag is not None and not flag.security_sensitive and flag.risk is None
+    monkeypatch.delenv("AGENTOS_KB_FAQ_AUTOGEN", raising=False)
+    assert (flag.default_resolver(), flag.default_source_resolver()) == (True, "default")
+    monkeypatch.setenv("AGENTOS_KB_FAQ_AUTOGEN", "false")
+    assert (flag.default_resolver(), flag.default_source_resolver()) == (False, "env")
+
+
 #: Override keys a resolver reads that are NOT (yet) in the admin registry. A ratchet:
-#: this set may only SHRINK. Open (owner decision, TD-0619): ``kb.faq_autogen``;
-#: ``rbac.parameterized`` is deliberately not tenant-editable from the admin page.
-_UNREGISTERED_OVERRIDE_KEYS = {"rbac.parameterized", "kb.faq_autogen"}
+#: this set may only SHRINK. ``rbac.parameterized`` is deliberately not tenant-editable
+#: from the admin page (``kb.faq_autogen`` was registered by #3194).
+_UNREGISTERED_OVERRIDE_KEYS = {"rbac.parameterized"}
 
 
 def test_resolver_override_keys_are_registered_flags():

@@ -34,6 +34,8 @@ from typing import Any, Mapping
 
 import anyio
 
+from services.runtime.ai.chat_cards import _PHASE_TEXT
+
 from ._chat_dispatch import tool_reply_now
 from ._kb_chat_contract import done_payload
 from ._kb_chat_sse import _sse_frame
@@ -52,6 +54,8 @@ def _without_reason(card: Mapping[str, Any]) -> dict[str, Any]:
     out = dict(card)
     if out.get("card") == "run_status":
         out["degraded_reason"] = None
+        if out.get("phase") == "failed":  # its sentence carries the reason (#3345)
+            out["status_text"] = _PHASE_TEXT["failed"]
     return out
 
 
@@ -59,7 +63,7 @@ def _record(prepared: Mapping[str, Any], state: dict[str, Any], *, principal: Pr
             tenant_id: str, turn_id: str, reply: str | None,
             approval: Mapping[str, Any] | None) -> dict[str, Any]:
     """Compose + write the message for the run as it stands; the ``done`` data."""
-    from services.runtime.ai import kb_answer_store, kb_run_message
+    from services.runtime.ai import kb_answer_store, kb_run_message, kb_run_settle
 
     from ._kb_chat_viewer import asker_may_decide, viewer_cards
     from ._kb_db import kb_connection
@@ -76,7 +80,11 @@ def _record(prepared: Mapping[str, Any], state: dict[str, Any], *, principal: Pr
         message_id, created = kb_run_message.write(
             conn, tenant_id=tenant_id, conversation_id=str(state["conversation_id"]),
             message=message)
+        kb_run_settle.settle_ancestors(conn, store, tenant_id=tenant_id, message=message,
+                                       conversation_id=str(state["conversation_id"]))
     state["message_id"] = message_id
+    if message.kind == kb_run_message.KIND_FOLLOW:
+        _catch_up(store, message.run_id)
     if created and message.kind == kb_run_message.KIND_RESULT and message.recap_expected:
         # This relay created the run_result row ⇒ it owns the recap (spec kb-chat-run-recap
         # R-5), on the recap's own threads: never a model call in the request thread.
@@ -87,6 +95,19 @@ def _record(prepared: Mapping[str, Any], state: dict[str, Any], *, principal: Pr
             "tier": kb_run_message.TIER, "intent": message.kind, "turn_id": turn_id,
             "conversation_id": state["conversation_id"], "message_id": message_id,
             "cards": viewer_cards(message.cards, principal, store=store)}
+
+
+def _catch_up(store: Any, run_id: str) -> None:
+    """The run ended while its follow card was composed (#2997): its hook found no row yet
+    and will not fire again, so the card is brought up to date here."""
+    from services.runtime.ai import kb_run_message
+    from services.runtime.ai.chat_card_schema import TERMINAL_RUN_PHASES
+
+    try:
+        if str((store.get_run(run_id) or {}).get("status") or "") in TERMINAL_RUN_PHASES:
+            kb_run_message.post_result(run_id, store=store, schedule_recap=True)
+    except Exception:  # noqa: BLE001 — the follow card is written; best effort, logged
+        logger.warning("kb chat follow: run %s result not written", run_id, exc_info=True)
 
 
 async def _relay_chain(prepared: Mapping[str, Any], *, tenant_id: str,
@@ -113,7 +134,7 @@ async def _relay_chain(prepared: Mapping[str, Any], *, tenant_id: str,
                 run_id=watched, workflow_id=workflow_id, steps_total=steps_total,
                 read_run=lambda: store.get_run(watched),
                 read_steps=lambda: store.list_steps(watched),
-                read_approval=lambda: _pending_approval(store, watched, tenant_id),
+                read_approval=lambda: _pending_approval(store, watched, principal),
                 read_recheck=lambda run: recheck_of_run(store, run),
                 max_seconds=deadline - loop.time()):
             yield card

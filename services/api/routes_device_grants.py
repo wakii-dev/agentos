@@ -36,10 +36,9 @@ points, per-file size ceilings. Both halves are needed, and neither is a
 substitute for the other: this route cannot see the user's filesystem, and the
 host cannot decide policy.
 
-The pack reaches the machine on its next ``hello`` (the gateway ships the pack at
-handshake time). A machine attached when the grant changes keeps enforcing the
-pack it holds until it reconnects — stated in the response as
-``applies_on_reconnect`` rather than left for somebody to discover.
+The pack reaches an attached machine on the gateway's next presence beat (a ``policy``
+frame), any other machine in its next ``hello``. ``applies_on_reconnect`` stays in the
+response for the published contract; nobody has to reconnect a machine that is online.
 """
 from __future__ import annotations
 
@@ -130,8 +129,10 @@ def _grant_id(root: str, mode: str) -> str:
     return f"grn_{digest[:12]}"
 
 
-def _clean_root(raw: str) -> str:
+def _clean_root(raw: str, *, typed: bool = True) -> str:
     """Validate a folder the person picked. Fail loud — never silently rewrite.
+    ``typed=False``: the path comes from the system's own dialog, where a space at either end
+    is part of the folder's name.
 
     Absolute only (the host refuses a relative root outright: there is no working
     directory a job may lean on), no ``..`` anywhere (the host would refuse it,
@@ -139,7 +140,9 @@ def _clean_root(raw: str) -> str:
     characters, and trailing separators normalised away so ``/data`` and
     ``/data/`` are one grant rather than two.
     """
-    root = raw.strip()
+    root = raw.strip() if typed else raw
+    if not root.strip():
+        root = ""
     if not root:
         raise HTTPException(400, "Thư mục được cấp không được rỗng.")
     if _CONTROL_CHARS.search(root):
@@ -154,6 +157,8 @@ def _clean_root(raw: str) -> str:
     trimmed = root.rstrip("/\\")
     # `/` (and `C:\`) are legitimate absolute paths whose trailing separator IS
     # the path — do not strip them into nothing.
+    if len(trimmed) == 2 and _WINDOWS_ABSOLUTE.match(root):
+        return root[:3]  # `E:` alone is the drive's current folder, not its root
     return trimmed or root[:1]
 
 
@@ -223,7 +228,6 @@ async def replace_device_grants(
     return {"device_id": device_id,
             "policy_version": pack["policy_version"],
             "grants": grants,
-            # Honest about the delivery seam: the pack travels in `hello`.
             "applies_on_reconnect": True}
 
 

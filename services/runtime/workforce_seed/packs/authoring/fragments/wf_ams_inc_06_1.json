@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "(2026-12-17, chị Ngân TADS-69078 + TADS-69076): INC-06.1 2.12.0 — (a) câu cuối của comment chuyển dự án nêu rõ đơn nào đang khớp: «Đơn <mã> hiện đã khớp: …» / «Các đơn <mã>, <mã> hiện đã khớp: …», thay câu trống mã «Đơn hiện đã khớp: …» — ticket nhiều đơn thì người đọc không biết câu đó nói đơn nào. (b) TADS-69076: BU bỏ mã đơn trên Description và đưa mã khác ở bình luận kèm ảnh — cả hai mã đều vào bảng, kể cả đơn sai. Nay s00b_ticket_facts: mã đơn được truyền sang là mã 23 số MÀ KHÔNG có trên Description (trong khi Description CÓ mã khác) ⇒ W1-01 đã thay mã theo bình luận + ảnh, chỉ kiểm đúng mã đó, không quét tiêu đề / mô tả / bình luận nữa. Mọi trường hợp khác (kể cả Description không có mã nào — #3163) quét như cũ.",
     "#2807 (2026-12-09, chị Ngân): INC-06.1 2.10.1 — chuyển dự án: sau «Dear {assignee}, nhờ team hỗ trợ kiểm tra giúp em nhé.» thêm dòng «Hiện tại team check ở thời điểm này như sau:» rồi mới tới bảng.",
     "#2807 (2026-12-08, chị Ngân TADS-68434): INC-06.1 2.10.0 — chuyển team Shipment: comment mở đầu «Dear {assignee}, nhờ team hỗ trợ kiểm tra giúp em nhé.» thay câu «*Kết luận:* … ⇒ chuyển …» (bảng + dòng chi tiết giữ nguyên); gửi qua team_comment để W1-02 thay {assignee} bằng tag người được gán (khuôn SR-20.1); Epic TADS-47652 (ams_w2_conclusions 1.56.0, các dòng INC-06.1 có PL1.1) qua handoff epic. TADS-68433: chưa đọc được trạng thái ở NVC (đầu vào đã kiểm) ⇒ chuyển dự án như các ca lệch (dòng carrier_unreadable PL1.1 team shipment), chỉ read_failed còn trả Monitor. Tester 08/12 (ảnh TADS-68464): ảnh so sánh bỏ dòng nguồn, chỉ còn «Thời gian kiểm tra hệ thống …»; cột «Trạng thái ở NVC» rút gọn như comment (ghi chú NVC ≤ 30 ký tự, dài hơn ⇒ nhãn giai đoạn – mã); «Hướng xử lý» các ca chuyển dự án = «Team Shipment check».",
     "#2795 (2026-12-08, chị Ngân TADS-68356, anh Chiến duyệt đề xuất): INC-06.1 2.9.0 — đơn huỷ chuyến NVC A rồi đặt lại NVC B: s01b lấy plannings (aegis !503, mọi lần đặt vận đơn, cũ trước, đang dùng sau; tối đa 5 lần gần nhất / đơn), s02h đọc vận đơn phía shipment của từng lần cũ theo planningId (lc-shipment-read — lc-carrier-read qua Kong LC trả 500 khi có Authorization), s02i dựng lịch sử, s02j ảnh lịch sử; comment thêm «Đơn X đã đặt lại NVC: A (huỷ …) → B (đang dùng).» và bảng «Lịch sử book NVC». Kết luận vẫn so RSA với vận đơn đang dùng. Chưa có plannings ⇒ như 2.8.1.",
@@ -546,7 +547,9 @@
           "inputs": {
             "rows": [
               {
+                "comments": "${s00a_jira_get_issue.comments?}",
                 "description": "${s00a_jira_get_issue.description?}",
+                "excluded_indexes": "${ib_comment_history.rows_derived.0._excluded_indexes?}",
                 "max_orders": 10,
                 "monitor_email": "${ib_monitor_email.email?}",
                 "order_code": "${order_code?}",
@@ -568,15 +571,31 @@
               },
               {
                 "as": "raw",
-                "expr": "(cell_text(col['order_code']) + ' ' + (join_text(col['order_codes_in'], ' ') if not_null(col['order_codes_in']) and len(col['order_codes_in']) > 0 else '') + ' ' + cell_text(col['summary']) + ' ' + cell_text(col['description']))[:20000]"
+                "expr": "(cell_text(col['order_code']) + ' ' + (join_text(col['order_codes_in'], ' ') if not_null(col['order_codes_in']) and len(col['order_codes_in']) > 0 else '') + ' ' + cell_text(col['summary']) + ' ' + cell_text(col['description']) + ' ' + join_text([cell_text(map_value('body', c, '')) for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], ' '))[:20000]"
               },
               {
-                "as": "tokens",
-                "expr": "[t for t in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['raw'], '\\n', ' '), '\\t', ' '), ',', ' '), ';', ' '), '/', ' '), ':', ' '), '|', ' '), '*', ' '), '(', ' '), ')', ' '), '[', ' '), ']', ' '), '{', ' '), '}', ' '), '.', ' '), '–', ' '), '—', ' '), '+', ' '), '#', ' '), ' ') if t != '']"
+                "as": "desc_codes",
+                "expr": "regex_findall(cell_text(col['description']), '(?<![0-9])[0-9]{23}(?![0-9])')"
+              },
+              {
+                "as": "input_code",
+                "expr": "cell_text(col['order_code']) if regex_match(cell_text(col['order_code']), '^[0-9]{23}$') else ''"
+              },
+              {
+                "as": "human_codes",
+                "expr": "regex_findall(join_text([cell_text(map_value('body', c, '')) for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')], ' '), '(?<![0-9])[0-9]{23}(?![0-9])')"
+              },
+              {
+                "as": "desc_superseded",
+                "expr": "1 if col['input_code'] != '' and len(col['desc_codes']) > 0 and col['input_code'] not in col['desc_codes'] and col['input_code'] in col['human_codes'] else 0"
+              },
+              {
+                "as": "scanned_codes",
+                "expr": "regex_findall(col['raw'], '(?<![0-9])[0-9]{23}(?![0-9])')"
               },
               {
                 "as": "all_codes",
-                "expr": "[t for t in col['tokens'] if regex_match(t, '^(\\\\d{23})$')]"
+                "expr": "[c for c in col['scanned_codes'] if c not in col['desc_codes']] if col['desc_superseded'] == 1 else col['scanned_codes']"
               },
               {
                 "as": "unique_codes",
@@ -605,7 +624,7 @@
             "version": "1.0.1"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#2.1",
-          "title": "Dữ kiện ticket (2.1): danh sách mã đơn Long Châu (23 chữ số, từ ô nhập + ticket, giữ thứ tự, tối đa 10), Monitor do người chạy chọn (phiên SSO tra aegis)",
+          "title": "Dữ kiện ticket (2.1): danh sách mã đơn Long Châu (23 chữ số, từ ô nhập + tiêu đề / mô tả + bình luận của người, bỏ bình luận bot; giữ thứ tự, tối đa 10), Monitor do người chạy chọn (phiên SSO tra aegis, #2218)",
           "type": "ai_generated"
         },
         {
@@ -1438,11 +1457,19 @@
               },
               {
                 "as": "conclusion_sentence",
-                "expr": "'Dear {assignee}, nhờ team hỗ trợ kiểm tra giúp em nhé.\\nHiện tại team check ở thời điểm này như sau:' if col['has_pl'] == 1 else (('*Kết luận:* chưa đọc được trạng thái ở nhà vận chuyển ⇒ trả Monitor kiểm tay trên trang của nhà vận chuyển rồi phản hồi Requester.' if len([m for m in col['rows'] if cell_text(map_value('check_id', m)) == 'carrier_unreadable']) > 0 else '*Kết luận:* chưa đọc được đơn bằng tài khoản của Monitor ⇒ trả Monitor kiểm quyền xem đơn rồi chạy lại.') if col['to_monitor'] == 1 else ('*Kết luận:* ticket và ô nhập chưa có mã đơn Long Châu 23 chữ số ⇒ Bước 8, hỏi lại Requester mã đơn bị lệch trạng thái giao hàng.' if (num(col['n_orders']) or 0) == 0 else (('*Kết luận:* trạng thái giao hàng RSA khớp nhà vận chuyển' + ((' ở cả ' + cell_text(len(col['rows'])) + ' đơn') if len(col['rows']) > 1 else '') + ', không cần xử lý.') if col['to_reply'] == 1 else '*Kết luận:* không thấy lệch trạng thái giao hàng ⇒ phản hồi Requester.')))"
+                "expr": "'Dear anh {assignee}, nhờ team hỗ trợ kiểm tra giúp em nhé.\\nHiện tại team check ở thời điểm này như sau:' if col['has_pl'] == 1 else (('*Kết luận:* chưa đọc được trạng thái ở nhà vận chuyển ⇒ trả Monitor kiểm tay trên trang của nhà vận chuyển rồi phản hồi Requester.' if len([m for m in col['rows'] if cell_text(map_value('check_id', m)) == 'carrier_unreadable']) > 0 else '*Kết luận:* chưa đọc được đơn bằng tài khoản của Monitor ⇒ trả Monitor kiểm quyền xem đơn rồi chạy lại.') if col['to_monitor'] == 1 else ('*Kết luận:* ticket và ô nhập chưa có mã đơn Long Châu 23 chữ số ⇒ Bước 8, hỏi lại Requester mã đơn bị lệch trạng thái giao hàng.' if (num(col['n_orders']) or 0) == 0 else (('*Kết luận:* trạng thái giao hàng RSA khớp nhà vận chuyển' + ((' ở cả ' + cell_text(len(col['rows'])) + ' đơn') if len(col['rows']) > 1 else '') + ', không cần xử lý.') if col['to_reply'] == 1 else '*Kết luận:* không thấy lệch trạng thái giao hàng ⇒ phản hồi Requester.')))"
               },
               {
                 "as": "match_rows",
                 "expr": "[m for m in col['rows'] if cell_text(map_value('check_id', m)) == 'carrier_match']"
+              },
+              {
+                "as": "match_codes",
+                "expr": "[cell_text(map_value('order_code', m)) for m in col['match_rows'] if cell_text(map_value('order_code', m)) != '']"
+              },
+              {
+                "as": "match_sentence",
+                "expr": "((('\u0110\u01a1n ' + col['match_codes'][0]) if len(col['match_codes']) == 1 else ('C\u00e1c \u0111\u01a1n ' + join_text(col['match_codes'], ', '))) + ' hi\u1ec7n \u0111\u00e3 kh\u1edbp: nh\u1edd team ki\u1ec3m tra th\u00eam nguy\u00ean nh\u00e2n l\u1ec7ch t\u1ea1i th\u1eddi \u0111i\u1ec3m ng\u01b0\u1eddi b\u00e1o ghi nh\u1eadn.') if (col['has_pl'] == 1 and col['n_mismatch'] > 0 and len(col['match_codes']) > 0) else ''"
               },
               {
                 "as": "reply_result",
@@ -1454,7 +1481,7 @@
               },
               {
                 "as": "ticket_note",
-                "expr": "join_text([x for x in [col['conclusion_sentence'], join_text(map_value('rebook_lines', col, []) or [], '\\n'), (join_text(['||Đơn||Nhà vận chuyển||Trạng thái RSA||Trạng thái ở NVC||Kết quả||'] + col['order_lines'], '\\n') if len(col['order_lines']) > 0 else ''), (join_text(['*Lịch sử book NVC* (tối đa 5 lần gần nhất mỗi đơn):', '||Đơn||Lần||NVC||Mã vận đơn||Đặt lúc||Trạng thái vận đơn||Cập nhật lúc||Đang dùng||'] + (map_value('hist_lines', col, []) or []), '\\n') if len(map_value('hist_lines', col, []) or []) > 0 else ''), join_text(col['mismatch_lines'], '\\n'), ('Đơn hiện đã khớp: nhờ team kiểm tra thêm nguyên nhân lệch tại thời điểm người báo ghi nhận.' if col['has_pl'] == 1 and col['n_match'] > 0 and col['n_mismatch'] > 0 else ''), col['ticket_sentence']] if cell_text(x) != ''], '\\n\\n')"
+                "expr": "join_text([x for x in [col['conclusion_sentence'], join_text(map_value('rebook_lines', col, []) or [], '\\n'), (join_text(['||Đơn||Nhà vận chuyển||Trạng thái RSA||Trạng thái ở NVC||Kết quả||'] + col['order_lines'], '\\n') if len(col['order_lines']) > 0 else ''), (join_text(['*Lịch sử book NVC* (tối đa 5 lần gần nhất mỗi đơn):', '||Đơn||Lần||NVC||Mã vận đơn||Đặt lúc||Trạng thái vận đơn||Cập nhật lúc||Đang dùng||'] + (map_value('hist_lines', col, []) or []), '\\n') if len(map_value('hist_lines', col, []) or []) > 0 else ''), join_text(col['mismatch_lines'], '\\n'), col['match_sentence'], col['ticket_sentence']] if cell_text(x) != ''], '\\n\\n')"
               },
               {
                 "as": "team_comment",
@@ -1561,7 +1588,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.10.1"
+    "version": "2.12.0"
   },
   "include_blocks": [
     {
@@ -1569,6 +1596,10 @@
       "params": {
         "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-06.1#0.1m"
       },
+      "before": "s00b_ticket_facts"
+    },
+    {
+      "block": "ams_agent_comments",
       "before": "s00b_ticket_facts"
     }
   ],

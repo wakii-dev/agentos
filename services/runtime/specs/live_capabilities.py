@@ -262,6 +262,31 @@ LIVE_CAPABILITIES: tuple[LiveCapability, ...] = (
         activity="portal_session_api",
         allow_empty=True,
     ),
+    # ── One PUBLIC web page opened in the server browser pool, kept as a full-page PNG
+    # (GitLab #2895). No login session; host allowlist + SSRF + request guard live in the
+    # activity. A page that cannot be shot is an error, never an empty table (allow_empty
+    # stays False).
+    LiveCapability(
+        access_method="web_page_screenshot",
+        label="Chụp ảnh trang web công khai",
+        description=(
+            "Mở một trang web công khai (https, thuộc danh sách trang được phép) trên "
+            "trình duyệt của máy chủ và lưu ảnh chụp toàn trang vào kho tệp của lượt chạy; "
+            "trả về bảng một dòng (tên, tham chiếu tệp, kích thước, sha256, địa chỉ, mã "
+            "trả về, tiêu đề, có bị cắt không). Không mở được ⇒ dừng."
+        ),
+        params=(
+            LiveParam("url", "string", "Địa chỉ trang cần chụp (https)", required=True,
+                      placeholder="https://fptshop.com.vn/..."),
+            LiveParam("filename", "string", "Tên tệp ảnh (a-z, 0-9, . _ -; đuôi .png)",
+                      required=True, placeholder="product-page.png"),
+        ),
+        needs_session=False,
+        generic_resolvable=True,
+        activity="web_page_screenshot",
+        records_key="shots",
+        allow_empty=False,
+    ),
     LiveCapability(
         access_method="fetch_einvoice_sources",
         label="Cổng hoá đơn điện tử — tra cứu MTT",

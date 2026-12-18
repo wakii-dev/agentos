@@ -1,9 +1,10 @@
 """Names for the codes on an approval card (spec approval-picker-dropdown R-7 / R-8 / R-11).
 
-Harness component: **Context**. ``GET /approvals`` rows carry each editable input's
-pre-filled ``value`` and its ``suggested`` values as bare codes; this adds
-``labels: {"<value>": "<name>"}`` to an input that has a picker, so the card shows a
-name next to the code.
+Harness component: **Context**. A card's editable inputs carry each input's pre-filled ``value``
+and its ``suggested`` values as bare codes; this adds ``labels: {"<value>": "<name>"}`` to an
+input that has a picker, so the card shows a name next to the code. It is read for ONE approval,
+when the approver opens it (``routes_approval_labels``), not for every row of ``GET /approvals``
+(#3081: a list-wide budget left the later pickers of a many-shop card with codes).
 
 The ONE read path is :func:`services.api._approval_options.choices` (the picker's own
 source, read as the approver). A name is attached only when the source returned an item
@@ -23,11 +24,13 @@ from typing import Any, Callable, Iterable
 
 from prometheus_client import Counter, Histogram
 
+from ._approval_read_memo import ReadMemo, using
+
 logger = logging.getLogger("agentos.api.approval_labels")
 
-MAX_LOOKUPS = 50          # distinct (approval, input, query) reads per GET /approvals call
+MAX_LOOKUPS = 400         # (input, query) lookups of ONE approval (a 50-shop card has ~8 inputs each)
 LOOKUP_TIMEOUT_S = 3.0    # per read
-TOTAL_TIMEOUT_S = 4.0     # all reads of one GET /approvals call together (R-11)
+TOTAL_TIMEOUT_S = 8.0     # all lookups of one approval together (R-11); the card is already open
 CONCURRENCY = 5           # reads in flight at once
 CACHE_TTL_S = 300.0       # 5 minutes
 NEGATIVE_TTL_S = 45.0     # a failed / timed-out read is not repeated on every poll
@@ -168,16 +171,24 @@ def _plan(rows: Iterable[dict], sub: str, now: float
 async def attach_labels(store: Any, rows: list[dict], *, token: str | None, sub: str
                         ) -> list[dict]:
     """Add ``labels`` (``{value: name}``) to each pending row's picker inputs. Never raises
-    for a lookup problem; a key without a verified name is simply absent."""
+    for a lookup problem; a key without a verified name is simply absent. The reads of the
+    call share one :class:`ReadMemo`: the pickers a card repeats per shop read the same card
+    definition and the same options source once (#3081)."""
     reads, fills = _plan(rows, sub, _clock())
     if reads:
-        sem = asyncio.Semaphore(CONCURRENCY)
-        tasks = [asyncio.ensure_future(_lookup(store, row, field, query, keys, token, sub, sem))
-                 for row, field, query, keys in reads]
-        _done, pending = await asyncio.wait(tasks, timeout=TOTAL_TIMEOUT_S)
-        for task in pending:  # out of time: what is not answered stays codes
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        memo = ReadMemo()
+        try:
+            with using(memo):  # the tasks below copy this context
+                sem = asyncio.Semaphore(CONCURRENCY)
+                tasks = [asyncio.ensure_future(
+                    _lookup(store, row, field, query, keys, token, sub, sem))
+                    for row, field, query, keys in reads]
+                _done, pending = await asyncio.wait(tasks, timeout=TOTAL_TIMEOUT_S)
+                for task in pending:  # out of time: what is not answered stays codes
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+        finally:
+            await memo.close()
     now = _clock()
     for row, field, keys in fills:
         for key in keys:
@@ -187,4 +198,17 @@ async def attach_labels(store: Any, rows: list[dict], *, token: str | None, sub:
     return rows
 
 
-__all__ = ["attach_labels"]
+async def card_labels(store: Any, approval: dict, *, token: str | None, sub: str
+                      ) -> dict[str, dict[str, str]]:
+    """``{input name: {value: name}}`` of ONE approval (a pending one; any other gives ``{}``).
+    The card's inputs are built the way ``GET /approvals`` builds them, so a name is looked up
+    for exactly the values the card shows."""
+    from ._approval_options import with_editable_inputs
+
+    rows = await asyncio.to_thread(with_editable_inputs, store, [dict(approval)])
+    rows = await attach_labels(store, rows, token=token, sub=sub)
+    return {str(f["name"]): f["labels"] for f in rows[0].get("editable_inputs") or []
+            if f.get("labels")}
+
+
+__all__ = ["attach_labels", "card_labels"]

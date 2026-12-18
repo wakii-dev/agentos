@@ -1,8 +1,8 @@
 """Admin API for pack tables — "Bảng tra cứu" on ``/admin/reference-tables`` (factory S1e
 TD-1976).
 
-  - ``GET  /admin/pack-tables?tenant_id=<slug>`` — every active table of the tenant
-    (newest version, owning pack, row count)
+  - ``GET  /admin/pack-tables?tenant_id=<slug>`` — editable tables of the target tenant
+    (newest version, owning pack, row count); delegated editors default to their own tenant
   - ``GET  /admin/pack-tables/{name}?tenant_id=<slug>`` — the newest version (columns +
     rows), its version history and the workflows whose current version binds it
     (``stale`` = bound to an older version)
@@ -16,9 +16,9 @@ auth + error mapping (the shape of ``routes_admin_intent_settings``). Unknown ta
 refused rows ⇒ 422 ``VALIDATION_ERROR``; a stale ``base_version`` or unchanged rows ⇒
 409 ``RESOURCE_CONFLICT``; nothing is written in either case.
 
-SECURITY: deny-by-default — every route requires ``admin_flags.manage`` (platform admin,
-cross-tenant: ``tenant_id`` is the TARGET tenant). Rows are checked for person-like
-cells (a table holds roles / groups only). Mounted through ``routes_admin_flags.router``.
+SECURITY: deny-by-default — ``admin_flags.manage`` allows cross-tenant access.
+Other callers must hold an edit role on the table in their own tenant. Rows are checked
+for person-like cells. Mounted through ``routes_admin_flags.router``.
 """
 from __future__ import annotations
 
@@ -29,12 +29,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ._admin_helpers import normalize_tenant_slug_or_problem
 from ._lifecycle_permissions import has_lifecycle_permission, require_lifecycle_permission
-from .auth import Principal, require_permission
-from .errors import canonical_errors, workflow_problem
+from .auth import Principal, current_principal, tenant_of
+from .authz_evaluator import authorize
+from .errors import canonical_errors, permission_denied, workflow_problem
 
 router = APIRouter(tags=["admin-pack-tables"])
 
 _PERM = "admin_flags.manage"
+PACK_TABLE_EDIT_CAPABILITY = "pack_tables.edit"
 _SCOPE = dict(scope="admin_pack_tables", phase="admin",
               phase_label="Bảng tra cứu", phase_label_en="Reference tables")
 
@@ -47,6 +49,25 @@ def _get_store():
 def _admin():
     from ..runtime.workforce_seed import pack_tables_admin
     return pack_tables_admin
+
+
+def _table_scope(p: Principal, tenant_id: str | None) -> tuple[str, frozenset[str] | None]:
+    if authorize(p, _PERM).allow:
+        return normalize_tenant_slug_or_problem(tenant_id or ""), None
+    if p.is_service or not p.roles:
+        raise permission_denied(PACK_TABLE_EDIT_CAPABILITY)
+    own = tenant_of(p)
+    if tenant_id is not None and tenant_id != own:
+        raise permission_denied(PACK_TABLE_EDIT_CAPABILITY)
+    return own, frozenset(p.roles)
+
+
+def can_edit_pack_tables(p: Principal) -> bool:
+    """Profile capability for holders of an edit role in their own tenant."""
+    return bool(
+        not p.is_service and p.tenant_id and p.roles
+        and _admin().has_editable_tables(_get_store(), p.tenant_id, frozenset(p.roles))
+    )
 
 
 class PackTableVersionWrite(BaseModel):
@@ -68,46 +89,72 @@ def _unknown(name: str):
         field="name", resource_id=name, **_SCOPE)
 
 
+def _not_owner(exc):
+    return workflow_problem(
+        "RESOURCE_CONFLICT",
+        detail=f"Bảng '{exc.name}' do chuỗi {exc.owner_tenant} quản lý; chuỗi này giữ bản chép.",
+        detail_en=f"Table '{exc.name}' is managed by tenant {exc.owner_tenant}; this tenant "
+                  "holds a copy.",
+        resolution=f"Sửa bảng ở chuỗi {exc.owner_tenant}; bản chép ở đây tự cập nhật. "
+                   "Chưa có gì được lưu.",
+        resolution_en=f"Edit the table in tenant {exc.owner_tenant}; the copy here follows. "
+                      "Nothing was saved.",
+        step_name="Lưu phiên bản", step_name_en="Save version",
+        step_task="Sửa ở chuỗi quản lý bảng.", step_task_en="Edit in the owning tenant.",
+        field="tenant_id", resource_id=exc.name, **_SCOPE)
+
 @router.get("/admin/pack-tables")
+@canonical_errors("VALIDATION_ERROR", "PERMISSION_DENIED")
 async def list_pack_tables(
-    tenant_id: str = Query(..., description="Target tenant slug (admin is cross-tenant)"),
-    p: Principal = Depends(require_permission(_PERM)),
+    tenant_id: str | None = Query(None, description="Target tenant slug (required for admins)"),
+    p: Principal = Depends(current_principal),
 ) -> dict:
-    """Every active reference table of the tenant."""
-    tenant = normalize_tenant_slug_or_problem(tenant_id)
-    return {"tenant_id": tenant, "tables": _admin().list_tables(_get_store(), tenant)}
+    """Active reference tables the principal can edit."""
+    tenant, roles = _table_scope(p, tenant_id)
+    tables = _admin().list_tables(_get_store(), tenant, roles=roles)
+    if roles is not None and not tables:
+        raise permission_denied(PACK_TABLE_EDIT_CAPABILITY)
+    return {"tenant_id": tenant, "tables": tables}
 
 
 @router.get("/admin/pack-tables/{name}")
-@canonical_errors("VALIDATION_ERROR")
+@canonical_errors("VALIDATION_ERROR", "RESOURCE_CONFLICT", "PERMISSION_DENIED")
 async def get_pack_table(
     name: str,
     tenant_id: str = Query(..., description="Target tenant slug (admin is cross-tenant)"),
-    p: Principal = Depends(require_permission(_PERM)),
+    p: Principal = Depends(current_principal),
 ) -> dict:
     """The newest version, its history and the workflows bound to the table."""
-    tenant = normalize_tenant_slug_or_problem(tenant_id)
+    tenant, roles = _table_scope(p, tenant_id)
     admin = _admin()
     try:
-        return admin.table_view(_get_store(), tenant, name)
+        return admin.table_view(_get_store(), tenant, name, roles=roles)
+    except admin.PackTableAccessDenied:
+        raise permission_denied(PACK_TABLE_EDIT_CAPABILITY) from None
+    except admin.PackTableNotOwner as exc:
+        raise _not_owner(exc) from None
     except admin.PackTableNotFound:
         raise _unknown(name) from None
 
 
 @router.post("/admin/pack-tables/{name}/versions")
-@canonical_errors("VALIDATION_ERROR", "RESOURCE_CONFLICT")
+@canonical_errors("VALIDATION_ERROR", "RESOURCE_CONFLICT", "PERMISSION_DENIED")
 async def create_pack_table_version(
     name: str, body: PackTableVersionWrite,
-    p: Principal = Depends(require_permission(_PERM)),
+    p: Principal = Depends(current_principal),
 ) -> dict:
     """Save the edited rows as the next version (audited; stale workflows flagged)."""
     from ..runtime.workforce_seed.pack_tables import PackTableError
 
-    tenant = normalize_tenant_slug_or_problem(body.tenant_id)
+    tenant, roles = _table_scope(p, body.tenant_id)
     admin = _admin()
     try:
         return admin.save_version(_get_store(), tenant, name, base_version=body.base_version,
-                                  rows=body.rows, actor_sub=p.username)
+                                  rows=body.rows, actor_sub=p.username, roles=roles)
+    except admin.PackTableAccessDenied:
+        raise permission_denied(PACK_TABLE_EDIT_CAPABILITY) from None
+    except admin.PackTableNotOwner as exc:
+        raise _not_owner(exc) from None
     except admin.PackTableNotFound:
         raise _unknown(name) from None
     except admin.PackTableConflict as exc:
@@ -153,7 +200,6 @@ async def republish_latest_tables(
     from ..runtime.workforce_seed import pack_tables_republish as rp
     from ..runtime.workforce_seed.pack_tables import PackTableError
     from ._workflows_lifecycle_state import needs_approver
-    from .auth import tenant_of
 
     store, tenant = _get_store(), tenant_of(p)
     with store._conn() as c:

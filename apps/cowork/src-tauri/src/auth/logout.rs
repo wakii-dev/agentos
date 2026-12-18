@@ -9,6 +9,8 @@
 //! holds one, `id_token_hint`. No `post_logout_redirect_uri`: the client has none
 //! registered, so Keycloak shows its own "logged out" page.
 
+use std::time::Duration;
+
 use url::Url;
 
 use super::{AuthError, OidcConfig};
@@ -26,6 +28,33 @@ pub fn logout_url(config: &OidcConfig, id_token_hint: Option<&Secret>) -> Result
         }
     }
     Ok(url)
+}
+
+/// Ends this app's OWN session on the realm (#3301). The browser logout above does not:
+/// an offline session outlives it, so a forgotten token would stay usable for weeks.
+/// An answer that the session is gone already (400) is success.
+pub async fn end_session(
+    client: &reqwest::Client,
+    config: &OidcConfig,
+    refresh: &Secret,
+) -> Result<(), AuthError> {
+    let form = [
+        ("client_id", config.client_id.as_str()),
+        ("refresh_token", refresh.expose()),
+    ];
+    let response = client
+        .post(config.endpoint("logout")?)
+        .form(&form)
+        .timeout(Duration::from_secs(5))
+        .send()
+        .await
+        .map_err(|_| AuthError::Token("logout_request".into()))?;
+    let status = response.status();
+    if status.is_success() || status.as_u16() == 400 {
+        Ok(())
+    } else {
+        Err(AuthError::Token(format!("logout_http_{}", status.as_u16())))
+    }
 }
 
 #[cfg(test)]
@@ -116,5 +145,30 @@ mod tests {
         session.adopt(tokens(Some("id-3")));
         session.clear();
         assert!(session.take_id_token().is_none());
+    }
+
+    #[tokio::test]
+    async fn ending_the_own_session_posts_its_token_and_a_gone_one_counts_as_ended() {
+        for (status, ended) in [(204, true), (400, true), (503, false)] {
+            let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+            let issuer = format!("http://{}/realms/r", server.server_addr().to_ip().unwrap());
+            let seen = std::thread::spawn(move || {
+                let mut request = server.recv().unwrap();
+                let mut body = String::new();
+                request.as_reader().read_to_string(&mut body).unwrap();
+                let sent = format!("{} {} {body}", request.method(), request.url());
+                let reply = tiny_http::Response::from_string("{}").with_status_code(status);
+                request.respond(reply).unwrap();
+                sent
+            });
+            let config = OidcConfig::new(&issuer, CLIENT_ID).unwrap();
+            let client = reqwest::Client::new();
+            let outcome = end_session(&client, &config, &Secret::new("r-1")).await;
+            assert_eq!(outcome.is_ok(), ended, "{status}");
+            assert_eq!(
+                seen.join().unwrap(),
+                "POST /realms/r/protocol/openid-connect/logout client_id=rai-cowork&refresh_token=r-1"
+            );
+        }
     }
 }

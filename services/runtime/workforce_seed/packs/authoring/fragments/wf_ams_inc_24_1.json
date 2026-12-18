@@ -1,7 +1,10 @@
 {
   "_comment": [
     "#2536 (2026-11-30, spec ams-inc-24-1-aegis T-3): wf_ams_inc_24_1 1.0.0 «Đơn ecom đã thanh toán / đẩy COD / hoàn tất vẫn phân công về sale ecom» (TADS, tenant long_chau) — hand-written on the INC-14.1 2.2.1 frame (s00r_required = the W1 gate's own order_code row, Monitor SSO, one hand-off to WF-W1-02). Bước 4.1 getOrderHistory@1.1.0 (pushedShopAt / ecomDisplay, aegis !448); Bước 4.2 getOrderTickets page 1, then pages 2…5 when total > 10 (AD-7 / AD-12, aegis !449); s02c compares the latest assignedAt (UTC) with pushedShopAt + '+07:00' (AD-4). The rule table rows are mutually exclusive (rule_table_decision fires every matching row). 0 timed ticket ⇒ not_an_error (AD-5, owner 30/11) — no assignment_time_unknown rule. not_an_error ⇒ Support Request (OQ-7).",
-    "#2536 (2026-12-02): wf_ams_inc_24_1 1.0.1 — NO definition change; a version bump only so the publish rebinds ${table.ams_required_fields} to the NEWEST installed table. 1.0.0 was published on dev-ci at 2026-12-02 04:49Z while the table installed there was a foreign 1.5.0 (content_hash 9c96471c: 86 rows, 0 rows of INC-24.1, from the #2613 branch commit 58c7e4fe) instead of the repo 1.5.0 of c992c760 (88 rows). A published workflow version keeps the table version it was bound to (immutable, skill_library._bind_step_tables), so s00b_ticket_facts raised KeyError (order_rules empty) on every run (run_2fa4650676344c86). The W1 pack on ci already ships the table as 1.6.0 (88 rows, both INC-24.1 rows); this version binds it."
+    "#2536 (2026-12-02): wf_ams_inc_24_1 1.0.1 — NO definition change; a version bump only so the publish rebinds ${table.ams_required_fields} to the NEWEST installed table. 1.0.0 was published on dev-ci at 2026-12-02 04:49Z while the table installed there was a foreign 1.5.0 (content_hash 9c96471c: 86 rows, 0 rows of INC-24.1, from the #2613 branch commit 58c7e4fe) instead of the repo 1.5.0 of c992c760 (88 rows). A published workflow version keeps the table version it was bound to (immutable, skill_library._bind_step_tables), so s00b_ticket_facts raised KeyError (order_rules empty) on every run (run_2fa4650676344c86). The W1 pack on ci already ships the table as 1.6.0 (88 rows, both INC-24.1 rows); this version binds it.",
+    "#2536 (2026-12-10, như INC-14.1 #3028 / TADS-68624: lượt KB Chat chọn thẳng UC trên ticket chưa có Monitor dừng hẳn, không mở phiếu chọn Monitor): wf_ams_inc_24_1 1.1.0 — include_blocks ams_ticket_fields (khuôn INC-12.1, params use_case INC-24.1 / workflow_id wf_ams_inc_24_1, before s00b_ticket_facts): lượt MANUAL (không _handoff.parent_run_id) trên ticket Open chưa có Monitor AMS ⇒ ib_fields_handoff mở phiếu WF-W1-02 fields_only (AMS chọn Monitor; W1-02 s09 chạy tiếp WF-W1-01). s00b: Monitor ngoài đội AMS trên ticket Open chỉ coi là chưa có Monitor khi phiếu đã mở (reassign = monitor_reassign và fields_card), để không tra RSA Ecom bằng người ngoài đội. s01b: câu dừng nêu phiếu đã mở / gắn lại Monitor; không có phiếu (ticket không Open, lượt AUTO) ⇒ câu cũ. Lượt AUTO không đổi (mọi bước ib_* bị guard bỏ qua). Không đổi khối, W1 hay UC khác.",
+    "#2536 (2026-12-10, E2E TADS-68666 run_28c5553b61014d53, gốc tmp/inc2401-root-cause.md; chủ chốt luật total == 0): wf_ams_inc_24_1 1.2.0 — (1) s01b push_at_iso / created_at_iso giữ offset hệ thống trả (aegis thật: pushedShopAt «…+00:00» UTC, createdDate giờ VN không offset), chỉ gắn +07:00 khi không có offset; bước mới s01c_order_times đổi sang giờ VN dd/MM/yyyy HH:mm (dt_in_zone run_zone) cho ghi chú, ảnh đơn và câu kết luận; trước đây chuỗi có offset không khớp regex ⇒ push_at_iso rỗng ⇒ mọi ca có phiếu dừng push_time_missing. (2) isCOD «Y»/«N» (aegis thật trả chuỗi) đọc như true/false (cod_flag) ⇒ hết «AMS chưa kiểm được tình trạng thanh toán» khi isPayment = true. (3) Ghi chú ticket bỏ câu nội bộ «Ticket … (Incident): …» và «mã trạng thái / ecomDisplay»; câu phản hồi Requester theo câu mẫu AMS (không «Dear», không xin ảnh màn Phân công). (4) Dòng luật mới assignment_not_found (has_tickets == 0: tra mã đơn không thấy phiếu nào của đơn) đứng trước not_an_error «có phiếu, không giờ» (thêm has_tickets == 1): chưa kết luận, W1-02 giữ Monitor (không PL, không đội, không đổi loại ticket), ghi chú cho team «không thấy phiếu, cần kiểm tay» + ảnh đơn và ảnh màn Phân công, Requester nhận reply_text «AMS đang chuyển team kiểm tra …». Không đổi W1, bảng hay UC khác.",
+    "#2536 (2026-12-11, chủ dự án chốt theo tester): wf_ams_inc_24_1 1.3.0 — order_not_found (gồm RSA trả 403 OMSAPI:00602) phản hồi Requester «Đơn <mã> không có trên hệ thống bán hàng ecom.» và ghi chú «đơn không có trên hệ thống bán hàng ecom», không coi là lỗi hệ thống. assignment_not_found (đơn đã thanh toán / đẩy đơn, không có phiếu phân công) = không lỗi: đổi loại Support Request, phản hồi Requester mẫu «Yêu cầu đã được hỗ trợ hoàn tất. Nhờ [~reporter] kiểm tra lại giúp em nhé.». Đơn còn phiếu giữ nguyên logic cũ."
   ],
   "workflow": {
     "data_classes": [
@@ -480,7 +483,8 @@
               "order_not_found": "Không thấy đơn",
               "order_fields_missing": "Đơn thiếu trạng thái / kênh bán",
               "assignment_unresolved": "Chưa xem hết phiếu phân công",
-              "push_time_missing": "Không so được giờ đẩy đơn"
+              "push_time_missing": "Không so được giờ đẩy đơn",
+              "assignment_not_found": "Không có phiếu phân công của đơn — không lỗi"
             }
           }
         },
@@ -568,7 +572,9 @@
                 "ticket_error": "${s00a_jira_get_issue.tool_error?}",
                 "typed": "${order_code?}",
                 "text": "${s00r_required.rows_derived.0.text}",
-                "issue_key": "${issue_key}"
+                "issue_key": "${issue_key}",
+                "monitor_reassign": "${ib_fields_plan.rows_derived.0.monitor_reassign?}",
+                "fields_card": "${ib_fields_handoff.target_workflow?}"
               }
             ]
           },
@@ -580,8 +586,16 @@
                 "expr": "cell_text(col['monitor_email'])"
               },
               {
+                "as": "fields_card",
+                "expr": "1 if cell_text(col['fields_card']) != '' else 0"
+              },
+              {
+                "as": "reassign",
+                "expr": "1 if col['monitor_reassign'] in [True, 'true', 'True', 1] and col['fields_card'] == 1 else 0"
+              },
+              {
                 "as": "has_monitor",
-                "expr": "1 if col['monitor_email'] != '' else 0"
+                "expr": "1 if col['monitor_email'] != '' and col['reassign'] == 0 else 0"
               },
               {
                 "as": "ticket_unread",
@@ -696,7 +710,15 @@
                 "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error}) nên chưa biết Monitor và mã đơn — chưa tra đơn, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại."
               },
               {
-                "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor != 1",
+                "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor != 1 and s00b_ticket_facts.rows_derived.0.reassign == 1",
+                "reason": "Monitor hiện tại của ticket không thuộc đội AMS — INC-24.1 tra RSA Ecom bằng phiên đăng nhập của Monitor AMS, nên chưa tra đơn ${s00b_ticket_facts.rows_derived.0.code}, chưa kết luận. Đã mở phiếu WF-W1-02 để AMS gắn lại Monitor; gắn xong thì chạy lại."
+              },
+              {
+                "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor != 1 and s00b_ticket_facts.rows_derived.0.reassign != 1 and s00b_ticket_facts.rows_derived.0.fields_card == 1",
+                "reason": "Ticket chưa có Monitor — INC-24.1 tra RSA Ecom bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${s00b_ticket_facts.rows_derived.0.code}, chưa kết luận. Đã mở phiếu WF-W1-02 để AMS chọn Monitor; AMS duyệt phiếu thì WF-W1-01 chạy tiếp ticket với Monitor đã gắn."
+              },
+              {
+                "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor != 1 and s00b_ticket_facts.rows_derived.0.reassign != 1 and s00b_ticket_facts.rows_derived.0.fields_card != 1",
                 "reason": "Ticket chưa có Monitor — INC-24.1 tra RSA Ecom bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${s00b_ticket_facts.rows_derived.0.code}, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại."
               },
               {
@@ -829,7 +851,7 @@
               },
               {
                 "as": "push_at_iso",
-                "expr": "(col['push_raw'] + '+07:00') if regex_match(col['push_raw'], '^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(:[0-9]{2})?([.][0-9]+)?$') else ''"
+                "expr": "col['push_raw'] if regex_match(col['push_raw'], '^(19|20)[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])[T ]([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?([.][0-9]+)?(Z|[+-][0-9]{2}:?[0-9]{2})$') else ((col['push_raw'] + '+07:00') if regex_match(col['push_raw'], '^(19|20)[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])[T ]([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?([.][0-9]+)?$') else '')"
               },
               {
                 "as": "created_raw",
@@ -837,11 +859,7 @@
               },
               {
                 "as": "created_at_iso",
-                "expr": "(col['created_raw'] + '+07:00') if regex_match(col['created_raw'], '^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(:[0-9]{2})?([.][0-9]+)?$') else ''"
-              },
-              {
-                "as": "push_text",
-                "expr": "(regex_extract(col['push_raw'], '^[0-9]{4}-[0-9]{2}-([0-9]{2})', 1) + '/' + regex_extract(col['push_raw'], '^[0-9]{4}-([0-9]{2})', 1) + '/' + regex_extract(col['push_raw'], '^([0-9]{4})', 1) + ' ' + regex_extract(col['push_raw'], '^.{10}[T ]([0-9]{2}:[0-9]{2})', 1)) if col['push_at_iso'] != '' else (col['push_raw'] or 'chưa có')"
+                "expr": "col['created_raw'] if regex_match(col['created_raw'], '^(19|20)[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])[T ]([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?([.][0-9]+)?(Z|[+-][0-9]{2}:?[0-9]{2})$') else ((col['created_raw'] + '+07:00') if regex_match(col['created_raw'], '^(19|20)[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])[T ]([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?([.][0-9]+)?$') else '')"
               },
               {
                 "as": "is_payment",
@@ -852,8 +870,12 @@
                 "expr": "map_value('remainingAmount', col['payment'], None)"
               },
               {
+                "as": "cod_flag",
+                "expr": "True if col['is_cod'] is True or cell_text(col['is_cod']) in ['Y', 'y', 'true', 'True'] else (False if col['is_cod'] is False or cell_text(col['is_cod']) in ['N', 'n', 'false', 'False'] else None)"
+              },
+              {
                 "as": "pay_known",
-                "expr": "'' if not (col['is_payment'] is True or col['is_payment'] is False) or not (col['is_cod'] is True or col['is_cod'] is False) else ('đã thanh toán đủ' if col['is_payment'] is True else (('thu tiền khi giao (COD)' + ((' ' + cell_text(int(num(col['amount_cod']))) + 'đ') if cell_text(col['amount_cod']) != '' else '') + ', chưa thu') if col['is_cod'] is True else ('chưa thanh toán đủ' + ((', còn thiếu ' + cell_text(int(num(col['remaining']))) + 'đ') if cell_text(col['remaining']) != '' else ''))))"
+                "expr": "'' if not (col['is_payment'] is True or col['is_payment'] is False) or col['cod_flag'] is None else ('đã thanh toán đủ' if col['is_payment'] is True else (('thu tiền khi giao (COD)' + ((' ' + cell_text(int(num(col['amount_cod']))) + 'đ') if cell_text(col['amount_cod']) != '' else '') + ', chưa thu') if col['cod_flag'] is True else ('chưa thanh toán đủ' + ((', còn thiếu ' + cell_text(int(num(col['remaining']))) + 'đ') if cell_text(col['remaining']) != '' else ''))))"
               },
               {
                 "as": "pay_phrase",
@@ -870,10 +892,6 @@
               {
                 "as": "tickets_lookup",
                 "expr": "[{'order_code': col['order_code'], 'monitor_email': cell_text(col['monitor_email']), 'page': 1}] if col['go_tickets'] == 1 else []"
-              },
-              {
-                "as": "order_note",
-                "expr": "('Đơn ' + col['order_code'] + ': ' + col['status_text'] + ' (mã trạng thái ' + (col['status_code'] or 'trống') + ', ecomDisplay ' + (cell_text(col['ecom_display']) or 'trống') + ')' + ', kênh bán ' + col['channel_text'] + ', giờ đẩy đơn ' + col['push_text'] + ', tạo lúc ' + (col['created_raw'] or 'chưa có') + '; thanh toán: ' + col['pay_note'] + '.') if col['order_found'] == 1 else ''"
               }
             ]
           },
@@ -882,7 +900,55 @@
             "version": "1.0.1"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-24.1#4.1",
-          "title": "Dữ kiện đơn: đọc được / RSA từ chối / chưa tra được, trạng thái + kênh bán (tập S / C là dữ liệu bước), giờ đẩy đơn gắn +07:00, câu thanh toán",
+          "title": "Dữ kiện đơn: đọc được / RSA từ chối / chưa tra được, trạng thái + kênh bán (tập S / C là dữ liệu bước), giờ đẩy đơn / tạo đơn giữ offset của hệ thống (không có offset ⇒ +07:00), isCOD Y/N, câu thanh toán",
+          "type": "ai_generated"
+        },
+        {
+          "depends_on": [
+            "s01b_order_facts"
+          ],
+          "guard": "s01b_order_facts.rows_derived.0.order_found == 1",
+          "id": "s01c_order_times",
+          "inputs": {
+            "rows": [
+              {
+                "order_code": "${s01b_order_facts.rows_derived.0.order_code}",
+                "push_raw": "${s01b_order_facts.rows_derived.0.push_raw}",
+                "push_at_iso": "${s01b_order_facts.rows_derived.0.push_at_iso}",
+                "created_raw": "${s01b_order_facts.rows_derived.0.created_raw}",
+                "created_at_iso": "${s01b_order_facts.rows_derived.0.created_at_iso}",
+                "status_text": "${s01b_order_facts.rows_derived.0.status_text}",
+                "channel_text": "${s01b_order_facts.rows_derived.0.channel_text}",
+                "pay_note": "${s01b_order_facts.rows_derived.0.pay_note}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {
+              "push_at_iso": "ISO8601",
+              "created_at_iso": "ISO8601"
+            },
+            "derivations": [
+              {
+                "as": "push_text",
+                "expr": "dt_text(dt_in_zone(col['push_at_iso'], run_zone), 'dd/MM/yyyy HH:mm') if regex_match(cell_text(col['push_raw']), '^(19|20)[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])[T ]([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?([.][0-9]+)?(Z|[+-][0-9]{2}:?[0-9]{2})$') else ((regex_extract(cell_text(col['push_raw']), '^[0-9]{4}-[0-9]{2}-([0-9]{2})', 1) + '/' + regex_extract(cell_text(col['push_raw']), '^[0-9]{4}-([0-9]{2})', 1) + '/' + regex_extract(cell_text(col['push_raw']), '^([0-9]{4})', 1) + ' ' + regex_extract(cell_text(col['push_raw']), '^.{10}[T ]([0-9]{2}:[0-9]{2})', 1)) if regex_match(cell_text(col['push_raw']), '^(19|20)[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])[T ]([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?([.][0-9]+)?$') else (cell_text(col['push_raw']) or 'chưa có'))"
+              },
+              {
+                "as": "created_text",
+                "expr": "dt_text(dt_in_zone(col['created_at_iso'], run_zone), 'dd/MM/yyyy HH:mm') if regex_match(cell_text(col['created_raw']), '^(19|20)[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])[T ]([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?([.][0-9]+)?(Z|[+-][0-9]{2}:?[0-9]{2})$') else ((regex_extract(cell_text(col['created_raw']), '^[0-9]{4}-[0-9]{2}-([0-9]{2})', 1) + '/' + regex_extract(cell_text(col['created_raw']), '^[0-9]{4}-([0-9]{2})', 1) + '/' + regex_extract(cell_text(col['created_raw']), '^([0-9]{4})', 1) + ' ' + regex_extract(cell_text(col['created_raw']), '^.{10}[T ]([0-9]{2}:[0-9]{2})', 1)) if regex_match(cell_text(col['created_raw']), '^(19|20)[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])[T ]([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?([.][0-9]+)?$') else (cell_text(col['created_raw']) or 'chưa có'))"
+              },
+              {
+                "as": "order_note",
+                "expr": "'Đơn ' + cell_text(col['order_code']) + ': ' + cell_text(col['status_text']) + ', kênh bán ' + cell_text(col['channel_text']) + ((', tạo lúc ' + col['created_text']) if col['created_text'] != 'chưa có' else '') + ((', đẩy đơn lúc ' + col['push_text']) if col['push_text'] != 'chưa có' else ', chưa có giờ đẩy đơn') + ', ' + cell_text(col['pay_note']) + '.'"
+              }
+            ]
+          },
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-24.1#4.1",
+          "title": "Giờ đẩy đơn / tạo đơn theo giờ Việt Nam (dd/MM/yyyy HH:mm; hệ thống trả UTC +00:00 hoặc giờ VN không offset) + dòng dữ kiện đơn của ghi chú ticket",
           "type": "ai_generated"
         },
         {
@@ -1083,6 +1149,10 @@
               {
                 "as": "has_timed",
                 "expr": "1 if col['timed_count'] > 0 else 0"
+              },
+              {
+                "as": "has_tickets",
+                "expr": "1 if col['ticket_count'] > 0 else 0"
               }
             ]
           },
@@ -1135,7 +1205,7 @@
             "version": "1.0.1"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-24.1#4.3",
-          "title": "So giờ cùng mốc đến giây: giờ đẩy đơn (giờ VN, đã gắn +07:00) đọc được và không sớm hơn giờ tạo đơn; giờ phân công (UTC) sau giờ đẩy đơn (R-7, AD-4)",
+          "title": "So giờ cùng mốc đến giây: giờ đẩy đơn (offset của hệ thống, không có thì +07:00) đọc được và không sớm hơn giờ tạo đơn; giờ phân công (UTC) sau giờ đẩy đơn (R-7, AD-4)",
           "type": "ai_generated"
         },
         {
@@ -1192,6 +1262,7 @@
             "unless": "s00b_ticket_facts.rows_derived.0.go != 1"
           },
           "depends_on": [
+            "s01c_order_times",
             "s02c_compare",
             "s02d_ticket_rows"
           ],
@@ -1207,12 +1278,13 @@
                 "fields_missing": "${s01b_order_facts.rows_derived.0.fields_missing}",
                 "in_scope": "${s01b_order_facts.rows_derived.0.in_scope}",
                 "more_pages": "${s02b_assignment_facts.rows_derived.0.more_pages?}",
+                "has_tickets": "${s02b_assignment_facts.rows_derived.0.has_tickets?}",
                 "has_timed": "${s02b_assignment_facts.rows_derived.0.has_timed?}",
                 "push_ok": "${s02c_compare.rows_derived.0.push_ok?}",
                 "after_push": "${s02c_compare.rows_derived.0.after_push?}",
                 "status_text": "${s01b_order_facts.rows_derived.0.status_text?}",
                 "channel_text": "${s01b_order_facts.rows_derived.0.channel_text?}",
-                "push_text": "${s01b_order_facts.rows_derived.0.push_text?}",
+                "push_text": "${s01c_order_times.rows_derived.0.push_text?}",
                 "assigned_text": "${s02c_compare.rows_derived.0.assigned_text?}",
                 "assignee": "${s02b_assignment_facts.rows_derived.0.assignee?}",
                 "ticket_count": "${s02b_assignment_facts.rows_derived.0.ticket_count?}",
@@ -1412,9 +1484,41 @@
                 ]
               },
               {
+                "id": "assignment_not_found",
+                "severity": "info",
+                "reason": "Bước 4.2: đơn đã thanh toán / đẩy đơn, tra mã đơn trên màn Phân công không có phiếu phân công nào của đơn — không lỗi (đổi loại Support Request, phản hồi Requester theo mẫu hỗ trợ hoàn tất)",
+                "conditions": [
+                  {
+                    "column": "order_found",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "fields_missing",
+                    "op": "==",
+                    "value": 0
+                  },
+                  {
+                    "column": "in_scope",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "more_pages",
+                    "op": "==",
+                    "value": 0
+                  },
+                  {
+                    "column": "has_tickets",
+                    "op": "==",
+                    "value": 0
+                  }
+                ]
+              },
+              {
                 "id": "not_an_error",
                 "severity": "info",
-                "reason": "Bước 4.3 → Bước 8: không có phiếu phân công nào có giờ phân công — không có bằng chứng lỗi (AD-5)",
+                "reason": "Bước 4.3 → Bước 8: màn Phân công có phiếu của đơn nhưng không phiếu nào có giờ phân công — không có bằng chứng lỗi (AD-5)",
                 "conditions": [
                   {
                     "column": "order_found",
@@ -1440,6 +1544,11 @@
                     "column": "has_timed",
                     "op": "==",
                     "value": 0
+                  },
+                  {
+                    "column": "has_tickets",
+                    "op": "==",
+                    "value": 1
                   }
                 ]
               },
@@ -1492,7 +1601,7 @@
             "version": "1.1.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-24.1#4.3",
-          "title": "Kết luận tất định (bảng luật, các dòng loại trừ nhau): không thấy đơn / thiếu trường / ngoài phạm vi / chưa xem hết phiếu / thiếu giờ đẩy đơn / phân công sau giờ đẩy đơn / không lỗi",
+          "title": "Kết luận tất định (bảng luật, các dòng loại trừ nhau): không thấy đơn / thiếu trường / ngoài phạm vi / chưa xem hết phiếu / thiếu giờ đẩy đơn / phân công sau giờ đẩy đơn / không thấy phiếu của đơn / không lỗi",
           "type": "ai_generated"
         },
         {
@@ -1529,7 +1638,7 @@
           "depends_on": [
             "s03b_conclusion"
           ],
-          "guard": "s03b_conclusion.rows_mapped.0.check_id in ['assigned_after_push', 'not_an_error'] and s01b_order_facts.rows_derived.0.order_found == 1",
+          "guard": "s03b_conclusion.rows_mapped.0.check_id in ['assigned_after_push', 'not_an_error', 'assignment_not_found'] and s01b_order_facts.rows_derived.0.order_found == 1",
           "id": "s03c_evidence_order",
           "inputs": {
             "rows": [
@@ -1547,11 +1656,11 @@
               },
               {
                 "label": "Thời gian đẩy đơn",
-                "value": "${s01b_order_facts.rows_derived.0.push_text}"
+                "value": "${s01c_order_times.rows_derived.0.push_text}"
               },
               {
                 "label": "Thời gian tạo đơn",
-                "value": "${s01b_order_facts.rows_derived.0.created_raw}"
+                "value": "${s01c_order_times.rows_derived.0.created_text}"
               },
               {
                 "label": "Thanh toán",
@@ -1601,7 +1710,7 @@
           "depends_on": [
             "s03c_evidence_order"
           ],
-          "guard": "s03b_conclusion.rows_mapped.0.check_id in ['assigned_after_push', 'not_an_error'] and s01b_order_facts.rows_derived.0.go_tickets == 1",
+          "guard": "s03b_conclusion.rows_mapped.0.check_id in ['assigned_after_push', 'not_an_error', 'assignment_not_found'] and s01b_order_facts.rows_derived.0.go_tickets == 1",
           "id": "s03c_evidence_assignment",
           "inputs": {
             "rows": "${s02d_ticket_rows.rows_derived}",
@@ -1692,10 +1801,10 @@
                 "issue_key": "${issue_key}",
                 "issue_type": "${s00a_jira_get_issue.issuetype?}",
                 "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
-                "order_note": "${s01b_order_facts.rows_derived.0.order_note?}",
+                "order_note": "${s01c_order_times.rows_derived.0.order_note?}",
                 "status_text": "${s01b_order_facts.rows_derived.0.status_text?}",
                 "channel_text": "${s01b_order_facts.rows_derived.0.channel_text?}",
-                "push_text": "${s01b_order_facts.rows_derived.0.push_text?}",
+                "push_text": "${s01c_order_times.rows_derived.0.push_text?}",
                 "pay_phrase": "${s01b_order_facts.rows_derived.0.pay_phrase?}",
                 "in_s": "${s01b_order_facts.rows_derived.0.in_s?}",
                 "in_c": "${s01b_order_facts.rows_derived.0.in_c?}",
@@ -1722,12 +1831,8 @@
                 "expr": "cell_text(col['check_id'])"
               },
               {
-                "as": "ticket_sentence",
-                "expr": "'Ticket ' + col['issue_key'] + ((' (' + cell_text(col['issue_type']) + ')') if cell_text(col['issue_type']) != '' else '') + ': đơn ecom ' + (cell_text(col['order_code']) or '(ticket chưa có mã đơn)') + ' đã thanh toán / đẩy COD / hoàn tất mà vẫn phân công về sale ecom.'"
-              },
-              {
                 "as": "assignment_note",
-                "expr": "('Màn Phân công: ' + cell_text(int(num(col['ticket_count'] or 0))) + ' phiếu khớp mã đơn' + ((', ' + cell_text(int(num(col['unassigned_count'] or 0))) + ' phiếu chưa có giờ phân công') if num(col['unassigned_count'] or 0) > 0 else '') + ((', phân công muộn nhất cho NV ' + cell_text(col['assignee']) + ' lúc ' + cell_text(col['assigned_text'])) if num(col['timed_count'] or 0) > 0 else '') + '.') if cell_text(col['ticket_count']) != '' else ''"
+                "expr": "(('Màn Quản lý phân công: tra mã đơn không thấy phiếu phân công nào của đơn.') if num(col['ticket_count'] or 0) == 0 else ('Màn Quản lý phân công: ' + cell_text(int(num(col['ticket_count'] or 0))) + ' phiếu của đơn' + ((', ' + cell_text(int(num(col['unassigned_count'] or 0))) + ' phiếu chưa có giờ phân công') if num(col['unassigned_count'] or 0) > 0 else '') + ((', phân công muộn nhất cho NV ' + cell_text(col['assignee']) + ' lúc ' + cell_text(col['assigned_text'])) if num(col['timed_count'] or 0) > 0 else '') + '.')) if cell_text(col['ticket_count']) != '' else ''"
               },
               {
                 "as": "is_error",
@@ -1735,11 +1840,11 @@
               },
               {
                 "as": "conclusion_sentence",
-                "expr": "'Kết luận: ' + ('chưa xem được đơn trên hệ thống bán hàng ecom (hệ thống từ chối hoặc không có đơn)' if col['cid'] == 'order_not_found' else (('Đơn ' + cell_text(col['order_code']) + ' (' + cell_text(col['status_text']) + ', nguồn ' + cell_text(col['channel_text']) + ') đẩy đơn lúc ' + cell_text(col['push_text']) + '; màn Phân công giao cho NV ' + cell_text(col['assignee']) + ' lúc ' + cell_text(col['assigned_text']) + ' — sau giờ đẩy đơn. Bằng chứng: 2 ảnh đính kèm') if col['is_error'] == 1 else ('không lỗi phân công' if col['cid'] == 'not_an_error' else 'chưa có'))) + '.'"
+                "expr": "'Kết luận: ' + ('đơn không có trên hệ thống bán hàng ecom (hệ thống bán hàng từ chối hoặc không trả đơn).' if col['cid'] == 'order_not_found' else ('đơn bị phân công về sale ecom sau giờ đẩy đơn (ảnh chi tiết đơn và màn Quản lý phân công đính kèm).' if col['is_error'] == 1 else ('không lỗi phân công: đơn đã thanh toán / đẩy đơn và không có phiếu phân công nào của đơn trên màn Quản lý phân công (ảnh chi tiết đơn và màn Quản lý phân công đính kèm).' if col['cid'] == 'assignment_not_found' else ('không lỗi phân công.' if col['cid'] == 'not_an_error' else 'chưa có.'))))"
               },
               {
                 "as": "ticket_note",
-                "expr": "join_text([x for x in [col['ticket_sentence'], cell_text(col['order_note']), col['assignment_note'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
+                "expr": "join_text([x for x in [cell_text(col['order_note']), col['assignment_note'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
               },
               {
                 "as": "evidence_files",
@@ -1751,11 +1856,11 @@
               },
               {
                 "as": "not_error_cause",
-                "expr": "('Đơn chưa ở trạng thái đã đẩy đơn hoặc hoàn tất.' if num(col['in_s'] or 0) != 1 else ('Đơn không đến từ App KH hoặc Web NT Long Châu.' if num(col['in_c'] or 0) != 1 else ('Màn Phân công không có phiếu phân công cho đơn này.' if num(col['ticket_count'] or 0) == 0 else ('Màn Phân công chưa ghi giờ phân công cho đơn này.' if num(col['timed_count'] or 0) == 0 else ('Đơn được phân công lúc ' + cell_text(col['assigned_text']) + ', trước khi đẩy đơn lúc ' + cell_text(col['push_text']) + '.'))))) if col['cid'] == 'not_an_error' else ''"
+                "expr": "('Đơn chưa ở trạng thái đã đẩy đơn hoặc hoàn tất.' if num(col['in_s'] or 0) != 1 else ('Đơn không đến từ App KH hoặc Web NT Long Châu.' if num(col['in_c'] or 0) != 1 else ('Màn Phân công chưa ghi giờ phân công cho đơn này.' if num(col['timed_count'] or 0) == 0 else ('Đơn được phân công lúc ' + cell_text(col['assigned_text']) + ', trước khi đẩy đơn lúc ' + cell_text(col['push_text']) + '.')))) if col['cid'] == 'not_an_error' else ''"
               },
               {
                 "as": "reply_result",
-                "expr": "('AMS chưa xem được đơn ' + cell_text(col['order_code']) + ' trên RSA Ecom.') if col['cid'] == 'order_not_found' else (('Đơn ' + cell_text(col['order_code']) + ': ' + cell_text(col['status_text']) + ', ' + cell_text(col['pay_phrase']) + '.') if col['cid'] == 'not_an_error' else '')"
+                "expr": "('Đơn ' + cell_text(col['order_code']) + ' không có trên hệ thống bán hàng ecom.') if col['cid'] == 'order_not_found' else (('Đơn ' + cell_text(col['order_code']) + ': ' + cell_text(col['status_text']) + ', ' + cell_text(col['pay_phrase']) + '.') if col['cid'] == 'not_an_error' else '')"
               },
               {
                 "as": "reply_cause",
@@ -1763,11 +1868,19 @@
               },
               {
                 "as": "reply_action",
-                "expr": "'Nhờ anh chị kiểm tra lại số đơn; nếu đúng, anh chị phản hồi để AMS kiểm tiếp.' if col['cid'] == 'order_not_found' else ('Nếu vẫn thấy đơn bị phân công sai, anh chị gửi ảnh màn Phân công có giờ phân công lên ticket.' if col['cid'] == 'not_an_error' else '')"
+                "expr": "'Nhờ anh/chị kiểm tra lại mã đơn trên ticket. Nếu mã đơn đúng, anh/chị phản hồi lại để AMS tiếp tục kiểm tra ạ.' if col['cid'] == 'order_not_found' else ('Nếu vẫn tiếp tục có nhu cầu kiểm tra, anh/chị vui lòng cập nhật lại mô tả lỗi/hình ảnh đính kèm cho chính xác ạ.' if col['cid'] == 'not_an_error' else '')"
+              },
+              {
+                "as": "reporter_tag",
+                "expr": "('[~' + regex_extract(cell_text(col['reporter_user']), '^\\\\s*([A-Za-z0-9._-]{2,64})\\\\s*$', 1) + ']') if regex_extract(cell_text(col['reporter_user']), '^\\\\s*([A-Za-z0-9._-]{2,64})\\\\s*$', 1) else 'anh/chị'"
+              },
+              {
+                "as": "reply_text",
+                "expr": "('Yêu cầu đã được hỗ trợ hoàn tất. Nhờ ' + col['reporter_tag'] + ' kiểm tra lại giúp em nhé.') if col['cid'] == 'assignment_not_found' else ''"
               },
               {
                 "as": "issue_type_to",
-                "expr": "'Support Request' if col['cid'] == 'not_an_error' else ''"
+                "expr": "'Support Request' if col['cid'] in ['not_an_error', 'assignment_not_found'] else ''"
               },
               {
                 "as": "requester_user",
@@ -1788,7 +1901,7 @@
             "version": "1.0.1"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-24.1#5",
-          "title": "Viết ghi chú ticket (số liệu so sánh cho dev), danh sách 2 ảnh, câu phản hồi Requester, đổi loại ticket khi không lỗi",
+          "title": "Viết ghi chú ticket (dữ kiện đơn, màn Phân công, kết luận), danh sách ảnh, câu phản hồi Requester, đổi loại ticket khi không lỗi",
           "type": "ai_generated"
         },
         {
@@ -1809,7 +1922,7 @@
           "depends_on": [
             "s03d_ticket_text"
           ],
-          "guard": "s03b_conclusion.rows_mapped.0.check_id in ['assigned_after_push', 'not_an_error', 'order_not_found'] and (s03b_conclusion.rows_mapped.0.check_id != 'assigned_after_push' or pl or s03b_conclusion.rows_mapped.0.conclusion)",
+          "guard": "s03b_conclusion.rows_mapped.0.check_id in ['assigned_after_push', 'not_an_error', 'order_not_found', 'assignment_not_found'] and (s03b_conclusion.rows_mapped.0.check_id != 'assigned_after_push' or pl or s03b_conclusion.rows_mapped.0.conclusion)",
           "id": "s03e_handoff",
           "params": {
             "allowed_targets": [
@@ -1838,6 +1951,7 @@
               "reply_result": "${s03d_ticket_text.rows_derived.0.reply_result}",
               "reply_cause": "${s03d_ticket_text.rows_derived.0.reply_cause}",
               "reply_action": "${s03d_ticket_text.rows_derived.0.reply_action}",
+              "reply_text": "${s03d_ticket_text.rows_derived.0.reply_text}",
               "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
               "confirmed": "${s03d_ticket_text.rows_derived.0.handoff_confirmed?}",
               "issue_type_to": "${s03d_ticket_text.rows_derived.0.issue_type_to}"
@@ -1852,14 +1966,14 @@
             "version": "1.3.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-24.1#5",
-          "title": "Kết luận → WF-W1-02, một phiếu cho mọi kết luận (phân công sau giờ đẩy đơn ⇒ PL1.2, team RSA ecom + 2 ảnh; không lỗi ⇒ phản hồi tình trạng thanh toán, đổi loại ticket Support Request; không thấy đơn ⇒ hỏi lại Requester); ghi sau khi Monitor duyệt (Bước 5 / 8)",
+          "title": "Kết luận → WF-W1-02, một phiếu cho mọi kết luận (phân công sau giờ đẩy đơn ⇒ PL1.2, team RSA ecom + 2 ảnh; không lỗi ⇒ phản hồi tình trạng thanh toán, đổi loại ticket Support Request; không thấy đơn ⇒ hỏi lại Requester; không thấy phiếu của đơn ⇒ chưa kết luận, Monitor kiểm tay, báo Requester đang chuyển team kiểm tra); ghi sau khi Monitor duyệt (Bước 5 / 8)",
           "type": "ai_generated"
         }
       ],
       "tenant_timezone": "Asia/Ho_Chi_Minh",
       "workflow_id": "wf_ams_inc_24_1"
     },
-    "description": "Đơn ecom đã thanh toán / đẩy COD / hoàn tất vẫn phân công về sale ecom. Đầu vào: mã đơn ecom; ảnh lỗi (đơn hàng, màn Quản lý phân công). Kết quả: Bước 5: giờ phân công sau giờ đẩy đơn → PL1.2; Bước 8: không lỗi → phản hồi Requester tình trạng thanh toán.",
+    "description": "Đơn ecom đã thanh toán / đẩy COD / hoàn tất vẫn phân công về sale ecom. Đầu vào: mã đơn ecom; ảnh lỗi (đơn hàng, màn Quản lý phân công). Kết quả: Bước 5: giờ phân công sau giờ đẩy đơn → PL1.2; Bước 8: không lỗi → phản hồi Requester tình trạng thanh toán; không thấy phiếu phân công của đơn → chưa kết luận, Monitor kiểm tay.",
     "domain": "ams",
     "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_24_1.jsonl",
     "id": "wf_ams_inc_24_1",
@@ -1888,8 +2002,18 @@
         "kind": "chat"
       }
     ],
-    "version": "1.0.1"
+    "version": "1.3.0"
   },
+  "include_blocks": [
+    {
+      "block": "ams_ticket_fields",
+      "params": {
+        "use_case": "INC-24.1",
+        "workflow_id": "wf_ams_inc_24_1"
+      },
+      "before": "s00b_ticket_facts"
+    }
+  ],
   "mcp_servers": [
     {
       "allow_tools": [

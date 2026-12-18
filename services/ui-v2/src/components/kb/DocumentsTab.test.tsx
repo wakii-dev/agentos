@@ -6,6 +6,7 @@ import { DocumentsTab } from "@/components/kb/DocumentsTab";
 import { kbApi } from "@/lib/kbApi";
 import { kbFaqApi } from "@/lib/kbFaqApi";
 import { kbLifecycleApi } from "@/lib/kbLifecycleApi";
+import { kbWorklistApi } from "@/lib/kbWorklistApi";
 import type { KbDocumentPage, KbLifecycleDocument } from "@/lib/kbDocTypes";
 import type { KbWarningItem } from "@/lib/kbLifecycleTypes";
 
@@ -27,6 +28,10 @@ vi.mock("@/lib/kbLifecycleApi", async (importOriginal) => {
     ...actual,
     kbLifecycleApi: { ...actual.kbLifecycleApi, myPermissions: vi.fn(), listWarnings: vi.fn() },
   };
+});
+vi.mock("@/lib/kbWorklistApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/kbWorklistApi")>();
+  return { ...actual, kbWorklistApi: { ...actual.kbWorklistApi, counts: vi.fn() } };
 });
 vi.mock("@/lib/kbFaqApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/kbFaqApi")>();
@@ -91,6 +96,7 @@ beforeEach(() => {
     day: "2026-10-28", items: [warning(41, "ocr_over_sla"), warning(41, "empty_faq_serving"), warning(52, "faq_over_sla")],
     counts: { ocr_over_sla: 1, empty_faq_serving: 1, faq_over_sla: 1 },
   });
+  vi.mocked(kbWorklistApi.counts).mockResolvedValue({});
   vi.mocked(kbApi.listDocuments).mockResolvedValue(page());
   vi.mocked(kbApi.listScopes).mockResolvedValue([
     { id: 3, shared: false, business_unit: null, label: "FPTShop", aliases: [], source_department_codes: [], status: "active" },
@@ -272,6 +278,49 @@ describe("R-48 — chip “Cần xử lý · n” (dùng lại /kb/warnings)", (
   });
 });
 
+describe("#3123 — chip “Chờ duyệt OCR · n” = badge của tab", () => {
+  it("badge có việc ⇒ chip mang đúng số đó; bấm ⇒ lọc Trạng thái = Chờ duyệt OCR, về trang đầu; bấm lại ⇒ bỏ lọc", async () => {
+    vi.mocked(kbWorklistApi.counts).mockResolvedValue({ documents: 3, faq: 7 });
+    renderTab();
+    const chip = await screen.findByTestId("doc-ocr-review-chip");
+    expect(chip.textContent).toBe("Chờ duyệt OCR · 3");
+    expect(chip.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(chip);
+    // #3125: chip gửi đúng điều kiện badge đếm — trạng thái + phòng ban của người xem.
+    await waitFor(() => expect(lastFilters()).toMatchObject({ lifecycle_status: "ocr_review", my_departments: true, offset: 0 }));
+    expect(screen.getByTestId("doc-ocr-review-chip").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByTestId("doc-ocr-review-chip"));
+    await waitFor(() => expect(lastFilters()?.lifecycle_status).toBeUndefined());
+    expect(lastFilters()?.my_departments).toBeUndefined();
+  });
+
+  it("#3125: chip đang bật — lọc khác (danh mục) giữ phạm vi của chip; đổi Trạng thái ⇒ bỏ phạm vi", async () => {
+    vi.mocked(kbWorklistApi.counts).mockResolvedValue({ documents: 3 });
+    renderTab();
+    fireEvent.click(await screen.findByTestId("doc-ocr-review-chip"));
+    await waitFor(() => expect(lastFilters()?.my_departments).toBe(true));
+    fireEvent.change(screen.getByLabelText("Danh mục"), { target: { value: "1" } });
+    await waitFor(() => expect(lastFilters()).toMatchObject({ category_id: 1, lifecycle_status: "ocr_review", my_departments: true }));
+    fireEvent.change(screen.getByLabelText("Trạng thái"), { target: { value: "effective" } });
+    await waitFor(() => expect(lastFilters()).toMatchObject({ lifecycle_status: "effective" }));
+    expect(lastFilters()?.my_departments).toBeUndefined();
+    expect(screen.getByTestId("doc-ocr-review-chip").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("badge không có việc ⇒ không có chip", async () => {
+    renderTab();
+    await screen.findByTestId("doc-needs-action");
+    await waitFor(() => expect(kbWorklistApi.counts).toHaveBeenCalled());
+    expect(screen.queryByTestId("doc-ocr-review-chip")).toBeNull();
+  });
+
+  it("danh sách lên trước: không còn biểu mẫu nằm sẵn trên trang", async () => {
+    renderTab();
+    await screen.findByTestId("doc-needs-action");
+    expect(screen.queryByLabelText("Tệp văn bản")).toBeNull();
+  });
+});
+
 describe("Biểu mẫu tải lên theo vai", () => {
   it("Quản trị chỉ xem (admin_read_only) ⇒ không có biểu mẫu tải lên", async () => {
     vi.mocked(kbLifecycleApi.myPermissions).mockResolvedValue({
@@ -289,7 +338,8 @@ describe("Biểu mẫu tải lên theo vai", () => {
 
   it("R-4: ô danh mục chỉ có danh mục của phòng ban người xem có cấp", async () => {
     renderTab();
-    const picker = await screen.findByLabelText("Danh mục nghiệp vụ *");
+    fireEvent.click(await screen.findByRole("button", { name: "Thêm văn bản" }));
+    const picker = await screen.findByLabelText(/^Danh mục nghiệp vụ/);
     await waitFor(() => expect(within(picker).queryByRole("option", { name: "Nhân sự" })).toBeTruthy());
     expect(within(picker).queryByRole("option", { name: "Kế toán" })).toBeNull();
     expect(within(picker).queryByRole("option", { name: "Cũ" })).toBeNull();

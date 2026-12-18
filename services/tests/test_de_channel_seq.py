@@ -292,7 +292,7 @@ def test_the_hard_denials_are_the_hosts_spelling():
     # teach-recorded-workflow-e2e, T-7 host side).
     source = "".join((root / name).read_text()
                      for name in ("enforcer.rs", "policy.rs", "write_confirm.rs",
-                                  "profiles.rs", "test_replay.rs"))
+                                  "profiles.rs", "test_replay.rs", "folder_scope.rs"))
     for reason in dispatch.HOST_HARD_DENIALS:
         assert f'"{reason}"' in source, reason
 

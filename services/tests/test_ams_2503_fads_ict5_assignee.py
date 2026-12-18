@@ -75,9 +75,10 @@ def _pl_rows(project: str, pl: str) -> list[dict]:
 
 def test_fads_ict5_has_one_row_and_the_table_version_moved():
     table = _table()
-    assert table["version"] == "1.6.0"
+    assert table["version"] == "1.7.0"  # #2991 resync: 1.7.0 adds FADS · «8.ICT - Hệ thống khác», no assignee (#2757)
     assert [r["assignee"] for r in _pl_rows("FADS", "ICT5")] == ["VanLTB8"]
-    assert len(table["rows"]) == 37
+    assert len(table["rows"]) == 38
+    assert [r["assignee"] for r in _pl_rows("FADS", "8.ICT - Hệ thống khác")] == [""]
     overlay = json.loads(OVERLAY.read_text("utf-8"))
     authored = next(t for t in overlay["pack"]["tables"] if t["name"] == TABLE)
     assert (authored["version"], authored["rows"]) == (table["version"], table["rows"])

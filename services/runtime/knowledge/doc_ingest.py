@@ -108,23 +108,23 @@ def write_sections(
 def write_chunks(
     conn: Any, document_id: int, chunks: Sequence[Chunk],
     section_ids: dict[int, int], embeddings: Sequence[Sequence[float]],
-    metadata: dict[str, Any] | None = None,
+    metadata: dict[str, Any] | None = None, *, doc_title: str = "", metas: Sequence[str] | None = None,
 ) -> int:
-    """Insert ``kb_chunk`` rows (embedding + section linkage + page). Returns count."""
+    """Insert ``kb_chunk`` rows (embedding + section + page + ``doc_title``, #2967)."""
     if len(chunks) != len(embeddings):
         raise ValueError(
             f"chunk/embedding mismatch: {len(chunks)} chunks vs {len(embeddings)} vectors"
         )
-    meta_json = json.dumps(metadata or {})
+    from .guard_plane_scan import stamped_metas
     with conn.cursor() as cur:
-        for chunk, embedding in zip(chunks, embeddings):
+        for chunk, embedding, meta_json in zip(chunks, embeddings, metas or stamped_metas(metadata, chunks, document_id)):
             cur.execute(
                 "INSERT INTO kb_chunk (document_id, ord, text, embedding, metadata, "
-                "section_path, page_from, section_id) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                "section_path, page_from, section_id, doc_title) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (document_id, chunk.ord, chunk.text, json.dumps(list(embedding)),
                  meta_json, chunk.section_path, chunk.page_from,
-                 section_ids.get(chunk.section_ord)),
+                 section_ids.get(chunk.section_ord), doc_title or ""),
             )
     return len(chunks)
 

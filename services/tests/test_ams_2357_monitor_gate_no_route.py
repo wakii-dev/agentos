@@ -114,7 +114,9 @@ def test_a_ticket_without_a_route_and_an_ams_monitor_is_left_alone():
     assert (got["applies"], got["monitor"], got["monitor_reassign"]) == (1, ams, False)
     assert got["monitor_source"] == "giữ Monitor đang có trên ticket"
     vars_ = _vars(got, "")
-    assert _guard("s07e_fields_handoff", vars_) is False
+    # #2993 R-13: empty Assignee ⇒ W1-02 sets Assignee = Monitor (was: nothing to hand over)
+    assert (got["assign_pending"], got["assignee"]) == (True, ams)
+    assert _guard("s07e_fields_handoff", vars_) is True
     assert _guard("s07c_action", vars_) is False
 
 

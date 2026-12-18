@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Phiếu duyệt: dòng phiếu gửi thư gọn lại, ghi chú chỉ hỏi khi Từ chối</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+
+  .mock { display: flex; justify-content: space-between; gap: 16px; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; font-size: 14px; margin-bottom: 8px; }
+  .mock.new { border-color: var(--ok); }
+  .mock > div:first-child { min-width: 0; } .one { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; } .lnk { color: var(--accent); font-size: 12px; }
+  .small { font-size: 12px; }
+  .popup { max-width: 420px; border: 1px solid var(--ok); border-radius: 16px; font-size: 14px; margin: 12px 0; }
+  .ph, .pf { display: flex; justify-content: space-between; padding: 12px 16px; } .ph { border-bottom: 1px solid var(--line); } .pf { border-top: 1px solid var(--line); justify-content: flex-end; gap: 8px; }
+  .pb { padding: 12px 16px; } .ta { border: 1px solid var(--line); background: var(--code-bg); border-radius: 10px; padding: 8px 12px; min-height: 64px; margin: 6px 0; }
+  .btn { border: 1px solid var(--line); border-radius: 10px; padding: 5px 12px; } .btn.red { color: var(--err); border-color: var(--err); } .req { color: var(--err); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Phiếu duyệt: dòng phiếu gửi thư gọn lại, ghi chú chỉ hỏi khi Từ chối</h1>
+  <div class="sub">Spec slug <code>approval-mail-row-reject-note</code> · Owner B (Builder) · Born 2026-12-17</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-17</td><td>Bản nháp đầu. <span class="lock">Đã duyệt 2026-12-17 (B)</span></td></tr>
+      <tr><td>2026-12-17</td><td>Thêm R-9, R-10, T-7, OQ-4, OQ-5 (B): trong phiếu gửi thư, khối «Ghi chú từ quy trình» đổi thành «Nội dung mail». Việc này thêm một endpoint đọc ở API.</td></tr>
+      <tr><td>2026-12-17</td><td>Chốt OQ-3 (B, cách 2): phiếu thư đã duyệt / đã từ chối giữ thêm dòng người quyết định và thời gian.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Yêu cầu gốc (B, 2026-12-17), trích nguyên văn:</p>
+    <ul>
+      <li>«cái phiếu duyệt gửi thư cần thêm 1) nếu có mã ticket thì ghi kiểu &lt;mã ticket&gt; rồi tới &lt;Duyệt gửi thư&gt;, không có thì chỉ &lt;Duyệt gửi thư&gt;»</li>
+      <li>«2) Phiếu thư nhìn từ ngoài chỉ gồm dòng trên mà tôi mới nói, bên dưới thì gồm 2 dóng: Tiêu đề và đang To ai»</li>
+      <li>«này là cho tất cả phiếu duyệt: hiện phần ghi chú hiện hết trên tất cả phiếu, sau đó chỉ khi bấm từ chối mới pop up lên cái ghi chú»</li>
+      <li>«trong phiếu gửi thư có phần ghi chú quy trình á, đổi cái đó thành nội dung mâil»</li>
+    </ul>
+    <h3>Hiện trạng (đọc code <code>origin/ci</code> 7638aacc9 và DB dev EKS, chỉ đọc)</h3>
+    <ul>
+      <li><b>Tiêu đề phiếu thư luôn là «Duyệt gửi thư».</b> Bước <code>approve_send</code> của <code>wf_mail_send</code> (<code>packs/mail-worker.json</code>) khai chữ cố định. Phần ghép <code>[mã ticket] - tên</code> của server (<code>approval_ticket.py</code>) chỉ chạy cho domain AMS; <code>wf_mail_send</code> thuộc domain <code>platform</code>.</li>
+      <li><b>Phiếu không mang mã ticket dưới dạng trường riêng.</b> Mã chỉ nằm lẫn trong <code>mail.approval_summary</code>. Hai chỗ định nghĩa thư AMS (<code>blocks/ams_data_export.json</code>, <code>fragments/wf_ams_sr_20_1.json</code>) đều gửi <code>mail.correlation_id = ${issue_key}</code>, nên mã đã có sẵn trong input.</li>
+      <li><b>Dòng phiếu thư ngoài danh sách</b> (<code>ApprovalList.tsx</code>) có tiêu đề, một dòng phụ <code>Tới a, b · tiêu đề</code>, rồi dòng người duyệt / người gửi / thời gian.</li>
+      <li><b>Ô Ghi chú</b> nằm cuối hộp quyết định của mọi phiếu còn chờ (<code>ApprovalDecisionDialog.tsx</code>), dù chỉ bắt buộc khi Từ chối (ADR-0104).</li>
+      <li><b>Phiếu không có nội dung thư.</b> Thư chỉ mang <code>mail.body_ref</code>, trỏ tới <code>body.html</code> trong kho tệp (do bước <code>write_ref</code> của quy trình AMS ghi). Khối «Ghi chú từ quy trình» hiện <code>mail.approval_summary</code>: mã ticket và tiêu đề, tên tệp, dòng confirm, link ticket. Người duyệt đang đồng ý gửi mà chưa đọc được thư.</li>
+      <li><b>Version trên dev:</b> <code>wf_mail_send</code> đã có <code>2.1.0</code> ở cả <code>fptshop</code> và <code>long_chau</code>, trong khi repo ghi <code>2.0.0</code>. Trên dev hiện không có phiếu thư nào đang chờ duyệt.</li>
+    </ul>
+    <p>Harness component (G0): #5 Governance, phần người duyệt đọc và quyết định.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Tiêu đề phiếu gửi thư có mã ticket khi thư thuộc một ticket.</td><td>Có mã ⇒ <code>[TADS-68989] - Duyệt gửi thư</code>. Không có mã, hoặc giá trị không đúng dạng mã ticket ⇒ <code>Duyệt gửi thư</code>. Áp ở cả danh sách và đầu hộp quyết định.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Dòng phiếu gửi thư ngoài danh sách chỉ gồm ba dòng; phiếu đã quyết định có thêm dòng thứ tư.</td><td>Dòng 1: tiêu đề (R-1). Dòng 2: <code>Tiêu đề: …</code>. Dòng 3: <code>To: a, b</code>. Phiếu chờ duyệt: không còn người duyệt, người gửi, thời gian. Phiếu đã duyệt / đã từ chối: thêm dòng 4 <code>Đã duyệt bởi … · giờ</code> hoặc <code>Từ chối bởi … · giờ</code>, đúng chữ và mốc giờ danh sách đang hiện hôm nay. Dòng dài bị cắt bằng dấu «…». Thiếu giá trị ⇒ «chưa có».</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Cảnh báo của phiếu thư không bị mất.</td><td>Sắp hết hạn, lý do huỷ, mức rủi ro, vượt ngưỡng, nội dung từ bên ngoài, số người đã duyệt: chỉ hiện thêm khi phiếu thật sự có. Cột phải (trạng thái, Chỉ xem, Chờ PAT, Xem ca làm) giữ nguyên.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Mọi phiếu duyệt: hộp quyết định không còn ô Ghi chú.</td><td>Mở phiếu bất kỳ ⇒ không có ô ghi chú, nhãn hay gợi ý. Bấm <b>Đồng ý duyệt</b> gửi ngay, không kèm <code>reason_note</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Mọi phiếu duyệt: bấm <b>Từ chối</b> mở hộp ghi chú.</td><td>Hộp nhỏ chồng lên phiếu, con trỏ ở sẵn trong ô. Ghi chú bắt buộc, từ 10 ký tự sau khi bỏ khoảng trắng. <b>Xác nhận từ chối</b> mới gửi; <b>Huỷ</b> hoặc Esc chỉ đóng hộp này, phiếu vẫn mở và chưa gửi gì.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Lỗi khi từ chối hiện đúng chỗ người dùng đang bấm.</td><td>Server trả lỗi ⇒ hộp ghi chú còn mở, hiện lời lỗi, chữ đã gõ còn nguyên. Đang gửi ⇒ nút bị khoá, không gửi hai lần.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Dòng danh sách của phiếu khác không đổi.</td><td>Các hình dạng phiếu trong <code>approvalOtherCardsUnchanged.test.tsx</code> có dòng danh sách y như cũ. Hộp quyết định của chúng chỉ mất phần ghi chú.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td>Trong phiếu gửi thư, khối «Nội dung mail» thay khối «Ghi chú từ quy trình».</td><td>Hiện đúng nội dung tệp <code>body_ref</code> mà bước gửi sẽ gửi: giữ xuống dòng, chữ đậm, bảng, link bấm được (mở tab mới). Không còn khối ghi chú. Đang tải ⇒ có trạng thái tải; không đọc được ⇒ báo lỗi kèm nút <b>Thử lại</b>, không bao giờ để trống im lặng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td>Đọc nội dung thư an toàn.</td><td>Người không có quyền quyết định phiếu ⇒ 403. Phiếu không phải phiếu thư, tệp không thuộc chuỗi lượt chạy này, quá cỡ hoặc mất ⇒ 404, không lộ đường dẫn. HTML được làm sạch trước khi vẽ: không script, không style, không tải ảnh từ ngoài. Mỗi lần đọc ghi nhật ký, chỉ ghi mã phiếu.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>Tài liệu theo kịp.</td><td>ADR mới thay một phần ADR-0104; hướng dẫn VN + EN và câu mô tả đầu trang Phiếu duyệt đúng với hành vi mới.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+    <p><b>Ngoài phạm vi:</b> cửa sổ duyệt của app Cowork (hiện không có ô ghi chú); tìm và lọc phiếu thư theo mã ticket (bộ lọc chỉ đọc <code>ticket_view</code>); khối «Thư sẽ gửi nếu bạn đồng ý» (Gửi tới, CC, Tiêu đề, Tệp đính kèm) giữ nguyên; sửa nội dung thư ngay trên phiếu; mã ticket cho phiếu thư tạo trước khi cập nhật.</p>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Dòng phiếu gửi thư ngoài danh sách</h3>
+    <div class="flabel">Trước</div>
+    <div class="mock">
+      <div><b>Duyệt gửi thư</b><div class="one">Tới an@example.com, binh@example.com · [Request - Data] Hỗ trợ xuất data</div>
+        <div class="muted small">Người duyệt: <b>AMS</b> · 17/12/2026 09:12</div></div>
+      <div class="side"><span class="pill p1">Chờ duyệt</span><span class="lnk">Xem ca làm →</span></div>
+    </div>
+    <div class="flabel">Sau, có mã ticket</div>
+    <div class="mock new">
+      <div><b>[TADS-68989] - Duyệt gửi thư</b><div class="one"><span class="muted">Tiêu đề:</span> [Request - Data] Hỗ trợ xuất data</div>
+        <div class="one"><span class="muted">To:</span> an@example.com, binh@example.com</div></div>
+      <div class="side"><span class="pill p1">Chờ duyệt</span><span class="lnk">Xem ca làm →</span></div>
+    </div>
+    <div class="flabel">Sau, không có mã ticket</div>
+    <div class="mock new">
+      <div><b>Duyệt gửi thư</b><div class="one"><span class="muted">Tiêu đề:</span> Thông báo lịch họp</div>
+        <div class="one"><span class="muted">To:</span> an@example.com</div></div>
+      <div class="side"><span class="pill p1">Chờ duyệt</span><span class="lnk">Xem ca làm →</span></div>
+    </div>
+    <div class="flabel">Sau, tab Đã duyệt / Đã từ chối</div>
+    <div class="mock new">
+      <div><b>[TADS-68989] - Duyệt gửi thư</b><div class="one"><span class="muted">Tiêu đề:</span> [Request - Data] Hỗ trợ xuất data</div>
+        <div class="one"><span class="muted">To:</span> an@example.com, binh@example.com</div>
+        <div class="muted small">Đã duyệt bởi <b>Nguyễn Văn A</b> · 17/12/2026 09:12</div></div>
+      <div class="side"><span class="pill p2">Đã duyệt</span><span class="lnk">Xem ca làm →</span></div>
+    </div>
+
+    <h3>Bên trong phiếu gửi thư</h3>
+    <div class="popup" style="max-width:640px">
+      <div class="ph"><b>[TADS-68989] - Duyệt gửi thư</b><span class="muted">✕</span></div>
+      <div class="pb">
+        <div class="ta"><b>Thư sẽ gửi nếu bạn đồng ý</b><br><span class="muted">Gửi tới · CC · Tiêu đề · Tệp đính kèm (giữ nguyên)</span></div>
+        <div class="ta" style="border-color:var(--ok)"><b>Nội dung mail</b><br>Kính gửi anh chị,<br>Nhờ anh chị xác nhận yêu cầu xuất dữ liệu sau:<br><b>Mục đích:</b> đối chiếu tồn kho<br><span class="lnk">Link ticket</span></div>
+      </div>
+      <div class="pf" style="justify-content:space-between"><span class="btn red">Từ chối</span><span class="btn">Đồng ý duyệt</span></div>
+    </div>
+    <div class="flow">
+      <div class="fnode act"><span class="t">Khối «Nội dung mail»</span><span class="d">Gọi khi mở phiếu thư</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">GET /approvals/{id}/mail-body</span><span class="d">Kiểm quyền như khi quyết định phiếu</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode"><span class="t">Kho tệp</span><span class="d">Đọc mail.body_ref của lượt chạy</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode act"><span class="t">Làm sạch HTML</span><span class="d">DOMPurify sẵn có, rồi mới vẽ</span></div>
+    </div>
+
+    <h3>Từ chối một phiếu (mọi loại phiếu)</h3>
+    <div class="flow">
+      <div class="fnode act"><span class="t">Hộp quyết định</span><span class="d">Không có ô ghi chú. Chân hộp: Từ chối · Đồng ý duyệt</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">Hộp «Từ chối phiếu»</span><span class="d">Mở khi bấm Từ chối; con trỏ ở ô Ghi chú</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode"><span class="t">POST /approvals/{id}/decide</span><span class="d">status=rejected + reason_note; API không đổi</span></div>
+    </div>
+    <div class="legend"><span class="l-accent">Đổi</span><span class="l-ok">Mới</span></div>
+    <div class="popup">
+      <div class="ph"><b>Từ chối phiếu</b><span class="muted">✕</span></div>
+      <div class="pb">
+        <div>Ghi chú <span class="req">*</span></div>
+        <div class="ta muted">Nói rõ vì sao từ chối để người sau tra lại được.</div>
+        <div class="muted small">Ít nhất 10 ký tự. Chỉ lưu ở nhật ký duyệt, không đăng lên Jira.</div>
+      </div>
+      <div class="pf"><span class="btn">Huỷ</span><span class="btn red">Xác nhận từ chối</span></div>
+    </div>
+
+    <h3>A. Pack: <code>mail-worker.json</code>, bước <code>approve_send</code></h3>
+    <ul>
+      <li>Thêm một khoá vào <code>payload.mail_view</code>: <code>"ticket_key": "${mail.correlation_id?}"</code>. Dấu <code>?</code>: thư không có mã ⇒ <code>null</code>, không lỗi.</li>
+      <li>Bỏ khoá <code>mail_view.note</code>: giao diện không còn dùng. <code>mail.approval_summary</code> vẫn được nhận như cũ nên quy trình gọi không phải sửa.</li>
+      <li><code>payload.title</code> giữ nguyên «Duyệt gửi thư»; <code>summary</code> giữ nguyên vì Cowork dùng làm dòng chính.</li>
+      <li><code>wf_mail_send</code> 2.0.0 ⇒ <b>3.0.0</b>, <code>pack_version</code> 1.6.0 ⇒ 1.7.0. Không dùng 2.1.0 vì dev đã có số đó; pack ship cùng số với định nghĩa khác sẽ bị từ chối đồng bộ. Kiểm lại dev ngay trước khi commit.</li>
+      <li>Không đổi quy trình AMS nào và không thêm khoá vào <code>mail</code>.</li>
+    </ul>
+
+    <h3>B. Giao diện (<code>services/ui-v2/src</code>)</h3>
+    <table>
+      <tr><th>File</th><th>Thay đổi</th></tr>
+      <tr><td><code>lib/approvalMailView.ts</code></td><td><code>MailView.ticketKey</code>: chỉ nhận chuỗi khớp toàn bộ <code>[A-Za-z][A-Za-z0-9_]*-[0-9]+</code> (cùng dạng <code>ISSUE_KEY_RE</code> của server), sai ⇒ <code>null</code>. Thêm <code>mailTitleOf(view, title)</code>: ghép mã, không ghép lần hai nếu tiêu đề đã chứa mã. Bỏ <code>mailLineOf</code>, thay bằng hai dòng riêng.</td></tr>
+      <tr><td><code>components/approvals/useApprovalTitle.ts</code></td><td>Phiếu có <code>mail_view</code> ⇒ qua <code>mailTitleOf</code>. Danh sách và hộp quyết định cùng dùng hook này nên luôn khớp nhau.</td></tr>
+      <tr><td><code>components/approvals/ApprovalMailLines.tsx</code> (mới)</td><td>Hai dòng <code>Tiêu đề</code> và <code>To</code>.</td></tr>
+      <tr><td><code>components/approvals/ApprovalList.tsx</code></td><td>Phiếu thư: vẽ hai dòng mới, ẩn vai trò người duyệt và người gửi; người quyết định + thời gian chỉ hiện khi phiếu đã duyệt / đã từ chối; giữ cảnh báo R-3; không có cảnh báo thì không vẽ dòng trống. <code>aria-label</code> gồm tiêu đề phiếu, tiêu đề thư và người nhận để các phiếu không trùng tên.</td></tr>
+      <tr><td><code>components/approvals/ApprovalRejectDialog.tsx</code> (mới)</td><td>Hộp ghi chú trên <code>Modal</code> dùng chung (đã có ngăn xếp: Esc chỉ đóng hộp trên cùng). Giữ kiểm tra <code>REASON_NOTE_MIN</code>, lỗi dưới ô và đưa con trỏ về ô.</td></tr>
+      <tr><td><code>components/approvals/ApprovalDecisionDialog.tsx</code></td><td>Bỏ phần ghi chú và state của nó; nút Từ chối mở hộp mới. Khi hộp mới đang mở, lỗi chỉ hiện trong hộp đó. Chữ ký <code>onDecide(status, note, …)</code> giữ nguyên, Đồng ý gửi <code>note = ""</code>; trang Phiếu duyệt và thẻ duyệt trong chat Tím không phải sửa.</td></tr>
+      <tr><td><code>ApprovalDecisionDialog.messages.ts</code>, <code>pages/Approvals.tsx</code>, <code>i18n/*</code></td><td>Chữ mới qua <code>t()</code>, đủ VN + EN; bỏ khoá không còn dùng.</td></tr>
+    </table>
+
+    <h3>C. Nội dung mail</h3>
+    <ul>
+      <li><b>API mới</b> <code>GET /approvals/{approval_id}/mail-body</code> trong file riêng <code>services/api/routes_approval_mail_body.py</code>, gắn qua <code>routes_approval_files.py</code> như các route cùng loại. Trả JSON <code>{"html": "…"}</code>, <code>no-store</code>. Không trả <code>text/html</code>, để mở thẳng link cũng không chạy được mã trong thư.</li>
+      <li><b>Quyền:</b> <code>approvals.decide</code> và <code>_decidable</code>, cùng luật với <code>GET /approvals/{id}/files/{file_id}</code>.</li>
+      <li><b>Nguồn:</b> <code>mail.body_ref</code> trong input của lượt chạy, chính giá trị bước <code>send</code> dùng, nên chữ người duyệt đọc là chữ được gửi. Chỉ khi phiếu có <code>mail_view</code>. Không nhận tham chiếu tệp từ request và không đưa nó vào payload phiếu.</li>
+      <li><b>Đọc tệp:</b> dùng lại <code>_require_own_file</code> và <code>read_ref_bytes</code> (đúng tenant, đúng bucket, giới hạn cỡ), giải mã UTF-8.</li>
+      <li><b>Giao diện:</b> <code>components/approvals/MailBodyPanel.tsx</code> (mới) nạp bằng TanStack Query qua client riêng <code>lib/approvalMailBodyApi.ts</code> (<code>approvalsApi.ts</code> đã đủ 500 dòng); làm sạch bằng <code>sanitizePreviewHtml</code> và vẽ theo cách của <code>DocxPreview</code>. <code>MailViewPanel</code> bỏ khối ghi chú.</li>
+      <li>Phiếu đã xong hoặc chỉ xem: không gọi API, hiện câu «Nội dung mail chỉ xem được khi phiếu còn chờ và bạn là người duyệt» (OQ-5).</li>
+      <li>Không đọc được nội dung thì <b>không khoá</b> nút Đồng ý (hôm nay người duyệt cũng không thấy nội dung); lỗi hiện rõ để họ tự quyết.</li>
+    </ul>
+
+    <h3>D. ADR</h3>
+    <p>ADR-0104 cho phép ghi chú tuỳ chọn khi Đồng ý. Bỏ ô này trên Portal là đổi quyết định đó, nên viết ADR mới (số trống kế tiếp, hiện là 0115) thay một phần ADR-0104. Phần «Từ chối phải có ghi chú từ 10 ký tự» giữ nguyên. API vẫn nhận <code>reason_note</code> khi duyệt.</p>
+
+    <h3>Boundary contracts</h3>
+    <ul>
+      <li><code>mail-worker.json</code> ⇄ <code>approvalMailView.ts</code>: khoá mới <code>ticket_key</code> (chuỗi hoặc null). Test cả hai phía.</li>
+      <li><code>GET /approvals/{id}/mail-body</code> ⇄ <code>approvalMailBodyApi.ts</code>: <code>{html: string}</code>; 403, 404, 409 thành câu lỗi đọc được. Sinh lại client nếu <code>make contracts-check</code> yêu cầu.</li>
+      <li><code>POST /approvals/{id}/decide</code>: không đổi.</li>
+    </ul>
+    <h3>IA</h3>
+    <p>Không thêm trang, route hay mục nav.</p>
+    <h3>Technology verification</h3>
+    <p>Không thêm thư viện; dùng DOMPurify đã có, React, <code>Modal</code> và i18n sẵn có. Không cần tra phiên bản.</p>
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>Dạng <code>[MÃ] - Duyệt gửi thư</code> theo đúng mẫu tiêu đề phiếu AMS đang dùng (<code>_APPROVAL_TITLE_DEFAULT</code>).</li>
+      <li>Lấy mã từ <code>correlation_id</code>, không dò chữ trong <code>approval_summary</code>. Rủi ro: quy trình sau này đặt <code>correlation_id</code> có dạng giống mã ticket nhưng không phải ticket sẽ hiện mã đó.</li>
+      <li>Huỷ hộp từ chối rồi bấm Từ chối lại trên cùng phiếu ⇒ còn chữ đã gõ; mở phiếu khác ⇒ xoá.</li>
+      <li>Phiếu bị khoá từ chối (Monitor chưa có PAT) ⇒ nút Từ chối vẫn khoá như cũ, hộp không mở.</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-0</td><td>Issue GitLab (<code>kind::feature</code>, <code>P2</code>, <code>area::ui</code>), <code>claim.sh</code>, milestone = slug.</td><td>M</td><td>approve</td><td>✅</td></tr>
+      <tr><td>T-1</td><td>Pack: <code>ticket_key</code>, tăng version; sửa <code>test_mail_approval_card.py</code> (có mã / không có mã).</td><td>M</td><td>T-0</td><td>✅</td></tr>
+      <tr><td>T-2</td><td>FE phiếu thư: reader, tiêu đề, ba dòng, test (R-1, R-2, R-3).</td><td>M</td><td>T-0</td><td>✅</td></tr>
+      <tr><td>T-3</td><td>FE ghi chú: <code>ApprovalRejectDialog</code>, bỏ ô trong hộp quyết định; cập nhật test của dialog, prefill, trang Phiếu duyệt, thẻ chat, bản ghi «phiếu khác» (R-4 đến R-7).</td><td>M</td><td>T-2 (chung file i18n)</td><td>✅</td></tr>
+      <tr><td>T-7</td><td>Nội dung mail: endpoint + pytest; <code>MailBodyPanel</code> + vitest (R-9, R-10).</td><td>M</td><td>T-3 (chung hộp quyết định, i18n)</td><td>✅</td></tr>
+      <tr><td>T-4</td><td>E2E đang điền ô Ghi chú: <code>aegis-access-grant.spec.ts</code> (cả duyệt lẫn từ chối), <code>team-guide-sample.spec.ts</code> (duyệt).</td><td>M</td><td>T-3</td><td>✅</td></tr>
+      <tr><td>T-5</td><td>ADR + hướng dẫn <code>user-guide.html</code>, <code>agentops-user-guide.html</code> (R-8).</td><td>M</td><td>T-7</td><td>✅</td></tr>
+      <tr><td>T-6</td><td>Gate, rà độc lập, scan, MR vào <code>ci</code>, kiểm trên <code>ci-agentos</code> sau deploy.</td><td>M</td><td>T-1, T-4, T-5, T-7</td><td>🔄</td></tr>
+    </table>
+    <p class="muted">T-1 chạy song song với T-2 và T-3. Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <table>
+      <tr><th>R</th><th>Cách kiểm</th></tr>
+      <tr><td>R-1</td><td>Pytest dựng phiếu bằng <code>card_text</code>: <code>correlation_id=TADS-1</code> ⇒ <code>ticket_key=TADS-1</code>; vắng ⇒ <code>None</code>. Vitest: có mã, không mã, mã sai dạng, tiêu đề đã chứa mã.</td></tr>
+      <tr><td>R-2, R-3</td><td>Vitest: phiếu thư chờ duyệt có đúng ba dòng; phiếu đã duyệt và đã từ chối có thêm người quyết định + giờ; phiếu sắp hết hạn có thêm cảnh báo; phiếu thiếu người nhận ghi «chưa có».</td></tr>
+      <tr><td>R-4, R-5</td><td>Vitest: không có ô ghi chú khi mở phiếu; Đồng ý gửi không kèm ghi chú; Từ chối mở hộp và chưa gửi; dưới 10 ký tự bị chặn; Huỷ và Esc giữ phiếu mở.</td></tr>
+      <tr><td>R-6</td><td>Vitest: server lỗi ⇒ hộp còn mở, có lời lỗi, chữ còn nguyên; đang gửi ⇒ nút khoá.</td></tr>
+      <tr><td>R-9</td><td>Vitest: hiện nội dung, đang tải, lỗi + Thử lại; không còn khối ghi chú; phiếu đã xong không gọi API.</td></tr>
+      <tr><td>R-10</td><td>Pytest: người duyệt đọc được; người ngoài 403; tenant khác, phiếu không phải thư, tệp của lượt chạy lạ, tệp quá cỡ đều bị từ chối và không lộ đường dẫn; có dòng nhật ký. Vitest: thư chứa <code>&lt;script&gt;</code>, <code>onerror</code>, ảnh ngoài ⇒ bị loại.</td></tr>
+      <tr><td>R-7</td><td><code>approvalOtherCardsUnchanged.test.tsx</code>: phần danh sách không sửa; phần hộp chỉ bớt chữ của ô ghi chú.</td></tr>
+    </table>
+    <ul>
+      <li>Gate FE: <code>npm run check:fe</code>, <code>npm run test</code> trong <code>services/ui-v2</code>.</li>
+      <li>Gate pack: <code>bash scripts/test-eks.sh services/tests/test_mail_approval_card.py services/tests/test_mail_flows.py services/tests/test_ams_2613_golden.py</code>, golden <code>wf_mail_send.jsonl</code>, <code>python scripts/check_pack_versions.py --base origin/ci</code>.</li>
+      <li>Hành trình thật trên <code>ci-agentos.frt.vn</code>: một phiếu thư mới có mã ticket, đọc nội dung mail và so với thư nhận được; từ chối một phiếu loại khác qua hộp ghi chú; duyệt một phiếu từ chat Tím. Phiếu thử phải là phiếu test vì đồng ý sẽ gửi thư thật.</li>
+      <li>Số đo: số dòng của phiếu thư chờ duyệt ngoài danh sách = 3; số ô nhập ghi chú khi Đồng ý từ 1 còn 0.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <p>Duyệt spec mà không nói gì thêm nghĩa là chọn phương án đề xuất.</p>
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Đề xuất</th><th>Decision</th></tr>
+      <tr><td>OQ-1</td><td>Cách viết mã trong tiêu đề?</td><td><code>[TADS-68989] - Duyệt gửi thư</code>, giống các phiếu AMS khác.</td><td>Theo đề xuất (duyệt spec 2026-12-17)</td></tr>
+      <tr><td>OQ-2</td><td>Khi Đồng ý, người duyệt không còn chỗ ghi chú trên Portal. Đúng ý không?</td><td>Đúng: ghi chú chỉ có khi Từ chối.</td><td>Theo đề xuất (duyệt spec 2026-12-17)</td></tr>
+      <tr><td>OQ-3</td><td>Phiếu thư ở tab Đã duyệt / Đã từ chối: chỉ ba dòng, hay giữ thêm dòng người quyết định và giờ?</td><td>Giữ thêm dòng đó.</td><td>Giữ thêm dòng người quyết định + giờ (B, 2026-12-17).</td></tr>
+      <tr><td>OQ-4</td><td>Bỏ khối ghi chú thì dòng confirm («Không cần confirm: …») chỉ còn thấy nếu mẫu thư của chuỗi có ghi. Chấp nhận?</td><td>Có, theo yêu cầu thay hẳn khối này.</td><td>Theo đề xuất (duyệt spec 2026-12-17)</td></tr>
+      <tr><td>OQ-5</td><td>Ai đọc được nội dung mail, và có đọc lại được sau khi đã duyệt không?</td><td>Chỉ người có quyền quyết định phiếu, khi phiếu còn chờ; giống luật xem tệp của phiếu hiện nay.</td><td>Theo đề xuất (duyệt spec 2026-12-17)</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Spec trước: <code>docs/specs/approval-mail-card.html</code> (R-5 của spec đó, dòng phụ «Tới … · tiêu đề», được thay bằng R-2 ở đây).</li>
+      <li><code>docs/roadmap/decisions/0104-approval-decision-note.md</code></li>
+      <li><code>services/runtime/approval_ticket.py</code>, <code>services/api/config_integrations.py</code> (mẫu tiêu đề AMS), <code>services/runtime/activities/mail_flows.py</code> (<code>correlation_id</code>).</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card"><h3>Pass 1 — 2026-12-17</h3>
+    <p>Người điều phối rà diff của Kiro. Đã sửa: API trả 409 khi phiếu không còn chờ (OQ-5; trước đó chỉ giao diện chặn) kèm test; hai file test còn điền ô ghi chú cũ; hai câu hướng dẫn sai. Kết quả: vitest phần liên quan 398/398; pytest không cần DB 30/30 (chạy tại máy). Chưa có: pytest trên EKS, rà độc lập, hành trình thật sau deploy; E2E đã sửa nhưng chưa chạy.</p></section>
+</div>
+</body>
+</html>

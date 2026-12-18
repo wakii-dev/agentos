@@ -55,7 +55,14 @@ workflow id written into ``skill_id`` that no FK would complain about):
                       capture we ask "which runs were waiting for THIS person on
                       THIS portal?".
 
-All four are ``ADD COLUMN IF NOT EXISTS`` (replayable, nothing renamed, no NOT NULL
+* ``wait_cause``    — WHICH sign-in clears a session wait (#3070). NULL = any live bearer
+                      of the assignee (every row written before the column existed);
+                      ``broker_token`` = the gateway could not use the company sign-in
+                      behind the person's SSO session, so only a NEW company sign-in
+                      resumes it. Not folded into ``source_system``: that column is the
+                      slot key both the park and the resume side match on.
+
+All five are ``ADD COLUMN IF NOT EXISTS`` (replayable, nothing renamed, no NOT NULL
 on an existing table). The partial index serves the one hot query the hook runs.
 """
 from __future__ import annotations
@@ -79,6 +86,7 @@ POSTGRES_RUN_AWAITING_LOGIN = [
     "ALTER TABLE human_tasks ADD COLUMN IF NOT EXISTS step_id TEXT",
     "ALTER TABLE human_tasks ADD COLUMN IF NOT EXISTS assignee TEXT",
     "ALTER TABLE human_tasks ADD COLUMN IF NOT EXISTS source_system TEXT",
+    "ALTER TABLE human_tasks ADD COLUMN IF NOT EXISTS wait_cause TEXT",
     # The after-login hook's only query: "pending login tasks for this person on
     # this portal, in this tenant". Partial so the index stays tiny (a parked run is
     # rare) and so it never competes with the existing tenant/status index.

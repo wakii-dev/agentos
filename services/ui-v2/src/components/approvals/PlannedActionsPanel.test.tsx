@@ -106,41 +106,74 @@ describe("PlannedActionsPanel — chỉ hiện điều người duyệt cần (#
   const LABELED = {
     step_id: "s06c", server: "jira-write", tool: "jira_update_issue", conditional: false,
     arguments: { issue_key: "FADS-1", fields: "{'customfield_10530': 1}" }, ticket: "FADS-1", ticket_url: "",
-    actor: "item", actor_name: "a", label: "Ghi trường lên ticket Jira",
-    lines: ["Sẽ ghi lên Jira: PL · Người phụ trách · Hạn · Monitor"],
+    actor: "item", actor_name: "a", label: "Ghi trường lên ticket", action_text: "Cập nhật thông tin của ticket",
+    lines: ["Sẽ cập nhật: PL · Người phụ trách · Hạn · Monitor"],
   };
-
-  it("hiện câu đọc được; tên công cụ và tham số nằm trong <details> 'Chi tiết kỹ thuật', gập mặc định", () => {
+  it("hiện MỘT câu chính + dòng chi tiết; tool, tham số, tài khoản thực hiện nằm trong <details> gập mặc định", () => {
     render(<PlannedActionsPanel approval={approvalWith([LABELED])} />);
-    expect(screen.getByTestId("planned-lines").textContent).toBe("Sẽ ghi lên Jira: PL · Người phụ trách · Hạn · Monitor");
+    expect(screen.getByTestId("planned-action").textContent).toBe("Cập nhật thông tin của ticket");
+    expect(screen.getByTestId("planned-lines").textContent).toBe("Sẽ cập nhật: PL · Người phụ trách · Hạn · Monitor");
     const details = screen.getByTestId("planned-technical") as HTMLDetailsElement;
     expect(details.open).toBe(false);
     expect(details.textContent).toContain("jira-write.jira_update_issue");
     expect(details.textContent).toContain("customfield_10530");
+    expect(details.contains(screen.getByTestId("planned-roles"))).toBe(true);
     expect(screen.getByTestId("planned-lines").textContent).not.toContain("customfield_");
   });
-
-  it("việc chưa có nhãn (unlabeled) ⇒ giữ hàng kỹ thuật cũ, hiện thẳng, không gập", () => {
+  it("luồng chính (ngoài 'Chi tiết kỹ thuật') không có tên công cụ, tham số hay dòng 'Thực hiện bằng tài khoản'", () => {
+    const { container } = render(<PlannedActionsPanel approval={approvalWith([LABELED])} />);
+    const details = screen.getByTestId("planned-technical");
+    const main = (container.textContent ?? "").replace(details.textContent ?? "", "");
+    expect(main).not.toMatch(/jira_update_issue|issue_key|Thực hiện bằng tài khoản|Người duyệt/);
+    expect(main).not.toContain("Chỉ chạy khi thoả điều kiện");
+  });
+  it("việc chưa có nhãn (unlabeled) ⇒ câu chung ở luồng chính; hàng kỹ thuật cũ vẫn có, trong phần gập", () => {
     render(<PlannedActionsPanel approval={approvalWith([{ ...ACTION, actor: "owner", actor_name: "x", unlabeled: true }])} />);
-    expect(screen.queryByTestId("planned-technical")).toBeNull();
-    expect(screen.getByText("jira-admin.add_user_to_group")).toBeTruthy();
-    expect(screen.getByText("ams-dev")).toBeTruthy();
+    expect(screen.getByTestId("planned-action").textContent).toBe("Thực hiện một thao tác của quy trình");
+    const details = screen.getByTestId("planned-technical") as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    expect(details.textContent).toContain("jira-admin.add_user_to_group");
+    expect(details.textContent).toContain("ams-dev");
+  });
+  it("unlabeled mà bước có tiêu đề (action_text) ⇒ luồng chính dùng tiêu đề", () => {
+    render(<PlannedActionsPanel approval={approvalWith([{ ...ACTION, actor: "owner", actor_name: "x", unlabeled: true,
+      action_text: "Thêm người vào nhóm quyền" }])} />);
+    expect(screen.getByTestId("planned-action").textContent).toBe("Thêm người vào nhóm quyền");
+  });
+  it("phiếu cũ (không có action_text) ⇒ câu chính là dòng đọc được đầu tiên, không lặp lại ở dòng chi tiết", () => {
+    const old = { ...LABELED, action_text: undefined, lines: ["Sẽ ghi lên Jira: PL", "Dòng hai"] };
+    render(<PlannedActionsPanel approval={approvalWith([old])} />);
+    expect(screen.getByTestId("planned-action").textContent).toBe("Sẽ ghi lên Jira: PL");
+    expect(screen.getByTestId("planned-lines").textContent).toBe("Dòng hai");
+  });
+  it("điều kiện: câu đã khai ⇒ hiện câu đó; conditional mà chưa khai ⇒ câu chung; không conditional ⇒ không có", () => {
+    const { rerender } = render(<PlannedActionsPanel approval={approvalWith([
+      { ...LABELED, conditional: true, condition_text: "Chỉ khi ticket chưa có Monitor" }])} />);
+    expect(screen.getByTestId("planned-condition").textContent).toBe("Chỉ khi ticket chưa có Monitor");
+    rerender(<PlannedActionsPanel approval={approvalWith([{ ...LABELED, conditional: true }])} />);
+    expect(screen.getByTestId("planned-condition").textContent).toBe("Có thể không thực hiện, tuỳ dữ liệu của ticket");
+    rerender(<PlannedActionsPanel approval={approvalWith([LABELED])} />);
+    expect(screen.queryByTestId("planned-condition")).toBeNull();
   });
 });
-
 describe("PlannedActionsPanel — việc chỉ chạy khi từ chối (#2361)", () => {
-  const WRITE = { ...ACTION, step_id: "s06kc[0]", tool: "jira_update_issue", actor: "item", actor_name: "a", lines: ["Sẽ ghi lên Jira: PL"] };
+  const WRITE = { ...ACTION, step_id: "s06kc[0]", tool: "jira_update_issue", actor: "item", actor_name: "a",
+    action_text: "Cập nhật thông tin của ticket", lines: ["Sẽ cập nhật: PL"] };
   const REJECT = { ...ACTION, step_id: "s05kr_jira_update_issue[0]", tool: "jira_update_issue", actor: "item", actor_name: "a",
-    lines: ["Sẽ ghi lên Jira: Người phụ trách · Monitor"], on_reject: true };
+    action_text: "Gắn người từ chối làm người phụ trách", lines: ["Sẽ cập nhật: Người phụ trách · Monitor"], on_reject: true };
 
   it("hàng on_reject tách thành dòng 'Nếu từ chối: …', không lẫn danh sách khi Duyệt", () => {
     render(<PlannedActionsPanel approval={approvalWith([WRITE, REJECT])} />);
     const approveLines = screen.getAllByTestId("planned-lines").map((n) => n.textContent);
-    expect(approveLines).toEqual(["Sẽ ghi lên Jira: PL"]);
-    expect(screen.getByTestId("planned-on-reject").textContent).toBe("Nếu từ chối: Sẽ ghi lên Jira: Người phụ trách · Monitor");
+    expect(approveLines).toEqual(["Sẽ cập nhật: PL"]);
+    expect(screen.getByTestId("planned-on-reject").textContent).toBe("Nếu từ chối: Gắn người từ chối làm người phụ trách");
     expect(screen.queryByText("Nếu từ chối: không thực hiện các việc này.")).toBeNull();
   });
 
+  it("hàng on_reject không có câu nào ⇒ câu chung, không bao giờ in server.tool", () => {
+    render(<PlannedActionsPanel approval={approvalWith([WRITE, { ...ACTION, step_id: "r[0]", actor: "item", actor_name: "a", on_reject: true }])} />);
+    expect(screen.getByTestId("planned-on-reject").textContent).toBe("Nếu từ chối: Thực hiện một thao tác của quy trình");
+  });
   it("không có hàng on_reject ⇒ giữ dòng 'không thực hiện các việc này'", () => {
     render(<PlannedActionsPanel approval={approvalWith([WRITE])} />);
     expect(screen.queryByTestId("planned-on-reject")).toBeNull();

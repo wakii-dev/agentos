@@ -177,11 +177,11 @@ def test_every_workflow_reading_the_history_pins_1_1_1_in_the_overlay_and_the_pa
 def test_the_versions_and_the_changelog_follow_the_change():
     w2 = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
     overlay = _load(W2_OVERLAY)
-    want = {"wf_ams_inc_03_1": "2.19.1", "wf_ams_inc_03_2": "2.18.1",  # #2823 T-13; #2823 T-5c; #2823; #2500; #2489; #2426 (detail re-read, partial); #2420; #2415; #2367 (code in name); #2383; #2368; #2360; #2354; #2323; #2305; #2304; #2266; #2259
-            "wf_ams_inc_11_1": "2.7.0", "wf_ams_inc_14_1": "2.2.2"}  # 14.1 2.2.0: ghi chú cho team (#2496); 14.1 2.1.0: one W1-02 hand-off + W1 data gate (#2171 Pha 3); #2367 (code in name); 14.1 2.0.5: voucher_code (#2414); #2259; 14.1: #2239
+    want = {"wf_ams_inc_03_1": "2.22.0", "wf_ams_inc_03_2": "2.21.0",  # #3089 B1; #2823 T-13; #2823 T-5c; #2823; #2500; #2489; #2426 (detail re-read, partial); #2420; #2415; #2367 (code in name); #2383; #2368; #2360; #2354; #2323; #2305; #2304; #2266; #2259
+            "wf_ams_inc_11_1": "2.7.0", "wf_ams_inc_14_1": "2.5.0"}  # 14.1 2.5.0: Epic + missing-picture reply (#2171); 14.1 2.4.4: monitor_seen (#3246); 14.1 2.4.0: transfer pictures (#2171); 14.1 2.3.2/2.3.1/2.3.0: Monitor card (#3028); 14.1 2.2.0: ghi chú cho team (#2496); 14.1 2.1.0: one W1-02 hand-off + W1 data gate (#2171 Pha 3); #2367 (code in name); 14.1 2.0.5: voucher_code (#2414); #2259; 14.1: #2239
     assert {wf: w2[wf] for wf in want} == want
     assert {wf: overlay["workflows"][wf]["version"] for wf in want} == want
-    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.7.52"  # 0.7.5: SR-23.2 Monitor SSO (#2523); 0.7.4: INC-06.1 carrier (#2499); 0.7.2: #2489; 0.7.0: + INC-06.1 (#2025); 0.4.1: #2253; 0.5.0: #2219; 0.6.0: #2293
+    assert overlay["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.7.53"  # 0.7.53: SR-23.2 promo log (#2912); 0.7.5: SR-23.2 Monitor SSO (#2523); 0.7.4: INC-06.1 carrier (#2499); 0.7.2: #2489; 0.7.0: + INC-06.1 (#2025); 0.4.1: #2253; 0.5.0: #2219; 0.6.0: #2293
     for path in (W2, W2_OVERLAY):
         assert "#2231 (specs ams-inc-03-1-aegis R-22 + ams-inc-03-2-aegis R-18" in path.read_text(
             encoding="utf-8"), path.name

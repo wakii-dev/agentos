@@ -26,9 +26,11 @@ such a run behaves exactly as before. Generic: no workflow or use-case name appe
 """
 from __future__ import annotations
 
+import ast
+import json
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping
 
 from ..activities.handoff import MAX_CHAIN_DEPTH as _ENGINE_MAX_DEPTH
@@ -84,6 +86,19 @@ _INTERNAL_MARKER = re.compile(
 _BRACKETS = re.compile(r"\(\s*([^()]*?)\s*[:;,·\s]*\)")
 _SPACE_BEFORE = re.compile(r"\s+([,.;:)])")
 _EDGES = " \t\n,;:·—-"
+#: A for_each step wraps its items' errors (``step_for_each.ForEachError``): the error itself is
+#: the ``repr`` of the first failed item's (#3345).
+_ITEM_ERROR = re.compile(
+    r"item\(s\) failed: \[.*?'error': (?P<text>'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\")", re.DOTALL)
+#: What a system answered through the gateway (``mcp_aegis_result``): a JSON body, cut at 300.
+_UPSTREAM = re.compile(
+    r"(?:(?<![\w.-])[\w.-]+ báo lỗi:\s*)?call failed, status:\s*\d{3}\s*,\s*response:\s*(?=\{)")
+#: Where a declared sentence that quotes a cut body goes on: its closing bracket, or the next part.
+_SENTENCE_GOES_ON = re.compile(r"\)\s*(?=[·—–;,.]|$)|\s·\s")
+_UPSTREAM_MESSAGE = re.compile(r"\"message\"\s*:\s*(\"(?:[^\"\\]|\\.)*\")")
+#: A value the redactor took out; its token is an internal id for nobody to read.
+_MASK = re.compile(r"«[A-Z]+(?:_[A-Z]+)*_\d+»")
+_MASKED = "(đã ẩn)"
 
 
 @dataclass(frozen=True)
@@ -95,6 +110,12 @@ class RunChain:
     #: Run ids reached only as a REUSED child of another person's chain (#2372): the chat may
     #: show their pending approval card, nothing else of them.
     borrowed: frozenset[str] = frozenset()
+    #: Child run id → the run in ``runs`` that handed it the work.
+    parents: Mapping[str, str] = field(default_factory=dict)
+
+    def parent_of(self, run_id: str) -> Mapping[str, Any] | None:
+        wanted = self.parents.get(run_id)
+        return next((r for r in self.runs if str(r.get("run_id") or "") == wanted), None)
 
     @property
     def effective(self) -> Mapping[str, Any]:
@@ -213,6 +234,7 @@ def walk(root: Mapping[str, Any], *, read_run: Callable[[str], Mapping[str, Any]
     :func:`_borrowable`."""
     runs: list[Mapping[str, Any]] = [root]
     borrowed: set[str] = set()
+    parents: dict[str, str] = {}
     seen = {str(root.get("run_id") or "")}
     stopped: list[str] = []
 
@@ -246,11 +268,12 @@ def walk(root: Mapping[str, Any], *, read_run: Callable[[str], Mapping[str, Any]
                 continue
             seen.add(child_id)
             runs.append(child)  # type: ignore[arg-type]  # _genuine: not None
+            parents[child_id] = str(run.get("run_id") or "")
             visit(child, depth + 1)  # type: ignore[arg-type]
 
     visit(root, 0)
     return RunChain(runs=tuple(runs), stopped=stopped[0] if stopped else None,
-                    borrowed=frozenset(borrowed))
+                    borrowed=frozenset(borrowed), parents=parents)
 
 
 def effective_run(runs: tuple[Mapping[str, Any], ...]) -> Mapping[str, Any]:
@@ -269,6 +292,53 @@ def effective_run(runs: tuple[Mapping[str, Any], ...]) -> Mapping[str, Any]:
     return runs[-1] if _clean(root) else root
 
 
+def _answer_at(text: str, start: int, alone: bool) -> tuple[str, int]:
+    """The sentence for a person in the JSON body at ``start`` (``""`` = none) and its end."""
+    try:
+        body, end = json.JSONDecoder().raw_decode(text, start)
+        nested = body.get("error")
+        said = body.get("message") or (nested.get("message") if isinstance(nested, dict) else "")
+    except ValueError:  # cut in the middle: up to where the sentence around it goes on
+        found = _UPSTREAM_MESSAGE.search(text, start)
+        rest = None if alone else _SENTENCE_GOES_ON.search(text, found.end() if found else start)
+        end = rest.start() if rest else len(text)
+        try:
+            said = json.loads(found.group(1)) if found else ""
+        except ValueError:
+            said = ""
+    said = said.strip() if isinstance(said, str) else ""
+    return (said if _VIETNAMESE.search(said) and not _TECHNICAL.search(said) else ""), end
+
+
+def without_error_type(error: Any) -> str:
+    """``"TYPE: message"`` → ``message``."""
+    return _ERROR_TYPE_PREFIX.sub("", str(error or "").strip(), count=1)
+
+
+def _item_error(error: Any) -> str:
+    """A for_each step's failure: the first failed item's own error; else ``error`` as it is."""
+    text = str(error or "")
+    if wrapped := _ITEM_ERROR.search(text):
+        try:
+            return str(ast.literal_eval(wrapped.group("text")))
+        except (ValueError, SyntaxError):
+            pass  # unreadable: stays what it was, never quoted
+    return text
+
+
+def _in_their_words(error: Any, *, alone: bool = False) -> str:
+    """The system's own sentence in place of the gateway's ``call failed, status: …,
+    response: {…}``; the text around it stays. ``alone``: an exception message, where
+    nothing follows the body, so a cut one goes to the end."""
+    text = str(error or "")
+    out, at = [], 0
+    while found := _UPSTREAM.search(text, at):
+        said, end = _answer_at(text, found.end(), alone)
+        out += [text[at:found.start()], said]
+        at = end
+    return "".join(out) + text[at:]
+
+
 def public_reason(error: Any) -> str:
     """``runs.error`` as the chat may show it — ONE rule for every chat place that quotes
     it (failure line, degraded reason, skip notice, ``run_status`` card), #2113.
@@ -281,7 +351,8 @@ def public_reason(error: Any) -> str:
     trace, SQL). Empty ⇒ ``""``. The raw text stays on the run page and in the logs."""
     from .run_recap_facts import scrub_error
 
-    raw = scrub_error(error, limit=len(str(error or "")) + 1)
+    error = _in_their_words(error)
+    raw = scrub_error(error, limit=len(error) + 1)
     if not raw:
         return ""
     if _DUMP.search(raw):
@@ -306,8 +377,8 @@ def safe_failure_reason(run: Mapping[str, Any]) -> str:
     then :func:`public_reason`; an exception message still quoting ids, lists or addresses
     after that gives :data:`GENERIC_FAILURE` (a degraded reason is a declared sentence
     and keeps them — «Confluence: …», «SO_123»)."""
-    text = _ERROR_TYPE_PREFIX.sub("", str(run.get("error") or "").strip(), count=1)
-    shown = public_reason(text)
+    text = _in_their_words(without_error_type(_item_error(run.get("error"))), alone=True)
+    shown = _MASK.sub(_MASKED, public_reason(text))
     if not shown or _INTERNAL_MARKER.search(shown):
         return GENERIC_FAILURE
     return shown[:MAX_FAILURE_CHARS]
@@ -324,23 +395,26 @@ def _stop_note(chain: RunChain) -> str | None:
 
 
 def chain_context(chain: RunChain, *, result_cards: tuple[dict[str, Any], ...] = (),
-                  name_of: Callable[[Mapping[str, Any]], str] | None = None
-                  ) -> ChainContext | None:
+                  name_of: Callable[[Mapping[str, Any]], str] | None = None,
+                  parent: Mapping[str, Any] | None = None) -> ChainContext | None:
     """``None`` when the message has nothing to say about a hand-off. ``name_of(run)`` = how
-    the chat names the run's workflow (``chat_cards.display_title``); default the raw name."""
+    the chat names the run's workflow (``chat_cards.display_title``); default the raw name.
+    ``parent`` = the run that handed the effective run its work: the card of a child composed
+    from the child itself still says where it came from (#2985). The card always names the
+    step just before the effective run, however far up the walk started (#2997)."""
     target = chain.effective
     handed = str(target.get("initiator") or "") == HANDOFF_INITIATOR
     note = _stop_note(chain)
     if not chain.handed_off and not handed and note is None:
         return None
-    root = chain.runs[0]
     if str(target.get("run_id") or "") in chain.borrowed:
         return ChainContext(handed=True, note=note, run_ids=chain.run_ids, borrowed=True)
-    moved = str(target.get("run_id") or "") != str(root.get("run_id") or "")
+    source = chain.parent_of(str(target.get("run_id") or "")) or (parent if handed else None)
+    from_name = "" if source is None else name_of(source) if name_of else str(
+        source.get("workflow_name") or source.get("workflow_id") or "")
     return ChainContext(
         handed=handed,
-        from_name=(name_of(root) if name_of else str(root.get("workflow_name")
-                                                     or root.get("workflow_id") or "")) if moved else "",
+        from_name=from_name,
         failure_reason=safe_failure_reason(target) if handed and _status(target) == "failed"
         else None,
         note=note,
@@ -374,5 +448,6 @@ __all__ = [
     "ChainContext", "GENERIC_FAILURE", "HANDOFF_INITIATOR", "MAX_DEPTH", "MAX_RUNS", "RunChain",
     "STOP_DEPTH", "STOP_UNREADABLE", "chain_context", "chain_from_store", "definition_of",
     "effective_run", "handoff_refs", "pending_approval", "public_reason", "safe_failure_reason",
+    "without_error_type",
     "walk",
 ]

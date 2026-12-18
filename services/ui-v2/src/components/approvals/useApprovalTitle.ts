@@ -5,10 +5,14 @@
  * quy trình từ ca làm (`api.getRun`, cùng khoá `["run", id]` với trang kết quả ca làm nên
  * dùng chung cache). Không đọc được (không có quyền xem ca làm, lỗi mạng) ⇒ câu chung —
  * vẫn không bao giờ hiện mã bước.
+ *
+ * Phiếu gửi thư có mã ticket ⇒ `[MÃ] - tiêu đề` (`mailTitleOf`). Danh sách và hộp quyết định cùng
+ * dùng hook này nên hai nơi luôn khớp nhau; phiếu khác không có `mail_view` ⇒ tiêu đề nguyên.
  */
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { approvalOwnTitle, approvalTitle, type Approval } from "@/lib/approvalsApi";
+import { mailTitleOf, mailViewOf } from "@/lib/approvalMailView";
 
 export function useApprovalTitle(approval: Approval | null): string {
   const runId = approval?.run_id ?? "";
@@ -20,5 +24,6 @@ export function useApprovalTitle(approval: Approval | null): string {
     staleTime: 60_000,
     retry: false,
   });
-  return approval ? approvalTitle(approval, needsRun ? run.data?.workflow_name : null) : "";
+  if (!approval) return "";
+  return mailTitleOf(mailViewOf(approval), approvalTitle(approval, needsRun ? run.data?.workflow_name : null));
 }

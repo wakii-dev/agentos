@@ -71,7 +71,7 @@ _REPLACEMENTS = {
     "normalize": "dt_at_time(x, 0, 0, 0)",
     "isnull": "is_null(x)", "notnull": "not_null(x)",
     "isna": "is_null(x)", "notna": "not_null(x)",
-    "replace": "text_replace(value, old, new)", "upper": "upper_text(value)",
+    "replace": "text_replace(value, old, new)", "upper": "upper_text(value)", "lower": "lower_text(value)",
     "get": "map_value(x, {...}, default)",
 }
 

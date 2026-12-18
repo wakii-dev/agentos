@@ -136,7 +136,7 @@ def test_inc151_carries_the_block_right_before_s00c():
     import _pack_from_template_blocks as BLOCKS
 
     wf = _wf(_w2())
-    assert wf["version"] == "1.11.7" and "ticket_content" in wf["data_classes"]  # #2332 fields_plan@1.1.0; #2333 required_check@1.1.0  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert wf["version"] == "1.11.8" and "ticket_content" in wf["data_classes"]  # #2332 fields_plan@1.1.0; #2333 required_check@1.1.0  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     ids = [s["id"] for s in wf["definition"]["steps"]]
     assert ids[:4] == ["s00a_jira_get_issue", "s00m_monitor_email", "s00n_order_codes",
                        "s00b_ticket_facts"]                       # #2297: s00n before s00b
@@ -280,7 +280,9 @@ def test_the_hand_off_passes_only_w1_02_inputs_with_its_own_item_key():
     s07e = next(s for s in _w1()["workflows"][0]["definition"]["steps"]
                 if s["id"] == "s07e_fields_handoff")["params"]
     assert hand["item_key"] == "${issue_key}" and ".updated" in hand["item_version"]
-    assert hand["single_card"] is True and hand["business_keys"] == s07e["business_keys"]
+    # #3166 R-14: monitor_confirm is a W1-01-only lane key (fields plan 1.6.0); the block pins 1.1.0
+    assert hand["single_card"] is True and hand["business_keys"] == [
+        k for k in s07e["business_keys"] if k != "monitor_confirm"]
     # #2456: chat_decided (#2380) = AMS approved W1-01's OWN chat card (s06_chat_confirm /
     # s06m_chat_confirm_monitor → s07g_chat_decided); the block has no such card (only
     # ib_use_case_approval on a mismatch), so it never sends it — every other key is shared
@@ -289,9 +291,12 @@ def test_the_hand_off_passes_only_w1_02_inputs_with_its_own_item_key():
     # ib_fields_plan.pl is '' for INC-15.1 (monitor_only) but, for INC-12.1 / INC-12.3, the
     # ticket's existing PL — that hand-off still assigns the PL team + «1. Confirm» as on ci
     # until the block passes the flag too (follow-up reported with #2515)
-    assert set(s07e["handoff_inputs"]) - {"chat_decided", "pl_classify_only"} == set(
-        hand["handoff_inputs"])
-    assert {"chat_decided", "pl_classify_only"} <= set(s07e["handoff_inputs"])
+    # #2841 (d1f31ef4d): ack_comment is W1-01-only too (only TADS · SR-05.1 fills it; the block's
+    # use cases have none), so the block does not pass it
+    w1_only = {"chat_decided", "pl_classify_only", "ack_comment",
+               "monitor_confirm"}  # #3166 R-14: W1-01 fields plan 1.6.0 only; the block pins 1.1.0
+    assert set(s07e["handoff_inputs"]) - w1_only == set(hand["handoff_inputs"])
+    assert w1_only <= set(s07e["handoff_inputs"])
     conclusion = next(s for s in _wf(_w2(), WF)["definition"]["steps"]
                       if s["id"] == "s04e_handoff")["params"]["item_key"]
     assert conclusion != hand["item_key"]
@@ -384,7 +389,7 @@ def test_the_inc151_rows_answer_exactly_like_the_replaced_s00c():
 def test_the_table_carries_source_and_the_inc151_rows():
     table = _table(_w1(), TABLE)
     # #2333: 1.7.0 — + column ask (W1-01 s03b_ask_reasons; the skill does not read it)
-    assert table["version"] == "1.15.0" and "#2275" in table["description"]  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); #2377: 1.1.0 = + 2 rows SR-24.01  # #2333: = W2 1.7.0
+    assert table["version"] == "1.37.0" and "#2275" in table["description"]  # #2977 resync: ams_required_fields 1.28.0 (f81e50761 #2025; #2922 ask_alt); #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user; #2465: W1-01 1.63.0 (SR-04.2 confirm); #2377: 1.1.0 = + 2 rows SR-24.01  # #2333: = W2 1.7.0
     assert [c["name"] for c in table["columns"]] == ["use_case", "field", "label", "pattern",
                                                      "source", "ask", "tier"]  # #2086: tier = '' (labelled rule) | 'fallback'
     mine = [r for r in table["rows"] if r["use_case"] == USE_CASE]

@@ -58,12 +58,9 @@ def _subscriber_tenant(p: Principal) -> str | None:
 
 @router.get("/runs/{run_id}/events")
 async def sse_run_events(run_id: str, request: _SSE_Request, p: Principal = Depends(current_principal)) -> EventSourceResponse:
-    decision = _authorize(p, "sse.run")
-    if not decision.allow:
-        raise permission_denied("sse.run")
-    # Hard tenant gate: a tenant-A user must not subscribe to tenant-B's run
-    # events. Reuses the run-scoped gate (admin bypass, legacy chain-less run
-    # allowed, 404 unknown run, 403 cross-tenant). Lazy import avoids the
+    # Who may read the run may follow it (#3345): the gate of ``GET /runs/{run_id}`` and no
+    # department permission on top (``sse.run`` is for ``/runs/stream``, every run). 404 for
+    # an unknown run, 403 for another tenant's or another person's. Lazy import avoids the
     # app↔routes_runs_views import cycle at module load.
     from .routes_runs_views import _assert_run_tenant
     from .routes_runs import _get_store

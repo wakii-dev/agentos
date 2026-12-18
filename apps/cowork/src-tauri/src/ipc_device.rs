@@ -11,7 +11,8 @@
 //! Nothing here hands the webview a credential: [`crate::runtime::DeviceStatus`]
 //! is what it gets back, and the device key never leaves the keychain.
 
-use crate::device::{self, DeviceLink, OsInfo};
+use crate::change_hands::{Linking, refuse_anothers};
+use crate::device::{self, DeviceLink};
 use crate::ipc::IpcError;
 use crate::jobs;
 use crate::runtime::DeviceStatus;
@@ -66,26 +67,19 @@ pub async fn device_link(
         }
     };
 
-    // 2. Redeem it with a proof of possession of this machine's key.
-    // The key lives in the keychain and is loaded through the runtime, which
-    // owns the store — the command never reaches for a secret store itself.
-    let key = state.device().key()?;
+    // 2. Redeem it with a proof of possession of this machine's key. A machine linked to
+    // somebody else takes a new key and retires the old link (#3346).
     let sub = state.subject().ok_or(IpcError::NotAuthenticated)?;
-    let proof = key.sign_b64(&device::enroll_proof_payload(&token, &sub));
+    let linking = Linking::begin(state.device(), sub)?;
+    let body = linking.body(state.device(), &token)?;
     let request = state
         .core()
         .request(reqwest::Method::POST, &["devices", "enroll"], &bearer, &[])?
-        .json(&serde_json::json!({
-            "pairing_token": token,
-            "pubkey_ed25519": key.public_b64(),
-            "proof": proof,
-            "os_info": OsInfo::current(env!("CARGO_PKG_VERSION")),
-        }));
+        .json(&body);
     let body = state.core().json("devices.enroll", request).await?;
-    let mut link = DeviceLink::from_enroll_response(&body, state.core().config().host())?;
-    link.owner = Some(sub.clone());
+    let link = DeviceLink::from_enroll_response(&body, state.core().config().host())?;
     let active = link.is_active();
-    state.device().adopt(link)?;
+    linking.finish(&app, state.device(), link).await?;
 
     // 3. Attach, so the machine shows as online without the user doing anything
     //    else. A device still `pending` approval does not dial yet.
@@ -114,6 +108,8 @@ pub async fn device_link(
 ///    than resurrecting the revoked one.
 #[tauri::command]
 pub async fn device_unlink(state: tauri::State<'_, HostState>) -> Result<DeviceStatus, IpcError> {
+    // Not this person's to revoke (#3346): linking the machine retires the old link.
+    refuse_anothers(state.device())?;
     if let Some(link) = state.device().link() {
         let bearer = state.bearer().await?;
         let device_id = crate::http::safe_id("device_id", &link.device_id)?;
@@ -132,7 +128,7 @@ pub async fn device_unlink(state: tauri::State<'_, HostState>) -> Result<DeviceS
             return Err(err.into());
         }
     }
-    supervisor::stop();
+    supervisor::stop().await;
     state.device().forget()?;
     Ok(state.device().status())
 }

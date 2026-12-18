@@ -22,6 +22,14 @@ So re-seeding compares hashes:
   (what ``builtin_usecase_teams`` does) would silently break lineage for any run
   pointing at it, so the loader refuses instead of working around the invariant.
 
+That refusal is for a person installing by hand (``on_older='refuse'``, the default).
+The boot pack sync installs into a database a Portal publish / table edit may have
+moved AHEAD of the repo, so it passes ``on_older='skip'`` (spec pack-sync-skip-older):
+a workflow in that state — and a pack table that is not newer than the database's — is
+left exactly as the database has it (no write, no publish attempt), listed under
+``skipped`` of the install result, and the rest of the pack installs. The database is
+never rewritten either way.
+
 SKILL STEPS (spec mcp-enablement R-1)
 =====================================
 A pack step may be a SKILL — ``{"type": "ai_generated", "config": {"skill_spec": …}}``,
@@ -68,18 +76,19 @@ from pathlib import Path
 from ..activities.handoff_compile import compile_handoff_steps
 from ..ai.mcp_step import compile_mcp_steps
 from ..tools.mcp_catalog_levels import is_destructive
-from ..tools.mcp_gate import MCP_ACTIVITY, assert_mcp_gate
-from ..tools.mcp_targets import call_targets
-from . import data_flow, pack_checks, pack_tables, pack_v2
+from ..tools.mcp_gate import MCP_ACTIVITY, MCP_CALL_ACTIVITIES, assert_mcp_gate
+from ..tools.mcp_targets import call_targets, is_activity_only
+from . import pack_checks, pack_tables, pack_v2
 from .pack_deploy import current_deploy_params, deploy_view
 from .skill_library import LibraryError
 from ..triggers.pack_triggers import DEFINITION_KEY as TRIGGERS_KEY
 from ..specs.run_form import run_form_layout
 from ..triggers.pack_triggers import armable as armable_triggers
+from .workflow_seed import _newer_current, _seed_workflow  # noqa: F401  (moved; re-exported)
 from .writers import (
     _seed_manager_overrides,
     _seed_servers,
-    _seed_usage_strategies,
+    _seed_usage_strategies,  # noqa: F401  (re-exported: its user moved to workflow_seed)
     _seed_worker,
 )
 
@@ -167,7 +176,7 @@ def _validate_workflow(pack: dict, workflow: dict, steps: list | None = None,
     except ValueError as exc:
         raise PackValidationError(str(exc)) from exc
     for step in definition["steps"]:
-        if step.get("activity") != MCP_ACTIVITY:
+        if step.get("activity") not in MCP_CALL_ACTIVITIES:
             continue
         for ref in call_targets(step.get("inputs") or {}):  # bound ⇒ each allowed pair
             if ref not in tools:  # fail loud: it would resolve to nothing at run time
@@ -180,7 +189,8 @@ def _validate_workflow(pack: dict, workflow: dict, steps: list | None = None,
         decl = tools[(server, tool)]
         return {"effects": decl.get("effects") or "write",
                 "delegation_level": decl.get("delegation_level") or "L3",
-                "destructive": is_destructive(decl.get("annotations"))}
+                "destructive": is_destructive(decl.get("annotations")),
+                "activity_only": is_activity_only(decl.get("output_schema"))}
 
     # Raises (ValueError) naming the offending step when an L3+ call has no approval
     # ancestor; re-raised as a pack error so the CLI reports one type.
@@ -219,142 +229,6 @@ def _resolve_steps(store, conn, workflow: dict, tenant_id: str) -> tuple[list, l
     return steps, refs, deprecated
 
 
-def _newer_current(store, conn, wf_id: str, version: str) -> str | None:
-    """The version ``current_version_id`` points at when it is NEWER (semver order, build
-    metadata ignored) than the pack's ``version``; else ``None`` (install as usual)."""
-    from ..workflow_versions import semver
-
-    row = store._fetchone(
-        conn, "SELECT wv.version FROM workflows w JOIN workflow_versions wv "
-              "ON wv.id = w.current_version_id WHERE w.id = ?", (wf_id,))
-    current = str(row["version"]) if row is not None else ""
-    return current if semver.parse(current) > semver.parse(version) else None
-
-
-def _seed_workflow(store, conn, pack: dict, workflow: dict, tenant_id: str,
-                   worker_id: str, tools: dict) -> dict:
-    steps, skill_refs, deprecated = _resolve_steps(store, conn, workflow, tenant_id)
-    data_flow.assert_installable(workflow, steps, PackValidationError)  # S1c-data
-    _validate_workflow(pack, workflow, steps, tools)
-    definition = published_definition(pack, workflow, steps)
-    wf_id = str(workflow["id"])
-    version = str(workflow.get("version") or pack["pack_version"])
-    new_hash = definition_hash(definition)
-
-    existing = store._fetchone(
-        conn,
-        "SELECT id, definition_hash FROM workflow_versions "
-        "WHERE workflow_id = ? AND version = ?",
-        (wf_id, version),
-    )
-    if existing is not None and existing["definition_hash"] != new_hash:
-        raise PackValidationError(
-            f"workflow {wf_id!r} version {version!r} is already published with a "
-            "DIFFERENT definition. Published versions are immutable "
-            "(trg_workflow_versions_immutable) — bump workflow.version / "
-            "pack_version instead of editing a published one."
-        )
-    if existing is None and deprecated:
-        # R-20: a deprecated definition blocks NEW use; an already-installed identical
-        # version (existing is not None) keeps running.
-        raise PackValidationError(
-            f"workflow {wf_id!r} uses deprecated definition(s) {deprecated} — point the "
-            "step at the replacement")
-    # TD-2219: a current version NEWER than the pack's (a table republish, the Publish
-    # button) is kept — the pack version is only recorded in workflow_versions; the
-    # version / definition / status / current_version_id of the row are never lowered.
-    newer = _newer_current(store, conn, wf_id, version)
-
-    store._exec(
-        conn,
-        "INSERT INTO workflows (id, tenant_id, name, description, domain, "
-        " worker_id, visibility, status, version, owner_role, definition_json, "
-        " created_by, owner_sub, published_at, data_classes) "
-        "VALUES (?,?,?,?,?,?,?,'tested',?,?,?,'seed',"
-        " COALESCE((SELECT NULLIF(owner_sub, '') FROM workers WHERE worker_id = ?), ?),"
-        " NOW(),?) "
-        "ON CONFLICT (id) DO UPDATE SET "
-        " tenant_id = EXCLUDED.tenant_id, name = EXCLUDED.name, "
-        " description = EXCLUDED.description, domain = EXCLUDED.domain, "
-        " worker_id = EXCLUDED.worker_id, visibility = EXCLUDED.visibility, "
-        # same-version re-install (every api boot) keeps the owner's lifecycle state
-        # (E2E-3: restarts unpublished the AMS pilots); a new version re-enters as tested
-        " status = CASE WHEN ? OR workflows.version = EXCLUDED.version "
-        "          THEN workflows.status ELSE EXCLUDED.status END, "
-        " version = CASE WHEN ? THEN workflows.version ELSE EXCLUDED.version END, "
-        " owner_role = EXCLUDED.owner_role, "
-        # a person re-assigned in the Portal keeps it; only an unowned row takes the pack's
-        " owner_sub = COALESCE(NULLIF(workflows.owner_sub, ''), EXCLUDED.owner_sub), "
-        " definition_json = CASE WHEN ? THEN workflows.definition_json "
-        "                   ELSE EXCLUDED.definition_json END, "
-        " data_classes = EXCLUDED.data_classes, updated_at = NOW()",
-        (wf_id, tenant_id, workflow.get("name") or wf_id,
-         workflow.get("description") or "", workflow.get("domain") or "",
-         worker_id, workflow.get("visibility") or "tenant", version,
-         workflow.get("owner_role") or "", store._json(definition),
-         # The worker owner owns its pack workflows — the SAME person every factory door
-         # already resolves (triggers.targets.OWNER_SQL: worker owner first). Without it
-         # the run/lifecycle rules (run_owner, owner_of) fell back to created_by='seed',
-         # so the owner could neither open a ticket-poll run nor retire the workflow.
-         # It is the worker ROW's owner (written just before), so a workflow a later pack
-         # version adds follows a Portal re-assign; the pack's owner only for a new row
-         # (E2E-4: new W6 workflows went to the pack owner of a re-assigned worker).
-         worker_id,
-         str((pack.get("worker") or {}).get("owner_sub") or "").strip(),
-         # GOV2: the declared classes the LLM guard + retention read (not in the hash)
-         store._json(sorted(set(workflow.get("data_classes") or []))),
-         newer is not None, newer is not None, newer is not None),
-    )
-    if existing is None:
-        # TD-0441: the ONE writer of workflow_versions (§13.1.3) — same id shape,
-        # hash and immutable-row rules as every other publish. A racing install of
-        # the same pack now fails loud on uq_workflow_versions (the whole pack
-        # transaction rolls back) instead of pointing current_version_id at an id
-        # that ON CONFLICT DO NOTHING never wrote.
-        from ..workflow_versions import publish_version
-
-        version_id = publish_version(
-            conn.cursor(), wf_id, definition, published_by="seed",
-            changelog=f"seeded from pack {pack['pack_id']} {pack['pack_version']}",
-            tenant_id=tenant_id, version=version, skill_refs=skill_refs,
-        )["version_id"]
-    else:
-        version_id = str(existing["id"])
-    if newer is None:
-        store._exec(
-            conn, "UPDATE workflows SET current_version_id = ? WHERE id = ?",
-            (version_id, wf_id))
-        # AD-S5-1 / #2359: the usage strategies follow the CURRENT version's definition;
-        # an install that does not become current never writes them.
-        _seed_usage_strategies(store, conn, pack, tenant_id, wf_id, definition)
-    else:
-        logger.info("workflow %s keeps newer version %s; pack %s %s recorded only",
-                    wf_id, newer, pack["pack_id"], version)
-    result = {"workflow_id": wf_id, "published": False, "reason": "", "skill_refs": len(skill_refs)}
-    kept = store._fetchone(conn, "SELECT status FROM workflows WHERE id = ?", (wf_id,))["status"]
-    wants = (workflow.get("status") or "published") == "published"
-    if wants and newer is not None and kept != "published":  # never publish the older one
-        result["reason"] = f"kept: newer version {newer} ({kept})"
-    elif wants and kept != "tested":  # owner's state kept: never re-publish a deprecated one
-        result.update(published=kept == "published", reason=f"kept: {kept}" * (kept != "published"))
-    elif wants:
-        from ..workflow_versions import PublishRefused, set_published
-
-        cur = conn.cursor()
-        # SAVEPOINT: a refusing hook may have written nothing or something — either way
-        # the workflow stays exactly 'tested' (no half-publish), and the pack goes on.
-        cur.execute("SAVEPOINT dwf_pre_publish")
-        try:  # registry R-2 / factory R-13: the ONE door; its hooks may keep it 'tested'
-            set_published(cur, wf_id, tenant_id=tenant_id, version_id=version_id,
-                          actor="seed", source=f"pack:{pack['pack_id']}")
-            result["published"] = True
-        except PublishRefused as exc:
-            cur.execute("ROLLBACK TO SAVEPOINT dwf_pre_publish")
-            result["reason"] = f"{exc.reason}: {exc}"
-        cur.execute("RELEASE SAVEPOINT dwf_pre_publish")
-    return result
-
-
 def _seed_library(store, document: dict, tenants: list[str],
                   maintainer_sub: str | None, owner_sub: str | None) -> dict:
     """Install a library pack into every tenant (one transaction each).
@@ -386,7 +260,8 @@ def _seed_library(store, document: dict, tenants: list[str],
 
 def seed_worker_pack(store, pack: dict | str, *, tenant_id: str | None = None,
                      maintainer_sub: str | None = None,
-                     owner_sub: str | None = None) -> dict:
+                     owner_sub: str | None = None,
+                     on_older: str = pack_tables.ON_OLDER_REFUSE) -> dict:
     """Install ``pack`` (a loaded document, a pack id, or a path). Idempotent.
 
     ``tenant_id`` overrides the pack's own (or its ``deployment``), so one pack
@@ -398,7 +273,15 @@ def seed_worker_pack(store, pack: dict | str, *, tenant_id: str | None = None,
     A worker pack writes inside ONE transaction: a half-installed pack (tools without
     a server, a process whose worker is missing) would be a broken registry that
     fails at run time, so it either all lands or none of it does.
+
+    ``on_older`` (worker packs; spec pack-sync-skip-older): a workflow version that
+    already exists with a different definition, or a table that is not newer than the
+    database's, is refused (``'refuse'``, the default — the whole pack rolls back) or
+    left as the database has it and listed in ``skipped`` (``'skip'``, the pack sync):
+    ``[{kind, id, pack_version, db_version}]`` on each tenant instance's summary.
     """
+    if on_older not in pack_tables.ON_OLDER:
+        raise ValueError(f"on_older {on_older!r} — expected one of {pack_tables.ON_OLDER}")
     document = pack if isinstance(pack, dict) else load_pack(pack)
     if isinstance(pack, dict):
         _validate_document(document, "<in-memory dict>")  # a dict arrives unvalidated
@@ -410,12 +293,13 @@ def seed_worker_pack(store, pack: dict | str, *, tenant_id: str | None = None,
     if pack_v2.pack_kind(document) == pack_v2.KIND_LIBRARY:
         return _seed_library(store, document, tenants, maintainer_sub, owner_sub)
     if not pack_v2.is_shared(document):
-        return _seed_instance(store, document, tenants[0])
+        return _seed_instance(store, document, tenants[0], on_older)
     # R-14 worker shared by HO: one definition, one instance per tenant, each in its
     # own transaction, ids ``<pack id>.<tenant>`` (pack_v2.instance_view); then every
     # instance this pack no longer has is archived (pack_retire, R-8b).
-    instances = [_seed_instance(store, pack_v2.instance_view(document, t), t)
+    instances = [_seed_instance(store, pack_v2.instance_view(document, t), t, on_older)
                  for t in tenants]
+    _sync_owned(store, document, tenant_id, instances)
     from .pack_retire import archive_stale_workflows  # R-8b: instances the pack dropped
 
     return {"pack_id": document["pack_id"], "pack_version": document["pack_version"],
@@ -423,8 +307,26 @@ def seed_worker_pack(store, pack: dict | str, *, tenant_id: str | None = None,
             "archived_workflows": archive_stale_workflows(store, document, tenant_id)}
 
 
-def _seed_instance(store, document: dict, tenant: str) -> dict:
+def _sync_owned(store, document: dict, tenant_id: str | None,
+                instances: list[dict]) -> None:
+    """#3213 AD-4: copy every ``owner_tenant`` table to the pack's other tenants; each merge
+    note joins the ``table_merge`` of the instance it concerns (pack_sync_db.merge_items)."""
+    from .pack_tables_owner import sync_owned_copies
+
+    try:
+        notes = sync_owned_copies(store, document, tenant_id)
+    except pack_tables.PackTableError as exc:
+        raise PackValidationError(f"pack {document.get('pack_id')!r}: {exc}") from exc
+    by_tenant = {inst["tenant_id"]: inst for inst in instances}
+    for note in notes:
+        tenant = note.pop("tenant_id")
+        (by_tenant.get(tenant) or instances[0]).setdefault("table_merge", []).append(note)
+
+def _seed_instance(store, document: dict, tenant: str,
+                   on_older: str = pack_tables.ON_OLDER_REFUSE) -> dict:
     """Install ONE tenant instance of a worker pack in ONE transaction."""
+    skipped: list[dict] = []  # on_older='skip': items left as the database has them
+    merge_notes: list[dict] = []  # #3191 R-9/R-10: what a three-way table merge reports
     workflows = pack_v2.pack_workflows(document)
     from .pack_portals import audit_portal_writes, seed_portals
     from .pack_tools import audit_reseeds, catalog_lookup
@@ -436,11 +338,18 @@ def _seed_instance(store, document: dict, tenant: str) -> dict:
         server_count, tool_count = _seed_servers(store, conn, document, tenant, tools)
         manager_count = _seed_manager_overrides(store, conn, document, tenant)
         portal_count, portals = seed_portals(store, conn, document, tenant, PackValidationError)
-        pack_tables.install_tables(store, conn, document, tenant, PackValidationError)
-        results = [_seed_workflow(store, conn, document, wf, tenant, worker_id, tools)
-                   for wf in workflows]
+        pack_tables.install_tables(store, conn, document, tenant, PackValidationError,
+                                   on_older=on_older, skipped=skipped,
+                                   merge_notes=merge_notes)
+        results = [_seed_workflow(store, conn, document, wf, tenant, worker_id, tools,
+                                  on_older) for wf in workflows]
         conn.commit()
-    _after_commit(store, document, tenant, workflows, results)
+    skipped += [r["skipped"] for r in results if r.get("skipped")]
+    kept = {s["id"] for s in skipped if s["kind"] == "workflow"}
+    # a skipped workflow was not installed: none of the pack's post-commit writes are its
+    _after_commit(store, document, tenant,
+                  [w for w in workflows if str(w["id"]) not in kept],
+                  [r for r in results if not r.get("skipped")])
     audit_reseeds(store, tenant, tools)  # #1800: committed seed rows that followed the contract
     audit_portal_writes(store, tenant, portals)  # hr-07b R-21: only the rows the pack wrote
     summary = {
@@ -452,7 +361,9 @@ def _seed_instance(store, document: dict, tenant: str) -> dict:
         "workflow_ids": [r["workflow_id"] for r in results],
         "published": [r["workflow_id"] for r in results if r["published"]],
         "unpublished": {r["workflow_id"]: r["reason"] for r in results
-                        if not r["published"]},
+                        if not r["published"] and not r.get("skipped")},
+        "skipped": skipped,
+        "table_merge": merge_notes,
         "skill_refs": sum(r["skill_refs"] for r in results),
         "mcp_servers": server_count, "mcp_server_tools": tool_count,
         "manager_overrides": manager_count, "portals": portal_count,

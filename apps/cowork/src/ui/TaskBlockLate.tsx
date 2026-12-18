@@ -9,17 +9,20 @@
 import { useEffect } from "react";
 
 import type { LateRun } from "./useCoworkChat";
-import { useRunLive } from "./useRunLive";
+import { REFUSED_TEXT, useRunLive } from "./useRunLive";
 
-export function LateRunWatch({ runId, onSettle }: {
+export function LateRunWatch({ runId, onSettle, onDoing }: {
   runId: string;
   onSettle: (runId: string, update: LateRun) => void;
+  /** The line about the current step: the relay's last one is out of date by now. */
+  onDoing: (text: string) => void;
 }) {
-  const { state, card, recovery } = useRunLive(runId);
+  const { state, card, recovery, doing, failure, refused } = useRunLive(runId);
   const phase = state.phase;
   useEffect(() => {
     if (phase === null && card === null && recovery === null) return;
-    onSettle(runId, { phase, result: card, recovery });
-  }, [card, onSettle, phase, recovery, runId]);
+    onSettle(runId, { phase, result: card, recovery, failure });
+  }, [card, failure, onSettle, phase, recovery, runId]);
+  useEffect(() => onDoing(refused ? REFUSED_TEXT : doing), [doing, onDoing, refused]);
   return null;
 }

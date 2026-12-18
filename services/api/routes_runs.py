@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field
 
 from .auth import Principal, bearer, current_principal, require_permission
 from .errors import canonical_errors, workflow_problem
+from ._origin_device import bind_origin_device
 from ._runs_list_query import (
     SinceQ, StatusQ, TextQ, WorkflowIdQ, run_filter_kwargs,
 )
@@ -113,7 +114,7 @@ class RerunWorkerBody(BaseModel):
 # ── Endpoints ────────────────────────────────────────────────────────────────
 
 
-@router.post("/runs")
+@router.post("/runs", dependencies=[Depends(bind_origin_device)])
 @canonical_errors(
     "RUN_NOT_RUNNABLE", "INVALID_DATE_RANGE", "SESSION_EXPIRED", "SESSION_NOT_READY",
     "SESSION_REQUIRED", "DEPENDENCY_UNAVAILABLE", "PERMISSION_DENIED", "RESOURCE_CONFLICT",
@@ -121,11 +122,14 @@ class RerunWorkerBody(BaseModel):
 )
 async def start_run(
     req: RunRequest,
-    p: Principal = Depends(require_permission("runs.trigger")),
+    p: Principal = Depends(current_principal),
     creds: Any = Depends(bearer),  # the requester's bearer (MCP BYOT, below)
 ) -> dict:
     """Start a run — the gate chain + dispatch live in ``_run_start_flow`` (spec run-rerun
-    D-4: moved verbatim; ``rerun_of`` re-runs a finished run, D-1)."""
+    D-4: moved verbatim; ``rerun_of`` re-runs a finished run, D-1). Who may start it is
+    decided on the ROW (``tenant_of`` fail-closed, then ``membership_access.may_trigger``
+    via ``assert_may_run``): ``runs.trigger`` ∧ assignment, or an explicit roster row
+    without it (spec kb-chat-intent-access R-9) — so no permission gate up here."""
     from ._run_start_flow import start_run_flow
 
     return await start_run_flow(req, p, creds)

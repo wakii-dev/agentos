@@ -45,6 +45,7 @@ from ._kb_faq_http import (
     EDIT, READ, faq_errors, not_found, override_reason, require_faq_edit,
     require_row_version, unwrap_validation,
 )
+from ._kb_faq_list import LifecycleQuery, list_faq_response
 from ._kb_response import KbJSONResponse
 from .auth import Principal, require_permission, tenant_of
 
@@ -132,6 +133,7 @@ async def list_faq(
     needs_review: bool | None = None, document_id: int | None = None,
     category_id: int | None = None, q: str | None = None,
     needs_dup_review: bool | None = None, limit: int = kbdb.LIST_LIMIT,
+    lifecycle: LifecycleQuery = Depends(),
     p: Principal = Depends(require_permission(READ)),
 ) -> dict:
     """All derived + manual FAQ of the tenant, newest change first.
@@ -148,22 +150,20 @@ async def list_faq(
     (AD-10: there is no ``kb_faq.category_id`` to drift from the document's);
     ``q`` — substring of question or answer, OR an FAQ id when the term is a bare
     integer (R-25: one search box, no ``?id=`` and no ``/kb/faq/search`` second path);
-    ``needs_dup_review`` — HR's R-11 worklist.
+    ``needs_dup_review`` — HR's R-11 worklist; ``lifecycle`` — the R-50 filters
+    (``_kb_faq_list.LifecycleQuery``), applied before ``limit`` (#3102, #3112).
 
     Each row carries ``allowed_actions`` — the server's verdict on which buttons this
     caller may use (R-25/R-12), computed from the lifecycle status AND the Governance
     approval chain. The FE renders that set and derives nothing from ``status``. The
     full vocabulary is echoed in ``actions`` so the client never spells an action name.
 
-    An unknown ``status`` is rejected rather than silently returning everything:
-    an empty list for a typo'd filter is readable, a full list is a lie.
+    An unknown ``status`` / ``review_state`` is rejected, never silently ignored.
     """
-    from ._kb_faq_list import list_faq_response
-
     return list_faq_response(
         p, status=status, origin=origin, needs_review=needs_review,
         document_id=document_id, category_id=category_id, q=q,
-        needs_dup_review=needs_dup_review, limit=limit)
+        needs_dup_review=needs_dup_review, limit=limit, lifecycle=lifecycle)
 
 
 @router.get("/kb/faq/{faq_id}")

@@ -11,6 +11,7 @@
 //! | … except a confirmable form submit (R-13: up to `max_level + 1`, and it ALWAYS pauses for a signed reference) | → [`Decision::Confirm`] |
 //! | a path outside every grant (or a symlink that escapes one) | `grant_miss` |
 //! | a write into a `read` grant | `grant_miss` |
+//! | a folder job (`file_list`, `file_upload`, `file_move`) outside its picked folder or its declared host | `crate::folder_scope` |
 //! | a web origin or desktop app outside the allowlist (every replayed navigate; `read_origins` for read jobs only — `crate::web_scope`) | `allowlist_miss` |
 //! | a write/delete/send effect when `approval.write_effects = "deny"` | `write_denied` |
 //! | a **write** when it is `"grant"` | → [`Decision::Allow`] |
@@ -102,6 +103,7 @@ pub struct JobRequest {
     pub confirm_invalid: bool,
     /// H9: replayed navigates + read effect ([`crate::web_scope`]).
     pub web: crate::web_scope::WebScope,
+    pub folder: Option<crate::folder_scope::FolderScope>,
 }
 
 impl JobRequest {
@@ -118,6 +120,7 @@ impl JobRequest {
             write_confirm: false,
             confirm_invalid: false,
             web: Default::default(),
+            folder: None,
         }
     }
 
@@ -142,7 +145,7 @@ impl JobRequest {
 /// Covers the request **and** the pack version: approving a job under version 3
 /// must not silently authorise the same job after the rules changed.
 pub fn decision_hash(request: &JobRequest, policy_version: u64) -> String {
-    let input = serde_json::json!({
+    let mut input = serde_json::json!({
         "kind": serde_json::to_value(request.kind).unwrap_or(serde_json::Value::Null),
         "level": request.level,
         "reads": request.reads.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>(),
@@ -151,6 +154,9 @@ pub fn decision_hash(request: &JobRequest, policy_version: u64) -> String {
         "app_id": request.app_id,
         "policy_version": policy_version,
     });
+    if let Some(folder) = request.folder.as_ref() {
+        input["folder"] = folder.for_hash(); // absent on the other kinds: their hash is unchanged
+    }
     let digest = sha2::Sha256::digest(canonical_json(&input).as_bytes());
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -176,6 +182,9 @@ pub fn decide(pack: Option<&PolicyPack>, request: &JobRequest) -> Decision {
 /// [`decide`] once the level is settled: where, which files, what effect.
 fn decide_in_bounds(pack: &PolicyPack, request: &JobRequest) -> Decision {
     use EdgeJobKind as K;
+    if crate::folder_scope::is_folder_kind(request.kind) {
+        return crate::folder_scope::decide(pack, request.kind, request.folder.as_ref());
+    }
     // Where the job may act.
     match request.kind {
         K::ReplayWeb | K::RecordWeb | K::ReplayTest | K::SessionProbe | K::OpenLogin => {
@@ -203,7 +212,7 @@ fn decide_in_bounds(pack: &PolicyPack, request: &JobRequest) -> Decision {
                 };
             }
         }
-        EdgeJobKind::FileRead | EdgeJobKind::FileWrite => {}
+        K::FileRead | K::FileWrite | K::FileList | K::FileUpload | K::FileMove => {}
     }
 
     // Which files it may touch.
@@ -480,6 +489,7 @@ fn summarise(request: &JobRequest) -> String {
         EdgeJobKind::DesktopAction => "thao tác trên ứng dụng máy tính",
         EdgeJobKind::ReplayTest => "chạy thử thao tác trên trình duyệt",
         EdgeJobKind::SessionProbe | EdgeJobKind::OpenLogin => "mở trang đăng nhập",
+        kind => crate::folder_scope::label(kind),
     };
     if names.is_empty() {
         format!("Cho phép {kind}?")

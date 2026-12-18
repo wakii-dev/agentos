@@ -25,7 +25,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, field_validator
 
-from ._approval_scope import can_act, failed_run_visible, view_domains
+from ._approval_scope import can_act, failed_run_visible, member_domains, view_domains
 from .auth import Principal, current_principal, tenant_of
 from .errors import canonical_errors, workflow_problem
 
@@ -126,10 +126,10 @@ def _not_open(row: dict[str, Any]):
 
 @router.get("/approvals/failed-runs")
 async def list_failed_runs(p: Principal = Depends(current_principal)) -> list[dict]:
-    domains = view_domains(p)
+    domains, members = view_domains(p), member_domains(p)  # once for the batch
     return [_public(r, can=can_act(p, r, domains=domains))
             for r in _failure_rows(_get_store(), p, "f.status = 'open'", ())
-            if failed_run_visible(p, r, domains=domains)]
+            if failed_run_visible(p, r, domains=domains, members=members)]
 
 
 @router.get("/approvals/failed-runs/{failure_id}")

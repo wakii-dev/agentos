@@ -53,6 +53,8 @@ W7 = "ams-w7-data-export.json"
 #: inputs whose default is ``${tenant.<name>}``, bound per instance at install; ib_facts reads them.
 W7_IMAGE_FETCHES = [(W7, wf, "ib_image_fetch", "ib_facts")
                     for wf in ("wf_ams_sr_06_1", "wf_ams_sr_07_1", "wf_ams_sr_08_1")]
+#: #2954: SR-09.1 (W6) reads confirm pictures through the shared block ams_confirm_evidence — same rule
+W7_IMAGE_FETCHES.append(("ams-w6-access-config-admin.json", "wf_ams_sr_09_1", "ib_image_fetch", "ib_facts"))
 #: #2613: for_each downloads of SPREADSHEET templates (ib_sheet_fetch): not pictures, so no shrink
 #: limits — the tool applies max_px / max_bytes to PNG/JPEG/WebP only.
 SHEET_FETCHES = [(W7, wf, "ib_sheet_fetch")
@@ -203,7 +205,8 @@ def test_no_other_picture_download_is_left_on_1_0_0():
                 if (s.get("skill_ref") or {}).get("skill_id") == SKILL and s.get("for_each"):
                     found.add((path.name, wf["id"], s["id"]))
     assert found == ({(p, w, s) for p, w, s, _ in IMAGE_FETCHES + W7_IMAGE_FETCHES}
-                     | set(SHEET_FETCHES))
+                     | set(SHEET_FETCHES) | {(W4, "wf_ams_inc_02_1", "s00j_get_attachment"),  # #3204: 1.2.0 (degrade)
+                                           (W4, "wf_ams_inc_02_2", "s01e2_web_get_attachment")})  # #3227: 1.2.0 (degrade)
     text = _step(load_pack_file(W1), "wf_ams_w1_01", "s01c_jira_get_attachment")
     assert text["skill_ref"]["version"] == "1.0.0" and set(text["params"]) == {"attachment_id"}
 

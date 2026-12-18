@@ -20,7 +20,8 @@ import { useConversationList } from "./useConversationList";
 import { NOT_FOUND_COPY, useConversationResume } from "./useConversationResume";
 import { useCoworkChat } from "./useCoworkChat";
 
-const host = vi.hoisted(() => ({ desktop: false, runsSubscribe: vi.fn(), runSummaryGet: vi.fn() }));
+const host = vi.hoisted(() => ({ desktop: false, runsSubscribe: vi.fn(), runSummaryGet: vi.fn(),
+  runActivityGet: vi.fn((_run: string): Promise<unknown> => Promise.resolve({ text: "" })) }));
 vi.mock("../ipc", () => ({
   ...host,
   isDesktopHost: () => host.desktop,
@@ -165,7 +166,8 @@ describe("conversation sidebar (R-6)", () => {
     expect(readSidebarOpen(1280)).toBe(true);
     expect(readSidebarOpen(1279)).toBe(false);
     localStorage.setItem(SIDEBAR_OPEN_KEY, "1");
-    expect(readSidebarOpen(800)).toBe(true);
+    expect(readSidebarOpen(1140)).toBe(true);
+    expect(readSidebarOpen(1139)).toBe(false);  // it does not fit there, whatever was chosen (#3306)
     localStorage.setItem(SIDEBAR_OPEN_KEY, "0");
     expect(readSidebarOpen(1920)).toBe(false);
   });
@@ -176,7 +178,9 @@ describe("conversation sidebar (R-6)", () => {
     render(<ConversationSidebar transport={transport} activeId="" refreshKey={0} onOpen={vi.fn()} onNew={vi.fn()} onHidden={vi.fn()} />);
     expect(screen.getByTestId("conversation-sidebar").dataset.open).toBe(open);
     fireEvent.click(screen.getByTestId("sidebar-toggle"));
-    expect(localStorage.getItem(SIDEBAR_OPEN_KEY)).toBe(open === "true" ? "0" : "1");
+    expect(screen.getByTestId("conversation-sidebar").dataset.open).toBe(open === "true" ? "false" : "true");
+    // Opened for a look in a window too narrow for it: not remembered.
+    expect(localStorage.getItem(SIDEBAR_OPEN_KEY)).toBe(open === "true" ? "0" : null);
     vi.unstubAllGlobals();
   });
 

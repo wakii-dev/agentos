@@ -95,8 +95,9 @@ def test_inc_08_1_without_a_fields_row_and_without_a_monitor_goes_to_w1_02_first
     assert "INC-08.1" in _without_fields_row()
     got = _fields("INC-08.1", route)
     assert (got["applies"], got["monitor"], got["monitor_only"]) == (1, "", False)
+    # #2993 R-13: Assignee = Monitor for every use case (assignee_from_monitor was False)
     assert (got["pl"], got["epic"], got["assignee"], got["assignee_from_monitor"]) == \
-        ("", "", "", False)
+        ("", "", "", True)
     assert got["fields_note"] == "chưa có cấu hình PL/Epic cho project FADS — không ghi PL, Epic"
     assert got["monitor_source"] == "ticket chưa có Monitor — AMS gắn Monitor ở phiếu W1-02"
     vars_ = _vars(got, route)
@@ -123,7 +124,7 @@ def test_the_fixture_covers_the_reproduced_gap():
     # #2451: since then INC-02.1 (#2321), INC-12.1/12.3 (#2302), INC-06.1 (#2414), INC-02.2
     # (#2389) got their own fields row ⇒ 57 routes, 34 without one (still non-vacuous)
     # #2613: SR-06.1 / 07.1 / 08.1 got their rows (SR-04.2 convention) ⇒ 30 without one
-    assert len(_routes()) >= 57 and len(_without_fields_row()) >= 25  # #2641: SR-17.1 got its row (26 → 25); #2307: INC-18.1 got its row (27 → 26); #2731: SR-14.1 got its row (28 → 27); #2746: SR-01.2 got its row; #2652: SR-18.1 got its row; #2465: SR-04.2 got its row
+    assert len(_routes()) >= 57 and len(_without_fields_row()) >= 18  # #3189: SR-12.1 got its row (19 → 18); #3060: INC-09.1 got its row (20 → 19); #3012: SR-16.1 got its row (21 → 20); INC-02.3 (#2803), SR-09.1 (#2757), SR-13.1 (c535156d2), SR-03.1 (#2837) got their rows (25 → 21); #2641: SR-17.1 got its row (26 → 25); #2307: INC-18.1 got its row (27 → 26); #2731: SR-14.1 got its row (28 → 27); #2746: SR-01.2 got its row; #2652: SR-18.1 got its row; #2465: SR-04.2 got its row
 
 
 @pytest.mark.parametrize("use_case", _without_fields_row())
@@ -136,8 +137,10 @@ def test_every_routed_use_case_without_a_fields_row_waits_for_an_ams_monitor(use
     ams = _tables()["ams_monitors"][0]["username"]
     with_mon = _fields(use_case, route, monitor=ams)
     assert (with_mon["applies"], with_mon["monitor"]) == (1, ams)
+    # #2993 R-13: AMS Monitor + empty Assignee ⇒ W1-02 sets Assignee = Monitor (s07e was False);
+    # the use case still runs (s07c)
     assert (_guard("s07e_fields_handoff", _vars(with_mon, route)),
-            _guard("s07c_action", _vars(with_mon, route))) == (False, True)
+            _guard("s07c_action", _vars(with_mon, route))) == (True, True)
 
 
 def test_a_ticket_without_a_route_is_unchanged():
@@ -157,13 +160,13 @@ def test_every_usage_pins_the_current_definition():
     """One definition: W1-01 s07d_fields, W2 INC-15.1 ib_fields_plan and the intake block bind
     the library's (only) ``ams_ticket_fields_plan`` version; changed workflows moved forward."""
     entries = [e for e in _load(LIB)["skills"] if e["skill_id"] == SKILL]
-    assert [e["version"] for e in entries] == ["1.1.0", "1.2.0", "1.3.0", "1.4.0"]  # 1.4.0 = #2841 ack_comment
+    assert [e["version"] for e in entries] == ["1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0"]  # 1.7.0 = #3260 R-15; 1.4.0 = #2841 ack_comment
     w1 = _wf(_load(W1), "wf_ams_w1_01")
     inc151 = _wf(_load(W2), "wf_ams_inc_15_1")
     pins = [s["skill_ref"] for s in [*w1["definition"]["steps"], *inc151["definition"]["steps"],
                                      *_load(BLOCK)["steps"]]
             if (s.get("skill_ref") or {}).get("skill_id") == SKILL]
-    assert pins == [{"skill_id": SKILL, "version": "1.4.0"},
+    assert pins == [{"skill_id": SKILL, "version": "1.7.0"},  # #3260 R-15 (1.6.0: #3166 R-14; 1.5.0: #2993 R-13)
                     {"skill_id": SKILL, "version": "1.1.0"},
                     {"skill_id": SKILL, "version": "1.1.0"}]   # W1-01 @1.4.0 (#2841; 1.3.0 = #2412); W2 + block @1.1.0
-    assert (w1["version"], inc151["version"]) == ("1.114.0", "1.11.7")  # #2841: W1-01 1.108.0 (ack_comment); #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641); #2579: W1-01 1.91.0 (INC-12.2 route 1.18.0, fields 1.34.0); #2536: W1-01 1.87.0 (INC-24.1 route 1.17.0, keywords 1.28.0, fields 1.32.0, ams_required_fields 1.5.0, allowed target); #2321: W1-01 1.82.0 (INC-02.1 published: five FADS keyword rows, keywords 1.25.0, allowed target); 2559: W1-01 1.81.0 (route readiness); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420: W1-01 1.60.0 (s08d image shrink); #2413 R-11: W1-01 1.59.0; #2411-#2413: W1-01 1.58.0 (fields_plan@1.3.0, route@1.1.0); #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: W1-01 1.50.0 (s06_chat_confirm); #2333: W1-01 1.49.0 (s03r_required), INC-15.1 1.11.2 (required_check@1.1.0)  # #2538: W1-01 1.71.1 (ams_required_fields 1.1.13); #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert (w1["version"], inc151["version"]) == ("1.169.0", "1.11.8")  # #2841: W1-01 1.108.0 (ack_comment); #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641); #2579: W1-01 1.91.0 (INC-12.2 route 1.18.0, fields 1.34.0); #2536: W1-01 1.87.0 (INC-24.1 route 1.17.0, keywords 1.28.0, fields 1.32.0, ams_required_fields 1.5.0, allowed target); #2321: W1-01 1.82.0 (INC-02.1 published: five FADS keyword rows, keywords 1.25.0, allowed target); 2559: W1-01 1.81.0 (route readiness); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420: W1-01 1.60.0 (s08d image shrink); #2413 R-11: W1-01 1.59.0; #2411-#2413: W1-01 1.58.0 (fields_plan@1.3.0, route@1.1.0); #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: W1-01 1.50.0 (s06_chat_confirm); #2333: W1-01 1.49.0 (s03r_required), INC-15.1 1.11.2 (required_check@1.1.0)  # #2538: W1-01 1.71.1 (ams_required_fields 1.1.13); #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)

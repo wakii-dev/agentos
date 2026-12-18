@@ -1,8 +1,8 @@
 /**
  * Trang "Phiếu duyệt" (`/approvals`) — parity v2 `pages-next/Approvals.tsx`.
  *
- * `GET /approvals?status=` + `POST /approvals/{id}/decide`. Từ chối phải kèm ghi chú,
- * Đồng ý thì không (ADR-0104); hộp quyết định ở `components/approvals/`.
+ * `GET /approvals?status=` + `POST /approvals/{id}/decide`. Đồng ý gửi ngay (không ghi chú); Từ chối
+ * mở hộp ghi chú bắt buộc (ADR-0104, approval-mail-row-reject-note); hộp quyết định ở `components/approvals/`.
  *
  * Hai điều dễ sai, xử lý tường minh ở đây:
  *   1. **Chưa đủ quorum**: backend trả `{status:"pending", approvals:k, required:N}`
@@ -11,7 +11,8 @@
  *   2. **403 tự duyệt việc của mình** (TD-0465): hiện nguyên lời backend trong hộp
  *      quyết định, không chỉ "thao tác thất bại".
  *
- * Phía trên danh sách phiếu: khu "Xác nhận gửi biểu mẫu trên máy" (spec
+ * Đầu trang (tiêu đề + ⓘ, tab, bộ lọc, dòng đếm) đứng yên, chỉ phần dưới cuộn (`PageFrame`, spec approval-ux-wave-3 B-1/B-2).
+ * Đầu vùng cuộn: khu "Xác nhận gửi biểu mẫu trên máy" (spec
  * mcp-enablement R-13) — `components/devices/WriteConfirmationsSection.tsx`.
  *
  * Tab + bộ lọc sống trên URL (`useApprovalFilters`, spec approvals-filter R-9); lọc thật chạy ở server
@@ -37,6 +38,7 @@ import { FAILED_MSG } from "@/components/approvals/FailedRunsPanel.messages";
 import { ApprovalDecisionDialog } from "@/components/approvals/ApprovalDecisionDialog";
 import { decisionNotice, useApprovalDecision } from "@/components/approvals/useApprovalDecision";
 import { WriteConfirmationsSection } from "@/components/devices/WriteConfirmationsSection";
+import { PageFrame } from "@/components/PageFrame";
 import { TabCountBadge } from "@/components/TabCountBadge";
 import { listLoadErrorMessage, approvalsApi, type Approval } from "@/lib/approvalsApi";
 import { FAILED_RUNS_KEY, failedRunsApi } from "@/lib/failedRunsApi";
@@ -53,7 +55,7 @@ const MSG = defineMessages({
   title: { id: "work.approvals.page.title", defaultMessage: "Phiếu duyệt", description: "Tiêu đề trang Phiếu duyệt" },
   desc: {
     id: "work.approvals.page.desc",
-    defaultMessage: "Những việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp. Đồng ý duyệt không bắt buộc ghi chú; Từ chối phải kèm ghi chú nói rõ vì sao để sau này tra lại được.",
+    defaultMessage: "Những việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp. Đồng ý duyệt là gửi ngay; Từ chối sẽ hỏi một ghi chú nói rõ vì sao để sau này tra lại được.",
     description: "Mô tả trang Phiếu duyệt",
   },
   noDecide: {
@@ -151,14 +153,12 @@ export function ApprovalsPage() {
   // Dòng đếm: chỉ khi có số thật (không đang tải / lỗi / khoảng ngày sai); vùng live luôn có trong DOM.
   const showCount = !loading && !list.isError && !rangeInvalid && list.settled !== undefined;
 
-  return (
+  const head = (
     <>
       <PageHeader
         title={t(MSG.title)}
         desc={t(MSG.desc)}
       />
-
-      {can("devices.link") && <WriteConfirmationsSection />}
 
       {capability.resolved && !capability.allowed && (
         <div className="mb-5">
@@ -222,6 +222,12 @@ export function ApprovalsPage() {
           {showCount ? t(list.hasMore ? MSG.countMore : FILTER_MSG.count, { count: items.length }) : ""}
         </p>
       )}
+    </>
+  );
+
+  return (
+    <PageFrame head={head}>
+      {can("devices.link") && <WriteConfirmationsSection />}
 
       {notice && (
         <p className="mb-4 rounded-xl bg-status-ok-bg px-4 py-3 text-sm text-status-ok" role="status">
@@ -276,6 +282,6 @@ export function ApprovalsPage() {
           decision.decide({ id: selected.approval_id, status, note, amendments, prefilled });
         }}
       />
-    </>
+    </PageFrame>
   );
 }

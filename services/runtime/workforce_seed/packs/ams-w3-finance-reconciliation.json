@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "INC-12.1 (gồm nhánh INC-12.3) + INC-12.2 nhận mã từ bình luận của MỌI người trừ bot (2026-12-17, #3335, chủ chốt, chuẩn #3087; thiết kế docs/ams-review/comment-source-audit-1712.md §2.2): wf_ams_inc_12_1 2.9.1, wf_ams_inc_12_2 1.9.1 — gắn khối ams_agent_comments (loại bình luận bot theo SỔ tool_invocations, KHÔNG theo tên tác giả vì bot đăng dưới tên Monitor; bảng kết quả của UC hay nhắc mã); s00b_ticket_facts nhận thêm comments + excluded_indexes, quét mã trên thân bình luận của người SAU tiêu đề/mô tả bằng đúng regex mã của UC (so_pattern / find_pattern), ô nhập/W1 vẫn thắng, mã mô tả đứng trước. Phần bình luận có ngưỡng riêng, giữ bình luận MỚI NHẤT (như SR-12.1 #3336): mỗi thân cắt ở max_text_chars, giữ các bình luận cuối trong tổng max_text_chars, cắt ở ranh giới bình luận, KHÔNG làm rỗng — text_too_long vẫn chỉ tính tiêu đề + mô tả. 12.1: mã bình luận trùng mã mô tả bị bỏ (không thành «2 mã» để hỏi lại); hai mã khác nhau vẫn hỏi lại như cũ. 12.2: khử trùng sẵn ở codes_all. Mô tả/paid_quote/waiver KHÔNG đọc bình luận. Không đụng W1/W2, UC khác cùng pack.",
     "W3 'Đối soát tài chính' — FINISHED pack = drafts/ams-w3-finance-reconciliation.json + authoring/ams-w3-finance-reconciliation.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
     "PILOT: INC-01.1, INC-05.1, INC-13.1, INC-16.1, INC-16.2 (long_chau per the template); INC-12.1 (fptshop) and INC-19.1 (long_chau) finished at S4 once Wave L defined their reads (PIM, AR, RSA Ecom); the template names no PL for them, so AMS gives it (run input pl). Comparison steps (keyed_reconcile) and the hand-back to WF-W1-02 are the generator's; rules, bindings and the PL/Label tables (sheet Bước, verbatim) are the author's.",
     "S1e: INC-05.1 compares RSA ↔ Báo cáo quỹ ↔ Bravo (per-key totals of consecutive sources, folded by table_union — TD-1971); INC-16.1/16.2 count duplicated lines per key (key_duplicate_count — TD-1972) before the comparison; rule tables on rule_table_decision@1.1.0 (conditions only — TD-1975).",
@@ -27,7 +28,13 @@
     "#2302 AD-71 (owner duyệt 08/12, spec ams-inc-12-1-ncc-log SHA e2cda87c; aegis !363): wf_ams_inc_12_1 2.3.0 — bật lại bước tra log gọi NCC: s04c_search_pis_partner_call_logs (ict-log-read searchPisPartnerCallLogs, for_each ≤5, actor_from = Monitor, on_item_error continue — lỗi/không log ⇒ bỏ qua, không đổi kết luận) + s04d_log_rows (bảng log + log_note/log_summary cho comment + ảnh bằng chứng); cửa sổ ~24 giờ quanh lastModificationTime từng mã (dự phòng from_arg/to_arg mốc as_of), mã giao dịch che «…7 số cuối»; server ict-log-read (skill_owner_secret, credential log-center-ict) đã cấp UC-AO-001 trên aegis CI.",
     "#2903 (spec ams-inc-12-ams-feedback, chủ duyệt 2026-12-09, phản hồi AMS): wf_ams_inc_12_1 2.5.0 / wf_ams_inc_12_2 1.5.0 — bỏ ảnh bảng kiểm (s06d_evidence, evidence_files); comment hỏi bổ sung (need_code / need_info) gọn: một câu mở đầu + gạch đầu dòng; ams_w3_conclusions 1.4.0 thêm cột epic (INC-12.x ict5 và ams_choose = FADS-20845), s06g truyền epic; câu «Đã kiểm» của 12_1 chỉ nêu «log gọi nhà cung cấp» khi log_checked = 1 và log_unread = 0 (log là đọc phụ, lỗi log không lộ lên ticket).",
     "#2929 (spec ams-inc-12-2-one-image, chủ dự án duyệt 2026-12-09 «Sửa luôn 12.2/12.4»): wf_ams_inc_12_2 1.6.0 — ticket INC-12.2 / 12.4 thật chỉ có một ảnh chụp app mRSA; chỉ INC-12.01 (wf_ams_inc_12_1) có bước check với đối tác. s04c_facts: images_ok chỉ cần ảnh pending đọc được, đúng mã (bỏ part_ok / waived, bỏ mục hỏi «ảnh check với đối tác … hoặc xác nhận KTHO»); câu need_code, dòng «Đã kiểm», lý do rule need_info và mô tả quy trình bỏ chữ đối tác / KTHO. 12_1, bảng không đổi.",
-    "#2958 (spec ams-inc-12-ams-feedback; E2E 09/12 FADS-53425): wf_ams_inc_12_1 2.6.1 — s04c_facts, biểu thức pend: nhánh INC-12.3 (không cần ảnh đối tác) chưa có ảnh pending_status nào, ảnh bộ trích xuất gán partner_check nhưng không có tên đối tác, không có mã giao dịch đối tác và có mã đơn đầy đủ của ticket (code_ok) được tính là ảnh pending (màn chi tiết đơn có dòng «Nhà cung cấp chưa phản hồi kết quả» bị gán nhầm; 1/3 lượt cùng ảnh ra need_info). Ảnh vẫn nằm trong part; INC-12.1 không đổi. Rủi ro: ảnh nhà cung cấp có mã đơn đầy đủ mà bộ trích xuất bỏ trống tên đối tác và mã giao dịch sẽ được nhận là pending ở INC-12.3 (pack chưa có danh sách dấu hiệu màn hình đơn đang chờ để đòi thêm). Sửa ở tầng chung, không đổi prompt."
+    "#2958 (spec ams-inc-12-ams-feedback; E2E 09/12 FADS-53425): wf_ams_inc_12_1 2.6.1 — s04c_facts, biểu thức pend: nhánh INC-12.3 (không cần ảnh đối tác) chưa có ảnh pending_status nào, ảnh bộ trích xuất gán partner_check nhưng không có tên đối tác, không có mã giao dịch đối tác và có mã đơn đầy đủ của ticket (code_ok) được tính là ảnh pending (màn chi tiết đơn có dòng «Nhà cung cấp chưa phản hồi kết quả» bị gán nhầm; 1/3 lượt cùng ảnh ra need_info). Ảnh vẫn nằm trong part; INC-12.1 không đổi. Rủi ro: ảnh nhà cung cấp có mã đơn đầy đủ mà bộ trích xuất bỏ trống tên đối tác và mã giao dịch sẽ được nhận là pending ở INC-12.3 (pack chưa có danh sách dấu hiệu màn hình đơn đang chờ để đòi thêm). Sửa ở tầng chung, không đổi prompt.",
+    "#3059 (chủ dự án 2026-12-11, khuôn #3037): wf_ams_inc_12_1 2.7.0 / wf_ams_inc_12_2 1.8.0 — Epic FADS-20845 ở MỌI nhánh đã phân loại: s06f_reply_handoff đổi đích WF-W1-04 → WF-W1-02 (pl_classify_only + reply_only, reply_text = đúng câu cũ) rồi W1-02 mới chuyển WF-W1-04; ams_w3_conclusions 1.5.0 thêm dòng need_code / need_info (và not_matched cho INC-12.2 / 12.4), điền epic cho pis_not_found / not_matched; s06b tra cả need_code / need_info. Ticket không có Monitor thuộc đội AMS: W1-02 chờ AMS duyệt phiếu (chọn Monitor) rồi mới gửi comment, như INC-02.x. W1-01 / W1-02 / W1-04 không đổi.",
+    "#3071 (spec ams-inc-12-ams-feedback; FADS-53543): wf_ams_inc_12_1 2.7.1 — ảnh đối tác có nhiều phản hồi: bộ trích xuất ghép câu nên bị hạ về trống («thiếu (iii)»). s02d: partner_result chép nguyên văn MỘT câu, thêm partner_result_other (câu có kết quả khác, 8 trường); s02e: derivation result_other + images_merged (che từng câu, bỏ '*** ' đầu câu, bỏ trùng, nối '; ', cắt 300), s04c đọc images_merged.",
+    "#3181 (spec ams-inc-12-ams-feedback; FADS-53871, chủ dự án 2026-12-14): wf_ams_inc_12_1 2.8.0 — comment kết luận ICT5 của INC-12.1 đúng khuôn AMS mong muốn: «Đã kiểm: …» + bảng 5 cột (Mã đơn hàng, Trạng thái đơn hàng, Mã giao dịch FRT đầy đủ, Trạng thái đối tác, Trạng thái FRT) chỉ gồm các giao dịch PIS có mặt trong ảnh requester (khớp theo mã giao dịch, không theo số tiền) + «Dear anh chị Assignee» + «Nhờ anh chị kiểm tra các trạng thái giao dịch trên»; không còn «Kết quả:» / «Kết luận:», «Giao dịch NCC …7 số», «… và N giao dịch khác». s04c: txn_img (trên chữ OCR gốc của các ảnh partner_check, bỏ dấu + bỏ khoảng trắng — cùng cách part_check.rw; mỗi mã PIS ≥9 số có trong chữ đó: phản hồi «không (có) ghi nhận» / «có ghi nhận» ngay sau mã; không chắc ⇒ trống, không đoán; vì s02c che dãy ≥9 số nên KHÔNG nhờ model trích mã). s06e: tx_img / rows12 / table12 / new_fmt; ticket_note rẽ theo branch INC-12.1 + có ≥1 mã khớp ảnh, còn lại (INC-12.3, ca không khớp mã nào) giữ khuôn cũ; ô đối tác không đọc được ⇒ «Chưa đọc được phản hồi». reply_body / quyết định ICT5 không đổi. Sửa ở pack thành phẩm và overlay (khuôn #3071).",
+    "#3198 (spec ams-inc-12-1-aegis; FADS-53871, QC + chủ dự án 2026-12-15): wf_ams_inc_12_1 2.8.2 — comment chuyển đội khuôn AMS (new_fmt == 1) đúng khuôn QC: bảng 5 cột «Mã đơn hàng|Trạng thái đơn hàng|Mã giao dịch FRT|Trạng thái FRT|Trạng thái đối tác»; lời chào «Dear anh/ chị {assignee},» đi qua team_comment của WF-W1-02 (s04e thay chỗ giữ bằng [~người vừa được giao], không có người được giao thì «Dear anh/ chị,»); reply_greeting/reply_result/reply_cause rỗng ở nhánh này ⇒ WF-W1-02 reply_run false ⇒ WF-W1-04 không ghi comment trả lời Requester trùng. Nhánh khác (INC-12.3, ảnh không khớp, need_*, not_matched, reroute) và wf_ams_inc_12_2 không đổi.",
+    "#3337 (spec ams-inc-12-1-aegis; FADS-54119, chủ dự án 2026-12-17): wf_ams_inc_12_1 2.8.4 — s04c_facts (ii) đối chiếu mã giao dịch pending trên ảnh đối tác theo MÃ ĐƠN như theo mã PIS. (a) đường cứu trên chữ OCR thô (rw) duyệt thêm mã đơn toàn chữ số (keys_num, ≥ 9 số) ngoài mã PIS số: ảnh chat đối tác ghi «booking ID : <mã đơn>» mà bộ trích xuất trả dòng bị cắt đuôi vẫn đạt. (b) mã bộ trích xuất trả (đã chuẩn hoá) là tiền tố ≥ 20 chữ số của ĐÚNG MỘT mã (mã đơn hoặc mã PIS toàn chữ số) ⇒ khớp; là tiền tố của ≥ 2 mã khác nhau ⇒ mơ hồ ⇒ vẫn hỏi; mã có chữ, mã < 20 số: vẫn so bằng đúng. Không đổi cách che «***» trong comment. Chỉ wf_ams_inc_12_1; INC-12.2/12.3/12.4 và wf khác trong pack không đổi. pack_version giữ nguyên.",
+    "#3355 (spec ams-inc-12-1-aegis; INC-12.1 FADS-54232, chủ dự án 2026-12-17): wf_ams_inc_12_1 2.9.5 — mọi ca ICT5 của INC-12.1 và INC-12.3 dùng khuôn 5 cột có «Dear anh/ chị {assignee},» + câu nhờ kiểm tra, reply_* rỗng ⇒ một comment (trước đây ảnh đối tác che mã «***» ⇒ tx_img rỗng ⇒ new_fmt 0 ⇒ khuôn cũ + comment kép qua WF-W1-04). s06e: new_fmt = ict5 và có dòng (không còn điều kiện nhánh); tx_img = tx_img_hit (khớp theo mã như cũ) hoặc, khi rỗng, các giao dịch PIS Đang xử lý (ICT5 luôn có ≥ 1, mã thay | bằng /); quá 12 dòng ở nhánh dự phòng ghi «… giao dịch khác đang xử lý». Ô «Trạng thái đối tác»: dòng KHỚP MÃ = st riêng của mã trên ảnh (Không/Có ghi nhận), không có thì «Theo ảnh đính kèm» (có ảnh) hoặc «Chưa có thông tin», KHÔNG lấy chữ ảnh vì có thể nói về mã khác (#3071); dòng DỰ PHÒNG = partner_text (79 ký tự + «…»), không có chữ mà có ảnh ⇒ «Theo ảnh đính kèm», không có ảnh ⇒ «Chưa có thông tin». Cờ has_part (s04c_facts, len(part) > 0, qua s06e) nói có ảnh đối tác thật, không suy theo need_partner/nhánh. Sửa ở pack thành phẩm và overlay (khuôn #3198)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -373,7 +380,7 @@
           "project": "FADS",
           "requester_action": "Nhờ anh/chị kiểm tra lại mã đơn và giao dịch trên PIM; đơn chưa phát sinh giao dịch với nhà cung cấp thì xử lý theo quy trình của shop.",
           "use_case": "INC-12.1",
-          "epic": ""
+          "epic": "FADS-20845"
         },
         {
           "conclusion": "not_matched",
@@ -383,7 +390,7 @@
           "project": "FADS",
           "requester_action": "Nhờ anh/chị kiểm tra lại trạng thái đơn và trạng thái nhà cung cấp theo kết quả trên; nếu vẫn cần hỗ trợ, phản hồi lại ticket kèm ảnh mới nhất.",
           "use_case": "INC-12.1",
-          "epic": ""
+          "epic": "FADS-20845"
         },
         {
           "conclusion": "ict5",
@@ -403,7 +410,7 @@
           "project": "FADS",
           "requester_action": "Nhờ anh/chị kiểm tra lại mã đơn và giao dịch trên PIM; đơn chưa phát sinh giao dịch với nhà cung cấp thì xử lý theo quy trình của shop.",
           "use_case": "INC-12.3",
-          "epic": ""
+          "epic": "FADS-20845"
         },
         {
           "conclusion": "not_matched",
@@ -413,7 +420,7 @@
           "project": "FADS",
           "requester_action": "Nhờ anh/chị kiểm tra lại trạng thái đơn và trạng thái nhà cung cấp theo kết quả trên; nếu vẫn cần hỗ trợ, phản hồi lại ticket kèm ảnh mới nhất.",
           "use_case": "INC-12.3",
-          "epic": ""
+          "epic": "FADS-20845"
         },
         {
           "conclusion": "ict5",
@@ -447,6 +454,106 @@
         },
         {
           "conclusion": "ams_choose",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": null,
+          "project": "FADS",
+          "requester_action": "",
+          "use_case": "INC-12.4",
+          "epic": "FADS-20845"
+        },
+        {
+          "conclusion": "need_code",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": null,
+          "project": "FADS",
+          "requester_action": "",
+          "use_case": "INC-12.1",
+          "epic": "FADS-20845"
+        },
+        {
+          "conclusion": "need_info",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": null,
+          "project": "FADS",
+          "requester_action": "",
+          "use_case": "INC-12.1",
+          "epic": "FADS-20845"
+        },
+        {
+          "conclusion": "need_code",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": null,
+          "project": "FADS",
+          "requester_action": "",
+          "use_case": "INC-12.3",
+          "epic": "FADS-20845"
+        },
+        {
+          "conclusion": "need_info",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": null,
+          "project": "FADS",
+          "requester_action": "",
+          "use_case": "INC-12.3",
+          "epic": "FADS-20845"
+        },
+        {
+          "conclusion": "need_code",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": null,
+          "project": "FADS",
+          "requester_action": "",
+          "use_case": "INC-12.2",
+          "epic": "FADS-20845"
+        },
+        {
+          "conclusion": "need_info",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": null,
+          "project": "FADS",
+          "requester_action": "",
+          "use_case": "INC-12.2",
+          "epic": "FADS-20845"
+        },
+        {
+          "conclusion": "not_matched",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": null,
+          "project": "FADS",
+          "requester_action": "",
+          "use_case": "INC-12.2",
+          "epic": "FADS-20845"
+        },
+        {
+          "conclusion": "need_code",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": null,
+          "project": "FADS",
+          "requester_action": "",
+          "use_case": "INC-12.4",
+          "epic": "FADS-20845"
+        },
+        {
+          "conclusion": "need_info",
+          "in_masterdata": false,
+          "labels": [],
+          "pl": null,
+          "project": "FADS",
+          "requester_action": "",
+          "use_case": "INC-12.4",
+          "epic": "FADS-20845"
+        },
+        {
+          "conclusion": "not_matched",
           "in_masterdata": false,
           "labels": [],
           "pl": null,
@@ -456,7 +563,7 @@
           "epic": "FADS-20845"
         }
       ],
-      "version": "1.4.0"
+      "version": "1.5.0"
     },
     {
       "columns": [
@@ -2183,7 +2290,7 @@
         "payment",
         "ticket_attachment"
       ],
-      "data_purpose": "Kiểm giao dịch thẻ nạp / topup / thu hộ / SIM du lịch / key phần mềm đã thanh toán mà nhà cung cấp chưa trả kết quả cuối (INC-12.1 đơn tại shop mRSA, INC-12.3 đơn online shop 30298): đọc ticket Jira bằng kết nối Jira của chủ quy trình (mã shop, mã đơn, Monitor, tên / loại tệp ảnh), đọc chữ ảnh requester trên tier vision tự host và chỉ giữ 7 trường (loại ảnh, 7 số đơn, mã đơn, bên xử lý là đối tác, tên đơn vị đối tác, mã giao dịch pending, kết quả đối tác — dãy ≥ 9 chữ số bị che), đọc trạng thái đơn + dòng hàng (RSA ICT) và trạng thái giao dịch PIS bằng phiên đăng nhập của Monitor ticket (kênh bán, trạng thái NCC, loại dịch vụ, sản phẩm, nhà cung cấp) qua aegis, chỉ đọc; đọc log lời gọi nhà cung cấp quanh thời điểm giao dịch (aegis ict-log-read, chỉ trường đã che, không body — thông tin thêm, không đổi kết luận). Không có thông tin khách, hợp đồng, IMEI, thẻ cào, SIM, key; quy trình không tự ghi Jira — kết quả và ghi chú đi sang WF-W1-02 (PL ICT5) hoặc WF-W1-04 (phản hồi requester), AMS duyệt rồi mới ghi.",
+      "data_purpose": "Kiểm giao dịch thẻ nạp / topup / thu hộ / SIM du lịch / key phần mềm đã thanh toán mà nhà cung cấp chưa trả kết quả cuối (INC-12.1 đơn tại shop mRSA, INC-12.3 đơn online shop 30298): đọc ticket Jira bằng kết nối Jira của chủ quy trình (mã shop, mã đơn, Monitor, tên / loại tệp ảnh), đọc chữ ảnh requester trên tier vision tự host và chỉ giữ 8 trường (loại ảnh, 7 số đơn, mã đơn, bên xử lý là đối tác, tên đơn vị đối tác, mã giao dịch pending, kết quả đối tác, kết quả khác của đối tác — dãy ≥ 9 chữ số bị che), đọc trạng thái đơn + dòng hàng (RSA ICT) và trạng thái giao dịch PIS bằng phiên đăng nhập của Monitor ticket (kênh bán, trạng thái NCC, loại dịch vụ, sản phẩm, nhà cung cấp) qua aegis, chỉ đọc; đọc log lời gọi nhà cung cấp quanh thời điểm giao dịch (aegis ict-log-read, chỉ trường đã che, không body — thông tin thêm, không đổi kết luận). Không có thông tin khách, hợp đồng, IMEI, thẻ cào, SIM, key; quy trình không tự ghi Jira — kết quả và ghi chú đi sang WF-W1-02 (PL ICT5) hoặc WF-W1-04 (phản hồi requester), AMS duyệt rồi mới ghi.",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -2860,6 +2967,7 @@
                 "issue_type": "${ib_get_issue.issuetype || issue_type}",
                 "monitor": "${ib_fields_plan.rows_derived.0.monitor || ''}",
                 "monitor_only": "${ib_fields_plan.rows_derived.0.monitor_only}",
+                "monitor_seen": "${ib_get_issue.monitor_name || ''}",
                 "pl": "${ib_fields_plan.rows_derived.0.pl || ''}",
                 "pl_classify_only": "${ib_own_route.rows_mapped.0.concludes || false}",
                 "project_key": "${project_key}",
@@ -2879,8 +2987,52 @@
           },
           {
             "depends_on": [
+              "s00a_jira_get_issue"
+            ],
+            "id": "ib_agent_comments",
+            "inputs": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "ticket_agent_comments",
+              "version": "1.0.0"
+            },
+            "title": "Đọc lịch sử bình luận đã ghi trên phiếu (#2403, #3087)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "ib_agent_comments",
+              "s00a_jira_get_issue"
+            ],
+            "guard": "ib_agent_comments.rows.0",
+            "id": "ib_comment_history",
+            "inputs": {
+              "rows": [
+                {
+                  "agent_comment_times": "${ib_agent_comments.rows}",
+                  "attachments": [],
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "description": "",
+                  "provided": {},
+                  "required": [],
+                  "summary": "",
+                  "use_case": ""
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "ams_ticket_required_check",
+              "version": "1.2.0"
+            },
+            "title": "Đối chiếu thời điểm bình luận đã ghi để lọc bình luận của bot",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
               "s00a_jira_get_issue",
-              "ib_fields_handoff"
+              "ib_fields_handoff",
+              "ib_comment_history"
             ],
             "id": "s00b_ticket_facts",
             "inputs": {
@@ -2895,7 +3047,9 @@
                   "rerouted_from": "${rerouted_from?}",
                   "summary": "${s00a_jira_get_issue.summary?}",
                   "typed_code": "${order_code?}",
-                  "typed_shop": "${shop_code?}"
+                  "typed_shop": "${shop_code?}",
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "excluded_indexes": "${ib_comment_history.rows_derived.0._excluded_indexes?}"
                 }
               ]
             },
@@ -2967,8 +3121,32 @@
                   "expr": "1 if col['ticket_read'] == 1 and len(cell_text(col['summary'])) + 1 + len(cell_text(col['description'])) > col['max_text_chars'] else 0"
                 },
                 {
-                  "as": "ticket_codes",
+                  "as": "comment_bodies",
+                  "expr": "[b for b in [cell_text(map_value('body', c, ''))[:col['max_text_chars']] for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')] if b != ''] if col['ticket_read'] == 1 else []"
+                },
+                {
+                  "as": "comment_kept",
+                  "expr": "[b for k, b in enumerate(col['comment_bodies']) if len(join_text(col['comment_bodies'][k:], '\\n')) <= col['max_text_chars']]"
+                },
+                {
+                  "as": "comment_scan",
+                  "expr": "join_text(col['comment_kept'], '\\n')"
+                },
+                {
+                  "as": "desc_codes",
                   "expr": "[] if col['ticket_read'] == 0 or col['text_too_long'] == 1 else [c for c in regex_findall(cell_text(col['summary']) + '\\n' + cell_text(col['description']), col['so_pattern']) if not regex_match(c, col['skip_pattern'])]"
+                },
+                {
+                  "as": "comment_codes_all",
+                  "expr": "[c for c in regex_findall(col['comment_scan'], col['so_pattern']) if not regex_match(c, col['skip_pattern'])]"
+                },
+                {
+                  "as": "comment_codes",
+                  "expr": "[c for i, c in enumerate(col['comment_codes_all']) if c not in col['comment_codes_all'][:i] and c not in col['desc_codes']]"
+                },
+                {
+                  "as": "ticket_codes",
+                  "expr": "col['desc_codes'] + col['comment_codes']"
                 },
                 {
                   "as": "typed",
@@ -3096,6 +3274,14 @@
                 },
                 {
                   "as": "description",
+                  "expr": "None"
+                },
+                {
+                  "as": "comments",
+                  "expr": "None"
+                },
+                {
+                  "as": "excluded_indexes",
                   "expr": "None"
                 },
                 {
@@ -3320,9 +3506,14 @@
                   "type": "string"
                 },
                 {
-                  "instruction": "Kết quả đối tác phản hồi trên ảnh (vd giao dịch thành công / thất bại / chưa ghi nhận), trích ngắn gọn tối đa 300 ký tự; KHÔNG chép SĐT, serial, mã PIN, key, tên người; không có thì để trống",
+                  "instruction": "Chỉ với ảnh kiểm tra với đối tác: MỘT câu đối tác / nhà cung cấp phản hồi kết quả (vd giao dịch thành công / thất bại / không ghi nhận), CHÉP NGUYÊN VĂN đúng một câu liền nhau như trên ảnh, tối đa 300 ký tự. Ảnh có nhiều giao dịch thì lấy câu phản hồi đầu tiên; TUYỆT ĐỐI không ghép hay nối nhiều câu; lời nhờ kiểm tra của FRT không phải phản hồi. KHÔNG chép SĐT, serial, mã PIN, key, tên người; ảnh khác hoặc không có phản hồi thì để trống",
                   "name": "partner_result",
                   "type": "string"
+                },
+                {
+                  "name": "partner_result_other",
+                  "type": "string",
+                  "instruction": "Chỉ với ảnh kiểm tra với đối tác: MỘT câu phản hồi khác của đối tác có kết quả KHÁC với partner_result (vd giao dịch khác được ghi nhận), CHÉP NGUYÊN VĂN đúng một câu liền nhau, tối đa 300 ký tự; mọi phản hồi cùng một kết quả hoặc chỉ có một phản hồi thì để trống. KHÔNG chép SĐT, serial, mã PIN, key, tên người; ảnh khác hoặc không có phản hồi thì để trống"
                 }
               ]
             },
@@ -3331,7 +3522,7 @@
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#2.4",
-            "title": "Trích từ mỗi ảnh: loại ảnh, 7 số đơn, mã đơn, bên xử lý là đối tác, tên đơn vị đối tác, mã GD pending, kết quả đối tác (chỉ 7 trường)",
+            "title": "Trích từ mỗi ảnh: loại ảnh, 7 số đơn, mã đơn, bên xử lý là đối tác, tên đơn vị đối tác, mã GD pending, kết quả đối tác, kết quả khác của đối tác (chỉ 8 trường)",
             "type": "ai_generated"
           },
           {
@@ -3374,6 +3565,14 @@
                 {
                   "as": "images",
                   "expr": "[{'file': f['file'], 'kind': kd, 'suffix_len_raw': len(sx_e), 'suffix': sx_e if len(sx_e) == col['suffix_len'] else '', 'has_code': cn_e != '', 'code_ok': cf != '', 'code_source': cf != '' and ('extract' if cn_e in col['keys'] else 'ocr_text') or '', 'is_partner': ip, 'handler': [('(đã ẩn: quá nhiều dãy số)' if len(mr) > 5 else text_replace(text_replace(text_replace(text_replace(text_replace(mv, (mr[0] if len(mr) > 0 else '§§§§'), '***'), (mr[1] if len(mr) > 1 else '§§§§'), '***'), (mr[2] if len(mr) > 2 else '§§§§'), '***'), (mr[3] if len(mr) > 3 else '§§§§'), '***'), (mr[4] if len(mr) > 4 else '§§§§'), '***')) for mv in [cell_text(map_value('partner_handler', f['d'], ''))] for mr in [[q[1] for q in sorted([[len(x), x] for x in regex_findall(mv, '[(]?(?=(?:[0-9](?:[)]? ?[.-] ?|[)]? |[)/,])?){9})[0-9]+(?:(?:[)]? ?[.-] ?|[)]? |[)/,])[0-9]+)*(?!:[0-9])') if len(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(x, ' ', ''), '.', ''), '-', ''), '/', ''), ',', ''), '(', ''), ')', '')) >= 9], reverse=True)]]][0][:80], 'txn': [('(đã ẩn: quá nhiều dãy số)' if len(mr) > 5 else text_replace(text_replace(text_replace(text_replace(text_replace(mv, (mr[0] if len(mr) > 0 else '§§§§'), '***'), (mr[1] if len(mr) > 1 else '§§§§'), '***'), (mr[2] if len(mr) > 2 else '§§§§'), '***'), (mr[3] if len(mr) > 3 else '§§§§'), '***'), (mr[4] if len(mr) > 4 else '§§§§'), '***')) for mv in [text_replace(cell_text(map_value('pending_txn_code', f['d'], '')), ' ', '')] for mr in [[q[1] for q in sorted([[len(x), x] for x in regex_findall(mv, '[(]?(?=(?:[0-9](?:[)]? ?[.-] ?|[)]? |[)/,])?){9})[0-9]+(?:(?:[)]? ?[.-] ?|[)]? |[)/,])[0-9]+)*(?!:[0-9])') if len(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(x, ' ', ''), '.', ''), '-', ''), '/', ''), ',', ''), '(', ''), ')', '')) >= 9], reverse=True)]]][0], 'ii': tn != '', 'result': [('(đã ẩn: quá nhiều dãy số)' if len(mr) > 5 else text_replace(text_replace(text_replace(text_replace(text_replace(mv, (mr[0] if len(mr) > 0 else '§§§§'), '***'), (mr[1] if len(mr) > 1 else '§§§§'), '***'), (mr[2] if len(mr) > 2 else '§§§§'), '***'), (mr[3] if len(mr) > 3 else '§§§§'), '***'), (mr[4] if len(mr) > 4 else '§§§§'), '***')) for mv in [res0] for mr in [[q[1] for q in sorted([[len(x), x] for x in regex_findall(mv, '[(]?(?=(?:[0-9](?:[)]? ?[.-] ?|[)]? |[)/,])?){9})[0-9]+(?:(?:[)]? ?[.-] ?|[)]? |[)/,])[0-9]+)*(?!:[0-9])') if len(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(x, ' ', ''), '.', ''), '-', ''), '/', ''), ',', ''), '(', ''), ')', '')) >= 9], reverse=True)]]][0][:300], 'ex': f['ok']} for r, x, t, e in zip(col['read'] or [], (col['ex'] or []) + [None] * len(col['read'] or []), col['code_in_text'] or [], col['ex_order_codes'] or []) for f in [{'file': cell_text(map_value('file', r, '')), 'ok': 1 if x else 0, 'd': (map_value('data', map_value('extraction', x, {}) or {}, {}) or {}) if x else {}}] for cn in [e] for tn in [text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(map_value('pending_txn_code', f['d'], ''))), ' ', ''), '.', ''), '-', ''), '_', '')] for kr in [cell_text(map_value('image_kind', f['d'], ''))] for kd in ['pending_status' if regex_match(kr, '(?i)^ *pending[_ -]?status *$') else 'partner_check' if regex_match(kr, '(?i)^ *partner[_ -]?check *$') else 'other'] for sx in [text_replace(text_replace(text_replace(cell_text(map_value('order_suffix', f['d'], '')), ' ', ''), '.', ''), '-', '')] for c7 in [1 if sx == '' and len(cn) == col['suffix_len'] and regex_match(cn, '^[0-9]+$') else 0] for sx_e in [cn if c7 == 1 else sx] for cn_e in ['' if c7 == 1 else cn] for cf in [cn_e if cn_e in col['keys'] else t] for ipr in [cell_text(map_value('is_partner', f['d'], ''))] for ip in ['yes' if regex_match(ipr, '(?i)^ *(yes|có|true) *$') else 'no' if regex_match(ipr, '(?i)^ *(no|không|false) *$') else 'unknown'] for res0 in [cell_text(map_value('partner_result', f['d'], ''))]]"
+                },
+                {
+                  "as": "result_other",
+                  "expr": "[[('(đã ẩn: quá nhiều dãy số)' if len(mr) > 5 else text_replace(text_replace(text_replace(text_replace(text_replace(mv, (mr[0] if len(mr) > 0 else '§§§§'), '***'), (mr[1] if len(mr) > 1 else '§§§§'), '***'), (mr[2] if len(mr) > 2 else '§§§§'), '***'), (mr[3] if len(mr) > 3 else '§§§§'), '***'), (mr[4] if len(mr) > 4 else '§§§§'), '***')) for mv in [cell_text(map_value('partner_result_other', map_value('data', map_value('extraction', x, {}) or {}, {}) or {}, ''))] for mr in [[q[1] for q in sorted([[len(x), x] for x in regex_findall(mv, '[(]?(?=(?:[0-9](?:[)]? ?[.-] ?|[)]? |[)/,])?){9})[0-9]+(?:(?:[)]? ?[.-] ?|[)]? |[)/,])[0-9]+)*(?!:[0-9])') if len(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(x, ' ', ''), '.', ''), '-', ''), '/', ''), ',', ''), '(', ''), ')', '')) >= 9], reverse=True)]]][0] if x else '' for r, x in zip(col['read'] or [], (col['ex'] or []) + [None] * len(col['read'] or []))]"
+                },
+                {
+                  "as": "images_merged",
+                  "expr": "[{**i, 'result': join_text([v for k, v in enumerate(p) if v != '' and fold_text(v) not in [fold_text(q) for q in p[:k]]], '; ')[:300]} for i, o in zip(col['images'], col['result_other']) for p in [[join_text(split_text(v[4:] if v[:4] == '*** ' else v, ' '), ' ') for v in [cell_text(i['result']), cell_text(o)]]]]"
                 },
                 {
                   "as": "unusable",
@@ -4069,7 +4268,7 @@
                   "fetch_failed_text": "${s02e_image_rows.rows_derived.0.fetch_failed_text?}",
                   "find_error": "${s04b2_find_facts.rows_derived.0.find_error?}",
                   "image_count": "${s00b_ticket_facts.rows_derived.0.image_count}",
-                  "images": "${s02e_image_rows.rows_derived.0.images?}",
+                  "images": "${s02e_image_rows.rows_derived.0.images_merged?}",
                   "images_over": "${s00b_ticket_facts.rows_derived.0.images_over}",
                   "imgs": "${s00b_ticket_facts.rows_derived.0.image_items}",
                   "log_failed": "${s04d_log_rows.rows_derived.0.log_failed?}",
@@ -4130,6 +4329,10 @@
                   "expr": "[c for c in [text_replace(cell_text(p), ' ', '') for p in (col['pis_codes'] or [])] if regex_match(c, '^[0-9]{9,}$')]"
                 },
                 {
+                  "as": "keys_num",
+                  "expr": "sorted(set([k for k in col['keys_all'] if regex_match(k, '^[0-9]{9,}$')]))"
+                },
+                {
                   "as": "pend",
                   "expr": "[i for i in (col['images'] or []) if i['kind'] == 'pending_status'] + ([i for i in (col['images'] or []) if i['kind'] == 'partner_check' and i['handler'] == '' and i['txn'] == '' and i['code_ok']] if col['branch'] != 'INC-12.1' and len([j for j in (col['images'] or []) if j['kind'] == 'pending_status']) == 0 else [])"
                 },
@@ -4151,7 +4354,7 @@
                 },
                 {
                   "as": "part_check",
-                  "expr": "[{'file': i['file'], 'handler': i['handler'], 'result': i['result'], 'txn': i['txn'], 'i': i['is_partner'] == 'yes', 'ii': i['ii'] or rw, 'ii_ok': rw or len([1 for r, x in zip(col['read'] or [], (col['ex'] or []) + [None] * len(col['read'] or [])) for f in [{'file': cell_text(map_value('file', r, '')), 'ok': 1 if x else 0, 'd': (map_value('data', map_value('extraction', x, {}) or {}, {}) or {}) if x else {}}] if f['file'] == i['file'] for tn in [text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(map_value('pending_txn_code', f['d'], ''))), ' ', ''), '.', ''), '-', ''), '_', '')] if tn != '' and tn in col['keys_all']]) > 0, 'iii': i['result'] != ''} for i in col['part'] for rw in [len([1 for k, m in enumerate(col['imgs'] or []) if cell_text(m['filename']) == i['file'] for o in [((col['ocr'] or []) + [None] * len(col['imgs'] or []))[k]] for tx in [text_replace(text_replace(text_replace(text_replace((cell_text(text_replace(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', ''), '\\n', ' ') if o and 'document' in o and o['document'] and 'text' in o['document'] else '')), ' ', ''), '\\t', ''), '.', ''), '-', '')] for c in col['pis_digits'] if c in tx]) > 0]]"
+                  "expr": "[{'file': i['file'], 'handler': i['handler'], 'result': i['result'], 'txn': i['txn'], 'i': i['is_partner'] == 'yes', 'ii': i['ii'] or rw, 'ii_ok': rw or len([1 for r, x in zip(col['read'] or [], (col['ex'] or []) + [None] * len(col['read'] or [])) for f in [{'file': cell_text(map_value('file', r, '')), 'ok': 1 if x else 0, 'd': (map_value('data', map_value('extraction', x, {}) or {}, {}) or {}) if x else {}}] if f['file'] == i['file'] for tn in [text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(map_value('pending_txn_code', f['d'], ''))), ' ', ''), '.', ''), '-', ''), '_', '')] if tn != '' and (tn in col['keys_all'] or (len(tn) >= 20 and regex_match(tn, '^[0-9]+$') and len([k for k in col['keys_num'] if k[:len(tn)] == tn]) == 1))]) > 0, 'iii': i['result'] != ''} for i in col['part'] for rw in [len([1 for k, m in enumerate(col['imgs'] or []) if cell_text(m['filename']) == i['file'] for o in [((col['ocr'] or []) + [None] * len(col['imgs'] or []))[k]] for tx in [text_replace(text_replace(text_replace(text_replace((cell_text(text_replace(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', ''), '\\n', ' ') if o and 'document' in o and o['document'] and 'text' in o['document'] else '')), ' ', ''), '\\t', ''), '.', ''), '-', '')] for c in (col['pis_digits'] + col['keys_num']) if c in tx]) > 0]]"
                 },
                 {
                   "as": "part_ok",
@@ -4164,6 +4367,10 @@
                 {
                   "as": "need_partner",
                   "expr": "1 if col['branch'] == 'INC-12.1' else 0"
+                },
+                {
+                  "as": "has_part",
+                  "expr": "1 if len(col['part']) > 0 else 0"
                 },
                 {
                   "as": "images_ok",
@@ -4258,6 +4465,10 @@
                   "expr": "('Đơn ' + cell_text(col['code']) + ': ' + col['mismatch_text'] + ((' Log NCC: ' + cell_text(col['log_note']) + '.') if cell_text(col['log_note']) != '' else '') + col['notes']) if col['state'] in ['ict5', 'pis_not_found', 'not_matched'] else ('Cần bổ sung: ' + join_text(col['asks'], '; ') + '.' + col['notes']) if col['state'] == 'need_info' else ('Ticket chưa có ' + cell_text(col['missing_text']) + '.' + col['notes']) if col['state'] == 'need_code' else ('Thông tin nhập khi chạy còn thiếu ' + cell_text(col['missing_text']) + '.' + col['notes']) if col['state'] == 'no_ticket_no_code' else (('Chưa đọc được ticket nên chưa biết Monitor' if col['ticket_read'] == 0 else 'Monitor của ticket ngoài đội AMS, cần gắn lại (thẻ gắn trường WF-W1-02)' if col['reassign'] == 1 else 'Ticket chưa gắn Monitor (không có email Monitor)') + '; chưa tra RSA ICT / PIS / log NCC, chưa tải ảnh.' + col['notes']) if col['state'] == 'no_monitor' else (join_text([t for t in [cell_text(col['order_error']), cell_text(col['pis_error_text']), cell_text(col['fetch_failed_text'])] if t != ''], '; ') + col['notes'])"
                 },
                 {
+                  "as": "txn_img",
+                  "expr": "[{'code': c, 'st': 'no' if neg and not pos else 'yes' if pos and not neg else ''} for pt in [join_text([tx for k, m in enumerate(col['imgs'] or []) if cell_text(m['filename']) in [p['file'] for p in col['part']] for o in [((col['ocr'] or []) + [None] * len(col['imgs'] or []))[k]] for tx in [text_replace(text_replace(text_replace(text_replace(fold_text(cell_text(text_replace(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', ''), '\\n', ' ')) if o and 'document' in o and o['document'] and 'text' in o['document'] else ''), ' ', ''), '\\t', ''), '.', ''), '-', '')]], '#')[:9500]] for c in col['pis_digits'] if c in pt for neg in [regex_match(pt, c + '[^0-9]{0,30}?(?:khong|ko|hong|hok)(?:co)?ghinhan(?![a-z]{0,8}\\\\?)')] for pos in [regex_match(pt, c + '(?:(?!khong|ko|hong|hok|chua)[^0-9]){0,30}?coghinhan(?!khong|ko|hong|hok|chua|[a-z]{0,8}\\\\?)')]]"
+                },
+                {
                   "as": "images",
                   "expr": "None"
                 },
@@ -4334,7 +4545,7 @@
                     }
                   ],
                   "id": "need_code",
-                  "reason": "Thiếu thông tin — ticket chưa đủ mã shop / mã đơn hàng để tra; chưa tra, chuyển WF-W1-04 xin Requester bổ sung",
+                  "reason": "Thiếu thông tin — ticket chưa đủ mã shop / mã đơn hàng để tra; chưa tra, chuyển WF-W1-02 gắn Epic rồi WF-W1-04 xin Requester bổ sung",
                   "severity": "info"
                 },
                 {
@@ -4370,7 +4581,7 @@
                     }
                   ],
                   "id": "need_info",
-                  "reason": "Thiếu thông tin — đã tra đơn, PIS và log NCC nhưng ảnh requester chưa đạt (thiếu, sai loại, lệch mã, ảnh đối tác chưa đủ) hoặc chưa kiểm được ticket; không kết luận PL, chuyển WF-W1-04 xin Requester bổ sung",
+                  "reason": "Thiếu thông tin — đã tra đơn, PIS và log NCC nhưng ảnh requester chưa đạt (thiếu, sai loại, lệch mã, ảnh đối tác chưa đủ) hoặc chưa kiểm được ticket; không kết luận PL, chuyển WF-W1-02 gắn Epic rồi WF-W1-04 xin Requester bổ sung",
                   "severity": "info"
                 },
                 {
@@ -4382,7 +4593,7 @@
                     }
                   ],
                   "id": "pis_not_found",
-                  "reason": "Không có giao dịch PIS — PIS trả 'Không tìm thấy thông tin Giao dịch' (PISCoreAPI:00404) cho mã đơn; không khớp luật ICT5, chuyển WF-W1-04 phản hồi kết quả kiểm tra",
+                  "reason": "Không có giao dịch PIS — PIS trả 'Không tìm thấy thông tin Giao dịch' (PISCoreAPI:00404) cho mã đơn; không khớp luật ICT5, chuyển WF-W1-02 gắn Epic rồi WF-W1-04 phản hồi kết quả kiểm tra",
                   "severity": "info"
                 },
                 {
@@ -4406,7 +4617,7 @@
                     }
                   ],
                   "id": "not_matched",
-                  "reason": "Không khớp luật ICT5 — trạng thái đơn / NCC khác điều kiện của nhánh; chuyển WF-W1-04 phản hồi kết quả kiểm tra",
+                  "reason": "Không khớp luật ICT5 — trạng thái đơn / NCC khác điều kiện của nhánh; chuyển WF-W1-02 gắn Epic rồi WF-W1-04 phản hồi kết quả kiểm tra",
                   "severity": "info"
                 }
               ]
@@ -4423,7 +4634,7 @@
             "depends_on": [
               "s06a_detect"
             ],
-            "guard": "s06a_detect.decisions.0.check_id in ['ict5', 'pis_not_found', 'not_matched']",
+            "guard": "s06a_detect.decisions.0.check_id in ['need_code', 'need_info', 'ict5', 'pis_not_found', 'not_matched']",
             "id": "s06b_conclusion",
             "inputs": {
               "reference": "${table.ams_w3_conclusions}",
@@ -4508,6 +4719,7 @@
                   "missing_text": "${s04c_facts.rows_derived.0.missing_text?}",
                   "mixed_note": "${s04c_facts.rows_derived.0.mixed_note?}",
                   "need_partner": "${s04c_facts.rows_derived.0.need_partner?}",
+                  "has_part": "${s04c_facts.rows_derived.0.has_part?}",
                   "order_error": "${s04c_facts.rows_derived.0.order_error?}",
                   "order_failed": "${s04c_facts.rows_derived.0.order_failed?}",
                   "order_found": "${s04c_facts.rows_derived.0.order_found?}",
@@ -4536,7 +4748,8 @@
                   "typed_note": "${s00b_ticket_facts.rows_derived.0.typed_note?}",
                   "missing": "${s00b_ticket_facts.rows_derived.0.missing?}",
                   "log_checked": "${s04d_log_rows.rows_derived.0.log_checked?}",
-                  "log_unread": "${s04d_log_rows.rows_derived.0.log_unread?}"
+                  "log_unread": "${s04d_log_rows.rows_derived.0.log_unread?}",
+                  "txn_img": "${s04c_facts.rows_derived.0.txn_img?}"
                 }
               ]
             },
@@ -4562,18 +4775,6 @@
                 {
                   "as": "reporter_name",
                   "expr": "None"
-                },
-                {
-                  "as": "reply_greeting",
-                  "expr": "('Dear anh/chị' + ((' ' + col['who']) if col['who'] != '' else '') + ',') if col['cid'] in ['ict5', 'need_code', 'need_info', 'pis_not_found', 'not_matched'] else ''"
-                },
-                {
-                  "as": "reply_result",
-                  "expr": "('Đơn ' + cell_text(col['code'])[:40] + ' có giao dịch đang chờ nhà cung cấp trả kết quả.') if col['cid'] == 'ict5' else ('Chưa kiểm tra được giao dịch vì ticket chưa đủ thông tin: ' + cell_text(col['missing_text']) + '.') if col['cid'] == 'need_code' else ('Chưa kết luận được giao dịch của đơn ' + cell_text(col['code']) + ' vì còn thiếu thông tin.') if col['cid'] == 'need_info' else ('Kết quả kiểm tra đơn ' + cell_text(col['code']) + ': PIS không có giao dịch của đơn.') if col['cid'] == 'pis_not_found' else ('Kết quả kiểm tra đơn ' + cell_text(col['code']) + ': trạng thái đơn ' + (cell_text(col['order_status']) or 'chưa đọc được') + ', trạng thái nhà cung cấp ' + (cell_text(col['provider_status']) or 'không có giao dịch trên PIS') + '.') if col['cid'] == 'not_matched' else ''"
-                },
-                {
-                  "as": "reply_cause",
-                  "expr": "('Đơn đúng điều kiện cập nhật giao dịch treo; đội dự án đang kiểm tra và cập nhật giao dịch.') if col['cid'] == 'ict5' else ('Để kiểm tra giao dịch treo cần mã shop, mã đơn hàng, ảnh trạng thái giao dịch đang pending' + (' và ảnh check với đối tác' if cell_text(col['need_partner']) == '1' else '') + '; ticket chưa có ' + cell_text(col['missing_text']) + '.') if col['cid'] == 'need_code' else ('Còn thiếu hoặc chưa đúng:\\n' + join_text(['- ' + a for a in col['asks_list']], '\\n')) if col['cid'] == 'need_info' else ('PIS trả «Không tìm thấy thông tin giao dịch» cho mã đơn này, tức đơn chưa phát sinh giao dịch với nhà cung cấp nên không có giao dịch treo để cập nhật.') if col['cid'] == 'pis_not_found' else ('Giao dịch treo chỉ được xử lý cập nhật khi đơn ở trạng thái ' + ('Hoàn tất cọc (6)' if cell_text(col['branch']) == 'INC-12.1' else 'Cần xử lý (1) hoặc Hoàn tất cọc (6)') + ' và nhà cung cấp ở trạng thái Đang xử lý (2); đơn này chưa đúng điều kiện đó.') if col['cid'] == 'not_matched' else ''"
                 },
                 {
                   "as": "reply_action",
@@ -4652,8 +4853,48 @@
                   "expr": "cell_text(col['reply_action'])[:400] if col['cid'] != 'ict5' else ''"
                 },
                 {
+                  "as": "pfb",
+                  "expr": "((text_replace(text_replace(cell_text(col['partner_text']), '|', '/'), '\\n', ' '))[:79] + '…' if len(text_replace(text_replace(cell_text(col['partner_text']), '|', '/'), '\\n', ' ')) > 80 else (text_replace(text_replace(cell_text(col['partner_text']), '|', '/'), '\\n', ' '))) or ('Theo ảnh đính kèm' if cell_text(col['has_part']) == '1' else 'Chưa có thông tin')"
+                },
+                {
+                  "as": "tx_img_hit",
+                  "expr": "[{'code': c, 'partner': 'Không ghi nhận' if m['st'] == 'no' else 'Có ghi nhận' if m['st'] == 'yes' else ('Theo ảnh đính kèm' if cell_text(col['has_part']) == '1' else 'Chưa có thông tin'), 'frt': (regex_extract(fs, '^([^(]*[^( ]) *\\\\(', 1) or fs)} for t in (col['txns'] or []) if t for c in [text_replace(cell_text(map_value('code', t, '')), ' ', '')] for m in (map_value('txn_img', col, []) or []) if m['code'] == c for fs in [text_replace(text_replace(cell_text(map_value('status_text', t, '') or 'chưa đọc được'), '|', '/'), '\\n', ' ')]]"
+                },
+                {
+                  "as": "tx_img",
+                  "expr": "col['tx_img_hit'] or [{'code': c, 'partner': col['pfb'], 'frt': (regex_extract(fs, '^([^(]*[^( ]) *\\\\(', 1) or fs)} for t in (col['txns'] or []) if t if cell_text(map_value('status', t, '')) == '2' for c in [text_replace(text_replace(cell_text(map_value('code', t, '')), '|', '/'), ' ', '')] for fs in [text_replace(text_replace(cell_text(map_value('status_text', t, '') or 'chưa đọc được'), '|', '/'), '\\n', ' ')]]"
+                },
+                {
+                  "as": "rows12",
+                  "expr": "['|' + text_replace(text_replace(cell_text(col['code']), '|', '/'), '\\n', ' ')[:40] + '|' + (regex_extract(col['order_cell'], '^([^(]*[^( ]) *\\\\(', 1) or col['order_cell']) + '|' + r['code'] + '|' + r['frt'] + '|' + r['partner'] + '|' for r in col['tx_img'][:12]] + (['... và ' + str(len(col['tx_img']) - 12) + (' giao dịch khác trong ảnh' if len(col['tx_img_hit']) > 0 else ' giao dịch khác đang xử lý')] if len(col['tx_img']) > 12 else [])"
+                },
+                {
+                  "as": "table12",
+                  "expr": "join_text(['||Mã đơn hàng||Trạng thái đơn hàng||Mã giao dịch FRT||Trạng thái FRT||Trạng thái đối tác||'] + col['rows12'], '\\n')"
+                },
+                {
+                  "as": "new_fmt",
+                  "expr": "1 if col['cid'] == 'ict5' and len(col['tx_img']) > 0 else 0"
+                },
+                {
+                  "as": "reply_greeting",
+                  "expr": "'' if col['new_fmt'] == 1 else (('Dear anh/chị' + ((' ' + col['who']) if col['who'] != '' else '') + ',') if col['cid'] in ['ict5', 'need_code', 'need_info', 'pis_not_found', 'not_matched'] else '')"
+                },
+                {
+                  "as": "reply_result",
+                  "expr": "'' if col['new_fmt'] == 1 else (('Đơn ' + cell_text(col['code'])[:40] + ' có giao dịch đang chờ nhà cung cấp trả kết quả.') if col['cid'] == 'ict5' else ('Chưa kiểm tra được giao dịch vì ticket chưa đủ thông tin: ' + cell_text(col['missing_text']) + '.') if col['cid'] == 'need_code' else ('Chưa kết luận được giao dịch của đơn ' + cell_text(col['code']) + ' vì còn thiếu thông tin.') if col['cid'] == 'need_info' else ('Kết quả kiểm tra đơn ' + cell_text(col['code']) + ': PIS không có giao dịch của đơn.') if col['cid'] == 'pis_not_found' else ('Kết quả kiểm tra đơn ' + cell_text(col['code']) + ': trạng thái đơn ' + (cell_text(col['order_status']) or 'chưa đọc được') + ', trạng thái nhà cung cấp ' + (cell_text(col['provider_status']) or 'không có giao dịch trên PIS') + '.') if col['cid'] == 'not_matched' else '')"
+                },
+                {
+                  "as": "reply_cause",
+                  "expr": "'' if col['new_fmt'] == 1 else (('Đơn đúng điều kiện cập nhật giao dịch treo; đội dự án đang kiểm tra và cập nhật giao dịch.') if col['cid'] == 'ict5' else ('Để kiểm tra giao dịch treo cần mã shop, mã đơn hàng, ảnh trạng thái giao dịch đang pending' + (' và ảnh check với đối tác' if cell_text(col['need_partner']) == '1' else '') + '; ticket chưa có ' + cell_text(col['missing_text']) + '.') if col['cid'] == 'need_code' else ('Còn thiếu hoặc chưa đúng:\\n' + join_text(['- ' + a for a in col['asks_list']], '\\n')) if col['cid'] == 'need_info' else ('PIS trả «Không tìm thấy thông tin giao dịch» cho mã đơn này, tức đơn chưa phát sinh giao dịch với nhà cung cấp nên không có giao dịch treo để cập nhật.') if col['cid'] == 'pis_not_found' else ('Giao dịch treo chỉ được xử lý cập nhật khi đơn ở trạng thái ' + ('Hoàn tất cọc (6)' if cell_text(col['branch']) == 'INC-12.1' else 'Cần xử lý (1) hoặc Hoàn tất cọc (6)') + ' và nhà cung cấp ở trạng thái Đang xử lý (2); đơn này chưa đúng điều kiện đó.') if col['cid'] == 'not_matched' else '')"
+                },
+                {
                   "as": "ticket_note",
-                  "expr": "join_text([x for x in ['Kết quả: ' + col['lead'], col['checked'], col['reroute_line'], col['table'], 'Kết luận: ' + col['concl']] if x != ''], '\\n\\n') if col['cid'] == 'ict5' else ''"
+                  "expr": "(join_text([x for x in ['Đã kiểm: trạng thái đơn, giao dịch PIS, ảnh requester gửi', col['reroute_line'], col['table12'], 'Dear anh/ chị {assignee},', 'Nhờ anh chị kiểm tra các trạng thái giao dịch trên'] if x != ''], '\\n\\n')) if col['new_fmt'] == 1 else (join_text([x for x in ['Kết quả: ' + col['lead'], col['checked'], col['reroute_line'], col['table'], 'Kết luận: ' + col['concl']] if x != ''], '\\n\\n') if col['cid'] == 'ict5' else '')"
+                },
+                {
+                  "as": "team_comment",
+                  "expr": "col['ticket_note'] if col['new_fmt'] == 1 else ''"
                 },
                 {
                   "as": "ask_items",
@@ -4707,25 +4948,43 @@
             "id": "s06f_reply_handoff",
             "params": {
               "allowed_targets": [
-                "wf_ams_w1_04"
+                "wf_ams_w1_02"
+              ],
+              "business_keys": [
+                "reply_result",
+                "reply_cause",
+                "reply_action",
+                "reply_greeting",
+                "reply_text",
+                "epic",
+                "monitor"
               ],
               "handoff_inputs": {
-                "cause": "${s06e_ticket_text.rows_derived.0.reply_cause}",
-                "greeting": "${s06e_ticket_text.rows_derived.0.reply_greeting}",
+                "epic": "${s06b_conclusion.rows_mapped.0.epic?}",
                 "issue_key": "${issue_key}",
-                "keep_status": true,
-                "reply_body": "${s06e_ticket_text.rows_derived.0.reply_body}",
-                "requester_action": "${s06e_ticket_text.rows_derived.0.reply_action}",
-                "result": "${s06e_ticket_text.rows_derived.0.reply_result}"
+                "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
+                "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "pl_classify_only": true,
+                "project_key": "${project_key}",
+                "reply_action": "${s06e_ticket_text.rows_derived.0.reply_action}",
+                "reply_cause": "${s06e_ticket_text.rows_derived.0.reply_cause}",
+                "reply_greeting": "${s06e_ticket_text.rows_derived.0.reply_greeting}",
+                "reply_only": true,
+                "reply_result": "${s06e_ticket_text.rows_derived.0.reply_result}",
+                "reply_text": "${s06e_ticket_text.rows_derived.0.reply_body}",
+                "skip_narrative": true
               },
-              "target_workflow": "wf_ams_w1_04"
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
+              "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
               "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.1#6.6",
-            "title": "Bước 8: chuyển WF-W1-04 phản hồi requester (thiếu thông tin hoặc kết quả kiểm tra không khớp luật), giữ nguyên trạng thái ticket",
+            "title": "Bước 8: WF-W1-02 (gắn Epic) → WF-W1-04 phản hồi requester (thiếu thông tin hoặc kết quả kiểm tra không khớp luật), giữ nguyên trạng thái ticket",
             "type": "ai_generated"
           },
           {
@@ -4770,7 +5029,8 @@
                 "epic": "${s06b_conclusion.rows_mapped.0.epic?}",
                 "reply_cause": "${s06e_ticket_text.rows_derived.0.reply_cause}",
                 "reply_result": "${s06e_ticket_text.rows_derived.0.reply_result}",
-                "reply_greeting": "${s06e_ticket_text.rows_derived.0.reply_greeting}"
+                "reply_greeting": "${s06e_ticket_text.rows_derived.0.reply_greeting}",
+                "team_comment": "${s06e_ticket_text.rows_derived.0.team_comment}"
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
@@ -4852,7 +5112,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.6.1"
+      "version": "2.9.5"
     },
     {
       "data_classes": [
@@ -5493,6 +5753,7 @@
                 "issue_type": "${ib_get_issue.issuetype || issue_type}",
                 "monitor": "${ib_fields_plan.rows_derived.0.monitor || ''}",
                 "monitor_only": "${ib_fields_plan.rows_derived.0.monitor_only}",
+                "monitor_seen": "${ib_get_issue.monitor_name || ''}",
                 "pl": "${ib_fields_plan.rows_derived.0.pl || ''}",
                 "pl_classify_only": "${ib_own_route.rows_mapped.0.concludes || false}",
                 "project_key": "${project_key}",
@@ -5512,8 +5773,52 @@
           },
           {
             "depends_on": [
+              "s00a_jira_get_issue"
+            ],
+            "id": "ib_agent_comments",
+            "inputs": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "ticket_agent_comments",
+              "version": "1.0.0"
+            },
+            "title": "Đọc lịch sử bình luận đã ghi trên phiếu (#2403, #3087)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "ib_agent_comments",
+              "s00a_jira_get_issue"
+            ],
+            "guard": "ib_agent_comments.rows.0",
+            "id": "ib_comment_history",
+            "inputs": {
+              "rows": [
+                {
+                  "agent_comment_times": "${ib_agent_comments.rows}",
+                  "attachments": [],
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "description": "",
+                  "provided": {},
+                  "required": [],
+                  "summary": "",
+                  "use_case": ""
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "ams_ticket_required_check",
+              "version": "1.2.0"
+            },
+            "title": "Đối chiếu thời điểm bình luận đã ghi để lọc bình luận của bot",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
               "s00a_jira_get_issue",
-              "ib_fields_handoff"
+              "ib_fields_handoff",
+              "ib_comment_history"
             ],
             "id": "s00b_ticket_facts",
             "inputs": {
@@ -5528,7 +5833,9 @@
                   "rerouted_from": "${rerouted_from?}",
                   "shop_code": "${shop_code?}",
                   "summary": "${s00a_jira_get_issue.summary?}",
-                  "typed_code": "${order_code?}"
+                  "typed_code": "${order_code?}",
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "excluded_indexes": "${ib_comment_history.rows_derived.0._excluded_indexes?}"
                 }
               ]
             },
@@ -5604,8 +5911,20 @@
                   "expr": "1 if col['ticket_read'] == 1 and len(cell_text(col['summary'])) + 1 + len(cell_text(col['description'])) > col['max_text_chars'] else 0"
                 },
                 {
+                  "as": "comment_bodies",
+                  "expr": "[b for b in [cell_text(map_value('body', c, ''))[:col['max_text_chars']] for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')] if b != ''] if col['ticket_read'] == 1 else []"
+                },
+                {
+                  "as": "comment_kept",
+                  "expr": "[b for k, b in enumerate(col['comment_bodies']) if len(join_text(col['comment_bodies'][k:], '\\n')) <= col['max_text_chars']]"
+                },
+                {
+                  "as": "comment_scan",
+                  "expr": "join_text(col['comment_kept'], '\\n')"
+                },
+                {
                   "as": "ticket_found",
-                  "expr": "[] if col['ticket_read'] == 0 or col['text_too_long'] == 1 else regex_findall(cell_text(col['summary']) + '\\n' + cell_text(col['description']), col['find_pattern'])"
+                  "expr": "([] if col['ticket_read'] == 0 or col['text_too_long'] == 1 else regex_findall(cell_text(col['summary']) + '\\n' + cell_text(col['description']), col['find_pattern'])) + ([] if col['ticket_read'] == 0 else regex_findall(col['comment_scan'], col['find_pattern']))"
                 },
                 {
                   "as": "ticket_codes",
@@ -5777,6 +6096,14 @@
                 },
                 {
                   "as": "description",
+                  "expr": "None"
+                },
+                {
+                  "as": "comments",
+                  "expr": "None"
+                },
+                {
+                  "as": "excluded_indexes",
                   "expr": "None"
                 },
                 {
@@ -6472,7 +6799,7 @@
                     }
                   ],
                   "id": "need_code",
-                  "reason": "Thiếu thông tin — ticket chưa có mã giao dịch thu hộ FRT hợp lệ; chưa tra, chuyển WF-W1-04 xin Requester bổ sung",
+                  "reason": "Thiếu thông tin — ticket chưa có mã giao dịch thu hộ FRT hợp lệ; chưa tra, chuyển WF-W1-02 gắn Epic rồi WF-W1-04 xin Requester bổ sung",
                   "severity": "info"
                 },
                 {
@@ -6508,7 +6835,7 @@
                     }
                   ],
                   "id": "not_matched",
-                  "reason": "Trạng thái kết thúc — mọi mã thu hộ đã ở trạng thái Hoàn tất / Đã hủy / Hủy toàn phần / Thất bại theo dữ liệu tra cứu PIS; chuyển WF-W1-04 phản hồi requester",
+                  "reason": "Trạng thái kết thúc — mọi mã thu hộ đã ở trạng thái Hoàn tất / Đã hủy / Hủy toàn phần / Thất bại theo dữ liệu tra cứu PIS; chuyển WF-W1-02 gắn Epic rồi WF-W1-04 phản hồi requester",
                   "severity": "info"
                 },
                 {
@@ -6520,7 +6847,7 @@
                     }
                   ],
                   "id": "need_info",
-                  "reason": "Thiếu thông tin — giao dịch đang chờ xử lý nhưng ảnh pending của requester chưa đạt (thiếu, sai mã hoặc không đọc được); chuyển WF-W1-04 xin Requester bổ sung",
+                  "reason": "Thiếu thông tin — giao dịch đang chờ xử lý nhưng ảnh pending của requester chưa đạt (thiếu, sai mã hoặc không đọc được); chuyển WF-W1-02 gắn Epic rồi WF-W1-04 xin Requester bổ sung",
                   "severity": "info"
                 },
                 {
@@ -6549,7 +6876,7 @@
             "depends_on": [
               "s06a_detect"
             ],
-            "guard": "s06a_detect.decisions.0.check_id in ['ict5', 'ams_choose']",
+            "guard": "s06a_detect.decisions.0.check_id in ['need_code', 'need_info', 'ict5', 'ams_choose', 'not_matched']",
             "id": "s06b_conclusion",
             "inputs": {
               "reference": "${table.ams_w3_conclusions}",
@@ -6793,25 +7120,43 @@
             "id": "s06f_reply_handoff",
             "params": {
               "allowed_targets": [
-                "wf_ams_w1_04"
+                "wf_ams_w1_02"
+              ],
+              "business_keys": [
+                "reply_result",
+                "reply_cause",
+                "reply_action",
+                "reply_greeting",
+                "reply_text",
+                "epic",
+                "monitor"
               ],
               "handoff_inputs": {
-                "cause": "${s06e_ticket_text.rows_derived.0.reply_cause}",
-                "greeting": "${s06e_ticket_text.rows_derived.0.reply_greeting}",
+                "epic": "${s06b_conclusion.rows_mapped.0.epic?}",
                 "issue_key": "${issue_key}",
-                "keep_status": true,
-                "reply_body": "${s06e_ticket_text.rows_derived.0.reply_body}",
-                "requester_action": "${s06e_ticket_text.rows_derived.0.reply_action}",
-                "result": "${s06e_ticket_text.rows_derived.0.reply_result}"
+                "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
+                "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "pl_classify_only": true,
+                "project_key": "${project_key}",
+                "reply_action": "${s06e_ticket_text.rows_derived.0.reply_action}",
+                "reply_cause": "${s06e_ticket_text.rows_derived.0.reply_cause}",
+                "reply_greeting": "${s06e_ticket_text.rows_derived.0.reply_greeting}",
+                "reply_only": true,
+                "reply_result": "${s06e_ticket_text.rows_derived.0.reply_result}",
+                "reply_text": "${s06e_ticket_text.rows_derived.0.reply_body}",
+                "skip_narrative": true
               },
-              "target_workflow": "wf_ams_w1_04"
+              "item_key": "${issue_key}:conclusion",
+              "item_version": "${s00a_jira_get_issue.updated?}",
+              "single_card": true,
+              "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
               "version": "1.7.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-12.2#6.6",
-            "title": "Bước 8: chuyển WF-W1-04 phản hồi requester (thiếu mã / thiếu ảnh / trạng thái kết thúc), giữ nguyên trạng thái ticket",
+            "title": "Bước 8: WF-W1-02 (gắn Epic) → WF-W1-04 phản hồi requester (thiếu mã / thiếu ảnh / trạng thái kết thúc), giữ nguyên trạng thái ticket",
             "type": "ai_generated"
           },
           {
@@ -6907,7 +7252,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.7.3"
+      "version": "1.9.1"
     },
     {
       "data_classes": [

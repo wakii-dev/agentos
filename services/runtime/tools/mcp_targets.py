@@ -27,6 +27,7 @@ Stdlib only.
 """
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 
@@ -36,6 +37,22 @@ ALLOWED_TARGETS_KEY = "allowed_targets"
 SERVER_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 TOOL_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,127}$")
 _BINDING_RE = re.compile(r"^\$\{[^}]+\}$")
+
+#: ``output_schema`` keyword of a tool only an activity of the platform may call, from inside
+#: its own code (``folder_transfer``): its answer is a credential (an upload link), or it is the
+#: other half of such an exchange. It is offered to nobody (chat, Dạy việc, examples) and
+#: refused as a step of its own, because a plain call stores and shows its answer. On the
+#: OUTPUT schema: the platform owns that one, a catalog refresh rewrites the input schema.
+ACTIVITY_ONLY_KEY = "x-agentos-activity-only"
+
+
+def is_activity_only(output_schema: Any) -> bool:
+    if isinstance(output_schema, str):
+        try:
+            output_schema = json.loads(output_schema)
+        except ValueError:
+            return False
+    return isinstance(output_schema, dict) and output_schema.get(ACTIVITY_ONLY_KEY) is True
 
 
 def is_binding(value: Any) -> bool:
@@ -93,10 +110,15 @@ def target_problems(params: dict, *, effects: str) -> list[str]:
 
 def call_targets(inputs: dict) -> list[tuple[str, str]]:
     """Every ``(server, tool)`` a step may call: the literal pair, or — bound — each pair
-    of ``allowed_targets`` (``[]`` when bound without a valid list: the caller refuses)."""
+    of ``allowed_targets`` (``[]`` when bound without a valid list: the caller refuses).
+    A folder transfer's ``confirm`` tool is a second literal pair on the same server."""
     if is_bound(inputs):
         return _pairs(inputs.get(ALLOWED_TARGETS_KEY)) or []
-    return [(str(inputs.get("server") or ""), str(inputs.get("tool") or ""))]
+    server, confirm = str(inputs.get("server") or ""), inputs.get("confirm")
+    out = [(server, str(inputs.get("tool") or ""))]
+    if isinstance(confirm, dict) and confirm.get("tool"):
+        out.append((server, str(confirm["tool"])))
+    return out
 
 
 def target_servers(inputs: dict) -> list[str]:

@@ -75,6 +75,8 @@ def test_build_run_inputs_keeps_projection_option_in_runtime_and_record_snapshot
 
 @pytest.mark.asyncio
 async def test_v2_run_forces_trust_capabilities_without_accepting_client_option(monkeypatch):
+    monkeypatch.setattr("services.runtime.workers.membership.has_permission",
+                        lambda *_a, **_k: True)  # a runs.trigger holder (R-9 gate: non-holders)
     captured = {}
 
     async def fake_start_run(req, principal, creds=None):

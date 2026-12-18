@@ -455,19 +455,18 @@ def park_confirmation(
     side (``chat_confirm.consume_confirmation``) is shared.
     """
     from services.runtime.ai import chat_confirm
-    from services.runtime.ai.mcp_chat_plan import ToolPlanError, compile_tool_plan, is_tool_plan
+    from services.runtime.ai import mcp_chat_plan as tool_plan
     from services.runtime.ai.mcp_tool_choice import ToolChoiceError
 
-    if is_tool_plan(plan.kind, plan.target):
+    if tool_plan.is_tool_plan(plan.kind, plan.target):
         # mcp-enablement R-7: the tool runs as an ephemeral workflow compiled NOW, so the
         # card previews exactly the definition the confirmation will start.
         try:
-            context = compile_tool_plan(conn, plan=plan, principal=principal,
-                                        tenant_id=tenant_id)
-        except (ToolPlanError, ToolChoiceError) as exc:
-            logger.warning("tool plan %s refused: %s", plan.target, exc)
-            return None, cards.held(
-                "policy_denied", "Công cụ này chưa được mở cho đơn vị — em chưa làm được.")
+            context = tool_plan.compile_tool_plan(conn, plan=plan, principal=principal,
+                                                  tenant_id=tenant_id)
+        except (tool_plan.ToolPlanError, ToolChoiceError) as exc:
+            logger.warning("tool plan %s refused: %s", plan.target, exc)  # #3038: real reason
+            return None, cards.held("policy_denied", tool_plan.tool_refusal_text(exc))
     context = context if context else definition_of(conn, plan.target, tenant_id)
     name = str(context.get("name") or plan.target)
     task_id = chat_confirm.create_confirmation(
@@ -476,7 +475,7 @@ def park_confirmation(
         title=f"Xác nhận: {name}", worker_id=context.get("worker_id"),
         workflow_id=context.get("workflow_id"))
     definition = context.get("definition") or {}
-    card = cards.confirm_from_plan(plan, definition=definition, title=f"Xác nhận {name.lower()}",
+    card = cards.confirm_from_plan(plan, definition=definition, title=f"Xác nhận: {name}",
                                    edit_form=_edit_form_of(plan, definition, name, tenant_id))
     return task_id, card
 

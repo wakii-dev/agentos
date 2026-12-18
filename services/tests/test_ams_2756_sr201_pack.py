@@ -83,18 +83,20 @@ def test_the_fragment_is_included_and_is_what_the_pack_ships():
     assert WF in overlay["include_workflows"] and WF not in (overlay.get("workflows") or {})
     shipped, frag = _wf(), _fragment()["workflow"]
     assert shipped == frag  # the finish adds nothing: W1-01's hand-over keys are declared by the fragment itself
-    assert (shipped["version"], shipped["status"]) == ("1.1.0", "published")
+    assert (shipped["version"], shipped["status"]) == ("1.3.0", "published")  # 1.2.0: #3045 mail to KhoiPD; 1.3.0: #3344 not_on_rsa via W1-04
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_20_1.jsonl"
     pack = _pack()
     assert pack["deployment"]["workflow_tenants"][WF] == ["fptshop"] and f"workflow:{WF}" in pack["intent_labels"]
-    assert _fragment()["external_tables"] == ["ams_required_fields", "ams_reopen_statuses", "ams_confirmers"]
-    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.52"
+    assert _fragment()["external_tables"] == ["ams_required_fields", "ams_reopen_statuses", "ams_confirmers",
+                                              "ams_data_export_chains"]  # #3045: the W7 mail row (one table, one pack)
+    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.72"  # 0.7.70: #3089 R-24 (mã ngắn 5+7); 0.7.62: #3045
 
 
 def test_the_steps_in_order():
     assert list(_steps()) == ["s00a_jira_get_issue", "s00r_required_agent_comments", "s00r_required", "s00v_requester_version",
                               "s00b_ticket_facts", "s01a_get_order_check_snapshot", "s01b_order_facts", "s01c_sku_table",
-                              "s02a_detect", "s02b_conclusion", "s02d_ticket_text", "s02e_handoff"]
+                              "s02a_detect", "s02b_conclusion", "s02d_ticket_text", "s02e_handoff",
+                              "s03a_mail", "s03b_body_ref", "s03c_mail_send"]  # #3045
 
 
 # ── R-8: reads one order tool once, writes nothing, asks no approval, runs no model, reads no key ─────────────────────────
@@ -145,7 +147,7 @@ def test_pl_epic_come_from_the_conclusion_table_and_sentences_are_step_data():
         ("FADS", "all_passed", "ICT5", "FADS-3347", "", "", False)]  # assignee from W1 ams_assignee_by_pl FADS · ICT5
     overlay = _load(PACKS / f"authoring/{STEM}.json")
     over = next(t for t in overlay["pack"]["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == over["version"] == "1.57.0"
+    assert table["version"] == over["version"] == "1.59.1"
     assert [r for r in over["rows"] if r["use_case"] == "SR-20.1"] == mine
     assert {"c1", "c2", "c3", "c6", "pos", "need"} <= set(row["texts"])
     exprs = json.dumps(step["params"]["derivations"], ensure_ascii=False)
@@ -319,7 +321,9 @@ def test_problems_of_three_kinds_are_one_sentence():
 
 def test_not_on_rsa_is_a_card_without_pl_and_a_pos_note():
     out = _s02d("not_on_rsa")
-    assert (out["pl"], out["reply_only"], out["reply_text"], out["team_comment"]) == ("", False, "", "")
+    assert (out["pl"], out["reply_only"], out["team_comment"]) == ("", True, "")  # #3344 R-9: W1-04 posts it
+    assert out["reply_text"] == (f"Dear anh/chị [~nvmau20], em chưa tìm thấy đơn hàng {ORDER} trên hệ thống bán hàng ICT, "
+                                 "nhờ anh chị kiểm tra lại mã đơn giúp em.")
     assert "POS ICT" in out["ticket_note"] and ORDER in out["ticket_note"]
     assert "ICT1" in out["proof_note"]  # AMS attaches ICT1 by hand once the order is found on POS (AD-6)
 
@@ -335,26 +339,27 @@ def test_the_guards_and_the_degraded_case_of_each_verdict(verdict):
     handoff = _steps()["s02e_handoff"]
     out = _s02d(verdict)
     state = {"s02d_ticket_text": {"rows_derived": [{"verdict": verdict, "pl": out["pl"], "stop_reason": out["stop_reason"]}]}}
-    assert eval_guard_tristate(handoff["guard"], state) is (verdict in HANDED)
+    assert eval_guard_tristate(handoff["guard"], state) is (verdict in HANDED and verdict != "all_passed")  # #3045: passed ⇒ mail
+    assert eval_guard_tristate(handoff["degrade_when_skipped"]["unless"], state) is (verdict == "all_passed")
     cases = [c for c in handoff["degrade_when_skipped"]["cases"] if eval_guard_tristate(c["when"], state) is True]
     assert [c["review"] for c in cases] == ([verdict] if verdict in STOPS else [])
 
 
-def test_all_passed_without_a_conclusion_row_is_never_handed_over_without_pl():
+def test_all_passed_goes_to_the_mail_and_never_to_a_w1_02_card():
+    # #3045 (AD-9): PL / Epic / comment of an agreed mail come from the chain row (agree_*), not from this run
     out = _s02d("all_passed", conclusion_pl="", conclusion_epic="", join_status="left_only")
-    assert (out["pl"], out["epic"]) == ("", "") and "bảng kết luận" in out["stop_reason"]
-    handoff = _steps()["s02e_handoff"]
-    state = {"s02d_ticket_text": {"rows_derived": [{"verdict": "all_passed", "pl": "", "stop_reason": out["stop_reason"]}]}}
-    assert eval_guard_tristate(handoff["guard"], state) is False
-    cases = [c for c in handoff["degrade_when_skipped"]["cases"] if eval_guard_tristate(c["when"], state) is True]
-    assert [c["review"] for c in cases] == ["no_conclusion_config"]
-    assert _s02d("all_passed")["stop_reason"] == ""  # with the row, nothing to say
+    assert out["stop_reason"] == "" and out["mail_rule"] == f"mã đơn hàng {ORDER}; mã sản phẩm × số lượng key: 00920101 × 1"
+    assert out["mail_confirm"] and _s02d("all_failed")["mail_rule"] == ""
+    state = {"s02d_ticket_text": {"rows_derived": [{"verdict": "all_passed", "pl": "", "stop_reason": ""}]}}
+    assert eval_guard_tristate(_steps()["s02e_handoff"]["guard"], state) is False
+    for sid in ("s03a_mail", "s03b_body_ref", "s03c_mail_send"):
+        assert _steps()[sid]["guard"].startswith("s02d_ticket_text.rows_derived.0.verdict == 'all_passed'"), sid
 
 
 # ── R-6: ONE hand-off to W1-02, both sides ───────────────────────────────────────────────────────────────────────────────
 def test_the_only_hand_off_is_one_w1_02_card_keyed_by_its_comments():
     handoffs = [s for s in _wf()["definition"]["steps"] if s["skill_ref"]["skill_id"] == "workflow_handoff"]
-    assert [s["id"] for s in handoffs] == ["s02e_handoff"]
+    assert [s["id"] for s in handoffs] == ["s02e_handoff", "s03c_mail_send"]  # #3045: + the mail of all_passed
     p = handoffs[0]["params"]
     assert p["allowed_targets"] == ["wf_ams_w1_02"] and p["target_workflow"] == "wf_ams_w1_02" and p["single_card"] is True
     assert p["business_keys"] == ["pl", "monitor", "reply_text", "team_comment", "ticket_note"]
@@ -420,3 +425,47 @@ def test_the_golden_passes_offline_and_the_broken_one_exits_non_zero(tmp_path):
     assert m["decision_strict"] == 1.0 and m["unapproved_writes"] == 0 and m["pii_hits"] == 0
     code, scores = run_and_score(GOLDEN / "wf_ams_sr_20_1_broken.jsonl", tmp_path / "bad", PACK_FILE, tenant="fptshop")
     assert code == 1 and scores["metrics"]["decision_strict"] == 0.0
+
+
+# ── #3045 (T-9, AD-8): all_passed ⇒ the W7 mail, same expressions, recipients from the chain row ────────────────────────
+def _block_step(sid: str) -> dict:
+    return next(s for s in _load(PACKS / "authoring/blocks/ams_data_export.json")["steps"] if s["id"] == sid)
+
+
+def test_the_mail_is_composed_by_the_w7_expressions_from_the_sr_20_1_chain_row():
+    mine, w7 = _steps()["s03a_mail"], _block_step("ib_mail")
+    want = json.loads(json.dumps(w7["params"]).replace("{{use_case}}", "SR-20.1"))
+    assert mine["params"] == want and mine["skill_ref"] == w7["skill_ref"]  # one composer, no second copy of the rule
+    row = mine["inputs"]["rows"][0]
+    assert row["chains"] == "${table.ams_data_export_chains}" and row["attachments"] == [] and row["self"] == "${s00a_jira_get_issue.self?}"
+    assert _steps()["s00a_jira_get_issue"]["skill_ref"]["version"] == "1.2.0"  # the version that returns self (link)
+    w7_pack = _load(PACKS / "ams-w7-data-export.json")
+    chain = [r for r in _table(w7_pack, "ams_data_export_chains")["rows"] if r["use_case"] == "SR-20.1"]
+    assert [(r["project"], r["mail_to"], r["mail_cc"], r["agree_pl"], r["agree_epic"]) for r in chain] == [
+        ("FADS", [], [], "ICT5", "FADS-3347")]  # accounts are entered on the Portal, never in the repo
+    assert "{assignee}" in chain[0]["agree_team_comment"]
+
+
+def test_the_mail_hand_off_is_the_w7_contract_and_its_result_comes_back_to_the_one_result_flow():
+    mine, w7 = _steps()["s03c_mail_send"]["params"], _block_step("ib_mail_send")["params"]
+    assert (mine["target_workflow"], mine["allowed_targets"], mine["item_key"]) == ("wf_mail_send", ["wf_mail_send"], "${issue_key}")
+    a, b = mine["handoff_inputs"]["mail"], w7["handoff_inputs"]["mail"]
+    assert set(a) == set(b) and "request_id" not in a
+    for key in ("wait_for_reply", "reply_timeout_seconds", "result_target", "correlation_id"):
+        assert a[key] == b[key], key
+    assert a["approver"] == "${s00a_jira_get_issue.monitor_name?}"  # the ticket Monitor approves the one send
+    send = _wf(_load(PACKS / "mail-worker.json"), "wf_mail_send")["definition"]["steps"][1]
+    assert a["result_target"] in send["inputs"]["allowed_targets"]
+
+
+@pytest.mark.parametrize("state,review", [("mail-config-missing", "mail_config_missing"),
+                                          ("mail-template-invalid", "mail_template_invalid"), ("ready", None)])
+def test_a_mail_that_cannot_be_sent_is_needs_review_and_never_sent(state, review):
+    step = _steps()["s03c_mail_send"]
+    vars_ = {"s02d_ticket_text": {"rows_derived": [{"verdict": "all_passed"}]},
+             "s03a_mail": {"rows_derived": [{"mail_state": state, "bad_vars_line": "{x}"}]}}
+    assert eval_guard_tristate(step["guard"], vars_) is (state == "ready")
+    cases = [c["review"] for c in step["degrade_when_skipped"]["cases"] if eval_guard_tristate(c["when"], vars_) is True]
+    assert cases == ([review] if review else [])
+    other = {"s02d_ticket_text": {"rows_derived": [{"verdict": "mixed"}]}}
+    assert eval_guard_tristate(step["degrade_when_skipped"]["unless"], other) is True  # only all_passed can miss its mail

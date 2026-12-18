@@ -83,9 +83,14 @@ def _derive(step: dict, vars_: dict) -> dict:
     from services.runtime.specs.expr_engine import ExprEngine
     from services.runtime.workforce_seed.data_flow import bind_tables
 
-    inputs = bind_tables(step["inputs"], {TABLE: _rows(), "ams_line_evidence": _w1_tables()["ams_line_evidence"]})
+    tables = _w1_tables()
+    inputs = bind_tables(step["inputs"], {
+        TABLE: _rows(),
+        "ams_line_evidence": tables["ams_line_evidence"],
+        "ams_data_export_template_words": tables["ams_data_export_template_words"],
+    })
     row = _resolve_value(inputs["rows"][0], vars_)
-    if step.get("id") == "s03r_required":  # #2613: the skill version the step PINS
+    if step.get("id") in ("s03r_required", "s03x_export_check"):  # #2613: the PINNED version
         from services.runtime.skills.contract_trial import bind_usage
         from services.runtime.specs.interpreter import Interpreter
 
@@ -141,6 +146,16 @@ def _run(lib, use_case: str, *, extracted: dict | None = None, text: str = "",
         vars_["s03l_comment_history"] = {"rows_derived": history}
     vars_["s03l_line_values"] = {"rows_derived": [_derive(steps["s03l_line_values"], vars_)]}
     vars_["s03g_order_guard"] = {"rows_derived": [_derive(steps["s03g_order_guard"], vars_)]}
+    # TADS-68600: INC-06.1 ảnh được phân loại ở s03i_* (OCR). Unit test không có ảnh thật ⇒ không
+    # OCR (items []) ⇒ s03i_req_classify rơi về fallback ĐẾM ảnh (hành vi như cổng cũ). Ca phân loại
+    # RSA/NVC bằng OCR được phủ ở test_ams_2960_inc061_image_type.py.
+    vars_["s03i_req_image_source"] = {"rows_derived": [_derive(steps["s03i_req_image_source"], vars_)]}
+    vars_["s03i_req_image_ocr"] = {"items": []}
+    vars_["s03i_req_classify"] = {"rows_derived": [_derive(steps["s03i_req_classify"], vars_)]}
+    # #3259: the export pre-check + verdict feed provided.export_rule / export_template (no model)
+    vars_["s03x_export_check"] = {"rows_derived": [_derive(steps["s03x_export_check"], vars_)]}
+    vars_["s03x_export_model"] = {"skipped": True}
+    vars_["s03x_export_verdict"] = {"rows_derived": [_derive(steps["s03x_export_verdict"], vars_)]}
     vars_["s03r_required"] = {"rows_derived": [_derive(steps["s03r_required"], vars_)]}
     vars_["s03r_required_values"] = {"rows_derived": [_derive(steps["s03r_required_values"], vars_)]}
     vars_["s03_evaluator"] = {"verdict": _verdict(lib, vars_)}
@@ -171,11 +186,10 @@ OLD_RULES = [
     *[(uc, f, r) for uc in ("SR-06.1", "SR-07.1", "SR-08.1") for f, r in (
         ("export_purpose", "thiếu mục đích xuất dữ liệu"),
         ("export_period", "thiếu thời gian cần xuất"),
+        # #3342: the rule ask only says it is missing (the requester knows how to write it)
         ("export_rule", "thiếu rule lấy data"))],
-    ("SR-09.1", "target_user", "thiếu user cần phân quyền"),
-    ("SR-09.1", "requested_role", "thiếu quyền/role yêu cầu"),
-    ("SR-09.1", "approval_confirmation", "thiếu xác nhận trưởng bộ phận/owner hệ thống"),
-    ("SR-09.1", "requested_scope", "thiếu phạm vi cấp quyền"),
+    # #2757 (a02764599, sheet v02): the four old SR-09.1 rows are gone, replaced by five text rows
+    # (system · inside_code · email · job_title · purpose) pinned in test_ams_2757_sr091_w1.py
 ]
 
 
@@ -290,25 +304,22 @@ def test_inc_06_1_with_the_two_images_and_the_order_code_goes_to_the_use_case(li
         "ảnh trạng thái đơn trên RSA và ảnh trạng thái trên portal nhà vận chuyển (đủ 2 ảnh)"
 
 
-def test_inc_06_1_images_pasted_into_comments_count(lib):
-    """TADS-68559 (09/12): the reporter pasted the two images into COMMENTS (Jira markup
-    ``!https://…!``, no attachment) after W1-01's ask ⇒ the next scan counts them and goes on.
-    Each URL counts once; a link that is not image markup does not count."""
+def test_inc_06_1_images_pasted_into_comments_do_not_count(lib):
+    """TADS-68559 (09/12) counted images pasted as LINKS (``!https://…!``, no attachment).
+    #3100 (owner 2026-12-11, anh Khôi duyệt; #3101): a pasted link is not an image any step can
+    read (signed URL, expires in 1 h) ⇒ it never counts; the ticket stays incomplete and W1-01
+    does not hand off. Only attached images count (the 2-image minimum of INC-06.1 stays)."""
     def pasted(n):
         return {"body": f"!https://s3.example.com/room/{n}.png?X-Amz-Expires=3600&x-id=GetObject!",
                 "created": "2026-12-09T09:56:53.997+0000"}
     text = f"Đơn {ORDER_LC} lệch trạng thái giao hàng"
     two = _run(lib, "INC-06.1", text=text, comments=[pasted("a"), pasted("b")])
-    assert two["s03r_required"]["rows_derived"][0]["complete"] == 1
-    assert _guard("s07c_action", two) is True
+    assert two["s03r_required"]["rows_derived"][0]["complete"] == 0
+    assert _guard("s07c_action", two) is not True
     mixed = _run(lib, "INC-06.1", text=text, attachments=IMG, comments=[pasted("a")])  # 1 attached + 1 pasted
-    assert mixed["s03r_required"]["rows_derived"][0]["complete"] == 1
-    for comments in ([pasted("a"), pasted("a")],  # the same image twice
-                     [pasted("a"), {"body": "link https://s3.example.com/room/b.png"}]):  # not image markup
-        got = _run(lib, "INC-06.1", text=text, comments=comments)
-        assert got["s03r_required"]["rows_derived"][0]["complete"] == 0, comments
-    one = _run(lib, "INC-24.1", text=text, comments=[pasted("a")])  # an empty pattern ⇒ one pasted image is enough
-    assert "ảnh" not in one["s03r_required"]["rows_derived"][0]["missing_text"]
+    assert mixed["s03r_required"]["rows_derived"][0]["complete"] == 0
+    one = _run(lib, "INC-24.1", text=text, comments=[pasted("a")])  # an empty pattern still needs a FILE
+    assert "ảnh" in one["s03r_required"]["rows_derived"][0]["missing_text"]
 
 
 def _rows_by_use_case() -> dict[str, list[dict]]:
@@ -347,14 +358,14 @@ def test_the_evaluator_has_no_per_use_case_presence_rule_and_one_table_source():
     assert steps["s03l_line_values"]["inputs"]["rows"][0]["required"] == f"${{table.{TABLE}}}"
     assert steps["s03r_required"]["inputs"]["rows"][0]["required"] == "${s03l_line_values.rows_derived.0.required?}"
     assert steps["s03r_required"]["skill_ref"] == {"skill_id": "ams_ticket_required_check",
-                                                   "version": "1.4.0"}  # #2403 ledger filter; #2613 template_attachment; TADS-68538 image count
+                                                   "version": "1.5.0"}  # #3100 link ≠ image; #2403 ledger filter; #2613 template_attachment; TADS-68538 image count
     # one owner: pack W1 (a table name belongs to one pack and W1 installs first); W2 reads it
     assert TABLE in _w1_tables() and TABLE not in {t["name"] for t in _load(W2)["tables"]}
     assert "s03r_required_values" in steps["s03_evaluator"]["depends_on"]
     assert steps["s03r_required_values"]["depends_on"] == ["s03r_required"]
-    assert _wf()["version"] == "1.114.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641); #2579: W1-01 1.91.0 (INC-12.2 route 1.18.0, fields 1.34.0); #2536: W1-01 1.87.0 (INC-24.1 route 1.17.0, keywords 1.28.0, fields 1.32.0, ams_required_fields 1.5.0, allowed target); #2321: W1-01 1.82.0 (INC-02.1 published: five FADS keyword rows, keywords 1.25.0, allowed target); 2559: W1-01 1.81.0 (route readiness); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414: W1-01 1.57.2; #2375: W1-01 1.57.0; #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: 1.50.0 (s06_chat_confirm)
+    assert _wf()["version"] == "1.169.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641); #2579: W1-01 1.91.0 (INC-12.2 route 1.18.0, fields 1.34.0); #2536: W1-01 1.87.0 (INC-24.1 route 1.17.0, keywords 1.28.0, fields 1.32.0, ams_required_fields 1.5.0, allowed target); #2321: W1-01 1.82.0 (INC-02.1 published: five FADS keyword rows, keywords 1.25.0, allowed target); 2559: W1-01 1.81.0 (route readiness); #2502: W1-01 1.70.2 (ams_use_case_fields 1.29.0, SR-22.1 monitor_ams_required); #2524: W1-01 1.70.1 (ams_required_fields 1.1.12); #2521: W1-01 1.69.0 (phiếu chat ghi use case + PL theo cấu hình); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-01 1.67.0 (ams_use_case_routes 1.14.0 concludes → pl_classify_only); #2171: W1-01 1.63.2 (INC-14.1 rows); #2488: W1-01 1.63.1 (bỏ dòng «mã user thao tác» SR-22.2); #2465: W1-01 1.63.0 (SR-04.2 confirm); #2469: W1-01 1.62.1 (ams_use_case_fields 1.26.0, SR-24.01 monitor_ams_required); #2389: W1-01 1.62.0 (INC-02.2 allowed target); #2450: W1-01 1.61.0 (Oshin không chặn Re-Open); #2389: W1-01 1.60.1 (INC-02.2 fields row, ghép ci); #2420 (s08d image shrink); #2413 R-11; #2411-#2413; #2367 (code in name); #2414: W1-01 1.57.2; #2375: W1-01 1.57.0; #2345: W1-01 1.53.0 (s03v_requester_version); #2357: W1-01 1.52.0 (fields_plan@1.2.0); #2201 K5: 1.50.0 (s06_chat_confirm)
     table = next(t for t in _load(W1)["tables"] if t["name"] == TABLE)
-    assert table["version"] == "1.28.0" and "ask" in [c["name"] for c in table["columns"]]  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user
+    assert table["version"] == "1.37.0" and "ask" in [c["name"] for c in table["columns"]]  # #2171: 1.1.9 = + INC-14.1 order_code, shop; #2488: 1.1.8 = − SR-22.2 user
 
 
 def test_every_done_and_testing_use_case_of_the_sheet_has_rows():
@@ -391,11 +402,38 @@ def test_inc_08_1_takes_a_clip_as_the_error_media(lib, attachments, complete):
     assert _guard("s07c_action", got) is bool(complete)
 
 
+@pytest.mark.parametrize(("text", "attachments", "comments", "missing"), [
+    (f"Đơn {ORDER_SO} trả hàng lỗi", [{"id": "1", "filename": "loi.png"}], [], []),
+    (f"Đơn {ORDER_SO} trả hàng lỗi", [], [], ["ảnh/clip lỗi đính kèm"]),
+    ("Trả hàng lỗi", [{"id": "1", "filename": "loi.png"}], [], ["mã đơn hàng (số đơn 20–25 chữ số)"]),
+    ("Trả hàng lỗi", [{"id": "1", "filename": "loi.png"}], [{"author_name": "nvmau02", "body": f"đơn {ORDER_SO}"}], []),
+], ids=["đủ", "thiếu ảnh", "thiếu mã", "mã trong bình luận"])
+def test_inc_09_1_needs_the_order_code_and_the_error_media(lib, text, attachments, comments, missing):
+    """#3039 (sheet AMS INC-09.1): W1-01 asks for both in ONE comment and does not hand the ticket over."""
+    got = _run(lib, "INC-09.1", text=text, attachments=attachments, comments=comments)
+    req = got["s03r_required"]["rows_derived"][0]
+    assert req["complete"] == (0 if missing else 1), req["missing_text"]
+    assert [m for m in missing if m not in req["missing_text"]] == []
+    assert _guard("s07c_action", got) is not bool(missing)
+
+
+def test_inc_09_1_counts_an_agentos_evidence_image_as_media_a_known_gap(lib):
+    """KNOWN GAP, pinned as it is (#3039 review P3): W1-01 counts the image AgentOS itself attached
+    (``*-evidence-run_*.png``) so the ticket is complete, while the use case does not count it
+    (``s00b_media_check``) and answers A7. The expectation flips when the tech debt «two definitions of
+    "has an image"» is fixed."""
+    evidence = [{"id": "1", "filename": "boltech-evidence-run_0123456789abcdef.png", "mime_type": "image/png"}]
+    for attachments, complete in (([], 0), (evidence, 1)):  # the evidence image alone flips the verdict
+        got = _run(lib, "INC-09.1", text=f"Đơn {ORDER_SO} trả hàng lỗi", attachments=attachments)
+        req = got["s03r_required"]["rows_derived"][0]
+        assert req["complete"] == complete, req["missing_text"]
+
+
 def test_media_rows_follow_the_use_case_workflows_own_media_check():
     rows = _rows()
     media = {r["use_case"] for r in rows if r["source"] == "media_attachment"}
     image = {r["use_case"] for r in rows if r["source"] == "image_attachment"}
-    assert media == {"INC-02.3", "INC-08.1", "INC-11.1", "INC-21.1"}  # W2 / W4 accept mp4 / mov (INC-02.3: #2425)
+    assert media == {"INC-02.3", "INC-08.1", "INC-09.1", "INC-11.1", "INC-21.1", "INC-21.2"}  # mp4 / mov (INC-02.3: #2425; INC-21.2: #3068, as INC-21.1)
     assert {"INC-03.1", "INC-03.2", "INC-07.1", "INC-14.1"} <= image  # sheet: image only
     skill = next(e for e in _load(PACKS / "library-ams-intake.json")["skills"]
                  if e["skill_id"] == "ams_ticket_required_check")
@@ -584,10 +622,10 @@ def test_inc_02_3_asks_the_reporter_once_for_the_error_media_and_the_product(lib
 
     assert missing(text=LINK_023) == "ảnh/clip lỗi đính kèm"
     assert missing(text="||*Tên/mã sản phẩm*|iPhone 18 Pro 256GB|", attachments=IMG) == \
-        "link trang sản phẩm hoặc mã SKU trong dòng «Tên/mã sản phẩm»"
+        "link trang web bị lỗi hoặc mã SKU"
     # review of !750 (P1): the gate must say what s00c can resolve — the VALUE OF THE «Tên/mã sản phẩm» ROW. A phone
     # number, an order number or a ticket code elsewhere in the text is not a product reference
-    row_missing = "link trang sản phẩm hoặc mã SKU trong dòng «Tên/mã sản phẩm»"
+    row_missing = "link trang web bị lỗi hoặc mã SKU"
     for text in ("Đơn 31438240921793592086099 lệch padding",                                  # 23 digits
                  "SĐT khách 0901234567, trang sản phẩm lệch padding",                       # phone, 10 digits
                  "Đơn 31438240921 lệch padding",                                            # order, 11 digits

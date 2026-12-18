@@ -2,9 +2,9 @@
   "server_key": "ict-warranty-read",
   "display_name": "FPTShop — đọc hợp đồng gói bảo hành (aegis ict-warranty-read)",
   "_comment": [
-    "aegis ict-warranty-read (spec ams-inc-09-1-aegis 12.B / 12.C / 11.N nháp 12, #2176): ONE read tool getWarrantyTransactionsByOrderCode(orderCodes = mảng đúng 1 mã) → Kong CI POST /api/ICT_Warranty_App_API/productwarrantypackage/get-info-transaction-by-ordercode (ràng buộc inputSchema — aegis frt-guard tool-args kiểm theo ADR-029). Chưa có trên aegis; verified_against null.",
+    "aegis ict-warranty-read (spec ams-inc-09-1-aegis 12.B / 12.C / 11.N nháp 12, #2176): ONE read tool getWarrantyTransactionsByOrderCode(orderCode = MỘT mã đơn dạng chuỗi; aegis !538 / #558 bọc thành [mã] khi gọi upstream) → Kong CI POST /api/ICT_Warranty_App_API/productwarrantypackage/get-info-transaction-by-ordercode (ràng buộc inputSchema — aegis frt-guard tool-args kiểm theo ADR-029). Chưa có trên aegis; verified_against null.",
     "Dòng thô 10 khoá: orderCode, warrantyItemCode, warrantyItemName, statusCode, statusName, providerName, startDate, endDate, transType (nguyên kiểu), contractNumberProvider (số HĐ NCC — workflow tính hasProviderContract rồi bỏ ngay ở s03b; không tới output/ảnh/ghi chú/log). KHÔNG có envelope/cờ: lọc trùng khít orderCode, cắt ≥100, emptyUncertain, foreign* tính trong wf_ams_inc_09_1 (R-51).",
-    "SYNTHETIC, keyed trên orderCodes: khóa override là str(orderCodes) = \"['<mã>']\"; các đơn golden 1191…/1192… (24 số, dựng). Ca 0040 nhiễm đơn khác (foreign), 0041 100 dòng (truncated), 0042 rỗng. Mode __timeout__ = 504."
+    "SYNTHETIC, keyed trên orderCode: khóa override là chính mã đơn \"<mã>\"; các đơn golden 1191…/1192… (24 số, dựng). Ca 0040 nhiễm đơn khác (foreign), 0041 100 dòng (truncated), 0042 rỗng. Mode __timeout__ = 504."
   ],
   "wire": {
     "mcp_path": "/mcp/ict-warranty-read",
@@ -23,19 +23,13 @@
       "input_schema": {
         "type": "object",
         "required": [
-          "orderCodes"
+          "orderCode"
         ],
         "additionalProperties": false,
         "properties": {
-          "orderCodes": {
-            "type": "array",
-            "minItems": 1,
-            "maxItems": 1,
-            "items": {
-              "type": "string",
-              "description": "Mã đơn FPTShop 20–25 chữ số — AgentOS kiểm ở cổng s00c, aegis frt-guard tool-args kiểm ở cổng MCP (ADR-029)"
-            },
-            "description": "Mảng đúng 1 mã đơn FPTShop 20–25 chữ số — aegis frt-guard tool-args kiểm theo ADR-029 (K7)"
+          "orderCode": {
+            "type": "string",
+            "description": "Mã đơn FPTShop 20–25 chữ số — AgentOS kiểm ở cổng s00c, aegis frt-guard tool-args kiểm ở cổng MCP (ADR-029); aegis tự bọc thành mảng một phần tử khi gọi upstream (aegis#558)"
           }
         }
       },
@@ -137,11 +131,9 @@
           "$tool_error": "call failed, status: 504, response: {\"error\":{\"code\":\"upstream_timeout\",\"message\":\"upstream timed out (mock)\"}}"
         }
       },
-      "fixture_by_argument": [
-        "orderCodes"
-      ],
+      "fixture_by_argument": "orderCode",
       "fixture_overrides": {
-        "['119100000000000000000001']": {
+        "119100000000000000000001": {
           "items": [
             {
               "orderCode": "119100000000000000000001",
@@ -157,7 +149,7 @@
             }
           ]
         },
-        "['119100000000000000000002']": {
+        "119100000000000000000002": {
           "items": [
             {
               "orderCode": "119100000000000000000002",
@@ -173,7 +165,7 @@
             }
           ]
         },
-        "['119100000000000000000003']": {
+        "119100000000000000000003": {
           "items": [
             {
               "orderCode": "119100000000000000000003",
@@ -189,7 +181,7 @@
             }
           ]
         },
-        "['119100000000000000000004']": {
+        "119100000000000000000004": {
           "items": [
             {
               "orderCode": "119100000000000000000004",
@@ -205,7 +197,7 @@
             }
           ]
         },
-        "['119100000000000000000005']": {
+        "119100000000000000000005": {
           "items": [
             {
               "orderCode": "119100000000000000000005",
@@ -221,7 +213,7 @@
             }
           ]
         },
-        "['119100000000000000000006']": {
+        "119100000000000000000006": {
           "items": [
             {
               "orderCode": "119100000000000000000006",
@@ -237,7 +229,7 @@
             }
           ]
         },
-        "['119100000000000000000007']": {
+        "119100000000000000000007": {
           "items": [
             {
               "orderCode": "119100000000000000000007",
@@ -253,7 +245,7 @@
             }
           ]
         },
-        "['119100000000000000000008']": {
+        "119100000000000000000008": {
           "items": [
             {
               "orderCode": "119100000000000000000008",
@@ -269,7 +261,7 @@
             }
           ]
         },
-        "['119100000000000000000009']": {
+        "119100000000000000000009": {
           "items": [
             {
               "orderCode": "119100000000000000000009",
@@ -285,7 +277,7 @@
             }
           ]
         },
-        "['119100000000000000000010']": {
+        "119100000000000000000010": {
           "items": [
             {
               "orderCode": "119100000000000000000010",
@@ -301,7 +293,7 @@
             }
           ]
         },
-        "['119100000000000000000011']": {
+        "119100000000000000000011": {
           "items": [
             {
               "orderCode": "119100000000000000000011",
@@ -317,7 +309,7 @@
             }
           ]
         },
-        "['119100000000000000000012']": {
+        "119100000000000000000012": {
           "items": [
             {
               "orderCode": "119100000000000000000012",
@@ -345,7 +337,7 @@
             }
           ]
         },
-        "['119100000000000000000013']": {
+        "119100000000000000000013": {
           "items": [
             {
               "orderCode": "119100000000000000000013",
@@ -373,7 +365,7 @@
             }
           ]
         },
-        "['119100000000000000000014']": {
+        "119100000000000000000014": {
           "items": [
             {
               "orderCode": "119100000000000000000014",
@@ -400,7 +392,7 @@
             }
           ]
         },
-        "['119100000000000000000015']": {
+        "119100000000000000000015": {
           "items": [
             {
               "orderCode": "119100000000000000000015",
@@ -428,7 +420,7 @@
             }
           ]
         },
-        "['119100000000000000000020']": {
+        "119100000000000000000020": {
           "items": [
             {
               "orderCode": "119100000000000000000020",
@@ -444,7 +436,7 @@
             }
           ]
         },
-        "['119100000000000000000030']": {
+        "119100000000000000000030": {
           "items": [
             {
               "orderCode": "119100000000000000000030",
@@ -460,7 +452,7 @@
             }
           ]
         },
-        "['119100000000000000000031']": {
+        "119100000000000000000031": {
           "items": [
             {
               "orderCode": "119100000000000000000031",
@@ -476,7 +468,7 @@
             }
           ]
         },
-        "['119100000000000000000032']": {
+        "119100000000000000000032": {
           "items": [
             {
               "orderCode": "119100000000000000000032",
@@ -492,7 +484,7 @@
             }
           ]
         },
-        "['119100000000000000000033']": {
+        "119100000000000000000033": {
           "items": [
             {
               "orderCode": "119100000000000000000033",
@@ -508,7 +500,7 @@
             }
           ]
         },
-        "['119100000000000000000034']": {
+        "119100000000000000000034": {
           "items": [
             {
               "orderCode": "119100000000000000000034",
@@ -524,7 +516,7 @@
             }
           ]
         },
-        "['119100000000000000000035']": {
+        "119100000000000000000035": {
           "items": [
             {
               "orderCode": "119100000000000000000035",
@@ -540,7 +532,7 @@
             }
           ]
         },
-        "['119100000000000000000036']": {
+        "119100000000000000000036": {
           "items": [
             {
               "orderCode": "119100000000000000000036",
@@ -556,7 +548,7 @@
             }
           ]
         },
-        "['119100000000000000000037']": {
+        "119100000000000000000037": {
           "items": [
             {
               "orderCode": "119100000000000000000037",
@@ -572,7 +564,7 @@
             }
           ]
         },
-        "['119100000000000000000038']": {
+        "119100000000000000000038": {
           "items": [
             {
               "orderCode": "119100000000000000000038",
@@ -588,7 +580,7 @@
             }
           ]
         },
-        "['119100000000000000000040']": {
+        "119100000000000000000040": {
           "items": [
             {
               "orderCode": "119100000000000000000040",
@@ -616,7 +608,7 @@
             }
           ]
         },
-        "['119100000000000000000041']": {
+        "119100000000000000000041": {
           "items": [
             {
               "orderCode": "119100000000000000000041",
@@ -1820,10 +1812,10 @@
             }
           ]
         },
-        "['119100000000000000000042']": {
+        "119100000000000000000042": {
           "items": []
         },
-        "['119100000000000000000043']": {
+        "119100000000000000000043": {
           "items": [
             {
               "orderCode": "119100000000000000000043",
@@ -1839,10 +1831,10 @@
             }
           ]
         },
-        "['119100000000000000000047']": {
+        "119100000000000000000047": {
           "$tool_error": "call failed, status: 504, response: {\"error\":{\"code\":\"upstream_timeout\",\"message\":\"upstream timed out (mock)\"}}"
         },
-        "['119100000000000000000056']": {
+        "119100000000000000000056": {
           "items": [
             {
               "orderCode": "119100000000000000000056",
@@ -1858,7 +1850,7 @@
             }
           ]
         },
-        "['119100000000000000000058']": {
+        "119100000000000000000058": {
           "items": [
             {
               "orderCode": "119100000000000000000058",
@@ -1874,7 +1866,7 @@
             }
           ]
         },
-        "['119100000000000000000059']": {
+        "119100000000000000000059": {
           "items": [
             {
               "orderCode": "119100000000000000000059",
@@ -2358,7 +2350,7 @@
             }
           ]
         },
-        "['119200000000000000000021']": {
+        "119200000000000000000021": {
           "items": [
             {
               "orderCode": "119200000000000000000021",
@@ -2371,6 +2363,31 @@
               "endDate": "2027-11-01T09:00:00",
               "transType": "3",
               "contractNumberProvider": "CNP-MOCK-0021"
+            }
+          ]
+        },
+        "119100000000000000000073": {
+          "$tool_error": "call failed, status: 500, response: {\"error\":{\"code\":\"-32603\",\"message\":\"internal error (mock)\"}}"
+        },
+        "119100000000000000000074": {
+          "$tool_error": "call failed, status: 500, response: {\"error\":{\"code\":\"-32603\",\"message\":\"internal error (mock)\"}}"
+        },
+        "119100000000000000000083": {
+          "items": []
+        },
+        "119100000000000000000084": {
+          "items": [
+            {
+              "orderCode": "119100000000000000000084",
+              "warrantyItemCode": "00925035",
+              "warrantyItemName": "Bảo hành mẫu 12 tháng",
+              "statusCode": 2,
+              "statusName": "Đã trả hàng",
+              "providerName": "Boltech",
+              "startDate": "2026-11-01T09:00:00",
+              "endDate": "2027-11-01T09:00:00",
+              "transType": "3",
+              "contractNumberProvider": "CNP-MOCK-0001"
             }
           ]
         }

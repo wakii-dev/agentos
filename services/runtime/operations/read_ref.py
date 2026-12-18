@@ -15,7 +15,9 @@ Params::
      "max_rows": int,                     # ≤ MAX_ROWS_CEILING; more rows ⇒ refuse
      "sheet": str,                        # workbook sheet (default: the first)
      # document | header
-     "max_files": int}                    # ≤ MAX_FILES_CEILING attachments
+     "max_files": int,                    # ≤ MAX_FILES_CEILING attachments
+     # header
+     "sample_rows": int}                  # 0..MAX_SAMPLE_ROWS data rows per file (default 0)
 
 Input (``input_ref``): a ref string; for ``document`` also an attachment object
 ``{ref, mime?}``, or a LIST of refs / attachment objects (a records list arrives as a frame
@@ -29,7 +31,11 @@ with a ``ref`` column — the interpreter's records seam — and is read the sam
   pages without one (vision tier through the gateway), page/region anchors.
 * **header** (spec ams-sr-data-export R-4) — only the COLUMN NAMES of one or more
   spreadsheet files (a template the requester attached): ``{"columns": [union, first-seen
-  order], "files": [{"name", "columns"}]}``; no data row ever leaves the op. Same reader
+  order], "files": [{"name", "columns"}]}``; by default no data row leaves the op. Opt-in
+  ``sample_rows`` = N (0..``MAX_SAMPLE_ROWS``, more ⇒ refuse; owner 2026-12-17, the W7 approval
+  mail shows the template's data) adds per file ``rows``: the first N rows having at least one
+  non-empty cell, aligned to that file's ``columns``, as display text (Excel date → dd/mm/yyyy,
+  ``12.0`` → ``12``, empty/NaN → ``""``, each cell capped at ``SAMPLE_CELL_CHARS``). Same reader
   (``csv_io``: CSV delimiter/encoding detection, Excel title rows above the header), same
   size cap. A file item is a ref, ``{ref, mime?}``, or ``{text, filename?}`` (a CSV a tool
   answered as text). A file that is not a spreadsheet, does not parse, or has no named
@@ -58,6 +64,10 @@ _CSV = (".csv", ".tsv", ".txt")
 _XLSX = (".xlsx", ".xlsm", ".xls")
 #: ``header``: rows parsed under the header (CSV delimiter scoring); never returned.
 HEADER_SAMPLE_ROWS = 50
+#: ``header`` opt-in data rows: hard ceiling per file, rows scanned to find them, cell cap.
+MAX_SAMPLE_ROWS = 50
+SAMPLE_SCAN_ROWS = 2000
+SAMPLE_CELL_CHARS = 200
 #: Stable cause code at the head of a ``header`` refusal about the FILE itself.
 TABLE_UNREADABLE = "table_unreadable"
 _MIME_FORMAT = {"text/csv": "csv", "text/plain": "csv", "text/tab-separated-values": "csv",
@@ -173,29 +183,68 @@ def _header_format(params: dict, name: str, mime: str, is_text: bool) -> str:
     return fmt
 
 
-def _header_columns(body: bytes, fmt: str, params: dict) -> list[str]:
+def _header_frame(body: bytes, fmt: str, params: dict, rows: int, native: bool):
     from services.runtime.csv_io import read_csv_robust, read_excel_robust
 
     try:
         if fmt == "csv":
-            frame = read_csv_robust(io.BytesIO(body), max_rows=HEADER_SAMPLE_ROWS, dtype=str)
-        else:
-            frame = read_excel_robust(io.BytesIO(body), max_rows=HEADER_SAMPLE_ROWS, dtype=str,
-                                      sheet_name=params.get("sheet") or 0)
+            return read_csv_robust(io.BytesIO(body), max_rows=rows, dtype=str)
+        return read_excel_robust(io.BytesIO(body), max_rows=rows,
+                                 dtype=None if native else str,
+                                 sheet_name=params.get("sheet") or 0)
     except Exception as exc:  # noqa: BLE001 — parse failure of an external file: our type
         raise _unreadable(f"không đọc được bảng ({type(exc).__name__})") from exc
-    names = [str(c).strip() for c in frame.columns]
-    return [n for n in names if n and not _UNNAMED.match(n)]
 
+def _named(frame) -> list[tuple[int, str]]:
+    names = [str(c).strip() for c in frame.columns]
+    return [(i, n) for i, n in enumerate(names) if n and not _UNNAMED.match(n)]
+
+def _header_columns(body: bytes, fmt: str, params: dict) -> list[str]:
+    return [n for _i, n in _named(_header_frame(body, fmt, params, HEADER_SAMPLE_ROWS, False))]
+
+def _cell_text(value: Any) -> str:
+    import datetime as dt
+
+    if value is None or (not isinstance(value, str) and pd.isna(value)):
+        return ""
+    if isinstance(value, (pd.Timestamp, dt.datetime)):
+        text = value.strftime("%d/%m/%Y")
+        if (value.hour, value.minute, value.second) != (0, 0, 0):
+            text += value.strftime(" %H:%M:%S")
+    elif isinstance(value, dt.date):
+        text = value.strftime("%d/%m/%Y")
+    elif isinstance(value, float) and value.is_integer():
+        text = str(int(value))
+    else:
+        text = str(value)
+    return text.strip()[:SAMPLE_CELL_CHARS]
+
+def _sample_rows(body: bytes, fmt: str, params: dict, columns: list[str], n: int) -> list:
+    frame = _header_frame(body, fmt, params, SAMPLE_SCAN_ROWS, True)
+    named = _named(frame)
+    if [c for _i, c in named] != columns:  # the native read must see the same header
+        raise _unreadable("dòng tiêu đề đọc hai lần không khớp")
+    rows: list[list[str]] = []
+    for record in frame.itertuples(index=False, name=None):
+        cells = [_cell_text(record[i]) for i, _c in named]
+        if any(cells):
+            rows.append(cells)
+            if len(rows) >= n:
+                break
+    return rows
 
 def read_header(data: Any, params: dict, extra: dict) -> dict:
     """Column names of the spreadsheet file(s) behind ``data`` — the union in first-seen
-    order plus each file's own; never a data row. Public for the trial runner/tests."""
+    order plus each file's own; data rows only on opt-in ``sample_rows``. Public for the trial runner/tests."""
     from services.runtime.object_refs import read_ref_bytes
 
     from ._ref_document import MAX_FILES_CEILING, MAX_FILES_DEFAULT
 
     max_files = _int_param(params, "max_files", MAX_FILES_DEFAULT, MAX_FILES_CEILING)
+    sample = params.get("sample_rows", 0)
+    if isinstance(sample, bool) or not isinstance(sample, int) or not 0 <= sample <= MAX_SAMPLE_ROWS:
+        raise OperationError(f"read_ref 'sample_rows' phải là số nguyên 0..{MAX_SAMPLE_ROWS}",
+                             kind=KIND)
     items = _header_items(data)
     if len(items) > max_files:
         raise OperationError(f"read_ref (header): {len(items)} tệp, vượt giới hạn "
@@ -213,7 +262,10 @@ def read_header(data: Any, params: dict, extra: dict) -> dict:
         columns = _header_columns(body, fmt, params)
         if not columns:
             raise _unreadable("không thấy dòng tiêu đề có tên cột")
-        files.append({"name": name, "columns": columns})
+        entry: dict = {"name": name, "columns": columns}
+        if sample:
+            entry["rows"] = _sample_rows(body, fmt, params, columns, sample)
+        files.append(entry)
         union.extend(c for c in columns if c not in union)
     return {"columns": union, "files": files}
 
@@ -234,4 +286,4 @@ async def execute(params: dict, data: Any, ctx: OpContext) -> Any:
 
 
 __all__ = ["DEFAULT_MAX_ROWS", "HEADER_SAMPLE_ROWS", "MAX_REF_BYTES", "MAX_ROWS_CEILING",
-           "TABLE_UNREADABLE", "execute", "read_header", "read_table"]
+           "MAX_SAMPLE_ROWS", "TABLE_UNREADABLE", "execute", "read_header", "read_table"]

@@ -77,7 +77,9 @@ def _fields(**row) -> dict:
 
     base = {"key": "TADS-1", "project_key": "TADS", "use_case": "INC-03.1", "route": "",
             "ticket_monitor": "", "ticket_pl": "",
-            "fields_cfg": _table("ams_use_case_fields")["rows"]}
+            "fields_cfg": _table("ams_use_case_fields")["rows"],
+            # #3260 R-15: s07d_fields always reads ams_open_statuses (status_open)
+            "open_cfg": _table("ams_open_statuses")["rows"]}
     col = {**base, **row}
     for d in _steps()["s07d_fields"]["params"]["derivations"]:
         col[d["as"]] = evaluate(d["expr"], {"col": col})
@@ -237,7 +239,7 @@ def test_the_image_reaches_the_completeness_step_from_an_always_run_step():
                  and r["field"] == "image")
     assert (image["source"], image["ask"]) == ("image_attachment", REASON)
     facts = steps["s03_evaluator"]["inputs"]["facts"][0]
-    assert facts["missing_fields"] == "${s03r_required_values.rows_derived.0.missing_text}"
+    assert facts["missing_fields"].startswith("${s03f_required_find_verdict.rows_derived.0.missing_text")  # #3342 (rules + model verdict)
     # the route is the deterministic one (code OR keyword rule), the same as s07c's target
     assert facts["route_workflow"] == "${s07b_route.rows_mapped.0.workflow_id || ''}"
 

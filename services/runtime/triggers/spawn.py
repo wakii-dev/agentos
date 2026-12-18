@@ -173,15 +173,49 @@ def pending_spawns(store: Any, *, tenant_id: str, origin: str,
     return out
 
 
+_OPEN_CONTINUATION_SQL = f"""
+WITH RECURSIVE up(start_run, run_id, parent, depth) AS (
+  SELECT r.run_id, r.run_id, r.parent_run_id, 0
+    FROM {TABLE_SPAWNS} s JOIN runs r ON r.run_id = s.run_id
+   WHERE s.tenant_id = %(tenant)s AND left(s.item_key, %(plen)s) = %(prefix)s
+     AND NOT (r.status = ANY(%(terminal)s)) AND r.started_at >= %(cutoff)s
+  UNION ALL
+  SELECT u.start_run, r.run_id, r.parent_run_id, u.depth + 1
+    FROM up u JOIN runs r ON r.run_id = u.parent
+   WHERE u.depth < %(depth)s AND r.tenant_id = %(tenant)s)
+SELECT s.spawn_key, s.run_id, s.item_version, r.status
+  FROM up
+  JOIN {TABLE_SPAWNS} s ON s.run_id = up.start_run
+  JOIN runs r ON r.run_id = s.run_id
+ WHERE up.parent IS NULL AND up.run_id IN (
+        SELECT d.run_id FROM {TABLE_SPAWNS} d
+         WHERE d.tenant_id = %(tenant)s AND d.origin = %(origin)s
+           AND d.source_ref = %(source_ref)s AND d.item_key = %(item_key)s
+           AND d.run_id IS NOT NULL)
+ ORDER BY s.claimed_at DESC LIMIT 1
+"""
+
+
 def open_spawned_run(store: Any, *, tenant_id: str, origin: str, source_ref: str,
                      item_key: str, exclude_version: str = "") -> dict[str, Any] | None:
     """The newest run this source spawned for ``item_key`` (any OTHER version than
     ``exclude_version``) that is not terminal yet — running, waiting for approval … —
-    or ``None``. A newer version of the item must wait for it (spec ams-w1 R-8)."""
+    or ``None``. A newer version of the item must wait for it (spec ams-w1 R-8).
+
+    A continuation of the item's chain counts too (#3353): a run spawned by a hand-off whose
+    ``item_key`` is ``<item_key>:<suffix>`` (W1-02 → W1-01 REENTRY ``<KEY>:continue``) and that
+    hangs below a run this source spawned for ``item_key``. Its item_key differs from the scan's,
+    so the exact-key read above cannot see it; without it a newer ticket version minted a second
+    W1-01 run while the continuation waited on its card (two identical comments)."""
+    from datetime import timedelta
+
+    from services.api.config_run_limits import get_ticket_hold_horizon_hours
+
+    from ..activities.handoff import MAX_CHAIN_DEPTH
     from ..store import _RUN_TERMINAL_STATUSES
 
     with store._conn() as conn:
-        return store._fetchone(
+        found = store._fetchone(
             conn,
             f"SELECT s.spawn_key, s.run_id, s.item_version, r.status "
             f"FROM {TABLE_SPAWNS} s JOIN runs r ON r.run_id = s.run_id "
@@ -190,6 +224,16 @@ def open_spawned_run(store: Any, *, tenant_id: str, origin: str, source_ref: str
             "AND NOT (r.status = ANY(%s)) ORDER BY s.claimed_at DESC LIMIT 1",
             (tenant_id, origin, source_ref, item_key, exclude_version or "",
              list(_RUN_TERMINAL_STATUSES)))
+        if found:
+            return found
+        prefix = f"{item_key}:"
+        return store._fetchone(conn, _OPEN_CONTINUATION_SQL, {
+            "tenant": tenant_id, "origin": origin, "source_ref": source_ref,
+            "item_key": item_key, "prefix": prefix, "plen": len(prefix),
+            "terminal": list(_RUN_TERMINAL_STATUSES), "depth": MAX_CHAIN_DEPTH,
+            # the SAME horizon as ticket_hold.open_chain_keys: a continuation stuck for good
+            # (non-terminal for days) stops blocking a newer version of the ticket
+            "cutoff": store._now() - timedelta(hours=get_ticket_hold_horizon_hours())})
 
 
 def mark_dispatched(store: Any, keys: list[str]) -> int:

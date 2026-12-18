@@ -1,6 +1,6 @@
 """``POST /chat`` — the ONE door for every RAI Cowork turn (G-21).
 
-    POST /chat    intent.route (+ runs.trigger when a confirm starts a run)
+    POST /chat    intent.route (+ the run rule, R-9, when a confirm starts a run)
                   → Server-Sent Events, AI SDK UI message stream
 
 No ``/api/`` prefix on the decorator: the ingress rewrites ``/api(/|$)(.*)`` →
@@ -26,10 +26,10 @@ Two rules from the plan that are enforced HERE because they are HTTP-shaped:
   handoff carries the request and until then the reason rides in the RFC 9457
   extension member ``reason`` (``confirmation_consumed`` /
   ``plan_hash_mismatch`` / ``confirmation_expired`` / ``confirmation_not_found``).
-* **A confirm that starts a run needs ``runs.trigger`` too** (plan AD-9).
-  Without it, chat would be a second door that starts runs with weaker RBAC than
-  ``POST /runs`` — the permission is checked BEFORE the confirmation is consumed,
-  so a 403 never burns the user's confirmation.
+* **A confirm that starts a run passes the run rule too** (plan AD-9; since
+  kb-chat-intent-access R-9 that is ``membership_access.may_trigger`` via
+  ``dispatch.may_start_plan``: ``runs.trigger`` ∧ assignment, or an explicit roster
+  row). Checked BEFORE the confirmation is consumed, so a 403 never burns it.
 """
 from __future__ import annotations
 
@@ -46,10 +46,13 @@ from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, ConfigDict, Field
 
 from services.runtime.ai.chat_attachment_turn import AttachmentMessage, open_turn
+from services.runtime.intent.dispatch import may_start_plan
 
-from ._chat_dispatch import remember_run, run_context, start_confirmed_plan, tool_reply_now
+from ._chat_dispatch import (assert_tool_still_allowed, remember_run, run_context,
+                             start_confirmed_plan, tool_reply_now)
 from ._cowork_transcript import record_turn
 from ._intent_chat import teach_opener
+from ._origin_device import bind_origin_device
 from .auth import Principal, bearer, require_permission, tenant_of
 from .errors import workflow_problem
 from .rate_limit_redis import quota_guard
@@ -62,8 +65,8 @@ router = APIRouter(tags=["chat"])
 #: "May ask a digital employee to do your job in chat" (registered in
 #: ``permissions.py`` by the T-15 slice).
 _PERMISSION = "intent.route"
-#: The SAME key ``POST /runs`` uses — see the module docstring (plan AD-9).
-_RUN_PERMISSION = "runs.trigger"
+#: ``reason`` of the confirm refusal (``dispatch.may_start_plan`` said no — R-9).
+RUN_DENIED_REASON = "runs_trigger_required"
 
 #: An id the client minted (a thread id, a chip id). Bounded because it reaches
 #: SQL as a bound parameter and a log line.
@@ -174,7 +177,7 @@ def _prepare_confirm(
 
     A retry carrying the SAME ``Idempotency-Key`` (TD-0466) is answered with the
     run the first attempt started (``replayed_run_id``) — still behind the
-    ``runs.trigger`` gate — instead of a 409, and never with a second run.
+    run rule — instead of a 409, and never with a second run.
     """
     from services.runtime.ai import chat_confirm
 
@@ -198,13 +201,12 @@ def _prepare_confirm(
             raise _problem("VALIDATION_ERROR",
                            "Việc này chưa chạy được từ kênh chat.",
                            reason="unsupported_kind")
-        if kind and message.decision != "cancel":
-            from .authz_evaluator import authorize
-
-            if not authorize(principal, _RUN_PERMISSION).allow:
-                raise _problem("PERMISSION_DENIED",
-                               "Anh chị chưa có quyền khởi chạy việc này.",
-                               reason="runs_trigger_required")
+        if kind and message.decision != "cancel" and not may_start_plan(  # R-9 rule
+                conn, principal, kind=kind, plan_target=str(stored.get("target") or ""),
+                tenant_id=tenant_id):
+            raise _problem("PERMISSION_DENIED", "Anh chị chưa có quyền khởi chạy việc này.",
+                           reason=RUN_DENIED_REASON)
+        assert_tool_still_allowed(conn, principal, stored, tenant_id, message.decision)  # R-11
         if replay is not None:
             return {**run_context(conn, chat_confirm.rebuild_plan(
                         replay, turn_id=message.of_turn), message.of_turn, tenant_id,
@@ -216,10 +218,9 @@ def _prepare_confirm(
                 plan_hash=message.plan_hash,
                 principal_sub=principal.username, idempotency_key=key or None)
         except chat_confirm.ConfirmationError as exc:
-            # BOTH decisions share this mapping. A cancel used to call consume
-            # outside the try, so a stale/forged ``plan_hash`` on "Thôi" reached
-            # the generic Exception handler as a 500 — there is no handler for
-            # ConfirmationError — where the contract (plan §2.1) says 409/404.
+            # BOTH decisions share this mapping. A cancel used to call consume outside
+            # the try, so a stale/forged ``plan_hash`` on "Thôi" was a 500 (no handler
+            # for ConfirmationError) where the contract (plan §2.1) says 409/404.
             raise _problem(_CONFIRM_PROBLEM.get(exc.reason, "RESOURCE_CONFLICT"),
                            exc.message_vi,
                            reason=f"confirmation_{exc.reason}"
@@ -287,13 +288,13 @@ async def _confirm_stream(prepared: Mapping[str, Any]) -> AsyncIterator[str]:
     run_id = str(prepared["run_id"])
     workflow_id = str(prepared["workflow_id"])
     store = prepared["store"]
-    tenant_id = str(prepared["tenant_id"])
+    viewer = prepared.get("principal")  # C-3: the card is read as the person who is chatting
     try:
         async for card in relay_run_status(
                 run_id=run_id, workflow_id=workflow_id,
                 steps_total=int(prepared.get("steps_total") or 0),
                 read_run=lambda: store.get_run(run_id), read_steps=lambda: store.list_steps(run_id),
-                read_approval=lambda: _pending_approval(store, run_id, tenant_id),
+                read_approval=lambda: _pending_approval(store, run_id, viewer),
                 read_recheck=lambda run: recheck_of_run(store, run)):
             yield out.card(card)
         reply = await asyncio.to_thread(tool_reply_now, prepared)  # R-7: the tool's answer
@@ -310,13 +311,12 @@ async def _confirm_stream(prepared: Mapping[str, Any]) -> AsyncIterator[str]:
         yield frame
 
 
-def _pending_approval(store: Any, run_id: str, tenant_id: str) -> dict | None:
-    """The run's pending approval row, if any (``routes_approvals`` reads the
-    same store method, so the card and the inbox cannot disagree)."""
-    for row in store.list_approvals(status="pending", tenant_id=tenant_id) or ():
-        if str(row.get("run_id")) == run_id:
-            return dict(row)
-    return None
+def _pending_approval(store: Any, run_id: str, principal: Any) -> dict | None:
+    """The run's pending approval row ``principal`` sees on /approvals, else ``None``
+    (C-3: the card goes through the list's own rule, ``_approval_visibility``)."""
+    from ._approval_visibility import visible_run_approval
+
+    return visible_run_approval(store, principal, run_id)
 
 
 def _safe_error(exc: Exception) -> str:
@@ -330,7 +330,7 @@ def _safe_error(exc: Exception) -> str:
 
 # ── route ────────────────────────────────────────────────────────────────────
 
-@router.post("/chat")
+@router.post("/chat", dependencies=[Depends(bind_origin_device)])
 async def chat(
     body: ChatBody,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
@@ -344,7 +344,7 @@ async def chat(
     client never has to unwind a half-rendered turn: unknown surface, malformed
     body, a chip that is not a label, a missing ``Idempotency-Key`` on a confirm,
     a confirmation that is not the caller's, already consumed, expired or bound
-    to a different plan, and the ``runs.trigger`` gate. The run itself is started
+    to a different plan, and the run rule (R-9). The run itself is started
     here too — a Temporal fault is then an honest 503 instead of an error frame
     on a turn that looked like it had begun.
     """
@@ -365,7 +365,7 @@ async def chat(
                            "Thiếu khoá chống trùng (Idempotency-Key).",
                            reason="idempotency_key_required")
         prepared = dict(await asyncio.to_thread(
-            _prepare_confirm, p, tenant_id, message, key))
+            _prepare_confirm, p, tenant_id, message, key), principal=p)
         if prepared.get("replayed_run_id"):
             from .routes_runs import _get_store as _runs_store
             prepared.update(run_id=prepared["replayed_run_id"],

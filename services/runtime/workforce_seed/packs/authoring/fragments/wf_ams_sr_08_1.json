@@ -6,11 +6,21 @@
     "Review 2026-12-01: + review reporter_missing, template_read_failed (lỗi hệ thống khi tải / đọc tệp, khác tệp hỏng), mail_card_auto_approved (phiếu đã mở nhưng hệ thống tự duyệt — decided_by system / system:policy hoặc auto_approved); outcome template-missing là chuyển việc WF-W1-04 (không review).",
     "Review pass 2 (2026-12-01): + review image_role_unclear (ảnh vừa xác nhận vừa có dữ liệu cá nhân, N2); template_unreadable không có tệp ⇒ «không có tệp đính kèm»; data_classes + customer_personal_data (chữ OCR đầy đủ của ảnh template nằm trong đầu ra bước ib_image_ocr / ib_template — không cắt được ở đầu ra tool, nên khai loại dữ liệu).",
     "Review pass 3 (2026-12-01): + review comment_too_long (bình luận vượt giới hạn chữ của regex_match ⇒ không đọc, R3).",
-    "#2830 (spec ams-w7-mail-send): 2.1.0 — s09_mail_send_slot (Phase 1, mail_deferred) thay bằng s09_needs_review: «Cần xử lý» chỉ khi không chuyển W1-04 và không chuyển được mail (thiếu cấu hình mail_config_missing, mẫu có biến lạ mail_template_invalid, cùng các stop cũ); duyệt + gửi + chờ phản hồi ở wf_mail_send, kết quả về wf_ams_sr_data_export_mail_result."
+    "#2830 (spec ams-w7-mail-send): 2.1.0 — s09_mail_send_slot (Phase 1, mail_deferred) thay bằng s09_needs_review: «Cần xử lý» chỉ khi không chuyển W1-04 và không chuyển được mail (thiếu cấu hình mail_config_missing, mẫu có biến lạ mail_template_invalid, cùng các stop cũ); duyệt + gửi + chờ phản hồi ở wf_mail_send, kết quả về wf_ams_sr_data_export_mail_result.",
+    "1.4.0 (#3008): SR-06/07/08.1 2.2.0 — đọc template từ mô tả ticket; nhận ngày kết thúc và hỏi ngày bắt đầu khi chỉ ghi «đến hết».",
+    "#3007: tra mã chức danh Inside theo bảng ICT hoặc LC của tenant đang chạy; bỏ bảng ams_title_rank, mã chưa có cần confirm và hiện ghi chú cho Monitor.",
+    "#3046: 2.3.0 — mail xin duyệt bố cục mới (block ams_data_export), bảng ams_data_export_chains 1.2.0.",
+    "#3047 (2026-12-10, spec ams-sr-data-export R-26): 2.4.0 — chỉ nâng version vì bảng ams_data_export_asks 1.2.0 đổi câu confirm_bod / confirm_tbp; định nghĩa giữ nguyên.",
+    "#3133 (2026-12-14): 2.6.0 — chỉ nâng version (block ams_data_export: dòng «Người confirm» một dòng, bỏ description_line khỏi mail / phiếu; bảng ams_data_export_chains 1.4.0).",
+    "#3205 (2026-12-15): 4.0.0 — chỉ nâng version (block ams_data_export: mail bố cục mới, họ tên - email - chức danh, in đậm từ mẫu, link URL đầy đủ; bảng ams_data_export_chains 1.5.0).",
+    "#3259 (2026-12-16): 4.1.0 — block ams_data_export: ib_template đọc danh sách cột gõ tay ở bình luận của người yêu cầu.",
+    "#3312/#3316/#3318 (spec ams-w7-pii-review-mail-title): 4.5.0 — template không lấy từ ảnh; phiếu AMS duyệt nhận định dữ liệu cá nhân; mail giữ thụt lề, tiêu đề do mô hình viết lại có kiểm tất định.",
+    "#3339 (2026-12-17): tiêu đề mail = «[Request - Data - <chuỗi>] Hỗ trợ xuất data » + subject_rest do mô hình viết cả phần sau (gồm thời gian), kiểm tất định: một dòng, ≤120, không tag/mã SR-INC, cụm hành động đầu bị cắt (không loại cả câu), mọi từ có trong tiêu đề/mục đích/thời gian ticket, mọi số thuộc thời gian detect (+ năm tạo ticket), đủ số của thời gian detect, không số nào lặp; không đạt ⇒ tiêu đề ticket đã bỏ cụm thời gian + « - » + thời gian detect (TADS-69150 lặp «tháng 11»). 4.8.0",
+    "#3342-mail (2026-12-17): 4.9.0 — block ams_data_export: mail bỏ dòng «Người confirm» khi không cần confirm; bảng Template của mail có tối đa 50 dòng dữ liệu đầu của tệp template đầu (ref_table_header@1.1.0)."
   ],
   "workflow": {
     "id": "wf_ams_sr_08_1",
-    "version": "2.1.0",
+    "version": "4.9.0",
     "status": "published",
     "domain": "ams",
     "name": "Hỗ trợ xuất data liên quan chuỗi Nhà thuốc",
@@ -29,7 +39,7 @@
       "ticket_attachment"
     ],
     "data_purpose": "Điều phối yêu cầu xuất dữ liệu chuỗi Nhà thuốc: đọc ticket và template (chỉ tên cột), tra chức danh người tạo ticket / người xác nhận trên Inside để kiểm ai phải confirm, soạn mail xin approve từ mẫu của chuỗi, chuyển An Điều Phối Thư để Monitor duyệt một lần rồi gửi; hệ thống không xuất dữ liệu và không ghi Jira (mọi phản hồi ticket qua WF-W1-04); dữ liệu chỉ qua mô hình tự host (Nghị định 13/2023).",
-    "description": "Hỗ trợ xuất data chuỗi Nhà thuốc (điều phối, không tự xuất): kiểm Monitor, đọc template (tệp bảng tính hoặc ảnh), tìm cột dữ liệu cá nhân, tra chức danh reporter trên Inside ICT và LC, kiểm confirm (BOD / từ Phó phòng trở lên), soạn mail xin approve từ mẫu của chuỗi rồi chuyển An Điều Phối Thư để Monitor duyệt gửi, chờ phản hồi 3 ngày; thiếu chức danh / thiếu confirm ⇒ WF-W1-04 hỏi lại reporter.",
+    "description": "Hỗ trợ xuất data chuỗi Nhà thuốc (điều phối, không tự xuất): kiểm Monitor, đọc template (tệp bảng tính, ảnh hoặc mô tả ticket), tìm cột dữ liệu cá nhân, tra chức danh reporter trên Inside ICT và LC, kiểm confirm (BOD / chức danh được miễn confirm), soạn mail xin approve từ mẫu của chuỗi rồi chuyển An Điều Phối Thư để Monitor duyệt gửi, chờ phản hồi 3 ngày; thiếu chức danh / thiếu confirm ⇒ WF-W1-04 hỏi lại reporter.",
     "intent": {
       "examples": [
         "xuất data chuỗi Nhà thuốc theo template excel",
@@ -505,6 +515,19 @@
           "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
           "required": false,
           "type": "string"
+        },
+        {
+          "advanced": true,
+          "required": false,
+          "type": "enum",
+          "values": [
+            "agree",
+            "disagree"
+          ],
+          "default": "agree",
+          "name": "pii_review",
+          "label": "Nhận định dữ liệu cá nhân",
+          "note": "AMS chọn trên phiếu ib_pii_review (#3316): agree = đồng ý với AI (cần BOD confirm), disagree = không đồng ý (luồng thường theo chức danh). Thiếu = agree."
         }
       ],
       "result_steps": [
@@ -515,12 +538,14 @@
           "columns": [
             "outcome",
             "confirm_line",
-            "reply_text"
+            "reply_text",
+            "monitor_note"
           ],
           "labels": {
             "outcome": "Kết luận",
             "confirm_line": "Người confirm / lý do",
-            "reply_text": "Phản hồi requester (W1-04)"
+            "reply_text": "Phản hồi requester (W1-04)",
+            "monitor_note": "Ghi chú cho Monitor"
           },
           "value_labels": {
             "outcome": {
@@ -534,10 +559,10 @@
               "template-read-failed": "Chưa tải / đọc được template",
               "image-role-unclear": "Ảnh vừa xác nhận vừa có dữ liệu cá nhân",
               "template-missing": "Chỉ có ảnh xác nhận, thiếu template",
-              "title-unknown": "Chức danh chưa rõ cấp",
               "title-read-failed": "Chưa tra được chức danh",
               "title-missing": "Không có chức danh trên Inside",
-              "confirm-missing": "Thiếu confirm hợp lệ"
+              "confirm-missing": "Thiếu confirm hợp lệ",
+              "period-start-missing": "Thiếu ngày bắt đầu cần xuất"
             }
           }
         },
@@ -636,13 +661,13 @@
                 "review": "image_role_unclear"
               },
               {
-                "when": "ib_decide.rows_derived.0.outcome == 'title-unknown'",
-                "reason": "Chức danh chưa rõ cấp (${ib_decide.rows_derived.0.unknown_line}) — AMS quyết định cần confirm hay không, hoặc bổ sung bảng ams_title_rank.",
-                "review": "title_unknown"
+                "when": "ib_decide.rows_derived.0.outcome == 'title-read-failed' and ib_decide.rows_derived.0.gate_blocked == 1",
+                "reason": "Tài khoản chạy quy trình chưa được phép làm việc ở đơn vị này — nhờ lead cấp quyền ở Nhân sự của phòng rồi chạy lại.",
+                "review": "title_read_failed"
               },
               {
-                "when": "ib_decide.rows_derived.0.outcome == 'title-read-failed'",
-                "reason": "Chưa tra được chức danh trên Inside (lỗi hệ thống: ${ib_decide.rows_derived.0.failed_line}) — chạy lại sau.",
+                "when": "ib_decide.rows_derived.0.outcome == 'title-read-failed' and ib_decide.rows_derived.0.gate_blocked != 1",
+                "reason": "Chưa tra được chức danh trên Inside${ib_decide.rows_derived.0.failed_note} — chạy lại sau.",
                 "review": "title_read_failed"
               },
               {

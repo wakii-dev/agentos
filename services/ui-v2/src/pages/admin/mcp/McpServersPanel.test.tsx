@@ -150,7 +150,7 @@ describe("McpServersPanel", () => {
   it("làm mới danh mục gọi API và hiện tóm tắt", async () => {
     vi.mocked(mcpAdminApi.refresh).mockResolvedValue({
       tenant_id: "fptshop", seen: 3, upserted: ["mcp:inside.leave_balance"], disabled: ["mcp:ssc.old"], skipped: [],
-      label_drift: ["mcp:ssc.ticket_create"], per_server_errors: [],
+      label_drift: ["mcp:ssc.ticket_create"], quarantined: [], per_server_errors: [],
     });
     renderPanel();
     await screen.findByRole("heading", { name: "Inside" });
@@ -299,7 +299,7 @@ describe("McpServersPanel", () => {
 
   it("làm mới: máy chủ aegis lỗi được liệt kê, phần còn lại vẫn có tóm tắt", async () => {
     vi.mocked(mcpAdminApi.refresh).mockResolvedValue({
-      tenant_id: "fptshop", seen: 2, upserted: ["mcp:inside.leave_balance"], disabled: [], skipped: [], label_drift: [],
+      tenant_id: "fptshop", seen: 2, upserted: ["mcp:inside.leave_balance"], disabled: [], skipped: [], label_drift: [], quarantined: [],
       per_server_errors: [{ server_key: "lc-inside-service", reason: "upstream", error: "aegis trả 502" }],
     });
     renderPanel();

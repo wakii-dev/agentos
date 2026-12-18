@@ -104,8 +104,11 @@ async def start_in_process_run(
 
 
 def _calls_mcp(defn: object) -> bool:
+    from services.runtime.tools.mcp_gate import MCP_CALL_ACTIVITIES
+
     steps = defn.get("steps") if isinstance(defn, dict) else None
-    return any(isinstance(s, dict) and s.get("activity") == "mcp_call" for s in steps or [])
+    return any(isinstance(s, dict) and s.get("activity") in MCP_CALL_ACTIVITIES
+               for s in steps or [])
 
 
 def vault_requester_token(vault, defn: object, wf_data: dict, creds, tenant_id: str,

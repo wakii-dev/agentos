@@ -15,6 +15,7 @@
  * resumed from the inbox) is drawn after the last turn.
  */
 import type {
+  ApprovalCard,
   ChatCard,
   ErrorRecoveryCard,
   PermissionRequestCard,
@@ -31,11 +32,12 @@ export const TASK_CARD_KINDS = [
   "sheet_preview",
   "work_plan",
   "permission_request",
+  "approval",
   "run_result",
   "error_recovery",
 ] as const;
 
-export type TaskCard = SheetPreviewCard | WorkPlanCard | PermissionRequestCard | RunResultCard | ErrorRecoveryCard;
+export type TaskCard = SheetPreviewCard | WorkPlanCard | PermissionRequestCard | ApprovalCard | RunResultCard | ErrorRecoveryCard;
 
 export function isTaskCard(card: ChatCard): card is TaskCard {
   return (TASK_CARD_KINDS as readonly string[]).includes(card.card);
@@ -45,9 +47,13 @@ export interface TaskBlockData {
   readonly key: string;
   /** The assistant turn the block stands after; `null` ⇒ drawn after the last turn. */
   readonly anchorTurnId: string | null;
+  /** The confirm card that started it: the process, in the person's words. */
+  readonly title: string | null;
   sheet: SheetPreviewCard | null;
   plan: WorkPlanCard | null;
   permission: PermissionRequestCard | null;
+  /** The run's newest ticket: drawn inside the block, only while the run waits for it. */
+  approval: ApprovalCard | null;
   runId: string | null;
   status: RunStatusCard | null;
   result: RunResultCard | null;
@@ -69,14 +75,20 @@ export interface TaskFeed {
 type Assistant = Extract<Turn, { role: "assistant" }>;
 
 function runOfCard(card: TaskCard): string | null {
-  if (card.card === "run_result") return card.run_id;
+  if (card.card === "run_result" || card.card === "approval") return card.run_id;
   if (card.card === "error_recovery") return card.run_id ?? null;
   return null;
 }
 
-function emptyBlock(key: string, anchorTurnId: string | null, at: number | null): TaskBlockData {
+/** The card asks ("Xác nhận: <quy trình>"); the block that follows is the process itself. */
+function processName(title: string): string {
+  const name = title.replace(/^Xác nhận:?\s+/, "");
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+function emptyBlock(key: string, anchorTurnId: string | null, at: number | null, title: string | null): TaskBlockData {
   return {
-    key, anchorTurnId, sheet: null, plan: null, permission: null, runId: null,
+    key, anchorTurnId, title, sheet: null, plan: null, permission: null, approval: null, runId: null,
     status: null, result: null, recovery: null, streaming: false, at,
   };
 }
@@ -91,6 +103,9 @@ function put(block: TaskBlockData, card: TaskCard): void {
       return;
     case "permission_request":
       block.permission = card;
+      return;
+    case "approval":
+      block.approval = card;
       return;
     case "run_result":
       block.result = card;
@@ -118,8 +133,15 @@ export function groupTasks(
     if (origin) runsByTurn.set(origin, [...(runsByTurn.get(origin) ?? []), runId]);
   }
 
+  const confirmed = new Map<string, string>();
+  for (const turn of turns) {
+    for (const card of turn.role === "assistant" ? turn.cards : []) {
+      if (card.card === "confirm") confirmed.set(card.turn_id, processName(card.title));
+    }
+  }
+
   const open = (key: string, turn: Assistant | null): TaskBlockData => {
-    const block = emptyBlock(key, turn?.id ?? null, turn?.at ?? null);
+    const block = emptyBlock(key, turn?.id ?? null, turn?.at ?? null, confirmed.get(turn?.ofTurn ?? "") ?? null);
     blocks.set(key, block);
     if (turn) anchoredAt.set(turn.id, [...(anchoredAt.get(turn.id) ?? []), key]);
     else trailing.push(key);
@@ -187,6 +209,9 @@ export function groupTasks(
     const status = runs[block.runId] ?? null;
     const after = late[block.runId];
     block.status = status && after?.phase ? { ...status, phase: after.phase } : status;
+    if (block.status && after?.phase === "failed") {  // not the relay's last line about a step
+      block.status = { ...block.status, status_text: `Việc chạy không thành công. ${after.failure ?? ""}`.trim() };
+    }
     block.result ??= after?.result ?? null;
     block.recovery ??= after?.recovery ?? null;
   }
@@ -208,6 +233,7 @@ export function taskStage(block: TaskBlockData): TaskStage {
   if (phase) return "running";
   if (block.permission) return "permission";
   if (block.plan) return "plan";
+  if (block.approval) return "waiting";
   return "understood";
 }
 
@@ -216,7 +242,7 @@ export function taskTitle(block: TaskBlockData): string {
   const file = block.plan?.file.filename ?? block.sheet?.filename;
   const rows = block.plan?.file.rows ?? block.sheet?.row_count;
   if (file) return rows !== undefined ? `${file} · ${NUMBER.format(rows)} dòng` : file;
-  return "Ca làm";
+  return block.title ?? "Ca làm";
 }
 
 export function taskTime(block: TaskBlockData): string | null {

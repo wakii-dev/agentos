@@ -1,0 +1,1933 @@
+{
+  "_comment": [
+    "#3233 (2026-12-15, sửa CI sau #3232, spec pack-sync-skip-older): CHỈ nâng version, không đổi hàng, bước hay định nghĩa — pack 1.4.0 → 1.4.1, wf_ams_sr_12_1 2.1.3 → 2.1.4. Bảng nâng để boot sync cài lại đúng hàng seed (CI đang giữ hàng cũ do #3191); workflow nâng để publish bản mới bind lại bảng đó. [bump-3233: pack=1.4.1; wf_ams_sr_12_1=2.1.4]",
+    "SR-12.1 «NCC chưa thấy được PO do chưa được phân quyền nhãn» (spec ams-sr-12-1-aegis, owner duyệt nháp 3 14/12): hand-written fragment, replaces the 1.2.7 draft (overlay giữ deploy:false như SR-09.1). 2.0.0: đọc ticket bằng jira-requester-read (skill_owner_secret), cổng s00b trích mã PO tổng / Id POMRP (input nhập thắng ticket; tệp csv/txt + ảnh OCR chỉ trích mã, không giữ chữ, không email), tra MRP + Outside bằng phiên SSO của Monitor qua aegis ict-po-status-read (for_each actor_from, lỗi ⇒ lượt failed), tra tên Loại trên PIM (ict-pim-category-read, trần 10 cho tuple thiếu), s06a bảng luật 19 check_id → đúng một handoff: WF-W1-02 cho PL Data (C2/C8/C8a/C8b-b; ICT5 cho C7 đã xác nhận) hoặc WF-W1-04 keep_status (hỏi requester có greeting / ghi chú Monitor không greeting). Chỉ đọc — không ghi Jira / Outside / MRP / PIM; không dùng user_email; output không email, không PII."
+  ],
+  "workflow": {
+    "id": "wf_ams_sr_12_1",
+    "version": "2.2.1",
+    "status": "published",
+    "domain": "ams",
+    "name": "SR-12.1 - NCC chưa thấy được PO do chưa được phân quyền nhãn",
+    "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1",
+    "triggers": [
+      {
+        "kind": "chat"
+      }
+    ],
+    "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_12_1.jsonl",
+    "data_classes": [
+      "supplier_account",
+      "purchase_order"
+    ],
+    "data_purpose": "Đối chiếu nhóm quyền/nhãn của account NCC trên Outside với ngành/loại/nhãn của SKU trong PO trên MRP để AMS kết luận; chỉ đọc qua aegis (ict-po-status-read, ict-pim-category-read) bằng phiên Monitor — không ghi hệ thống nguồn, không đọc/in email tài khoản NCC.",
+    "description": "NCC, PO, phân quyền nhãn, Outside, MRP. Đầu vào: mã PO tổng / Id POMRP (bắt buộc — trích từ ticket hoặc nhập); Account NCC, SKU tuỳ chọn. Kết quả: check_id + bằng chứng bảng → WF-W1-04 / WF-W1-02.",
+    "intent": {
+      "examples": [
+        "NCC chưa thấy được PO do chưa được phân quyền nhãn",
+        "nhà cung cấp không xem được PO trên Outside",
+        "NCC báo không thấy đơn mua hàng, kiểm tra quyền nhãn giúp",
+        "account NCC trên Outside thiếu quyền nhãn hàng của PO",
+        "kiểm tra nhóm quyền NCC và nhãn SKU trong PO MRP",
+        "NCC không thấy PO mới tạo trên cổng Outside",
+        "PO đã duyệt nhưng NCC không xem được, nghi chưa phân quyền nhãn",
+        "phân quyền nhãn cho NCC theo PO",
+        "NCC hỏi vì sao không thấy PO dù đã có account Outside",
+        "PO quá hạn trên Outside, NCC không xác nhận được"
+      ],
+      "negative_examples": [
+        "phân quyền IAM cho user mới",
+        "NCC nộp tiền chưa ghi nhận",
+        "đơn thẻ nạp topup đã thanh toán nhưng nhà cung cấp chưa trả kết quả",
+        "cấp quyền project Jira cho nhân viên mới",
+        "tạo tài khoản Outside cho NCC mới"
+      ]
+    },
+    "definition": {
+      "domain": "ams",
+      "workflow_id": "wf_ams_sr_12_1",
+      "name": "SR-12.1 - NCC chưa thấy được PO do chưa được phân quyền nhãn",
+      "tenant_timezone": "Asia/Ho_Chi_Minh",
+      "mcp_server_strategies": {
+        "jira-requester-read": "skill_owner_secret",
+        "jira-files": "skill_owner_secret",
+        "ict-po-status-read": "item_actor_sso",
+        "ict-pim-category-read": "item_actor_sso"
+      },
+      "inputs": [
+        {
+          "label": "Mã ticket Jira",
+          "name": "issue_key",
+          "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
+          "required": true,
+          "type": "string",
+          "x-agentos-derive": {
+            "from_url": {
+              "hosts_config": "jira",
+              "path": [
+                "/browse/{value}"
+              ]
+            }
+          },
+          "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
+        },
+        {
+          "label": "Project Jira",
+          "name": "project_key",
+          "required": true,
+          "type": "string",
+          "x-agentos-derive": {
+            "from_slot": {
+              "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
+              "slot": "issue_key"
+            }
+          }
+        },
+        {
+          "label": "Loại ticket",
+          "name": "issue_type",
+          "required": true,
+          "type": "string",
+          "x-agentos-derive": {
+            "from_tool": [
+              {
+                "args": {
+                  "issue_key": "{slot.issue_key}"
+                },
+                "server": "jira-requester-read",
+                "take": "/issuetype",
+                "tool": "jira_get_issue"
+              }
+            ]
+          }
+        },
+        {
+          "label": "Mã PO",
+          "max_length": 64,
+          "name": "po_no",
+          "note": "Mã PO tổng (dạng PO<số>_<số>) hoặc Id POMRP số — thắng mã trên ticket; bỏ trống thì trích từ tiêu đề + mô tả + tệp đính kèm (csv/ảnh OCR).",
+          "pattern": "^(PO[0-9]+_[0-9]+|[0-9]{1,10})$",
+          "required": false,
+          "type": "string",
+          "x-agentos-pattern-reason": "Nhập PO tổng (PO + số + _ + số, ví dụ PO202401010001_1) hoặc Id POMRP số."
+        },
+        {
+          "label": "Account NCC",
+          "max_length": 64,
+          "name": "supplier_code",
+          "note": "Mã NCC trên PO — tuỳ chọn, chỉ là gợi ý; supplierCode tra thật lấy từ MRP.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "label": "SKU",
+          "name": "sku",
+          "note": "SKU trong PO mà NCC báo không thấy — tuỳ chọn, chỉ là gợi ý lọc hiển thị.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "default": {
+            "relative": "D"
+          },
+          "label": "Mốc so hạn xác nhận Outside",
+          "name": "as_of",
+          "note": "Không nhập ⇒ hôm nay. So confirmDeadline / approvedAt của PO.",
+          "required": false,
+          "type": "date"
+        },
+        {
+          "advanced": true,
+          "handoff_only": true,
+          "label": "Đã chuyển từ quy trình",
+          "name": "rerouted_from",
+          "note": "workflow_handoff của workflow anh em truyền id nguồn — chống vòng lặp (mỗi ticket chuyển tối đa một lần).",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "steps": [
+        {
+          "id": "s00a_jira_get_issue",
+          "type": "ai_generated",
+          "title": "Đọc ticket Jira: tiêu đề, mô tả (mã PO / POMRP / NCC), tệp đính kèm, Monitor (0.1)",
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#0.1",
+          "skill_ref": {
+            "skill_id": "mcp_jira_requester_read_jira_get_issue",
+            "version": "1.1.0"
+          },
+          "depends_on": [],
+          "params": {
+            "issue_key": "${issue_key}"
+          }
+        },
+        {
+          "id": "s00b_ticket_facts",
+          "type": "ai_generated",
+          "title": "Cổng đầu vào: mã PO / Id POMRP (nhập / W1-01 chuyển thắng; không có thì trích từ tiêu đề + mô tả, đính kèm csv/ảnh), NCC & SKU gợi ý, cờ account-only (Bước 1)",
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#0.2",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "depends_on": [
+            "s00a_jira_get_issue",
+            "ib_fields_handoff"
+          ],
+          "inputs": {
+            "rows": [
+              {
+                "attachments": "${s00a_jira_get_issue.attachments?}",
+                "description": "${s00a_jira_get_issue.description?}",
+                "error": "${s00a_jira_get_issue.tool_error?}",
+                "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
+                "monitor_reassign": "${ib_fields_plan.rows_derived.0.monitor_reassign?}",
+                "rerouted_from": "${rerouted_from?}",
+                "summary": "${s00a_jira_get_issue.summary?}",
+                "typed_code": "${po_no?}",
+                "typed_supplier": "${supplier_code?}",
+                "typed_sku": "${sku?}",
+                "comments": "${s00a_jira_get_issue.comments?}",
+                "excluded_indexes": "${ib_comment_history.rows_derived.0._excluded_indexes?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "max_text_chars",
+                "expr": "10000"
+              },
+              {
+                "as": "max_images",
+                "expr": "50"
+              },
+              {
+                "as": "max_image_bytes",
+                "expr": "3000000"
+              },
+              {
+                "as": "image_max_bytes",
+                "expr": "int('${tenant.image_max_bytes}') if regex_match('${tenant.image_max_bytes}', '^[0-9]+$') else None"
+              },
+              {
+                "as": "image_max_px",
+                "expr": "int('${tenant.image_max_px}') if regex_match('${tenant.image_max_px}', '^[0-9]+$') else None"
+              },
+              {
+                "as": "po_pattern",
+                "expr": "'(?i)(?<![A-Za-z0-9_-])PO[0-9]+_[0-9]+(?![A-Za-z0-9_-])'"
+              },
+              {
+                "as": "pomrp_pattern",
+                "expr": "'(?i)(?:id[ _\\\\-]*pomrp|pomrp[ _\\\\-]*id|pomrp|po[ _\\\\-]*mrp|m[ãa][ _\\\\-]*pomrp)[^0-9]{0,12}([0-9]{1,10})(?![0-9_])'"
+              },
+              {
+                "as": "account_pattern",
+                "expr": "'(?i)(t[ạa]o|c[ấa]p|th[êe]m|m[ở]|kh[óo]a|reset)[ _\\\\-]*(t[àa]i[ _\\\\-]*kho[ảa]n|account|user)|t[ạa]o[ _\\\\-]*m[ãa][ _\\\\-]*(ncc|vendor|nh[àa][ _\\\\-]*cung[ _\\\\-]*c[ấa]p)|t[ạa]o[ _\\\\-]*member'"
+              },
+              {
+                "as": "ticket_error",
+                "expr": "cell_text(col['error'])"
+              },
+              {
+                "as": "ticket_read",
+                "expr": "1 if col['ticket_error'] == '' else 0"
+              },
+              {
+                "as": "ticket_error_text",
+                "expr": "'' if col['ticket_read'] == 1 else map_value(col['ticket_error'], {'http': 'Jira trả lỗi khi đọc ticket', 'timeout': 'Jira không trả lời kịp', 'auth': 'không có quyền đọc ticket', 'not_permitted': 'không có quyền đọc ticket', 'sso_required': 'cần đăng nhập SSO công ty', 'sso_relogin': 'cần đăng nhập lại SSO công ty', 'policy': 'nền tảng chặn lời gọi Jira', 'ssrf': 'nền tảng chặn lời gọi Jira', 'schema': 'dữ liệu Jira trả về không đúng dạng'}, 'lỗi hệ thống')"
+              },
+              {
+                "as": "monitor",
+                "expr": "cell_text(col['monitor_email']) if col['ticket_read'] == 1 else ''"
+              },
+              {
+                "as": "reassign",
+                "expr": "1 if col['monitor_reassign'] in [True, 'true', 'True', 1] else 0"
+              },
+              {
+                "as": "has_monitor",
+                "expr": "1 if col['monitor'] != '' and col['reassign'] == 0 else 0"
+              },
+              {
+                "as": "text_too_long",
+                "expr": "1 if col['ticket_read'] == 1 and len(cell_text(col['summary'])) + 1 + len(cell_text(col['description'])) > col['max_text_chars'] else 0"
+              },
+              {
+                "as": "comment_bodies",
+                "expr": "[b for b in [cell_text(map_value('body', c, ''))[:col['max_text_chars']] for i, c in enumerate(col['comments'] or []) if c and str(i) not in split_text(cell_text(col['excluded_indexes']), '\\n')] if b != ''] if col['ticket_read'] == 1 else []"
+              },
+              {
+                "as": "comment_kept",
+                "expr": "[b for k, b in enumerate(col['comment_bodies']) if len(join_text(col['comment_bodies'][k:], '\\n')) <= col['max_text_chars']]"
+              },
+              {
+                "as": "comment_too_long",
+                "expr": "1 if len(col['comment_kept']) < len(col['comment_bodies']) else 0"
+              },
+              {
+                "as": "comment_text",
+                "expr": "join_text(col['comment_kept'], '\\n')"
+              },
+              {
+                "as": "main_text",
+                "expr": "'' if col['ticket_read'] == 0 or col['text_too_long'] == 1 else cell_text(col['summary']) + '\\n' + cell_text(col['description'])"
+              },
+              {
+                "as": "text_pos",
+                "expr": "regex_findall(col['main_text'], col['po_pattern']) + regex_findall(col['comment_text'], col['po_pattern'])"
+              },
+              {
+                "as": "text_pomrps",
+                "expr": "[x for x in [regex_extract(m, col['pomrp_pattern'], 1) for m in regex_findall(col['main_text'], col['pomrp_pattern']) + regex_findall(col['comment_text'], col['pomrp_pattern'])] if x != '']"
+              },
+              {
+                "as": "desc_code_count",
+                "expr": "len(regex_findall(col['main_text'], col['po_pattern'])) + len(regex_findall(col['main_text'], col['pomrp_pattern']))"
+              },
+              {
+                "as": "comment_code_count",
+                "expr": "len(regex_findall(col['comment_text'], col['po_pattern'])) + len(regex_findall(col['comment_text'], col['pomrp_pattern']))"
+              },
+              {
+                "as": "typed",
+                "expr": "cell_text(col['typed_code'])"
+              },
+              {
+                "as": "has_typed",
+                "expr": "1 if col['typed'] != '' else 0"
+              },
+              {
+                "as": "code_text_count",
+                "expr": "len(col['text_pos']) + len(col['text_pomrps'])"
+              },
+              {
+                "as": "account_flag",
+                "expr": "1 if col['code_text_count'] == 0 and col['has_typed'] == 0 and col['ticket_read'] == 1 and regex_match(cell_text(col['summary']) + '\\n' + cell_text(col['description']), col['account_pattern']) else 0"
+              },
+              {
+                "as": "images_raw",
+                "expr": "[{'id': cell_text(map_value('id', a, '')), 'filename': cell_text(map_value('filename', a, '')), 'mime': cell_text(map_value('mime_type', a, '')), 'size': num(map_value('size', a, 0))} for a in ((col['attachments'] or []) if col['ticket_read'] == 1 else []) if a and (regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^image/') or regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](jpe?g|png|heic|heif|webp)$'))]"
+              },
+              {
+                "as": "images_all",
+                "expr": "[i for k, i in enumerate(col['images_raw']) if i['filename'] not in [j['filename'] for j in col['images_raw'][:k]]]"
+              },
+              {
+                "as": "image_count",
+                "expr": "len(col['images_all'])"
+              },
+              {
+                "as": "images_over",
+                "expr": "1 if col['image_count'] > col['max_images'] else 0"
+              },
+              {
+                "as": "image_items",
+                "expr": "[i for i in col['images_all'] if regex_match(i['mime'] + ' ' + i['filename'], '(?i)(^image/(png|jpe?g)|[.](png|jpe?g)$)') and i['size'] <= col['max_image_bytes']] if col['images_over'] == 0 else []"
+              },
+              {
+                "as": "csv_items",
+                "expr": "[i for i in [{'id': cell_text(map_value('id', a, '')), 'filename': cell_text(map_value('filename', a, '')), 'mime': cell_text(map_value('mime_type', a, '')), 'size': num(map_value('size', a, 0))} for a in ((col['attachments'] or []) if col['ticket_read'] == 1 else []) if a and (regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^text/') or regex_match(cell_text(map_value('filename', a, '')), '(?i)[.](csv|tsv|txt)$'))] if i['size'] <= col['max_image_bytes'] and i['filename'] not in [j['filename'] for j in col['images_all']]]"
+              },
+              {
+                "as": "file_items",
+                "expr": "col['image_items'] + col['csv_items']"
+              },
+              {
+                "as": "file_count",
+                "expr": "len(col['file_items'])"
+              },
+              {
+                "as": "go_files",
+                "expr": "1 if col['file_count'] > 0 and col['code_text_count'] == 0 and col['has_typed'] == 0 else 0"
+              },
+              {
+                "as": "text_ready",
+                "expr": "1 if col['has_typed'] == 1 or col['code_text_count'] > 0 else 0"
+              },
+              {
+                "as": "typed_supplier",
+                "expr": "cell_text(col['typed_supplier'])"
+              },
+              {
+                "as": "typed_sku",
+                "expr": "cell_text(col['typed_sku'])"
+              },
+              {
+                "as": "rerouted",
+                "expr": "1 if cell_text(map_value('rerouted_from', col, '')) != '' else 0"
+              },
+              {
+                "as": "summary",
+                "expr": "None"
+              },
+              {
+                "as": "description",
+                "expr": "None"
+              },
+              {
+                "as": "attachments",
+                "expr": "None"
+              },
+              {
+                "as": "monitor_email",
+                "expr": "None"
+              },
+              {
+                "as": "monitor_reassign",
+                "expr": "None"
+              },
+              {
+                "as": "rerouted_from",
+                "expr": "None"
+              },
+              {
+                "as": "typed_code",
+                "expr": "None"
+              },
+              {
+                "as": "comments",
+                "expr": "None"
+              },
+              {
+                "as": "excluded_indexes",
+                "expr": "None"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s02a_jira_get_attachment",
+          "type": "ai_generated",
+          "title": "Tải tệp đính kèm đọc được của ticket (ảnh PNG/JPEG ≤ 3 MB + csv/txt, bỏ trùng theo tên, tối đa 50)",
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#2.1",
+          "skill_ref": {
+            "skill_id": "mcp_jira_files_jira_get_attachment",
+            "version": "1.1.0"
+          },
+          "depends_on": [
+            "s00b_ticket_facts"
+          ],
+          "for_each": {
+            "as": "file",
+            "max_items": 50,
+            "on_item_error": "continue",
+            "over": "${s00b_ticket_facts.rows_derived.0.file_items}"
+          },
+          "guard": "s00b_ticket_facts.rows_derived.0.go_files == 1",
+          "params": {
+            "attachment_id": "${file.id}",
+            "max_bytes": "${s00b_ticket_facts.rows_derived.0.image_max_bytes}",
+            "max_px": "${s00b_ticket_facts.rows_derived.0.image_max_px}"
+          }
+        },
+        {
+          "id": "s02b_image_ocr",
+          "type": "ai_generated",
+          "title": "Đọc chữ trong từng ảnh của ticket (OCR, tier vision tự host) — chỉ để trích mã PO/POMRP",
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#2.2",
+          "skill_ref": {
+            "skill_id": "document_text_extract",
+            "version": "1.0.0"
+          },
+          "depends_on": [
+            "s02a_jira_get_attachment"
+          ],
+          "for_each": {
+            "as": "shot",
+            "max_items": 50,
+            "on_item_error": "continue",
+            "over": "${s02a_jira_get_attachment.items}"
+          },
+          "guard": "s00b_ticket_facts.rows_derived.0.go_files == 1 and shot and shot.base64 and not shot.truncated",
+          "inputs": {
+            "attachments": [
+              {
+                "mime": "${shot.mime_type}",
+                "ref": "${shot.base64}"
+              }
+            ]
+          },
+          "params": {
+            "max_files": 1
+          }
+        },
+        {
+          "id": "s02c_file_text",
+          "type": "ai_generated",
+          "title": "Mã PO/POMRP trích từ từng tệp (csv/txt đọc trực tiếp, ảnh qua OCR) — không giữ nội dung tệp",
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#2.3",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "depends_on": [
+            "s02b_image_ocr"
+          ],
+          "guard": "s00b_ticket_facts.rows_derived.0.go_files == 1",
+          "inputs": {
+            "rows": [
+              {
+                "fetch": "${s02a_jira_get_attachment.report?}",
+                "fetch_items": "${s02a_jira_get_attachment.items?}",
+                "file_items": "${s00b_ticket_facts.rows_derived.0.file_items}",
+                "ocr_items": "${s02b_image_ocr.items?}",
+                "ocr_report": "${s02b_image_ocr.report?}",
+                "po_pattern": "${s00b_ticket_facts.rows_derived.0.po_pattern}",
+                "pomrp_pattern": "${s00b_ticket_facts.rows_derived.0.pomrp_pattern}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "failed_idx",
+                "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed']"
+              },
+              {
+                "as": "fetch_failed",
+                "expr": "[{'file': cell_text(col['file_items'][k]['filename']), 'why': 'tải tệp đính kèm từ Jira lỗi — lỗi hệ thống, không phải lỗi của requester'} for k in col['failed_idx'] if k < len(col['file_items'] or [])]"
+              },
+              {
+                "as": "ocr_failed_idx",
+                "expr": "[k for k, r in enumerate(col['ocr_report'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and k not in col['failed_idx']]"
+              },
+              {
+                "as": "ocr_failed",
+                "expr": "[{'file': cell_text(col['file_items'][k]['filename']), 'why': 'đọc chữ ảnh lỗi (dịch vụ OCR) — lỗi hệ thống, không phải lỗi ảnh của requester'} for k in col['ocr_failed_idx'] if k < len(col['file_items'] or [])]"
+              },
+              {
+                "as": "read_items",
+                "expr": "[{'file': cell_text(i['filename']), 'chars': len(tx), 'codes': [c for j, c in enumerate(cc) if c not in cc[:j]]} for k, i in enumerate(col['file_items'] or []) for fi in [((col['fetch_items'] or []) + [None] * len(col['file_items'] or []))[k]] for oi in [((col['ocr_items'] or []) + [None] * len(col['file_items'] or []))[k]] for tx in [(cell_text(map_value('text', fi, '')) if fi is not None and cell_text(map_value('text', fi, '')) != '' else '') or cell_text(map_value('text', map_value('document', oi or {}, {}) or {}, ''))] for cc in [regex_findall(tx, col['po_pattern']) + [x for x in [regex_extract(m, col['pomrp_pattern'], 1) for m in regex_findall(tx, col['pomrp_pattern'])] if x != '']]]"
+              },
+              {
+                "as": "file_codes",
+                "expr": "[c for fc in [[x for i in col['read_items'] for x in i['codes']]] for j, c in enumerate(fc) if c not in fc[:j]]"
+              },
+              {
+                "as": "file_read_count",
+                "expr": "len([i for i in col['read_items'] if i['chars'] > 0])"
+              },
+              {
+                "as": "fetch_failed_count",
+                "expr": "len(col['fetch_failed']) + len(col['ocr_failed'])"
+              },
+              {
+                "as": "fetch_failed_text",
+                "expr": "join_text([f['why'] for f in col['fetch_failed'] + col['ocr_failed']], '; ')"
+              },
+              {
+                "as": "fetch",
+                "expr": "None"
+              },
+              {
+                "as": "fetch_items",
+                "expr": "None"
+              },
+              {
+                "as": "ocr_items",
+                "expr": "None"
+              },
+              {
+                "as": "ocr_report",
+                "expr": "None"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s02d_po_codes",
+          "type": "ai_generated",
+          "title": "Chốt danh sách mã tra: input thắng ticket + tệp, trần 5 PO mỗi lượt (Bước 1)",
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#2.4",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "depends_on": [
+            "s02c_file_text",
+            "s00b_ticket_facts"
+          ],
+          "inputs": {
+            "rows": [
+              {
+                "account_flag": "${s00b_ticket_facts.rows_derived.0.account_flag}",
+                "file_codes": "${s02c_file_text.rows_derived.0.file_codes?}",
+                "has_monitor": "${s00b_ticket_facts.rows_derived.0.has_monitor}",
+                "has_typed": "${s00b_ticket_facts.rows_derived.0.has_typed}",
+                "monitor": "${s00b_ticket_facts.rows_derived.0.monitor}",
+                "text_pomrps": "${s00b_ticket_facts.rows_derived.0.text_pomrps}",
+                "text_pos": "${s00b_ticket_facts.rows_derived.0.text_pos}",
+                "text_too_long": "${s00b_ticket_facts.rows_derived.0.text_too_long}",
+                "ticket_read": "${s00b_ticket_facts.rows_derived.0.ticket_read}",
+                "typed": "${s00b_ticket_facts.rows_derived.0.typed}",
+                "desc_code_count": "${s00b_ticket_facts.rows_derived.0.desc_code_count}",
+                "comment_code_count": "${s00b_ticket_facts.rows_derived.0.comment_code_count}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "all_codes",
+                "expr": "[col['typed']] if col['has_typed'] == 1 else (col['text_pos'] or []) + (col['text_pomrps'] or []) + (col['file_codes'] or [])"
+              },
+              {
+                "as": "code_pattern",
+                "expr": "'^[A-Z0-9_]{1,32}$'"
+              },
+              {
+                "as": "norm_codes",
+                "expr": "[text_replace(upper_text(cell_text(c)), ' ', '') for c in col['all_codes']]"
+              },
+              {
+                "as": "codes_dedup",
+                "expr": "[c for i, c in enumerate(col['norm_codes']) if c != '' and c not in col['norm_codes'][:i]]"
+              },
+              {
+                "as": "bad_codes",
+                "expr": "[c for c in col['codes_dedup'] if not regex_match(c, col['code_pattern'])]"
+              },
+              {
+                "as": "bad_count",
+                "expr": "len(col['bad_codes'])"
+              },
+              {
+                "as": "bad_text",
+                "expr": "join_text(col['bad_codes'], ', ')"
+              },
+              {
+                "as": "codes",
+                "expr": "[c for c in col['codes_dedup'] if regex_match(c, col['code_pattern'])]"
+              },
+              {
+                "as": "over_cap",
+                "expr": "1 if len(col['codes']) > 5 else 0"
+              },
+              {
+                "as": "codes_capped",
+                "expr": "col['codes'][:5]"
+              },
+              {
+                "as": "count",
+                "expr": "len(col['codes_capped'])"
+              },
+              {
+                "as": "code",
+                "expr": "col['codes_capped'][0] if col['count'] == 1 else ''"
+              },
+              {
+                "as": "codes_text",
+                "expr": "join_text(col['codes_capped'], ', ')"
+              },
+              {
+                "as": "code_source",
+                "expr": "'nhập khi chạy' if col['has_typed'] == 1 else 'tiêu đề + mô tả + bình luận' if col['desc_code_count'] > 0 and col['comment_code_count'] > 0 else 'bình luận' if col['comment_code_count'] > 0 else 'tiêu đề + mô tả' if col['desc_code_count'] > 0 else 'tệp đính kèm' if len(col['file_codes'] or []) > 0 else ''"
+              },
+              {
+                "as": "missing",
+                "expr": "[x for x in [('mã PO sai khuôn ' + cell_text(col['bad_text']) + ' — chỉ chữ in hoa, số và gạch dưới, tối đa 32 ký tự') if col['count'] == 0 and col['bad_count'] > 0 else ''] + [('mã PO (PO tổng dạng PO<số>_<số> hoặc Id POMRP số' + ('; mô tả dài hơn 10.000 ký tự nên chưa trích được mã — ghi mã ở đầu mô tả' if col['text_too_long'] == 1 else '') + ')') if col['count'] == 0 and col['bad_count'] == 0 else ''] if x != '']"
+              },
+              {
+                "as": "missing_text",
+                "expr": "join_text(col['missing'], ', ')"
+              },
+              {
+                "as": "account_only",
+                "expr": "1 if col['count'] == 0 and col['account_flag'] == 1 else 0"
+              },
+              {
+                "as": "ready",
+                "expr": "1 if col['count'] > 0 else 0"
+              },
+              {
+                "as": "lookup",
+                "expr": "1 if col['ready'] == 1 and col['has_monitor'] == 1 else 0"
+              },
+              {
+                "as": "lookup_items",
+                "expr": "[{'po_code': c, 'monitor_email': col['monitor']} for c in col['codes_capped']] if col['lookup'] == 1 else []"
+              },
+              {
+                "as": "cap_note",
+                "expr": "(' Ticket ghi nhiều mã PO hơn giới hạn một lượt (đọc ' + cell_text(len(col['codes'])) + ' mã, tra 5 mã đầu: ' + cell_text(col['codes_text']) + ').') if col['over_cap'] == 1 else ''"
+              },
+              {
+                "as": "typed_note",
+                "expr": "(' Mã PO nhập khi chạy (' + cell_text(col['typed']) + ') không có trong ticket.') if col['has_typed'] == 1 and col['ticket_read'] == 1 and col['text_too_long'] == 0 and text_replace(upper_text(cell_text(col['typed'])), ' ', '') not in [text_replace(upper_text(cell_text(x)), ' ', '') for x in ((col['text_pos'] or []) + (col['text_pomrps'] or []))] else ''"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s03a_get_mrp_po_status",
+          "type": "ai_generated",
+          "title": "Tra PO trên MRP qua aegis ict-po-status-read (phiên SSO của Monitor): trạng thái, NCC, ngành/loại/nhãn SKU, hạn Outside, chuyển POS — mỗi mã PO một lời gọi",
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#3.1",
+          "skill_ref": {
+            "skill_id": "mcp_ict_po_status_read_get_mrp_po_status_v2",
+            "version": "1.0.0"
+          },
+          "depends_on": [
+            "s02d_po_codes"
+          ],
+          "for_each": {
+            "as": "po",
+            "max_items": 5,
+            "on_item_error": "continue",
+            "actor_from": "${po.monitor_email}",
+            "over": "${s02d_po_codes.rows_derived.0.lookup_items}"
+          },
+          "guard": "s02d_po_codes.rows_derived.0.lookup == 1",
+          "params": {
+            "po_code": "${po.po_code}"
+          }
+        },
+        {
+          "id": "s03b_mrp_facts",
+          "type": "ai_generated",
+          "title": "Chuẩn hoá MRP: mỗi POMRP một dòng {NCC, loại PO, trạng thái, duyệt, hạn Outside, chuyển POS, tuple SKU Ngành–Loại–Nhãn}; PO_NOT_FOUND / SYSTEM_ERROR tách riêng",
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#3.2",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "depends_on": [
+            "s03a_get_mrp_po_status"
+          ],
+          "guard": "s02d_po_codes.rows_derived.0.lookup == 1",
+          "inputs": {
+            "rows": [
+              {
+                "codes": "${s02d_po_codes.rows_derived.0.codes_capped}",
+                "items": "${s03a_get_mrp_po_status.items?}",
+                "monitor": "${s00b_ticket_facts.rows_derived.0.monitor}",
+                "po_types": "${table.ams_w6_po_type}",
+                "report": "${s03a_get_mrp_po_status.report?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "err_idx",
+                "expr": "[k for k, r in enumerate(col['report'] or []) if r and cell_text(map_value('status', r, '')) == 'failed']"
+              },
+              {
+                "as": "env_err",
+                "expr": "1 if len([it for it in (col['items'] or []) if cell_text(map_value('code', it, '')) == 'SYSTEM_ERROR']) > 0 else 0"
+              },
+              {
+                "as": "mrp_err",
+                "expr": "1 if len(col['err_idx']) > 0 or col['env_err'] == 1 else 0"
+              },
+              {
+                "as": "mrp_error_text",
+                "expr": "'lỗi tra PO trên MRP (ict-po-status-read) — lỗi hệ thống, AMS chạy lại sau'"
+              },
+              {
+                "as": "mrp_rows",
+                "expr": "[{'po_query': col['codes'][k] if k < len(col['codes'] or []) else '', 'po_tong': cell_text(map_value('poTong', d, '')), 'po_mrp': cell_text(map_value('poMrp', pm, '')), 'supplier_code': cell_text(map_value('supplierCode', pm, '')), 'po_type_code': cell_text(map_value('code', map_value('poType', pm, {}) or {}, '')), 'status_code': cell_text(map_value('code', map_value('status', pm, {}) or {}, '')), 'status_name': cell_text(map_value('name', map_value('status', pm, {}) or {}, '')), 'approved_at': cell_text(map_value('approvedAt', pm, '')), 'required': map_value('required', map_value('outside', pm, {}) or {}, None), 'confirm_deadline': cell_text(map_value('confirmDeadline', map_value('outside', pm, {}) or {}, '')), 'pos_code': cell_text(map_value('code', map_value('posPomsTransfer', pm, {}) or {}, '')), 'items': [{'sku': cell_text(map_value('sku', it, '')), 'name': cell_text(map_value('name', it, '')), 'industry_code': cell_text(map_value('code', map_value('industry', it, {}) or {}, '')), 'industry_name': cell_text(map_value('name', map_value('industry', it, {}) or {}, '')), 'category_code': cell_text(map_value('code', map_value('category', it, {}) or {}, '')), 'category_name': cell_text(map_value('name', map_value('category', it, {}) or {}, '')), 'brand_code': cell_text(map_value('code', map_value('brand', it, {}) or {}, '')), 'brand_name': cell_text(map_value('name', map_value('brand', it, {}) or {}, '')), 'brand_missing': 1 if cell_text(map_value('code', map_value('brand', it, {}) or {}, '')) == '' else 0} for it in (map_value('items', pm, []) or [])]} for k, it in enumerate(col['items'] or []) for d in [map_value('data', it, {}) or {}] for pm in (map_value('poMrps', d, []) or []) if cell_text(map_value('code', it, '')) == 'SUCCESS']"
+              },
+              {
+                "as": "mrp_not_found",
+                "expr": "1 if len(col['codes'] or []) > 0 and len(col['mrp_rows']) == 0 and all(cell_text(map_value('code', it, '')) == 'PO_NOT_FOUND' for it in (col['items'] or [])) else 0"
+              },
+              {
+                "as": "po_tongs",
+                "expr": "[t for tl in [[r['po_tong'] for r in (col['mrp_rows'] or []) if r['po_tong'] != '']] for i, t in enumerate(tl) if t not in tl[:i]]"
+              },
+              {
+                "as": "out_rows_flags",
+                "expr": "[{'po_mrp': r['po_mrp'], 'supplier_code': r['supplier_code'], 'needs_outside': 1 if r['required'] in [True, 'true', 'True', 1] and len([t for t in (col['po_types'] or []) if cell_text(t['code']) == r['po_type_code'] and t['goes_outside'] in [False, 'false']]) == 0 else 0} for r in (col['mrp_rows'] or [])]"
+              },
+              {
+                "as": "outside_items",
+                "expr": "[{'po_code': r['po_mrp'], 'supplier_code': r['supplier_code'], 'monitor_email': col['monitor']} for r in (col['mrp_rows'] or []) for f in [[f for f in (col['out_rows_flags'] or []) if f['po_mrp'] == r['po_mrp']]] if len(f) > 0 and f[0]['needs_outside'] == 1 and r['supplier_code'] != '']"
+              },
+              {
+                "as": "outside_count",
+                "expr": "len(col['outside_items'])"
+              },
+              {
+                "as": "items",
+                "expr": "None"
+              },
+              {
+                "as": "report",
+                "expr": "None"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s04a_get_outside_po_status",
+          "type": "ai_generated",
+          "title": "Tra Outside qua aegis ict-po-status-read (phiên SSO của Monitor): tài khoản NCC active, nhóm quyền Ngành–Loại–Nhãn, PO đã đẩy + submit + hiển thị — supplierCode lấy từ MRP",
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#4.1",
+          "skill_ref": {
+            "skill_id": "mcp_ict_po_status_read_get_outside_po_status_v2",
+            "version": "1.0.0"
+          },
+          "depends_on": [
+            "s03b_mrp_facts"
+          ],
+          "for_each": {
+            "as": "po",
+            "max_items": 5,
+            "on_item_error": "continue",
+            "actor_from": "${po.monitor_email}",
+            "over": "${s03b_mrp_facts.rows_derived.0.outside_items}"
+          },
+          "guard": "(s03b_mrp_facts.rows_derived.0.outside_count or 0) > 0",
+          "params": {
+            "po_code": "${po.po_code}",
+            "supplier_code": "${po.supplier_code}"
+          }
+        },
+        {
+          "id": "s04b_outside_facts",
+          "type": "ai_generated",
+          "title": "Chuẩn hoá Outside: NCC có trên Outside, PO đã đẩy + submit + hạn, số tài khoản active, tập quyền Ngành–Loại–Nhãn ở mức NCC (không định danh tài khoản, không email)",
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#4.2",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "depends_on": [
+            "s04a_get_outside_po_status"
+          ],
+          "guard": "(s03b_mrp_facts.rows_derived.0.outside_count or 0) > 0",
+          "inputs": {
+            "rows": [
+              {
+                "items": "${s04a_get_outside_po_status.items?}",
+                "outside_items": "${s03b_mrp_facts.rows_derived.0.outside_items}",
+                "report": "${s04a_get_outside_po_status.report?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "err_idx",
+                "expr": "[k for k, r in enumerate(col['report'] or []) if r and cell_text(map_value('status', r, '')) == 'failed']"
+              },
+              {
+                "as": "env_err",
+                "expr": "1 if len([it for it in (col['items'] or []) if cell_text(map_value('code', it, '')) == 'SYSTEM_ERROR']) > 0 else 0"
+              },
+              {
+                "as": "out_err",
+                "expr": "1 if len(col['err_idx']) > 0 or col['env_err'] == 1 else 0"
+              },
+              {
+                "as": "out_rows",
+                "expr": "[{'po_code': cell_text(q['po_code']), 'supplier_code': cell_text(q['supplier_code']), 'env_code': cell_text(map_value('code', it, '')), 'supplier_found': map_value('supplierFound', d, None), 'pm': (([pm for pm in (map_value('poMrps', d, []) or []) if cell_text(map_value('poMrp', pm, '')) == cell_text(q['po_code'])] or [None])[0]), 'n_accounts': len(map_value('accounts', d, []) or []), 'n_active': len([a for a in (map_value('accounts', d, []) or []) if map_value('active', a, None) in [True, 'true', 'True', 1]]), 'perm_rows': [{'industry_code': cell_text(map_value('code', map_value('industry', p, {}) or {}, '')), 'industry_name': cell_text(map_value('name', map_value('industry', p, {}) or {}, '')), 'category_code': cell_text(map_value('code', map_value('category', p, {}) or {}, '')), 'category_name': cell_text(map_value('name', map_value('category', p, {}) or {}, '')), 'brand_code': cell_text(map_value('code', map_value('brand', p, {}) or {}, '')), 'brand_name': cell_text(map_value('name', map_value('brand', p, {}) or {}, '')), 'group_code': cell_text(map_value('groupCode', p, '')), 'group_name': cell_text(map_value('groupName', p, '')), 'supplier_code': cell_text(map_value('supplierCode', p, ''))} for a in (map_value('accounts', d, []) or []) if map_value('active', a, None) in [True, 'true', 'True', 1] for p in (map_value('permissions', a, []) or [])], 'vis_rows': [{'visible': map_value('visible', v, None), 'visible_skus': [cell_text(x) for x in (map_value('visibleSkus', v, []) or [])]} for a in (map_value('accounts', d, []) or []) if map_value('active', a, None) in [True, 'true', 'True', 1] for v in (map_value('poVisibility', a, []) or []) if cell_text(map_value('poMrp', v, '')) == cell_text(q['po_code'])]} for k, it in enumerate(col['items'] or []) for q in [col['outside_items'][k]] for d in [map_value('data', it, {}) or {}]]"
+              },
+              {
+                "as": "pushed_rows",
+                "expr": "[r for r in (col['out_rows'] or []) if r['pm'] and r['env_code'] == 'SUCCESS']"
+              },
+              {
+                "as": "ncc_not_found",
+                "expr": "1 if len([r for r in (col['out_rows'] or []) if r['env_code'] == 'NCC_NOT_FOUND' or r['supplier_found'] in [False, 'false']]) > 0 else 0"
+              },
+              {
+                "as": "out_not_found",
+                "expr": "1 if len([r for r in (col['out_rows'] or []) if r['env_code'] == 'PO_NOT_FOUND']) > 0 else 0"
+              },
+              {
+                "as": "n_accounts",
+                "expr": "sum([(r['n_accounts'] or 0) for r in (col['out_rows'] or [])])"
+              },
+              {
+                "as": "n_active",
+                "expr": "sum([(r['n_active'] or 0) for r in (col['out_rows'] or [])])"
+              },
+              {
+                "as": "supplier_found",
+                "expr": "1 if len([r for r in (col['out_rows'] or []) if r['supplier_found'] in [True, 'true', 'True', 1]]) > 0 else 0"
+              },
+              {
+                "as": "items",
+                "expr": "None"
+              },
+              {
+                "as": "report",
+                "expr": "None"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s04c_facts",
+          "type": "ai_generated",
+          "title": "Đối chiếu MRP × Outside: PO đã đẩy/submit/hạn/POS, quyền NCC phủ SKU theo MÃ → state kết luận + bằng chứng bảng (Bước 3)",
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#5",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "depends_on": [
+            "s04b_outside_facts",
+            "s03b_mrp_facts"
+          ],
+          "inputs": {
+            "rows": [
+              {
+                "account_flag": "${s00b_ticket_facts.rows_derived.0.account_flag}",
+                "as_of": "${as_of}",
+                "codes": "${s02d_po_codes.rows_derived.0.codes_capped}",
+                "count": "${s02d_po_codes.rows_derived.0.count}",
+                "fetch_failed_count": "${s02c_file_text.rows_derived.0.fetch_failed_count?}",
+                "has_monitor": "${s00b_ticket_facts.rows_derived.0.has_monitor}",
+                "lookup": "${s02d_po_codes.rows_derived.0.lookup}",
+                "missing_text": "${s02d_po_codes.rows_derived.0.missing_text}",
+                "monitor": "${s00b_ticket_facts.rows_derived.0.monitor}",
+                "mrp_err": "${s03b_mrp_facts.rows_derived.0.mrp_err?}",
+                "mrp_not_found": "${s03b_mrp_facts.rows_derived.0.mrp_not_found?}",
+                "mrp_rows": "${s03b_mrp_facts.rows_derived.0.mrp_rows?}",
+                "ncc_not_found": "${s04b_outside_facts.rows_derived.0.ncc_not_found?}",
+                "out_err": "${s04b_outside_facts.rows_derived.0.out_err?}",
+                "out_rows": "${s04b_outside_facts.rows_derived.0.out_rows?}",
+                "out_rows_flags": "${s03b_mrp_facts.rows_derived.0.out_rows_flags?}",
+                "po_tongs": "${s03b_mrp_facts.rows_derived.0.po_tongs?}",
+                "po_types": "${table.ams_w6_po_type}",
+                "project": "${project_key}",
+                "supplier_found": "${s04b_outside_facts.rows_derived.0.supplier_found?}",
+                "ticket_read": "${s00b_ticket_facts.rows_derived.0.ticket_read}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {
+              "as_of": "yyyy-MM-dd"
+            },
+            "derivations": [
+              {
+                "as": "as_of_dt",
+                "expr": "dt_parse(col['as_of'])"
+              },
+              {
+                "as": "as_of_text",
+                "expr": "dt_text(col['as_of_dt'], 'yyyy-MM-dd')"
+              },
+              {
+                "as": "today_0h",
+                "expr": "dt_at_time(col['as_of_dt'], '00:00:00')"
+              },
+              {
+                "as": "rows",
+                "expr": "[{'po_mrp': r['po_mrp'], 'po_tong': r['po_tong'], 'po_query': r['po_query'], 'supplier_code': r['supplier_code'], 'po_type_code': r['po_type_code'], 'po_type_name': cell_text(map_value('name', (tt[0] if len(tt) > 0 else {}) or {}, '')), 'goes_outside': (f[0]['needs_outside'] if len(f) > 0 else 1), 'status_code': r['status_code'], 'status_name': r['status_name'], 'approved_at': r['approved_at'], 'required': r['required'], 'confirm_deadline': r['confirm_deadline'], 'pos_code': r['pos_code'], 'items': (r['items'] or []), 'out_code': (o['env_code'] if o is not None else ''), 'supplier_found': (o['supplier_found'] if o is not None else None), 'pushed': 1 if map_value('pm', o or {}, None) is not None else 0, 'submitted': 1 if map_value('supplierSubmitted', map_value('pm', o or {}, {}) or {}, None) in [True, 'true', 'True', 1] else 0, 'out_deadline': cell_text(map_value('confirmDeadline', map_value('pm', o or {}, {}) or {}, '')), 'n_accounts': ((o['n_accounts'] or 0) if o is not None else 0), 'n_active': ((o['n_active'] or 0) if o is not None else 0), 'perm_rows': ((o['perm_rows'] or []) if o is not None else []), 'vis_rows': ((o['vis_rows'] or []) if o is not None else [])} for r in (col['mrp_rows'] or []) for tt in [[t for t in (col['po_types'] or []) if cell_text(t['code']) == r['po_type_code']]] for f in [[f for f in (col['out_rows_flags'] or []) if f['po_mrp'] == r['po_mrp']]] for o in [[o for o in (col['out_rows'] or []) if o['po_code'] == r['po_mrp']][0] if len([o for o in (col['out_rows'] or []) if o['po_code'] == r['po_mrp']]) > 0 else None]]"
+              },
+              {
+                "as": "n_rows",
+                "expr": "len(col['rows'])"
+              },
+              {
+                "as": "file_err",
+                "expr": "1 if (col['fetch_failed_count'] or 0) > 0 else 0"
+              },
+              {
+                "as": "lookup_err",
+                "expr": "1 if (col['mrp_err'] or 0) == 1 or (col['out_err'] or 0) == 1 or (col['file_err'] or 0) == 1 else 0"
+              },
+              {
+                "as": "transferred",
+                "expr": "1 if len([r for r in col['rows'] if r['pos_code'] in ['PARTIAL', 'FULL']]) > 0 else 0"
+              },
+              {
+                "as": "not_outside",
+                "expr": "1 if col['n_rows'] > 0 and len([r for r in col['rows'] if r['goes_outside'] == 1]) == 0 else 0"
+              },
+              {
+                "as": "any_required",
+                "expr": "1 if len([r for r in col['rows'] if r['goes_outside'] == 1]) > 0 else 0"
+              },
+              {
+                "as": "not_pushed",
+                "expr": "[r for r in col['rows'] if r['goes_outside'] == 1 and r['pushed'] == 0]"
+              },
+              {
+                "as": "push_pending_rows",
+                "expr": "[r for r in col['not_pushed'] if cell_text(r['approved_at']) != '' and cell_text(r['approved_at']) >= col['as_of_text']]"
+              },
+              {
+                "as": "push_missing_rows",
+                "expr": "[r for r in col['not_pushed'] if cell_text(r['approved_at']) == '' or cell_text(r['approved_at']) < col['as_of_text']]"
+              },
+              {
+                "as": "submitted_rows",
+                "expr": "[r for r in col['rows'] if r['submitted'] == 1]"
+              },
+              {
+                "as": "deadline_of",
+                "expr": "[{'po_mrp': r['po_mrp'], 'deadline': (cell_text(r['out_deadline']) if cell_text(r['out_deadline']) != '' else cell_text(r['confirm_deadline'])), 'deadline_missing': 1 if (cell_text(r['out_deadline']) if cell_text(r['out_deadline']) != '' else cell_text(r['confirm_deadline'])) == '' else 0, 'expired': 1 if ((cell_text(r['out_deadline']) if cell_text(r['out_deadline']) != '' else cell_text(r['confirm_deadline'])) != '' and (cell_text(r['out_deadline']) if cell_text(r['out_deadline']) != '' else cell_text(r['confirm_deadline'])) < col['as_of_text']) else 0} for r in col['rows'] if r['pushed'] == 1]"
+              },
+              {
+                "as": "any_expired",
+                "expr": "1 if len([d for d in col['deadline_of'] if d['expired'] == 1]) > 0 else 0"
+              },
+              {
+                "as": "any_deadline_missing",
+                "expr": "1 if len([d for d in col['deadline_of'] if d['deadline_missing'] == 1]) > 0 else 0"
+              },
+              {
+                "as": "brand_missing_rows",
+                "expr": "[{'sku': it['sku'], 'name': it['name'], 'po_mrp': r['po_mrp'], 'supplier_code': r['supplier_code']} for r in (col['rows'] or []) for it in (r['items'] or []) if it['brand_missing'] == 1]"
+              },
+              {
+                "as": "item_rows",
+                "expr": "[{'po_mrp': r['po_mrp'], 'supplier_code': r['supplier_code'], 'sku': it['sku'], 'name': it['name'], 'industry_code': it['industry_code'], 'industry_name': it['industry_name'], 'category_code': it['category_code'], 'category_name': it['category_name'], 'brand_code': it['brand_code'], 'brand_name': it['brand_name'], 'covered': 1 if len([p for p in (r['perm_rows'] or []) if p['industry_code'] == it['industry_code'] and (p['category_code'] == '' or p['category_code'] == it['category_code']) and (p['brand_code'] == '' or p['brand_code'] == it['brand_code'])]) > 0 else 0, 'group_hint': join_text([p['group_code'] + ' ' + p['group_name'] for p in (r['perm_rows'] or []) if p['industry_code'] == it['industry_code'] and (p['category_code'] == '' or p['category_code'] == it['category_code'])], ' / ')} for r in (col['rows'] or []) for it in (r['items'] or [])]"
+              },
+              {
+                "as": "missing_rows",
+                "expr": "[i for i in col['item_rows'] if i['covered'] == 0 and i['sku'] != '']"
+              },
+              {
+                "as": "missing_count",
+                "expr": "len(col['missing_rows'])"
+              },
+              {
+                "as": "covered",
+                "expr": "1 if col['missing_count'] == 0 else 0"
+              },
+              {
+                "as": "n_accounts",
+                "expr": "sum([(r['n_accounts'] or 0) for r in (col['rows'] or [])])"
+              },
+              {
+                "as": "n_active",
+                "expr": "sum([(r['n_active'] or 0) for r in (col['rows'] or [])])"
+              },
+              {
+                "as": "visible_accounts",
+                "expr": "[v for r in (col['rows'] or []) for v in (r['vis_rows'] or []) if v['visible'] in [True, 'true', 'True', 1]]"
+              },
+              {
+                "as": "cover_visible",
+                "expr": "1 if len([v for r in (col['rows'] or []) for v in (r['vis_rows'] or []) if v['visible'] in [True, 'true', 'True', 1] and all(s in (v['visible_skus'] or [i['sku'] for i in (r['items'] or [])]) for s in [i['sku'] for i in (r['items'] or [])])]) > 0 else 0"
+              },
+              {
+                "as": "state",
+                "expr": "('no_ticket_no_code' if col['ticket_read'] == 0 and col['count'] == 0 else 'no_monitor' if col['has_monitor'] == 0 else 'account_only' if col['count'] == 0 and col['account_flag'] == 1 and col['file_err'] == 0 else 'need_code' if col['count'] == 0 and col['file_err'] == 0 else 'lookup_error' if (col['mrp_err'] or 0) == 1 or (col['out_err'] or 0) == 1 or col['file_err'] == 1 else 'po_not_found' if (col['mrp_not_found'] or 0) == 1 else 'ncc_not_found' if (col['ncc_not_found'] or 0) == 1 else 'po_type_no_outside' if col['not_outside'] == 1 else 'po_transferred' if col['transferred'] == 1 else 'supplier_submitted' if len(col['submitted_rows']) > 0 else 'push_pending' if len(col['push_pending_rows']) > 0 else 'push_missing' if len(col['push_missing_rows']) > 0 else 'po_expired' if col['any_expired'] == 1 else 'deadline_missing' if col['any_deadline_missing'] == 1 else 'brand_missing' if len(col['brand_missing_rows']) > 0 else 'missing_permission' if col['missing_count'] > 0 and (col['n_active'] or 0) > 0 else 'po_visible' if col['covered'] == 1 and (col['n_active'] or 0) > 0 and col['cover_visible'] == 1 else 'account_locked' if (col['supplier_found'] or 0) == 1 and (col['n_accounts'] or 0) > 0 and (col['n_active'] or 0) == 0 else 'hidden_despite_permission' if col['covered'] == 1 else 'not_matched')"
+              },
+              {
+                "as": "po_lines",
+                "expr": "['PO ' + (r['po_tong'] if r['po_tong'] != '' else r['po_query']) + ' / POMRP ' + r['po_mrp'] + ' — NCC ' + r['supplier_code'] + ' — ' + r['status_name'] + ' (' + r['status_code'] + ')' for r in col['rows']]"
+              },
+              {
+                "as": "deadline_text",
+                "expr": "join_text([r['po_mrp'] + ': ' + (d['deadline'] if d['deadline'] != '' else '(chưa có hạn)') for r in col['rows'] for d in [[d for d in col['deadline_of'] if d['po_mrp'] == r['po_mrp']][0] if len([d for d in col['deadline_of'] if d['po_mrp'] == r['po_mrp']]) > 0 else {'deadline': ''}]], '; ')"
+              },
+              {
+                "as": "pushed_text",
+                "expr": "join_text([r['po_mrp'] + ': ' + ('đã đẩy' if r['pushed'] == 1 else 'chưa đẩy') + (' (NCC đã submit)' if r['submitted'] == 1 else '') for r in col['rows'] if r['goes_outside'] == 1], '; ')"
+              },
+              {
+                "as": "pos_text",
+                "expr": "join_text([r['po_mrp'] + ': ' + r['pos_code'] for r in col['rows'] if r['pos_code'] != ''], '; ')"
+              },
+              {
+                "as": "accounts_text",
+                "expr": "cell_text(col['n_active']) + ' tài khoản active / ' + cell_text(col['n_accounts']) + ' tài khoản của NCC'"
+              },
+              {
+                "as": "sku_lines",
+                "expr": "[i['sku'] + ((' ' + i['name']) if i['name'] != '' else '') + ' — ' + i['industry_name'] + ' (' + i['industry_code'] + ') – ' + i['category_name'] + ' (' + i['category_code'] + ') – ' + i['brand_name'] + ' (' + i['brand_code'] + ')' + (' ← thiếu quyền' + ((' (' + i['group_hint'] + ')') if i['group_hint'] != '' else '') if i['covered'] == 0 else '') for i in col['item_rows']][:10]"
+              },
+              {
+                "as": "sku_more",
+                "expr": "len(col['item_rows']) - 10 if len(col['item_rows']) > 10 else 0"
+              },
+              {
+                "as": "detail",
+                "expr": "'Thiếu quyền: ' + join_text([i['sku'] + '@NCC ' + i['supplier_code'] + ' thiếu (' + i['industry_code'] + '/' + i['category_code'] + '/' + i['brand_code'] + ')' for i in col['missing_rows']], '; ') if col['missing_count'] > 0 else ''"
+              },
+              {
+                "as": "pim_lookup_items",
+                "expr": "([] if col['state'] != 'missing_permission' else [{'sku': s, 'monitor_email': col['monitor']} for sk in [[i['sku'] for i in col['missing_rows']]] for i, s in enumerate(sk) if s not in sk[:i]][:10])"
+              },
+              {
+                "as": "pim_lookup_count",
+                "expr": "len(col['pim_lookup_items'])"
+              },
+              {
+                "as": "supplier_text",
+                "expr": "join_text([s for ss in [[r['supplier_code'] for r in col['rows'] if r['supplier_code'] != '']] for i, s in enumerate(ss) if s not in ss[:i]], ', ')"
+              },
+              {
+                "as": "group_hints",
+                "expr": "join_text([i['group_hint'] for i in col['missing_rows'] if i['group_hint'] != ''], '; ')"
+              },
+              {
+                "as": "checked_text",
+                "expr": "'PO trên MRP' + ((' (' + join_text((col['po_tongs'] or []), ', ') + ')') if len(col['po_tongs'] or []) > 0 else '') + ', trạng thái đẩy Outside, hạn xác nhận, chuyển POS, tài khoản NCC active và nhóm quyền trên Outside'"
+              },
+              {
+                "as": "use_case",
+                "expr": "'SR-12.1'"
+              },
+              {
+                "as": "out_rows",
+                "expr": "None"
+              },
+              {
+                "as": "mrp_rows",
+                "expr": "None"
+              },
+              {
+                "as": "out_rows_flags",
+                "expr": "None"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s05a_get_product_categories",
+          "type": "ai_generated",
+          "title": "Tra tên Loại hàng (level 2) trên PIM cho từng SKU thiếu quyền — tối đa 10, chỉ để hiển thị",
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#5.5",
+          "skill_ref": {
+            "skill_id": "mcp_ict_pim_category_read_get_product_categories",
+            "version": "1.0.0"
+          },
+          "depends_on": [
+            "s04c_facts"
+          ],
+          "for_each": {
+            "as": "p",
+            "max_items": 10,
+            "on_item_error": "continue",
+            "actor_from": "${p.monitor_email}",
+            "over": "${s04c_facts.rows_derived.0.pim_lookup_items}"
+          },
+          "guard": "(s04c_facts.rows_derived.0.pim_lookup_count or 0) > 0",
+          "params": {
+            "sku": "${p.sku}"
+          }
+        },
+        {
+          "id": "s06a_detect",
+          "type": "ai_generated",
+          "title": "Bảng luật kết luận SR-12.1: state → check_id (xét trên xuống, đúng một)",
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#6.1",
+          "skill_ref": {
+            "skill_id": "rule_table_decision",
+            "version": "1.1.0"
+          },
+          "depends_on": [
+            "s05a_get_product_categories",
+            "s04c_facts"
+          ],
+          "inputs": {
+            "facts": "${s04c_facts.rows_derived}"
+          },
+          "params": {
+            "rules": [
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "no_ticket_no_code"
+                  }
+                ],
+                "id": "no_ticket_no_code",
+                "reason": "Chưa đọc được ticket và chưa có mã PO nhập — chưa tra, chưa chuyển giao; AMS kiểm quyền đọc ticket hoặc nhập mã PO trong chat rồi chạy lại",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "no_monitor"
+                  }
+                ],
+                "id": "no_monitor",
+                "reason": "Chưa có Monitor — ticket chưa gắn Monitor / Monitor ngoài đội AMS / chưa đọc được ticket để biết Monitor; mọi lời gọi MRP / Outside qua aegis phải mang phiên đăng nhập của Monitor ticket; chưa tra, chưa chuyển giao, AMS gắn Monitor rồi chạy lại",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "account_only"
+                  }
+                ],
+                "id": "account_only",
+                "reason": "Ticket chỉ yêu cầu tạo tài khoản / cấp quyền NCC không gắn mã PO — ngoài phạm vi quy trình tra PO–Outside; chuyển WF-W1-04 ghi chú để Monitor xử lý tay (C9)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "need_code"
+                  }
+                ],
+                "id": "need_code",
+                "reason": "Thiếu mã PO — API chỉ tra theo poCode, ticket và tệp đính kèm chưa có mã PO tổng / Id POMRP; chuyển WF-W1-04 xin requester bổ sung mã PO",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "lookup_error"
+                  }
+                ],
+                "id": "lookup_error",
+                "reason": "Chưa tra được — MRP / Outside qua aegis hoặc tải tệp đính kèm lỗi (lỗi hệ thống, không phải lỗi của requester); lượt lỗi, AMS kiểm tra rồi chạy lại",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "po_not_found"
+                  }
+                ],
+                "id": "po_not_found",
+                "reason": "Không có PO — MRP trả PO_NOT_FOUND cho mã đã tra; chuyển WF-W1-04 trả lời requester kiểm tra lại mã PO",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "ncc_not_found"
+                  }
+                ],
+                "id": "ncc_not_found",
+                "reason": "NCC chưa khai trên Outside — Outside trả NCC_NOT_FOUND / supplierFound=false; chuyển WF-W1-04 trả lời requester (C5)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "po_type_no_outside"
+                  }
+                ],
+                "id": "po_type_no_outside",
+                "reason": "PO không thuộc diện đẩy Outside — poType 'PO không qua Outside' hoặc outside.required=false; chuyển WF-W1-04 trả lời requester (C4)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "po_transferred"
+                  }
+                ],
+                "id": "po_transferred",
+                "reason": "PO đã chuyển một phần / toàn phần sang POS — không mở lại được trên Outside; chuyển WF-W1-04 trả lời requester lên PO mới / xử lý phía POS",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "supplier_submitted"
+                  }
+                ],
+                "id": "supplier_submitted",
+                "reason": "NCC đã submit PO trên Outside — không phải thiếu quyền; chuyển WF-W1-04 trả lời requester (C3)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "push_pending"
+                  }
+                ],
+                "id": "push_pending",
+                "reason": "PO mới duyệt hôm nay, chưa qua job đẩy Outside (0h) — chuyển WF-W1-04 trả lời requester chờ job 0h hoặc nhờ ICT đẩy tay (C8b-a)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "push_missing"
+                  }
+                ],
+                "id": "push_missing",
+                "reason": "PO đã duyệt trước hôm nay nhưng chưa được đẩy Outside — lỗi job đẩy; chuyển WF-W1-02 → PL Data (C8b-b)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "po_expired"
+                  }
+                ],
+                "id": "po_expired",
+                "reason": "PO quá hạn xác nhận trên Outside và chưa chuyển POS — cần gia hạn / mở lại; chuyển WF-W1-02 → PL Data (C2; combo thiếu quyền ghi rõ trong ghi chú)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "deadline_missing"
+                  }
+                ],
+                "id": "deadline_missing",
+                "reason": "PO đã đẩy Outside nhưng chưa có hạn xác nhận (confirmDeadline rỗng); chuyển WF-W1-02 → PL Data (C8a)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "brand_missing"
+                  }
+                ],
+                "id": "brand_missing",
+                "reason": "SKU trên PO chưa gắn Nhãn (brand.code rỗng) — chuyển WF-W1-04 hỏi requester xác nhận CTKM đã phủ nhãn này chưa (C7; đã xác nhận ⇒ WF-W1-02 → PL ICT5)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "missing_permission"
+                  }
+                ],
+                "id": "missing_permission",
+                "reason": "Có SKU chưa được nhóm quyền của tài khoản NCC active phủ (Ngành–Loại–Nhãn theo mã) — chuyển WF-W1-04 ghi chú cho Monitor kèm bằng chứng để AMS cấp tay (C1)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "po_visible"
+                  }
+                ],
+                "id": "po_visible",
+                "reason": "PO đã đẩy, đủ quyền mức NCC và đang hiển thị cho ≥ 1 tài khoản active nhưng requester vẫn báo không thấy — chuyển WF-W1-04 trả lời kèm bằng chứng, dặn xác nhận đúng tài khoản đăng nhập Outside (AMS tự kiểm email; không kết luận theo email — C3+C6)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "account_locked"
+                  }
+                ],
+                "id": "account_locked",
+                "reason": "NCC có trên Outside nhưng mọi tài khoản đều inactive — chuyển WF-W1-04 ghi chú cho Monitor (C6)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "hidden_despite_permission"
+                  }
+                ],
+                "id": "hidden_despite_permission",
+                "reason": "Đủ quyền mức NCC, PO đã đẩy nhưng không tài khoản active nào thấy (visible=false / visibleSkus thiếu SKU) — lỗi hiển thị Outside; chuyển WF-W1-02 → PL Data (C8)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "state",
+                    "op": "==",
+                    "value": "not_matched"
+                  }
+                ],
+                "id": "not_matched",
+                "reason": "Không khớp luật nào của SR-12.1 — chuyển WF-W1-04 trả lời requester kết quả kiểm tra",
+                "severity": "info"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s06b_conclusion",
+          "type": "ai_generated",
+          "title": "Tra PL / Epic / label / hướng requester theo check_id trong bảng ams_w6_conclusions (6.2)",
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#6.2",
+          "skill_ref": {
+            "skill_id": "table_lookup",
+            "version": "1.0.0"
+          },
+          "depends_on": [
+            "s06a_detect"
+          ],
+          "guard": "s06a_detect.decisions.0.check_id in [\"push_missing\", \"po_expired\", \"deadline_missing\", \"hidden_despite_permission\"]",
+          "inputs": {
+            "reference": "${table.ams_w6_conclusions}",
+            "rows": "${s06a_detect.decisions}"
+          },
+          "params": {
+            "left_on": [
+              "use_case",
+              "project",
+              "check_id"
+            ],
+            "right_on": [
+              "use_case",
+              "project",
+              "conclusion"
+            ]
+          }
+        },
+        {
+          "id": "s06c_result",
+          "type": "ai_generated",
+          "title": "Kết quả kiểm tra cấp đơn (PO / POMRP, trạng thái, đẩy Outside, hạn, tài khoản, SKU thiếu quyền)",
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#6.3",
+          "skill_ref": {
+            "skill_id": "template_columns_select",
+            "version": "1.0.1"
+          },
+          "depends_on": [
+            "s06b_conclusion"
+          ],
+          "inputs": {
+            "rows": "${s06a_detect.decisions}"
+          },
+          "params": {
+            "columns": [
+              "po_tongs",
+              "state",
+              "check_id",
+              "reason",
+              "pushed_text",
+              "deadline_text",
+              "pos_text",
+              "accounts_text",
+              "missing_count",
+              "detail"
+            ]
+          }
+        },
+        {
+          "id": "s06e_ticket_text",
+          "type": "ai_generated",
+          "title": "Soạn câu kết luận theo khuôn bảng ||Mục||Kết quả|| (không email, không PII) — reply_body cho WF-W1-04, ticket_note cho WF-W1-02 / ghi chú Monitor",
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#6.5",
+          "skill_ref": {
+            "skill_id": "column_derive",
+            "version": "1.0.1"
+          },
+          "depends_on": [
+            "s06b_conclusion",
+            "s05a_get_product_categories"
+          ],
+          "inputs": {
+            "rows": [
+              {
+                "bad_text": "${s02d_po_codes.rows_derived.0.bad_text?}",
+                "cap_note": "${s02d_po_codes.rows_derived.0.cap_note?}",
+                "check_id": "${s06a_detect.decisions.0.check_id}",
+                "checked_text": "${s04c_facts.rows_derived.0.checked_text?}",
+                "code": "${s02d_po_codes.rows_derived.0.code?}",
+                "codes_text": "${s02d_po_codes.rows_derived.0.codes_text?}",
+                "detail": "${s04c_facts.rows_derived.0.detail?}",
+                "accounts_text": "${s04c_facts.rows_derived.0.accounts_text?}",
+                "deadline_text": "${s04c_facts.rows_derived.0.deadline_text?}",
+                "epic_row": "${s06b_conclusion.rows_mapped.0.epic?}",
+                "fetch_failed_text": "${s02c_file_text.rows_derived.0.fetch_failed_text?}",
+                "group_hints": "${s04c_facts.rows_derived.0.group_hints?}",
+                "labels_row": "${s06b_conclusion.rows_mapped.0.labels?}",
+                "lookup_err": "${s04c_facts.rows_derived.0.lookup_err?}",
+                "missing_text": "${s02d_po_codes.rows_derived.0.missing_text?}",
+                "pl_row": "${s06b_conclusion.rows_mapped.0.pl?}",
+                "po_lines": "${s04c_facts.rows_derived.0.po_lines?}",
+                "pos_text": "${s04c_facts.rows_derived.0.pos_text?}",
+                "pushed_text": "${s04c_facts.rows_derived.0.pushed_text?}",
+                "reason": "${s06a_detect.decisions.0.reason}",
+                "reporter": "${s00a_jira_get_issue.reporter?}",
+                "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
+                "sku_lines": "${s04c_facts.rows_derived.0.sku_lines?}",
+                "sku_more": "${s04c_facts.rows_derived.0.sku_more?}",
+                "pim_items": "${s05a_get_product_categories.items?}",
+                "supplier_text": "${s04c_facts.rows_derived.0.supplier_text?}",
+                "typed_note": "${s02d_po_codes.rows_derived.0.typed_note?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "cid",
+                "expr": "cell_text(col['check_id'])"
+              },
+              {
+                "as": "who",
+                "expr": "('[~' + cell_text(col['reporter_name']) + ']') if cell_text(col['reporter_name']) != '' else cell_text(col['reporter'])"
+              },
+              {
+                "as": "reporter",
+                "expr": "None"
+              },
+              {
+                "as": "reporter_name",
+                "expr": "None"
+              },
+              {
+                "as": "reply_greeting",
+                "expr": "('Dear anh/chị' + ((' ' + col['who']) if col['who'] != '' else '') + ',') if col['cid'] in [\"need_code\", \"brand_missing\"] else ''"
+              },
+              {
+                "as": "reply_result",
+                "expr": "('Mã PO ' + cell_text(col['bad_text']) + ' chưa đúng khuôn — chỉ chữ in hoa, số và gạch dưới, tối đa 32 ký tự.') if col['cid'] == 'need_code' and cell_text(col['bad_text']) != '' else ('Ticket chưa có mã PO để tra — PO tổng (dạng PO<số>_<số>) hoặc Id POMRP.') if col['cid'] == 'need_code' else ('PO trên ticket chỉ liên quan yêu cầu tạo tài khoản / cấp quyền NCC, chưa có mã PO để tra.') if col['cid'] == 'account_only' else ('Không tìm thấy PO ' + cell_text(col['code']) + ' trên hệ thống MRP.') if col['cid'] == 'po_not_found' else ('NCC ' + cell_text(col['supplier_text']) + ' chưa khai trên cổng Outside.') if col['cid'] == 'ncc_not_found' else ('PO ' + cell_text(col['code']) + ' không thuộc diện đẩy sang cổng Outside.') if col['cid'] == 'po_type_no_outside' else ('PO ' + cell_text(col['code']) + ' đã chuyển sang POS nên không mở lại được trên Outside.') if col['cid'] == 'po_transferred' else ('NCC đã xác nhận (submit) PO ' + cell_text(col['code']) + ' trên Outside.') if col['cid'] == 'supplier_submitted' else ('PO ' + cell_text(col['code']) + ' mới duyệt hôm nay, chưa qua job đẩy sang Outside.') if col['cid'] == 'push_pending' else ('PO ' + cell_text(col['code']) + ' quá hạn xác nhận trên Outside.') if col['cid'] == 'po_expired' else ('PO ' + cell_text(col['code']) + ' chưa có hạn xác nhận trên Outside.') if col['cid'] == 'deadline_missing' else ('SKU trên PO ' + cell_text(col['code']) + ' chưa gắn Nhãn (brand) trên MRP.') if col['cid'] == 'brand_missing' else ('Có SKU trên PO ' + cell_text(col['code']) + ' chưa được nhóm quyền của NCC phủ trên Outside.') if col['cid'] == 'missing_permission' else ('PO ' + cell_text(col['code']) + ' đang hiển thị cho tài khoản NCC trên Outside.') if col['cid'] == 'po_visible' else ('Mọi tài khoản của NCC ' + cell_text(col['supplier_text']) + ' trên Outside đang bị khoá.') if col['cid'] == 'account_locked' else ('PO ' + cell_text(col['code']) + ' đủ quyền mức NCC nhưng không tài khoản nào thấy trên Outside.') if col['cid'] == 'hidden_despite_permission' else ('Chưa xác định được nguyên nhân cụ thể cho PO ' + cell_text(col['code']) + '.') if col['cid'] == 'not_matched' else ''"
+              },
+              {
+                "as": "pim_names",
+                "expr": "[{'sku': cell_text(map_value('skuCode', ((map_value('items', it, []) or []) + [{}])[0], '')), 'loai_name': cell_text(map_value('name', (([c for c in (map_value('categories', ((map_value('items', it, []) or []) + [{}])[0], {}) or []) if num(map_value('level', c, 0)) == 2] + [{}])[0]), ''))} for it in (col['pim_items'] or [])]"
+              },
+              {
+                "as": "pim_text",
+                "expr": "join_text([p['sku'] + ' → Loại ' + p['loai_name'] for p in col['pim_names'] if p['loai_name'] != ''], '; ')"
+              },
+              {
+                "as": "reply_cause",
+                "expr": "('PO tổng dạng PO<số>_<số> hoặc Id POMRP số; ticket ' + cell_text(col['codes_text']) + ' chỉ nêu ' + cell_text(col['missing_text']) + '.') if col['cid'] == 'need_code' else 'Ticket chỉ nêu nhu cầu tạo tài khoản / cấp quyền NCC, không gắn mã PO để tra.' if col['cid'] == 'account_only' else cell_text(col['detail']) + (('. Gợi ý Loại hàng từ PIM: ' + col['pim_text']) if cell_text(col['pim_text']) != '' else '') if col['cid'] == 'missing_permission' else cell_text(col['detail']) if col['cid'] == 'account_locked' else 'Đã kiểm: ' + cell_text(col['checked_text']) + '.'"
+              },
+              {
+                "as": "reply_action",
+                "expr": "('Nhờ anh/chị bổ sung mã PO (PO tổng dạng PO<số>_<số> hoặc Id POMRP số) trên ticket.') if col['cid'] == 'need_code' else ('Nhờ anh/chị xác nhận chương trình khuyến mãi (CTKM) đã phủ nhãn hàng của các SKU trên — nếu đã phủ, AMS chuyển PL ICT5 xử lý nhãn trống trên MRP.') if col['cid'] == 'brand_missing' else ('Nhờ anh/chị kiểm tra lại mã PO trên ticket (PO tổng dạng PO<số>_<số> hoặc Id POMRP số).') if col['cid'] == 'po_not_found' else ('Nhà cung cấp chưa có tài khoản trên cổng Outside — nhờ anh/chị log ticket mới theo luồng Tạo account nhà cung cấp.') if col['cid'] == 'ncc_not_found' else ('PO này không đi qua cổng Outside — NCC xem PO trên kênh khác; nhờ xác nhận lại với NCC.') if col['cid'] == 'po_type_no_outside' else ('PO đã chuyển sang POS không mở lại được — nhờ lên PO mới hoặc xử lý phía POS.') if col['cid'] == 'po_transferred' else ('NCC đã submit — nếu NCC vẫn báo chưa thấy, nhờ kiểm tra lại tài khoản đăng nhập Outside.') if col['cid'] == 'supplier_submitted' else ('PO sẽ được đẩy sang Outside sau job 0h — nhờ NCC kiểm tra lại sau; nếu cần gấp, phản hồi lại ticket để AMS nhờ ICT đẩy tay.') if col['cid'] == 'push_pending' else ('Nhờ anh/chị xác nhận lại đúng tài khoản đăng nhập Outside của NCC (AMS tự đối chiếu email tài khoản trên Outside).') if col['cid'] == 'po_visible' else ('Nhờ anh/chị phản hồi lại ticket kèm thông tin bổ sung nếu cần hỗ trợ tiếp.') if col['cid'] == 'not_matched' else ''"
+              },
+              {
+                "as": "evidence_table",
+                "expr": "'||Mục||Kết quả||\\n' + '|Trạng thái PO / POMRP|' + (join_text(col['po_lines'] or [], ' / ') if len(col['po_lines'] or []) > 0 else '—') + '|\\n' + '|Hạn xác nhận Outside|' + (cell_text(col['deadline_text']) if cell_text(col['deadline_text']) != '' else '—') + '|\\n' + '|Đã đẩy Outside|' + (cell_text(col['pushed_text']) if cell_text(col['pushed_text']) != '' else '—') + '|\\n' + '|Đã chuyển POS|' + (cell_text(col['pos_text']) if cell_text(col['pos_text']) != '' else '—') + '|\\n' + '|Tài khoản NCC|' + (cell_text(col['accounts_text']) if len(col['po_lines'] or []) > 0 else '—') + '|' + ('\\n' + join_text(['|SKU|' + s + '|' for s in (col['sku_lines'] or [])], '\\n') if len(col['sku_lines'] or []) > 0 else '') + ('\\n|…|và ' + cell_text(col['sku_more']) + ' SKU khác|' if (col['sku_more'] or 0) > 0 else '')"
+              },
+              {
+                "as": "reply_conclusion",
+                "expr": "('Mã PO chưa đúng định dạng để tra cứu trên hệ thống.') if col['cid'] == 'need_code' and cell_text(col['bad_text']) != '' else ('Ticket chưa có mã PO tổng hoặc Id POMRP để tra cứu trên hệ thống.') if col['cid'] == 'need_code' else ('Yêu cầu chỉ liên quan tạo tài khoản / cấp quyền NCC, không gắn mã PO — đề nghị Monitor xử lý thủ công.') if col['cid'] == 'account_only' else ('Không tìm thấy mã PO trên hệ thống MRP.') if col['cid'] == 'po_not_found' else ('Nhà cung cấp trên PO chưa có tài khoản trên cổng Outside.') if col['cid'] == 'ncc_not_found' else ('PO thuộc loại không đẩy sang cổng Outside.') if col['cid'] == 'po_type_no_outside' else ('PO đã chuyển sang hệ thống POS nên không thể mở lại trên cổng Outside.') if col['cid'] == 'po_transferred' else ('Nhà cung cấp đã xác nhận (submit) PO trên cổng Outside.') if col['cid'] == 'supplier_submitted' else ('PO mới được duyệt trong ngày, đang chờ đợt đồng bộ tự động lúc 0h sang cổng Outside.') if col['cid'] == 'push_pending' else ('SKU trên PO chưa được gắn nhãn hàng trên hệ thống MRP.') if col['cid'] == 'brand_missing' else ('Có SKU trên PO chưa được nhóm quyền của tài khoản NCC đang hoạt động phủ đủ Ngành–Loại–Nhãn — đề nghị Monitor cấp bổ sung quyền trên Outside.' + ((' ' + cell_text(col['detail'])) if cell_text(col['detail']) != '' else '') + (('. Gợi ý Loại hàng từ PIM: ' + col['pim_text']) if cell_text(col['pim_text']) != '' else '')) if col['cid'] == 'missing_permission' else ('PO đã đẩy sang Outside, đủ quyền ở mức nhà cung cấp và đang hiển thị cho tài khoản đang hoạt động.') if col['cid'] == 'po_visible' else ('Nhà cung cấp đã có trên Outside nhưng tất cả tài khoản hiện đang bị khoá — đề nghị Monitor kiểm tra và mở khoá.') if col['cid'] == 'account_locked' else ('Chưa xác định được nguyên nhân cụ thể từ dữ liệu MRP và Outside — đề nghị Monitor kiểm tra thêm.') if col['cid'] == 'not_matched' else ''"
+              },
+              {
+                "as": "sku_note",
+                "expr": "('Các SKU thiếu quyền:\\n' + join_text(col['sku_lines'] or [], '\\n') + ('\\n… và ' + cell_text(col['sku_more']) + ' SKU khác' if (col['sku_more'] or 0) > 0 else '')) if len(col['sku_lines'] or []) > 0 else ''"
+              },
+              {
+                "as": "reply_body",
+                "expr": "join_text([x for x in [col['reply_greeting'], 'Kết quả: ' + col['reply_result'], 'Đã kiểm: ' + cell_text(col['checked_text']) + '.', col['evidence_table'], 'Kết luận: ' + col['reply_conclusion'], ('Việc cần làm: ' + col['reply_action']) if col['reply_action'] != '' else ''] if x != ''], '\\n') if col['cid'] in [\"need_code\", \"brand_missing\", \"missing_permission\", \"account_locked\", \"account_only\", \"po_not_found\", \"ncc_not_found\", \"po_type_no_outside\", \"po_transferred\", \"supplier_submitted\", \"push_pending\", \"po_visible\", \"not_matched\"] else ''"
+              },
+              {
+                "as": "ticket_note",
+                "expr": "'[SR-12.1] ' + col['reply_result'] + '\\n' + col['evidence_table'] + ('\\n' + col['sku_note'] if col['sku_note'] != '' else '') + ('\\nGợi ý nhóm quyền gần phủ: ' + col['group_hints'] if col['group_hints'] != '' else '') + cell_text(col['cap_note']) + cell_text(col['typed_note']) + (('\\nTệp đính kèm lỗi đọc: ' + cell_text(col['fetch_failed_text'])) if cell_text(col['fetch_failed_text']) != '' else '')"
+              },
+              {
+                "as": "pl",
+                "expr": "cell_text(col['pl_row'])"
+              },
+              {
+                "as": "epic",
+                "expr": "cell_text(col['epic_row'])"
+              },
+              {
+                "as": "labels",
+                "expr": "col['labels_row'] or []"
+              },
+              {
+                "as": "to_w102",
+                "expr": "1 if col['cid'] in [\"push_missing\", \"po_expired\", \"deadline_missing\", \"hidden_despite_permission\"] else 0"
+              },
+              {
+                "as": "to_w104",
+                "expr": "1 if col['cid'] in [\"need_code\", \"brand_missing\", \"missing_permission\", \"account_locked\", \"account_only\", \"po_not_found\", \"ncc_not_found\", \"po_type_no_outside\", \"po_transferred\", \"supplier_submitted\", \"push_pending\", \"po_visible\", \"not_matched\"] else 0"
+              },
+              {
+                "as": "lookup_fatal",
+                "expr": "int('LOOKUP_ERROR tra/tải lỗi hệ thống — lượt failed, chuyển giao bị giữ') if (col['lookup_err'] or 0) == 1 else 0"
+              }
+            ]
+          }
+        },
+        {
+          "id": "s06f_reply_handoff",
+          "type": "ai_generated",
+          "title": "WF-W1-04: hỏi requester (kèm lời chào) hoặc ghi chú Monitor / trả lời kết quả — keep_status, không ghi Jira trực tiếp (8.x)",
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#6.6",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
+          "depends_on": [
+            "s06e_ticket_text"
+          ],
+          "guard": "s06a_detect.decisions.0.check_id in [\"need_code\", \"brand_missing\", \"missing_permission\", \"account_locked\", \"account_only\", \"po_not_found\", \"ncc_not_found\", \"po_type_no_outside\", \"po_transferred\", \"supplier_submitted\", \"push_pending\", \"po_visible\", \"not_matched\"]",
+          "degrade_when_skipped": {
+            "cases": [
+              {
+                "when": "s06a_detect.decisions.0.check_id == 'no_ticket_no_code'",
+                "reason": "${s06a_detect.decisions.0.reason}. Còn thiếu: ${s02d_po_codes.rows_derived.0.missing_text}. Lý do đọc ticket: ${s00b_ticket_facts.rows_derived.0.ticket_error_text}."
+              },
+              {
+                "when": "s06a_detect.decisions.0.check_id == 'no_monitor'",
+                "reason": "${s06a_detect.decisions.0.reason}. ${s04c_facts.rows_derived.0.detail}"
+              },
+              {
+                "when": "s06a_detect.decisions.0.check_id == 'lookup_error'",
+                "reason": "${s06a_detect.decisions.0.reason}. ${s04c_facts.rows_derived.0.detail}"
+              }
+            ],
+            "reason": "Chưa có kết luận của lượt — AMS kiểm tra ticket rồi chạy lại.",
+            "unless": "s06e_ticket_text.rows_derived.0.to_w102 == 1 or s06e_ticket_text.rows_derived.0.to_w104 == 1"
+          },
+          "params": {
+            "allowed_targets": [
+              "wf_ams_w1_04"
+            ],
+            "handoff_inputs": {
+              "cause": "${s06e_ticket_text.rows_derived.0.reply_cause}",
+              "greeting": "${s06e_ticket_text.rows_derived.0.reply_greeting}",
+              "issue_key": "${issue_key}",
+              "keep_status": true,
+              "reply_body": "${s06e_ticket_text.rows_derived.0.reply_body}",
+              "requester_action": "${s06e_ticket_text.rows_derived.0.reply_action}",
+              "result": "${s06e_ticket_text.rows_derived.0.reply_result}"
+            },
+            "item_key": "${issue_key}:reply",
+            "item_version": "${s00a_jira_get_issue.updated?}",
+            "single_card": true,
+            "target_workflow": "wf_ams_w1_04"
+          }
+        },
+        {
+          "id": "s06g_handoff",
+          "type": "ai_generated",
+          "title": "Kết luận có PL (job đẩy lỗi / quá hạn / thiếu hạn / đủ quyền vẫn ẩn) → WF-W1-02 gắn Epic (6.7)",
+          "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-12.1#6.7",
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.3.0"
+          },
+          "depends_on": [
+            "s06f_reply_handoff"
+          ],
+          "guard": "s06a_detect.decisions.0.check_id in [\"push_missing\", \"po_expired\", \"deadline_missing\", \"hidden_despite_permission\"] and s06b_conclusion.rows_mapped.0.pl",
+          "degrade_when_skipped": {
+            "cases": [
+              {
+                "when": "s06a_detect.decisions.0.check_id == 'no_ticket_no_code'",
+                "reason": "${s06a_detect.decisions.0.reason}. Còn thiếu: ${s02d_po_codes.rows_derived.0.missing_text}. Lý do đọc ticket: ${s00b_ticket_facts.rows_derived.0.ticket_error_text}."
+              },
+              {
+                "when": "s06a_detect.decisions.0.check_id == 'no_monitor'",
+                "reason": "${s06a_detect.decisions.0.reason}. ${s04c_facts.rows_derived.0.detail}"
+              },
+              {
+                "when": "s06a_detect.decisions.0.check_id == 'lookup_error'",
+                "reason": "${s06a_detect.decisions.0.reason}. ${s04c_facts.rows_derived.0.detail}"
+              },
+              {
+                "when": "s06a_detect.decisions.0.check_id == 'account_only'",
+                "reason": "${s06a_detect.decisions.0.reason} — ngoài phạm vi quy trình; ghi chú Monitor đã chuyển WF-W1-04."
+              }
+            ],
+            "reason": "Khớp nhánh PL nhưng bảng ams_w6_conclusions chưa có PL cho SR-12.1 của project ${project_key} — chưa chuyển WF-W1-02; AMS bổ sung bảng rồi chạy lại.",
+            "unless": "(s06e_ticket_text.rows_derived.0.to_w104 == 1 and s06a_detect.decisions.0.check_id != 'account_only') or (s06e_ticket_text.rows_derived.0.to_w102 == 1 and s06b_conclusion.rows_mapped.0.pl)"
+          },
+          "params": {
+            "allowed_targets": [
+              "wf_ams_w1_02"
+            ],
+            "business_keys": [
+              "pl",
+              "monitor",
+              "epic",
+              "reply_cause",
+              "reply_result"
+            ],
+            "handoff_inputs": {
+              "epic": "${s06b_conclusion.rows_mapped.0.epic?}",
+              "issue_key": "${issue_key}",
+              "issue_type": "${issue_type}",
+              "labels": "${s06b_conclusion.rows_mapped.0.labels?}",
+              "monitor": "${s00a_jira_get_issue.monitor_name?}",
+              "pl": "${s06b_conclusion.rows_mapped.0.pl}",
+              "project_key": "${project_key}",
+              "reply_cause": "${s06e_ticket_text.rows_derived.0.reply_cause}",
+              "reply_result": "${s06e_ticket_text.rows_derived.0.reply_result}",
+              "skip_narrative": true,
+              "ticket_note": "${s06e_ticket_text.rows_derived.0.ticket_note}"
+            },
+            "item_key": "${issue_key}:conclusion",
+            "item_version": "${s00a_jira_get_issue.updated?}",
+            "single_card": true,
+            "target_workflow": "wf_ams_w1_02"
+          }
+        }
+      ],
+      "result_steps": [
+        {
+          "step": "s06c_result",
+          "columns": [
+            "po_tongs",
+            "state",
+            "check_id",
+            "reason",
+            "pushed_text",
+            "deadline_text",
+            "pos_text",
+            "accounts_text",
+            "missing_count",
+            "detail"
+          ],
+          "headline": "reason",
+          "key_columns": [
+            "po_tongs",
+            "check_id"
+          ],
+          "labels": {
+            "po_tongs": "PO / POMRP",
+            "state": "Trạng thái",
+            "pushed_text": "Đã đẩy Outside",
+            "deadline_text": "Hạn xác nhận",
+            "pos_text": "Đã chuyển POS",
+            "accounts_text": "Tài khoản NCC",
+            "missing_count": "SKU thiếu quyền",
+            "check_id": "Kết luận",
+            "reason": "Lý do",
+            "detail": "Chi tiết"
+          },
+          "value_labels": {
+            "check_id": {
+              "no_ticket_no_code": "Chưa đọc được ticket, chưa có mã",
+              "no_monitor": "Chưa có Monitor",
+              "account_only": "Chỉ xin tài khoản (C9)",
+              "need_code": "Thiếu mã PO",
+              "lookup_error": "Chưa tra được",
+              "po_not_found": "Không có PO trên MRP",
+              "ncc_not_found": "NCC chưa khai Outside (C5)",
+              "po_type_no_outside": "PO không qua Outside (C4)",
+              "po_transferred": "PO đã chuyển POS",
+              "supplier_submitted": "NCC đã submit (C3)",
+              "push_pending": "Chờ job đẩy 0h (C8b-a)",
+              "push_missing": "Lỗi job đẩy → PL Data (C8b-b)",
+              "po_expired": "PO quá hạn → PL Data (C2)",
+              "deadline_missing": "Chưa có hạn → PL Data (C8a)",
+              "brand_missing": "Thiếu nhãn SKU (C7)",
+              "missing_permission": "Thiếu quyền nhãn (C1)",
+              "po_visible": "PO đang hiển thị (C3+C6)",
+              "account_locked": "Tài khoản NCC khoá (C6)",
+              "hidden_despite_permission": "Đủ quyền vẫn ẩn → PL Data (C8)",
+              "not_matched": "Không khớp luật"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "tables": [
+    {
+      "columns": [
+        {
+          "name": "code",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "goes_outside",
+          "type": "boolean"
+        }
+      ],
+      "description": "Enum poType.code của MRP → tên loại PO + cờ thuộc diện đẩy Outside (poType 4 «PO không qua Outside» ⇒ goes_outside=false; spec ams-sr-12-1-aegis R-6)",
+      "name": "ams_w6_po_type",
+      "rows": [
+        {
+          "code": "1",
+          "goes_outside": true,
+          "name": "ASAP_Order"
+        },
+        {
+          "code": "2",
+          "goes_outside": true,
+          "name": "Pre_Order"
+        },
+        {
+          "code": "3",
+          "goes_outside": true,
+          "name": "PO Demo"
+        },
+        {
+          "code": "4",
+          "goes_outside": false,
+          "name": "PO không qua Outside"
+        },
+        {
+          "code": "5",
+          "goes_outside": true,
+          "name": "PO DV và PK"
+        },
+        {
+          "code": "7",
+          "goes_outside": true,
+          "name": "PO Điện máy"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "columns": [
+        {
+          "name": "use_case",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "type": "string"
+        },
+        {
+          "name": "conclusion",
+          "type": "string"
+        },
+        {
+          "name": "pl",
+          "type": "string"
+        },
+        {
+          "name": "labels",
+          "type": "array"
+        },
+        {
+          "name": "requester_action",
+          "type": "string"
+        },
+        {
+          "name": "epic",
+          "type": "string"
+        }
+      ],
+      "description": "SR-12.1: check_id → PL / epic / labels / requester_action (khuôn ams_w3_conclusions). Chỉ các check_id có PL mới tra; C7 «đã xác nhận CTKM» giữ dòng pl_ict5 cho lượt xác nhận (spec ams-sr-12-1-aegis D.0.3).",
+      "name": "ams_w6_conclusions",
+      "rows": [
+        {
+          "conclusion": "push_missing",
+          "epic": "",
+          "labels": [],
+          "pl": "Data",
+          "project": "FADS",
+          "requester_action": "",
+          "use_case": "SR-12.1"
+        },
+        {
+          "conclusion": "po_expired",
+          "epic": "",
+          "labels": [],
+          "pl": "Data",
+          "project": "FADS",
+          "requester_action": "",
+          "use_case": "SR-12.1"
+        },
+        {
+          "conclusion": "deadline_missing",
+          "epic": "",
+          "labels": [],
+          "pl": "Data",
+          "project": "FADS",
+          "requester_action": "",
+          "use_case": "SR-12.1"
+        },
+        {
+          "conclusion": "hidden_despite_permission",
+          "epic": "",
+          "labels": [],
+          "pl": "Data",
+          "project": "FADS",
+          "requester_action": "",
+          "use_case": "SR-12.1"
+        },
+        {
+          "conclusion": "brand_confirmed",
+          "epic": "FADS-20845",
+          "labels": [],
+          "pl": "ICT5",
+          "project": "FADS",
+          "requester_action": "",
+          "use_case": "SR-12.1"
+        }
+      ],
+      "version": "1.0.0"
+    }
+  ],
+  "mcp_servers": [
+    {
+      "allow_tools": [
+        "getMrpPoStatus",
+        "getOutsidePoStatus"
+      ],
+      "base_url": "http://mcp-mock-ict-po-status-read.agentos.svc.cluster.local:8000/mcp/ict-po-status-read",
+      "delegation_level": "L0",
+      "display_name": "FPTShop — trạng thái PO MRP / Outside",
+      "server_key": "ict-po-status-read",
+      "timeout_s": 30,
+      "token_strategy": "user",
+      "transport": "aegis"
+    },
+    {
+      "allow_tools": [
+        "getProductCategories"
+      ],
+      "base_url": "http://mcp-mock-ict-pim-category-read.agentos.svc.cluster.local:8000/mcp/ict-pim-category-read",
+      "delegation_level": "L0",
+      "display_name": "FPTShop — Ngành / Loại hàng PIM",
+      "server_key": "ict-pim-category-read",
+      "timeout_s": 30,
+      "token_strategy": "user",
+      "transport": "aegis"
+    }
+  ],
+  "intent_labels": [
+    "workflow:wf_ams_sr_12_1"
+  ],
+  "tenants": [
+    "fptshop"
+  ],
+  "include_blocks": [
+    {
+      "block": "ams_ticket_fields",
+      "params": {
+        "use_case": "SR-12.1",
+        "workflow_id": "wf_ams_sr_12_1"
+      },
+      "before": "s00b_ticket_facts"
+    },
+    {
+      "block": "ams_agent_comments",
+      "before": "s00b_ticket_facts"
+    }
+  ]
+}

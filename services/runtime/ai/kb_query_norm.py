@@ -93,6 +93,8 @@ SHORTHAND: dict[str, str] = {
     # are the common mistypings. "hong" ("không") stays OUT: also the name "Hồng".
     "ksk": "khám sức khoẻ", "mtxt": "máy tính xách tay", "tui": "tôi",
     "bao nhiều": "bao nhiêu", "buối tối": "buổi tối",
+    # #2967 B13 — tenant chat log 2026-12: refused turns whose only problem was a typo.
+    "bao nhiu": "bao nhiêu", "khônh": "không",
 }
 
 #: synonym → the OTHER wording of the same thing (R-8, spec ``kb-feedback-wave``).

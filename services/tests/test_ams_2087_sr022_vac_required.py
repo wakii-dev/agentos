@@ -27,21 +27,27 @@ def _rows(use_case, rows=None):
     return [r for r in (_table("ams_required_fields")["rows"] if rows is None else rows) if r["use_case"] == use_case]
 
 
+#: the labelled-SO grammar of SR-02.2 VAC (#2087): one code on a SO / «mã đơn» line, a second code on the same line makes it ambiguous
+LABELLED22 = '(?<![a-z\\d])(?:so(?: */ *chung tu)?|(?:ma|so) don(?: hang)?)(?: (?:dung|moi|cua em|a))?[ \\t\\xa0:*#|=-]+(?P<line_value>\\d{23})(?![\\da-z])(?![\\s\\\\,;/|*]+\\d{23})'
+
+
 def _expected_rows22(rows):
-    """#2558: the SR-02.1-VAC rows with the use case swapped, plus EXACTLY ONE added row right after the list (fallback) row:
-    the same pattern anchored at the start of the text, i.e. the FIRST code. One grammar (the table's), no second regex."""
-    base = _rows(VAC21, rows)
-    fb = next(i for i, r in enumerate(base) if r["tier"] == "fallback")
-    added = dict(base[fb], pattern="(?s)\\A.*?" + base[fb]["pattern"])
-    return [dict(r, use_case=VAC22) for r in base[:fb + 1] + [added] + base[fb + 1:]]
+    """#2558 / #3069: SR-02.1 VAC reads every code (one capped row + the description row, #3069); SR-02.2 VAC keeps ONE code: the labelled
+    row, the SR-02.1 code grammar as a fallback (cap and question removed), plus EXACTLY ONE added row right after it: the same grammar
+    anchored at the start of the text, i.e. the FIRST code. Whole-row equality: label, source, ask, tier, order."""
+    code, description = _rows(VAC21, rows)
+    fallback = dict(code, use_case=VAC22, max_values="", ask_over="", tier="fallback")
+    labelled = dict(fallback, pattern=LABELLED22, tier="")
+    first = dict(fallback, pattern="(?s)\\A.*?" + fallback["pattern"])
+    return [labelled, fallback, first, dict(description, use_case=VAC22)]
 
 
 def _same_modulo_use_case(rows):
     return _rows(VAC22, rows) == _expected_rows22(rows)
 
 
-def test_the_rows_of_sr022_are_the_rows_of_sr021_only_the_use_case_differs():
-    assert len(_rows(VAC22)) == len(_rows(VAC21)) + 1 == 4 and _same_modulo_use_case(None)
+def test_the_rows_of_sr022_are_the_rows_of_sr021_with_one_code_and_one_added_row():
+    assert len(_rows(VAC22)) == len(_rows(VAC21)) + 2 == 4 and _same_modulo_use_case(None)
 
 
 def test_a_drifting_row_is_caught_so_the_two_sets_cannot_fork_into_a_second_source():
@@ -106,9 +112,10 @@ def test_the_km_codes_the_requester_named_are_extracted_by_the_ticket_facts(cid,
     assert (got["promo_asked"], got["promo_malformed"]) == (asked, malformed)
 
 
-def test_an_ams_comment_with_a_code_is_not_read_as_the_requester_naming_it():
+def test_a_comment_with_a_code_is_read_whoever_wrote_it_unless_the_bot_ledger_flags_it():
+    """#3087: the author name no longer decides (the bot posts under the Monitor's name); only the ledger index (test_ams_3087) drops a bot comment."""
     got = _facts("Check KM", wiki(A), [{"body": f"AMS xem {KM}", "author": "ams.bot", "created": "2026-11-28T10:00:00Z"}])
-    assert got["promo_asked"] == []
+    assert got["promo_asked"] == [KM]
 
 
 LOOKALIKES = ["KM-1126–0029", "KM-1126-0029-01", "xKM-1126-0029", "KM-1126-0029abc", "KM1126-0029", "KM 1126 0029", "KM_1126_0029", "KM-11260029", "KM-1126-0029-"]

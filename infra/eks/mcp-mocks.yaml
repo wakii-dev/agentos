@@ -16,7 +16,7 @@
 #                     vac-order-read, vac-order-check-read, vac-promotion-read, vac-person-lookup, vac-person-search, iam-catalog, iam-user-access, vac-injection-history-read, ict-log-read, ict-log-errors,
 #                     vac-reward-rule-read, vac-reward-transaction-read,
 #                     lc-log-read, lc-log-errors, vac-log-read, vac-log-errors,
-#                     ict-payment-read, ict-boom-read, ict-pim-category-read,
+#                     ict-payment-read, ict-boom-read, ict-pim-category-read, ict-po-status-read,
 #                     ict-einvoice-read, ict-promotion-read, lc-promotion-read, lc-refund-read, lc-fund-report-read, lc-shipment-read, lc-carrier-read, lc-carrier-status-read, lc-delivery-read,
 #                     lc-rsa-ecom-assignment-read,
 #                     lc-payment-read, dsms-master-data, dsms-shop-read, dsms-shop-write,
@@ -397,6 +397,7 @@ spec:
   # ict-inside-hr, ict-hr-maternity, ict-hr-long-leave (aegis MR !436, Inside ICT) are the FPT
   # Shop twins the same HR-12a..12f call per tenant (spec hr-12-fptshop-tenant R-5); ict-hr-profile
   # (aegis MR !441) is the FPT Shop twin of lc-hr-profile WF-HR-07a calls (spec hr-07-fptshop R-2).
+  # lc-employee-file-write (#3297): the two write tools WF-HR-17 sends files to Inside with.
   replicas: 1
   selector:
     matchLabels: { app: mcp-mock, server: lc-inside-hr }
@@ -413,7 +414,7 @@ spec:
         - name: mcp-mock
           image: mcp-mock:dev
           imagePullPolicy: Never
-          args: ["--server", "lc-inside-hr,lc-hr-profile,lc-hr-long-leave,ict-inside-hr,ict-hr-maternity,ict-hr-long-leave,ict-hr-profile", "--host", "0.0.0.0", "--port", "8000"]
+          args: ["--server", "lc-inside-hr,lc-hr-profile,lc-hr-long-leave,ict-inside-hr,ict-hr-maternity,ict-hr-long-leave,ict-hr-profile,lc-employee-file-write", "--host", "0.0.0.0", "--port", "8000"]
           ports:
             - { name: http, containerPort: 8000 }
           readinessProbe:
@@ -503,6 +504,18 @@ metadata:
   name: mcp-mock-ict-hr-long-leave
   namespace: agentos
   labels: { app: mcp-mock, server: ict-hr-long-leave, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: lc-inside-hr }  # the co-hosting lc-inside-hr pod above
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-lc-employee-file-write
+  namespace: agentos
+  labels: { app: mcp-mock, server: lc-employee-file-write, role: mock-only }
 spec:
   type: ClusterIP
   selector: { app: mcp-mock, server: lc-inside-hr }  # the co-hosting lc-inside-hr pod above
@@ -3643,6 +3656,69 @@ metadata:
 spec:
   type: ClusterIP
   selector: { app: mcp-mock, server: ict-pim-category-read }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-mock-ict-po-status-read
+  namespace: agentos
+  labels: { app: mcp-mock, server: ict-po-status-read, role: mock-only }
+spec:
+  # Its own pod (not the --server all one): its wire path is /mcp/<server_key>
+  # (/mcp/ict-po-status-read), the aegis URL shape (spec ams-sr-12-1-aegis D.0.4). The
+  # post-`select` envelopes of MRP/Outside po-status (no accounts[].email) — synthetic
+  # POs / suppliers only, no report-api behind it.
+  replicas: 1
+  selector:
+    matchLabels: { app: mcp-mock, server: ict-po-status-read }
+  template:
+    metadata:
+      # mcp-transport: the api's kind egress rule for aegis servers selects it.
+      labels: { app: mcp-mock, server: ict-po-status-read, role: mock-only, mcp-transport: aegis }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp-mock
+          image: mcp-mock:dev
+          imagePullPolicy: Never
+          args: ["--server", "ict-po-status-read", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "25m", memory: "64Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-ict-po-status-read
+  namespace: agentos
+  labels: { app: mcp-mock, server: ict-po-status-read, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: ict-po-status-read }
   ports:
     - { name: http, port: 8000, targetPort: 8000 }
 ---

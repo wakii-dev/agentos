@@ -72,9 +72,15 @@ def readmit_by_role(store: Any, p: Any, rows: Sequence[dict], visible: Sequence[
         if run_id not in defs:
             defs[run_id] = _definition_for(store, run_id)
         step_roles = _step_visible_roles(defs[run_id], str(row["step_id"]))
-        if step_roles & roles:
-            out.append({**row, "can_decide": False,
-                        "decide_blocked_reason": DECIDE_BLOCKED_REASON})
+        if not step_roles & roles:
+            continue
+        if str(row.get("assigned_sub") or "").strip() and not _manager_roles(step_roles & roles):
+            # approval-ux-wave-3 C-2: a card already handed to its Monitor is that person's
+            # alone — the role carve-out re-admits it ONLY through a lead / auditor role the
+            # step lists (unchanged for them), never to the rest of the team.
+            continue
+        out.append({**row, "can_decide": False,
+                    "decide_blocked_reason": DECIDE_BLOCKED_REASON})
     return out
 
 
@@ -103,6 +109,18 @@ def only_assigned(store: Any, rows: list[dict], p: Any) -> list[dict]:
     return readmit_by_role(store, p, rows, visible)
 
 
+#: Ranks (``authz_evaluator.virtual_assignments``) that still see a Monitor's card (C-2).
+_MANAGER_RANKS = frozenset({"lead", "auditor"})
+
+
+def _manager_roles(roles: set[str]) -> set[str]:
+    """The ``roles`` whose (domain, rank) pair is a lead / auditor — the one role→rank map
+    (``virtual_assignments``), never a second table. ``ams.lead`` yes, ``ams.operator`` no."""
+    from .authz_evaluator import virtual_assignments
+
+    return {r for r in roles if any(rank in _MANAGER_RANKS for _d, rank in virtual_assignments([r]))}
+
+
 def _definition_for(store: Any, run_id: str) -> dict:
     """The pinned definition THIS run executes (reused from ``_approval_options``)."""
     run = store.get_run(run_id) or {}
@@ -119,6 +137,42 @@ def scoped_inbox(store: Any, p: Any, rows: Sequence[dict], pending_rule: Any) ->
     return scope_rows(store, p, rows, pending_rule)
 
 
+def visible_to(store: Any, p: Any, rows: Sequence[dict]) -> list[dict]:
+    """The ``rows`` ``p`` sees on /approvals — the SAME pipeline as
+    ``routes_approvals._visible_rows`` (tenant isolation → cross-tenant merge → pending rule /
+    decided rule), applied to rows already read (approval-ux-wave-3 C-3: the chat card goes
+    through this, never a read of its own). Original order; rows are not copied.
+
+    A row of the caller's home tenant (or untenanted; admin: any) takes ``scoped_inbox`` as it
+    stands; a row of another tenant is admitted only if the list itself would show it
+    (``_approval_cross_tenant``), so the answer cannot differ from the list."""
+    rows = list(rows)
+    if not rows or p is None:
+        return []
+    from .auth import tenant_of
+
+    home = None if getattr(p, "is_admin", False) else tenant_of(p)
+    mine = [r for r in rows if home is None or str(r.get("tenant_id") or "") in ("", home)]
+    kept = {str(r.get("approval_id")) for r in
+            scoped_inbox(store, p, mine, lambda pending: only_assigned(store, pending, p))}
+    foreign = [r for r in rows if r not in mine]
+    if foreign:
+        from .routes_approvals import _visible_rows
+
+        for status in {r.get("status") for r in foreign}:
+            kept |= {str(r.get("approval_id")) for r in _visible_rows(store, p, status)}
+    return [r for r in rows if str(r.get("approval_id")) in kept]
+
+
+def visible_run_approval(store: Any, p: Any, run_id: str) -> dict | None:
+    """The pending approval row of ``run_id`` that ``p`` sees on /approvals, else ``None``
+    (the chat's one read of a run's card: fail-closed without a principal)."""
+    if p is None or not str(run_id or "").strip():
+        return None
+    seen = visible_to(store, p, store.list_approvals(status="pending", run_id=run_id) or ())
+    return dict(seen[0]) if seen else None
+
+
 def with_scan_labels(store: Any, p: Any, rows: Sequence[dict]) -> list[dict]:
     """R-2 (#2352): a rejected row of a blocked ticket carries ``scan_block``."""
     from ._approval_scan_block import with_scan_blocks
@@ -126,4 +180,4 @@ def with_scan_labels(store: Any, p: Any, rows: Sequence[dict]) -> list[dict]:
 
 
 __all__ = ["DECIDE_BLOCKED_REASON", "VISIBLE_TO_ROLES_KEY", "only_assigned", "readmit_by_role",
-           "scoped_inbox", "with_scan_labels"]
+           "scoped_inbox", "visible_run_approval", "visible_to", "with_scan_labels"]

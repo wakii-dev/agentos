@@ -27,10 +27,10 @@ SR = "Support Request"
 W5, W6 = "ams-w5-customer-vaccination-data", "ams-w6-access-config-admin"
 #: (pack stem, workflow, version, {W1-02 hand-off step: its ticket_text step})
 CASES = [
-    (W6, "wf_ams_sr_05_1", "1.10.1", {"s08b_handoff": "s07d_ticket_text"}),  # 1.10.1: #2928
-    (W6, "wf_ams_sr_09_1", "2.1.0", {"s06_handoff": "s05d_ticket_text",
-                                     "s06r_handoff": "s05dr_ticket_text"}),
-    (W5, "wf_ams_sr_18_1", "2.8.0", {"s02e_handoff": "s02d_ticket_text"}),
+    (W6, "wf_ams_sr_05_1", "1.11.2", {"s08b_handoff": "s07d_ticket_text"}),  # 1.10.1: #2928
+    # 3.0.0: #2954 (khuôn SR-06.1) — one W1-02 hand-off; the 2.4 question goes to W1-04
+    (W6, "wf_ams_sr_09_1", "3.2.0", {"s06_handoff": "s05d_ticket_text"}),
+    (W5, "wf_ams_sr_18_1", "2.11.2", {"s02e_handoff": "s02d_ticket_text"}),
 ]
 HANDS = [(stem, wf, hand, text) for stem, wf, _, hands in CASES for hand, text in hands.items()]
 _REF = re.compile(r"\$\{([A-Za-z0-9_]+)((?:\.[A-Za-z0-9_]+)*)\??\}")
@@ -138,8 +138,17 @@ def test_source_and_finished_pack_agree(stem, wf, version, hands):
             assert {k: own["params"].get(k) for k in source["steps"][sid]["params"]} == \
                 source["steps"][sid]["params"]
     else:
-        source = _load(f"authoring/fragments/{wf}.json")["workflow"]
+        import copy
+        import sys
+
+        frag = _load(f"authoring/fragments/{wf}.json")
+        source = copy.deepcopy(frag["workflow"])
         assert source["version"] == version
+        if frag.get("include_blocks"):  # #2954: the shipped steps carry the block's ib_* steps too (the finisher's insert)
+            sys.path.insert(0, str(PACKS.parents[3] / "scripts"))
+            from _pack_from_template_blocks import insert_blocks
+
+            insert_blocks(_load(f"{stem}.json"), source, frag["include_blocks"], wf)
         assert source["definition"]["steps"] == shipped["definition"]["steps"]
     for path in (f"{stem}.json", f"authoring/{stem}.json"):
         doc = _load(path)

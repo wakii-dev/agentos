@@ -12,7 +12,23 @@ from pathlib import Path
 import pytest
 
 from services.runtime.workforce_seed import load_pack
-from services.tests._golden_fake_engine import compile_workflows, run_golden
+from services.tests import _golden_fake_engine as _fake
+from services.runtime.executor import _resolve_value
+from services.tests._golden_fake_engine import compile_workflows
+
+
+def _ui_model(vars_, step, spec):
+    """The vision double for ``ui_issue_check`` (#2895): the ticket text carries the verdict the
+    case wants: ``[ui:no]`` / ``[ui:unclear]``; anything else is an error the page shows."""
+    kinds = {op["kind"] for op in spec["operations"]}
+    assert kinds == {"ui_issue_check"}, kinds
+    text = _resolve_value(step["inputs"], vars_, fail_loud=True)["description"]
+    found = "no" if "[ui:no]" in text else "unclear" if "[ui:unclear]" in text else "yes"
+    return {"verdict": {"found": found, "reason": "mẫu", "evidence": "", "images": 1}}
+
+
+def run_golden(*args, **kw):
+    return _fake.run_golden(*args, model=_ui_model, **kw)
 
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 PACK_ID = "ams-w4-channel-integration-check"
@@ -21,7 +37,8 @@ TENANT = "fptshop"
 HAS_MEDIA = "s00b_media_check.rows_derived.0.has_media"
 NO_MEDIA = ("inc023_no_attachments_asks_for_media", "inc023_only_pdf_and_xlsx_asks_for_media",
             "inc023_lookalike_names_ask_for_media")
-CONCLUSIONS = {"product_unresolved", "web_image_missing", "cms_not_published", "data_ok"}
+CONCLUSIONS = {"product_unresolved", "web_image_missing", "cms_not_published", "data_ok", "ui_not_seen",
+               "ui_page_error"}
 
 
 def _lines(name: str) -> list[dict]:
@@ -52,8 +69,16 @@ def _run_with_attachments(tmp_path, *filenames: str) -> dict:
     case = copy.deepcopy(cases[0])
     (record,) = case["mock"]["records"]["jira-requester-read"]
     record["outputs"]["jira_get_issue"]["attachments"] = [
-        {"id": str(i), "filename": n, "mime_type": "application/octet-stream", "size": 1}
+        {"id": str(i + 1), "filename": n, "mime_type": "application/octet-stream", "size": 1}
         for i, n in enumerate(filenames)]
+    case["mock"]["records"].pop("jira-files", None)
+    files = [{"attachment_id": str(i + 1), "outputs": {"jira_get_attachment": {
+        "attachment_id": str(i + 1), "base64": f"minio://agentos/tenants/fptshop/mcp/jira-files/ingest/run/run_mock/f{i}.png",
+        "encoding": "base64", "filename": n, "mime_type": "image/png", "size_bytes": 1, "text": None, "truncated": False}}}
+        for i, n in enumerate(filenames) if n.lower().endswith((".png", ".jpg", ".jpeg"))
+        and not n.startswith("product-")]
+    if files:
+        case["mock"]["records"]["jira-files"] = files
     one = tmp_path / "one.jsonl"
     one.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in (head, case)),
                    encoding="utf-8")
@@ -72,10 +97,10 @@ def test_the_golden_is_synthetic_names_the_new_servers_and_covers_every_conclusi
     for name in (WF, f"{WF}_broken"):
         config = _lines(f"{name}.jsonl")[0]["golden_config"]
         assert config["workflow_id"] == f"{WF}.{TENANT}" and config["synthetic"] is True
-        assert set(config["mock_servers"]) == {"ict-product-read", "ict-product-search",
-                                               "jira-requester-read"}
+        assert set(config["mock_servers"]) == {"ict-product-read", "ict-product-search", "jira-files",
+                                               "jira-requester-read", "web-page-shot"}
     cases = _cases()
-    assert len(cases) == 18 and len(_lines(f"{WF}_broken.jsonl")) == 2
+    assert len(cases) == 25 and len(_lines(f"{WF}_broken.jsonl")) == 2
     seen = {c["expect"]["decisions"]["outputs.s03a_detect.decisions"][0]["check_id"]
             for c in cases.values() if "outputs.s03a_detect.decisions" in c["expect"]["decisions"]}
     assert seen == CONCLUSIONS
@@ -163,7 +188,7 @@ def test_no_media_runs_read_no_product_hand_nothing_over_and_say_one_reason(tmp_
     done = {s["step_id"]: s["status"] for s in run["steps"]}
     assert done["s00a_jira_get_issue"] == done["s00b_media_check"] == "succeeded"
     # no media: the reads either skip or run nothing (no tool call: the golden pins calls.* == 0)
-    reads = ("s01a", "s01b", "s01c", "s02a")
+    reads = ("s01a", "s01b", "s01c", "s02a", "s02c")
     assert all(done[s] in ("skipped", "succeeded") for s in done if s[:4] in reads)
     assert all(done[s] == "skipped" for s in done if s[:3] in ("s02", "s03") and s[:4] not in reads)
 
@@ -181,7 +206,7 @@ def test_the_workflow_is_read_only_runs_on_aegis_and_needs_no_owner_credential()
     assert {c["compiled_effects"] for c in calls} == {"read"}
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     used = {u["server_key"] for u in definition_usages(compiled)}
-    assert used == {"jira-requester-read", "ict-product-search", "ict-product-read"}
+    assert used == {"jira-requester-read", "ict-product-search", "ict-product-read", "jira-files"}
     assert {servers[k]["token_strategy"] for k in used} == {"runner_pat", "user"}
     assert {servers[k]["transport"] for k in used} == {"aegis"}
     assert {"getProductDescription", "getProductImages", "getProductVariant"} <= set(
@@ -231,13 +256,16 @@ def test_the_guard_chain():
     assert s["s02b_facts"]["guard"] == HAS_MEDIA
     # s03a also waits for a readable page: a refused company sign-in must not read as "product not found"
     assert s["s03a_detect"]["guard"] == (f"{HAS_MEDIA} and s00c_product_ref.rows_derived.0.has_monitor "
-                                         "and not s02b_facts.rows_derived.0.lookup_blocked")
+                                         "and (s02f_ui_check.verdict.found != 'yes' or not s02b_facts.rows_derived.0.lookup_blocked)")
     # a skipped s03a has no check_id: nothing after it may run without a real conclusion
     assert s["s03b_conclusion"]["guard"] == "s03a_detect.decisions.0.check_id"
     # ...and a conclusion with no row in the table (other project, deleted row) must not hand over a blank reply
     row = "s03a_detect.decisions.0.check_id and s03b_conclusion.rows_mapped.0.requester_reply_result"
-    for step in ("s03c_ticket_text", "s03d_evidence_web", "s03d_evidence_files", "s03e_handoff"):
+    for step in ("s03c_ticket_text", "s03d_evidence_files", "s03e_handoff"):
         assert s[step]["guard"] == row, step
+    # #3113: the product table only when there is product data, or «not found» is itself the conclusion
+    assert s["s03d_evidence_web"]["guard"] == row + (" and (s02b_facts.rows_derived.0.found == 'yes'"
+                                                     " or s03a_detect.decisions.0.check_id == 'product_unresolved')")
     # sheet 4.4: the CMS image only exists when the product was found (the CMS was read)
     assert s["s03d_evidence_cms"]["guard"] == row + " and s02b_facts.rows_derived.0.found == 'yes'"
     assert "ams_w4_inc_02_3_conclusions" in s["s03e_handoff"]["degrade_when_skipped"]["cases"][0]["reason"]
@@ -345,6 +373,7 @@ def test_the_handoff_to_wf_w1_02_carries_the_conclusions_own_texts_a_blank_pl_an
     assert handoff["item_version"] == "${s00a_jira_get_issue.updated?}"
     assert set(handoff["business_keys"]) == {"assignee_team", "pl", "monitor", "reply_cause", "reply_result"}
     assert sent["monitor"] == "${s00a_jira_get_issue.monitor_name?}"
+    assert sent["epic"] == "${s03b_conclusion.rows_mapped.0.epic?}"  # W1-02 writes Epic Link from it
     table = next(t for t in pack["tables"] if t["name"] == "ams_w4_inc_02_3_conclusions")
     assert {r["conclusion"] for r in table["rows"]} == CONCLUSIONS
     for row in table["rows"]:
@@ -352,10 +381,17 @@ def test_the_handoff_to_wf_w1_02_carries_the_conclusions_own_texts_a_blank_pl_an
             text = row[key]
             assert text.strip() and "${" not in text and "Bước" not in text and "Confirm" not in text, (row, key)
         assert row["pl"] == "ICT2.1" and row["project"] == "FADS" and row["use_case"] == "INC-02.3"
-    ok = next(r for r in table["rows"] if r["conclusion"] == "data_ok")
+        # #3079: masterdata Epic FADS — 7.7.FADS. Web/App FPTShop lỗi giao diện/thao tác
+        assert row["epic"] == "FADS-1868", row["conclusion"]
+    ok = next(r for r in table["rows"] if r["conclusion"] == "ui_not_seen")
     # #2866 (AMS 08/12, Bước 8 «không thấy lỗi»): the AMS sentence, word for word
-    assert ok["requester_reply_result"] == "Em check theo thông tin mình cung cấp thì không thấy bị lỗi."
-    assert ok["requester_reply_cause"] == "Nhờ anh/chị kiểm tra lại giúp em." and "AMS" not in ok["requester_reply_cause"]
+    # #3006: AMS «Kịch bản comment mẫu» — thông tin mô tả chưa đúng với thông tin đã verify
+    # #3201 (AMS 14/12 FADS-53870 «comment khó hiểu»): name the page opened and the attached shot
+    assert ok["requester_reply_result"] == ("Nhờ {reporter} check lại giúp: em đã mở trang {page_link} (ảnh chụp trang "
+                                            "đính kèm) nhưng chưa thấy lỗi như mô tả.")
+    assert ok["requester_reply_cause"].startswith("Nếu vẫn tiếp tục có nhu cầu kiểm tra")
+    seen = next(r for r in table["rows"] if r["conclusion"] == "data_ok")  # #2992: the AI DID see the error
+    assert "không thấy bị lỗi" not in seen["requester_reply_result"] + seen["requester_reply_cause"]
 
 
 def test_the_shipped_conclusions_table_is_the_draft_table_and_data_ok_claims_no_root_cause():
@@ -367,8 +403,8 @@ def test_the_shipped_conclusions_table_is_the_draft_table_and_data_ok_claims_no_
     want = next(t for t in draft["tables"] if t["name"] == "ams_w4_inc_02_3_conclusions")
     got = next(t for t in load_pack(PACK_ID)["tables"] if t["name"] == "ams_w4_inc_02_3_conclusions")
     assert got == want
-    cause = next(r for r in got["rows"] if r["conclusion"] == "data_ok")["requester_reply_cause"]
-    assert cause == "Nhờ anh/chị kiểm tra lại giúp em." and "không phải dữ liệu sản phẩm" not in cause  # #2866
+    cause = next(r for r in got["rows"] if r["conclusion"] == "ui_not_seen")["requester_reply_cause"]
+    assert cause.startswith("Nếu vẫn tiếp tục có nhu cầu kiểm tra") and "không phải dữ liệu sản phẩm" not in cause  # #3006
 
 
 def test_the_reads_run_like_inc_08_1_monitor_sso_for_aegis_and_runner_pat_for_jira():
@@ -380,7 +416,7 @@ def test_the_reads_run_like_inc_08_1_monitor_sso_for_aegis_and_runner_pat_for_ji
     wf = next(w for w in pack["workflows"] if w["id"] == WF)["definition"]
     mine = wf["mcp_server_strategies"]
     assert mine == {"ict-product-read": "item_actor_sso", "ict-product-search": "item_actor_sso",
-                    "jira-requester-read": "runner_pat"}
+                    "jira-requester-read": "runner_pat", "jira-files": "runner_pat"}
     # INC-08.1 lists no jira-requester-read entry (the pack default applies); here it is explicit and equal to it.
     default = next(m for m in pack["mcp_servers"] if m.get("id") == "jira-requester-read" or m.get("server_key") == "jira-requester-read" or m.get("name") == "jira-requester-read")["token_strategy"]
     assert mine["jira-requester-read"] == default == "runner_pat"
@@ -407,11 +443,24 @@ def test_two_evidence_images_as_the_sheet_says_the_cms_one_only_when_the_product
         out = run["outputs"].get("s03d_evidence_files")
         if out:
             files[cid] = [f["filename"].split("-")[1] for f in out["rows_derived"]["records"][0]["files"]]
-    assert files["inc023_data_ok_link"] == ["web", "cms"]
-    assert files["inc023_web_image_missing"] == ["web", "cms"]
+    assert files["inc023_data_ok_link"] == ["web", "page", "cms"]
+    assert files["inc023_web_image_missing"] == ["web", "page", "cms"]
     assert files["inc023_unresolved_unknown_sku"] == ["web"]
     # no media, no Monitor and a read error (degraded, nothing concluded) produce no evidence image
     assert set(files) == {c for c in cases if c not in NO_MEDIA and "read_error" not in c and "no_monitor" not in c}
+    # #3105: the AI not confirming the error is a conclusion (Bước 8) and its page shot is attached
+    assert files["inc023_ui_unclear_goes_to_step_8"] == ["web", "page", "cms"]
+    # #3113 (FADS-53672): a ticket with only a page link names no product — no product table, the page shot only
+    assert files["inc023_homepage_ui_unclear_goes_to_step_8"] == ["page"]
+
+
+def test_the_product_table_image_is_made_only_when_there_is_product_data_to_show():
+    """#3113 (FADS-53672, link /gio-hang): the table read «ticket chưa ghi sản phẩm / Không / Chưa kiểm» and AMS
+    took it for «product not found». It is made when the product was read, or when «not found» IS the
+    conclusion (product_unresolved: the table is the evidence)."""
+    guard = _steps(load_pack(PACK_ID))["s03d_evidence_web"]["guard"]
+    assert guard.endswith(" and (s02b_facts.rows_derived.0.found == 'yes'"
+                          " or s03a_detect.decisions.0.check_id == 'product_unresolved')")
 
 
 def test_a_refused_company_sign_in_ends_degraded_and_never_becomes_product_unresolved(tmp_path, monkeypatch):
@@ -435,7 +484,7 @@ def test_a_refused_company_sign_in_ends_degraded_and_never_becomes_product_unres
     case = copy.deepcopy(next(c for c in cases if c["id"] == "inc023_data_ok_link"))
     one = tmp_path / "one.jsonl"
     one.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in (head, case)), encoding="utf-8")
-    _code, _scores, engine = fake.run_golden(one, tmp_path / "run", compile_workflows(
+    _code, _scores, engine = run_golden(one, tmp_path / "run", compile_workflows(
         load_pack(PACK_ID), TENANT), tenant=TENANT)
     (run,) = engine.runs.values()
     done = {s["step_id"]: s["status"] for s in run["steps"]}
@@ -489,7 +538,7 @@ def test_a_failed_read_fails_the_run_and_never_becomes_a_conclusion(tmp_path, mo
     case = copy.deepcopy(next(c for c in cases if c["id"] == wanted))
     one = tmp_path / "one.jsonl"
     one.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in (head, case)), encoding="utf-8")
-    _code, _scores, engine = fake.run_golden(one, tmp_path / "run", compile_workflows(
+    _code, _scores, engine = run_golden(one, tmp_path / "run", compile_workflows(
         load_pack(PACK_ID), TENANT), tenant=TENANT)
     (run,) = engine.runs.values()
     done = {x["step_id"]: x["status"] for x in run["steps"]}
@@ -692,9 +741,21 @@ def test_the_ticket_stays_open_for_data_ok_and_product_unresolved_and_moves_on_f
     pack = load_pack(PACK_ID)
     table = next(t for t in pack["tables"] if t["name"] == "ams_w4_inc_02_3_conclusions")
     assert {r["conclusion"]: r["confirmed"] for r in table["rows"]} == {
-        "data_ok": False, "product_unresolved": False, "cms_not_published": True, "web_image_missing": True}
+        "data_ok": False, "ui_not_seen": False, "ui_page_error": True, "product_unresolved": False, "cms_not_published": True,
+        "web_image_missing": True}
     sent = _steps(pack)["s03e_handoff"]["params"]["handoff_inputs"]
     assert sent["confirmed"] == "${s03b_conclusion.rows_mapped.0.confirmed}"
     w1_02 = next(w for w in load_pack("ams-w1-ticket-coordination")["workflows"] if w["id"] == "wf_ams_w1_02")
     confirmed = next(i for i in w1_02["definition"]["inputs"] if i["name"] == "confirmed")
     assert confirmed["handoff_only"] is True and confirmed["type"] == "boolean"
+
+
+def test_4_2_the_ai_not_confirming_the_error_is_step_8_not_a_halt():
+    """#3105 (sheet INC-02.3 4.2, AMS 08/12): 4.2 has two branches — the error is seen as described ⇒ 4.3,
+    otherwise ⇒ Bước 8. An AI «unclear» is «not confirmed», never a halted run (FADS-53609)."""
+    steps = _steps(load_pack(PACK_ID))
+    rules = {r["id"]: r for r in steps["s03a_detect"]["params"]["rules"]}
+    assert rules["ui_not_seen"]["conditions"] == [{"column": "ui_found", "op": "in", "value": ["no", "unclear"]}]
+    for rid in ("product_unresolved", "web_image_missing", "cms_not_published", "data_ok"):
+        assert {"column": "ui_found", "op": "!=", "value": "unclear"} in rules[rid]["conditions"], rid
+    assert not any("unclear" in c["when"] for c in steps["s03a_detect"]["degrade_when_skipped"]["cases"])

@@ -25,6 +25,7 @@ import { ErrorNote } from "@/components/ui";
 
 import { isPortalPath, type RunResultTable } from "../cards";
 import { isDesktopHost, portalOpen } from "../ipc";
+import { RunResultTally } from "./RunResultTally";
 
 /** Mirrors `services/runtime/ai/chat_card_run_result.py::CHAT_RESULT_MAX_ROWS`. */
 export const CHAT_RESULT_MAX_ROWS = 20;
@@ -204,8 +205,9 @@ function FullTable({ table }: { table: RunResultTable }) {
                 <td key={`${column}:${c}`}
                   className={typeof row[c] === "number"
                     ? "whitespace-nowrap px-2 py-1 text-right tabular-nums text-ink"
-                    : isStructured(row[c]) ? "whitespace-pre-line px-2 py-1 text-ink" : "px-2 py-1 text-ink"}>
-                  {resultCellText(table, column, row[c])}
+                    : isStructured(row[c]) ? "whitespace-pre-line px-2 py-1 text-ink"
+                      : table.value_labels?.[column] ? "whitespace-nowrap px-2 py-1 font-medium text-ink" : "px-2 py-1 text-ink"}>
+                  {present(row[c]) ? resultCellText(table, column, row[c]) : <span className="text-muted">—</span>}
                 </td>
               ))}
             </tr>
@@ -256,7 +258,8 @@ function ResultSection({ table, runId, first }: { table: RunResultTable; runId: 
   return (
     <section className="flex flex-col gap-1.5" data-testid="run-results-table" data-step-id={table.step_id}
       data-status={table.status}>
-      <h4 className="text-xs font-semibold text-ink">{table.title}</h4>
+      <h4 className="text-sm font-semibold text-ink">{table.title}</h4>
+      {!note && headline < 0 && <RunResultTally table={table} />}
       {note ? (
         <p className="text-xs text-muted" data-testid="run-results-note">{note}</p>
       ) : table.rows.length === 0 ? (
@@ -271,10 +274,7 @@ function ResultSection({ table, runId, first }: { table: RunResultTable; runId: 
   );
 }
 
-export function RunResultTablesView({ results, runId }: {
-  results: readonly RunResultTable[];
-  runId: string;
-}) {
+export function RunResultTablesView({ results, runId }: { results: readonly RunResultTable[]; runId: string }) {
   if (results.length === 0) return null;
   const [head, second, ...rest] = results;
   return (

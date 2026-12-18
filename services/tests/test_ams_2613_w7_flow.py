@@ -9,7 +9,7 @@ difference is a block param or a table row. Pinned here, red when the property b
 * R-16 — no Monitor ⇒ nothing is read, «Cần xử lý» monitor_missing, 0 card, 0 hand-off.
 * R-4 — a template is read only through ref_table_header (csv_io) and document_text_extract
   (self-hosted vision); nothing readable ⇒ template_unreadable.
-* R-5 / R-7 / R-8 — PII aliases, title ranks and confirm words are TABLE data, decided by
+* R-5 / R-7 / R-8 — PII aliases, title policies and confirm words are TABLE data, decided by
   derive_column (no model); one case per leaf of the «ai phải confirm» diagram.
 * R-6 — ICT ∥ LC title reads (same parent, either wins, AD-11 order per chain).
 * R-21 / R-22 — the card shows the prepared mail, approver = the Monitor (ams.approver); approved ⇒
@@ -93,6 +93,20 @@ def _titles(fixture: str) -> dict[str, dict]:
 ICT, LC = _titles("ict-employee-title.json"), _titles("lc-employee-title.json")
 
 
+def mock_title_policy() -> dict:
+    """Synthetic Portal settings for the historical scripted and golden decisions."""
+    enabled = {"TP-KT", "PP-TC", "PP-KD", "TP-VH", "PP-KT"}
+    return {
+        f"ams_title_policy_{company}": [
+            {"code": item["jobTitleCode"], "name": item["jobTitleName"], "is_shop": False,
+             "no_approval_needed": item["jobTitleCode"] in enabled}
+            for response in answers.values() for item in response["items"]
+            if item["jobTitleCode"] and item["jobTitleCode"] != "KTT"
+        ]
+        for company, answers in (("ict", ICT), ("lc", LC))
+    }
+
+
 def _answer(side: dict, code: str) -> dict:
     return copy.deepcopy(side.get(code) or {"items": []})
 
@@ -104,7 +118,8 @@ def run(wf_id: str = "wf_ams_sr_06_1", *, monitor: str = MONITOR, reporter: str 
         export_rule: str | None = "Theo cửa hàng, theo tháng", rule_found: str = "",
         description: str = "Mục đích: báo cáo (mẫu).", fetch_fail: tuple = (),
         header_error: dict | None = None, attachments: list | None = None,
-        mail_to: list | None = None, body_template: str | None = None) -> dict:
+        mail_to: list | None = None, body_template: str | None = None,
+        title_policy: dict | None = None, title_answers: tuple | None = None) -> dict:
     """The blackboard of one run: tool answers from the mock fixtures' shapes, every
     column_derive step run by derive_column with its guard, the card decided ``card``."""
     from services.runtime.executor import _guard_verdict, _resolve_value
@@ -124,8 +139,10 @@ def run(wf_id: str = "wf_ams_sr_06_1", *, monitor: str = MONITOR, reporter: str 
                    "export_rule": export_rule,
                    "image_max_bytes": "300000", "image_max_px": "1600",
                    "table": {**{t["name"]: t["rows"] for t in _w1()["tables"]
-                                if t["name"] == "ams_monitors"},
+                                if t["name"] in {"ams_monitors", "ams_data_export_template_words"}},
                              **{t["name"]: t["rows"] for t in _pack()["tables"]}}}
+    vars_["table"].update(mock_title_policy() if title_policy is None else title_policy)
+    ict, lc = (ICT, LC) if title_answers is None else title_answers
     chains = copy.deepcopy(vars_["table"]["ams_data_export_chains"])
     for row in chains:  # #2830: SYNTHETIC accounts (the seed ships mail_to = [])
         row["mail_to"] = MOCK_TO if mail_to is None else mail_to
@@ -181,10 +198,10 @@ def run(wf_id: str = "wf_ams_sr_06_1", *, monitor: str = MONITOR, reporter: str 
         go("ib_image_ocr", {"items": [None if n in fetch_fail else
                                       {"document": {"text": images.get(n, "")}} for n in inames]})
         lookup = vars_["ib_people"]["rows_derived"][0]["lookup"]
-        go("ib_title_ict", {"items": [None if ict_fail else _answer(ICT, p["code"]) for p in lookup],
+        go("ib_title_ict", {"items": [None if ict_fail else _answer(ict, p["code"]) for p in lookup],
                             "report": [{"index": n, "status": "failed" if ict_fail else
                                         "succeeded"} for n in range(len(lookup))]})
-        go("ib_title_lc", {"items": [_answer(LC, p["code"]) for p in lookup],
+        go("ib_title_lc", {"items": [_answer(lc, p["code"]) for p in lookup],
                            "report": [{"index": n, "status": "succeeded"}
                                       for n in range(len(lookup))]})
 
@@ -271,7 +288,8 @@ def test_every_ticket_write_is_a_hand_off_to_w1_04_with_its_existing_inputs(wf_i
     # review P1-4: a reply hand, re-handed when the ticket changed (like wf_ams_inc_15_1 s04f)
     assert params["item_key"] == "${issue_key}:reply"
     assert params["item_version"] == "${ib_ticket.updated?}" and params["single_card"] is True
-    assert pack["pack_version"] == "1.2.0" and _wf(wf_id)["version"] == "2.1.0"  # #2830
+    version = "5.8.0" if wf_id == "wf_ams_sr_06_1" else "4.9.0"  # #3342-mail (> CI 5.7.0 / 4.8.0); #3339 (> dev 5.6.0 / 4.7.0); #3316 (> dev 5.3.0 / 4.4.0); #3309; #3259; #3205; #3179/#3180; #3160; #3149; #3133; #3082 (detect@1.2.0); #3046, #3047
+    assert pack["pack_version"] == "1.12.0" and _wf(wf_id)["version"] == version  # 1.6.0: #3045, #3047 chains row SR-20.1
 
 
 def test_tenants_sr_06_1_fptshop_only_the_others_long_chau():
@@ -304,7 +322,8 @@ def test_only_ocr_and_the_w1_rule_extraction_call_a_model(wf_id):
         "column_derive", "mcp_jira_jira_get_issue", "mcp_jira_files_jira_get_attachment",
         "ref_table_header", "document_text_extract", "mcp_ict_employee_title_get_employee_title",
         "mcp_lc_employee_title_get_employee_title", "workflow_handoff", "ams_use_case_detect",
-        "ams_reply_opinion", "write_ref"}  # #2830: deterministic, no model
+        "ams_reply_opinion", "write_ref",
+        "ams_mail_title_write"}  # #2830: deterministic, no model; #3318: the mail title proposal (checked by code)
 
 
 def test_title_reads_run_in_parallel_as_the_monitor():
@@ -320,7 +339,8 @@ def test_title_reads_run_in_parallel_as_the_monitor():
 def test_one_hand_off_to_wf_mail_send_and_no_approval_in_w7():
     # #2830 R-1 / R-6: the ONE approval is approve_send of wf_mail_send (Monitor)
     steps = _steps("wf_ams_sr_08_1")
-    assert not [s for s in steps.values() if s.get("type") == "approval"]
+    # #3316: the only W7 card is the AMS review of the AI's personal-data verdict, never on the mail
+    assert [s["id"] for s in steps.values() if s.get("type") == "approval"] == ["ib_pii_review"]
     hand = steps["ib_mail_send"]["params"]
     assert hand["target_workflow"] == "wf_mail_send" and hand["allowed_targets"] == ["wf_mail_send"]
     assert hand["item_key"] == "${issue_key}"
@@ -356,37 +376,6 @@ def test_business_columns_are_not_pii(column):
     assert _pii(column) == []
 
 
-def _rank(title: str) -> str:
-    from services.runtime.specs.expr_text import _fold_text
-
-    return ([r["verdict"] for r in _table("ams_title_rank")
-             if re.search(r["pattern"], _fold_text(title))] + ["unknown"])[0]
-
-
-@pytest.mark.parametrize("title,verdict", [
-    ("Chủ tịch HĐQT", "yes"), ("Thành viên HĐQT", "yes"), ("Tổng giám đốc", "yes"),
-    ("Phó tổng giám đốc", "yes"), ("Giám đốc khối Vận hành", "yes"), ("Phó giám đốc miền", "yes"),
-    ("Kế toán trưởng", "unknown"), ("Trưởng ban Tài chính", "unknown"), ("Phó ban Kiểm soát",
-                                                                          "unknown"),
-    ("Trưởng phòng Kế toán", "yes"), ("Phó phòng Tài chính", "yes"), ("Deputy Manager", "yes"),
-    ("Trưởng bộ phận Vận hành", "unknown"), ("Trưởng nhóm Dữ liệu", "no"), ("Trưởng ca", "no"),
-    ("Trưởng cửa hàng", "no"), ("Quản lý shop", "no"), ("Store Manager", "no"),
-    ("Chuyên viên Phân tích", "no"), ("Nhân viên Kế toán", "no"), ("Dược sĩ", "no"),
-    ("Chức danh lạ", "unknown"),
-    # review P1-3: an assistant / secretary of a high rank is not that rank; «manager» alone is
-    # not a rank either (only the explicit rows)
-    ("Trợ lý Giám đốc", "unknown"), ("Trợ lý Tổng giám đốc", "unknown"),
-    ("Thư ký Hội đồng quản trị", "unknown"), ("Phụ tá Chủ tịch", "unknown"),
-    ("Assistant Manager", "unknown"), ("Assistant Director", "unknown"),
-    ("Product Manager", "unknown"), ("Manager", "unknown"), ("Department Manager", "yes"),
-    ("Head of Finance", "yes"), ("Sales Director", "yes"), ("Phó tổng giám đốc khối", "yes"),
-    # review pass 2 (P3): a «… director» is yes only on an explicit row
-    ("Finance Director", "yes"), ("Managing Director", "yes"), ("Director", "yes"),
-    ("Art Director", "unknown"), ("Creative Director", "unknown")])
-def test_title_rank_table(title, verdict):
-    assert _rank(title) == verdict
-
-
 def test_the_new_tables_are_valid_and_hold_no_person_data():
     from services.runtime.workforce_seed.pack_tables import person_like, table_problems
 
@@ -396,7 +385,7 @@ def test_the_new_tables_are_valid_and_hold_no_person_data():
     chains = {(r["project"], r["use_case"]): r["extra_labels"]
               for r in _table("ams_data_export_chains")}
     assert chains == {("FADS", "SR-06.1"): [], ("VADS", "SR-07.1"): [],
-                      ("TADS", "SR-08.1"): ["GORIC"]}
+                      ("TADS", "SR-08.1"): ["GORIC"], ("FADS", "SR-20.1"): []}  # #3045: SR-20.1 mail
 
 
 # ── the flow (R-16, R-4, R-6, R-8, R-21, R-22) ──────────────────────────────
@@ -413,11 +402,11 @@ def test_a_missing_chain_row_stops_before_any_read():
     assert reviews("wf_ams_sr_06_1", v) == ["chain_config_missing"]
 
 
-def test_an_image_without_text_and_no_sheet_is_template_unreadable():
+def test_an_image_without_text_and_no_sheet_is_template_missing():
+    # #3312 (spec ams-w7-pii-review-mail-title R-1): an image is never a template ⇒ asked for one
     v = run(sheets={}, images={"mau.png": ""})
-    assert outcome(v) == "template-unreadable"
-    assert reviews("wf_ams_sr_06_1", v) == ["template_unreadable"]
-    assert "mau.png" in v["ib_decide"]["rows_derived"][0]["unread_line"]
+    assert outcome(v) == "template-missing" and v["ib_w104"] == {"handed": True}
+    assert reviews("wf_ams_sr_06_1", v) == []
 
 
 def test_a_broken_sheet_is_unreadable_when_it_is_the_only_template():
@@ -429,8 +418,8 @@ def test_no_title_at_either_inside_hands_w1_04_the_inside_sentence():
     v = run(reporter="NV-MOCK-2699")
     assert outcome(v) == "title-missing" and v["ib_w104"] == {"handed": True}
     d = v["ib_decide"]["rows_derived"][0]
-    assert "liên hệ đội Inside" in d["reply_text"] and d["reply_text"].startswith(
-        "Dear anh/chị [~NV-MOCK-2699], ")
+    assert d["reply_text"] == ("Nhờ anh/chị [~NV-MOCK-2699] liên hệ đội Inside cập nhật chức danh "
+                               "trước khi thực hiện yêu cầu trên hệ thống.")  # #2936: one short sentence
     assert v["ib_mail_send"] == {"skipped": True} and reviews("wf_ams_sr_06_1", v) == []
 
 
@@ -457,20 +446,15 @@ def test_both_inside_answer_the_chain_order_wins(wf_id, source):
     assert ranked["source"] == source  # ICT Phó phòng / LC Nhân viên (AD-11)
 
 
-def test_title_unknown_goes_to_needs_review():
-    v = run(reporter="NV-MOCK-2604")  # Kế toán trưởng
-    assert outcome(v) == "title-unknown"
-    assert reviews("wf_ams_sr_06_1", v) == ["title_unknown"]
-    assert "Kế toán trưởng" in v["ib_decide"]["rows_derived"][0]["unknown_line"]
-
-
 PII_SHEET = {"mau-kh.xlsx": ["Mã KH", "Họ và tên", "SĐT", "Doanh thu"]}
 BOD = "NV-MOCK-2691"
 
 
 def test_reporter_bod_needs_no_confirm_and_no_title():
     v = run(reporter=BOD, sheets=PII_SHEET)
-    assert outcome(v) == "card" and v["ib_people"]["rows_derived"][0]["lookup"] == []
+    # #3046: only the Monitor is looked up (the mail's AMS owner line), never the BOD reporter
+    assert outcome(v) == "card" and [p["code"] for p in v["ib_people"]["rows_derived"][0]["lookup"]
+                                      if p.get("monitor") != 1] == []
     assert v["ib_decide"]["rows_derived"][0]["confirm_line"] == "Không cần confirm: Reporter là BOD."
 
 
@@ -479,8 +463,8 @@ def test_pii_without_bod_confirm_asks_w1_04_even_for_a_truong_phong():
             comments=[comment("NV-MOCK-2602", "Mình đồng ý")])
     assert outcome(v) == "confirm-missing" and v["ib_w104"] == {"handed": True}
     d = v["ib_decide"]["rows_derived"][0]
-    assert "thành viên BOD" in d["reply_text"] and "Họ và tên" in d["reply_text"]
-    assert "NV-MOCK-2602" in d["reply_text"]  # the wrong confirmer is named
+    assert d["reply_text"] == ("Nhờ anh/chị [~NV-MOCK-2601] cung cấp thêm confirm của BOD vì yêu cầu "
+                               "xuất data này có dữ liệu cá nhân của khách hàng")  # #2936, #3047 R-26
 
 
 def test_pii_with_a_bod_comment_is_a_card_naming_the_confirmer():
@@ -500,7 +484,7 @@ def test_no_pii_reporter_pho_phong_needs_no_confirm():
     v = run(reporter="NV-MOCK-2602")
     assert outcome(v) == "card"
     assert v["ib_decide"]["rows_derived"][0]["confirm_line"] == (
-        "Không cần confirm: Reporter có chức danh Phó phòng Tài chính (từ Phó phòng trở lên), "
+        "Không cần confirm: Reporter có chức danh Phó phòng Tài chính được miễn confirm theo danh sách, "
         "template không có dữ liệu cá nhân.")
 
 
@@ -511,7 +495,9 @@ def test_no_pii_staff_needs_a_truong_phong_confirm():
     assert "Trưởng phòng Kế toán" in v["ib_decide"]["rows_derived"][0]["confirm_line"]
     v = run(reporter="NV-MOCK-2603", comments=[comment("NV-MOCK-2605", "Đồng ý")])  # Trưởng nhóm
     assert outcome(v) == "confirm-missing"
-    assert "chức danh chưa từ Phó phòng" in v["ib_decide"]["rows_derived"][0]["reply_text"]
+    # #2936: one short sentence from ams_data_export_asks (confirm_tbp), no reason paragraph
+    assert v["ib_decide"]["rows_derived"][0]["reply_text"] == (
+        "Nhờ anh/chị [~NV-MOCK-2603] cung cấp thêm confirm của Trưởng bộ phận cho yêu cầu này")  # #3047
 
 
 def test_the_reporter_cannot_confirm_their_own_ticket():
@@ -524,8 +510,12 @@ def test_a_confirm_image_is_valid_without_a_person_check():
     assert outcome(v) == "card"
     assert v["ib_decide"]["rows_derived"][0]["confirm_line"] == (
         "Confirm bằng ảnh đính kèm trên ticket (confirm.png).")
+    # #3046: the Monitor is looked up too (tagged ``monitor``) for the mail's AMS line only
     assert v["ib_people"]["rows_derived"][0]["lookup"] == [
-        {"code": "NV-MOCK-2603", "actor": "giamsatmau@example.com"}]
+        {"code": "NV-MOCK-2603", "actor": "giamsatmau@example.com"},
+        {"code": "giamsatmau", "actor": "giamsatmau@example.com", "monitor": 1}]
+    assert [a["filename"] for a in v["ib_mail"]["rows_derived"][0]["mail_attachments"]][-1] == (
+        "confirm.png")  # #3046: the confirm image is attached
 
 
 def test_the_tenant_image_limits_reach_the_download_as_integers():
@@ -533,26 +523,31 @@ def test_the_tenant_image_limits_reach_the_download_as_integers():
     assert (facts["image_max_bytes"], facts["image_max_px"]) == (300000, 1600)
 
 
-def test_an_image_template_is_read_for_pii():
+def test_an_image_is_not_a_template_any_more():
+    # #3312 R-1: the image's columns are not read for PII; an image-only ticket asks for a template
     v = run(reporter="NV-MOCK-2602", sheets={}, images={"mau.png": "Mã KH | Họ tên | Doanh thu"})
-    assert v["ib_template"]["rows_derived"][0]["has_pii"] == 1
-    assert outcome(v) == "confirm-missing"  # PII ⇒ BOD, even for a Phó phòng
+    assert v["ib_template"]["rows_derived"][0]["has_pii"] == 0
+    assert outcome(v) == "template-missing"
 
 
 def test_a_card_outcome_hands_the_mail_built_from_the_chain_template():
     v = run("wf_ams_sr_08_1", reporter="NV-MOCK-2612")
     mail = v["ib_mail"]["rows_derived"][0]
     assert mail["mail_state"] == "ready"
-    assert mail["mail_subject"] == "[AMS] Xin duyệt xuất dữ liệu chuỗi Nhà thuốc — ticket TADS-9001"
+    assert mail["mail_subject"] == ("[Request - Data - THUỐC] Hỗ trợ xuất data "
+                                    "Báo cáo doanh thu (mẫu) - tháng 10/2026")  # #3205
     assert mail["attachment_names"] == "mau-xuat.xlsx"
     assert (mail["mail_to"], mail["mail_cc"]) == (["nv.duyet.mau@fpt.com"], ["nv.cc.mau@fpt.com"])
     body = mail["mail_body_html"]
-    for part in ("TADS-9001", "Theo cửa hàng, theo tháng", "mau-xuat.xlsx", "Không cần confirm"):
+    for part in ("TADS-9001", "Theo cửa hàng, theo tháng"):
         assert part in body
+    assert "Không cần confirm" not in body  # #3342-mail: the reason is on the card only
+    assert "Không cần confirm" in mail["approval_summary"]
+    assert "<th>" in body  # #3046: the template is a table of column names; the file is attached
     assert mail["ref_files"] == ["minio://agentos/t/mau-xuat.xlsx"]  # already a platform ref
     sent = v["ib_mail_send"]["inputs"]["mail"]
     assert sent["to"] == mail["mail_to"] and sent["subject"] == mail["mail_subject"]
-    assert sent["approval_summary"].startswith("TADS-9001 · [AMS] Xin duyệt")
+    assert sent["approval_summary"].startswith("TADS-9001 · [Request - Data - THUỐC]")
     assert "mau-xuat.xlsx" in sent["approval_summary"]
     assert v["ib_w104"] == {"skipped": True} and reviews("wf_ams_sr_08_1", v) == []
 
@@ -586,14 +581,14 @@ def test_the_issue_link_is_built_from_jira_self_after_escaping():
     mail = _mail_of(self="https://jira.mock.test/rest/api/2/issue/10001")
     url = "https://jira.mock.test/browse/FADS-9001"
     assert mail["ticket_href"] == url
-    assert f'<a href="{url}">FADS-9001</a>' in mail["mail_body_html"]
+    assert f'<a href="{url}">{url}</a>' in mail["mail_body_html"]  # #3205: the URL shows
     assert f"Link ticket: {url}" in mail["approval_summary"]
 
 @pytest.mark.parametrize("self_", [None, "", "ftp://jira.mock.test/x", "javascript:alert(1)"])
 def test_a_missing_or_non_http_self_falls_back_to_the_key_without_error(self_):
     mail = _mail_of(self=self_)
     assert mail["ticket_href"] == "" and "<a " not in mail["mail_body_html"]
-    assert "theo ticket FADS-9001:" in mail["mail_body_html"]
+    assert "Ticket: FADS-9001<br>" in mail["mail_body_html"]
     assert "Link ticket" not in mail["approval_summary"] and mail["mail_state"] == "ready"
 
 def test_a_self_with_markup_never_reaches_the_link():
@@ -619,7 +614,7 @@ def test_the_rule_is_read_with_the_canonical_w1_extraction_step():
     detect = next(s for w in w1["workflows"] if w["id"] == "wf_ams_w1_01"
                   for s in w["definition"]["steps"] if s["id"] == "s02_detect")
     assert step["skill_ref"] == detect["skill_ref"] == {"skill_id": "ams_use_case_detect",
-                                                         "version": "1.1.0"}
+                                                         "version": "1.2.0"}
     assert step["depends_on"] == ["ib_facts"]
     assert "ib_rule_extract" in _steps("wf_ams_sr_07_1")["ib_mail"]["depends_on"]
     rule = next(i for i in _wf("wf_ams_sr_07_1")["definition"]["inputs"]
@@ -630,7 +625,7 @@ def test_the_rule_is_read_with_the_canonical_w1_extraction_step():
 def test_a_handed_rule_wins_and_no_model_is_asked():
     v = run(reporter="NV-MOCK-2602", rule_found="Theo kho")
     assert v["ib_rule_extract"] == {"skipped": True}
-    assert "Rule lấy data: Theo cửa hàng, theo tháng." in v["ib_mail"]["rows_derived"][0]["mail_body_html"]
+    assert "+ Theo cửa hàng, theo tháng<br>" in v["ib_mail"]["rows_derived"][0]["mail_body_html"]
 
 
 def test_without_a_handed_rule_the_ticket_text_is_extracted():
@@ -638,13 +633,13 @@ def test_without_a_handed_rule_the_ticket_text_is_extracted():
             description="Rule lấy data: theo kho, theo quý.")
     assert v["ib_rule_extract"]["document"] == ("Xin xuất dữ liệu doanh thu (mẫu)\n"
                                                 "Rule lấy data: theo kho, theo quý.")
-    assert "Rule lấy data: Theo kho, theo quý." in v["ib_mail"]["rows_derived"][0]["mail_body_html"]
+    assert "+ Theo kho, theo quý<br>" in v["ib_mail"]["rows_derived"][0]["mail_body_html"]
 
 
 def test_an_empty_extraction_says_see_the_ticket():
     v = run(reporter="NV-MOCK-2602", export_rule="", rule_found="")
     assert v["ib_rule_extract"] != {"skipped": True}
-    assert "Rule lấy data: (xem ticket)." in v["ib_mail"]["rows_derived"][0]["mail_body_html"]
+    assert "+ (xem ticket)<br>" in v["ib_mail"]["rows_derived"][0]["mail_body_html"]
 
 
 def test_a_run_that_is_not_ready_extracts_nothing():

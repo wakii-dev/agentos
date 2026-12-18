@@ -143,7 +143,7 @@ SKILL_TYPE_OP_FAMILY: dict[str, frozenset[str]] = {
     "fetch": frozenset({"fetch", "read_ref", "write_ref"}),  # write_ref: ams-w7-mail-send T-2
     "report": frozenset({"report"}),
     "narrative": frozenset({"llm_generate"}),
-    "extractor": frozenset({"extract"}),
+    "extractor": frozenset({"extract", "ui_issue_check"}),  # + ui_issue_check: vision verdict on a page screenshot (AMS INC-02.3)
     "detect": frozenset({"detect"}),
     "action": frozenset({"tool_call", "workflow_call"}),
 }

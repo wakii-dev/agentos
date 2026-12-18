@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Bảng tra cứu có tenant chủ — một nơi sửa, chép sang tenant khác</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 130px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); } .fnode.good { border-color: var(--ok); } .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); } .legend .l-err::before { background: var(--err); } .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Bảng tra cứu có tenant chủ</h1>
+  <div class="sub">Spec slug <code>pack-table-owner-tenant</code> · Issue <code>#3213</code> · Born 2026-12-15</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-15</td><td>Bản đầu. B chọn cách B (một nơi sửa, tự chép sang tenant kia; giữ rào tenant). <span class="gate">CHỜ approve spec pack-table-owner-tenant</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Yêu cầu gốc (B, 2026-12-15):</b> «nảy t config cho 01040 được confirm trên ticket ict, xong ticket lc nó lại k được confirm xong t phải vào bật tiếp cho 01040 được confirm trên lc trong khi cùng mã và của fptshop».</p>
+    <p><b>Hiện trạng (đo trên dev EKS, 2026-12-15):</b> <code>pack_tables</code> có <code>ams_title_policy_ict</code> và <code>ams_title_policy_lc</code> ở <b>cả</b> <code>fptshop</code> lẫn <code>long_chau</code> (4 bản). W7 bước <code>ib_titles</code> chọn chính sách theo nơi tra ra chức danh (<code>policy_by_company</code>: ICT → <code>${table.ams_title_policy_ict}</code>, LC → <code>${table.ams_title_policy_lc}</code>) — đúng. Nhưng <code>${table.*}</code> được bind lúc phát hành từ bảng <b>của tenant đang cài</b> (<code>skill_library._bind_step_tables</code> → <code>read_table(tenant_id, …)</code>).</p>
+    <p><b>Gốc lỗi:</b> một sự thật (chính sách chức danh của một công ty) có hai nơi lưu, mỗi tenant một bản, không gì giữ chúng giống nhau. Vi phạm ROOT "một nguồn".</p>
+    <p><b>Mong muốn:</b> mỗi bảng như vậy có một <b>tenant chủ</b>; chỉ sửa ở đó; bản ở tenant khác là bản chép, tự cập nhật khi chủ lưu, không hiện để sửa. Bật 01040 một lần ở fptshop ⇒ ticket ICT lẫn ticket LC đều nhận (sau khi phát hành lại như hôm nay).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Bảng trong pack khai được <code>owner_tenant</code> (slug, phải nằm trong <code>tenants</code> của pack).</td><td>Schema + <code>table_problems</code> nhận; slug lạ hoặc không thuộc pack ⇒ lỗi nêu tên bảng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Portal lưu bảng ở tenant chủ ⇒ cùng version, cùng dòng được ghi vào mọi tenant khác đang giữ bảng đó (cùng pack), trong <b>một</b> transaction; mỗi tenant tự đánh dấu quy trình cần phát hành lại như hiện nay.</td><td>Test: lưu ở fptshop ⇒ long_chau có version mới, <code>rows_json</code> giống hệt, <code>flagged</code> gồm quy trình của cả hai tenant; audit ghi cho từng tenant.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Ở tenant không phải chủ, bảng chép không hiện trong danh sách Bảng tra cứu và không sửa được (API).</td><td><code>list_tables</code> bỏ bảng; <code>save_version</code> ở tenant không phải chủ ⇒ từ chối, thông báo nêu tenant chủ. Platform admin cũng tuân theo (một nơi sửa).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Pack sync ở tenant không phải chủ lấy đúng dòng của tenant chủ (không gộp riêng).</td><td>Sau sync, <code>content_hash</code> version mới nhất ở mọi tenant bằng nhau; chủ được cài trước trong lượt sync.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Lần đầu bật <code>owner_tenant</code>: ô admin đã sửa ở bản chép (khác bản pack) mà chủ chưa sửa được đưa về bản chủ; cả hai cùng sửa ⇒ chủ thắng, ô đó ghi vào detail của pack sync. Không mất âm thầm.</td><td>Test: long_chau bật 01040 trong <code>_ict</code>, fptshop chưa ⇒ sau sync fptshop có 01040; cùng sửa khác nhau ⇒ giá trị fptshop + ghi chú.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Pack W7: <code>ams_title_policy_ict</code> chủ <code>fptshop</code>, <code>ams_title_policy_lc</code> chủ <code>long_chau</code>; nâng version bảng.</td><td><code>check_pack_versions --base origin/ci</code> exit 0; dev sau deploy: mỗi bảng chỉ hiện ở một tenant.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Tài liệu người dùng nêu "bảng do chuỗi X quản lý".</td><td><code>docs/guide/user-guide.html</code> + <code>agentops-user-guide.html</code> cập nhật.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <div class="flabel">Lưu trên Portal</div>
+    <div class="flow">
+      <div class="fnode act"><span class="t">Portal · fptshop</span><span class="d">sửa _ict (tenant chủ)</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode act"><span class="t">save_version</span><span class="d">ghi fptshop + chép long_chau (1 transaction)</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">Đánh dấu phát hành lại</span><span class="d">quy trình ở cả 2 tenant</span></div>
+    </div>
+    <div class="flabel">Pack sync</div>
+    <div class="flow">
+      <div class="fnode act"><span class="t">Cài tenant chủ trước</span><span class="d">merge3 như #3191</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode act"><span class="t">Tenant khác</span><span class="d">lấy đúng dòng của chủ</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">Bind lúc phát hành</span><span class="d">không đổi (đọc tenant mình)</span></div>
+    </div>
+    <div class="legend"><span class="l-accent">Đổi</span><span class="l-ok">Giữ nguyên</span></div>
+
+    <h3>Quyết định</h3>
+    <ul>
+      <li><b>AD-1 Một nơi:</b> <code>owner_tenant</code> là thuộc tính bảng trong pack (dữ liệu, không <code>if</code> theo tên bảng). Không khai ⇒ hành vi hiện nay (mỗi tenant tự sửa).</li>
+      <li><b>AD-2 Rào tenant giữ nguyên:</b> runtime và bind không đọc chéo tenant; chỉ đường ghi (<code>save_version</code>, <code>_install</code>) chép sang. Cột mới <code>pack_tables.owner_tenant TEXT NULL</code> (migration idempotent), ghi lúc cài từ pack, để <code>save_version</code> và <code>list_tables</code> biết tenant chủ mà không đọc file pack.</li>
+      <li><b>AD-3 Chép trong cùng transaction, version chung:</b> <code>save_version</code> <code>SELECT … FOR UPDATE</code> bản mới nhất của bảng ở mọi tenant giữ nó (cùng <code>pack_id</code>, <code>ORDER BY tenant_id</code> để không deadlock). Version mới = max version của mọi tenant + 1 patch, dùng chung cho mọi tenant (khoá chính <code>(tenant_id, name, version)</code> không đụng dù bản chép từng lệch). Bản chép mang cả <code>pack_rows_json</code> và <code>owner_tenant</code> của chủ. Audit + <code>propose_upgrades</code> theo từng tenant.</li>
+      <li><b>AD-4 Chép theo từng bảng sau khi cài mọi tenant (thay "chủ cài trước"):</b> W7 có <code>_ict</code> chủ fptshop và <code>_lc</code> chủ long_chau, nên không thứ tự tenant nào thoả cả hai. <code>_install</code> ở tenant không phải chủ bỏ qua bảng có chủ; sau vòng cài mọi tenant của pack <code>ho_shared</code>, <code>loader</code> gọi một bước <code>pack_tables.sync_owned_copies</code>: mỗi bảng có chủ, đọc bản mới nhất của chủ, chép sang từng tenant còn lại (version chung như AD-3). Gộp lần đầu (R-5) nằm trong bước này. Chạy override một tenant không phải chủ: lấy dòng chủ trong DB; chủ chưa có bảng ⇒ báo lỗi rõ (fail loud), không gộp riêng.</li>
+      <li><b>AD-6 Kiểm chủ:</b> <code>owner_tenant</code> phải thuộc <code>deployment.tenants</code> (pack <code>ho_shared</code>), kiểm ở cấp pack (pack không có field <code>tenants</code> ở gốc).</li>
+      <li><b>AD-7 Ghi sang tenant khác:</b> app kết nối bằng owner, cách ly bằng <code>WHERE tenant_id</code> (<code>_tenant_rls.py</code>), nên đường chép ghi được. Đây là ngoại lệ có chủ đích chỉ cho bảng có <code>owner_tenant</code>; nếu sau này bật FORCE RLS thì cần ADR cho đường này.</li>
+      <li><b>AD-5 Ngoài phạm vi:</b> tự phát hành lại (B chưa yêu cầu), ô chọn tenant trên Portal (giữ), #3178.</li>
+    </ul>
+
+    <h3>File</h3>
+    <p><code>contracts/schemas/worker-pack.schema.json</code> (+ client sinh) · <code>services/runtime/migrations/pack_tables.py</code> · <code>workforce_seed/pack_tables.py</code> · <code>pack_tables_admin.py</code> · <code>loader.py</code> · <code>packs/ams-w7-data-export.json</code> (+ authoring) · <code>services/api/routes_admin_pack_tables.py</code> (thông báo từ chối) · test mới <code>services/tests/test_pack_table_owner_tenant.py</code> · 2 file hướng dẫn. Không đụng UI code.</p>
+
+    <h3>Technology verification</h3>
+    <table><tr><th>Library</th><th>Version</th><th>Status</th></tr>
+      <tr><td>Không thêm thư viện</td><td>—</td><td><span class="ok">OK</span></td></tr></table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>R</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Schema <code>owner_tenant</code> + validate + migration cột</td><td>R-1</td><td>✅ schema + <code>pack_tables_owner.owner_problems</code> + migration; test_owner_tenant_validation, test_migration_runs_twice</td></tr>
+      <tr><td>T-2</td><td><code>save_version</code> chép + đánh dấu + audit từng tenant; từ chối ở tenant không chủ; <code>list_tables</code> ẩn</td><td>R-2, R-3</td><td>✅ <code>save_version</code> (FOR UPDATE, max+1, copy, audit/flag per tenant), <code>PackTableNotOwner</code> → 409; test_save_at_owner_…, test_non_owner_…</td></tr>
+      <tr><td>T-3</td><td>Sync: chủ trước, tenant khác lấy dòng chủ; gộp lần đầu</td><td>R-4, R-5</td><td>✅ <code>sync_owned_copies</code> sau vòng cài (AD-4), gộp lần đầu merge3; test_pack_sync_…, test_first_owner_sync_…, test_copy_ahead_…</td></tr>
+      <tr><td>T-4</td><td>Pack W7 khai chủ + nâng version</td><td>R-6</td><td>✅ W7 giữ 1.10.0 (bản RAI đã ký), hai bảng 1.0.1; check_pack_versions --base origin/ci exit 0</td></tr>
+      <tr><td>T-5</td><td>Hướng dẫn người dùng</td><td>R-7</td><td>✅ user-guide.html + agentops-user-guide.html</td></tr>
+      <tr><td>T-6</td><td>Test EKS, review, MR, kiểm dev</td><td>tất cả</td><td>⬜</td></tr>
+    </table>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>pytest PG trên EKS: <code>test_pack_table_owner_tenant.py</code> (R-1…R-5, đỏ khi gỡ) + <code>test_pack_tables_merge3.py</code>, <code>test_check_pack_versions.py</code>; full suite so danh sách đỏ với <code>ci</code> sạch.</li>
+      <li>Dev sau deploy: <code>ams_title_policy_ict</code> chỉ hiện ở fptshop, <code>_lc</code> chỉ ở long_chau; bật một mã ở fptshop ⇒ long_chau có cùng version + dòng; phát hành lại ⇒ ticket LC dùng chính sách mới.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Đọc chéo tenant (A) hay một nơi sửa + chép (B)?</td><td>B (B chọn)</td><td>2026-12-15</td></tr>
+      <tr><td>OQ-2</td><td>Tự phát hành lại sau khi lưu?</td><td>Không trong spec này</td><td>2026-12-15</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>GitLab #3213 · spec <code>pack-sync-skip-older</code> (#3191, merge3) · <code>skill_library._bind_step_tables</code> · <code>pack_tables_admin.save_version</code></li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-12-15</h3>
+    <p>Rà thiết kế độc lập: CHƯA ĐẠT. (1) "Cài tenant chủ trước" không thoả được hai bảng có chủ khác nhau (W7). (2) "Version mới = version chủ" đụng khoá chính khi bản chép đã lệch version. (3) Thiếu khoá <code>FOR UPDATE</code>. (4) Tenant nằm ở <code>deployment.tenants</code>, không phải <code>tenants</code>. Đã kiểm lại trên code (<code>migrations/pack_tables.py</code> PK, <code>pack_v2.deployment_tenants</code>, pack W7) và sửa AD-3, AD-4, thêm AD-6, AD-7. Requirements không đổi.</p>
+    <h3>Pass 2 — 2026-12-15</h3>
+    <p>Thiết kế sau sửa: chép theo từng bảng sau vòng cài, version chung = max + 1, khoá theo thứ tự tenant. Rà thiết kế: ĐẠT (lỗi của pass 1 đã xử lý ở AD-3/AD-4/AD-6/AD-7).</p>
+  </section>
+</div>
+</body>
+</html>

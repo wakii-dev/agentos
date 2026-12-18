@@ -202,31 +202,29 @@ def test_inc11_entry_check_is_one_go_flag_and_one_reason_in_the_fold():
     facts = f"{INC11_CHECK}.rows_derived.0"
     assert steps[INC11_CHECK]["depends_on"] == [READ] and steps[READ]["depends_on"] == []
     derived = {d["as"]: d["expr"] for d in steps[INC11_CHECK]["params"]["derivations"]}
-    assert derived["go"] == "1 if col['has_media'] and col['has_monitor'] == 1 else 0"
+    # #3018: > 5 order codes is the third stop of the same flag (the reason asks to split the ticket)
+    assert derived["go"] == "1 if col['has_media'] and col['has_monitor'] == 1 and col['over_cap'] == 0 else 0"
     assert derived["lookup"].endswith("if col['go'] == 1 and col['has_ticket_code'] == 1 else []")  # by ticket
     assert derived["lookup_code"].endswith("if col['go'] == 1 and col['has_ticket_code'] == 0 else []")  # by code (#2848)
     # the image/clip reason is the FIRST branch of the one sentence (AD-12)
     assert derived["stop_reason"].index("not col['has_media']") < derived["stop_reason"].index(
-        "Ticket chưa có Monitor")  # #2848: the Monitor is the last branch (no ticket-code branch any more)
+        "Ticket chưa có Monitor")  # #2848: no ticket-code branch any more
     assert "mã phiếu khám" not in derived["stop_reason"]
-    # #2700: the RSA lookup follows the image gate, which passes the lookup through (or empties it)
-    assert steps[INC11_ORDER]["for_each"]["over"] == "${s00d_image_gate.rows_derived.0.lookup}"
+    # #2700 / #3018: the RSA lookup follows the gate over every order, which passes the lookup through (or empties it)
+    gate = "s00d2_gate_all.rows_derived.0"
+    assert steps[INC11_ORDER]["for_each"]["over"] == "${" + gate + ".lookup}"
     by_code = "s01a2_get_vaccine_order_by_code"
-    assert steps[INC11_FOLD]["guard"] == (
-        f"{facts}.go == 1 and ({INC11_ORDER}.items.0.orderCode or {by_code}.items.0.orderCode)")
+    found = "s01a3_order_rows.rows_derived.0.n_found == s01a3_order_rows.rows_derived.0.n_orders"
+    assert steps[INC11_FOLD]["guard"] == f"{facts}.go == 1 and {found}"
     cases = steps[INC11_FOLD]["degrade_when_skipped"]["cases"]
     assert cases[0] == {"when": f"{facts}.go != 1", "reason": "${" + facts + ".stop_reason}"}
     assert steps[INC11_ORDER]["for_each"]["on_item_error"] == "continue"
     # #2700: a blocked image (verdict clear) is its own reason, so "order not found" never says it
-    gate = "s00d_image_gate.rows_derived.0"
-    assert [c["when"] for c in cases[1:]] == [
-        f"{gate}.verdict == 'clear'",
-        f"{facts}.go == 1 and ({INC11_ORDER}.failed > 0 or {by_code}.failed > 0)",
-        f"{facts}.go == 1 and {facts}.has_ticket_code == 1 and not {INC11_ORDER}.items.0.orderCode"
-        f" and not {INC11_ORDER}.failed and {gate}.verdict != 'clear'",
-        f"{facts}.go == 1 and {facts}.has_ticket_code == 0 and not {by_code}.items.0.orderCode"
-        f" and not {by_code}.failed and {gate}.verdict != 'clear'",
-    ]
+    whens = [c["when"] for c in cases[1:]]
+    assert whens[0] == f"{gate}.verdict == 'clear'"
+    assert whens[1] == f"{facts}.go == 1 and ({INC11_ORDER}.failed > 0 or {by_code}.failed > 0)"
+    assert all(f"{gate}.verdict != 'clear'" in w and "n_found != s01a3_order_rows.rows_derived.0.n_orders" in w
+               for w in whens[2:]) and len(whens) == 4
     assert "degrade_when_skipped" not in steps[INC11_ORDER]  # an empty for_each is a success
 
 

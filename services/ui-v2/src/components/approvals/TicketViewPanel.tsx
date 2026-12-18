@@ -24,7 +24,7 @@ const MSG = defineMessages({
   priority: { id: "work.approvals.ticket-view.priority", defaultMessage: "Mức ưu tiên", description: "Nhãn mức ưu tiên ticket" },
   reporter: { id: "work.approvals.ticket-view.reporter", defaultMessage: "Người tạo", description: "Nhãn người tạo ticket" },
   status: { id: "work.approvals.ticket-view.status", defaultMessage: "Trạng thái", description: "Nhãn trạng thái ticket" },
-  monitor: { id: "work.approvals.ticket-view.monitor", defaultMessage: "Monitor", description: "Nhãn tài khoản Monitor đã gắn cho ticket" },
+  monitor: { id: "work.approvals.ticket-view.monitor", defaultMessage: "Monitor hiện tại trên ticket", description: "Nhãn tài khoản Monitor đang gắn trên ticket lúc tạo phiếu (khác ô «Monitor sẽ ghi» của phiếu, #3287)" },
   setLabel: { id: "work.approvals.ticket-view.set-label", defaultMessage: "Các ticket", description: "Nhãn dòng tóm tắt tập ticket của phiếu gom nhiều ticket" },
   description: { id: "work.approvals.ticket-view.description", defaultMessage: "Mô tả", description: "Nhãn mô tả ticket Jira (bản chụp lúc tạo phiếu)" },
   descriptionMore: { id: "work.approvals.ticket-view.description-more", defaultMessage: "Xem thêm", description: "Nút mở rộng mô tả ticket đang bị thu gọn" },

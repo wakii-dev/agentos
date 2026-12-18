@@ -7,8 +7,8 @@
  * duyệt (R-32), nguồn sinh, người huỷ (nhãn vai theo phòng ban, R-27), mã lý do huỷ.
  * Không còn trạng thái cũ (`changes_requested`, `archived`) trong ô lọc.
  *
- * MỘT ô tìm (R-25): số thuần / chữ ⇒ `q` của server; dạng mã `VB-…` ⇒ khớp mã hiển thị
- * trên trang đã tải (`kbFaqFilters.isDisplayCodeTerm`).
+ * MỘT ô tìm (R-25): số thuần / chữ ⇒ `q` của server; dạng mã `VB-…` ⇒ `display_code` của
+ * server (`kbFaqFilters.isDisplayCodeTerm`, #3112).
  */
 import { useId, useState, type ReactNode } from "react";
 import { useDebouncedCommit } from "@/lib/kbDebounce";

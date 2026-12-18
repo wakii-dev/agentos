@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>W7 duyệt dữ liệu cá nhân và tiêu đề mail</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>W7: AMS duyệt nhận định dữ liệu cá nhân, template không dùng ảnh, mail gọn</h1>
+  <div class="sub">Spec slug <code>ams-w7-pii-review-mail-title</code> · Issues <code>#3312</code> <code>#3316</code> <code>#3318</code> · Born 2026-12-17 · Áp: W7 SR-06.1 / SR-07.1 / SR-08.1</div>
+
+  <h2>Changelog</h2>
+  <section class="card"><table>
+    <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-12-17</td><td>Bản đầu, gom 3 issue theo yêu cầu của B. <span class="gate">CHỜ approve spec ams-w7-pii-review-mail-title</span></td></tr>
+  </table></section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Yêu cầu gốc (B):</b></p>
+    <ul>
+      <li>#3312: «log issue vụ w7 cũng bỏ ảnh nhé (khoan fix vì t cần gom lại thông tin fix 1 lần)».</li>
+      <li>#3316: «với luồng ai nhận định cần bod confirm ⇒ sinh 1 phiếu duyệt … ams vào duyệt tay: đồng ý ⇒ đi tiếp luồng bod; không đồng ý ⇒ đi tiếp luồng thường; từ chối phiếu ⇒ dừng run» · «trên phiếu duyệt có đầy đủ template và chia theo ai bắt các cột nào thuộc nhóm nào (phần thông tin ticket thì giữ như hiện tại)».</li>
+      <li>#3318: «content mail k thụt dòng đúng» · «mang ams phụ trách xuống dòng dưới ticket» · «tiêu đề mail đổi thành tiêu đề ticket - thời gian … có llm hỗ trợ» · «prefix [Request - Data - *] Hỗ trợ xuất data cố định» · «dùng model viết lại … nhưng vẫn phải đúng format» · «thời gian model ghép lun … lấy đúng thời gian detect được».</li>
+    </ul>
+    <p><b>Hiện trạng (code <code>ci</code>, block <code>authoring/blocks/ams_data_export.json</code>; dev):</b></p>
+    <ul>
+      <li><code>ib_template.template_source</code> ưu tiên: bảng tính → <b>ảnh (OCR)</b> → danh sách gõ tay. Kiểm dữ liệu cá nhân chạy trên nguồn được chọn. W1-01 đã bỏ ảnh (#3259) ⇒ lệch.</li>
+      <li><code>ib_decide.need</code>: reporter BOD ⇒ không cần; <code>has_pii</code> (một tên cột khớp 1 trong 9 mẫu <code>ams_pii_column_aliases</code>) ⇒ <b>cần BOD ngay</b>; không ⇒ theo chức danh. Ví dụ TADS-69102 (<code>run_b20e9ef3f72f4bab</code>): «Địa chỉ gửi», «Địa chỉ nhận» ⇒ cần BOD dù reporter là Phó phòng.</li>
+      <li>W7 không có bước duyệt nào; phiếu duy nhất là <code>wf_mail_send.approve_send</code> (người duyệt Monitor, <code>ams.approver</code>, không bật tự duyệt). Bước <code>approval</code> chỉ có 2 kết cục (<code>approval_decision.approval_branch</code>: duyệt ⇒ đi tiếp, khác ⇒ dừng).</li>
+      <li><code>ib_mail</code>: <code>{export_rule}</code> nhiều dòng thay nguyên văn ⇒ dòng sau mất thụt và còn <code>*</code> của Jira (FADS-54141). Mẫu tiêu đề <code>[Request - Data - ICT] Hỗ trợ xuất data {export_purpose} - {export_period}</code>. Mẫu ở bảng <code>ams_data_export_chains</code>; ô body đã sửa tay trên Portal (1.4.3 fptshop).</li>
+    </ul>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance</th><th>Priority</th></tr>
+    <tr><td>R-1 (#3312)</td><td>Template của W7 chỉ lấy từ tệp bảng tính, rồi danh sách gõ tay (mô tả hoặc comment reporter). Ảnh không còn là nguồn template; ảnh xác nhận giữ vai trò cũ.</td><td>Ticket có ảnh + danh sách gõ tay ⇒ template = danh sách, PII kiểm trên danh sách. Chỉ có ảnh ⇒ thiếu template (W1-04 xin template như ca thiếu hiện tại).</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-2 (#3316)</td><td>AI không thấy cột dữ liệu cá nhân ⇒ luồng hiện tại, không đổi gì.</td><td>Golden/test hiện có của ca không PII không đổi.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-3 (#3316)</td><td>AI thấy cột dữ liệu cá nhân và reporter không phải BOD ⇒ một phiếu cho AMS (Monitor, <code>ams.approver</code>) trước khi xin confirm / gửi mail. Phiếu có: phần thông tin ticket <b>như phiếu hiện tại</b>; <b>toàn bộ template</b> (nguồn + mọi cột); <b>các cột AI bắt, chia theo nhóm</b> dữ liệu cá nhân; kết luận của AI.</td><td>TADS-69102 dựng lại ⇒ phiếu có 17 cột và nhóm «địa chỉ cư trú: Địa chỉ gửi, Địa chỉ nhận».</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-4 (#3316)</td><td>AMS chọn: <b>Đồng ý với AI</b> ⇒ luồng BOD; <b>Không đồng ý với AI</b> ⇒ luồng thường (chức danh → miễn / TBP); <b>Từ chối phiếu</b> ⇒ dừng run, AMS tự xử lý.</td><td>3 test, mỗi lựa chọn một ca. Reporter BOD ⇒ không có phiếu. Chưa duyệt ⇒ chưa gửi mail.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-5 (#3316)</td><td>Một phiếu cho mỗi <b>lượt</b> W7 có dữ liệu cá nhân (B chọn b, 2026-12-17): ticket đổi ⇒ W7 chạy lại ⇒ AMS có thể duyệt lại. Không ảnh hưởng cờ tự duyệt / người duyệt hiện có; phiếu mới không tự duyệt được.</td><td>Id các bước cũ và phiếu gửi mail không đổi; test phiếu từ chối tự duyệt.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-6 (#3318)</td><td>Giá trị nhiều dòng thay vào mẫu mail (vd <code>{export_rule}</code>) giữ thụt lề: mỗi dòng sau lấy cùng phần đầu dòng của dòng chứa chỗ giữ chỗ, bỏ dấu gạch đầu dòng Jira (<code>*</code>, <code>-</code>, <code>#</code>). Tầng chung, mọi chỗ giữ chỗ.</td><td>FADS-54141: mọi dòng rule có <code>&nbsp;&nbsp;&nbsp;&nbsp;+ </code>, không còn <code>*</code>.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-7 (#3318)</td><td>«AMS phụ trách» xuống dưới «Ticket»: sửa mẫu body <b>trên Portal</b> (ô đã có sửa tay; sửa trong pack sẽ đè mất theo luật gộp #3191). Mình đưa đúng nội dung để B dán.</td><td>Mail mẫu sau khi B sửa: dòng Ticket trước, AMS phụ trách sau.</td><td><span class="pill p2">Should</span></td></tr>
+    <tr><td>R-8 (#3318)</td><td>Tiêu đề mail = <code>[Request - Data - &lt;chuỗi&gt;] Hỗ trợ xuất data &lt;title_part&gt; - &lt;period_part&gt;</code>. Prefix, dấu <code>-</code> do code ghép. Model tự host <b>luôn</b> viết <code>title_part</code> (cụm danh từ tiếng Việt tự nhiên, hoa đúng tên riêng, không lặp prefix, không thời gian, ≤ 80 ký tự) và <code>period_part</code> (viết lại thời gian <b>đã detect</b> cho dễ đọc).</td><td>Hai ví dụ của B ⇒ «… Hỗ trợ xuất data bán hàng qua GrabMart - 29/09 - 07/10/2026», «… Hỗ trợ xuất data báo cáo CSAT Long Châu - tháng 11/2026».</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-9 (#3318)</td><td>Kiểm tất định đầu ra model trước khi ghép: <code>title_part</code> — độ dài, không xuống dòng / tag / mã SR-INC / ngày tháng / cụm «hỗ trợ / xuất / export / cung cấp data» ở đầu, mọi từ nội dung có trong tiêu đề hoặc mục đích ticket; <code>period_part</code> — tập số ngày/tháng/năm <b>đúng bằng</b> thời gian detect (năm chỉ thêm khi detect có hoặc = năm tạo ticket), chỉ chữ nối thời gian. Không đạt / lỗi ⇒ bản tất định (bỏ tag, mã, cụm hành động, thời gian; HOA ⇒ thường) và thời gian detect nguyên văn. Không detect được thời gian ⇒ không tự thêm.</td><td>Test model giả: đúng ⇒ dùng; bịa từ / đổi số / sai format / lỗi ⇒ bản tất định. Metric + ai_invocations mỗi lần gọi.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-10</td><td>Không ảnh hưởng use case khác và W1 / W2 / W5 / W6.</td><td>Chỉ 3 workflow W7 + bảng / library của chúng đổi; test hiện có xanh so với <code>ci</code> sạch.</td><td><span class="pill p1">Must</span></td></tr>
+  </table></section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <div class="flow">
+      <div class="fnode act"><span class="t">ib_template</span><span class="d">tệp → gõ tay (bỏ ảnh)</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">ib_pii_review</span><span class="d">phiếu AMS khi có PII</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">ib_decide</span><span class="d">đọc lựa chọn AMS</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">ib_mail_title → ib_mail</span><span class="d">model + kiểm · thụt dòng</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">wf_mail_send</span><span class="d">không đổi</span></div>
+    </div>
+    <div class="legend"><span class="l-accent">Đổi / mới</span><span class="l-ok">Giữ nguyên</span></div>
+    <ul>
+      <li><b>AD-1 Bỏ ảnh (R-1):</b> <code>template_source</code> = <code>'sheet'</code> nếu có tệp đọc được, else <code>'description'</code> nếu ≥2 cột gõ tay, else <code>''</code>. <code>template_images</code> không còn vào nhánh template; <code>confirm_images</code>, OCR cho ảnh xác nhận giữ nguyên. <code>template_missing</code> tính lại không dựa vào ảnh.</li>
+      <li><b>AD-2 Phiếu (R-3, R-4):</b> bước mới <code>ib_pii_review</code> kiểu <code>approval</code>, <code>approver_role: ams.approver</code>, <code>approver_from: ${monitor}</code> (như phiếu gửi mail), guard <code>has_pii == 1 and reporter không BOD</code>. Ba kết cục dựa trên cơ chế có sẵn, không mở đường mới: input mới của workflow <code>pii_review</code> (<code>agree</code> | <code>disagree</code>, mặc định <code>agree</code>) khai trong <code>editable_inputs</code> của phiếu (<code>approval_amendments</code>) với <code>amend_recheck_guard: false</code>; <b>Duyệt</b> ⇒ đi tiếp với giá trị AMS chọn; <b>Từ chối</b> ⇒ <code>on_reject</code> dừng như mọi phiếu. <code>ib_decide.need</code>: <code>has_pii and pii_review == 'agree'</code> ⇒ <code>'bod'</code>; <code>disagree</code> ⇒ bỏ qua PII, xét chức danh.</li>
+      <li><b>AD-3 Nội dung phiếu (R-3):</b> <code>payload.summary</code> = khối ticket <b>giống phiếu hiện tại</b> (dùng lại <code>ticket_view</code> + dòng tóm tắt hiện có) + «Template (nguồn: …): cột1, cột2, …» (đủ mọi cột) + «AI nhận định cột dữ liệu cá nhân:» mỗi nhóm một dòng «&lt;nhóm&gt;: cột, cột» + «Đồng ý = cần BOD confirm; Không đồng ý = đi luồng thường; Từ chối = dừng, AMS xử lý tay». Tên cột escape theo đường hiển thị phiếu hiện có.</li>
+      <li><b>AD-4 Một phiếu mỗi lượt (R-5, đổi 2026-12-17):</b> không có cơ chế dùng lại quyết định phiếu giữa các lượt (<code>item_key</code>/<code>item_version</code> chỉ dành cho handoff; không file <code>approval_*.py</code> nào đọc). B chọn <b>(b)</b>: mỗi lượt W7 có PII là một phiếu, chấp nhận AMS có thể duyệt lại khi ticket đổi. Phiếu có <code>editable_inputs</code> ⇒ <code>approval_auto_rules.step_refusal</code> luôn từ chối tự duyệt. Id các bước cũ không đổi.</li>
+      <li><b>AD-5 Thụt dòng (R-6):</b> trong <code>ib_mail</code>, trước khi thay, mỗi chỗ giữ chỗ trong mẫu được tách «phần đầu dòng» (khoảng trắng + dấu <code>+ / - / •</code> + khoảng trắng); giá trị nhiều dòng: bỏ dấu đầu dòng Jira ở đầu mỗi dòng, các dòng từ thứ 2 nối <code>'\n' + phần đầu dòng</code>. Áp chung mọi chỗ giữ chỗ (không theo tên).</li>
+      <li><b>AD-6 Mẫu body (R-7):</b> không đổi pack. Sau merge mình gửi B nội dung ô <code>mail_body_template</code> mới (đảo 2 dòng, giữ «Dear anh Khôi») cho từng dòng fptshop / long_chau.</li>
+      <li><b>AD-7 Tiêu đề (R-8, R-9):</b> skill extractor mới <code>ams_mail_title_write@1.0.0</code> (library-ams-intake, L0, tier text H100, redact PII fail-closed, timeout + max_tokens, mẫu <code>reply_approval_classify</code> #3149). Đầu vào: tiêu đề ticket, mục đích, thời gian detect, năm tạo ticket. Prompt nêu đúng format cuối + ví dụ đúng/sai, yêu cầu JSON <code>{title_part, period_part}</code>, đọc qua bộ parse chung. Bước tính tất định <code>ib_mail_title</code> sau model kiểm R-9 và trả <code>title_part</code>, <code>period_part</code> (hoặc bản tất định). Chỗ giữ chỗ mới <code>{ticket_title_short}</code>, <code>{period_text}</code>. Mẫu tiêu đề trong bảng <code>ams_data_export_chains</code> đổi thành <code>[Request - Data - ICT|LC] Hỗ trợ xuất data {ticket_title_short} - {period_text}</code> qua pack (ô tiêu đề chưa sửa tay trên dev; nếu đã sửa thì gộp #3191 cho pack thắng và ghi chú — mình kiểm trước khi merge và báo).</li>
+      <li><b>AD-8 Version / RAI:</b> nâng 3 workflow W7 vượt bản đang chạy trên dev (hiện 5.3.0 / 4.4.0), bảng <code>ams_data_export_chains</code>, library-ams-intake; <code>pack_version</code> W7 giữ 1.11.0 ⇒ không ký lại RAI (kiểm bằng <code>test_gov_rai_records</code>; nếu buộc nâng ⇒ A ký trước merge). Sau deploy cần phát hành lại 3 quy trình.</li>
+      <li><b>AD-9 Điều chỉnh sau rà thiết kế (pass 1):</b>
+        (a) <code>pii_review</code> khai trong <code>inputs</code> của cả 3 fragment (<code>enum [agree, disagree]</code>, <code>default agree</code>, không <code>handoff_only</code>); W1 không truyền ⇒ thiếu giá trị coi như <code>agree</code> (an toàn: nghiêng về BOD), có test.
+        (b) <code>ib_decide</code> <code>depends_on</code> <code>ib_pii_review</code>; không thêm <code>ib_pii_review</code> vào guard bước sau (phiếu bị bỏ qua khi không PII không phải từ chối). Test: đổi sang <code>disagree</code> ⇒ <code>need</code> không còn <code>bod</code>, phiếu không mở lại.
+        (c) Bỏ mọi nhánh <code>template_source == 'image'</code> (<code>pii_hits</code>, danh sách tệp, dòng tóm tắt, <code>template_missing</code>). <code>image-role-unclear</code> giữ cho ảnh xác nhận. Đổi hành vi có chủ ý: ticket <b>chỉ có ảnh xác nhận</b>, không tệp và &lt;2 cột gõ tay ⇒ <code>template-missing</code> ⇒ W1-04 xin template (trước đây có thể đi tiếp bằng ảnh). Có golden/test.
+        (d) Test hình dạng trường trên phiếu: <code>pii_review</code> hiện thành ô chọn 2 giá trị, API từ chối giá trị khác. <b>Nếu không hiện được thành ô chọn thì dừng và hỏi B</b>, không làm đường khác.
+        (e) Giá trị vào <b>tiêu đề</b> luôn gộp thành một dòng (xuống dòng ⇒ dấu cách); thụt dòng AD-5 chỉ áp cho body. Có test.
+        (f) <code>ib_mail_title</code> guard <code>ib_decide…outcome == 'card'</code> (không gọi model khi đi W1-04 / dừng); <code>ib_mail</code> <code>depends_on</code> nó; model trả rỗng ⇒ bản tất định.</li>
+      <li><b>Autonomous Decisions (khi làm, 2026-12-17):</b>
+        AD-10 thêm hàm <code>lower_text(value)</code> vào bộ biểu thức (hàm đóng, an toàn với null, kiểm kiểu, đối xứng <code>upper_text</code>; engine có cho <code>str.lower</code> nhưng biểu thức pack dùng bộ hàm đóng) — cần cho tiêu đề ticket VIẾT HOA (R-9).
+        AD-11 KHÔNG đổi bảng <code>ams_data_export_asks</code>: câu của bảng là «câu hệ thống» dùng chung với W6 SR-09.1 (#3179); ticket chỉ có ảnh nhận đúng câu xin template hiện có.
+        AD-12 Bản tất định của tiêu đề: tiêu đề ticket bỏ [tag], <code>&lt;</code>/<code>&gt;</code>, mã SR/INC, ngày, cụm «nhờ/xin/hỗ trợ/yêu cầu/cần» + «xuất/export/cung cấp/lấy» + «data/dữ liệu» ở đầu; toàn chữ HOA ⇒ thường; ≤ 80 ký tự; trống ⇒ mục đích. <code>ib_mail_title</code> không chạy ⇒ <code>{ticket_title_short}</code> = mục đích.
+        AD-13 Kiểm thời gian: tập số của model = tập số đã detect; năm model thêm chỉ chấp nhận khi = năm tạo ticket; chỉ chữ số, dấu phân cách và từ thời gian (từ/đến/hết/ngày/tháng/năm/quý/tuần/và).
+        AD-14 W2 SR-20.1 (<code>s03a_mail</code>, bản chép params ib_mail) KHÔNG đổi (R-10); test so sánh hai bản (<code>test_ams_2756</code>) vốn đã đỏ trên ci sạch — cần issue riêng.
+        AD-15 Phiếu <code>ib_pii_review</code>: <code>editable_inputs [{pii_review, required}]</code>, <code>amend_recheck_guard: false</code>, guard <code>stage == 'ready' and reporter_bod == 0 and has_pii == 1</code>; <code>ib_decide.confirm_line</code> nói «AMS không đồng ý nhận định dữ liệu cá nhân của AI» khi disagree.</li>
+    </ul>
+    <h3>Technology verification</h3>
+    <table><tr><th>Thành phần</th><th>Version</th><th>Status</th></tr><tr><td>Không thêm thư viện; model qua <code>LLMService</code>; phiếu qua <code>approval</code> + <code>editable_inputs</code> có sẵn</td><td>—</td><td><span class="ok">OK</span></td></tr></table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Task</th><th>R</th><th>Status</th></tr>
+    <tr><td>T-1</td><td>Bỏ ảnh khỏi nguồn template W7</td><td>R-1</td><td>✅ ib_template bỏ template_images; test_ams_3316 (ảnh-only ⇒ template-missing, ảnh + danh sách ⇒ danh sách), golden c_ ⇒ template-missing</td></tr>
+    <tr><td>T-2</td><td>Phiếu <code>ib_pii_review</code> + input <code>pii_review</code> + <code>ib_decide</code> đọc lựa chọn + lặp phiếu theo template</td><td>R-2…R-5</td><td>✅ ib_pii_review + input pii_review (3 fragment) + ib_decide.need; test_ams_3316 (TADS-69102 17 cột + nhóm «địa chỉ cư trú: Địa chỉ gửi, Địa chỉ nhận», agree/disagree/thiếu, BOD không phiếu, ô chọn 2 giá trị, từ chối tự duyệt), golden h_/i_ duyệt agree</td></tr>
+    <tr><td>T-3</td><td>Thụt dòng giá trị nhiều dòng trong mail</td><td>R-6</td><td>✅ ib_mail value_lines / tpl_leads / body_values; test FADS-54141 (mọi dòng «    + », không «*»), tiêu đề một dòng</td></tr>
+    <tr><td>T-4</td><td>Skill <code>ams_mail_title_write</code> + <code>ib_mail_title</code> + mẫu tiêu đề</td><td>R-8, R-9</td><td>✅ library-ams-intake 1.23.0 ams_mail_title_write@1.0.0; ib_mail_title_model + ib_mail_title; chains 1.6.0 mẫu tiêu đề; test 2 mẫu R-8 + model giả đúng/sai/lỗi</td></tr>
+    <tr><td>T-5</td><td>Test (TADS-69102, FADS-54141, 2 tiêu đề mẫu, model giả, use case khác); so <code>ci</code> sạch</td><td>tất cả</td><td>✅ test_ams_3316 (46) + cập nhật test có sẵn theo spec; so ci sạch: handoff ams-w7-pii-review-mail-title-stage-1-done.md</td></tr>
+    <tr><td>T-6</td><td>Review, MR, deploy, phát hành lại, gửi B nội dung mẫu body (R-7), kiểm 1 ticket thật</td><td>tất cả</td><td>⬜</td></tr>
+  </table></section>
+
+  <h2>Verification</h2>
+  <section class="card"><ul>
+    <li>EKS pytest: test mới + test W7 hiện có (<code>test_s1_w7_pack</code>, <code>test_ams_2613_w7_flow</code>, <code>test_ams_3259_*</code>, <code>test_ams_3149_*</code>, <code>test_gov_rai_records</code>); so danh sách đỏ với <code>ci</code> sạch cùng sha.</li>
+    <li>Dev: một ticket có cột PII ⇒ phiếu đúng nội dung; thử 3 lựa chọn; mail có tiêu đề mới và rule thụt đúng.</li>
+  </ul></section>
+
+  <h2>Open Questions</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+    <tr><td>OQ-1</td><td>AMS duyệt <b>hai phiếu</b> (phiếu nhận định PII rồi phiếu gửi mail) hay gộp nhận định vào phiếu gửi mail?</td><td>Mặc định theo yêu cầu: <b>phiếu riêng</b> (B nói «sinh 1 phiếu duyệt»). Chờ B xác nhận khi approve.</td><td>—</td></tr>
+    <tr><td>OQ-2</td><td>Ảnh còn là template?</td><td>Không (B)</td><td>2026-12-17</td></tr>
+    <tr><td>OQ-3</td><td>Tiêu đề: model luôn viết, cả thời gian, giữ format?</td><td>Có, kiểm tất định (B)</td><td>2026-12-17</td></tr>
+  </table></section>
+
+  <h2>References</h2>
+  <section class="card"><ul><li>#3312 · #3316 · #3318 · #3259 · #3149 · #3191 · <code>approval_amendments.py</code> · <code>approval_auto_rules.py</code></li></ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card"><h3>Pass 2 — 2026-12-17</h3><p>Khi làm phát hiện AD-4 dựa trên cơ chế không có (dùng lại quyết định phiếu giữa các lượt). Đã kiểm trên code; B chọn (b): một phiếu mỗi lượt. Sửa R-5, AD-4.</p><h3>Pass 1 — 2026-12-17</h3><p>Rà thiết kế độc lập: ĐẠT, kèm 6 điều chỉnh (input khai ở fragment + mặc định, thứ tự phụ thuộc, liệt kê đủ nhánh ảnh và đổi hành vi ca chỉ có ảnh xác nhận, test ô chọn trên phiếu, tiêu đề một dòng, guard bước tiêu đề) — ghi vào AD-9.</p></section>
+</div>
+</body>
+</html>

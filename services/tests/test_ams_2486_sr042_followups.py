@@ -97,7 +97,11 @@ def test_the_ticket_is_read_with_the_runner_pat_like_the_other_flows():
     pack = json.loads((__import__("pathlib").Path(__file__).resolve().parents[1] / "runtime"
                        / "workforce_seed" / "packs" / W5).read_text("utf-8"))
     keys = [m["server_key"] for m in pack["mcp_servers"]]
-    assert "jira" not in keys and "jira-requester-read" in keys
+    assert "jira-requester-read" in keys
+    # #2746 (7a46b6d50): W5 now also declares «jira» for SR-01.2's monitor lookup
+    # (jira_get_user_access, runner_pat); SR-04.2 itself still uses no «jira» skill
+    assert not [sid for sid, s in steps.items()
+                if (s.get("skill_ref") or {}).get("skill_id", "").startswith("mcp_jira_jira_")]
 
 
 def _state(**over) -> str:

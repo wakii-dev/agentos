@@ -330,3 +330,15 @@ def test_a_form_answer_stores_the_card_it_answers_and_get_returns_it(
                     "CoworkConversationDetail")
     assert [(t["role"], t["answers_turn_id"]) for t in detail["turns"]] == [
         ("user", None), ("assistant", None), ("user", "turn_form_1"), ("assistant", None)]
+
+
+@pytest.mark.parametrize(("decision", "stored"), [("approve", "Đồng ý"), ("cancel", "Thôi")])
+def test_an_answered_confirm_card_is_stored_in_the_words_cowork_reads_back(decision, stored):
+    """``apps/cowork/src/ui/restoreTurns.ts::STORED_DECISION`` tells from them which answer the
+    card got (#3300): another wording would bring its buttons back."""
+    from types import SimpleNamespace
+
+    from services.api._cowork_transcript import answers_turn_id, user_text
+
+    message = SimpleNamespace(kind="confirm", decision=decision, of_turn="turn_1")
+    assert (user_text(message), answers_turn_id(message)) == (stored, "turn_1")

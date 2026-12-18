@@ -253,21 +253,22 @@ def _positive_int(name: str, default: int, *, minimum: int = 1) -> int:
 def kb_faq_autogen_enabled(*, tenant_id: str | None = None) -> bool:
     """Whether ingest derives + auto-publishes FAQ/facts (``AGENTOS_KB_FAQ_AUTOGEN``).
 
-    DEFAULT ON: ADR-0055 is Accepted and the gate is the safety mechanism, so the
-    feature is not experimental. The flag exists to let an operator stop the LLM
-    spend on a tenant that only wants plain RAG, and to disable derivation during an
+    DEFAULT ON (ADR-0055). The flag lets an operator stop the LLM spend on a tenant
+    that only wants plain RAG / hybrid-curated FAQs, or pause derivation during an
     incident WITHOUT un-publishing anything already gated.
 
-    Resolution order: per-tenant ``tenant_config['kb.faq_autogen']`` → env →
-    default ``True``."""
+    Resolution: tenant ``kb.faq_autogen`` (admin flag, #3194) → env → ``True``."""
     if tenant_id:
         override = _tenant_flag_override("kb.faq_autogen", tenant_id)
         if override is not None:
             return override
     env = os.environ.get("AGENTOS_KB_FAQ_AUTOGEN")
-    if env is not None:
-        return env.lower() in ("1", "true")
-    return True
+    return True if env is None else env.lower() in ("1", "true")
+
+
+def kb_faq_autogen_source() -> str:
+    """Source badge for ``kb_faq_autogen_enabled`` with no per-tenant override."""
+    return "env" if os.environ.get("AGENTOS_KB_FAQ_AUTOGEN") is not None else "default"
 
 
 def kb_gate_version() -> str:
@@ -306,7 +307,6 @@ def kb_faq_max_sections() -> int:
 #: line of defence). Do NOT treat it as a tuned number.
 KB_EVIDENCE_GATE_TAU_DEFAULT = 0.5
 
-
 #: v2 kb-harness-hardening R-11: cosine sim at which a new FAQ is flagged
 #: ``needs_dup_review`` vs its nearest same-tenant neighbour (B approved 0.90) — a FLAG
 #: for HR, not a block. Re-measured on the v2 CI corpus (median 0.9372) and KEPT at
@@ -331,8 +331,7 @@ def _unit_float(name: str, default: float) -> float:
 
 
 def kb_evidence_gate_threshold() -> float:
-    """τ for the decision-model evidence gate
-    (``AGENTOS_KB_EVIDENCE_GATE_TAU``, default 0.5)."""
+    """τ for the decision-model evidence gate (``AGENTOS_KB_EVIDENCE_GATE_TAU``, default 0.5)."""
     return _unit_float("AGENTOS_KB_EVIDENCE_GATE_TAU", KB_EVIDENCE_GATE_TAU_DEFAULT)
 
 
@@ -388,9 +387,8 @@ def get_worker_graceful_shutdown_timeout_s() -> int:
 def get_activity_heartbeat_interval_s() -> int:
     """Heartbeat interval for long activities in seconds
     (``AGENTOS_ACTIVITY_HEARTBEAT_INTERVAL_S``, default 20, minimum 1)."""
-    return _positive_int(
-        "AGENTOS_ACTIVITY_HEARTBEAT_INTERVAL_S", ACTIVITY_HEARTBEAT_INTERVAL_S_DEFAULT
-    )
+    return _positive_int("AGENTOS_ACTIVITY_HEARTBEAT_INTERVAL_S",
+                         ACTIVITY_HEARTBEAT_INTERVAL_S_DEFAULT)
 
 
 # ── KB multisource ingest connectors (spec kb-policy-chatbot T-15/T-16, R-19) ─
@@ -449,25 +447,22 @@ def kb_connector_trusted_hosts() -> frozenset[str]:
     """Hosts allowlisted as INTERNAL for KB connectors
     (``AGENTOS_KB_CONNECTOR_TRUSTED_HOSTS``, comma-separated, **empty by default**).
 
-    A listed host may be reached over plain ``http`` and may resolve to a private /
-    ULA address — the minimum needed for an in-cluster service, a Kong route
-    (ADR-0056) or an on-prem QMS, none of which resolve publicly. Loopback,
-    link-local (incl. the cloud metadata address), reserved and multicast stay
-    blocked for every host, allowlisted or not
-    (``api_fetch.ssrf_check_internal_url``).
+    A listed host may be reached over plain ``http`` and may resolve to a private / ULA
+    address — the minimum needed for an in-cluster service, a Kong route (ADR-0056) or an
+    on-prem QMS, none of which resolve publicly. Loopback, link-local (incl. the cloud
+    metadata address), reserved and multicast stay blocked for every host, allowlisted or
+    not (``api_fetch.ssrf_check_internal_url``).
 
-    Fail-closed: unset ⇒ empty set ⇒ every connector endpoint must be public HTTPS.
-    Entries are lower-cased + stripped; an empty entry is dropped, so a trailing
-    comma cannot allowlist ``""`` (which would match a host-less URL).
-    """
+    Fail-closed: unset ⇒ empty set ⇒ every connector endpoint must be public HTTPS. Entries
+    are lower-cased + stripped; an empty entry is dropped, so a trailing comma cannot
+    allowlist ``""`` (which would match a host-less URL)."""
     raw = os.environ.get("AGENTOS_KB_CONNECTOR_TRUSTED_HOSTS") or ""
     return frozenset(h.strip().lower() for h in raw.split(",") if h.strip())
 
 
 def kb_connector_trusted_hosts_source() -> str:
-    """``"env"`` when the trusted-host allowlist comes from the environment, else
-    ``"default"`` (empty). Surfaced on the admin screen so an operator can see that
-    a connector is reaching an internal address by explicit configuration."""
+    """``"env"`` when the trusted-host allowlist comes from the environment, else ``"default"``
+    (empty) — the admin screen shows a connector reaches an internal address by explicit config."""
     return "env" if (os.environ.get("AGENTOS_KB_CONNECTOR_TRUSTED_HOSTS") or "").strip() else "default"
 
 
@@ -497,3 +492,9 @@ def feedback_enabled() -> bool:
     """Kill switch of "Báo lỗi & góp ý" (spec platform-feedback R-14, AD-6):
     ``AGENTOS_FEEDBACK_ENABLED``, DEFAULT ON. ``false`` ⇒ every ``/feedback*`` route 404s."""
     return (os.environ.get("AGENTOS_FEEDBACK_ENABLED") or "true").strip().lower() in ("1", "true")
+
+
+def work_intake_enabled() -> bool:
+    """Kill switch of "Đăng ký Oshin số" (spec work-intake): ``AGENTOS_WORK_INTAKE_ENABLED``,
+    DEFAULT ON. ``false`` ⇒ every ``/work-intake*`` route 404s ``WORK_INTAKE_DISABLED``."""
+    return (os.environ.get("AGENTOS_WORK_INTAKE_ENABLED") or "1").strip().lower() in ("1", "true")

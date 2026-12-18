@@ -52,9 +52,11 @@ from . import kb_faq_grounding as faq_grounding
 from . import kb_formulations as formulations_mod
 from . import kb_persona
 from . import kb_rewrite as rewrite_mod
+from . import kb_rewrite_carry as carry_mod
 from . import kb_scope as scope_mod
 from . import kb_topic_closure as closure
 from . import kb_turn_trace as trace_mod
+from .guard.guard_plane_kb import scan_hits
 from .kb_answer_frames import (
     TIER_COMPOSER,
     TIER_FAQ,
@@ -134,6 +136,8 @@ def rewrite_phase(
             turn_id=turn.turn_id, redaction_applied=bool(turn.red.token_map.items()),
             mock=mock, security_events=turn.security_events,
             state=settled, passages=passages)
+        if not mock:  # #2967 B08/B09: deterministic settlement of a short follow-up
+            result = carry_mod.settle(result, question=turn.redacted_question, history=history)
     if result.standalone_question:
         # The rewrite is built from REDACTED text, so it may echo sentinels. The
         # RESTORED form is what retrieval and the user must see; a sentinel the
@@ -389,6 +393,7 @@ def compose(
     trace = trace_mod.trace_of(turn)
     with trace.stage(trace_mod.STAGE_COMPOSE):
         hits = closure.close(turn.conn, turn.tenant_id, hits)
+        hits = scan_hits(turn, hits)
     started = time.perf_counter()
     outcome = yield from kb_answer_progressive.stream_compose(
         turn, hits, resolution=resolution, mock=mock)

@@ -36,6 +36,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from ..approval_amendments import AMENDED_INPUTS_VAR
 from ..step_for_each import FOR_EACH_KEY, config_problems, item_var
 from ..refs import PROJECT_SEGMENT
 from ..session_runner_gate import INITIATOR_EMPLOYEE_CODE_INPUT_KEY, TRIGGER_INPUT_KEY
@@ -49,12 +50,14 @@ BINDABLE_SOURCES = ("skill", "user", "upload", "fetch")
 #: ``kind=chat``); a Portal / golden run has none: read it optional (``${_trigger.kind?}``).
 #: ``_initiator_employee_code`` (hr-07-fptshop AD-22): the runner's SSO employee code, absent
 #: without one — read it optional (``${_initiator_employee_code?}``) and fail loud on empty.
+#: ``amended_inputs`` (#3246, R-6): the inputs an approver changed on a card, set only after
+#: an amendment (``approval_amendments.AMENDED_INPUTS_VAR``) — read it optional.
 RUN_VARS = ("run_id", "initiator", "chain", "_skip_reasons",  # specs/run_terminal.SKIP_REASONS_VAR
-            "_handoff", TRIGGER_INPUT_KEY, INITIATOR_EMPLOYEE_CODE_INPUT_KEY)
+            "_handoff", TRIGGER_INPUT_KEY, INITIATOR_EMPLOYEE_CODE_INPUT_KEY, AMENDED_INPUTS_VAR)
 #: What an ``mcp_call`` result carries besides the tool's declared outputs (flattened).
 MCP_RESULT_KEYS = ("ok", "output", "idempotency_key", "server", "tool", "latency_ms",
                    "delegation_level", "reused")
-#: The ``for_each`` step result (``step_for_each.collect``).
+#: The ``for_each`` step result (``step_for_each.collect``), besides its ``gather`` names.
 FOR_EACH_OUTPUTS = {"items": "array", "report": "array", "count": "number",
                     "succeeded": "number", "failed": "number", "skipped": "number",
                     "degraded": "number"}
@@ -149,7 +152,10 @@ class _Scope:
     def outputs(self, step: dict) -> dict[str, str] | None:
         """Declared fields of a step's result, or ``None`` (not statically known)."""
         if step.get(FOR_EACH_KEY):
-            return dict(FOR_EACH_OUTPUTS)
+            each = step[FOR_EACH_KEY]
+            named = each.get("gather") if isinstance(each, dict) else None
+            named = named if isinstance(named, dict) else {}  # ``config_problems`` says the rest
+            return {**FOR_EACH_OUTPUTS, **{str(k): "array" for k in named}}  # flat lists
         spec = _spec(step)
         if spec is None:
             return None

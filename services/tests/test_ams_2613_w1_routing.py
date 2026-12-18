@@ -61,9 +61,9 @@ def _tbl(name: str) -> dict:
 
 def test_versions_pins_and_tables_are_valid():
     auth = json.loads(AUTHORING.read_text("utf-8"))
-    assert _wf(_pack())["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.114.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert _wf(_pack())["version"] == auth["workflows"]["wf_ams_w1_01"]["version"] == "1.169.0"  # TADS-68600 INC-06.1 OCR image-type; #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
     assert [_tbl(n)["version"] for n in ("ams_use_case_keywords", "ams_required_fields",
-                                         "ams_use_case_fields")] == ["1.43.0", "1.28.0", "1.53.0"]  # INC-12.4 Nháp 12: fields 1.36.0; #2579: fields 1.34.0 (INC-12.2)
+                                         "ams_use_case_fields")] == ["1.51.1", "1.55.0", "1.62.0"]  # #2724  # INC-12.4 Nháp 12: fields 1.36.0; #2579: fields 1.34.0 (INC-12.2)
     for name in ("ams_use_case_keywords", "ams_required_fields", "ams_use_case_fields"):
         assert table_problems(_tbl(name)) == [], name
     steps = _steps()
@@ -150,9 +150,14 @@ def test_each_use_case_requires_exactly_the_four_items():
     for uc in UCS:
         own = [r for r in rows if r["use_case"] == uc]
         assert [r["field"] for r in own] == FIELDS, uc
-        assert [r["source"] for r in own] == ["text", "text", "text", "template_attachment"]
-        assert all(r["pattern"] == "" and r["tier"] == "" and r["ask"] == f"thiếu {r['label']}"
-                   for r in own)
+        # #3259: rule per column + template typed or a file (never an image)
+        assert [r["source"] for r in own] == ["text", "text", "column_rule", "column_template"]
+        assert all(r["tier"] == "" and r["ask"].startswith("thiếu ") for r in own)
+        # #2936: only the period carries a pattern (a date / month / quarter / year, or the
+        # «thời gian cần xuất: <value>» line); purpose, rule and template stay presence-only.
+        assert {r["field"]: bool(r["pattern"]) for r in own} == {
+            "export_purpose": False, "export_period": True, "export_rule": True,  # #3083: rule pattern
+            "export_template": False}, uc
     assert not [r for r in rows if r["use_case"] in UCS
                 and r["field"] in ("approval_confirmation", "requester_email")]
 
@@ -177,14 +182,14 @@ def _required(use_case: str, provided: dict, attachments: list) -> dict:
 @pytest.mark.parametrize("use_case", list(UCS))
 def test_missing_rule_and_template_are_both_listed_once(use_case):
     got = _required(use_case, {"export_purpose": "đối soát", "export_period": "2026-10"}, [])
-    assert (got["complete"], list(got["missing_list"])) == (0, ["rule lấy data",
-                                                                "template file hoặc ảnh"])
+    assert (got["complete"], list(got["missing_list"])) == (0, [  # #3259 labels
+        "rule lấy data", "template (danh sách cột hoặc file mẫu)"])
     full = _required(use_case, {"export_purpose": "đối soát", "export_period": "2026-10",
                                 "export_rule": "đơn đã huỷ"}, [XLSX])
     assert (full["complete"], list(full["missing_list"])) == (1, [])
     image = _required(use_case, {"export_purpose": "a", "export_period": "b", "export_rule": "c"},
                       [{"filename": "mau.png", "mime_type": "image/png"}])
-    assert image["complete"] == 1  # a template may be an image (R-3 ④)
+    assert image["complete"] == 0  # #3259 R-2 (owner OQ-1): an image is no template any more
 
 
 # ── R-18 Monitor by the W1 convention ───────────────────────────────────────────
@@ -197,7 +202,10 @@ def test_fields_rows_copy_the_sr_04_2_convention():
         assert rows[uc] == {"project": project, "use_case": uc, "pl": pl, "epic": epic,
                             "assignee": "", "monitor_only": sr042["monitor_only"],
                             "monitor_ams_required": sr042["monitor_ams_required"],
-                            "required_in_use_case": False}  # #2798: chỉ SR-22.2 tự kiểm thông tin bắt buộc
+                            "required_in_use_case": False, "ack_comment": "",
+                            # #3047 (R-24/R-25): PL / Epic / nhãn cho lượt kết luận + phiếu duyệt tay
+                            "labels": ["GORIC"] if uc == "SR-08.1" else [],
+                            "final_assign_manual": True}
 
 
 @pytest.mark.parametrize("use_case", list(UCS))
@@ -210,9 +218,11 @@ def test_the_existing_monitor_gate_runs_for_the_three(use_case):
     assert _guard("s07e_fields_handoff", _vars(none, wf_id)) is True   # W1-02 attaches it
     assert _guard("s07c_action", _vars(none, wf_id)) is False          # W7 waits
     got = _fields(use_case, wf_id, monitor="70480", project=project)
+    # #2993 R-13: Assignee = Monitor for every use case, monitor_only included (was "");
+    # empty Assignee ⇒ W1-02 sets it (s07e was False), the use case still runs (s07c)
     assert (got["monitor"], got["monitor_only"], got["epic"], got["assignee"]) == \
-        ("70480", True, epic, "")
-    assert _guard("s07e_fields_handoff", _vars(got, wf_id)) is False
+        ("70480", True, epic, "70480")
+    assert _guard("s07e_fields_handoff", _vars(got, wf_id)) is True
     assert _guard("s07c_action", _vars(got, wf_id)) is True
 
 
@@ -234,7 +244,8 @@ def _case(cid: str, key: str, tenant: str, *, monitor: bool, attachments: list,
     desc = "; ".join(f"{k}: {v}" for k, v in extracted.items())
     ticket = {"key": key, "summary": title, "status": "To Do", "priority": "High", "duedate": None,
               "updated": "2026-12-01T09:00:00.000+0700", "assignee": None, "reporter": "nv.mau02"}
-    issue = {"key": key, "summary": title, "issuetype": "Service Request", "status": "Open",
+    # #3260 R-15: a received ticket is in the real Jira status «0. OPEN» (ams_open_statuses)
+    issue = {"key": key, "summary": title, "issuetype": "Service Request", "status": "0. OPEN",
              "priority": "High", "assignee": None, "reporter": "nv.mau02",
              "created": "2026-12-01T08:00:00.000+0700", "updated": "2026-12-01T09:00:00.000+0700",
              "duedate": "2026-12-08", "labels": [], "description": desc, "comments": [],
@@ -261,11 +272,16 @@ def _cases() -> list[dict]:
               expect={"outputs.s07a_project_key.rows_derived.0.use_case": "SR-06.1",
                       "run.status": "degraded", "outputs.s03_evaluator.verdict.blocked": 1,
                       "outputs.s03r_required.rows_derived.0.missing_text":
-                          "rule lấy data, template file hoặc ảnh",
+                          "rule lấy data, template (danh sách cột hoặc file mẫu)",  # #3259
                       "outputs.s03b_ask_reasons.rows_derived.0.ask_text":
-                          "thiếu rule lấy data; thiếu template file hoặc ảnh",
+                          "thiếu rule lấy data; thiếu template (liệt kê các cột cần xuất "
+                          "trong ticket, hoặc đính kèm file mẫu)",
                       "steps.s07c_action.status": "skipped",
-                      "steps.s07e_fields_handoff.status": "skipped",
+                      # #2993 R-13 (issue #2993 itself): the ask-back branch also hands W1-02
+                      # Assignee = Monitor when the AMS Monitor is not the Assignee (was skipped)
+                      "steps.s07e_fields_handoff.status": "succeeded",
+                      "outputs.s07e_fields_handoff.inputs.assign_only": False,  # #3166 R-14
+                      "outputs.s07e_fields_handoff.inputs.monitor_confirm": True,
                       "calls.jira-write.jira_add_comment": 1, "human_approvals": 1}),
         # a2_monitor_only_scan: no Monitor ⇒ W1-02 attaches only the Monitor (R-18)
         _case("a2_monitor_only_scan", "FADS-96132", "fptshop", monitor=False,
@@ -292,8 +308,51 @@ def _cases() -> list[dict]:
                                  "outputs.s07c_action.inputs.monitor": MONITOR_MAIL,
                                  "outputs.s07c_action.inputs.export_purpose": "đối soát",
                                  "outputs.s07c_action.inputs.period": "2026-10",
-                                 "steps.s07e_fields_handoff.status": "skipped",
+                                 # #2993 R-13: AMS Monitor + empty Assignee ⇒ W1-02 also sets
+                                 # Assignee = Monitor (s07e was skipped); W7 still runs (s07c)
+                                 "steps.s07e_fields_handoff.status": "succeeded",
+                                 "outputs.s07e_fields_handoff.target_workflow": "wf_ams_w1_02",
                                  "calls.jira-write.jira_add_comment": 0, "human_approvals": 0}))
+    key = "FADS-96150"
+    partial = _case(
+        "sr06_partial_period_reaches_w7", key, "fptshop", monitor=True, attachments=[XLSX],
+        extracted={"export_purpose": "đối soát", "export_rule": "đơn đã huỷ"},
+        expect={
+            "outputs.s07a_project_key.rows_derived.0.use_case": "SR-06.1",
+            "run.status": "succeeded",
+            "outputs.s03r_required_values.rows_derived.0.missing_text": "",
+            "outputs.s07c_action.target_workflow": "wf_ams_sr_06_1",
+            "calls.jira-write.jira_add_comment": 0,
+            "human_approvals": 0,
+        },
+    )
+    issue = partial["mock"]["records"]["jira"][0]["outputs"]["jira_get_issue"]
+    issue["description"] = (
+        "Mục đích: đối soát doanh số.\nRule lấy data: đơn đã huỷ.\nđến hết 25/10"
+    )
+    out.append(partial)
+
+    from services.tests.test_ams_3008_template_text import COLUMNS, DESCRIPTION
+
+    described = _case(
+        "sr06_description_template_reaches_w7", "FADS-96151", "fptshop", monitor=True,
+        attachments=[], extracted={"export_purpose": "đối soát", "export_rule": "đơn đã huỷ"},
+        expect={
+            "outputs.s07a_project_key.rows_derived.0.use_case": "SR-06.1",
+            "run.status": "succeeded",
+            "outputs.s03r_required_values.rows_derived.0.description_columns": COLUMNS,
+            "outputs.s03r_required_values.rows_derived.0.missing_text": "",
+            "outputs.s07c_action.target_workflow": "wf_ams_sr_06_1",
+            "calls.jira-write.jira_add_comment": 0,
+            "human_approvals": 0,
+        },
+    )
+    issue = described["mock"]["records"]["jira"][0]["outputs"]["jira_get_issue"]
+    issue["description"] = (
+        f"Mục đích: đối soát doanh số.\nRule lấy data: đơn đã huỷ.\nđến hết 25/10\n{DESCRIPTION}"
+    )
+    described["approvals"] = []
+    out.append(described)
     return out
 
 

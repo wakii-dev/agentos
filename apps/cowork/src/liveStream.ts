@@ -92,6 +92,8 @@ export function follow(
   options: {
     lastEventId?: string;
     onError?: (error: unknown) => void;
+    /** `true` for an answer another try cannot change: reported once, then no more connections. */
+    isFinal?: (error: unknown) => boolean;
     sleep?: (ms: number) => Promise<void>;
     maxAttempts?: number;
   } = {},
@@ -113,7 +115,9 @@ export function follow(
           },
         );
       } catch (error: unknown) {
-        if (!stopped) options.onError?.(error);
+        if (stopped) return;
+        options.onError?.(error);
+        if (options.isFinal?.(error)) return;
       }
       if (!stopped) await sleep(reconnectDelayMs(Math.max(1, attempt)));
     }

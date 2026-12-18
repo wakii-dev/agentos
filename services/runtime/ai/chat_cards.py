@@ -59,9 +59,10 @@ _PHASE_TEXT: dict[str, str] = {
     "cancelled": "Việc đã bị huỷ.",
 }
 #: ``awaiting_login`` whose cause is the person's own lapsed sign-in (``wait_kind="session"``,
-#: #2374): nothing to register — reopening Portal resumes the run by itself.
-SESSION_WAIT_TEXT = ("Phiên đăng nhập đã hết hạn — anh chị mở lại / đăng nhập lại Portal, "
-                     "việc sẽ tự chạy tiếp.")
+#: #2374): nothing to register — a new company sign-in resumes the run by itself, whatever
+#: the cause (#3310: reopening the Portal is not enough when the company session ran out).
+SESSION_WAIT_TEXT = ("Phiên đăng nhập đã hết hạn — anh chị đăng xuất rồi đăng nhập lại bằng tài "
+                     "khoản công ty (trên Cowork hoặc Portal), việc sẽ tự chạy tiếp.")
 #: ``wait_kind="session"`` on ANOTHER person's sign-in (#2418): the run reads as the chosen
 #: Monitor (``item_actor_sso``), so only that person can resume it — say who, not "anh chị".
 SESSION_WAIT_FOR_TEXT = ("Đang chờ {person} đăng nhập lại Portal — phiên đăng nhập của người đứng tên "

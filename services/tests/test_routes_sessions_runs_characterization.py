@@ -54,7 +54,7 @@ OWNER_ROUTES: tuple[tuple[str, str, str], ...] = (
     ("/sessions/{session_id}", "PATCH", "dep(sessions.manage)"),
     ("/sessions/{session_id}/inherit-from", "POST", "dep(sessions.manage)"),
     # routes_runs (owner) ──────────────────────────────────────────────────
-    ("/runs", "POST", "dep(runs.trigger)"),
+    ("/runs", "POST", "current_principal"),  # R-9: run rule decided on the row
     ("/runs", "GET", "current_principal"),
     ("/runs/{run_id}", "GET", "current_principal"),
     ("/runs/{run_id}/cancel", "POST", "dep(runs.manage)"),

@@ -9,6 +9,8 @@
 //! | `session_probe` | 0 | open the origin, `detectLogin`, close the tab when ok | clicks, types, downloads |
 //! | `open_login` | 0 | open the sign-in page in the job's profile, tell the person which row | needs the extension |
 //!
+//! | `file_list` / `file_upload` / `file_move` | ≤ 2 | [`crate::folder_jobs`] | see there |
+//!
 //! The profile comes first ([`crate::profiles::job_profile`]): a job that names
 //! none is `profile_missing` (degraded with that code, S1-D §1 — a server defect), an isolated profile
 //! whose extension does not connect is `profile_unavailable` (degraded, a
@@ -46,6 +48,9 @@ pub fn is_supported(kind: &EdgeJobKind) -> bool {
             | EdgeJobKind::ReplayTest
             | EdgeJobKind::SessionProbe
             | EdgeJobKind::OpenLogin
+            | EdgeJobKind::FileList
+            | EdgeJobKind::FileUpload
+            | EdgeJobKind::FileMove
     )
 }
 
@@ -55,6 +60,7 @@ pub fn is_supported(kind: &EdgeJobKind) -> bool {
 pub fn job_request(job: &EdgeJob) -> JobRequest {
     let mut request = jobs::job_request(job);
     request.web = crate::web_scope::scope_of(job);
+    request.folder = crate::folder_scope::scope_of(job);
     if never_submits(job.kind) {
         request.write_confirm = false;
         request.confirm_invalid = false;
@@ -261,6 +267,9 @@ pub async fn run_allowed(
         EdgeJobKind::SessionProbe => done(session_probe(runtime, job, slot).await, None),
         EdgeJobKind::FileRead => {
             crate::runtime::run_file_read(runtime, core, job, policy_version, hash).await
+        }
+        EdgeJobKind::FileList | EdgeJobKind::FileUpload | EdgeJobKind::FileMove => {
+            done(crate::folder_jobs::run(runtime, core, job).await, None)
         }
         // Unreachable: `is_supported` above refused these.
         EdgeJobKind::FileWrite | EdgeJobKind::DesktopAction | EdgeJobKind::OpenLogin => {

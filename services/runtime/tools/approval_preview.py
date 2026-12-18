@@ -12,6 +12,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from prometheus_client import Counter
+
 from ..object_refs import SCHEMES
 
 PLANNED_KEY = "planned_actions"
@@ -56,11 +58,36 @@ def actor_kind(strategy: str | None) -> str:
 #: The one source of the reader-facing words of a card row (#2361): see the file's ``_comment``.
 LABELS_PATH = Path(__file__).with_name("approval_labels.json")
 LABEL_KEY, LINES_KEY, UNLABELED_KEY = "label", "lines", "unlabeled"
+#: The row's ONE ordinary sentence of what approving does, and the plain words of when it may
+#: not happen (spec approval-ux-wave-3 A-1 / A-2) — both ``""`` when nothing declares them
+#: (the Portal then has its own generic sentence). Keys added to the row; none renamed.
+ACTION_TEXT_KEY, CONDITION_TEXT_KEY = "action_text", "condition_text"
+#: The step's own words a candidate carries (``mcp_egress_bindings._card_words``).
+_STEP_TITLE, _STEP_ACTION, _STEP_CONDITION = "title", "approval_text", "approval_condition"
+#: A card row whose tool has no entry in ``approval_labels.json`` (shown raw, flagged): a
+#: measurable gap, so a new write tool is noticed, not silently printed as a tool name.
+UNLABELED_TOTAL = Counter(
+    "agentos_approval_unlabeled_total",
+    "Approval card rows whose tool has no reader words in approval_labels.json", ["tool"])
 
 
 @functools.lru_cache(maxsize=1)
 def _labels() -> dict[str, Any]:
     return json.loads(LABELS_PATH.read_text("utf-8"))
+
+
+@functools.lru_cache(maxsize=1)
+def _not_reader_words() -> re.Pattern[str]:
+    """The words an approver must not read on the main line (system / connector names,
+    internal step codes) — DATA in ``approval_labels.json`` (``not_reader_words``)."""
+    return re.compile(_labels()["not_reader_words"], re.IGNORECASE)
+
+
+def reader_title(title: Any) -> bool:
+    """May a step ``title`` stand as the card's main sentence? Text, not blank, and free of
+    :func:`_not_reader_words` (A-1: a title like «Ghi kết quả lên ticket → WF-W1-04 (4.1)»
+    falls through to the tool's plain sentence instead of reaching the approver)."""
+    return isinstance(title, str) and bool(title.strip()) and not _not_reader_words().search(title)
 
 
 def _field_ids(value: Any) -> list[str]:
@@ -132,10 +159,21 @@ def describe_action(candidate: dict[str, Any], *, strategy: str | None, owner: s
             "ticket": key, "ticket_url": link}
     tool = _labels()["tools"].get(str(candidate.get("tool")))
     if tool:
-        row[LABEL_KEY] = tool["label"]
+        if tool.get(LABEL_KEY):
+            row[LABEL_KEY] = tool[LABEL_KEY]
         row[LINES_KEY] = _reader_lines(tool, arguments, row["arguments"], _labels())
     else:
         row[UNLABELED_KEY] = True  # no reader words declared: the raw row stays, visibly
+        UNLABELED_TOTAL.labels(str(candidate.get("tool") or "")).inc()
+    # One sentence, first that exists: the step's own card words, its title (only when it reads
+    # as plain words — a title naming a system / internal code falls through), the tool's plain.
+    title = candidate.get(_STEP_TITLE)
+    row[ACTION_TEXT_KEY] = next((_text(w) for w in (candidate.get(_STEP_ACTION),
+                                                    title if reader_title(title) else None,
+                                                    (tool or {}).get("plain"))
+                                 if isinstance(w, str) and w.strip()), "")
+    cond = candidate.get(_STEP_CONDITION)
+    row[CONDITION_TEXT_KEY] = _text(cond) if isinstance(cond, str) and cond.strip() else ""
     if strategy == "item_actor_pat" and str(candidate.get("actor") or "").strip():
         # #2156: the raw per-item reference of a PAT-attributed write, read by the decide
         # gate (``_approval_actor_ready``) — the same value ``actor_name`` already shows.

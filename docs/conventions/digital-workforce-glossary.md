@@ -60,6 +60,8 @@ Pháp nhân (tenant)
 | issue | **Báo sai** | **Issue** | — | bảng `issues`, `/issues` |
 | delegation_level | **Cấp uỷ quyền** (L0–L5) | **Delegation level** | delegation level | `workers.delegation_level` |
 | worker_invocation | **Lượt gọi kỹ năng** | **Skill invocation** | `agent_invocations` | bảng `worker_invocations` (worker + skill) |
+| oshin_so | **Oshin số** | **Oshin số** | — | tên riêng, không dịch; tính năng "Đăng ký Oshin số" (`/work-intake`, quyền `work_intake.*`) |
+| six_clear | **6 RÕ** | **6 CLEAR** | — | phiếu 6 RÕ của "Đăng ký Oshin số" (`contracts/schemas/work-intake-six-clear.schema.json`) |
 
 **Ghi nhớ nhãn run.** Tên hiển thị của một lần chạy là **"Ca làm"** (EN **"Shift"**) — B chốt 2026-10-14 (OQ-1).
 Định danh máy đọc **vẫn là** `runs` / `run_id` / `/runs`: nhãn đổi, định danh không đổi.

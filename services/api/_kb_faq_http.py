@@ -91,15 +91,15 @@ def invalid_transition(exc: Exception, *, status: str) -> HTTPException:
                                "detail": str(exc), "message_vi": str(exc)})
 
 
-def invalid_status(allowed: tuple[str, ...]) -> HTTPException:
-    """422 for a ``?status=`` the vocabulary does not contain.
+def invalid_status(allowed: tuple[str, ...], *, field: str = "status") -> HTTPException:
+    """422 for a ``?status=`` / ``?review_state=`` the vocabulary does not contain.
 
     Rejected rather than ignored: an empty list for a typo'd filter is readable,
     an UNFILTERED list answered to a filtered question is a lie.
     """
     return HTTPException(422, {
         "error": "VALIDATION_ERROR",
-        "fields": {"status": f"chỉ nhận {sorted(allowed)}"},
+        "fields": {field: f"chỉ nhận {sorted(allowed)}"},
         "message_vi": "Trạng thái FAQ không hợp lệ.",
     })
 

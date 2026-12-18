@@ -49,8 +49,8 @@ def test_the_approval_card_lets_ams_edit_the_epic():
 
 def test_versions():
     w2 = _load("ams-w2-order-payment-investigation.json")
-    assert (_wf(w2, "wf_ams_inc_06_1")["version"], w2["pack_version"]) == ("2.10.1", "0.7.52")
-    assert _wf(_load("ams-w1-ticket-coordination.json"), "wf_ams_w1_02")["version"] == "1.65.0"
+    assert (_wf(w2, "wf_ams_inc_06_1")["version"], w2["pack_version"]) == ("2.12.0", "0.7.97")  # 0.7.70: #3089 R-24 (mã ngắn 5+7); 0.7.53: SR-23.2 promo log (#2912)
+    assert _wf(_load("ams-w1-ticket-coordination.json"), "wf_ams_w1_02")["version"] == "2.5.0"
 
 
 def test_the_evidence_image_shows_only_the_check_time_and_team_shipment_check():
@@ -74,6 +74,6 @@ def test_the_project_comment_says_what_the_team_checked_now():
     golden = Path(__file__).parent / "fixtures/workflow_golden/wf_ams_inc_06_1.jsonl"
     notes = [(json.loads(x).get("expect") or {}).get("decisions", {}).get("outputs.s03c_ticket_text.rows_derived.0.ticket_note")
              for x in golden.read_text("utf-8").splitlines() if x.strip()]
-    pl = [n for n in notes if n and n.startswith("Dear {assignee}")]
-    assert pl and all(n.startswith("Dear {assignee}, nhờ team hỗ trợ kiểm tra giúp em nhé.\n"
+    pl = [n for n in notes if n and n.startswith("Dear anh {assignee}")]
+    assert pl and all(n.startswith("Dear anh {assignee}, nhờ team hỗ trợ kiểm tra giúp em nhé.\n"
                                    "Hiện tại team check ở thời điểm này như sau:\n\n||Đơn||") for n in pl)

@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentos/contracts/work-intake-six-clear.schema.json",
+  "title": "WorkIntakeSixClear",
+  "description": "Phiếu 6 RÕ of one work-intake ticket (spec work-intake R-6, OQ-1): the 15 fields in form order, each with its current text and where that text came from. The ONE list of the 15 keys is WorkIntakeSixClearFieldId below; the server (services/runtime/work_intake/six_ro.py) projects the fields from the story + the ask-back answers and stores only the fields a person edited by hand. Which fields are required depends on the workplace mode (deadline.target only for office) and is published by GET /work-intake/settings (six_ro_fields).",
+  "type": "object",
+  "required": [
+    "fields"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "fields": {
+      "type": "array",
+      "description": "Exactly the 15 fields (the server always sends all of them), each field_id once, in WorkIntakeSixClearFieldId order.",
+      "items": {
+        "$ref": "#/$defs/WorkIntakeSixClearField"
+      }
+    }
+  },
+  "$defs": {
+    "WorkIntakeSixClearFieldId": {
+      "title": "WorkIntakeSixClearFieldId",
+      "description": "The 15 keys, grouped 4+3+2+2+3+1 by the six 'RÕ' (problem, goal, deadline, output, owner, budget), in form order.",
+      "type": "string",
+      "enum": [
+        "problem.current",
+        "problem.pain",
+        "problem.ask",
+        "problem.kpi",
+        "goal.why",
+        "goal.systems",
+        "goal.users",
+        "deadline.target",
+        "deadline.roadmap",
+        "output.steps",
+        "output.result",
+        "owner.pic",
+        "owner.teacher",
+        "owner.units",
+        "budget"
+      ]
+    },
+    "WorkIntakeSixClearState": {
+      "title": "WorkIntakeSixClearState",
+      "description": "Where the field's text comes from (the six tags of the form): story = prefilled from the story; answer = prefilled from an ask-back answer; suggested = an Oshin số suggestion; override = edited by hand; missing = required and still empty; optional = not required and empty.",
+      "type": "string",
+      "enum": [
+        "story",
+        "answer",
+        "suggested",
+        "override",
+        "missing",
+        "optional"
+      ]
+    },
+    "WorkIntakeFlowGroup": {
+      "title": "WorkIntakeFlowGroup",
+      "description": "Lane of the flow diagram a field (and the questions mapped to it) feeds: get = input data, do = processing, out = result. Fields outside the diagram have none (null where used).",
+      "type": "string",
+      "enum": [
+        "get",
+        "do",
+        "out"
+      ]
+    },
+    "WorkIntakeSixClearField": {
+      "title": "WorkIntakeSixClearField",
+      "description": "One field of the form.",
+      "type": "object",
+      "required": [
+        "field_id",
+        "value",
+        "state",
+        "required",
+        "stale"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "field_id": {
+          "$ref": "#/$defs/WorkIntakeSixClearFieldId"
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 4000,
+          "description": "Current text (redacted); empty string when there is none."
+        },
+        "state": {
+          "$ref": "#/$defs/WorkIntakeSixClearState"
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Must have text before submit, for this ticket's workplace mode."
+        },
+        "stale": {
+          "type": "boolean",
+          "description": "True for a hand-edited field whose prefill source changed after the edit (the edit is kept)."
+        }
+      }
+    }
+  }
+}

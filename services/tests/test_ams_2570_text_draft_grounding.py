@@ -19,7 +19,6 @@ import pytest
 from services.runtime.executor import _resolve_value
 from services.runtime.specs import expr_engine
 from services.tests import test_s1_w1_pack as base
-from services.tests._ams_lead import strip_ams_lead
 
 PACKS = Path(base.PACK_PATH).parent
 HEAD = ("Phần tóm tắt tự động đã được bỏ vì có mã hoặc số chưa khớp với mô tả của phiếu; "
@@ -30,11 +29,13 @@ TEXT_DRAFT_1_0_0_SHA = "3b31f907445ddeee74f66d5ca805c5991d6eb595584125173b7396b2
 #: step_fingerprint of the five W1-02 approval steps on origin/ci b2479b59: a change here makes
 #: every auto-approval policy of that step "stale".
 APPROVAL_FINGERPRINTS = {
-    "s05_approval": "3f1cd690cae7e82f2074028c3b0d2be1228e17dda18aad64ba65f0a15a2e642e",
+    "s05_approval": "086d803dac2e9dc7ee9c2dfbde8e635f51ea7fd95ff91805df8e303c83c32909",  # #3166 R-14: guard skips monitor_confirm_run (require policy); #3047: show_when PL/Epic
     "s05h_chat_approval": "69f6a303e84b98daff4bacbfe07eb5ba2237deabb45d2368dc92cf1e8b27b239",
     "s05t_confirm_approval": "7c319a52c9eac315a26c6f0d6e0a2e6201150ae7eac15aaffd46b95f9447d456",
     "s05a_assign_approval": "9269b2610e308f2f2113b9926ab966034c3248e0d6e9fe2fca4f3766d199a6c8",
-    "s05c_conclusion_approval": "8b0af491fa3a0aa7733e30ec5ac9ba1dbe54f77a539dbfca4c411286af2376f6",  # #2704: summary + proof_note, on_reject + ask
+    "s05c_conclusion_approval": "9ba1d418015bea9056ca9cc4bf695bd91ab514d5484313522f87f7f545f96fcd",  # #2704; #3047: guard not final_assign_manual
+    "s05cm_conclusion_manual_approval": "a03f1f653fd8b0f827510bcfb888dc0d0794f50d8164a8d93c059a543f02395d",  # #3047: AMS nhập Assignee
+    "s05m_monitor_confirm_approval": "e716df6401ed15244d013439aaa1f2cd09130ab34375759bf945b91a863cf961",  # #3166 R-14: new card; #3246 guard not monitor_stale; #3287 nhãn ô «Monitor sẽ ghi»
 }
 
 
@@ -109,7 +110,7 @@ def test_both_drafting_steps_use_1_1_0_and_nothing_else_does():
             if s.get("skill_ref", {}).get("skill_id") == "text_draft"}
     assert refs == {"s04_narrative": "1.1.0", "s04k_conclusion_narrative": "1.1.0"}
     assert _w1_02()["steps"] and next(w for w in base._pack()["workflows"]
-                                      if w["id"] == "wf_ams_w1_02")["version"] == "1.62.1"
+                                      if w["id"] == "wf_ams_w1_02")["version"] == "2.5.0"  # #2934: W1-02 1.65.0
 
 
 def test_overlay_and_draft_pin_the_same_text_draft_as_the_finished_pack():
@@ -271,15 +272,15 @@ def test_the_golden_tickets_hold_the_real_number_and_the_double_drops_a_digit():
 
 def test_golden_comment_texts_are_exact_per_branch():
     note = _case("reply_note_summary_dropped")["expect"]["decisions"]
-    assert strip_ams_lead(note[_BODY]).startswith(HEAD + "\n\nĐơn 2610200001 — tổng hoá đơn")  # s04 + note
+    assert note[_BODY].startswith(HEAD + "\n\nĐơn 2610200001 — tổng hoá đơn")  # s04 + note
     tail = ("\nKết quả kiểm tra: Đơn 2610200001: Đã thu đủ.\nLý do: Đơn 2610200001: mọi mã "
             "thanh toán của đơn đều isPayment = True.")
     conclusion = _case("reply_no_note_summary_dropped")["expect"]["decisions"]
-    assert strip_ams_lead(conclusion[_BODY]) == HEAD + tail  # s04k keeps the conclusion
-    assert strip_ams_lead(_case("scan_no_note_no_conclusion_summary_dropped")["expect"]["decisions"][_BODY]) \
+    assert conclusion[_BODY] == HEAD + tail  # s04k keeps the conclusion
+    assert _case("scan_no_note_no_conclusion_summary_dropped")["expect"]["decisions"][_BODY] \
         == HEAD
     kept = _case("scan_summary_with_the_right_number_kept")["expect"]["decisions"][_BODY]
-    assert strip_ams_lead(kept) == "Requester nhờ kiểm tra log đơn hàng (mã số 58002613731795850234) tại Shop 58002."
+    assert kept == "Requester nhờ kiểm tra log đơn hàng (mã số 58002613731795850234) tại Shop 58002."
 
 
 @pytest.mark.parametrize("case_id", _CASES)

@@ -750,7 +750,7 @@
               },
               {
                 "as": "text_codes",
-                "expr": "[c for c in [upper_text(x) for x in regex_findall(col['text'][:10000], '(?i)\\\\bkm-\\\\d{4}-\\\\d{3}\\\\b')] + [upper_text(x) for x in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(regex_extract(col['text'], '(?i)(?:m[ãa]\\\\s*(?:km|ctkm|khuy[ếe]n\\\\s*m[ãa]i)|ctkm|c[ơo]\\\\s*c[ấa]u(?:\\\\s*(?:km|khuy[ếe]n\\\\s*m[ãa]i))?)\\\\s*(?:l[àa]|s[ốo])?\\\\s*[:#]?\\\\s*((?=[\\\\w-]*\\\\d)[\\\\w-]{3,40}(?:\\\\s*(?:[,;/]|v[àa])\\\\s*[\\\\w-]{3,40})*)', 1)), ';', ','), '/', ','), ' và ', ','), ' VÀ ', ','), ' ', ','), ',')] if regex_match(c, '^[A-Z0-9_-]*[0-9][A-Z0-9_-]*$') and c != upper_text(col['code'])]"
+                "expr": "[c for c in [upper_text(x) for x in regex_findall(col['text'][:10000], '(?i)\\\\bkm-\\\\d+-\\\\d+\\\\b')] + [upper_text(x) for x in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(regex_extract(col['text'], '(?i)(?:m[ãa]\\\\s*(?:km|ctkm|khuy[ếe]n\\\\s*m[ãa]i)|ctkm|c[ơo]\\\\s*c[ấa]u(?:\\\\s*(?:km|khuy[ếe]n\\\\s*m[ãa]i))?)\\\\s*(?:l[àa]|s[ốo])?\\\\s*[:#]?\\\\s*((?=[\\\\w-]*\\\\d)[\\\\w-]{3,40}(?:\\\\s*(?:[,;/]|v[àa])\\\\s*[\\\\w-]{3,40})*)', 1)), ';', ','), '/', ','), ' và ', ','), ' VÀ ', ','), ' ', ','), ',')] if regex_match(c, '^[A-Z0-9_-]*[0-9][A-Z0-9_-]*$') and c != upper_text(col['code'])]"
               },
               {
                 "as": "asked_codes",
@@ -1299,6 +1299,14 @@
               {
                 "as": "unread_count",
                 "expr": "len([x for x in col['promos'] if x['found'] == 0])"
+              },
+              {
+                "as": "asked_summary",
+                "expr": "join_text([r['code'] + ' (' + ('có trên đơn' if r['on_order'] == 'có' else ('không tồn tại trên Promotion' if r['result'] == 'không tìm thấy CTKM' else (r['on_order'] if r['on_order'] not in ['', 'không'] else 'không có trên đơn'))) + ')' for r in (col['code_rows'] or []) if r['code'] in [upper_text(cell_text(map_value('code', x))) for x in (col['asked_rows'] or [])]], ', ')"
+              },
+              {
+                "as": "asked_unknown_count",
+                "expr": "len([x for x in col['promos'] if x['found'] == 0 and num(map_value('failed', x, 0)) == 0 and x['code'] in [upper_text(cell_text(map_value('code', r))) for r in (col['asked_rows'] or [])]])"
               }
             ]
           }
@@ -1423,7 +1431,8 @@
                 "people": "${s01c_step_people.rows_derived?}",
                 "code_table": "${s02f_code_table.rows_templated?}",
                 "steps": "${table.ams_oms_employee_steps}",
-                "order_shop": "${s01b_order_facts.rows_derived.0.order_shop?}"
+                "order_shop": "${s01b_order_facts.rows_derived.0.order_shop?}",
+                "asked_unknown": "${s02d_promo_conditions.rows_derived.0.asked_unknown_count?}"
               }
             ]
           },
@@ -1453,6 +1462,10 @@
               {
                 "as": "any_unread",
                 "expr": "1 if (num(col['unread']) or 0) > 0 else 0"
+              },
+              {
+                "as": "asked_unknown_found",
+                "expr": "1 if (num(col['asked_unknown']) or 0) > 0 else 0"
               },
               {
                 "as": "people_text",
@@ -1559,6 +1572,28 @@
                 ],
                 "id": "info_incomplete",
                 "reason": "Bước 8: ticket chưa đủ thông tin (xem mục còn thiếu) — đã đọc đơn và CTKM để AMS tham khảo, chưa kết luận đạt / không đạt; gửi Requester câu hỏi bổ sung (Bước 4.1)",
+                "severity": "info"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "order_found",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "complete",
+                    "op": "==",
+                    "value": 1
+                  },
+                  {
+                    "column": "asked_unknown_found",
+                    "op": "==",
+                    "value": 1
+                  }
+                ],
+                "id": "promo_code_not_found",
+                "reason": "Bước 8: mã CTKM Requester nêu không có trên Promotion Thuốc — nhờ Requester kiểm tra lại và sửa trên Description",
                 "severity": "info"
               },
               {
@@ -1891,14 +1926,15 @@
                   "rsa_offline": "RSA Offline"
                 },
                 "result_by_check": {
-                  "missing_info": "ticket chưa có mã đơn hợp lệ — hỏi lại Requester mã đơn",
-                  "order_not_found": "RSA Thuốc không trả được đơn — AMS kiểm lại mã đơn rồi phản hồi Requester",
+                  "conditions_met": "các điều kiện CTKM đối chiếu được đều đạt (theo cấu hình hiện tại)",
+                  "conditions_not_met": "có điều kiện CTKM không đạt (theo cấu hình hiện tại)",
                   "info_incomplete": "ticket chưa đủ thông tin — hỏi Requester bổ sung phần còn thiếu",
                   "mismatch_found": "CTKM requester nêu không được áp trên đơn",
+                  "missing_info": "ticket chưa có mã đơn hợp lệ — hỏi lại Requester mã đơn",
                   "not_compared": "chưa đối chiếu được mã requester nêu (đơn chưa hoàn tất, hoặc trùng mã giảm giá / voucher)",
-                  "conditions_not_met": "có điều kiện CTKM không đạt (theo cấu hình hiện tại)",
-                  "promotion_not_read": "chưa đọc được cấu hình CTKM trên Promotion Thuốc",
-                  "conditions_met": "các điều kiện CTKM đối chiếu được đều đạt (theo cấu hình hiện tại)"
+                  "order_not_found": "RSA Thuốc không trả được đơn — AMS kiểm lại mã đơn rồi phản hồi Requester",
+                  "promo_code_not_found": "mã CTKM Requester nêu không có trên Promotion Thuốc — hỏi lại Requester",
+                  "promotion_not_read": "chưa đọc được cấu hình CTKM trên Promotion Thuốc"
                 },
                 "completed": "${s01b_order_facts.rows_derived.0.completed?}",
                 "finish_sub": "${s02g_check.rows_derived.0.finish_substitute?}",
@@ -1907,7 +1943,8 @@
                 "summary_order_codes": "${s00b_ticket_facts.rows_derived.0.summary_order_codes?}",
                 "desc_order_codes": "${s00b_ticket_facts.rows_derived.0.desc_order_codes?}",
                 "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
-                "code_from_comment": "${s00b_ticket_facts.rows_derived.0.code_from_comment || 0}"
+                "code_from_comment": "${s00b_ticket_facts.rows_derived.0.code_from_comment || 0}",
+                "asked_summary": "${s02d_promo_conditions.rows_derived.0.asked_summary?}"
               }
             ]
           },
@@ -1944,7 +1981,7 @@
               },
               {
                 "as": "to_monitor",
-                "expr": "1 if cell_text(col['check_id']) in ['missing_info', 'order_not_found', 'info_incomplete'] else 0"
+                "expr": "1 if cell_text(col['check_id']) in ['missing_info', 'order_not_found', 'info_incomplete', 'promo_code_not_found'] else 0"
               },
               {
                 "as": "handoff_assignee",
@@ -1968,7 +2005,7 @@
               },
               {
                 "as": "promo_block",
-                "expr": "join_text(['CTKM trên đơn' + (' (tham khảo, ticket chưa đủ thông tin)' if col['check_id'] == 'info_incomplete' else '') + ':'] + [cell_text(x) for x in (col['promo_lines'] or [])] + (['- Còn ' + cell_text(col['promo_more']) + ' mã khác chưa tra (tối đa 5 mã một lượt).'] if (num(col['promo_more']) or 0) > 0 else []), '\\n') if num(col['has_promo']) == 1 and len(col['promo_lines'] or []) > 0 else ''"
+                "expr": "join_text([x for x in [('CTKM cần kiểm tra (Requester nêu): ' + cell_text(col['asked_summary']) + '.') if cell_text(col['asked_summary']) != '' else ''] if x != ''] + ['CTKM đã đối chiếu' + (' (tham khảo, ticket chưa đủ thông tin)' if col['check_id'] == 'info_incomplete' else '') + ':'] + [cell_text(x) for x in (col['promo_lines'] or [])] + (['- Còn ' + cell_text(col['promo_more']) + ' mã khác chưa tra (tối đa 5 mã một lượt).'] if (num(col['promo_more']) or 0) > 0 else []), '\\n') if num(col['has_promo']) == 1 and len(col['promo_lines'] or []) > 0 else ''"
               },
               {
                 "as": "detail_sentence",
@@ -1984,7 +2021,7 @@
               },
               {
                 "as": "monitor_note",
-                "expr": "join_text([x for x in [('Thông tin mã đơn hàng chưa khớp ở Tiêu đề (' + join_text(map_value('summary_order_codes', col, []) or [], ', ') + ') và Description (' + join_text(map_value('desc_order_codes', col, []) or [], ', ') + '), nhờ Requester kiểm tra lại và sửa cho đúng một mã đơn.') if num(map_value('order_mismatch', col, 0)) == 1 and col['ticket_unread'] != 1 else '', ('Chưa đọc được ticket (' + cell_text(col['ticket_unread_text']) + ').') if col['ticket_unread'] == 1 else '', ('Dear ' + (('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ', chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm thông tin ' + [('CTKM' if its == ['CTKM'] else ('như sau: ' + join_text(its, '; '))) for its in [(['mã đơn hàng Long Châu (23 chữ số)' + ((' — mã đọc được: ' + cell_text(col['order_code'])) if cell_text(col['order_code']) != '' else '')] if col['code_valid'] == 0 and num(map_value('order_mismatch', col, 0)) == 0 else []) + [cell_text(x) for x in (col['missing'] or [])]]][0] + '.') if col['ticket_unread'] != 1 and ((col['code_valid'] == 0 and num(map_value('order_mismatch', col, 0)) == 0) or len(col['missing'] or []) > 0) else '', ('Dear ' + (('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ', check thấy đơn hàng ' + cell_text(col['order_code']) + ' không tồn tại, nhờ anh/chị check lại giúp em.') if col['check_id'] == 'order_not_found' else ''] if cell_text(x) != ''], '\\n')"
+                "expr": "join_text([x for x in [('Thông tin mã đơn hàng chưa khớp ở Tiêu đề (' + join_text(map_value('summary_order_codes', col, []) or [], ', ') + ') và Description (' + join_text(map_value('desc_order_codes', col, []) or [], ', ') + '), nhờ Requester kiểm tra lại và sửa cho đúng một mã đơn.') if num(map_value('order_mismatch', col, 0)) == 1 and col['ticket_unread'] != 1 else '', ('Chưa đọc được ticket (' + cell_text(col['ticket_unread_text']) + ').') if col['ticket_unread'] == 1 else '', ('Dear ' + (('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ', chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm thông tin ' + [('CTKM' if its == ['CTKM'] else ('như sau: ' + join_text(its, '; '))) for its in [(['mã đơn hàng Long Châu (23 chữ số)' + ((' — mã đọc được: ' + cell_text(col['order_code'])) if cell_text(col['order_code']) != '' else '')] if col['code_valid'] == 0 and num(map_value('order_mismatch', col, 0)) == 0 else []) + [cell_text(x) for x in (col['missing'] or [])]]][0] + '.') if col['ticket_unread'] != 1 and ((col['code_valid'] == 0 and num(map_value('order_mismatch', col, 0)) == 0) or len(col['missing'] or []) > 0) else '', ('Dear ' + (('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ', CTKM ' + cell_text(col['asked_summary']) + ' không tồn tại trên hệ thống nhờ anh/chị kiểm tra lại và điều chỉnh trên Description giúp em.') if col['check_id'] == 'promo_code_not_found' else '', ('Dear ' + (('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ', check thấy đơn hàng ' + cell_text(col['order_code']) + ' không tồn tại, nhờ anh/chị check lại giúp em.') if col['check_id'] == 'order_not_found' else ''] if cell_text(x) != ''], '\\n')"
               },
               {
                 "as": "ticket_note",
@@ -1993,6 +2030,10 @@
               {
                 "as": "evidence_files",
                 "expr": "[f for f in [{'ref': col['evidence_ref'], 'filename': col['evidence_filename']}] if cell_text(f['ref']) != '' and col['has_pl'] == 1]"
+              },
+              {
+                "as": "issue_type_to",
+                "expr": "'Support Request'"
               },
               {
                 "as": "handoff_skip_narrative",
@@ -2032,6 +2073,7 @@
               "evidence_files": "${s03d_ticket_text.rows_derived.0.evidence_files}",
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
+              "issue_type_to": "${s03d_ticket_text.rows_derived.0.issue_type_to}",
               "monitor": "${monitor}",
               "pl": "${s03d_ticket_text.rows_derived.0.handoff_pl?}",
               "project_key": "${project_key}",
@@ -2080,7 +2122,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.4.0"
+    "version": "1.5.0"
   },
   "external_tables": [
     "ams_required_fields"

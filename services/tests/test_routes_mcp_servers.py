@@ -2,6 +2,8 @@
 override with reason, allow-list, audit. The gateway is replaced at ``mcp_wire``."""
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -65,6 +67,10 @@ def test_every_route_requires_mcp_admin(client):
     assert client.put("/admin/mcp/servers/inside/allow-tools",
                       json={"tenant_id": TENANT, "tools": None, "reason": "because"},
                       headers=h).status_code == 403
+    assert client.post("/admin/mcp/servers/inside/tools/x/approve",
+                       json={"tenant_id": TENANT, "reason": "because",
+                             "definition_hash": "0" * 64},
+                       headers=h).status_code == 403
 
 
 def test_refresh_forwards_the_admins_own_token_and_audits(client, gateway):
@@ -241,7 +247,7 @@ def test_server_responses_match_the_openapi_contract(client):
         assert set(schema["required"]) <= set(body)
     req = spec["components"]["schemas"]["McpServerUpdateRequest"]["properties"]
     from services.runtime.tools.mcp_server_admin import EDITABLE
-    assert set(EDITABLE) | {"tenant_id", "reason"} == set(req)
+    assert set(EDITABLE) | {"tenant_id", "reason", "allowed_roles"} == set(req)
 
 
 def test_a_server_endpoint_cannot_be_written_on_the_legacy_transport(client, monkeypatch):
@@ -262,3 +268,43 @@ def test_a_server_endpoint_cannot_be_written_on_the_legacy_transport(client, mon
     off = client.patch("/admin/mcp/servers/hrm", json={"tenant_id": TENANT, "enabled": False,
                                                       "reason": "incident"}, headers=h)
     assert off.status_code == 200  # the kill-switch still works on legacy
+
+
+# ── R6 #3140: approve route ──────────────────────────────────────────────────────
+
+
+def test_approve_runs_the_catalog_off_the_event_loop(client, monkeypatch):
+    from services.runtime.ai.guard import guard_plane_catalog
+
+    seen: dict = {}
+
+    def fake_approve(conn, **kwargs):
+        # to_thread workers run no event loop; the API loop's thread does.
+        try:
+            asyncio.get_running_loop()
+            seen["on_loop"] = True
+        except RuntimeError:
+            seen["on_loop"] = False
+        return {"name": f"mcp:{kwargs['server_key']}.{kwargs['tool_name']}", "enabled": True}
+
+    monkeypatch.setattr(guard_plane_catalog, "approve", fake_approve)
+    resp = client.post("/admin/mcp/servers/inside/tools/t1/approve",
+                       json={"tenant_id": TENANT, "reason": "reviewed",
+                             "definition_hash": "0" * 64}, headers=_hdr(_ADMIN))
+    assert resp.status_code == 200, resp.text
+    assert seen == {"on_loop": False}
+
+
+def test_an_external_refresh_by_an_older_worker_reports_no_quarantine(client, monkeypatch):
+    """During a rolling deploy the worker's report may lack the key; the refresh is done."""
+    from services.api import routes_mcp_servers
+
+    async def old_worker(tenant_id, actor):
+        return {"tenant_id": tenant_id, "seen": 0, "upserted": [], "disabled": [], "skipped": [],
+                "label_drift": [], "per_server_errors": []}
+
+    monkeypatch.setattr(routes_mcp_servers, "_ext_refresh", old_worker)
+    resp = client.post("/admin/mcp/refresh", json={"tenant_id": TENANT, "zone": "external"},
+                       headers=_hdr(_ADMIN))
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["quarantined"] == []

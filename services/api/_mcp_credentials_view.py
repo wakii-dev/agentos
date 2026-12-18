@@ -341,9 +341,12 @@ def workflow_readiness(conn, wf: dict, *, servers: dict[str, dict],
 
 
 def worker_workflows(conn, *, tenant_id: str, worker_id: str) -> list[dict]:
+    """The worker's LIVE workflows in the tenant. An archived workflow (soft delete,
+    ``status='archived'``) never runs, so its missing connections are not the worker's gap
+    (#2941): it counts neither in the per-entity ``ready`` badge nor in the listed flows."""
     with conn.cursor() as cur:
         cur.execute("SELECT id FROM workflows WHERE tenant_id = %s AND worker_id = %s "
-                    "ORDER BY id", (tenant_id, worker_id))
+                    "AND status <> 'archived' ORDER BY id", (tenant_id, worker_id))
         ids = [r["id"] for r in cur.fetchall()]
     rows = [workflow_row(conn, tenant_id=tenant_id, workflow_id=i) for i in ids]
     return [r for r in rows if r is not None]

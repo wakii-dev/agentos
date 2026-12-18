@@ -1,0 +1,285 @@
+{
+  "server_key": "lc-employee-file-write",
+  "display_name": "Inside — đưa file vào hồ sơ nhân viên (aegis lc-employee-file-write)",
+  "_comment": [
+    "aegis lc-employee-file-write (spec cowork-folder-transfer, HR-17, agentos #3297, aegis#576; source kong-routes/apis/lc-inside-employee-file at aegis 0737a642): two WRITE tools that put one PDF into the HR record of an employee on Inside Long Châu. createEmployeeFileUploadUrl gives a link of 120 seconds (upload.url + upload.fields = a temporary write credential: never stored, shown or logged), the caller POSTs the file itself, confirmEmployeeFile writes it into the record. auth lc-sso-user tenant lc: the call carries the acting person's own token and Inside checks their right on that employee.",
+    "Called by the folder_transfer activity (its `server`, `tool`, `confirm`), which keeps no answer of the first tool. Measured on Inside CI on 2026-12-16: 403 FORBIDDEN is one code for no right, an unknown employee and a file that is already there; a second confirm of a taken file is 403 too; a confirm before the upload is 404 FILE_NOT_FOUND. confirm is slow (1.7 s for 587 bytes; aegis waits 25 s), so a pack gives it timeout_s 30 or more.",
+    "Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text). output_schema = the aegis response.select; unknown fields are let through: a strict gate would fail a confirm that Inside has already written. Only confirmEmployeeFile.success is required, so an empty answer never counts as \"written\". upload.fields stays open (S3 may rename or add some). SYNTHETIC: made-up ids and a host that does not exist, so the mock never leads to a real upload.",
+    "x-agentos-activity-only (both tools): offered to nobody in chat or Dạy việc and refused as a plain step, because a plain call would store and show the upload credential.",
+    "idempotency run_step is the catalog's rule for a write (chk_mcp_server_tools_write_idempotent). folder_transfer asks for none on each call: every link is for one try, and a confirmation may be repeated."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/lc-employee-file-write",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "createEmployeeFileUploadUrl",
+      "description": "THAO TÁC GHI, bước 1 trên 2. Xin link tải một file PDF vào hồ sơ của một nhân viên Long Châu, hiệu lực 120 giây. Chỉ gọi khi người có quyền HR đã xác nhận đúng nhân viên và đúng file. Hồ sơ chưa đổi cho tới khi gọi confirmEmployeeFile. Trả fileId, fileName, upload {method, url, fileField, fields}, expiresInSeconds, expiresAt, maxFileSizeBytes. upload là quyền ghi tạm thời: không hiển thị, không lưu, không ghi log.",
+      "effects": "write",
+      "delegation_level": "L3",
+      "idempotency": "run_step",
+      "verified_against": "2026-12-16",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "employeeCode",
+          "category"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "employeeCode": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{1,20}$",
+            "description": "Mã nhân viên Long Châu có hồ sơ cần thêm file"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "GKSK2026"
+            ],
+            "description": "Mục hồ sơ, phân biệt hoa thường. GKSK2026 = Giấy khám sức khỏe 2026"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "x-agentos-activity-only": true,
+        "required": [],
+        "additionalProperties": true,
+        "properties": {
+          "success": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "false = Inside từ chối (đọc errorCode)"
+          },
+          "errorCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã lỗi của Inside khi bị từ chối"
+          },
+          "fileId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã file, giữ lại cho confirmEmployeeFile"
+          },
+          "fileName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tên file Inside đặt"
+          },
+          "upload": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Nơi và cách gửi file (quyền ghi tạm thời)",
+            "additionalProperties": true,
+            "properties": {
+              "method": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "POST"
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Địa chỉ nhận file"
+              },
+              "fileField": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Tên trường chứa file, đứng cuối form"
+              },
+              "fields": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "Các trường đã ký, gửi nguyên vẹn",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "expiresInSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Thời hạn của link, tính bằng giây"
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hết hạn lúc, dd/MM/yyyy HH:mm:ss giờ Việt Nam"
+          },
+          "maxFileSizeBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Dung lượng tối đa của file"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "success": true,
+          "fileId": "FILE-MOCK-0001",
+          "fileName": "FILE-MOCK-0001.pdf",
+          "upload": {
+            "method": "POST",
+            "url": "https://s3.example.test/kho-mock",
+            "fileField": "file",
+            "fields": {
+              "key": "mock/FILE-MOCK-0001.pdf",
+              "Content-Type": "application/pdf"
+            }
+          },
+          "expiresInSeconds": 120,
+          "expiresAt": "31/12/2026 12:00:00",
+          "maxFileSizeBytes": 10485760
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {},
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "confirmEmployeeFile",
+      "description": "THAO TÁC GHI, bước 2 trên 2. Xác nhận file đã tải lên để Inside kiểm tra và ghi vào hồ sơ của nhân viên. Gọi ngay sau khi gửi file được 204, với đúng employeeCode, category và fileId của lần xin link. Trả fileId, employeeCode, category, fileSize (byte), uploadedAt. Hết giờ chờ thì gọi lại với CÙNG fileId; lần gọi lại trả 403 thì nhiều khả năng lần trước đã ghi xong.",
+      "effects": "write",
+      "delegation_level": "L3",
+      "idempotency": "run_step",
+      "verified_against": "2026-12-16",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "employeeCode",
+          "category",
+          "fileId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "employeeCode": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{1,20}$",
+            "description": "Mã nhân viên, trùng với lần xin link"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "GKSK2026"
+            ],
+            "description": "Mục hồ sơ, trùng với lần xin link"
+          },
+          "fileId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "fileId do createEmployeeFileUploadUrl trả, giữ nguyên"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "x-agentos-activity-only": true,
+        "required": [
+          "success"
+        ],
+        "additionalProperties": true,
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "description": "true = đã ghi vào hồ sơ; false = Inside từ chối (đọc errorCode)"
+          },
+          "errorCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã lỗi của Inside khi bị từ chối"
+          },
+          "fileId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã file"
+          },
+          "employeeCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã nhân viên"
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mục hồ sơ"
+          },
+          "fileSize": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Dung lượng file, byte"
+          },
+          "uploadedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ghi vào hồ sơ lúc, dd/MM/yyyy HH:mm:ss giờ Việt Nam"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "success": true,
+          "fileId": "FILE-MOCK-0001",
+          "employeeCode": "NVMOCK01",
+          "category": "GKSK2026",
+          "fileSize": 1024,
+          "uploadedAt": "31/12/2026 12:00:00"
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {},
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

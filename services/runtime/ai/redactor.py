@@ -231,7 +231,8 @@ class TokenMapStore:
 _RE_MST = re.compile(r"\b(\d{10}(?:-\d{3})?)\b")
 _RE_CCCD = re.compile(r"\b(\d{12})\b")
 _RE_INVOICE = re.compile(
-    r"(?:HĐ|INV|Số HĐ|Số hóa đơn)\s*[:\s]*([A-Z0-9/\-]+)"
+    # An invoice number has a digit: without one, "HĐLĐ" (a labour contract) was read as "L".
+    r"(?:HĐ|INV|Số HĐ|Số hóa đơn)\s*[:\s]*((?=[A-Z/\-]*\d)[A-Z0-9/\-]+)"
     r"|([A-Z]{2,3}/\d{2,4}[A-Z]?\d*)"
 )
 _RE_VN_NAME = re.compile(r"\b([A-ZÀÁẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬĐÈÉẺẼẸÊẾỀỂỄỆÌÍỈĨỊÒÓỎÕỌÔỐỒỔỖỘƠỚỜỞỠỢÙÚỦŨỤƯỨỪỬỮỰỲÝỶỸỴ]"

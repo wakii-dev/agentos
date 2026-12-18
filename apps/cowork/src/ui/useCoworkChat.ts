@@ -32,7 +32,7 @@ import {
 } from "../cards";
 import type { CoworkTurn } from "../conversationsTransport";
 import type { FormValues } from "../form";
-import { restoreTurns } from "./restoreTurns";
+import { asksFirst, restoreTurns } from "./restoreTurns";
 
 export type Turn =
   | { readonly id: string; readonly role: "user"; readonly text: string }
@@ -57,7 +57,11 @@ export interface LateRun {
   readonly phase: RunPhase | null;
   readonly result: RunResultCard | null;
   readonly recovery: ErrorRecoveryCard | null;
+  /** Where and why a failed run stopped (`""` = not known); `null` = not asked yet (#3345). */
+  readonly failure: string | null;
 }
+
+export type ConfirmDecision = "approve" | "cancel";
 
 export interface CoworkChat {
   readonly turns: readonly Turn[];
@@ -67,6 +71,8 @@ export interface CoworkChat {
   readonly runOrigin: Readonly<Record<string, string>>;
   /** run_id → what the run's own event stream said after the chat turn closed (R-3). */
   readonly late: Readonly<Record<string, LateRun>>;
+  /** A card's `turn_id` → what the person answered it with: it takes one answer (#3300). */
+  readonly decisions: Readonly<Record<string, ConfirmDecision>>;
   /** Records a late phase / result of a run (non-null fields win over what was known). */
   settleRun(runId: string, update: LateRun): void;
   readonly busy: boolean;
@@ -87,7 +93,7 @@ export interface CoworkChat {
   attach(attachment: { readonly attachmentId: string; readonly filename: string }, text?: string): void;
   pickChip(chipId: string, title: string): void;
   submitForm(card: FormCard, values: FormValues): void;
-  confirm(card: ConfirmCard, decision: "approve" | "cancel"): void;
+  confirm(card: ConfirmCard, decision: ConfirmDecision): void;
   resumeRun(runId: string): void;
   /** A `link` option: open that Portal page in the browser (not a chat turn). */
   openLink(path: string): void;
@@ -138,6 +144,7 @@ export function useCoworkChat(
   const [runs, setRuns] = useState<Record<string, RunStatusCard>>({});
   const [runOrigin, setRunOrigin] = useState<Record<string, string>>({});
   const [late, setLate] = useState<Record<string, LateRun>>({});
+  const [decisions, setDecisions] = useState<Record<string, ConfirmDecision>>({});
   const [busy, setBusy] = useState(false);
   const conversation = useRef(newConversationId());
   const [activeConversation, setActiveConversation] = useState(conversation.current);
@@ -189,8 +196,10 @@ export function useCoworkChat(
         phase: update.phase ?? known?.phase ?? null,
         result: update.result ?? known?.result ?? null,
         recovery: update.recovery ?? known?.recovery ?? null,
+        failure: update.failure ?? known?.failure ?? null,
       };
-      if (known && known.phase === next.phase && known.result === next.result && known.recovery === next.recovery) {
+      if (known && known.phase === next.phase && known.result === next.result && known.recovery === next.recovery &&
+          known.failure === next.failure) {
         return all;
       }
       return { ...all, [runId]: next };
@@ -205,6 +214,9 @@ export function useCoworkChat(
       const gen = generation.current;
       const current = () => gen === generation.current;
       const answerId = nextId("a");
+      if (message.kind === "confirm") {
+        setDecisions((all) => ({ ...all, [message.of_turn]: message.decision }));
+      }
       // A confirm / form answers a card of an earlier turn: its cards join that task block.
       const ofTurn = message.kind === "confirm" || message.kind === "form" ? message.of_turn : undefined;
       setTurns((all) => [
@@ -226,13 +238,22 @@ export function useCoworkChat(
           }),
         );
       };
+      /** The confirm card is open again: the server answered, or refused, without taking it. */
+      const reopen = () => {
+        if (message.kind !== "confirm" || !current()) return;
+        setDecisions(({ [message.of_turn]: _open, ...rest }) => rest);
+      };
+      const answer: ChatCard[] = [];
+      let answering = false;
       const onFrame = (frame: UiFrame): void => {
+        answering = true;
         if (!current()) return;
         const delta = textDeltaOf(frame);
         if (delta !== null) return patch((turn) => void (turn.text += delta));
         const failure = errorOf(frame);
         if (failure !== null) return notice(`Lượt này bị lỗi: ${failure}`);
         const payload = cardOf(frame);
+        if (payload !== null && isChatCard(payload)) answer.push(payload);
         // Unknown card kind: skip it, keep the turn (plan §2.2 invariant 3).
         if (payload !== null && isChatCard(payload) && absorb(payload, answerId)) {
           patch((turn) => void turn.cards.push(payload));
@@ -240,8 +261,10 @@ export function useCoworkChat(
       };
       try {
         await transport.chat(chatRequest(conversation.current, message), key, onFrame);
+        if (asksFirst(answer)) reopen();
       } catch (error) {
         if (current()) notice(messageFor(error));
+        if (!answering) reopen();  // a stream that broke later did start something
       } finally {
         if (current()) {
           patch((turn) => void (turn.streaming = false));
@@ -260,6 +283,7 @@ export function useCoworkChat(
     const restored = restoreTurns(rows);
     setTurns([...restored.turns, ...live]);
     setRuns((all) => ({ ...restored.runs, ...all }));
+    setDecisions((all) => ({ ...restored.decisions, ...all }));
     // The earliest turn a run's status arrived in is where its block stands.
     setRunOrigin((all) => ({ ...all, ...restored.runOrigin }));
     lastTurn.current ??= restored.lastTurn;
@@ -275,6 +299,7 @@ export function useCoworkChat(
     setRuns({});
     setRunOrigin({});
     setLate({});
+    setDecisions({});
     stored.current = [];
     setHistory({ hasOlder: false, oldestSeq: null });
     conversation.current = id;
@@ -288,6 +313,7 @@ export function useCoworkChat(
       runs,
       runOrigin,
       late,
+      decisions,
       settleRun,
       busy,
       conversationId: () => conversation.current,
@@ -347,7 +373,7 @@ export function useCoworkChat(
         clear(newConversationId());
       },
     }),
-    [absorb, activeConversation, busy, clear, history, late, notice, runOrigin, runs, send, settleRun, show,
+    [absorb, activeConversation, busy, clear, decisions, history, late, notice, runOrigin, runs, send, settleRun, show,
       transport, turns],
   );
 }

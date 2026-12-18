@@ -56,9 +56,9 @@ function perms(over: Partial<KbMyPermissions> = {}): KbMyPermissions {
   return { source: "groups", departments: [], admin_read_only: false, notice: "", ...over };
 }
 
-function renderTab(rows: KbFaq[]) {
+function renderTab(rows: KbFaq[], truncated?: boolean) {
   vi.mocked(kbFaqApi.listFaq).mockResolvedValue({
-    faq: rows, retract_threshold: 3, retract_window_days: 30,
+    faq: rows, truncated, retract_threshold: 3, retract_window_days: 30,
     statuses: ["candidate", "published", "rejected", "retracted", "archived", "changes_requested"],
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -312,6 +312,19 @@ describe("R-50 — bộ lọc mới", () => {
     await waitFor(() => expect(kbFaqApi.listFaq).toHaveBeenCalledWith(
       expect.objectContaining({ q: "nghỉ phép", limit: 500 })));
   });
+
+  it("trạng thái gửi lên server (#3102): mặc định Mở + Chờ duyệt; đổi ô lọc ⇒ tải lại theo trạng thái mới", async () => {
+    renderTab(rows);
+    await table();
+    expect(kbFaqApi.listFaq).toHaveBeenCalledWith(
+      expect.objectContaining({ review_state: ["open", "pending"] }));
+    fireEvent.change(screen.getByLabelText("Trạng thái"), { target: { value: "blocked" } });
+    await waitFor(() => expect(kbFaqApi.listFaq).toHaveBeenCalledWith(
+      expect.objectContaining({ review_state: ["blocked"] })));
+    fireEvent.change(screen.getByLabelText("Trạng thái"), { target: { value: "" } });
+    await waitFor(() => expect(vi.mocked(kbFaqApi.listFaq).mock.calls.at(-1)?.[0]?.review_state)
+      .toBeUndefined());
+  });
 });
 
 describe("R-34 / R-50 — duyệt nhanh trên danh sách, không còn nút cũ", () => {
@@ -378,6 +391,17 @@ describe("Trần 500 dòng của danh sách FAQ (review S12)", () => {
 
   it("dưới trần ⇒ không có ghi chú", async () => {
     renderTab([faq({ id: 1 })]);
+    await table();
+    expect(screen.queryByTestId("faq-list-capped")).toBeNull();
+  });
+
+  it("server báo `truncated` ⇒ theo server, không đếm hàng (#3106)", async () => {
+    renderTab([faq({ id: 1 })], true);
+    expect((await screen.findByTestId("faq-list-capped")).textContent).toContain("1 FAQ");
+  });
+
+  it("server báo đủ (`truncated: false`) ⇒ không ghi chú dù đúng 500 hàng", async () => {
+    renderTab(Array.from({ length: 500 }, (_, i) => faq({ id: i + 1 })), false);
     await table();
     expect(screen.queryByTestId("faq-list-capped")).toBeNull();
   });

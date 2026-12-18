@@ -3,6 +3,7 @@
  * không bao giờ được `ready` (ADR-0054 §1), nên FE chặn trước khi gửi multipart.
  */
 import type { KbScope } from "@/lib/kbTypes";
+import { RequiredMark } from "@/components/ui";
 import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
@@ -28,7 +29,7 @@ export function ScopeMultiSelect({
       aria-describedby={error ? "kb-scopes-error" : undefined}
       className="flex flex-col gap-2 focus:outline-none">
       <legend className="text-sm font-medium text-ink">
-        {t(MSG.legend)} <span className="text-status-err">*</span>
+        {t(MSG.legend)}<RequiredMark />
       </legend>
       <p className="text-xs text-muted">
         {t(MSG.hint)}

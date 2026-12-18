@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "collections": {
+    "steps": "id",
+    "inputs": "name"
+  },
+  "fields": [
+    "steps.*.title",
+    "steps.*.payload.title",
+    "steps.*.payload.summary",
+    "steps.*.payload.approver_hint",
+    "inputs.*.label",
+    "inputs.*.note"
+  ]
+}

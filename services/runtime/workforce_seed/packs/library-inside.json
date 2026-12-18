@@ -1,6 +1,6 @@
 {
   "pack_id": "library-inside",
-  "pack_version": "1.6.0",
+  "pack_version": "1.7.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory S2a — HR quick wins): Inside (HR).",
@@ -13,7 +13,8 @@
     "WF-HR-07a (spec hr-07a-econtract-import-prep AD-27, aegis MR !165 review 2026-11-12; pack 1.3.0): mcp_lc_inside_hr_get_employee_profiles_by_codes@1.0.0 is replaced by mcp_lc_hr_profile_get_employee_profiles_by_codes (1.0.0, then 1.1.0) — the tool getEmployeeProfilesByCodes moved to its own aegis server lc-hr-profile (one server per sensitivity level) and answers 18 fields (placeOfBirth dropped; currentContract kept back by OQ-T23) for at most 500 codes a call (AD-30); same inputs/outputs. 1.1.0 = 1.0.0 + currentContract in the output contract and the 500-code bound (OQ-T23 / AD-30, spec v11.2): 1.0.0 was committed on the MR branch, so the pack-version gate needs a new version; 1.0.0 was never on ci and is dropped from the pack. skill_id = mcp_<server>_<tool>, as the WF-HR-12 v2.1 move above. The old definition left this pack (its only user, wf_hr_07a, moves with it; lc-inside-hr no longer serves the tool, so it could not trial); rows already installed are left as they are — retire them with skills.lifecycle.deprecate_skill.",
     "2026-11-27 (spec hr-12-fptshop-tenant R-3, #2540; aegis MR !436): FPT Shop twins of the six HR-12 source skills — mcp_ict_inside_hr_get_{resigned,first_contract,salary_change}_employees on aegis ict-inside-hr [pii], mcp_ict_hr_maternity_get_maternity_{leave,end}_employees on ict-hr-maternity [pii, phi], mcp_ict_hr_long_leave_get_long_leave_employees on ict-hr-long-leave [pii, phi]. Same tools, parameters and arguments as the lc-* skills (Inside ICT has the same DTOs); HR-12a..12f pick lc-* or ict-* per tenant through ${tenant.*} in skill_ref.skill_id. pack_version 1.4.0.",
     "2026-11-30 (spec hr-07-fptshop R-4, #2530; aegis MR !441): FPT Shop twin of the WF-HR-07a profile skill — mcp_ict_hr_profile_get_employee_profiles_by_codes on aegis ict-hr-profile [pii], at 1.1.0 like the lc-hr-profile skill it copies (wf_hr_07a s03 pins ONE version and picks lc-* or ict-* per tenant through ${tenant.hr_profile} in skill_ref.skill_id). Same tool, parameter and argument. pack_version 1.5.0.",
-    "2026-12-01 (spec ams-sr-data-export R-6, #2613; aegis!460 / aegis#483): the title lookups W7 «Xuất dữ liệu» runs in parallel on both Inside — mcp_ict_employee_title_get_employee_title on aegis ict-employee-title and mcp_lc_employee_title_get_employee_title on lc-employee-title (aegis since aegis!466, #2664), both 1.0.0, tool getEmployeeTitle, input employee_code → argument employeeCode, output items (0 or 1 row; an unknown code = items [], not an error). pack_version 1.6.0."
+    "2026-12-01 (spec ams-sr-data-export R-6, #2613; aegis!460 / aegis#483): the title lookups W7 «Xuất dữ liệu» runs in parallel on both Inside — mcp_ict_employee_title_get_employee_title on aegis ict-employee-title and mcp_lc_employee_title_get_employee_title on lc-employee-title (aegis since aegis!466, #2664), both 1.0.0, tool getEmployeeTitle, input employee_code → argument employeeCode, output items (0 or 1 row; an unknown code = items [], not an error). pack_version 1.6.0.",
+    "2026-12-17 (#3307, HR-17): mcp_lc_hr_profile_find_employee_profiles_by_codes 1.0.0 = the profile read of mcp_lc_hr_profile_get_employee_profiles_by_codes 1.1.0 + absent_on 404:EMPLOYEE_NOT_FOUND: when NONE of the codes is on Inside it answers items = [] instead of failing. Its own skill_id, not a new version: WF-HR-07a needs the error (AD-22) and must not be offered the other reading as an upgrade. pack_version 1.7.0."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -446,6 +447,68 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:lc-hr-profile.getEmployeeProfilesByCodes"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_hr_profile_find_employee_profiles_by_codes",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-hr-profile",
+      "tools": [
+        "getEmployeeProfilesByCodes"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "employee_codes",
+          "description": "Danh sách mã nhân viên của đợt (tối đa 500)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_hr_profile_find_employee_profiles_by_codes",
+        "name": "Tra cứu nhân viên theo danh sách mã, không có thì trả rỗng (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc hồ sơ của các nhân viên theo danh sách mã (tối đa 500 mã một lần): ngày vào Long Châu, mã loại hợp đồng hiện tại, ngày hết hạn hợp đồng hiện tại, ngày sinh, giới tính, CCCD, số điện thoại, email FPT, mã chức danh, level FPT, cờ đã có 2 HĐ xác định thời hạn liên tiếp, mã PeopleX và số hồ sơ nhân sự trên Inside qua aegis (lc-hr-profile) — chỉ đọc. Không mã nào có trên Inside thì trả danh sách rỗng, không báo lỗi.",
+        "inputs": [
+          {
+            "name": "employee_codes",
+            "type": "array",
+            "required": true,
+            "description": "Danh sách mã nhân viên của đợt (tối đa 500)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_employee_profiles_by_codes",
+            "kind": "fetch",
+            "description": "Đọc hồ sơ của các nhân viên theo danh sách mã (tối đa 500 mã một lần): ngày vào Long Châu, mã loại hợp đồng hiện tại, ngày hết hạn hợp đồng hiện tại, ngày sinh, giới tính, CCCD, số điện thoại, email FPT, mã chức danh, level FPT, cờ đã có 2 HĐ xác định thời hạn liên tiếp, mã PeopleX và số hồ sơ nhân sự trên Inside qua aegis (lc-hr-profile) — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-hr-profile",
+              "tool": "getEmployeeProfilesByCodes",
+              "idempotency": "none",
+              "arguments": {
+                "employeeCodes": "${employee_codes}"
+              },
+              "absent_on": [
+                "404:EMPLOYEE_NOT_FOUND"
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-hr-profile.getEmployeeProfilesByCodes (không có thì rỗng)"
         }
       }
     },

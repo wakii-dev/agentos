@@ -31,6 +31,7 @@ const ipc = vi.hoisted(() => ({
   testReplayGet: vi.fn(),
   runsSubscribe: vi.fn(),
   runSummaryGet: vi.fn(),
+  runActivityGet: vi.fn((_run: string): Promise<unknown> => Promise.resolve({ text: "" })),
   deviceJobRetry: vi.fn(),
   profileDelete: vi.fn(),
 }));
@@ -176,6 +177,31 @@ describe("a shift watched live (R-16, R-8)", () => {
     ipc.runsSubscribe.mockResolvedValue({ stream_id: "run_s1" });
   });
 
+  it("says what the run is doing now, and on which machine (#3326)", async () => {
+    ipc.runsSubscribe.mockResolvedValue({ stream_id: "s1" });
+    ipc.runActivityGet.mockResolvedValueOnce({ text: "Đang làm trên máy LAPTOP-01: Đọc tên file." });
+    render(<RunLivePanel runId="run_1" onClose={vi.fn()} />);
+    expect((await screen.findByTestId("run-live-step")).textContent).toContain("LAPTOP-01: Đọc tên file");
+  });
+
+  it.each(["status_403:FORBIDDEN", "status_404:Not Found"])("a run this account may not see is asked for once, and is not called broken (#3345): %s", async (answer) => {
+    ipc.runsSubscribe.mockRejectedValue(answer);
+    render(<RunLivePanel runId="run_1" onClose={vi.fn()} />);
+    await screen.findByText(/không xem được diễn biến .* không phải lỗi của lượt chạy/);
+    await new Promise((r) => setTimeout(r, 700)); // the first retry would come within 500 ms
+    expect(ipc.runsSubscribe).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("run-live").textContent).not.toMatch(/status_|đang nối lại|Đang kết nối/);
+  });
+
+  it("a failed run says at which step and why (#3345)", async () => {
+    const said = "Dừng ở bước «Đọc hồ sơ trên Inside». Lý do: Không tìm thấy nhân viên.";
+    render(<RunLivePanel runId="run_1" onClose={vi.fn()} />);
+    await waitFor(() => expect(ipc.runsSubscribe).toHaveBeenCalled());
+    ipc.runActivityGet.mockRejectedValueOnce("transport:dropped").mockResolvedValueOnce({ status: "failed", text: said });
+    push("run_s1", envelope(1, "run.failed", {}));
+    expect((await screen.findByTestId("run-live-failure", {}, { timeout: 3000 })).textContent).toBe(said);
+  });
+
   it("shows map items i/N and a per-row sign-in box resumed through the Portal's route", async () => {
     ipc.deviceJobRetry.mockResolvedValue({ ok: true });
     render(<RunLivePanel runId="run_1" onClose={() => {}} />);
@@ -275,7 +301,7 @@ describe("a shift watched live (R-16, R-8)", () => {
       { id: "dismiss", label: "Để sau", kind: "dismiss" }],
   };
   const fakeChat = (): CoworkChat => ({
-    turns: [], runs: {}, runOrigin: {}, late: {}, settleRun: vi.fn(), busy: false, conversationId: () => "conv_test",
+    turns: [], runs: {}, runOrigin: {}, late: {}, decisions: {}, settleRun: vi.fn(), busy: false, conversationId: () => "conv_test",
     ask: vi.fn(), attach: vi.fn(), pickChip: vi.fn(), submitForm: vi.fn(), confirm: vi.fn(),
     resumeRun: vi.fn(), openLink: vi.fn(), reset: vi.fn(),
     activeConversation: "conv_000000000000", hasOlder: false, oldestSeq: null, restore: vi.fn(), prependOlder: vi.fn(),

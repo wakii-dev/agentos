@@ -109,6 +109,22 @@ def test_every_wrong_binding_is_a_named_finding(ctx, step, inputs, match):
     assert any(match in m for m in messages), messages
 
 
+def test_the_amended_inputs_run_variable_is_a_valid_ref(ctx):
+    """#3246 (R-6): ``${amended_inputs?}`` (approval_amendments.AMENDED_INPUTS_VAR, set by
+    both engines after an approver changes an input) is a run variable, not an unknown root."""
+    from services.runtime.approval_amendments import AMENDED_INPUTS_VAR
+    from services.runtime.workforce_seed.data_flow import RUN_VARS
+
+    assert AMENDED_INPUTS_VAR in RUN_VARS
+    pack = bound_pilot(W1)
+    ids = _ids(pack, "wf_ams_w1_02", W1_02_ROLES)
+    step = step_of(pack, "wf_ams_w1_02", "transform")
+    step["inputs"] = _resolve({"rows": [{"amended": "${amended_inputs?}",
+                                         "pl": "${@lookup.rows_mapped}"}]}, ids)
+    messages = [f.message for f in _lint(pack, ctx, "data_flow")]
+    assert not [m for m in messages if "amended_inputs" in m], messages
+
+
 def test_an_mcp_usage_takes_params_not_inputs(ctx):
     pack = bound_pilot(W1)
     step_of(pack, "wf_ams_w1_04", "jira_get_issue")["inputs"] = {"issue_key": "AMS-1"}

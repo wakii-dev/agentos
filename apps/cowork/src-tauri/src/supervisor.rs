@@ -26,7 +26,6 @@
 //! The connection itself is served by [`crate::channel::Channel`], which knows
 //! nothing about Tauri; [`TauriHost`] is the seam.
 
-use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -37,11 +36,16 @@ use tokio::sync::watch;
 
 use crate::channel::{self, Channel, Stop};
 use crate::contracts::EdgeJob;
+use crate::device::DeviceLink;
 use crate::edge::{self, EdgeError};
 use crate::jobs;
-use crate::journal::{Journal, JournalError};
+use crate::runtime::holder::Hold;
 use crate::runtime::{self, DeviceRuntime, JobReport};
 use crate::{HostState, MAIN_WINDOW};
+
+#[path = "supervisor_journal.rs"]
+mod journal_home;
+pub use journal_home::wipe_journal;
 
 /// Event name carrying device status changes to the webview.
 pub const DEVICE_EVENT: &str = "cowork://device";
@@ -60,6 +64,8 @@ pub const NOTICE_EVENT: &str = "cowork://notice";
 struct RunSlot {
     current: Mutex<Option<(u64, watch::Sender<bool>)>>,
     next: AtomicU64,
+    /// Tasks that have not ended yet, the stopped ones too.
+    live: AtomicU64,
 }
 
 impl RunSlot {
@@ -67,6 +73,7 @@ impl RunSlot {
         Self {
             current: Mutex::new(None),
             next: AtomicU64::new(1),
+            live: AtomicU64::new(0),
         }
     }
 
@@ -78,6 +85,7 @@ impl RunSlot {
             return None;
         }
         let id = self.next.fetch_add(1, Ordering::Relaxed);
+        self.live.fetch_add(1, Ordering::AcqRel);
         let (tx, rx) = watch::channel(false);
         *current = Some((id, tx));
         Some((id, rx))
@@ -97,6 +105,7 @@ impl RunSlot {
 
     /// Task `id` ended on its own: free the slot if it is still that task's.
     fn finished(&self, id: u64) {
+        self.live.fetch_sub(1, Ordering::AcqRel);
         let mut current = self.current.lock().expect("run slot poisoned");
         if matches!(current.as_ref(), Some((running, _)) if *running == id) {
             *current = None;
@@ -156,10 +165,18 @@ pub fn spawn(app: tauri::AppHandle) {
     });
 }
 
-/// Stops the channel task: its socket is dropped, its jobs are aborted and its
-/// journal wiped (the machine is being unlinked). `false` when none was running.
-pub fn stop() -> bool {
-    RUN.stop()
+/// Stops the channel task and waits until it is gone: its socket is dropped, its jobs are
+/// aborted and its journal wiped (the machine is being unlinked). A task ending later
+/// would mark the next link's channel offline.
+pub async fn stop() {
+    RUN.stop();
+    for _ in 0..250 {
+        if RUN.live.load(Ordering::Acquire) == 0 {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    edge::observe("channel_stop_slow", "still_running");
 }
 
 /// `true` when the channel task is attached (or trying to be).
@@ -171,6 +188,11 @@ pub fn is_running() -> bool {
 async fn stopped(stop: &mut watch::Receiver<bool>) {
     // An error means the sender is gone, which only `stop` does: also a stop.
     let _ = stop.wait_for(|stopped| *stopped).await;
+}
+
+/// Resolves while the machine is not (known to be) the signed-in person's (#3346).
+async fn not_ours(hold: &mut watch::Receiver<Hold>) {
+    let _ = hold.wait_for(|hold| *hold != Hold::Own).await;
 }
 
 /// Publishes the current status to the webview.
@@ -257,12 +279,11 @@ impl channel::Host for TauriHost {
 /// Connect → handshake → serve → reconnect, until the device is unlinked,
 /// rejected or revoked.
 async fn supervise(app: tauri::AppHandle, mut stop: watch::Receiver<bool>) {
-    let mut attempt = 0u32;
     // The journal is opened once, before the first dial, and the channel does
     // not run without it: a machine that cannot write a job down cannot promise
     // to keep it, and acking anyway is precisely the silent loss this guards
     // (§0 — fail loud rather than degrade quietly into the old behaviour).
-    let journal = match open_journal(&app) {
+    let journal = match journal_home::open_journal(&app) {
         Ok(journal) => journal,
         Err(err) => {
             edge::observe("journal_unavailable", &err.to_string());
@@ -284,21 +305,51 @@ async fn supervise(app: tauri::AppHandle, mut stop: watch::Receiver<bool>) {
     // One channel for the life of this loop: jobs keep running across a
     // reconnect, and their reports wait in it for the next connection.
     let mut channel = Channel::new(journal, edge::HEARTBEAT_PERIOD);
-    let host = TauriHost(app.clone());
+    keep_attached(&TauriHost(app), &mut channel, &mut stop, attach_once).await;
+}
+
+/// The loop of [`supervise`], without Tauri: `attach` serves one connection to its end.
+async fn keep_attached<H: channel::Host>(
+    host: &H,
+    channel: &mut Channel,
+    stop: &mut watch::Receiver<bool>,
+    mut attach: impl AsyncFnMut(&H, &DeviceLink, &mut Channel) -> Result<Stop, EdgeError>,
+) {
+    let mut attempt = 0u32;
+    let device = host.device();
+    let mut hold = device.watch_hold();
     loop {
-        let state = app.state::<HostState>();
-        let Some(link) = state.device().link() else {
+        let Some(link) = device.link() else {
             // Unlinked (or revoked) while we were waiting: nothing to attach to.
             return;
         };
+        let now = *hold.borrow_and_update();
+        if now != Hold::Own {
+            device.set_online(false);
+            host.publish();
+            if now == Hold::Another {
+                // Polled before `stopped`, so the browser is always told; a machine that
+                // is being linked again does not wait for its answer.
+                tokio::select! {
+                    biased;
+                    () = channel.pause(device) => host.publish(),
+                    () = stopped(stop) => {}
+                }
+            }
+            tokio::select! {
+                biased;
+                () = stopped(stop) => return unlinked(host, channel),
+                _ = hold.changed() => continue,
+            }
+        }
         let outcome = tokio::select! {
             biased;
-            () = stopped(&mut stop) => None,
-            outcome = attach_once(&host, &link, &mut channel) => Some(outcome),
+            () = stopped(stop) => None,
+            () = not_ours(&mut hold) => continue,
+            outcome = attach(host, &link, channel) => Some(outcome),
         };
         let Some(outcome) = outcome else {
-            unlinked(&app, &channel);
-            return;
+            return unlinked(host, channel);
         };
         match outcome {
             Ok(Stop::Closed) => {
@@ -307,7 +358,7 @@ async fn supervise(app: tauri::AppHandle, mut stop: watch::Receiver<bool>) {
             }
             Ok(Stop::Revoked) => {
                 edge::observe("channel_abandoned", runtime::REVOKED);
-                publish(&app);
+                host.publish();
                 return;
             }
             Err(err) => {
@@ -315,29 +366,27 @@ async fn supervise(app: tauri::AppHandle, mut stop: watch::Receiver<bool>) {
                 if err.is_revocation() {
                     // A 403 refusal before the upgrade: the same verdict as a
                     // `revoke` frame, reached without a socket.
-                    channel.revoke(state.device());
-                    publish(&app);
+                    channel.revoke(device);
+                    host.publish();
                     edge::observe("channel_abandoned", err.code());
                     return;
                 }
-                state.device().set_error(Some(err.code().to_string()));
+                device.set_error(Some(err.code().to_string()));
                 if !runtime::should_retry(&err) {
-                    state.device().set_online(false);
-                    publish(&app);
+                    device.set_online(false);
+                    host.publish();
                     edge::observe("channel_abandoned", err.code());
                     return;
                 }
                 attempt = attempt.saturating_add(1);
             }
         }
-        app.state::<HostState>().device().set_online(false);
-        publish(&app);
+        device.set_online(false);
+        host.publish();
         tokio::select! {
             biased;
-            () = stopped(&mut stop) => {
-                unlinked(&app, &channel);
-                return;
-            }
+            () = stopped(stop) => return unlinked(host, channel),
+            () = not_ours(&mut hold) => {}
             () = tokio::time::sleep(edge::backoff_delay(attempt)) => {}
         }
     }
@@ -345,66 +394,17 @@ async fn supervise(app: tauri::AppHandle, mut stop: watch::Receiver<bool>) {
 
 /// The person unlinked this machine while the task ran: the socket is already
 /// dropped with the attach future; the jobs and the journal go too.
-fn unlinked(app: &tauri::AppHandle, channel: &Channel) {
+fn unlinked<H: channel::Host>(host: &H, channel: &Channel) {
     channel.abandon();
-    app.state::<HostState>().device().set_online(false);
-    publish(app);
+    host.device().set_online(false);
+    host.publish();
     edge::observe("channel_abandoned", "unlinked");
-}
-
-/// This machine's journal, under the app's own LOCAL data directory.
-///
-/// Local, not roaming (R-6): on Windows `app_data_dir()` is `%APPDATA%`
-/// (Roaming), which a domain profile copies to other machines at logon — and
-/// the journal is this machine's record, meaningless (and misleading) anywhere
-/// else. On macOS and Linux both directories are the same path.
-///
-/// One directory per `device_id` ([`Journal::for_device`]), so a machine that is
-/// unlinked and enrolled again starts with an empty journal instead of
-/// inheriting the previous registration's sequence mark.
-fn open_journal(app: &tauri::AppHandle) -> Result<Journal, JournalError> {
-    let device_id = app
-        .state::<HostState>()
-        .device()
-        .status()
-        .device_id
-        .ok_or_else(|| JournalError::Path("unlinked".into()))?;
-    let path_err = |err: tauri::Error| JournalError::Path(err.to_string());
-    let root = app.path().app_local_data_dir().map_err(path_err)?;
-    let previous = app.path().app_data_dir().map_err(path_err)?;
-    move_journal_once(&previous, &root)?;
-    Journal::for_device(&root, &device_id)
-}
-
-/// Moves a journal written by an earlier build (under `previous`) to `root`.
-///
-/// One `rename` of the whole `edge-journal` directory, so either everything
-/// moved or nothing did. Fail-loud: a journal that cannot be moved, or one that
-/// exists in both places, is an error — the channel then does not start
-/// (`journal_unavailable`), because opening an empty journal next to the real
-/// one would replay or drop the jobs it records.
-fn move_journal_once(previous: &Path, root: &Path) -> Result<(), JournalError> {
-    if previous == root {
-        return Ok(());
-    }
-    let old = previous.join(crate::journal::JOURNAL_DIR);
-    if !old.exists() {
-        return Ok(());
-    }
-    let new = root.join(crate::journal::JOURNAL_DIR);
-    if new.exists() {
-        return Err(JournalError::Path("journal_in_two_places".into()));
-    }
-    let moved = std::fs::create_dir_all(root).and_then(|()| std::fs::rename(&old, &new));
-    moved.map_err(|err| JournalError::Unwritable(format!("journal_move:{}", err.kind())))?;
-    edge::observe("journal_moved", "app_local_data_dir");
-    Ok(())
 }
 
 /// One connection, from dial to drop.
 async fn attach_once(
     host: &TauriHost,
-    link: &crate::device::DeviceLink,
+    link: &DeviceLink,
     channel: &mut Channel,
 ) -> Result<Stop, EdgeError> {
     let state = host.0.state::<HostState>();
@@ -436,6 +436,7 @@ async fn attach_once(
         "hello",
     );
     publish(&host.0);
+    crate::ipc_folder_grant::announce_after_attach(host.0.clone(), link.device_id.clone());
 
     channel.serve(host, &mut socket).await
 }
@@ -453,11 +454,14 @@ pub fn spawn_bridge(app: tauri::AppHandle) {
     // the default profile and no isolated job runs (`profile_unavailable`),
     // which is loud rather than wrong.
     match app.path().app_local_data_dir() {
-        Ok(dir) => app
-            .state::<HostState>()
-            .device()
-            .profile_host()
-            .set_root(dir.join(crate::profiles::PROFILES_DIR), &bridge),
+        Ok(dir) => {
+            let state = app.state::<HostState>();
+            let device = state.device();
+            device
+                .profile_host()
+                .set_root(dir.join(crate::profiles::PROFILES_DIR), &bridge);
+            device.sent_marks().set_data_dir(&dir);
+        }
         Err(err) => edge::observe("profiles_root_unknown", &err.to_string()),
     }
     let progress = app.state::<HostState>().device().record_progress();
@@ -496,7 +500,9 @@ pub fn spawn_bridge(app: tauri::AppHandle) {
 
 #[cfg(test)]
 mod tests {
+    use super::journal_home::move_journal_once;
     use super::*;
+    use crate::journal::Journal;
     use crate::keychain::MemorySecretStore;
 
     fn device() -> DeviceRuntime {
@@ -611,6 +617,136 @@ mod tests {
         slot.finished(second);
         assert!(!slot.is_running());
         assert!(!slot.stop(), "nothing left to stop");
+    }
+
+    /// Nothing but a machine: no window, no job.
+    #[derive(Clone)]
+    struct Bare(std::sync::Arc<DeviceRuntime>);
+
+    impl channel::Host for Bare {
+        fn device(&self) -> &DeviceRuntime {
+            &self.0
+        }
+        fn subject(&self) -> Option<String> {
+            None
+        }
+        fn publish(&self) {}
+        fn notify(&self, _: &str, _: &str, _: Option<&str>) {}
+        fn execute<'a>(&'a self, _: &'a EdgeJob) -> BoxFuture<'a, JobReport> {
+            unreachable!("no job is sent")
+        }
+    }
+
+    fn question() -> crate::write_gate::PendingAsk {
+        crate::write_gate::PendingAsk {
+            job_id: "ej_1".into(),
+            kind: crate::contracts::EdgeJobKind::ReplayWeb,
+            level: 2,
+            summary: "Gửi".into(),
+            origin: None,
+            decision_hash: "h".into(),
+            expires_at: chrono::Utc::now(),
+            notice: "n".into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn linking_again_does_not_wait_for_a_browser_that_does_not_answer() {
+        // RED when the stop is only looked at after the pause (up to 10 s).
+        use std::time::Duration;
+        let host = Bare(std::sync::Arc::new(device()));
+        let (tx, mut browser) = tokio::sync::mpsc::channel(4);
+        host.0.bridge().attach(tx);
+        let slot = crate::profiles::ProfileSlot::Default;
+        let info = crate::job_queue::JobInfo {
+            job_id: "ej_1".into(),
+            label: "b".into(),
+            site: None,
+        };
+        let queue = host.0.queue().clone();
+        let long = Duration::from_secs(60);
+        let _turn = queue.acquire_within(&slot, info, long).await.unwrap();
+        host.0.signed_in("b");
+        let link = crate::runtime::holder::tests::link_of(Some("a"));
+        host.0.adopt(link).unwrap();
+        let journal = Journal::open(sandbox("i3346-hung")).unwrap();
+        let mut channel = Channel::new(journal, long);
+        let (stop_tx, mut stop) = watch::channel(false);
+        let never = async |_: &Bare, _: &DeviceLink, _: &mut Channel| unreachable!("held");
+        let ended = async {
+            tokio::join!(
+                keep_attached(&host, &mut channel, &mut stop, never),
+                async {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                    stop_tx.send(true).unwrap();
+                }
+            )
+        };
+        tokio::time::timeout(Duration::from_secs(1), ended)
+            .await
+            .expect("ended without the browser's answer");
+        let asked: serde_json::Value = browser.try_recv().expect("but it was told");
+        assert_eq!(asked["type"], "replay.cancel");
+    }
+
+    #[tokio::test]
+    async fn the_machine_dials_only_while_it_is_the_signed_in_persons() {
+        // #3346. RED when the wait on top of the loop goes (it dials), or either
+        // `not_ours` (the work goes on until the connection or the backoff ends).
+        use std::time::Duration;
+        let host = Bare(std::sync::Arc::new(device()));
+        let machine = host.0.clone();
+        let link = || crate::runtime::holder::tests::link_of(Some("a"));
+        machine.signed_in("b");
+        machine.adopt(link()).unwrap();
+        let journal = Journal::open(sandbox("i3346")).unwrap();
+        let root = journal.root().to_path_buf();
+        let mut channel = Channel::new(journal, Duration::from_secs(60));
+        let (stop_tx, mut stop) = watch::channel(false);
+
+        // Dials so far, and whether a connection is being served now.
+        let dials = std::sync::Arc::new(AtomicU64::new(0));
+        let refuse = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (seen, refusing) = (dials.clone(), refuse.clone());
+        let attach = async move |host: &Bare, _: &DeviceLink, _: &mut Channel| {
+            seen.fetch_add(1, Ordering::SeqCst);
+            if refusing.load(Ordering::SeqCst) {
+                return Err(EdgeError::Handshake("down".into()));
+            }
+            host.0.set_online(true);
+            std::future::pending().await
+        };
+        let count = || dials.load(Ordering::SeqCst);
+        let rest = || tokio::time::sleep(Duration::from_millis(100));
+        let person = async {
+            rest().await;
+            assert_eq!(count(), 0, "somebody else's: never dialled");
+            machine.signed_in("a");
+            rest().await;
+            assert!(machine.status().online && count() == 1, "the owner is back");
+            machine.signed_in("b");
+            rest().await;
+            assert!(!machine.status().online && count() == 1, "dropped at once");
+            refuse.store(true, Ordering::SeqCst);
+            machine.signed_in("a");
+            rest().await;
+            let question = machine.approvals().ask(question());
+            machine.signed_in("b"); // between two dials
+            let held_at = count();
+            let soon = Duration::from_millis(200);
+            let dropped = tokio::time::timeout(soon, question).await;
+            assert!(dropped.expect("stopped at once").is_err());
+            assert!(held_at >= 2, "it was dialling");
+            tokio::time::sleep(edge::backoff_delay(2)).await;
+            assert_eq!(count(), held_at, "no dial from the backoff either");
+            assert!(root.exists(), "the owner's journal is kept");
+            stop_tx.send(true).unwrap();
+        };
+        tokio::join!(
+            keep_attached(&host, &mut channel, &mut stop, attach),
+            person
+        );
+        assert!(!root.exists(), "unlinked: the journal goes");
     }
 
     #[tokio::test]

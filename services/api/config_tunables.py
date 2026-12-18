@@ -463,38 +463,25 @@ def get_kb_eval_auth_env() -> dict[str, str]:
     return {KB_EVAL_PASSWORD_ENV: os.environ.get(KB_EVAL_PASSWORD_ENV) or ""}
 
 
-# ── Teach lesson budget seeds (spec teach-compose-v2 OQ-RF1-1, B 2026-10-23) ─
-# A v3 lesson is NOT under the chat quota (R-28: no turn ceiling). Its abuse/cost guard
-# is a token budget per SITTING; a sitting ends after ``idle timeout`` minutes without a
-# lesson turn (then the budget starts again — pause and resume stays possible). Both are
-# per-tenant admin DATA (``runtime.teach_lesson_settings``, ``/admin/settings``); these
-# env vars only SEED them. Sized for a 150-turn lesson (~2 bounded calls of a few
-# thousand tokens per turn, D-33) with headroom.
-TEACH_LESSON_TOKEN_BUDGET_DEFAULT = 3_000_000
-TEACH_LESSON_IDLE_TIMEOUT_MIN_DEFAULT = 60
-
-
-def get_teach_lesson_token_budget() -> int:
-    """Seed of the lesson token budget per sitting (``AGENTOS_TEACH_LESSON_TOKEN_BUDGET``)."""
-    return _at_least_one("AGENTOS_TEACH_LESSON_TOKEN_BUDGET", TEACH_LESSON_TOKEN_BUDGET_DEFAULT)
-
-
-def get_teach_lesson_idle_timeout_min() -> int:
-    """Seed of the lesson idle timeout in minutes (``AGENTOS_TEACH_LESSON_IDLE_TIMEOUT_MIN``)."""
-    return _at_least_one("AGENTOS_TEACH_LESSON_IDLE_TIMEOUT_MIN",
-                         TEACH_LESSON_IDLE_TIMEOUT_MIN_DEFAULT)
-
-
-# Run bounds (map fan-out ceiling + breaker) and artifact retention seeds live in
-# ``config_run_limits`` (size budget); re-exported so the import path is unchanged.
+# Run bounds (map fan-out ceiling + breaker), artifact retention, teach lesson seeds and the
+# work-intake duplicate τ live in ``config_run_limits`` (size budget); re-exported so the
+# import path is unchanged.
 from .config_run_limits import (  # noqa: E402,F401  (re-export)
     ARTIFACT_RETENTION_DAYS_DEFAULT,
     MAP_BREAKER_CONSECUTIVE_DEFAULT,
     MAP_MAX_ROWS_DEFAULT,
+    TEACH_LESSON_IDLE_TIMEOUT_MIN_DEFAULT,
+    TEACH_LESSON_TOKEN_BUDGET_DEFAULT,
+    WORK_INTAKE_DUP_TAU_STRONG_DEFAULT,
+    WORK_INTAKE_DUP_TAU_WARN_DEFAULT,
     get_artifact_retention_days,
     get_map_breaker_consecutive,
     get_map_max_rows,
+    get_teach_lesson_idle_timeout_min,
+    get_teach_lesson_token_budget,
     get_ticket_poll_summary_prefixes,
+    get_work_intake_dup_tau_strong,
+    get_work_intake_dup_tau_warn,
     is_test_ticket_env,
     use_test_cadence,
 )

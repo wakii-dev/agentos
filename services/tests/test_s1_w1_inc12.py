@@ -125,7 +125,7 @@ def test_inc12_3_routes_by_30298_to_the_inc_12_1_workflow():
         assert fields[uc] == {"project": "FADS", "use_case": uc, "pl": "", "epic": "FADS-20845",
                               "assignee": "monitor", "monitor_only": False,
                               "monitor_ams_required": False, "ack_comment": "",
-                              "required_in_use_case": False}, uc  # epic: #2903 (R-1)
+                              "required_in_use_case": False, "labels": [], "final_assign_manual": False}, uc  # epic: #2903 (R-1)
     assert fields["INC-12.2"]["monitor_only"] is True and fields["INC-12.4"]["monitor_only"] is True  # #2579 + Nháp 12 R-18
     dispatch = _step(pack, "wf_ams_w1_01", "s07c_action")["params"]
     assert "wf_ams_inc_12_1" in dispatch["allowed_targets"]
@@ -141,7 +141,7 @@ def test_w1_04_evidence_files_attach_after_approval_before_comment_as_w1_02():
     pack = _pack()
     w4 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_04")
     d = w4["definition"]
-    assert w4["version"] == "1.15.0"  # #2415: 1.12.0 (blank line before requester_action); #2302: 1.11.0
+    assert w4["version"] == "1.16.0"  # #2415: 1.12.0 (blank line before requester_action); #2302: 1.11.0
     (inp,) = [i for i in d["inputs"] if i["name"] == "evidence_files"]
     assert (inp["type"], inp["required"], inp["advanced"], inp["handoff_only"]) == (
         "array", False, True, True)

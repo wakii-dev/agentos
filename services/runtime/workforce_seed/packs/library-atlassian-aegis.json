@@ -1,6 +1,6 @@
 {
   "pack_id": "library-atlassian-aegis",
-  "pack_version": "1.15.0",
+  "pack_version": "1.19.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for Jira/Confluence served by aegis (spec mcp-aegis-jira-confluence T-2 / R-3): five servers jira · confluence (read) · jira-write · jira-admin · confluence-admin.",
@@ -21,7 +21,11 @@
     "1.13.0 (spec ams-inc-12-1-aegis AD-12, #2302): mcp_jira_requester_read_jira_get_issue@1.1.0 APPENDED = 1.0.1 + op params on_tool_error = 'degrade' (tools/mcp_soft_read, as mcp_jira_jira_get_issue@1.1.0): a ticket the runner's PAT cannot read (404 / no permission / no PAT / 5xx / timeout) ends the step with {tool_error, degraded} instead of failing the run, so wf_ams_inc_12_1 still reads the order, the PIS transaction and the provider call log of a typed code and says «chưa đọc được ticket». The published 1.0.1 is untouched: every other usage keeps its hard read.",
     "1.14.0 (#2420, aegis#311 MR !316): mcp_jira_files_jira_get_attachment@1.1.0 APPENDED = 1.0.0 + optional integer inputs max_px (64–8192) / max_bytes (10000–3000000) bound to the tool's own arguments (an absent one is left out of the call, skill_library.apply_params) and outputs resized / original_size_bytes: a PNG/JPEG/WebP picture comes back shrunk (JPEG) so a 1,57 MB photo no longer hits the gateway's size cut (aegis#269, TADS-67492). The published 1.0.0 is untouched (W1-01 s01c reads text attachments with it). New tool errors read by status (mcp_aegis_result.CALL_STATUS_REASONS): 422 image_* ⇒ code invalid_arguments, 503 image_busy ⇒ code upstream_unavailable.",
     "1.15.0 (#2830, spec ams-w7-mail-send): mcp_jira_jira_get_issue@1.2.0 APPENDED = 1.1.0 + ONE optional output self (the issue's REST URL, aegis MR !514) so W7 builds the ticket link; an absent self is left blank. 1.0.3 / 1.1.0 are untouched for every other usage.",
-    "Contract test: services/tests/test_atlassian_aegis_library_defs.py."
+    "1.16.0 (aegis#546): mcp_confluence_admin_confluence_add_user_to_group left this pack — aegis no longer serves confluence_add_user_to_group (groups sync from AD: the API answers 204 and changes nothing, aegis 17/11/2026) and SR-10.1 stopped using it (spec ams-sr10-access-split D-9). No workflow binds it; rows already installed are left as they are — retire them with skills.lifecycle.deprecate_skill.",
+    "1.17.0 (#3103, SR-10.1 TADS-68693): + mcp_confluence_confluence_get_page@1.0.0 (read, tool confluence_get_page: id, title, space, version, body) with op params on_tool_error = 'degrade' (tools/mcp_soft_read, as mcp_jira_jira_get_issue@1.1.0): wf_ams_sr_10_1 reads the space of a pasted tiny link /x/<code> with the workflow owner's saved PAT; a page that cannot be read (session expired, no PAT, no permission, 5xx, timeout) ends the step with {tool_error, degraded} and no space, so the run falls back to the s01 card instead of failing. Nothing published is touched.",
+    "Contract test: services/tests/test_atlassian_aegis_library_defs.py.",
+    "1.18.0 (#3114, SR-10.1): + mcp_confluence_confluence_search@1.0.0 (read, tool confluence_search: cql, limit; output {size, results[{id,title,type,space,url}]}, no page body) with op params on_tool_error = 'degrade', same soft read as get_page@1.0.0. The SR-10.1 block step ib_conf_page now reads the space of a page with `id = <page_id>` instead of get_page, so the run never stores the page body (step outputs go to outputs_json). mcp_confluence_confluence_get_page@1.0.0 stays published and unchanged.",
+    "1.19.0 (#3204 hotfix, INC-02.1 publish): mcp_jira_files_jira_get_attachment@1.2.0 APPENDED = 1.1.0 + op params on_tool_error = 'degrade' (tools/mcp_soft_read): a picture that cannot be fetched ⇒ the step is not red, answers {tool_error, degraded}; the usage is declared optional so a workflow reading pictures publishes before the owner binds jira-files. 1.0.0 / 1.1.0 untouched for every other usage."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -1653,76 +1657,6 @@
       }
     },
     {
-      "skill_id": "mcp_confluence_admin_confluence_add_user_to_group",
-      "version": "1.0.0",
-      "status": "published",
-      "mcp_server": "confluence-admin",
-      "tools": [
-        "confluence_add_user_to_group"
-      ],
-      "credential": "required",
-      "delegation_level": "L3",
-      "parameters": [
-        {
-          "name": "username",
-          "description": "Username Confluence của người được cấp",
-          "required": true
-        },
-        {
-          "name": "group",
-          "description": "Tên group",
-          "required": true
-        }
-      ],
-      "spec": {
-        "skill_id": "mcp_confluence_admin_confluence_add_user_to_group",
-        "name": "Thêm người vào group Confluence (aegis)",
-        "skill_type": "action",
-        "mission": "Thêm một tài khoản vào một group Confluence qua aegis — ghi quyền, cần duyệt; hệ thống không trả nội dung (204).",
-        "inputs": [
-          {
-            "name": "username",
-            "type": "string",
-            "required": true,
-            "description": "Username Confluence của người được cấp"
-          },
-          {
-            "name": "group",
-            "type": "string",
-            "required": true,
-            "description": "Tên group"
-          }
-        ],
-        "outputs": [
-          {
-            "name": "result",
-            "type": "object"
-          }
-        ],
-        "operations": [
-          {
-            "id": "call_confluence_add_user_to_group",
-            "kind": "tool_call",
-            "description": "Thêm một tài khoản vào một group Confluence qua aegis — ghi quyền, cần duyệt; hệ thống không trả nội dung (204).",
-            "params": {
-              "server": "confluence-admin",
-              "tool": "confluence_add_user_to_group",
-              "idempotency": "run_step",
-              "arguments": {
-                "username": "${username}",
-                "group": "${group}"
-              }
-            }
-          }
-        ],
-        "acceptance_criteria": [],
-        "version": 1,
-        "provenance": {
-          "library_key": "mcp:confluence-admin.confluence_add_user_to_group"
-        }
-      }
-    },
-    {
       "skill_id": "mcp_jira_jira_get_issue",
       "version": "1.1.0",
       "status": "published",
@@ -2636,6 +2570,278 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:jira-files.jira_get_attachment"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_files_jira_get_attachment",
+      "version": "1.2.0",
+      "status": "published",
+      "mcp_server": "jira-files",
+      "tools": [
+        "jira_get_attachment"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "attachment_id",
+          "description": "Id tệp đính kèm (từ jira_get_issue.attachments[].id)",
+          "required": true
+        },
+        {
+          "name": "max_px",
+          "description": "Chỉ cho ảnh PNG/JPEG/WebP: cạnh dài tối đa của ảnh trả về (pixel, 64–8192)",
+          "required": false
+        },
+        {
+          "name": "max_bytes",
+          "description": "Chỉ cho ảnh PNG/JPEG/WebP: số byte tối đa của ảnh trả về, trước base64 (10000–3000000)",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_files_jira_get_attachment",
+        "name": "Đọc nội dung tệp đính kèm Jira (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc nội dung một tệp đính kèm Jira theo id qua aegis — chỉ đọc; tệp văn bản trả text, tệp khác trả base64; ảnh PNG/JPEG/WebP được thu nhỏ theo max_px / max_bytes khi bước truyền hai tham số này. Đọc mềm (bản 1.2.0, on_tool_error = degrade): tệp không tải được (aegis 5xx, hết hạn, không quyền) ⇒ bước không đỏ, trả {tool_error: <lý do>}; workflow tự nêu vì sao chưa đọc được ảnh.",
+        "inputs": [
+          {
+            "name": "attachment_id",
+            "type": "string",
+            "required": true,
+            "description": "Id tệp đính kèm (từ jira_get_issue.attachments[].id)"
+          },
+          {
+            "name": "max_px",
+            "type": "integer",
+            "required": false,
+            "description": "Chỉ cho ảnh PNG/JPEG/WebP: cạnh dài tối đa của ảnh trả về (pixel, 64–8192); bỏ trống là không giới hạn cạnh"
+          },
+          {
+            "name": "max_bytes",
+            "type": "integer",
+            "required": false,
+            "description": "Chỉ cho ảnh PNG/JPEG/WebP: số byte tối đa của ảnh trả về, trước base64 (10000–3000000); bỏ trống là không giới hạn riêng"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "attachment_id",
+            "type": "string"
+          },
+          {
+            "name": "filename",
+            "type": "string"
+          },
+          {
+            "name": "mime_type",
+            "type": "string"
+          },
+          {
+            "name": "size_bytes",
+            "type": "integer"
+          },
+          {
+            "name": "encoding",
+            "type": "string"
+          },
+          {
+            "name": "text",
+            "type": "string"
+          },
+          {
+            "name": "base64",
+            "type": "string"
+          },
+          {
+            "name": "truncated",
+            "type": "boolean"
+          },
+          {
+            "name": "resized",
+            "type": "boolean"
+          },
+          {
+            "name": "original_size_bytes",
+            "type": "integer"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_get_attachment",
+            "kind": "fetch",
+            "description": "Đọc nội dung một tệp đính kèm Jira theo id qua aegis — chỉ đọc; ảnh PNG/JPEG/WebP được thu nhỏ theo max_px / max_bytes khi bước truyền hai tham số này. Đọc mềm (bản 1.2.0, on_tool_error = degrade): tệp không tải được (aegis 5xx, hết hạn, không quyền) ⇒ bước không đỏ, trả {tool_error: <lý do>}; workflow tự nêu vì sao chưa đọc được ảnh.",
+            "params": {
+              "source": "mcp",
+              "server": "jira-files",
+              "tool": "jira_get_attachment",
+              "idempotency": "none",
+              "arguments": {
+                "attachment_id": "${attachment_id}",
+                "max_px": "${max_px}",
+                "max_bytes": "${max_bytes}"
+              },
+              "on_tool_error": "degrade"
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira-files.jira_get_attachment"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_confluence_confluence_get_page",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "confluence",
+      "tools": [
+        "confluence_get_page"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "page_id",
+          "description": "Id trang Confluence",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_confluence_confluence_get_page",
+        "name": "Đọc một trang Confluence (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc một trang Confluence theo id qua aegis, chỉ đọc: tiêu đề, mã space, số version và nội dung. Đọc mềm (bản 1.0.0, on_tool_error = degrade): trang không đọc được (phiên hết hạn, thiếu PAT, không quyền, lỗi) ⇒ bước không đỏ, trả {tool_error: <lý do>}; workflow tự suy ra space từ link bằng đường khác hoặc hỏi người duyệt.",
+        "inputs": [
+          {
+            "name": "page_id",
+            "type": "string",
+            "required": true,
+            "description": "Id trang Confluence"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "id",
+            "type": "string"
+          },
+          {
+            "name": "title",
+            "type": "string"
+          },
+          {
+            "name": "space",
+            "type": "string"
+          },
+          {
+            "name": "version",
+            "type": "integer"
+          },
+          {
+            "name": "body",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_confluence_get_page",
+            "kind": "fetch",
+            "description": "Đọc một trang Confluence theo id qua aegis, chỉ đọc: tiêu đề, mã space, số version và nội dung. Đọc mềm (bản 1.0.0, on_tool_error = degrade): trang không đọc được (phiên hết hạn, thiếu PAT, không quyền, lỗi) ⇒ bước không đỏ, trả {tool_error: <lý do>}; workflow tự suy ra space từ link bằng đường khác hoặc hỏi người duyệt.",
+            "params": {
+              "source": "mcp",
+              "server": "confluence",
+              "tool": "confluence_get_page",
+              "idempotency": "none",
+              "arguments": {
+                "page_id": "${page_id}"
+              },
+              "on_tool_error": "degrade"
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:confluence.confluence_get_page"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_confluence_confluence_search",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "confluence",
+      "tools": [
+        "confluence_search"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "cql",
+          "description": "Câu CQL",
+          "required": true
+        },
+        {
+          "name": "limit",
+          "description": "Số kết quả tối đa (mặc định 25)",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_confluence_confluence_search",
+        "name": "Tìm trang Confluence bằng CQL (aegis)",
+        "skill_type": "fetch",
+        "mission": "Tìm trang Confluence bằng CQL qua aegis, chỉ đọc: trả id, tiêu đề, loại, mã space và đường dẫn của tối đa limit trang, KHÔNG có nội dung trang. Đọc mềm (bản 1.0.0, on_tool_error = degrade): không đọc được (phiên hết hạn, thiếu PAT, không quyền, lỗi) ⇒ bước không đỏ, trả {tool_error: <lý do>}; workflow hỏi người duyệt như trước.",
+        "inputs": [
+          {
+            "name": "cql",
+            "type": "string",
+            "required": true,
+            "description": "Câu CQL"
+          },
+          {
+            "name": "limit",
+            "type": "integer",
+            "required": false,
+            "description": "Số kết quả tối đa (mặc định 25)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "size",
+            "type": "integer"
+          },
+          {
+            "name": "results",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_confluence_search",
+            "kind": "fetch",
+            "description": "Tìm trang Confluence bằng CQL qua aegis, chỉ đọc: trả id, tiêu đề, loại, mã space và đường dẫn của tối đa limit trang, KHÔNG có nội dung trang. Đọc mềm (bản 1.0.0, on_tool_error = degrade): không đọc được (phiên hết hạn, thiếu PAT, không quyền, lỗi) ⇒ bước không đỏ, trả {tool_error: <lý do>}; workflow hỏi người duyệt như trước.",
+            "params": {
+              "source": "mcp",
+              "server": "confluence",
+              "tool": "confluence_search",
+              "idempotency": "none",
+              "arguments": {
+                "cql": "${cql}",
+                "limit": "${limit}"
+              },
+              "on_tool_error": "degrade"
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:confluence.confluence_search"
         }
       }
     }

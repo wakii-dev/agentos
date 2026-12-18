@@ -41,7 +41,7 @@ def _steps(pack: dict | None = None) -> dict[str, dict]:
 
 
 def _derived(key: str, text: str, rules: list[dict] | None = None,
-             step: dict | None = None) -> dict:
+             step: dict | None = None, **ticket_fields) -> dict:
     """``s07a_project_key`` on one synthetic ticket — the pack's derivations, real op."""
     import pandas as pd
 
@@ -52,7 +52,8 @@ def _derived(key: str, text: str, rules: list[dict] | None = None,
     step = step or _steps()["s07a_project_key"]
     rules = _table("ams_use_case_keywords")["rows"] if rules is None else rules
     row = {"key": key, "text": text, "use_case_code": "", "target_user": "",
-           "comments": None, "attachments": None, "kw_rules": rules}
+           "comments": None, "attachments": None, "kw_rules": rules,
+           "form_labels": _table("ams_form_labels")["rows"], **ticket_fields}
     out = asyncio.run(derive_column.execute(step["params"], pd.DataFrame([row]),
                                             OpContext(expr=ExprEngine())))
     return out.iloc[0].to_dict()
@@ -190,7 +191,8 @@ def test_route_fields_and_dispatch_carry_sr_22_3():
     assert tuple(map(int, routes["version"].split("."))) >= (1, 3, 0)
     fields = _table("ams_use_case_fields", pack)
     assert {"project": "TADS", "use_case": "SR-22.3", "pl": "", "epic": "", "assignee": "",
-            "monitor_only": True, "monitor_ams_required": False} in fields["rows"]
+            "monitor_only": True, "monitor_ams_required": False,
+            "ack_comment": "", "required_in_use_case": False, "labels": [], "final_assign_manual": False} in fields["rows"]  # + ack_comment (#2841), required_in_use_case (#2798)
     assert tuple(map(int, fields["version"].split("."))) >= (1, 5, 0)
     allowed = _steps(pack)["s07c_action"]["params"]["allowed_targets"]
     assert SR223 in allowed and SR021 in allowed and len(allowed) == len(set(allowed))

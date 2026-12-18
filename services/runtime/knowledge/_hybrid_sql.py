@@ -41,7 +41,7 @@ from .kb_acl_predicates import KB_ACL_PREDICATES, KB_CHUNK_FROM
 
 _SELECT_COLS = (
     "c.id AS chunk_id, c.document_id, c.text, c.section_path, c.page_from, "
-    "d.doc_code, d.title, d.effective_from, d.effective_to, col.tenant_id"
+    "d.doc_code, d.title, d.effective_from, d.effective_to, col.tenant_id, c.metadata"
 )
 
 # Shared, fully static filter predicate (named placeholders only), applied identically

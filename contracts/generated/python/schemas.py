@@ -845,11 +845,135 @@ class EdgeFrameVersion(IntEnum):
     integer_1 = 1
 
 
+class EdgeJobConfirmedFile(BaseModel):
+    """
+    The file the destination confirmed, as the approved listing had it. Sent only to a machine that announced `folder_transfer_form`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    bytes: Annotated[int, Field(ge=0)]
+    modified_at: Annotated[int, Field(ge=0)]
+
+
+class EdgeJobDoneDir(RootModel[str]):
+    root: Annotated[
+        str,
+        Field(
+            max_length=80,
+            min_length=1,
+            pattern='^[^/\\\\:*?"<>|\\u0000-\\u001f]+$',
+            title='EdgeJobDoneDir',
+        ),
+    ]
+    """
+    Name of the subfolder, directly inside the granted folder, that holds files already sent. One path segment; the host refuses `.` and `..`.
+    """
+
+
 class EdgeJobDownloadDir(RootModel[str]):
     root: Annotated[str, Field(max_length=1024, min_length=1, title='EdgeJobDownloadDir')]
     """
     `payload.download_dir` (TD-1135, B 2026-10-23) — the folder a downloaded file is moved into on the machine: the `root` of a `read_write` PolicyPackGrant in the pack in force for the machine the job is pinned to (`job.device_id`), verbatim — the absolute device path the person picked (`routes_device_grants.py`). Set by the server (`services/runtime/devices/replay_payload.py::download_target`) on every `replay_web` / `replay_test` job whose recording has a `download` step, and on no other; with no `read_write` grant on any eligible machine the server refuses with `download_grant_missing` and queues nothing. The host puts it in the job's write set before the browser is told anything and moves the file from the person's download folder into it through the WRITE grant check (`browser_job.rs::upload_download`; missing ⇒ `payload:download_dir_missing`). Never forwarded to the browser extension. Kept out of `payload.required` for the same reason as EdgeJobLevel.
     """
+
+
+HeadersAdditionalProperty = TypeAliasType(
+    "HeadersAdditionalProperty", Annotated[str, Field(max_length=1024)]
+)
+
+
+class Method(StrEnum):
+    """
+    `PUT`: the body is the file. `POST`: a `multipart/form-data` form (S3 POST policy) of every `fields` entry, then the file last under `file_field`, with a fixed file name. The server sends `method`, `fields` and `file_field` only to a machine that announced `folder_transfer_form` (spec cowork-folder-transfer D-24, D-29).
+    """
+
+    PUT = 'PUT'
+    POST = 'POST'
+
+
+FieldsAdditionalProperty = TypeAliasType(
+    "FieldsAdditionalProperty", Annotated[str, Field(max_length=8192)]
+)
+
+
+class EdgeJobExternalUpload(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    url: Annotated[str, Field(max_length=8192, pattern='^https://')]
+    headers: Annotated[dict[str, HeadersAdditionalProperty] | None, Field(max_length=20)] = None
+    """
+    Headers the link was signed with. The host accepts `content-type`, `content-md5` and names starting `x-amz-` or `x-goog-` only; any other name refuses the job.
+    """
+    method: Method | None = 'PUT'
+    """
+    `PUT`: the body is the file. `POST`: a `multipart/form-data` form (S3 POST policy) of every `fields` entry, then the file last under `file_field`, with a fixed file name. The server sends `method`, `fields` and `file_field` only to a machine that announced `folder_transfer_form` (spec cowork-folder-transfer D-24, D-29).
+    """
+    fields: Annotated[
+        dict[constr(pattern=r'^[A-Za-z0-9_.-]{1,64}$'), FieldsAdditionalProperty] | None,
+        Field(max_length=30),
+    ] = None
+    """
+    Form fields the link was signed with, sent back unchanged. `POST` only.
+    """
+    file_field: Annotated[str | None, Field(pattern='^[A-Za-z0-9_.-]{1,64}$')] = None
+    """
+    Name of the form field that carries the file; required with `POST`, refused with `PUT`.
+    """
+
+
+class EdgeJobFileEntry(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: Annotated[str, Field(max_length=255, min_length=1)]
+    """
+    File name exactly as the disk stores it. It is the key later `file_upload` / `file_move` jobs send back; a reader that matches text normalises it to NFC first.
+    """
+    bytes: Annotated[int, Field(ge=0)]
+    modified_at: Annotated[int, Field(ge=0)]
+    """
+    Modification time, milliseconds since the Unix epoch.
+    """
+
+
+class EdgeJobFileList(BaseModel):
+    """
+    Payload members of a `file_list` job (spec cowork-folder-transfer R-1). Kept out of `payload.required` for the same reason as EdgeJobLevel. The host lists the granted folder itself, not its subfolders, and uploads an EdgeJobFileListing to `upload_url`.
+    """
+
+    grant_id: Annotated[str, Field(max_length=64, min_length=1)]
+    """
+    `grant_id` of a `read_write` PolicyPackGrant in force on this machine. The server never sends a path.
+    """
+    done_dir: EdgeJobDoneDir
+    policy_version: Annotated[int | None, Field(ge=1)] = None
+    """
+    Version of the pack that first carries this folder. A host still holding an older pack waits for it for a short time instead of refusing with `grant_miss`.
+    """
+
+
+class EdgeJobFileListing(BaseModel):
+    """
+    The JSON document a `file_list` job reports through `result_ref`. `count` is the official number of files and always equals `files.length`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    grant_id: Annotated[str, Field(min_length=1)]
+    count: Annotated[int, Field(ge=0)]
+    skipped_hidden: Annotated[int, Field(ge=0)]
+    """
+    Hidden and operating-system files left out of `files` (for example `.DS_Store`, `Thumbs.db`).
+    """
+    skipped_dirs: Annotated[int, Field(ge=0)]
+    """
+    Subfolders left out, the done subfolder included.
+    """
+    files: Annotated[list[EdgeJobFileEntry], Field(max_length=5000)]
 
 
 class Field2(BaseModel):
@@ -890,7 +1014,7 @@ class EdgeJobId(RootModel[str]):
 
 class EdgeJobKind(StrEnum):
     """
-    What the machine is asked to do. There is deliberately NO `op` kind: no interpreter is installed on a user machine, so deterministic operations run on the cluster and the machine only does the things that need to be there — the browser, the filesystem and the desktop (decisions 2026-10-14 §3). Adding `op` back would require reversing that decision in an ADR. Note this is a different vocabulary from a device *capability* (`file.read`, `screen`, …), which the user approves on their own machine. Spec teach-recorded-workflow-e2e adds three browser kinds that belong to no shift: `replay_test` — replay one recording with sample values to check it (R-6); read-only by construction: the host stops before any submit point and never sends. `session_probe` — open an origin in the given profile, detect a sign-in page, close the tab if signed in, report `ok` or `login_required` (R-13, L0). `open_login` — open the sign-in page of an origin in the given profile for the person to sign in themselves (R-8 / R-20c, L0).
+    What the machine is asked to do. There is deliberately NO `op` kind: no interpreter is installed on a user machine, so deterministic operations run on the cluster and the machine only does the things that need to be there — the browser, the filesystem and the desktop (decisions 2026-10-14 §3). Adding `op` back would require reversing that decision in an ADR. Note this is a different vocabulary from a device *capability* (`file.read`, `screen`, …), which the user approves on their own machine. Spec teach-recorded-workflow-e2e adds three browser kinds that belong to no shift: `replay_test` — replay one recording with sample values to check it (R-6); read-only by construction: the host stops before any submit point and never sends. `session_probe` — open an origin in the given profile, detect a sign-in page, close the tab if signed in, report `ok` or `login_required` (R-13, L0). `open_login` — open the sign-in page of an origin in the given profile for the person to sign in themselves (R-8 / R-20c, L0). Spec cowork-folder-transfer adds three run-bound folder kinds, delivered only to a host that announced the `folder_transfer` feature: `file_list` — names, sizes and modified times of the files directly inside ONE granted folder, content never opened (L1); `file_upload` — read one named file of that folder and PUT it to the presigned link in the payload, whose host must be in PolicyPackAllowlist `upload_hosts` (L2); `file_move` — move one file this machine has proof of uploading into the done subfolder, never overwriting, renaming or deleting (L2).
     """
 
     replay_web = 'replay_web'
@@ -901,6 +1025,9 @@ class EdgeJobKind(StrEnum):
     replay_test = 'replay_test'
     session_probe = 'session_probe'
     open_login = 'open_login'
+    file_list = 'file_list'
+    file_upload = 'file_upload'
+    file_move = 'file_move'
 
 
 class EdgeJobLevel(RootModel[int]):
@@ -935,6 +1062,13 @@ class EdgeJobStatus(StrEnum):
     degraded = 'degraded'
     resolved = 'resolved'
     cancelled = 'cancelled'
+
+
+class EdgeJobTransferId(RootModel[str]):
+    root: Annotated[str, Field(pattern='^ft_[0-9a-f]{16,32}$', title='EdgeJobTransferId')]
+    """
+    One file of one folder transfer (`file_transfers.transfer_id`).
+    """
 
 
 class EdgeJobWriteConfirm(BaseModel):
@@ -1031,6 +1165,12 @@ class ReadOrigin(RootModel[str]):
     root: Annotated[str, Field(pattern='^https?://[^/\\s]+$')]
 
 
+class UploadHost(RootModel[str]):
+    root: Annotated[
+        str, Field(pattern='^[a-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*$')
+    ]
+
+
 class PolicyPackAllowlist(BaseModel):
     """
     Where the machine may act. An origin or app outside the lists is denied with `allowlist_miss`. The browser extension holds no permanent host permission: it receives the origins of one job and may attach only to tabs on those origins.
@@ -1050,6 +1190,10 @@ class PolicyPackAllowlist(BaseModel):
     read_origins: list[ReadOrigin] | None = None
     """
     Exact web origins the machine's owner granted for READ jobs only (device_site_grants, spec cowork-sheet-row-enrich H9). For a job whose web effect is not `read` only `origins` counts. Same form as `origins`; never repeats an entry of `origins`; absent means none (the server omits it when empty, so a pack without site grants is unchanged).
+    """
+    upload_hosts: list[UploadHost] | None = None
+    """
+    Where a `file_upload` job may send a file without asking per file (spec cowork-folder-transfer D-5, D-25, ADR-0113): an exact host (`host` or `host:port`, https only), or a host and the first segments of the path (`host/bucket`) when several parties share it. Segments are compared whole; an entry with a path never covers a link whose path has an empty segment (one `/` at the end is fine), a dot segment, a `%`, a backslash or a character outside ASCII. Declared by the tenant's administrator. Absent means none: every upload is denied with `upload_host_miss`. The server sends it only to a machine whose host announced the `folder_transfer` feature, because an older host refuses a pack with an unknown member; an entry with a path only to one that announced `folder_transfer_form`.
     """
 
 
@@ -2472,7 +2616,7 @@ class UrlFrom(StrEnum):
     base_url = 'base_url'
 
 
-class Method(StrEnum):
+class Method1(StrEnum):
     GET = 'GET'
     POST = 'POST'
     DELETE = 'DELETE'
@@ -2488,8 +2632,8 @@ class Encoding(StrEnum):
     json = 'json'
 
 
-HeadersAdditionalProperty = TypeAliasType(
-    "HeadersAdditionalProperty",
+HeadersAdditionalProperty1 = TypeAliasType(
+    "HeadersAdditionalProperty1",
     Annotated[str, Field(pattern='^\\$(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])*)*$')],
 )
 
@@ -2677,6 +2821,189 @@ class VendorProfileWaitUnit(StrEnum):
     min = 'min'
 
 
+class Origin1(StrEnum):
+    bank = 'bank'
+    llm = 'llm'
+
+
+class From1(StrEnum):
+    """
+    Why the question is asked: grounded in the story, in an uploaded file, or about something the story does not say.
+    """
+
+    story = 'story'
+    file = 'file'
+    missing = 'missing'
+
+
+class Option2(RootModel[str]):
+    root: Annotated[str, Field(max_length=80, min_length=1)]
+
+
+class Kind4(StrEnum):
+    """
+    files = the file-map question (only bank.files); choice = every other question.
+    """
+
+    files = 'files'
+    choice = 'choice'
+
+
+class WorkIntakeChecklistKey(StrEnum):
+    """
+    The 9 completeness items, in rail order (go_live is required only in the office mode).
+    """
+
+    title = 'title'
+    steps = 'steps'
+    input_files = 'input_files'
+    volume_count = 'volume_count'
+    volume_minutes = 'volume_minutes'
+    run_mode = 'run_mode'
+    recipient = 'recipient'
+    pic = 'pic'
+    go_live = 'go_live'
+
+
+class WorkIntakeFlowGroup(StrEnum):
+    """
+    Lane of the flow diagram a field (and the questions mapped to it) feeds: get = input data, do = processing, out = result. Fields outside the diagram have none (null where used).
+    """
+
+    get = 'get'
+    do = 'do'
+    out = 'out'
+
+
+class WorkIntakeRunModeKind(StrEnum):
+    schedule = 'schedule'
+    on_new_data = 'on_new_data'
+    manual = 'manual'
+    other = 'other'
+
+
+class WorkIntakeSixClearFieldId(StrEnum):
+    """
+    The 15 keys, grouped 4+3+2+2+3+1 by the six 'RÕ' (problem, goal, deadline, output, owner, budget), in form order.
+    """
+
+    problem_current = 'problem.current'
+    problem_pain = 'problem.pain'
+    problem_ask = 'problem.ask'
+    problem_kpi = 'problem.kpi'
+    goal_why = 'goal.why'
+    goal_systems = 'goal.systems'
+    goal_users = 'goal.users'
+    deadline_target = 'deadline.target'
+    deadline_roadmap = 'deadline.roadmap'
+    output_steps = 'output.steps'
+    output_result = 'output.result'
+    owner_pic = 'owner.pic'
+    owner_teacher = 'owner.teacher'
+    owner_units = 'owner.units'
+    budget = 'budget'
+
+
+class WorkIntakeSixClearState(StrEnum):
+    """
+    Where the field's text comes from (the six tags of the form): story = prefilled from the story; answer = prefilled from an ask-back answer; suggested = an Oshin số suggestion; override = edited by hand; missing = required and still empty; optional = not required and empty.
+    """
+
+    story = 'story'
+    answer = 'answer'
+    suggested = 'suggested'
+    override = 'override'
+    missing = 'missing'
+    optional = 'optional'
+
+
+class WorkIntakeStepEmailMode(StrEnum):
+    """
+    For an e-mail step: one_way = only sends; two_way = sends and reads the replies.
+    """
+
+    one_way = 'one_way'
+    two_way = 'two_way'
+
+
+class WorkIntakeStepWhere(StrEnum):
+    """
+    Where a step is done (the 11 places of the form, in form order). `other` is the fixed value of 'Khác': the typed system_name names the place.
+    """
+
+    internal_system = 'internal_system'
+    external_website = 'external_website'
+    excel_file = 'excel_file'
+    shared_file = 'shared_file'
+    email = 'email'
+    report_dashboard = 'report_dashboard'
+    marketplace_social = 'marketplace_social'
+    mobile_app = 'mobile_app'
+    pdf_document = 'pdf_document'
+    paper_notebook = 'paper_notebook'
+    other = 'other'
+
+
+class WorkIntakeStoryGoLive(BaseModel):
+    """
+    Wanted go-live date (YYYY-MM-DD; required only in the office mode) and why.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    date: str | None = None
+    why: Annotated[str | None, Field(max_length=300)] = None
+
+
+class WorkIntakeStoryRunMode(BaseModel):
+    """
+    How the job should run; `detail` = the schedule / condition (not used by manual).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    kind: WorkIntakeRunModeKind | None = None
+    detail: Annotated[str | None, Field(max_length=300)] = None
+
+
+class Action1(RootModel[str]):
+    root: Annotated[str, Field(max_length=300)]
+
+
+class WorkIntakeStoryStep(BaseModel):
+    """
+    One step of the job. `key` is its stable id (attachments and missing-file notes refer to it); unique within the story.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    key: Annotated[str, Field(pattern='^[A-Za-z0-9_-]{1,64}$')]
+    where: WorkIntakeStepWhere | None = None
+    system_name: Annotated[str | None, Field(max_length=200)] = None
+    """
+    Name of the system / site / file; for where=other the place itself.
+    """
+    access_link: Annotated[str | None, Field(max_length=2000)] = None
+    """
+    http(s) link, no user-info; never fetched.
+    """
+    email_mode: WorkIntakeStepEmailMode | None = None
+    actions: Annotated[list[Action1] | None, Field(max_length=20)] = None
+    have_after: Annotated[str | None, Field(max_length=300)] = None
+    """
+    What the person has in hand when the step is done.
+    """
+
+
+class WorkIntakeVolumePer(StrEnum):
+    day = 'day'
+    week = 'week'
+    month = 'month'
+
+
 class WorkerPackComment(RootModel[list[str]]):
     """
     Free-text notes for the person reading the pack. Ignored by the loader.
@@ -2697,7 +3024,7 @@ class WorkerPackCredentialHeader(RootModel[str]):
     """
 
 
-class Kind4(StrEnum):
+class Kind5(StrEnum):
     capability = 'capability'
     structure = 'structure'
     data = 'data'
@@ -2726,7 +3053,7 @@ class WorkerPackDeclaredGap(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    kind: Kind4
+    kind: Kind5
     owner: Owner
     """
     Who closes the gap (the readiness tool's closed owner set).
@@ -2880,6 +3207,14 @@ GatherAdditionalProperty = TypeAliasType(
 )
 
 
+class ActorFallback(StrEnum):
+    """
+    Identity used for an item whose `actor_from` field is blank (a named person who cannot act never falls back); needs `actor_from` (spec ams-w1-auto-access-monitor).
+    """
+
+    approver = 'approver'
+
+
 class WorkerPackForEach(BaseModel):
     """
     Run the step once per item of a list (services/runtime/step_for_each.py): children `<id>[i]`, results collected as `{items, count, succeeded, failed, skipped, report}`; more than max_items ⇒ fail loud; empty list (or a list read from a SKIPPED step) ⇒ count 0; `gather` adds flat lists to the result.
@@ -2911,6 +3246,14 @@ class WorkerPackForEach(BaseModel):
     actor_from: Annotated[str | None, Field(pattern='^\\$\\{[^}]+\\}$')] = None
     """
     One `${<as>.<field>}` ref read on each item to the acting person's sub, stamped per child as `_item_actor_sub` for an `item_actor_pat` MCP call (e.g. the ticket's Monitor via `${item.monitor_name}`; spec ams-w1-03-monitor-pat-auto).
+    """
+    actor_fallback: ActorFallback | None = None
+    """
+    Identity used for an item whose `actor_from` field is blank (a named person who cannot act never falls back); needs `actor_from` (spec ams-w1-auto-access-monitor).
+    """
+    batch: Annotated[int | None, Field(ge=1, le=1000)] = None
+    """
+    One call per group of at most this many items: the item is then the list of the group, `gather` merges the calls, `max_items` bounds the calls; not with `actor_from` (services/runtime/for_each_batch.py).
     """
 
 
@@ -3170,6 +3513,14 @@ class Column2(BaseModel):
     """
 
 
+class RowKeyItem(RootModel[str]):
+    root: Annotated[str, Field(pattern='^[a-z][a-z0-9_]{0,63}$')]
+
+
+class EditRole(RootModel[str]):
+    root: Annotated[str, Field(max_length=64, pattern='^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)+$')]
+
+
 class Provenance(StrEnum):
     """
     Where the rows come from (spec wf-readiness R-5): `synthetic` = made up for the mock / golden lane; `real` = taken from the owning system. Absent = unknown — the readiness tool reports it, never guesses. Not part of the content hash.
@@ -3192,6 +3543,18 @@ class WorkerPackTable(BaseModel):
     description: str | None = None
     columns: Annotated[list[Column2], Field(max_length=30, min_length=1)]
     rows: Annotated[list[dict[str, Any]], Field(max_length=500, min_length=1)]
+    owner_tenant: Annotated[str | None, Field(min_length=1)] = None
+    """
+    ho_shared packs only (spec pack-table-owner-tenant, #3213): the one tenant of deployment.tenants that edits this table. The other tenants hold an exact copy, written when the owner saves on the Portal and on pack sync; they cannot edit it. Absent = every tenant edits its own copy.
+    """
+    row_key: Annotated[list[RowKeyItem] | None, Field(max_length=30, min_length=1)] = None
+    """
+    Columns (string, number, integer or boolean) that identify a row across versions, for the three-way merge of a newer pack version with Portal edits (spec pack-sync-skip-older AD-8). Absent = match by every scalar column of the earlier row; an unmatched row is only added.
+    """
+    edit_roles: Annotated[list[EditRole] | None, Field(max_length=8)] = None
+    """
+    Roles allowed to edit this table in the holder's own tenant. An omitted or empty list leaves editing to holders of admin_flags.manage.
+    """
     provenance: Provenance | None = None
     """
     Where the rows come from (spec wf-readiness R-5): `synthetic` = made up for the mock / golden lane; `real` = taken from the owning system. Absent = unknown — the readiness tool reports it, never guesses. Not part of the content hash.
@@ -3581,6 +3944,35 @@ class EdgeFrameRevoke(BaseModel):
     Key id of the revoked device credential.
     """
     reason: str | None = None
+
+
+class EdgeJobFileMove(BaseModel):
+    """
+    Payload members of a `file_move` job (spec cowork-folder-transfer R-4). The host moves the file only when it holds the sent mark of `transfer_id`, or when the server says with `confirmed` that the destination has it (the answer to the sending was lost) and the file is still the one named there; a file of the same name already in `done_dir` leaves both in place and reports `name_taken`.
+    """
+
+    grant_id: Annotated[str, Field(max_length=64, min_length=1)]
+    transfer_id: EdgeJobTransferId
+    name: Annotated[str, Field(max_length=255, min_length=1)]
+    done_dir: EdgeJobDoneDir
+    confirmed: EdgeJobConfirmedFile | None = None
+
+
+class EdgeJobFileUpload(BaseModel):
+    """
+    Payload members of a `file_upload` job (spec cowork-folder-transfer R-3). `external_upload.url` is a capability: the server removes it from the stored payload once the job is terminal and neither side ever logs it. The host refuses a link that is not https, that no `upload_hosts` entry covers, or that answers with a redirect. It writes a local sent mark as soon as the destination answers 2xx, so a repeated job for the same `transfer_id` reports success without sending twice.
+    """
+
+    grant_id: Annotated[str, Field(max_length=64, min_length=1)]
+    transfer_id: EdgeJobTransferId
+    name: Annotated[str, Field(max_length=255, min_length=1)]
+    bytes: Annotated[int, Field(ge=0)]
+    """
+    Size in the approved listing. A file whose size or modified time changed since is refused with `file_changed`.
+    """
+    modified_at: Annotated[int, Field(ge=0)]
+    max_bytes: Annotated[int, Field(ge=1, le=10485760)]
+    external_upload: EdgeJobExternalUpload
 
 
 class EdgeJobProfile(BaseModel):
@@ -4212,14 +4604,14 @@ class VendorProfileOauthRequest(BaseModel):
     """
     Replaces the token URL path / is appended to the base URL. No '..'.
     """
-    method: Method
+    method: Method1
     encoding: Encoding | None = None
     """
     Where params go. Default: query for GET/DELETE, form for POST.
     """
     params: VendorProfileTemplate | None = None
     headers: Annotated[
-        dict[constr(pattern=r'^[A-Za-z0-9_-]{1,64}$'), HeadersAdditionalProperty] | None,
+        dict[constr(pattern=r'^[A-Za-z0-9_-]{1,64}$'), HeadersAdditionalProperty1] | None,
         Field(max_length=8),
     ] = None
     returns: VendorProfileOauthReturns | None = None
@@ -4263,6 +4655,94 @@ class VendorProfileUsageHeader(BaseModel):
     header: Annotated[str, Field(pattern='^[A-Za-z0-9-]{1,64}$')]
     wait_field: Annotated[str, Field(pattern='^[A-Za-z_][A-Za-z0-9_]{0,63}$')]
     wait_unit: VendorProfileWaitUnit
+
+
+class WorkIntakeAskBackQuestion(BaseModel):
+    """
+    One closed question of 'Oshin số hỏi lại' (spec work-intake R-25, §Design 'Hợp đồng câu hỏi'): the ONE shape stored in work_intake.askback and rendered by the Portal as is. Bank questions (origin=bank) are deterministic; LLM questions (origin=llm, phase 2) are shown only after the deterministic checks + the output guard pass. The Portal derives the visible source label from `from` (+ file_ref / question_id) through one fixed table; it never infers anything else. `field` is the one Phiếu 6 RÕ field the answer fills.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    question_id: Annotated[
+        str, Field(pattern='^(bank\\.[a-z_]+|llm\\.[a-z]+(\\.[a-z]+)?\\.[0-9a-f]{8})$')
+    ]
+    """
+    Stable id (AD-23): bank.<key> for a bank question; llm.<field>.<first 8 hex of sha256(text)> for an LLM question — asking again keeps the earlier answer when the id is unchanged.
+    """
+    origin: Origin1
+    field: WorkIntakeSixClearFieldId
+    from_: Annotated[From1, Field(alias='from')]
+    """
+    Why the question is asked: grounded in the story, in an uploaded file, or about something the story does not say.
+    """
+    file_ref: Annotated[str | None, Field(max_length=255)] = None
+    """
+    Name of an uploaded file of this ticket the question is about (from=file, or from=story with a file).
+    """
+    evidence: Annotated[str | None, Field(max_length=200)] = None
+    """
+    Substring of the redacted story the question is grounded in (from=story).
+    """
+    text: Annotated[str, Field(max_length=160, min_length=8)]
+    options: Annotated[list[Option2], Field(max_length=4, min_length=2)]
+    """
+    Distinct closed choices. With allow_other=true the LAST option is the open one (e.g. 'Còn thứ khác'): choosing it opens the free-text box.
+    """
+    allow_other: bool
+    """
+    true = the LAST option opens a free-text box (other_text); false = closed choices only.
+    """
+    group: WorkIntakeFlowGroup | None
+    """
+    Flow-diagram lane, set by the server from `field` (deterministic table); null = not a diagram node.
+    """
+    node_label: Annotated[str, Field(max_length=80, min_length=1)]
+    """
+    Short label of the diagram node (bank: fixed; llm: the field's short label).
+    """
+    kind: Kind4
+    """
+    files = the file-map question (only bank.files); choice = every other question.
+    """
+
+
+class WorkIntakeSixClearField(BaseModel):
+    """
+    One field of the form.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    field_id: WorkIntakeSixClearFieldId
+    value: Annotated[str, Field(max_length=4000)]
+    """
+    Current text (redacted); empty string when there is none.
+    """
+    state: WorkIntakeSixClearState
+    required: bool
+    """
+    Must have text before submit, for this ticket's workplace mode.
+    """
+    stale: bool
+    """
+    True for a hand-edited field whose prefill source changed after the edit (the edit is kept).
+    """
+
+
+class WorkIntakeStoryVolume(BaseModel):
+    """
+    n times per day|week|month, `minutes` each; hours per month = n x minutes x {day 26, week 4, month 1} / 60 (computed, never stored).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    n: Annotated[float | None, Field(ge=0.0, le=100000.0)] = None
+    per: WorkIntakeVolumePer | None = None
+    minutes: Annotated[float | None, Field(ge=0.0, le=100000.0)] = None
 
 
 class ResultSteps(BaseModel):
@@ -4387,6 +4867,14 @@ class WorkerPackSkillUsageStep(BaseModel):
     Usage-specific values for the definition's declared parameters (JQL template, field, key, threshold). Values may use ${…} bindings.
     """
     guard: Annotated[str | None, Field(min_length=1)] = None
+    approval_text: str | None = None
+    """
+    One ordinary sentence of what this write does, shown as the main line of its row on the approval card instead of the step title (spec approval-ux-wave-3 A-1; tools/approval_preview.py). No system or tool name.
+    """
+    approval_condition: str | None = None
+    """
+    When this guarded write may not happen, in plain words, shown under the row on the approval card (spec approval-ux-wave-3 A-2). Absent: the card shows a generic sentence; the guard expression itself is never shown.
+    """
     degrade_when_skipped: WorkerPackDegrade | None = None
     inputs: dict[constr(pattern=r'^[a-z][a-z0-9_]{0,63}$'), Any] | None = None
     """
@@ -4844,6 +5332,55 @@ class VendorProfileRateLimit(BaseModel):
     """
 
 
+class WorkIntakeSixClear(BaseModel):
+    """
+    Phiếu 6 RÕ of one work-intake ticket (spec work-intake R-6, OQ-1): the 15 fields in form order, each with its current text and where that text came from. The ONE list of the 15 keys is WorkIntakeSixClearFieldId below; the server (services/runtime/work_intake/six_ro.py) projects the fields from the story + the ask-back answers and stores only the fields a person edited by hand. Which fields are required depends on the workplace mode (deadline.target only for office) and is published by GET /work-intake/settings (six_ro_fields).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    fields: list[WorkIntakeSixClearField]
+    """
+    Exactly the 15 fields (the server always sends all of them), each field_id once, in WorkIntakeSixClearFieldId order.
+    """
+
+
+class WorkIntakeStory(BaseModel):
+    """
+    The structured story of a work-intake ticket (spec work-intake R-5): steps, pain, volume, run mode, go-live, recipient, pic_name / teacher_name as typed names (never accounts), pii_attested, extra. Closed shape (unknown key => 422); every key optional (completeness is the checklist, not the schema); an empty object for a new draft. OWNER: services/runtime/work_intake/story_schema.py (published by scripts/contracts/dump-owned.py; do not edit the JSON by hand). Stored redacted.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    steps: Annotated[list[WorkIntakeStoryStep] | None, Field(max_length=20)] = None
+    pain: Annotated[str | None, Field(max_length=1000)] = None
+    """
+    The step that most often goes wrong or takes longest.
+    """
+    volume: WorkIntakeStoryVolume | None = None
+    run_mode: WorkIntakeStoryRunMode | None = None
+    go_live: WorkIntakeStoryGoLive | None = None
+    recipient: Annotated[str | None, Field(max_length=300)] = None
+    """
+    Who receives the result.
+    """
+    pic_name: Annotated[str | None, Field(max_length=200)] = None
+    """
+    Person in charge, as typed (not an account).
+    """
+    teacher_name: Annotated[str | None, Field(max_length=200)] = None
+    """
+    Who will teach the job, as typed (not an account).
+    """
+    pii_attested: bool | None = None
+    """
+    The submitter confirms customer data in the sample files is masked (required before submit).
+    """
+    extra: Annotated[str | None, Field(max_length=4000)] = None
+
+
 class WorkerPackDefinition(BaseModel):
     """
     Workflow definition in the spec_workflow shape. Only `steps` is pinned here; next_steps, tenant_timezone… stay owned by the definition compiler. `inputs[]` is open (the compiler owns its attributes) except the two provenance fields a file input may carry (spec wf-readiness R-5).
@@ -5201,6 +5738,9 @@ class AgentosContracts(BaseModel):
     skill_spec: SkillSpec | None = None
     teach_skill_loop: TeachSkillLoop | None = None
     vendor_profile: VendorProfile | None = None
+    work_intake_ask_back_question: WorkIntakeAskBackQuestion | None = None
+    work_intake_six_clear: WorkIntakeSixClear | None = None
+    work_intake_story: WorkIntakeStory | None = None
     worker_pack: WorkerPack | None = None
 
 

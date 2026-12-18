@@ -190,18 +190,39 @@ export function ApprovalAmendFields({
   onTermChange?: (name: string, term: string) => void;
 }) {
   if (fields.length === 0) return null;
+  const render = (field: ApprovalEditableField) => (
+    <AmendField key={field.name} approvalId={approvalId} field={field}
+      value={edits[field.name] ?? currentValue(field)} edits={edits} error={fieldErrors?.[field.name]}
+      disabled={disabled} onChange={(v) => onChange(field.name, v)}
+      onTermChange={(term) => onTermChange?.(field.name, term)} />
+  );
   return (
     <section className="flex flex-col gap-3 border-t border-line pt-4" aria-label={t(MSG.section)}>
       <div>
         <h3 className="text-sm font-semibold text-ink">{t(MSG.section)}</h3>
         <p className="text-xs text-muted">{t(MSG.sectionHint)}</p>
       </div>
-      {fields.map((field) => (
-        <AmendField key={field.name} approvalId={approvalId} field={field}
-          value={edits[field.name] ?? currentValue(field)} edits={edits} error={fieldErrors?.[field.name]}
-          disabled={disabled} onChange={(v) => onChange(field.name, v)}
-          onTermChange={(term) => onTermChange?.(field.name, term)} />
-      ))}
+      {groupRuns(fields).map((run, index) =>
+        run.group === null ? run.fields.map(render) : (
+          // #3034 (AD-44): một khối mỗi shop; tiêu đề là chữ máy chủ gửi, đường ngăn giữa các khối
+          <section key={`group-${index}`} aria-label={run.group}
+            className={`flex flex-col gap-3${index > 0 ? " border-t border-line pt-3" : ""}`}>
+            <h4 className="text-sm font-semibold text-ink" data-i18n="user-content">{run.group}</h4>
+            {run.fields.map(render)}
+          </section>
+        ))}
     </section>
   );
+}
+
+/** Các ô liền nhau cùng `group` gom thành một khối, giữ nguyên thứ tự; ô không có `group` đứng riêng. */
+function groupRuns(fields: ApprovalEditableField[]): { group: string | null; fields: ApprovalEditableField[] }[] {
+  const runs: { group: string | null; fields: ApprovalEditableField[] }[] = [];
+  for (const field of fields) {
+    const group = field.group?.trim() || null;
+    const last = runs[runs.length - 1];
+    if (last && last.group === group) last.fields.push(field);
+    else runs.push({ group, fields: [field] });
+  }
+  return runs;
 }

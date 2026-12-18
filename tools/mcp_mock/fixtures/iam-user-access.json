@@ -1,10 +1,9 @@
 {
   "server_key": "iam-user-access",
-  "display_name": "Long Châu — quyền của nhân viên trong ứng dụng IAM (aegis iam-user-access)",
+  "display_name": "Long Châu — người dùng IAM, ứng dụng và role của họ (aegis iam-user-access)",
   "_comment": [
-    "aegis iam-user-access (spec ams-sr-09-1 R-2 / R-6 / AD-8, #2757; contract aegis origin/main 7973fe15 (kong-routes/apis/lc-iam-service/tools.yaml, api.yaml, openapi.yaml)): ONE tool findIamUserAccess = POST /api/Common/GetUsersByApplicationId (a search: the POST only carries the condition, nothing is written). Body fields tenantId, applicationId, searchText, pageIndex; pageSize is fixed to 20 by aegis. Answer = response.select {total:data.totalResult,users:data.data.#.{name,employeeCode,title,roles,permissions,functions}}: email and accountName are dropped by aegis, so a user cannot be matched by mail (AD-8). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text). auth lc-sso-user => the caller's own SSO token (SR-09.1: the ticket Monitor's). Read only (L0). Data class pii: names and employee codes of other people. NOT yet called on CI: verified_against stays null (spec T-4).",
-    "UNVERIFIED: whether pageIndex starts at 0 or 1 (tools.yaml: confirm on the first real call). The mock ignores pageIndex (it is not the fixture key); the skill passes it through unchanged.",
-    "SYNTHETIC (employee codes 9000x, names 'NV Mau nn'), keyed by searchText (fixture_by_argument supports ONE argument; the tenantId / applicationId / pageIndex are not part of the key): 90001 = one user holding the role 'Mock Editor'; 90002 = one user holding only 'Mock Viewer' (found WITHOUT the editor role); 90003 = not found ({total: 0, users: []}); 90004 = TWO users (total 2: employeeCode 90004 and 90041 — a free-text search also matches other people, the consumer keeps only the row whose employeeCode equals the code it searched); 90005 = an upstream failure (tool error, status 500); 90006 = one user found WITHOUT any role (roles / permissions / functions empty: 'user found, no role'). Any other searchText answers not found (total 0)."
+    "aegis iam-user-access (spec ams-sr-09-1 R-2, #3142 / #3132; contract aegis main 560cb479 (kong-routes/apis/lc-iam-service/tools.yaml), aegis#571): THREE read tools: findIamUser = GET User/{tenantId}/{pageSize}/{pageIndex}/{searchText} (pageIndex starts at 1, pageSize fixed 20, searchText = employee code OR full mail (aegis#573, main 45335281); answer {total, users:[{userId, employeeCode, titleCode, title, email}]}, no name); listIamUserApplications = GET User/ApplicationTenant/{userId} (bare array); listIamUserRoles = GET UserRole/Role/{applicationTenantId}/{userId} (bare array [{roleId, name, description, isGroup}], [] = no role; roles through a group included). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text; a bare array is read as {items: [...]}). auth lc-sso-user => the caller's own SSO token. Read only (L0). NOT yet called on CI by this repo: verified_against stays null (spec T-4); the web IAM answered 200 for the same calls with the Monitor account (#3132).",
+    "SYNTHETIC (employee codes 9000x), keyed by ONE argument: findIamUser by searchText, listIamUserApplications / listIamUserRoles by userId (u-<code>). 90001 = holds 'Mock Editor' directly; 90002 = only 'Mock Viewer'; 90003 = not found (total 0); 90004 = TWO users (90004 and 90041: a free-text search also matches other people, the consumer keeps only the row whose employeeCode equals the code it searched); 90005 = findIamUser upstream failure (500); 90006 = found, roles [] (no role); 90007 = holds 'Mock Editor' only through a group (isGroup true); 90008 = found, but listIamUserRoles answers 403 IAMAPI:00212 (cannot check). Any other searchText = not found; any other userId = roles [] / apps []. Mail searches (aegis#573, #3167 C): mock90001@example.com / mock90002@example.com = that one user; alias90006@example.com = user 90006 whose email is the alias (a mail that reaches the same person as the code); any other mail = not found. Every 9000x user has email mock<code>@example.com."
   ],
   "wire": {
     "mcp_path": "/mcp/iam-user-access",
@@ -14,8 +13,8 @@
   },
   "tools": [
     {
-      "name": "findIamUserAccess",
-      "description": "Tìm nhân viên trong một ứng dụng IAM theo tên đăng nhập, tên hoặc mã nhân viên, và xem vai trò, quyền, chức năng họ đang có trong ứng dụng đó. Truyền tenantId và applicationId lấy từ listIamApplications. Mỗi lần trả tối đa 20 người; nếu tổng (total) lớn hơn thì gọi lại với pageIndex tiếp theo. Chỉ đọc (POST chỉ để gửi điều kiện tìm). Trả tên và mã nhân viên của người khác; không có email hay tên tài khoản.",
+      "name": "findIamUser",
+      "description": "Tìm một nhân viên theo mã nhân viên (employeeCode) hoặc mail đầy đủ trong một tenant IAM: userId, mã nhân viên, mã và tên chức danh, email. Chỉ nhận dòng có employeeCode hoặc email đúng bằng giá trị đã tìm; tìm tự do có thể khớp người khác. Mỗi trang tối đa 20 dòng; pageIndex bắt đầu từ 1; nếu tổng (total) lớn hơn thì gọi lại với pageIndex tiếp theo. total 0 là không tìm thấy. searchText là mã nhân viên hoặc mail đầy đủ (được có @ và .), không có / ? # %. tenantId lấy từ listIamApplications; userId trả về dùng cho listIamUserApplications và listIamUserRoles. Chỉ đọc.",
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
@@ -24,7 +23,6 @@
         "type": "object",
         "required": [
           "tenantId",
-          "applicationId",
           "searchText",
           "pageIndex"
         ],
@@ -34,17 +32,13 @@
             "type": "string",
             "description": "tenantId lấy từ listIamApplications"
           },
-          "applicationId": {
-            "type": "string",
-            "description": "applicationId lấy từ listIamApplications"
-          },
           "searchText": {
             "type": "string",
-            "description": "Tên đăng nhập, tên hoặc mã nhân viên cần tìm"
+            "description": "Mã nhân viên hoặc mail đầy đủ cần tìm, không có / ? # %"
           },
           "pageIndex": {
             "type": "integer",
-            "description": "Số trang, bắt đầu từ trang đầu tiên của IAM (xác nhận 0 hay 1 khi gọi thử)"
+            "description": "Số trang, bắt đầu từ 1"
           }
         }
       },
@@ -66,7 +60,7 @@
               "required": [],
               "additionalProperties": false,
               "properties": {
-                "name": {
+                "userId": {
                   "type": [
                     "string",
                     "null"
@@ -78,29 +72,23 @@
                     "null"
                   ]
                 },
+                "titleCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "title": {
                   "type": [
                     "string",
                     "null"
                   ]
                 },
-                "roles": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "permissions": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "functions": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
+                "email": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               }
             }
@@ -119,19 +107,11 @@
           "total": 1,
           "users": [
             {
-              "name": "NV Mau 01",
+              "userId": "u-90001",
               "employeeCode": "90001",
+              "titleCode": "T-MOCK",
               "title": "Mock Staff",
-              "roles": [
-                "Mock Editor"
-              ],
-              "permissions": [
-                "billing.read",
-                "billing.write"
-              ],
-              "functions": [
-                "Mock Billing Screen"
-              ]
+              "email": "mock90001@example.com"
             }
           ]
         },
@@ -139,18 +119,11 @@
           "total": 1,
           "users": [
             {
-              "name": "NV Mau 02",
+              "userId": "u-90002",
               "employeeCode": "90002",
+              "titleCode": "T-MOCK",
               "title": "Mock Staff",
-              "roles": [
-                "Mock Viewer"
-              ],
-              "permissions": [
-                "billing.read"
-              ],
-              "functions": [
-                "Mock Billing Screen"
-              ]
+              "email": "mock90002@example.com"
             }
           ]
         },
@@ -162,49 +135,312 @@
           "total": 2,
           "users": [
             {
-              "name": "NV Mau 04",
+              "userId": "u-90004",
               "employeeCode": "90004",
+              "titleCode": "T-MOCK",
               "title": "Mock Staff",
-              "roles": [
-                "Mock Viewer"
-              ],
-              "permissions": [
-                "billing.read"
-              ],
-              "functions": []
+              "email": "mock90004@example.com"
             },
             {
-              "name": "NV Mau 41",
+              "userId": "u-90041",
               "employeeCode": "90041",
+              "titleCode": "T-MOCK",
               "title": "Mock Lead",
-              "roles": [
-                "Mock Editor"
-              ],
-              "permissions": [
-                "billing.read",
-                "billing.write"
-              ],
-              "functions": [
-                "Mock Billing Screen"
-              ]
-            }
-          ]
-        },
-        "90006": {
-          "total": 1,
-          "users": [
-            {
-              "name": "NV Mau 06",
-              "employeeCode": "90006",
-              "title": "Mock Staff",
-              "roles": [],
-              "permissions": [],
-              "functions": []
+              "email": "mock90041@example.com"
             }
           ]
         },
         "90005": {
           "$tool_error": "call failed, status: 500, response: {\"status\":500,\"error\":\"Internal Server Error\"}"
+        },
+        "90006": {
+          "total": 1,
+          "users": [
+            {
+              "userId": "u-90006",
+              "employeeCode": "90006",
+              "titleCode": "T-MOCK",
+              "title": "Mock Staff",
+              "email": "mock90006@example.com"
+            }
+          ]
+        },
+        "90007": {
+          "total": 1,
+          "users": [
+            {
+              "userId": "u-90007",
+              "employeeCode": "90007",
+              "titleCode": "T-MOCK",
+              "title": "Mock Staff",
+              "email": "mock90007@example.com"
+            }
+          ]
+        },
+        "90008": {
+          "total": 1,
+          "users": [
+            {
+              "userId": "u-90008",
+              "employeeCode": "90008",
+              "titleCode": "T-MOCK",
+              "title": "Mock Staff",
+              "email": "mock90008@example.com"
+            }
+          ]
+        },
+        "mock90001@example.com": {
+          "total": 1,
+          "users": [
+            {
+              "userId": "u-90001",
+              "employeeCode": "90001",
+              "titleCode": "T-MOCK",
+              "title": "Mock Staff",
+              "email": "mock90001@example.com"
+            }
+          ]
+        },
+        "mock90002@example.com": {
+          "total": 1,
+          "users": [
+            {
+              "userId": "u-90002",
+              "employeeCode": "90002",
+              "titleCode": "T-MOCK",
+              "title": "Mock Staff",
+              "email": "mock90002@example.com"
+            }
+          ]
+        },
+        "alias90006@example.com": {
+          "total": 1,
+          "users": [
+            {
+              "userId": "u-90006",
+              "employeeCode": "90006",
+              "titleCode": "T-MOCK",
+              "title": "Mock Staff",
+              "email": "alias90006@example.com"
+            }
+          ]
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "listIamUserApplications",
+      "description": "Liệt kê các ứng dụng IAM của một nhân viên: applicationTenantId, applicationId, tên ứng dụng, tenantId, tên tenant. userId lấy từ câu trả lời của findIamUser, không tự dựng. Mảng rỗng [] là nhân viên không có ứng dụng nào. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "userId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "userId": {
+            "type": "string",
+            "description": "userId lấy từ findIamUser"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {
+                "applicationTenantId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "applicationId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "application": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tenantId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tenant": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": []
+      },
+      "fixture_by_argument": "userId",
+      "fixture_overrides": {
+        "u-90001": [
+          {
+            "applicationTenantId": "att-0001",
+            "applicationId": "app-0001",
+            "application": "Mock Billing",
+            "tenantId": "tn-0001",
+            "tenant": "Mock"
+          }
+        ],
+        "u-90006": []
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "listIamUserRoles",
+      "description": "Liệt kê các vai trò của một nhân viên trên một ứng dụng IAM, kể cả vai trò qua nhóm (isGroup: true): roleId, tên, mô tả. applicationTenantId lấy từ listIamApplications (hoặc listIamUserApplications), userId lấy từ findIamUser; không tự dựng id. Chỉ mảng rỗng [] mới là nhân viên không có vai trò; một câu trả lời không phải mảng (lỗi, \"success\", rỗng) không phải kết luận, báo lại là chưa xác định được. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "applicationTenantId",
+          "userId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "applicationTenantId": {
+            "type": "string",
+            "description": "applicationTenantId lấy từ listIamApplications"
+          },
+          "userId": {
+            "type": "string",
+            "description": "userId lấy từ findIamUser"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {
+                "roleId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "isGroup": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": []
+      },
+      "fixture_by_argument": "userId",
+      "fixture_overrides": {
+        "u-90001": [
+          {
+            "roleId": "role-0002",
+            "name": "Mock Editor",
+            "description": "Mock role",
+            "isGroup": false
+          }
+        ],
+        "u-90002": [
+          {
+            "roleId": "role-0001",
+            "name": "Mock Viewer",
+            "description": "Mock role",
+            "isGroup": false
+          }
+        ],
+        "u-90004": [
+          {
+            "roleId": "role-0001",
+            "name": "Mock Viewer",
+            "description": "Mock role",
+            "isGroup": false
+          }
+        ],
+        "u-90041": [
+          {
+            "roleId": "role-0002",
+            "name": "Mock Editor",
+            "description": "Mock role",
+            "isGroup": false
+          }
+        ],
+        "u-90006": [],
+        "u-90007": [
+          {
+            "roleId": "role-0002",
+            "name": "Mock Editor",
+            "description": "Mock role",
+            "isGroup": true
+          }
+        ],
+        "u-90008": {
+          "$tool_error": "call failed, status: 403, response: {\"status\":403,\"error\":\"IAMAPI:00212\"}"
         }
       },
       "annotations": {

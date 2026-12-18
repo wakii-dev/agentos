@@ -18,7 +18,8 @@ Stage 1 (this package so far):
 sit on top of the policy store + prompt modules above.
 """
 
-from .engine import GuardVerdict, check_input, check_output
+from .engine import GuardVerdict
+from .guard_plane_input import check_input, check_output
 
 #: Surface identifiers passed to ``check_input`` / ``check_output`` — the policy
 #: lookup key, the metric label and the ``guard_event.surface`` value. Centralised

@@ -172,7 +172,7 @@ def test_an_unknown_order_stays_a_403_with_its_code_and_is_a_business_answer(too
 
 def test_pack_reads_both_answers():
     pack = load_pack(PACK_ID)
-    assert _wf(pack)["version"] == "2.6.1"  # 2.6.1 #2958; 2.6.0 #2932; 2.5.0 #2903 (log part only when read); 2.4.0 #2903; 2.3.0 spec ams-inc-12-1-ncc-log (log NCC lại); 2.2.1 #2783 (reroute stop is a reviewed stop); 2.2.0 #2783; 2.1.8 #2782; 2.1.6 AD-69; 2.1.7 AD-70 (comment dạng bảng)
+    assert _wf(pack)["version"] == "2.9.5"  # 2.9.5 #3355 (vòng 3); 2.9.4 #3355 (vòng 2); 2.9.3 #3355 (review: mọi ICT5); 2.9.2 #3355; 2.9.1 #3335 (cắt bình luận); 2.9.0 #3335; 2.8.4 #3337; 2.8.3 #3246; 2.8.1 #3181 review; 2.8.0 #3181; 2.7.1 #3071; 2.7.0 #3059; 2.6.1 #2958; 2.6.0 #2932; 2.5.0 #2903 (log part only when read); 2.4.0 #2903; 2.3.0 spec ams-inc-12-1-ncc-log (log NCC lại); 2.2.1 #2783 (reroute stop is a reviewed stop); 2.2.0 #2783; 2.1.8 #2782; 2.1.6 AD-69; 2.1.7 AD-70 (comment dạng bảng)
     assert f"== '{OMS_GONE}'" in _derivation(pack, "s03c_order_facts", "not_found")["expr"]
     assert "col['not_found'] == 0" in _derivation(pack, "s03c_order_facts", "lookup_failed")["expr"]
     pis = _derivation(pack, "s04b_pis_facts", "not_found")["expr"]
@@ -194,11 +194,11 @@ def test_not_found_concludes_and_hands_off_under_item_actor_sso(tmp_path, monkey
         assert (run["status"], _check_id(run), facts["system_error"]) == ("succeeded",
                                                                          "need_info", 0)
         assert "kiểm tra lại mã đơn" in facts["asks"][0]
-        assert out["s06f_reply_handoff"]["target_workflow"] == "wf_ams_w1_04"
+        assert out["s06f_reply_handoff"]["target_workflow"] == "wf_ams_w1_02"
     for case in PIS_ONLY:
         run = runs[case]
         assert (run["status"], _check_id(run)) == ("succeeded", "pis_not_found")
-        assert run["outputs"]["s06f_reply_handoff"]["target_workflow"] == "wf_ams_w1_04"
+        assert run["outputs"]["s06f_reply_handoff"]["target_workflow"] == "wf_ams_w1_02"
     for case in REFUSED:   # another 403 code: a lookup error, told to the Monitor by its code
         run = runs[case]
         facts = _first(run["outputs"]["s04c_facts"]["rows_derived"])

@@ -29,7 +29,8 @@ UC, WF, PROJECT = "INC-26.1", "wf_ams_inc_26_1", "TADS"
 VARIANT = {"project": PROJECT, "issue_type": "Incident", "use_case": "SR-13.1", "variant_use_case": UC}
 ROUTE = {"use_case": UC, "workflow_id": WF, "needs_confirmation": 0, "concludes": True}
 FIELDS = {"project": PROJECT, "use_case": UC, "pl": "", "epic": "", "assignee": "", "monitor_only": True,
-          "monitor_ams_required": False}
+          "monitor_ams_required": False,
+          "ack_comment": "", "required_in_use_case": False, "labels": [], "final_assign_manual": False}  # #2991 resync: ack_comment (#2841), required_in_use_case (#2798)
 OTP = "KH 090****131 đăng nhập app không nhận được mã OTP"
 NEIGHBOURS = [  # other use cases of TADS: same route whatever the ticket type / UC khác không đổi
     "Nhờ ẩn lịch sử mua hàng của KH SĐT 090****137",
@@ -67,8 +68,8 @@ def test_the_w1_rows_are_exactly_the_design_rows():
     tables = {t["name"]: t for t in _w1()["tables"]}
     assert {n: tables[n]["version"] for n in ("ams_use_case_routes", "ams_use_case_variants", "ams_use_case_fields",
                                                "ams_required_fields", "ams_use_case_keywords")} == {
-        "ams_use_case_routes": "1.22.0", "ams_use_case_variants": "1.0.0", "ams_use_case_fields": "1.48.0",
-        "ams_required_fields": "1.28.0", "ams_use_case_keywords": "1.43.0"}  # keywords = ci's 1.42.0, no INC-26.1 row / từ khoá của ci, không dòng INC-26.1
+        "ams_use_case_routes": "1.25.1", "ams_use_case_variants": "1.0.0", "ams_use_case_fields": "1.62.0",
+        "ams_required_fields": "1.61.0", "ams_use_case_keywords": "1.51.1"}  # #2977 resync: fields 1.53.0 (#2746/#2798/#2841); keywords = ci's 1.42.0, no INC-26.1 row / từ khoá của ci, không dòng INC-26.1
     assert tables["ams_use_case_variants"]["rows"] == [VARIANT]
     assert [r for r in tables["ams_use_case_routes"]["rows"] if r["use_case"] == UC] == [ROUTE]
     assert [r for r in tables["ams_use_case_fields"]["rows"] if r["use_case"] == UC] == [FIELDS]
@@ -125,13 +126,13 @@ def test_without_the_variant_row_or_the_type_a_tads_incident_is_sr131():
 
 def test_w1_01_reads_the_issue_type_and_may_hand_over_to_inc_26_1():
     w101 = next(w for w in _w1()["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert w101["version"] == "1.114.0"
+    assert w101["version"] == "1.169.0"  # TADS-68600 INC-06.1 OCR image-type
     auth = json.loads((ROOT / "services/runtime/workforce_seed/packs/authoring/ams-w1-ticket-coordination.json")
                       .read_text("utf-8"))
-    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.114.0"
+    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.169.0"
     steps = {s["id"]: s for s in w101["definition"]["steps"]}
     s07a = steps["s07a_project_key"]
-    assert s07a["skill_ref"] == {"skill_id": "ams_use_case_route", "version": "1.3.0"}
+    assert s07a["skill_ref"] == {"skill_id": "ams_use_case_route", "version": "1.5.0"}  # #2724: 1.4.0 = 1.3.0 + column image
     row = s07a["inputs"]["rows"][0]
     assert (row["issue_type"], row["variants"]) == ("${s01a_jira_get_issue.issuetype || ''}",
                                                     "${table.ams_use_case_variants}")

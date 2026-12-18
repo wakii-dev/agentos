@@ -152,11 +152,11 @@ def test_without_a_ticket_code_s00b_is_no_stop_and_the_order_is_read_by_code(mon
 def test_the_read_by_code_is_made_as_the_ticket_monitor(monkeypatch):
     """R-13 / ADR-0103: the by-code read is a one-item ``for_each`` whose actor is the item's ``monitor_email``."""
     step = _steps()[BY_CODE]
-    assert step["for_each"] == {"over": "${s00d_image_gate.rows_derived.0.lookup_code}", "as": "lookup", "max_items": 1,
+    assert step["for_each"] == {"over": "${s00d2_gate_all.rows_derived.0.lookup_code}", "as": "lookup", "max_items": 5,  # #3018
                                 "actor_from": "${lookup.monitor_email}", "on_item_error": "continue"}
     assert step["params"] == {"order_code": "${lookup.order_code}"}
     assert step["skill_ref"] == {"skill_id": "mcp_vac_order_read_get_vaccine_order_by_code", "version": "1.0.0"}
-    assert step["depends_on"] == ["s00b_ticket_facts", "s00d_image_gate"]
+    assert step["depends_on"] == ["s00b_ticket_facts", "s00d2_gate_all"]
 
 
 def test_media_and_monitor_are_still_the_only_stops_of_s00b(monkeypatch):
@@ -285,12 +285,17 @@ def test_the_fold_and_its_guards_name_both_reads():
     steps = _steps()
     got_a, got_b = f"{BY_TICKET}.items.0.orderCode", f"{BY_CODE}.items.0.orderCode"
     fold = steps[FOLD]
-    assert fold["depends_on"] == [BY_TICKET, BY_CODE]
-    assert fold["guard"] == f"s00b_ticket_facts.rows_derived.0.go == 1 and ({got_a} or {got_b})"
-    row = fold["inputs"]["rows"][0]
-    assert (row["by_ticket"], row["by_code"]) == (f"${{{BY_TICKET}.items.0?}}", f"${{{BY_CODE}.items.0?}}")
-    assert not [k for k in row if k in ("status_name", "total_bill", "deposited", "remaining", "payments", "payment_methods")]
-    assert steps[FACTS]["degrade_when_skipped"]["unless"] == f"s00b_ticket_facts.rows_derived.0.go != 1 or not ({got_a} or {got_b})"
+    # #3018: s01a3_order_rows pairs item i of BOTH reads with order i; the fold runs one row per order once every order is found
+    rows_step = steps["s01a3_order_rows"]
+    assert rows_step["depends_on"] == ["s00b_ticket_facts", BY_TICKET, BY_CODE]
+    row = rows_step["inputs"]["rows"][0]
+    assert (row["by_ticket"], row["by_code"]) == (f"${{{BY_TICKET}.items?}}", f"${{{BY_CODE}.items?}}")
+    assert fold["depends_on"] == ["s01a3_order_rows"] and fold["inputs"]["rows"] == "${s01a3_order_rows.rows_derived.0.orders}"
+    found = "s01a3_order_rows.rows_derived.0.n_found == s01a3_order_rows.rows_derived.0.n_orders"
+    assert fold["guard"] == f"s00b_ticket_facts.rows_derived.0.go == 1 and {found}"
+    assert steps[FACTS]["degrade_when_skipped"]["unless"] == (
+        "s00b_ticket_facts.rows_derived.0.go != 1 or s01a3_order_rows.rows_derived.0.n_found != s01a3_order_rows.rows_derived.0.n_orders")
+    assert got_a and got_b
     whens = " ".join(c["when"] for c in fold["degrade_when_skipped"]["cases"])
     assert f"({BY_TICKET}.failed > 0 or {BY_CODE}.failed > 0)" in whens
     ders = {d["as"]: d["expr"] for d in fold["params"]["derivations"]}
@@ -385,7 +390,7 @@ def test_w1_still_extracts_the_ticket_code_when_the_ticket_has_one_and_W2_reads_
     assert row["values"]["ticket_code"] == "KhAm_09" and row["missing_text"] == ""
     assert _guard("s07c_exam_action", state) is True
     assert _handoff_inputs(state) == {"issue_key": "VADS-1", "project_key": "VADS", "issue_type": "Incident",
-                                      "order_code": "VAc__One-01", "ticket_code": "KhAm_09"}
+                                      "order_code": "VAc__One-01", "ticket_code": "KhAm_09", "order_codes": None}  # #3018
 
 
 def test_two_different_ticket_codes_are_not_guessed_the_run_goes_by_code(lib):
@@ -420,7 +425,7 @@ def _replace(step: str, name: str, old: str, new: str):
 
 def _go_needs_the_ticket_code(steps: dict) -> None:
     """Reverted: s00b `go` stops without a ticket code again."""
-    _replace("s00b_ticket_facts", "go", "col['has_monitor'] == 1 else 0", "col['has_monitor'] == 1 and col['has_ticket_code'] == 1 else 0")(steps)
+    _replace("s00b_ticket_facts", "go", "col['has_monitor'] == 1 and", "col['has_monitor'] == 1 and col['has_ticket_code'] == 1 and")(steps)
 
 
 def _no_by_code_lookup(steps: dict) -> None:
@@ -437,7 +442,7 @@ def _fold_guard_only_by_ticket(steps: dict) -> None:
 
 
 def _fold_reads_only_by_ticket(steps: dict) -> None:
-    steps[FOLD]["inputs"]["rows"][0]["by_code"] = None
+    steps["s01a3_order_rows"]["inputs"]["rows"][0]["by_code"] = None  # #3018: the pairing step reads both
     _derivation(steps, FOLD, "ord")["expr"] = "col['by_ticket'] or {}"
 
 
@@ -457,7 +462,7 @@ def _facts_unless_only_by_ticket(steps: dict) -> None:
 
 
 def _gate_ignores_the_code_lookup(steps: dict) -> None:
-    _derivation(steps, "s00d_image_gate", "lookup_code")["expr"] = "col['original_lookup_code']"
+    _derivation(steps, "s00d2_gate_all", "lookup_code")["expr"] = "col['in_lookup_code']"  # #3018: the gate over all orders
 
 
 _CONCLUDED = _the_order_is_read_by_code_and_concluded
@@ -541,15 +546,15 @@ def test_versions_and_the_tool_is_allowed_on_the_server():
     wf = next(w for w in pack["workflows"] if w["id"] == INC11)
     overlay = json.loads((w1.W2.parent / "authoring" / w1.W2.name).read_text("utf-8"))
     assert (wf["version"], overlay["workflows"][INC11]["version"], pack["pack_version"], overlay["pack"]["pack_version"]) == (
-        "2.7.0", "2.7.0", "0.7.52", "0.7.52")
+        "2.14.0", "2.14.0", "0.7.103", "0.7.103")  # 0.7.70: #3089 R-24 (mã ngắn 5+7); 0.7.59: many orders (#3018)
     assert overlay["pack"]["_comment"][0] == pack["_comment"][0] and any(c.startswith("#2848") for c in pack["_comment"])  # MR sau chèn dòng mới lên đầu (#2807)
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == VAC)
     assert server["allow_tools"] == ["getVaccineOrderByCode", "getVaccineOrderByTicket"]
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.57.0"  # no new conclusion row: check_id still follows isPayment
+    assert table["version"] == "1.67.0"  # no new conclusion row: check_id still follows isPayment
     w1_pack = json.loads(w1.W1.read_text("utf-8"))
-    assert next(w for w in w1_pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.114.0"
-    assert next(t for t in w1_pack["tables"] if t["name"] == "ams_required_fields")["version"] == "1.28.0"
+    assert next(w for w in w1_pack["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.169.0"
+    assert next(t for t in w1_pack["tables"] if t["name"] == "ams_required_fields")["version"] == "1.41.0"
     assert wf["definition"]["mcp_server_strategies"][VAC] == "item_actor_sso"
     ticket = next(i for i in wf["definition"]["inputs"] if i["name"] == "ticket_code")
     assert ticket["required"] is False and "x-agentos-chat-required" not in ticket
