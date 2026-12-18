@@ -119,4 +119,4 @@ def test_versions():
     frag = json.loads((PACKS / "authoring/fragments/wf_ams_sr_22_2.json").read_text("utf-8"))
     assert _wf()["version"] == frag["workflow"]["version"] == "1.9.1"  # 1.6.0–1.8.0: #3379
     assert _wf() == frag["workflow"]
-    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.112"  # pin cũ 0.7.53 đã lạc hậu từ lâu (#3379)
+    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.113"  # pin cũ 0.7.53 đã lạc hậu từ lâu (#3379)
