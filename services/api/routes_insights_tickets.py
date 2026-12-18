@@ -188,6 +188,7 @@ async def insights_departments(request: Request,
         depts = sorted(viewable(p).values(), key=lambda d: (d.name, d.id))
         # the department picker (R-12): an admin always has it, a lead only with > 1 department
         return {"can_pick": bool(p.is_admin) or len(depts) > 1,
+                "can_all": bool(p.is_admin),   # "Tất cả phòng ban" (platform summary) — admin only
                 "items": [{"id": d.id, "name": d.name, "configured": d.configured}
                           for d in depts]}
 

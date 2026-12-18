@@ -274,7 +274,7 @@ def test_role_matrix(api, viewer, departments, summary_status):
 
 def test_hr_lead_sees_no_dashboard_and_no_numbers_of_another_department(api):
     got = api.get("/insights/departments", HR_LEAD).json()
-    assert got == {"can_pick": False,
+    assert got == {"can_pick": False, "can_all": False,
                    "items": [{"id": "hr", "name": "HR", "configured": False}]}
     body = api.get("/insights/tickets/summary", HR_LEAD).json()
     assert body["department"] == "hr"
@@ -285,7 +285,8 @@ def test_hr_lead_sees_no_dashboard_and_no_numbers_of_another_department(api):
 def test_an_admin_can_pick_even_with_one_department(api, monkeypatch):
     monkeypatch.setattr(it, "_packs", lambda: [parse(AMS_PACK), parse(HR_PACK)])
     got = api.get("/insights/departments", ADMIN).json()
-    assert got == {"can_pick": True, "items": [{"id": "ams", "name": "AMS", "configured": True}]}
+    assert got == {"can_pick": True, "can_all": True,
+                   "items": [{"id": "ams", "name": "AMS", "configured": True}]}
     assert api.get("/insights/departments", AMS_LEAD).json()["can_pick"] is False
 
 

@@ -1,6 +1,7 @@
 /**
  * Trạng thái của tab "Tổng quan" trên URL (spec insights-ticket-dashboard §Design 3, R-12, R-18): kỳ (`window`) HOẶC
- * khoảng ngày tự chọn (`from` + `to`), phòng (`department`) và ngăn nguồn đang mở (`metric`, `value`, `period`).
+ * khoảng ngày tự chọn (`from` + `to`), phòng (`department`, `all` = dashboard nền tảng của admin), tenant của dashboard
+ * nền tảng (`tenant`) và ngăn nguồn đang mở (`metric`, `value`, `period`).
  * URL là nguồn DUY NHẤT nên F5, Back và gửi link giữ đúng màn; không có state song song trong component. Tham số lạ
  * ⇒ bỏ qua (về mặc định), không làm vỡ trang.
  */
@@ -14,6 +15,8 @@ export const DEPARTMENT_PARAM = "department";
 /** Khoảng ngày tự chọn (`YYYY-MM-DD`, theo ngày tạo trên Jira); có đủ cặp thì thay cho `window`. */
 export const FROM_PARAM = "from";
 export const TO_PARAM = "to";
+/** Lọc tenant của dashboard nền tảng (`department=all`, spec platform-overview-dashboard R-2, R-9); bỏ trống = mọi tenant. */
+export const TENANT_PARAM = "tenant";
 const DRAWER_PARAMS = ["metric", "value", "period"] as const;
 
 /** Kỳ mặc định của tab Tổng quan. */
@@ -54,6 +57,7 @@ export function useOverviewUrl() {
   const [params, setParams] = useSearchParams();
   const win = parseTicketWindow(params.get(WINDOW_PARAM)) ?? OVERVIEW_DEFAULT_WINDOW;
   const department = params.get(DEPARTMENT_PARAM) || undefined;
+  const tenant = params.get(TENANT_PARAM) || undefined;
   const range = rangeFromParams(params);
   const drawer = drawerFromParams(params);
 
@@ -80,5 +84,14 @@ export function useOverviewUrl() {
       return next;
     });
 
-  return { win, range, department, drawer, openDrawer, closeDrawer, setDepartment };
+  /** Chọn tenant của dashboard nền tảng; `undefined` = mọi tenant (bỏ tham số). Kỳ và phòng giữ nguyên. */
+  const setTenant = (id: string | undefined) =>
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (id) next.set(TENANT_PARAM, id);
+      else next.delete(TENANT_PARAM);
+      return next;
+    });
+
+  return { win, range, department, tenant, drawer, openDrawer, closeDrawer, setDepartment, setTenant };
 }

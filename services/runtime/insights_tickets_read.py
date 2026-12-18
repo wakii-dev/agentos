@@ -31,15 +31,15 @@ def terminal() -> list[str]:
     return list(_RUN_TERMINAL_STATUSES)
 
 
-def in_department(store: Any, department: str, rows: list[dict], wf_key: str, run_key: str
-                  ) -> list[dict]:
-    """The ``rows`` whose process belongs to ``department``: ``workflows.domain``, blank ⇒ the
-    pinned definition's (``_approval_scope.domains_of_runs``, one sample run per process, so
-    the batch costs one statement + one load per blank process). A process whose department
-    cannot be told belongs to NO department's dashboard — an admin's included (§Design 1b)."""
+def domains_of(store: Any, rows: list[dict], wf_key: str, run_key: str) -> dict[str, str]:
+    """``{workflow id: domain}`` (lower-case, ``""`` = unknown) of the processes ``rows`` name:
+    ``workflows.domain``, blank ⇒ the pinned definition's (``_approval_scope.domains_of_runs``,
+    one sample run per process — ``row[run_key]`` — so the batch costs one statement + one load
+    per blank process). The ONE rule that tells which department a process belongs to, for the
+    ticket dashboard (:func:`in_department`) and the platform summary alike."""
     wf_ids = sorted({str(r[wf_key]) for r in rows if r.get(wf_key)})
     if not wf_ids:
-        return []
+        return {}
     domains = {r["id"]: r["domain"] for r in fetch(store, q.WORKFLOW_DOMAINS_SQL, {"ids": wf_ids})}
     blank = {wf: next((r[run_key] for r in rows if r.get(wf_key) == wf and r.get(run_key)), None)
              for wf in wf_ids if not domains.get(wf)}
@@ -48,6 +48,17 @@ def in_department(store: Any, department: str, rows: list[dict], wf_key: str, ru
 
         by_run = domains_of_runs(store, [r for r in blank.values() if r])
         domains.update({wf: by_run.get(run, "") for wf, run in blank.items() if run})
+    return {wf: domains.get(wf, "") for wf in wf_ids}
+
+
+def in_department(store: Any, department: str, rows: list[dict], wf_key: str, run_key: str
+                  ) -> list[dict]:
+    """The ``rows`` whose process belongs to ``department`` (:func:`domains_of`). A process whose
+    department cannot be told belongs to NO department's dashboard — an admin's included
+    (§Design 1b)."""
+    domains = domains_of(store, rows, wf_key, run_key)
+    if not domains:
+        return []
     return [r for r in rows if domains.get(str(r.get(wf_key)), "") == department]
 
 
@@ -224,5 +235,5 @@ def titles(store: Any, intake: Any, pairs: Iterable[Ticket]) -> dict[Ticket, str
     return out
 
 
-__all__ = ["REASONS", "fetch", "in_department", "parse_created", "terminal", "ticket_reads",
-           "titles", "truthy", "unconcluded_reason"]
+__all__ = ["REASONS", "domains_of", "fetch", "in_department", "parse_created", "terminal",
+           "ticket_reads", "titles", "truthy", "unconcluded_reason"]
