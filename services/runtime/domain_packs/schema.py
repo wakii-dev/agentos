@@ -17,7 +17,8 @@ rejected before it ever reaches the DB):
   * the optional ``insights`` block (spec insights-ticket-dashboard §Design 2) names the
     department's "intake" / "conclude" / "reminder" workflows and the steps holding their
     data; every key is checked here, an UNKNOWN key fails loud (a typo never becomes a
-    silently empty dashboard).
+    silently empty dashboard). The block also names the ticket-read skill (§Design 9a), the
+    "hold" path of the conclusion and the transition skills (§Design 9b).
 
 NOTE: this module is import-safe (it imports the permission registry, which is
 itself import-safe — no DB). It does NOT validate roles against
@@ -41,20 +42,32 @@ class DomainPackError(Exception):
 @dataclass(frozen=True)
 class IntakeRole:
     """The workflow a ticket first arrives in (``run_spawns.origin='ticket'``) and where its
-    title / request type are read (``runs.outputs_json``, step id first)."""
+    title / request type are read (``runs.outputs_json``, step id first).
+
+    ``read_skill`` = the skill that reads the ticket (its calls are found in the ``tool_invocations``
+    ledger); ``created_field`` / ``monitor_field`` = the output fields of that skill holding the
+    ticket's creation time and its Monitor (spec §Design 9a) — declared together, with the skill."""
 
     workflow: str
     ticket_step: str
     title_field: str
     type_path: tuple[str, ...] | None = None
     type_field: str | None = None
+    read_skill: str | None = None
+    created_field: str | None = None
+    monitor_field: str | None = None
 
 
 @dataclass(frozen=True)
 class ConcludeRole:
-    """The workflow whose success means "the ticket reached its conclusion"."""
+    """The workflow whose success means "the ticket reached its conclusion".
+
+    ``hold_path`` = where a run of it says "I only asked the requester back and kept the ticket's
+    status" (step id first, like every path here): a run with a truthy value there did not conclude
+    (spec §Design 9c, R-19)."""
 
     workflow: str
+    hold_path: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -70,12 +83,29 @@ class ReminderRole:
 
 
 @dataclass(frozen=True)
+class TransitionsRole:
+    """The skills that move a ticket to another status: ``write_skill`` makes the move,
+    ``list_skill`` answers the moves open to a ticket (id → target status), spec §Design 9d.
+
+    ``write_tool`` / ``list_tool`` = the MCP tool each skill calls. The ledger row of a call made
+    through a workflow step can carry no ``skill_id`` (only ``tool_name``), so the timing finds the
+    call by the skill OR, when the row has no skill, by this tool. Both optional: left out, only
+    the skill id matches."""
+
+    write_skill: str
+    list_skill: str
+    write_tool: str | None = None
+    list_tool: str | None = None
+
+
+@dataclass(frozen=True)
 class InsightsConfig:
     """The ``insights`` block of a department pack; a role left out is "not configured"."""
 
     intake: IntakeRole | None = None
     conclude: ConcludeRole | None = None
     reminder: ReminderRole | None = None
+    transitions: TransitionsRole | None = None
 
 
 @dataclass(frozen=True)
@@ -124,10 +154,12 @@ def _str_list(raw: dict, key: str) -> tuple[str, ...]:
 
 # ── the ``insights`` block (spec insights-ticket-dashboard §Design 2) ────────
 
-_INTAKE_KEYS = frozenset({"workflow", "ticket_step", "title_field", "type_path", "type_field"})
-_CONCLUDE_KEYS = frozenset({"workflow"})
+_INTAKE_KEYS = frozenset({"workflow", "ticket_step", "title_field", "type_path", "type_field",
+                         "read_skill", "created_field", "monitor_field"})
+_CONCLUDE_KEYS = frozenset({"workflow", "hold_path"})
 _REMINDER_KEYS = frozenset({"workflow", "items_path", "key_field", "title_field", "write_step"})
-_INSIGHTS_KEYS = frozenset({"intake", "conclude", "reminder"})
+_TRANSITIONS_KEYS = frozenset({"write_skill", "list_skill", "write_tool", "list_tool"})
+_INSIGHTS_KEYS = frozenset({"intake", "conclude", "reminder", "transitions"})
 
 
 def _role_obj(raw: Any, where: str, allowed: frozenset[str]) -> dict:
@@ -166,7 +198,7 @@ def _parse_insights(raw: Any) -> InsightsConfig | None:
     if raw is None:
         return None
     block = _role_obj(raw, "insights", _INSIGHTS_KEYS)
-    intake = conclude = reminder = None
+    intake = conclude = reminder = transitions = None
     if block.get("intake") is not None:
         r = _role_obj(block["intake"], "insights.intake", _INTAKE_KEYS)
         where = "insights.intake"
@@ -175,13 +207,25 @@ def _parse_insights(raw: Any) -> InsightsConfig | None:
         if (type_path is None) != (type_field is None):
             raise DomainPackError("'insights.intake.type_path' and 'type_field' are "
                                   "declared together or not at all")
+        created_field = _role_str(r, where, "created_field", required=False)
+        monitor_field = _role_str(r, where, "monitor_field", required=False)
+        read_skill = _role_str(r, where, "read_skill", required=False)
+        if (created_field is None) != (monitor_field is None):
+            raise DomainPackError("'insights.intake.created_field' and 'monitor_field' are "
+                                  "declared together or not at all")
+        if created_field is not None and read_skill is None:
+            raise DomainPackError("'insights.intake.created_field' needs 'read_skill' "
+                                  "(the skill whose output holds it)")
         intake = IntakeRole(workflow=_role_str(r, where, "workflow"),
                             ticket_step=_role_str(r, where, "ticket_step"),
                             title_field=_role_str(r, where, "title_field"),
-                            type_path=type_path, type_field=type_field)
+                            type_path=type_path, type_field=type_field, read_skill=read_skill,
+                            created_field=created_field, monitor_field=monitor_field)
     if block.get("conclude") is not None:
         r = _role_obj(block["conclude"], "insights.conclude", _CONCLUDE_KEYS)
-        conclude = ConcludeRole(workflow=_role_str(r, "insights.conclude", "workflow"))
+        conclude = ConcludeRole(workflow=_role_str(r, "insights.conclude", "workflow"),
+                                hold_path=_role_path(r, "insights.conclude", "hold_path",
+                                                     required=False))
     if block.get("reminder") is not None:
         where = "insights.reminder"
         r = _role_obj(block["reminder"], where, _REMINDER_KEYS)
@@ -190,7 +234,16 @@ def _parse_insights(raw: Any) -> InsightsConfig | None:
                                 key_field=_role_str(r, where, "key_field"),
                                 title_field=_role_str(r, where, "title_field"),
                                 write_step=_role_str(r, where, "write_step"))
-    return InsightsConfig(intake=intake, conclude=conclude, reminder=reminder)
+    if block.get("transitions") is not None:
+        where = "insights.transitions"
+        r = _role_obj(block["transitions"], where, _TRANSITIONS_KEYS)
+        transitions = TransitionsRole(
+            write_skill=_role_str(r, where, "write_skill"),
+            list_skill=_role_str(r, where, "list_skill"),
+            write_tool=_role_str(r, where, "write_tool", required=False),
+            list_tool=_role_str(r, where, "list_tool", required=False))
+    return InsightsConfig(intake=intake, conclude=conclude, reminder=reminder,
+                          transitions=transitions)
 
 
 def parse(raw: Any) -> DomainPack:

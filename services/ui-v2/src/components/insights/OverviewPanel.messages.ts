@@ -2,9 +2,9 @@
  * Chuỗi dùng chung của tab "Tổng quan" theo ticket (spec insights-ticket-dashboard): nhãn nhóm trạng thái,
  * nhãn trạng thái của dòng nguồn, "Chưa cấu hình", định dạng kỳ. Chuỗi riêng của một khối nằm ở file khối đó.
  */
-import { fmtDate } from "@/lib/format";
+import { fmtDate, intlLocale } from "@/lib/format";
 import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
-import type { DateRange, StatusGroupId } from "@/lib/insightsTicketsApi";
+import { UNKNOWN_MOVE_STATUS, type DateRange, type ReasonId, type StatusGroupId } from "@/lib/insightsTicketsApi";
 
 export const MSG = defineMessages({
   heading: { id: "misc.insights.tickets.heading", defaultMessage: "Tổng quan ticket", description: "Tiêu đề ẩn (sr-only) của tab Tổng quan" },
@@ -31,6 +31,15 @@ export const MSG = defineMessages({
   stFailed: { id: "misc.insights.tickets.state.failed", defaultMessage: "Ghi nhắc lỗi", description: "Dòng nhắc: lần ghi nhắc bị lỗi" },
   stApproved: { id: "misc.insights.tickets.state.approved", defaultMessage: "Đã duyệt", description: "Dòng phiếu: đã duyệt" },
   stRejected: { id: "misc.insights.tickets.state.rejected", defaultMessage: "Đã từ chối", description: "Dòng phiếu: đã từ chối" },
+  // Lý do "Chưa có kết luận" (§Design 9c): cộng lại bằng số của nhóm.
+  rAsking: { id: "misc.insights.tickets.reason.asking-requester", defaultMessage: "Đang hỏi lại người yêu cầu", description: "Lý do chưa có kết luận: lượt gần nhất của quy trình kết luận chỉ hỏi lại người yêu cầu" },
+  rNoHandoff: { id: "misc.insights.tickets.reason.no-handoff", defaultMessage: "Chưa chuyển sang quy trình xử lý", description: "Lý do chưa có kết luận: ticket chưa được bàn giao sang quy trình xử lý" },
+  rNoConclusion: { id: "misc.insights.tickets.reason.no-conclusion-run", defaultMessage: "Chưa tới bước phản hồi kết quả", description: "Lý do chưa có kết luận: quy trình xử lý đã chạy nhưng chưa tới bước kết luận" },
+  rOther: { id: "misc.insights.tickets.reason.other", defaultMessage: "Khác", description: "Lý do chưa có kết luận: các ticket còn lại" },
+  // Nhãn dùng chung của cột / khối đợt 3.
+  jiraUnread: { id: "misc.insights.tickets.jira-unread", defaultMessage: "Không đọc được", description: "Trạng thái Jira của ticket mà Jira không trả được lúc đọc" },
+  noMonitor: { id: "misc.insights.tickets.no-monitor", defaultMessage: "Chưa gắn", description: "Ticket chưa có Monitor (người phụ trách)" },
+  unknownStatus: { id: "misc.insights.tickets.unknown-status", defaultMessage: "Không rõ trạng thái", description: "Trạng thái đích của lần chuyển mà không tra ra được tên" },
 });
 
 const STATUS_LABELS: Record<StatusGroupId, MessageDescriptor> = {
@@ -70,3 +79,35 @@ export function rangeLabel(range: DateRange, today = false): string {
 }
 
 export const openAria = (text: string): string => t(MSG.openAria, { text });
+
+const REASON_LABELS: Record<ReasonId, MessageDescriptor> = {
+  asking_requester: MSG.rAsking,
+  no_handoff: MSG.rNoHandoff,
+  no_conclusion_run: MSG.rNoConclusion,
+  other: MSG.rOther,
+};
+
+/** Nhãn lý do "Chưa có kết luận"; mã lạ ⇒ in nguyên mã. */
+export function reasonLabel(id: string): string {
+  const msg = REASON_LABELS[id as ReasonId];
+  return msg ? t(msg) : id;
+}
+
+/** Tên trạng thái Jira mà Nhân viên số chuyển tới; `unknown` (không tra ra tên) ⇒ "Không rõ trạng thái". */
+export function moveStatusLabel(status: string | null | undefined): string {
+  if (!status) return "—";
+  return status === UNKNOWN_MOVE_STATUS ? t(MSG.unknownStatus) : status;
+}
+
+/** Giờ:phút (24 giờ) của một thời điểm ISO theo ngôn ngữ đang chọn; không đọc được ⇒ "". */
+export function fmtClock(iso: string | null | undefined): string {
+  const d = iso ? new Date(iso) : null;
+  return d && !Number.isNaN(d.getTime()) ? d.toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : "";
+}
+
+/** Giây → `giờ:phút` (giờ có thể quá 24, phút làm tròn); không có số ⇒ "—". Cùng cách ghi với cột thời gian của tệp Excel. */
+export function fmtHm(seconds: number | null | undefined): string {
+  if (seconds == null || Number.isNaN(seconds)) return "—";
+  const minutes = Math.round(Math.max(0, seconds) / 60);
+  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
+}

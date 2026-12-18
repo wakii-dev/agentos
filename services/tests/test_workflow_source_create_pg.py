@@ -352,6 +352,58 @@ def test_a_source_draft_publishes_only_after_a_passing_test_run(env):
     assert lead.status_code == 200 and lead.json()["workflow_version_id"] == body["version_id"]
 
 
+def test_a_run_an_approver_rejected_is_a_passing_test_run(env):
+    """Review #3320 P1-4: the rejection is the only clean test of a draft whose steps after
+    the approval write to a real system; the answer and the audit name it."""
+    client, store, document = env
+    draft = _create(client, document).json()["version_id"]
+    run = _run(client, CREATOR, draft).json()["run_id"]
+    store.set_run_status(run, "succeeded", outputs={"rejected_step": "s01", "reason": "no"})
+    assert fetch(store, "SELECT outcome FROM runs WHERE run_id=%s", (run,))[0]["outcome"] == (
+        "rejected"
+    )
+    done = _publish(client)
+    assert done.status_code == 200, done.text
+    body = done.json()
+    assert (body["test_run_ids"], body["test_runs_rejected"], body["forced"]) == (
+        [run],
+        [run],
+        False,
+    )
+    (audit,) = _audits(store, "workflow.published")
+    assert audit["payload_json"]["test_runs_rejected"] == [run]
+
+
+def test_a_refused_publish_says_the_test_runs_and_what_to_do_next(env):
+    client, store, document = env
+    draft = _create(client, document).json()["version_id"]
+    none = _publish(client).json()
+    assert (none["reason"], none["next"], none["test_runs"]) == (
+        "no_passing_test_run",
+        "start_test_run",
+        [],
+    )
+    run = _run(client, CREATOR, draft).json()["run_id"]
+    moving = _publish(client).json()
+    assert moving["next"] == "wait" and [r["run_id"] for r in moving["test_runs"]] == [run]
+    store.set_run_status(run, "failed", outputs={})
+    failed = _publish(client)
+    assert failed.status_code == 409 and failed.json()["next"] == "fix_and_rerun"
+    assert failed.json()["test_runs"] == [{"run_id": run, "status": "failed", "outcome": None}]
+
+
+def test_next_for_names_one_thing_to_do():
+    from services.api._workflows_source_publish import next_for
+
+    def step(*states: str) -> str:
+        return next_for([{"run_id": "r", "status": s, "outcome": None} for s in states])[0]
+
+    assert step() == "start_test_run"
+    assert step("failed", "awaiting_approval", "running") == "decide_approval"
+    assert step("failed", "running") == "wait"
+    assert step("failed", "cancelled") == "fix_and_rerun"
+
+
 def test_restoring_a_source_draft_cannot_bypass_the_test_run_gate(env):
     """``POST …/versions/{ref}/restore`` publishes a version's definition: a source draft
     there would go live untested (review Pass 3, P2) — refused; the draft stays a draft."""

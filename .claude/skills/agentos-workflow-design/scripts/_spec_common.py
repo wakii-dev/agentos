@@ -38,6 +38,19 @@ def E(s: object) -> str:
     return html.escape(str(s)).replace("$", "&#36;")
 
 
+_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+#: a Vietnamese phone number (0… / +84… / 84…) or a 12-digit citizen id, standing alone
+_NUMBER = re.compile(r"(?<![\w.-])(?:(?:\+?84|0)\d{9,10}|\d{12})(?![\w-])")
+
+
+def redact(text: object) -> str:
+    """Text that leaves the machine (the plan page, the message to a platform team) with
+    e-mail addresses, phone numbers and citizen ids masked (review #3320 P2-12). Ticket and
+    process codes (VADS-6827, SR-17.1) are kept."""
+    out = _EMAIL.sub("[email]", str(text))
+    return _NUMBER.sub("[số đã che]", out)
+
+
 def die(msg: str) -> None:
     print(f"gen_spec: {msg}", file=sys.stderr)
     sys.exit(4)

@@ -16408,7 +16408,7 @@
     "description": "Nhãn phần cách tính"
   },
   "misc.insights.tickets.drawer.how-all": {
-    "defaultMessage": "Mỗi ticket tính một lần, vào kỳ có lần đầu hệ thống thấy nó.",
+    "defaultMessage": "Mỗi ticket tính một lần, vào kỳ có ngày tạo trên Jira (không đọc được ngày tạo thì theo lần đầu hệ thống thấy ticket).",
     "description": "Cách tính: mọi ticket"
   },
   "misc.insights.tickets.drawer.how-approval-all": {
@@ -16427,17 +16427,49 @@
     "defaultMessage": "Phiếu do người duyệt hoặc từ chối, theo thời điểm quyết. Không tính phiếu đã huỷ.",
     "description": "Cách tính: người duyệt"
   },
+  "misc.insights.tickets.drawer.how-jira": {
+    "defaultMessage": "Trạng thái Jira của ticket, đọc từ Jira lúc mở màn này.",
+    "description": "Cách tính: theo trạng thái Jira"
+  },
+  "misc.insights.tickets.drawer.how-jira-unread": {
+    "defaultMessage": "Jira không trả được trạng thái của ticket lúc đọc; hệ thống không lấy trạng thái cũ thay vào.",
+    "description": "Cách tính: không đọc được trạng thái Jira"
+  },
   "misc.insights.tickets.drawer.how-manual-done": {
     "defaultMessage": "Dòng lỗi mới nhất đã được người xử lý tay.",
     "description": "Cách tính: xử lý tay"
+  },
+  "misc.insights.tickets.drawer.how-monitor": {
+    "defaultMessage": "Monitor ghi ở lần đọc ticket mới nhất của hệ thống; ticket tính vào kỳ có ngày tạo trên Jira.",
+    "description": "Cách tính: theo Monitor"
+  },
+  "misc.insights.tickets.drawer.how-monitor-state": {
+    "defaultMessage": "Ticket của Monitor này có kết quả “{label}”. Monitor ghi ở lần đọc ticket mới nhất của hệ thống.",
+    "description": "Cách tính: theo Monitor và nhóm Kết quả"
   },
   "misc.insights.tickets.drawer.how-needs-review": {
     "defaultMessage": "Ticket đang có dòng mở vì AI chưa chắc kết quả.",
     "description": "Cách tính: AI chưa chắc"
   },
   "misc.insights.tickets.drawer.how-project": {
-    "defaultMessage": "Ticket có mã bắt đầu bằng {key}-, tính vào kỳ có lần đầu hệ thống thấy ticket.",
+    "defaultMessage": "Ticket có mã bắt đầu bằng {key}-, tính vào kỳ có ngày tạo trên Jira.",
     "description": "Cách tính: theo dự án"
+  },
+  "misc.insights.tickets.drawer.how-reason-asking": {
+    "defaultMessage": "Lượt gần nhất của quy trình kết luận chỉ hỏi lại người yêu cầu và giữ nguyên trạng thái.",
+    "description": "Cách tính: lý do đang hỏi lại người yêu cầu"
+  },
+  "misc.insights.tickets.drawer.how-reason-no-conclusion": {
+    "defaultMessage": "Quy trình xử lý đã chạy nhưng chưa có lượt nào của quy trình kết luận.",
+    "description": "Cách tính: lý do chưa tới bước phản hồi kết quả"
+  },
+  "misc.insights.tickets.drawer.how-reason-no-handoff": {
+    "defaultMessage": "Ticket chưa có lượt bàn giao nào sang quy trình xử lý.",
+    "description": "Cách tính: lý do chưa chuyển sang quy trình xử lý"
+  },
+  "misc.insights.tickets.drawer.how-reason-other": {
+    "defaultMessage": "Các ticket chưa có kết luận còn lại, không thuộc ba lý do trên.",
+    "description": "Cách tính: lý do khác"
   },
   "misc.insights.tickets.drawer.how-reminder": {
     "defaultMessage": "Mỗi ticket khác nhau đã được ghi nhắc thành công ở mốc này, tính một lần.",
@@ -16458,6 +16490,14 @@
   "misc.insights.tickets.drawer.how-system-error": {
     "defaultMessage": "Ticket đang có dòng lỗi mở do hệ thống hoặc công cụ.",
     "description": "Cách tính: lỗi hệ thống"
+  },
+  "misc.insights.tickets.drawer.how-timing": {
+    "defaultMessage": "Ticket mà hệ thống đã tự chuyển tới trạng thái này; thời gian tính từ lần đầu hệ thống thấy ticket đến lần đầu chuyển tới trạng thái đó, ghi giờ:phút.",
+    "description": "Cách tính: thời gian xử lý tự động tới một trạng thái"
+  },
+  "misc.insights.tickets.drawer.how-timing-total": {
+    "defaultMessage": "Ticket mà hệ thống đã tự chuyển trạng thái ít nhất một lần; thời gian tính từ lần đầu hệ thống thấy ticket đến lần chuyển cuối, ghi giờ:phút.",
+    "description": "Cách tính: tổng thời gian xử lý tự động"
   },
   "misc.insights.tickets.drawer.how-type": {
     "defaultMessage": "Ticket có mã loại {code} ở lượt tiếp nhận mới nhất.",
@@ -16495,9 +16535,37 @@
     "defaultMessage": "Phiếu người duyệt",
     "description": "Tiêu đề ngăn: phiếu do người quyết"
   },
+  "misc.insights.tickets.drawer.title-jira": {
+    "defaultMessage": "Ticket có trạng thái Jira {status}",
+    "description": "Tiêu đề ngăn: ticket ở một trạng thái trên Jira"
+  },
+  "misc.insights.tickets.drawer.title-jira-unread": {
+    "defaultMessage": "Ticket không đọc được trạng thái Jira",
+    "description": "Tiêu đề ngăn: ticket mà Jira không trả được trạng thái"
+  },
+  "misc.insights.tickets.drawer.title-monitor": {
+    "defaultMessage": "Ticket của Monitor {name}",
+    "description": "Tiêu đề ngăn: ticket của một Monitor"
+  },
+  "misc.insights.tickets.drawer.title-monitor-none": {
+    "defaultMessage": "Ticket chưa gắn Monitor",
+    "description": "Tiêu đề ngăn: ticket chưa có Monitor"
+  },
+  "misc.insights.tickets.drawer.title-monitor-none-state": {
+    "defaultMessage": "Ticket chưa gắn Monitor · {label}",
+    "description": "Tiêu đề ngăn: ticket chưa gắn Monitor ở một nhóm Kết quả"
+  },
+  "misc.insights.tickets.drawer.title-monitor-state": {
+    "defaultMessage": "Ticket của Monitor {name} · {label}",
+    "description": "Tiêu đề ngăn: ticket của một Monitor ở một nhóm Kết quả"
+  },
   "misc.insights.tickets.drawer.title-project": {
     "defaultMessage": "Ticket dự án {key}",
     "description": "Tiêu đề ngăn: ticket của một dự án"
+  },
+  "misc.insights.tickets.drawer.title-reason": {
+    "defaultMessage": "Chưa có kết luận: {label}",
+    "description": "Tiêu đề ngăn: ticket chưa có kết luận vì một lý do"
   },
   "misc.insights.tickets.drawer.title-reminder": {
     "defaultMessage": "Ticket được nhắc {label}",
@@ -16514,6 +16582,14 @@
   "misc.insights.tickets.drawer.title-status-all": {
     "defaultMessage": "Ticket tiếp nhận",
     "description": "Tiêu đề ngăn: mọi ticket của kỳ"
+  },
+  "misc.insights.tickets.drawer.title-timing": {
+    "defaultMessage": "Thời gian xử lý tự động: tới {status}",
+    "description": "Tiêu đề ngăn: ticket mà hệ thống đã tự chuyển tới một trạng thái"
+  },
+  "misc.insights.tickets.drawer.title-timing-total": {
+    "defaultMessage": "Thời gian xử lý tự động: tổng",
+    "description": "Tiêu đề ngăn: ticket mà hệ thống đã tự chuyển trạng thái"
   },
   "misc.insights.tickets.drawer.title-type": {
     "defaultMessage": "Ticket loại {code}",
@@ -16547,6 +16623,30 @@
     "defaultMessage": "Tổng quan ticket",
     "description": "Tiêu đề ẩn (sr-only) của tab Tổng quan"
   },
+  "misc.insights.tickets.jira-unread": {
+    "defaultMessage": "Không đọc được",
+    "description": "Trạng thái Jira của ticket mà Jira không trả được lúc đọc"
+  },
+  "misc.insights.tickets.jira.bar": {
+    "defaultMessage": "Tỉ lệ ticket theo trạng thái Jira",
+    "description": "Nhãn a11y thanh xếp chồng tỉ lệ ticket theo trạng thái Jira"
+  },
+  "misc.insights.tickets.jira.list": {
+    "defaultMessage": "Số ticket theo trạng thái Jira",
+    "description": "Nhãn a11y danh sách trạng thái Jira"
+  },
+  "misc.insights.tickets.jira.read-at": {
+    "defaultMessage": "Đọc lúc {time}",
+    "description": "Giờ:phút đọc trạng thái từ Jira; {time} = HH:mm"
+  },
+  "misc.insights.tickets.jira.tip": {
+    "defaultMessage": "{status} · {n} ticket · {pct}",
+    "description": "Tooltip một trạng thái Jira; {pct} = tỉ lệ trên số ticket của kỳ"
+  },
+  "misc.insights.tickets.jira.title": {
+    "defaultMessage": "Trạng thái Jira",
+    "description": "Tiêu đề khối số ticket theo trạng thái trên Jira"
+  },
   "misc.insights.tickets.load-error": {
     "defaultMessage": "Không tải được tổng quan — vui lòng thử lại.",
     "description": "Lỗi tải summary"
@@ -16554,6 +16654,42 @@
   "misc.insights.tickets.loading": {
     "defaultMessage": "Đang tải tổng quan…",
     "description": "Spinner khi tải tab Tổng quan"
+  },
+  "misc.insights.tickets.monitors.bar": {
+    "defaultMessage": "Tỉ lệ ticket theo Monitor",
+    "description": "Nhãn a11y thanh xếp chồng tỉ lệ ticket theo Monitor"
+  },
+  "misc.insights.tickets.monitors.caption": {
+    "defaultMessage": "Số ticket của từng Monitor theo kết quả xử lý",
+    "description": "Caption (sr-only) bảng theo Monitor"
+  },
+  "misc.insights.tickets.monitors.cell-tip": {
+    "defaultMessage": "{name} · {label} · {n} ticket · {pct}",
+    "description": "Tooltip số ticket của một Monitor ở một nhóm Kết quả; {pct} = tỉ lệ trên tổng của Monitor đó"
+  },
+  "misc.insights.tickets.monitors.col-monitor": {
+    "defaultMessage": "Monitor",
+    "description": "Cột tên Monitor"
+  },
+  "misc.insights.tickets.monitors.col-total": {
+    "defaultMessage": "Tổng",
+    "description": "Cột tổng ticket của một Monitor"
+  },
+  "misc.insights.tickets.monitors.none": {
+    "defaultMessage": "Chưa gắn Monitor",
+    "description": "Dòng ticket chưa có Monitor"
+  },
+  "misc.insights.tickets.monitors.title": {
+    "defaultMessage": "Ticket theo Monitor",
+    "description": "Tiêu đề khối bảng ticket theo Monitor (người phụ trách)"
+  },
+  "misc.insights.tickets.monitors.total-tip": {
+    "defaultMessage": "{name} · {n} ticket",
+    "description": "Tooltip tổng ticket của một Monitor"
+  },
+  "misc.insights.tickets.no-monitor": {
+    "defaultMessage": "Chưa gắn",
+    "description": "Ticket chưa có Monitor (người phụ trách)"
   },
   "misc.insights.tickets.not-configured": {
     "defaultMessage": "Chưa cấu hình",
@@ -16572,8 +16708,8 @@
     "description": "Nhãn kỳ đang xem"
   },
   "misc.insights.tickets.period-line": {
-    "defaultMessage": "Kỳ này: {current} · so với kỳ trước: {previous} · số lúc {asOf}",
-    "description": "Dòng mô tả kỳ của tab Tổng quan"
+    "defaultMessage": "Ticket tính theo ngày tạo trên Jira · Kỳ này: {current} · so với kỳ trước: {previous} · số lúc {asOf}",
+    "description": "Dòng mô tả kỳ của tab Tổng quan; ticket thuộc kỳ theo ngày tạo trên Jira (nhắc và phiếu duyệt giữ mốc riêng)"
   },
   "misc.insights.tickets.period-previous": {
     "defaultMessage": "Kỳ trước",
@@ -16598,6 +16734,54 @@
   "misc.insights.tickets.range": {
     "defaultMessage": "{from} – {to}",
     "description": "Khoảng ngày của một kỳ; {from}/{to} = ngày đầu/cuối"
+  },
+  "misc.insights.tickets.range.apply": {
+    "defaultMessage": "Áp dụng",
+    "description": "Nút áp dụng khoảng ngày đã chọn"
+  },
+  "misc.insights.tickets.range.from": {
+    "defaultMessage": "Từ ngày",
+    "description": "Nhãn ô ngày bắt đầu của khoảng ngày"
+  },
+  "misc.insights.tickets.range.group": {
+    "defaultMessage": "Chọn khoảng ngày tạo trên Jira",
+    "description": "Nhãn a11y của hộp chọn khoảng ngày"
+  },
+  "misc.insights.tickets.range.hint": {
+    "defaultMessage": "Tính theo ngày tạo ticket trên Jira. Không giới hạn độ dài.",
+    "description": "Chú thích trong hộp chọn khoảng ngày"
+  },
+  "misc.insights.tickets.range.missing": {
+    "defaultMessage": "Hãy chọn đủ ngày bắt đầu và ngày kết thúc.",
+    "description": "Lỗi khi thiếu một trong hai ngày của khoảng ngày"
+  },
+  "misc.insights.tickets.range.open": {
+    "defaultMessage": "Khoảng ngày",
+    "description": "Nút mở bộ chọn khoảng ngày của tab Tổng quan"
+  },
+  "misc.insights.tickets.range.order": {
+    "defaultMessage": "Ngày bắt đầu không được sau ngày kết thúc.",
+    "description": "Lỗi khi ngày bắt đầu sau ngày kết thúc"
+  },
+  "misc.insights.tickets.range.to": {
+    "defaultMessage": "Đến ngày",
+    "description": "Nhãn ô ngày kết thúc của khoảng ngày"
+  },
+  "misc.insights.tickets.reason.asking-requester": {
+    "defaultMessage": "Đang hỏi lại người yêu cầu",
+    "description": "Lý do chưa có kết luận: lượt gần nhất của quy trình kết luận chỉ hỏi lại người yêu cầu"
+  },
+  "misc.insights.tickets.reason.no-conclusion-run": {
+    "defaultMessage": "Chưa tới bước phản hồi kết quả",
+    "description": "Lý do chưa có kết luận: quy trình xử lý đã chạy nhưng chưa tới bước kết luận"
+  },
+  "misc.insights.tickets.reason.no-handoff": {
+    "defaultMessage": "Chưa chuyển sang quy trình xử lý",
+    "description": "Lý do chưa có kết luận: ticket chưa được bàn giao sang quy trình xử lý"
+  },
+  "misc.insights.tickets.reason.other": {
+    "defaultMessage": "Khác",
+    "description": "Lý do chưa có kết luận: các ticket còn lại"
   },
   "misc.insights.tickets.reminders.before": {
     "defaultMessage": "{label} {n}",
@@ -16679,13 +16863,29 @@
     "defaultMessage": "Thời điểm",
     "description": "Cột thời điểm của dòng"
   },
+  "misc.insights.tickets.rows.col-created": {
+    "defaultMessage": "Ngày tạo",
+    "description": "Cột ngày tạo ticket trên Jira"
+  },
+  "misc.insights.tickets.rows.col-jira": {
+    "defaultMessage": "Trạng thái Jira",
+    "description": "Cột trạng thái của ticket trên Jira, đọc lúc mở danh sách"
+  },
+  "misc.insights.tickets.rows.col-last": {
+    "defaultMessage": "Trạng thái tới",
+    "description": "Cột trạng thái mà hệ thống đã chuyển ticket tới ở lần cuối"
+  },
+  "misc.insights.tickets.rows.col-monitor": {
+    "defaultMessage": "Monitor",
+    "description": "Cột Monitor (người phụ trách) của ticket"
+  },
   "misc.insights.tickets.rows.col-open": {
     "defaultMessage": "Mở",
     "description": "Cột liên kết ca làm / phiếu duyệt"
   },
   "misc.insights.tickets.rows.col-state": {
-    "defaultMessage": "Trạng thái",
-    "description": "Cột trạng thái / nguyên nhân"
+    "defaultMessage": "Kết quả",
+    "description": "Cột kết quả xử lý / nguyên nhân (trước đây là 'Trạng thái')"
   },
   "misc.insights.tickets.rows.col-ticket": {
     "defaultMessage": "Ticket",
@@ -16694,6 +16894,18 @@
   "misc.insights.tickets.rows.col-title": {
     "defaultMessage": "Tiêu đề",
     "description": "Cột tiêu đề ticket"
+  },
+  "misc.insights.tickets.rows.col-total": {
+    "defaultMessage": "Tổng thời gian",
+    "description": "Cột thời gian từ lúc hệ thống thấy ticket đến lần chuyển trạng thái cuối, giờ:phút"
+  },
+  "misc.insights.tickets.rows.col-wait": {
+    "defaultMessage": "Chờ duyệt",
+    "description": "Cột thời gian chờ người duyệt trong tổng thời gian, giờ:phút"
+  },
+  "misc.insights.tickets.rows.created-unknown": {
+    "defaultMessage": "Không rõ ngày tạo",
+    "description": "Không đọc được ngày tạo của ticket trên Jira"
   },
   "misc.insights.tickets.rows.decided-by": {
     "defaultMessage": "người quyết {who}",
@@ -16710,6 +16922,14 @@
   "misc.insights.tickets.rows.no-title": {
     "defaultMessage": "Chưa có tiêu đề",
     "description": "Ticket chưa đọc được tiêu đề"
+  },
+  "misc.insights.tickets.rows.no-worker-move": {
+    "defaultMessage": "Chưa có Nhân viên số chuyển",
+    "description": "Ticket chưa được hệ thống tự chuyển trạng thái (gồm ticket do người tự chuyển)"
+  },
+  "misc.insights.tickets.rows.result-note": {
+    "defaultMessage": "Kết quả = kết quả xử lý của Nhân viên số.",
+    "description": "Chú thích cột Kết quả của danh sách ticket"
   },
   "misc.insights.tickets.rows.run": {
     "defaultMessage": "Ca làm",
@@ -16767,6 +16987,10 @@
     "defaultMessage": "Đang xử lý",
     "description": "Đoạn xám của thanh trạng thái: gộp 'đang chạy / chờ người' và 'chưa có kết luận'"
   },
+  "misc.insights.tickets.status.reasons": {
+    "defaultMessage": "Lý do chưa có kết luận",
+    "description": "Nhãn a11y danh sách lý do dưới dòng 'Chưa có kết luận' của chú thích"
+  },
   "misc.insights.tickets.status.rerun-done": {
     "defaultMessage": "Chạy lại thành công",
     "description": "Nhóm: lỗi rồi chạy lại thành công"
@@ -16803,6 +17027,38 @@
     "defaultMessage": "Chưa có kết luận",
     "description": "Nhóm: không còn lượt chạy nhưng quy trình chưa kết luận"
   },
+  "misc.insights.tickets.timing.bar": {
+    "defaultMessage": "Thời gian trung bình theo trạng thái được chuyển tới",
+    "description": "Nhãn a11y thanh xếp chồng thời gian trung bình theo trạng thái Nhân viên số chuyển tới"
+  },
+  "misc.insights.tickets.timing.empty": {
+    "defaultMessage": "Chưa có ticket nào được Nhân viên số chuyển trạng thái trong kỳ này.",
+    "description": "Khối thời gian xử lý tự động khi chưa ticket nào được chuyển"
+  },
+  "misc.insights.tickets.timing.hint": {
+    "defaultMessage": "Trung bình, ghi giờ:phút, từ lúc hệ thống thấy ticket đến lần Nhân viên số chuyển trạng thái. Ticket người tự chuyển không tính.",
+    "description": "Giải thích cách tính của khối thời gian xử lý tự động"
+  },
+  "misc.insights.tickets.timing.list": {
+    "defaultMessage": "Thời gian trung bình theo trạng thái",
+    "description": "Nhãn a11y danh sách thời gian trung bình theo trạng thái"
+  },
+  "misc.insights.tickets.timing.tickets": {
+    "defaultMessage": "{n} ticket",
+    "description": "Số ticket làm nên một số trung bình; {n} = số"
+  },
+  "misc.insights.tickets.timing.tip": {
+    "defaultMessage": "{label} · trung bình {avg} (giờ:phút) · {n} ticket",
+    "description": "Tooltip một dòng thời gian trung bình; {avg} = giờ:phút"
+  },
+  "misc.insights.tickets.timing.title": {
+    "defaultMessage": "Thời gian xử lý tự động",
+    "description": "Tiêu đề khối thời gian trung bình Nhân viên số chuyển trạng thái ticket"
+  },
+  "misc.insights.tickets.timing.total": {
+    "defaultMessage": "Tổng (tới lần chuyển cuối)",
+    "description": "Dòng tổng thời gian tới lần chuyển trạng thái cuối cùng"
+  },
   "misc.insights.tickets.today-range": {
     "defaultMessage": "Hôm nay {date} (ngày chưa hết)",
     "description": "Kỳ 'Hôm nay'; {date} = ngày hôm nay"
@@ -16830,6 +17086,10 @@
   "misc.insights.tickets.types.unclassified-tip": {
     "defaultMessage": "Chưa phân loại · {n} ticket · {pct}",
     "description": "Tooltip ticket chưa phân loại"
+  },
+  "misc.insights.tickets.unknown-status": {
+    "defaultMessage": "Không rõ trạng thái",
+    "description": "Trạng thái đích của lần chuyển mà không tra ra được tên"
   },
   "misc.insights.unit.hours": {
     "defaultMessage": "{n} giờ",

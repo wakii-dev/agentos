@@ -8,7 +8,7 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import { insightsTicketsApi, type TicketScope } from "@/lib/insightsTicketsApi";
 
 export function ticketSummaryKey(scope: TicketScope | null) {
-  return ["insights", "tickets", "summary", scope?.department ?? "", scope?.window ?? ""] as const;
+  return ["insights", "tickets", "summary", scope?.department ?? "", scope?.window ?? "", scope?.from ?? "", scope?.to ?? ""] as const;
 }
 
 export function useTicketSummary(scope: TicketScope | null) {

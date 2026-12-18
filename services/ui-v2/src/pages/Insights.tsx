@@ -10,7 +10,8 @@
  *
  * Khoảng thời gian (`?window=`) là state DÙNG CHUNG của các tab, nằm trên URL: hai tab phải nói về
  * cùng một cửa sổ, nếu không người đọc so hai số lệch nhau mà không biết. "Hôm nay" chỉ có ở tab
- * Tổng quan; sang tab khác thì về 7 ngày (§Design 7).
+ * Tổng quan; sang tab khác thì về 7 ngày (§Design 7). Riêng tab Tổng quan còn có nút "Khoảng ngày" (`?from=&to=`,
+ * thay cho `window`, tính theo ngày tạo trên Jira — R-18); sang tab khác thì khoảng ngày được bỏ.
  */
 import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -20,9 +21,12 @@ import { ValuePanel } from "@/components/insights/ValuePanel";
 import { BottlenecksPanel } from "@/components/insights/BottlenecksPanel";
 import { GoalsPanel } from "@/components/insights/GoalsPanel";
 import { OverviewPanel, OverviewToolbar } from "@/components/insights/OverviewPanel";
-import { DEPARTMENT_PARAM, OVERVIEW_DEFAULT_WINDOW, WINDOW_PARAM, parseTicketWindow } from "@/components/insights/overviewUrl";
+import { DateRangePicker } from "@/components/insights/DateRangePicker";
+import {
+  DEPARTMENT_PARAM, FROM_PARAM, OVERVIEW_DEFAULT_WINDOW, TO_PARAM, WINDOW_PARAM, parseTicketWindow, rangeFromParams,
+} from "@/components/insights/overviewUrl";
 import { isoDaysAgo, type Bottleneck } from "@/lib/insightsApi";
-import { TICKET_WINDOWS, type TicketWindow } from "@/lib/insightsTicketsApi";
+import { TICKET_WINDOWS, type DateRange, type TicketWindow } from "@/lib/insightsTicketsApi";
 import { defineMessages, t } from "@/lib/i18n";
 import { useCapabilitySet } from "@/lib/useCapability";
 import { TAB_STRIP_CLASS, useTabStrip } from "@/lib/useTabStrip";
@@ -124,9 +128,20 @@ export function InsightsPage() {
     p.set(WINDOW_PARAM, w);
     setParams(p);
   };
+  // Khoảng ngày thay cho kỳ có sẵn: URL giữ `from` + `to` và bỏ `window` (F5 / Back / gửi link giữ đúng khoảng).
+  const setRange = (r: DateRange) => {
+    const p = new URLSearchParams();
+    const dep = params.get(DEPARTMENT_PARAM);
+    if (dep) p.set(DEPARTMENT_PARAM, dep);
+    p.set(FROM_PARAM, r.from);
+    p.set(TO_PARAM, r.to);
+    setParams(p);
+  };
 
   const showOverview = tab === "overview" && canOverview;
   const options: readonly TicketWindow[] = tab === "overview" ? TICKET_WINDOWS : DAY_WINDOWS;
+  /** Khoảng ngày đang chọn (chỉ tab Tổng quan có); có khoảng ngày thì không nút kỳ nào được bấm. */
+  const dateRange = tab === "overview" ? rangeFromParams(params) : null;
 
   return (
     <div className="ao-rise">
@@ -143,15 +158,16 @@ export function InsightsPage() {
                     key={w}
                     type="button"
                     onClick={() => setWindow(w)}
-                    aria-pressed={current === w}
+                    aria-pressed={!dateRange && current === w}
                     className={cn(
                       "rounded-xl px-3 py-1.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                      current === w ? "bg-accent/10 text-accent" : "bg-card text-muted hover:text-ink",
+                      !dateRange && current === w ? "bg-accent/10 text-accent" : "bg-card text-muted hover:text-ink",
                     )}
                   >
                     {w === "today" ? t(MSG.today) : t(MSG.days, { d: Number(w) })}
                   </button>
                 ))}
+                {showOverview && <DateRangePicker range={dateRange} onApply={setRange} />}
               </div>
             </div>
           ) : undefined

@@ -15,7 +15,8 @@ service principal is 403). Which department: admin = every department whose pack
 ``insights`` (any tenant); anyone else = the departments they LEAD in
 ``authz_evaluator.principal_pairs`` (the one scope, never a role table here), their own tenant
 only. Another department ⇒ 403. The numbers, the rows and the file come from the ONE row builder
-``runtime.insights_tickets`` (R-5). An unknown query parameter or value is a 422 naming the
+``runtime.insights_tickets`` (R-5). ``from`` / ``to`` (``YYYY-MM-DD``, both or neither) pick a free
+range of days and replace ``window``. An unknown query parameter or value is a 422 naming the
 field. The sync DB work runs off the event loop (``asyncio.to_thread``, #2711).
 """
 from __future__ import annotations
@@ -26,7 +27,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from prometheus_client import Counter, Histogram
 
@@ -49,7 +50,7 @@ SECONDS = Histogram("agentos_insights_tickets_seconds",
 TOTAL = Counter("agentos_insights_tickets_total",
                 "Ticket dashboard requests by endpoint and outcome", ["endpoint", "outcome"])
 
-_COMMON = frozenset({"department", "window"})
+_COMMON = frozenset({"department", "window", "from", "to"})
 _PARAMS = {"departments": frozenset(), "summary": _COMMON,
            "items": _COMMON | {"metric", "value", "period", "cursor", "limit"},
            "export": _COMMON | {"metric", "value", "period"}}
@@ -124,6 +125,17 @@ def _check_params(request: Request, endpoint: str) -> None:
         raise it.InsightsQueryError(unknown[0], f"unknown query parameter {unknown[0]!r}")
 
 
+def _span(window: str, date_from: str | None, date_to: str | None
+          ) -> tuple[str | None, str | None, str | None]:
+    """``(window, from, to)`` for the builders. A ``from`` / ``to`` pair replaces ``window`` (which
+    is then not looked at); one of the two alone, a bad date, or ``from`` after ``to`` ⇒ 422
+    naming the field — checked here, before any read."""
+    if date_from is None and date_to is None:
+        return it.check_window(window), None, None
+    it.periods_for(None, date_from, date_to, _now())
+    return None, date_from, date_to
+
+
 def _offset(cursor: str | None) -> int:
     if not cursor:
         return 0
@@ -185,12 +197,15 @@ async def insights_departments(request: Request,
 @router.get("/insights/tickets/summary")
 async def tickets_summary(request: Request, department: str | None = None,
                           window: str = it.DEFAULT_WINDOW,
+                          date_from: str | None = Query(None, alias="from"),
+                          date_to: str | None = Query(None, alias="to"),
                           p: Principal = Depends(require_viewer)) -> dict:
     def work() -> dict:
         _check_params(request, "summary")
-        it.check_window(window)
+        win, first, last = _span(window, date_from, date_to)
         dept, scope = resolve(p, department)
-        return it.summary_of(it.snapshot(_get_store(), dept, scope, window, _now(), _link))
+        return it.summary_of(it.snapshot(_get_store(), dept, scope, win, _now(), _link,
+                                         date_from=first, date_to=last))
 
     return await _run("summary", work)
 
@@ -200,16 +215,18 @@ async def tickets_items(request: Request, department: str | None = None,
                         window: str = it.DEFAULT_WINDOW, metric: str | None = None,
                         value: str | None = None, period: str = "current",
                         cursor: str | None = None, limit: int = PAGE_DEFAULT,
+                        date_from: str | None = Query(None, alias="from"),
+                        date_to: str | None = Query(None, alias="to"),
                         p: Principal = Depends(require_viewer)) -> dict:
     def work() -> dict:
         _check_params(request, "items")
-        it.check_window(window)
+        win, first, last = _span(window, date_from, date_to)
         if not 1 <= limit <= PAGE_MAX:
             raise it.InsightsQueryError("limit", f"limit must be 1–{PAGE_MAX}")
         offset = _offset(cursor)
         dept, scope = resolve(p, department)
-        rows = it.items(_get_store(), dept, scope, window, metric or "", value, period, _now(),
-                        _link)
+        rows = it.items(_get_store(), dept, scope, win, metric or "", value, period, _now(),
+                        _link, date_from=first, date_to=last)
         end = offset + limit
         return {"total": len(rows), "next_cursor": str(end) if end < len(rows) else None,
                 "items": [it.public(r) for r in rows[offset:end]]}
@@ -221,32 +238,36 @@ async def tickets_items(request: Request, department: str | None = None,
 async def tickets_export(request: Request, department: str | None = None,
                          window: str = it.DEFAULT_WINDOW, metric: str | None = None,
                          value: str | None = None, period: str | None = None,
+                         date_from: str | None = Query(None, alias="from"),
+                         date_to: str | None = Query(None, alias="to"),
                          p: Principal = Depends(require_viewer)) -> Response:
     """The whole screen (no ``metric``: the numbers, one sheet) or ONE list (every row), as
     ``xlsx``; a list over the cap ⇒ 422 ``INSIGHTS_EXPORT_TOO_LARGE`` with the row count (never
     a cut file). The file name carries the exported period's first and last day."""
     def work() -> tuple[bytes, str]:
         _check_params(request, "export")
-        it.check_window(window)
+        win, first, last = _span(window, date_from, date_to)
         if metric is None and (value is not None or period is not None):
             raise it.InsightsQueryError("metric", "value and period need a metric")
         dept, scope = resolve(p, department)
         store, now = _get_store(), _now()
         if metric is None:
-            snap = it.snapshot(store, dept, scope, window, now, _link)
+            snap = it.snapshot(store, dept, scope, win, now, _link, date_from=first, date_to=last)
             body, counts = ix.screen_workbook(snap, it.summary_of(snap))
             name = ix.filename("overview", dept.id, snap.current.first, snap.current.last)
         else:
             which = period or "current"
-            rows = it.items(store, dept, scope, window, metric, value, which, now, _link)
-            span = it.periods(window, now)[it.PERIODS.index(which)]
-            body, counts = ix.list_workbook(metric, (value or "").strip(), which, rows,
-                                            department=dept.name, span=span, now=now)
+            rows = it.items(store, dept, scope, win, metric, value, which, now, _link,
+                            date_from=first, date_to=last)
+            span = it.periods_for(win, first, last, now)[it.PERIODS.index(which)]
+            body, counts = ix.list_workbook(
+                metric, (value or "").strip(), which, rows, department=dept.name, span=span,
+                now=now, timing=bool(dept.config and dept.config.transitions))
             covered = ix.list_span(metric, (value or "").strip(), which, span)
             name = ix.filename(metric, dept.id, covered.first, covered.last)
         # who, which department, which window, how many rows — never a title
         logger.info("insights tickets export actor=%s department=%s window=%s list=%s rows=%s",
-                    p.username, dept.id, window, metric or "screen", counts)
+                    p.username, dept.id, win or f"{first}..{last}", metric or "screen", counts)
         return body, name
 
     body, filename = await _run("export", work)

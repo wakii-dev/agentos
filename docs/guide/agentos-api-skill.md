@@ -25,12 +25,11 @@ trong repo hoặc Portal.
 ## 2. Cài đặt một lần
 
 Skill nằm sẵn trong repo (`.claude/skills/agentos-api/`), Claude Code tự nhận khi mở repo.
-Bạn chỉ cần tạo file tài khoản, ngoài repo:
+Bạn chỉ cần tạo file tài khoản ngay trong thư mục skill (git bỏ qua file này):
 
 ```bash
-mkdir -p ~/.config/agentos-api && chmod 700 ~/.config/agentos-api
-cp .claude/skills/agentos-api/env.example ~/.config/agentos-api/ci.env
-chmod 600 ~/.config/agentos-api/ci.env
+cp .claude/skills/agentos-api/env.example .claude/skills/agentos-api/.env.ci
+chmod 600 .claude/skills/agentos-api/.env.ci     # Windows: không cần chmod
 # mở file và điền 4 dòng: AGENTOS_URL, AGENTOS_TIER=ci, AGENTOS_USERNAME, AGENTOS_PASSWORD
 ```
 
@@ -158,7 +157,7 @@ Thân request và kết quả của từng việc: `.claude/skills/agentos-api/r
 | Hiện tượng | Nguyên nhân | Cách xử lý |
 |---|---|---|
 | Mã thoát 3 | sai tài khoản, mật khẩu, hoặc tài khoản SSO | sửa file profile; dùng tài khoản mật khẩu |
-| Từ chối vì quyền file | file profile không ở quyền `600` | `chmod 600 ~/.config/agentos-api/<profile>.env` |
+| Từ chối vì quyền file | file profile không ở quyền `600` | `chmod 600 .claude/skills/agentos-api/.env.<profile>` (Windows: chạy lệnh `icacls` mà skill in ra) |
 | 403 | tài khoản thiếu quyền cho việc đó | dùng tài khoản có quyền, hoặc xin quyền |
 | 409 khi sửa | version nền đã cũ, hoặc không có gì thay đổi | đọc lại rồi sửa lại trên version mới |
 | 422 khi sửa câu chữ | đổi chỗ điền giá trị, đường dẫn không được phép, câu rỗng hoặc quá dài | sửa từng mục lỗi được liệt kê |

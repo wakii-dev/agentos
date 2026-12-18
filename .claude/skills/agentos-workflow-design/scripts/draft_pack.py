@@ -27,6 +27,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _stdio  # noqa: E402,F401  (UTF-8 output on Windows)
 from _repo import (  # noqa: E402
     BriefError,
     Repo,
@@ -224,7 +225,7 @@ def build_steps(repo: Repo, brief: dict) -> tuple[list[dict], list[dict]]:
     # a step that READS a step of a source workflow the draft does not have would be
     # skipped or fail at run time (a guard on a missing step is silently false): refuse
     sources = {brief["wf_id"]} | {
-        s["copy_from"].partition(".")[0] for _, s in plan if s.get("copy_from")
+        s["copy_from"].rpartition(".")[0] for _, s in plan if s.get("copy_from")
     }
     foreign = {x["id"] for wf in sources for x in repo.steps(wf)} - built
     for s in steps:
@@ -448,6 +449,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         repo = load_view(a.repo, a.api)
         raw = json.loads(a.brief.read_text(encoding="utf-8"))
+        if isinstance(raw, dict) and raw.get("base") == "keep":
+            if why := repo.unread.get(str(raw.get("wf_id"))):  # before the brief is judged
+                raise DraftError(
+                    f"base=keep: {raw['wf_id']} is on CI but its source cannot be read "
+                    f"({why}). It cannot be edited from this account: ask its owner or the "
+                    "tenant admin, or design a new workflow and put the choice as the first "
+                    "question on the page"
+                )
         brief = validate_brief(complete_brief(repo, raw))
         ci_version = None
         if a.ci_workflow:

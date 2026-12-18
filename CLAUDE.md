@@ -111,7 +111,7 @@ cd services/ui-v2 && npm run check:fe && npm run test      # lint + tokens + tsc
 cd services/bff && npm run check                           # tsc + eslint + vitest
 cd services/edge-gateway && cargo test
 make contracts-gen            # regenerate TS/Py/Rust clients;  make contracts-check in pre-commit
-python3 .claude/skills/agentos-api/scripts/agentos_api.py --routes   # project skill `agentos-api`: call the existing AgentOS APIs (workflows, pack tables, connections, runs); account in ~/.config/agentos-api/<profile>.env; spec agentos-api-skill, #3049
+python3 .claude/skills/agentos-api/scripts/agentos_api.py --routes   # project skill `agentos-api`: call the existing AgentOS APIs (workflows, pack tables, connections, runs); account in .claude/skills/agentos-api/.env.<profile> (git-ignored; older ~/.config/agentos-api/<profile>.env); spec agentos-api-skill, #3049
 .venv/bin/python scripts/wf_readiness.py --workflow <wf_id> [--endpoints tmp/endpoints.json]   # gaps mock → real E2E on CI, by owner (docs/integrations/README.md)
 ```
 

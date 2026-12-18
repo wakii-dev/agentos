@@ -51,6 +51,8 @@ env:
   AGENTOS_LOG_CENTER_ENABLED: "true"
   AGENTOS_LOG_CENTER_URL: "https://ldz-nonprod-log-ingest.ict.frt.vn"
   AGENTOS_LOG_CENTER_INDEX: "logs-ci-ict-agentos-api-{yyyy.MM.dd}"
+  # Ticket page link on approval cards + insights rows/Excel (#3370); same host as ui-v2 jiraBrowseBase.
+  AGENTOS_TICKET_BROWSE_URL: "https://reqs.frt.vn/browse/{key}"
   # It polls the REAL Jira, so only test tickets are picked up — same filter FCI carried.
   AGENTOS_TICKET_POLL_SUMMARY_PREFIXES: "AI TEST,TEST AI"
   # Remind cadence for those test tickets (#2028): prod = the declared cron/stale_hours (24h,

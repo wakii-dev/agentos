@@ -19,7 +19,6 @@ import json
 import os
 import random
 import re
-import stat
 import sys
 import time
 import urllib.error
@@ -29,11 +28,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import form_upload  # noqa: E402  (sibling module of this script)
+import private_file  # noqa: E402  (sibling module of this script)
 
 EXIT_OK, EXIT_API, EXIT_REFUSED, EXIT_LOGIN = 0, 1, 2, 3
 
-ROUTES_FILE = Path(__file__).resolve().parent.parent / "routes.json"
-PROFILE_DIR = Path(".config") / "agentos-api"          # under the user's home
+SKILL_DIR = Path(__file__).resolve().parent.parent
+ROUTES_FILE = SKILL_DIR / "routes.json"
+PROFILE_DIR = Path(".config") / "agentos-api"          # under the user's home (older place)
 DEFAULT_PROFILE = "ci"
 REQUIRED_KEYS = ("AGENTOS_URL", "AGENTOS_USERNAME", "AGENTOS_PASSWORD")
 
@@ -80,27 +81,23 @@ class ApiError(Exception):
 def profile_paths(name: str) -> tuple[Path, Path]:
     if not _PROFILE_NAME.match(name):
         raise Refused(f"profile name {name!r} is not valid (letters, digits, - and _)")
-    base = Path.home() / PROFILE_DIR
-    return base / f"{name}.env", base / f"{name}.token.json"
+    return private_file.locate(name, SKILL_DIR, Path.home() / PROFILE_DIR)
 
 
-def _assert_private(path: Path, what: str) -> None:
-    mode = stat.S_IMODE(path.stat().st_mode)
-    if mode & 0o077:
-        raise Refused(f"{what} {path} has mode {mode:04o}; it must be 0600 "
-                      f"(run: chmod 600 {path})")
+def _assert_private(path: Path, what: str, *, folder: bool = False) -> None:
+    problem = private_file.problem(path, folder=folder)   # mode bits, or the ACL on Windows
+    if problem:
+        raise Refused(f"{what} {path} {problem}")
 
 
 def load_profile(name: str) -> dict[str, str]:
     env_path, _ = profile_paths(name)
     if not env_path.is_file():
-        raise Refused(f"no profile file {env_path}; copy env.example of this skill there, "
-                      "fill it in and chmod 600")
+        raise Refused(f"no profile file: copy env.example of this skill to "
+                      f"{SKILL_DIR / ('.env.' + name)}, fill it in and chmod 600")
     _assert_private(env_path, "profile file")
-    dir_mode = stat.S_IMODE(env_path.parent.stat().st_mode)
-    if dir_mode & 0o022:
-        raise Refused(f"profile directory {env_path.parent} has mode {dir_mode:04o}: group or "
-                      f"others can write to it (run: chmod 700 {env_path.parent})")
+    if env_path.parent != SKILL_DIR:   # whoever can write the skill folder owns the script too
+        _assert_private(env_path.parent, "profile directory", folder=True)
     values: dict[str, str] = {}
     for raw in env_path.read_text(encoding="utf-8").splitlines():
         line = raw.strip()
@@ -259,7 +256,7 @@ def _write_cache(path: Path, base_url: str, grant: dict) -> dict:
     # never a half-written cache, never written through a link.
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     tmp.unlink(missing_ok=True)                     # a leftover of a killed run
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(data, fh)
@@ -366,7 +363,9 @@ def error_view(status: int, raw: bytes) -> dict:
     body = _parse(raw)
     view: dict = {"http_status": status}
     if isinstance(body, dict):
-        keys = ("code", "title", "detail", "resolution", "location", "errors", "trace_id")
+        keys = ("code", "title", "detail", "resolution", "location", "errors", "trace_id",
+                # what a refused publish of a draft says to do next (review #3320)
+                "reason", "next", "version_id", "test_runs")
         picked = {k: body[k] for k in keys if body.get(k) is not None}
         view.update(picked or {"body": body})
     else:
@@ -481,6 +480,8 @@ def run(argv: list[str]) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdin, sys.stdout, sys.stderr):   # UTF-8 JSON, also on a Windows pipe
+        stream.reconfigure(encoding="utf-8")
     try:
         return run(sys.argv[1:] if argv is None else argv)
     except (Refused, form_upload.MultipartError) as exc:

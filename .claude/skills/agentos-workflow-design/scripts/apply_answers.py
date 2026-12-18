@@ -27,6 +27,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _stdio  # noqa: E402,F401  (UTF-8 output on Windows)
 from _plan_file import LOG_ID, read_log  # noqa: E402
 from _spec_questions import DATA_ID, page_questions, parse  # noqa: E402
 

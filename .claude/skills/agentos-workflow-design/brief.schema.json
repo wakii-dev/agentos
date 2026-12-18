@@ -213,7 +213,7 @@
           },
           "copy_from": {
             "type": "string",
-            "pattern": "^wf_[a-z0-9_]+\\.[A-Za-z0-9_]+$"
+            "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)*\\.[A-Za-z0-9_]+$"
           },
           "system": {
             "type": "string"
@@ -294,6 +294,11 @@
           "test_inputs": {
             "type": "object",
             "description": "Inputs of the test run that must end with this conclusion on CI (the run form's {input name: value}); chosen by the user in the clarify phase (question AUTO-TEST-<code>), never guessed. check_runs.py starts one run per outcome with these."
+          },
+          "ends": {
+            "type": "string",
+            "enum": ["rejected"],
+            "description": "Only for a conclusion that is an approver saying no: the run stops at the approval and ends with outcome rejected, so no step output carries the code and expect is not given. check_runs.py passes the case when the test run ends succeeded with outcome rejected (the user rejects the approval of that test run)."
           },
           "expect": {
             "type": "string",

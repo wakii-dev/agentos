@@ -11,6 +11,11 @@ its conclusion). A run has no generic "conclusion" field — ``outcome`` only sa
 ``completed`` or ``rejected`` — so the check compares ``code`` with the value at ``expect``
 in that step's outputs (``GET /runs/<id>`` ``steps[]``, else the run's ``outputs``).
 
+A conclusion that is an approver saying no (``"ends": "rejected"``, no ``expect``; review
+#3320 P1-4): its run waits at the approval, the user rejects it in the Portal, and the case
+passes when the run ends ``succeeded`` with ``outcome: rejected`` (check it with ``--run``).
+No step after the approval runs, so nothing is written to a real system.
+
 ``--run approved=run_…`` (R-24) checks a run that already exists instead of starting one:
 a process that reads a system which only answers company accounts cannot be started by the
 password profile (409), so a person with such an account starts the same body, and the run
@@ -45,13 +50,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _stdio  # noqa: E402,F401  (UTF-8 output on Windows)
 import _rule_cases  # noqa: E402
-from _api import ApiError, call  # noqa: E402
+from _api import ApiError, call, same_account  # noqa: E402
 
 RUNS_CHECK = "runs-check.json"
 #: a run in one of these moves on soon: keep reading it
 MOVING = {"pending", "running", "awaiting_login"}
 APPROVAL = "awaiting_approval"
+REJECTED = "rejected"  # ``outcomes[].ends`` and the ``outcome`` of a run an approver refused
 #: words of the server's refusal when a system only answers company accounts (HTTP 409)
 COMPANY_ACCOUNT = "tài khoản công ty"
 
@@ -63,13 +70,15 @@ def cases(brief: dict) -> list[dict]:
             "text": o.get("text") or "",
             "inputs": o.get("test_inputs"),
             "expect": o.get("expect"),
+            "ends": o.get("ends"),
         }
         for o in brief.get("outcomes") or []
     ]
 
 
 def missing(case: dict) -> list[str]:
-    return [k for k in ("inputs", "expect") if not case.get(k) and case.get(k) != {}]
+    need = ("inputs",) if case.get("ends") == REJECTED else ("inputs", "expect")
+    return [k for k in need if not case.get(k) and case.get(k) != {}]
 
 
 def read_path(run: dict, expect: str):
@@ -128,10 +137,20 @@ def verdict(case: dict, run: dict) -> dict:
         "error": (failed or {}).get("error") or run.get("error"),
     }
     if status == APPROVAL:
-        hint = "duyệt hoặc từ chối trên Portal, rồi kiểm lại bằng --run"
+        hint = (
+            "ca này là người duyệt từ chối: từ chối phiếu trên Portal, rồi kiểm lại bằng --run"
+            if case.get("ends") == REJECTED
+            else "duyệt hoặc từ chối trên Portal, rồi kiểm lại bằng --run"
+        )
         return {**row, "error": f"đang chờ người duyệt: {hint}"}
     if status in MOVING:
         return {**row, "error": row["error"] or f"chưa xong (còn {status}) khi hết giờ chờ"}
+    if case.get("ends") == REJECTED:  # the conclusion IS the approver's no
+        row["outcome_ok"] = status == "succeeded" and run_outcome == REJECTED
+        if row["outcome_ok"]:
+            return {**row, "conclusion": case["outcome"]}
+        why = f"lượt chạy kết thúc {status} / {run_outcome}, mong đợi người duyệt từ chối"
+        return {**row, "error": row["error"] or why}
     try:
         row["conclusion"] = read_path(run, case["expect"])
     except KeyError as exc:
@@ -167,7 +186,9 @@ def main(argv: list[str] | None = None) -> int:
         wf = a.workflow_id or (dry or {}).get("workflow_id") or f"{brief['wf_id']}.{meta['tenant']}"
         todo = cases(brief)
         started = given_runs(a.run, todo)
-    except (OSError, ValueError, KeyError) as exc:
+        if a.yes or started:  # about to start or read runs: the account that collected
+            same_account(meta.get("account"), a.profile)
+    except (OSError, ValueError, KeyError, ApiError) as exc:
         print(f"check_runs: {exc}", file=sys.stderr)
         return 4
     plan = {

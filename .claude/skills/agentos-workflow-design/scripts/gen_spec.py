@@ -23,6 +23,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _stdio  # noqa: E402,F401  (UTF-8 output on Windows)
 import _spec_brief  # noqa: E402
 import _spec_questions  # noqa: E402
 from _repo import BriefError, Repo, complete_brief, validate_brief  # noqa: E402

@@ -94,3 +94,56 @@ describe("cancelling a login that waits for the browser", () => {
     expect(String(onError.mock.calls[0]?.[0])).toContain("callback_timeout");
   });
 });
+
+describe("the same ways in as the Portal's sign-in page (#3375)", () => {
+  function renderWith(providers: { alias: string; label: string }[]) {
+    ipc.authProviders.mockResolvedValue(providers);
+    pendingLogin();
+    render(<LoginCard desktop onDone={vi.fn()} onError={vi.fn()} />);
+  }
+
+  it("puts the company IdP first and the realm's own form behind the internal-account link", async () => {
+    renderWith([{ alias: "frt-identity-lc", label: "FRT Identity LC" }]);
+
+    const sso = await screen.findByRole("button", { name: "Đăng nhập FRT Identity LC" });
+    expect(screen.getByRole("list", { name: "Đăng nhập bằng tài khoản công ty" })).toBeTruthy();
+    const internal = screen.getByTestId("login-submit");
+    expect(internal.textContent).toBe("Đăng nhập bằng tài khoản nội bộ");
+    expect(screen.getByText("Chỉ dành cho tài khoản do quản trị AgentOS cấp.")).toBeTruthy();
+
+    expect(screen.queryByText("Trình duyệt sẽ mở trang đăng nhập của công ty.")).toBeNull();
+
+    fireEvent.click(sso);
+    expect(ipc.authLogin).toHaveBeenCalledWith("frt-identity-lc");
+    expect((internal as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("opens the realm's own form, with no IdP hint, from the internal-account link", async () => {
+    renderWith([{ alias: "frt-identity-lc", label: "FRT Identity LC" }]);
+    await screen.findByRole("button", { name: "Đăng nhập FRT Identity LC" });
+
+    fireEvent.click(screen.getByTestId("login-submit"));
+
+    expect(ipc.authLogin).toHaveBeenCalledTimes(1);
+    expect(ipc.authLogin).toHaveBeenCalledWith(undefined);
+  });
+
+  it("keeps one main button when the realm offers no company IdP", async () => {
+    renderWith([]);
+    await waitFor(() => expect(ipc.authProviders).toHaveBeenCalled());
+
+    expect(screen.queryByRole("list", { name: "Đăng nhập bằng tài khoản công ty" })).toBeNull();
+    expect(screen.getByTestId("login-submit").textContent).toBe("Đăng nhập bằng tài khoản công ty");
+    fireEvent.click(screen.getByTestId("login-submit"));
+    expect(ipc.authLogin).toHaveBeenCalledWith(undefined);
+  });
+
+  it("shows the Portal's AgentOS column and words", () => {
+    renderWith([]);
+    expect(screen.getByRole("heading", { name: "Chào mừng trở lại" })).toBeTruthy();
+    expect(screen.getByText("Nhân viên số tự động hóa")).toBeTruthy();
+    // The window header holds the one h1.
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+    expect(screen.getByText("Quy trình nhất quán qua mỗi ca làm")).toBeTruthy();
+  });
+});
