@@ -62,7 +62,9 @@ class Doubles:
         self.listed.append((dept.id, scope.tenants, period))
         if dept.id in self.explode:
             raise RuntimeError("source broken")
-        return [{"tenant_id": T, "ticket_key": k} for k in self.tickets.get(dept.id, [])]
+        keys = self.tickets.get(dept.id, [])
+        return [{"tenant_id": T, "ticket_key": k, "at": f"2026-01-{len(keys) - n:02d}T00:00:00"}
+                for n, k in enumerate(keys)]                     # listed newest first
 
     def read_statuses(self, store, *, intake_workflow, tickets, now):
         self.reads.append({"workflow": intake_workflow, "tickets": list(tickets)})
@@ -147,7 +149,7 @@ def test_refresh_once_skips_final_tickets_and_reads_the_rest(pg_store, doubles):
     doubles.tickets = {"ams": ["AB-3", "AB-1", "AB-2"]}
     doubles.answers = {"AB-2": "In Progress"}                   # AB-3: Jira does not answer
     done = jstore.refresh_once(pg_store, NOW, departments={"ams": _dept()})
-    assert doubles.reads == [{"workflow": "wf_ams", "tickets": [(T, "AB-2"), (T, "AB-3")]}]
+    assert doubles.reads == [{"workflow": "wf_ams", "tickets": [(T, "AB-3"), (T, "AB-2")]}]
     assert done == jstore.Refreshed(read=2, errors=1, skipped=1, failed_departments=())
     assert jstore.load(pg_store, [(T, "AB-1"), (T, "AB-2"), (T, "AB-3")]) == {
         (T, "AB-1"): _st("Closed", T1),                          # untouched, not even re-stamped
@@ -157,10 +159,32 @@ def test_refresh_once_skips_final_tickets_and_reads_the_rest(pg_store, doubles):
     doubles.answers = {"AB-2": "Closed", "AB-3": "Open"}
     doubles.reads.clear()
     jstore.refresh_once(pg_store, NOW, departments={"ams": _dept()})
-    assert doubles.reads[0]["tickets"] == [(T, "AB-2"), (T, "AB-3")]
+    assert doubles.reads[0]["tickets"] == [(T, "AB-3"), (T, "AB-2")]
     doubles.reads.clear()
     done = jstore.refresh_once(pg_store, NOW, departments={"ams": _dept()})
     assert doubles.reads[0]["tickets"] == [(T, "AB-3")] and done.skipped == 2
+
+
+def test_a_pass_saves_part_by_part_newest_and_never_read_first(pg_store, doubles, monkeypatch):
+    """RED when a pass saves only at its end (#3390): a part already read must be kept even
+    when a later part raises (a slow Jira, an activity timeout)."""
+    monkeypatch.setattr(jstore, "PASS", 2)
+    jstore.save(pg_store, {(T, "AB-1"): _st("Open", T1)})
+    doubles.tickets = {"ams": ["AB-1", "AB-2", "AB-3", "AB-4", "AB-5"]}   # AB-1 newest
+    doubles.answers = {k: "Open" for k in doubles.tickets["ams"]}
+    real = doubles.read_statuses
+
+    def flaky(store, *, intake_workflow, tickets, now):
+        if len(doubles.reads) == 2:
+            raise TimeoutError("jira")
+        return real(store, intake_workflow=intake_workflow, tickets=tickets, now=now)
+    monkeypatch.setattr(jstore.jira, "read_statuses", flaky)
+    done = jstore.refresh_once(pg_store, NOW, departments={"ams": _dept()})
+    assert done.failed_departments == ("ams",)
+    assert [r["tickets"] for r in doubles.reads] == [[(T, "AB-2"), (T, "AB-3")],
+                                                     [(T, "AB-4"), (T, "AB-5")]]
+    kept = jstore.load(pg_store, [(T, f"AB-{i}") for i in range(1, 6)])
+    assert kept[(T, "AB-2")].status == "Open" and kept[(T, "AB-3")].status == "Open"
 
 
 def test_refresh_once_lists_the_dashboards_tickets_of_every_tenant_for_a_year(pg_store, doubles):
