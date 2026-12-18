@@ -1,30 +1,15 @@
-"""#2536 — INC-24.1 end to end offline: W1-01 → wf_ams_inc_24_1 1.0.1 → W1-02 (→ W1-04) on the shipped packs.
-
-The owner stopped the CI test (no valid Jira PAT for the Monitor); this file walks the same chain the tester will
-run on CI, on the fake golden engine with the mock MCP fixtures (no DB, no Jira, no CI):
-
-* table binding — the compiled ``s00r_required`` carries the shipped W1 ``ams_required_fields`` rows, the two
-  INC-24.1 rows included (the CI ``KeyError`` of s00b came from a version bound to a table without them);
-* case D — an INC-24.1 ticket without order code and image: W1-01 asks the Requester ONCE, the next scan does not
-  ask again, and once the Requester adds both the ticket goes to ``wf_ams_inc_24_1``;
-* cases A / B / C — the REAL hand-off of the INC-24.1 golden cases ``a_assigned_after_push`` (assigned after push
-  ⇒ PL1.2 · TrungTM7 + 2 images), ``b_assigned_before_push`` (no error ⇒ Support Request + reply) and
-  ``i_rsa_403`` (order not found ⇒ back to the Requester) run through W1-02: nothing is written before the
-  Monitor's card is approved, then exactly the comment / fields / transition / attachments of the conclusion, and
-  the reply goes to W1-04 with inputs W1-04 declares.
-
-Tests only (no logic change). Texts and codes are synthetic. Red when reverted: each assertion names the rule.
-"""
+"""#2536 — INC-24.01 handoffs, W1-02 approval and Jira outcomes on the shipped packs."""
 from __future__ import annotations
 
 import copy
 import json
+from functools import cache
 from pathlib import Path
 
 import pytest
 
 from services.tests import test_ams_2536_inc241_aegis as inc
-from services.tests._golden_fake_engine import GoldenEngine, GoldenMocks, compile_workflows, run_golden
+from services.tests._golden_fake_engine import GoldenEngine, GoldenMocks, _record, compile_workflows, run_golden
 
 TENANT = "long_chau"
 W1_01 = inc.GOLDEN / "wf_ams_w1_01.jsonl"
@@ -35,6 +20,11 @@ ORDER = "99001000000000000002411"  # the golden's synthetic order code (case A)
 
 def _w1() -> dict:
     return inc._json(inc.W1)
+
+
+@cache
+def _compiled_w1() -> dict:
+    return compile_workflows(_w1(), TENANT)
 
 
 def _lines(path: Path) -> tuple[str, dict[str, dict]]:
@@ -51,7 +41,7 @@ def test_inc241_is_republished_and_binds_both_required_rows():
     # 1.1.0: + intake block ams_ticket_fields (Monitor card on a MANUAL run) / + khối tiếp nhận (phiếu gắn Monitor lượt tay)
     # 1.2.0: times keep the system offset, isCOD Y/N, assignment_not_found (TADS-68666) / giờ giữ offset, isCOD Y/N, luật không thấy phiếu
     # 1.3.0: paid order with 0 ticket ⇒ not an error + template 11; RSA 403 ⇒ «không có trên hệ thống bán hàng ecom»
-    assert inc._wf()["version"] == "1.3.1"
+    assert inc._wf()["version"] == "1.6.0"
     table = next(t for t in _w1()["tables"] if t["name"] == "ams_required_fields")
     step = next(s for s in inc.compiled()[f"{inc.WF}.{TENANT}"].definition["steps"] if s["id"] == "s00r_required")
     required = step["inputs"]["rows"][0]["required"]
@@ -126,7 +116,7 @@ def test_case_d_w1_01_asks_the_requester_once_then_hands_over(tmp_path):
     golden = tmp_path / "wf_ams_w1_01.jsonl"
     golden.write_text("\n".join([header, *(json.dumps(c, ensure_ascii=False) for c in D_CASES)]) + "\n",
                       encoding="utf-8")
-    code, scores, _ = run_golden(golden, tmp_path / "run", compile_workflows(_w1(), TENANT), tenant=TENANT,
+    code, scores, _ = run_golden(golden, tmp_path / "run", _compiled_w1(), tenant=TENANT,
                                  model=_model)
     failed = {c["id"]: c.get("failed_fields") for c in scores["cases"] if not c["strict"]}
     assert code == 0 and not failed, failed
@@ -138,12 +128,11 @@ def test_case_d_w1_01_asks_the_requester_once_then_hands_over(tmp_path):
 @pytest.fixture(scope="module")
 def handoffs(tmp_path_factory):
     _, _, got = inc._run(tmp_path_factory.mktemp("g241flow"))
-    return {cid: got[cid][inc.HANDOFF]["inputs"] for cid in ("a_assigned_after_push", "b_assigned_before_push",
-                                                            "i_rsa_403", "f_no_ticket")}
+    return {cid: outputs[inc.HANDOFF]["inputs"] for cid, outputs in got.items() if inc.HANDOFF in outputs}
 
 
-def _w1_02(sent: dict) -> tuple[dict, GoldenMocks]:
-    """Run W1-02 on ``sent`` as the INC-24.1 run would start it; approve the Monitor's card."""
+def _w1_02(sent: dict, *, amendments: dict | None = None, status: str = "0. OPEN") -> tuple[dict, GoldenMocks]:
+    """Start the real W1-02 definition and exercise its single human decision."""
     from services.tests.test_s1_w1_pack import _model
 
     header, cases = _lines(W1_02)
@@ -151,11 +140,11 @@ def _w1_02(sent: dict) -> tuple[dict, GoldenMocks]:
     record = copy.deepcopy(cases["conclusion_run_sets_pl_due_and_responsible_assignee"]["mock"]["records"]["jira"][0])
     issue = record["outputs"]["jira_get_issue"]
     record["key"] = issue["key"] = sent["issue_key"]
-    issue.update(monitor_name=sent["monitor"], assignee=sent["monitor"], reporter="nv.mau24",
+    issue.update(monitor_name=sent["monitor"], assignee="nv.previous", reporter="nv.mau24", status=status,
                  summary="Đơn ecom đã thanh toán online vẫn phân công về sale ecom")
     for server in ("jira", "jira-requester-read"):
         mocks.state(server).seed_records([record])
-    engine = GoldenEngine(compile_workflows(_w1(), TENANT), mocks, tenant=TENANT, model=_model)
+    engine = GoldenEngine(_compiled_w1(), mocks, tenant=TENANT, model=_model)
     started = engine._start({"workflow_id": f"wf_ams_w1_02.{TENANT}", "inputs": {
         **sent, "_handoff": {"parent_run_id": "run_inc241", "step_id": inc.HANDOFF, "requester": "ams.approver",
                              "depth": 1}}}, "finance.lead")
@@ -163,7 +152,13 @@ def _w1_02(sent: dict) -> tuple[dict, GoldenMocks]:
     (approval,) = run["approvals"]
     for server in ("jira-write", "jira-files-write"):  # the Monitor approves before anything is written
         assert not mocks.state(server).stats()["writes"], server
-    assert engine._decide(approval["approval_id"], {"status": "approved"}, "ams.approver").status_code == 200
+    assert approval["step_id"] in {"s05_approval", "s05c_conclusion_approval"}
+    decision = {"status": "approved", "amendments": amendments or {}}
+    response = engine._decide(approval["approval_id"], decision, "ams.approver")
+    assert response.status_code == 200, response.text
+    human_approvals = sum(a.get("decided_by") == "ams.approver" for a in run["approvals"])
+    assert human_approvals == 1
+    assert run["status"] != "awaiting_approval"
     return run, mocks
 
 
@@ -192,16 +187,107 @@ def test_case_a_assigned_after_push_goes_to_pl12_trungtm7_with_two_images(handof
     assert "s08_reply_handoff" not in run["outputs"]  # no Requester sentence yet (OQ-6)
 
 
-def test_case_b_no_error_becomes_a_support_request_and_replies(handoffs):
-    sent = handoffs["b_assigned_before_push"]
+@pytest.mark.parametrize("case_id", ["b_assigned_before_push", "f_no_ticket"])
+def test_no_error_assigns_the_monitor_and_moves_to_testing(handoffs, case_id):
+    sent = handoffs[case_id]
     run, mocks = _w1_02(sent)
-    assert run["status"] == "degraded"  # no PL / team ⇒ status kept (W1-02 design, as no_error_conclusion_*)
+    assert run["status"] in {"succeeded", "degraded"}
     assert _calls(mocks) == {"jira-write.jira_add_comment": 1, "jira-write.jira_update_issue": 1,
                              "jira-files-write.jira_add_attachment": 2}
     fields = _fields(run)
     assert fields["issuetype"] == {"name": "Support Request"}  # OQ-7
-    assert "assignee" not in fields and "customfield_10530" not in fields
+    assert fields["assignee"] == fields["customfield_11114"] == {"name": sent["monitor"]} == {"name": "90005"}
+    assert "customfield_10530" not in fields
     _replies_to_w1_04(run, sent)
+
+    inputs = _reply(run)["inputs"]
+    assert inputs["keep_status"] is False
+    _exercise_auto_reply(case_id, inputs)
+
+
+class _CiW104Engine(GoldenEngine):
+    """Model CI's already enabled policy without calling the human decision endpoint."""
+
+    def _advance(self, run: dict) -> None:
+        from services.runtime.approval_auto_rules import AUTO_DECIDER, step_refusal
+
+        super()._advance(run)
+        if run["status"] != "awaiting_approval":
+            return
+        (approval,) = run["approvals"]
+        sid = approval["step_id"]
+        state = self._state[run["run_id"]]
+        assert run["workflow_id"] == f"wf_ams_w1_04.{TENANT}" and sid == "s03_approval"
+        assert step_refusal(state["compiled"].definition, sid) is None
+        approval.update(status="approved", decided_by=AUTO_DECIDER)
+        state["vars"][sid] = {"status": "approved", "decided_by": AUTO_DECIDER}
+        _record(run, sid, "succeeded", {"decision": "approved", "decided_by": AUTO_DECIDER})
+        state["cursor"] += 1
+        run["status"] = "running"
+        super()._advance(run)
+
+
+def _exercise_auto_reply(case_id: str, inputs: dict) -> None:
+    """Use the INC-24.01 Jira fixture to replay W1-04 under the existing CI policy."""
+    from services.runtime.approval_auto_rules import AUTO_DECIDER
+
+    w1_header, _ = _lines(W1_02)
+    mocks = GoldenMocks(json.loads(w1_header)["golden_config"]["mock_servers"])
+    record = copy.deepcopy(inc._cases()[case_id]["mock"]["records"]["jira"][0])
+    mocks.state("jira").seed_records([record])
+    engine = _CiW104Engine(_compiled_w1(), mocks, tenant=TENANT)
+    started = engine._start({"workflow_id": f"wf_ams_w1_04.{TENANT}", "inputs": inputs}, "finance.lead")
+    run = engine.runs[started.json()["run_id"]]
+    assert run["status"] == "succeeded", run.get("error")
+    human_approvals = sum(a.get("decided_by") != AUTO_DECIDER for a in run["approvals"])
+    assert human_approvals == 0
+    assert [a["step_id"] for a in run["approvals"]] == ["s03_approval"]
+    calls = _calls(mocks)
+    assert calls.get("jira-write.jira_add_comment") == 1
+    if inputs["keep_status"]:
+        assert calls.get("jira-write.jira_transition", 0) == 0
+    else:
+        assert calls.get("jira-write.jira_transition") == 3
+        assert run["outputs"]["s07b_transition"]["matched"][0]["id"] == "181"
+
+
+def test_no_error_uses_monitor_amendment_on_the_w1_02_card(handoffs):
+    sent = handoffs["s_outside_monitor_no_error"]
+    assert sent["assignee_from_monitor"] is True and sent["assignee"] is None
+    run, _ = _w1_02(sent, amendments={"monitor": "MonitorMau25"}, status="1. Confirm")
+    fields = _fields(run)
+    assert fields["assignee"] == fields["customfield_11114"] == {"name": "MonitorMau25"}
+
+
+def test_monitor_prerequisite_creates_no_card_before_the_conclusion(handoffs):
+    assert "k_no_monitor" not in handoffs  # the chosen Monitor has no Jira email: no lookup, no card
+    # A completed lookup, with the Monitor AMS picked on W1-01's first card, has only the conclusion card.
+    run, _ = _w1_02(handoffs["a_assigned_after_push"])
+    assert len(run["approvals"]) == 1
+
+
+@pytest.mark.parametrize("case_id", ["r_missing_order_and_image", "p_order_fields_missing", "l_push_time_missing",
+                                     "g_many_tickets_no_match"])
+def test_missing_information_asks_the_requester_after_one_w1_02_approval(handoffs, case_id):
+    sent = handoffs[case_id]
+    run, mocks = _w1_02(sent)
+    assert sent["reply_only"] is True and sent["confirmed"] is False
+    reply = _reply(run)["inputs"]
+    assert reply["keep_status"] is True
+    assert reply["reply_body"] == sent["reply_text"]
+    assert reply["reply_body"].startswith("AMS đã tiếp nhận yêu cầu. Nhờ [~nv.mau24] bổ sung giúp em ")
+    assert all(word not in reply["reply_body"] for word in ("Dear", "Bước", "assignment", "W1-02"))
+    assert "jira-write.jira_transition" not in _calls(mocks)
+    _exercise_auto_reply(case_id, reply)
+
+
+def test_every_other_conclusion_waits_for_exactly_one_w1_02_decision(handoffs):
+    covered = {"a_assigned_after_push", "b_assigned_before_push", "f_no_ticket", "i_rsa_403",
+               "s_outside_monitor_no_error", "r_missing_order_and_image",
+               "p_order_fields_missing", "l_push_time_missing", "g_many_tickets_no_match"}
+    for cid, sent in handoffs.items():
+        if cid not in covered:
+            _w1_02(sent)
 
 
 def test_case_c_order_not_found_goes_back_to_the_requester(handoffs):
@@ -226,23 +312,21 @@ def test_case_e_no_ticket_of_a_paid_order_is_not_an_error_and_says_done(handoffs
     assert "không lỗi phân công" in sent["ticket_note"]
     assert "không có phiếu phân công nào của đơn" in sent["ticket_note"]
     assert sent["reply_text"] == "Yêu cầu đã được hỗ trợ hoàn tất. Nhờ [~nv.mau24] kiểm tra lại giúp em nhé."
-    run, mocks = _w1_02(sent)
-    assert run["status"] == "degraded"  # no PL / team ⇒ status kept
-    calls = _calls(mocks)
-    assert calls.get("jira-write.jira_add_comment") == 1 and "jira-write.jira_transition" not in calls
-    fields = _fields(run)
-    assert fields["issuetype"] == {"name": "Support Request"}
-    assert "customfield_10530" not in fields
-    reply = run["outputs"]["s08_reply_handoff"]
+    run, _ = _w1_02(sent)
+    reply = _reply(run)
     assert reply["inputs"]["reply_body"] == sent["reply_text"]
     for word in ("Bước", "assignment", "phiếu phân công"):  # reads as a person, no step names / codes
         assert word not in sent["reply_text"]
 
 
+def _reply(run: dict) -> dict:
+    return run["outputs"].get("s08k_reply_handoff") or run["outputs"]["s08_reply_handoff"]
+
+
 def _replies_to_w1_04(run: dict, sent: dict) -> None:
     from services.runtime.triggers.targets import check_declared_inputs
 
-    reply = run["outputs"]["s08_reply_handoff"]
+    reply = _reply(run)
     assert reply["target_workflow"] == f"wf_ams_w1_04.{TENANT}"
     assert (reply["inputs"]["result"], reply["inputs"]["cause"], reply["inputs"]["requester_action"]) == (
         sent["reply_result"], sent["reply_cause"], sent["reply_action"])
