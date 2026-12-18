@@ -307,7 +307,12 @@ def _apply_file_transfers_postgres(conn) -> None:
 
 
 def _apply_extract_memo_postgres(conn) -> None:
-    """``extract_memo`` (spec ams-w1-stable-rule-detect D-1, #3082). Idempotent."""
+    """``extract_memo`` (spec ams-w1-stable-rule-detect D-1, #3082) and
+    ``insights_jira_status`` (spec insights-ticket-dashboard §Design 10, #3387) — two standalone
+    tenant tables share one step (the registry ``__init__`` is at its 500-LOC budget).
+    Idempotent."""
     from .extract_memo import apply_postgres as _apply_extract_memo
+    from .insights_jira_status import apply_postgres as _apply_insights_jira_status
 
     _apply_extract_memo(conn)
+    _apply_insights_jira_status(conn)

@@ -1,9 +1,10 @@
-"""What the ticket rows learn beyond the ledger: the Jira status read now, the Monitor, the reason
+"""What the ticket rows learn beyond the ledger: the stored Jira status, the Monitor, the reason
 of an "unconcluded" ticket and the time the digital worker took (spec insights-ticket-dashboard §Design 9a,
-9c, 9d; R-16, R-17, R-19, R-20, R-21).
+9c, 9d, 10; R-16, R-17, R-19, R-20, R-21).
 
 Harness component: **Observability** (one more set of facts per ticket row) over **Tool** (the Jira
-read of ``insights_tickets_jira``). Own file to keep ``insights_tickets`` under its 500-LOC budget.
+read of ``insights_tickets_jira``, run in the background and stored by ``insights_jira_store``).
+Own file to keep ``insights_tickets`` under its 500-LOC budget.
 
 Rows stay the ONE source of every number (R-5): :func:`enrich` adds fields to the ticket rows of
 the screen, :func:`select` keeps the rows of one cell of the four metrics below, and the blocks of
@@ -26,6 +27,7 @@ import logging
 from datetime import datetime
 from typing import Any, Mapping
 
+from . import insights_jira_store as jstore
 from . import insights_tickets_jira as jira
 from . import insights_tickets_read as rd
 from . import insights_tickets_timing as tm
@@ -124,13 +126,14 @@ def _received(row: Mapping[str, Any]) -> datetime:
 
 def _read(store: Any, cfg: Any, tickets: list[Ticket], now: datetime
           ) -> dict[Ticket, jira.JiraStatus]:
-    """One read of the Jira status of every ticket. A read that raises degrades to "unread" for
-    all of them (the other blocks must still answer, R-17): logged, counted, never silent."""
+    """The stored Jira status of every ticket (spec §Design 10: the screen never calls Jira, a
+    background refresh keeps the table current). A ticket with no row gets no answer ("unread");
+    a read that raises degrades to "unread" for all of them (the other blocks must still answer,
+    R-17): logged, counted, never silent."""
     if cfg is None or cfg.intake is None or not tickets:
         return {}
     try:
-        return jira.read_statuses(store, intake_workflow=cfg.intake.workflow, tickets=tickets,
-                                  now=now)
+        return jstore.load(store, tickets)
     except Exception:  # noqa: BLE001 - see above: degrade to a state a person can read
         logger.exception("insights jira status read failed (%d tickets)", len(tickets))
         jira.TOTAL.labels("error").inc(len(tickets))

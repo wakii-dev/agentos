@@ -47,6 +47,7 @@ from services.api.auth import Principal, current_principal
 from services.api.legacy_role_map import virtual_assignments
 from services.api.permissions import PERMISSIONS
 from services.runtime import insights_export as ix
+from services.runtime import insights_jira_store as jstore
 from services.runtime import insights_tickets as it
 from services.runtime import insights_tickets_enrich as en
 from services.runtime import insights_tickets_jira as jira
@@ -138,10 +139,12 @@ class Builders:
     def _keep(rows, scope):
         return [dict(r) for r in rows if scope.tenants is None or r["tenant_id"] in scope.tenants]
 
-    def jira_read(self, store, *, intake_workflow, tickets, now):
+    def jira_read(self, store, tickets):
+        """The stored statuses (``insights_jira_store.load``): a ticket the table has no row for
+        is simply absent — the screen then shows it "unread"."""
         self.jira_reads.append(list(tickets))
         if self.jira_raises:
-            raise RuntimeError("hub down")
+            raise RuntimeError("db down")
         return {t: (jira.JiraStatus(JIRA[t[1]], READ_AT) if t[1] in JIRA and not self.jira_down
                     else jira.JiraStatus(None, READ_AT, "timeout")) for t in tickets}
 
@@ -178,7 +181,7 @@ def api(monkeypatch):
     monkeypatch.setattr(it, "ticket_rows", b.tickets)
     monkeypatch.setattr(it, "reminder_rows", b.reminders)
     monkeypatch.setattr(it, "approval_rows", b.approvals)
-    monkeypatch.setattr(jira, "read_statuses", b.jira_read)
+    monkeypatch.setattr(jstore, "load", b.jira_read)
     monkeypatch.setattr(tm, "timing_rows", b.timings)
     monkeypatch.setattr(authz_evaluator, "authorize", lambda p, key, *a, **k: SimpleNamespace(
         allow=p.has_any(list(PERMISSIONS[key].default_roles))))

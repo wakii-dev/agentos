@@ -95,6 +95,9 @@
       "list_skill": "mcp_jira_jira_get_transitions",
       "write_tool": "jira_transition",
       "list_tool": "jira_get_transitions"
+    },
+    "jira_status": {
+      "final_statuses": ["9. CLOSED", "10. Cancelled"]
     }
   }
 }
