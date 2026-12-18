@@ -123,7 +123,7 @@ def test_the_w1_rows_are_exactly_the_design_rows():
     tables = {t["name"]: t for t in _w1()["tables"]}
     assert {n: tables[n]["version"] for n in ("ams_use_case_routes", "ams_use_case_keywords", "ams_use_case_fields",
                                                "ams_required_fields")} == {
-        "ams_use_case_routes": "1.25.1", "ams_use_case_keywords": "1.51.1", "ams_use_case_fields": "1.62.0",
+        "ams_use_case_routes": "1.25.1", "ams_use_case_keywords": "1.52.0", "ams_use_case_fields": "1.62.0",
         "ams_required_fields": "1.61.0"}  # #3068 on top of ci 1.23.0 / 1.47.0 / 1.58.0 / 1.52.0
     assert [r for r in tables["ams_use_case_routes"]["rows"] if r["use_case"] == UC] == [ROUTE_ROW]
     assert [r for r in tables["ams_use_case_fields"]["rows"] if r["use_case"] == UC] == [FIELDS_ROW]
@@ -154,8 +154,8 @@ def test_the_required_rows_share_one_source_with_inc_21_1_and_add_the_promotion_
 
 def test_w1_01_moved_one_version_and_still_does_not_hand_over_to_the_unpublished_use_case():
     w101 = next(w for w in _w1()["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert w101["version"] == "1.169.0"
-    assert json.loads(OVERLAY.read_text("utf-8"))["workflows"]["wf_ams_w1_01"]["version"] == "1.169.0"
+    assert w101["version"] == "1.169.1"
+    assert json.loads(OVERLAY.read_text("utf-8"))["workflows"]["wf_ams_w1_01"]["version"] == "1.169.1"
     dispatch = next(s for s in w101["definition"]["steps"] if s["id"] == "s07c_action")["params"]
     published = {w["id"] for w in load_pack("ams-w2-order-payment-investigation")["workflows"]
                  if w.get("status") == "published"}
