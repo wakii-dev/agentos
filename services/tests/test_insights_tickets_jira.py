@@ -181,6 +181,15 @@ def test_the_real_jira_search_schema_is_read_with_max_results_not_top_k(store, h
         {"jql": "key in (AMS-1, AMS-2)", "max_results": 100}]
 
 
+def test_a_real_schema_read_keeps_batches_at_max_batch(store, hub):  # noqa: F811
+    hub.schema = REAL_JIRA_SEARCH_SCHEMA
+    keys = [f"AMS-{i}" for i in range(1, jira.MAX_BATCH + 6)]
+    hub.statuses = {k: "Open" for k in keys}
+    got = _read(store, _t(*keys))
+    assert all(v.status == "Open" for v in got.values())
+    assert sorted(len(hub.keys_of(j)) for j in hub.jqls) == [5, jira.MAX_BATCH]
+
+
 def test_batches_follow_the_maximum_of_max_results(store, hub):  # noqa: F811
     hub.schema = {"properties": {"jql": {}, "max_results": {"type": "integer", "maximum": 2}}}
     keys = [f"AMS-{i}" for i in range(1, 6)]
@@ -204,7 +213,7 @@ def test_a_tool_with_no_usable_page_limit_is_refused_not_guessed(store, hub, pro
     assert hub.calls == []
 
 
-def test_at_most_four_batches_run_at_once(store, hub):  # noqa: F811
+def test_at_most_max_parallel_batches_run_at_once(store, hub):  # noqa: F811
     hub.schema = {"properties": {"jql": {}, "top_k": {"type": "integer", "maximum": 1}}}
     keys = [f"AMS-{i}" for i in range(1, 11)]
     hub.statuses = {k: "Open" for k in keys}
@@ -244,23 +253,14 @@ def test_a_failure_no_key_can_cure_is_not_retried_key_by_key(store, hub):  # noq
     assert {v.error for v in got.values()} == {"auth"} and {v.status for v in got.values()} == {None}
 
 
-def test_a_batch_that_times_out_is_read_again_key_by_key(store, hub, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(jira, "BATCH_TIMEOUT_S", 0.05)
-    hub.statuses = {"AMS-1": "Open", "AMS-2": "Done"}
-    hub.delay = lambda keys: 1 if len(keys) > 1 else 0   # only the big call is slow
-    got = _read(store, _t("AMS-1", "AMS-2"))
-    assert {k: v.status for (_, k), v in got.items()} == hub.statuses
-    assert [r["error_reason"] for r in _ledger(store) if r["status"] == "failed"] == ["timeout"]
-
-
-def test_when_jira_does_not_answer_the_retries_stop_at_the_first_timeout(store, hub, monkeypatch):  # noqa: F811
+def test_a_batch_that_times_out_is_not_read_again_key_by_key(store, hub, monkeypatch):  # noqa: F811
     monkeypatch.setattr(jira, "BATCH_TIMEOUT_S", 0.05)
     hub.delay = lambda keys: 1
     keys = [f"AMS-{i}" for i in range(1, 7)]
     got = _read(store, _t(*keys))
     assert {v.error for v in got.values()} == {"timeout"} and {v.status for v in got.values()} == {
         None}
-    assert len(hub.calls) == 1 + jira.MAX_PARALLEL   # the batch + the four in flight; the rest skipped
+    assert len(hub.calls) == 1   # the batch only: a slow Jira is not asked six more times
 
 
 def test_an_unreadable_answer_is_an_error_not_a_status(store, hub, monkeypatch):  # noqa: F811
