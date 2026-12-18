@@ -6,23 +6,22 @@
  * `datePickerModel.ts`; component chỉ giữ state UI. Mọi màu qua token (rules §3.7).
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
+import { Calendar } from "lucide-react";
 import { cn } from "@/lib/format";
 import { TextInput } from "./TextInput";
+import { DatePickerHeader } from "./DatePickerHeader";
 import {
   WEEKDAY_SHORT, addMonths, clampIso, dayAriaLabel, formatDisplay, initialFocus, isOutOfRange,
-  monthGrid, monthLabel, navigateKey, parseDisplay, todayIso,
+  maskDisplay, monthGrid, navigateKey, parseDisplay, todayIso,
 } from "./datePickerModel";
 import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
   open: { id: "shell.date-picker.open", defaultMessage: "Mở lịch", description: "aria-label nút mở lịch chọn ngày" },
   dialog: { id: "shell.date-picker.dialog", defaultMessage: "Chọn ngày", description: "aria-label hộp thoại lịch" },
-  prev: { id: "shell.date-picker.prev-month", defaultMessage: "Tháng trước", description: "aria-label nút sang tháng trước" },
-  next: { id: "shell.date-picker.next-month", defaultMessage: "Tháng sau", description: "aria-label nút sang tháng sau" },
 });
 
-const FOCUSABLE = 'button:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'button:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export interface DatePickerProps {
   id: string;
@@ -90,12 +89,15 @@ export function DatePicker({
   }, [open]);
 
   const handleText = (next: string) => {
-    setText(next);
     if (next.trim() === "") {
+      setText(next);
       if (value !== "") onChange("");
       return;
     }
-    const iso = parseDisplay(next);
+    // Mặt nạ dd/mm/yyyy: gõ "18122026" ⇒ "18/12/2026"; ký tự lạ bị bỏ (rỗng ⇒ giữ giá trị cũ).
+    const masked = maskDisplay(next);
+    setText(masked);
+    const iso = parseDisplay(masked);
     // Ngày không có thật hoặc ngoài min/max ⇒ không phát; blur trả về giá trị cũ.
     if (iso && !isOutOfRange(iso, min, max) && iso !== value) onChange(iso);
   };
@@ -144,8 +146,6 @@ export function DatePicker({
   const shiftMonth = (n: number) => setFocusIso((cur) => clampIso(addMonths(cur, n), min, max));
 
   const today = todayIso();
-  const navBtn =
-    "grid h-8 w-8 place-items-center rounded-lg text-muted transition hover:bg-card-2 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
   return (
     <div ref={wrapRef} className="relative">
@@ -189,17 +189,15 @@ export function DatePicker({
           onKeyDown={onDialogKey}
           className="absolute left-0 top-full z-30 mt-2 w-72 rounded-2xl border border-line bg-card p-3 shadow-[var(--shadow-card)]"
         >
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <button type="button" aria-label={t(MSG.prev)} onClick={() => shiftMonth(-1)} className={navBtn}>
-              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-            </button>
-            <div id={headingId} aria-live="polite" className="text-sm font-semibold text-ink">
-              {monthLabel(focusIso)}
-            </div>
-            <button type="button" aria-label={t(MSG.next)} onClick={() => shiftMonth(1)} className={navBtn}>
-              <ChevronRight className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
+          <DatePickerHeader
+            headingId={headingId}
+            focusIso={focusIso}
+            today={today}
+            min={min}
+            max={max}
+            onShift={shiftMonth}
+            onJump={setFocusIso}
+          />
           <table role="grid" aria-labelledby={headingId} onKeyDown={onGridKey} className="w-full border-collapse">
             <thead>
               <tr>

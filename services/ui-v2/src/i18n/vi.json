@@ -18259,6 +18259,58 @@
     "defaultMessage": "Tháng {month} năm {year}",
     "description": "Tiêu đề lịch; {month} = số tháng 1–12, {year} = năm (số, không phân cách hàng nghìn)"
   },
+  "shell.date-picker.month-name.1": {
+    "defaultMessage": "Tháng 1",
+    "description": "Tên tháng 1 trong ô chọn tháng của lịch"
+  },
+  "shell.date-picker.month-name.10": {
+    "defaultMessage": "Tháng 10",
+    "description": "Tên tháng 10 trong ô chọn tháng của lịch"
+  },
+  "shell.date-picker.month-name.11": {
+    "defaultMessage": "Tháng 11",
+    "description": "Tên tháng 11 trong ô chọn tháng của lịch"
+  },
+  "shell.date-picker.month-name.12": {
+    "defaultMessage": "Tháng 12",
+    "description": "Tên tháng 12 trong ô chọn tháng của lịch"
+  },
+  "shell.date-picker.month-name.2": {
+    "defaultMessage": "Tháng 2",
+    "description": "Tên tháng 2 trong ô chọn tháng của lịch"
+  },
+  "shell.date-picker.month-name.3": {
+    "defaultMessage": "Tháng 3",
+    "description": "Tên tháng 3 trong ô chọn tháng của lịch"
+  },
+  "shell.date-picker.month-name.4": {
+    "defaultMessage": "Tháng 4",
+    "description": "Tên tháng 4 trong ô chọn tháng của lịch"
+  },
+  "shell.date-picker.month-name.5": {
+    "defaultMessage": "Tháng 5",
+    "description": "Tên tháng 5 trong ô chọn tháng của lịch"
+  },
+  "shell.date-picker.month-name.6": {
+    "defaultMessage": "Tháng 6",
+    "description": "Tên tháng 6 trong ô chọn tháng của lịch"
+  },
+  "shell.date-picker.month-name.7": {
+    "defaultMessage": "Tháng 7",
+    "description": "Tên tháng 7 trong ô chọn tháng của lịch"
+  },
+  "shell.date-picker.month-name.8": {
+    "defaultMessage": "Tháng 8",
+    "description": "Tên tháng 8 trong ô chọn tháng của lịch"
+  },
+  "shell.date-picker.month-name.9": {
+    "defaultMessage": "Tháng 9",
+    "description": "Tên tháng 9 trong ô chọn tháng của lịch"
+  },
+  "shell.date-picker.month-select": {
+    "defaultMessage": "Chọn tháng",
+    "description": "aria-label ô chọn nhanh tháng trong lịch"
+  },
   "shell.date-picker.next-month": {
     "defaultMessage": "Tháng sau",
     "description": "aria-label nút sang tháng sau"
@@ -18326,6 +18378,10 @@
   "shell.date-picker.weekday.wed": {
     "defaultMessage": "Thứ tư",
     "description": "Tên thứ đầy đủ"
+  },
+  "shell.date-picker.year-select": {
+    "defaultMessage": "Chọn năm",
+    "description": "aria-label ô chọn nhanh năm trong lịch"
   },
   "shell.error-boundary.hint": {
     "defaultMessage": "Hãy tải lại trang. Nếu vẫn lỗi, báo đội kỹ thuật.",
