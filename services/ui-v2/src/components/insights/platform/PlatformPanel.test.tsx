@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { PlatformHeader } from "@/components/insights/platform/PlatformHeader";
 import { PlatformPanel } from "@/components/insights/platform/PlatformPanel";
 import { platformSummary } from "@/components/insights/platform/__fixtures__/summary";
 import { ApiError } from "@/lib/http";
@@ -23,7 +24,7 @@ function renderAt(path = "/insights/overview?department=all") {
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route path="/insights/:tab" element={<><PlatformPanel win="7" /><Where /></>} />
+          <Route path="/insights/:tab" element={<><PlatformHeader win="7" /><PlatformPanel win="7" /><Where /></>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -45,9 +46,10 @@ describe("các khối của dashboard nền tảng (R-9)", () => {
     await screen.findByTestId("platform-panel");
     expect(insightsPlatformApi.summary).toHaveBeenCalledWith({ window: "7" });
     for (const id of [
-      "platform-kpis", "platform-runs", "platform-outcomes", "platform-timing", "platform-timing-workflows",
-      "platform-departments", "platform-growth", "platform-top", "platform-heatmap", "platform-cards", "platform-attention",
+      "platform-kpis", "platform-runs", "platform-outcomes", "platform-timing", "platform-header",
+      "platform-departments", "platform-growth", "platform-top-auto", "platform-top-manual", "platform-heatmap", "platform-cards", "platform-attention",
     ]) expect(screen.getByTestId(id), id).toBeTruthy();
+    expect(screen.queryByTestId("platform-timing-workflows")).toBeNull();
     expect(screen.getByRole("heading", { name: "Tổng quan nền tảng", hidden: true })).toBeTruthy();
     expect(screen.getByText(/Kỳ này: 12\/12\/2026 – 18\/12\/2026 · so với kỳ trước: 05\/12\/2026 – 11\/12\/2026/)).toBeTruthy();
   });
@@ -56,7 +58,8 @@ describe("các khối của dashboard nền tảng (R-9)", () => {
     renderAt();
     await screen.findByTestId("platform-kpis");
     expect(text("kpi-workers-value")).toBe("24");
-    expect(text("kpi-workers")).toContain("trên tổng 31 đang hoạt động");
+    expect(text("kpi-workers")).toContain("24 có chạy trong kỳ / 31 đã tạo");
+    expect(text("kpi-workers")).not.toContain("đang hoạt động");
     expect(text("kpi-workflows-value")).toBe("29 / 38");
     expect(text("kpi-runs-value")).toMatch(/^1\.?000$/);
     expect(text("kpi-full-auto-value")).toBe("71%");
@@ -157,14 +160,12 @@ describe("các khối của dashboard nền tảng (R-9)", () => {
     expect(donut.querySelectorAll("circle")).toHaveLength(4);
   });
 
-  it("thời gian: mốc không có số để trống; theo quy trình ghi máy + chờ, thiếu số ghi '—'", async () => {
+  it("thời gian: mốc không có số để trống", async () => {
     renderAt();
     await screen.findByTestId("platform-timing-plot");
     expect(screen.getByTestId("platform-timing-bar-2026-12-14").querySelectorAll("rect")).toHaveLength(0);
     expect(screen.getByTestId("platform-timing-bar-2026-12-12").querySelectorAll("rect")).toHaveLength(2);
     expect(tip(screen.getByTestId("platform-timing-bar-2026-12-12"))).toBe("12/12: máy 1′40″, chờ 2′10″, tổng p90 11′40″");
-    expect(text("platform-timing-wf-wf-1")).toContain("1′40″ + 40″");
-    expect(text("platform-timing-wf-wf-3")).toContain("30″ + —");
   });
 
   it("theo phòng ban: thanh có lượt và tỉ lệ trọn luồng; phòng 0 lượt ghi 'chưa chạy'", async () => {
@@ -183,12 +184,50 @@ describe("các khối của dashboard nền tảng (R-9)", () => {
     expect(tip(screen.getByTestId("platform-growth-2026-04"))).toBe("04/26: 14 nhân viên số, 15 quy trình");
   });
 
-  it("top quy trình: tên phòng và pháp nhân tra từ bảng của phản hồi", async () => {
+  it("top quy trình: hai ô riêng, mỗi ô đúng dữ liệu của mình; tên phòng và pháp nhân tra từ bảng của phản hồi", async () => {
     renderAt();
-    await screen.findByTestId("platform-top");
-    expect(text("platform-top-wf-1")).toContain("AMS · FPTShop");
-    expect(text("platform-top-wf-2")).toContain("Kế toán · Long Châu");
-    expect(screen.getByTestId("platform-top-wf-1").getAttribute("title")).toBe("Phân loại ticket: 400 lượt, 300 trọn luồng, 80 có người duyệt, 20 lỗi");
+    const auto = await screen.findByTestId("platform-top-auto");
+    const manual = screen.getByTestId("platform-top-manual");
+    expect(within(auto).getByRole("heading", { name: "Top quy trình chạy tự động" })).toBeTruthy();
+    expect(within(manual).getByRole("heading", { name: "Top quy trình kích hoạt" })).toBeTruthy();
+    expect(within(auto).getAllByRole("listitem").map((li) => li.getAttribute("data-testid"))).toEqual(["platform-top-auto-wf-1", "platform-top-auto-wf-3"]);
+    expect(within(manual).getAllByRole("listitem").map((li) => li.getAttribute("data-testid"))).toEqual([
+      "platform-top-manual-wf-2", "platform-top-manual-wf-1", "platform-top-manual-wf-5",
+    ]);
+    expect(text("platform-top-auto-wf-1")).toContain("AMS · FPTShop");
+    expect(text("platform-top-auto-wf-1")).toContain("320");
+    expect(text("platform-top-manual-wf-1")).toContain("80");
+    expect(text("platform-top-manual-wf-2")).toContain("Kế toán · Long Châu");
+    expect(screen.getByTestId("platform-top-auto-wf-1").getAttribute("title")).toBe("Phân loại ticket: 320 lượt, 260 trọn luồng, 40 có người duyệt, 10 lỗi");
+    expect(screen.queryByTestId("platform-top")).toBeNull();
+  });
+
+  it("top quy trình: mỗi ô có trạng thái rỗng riêng", async () => {
+    vi.mocked(insightsPlatformApi.summary).mockResolvedValue(platformSummary({ top_workflows_auto: [] }));
+    renderAt();
+    const auto = await screen.findByTestId("platform-top-auto");
+    expect(within(auto).getByText("Chưa có lượt chạy theo lịch trong kỳ này.")).toBeTruthy();
+    expect(within(auto).queryByRole("list")).toBeNull();
+    expect(within(screen.getByTestId("platform-top-manual")).getAllByRole("listitem")).toHaveLength(3);
+
+    vi.mocked(insightsPlatformApi.summary).mockResolvedValue(platformSummary({ top_workflows_manual: [] }));
+    cleanup();
+    renderAt();
+    const manual = await screen.findByTestId("platform-top-manual");
+    expect(within(manual).getByText("Chưa có lượt kích hoạt trong kỳ này.")).toBeTruthy();
+    expect(within(screen.getByTestId("platform-top-auto")).getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("các hàng lưới lấp đầy chiều ngang và cao bằng nhau (items-stretch)", async () => {
+    renderAt();
+    await screen.findByTestId("platform-panel");
+    for (const id of ["platform-row-runs", "platform-row-trends", "platform-row-departments", "platform-row-top"]) {
+      expect(screen.getByTestId(id).className, id).toContain("items-stretch");
+      expect(screen.getByTestId(id).className, id).toContain("grid");
+    }
+    expect(screen.getByTestId("platform-row-trends").children).toHaveLength(2);
+    expect(screen.getByTestId("platform-row-departments").children).toHaveLength(2);
+    expect(screen.getByTestId("platform-row-top").children).toHaveLength(2);
   });
 
   it("giờ cao điểm: mô tả nêu ô cao nhất, mỗi ô có số lượt", async () => {
@@ -269,6 +308,28 @@ describe("lọc pháp nhân và kỳ (R-2, R-11)", () => {
     fireEvent.click(screen.getByTestId("platform-tenant-all"));
     await waitFor(() => expect(insightsPlatformApi.summary).toHaveBeenLastCalledWith({ window: "7" }));
     expect(where()).not.toContain("tenant=");
+  });
+
+  it("chỉ MỘT tenant trong phản hồi ⇒ không hiện bộ lọc pháp nhân (người thuộc một tenant không có gì để đổi)", async () => {
+    vi.mocked(insightsPlatformApi.summary).mockResolvedValue(platformSummary({ tenants: [{ id: "fptshop", name: "FPTShop" }] }));
+    renderAt();
+    await screen.findByTestId("platform-panel");
+    expect(screen.getByTestId("platform-header").textContent).toContain("Kỳ này:");
+    expect(screen.queryByTestId("platform-tenant-filter")).toBeNull();
+    expect(screen.queryByRole("group", { name: "Lọc theo pháp nhân" })).toBeNull();
+  });
+
+  it("không có tenant nào ⇒ không hiện bộ lọc; từ hai tenant trở lên ⇒ hiện", async () => {
+    vi.mocked(insightsPlatformApi.summary).mockResolvedValue(platformSummary({ tenants: [] }));
+    renderAt();
+    await screen.findByTestId("platform-panel");
+    expect(screen.queryByTestId("platform-tenant-filter")).toBeNull();
+    cleanup();
+
+    vi.mocked(insightsPlatformApi.summary).mockResolvedValue(platformSummary());
+    renderAt();
+    await screen.findByTestId("platform-panel");
+    expect(screen.getByTestId("platform-tenant-filter")).toBeTruthy();
   });
 
   it("khoảng ngày trên URL thay cho kỳ có sẵn; tenant trên URL được gửi kèm", async () => {

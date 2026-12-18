@@ -1,12 +1,14 @@
 /**
  * "Nhân viên số & quy trình theo tháng" của dashboard nền tảng (spec platform-overview-dashboard R-7, R-9): hai đường
  * tích luỹ 12 tháng — nhân viên số theo `created_at`, quy trình đã phát hành theo `published_at`. SVG thuần; mỗi
- * tháng có `<title>`, cả biểu đồ có `role="img"` + `aria-label` đọc tháng cuối.
+ * tháng có `<title>`, cả biểu đồ có `role="img"` + `aria-label` đọc tháng cuối. Rê chuột ở bất kỳ đâu trong vùng vẽ hiện
+ * đường dọc + tooltip của cả hai đường tại tháng gần nhất (`Crosshair.tsx`, dùng chung).
  */
 import { fmtNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { EmptyLine, OverviewCard } from "@/components/insights/OverviewCard";
 import { AXIS_TEXT, GRID_LINE, Legend, Sub } from "@/components/insights/platform/chartParts";
+import { CrosshairChart } from "@/components/insights/platform/Crosshair";
 import { MSG } from "@/components/insights/platform/PlatformPanel.messages";
 import { countTicks, linePaths, maxOf, monthLabel } from "@/components/insights/platform/platformFormat";
 import type { PlatformGrowthPoint } from "@/lib/insightsPlatformApi";
@@ -30,7 +32,7 @@ export function GrowthChart({ growth }: { growth: PlatformGrowthPoint[] }) {
   const n = growth.length;
   const body = n === 0 || maxOf(growth.flatMap((g) => [g.workers, g.workflows])) === 0 ? <EmptyLine text={t(MSG.noData)} /> : <Plot growth={growth} title={title} />;
   return (
-    <OverviewCard title={title} aside={<Sub>{t(MSG.growthSub)}</Sub>} testId="platform-growth">
+    <OverviewCard title={title} aside={<Sub>{t(MSG.growthSub)}</Sub>} testId="platform-growth" className="h-full">
       {body}
       <Legend items={LINES.map((l) => ({ id: l.key, label: t(l.label), bg: l.bg }))} />
     </OverviewCard>
@@ -44,8 +46,15 @@ function Plot({ growth, title }: { growth: PlatformGrowthPoint[]; title: string 
   const yOf = (v: number) => TOP + PLOT_H - (v / top) * PLOT_H;
   const last = growth[n - 1];
   const aria = t(MSG.growthAria, { title, month: monthLabel(last.month), dw: fmtNumber(last.workers), workflows: fmtNumber(last.workflows) });
+  const tip = (i: number) => ({
+    heading: monthLabel(growth[i].month),
+    rows: LINES.map((l) => ({ id: l.key, label: t(l.label), value: fmtNumber(growth[i][l.key]), bg: l.bg })),
+  });
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={aria} data-testid="platform-growth-plot" className="w-full">
+    <CrosshairChart
+      width={W} height={H} plot={{ left: LEFT, top: TOP, width: PLOT_W, height: PLOT_H }} testId="platform-growth" ariaLabel={aria}
+      xs={growth.map((_, i) => xOf(i))} tip={tip}
+    >
       {ticks.map((v) => (
         <g key={v}>
           <line x1={LEFT} x2={W - 10} y1={yOf(v)} y2={yOf(v)} className={GRID_LINE} />
@@ -63,13 +72,11 @@ function Plot({ growth, title }: { growth: PlatformGrowthPoint[]; title: string 
       {growth.map((g, i) => (
         <g key={g.month} data-testid={`platform-growth-${g.month}`}>
           <title>{t(MSG.growthTip, { month: monthLabel(g.month), dw: fmtNumber(g.workers), workflows: fmtNumber(g.workflows) })}</title>
-          {/* Vùng rê rộng cả cột tháng (chấm quá nhỏ để rê) */}
-          <rect x={xOf(i) - PLOT_W / Math.max(1, n - 1) / 2} y={TOP} width={PLOT_W / Math.max(1, n - 1)} height={PLOT_H} fill="transparent" />
           {(n - 1 - i) % LABEL_EVERY === 0 && (
             <text x={xOf(i)} y={TOP + PLOT_H + 14} textAnchor="middle" fontSize={9} className={AXIS_TEXT}>{monthLabel(g.month)}</text>
           )}
         </g>
       ))}
-    </svg>
+    </CrosshairChart>
   );
 }

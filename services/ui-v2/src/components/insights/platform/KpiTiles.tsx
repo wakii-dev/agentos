@@ -106,7 +106,7 @@ export function KpiTiles({ summary }: { summary: PlatformSummary }) {
     <section aria-label={t(MSG.kpiGroup)} data-testid="platform-kpis" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
       <Tile
         id="workers" label={t(MSG.kpiWorkers)} value={fmtNumber(workers.current)}
-        sub={t(MSG.kpiWorkersSub, { total: fmtNumber(workers.total) })}
+        sub={t(MSG.kpiWorkersSub, { current: fmtNumber(workers.current), total: fmtNumber(workers.total) })}
         delta={countDelta(workers.current, workers.previous)} series={growth.map((g) => g.workers)} color="text-domain-operations"
       />
       <Tile

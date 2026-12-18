@@ -37,10 +37,14 @@ WHERE r.started_at >= %(start)s AND r.started_at < %(end)s
 #: The processes the summary talks about: the published ones of the tenant (the "published" and
 #: "idle" numbers) and every process a run of the period names (``ids``). ``sample_run_id`` = its
 #: newest run, whose pinned definition tells the department when ``workflows.domain`` is blank.
+#: ``auto`` = the process has a schedule that is on (``enabled`` AND ``status = 'active'``; an
+#: ``EXISTS``, so two live rows never double it): the "tự động" side of the top-processes split.
 WORKFLOWS_SQL = f"""
 SELECT w.id, w.name, w.tenant_id, w.worker_id, w.status,
        (SELECT r.run_id FROM runs r WHERE r.workflow_id = w.id
-        ORDER BY r.started_at DESC LIMIT 1) AS sample_run_id
+        ORDER BY r.started_at DESC LIMIT 1) AS sample_run_id,
+       EXISTS (SELECT 1 FROM workflow_schedules s
+               WHERE s.workflow_id = w.id AND s.enabled AND s.status = 'active') AS auto
 FROM workflows w
 WHERE (w.status = 'published' AND {_TENANT.format(col='w.tenant_id')})
    OR w.id = ANY(%(ids)s::text[])

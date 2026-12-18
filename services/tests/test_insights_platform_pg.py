@@ -18,6 +18,8 @@ The data (current period; ``fa`` full-auto, ``hu`` human, ``fl`` failed, ``rn`` 
     long_chau wf_ams_lc (ams, wk_c) R15 fa · R16 fl · R17 hu 3600s (wait 2400)
              wf_err (ams)          20 runs, 2 failed  = 10 %  → "high_error"
              wf_few (legal)        19 runs, all failed         → below the 20-run floor, not flagged
+    Schedules (``workflow_schedules``): wf_ams1 and wf_err have one that is enabled + active
+    ("tự động"); wf_ams2's is disabled and wf_legal's is paused; every other process has none.
 
 Red when reverted:
   * a run status without a class folded into a group / no raise      → test_outcome_*, test_an_unknown_*
@@ -33,6 +35,7 @@ Red when reverted:
   * SQL outcome classes drifting from ``outcome_of``                 → test_sql_outcome_classes_*
   * a statement that returns one row per run (R-12)                  → test_no_statement_returns_a_row_per_run
   * the statement timeout not set / not local / not a typed error    → test_the_statements_share_*, test_a_slow_*
+  * "tự động" not read from an enabled + active schedule             → test_top_workflows_split_*
 """
 from __future__ import annotations
 
@@ -96,6 +99,10 @@ def seed(store) -> None:
                   (f"ap_{rid}_{i}", rid, f"s{i}", state, None if decided is None else "alice",
                    decided, created))
 
+        def schedule(sid: str, wf: str, tenant: str, enabled: bool, status: str) -> None:
+            x("INSERT INTO workflow_schedules (id, tenant_id, workflow_id, enabled, status) "
+              "VALUES (%s,%s,%s,%s,%s)", (sid, tenant, wf, enabled, status))
+
         worker("wk_a", FPT, "An A", "active", datetime(2026, 3, 10, tzinfo=UTC))
         worker("wk_b", FPT, "An B", "active", datetime(2026, 3, 20, tzinfo=UTC))
         worker("wk_c", LC, "An C", "active", datetime(2026, 7, 5, tzinfo=UTC))
@@ -118,6 +125,13 @@ def seed(store) -> None:
                  datetime(2026, 7, 11, tzinfo=UTC))
         workflow("wf_few", LC, "Legal Ít lượt", "legal", "published", "wk_c",
                  datetime(2026, 12, 1, tzinfo=UTC))
+        # schedules: only a row that is ``enabled`` AND ``active`` makes a process "tự động"
+        schedule("sc_a1", "wf_ams1", FPT, True, "active")
+        schedule("sc_a1b", "wf_ams1", FPT, False, "paused")        # a second row: no double count
+        schedule("sc_a2", "wf_ams2", FPT, False, "active")         # switched off ⇒ manual
+        schedule("sc_lg", "wf_legal", FPT, True, "paused")         # paused ⇒ manual
+        schedule("sc_e1", "wf_err", LC, True, "active")
+        schedule("sc_e2", "wf_err", LC, True, "active")            # two live rows: runs once
         # ── fptshop, current period ──
         run("R1", "wf_ams1", FPT, "succeeded", vn(16, 9), 200)
         run("R2", "wf_ams1", FPT, "succeeded", vn(16, 10), 1800,
@@ -368,6 +382,46 @@ def test_top_n_is_a_named_constant_that_caps_the_list(seeded, monkeypatch):
     assert ip.TOP_N == 10
     monkeypatch.setattr(ip, "TOP_N", 3)
     assert [t["id"] for t in get(seeded)["top_workflows"]] == ["wf_err", "wf_few", "wf_legal"]
+
+
+def test_top_workflows_split_by_a_schedule_that_is_on(seeded):
+    body = get(seeded)
+    top, auto, manual = (body["top_workflows"], body["top_workflows_auto"],
+                         body["top_workflows_manual"])
+    # wf_ams1 / wf_err: an enabled + active schedule. wf_ams2 (disabled), wf_legal (paused) and
+    # the ones with no schedule are manual
+    assert [t["id"] for t in auto] == ["wf_err", "wf_ams1"]
+    assert [t["id"] for t in manual] == ["wf_few", "wf_legal", "wf_ams2", "wf_ams_lc", "wf_draft",
+                                         "wf_none"]
+    # every run on exactly one side (two live schedule rows do not double a run)
+    assert sum(t["runs"] for t in auto) + sum(t["runs"] for t in manual) == sum(
+        t["runs"] for t in top) == body["kpis"]["runs"]["current"] == 56
+    assert [t["runs"] for t in auto] == [20, 3]
+    by = {t["id"]: t for t in top}
+    assert all(set(t) == set(by["wf_err"]) for t in auto + manual)
+    assert all(t == by[t["id"]] for t in auto + manual)   # each process sits whole on its side
+    fpt = get(seeded, FPT)
+    assert [t["id"] for t in fpt["top_workflows_auto"]] == ["wf_ams1"]
+    assert [t["id"] for t in fpt["top_workflows_manual"]] == ["wf_legal", "wf_ams2", "wf_draft",
+                                                              "wf_none"]
+
+
+def test_top_workflows_split_is_capped_by_top_n_on_each_side(seeded, monkeypatch):
+    monkeypatch.setattr(ip, "TOP_N", 1)
+    body = get(seeded)
+    assert [t["id"] for t in body["top_workflows_auto"]] == ["wf_err"]
+    assert [t["id"] for t in body["top_workflows_manual"]] == ["wf_few"]
+
+
+def test_a_schedule_turned_off_moves_the_process_to_manual(seeded):
+    with seeded._conn() as c:
+        seeded._exec(c, "UPDATE workflow_schedules SET enabled = FALSE WHERE workflow_id = %s",
+                     ("wf_err",))
+        seeded._exec(c, "UPDATE workflow_schedules SET status = 'paused' "
+                        "WHERE workflow_id = %s", ("wf_ams1",))
+    body = get(seeded)
+    assert body["top_workflows_auto"] == []
+    assert sum(t["runs"] for t in body["top_workflows_manual"]) == 56
 
 
 def test_growth_is_cumulative_by_month_in_vietnam_time(seeded):

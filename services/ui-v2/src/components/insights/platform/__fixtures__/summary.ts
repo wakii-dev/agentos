@@ -72,6 +72,30 @@ export function platformSummary(over: Partial<PlatformSummary> = {}): PlatformSu
         full_auto: 90, human: 8, failed: 2, machine_p50_s: 30, wait_p50_s: null,
       },
     ],
+    top_workflows_auto: [
+      {
+        id: "wf-1", name: "Phân loại ticket", department: "ams", tenant: "fptshop", runs: 320,
+        full_auto: 260, human: 40, failed: 10, machine_p50_s: 100, wait_p50_s: 40,
+      },
+      {
+        id: "wf-3", name: "Mail báo cáo ngày", department: "taichinh", tenant: "fptshop", runs: 100,
+        full_auto: 90, human: 8, failed: 2, machine_p50_s: 30, wait_p50_s: null,
+      },
+    ],
+    top_workflows_manual: [
+      {
+        id: "wf-2", name: "Đối soát ví điện tử", department: "ketoan", tenant: "longchau", runs: 250,
+        full_auto: 200, human: 30, failed: 10, machine_p50_s: 190, wait_p50_s: 270,
+      },
+      {
+        id: "wf-1", name: "Phân loại ticket", department: "ams", tenant: "fptshop", runs: 80,
+        full_auto: 40, human: 40, failed: 10, machine_p50_s: 100, wait_p50_s: 40,
+      },
+      {
+        id: "wf-5", name: "Rà soát hợp đồng", department: "hr", tenant: "longchau", runs: 20,
+        full_auto: 10, human: 8, failed: 2, machine_p50_s: 60, wait_p50_s: 30,
+      },
+    ],
     growth: Array.from({ length: 12 }, (_, i) => ({
       month: `2026-${String(i + 1).padStart(2, "0")}`, workers: 8 + i * 2, workflows: 6 + i * 3,
     })),

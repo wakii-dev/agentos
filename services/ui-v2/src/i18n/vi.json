@@ -16415,6 +16415,18 @@
     "defaultMessage": "{s}″",
     "description": "Khoảng thời gian dưới một phút; {s} = số giây"
   },
+  "misc.insights.platform.export.error": {
+    "defaultMessage": "Không xuất được tệp Excel.",
+    "description": "Lỗi xuất dashboard nền tảng khi server không trả câu cụ thể"
+  },
+  "misc.insights.platform.export.running": {
+    "defaultMessage": "Đang xuất…",
+    "description": "Nút Xuất Excel của dashboard nền tảng khi đang tải"
+  },
+  "misc.insights.platform.export.xlsx": {
+    "defaultMessage": "Xuất Excel",
+    "description": "Nút tải tệp xlsx của dashboard nền tảng (Tất cả phòng ban)"
+  },
   "misc.insights.platform.growth.aria": {
     "defaultMessage": "{title}: tháng {month} có {dw} nhân viên số và {workflows} quy trình",
     "description": "Mô tả biểu đồ đà tăng cho trình đọc màn hình, đọc tháng cuối cùng; {title} = tên biểu đồ, {month} = tháng"
@@ -16504,12 +16516,12 @@
     "description": "Nhãn a11y đường xu hướng của một ô số; {label} = tên ô"
   },
   "misc.insights.platform.kpi.workers": {
-    "defaultMessage": "Nhân viên số đang chạy",
-    "description": "Ô số: nhân viên số có ít nhất một lượt trong kỳ"
+    "defaultMessage": "Nhân viên số",
+    "description": "Ô số: số nhân viên số có ít nhất một lượt chạy trong kỳ (số lớn); phần phụ đề cho biết trên tổng số đã tạo"
   },
   "misc.insights.platform.kpi.workers-sub": {
-    "defaultMessage": "trên tổng {total} đang hoạt động",
-    "description": "Dưới ô nhân viên số đang chạy; {total} = số nhân viên số đang hoạt động"
+    "defaultMessage": "{current} có chạy trong kỳ / {total} đã tạo",
+    "description": "Dưới ô nhân viên số; {current} = số nhân viên số có lượt chạy trong kỳ, {total} = tổng số nhân viên số đã tạo"
   },
   "misc.insights.platform.kpi.workflows": {
     "defaultMessage": "Quy trình có chạy / đã phát hành",
@@ -16571,18 +16583,6 @@
     "defaultMessage": "Lọc theo pháp nhân",
     "description": "Nhãn a11y nhóm nút lọc pháp nhân (tenant) của dashboard nền tảng"
   },
-  "misc.insights.platform.timing-workflow.row": {
-    "defaultMessage": "{name}: máy {machine}, chờ {wait}",
-    "description": "Tooltip và mô tả một dòng thời gian của quy trình; {name} = tên quy trình"
-  },
-  "misc.insights.platform.timing-workflow.sub": {
-    "defaultMessage": "máy chạy + chờ người, p50",
-    "description": "Phụ đề biểu đồ thời gian theo quy trình"
-  },
-  "misc.insights.platform.timing-workflow.title": {
-    "defaultMessage": "Thời gian theo quy trình",
-    "description": "Tiêu đề biểu đồ thời gian của từng quy trình"
-  },
   "misc.insights.platform.timing.aria": {
     "defaultMessage": "{title}: mốc gần nhất có số, máy {machine}, chờ {wait}, tổng p90 {total}",
     "description": "Mô tả biểu đồ thời gian cho trình đọc màn hình; {title} = tên biểu đồ, còn lại là số của mốc cuối cùng có số"
@@ -16623,21 +16623,41 @@
     "defaultMessage": "Chờ người duyệt (p50)",
     "description": "Chú thích: thời gian chờ người duyệt, trung vị"
   },
-  "misc.insights.platform.top.list-aria": {
-    "defaultMessage": "Các quy trình nhiều lượt nhất",
-    "description": "Nhãn a11y danh sách top quy trình"
+  "misc.insights.platform.top.auto-empty": {
+    "defaultMessage": "Chưa có lượt chạy theo lịch trong kỳ này.",
+    "description": "Top quy trình chạy tự động khi kỳ không có lượt chạy theo lịch nào"
+  },
+  "misc.insights.platform.top.auto-list-aria": {
+    "defaultMessage": "Các quy trình chạy theo lịch nhiều lượt nhất",
+    "description": "Nhãn a11y danh sách top quy trình chạy tự động"
+  },
+  "misc.insights.platform.top.auto-sub": {
+    "defaultMessage": "lượt chạy theo lịch đang bật, màu = kết quả",
+    "description": "Phụ đề top quy trình chạy tự động: chỉ tính lượt chạy theo lịch của quy trình đang bật lịch"
+  },
+  "misc.insights.platform.top.auto-title": {
+    "defaultMessage": "Top quy trình chạy tự động",
+    "description": "Tiêu đề danh sách quy trình có nhiều lượt chạy theo lịch nhất"
+  },
+  "misc.insights.platform.top.manual-empty": {
+    "defaultMessage": "Chưa có lượt kích hoạt trong kỳ này.",
+    "description": "Top quy trình kích hoạt khi kỳ không có lượt kích hoạt nào"
+  },
+  "misc.insights.platform.top.manual-list-aria": {
+    "defaultMessage": "Các quy trình được kích hoạt nhiều lượt nhất",
+    "description": "Nhãn a11y danh sách top quy trình kích hoạt"
+  },
+  "misc.insights.platform.top.manual-sub": {
+    "defaultMessage": "lượt do người hoặc sự kiện kích hoạt, màu = kết quả",
+    "description": "Phụ đề top quy trình kích hoạt: lượt chạy do người bấm hoặc sự kiện ngoài lịch kích hoạt"
+  },
+  "misc.insights.platform.top.manual-title": {
+    "defaultMessage": "Top quy trình kích hoạt",
+    "description": "Tiêu đề danh sách quy trình có nhiều lượt do người hoặc sự kiện kích hoạt nhất"
   },
   "misc.insights.platform.top.row-aria": {
     "defaultMessage": "{name}: {runs} lượt, {auto} trọn luồng, {human} có người duyệt, {failed} lỗi",
     "description": "Mô tả một thanh của top quy trình; {name} = tên quy trình, còn lại là số lượt"
-  },
-  "misc.insights.platform.top.sub": {
-    "defaultMessage": "lượt chạy, màu = kết quả",
-    "description": "Phụ đề danh sách top quy trình"
-  },
-  "misc.insights.platform.top.title": {
-    "defaultMessage": "Top quy trình",
-    "description": "Tiêu đề danh sách quy trình nhiều lượt nhất"
   },
   "misc.insights.platform.unit.points": {
     "defaultMessage": "{n} điểm",

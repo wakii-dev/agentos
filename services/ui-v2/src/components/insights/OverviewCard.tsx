@@ -20,7 +20,7 @@ export function OverviewCard({ title, configured = true, aside, className, child
     <section
       aria-label={title}
       data-testid={testId}
-      className={cn("flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-card p-5 shadow-[var(--shadow-card)]", className)}
+      className={cn("flex min-w-0 h-full flex-col gap-3 rounded-2xl border border-line bg-card p-5 shadow-[var(--shadow-card)]", className)}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-sm font-semibold text-ink">{title}</h3>

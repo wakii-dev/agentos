@@ -148,6 +148,10 @@ export interface PlatformSummary {
   timing_by_bucket: PlatformTimingBucket[];
   departments: PlatformDepartment[];
   top_workflows: PlatformTopWorkflow[];
+  /** Top quy trình có lịch bật, chỉ tính lượt chạy tự động (cùng dạng phần tử với `top_workflows`). */
+  top_workflows_auto: PlatformTopWorkflow[];
+  /** Top quy trình theo lượt kích hoạt tay / ngoài lịch (cùng dạng phần tử với `top_workflows`). */
+  top_workflows_manual: PlatformTopWorkflow[];
   growth: PlatformGrowthPoint[];
   /** 7 hàng (thứ 2 … chủ nhật) × 24 cột (giờ 0 … 23, giờ Asia/Ho_Chi_Minh). */
   heatmap: number[][];
@@ -168,8 +172,28 @@ export function platformScope(win: TicketWindow, range: DateRange | null, tenant
   return tenant ? { ...period, tenant } : period;
 }
 
+/** `YYYY-MM-DD…` → `YYYYMMDD`: chỉ cắt chuỗi ngày đã có trong `summary.period`, FE không tính ngày. */
+const compactDay = (ymd: string): string => ymd.slice(0, 10).replace(/-/g, "");
+
+/**
+ * Tên tệp xlsx của dashboard nền tảng, KHỚP tên backend đặt: `<tenant hiệu lực hoặc "all">-platform-<từ>-<đến>.xlsx`.
+ * Tenant hiệu lực = `summary.tenant` của phản hồi (`null` ⇒ `all`); kebab = chữ thường, ký tự ngoài `[a-z0-9]` thành
+ * `-`, bỏ `-` đầu/cuối (`long_chau` ⇒ `long-chau`). Ngày lấy từ `summary.period`.
+ */
+export function platformExportFilename(summary: Pick<PlatformSummary, "tenant" | "period">): string {
+  const tenant = (summary.tenant ?? "all").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return `${tenant || "all"}-platform-${compactDay(summary.period.from)}-${compactDay(summary.period.to)}.xlsx`;
+}
+
 export const insightsPlatformApi = {
   summary(scope: PlatformScope): Promise<PlatformSummary> {
     return call(`/insights/platform/summary${qs({ ...scope })}`);
+  },
+  /**
+   * Tệp xlsx của đúng phạm vi đang xem (cùng tham số với `summary`). Cùng đường tải với ticket
+   * (`insightsTicketsApi.exportBlob`); lỗi (vd 422 tenant lạ) ném `ApiError` như mọi lệnh gọi khác.
+   */
+  exportBlob(scope: PlatformScope): Promise<Blob> {
+    return call<Blob>(`/insights/platform/export${qs({ ...scope })}`);
   },
 };

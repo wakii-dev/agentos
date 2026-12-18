@@ -25,7 +25,7 @@ const OPACITY_SPAN = 0.9;
 export function PeakHeatmap({ heatmap }: { heatmap: number[][] }) {
   const peak = maxOf(heatmap.flat());
   return (
-    <OverviewCard title={t(MSG.heatTitle)} aside={<Sub>{t(MSG.heatSub)}</Sub>} testId="platform-heatmap">
+    <OverviewCard title={t(MSG.heatTitle)} aside={<Sub>{t(MSG.heatSub)}</Sub>} testId="platform-heatmap" className="h-full">
       {peak === 0 ? <EmptyLine text={t(MSG.chartEmpty)} /> : <Grid heatmap={heatmap} peak={peak} />}
     </OverviewCard>
   );
@@ -37,7 +37,7 @@ function Grid({ heatmap, peak }: { heatmap: number[][]; peak: number }) {
   const at = heatmap.flatMap((row, d) => row.map((n, h) => ({ d, h, n }))).find((c) => c.n === peak) ?? { d: 0, h: 0, n: peak };
   const aria = t(MSG.heatAria, { title: t(MSG.heatTitle), n: fmtNumber(peak), day: day(at.d), hour: hour(at.h) });
   return (
-    <svg viewBox={`0 0 ${LEFT + HOURS * CELL_W} ${TOP + DAYS.length * CELL_H + 16}`} role="img" aria-label={aria} data-testid="platform-heatmap-grid" className="w-full">
+    <svg viewBox={`0 0 ${LEFT + HOURS * CELL_W} ${TOP + DAYS.length * CELL_H + 16}`} role="img" aria-label={aria} data-testid="platform-heatmap-grid" className="my-auto w-full">
       {DAYS.map((_, d) => (
         <text key={d} x={LEFT - 4} y={TOP + d * CELL_H + 13} textAnchor="end" fontSize={9} className={AXIS_TEXT}>{day(d)}</text>
       ))}

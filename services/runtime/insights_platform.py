@@ -89,28 +89,32 @@ def _timed(store: Any) -> Iterator[Any]:
 
 
 def summary(store: Any, tenant: str | None, window: str | None, date_from: date | str | None,
-            date_to: date | str | None, now: datetime) -> dict[str, Any]:
+            date_to: date | str | None, now: datetime, locked: bool = False) -> dict[str, Any]:
     """The ``GET /insights/platform/summary`` body. ``tenant`` = one slug of the registry or
     ``None`` (every tenant); an unknown slug ⇒ ``InsightsQueryError('tenant')``. ``date_from`` /
-    ``date_to`` (both or neither) replace ``window``. A statement past the timeout ⇒
-    :class:`InsightsTimeoutError`."""
+    ``date_to`` (both or neither) replace ``window``. ``locked`` = the caller is bound to
+    ``tenant`` (the route decides): ``tenants`` then lists that one tenant only, so no other
+    tenant's slug or name reaches the body; ``locked`` without a ``tenant`` is refused. A statement
+    past the timeout ⇒ :class:`InsightsTimeoutError`."""
     try:
-        return _summary(store, tenant, window, date_from, date_to, now)
+        return _summary(store, tenant, window, date_from, date_to, now, locked)
     except psycopg.errors.QueryCanceled as exc:
         raise InsightsTimeoutError(
             f"the platform summary ran past {STATEMENT_TIMEOUT_MS} ms") from exc
 
 
 def _summary(store: Any, tenant: str | None, window: str | None, date_from: date | str | None,
-             date_to: date | str | None, now: datetime) -> dict[str, Any]:
+             date_to: date | str | None, now: datetime, locked: bool) -> dict[str, Any]:
     cur, prev = periods_for(window, date_from, date_to, now)
     tenant = (tenant or "").strip() or None
+    if locked and tenant is None:
+        raise InsightsQueryError("tenant", "a locked summary needs the tenant it is locked to")
     gran = pt.granularity_of(cur)
     buckets = pt.bucket_keys(cur, gran, now)
     # a run starts at or before ``now``; the buckets (up to now) hold every run
     span = {"tenant": tenant, "start": prev.start,
             "end": min(cur.end, now + timedelta(microseconds=1))}
-    tenants, wf_rows, active_ids, growth = _catalog(store, tenant, span, now)
+    tenants, wf_rows, active_ids, growth = _catalog(store, tenant, span, now, locked)
     active = set(active_ids)
     wfs = {w["id"]: w for w in wf_rows}
 
@@ -162,22 +166,30 @@ def _summary(store: Any, tenant: str | None, window: str | None, date_from: date
         "outcomes": now_c, "runs_by_bucket": series["runs_by_bucket"],
         "timing_by_bucket": series["timing_by_bucket"], "departments": dept_rows,
         "top_workflows": pt.top_workflows(per_wf, wfs, dept_of, TOP_N),
+        "top_workflows_auto": pt.top_workflows(
+            {wf: r for wf, r in per_wf.items() if wfs[wf]["auto"]}, wfs, dept_of, TOP_N),
+        "top_workflows_manual": pt.top_workflows(
+            {wf: r for wf, r in per_wf.items() if not wfs[wf]["auto"]}, wfs, dept_of, TOP_N),
         "growth": growth, "heatmap": pt.heatmap(groups["heat"]),
         "attention": pt.attention(published, per_wf, dept_rows, known,
                                   {wf: w["name"] for wf, w in wfs.items()},
                                   HIGH_ERROR_MIN_RUNS, HIGH_ERROR_RATE)}
 
 
-def _catalog(store: Any, tenant: str | None, span: dict[str, Any], now: datetime
+def _catalog(store: Any, tenant: str | None, span: dict[str, Any], now: datetime,
+             locked: bool = False
              ) -> tuple[list[dict], list[dict], list[str], list[dict[str, Any]]]:
-    """The cheap reads, in one timed transaction: the tenants (and the ``tenant`` check), the
-    process rows (the published ones + those a run of the period names), the active workers'
-    ids, the growth curve."""
+    """The cheap reads, in one timed transaction: the tenants (and the ``tenant`` check; when
+    ``locked`` only the caller's own tenant is listed), the process rows (the published ones +
+    those a run of the period names, each with ``auto`` = a schedule that is on), the active
+    workers' ids, the growth curve."""
     scope = {"tenant": tenant}
     with _timed(store) as conn:
         tenants = rd.fetch(conn, q.TENANTS_SQL, {})
         if tenant is not None and tenant not in {t["id"] for t in tenants}:
             raise InsightsQueryError("tenant", f"tenant {tenant!r} is not a tenant of the registry")
+        if locked:
+            tenants = [t for t in tenants if t["id"] == tenant]
         ids = sorted({str(r["workflow_id"]) for r in rd.fetch(conn, q.RUN_WORKFLOWS_SQL, span)})
         wf_rows = rd.fetch(conn, q.WORKFLOWS_SQL, {**scope, "ids": ids})
         active = [r["worker_id"] for r in rd.fetch(conn, q.WORKERS_SQL, scope)]

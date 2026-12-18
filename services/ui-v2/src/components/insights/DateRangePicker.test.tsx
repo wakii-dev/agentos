@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { DateRangePicker } from "@/components/insights/DateRangePicker";
@@ -28,6 +29,20 @@ const type = (label: string, value: string) => fireEvent.change(screen.getByLabe
 const toggle = () => screen.getByRole("button", { name: "Khoảng ngày" });
 
 describe("DateRangePicker (R-18)", () => {
+  it("gõ liên tục từng phím 01012025 vào hai ô trống ⇒ 01/01/2025 và áp dụng được", async () => {
+    const onApply = vi.fn();
+    render(<DateRangePicker range={null} onApply={onApply} />);
+    fireEvent.click(toggle());
+    const from = screen.getByLabelText("Từ ngày") as HTMLInputElement;
+    const to = screen.getByLabelText("Đến ngày") as HTMLInputElement;
+    await userEvent.type(from, "01012025");
+    expect(from.value).toBe("01/01/2025");
+    await userEvent.type(to, "31012025");
+    expect(to.value).toBe("31/01/2025");
+    fireEvent.click(screen.getByTestId("date-range-apply"));
+    expect(onApply).toHaveBeenCalledWith({ from: "2025-01-01", to: "2025-01-31" });
+  });
+
   it("mở hộp hai ô ngày; aria-expanded theo trạng thái; Esc đóng và trả focus về nút", () => {
     render(<DateRangePicker range={null} onApply={vi.fn()} />);
     expect(toggle().getAttribute("aria-expanded")).toBe("false");

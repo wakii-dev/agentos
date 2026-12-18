@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { DatePicker, TextInput as TextInputFromUi } from "@/components/ui";
 import { TextInput as TextInputDirect } from "@/components/TextInput";
 
@@ -281,6 +282,33 @@ describe("DatePicker", () => {
     render(<Harness initial="2026-10-20" min="2026-10-10" onChange={onChange} />);
     fireEvent.change(input(), { target: { value: "01/10/2026" } });
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("gõ liên tục từng phím 01012025 vào ô trống ⇒ 01/01/2025 và onChange 2025-01-01", async () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    await userEvent.type(input(), "01012025");
+    expect(input().value).toBe("01/01/2025");
+    expect(onChange).toHaveBeenLastCalledWith("2025-01-01");
+    // Không có lần onChange trung gian với ngày năm nhỏ (vd 0001-…, 0120-…).
+    for (const [iso] of onChange.mock.calls) expect(iso).toBe("2025-01-01");
+  });
+
+  it("gõ liên tục có dấu / và 1 chữ số (1/2/2026) vào ô trống", async () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    await userEvent.type(input(), "1/2/2026");
+    expect(input().value).toBe("1/2/2026");
+    expect(onChange).toHaveBeenLastCalledWith("2026-02-01");
+  });
+
+  it("gõ giữa chuỗi: mặt nạ ghi lại giá trị nhưng con trỏ ở ngay sau chữ số vừa gõ", async () => {
+    render(<Harness />);
+    await userEvent.type(input(), "1812");
+    expect(input().value).toBe("18/12");
+    await userEvent.type(input(), "7", { initialSelectionStart: 0, initialSelectionEnd: 0 });
+    expect(input().value).toBe("71/8/12");
+    expect(input().selectionStart).toBe(1);
   });
 
   it("disabled ⇒ ô text + nút lịch disabled", () => {

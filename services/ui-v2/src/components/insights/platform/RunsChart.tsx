@@ -3,13 +3,15 @@
  * mốc một cột xếp từ dưới lên theo bốn nhóm kết quả (trọn luồng → có người → đang chạy → lỗi). SVG thuần; mỗi cột có
  * `<title>` (tooltip gốc của trình duyệt) và cả biểu đồ có `role="img"` + `aria-label` đủ nghĩa. Nhãn trục ngang thưa
  * theo số mốc (`axisLabelIndexes`, luật của biểu đồ nhắc ticket). Mốc rỗng vẫn có chỗ (không nối, không vẽ 0).
- * Mốc theo giờ / ngày / tuần / tháng tuỳ độ dài kỳ (`granularity` của phản hồi, R-12 b).
+ * Mốc theo giờ / ngày / tuần / tháng tuỳ độ dài kỳ (`granularity` của phản hồi, R-12 b). Rê chuột ở bất kỳ đâu trong
+ * vùng vẽ hiện đường dọc + tooltip đủ bốn nhóm của mốc gần nhất (`Crosshair.tsx`, dùng chung).
  */
 import { fmtNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { EmptyLine, OverviewCard } from "@/components/insights/OverviewCard";
 import { alignOf, axisLabelIndexes } from "@/components/insights/reminderGeometry";
 import { AXIS_TEXT, GRID_LINE, OUTCOMES, Legend, outcomeLegend } from "@/components/insights/platform/chartParts";
+import { CrosshairChart } from "@/components/insights/platform/Crosshair";
 import { MSG } from "@/components/insights/platform/PlatformPanel.messages";
 import { RUNS_TITLE, axisGranularity, bucketLabel, countTicks } from "@/components/insights/platform/platformFormat";
 import type { PlatformGranularity, PlatformRunsBucket } from "@/lib/insightsPlatformApi";
@@ -28,7 +30,7 @@ export function RunsChart({ rows, granularity }: { rows: PlatformRunsBucket[]; g
   const title = t(RUNS_TITLE[granularity]);
   const grand = rows.reduce((sum, r) => sum + totalOf(r), 0);
   return (
-    <OverviewCard title={title} testId="platform-runs">
+    <OverviewCard title={title} testId="platform-runs" className="h-full">
       {grand === 0 ? <EmptyLine text={t(MSG.chartEmpty)} /> : <Plot rows={rows} grand={grand} title={title} gran={granularity} />}
       <Legend items={outcomeLegend()} />
     </OverviewCard>
@@ -43,8 +45,15 @@ function Plot({ rows, grand, title, gran }: { rows: PlatformRunsBucket[]; grand:
   const peak = rows.reduce((best, r) => (totalOf(r) > totalOf(best) ? r : best), rows[0]);
   const axis = axisLabelIndexes(n, axisGranularity(gran), slot);
   const aria = t(MSG.chartAria, { title, total: fmtNumber(grand), peak: fmtNumber(totalOf(peak)), when: bucketLabel(peak.bucket, gran) });
+  const tip = (i: number) => ({
+    heading: bucketLabel(rows[i].bucket, gran),
+    rows: OUTCOMES.map((o) => ({ id: o.key, label: t(o.label), value: fmtNumber(rows[i][o.key]), bg: o.bg })),
+  });
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={aria} data-testid="platform-runs-plot" className="w-full">
+    <CrosshairChart
+      width={W} height={H} plot={{ left: LEFT, top: TOP, width: PLOT_W, height: PLOT_H }} testId="platform-runs" ariaLabel={aria}
+      xs={rows.map((_, i) => LEFT + i * slot + slot / 2)} tip={tip}
+    >
       {ticks.map((v) => {
         const y = TOP + PLOT_H - (v / top) * PLOT_H;
         return (
@@ -56,14 +65,14 @@ function Plot({ rows, grand, title, gran }: { rows: PlatformRunsBucket[]; grand:
       })}
       {rows.map((r, i) => {
         const x = LEFT + i * slot + gap / 2;
-        const tip = t(MSG.barTip, {
+        const label = t(MSG.barTip, {
           when: bucketLabel(r.bucket, gran), auto: fmtNumber(r.full_auto), human: fmtNumber(r.human),
           running: fmtNumber(r.running), failed: fmtNumber(r.failed),
         });
         let y = TOP + PLOT_H;
         return (
           <g key={r.bucket} data-testid={`platform-runs-bar-${r.bucket}`}>
-            <title>{tip}</title>
+            <title>{label}</title>
             {OUTCOMES.map((o) => {
               const h = (r[o.key] / top) * PLOT_H;
               y -= h;
@@ -84,6 +93,6 @@ function Plot({ rows, grand, title, gran }: { rows: PlatformRunsBucket[]; grand:
           {bucketLabel(rows[i].bucket, gran)}
         </text>
       ))}
-    </svg>
+    </CrosshairChart>
   );
 }

@@ -11,7 +11,9 @@
  *
  * Admin có thêm lựa chọn "Tất cả" (`department=all`, spec platform-overview-dashboard R-9): thay cho dashboard ticket
  * bằng `PlatformPanel` (số liệu nền tảng, MỘT lần gọi `GET /insights/platform/summary`); chọn một phòng ⇒ dashboard
- * ticket ở trên, không đổi.
+ * ticket ở trên, không đổi. Dòng "Kỳ này…" + bộ lọc pháp nhân + nút "Xuất Excel" (`GET /insights/platform/export`,
+ * #3399) của dashboard nền tảng nằm trong khối sticky của trang (`OverviewSubheader` → `PlatformHeader`), không nằm
+ * trong `PlatformPanel`.
  */
 import { EmptyState, ErrorNote, Spinner } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
@@ -24,6 +26,7 @@ import { ExportButton } from "@/components/insights/ExportButton";
 import { JiraStatusCard } from "@/components/insights/JiraStatusCard";
 import { MonitorTable } from "@/components/insights/MonitorTable";
 import { MSG as SHARED, rangeLabel } from "@/components/insights/OverviewPanel.messages";
+import { PlatformHeader } from "@/components/insights/platform/PlatformHeader";
 import { PlatformPanel } from "@/components/insights/platform/PlatformPanel";
 import { ProjectsAndTypes } from "@/components/insights/ProjectsAndTypes";
 import { ReminderChart } from "@/components/insights/ReminderChart";
@@ -53,7 +56,8 @@ function useScope(win: TicketWindow) {
 }
 
 /** Phần cạnh bộ chọn kỳ: ô chọn phòng + "Xuất Excel" toàn màn (R-7, R-12). Dùng chung `summary` với bảng bên dưới.
- * Chọn "Tất cả" (admin, spec platform-overview-dashboard R-1) ⇒ không có nút xuất: tệp Excel là của ticket MỘT phòng. */
+ * Chọn "Tất cả" (admin, spec platform-overview-dashboard R-1) ⇒ không có nút xuất ticket ở đây (tệp Excel đó là của
+ * ticket MỘT phòng); nút xuất của dashboard nền tảng nằm ở `OverviewSubheader` → `PlatformHeader` (#3399). */
 export function OverviewToolbar({ win }: { win: TicketWindow }) {
   const { url, dep, scope } = useScope(win);
   const exportable = !dep.isAll && scope && dep.selected?.configured ? scope : null;
@@ -64,6 +68,14 @@ export function OverviewToolbar({ win }: { win: TicketWindow }) {
       {exportable && <ExportButton scope={exportable} summary={summary.data} testId="overview-export" />}
     </>
   );
+}
+
+/** Phần dưới bộ chọn kỳ + dãy tab (khối sticky của trang): với "Tất cả" (admin) là dòng "Kỳ này…" + bộ lọc pháp nhân +
+ * nút "Xuất Excel" của dashboard nền tảng; dashboard ticket giữ dòng kỳ của nó trong thân nên ở đây không có gì. Cùng `platformSummaryKey`
+ * (qua `usePlatformSummary`) với `PlatformPanel` ⇒ không gọi API thêm. */
+export function OverviewSubheader({ win }: { win: TicketWindow }) {
+  const { dep } = useScope(win);
+  return dep.isAll ? <PlatformHeader win={win} /> : null;
 }
 
 function Dashboard({ scope }: { scope: TicketScope }) {
