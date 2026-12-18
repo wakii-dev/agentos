@@ -24,7 +24,7 @@ MR_TO_MAIN = {**MR, "CI_MERGE_REQUEST_TARGET_BRANCH_NAME": "main", "CI_MERGE_REQ
 BRANCH = {"CI_COMMIT_BRANCH": "feat/1-x", "CI_COMMIT_REF_PROTECTED": "false"}
 RUN_CI = {"RUN_CI": "true"}
 OPEN_MR = {"CI_OPEN_MERGE_REQUESTS": "frt/agentos!7"}
-POST_MERGE_JOBS = {"close-merged-issues", "deploy-eks"}
+POST_MERGE_JOBS = {"close-merged-issues", "deploy-eks", "release-external-skills"}  # the last: manual, #3320
 AUTO_DEPLOY_JOBS = {"auto-deploy-plan", "auto-deploy-run"}  # #2679: the whole pipeline of the 10-minute schedule on `ci`
 AUTO_DEPLOY = {"CI_PIPELINE_SOURCE": "schedule", "AUTO_DEPLOY_EKS": "true", "CI_COMMIT_BRANCH": "ci", "CI_COMMIT_REF_PROTECTED": "true"}
 
