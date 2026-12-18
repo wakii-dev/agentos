@@ -19,6 +19,8 @@ decided approval of another domain, visible to its own decider.
 Red when reverted:
   * priority / project / ticket / created / decided_by group dropped from ``approval_matches``
                                                          → test_*_group_* and test_route_*
+  * ``mail_view.ticket_key`` / ``subject``, ``payload.title`` / ``summary`` dropped from the search,
+    or ``mail_view`` dropped from ``project_of``         → test_mail_*, test_a_card_with_only_*
   * ``NONE_TOKEN`` handling                              → test_priority_none_*, test_project_none_*
   * missing ``created_at`` kept while a range is given   → test_created_range_*
   * ``f.apply`` moved before ``_only_assigned``/merge     → test_route_filter_never_widens_*,
@@ -165,6 +167,79 @@ def test_description_and_captured_at_are_not_searched():
                      captured_at="2026-11-10T09:00:00+00:00")
     assert _ids([row], ticket="vpnword") == []
     assert _ids([row], ticket="2026-11") == []
+
+
+def _mail_row(approval_id: str, *, ticket_key=None, subject=None, title=None, summary=None,
+              mail_view="__build__", ticket_view=None) -> dict:
+    payload: dict = {}
+    if title is not None:
+        payload["title"] = title
+    if summary is not None:
+        payload["summary"] = summary
+    if mail_view == "__build__":
+        view = {k: v for k, v in (("ticket_key", ticket_key), ("subject", subject))
+                if v is not None}
+        mail_view = view or None
+    if mail_view is not None:
+        payload["mail_view"] = mail_view
+    if ticket_view is not None:
+        payload["ticket_view"] = ticket_view
+    return {"approval_id": approval_id, "payload": payload}
+
+
+def test_mail_approval_is_found_by_ticket_key_case_insensitively_and_by_subject_part():
+    rows = [_mail_row("m1", ticket_key="TADS-12", subject="Re: Reset password for Linh"),
+            _mail_row("m2", ticket_key="FADS-7", subject="Invoice")]
+    assert _ids(rows, ticket="tads-12") == ["m1"]  # red if mail_view.ticket_key not read
+    assert _ids(rows, ticket="FADS") == ["m2"]
+    assert _ids(rows, ticket="reset pass") == ["m1"]  # red if mail_view.subject not read
+    assert _ids(rows, ticket="nothing") == []
+
+
+def test_a_card_with_only_a_payload_title_or_summary_is_searchable_by_them():
+    rows = [_mail_row("t1", title="Send the weekly report"), _mail_row("t2", summary="Quota bump"),
+            _mail_row("t3")]
+    assert _ids(rows, ticket="WEEKLY") == ["t1"]  # red if payload.title not read
+    assert _ids(rows, ticket="quota") == ["t2"]  # red if payload.summary not read
+    assert _ids(rows, ticket="zzz") == []
+
+
+def test_mail_project_is_the_uppercase_ticket_key_prefix():
+    row = _mail_row("m1", ticket_key="tads-12")
+    assert project_of(row) == "TADS"
+    assert _ids([row, _mail_row("m2")], project=["tads"]) == ["m1"]
+    assert _ids([row, _mail_row("m2")], project=[NONE_TOKEN]) == ["m2"]
+
+
+@pytest.mark.parametrize("key", ["junk", "TADS-", "TADS-1-2", "", "  ", 7, None])
+def test_a_malformed_mail_ticket_key_has_no_project(key):
+    assert project_of(_mail_row("m", ticket_key=key, mail_view={"ticket_key": key})) is None
+
+
+def test_ticket_view_issue_key_wins_over_mail_view():
+    row = _mail_row("m", ticket_key="FADS-1", ticket_view={"issue_key": "TADS-2"})
+    assert project_of(row) == "TADS"
+    bad_view = _mail_row("m", ticket_key="FADS-1", ticket_view={"issue_key": "junk"})
+    assert project_of(bad_view) == "FADS"  # a malformed ticket_view key does not shadow it
+
+
+def test_facets_include_the_project_of_a_mail_approval():
+    facets = approval_facets([_mail_row("m1", ticket_key="FADS-3"), _row("a", key="TADS-1")])
+    assert facets["projects"] == ["FADS", "TADS"] and facets["has_no_project"] is False
+
+
+@pytest.mark.parametrize("bad", ["text", 5, ["TADS-1"]])
+def test_a_mail_view_that_is_not_an_object_is_ignored(bad):
+    row = _mail_row("m", mail_view=bad, title="Hello")
+    assert project_of(row) is None
+    assert _ids([row], ticket="tads") == []
+    assert _ids([row], ticket="hello") == ["m"]  # the rest of the payload is still read
+
+
+def test_other_mail_view_fields_are_not_searched():
+    row = _mail_row("m", mail_view={"to": ["boss@example.com"], "body": "secretword"})
+    assert _ids([row], ticket="secretword") == []
+    assert _ids([row], ticket="boss") == []
 
 
 def test_ticket_search_is_plain_text_not_a_pattern():
