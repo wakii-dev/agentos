@@ -53,8 +53,10 @@ ticket), go straight through phase A in ONE turn and write `plan.html`, then sen
    so there is one copy.
 2. Create the account profile of the team as the `agentos-api` skill says
    (`~/.config/agentos-api/<profile>.env`, mode 0600; `agentos-api/env.example` gives the
-   CI address). Use the CI account of the team's own chain: the catalog and every check
-   answer for that account's tenant.
+   CI address). On Windows there is no `chmod`: keep the file in your own user folder, the
+   script checks its access list instead (only you, SYSTEM and Administrators). Use the CI
+   account of the team's own chain: the catalog and every check answer for that account's
+   tenant.
    - The account is a **password account on CI**, one per chain, asked from the AgentOS
      team (a company SSO account cannot sign in through the API).
    - To read and to design a NEW workflow, the account needs to see the chain's workflows
@@ -64,7 +66,8 @@ ticket), go straight through phase A in ONE turn and write `plan.html`, then sen
      must be the workflow's owner or the tenant admin. Ask the chain's tenant admin for it.
      Without it the plan is still written; it lists the missing right as work for the
      chain's admin.
-3. You need `python3` (3.10 or newer). Nothing else is installed.
+3. You need `python3` (3.10 or newer). Nothing else is installed. On Windows the command is
+   often `python` or `py -3`; the scripts read and print UTF-8 there too.
 4. Check: `python3 <skills dir>/agentos-api/scripts/agentos_api.py --whoami` prints the
    account's display name and roles.
 

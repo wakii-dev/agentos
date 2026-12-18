@@ -31,6 +31,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _stdio  # noqa: E402,F401  (UTF-8 output on Windows)
 import _plan_file  # noqa: E402
 import _plan_model  # noqa: E402
 import _plan_next  # noqa: E402

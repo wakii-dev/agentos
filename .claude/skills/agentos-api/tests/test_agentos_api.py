@@ -568,3 +568,42 @@ def test_a_body_that_carries_a_masked_value_is_not_sent(home, fake):
     assert "definition.steps[0].params.page_token" in refused.stderr
     assert fake.paths("POST").count("/api/workflows/wf_1/source-edits") == 0
 
+
+
+
+# ── Windows: the 0600 rule on the access list (#3385) ────────────────────────
+
+acl = api.private_file
+USER = "S-1-5-21-1-2-3-1001"
+
+
+@pytest.mark.parametrize("aces,ok", [
+    ([(0, 0, USER), (0, 0, "S-1-5-18"), (0, 0, "S-1-5-32-544")], True),   # usual home folder
+    ([(0, 0, USER), (0, 0x08, "S-1-3-0")], True),                         # inherit-only entry
+    ([(0, 0, USER), (1, 0, "S-1-1-0")], True),                            # a deny entry
+    ([(0, 0, USER), (0, 0, "S-1-5-32-545")], False),                      # Users can read
+    ([(0, 0, USER), (0, 0, "S-1-1-0")], False),                           # Everyone
+    ([(0, 0, "S-1-5-21-1-2-3-1002")], False),                             # another account
+    ([(0, 0, USER), (5, 0, None)], False),                                # unread entry type
+    (None, False),                                                        # no access list
+])
+def test_windows_access_list_rule(aces, ok):
+    assert (acl.acl_problem(aces, USER) is None) is ok
+
+
+def test_windows_profile_is_checked_on_the_access_list(home, monkeypatch):
+    # stat says 0666 on Windows for every file: the mode bits are not read there,
+    # the access list decides, and an unreadable or shared one is refused.
+    path = home / "wide.env"
+    path.write_text("x=1\n", encoding="utf-8")
+    path.chmod(0o666)
+    monkeypatch.setattr(api.private_file, "WINDOWS", True)
+    monkeypatch.setattr(api.private_file, "private_problem", lambda p: None)
+    api._assert_private(path, "profile file")
+    monkeypatch.setattr(api.private_file, "private_problem",
+                        lambda p: "other accounts can open it (S-1-5-32-545)")
+    with pytest.raises(api.Refused, match="icacls"):
+        api._assert_private(path, "profile file")
+    monkeypatch.setattr(api.private_file, "WINDOWS", False)
+    with pytest.raises(api.Refused, match="0600"):
+        api._assert_private(path, "profile file")
