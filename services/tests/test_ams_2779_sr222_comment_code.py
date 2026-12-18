@@ -117,6 +117,6 @@ def test_versions():
     pack = json.loads((PACKS / "ams-w2-order-payment-investigation.json").read_text("utf-8"))
     overlay = json.loads((PACKS / "authoring/ams-w2-order-payment-investigation.json").read_text("utf-8"))
     frag = json.loads((PACKS / "authoring/fragments/wf_ams_sr_22_2.json").read_text("utf-8"))
-    assert _wf()["version"] == frag["workflow"]["version"] == "1.7.0"  # 1.6.0 / 1.7.0: #3379
+    assert _wf()["version"] == frag["workflow"]["version"] == "1.8.0"  # 1.6.0–1.8.0: #3379
     assert _wf() == frag["workflow"]
-    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.106"  # pin cũ 0.7.53 đã lạc hậu từ lâu (#3379)
+    assert pack["pack_version"] == overlay["pack"]["pack_version"] == "0.7.107"  # pin cũ 0.7.53 đã lạc hậu từ lâu (#3379)

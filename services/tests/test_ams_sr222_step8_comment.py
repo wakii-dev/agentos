@@ -43,18 +43,12 @@ def _note(wf: dict, **col_extra) -> str:
     return evaluate(_exprs(wf, "s03d_ticket_text")["monitor_note"], {"col": col})
 
 
-# ── ý 1 ─────────────────────────────────────────────────────────────────────────
+# ── ý 1 (TADS-69096): lời AMS cho mã CTKM không tồn tại ────────────────────────
 def test_a_promotion_code_that_does_not_exist_is_asked_about_in_the_words_ams_uses():
     wf = _wf()
     note = _note(wf, check_id="promo_code_not_found", asked_unknown_text=BAD)
     assert note == ("Dear [~chiennd22], check thấy CTKM KM-0126-03828374 không tồn tại, "
-                    "nhờ anh/chị chỉnh sửa & bổ sung Mã CTKM lên Description giúp em nhé.")
-
-
-def test_the_code_is_named_so_the_requester_knows_which_one_to_fix():
-    """SR-23.2 nêu mã từ lâu; SR-22.2 trước đây cũng nêu — không được rơi mất."""
-    wf = _wf()
-    assert BAD in _note(wf, check_id="promo_code_not_found", asked_unknown_text=BAD)
+                    "nhờ anh/ chị chỉnh sửa & bổ sung Mã CTKM lên Description giúp em nhé.")
 
 
 def test_several_unknown_codes_are_all_named():
@@ -63,38 +57,45 @@ def test_several_unknown_codes_are_all_named():
     assert BAD in note and "KM-9999-999" in note
 
 
-# ── ý 2 ─────────────────────────────────────────────────────────────────────────
-def test_a_ticket_that_is_both_incomplete_and_wrong_gets_one_comment_not_two_lines():
-    """Đỏ khi quay lại: trước đây mảnh «mã đơn chưa khớp» đứng riêng, không có «Dear»."""
+# ── ý 2 (TADS-69131): một loại lỗi giữ câu cũ, từ hai loại mới đánh số ─────────
+# Khuôn do AMS chốt 17/12 và SR-23.2 1.13.0 (#3376) đã dựng — SR-22.2 phải trùng từng chữ.
+def test_one_kind_of_problem_keeps_the_sentence_that_was_already_approved():
+    """Thiếu NHIỀU trường vẫn chỉ là MỘT loại lỗi ⇒ không đánh số."""
+    wf = _wf()
+    note = _note(wf, check_id="info_incomplete", missing=["CTKM", "thời gian áp dụng"])
+    assert "1)" not in note
+    assert note == ("Dear [~chiennd22], chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm "
+                    "thông tin như sau: CTKM; thời gian áp dụng.")
+
+
+def test_two_kinds_of_problem_become_one_numbered_comment():
+    """Đỏ khi quay lại: mảnh «mã đơn chưa khớp» từng đứng riêng một dòng, không có «Dear»."""
     wf = _wf()
     note = _note(wf, order_mismatch=1, code_valid=0, missing=["CTKM"],
                  summary_order_codes=["80006293511794816299577"],
                  desc_order_codes=["80006293511794816299576"],
                  check_id="promo_code_not_found", asked_unknown_text=BAD)
     assert note.count("Dear ") == 1
-    assert note.startswith("Dear [~chiennd22], chưa đủ cơ sở để kiểm tra nhờ anh/chị check lại "
-                           "và chỉnh sửa/bổ sung lên Description các thông tin như sau:\n")
-    body = note.split(":\n", 1)[1].split("\n")
-    assert body[0] == ("1) Thông tin mã đơn hàng chưa khớp ở Tiêu đề (80006293511794816299577) "
-                       "và Description (80006293511794816299576)")
-    assert body[1] == "2) Thiếu thông tin CTKM"
-    assert body[2] == "3) Chương trình khuyến mãi KM-0126-03828374 không tồn tại"
+    head, body = note.split(":\n", 1)
+    assert head == ("Dear [~chiennd22], chưa đủ cơ sở để kiểm tra nhờ anh/ chị check lại và "
+                    "chỉnh sửa/ bổ sung lên Description các thông tin như sau")
+    assert body.split("\n") == [
+        "1) Thông tin mã đơn hàng chưa khớp ở Tiêu đề (80006293511794816299577) "
+        "và Description (80006293511794816299576)",
+        "2) Chương trình khuyến mãi KM-0126-03828374 không tồn tại",
+        "3) Thiếu thông tin CTKM"]
 
 
-def test_the_items_are_numbered_in_order_and_none_is_dropped():
-    wf = _wf()
-    note = _note(wf, code_valid=0, missing=["CTKM", "thời gian áp dụng"])
-    lines = note.split(":\n", 1)[1].split("\n")
-    assert [l[:3] for l in lines] == ["1) ", "2) ", "3) "]
-    assert len(lines) == 3
-
-
-def test_a_single_problem_is_written_as_a_sentence_not_as_a_one_item_list():
-    wf = _wf()
-    note = _note(wf, missing=["CTKM"])
-    assert "1)" not in note
-    assert note == ("Dear [~chiennd22], chưa đủ cơ sở để kiểm tra, nhờ anh/chị check lại và "
-                    "chỉnh sửa/bổ sung lên Description: Thiếu thông tin CTKM.")
+def test_the_wording_is_the_same_as_the_sister_use_case():
+    """SR-22.2 và SR-23.2 cùng một khuôn comment — lệch chữ là requester thấy ngay."""
+    pack = json.loads((PACKS / "ams-w2-order-payment-investigation.json").read_text("utf-8"))
+    sr232 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_sr_23_2")
+    theirs = next(d["expr"] for s in sr232["definition"]["steps"] if s["id"] == "s03d_ticket_text"
+                  for d in s["params"]["derivations"] if d["as"] == "handoff_reply_text")
+    ours = _exprs(_wf(), "s03d_ticket_text")["monitor_note"]
+    phrase = ("chưa đủ cơ sở để kiểm tra nhờ anh/ chị check lại và chỉnh sửa/ bổ sung lên "
+              "Description các thông tin như sau:")
+    assert phrase in theirs and phrase in ours
 
 
 def test_an_order_that_does_not_exist_keeps_its_own_sentence():
@@ -199,5 +200,5 @@ def test_the_conclusion_and_the_sentence_both_read_the_live_list():
 
 def test_the_authoring_fragment_and_the_finished_pack_agree():
     frag = json.loads(AUTHORING.read_text("utf-8"))
-    assert frag["workflow"]["version"] == _wf()["version"] == "1.7.0"
+    assert frag["workflow"]["version"] == _wf()["version"] == "1.8.0"
     assert frag["workflow"]["definition"]["steps"] == _wf()["definition"]["steps"]

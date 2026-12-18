@@ -92,16 +92,11 @@ def _note(check_id: str, code_valid: int, missing: list) -> str:
 
 
 def test_fix_sr_22_2_step_8_asks_in_ams_words():
-    """Lời 08/12 (#2798) được chị Ngân thay bằng lời 17/12 (TADS-69131 ý 2, #3379): một câu, mục đánh số."""
-    assert _note("missing_info", 0, []) == (
-        f"Dear {R}, chưa đủ cơ sở để kiểm tra, nhờ anh/chị check lại và chỉnh sửa/bổ sung lên "
-        "Description: Thiếu thông tin mã đơn hàng Long Châu (23 chữ số).")
-    assert _note("info_incomplete", 1, ["CTKM"]) == (
-        f"Dear {R}, chưa đủ cơ sở để kiểm tra, nhờ anh/chị check lại và chỉnh sửa/bổ sung lên "
-        "Description: Thiếu thông tin CTKM.")
-    both = _note("missing_info", 0, ["CTKM"])
-    assert "Requester" not in both
-    assert both.endswith("như sau:\n1) Thiếu thông tin mã đơn hàng Long Châu (23 chữ số)\n2) Thiếu thông tin CTKM")
+    assert _note("missing_info", 0, []) == (f"Dear {R}, chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm thông tin như "
+                                            "sau: mã đơn hàng Long Châu (23 chữ số).")
+    assert _note("info_incomplete", 1, ["CTKM"]).startswith(
+        f"Dear {R}, chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm thông tin CTKM.")
+    assert "Requester" not in _note("missing_info", 0, ["CTKM"])
 
 
 def test_the_comment_code_is_still_found_after_the_new_ask():

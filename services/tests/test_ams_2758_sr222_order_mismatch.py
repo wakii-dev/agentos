@@ -29,16 +29,13 @@ def test_tads_68322_summary_and_description_with_different_order_codes_ask_inste
            "assignee_row": None, "monitor": "ngannn10", "order_mismatch": 1, "summary_order_codes": [A],
            "desc_order_codes": [B], "has_promo": 0, "order_found": 0, "evidence_ref": None}
     out = _derive(WF, "s03d_ticket_text", [row])[0]
-    # #3379 (TADS-69131 ý 2): mảnh này từng đứng riêng một dòng, không có «Dear» — giờ gộp vào câu hỏi
-    assert out["ticket_note"] == ("Dear anh/chị, chưa đủ cơ sở để kiểm tra, nhờ anh/chị check lại và "
-                                  f"chỉnh sửa/bổ sung lên Description: Thông tin mã đơn hàng chưa khớp "
-                                  f"ở Tiêu đề ({A}) và Description ({B}).")
+    assert out["ticket_note"] == (f"Thông tin mã đơn hàng chưa khớp ở Tiêu đề ({A}) và Description ({B}), nhờ Requester "
+                                  "kiểm tra lại và sửa cho đúng một mã đơn.")
     assert out["handoff_assignee"] == "ngannn10" and out["handoff_confirmed"] is False and out["handoff_pl"] is None
     # không lệch nhưng thiếu mã ⇒ câu hỏi cũ giữ nguyên
     old = _derive(WF, "s03d_ticket_text", [{**row, "order_mismatch": 0, "order_code": ""}])[0]
-    assert old["ticket_note"] == ("Dear anh/chị, chưa đủ cơ sở để kiểm tra, nhờ anh/chị check lại và "
-                                  "chỉnh sửa/bổ sung lên Description: Thiếu thông tin mã đơn hàng Long Châu "
-                                  "(23 chữ số).")  # #2798 (TADS-68422), lời mới #3379 (TADS-69131 ý 2)
+    assert old["ticket_note"] == ("Dear anh/chị, chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm thông tin như sau: "
+                                  "mã đơn hàng Long Châu (23 chữ số).")  # #2798 (TADS-68422)
 
 
 def test_the_same_code_in_both_places_or_only_one_place_is_looked_up_as_before():
