@@ -116,7 +116,7 @@ an installed table, a server and tool the workflow's pack declares. Anything els
 and still needs a pack change.
 
 ```bash
-$A GET /workflows/<wf_id>/source --max-bytes 2000000 > /tmp/source.json
+$A GET /workflows/<wf_id>/source --out source.json   # whole, never cut
 #   → {workflow_id, version, source_version, source_origin: "pack"|"api", pack_id, stale, definition}
 ```
 

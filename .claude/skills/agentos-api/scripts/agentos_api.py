@@ -28,6 +28,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import form_upload  # noqa: E402  (sibling module of this script)
+from answer import MASK, _masked_paths, _parse, error_view, mask, render, shown  # noqa: E402,F401
 import private_file  # noqa: E402  (sibling module of this script)
 
 EXIT_OK, EXIT_API, EXIT_REFUSED, EXIT_LOGIN = 0, 1, 2, 3
@@ -51,12 +52,6 @@ LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})   # plain http onl
 #: The one route that only a ``ci`` profile may call (R-7).
 CI_ONLY = frozenset({("POST", "/runs")})
 
-MASK = "***"
-_SECRET_SUFFIX = re.compile(r"(token|secret|password|passwd|authorization|cookie"
-                            r"|(api|private|access)[_-]?key)$", re.IGNORECASE)
-_SECRET_ANYWHERE = re.compile(r"secret|password|passwd", re.IGNORECASE)
-_JWT = re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+")
-_BEARER = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}")
 _PROFILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$")
 
 
@@ -323,57 +318,6 @@ def call_api(profile: dict[str, str], cache_path: Path, method: str, path: str,
                      content_type=content_type)
 
 
-# ── output ───────────────────────────────────────────────────────────────────
-
-def _is_secret_key(key: str) -> bool:
-    return bool(_SECRET_SUFFIX.search(key) or _SECRET_ANYWHERE.search(key))
-
-
-def mask(value, key: str = ""):
-    """Hide the value of every secret-like key; numbers, booleans and null stay."""
-    if key and _is_secret_key(key) and value not in (None, "", [], {}) \
-            and not isinstance(value, (bool, int, float)):
-        return MASK
-    if isinstance(value, dict):
-        return {k: mask(v, str(k)) for k, v in value.items()}
-    if isinstance(value, list):
-        return [mask(v) for v in value]
-    return value
-
-
-def _parse(raw: bytes):
-    text = raw.decode("utf-8", errors="replace")
-    try:
-        return json.loads(text)
-    except ValueError:
-        return text
-
-
-def render(data, max_bytes: int) -> str:
-    text = data if isinstance(data, str) else json.dumps(mask(data), ensure_ascii=False, indent=1)
-    text = _BEARER.sub(f"Bearer {MASK}", _JWT.sub(MASK, text))
-    raw = text.encode("utf-8")
-    if len(raw) <= max_bytes:
-        return text
-    cut = raw[:max_bytes].decode("utf-8", errors="ignore")
-    return (f"{cut}\n... [cut: {max_bytes} of {len(raw)} bytes shown; narrow the request "
-            "or raise --max-bytes]")
-
-
-def error_view(status: int, raw: bytes) -> dict:
-    body = _parse(raw)
-    view: dict = {"http_status": status}
-    if isinstance(body, dict):
-        keys = ("code", "title", "detail", "resolution", "location", "errors", "trace_id",
-                # what a refused publish of a draft says to do next (review #3320)
-                "reason", "next", "version_id", "test_runs")
-        picked = {k: body[k] for k in keys if body.get(k) is not None}
-        view.update(picked or {"body": body})
-    else:
-        view["body"] = body
-    return view
-
-
 # ── command line ─────────────────────────────────────────────────────────────
 
 def _read_body(source: str | None) -> bytes | None:
@@ -393,17 +337,6 @@ def _read_body(source: str | None) -> bytes | None:
                       "this script hid the real value when it printed the answer, so sending "
                       "it back would overwrite the value — put the real value back")
     return json.dumps(data).encode("utf-8")
-
-
-def _masked_paths(value, path: str = "") -> list[str]:
-    """Paths whose value is exactly the mask :func:`mask` prints."""
-    if value == MASK:
-        return [path or "(body)"]
-    if isinstance(value, dict):
-        return [p for k, v in value.items() for p in _masked_paths(v, f"{path}.{k}" if path else str(k))]
-    if isinstance(value, list):
-        return [p for i, v in enumerate(value) for p in _masked_paths(v, f"{path}[{i}]")]
-    return []
 
 
 def _parse_query(pairs: list[str]) -> list[tuple[str, str]]:
@@ -433,6 +366,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="allow a non-GET call (only after the user agreed to the change)")
     ap.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_BYTES,
                     help=f"cut the output at this size (default {DEFAULT_MAX_BYTES})")
+    ap.add_argument("--out", metavar="FILE", help="write the whole answer (masked, never cut) "
+                    "to FILE and print only its size")
     ap.add_argument("--routes", action="store_true", help="print the allowlist and exit")
     ap.add_argument("--whoami", action="store_true",
                     help="GET /auth/me; prints only the display name and the roles")
@@ -444,6 +379,9 @@ def run(argv: list[str]) -> int:
     args = ap.parse_args(argv)
     if args.max_bytes < 1:
         raise Refused("--max-bytes must be at least 1")
+    out = Path(args.out) if args.out else None
+    if out is not None and (out.is_dir() or not out.parent.is_dir()):
+        raise Refused(f"--out {args.out}: not a file in an existing folder")
     routes = load_routes()
     if args.routes:
         for route in routes:
@@ -476,7 +414,16 @@ def run(argv: list[str]) -> int:
     data = _parse(raw)
     if args.whoami and isinstance(data, dict):
         data = {"name": data.get("name"), "roles": data.get("roles")}
-    print(render(data, args.max_bytes))
+    if out is None:
+        print(render(data, args.max_bytes))
+        return EXIT_OK
+    raw = shown(data).encode("utf-8")
+    try:
+        out.write_bytes(raw)
+    except OSError as exc:  # the call was made: not a refusal
+        print(f"--out {args.out} could not be written: {exc}", file=sys.stderr)
+        return EXIT_API
+    print(f"wrote {len(raw)} bytes to {args.out}")
     return EXIT_OK
 
 

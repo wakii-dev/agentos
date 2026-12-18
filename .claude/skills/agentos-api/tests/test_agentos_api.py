@@ -495,6 +495,30 @@ def test_output_is_cut_at_max_bytes(home, fake):
     assert "[cut:" not in full.stdout and json.loads(full.stdout)["total"] == 1
 
 
+def test_out_writes_the_whole_masked_answer_and_prints_only_its_size(home, fake, tmp_path):
+    write_profile(home, fake.url)
+    cut = cli(home, "GET", "/admin/mcp/servers", "--query", "tenant_id=t1", "--max-bytes", "50")
+    assert "--out FILE" in cut.stdout                 # the cut tells how to get it whole (#3404)
+    target = tmp_path / "servers.json"
+    out = cli(home, "GET", "/admin/mcp/servers", "--query", "tenant_id=t1", "--max-bytes", "50",
+              "--out", str(target))
+    assert out.returncode == 0, out.stderr
+    text = target.read_text(encoding="utf-8")
+    assert out.stdout.strip() == f"wrote {len(text.encode())} bytes to {target}"
+    server = json.loads(text)["servers"][0]           # whole, despite --max-bytes 50
+    assert server["client_secret"] == "***" and server["token_strategy"] == "user"
+    for leak in ("s3cr3t-value", "hunter2-value", "tok-value", "eyJhbGci", PASSWORD):
+        assert leak not in text
+
+
+def test_out_into_a_missing_folder_is_refused_before_any_request(home, fake, tmp_path):
+    write_profile(home, fake.url)
+    for target in (tmp_path / "no-such-dir" / "x.json", tmp_path):
+        out = cli(home, "GET", "/workflows", "--out", str(target))
+        assert out.returncode == 2 and "--out" in out.stderr
+    assert fake.requests == []
+
+
 def test_bad_usage_exits_2(home, fake):
     write_profile(home, fake.url)
     assert cli(home).returncode == 2
