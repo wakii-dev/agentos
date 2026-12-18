@@ -32,6 +32,8 @@ CellFn = Callable[[dict, str], Any]
 BUSINESS_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 
 _LINK_SCHEMES = ("https://", "http://")
+#: The look of a link cell (Excel's own "Hyperlink" blue, underlined).
+LINK_COLOR = "0563C1"
 
 
 def local_time(value: Any) -> datetime | None:
@@ -56,11 +58,18 @@ def csv_bytes(columns: Columns, rows: Iterable[dict], cell: CellFn) -> bytes:
 
 def hyperlink(ws: Any, column: int, url_key: str, rows: Sequence[dict]) -> None:
     """Make column ``column`` (1-based) clickable for rows 2.. = ``rows``; the cell text
-    stays the URL. Only ``http(s)`` URLs become links."""
+    stays the URL, in the look of a link (blue, underlined, the cell's own font otherwise).
+    Only ``http(s)`` URLs become links."""
+    from openpyxl.styles import Font
+
     for i, row in enumerate(rows, start=2):
         url = row.get(url_key)
         if isinstance(url, str) and url.startswith(_LINK_SCHEMES):
-            ws.cell(row=i, column=column).hyperlink = url
+            cell = ws.cell(row=i, column=column)
+            cell.hyperlink = url
+            font = cell.font
+            cell.font = Font(name=font.name, sz=font.sz, b=font.b, i=font.i, color=LINK_COLOR,
+                             u="single")
 
 
 def append_sheet(workbook: Any, title: str, columns: Columns, rows: Sequence[dict],
@@ -90,5 +99,5 @@ def workbook_bytes(workbook: Any) -> bytes:
     return buf.getvalue()
 
 
-__all__ = ["BUSINESS_TZ", "CellFn", "Columns", "append_sheet", "csv_bytes", "hyperlink",
-           "local_time", "new_workbook", "workbook_bytes"]
+__all__ = ["BUSINESS_TZ", "CellFn", "Columns", "LINK_COLOR", "append_sheet", "csv_bytes",
+           "hyperlink", "local_time", "new_workbook", "workbook_bytes"]
