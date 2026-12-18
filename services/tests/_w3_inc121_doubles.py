@@ -33,7 +33,9 @@ TAILS = ("1210001", "1210002", "1210003", "1210004", "1210005", "1210006", "1210
          "1210022",
          # #2783 (2.2.0): portal mixed / unknown transaction types must not reroute (OQ-2)
          "1210023", "1210024",
-         "1230001", "1230002", "1230003", "1230004", "1230005", "1230006", "1230007")
+         "1230001", "1230002", "1230003", "1230004", "1230005", "1230006", "1230007",
+         # #3355: INC-12.3 whose partner image shows the PIS code as a run of digits (matched code)
+         "1230008")
 # F-80: PIS transaction codes that are runs of digits, built at run time (no run of 9+ digits in
 # the source): 23 digits (pis-app transaction.http shape) and 32 digits (finish-transaction dto)
 PIS_23 = SHOP + "7" * 18
@@ -47,6 +49,9 @@ BOOKING_ORDER = SHOP + "4" * 19
 BOOKING_PIS = SHOP + "2" * 27
 BOOKING_CUT = BOOKING_ORDER[:22]
 PIS_DIGIT_ORDERS[BOOKING_ORDER] = BOOKING_PIS
+# #3355: the same on an INC-12.3 online order (23 digits, built at run time)
+ONLINE_PIS_23 = ONLINE + "5" * 18
+PIS_DIGIT_ORDERS[f"{ONLINE}-MOCK-ORDER-1230008"] = ONLINE_PIS_23
 PIS_DIGIT_CODES = (*PIS_DIGIT_ORDERS.values(), BOOKING_ORDER)  # the codes the doubles build
 # F-81: a phone in groups — spaces in the OCR text, dots in the handler the extractor returns
 PHONE_SPACED = " ".join(("090", "111", "2222"))
@@ -128,6 +133,7 @@ IMAGES: dict[str, dict[str, str | None]] = {
     # F-80: the PIS code is a run of digits (masked in the OCR text before the extractor) — (ii)
     # finds it in the raw OCR text: as one run, printed in groups of 4, or a run that is not it
     "doi-tac-ma-pis-so-23.png": _partner(PIS_23),
+    "doi-tac-ma-pis-so-23-online.png": _partner(ONLINE_PIS_23),  # #3355: INC-12.3, matched code
     "doi-tac-ma-pis-so-32-nhom.png": _partner(" ".join(PIS_32[k:k + 4] for k in range(0, 32, 4))),
     "doi-tac-ma-pis-so-lech.png": _partner(OTHER_23),
     # AD-68: the long chat — the PIS code is masked in the text the extractor reads, (ii) finds it
@@ -270,14 +276,23 @@ def _with_digit_codes(fixture: dict, server: str) -> dict:
     import copy
 
     base_order, base_txn = _code("1210001"), "PIS-MOCK-1210001"
+
+    def base_of(order: str) -> str:  # #3355: an online (INC-12.3) order copies the online sample
+        return _code("1230001") if order.startswith(ONLINE) else base_order
+
     for tool in fixture.get("tools") or []:
         over = tool.get("fixture_overrides") or {}
         if server == "ict-order-read" and tool["name"] == "getOrderCheckSnapshot":
             for order in PIS_DIGIT_ORDERS:
-                over[order] = {**copy.deepcopy(over[base_order]), "orderCode": order}
+                if not order.startswith(ONLINE):
+                    over[order] = {**copy.deepcopy(over[base_order]), "orderCode": order}
+        elif server == "ict-order-read" and tool["name"] == "getOrderByOrderCode":
+            for order in PIS_DIGIT_ORDERS:  # #3355: the online (INC-12.3) orders read this tool
+                if order.startswith(ONLINE):
+                    over[order] = {**copy.deepcopy(over[base_of(order)]), "orderCode": order}
         elif server == "ict-pis-read" and tool["name"] == "getTransactionStatusByOrderCode":
             for order, txn in PIS_DIGIT_ORDERS.items():
-                pis = copy.deepcopy(over[base_order])
+                pis = copy.deepcopy(over[base_of(order)])
                 pis["internalReferenceCode"] = order
                 for t in pis["transactions"]:
                     t["transactionCode"] = txn

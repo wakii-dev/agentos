@@ -76,7 +76,7 @@ def test_golden_strict_and_broken_fails(tmp_path):
 
 def test_version_tables_and_servers():
     pack = load_pack(PACK_ID)
-    assert _wf(pack)["version"] == "1.5.0"
+    assert _wf(pack)["version"] == "1.6.2"  # #3350 bình luận của người (1.6.0, sửa 1.6.1); 1.5.0 trước đó
     tables = {t["name"]: t for t in pack["tables"]}
     assert {"ams_w4_inc_18_1_conclusions", "ams_w4_status_map", "ams_w4_pos_status"} <= set(tables)
     # owner 2026-11-23: INC-18.1 has its own table; the shared one stays as on ci (no INC-18.1 row)

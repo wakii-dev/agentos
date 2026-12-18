@@ -309,6 +309,13 @@ async def poll_once(store: Any, *, tenant_id: str, key: str, workspace: str) -> 
         open_run = open_spawned_run(store, tenant_id=tenant_id, origin=ORIGIN, source_ref=key,
                                     item_key=it.key, exclude_version=it.version)
         if open_run:
+            # #3353 P1: the newer version is HELD (same ledger row as the person-chain hold), so
+            # it is read again by the ``due`` path once the open run ends — NOT left to the
+            # watermark, which another ticket's update may already have moved past it.
+            if cursor.get("_recheck"):
+                ticket_hold.hold(store, key=spawn_key(ORIGIN, tenant_id, key, it.key, it.version),
+                                 tenant_id=tenant_id, source_ref=key, item_key=it.key,
+                                 item_version=it.version, workflow_id=target.id)
             held.append({"item_key": it.key, "version": it.version,
                          "open_run_id": open_run["run_id"], "status": open_run["status"]})
             record_run(worker=target.worker_id, workflow=target.id, trigger=ORIGIN,

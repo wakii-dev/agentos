@@ -85,12 +85,12 @@ def test_each_order_is_read_as_the_monitor_by_one_tool_and_the_ticket_by_the_own
 
 def test_the_hand_off_has_the_shape_of_the_sr23_conclusions_and_never_writes():
     steps = _steps()
-    a, b = steps["s03e_handoff"], steps["s03f_reply_handoff"]
+    a = steps["s03e_handoff"]
+    assert "s03f_reply_handoff" not in steps  # #3354: Bước 5 và Bước 8 cùng qua W1-02, không còn nhánh W1-04
     assert a["params"]["allowed_targets"] == ["wf_ams_w1_02"] and a["params"]["single_card"] is True and a["params"]["item_key"] == "${issue_key}:conclusion"
-    assert sorted(a["params"]["handoff_inputs"]) == sorted(["assignee_team", "epic", "evidence_filename", "evidence_ref", "issue_key", "issue_type", "labels",
-                                                           "monitor", "pl", "project_key", "reply_cause", "reply_result", "ticket_note"])
-    assert b["params"]["allowed_targets"] == ["wf_ams_w1_04"] and b["params"]["item_key"] == "${issue_key}:reply" and b["params"]["handoff_inputs"].keys() == {
-        "cause", "greeting", "issue_key", "keep_status", "requester_action", "result"}
+    assert sorted(a["params"]["handoff_inputs"]) == sorted(["assignee", "assignee_team", "confirmed", "epic", "evidence_filename", "evidence_ref", "issue_key",
+                                                           "issue_type", "issue_type_to", "labels", "monitor", "pl", "project_key", "reply_cause",
+                                                           "reply_result", "team_comment"])
     assert "jira_add_comment" not in json.dumps(steps) and "jira_transition" not in json.dumps(steps)
 
 
@@ -163,13 +163,13 @@ def _cases():
 def test_only_the_business_code_makes_an_order_absent_and_any_other_failure_is_a_neutral_stop():
     cases = _cases()
     absent = cases["vac_not_found_403_oms_00602"]["expect"]["decisions"]
-    assert absent["outputs.s03a_detect.decisions.0.check_id"] == "order_not_found" and absent["outputs.s03f_reply_handoff.target_workflow"] == "wf_ams_w1_04"
+    assert absent["outputs.s03a_detect.decisions.0.check_id"] == "order_not_found" and absent["outputs.s03e_handoff.target_workflow"] == "wf_ams_w1_02"
+    assert absent["outputs.s03e_handoff.inputs.issue_type_to"] == "Support Request" and "không tồn tại" in absent["outputs.s03e_handoff.inputs.team_comment"]
     for cid, verdict in (("vac_other_403_without_business_code_is_a_neutral_stop", "lookup_denied"), ("vac_401_is_a_neutral_stop", "lookup_error"),
                          ("vac_500_is_a_neutral_stop", "lookup_error"), ("vac_504_is_a_neutral_stop", "lookup_error"),
                          ("vac_empty_answer_is_a_neutral_stop", "lookup_error"), ("vac_answer_for_another_order_is_a_neutral_stop", "lookup_error")):
         d = cases[cid]["expect"]["decisions"]
         assert d["outputs.s03a_detect.decisions.0.check_id"] == verdict and d["outputs.s03e_handoff.target_workflow"] == {"$present": False}
-        assert d["outputs.s03f_reply_handoff.target_workflow"] == {"$present": False}
     stops = _steps()["s03d_ticket_text"]["inputs"]["rows"][0]["stops"]
     assert not re.search(r"chưa được phép|không có quyền|quyền trên|Monitor|từ chối", json.dumps(stops["lookup_denied"], ensure_ascii=False), re.I)
     neutral = "Chưa đọc được đơn từ hệ thống bán hàng tiêm chủng, chưa rõ nguyên nhân. AMS kiểm tra và xử lý tiếp."

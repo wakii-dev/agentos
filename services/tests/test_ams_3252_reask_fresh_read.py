@@ -26,6 +26,7 @@ from services.tests.test_ams_2333_required_data import PACKS, _derive, _load, _r
 
 CLAUSE = "AMS đã nhận phản hồi nhưng thông tin chưa hợp lệ."
 HOLD_TAIL = " and not s05h_reask_hold.rows_derived.0.hold"
+POST_TAIL = " and not s05q_post_check.rows_derived.0.skip"  # #3353 adds this after the hold clause
 
 UC = "SR-22.1"
 KEY = "TADS-69013"
@@ -114,7 +115,7 @@ def _round(comments: list[dict], ledger: list[dict], *, reread: list[dict] | Non
     v.update(s07d_fields={"rows_derived": [{"applies": 0, "monitor": MONITOR}]},
              s07b_route={"rows_mapped": [{"use_case": UC, "workflow_id": "wf_ams_sr_22_1"}]},
              s01t_tracking={"rows_derived": [{"skip": 0}]})
-    card, cmt = (steps[s]["guard"] for s in ("s04_approval", "s05_jira_add_comment"))
+    card, cmt = (steps[s]["guard"].removesuffix(POST_TAIL) for s in ("s04_approval", "s05_jira_add_comment"))
     return {"vars": v, "ask": v["s05a_ask_text"]["rows_derived"][0], "s03b": v["s03b_ask_reasons"]["rows_derived"][0],
             "hold": (v.get("s05h_reask_hold", {}).get("rows_derived") or [{}])[0],
             "card": eval_guard_tristate(card, v), "comment": eval_guard_tristate(cmt, v),
@@ -164,8 +165,10 @@ def test_a_wrong_reply_during_the_run_is_still_asked_again_with_the_sentence_and
     fresh = got["vars"]["s05l_comment_history"]["rows_derived"][0]
     assert fresh["has_rules"] == 1 and WRONG in fresh["key"]  # re-scored on the reply (old s05l: no rules)
     assert fresh["present"] == got["vars"]["s03r_required"]["rows_derived"][0]["present"]
-    assert (got["hold"]["hold"], got["hold"]["score_changed"]) == (0, 0)
-    assert (got["card"], got["comment"]) == (True, True)
+    # #3353: ANY new comment of a person between the two reads holds this run (the score did not change, the
+    # reply is still wrong); the next scan reads it and asks again with the sentence and the same item
+    assert (got["hold"]["hold"], got["hold"]["score_changed"]) == (1, 0)
+    assert (got["card"], got["comment"]) == (False, False)
     assert got["ask"]["posted_before"] == 0 and CLAUSE in got["ask"]["body"] and ASK_ITEM in got["ask"]["body"]
 
 
@@ -229,7 +232,7 @@ def test_s05l_keeps_the_ledger_indexes_s05a_reads_and_scores_with_the_inputs_of_
 def test_the_hold_gates_both_the_card_and_the_comment_and_is_decided_before_them():
     steps = _steps()
     for sid in ("s04_approval", "s05_jira_add_comment"):
-        assert steps[sid]["guard"].endswith(HOLD_TAIL), sid
+        assert steps[sid]["guard"].removesuffix(POST_TAIL).endswith(HOLD_TAIL), sid
         assert "s05h_reask_hold" in steps[sid]["depends_on"], sid
     hold = steps["s05h_reask_hold"]
     assert hold["skill_ref"] == {"skill_id": "column_derive", "version": "1.0.1"}

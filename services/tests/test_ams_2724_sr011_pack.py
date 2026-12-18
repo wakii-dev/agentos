@@ -278,11 +278,11 @@ def test_w1_has_exactly_the_customer_code_and_full_name_rows_and_the_versions_ar
     assert re.compile(rows["customer_code"]["pattern"]).groups == 0  # one match = the code (LP or 15 digits)
     assert re.compile(rows["full_name"]["pattern"]).groups == 2  # (name before LP) | (name after a «họ tên» label)
     assert table["version"] == "1.37.0"  # 1.23.0 = the two rows; 1.24.0 = the LC code may be LP… or LCV… (any number of digits); 1.33.0 a TCQG code passes the name row
-    assert next(w for w in _w1()["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.165.0"
+    assert next(w for w in _w1()["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.169.0"
     assert rows["customer_code"]["pattern"] == r"(?<![a-z0-9])(?:lp|lcv)\d+|(?<!\d)\d{15}(?!\d)"  # the same LC form as SR-18.1 (#2824)
     assert "lcv" in rows["full_name"]["pattern"]  # the name written before an LCV… code is read like the one before an LP… code
     auth = _load(PACKS / "authoring/ams-w1-ticket-coordination.json")
-    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.165.0"
+    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.169.0"
 
 
 @pytest.mark.parametrize("description, summary", [(SHAPE_A, "[58064] Kiểm tra thông tin KH"), (SHAPE_B, SUMMARY_B),

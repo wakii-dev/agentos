@@ -296,7 +296,7 @@ def test_the_golden_holds_in_both_states_and_the_switch_is_in_the_expectations(t
     with inc022_doubles() as kw:
         code, scores, _ = run_golden(GOLDEN, tmp_path / "on-shipped", compile_workflows(load_pack(PACK_ID), TENANT),
                                      tenant=TENANT, **kw)
-    assert code == 0 and len(scores["cases"]) == 62, [c["id"] for c in scores["cases"] if not c["strict"]]
+    assert code == 0 and len(scores["cases"]) == 63, [c["id"] for c in scores["cases"] if not c["strict"]]  # 62 + inc022_link_in_comment_of_anyone (#3350)
     with inc022_doubles() as kw:
         code, scores, _ = run_golden(OFF_GOLDEN, tmp_path / "off", compile_workflows(_pack(False), TENANT),
                                      tenant=TENANT, **kw)
@@ -394,7 +394,7 @@ def test_gate_other_words_stay_out_and_the_known_misses_are_the_owners_choice(te
 
 def _gate(text: str, on: bool = True) -> dict:
     base = {"summary": "Web FPTShop ô RAM", "description": f"Trang {URL} trên web FPTShop, {text}", "ticket_error": "",
-            SWITCH: on}
+            "ticket_read": True, "comments": None, "excluded_indexes": None, SWITCH: on}   # #3350: the gate now takes the comments
     return _derive("s00c_inputs", base)
 
 
@@ -461,15 +461,15 @@ def test_t07b_every_step_a_step_reads_is_its_own_ancestor_and_the_list_is_in_ord
     for i, s in by.items():
         body = {k: v for k, v in s.items() if k not in ("depends_on", "id", "title", "source_ref", "skill_ref")}
         bad += [(i, r) for r in set(pat.findall(json.dumps(body, ensure_ascii=False))) - {i} if r not in anc(i)]
-    assert len(steps) == 40 and not bad, bad
+    assert len(steps) == 42 and not bad, bad   # +2: ib_agent_comments, ib_comment_history (#3350)
     assert not [(i, d) for i in by for d in anc(i) if order[d] > order[i]]
 
 
 def test_the_whole_pack_version_pins_stay_in_step():
     wf = _wf(load_pack(PACK_ID))
-    assert wf["version"] == "1.7.9"
+    assert wf["version"] == "1.8.1"   # #3350 link/SKU/UPC từ bình luận người (1.8.0); 1.7.9 trước đó
     authored = json.loads(AUTHORING.read_text("utf-8"))
-    assert authored["workflows"][WF]["version"] == "1.7.9"
+    assert authored["workflows"][WF]["version"] == "1.8.1"
     tables = {t["name"]: t for t in load_pack(PACK_ID)["tables"]}
     assert tables["ams_w4_conclusions"]["version"] == "1.7.0" and tables["ams_w4_inc_02_epic_rules"]["version"] == "1.1.0"
     assert any(r["use_case"] == "INC-02.2" and r["conclusion"] == "web_display_mismatch" and r["pl"] == "ICT2.1"
@@ -500,6 +500,7 @@ def test_gate_off_the_blank_word_never_lets_a_ticket_in_and_on_it_does(text):
 
 def test_gate_off_a_missing_switch_is_off():
     assert _derive("s00c_inputs", {"summary": "Web FPTShop ô RAM", "ticket_error": "",
+                                   "ticket_read": True, "comments": None, "excluded_indexes": None,
                                    "description": f"Trang {URL} ô RAM bị trống"})["has_bug"] is False
 
 
