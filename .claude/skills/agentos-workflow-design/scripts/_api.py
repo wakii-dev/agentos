@@ -82,6 +82,8 @@ def call(
         input=json.dumps(body, ensure_ascii=False) if body is not None else None,
         capture_output=True,
         text=True,
+        encoding="utf-8",  # both ends UTF-8: a Windows pipe defaults to the ANSI code page
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
         timeout=300,
     )
     if done.returncode != 0:

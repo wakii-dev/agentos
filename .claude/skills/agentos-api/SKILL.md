@@ -46,6 +46,10 @@ and test). Do not answer such a request with a chat summary or by creating anyth
 The profile is `~/.config/agentos-api/<profile>.env` (default profile `ci`; pick another with
 `--profile <name>` or `AGENTOS_PROFILE`). The user copies `env.example` there, fills it in and
 runs `chmod 600` on it. The script refuses a profile file that group or others can read.
+On Windows there is no `chmod` and the mode bits mean nothing: there the script reads the
+access list of the file and of its folder (`%USERPROFILE%\.config\agentos-api\`) and refuses
+any entry that lets an account other than you, SYSTEM or Administrators in. The refusal prints
+the `icacls` command that fixes it.
 Only password accounts work: a company SSO account cannot sign in through `/auth/login`.
 `AGENTOS_TIER` is `ci` or `production`; missing or anything else counts as production.
 

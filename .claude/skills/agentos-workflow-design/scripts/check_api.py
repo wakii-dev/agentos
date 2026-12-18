@@ -38,6 +38,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _stdio  # noqa: E402,F401  (UTF-8 output on Windows)
 from _api import ApiError, call, same_account  # noqa: E402
 from _api_repo import load  # noqa: E402
 from _repo import BriefError, complete_brief, validate_brief  # noqa: E402

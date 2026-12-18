@@ -29,6 +29,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _stdio  # noqa: E402,F401  (UTF-8 output on Windows)
 from _api import ApiError, account, call  # noqa: E402
 from _api_repo import CATALOG, LISTING, META, SOURCES  # noqa: E402
 from _repo import strip_tenant, tokens  # noqa: E402

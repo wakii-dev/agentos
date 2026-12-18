@@ -422,3 +422,24 @@ def test_an_edit_says_what_changes_against_the_running_version(work):
     assert "«Dữ kiện (sửa)»" in sua
     assert "Chèn nhưng còn phải đặt hàng</span> «Tra cổng thuế»" in changes
     assert ">Thêm<" not in changes and ">Bỏ<" not in changes
+
+
+def test_scripts_print_vietnamese_through_an_ansi_pipe(tmp_path):
+    # A Windows pipe uses the ANSI code page; forced here with PYTHONIOENCODING so the
+    # check runs on any OS. Without _stdio the Vietnamese help text raises UnicodeEncodeError.
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    scripts = Path(__file__).resolve().parent.parent / "scripts"
+    for name in ("gen_plan.py", "apply_answers.py", "collect.py", "check_api.py",
+                 "check_runs.py", "compare_runs.py", "draft_pack.py", "gen_spec.py",
+                 "similar.py"):
+        assert "import _stdio" in (scripts / name).read_text(encoding="utf-8"), name
+    probe = tmp_path / "probe.py"
+    probe.write_text(f"import sys; sys.path.insert(0, {str(scripts)!r}); import _stdio; "
+                     "print('Hồ sơ khám sức khỏe')", encoding="utf-8")
+    done = subprocess.run([sys.executable, str(probe)], capture_output=True,
+                          env={**os.environ, "PYTHONIOENCODING": "cp1252"})
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.decode("utf-8").strip() == "Hồ sơ khám sức khỏe"
