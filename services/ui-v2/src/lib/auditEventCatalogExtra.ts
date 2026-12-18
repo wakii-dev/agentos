@@ -12,6 +12,12 @@ import { TICKET_EVENT_META } from "@/lib/auditEventCatalogTicket";
 import { WORK_INTAKE_EVENT_META } from "@/lib/auditEventCatalogWorkIntake";
 
 const M = defineMessages({
+  deviceClientAnnounced: { id: "admin.audit.event.device-client-announced", defaultMessage: "Máy báo các tính năng hỗ trợ", description: "Nhãn loại sự kiện nhật ký `device.client.announced`" },
+  deviceJobFolderPicked: { id: "admin.audit.event.device-job-folder-picked", defaultMessage: "Chọn thư mục trên máy cho một bước", description: "Nhãn loại sự kiện nhật ký `device.job.folder_picked`" },
+  deviceUploadHostsUpdated: { id: "admin.audit.event.device-upload-hosts-updated", defaultMessage: "Đổi nơi nhận file gửi từ máy", description: "Nhãn loại sự kiện nhật ký `device.upload_hosts.updated`" },
+  folderTransferFinished: { id: "admin.audit.event.folder-transfer-finished", defaultMessage: "Xong gửi file từ thư mục trên máy", description: "Nhãn loại sự kiện nhật ký `folder_transfer.finished`" },
+  workflowCreatedFromSource: { id: "admin.audit.event.workflow-created-from-source", defaultMessage: "Tạo quy trình từ bản định nghĩa", description: "Nhãn loại sự kiện nhật ký `workflow.created_from_source`" },
+  workflowSourceDrafted: { id: "admin.audit.event.workflow-source-drafted", defaultMessage: "Lưu nháp bản định nghĩa quy trình", description: "Nhãn loại sự kiện nhật ký `workflow.source_drafted`" },
   approvalSelfDecided: { id: "admin.audit.event.approval-self-decided", defaultMessage: "Người khởi tự quyết phiếu của mình", description: "Nhãn loại sự kiện nhật ký `approval.self_decided`" },
   adminApprovalSelfDecisionSet: { id: "admin.audit.event.admin-approval-self-decision-set", defaultMessage: "Đặt cho người khởi tự quyết phiếu", description: "Nhãn loại sự kiện nhật ký `admin.approval_self_decision.set`" },
   approvalStepPolicyChanged: { id: "admin.audit.event.approval-step-policy-changed", defaultMessage: "Đổi chế độ tự duyệt của bước", description: "Nhãn loại sự kiện nhật ký `approval.step_policy.changed` (#2285)" },
@@ -101,6 +107,12 @@ const EXTRA_OWN_META = {
   "admin.approval_self_decision.set": { label: M.adminApprovalSelfDecisionSet, severity: "warn" },
   "approval.auto_rule.retired": { label: M.approvalAutoRuleRetired, severity: "ok" },
   "admin.mcp.tool_approve": { label: M.adminMcpToolApprove, severity: "ok" },
+  "device.client.announced": { label: M.deviceClientAnnounced, severity: "ok" },
+  "device.job.folder_picked": { label: M.deviceJobFolderPicked, severity: "ok" },
+  "device.upload_hosts.updated": { label: M.deviceUploadHostsUpdated, severity: "ok" },
+  "folder_transfer.finished": { label: M.folderTransferFinished, severity: "ok" },
+  "workflow.created_from_source": { label: M.workflowCreatedFromSource, severity: "ok" },
+  "workflow.source_drafted": { label: M.workflowSourceDrafted, severity: "ok" },
   "mcp.file.outbound": { label: M.mcpFileOutbound, severity: "ok" },
   "notify.bot.set": { label: M.notifyBotSet, severity: "ok" },
   "notify.run_failed_alert": { label: M.notifyRunFailedAlert, severity: "warn" },

@@ -1570,5 +1570,11 @@
   "admin.audit.amended.kept": "Prefilled from the suggestion: {count} fields",
   "admin.audit.amended.empty": "empty",
   "admin.audit.amended.change": "{label} ({before} → {after})",
-  "admin.audit.event.run-rerun-requested": "Shift rerun"
+  "admin.audit.event.run-rerun-requested": "Shift rerun",
+  "admin.audit.event.device-client-announced": "Device announced its features",
+  "admin.audit.event.device-job-folder-picked": "Folder picked on the device for a step",
+  "admin.audit.event.device-upload-hosts-updated": "Upload destinations for devices changed",
+  "admin.audit.event.folder-transfer-finished": "Folder transfer finished",
+  "admin.audit.event.workflow-created-from-source": "Workflow created from its definition",
+  "admin.audit.event.workflow-source-drafted": "Workflow definition draft saved"
 }

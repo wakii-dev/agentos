@@ -619,6 +619,10 @@
     "defaultMessage": "Phát hiện chênh lệch",
     "description": "Nhãn loại sự kiện nhật ký `detection.found`"
   },
+  "admin.audit.event.device-client-announced": {
+    "defaultMessage": "Máy báo các tính năng hỗ trợ",
+    "description": "Nhãn loại sự kiện nhật ký `device.client.announced`"
+  },
   "admin.audit.event.device-enrolled": {
     "defaultMessage": "Đăng ký thiết bị",
     "description": "Nhãn loại sự kiện nhật ký `device.enrolled`"
@@ -626,6 +630,10 @@
   "admin.audit.event.device-grants-updated": {
     "defaultMessage": "Đổi quyền của thiết bị",
     "description": "Nhãn loại sự kiện nhật ký `device.grants.updated`"
+  },
+  "admin.audit.event.device-job-folder-picked": {
+    "defaultMessage": "Chọn thư mục trên máy cho một bước",
+    "description": "Nhãn loại sự kiện nhật ký `device.job.folder_picked`"
   },
   "admin.audit.event.device-job-requeued": {
     "defaultMessage": "Xếp lại việc cho thiết bị",
@@ -670,6 +678,10 @@
   "admin.audit.event.device-updated": {
     "defaultMessage": "Sửa thông tin thiết bị",
     "description": "Nhãn loại sự kiện nhật ký `device.updated`"
+  },
+  "admin.audit.event.device-upload-hosts-updated": {
+    "defaultMessage": "Đổi nơi nhận file gửi từ máy",
+    "description": "Nhãn loại sự kiện nhật ký `device.upload_hosts.updated`"
   },
   "admin.audit.event.edge-job-degraded": {
     "defaultMessage": "Thiết bị dừng việc có lý do",
@@ -758,6 +770,10 @@
   "admin.audit.event.feedback-viewed-by-domain-lead": {
     "defaultMessage": "Lead mảng xem báo lỗi & góp ý của người cùng mảng",
     "description": "Nhãn loại sự kiện nhật ký `feedback.viewed_by_domain_lead` (spec platform-feedback R-21): lead mở chi tiết hoặc tải tệp của báo cáo không phải của mình"
+  },
+  "admin.audit.event.folder-transfer-finished": {
+    "defaultMessage": "Xong gửi file từ thư mục trên máy",
+    "description": "Nhãn loại sự kiện nhật ký `folder_transfer.finished`"
   },
   "admin.audit.event.governance-denied": {
     "defaultMessage": "Cổng quản trị từ chối thao tác",
@@ -1507,6 +1523,10 @@
     "defaultMessage": "Nhân bản quy trình",
     "description": "Nhãn loại sự kiện nhật ký `workflow.cloned`"
   },
+  "admin.audit.event.workflow-created-from-source": {
+    "defaultMessage": "Tạo quy trình từ bản định nghĩa",
+    "description": "Nhãn loại sự kiện nhật ký `workflow.created_from_source`"
+  },
   "admin.audit.event.workflow-deleted": {
     "defaultMessage": "Xóa quy trình",
     "description": "Nhãn loại sự kiện nhật ký `workflow.deleted`"
@@ -1550,6 +1570,10 @@
   "admin.audit.event.workflow-republished-latest-tables": {
     "defaultMessage": "Phát hành lại quy trình với bảng tra cứu mới nhất",
     "description": "Nhãn loại sự kiện nhật ký `workflow.republished_latest_tables`"
+  },
+  "admin.audit.event.workflow-source-drafted": {
+    "defaultMessage": "Lưu nháp bản định nghĩa quy trình",
+    "description": "Nhãn loại sự kiện nhật ký `workflow.source_drafted`"
   },
   "admin.audit.event.workflow-source-edited": {
     "defaultMessage": "Sửa bước quy trình từ bản nguồn",

@@ -253,7 +253,9 @@ def _inc023_notes() -> list[tuple[str, dict, dict]]:
                               "web": "no" if c == "web_image_missing" else "yes",
                               # #2812 step inputs; empty keeps «Dear anh/chị,» and no tag
                               "reporter_user": "", "monitor_user": "",
-                              "assignee_monitor": ""}])[0]
+                              "assignee_monitor": "",
+                              # #3201 step input: the page the run opened ('' ⇒ «anh/chị báo»)
+                              "page_link": ""}])[0]
         out.append((c, got, row))
     return out
 
