@@ -169,9 +169,9 @@ def test_sr_23_2_is_left_alone():
 
 def test_versions():
     pack = _pack()
-    assert _wf(pack)["version"] == "1.8.0"  # 1.6.0–1.8.0: #3379
+    assert _wf(pack)["version"] == "1.9.0"  # 1.6.0–1.8.0: #3379
     frag = json.loads((PACKS / "authoring/fragments/wf_ams_sr_22_2.json").read_text(encoding="utf-8"))
-    assert frag["workflow"]["version"] == "1.8.0"
+    assert frag["workflow"]["version"] == "1.9.0"
     w1 = _pack("ams-w1-ticket-coordination.json")
     assert next(t for t in w1["tables"] if t["name"] == "ams_required_fields")["version"] == "1.61.0"
     assert next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.172.0"

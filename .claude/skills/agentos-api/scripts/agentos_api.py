@@ -257,6 +257,7 @@ def _write_cache(path: Path, base_url: str, grant: dict) -> dict:
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     tmp.unlink(missing_ok=True)                     # a leftover of a killed run
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    private_file.restrict(tmp)   # Windows: explicit ACL, not the process default (#3389)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(data, fh)

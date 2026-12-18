@@ -4875,6 +4875,10 @@ class WorkerPackSkillUsageStep(BaseModel):
     """
     When this guarded write may not happen, in plain words, shown under the row on the approval card (spec approval-ux-wave-3 A-2). Absent: the card shows a generic sentence; the guard expression itself is never shown.
     """
+    approval_values: dict[str, str] | None = None
+    """
+    Readable value of a written field on the approval card (spec approval-card-concise R-3): field id → `${…}` binding of its display (an option's name, the person's email). Display only; the sent arguments never change. An unresolvable binding shows the raw value.
+    """
     degrade_when_skipped: WorkerPackDegrade | None = None
     inputs: dict[constr(pattern=r'^[a-z][a-z0-9_]{0,63}$'), Any] | None = None
     """

@@ -55,7 +55,7 @@ def test_the_workflow_ships_for_long_chau_only_and_asks_to_publish():
     wf = _wf(pack)
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     # 1.1.0: Monitor do người chạy chọn (khuôn #2218); #2259: 1.0.3 — the W1-02 hand-off carries item_key + item_version + single_card
-    assert wf["status"] == "published" and wf["version"] == "1.8.0"  # 1.6.0–1.8.0: #3379 góp ý chị Ngân TADS-69096 / TADS-69131; 1.4.0: TADS-68545 ảnh theo góp ý AMS; 1.3.1: câu hỏi «Dear [~Reporter], chưa đủ cơ sở…» (#2798); 1.3.0: mã đơn Requester trả lời trong comment sau câu hỏi Monitor + câu «Dear [~Reporter]» đơn không tồn tại (#2779); 1.2.0: Tiêu đề ≠ Description mã đơn ⇒ hỏi lại (#2758); 1.1.9: mã CTKM trần KM-dddd-ddd (#2630); 1.1.7: Bước 8 câu mở đầu + không ảnh (#2484); 1.1.6: Bước 8 theo mã kết luận; 1.1.5: Bước 8 trả Monitor (#2441); 1.1.4: team + comment gọn (#2433); #2333: 1.1.1 (ams_required_fields)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert wf["status"] == "published" and wf["version"] == "1.9.0"  # 1.6.0–1.9.0: #3379 góp ý chị Ngân TADS-69096 / TADS-69131; 1.4.0: TADS-68545 ảnh theo góp ý AMS; 1.3.1: câu hỏi «Dear [~Reporter], chưa đủ cơ sở…» (#2798); 1.3.0: mã đơn Requester trả lời trong comment sau câu hỏi Monitor + câu «Dear [~Reporter]» đơn không tồn tại (#2779); 1.2.0: Tiêu đề ≠ Description mã đơn ⇒ hỏi lại (#2758); 1.1.9: mã CTKM trần KM-dddd-ddd (#2630); 1.1.7: Bước 8 câu mở đầu + không ảnh (#2484); 1.1.6: Bước 8 theo mã kết luận; 1.1.5: Bước 8 trả Monitor (#2441); 1.1.4: team + comment gọn (#2433); #2333: 1.1.1 (ams_required_fields)  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     assert wf["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_22_2.jsonl"
     assert f"workflow:{WF}" in pack["intent_labels"]
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == "lc-promotion-read")
@@ -170,7 +170,9 @@ def test_step_8_goes_back_to_the_monitor_without_confirm_and_a_short_ask():
         assert cases[cid][key + "handoff_assignee"], cid
     note = cases["c_info_incomplete"][key + "ticket_note"]
     # #2484 (FB-0054): câu mở đầu do vận hành chốt, Bước 8 không gắn ảnh
-    assert note.startswith("Dear anh/chị, chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm thông tin như sau: ")  # #2798 (TADS-68422)
+    # #2798 (TADS-68422); từ 2 mục trở lên gộp một câu có đánh số — khuôn SR-23.2 1.13.1, #3379
+    assert note.startswith("Dear anh/chị, chưa đủ cơ sở để kiểm tra nhờ anh/ chị check lại và "
+                           "chỉnh sửa/ bổ sung lên Description các thông tin như sau:\n1) ")
     assert "Đơn " not in note and "Kết quả" not in note and "ảnh" not in note
     for cid in ("a_missing_info", "b_order_not_found", "c_info_incomplete"):
         assert cases[cid].get(key + "evidence_files", []) == [], cid

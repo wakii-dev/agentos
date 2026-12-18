@@ -59,13 +59,21 @@ def test_several_unknown_codes_are_all_named():
 
 # ── ý 2 (TADS-69131): một loại lỗi giữ câu cũ, từ hai loại mới đánh số ─────────
 # Khuôn do AMS chốt 17/12 và SR-23.2 1.13.0 (#3376) đã dựng — SR-22.2 phải trùng từng chữ.
-def test_one_kind_of_problem_keeps_the_sentence_that_was_already_approved():
-    """Thiếu NHIỀU trường vẫn chỉ là MỘT loại lỗi ⇒ không đánh số."""
+def test_a_single_problem_keeps_the_sentence_that_was_already_approved():
+    """Ngưỡng là SỐ MỤC (SR-23.2 1.13.1): một mục ⇒ câu cũ, không đánh số."""
     wf = _wf()
-    note = _note(wf, check_id="info_incomplete", missing=["CTKM", "thời gian áp dụng"])
+    note = _note(wf, check_id="info_incomplete", missing=["CTKM"])
     assert "1)" not in note
     assert note == ("Dear [~chiennd22], chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm "
-                    "thông tin như sau: CTKM; thời gian áp dụng.")
+                    "thông tin CTKM.")
+
+
+def test_two_missing_fields_already_make_a_numbered_list():
+    """Hai mục cùng loại «Thiếu thông tin …» vẫn đánh số — AMS đổi ý 18/12 (FADS-54301)."""
+    wf = _wf()
+    note = _note(wf, check_id="info_incomplete", missing=["CTKM", "thời gian áp dụng"])
+    assert note.split(":\n", 1)[1].split("\n") == [
+        "1) Thiếu thông tin CTKM", "2) Thiếu thông tin thời gian áp dụng"]
 
 
 def test_two_kinds_of_problem_become_one_numbered_comment():
@@ -200,5 +208,5 @@ def test_the_conclusion_and_the_sentence_both_read_the_live_list():
 
 def test_the_authoring_fragment_and_the_finished_pack_agree():
     frag = json.loads(AUTHORING.read_text("utf-8"))
-    assert frag["workflow"]["version"] == _wf()["version"] == "1.8.0"
+    assert frag["workflow"]["version"] == _wf()["version"] == "1.9.0"
     assert frag["workflow"]["definition"]["steps"] == _wf()["definition"]["steps"]

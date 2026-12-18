@@ -18,7 +18,8 @@ rejected before it ever reaches the DB):
     department's "intake" / "conclude" / "reminder" workflows and the steps holding their
     data; every key is checked here, an UNKNOWN key fails loud (a typo never becomes a
     silently empty dashboard). The block also names the ticket-read skill (§Design 9a), the
-    "hold" path of the conclusion and the transition skills (§Design 9b).
+    "hold" path of the conclusion and the transition skills (§Design 9b); ``jira_status.final_statuses``
+    (§Design 10) lists the Jira statuses after which a ticket's status is not read again.
 
 NOTE: this module is import-safe (it imports the permission registry, which is
 itself import-safe — no DB). It does NOT validate roles against
@@ -99,6 +100,15 @@ class TransitionsRole:
 
 
 @dataclass(frozen=True)
+class JiraStatusRole:
+    """What the background refresh of the Jira status (spec §Design 10, #3387) is told about the
+    department's tickets: ``final_statuses`` = the Jira status texts after which a ticket is never
+    read again (the last stored status is the answer from then on)."""
+
+    final_statuses: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class InsightsConfig:
     """The ``insights`` block of a department pack; a role left out is "not configured"."""
 
@@ -106,6 +116,7 @@ class InsightsConfig:
     conclude: ConcludeRole | None = None
     reminder: ReminderRole | None = None
     transitions: TransitionsRole | None = None
+    jira_status: JiraStatusRole | None = None
 
 
 @dataclass(frozen=True)
@@ -159,7 +170,8 @@ _INTAKE_KEYS = frozenset({"workflow", "ticket_step", "title_field", "type_path",
 _CONCLUDE_KEYS = frozenset({"workflow", "hold_path"})
 _REMINDER_KEYS = frozenset({"workflow", "items_path", "key_field", "title_field", "write_step"})
 _TRANSITIONS_KEYS = frozenset({"write_skill", "list_skill", "write_tool", "list_tool"})
-_INSIGHTS_KEYS = frozenset({"intake", "conclude", "reminder", "transitions"})
+_JIRA_STATUS_KEYS = frozenset({"final_statuses"})
+_INSIGHTS_KEYS = frozenset({"intake", "conclude", "reminder", "transitions", "jira_status"})
 
 
 def _role_obj(raw: Any, where: str, allowed: frozenset[str]) -> dict:
@@ -198,7 +210,7 @@ def _parse_insights(raw: Any) -> InsightsConfig | None:
     if raw is None:
         return None
     block = _role_obj(raw, "insights", _INSIGHTS_KEYS)
-    intake = conclude = reminder = transitions = None
+    intake = conclude = reminder = transitions = jira_status = None
     if block.get("intake") is not None:
         r = _role_obj(block["intake"], "insights.intake", _INTAKE_KEYS)
         where = "insights.intake"
@@ -242,8 +254,11 @@ def _parse_insights(raw: Any) -> InsightsConfig | None:
             list_skill=_role_str(r, where, "list_skill"),
             write_tool=_role_str(r, where, "write_tool", required=False),
             list_tool=_role_str(r, where, "list_tool", required=False))
+    if block.get("jira_status") is not None:
+        r = _role_obj(block["jira_status"], "insights.jira_status", _JIRA_STATUS_KEYS)
+        jira_status = JiraStatusRole(final_statuses=_str_list(r, "final_statuses"))
     return InsightsConfig(intake=intake, conclude=conclude, reminder=reminder,
-                          transitions=transitions)
+                          transitions=transitions, jira_status=jira_status)
 
 
 def parse(raw: Any) -> DomainPack:

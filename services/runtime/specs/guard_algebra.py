@@ -54,9 +54,9 @@ def _flatten(node: ast.AST) -> list[ast.AST]:
     return [node]
 
 
-def guard_conjuncts(expr: str | None) -> frozenset[str] | None:
-    """The top-level AND conjuncts of ``expr`` in canonical form, ``None`` when the
-    guard is empty or does not parse (nothing can be proven about it)."""
+def _conjunct_nodes(expr: str | None) -> list[ast.AST] | None:
+    """The top-level AND conjunct nodes of ``expr`` (refs canonicalised), ``None`` when the
+    guard is empty or does not parse."""
     text = str(expr or "").strip()
     if not text:
         return None
@@ -65,7 +65,36 @@ def guard_conjuncts(expr: str | None) -> frozenset[str] | None:
         tree = ast.parse(text, mode="eval")
     except SyntaxError:
         return None
-    return frozenset(ast.dump(node, annotate_fields=False) for node in _flatten(tree.body))
+    return _flatten(tree.body)
+
+
+def _dump(node: ast.AST) -> str:
+    return ast.dump(node, annotate_fields=False)
+
+
+def guard_conjuncts(expr: str | None) -> frozenset[str] | None:
+    """The top-level AND conjuncts of ``expr`` in canonical form, ``None`` when the
+    guard is empty or does not parse (nothing can be proven about it)."""
+    nodes = _conjunct_nodes(expr)
+    return None if nodes is None else frozenset(_dump(node) for node in nodes)
+
+
+def _negated(nodes: list[ast.AST]) -> set[str]:
+    """Canonical form of ``X`` for every conjunct written ``not X``."""
+    return {_dump(n.operand) for n in nodes
+            if isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.Not)}
+
+
+def contradicts(approval_guard: str | None, guard: str | None) -> bool:
+    """Can ``guard`` NOT be true while ``approval_guard`` is true — i.e. is a top-level
+    conjunct of one the ``not`` of a top-level conjunct of the other (``A and B`` against
+    ``not A and C``)? Only that exact shape counts; an ``or`` is one opaque conjunct and
+    proves nothing. Empty or unparseable on either side ⇒ ``False``."""
+    left, right = _conjunct_nodes(approval_guard), _conjunct_nodes(guard)
+    if not left or not right:
+        return False
+    left_dumps, right_dumps = {_dump(n) for n in left}, {_dump(n) for n in right}
+    return bool(_negated(right) & left_dumps) or bool(_negated(left) & right_dumps)
 
 
 def implied_by(condition: str | None, guard: str | None) -> bool:
@@ -96,4 +125,4 @@ def referenced_roots(expr: str | None) -> set[str]:
     return {name.split(".", 1)[0] for name in referenced_names(expr)}
 
 
-__all__ = ["guard_conjuncts", "implied_by", "referenced_names", "referenced_roots"]
+__all__ = ["contradicts", "guard_conjuncts", "implied_by", "referenced_names", "referenced_roots"]
