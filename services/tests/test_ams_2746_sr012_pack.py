@@ -66,7 +66,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     shipped, frag = _wf(), _fragment()["workflow"]
     for key in ("id", "name", "version", "status", "data_classes", "data_purpose", "golden", "intent", "description", "source_ref"):
         assert shipped[key] == frag[key], key
-    assert shipped["version"] == "2.4.3" and shipped["status"] == "published"
+    assert shipped["version"] == "2.4.4" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_2.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi RSA" in shipped["data_purpose"]
@@ -545,11 +545,9 @@ def test_skip_chain_omits_digital_space_only_when_enabled():
         "project_key": "VADS", "team_assignee": "", "ticket_note": "", "epic": "VADS-100", "pl_all": "Vaccine",
         "monitor_only": False, "fields_only_run": False, "pl_rows": [{"assignee": "anhblv1"}], "pl_dropped": [],
         "uc_unassigned": False, "ticket_monitor": "ngannn8", "conclusion_lane": True, "status_open": True,
-        "run_started": "2026-12-08T09:05:00+07:00", "will_confirm": True, "confirmed_run": True,
         "pl_classify": False, "no_conclusion": False, "nc_reason": "", "issue_type_to": "",
         "issue_type_now": "Support Request", "reply_result": "", "reply_cause": "", "issue_key_in": "VADS-35211",
         "s02a_issue": {"key": "VADS-35211", "status": "Open", "summary": "Test", "created": "2026-12-08T09:00:00.000+0700", "issuetype": "Support Request"},
-        "start_on_conclusion": "",
     }
     def _eval(skip_val):
         out = _interpret(spec, {"rows": [{**base_row, "skip_chain": skip_val}]}, "run_t", "s02e_transform")
@@ -566,15 +564,15 @@ def test_skip_chain_omits_digital_space_only_when_enabled():
         assert kept["fields"]["customfield_11408"] == [{"id": "20401"}]
 
 
-def test_vads_35239_start_date_is_written_and_title_desc_mismatch_uses_exact_comment():
-    # 1) Start Date & awaiting_requester (#3158): only matched writes Start Date / Due date; Step 8 sets awaiting_requester=True
+def test_vads_35239_start_date_is_left_to_w1_02_and_title_desc_mismatch_uses_exact_comment():
+    # 1) awaiting_requester (#3158). #3343: no Start Date handed over — W1-02 writes it after its own transition
     sent = _steps()["s02e_handoff"]["params"]["handoff_inputs"]
-    assert sent["start_on_conclusion"] == "${s02d_ticket_text.rows_derived.0.start_on_conclusion}" and sent["awaiting_requester"] == "${s02d_ticket_text.rows_derived.0.awaiting_requester}"
+    assert "start_on_conclusion" not in sent and sent["awaiting_requester"] == "${s02d_ticket_text.rows_derived.0.awaiting_requester}"
     for v in ("matched", "already_inactive", "no_customer", "image_desc_mismatch", "tcqg_mismatch", "name_mismatch", "need_lp", "title_desc_mismatch", "missing_info"):
         d = _s02d(v)
-        assert (d["start_on_conclusion"], d["awaiting_requester"], d["issue_type_to"]) == ("today" if v == "matched" else "", v != "matched", "Support Request"), v
+        assert "start_on_conclusion" not in d and (d["awaiting_requester"], d["issue_type_to"]) == (v != "matched", "Support Request"), v
     for v in STOPS:
-        assert (_s02d(v)["start_on_conclusion"], _s02d(v)["awaiting_requester"]) == ("", False), v
+        assert "start_on_conclusion" not in _s02d(v) and _s02d(v)["awaiting_requester"] in (False,), v
 
     w1_compiled = {s["id"]: s for s in compiled_definition(load_pack_file("ams-w1-ticket-coordination.json"), "wf_ams_w1_02")["steps"]}
     spec = w1_compiled["s02e_transform"]["config"]["skill_spec"]
@@ -591,16 +589,16 @@ def test_vads_35239_start_date_is_written_and_title_desc_mismatch_uses_exact_com
         "project_key": "VADS", "team_assignee": "", "ticket_note": "", "epic": "", "pl_all": "Vaccine",
         "monitor_only": False, "fields_only_run": False, "pl_rows": [{"assignee": "anhblv1"}], "pl_dropped": [],
         "uc_unassigned": False, "ticket_monitor": "ngannn8", "conclusion_lane": True, "status_open": False,
-        "run_started": "2026-12-08T09:05:00+07:00", "will_confirm": False, "confirmed_run": False,
         "pl_classify": True, "no_conclusion": False, "nc_reason": "", "issue_type_to": "",
         "issue_type_now": "Support Request", "reply_result": "", "reply_cause": "", "issue_key_in": "VADS-35239",
         "s02a_issue": {"key": "VADS-35239", "status": "1. Confirm", "summary": "Test", "created": "2026-12-08T09:00:00.000+0700", "issuetype": "Support Request"},
-        "skip_chain": True, "start_on_conclusion": "today",
+        "skip_chain": True,
     }
     w1_out = next(iter(_interpret(spec, {"rows": [{**row, "awaiting_requester": False}]}, "run_t", "s02e_transform").values()))["records"][0]
-    assert w1_out["fields"]["customfield_10403"] == "2026-12-08" and w1_out["fields"]["customfield_10530"] == [{"id": "10531"}]
+    assert "customfield_10403" not in w1_out["fields"]  # #3343: s02e no longer writes Start Date (the transition cluster does)
+    assert w1_out["fields"]["customfield_10530"] == [{"id": "10531"}]
     assert w1_out["fields"].get("duedate") and "customfield_11408" not in w1_out["fields"]
-    w1_err = next(iter(_interpret(spec, {"rows": [{**row, "pl": "", "pl_all": "", "pl_classify": False, "start_on_conclusion": "", "awaiting_requester": True}]}, "run_e", "s02e_transform").values()))["records"][0]
+    w1_err = next(iter(_interpret(spec, {"rows": [{**row, "pl": "", "pl_all": "", "pl_classify": False, "awaiting_requester": True}]}, "run_e", "s02e_transform").values()))["records"][0]
     assert not ({"duedate", "customfield_10403", "customfield_10530", "customfield_11408"} & set(w1_err["fields"]))
 
     # 2) Title vs Description mismatch detection (LP vs LP, Phone vs Phone, Name vs Name, and cross Phone vs LP)
@@ -647,8 +645,9 @@ def test_vads_35239_start_date_is_written_and_title_desc_mismatch_uses_exact_com
 
     # 3) Exact comment text & handoff shape
     out = _s02d("title_desc_mismatch", reporter_name="baobtg")
-    assert (out["pl"], out["pl_classify_only"], out["reply_only"], out["assignee_team"], out["epic"], out["start_on_conclusion"]) == (
-        "", False, True, "", "", "")
+    assert (out["pl"], out["pl_classify_only"], out["reply_only"], out["assignee_team"], out["epic"]) == (
+        "", False, True, "", "")
+    assert "start_on_conclusion" not in out  # #3343: Start Date is W1-02's, not a hand-off value
     assert out["reply_text"] == "Title và Description thông tin Khách hàng cần hỗ trợ đang không khớp, nhờ [~baobtg] kiểm tra lại"
     assert _s02d("title_desc_mismatch", reporter_name="")["reply_text"] == (
         "Title và Description thông tin Khách hàng cần hỗ trợ đang không khớp, nhờ anh/chị kiểm tra lại")
@@ -745,7 +744,8 @@ def test_name_mismatch_via_vac_person_search_matches_vads_35307():
     # 5) Exact comment text & handoff shape for name_mismatch
     out = _s02d("name_mismatch", reporter_name="baobtg")
     assert (out["pl"], out["pl_classify_only"], out["reply_only"], out["assignee_team"], out["epic"],
-            out["start_on_conclusion"], out["issue_type_to"]) == ("", False, True, "", "", "", "Support Request")
+            out["issue_type_to"]) == ("", False, True, "", "", "Support Request")
+    assert "start_on_conclusion" not in out  # #3343: Start Date is W1-02's, not a hand-off value
     assert out["reply_text"] == "Tên KH không trùng khớp LCV, nhờ [~baobtg] kiểm tra lại."
     assert _s02d("name_mismatch", reporter_name="")["reply_text"] == "Tên KH không trùng khớp LCV, nhờ anh/chị kiểm tra lại."
 
@@ -776,7 +776,8 @@ def test_vads_35458_tcqg_mismatch_and_name_before_lp():
     # Exact handoff shape: reply_only + pl_classify_only, NO SM team / Epic
     out = _s02d("tcqg_mismatch", reporter_name="baobtg")
     assert (out["pl"], out["pl_classify_only"], out["reply_only"], out["assignee_team"], out["epic"],
-            out["start_on_conclusion"], out["issue_type_to"]) == ("", False, True, "", "", "", "Support Request")
+            out["issue_type_to"]) == ("", False, True, "", "", "Support Request")
+    assert "start_on_conclusion" not in out  # #3343: Start Date is W1-02's, not a hand-off value
     assert len(out["evidence_files"]) == 1
     assert "mã TCQG" in out["reply_text"] and "[~baobtg]" in out["reply_text"]
 

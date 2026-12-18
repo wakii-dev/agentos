@@ -21,7 +21,7 @@ TABLE = "ams_assignee_by_pl"
 CASE = "conclusion_run_fads_ict5_assigns_the_one_pl_person"
 MONITOR = "39668"
 DUE = "2026-12-03"
-DATE_COLUMNS = ("sla_days", "base_date", "train_days", "due_date_rule", "due_date", "start_write")
+DATE_COLUMNS = ("sla_days", "base_date", "train_days", "due_date_rule", "due_date")  # #3343: no start_write any more
 
 
 def _pack() -> dict:
@@ -50,7 +50,7 @@ def _s02e(project: str, pl: str, pl_rows: list[dict]) -> dict:
     col: dict = dict.fromkeys(step["inputs"]["rows"][0], "")
     col.update(project_key=project, pl=pl, pl_all=pl, pl_rows=pl_rows, monitor=MONITOR,
                priority="High", edit_fields=[], chain_map=[], labels=[], ticket_labels=[],
-               tracking_cfg=[], due_date=DUE, start_write="")
+               tracking_cfg=[], due_date=DUE)
     return _derive(step, col, DATE_COLUMNS)
 
 

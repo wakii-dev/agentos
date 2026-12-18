@@ -189,7 +189,7 @@ def test_w1_pins_1_7_0_and_other_packs_keep_their_pins():
 
 def test_pack_versions_of_w1_and_w7_are_unchanged():
     """AD-6: no new RAI signature — only workflow / table / skill versions move."""
-    assert _w1()["pack_version"] == "0.1.1"
+    assert _w1()["pack_version"] == "0.1.4"
     assert _load(PACKS / "ams-w7-data-export.json")["pack_version"] == "1.11.0"
 
 

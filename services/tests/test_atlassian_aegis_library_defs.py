@@ -83,7 +83,8 @@ BUMPED = {"mcp_jira_jira_get_issue": "1.0.3", "mcp_jira_jira_get_user_access": "
 SOFT = {("mcp_jira_jira_get_issue", "1.1.0"), ("mcp_jira_jira_get_issue", "1.2.0"),  # #2830
         ("mcp_jira_requester_read_jira_get_issue", "1.1.0"),  # ams-inc-12-1-aegis AD-12
         ("mcp_jira_files_jira_get_attachment", "1.1.0"),  # #2420: + max_px / max_bytes
-        ("mcp_jira_files_jira_get_attachment", "1.2.0")}  # #3204: 1.1.0 + degrade (INC-02.1 publishes)
+        ("mcp_jira_files_jira_get_attachment", "1.2.0"),  # #3204: 1.1.0 + degrade (INC-02.1 publishes)
+        ("mcp_jira_write_jira_transition", "1.1.0")}  # #3343: 1.0.0 + follow-up Start Date
 
 #: Published definitions an APPENDED version superseded after the tool gained OPTIONAL
 #: arguments (#2420, aegis#311: jira_get_attachment max_px / max_bytes): they keep binding the
@@ -167,7 +168,8 @@ def test_the_role_members_read_exists_only_to_read_a_grant_back():
     # … 1.17.0 + mcp_confluence_confluence_get_page@1.0.0, a soft read (#3103)
     # … 1.18.0 + mcp_confluence_confluence_search@1.0.0, a soft read without the page body (#3114)
     # … 1.19.0 mcp_jira_files_jira_get_attachment@1.2.0 = 1.1.0 + degrade (#3204, INC-02.1 publishes)
-    assert load_pack(PACK_ID)["pack_version"] == "1.19.0"
+    # … 1.20.0 mcp_jira_write_jira_transition@1.1.0 = 1.0.0 + follow-up start_date_on_transition (#3343)
+    assert load_pack(PACK_ID)["pack_version"] == "1.20.0"
     assert load_pack(PACK_ID)["deployment"] == {"kind": "ho_shared",
                                                 "tenants": ["fptshop", "long_chau"]}
 
@@ -388,3 +390,19 @@ def test_get_issue_1_2_0_is_1_1_0_plus_only_the_optional_output_self():
     assert new["spec"]["outputs"] == old["spec"]["outputs"] + [{"name": "self", "type": "string"}]
     schema = _tool("jira", "jira_get_issue")["output_schema"]
     assert "self" in schema["properties"] and "self" not in (schema.get("required") or [])
+
+
+def test_the_transition_1_1_0_differs_from_1_0_0_only_by_the_start_date_follow_up():
+    """#3343 (spec jira-transition-start-date T-4): a published definition is immutable, so the
+    follow-up rides on an APPENDED 1.1.0 — same tool, inputs, outputs, op and labels; only
+    ``provenance.follow_up`` is new (lint holds every version of the skill to it, D-5)."""
+    by = {e["version"]: e for e in _entries() if e["skill_id"] == "mcp_jira_write_jira_transition"}
+    assert sorted(by) == ["1.0.0", "1.1.0"]
+    old, new = copy.deepcopy(by["1.0.0"]), copy.deepcopy(by["1.1.0"])
+    assert "follow_up" not in old["spec"]["provenance"]
+    follow = new["spec"]["provenance"].pop("follow_up")
+    assert follow["id"] == "start_date_on_transition"
+    assert [s["definition"] for s in follow["steps"]] == [
+        "clock_now", "start_date_stamp", "mcp_jira_write_jira_update_issue"]
+    new["version"] = old["version"]
+    assert new == old

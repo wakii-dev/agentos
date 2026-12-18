@@ -326,7 +326,14 @@ def test_the_pack_lints_the_follow_up_of_every_transition_read():
     from _pack_lint_context import build_context
     from _pack_lint_follow_up import check_follow_ups
 
-    assert check_follow_ups(_w104(), build_context(), "$") == []
+    findings = check_follow_ups(_w104(), build_context(), "$")
+    # #3343 (spec jira-transition-start-date D-5, AD-4): the transition declares the Start Date
+    # cluster for EVERY usage; W1-04 is not changed (OQ-3), so its three transitions — and
+    # nothing else — are refused until they move to W1-02.
+    assert sorted(f.message.split("'")[1] for f in findings) == [
+        "s05c_jira_transition", "s06c_jira_transition", "s07c_jira_transition"]
+    assert all("[start_date_on_transition]" in f.message and "clock_now" in f.message
+               for f in findings)
 
 
 # ── M1–M7: each rule is red when reverted (a COPY of the pack's steps) ────────

@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3343 (2026-12-17, spec jira-transition-start-date R-5 / T-6): INC-19.1 2.14.1 — s03d_handoff thôi truyền ô ngày bắt đầu khi kết luận sang WF-W1-02 (W1-02 2.4.0 ghi Start Date khi chuyển trạng thái, ô đó đã gỡ); handoff_start giữ nguyên, không còn ai đọc. Không đổi gì khác.",
     "TEST INC-19.1 (2026-12-09, chị Ngân): INC-19.1 2.13.0 — (1) comment mỗi tình huống một câu theo mẫu vận hành, bỏ «Kiểm N đơn», ngày mua / giờ huỷ / người huỷ (ảnh đã có), các đơn cùng tình huống gom một câu; (2) Báo cáo quỹ thu cọc toàn bộ bằng voucher ⇒ voucher_paid Bước 8, không chuyển Payment (huỷ đơn hệ thống tự hoàn voucher, TADS-68506); (3) BCQ đã chi nêu thời điểm chi.",
     "#2774 (2026-12-07, góp ý vận hành chị Ngân TADS-68366): INC-19.1 2.12.0 — (a) tên ảnh tóm tắt không theo run_id nữa mà theo dữ liệu các đơn: tom-tat-evidence-run_<16 số> (s02b_refund_facts.evidence_key = tổng theo 12 số cuối mã đơn và các cờ đọc / huỷ / thanh toán / phiếu chi / Báo cáo quỹ; vẫn khớp evidence_file_pattern của W1) ⇒ requester cập nhật chứng từ, dữ liệu đơn không đổi ⇒ cùng tên ⇒ W1-02 s02d_evidence_check thấy đã có trên ticket, không gắn ảnh trùng; (b) kết luận chuyển đội (has_pl) ⇒ ticket_note chỉ liệt kê đơn được chuyển (note_rows: check trong pl_rank và có PL), câu mở «Kiểm N đơn, chuyển xử lý M đơn:»; Bước 8 / chờ chứng từ vẫn liệt kê mọi đơn. Ảnh vẫn có mọi đơn.",
     "#2752 (2026-12-07, pack_lint R-12 / display_label, tìm ra ở #2495): ảnh bằng chứng không nêu tên hệ thống / API — INC-06.1 2.7.1: tiêu đề «So sánh trạng thái giao hàng: đơn hàng ↔ vận đơn ↔ nhà vận chuyển», chú thích ngắn, cột «Trạng thái RSA» → «Trạng thái giao trên đơn»; INC-19.1 2.11.1: cột «Thanh toán (lịch sử đơn RSA)» → «Thanh toán (lịch sử đơn)». Tên hiển thị lc-carrier-status-read «Long Châu — trạng thái vận đơn tại hãng» (≤ 48 ký tự). Logic không đổi.",
@@ -1525,7 +1526,6 @@
               "project_key": "${project_key}",
               "skip_narrative": "${s03c_ticket_text.rows_derived.0.handoff_skip_narrative?}",
               "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}",
-              "start_on_conclusion": "${s03c_ticket_text.rows_derived.0.handoff_start?}",
               "reject_asks_reporter": "${s03c_ticket_text.rows_derived.0.handoff_reject_ask?}",
               "proof_note": "${s03c_ticket_text.rows_derived.0.handoff_proof_note?}"
             },
@@ -1582,7 +1582,7 @@
         "kind": "chat"
       }
     ],
-    "version": "2.14.0"
+    "version": "2.14.1"
   },
   "external_tables": [
     "ams_team_pic"

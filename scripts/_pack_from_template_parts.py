@@ -20,10 +20,12 @@ special)``; ``special`` is ``None`` or ``(kind, arg)``.
 """
 from __future__ import annotations
 
+import copy
 import json
 import re
 
 import _pack_from_template_flow as FLOW
+from _pack_from_template_library import SELF_PARAMS, follow_up_guard
 
 DISPATCH = "dispatch"
 DISPATCH_DERIVE = "dispatch_derive"
@@ -161,6 +163,24 @@ def _follow_ups(parts: list, library: list, mapped: str, error: type[Exception])
             out.append((mapped, _definition(library, spec["definition"], error), [],
                         (FOLLOW_UP, (i, part[1].follow_up))))
     return out
+
+
+def _follow_up_value(ref: str, own: str, prev: str, own_params: dict):
+    """A declared follow-up input: ``ref`` with ``@self`` / ``@prev`` named, or — for
+    ``${@self.params.<name>}`` — a copy of the declaring step's own parameter value
+    (``TODO_AUTHOR`` while that step has none yet)."""
+    m = SELF_PARAMS.match(ref)
+    if m is None:
+        return ref.replace("@self", own).replace("@prev", prev)
+    value = own_params.get(m.group(1))
+    return FLOW.TODO_AUTHOR if value is None or value == "" else copy.deepcopy(value)
+
+
+def _follow_up_guard(own_guard, condition: str) -> str:
+    """``(<declaring guard>) and (<condition>)`` — the shape lint ``follow_up`` compares by
+    conjuncts (``guard_algebra``); the condition alone when the declaring step has none."""
+    own_guard = str(own_guard or "").strip()
+    return f"({own_guard}) and ({condition})" if own_guard else condition
 
 
 _SUFFIX_RE = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -316,6 +336,9 @@ def forget_ref(wf_ctx: dict) -> None:
 def after_step(step: dict, d, flow: FLOW.Flow, wf_ctx: dict) -> None:
     """S2b, after a part's step is built: bind the consumer of a reader just built, then
     remember the last table source (the continuity part's input)."""
+    # a follow-up copies from the declaring step: ``${@self.params.<name>}``, guard, for_each
+    wf_ctx.setdefault("steps_seen", {})[step["id"]] = {
+        k: step[k] for k in ("params", "guard", "for_each") if step.get(k)}
     projected = wf_ctx.pop("projected", None)
     if projected is not None and projected[2] == step["id"]:
         wf_ctx["projected"] = projected  # the select itself: bind the NEXT step
@@ -427,9 +450,19 @@ def fill(step: dict, special, flow: FLOW.Flow, wf_ctx: dict) -> None:
         if index == 0:
             wf_ctx["follow_up_self"] = prev
         own = wf_ctx["follow_up_self"]
-        step["inputs"] = {name: ref.replace("@self", own).replace("@prev", prev)
-                          for name, ref in spec["inputs"].items()}
-        step["inputs"].update(dict.fromkeys(spec.get("author_inputs") or [], FLOW.TODO_AUTHOR))
+        own_step = (wf_ctx.get("steps_seen") or {}).get(own) or {}
+        values = {name: _follow_up_value(ref, own, prev, own_step.get("params") or {})
+                  for name, ref in spec["inputs"].items()}
+        values.update(dict.fromkeys(spec.get("author_inputs") or [], FLOW.TODO_AUTHOR))
+        if any(name not in params for name in values):
+            step["inputs"] = {}
+        for name, value in values.items():  # a parameter of the definition → params (D-4)
+            (params if name in params else step["inputs"])[name] = value
+        if spec.get("guard"):  # AD-2: the declaring step's guard AND the declared condition
+            step["guard"] = _follow_up_guard(own_step.get("guard"),
+                                             follow_up_guard(spec["guard"], own, prev))
+        if spec.get("inherit_for_each") and own_step.get("for_each"):  # AD-3: same items/actor
+            step["for_each"] = copy.deepcopy(own_step["for_each"])
         step["title"] = str(spec["title"])
     elif kind == AFTER:  # the reviewer's title; params / inputs stay the author's
         step["title"] = str(json.loads(arg)["title"])
