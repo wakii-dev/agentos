@@ -202,7 +202,7 @@ def test_conclusion_approval_is_auto_approvable_and_old_one_is_not():
 
 
 def test_conclusion_card_title():
-    assert _wf()["version"] == "2.6.0"  # #3378  # #2934: W1-02 1.65.0; #2535: W1-02 1.51.0 (issue_type_to, INC-21.1 Support Request); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0); #2474: W1-02 1.46.0 (lượt có ghi chú: chỉ s04_narrative); #2483: W1-02 1.44.2 (Start Date = ngày chuyển Confirm, chỉ lượt chuyển Confirm); #2477: W1-02 1.44.0 (kết luận không PL đi nhánh kết luận); #2454: W1-02 1.43.2 (reply_greeting); #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2361 follow-up: W1-02 1.34.0 (từ chối không comment); #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2360; #2335: W1-02 1.31.0 (K6 comment + card); #2334: reply → W1-04 (s08_reply_handoff / s08k_reply_handoff); #2317: narrative refs optional; #2284: Due date → Thursday after the Wednesday train; #2259: ticket re-read after each card + assign_only_run; #2241; #2310: W1-02 1.39.0
+    assert _wf()["version"] == "2.7.0"  # #3378  # #2934: W1-02 1.65.0; #2535: W1-02 1.51.0 (issue_type_to, INC-21.1 Support Request); #2517: W1-01 1.68.0 / W1-02 1.50.0 (on_no_handback); #2515: W1-02 1.49.0 (PL chỉ phân loại, pl_classify_only); #2494: W1-02 1.48.0 (gắn Monitor không chuyển 1. Confirm); #2503: W1-02 1.47.1 (đọc ams_assignee_by_pl 1.6.0); #2474: W1-02 1.46.0 (lượt có ghi chú: chỉ s04_narrative); #2483: W1-02 1.44.2 (Start Date = ngày chuyển Confirm, chỉ lượt chuyển Confirm); #2477: W1-02 1.44.0 (kết luận không PL đi nhánh kết luận); #2454: W1-02 1.43.2 (reply_greeting); #2443: W1-02 1.43.1 (Start Date + nhãn thẻ, kiểu date); #2411: W1-02 1.42.0; #2383: W1-02 1.41.0 (team_comment tags the assignee); #2378: W1-02 1.40.0 (nhãn tracking); #2366: W1-02 1.35.0 (lane by ticket Monitor); #2361 follow-up: W1-02 1.34.0 (từ chối không comment); #2361 lát 1: W1-02 1.33.0 (thẻ duyệt gọn); #2360; #2335: W1-02 1.31.0 (K6 comment + card); #2334: reply → W1-04 (s08_reply_handoff / s08k_reply_handoff); #2317: narrative refs optional; #2284: Due date → Thursday after the Wednesday train; #2259: ticket re-read after each card + assign_only_run; #2241; #2310: W1-02 1.39.0
     s00 = _run_vars()["s00_run_inputs"]["rows_derived"][0]
     assert s00["card_title_run"] == KEY + " · Gắn PL và chuyển team dự án"  # #2361
     for inputs in ({"handoff": False}, {"monitor_only": True, "fields_only": True}):
@@ -455,7 +455,14 @@ def test_2704_a_rejected_proof_card_asks_the_reporter_with_the_reason_only_when_
     assert steps["s05kt_jira_add_comment"]["for_each"]["actor_from"] == "${item.monitor_email}"
 
 
-def test_2704_start_date_follows_the_use_case_value_and_the_old_rule_otherwise():
-    sw = next(d for d in _steps()["s02e_transform"]["params"]["derivations"] if d["as"] == "start_write")["expr"]
-    assert sw.startswith("((cell_text(map_value('start_on_conclusion', col, ''))")
-    assert "!= '' else ('' if col['monitor_only_on']" in sw  # use cases that do not pass it keep the old rule
+def test_3343_start_date_is_written_after_the_transition_not_passed_by_the_use_case():
+    """#2704 let a use case pass ``start_on_conclusion`` so W1-02 wrote Start Date even when the ticket kept its
+    status. #3343 (B 2026-12-18): one rule for every use case — the day the transition runs, written by the cluster
+    after the transition; a run that does not move the ticket writes none."""
+    steps = _steps()
+    assert "start_write" not in {d["as"] for d in steps["s02e_transform"]["params"]["derivations"]}
+    assert "start_on_conclusion" not in {i["name"] for i in _wf()["definition"]["inputs"]}
+    # the conclusion lane (the lane INC-19.1 / SR-01.x hand over to) writes it behind its own transition
+    move, write = steps["s07kc_jira_transition"], steps["s07kf_start_date"]
+    assert write["depends_on"] == ["s07ke_start_stamp"] and write["for_each"] == move["for_each"]
+    assert write["guard"] == f"({move['guard']}) and (s07ke_start_stamp.rows_derived.0.write)"

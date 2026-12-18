@@ -867,10 +867,62 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_write_jira_transition",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#7.3",
             "title": "Chuyển trạng thái ticket sang team dự án (7.3)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07c_jira_transition"
+            ],
+            "id": "s07d_now",
+            "inputs": {
+              "rows": "TODO_AUTHOR"
+            },
+            "params": {},
+            "skill_ref": {
+              "skill_id": "clock_now",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#7.4",
+            "title": "Giờ hệ thống lúc chuyển trạng thái",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07d_now"
+            ],
+            "id": "s07e_start_stamp",
+            "inputs": {
+              "rows": "${s07d_now.rows_derived}"
+            },
+            "params": {},
+            "skill_ref": {
+              "skill_id": "start_date_stamp",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#7.5",
+            "title": "Tính Start Date theo trạng thái đích",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07e_start_stamp"
+            ],
+            "guard": "s07e_start_stamp.rows_derived.0.write",
+            "id": "s07f_start_date",
+            "params": {
+              "fields": "${s07e_start_stamp.rows_derived.0.fields}",
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_update_issue",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#7.6",
+            "title": "Ghi Start Date lúc chuyển trạng thái",
             "type": "ai_generated"
           }
         ],

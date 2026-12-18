@@ -129,7 +129,7 @@ def test_the_block_is_declared_where_each_workflow_is_authored():
 
     frag = json.loads((PACKS / "authoring/fragments/wf_ams_inc_19_1.json").read_text("utf-8"))
     assert "ams_agent_comments" in [b["block"] for b in frag["include_blocks"]]
-    assert frag["workflow"]["version"] == _wf("wf_ams_inc_19_1")["version"] == "2.14.0"
+    assert frag["workflow"]["version"] == _wf("wf_ams_inc_19_1")["version"] == "2.14.1"
 
 
 def test_inc_19_1_still_reads_comments_for_its_own_timings():

@@ -155,7 +155,7 @@ def test_the_conclusion_rows_and_the_pl():
         assert bool(r["requester_reply_result"] and r["requester_reply_cause"]) == (
             k in {"order_read", "order_not_found"})
     w1 = _load(W1)
-    assert w1["pack_version"] == "0.1.1"
+    assert w1["pack_version"] == "0.1.4"
     team = next(t for t in w1["tables"] if t["name"] == "ams_team_pic")
     assert [r["assignee"] for r in team["rows"] if (r["project"], r["team"]) == ("FADS", "ict")] == ["VanLTB8"]
 

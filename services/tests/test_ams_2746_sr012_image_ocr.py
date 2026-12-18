@@ -41,7 +41,8 @@ def test_image_vs_description_ocr_check_covers_name_lcv_ui_truncation_and_tcqg()
     # 7) Exact comment text & handoff shape for image_desc_mismatch
     out = _s02d("image_desc_mismatch", reporter_name="baobtg")
     assert (out["pl"], out["pl_classify_only"], out["reply_only"], out["awaiting_requester"], out["assignee_team"], out["epic"],
-            out["start_on_conclusion"], out["issue_type_to"]) == ("", False, True, True, "", "", "", "Support Request")
+            out["issue_type_to"]) == ("", False, True, True, "", "", "Support Request")
+    assert "start_on_conclusion" not in out  # #3343
     assert out["reply_text"] == "Kiểm tra thông tin hình đính kèm và description đang không khớp chung khách hàng, nhờ [~baobtg] kiểm tra lại"
     assert _s02d("image_desc_mismatch", reporter_name="")["reply_text"] == (
         "Kiểm tra thông tin hình đính kèm và description đang không khớp chung khách hàng, nhờ anh/chị kiểm tra lại"
@@ -134,7 +135,8 @@ def test_a1_too_many_lps_over_10_uses_clear_limit_reply_and_keeps_regular_need_l
 
     out = _s02d("need_lp", too_many_lps=1, lp_count=11, reporter_name="baobtg")
     assert (out["reply_only"], out["awaiting_requester"], out["handoff_assignee"], out["handoff_confirmed"],
-            out["pl"], out["start_on_conclusion"], out["ticket_note"]) == (True, True, None, None, "", "", "")
+            out["pl"], out["ticket_note"]) == (True, True, None, None, "", "")
+    assert "start_on_conclusion" not in out  # #3343
     assert out["reply_text"] == (
         "Dear [~baobtg], ticket hiện có 11 mã LCV, vượt quá giới hạn tối đa 10 mã LCV/ticket. "
         "Nhờ anh/chị tách bớt ticket (tối đa 10 mã LCV/ticket) để hệ thống hỗ trợ kiểm tra lại ạ."

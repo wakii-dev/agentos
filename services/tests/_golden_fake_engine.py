@@ -51,6 +51,7 @@ from typing import Any, Callable
 
 import httpx
 
+from services.tests._golden_fake_clock import fixed_now, wall_clock
 from services.tests._golden_fake_datasets import ACTIVITIES as DATASET_ACTIVITIES
 from services.tests._golden_fake_datasets import DATASET_STORE, DatasetStore
 from services.tests._golden_fake_device import ACTIVITY as DEVICE_ACTIVITY
@@ -275,10 +276,9 @@ class GoldenEngine:
                  tenant: str | None = None, bindings: Bindings | None = None,
                  model: Model | None = None, write_before_approval: str | None = None,
                  extra: dict | None = None, notify: Notify | None = None,
-                 clock: dict | None = None):
+                 clock: dict | None = None, system_now: str | None = None):
         self.workflows, self.mocks, self.tenant = workflows, mocks, tenant
-        #: #2457: the frozen run clock (``{at, tz}``, a golden's ``golden_config.clock``)
-        self.clock = clock
+        self.clock, self.system_now = clock, system_now  # #2457 run clock · #3343 clock_now
         #: interpreter ``extra`` a worker test supplies as DATA (e.g. ``template_files``)
         self.extra = {"tenant_id": tenant, **(extra or {})} if tenant else dict(extra or {})
         self.bindings, self.model, self.notify = bindings or {}, model, notify
@@ -404,7 +404,7 @@ class GoldenEngine:
         if PARAM_CLOCK_KEY not in run_inputs:
             run_inputs[PARAM_CLOCK_KEY] = dict(self.clock) if self.clock else param_clock(
                 datetime.now(ZoneInfo(DEFAULT_SCHEDULE_TZ)))
-        return {**self.extra, "run_inputs": run_inputs}
+        return {**self.extra, "run_inputs": run_inputs, **fixed_now(self.system_now)}
 
     def _decide(self, approval_id: str, body: dict, user: str) -> httpx.Response:
         run = next(r for r in self.runs.values()
@@ -719,7 +719,7 @@ def _interpret(spec: dict, data: dict[str, Any], run_id: str, step_id: str,
                                         extra={**(extra or {}), "run_id": run_id,
                                                "step_id": step_id})
     # the fake HTTP handler runs inside the runner's event loop → own loop in a thread
-    with ThreadPoolExecutor(max_workers=1) as pool:
+    with ThreadPoolExecutor(max_workers=1) as pool, wall_clock(extra):
         result = pool.submit(asyncio.run, coro).result()
     _stand_in_refs(result.outputs, run_id, step_id, (extra or {}).get("tenant_id"))
     outputs = _no_nan(jsonsafe_outputs(dict(result.outputs)))
@@ -777,7 +777,7 @@ def run_golden(golden: Path, out: Path, workflows: dict[str, Compiled], *,
                  for c in golden_set.cases if c.get("workflows")}
     mocks = GoldenMocks(config["mock_servers"])
     engine = GoldenEngine(workflows, mocks, tenant=tenant,
-                          **{"clock": config.get("clock"), **engine_kw})
+                          **{**{k: config.get(k) for k in ("clock", "system_now")}, **engine_kw})
     engine.workflow_overrides = overrides
     http = engine.client()
     argv = ["--golden", str(golden), "--out", str(out), "--poll-s", "0", "--password", "demo"]

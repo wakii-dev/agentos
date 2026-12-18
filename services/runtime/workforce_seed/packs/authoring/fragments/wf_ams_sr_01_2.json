@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3343 (2026-12-17, spec jira-transition-start-date R-5 / T-6): SR-01.2 2.4.4 — bàn giao sang WF-W1-02 thôi truyền ô ngày bắt đầu khi kết luận; derivation cùng tên của s02d_ticket_text bỏ theo. W1-02 2.4.0 tự ghi Start Date khi chuyển trạng thái. Không đổi gì khác.",
     "#3233 (2026-12-15, sửa CI sau #3232, spec pack-sync-skip-older): CHỈ nâng version, không đổi hàng, bước hay định nghĩa — pack 1.0.0 → 1.0.1, ams_w5_conclusions 1.1.0 → 1.1.1, wf_ams_sr_01_2 2.4.1 → 2.4.2, wf_ams_sr_15_1 2.2.1 → 2.2.2. Bảng nâng để boot sync cài lại đúng hàng seed (CI đang giữ hàng cũ do #3191); workflow nâng để publish bản mới bind lại bảng đó. [bump-3233: pack=1.0.1; ams_w5_conclusions=1.1.1; wf_ams_sr_01_2=2.4.2; wf_ams_sr_15_1=2.2.2]",
     "SR-01.2 «Inactive Khách hàng», Long Châu / VADS (spec ams-sr-01-2, #2746; B 2026-12-04: phạm vi CHỈ kiểm tra và phản hồi, không ghi RSA, không gọi inactive-person). Hand-written workflow, cùng khuôn wf_ams_sr_18_1: this file is the source (include_workflows of the W5 overlay). 2.0.0 thay 1.2.7 (bản sinh có update_customer và jira_add_comment).",
     "Luồng: s00a đọc ticket (tài khoản người chạy) → s00r dòng ams_required_fields SR-01.2 (customer_code = MỘT dòng mẫu hai nhánh «mã LP hoặc SĐT, ít nhất một», description = mô tả lỗi (mục Mô tả, chỉ chặn khi để trống — OQ-12 đã chốt), image; giá trị nhập khi chạy thắng) → s00b tách mã LP và SĐT THEO TÊN TRƯỜNG trong luật của cổng (một nguồn #2398): có đúng 1 mã LP ⇒ đi thẳng s01a (0 lần gọi tra SĐT); chỉ có đúng 1 SĐT ⇒ gọi s00p_get_person_by_phone (vac-person-lookup-by-phone.getVaccinePersonByPhone, phiên SSO của Monitor) → s00q_phone_resolved (1 mã LP duy nhất ⇒ gọi tiếp s01a lấy isActive; 0 hồ sơ ⇒ no_customer; >= 2 mã LP trong gia đình ⇒ need_lp xin 1 mã LP; lỗi upstream ⇒ read_failed); nhiều mã LP hoặc nhiều SĐT ⇒ need_lp (0 lần tra). Họ tên ghi trên ticket chỉ khi ticket ghi dạng «<mã LP hoặc SĐT> - Họ tên», chép nguyên văn từ chữ ticket chưa fold (không số, không SĐT) → s01a getVaccinePersonByLcvId (chỉ đọc, phiên SSO của Monitor) → s01b chỉ dùng lcvId, nationalVaccineCode (Mã TCQG) và isActive/status (KHÔNG đọc tên / SĐT / ngày sinh) → s02a rule_table_decision → s02c ảnh bằng chứng (Mã LP, Mã TCQG, Trạng thái, Kết quả) → s02d ghi chú Bước 5 (AnhBLV1 kiểm tra lại khi chưa inactive) + phản hồi Bước 8 (yêu cầu requester nhận thông tin khi đã inactive; không in SĐT, không in mã LP cho requester, không «AMS») → s02e MỘT bàn giao sang wf_ams_w1_02.",
@@ -7,7 +8,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_01_2",
-    "version": "2.4.3",
+    "version": "2.4.4",
     "status": "published",
     "domain": "ams",
     "name": "SR-01.2 - Inactive khách hàng",
@@ -1773,10 +1774,6 @@
                 "expr": "True if col['is_matched'] == 1 else False"
               },
               {
-                "as": "start_on_conclusion",
-                "expr": "'today' if col['is_matched'] == 1 else ''"
-              },
-              {
                 "as": "reporter_tag",
                 "expr": "('[~' + cell_text(col['reporter_name']) + ']') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị'"
               },
@@ -1898,7 +1895,6 @@
               "reply_text": "${s02d_ticket_text.rows_derived.0.reply_text}",
               "skip_chain": "${s02d_ticket_text.rows_derived.0.skip_chain}",
               "skip_narrative": "${s02d_ticket_text.rows_derived.0.skip_narrative}",
-              "start_on_conclusion": "${s02d_ticket_text.rows_derived.0.start_on_conclusion}",
               "team_comment": "${s02d_ticket_text.rows_derived.0.team_comment}",
               "ticket_note": "${s02d_ticket_text.rows_derived.0.ticket_note}"
             },

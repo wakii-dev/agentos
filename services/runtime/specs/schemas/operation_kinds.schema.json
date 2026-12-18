@@ -834,6 +834,14 @@
       },
       "additionalProperties": false
     },
+    "params_clock_now": {
+      "type": "object",
+      "description": "#3343 (jira-transition-start-date D-1): giờ hệ thống lúc bước chạy — mỗi dòng thêm now_at (ISO-8601 có offset) và now_date (yyyy-MM-dd); không có dòng vào ⇒ một dòng. Op duy nhất đọc đồng hồ thật; kết quả là output của bước (operations/clock_now.py).",
+      "properties": {
+        "tz": { "type": "string", "minLength": 1, "description": "Múi giờ IANA (tùy chọn); không có ⇒ múi giờ đồng hồ tham số của lượt (như run_zone). Sai tên ⇒ lỗi." }
+      },
+      "additionalProperties": false
+    },
     "params_plan_time_slices": {
       "type": "object",
       "description": "ams-log-trace-multi-chain T-9: các ô thời gian {ts, count} → các lát {from, to, expected, dense} để gọi fan-out; gộp ô liền nhau ≤ target, ô rỗng bỏ, ô đặc tách riêng, vượt max_slices ⇒ lỗi (operations/plan_time_slices.py).",
@@ -964,7 +972,7 @@
       "required": ["id", "kind", "params"],
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
-        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness", "requester_version", "path_template_lookup", "plan_time_slices", "target_readiness", "file_protection", "write_ref", "ui_issue_check"] },
+        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness", "requester_version", "path_template_lookup", "plan_time_slices", "target_readiness", "file_protection", "write_ref", "ui_issue_check", "clock_now"] },
         "description": { "type": "string", "description": "Human-readable, one-line summary of what this operation does (shown in the Đầu vào→Thao tác→Đầu ra view); traces to source_br." },
         "source_br": { "type": "array", "items": { "type": "string" }, "description": "Business-rule ids this operation implements." },
         "input_ref": {
@@ -1015,7 +1023,8 @@
         { "if": { "properties": { "kind": { "const": "target_readiness" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_target_readiness" } } } },
         { "if": { "properties": { "kind": { "const": "file_protection" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_file_protection" } } } },
         { "if": { "properties": { "kind": { "const": "write_ref" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_write_ref" } } } },
-        { "if": { "properties": { "kind": { "const": "ui_issue_check" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_ui_issue_check" } } } }
+        { "if": { "properties": { "kind": { "const": "ui_issue_check" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_ui_issue_check" } } } },
+        { "if": { "properties": { "kind": { "const": "clock_now" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_clock_now" } } } }
       ],
       "additionalProperties": false
     }
