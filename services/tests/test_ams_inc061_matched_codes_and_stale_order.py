@@ -252,7 +252,7 @@ def test_the_fragment_and_the_pack_say_the_same_thing():
 
 
 def test_versions_pinned():
-    assert _wf(W1, "wf_ams_w1_01")["version"] == "1.169.1"
+    assert _wf(W1, "wf_ams_w1_01")["version"] == "1.171.0"
     assert json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json")
-                      .read_text("utf-8"))["workflows"]["wf_ams_w1_01"]["version"] == "1.169.1"
+                      .read_text("utf-8"))["workflows"]["wf_ams_w1_01"]["version"] == "1.171.0"
     assert _pack(W2)["pack_version"] == "0.7.97"
