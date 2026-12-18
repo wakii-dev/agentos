@@ -41,6 +41,9 @@ Ticket = tuple[str, str]
 MAX_AGE_DAYS = 365
 #: Tickets per statement, so one pass never sends one huge array.
 CHUNK = 2000
+#: Tickets read from Jira and saved together (#3390): a pass saves as it goes, so a slow Jira or an
+#: activity timeout never loses the part already read, and the next pass carries on from there.
+PASS = 200
 
 LOAD_SQL = f"""
 SELECT j.tenant_id, j.item_key, j.status, j.error, j.read_at
@@ -121,7 +124,8 @@ def _tickets(store: Any, dept: Any, now: datetime) -> list[Ticket]:
     today = now.astimezone(TZ).date()
     period = Period(today - timedelta(days=MAX_AGE_DAYS - 1), today, False)
     rows = it.ticket_rows(store, dept, it.Scope(dept.id, None), period, lambda _key: None)
-    return sorted({(str(r["tenant_id"]), str(r["ticket_key"])) for r in rows})
+    rows = sorted(rows, key=lambda r: str(r.get("at") or ""), reverse=True)  # newest first
+    return list(dict.fromkeys((str(r["tenant_id"]), str(r["ticket_key"])) for r in rows))
 
 
 def _refresh_department(store: Any, dept: Any, now: datetime) -> Refreshed:
@@ -130,11 +134,14 @@ def _refresh_department(store: Any, dept: Any, now: datetime) -> Refreshed:
     final = frozenset(cfg.jira_status.final_statuses) if cfg.jira_status else frozenset()
     stored = load(store, tickets)
     todo = [t for t in tickets if not (t in stored and stored[t].status in final)]
-    results = (jira.read_statuses(store, intake_workflow=cfg.intake.workflow, tickets=todo,
-                                  now=now) if todo else {})
-    save(store, results)
-    return Refreshed(read=len(todo), errors=sum(1 for st in results.values() if st.error),
-                     skipped=len(tickets) - len(todo))
+    todo.sort(key=lambda t: t in stored)  # never read first; stable, so newest first within
+    errors = 0
+    for i in range(0, len(todo), PASS):
+        results = jira.read_statuses(store, intake_workflow=cfg.intake.workflow,
+                                     tickets=todo[i:i + PASS], now=now)
+        save(store, results)
+        errors += sum(1 for st in results.values() if st.error)
+    return Refreshed(read=len(todo), errors=errors, skipped=len(tickets) - len(todo))
 
 
 def refresh_once(store: Any, now: datetime, *, departments: Mapping[str, Any] | None = None
@@ -161,4 +168,4 @@ def refresh_once(store: Any, now: datetime, *, departments: Mapping[str, Any] | 
     return Refreshed(read, errors, skipped, tuple(failed))
 
 
-__all__ = ["CHUNK", "MAX_AGE_DAYS", "Refreshed", "load", "refresh_once", "save"]
+__all__ = ["CHUNK", "MAX_AGE_DAYS", "PASS", "Refreshed", "load", "refresh_once", "save"]
