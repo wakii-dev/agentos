@@ -267,7 +267,7 @@ def test_only_the_confirmed_sales_channel_is_mapped_the_rest_stay_uncompared():
 
 def test_the_authoring_fragment_and_the_finished_pack_agree():
     frag = json.loads(AUTHORING.read_text("utf-8"))
-    assert frag["workflow"]["version"] == _wf()["version"] == "1.9.0"
+    assert frag["workflow"]["version"] == _wf()["version"] == "1.9.1"
     assert frag["workflow"]["definition"]["steps"] == _wf()["definition"]["steps"]
     for name in ("ams_lc_promotion_channels", "ams_lc_order_channel_map"):
         assert name in frag["external_tables"]

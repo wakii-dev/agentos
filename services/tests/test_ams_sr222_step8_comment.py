@@ -208,5 +208,5 @@ def test_the_conclusion_and_the_sentence_both_read_the_live_list():
 
 def test_the_authoring_fragment_and_the_finished_pack_agree():
     frag = json.loads(AUTHORING.read_text("utf-8"))
-    assert frag["workflow"]["version"] == _wf()["version"] == "1.9.0"
+    assert frag["workflow"]["version"] == _wf()["version"] == "1.9.1"
     assert frag["workflow"]["definition"]["steps"] == _wf()["definition"]["steps"]

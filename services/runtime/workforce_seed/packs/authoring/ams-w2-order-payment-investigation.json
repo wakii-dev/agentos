@@ -99,6 +99,7 @@
   ],
   "pack": {
     "_comment": [
+      "0.7.110 — wf_ams_sr_22_2 1.9.1 (#3379): nếu s02d degrade mà kết luận vẫn là promo_code_not_found thì câu gửi Requester không còn để trống chỗ mã CTKM («check thấy CTKM  không tồn tại») — lùi về «CTKM Requester nêu».",
       "0.7.109 — wf_ams_sr_22_2 1.9.0 (#3379): bám theo SR-23.2 1.13.1 (#3321 R-18 (i), AMS 18/12 FADS-54301) — ngưỡng đánh số đổi từ «số LOẠI lỗi» sang «số MỤC»: từ 2 mục trở lên là gộp một câu «Dear …» có đánh số, kể cả khi hai mục cùng là «Thiếu thông tin …». Lời và thứ tự mục vẫn trùng SR-23.2.",
       "0.7.109 — wf_ams_sr_22_2 1.8.0 (#3379): ghi chú Bước 8 theo ĐÚNG khuôn SR-23.2 1.13.0 (#3376, quyết định của AMS 17/12 trên cùng TADS-69131) — chỉ MỘT loại lỗi, kể cả thiếu nhiều trường, thì giữ nguyên câu cũ; từ HAI loại lỗi trở lên (lệch mã đơn Tiêu đề/Description, đơn không tồn tại, CTKM không tồn tại, thiếu thông tin) mới gộp thành một câu «Dear …» với danh sách đánh số, cùng lời và cùng thứ tự mục như SR-23.2. Thay cho cách gộp theo số MỤC ở 0.7.106.",
       "0.7.106 — wf_ams_sr_22_2 1.7.0 (#3379): ghi chú Bước 8 gộp một câu «Dear …» có đánh số 1) 2) 3) (chị Ngân TADS-69131 ý 2); câu mã CTKM không tồn tại theo đúng lời AMS và có nêu mã (TADS-69096 ý 1); mã CTKM Requester sửa ở bình luận sau thay mã nhắn trước thay vì cộng dồn (chỉ bỏ mã đã bị thay mà KHÔNG tồn tại trên Promotion).",
@@ -303,7 +304,7 @@
       "0.7.105 — wf_ams_sr_23_2 1.13.1: #3321 R-18 (i) ảnh bỏ dòng nguồn; kênh đơn ghi như RSA cả khi CTKM «Tất cả»."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.109",
+    "pack_version": "0.7.110",
     "worker": {
       "owner_sub": "khoipd"
     },
