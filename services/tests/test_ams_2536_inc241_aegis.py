@@ -363,7 +363,7 @@ def test_the_monitor_is_picked_once_on_w1_01_and_its_email_is_the_aegis_actor(go
     the run reads that Monitor's Jira email (block ams_monitor_chosen) — never the ticket's Monitor field, no second
     picker card, no Open-status gate."""
     wf = _wf()
-    assert wf["version"] == "1.6.0"
+    assert wf["version"] == "1.6.1"
     monitor, = [i for i in wf["definition"]["inputs"] if i["name"] == "monitor"]
     assert monitor["required"] is True and not monitor.get("handoff_only") and not monitor.get("advanced")
     assert monitor["x-agentos-options-from"] == {"label": "label", "table": "ams_monitors", "value": "username"}
