@@ -83,3 +83,19 @@ def test_python_runtime_drops_the_build_toolchain_after_pip(name: str) -> None:
     assert "apt-mark manual libpq5" in commands, f"{name}: libpq5 must survive the purge"
     last_pip = max(m.start() for m in re.finditer(r"^RUN pip install", commands, re.M))
     assert purge.start() > last_pip, f"{name}: purge must come after the last pip install"
+
+
+@pytest.mark.parametrize("name", ("api", "worker"))
+def test_python_runtime_drops_perl_after_the_last_apt_step(name: str) -> None:
+    # #3407: Debian had no fix for two CRITICAL CVEs of source package `perl`.
+    text = (DOCKER / f"{name}.Dockerfile").read_text(encoding="utf-8")
+    commands = re.sub(r"^\s*#.*\n", "", text, flags=re.M).replace("\\\n", " ")
+    purge = re.search(r"^RUN dpkg --purge [^\n]*\bperl-base\b", commands, re.M)
+    assert purge, f"{name}: perl-base must be purged"
+    last_apt = max(m.start() for m in re.finditer(r"apt-get |--with-deps", commands))
+    assert purge.start() > last_apt, f"{name}: the purge must come after the last apt step"
+
+
+def test_requirements_do_not_pin_the_vulnerable_orjson() -> None:
+    reqs = (REPO / "services" / "requirements.txt").read_text(encoding="utf-8")
+    assert not re.search(r"^orjson\b", reqs, re.M), "orjson: CVE-2026-120506 has no fix (#3407)"
