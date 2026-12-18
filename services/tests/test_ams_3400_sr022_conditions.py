@@ -207,7 +207,7 @@ def test_exclusion_is_unchecked_not_passed_when_a_peer_config_was_not_read():
 
 
 def test_mutant_exclusion_passes_with_an_unread_peer_is_red():
-    pack = _mutant("s02b_promo_facts", "grid_excl", " and len(col['excl_unverified'][i]) == 0", "")
+    pack = _mutant("s02b_promo_facts", "grid_excl", "'Đạt' if len(col['excl_unverified'][i]) == 0 else 'Chưa đối chiếu'", "'Đạt'")
     _, rows = grid("58002999990000000000012", "KM-1126-0108 KM-1126-0107", pack=pack)
     assert pick(rows, "KM-1126-0108", "CTKM loại trừ")["result"] == "Đạt"
 
@@ -228,3 +228,23 @@ def test_fixture_exclusion_has_the_real_shape_code_is_the_excluded_promotion():
     tool = json.loads(PROMO_FIXTURE.read_text("utf-8"))["tools"][0]["fixture_overrides"]["KM-1126-0108"]
     e = tool["promotionExcludes"][0]
     assert (e["code"], e["promotionCode"]) == ("KM-1126-0029", "KM-1126-0108")
+
+
+# ------------------------------------------------------------------------------------------------ #3401 (E2E VADS-35903)
+def test_exclusion_row_is_always_present_even_when_nothing_is_declared():
+    # KM-1226-0033 không khai loại trừ và không CTKM nào khác ⇒ trước đây KHÔNG có hàng, AMS tưởng chưa kiểm
+    _, rows = grid(ORDER_AND_OR, "KM-1226-0033")
+    r = pick(rows, "KM-1226-0033", "CTKM loại trừ")
+    assert (r["config"], r["order"], r["result"]) == ("không khai báo", "—", "—")
+
+
+def test_exclusion_row_with_declared_nothing_passes_against_a_read_peer():
+    _, rows = grid(ORDER_A, "KM-1226-0034")       # đơn …914 đang áp KM-1126-0029 (đã đọc, không loại trừ 0034)
+    r = pick(rows, "KM-1226-0034", "CTKM loại trừ")
+    assert (r["config"], r["order"], r["result"]) == ("không khai báo", "KM-1126-0029", "Đạt")
+
+
+def test_mutant_exclusion_row_only_when_declared_is_red():
+    pack = _mutant("s02b_promo_facts", "grid_excl", " for i in range(len(col['codes'] or []))]", " if len(col['excl_codes'][i]) > 0 or len(col['excl_hits'][i]) > 0 else [] for i in range(len(col['codes'] or []))]")
+    _, rows = grid(ORDER_AND_OR, "KM-1226-0033", pack=pack)
+    assert not [r for r in rows if r["item"] == "CTKM loại trừ"]
