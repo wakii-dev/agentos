@@ -4,7 +4,8 @@
   "_comment": [
     "aegis vac-promotion-read (aegis kong-routes/apis/vac-promotion-service): ONE tool, getVaccinePromotionByCode(promotionCode in path), upstream GET /api/promotion/{promotionCode}; auth lc-sso-user tenant lc ⇒ the call carries the caller's own SSO token (SR-02.2 VAC: the ticket Monitor's, item_actor_sso). Read only (L0).",
     "REAL (CI, 2026-11-29, handoff live-getVaccinePromotionByCode-ci.json, byte-for-byte): KM-1126-0029 (HTTP 200, status 2, fromDate/toDate naive YYYY-MM-DDTHH:MM:SS, fromHour/toHour HH:MM:SS, empty channels / orderTypes / storeTypes / sourceOrders / shopConditions = no restriction recorded) and KM-1126-9999 (a code that does not exist: HTTP 200 with code and name null, status 0, creationTime 0001-01-01, empty lists — NOT an HTTP error). The default answer of this mock is the not-found answer.",
-    "SYNTHETIC (PII-free): KM-1126-0101 ended 20/11; …0102 shops other than 58002; …0103 last day 27/11; …0104 shop 58002 listed; …0105 hours 15:56-15:56; …0106 hours 08:00-12:00; …0107 answers ANOTHER code; …0108 excludes KM-1126-0029; …0109 valid on 27/11 only; …0110 declares no date, hour or shop; …0403 403 without a business code; …0500 500; …0504 504; …0000 the empty answer {}; …0201-…0206 six more valid configurations (cap test)."
+    "SYNTHETIC (PII-free): KM-1126-0101 ended 20/11; …0102 shops other than 58002; …0103 last day 27/11; …0104 shop 58002 listed; …0105 hours 15:56-15:56; …0106 hours 08:00-12:00; …0107 answers ANOTHER code; …0108 excludes KM-1126-0029; …0109 valid on 27/11 only; …0110 declares no date, hour or shop; …0403 403 without a business code; …0500 500; …0504 504; …0000 the empty answer {}; …0201-…0206 six more valid configurations (cap test).",
+    "#3400 (2026-12-18): KM-1226-0033 = REAL answer of GET /api/promotion/KM-1226-0033 (aegis#582 select: itemInputs[].itemInputReplaces[] and outputs[].outputReplaces[], names of people removed; «00049351 và (00038241 hoặc 00038220)»); …0034 / …0035 SYNTHETIC amountCondition (min 500000 / 300000-400000). itemInputReplaces / outputReplaces are OPTIONAL in output_schema: an answer without them (the aegis select before #582) stays valid. …0036 = the same promotion as the answer BEFORE aegis#582 (keys absent). #3400 review: …0108 promotionExcludes[].promotionCode = the promotion itself (code = the excluded one, real shape); amountCondition.type = TotalOrderAmount (real)."
   ],
   "wire": {
     "mcp_path": "/mcp/vac-promotion-read",
@@ -300,6 +301,54 @@
                     "number",
                     "null"
                   ]
+                },
+                "itemInputReplaces": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "itemCode": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "categoryCode": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "groupCode": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "brandCode": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "typeCode": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "quantity": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -457,6 +506,108 @@
                     "string",
                     "null"
                   ]
+                },
+                "outputReplaces": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "qualifierCode": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "operatorCode": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "quantity": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "minQuantity": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "maxQuantity": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "minValue": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "maxValue": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "discount": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "itemCode": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "categoryCode": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "brandCode": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "giftCode": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "couponCode": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "schemeCode": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "paymentMethodCode": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -1102,7 +1253,7 @@
             {
               "code": "KM-1126-0029",
               "name": "Khách hàng mới - VACCINE GIẢM 100k",
-              "promotionCode": "KM-1126-0029",
+              "promotionCode": "KM-1126-0108",
               "promotionExcludeType": 1,
               "allowDisplay": false
             }
@@ -1577,6 +1728,318 @@
               "discount": 100000,
               "itemCode": null,
               "categoryCode": "34",
+              "brandCode": null,
+              "giftCode": null,
+              "couponCode": null,
+              "schemeCode": null,
+              "paymentMethodCode": null
+            }
+          ],
+          "extraConditions": [],
+          "paymentConditions": []
+        },
+        "KM-1226-0033": {
+          "code": "KM-1226-0033",
+          "name": "KMT11 - Combo bảo vệ thai kỳ : Tặng PMH 200.000đ mua hàng tại Nhà Thuốc Long Châu",
+          "status": 2,
+          "priority": 1,
+          "promotionClass": "Product",
+          "promotionType": "BuyComboGetProduct",
+          "programType": "Month",
+          "fromDate": "2026-12-08T00:00:00",
+          "toDate": "2026-12-31T00:00:00",
+          "fromHour": "00:00:00",
+          "toHour": "23:59:00",
+          "channels": [],
+          "orderTypes": [],
+          "storeTypes": [
+            "Vaccine"
+          ],
+          "sourceOrders": [],
+          "updateBy": "42104",
+          "creationTime": "2026-12-08T23:19:27.130364",
+          "amountCondition": null,
+          "quota": null,
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "00049351",
+              "categoryCode": null,
+              "groupCode": null,
+              "brandCode": null,
+              "typeCode": null,
+              "quantity": 1,
+              "diseaseGroupId": null,
+              "itemInputReplaces": []
+            },
+            {
+              "itemCode": "00038241",
+              "categoryCode": null,
+              "groupCode": null,
+              "brandCode": null,
+              "typeCode": null,
+              "quantity": 1,
+              "diseaseGroupId": null,
+              "itemInputReplaces": [
+                {
+                  "itemCode": "00038220",
+                  "categoryCode": null,
+                  "groupCode": null,
+                  "brandCode": null,
+                  "typeCode": null,
+                  "quantity": 1
+                }
+              ]
+            }
+          ],
+          "itemInputExcludes": [],
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "GetItemCode",
+              "operatorCode": "Equal",
+              "quantity": 1,
+              "minQuantity": 0,
+              "maxQuantity": 0,
+              "minValue": 0.0,
+              "maxValue": 0.0,
+              "discount": 0.0,
+              "itemCode": "00030868",
+              "categoryCode": null,
+              "brandCode": null,
+              "giftCode": null,
+              "couponCode": null,
+              "schemeCode": null,
+              "paymentMethodCode": null,
+              "outputReplaces": []
+            }
+          ],
+          "extraConditions": [],
+          "paymentConditions": []
+        },
+        "KM-1226-0034": {
+          "code": "KM-1226-0034",
+          "name": "Thử nghiệm - tổng giá trị tối thiểu 500.000",
+          "status": 2,
+          "priority": 1,
+          "promotionClass": "Product",
+          "promotionType": "BuyComboGetProduct",
+          "programType": "Month",
+          "fromDate": "2026-12-08T00:00:00",
+          "toDate": "2026-12-31T00:00:00",
+          "fromHour": "00:00:00",
+          "toHour": "23:59:00",
+          "channels": [],
+          "orderTypes": [],
+          "storeTypes": [
+            "Vaccine"
+          ],
+          "sourceOrders": [],
+          "updateBy": "42104",
+          "creationTime": "2026-12-08T23:19:27.130364",
+          "amountCondition": {
+            "type": "TotalOrderAmount",
+            "minAmount": 500000,
+            "maxAmount": 0
+          },
+          "quota": null,
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "00049351",
+              "categoryCode": null,
+              "groupCode": null,
+              "brandCode": null,
+              "typeCode": null,
+              "quantity": 1,
+              "diseaseGroupId": null,
+              "itemInputReplaces": []
+            },
+            {
+              "itemCode": "00038241",
+              "categoryCode": null,
+              "groupCode": null,
+              "brandCode": null,
+              "typeCode": null,
+              "quantity": 1,
+              "diseaseGroupId": null,
+              "itemInputReplaces": [
+                {
+                  "itemCode": "00038220",
+                  "categoryCode": null,
+                  "groupCode": null,
+                  "brandCode": null,
+                  "typeCode": null,
+                  "quantity": 1
+                }
+              ]
+            }
+          ],
+          "itemInputExcludes": [],
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "GetItemCode",
+              "operatorCode": "Equal",
+              "quantity": 1,
+              "minQuantity": 0,
+              "maxQuantity": 0,
+              "minValue": 0.0,
+              "maxValue": 0.0,
+              "discount": 0.0,
+              "itemCode": "00030868",
+              "categoryCode": null,
+              "brandCode": null,
+              "giftCode": null,
+              "couponCode": null,
+              "schemeCode": null,
+              "paymentMethodCode": null,
+              "outputReplaces": []
+            }
+          ],
+          "extraConditions": [],
+          "paymentConditions": []
+        },
+        "KM-1226-0035": {
+          "code": "KM-1226-0035",
+          "name": "Thử nghiệm - tổng giá trị 300.000 đến 400.000",
+          "status": 2,
+          "priority": 1,
+          "promotionClass": "Product",
+          "promotionType": "BuyComboGetProduct",
+          "programType": "Month",
+          "fromDate": "2026-12-08T00:00:00",
+          "toDate": "2026-12-31T00:00:00",
+          "fromHour": "00:00:00",
+          "toHour": "23:59:00",
+          "channels": [],
+          "orderTypes": [],
+          "storeTypes": [
+            "Vaccine"
+          ],
+          "sourceOrders": [],
+          "updateBy": "42104",
+          "creationTime": "2026-12-08T23:19:27.130364",
+          "amountCondition": {
+            "type": "TotalOrderAmount",
+            "minAmount": 300000,
+            "maxAmount": 400000
+          },
+          "quota": null,
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "00049351",
+              "categoryCode": null,
+              "groupCode": null,
+              "brandCode": null,
+              "typeCode": null,
+              "quantity": 1,
+              "diseaseGroupId": null,
+              "itemInputReplaces": []
+            },
+            {
+              "itemCode": "00038241",
+              "categoryCode": null,
+              "groupCode": null,
+              "brandCode": null,
+              "typeCode": null,
+              "quantity": 1,
+              "diseaseGroupId": null,
+              "itemInputReplaces": [
+                {
+                  "itemCode": "00038220",
+                  "categoryCode": null,
+                  "groupCode": null,
+                  "brandCode": null,
+                  "typeCode": null,
+                  "quantity": 1
+                }
+              ]
+            }
+          ],
+          "itemInputExcludes": [],
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "GetItemCode",
+              "operatorCode": "Equal",
+              "quantity": 1,
+              "minQuantity": 0,
+              "maxQuantity": 0,
+              "minValue": 0.0,
+              "maxValue": 0.0,
+              "discount": 0.0,
+              "itemCode": "00030868",
+              "categoryCode": null,
+              "brandCode": null,
+              "giftCode": null,
+              "couponCode": null,
+              "schemeCode": null,
+              "paymentMethodCode": null,
+              "outputReplaces": []
+            }
+          ],
+          "extraConditions": [],
+          "paymentConditions": []
+        },
+        "KM-1226-0036": {
+          "code": "KM-1226-0036",
+          "name": "Thử nghiệm - câu trả lời trước aegis#582 (không có itemInputReplaces / outputReplaces)",
+          "status": 2,
+          "priority": 1,
+          "promotionClass": "Product",
+          "promotionType": "BuyComboGetProduct",
+          "programType": "Month",
+          "fromDate": "2026-12-08T00:00:00",
+          "toDate": "2026-12-31T00:00:00",
+          "fromHour": "00:00:00",
+          "toHour": "23:59:00",
+          "channels": [],
+          "orderTypes": [],
+          "storeTypes": [
+            "Vaccine"
+          ],
+          "sourceOrders": [],
+          "updateBy": "42104",
+          "creationTime": "2026-12-08T23:19:27.130364",
+          "amountCondition": null,
+          "quota": null,
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "00049351",
+              "categoryCode": null,
+              "groupCode": null,
+              "brandCode": null,
+              "typeCode": null,
+              "quantity": 1,
+              "diseaseGroupId": null
+            },
+            {
+              "itemCode": "00038241",
+              "categoryCode": null,
+              "groupCode": null,
+              "brandCode": null,
+              "typeCode": null,
+              "quantity": 1,
+              "diseaseGroupId": null
+            }
+          ],
+          "itemInputExcludes": [],
+          "promotionExcludes": [],
+          "outputs": [
+            {
+              "qualifierCode": "GetItemCode",
+              "operatorCode": "Equal",
+              "quantity": 1,
+              "minQuantity": 0,
+              "maxQuantity": 0,
+              "minValue": 0.0,
+              "maxValue": 0.0,
+              "discount": 0.0,
+              "itemCode": "00030868",
+              "categoryCode": null,
               "brandCode": null,
               "giftCode": null,
               "couponCode": null,

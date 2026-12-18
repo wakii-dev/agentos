@@ -25,7 +25,7 @@ FALLBACK = "105671"
 PINS = {
     "ams_required_fields": "1.61.0",
     "wf_ams_w1_01": "1.172.1",
-    "ams_w2_conclusions": "1.67.0",
+    "ams_w2_conclusions": "1.68.0",
     WF: "1.8.6",
 }
 ALL = ["missing_info", "read_failed", *BUSINESS]

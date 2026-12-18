@@ -99,6 +99,7 @@
   ],
   "pack": {
     "_comment": [
+      "#3400 (2026-12-18, AMS SR-02.2 VAC 18/12, VADS-10297): wf_ams_sr_02_2_vac 1.5.0, pack 0.7.111, ams_w2_conclusions 1.68.0 — (A) Bước 5 gắn Epic VADS-10297 «1.2.28.VR. Hỗ trợ kiểm tra thông tin đơn hàng»: cột epic của 5 hàng SR-02.2-VAC chuyển cho đội (applied_ok, applied_config_differs, not_on_order_reason, not_on_order_unknown, no_promo_on_order); order_not_found và promotion_not_found (nhờ Requester sửa phiếu) không có Epic. s03e_handoff đã truyền handoff_epic, không đổi. (B/C) Bảng đối chiếu: s01b_order_list lấy thêm lines / total / totalBill / orderChanel / orderType; s01b_order_facts tính order_skus (itemCode dòng đơn + attachments[].itemCode) và order_total; s02b_promo_facts: mỗi dòng «và» của itemInputs một hàng «Sản phẩm áp dụng» — Đạt khi SKU đơn có itemCode hoặc itemInputReplaces[].itemCode (khóa vắng = không có thay thế, chạy cả trước lẫn sau aegis#582); Không đạt chỉ khi mọi ứng viên đều là SKU và không có trên đơn; nhóm / hãng / loại, hoặc đơn chưa lấy được SKU ⇒ «Chưa đối chiếu» (hiện, không bỏ qua). Thêm hàng «Tổng giá trị đơn» (amountCondition min/max so với total của đơn), «Kênh áp dụng» (mã thô: channels / orderTypes của CTKM, rỗng = không khai báo, so với orderChanel / orderType của đơn, chưa có bảng nghĩa ⇒ Chưa đối chiếu), «Điều kiện đầu ra (chỉ hiện)» (outputs + outputReplaces), «CTKM loại trừ» (chỉ CTKM trên đơn + CTKM được hỏi; Không đạt khi một bên nằm trong promotionExcludes của bên kia). KẾT LUẬN (s02c verdict, lane, câu comment) KHÔNG đổi: các hàng mới chỉ hiện trong bảng / ảnh. Quyết định tự chọn: so tổng giá trị theo total (trước giảm), không theo totalBill; không đối chiếu số lượng; itemInputExcludes chưa đối chiếu. Không đụng W1, ams_use_case_fields, skill library. [#3400 review 18/12, wf 1.5.1 / pack 0.7.112] (P2-1) hàng «CTKM loại trừ» chỉ Đạt khi mọi CTKM còn lại (trên đơn + được hỏi) đã đọc được cấu hình; có CTKM chưa đọc được hoặc ngoài các mã đã tra ⇒ «Chưa đối chiếu» kèm tên mã (Không đạt vẫn khi có bằng chứng trùng). (P2-2) «Tổng giá trị đơn» chỉ hiện: cấu hình ghi loại + từ/đến, đơn ghi total và totalBill, kết quả luôn «Chưa đối chiếu» tới khi AMS xác nhận upstream so với trường nào. (P3-1) SKU quà tặng (dòng đơn isPromotion khác N, kể cả attachments của dòng đó) không tính vào SKU của đơn.",
       "#2536 (2026-12-18, MR !1653): pack 0.7.111 — wf_ams_inc_24_1 1.6.0: một lần duyệt (không lỗi ⇒ chuyển Testing), Monitor do AMS chọn ở thẻ đầu của WF-W1-01 và đứng tên mọi tra cứu aegis.",
       "0.7.110 — wf_ams_sr_22_2 1.9.1 (#3379): nếu s02d degrade mà kết luận vẫn là promo_code_not_found thì câu gửi Requester không còn để trống chỗ mã CTKM («check thấy CTKM  không tồn tại») — lùi về «CTKM Requester nêu».",
       "0.7.109 — wf_ams_sr_22_2 1.9.0 (#3379): bám theo SR-23.2 1.13.1 (#3321 R-18 (i), AMS 18/12 FADS-54301) — ngưỡng đánh số đổi từ «số LOẠI lỗi» sang «số MỤC»: từ 2 mục trở lên là gộp một câu «Dear …» có đánh số, kể cả khi hai mục cùng là «Thiếu thông tin …». Lời và thứ tự mục vẫn trùng SR-23.2.",
@@ -305,7 +306,7 @@
       "0.7.105 — wf_ams_sr_23_2 1.13.1: #3321 R-18 (i) ảnh bỏ dòng nguồn; kênh đơn ghi như RSA cả khi CTKM «Tất cả»."
     ],
     "requested_by": "KhoiPD@fpt.com",
-    "pack_version": "0.7.111",
+    "pack_version": "0.7.112",
     "worker": {
       "owner_sub": "khoipd"
     },
@@ -408,7 +409,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.67.0",
+        "version": "1.68.0",
         "columns": [
           {
             "name": "team",
@@ -1801,7 +1802,7 @@
             "pl": "Vaccine",
             "team": "rsa_vaccine",
             "assignee": "",
-            "epic": "",
+            "epic": "VADS-10297",
             "labels": [],
             "in_masterdata": true,
             "priority": 7,
@@ -1816,7 +1817,7 @@
             "pl": "Vaccine",
             "team": "rsa_vaccine",
             "assignee": "",
-            "epic": "",
+            "epic": "VADS-10297",
             "labels": [],
             "in_masterdata": true,
             "priority": 5,
@@ -1831,7 +1832,7 @@
             "pl": "Vaccine",
             "team": "rsa_vaccine",
             "assignee": "",
-            "epic": "",
+            "epic": "VADS-10297",
             "labels": [],
             "in_masterdata": true,
             "priority": 4,
@@ -1846,7 +1847,7 @@
             "pl": "Vaccine",
             "team": "rsa_vaccine",
             "assignee": "",
-            "epic": "",
+            "epic": "VADS-10297",
             "labels": [],
             "in_masterdata": true,
             "priority": 3,
@@ -1861,7 +1862,7 @@
             "pl": "Vaccine",
             "team": "rsa_vaccine",
             "assignee": "",
-            "epic": "",
+            "epic": "VADS-10297",
             "labels": [],
             "in_masterdata": true,
             "priority": 6,
