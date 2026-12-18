@@ -95,7 +95,7 @@ def test_parameters_and_defaults(ch):
     ios = _strip_comments((J / "cowork-release-ci-ios.Jenkinsfile").read_text())
     url = re.search(r"name:\s*'COWORK_APPCENTER_URL',\s*defaultValue:\s*'([^']+)'", ios).group(1)
     for name, default in (("COWORK_RELEASE_BRANCH", ch["branch"]), ("COWORK_RELEASE_DRY_RUN", "1"),
-                          ("COWORK_APPCENTER_OS_ID", ANDROID_OS_ID), ("COWORK_APPCENTER_FORCE", "0"),
+                          ("COWORK_APPCENTER_OS_ID", ANDROID_OS_ID), ("COWORK_APPCENTER_FORCE", "1"),
                           ("COWORK_APPCENTER_URL", url)):
         assert re.search(r"name:\s*'%s',\s*defaultValue:\s*'%s'" % (name, re.escape(default)), code), name
     assert f"?: '{ch['branch']}'" in code

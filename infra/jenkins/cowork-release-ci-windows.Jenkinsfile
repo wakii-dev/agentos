@@ -90,8 +90,8 @@ pipeline {
            description: 'appcenter: OsId of Windows in the App Center (B 2026-12-07).')
     string(name: 'COWORK_RELEASE_NOTES', defaultValue: '',
            description: 'appcenter: release notes. Empty = "RAI Cowork <version> (<commit>)".')
-    string(name: 'COWORK_APPCENTER_FORCE', defaultValue: '0',
-           description: 'appcenter: 1 = force update (IsForce); 0 = optional update.')
+    string(name: 'COWORK_APPCENTER_FORCE', defaultValue: '1',
+           description: 'appcenter: 1 (default, internal app: #3373) = force update (IsForce); 0 = optional update.')
     string(name: 'COWORK_FIRST_RELEASE', defaultValue: '0',
            description: 's3-feed: 1 = the windows-x86_64 feed is EMPTY (no latest.json yet): publish its first release. A rehearsal (COWORK_RELEASE_DRY_RUN=1) treats a missing feed this way by itself. Check the feed really is empty before a real run.')
     choice(name: 'COWORK_RELEASE_MODE', choices: ['publish', 'rollback'],

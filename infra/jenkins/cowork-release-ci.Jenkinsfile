@@ -110,8 +110,8 @@ pipeline {
            description: 'appcenter: OsId of macOS in the App Center (from the App Center admin).')
     string(name: 'COWORK_RELEASE_NOTES', defaultValue: '',
            description: 'appcenter: release notes. Empty = "RAI Cowork <version> (<commit>)".')
-    string(name: 'COWORK_APPCENTER_FORCE', defaultValue: '0',
-           description: 'appcenter: 1 = force update (IsForce, popup and header on); 0 = optional update.')
+    string(name: 'COWORK_APPCENTER_FORCE', defaultValue: '1',
+           description: 'appcenter: 1 (default, internal app: #3373) = force update (IsForce, popup and header on); 0 = optional update.')
     choice(name: 'COWORK_RELEASE_MODE', choices: ['publish', 'bridge', 'rollback'],
            description: 'publish = normal build. bridge = one-off key rotation (§Design 18). rollback = point latest.json back (§Design 12). bridge/rollback: by hand only.')
     string(name: 'COWORK_BRIDGE_FROM', defaultValue: '',

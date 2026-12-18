@@ -209,7 +209,7 @@ VersionName = version của app (`x.y.z`); VersionCode = số build Jenkins (`BU
 | `COWORK_APPCENTER_URL` | `http://app-center-be.lc.frt.local` | host chung của hai job, đặt sẵn trong Jenkinsfile (spec OQ-28) |
 | `COWORK_APPCENTER_OS_ID` | `3a2519ba-72a9-fc3e-a3b9-4afb5b4dc62f` | OsId macOS |
 | `COWORK_RELEASE_NOTES` | "RAI Cowork <version> (<7 ký tự commit>)" | ghi chú phát hành |
-| `COWORK_APPCENTER_FORCE` | `0` | cờ `IsForce` |
+| `COWORK_APPCENTER_FORCE` | `1` | cờ `IsForce`; mặc định `1` vì app nội bộ (#3373) |
 
 **Mã lỗi `appcenter_*`, `zip_*`: gặp thì làm gì**
 
@@ -270,7 +270,7 @@ Stage: `0 · source` → `1 · checks` (`cowork-tauri-checks.sh`) → `2 · buil
 | `COWORK_APPCENTER_URL` | `http://app-center-be.lc.frt.local` | như job macOS (OQ-28) |
 | `COWORK_APPCENTER_OS_ID` | OsId iOS (giá trị job mobile dùng) | |
 | `COWORK_RELEASE_NOTES` | rỗng | |
-| `COWORK_APPCENTER_FORCE` | `0` | |
+| `COWORK_APPCENTER_FORCE` | `1` | app nội bộ: mặc định bắt cập nhật (#3373); `0` = cập nhật tùy chọn |
 
 VersionCode = `BUILD_NUMBER` của job = `CFBundleVersion` trong `.ipa` (đặt qua `bundle.iOS.bundleVersion`; `CFBundleShortVersionString` = version của app). Stage 3 đọc `build_number` trong `ios-build-evidence.json`, khác `BUILD_NUMBER` của lần chạy ⇒ `appcenter_build_mismatch` (đừng chạy lại riêng stage 3, build lại).
 
@@ -356,7 +356,7 @@ Artifact của build: `out/rai-cowork-<v>-x64-setup.exe`, `<same>.manifest.json`
 | `COWORK_APPCENTER_URL` | `http://app-center-be.lc.frt.local` | như job macOS/iOS (OQ-28) |
 | `COWORK_APPCENTER_OS_ID` | `3a0c6032-11d0-91ac-5649-a15ea6c61b05` | OsId Windows (B 2026-12-07) |
 | `COWORK_RELEASE_NOTES` | rỗng | |
-| `COWORK_APPCENTER_FORCE` | `0` | |
+| `COWORK_APPCENTER_FORCE` | `1` | app nội bộ: mặc định bắt cập nhật (#3373); `0` = cập nhật tùy chọn |
 
 Biến môi trường job: `COWORK_WINDOWS_CERT_LABEL` (nhãn PKCS#11 của chứng thư trên token, công khai; đổi khi gia hạn).
 
