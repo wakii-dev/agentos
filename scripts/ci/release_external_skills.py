@@ -20,7 +20,7 @@ replacing what teams already downloaded.
 `--build-only` stops after step 1 (no network): what the tests and a local check use.
 Any API error exits non-zero. Env (GitLab CI): CI_API_V4_URL, CI_PROJECT_ID, CI_COMMIT_SHA,
 CI_COMMIT_SHORT_SHA, CI_COMMIT_TIMESTAMP, CI_JOB_TOKEN. No secret of this repo is read; a
-skill folder never holds a profile (profiles live in ~/.config/agentos-api/).
+profile kept in a skill folder (.env.<profile> and its token cache) is never shipped.
 """
 
 from __future__ import annotations
@@ -70,6 +70,8 @@ def files(repo: Path) -> list[tuple[Path, str]]:
             if SKIP_DIRS & set(rel.parts[:-1]) or path.name in SKIP_NAMES:
                 continue
             if path.name.endswith(SKIP_SUFFIXES) and path.name != "env.example":
+                continue
+            if path.name.startswith(".env"):   # the profile and its token cache (#3388)
                 continue
             out.append((path, f"{skill}/{rel.as_posix()}"))
     return out

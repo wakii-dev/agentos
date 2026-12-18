@@ -57,9 +57,12 @@ def test_local_and_secret_looking_files_are_left_out(tmp_path):
         root.mkdir(parents=True)
         (root / "SKILL.md").write_text("x", encoding="utf-8")
         (root / "ci.env").write_text("AGENTOS_PASSWORD=x", encoding="utf-8")
+        (root / ".env.ci").write_text("AGENTOS_PASSWORD=x", encoding="utf-8")
+        (root / ".env.ci.token.json").write_text("{}", encoding="utf-8")
         (root / "env.example").write_text("AGENTOS_URL=", encoding="utf-8")
     names = {name for _, name in res.files(tmp_path)}
     assert "agentos-api/env.example" in names and not [n for n in names if n.endswith("ci.env")]
+    assert not [n for n in names if "/.env" in n]
 
 
 def test_publish_uploads_the_archive_then_creates_the_release_on_the_commit(tmp_path, monkeypatch):

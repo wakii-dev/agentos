@@ -8,10 +8,13 @@ from __future__ import annotations
 import email.parser
 import email.policy
 import importlib.util
+import atexit
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -19,7 +22,12 @@ from pathlib import Path
 import pytest
 
 SKILL = Path(__file__).resolve().parent.parent
-SCRIPT = SKILL / "scripts" / "agentos_api.py"
+# A copy of the skill: a real .env.<profile> in the checkout's skill folder is never read.
+_COPY = Path(tempfile.mkdtemp(prefix="agentos-api-skill-"))
+shutil.copytree(SKILL / "scripts", _COPY / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+shutil.copy(SKILL / "routes.json", _COPY / "routes.json")
+atexit.register(shutil.rmtree, _COPY, True)
+SCRIPT = _COPY / "scripts" / "agentos_api.py"
 ROUTES = json.loads((SKILL / "routes.json").read_text(encoding="utf-8"))
 PASSWORD = "fixture-pass-not-real"     # test fixture, never a real credential
 

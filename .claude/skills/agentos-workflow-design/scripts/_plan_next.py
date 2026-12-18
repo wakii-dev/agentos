@@ -140,7 +140,7 @@ def agent_prompt(
         f"({environment or 'ci'}), tenant {tenant}.",
         "Dùng skill agentos-api (đọc SKILL.md và recipes.md mục (d), (f) trước). Luật: mọi lệnh "
         "--write phải nói rõ sẽ đổi gì rồi chờ người dùng gõ đồng ý, mỗi lần một lần; POST /runs "
-        "chỉ với profile CI; không đọc ~/.config/agentos-api/*; không gọi API ngoài allowlist.",
+        "chỉ với profile CI; không đọc file tài khoản của agentos-api (.env.* của skill, ~/.config/agentos-api/*); không gọi API ngoài allowlist.",
         "Trang kế hoạch chỉ có một file. Sau mỗi việc 2, 3–4 và 5, cập nhật chính file đó: "
         f"python3 {scripts}/gen_plan.py --work {work} --brief {work}/brief.json --draft "
         f'{draft_path} --note "<vừa làm gì>", rồi nhắc người dùng tải lại trang.',

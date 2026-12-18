@@ -6,10 +6,13 @@ subprocess with ``HOME`` pointed at a temp dir, so the real profile dir is never
 from __future__ import annotations
 
 import importlib.util
+import atexit
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -17,7 +20,12 @@ from pathlib import Path
 import pytest
 
 SKILL = Path(__file__).resolve().parent.parent
-SCRIPT = SKILL / "scripts" / "agentos_api.py"
+# A copy of the skill: a real .env.<profile> in the checkout's skill folder is never read.
+_COPY = Path(tempfile.mkdtemp(prefix="agentos-api-skill-"))
+shutil.copytree(SKILL / "scripts", _COPY / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+shutil.copy(SKILL / "routes.json", _COPY / "routes.json")
+atexit.register(shutil.rmtree, _COPY, True)
+SCRIPT = _COPY / "scripts" / "agentos_api.py"
 ROUTES = json.loads((SKILL / "routes.json").read_text(encoding="utf-8"))
 
 USERNAME = "test.user"
@@ -607,3 +615,38 @@ def test_windows_profile_is_checked_on_the_access_list(home, monkeypatch):
     monkeypatch.setattr(api.private_file, "WINDOWS", False)
     with pytest.raises(api.Refused, match="0600"):
         api._assert_private(path, "profile file")
+
+
+# ── the profile beside the skill (#3388) ─────────────────────────────────────
+
+def test_profile_in_the_skill_folder_wins_and_keeps_its_cache_beside_it(tmp_path):
+    skill, home_dir = tmp_path / "skill", tmp_path / "home"
+    skill.mkdir()
+    assert api.private_file.locate("ci", skill, home_dir) == (home_dir / "ci.env",
+                                                              home_dir / "ci.token.json")
+    (skill / ".env.ci").write_text("x=1\n", encoding="utf-8")
+    assert api.private_file.locate("ci", skill, home_dir) == (skill / ".env.ci",
+                                                              skill / ".env.ci.token.json")
+
+
+def test_cli_reads_the_profile_from_the_skill_folder(home, fake, tmp_path):
+    env = SCRIPT.parent.parent / ".env.ci"
+    env.write_text(f"AGENTOS_URL={fake.url}\nAGENTOS_USERNAME={USERNAME}\n"
+                   f"AGENTOS_PASSWORD={PASSWORD}\nAGENTOS_TIER=ci\n", encoding="utf-8")
+    try:
+        env.chmod(0o644)
+        out = cli(home, "--whoami")
+        assert out.returncode == 2 and "chmod 600" in out.stderr   # still must be private
+        env.chmod(0o600)
+        out = cli(home, "--whoami")
+        assert out.returncode == 0, out.stderr
+        assert (SCRIPT.parent.parent / ".env.ci.token.json").is_file()
+        assert not cache_file(home).exists()
+    finally:
+        env.unlink()
+        (SCRIPT.parent.parent / ".env.ci.token.json").unlink(missing_ok=True)
+
+
+def test_git_ignores_the_profile_in_the_skill_folder():
+    ignore = (SKILL / ".gitignore").read_text(encoding="utf-8").split()
+    assert ".env.*" in ignore and "!env.example" in ignore

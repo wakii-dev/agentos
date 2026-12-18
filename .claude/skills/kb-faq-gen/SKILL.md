@@ -25,8 +25,8 @@ Exit codes: `0` done · `1` the API answered with an error · `2` refused or bad
 
 ## Setup (the user does this once)
 
-The profile is the agentos-api one: `~/.config/agentos-api/<profile>.env`, mode 0600, outside
-the repo (see `.claude/skills/agentos-api/env.example`). The account must be a **password**
+The profile is the agentos-api one: `.env.<profile>` in the agentos-api skill folder (git
+ignores it; the older `~/.config/agentos-api/<profile>.env` still works), mode 0600 (see `.claude/skills/agentos-api/env.example`). The account must be a **password**
 account (company SSO accounts cannot sign in through the API) with KB author rights on the
 documents' department, in the tenant of the documents (the tenant comes from the account).
 If the profile is missing or sign-in fails, tell the user what to fix; never write the
