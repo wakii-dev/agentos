@@ -1,14 +1,16 @@
 /**
- * Hai biểu đồ thời gian của dashboard nền tảng (spec platform-overview-dashboard R-5, R-9): (1) thời gian xử lý mỗi
- * lượt theo mốc — cột xếp chồng p50 máy chạy + p50 chờ người duyệt, đường p90 tổng; (2) thời gian theo quy trình —
- * p50 máy + p50 chờ của top quy trình. Chỉ lượt đã kết thúc có thời gian: mốc không có số để TRỐNG (không vẽ 0, đường
- * p90 ngắt đoạn). SVG thuần, màu token, không số quy đổi làm tay.
+ * Biểu đồ thời gian của dashboard nền tảng (spec platform-overview-dashboard R-5, R-9): thời gian xử lý mỗi lượt theo
+ * mốc — cột xếp chồng p50 máy chạy + p50 chờ người duyệt, đường p90 tổng. Chỉ lượt đã kết thúc có thời gian: mốc không
+ * có số để TRỐNG (không vẽ 0, đường p90 ngắt đoạn). SVG thuần, màu token, không số quy đổi làm tay. Rê chuột ở bất kỳ
+ * đâu trong vùng vẽ hiện đường dọc + tooltip đủ ba số của mốc gần nhất (`Crosshair.tsx`, dùng chung). Thẻ đặt trong
+ * lưới của `PlatformPanel` nên lấp đầy ô (`h-full`). (Biểu đồ "thời gian theo quy trình" đã bỏ — issue #3399.)
  */
 import { fmtNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { EmptyLine, OverviewCard } from "@/components/insights/OverviewCard";
 import { alignOf, axisLabelIndexes } from "@/components/insights/reminderGeometry";
-import { AXIS_TEXT, GRID_LINE, Legend, SegBar, Sub } from "@/components/insights/platform/chartParts";
+import { AXIS_TEXT, GRID_LINE, Legend, Sub } from "@/components/insights/platform/chartParts";
+import { CrosshairChart } from "@/components/insights/platform/Crosshair";
 import { MSG } from "@/components/insights/platform/PlatformPanel.messages";
 import {
   TIMING_SUB, axisGranularity, bucketLabel, fmtDuration, linePaths, maxOf, timeTicks,
@@ -35,14 +37,20 @@ function TimingTrend({ rows, granularity }: { rows: PlatformTimingBucket[]; gran
     { id: "p90", label: t(MSG.timingTotal), bg: "bg-accent/40" },
   ];
   return (
-    <OverviewCard title={title} aside={<Sub>{t(TIMING_SUB[granularity])}</Sub>} testId="platform-timing">
-      {known.length === 0 ? <EmptyLine text={t(MSG.chartEmpty)} /> : <TrendPlot rows={rows} last={known[known.length - 1]} title={title} gran={granularity} />}
+    <OverviewCard title={title} aside={<Sub>{t(TIMING_SUB[granularity])}</Sub>} testId="platform-timing" className="h-full">
+      {known.length === 0 ? <EmptyLine text={t(MSG.chartEmpty)} /> : <TrendPlot rows={rows} last={known[known.length - 1]} title={title} gran={granularity} legend={legend} />}
       <Legend items={legend} />
     </OverviewCard>
   );
 }
 
-function TrendPlot({ rows, last, title, gran }: { rows: PlatformTimingBucket[]; last: PlatformTimingBucket; title: string; gran: PlatformGranularity }) {
+function TrendPlot({ rows, last, title, gran, legend }: {
+  rows: PlatformTimingBucket[];
+  last: PlatformTimingBucket;
+  title: string;
+  gran: PlatformGranularity;
+  legend: { id: string; label: string; bg: string }[];
+}) {
   const n = rows.length;
   const minutes = (s: number | null) => (s == null ? null : s / MIN);
   const peak = maxOf(rows.flatMap((r) => [minutes(r.total_p90_s), (minutes(r.machine_p50_s) ?? 0) + (minutes(r.wait_p50_s) ?? 0)]));
@@ -55,8 +63,15 @@ function TrendPlot({ rows, last, title, gran }: { rows: PlatformTimingBucket[]; 
   const aria = t(MSG.timingAria, {
     title, machine: fmtDuration(last.machine_p50_s), wait: fmtDuration(last.wait_p50_s), total: fmtDuration(last.total_p90_s),
   });
+  const tip = (i: number) => {
+    const values = [rows[i].machine_p50_s, rows[i].wait_p50_s, rows[i].total_p90_s];
+    return { heading: bucketLabel(rows[i].bucket, gran), rows: legend.map((l, k) => ({ ...l, value: fmtDuration(values[k]) })) };
+  };
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={aria} data-testid="platform-timing-plot" className="w-full">
+    <CrosshairChart
+      width={W} height={H} plot={{ left: LEFT, top: TOP, width: PLOT_W, height: PLOT_H }} testId="platform-timing" ariaLabel={aria}
+      xs={rows.map((_, i) => xOf(i))} tip={tip}
+    >
       {ticks.map((v) => (
         <g key={v}>
           <line x1={LEFT} x2={W - 6} y1={yOf(v)} y2={yOf(v)} className={GRID_LINE} />
@@ -68,12 +83,12 @@ function TrendPlot({ rows, last, title, gran }: { rows: PlatformTimingBucket[]; 
         const wait = minutes(r.wait_p50_s) ?? 0;
         const w = Math.max(1, slot - (slot > 6 ? 2 : 1));
         const x = LEFT + i * slot + (slot - w) / 2;
-        const tip = t(MSG.timingTip, {
+        const label = t(MSG.timingTip, {
           when: bucketLabel(r.bucket, gran), machine: fmtDuration(r.machine_p50_s), wait: fmtDuration(r.wait_p50_s), total: fmtDuration(r.total_p90_s),
         });
         return (
           <g key={r.bucket} data-testid={`platform-timing-bar-${r.bucket}`}>
-            <title>{tip}</title>
+            <title>{label}</title>
             {machine > 0 && <rect x={x} y={yOf(machine)} width={w} height={(machine / top) * PLOT_H} className="fill-accent" />}
             {wait > 0 && <rect x={x} y={yOf(machine + wait)} width={w} height={(wait / top) * PLOT_H} className="fill-status-warn/70" />}
             {r.total_p90_s != null && <circle cx={xOf(i)} cy={yOf(r.total_p90_s / MIN)} r={1.8} className="fill-accent/40" />}
@@ -88,47 +103,11 @@ function TrendPlot({ rows, last, title, gran }: { rows: PlatformTimingBucket[]; 
           {bucketLabel(rows[i].bucket, gran)}
         </text>
       ))}
-    </svg>
+    </CrosshairChart>
   );
 }
 
-function TimingByWorkflow({ summary }: { summary: PlatformSummary }) {
-  const rows = summary.top_workflows.filter((w) => w.machine_p50_s != null || w.wait_p50_s != null);
-  const max = maxOf(rows.map((w) => (w.machine_p50_s ?? 0) + (w.wait_p50_s ?? 0)));
-  return (
-    <OverviewCard title={t(MSG.timingWfTitle)} aside={<Sub>{t(MSG.timingWfSub)}</Sub>} testId="platform-timing-workflows">
-      {rows.length === 0 ? (
-        <EmptyLine text={t(MSG.chartEmpty)} />
-      ) : (
-        <ul className="flex flex-col gap-2.5">
-          {rows.map((w) => {
-            const machine = fmtDuration(w.machine_p50_s);
-            const wait = fmtDuration(w.wait_p50_s);
-            const line = t(MSG.timingWfRow, { name: w.name, machine, wait });
-            return (
-              <li key={w.id} data-testid={`platform-timing-wf-${w.id}`} title={line} className="flex flex-col gap-1">
-                <div className="flex items-baseline justify-between gap-2 text-xs">
-                  <span className="min-w-0 truncate text-ink" data-i18n="user-content">{w.name}</span>
-                  <span className="shrink-0 tabular-nums text-muted">{`${machine} + ${wait}`}</span>
-                </div>
-                <SegBar
-                  max={max}
-                  segments={[{ value: w.machine_p50_s ?? 0, fill: "fill-accent" }, { value: w.wait_p50_s ?? 0, fill: "fill-status-warn/70" }]}
-                />
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </OverviewCard>
-  );
-}
-
+/** Một thẻ thời gian xử lý theo mốc; `PlatformPanel` đặt nó vào lưới nên thẻ lấp đầy ô. */
 export function TimingCharts({ summary }: { summary: PlatformSummary }) {
-  return (
-    <div className="grid gap-4 lg:grid-cols-2" data-testid="platform-timing-row">
-      <TimingTrend rows={summary.timing_by_bucket} granularity={summary.granularity} />
-      <TimingByWorkflow summary={summary} />
-    </div>
-  );
+  return <TimingTrend rows={summary.timing_by_bucket} granularity={summary.granularity} />;
 }

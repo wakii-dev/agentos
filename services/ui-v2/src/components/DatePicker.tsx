@@ -5,14 +5,14 @@
  * theo APG date-picker, focus trap, Esc/click ngoài đóng. Logic ngày thuần ở
  * `datePickerModel.ts`; component chỉ giữ state UI. Mọi màu qua token (rules §3.7).
  */
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Calendar } from "lucide-react";
 import { cn } from "@/lib/format";
 import { TextInput } from "./TextInput";
 import { DatePickerHeader } from "./DatePickerHeader";
 import {
   WEEKDAY_SHORT, addMonths, clampIso, dayAriaLabel, formatDisplay, initialFocus, isOutOfRange,
-  maskDisplay, monthGrid, navigateKey, parseDisplay, todayIso,
+  maskDisplayWithCaret, monthGrid, navigateKey, parseDisplay, todayIso,
 } from "./datePickerModel";
 import { defineMessages, t } from "@/lib/i18n";
 
@@ -50,7 +50,16 @@ export function DatePicker({
   // Chỉ kéo focus vào ô ngày khi mở lịch / điều hướng phím — bấm tháng trước/sau giữ focus
   // trên nút (APG), nên không focus ô theo mọi lần đổi focusIso.
   const focusCellRef = useRef(false);
+  // Vị trí con trỏ cần đặt lại sau khi React ghi giá trị đã mặt nạ vào ô text (handleText).
+  const pendingCaretRef = useRef<{ el: HTMLInputElement; pos: number } | null>(null);
   const headingId = useId();
+
+  useLayoutEffect(() => {
+    const p = pendingCaretRef.current;
+    if (!p) return;
+    pendingCaretRef.current = null;
+    if (document.activeElement === p.el) p.el.setSelectionRange(p.pos, p.pos);
+  });
 
   // Đồng bộ ô text khi `value` đổi từ ngoài (adjust-state-during-render, bám
   // SessionDialogs). Không ghi đè khi text đang gõ đã khớp value (vd "1/2/2026").
@@ -88,14 +97,19 @@ export function DatePicker({
     return () => document.removeEventListener("mousedown", onDown);
   }, [open]);
 
-  const handleText = (next: string) => {
+  const handleText = (el: HTMLInputElement) => {
+    const next = el.value;
     if (next.trim() === "") {
+      pendingCaretRef.current = null;
       setText(next);
       if (value !== "") onChange("");
       return;
     }
     // Mặt nạ dd/mm/yyyy: gõ "18122026" ⇒ "18/12/2026"; ký tự lạ bị bỏ (rỗng ⇒ giữ giá trị cũ).
-    const masked = maskDisplay(next);
+    // Con trỏ tính theo phần đứng trước nó trong chuỗi vừa gõ, rồi đặt lại SAU khi React ghi giá
+    // trị đã mặt nạ (ghi value lập trình đẩy con trỏ về cuối ⇒ gõ/sửa giữa chuỗi bị lệch chữ số).
+    const { text: masked, caret } = maskDisplayWithCaret(next, el.selectionStart ?? next.length);
+    pendingCaretRef.current = masked !== text && masked !== next ? { el, pos: caret } : null;
     setText(masked);
     const iso = parseDisplay(masked);
     // Ngày không có thật hoặc ngoài min/max ⇒ không phát; blur trả về giá trị cũ.
@@ -160,7 +174,7 @@ export function DatePicker({
           required={required}
           aria-invalid={ariaInvalid}
           aria-describedby={ariaDescribedBy}
-          onChange={(e) => handleText(e.target.value)}
+          onChange={(e) => handleText(e.target)}
           onBlur={() => {
             setText(formatDisplay(value));
             onBlur?.();

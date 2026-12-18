@@ -138,6 +138,18 @@ export function maskDisplay(raw: string): string {
   return seg.join("/");
 }
 
+/**
+ * Mặt nạ kèm vị trí con trỏ: `caret` là offset con trỏ trong `raw` (trước khi áp mặt nạ). Trả về
+ * chuỗi đã mặt nạ và offset con trỏ tương ứng trong chuỗi đó = độ dài mặt nạ của phần `raw`
+ * đứng TRƯỚC con trỏ (mặt nạ là tiền tố-nhất quán nên đúng cả khi gõ/dán/xoá giữa chuỗi).
+ * Nhờ vậy ô text ghi lại giá trị đã mặt nạ mà con trỏ không bị nhảy về cuối/đầu.
+ */
+export function maskDisplayWithCaret(raw: string, caret: number): { text: string; caret: number } {
+  const text = maskDisplay(raw);
+  const at = Math.max(0, Math.min(caret, raw.length));
+  return { text, caret: Math.min(maskDisplay(raw.slice(0, at)).length, text.length) };
+}
+
 /** Tháng (0–11) và năm của ISO hợp lệ; null nếu không hợp lệ. */
 export function monthYearOf(iso: string): { year: number; month0: number } | null {
   const p = partsOf(iso);

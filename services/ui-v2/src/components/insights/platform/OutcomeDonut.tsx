@@ -33,11 +33,11 @@ export function OutcomeDonut({ outcomes }: { outcomes: PlatformOutcomes }) {
     return acc;
   }, []);
   return (
-    <OverviewCard title={title} testId="platform-outcomes">
+    <OverviewCard title={title} testId="platform-outcomes" className="h-full">
       {total === 0 ? (
         <EmptyLine text={t(MSG.chartEmpty)} />
       ) : (
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="my-auto flex flex-wrap items-center justify-center gap-x-6 gap-y-4">
           <svg viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label={aria} className="h-36 w-36 shrink-0" data-testid="platform-donut">
             <g transform={`rotate(-90 ${SIZE / 2} ${SIZE / 2})`}>
               {lines.map(({ o }, i) => {

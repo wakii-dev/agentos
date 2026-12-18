@@ -16,8 +16,8 @@ import type { PlatformDepartment, PlatformTenant } from "@/lib/insightsPlatformA
 export function DepartmentComparison({ departments }: { departments: PlatformDepartment[] }) {
   const max = maxOf(departments.map((d) => d.runs));
   return (
-    <OverviewCard title={t(MSG.deptTitle)} aside={<Sub>{t(MSG.deptSub)}</Sub>} testId="platform-departments">
-      <ul aria-label={t(MSG.deptListAria)} className="flex flex-col gap-2">
+    <OverviewCard title={t(MSG.deptTitle)} aside={<Sub>{t(MSG.deptSub)}</Sub>} testId="platform-departments" className="h-full">
+      <ul aria-label={t(MSG.deptListAria)} className="flex flex-1 flex-col justify-around gap-2">
         {departments.map((d) => {
           const rate = fmtPct(shareOf(d.full_auto, d.runs));
           return (

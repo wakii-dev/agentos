@@ -12,6 +12,9 @@
  * cùng một cửa sổ, nếu không người đọc so hai số lệch nhau mà không biết. "Hôm nay" chỉ có ở tab
  * Tổng quan; sang tab khác thì về 7 ngày (§Design 7). Riêng tab Tổng quan còn có nút "Khoảng ngày" (`?from=&to=`,
  * thay cho `window`, tính theo ngày tạo trên Jira — R-18); sang tab khác thì khoảng ngày được bỏ.
+ *
+ * Khối đầu (phòng + kỳ, dãy tab, dòng "Kỳ này…" + bộ lọc pháp nhân của dashboard nền tảng) dính ở đầu vùng cuộn
+ * (`data-testid="insights-sticky-header"`); chỉ phần thân tab cuộn (#3399).
  */
 import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -20,7 +23,7 @@ import { cn } from "@/lib/format";
 import { ValuePanel } from "@/components/insights/ValuePanel";
 import { BottlenecksPanel } from "@/components/insights/BottlenecksPanel";
 import { GoalsPanel } from "@/components/insights/GoalsPanel";
-import { OverviewPanel, OverviewToolbar } from "@/components/insights/OverviewPanel";
+import { OverviewPanel, OverviewSubheader, OverviewToolbar } from "@/components/insights/OverviewPanel";
 import { DateRangePicker } from "@/components/insights/DateRangePicker";
 import {
   DEPARTMENT_PARAM, FROM_PARAM, TENANT_PARAM, OVERVIEW_DEFAULT_WINDOW, TO_PARAM, WINDOW_PARAM, parseTicketWindow, rangeFromParams,
@@ -148,56 +151,66 @@ export function InsightsPage() {
 
   return (
     <div className="ao-rise">
-      <PageHeader
-        title={t(MSG.title)}
-        desc={t(MSG.desc)}
-        actions={
-          tab !== "goals" && (tab !== "overview" || showOverview) ? (
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              {showOverview && <OverviewToolbar win={overviewWindow} />}
-              <div className="flex items-center gap-1" role="group" aria-label={t(MSG.window)}>
-                {options.map((w) => (
-                  <button
-                    key={w}
-                    type="button"
-                    onClick={() => setWindow(w)}
-                    aria-pressed={!dateRange && current === w}
-                    className={cn(
-                      "rounded-xl px-3 py-1.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                      !dateRange && current === w ? "bg-accent/10 text-accent" : "bg-card text-muted hover:text-ink",
-                    )}
-                  >
-                    {w === "today" ? t(MSG.today) : t(MSG.days, { d: Number(w) })}
-                  </button>
-                ))}
-                {showOverview && <DateRangePicker range={dateRange} onApply={setRange} />}
+      {/* Khối đầu dính khi cuộn (spec platform-overview-dashboard, #3399): ô chọn phòng + kỳ + khoảng ngày, dãy tab,
+          dòng "Kỳ này…" và bộ lọc pháp nhân. Chỉ phần thân bên dưới cuộn.
+          `<main>` của AppShell là vùng cuộn (không có tổ tiên `overflow-hidden` nào chặn `sticky`); `z-20` dưới thanh
+          trên `z-30`. Khoảng cách dưới PageHeader thu lại để khối dính thấp hơn. */}
+      <div
+        data-testid="insights-sticky-header"
+        className="border-b border-line bg-bg pb-3 sticky top-0 z-20 [&>div:first-child]:mb-3"
+      >
+        <PageHeader
+          title={t(MSG.title)}
+          desc={t(MSG.desc)}
+          actions={
+            tab !== "goals" && (tab !== "overview" || showOverview) ? (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {showOverview && <OverviewToolbar win={overviewWindow} />}
+                <div className="flex items-center gap-1" role="group" aria-label={t(MSG.window)}>
+                  {options.map((w) => (
+                    <button
+                      key={w}
+                      type="button"
+                      onClick={() => setWindow(w)}
+                      aria-pressed={!dateRange && current === w}
+                      className={cn(
+                        "rounded-xl px-3 py-1.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                        !dateRange && current === w ? "bg-accent/10 text-accent" : "bg-card text-muted hover:text-ink",
+                      )}
+                    >
+                      {w === "today" ? t(MSG.today) : t(MSG.days, { d: Number(w) })}
+                    </button>
+                  ))}
+                  {showOverview && <DateRangePicker range={dateRange} onApply={setRange} />}
+                </div>
               </div>
-            </div>
-          ) : undefined
-        }
-      />
+            ) : undefined
+          }
+        />
 
-      <div ref={tabStripRef} role="tablist" aria-label={t(MSG.tablist)} className={`mb-5 flex gap-1 ${TAB_STRIP_CLASS}`}>
-        {tabs.map((tb) => (
-          <button
-            key={tb.id}
-            type="button"
-            role="tab"
-            id={`insights-tab-${tb.id}`}
-            aria-selected={tab === tb.id}
-            aria-controls={`insights-panel-${tb.id}`}
-            onClick={() => go(tb.id)}
-            className={cn(
-              "shrink-0 rounded-xl px-4 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-              tab === tb.id ? "bg-gradient-ai text-on-ai glow-ai" : "bg-card text-muted hover:text-ink",
-            )}
-          >
-            {t(tb.label)}
-          </button>
-        ))}
+        <div ref={tabStripRef} role="tablist" aria-label={t(MSG.tablist)} className={`flex gap-1 ${TAB_STRIP_CLASS}`}>
+          {tabs.map((tb) => (
+            <button
+              key={tb.id}
+              type="button"
+              role="tab"
+              id={`insights-tab-${tb.id}`}
+              aria-selected={tab === tb.id}
+              aria-controls={`insights-panel-${tb.id}`}
+              onClick={() => go(tb.id)}
+              className={cn(
+                "shrink-0 rounded-xl px-4 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                tab === tb.id ? "bg-gradient-ai text-on-ai glow-ai" : "bg-card text-muted hover:text-ink",
+              )}
+            >
+              {t(tb.label)}
+            </button>
+          ))}
+        </div>
+        {showOverview && !loading && <div className="mt-3"><OverviewSubheader win={overviewWindow} /></div>}
       </div>
 
-      <div role="tabpanel" id={`insights-panel-${tab}`} aria-labelledby={`insights-tab-${tab}`}>
+      <div role="tabpanel" id={`insights-panel-${tab}`} aria-labelledby={`insights-tab-${tab}`} className="pt-4">
         {tab === "overview" && (loading ? (
           <Spinner label={t(MSG.loading)} />
         ) : showOverview ? (

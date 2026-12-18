@@ -16,8 +16,8 @@ export const MSG = defineMessages({
   tenantAll: { id: "misc.insights.platform.tenant.all", defaultMessage: "Tất cả", description: "Nút lọc pháp nhân: không lọc, mọi pháp nhân" },
   // Ô số đầu trang.
   kpiGroup: { id: "misc.insights.platform.kpi.group", defaultMessage: "Các số chính của nền tảng", description: "Nhãn a11y lưới sáu ô số đầu trang" },
-  kpiWorkers: { id: "misc.insights.platform.kpi.workers", defaultMessage: "Nhân viên số đang chạy", description: "Ô số: nhân viên số có ít nhất một lượt trong kỳ" },
-  kpiWorkersSub: { id: "misc.insights.platform.kpi.workers-sub", defaultMessage: "trên tổng {total} đang hoạt động", description: "Dưới ô nhân viên số đang chạy; {total} = số nhân viên số đang hoạt động" },
+  kpiWorkers: { id: "misc.insights.platform.kpi.workers", defaultMessage: "Nhân viên số", description: "Ô số: số nhân viên số có ít nhất một lượt chạy trong kỳ (số lớn); phần phụ đề cho biết trên tổng số đã tạo" },
+  kpiWorkersSub: { id: "misc.insights.platform.kpi.workers-sub", defaultMessage: "{current} có chạy trong kỳ / {total} đã tạo", description: "Dưới ô nhân viên số; {current} = số nhân viên số có lượt chạy trong kỳ, {total} = tổng số nhân viên số đã tạo" },
   kpiWorkflows: { id: "misc.insights.platform.kpi.workflows", defaultMessage: "Quy trình có chạy / đã phát hành", description: "Ô số: quy trình có lượt trong kỳ trên số quy trình đã phát hành" },
   kpiRuns: { id: "misc.insights.platform.kpi.runs", defaultMessage: "Lượt chạy", description: "Ô số: tổng số lượt chạy trong kỳ" },
   kpiFullAuto: { id: "misc.insights.platform.kpi.full-auto", defaultMessage: "Máy tự làm trọn luồng", description: "Ô số: tỉ lệ lượt chạy xong hoàn toàn không cần người duyệt" },
@@ -62,9 +62,6 @@ export const MSG = defineMessages({
   timingTotal: { id: "misc.insights.platform.timing.total", defaultMessage: "Tổng p90", description: "Chú thích: tổng thời gian một lượt, phân vị 90" },
   timingAria: { id: "misc.insights.platform.timing.aria", defaultMessage: "{title}: mốc gần nhất có số, máy {machine}, chờ {wait}, tổng p90 {total}", description: "Mô tả biểu đồ thời gian cho trình đọc màn hình; {title} = tên biểu đồ, còn lại là số của mốc cuối cùng có số" },
   timingTip: { id: "misc.insights.platform.timing.tip", defaultMessage: "{when}: máy {machine}, chờ {wait}, tổng p90 {total}", description: "Tooltip một mốc của biểu đồ thời gian" },
-  timingWfTitle: { id: "misc.insights.platform.timing-workflow.title", defaultMessage: "Thời gian theo quy trình", description: "Tiêu đề biểu đồ thời gian của từng quy trình" },
-  timingWfSub: { id: "misc.insights.platform.timing-workflow.sub", defaultMessage: "máy chạy + chờ người, p50", description: "Phụ đề biểu đồ thời gian theo quy trình" },
-  timingWfRow: { id: "misc.insights.platform.timing-workflow.row", defaultMessage: "{name}: máy {machine}, chờ {wait}", description: "Tooltip và mô tả một dòng thời gian của quy trình; {name} = tên quy trình" },
   // Theo phòng ban.
   deptTitle: { id: "misc.insights.platform.dept.title", defaultMessage: "Theo phòng ban", description: "Tiêu đề biểu đồ so sánh các phòng ban" },
   deptSub: { id: "misc.insights.platform.dept.sub", defaultMessage: "lượt chạy · tỷ lệ trọn luồng", description: "Phụ đề biểu đồ so sánh phòng ban: độ dài thanh = lượt chạy, số bên phải = tỉ lệ trọn luồng" },
@@ -87,11 +84,16 @@ export const MSG = defineMessages({
   growthWorkflows: { id: "misc.insights.platform.growth.workflows", defaultMessage: "Quy trình đã phát hành", description: "Chú thích đường số quy trình đã phát hành tích luỹ" },
   growthAria: { id: "misc.insights.platform.growth.aria", defaultMessage: "{title}: tháng {month} có {dw} nhân viên số và {workflows} quy trình", description: "Mô tả biểu đồ đà tăng cho trình đọc màn hình, đọc tháng cuối cùng; {title} = tên biểu đồ, {month} = tháng" },
   growthTip: { id: "misc.insights.platform.growth.tip", defaultMessage: "{month}: {dw} nhân viên số, {workflows} quy trình", description: "Tooltip một tháng của biểu đồ đà tăng" },
-  // Top quy trình.
-  topTitle: { id: "misc.insights.platform.top.title", defaultMessage: "Top quy trình", description: "Tiêu đề danh sách quy trình nhiều lượt nhất" },
-  topSub: { id: "misc.insights.platform.top.sub", defaultMessage: "lượt chạy, màu = kết quả", description: "Phụ đề danh sách top quy trình" },
+  // Top quy trình: hai ô, chạy tự động (theo lịch) và kích hoạt (tay / sự kiện, ngoài lịch).
+  topAutoTitle: { id: "misc.insights.platform.top.auto-title", defaultMessage: "Top quy trình chạy tự động", description: "Tiêu đề danh sách quy trình có nhiều lượt chạy theo lịch nhất" },
+  topAutoSub: { id: "misc.insights.platform.top.auto-sub", defaultMessage: "lượt chạy theo lịch đang bật, màu = kết quả", description: "Phụ đề top quy trình chạy tự động: chỉ tính lượt chạy theo lịch của quy trình đang bật lịch" },
+  topAutoEmpty: { id: "misc.insights.platform.top.auto-empty", defaultMessage: "Chưa có lượt chạy theo lịch trong kỳ này.", description: "Top quy trình chạy tự động khi kỳ không có lượt chạy theo lịch nào" },
+  topAutoListAria: { id: "misc.insights.platform.top.auto-list-aria", defaultMessage: "Các quy trình chạy theo lịch nhiều lượt nhất", description: "Nhãn a11y danh sách top quy trình chạy tự động" },
+  topManualTitle: { id: "misc.insights.platform.top.manual-title", defaultMessage: "Top quy trình kích hoạt", description: "Tiêu đề danh sách quy trình có nhiều lượt do người hoặc sự kiện kích hoạt nhất" },
+  topManualSub: { id: "misc.insights.platform.top.manual-sub", defaultMessage: "lượt do người hoặc sự kiện kích hoạt, màu = kết quả", description: "Phụ đề top quy trình kích hoạt: lượt chạy do người bấm hoặc sự kiện ngoài lịch kích hoạt" },
+  topManualEmpty: { id: "misc.insights.platform.top.manual-empty", defaultMessage: "Chưa có lượt kích hoạt trong kỳ này.", description: "Top quy trình kích hoạt khi kỳ không có lượt kích hoạt nào" },
+  topManualListAria: { id: "misc.insights.platform.top.manual-list-aria", defaultMessage: "Các quy trình được kích hoạt nhiều lượt nhất", description: "Nhãn a11y danh sách top quy trình kích hoạt" },
   topRowAria: { id: "misc.insights.platform.top.row-aria", defaultMessage: "{name}: {runs} lượt, {auto} trọn luồng, {human} có người duyệt, {failed} lỗi", description: "Mô tả một thanh của top quy trình; {name} = tên quy trình, còn lại là số lượt" },
-  topListAria: { id: "misc.insights.platform.top.list-aria", defaultMessage: "Các quy trình nhiều lượt nhất", description: "Nhãn a11y danh sách top quy trình" },
   // Giờ cao điểm.
   heatTitle: { id: "misc.insights.platform.heat.title", defaultMessage: "Giờ cao điểm", description: "Tiêu đề bản đồ nhiệt giờ cao điểm" },
   heatSub: { id: "misc.insights.platform.heat.sub", defaultMessage: "thứ × giờ (giờ Việt Nam)", description: "Phụ đề bản đồ nhiệt: hàng là thứ, cột là giờ, theo giờ Việt Nam" },

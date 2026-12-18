@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   MONTH_NAMES, addDays, addMonths, clampIso, dayAriaLabel, endOfWeek, formatDisplay, initialFocus,
-  isOutOfRange, isValidIso, maskDisplay, monthGrid, monthLabel, monthYearOf, navigateKey,
+  isOutOfRange, isValidIso, maskDisplay, maskDisplayWithCaret, monthGrid, monthLabel, monthYearOf, navigateKey,
   parseDisplay, startOfWeek, todayIso, withMonthYear, yearOptions,
 } from "./datePickerModel";
 import { t } from "@/lib/i18n";
@@ -71,6 +71,28 @@ describe("datePickerModel — maskDisplay (gõ số)", () => {
     expect(maskDisplay("1")).toBe("1");
     // Xoá dấu "/" giữa chuỗi đầy đủ vẫn dựng lại đúng.
     expect(maskDisplay("1812/2026")).toBe("18/12/2026");
+  });
+});
+
+describe("datePickerModel — maskDisplayWithCaret", () => {
+  it.each([
+    ["010", 3, "01/0", 4], // gõ ở cuối: con trỏ theo "/" vừa chèn
+    ["198/12", 2, "19/8/12", 2], // gõ giữa chuỗi: con trỏ ngay sau chữ số vừa gõ
+    ["1/", 2, "1/", 2], // dấu tách người dùng gõ được giữ
+    ["abc", 3, "", 0], // ký tự lạ bị bỏ
+    ["01012025", 8, "01/01/2025", 10],
+  ])("%j @%i → %j @%i", (raw, caret, text, want) => {
+    expect(maskDisplayWithCaret(raw, caret)).toEqual({ text, caret: want });
+  });
+  it("kẹp con trỏ trong biên chuỗi", () => {
+    expect(maskDisplayWithCaret("12", 99).caret).toBe(2);
+    expect(maskDisplayWithCaret("12", -5).caret).toBe(0);
+  });
+  it("gõ liên tục từng phím 01012025 (mỗi lần = chuỗi trước + 1 ký tự) ⇒ 01/01/2025", () => {
+    let text = "";
+    for (const ch of "01012025") text = maskDisplayWithCaret(text + ch, (text + ch).length).text;
+    expect(text).toBe("01/01/2025");
+    expect(parseDisplay(text)).toBe("2025-01-01");
   });
 });
 
