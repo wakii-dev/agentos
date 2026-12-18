@@ -16,7 +16,7 @@
   {"method": "GET", "path": "/workflows/{wf_id}/source", "write": false, "note": "authoring source of a published pack workflow (skill_ref + params, ${table.*}): {version, source_version, source_origin, stale, definition}"},
   {"method": "POST", "path": "/workflows/{wf_id}/source-edits", "write": true, "note": "compile an edited source and publish as the next version (publish: false writes a draft instead); body {base_version, definition, changelog?, dry_run?, allow_stale_source?, publish?}"},
   {"method": "POST", "path": "/workflows/source-creates", "write": true, "note": "create a new workflow from source against one installed pack, as a draft by default; body {pack_id, workflow_id, name, description, definition, worker_id?, visibility?, changelog?, dry_run?, publish?}"},
-  {"method": "POST", "path": "/workflows/{wf_id}/publish", "write": true, "note": "publish; query: version_id, force, reason — a draft from source needs a passing test run or force+reason"},
+  {"method": "POST", "path": "/workflows/{wf_id}/publish", "write": true, "note": "publish; query: version_id, force, reason — a draft from source needs a passing test run (completed, or rejected by an approver) or force+reason; a 409 says next + test_runs"},
 
   {"method": "GET", "path": "/skill-catalog", "write": false, "note": "every published skill the profile sees, by functional category: source (general/aegis/MCP), systems + tools (read/write), inputs/outputs, usable for this account + blockers {code, owner}; systems to order from; query: category, source, q, usable, locale"},
 

@@ -96,6 +96,8 @@ class Repo:
     #: False when the view comes from the API (``_api_repo``): tables are then checked by the
     #: server's dry run, never refused here on a guess
     tables_known: bool = True
+    #: API view only: wf_id → why its source could not be read (``collect.json`` ``unread``)
+    unread: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def load(cls, root: Path) -> Repo:
@@ -124,12 +126,12 @@ class Repo:
 
     def step(self, ref: str) -> dict | None:
         """``wf_x.s01_y`` → that step of the shipped workflow."""
-        wf_id, _, step_id = ref.partition(".")
+        wf_id, _, step_id = ref.rpartition(".")  # a workflow id may carry dots
         return next((s for s in self.steps(wf_id) if s.get("id") == step_id), None)
 
     def input(self, ref: str) -> dict | None:
         """``wf_x.monitor`` → that input of the shipped workflow."""
-        wf_id, _, name = ref.partition(".")
+        wf_id, _, name = ref.rpartition(".")
         inputs = ((self.workflows.get(wf_id) or {}).get("definition") or {}).get("inputs") or []
         return next((i for i in inputs if i.get("name") == name), None)
 

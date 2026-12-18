@@ -231,7 +231,15 @@ def flows_html(steps: list[dict], repo: Any) -> str:
                 flow(subflow_steps(target, repo), repo, compact=True),
             ]
         else:
-            why = "đích chọn lúc chạy" if how == "dynamic" else "không có trong pack của repo"
+            unread = getattr(repo, "unread", None) or {}
+            if how == "dynamic":
+                why = "đích chọn lúc chạy"
+            elif target in unread:
+                why = f"không đọc được ({unread[target]})"
+            elif getattr(repo, "tables_known", True):
+                why = "không có trong pack của repo"
+            else:  # the API view: not among the workflows this account sees
+                why = "tài khoản đang dùng không thấy quy trình này trên AgentOS"
             parts.append(
                 f'<div class="flabel">Quy trình con <code>{E(target or "?")}</code> — '
                 f"gọi từ {called}: {why}, không vẽ được.</div>"

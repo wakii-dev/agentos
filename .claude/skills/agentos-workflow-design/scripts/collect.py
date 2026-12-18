@@ -11,7 +11,11 @@ the profile's tenant) · ``tools.json`` (``GET /tools``: the output
 fields AgentOS declares per MCP tool) · ``workflows.json`` (every workflow the profile sees) ·
 ``sources/<wf>.json`` (``GET /workflows/<wf>.<tenant>/source``: the target, when it runs on
 CI, and the ``--models`` workflows closest to the request) · ``collect.json`` (what was read,
-when, for which tenant; whether the target exists).
+when, for which tenant and account; whether the target exists; ``unread``: the workflows
+whose source the account could not read, each with the reason).
+
+A workflow whose source cannot be read (not published yet, outside the account's rights)
+does not stop the collection: it is listed in ``unread`` and the plan says so.
 
 Exit 0 · 4 the API refused or failed (the message says why; nothing is guessed).
 """
@@ -25,7 +29,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _api import ApiError, call  # noqa: E402
+from _api import ApiError, account, call  # noqa: E402
 from _api_repo import CATALOG, LISTING, META, SOURCES  # noqa: E402
 from _repo import strip_tenant, tokens  # noqa: E402
 from _tool_fields import TOOLS, declared  # noqa: E402
@@ -57,17 +61,47 @@ def _rank(listed: list[dict], words: set[str], skip: str | None, top: int) -> li
     return [wf for _, wf in sorted(scored)[:top]]
 
 
-def _source(wf_id: str, tenant: str, profile: str | None, out: Path) -> bool:
-    try:
-        src = call("GET", f"/workflows/{wf_id}.{tenant}/source", profile=profile)
-    except ApiError as exc:
-        if exc.status == 404:
+#: why a source could not be read, by HTTP status: said on the plan, never the raw error
+#: (it can name the owner's account)
+UNREAD = {
+    403: "ngoài quyền của tài khoản đang dùng",
+    409: "chưa xuất bản (đang ở trạng thái nháp hoặc thử), chưa có bản nguồn để đọc",
+}
+
+
+class Reader:
+    """Reads workflow sources by the id the listing gave (review #3320 P2-8: an id is not
+    always ``<wf>.<tenant>``), and keeps what it could not read instead of stopping (P1-3)."""
+
+    def __init__(self, raw: list[dict], tenant: str, profile: str | None, out: Path) -> None:
+        self.full = {
+            strip_tenant(str(w.get("id") or w.get("workflow_id") or "")): str(
+                w.get("id") or w.get("workflow_id") or ""
+            )
+            for w in raw
+        }
+        self.tenant, self.profile, self.out = tenant, profile, out
+        self.unread: dict[str, dict] = {}
+
+    def api_id(self, wf_id: str) -> str:
+        return self.full.get(wf_id) or f"{wf_id}.{self.tenant}"
+
+    def source(self, wf_id: str) -> bool:
+        """True when the source was read and saved. A 404 is "not there"; a refusal the
+        account can do nothing about here goes to ``unread``; anything else (sign-in, the
+        gate, a server fault) still stops the collection."""
+        stale = self.out / f"{wf_id}.json"
+        try:
+            src = call("GET", f"/workflows/{self.api_id(wf_id)}/source", profile=self.profile)
+        except ApiError as exc:
+            if exc.status not in (404, *UNREAD):
+                raise
+            stale.unlink(missing_ok=True)  # an older read must not pass for the current one
+            if exc.status in UNREAD:
+                self.unread[wf_id] = {"http_status": exc.status, "why": UNREAD[exc.status]}
             return False
-        raise
-    (out / f"{wf_id}.json").write_text(
-        json.dumps(src, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
-    )
-    return True
+        stale.write_text(json.dumps(src, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        return True
 
 
 def _handoff_targets(srcdir: Path, read: set[str]) -> list[str]:
@@ -118,11 +152,13 @@ def main(argv: list[str] | None = None) -> int:
             }
             for w in raw
         ]
+        who = account(a.profile)
+        reader = Reader(raw, tenant, a.profile, srcdir)
         target = strip_tenant(a.wf_id) if a.wf_id else None
-        exists = bool(target) and _source(target, tenant, a.profile, srcdir)
+        exists = bool(target) and reader.source(target)
         triggers, rows = {}, {}
         if exists:
-            row = call("GET", f"/workflows/{target}.{tenant}", profile=a.profile)
+            row = call("GET", f"/workflows/{reader.api_id(target)}", profile=a.profile)
             triggers[target] = (
                 row.get("triggers") or (row.get("definition") or {}).get("triggers") or []
             )
@@ -132,20 +168,22 @@ def main(argv: list[str] | None = None) -> int:
         me = next((w for w in listed if w["wf_id"] == target), {})
         words = tokens(a.q, me.get("name"), me.get("description"))
         models = _rank(listed, words, target, a.models)
-        fetched = [m for m in models if _source(m, tenant, a.profile, srcdir)]
+        fetched = [m for m in models if reader.source(m)]
         read = {*fetched, *([target] if exists else [])}
-        subs = [s for s in _handoff_targets(srcdir, read) if _source(s, tenant, a.profile, srcdir)]
+        subs = [s for s in _handoff_targets(srcdir, read) if reader.source(s)]
     except (ApiError, KeyError, ValueError) as exc:
         print(f"collect: {exc}", file=sys.stderr)
         return 4
     meta = {
         "at": datetime.now(UTC).isoformat(timespec="seconds"),
         "tenant": tenant,
+        "account": who,
         "environment": catalog.get("environment"),
         "target": target,
         "target_exists": exists,
         "models": fetched,
         "subprocesses": subs,
+        "unread": reader.unread,
         "listed": listed,
         "triggers": triggers,
         "rows": rows,
@@ -169,6 +207,7 @@ def main(argv: list[str] | None = None) -> int:
                 "target_exists": exists,
                 "models": fetched,
                 "subprocesses": subs,
+                "unread": {k: v["why"] for k, v in reader.unread.items()},
             },
             ensure_ascii=False,
         )

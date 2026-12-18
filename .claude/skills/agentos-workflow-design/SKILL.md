@@ -40,16 +40,33 @@ ticket), go straight through phase A in ONE turn and write `plan.html`, then sen
 
 ## Install (once per machine)
 
-1. Put the two skill folders **side by side**, for example in `~/.claude/skills/`:
-   `agentos-workflow-design/` (this one) and `agentos-api/` (the API client and its safety
-   rules). Alternatively, set `AGENTOS_API_SCRIPT=/path/to/agentos_api.py`.
+1. Download the newest `agentos-skills-<version>.zip` from the **Releases** page of the
+   AgentOS project on GitLab (Deploy → Releases, the releases named `skills-…`; the AgentOS
+   team publishes one with the manual job `release-external-skills`). No checkout of the
+   repo is needed. Unzip it into your skills folder, for example `~/.claude/skills/`: it
+   holds the two folders **side by side**, `agentos-workflow-design/` (this one) and
+   `agentos-api/` (the API client and its safety rules), and a `VERSION` file. Alternatively,
+   set `AGENTOS_API_SCRIPT=/path/to/agentos_api.py`. To update, replace both folders with
+   those of a newer release, never one alone.
    Kiro reads the same folders from `.kiro/skills/` (workspace) or `~/.kiro/skills/`
    (personal); in the AgentOS repo `.kiro/skills/<name>` links to `.claude/skills/<name>`,
    so there is one copy.
 2. Create the account profile of the team as the `agentos-api` skill says
-   (`~/.config/agentos-api/<profile>.env`, mode 0600). Use the CI account of the team's own
-   chain: the catalog and every check answer for that account's tenant.
+   (`~/.config/agentos-api/<profile>.env`, mode 0600; `agentos-api/env.example` gives the
+   CI address). Use the CI account of the team's own chain: the catalog and every check
+   answer for that account's tenant.
+   - The account is a **password account on CI**, one per chain, asked from the AgentOS
+     team (a company SSO account cannot sign in through the API).
+   - To read and to design a NEW workflow, the account needs to see the chain's workflows
+     and skills (any operator account does).
+   - To change a workflow that already runs, the server checks even the dry run like the
+     real edit: the account needs the right to publish workflows (`workflow.publish`) and
+     must be the workflow's owner or the tenant admin. Ask the chain's tenant admin for it.
+     Without it the plan is still written; it lists the missing right as work for the
+     chain's admin.
 3. You need `python3` (3.10 or newer). Nothing else is installed.
+4. Check: `python3 <skills dir>/agentos-api/scripts/agentos_api.py --whoami` prints the
+   account's display name and roles.
 
 Work in any folder. Each design gets its own work folder, `./process-design/<slug>/`.
 
@@ -89,7 +106,19 @@ This saves, for the profile's tenant:
 - `workflows.json`: the workflows the account can see.
 - `sources/<wf>.json`: the running source of the target workflow and of the closest model
   workflows.
-- `collect.json`: what was read and when, and whether the target exists on CI.
+- `collect.json`: what was read and when, by which tenant and account (a hash, not the
+  name), and whether the target exists on CI.
+
+A workflow whose source the account cannot read does not stop the collection. It is listed
+in the answer's `unread` with the reason (not published yet, or outside the account's
+rights):
+- a model workflow: pick another model;
+- a sub-process: the plan says it could not be read; do not copy steps from it;
+- the target itself: it cannot be edited from this account. Say so in the plan as the first
+  question (ask its owner or the tenant admin, or design a new workflow).
+
+`check_api.py` and `check_runs.py` refuse (exit 4) a work folder collected by another
+account or tenant: use the same profile, or run `collect.py` again.
 
 **2. Brief.** Turn the request into `$W/brief.json` following `brief.schema.json`:
 - Quote the request verbatim in `request`.
@@ -102,10 +131,24 @@ Each step has a `kind`:
 - `skill` — a library skill from the catalog (`skill_id` = its `library_id`, with `params`),
   or a step copied from a workflow you collected (`copy_from: "wf_x.step_id"`). Copying is how
   the steps before and after the main part are taken from a model workflow.
-- `approval` — a person approves (`approver_role`).
+- `approval` — a person approves (`approver_role`). Use a role an approval step of a
+  workflow you collected already uses. AgentOS enforces only its own roles: a name you make
+  up (`region_lead`) passes the dry run, and then anyone who may decide approvals can decide
+  this step. The page asks about any other role (`AUTO-ROLE-<step>`); never answer it
+  yourself.
 - `need` — nothing can do it yet: `need {kind, owner, text}`. `owner` is `agentos` (a skill or
   feature), `mcp_team` (an aegis/MCP tool), `builder` (a platform decision), or the chain's own
   `data_owner`, `business`, `admin`, `devops`, `user`.
+
+**Every conclusion needs a step that produces it.** For each `outcomes[]` entry:
+- a step writes the code into its output: name it in `expect` (`<step>.<key>`);
+- the conclusion is an approver saying no: set `"ends": "rejected"` and give no `expect`.
+  A rejected approval stops the run there; no later step runs, so a step "after the
+  rejection" never happens. To do something on a rejection (notify the requester in a
+  special way), make it a `need` step.
+- The page asks when `expect` names a step the draft does not have, or `ends` is set
+  without an approval step (`AUTO-OUTCOME-<code>`), and when the brief adds an approval
+  step while no conclusion covers the rejection (`AUTO-REJECT-<step>`).
 
 **A rule changes** (a formula, a condition, a default value): put it in the brief, not only in
 the step's `params`.
@@ -146,7 +189,12 @@ python3 $P/similar.py --api $W workflows --brief $W/brief.json   # a brief still
 A skill that the catalog says is **not usable** can still go into the draft. Its blockers
 become orders: "admin" means the chain's AgentOS admin, "mcp_team" means aegis.
 
-**Patterns by kind of work** (reuse these before writing a `need` step):
+**Patterns by kind of work** (reuse these before writing a `need` step). The workflow ids
+below are those of the **fptshop** tenant, as examples. Each chain has its own: look for the
+same job in YOUR `workflows.json` (`similar.py … workflows`), and use only a workflow that
+is listed there and that `collect.py` could read. When your tenant has none, make the step a
+`need` (owner `agentos`). A workflow's state can change between two collections; trust the
+latest `collect.json`.
 
 | Job | Use |
 |---|---|
@@ -172,8 +220,13 @@ python3 $P/check_api.py --work $W --brief $W/brief.json --draft $W/pack.json
 
 `POST /workflows/<wf>.<tenant>/source-edits` (a workflow on CI) or
 `POST /workflows/source-creates` (a new one, compiled against the brief's `pack_id`) with
-`dry_run: true` compiles the draft exactly like a pack install and **writes nothing**. A refusal names the reason: a skill, table or
-tool that does not exist, or a wrong parameter. Fix the brief, or make that step a `need`.
+`dry_run: true` (always sent with `publish: false`) compiles the draft exactly like a pack
+install and **writes nothing**. A refusal names the reason: a skill, table or tool that does
+not exist, or a wrong parameter. Fix the brief, or make that step a `need`.
+- When the server could not judge the draft, the plan says whose work it is, and it is never
+  an order to the AgentOS team: the account lacks the right (HTTP 401/403) ⇒ the chain's
+  tenant admin; the profile cannot sign in, the `agentos-api` gate refused, or the server
+  was not reached ⇒ the person running the skill. Fix it and run step 4 again.
 - The diff of an accepted dry run is kept for the plan and the prompt.
 - Publishing binds every `${table.*}` to the newest table version. The plan names the steps
   that change only because of that.
@@ -242,7 +295,8 @@ steps 3–4 if steps changed, then update the page (step 5).
 - **Trả lời để dán lại chat**: questions are still open, so phase B continues.
 - **Tin nhắn gửi team AgentOS / aegis**: something only the platform teams can add (a skill,
   an aegis tool, a new workflow, a platform decision).
-  - The user sends the message (Fchat, mail).
+  - The user sends the message (Fchat, mail) **with the plan file attached**: the message
+    names the file, never a path on the sender's machine.
   - Work the chain does itself (table data, admin settings, a PAT) is listed separately and not
     sent.
   - When the team says it is done, run phase A again.
@@ -261,8 +315,15 @@ steps 3–4 if steps changed, then update the page (step 5).
        run with `--run <outcome>=<run_id>`, which starts nothing. When an earlier run of the
        workflow came from a company account, ask this in round 1.
      - A run that waits for an approver stops the wait and is listed in `pending_approvals`.
-       The user decides: approve it when no later step writes to a real system, else reject
-       it. Then check it again with `--run`.
+       The user decides in the Portal, then the run is checked again with `--run`:
+       - the case of a conclusion with `"ends": "rejected"`: reject it. The case passes when
+         the run ends rejected; nothing after the approval ran, so nothing was written.
+       - any other case: approve it only when no later step writes to a real system. When
+         one does, ask the user: approve on a CI test system, or leave that case unrun.
+       - A run an approver rejected is a passing test run for the server too: a draft
+         whose only clean test is the rejection can be published without `force`. The
+         publish answer names those runs in `test_runs_rejected`; tell the user that the
+         steps after the approval were then never run on CI.
      - Editing a running workflow: **compare** a run of each version with the same inputs,
        `compare_runs.py --old <run> --new <run> --step <changed step> --key <row id column>
        --work $W`. A difference you did not mean: stop and ask. `--show <column>` prints
@@ -273,7 +334,11 @@ steps 3–4 if steps changed, then update the page (step 5).
      `not_seen` does not, but it is NOT proof: tell the user, try another period, or let
      them accept it. Any failure: stop, fix, back to 2.
   5. **Publish**: `POST /workflows/<id>/publish --query version_id=<v>`. The server refuses
-     (409 `no_passing_test_run`) without a passing run of that exact draft. `force=true` +
+     (409 `no_passing_test_run`) without a passing run of that exact draft (succeeded, and
+     completed or rejected by an approver). The refusal says what to do: `next` is
+     `start_test_run`, `decide_approval` (a run waits for an approver: the user approves or
+     rejects it in the Portal), `wait` (a run has not finished) or `fix_and_rerun`, and
+     `test_runs` lists the draft's runs. Do that, then publish again. `force=true` +
      `reason` only on the user's explicit decision that no test can run on CI. Save the
      server's answer as `$W/published.json` and update the page: it then says the version is
      live. Do not run `draft_pack.py` or `check_api.py` in between: that starts a new change.
@@ -313,6 +378,11 @@ on CI back into its pack, with an MR. Chain teams never need this part.
   chain the process runs for.
 - No secrets, internal hosts or personal email addresses in the brief, the plan or chat.
   Never read `~/.config/agentos-api/*`.
+- Personal data: the request is quoted on the page and in the message with e-mail
+  addresses, phone numbers and citizen ids masked by the scripts. Names of people are not
+  masked: when the request names a person, replace the name with the role ("trưởng vùng")
+  in `request` before writing the brief. An error of a refused right is never copied to the
+  page (it can name an account).
 - The plan page stores nothing and sends nothing. It is not an approval.
 
 ## Exit codes
@@ -321,4 +391,4 @@ on CI back into its pack, with an MR. Chain teams never need this part.
 |---|---|
 | 0 | done |
 | 1 | `check_runs.py`: a test run or a rule case did not pass (see `runs-check.json`) |
-| 4 | bad brief (the questions are printed), unknown reference, dangling dependency, the API refused or failed (the reason is printed), `plan.html` is not this design's plan; `apply_answers`: no block, another slug, a question not asked; `check_runs --run`: the run is not of this draft or has other inputs; `compare_runs`: rows cannot be paired |
+| 4 | bad brief (the questions are printed), unknown reference, dangling dependency, the API refused or failed (the reason is printed), the profile is not the account that ran `collect.py`, `plan.html` is not this design's plan; `apply_answers`: no block, another slug, a question not asked; `check_runs --run`: the run is not of this draft or has other inputs; `compare_runs`: rows cannot be paired |

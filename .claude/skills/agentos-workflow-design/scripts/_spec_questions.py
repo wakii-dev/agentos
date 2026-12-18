@@ -8,7 +8,10 @@ the next (so an answer pasted back always lands on the question it answers):
 * derived from the design itself: specs that already talk about the workflow
   (``AUTO-SPEC``), a redesign that changes how the workflow starts (``AUTO-TRIGGER``), a
   changed rule without rule cases (``AUTO-RULE-<step>``), a tool field whose values nobody
-  explained (``AUTO-FIELD-<n>``);
+  explained (``AUTO-FIELD-<n>``), a conclusion no step of the draft produces
+  (``AUTO-OUTCOME-<code>``), a new approval step while no conclusion says what a "no" of
+  the approver gives (``AUTO-REJECT-<step>``), an approval step whose role no workflow read
+  from the tenant uses (``AUTO-ROLE-<step>``);
 * every gap still ``unknown`` after the live catalog was applied (``GAP-<8 hex>`` of its
   layer + subject).
 
@@ -37,6 +40,42 @@ def gap_id(gap: dict) -> str:
     return f"GAP-{digest}"
 
 
+REJECTED = "rejected"  # ``outcomes[].ends``: the conclusion is an approver saying no
+#: an answer to ``AUTO-TEST-<code>``: the agent then sets ``ends: rejected`` on the outcome
+REJECT_OPTION = (
+    "Kết luận này là người duyệt từ chối ở bước duyệt: lượt chạy thử dừng ở đó, không có "
+    "trường kết luận (vẫn cần ghi đầu vào của lượt chạy)"
+)
+
+
+def tested(outcome: dict) -> bool:
+    """The outcome has its test case: inputs, and where the run shows the conclusion (an
+    outcome that ``ends`` rejected shows it in the run's own outcome)."""
+    return "test_inputs" in outcome and bool(
+        outcome.get("expect") or outcome.get("ends") == REJECTED
+    )
+
+
+def _is_approval(step: dict) -> bool:
+    return step.get("type") == "approval" or bool(step.get("approver_role"))
+
+
+def unproduced(outcome: dict, draft_steps: list[dict]) -> str | None:
+    """Why no step of the draft can produce this conclusion, or ``None`` (review #3320
+    P1-4): it ``ends`` rejected but the draft has no approval, or ``expect`` names a step
+    the draft does not have. An outcome without ``expect`` yet is asked by ``AUTO-TEST``."""
+    if outcome.get("ends") == REJECTED:
+        if any(_is_approval(s) for s in draft_steps):
+            return None
+        return "kết luận này là người duyệt từ chối, nhưng bản nháp không có bước duyệt nào"
+    if outcome.get("expect"):
+        step = outcome["expect"].split(".")[0]
+        if any(s.get("id") == step for s in draft_steps):
+            return None
+        return f"chỗ đọc kết luận trỏ tới bước {step}, bản nháp không có bước này"
+    return None
+
+
 def collect(
     brief: dict,
     *,
@@ -45,12 +84,19 @@ def collect(
     shipped_triggers: list[str] | None,
     ask_tests: bool = False,
     rule_steps: list[str] | None = None,
+    draft_steps: list[dict] | None = None,
+    known_roles: set[str] | None = None,
 ) -> list[dict]:
     """Every question of this round, in order: the agent's, then derived ones, then gaps.
     ``ask_tests`` (the plan page, R-18): one ``AUTO-TEST-<code>`` per outcome without its
     test case (``test_inputs`` + ``expect``) — the draft is published only after a test run
     of each conclusion passes, and the inputs are the user's choice. ``rule_steps`` (R-20): the
-    steps whose rule changed and that no ``rule_cases`` entry covers."""
+    steps whose rule changed and that no ``rule_cases`` entry covers. ``draft_steps`` (the
+    plan page): the steps of the draft, to ask about a conclusion none of them produces.
+    ``known_roles`` (the plan page): the approver roles the workflows read from the tenant
+    use; an approval step of the brief with another role is asked about, because AgentOS
+    enforces only its own roles — any other label lets everyone who may decide approvals
+    decide this one, and the dry run does not say so (review #3320 P1-5)."""
     out = [
         {
             "id": q["id"],
@@ -90,8 +136,80 @@ def collect(
                 "default": f"Giữ {', '.join(shipped_triggers)}",
             }
         )
+    has_approval = any(_is_approval(s) for s in draft_steps or [])
+    for o in brief.get("outcomes") or [] if draft_steps is not None else []:
+        why = unproduced(o, draft_steps)
+        if not why:
+            continue
+        out.append(
+            {
+                "id": f"AUTO-OUTCOME-{o['code']}",
+                "source": "design",
+                "text": f"Kết luận {o['code']} ({o['text']}): {why}. Bước nào tạo ra kết luận này?",
+                "why": "Mỗi kết luận phải có một bước hoặc một nhánh tạo ra nó, nếu không "
+                "quy trình không bao giờ trả lời được như vậy và ca chạy thử không thể đạt.",
+                "options": ["Bỏ kết luận này khỏi thiết kế"],
+                "default": None,
+            }
+        )
+    no_reject = not any(o.get("ends") == REJECTED for o in brief.get("outcomes") or [])
+    for s in brief.get("steps") or [] if draft_steps is not None and no_reject else []:
+        if s.get("kind") != "approval":
+            continue
+        out.append(
+            {
+                "id": f"AUTO-REJECT-{s['id']}",
+                "source": "design",
+                "text": f"Bước duyệt {s['id']} ({s.get('title') or ''}): khi người duyệt "
+                "KHÔNG đồng ý thì quy trình kết thúc thế nào?",
+                "why": "Khi người duyệt từ chối, lượt chạy dừng ngay tại bước duyệt: không "
+                "bước nào sau đó chạy. Chưa kết luận nào của thiết kế ứng với trường hợp "
+                "này, nên chưa có ca chạy thử cho nó.",
+                "options": [
+                    "Dừng tại đó: thêm một kết luận «bị từ chối» (người yêu cầu thấy phiếu "
+                    "bị từ chối kèm lý do)",
+                    "Không cần kết luận riêng cho trường hợp từ chối",
+                ],
+                "default": None,
+            }
+        )
+    for s in brief.get("steps") or [] if known_roles is not None else []:
+        role = s.get("approver_role")
+        if s.get("kind") != "approval" or not role or role in known_roles:
+            continue
+        out.append(
+            {
+                "id": f"AUTO-ROLE-{s['id']}",
+                "source": "design",
+                "text": f"Bước duyệt {s['id']} ({s.get('title') or ''}) ghi vai trò «{role}». "
+                "Chưa quy trình nào đã đọc của chuỗi dùng vai trò này. Ai duyệt bước này?",
+                "why": "AgentOS chỉ bắt buộc vai trò có trong danh sách vai trò của nền tảng. "
+                "Một tên tự đặt không bị từ chối khi kiểm, nhưng lúc chạy thì ai có quyền "
+                "duyệt cũng duyệt được bước này.",
+                "options": [
+                    *sorted(known_roles),
+                    f"Giữ {role}: admin tenant đã xác nhận vai trò này có trên AgentOS",
+                ],
+                "default": None,
+            }
+        )
     for o in brief.get("outcomes") or [] if ask_tests else []:
-        if "test_inputs" in o and o.get("expect"):
+        if tested(o):
+            continue
+        if o.get("ends") == REJECTED:
+            out.append(
+                {
+                    "id": f"AUTO-TEST-{o['code']}",
+                    "source": "design",
+                    "text": f"Ca thử cho kết luận {o['code']} ({o['text']}): đầu vào của "
+                    "lượt chạy sẽ bị người duyệt từ chối?",
+                    "why": "Lượt chạy thử dừng ở bước duyệt; người dùng từ chối phiếu đó, và "
+                    "ca đạt khi lượt chạy kết thúc là bị từ chối. Không bước nào sau bước "
+                    "duyệt chạy, nên không ghi gì lên hệ thống thật.",
+                    "options": [],
+                    "default": None,
+                }
+            )
             continue
         out.append(
             {
@@ -103,7 +221,7 @@ def collect(
                 "thử đạt trên CI. Ghi đầu vào của lượt chạy (theo ô nhập của quy trình, ví "
                 "dụ lấy từ một lượt chạy trước của quy trình mẫu) và chỗ đọc kết luận, ví dụ "
                 "s05_decide.conclusion.",
-                "options": [],
+                "options": [REJECT_OPTION] if has_approval else [],
                 "default": None,
             }
         )
@@ -305,10 +423,13 @@ def page_questions(html: str) -> list[dict]:
 __all__ = [
     "MARKER",
     "answers_block",
+    "REJECTED",
     "collect",
     "gap_id",
     "open_count",
     "page_questions",
     "parse",
     "section",
+    "tested",
+    "unproduced",
 ]

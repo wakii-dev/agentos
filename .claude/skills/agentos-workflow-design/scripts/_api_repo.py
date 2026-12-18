@@ -55,6 +55,7 @@ def load(work: Path) -> Repo:
     meta = _read(work / META)
     catalog = _read(work / CATALOG)
     repo = Repo(root=work, tables_known=False)
+    repo.unread = {k: str(v.get("why") or "") for k, v in (meta.get("unread") or {}).items()}
     for c in catalog.get("categories") or []:
         for item in c.get("skills") or []:
             repo.skills.setdefault(item["library_id"], _skill(item))

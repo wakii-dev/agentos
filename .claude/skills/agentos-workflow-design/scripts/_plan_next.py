@@ -14,7 +14,8 @@ from __future__ import annotations
 
 import json
 
-from _spec_common import OWNERS
+from _spec_common import OWNERS, redact
+from _spec_questions import REJECTED, tested
 
 #: who receives an order, by gap owner: the platform teams; everything else is the chain's
 PLATFORM = {"agentos": "Team AgentOS", "builder": "Team AgentOS", "mcp_team": "Team aegis (MCP)"}
@@ -39,8 +40,11 @@ def chain_tasks(missing: list[dict]) -> list[dict]:
     return [g for g in missing if g.get("owner") in CHAIN]
 
 
-def team_message(*, brief: dict, tenant: str, missing: list[dict], plan_path: str) -> str:
-    """One message per platform team, in one text (the reader splits it if needed)."""
+def team_message(*, brief: dict, tenant: str, missing: list[dict], plan_file: str) -> str:
+    """One message per platform team, in one text (the reader splits it if needed). It
+    leaves the sender's machine: the plan is named by its FILE NAME, to attach (a local path
+    opens nowhere else and shows the sender's home folder), and the request is quoted with
+    personal data masked (review #3320 P2-11, P2-12)."""
     lines = []
     for team, gaps in platform_orders(missing).items():
         lines += [
@@ -51,8 +55,8 @@ def team_message(*, brief: dict, tenant: str, missing: list[dict], plan_path: st
         lines += [f"{i}. {_what(g)}" for i, g in enumerate(gaps, 1)]
         lines += [
             "",
-            f"Yêu cầu gốc của requester: {brief['request']}",
-            f"Kế hoạch chi tiết (luồng, bằng chứng): {plan_path}",
+            f"Yêu cầu gốc của requester: {redact(brief['request'])}",
+            f"Kế hoạch chi tiết (luồng, bằng chứng): file {plan_file} gửi kèm tin nhắn này.",
             "Nhờ team xác nhận làm được không và khi nào; xong báo lại để chuỗi dựng tiếp.",
             "",
         ]
@@ -92,8 +96,13 @@ def describe_diff(diff: dict | None, designed: set[str], tables: list[dict] | No
 
 def _case(o: dict) -> str:
     head = f"  - {o['code']}: {o['text']} — "
-    if "test_inputs" in o and o.get("expect"):
+    if tested(o):
         given = json.dumps(o["test_inputs"], ensure_ascii=False)
+        if o.get("ends") == REJECTED:
+            return (
+                f"{head}đầu vào {given}; lượt chạy dừng ở bước duyệt, người dùng TỪ CHỐI "
+                "phiếu đó, ca đạt khi lượt chạy kết thúc là bị từ chối (kiểm lại bằng --run)"
+            )
         return f"{head}đầu vào {given}, đọc kết luận ở {o['expect']}"
     return f"{head}CHƯA CÓ ca thử: hỏi người dùng đầu vào và chỗ đọc kết luận"
 
@@ -148,7 +157,8 @@ def agent_prompt(
             "Việc 1 — Kiểm lại (dry run):",
             f"  GET /workflows/{target}/source → lấy version hiện tại làm base_version; "
             f"POST /workflows/{target}/source-edits với definition của bản nháp, "
-            "dry_run=true; cho người dùng xem diff"
+            "dry_run=true, publish=false (luôn gửi publish=false: mặc định của máy chủ là "
+            "publish thẳng); cho người dùng xem diff"
             + (f" (lần kiểm trước: {changed})" if changed else "")
             + "; khác lần kiểm thì dừng và hỏi.",
             "Việc 2 — Ghi bản nháp (sau khi người dùng đồng ý):",
@@ -160,7 +170,7 @@ def agent_prompt(
             "Việc 1 — Kiểm lại (dry run):",
             f"  POST /workflows/source-creates {{pack_id: {brief['pack_id']}, workflow_id: {wf}, "
             "name, description, definition của bản nháp (bỏ workflow_id, triggers), "
-            "dry_run: true}; cho người dùng xem các bước sẽ tạo và mã workflow máy chủ trả "
+            "dry_run: true, publish: false}; cho người dùng xem các bước sẽ tạo và mã workflow máy chủ trả "
             "về; bị từ chối thì dừng và báo lý do.",
             "Việc 2 — Tạo bản nháp (sau khi người dùng đồng ý):",
             "  POST /workflows/source-creates như trên với dry_run: false, publish: false → "
@@ -175,6 +185,11 @@ def agent_prompt(
         "kèm --yes (POST /runs với workflow_version_id = version_id, chờ GET /runs/<id> xong).",
         "  Bị 409 «chỉ nhận yêu cầu từ tài khoản công ty»: không tự dùng tài khoản của ai. Hỏi "
         "người dùng ai sẽ chạy; chạy xong, kiểm lượt đó bằng --run <mã kết luận>=<run_id>.",
+        "  Lượt chạy dừng chờ người duyệt: người dùng quyết định trên Portal. Ca «người duyệt "
+        "từ chối» thì từ chối. Ca khác: chỉ duyệt khi các bước sau không ghi lên hệ thống thật; "
+        "nếu có ghi thật thì hỏi người dùng (duyệt trên hệ thống thử của CI, hoặc không chạy "
+        "ca này). Với máy chủ, lượt chạy bị người duyệt từ chối cũng là lượt chạy thử đạt của "
+        "bản nháp.",
         *(
             [
                 "  Các ca luật check_runs.py so với từng dòng thật của các lượt chạy:",
@@ -201,7 +216,13 @@ def agent_prompt(
         "Việc 5 — Publish (chỉ khi mọi ca đạt, sau khi người dùng đồng ý):",
         f"  POST /workflows/{target}/publish --query version_id=<version_id>. Chỉ khi người "
         "dùng quyết định rõ rằng không ca nào chạy thử được trên CI mới thêm --query "
-        'force=true --query reason="<lý do>" (máy chủ ghi audit). Lưu câu trả lời của máy '
+        'force=true --query reason="<lý do>" (máy chủ ghi audit). Bị 409 '
+        "no_passing_test_run: làm theo trường next của câu trả lời (start_test_run: chạy thử; "
+        "decide_approval: nhờ người dùng duyệt hoặc từ chối phiếu trên Portal; wait: chờ lượt "
+        "chạy xong; fix_and_rerun: sửa bản nháp rồi chạy thử lại), test_runs liệt kê các lượt "
+        "chạy của bản nháp; xong thì publish lại. Câu trả lời publish có test_runs_rejected: "
+        "nếu không rỗng, nói rõ các bước sau bước duyệt chưa từng chạy trên CI. Lưu câu trả lời "
+        "của máy "
         f"chủ vào {work}/published.json rồi cập nhật trang.",
         "Việc 6 — Dọn và tổng kết: liệt kê phiếu duyệt còn treo của các lượt chạy thử "
         "(pending_approvals) và hỏi người dùng trước khi từ chối; đọc lại GET "
