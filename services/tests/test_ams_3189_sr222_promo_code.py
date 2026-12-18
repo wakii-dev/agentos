@@ -95,7 +95,9 @@ def test_duplicates_are_dropped_downstream():
     ([{"code": "KM-9999-999", "found": 0, "failed": 0}], 0),            # mã của đơn, không phải Requester nêu
 ])
 def test_only_a_code_the_requester_asked_about_counts_as_unknown(promos, want):
-    col = {"promos": promos, "asked_rows": [{"code": BAD, "state": "missing_final"}]}
+    # #3379: mã Requester hỏi đi qua asked_live trước (mã bị thay ở bình luận bị loại ở đó)
+    col = {"promos": promos, "asked_rows": [{"code": BAD, "state": "missing_final"}], "superseded": []}
+    col["asked_live"] = _ev("s02d_promo_conditions", "asked_live", col)
     assert _ev("s02d_promo_conditions", "asked_unknown_count", col) == want
 
 
@@ -116,14 +118,14 @@ def test_an_unknown_code_asks_the_reporter_instead_of_handing_over():
 
 
 def test_the_question_uses_the_words_ams_defined():
+    """#3379 (chị Ngân 17/12, TADS-69096 ý 1): lời mới, vẫn nêu mã như SR-23.2."""
     note = _ev("s03d_ticket_text", "monitor_note", {
-        "check_id": "promo_code_not_found", "asked_summary": f"{BAD} (không tồn tại trên Promotion)",
+        "check_id": "promo_code_not_found", "asked_unknown_text": BAD,
         "reporter_name": "quyenlt3", "ticket_unread": 0, "ticket_unread_text": "",
         "order_code": "8" + "0" * 22, "code_valid": 1, "missing": [], "order_mismatch": 0,
         "summary_order_codes": [], "desc_order_codes": []})
-    assert "[~quyenlt3]" in note
-    assert "không tồn tại trên hệ thống" in note
-    assert "điều chỉnh trên Description" in note
+    assert note == (f"Dear [~quyenlt3], check thấy CTKM {BAD} không tồn tại, nhờ anh/chị "
+                    "chỉnh sửa & bổ sung Mã CTKM lên Description giúp em nhé.")
 
 
 # ── comment phải nêu CTKM Requester hỏi (chị Quyên 15/12) ────────────────────
@@ -138,9 +140,11 @@ def test_the_comment_names_the_code_the_requester_asked_about():
 
 
 def test_the_summary_says_what_happened_to_each_asked_code():
-    col = {"asked_rows": [{"code": BAD}, {"code": GOOD}],
+    col = {"asked_rows": [{"code": BAD}, {"code": GOOD}], "superseded": [],
+           "promos": [{"code": BAD, "found": 0, "failed": 0}, {"code": GOOD, "found": 1, "failed": 0}],
            "code_rows": [{"code": BAD, "on_order": "không", "result": "không tìm thấy CTKM"},
                          {"code": GOOD, "on_order": "có", "result": ""}]}
+    col["asked_live"] = _ev("s02d_promo_conditions", "asked_live", col)
     got = _ev("s02d_promo_conditions", "asked_summary", col)
     assert f"{BAD} (không tồn tại trên Promotion)" in got
     assert f"{GOOD} (có trên đơn)" in got
@@ -165,9 +169,9 @@ def test_sr_23_2_is_left_alone():
 
 def test_versions():
     pack = _pack()
-    assert _wf(pack)["version"] == "1.5.0"
+    assert _wf(pack)["version"] == "1.7.0"  # 1.6.0 / 1.7.0: #3379
     frag = json.loads((PACKS / "authoring/fragments/wf_ams_sr_22_2.json").read_text(encoding="utf-8"))
-    assert frag["workflow"]["version"] == "1.5.0"
+    assert frag["workflow"]["version"] == "1.7.0"
     w1 = _pack("ams-w1-ticket-coordination.json")
     assert next(t for t in w1["tables"] if t["name"] == "ams_required_fields")["version"] == "1.61.0"
     assert next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.169.0"
