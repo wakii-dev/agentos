@@ -351,7 +351,7 @@ def test_a_23_digit_code_not_starting_with_58_is_still_read_and_still_compared(s
 def test_versions_and_the_pack_is_the_fragment():
     pack = _load(W2)
     fragment = _load(W2.parent / "authoring/fragments/wf_ams_sr_02_2_vac.json")
-    assert fragment["workflow"] == _wf(pack) and _wf(pack)["version"] == "1.4.3"
-    assert pack["pack_version"] == _load(W2.parent / "authoring/ams-w2-order-payment-investigation.json")["pack"]["pack_version"] == "0.7.111"
+    assert fragment["workflow"] == _wf(pack) and _wf(pack)["version"] == "1.5.1"
+    assert pack["pack_version"] == _load(W2.parent / "authoring/ams-w2-order-payment-investigation.json")["pack"]["pack_version"] == "0.7.112"
     # the newest pack note goes first (#3352 came after); the #3351 note must still be there, once
-    assert sum(c.startswith("#3351 ") for c in pack["_comment"]) == 1 and "#3351" in fragment["_comment"][0]
+    assert sum(c.startswith("#3351 ") for c in pack["_comment"]) == 1 and "#3400" in fragment["_comment"][0] and "#3351" in fragment["_comment"][1]

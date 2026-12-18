@@ -225,6 +225,6 @@ def test_inc061_versions_and_table():
     frag = json.loads((PACKS / "authoring/fragments/wf_ams_inc_06_1.json").read_text("utf-8"))
     assert next(w for w in pack["workflows"] if w["id"] == "wf_ams_inc_06_1")["version"] == frag["workflow"]["version"] == "2.12.0"
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.67.0"
+    assert table["version"] == "1.68.0"
     rule = next(r for r in _inc061_steps()["s03a_detect"]["params"]["rules"] if r["id"] == "carrier_match")
     assert "Bước 5: PL1.1, team Shipment" in rule["reason"] and "Bước 8" not in rule["reason"]
