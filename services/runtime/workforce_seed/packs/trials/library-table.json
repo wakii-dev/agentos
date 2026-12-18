@@ -2551,6 +2551,77 @@
           "match": "operations/0/params/max_files"
         }
       ]
+    },
+    {
+      "skill_id": "clock_now",
+      "version": "1.0.0",
+      "params": {},
+      "clock": {
+        "at": "2026-12-16T23:50:00+07:00",
+        "tz": "Asia/Ho_Chi_Minh"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "target_status": "1. Confirm",
+            "edit_fields": [
+              {
+                "id": "customfield_10403",
+                "schema_type": "date"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "target_status": "1. Confirm",
+            "edit_fields": [
+              {
+                "id": "customfield_10403",
+                "schema_type": "date"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "skill_id": "start_date_stamp",
+      "version": "1.0.0",
+      "params": {},
+      "inputs": {
+        "rows": [
+          {
+            "now_at": "2026-12-18T08:00:00+07:00",
+            "now_date": "2026-12-18",
+            "target_status": "3.  testing",
+            "edit_fields": [
+              {
+                "id": "summary",
+                "schema_type": "string"
+              },
+              {
+                "id": "customfield_10403",
+                "schema_type": "date"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "now_date": "2026-12-18",
+            "target_key": "3. TESTING",
+            "write": true,
+            "fields": {
+              "customfield_10403": "2026-12-18"
+            }
+          }
+        ]
+      }
     }
   ]
 }

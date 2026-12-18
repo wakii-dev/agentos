@@ -445,12 +445,14 @@ def test_r18_channel_the_order_channel_against_the_listed_channels():
                "order_channel": order_channel, "channel_map": cmap}
         return [(r["code"], r["required"], r["actual"], r["status"]) for r in evaluate(expr, {"col": col, **col})]
 
-    all_met = ("KM-A", "Tất cả", "mọi kênh đều thoả", "đạt")
+    # R-18 (i): with an order channel, «Tất cả» shows it as RSA writes it; none ⇒ «mọi kênh đều thoả»
+    all_met = ("KM-A", "Tất cả", "Mobile app RSA", "đạt")
+    no_channel = ("KM-A", "Tất cả", "mọi kênh đều thoả", "đạt")
     # R-18 (h): the order channel reads as the RSA order screen writes it («Kênh bán hàng: Mobile app RSA»)
     assert run("2") == run(2) == [all_met, ("KM-B", "mRSA, WebRSA", "Mobile app RSA", "đạt"),
                                   ("KM-C", "WebRSA", "Mobile app RSA", "không đạt")]
     for missing in (None, ""):
-        assert run(missing) == [all_met, ("KM-B", "mRSA, WebRSA", "đơn chưa có dữ liệu kênh", "không đối chiếu"),
+        assert run(missing) == [no_channel, ("KM-B", "mRSA, WebRSA", "đơn chưa có dữ liệu kênh", "không đối chiếu"),
                                 ("KM-C", "WebRSA", "đơn chưa có dữ liệu kênh", "không đối chiếu")]
     assert [r[3] for r in run("5")] == ["đạt", "đạt", "đạt"]  # 5 = WebRSA (1.1.0), listed by KM-B and KM-C
     assert [r[3] for r in run("6")] == ["đạt", "không đối chiếu", "không đối chiếu"]  # 6: legacy app, not mapped
@@ -529,3 +531,44 @@ def test_r18_the_promotion_contract_declares_the_or_products():
     assert set(rep["properties"]) == {"itemCode", "categoryCode", "brandCode", "quantity"}
     tgts = next(x["expr"] for x in _steps()["s02e_promo_conditions"]["params"]["derivations"] if x["as"] == "tgts")
     assert "'grp': [g for g in (map_value('itemInputGroups', r) or [])" in tgts
+
+
+def test_3376_the_step8_reply_lists_every_problem_in_one_numbered_comment():
+    """#3376 (AMS 17/12, TADS-69131): 2+ kinds of problem (order codes differ between Tiêu đề and Description, order not
+    found, CTKM not found, missing fields) ⇒ ONE numbered comment; one kind (even several missing fields) ⇒ the approved
+    sentence; no reply before ⇒ still no reply (when to reply is unchanged)."""
+    from services.runtime.specs.expr_engine import evaluate
+
+    ex = {d["as"]: d["expr"] for d in _steps()["s03d_ticket_text"]["params"]["derivations"]}
+    base = {"reporter_tag": "[~req]", "summary_order_codes": ["80006293511794816299577"],
+            "desc_order_codes": ["80006293511794816299576"], "order_code": "80006293511794816299577",
+            "absent_codes": [], "mismatch_other_items": [], "ask_items": [],
+            "mismatch_case": False, "absent_case": False, "promo_absent_case": False}
+
+    def reply(**over):
+        col = {**base, **over}
+        for k in ("reply_single", "reply_problems"):
+            col[k] = evaluate(ex[k], {"col": col, **col})
+        return evaluate(ex["handoff_reply_text"], {"col": col, **col})
+
+    head = ("Dear [~req], chưa đủ cơ sở để kiểm tra nhờ anh/ chị check lại và chỉnh sửa/ bổ sung lên Description các "
+            "thông tin như sau:\n")
+    mismatch = "Thông tin mã đơn hàng chưa khớp ở Tiêu đề (80006293511794816299577) và Description (80006293511794816299576)"
+    assert reply(mismatch_case=True, mismatch_other_items=["Mã CTKM"], absent_codes=["KM-X"]) == (
+        head + "1) " + mismatch + "\n2) Chương trình khuyến mãi KM-X không tồn tại\n3) Thiếu thông tin Mã CTKM")
+    assert reply(ask_items=["thời gian áp dụng"], absent_codes=["KM-X"]) == (
+        head + "1) Chương trình khuyến mãi KM-X không tồn tại\n2) Thiếu thông tin thời gian áp dụng")
+    # one kind of problem: the approved sentences, unchanged
+    assert reply(promo_absent_case=True, absent_codes=["KM-X"]).startswith("Dear [~req] check thấy CTKM KM-X không tồn tại")
+    # FADS-54301 (18/12): several missing fields only ⇒ numbered too
+    assert reply(ask_items=["mã đơn hàng (20–25 chữ số)", "mã / tên cơ cấu khuyến mãi"]) == (
+        head + "1) Thiếu thông tin mã đơn hàng (20–25 chữ số)\n2) Thiếu thông tin mã / tên cơ cấu khuyến mãi")
+    assert reply(ask_items=["thời gian áp dụng"]).startswith("Dear [~req], nhờ anh/ chị cung cấp thêm thông tin")
+    assert reply(absent_codes=["KM-X"]) == ""  # no Bước 8 reply before ⇒ none now
+
+
+def test_r18i_the_image_has_no_source_line():
+    """AMS 18/12 (FADS-54297): no «Nguồn: RSA ICT …» footer — the canonical switch of table_evidence_image 1.3.0."""
+    s03c = _steps()["s03c_evidence"]
+    assert s03c["skill_ref"] == {"skill_id": "table_evidence_image", "version": "1.3.0"}
+    assert s03c["params"]["show_source_line"] is False

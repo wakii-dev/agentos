@@ -74,15 +74,30 @@
       "ticket_step": "s01a_jira_get_issue",
       "title_field": "summary",
       "type_path": ["s07a_project_key", "rows_derived"],
-      "type_field": "use_case"
+      "type_field": "use_case",
+      "read_skill": "mcp_jira_jira_get_issue",
+      "created_field": "created",
+      "monitor_field": "monitor"
     },
-    "conclude": {"workflow": "wf_ams_w1_04"},
+    "conclude": {
+      "workflow": "wf_ams_w1_04",
+      "hold_path": ["s01b_reply_check", "rows_derived", "0", "keep_status_run"]
+    },
     "reminder": {
       "workflow": "wf_ams_w1_03",
       "items_path": ["s03_stale", "stale"],
       "key_field": "key",
       "title_field": "summary",
       "write_step": "s05_jira_add_comment"
+    },
+    "transitions": {
+      "write_skill": "mcp_jira_write_jira_transition",
+      "list_skill": "mcp_jira_jira_get_transitions",
+      "write_tool": "jira_transition",
+      "list_tool": "jira_get_transitions"
+    },
+    "jira_status": {
+      "final_statuses": ["9. CLOSED", "10. Cancelled"]
     }
   }
 }

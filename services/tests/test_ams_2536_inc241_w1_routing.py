@@ -45,7 +45,7 @@ INC_03 = [
 ]
 ROUTE = {"use_case": UC, "needs_confirmation": 0, "workflow_id": WF, "concludes": True}
 FIELDS = {"project": PROJECT, "use_case": UC, "pl": "", "epic": "", "assignee": "", "monitor_only": True,
-          "monitor_ams_required": False,  # epic waits for OQ-8
+          "monitor_ams_required": True,  # MR !1653 (chủ chọn A 18/12): AMS chọn Monitor ở lần duyệt đầu; epic waits for OQ-8
           "ack_comment": "", "required_in_use_case": False, "labels": [], "final_assign_manual": False}  # #2991 resync: ack_comment (#2841), required_in_use_case (#2798)
 
 MINE = [  # the complaint of the use case, in the shapes the sheet names (paid online / pushed COD / completed)
@@ -99,7 +99,7 @@ def test_the_three_tables_carry_exactly_the_design_rows():
     tables = {t["name"]: t for t in _w1()["tables"]}
     assert {n: tables[n]["version"] for n in ("ams_use_case_routes", "ams_use_case_keywords",
                                                "ams_use_case_fields")} == {
-        "ams_use_case_routes": "1.25.1", "ams_use_case_keywords": "1.51.1", "ams_use_case_fields": "1.62.0"}  # #2977 resync: keywords 1.43.0 (#2909), fields 1.53.0 (#2746/#2798/#2841); INC-12.4 Nháp 12; #2579 INC-12.2
+        "ams_use_case_routes": "1.25.1", "ams_use_case_keywords": "1.52.0", "ams_use_case_fields": "1.63.0"}  # #2977 resync: keywords 1.43.0 (#2909), fields 1.53.0 (#2746/#2798/#2841); INC-12.4 Nháp 12; #2579 INC-12.2
     assert [r for r in tables["ams_use_case_routes"]["rows"] if r["use_case"] == UC] == [ROUTE]
     assert [r for r in tables["ams_use_case_keywords"]["rows"] if r["use_case"] == UC] == KEYWORDS
     assert [r for r in tables["ams_use_case_fields"]["rows"] if r["use_case"] == UC] == [FIELDS]
@@ -155,7 +155,7 @@ def test_the_rows_are_red_when_removed():
 def test_the_dispatcher_may_hand_over_to_inc241_and_its_contract_holds():
     w1 = _w1()
     w101 = next(w for w in w1["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert w101["version"] == "1.169.0"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
+    assert w101["version"] == "1.172.1"  # #2618: W1-01 1.100.4 (s07a ghim route@1.2.2 — nhận nhóm use case từ mã trước, +input route_keys; ghép ci: W1-01 1.99.2 của #2641)
     dispatch = next(s for s in w101["definition"]["steps"] if s["id"] == "s07c_action")["params"]
     assert WF in dispatch["allowed_targets"]
     assert len(dispatch["allowed_targets"]) == len(set(dispatch["allowed_targets"]))
@@ -165,3 +165,20 @@ def test_the_dispatcher_may_hand_over_to_inc241_and_its_contract_holds():
     passed = set(dispatch["handoff_inputs"])
     assert passed <= set(declared), sorted(passed - set(declared))  # else refused at run time
     assert {n for n, i in declared.items() if i.get("required")} <= passed
+
+
+def test_a_monitor_outside_ams_monitors_is_chosen_on_w1_02_first():
+    """MR !1653: dòng INC-24.1 bật monitor_ams_required ⇒ W1-01 chỉ chuyển INC-24.1 khi Monitor của
+    ticket thuộc ams_monitors; ngoài danh sách ⇒ không chạy use case, W1-02 để AMS chọn Monitor ngay
+    ở lần duyệt đầu. Red when the row is flipped back (Monitor ngoài danh sách đi thẳng vào use case)."""
+    from services.tests.test_ams_2332_monitor_gate_by_route import _fields, _guard, _routes, _tables, _vars
+
+    route = _routes()[UC]
+    ams = _tables()["ams_monitors"][0]["username"]
+    outside = _fields(UC, route, monitor="not.an.ams.monitor", project=PROJECT)
+    assert (outside["monitor_ams_required"], outside["monitor"]) == (True, "")
+    assert (_guard("s07e_fields_handoff", _vars(outside, route)),
+            _guard("s07c_action", _vars(outside, route))) == (True, False)
+    inside = _fields(UC, route, monitor=ams, project=PROJECT)
+    assert inside["monitor"] == ams
+    assert _guard("s07c_action", _vars(inside, route)) is True

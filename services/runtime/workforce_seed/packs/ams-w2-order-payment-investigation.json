@@ -1,5 +1,14 @@
 {
   "_comment": [
+    "#3401 (2026-12-18, E2E VADS-35903): wf_ams_sr_02_2_vac 1.5.2, pack 0.7.113 — hàng «CTKM loại trừ» luôn có cho mỗi CTKM đọc được (trước chỉ khi CTKM khai loại trừ hoặc có xung đột): cấu hình «không khai báo» khi rỗng; kết quả Không đạt khi trùng, Đạt khi mọi CTKM còn lại (trên đơn + được hỏi) đã đọc được cấu hình, Chưa đối chiếu khi có CTKM chưa đọc được, «—» khi không có CTKM nào khác để so. Kết luận không đổi.",
+    "#3400 (2026-12-18, AMS SR-02.2 VAC 18/12, VADS-10297): wf_ams_sr_02_2_vac 1.5.0, pack 0.7.111, ams_w2_conclusions 1.68.0 — (A) Bước 5 gắn Epic VADS-10297 «1.2.28.VR. Hỗ trợ kiểm tra thông tin đơn hàng»: cột epic của 5 hàng SR-02.2-VAC chuyển cho đội (applied_ok, applied_config_differs, not_on_order_reason, not_on_order_unknown, no_promo_on_order); order_not_found và promotion_not_found (nhờ Requester sửa phiếu) không có Epic. s03e_handoff đã truyền handoff_epic, không đổi. (B/C) Bảng đối chiếu: s01b_order_list lấy thêm lines / total / totalBill / orderChanel / orderType; s01b_order_facts tính order_skus (itemCode dòng đơn + attachments[].itemCode) và order_total; s02b_promo_facts: mỗi dòng «và» của itemInputs một hàng «Sản phẩm áp dụng» — Đạt khi SKU đơn có itemCode hoặc itemInputReplaces[].itemCode (khóa vắng = không có thay thế, chạy cả trước lẫn sau aegis#582); Không đạt chỉ khi mọi ứng viên đều là SKU và không có trên đơn; nhóm / hãng / loại, hoặc đơn chưa lấy được SKU ⇒ «Chưa đối chiếu» (hiện, không bỏ qua). Thêm hàng «Tổng giá trị đơn» (amountCondition min/max so với total của đơn), «Kênh áp dụng» (mã thô: channels / orderTypes của CTKM, rỗng = không khai báo, so với orderChanel / orderType của đơn, chưa có bảng nghĩa ⇒ Chưa đối chiếu), «Điều kiện đầu ra (chỉ hiện)» (outputs + outputReplaces), «CTKM loại trừ» (chỉ CTKM trên đơn + CTKM được hỏi; Không đạt khi một bên nằm trong promotionExcludes của bên kia). KẾT LUẬN (s02c verdict, lane, câu comment) KHÔNG đổi: các hàng mới chỉ hiện trong bảng / ảnh. Quyết định tự chọn: so tổng giá trị theo total (trước giảm), không theo totalBill; không đối chiếu số lượng; itemInputExcludes chưa đối chiếu. Không đụng W1, ams_use_case_fields, skill library. [#3400 review 18/12, wf 1.5.1 / pack 0.7.112] (P2-1) hàng «CTKM loại trừ» chỉ Đạt khi mọi CTKM còn lại (trên đơn + được hỏi) đã đọc được cấu hình; có CTKM chưa đọc được hoặc ngoài các mã đã tra ⇒ «Chưa đối chiếu» kèm tên mã (Không đạt vẫn khi có bằng chứng trùng). (P2-2) «Tổng giá trị đơn» chỉ hiện: cấu hình ghi loại + từ/đến, đơn ghi total và totalBill, kết quả luôn «Chưa đối chiếu» tới khi AMS xác nhận upstream so với trường nào. (P3-1) SKU quà tặng (dòng đơn isPromotion khác N, kể cả attachments của dòng đó) không tính vào SKU của đơn.",
+    "#2536 (2026-12-18, MR !1653): pack 0.7.111 — wf_ams_inc_24_1 1.6.0: một lần duyệt (không lỗi ⇒ chuyển Testing), Monitor do AMS chọn ở thẻ đầu của WF-W1-01 và đứng tên mọi tra cứu aegis.",
+    "0.7.110 — wf_ams_sr_22_2 1.9.1 (#3379): nếu s02d degrade mà kết luận vẫn là promo_code_not_found thì câu gửi Requester không còn để trống chỗ mã CTKM («check thấy CTKM  không tồn tại») — lùi về «CTKM Requester nêu».",
+    "0.7.109 — wf_ams_sr_22_2 1.9.0 (#3379): bám theo SR-23.2 1.13.1 (#3321 R-18 (i), AMS 18/12 FADS-54301) — ngưỡng đánh số đổi từ «số LOẠI lỗi» sang «số MỤC»: từ 2 mục trở lên là gộp một câu «Dear …» có đánh số, kể cả khi hai mục cùng là «Thiếu thông tin …». Lời và thứ tự mục vẫn trùng SR-23.2.",
+    "0.7.107 — wf_ams_sr_22_2 1.8.0 (#3379): ghi chú Bước 8 theo ĐÚNG khuôn SR-23.2 1.13.0 (#3376, quyết định của AMS 17/12 trên cùng TADS-69131) — chỉ MỘT loại lỗi, kể cả thiếu nhiều trường, thì giữ nguyên câu cũ; từ HAI loại lỗi trở lên (lệch mã đơn Tiêu đề/Description, đơn không tồn tại, CTKM không tồn tại, thiếu thông tin) mới gộp thành một câu «Dear …» với danh sách đánh số, cùng lời và cùng thứ tự mục như SR-23.2. Thay cho cách gộp theo số MỤC ở 0.7.106.",
+    "0.7.106 — wf_ams_sr_22_2 1.7.0 (#3379): ghi chú Bước 8 gộp một câu «Dear …» có đánh số 1) 2) 3) (chị Ngân TADS-69131 ý 2); câu mã CTKM không tồn tại theo đúng lời AMS và có nêu mã (TADS-69096 ý 1); mã CTKM Requester sửa ở bình luận sau thay mã nhắn trước thay vì cộng dồn (chỉ bỏ mã đã bị thay mà KHÔNG tồn tại trên Promotion).",
+    "0.7.105 — wf_ams_sr_22_2 1.6.0 (#3379): góp ý chị Ngân TADS-69131 ý 3. «Điều kiện đầu vào» tách dòng «Tổng tiền đơn hàng» (qualifierCode TotalOrder) so với total / totalBill của đơn thay vì trả lời bằng mã SKU; «Kênh áp dụng» tra tên kênh qua bảng mới ams_lc_promotion_channels 1.0.0 (GET /api/channel, CI 18/12/2026 — API danh sách CTKM không trả channelName) và so kênh bán của đơn qua ams_lc_order_channel_map 1.0.0 (chỉ dòng 2 = mRSA ⇒ Offline, ChienND22 xác nhận 18/12/2026; kênh ngoài bảng ⇒ không đối chiếu); «Chương trình KM loại trừ» chỉ xét cặp CTKM-trên-đơn ↔ CTKM-requester-hỏi; luật mismatch_found đổi sang asked_missing_known_found nên mã không tồn tại không còn kéo theo câu «không được áp trên đơn».",
+    "#3343 (2026-12-17, spec jira-transition-start-date R-5 / T-6): wf_ams_inc_19_1 2.14.0 → 2.14.1 (pack giữ 0.7.95: overlay pack_version ngoài phạm vi thay đổi này) — s03d_handoff thôi truyền ô ngày bắt đầu khi kết luận sang WF-W1-02: W1-02 2.4.0 tự ghi Start Date = ngày hệ thống lúc chuyển trạng thái (luật chung của lệnh chuyển trạng thái Jira), ô đó đã gỡ. Derivation handoff_start của s03c_ticket_text giữ nguyên (không còn ai đọc). Không đổi gì khác.",
     "#3354 (2026-12-17, AMS ticket SR-02.1 VADS + SR-23.1 FADS): pack 0.7.103 — wf_ams_sr_02_1_vac 1.4.0 và wf_ams_sr_23_1 1.2.0: mọi kết luận (Bước 5 và Bước 8) đi qua WF-W1-02 với issue_type_to Support Request, bỏ nhánh WF-W1-04 (s03f); Bước 5 là một comment mẫu SR-22.1 qua team_comment; thêm luật lệch mã đơn Tiêu đề / Description (order_mismatch, comment sửa của người dùng thắng); UC tự hỏi một comment gộp (option B, bảng ams_use_case_fields 1.62.0 của W1). SR-23.1: có hơn một mã đơn mà người dùng đã comment mã đúng thì mã trong comment gần nhất thắng. Epic VADS/FADS để trống (AMS chưa cấp mã).",
     "#3356 (2026-12-17, E2E #3351 C1 VADS-35858): wf_ams_sr_02_2_vac 1.4.3, pack 0.7.102 — CTKM Requester bổ sung trong comment sau lời hỏi 1c/1d (do chính UC hỏi, W1-01 không thay mã) nay thay CTKM ở Description: s00b km_cmt = mã KM hợp lệ trong comment người (không phải bot, theo s00l_comment_history._excluded_indexes) MỚI NHẤT có mã KM; có thì km_all = km_cmt, không thì quét line_text như cũ. Gốc: run_547cf6099fc44afb km_all = [KM-1126-9999, KM-1226-0033].",
     "#3352 (2026-12-17, AMS VADS-35827): wf_ams_inc_11_1 2.14.0 (pack 0.7.101) — mã đơn 23 số ở Tiêu đề và ở Description không có mã chung ⇒ lệch mã: s00b_ticket_facts tính title_codes/desc_codes/mm (mm=1 khi chưa có bình luận người sau lời hỏi chọn được mã; mã Tiêu đề nằm trong Description ⇒ ticket nhiều đơn như cũ, chỉ Description có mã ⇒ như cũ), go=0 (không đọc ảnh, không tra RSA), s00d2_gate_all verdict 'mismatch' đứng đầu, reply_body = «Dear [~reporter], thông tin mã đơn hàng chưa khớp ở Tiêu đề (A) và Description (B). Nhờ anh/chị xác nhận lại mã đơn đúng để AMS hỗ trợ ạ.» (reporter không hợp ^[A-Za-z0-9._-]{2,64}$ ⇒ «Dear anh/chị,»), s00e_image_reply bàn giao WF-W1-04 như lời xin ảnh (keep_status, không đẩy dự án, không xin ảnh); đã hỏi mà Requester chưa bình luận ⇒ same_ask, không hỏi lại. Bình luận người (không phải Monitor) sau lời hỏi mang đúng 1 mã 23 số (hoặc đúng 1 trong các mã Tiêu đề/Description) ⇒ pick_code, codes=[pick_code], chạy tiếp, không hỏi lại. Luật ảnh của từng đơn (#3228 / !1585) không đổi. Không đụng W1.",
@@ -206,7 +215,10 @@
     "INC-21.2 (2026-12-11, #3068, spec ams-inc-21-2-aegis, owner duyệt): wf_ams_inc_21_2 1.0.0 (status tested, fragment wf_ams_inc_21_2.json, tenant fptshop) — pack 0.7.76, ams_w2_conclusions 1.63.0 (10 dòng INC-21.2 · FADS: unexplained 1, excluded_by_hotsale 2, need_info 3, promo_not_found 4, promo_not_in_effect 5, shop_not_applied 6, sku_not_in_promo 7, promo_kind_not_on_boom 8, boom_data_stale 9, boom_missing 10 — PL Data, nhánh phản hồi requester pl_classify_only = true; boom_missing để trống PL, OQ-6), bảng mới ams_boom_promo_outputs 1.0.0 (loại KM lên boom, dòng khởi tạo là giả thuyết chờ T-9). Chưa publish, chưa thêm vào allowed_targets của W1-01.",
     "0.7.94 — wf_ams_sr_23_2 1.11.0: #3321 R-18 (f) (chủ use case xác nhận 17/12: kênh đơn 2 = mRSA): «Kênh áp dụng» so kênh bán của đơn (orderChanel, aegis !555) với kênh CTKM liệt kê qua bảng mới ams_order_channel_map 1.0.0 — có trong danh sách ⇒ đạt, không có ⇒ không đạt; đơn chưa có kênh hoặc kênh ngoài bảng ⇒ không đối chiếu. Chỉ ảnh.",
     "0.7.95 — wf_ams_sr_23_2 1.12.0 + ams_order_channel_map 1.1.0: #3321 R-18 (g): bỏ phần shop khi CTKM không giới hạn shop; sản phẩm nhóm «Hoặc»; ngành hàng / thương hiệu so với dòng hàng; thêm kênh đơn 1, 5, 7, 12 (các nguồn khớp nhau). Chỉ ảnh.",
-    "0.7.96 — wf_ams_sr_23_2 1.12.1 + ams_order_channel_map 1.2.0: #3321 R-18 (h): «Kênh áp dụng» ghi kênh đơn như màn RSA («Mobile app RSA», ict-rsa-web listOrderChannel; mã không có nhãn ghi tên kênh Promotion); thêm kênh 8 → AppCTV, 13 → AppFPTShop. Chỉ ảnh."
+    "0.7.96 — wf_ams_sr_23_2 1.12.1 + ams_order_channel_map 1.2.0: #3321 R-18 (h): «Kênh áp dụng» ghi kênh đơn như màn RSA («Mobile app RSA», ict-rsa-web listOrderChannel; mã không có nhãn ghi tên kênh Promotion); thêm kênh 8 → AppCTV, 13 → AppFPTShop. Chỉ ảnh.",
+    "0.7.104 — wf_ams_sr_23_2 1.13.0: #3376 comment Bước 8 gộp mọi lỗi của ticket thành một danh sách đánh số (AMS 17/12).",
+    "0.7.105 — wf_ams_sr_23_2 1.13.1: #3321 R-18 (i) ảnh bỏ dòng nguồn; kênh đơn ghi như RSA cả khi CTKM «Tất cả».",
+    "0.7.114 — wf_ams_sr_23_2 1.13.2: #3321 đọc mã CTKM trần KM-số-số (4 số cuối) Requester comment, như SR-22.2 (FADS-54331)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -775,7 +787,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.103",
+  "pack_version": "0.7.114",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -2222,7 +2234,7 @@
         {
           "assignee": "",
           "conclusion": "applied_ok",
-          "epic": "",
+          "epic": "VADS-10297",
           "in_masterdata": true,
           "labels": [],
           "pl": "Vaccine",
@@ -2237,7 +2249,7 @@
         {
           "assignee": "",
           "conclusion": "applied_config_differs",
-          "epic": "",
+          "epic": "VADS-10297",
           "in_masterdata": true,
           "labels": [],
           "pl": "Vaccine",
@@ -2252,7 +2264,7 @@
         {
           "assignee": "",
           "conclusion": "not_on_order_reason",
-          "epic": "",
+          "epic": "VADS-10297",
           "in_masterdata": true,
           "labels": [],
           "pl": "Vaccine",
@@ -2267,7 +2279,7 @@
         {
           "assignee": "",
           "conclusion": "not_on_order_unknown",
-          "epic": "",
+          "epic": "VADS-10297",
           "in_masterdata": true,
           "labels": [],
           "pl": "Vaccine",
@@ -2282,7 +2294,7 @@
         {
           "assignee": "",
           "conclusion": "no_promo_on_order",
-          "epic": "",
+          "epic": "VADS-10297",
           "in_masterdata": true,
           "labels": [],
           "pl": "Vaccine",
@@ -2550,7 +2562,7 @@
           "use_case": "SR-02.3-VAC"
         }
       ],
-      "version": "1.67.0"
+      "version": "1.68.0"
     },
     {
       "columns": [
@@ -5415,6 +5427,93 @@
         }
       ],
       "version": "1.2.0"
+    },
+    {
+      "name": "ams_lc_promotion_channels",
+      "version": "1.0.0",
+      "description": "Kênh áp dụng của CTKM Long Châu: id (channelIds của findPromotionByCode) → tên kênh. API danh sách CTKM KHÔNG trả channelName (kiểm 18/12/2026 trên response thật), nên tên kênh phải tra bảng này. Nguồn: GET /api/channel của promotion-service Thuốc (CI, 18/12/2026). «Tất cả» nghĩa là CTKM không giới hạn kênh. Mã ngoài bảng ⇒ «không đối chiếu», không đoán.",
+      "columns": [
+        {
+          "name": "channel_id",
+          "type": "string"
+        },
+        {
+          "name": "channel_code",
+          "type": "string"
+        },
+        {
+          "name": "channel_name",
+          "type": "string"
+        }
+      ],
+      "rows": [
+        {
+          "channel_id": "edb93796-cfaa-42c9-972d-a10ff19431ac",
+          "channel_code": "0",
+          "channel_name": "Tất cả"
+        },
+        {
+          "channel_id": "b8a4d885-a276-40ea-92ea-376f1a8c7cdf",
+          "channel_code": "1",
+          "channel_name": "Online"
+        },
+        {
+          "channel_id": "f2913e83-5495-469a-957a-c0b97e8e2a2d",
+          "channel_code": "2",
+          "channel_name": "Offline"
+        },
+        {
+          "channel_id": "37ba6ac0-f38b-468f-aae9-e4b254287fbc",
+          "channel_code": "3",
+          "channel_name": "RSA Ecom"
+        },
+        {
+          "channel_id": "d05e757b-0e03-46ae-b405-02d71e9e26bf",
+          "channel_code": "4",
+          "channel_name": "Tiktok"
+        },
+        {
+          "channel_id": "ac526de3-3020-4c08-b8f8-715cb5255fb6",
+          "channel_code": "5",
+          "channel_name": "Trình dược viên"
+        },
+        {
+          "channel_id": "5729ca92-892f-a675-09e6-3a21ebfc942b",
+          "channel_code": "6",
+          "channel_name": "GrabMart"
+        },
+        {
+          "channel_id": "2acc596c-69b7-4c20-b48b-b4c92749f90f",
+          "channel_code": "7",
+          "channel_name": "Đơn tạo lại từ Grab"
+        }
+      ]
+    },
+    {
+      "name": "ams_lc_order_channel_map",
+      "version": "1.0.0",
+      "description": "Kênh bán của đơn Long Châu (getOrderHistory.orderChanel, chuỗi chứa số) → kênh của CTKM (ams_lc_promotion_channels) cho dòng «Kênh áp dụng» của SR-22.2. Chỉ dòng đã được xác nhận: 2 = mRSA ⇒ Offline (ChienND22 xác nhận 18/12/2026). Kênh đơn ngoài bảng ⇒ «không đối chiếu», không đoán. Thêm kênh = thêm dòng.",
+      "columns": [
+        {
+          "name": "order_channel",
+          "type": "string"
+        },
+        {
+          "name": "order_channel_name",
+          "type": "string"
+        },
+        {
+          "name": "promotion_channel",
+          "type": "string"
+        }
+      ],
+      "rows": [
+        {
+          "order_channel": "2",
+          "order_channel_name": "MobileRSA",
+          "promotion_channel": "Offline"
+        }
+      ]
     }
   ],
   "worker": {
@@ -30624,6 +30723,10 @@
                 {
                   "as": "created_day",
                   "expr": "dt_text(dt_in_zone(col['created'], run_zone), 'yyyy-MM-dd') if regex_match(cell_text(col['created_raw']), '(?:Z|[+-][0-9]{2}:?[0-9]{2})$') else cell_text(col['created_raw'])[:10]"
+                },
+                {
+                  "as": "created_time",
+                  "expr": "dt_text(dt_in_zone(col['created'], run_zone), 'yyyy-MM-dd HH:mm:ss') if regex_match(cell_text(col['created_raw']), '(?:Z|[+-][0-9]{2}:?[0-9]{2})$') else text_replace(cell_text(col['created_raw'])[:19], 'T', ' ')"
                 }
               ]
             },
@@ -30822,11 +30925,11 @@
                 },
                 {
                   "as": "line_checks",
-                  "expr": "[{'order_code': o['order_code'], 'sku': sku, 'sku_name': cell_text(map_value('itemName', it, '')), 'created_by': o['created_by'], 'created_day': o['created_day'], 'all_rules': [x['rule'] for x in col['rules_flat'] if x['sku'] == sku], 'effective_rules': [x['rule'] for x in col['rules_flat'] if x['sku'] == sku and cell_text(map_value('validFromDate', x['rule'], ''))[:10] != '' and cell_text(map_value('validFromDate', x['rule'], ''))[:10] <= o['created_day'] and (cell_text(map_value('validToDate', x['rule'], ''))[:10] == '' or o['created_day'] <= cell_text(map_value('validToDate', x['rule'], ''))[:10])], 'recorded_tx': [d for d in col['tx_details_flat'] if d['order_code'] == o['order_code'] and d['sku'] == sku]} for o in (col['completed_orders'] or []) for ln in (o['lines'] or []) for it in (map_value('attachments', ln, []) or [ln]) for sku in [cell_text(map_value('itemCode', it, ''))] if sku != '']"
+                  "expr": "[{'order_code': o['order_code'], 'sku': sku, 'sku_name': cell_text(map_value('itemName', it, '')), 'created_by': o['created_by'], 'created_day': o['created_day'], 'created_time': cell_text(map_value('created_time', o, '')) or o['created_day'], 'all_rules': [x['rule'] for x in col['rules_flat'] if x['sku'] == sku], 'effective_rules': [x['rule'] for x in col['rules_flat'] if x['sku'] == sku and cell_text(map_value('validFromDate', x['rule'], ''))[:10] != '' and cell_text(map_value('validFromDate', x['rule'], ''))[:10] <= o['created_day'] and (cell_text(map_value('validToDate', x['rule'], ''))[:10] == '' or o['created_day'] <= cell_text(map_value('validToDate', x['rule'], ''))[:10])], 'recorded_tx': [d for d in col['tx_details_flat'] if d['order_code'] == o['order_code'] and d['sku'] == sku]} for o in (col['completed_orders'] or []) for ln in (o['lines'] or []) for it in (map_value('attachments', ln, []) or [ln]) for sku in [cell_text(map_value('itemCode', it, ''))] if sku != '']"
                 },
                 {
                   "as": "grid_rows",
-                  "expr": "[{'order_code': c['order_code'], 'sku': c['sku'], 'sku_name': c['sku_name'], 'created_by': c['created_by'], 'created_day': c['created_day'], 'rule_summary': join_text([cell_text(map_value('rewardRuleCode', rl, '')) + ' (' + cell_text(map_value('validFromDate', rl, ''))[:10] + '..' + (cell_text(map_value('validToDate', rl, ''))[:10] or 'không giới hạn') + ')' for rl in c['effective_rules']], '; ') if len(c['effective_rules']) > 0 else ('Hết hiệu lực lúc tạo đơn' if len(c['all_rules']) > 0 else 'Chưa có định nghĩa'), 'rule_points': join_text([cell_text(map_value('rewardValue', rl, '')) for rl in c['effective_rules']], '; ') if len(c['effective_rules']) > 0 else '0', 'recorded_points': join_text([cell_text(d['reward_value']) + ' (NV ' + cell_text(d['employee_code']) + ')' for d in c['recorded_tx']], '; ') if len(c['recorded_tx']) > 0 else 'Chưa ghi nhận', 'verdict': 'Có định nghĩa còn hiệu lực (Bước 5)' if len(c['effective_rules']) > 0 else ('Hết hiệu lực tại ngày tạo đơn' if len(c['all_rules']) > 0 else 'Không có định nghĩa điểm thưởng')} for c in col['line_checks']]"
+                  "expr": "[{'order_code': c['order_code'], 'sku': c['sku'], 'sku_name': c['sku_name'], 'created_by': c['created_by'], 'created_time': c['created_time'], 'reward_status': 'Hiệu lực' if len(c['effective_rules']) > 0 else 'Hết hiệu lực', 'rule_code': cell_text(map_value('rewardRuleCode', rl, '')) if rl is not None else '—', 'valid_range': (cell_text(map_value('validFromDate', rl, ''))[:10] + ' .. ' + (cell_text(map_value('validToDate', rl, ''))[:10] or 'không giới hạn')) if rl is not None else '—', 'reward_value': (cell_text(int(num(map_value('rewardValue', rl, 0)))) if num(map_value('rewardValue', rl, 0)) == int(num(map_value('rewardValue', rl, 0))) else cell_text(map_value('rewardValue', rl, ''))) if (rl is not None and map_value('rewardValue', rl, None) is not None) else '0', 'reward_type': (cell_text(map_value('rewardRuleTypeName', rl, '')) or cell_text(map_value('rewardRuleType', rl, '')) or cell_text(map_value('rewardRuleSchemeName', rl, '')) or cell_text(map_value('rewardRuleScheme', rl, '')) or '—') if rl is not None else '—', 'verdict': 'Có định nghĩa còn hiệu lực (Bước 5)' if len(c['effective_rules']) > 0 else ('Hết hiệu lực tại ngày tạo đơn' if len(c['all_rules']) > 0 else 'Không có định nghĩa điểm thưởng')} for c in col['line_checks'] for rl in (c['effective_rules'] if len(c['effective_rules']) > 0 else (c['all_rules'][:3] if len(c['all_rules']) > 0 else [None]))]"
                 },
                 {
                   "as": "has_grid",
@@ -30866,7 +30969,7 @@
                 },
                 {
                   "as": "line_summary_text",
-                  "expr": "join_text(['- Đơn ' + r['order_code'] + ' | SKU ' + r['sku'] + ' (' + r['sku_name'] + ') | NV tạo: ' + r['created_by'] + ' | Ngày tạo (VN): ' + r['created_day'] + ' | Cơ cấu: ' + r['rule_summary'] + ' | Điểm quy định: ' + r['rule_points'] + ' | Điểm đã ghi nhận: ' + r['recorded_points'] + ' => ' + r['verdict'] for r in col['grid_rows']], '\\n')"
+                  "expr": "join_text(['- Đơn ' + r['order_code'] + ' | SKU ' + r['sku'] + ' (' + r['sku_name'] + ') | NV tạo: ' + r['created_by'] + ' | Thời gian tạo: ' + r['created_time'] + ' | Thiết lập: ' + r['reward_status'] + ' | Cơ cấu: ' + r['rule_code'] + ' | Hiệu lực: ' + r['valid_range'] + ' | Giá trị: ' + r['reward_value'] + ' | Loại: ' + r['reward_type'] + ' => ' + r['verdict'] for r in col['grid_rows']], '\\n')"
                 },
                 {
                   "as": "use_case",
@@ -31070,28 +31173,36 @@
                   "from": "sku"
                 },
                 {
-                  "as": "Sản phẩm",
+                  "as": "Tên sản phẩm",
                   "from": "sku_name"
                 },
                 {
-                  "as": "NV tạo",
+                  "as": "NV tạo đơn",
                   "from": "created_by"
                 },
                 {
-                  "as": "Ngày tạo (VN)",
-                  "from": "created_day"
+                  "as": "Thời gian tạo đơn",
+                  "from": "created_time"
                 },
                 {
-                  "as": "Cơ cấu hiệu lực",
-                  "from": "rule_summary"
+                  "as": "Thiết lập điểm thưởng",
+                  "from": "reward_status"
                 },
                 {
-                  "as": "Điểm quy định",
-                  "from": "rule_points"
+                  "as": "Cơ cấu",
+                  "from": "rule_code"
                 },
                 {
-                  "as": "Điểm đã ghi nhận",
-                  "from": "recorded_points"
+                  "as": "Ngày hiệu lực",
+                  "from": "valid_range"
+                },
+                {
+                  "as": "Giá trị thưởng",
+                  "from": "reward_value"
+                },
+                {
+                  "as": "Loại thưởng",
+                  "from": "reward_type"
                 },
                 {
                   "as": "Kết luận",
@@ -31101,12 +31212,14 @@
               "columns": [
                 "Mã đơn",
                 "SKU",
-                "Sản phẩm",
-                "NV tạo",
-                "Ngày tạo (VN)",
-                "Cơ cấu hiệu lực",
-                "Điểm quy định",
-                "Điểm đã ghi nhận",
+                "Tên sản phẩm",
+                "NV tạo đơn",
+                "Thời gian tạo đơn",
+                "Thiết lập điểm thưởng",
+                "Cơ cấu",
+                "Ngày hiệu lực",
+                "Giá trị thưởng",
+                "Loại thưởng",
                 "Kết luận"
               ],
               "info": [
@@ -31142,9 +31255,11 @@
                   "assignee_row": "${s03b_conclusion.rows_mapped.0.assignee?}",
                   "assignee_username": "${s03ba_team_pic.rows_mapped.0.assignee?}",
                   "check_id": "${s03b_conclusion.rows_mapped.0.check_id}",
+                  "epic_row": "${s03b_conclusion.rows_mapped.0.epic?}",
                   "evidence_filename": "vac-inc-evidence-${run_id}.png",
                   "evidence_ref": "${s03c_evidence.report.ref?}",
                   "extra_orders_note": "${s02c_evaluate.rows_derived.0.extra_orders_note?}",
+                  "image_mismatch_detail": "${s02c_evaluate.rows_derived.0.image_mismatch_detail?}",
                   "issue_key": "${issue_key}",
                   "line_summary_text": "${s02c_evaluate.rows_derived.0.line_summary_text?}",
                   "missing_list": "${s00b_ticket_facts.rows_derived.0.missing_list?}",
@@ -31155,8 +31270,7 @@
                   "pl_row": "${s03b_conclusion.rows_mapped.0.pl?}",
                   "reason": "${s03b_conclusion.rows_mapped.0.reason}",
                   "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
-                  "team_row": "${s03b_conclusion.rows_mapped.0.team?}",
-                  "image_mismatch_detail": "${s02c_evaluate.rows_derived.0.image_mismatch_detail?}"
+                  "team_row": "${s03b_conclusion.rows_mapped.0.team?}"
                 }
               ]
             },
@@ -31170,6 +31284,10 @@
                 {
                   "as": "handoff_pl",
                   "expr": "col['pl_row'] if col['has_pl'] == 1 else None"
+                },
+                {
+                  "as": "handoff_epic",
+                  "expr": "(cell_text(col['epic_row']) or 'VADS-6827') if col['check_id'] == 'has_reward_rule' else None"
                 },
                 {
                   "as": "handoff_assignee",
@@ -31247,12 +31365,14 @@
                 "monitor",
                 "reply_only",
                 "awaiting_requester",
-                "reply_text"
+                "reply_text",
+                "epic"
               ],
               "handoff_inputs": {
                 "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
                 "assignee_team": "${s03d_ticket_text.rows_derived.0.handoff_team?}",
                 "awaiting_requester": "${s03d_ticket_text.rows_derived.0.handoff_reply_only}",
+                "epic": "${s03d_ticket_text.rows_derived.0.handoff_epic?}",
                 "evidence_filename": "vac-inc-evidence-${run_id}.png",
                 "evidence_ref": "${s03c_evidence.report.ref?}",
                 "issue_key": "${issue_key}",
@@ -31282,7 +31402,7 @@
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_03_1",
-        "version": "2.10.1"
+        "version": "2.11.0"
       },
       "description": "Kiểm tra điểm thưởng (INC) của nhân viên bán hàng trên đơn tiêm chủng Long Châu (VADS): nhận 1 hoặc nhiều mã đơn (tối đa 5 đơn), mã NV tạo đơn, link báo cáo; tra đơn trên RSA Vaccine (vac-order-check-read), tra cơ cấu điểm thưởng theo từng SKU (vac-reward-rule-read) và giao dịch điểm thưởng thực tế (vac-reward-transaction-read). Đơn chưa hoàn tất / đã huỷ hoặc không có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 8 phản hồi Requester; có ít nhất 1 sản phẩm có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 5 chuyển PL Data (AnhLND4) kèm ảnh bằng chứng.",
       "domain": "ams",
@@ -31313,7 +31433,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.10.1"
+      "version": "2.11.0"
     },
     {
       "data_classes": [
@@ -35084,7 +35204,7 @@
                 },
                 {
                   "as": "text_codes",
-                  "expr": "[c for c in [upper_text(x) for x in regex_findall(col['text'][:10000], '(?i)\\\\bkm-\\\\d{4}-\\\\d{3}\\\\b')] + [upper_text(x) for x in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(regex_extract(col['text'], '(?i)(?:m[ãa]\\\\s*(?:km|ctkm|khuy[ếe]n\\\\s*m[ãa]i)|ctkm|c[ơo]\\\\s*c[ấa]u(?:\\\\s*(?:km|khuy[ếe]n\\\\s*m[ãa]i))?)\\\\s*(?:l[àa]|s[ốo])?\\\\s*[:#]?\\\\s*((?=[\\\\w-]*\\\\d)[\\\\w-]{3,40}(?:\\\\s*(?:[,;/]|v[àa])\\\\s*[\\\\w-]{3,40})*)', 1)), ';', ','), '/', ','), ' và ', ','), ' VÀ ', ','), ' ', ','), ',')] if regex_match(c, '^[A-Z0-9_-]*[0-9][A-Z0-9_-]*$') and c != upper_text(col['code'])]"
+                  "expr": "[c for c in [upper_text(x) for x in regex_findall(col['text'][:10000], '(?i)\\\\bkm-\\\\d+-\\\\d+\\\\b')] + [upper_text(x) for x in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(regex_extract(col['text'], '(?i)(?:m[ãa]\\\\s*(?:km|ctkm|khuy[ếe]n\\\\s*m[ãa]i)|ctkm|c[ơo]\\\\s*c[ấa]u(?:\\\\s*(?:km|khuy[ếe]n\\\\s*m[ãa]i))?)\\\\s*(?:l[àa]|s[ốo])?\\\\s*[:#]?\\\\s*((?=[\\\\w-]*\\\\d)[\\\\w-]{3,40}(?:\\\\s*(?:[,;/]|v[àa])\\\\s*[\\\\w-]{3,40})*)', 1)), ';', ','), '/', ','), ' và ', ','), ' VÀ ', ','), ' ', ','), ',')] if regex_match(c, '^[A-Z0-9_-]*[0-9][A-Z0-9_-]*$') and c != upper_text(col['code'])]"
                 },
                 {
                   "as": "asked_codes",
@@ -36007,7 +36127,7 @@
                 },
                 {
                   "as": "d_channel",
-                  "expr": "[{'i': x['i'], 'code': x['code'], 'condition': 'Kênh áp dụng', 'required': join_text([map_value('Channel|' + ch, col['fc_name'], 'mã ' + ch) for ch in chs], ', ') or 'Tất cả', 'actual': 'mọi kênh đều thoả' if len(chs) == 0 else ('đơn chưa có dữ liệu kênh' if oc == '' else (lb if lb != '' else (('kênh đơn mã ' + oc + ' chưa có trong bảng ánh xạ kênh') if pc == '' else map_value('Channel|' + pc, col['fc_name'], pc)))), 'status': 'đạt' if len(chs) == 0 else ('không đối chiếu' if oc == '' or pc == '' else ('đạt' if pc in chs else 'không đạt'))} for x in col['promos'] if x['found'] == 1 for chs in [[cell_text(ch) for ch in (map_value('channels', x['p']) or []) if cell_text(ch) != '']] for oc in [cell_text(col['order_channel']) if not_null(col['order_channel']) else ''] for pc in [first_text([cell_text(map_value('promotion_channel', r)) for r in (col['channel_map'] or []) if oc != '' and cell_text(map_value('order_channel', r)) == oc])] for lb in [first_text([cell_text(map_value('rsa_label', r)) for r in (col['channel_map'] or []) if oc != '' and cell_text(map_value('order_channel', r)) == oc])]]"
+                  "expr": "[{'i': x['i'], 'code': x['code'], 'condition': 'Kênh áp dụng', 'required': join_text([map_value('Channel|' + ch, col['fc_name'], 'mã ' + ch) for ch in chs], ', ') or 'Tất cả', 'actual': ((lb if lb != '' else (map_value('Channel|' + pc, col['fc_name'], pc) if pc != '' else (('kênh đơn mã ' + oc) if oc != '' else 'mọi kênh đều thoả')))) if len(chs) == 0 else ('đơn chưa có dữ liệu kênh' if oc == '' else (lb if lb != '' else (('kênh đơn mã ' + oc + ' chưa có trong bảng ánh xạ kênh') if pc == '' else map_value('Channel|' + pc, col['fc_name'], pc)))), 'status': 'đạt' if len(chs) == 0 else ('không đối chiếu' if oc == '' or pc == '' else ('đạt' if pc in chs else 'không đạt'))} for x in col['promos'] if x['found'] == 1 for chs in [[cell_text(ch) for ch in (map_value('channels', x['p']) or []) if cell_text(ch) != '']] for oc in [cell_text(col['order_channel']) if not_null(col['order_channel']) else ''] for pc in [first_text([cell_text(map_value('promotion_channel', r)) for r in (col['channel_map'] or []) if oc != '' and cell_text(map_value('order_channel', r)) == oc])] for lb in [first_text([cell_text(map_value('rsa_label', r)) for r in (col['channel_map'] or []) if oc != '' and cell_text(map_value('order_channel', r)) == oc])]]"
                 },
                 {
                   "as": "d_target",
@@ -36620,11 +36740,12 @@
                   "from": "finish_user",
                   "label": "User hoàn tất"
                 }
-              ]
+              ],
+              "show_source_line": false
             },
             "skill_ref": {
               "skill_id": "table_evidence_image",
-              "version": "1.1.0"
+              "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.2#3.3",
             "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt: 6 dòng đơn (R-13a) + mỗi mã cơ cấu 7 dòng (R-13b), tên thay mã (R-13c); dòng không đạt tô vàng",
@@ -36807,8 +36928,16 @@
                   "expr": "cell_text(map_value('epic_row', col, '')) if col['has_pl'] == 1 and cell_text(map_value('epic_row', col, '')) != '' else None"
                 },
                 {
-                  "as": "handoff_reply_text",
+                  "as": "reply_single",
                   "expr": "('Dear ' + col['reporter_tag'] + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề (' + join_text(map_value('summary_order_codes', col, []) or [], ', ') + ') và Description (' + join_text(map_value('desc_order_codes', col, []) or [], ', ') + ')' + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_items'], '; ') + '.') if len(col['mismatch_other_items']) > 0 else ', nhờ anh/ chị kiểm tra lại')) if col['mismatch_case'] else (('Dear ' + col['reporter_tag'] + ' check thấy đơn hàng ' + cell_text(col['order_code']) + ' không tồn tại, nhờ anh/ chị check lại giúp em') if col['absent_case'] else (('Dear ' + col['reporter_tag'] + ' check thấy CTKM ' + join_text(col['absent_codes'] or [], ', ') + ' không tồn tại, nhờ anh/ chị check lại và chỉnh sửa lên Description giúp em') if col['promo_absent_case'] else (('Dear ' + col['reporter_tag'] + ', nhờ anh/ chị cung cấp thêm thông tin ' + join_text(col['ask_items'], '; ') + ' và bổ sung đầy đủ lên Description giúp em') if len(col['ask_items']) > 0 else '')))"
+                },
+                {
+                  "as": "reply_problems",
+                  "expr": "[v for v in [('Thông tin mã đơn hàng chưa khớp ở Tiêu đề (' + join_text(map_value('summary_order_codes', col, []) or [], ', ') + ') và Description (' + join_text(map_value('desc_order_codes', col, []) or [], ', ') + ')') if col['mismatch_case'] else '', ('Đơn hàng ' + cell_text(col['order_code']) + ' không tồn tại') if col['absent_case'] else '', ('Chương trình khuyến mãi ' + join_text(col['absent_codes'] or [], ', ') + ' không tồn tại') if len(col['absent_codes'] or []) > 0 else ''] if v != ''] + ['Thiếu thông tin ' + m for m in (col['mismatch_other_items'] if col['mismatch_case'] else col['ask_items'])]"
+                },
+                {
+                  "as": "handoff_reply_text",
+                  "expr": "'' if col['reply_single'] == '' else (col['reply_single'] if len(col['reply_problems']) < 2 else ('Dear ' + col['reporter_tag'] + ', chưa đủ cơ sở để kiểm tra nhờ anh/ chị check lại và chỉnh sửa/ bổ sung lên Description các thông tin như sau:\\n' + join_text([cell_text(k + 1) + ') ' + p for k, p in enumerate(col['reply_problems'])], '\\n')))"
                 },
                 {
                   "as": "handoff_reply_only",
@@ -36909,7 +37038,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.12.1"
+      "version": "1.13.2"
     },
     {
       "data_classes": [
@@ -39835,6 +39964,14 @@
                   "expr": "[c for i, c in enumerate(col['input_codes'] + col['text_codes']) if c not in (col['input_codes'] + col['text_codes'])[:i]]"
                 },
                 {
+                  "as": "promo_last_codes",
+                  "expr": "([p[1] for p in sorted([[cell_text(map_value('created', c)), [upper_text(x) for x in regex_findall(cell_text(map_value('body', c)), '(?i)\\\\bkm-[0-9]+-[0-9]+\\\\b')]] for c in (map_value('comments', col, []) or []) if c and cell_text(col['ask_at']) != '' and cell_text(map_value('author_name', c)) != '' and cell_text(map_value('author_name', c)) != cell_text(col['ask_by']) and cell_text(map_value('created', c)) > cell_text(col['ask_at'])]) if len(p[1]) > 0] or [[]])[-1]"
+                },
+                {
+                  "as": "promo_superseded",
+                  "expr": "[c for c in (col['asked_codes'] or []) if len(col['promo_last_codes']) > 0 and not (upper_text(cell_text(c)) in col['promo_last_codes'])]"
+                },
+                {
                   "as": "code_label",
                   "expr": "1 if regex_match(col['text'], '(?i)m[ãa]\\\\s*(km|ctkm|khuy[ếe]n\\\\s*m[ãa]i)|\\\\bctkm\\\\b|c[ơo]\\\\s*c[ấa]u\\\\s*(km|khuy)') else 0"
                 },
@@ -40252,7 +40389,13 @@
                   "lines": "${s01a_get_order_history.items.0.lines?}",
                   "order_shop": "${s01b_order_facts.rows_derived.0.order_shop?}",
                   "promotions": "${s01a_get_order_history.items.0.promotions?}",
-                  "report": "${s02a_find_promotion_by_code.report?}"
+                  "report": "${s02a_find_promotion_by_code.report?}",
+                  "order_total": "${s01a_get_order_history.items.0.total?}",
+                  "order_total_bill": "${s01a_get_order_history.items.0.totalBill?}",
+                  "order_channel": "${s01a_get_order_history.items.0.orderChanel?}",
+                  "channel_names": "${table.ams_lc_promotion_channels}",
+                  "channel_map": "${table.ams_lc_order_channel_map}",
+                  "superseded": "${s00b_ticket_facts.rows_derived.0.promo_superseded?}"
                 }
               ]
             },
@@ -40288,6 +40431,10 @@
                   "expr": "[{'i': i, 'code': c, 'p': p, 'failed': f, 'dup': 1 if tc > 1 else 0, 'found': 1 if not_null(p) else 0, 'total': tc, 'error': (first_text([cell_text(map_value('label', r)) for r in (col['err_labels'] or []) if cell_text(map_value('match', r)) != '' and regex_match(cell_text(map_value('error', rep)), cell_text(map_value('match', r)))]) or map_value(regex_extract(cell_text(map_value('error', rep)), '(?:status:\\\\s*|HTTP\\\\s+)([0-9]{3})', 1), col['err_map'], 'lỗi khi tra — chi tiết ở trang lượt chạy')), 'name': cell_text(map_value('name', p)), 'cd': cd, 'cond_ok': 1 if not_null(cd) and cell_text(map_value('status', crep)) != 'failed' else 0, 'cond_error': (first_text([cell_text(map_value('label', r)) for r in (col['err_labels'] or []) if cell_text(map_value('match', r)) != '' and regex_match(cell_text(map_value('error', crep)), cell_text(map_value('match', r)))]) or map_value(regex_extract(cell_text(map_value('error', crep)), '(?:status:\\\\s*|HTTP\\\\s+)([0-9]{3})', 1), col['err_map'], 'lỗi khi tra — chi tiết ở trang lượt chạy')), 'skus': [cell_text(map_value('itemCodeRoot', r)) for r in col['applied_rows'] if upper_text(cell_text(map_value('promotionCode', r))) == c and cell_text(map_value('itemCodeRoot', r)) != ''] or [cell_text(map_value('itemCode', l)) for l in col['line_rows'] if cell_text(map_value('itemCode', l)) != '']} for i, c in enumerate(col['codes'] or []) for a in [(col['finds'] or [])[i] if i < len(col['finds'] or []) else None] for rep in [(col['report'] or [])[i] if i < len(col['report'] or []) else None] for f in [1 if cell_text(map_value('status', rep)) == 'failed' else 0] for tc in [int(num(map_value('totalCount', a)) or 0) if not_null(a) else 0] for its in [(map_value('items', a) or []) if not_null(a) else []] for p in [its[0] if f == 0 and tc == 1 and len(its) == 1 and upper_text(cell_text(map_value('code', its[0]))) == c else None] for js in [[k for k, cl in enumerate(col['cond_lookup'] or []) if not_null(map_value('i', cl)) and int(num(map_value('i', cl))) == i]] for cd in [(col['conds'] or [])[js[0]] if len(js) > 0 and js[0] < len(col['conds'] or []) else None] for crep in [(col['cond_report'] or [])[js[0]] if len(js) > 0 and js[0] < len(col['cond_report'] or []) else None]]"
                 },
                 {
+                  "as": "asked_live",
+                  "expr": "[a for r in (col['asked_rows'] or []) for a in [upper_text(cell_text(map_value('code', r)))] if not (a in [upper_text(cell_text(s)) for s in (col['superseded'] or [])] and len([z for z in col['promos'] if z['code'] == a and z['found'] == 0 and z['failed'] == 0]) > 0)]"
+                },
+                {
                   "as": "rows_read",
                   "expr": "[{'i': x['i'], 'code': x['code'], 'condition': 'Cấu hình CTKM', 'required': x['code'], 'actual': ('chưa đọc được cấu hình CTKM: ' + (x['error'] or 'lỗi công cụ')) if x['failed'] == 1 else (('trùng mã: ' + str(x['total']) + ' CTKM cùng mã — AMS xem trên Promotion Thuốc') if x['dup'] == 1 else 'không tìm thấy CTKM'), 'status': 'không đối chiếu' if x['failed'] == 1 or x['dup'] == 1 else 'không tìm thấy'} for x in col['promos'] if x['found'] == 0]"
                 },
@@ -40317,7 +40464,11 @@
                 },
                 {
                   "as": "rows_sku",
-                  "expr": "[{'i': x['i'], 'code': x['code'], 'condition': 'Điều kiện đầu vào', 'required': ('áp: ' + join_text(inp + cat, ', ') if len(inp) + len(cat) > 0 else 'mọi sản phẩm') + ('; loại trừ: ' + join_text(exc + exo, ', ') if len(exc) + len(exo) > 0 else ''), 'actual': 'SKU trên đơn: ' + (join_text(x['skus'], ', ') if len(x['skus']) > 0 else 'không có'), 'status': 'không đối chiếu' if len(x['skus']) == 0 else ('không đạt' if len([k for k in x['skus'] if k not in exc]) == 0 else ('đạt' if (len(inp) == 0 and len(cat) == 0) or len([k for k in x['skus'] if k in inp and k not in exc]) > 0 else ('không đối chiếu' if len(cat) > 0 else 'không đạt')))} for x in col['promos'] if x['found'] == 1 and x['cond_ok'] == 1 for inp in [[cell_text(map_value('value', v)) for v in [v for g in (map_value('include', map_value('input', x['cd']) or {}) or []) for v in (map_value('value', g) or [])] if fold_text(cell_text(map_value('qualifierCode', v))) in ['productcode', 'product_code', 'product', 'sku', 'itemcode', 'item_code'] and cell_text(map_value('value', v)) != '']] for cat in [[join_text([t for t in [cell_text(map_value('qualifierName', v)) or cell_text(map_value('qualifierCode', v)), cell_text(map_value('operatorName', v)), cell_text(map_value('value', v)), ('SL ' + cell_text(map_value('quantity', v))) if not_null(map_value('quantity', v)) else ''] if t != ''], ' ') for v in [v for g in (map_value('include', map_value('input', x['cd']) or {}) or []) for v in (map_value('value', g) or [])] if not (fold_text(cell_text(map_value('qualifierCode', v))) in ['productcode', 'product_code', 'product', 'sku', 'itemcode', 'item_code'])]] for exc in [[cell_text(map_value('value', v)) for v in (map_value('exclude', map_value('input', x['cd']) or {}) or []) if fold_text(cell_text(map_value('qualifierCode', v))) in ['productcode', 'product_code', 'product', 'sku', 'itemcode', 'item_code'] and cell_text(map_value('value', v)) != '']] for exo in [[join_text([t for t in [cell_text(map_value('qualifierName', v)) or cell_text(map_value('qualifierCode', v)), cell_text(map_value('operatorName', v)), cell_text(map_value('value', v)), ('SL ' + cell_text(map_value('quantity', v))) if not_null(map_value('quantity', v)) else ''] if t != ''], ' ') for v in (map_value('exclude', map_value('input', x['cd']) or {}) or []) if not (fold_text(cell_text(map_value('qualifierCode', v))) in ['productcode', 'product_code', 'product', 'sku', 'itemcode', 'item_code'])]]]"
+                  "expr": "[{'i': x['i'], 'code': x['code'], 'condition': 'Điều kiện đầu vào', 'required': ('áp: ' + join_text(inp + cat, ', ') if len(inp) + len(cat) > 0 else 'mọi sản phẩm') + ('; loại trừ: ' + join_text(exc + exo, ', ') if len(exc) + len(exo) > 0 else ''), 'actual': 'SKU trên đơn: ' + (join_text(x['skus'], ', ') if len(x['skus']) > 0 else 'không có'), 'status': 'không đối chiếu' if len(x['skus']) == 0 else ('không đạt' if len([k for k in x['skus'] if k not in exc]) == 0 else ('đạt' if (len(inp) == 0 and len(cat) == 0) or len([k for k in x['skus'] if k in inp and k not in exc]) > 0 else ('không đối chiếu' if len(cat) > 0 else 'không đạt')))} for x in col['promos'] if x['found'] == 1 and x['cond_ok'] == 1 for inp in [[cell_text(map_value('value', v)) for v in [v for g in (map_value('include', map_value('input', x['cd']) or {}) or []) for v in (map_value('value', g) or [])] if fold_text(cell_text(map_value('qualifierCode', v))) in ['productcode', 'product_code', 'product', 'sku', 'itemcode', 'item_code'] and cell_text(map_value('value', v)) != '']] for cat in [[join_text([t for t in [cell_text(map_value('qualifierName', v)) or cell_text(map_value('qualifierCode', v)), cell_text(map_value('operatorName', v)), cell_text(map_value('value', v)), ('SL ' + cell_text(map_value('quantity', v))) if not_null(map_value('quantity', v)) else ''] if t != ''], ' ') for v in [v for g in (map_value('include', map_value('input', x['cd']) or {}) or []) for v in (map_value('value', g) or [])] if not (fold_text(cell_text(map_value('qualifierCode', v))) in ['productcode', 'product_code', 'product', 'sku', 'itemcode', 'item_code', 'totalorder'])]] for exc in [[cell_text(map_value('value', v)) for v in (map_value('exclude', map_value('input', x['cd']) or {}) or []) if fold_text(cell_text(map_value('qualifierCode', v))) in ['productcode', 'product_code', 'product', 'sku', 'itemcode', 'item_code'] and cell_text(map_value('value', v)) != '']] for exo in [[join_text([t for t in [cell_text(map_value('qualifierName', v)) or cell_text(map_value('qualifierCode', v)), cell_text(map_value('operatorName', v)), cell_text(map_value('value', v)), ('SL ' + cell_text(map_value('quantity', v))) if not_null(map_value('quantity', v)) else ''] if t != ''], ' ') for v in (map_value('exclude', map_value('input', x['cd']) or {}) or []) if not (fold_text(cell_text(map_value('qualifierCode', v))) in ['productcode', 'product_code', 'product', 'sku', 'itemcode', 'item_code'])]]]"
+                },
+                {
+                  "as": "rows_money",
+                  "expr": "[{'i': x['i'], 'code': x['code'], 'condition': 'Tổng tiền đơn hàng', 'required': join_text([m['label'] for m in mon], ', '), 'actual': ('đơn không có tổng tiền để đối chiếu' if hv == 0 else ('tổng đơn hàng ' + cell_text(int(tv)) + ' đ' + ((' (sau giảm ' + cell_text(int(bv)) + ' đ)') if bv != tv else ''))), 'status': ('không đối chiếu' if hv == 0 or len(unk) > 0 else ('đạt' if ok1 + ok2 == 2 else ('không đạt' if ok1 + ok2 == 0 else 'không đối chiếu')))} for x in col['promos'] if x['found'] == 1 and x['cond_ok'] == 1 for mon in [[{'label': (cell_text(map_value('qualifierName', v)) or 'Tổng đơn hàng') + ' ' + cell_text(map_value('operatorName', v)) + ' ' + cell_text(map_value('value', v)), 'op': fold_text(cell_text(map_value('operatorCode', v))), 'v': num(cell_text(map_value('value', v))) or 0} for v in [v for g in (map_value('include', map_value('input', x['cd']) or {}) or []) for v in (map_value('value', g) or [])] if fold_text(cell_text(map_value('qualifierCode', v))) == 'totalorder' and regex_match(cell_text(map_value('value', v)), '^[0-9]+$')]] if len(mon) > 0 for unk in [[m for m in mon if not (m['op'] in ['greaterthanorequal', 'lessthanorequal', 'greaterthan', 'lessthan', 'equal'])]] for t0 in [num(col['order_total'])] for b0 in [num(col['order_total_bill'])] for hv in [1 if not_null(col['order_total']) and not_null(t0) else 0] for tv in [t0 if hv == 1 else 0] for bv in [b0 if not_null(col['order_total_bill']) and not_null(b0) else tv] for ok1 in [1 if len([m for m in mon if not ((tv >= m['v']) if m['op'] == 'greaterthanorequal' else ((tv <= m['v']) if m['op'] == 'lessthanorequal' else ((tv > m['v']) if m['op'] == 'greaterthan' else ((tv < m['v']) if m['op'] == 'lessthan' else (tv == m['v'])))))]) == 0 else 0] for ok2 in [1 if len([m for m in mon if not ((bv >= m['v']) if m['op'] == 'greaterthanorequal' else ((bv <= m['v']) if m['op'] == 'lessthanorequal' else ((bv > m['v']) if m['op'] == 'greaterthan' else ((bv < m['v']) if m['op'] == 'lessthan' else (bv == m['v'])))))]) == 0 else 0]]"
                 },
                 {
                   "as": "rows_qty",
@@ -40329,11 +40480,11 @@
                 },
                 {
                   "as": "rows_other",
-                  "expr": "[{'i': x['i'], 'code': x['code'], 'condition': 'Kênh áp dụng', 'required': ('mọi kênh (CTKM không giới hạn kênh)' if allc else ('kênh ' + (cn or ('mã ' + ci)))), 'actual': ('đơn thuộc kênh nào cũng được' if allc else 'đơn không có dữ liệu kênh để đối chiếu'), 'status': 'đạt' if allc else 'không đối chiếu'} for x in col['promos'] if x['found'] == 1 for cn in [cell_text(map_value('channelName', x['p']))] for ci in [cell_text(map_value('channelIds', x['p']))] for allc in [(cn == '' and ci == '') or regex_match(fold_text(cn), '(tat ca|all)')]]"
+                  "expr": "[{'i': x['i'], 'code': x['code'], 'condition': 'Kênh áp dụng', 'required': ('mọi kênh (CTKM không giới hạn kênh)' if allc else ('kênh ' + (join_text(cnames, ', ') if len(cnames) > 0 else ('mã ' + ci)))), 'actual': ('đơn thuộc kênh nào cũng được' if allc else ('đơn không có dữ liệu kênh để đối chiếu' if oc == '' else (('đơn bán qua kênh ' + oc + ' (chưa có trong bảng quy đổi kênh)') if ocp == '' else ('đơn bán qua ' + (ocn if ocn != '' else ('kênh ' + oc)) + ' — kênh ' + ocp)))), 'status': ('đạt' if allc else ('không đối chiếu' if oc == '' or ocp == '' or len(cnames) == 0 else ('đạt' if len([n for n in cnames if fold_text(n) == fold_text(ocp)]) > 0 else 'không đạt')))} for x in col['promos'] if x['found'] == 1 for cn in [cell_text(map_value('channelName', x['p']))] for ci in [cell_text(map_value('channelIds', x['p']))] for cmap in [dict([[cell_text(map_value('channel_id', r)), cell_text(map_value('channel_name', r))] for r in (col['channel_names'] or [])])] for cids in [[t for t in split_text(text_replace(text_replace(ci, ';', ','), ' ', ','), ',') if t != '']] for cnames in [[n for n in ([cn] if cn != '' else [cell_text(map_value(t, cmap, '')) for t in cids]) if n != '']] for allc in [(cn == '' and ci == '') or len([n for n in cnames if regex_match(fold_text(n), '(tat ca|all)')]) > 0] for oc in [cell_text(col['order_channel'])] for omap in [dict([[cell_text(map_value('order_channel', r)), cell_text(map_value('order_channel_name', r))] for r in (col['channel_map'] or [])])] for pmap in [dict([[cell_text(map_value('order_channel', r)), cell_text(map_value('promotion_channel', r))] for r in (col['channel_map'] or [])])] for ocn in [cell_text(map_value(oc, omap, ''))] for ocp in [cell_text(map_value(oc, pmap, ''))]]"
                 },
                 {
                   "as": "rows_excl",
-                  "expr": "[{'i': x['i'], 'code': x['code'], 'condition': 'Chương trình KM loại trừ', 'required': 'không khai loại trừ lẫn nhau với CTKM khác trên đơn (xét cả hai chiều trên Promotion)', 'actual': ('KM khác trên đơn: không có' if len(oth) == 0 else join_text([y + ': ' + (('có khai loại trừ ' + join_text([t for t in [('trên ' + x['code']) if y in ex else '', ('trên ' + y) if x['code'] in yx else ''] if t != ''], ' và ')) if y in ex or x['code'] in yx else ('không khai loại trừ' if yf == 1 else ('không khai loại trừ trên ' + x['code'] + '; chưa đọc được cấu hình ' + y))) for y in oth for ym in [[z for z in col['promos'] if z['code'] == y and z['found'] == 1]] for yf in [1 if len(ym) > 0 else 0] for yx in [[e for e in [upper_text(t) for t in split_text(text_replace(text_replace(text_replace(cell_text(map_value('promotionExclude', ym[0]['p'])), ';', ','), ' ', ','), '|', ','), ',')] if e != ''] if yf == 1 else []]], '; ')), 'status': 'không đạt' if len(hit) > 0 else ('không đối chiếu' if len(unk) > 0 else 'đạt')} for x in col['promos'] if x['found'] == 1 for ex in [[e for e in [upper_text(t) for t in split_text(text_replace(text_replace(text_replace(cell_text(map_value('promotionExclude', x['p'])), ';', ','), ' ', ','), '|', ','), ',')] if e != '']] for oth in [[c for k, c in enumerate(col['order_codes_all']) if c != x['code'] and c not in col['order_codes_all'][:k]]] for hit in [[y for y in oth if y in ex or len([z for z in col['promos'] if z['code'] == y and z['found'] == 1 and x['code'] in [e for e in [upper_text(t) for t in split_text(text_replace(text_replace(text_replace(cell_text(map_value('promotionExclude', z['p'])), ';', ','), ' ', ','), '|', ','), ',')] if e != '']]) > 0]] for unk in [[y for y in oth if y not in hit and len([z for z in col['promos'] if z['code'] == y and z['found'] == 1]) == 0]]]"
+                  "expr": "[{'i': x['i'], 'code': x['code'], 'condition': 'Chương trình KM loại trừ', 'required': 'không khai loại trừ lẫn nhau với CTKM khác trên đơn (xét cả hai chiều trên Promotion)', 'actual': ('KM khác trên đơn: không có' if len(oth) == 0 else join_text([y + ': ' + (('có khai loại trừ ' + join_text([t for t in [('trên ' + x['code']) if y in ex else '', ('trên ' + y) if x['code'] in yx else ''] if t != ''], ' và ')) if y in ex or x['code'] in yx else ('không khai loại trừ' if yf == 1 else ('không khai loại trừ trên ' + x['code'] + '; chưa đọc được cấu hình ' + y))) for y in oth for ym in [[z for z in col['promos'] if z['code'] == y and z['found'] == 1]] for yf in [1 if len(ym) > 0 else 0] for yx in [[e for e in [upper_text(t) for t in split_text(text_replace(text_replace(text_replace(cell_text(map_value('promotionExclude', ym[0]['p'])), ';', ','), ' ', ','), '|', ','), ',')] if e != ''] if yf == 1 else []]], '; ')), 'status': 'không đạt' if len(hit) > 0 else ('không đối chiếu' if len(unk) > 0 else 'đạt')} for x in col['promos'] if x['found'] == 1 for ex in [[e for e in [upper_text(t) for t in split_text(text_replace(text_replace(text_replace(cell_text(map_value('promotionExclude', x['p'])), ';', ','), ' ', ','), '|', ','), ',')] if e != '']] for askd in [[upper_text(cell_text(map_value('code', r))) for r in (col['asked_rows'] or []) if cell_text(map_value('code', r)) != '']] for base in [col['order_codes_all'] if x['code'] in askd else [c for c in askd if len([z for z in col['promos'] if z['code'] == c and z['found'] == 1]) > 0]] for oth in [[c for k, c in enumerate(base) if c != x['code'] and c not in base[:k]]] for hit in [[y for y in oth if y in ex or len([z for z in col['promos'] if z['code'] == y and z['found'] == 1 and x['code'] in [e for e in [upper_text(t) for t in split_text(text_replace(text_replace(text_replace(cell_text(map_value('promotionExclude', z['p'])), ';', ','), ' ', ','), '|', ','), ',')] if e != '']]) > 0]] for unk in [[y for y in oth if y not in hit and len([z for z in col['promos'] if z['code'] == y and z['found'] == 1]) == 0]]]"
                 },
                 {
                   "as": "rows_output",
@@ -40349,7 +40500,7 @@
                 },
                 {
                   "as": "cond_rows",
-                  "expr": "[{'code': r['code'], 'condition': r['condition'], 'required': r['required'], 'actual': r['actual'], 'status': r['status']} for x in col['promos'] for r in col['rows_read'] + col['rows_status'] + col['rows_date'] + col['rows_hour'] + col['rows_shop'] + col['rows_cond_read'] + col['rows_sku'] + col['rows_qty'] + col['rows_quota'] + col['rows_other'] + col['rows_excl'] + col['rows_output'] + col['rows_updater'] if r['i'] == x['i']]"
+                  "expr": "[{'code': r['code'], 'condition': r['condition'], 'required': r['required'], 'actual': r['actual'], 'status': r['status']} for x in col['promos'] for r in col['rows_read'] + col['rows_status'] + col['rows_date'] + col['rows_hour'] + col['rows_shop'] + col['rows_cond_read'] + col['rows_sku'] + col['rows_money'] + col['rows_qty'] + col['rows_quota'] + col['rows_other'] + col['rows_excl'] + col['rows_output'] + col['rows_updater'] if r['i'] == x['i']]"
                 },
                 {
                   "as": "not_met_count",
@@ -40373,11 +40524,23 @@
                 },
                 {
                   "as": "asked_summary",
-                  "expr": "join_text([r['code'] + ' (' + ('có trên đơn' if r['on_order'] == 'có' else ('không tồn tại trên Promotion' if r['result'] == 'không tìm thấy CTKM' else (r['on_order'] if r['on_order'] not in ['', 'không'] else 'không có trên đơn'))) + ')' for r in (col['code_rows'] or []) if r['code'] in [upper_text(cell_text(map_value('code', x))) for x in (col['asked_rows'] or [])]], ', ')"
+                  "expr": "join_text([r['code'] + ' (' + ('có trên đơn' if r['on_order'] == 'có' else ('không tồn tại trên Promotion' if r['result'] == 'không tìm thấy CTKM' else (r['on_order'] if r['on_order'] not in ['', 'không'] else 'không có trên đơn'))) + ')' for r in (col['code_rows'] or []) if r['code'] in col['asked_live']], ', ')"
                 },
                 {
                   "as": "asked_unknown_count",
-                  "expr": "len([x for x in col['promos'] if x['found'] == 0 and num(map_value('failed', x, 0)) == 0 and x['code'] in [upper_text(cell_text(map_value('code', r))) for r in (col['asked_rows'] or [])]])"
+                  "expr": "len([x for x in col['promos'] if x['found'] == 0 and num(map_value('failed', x, 0)) == 0 and x['code'] in col['asked_live']])"
+                },
+                {
+                  "as": "asked_unknown_codes",
+                  "expr": "[x['code'] for x in col['promos'] if x['found'] == 0 and num(map_value('failed', x, 0)) == 0 and x['code'] in col['asked_live']]"
+                },
+                {
+                  "as": "asked_unknown_text",
+                  "expr": "join_text(col['asked_unknown_codes'], ', ')"
+                },
+                {
+                  "as": "asked_missing_known_count",
+                  "expr": "len([r for r in (col['asked_rows'] or []) if cell_text(map_value('state', r)) == 'missing_final' and len([z for z in col['promos'] if z['code'] == upper_text(cell_text(map_value('code', r))) and z['found'] == 0 and z['failed'] == 0]) == 0])"
                 }
               ]
             },
@@ -40504,7 +40667,8 @@
                   "steps": "${table.ams_oms_employee_steps}",
                   "asked_unknown": "${s02d_promo_conditions.rows_derived.0.asked_unknown_count?}",
                   "unread": "${s02d_promo_conditions.rows_derived.0.unread_count?}",
-                  "use_case": "SR-22.2"
+                  "use_case": "SR-22.2",
+                  "asked_missing_known": "${s02d_promo_conditions.rows_derived.0.asked_missing_known_count?}"
                 }
               ]
             },
@@ -40538,6 +40702,10 @@
                 {
                   "as": "asked_unknown_found",
                   "expr": "1 if (num(col['asked_unknown']) or 0) > 0 else 0"
+                },
+                {
+                  "as": "asked_missing_known_found",
+                  "expr": "1 if (num(col['asked_missing_known']) or 0) > 0 else 0"
                 },
                 {
                   "as": "people_text",
@@ -40681,7 +40849,7 @@
                       "value": 1
                     },
                     {
-                      "column": "asked_missing",
+                      "column": "asked_missing_known_found",
                       "op": "==",
                       "value": 1
                     }
@@ -41015,7 +41183,8 @@
                   },
                   "team_row": "${s03b_conclusion.rows_mapped.0.team?}",
                   "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
-                  "ticket_unread_text": "${s00b_ticket_facts.rows_derived.0.ticket_unread_text}"
+                  "ticket_unread_text": "${s00b_ticket_facts.rows_derived.0.ticket_unread_text}",
+                  "asked_unknown_text": "${s02d_promo_conditions.rows_derived.0.asked_unknown_text?}"
                 }
               ]
             },
@@ -41092,7 +41261,7 @@
                 },
                 {
                   "as": "monitor_note",
-                  "expr": "join_text([x for x in [('Thông tin mã đơn hàng chưa khớp ở Tiêu đề (' + join_text(map_value('summary_order_codes', col, []) or [], ', ') + ') và Description (' + join_text(map_value('desc_order_codes', col, []) or [], ', ') + '), nhờ Requester kiểm tra lại và sửa cho đúng một mã đơn.') if num(map_value('order_mismatch', col, 0)) == 1 and col['ticket_unread'] != 1 else '', ('Chưa đọc được ticket (' + cell_text(col['ticket_unread_text']) + ').') if col['ticket_unread'] == 1 else '', ('Dear ' + (('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ', chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm thông tin ' + [('CTKM' if its == ['CTKM'] else ('như sau: ' + join_text(its, '; '))) for its in [(['mã đơn hàng Long Châu (23 chữ số)' + ((' — mã đọc được: ' + cell_text(col['order_code'])) if cell_text(col['order_code']) != '' else '')] if col['code_valid'] == 0 and num(map_value('order_mismatch', col, 0)) == 0 else []) + [cell_text(x) for x in (col['missing'] or [])]]][0] + '.') if col['ticket_unread'] != 1 and ((col['code_valid'] == 0 and num(map_value('order_mismatch', col, 0)) == 0) or len(col['missing'] or []) > 0) else '', ('Dear ' + (('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ', CTKM ' + cell_text(col['asked_summary']) + ' không tồn tại trên hệ thống nhờ anh/chị kiểm tra lại và điều chỉnh trên Description giúp em.') if col['check_id'] == 'promo_code_not_found' else '', ('Dear ' + (('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ', check thấy đơn hàng ' + cell_text(col['order_code']) + ' không tồn tại, nhờ anh/chị check lại giúp em.') if col['check_id'] == 'order_not_found' else ''] if cell_text(x) != ''], '\\n')"
+                  "expr": "([(join_text([x for x in [('Thông tin mã đơn hàng chưa khớp ở Tiêu đề (' + join_text(map_value('summary_order_codes', col, []) or [], ', ') + ') và Description (' + join_text(map_value('desc_order_codes', col, []) or [], ', ') + '), nhờ Requester kiểm tra lại và sửa cho đúng một mã đơn.') if num(map_value('order_mismatch', col, 0)) == 1 and col['ticket_unread'] != 1 else '', ('Chưa đọc được ticket (' + cell_text(col['ticket_unread_text']) + ').') if col['ticket_unread'] == 1 else '', ('Dear ' + (('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ', chưa đủ cơ sở để kiểm tra, nhờ anh/chị bổ sung thêm thông tin ' + [('CTKM' if its == ['CTKM'] else ('như sau: ' + join_text(its, '; '))) for its in [(['mã đơn hàng Long Châu (23 chữ số)' + ((' — mã đọc được: ' + cell_text(col['order_code'])) if cell_text(col['order_code']) != '' else '')] if col['code_valid'] == 0 and num(map_value('order_mismatch', col, 0)) == 0 else []) + [cell_text(x) for x in (col['missing'] or [])]]][0] + '.') if col['ticket_unread'] != 1 and ((col['code_valid'] == 0 and num(map_value('order_mismatch', col, 0)) == 0) or len(col['missing'] or []) > 0) else '', ('Dear ' + (('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ', check thấy CTKM ' + (cell_text(col['asked_unknown_text']) or 'Requester nêu') + ' không tồn tại, nhờ anh/ chị chỉnh sửa & bổ sung Mã CTKM lên Description giúp em nhé.') if col['check_id'] == 'promo_code_not_found' else '', ('Dear ' + (('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ', check thấy đơn hàng ' + cell_text(col['order_code']) + ' không tồn tại, nhờ anh/chị check lại giúp em.') if col['check_id'] == 'order_not_found' else ''] if cell_text(x) != ''], '\\n')) if col['ticket_unread'] == 1 or len(problems) < 2 else ('Dear ' + (('[~' + cell_text(map_value('reporter_name', col, '')) + ']') if regex_match(cell_text(map_value('reporter_name', col, '')), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị') + ', chưa đủ cơ sở để kiểm tra nhờ anh/ chị check lại và chỉnh sửa/ bổ sung lên Description các thông tin như sau:\\n' + join_text([cell_text(k + 1) + ') ' + p for k, p in enumerate(problems)], '\\n')) for p_mismatch in [('Thông tin mã đơn hàng chưa khớp ở Tiêu đề (' + join_text(map_value('summary_order_codes', col, []) or [], ', ') + ') và Description (' + join_text(map_value('desc_order_codes', col, []) or [], ', ') + ')') if num(map_value('order_mismatch', col, 0)) == 1 else ''] for p_order in [('Đơn hàng ' + cell_text(col['order_code']) + ' không tồn tại') if col['check_id'] == 'order_not_found' else ''] for p_promo in [('Chương trình khuyến mãi ' + (cell_text(col['asked_unknown_text']) or 'Requester nêu') + ' không tồn tại') if col['check_id'] == 'promo_code_not_found' else ''] for p_missing in [([('Thiếu thông tin mã đơn hàng Long Châu (23 chữ số)' + ((' — mã đọc được: ' + cell_text(col['order_code'])) if cell_text(col['order_code']) != '' else '')) ] if col['code_valid'] == 0 and num(map_value('order_mismatch', col, 0)) == 0 else []) + ['Thiếu thông tin ' + cell_text(x) for x in (col['missing'] or [])]] for kinds in [len([v for v in [p_mismatch, p_order, p_promo] if v != '']) + (1 if len(p_missing) > 0 else 0)] for problems in [[v for v in [p_mismatch, p_order, p_promo] if v != ''] + p_missing]] or [''])[0]"
                 },
                 {
                   "as": "ticket_note",
@@ -41200,7 +41369,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.5.0"
+      "version": "1.9.1"
     },
     {
       "data_classes": [
@@ -44525,7 +44694,6 @@
                 "proof_note": "${s03c_ticket_text.rows_derived.0.handoff_proof_note?}",
                 "reject_asks_reporter": "${s03c_ticket_text.rows_derived.0.handoff_reject_ask?}",
                 "skip_narrative": "${s03c_ticket_text.rows_derived.0.handoff_skip_narrative?}",
-                "start_on_conclusion": "${s03c_ticket_text.rows_derived.0.handoff_start?}",
                 "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}"
               },
               "item_key": "${issue_key}:conclusion",
@@ -44575,7 +44743,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.14.0"
+      "version": "2.14.1"
     },
     {
       "data_classes": [
@@ -52838,7 +53006,7 @@
               "derivations": [
                 {
                   "as": "orders",
-                  "expr": "[{'order_code': l['order_code'], 'pre_stop': ('' if col['lookup'] else col['pre_stop']), 'created': map_value('createdDate', it, None), 'created_raw': map_value('createdDate', it, None), 'found_code': map_value('orderCode', it, None), 'groups': map_value('promotionGroup', it, None), 'commit_raw': map_value('commitTime', it, None), 'completed_raw': map_value('orderCompletedDate', it, None), 'is_completed': map_value('isCompleted', it, None), 'created_by': map_value('createdBy', it, None), 'modified_by': map_value('modifiedBy', it, None), 'order_status': map_value('orderStatusName', it, None), 'order_status_code': map_value('orderStatus', it, None), 'shop_code': map_value('shopCode', it, None), 'shop_name': map_value('shopName', it, None), 'status': cell_text(map_value('status', rep, '')), 'reason': cell_text(map_value('reason', rep, '')), 'upstream_code': cell_text(map_value('upstream_code', rep, '')), 'status_labels': col['status_labels'], 'status_table': col['status_table']} for i, l in enumerate(col['lookup'] if col['lookup'] else [{'order_code': col['order_code']}]) for it in [col['items'][i] if col['items'] and i < len(col['items']) else None] for rep in [col['report'][i] if col['report'] and i < len(col['report']) else None]]"
+                  "expr": "[{'order_code': l['order_code'], 'pre_stop': ('' if col['lookup'] else col['pre_stop']), 'created': map_value('createdDate', it, None), 'created_raw': map_value('createdDate', it, None), 'found_code': map_value('orderCode', it, None), 'groups': map_value('promotionGroup', it, None), 'commit_raw': map_value('commitTime', it, None), 'completed_raw': map_value('orderCompletedDate', it, None), 'is_completed': map_value('isCompleted', it, None), 'created_by': map_value('createdBy', it, None), 'modified_by': map_value('modifiedBy', it, None), 'order_status': map_value('orderStatusName', it, None), 'order_status_code': map_value('orderStatus', it, None), 'shop_code': map_value('shopCode', it, None), 'shop_name': map_value('shopName', it, None), 'lines': map_value('lines', it, None), 'total': map_value('total', it, None), 'total_bill': map_value('totalBill', it, None), 'order_chanel': map_value('orderChanel', it, None), 'order_type': map_value('orderType', it, None), 'status': cell_text(map_value('status', rep, '')), 'reason': cell_text(map_value('reason', rep, '')), 'upstream_code': cell_text(map_value('upstream_code', rep, '')), 'status_labels': col['status_labels'], 'status_table': col['status_table']} for i, l in enumerate(col['lookup'] if col['lookup'] else [{'order_code': col['order_code']}]) for it in [col['items'][i] if col['items'] and i < len(col['items']) else None] for rep in [col['report'][i] if col['report'] and i < len(col['report']) else None]]"
                 }
               ]
             },
@@ -52926,8 +53094,24 @@
                   "expr": "'Thông tin đơn: ' + cell_text(col['order_code']) + ', ' + col['created_vn'] + ', ' + col['finish_vn'] + ', ' + (cell_text(col['created_by']) or 'chưa có') + ', ' + col['finisher_text']"
                 },
                 {
+                  "as": "sku_all",
+                  "expr": "[upper_text(cell_text(x)) for l in (col['lines'] or []) if l and cell_text(map_value('isPromotion', l, None)) in ['N', ''] for x in [map_value('itemCode', l, None)] + [map_value('itemCode', a, None) for a in (map_value('attachments', l, None) or []) if a] if cell_text(x)]"
+                },
+                {
+                  "as": "order_skus",
+                  "expr": "[c for k, c in enumerate(col['sku_all']) if c not in col['sku_all'][:k]]"
+                },
+                {
+                  "as": "order_total",
+                  "expr": "num(col['total']) if cell_text(col['total']) != '' else None"
+                },
+                {
+                  "as": "order_total_bill",
+                  "expr": "num(col['total_bill']) if cell_text(col['total_bill']) != '' else None"
+                },
+                {
                   "as": "fact",
-                  "expr": "{'order_code': col['order_code'], 'verdict': col['verdict'], 'order_found': col['order_found'], 'created_day': col['created_day'], 'created_day_vn': col['created_day_vn'], 'created_time': col['created_time'], 'shop_code': col['shop_code'], 'applied_codes': col['applied_codes'], 'applied_rows': col['applied_rows'], 'created_vn': col['created_vn'], 'status_text': col['status_text'], 'shop_text': col['shop_text'], 'upstream_code': col['upstream_code'], 'info_line': col['info_line']}"
+                  "expr": "{'order_code': col['order_code'], 'verdict': col['verdict'], 'order_found': col['order_found'], 'created_day': col['created_day'], 'created_day_vn': col['created_day_vn'], 'created_time': col['created_time'], 'shop_code': col['shop_code'], 'applied_codes': col['applied_codes'], 'applied_rows': col['applied_rows'], 'created_vn': col['created_vn'], 'status_text': col['status_text'], 'shop_text': col['shop_text'], 'upstream_code': col['upstream_code'], 'info_line': col['info_line'], 'order_skus': col['order_skus'], 'order_total': col['order_total'], 'order_total_bill': col['order_total_bill'], 'order_chanel': cell_text(col['order_chanel']), 'order_type': cell_text(col['order_type'])}"
                 }
               ]
             },
@@ -53055,7 +53239,7 @@
               "derivations": [
                 {
                   "as": "rows",
-                  "expr": "[{'order_code': o['order_code'], 'order_verdict': o['verdict'], 'order_found': o['order_found'], 'order_day': o['created_day'], 'order_day_vn': o['created_day_vn'], 'order_time': o['created_time'], 'order_shop': o['shop_code'], 'applied_codes': o['applied_codes'], 'applied_rows': o['applied_rows'], 'created_vn': o['created_vn'], 'status_text': o['status_text'], 'shop_text': o['shop_text'], 'upstream_code': o['upstream_code'], 'info_line': o['info_line'], 'codes': col['plan_codes'] if o['order_found'] == 1 or o['verdict'] == 'order_mismatch' else [], 'finds': col['finds'], 'reports': col['reports'], 'asked': col['asked'], 'malformed': col['malformed'], 'more': col['more'], 'complete': col['complete'], 'n_orders': col['n_orders'], 'over': col['over'], 'project': col['project'], 'use_case': col['use_case']} for o in (col['orders'] or [])]"
+                  "expr": "[{'order_code': o['order_code'], 'order_verdict': o['verdict'], 'order_found': o['order_found'], 'order_day': o['created_day'], 'order_day_vn': o['created_day_vn'], 'order_time': o['created_time'], 'order_shop': o['shop_code'], 'applied_codes': o['applied_codes'], 'applied_rows': o['applied_rows'], 'created_vn': o['created_vn'], 'status_text': o['status_text'], 'shop_text': o['shop_text'], 'upstream_code': o['upstream_code'], 'info_line': o['info_line'], 'order_skus': o['order_skus'], 'order_total': o['order_total'], 'order_total_bill': o['order_total_bill'], 'order_chanel': o['order_chanel'], 'order_type': o['order_type'], 'codes': col['plan_codes'] if o['order_found'] == 1 or o['verdict'] == 'order_mismatch' else [], 'finds': col['finds'], 'reports': col['reports'], 'asked': col['asked'], 'malformed': col['malformed'], 'more': col['more'], 'complete': col['complete'], 'n_orders': col['n_orders'], 'over': col['over'], 'project': col['project'], 'use_case': col['use_case']} for o in (col['orders'] or [])]"
                 }
               ]
             },
@@ -53207,8 +53391,80 @@
                   "expr": "join_text([col['codes'][i] + ', ' + col['code_status'][i] for i in range(len(col['codes'] or [])) if col['on_f'][i] == 1], '; ')"
                 },
                 {
+                  "as": "lines_in",
+                  "expr": "[[t for t in (map_value('itemInputs', col['cfgs'][i]) or []) if t] for i in range(len(col['codes'] or []))]"
+                },
+                {
+                  "as": "line_cands",
+                  "expr": "[[[t] + [r for r in (map_value('itemInputReplaces', t) or []) if r] for t in col['lines_in'][i]] for i in range(len(col['codes'] or []))]"
+                },
+                {
+                  "as": "line_labels",
+                  "expr": "[[[(cell_text(map_value('itemCode', x)) or ('nhóm ' + cell_text(map_value('categoryCode', x)) if cell_text(map_value('categoryCode', x)) else '') or ('nhóm hàng ' + cell_text(map_value('groupCode', x)) if cell_text(map_value('groupCode', x)) else '') or ('thương hiệu ' + cell_text(map_value('brandCode', x)) if cell_text(map_value('brandCode', x)) else '') or ('loại ' + cell_text(map_value('typeCode', x)) if cell_text(map_value('typeCode', x)) else '') or 'không rõ') for x in cs] for cs in col['line_cands'][i]] for i in range(len(col['codes'] or []))]"
+                },
+                {
+                  "as": "line_skus",
+                  "expr": "[[[cell_text(map_value('itemCode', x)) for x in cs] for cs in col['line_cands'][i]] for i in range(len(col['codes'] or []))]"
+                },
+                {
+                  "as": "line_state",
+                  "expr": "[['ok' if any([s in col['order_skus'] for s in sk if s]) else 'na' if len(col['order_skus'] or []) == 0 or '' in sk else 'fail' for sk in col['line_skus'][i]] for i in range(len(col['codes'] or []))]"
+                },
+                {
+                  "as": "line_hit",
+                  "expr": "[[join_text([s for s in sk if s and s in col['order_skus']], ', ') for sk in col['line_skus'][i]] for i in range(len(col['codes'] or []))]"
+                },
+                {
+                  "as": "grid_sku",
+                  "expr": "[[{'code': col['codes'][i], 'item': 'Sản phẩm áp dụng' + (' (dòng ' + cell_text(j + 1) + ')' if len(col['lines_in'][i]) > 1 else ''), 'config': join_text(col['line_labels'][i][j], ' hoặc '), 'order': col['line_hit'][i][j] if col['line_state'][i][j] == 'ok' else (join_text(col['order_skus'], ', ') or 'Chưa lấy được SKU trên đơn'), 'result': map_value(col['line_state'][i][j], {'ok': 'Đạt', 'fail': 'Không đạt', 'na': 'Chưa đối chiếu'})} for j in range(len(col['lines_in'][i]))] or [{'code': col['codes'][i], 'item': 'Sản phẩm áp dụng', 'config': 'không khai báo', 'order': join_text(col['order_skus'], ', ') or 'Chưa lấy được SKU trên đơn', 'result': 'Chưa đối chiếu'}] for i in range(len(col['codes'] or []))]"
+                },
+                {
+                  "as": "amt_min",
+                  "expr": "[num(map_value('minAmount', map_value('amountCondition', col['cfgs'][i]) or {})) for i in range(len(col['codes'] or []))]"
+                },
+                {
+                  "as": "amt_max",
+                  "expr": "[num(map_value('maxAmount', map_value('amountCondition', col['cfgs'][i]) or {})) for i in range(len(col['codes'] or []))]"
+                },
+                {
+                  "as": "grid_amt",
+                  "expr": "[[{'code': col['codes'][i], 'item': 'Tổng giá trị đơn', 'config': join_text([(cell_text(map_value('type', map_value('amountCondition', col['cfgs'][i]) or {})) and 'loại ' + cell_text(map_value('type', map_value('amountCondition', col['cfgs'][i]) or {})) + ':'), ('từ ' + cell_text(int(col['amt_min'][i])) + ' đ') if col['amt_min'][i] > 0 else '', ('đến ' + cell_text(int(col['amt_max'][i])) + ' đ') if col['amt_max'][i] > 0 else ''], ' ') if cell_text(map_value('type', map_value('amountCondition', col['cfgs'][i]) or {})) or col['amt_min'][i] > 0 or col['amt_max'][i] > 0 else 'không khai báo', 'order': join_text([('total ' + cell_text(int(col['order_total'])) + ' đ') if not_null(col['order_total']) else '', ('totalBill ' + cell_text(int(col['order_total_bill'])) + ' đ') if not_null(col['order_total_bill']) else ''], '; ') or 'Chưa lấy được tổng giá trị', 'result': 'Chưa đối chiếu'}] for i in range(len(col['codes'] or []))]"
+                },
+                {
+                  "as": "grid_chan",
+                  "expr": "[[{'code': col['codes'][i], 'item': 'Kênh áp dụng', 'config': 'kênh ' + (join_text([cell_text(c) for c in (map_value('channels', col['cfgs'][i]) or []) if c], ', ') or 'không khai báo') + '; loại đơn ' + (join_text([cell_text(c) for c in (map_value('orderTypes', col['cfgs'][i]) or []) if c], ', ') or 'không khai báo'), 'order': 'kênh ' + (cell_text(col['order_chanel']) or 'chưa có thông tin') + '; loại đơn ' + (cell_text(col['order_type']) or 'chưa có thông tin'), 'result': 'Chưa đối chiếu'}] for i in range(len(col['codes'] or []))]"
+                },
+                {
+                  "as": "out_text",
+                  "expr": "[join_text([join_text([cell_text(map_value('qualifierCode', o)), join_text([(cell_text(map_value('itemCode', x)) or ('nhóm ' + cell_text(map_value('categoryCode', x)) if cell_text(map_value('categoryCode', x)) else '') or ('nhóm hàng ' + cell_text(map_value('groupCode', x)) if cell_text(map_value('groupCode', x)) else '') or ('thương hiệu ' + cell_text(map_value('brandCode', x)) if cell_text(map_value('brandCode', x)) else '') or ('loại ' + cell_text(map_value('typeCode', x)) if cell_text(map_value('typeCode', x)) else '') or ('quà ' + cell_text(map_value('giftCode', x)) if cell_text(map_value('giftCode', x)) else '') or ('phiếu ' + cell_text(map_value('couponCode', x)) if cell_text(map_value('couponCode', x)) else '') or 'không rõ') for x in [o] + [r for r in (map_value('outputReplaces', o) or []) if r]], ' hoặc '), ('x' + cell_text(num(map_value('quantity', o)))) if num(map_value('quantity', o)) > 0 else '', ('giảm ' + cell_text(int(num(map_value('discount', o)))) + ' đ') if num(map_value('discount', o)) > 0 else ''], ' ') for o in (map_value('outputs', col['cfgs'][i]) or []) if o], '; ') for i in range(len(col['codes'] or []))]"
+                },
+                {
+                  "as": "grid_out",
+                  "expr": "[[{'code': col['codes'][i], 'item': 'Điều kiện đầu ra (chỉ hiện)', 'config': col['out_text'][i] or 'không khai báo', 'order': 'Có trên đơn' if col['on_f'][i] == 1 else '—', 'result': 'Chưa đối chiếu'}] for i in range(len(col['codes'] or []))]"
+                },
+                {
+                  "as": "excl_codes",
+                  "expr": "[[upper_text(cell_text(map_value('code', e)) or cell_text(map_value('promotionCode', e))) for e in (map_value('promotionExcludes', col['cfgs'][i]) or []) if e] for i in range(len(col['codes'] or []))]"
+                },
+                {
+                  "as": "peers",
+                  "expr": "[c for k, c in enumerate((col['asked'] or []) + (col['applied_codes'] or [])) if c not in ((col['asked'] or []) + (col['applied_codes'] or []))[:k]]"
+                },
+                {
+                  "as": "excl_hits",
+                  "expr": "[[p for p in col['peers'] if p != col['codes'][i] and (p in col['excl_codes'][i] or any([col['codes'][j] == p and col['codes'][i] in col['excl_codes'][j] for j in range(len(col['codes'] or []))]))] for i in range(len(col['codes'] or []))]"
+                },
+                {
+                  "as": "excl_unverified",
+                  "expr": "[[p for p in col['peers'] if p != col['codes'][i] and not any([col['codes'][j] == p and col['states'][j] == 'ok' for j in range(len(col['codes'] or []))])] for i in range(len(col['codes'] or []))]"
+                },
+                {
+                  "as": "grid_excl",
+                  "expr": "[[{'code': col['codes'][i], 'item': 'CTKM loại trừ', 'config': join_text(col['excl_codes'][i], ', ') or 'không khai báo', 'order': ('xung đột: ' + join_text(col['excl_hits'][i], ', ')) if len(col['excl_hits'][i]) > 0 else (join_text([p for p in col['peers'] if p != col['codes'][i]], ', ') or '—') + (' (chưa đọc được cấu hình: ' + join_text(col['excl_unverified'][i], ', ') + ')' if len(col['excl_unverified'][i]) > 0 else ''), 'result': 'Không đạt' if len(col['excl_hits'][i]) > 0 else '—' if len([p for p in col['peers'] if p != col['codes'][i]]) == 0 else 'Đạt' if len(col['excl_unverified'][i]) == 0 else 'Chưa đối chiếu'}] for i in range(len(col['codes'] or []))]"
+                },
+                {
                   "as": "blocks",
-                  "expr": "[[{'code': col['codes'][i], 'item': 'Khuyến mãi', 'config': (cell_text(map_value('name', col['cfgs'][i])) or 'Chưa có tên') if col['states'][i] == 'ok' else 'Không tìm thấy trên hệ thống khuyến mãi' if col['states'][i] == 'not_found' else 'Chưa đọc được cấu hình', 'order': ('Có trên đơn' + (', giảm ' + cell_text(col['disc'][i]) + ' đ' if col['disc'][i] > 0 else '')) if col['on_f'][i] == 1 else 'Không có trên đơn', 'result': '' if col['states'][i] == 'ok' else 'Chưa đối chiếu'}] + ([{'code': col['codes'][i], 'item': 'Ngày hiệu lực', 'config': ((regex_extract(col['fds'][i], '^([0-9]{4})-([0-9]{2})-([0-9]{2})', 3) + '/' + regex_extract(col['fds'][i], '^([0-9]{4})-([0-9]{2})-([0-9]{2})', 2) + '/' + regex_extract(col['fds'][i], '^([0-9]{4})-([0-9]{2})-([0-9]{2})', 1)) if col['fds'][i] else 'không giới hạn') + ' đến ' + ((regex_extract(col['tds'][i], '^([0-9]{4})-([0-9]{2})-([0-9]{2})', 3) + '/' + regex_extract(col['tds'][i], '^([0-9]{4})-([0-9]{2})-([0-9]{2})', 2) + '/' + regex_extract(col['tds'][i], '^([0-9]{4})-([0-9]{2})-([0-9]{2})', 1)) if col['tds'][i] else 'không giới hạn'), 'order': col['order_day_vn'] or 'Chưa có thông tin', 'result': map_value(col['date_states'][i], {'ok': 'Đạt', 'fail': 'Không đạt', 'na': 'Chưa đối chiếu'})}, {'code': col['codes'][i], 'item': 'Giờ hiệu lực', 'config': (col['fhs'][i] + ' đến ' + col['ths'][i]) if col['fhs'][i] and col['ths'][i] else 'không khai báo', 'order': col['order_time'] or 'Chưa có thông tin', 'result': map_value(col['hour_states'][i], {'ok': 'Đạt', 'fail': 'Không đạt', 'na': 'Chưa đối chiếu'})}, {'code': col['codes'][i], 'item': 'Shop áp dụng', 'config': join_text([cell_text(map_value('shopCode', s)) for s in col['shop_rows'][i]], ', ') or 'không khai báo shop', 'order': cell_text(col['order_shop']) or 'Chưa có thông tin', 'result': map_value(col['shop_states'][i], {'ok': 'Đạt', 'fail': 'Không đạt', 'na': 'Chưa đối chiếu'})}, {'code': col['codes'][i], 'item': 'Sản phẩm áp dụng (chỉ hiện)', 'config': join_text([(cell_text(map_value('itemCode', t)) or ('nhóm ' + cell_text(map_value('categoryCode', t)))) for t in (map_value('itemInputs', col['cfgs'][i]) or []) if t and (cell_text(map_value('itemCode', t)) or cell_text(map_value('categoryCode', t)))], ', ') or 'không khai báo', 'order': '—', 'result': 'Chưa đối chiếu'}] + ([{'code': col['codes'][i], 'item': 'CTKM loại trừ (chỉ hiện)', 'config': join_text([cell_text(map_value('code', e)) or cell_text(map_value('promotionCode', e)) for e in (map_value('promotionExcludes', col['cfgs'][i]) or []) if e], ', '), 'order': join_text([c2 for c2 in col['applied_codes'] if c2 != col['codes'][i] and c2 in [upper_text(cell_text(map_value('code', e)) or cell_text(map_value('promotionCode', e))) for e in (map_value('promotionExcludes', col['cfgs'][i]) or []) if e]], ', ') or '—', 'result': 'Lưu ý' if [c2 for c2 in col['applied_codes'] if c2 != col['codes'][i] and c2 in [upper_text(cell_text(map_value('code', e)) or cell_text(map_value('promotionCode', e))) for e in (map_value('promotionExcludes', col['cfgs'][i]) or []) if e]] else 'Chưa đối chiếu'}] if len(map_value('promotionExcludes', col['cfgs'][i]) or []) > 0 else []) if col['states'][i] == 'ok' else []) for i in range(len(col['codes'] or [])) if col['asked_f'][i] == 1 or col['on_f'][i] == 1]"
+                  "expr": "[[{'code': col['codes'][i], 'item': 'Khuyến mãi', 'config': (cell_text(map_value('name', col['cfgs'][i])) or 'Chưa có tên') if col['states'][i] == 'ok' else 'Không tìm thấy trên hệ thống khuyến mãi' if col['states'][i] == 'not_found' else 'Chưa đọc được cấu hình', 'order': ('Có trên đơn' + (', giảm ' + cell_text(col['disc'][i]) + ' đ' if col['disc'][i] > 0 else '')) if col['on_f'][i] == 1 else 'Không có trên đơn', 'result': '' if col['states'][i] == 'ok' else 'Chưa đối chiếu'}] + ([{'code': col['codes'][i], 'item': 'Ngày hiệu lực', 'config': ((regex_extract(col['fds'][i], '^([0-9]{4})-([0-9]{2})-([0-9]{2})', 3) + '/' + regex_extract(col['fds'][i], '^([0-9]{4})-([0-9]{2})-([0-9]{2})', 2) + '/' + regex_extract(col['fds'][i], '^([0-9]{4})-([0-9]{2})-([0-9]{2})', 1)) if col['fds'][i] else 'không giới hạn') + ' đến ' + ((regex_extract(col['tds'][i], '^([0-9]{4})-([0-9]{2})-([0-9]{2})', 3) + '/' + regex_extract(col['tds'][i], '^([0-9]{4})-([0-9]{2})-([0-9]{2})', 2) + '/' + regex_extract(col['tds'][i], '^([0-9]{4})-([0-9]{2})-([0-9]{2})', 1)) if col['tds'][i] else 'không giới hạn'), 'order': col['order_day_vn'] or 'Chưa có thông tin', 'result': map_value(col['date_states'][i], {'ok': 'Đạt', 'fail': 'Không đạt', 'na': 'Chưa đối chiếu'})}, {'code': col['codes'][i], 'item': 'Giờ hiệu lực', 'config': (col['fhs'][i] + ' đến ' + col['ths'][i]) if col['fhs'][i] and col['ths'][i] else 'không khai báo', 'order': col['order_time'] or 'Chưa có thông tin', 'result': map_value(col['hour_states'][i], {'ok': 'Đạt', 'fail': 'Không đạt', 'na': 'Chưa đối chiếu'})}, {'code': col['codes'][i], 'item': 'Shop áp dụng', 'config': join_text([cell_text(map_value('shopCode', s)) for s in col['shop_rows'][i]], ', ') or 'không khai báo shop', 'order': cell_text(col['order_shop']) or 'Chưa có thông tin', 'result': map_value(col['shop_states'][i], {'ok': 'Đạt', 'fail': 'Không đạt', 'na': 'Chưa đối chiếu'})}] + col['grid_chan'][i] + col['grid_sku'][i] + col['grid_amt'][i] + col['grid_out'][i] + col['grid_excl'][i] if col['states'][i] == 'ok' else []) for i in range(len(col['codes'] or [])) if col['asked_f'][i] == 1 or col['on_f'][i] == 1]"
                 },
                 {
                   "as": "grid",
@@ -53221,7 +53477,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.2#2.2",
-            "title": "Từng mã khuyến mãi trên từng đơn: đọc được hay không, có trên đơn không, và điều kiện đối chiếu được (ngày theo từng NGÀY gồm cả ngày cuối, giờ theo phút, shop); điều kiện còn lại chỉ hiện",
+            "title": "Từng mã khuyến mãi trên từng đơn: đọc được hay không, có trên đơn không, và điều kiện đối chiếu được (ngày theo từng NGÀY gồm cả ngày cuối, giờ theo phút, shop, sản phẩm theo từng dòng «và» kể cả SKU thay thế «hoặc» và SKU kèm theo, tổng giá trị, CTKM loại trừ giữa các CTKM trên đơn / được hỏi); kênh và điều kiện đầu ra chỉ hiện (#3400)",
             "type": "ai_generated"
           },
           {
@@ -54348,7 +54604,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.4.3"
+      "version": "1.5.2"
     },
     {
       "data_classes": [
@@ -54357,7 +54613,7 @@
         "employee_identifier",
         "ticket_attachment"
       ],
-      "data_purpose": "Kiểm tra đơn ecom Long Châu đã thanh toán / đẩy COD / hoàn tất mà màn «Quản lý phân công» của RSA Ecom vẫn giao cho sale ecom, theo quy trình AMS v02: đọc ticket Jira bằng thông tin xác thực Jira của chủ quy trình (mã đơn theo cùng dòng dữ liệu bắt buộc mà cổng WF-W1-01 đọc, Monitor của ticket); đọc đơn (trạng thái, kênh bán, giờ đẩy đơn, giờ tạo đơn, tình trạng thanh toán) và phiếu phân công của đơn (loại, trạng thái, mã nhân viên, giờ phân công / xử lý / hoàn thành) trên RSA Ecom Long Châu qua aegis bằng phiên đăng nhập của Monitor ticket, chỉ đọc — không phân công lại, không đóng phiếu. Không có tên / SĐT khách hay tên nhân viên; quy trình không tự ghi Jira — kết quả và 2 ảnh bằng chứng tạo từ dữ liệu lượt đi sang WF-W1-02 (một phiếu: Monitor duyệt rồi ghi, sau đó WF-W1-04 phản hồi Requester).",
+      "data_purpose": "Kiểm tra đơn ecom Long Châu đã thanh toán / đẩy COD / hoàn tất mà màn «Quản lý phân công» của RSA Ecom vẫn giao cho sale ecom, theo quy trình AMS v02: đọc ticket Jira bằng thông tin xác thực Jira của chủ quy trình (mã đơn theo cùng dòng dữ liệu bắt buộc mà cổng WF-W1-01 đọc; Monitor do AMS chọn ở thẻ đầu của WF-W1-01); đọc đơn (trạng thái, kênh bán, giờ đẩy đơn, giờ tạo đơn, tình trạng thanh toán) và phiếu phân công của đơn (loại, trạng thái, mã nhân viên, giờ phân công / xử lý / hoàn thành) trên RSA Ecom Long Châu qua aegis bằng phiên đăng nhập của Monitor được chọn, chỉ đọc — không phân công lại, không đóng phiếu. Không có tên / SĐT khách hay tên nhân viên; quy trình không tự ghi Jira — kết quả và 2 ảnh bằng chứng tạo từ dữ liệu lượt đi sang WF-W1-02 (một phiếu: Monitor duyệt rồi ghi, sau đó WF-W1-04 phản hồi Requester).",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -54776,13 +55032,18 @@
             "type": "string"
           },
           {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Người Monitor (tài khoản Jira)",
+            "label": "Monitor (AMS)",
             "name": "monitor",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
+            "note": "Bắt buộc: chọn Monitor trong danh sách đội AMS (bảng ams_monitors). Mọi tra cứu aegis của lượt (lịch sử đơn RSA, phiếu phân công RSA Ecom) đứng tên Monitor này (phiên SSO theo email tài khoản Jira của họ); kết luận chuyển WF-W1-02 với Monitor này.",
+            "required": true,
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]{2,64}$",
+            "x-agentos-options-from": {
+              "label": "label",
+              "table": "ams_monitors",
+              "value": "username"
+            },
+            "x-agentos-pattern-reason": "Chọn Monitor AMS trong danh sách (username Jira trong bảng ams_monitors): người này đứng tên mọi tra cứu aegis của lượt và thay Monitor cũ trên ticket."
           }
         ],
         "mcp_server_strategies": {
@@ -54903,180 +55164,36 @@
           },
           {
             "depends_on": [],
-            "id": "ib_run",
-            "inputs": {
-              "rows": [
-                {
-                  "handoff_parent": "${_handoff.parent_run_id?}"
-                }
-              ]
-            },
+            "id": "ib_monitor_email",
             "params": {
-              "column_formats": {},
-              "derivations": [
-                {
-                  "as": "run_mode",
-                  "expr": "'AUTO' if cell_text(col['handoff_parent']) else 'MANUAL'"
-                },
-                {
-                  "as": "manual",
-                  "expr": "1 if col['run_mode'] == 'MANUAL' else 0"
-                }
-              ]
+              "username": "${monitor}"
             },
             "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
+              "skill_id": "mcp_jira_jira_get_user_access",
+              "version": "1.0.2"
             },
-            "title": "Tiếp nhận: lượt chạy tay / KB Chat (MANUAL) hay do WF-W1-01 chuyển (AUTO)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "ib_run"
-            ],
-            "guard": "ib_run.rows_derived.0.manual == 1",
-            "id": "ib_get_issue",
-            "params": {
-              "issue_key": "${issue_key}"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_jira_requester_read_jira_get_issue",
-              "version": "1.1.0"
-            },
-            "title": "Tiếp nhận (MANUAL): đọc ticket Jira bằng PAT của người chạy (đọc mềm: ticket không đọc được ⇒ không gắn trường, lượt vẫn chạy)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "ib_run",
-              "ib_get_issue"
-            ],
-            "guard": "ib_run.rows_derived.0.manual == 1",
-            "id": "ib_fields_plan",
-            "inputs": {
-              "rows": [
-                {
-                  "ams_team": "${table.ams_monitors}",
-                  "fields_cfg": "${table.ams_use_case_fields}",
-                  "key": "${issue_key}",
-                  "open_cfg": "${table.ams_open_statuses}",
-                  "pl_hold_cfg": "${table.ams_pl_placeholders}",
-                  "project_key": "${project_key}",
-                  "route": "wf_ams_inc_24_1",
-                  "status": "${ib_get_issue.status || ''}",
-                  "ticket_assignee": "${ib_get_issue.assignee_name || ''}",
-                  "ticket_monitor": "${ib_get_issue.monitor_name || ''}",
-                  "ticket_pl": "${ib_get_issue.pl || ''}",
-                  "use_case": "INC-24.1"
-                }
-              ]
-            },
-            "skill_ref": {
-              "skill_id": "ams_ticket_fields_plan",
-              "version": "1.1.0"
-            },
-            "title": "Tiếp nhận (MANUAL): đề xuất Monitor / Assignee / PL / Epic theo ams_use_case_fields",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "ib_run"
-            ],
-            "guard": "ib_run.rows_derived.0.manual == 1",
-            "id": "ib_own_route",
-            "inputs": {
-              "reference": "${table.ams_use_case_routes}",
-              "rows": [
-                {
-                  "use_case": "INC-24.1"
-                }
-              ]
-            },
-            "params": {
-              "left_on": [
-                "use_case"
-              ],
-              "right_on": [
-                "use_case"
-              ]
-            },
-            "skill_ref": {
-              "skill_id": "table_lookup",
-              "version": "1.0.0"
-            },
-            "title": "Tiếp nhận (MANUAL): dòng của use case INC-24.1 trong bảng ams_use_case_routes (cột concludes: quy trình tự kết luận ⇒ PL trên phiếu gắn Monitor chỉ là phân loại)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "ib_run",
-              "ib_fields_plan",
-              "ib_own_route"
-            ],
-            "guard": "ib_run.rows_derived.0.manual == 1 and ib_fields_plan.rows_derived.0.applies == 1 and ib_fields_plan.rows_derived.0.status_open and not ib_fields_plan.rows_derived.0.monitor_in_ams",
-            "id": "ib_fields_handoff",
-            "params": {
-              "allowed_targets": [
-                "wf_ams_w1_02"
-              ],
-              "business_keys": [
-                "monitor",
-                "assignee",
-                "pl",
-                "epic",
-                "confirmed",
-                "monitor_only",
-                "assign_only"
-              ],
-              "handoff_inputs": {
-                "assign_only": "${ib_fields_plan.rows_derived.0.assign_only}",
-                "assignee": "${ib_fields_plan.rows_derived.0.assignee || ''}",
-                "assignee_from_monitor": "${ib_fields_plan.rows_derived.0.assignee_from_monitor}",
-                "confirmed": false,
-                "epic": "${ib_fields_plan.rows_derived.0.epic || ''}",
-                "fields_only": true,
-                "issue_key": "${issue_key}",
-                "issue_type": "${ib_get_issue.issuetype || issue_type}",
-                "monitor": "${ib_fields_plan.rows_derived.0.monitor || ''}",
-                "monitor_only": "${ib_fields_plan.rows_derived.0.monitor_only}",
-                "monitor_seen": "${ib_get_issue.monitor_name || ''}",
-                "pl": "${ib_fields_plan.rows_derived.0.pl || ''}",
-                "pl_classify_only": "${ib_own_route.rows_mapped.0.concludes || false}",
-                "project_key": "${project_key}",
-                "ticket_note": ""
-              },
-              "item_key": "${issue_key}",
-              "item_version": "${ib_get_issue.updated?}",
-              "single_card": true,
-              "target_workflow": "wf_ams_w1_02"
-            },
-            "skill_ref": {
-              "skill_id": "workflow_handoff",
-              "version": "1.3.0"
-            },
-            "title": "Tiếp nhận (MANUAL): gắn Monitor (+ Assignee / PL / Epic theo cấu hình) sớm qua WF-W1-02 — chỉ khi ticket đang Open và chưa có Monitor AMS",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-24.1#0.1m",
+            "title": "Monitor được chọn khi chạy: đọc email tài khoản Jira (người đứng tên mọi tra cứu aegis, #2218)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
               "s00a_jira_get_issue",
               "s00r_required",
-              "ib_fields_handoff"
+              "ib_monitor_email"
             ],
             "id": "s00b_ticket_facts",
             "inputs": {
               "rows": [
                 {
-                  "fields_card": "${ib_fields_handoff.target_workflow?}",
                   "issue_key": "${issue_key}",
                   "key": "${s00r_required.rows_derived.0.key}",
-                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
-                  "monitor_reassign": "${ib_fields_plan.rows_derived.0.monitor_reassign?}",
+                  "monitor_email": "${ib_monitor_email.email?}",
                   "req_rules": "${s00r_required.rows_derived.0.rules}",
                   "text": "${s00r_required.rows_derived.0.text}",
                   "ticket_error": "${s00a_jira_get_issue.tool_error?}",
-                  "typed": "${order_code?}"
+                  "typed": "${order_code?}",
+                  "missing_list": "${s00r_required.rows_derived.0.missing_list?}"
                 }
               ]
             },
@@ -55088,16 +55205,8 @@
                   "expr": "cell_text(col['monitor_email'])"
                 },
                 {
-                  "as": "fields_card",
-                  "expr": "1 if cell_text(col['fields_card']) != '' else 0"
-                },
-                {
-                  "as": "reassign",
-                  "expr": "1 if col['monitor_reassign'] in [True, 'true', 'True', 1] and col['fields_card'] == 1 else 0"
-                },
-                {
                   "as": "has_monitor",
-                  "expr": "1 if col['monitor_email'] != '' and col['reassign'] == 0 else 0"
+                  "expr": "1 if col['monitor_email'] != '' else 0"
                 },
                 {
                   "as": "ticket_unread",
@@ -55164,8 +55273,12 @@
                   "expr": "1 if regex_match(col['code'], '^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{3,63}$') else 0"
                 },
                 {
+                  "as": "image_missing",
+                  "expr": "any('ảnh lỗi' in cell_text(v) for v in (col['missing_list'] or []))"
+                },
+                {
                   "as": "lookup",
-                  "expr": "[{'order_code': col['code'], 'monitor_email': col['monitor_email']}] if col['ticket_unread'] == 0 and col['has_monitor'] == 1 and col['code_valid'] == 1 else []"
+                  "expr": "[{'order_code': col['code'], 'monitor_email': col['monitor_email']}] if col['ticket_unread'] == 0 and col['has_monitor'] == 1 and col['code_valid'] == 1 and not col['image_missing'] else []"
                 },
                 {
                   "as": "go",
@@ -55178,7 +55291,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-24.1#2.1",
-            "title": "Dữ kiện ticket: mã đơn ecom (theo dòng mã đơn của bảng W1), Monitor của ticket",
+            "title": "Dữ kiện ticket: mã đơn ecom (theo dòng mã đơn của bảng W1), Monitor do người chạy chọn (phiên SSO tra aegis)",
             "type": "ai_generated"
           },
           {
@@ -55201,38 +55314,23 @@
               "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-24.1#4.1",
-            "title": "Tra RSA Ecom Long Châu (aegis lc-rsa-order-read): chi tiết đơn — trạng thái, kênh bán, giờ đẩy đơn, thanh toán — bằng phiên đăng nhập của Monitor ticket (Bước 4.1)",
+            "title": "Tra RSA Ecom Long Châu (aegis lc-rsa-order-read): chi tiết đơn — trạng thái, kênh bán, giờ đẩy đơn, thanh toán — bằng phiên đăng nhập của Monitor được chọn (Bước 4.1)",
             "type": "ai_generated"
           },
           {
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error}) nên chưa biết Monitor và mã đơn — chưa tra đơn, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại.",
-                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 1"
+                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 1",
+                  "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error}) nên chưa biết mã đơn — chưa tra đơn, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại."
                 },
                 {
-                  "reason": "Monitor hiện tại của ticket không thuộc đội AMS — INC-24.1 tra RSA Ecom bằng phiên đăng nhập của Monitor AMS, nên chưa tra đơn ${s00b_ticket_facts.rows_derived.0.code}, chưa kết luận. Đã mở phiếu WF-W1-02 để AMS gắn lại Monitor; gắn xong thì chạy lại.",
-                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor != 1 and s00b_ticket_facts.rows_derived.0.reassign == 1"
-                },
-                {
-                  "reason": "Ticket chưa có Monitor — INC-24.1 tra RSA Ecom bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${s00b_ticket_facts.rows_derived.0.code}, chưa kết luận. Đã mở phiếu WF-W1-02 để AMS chọn Monitor; AMS duyệt phiếu thì WF-W1-01 chạy tiếp ticket với Monitor đã gắn.",
-                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor != 1 and s00b_ticket_facts.rows_derived.0.reassign != 1 and s00b_ticket_facts.rows_derived.0.fields_card == 1"
-                },
-                {
-                  "reason": "Ticket chưa có Monitor — INC-24.1 tra RSA Ecom bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${s00b_ticket_facts.rows_derived.0.code}, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại.",
-                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor != 1 and s00b_ticket_facts.rows_derived.0.reassign != 1 and s00b_ticket_facts.rows_derived.0.fields_card != 1"
-                },
-                {
-                  "reason": "Mã đơn nhập tay «${s00b_ticket_facts.rows_derived.0.typed_rejected}» không phải mã đơn ecom (sai dạng hoặc là mã ticket) và ticket chưa có mã đơn — chưa tra RSA Ecom. AMS nhập đúng mã đơn rồi chạy lại.",
-                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor == 1 and s00b_ticket_facts.rows_derived.0.code_valid != 1 and s00b_ticket_facts.rows_derived.0.typed_rejected != ''"
-                },
-                {
-                  "reason": "Ticket chưa có mã đơn ecom — chưa tra RSA Ecom. AMS nhập mã đơn rồi chạy lại.",
-                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor == 1 and s00b_ticket_facts.rows_derived.0.code_valid != 1 and s00b_ticket_facts.rows_derived.0.typed_rejected == ''"
+                  "reason": "Monitor ${monitor} đã chọn không có email trên tài khoản Jira (hoặc không tìm thấy tài khoản) — INC-24.1 tra đơn và phiếu phân công RSA bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn, chưa kết luận. Chọn Monitor khác trong danh sách AMS (hoặc bổ sung email cho tài khoản Jira) rồi chạy lại.",
+                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 0 and s00b_ticket_facts.rows_derived.0.has_monitor != 1"
                 }
               ],
-              "reason": "Chưa tra đơn, chưa kết luận: chưa đọc được ticket, ticket chưa có Monitor hoặc chưa có mã đơn — AMS kiểm ticket rồi chạy lại."
+              "reason": "Chưa tra đơn do thiếu dữ kiện trên ticket.",
+              "unless": "s00b_ticket_facts.rows_derived.0.ticket_unread == 0 and s00b_ticket_facts.rows_derived.0.has_monitor == 1 and (s00b_ticket_facts.rows_derived.0.code_valid != 1 or s00b_ticket_facts.rows_derived.0.image_missing)"
             },
             "depends_on": [
               "s01a_get_order_history"
@@ -55475,7 +55573,7 @@
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-24.1#4.2",
-            "title": "Tra màn Phân công RSA Ecom (aegis lc-rsa-ecom-assignment-read), trang 1, bằng phiên đăng nhập của Monitor ticket (Bước 4.2)",
+            "title": "Tra màn Phân công RSA Ecom (aegis lc-rsa-ecom-assignment-read), trang 1, bằng phiên đăng nhập của Monitor được chọn (Bước 4.2)",
             "type": "ai_generated"
           },
           {
@@ -56175,7 +56273,7 @@
                   "value": "${s01b_order_facts.rows_derived.0.pay_phrase}"
                 }
               ],
-              "source_note": "Đọc từ màn chi tiết đơn của hệ thống bán hàng ecom Long Châu bằng phiên đăng nhập của Monitor ticket; không phải ảnh chụp màn hình. Giờ theo giờ Việt Nam.",
+              "source_note": "Đọc từ màn chi tiết đơn của hệ thống bán hàng ecom Long Châu bằng phiên đăng nhập của Monitor được chọn; không phải ảnh chụp màn hình. Giờ theo giờ Việt Nam.",
               "title": "Chi tiết đơn ecom"
             },
             "params": {
@@ -56224,7 +56322,7 @@
                 }
               ],
               "rows": "${s02d_ticket_rows.rows_derived}",
-              "source_note": "Đọc từ màn Quản lý phân công của hệ thống bán hàng ecom Long Châu bằng phiên đăng nhập của Monitor ticket; chỉ phiếu có mã đơn đúng bằng mã đơn của ticket; giờ theo giờ Việt Nam; «---» = phiếu chưa có giờ phân công.",
+              "source_note": "Đọc từ màn Quản lý phân công của hệ thống bán hàng ecom Long Châu bằng phiên đăng nhập của Monitor được chọn; chỉ phiếu có mã đơn đúng bằng mã đơn của ticket; giờ theo giờ Việt Nam; «---» = phiếu chưa có giờ phân công.",
               "title": "Màn Quản lý phân công — phiếu của đơn"
             },
             "params": {
@@ -56294,7 +56392,7 @@
             "depends_on": [
               "s03c_evidence_assignment"
             ],
-            "guard": "s03b_conclusion.rows_mapped.0.check_id",
+            "guard": "s03b_conclusion.rows_mapped.0.check_id or (s00b_ticket_facts.rows_derived.0.ticket_unread == 0 and s00b_ticket_facts.rows_derived.0.has_monitor == 1 and s00b_ticket_facts.rows_derived.0.go == 0)",
             "id": "s03d_ticket_text",
             "inputs": {
               "rows": [
@@ -56302,7 +56400,7 @@
                   "assigned_text": "${s02c_compare.rows_derived.0.assigned_text?}",
                   "assignee": "${s02b_assignment_facts.rows_derived.0.assignee?}",
                   "channel_text": "${s01b_order_facts.rows_derived.0.channel_text?}",
-                  "check_id": "${s03b_conclusion.rows_mapped.0.check_id}",
+                  "check_id": "${s03b_conclusion.rows_mapped.0.check_id?}",
                   "evidence_assign_filename": "ecom-assignment-${run_id}.png",
                   "evidence_assign_ref": "${s03c_evidence_assignment.report.ref?}",
                   "evidence_order_filename": "ecom-order-${run_id}.png",
@@ -56321,7 +56419,9 @@
                   "status_text": "${s01b_order_facts.rows_derived.0.status_text?}",
                   "ticket_count": "${s02b_assignment_facts.rows_derived.0.ticket_count?}",
                   "timed_count": "${s02b_assignment_facts.rows_derived.0.timed_count?}",
-                  "unassigned_count": "${s02b_assignment_facts.rows_derived.0.unassigned_count?}"
+                  "unassigned_count": "${s02b_assignment_facts.rows_derived.0.unassigned_count?}",
+                  "code_valid": "${s00b_ticket_facts.rows_derived.0.code_valid}",
+                  "image_missing": "${s00b_ticket_facts.rows_derived.0.image_missing}"
                 }
               ]
             },
@@ -56330,7 +56430,7 @@
               "derivations": [
                 {
                   "as": "cid",
-                  "expr": "cell_text(col['check_id'])"
+                  "expr": "cell_text(col['check_id']) or 'ticket_info_missing'"
                 },
                 {
                   "as": "assignment_note",
@@ -56343,10 +56443,6 @@
                 {
                   "as": "conclusion_sentence",
                   "expr": "'Kết luận: ' + ('đơn không có trên hệ thống bán hàng ecom (hệ thống bán hàng từ chối hoặc không trả đơn).' if col['cid'] == 'order_not_found' else ('đơn bị phân công về sale ecom sau giờ đẩy đơn (ảnh chi tiết đơn và màn Quản lý phân công đính kèm).' if col['is_error'] == 1 else ('không lỗi phân công: đơn đã thanh toán / đẩy đơn và không có phiếu phân công nào của đơn trên màn Quản lý phân công (ảnh chi tiết đơn và màn Quản lý phân công đính kèm).' if col['cid'] == 'assignment_not_found' else ('không lỗi phân công.' if col['cid'] == 'not_an_error' else 'chưa có.'))))"
-                },
-                {
-                  "as": "ticket_note",
-                  "expr": "join_text([x for x in [cell_text(col['order_note']), col['assignment_note'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
                 },
                 {
                   "as": "evidence_files",
@@ -56377,8 +56473,16 @@
                   "expr": "('[~' + regex_extract(cell_text(col['reporter_user']), '^\\\\s*([A-Za-z0-9._-]{2,64})\\\\s*$', 1) + ']') if regex_extract(cell_text(col['reporter_user']), '^\\\\s*([A-Za-z0-9._-]{2,64})\\\\s*$', 1) else 'anh/chị'"
                 },
                 {
+                  "as": "ask_for",
+                  "expr": "join_text([text for text, missing in [['mã đơn hàng ecom', col['code_valid'] != 1], ['ảnh lỗi đính kèm', col['image_missing']]] if missing], ' và ') if col['cid'] == 'ticket_info_missing' else ('mã đơn hàng ecom chính xác' if col['cid'] == 'order_not_found' else ('ảnh chi tiết đơn có thời gian đẩy đơn' if col['cid'] in ['order_fields_missing', 'push_time_missing'] else ('ảnh màn Quản lý phân công có mã đơn và thời gian phân công' if col['cid'] == 'assignment_unresolved' else '')))"
+                },
+                {
                   "as": "reply_text",
-                  "expr": "('Yêu cầu đã được hỗ trợ hoàn tất. Nhờ ' + col['reporter_tag'] + ' kiểm tra lại giúp em nhé.') if col['cid'] == 'assignment_not_found' else ''"
+                  "expr": "('AMS đã tiếp nhận yêu cầu. Nhờ ' + col['reporter_tag'] + ' bổ sung giúp em ' + col['ask_for'] + ' để AMS kiểm tra tiếp nhé.') if col['ask_for'] else (('Yêu cầu đã được hỗ trợ hoàn tất. Nhờ ' + col['reporter_tag'] + ' kiểm tra lại giúp em nhé.') if col['cid'] == 'assignment_not_found' else '')"
+                },
+                {
+                  "as": "ticket_note",
+                  "expr": "col['reply_text'] if col['ask_for'] and col['cid'] != 'order_not_found' else (join_text([x for x in [cell_text(col['order_note']), col['assignment_note'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n'))"
                 },
                 {
                   "as": "issue_type_to",
@@ -56394,7 +56498,15 @@
                 },
                 {
                   "as": "handoff_confirmed",
-                  "expr": "False if col['cid'] == 'order_not_found' else None"
+                  "expr": "col['is_error'] == 1"
+                },
+                {
+                  "as": "reply_to_testing",
+                  "expr": "col['cid'] in ['not_an_error', 'assignment_not_found']"
+                },
+                {
+                  "as": "reply_only",
+                  "expr": "bool(col['ask_for']) and col['cid'] != 'order_not_found'"
                 }
               ]
             },
@@ -56403,28 +56515,24 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-24.1#5",
-            "title": "Viết ghi chú ticket (dữ kiện đơn, màn Phân công, kết luận), danh sách ảnh, câu phản hồi Requester, đổi loại ticket khi không lỗi",
+            "title": "Chuẩn bị kết luận, ảnh bằng chứng hoặc lời nhắn xin bổ sung cho W1-02",
             "type": "ai_generated"
           },
           {
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "reason": "Không tra được PL + đội cho kết luận assigned_after_push của project ${project_key} trong bảng ams_w2_conclusions — chưa chuyển WF-W1-02; AMS bổ sung bảng hoặc khai PL rồi chạy lại.",
-                  "when": "s03b_conclusion.rows_mapped.0.check_id == 'assigned_after_push' and not pl and not s03b_conclusion.rows_mapped.0.conclusion"
-                },
-                {
-                  "reason": "Chưa kết luận: ${s03a_detect.decisions.0.reason} — AMS kiểm tay rồi chạy lại.",
-                  "when": "s03b_conclusion.rows_mapped.0.check_id in ['order_fields_missing', 'assignment_unresolved', 'push_time_missing']"
+                  "when": "s03b_conclusion.rows_mapped.0.check_id == 'assigned_after_push' and not pl and not s03b_conclusion.rows_mapped.0.conclusion",
+                  "reason": "Không tra được PL + đội cho kết luận assigned_after_push của project ${project_key} trong bảng ams_w2_conclusions — chưa chuyển WF-W1-02; AMS bổ sung bảng hoặc khai PL rồi chạy lại."
                 }
               ],
               "reason": "Chưa chuyển WF-W1-02 — AMS kiểm tay rồi chạy lại.",
-              "unless": "not s03b_conclusion.rows_mapped.0.check_id"
+              "unless": "not s03d_ticket_text.rows_derived.0.cid"
             },
             "depends_on": [
               "s03d_ticket_text"
             ],
-            "guard": "s03b_conclusion.rows_mapped.0.check_id in ['assigned_after_push', 'not_an_error', 'order_not_found', 'assignment_not_found'] and (s03b_conclusion.rows_mapped.0.check_id != 'assigned_after_push' or pl or s03b_conclusion.rows_mapped.0.conclusion)",
+            "guard": "s03d_ticket_text.rows_derived.0.cid and (s03d_ticket_text.rows_derived.0.cid != 'assigned_after_push' or pl or s03b_conclusion.rows_mapped.0.conclusion)",
             "id": "s03e_handoff",
             "params": {
               "allowed_targets": [
@@ -56438,7 +56546,11 @@
                 "monitor",
                 "pl",
                 "reply_cause",
-                "reply_result"
+                "reply_result",
+                "reply_text",
+                "reply_to_testing",
+                "assignee_from_monitor",
+                "reply_only"
               ],
               "handoff_inputs": {
                 "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
@@ -56449,14 +56561,17 @@
                 "issue_type": "${issue_type}",
                 "issue_type_to": "${s03d_ticket_text.rows_derived.0.issue_type_to}",
                 "labels": "${s03b_conclusion.rows_mapped.0.labels?}",
-                "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "monitor": "${monitor}",
                 "pl": "${s03d_ticket_text.rows_derived.0.handoff_pl?}",
                 "project_key": "${project_key}",
                 "reply_action": "${s03d_ticket_text.rows_derived.0.reply_action}",
                 "reply_cause": "${s03d_ticket_text.rows_derived.0.reply_cause}",
                 "reply_result": "${s03d_ticket_text.rows_derived.0.reply_result}",
                 "reply_text": "${s03d_ticket_text.rows_derived.0.reply_text}",
-                "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
+                "reply_to_testing": "${s03d_ticket_text.rows_derived.0.reply_to_testing}",
+                "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}",
+                "assignee_from_monitor": "${s03d_ticket_text.rows_derived.0.reply_to_testing}",
+                "reply_only": "${s03d_ticket_text.rows_derived.0.reply_only}"
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
@@ -56468,14 +56583,14 @@
               "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-24.1#5",
-            "title": "Kết luận → WF-W1-02, một phiếu cho mọi kết luận (phân công sau giờ đẩy đơn ⇒ PL1.2, team RSA ecom + 2 ảnh; không lỗi ⇒ phản hồi tình trạng thanh toán, đổi loại ticket Support Request; không thấy đơn ⇒ hỏi lại Requester; không thấy phiếu của đơn ⇒ chưa kết luận, Monitor kiểm tay, báo Requester đang chuyển team kiểm tra); ghi sau khi Monitor duyệt (Bước 5 / 8)",
+            "title": "Chuyển kết quả sang W1-02 để AMS duyệt và cập nhật Jira",
             "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_24_1"
       },
-      "description": "Đơn ecom đã thanh toán / đẩy COD / hoàn tất vẫn phân công về sale ecom. Đầu vào: mã đơn ecom; ảnh lỗi (đơn hàng, màn Quản lý phân công). Kết quả: Bước 5: giờ phân công sau giờ đẩy đơn → PL1.2; Bước 8: không lỗi → phản hồi Requester tình trạng thanh toán; không thấy phiếu phân công của đơn → chưa kết luận, Monitor kiểm tay.",
+      "description": "Kiểm tra đơn ecom vẫn phân công về sale ecom sau khi đẩy đơn. Chuyển W1-02 để duyệt kết luận: có lỗi chuyển Confirm và gán theo bảng; không lỗi đổi Support Request, gán Monitor và chuyển Testing; thiếu thông tin thì hỏi người tạo ticket.",
       "domain": "ams",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_24_1.jsonl",
       "id": "wf_ams_inc_24_1",
@@ -56504,7 +56619,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.3.1"
+      "version": "1.6.1"
     },
     {
       "data_classes": [

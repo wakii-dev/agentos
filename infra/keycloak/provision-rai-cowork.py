@@ -251,6 +251,10 @@ def desired_client() -> dict:
             # the attack PKCE exists to stop for a public client.
             "pkce.code.challenge.method": "S256",
             "oauth2.device.authorization.grant.enabled": "true",
+            # Where the realm's logout page sends the browser back once the logout, the
+            # company IdP's leg included, is over; the app ends its own session only then
+            # (#3374). Loopback, any port, like the login redirect below.
+            "post.logout.redirect.uris": "http://127.0.0.1/signed-out",
         },
         # Loopback, ANY port (RFC 8252 §7.3): no port here — Keycloak ignores the
         # loopback port when matching. NOT `127.0.0.1:*/callback`: a mid-URI `*` is

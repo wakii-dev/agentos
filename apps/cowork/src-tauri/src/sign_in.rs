@@ -14,7 +14,8 @@
 //! for weeks to whoever copied it: it goes on one list ([`HostState::end_old_sessions`]),
 //! which the keeper works off, so a machine that was offline tries again.
 
-use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, SystemTime};
 
 use crate::auth::{self, Tokens};
@@ -106,21 +107,25 @@ impl SignIn {
     }
 }
 
-/// Counts a login in the browser for as long as it lives.
-pub struct SigningIn<'a>(&'a HostState);
+/// Counts a login or a logout in the browser for as long as it lives. Owned, so a task
+/// that waits for the browser can hold it (#3374).
+pub struct SigningIn(Arc<AtomicU32>);
 
-impl Drop for SigningIn<'_> {
+impl Drop for SigningIn {
     fn drop(&mut self) {
-        self.0.signing_in.fetch_sub(1, Ordering::AcqRel);
+        self.0.fetch_sub(1, Ordering::AcqRel);
     }
 }
 
 impl HostState {
     /// No old session is ended while the person is at the login page: the new sign-in may
-    /// turn out to continue that very session.
-    pub fn signing_in(&self) -> SigningIn<'_> {
+    /// turn out to continue that very session. Nor while the browser logs the person out
+    /// (#3374): through a company IdP the realm's logout page leaves for the IdP and comes
+    /// back for that session, and an end on the realm meanwhile removes it, so the person
+    /// lands on Keycloak's "Unexpected error when authenticating with identity provider".
+    pub fn signing_in(&self) -> SigningIn {
         self.signing_in.fetch_add(1, Ordering::AcqRel);
-        SigningIn(self)
+        SigningIn(Arc::clone(&self.signing_in))
     }
 
     /// Puts a sign-in this app will not use on the list to end.
@@ -139,10 +144,31 @@ impl HostState {
         }
     }
 
+    /// Signs out here and holds every end on the realm until the returned [`SigningIn`] is
+    /// dropped: the caller drops it once the browser is back from the realm's logout
+    /// (#3374). The hold comes FIRST, so not even a keeper pass already running ends the
+    /// session in between.
+    pub fn sign_out_held(&self) -> (Result<(), IpcError>, SigningIn) {
+        let held = self.signing_in();
+        (self.sign_out(), held)
+    }
+
     /// Ends the retired sessions on the realm. One that fails stays for the next call, up
     /// to [`END_TRIES`]; one the sign-in in use continues is left alone for good.
     pub async fn end_old_sessions(&self, config: &auth::OidcConfig) {
-        if self.signing_in.load(Ordering::Acquire) > 0 {
+        self.end_listed(config, true).await;
+    }
+
+    /// The same when the app quits: the list lives in memory only, so what is not ended now
+    /// stays usable on the realm for weeks. No login or logout in the browser can still use
+    /// a session of this app, so nothing is held back.
+    pub async fn end_old_sessions_at_exit(&self, config: &auth::OidcConfig) {
+        self.end_listed(config, false).await;
+    }
+
+    async fn end_listed(&self, config: &auth::OidcConfig, hold: bool) {
+        let held = || hold && self.signing_in.load(Ordering::Acquire) > 0;
+        if held() {
             return;
         }
         let list = std::mem::take(&mut *self.retired.lock().expect("retired lock poisoned"));
@@ -151,7 +177,7 @@ impl HostState {
         }
         let client = auth::oidc_client(config);
         for (old, tries) in list {
-            if self.signing_in.load(Ordering::Acquire) > 0 {
+            if held() {
                 let mut list = self.retired.lock().expect("retired lock poisoned");
                 list.push((old, tries)); // a login began during this pass
                 continue;

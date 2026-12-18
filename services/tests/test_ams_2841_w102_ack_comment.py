@@ -38,6 +38,10 @@ BEFORE_S07A = (
     " and not s00_run_inputs.rows_derived.0.chat_decided_run and not (s00_run_inputs."
     "rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.team_handover)")
 WRITES = ("s06qb_jira_add_comment", "s06qe_jira_transition")
+#: #3343: the Start Date cluster that follows s06qe (clock_now → stamp → write), owned by the follow_up rule.
+START_DATE = ("s06qf_now", "s06qg_start_stamp", "s06qh_start_date",
+              # the cluster of s07c carries its guard, which reads s06qa / s06qd (#3026)
+              "s07d_now", "s07e_start_stamp", "s07f_start_date")
 #: #3026: the part of the s06qe guard that is not shared with s07c; s07c runs when it is false.
 CONFIRMS = ("s06qa_ack_text.rows_derived.0.confirm_go and "
             "s06qd_confirm_target.rows_derived.0.go")
@@ -73,7 +77,7 @@ def _derive(step_id: str, row: dict, wf_id: str = "wf_ams_w1_02") -> dict:
 
 def test_the_table_has_the_ack_column_and_only_tads_sr_05_1_fills_it():
     t = _table("ams_use_case_fields")
-    assert t["version"] == "1.62.0" and "ack_comment" in t["description"]
+    assert t["version"] == "1.63.0" and "ack_comment" in t["description"]
     assert {"name": "ack_comment", "type": "string"} in t["columns"]
     filled = {(r["project"], r["use_case"]): r["ack_comment"] for r in t["rows"] if r["ack_comment"]}
     assert filled == {("TADS", "SR-05.1"): ACK}
@@ -162,9 +166,9 @@ def test_only_the_fields_handoff_carries_the_ack_comment_to_w1_02():
 
 
 def test_the_versions():
-    assert (_wf("wf_ams_w1_01")["version"], _wf("wf_ams_w1_02")["version"]) == ("1.169.0", "2.5.0")
+    assert (_wf("wf_ams_w1_01")["version"], _wf("wf_ams_w1_02")["version"]) == ("1.172.1", "2.7.0")
     overlay = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
-    assert overlay["workflows"]["wf_ams_w1_02"]["version"] == "2.3.1"
+    assert overlay["workflows"]["wf_ams_w1_02"]["version"] == "2.7.0"
     for doc in (_pack(), overlay):
         assert any(c.startswith("#2841 (2026-12-08, AMS anh Khải, TADS-68458):") for c in doc["_comment"])
         assert any(c.startswith("#2870 (2026-12-08): W1-02 1.63.1") for c in doc["_comment"])
@@ -201,7 +205,7 @@ def test_the_lane_adds_no_owner_credential_usage():
     assert wf["mcp_server_strategies"]["jira-write"] == "item_actor_pat"
     mcp = {sid: s["skill_ref"]["skill_id"] for sid, s in _steps("wf_ams_w1_02").items()
            if sid.startswith("s06q") and s["skill_ref"]["skill_id"].startswith("mcp_")}
-    assert set(mcp) == set(WRITES)
+    assert set(mcp) == set(WRITES) | {"s06qh_start_date"}
     assert all(k.startswith("mcp_jira_write_") for k in mcp.values()), mcp
 
 
@@ -266,7 +270,7 @@ def test_no_step_of_before_refers_to_the_new_steps():
         for sid, step in _steps(wf_id).items():
             # #3026: s07c reads s06qd / s06qa so that one run has exactly one transition to 1. Confirm
             if wf_id == "wf_ams_w1_02" and (
-                    sid in NEW or sid in (READ, "s07b_transition", "s07c_jira_transition")):
+                    sid in NEW or sid in START_DATE or sid in (READ, "s07b_transition", "s07c_jira_transition")):
                 continue
             assert "s06q" not in json.dumps(step, ensure_ascii=False), (wf_id, sid)
 

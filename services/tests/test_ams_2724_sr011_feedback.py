@@ -6,7 +6,8 @@ SYNTHETIC paraphrases of the two tickets (invented codes and names; the ticket f
    for a ticket without / with an image (``ams_use_case_route`` 1.4.0, column ``image``), and SR-01.1 has one such row.
 2. Bước 2.1: a ticket that names BOTH the LC code and the TCQG code needs no name (VADS-35362 has none); the person must then hold both.
 3. Title and Description naming different customers ⇒ ``title_desc_mismatch``, asked with the AMS comment, before any search.
-4. Every handed-off conclusion carries ``start_on_conclusion`` (Start Date) — W1-02 then also writes the tracking label (Oshin).
+4. W1-02 writes the tracking label (Oshin) on every handed-off conclusion. Start Date is no longer a hand-off value (#2724 passed
+   ``start_on_conclusion``; #3343, B 2026-12-18: W1-02 writes it after its own transition, none when the ticket is not moved).
 
 Red when reverted: without the image row the no-image ticket ties again; without ``both_codes`` the happy case is need_info; without the
 Title/Description check VADS-35364 is need_info («đúng MỘT mã»); without the stop list a request phrase is read as a name.
@@ -64,7 +65,7 @@ def test_the_route_skill_and_the_keyword_table_carry_the_image_column():
     step = next(s for s in _wf(_w1(), "wf_ams_w1_01")["definition"]["steps"] if s["id"] == "s07a_project_key")
     assert step["skill_ref"] == {"skill_id": "ams_use_case_route", "version": "1.5.0"}
     table = _w1_table("ams_use_case_keywords")
-    assert table["version"] == "1.51.1" and {"name": "image", "type": "string"} in table["columns"]
+    assert table["version"] == "1.52.0" and {"name": "image", "type": "string"} in table["columns"]
     rows = [r for r in table["rows"] if r.get("image")]
     assert rows == [{"use_case": "SR-01.1", "all_of": ["(?i)gỡ\\ mã\\ (?:\\S+\\ ){0,3}trên\\ profile"], "none_of": [], "weight": 0.5,
                      "project": "VADS", "image": "none"}]
@@ -174,15 +175,17 @@ def test_a_match_without_a_name_says_both_codes_matched_and_goes_to_the_team():
 # ── 4. what W1-02 receives ────────────────────────────────────────────────────────────────────────────────
 
 
-def test_every_handed_off_conclusion_has_a_row_and_a_start_date():
+def test_every_handed_off_conclusion_has_a_row_and_start_date_is_left_to_w1_02():
     rows = {r["conclusion"]: r for r in _table()["rows"]}
     t = rows["title_desc_mismatch"]
     assert (t["pl"], t["team"], t["epic"], t["assignee"]) == ("", "", "", "")
     step = next(s for s in _wf()["definition"]["steps"] if s["id"] == "s02d_ticket_text")
-    start = next(d for d in step["params"]["derivations"] if d["as"] == "start_on_conclusion")["expr"]
-    assert start == "'today' if col['verdict'] in ['matched', 'mismatch', 'not_found', 'need_info', 'title_desc_mismatch'] else ''"
+    # #3343 (B 2026-12-18): no per-use-case Start Date value — W1-02 writes it after ITS transition; an ask-back
+    # conclusion that does not move the ticket writes none (#2724 had «'today' on every handed-off conclusion»)
+    assert "start_on_conclusion" not in {d["as"] for d in step["params"]["derivations"]}
     handoff = next(s for s in _wf()["definition"]["steps"] if s["id"] == "s02e_handoff")
-    assert not {"monitor_only", "fields_only", "labels"} & set(handoff["params"]["handoff_inputs"])  # W1-02 adds Oshin on this card
-    w1_02 = next(i for i in _wf(_w1(), "wf_ams_w1_02")["definition"]["inputs"] if i["name"] == "start_on_conclusion")
-    assert w1_02["handoff_only"] is True
+    assert not {"monitor_only", "fields_only", "labels", "start_on_conclusion"} & set(handoff["params"]["handoff_inputs"])  # W1-02 adds Oshin on this card
+    w1_02 = _wf(_w1(), "wf_ams_w1_02")
+    assert "start_on_conclusion" not in {i["name"] for i in w1_02["definition"]["inputs"]}
+    assert any(s["id"] == "s07kf_start_date" for s in w1_02["definition"]["steps"])  # the lane these conclusions take
     assert json.dumps(_w1_table("ams_ticket_tracking_labels")["rows"]) == '[{"label": "Oshin"}]'

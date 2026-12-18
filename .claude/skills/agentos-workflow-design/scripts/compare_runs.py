@@ -24,6 +24,7 @@ from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _stdio  # noqa: E402,F401  (UTF-8 output on Windows)
 from _api import ApiError, call  # noqa: E402
 from _rule_cases import same, step_rows  # noqa: E402
 

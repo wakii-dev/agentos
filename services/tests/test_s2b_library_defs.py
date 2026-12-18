@@ -64,7 +64,7 @@ def test_pack_versions_moved_forward_and_stay_ho_shared():
     # 1.31.0: ref_table_header@1.0.0 + read_ref content_kind header (#2613)
     # 1.32.0: file_password_check@1.0.0 + op file_protection (#2763)
     # 1.33.0: write_ref@1.0.0 + op write_ref (#2830)
-    assert load_pack("library-table")["pack_version"] == "1.34.0"  # 1.34.0: ref_table_header@1.1.0 sample_rows (#3342)
+    assert load_pack("library-table")["pack_version"] == "1.35.0"  # 1.35.0: clock_now + start_date_stamp (#3343); 1.34.0: ref_table_header@1.1.0 sample_rows (#3342)
     assert load_pack("library-text")["pack_version"] == "1.4.0"  # #2570: text_draft@1.1.0
     for pack_id in S2B_DEFS:
         assert load_pack(pack_id)["deployment"] == {"kind": "ho_shared", "tenants": list(TENANTS)}

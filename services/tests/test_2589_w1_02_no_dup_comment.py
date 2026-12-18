@@ -92,4 +92,4 @@ def test_the_conclusion_lane_checks_the_override_text_it_posts():
 
 
 def test_version_moved():
-    assert _w1_02()["version"] == "2.5.0"  # #2934 (and earlier bumps)
+    assert _w1_02()["version"] == "2.7.0"  # #3378  # #2934 (and earlier bumps)

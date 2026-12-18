@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3343 (2026-12-17, spec jira-transition-start-date R-5 / T-6): SR-01.1 2.5.2 — bàn giao sang WF-W1-02 thôi truyền ô ngày bắt đầu khi kết luận; derivation cùng tên của s02d_ticket_text bỏ theo. W1-02 2.4.0 tự ghi Start Date khi chuyển trạng thái. Tiêu đề / mô tả sửa theo. Không đổi gì khác.",
     "#2724 (2026-12-10, E2E VADS-35386 / VADS-35387): wf_ams_sr_01_1 2.5.1 — kết luận nhờ requester (need_info / mismatch / not_found / title_desc_mismatch) bàn giao reply_only = true: ticket chỉ có MỘT comment mẫu AMS (không thêm đoạn tóm tắt + ghi chú của W1-02, như SR-01.2); khớp mà ticket không ghi họ tên ⇒ câu báo requester và ghi chú nói «mã LC Vaccine và mã TCQG trên ticket khớp», không nói «mã và họ tên».",
     "#2724 (2026-12-10, feedback AMS VADS-35362 / VADS-35364): wf_ams_sr_01_1 2.5.0 — họ tên không bắt buộc khi ticket ghi đủ cả mã LC Vaccine và mã TCQG (người khớp phải có đúng cả hai mã); kết luận mới title_desc_mismatch (Title và Description ghi khách khác nhau, ưu tiên trước mọi kiểm khác) với comment AMS «Title/Description thông tin Khách hàng không khớp nhau, nhờ @reporter kiểm tra lại.»; comment theo mẫu AMS (Bước 6 «Nhờ @assignee hỗ trợ yêu cầu này giúp AMS ạ.», Bước 8 không khớp / thiếu thông tin); bàn giao start_on_conclusion = today cho mọi kết luận (Start Date như SR-01.2). Bảng ams_w5_tcqg_conclusions 2.2.0.",
     "2.4.0 (#2724, bảng AMS verify 2026-12-09, bước 4.3 + Bước 5): (1) ảnh kết quả đính kèm ticket (s02c_evidence) CHỈ khi kết luận matched (AMS 4.3 đi sau 4.2 khớp; lệch / không thấy đi thẳng Bước 8 không ảnh); ảnh là kết quả tra RSA ở 4.1 của đúng người khớp (hồ sơ hoặc thành viên gia đình): cột «Mã LC Vaccine» (lcvId), «Họ tên» (name đúng như RSA), «Mã TCQG» (nationalVaccineCode, trống ⇒ «chưa có»), «Kết quả» («Khớp thông tin trên hệ thống»). ĐẢO quy tắc Draft 4 «không tên trong ảnh» theo yêu cầu của B và AMS: họ tên từ RSA CHỈ nằm trong các dòng của ảnh, KHÔNG vào ticket_note, reply_*, team_comment hay bàn giao; không SĐT / ngày sinh / địa chỉ / người giám hộ. (2) matched ⇒ PL Vaccine + Assignee anhblv1 (bảng ams_w5_tcqg_conclusions 2.1.0: assignee = anhblv1, bỏ team rsa_vaccine; bàn giao gửi assignee tường minh như SR-15.1, W1-02 gắn đúng người này, Epic VADS-998 giữ), lời nhờ trong team_comment không gọi «chị». (3) Mã LC Vaccine nhận cả LP… và LCV… (số chữ số không cố định, như SR-18.1 #2824 / VADS-35232): s00b xếp LCV như LP (LC ưu tiên hơn TCQG), viết hoa khi tra; dòng customer_code / full_name của SR-01.1 trong W1 nhận LCV.",
@@ -10,7 +11,7 @@
   ],
   "workflow": {
     "id": "wf_ams_sr_01_1",
-    "version": "2.5.1",
+    "version": "2.5.2",
     "status": "published",
     "domain": "ams",
     "name": "SR-01.1 - Hỗ trợ cập nhật thông tin khách hàng – Cập nhật/gỡ mã TCQG (Tiêm chủng Quốc gia) trên profile khách hàng.",
@@ -28,7 +29,7 @@
       "ticket_attachment"
     ],
     "data_purpose": "Đọc ticket và tìm khách hàng tiêm chủng Long Châu (RSA Vaccine) theo MỘT mã ghi trên ticket (mã LC Vaccine LP…/LCV… hoặc mã TCQG) bằng tài khoản của Monitor, chỉ để đối chiếu mã và họ tên khách trên ticket với hệ thống; khi khớp, họ tên, mã LC Vaccine và mã TCQG tra được từ hệ thống chỉ được ghi vào MỘT ảnh kết quả đính kèm ticket (AMS Bước 4.3), không vào ghi chú, phản hồi, bàn giao hay nhật ký của quy trình; không lấy số điện thoại, ngày sinh, giấy tờ, địa chỉ hay người giám hộ, không gửi dữ liệu vào LLM ngoài công ty (Nghị định 13/2023, tối thiểu hoá); chỉ đọc, kiểm tra và phản hồi, không ghi RSA, không sửa dữ liệu khách.",
-    "description": "Use case «Cập nhật/gỡ mã TCQG trên profile khách hàng» (SR-01.1, phạm vi kiểm tra và phản hồi, AMS verify 2026-12-09): Bước 2.1 ticket phải có mã khách hàng (mã LC Vaccine LP… / LCV… HOẶC mã TCQG 15 số) và họ tên khách hàng, thiếu ⇒ nhờ requester bổ sung (không gọi RSA); Bước 4.1 tìm khách trên RSA Vaccine theo MỘT mã (mã LC Vaccine ưu tiên) bằng SSO của Monitor, chỉ đọc; Bước 4.2 so mã (hồ sơ hoặc thành viên gia đình) và họ tên đã chuẩn hoá của đúng người đó với ticket; khớp ⇒ Bước 4.3 ảnh kết quả đính kèm ticket (họ tên, mã LC Vaccine, mã TCQG tra từ RSA) rồi Bước 5: một bàn giao sang WF-W1-02: PL Vaccine, Assignee anhblv1, Epic VADS-998, ảnh, ghi chú, báo requester «khớp»; lệch họ tên hoặc không tìm thấy ⇒ Bước 8 nhờ requester kiểm tra lại thông tin so với hệ thống (không ảnh, không PL); từ 2 hồ sơ trở lên hoặc lỗi đọc ⇒ dừng cho người xem. Workflow không ghi RSA (team Vaccine sửa), không tự ghi Jira, không có bước duyệt riêng. 2.5.0 (feedback AMS VADS-35362 / VADS-35364): họ tên không bắt buộc khi ticket ghi đủ cả mã LC Vaccine và mã TCQG (khi đó người khớp phải có đúng cả hai mã); Title và Description ghi khách khác nhau ⇒ comment «Title/Description thông tin Khách hàng không khớp nhau, nhờ @reporter kiểm tra lại.»; comment theo mẫu AMS (Bước 6, Bước 8); mọi kết luận được bàn giao ghi Start Date và label Oshin.",
+    "description": "Use case «Cập nhật/gỡ mã TCQG trên profile khách hàng» (SR-01.1, phạm vi kiểm tra và phản hồi, AMS verify 2026-12-09): Bước 2.1 ticket phải có mã khách hàng (mã LC Vaccine LP… / LCV… HOẶC mã TCQG 15 số) và họ tên khách hàng, thiếu ⇒ nhờ requester bổ sung (không gọi RSA); Bước 4.1 tìm khách trên RSA Vaccine theo MỘT mã (mã LC Vaccine ưu tiên) bằng SSO của Monitor, chỉ đọc; Bước 4.2 so mã (hồ sơ hoặc thành viên gia đình) và họ tên đã chuẩn hoá của đúng người đó với ticket; khớp ⇒ Bước 4.3 ảnh kết quả đính kèm ticket (họ tên, mã LC Vaccine, mã TCQG tra từ RSA) rồi Bước 5: một bàn giao sang WF-W1-02: PL Vaccine, Assignee anhblv1, Epic VADS-998, ảnh, ghi chú, báo requester «khớp»; lệch họ tên hoặc không tìm thấy ⇒ Bước 8 nhờ requester kiểm tra lại thông tin so với hệ thống (không ảnh, không PL); từ 2 hồ sơ trở lên hoặc lỗi đọc ⇒ dừng cho người xem. Workflow không ghi RSA (team Vaccine sửa), không tự ghi Jira, không có bước duyệt riêng. 2.5.0 (feedback AMS VADS-35362 / VADS-35364): họ tên không bắt buộc khi ticket ghi đủ cả mã LC Vaccine và mã TCQG (khi đó người khớp phải có đúng cả hai mã); Title và Description ghi khách khác nhau ⇒ comment «Title/Description thông tin Khách hàng không khớp nhau, nhờ @reporter kiểm tra lại.»; comment theo mẫu AMS (Bước 6, Bước 8); mọi kết luận được bàn giao có label Oshin; Start Date do WF-W1-02 ghi khi chuyển trạng thái.",
     "intent": {
       "examples": [
         "cập nhật mã TCQG sang đúng profile khách hàng",
@@ -1164,7 +1165,7 @@
             "version": "1.0.1"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#3.2",
-          "title": "Ghi chú cho dự án (Bước 5 «Comment», Bước 6 mẫu AMS «Nhờ @assignee hỗ trợ yêu cầu này giúp AMS ạ.»), câu phản hồi requester (Bước 8, đúng mẫu comment AMS), danh sách ảnh bằng chứng, Start Date (= ngày chạy, mọi kết luận được bàn giao) và lý do dừng theo từng kết luận; matched ⇒ PL Vaccine + Assignee anhblv1 + Epic (bảng ams_w5_tcqg_conclusions); need_info / mismatch / not_found / title_desc_mismatch ⇒ không PL, không ảnh, không giao đội, assignee = requester, confirmed = false (nhờ requester bổ sung hoặc kiểm tra lại). Không họ tên, không SĐT từ hệ thống trong chữ (họ tên RSA chỉ nằm trong dòng của ảnh Bước 4.3); kết luận nhờ requester ⇒ reply_only (chỉ một comment mẫu AMS, không comment đề xuất của W1-02)",
+          "title": "Ghi chú cho dự án (Bước 5 «Comment», Bước 6 mẫu AMS «Nhờ @assignee hỗ trợ yêu cầu này giúp AMS ạ.»), câu phản hồi requester (Bước 8, đúng mẫu comment AMS), danh sách ảnh bằng chứng và lý do dừng theo từng kết luận; matched ⇒ PL Vaccine + Assignee anhblv1 + Epic (bảng ams_w5_tcqg_conclusions); need_info / mismatch / not_found / title_desc_mismatch ⇒ không PL, không ảnh, không giao đội, assignee = requester, confirmed = false (nhờ requester bổ sung hoặc kiểm tra lại). Không họ tên, không SĐT từ hệ thống trong chữ (họ tên RSA chỉ nằm trong dòng của ảnh Bước 4.3); kết luận nhờ requester ⇒ reply_only (chỉ một comment mẫu AMS, không comment đề xuất của W1-02)",
           "depends_on": [
             "s02a_detect",
             "s02b_conclusion",
@@ -1245,10 +1246,6 @@
                 "expr": "True if col['verdict'] in ['need_info', 'mismatch', 'not_found', 'title_desc_mismatch'] else False"
               },
               {
-                "as": "start_on_conclusion",
-                "expr": "'today' if col['verdict'] in ['matched', 'mismatch', 'not_found', 'need_info', 'title_desc_mismatch'] else ''"
-              },
-              {
                 "as": "reply_greeting",
                 "expr": "('Dear anh/chị [~' + cell_text(col['reporter_name']) + '],') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else 'Dear anh/chị,'"
               },
@@ -1303,7 +1300,7 @@
             "version": "1.3.0"
           },
           "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#4",
-          "title": "Một bàn giao sang WF-W1-02 cho kết luận có kết quả: matched ⇒ PL Vaccine, Assignee anhblv1 (tường minh), Epic, ảnh Bước 4.3, ghi chú cho dự án, báo requester «khớp»; need_info / mismatch / not_found / title_desc_mismatch ⇒ không PL, không ảnh, không đội, assignee = requester, confirmed = false, nhờ requester bổ sung hoặc kiểm tra lại. ambiguous / read_failed / no_monitor / out_of_scope ⇒ không bàn giao, dừng cho người xem. Mọi kết luận được bàn giao ghi Start Date = ngày chạy (start_on_conclusion) và label theo dõi (Oshin) do WF-W1-02 gắn. Không ghi RSA, không bước duyệt",
+          "title": "Một bàn giao sang WF-W1-02 cho kết luận có kết quả: matched ⇒ PL Vaccine, Assignee anhblv1 (tường minh), Epic, ảnh Bước 4.3, ghi chú cho dự án, báo requester «khớp»; need_info / mismatch / not_found / title_desc_mismatch ⇒ không PL, không ảnh, không đội, assignee = requester, confirmed = false, nhờ requester bổ sung hoặc kiểm tra lại. ambiguous / read_failed / no_monitor / out_of_scope ⇒ không bàn giao, dừng cho người xem. Mọi kết luận được bàn giao có label theo dõi (Oshin) do WF-W1-02 gắn; Start Date do WF-W1-02 ghi khi chuyển trạng thái. Không ghi RSA, không bước duyệt",
           "depends_on": [
             "s02d_ticket_text",
             "s00v_requester_version",
@@ -1365,7 +1362,6 @@
               "reply_text": "${s02d_ticket_text.rows_derived.0.reply_text}",
               "skip_chain": "${s02d_ticket_text.rows_derived.0.skip_chain}",
               "skip_narrative": "${s02d_ticket_text.rows_derived.0.skip_narrative}",
-              "start_on_conclusion": "${s02d_ticket_text.rows_derived.0.start_on_conclusion}",
               "team_comment": "${s02d_ticket_text.rows_derived.0.team_comment}",
               "ticket_note": "${s02d_ticket_text.rows_derived.0.ticket_note}"
             },

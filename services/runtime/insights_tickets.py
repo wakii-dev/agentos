@@ -11,30 +11,41 @@ Which workflow "receives" a ticket, which one "concludes" it and which one "remi
 the steps holding their data, are the department's ``insights`` block
 (``domain_packs.schema.InsightsConfig``) — no process is named in this module (rules G0 / P1.2).
 
-Periods are calendar days in Asia/Ho_Chi_Minh, today included; the previous period has the same
-length just before. Titles are read for the screen only and are never logged.
+Periods (``insights_tickets_period``) are calendar days in Asia/Ho_Chi_Minh, today included; the
+previous period has the same length just before. A ticket belongs to a period by its Jira
+creation time when the department declares how to read it, else by the first time the system saw
+it. Titles are read for the screen only and are never logged.
 """
 from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime
 from typing import Any, Callable, Iterable
-from zoneinfo import ZoneInfo
 
+from . import insights_tickets_enrich as en
 from . import insights_tickets_read as rd
 from . import insights_tickets_sql as q
 from .domain_packs.schema import InsightsConfig
+from .insights_tickets_period import (
+    DEFAULT_WINDOW,
+    TZ,
+    WINDOWS,
+    InsightsQueryError,
+    Period,
+    check_window,
+    periods,
+    periods_for,
+)
 
 logger = logging.getLogger("agentos.runtime.insights_tickets")
 
-TZ = ZoneInfo("Asia/Ho_Chi_Minh")
-WINDOWS = ("today", "7", "30", "90")
-DEFAULT_WINDOW = "7"
 #: Status groups, in the order of the bar; first matching rule wins (§Design 2).
 STATUS_IDS = ("auto_done", "rerun_done", "manual_done", "system_error", "needs_review",
               "running", "unconcluded")
-METRICS = ("status", "project", "request_type", "reminder", "approval")
+#: Why a ticket is "unconcluded" (§Design 9c); the other groups have no reason.
+REASONS = rd.REASONS
+METRICS = ("status", "project", "request_type", "reminder", "approval", *en.METRICS)
 PERIODS = ("current", "previous")
 ALL = "all"
 UNCLASSIFIED = "__none__"
@@ -45,17 +56,10 @@ SUCCEEDED = "succeeded"
 FAILED = "failed"
 #: The public shape of one row (``items``); other keys of a row are internal.
 ITEM_KEYS = ("ticket_key", "title", "ticket_url", "project", "request_type", "state", "at",
-             "run_id", "approval_id", "workflow_name", "step", "decided_by", "reason_code")
+             "run_id", "approval_id", "workflow_name", "step", "decided_by", "reason_code",
+             "created_at", "monitor", "created_unknown", "reason", *en.ITEM_KEYS)
 
 Link = Callable[[str], "str | None"]
-
-
-class InsightsQueryError(ValueError):
-    """A query value the dashboard does not know (the route answers 422 naming ``field``)."""
-
-    def __init__(self, field: str, message: str) -> None:
-        super().__init__(message)
-        self.field = field
 
 
 class InsightsSourceError(RuntimeError):
@@ -103,58 +107,6 @@ class Scope:
 
     department: str
     tenants: tuple[str, ...] | None
-
-
-# ── periods ──────────────────────────────────────────────────────────────────
-
-@dataclass(frozen=True)
-class Period:
-    first: date
-    last: date
-    hourly: bool
-
-    @property
-    def start(self) -> datetime:
-        return datetime.combine(self.first, time(), TZ)
-
-    @property
-    def end(self) -> datetime:
-        return datetime.combine(self.last + timedelta(days=1), time(), TZ)
-
-    def as_json(self) -> dict[str, str]:
-        return {"from": self.first.isoformat(), "to": self.last.isoformat()}
-
-    def bucket_of(self, at: datetime) -> str:
-        local = at.astimezone(TZ)
-        return f"{local:%Y-%m-%dT%H}:00" if self.hourly else local.date().isoformat()
-
-    def buckets(self, now: datetime) -> list[str]:
-        """Every day (or hour) of the period that has begun by ``now``."""
-        out, step = [], timedelta(hours=1) if self.hourly else timedelta(days=1)
-        at = self.start
-        while at < self.end and at <= now:
-            out.append(self.bucket_of(at))
-            at = at + step if self.hourly else datetime.combine(
-                at.date() + timedelta(days=1), time(), TZ)
-        return out
-
-
-def check_window(window: str) -> str:
-    if window not in WINDOWS:
-        raise InsightsQueryError("window", f"window must be one of {list(WINDOWS)}")
-    return window
-
-
-def periods(window: str, now: datetime) -> tuple[Period, Period]:
-    """``(current, previous)``: today = today vs the whole of yesterday, by the hour."""
-    today = now.astimezone(TZ).date()
-    if check_window(window) == "today":
-        yesterday = today - timedelta(days=1)
-        return Period(today, today, True), Period(yesterday, yesterday, True)
-    n = int(window)
-    first = today - timedelta(days=n - 1)
-    return Period(first, today, False), Period(first - timedelta(days=n), first - timedelta(days=1),
-                                               False)
 
 
 # ── shared reads ─────────────────────────────────────────────────────────────
@@ -208,7 +160,10 @@ def ticket_state(row: dict[str, Any]) -> str:
 
 def ticket_rows(store: Any, dept: Department, scope: Scope, period: Period, link: Link
                 ) -> list[dict[str, Any]]:
-    """One row per ticket first seen in ``period`` (newest first)."""
+    """One row per ticket of ``period`` (newest first): dated by its Jira creation time when the
+    intake role declares how to read it, else by the first time the system saw it."""
+    from .auto_run_failure import TICKET_MONITOR_SOURCE
+
     intake = dept.config.intake if dept.config else None
     if intake is None:
         raise InsightsQueryError("metric", "the intake role is not configured for this department")
@@ -216,8 +171,11 @@ def ticket_rows(store: Any, dept: Department, scope: Scope, period: Period, link
     params = {"intake": intake.workflow, "conclude": conclude.workflow if conclude else "",
               "tenants": _tenants(scope), "start": period.start, "end": period.end,
               "terminal": rd.terminal(), "type_field": intake.type_field,
+              "read_skill": intake.read_skill, "key_param": TICKET_MONITOR_SOURCE.key_param,
+              "created_field": intake.created_field, "monitor_field": intake.monitor_field,
               **q.path_params("title", (intake.ticket_step, intake.title_field)),
-              **q.path_params("type", intake.type_path)}
+              **q.path_params("type", intake.type_path),
+              **q.path_params("hold", conclude.hold_path if conclude else None)}
     raw = _in_department(store, scope, rd.ticket_reads(store, params),
                          "intake_workflow_id", "intake_run_id")
     return [_ticket_item(r, link) for r in raw]
@@ -225,15 +183,20 @@ def ticket_rows(store: Any, dept: Department, scope: Scope, period: Period, link
 
 def _ticket_item(r: dict[str, Any], link: Link) -> dict[str, Any]:
     key, failing = str(r["item_key"]), r.get("open_kind") is not None
+    state = ticket_state(r)
+    created = r.get("created_at")
     return {"ticket_key": key, "title": _text(r.get("title")), "ticket_url": link(key),
             "project": project_of(key), "request_type": _text(r.get("request_type")),
-            "state": ticket_state(r), "at": _iso(r["received_at"]),
+            "state": state, "at": _iso(r["received_at"]),
             "run_id": r.get("open_run_id") if failing else r.get("intake_run_id"),
             "approval_id": None,
             "workflow_name": r.get("open_workflow_name") if failing else r.get(
                 "intake_workflow_name"),
             "step": r.get("open_step") if failing else None, "decided_by": None,
-            "reason_code": r.get("open_code") if failing else None, "tenant_id": r["tenant_id"]}
+            "reason_code": r.get("open_code") if failing else None, "tenant_id": r["tenant_id"],
+            "created_at": _iso(created.astimezone(TZ)) if isinstance(created, datetime) else None,
+            "monitor": _text(r.get("monitor")), "created_unknown": bool(r.get("created_unknown")),
+            "reason": rd.unconcluded_reason(r) if state == "unconcluded" else None}
 
 
 # ── reminders ────────────────────────────────────────────────────────────────
@@ -363,7 +326,8 @@ def check_value(metric: str, value: str | None, buckets: Iterable[str] = ()) -> 
     ok = {"status": lambda: v == ALL or v in STATUS_IDS,
           "project": lambda: bool(v), "request_type": lambda: bool(v),
           "reminder": lambda: v.removesuffix(FAILED_SUFFIX) in set(buckets),
-          "approval": lambda: v == ALL or v in APPROVAL_KINDS}[metric]()
+          "approval": lambda: v == ALL or v in APPROVAL_KINDS,
+          **{m: (lambda m=m: en.valid(m, v)) for m in en.METRICS}}[metric]()
     if not ok:
         raise InsightsQueryError("value", f"value {v!r} is not a {metric} of this period")
     return v
@@ -384,6 +348,8 @@ def select(rows: list[dict[str, Any]], metric: str, value: str) -> list[dict[str
         return [r for r in rows if r["bucket"] == bucket and r["state"] == state]
     if metric == "approval":
         return rows if value == ALL else [r for r in rows if r["kind"] == value]
+    if metric in en.METRICS:
+        return en.select(rows, metric, value)
     raise InsightsQueryError("metric", f"metric must be one of {list(METRICS)}")
 
 
@@ -391,12 +357,15 @@ def public(row: dict[str, Any]) -> dict[str, Any]:
     return {k: row.get(k) for k in ITEM_KEYS}
 
 
-def items(store: Any, dept: Department, scope: Scope, window: str, metric: str,
-          value: str | None, period: str, now: datetime, link: Link) -> list[dict[str, Any]]:
-    """Every row of one cell (the drawer and the one-list export) — validated before any read."""
+def items(store: Any, dept: Department, scope: Scope, window: str | None, metric: str,
+          value: str | None, period: str, now: datetime, link: Link, *,
+          date_from: date | str | None = None, date_to: date | str | None = None
+          ) -> list[dict[str, Any]]:
+    """Every row of one cell (the drawer and the one-list export) — validated before any read.
+    ``date_from`` / ``date_to`` (both or neither) pick a free range instead of ``window``."""
     if period not in PERIODS:
         raise InsightsQueryError("period", f"period must be one of {list(PERIODS)}")
-    p = periods(window, now)[PERIODS.index(period)]
+    p = periods_for(window, date_from, date_to, now)[PERIODS.index(period)]
     value = check_value(metric, value, p.buckets(now) if metric == "reminder" else ())
     cfg = dept.config
     if metric == "approval":
@@ -404,9 +373,13 @@ def items(store: Any, dept: Department, scope: Scope, window: str, metric: str,
     if metric == "reminder":
         return select(reminder_rows(store, dept, scope, p, link).rows, metric, value)
     if (metric == "status" and not (cfg and cfg.conclude)) or (
-            metric == "request_type" and not (cfg and cfg.intake and cfg.intake.type_path)):
+            metric == "request_type" and not (cfg and cfg.intake and cfg.intake.type_path)
+    ) or en.missing(metric, cfg):
         raise InsightsQueryError("metric", f"{metric} is not configured for this department")
-    return select(ticket_rows(store, dept, scope, p, link), metric, value)
+    rows = ticket_rows(store, dept, scope, p, link)
+    if metric in en.NEEDS_READ:      # the cell is decided by what Jira / the ledger say now
+        return select(en.enrich_rows(store, dept, rows, now), metric, value)
+    return en.enrich_rows(store, dept, select(rows, metric, value), now)
 
 
 # ── the whole screen: one snapshot → summary + export ────────────────────────
@@ -416,7 +389,7 @@ class Snapshot:
     """Every row the screen of one department / window reads, built once."""
 
     dept: Department
-    window: str
+    window: str | None                          # None = a free from / to range
     now: datetime
     current: Period
     previous: Period
@@ -426,12 +399,15 @@ class Snapshot:
     type_names: tuple[str, ...] = ()           # the department's workflow names
 
 
-def snapshot(store: Any, dept: Department, scope: Scope, window: str, now: datetime,
-             link: Link) -> Snapshot:
-    cur, prev = periods(window, now)
+def snapshot(store: Any, dept: Department, scope: Scope, window: str | None, now: datetime,
+             link: Link, *, date_from: date | str | None = None,
+             date_to: date | str | None = None) -> Snapshot:
+    cur, prev = periods_for(window, date_from, date_to, now)
     cfg, both = dept.config, {"current": cur, "previous": prev}
     tickets = ({n: ticket_rows(store, dept, scope, p, link) for n, p in both.items()}
                if cfg and cfg.intake else None)
+    if tickets is not None:    # ONE Jira read and ONE timing read for both periods
+        tickets = en.enrich(store, dept, tickets, now)
     names = (tuple(r["name"] for r in _fetch(store, q.WORKFLOW_NAMES_SQL,
                                              {"department": dept.id}))
              if tickets is not None and cfg.intake.type_path else ())
@@ -450,12 +426,15 @@ def summary_of(s: Snapshot) -> dict[str, Any]:
     body: dict[str, Any] = {
         "department": s.dept.id, "window": s.window, "as_of": _iso(s.now),
         "period": s.current.as_json(), "previous": s.previous.as_json(), "status": None,
-        "projects": None, "request_types": None, "reminders": None}
+        "projects": None, "request_types": None, "reminders": None, "monitors": None,
+        "jira_status": None, "timing": None}
     if t is not None and cfg.conclude:
         body["status"] = {"total": len(select(t["current"], "status", ALL)),
                           "groups": [{"id": g, "count": len(select(t["current"], "status", g))}
-                                     for g in STATUS_IDS]}
+                                     for g in STATUS_IDS],
+                          "reasons": en.reasons(t["current"])}
     if t is not None:
+        body.update(en.blocks(t["current"], cfg))
         keys = {r["project"] for rows in t.values() for r in rows if r["project"]}
         body["projects"] = sorted(
             ({"key": k, "count": len(select(t["current"], "project", k)),
@@ -489,8 +468,8 @@ def summary_of(s: Snapshot) -> dict[str, Any]:
 
 
 __all__ = [
-    "Department", "InsightsQueryError", "InsightsSourceError", "Period", "Reminders", "Scope",
-    "Snapshot", "approval_rows", "check_value", "check_window", "departments", "items",
-    "periods", "public", "reminder_rows", "select", "snapshot", "summary_of", "ticket_rows",
-    "ticket_state",
+    "DEFAULT_WINDOW", "Department", "InsightsQueryError", "InsightsSourceError", "Period",
+    "REASONS", "Reminders", "Scope", "Snapshot", "TZ", "WINDOWS", "approval_rows", "check_value",
+    "check_window", "departments", "items", "periods", "periods_for", "public", "reminder_rows",
+    "select", "snapshot", "summary_of", "ticket_rows", "ticket_state",
 ]

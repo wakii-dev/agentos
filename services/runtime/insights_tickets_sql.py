@@ -13,7 +13,8 @@ The ticket rows are SEVERAL small statements joined in Python by ``(tenant_id, i
 one: as one statement the planner misestimated the CTE joins and ran > 100 s on CI data while
 each part alone took < 0.2 s (#3313). ``runs.outputs_json`` is large: the newest intake run of
 a ticket is picked FIRST without reading it (run ids only), and only then are the title and the
-request-type frame read for those run ids. A step result may keep its fields at the top level
+request-type frame read for those run ids; likewise the "hold" value of a conclusion run is read
+for the run ids of the tree only. A step result may keep its fields at the top level
 or under ``output`` (the activity envelope), so every path is read both ways (``*_path`` then
 ``*_path_out``).
 """
@@ -50,8 +51,10 @@ def path_params(prefix: str, parts: Sequence[str] | None) -> dict[str, list[str]
 
 _TENANTS = "(%(tenants)s::text[] IS NULL OR {col} = ANY(%(tenants)s::text[]))"
 
-#: The tickets first seen in ``[start, end)`` — the ONE definition of "received", shared by
-#: :data:`SEEN_SQL` and :data:`TREE_SQL`.
+#: The tickets first seen at or after ``start`` — the ONE definition of "received" — and, with a
+#: ``seen_end``, before it. A department that dates tickets by Jira's ``created`` passes no
+#: ``seen_end``: a ticket created in the period was first seen at or after its start, whenever it
+#: was first seen (the period is then cut in Python on the ``created`` of each; §Design 9a).
 _SEEN = f"""
     SELECT s.tenant_id, s.item_key, MIN(s.claimed_at) AS received_at,
            MIN(s.workflow_id) AS intake_workflow_id
@@ -59,14 +62,15 @@ _SEEN = f"""
     WHERE s.origin = '{TICKET_ORIGIN}' AND {wf_match('s.workflow_id', 'intake', 's.tenant_id')}
       AND {_TENANTS.format(col='s.tenant_id')}
     GROUP BY s.tenant_id, s.item_key
-    HAVING MIN(s.claimed_at) >= %(start)s AND MIN(s.claimed_at) < %(end)s"""
+    HAVING MIN(s.claimed_at) >= %(start)s
+       AND (%(seen_end)s::timestamptz IS NULL OR MIN(s.claimed_at) < %(seen_end)s::timestamptz)"""
 
 #: Named tickets, two parallel arrays ``tenant_ids`` / ``keys``.
 _WANTED = """wanted AS (
     SELECT * FROM unnest(%(tenant_ids)s::text[], %(keys)s::text[]) AS w(tenant_id, item_key)
 )"""
 
-#: (a) One row per ticket received in ``[start, end)``: its first sighting, newest first.
+#: (a) One row per ticket first seen in the range, newest first.
 SEEN_SQL = f"""
 WITH seen AS MATERIALIZED ({_SEEN}
 )
@@ -76,15 +80,18 @@ FROM seen f LEFT JOIN workflows w ON w.id = f.intake_workflow_id
 ORDER BY f.received_at DESC, f.tenant_id, f.item_key
 """
 
-#: (b) What the tree of runs of each ticket received in ``[start, end)`` says. The tree = every
-#: ``run_spawns`` run of the ticket (any origin) + their ``parent_run_id`` children,
-#: recursively; ``UNION`` makes the walk cycle-safe. A ticket with no run has no row.
+#: (b) What the tree of runs of each named ticket says. The tree = every ``run_spawns`` run of the
+#: ticket (any origin) + their ``parent_run_id`` children, recursively; ``UNION`` makes the walk
+#: cycle-safe. A ticket with no run has no row. ``conclude_runs`` = the succeeded runs of the
+#: conclusion workflow, oldest first (whether one concluded is told by its "hold" value, which
+#: :data:`HOLD_SQL` reads for those runs only — ``outputs_json`` is large); ``has_other`` = a run
+#: of a workflow other than the intake; ``has_conclude`` = a run of the conclusion workflow in
+#: any status.
 TREE_SQL = f"""
-WITH RECURSIVE seen AS MATERIALIZED ({_SEEN}
-),
+WITH RECURSIVE {_WANTED},
 tree (tenant_id, item_key, run_id) AS (
     SELECT s.tenant_id, s.item_key, s.run_id
-    FROM {TABLE_SPAWNS} s JOIN seen f ON f.tenant_id = s.tenant_id AND f.item_key = s.item_key
+    FROM {TABLE_SPAWNS} s JOIN wanted f ON f.tenant_id = s.tenant_id AND f.item_key = s.item_key
     WHERE s.run_id IS NOT NULL
   UNION
     SELECT t.tenant_id, t.item_key, r.run_id
@@ -92,11 +99,58 @@ tree (tenant_id, item_key, run_id) AS (
 )
 SELECT t.tenant_id, t.item_key,
        BOOL_OR(NOT (r.status = ANY(%(terminal)s::text[]))) AS running,
-       BOOL_OR(r.status = 'succeeded'
-               AND {wf_match('r.workflow_id', 'conclude', 't.tenant_id')}) AS concluded
+       BOOL_OR(NOT {wf_match('r.workflow_id', 'intake', 't.tenant_id')}) AS has_other,
+       BOOL_OR({wf_match('r.workflow_id', 'conclude', 't.tenant_id')}) AS has_conclude,
+       ARRAY_AGG(r.run_id ORDER BY r.started_at, r.run_id)
+           FILTER (WHERE r.status = 'succeeded'
+                   AND {wf_match('r.workflow_id', 'conclude', 't.tenant_id')}) AS conclude_runs
 FROM tree t JOIN runs r ON r.run_id = t.run_id
 GROUP BY t.tenant_id, t.item_key
 """
+
+#: (b2) The "hold" value of the named conclusion runs — a run that only asked the requester back
+#: and kept the status (R-19); ``NULL`` = nothing stored there. Only that one value is read.
+HOLD_SQL = """
+SELECT r.run_id,
+       COALESCE(r.outputs_json #> %(hold_path)s::text[],
+                r.outputs_json #> %(hold_path_out)s::text[]) AS hold
+FROM runs r WHERE r.run_id = ANY(%(run_ids)s::text[])
+"""
+
+#: The succeeded reads of the named tickets by the ticket-read skill (``read_skill``), with the
+#: output of the step that made them: ``tool_invocations`` (skill, succeeded, argument =
+#: the ticket key) → ``run_steps (run_id, step_id)``, as ``auto_run_failure.monitor_of``. A read
+#: is made after the ticket was first seen, so only reads from a day before ``start`` are looked
+#: at. ``{field}`` = a non-blank output field, at the top level or under ``output``.
+_READS = """
+FROM wanted q
+JOIN tool_invocations t ON t.tenant_id = q.tenant_id AND t.skill_id = %(read_skill)s::text
+     AND t.status = 'succeeded' AND t.request_redacted ->> %(key_param)s::text = q.item_key
+     AND t.started_at >= %(start)s::timestamptz - INTERVAL '1 day'
+JOIN run_steps s ON s.run_id = t.run_id AND s.step_id = t.step_id
+"""
+
+
+def _read_of(param: str, order: str) -> str:
+    field = (f"NULLIF(BTRIM(COALESCE(s.outputs_json ->> %({param})s::text, "
+             f"s.outputs_json #>> ARRAY['output', %({param})s::text])), '')")
+    return f"""
+WITH {_WANTED}
+SELECT DISTINCT ON (q.tenant_id, q.item_key) q.tenant_id, q.item_key, {field} AS value
+{_READS}
+WHERE {field} IS NOT NULL
+ORDER BY q.tenant_id, q.item_key, t.finished_at {order} NULLS LAST, t.started_at {order},
+         t.idempotency_key
+"""
+
+
+#: (b3) The ticket's creation time (``created_field``) from its FIRST read that held one: it never
+#: changes, the first read is the one closest to the ticket's birth.
+CREATED_SQL = _read_of("created_field", "ASC")
+
+#: (b4) The ticket's Monitor (``monitor_field``) from its NEWEST read that held one: a Monitor is
+#: attached after the first read.
+MONITOR_SQL = _read_of("monitor_field", "DESC")
 
 #: (c) The newest intake run of each named ticket, WITHOUT reading ``outputs_json``: a run that
 #: ran to its end (:data:`COMPLETED`) first, then the latest started.
@@ -208,6 +262,7 @@ WORKFLOW_DOMAINS_SQL = """
 SELECT id, LOWER(COALESCE(domain, '')) AS domain FROM workflows WHERE id = ANY(%(ids)s::text[])
 """
 
-__all__ = ["APPROVALS_SQL", "COMPLETED", "FAILURES_SQL", "INTAKE_FIELDS_SQL", "LINEAGE_SQL",
-           "NEWEST_INTAKE_SQL", "REMINDER_RUNS_SQL", "SEEN_SQL", "TREE_SQL",
-           "WORKFLOW_DOMAINS_SQL", "WORKFLOW_NAMES_SQL", "path_params", "paths", "wf_match"]
+__all__ = ["APPROVALS_SQL", "COMPLETED", "CREATED_SQL", "FAILURES_SQL", "HOLD_SQL",
+           "INTAKE_FIELDS_SQL", "LINEAGE_SQL", "MONITOR_SQL", "NEWEST_INTAKE_SQL",
+           "REMINDER_RUNS_SQL", "SEEN_SQL", "TREE_SQL", "WORKFLOW_DOMAINS_SQL",
+           "WORKFLOW_NAMES_SQL", "path_params", "paths", "wf_match"]

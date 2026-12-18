@@ -74,8 +74,8 @@ pipeline {
            description: 'OsId of iOS in the App Center (the value the mobile job uses).')
     string(name: 'COWORK_RELEASE_NOTES', defaultValue: '',
            description: 'Release notes. Empty = "RAI Cowork <version> (<commit>)".')
-    string(name: 'COWORK_APPCENTER_FORCE', defaultValue: '0',
-           description: '1 = force update (IsForce); 0 = optional update.')
+    string(name: 'COWORK_APPCENTER_FORCE', defaultValue: '1',
+           description: '1 (default, internal app: #3373) = force update (IsForce); 0 = optional update.')
   }
 
   environment {

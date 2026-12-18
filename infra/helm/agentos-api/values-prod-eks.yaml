@@ -102,6 +102,8 @@ env:
   AGENTOS_ENVIRONMENT: "production"     # feeds is_production_environment (R-2 boot guard)
   AGENTOS_PLATFORM_ENVIRONMENT: "prod"  # picks the prod row of the MCP endpoint registry
   AGENTOS_DEV_AUTH: "0"
+  # Ticket page link on approval cards + insights rows/Excel (#3370); same host as ui-v2 jiraBrowseBase.
+  AGENTOS_TICKET_BROWSE_URL: "https://reqs.frt.vn/browse/{key}"
   LLM_MOCK: "0"
   # Multi-replica: SSE fan-out MUST go through Redis — fail loud at boot, never degrade.
   AGENTOS_SSE_BUS_MODE: "redis"

@@ -11,9 +11,14 @@ source) and by ``POST /workflows/{id}/source-edits`` with ``publish: false``.
 the workflow carries ``_source_pack`` or the call names a ``version_id``; any other call
 takes the route's own path unchanged (the Portal's teach activation uses it). Publishing
 a draft needs a passing test run of exactly that definition — a run pinned to a draft
-row with ``status='succeeded'`` and ``outcome='completed'`` whose definition hash
-(authorization stamp stripped) is the draft's — or ``force=true`` with a ``reason``,
-both written to the audit (OQ-11: some workflows cannot be tested on CI). The version
+row with ``status='succeeded'`` whose definition hash (authorization stamp stripped) is
+the draft's — or ``force=true`` with a ``reason``, both written to the audit (OQ-11: some
+workflows cannot be tested on CI). A run an approver REJECTED passes too (``outcome``
+``rejected``; ``run_outcome``: a person's "no" is a recorded decision, not a failure): it
+is the only clean test of a draft whose steps after the approval write to a real system
+(review #3320 P1-4). The publish answer and the audit name those runs
+(``test_runs_rejected``). A refusal says what the draft's test runs are and what to do
+next (``test_runs``, ``next``), so the caller can go on without guessing. The version
 written is the next real number (``store.next_published_version``) with the draft's
 source and skill usages, through ``publish_version`` + ``set_published`` in ONE
 transaction that first locks the workflow row.
@@ -31,6 +36,13 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from ._workflows_lifecycle_state import can_write, owner_of
+from ._workflows_source_test_runs import (
+    draft_test_runs,
+    next_for,
+    no_test_run,
+    passes,
+    passing_test_runs,
+)
 from ._workflows_text_edit import _conflict, _running_version
 from .auth import Principal
 from .errors import AppException, workflow_problem
@@ -200,45 +212,6 @@ def is_source_draft(store, version_id: str) -> bool:
         return cur.fetchone() is not None
 
 
-def passing_test_runs(cur, wf_id: str, dhash: str) -> list[str]:
-    """Run ids of passing test runs of a definition with hash ``dhash`` (grants
-    stripped): pinned to a draft row of ``wf_id``, ``succeeded`` + ``completed``."""
-    from services.runtime.dataset_read_access import strip_authorization_grants
-    from services.runtime.workflow_versions import SNAPSHOT_PUBLISHED_BY, definition_hash
-    from services.runtime.workflow_versions._common import coerce_definition, rowval
-
-    cur.execute(
-        "SELECT r.run_id, v.definition_json FROM runs r JOIN workflow_versions v "
-        "ON v.id = r.workflow_version_id WHERE v.workflow_id=%s "
-        "AND v.published_by=%s AND r.status='succeeded' AND r.outcome='completed' "
-        "ORDER BY r.run_id",
-        (wf_id, SNAPSHOT_PUBLISHED_BY),
-    )
-    return [
-        rowval(r, "run_id", 0)
-        for r in cur.fetchall() or []
-        if definition_hash(
-            strip_authorization_grants(coerce_definition(rowval(r, "definition_json", 1)))
-        )
-        == dhash
-    ]
-
-
-def _no_test_run(wf_id: str, draft: dict) -> AppException:
-    return workflow_problem(
-        "RESOURCE_CONFLICT",
-        scope="workflow",
-        resource_id=wf_id,
-        detail=f"Bản nháp {draft['version']} chưa có lượt chạy thử nào đạt (succeeded, completed).",
-        detail_en=f"Draft {draft['version']} has no passing test run (succeeded, completed).",
-        resolution="Chạy thử bằng POST /runs với workflow_version_id của bản nháp; không "
-        "thử được trên CI thì gửi lại với force=true và reason.",
-        resolution_en="Test it with POST /runs and the draft's workflow_version_id; when it "
-        "cannot be tested on CI resend with force=true and a reason.",
-        extensions={"reason": "no_passing_test_run", "version_id": draft["id"]},
-    )
-
-
 def publish_source_draft(
     store,
     p: Principal,
@@ -334,9 +307,13 @@ def publish_source_draft(
                 upcoming = next_published_version(cur, wf_id)
                 if parse_semver(draft["version"]) < parse_semver(upcoming):
                     raise _stale(wf_id, draft, upcoming)
-                passed = passing_test_runs(cur, wf_id, dhash)
+                tested = draft_test_runs(cur, wf_id, dhash)
+                passed = [r["run_id"] for r in tested if passes(r)]
+                rejected = [
+                    r["run_id"] for r in tested if passes(r) and r["outcome"] == "rejected"
+                ]
                 if not passed and not force:
-                    raise _no_test_run(wf_id, draft)
+                    raise no_test_run(wf_id, draft, tested)
                 if acting and requires_raw_dataset_read(parse_workflow_definition(clean)):
                     raise workflow_problem(
                         "PERMISSION_DENIED",
@@ -396,6 +373,7 @@ def publish_source_draft(
             "draft_version_id": draft["id"],
             "draft_version": draft["version"],
             "test_run_ids": passed,
+            "test_runs_rejected": rejected,
             "forced": bool(force and not passed),
             **({"force_reason": reason} if force else {}),
             **({"acting_tenant": acting} if acting else {}),
@@ -408,6 +386,8 @@ def publish_source_draft(
         "version": out["version"],
         "draft_version_id": draft["id"],
         "test_run_ids": passed,
+        # of those, the runs an approver rejected: the steps after the approval never ran
+        "test_runs_rejected": rejected,
         "forced": bool(force and not passed),
     }
 
@@ -417,6 +397,8 @@ __all__ = [
     "drafted_response",
     "latest_draft",
     "locate_any",
+    "draft_test_runs",
+    "next_for",
     "passing_test_runs",
     "publish_source_draft",
     "source_base",

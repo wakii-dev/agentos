@@ -82,7 +82,7 @@ def test_parameters_and_defaults(ch):
     code = ch["code"]
     assert not re.search(r"name:\s*'COWORK_APPCENTER_APP_ID'", code), "the AppId is fixed (R-16b, R-20a)"
     for name, default in (("COWORK_RELEASE_BRANCH", ch["branch"]), ("COWORK_RELEASE_DRY_RUN", "1"),
-                          ("COWORK_APPCENTER_OS_ID", IOS_OS_ID), ("COWORK_APPCENTER_FORCE", "0"),
+                          ("COWORK_APPCENTER_OS_ID", IOS_OS_ID), ("COWORK_APPCENTER_FORCE", "1"),
                           ("COWORK_APPCENTER_URL", "http://app-center-be.lc.frt.local")):
         assert re.search(r"name:\s*'%s',\s*defaultValue:\s*'%s'" % (name, re.escape(default)), code), name
     assert f"?: '{ch['branch']}'" in code

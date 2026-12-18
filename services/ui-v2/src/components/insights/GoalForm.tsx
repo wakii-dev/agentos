@@ -8,7 +8,7 @@
  */
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Button, Card, ErrorNote, Field, TextInput } from "@/components/ui";
+import { Button, Card, DatePicker, ErrorNote, Field, TextInput } from "@/components/ui";
 import {
   insightsApi, metricLabel, parseGoalFieldError, type Bottleneck, type CreateObjectiveBody,
   type GoalDirection, type Objective,
@@ -147,11 +147,11 @@ export function GoalForm({ fromBottleneck, onDone, onCancel }: GoalFormProps) {
         </Field>
 
         <Field id="goal-baseline-at" label={t(MSG.baselineAt)} hint={errFor("baseline_at")}>
-          <TextInput id="goal-baseline-at" type="date" value={baselineAt} onChange={(e) => setBaselineAt(e.target.value)} />
+          <DatePicker id="goal-baseline-at" value={baselineAt} onChange={setBaselineAt} />
         </Field>
 
         <Field id="goal-horizon" label={t(MSG.horizon)} hint={errFor("horizon_date") ?? t(MSG.horizonHint)}>
-          <TextInput id="goal-horizon" type="date" value={horizon} onChange={(e) => setHorizon(e.target.value)} />
+          <DatePicker id="goal-horizon" value={horizon} onChange={setHorizon} />
         </Field>
       </div>
 

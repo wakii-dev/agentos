@@ -12,8 +12,12 @@ the option lists never name a project / decider of an approval the caller cannot
 
 Groups AND together; the values of one group OR. The ticket facts come from the read-only
 ``payload.ticket_view`` block (read defensively, like the portal's ``ticketViewOf``): a row
-without one has no priority and no project, which the reserved :data:`NONE_TOKEN` selects
-so such rows never vanish silently. Generic for every workflow; knows no use case (G0).
+without one has no priority and, unless ``payload.mail_view.ticket_key`` is a Jira key, no
+project; the reserved :data:`NONE_TOKEN` selects such rows so they never vanish silently.
+The ``ticket`` search (case-insensitive substring) reads ``ticket_view.{issue_key,title,
+issue_keys}``, ``mail_view.{ticket_key,subject}`` and ``payload.{title,summary}`` (what the
+portal shows as the card's title); never the description or ``captured_at``. Generic for
+every workflow; knows no use case (G0).
 """
 from __future__ import annotations
 
@@ -77,6 +81,18 @@ def _ticket_view(row: Mapping[str, Any]) -> Mapping[str, Any]:
     return view if isinstance(view, Mapping) else {}
 
 
+def _payload(row: Mapping[str, Any]) -> Mapping[str, Any]:
+    payload = row.get("payload")
+    return payload if isinstance(payload, Mapping) else {}
+
+
+def _mail_view(row: Mapping[str, Any]) -> Mapping[str, Any]:
+    """``payload.mail_view`` (a send-mail approval's read-only block), ``{}`` when absent or
+    not an object — same defensive read as :func:`_ticket_view`."""
+    view = _payload(row).get("mail_view")
+    return view if isinstance(view, Mapping) else {}
+
+
 def _issue_keys_of(view: Mapping[str, Any]) -> list[str]:
     """``ticket_view.issue_keys`` (a batch approval's ticket set): only a list is read, and
     only its non-blank strings; any other type yields nothing."""
@@ -91,12 +107,13 @@ def priority_of(row: Mapping[str, Any]) -> str | None:
 
 
 def project_of(row: Mapping[str, Any]) -> str | None:
-    """Upper-cased prefix of ``ticket_view.issue_key``; ``None`` when the key is absent or
-    not shaped like ``ABC-123``."""
-    key = _text(_ticket_view(row).get("issue_key"))
-    if key is None or ISSUE_KEY_RE.fullmatch(key) is None:
-        return None
-    return key.partition("-")[0].upper()
+    """Upper-cased prefix of ``ticket_view.issue_key``; when that is absent or not shaped like
+    ``ABC-123``, of ``mail_view.ticket_key`` if that one is. ``None`` otherwise."""
+    for key in (_text(_ticket_view(row).get("issue_key")),
+                _text(_mail_view(row).get("ticket_key"))):
+        if key is not None and ISSUE_KEY_RE.fullmatch(key) is not None:
+            return key.partition("-")[0].upper()
+    return None
 
 
 def instant_of(value: Any) -> datetime | None:
@@ -144,6 +161,9 @@ def approval_matches(row: Mapping[str, Any], params: FilterParams) -> bool:
         view = _ticket_view(row)
         haystack = [_text(view.get(k)) or "" for k in ("issue_key", "title")]
         haystack.extend(_issue_keys_of(view))
+        mail, payload = _mail_view(row), _payload(row)
+        haystack.extend(_text(mail.get(k)) or "" for k in ("ticket_key", "subject"))
+        haystack.extend(_text(payload.get(k)) or "" for k in ("title", "summary"))
         if not any(params.ticket in h.casefold() for h in haystack):
             return False
     return True

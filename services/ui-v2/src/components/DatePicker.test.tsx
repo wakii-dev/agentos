@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { DatePicker, TextInput as TextInputFromUi } from "@/components/ui";
 import { TextInput as TextInputDirect } from "@/components/TextInput";
 
@@ -56,6 +57,56 @@ describe("DatePicker", () => {
     expect(onChange).toHaveBeenLastCalledWith("2026-11-05");
     fireEvent.change(input(), { target: { value: "" } });
     expect(onChange).toHaveBeenLastCalledWith("");
+  });
+
+  it("gõ 8 chữ số liền ⇒ tự chèn / và onChange ISO", () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    fireEvent.change(input(), { target: { value: "18122026" } });
+    expect(input().value).toBe("18/12/2026");
+    expect(onChange).toHaveBeenLastCalledWith("2026-12-18");
+    fireEvent.blur(input());
+    expect(input().value).toBe("18/12/2026");
+  });
+
+  it("gõ từng chữ số: chèn / lúc có chữ số kế tiếp; xoá lùi không bị chèn lại", () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    const type = (v: string) => fireEvent.change(input(), { target: { value: v } });
+    type("1");
+    type("18");
+    expect(input().value).toBe("18");
+    type("181");
+    expect(input().value).toBe("18/1");
+    type("18/12");
+    type("18/122");
+    expect(input().value).toBe("18/12/2");
+    type("18/12/20");
+    type("18/12/202");
+    expect(onChange).not.toHaveBeenCalled();
+    type("18/12/2026");
+    expect(onChange).toHaveBeenLastCalledWith("2026-12-18");
+    // Xoá lùi từng ký tự về "18/" rồi "18".
+    type("18/12/202");
+    type("18/1");
+    type("18/");
+    expect(input().value).toBe("18/");
+    type("18");
+    expect(input().value).toBe("18");
+  });
+
+  it("gõ dấu - hoặc . và ký tự chữ: chuẩn hoá về dd/mm/yyyy, chữ bị bỏ", () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    fireEvent.change(input(), { target: { value: "05-11-2026" } });
+    expect(input().value).toBe("05/11/2026");
+    expect(onChange).toHaveBeenLastCalledWith("2026-11-05");
+    onChange.mockClear();
+    fireEvent.change(input(), { target: { value: "abc" } });
+    expect(input().value).toBe("");
+    expect(onChange).not.toHaveBeenCalled(); // chữ không xoá giá trị đang có
+    fireEvent.blur(input());
+    expect(input().value).toBe("05/11/2026");
   });
 
   it("gõ không hợp lệ ⇒ không gọi onChange, blur trả về giá trị cũ", () => {
@@ -119,6 +170,69 @@ describe("DatePicker", () => {
     expect(onChange).toHaveBeenCalledWith("2026-11-21");
   });
 
+  it("tiêu đề có hai ô chọn tháng/năm (aria-label), năm hiện tại −10…+5", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 18, 10));
+    try {
+      render(<Harness initial="2026-10-20" />);
+      openCal();
+      const month = screen.getByRole("combobox", { name: "Chọn tháng" }) as HTMLSelectElement;
+      const year = screen.getByRole("combobox", { name: "Chọn năm" }) as HTMLSelectElement;
+      expect(month.options).toHaveLength(12);
+      expect(month.value).toBe("9");
+      expect(year.value).toBe("2026");
+      const years = Array.from(year.options).map((o) => o.value);
+      expect(years[0]).toBe("2016");
+      expect(years[years.length - 1]).toBe("2031");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("chọn năm ⇒ lưới đổi sang năm đó, giữ ngày; chưa chọn ngày thì chưa onChange", () => {
+    const onChange = vi.fn();
+    render(<Harness initial="2026-10-20" onChange={onChange} />);
+    openCal();
+    fireEvent.change(screen.getByRole("combobox", { name: "Chọn năm" }), { target: { value: "2025" } });
+    expect(screen.getByText("Tháng 10 năm 2025")).toBeTruthy();
+    expect(screen.getByRole("gridcell", { name: "Thứ hai, 20/10/2025" }).getAttribute("tabindex")).toBe("0");
+    expect(screen.queryByRole("gridcell", { name: "Thứ ba, 20/10/2026" })).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("gridcell", { name: "Thứ ba, 21/10/2025" }));
+    expect(onChange).toHaveBeenCalledWith("2025-10-21");
+  });
+
+  it("chọn tháng ⇒ lưới đổi; ngày 31 kẹp về cuối tháng đích", () => {
+    render(<Harness initial="2026-01-31" />);
+    openCal();
+    fireEvent.change(screen.getByRole("combobox", { name: "Chọn tháng" }), { target: { value: "1" } });
+    expect(screen.getByText("Tháng 2 năm 2026")).toBeTruthy();
+    expect(screen.getByRole("gridcell", { name: "Thứ bảy, 28/02/2026" }).getAttribute("tabindex")).toBe("0");
+  });
+
+  it("chọn tháng/năm kẹp theo min/max; danh sách năm theo min/max", () => {
+    render(<Harness initial="2026-10-20" min="2025-06-10" max="2027-03-05" />);
+    openCal();
+    const year = screen.getByRole("combobox", { name: "Chọn năm" }) as HTMLSelectElement;
+    expect(Array.from(year.options).map((o) => o.value)).toEqual(["2025", "2026", "2027"]);
+    fireEvent.change(year, { target: { value: "2025" } });
+    // 20/10/2025 nằm trong khoảng ⇒ giữ nguyên; chọn tháng 1 ⇒ kẹp về min 10/06/2025.
+    expect(screen.getByText("Tháng 10 năm 2025")).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox", { name: "Chọn tháng" }), { target: { value: "0" } });
+    expect(screen.getByText("Tháng 6 năm 2025")).toBeTruthy();
+    expect(screen.getByRole("gridcell", { name: "Thứ ba, 10/06/2025" }).getAttribute("tabindex")).toBe("0");
+  });
+
+  it("chọn tháng/năm không đóng lịch và giữ focus trên ô chọn", () => {
+    render(<Harness initial="2026-10-20" />);
+    openCal();
+    const year = screen.getByRole("combobox", { name: "Chọn năm" });
+    year.focus();
+    fireEvent.change(year, { target: { value: "2024" } });
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(document.activeElement).toBe(year);
+  });
+
   it("Esc đóng + focus về nút lịch", () => {
     render(<Harness initial="2026-10-20" />);
     openCal();
@@ -139,7 +253,7 @@ describe("DatePicker", () => {
     openCal();
     const prev = screen.getByRole("button", { name: "Tháng trước" });
     const cell = screen.getByRole("gridcell", { name: "Thứ ba, 20/10/2026" });
-    // Thứ tự focus: Tháng trước → Tháng sau → ô ngày; ô ngày là cuối ⇒ Tab về đầu.
+    // Thứ tự focus: Tháng trước → ô tháng → ô năm → Tháng sau → ô ngày; ô ngày là cuối ⇒ Tab về đầu.
     fireEvent.keyDown(cell, { key: "Tab" });
     expect(document.activeElement).toBe(prev);
     fireEvent.keyDown(prev, { key: "Tab", shiftKey: true });
@@ -168,6 +282,33 @@ describe("DatePicker", () => {
     render(<Harness initial="2026-10-20" min="2026-10-10" onChange={onChange} />);
     fireEvent.change(input(), { target: { value: "01/10/2026" } });
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("gõ liên tục từng phím 01012025 vào ô trống ⇒ 01/01/2025 và onChange 2025-01-01", async () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    await userEvent.type(input(), "01012025");
+    expect(input().value).toBe("01/01/2025");
+    expect(onChange).toHaveBeenLastCalledWith("2025-01-01");
+    // Không có lần onChange trung gian với ngày năm nhỏ (vd 0001-…, 0120-…).
+    for (const [iso] of onChange.mock.calls) expect(iso).toBe("2025-01-01");
+  });
+
+  it("gõ liên tục có dấu / và 1 chữ số (1/2/2026) vào ô trống", async () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    await userEvent.type(input(), "1/2/2026");
+    expect(input().value).toBe("1/2/2026");
+    expect(onChange).toHaveBeenLastCalledWith("2026-02-01");
+  });
+
+  it("gõ giữa chuỗi: mặt nạ ghi lại giá trị nhưng con trỏ ở ngay sau chữ số vừa gõ", async () => {
+    render(<Harness />);
+    await userEvent.type(input(), "1812");
+    expect(input().value).toBe("18/12");
+    await userEvent.type(input(), "7", { initialSelectionStart: 0, initialSelectionEnd: 0 });
+    expect(input().value).toBe("71/8/12");
+    expect(input().selectionStart).toBe(1);
   });
 
   it("disabled ⇒ ô text + nút lịch disabled", () => {

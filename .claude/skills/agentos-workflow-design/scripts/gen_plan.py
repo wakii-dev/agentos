@@ -31,6 +31,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _stdio  # noqa: E402,F401  (UTF-8 output on Windows)
 import _plan_file  # noqa: E402
 import _plan_model  # noqa: E402
 import _plan_next  # noqa: E402
@@ -41,7 +42,7 @@ from _api_repo import load  # noqa: E402
 from _plan_graph import flows  # noqa: E402
 from _repo import BriefError, complete_brief, validate_brief  # noqa: E402
 from _spec_brief import display_steps  # noqa: E402
-from _spec_common import E  # noqa: E402
+from _spec_common import E, redact  # noqa: E402
 from _spec_flow import flows_html  # noqa: E402
 from _spec_view import gap_tables  # noqa: E402
 from check_runs import RUNS_CHECK  # noqa: E402
@@ -108,6 +109,13 @@ def build(
         catalog=catalog,
         ask_tests=True,
         rule_steps=_rule_cases.steps_to_ask(brief, wf["definition"]["steps"], repo),
+        draft_steps=wf["definition"]["steps"],
+        known_roles={
+            str(s["approver_role"])
+            for w in repo.workflows
+            for s in repo.steps(w)
+            if s.get("approver_role")
+        },
     )
     if live:  # it runs already: a question left open no longer waits for an answer here
         m = replace(m, questions=[q for q in m.questions if q.get("answer")], open_questions=0)
@@ -130,11 +138,11 @@ def build(
         mode, title = "team", "Tin nhắn gửi team AgentOS / aegis"
         body = V.copy_block(
             _plan_next.team_message(
-                brief=brief, tenant=tenant, missing=m.missing, plan_path=str(plan_path)
+                brief=brief, tenant=tenant, missing=m.missing, plan_file=plan_path.name
             ),
             "Còn thiếu năng lực chỉ team nền tảng thêm được. Copy tin nhắn dưới, "
-            "gửi team (Fchat / mail); khi team báo xong, chạy lại skill để sinh "
-            "lượt mới.",
+            "gửi team (Fchat / mail) KÈM file kế hoạch này; khi team báo xong, chạy lại "
+            "skill để sinh lượt mới.",
         )
     elif runs and runs.get("all_pass"):
         mode, title = "publish", "Prompt cho agent: đưa bản nháp lên chạy thật"
@@ -195,6 +203,12 @@ def build(
             '<p class="ok">Máy chủ AgentOS đã kiểm bản nháp (dry run, không ghi gì): hợp lệ.</p>'
             f"<p>{E(line)}.</p>"
         )
+    elif dry and dry.get("status") == "refused" and dry.get("reason", "refused") != "refused":
+        # a right, the profile or the network: the draft itself was not judged
+        server = (
+            f'<p class="notice">Máy chủ chưa kiểm được bản nháp: {E(dry.get("error"))} '
+            "Đây là việc phía chuỗi (mục «Ai cần làm gì»), không phải đặt hàng team AgentOS.</p>"
+        )
     elif dry and dry.get("status") == "refused":
         server = f'<p class="notice">Máy chủ từ chối bản nháp: {E(dry.get("error"))}</p>'
     else:
@@ -233,7 +247,7 @@ def build(
     slots = {
         "TITLE": E(brief["name"]),
         "DESCRIPTION": E(brief["description"]),
-        "REQUEST": E(brief["request"]),
+        "REQUEST": E(redact(brief["request"])),
         "PHASES": V.phases(V.NEXT_INDEX[mode]),
         "TONE": V.tone(code),
         "STATUS": V.status(states),

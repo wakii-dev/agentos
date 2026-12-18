@@ -183,7 +183,7 @@ def test_sr022_vac_lane_includes_the_one_destination_and_the_two_monitor_sso_ser
     row = next(row for row in LANE.load_rows() if row["workflow_id"] == "wf_ams_sr_02_2_vac")
     plan = LANE.plan_row(row)
     assert plan.tenant == "long_chau"
-    assert plan.needed[plan.instance] == ("ams-w2-order-payment-investigation", "1.4.3")
+    assert plan.needed[plan.instance] == ("ams-w2-order-payment-investigation", "1.5.2")
     assert set(plan.needed) == {plan.instance, "wf_ams_w1_02.long_chau"}
     assert set(plan.company_sso_servers) == {"vac-order-check-read", "vac-promotion-read"}
     assert set(plan.mock_servers) == {"jira-requester-read", "vac-order-check-read", "vac-promotion-read"}

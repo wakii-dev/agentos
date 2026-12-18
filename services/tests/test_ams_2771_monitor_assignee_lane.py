@@ -100,4 +100,4 @@ def test_the_callers_still_hand_the_monitor_as_assignee(wid, step, row):
 
 def test_version():
     overlay = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
-    assert _wf()["version"] == overlay["workflows"]["wf_ams_w1_02"]["version"] == "2.3.1"  # #2934: W1-02 1.65.0
+    assert _wf()["version"] == overlay["workflows"]["wf_ams_w1_02"]["version"] == "2.7.0"  # #2934: W1-02 1.65.0

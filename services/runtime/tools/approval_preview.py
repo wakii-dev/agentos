@@ -15,6 +15,7 @@ from typing import Any
 from prometheus_client import Counter
 
 from ..object_refs import SCHEMES
+from .mcp_egress_bindings import APPROVAL_VALUES_KEY
 
 PLANNED_KEY = "planned_actions"
 #: A card row of a step the approval's ``on_reject_steps`` lists: it runs only when the card is
@@ -58,6 +59,8 @@ def actor_kind(strategy: str | None) -> str:
 #: The one source of the reader-facing words of a card row (#2361): see the file's ``_comment``.
 LABELS_PATH = Path(__file__).with_name("approval_labels.json")
 LABEL_KEY, LINES_KEY, UNLABELED_KEY = "label", "lines", "unlabeled"
+#: What a written Jira field with no value reads as on the card (it clears the field).
+EMPTY_VALUE = "(trống)"
 #: The row's ONE ordinary sentence of what approving does, and the plain words of when it may
 #: not happen (spec approval-ux-wave-3 A-1 / A-2) — both ``""`` when nothing declares them
 #: (the Portal then has its own generic sentence). Keys added to the row; none renamed.
@@ -90,35 +93,97 @@ def reader_title(title: Any) -> bool:
     return isinstance(title, str) and bool(title.strip()) and not _not_reader_words().search(title)
 
 
-def _field_ids(value: Any) -> list[str]:
-    """The Jira field ids a ``fields`` argument writes (a map, or its JSON text)."""
+_ISO_DATE = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
+
+
+def _fields_map(value: Any) -> dict[str, Any]:
+    """The Jira ``fields`` argument as a map (it may arrive as its JSON text); ``{}`` otherwise."""
     if isinstance(value, str):
         try:
             value = json.loads(value)
         except ValueError:
-            return []
-    return [str(k) for k in value] if isinstance(value, dict) else []
+            return {}
+    return {str(k): v for k, v in value.items()} if isinstance(value, dict) else {}
 
 
-def _field_labels(value: Any, labels: dict[str, Any]) -> str:
-    ids = set(_field_ids(value))
-    names = [name for fid, name in labels["field_ids"].items() if fid in ids]
-    if ids - set(labels["field_ids"]):
-        names.append(labels["unknown_field"])
-    return " · ".join(names)
+def _value_text(value: Any) -> str:
+    """One Jira field value as an approver reads it: an ISO date as dd/mm/yyyy, a
+    ``{name|value|key}`` as that text, a list joined by ", ", an ``{id}`` with no name as its id."""
+    if value is None or value == {} or value == []:
+        return ""
+    if isinstance(value, str):
+        text = value.strip()
+        date = _ISO_DATE.fullmatch(text)
+        return f"{date[3]}/{date[2]}/{date[1]}" if date else text
+    if isinstance(value, dict):
+        for key in ("name", "value", "key", "id"):
+            if value.get(key) not in (None, ""):
+                return _value_text(value[key])
+        return json.dumps(value, ensure_ascii=False)
+    if isinstance(value, (list, tuple)):
+        return ", ".join(t for t in (_value_text(v) for v in value) if t)
+    return str(value)
+
+
+def _id_only(value: Any) -> bool:
+    """The raw value is an option / user id and nothing else (``{id}`` or a list of them)."""
+    items = value if isinstance(value, (list, tuple)) and value else [value]
+    return all(isinstance(i, dict) and set(i) == {"id"} for i in items)
+
+
+def _directory_name(ref: str) -> str | None:
+    """The AgentOS username an email reference names (``directory_subject.subject_of``);
+    ``None`` when the directory cannot say (unknown, ambiguous or unavailable)."""
+    from ..directory_subject import subject_of
+    from ..keycloak_client import DirectoryUnavailableError
+
+    try:
+        return subject_of(ref)
+    except DirectoryUnavailableError:
+        return None
+
+
+def _field_shown(raw: Any, declared: Any) -> str:
+    """One field's value on the card: the raw value as read, or — when the step declared a
+    reading for it (``approval_values``) — that reading (an email becomes its AgentOS username,
+    kept as the email when the directory cannot say). A raw value that is only an id shows the
+    reading alone; any other raw value that differs from it follows in brackets."""
+    text = _text(_value_text(raw))
+    named = _value_text(declared)
+    if not named:
+        return text or EMPTY_VALUE
+    if "@" in named:
+        named = _directory_name(named) or named
+    named = _text(named)
+    if not text or _id_only(raw) or named == text:
+        return named
+    return f"{named} ({text})"
+
+
+def _field_values(value: Any, labels: dict[str, Any], declared: dict[str, Any]) -> str:
+    """``<name>: <value>`` of every written field joined by " · " — named fields first in
+    ``field_ids`` order, then each unknown one as ``unknown_field`` (never its id)."""
+    fields = _fields_map(value)
+    known = labels["field_ids"]
+    parts = [f"{name}: {_field_shown(fields[fid], declared.get(fid))}"
+             for fid, name in known.items() if fid in fields]
+    parts += [f"{labels['unknown_field']}: {_field_shown(v, None)}"
+              for fid, v in fields.items() if fid not in known]
+    return " · ".join(parts)
 
 
 def _reader_lines(tool: dict[str, Any], arguments: dict[str, Any], shown: dict[str, Any],
-                  labels: dict[str, Any]) -> list[str]:
+                  labels: dict[str, Any], declared: dict[str, Any] | None = None) -> list[str]:
     """The sentences of one labeled row, from the RAW arguments (``shown`` = the masked,
-    cut text of each): a line whose argument is absent or empty is left out."""
+    cut text of each; ``declared`` = the step's ``approval_values``): a line whose argument
+    is absent or empty is left out."""
     lines = []
     for line in tool.get(LINES_KEY) or ():
         arg = line["arg"]
         if arguments.get(arg) in (None, "", {}, []):
             continue
         value = {"text": lambda: str(shown.get(arg, "")),
-                 "field_labels": lambda: _field_labels(arguments[arg], labels),
+                 "field_values": lambda: _field_values(arguments[arg], labels, declared or {}),
                  "const": lambda: ""}[line["as"]]()
         text = line["text"]
         when = line.get("when")
@@ -161,7 +226,9 @@ def describe_action(candidate: dict[str, Any], *, strategy: str | None, owner: s
     if tool:
         if tool.get(LABEL_KEY):
             row[LABEL_KEY] = tool[LABEL_KEY]
-        row[LINES_KEY] = _reader_lines(tool, arguments, row["arguments"], _labels())
+        declared = candidate.get(APPROVAL_VALUES_KEY)
+        row[LINES_KEY] = _reader_lines(tool, arguments, row["arguments"], _labels(),
+                                       declared if isinstance(declared, dict) else None)
     else:
         row[UNLABELED_KEY] = True  # no reader words declared: the raw row stays, visibly
         UNLABELED_TOTAL.labels(str(candidate.get("tool") or "")).inc()
@@ -192,13 +259,7 @@ def _item_actor_name(candidate: dict[str, Any]) -> str:
     ref = str(candidate.get("actor") or "").strip()
     if not ref:
         return ""
-    from ..directory_subject import subject_of
-    from ..keycloak_client import DirectoryUnavailableError
-
-    try:
-        sub = subject_of(ref)
-    except DirectoryUnavailableError:
-        sub = None
+    sub = _directory_name(ref)
     return ref if not sub or sub == ref else f"{sub} ({ref})"
 
 

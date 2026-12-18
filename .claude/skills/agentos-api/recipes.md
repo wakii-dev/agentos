@@ -1,6 +1,7 @@
 # Recipes
 
-`A="python3 .claude/skills/agentos-api/scripts/agentos_api.py"` (from the repo root). Body
+`A="python3 <skills dir>/agentos-api/scripts/agentos_api.py"` (any folder; in the AgentOS
+repo `<skills dir>` is `.claude/skills`). Body
 shapes below were read from `services/api/` (2026-12-10); when the API refuses a body, the
 printed `detail` / `resolution` is the source of truth. Every command marked **write** needs
 the user's explicit yes first (SKILL.md, safety rule 2).
@@ -115,7 +116,7 @@ an installed table, a server and tool the workflow's pack declares. Anything els
 and still needs a pack change.
 
 ```bash
-$A GET /workflows/<wf_id>/source --max-bytes 2000000 > /tmp/source.json
+$A GET /workflows/<wf_id>/source --out source.json   # whole, never cut
 #   → {workflow_id, version, source_version, source_origin: "pack"|"api", pack_id, stale, definition}
 ```
 
@@ -200,10 +201,14 @@ $A POST /workflows/source-creates --write --data body.json
 3. **Write** a test run pinned to the draft (recipe (d), CI profile only):
    `{"workflow_id": "<new_id>", "inputs": {...}, "workflow_version_id": "<version_id>"}`.
 4. Read the run (`GET /runs/<run_id>`) until it ends. Publishing needs `status: succeeded` and
-   `outcome: completed`. To change a step, send `source-edits` with `"publish": false` (recipe
+   `outcome: completed`, or `rejected` (an approver said no: the steps after the approval did
+   not run). To change a step, send `source-edits` with `"publish": false` (recipe
    (f)): that is a new draft, test that one.
 5. **Write** the publish: `$A POST /workflows/<new_id>/publish --write --query version_id=<version_id>`
-   → `{id, status: "published", version: "1.0.0", version_id, draft_version_id, test_run_ids, forced}`.
+   → `{id, status: "published", version: "1.0.0", version_id, draft_version_id, test_run_ids,
+   test_runs_rejected, forced}`. A 409 with `reason: no_passing_test_run` carries `next`
+   (`start_test_run` · `decide_approval` · `wait` · `fix_and_rerun`) and `test_runs`
+   (`[{run_id, status, outcome}]`): do what `next` says, then publish again.
    Only when no test can run at all, ask the user for a reason and add
    `--query force=true --query reason="<why>"` (kept in the audit). A 409 with
    `stale_draft` means another version was published after the draft was written: read

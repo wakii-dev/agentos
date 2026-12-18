@@ -368,7 +368,7 @@ def test_release_target_and_app_center_parameters(code):
     assert re.search(r"choice\(name:\s*'COWORK_RELEASE_TARGET',\s*choices:\s*\['appcenter',\s*'s3-feed'\]", code), \
         "appcenter is the default (first choice)"
     for name, default in (("COWORK_APPCENTER_URL", "http://app-center-be.lc.frt.local"), ("COWORK_APPCENTER_OS_ID", "3a2519ba-72a9-fc3e-a3b9-4afb5b4dc62f"),
-                          ("COWORK_RELEASE_NOTES", ""), ("COWORK_APPCENTER_FORCE", "0")):
+                          ("COWORK_RELEASE_NOTES", ""), ("COWORK_APPCENTER_FORCE", "1")):
         assert re.search(r"string\(name:\s*'%s',\s*defaultValue:\s*'%s'" % (name, default), code), name
 
 

@@ -724,6 +724,30 @@ close-merged-issues:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "ci"'
 
 # ─────────────────────────────────────────────────────────────────────────────
+# MANUAL release of the AI skills other teams install (#3320). A Play button on a pipeline of
+# `ci`: packs `.claude/skills/agentos-api` + `.claude/skills/agentos-workflow-design` into one
+# archive (tests left out), uploads it to the generic package registry and creates the GitLab
+# release `skills-<date>-<short sha>` on that commit, with the archive as its asset. Chain teams
+# download it from Deploy → Releases; they never check the repo out. Uses only CI_JOB_TOKEN.
+# ─────────────────────────────────────────────────────────────────────────────
+release-external-skills:
+  stage: deploy
+  tags: [agentos]          # AgentOS's own runner (#1593)
+  image: python:3.12-alpine
+  interruptible: false
+  variables:
+    GIT_DEPTH: "1"
+  script:
+    - python3 scripts/ci/release_external_skills.py --out "$CI_PROJECT_DIR/skills-release"
+  artifacts:
+    paths: [skills-release/]
+    expire_in: 30 days
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "ci"'
+      when: manual           # someone presses Play when the skills are ready for the chain teams
+      allow_failure: true    # as deploy-eks: a manual job must not block the pipeline
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Merge into `ci` → MANUAL deploy to the dev EKS cluster (spec ci-deploy-eks, #1570; rules G13).
 # Since #2669 the job is `when: manual` (a merge only creates the Play button; auto-deploy on every
 # merge restarted the api in bursts and took CI down, #2660/#2666) and targets the protected

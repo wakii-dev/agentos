@@ -24,7 +24,24 @@ const MSG = defineMessages({
   satLong: { id: "shell.date-picker.weekday.sat", defaultMessage: "Thứ bảy", description: "Tên thứ đầy đủ" },
   month: { id: "shell.date-picker.month-label", defaultMessage: "Tháng {month} năm {year}", description: "Tiêu đề lịch; {month} = số tháng 1–12, {year} = năm (số, không phân cách hàng nghìn)" },
   dayAria: { id: "shell.date-picker.day-aria", defaultMessage: "{weekday}, {date}", description: "Nhãn đọc màn hình của ô ngày; {weekday} = tên thứ, {date} = dd/MM/yyyy" },
+  m1: { id: "shell.date-picker.month-name.1", defaultMessage: "Tháng 1", description: "Tên tháng 1 trong ô chọn tháng của lịch" },
+  m2: { id: "shell.date-picker.month-name.2", defaultMessage: "Tháng 2", description: "Tên tháng 2 trong ô chọn tháng của lịch" },
+  m3: { id: "shell.date-picker.month-name.3", defaultMessage: "Tháng 3", description: "Tên tháng 3 trong ô chọn tháng của lịch" },
+  m4: { id: "shell.date-picker.month-name.4", defaultMessage: "Tháng 4", description: "Tên tháng 4 trong ô chọn tháng của lịch" },
+  m5: { id: "shell.date-picker.month-name.5", defaultMessage: "Tháng 5", description: "Tên tháng 5 trong ô chọn tháng của lịch" },
+  m6: { id: "shell.date-picker.month-name.6", defaultMessage: "Tháng 6", description: "Tên tháng 6 trong ô chọn tháng của lịch" },
+  m7: { id: "shell.date-picker.month-name.7", defaultMessage: "Tháng 7", description: "Tên tháng 7 trong ô chọn tháng của lịch" },
+  m8: { id: "shell.date-picker.month-name.8", defaultMessage: "Tháng 8", description: "Tên tháng 8 trong ô chọn tháng của lịch" },
+  m9: { id: "shell.date-picker.month-name.9", defaultMessage: "Tháng 9", description: "Tên tháng 9 trong ô chọn tháng của lịch" },
+  m10: { id: "shell.date-picker.month-name.10", defaultMessage: "Tháng 10", description: "Tên tháng 10 trong ô chọn tháng của lịch" },
+  m11: { id: "shell.date-picker.month-name.11", defaultMessage: "Tháng 11", description: "Tên tháng 11 trong ô chọn tháng của lịch" },
+  m12: { id: "shell.date-picker.month-name.12", defaultMessage: "Tháng 12", description: "Tên tháng 12 trong ô chọn tháng của lịch" },
 });
+
+/** Tên tháng 1 → 12 (descriptor — dịch lúc render bằng `t()`). */
+export const MONTH_NAMES = [
+  MSG.m1, MSG.m2, MSG.m3, MSG.m4, MSG.m5, MSG.m6, MSG.m7, MSG.m8, MSG.m9, MSG.m10, MSG.m11, MSG.m12,
+] as const;
 
 /** Tiêu đề cột Thứ 2 → Chủ nhật (descriptor — dịch lúc render bằng `t()`). */
 export const WEEKDAY_SHORT = [MSG.mon, MSG.tue, MSG.wed, MSG.thu, MSG.fri, MSG.sat, MSG.sun] as const;
@@ -33,7 +50,12 @@ export const WEEKDAY_SHORT = [MSG.mon, MSG.tue, MSG.wed, MSG.thu, MSG.fri, MSG.s
 const WEEKDAY_LONG = [MSG.sunLong, MSG.monLong, MSG.tueLong, MSG.wedLong, MSG.thuLong, MSG.friLong, MSG.satLong] as const;
 
 const ISO_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const DISPLAY_RE = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
+// d/M/yyyy với dấu phân cách "/", "-" hoặc "." (cùng một loại cả hai chỗ), hoặc 8 chữ số liền.
+const DISPLAY_RE = /^(\d{1,2})([/.-])(\d{1,2})\2(\d{4})$/;
+const COMPACT_RE = /^(\d{2})(\d{2})(\d{4})$/;
+const SEPARATOR_RE = /[/.-]/;
+// Độ dài tối đa của ngày, tháng, năm khi gõ.
+const SEGMENT_MAX = [2, 2, 4] as const;
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -71,12 +93,91 @@ export function isValidIso(iso: string): boolean {
   return partsOf(iso) !== null;
 }
 
-/** `dd/MM/yyyy` (chấp nhận d/M/yyyy) → ISO; null nếu không phải ngày có thật. */
+/**
+ * `dd/MM/yyyy` → ISO; null nếu không phải ngày có thật. Chấp nhận d/M/yyyy, dấu phân cách
+ * "/", "-" hoặc ".", và 8 chữ số liền `ddMMyyyy`.
+ */
 export function parseDisplay(text: string): string | null {
-  const m = DISPLAY_RE.exec(text.trim());
-  if (!m) return null;
-  const iso = toIso(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+  const s = text.trim();
+  let d: number;
+  let mo: number;
+  let y: number;
+  const m = DISPLAY_RE.exec(s);
+  if (m) {
+    [d, mo, y] = [Number(m[1]), Number(m[3]), Number(m[4])];
+  } else {
+    const c = COMPACT_RE.exec(s);
+    if (!c) return null;
+    [d, mo, y] = [Number(c[1]), Number(c[2]), Number(c[3])];
+  }
+  const iso = toIso(y, mo - 1, d);
   return isValidIso(iso) ? iso : null;
+}
+
+/**
+ * Mặt nạ khi gõ: giữ chữ số, tự thêm "/" giữa ngày–tháng–năm (tối đa `dd/mm/yyyy`, 10 ký
+ * tự). "/" được chèn LÚC có chữ số kế tiếp (không chèn ngay sau 2 chữ số) để xoá lùi qua
+ * dấu "/" không bị chèn lại. Dấu "/", "-", "." người dùng gõ sau 1–2 chữ số được giữ làm dấu
+ * tách ("1/2/2026" không bị gộp thành "12/20/26"); ký tự khác bị bỏ.
+ */
+export function maskDisplay(raw: string): string {
+  const seg = [""];
+  for (const ch of raw) {
+    let i = seg.length - 1;
+    if (ch >= "0" && ch <= "9") {
+      if (seg[i].length >= SEGMENT_MAX[i]) {
+        if (i === 2) continue;
+        seg.push("");
+        i += 1;
+      }
+      seg[i] += ch;
+    } else if (SEPARATOR_RE.test(ch) && seg[i] !== "" && i < 2) {
+      seg.push("");
+    }
+  }
+  return seg.join("/");
+}
+
+/**
+ * Mặt nạ kèm vị trí con trỏ: `caret` là offset con trỏ trong `raw` (trước khi áp mặt nạ). Trả về
+ * chuỗi đã mặt nạ và offset con trỏ tương ứng trong chuỗi đó = độ dài mặt nạ của phần `raw`
+ * đứng TRƯỚC con trỏ (mặt nạ là tiền tố-nhất quán nên đúng cả khi gõ/dán/xoá giữa chuỗi).
+ * Nhờ vậy ô text ghi lại giá trị đã mặt nạ mà con trỏ không bị nhảy về cuối/đầu.
+ */
+export function maskDisplayWithCaret(raw: string, caret: number): { text: string; caret: number } {
+  const text = maskDisplay(raw);
+  const at = Math.max(0, Math.min(caret, raw.length));
+  return { text, caret: Math.min(maskDisplay(raw.slice(0, at)).length, text.length) };
+}
+
+/** Tháng (0–11) và năm của ISO hợp lệ; null nếu không hợp lệ. */
+export function monthYearOf(iso: string): { year: number; month0: number } | null {
+  const p = partsOf(iso);
+  return p ? { year: p.y, month0: p.m0 } : null;
+}
+
+/**
+ * Chuyển lịch sang (year, month0) giữ nguyên ngày trong tháng (kẹp cuối tháng đích), rồi
+ * kẹp min/max. ISO không hợp lệ ⇒ trả lại nguyên `iso`.
+ */
+export function withMonthYear(iso: string, year: number, month0: number, min?: string, max?: string): string {
+  const p = partsOf(iso);
+  if (!p) return iso;
+  return clampIso(toIso(year, month0, Math.min(p.d, daysInMonth(year, month0))), min, max);
+}
+
+/**
+ * Danh sách năm cho ô chọn năm: từ năm của `min` (không có: năm hiện tại − 10) đến năm của
+ * `max` (không có: năm hiện tại + 5); luôn chứa năm của `focusIso`. Tăng dần.
+ */
+export function yearOptions(focusIso: string, today: string, min?: string, max?: string): number[] {
+  const cur = monthYearOf(today)?.year ?? new Date().getFullYear();
+  const focus = monthYearOf(focusIso)?.year ?? cur;
+  const lo = Math.min((min && monthYearOf(min)?.year) || cur - 10, focus);
+  const hi = Math.max((max && monthYearOf(max)?.year) || cur + 5, focus);
+  const years: number[] = [];
+  for (let y = lo; y <= hi; y++) years.push(y);
+  return years;
 }
 
 /** ISO → `dd/MM/yyyy`; chuỗi rỗng nếu ISO rỗng/không hợp lệ. */

@@ -436,10 +436,14 @@ def test_3g_reply_ready_false_posts_safe_ticket_note_and_skips_w104(tmp_path, mo
 def test_3e_spec_mismatch_first_and_repeat_skips_both_attach_and_comment(tmp_path, monkeypatch):
     r1 = _run_chain_from_inc022(tmp_path, monkeypatch, inc_case_id="inc022_fe_missing", tag_prefix="3e_r1")
     assert r1["check_id"] == "spec_mismatch" and r1["hop2_handoff_w104"] is None and r1["hop3_writes"] == []
-    assert [t for _, t, _ in r1["hop2_writes"]] == ["jira_add_attachment", "jira_add_comment", "jira_update_issue", "jira_transition"]
+    assert [t for _, t, _ in r1["hop2_writes"]] == ["jira_add_attachment", "jira_add_comment", "jira_update_issue", "jira_transition", "jira_update_issue"]
     fields1 = r1["hop2_writes"][2][2]["fields"]
     assert fields1["assignee"] == {"name": "DoanNT19"} and fields1["customfield_10530"] == [{"id": "31017"}]
-    assert "customfield_10403" in fields1 and r1["hop2_writes"][3][2]["transition_id"] == "161"
+    # #3343: s02e no longer writes Start Date; the cluster after the transition does (the day the step runs —
+    # wf_ams_w1_02.jsonl pins golden_config.system_now = 2026-10-21 08:00 +07:00), on the same ticket
+    assert "customfield_10403" not in fields1 and r1["hop2_writes"][3][2]["transition_id"] == "161"
+    assert r1["hop2_writes"][4][2] == {"issue_key": r1["hop2_writes"][3][2]["issue_key"],
+                                      "fields": {"customfield_10403": "2026-10-21"}}
 
     r2 = _run_chain_from_inc022(
         tmp_path, monkeypatch, inc_case_id="inc022_fe_missing", tag_prefix="3e_r2",
@@ -447,7 +451,8 @@ def test_3e_spec_mismatch_first_and_repeat_skips_both_attach_and_comment(tmp_pat
         jira_comments=_all_posted_comments(r1), jira_attachments=_all_attached_files(r1),
     )
     assert _row0(r2["hop2_vars"]["s05cz_actor"])["posted_dup"] is True
-    assert [t for _, t, _ in r2["hop2_writes"]] == ["jira_update_issue", "jira_transition"]
+    assert [t for _, t, _ in r2["hop2_writes"]] == ["jira_update_issue", "jira_transition", "jira_update_issue"]
+    assert r2["hop2_writes"][2][2]["fields"] == {"customfield_10403": "2026-10-21"}  # Re-Open → Confirm writes it too
     assert r2["hop3_writes"] == []
 
 

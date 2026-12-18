@@ -119,7 +119,7 @@ def test_the_fragment_replaces_the_draft_and_is_what_the_pack_ships():
     # from the ticket, 2.4.0 follows the AMS table verified 2026-12-09 (evidence image only on a match, PL Vaccine + Assignee anhblv1, LP… / LCV… codes)
     # 2.5.0 (AMS feedback VADS-35362 / 35364): no name needed with both codes, Title/Description mismatch, AMS comment templates, Start Date
     # 2.5.1 (E2E VADS-35386 / 35387): ask-back conclusions post only the AMS comment (reply_only); a match without a name says «mã LC Vaccine và mã TCQG»
-    assert shipped["version"] == "2.5.1" and shipped["status"] == "published"
+    assert shipped["version"] == "2.5.2" and shipped["status"] == "published"
     assert shipped["data_classes"] == ["customer_personal_data", "health_data", "ticket", "ticket_attachment"]
     assert shipped["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_01_1.jsonl"
     assert "Nghị định 13/2023" in shipped["data_purpose"] and "không ghi" in shipped["data_purpose"].lower()
@@ -278,11 +278,11 @@ def test_w1_has_exactly_the_customer_code_and_full_name_rows_and_the_versions_ar
     assert re.compile(rows["customer_code"]["pattern"]).groups == 0  # one match = the code (LP or 15 digits)
     assert re.compile(rows["full_name"]["pattern"]).groups == 2  # (name before LP) | (name after a «họ tên» label)
     assert table["version"] == "1.37.0"  # 1.23.0 = the two rows; 1.24.0 = the LC code may be LP… or LCV… (any number of digits); 1.33.0 a TCQG code passes the name row
-    assert next(w for w in _w1()["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.169.0"
+    assert next(w for w in _w1()["workflows"] if w["id"] == "wf_ams_w1_01")["version"] == "1.172.1"
     assert rows["customer_code"]["pattern"] == r"(?<![a-z0-9])(?:lp|lcv)\d+|(?<!\d)\d{15}(?!\d)"  # the same LC form as SR-18.1 (#2824)
     assert "lcv" in rows["full_name"]["pattern"]  # the name written before an LCV… code is read like the one before an LP… code
     auth = _load(PACKS / "authoring/ams-w1-ticket-coordination.json")
-    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.169.0"
+    assert auth["workflows"]["wf_ams_w1_01"]["version"] == "1.172.1"
 
 
 @pytest.mark.parametrize("description, summary", [(SHAPE_A, "[58064] Kiểm tra thông tin KH"), (SHAPE_B, SUMMARY_B),
@@ -296,7 +296,7 @@ def test_the_gate_asks_for_a_name_when_there_is_only_a_code_and_for_a_code_when_
     no_name = _check(_table_text(f"Khách {LP} nhờ kiểm tra"))
     assert no_name["complete"] == 0 and len(no_name["missing_list"]) == 1 and "họ tên" in no_name["missing_list"][0]
     # 1.33.0 (#2724, VADS-35362): a TCQG code passes the name row at intake; SR-01.1 itself decides (both codes ⇒ no name needed,
-    # a TCQG code alone ⇒ SR-01.1 asks for the name with the AMS template, Start Date and label written)
+    # a TCQG code alone ⇒ SR-01.1 asks for the name with the AMS template, the label written; Start Date is W1-02's, #3343)
     only_tcqg = _check(_table_text(f"Mã TCQG: {TQ} nhờ kiểm tra"))
     assert only_tcqg["complete"] == 1 and only_tcqg["missing_list"] == []
     no_code = _check(_table_text("Họ tên: Trần Thị Mẫu\nNhờ kiểm tra giúp"))
@@ -578,7 +578,7 @@ def test_a_conclusion_without_a_match_asks_the_requester_with_one_card_and_no_pl
                                  "title_desc_mismatch": AMS_TITLE_DESC.format(tag="[~sangpt19]"),
                                  "need_info": "Nhờ [~sangpt19] cung cấp thêm thông tin họ tên khách hàng cho yêu cầu này trước khi thực hiện trên hệ thống."}[verdict]
     assert "[~" not in _s02d(verdict, reporter_name="")["reply_text"] and "anh/chị" in _s02d(verdict, reporter_name="")["reply_text"]
-    assert out["start_on_conclusion"] == "today"  # Start Date is written on every handed-off conclusion (AMS feedback)
+    assert "start_on_conclusion" not in out  # #3343: no Start Date column — W1-02 writes it when it moves the ticket
     assert out["reply_only"] is True  # 2.5.1 (VADS-35387): W1-02 adds no summary / note comment, the ticket carries only the AMS comment
     assert _s02d(verdict, reporter_name="")["handoff_assignee"] is None
     if verdict == "need_info":
@@ -615,7 +615,7 @@ def test_the_only_hand_off_is_the_w1_02_card():
     assert sent["epic"] == "${s02d_ticket_text.rows_derived.0.epic}"
     assert sent["assignee"] == "${s02d_ticket_text.rows_derived.0.handoff_assignee?}"
     assert sent["confirmed"] == "${s02d_ticket_text.rows_derived.0.handoff_confirmed?}"
-    assert sent["start_on_conclusion"] == "${s02d_ticket_text.rows_derived.0.start_on_conclusion}"  # W1-02 writes Start Date (#2704)
+    assert "start_on_conclusion" not in sent  # #3343: W1-02 writes Start Date after its own transition (#2704 passed it)
 
 
 def test_w1_02_accepts_and_consumes_every_key_the_hand_off_sends():
