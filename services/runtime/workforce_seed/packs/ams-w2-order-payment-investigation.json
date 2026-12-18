@@ -30624,6 +30624,10 @@
                 {
                   "as": "created_day",
                   "expr": "dt_text(dt_in_zone(col['created'], run_zone), 'yyyy-MM-dd') if regex_match(cell_text(col['created_raw']), '(?:Z|[+-][0-9]{2}:?[0-9]{2})$') else cell_text(col['created_raw'])[:10]"
+                },
+                {
+                  "as": "created_time",
+                  "expr": "dt_text(dt_in_zone(col['created'], run_zone), 'yyyy-MM-dd HH:mm:ss') if regex_match(cell_text(col['created_raw']), '(?:Z|[+-][0-9]{2}:?[0-9]{2})$') else text_replace(cell_text(col['created_raw'])[:19], 'T', ' ')"
                 }
               ]
             },
@@ -30822,11 +30826,11 @@
                 },
                 {
                   "as": "line_checks",
-                  "expr": "[{'order_code': o['order_code'], 'sku': sku, 'sku_name': cell_text(map_value('itemName', it, '')), 'created_by': o['created_by'], 'created_day': o['created_day'], 'all_rules': [x['rule'] for x in col['rules_flat'] if x['sku'] == sku], 'effective_rules': [x['rule'] for x in col['rules_flat'] if x['sku'] == sku and cell_text(map_value('validFromDate', x['rule'], ''))[:10] != '' and cell_text(map_value('validFromDate', x['rule'], ''))[:10] <= o['created_day'] and (cell_text(map_value('validToDate', x['rule'], ''))[:10] == '' or o['created_day'] <= cell_text(map_value('validToDate', x['rule'], ''))[:10])], 'recorded_tx': [d for d in col['tx_details_flat'] if d['order_code'] == o['order_code'] and d['sku'] == sku]} for o in (col['completed_orders'] or []) for ln in (o['lines'] or []) for it in (map_value('attachments', ln, []) or [ln]) for sku in [cell_text(map_value('itemCode', it, ''))] if sku != '']"
+                  "expr": "[{'order_code': o['order_code'], 'sku': sku, 'sku_name': cell_text(map_value('itemName', it, '')), 'created_by': o['created_by'], 'created_day': o['created_day'], 'created_time': cell_text(map_value('created_time', o, '')) or o['created_day'], 'all_rules': [x['rule'] for x in col['rules_flat'] if x['sku'] == sku], 'effective_rules': [x['rule'] for x in col['rules_flat'] if x['sku'] == sku and cell_text(map_value('validFromDate', x['rule'], ''))[:10] != '' and cell_text(map_value('validFromDate', x['rule'], ''))[:10] <= o['created_day'] and (cell_text(map_value('validToDate', x['rule'], ''))[:10] == '' or o['created_day'] <= cell_text(map_value('validToDate', x['rule'], ''))[:10])], 'recorded_tx': [d for d in col['tx_details_flat'] if d['order_code'] == o['order_code'] and d['sku'] == sku]} for o in (col['completed_orders'] or []) for ln in (o['lines'] or []) for it in (map_value('attachments', ln, []) or [ln]) for sku in [cell_text(map_value('itemCode', it, ''))] if sku != '']"
                 },
                 {
                   "as": "grid_rows",
-                  "expr": "[{'order_code': c['order_code'], 'sku': c['sku'], 'sku_name': c['sku_name'], 'created_by': c['created_by'], 'created_day': c['created_day'], 'rule_summary': join_text([cell_text(map_value('rewardRuleCode', rl, '')) + ' (' + cell_text(map_value('validFromDate', rl, ''))[:10] + '..' + (cell_text(map_value('validToDate', rl, ''))[:10] or 'không giới hạn') + ')' for rl in c['effective_rules']], '; ') if len(c['effective_rules']) > 0 else ('Hết hiệu lực lúc tạo đơn' if len(c['all_rules']) > 0 else 'Chưa có định nghĩa'), 'rule_points': join_text([cell_text(map_value('rewardValue', rl, '')) for rl in c['effective_rules']], '; ') if len(c['effective_rules']) > 0 else '0', 'recorded_points': join_text([cell_text(d['reward_value']) + ' (NV ' + cell_text(d['employee_code']) + ')' for d in c['recorded_tx']], '; ') if len(c['recorded_tx']) > 0 else 'Chưa ghi nhận', 'verdict': 'Có định nghĩa còn hiệu lực (Bước 5)' if len(c['effective_rules']) > 0 else ('Hết hiệu lực tại ngày tạo đơn' if len(c['all_rules']) > 0 else 'Không có định nghĩa điểm thưởng')} for c in col['line_checks']]"
+                  "expr": "[{'order_code': c['order_code'], 'sku': c['sku'], 'sku_name': c['sku_name'], 'created_by': c['created_by'], 'created_time': c['created_time'], 'reward_status': 'Hiệu lực' if len(c['effective_rules']) > 0 else 'Hết hiệu lực', 'rule_code': cell_text(map_value('rewardRuleCode', rl, '')) if rl is not None else '—', 'valid_range': (cell_text(map_value('validFromDate', rl, ''))[:10] + ' .. ' + (cell_text(map_value('validToDate', rl, ''))[:10] or 'không giới hạn')) if rl is not None else '—', 'reward_value': (cell_text(int(num(map_value('rewardValue', rl, 0)))) if num(map_value('rewardValue', rl, 0)) == int(num(map_value('rewardValue', rl, 0))) else cell_text(map_value('rewardValue', rl, ''))) if (rl is not None and map_value('rewardValue', rl, None) is not None) else '0', 'reward_type': (cell_text(map_value('rewardRuleTypeName', rl, '')) or cell_text(map_value('rewardRuleType', rl, '')) or cell_text(map_value('rewardRuleSchemeName', rl, '')) or cell_text(map_value('rewardRuleScheme', rl, '')) or '—') if rl is not None else '—', 'verdict': 'Có định nghĩa còn hiệu lực (Bước 5)' if len(c['effective_rules']) > 0 else ('Hết hiệu lực tại ngày tạo đơn' if len(c['all_rules']) > 0 else 'Không có định nghĩa điểm thưởng')} for c in col['line_checks'] for rl in (c['effective_rules'] if len(c['effective_rules']) > 0 else (c['all_rules'][:3] if len(c['all_rules']) > 0 else [None]))]"
                 },
                 {
                   "as": "has_grid",
@@ -30866,7 +30870,7 @@
                 },
                 {
                   "as": "line_summary_text",
-                  "expr": "join_text(['- Đơn ' + r['order_code'] + ' | SKU ' + r['sku'] + ' (' + r['sku_name'] + ') | NV tạo: ' + r['created_by'] + ' | Ngày tạo (VN): ' + r['created_day'] + ' | Cơ cấu: ' + r['rule_summary'] + ' | Điểm quy định: ' + r['rule_points'] + ' | Điểm đã ghi nhận: ' + r['recorded_points'] + ' => ' + r['verdict'] for r in col['grid_rows']], '\\n')"
+                  "expr": "join_text(['- Đơn ' + r['order_code'] + ' | SKU ' + r['sku'] + ' (' + r['sku_name'] + ') | NV tạo: ' + r['created_by'] + ' | Thời gian tạo: ' + r['created_time'] + ' | Thiết lập: ' + r['reward_status'] + ' | Cơ cấu: ' + r['rule_code'] + ' | Hiệu lực: ' + r['valid_range'] + ' | Giá trị: ' + r['reward_value'] + ' | Loại: ' + r['reward_type'] + ' => ' + r['verdict'] for r in col['grid_rows']], '\\n')"
                 },
                 {
                   "as": "use_case",
@@ -31070,28 +31074,36 @@
                   "from": "sku"
                 },
                 {
-                  "as": "Sản phẩm",
+                  "as": "Tên sản phẩm",
                   "from": "sku_name"
                 },
                 {
-                  "as": "NV tạo",
+                  "as": "NV tạo đơn",
                   "from": "created_by"
                 },
                 {
-                  "as": "Ngày tạo (VN)",
-                  "from": "created_day"
+                  "as": "Thời gian tạo đơn",
+                  "from": "created_time"
                 },
                 {
-                  "as": "Cơ cấu hiệu lực",
-                  "from": "rule_summary"
+                  "as": "Thiết lập điểm thưởng",
+                  "from": "reward_status"
                 },
                 {
-                  "as": "Điểm quy định",
-                  "from": "rule_points"
+                  "as": "Cơ cấu",
+                  "from": "rule_code"
                 },
                 {
-                  "as": "Điểm đã ghi nhận",
-                  "from": "recorded_points"
+                  "as": "Ngày hiệu lực",
+                  "from": "valid_range"
+                },
+                {
+                  "as": "Giá trị thưởng",
+                  "from": "reward_value"
+                },
+                {
+                  "as": "Loại thưởng",
+                  "from": "reward_type"
                 },
                 {
                   "as": "Kết luận",
@@ -31101,12 +31113,14 @@
               "columns": [
                 "Mã đơn",
                 "SKU",
-                "Sản phẩm",
-                "NV tạo",
-                "Ngày tạo (VN)",
-                "Cơ cấu hiệu lực",
-                "Điểm quy định",
-                "Điểm đã ghi nhận",
+                "Tên sản phẩm",
+                "NV tạo đơn",
+                "Thời gian tạo đơn",
+                "Thiết lập điểm thưởng",
+                "Cơ cấu",
+                "Ngày hiệu lực",
+                "Giá trị thưởng",
+                "Loại thưởng",
                 "Kết luận"
               ],
               "info": [
@@ -31142,9 +31156,11 @@
                   "assignee_row": "${s03b_conclusion.rows_mapped.0.assignee?}",
                   "assignee_username": "${s03ba_team_pic.rows_mapped.0.assignee?}",
                   "check_id": "${s03b_conclusion.rows_mapped.0.check_id}",
+                  "epic_row": "${s03b_conclusion.rows_mapped.0.epic?}",
                   "evidence_filename": "vac-inc-evidence-${run_id}.png",
                   "evidence_ref": "${s03c_evidence.report.ref?}",
                   "extra_orders_note": "${s02c_evaluate.rows_derived.0.extra_orders_note?}",
+                  "image_mismatch_detail": "${s02c_evaluate.rows_derived.0.image_mismatch_detail?}",
                   "issue_key": "${issue_key}",
                   "line_summary_text": "${s02c_evaluate.rows_derived.0.line_summary_text?}",
                   "missing_list": "${s00b_ticket_facts.rows_derived.0.missing_list?}",
@@ -31155,8 +31171,7 @@
                   "pl_row": "${s03b_conclusion.rows_mapped.0.pl?}",
                   "reason": "${s03b_conclusion.rows_mapped.0.reason}",
                   "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
-                  "team_row": "${s03b_conclusion.rows_mapped.0.team?}",
-                  "image_mismatch_detail": "${s02c_evaluate.rows_derived.0.image_mismatch_detail?}"
+                  "team_row": "${s03b_conclusion.rows_mapped.0.team?}"
                 }
               ]
             },
@@ -31170,6 +31185,10 @@
                 {
                   "as": "handoff_pl",
                   "expr": "col['pl_row'] if col['has_pl'] == 1 else None"
+                },
+                {
+                  "as": "handoff_epic",
+                  "expr": "(cell_text(col['epic_row']) or 'VADS-6827') if col['check_id'] == 'has_reward_rule' else None"
                 },
                 {
                   "as": "handoff_assignee",
@@ -31247,12 +31266,14 @@
                 "monitor",
                 "reply_only",
                 "awaiting_requester",
-                "reply_text"
+                "reply_text",
+                "epic"
               ],
               "handoff_inputs": {
                 "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
                 "assignee_team": "${s03d_ticket_text.rows_derived.0.handoff_team?}",
                 "awaiting_requester": "${s03d_ticket_text.rows_derived.0.handoff_reply_only}",
+                "epic": "${s03d_ticket_text.rows_derived.0.handoff_epic?}",
                 "evidence_filename": "vac-inc-evidence-${run_id}.png",
                 "evidence_ref": "${s03c_evidence.report.ref?}",
                 "issue_key": "${issue_key}",
@@ -31282,7 +31303,7 @@
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_03_1",
-        "version": "2.10.1"
+        "version": "2.11.0"
       },
       "description": "Kiểm tra điểm thưởng (INC) của nhân viên bán hàng trên đơn tiêm chủng Long Châu (VADS): nhận 1 hoặc nhiều mã đơn (tối đa 5 đơn), mã NV tạo đơn, link báo cáo; tra đơn trên RSA Vaccine (vac-order-check-read), tra cơ cấu điểm thưởng theo từng SKU (vac-reward-rule-read) và giao dịch điểm thưởng thực tế (vac-reward-transaction-read). Đơn chưa hoàn tất / đã huỷ hoặc không có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 8 phản hồi Requester; có ít nhất 1 sản phẩm có định nghĩa điểm thưởng còn hiệu lực lúc tạo đơn ⇒ Bước 5 chuyển PL Data (AnhLND4) kèm ảnh bằng chứng.",
       "domain": "ams",
@@ -31313,7 +31334,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.10.1"
+      "version": "2.11.0"
     },
     {
       "data_classes": [
