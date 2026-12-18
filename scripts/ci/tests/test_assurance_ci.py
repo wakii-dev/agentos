@@ -134,7 +134,7 @@ class CiRealizationTests(unittest.TestCase):
 
     def test_workflow_admits_only_the_exact_post_merge_exception(self) -> None:
         # The post-merge push-to-ci rule (#1570/#1572) is the ONE allowed widening.
-        self.assertEqual(self.ci_text.count(self.POST_MERGE_RULE), 3)  # workflow + 2 jobs
+        self.assertEqual(self.ci_text.count(self.POST_MERGE_RULE), 4)  # workflow + 3 jobs
         widened = self.without_auto_deploy(self.ci_text).replace(
             self.POST_MERGE_RULE,
             "    - if: '$CI_PIPELINE_SOURCE == \"push\"'\n",

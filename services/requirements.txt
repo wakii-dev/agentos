@@ -59,7 +59,9 @@ PyYAML>=6.0.3,<7
 # Hot-path serialisation + profiler (R-37 / T-39, ADR-0067 §2.5 optimisation order:
 # measure with py-spy FIRST, then workers, then msgspec/orjson/polars, then algorithms).
 # Versions VERIFIED on the index 2026-10-15 — closes three `unverified` rows in
-# ADR-0067 §3 (`pip index versions`): msgspec 0.22.0, orjson 3.13.0, py-spy 0.4.2.
+# ADR-0067 §3 (`pip index versions`): msgspec 0.22.0, py-spy 0.4.2.
+# orjson left the list (#3407): no code imported it, and CVE-2026-120506 (CRITICAL, every
+# release 3.10.6 … 3.13.0, no fix on the index 2026-12-18) held the prod ECR scan gate.
 # The SoT numbers were right; the dev machine had read a stale index (0.20.0/3.11.5).
 #
 # These are PINNED BUT NOT YET WIRED into a hot path. ADR-0067 forbids guessing:
@@ -67,7 +69,6 @@ PyYAML>=6.0.3,<7
 # actually on the critical path. Declaring them here is what makes the profiling
 # run (and a later, evidence-backed swap) possible inside the image.
 msgspec==0.22.0
-orjson==3.13.0
 # py-spy attaches to a running interpreter and samples native+Python frames without
 # patching the app, so the before/after flamegraphs R-37 demands come from the REAL
 # pod under the REAL load scenario (no instrumentation skew, no app restart).
