@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>platform-overview-dashboard — Tab Tổng quan: "Tất cả phòng ban" cho admin</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Tab Tổng quan: “Tất cả phòng ban” cho admin — hiệu quả nền tảng</h1>
+  <div class="sub">Spec slug <code>platform-overview-dashboard</code> · Issue #3391 · Born 2026-12-18</div>
+
+  <h2>Changelog</h2>
+  <section class="card"><ul>
+    <li>2026-12-18 — bản đầu, từ yêu cầu của chủ dự án + mockup đã chốt trong chat (bản a6).</li>
+  </ul></section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Yêu cầu gốc (nguyên văn):</b> “chắc phải có 1 track gọi là báo cáo hiệu quả, bao nhiêu DW, workflow, tần suất chạy, so sánh làm tay với làm bằng Oshin, giờ toàn mình tự sướng với nhau, nếu nhân sự họ không báo cáo, thì ko ai bik là Oshin nó đang thế nào, làm được gì không, có gì rồi”.</p>
+    <p><b>Chốt với chủ dự án (2026-12-18):</b> đặt trong tab <b>Tổng quan</b> của <code>/insights</code>; lead chỉ thấy phòng mình (lead AMS chỉ AMS), admin chọn được từng phòng <b>và “Tất cả”</b>; các khối mới <b>chỉ hiện ở “Tất cả”</b>, dashboard từng phòng (AMS) giữ nguyên; lọc tenant Tất cả / FPTShop / Long Châu; <b>bỏ</b> so sánh làm tay và giờ công tiết kiệm (số ước tính, “fake”); phải có thời gian và chart từng phòng.</p>
+    <p><b>Hiện trạng (đọc code trên <code>origin/ci</code> d2661906c):</b></p>
+    <ul>
+      <li>Tab Tổng quan = <code>components/insights/OverviewPanel.tsx</code>: dashboard ticket của MỘT phòng (gói phòng khai <code>insights</code>, hiện chỉ <code>ams</code>), gọi <code>GET /insights/tickets/summary</code>.</li>
+      <li>Danh sách phòng + quyền: <code>services/api/routes_insights_tickets.py::viewable</code> — admin = mọi phòng đã cấu hình, mọi tenant; lead = phòng mình lead, tenant của mình; phòng khác ⇒ 403. FE <code>DepartmentPicker.tsx</code> hiện ô chọn khi <code>can_pick</code>.</li>
+      <li>Không có lựa chọn “Tất cả” và không có số liệu cấp nền tảng ở tab này.</li>
+      <li>Quy trình thuộc phòng nào: <code>insights_tickets_read.in_department</code> (cột <code>workflows.domain</code>, trống ⇒ domain của bản định nghĩa đã pin). Gói AMS seed quy trình với <code>"domain": "ams"</code> (<code>workforce_seed/packs/ams-*.json</code>).</li>
+      <li>Dữ liệu nguồn có sẵn: <code>workers</code> (status), <code>workflows</code> (status, domain, tenant_id, published_at), <code>runs</code> (status, tenant_id, started_at, finished_at), <code>approvals</code> (run_id, created_at, decided_at, status), <code>tenants</code> (slug, display_name).</li>
+    </ul>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Yêu cầu</th></tr>
+    <tr><td>R-1</td><td><code>GET /insights/departments</code> trả thêm <code>can_all: true</code> chỉ cho admin. FE thêm lựa chọn “Tất cả” (id URL <code>all</code>) đứng đầu ô chọn phòng khi <code>can_all</code>. Lead không bao giờ thấy “Tất cả”; mở <code>?department=all</code> khi không phải admin ⇒ báo “Bạn không xem được dashboard của phòng all.” như phòng lạ hiện nay.</td></tr>
+    <tr><td>R-2</td><td>Endpoint mới <code>GET /insights/platform/summary</code> — chỉ admin (người, không phải service), người khác ⇒ 403. Tham số: <code>window</code> | <code>from</code>+<code>to</code> (cùng luật kỳ với ticket, <code>insights_tickets_period.periods_for</code>), <code>tenant</code> (bỏ trống = mọi tenant, hoặc một slug có trong bảng <code>tenants</code>; slug lạ ⇒ 422). Tham số lạ ⇒ 422.</td></tr>
+    <tr><td>R-3</td><td>Số đầu trang (kỳ này + kỳ trước + chuỗi theo ngày/giờ): nhân viên số đang chạy (<code>workers.status='active'</code>, có ≥1 lượt trong kỳ) và tổng đang hoạt động; quy trình đã phát hành (<code>status='published'</code>) và số có ≥1 lượt trong kỳ; lượt chạy; tỷ lệ trọn luồng; tỷ lệ lỗi; thời gian mỗi lượt p50 (tách máy chạy / chờ duyệt).</td></tr>
+    <tr><td>R-4</td><td>Kết quả của một lượt (một nguồn, một hàm): <b>lỗi</b> = <code>failed</code>, <code>partially_failed</code>, <code>cancelled</code>; <b>đang chạy / chờ</b> = <code>pending</code>, <code>running</code>, <code>awaiting_approval</code>, <code>awaiting_login</code>; <b>có người duyệt</b> = <code>succeeded</code>/<code>degraded</code> và có ≥1 dòng <code>approvals</code>; <b>trọn luồng</b> = <code>succeeded</code>/<code>degraded</code>, 0 dòng <code>approvals</code> (bảng trạng thái <code>migrations/_status_vocab.py</code> “runs”). Trạng thái lạ ⇒ raise (fail-loud), có test.</td></tr>
+    <tr><td>R-5</td><td>Thời gian (chỉ lượt đã kết thúc): tổng = <code>finished_at − started_at</code>; chờ duyệt = tổng các khoảng <code>decided_at − created_at</code> của approvals (cắt trong khung lượt); máy chạy = tổng − chờ. Trả p50 máy, p50 chờ, p90 tổng theo ngày; và p50 máy/chờ theo quy trình.</td></tr>
+    <tr><td>R-6</td><td>Theo phòng ban: mỗi phòng (mọi gói phòng ban đã nạp + nhóm “Chưa gắn phòng” cho quy trình không xác định được) có: tên, tenant có lượt, số nhân viên số, số quy trình đã phát hành, lượt, trọn luồng / có người / lỗi, p50, chuỗi lượt theo ngày. Phòng 0 lượt vẫn có mặt.</td></tr>
+    <tr><td>R-7</td><td>Top quy trình (tối đa 10 theo số lượt) với kết quả và thời gian; đà tăng số nhân viên số + quy trình đã phát hành theo tháng (12 tháng, tích luỹ theo <code>created_at</code>/<code>published_at</code>); giờ cao điểm 7×24 (thứ × giờ, giờ Asia/Ho_Chi_Minh).</td></tr>
+    <tr><td>R-8</td><td>“Cần chú ý” (tất định, không heuristic mờ): quy trình đã phát hành mà 0 lượt trong kỳ; phòng 0 lượt trong kỳ; quy trình có ≥20 lượt và tỷ lệ lỗi ≥10% (ngưỡng là hằng số có tên trong module).</td></tr>
+    <tr><td>R-9</td><td>FE: chọn “Tất cả” ⇒ tab Tổng quan hiện dashboard nền tảng theo mockup a6 (6 ô số có đường xu hướng; cột chồng lượt/ngày; vòng kết quả; thời gian theo ngày + theo quy trình; theo phòng; đà tăng; top quy trình; giờ cao điểm; thẻ từng phòng — bấm mở <code>?department=&lt;id&gt;</code> nếu phòng đó có dashboard; cần chú ý) + nút lọc tenant. Chọn một phòng ⇒ dashboard hiện có, không đổi.</td></tr>
+    <tr><td>R-10</td><td>Không có số quy đổi làm tay, giờ tiết kiệm, tiền. Màu qua token <code>@theme</code>, chữ qua <code>t()</code> (vi + en), chart SVG thuần (không thêm thư viện).</td></tr>
+    <tr><td>R-11</td><td>Kỳ: dùng chung nút kỳ / khoảng ngày của tab Tổng quan. Metric <code>agentos_insights_platform_seconds</code> + <code>_total{outcome}</code>.</td></tr>
+  </table></section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="flow">
+      <div class="fnode"><span class="t">Admin chọn “Tất cả”</span><span class="d">?department=all&amp;tenant=…&amp;window=…</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode act"><span class="t">PlatformPanel (FE)</span><span class="d">insightsPlatformApi.summary qua http.ts + TanStack Query</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode act"><span class="t">GET /insights/platform/summary</span><span class="d">routes_insights_platform.py, admin-only</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode good"><span class="t">runtime/insights_platform.py</span><span class="d">SQL tham số hoá + gán phòng qua in_department</span></div>
+    </div>
+    <h3>Harness component</h3>
+    <p>Observability (đọc), dưới Governance (quyền admin). Không LLM, không ghi DB.</p>
+    <h3>File (G4.1)</h3>
+    <table>
+      <tr><th>File</th><th>Việc</th></tr>
+      <tr><td><code>services/runtime/insights_platform.py</code> (mới)</td><td>Hàm <code>outcome_of</code> (R-4), <code>summary(store, tenant, window, from, to, now)</code> (R-3, R-5…R-8). Đọc qua <code>insights_tickets_read.fetch</code>; kỳ qua <code>insights_tickets_period</code>.</td></tr>
+      <tr><td><code>services/runtime/insights_platform_sql.py</code> (mới)</td><td>Câu SQL (theo mẫu <code>insights_tickets_sql.py</code>).</td></tr>
+      <tr><td><code>services/runtime/insights_tickets_read.py</code></td><td>Tách <code>domains_of(store, rows, wf_key, run_key) -&gt; dict[wf, domain]</code> từ <code>in_department</code> (giữ <code>in_department</code> dùng hàm mới) — một nguồn gán phòng cho cả hai dashboard.</td></tr>
+      <tr><td><code>services/api/routes_insights_platform.py</code> (mới)</td><td>Route R-2, theo mẫu <code>routes_insights_tickets.py</code> (<code>require_viewer</code>, <code>_run</code>, 422/403).</td></tr>
+      <tr><td><code>services/api/routes_insights_tickets.py</code></td><td>Thêm <code>can_all</code> vào <code>/insights/departments</code>.</td></tr>
+      <tr><td>Nơi đăng ký router (cạnh <code>routes_insights_tickets</code>)</td><td>Thêm router mới.</td></tr>
+      <tr><td><code>services/tests/test_insights_platform_pg.py</code>, <code>test_insights_platform_api.py</code> (mới)</td><td>Test PG cho số liệu + test route quyền/422.</td></tr>
+      <tr><td><code>services/ui-v2/src/lib/insightsPlatformApi.ts</code> (mới), <code>lib/insightsTicketsApi.ts</code></td><td>Client có kiểu; thêm <code>can_all</code>.</td></tr>
+      <tr><td><code>components/insights/DepartmentPicker.tsx</code>, <code>OverviewPanel.tsx</code>, <code>overviewUrl.ts</code></td><td>Lựa chọn “Tất cả”, nhánh render <code>PlatformPanel</code>, tham số <code>tenant</code> trên URL.</td></tr>
+      <tr><td><code>components/insights/platform/*.tsx</code> (mới)</td><td><code>PlatformPanel</code>, <code>KpiTiles</code>, <code>RunsChart</code>, <code>OutcomeDonut</code>, <code>TimingCharts</code>, <code>DepartmentCharts</code>, <code>TopWorkflows</code>, <code>PeakHeatmap</code>, <code>AttentionList</code>, <code>TenantFilter</code> — mỗi file ≤300 dòng; test vitest.</td></tr>
+      <tr><td><code>src/i18n/en/*.json</code>, <code>src/i18n/vi.json</code></td><td>Chuỗi mới (extract).</td></tr>
+      <tr><td><code>docs/guide/user-guide.html</code>, <code>docs/guide/agentops-user-guide.html</code></td><td>Mục “Tất cả phòng ban” (P4).</td></tr>
+    </table>
+    <h3>Hợp đồng <code>GET /insights/platform/summary</code></h3>
+<pre>{ "period": {"from","to"}, "previous": {"from","to"}, "window": "30"|null, "tenant": null|"fptshop",
+  "tenants": [{"id","name"}], "as_of": iso, "hourly": bool, "buckets": [str],
+  "kpis": { "workers_active": {"current","previous","total"}, "workflows": {"published","ran","previous_ran"},
+            "runs": {"current","previous","series":[n]}, "full_auto_rate": {...}, "error_rate": {...},
+            "duration_p50_s": {"current","previous","machine","wait","series":[n|null]} },
+  "outcomes": {"full_auto","human","failed","running"},
+  "runs_by_bucket": [{"bucket","full_auto","human","failed","running"}],
+  "timing_by_bucket": [{"bucket","machine_p50_s","wait_p50_s","total_p90_s"}],
+  "departments": [{"id","name","has_dashboard","tenants":[..],"workers","workflows","runs",
+                   "full_auto","human","failed","p50_s","series":[n]}],
+  "top_workflows": [{"id","name","department","tenant","runs","full_auto","human","failed","machine_p50_s","wait_p50_s"}],
+  "growth": [{"month","workers","workflows"}], "heatmap": [[n x24] x7],
+  "attention": [{"kind":"idle_workflow"|"idle_department"|"high_error","id","name","value"}] }</pre>
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>Phòng = slug gói phòng ban (như dashboard ticket); quy trình không xác định được ⇒ nhóm “Chưa gắn phòng”, KHÔNG gán đoán (fail-loud hiển thị).</li>
+      <li>Nhân viên số “đang chạy” đếm theo <code>runs.worker_id</code>/<code>workflows.worker_id</code> có lượt trong kỳ.</li>
+      <li>Số nhân viên số của một phòng = nhân viên số đang hoạt động sở hữu quy trình đã phát hành của phòng (phòng không có lượt vẫn hiện số).</li>
+      <li>“Quy trình có chạy” = quy trình đã phát hành có ≥1 lượt; tỷ lệ chia trên mọi lượt trong kỳ (cả lượt đang chạy), 0 lượt ⇒ null; p50/p90 nội suy tuyến tính; heatmap hàng 0 = thứ Hai; tỷ lệ trả 0–1.</li>
+      <li>Đổi kỳ/tab giữ cả <code>department</code> lẫn <code>tenant</code> trên URL (<code>pages/Insights.tsx</code>).</li>
+      <li>Admin xem mọi tenant (giống <code>Scope(tenants=None)</code> hiện có); không có lựa chọn “Tất cả” cho lead dù lead nhiều phòng.</li>
+    </ul>
+    <h3>Freshness (G3)</h3>
+    <p>Không thêm thư viện. Dùng FastAPI/psycopg/React/TanStack Query đang khoá trong repo; chart vẽ SVG như <code>ReminderPlot.tsx</code>/<code>Sparkline.tsx</code> có sẵn.</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card"><table>
+    <tr><th>T</th><th>Việc</th><th>R</th><th>Trạng thái</th></tr>
+    <tr><td>T-1</td><td>Backend: <code>domains_of</code>, <code>insights_platform(.py,_sql.py)</code>, route + <code>can_all</code>, đăng ký router, test PG + API</td><td>R-1…R-8, R-11</td><td>✅ pytest EKS 237 passed (insights_*); ruff sạch</td></tr>
+    <tr><td>T-2</td><td>FE: client, “Tất cả” trong ô chọn, lọc tenant, <code>PlatformPanel</code> + chart, i18n, vitest</td><td>R-1, R-9, R-10</td><td>✅ check:fe (lint, tokens, i18n) xanh; vitest insights + pages 724 passed</td></tr>
+    <tr><td>T-3</td><td>Hướng dẫn người dùng VN + EN</td><td>R-9</td><td>✅ user-guide VN + EN</td></tr>
+  </table></section>
+
+  <h2>Verification</h2>
+  <section class="card"><ul>
+    <li><code>scripts/test-eks.sh services/tests -k "insights" -n 4</code>: test mới xanh, danh sách đỏ không tăng so với merge-base.</li>
+    <li>Test quyền: lead gọi <code>/insights/platform/summary</code> ⇒ 403; <code>/insights/departments</code> của lead không có <code>can_all</code>.</li>
+    <li>Test số: seed 2 tenant, 2 phòng + 1 quy trình không phòng, lượt trọn luồng / có duyệt / lỗi / đang chạy ⇒ đúng từng con số, kể cả p50 máy/chờ và lọc tenant.</li>
+    <li><code>npm run check:fe</code> + <code>npm run test</code> trong <code>services/ui-v2</code>.</li>
+    <li>E2E (người dùng tự deploy): admin mở <code>/insights/overview?department=all</code> trên <code>ci-agentos.frt.vn</code> thấy đủ khối; lead AMS không thấy “Tất cả”.</li>
+  </ul></section>
+
+  <h2>Open Questions</h2>
+  <section class="card"><p class="muted">Không còn — đã chốt trong chat 2026-12-18.</p></section>
+
+  <h2>References</h2>
+  <section class="card"><ul>
+    <li><code>docs/specs/insights-ticket-dashboard.html</code> — dashboard phòng ban, quyền, kỳ.</li>
+    <li><code>services/api/routes_insights_tickets.py</code>, <code>services/runtime/insights_tickets_read.py</code>, <code>insights_tickets_period.py</code>.</li>
+    <li>Issue #3391.</li>
+  </ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card"><p><b>Pass 1 — 2026-12-18</b> (Claude): hợp đồng BE↔FE khớp từng trường (tỷ lệ 0–1, id phòng/tenant, bucket); sửa 2 lỗi lint react-hooks/immutability (OutcomeDonut, chartParts), đổi tham số ICU <code>{workers}</code>→<code>{dw}</code> theo luật thuật ngữ, giữ <code>tenant</code> khi đổi kỳ. Sửa <code>test_insights_tickets_api.py</code> vì body <code>/insights/departments</code> thêm <code>can_all</code>.</p></section>
+</div>
+</body>
+</html>

@@ -2275,6 +2275,20 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   </li>
   <li>Nhấn Esc hoặc nút đóng để đóng ngăn; focus quay về con số vừa bấm.</li>
 </ol>
+<h3 id="insights-all-departments">Tất cả phòng ban (quản trị nền tảng)</h3>
+<p>Quản trị nền tảng có thêm lựa chọn <b>Tất cả</b> ở <b>đầu</b> ô <b>Phòng ban</b> (đường dẫn <code>?department=all</code>). Chọn <b>Tất cả</b> thì tab <b>Tổng quan</b> hiện dashboard <b>toàn nền tảng</b> thay cho dashboard ticket: có bao nhiêu Nhân viên số và quy trình đang chạy, chạy thường xuyên cỡ nào, kết quả và thời gian ra sao. Trưởng phòng không thấy lựa chọn này; mở <code>?department=all</code> khi không phải quản trị nền tảng thì hiện “Bạn không xem được dashboard của phòng all.” Chọn một phòng cụ thể thì dashboard ticket của phòng đó hiện như cũ. Kỳ dùng chung các nút <b>Hôm nay</b>, <b>7 ngày</b>, <b>30 ngày</b>, <b>90 ngày</b> và <b>Khoảng ngày</b> ở trên.</p>
+<ul class="steps">
+  <li><b>Sáu ô số</b> — Nhân viên số đang chạy (trên tổng số đang hoạt động), quy trình có chạy / đã phát hành, lượt chạy, tỉ lệ máy tự làm trọn luồng, thời gian mỗi lượt (p50, tách máy chạy và chờ người duyệt) và tỉ lệ lỗi. Mỗi ô có số kỳ này, mũi tên so với kỳ trước (xanh là tốt, đỏ là xấu: thời gian và tỉ lệ lỗi giảm là tốt) và đường xu hướng.</li>
+  <li><b>Lượt chạy theo ngày</b> (kỳ <b>Hôm nay</b> theo giờ) — mỗi mốc một cột xếp theo kết quả: máy tự làm hết, có người duyệt/sửa, đang chạy / chờ, lỗi. Bên cạnh là <b>Kết quả lượt chạy</b> dạng vòng, giữa vòng là tỉ lệ trọn luồng.</li>
+  <li><b>Thời gian xử lý mỗi lượt</b> — theo mốc: p50 máy chạy, p50 chờ người duyệt và đường p90 tổng; mốc không có lượt đã kết thúc để trống. <b>Thời gian theo quy trình</b> — p50 máy chạy + chờ người của các quy trình nhiều lượt nhất.</li>
+  <li><b>Theo phòng ban</b> — thanh so sánh số lượt của các phòng cùng thang, kèm tỉ lệ trọn luồng; phòng chưa chạy lượt nào ghi “chưa chạy”. <b>Nhân viên số &amp; quy trình theo tháng</b> — hai đường tích luỹ 12 tháng.</li>
+  <li><b>Top quy trình</b> — tối đa 10 quy trình nhiều lượt nhất, màu thanh là kết quả. <b>Giờ cao điểm</b> — bản đồ nhiệt thứ × giờ (giờ Việt Nam), ô đậm là nhiều lượt.</li>
+  <li><b>Từng phòng ban</b> — mỗi phòng một thẻ (kể cả phòng chưa có lượt: “chưa có lượt chạy”): pháp nhân có lượt, số Nhân viên số, quy trình, lượt, p50, cột lượt theo mốc và thanh kết quả. Thẻ của phòng <b>có dashboard riêng</b> là một nút: bấm để mở dashboard ticket của phòng đó (<code>?department=&lt;mã phòng&gt;</code>); thẻ của phòng chưa có dashboard chỉ để xem.</li>
+  <li><b>Cần chú ý</b> — quy trình đã phát hành mà 0 lượt trong kỳ (gộp một ô, mở ra xem tên), phòng 0 lượt trong kỳ, quy trình có từ 20 lượt trở lên và tỉ lệ lỗi từ 10%. Đây là luật cố định, không phải ước đoán.</li>
+  <li><b>Lọc theo pháp nhân</b> — nút <b>Tất cả</b> và từng pháp nhân (đường dẫn <code>?tenant=</code>) ở góc trên của dashboard; mọi khối tính lại theo pháp nhân đã chọn.</li>
+</ul>
+<div class="callout tip"><b>Lưu ý.</b> Dashboard này chỉ có số đếm từ lượt chạy thật: không có số quy đổi so với làm tay, giờ công tiết kiệm hay tiền. Chọn <b>Tất cả</b> thì không có nút <b>Xuất Excel</b> (tệp Excel là của ticket một phòng).</div>
+
 <h3>Tab Giá trị (<code>/insights/value</code>)</h3>
 <p>Tab này cho biết các quy trình đang tự động hóa được bao nhiêu, nhanh thế nào, phải xin duyệt nhiều không và quy ra bao nhiêu tiền.</p>
 

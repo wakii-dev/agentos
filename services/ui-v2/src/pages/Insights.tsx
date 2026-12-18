@@ -23,7 +23,7 @@ import { GoalsPanel } from "@/components/insights/GoalsPanel";
 import { OverviewPanel, OverviewToolbar } from "@/components/insights/OverviewPanel";
 import { DateRangePicker } from "@/components/insights/DateRangePicker";
 import {
-  DEPARTMENT_PARAM, FROM_PARAM, OVERVIEW_DEFAULT_WINDOW, TO_PARAM, WINDOW_PARAM, parseTicketWindow, rangeFromParams,
+  DEPARTMENT_PARAM, FROM_PARAM, TENANT_PARAM, OVERVIEW_DEFAULT_WINDOW, TO_PARAM, WINDOW_PARAM, parseTicketWindow, rangeFromParams,
 } from "@/components/insights/overviewUrl";
 import { isoDaysAgo, type Bottleneck } from "@/lib/insightsApi";
 import { TICKET_WINDOWS, type DateRange, type TicketWindow } from "@/lib/insightsTicketsApi";
@@ -114,25 +114,28 @@ export function InsightsPage() {
   const [pendingBottleneck, setPendingBottleneck] = useState<Bottleneck | null>(null);
   const range = useDayRange(days);
 
-  const go = (next: InsightsTabId) => {
+  /** Phòng + tenant đang chọn đi theo khi đổi kỳ / tab (spec platform-overview-dashboard R-9). */
+  const keptParams = () => {
     const p = new URLSearchParams();
-    const dep = params.get(DEPARTMENT_PARAM);
-    if (dep) p.set(DEPARTMENT_PARAM, dep);
+    for (const key of [DEPARTMENT_PARAM, TENANT_PARAM]) {
+      const v = params.get(key);
+      if (v) p.set(key, v);
+    }
+    return p;
+  };
+  const go = (next: InsightsTabId) => {
+    const p = keptParams();
     p.set(WINDOW_PARAM, next !== "overview" && current === "today" ? "7" : current);
     navigate(`/insights/${next}?${p.toString()}`);
   };
   const setWindow = (w: TicketWindow) => {
-    const p = new URLSearchParams();
-    const dep = params.get(DEPARTMENT_PARAM);
-    if (dep) p.set(DEPARTMENT_PARAM, dep);
+    const p = keptParams();
     p.set(WINDOW_PARAM, w);
     setParams(p);
   };
   // Khoảng ngày thay cho kỳ có sẵn: URL giữ `from` + `to` và bỏ `window` (F5 / Back / gửi link giữ đúng khoảng).
   const setRange = (r: DateRange) => {
-    const p = new URLSearchParams();
-    const dep = params.get(DEPARTMENT_PARAM);
-    if (dep) p.set(DEPARTMENT_PARAM, dep);
+    const p = keptParams();
     p.set(FROM_PARAM, r.from);
     p.set(TO_PARAM, r.to);
     setParams(p);

@@ -1,0 +1,197 @@
+"""platform-overview-dashboard T-1 — ``GET /insights/platform/summary`` and ``can_all`` of
+``GET /insights/departments``: who may call, the 422s, the shape of the body.
+
+The permission gate (``insights.view_domain`` at its code default), the department rule
+(``principal_pairs``) and the route plumbing are REAL; the store is the migrated PostgreSQL clone
+(``pg_store``, no run in it) so the body is the real one, every number 0. The numbers themselves
+are asserted in ``test_insights_platform_pg.py``.
+
+Red when reverted:
+  * a lead / a service principal / a non-viewer let into the summary    → test_who_may_call_*
+  * an unknown query parameter or value not a 422 naming the field     → test_422_*
+  * a tenant that is not in the ``tenants`` table accepted             → test_422_*
+  * the body missing a key of the contract                             → test_admin_gets_the_contract
+  * ``can_all`` not "admin only"                                       → test_can_all_*
+  * a broken source shown as 0 instead of a 500                        → test_a_broken_source_*
+  * a request not counted by outcome                                   → test_requests_are_counted_*
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from prometheus_client import REGISTRY
+
+from services.api import routes_insights_platform as platform
+from services.api import routes_insights_tickets as tickets
+from services.api.auth import Principal, current_principal
+from services.api.legacy_role_map import virtual_assignments
+from services.api.permissions import PERMISSIONS
+from services.runtime import insights_platform as ip
+from services.runtime import insights_tickets as it
+from services.runtime.domain_packs.schema import parse
+from services.tests.test_approval_scope import _p
+
+NOW = datetime(2026, 12, 17, 5, 0, tzinfo=timezone.utc)      # 12:00 Asia/Ho_Chi_Minh
+_INTAKE = {"workflow": "wf_x", "ticket_step": "s", "title_field": "t"}
+PACKS = [parse({"slug": "ams", "name": "AMS", "department": {"slug": "ams", "name": "AMS"},
+                "insights": {"intake": _INTAKE}}),
+         parse({"slug": "hr", "name": "HR"})]
+
+ADMIN = _p("ops", "platform.admin")
+AMS_LEAD = _p("lead.ams", "ams.lead")
+SERVICE_ADMIN = _p("svc", "platform.admin", kind="service")
+OPERATOR = _p("op.ams", "ams.operator")
+
+TOP_KEYS = {"period", "previous", "window", "tenant", "tenants", "as_of", "hourly", "buckets",
+            "kpis", "outcomes", "runs_by_bucket", "timing_by_bucket", "departments",
+            "top_workflows", "growth", "heatmap", "attention"}
+KPI_KEYS = {"workers_active", "workflows", "runs", "full_auto_rate", "error_rate",
+            "duration_p50_s"}
+DEPARTMENT_KEYS = {"id", "name", "has_dashboard", "tenants", "workers", "workflows", "runs",
+                   "full_auto", "human", "failed", "p50_s", "series"}
+SUMMARY = "/insights/platform/summary"
+
+
+@pytest.fixture
+def api(pg_store, monkeypatch):
+    from services.api import authz_evaluator
+    from services.api.error_handlers import app_exception_handler
+    from services.api.errors import AppException
+
+    monkeypatch.setattr(it, "_packs", lambda: PACKS)
+    monkeypatch.setattr(authz_evaluator, "authorize", lambda p, key, *a, **k: SimpleNamespace(
+        allow=p.has_any(list(PERMISSIONS[key].default_roles))))
+    monkeypatch.setattr(tickets, "_pairs", lambda p: virtual_assignments(list(p.roles)))
+    monkeypatch.setattr(platform, "_get_store", lambda: pg_store)
+    monkeypatch.setattr(platform, "_now", lambda: NOW)
+    app = FastAPI()
+    app.include_router(tickets.router)
+    app.include_router(platform.router)
+    app.add_exception_handler(AppException, app_exception_handler)
+    who: dict[str, Principal] = {"p": ADMIN}
+    app.dependency_overrides[current_principal] = lambda: who["p"]
+    client = TestClient(app, raise_server_exceptions=False)
+
+    def get(path, p=None, **params):
+        who["p"] = p or ADMIN
+        return client.get(path, params=params)
+
+    return SimpleNamespace(get=get)
+
+
+def _total(outcome: str) -> float:
+    return REGISTRY.get_sample_value("agentos_insights_platform_total",
+                                     {"outcome": outcome}) or 0.0
+
+
+# ── who ──────────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("viewer", [AMS_LEAD, SERVICE_ADMIN, OPERATOR],
+                         ids=lambda p: p.username)
+def test_who_may_call_only_a_human_admin(api, viewer):
+    assert api.get(SUMMARY, viewer).status_code == 403
+    assert api.get(SUMMARY, viewer, tenant="fptshop", window="30").status_code == 403
+
+
+# ── the shape ────────────────────────────────────────────────────────────────
+
+def test_admin_gets_the_contract(api):
+    resp = api.get(SUMMARY)
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert set(body) == TOP_KEYS
+    assert body["window"] == "7" and body["tenant"] is None and body["hourly"] is False
+    assert body["period"] == {"from": "2026-12-11", "to": "2026-12-17"}
+    assert body["previous"] == {"from": "2026-12-04", "to": "2026-12-10"}
+    assert body["as_of"] == NOW.isoformat() and len(body["buckets"]) == 7
+    assert {"fptshop", "long_chau"} <= {t["id"] for t in body["tenants"]}
+    assert set(body["tenants"][0]) == {"id", "name"}
+    assert set(body["kpis"]) == KPI_KEYS
+    assert body["kpis"]["runs"] == {"current": 0, "previous": 0, "series": [0] * 7}
+    assert set(body["kpis"]["workflows"]) == {"published", "ran", "previous_ran"}
+    assert set(body["kpis"]["workers_active"]) == {"current", "previous", "total"}
+    assert set(body["kpis"]["duration_p50_s"]) == {"current", "previous", "machine", "wait",
+                                                   "series"}
+    assert body["kpis"]["duration_p50_s"]["current"] is None     # no data is not 0
+    assert body["outcomes"] == {"full_auto": 0, "human": 0, "failed": 0, "running": 0}
+    assert [b["bucket"] for b in body["runs_by_bucket"]] == body["buckets"]
+    assert set(body["timing_by_bucket"][0]) == {"bucket", "machine_p50_s", "wait_p50_s",
+                                                "total_p90_s"}
+    assert [d["id"] for d in body["departments"]] == ["ams", "hr", "unassigned"]
+    assert all(set(d) == DEPARTMENT_KEYS for d in body["departments"])
+    assert [d["has_dashboard"] for d in body["departments"]] == [True, False, False]
+    assert body["top_workflows"] == []
+    assert len(body["growth"]) == 12 and set(body["growth"][0]) == {"month", "workers",
+                                                                    "workflows"}
+    assert len(body["heatmap"]) == 7 and all(len(row) == 24 for row in body["heatmap"])
+    kinds = {a["kind"] for a in body["attention"]}
+    assert "idle_department" in kinds and kinds <= {"idle_workflow", "idle_department",
+                                                    "high_error"}
+
+
+def test_window_range_and_tenant_are_echoed(api):
+    body = api.get(SUMMARY, window="30", tenant="fptshop").json()
+    assert body["window"] == "30" and body["tenant"] == "fptshop" and len(body["buckets"]) == 30
+    body = api.get(SUMMARY, window="today").json()
+    assert body["hourly"] is True and body["buckets"][-1] == "2026-12-17T12:00"
+    body = api.get(SUMMARY, **{"from": "2026-12-15", "to": "2026-12-16"}).json()
+    assert body["window"] is None and body["buckets"] == ["2026-12-15", "2026-12-16"]
+    assert api.get(SUMMARY, tenant="").json()["tenant"] is None
+
+
+# ── the 422s ─────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("params,field", [
+    ({"days": "7"}, "days"),
+    ({"department": "ams"}, "department"),
+    ({"window": "5"}, "window"),
+    ({"tenant": "no_such_tenant"}, "tenant"),
+    ({"from": "2026-12-15"}, "to"),
+    ({"to": "2026-12-15"}, "from"),
+    ({"from": "2026-12-16", "to": "2026-12-15"}, "from"),
+    ({"from": "15/12/2026", "to": "2026-12-16"}, "from"),
+])
+def test_422_names_the_field(api, params, field):
+    resp = api.get(SUMMARY, **params)
+    assert resp.status_code == 422, resp.text
+    detail = resp.json()["detail"]
+    assert detail["error"] == "INVALID_QUERY" and detail["field"] == field
+
+
+# ── can_all ──────────────────────────────────────────────────────────────────
+
+def test_can_all_is_true_for_an_admin_and_false_for_a_lead(api):
+    admin = api.get("/insights/departments", ADMIN).json()
+    assert admin["can_all"] is True and admin["can_pick"] is True
+    assert [d["id"] for d in admin["items"]] == ["ams"]
+    lead = api.get("/insights/departments", AMS_LEAD).json()
+    assert lead["can_all"] is False and lead["can_pick"] is False
+    assert [d["id"] for d in lead["items"]] == ["ams"]
+    assert api.get("/insights/departments", SERVICE_ADMIN).status_code == 403
+
+
+# ── failing loud, counted ────────────────────────────────────────────────────
+
+def test_a_broken_source_is_a_500_never_zero(api, monkeypatch):
+    def broken(*a, **k):
+        raise it.InsightsSourceError("runs", "run status 'weird' has no outcome class")
+
+    monkeypatch.setattr(ip, "summary", broken)
+    resp = api.get(SUMMARY)
+    assert resp.status_code == 500
+    assert resp.json()["detail"] == {"error": "INSIGHTS_SOURCE_BROKEN", "block": "runs",
+                                     "message": "run status 'weird' has no outcome class"}
+
+
+def test_requests_are_counted_by_outcome(api):
+    ok, invalid, forbidden = _total("ok"), _total("invalid"), _total("forbidden")
+    assert api.get(SUMMARY).status_code == 200
+    assert api.get(SUMMARY, days="7").status_code == 422
+    assert api.get(SUMMARY, AMS_LEAD).status_code == 403
+    assert (_total("ok"), _total("invalid"), _total("forbidden")) == (
+        ok + 1, invalid + 1, forbidden + 1)
+    assert REGISTRY.get_sample_value("agentos_insights_platform_seconds_count") is not None

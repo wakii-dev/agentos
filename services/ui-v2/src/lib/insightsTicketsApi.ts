@@ -65,6 +65,11 @@ export interface InsightsDepartments {
    * nhiều phòng) ⇒ hiện ô chọn phòng. Do backend quyết; FE không suy từ số phòng hay tên vai (R-12).
    */
   can_pick: boolean;
+  /**
+   * `true` chỉ cho admin nền tảng (spec platform-overview-dashboard R-1) ⇒ ô chọn phòng có thêm "Tất cả" (id URL
+   * `all`) ở đầu. Thiếu = `false`. Do backend quyết; lead không bao giờ có.
+   */
+  can_all?: boolean;
   items: InsightsDepartment[];
 }
 

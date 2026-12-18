@@ -8,6 +8,10 @@
  * nút: rê / focus hiện tooltip, bấm mở ngăn nguồn với
  * đúng danh sách tạo ra số đó (`items` cùng hàm backend với `summary`). FE không tính lại số nào. Phòng, kỳ và ngăn
  * đang mở nằm trên URL (`overviewUrl.ts`). Khối `null` = phòng chưa khai vai đó ⇒ "Chưa cấu hình" trong thẻ.
+ *
+ * Admin có thêm lựa chọn "Tất cả" (`department=all`, spec platform-overview-dashboard R-9): thay cho dashboard ticket
+ * bằng `PlatformPanel` (số liệu nền tảng, MỘT lần gọi `GET /insights/platform/summary`); chọn một phòng ⇒ dashboard
+ * ticket ở trên, không đổi.
  */
 import { EmptyState, ErrorNote, Spinner } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
@@ -15,11 +19,12 @@ import { defineMessages, t } from "@/lib/i18n";
 import { formatApiError } from "@/lib/teachErrors";
 import { TimingCard } from "@/components/insights/TimingCard";
 import { AutoApprovalCard } from "@/components/insights/AutoApprovalCard";
-import { DepartmentPicker, useDepartment } from "@/components/insights/DepartmentPicker";
+import { DepartmentPicker, pickerValue, useDepartment } from "@/components/insights/DepartmentPicker";
 import { ExportButton } from "@/components/insights/ExportButton";
 import { JiraStatusCard } from "@/components/insights/JiraStatusCard";
 import { MonitorTable } from "@/components/insights/MonitorTable";
 import { MSG as SHARED, rangeLabel } from "@/components/insights/OverviewPanel.messages";
+import { PlatformPanel } from "@/components/insights/platform/PlatformPanel";
 import { ProjectsAndTypes } from "@/components/insights/ProjectsAndTypes";
 import { ReminderChart } from "@/components/insights/ReminderChart";
 import { SourceDrawer } from "@/components/insights/SourceDrawer";
@@ -47,14 +52,15 @@ function useScope(win: TicketWindow) {
   return { url, dep, scope };
 }
 
-/** Phần cạnh bộ chọn kỳ: ô chọn phòng + "Xuất Excel" toàn màn (R-7, R-12). Dùng chung `summary` với bảng bên dưới. */
+/** Phần cạnh bộ chọn kỳ: ô chọn phòng + "Xuất Excel" toàn màn (R-7, R-12). Dùng chung `summary` với bảng bên dưới.
+ * Chọn "Tất cả" (admin, spec platform-overview-dashboard R-1) ⇒ không có nút xuất: tệp Excel là của ticket MỘT phòng. */
 export function OverviewToolbar({ win }: { win: TicketWindow }) {
   const { url, dep, scope } = useScope(win);
-  const exportable = scope && dep.selected?.configured ? scope : null;
+  const exportable = !dep.isAll && scope && dep.selected?.configured ? scope : null;
   const summary = useTicketSummary(exportable);
   return (
     <>
-      <DepartmentPicker canPick={dep.canPick} items={dep.items} value={dep.selected?.id ?? null} onChange={url.setDepartment} />
+      <DepartmentPicker canPick={dep.canPick} canAll={dep.canAll} items={dep.items} value={pickerValue(dep)} onChange={url.setDepartment} />
       {exportable && <ExportButton scope={exportable} summary={summary.data} testId="overview-export" />}
     </>
   );
@@ -100,6 +106,7 @@ export function OverviewPanel({ win }: { win: TicketWindow }) {
   if (dep.query.isError) {
     return <ErrorNote message={formatApiError(dep.query.error, t(MSG.loadError))} onRetry={() => { void dep.query.refetch(); }} />;
   }
+  if (dep.isAll) return <PlatformPanel win={win} />;
   if (dep.unknown) return <ErrorNote message={t(MSG.unknownDepartment, { id: dep.unknown })} />;
   if (!dep.selected || !scope) return <EmptyState title={t(MSG.noDepartment)} hint={t(MSG.noDepartmentHint)} />;
   if (!dep.selected.configured) return <EmptyState title={t(MSG.notConfigured)} hint={t(MSG.notConfiguredHint)} />;
