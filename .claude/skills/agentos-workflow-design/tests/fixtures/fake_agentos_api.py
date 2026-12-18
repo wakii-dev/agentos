@@ -25,6 +25,14 @@ Workflow-create API (#3182, read from ``services/api/_workflows_source_create.py
   ``reason`` ⇒ 422; no run of that draft ``succeeded`` + ``outcome: completed`` and no
   ``force`` ⇒ 409 ``no_passing_test_run``.
 
+Knobs of the review-#3320 tests (environment): ``FAKE_ACCOUNT`` the account ``/auth/me``
+names · ``FAKE_UNREAD=<wf>:<status>[,…]`` the source of that workflow answers that error ·
+``FAKE_DOTTED=1`` lists ``shop.invoice.v1``, an id WITHOUT the tenant suffix, readable only
+under that exact id · ``FAKE_EDIT_ERROR=<status>`` ``source-edits`` answers that error (403:
+with the owner's account in the detail, like the real API) · ``FAKE_EDIT_EXIT=<2|3>`` the
+script itself refuses (gate) or cannot sign in. Every ``source-edits`` body is appended to
+``.fake-agentos-edits.json``.
+
 Drafts and runs live in ``.fake-agentos-state.json`` in the working folder (each call is
 its own process, like the real script).
 """
@@ -33,6 +41,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -217,10 +226,15 @@ CREATE_KEYS = {
 SERVER_OWNED = ("_source_pack", "triggers", "mcp_server_strategies", "_authorization_grants")
 
 
+#: a workflow whose listed id carries no tenant suffix (as ``longchau.tax.v1`` on CI)
+DOTTED = "shop.invoice.v1"
+
+
 def error(status, detail, reason=None):
     view = {"http_status": status, "code": "X", "detail": detail}
     if reason:
         view["extensions"] = {"reason": reason}
+        view["reason"] = reason  # the real API merges extensions into the problem itself
     print(json.dumps(view, ensure_ascii=False))
     return 1
 
@@ -409,11 +423,23 @@ def main(argv):
     if method != "GET" and "--write" not in argv:
         print("refused: a write needs --write", file=sys.stderr)
         return 2
+    if method == "GET" and path == "/auth/me":
+        return out(
+            {"username": os.environ.get("FAKE_ACCOUNT", "tnt.operator"), "tenant_id": TENANT}
+        )
     if method == "GET" and path == "/skill-catalog":
         return out(CATALOG)
     if method == "GET" and path == "/tools":
         return out({"tools": TOOLS, "count": len(TOOLS)})
     if method == "GET" and path == "/workflows":
+        if os.environ.get("FAKE_DOTTED"):
+            extra = {
+                "id": DOTTED,
+                "name": "Kiểm tra hoá đơn điện tử mẫu",
+                "description": "Kiểm tra hoá đơn điện tử của đơn hàng",
+                "version": "1.2.0",
+            }
+            return out({**LISTING, "items": [*LISTING["items"], extra]})
         return out(LISTING)
     if method == "POST" and path == "/workflows/source-creates":
         return source_create(json.loads(sys.stdin.read()))
@@ -424,7 +450,25 @@ def main(argv):
     wf = path.split("/")[2].split(".")[0] if path.startswith("/workflows/") else ""
     if method == "POST" and path.endswith("/publish"):
         return publish(path.split("/")[2], query)
+    full = path.split("/")[2] if path.startswith("/workflows/") else ""
+    if os.environ.get("FAKE_DOTTED") and full.startswith(DOTTED):
+        if full != DOTTED:  # the id has no tenant suffix: any other spelling is not found
+            return error(404, "workflow not found")
+        if method == "GET" and path.endswith("/source"):
+            return out(
+                {
+                    **_wf(
+                        DOTTED,
+                        "Kiểm tra hoá đơn điện tử mẫu",
+                        SOURCES["wf_model"]["definition"]["steps"],
+                    ),
+                    "workflow_id": DOTTED,
+                }
+            )
     if method == "GET" and path.endswith("/source"):
+        unread = dict(x.split(":") for x in os.environ.get("FAKE_UNREAD", "").split(",") if x)
+        if wf in unread:
+            return error(int(unread[wf]), f"quy trình {wf} thuộc boss.user: không đọc được")
         if wf not in SOURCES:
             return error(404, "workflow not found")
         return out(SOURCES[wf])
@@ -441,6 +485,17 @@ def main(argv):
         )
     if method == "POST" and path.endswith("/source-edits"):
         body = json.loads(sys.stdin.read())
+        log = Path(".fake-agentos-edits.json")
+        sent = json.loads(log.read_text()) if log.is_file() else []
+        log.write_text(json.dumps([*sent, {k: v for k, v in body.items() if k != "definition"}]))
+        if code := os.environ.get("FAKE_EDIT_EXIT"):
+            print("refused before sending: sign-in failed for boss.user", file=sys.stderr)
+            return int(code)
+        if status := os.environ.get("FAKE_EDIT_ERROR"):
+            return error(
+                int(status),
+                f"quy trình {wf} thuộc boss.user — chỉ chủ sở hữu hoặc quản trị viên sửa được",
+            )
         steps = body["definition"]["steps"]
         if bad := uncompilable(steps):
             return error(422, f"step {bad[0]}: skill not in the tenant library")

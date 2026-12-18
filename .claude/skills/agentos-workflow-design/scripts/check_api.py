@@ -13,12 +13,21 @@ owner, step, subject, evidence, fix hint), from these sources:
 * every ``need`` step of the brief (``declared_gaps`` of the draft) — an order;
 * every field a rule relies on (``fields`` of the brief) that AgentOS does not declare for
   its tool (``tools.json``, R-21) — an order: the field would be dropped when a run reads it;
-* the dry run: refused (422/409/403, or the agentos-api allowlist refuses the route) ⇒ one
-  gap saying the reason; accepted ⇒ the answer (the diff against the running version, or
-  the id and steps the new workflow will get) is kept in ``<work>/dryrun.json`` with
-  ``mode`` ``edit`` | ``create``, for the plan and the prompt.
+* the dry run: not accepted ⇒ ONE gap, whose owner depends on why (``refusal``): the server
+  refused the draft itself (422/409) ⇒ the reason, for the AgentOS team or a fix of the
+  brief; the account lacks the right (401/403) ⇒ work of the chain's tenant admin; the
+  profile cannot sign in, the agentos-api gate refused, or the server was not reached ⇒ work
+  of the person running the skill. Only the first is an order to the platform team, and the
+  raw error (it can name an account) never reaches the plan for the others. Accepted ⇒ the
+  answer (the diff against the running version, or the id and steps the new workflow will
+  get) is kept in ``<work>/dryrun.json`` with ``mode`` ``edit`` | ``create``, for the plan
+  and the prompt.
 
-Exit 0 · 4 the brief, the draft or an API call that is not the dry run failed.
+The dry run of an EDIT needs the rights of the real edit (the server checks them first):
+the ``workflow.publish`` permission, and being the workflow's owner or the tenant admin.
+
+Exit 0 · 4 the brief, the draft or an API call that is not the dry run failed, or the
+profile is not the account that ran ``collect.py``.
 """
 
 from __future__ import annotations
@@ -29,9 +38,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _api import ApiError, call  # noqa: E402
+from _api import ApiError, call, same_account  # noqa: E402
 from _api_repo import load  # noqa: E402
 from _repo import BriefError, complete_brief, validate_brief  # noqa: E402
+from _spec_common import redact  # noqa: E402
 from _tool_fields import TOOLS, gaps as field_gaps  # noqa: E402
 
 #: ``declared_gaps[].kind`` → layer (the same map wf_readiness uses)
@@ -93,17 +103,70 @@ SERVER_KEYS = (
 )
 
 
+#: why a dry run was not accepted → (layer, owner, what the plan says, what to do). Fixed
+#: sentences: the raw error of these can name an account, so it stays off the plan.
+NOT_CHECKED = {
+    "permission": (
+        "governance",
+        "admin",
+        "Tài khoản của chuỗi chưa đủ quyền để máy chủ kiểm bản nháp này. Kiểm một bản sửa "
+        "cần đúng quyền của lần ghi thật: quyền xuất bản quy trình (workflow.publish), và là "
+        "chủ sở hữu quy trình hoặc admin tenant.",
+        "Nhờ admin tenant của chuỗi cấp quyền, hoặc dùng profile của chủ sở hữu quy trình; "
+        "rồi chạy lại check_api.py",
+    ),
+    "sign_in": (
+        "env",
+        "user",
+        "Profile agentos-api không đăng nhập được vào AgentOS, nên máy chủ chưa kiểm bản nháp.",
+        "Người chạy kiểm lại file profile (địa chỉ, tài khoản, mật khẩu) theo SKILL.md của "
+        "agentos-api, rồi chạy lại check_api.py",
+    ),
+    "gate": (
+        "env",
+        "user",
+        "Skill agentos-api không gửi lệnh kiểm (allowlist hoặc cấu hình profile chặn), nên "
+        "máy chủ chưa kiểm bản nháp.",
+        "Người chạy cập nhật hai thư mục skill lên bản mới nhất và kiểm profile, rồi chạy "
+        "lại check_api.py",
+    ),
+    "unreachable": (
+        "env",
+        "user",
+        "Không gọi được máy chủ AgentOS, nên bản nháp chưa được kiểm.",
+        "Người chạy kiểm mạng nội bộ / VPN và địa chỉ trong profile, rồi chạy lại check_api.py",
+    ),
+}
+
+
+def refusal(exc: ApiError) -> str:
+    """``refused`` (the server judged the draft) or a key of ``NOT_CHECKED``."""
+    if exc.status in (401, 403):
+        return "permission"
+    if exc.exit == 3:
+        return "sign_in"
+    if exc.exit == 2:
+        return "gate"
+    return "refused" if exc.status else "unreachable"
+
+
 def _refused(exc: ApiError, mode: str) -> tuple[list[dict], dict]:
+    why = refusal(exc)
+    head = {"status": "refused", "mode": mode, "reason": why, "http_status": exc.status}
+    if why != "refused":  # not a missing capability: work of the chain, never an order
+        layer, owner, text, hint = NOT_CHECKED[why]
+        return [_gap(layer, "missing", owner, "dry_run", text, hint)], {**head, "error": text}
+    error = redact(exc)
     return [
         _gap(
             "structure",
             "missing",
             "agentos",
             "dry_run",
-            f"Server từ chối bản nháp (HTTP {exc.status}): {exc}",
+            f"Server từ chối bản nháp (HTTP {exc.status}): {error}",
             "Sửa brief theo lý do; thiếu kỹ năng / bảng / tool / pack thì đặt hàng AgentOS",
         )
-    ], {"status": "refused", "mode": mode, "http_status": exc.status, "error": str(exc)}
+    ], {**head, "error": error}
 
 
 def create_body(brief: dict, workflow: dict, *, dry_run: bool) -> dict:
@@ -142,6 +205,9 @@ def dry_run(repo, brief: dict, workflow: dict, tenant: str, profile: str | None)
         "base_version": source.get("version"),
         "definition": workflow["definition"],
         "dry_run": True,
+        # never the server's default (publish: true): should dry_run ever be dropped on the
+        # way, the call writes a draft, not a live version (review #3320 P2-7)
+        "publish": False,
         "changelog": f"thiết kế {brief['slug']} (dry run)",
     }
     if source.get("stale"):
@@ -149,7 +215,7 @@ def dry_run(repo, brief: dict, workflow: dict, tenant: str, profile: str | None)
     try:
         result = call(
             "POST",
-            f"/workflows/{wf_id}.{tenant}/source-edits",
+            f"/workflows/{source.get('workflow_id') or f'{wf_id}.{tenant}'}/source-edits",
             body=body,
             write=True,
             profile=profile,
@@ -191,6 +257,7 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError(f"rule_cases {lost}: the draft has no such step")
         known = a.work / TOOLS  # absent: a work folder collected before R-21
         tools = json.loads(known.read_text(encoding="utf-8")) if known.is_file() else None
+        same_account(meta.get("account"), a.profile)
         gaps, result = dry_run(repo, brief, workflow, meta["tenant"], a.profile)
     except (BriefError, OSError, ValueError, KeyError, StopIteration, ApiError) as exc:
         print(f"check_api: {exc}", file=sys.stderr)

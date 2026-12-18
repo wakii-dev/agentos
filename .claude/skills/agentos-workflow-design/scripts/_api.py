@@ -11,6 +11,7 @@ checkout of the AgentOS repo). Stdlib only.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -24,9 +25,20 @@ MAX_BYTES = "50000000"
 
 
 class ApiError(RuntimeError):
-    def __init__(self, message: str, *, status: int | None = None, body: str = "") -> None:
+    """``status``: the HTTP status when the API answered. ``exit``: the agentos-api script's
+    exit code (1 the API answered an error · 2 a gate refused, nothing was sent · 3 sign-in
+    failed); ``None`` when the script could not be run or its answer was not JSON."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status: int | None = None,
+        body: str = "",
+        exit: int | None = None,  # noqa: A002 - the script's exit code
+    ) -> None:
         super().__init__(message)
-        self.status, self.body = status, body
+        self.status, self.body, self.exit = status, body, exit
 
 
 def script() -> Path:
@@ -86,6 +98,7 @@ def call(
             f"): {str(detail)[:600]}",
             status=view.get("http_status"),
             body=done.stdout,
+            exit=done.returncode,
         )
     try:
         return json.loads(done.stdout)
@@ -93,4 +106,34 @@ def call(
         raise ApiError(f"{method} {path}: answer is not complete JSON ({exc})") from exc
 
 
-__all__ = ["ApiError", "MAX_BYTES", "call", "script"]
+def account(profile: str | None = None) -> dict:
+    """Who the profile signs in as, without keeping who: ``{tenant, id}`` where ``id`` is a
+    short hash of the account name (``GET /auth/me``). ``collect.py`` saves it; the scripts
+    that check or run a draft compare it, so a work folder read by one account is never
+    checked or run by another (review #3320 P2-13)."""
+    me = call("GET", "/auth/me", profile=profile)
+    name = str(me.get("username") or me.get("sub") or me.get("email") or "")
+    if not name:
+        raise ApiError("GET /auth/me: the answer names no account")
+    return {
+        "tenant": me.get("tenant_id"),
+        "id": hashlib.sha256(name.encode("utf-8")).hexdigest()[:12],
+    }
+
+
+def same_account(saved: dict | None, profile: str | None = None) -> None:
+    """``ApiError`` when the profile is not the account that filled the work folder. A
+    folder collected before the account was saved is not checked."""
+    if not saved:
+        return
+    now = account(profile)
+    if now != saved:
+        what = "tenant" if now.get("tenant") != saved.get("tenant") else "account"
+        raise ApiError(
+            f"the work folder was collected by another {what} "
+            f"(tenant {saved.get('tenant')}); this profile signs in to tenant "
+            f"{now.get('tenant')}. Use the same profile, or run collect.py again"
+        )
+
+
+__all__ = ["ApiError", "MAX_BYTES", "account", "call", "same_account", "script"]

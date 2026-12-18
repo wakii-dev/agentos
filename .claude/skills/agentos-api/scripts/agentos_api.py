@@ -366,7 +366,9 @@ def error_view(status: int, raw: bytes) -> dict:
     body = _parse(raw)
     view: dict = {"http_status": status}
     if isinstance(body, dict):
-        keys = ("code", "title", "detail", "resolution", "location", "errors", "trace_id")
+        keys = ("code", "title", "detail", "resolution", "location", "errors", "trace_id",
+                # what a refused publish of a draft says to do next (review #3320)
+                "reason", "next", "version_id", "test_runs")
         picked = {k: body[k] for k in keys if body.get(k) is not None}
         view.update(picked or {"body": body})
     else:

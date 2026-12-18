@@ -11,7 +11,7 @@ One script, standard library only. It signs in with `POST /auth/login`, keeps th
 scope and audit as the Portal.
 
 ```bash
-A="python3 .claude/skills/agentos-api/scripts/agentos_api.py"   # run from the repo root
+A="python3 <skills dir>/agentos-api/scripts/agentos_api.py"   # works from any folder; in the AgentOS repo <skills dir> is .claude/skills
 $A --whoami                       # display name + roles of the profile's account
 $A --routes                       # the allowlist (read / write)
 $A [--profile p] <METHOD> <path> [--query k=v ...] [--data file.json | --data -] [--write] [--max-bytes N]
