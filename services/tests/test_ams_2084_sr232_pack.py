@@ -529,3 +529,36 @@ def test_r18_the_promotion_contract_declares_the_or_products():
     assert set(rep["properties"]) == {"itemCode", "categoryCode", "brandCode", "quantity"}
     tgts = next(x["expr"] for x in _steps()["s02e_promo_conditions"]["params"]["derivations"] if x["as"] == "tgts")
     assert "'grp': [g for g in (map_value('itemInputGroups', r) or [])" in tgts
+
+
+def test_3376_the_step8_reply_lists_every_problem_in_one_numbered_comment():
+    """#3376 (AMS 17/12, TADS-69131): 2+ kinds of problem (order codes differ between Tiêu đề and Description, order not
+    found, CTKM not found, missing fields) ⇒ ONE numbered comment; one kind (even several missing fields) ⇒ the approved
+    sentence; no reply before ⇒ still no reply (when to reply is unchanged)."""
+    from services.runtime.specs.expr_engine import evaluate
+
+    ex = {d["as"]: d["expr"] for d in _steps()["s03d_ticket_text"]["params"]["derivations"]}
+    base = {"reporter_tag": "[~req]", "summary_order_codes": ["80006293511794816299577"],
+            "desc_order_codes": ["80006293511794816299576"], "order_code": "80006293511794816299577",
+            "absent_codes": [], "mismatch_other_items": [], "ask_items": [],
+            "mismatch_case": False, "absent_case": False, "promo_absent_case": False}
+
+    def reply(**over):
+        col = {**base, **over}
+        for k in ("reply_single", "reply_problems"):
+            col[k] = evaluate(ex[k], {"col": col, **col})
+        return evaluate(ex["handoff_reply_text"], {"col": col, **col})
+
+    head = ("Dear [~req], chưa đủ cơ sở để kiểm tra nhờ anh/ chị check lại và chỉnh sửa/ bổ sung lên Description các "
+            "thông tin như sau:\n")
+    mismatch = "Thông tin mã đơn hàng chưa khớp ở Tiêu đề (80006293511794816299577) và Description (80006293511794816299576)"
+    assert reply(mismatch_case=True, mismatch_other_items=["Mã CTKM"], absent_codes=["KM-X"]) == (
+        head + "1) " + mismatch + "\n2) Chương trình khuyến mãi KM-X không tồn tại\n3) Thiếu thông tin Mã CTKM")
+    assert reply(ask_items=["thời gian áp dụng"], absent_codes=["KM-X"]) == (
+        head + "1) Chương trình khuyến mãi KM-X không tồn tại\n2) Thiếu thông tin thời gian áp dụng")
+    # one kind of problem: the approved sentences, unchanged
+    assert reply(promo_absent_case=True, absent_codes=["KM-X"]).startswith("Dear [~req] check thấy CTKM KM-X không tồn tại")
+    assert reply(ask_items=["thời gian áp dụng", "mong muốn"]) == (
+        "Dear [~req], nhờ anh/ chị cung cấp thêm thông tin thời gian áp dụng; mong muốn và bổ sung đầy đủ lên Description "
+        "giúp em")
+    assert reply(absent_codes=["KM-X"]) == ""  # no Bước 8 reply before ⇒ none now

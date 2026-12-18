@@ -31,7 +31,8 @@
     "wf_ams_sr_23_2 1.10.1 #3321 R-18 (chị QuyenLT26 17/12, màn Promotion): «Kênh áp dụng» — CTKM để trống danh sách kênh (Promotion ghi «Tất cả») ⇒ mọi kênh đều thoả, «đạt»; CTKM liệt kê kênh ⇒ «không đối chiếu» (snapshot đơn chưa có kênh). Chỉ ảnh.",
     "wf_ams_sr_23_2 1.11.0 #3321 R-18 (f) (chủ use case xác nhận 17/12: kênh đơn 2 = mRSA): «Kênh áp dụng» so kênh bán của đơn (orderChanel, aegis !555) với kênh CTKM liệt kê qua bảng ams_order_channel_map — có trong danh sách ⇒ đạt, không có ⇒ không đạt; đơn chưa có kênh hoặc kênh ngoài bảng ⇒ không đối chiếu. Chỉ ảnh.",
     "wf_ams_sr_23_2 1.12.0 #3321 R-18 (g): «Điều kiện đầu vào» — CTKM không giới hạn shop ⇒ bỏ phần shop (không còn «shop mọi shop» / «shop đơn chưa có mã shop»); sản phẩm nhóm «Hoặc» (itemInputs[].itemInputReplaces, aegis getPromotionTargetsByCode.itemInputGroups — tool SR-23.2 đã đọc ở s02i; không nới getPromotionByCode vì tool VAC phải chứa đủ khóa của nó) nối bằng «hoặc»; điều kiện ngành hàng so với sectorCode của dòng hàng (Promotion CategoryCode = PIM cấp 1, promotion-portal-api PIMProfile.cs:24) — khớp ⇒ đạt, lệch ⇒ không đạt, đơn chưa có ngành hàng ⇒ không đối chiếu; thương hiệu chỉ đạt khi trùng mã, lệch ⇒ không đối chiếu (chưa xác nhận hai bên cùng bảng mã). Chỉ ảnh.",
-    "wf_ams_sr_23_2 1.12.1 #3321 R-18 (h) (chủ use case 17/12: màn đơn ghi «Kênh bán hàng: Mobile app RSA»): cột thực tế của «Kênh áp dụng» ghi đúng chữ màn RSA, không thêm gì («Mobile app RSA»; ams_order_channel_map.rsa_label = ict-rsa-web listOrderChannel); mã RSA không có nhãn ⇒ tên kênh Promotion («WebFSTUDIO»), không có cả hai ⇒ «kênh đơn mã 9 chưa có trong bảng ánh xạ kênh». Cách chấm không đổi. Chỉ ảnh."
+    "wf_ams_sr_23_2 1.12.1 #3321 R-18 (h) (chủ use case 17/12: màn đơn ghi «Kênh bán hàng: Mobile app RSA»): cột thực tế của «Kênh áp dụng» ghi đúng chữ màn RSA, không thêm gì («Mobile app RSA»; ams_order_channel_map.rsa_label = ict-rsa-web listOrderChannel); mã RSA không có nhãn ⇒ tên kênh Promotion («WebFSTUDIO»), không có cả hai ⇒ «kênh đơn mã 9 chưa có trong bảng ánh xạ kênh». Cách chấm không đổi. Chỉ ảnh.",
+    "wf_ams_sr_23_2 1.13.0 #3376 (AMS chị QuyenLT26 17/12, TADS-69131): ticket có từ 2 lỗi trở lên (lệch mã đơn Tiêu đề / Description, đơn không tồn tại, CTKM không tồn tại, thiếu thông tin) ⇒ MỘT comment Bước 8 đánh số: «Dear …, chưa đủ cơ sở để kiểm tra nhờ anh/ chị check lại và chỉnh sửa/ bổ sung lên Description các thông tin như sau: 1) … 2) …». Chỉ một loại lỗi (kể cả chỉ thiếu nhiều trường) ⇒ câu cũ; khi nào gửi comment không đổi. Kết luận không đổi."
   ],
   "workflow": {
     "data_classes": [
@@ -2474,8 +2475,16 @@
                 "expr": "cell_text(map_value('epic_row', col, '')) if col['has_pl'] == 1 and cell_text(map_value('epic_row', col, '')) != '' else None"
               },
               {
-                "as": "handoff_reply_text",
+                "as": "reply_single",
                 "expr": "('Dear ' + col['reporter_tag'] + ' Thông tin mã đơn hàng chưa khớp ở Tiêu đề (' + join_text(map_value('summary_order_codes', col, []) or [], ', ') + ') và Description (' + join_text(map_value('desc_order_codes', col, []) or [], ', ') + ')' + ((' và bổ sung thêm thông tin: ' + join_text(col['mismatch_other_items'], '; ') + '.') if len(col['mismatch_other_items']) > 0 else ', nhờ anh/ chị kiểm tra lại')) if col['mismatch_case'] else (('Dear ' + col['reporter_tag'] + ' check thấy đơn hàng ' + cell_text(col['order_code']) + ' không tồn tại, nhờ anh/ chị check lại giúp em') if col['absent_case'] else (('Dear ' + col['reporter_tag'] + ' check thấy CTKM ' + join_text(col['absent_codes'] or [], ', ') + ' không tồn tại, nhờ anh/ chị check lại và chỉnh sửa lên Description giúp em') if col['promo_absent_case'] else (('Dear ' + col['reporter_tag'] + ', nhờ anh/ chị cung cấp thêm thông tin ' + join_text(col['ask_items'], '; ') + ' và bổ sung đầy đủ lên Description giúp em') if len(col['ask_items']) > 0 else '')))"
+              },
+              {
+                "as": "reply_problems",
+                "expr": "[v for v in [('Thông tin mã đơn hàng chưa khớp ở Tiêu đề (' + join_text(map_value('summary_order_codes', col, []) or [], ', ') + ') và Description (' + join_text(map_value('desc_order_codes', col, []) or [], ', ') + ')') if col['mismatch_case'] else '', ('Đơn hàng ' + cell_text(col['order_code']) + ' không tồn tại') if col['absent_case'] else '', ('Chương trình khuyến mãi ' + join_text(col['absent_codes'] or [], ', ') + ' không tồn tại') if len(col['absent_codes'] or []) > 0 else ''] if v != ''] + ['Thiếu thông tin ' + m for m in (col['mismatch_other_items'] if col['mismatch_case'] else col['ask_items'])]"
+              },
+              {
+                "as": "handoff_reply_text",
+                "expr": "'' if col['reply_single'] == '' else (col['reply_single'] if len(col['reply_problems']) - len((col['mismatch_other_items'] if col['mismatch_case'] else col['ask_items'])) + (1 if len((col['mismatch_other_items'] if col['mismatch_case'] else col['ask_items'])) > 0 else 0) < 2 else ('Dear ' + col['reporter_tag'] + ', chưa đủ cơ sở để kiểm tra nhờ anh/ chị check lại và chỉnh sửa/ bổ sung lên Description các thông tin như sau:\\n' + join_text([cell_text(k + 1) + ') ' + p for k, p in enumerate(col['reply_problems'])], '\\n')))"
               },
               {
                 "as": "handoff_reply_only",
@@ -2569,7 +2578,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.12.1"
+    "version": "1.13.0"
   },
   "external_tables": [
     "ams_required_fields"
