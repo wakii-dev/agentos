@@ -24,7 +24,7 @@ CHASE = ["missing_info", "image_desc_mismatch", "read_failed"]
 FALLBACK = "105671"
 PINS = {
     "ams_required_fields": "1.61.0",
-    "wf_ams_w1_01": "1.171.0",
+    "wf_ams_w1_01": "1.172.0",
     "ams_w2_conclusions": "1.67.0",
     WF: "1.8.6",
 }
