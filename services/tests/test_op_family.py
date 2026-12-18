@@ -30,8 +30,10 @@ def test_op_family_lookup():
     assert at.op_family("transform") == frozenset(
         {"merge", "aggregate", "transform", "derive_column", "pivot", "unpivot",
          "interval_continuity", "comment_staleness", "requester_version", "actor_readiness", "path_template_lookup",
-         "plan_time_slices", "target_readiness", "file_protection"})  # S2b date-interval + WF-W1-03 stale-comment + actor PAT readiness
+         "plan_time_slices", "target_readiness", "file_protection", "clock_now"})  # S2b date-interval + WF-W1-03 stale-comment + actor PAT readiness
     # + T-2b path template + ams-log-trace-multi-chain T-9 time slices + #2763 file password check
+    # + #3343 clock_now (system time when the step runs)
+    assert at.skill_type_for_op("clock_now") == "transform"
     assert at.op_family("reconcile") == frozenset({"reconcile"})
     # a non-op skill_type (human gate) has an EMPTY family.
     assert at.op_family("approval") == frozenset()

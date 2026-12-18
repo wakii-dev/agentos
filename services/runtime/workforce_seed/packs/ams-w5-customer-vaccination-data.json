@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#3343 (2026-12-17, spec jira-transition-start-date R-5 / T-6): wf_ams_sr_01_1 2.5.1 → 2.5.2, wf_ams_sr_01_2 2.4.3 → 2.4.4 (pack giữ 1.0.1: overlay pack_version ngoài phạm vi thay đổi này) — bàn giao sang WF-W1-02 thôi truyền ô ngày bắt đầu khi kết luận; derivation cùng tên của s02d_ticket_text (chỉ phục vụ ô đó) bỏ theo. W1-02 2.4.0 tự ghi Start Date = ngày hệ thống lúc chuyển trạng thái (luật chung của lệnh chuyển trạng thái Jira). Hệ quả: kết luận không chuyển trạng thái ticket (Bước 8 hỏi lại requester) không còn ghi Start Date. Tiêu đề / mô tả của SR-01.1 sửa theo. Không đổi gì khác.",
     "#3233 (2026-12-15, sửa CI sau #3232, spec pack-sync-skip-older): CHỈ nâng version, không đổi hàng, bước hay định nghĩa — pack 1.0.0 → 1.0.1, ams_w5_conclusions 1.1.0 → 1.1.1, wf_ams_sr_01_2 2.4.1 → 2.4.2, wf_ams_sr_15_1 2.2.1 → 2.2.2. Bảng nâng để boot sync cài lại đúng hàng seed (CI đang giữ hàng cũ do #3191); workflow nâng để publish bản mới bind lại bảng đó. [bump-3233: pack=1.0.1; ams_w5_conclusions=1.1.1; wf_ams_sr_01_2=2.4.2; wf_ams_sr_15_1=2.2.2]",
     "SR-11.1 2.4.0 — đọc RSA Vaccine bằng SSO của Monitor, không đòi PAT cá nhân (2026-12-15, #3197). E2E 14/12 (VADS-35623…35630): 7 ticket test đứng im, log worker lặp 81 lần «mcp_call failed server=vac-person-lookup tool=getVaccinePersonByLcvId reason=auth». Phán đoán ban đầu «Monitor thiếu kết nối RSA Vaccine» là SAI: query mcp_usage_strategies trên CI cho thấy wf_ams_sr_11_1 là WF DUY NHẤT đọc vac-* bằng token_strategy='user' (đòi PAT cá nhân), còn SR-14.1 / SR-18.1 / SR-01.2 / INC-11.1 đều dùng 'item_actor_sso' (phiên SSO của Monitor). Gốc: SR-11.1 thiếu khối definition.mcp_server_strategies nên rơi về token_strategy mặc định khai ở cấp pack (vac-person-lookup: user); các WF kia có khối đó nên ghi đè đúng. Trái bài học INC-08.1 trong playbook: «mọi UC đọc hệ thống công ty dùng SSO Monitor (#2065)». Lỗi do dựng SR-11.1 2.0.0 (#3170) mà sót khối này. SỬA: thêm definition.mcp_server_strategies {vac-person-lookup, vac-injection-history-read: item_actor_sso}, giống hệt SR-14.1. KHÔNG đổi bước nào, KHÔNG nới quyền: các bước vẫn actor_from = ${cust.monitor_email} và vẫn chỉ đọc — chỉ đổi loại giấy tờ từ PAT cá nhân sang SSO của chính Monitor đó. Hệ quả: SR-11.1 chạy được với bất kỳ Monitor nào đã đăng nhập Portal bằng SSO công ty, không cần ai đăng ký PAT RSA Vaccine — gỡ hẳn chỗ chặn E2E.",
     "SR-11.1 2.3.0 — chuyển dự án thì đổi Type về Support Request (2026-12-15, #3193, AMS chốt). Chị Ngân 10:53: «ủa e, thực tế vẫn là đẩy lên Cổng tiêm chủng á, cứ đưa về dự án giúp chị và type support nha». (1) «ĐƯA VỀ DỰ ÁN HẾT» đã đúng sẵn từ #3185: luồng A (mũi chưa có vaccineHistoryTCQGId) và luồng B (ticket có nêu câu lỗi cổng) đều chuyển dự án Vaccine / anhblv1; câu lỗi đọc được chỉ còn dùng để gắn Epic cho dự án dễ gom (VADS-34908 / 33824 / 33952), KHÔNG đổi người nhận việc ⇒ khớp nhầm nhóm chỉ sai Epic, khớp trượt thì rơi về luồng A cũng cùng đích. Câu chốt này cũng khép lại phần còn treo: hai dòng err_system (tuantm27) và err_identity (trả shop) gỡ ở #3185 KHÔNG bật lại. (2) «TYPE SUPPORT»: wf_ams_sr_11_1 chưa truyền issue_type_to nên ticket Incident giữ nguyên Type khi chuyển dự án — đúng lỗi vừa sửa cho SR-22.2 (#3189). Thêm s02d_ticket_text.issue_type_to = 'Support Request', truyền sang W1-02 qua s02e_handoff, giống SR-01.2 / SR-16.1 / SR-18.1 trong cùng pack; W1-02 tự bỏ qua khi Type đích trùng Type hiện tại. PHẠM VI: chỉ SR-11.1. SR-14.1 cũng thiếu issue_type_to nhưng AMS chốt trong ngữ cảnh SR-11.1, chưa nói về SR-14.1 ⇒ giữ nguyên, hỏi trước (playbook pha 1: sheet mơ hồ thì ghi câu hỏi, không tự đoán nghiệp vụ); 5 WF còn lại là UC của người khác. Kèm sửa pin ams_required_fields 1.52.0 → 1.53.0 trong test_ams_3170 — #3189 bump bảng mà sót pin này, test đỏ sẵn trên ci.",
@@ -1788,10 +1789,6 @@
                   "expr": "True if col['verdict'] in ['need_info', 'mismatch', 'not_found', 'title_desc_mismatch'] else False"
                 },
                 {
-                  "as": "start_on_conclusion",
-                  "expr": "'today' if col['verdict'] in ['matched', 'mismatch', 'not_found', 'need_info', 'title_desc_mismatch'] else ''"
-                },
-                {
                   "as": "reply_greeting",
                   "expr": "('Dear anh/chị [~' + cell_text(col['reporter_name']) + '],') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else 'Dear anh/chị,'"
                 },
@@ -1842,7 +1839,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#3.2",
-            "title": "Ghi chú cho dự án (Bước 5 «Comment», Bước 6 mẫu AMS «Nhờ @assignee hỗ trợ yêu cầu này giúp AMS ạ.»), câu phản hồi requester (Bước 8, đúng mẫu comment AMS), danh sách ảnh bằng chứng, Start Date (= ngày chạy, mọi kết luận được bàn giao) và lý do dừng theo từng kết luận; matched ⇒ PL Vaccine + Assignee anhblv1 + Epic (bảng ams_w5_tcqg_conclusions); need_info / mismatch / not_found / title_desc_mismatch ⇒ không PL, không ảnh, không giao đội, assignee = requester, confirmed = false (nhờ requester bổ sung hoặc kiểm tra lại). Không họ tên, không SĐT từ hệ thống trong chữ (họ tên RSA chỉ nằm trong dòng của ảnh Bước 4.3); kết luận nhờ requester ⇒ reply_only (chỉ một comment mẫu AMS, không comment đề xuất của W1-02)",
+            "title": "Ghi chú cho dự án (Bước 5 «Comment», Bước 6 mẫu AMS «Nhờ @assignee hỗ trợ yêu cầu này giúp AMS ạ.»), câu phản hồi requester (Bước 8, đúng mẫu comment AMS), danh sách ảnh bằng chứng và lý do dừng theo từng kết luận; matched ⇒ PL Vaccine + Assignee anhblv1 + Epic (bảng ams_w5_tcqg_conclusions); need_info / mismatch / not_found / title_desc_mismatch ⇒ không PL, không ảnh, không giao đội, assignee = requester, confirmed = false (nhờ requester bổ sung hoặc kiểm tra lại). Không họ tên, không SĐT từ hệ thống trong chữ (họ tên RSA chỉ nằm trong dòng của ảnh Bước 4.3); kết luận nhờ requester ⇒ reply_only (chỉ một comment mẫu AMS, không comment đề xuất của W1-02)",
             "type": "ai_generated"
           },
           {
@@ -1908,7 +1905,6 @@
                 "reply_text": "${s02d_ticket_text.rows_derived.0.reply_text}",
                 "skip_chain": "${s02d_ticket_text.rows_derived.0.skip_chain}",
                 "skip_narrative": "${s02d_ticket_text.rows_derived.0.skip_narrative}",
-                "start_on_conclusion": "${s02d_ticket_text.rows_derived.0.start_on_conclusion}",
                 "team_comment": "${s02d_ticket_text.rows_derived.0.team_comment}",
                 "ticket_note": "${s02d_ticket_text.rows_derived.0.ticket_note}"
               },
@@ -1922,14 +1918,14 @@
               "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-01.1#4",
-            "title": "Một bàn giao sang WF-W1-02 cho kết luận có kết quả: matched ⇒ PL Vaccine, Assignee anhblv1 (tường minh), Epic, ảnh Bước 4.3, ghi chú cho dự án, báo requester «khớp»; need_info / mismatch / not_found / title_desc_mismatch ⇒ không PL, không ảnh, không đội, assignee = requester, confirmed = false, nhờ requester bổ sung hoặc kiểm tra lại. ambiguous / read_failed / no_monitor / out_of_scope ⇒ không bàn giao, dừng cho người xem. Mọi kết luận được bàn giao ghi Start Date = ngày chạy (start_on_conclusion) và label theo dõi (Oshin) do WF-W1-02 gắn. Không ghi RSA, không bước duyệt",
+            "title": "Một bàn giao sang WF-W1-02 cho kết luận có kết quả: matched ⇒ PL Vaccine, Assignee anhblv1 (tường minh), Epic, ảnh Bước 4.3, ghi chú cho dự án, báo requester «khớp»; need_info / mismatch / not_found / title_desc_mismatch ⇒ không PL, không ảnh, không đội, assignee = requester, confirmed = false, nhờ requester bổ sung hoặc kiểm tra lại. ambiguous / read_failed / no_monitor / out_of_scope ⇒ không bàn giao, dừng cho người xem. Mọi kết luận được bàn giao có label theo dõi (Oshin) do WF-W1-02 gắn; Start Date do WF-W1-02 ghi khi chuyển trạng thái. Không ghi RSA, không bước duyệt",
             "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_01_1"
       },
-      "description": "Use case «Cập nhật/gỡ mã TCQG trên profile khách hàng» (SR-01.1, phạm vi kiểm tra và phản hồi, AMS verify 2026-12-09): Bước 2.1 ticket phải có mã khách hàng (mã LC Vaccine LP… / LCV… HOẶC mã TCQG 15 số) và họ tên khách hàng, thiếu ⇒ nhờ requester bổ sung (không gọi RSA); Bước 4.1 tìm khách trên RSA Vaccine theo MỘT mã (mã LC Vaccine ưu tiên) bằng SSO của Monitor, chỉ đọc; Bước 4.2 so mã (hồ sơ hoặc thành viên gia đình) và họ tên đã chuẩn hoá của đúng người đó với ticket; khớp ⇒ Bước 4.3 ảnh kết quả đính kèm ticket (họ tên, mã LC Vaccine, mã TCQG tra từ RSA) rồi Bước 5: một bàn giao sang WF-W1-02: PL Vaccine, Assignee anhblv1, Epic VADS-998, ảnh, ghi chú, báo requester «khớp»; lệch họ tên hoặc không tìm thấy ⇒ Bước 8 nhờ requester kiểm tra lại thông tin so với hệ thống (không ảnh, không PL); từ 2 hồ sơ trở lên hoặc lỗi đọc ⇒ dừng cho người xem. Workflow không ghi RSA (team Vaccine sửa), không tự ghi Jira, không có bước duyệt riêng. 2.5.0 (feedback AMS VADS-35362 / VADS-35364): họ tên không bắt buộc khi ticket ghi đủ cả mã LC Vaccine và mã TCQG (khi đó người khớp phải có đúng cả hai mã); Title và Description ghi khách khác nhau ⇒ comment «Title/Description thông tin Khách hàng không khớp nhau, nhờ @reporter kiểm tra lại.»; comment theo mẫu AMS (Bước 6, Bước 8); mọi kết luận được bàn giao ghi Start Date và label Oshin.",
+      "description": "Use case «Cập nhật/gỡ mã TCQG trên profile khách hàng» (SR-01.1, phạm vi kiểm tra và phản hồi, AMS verify 2026-12-09): Bước 2.1 ticket phải có mã khách hàng (mã LC Vaccine LP… / LCV… HOẶC mã TCQG 15 số) và họ tên khách hàng, thiếu ⇒ nhờ requester bổ sung (không gọi RSA); Bước 4.1 tìm khách trên RSA Vaccine theo MỘT mã (mã LC Vaccine ưu tiên) bằng SSO của Monitor, chỉ đọc; Bước 4.2 so mã (hồ sơ hoặc thành viên gia đình) và họ tên đã chuẩn hoá của đúng người đó với ticket; khớp ⇒ Bước 4.3 ảnh kết quả đính kèm ticket (họ tên, mã LC Vaccine, mã TCQG tra từ RSA) rồi Bước 5: một bàn giao sang WF-W1-02: PL Vaccine, Assignee anhblv1, Epic VADS-998, ảnh, ghi chú, báo requester «khớp»; lệch họ tên hoặc không tìm thấy ⇒ Bước 8 nhờ requester kiểm tra lại thông tin so với hệ thống (không ảnh, không PL); từ 2 hồ sơ trở lên hoặc lỗi đọc ⇒ dừng cho người xem. Workflow không ghi RSA (team Vaccine sửa), không tự ghi Jira, không có bước duyệt riêng. 2.5.0 (feedback AMS VADS-35362 / VADS-35364): họ tên không bắt buộc khi ticket ghi đủ cả mã LC Vaccine và mã TCQG (khi đó người khớp phải có đúng cả hai mã); Title và Description ghi khách khác nhau ⇒ comment «Title/Description thông tin Khách hàng không khớp nhau, nhờ @reporter kiểm tra lại.»; comment theo mẫu AMS (Bước 6, Bước 8); mọi kết luận được bàn giao có label Oshin; Start Date do WF-W1-02 ghi khi chuyển trạng thái.",
       "domain": "ams",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_01_1.jsonl",
       "id": "wf_ams_sr_01_1",
@@ -1959,11 +1955,11 @@
           "kind": "chat"
         }
       ],
-      "version": "2.5.1"
+      "version": "2.5.2"
     },
     {
       "id": "wf_ams_sr_01_2",
-      "version": "2.4.3",
+      "version": "2.4.4",
       "status": "published",
       "domain": "ams",
       "name": "SR-01.2 - Inactive khách hàng",
@@ -3765,10 +3761,6 @@
                   "expr": "True if col['is_matched'] == 1 else False"
                 },
                 {
-                  "as": "start_on_conclusion",
-                  "expr": "'today' if col['is_matched'] == 1 else ''"
-                },
-                {
                   "as": "reporter_tag",
                   "expr": "('[~' + cell_text(col['reporter_name']) + ']') if regex_match(cell_text(col['reporter_name']), '^[A-Za-z0-9._-]{2,64}$') else 'anh/chị'"
                 },
@@ -3890,7 +3882,6 @@
                 "reply_text": "${s02d_ticket_text.rows_derived.0.reply_text}",
                 "skip_chain": "${s02d_ticket_text.rows_derived.0.skip_chain}",
                 "skip_narrative": "${s02d_ticket_text.rows_derived.0.skip_narrative}",
-                "start_on_conclusion": "${s02d_ticket_text.rows_derived.0.start_on_conclusion}",
                 "team_comment": "${s02d_ticket_text.rows_derived.0.team_comment}",
                 "ticket_note": "${s02d_ticket_text.rows_derived.0.ticket_note}"
               },

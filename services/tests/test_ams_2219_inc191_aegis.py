@@ -84,7 +84,7 @@ def test_moved_to_w2_as_the_fragment_long_chau_only_read_only_as_the_monitor():
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.14.0" and wf["status"] == "published"  # 2.13.0: comment ngắn mỗi tình huống một câu, voucher_paid Bước 8 (TEST INC-19.1 09/12); 2.11.1: cột «Thanh toán (lịch sử đơn)» không nêu tên hệ thống (#2752); 2.11.0: ngày giờ tạo đơn, cột Huỷ, ảnh gọn, chứng từ không chỉ của reporter (#2758); 2.10.0: chứng từ ⇒ PL1.1 (#2704); 2.9.0: comment mỗi đơn một dòng theo mẫu AMS + ảnh mọi nhánh (#2699); 2.8.2: BCQ chưa đọc ⇒ read_failed; 2.8.1: ảnh bằng chứng thêm cột Báo cáo quỹ; 2.8.0: Báo cáo quỹ «Chi tiền hủy cọc» ⇒ bcq_refunded Bước 8 (#2645); 2.7.0: Bước 4.2 đọc Báo cáo quỹ lc-fund-report-read (#2645); 2.6.0: ticket có cả no_payment lẫn no_refund_line ⇒ Bước 8 thắng, chưa chuyển Payment (#2642); 2.5.1: paid theo cờ isPayment (rà !957); 2.5.0: đơn huỷ chưa ghi nhận thanh toán ⇒ no_payment → Bước 8 (#2632, TADS-67959); 2.4.0 (2.4.1 ảnh tiếng Việt): trạng thái RSA tiếng Việt, tag Assignee team, bỏ dòng Đính kèm (#2588); 2.3.0: comment gọn + tag người báo, ảnh ghi rõ bảng tóm tắt (#2569); 2.2.1: ảnh AR lỗi ghi «Chưa đọc được»; 2.2.0: ảnh RSA + AR, Epic, comment gọn (#2484); #2367 (code in name); 2.1.2: + voucher_code (handoff_only, #2414); 2.1.0: Monitor do người chạy chọn (#2218); 2.0.1: #2259 single_card  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
+    assert wf["version"] == "2.14.1" and wf["status"] == "published"  # 2.14.1: không truyền ô ngày bắt đầu khi kết luận (#3343); 2.13.0: comment ngắn mỗi tình huống một câu, voucher_paid Bước 8 (TEST INC-19.1 09/12); 2.11.1: cột «Thanh toán (lịch sử đơn)» không nêu tên hệ thống (#2752); 2.11.0: ngày giờ tạo đơn, cột Huỷ, ảnh gọn, chứng từ không chỉ của reporter (#2758); 2.10.0: chứng từ ⇒ PL1.1 (#2704); 2.9.0: comment mỗi đơn một dòng theo mẫu AMS + ảnh mọi nhánh (#2699); 2.8.2: BCQ chưa đọc ⇒ read_failed; 2.8.1: ảnh bằng chứng thêm cột Báo cáo quỹ; 2.8.0: Báo cáo quỹ «Chi tiền hủy cọc» ⇒ bcq_refunded Bước 8 (#2645); 2.7.0: Bước 4.2 đọc Báo cáo quỹ lc-fund-report-read (#2645); 2.6.0: ticket có cả no_payment lẫn no_refund_line ⇒ Bước 8 thắng, chưa chuyển Payment (#2642); 2.5.1: paid theo cờ isPayment (rà !957); 2.5.0: đơn huỷ chưa ghi nhận thanh toán ⇒ no_payment → Bước 8 (#2632, TADS-67959); 2.4.0 (2.4.1 ảnh tiếng Việt): trạng thái RSA tiếng Việt, tag Assignee team, bỏ dòng Đính kèm (#2588); 2.3.0: comment gọn + tag người báo, ảnh ghi rõ bảng tóm tắt (#2569); 2.2.1: ảnh AR lỗi ghi «Chưa đọc được»; 2.2.0: ảnh RSA + AR, Epic, comment gọn (#2484); #2367 (code in name); 2.1.2: + voucher_code (handoff_only, #2414); 2.1.0: Monitor do người chạy chọn (#2218); 2.0.1: #2259 single_card  # #2334/#2335: patch bump (ams_w2_conclusions 1.25.0, #2066)
     assert json.loads(FRAGMENT.read_text("utf-8"))["workflow"] == wf  # the shipped one IS the fragment
     assert all(w["id"] != WF for w in _pack(W3)["workflows"])
     assert "workflow:" + WF in pack["intent_labels"] and pack_v2.workflow_scope(pack, WF) == ["long_chau"]
@@ -406,8 +406,8 @@ def test_2704_a_proof_attached_after_the_ask_goes_to_payment_through_the_ams_car
     assert (out["handoff_start"], out["handoff_reject_ask"]) == ("2026-12-03", True)
     assert "screenshot-1.png lúc 2026-12-03 13:58" in out["handoff_proof_note"]
     hand = _steps()["s03d_handoff"]["params"]["handoff_inputs"]
-    assert {k: hand[k] for k in ("start_on_conclusion", "reject_asks_reporter", "proof_note")} == {
-        "start_on_conclusion": "${s03c_ticket_text.rows_derived.0.handoff_start?}",
+    assert "start_on_conclusion" not in hand  # #3343: W1-02 writes Start Date when it moves the ticket; nothing passed
+    assert {k: hand[k] for k in ("reject_asks_reporter", "proof_note")} == {
         "reject_asks_reporter": "${s03c_ticket_text.rows_derived.0.handoff_reject_ask?}",
         "proof_note": "${s03c_ticket_text.rows_derived.0.handoff_proof_note?}"}
 

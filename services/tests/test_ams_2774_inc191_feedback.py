@@ -143,7 +143,7 @@ def test_a_reply_to_the_requester_still_lists_every_order():
 
 
 def test_versions():
-    assert _wf()["version"] == "2.14.0"
+    assert _wf()["version"] == "2.14.1"  # #3343: INC-19.1 2.14.1
     pack = json.loads((PACKS / "ams-w2-order-payment-investigation.json").read_text("utf-8"))
     overlay = json.loads((PACKS / "authoring/ams-w2-order-payment-investigation.json").read_text("utf-8"))
     frag = json.loads((PACKS / "authoring/fragments/wf_ams_inc_19_1.json").read_text("utf-8"))
@@ -161,7 +161,7 @@ def test_versions():
                if not s["id"].startswith("ib_agent_comments") and s["id"] != "ib_comment_history"]))
     assert without_blocks == frag["workflow"]
     w1 = json.loads((PACKS / "authoring/ams-w1-ticket-coordination.json").read_text("utf-8"))
-    assert w1["workflows"]["wf_ams_w1_02"]["version"] == "2.5.0"  # #2934: W1-02 1.65.0
+    assert w1["workflows"]["wf_ams_w1_02"]["version"] == "2.7.0"  # #2934: W1-02 1.65.0
     assert NOTE not in json.dumps({d["as"]: d["expr"] for d in _w1_02_steps()["s04e_comment_text"]["params"]["derivations"]},
                                   ensure_ascii=False)
 

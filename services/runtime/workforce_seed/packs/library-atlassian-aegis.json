@@ -1,6 +1,6 @@
 {
   "pack_id": "library-atlassian-aegis",
-  "pack_version": "1.19.0",
+  "pack_version": "1.20.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for Jira/Confluence served by aegis (spec mcp-aegis-jira-confluence T-2 / R-3): five servers jira · confluence (read) · jira-write · jira-admin · confluence-admin.",
@@ -25,7 +25,8 @@
     "1.17.0 (#3103, SR-10.1 TADS-68693): + mcp_confluence_confluence_get_page@1.0.0 (read, tool confluence_get_page: id, title, space, version, body) with op params on_tool_error = 'degrade' (tools/mcp_soft_read, as mcp_jira_jira_get_issue@1.1.0): wf_ams_sr_10_1 reads the space of a pasted tiny link /x/<code> with the workflow owner's saved PAT; a page that cannot be read (session expired, no PAT, no permission, 5xx, timeout) ends the step with {tool_error, degraded} and no space, so the run falls back to the s01 card instead of failing. Nothing published is touched.",
     "Contract test: services/tests/test_atlassian_aegis_library_defs.py.",
     "1.18.0 (#3114, SR-10.1): + mcp_confluence_confluence_search@1.0.0 (read, tool confluence_search: cql, limit; output {size, results[{id,title,type,space,url}]}, no page body) with op params on_tool_error = 'degrade', same soft read as get_page@1.0.0. The SR-10.1 block step ib_conf_page now reads the space of a page with `id = <page_id>` instead of get_page, so the run never stores the page body (step outputs go to outputs_json). mcp_confluence_confluence_get_page@1.0.0 stays published and unchanged.",
-    "1.19.0 (#3204 hotfix, INC-02.1 publish): mcp_jira_files_jira_get_attachment@1.2.0 APPENDED = 1.1.0 + op params on_tool_error = 'degrade' (tools/mcp_soft_read): a picture that cannot be fetched ⇒ the step is not red, answers {tool_error, degraded}; the usage is declared optional so a workflow reading pictures publishes before the owner binds jira-files. 1.0.0 / 1.1.0 untouched for every other usage."
+    "1.19.0 (#3204 hotfix, INC-02.1 publish): mcp_jira_files_jira_get_attachment@1.2.0 APPENDED = 1.1.0 + op params on_tool_error = 'degrade' (tools/mcp_soft_read): a picture that cannot be fetched ⇒ the step is not red, answers {tool_error, degraded}; the usage is declared optional so a workflow reading pictures publishes before the owner binds jira-files. 1.0.0 / 1.1.0 untouched for every other usage.",
+    "1.20.0 (#3343, spec jira-transition-start-date T-4, AD-1..AD-3): mcp_jira_write_jira_transition@1.1.0 APPENDED = 1.0.0 (same tool, inputs, outputs, op) + the follow-up start_date_on_transition: every transition is followed by clock_now (the author binds rows = [{target_status, edit_fields}]), start_date_stamp reading its rows, and mcp_jira_write_jira_update_issue writing fields to the SAME issue_key the transition used, guarded by the transition's guard AND the stamp's write, running per item like the transition (inherit_for_each) — so under the same approval and actor. A declaration applies to every version of the skill (lint follow_up): 1.0.0 stays published and unchanged; a usage still pinned to it is refused by lint until it carries the cluster (library-table 1.34.0)."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -1489,6 +1490,110 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:jira-write.jira_transition"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_write_jira_transition",
+      "version": "1.1.0",
+      "status": "published",
+      "mcp_server": "jira-write",
+      "tools": [
+        "jira_transition"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "issue_key",
+          "description": "Mã issue",
+          "required": true
+        },
+        {
+          "name": "transition_id",
+          "description": "Id bước chuyển (lấy từ jira_get_transitions)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_write_jira_transition",
+        "name": "Chuyển trạng thái ticket Jira (aegis)",
+        "skill_type": "action",
+        "mission": "Chuyển trạng thái một ticket Jira theo id bước chuyển qua aegis — ghi, cần duyệt; hệ thống không trả nội dung.",
+        "inputs": [
+          {
+            "name": "issue_key",
+            "type": "string",
+            "required": true,
+            "description": "Mã issue"
+          },
+          {
+            "name": "transition_id",
+            "type": "string",
+            "required": true,
+            "description": "Id bước chuyển (lấy từ jira_get_transitions)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "result",
+            "type": "object"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_transition",
+            "kind": "tool_call",
+            "description": "Chuyển trạng thái một ticket Jira theo id bước chuyển qua aegis — ghi, cần duyệt; hệ thống không trả nội dung.",
+            "params": {
+              "server": "jira-write",
+              "tool": "jira_transition",
+              "idempotency": "run_step",
+              "arguments": {
+                "issue_key": "${issue_key}",
+                "transition_id": "${transition_id}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira-write.jira_transition",
+          "follow_up": {
+            "id": "start_date_on_transition",
+            "reason": "Mỗi lần chuyển trạng thái (trừ đích trong danh sách bỏ qua: 9. Closed, 10. Cancelled) phải ghi Start Date = ngày hệ thống lúc chuyển, múi giờ của lượt, bằng đúng người và phiếu duyệt của lệnh chuyển; project không có trường ngày đó thì không ghi (spec jira-transition-start-date R-1..R-7).",
+            "steps": [
+              {
+                "definition": "clock_now",
+                "suffix": "now",
+                "title": "Giờ hệ thống lúc chuyển trạng thái",
+                "inputs": {},
+                "author_inputs": [
+                  "rows"
+                ]
+              },
+              {
+                "definition": "start_date_stamp",
+                "suffix": "start_stamp",
+                "title": "Tính Start Date theo trạng thái đích",
+                "inputs": {
+                  "rows": "${@prev.rows_derived}"
+                }
+              },
+              {
+                "definition": "mcp_jira_write_jira_update_issue",
+                "suffix": "start_date",
+                "title": "Ghi Start Date lúc chuyển trạng thái",
+                "inputs": {
+                  "issue_key": "${@self.params.issue_key}",
+                  "fields": "${@prev.rows_derived.0.fields}"
+                },
+                "guard": "@prev.rows_derived.0.write",
+                "inherit_for_each": true
+              }
+            ]
+          }
         }
       }
     },

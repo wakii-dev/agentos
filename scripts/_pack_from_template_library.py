@@ -13,12 +13,29 @@ group column the scorer never sees)::
     {"id": "<name>", "reason": "<why, shown by lint>",
      "steps": [{"definition": "<skill_id>", "suffix": "<step id suffix>",
                 "title": "<step title>",
-                "inputs": {"<input>": "${@self.<output>}" | "${@prev.<output>}"},
-                "author_inputs": ["<input the author binds>", …]}, …]}
+                "inputs": {"<input>": "${@self.<output>[.<path>]}"
+                                      | "${@prev.<output>[.<path>]}"
+                                      | "${@self.params.<parameter>}"},
+                "author_inputs": ["<input the author binds>", …],
+                "guard": "<condition reading only @self / @prev>",    # optional
+                "inherit_for_each": true}, …]}                         # optional
 
 ``@self`` is the declaring usage's step, ``@prev`` the step right before (the declaring
-one for the first follow-up). The generator (``_pack_from_template_parts``) inserts the
-follow-ups after ANY usage of a declaring definition; ``pack_lint`` (``follow_up``)
+one for the first follow-up); ``.<path>`` reaches into an output (``rows_derived.0.fields``).
+``${@self.params.<parameter>}`` is the VALUE the declaring step gives its own parameter
+(e.g. the ticket a write tool that answers nothing acted on — spec
+jira-transition-start-date D-4), copied, never a reference to that step. A step may have
+no generated input when the author binds it (``author_inputs``); it then follows by
+``depends_on`` (lint). ``guard`` (AD-2): the follow-up runs only when the declaring step's
+guard AND this condition hold (e.g. a write skipped when there is nothing to write);
+without it the follow-up has no guard of its own. ``inherit_for_each`` (AD-3): the step
+runs per item exactly like the declaring step (same ``for_each`` — the same actor and
+items). The generator
+(``_pack_from_template_parts``) inserts the
+follow-ups after ANY usage of a declaring definition — a write (L3) one included: it sits
+after the declaring step, so the approval that gates the declaring step gates it too — and
+binds each value where the definition takes it (a parameter of the definition → ``params``,
+else ``inputs``); ``pack_lint`` (``follow_up``)
 refuses a usage whose declared follow-ups are missing or not wired. A malformed
 declaration fails loud here.
 """
@@ -33,7 +50,9 @@ from _pack_from_template_source import INVENTORY
 
 _SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 _SUFFIX = re.compile(r"^[a-z][a-z0-9_]*$")
-_REF = re.compile(r"^\$\{@(self|prev)\.[A-Za-z_][A-Za-z0-9_]*\}$")
+_REF = re.compile(r"^\$\{@(self|prev)\.[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)*\}$")
+#: ``${@self.params.<parameter>}`` — the declaring step's own parameter value
+SELF_PARAMS = re.compile(r"^\$\{@self\.params\.([A-Za-z_][A-Za-z0-9_]*)\}$")
 FOLLOW_UP = "follow_up"
 
 
@@ -143,10 +162,44 @@ def follow_up_problem(decl) -> str | None:
         inputs, author = step.get("inputs") or {}, step.get("author_inputs") or []
         if not isinstance(inputs, dict) or not isinstance(author, list):
             return f"{where}: inputs is an object, author_inputs a list"
-        if not inputs or not all(isinstance(v, str) and _REF.match(v) for v in inputs.values()):
-            return f"{where}: every input is ${{@self.<output>}} or ${{@prev.<output>}}"
+        if not inputs and not author:
+            return f"{where}: needs a generated input or an author input"
+        if not all(isinstance(v, str) and _REF.match(v) for v in inputs.values()):
+            return (f"{where}: every input is ${{@self.<output>}}, ${{@prev.<output>}} (each "
+                    "may add .<path>) or ${@self.params.<parameter>}")
+        if any(v.startswith("${@prev.params.") for v in inputs.values()):
+            return f"{where}: only the declaring step's parameters are named (@self.params)"
         if set(inputs) & set(author):
             return f"{where}: an input is either generated or authored, not both"
+        if "inherit_for_each" in step and not isinstance(step["inherit_for_each"], bool):
+            return f"{where}: inherit_for_each is true or false"
+        problem = guard_problem(step.get("guard"))
+        if problem:
+            return f"{where}: {problem}"
+    return None
+
+
+#: what ``@self`` / ``@prev`` stand for while a declared guard is checked (never a step id)
+_GUARD_ROOTS = ("fu_self", "fu_prev")
+
+
+def follow_up_guard(guard: str, own: str, prev: str) -> str:
+    """A declared follow-up ``guard`` with ``@self`` / ``@prev`` named (D-4, AD-2)."""
+    return str(guard).replace("@self", own).replace("@prev", prev)
+
+
+def guard_problem(guard) -> str | None:
+    """Why a declared follow-up ``guard`` is malformed: it must parse and read ONLY the
+    cluster (``@self`` / ``@prev``) — the condition is added to the declaring step's guard,
+    so the follow-up is skipped on its own only by what the cluster itself computed (AD-2)."""
+    if guard is None:
+        return None
+    from services.runtime.specs.guard_algebra import guard_conjuncts, referenced_roots
+
+    text = follow_up_guard(guard, *_GUARD_ROOTS) if isinstance(guard, str) else ""
+    roots = referenced_roots(text)
+    if guard_conjuncts(text) is None or not roots or not roots <= set(_GUARD_ROOTS):
+        return "guard is an expression reading only @self / @prev"
     return None
 
 
@@ -178,5 +231,6 @@ def projection_json(entry: dict, error: type[Exception]) -> str:
     return json.dumps(decl, ensure_ascii=False, sort_keys=True)
 
 
-__all__ = ["BuildError", "projection_json", "FOLLOW_UP", "LibDef", "entry_keys", "follow_up_declaration",
+__all__ = ["BuildError", "projection_json", "FOLLOW_UP", "LibDef", "SELF_PARAMS", "entry_keys",
+           "follow_up_declaration", "follow_up_guard", "guard_problem",
            "follow_up_json", "follow_up_problem", "load_library", "mcp_key"]
