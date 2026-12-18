@@ -4,9 +4,10 @@
  * đổi quy ước thì chỉ sửa ở đây (`fmtPct`, `pointsOf`, `RATE_SCALE`).
  */
 import { fmtNumber } from "@/lib/format";
-import { t } from "@/lib/i18n";
+import { t, type MessageDescriptor } from "@/lib/i18n";
 import { niceTicks } from "@/components/insights/reminderGeometry";
 import { MSG } from "@/components/insights/platform/PlatformPanel.messages";
+import type { PlatformGranularity } from "@/lib/insightsPlatformApi";
 
 /** Nhân phân số tỉ lệ của hợp đồng lên phần trăm. */
 const RATE_SCALE = 100;
@@ -71,6 +72,35 @@ export function timeTicks(max: number, intervals = 4): { ticks: number[]; top: n
 export function monthLabel(month: string): string {
   const [y, m] = month.split("-");
   return y && m ? `${m}/${y.slice(-2)}` : month;
+}
+
+/** Tiêu đề biểu đồ lượt chạy và phụ đề biểu đồ thời gian theo độ hạt của mốc (R-12 b). */
+export const RUNS_TITLE: Record<PlatformGranularity, MessageDescriptor> = {
+  hour: MSG.runsTitleHour, day: MSG.runsTitleDay, week: MSG.runsTitleWeek, month: MSG.runsTitleMonth,
+};
+export const TIMING_SUB: Record<PlatformGranularity, MessageDescriptor> = {
+  hour: MSG.timingSubHour, day: MSG.timingSubDay, week: MSG.timingSubWeek, month: MSG.timingSubMonth,
+};
+
+/**
+ * Nhãn ngắn của một mốc theo độ hạt: giờ `08:00`, ngày `16/12`, tuần `Tuần 14/12` (ngày thứ Hai đầu tuần), tháng
+ * `12/2026`. Đọc thẳng chuỗi (không qua `Date`) để khỏi lệch múi giờ; không đúng dạng ⇒ nguyên văn.
+ */
+export function bucketLabel(bucket: string, granularity: PlatformGranularity): string {
+  if (granularity === "hour") return bucket.slice(11, 16) || bucket;
+  const [y, m, d] = bucket.split("-");
+  if (granularity === "month") return y && m ? `${m}/${y}` : bucket;
+  if (!m || !d) return bucket;
+  const day = `${d.slice(0, 2)}/${m}`;
+  return granularity === "week" ? t(MSG.bucketWeek, { d: day }) : day;
+}
+
+/**
+ * Độ hạt dùng để thưa nhãn trục ngang (`axisLabelIndexes` của biểu đồ nhắc ticket chỉ biết giờ / ngày): tuần và tháng
+ * thưa như ngày — luật đó chọn bước theo bề rộng mỗi mốc nên đủ cho mọi số mốc.
+ */
+export function axisGranularity(granularity: PlatformGranularity): "hour" | "day" {
+  return granularity === "hour" ? "hour" : "day";
 }
 
 /** Đoạn đường liền mạch của một dãy có thể thiếu số (toạ độ viewBox); `null` ngắt đoạn — nối thẳng là vẽ số không có. */

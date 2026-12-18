@@ -121,6 +121,10 @@ export interface PlatformAttention {
   value: number | null;
 }
 
+export const PLATFORM_GRANULARITIES = ["hour", "day", "week", "month"] as const;
+/** Độ hạt của mốc (R-12 b): `hour` = kỳ Hôm nay, `day` ≤ 92 ngày, `week` ≤ 731 ngày (thứ Hai đầu tuần), dài hơn `month`. */
+export type PlatformGranularity = (typeof PLATFORM_GRANULARITIES)[number];
+
 /** `window = null` khi kỳ là một khoảng ngày tự chọn; `tenant = null` = mọi tenant. */
 export interface PlatformSummary {
   period: DateRange;
@@ -129,9 +133,14 @@ export interface PlatformSummary {
   tenant: string | null;
   tenants: PlatformTenant[];
   as_of: string;
-  /** `true` = mốc theo giờ (kỳ "Hôm nay"), `false` = theo ngày. */
+  /** `true` = mốc theo giờ (kỳ "Hôm nay"), `false` = không (tương đương `granularity === "hour"`). */
   hourly: boolean;
-  /** Nhãn mốc, đồng bộ với mọi `series`: `YYYY-MM-DD` hoặc `YYYY-MM-DDTHH:00`. */
+  /** Độ hạt của `buckets` — FE ghi nhãn trục theo đây, không tự đoán từ độ dài kỳ. */
+  granularity: PlatformGranularity;
+  /**
+   * Nhãn mốc, đồng bộ với mọi `series`: giờ `YYYY-MM-DDTHH:00`, ngày `YYYY-MM-DD`, tuần `YYYY-MM-DD` (thứ Hai của
+   * tuần đó, có thể trước ngày đầu kỳ), tháng `YYYY-MM`.
+   */
   buckets: string[];
   kpis: PlatformKpis;
   outcomes: PlatformOutcomes;

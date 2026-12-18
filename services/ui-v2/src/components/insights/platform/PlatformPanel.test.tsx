@@ -91,7 +91,7 @@ describe("các khối của dashboard nền tảng (R-9)", () => {
 
   it("kỳ Hôm nay vẽ theo giờ", async () => {
     vi.mocked(insightsPlatformApi.summary).mockResolvedValue(platformSummary({
-      hourly: true, window: "today", buckets: ["2026-12-18T08:00", "2026-12-18T09:00"],
+      hourly: true, granularity: "hour", window: "today", buckets: ["2026-12-18T08:00", "2026-12-18T09:00"],
       runs_by_bucket: [
         { bucket: "2026-12-18T08:00", full_auto: 3, human: 1, failed: 0, running: 0 },
         { bucket: "2026-12-18T09:00", full_auto: 5, human: 2, failed: 1, running: 1 },
@@ -101,6 +101,36 @@ describe("các khối của dashboard nền tảng (R-9)", () => {
     const plot = await screen.findByTestId("platform-runs-plot");
     expect(plot.getAttribute("aria-label")).toContain("Lượt chạy theo giờ: tổng 13, cao nhất 9 vào 09:00");
     expect(screen.getByRole("heading", { name: "Lượt chạy theo giờ" })).toBeTruthy();
+  });
+
+  it("kỳ dài vẽ theo tuần (nhãn 'Tuần dd/MM') hoặc theo tháng (nhãn 'MM/yyyy'), tiêu đề và phụ đề đổi theo", async () => {
+    const weeks = ["2026-11-30", "2026-12-07", "2026-12-14"];
+    const row = (bucket: string, full_auto: number) => ({ bucket, full_auto, human: 0, failed: 0, running: 0 });
+    vi.mocked(insightsPlatformApi.summary).mockResolvedValue(platformSummary({
+      granularity: "week", buckets: weeks, runs_by_bucket: weeks.map((b, i) => row(b, 10 * (i + 1))),
+      timing_by_bucket: weeks.map((bucket) => ({ bucket, machine_p50_s: 60, wait_p50_s: 30, total_p90_s: 200 })),
+    }));
+    renderAt();
+    const plot = await screen.findByTestId("platform-runs-plot");
+    expect(plot.getAttribute("aria-label")).toBe("Lượt chạy theo tuần: tổng 60, cao nhất 30 vào Tuần 14/12");
+    expect(tip(screen.getByTestId("platform-runs-bar-2026-12-07"))).toContain("Tuần 07/12: 20 trọn luồng");
+    expect([...plot.querySelectorAll("text")].map((x) => x.textContent)).toContain("Tuần 14/12");
+    expect(within(screen.getByTestId("platform-timing")).getByText("p50 và p90, theo tuần")).toBeTruthy();
+    expect(tip(screen.getByTestId("platform-timing-bar-2026-12-07"))).toContain("Tuần 07/12: máy 1′00″");
+  });
+
+  it("kỳ rất dài vẽ theo tháng", async () => {
+    const months = ["2026-10", "2026-11", "2026-12"];
+    vi.mocked(insightsPlatformApi.summary).mockResolvedValue(platformSummary({
+      granularity: "month", buckets: months,
+      runs_by_bucket: months.map((bucket, i) => ({ bucket, full_auto: 100 * (i + 1), human: 0, failed: 0, running: 0 })),
+      timing_by_bucket: months.map((bucket) => ({ bucket, machine_p50_s: 60, wait_p50_s: null, total_p90_s: 90 })),
+    }));
+    renderAt();
+    const plot = await screen.findByTestId("platform-runs-plot");
+    expect(plot.getAttribute("aria-label")).toBe("Lượt chạy theo tháng: tổng 600, cao nhất 300 vào 12/2026");
+    expect([...plot.querySelectorAll("text")].map((x) => x.textContent)).toContain("12/2026");
+    expect(within(screen.getByTestId("platform-timing")).getByText("p50 và p90, theo tháng")).toBeTruthy();
   });
 
   it("kỳ không có lượt nào ⇒ nói rõ, không vẽ cột 0", async () => {

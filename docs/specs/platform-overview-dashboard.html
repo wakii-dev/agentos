@@ -81,6 +81,7 @@
 
   <h2>Changelog</h2>
   <section class="card"><ul>
+    <li>2026-12-18 — #3398: thêm R-12 (gộp số trong SQL, kỳ dài gộp theo tuần/tháng) sau khi đo trên CI.</li>
     <li>2026-12-18 — bản đầu, từ yêu cầu của chủ dự án + mockup đã chốt trong chat (bản a6).</li>
   </ul></section>
 
@@ -111,6 +112,7 @@
     <tr><td>R-8</td><td>“Cần chú ý” (tất định, không heuristic mờ): quy trình đã phát hành mà 0 lượt trong kỳ; phòng 0 lượt trong kỳ; quy trình có ≥20 lượt và tỷ lệ lỗi ≥10% (ngưỡng là hằng số có tên trong module).</td></tr>
     <tr><td>R-9</td><td>FE: chọn “Tất cả” ⇒ tab Tổng quan hiện dashboard nền tảng theo mockup a6 (6 ô số có đường xu hướng; cột chồng lượt/ngày; vòng kết quả; thời gian theo ngày + theo quy trình; theo phòng; đà tăng; top quy trình; giờ cao điểm; thẻ từng phòng — bấm mở <code>?department=&lt;id&gt;</code> nếu phòng đó có dashboard; cần chú ý) + nút lọc tenant. Chọn một phòng ⇒ dashboard hiện có, không đổi.</td></tr>
     <tr><td>R-10</td><td>Không có số quy đổi làm tay, giờ tiết kiệm, tiền. Màu qua token <code>@theme</code>, chữ qua <code>t()</code> (vi + en), chart SVG thuần (không thêm thư viện).</td></tr>
+    <tr><td>R-12</td><td><b>Hiệu năng kỳ dài (#3398).</b> Đo trên CI 2026-12-18: bản đầu kéo từng lượt về Python — 90 ngày 1,15 s, khoảng 3 năm 4,4 s / 36 MB với ~30k lượt, tăng tuyến tính theo số lượt. Yêu cầu: (a) mọi đếm, tỷ lệ, p50/p90, theo bucket / quy trình / phòng / tenant / giờ cao điểm / người dùng nhân viên số được gộp <b>trong SQL</b> (<code>GROUPING SETS</code>, <code>percentile_cont</code>, <code>COUNT(DISTINCT)</code>); Python chỉ nhận số dòng theo nhóm, không theo lượt. Phòng của quy trình vẫn chỉ do <code>domains_of</code> quyết, truyền vào SQL dưới dạng mảng <code>(workflow_id, department)</code>. (b) Độ hạt bucket theo độ dài kỳ: hôm nay = giờ, ≤ 92 ngày = ngày, ≤ 731 ngày = tuần (thứ Hai), dài hơn = tháng — trả trong trường mới <code>granularity</code> (<code>hour|day|week|month</code>); FE ghi nhãn trục theo đó. (c) <code>statement_timeout</code> 20 s cho các câu của summary ⇒ quá hạn trả 503 có mã <code>INSIGHTS_TIMEOUT</code>, không treo. (d) Đích: khoảng 3 năm trên CI &lt; 1,5 s và thời gian không tăng theo số lượt khi số nhóm giữ nguyên. Mọi con số giữ nguyên ý nghĩa R-3…R-8 (test PG hiện có phải xanh không sửa kỳ vọng, trừ trường mới).</td></tr>
     <tr><td>R-11</td><td>Kỳ: dùng chung nút kỳ / khoảng ngày của tab Tổng quan. Metric <code>agentos_insights_platform_seconds</code> + <code>_total{outcome}</code>.</td></tr>
   </table></section>
 
@@ -176,6 +178,7 @@
     <tr><th>T</th><th>Việc</th><th>R</th><th>Trạng thái</th></tr>
     <tr><td>T-1</td><td>Backend: <code>domains_of</code>, <code>insights_platform(.py,_sql.py)</code>, route + <code>can_all</code>, đăng ký router, test PG + API</td><td>R-1…R-8, R-11</td><td>✅ pytest EKS 237 passed (insights_*); ruff sạch</td></tr>
     <tr><td>T-2</td><td>FE: client, “Tất cả” trong ô chọn, lọc tenant, <code>PlatformPanel</code> + chart, i18n, vitest</td><td>R-1, R-9, R-10</td><td>✅ check:fe (lint, tokens, i18n) xanh; vitest insights + pages 724 passed</td></tr>
+    <tr><td>T-4</td><td>#3398: viết lại phần đọc của <code>insights_platform</code> thành truy vấn gộp + độ hạt bucket + timeout; FE đọc <code>granularity</code></td><td>R-12</td><td>✅ pytest EKS 207 passed; đo trên CI (dữ liệu thật, ~30k lượt): khoảng 3 năm 4,4 s → 0,65 s (câu gộp 0,49 s, 363 dòng nhóm thay vì 29.733 dòng lượt); check:fe + vitest 193 xanh</td></tr>
     <tr><td>T-3</td><td>Hướng dẫn người dùng VN + EN</td><td>R-9</td><td>✅ user-guide VN + EN</td></tr>
   </table></section>
 
@@ -199,7 +202,8 @@
   </ul></section>
 
   <h2>Reviewer Log</h2>
-  <section class="card"><p><b>Pass 1 — 2026-12-18</b> (Claude): hợp đồng BE↔FE khớp từng trường (tỷ lệ 0–1, id phòng/tenant, bucket); sửa 2 lỗi lint react-hooks/immutability (OutcomeDonut, chartParts), đổi tham số ICU <code>{workers}</code>→<code>{dw}</code> theo luật thuật ngữ, giữ <code>tenant</code> khi đổi kỳ. Sửa <code>test_insights_tickets_api.py</code> vì body <code>/insights/departments</code> thêm <code>can_all</code>.</p></section>
+  <section class="card"><p><b>Pass 1 — 2026-12-18</b> (Claude): hợp đồng BE↔FE khớp từng trường (tỷ lệ 0–1, id phòng/tenant, bucket); sửa 2 lỗi lint react-hooks/immutability (OutcomeDonut, chartParts), đổi tham số ICU <code>{workers}</code>→<code>{dw}</code> theo luật thuật ngữ, giữ <code>tenant</code> khi đổi kỳ. Sửa <code>test_insights_tickets_api.py</code> vì body <code>/insights/departments</code> thêm <code>can_all</code>.</p><p><b>Pass 2 — 2026-12-18</b> (Claude, #3398): số dòng đọc theo nhóm, không theo lượt (đo bằng bọc <code>rd.fetch</code> trên CI); phân loại lượt trong SQL kiểm bằng test so với <code>outcome_of</code> cho mọi trạng thái; còn lại: thời gian câu gộp vẫn tăng theo số lượt trong kỳ (quét + sắp xếp cho percentile), có chặn 20 s ⇒ 503 <code>INSIGHTS_TIMEOUT</code>.</p>
+  </section>
 </div>
 </body>
 </html>

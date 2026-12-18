@@ -21,6 +21,7 @@ export function platformSummary(over: Partial<PlatformSummary> = {}): PlatformSu
     tenants: [{ id: "fptshop", name: "FPTShop" }, { id: "longchau", name: "Long Châu" }],
     as_of: "2026-12-18T03:00:00Z",
     hourly: false,
+    granularity: "day",
     buckets: BUCKETS,
     kpis: {
       workers_active: { current: 24, previous: 19, total: 31 },

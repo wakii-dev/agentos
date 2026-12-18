@@ -29,18 +29,24 @@ Red when reverted:
   * months cut in UTC, not Vietnam time                              → test_growth_*
   * ``today`` not by the hour / a custom range not replacing window  → test_today_*, test_custom_range
   * a threshold hardcoded / TOP_N ignored                            → test_attention_*, test_top_*
+  * bucket granularity wrong / a week not Monday / a month cut in UTC → test_granularity_*, test_bucket_*
+  * SQL outcome classes drifting from ``outcome_of``                 → test_sql_outcome_classes_*
+  * a statement that returns one row per run (R-12)                  → test_no_statement_returns_a_row_per_run
+  * the statement timeout not set / not local / not a typed error    → test_the_statements_share_*, test_a_slow_*
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
 from services.runtime import insights_platform as ip
 from services.runtime import insights_platform_parts as pt
+from services.runtime import insights_platform_sql as q
 from services.runtime import insights_tickets as it
 from services.runtime import insights_tickets_read as rd
 from services.runtime.domain_packs.schema import parse
+from services.runtime.insights_tickets_period import Period, periods_for
 from services.runtime.migrations import _status_vocab as sv
 
 FPT, LC = "fptshop", "long_chau"
@@ -454,3 +460,236 @@ def test_percentile_is_linear_and_none_without_data():
     assert pt.percentile([100.0, 300.0], 0.5) == 200.0
     assert pt.percentile([1.0, 2.0, 3.0, 4.0], 0.9) == 3.7
     assert pt.rate(1, 0) is None and pt.rate(1, 3) == 0.3333
+
+
+# ── R-12 (#3398): aggregated in SQL, bucket granularity, timeout ─────────────
+
+LAST = date(2026, 12, 17)
+
+
+def _range(days: int) -> dict:
+    return {"window": None, "date_from": (LAST - timedelta(days=days - 1)).isoformat(),
+            "date_to": LAST.isoformat()}
+
+
+def _nonzero(body: dict) -> dict[str, int]:
+    return {b["bucket"]: sum(b[o] for o in pt.OUTCOMES) for b in body["runs_by_bucket"]
+            if any(b[o] for o in pt.OUTCOMES)}
+
+
+def _expected_keys(first: date, last: date, gran: str) -> list[str]:
+    if gran == "day":
+        return [(first + timedelta(days=i)).isoformat() for i in range((last - first).days + 1)]
+    if gran == "week":
+        monday = first - timedelta(days=first.weekday())
+        return [(monday + timedelta(days=7 * i)).isoformat()
+                for i in range((last - monday).days // 7 + 1)]
+    months = (last.year - first.year) * 12 + last.month - first.month
+    return [f"{(first.year * 12 + first.month - 1 + i) // 12:04d}-"
+            f"{(first.year * 12 + first.month - 1 + i) % 12 + 1:02d}" for i in range(months + 1)]
+
+
+@pytest.mark.parametrize("days,gran", [(30, "day"), (92, "day"), (93, "week"), (120, "week"),
+                                       (400, "week"), (731, "week"), (732, "month"),
+                                       (1000, "month")])
+def test_granularity_follows_the_length_of_the_period(seeded, days, gran):
+    body = get(seeded, **_range(days))
+    assert body["granularity"] == gran and body["hourly"] is False
+    assert body["buckets"] == _expected_keys(LAST - timedelta(days=days - 1), LAST, gran)
+    assert [b["bucket"] for b in body["runs_by_bucket"]] == body["buckets"]
+    assert [t["bucket"] for t in body["timing_by_bucket"]] == body["buckets"]
+    assert len(body["kpis"]["runs"]["series"]) == len(body["buckets"])
+    assert sum(body["kpis"]["runs"]["series"]) == body["kpis"]["runs"]["current"]
+    assert all(len(d["series"]) == len(body["buckets"]) for d in body["departments"])
+    if gran == "week":
+        assert {date.fromisoformat(k).weekday() for k in body["buckets"]} == {0}
+
+
+def test_granularity_of_the_named_windows():
+    grans = {w: pt.granularity_of(periods_for(w, None, None, NOW)[0])
+             for w in ("today", "7", "30", "90")}
+    assert grans == {"today": "hour", "7": "day", "30": "day", "90": "day"}
+
+
+@pytest.mark.parametrize("length,gran", [(1, "day"), (92, "day"), (93, "week"), (731, "week"),
+                                         (732, "month"), (3000, "month")])
+def test_granularity_thresholds_are_the_spec_ones(length, gran):
+    first = date(2020, 1, 6)
+    assert pt.granularity_of(Period(first, first + timedelta(days=length - 1), False)) == gran
+    assert pt.granularity_of(Period(first, first, True)) == "hour"
+
+
+def test_bucket_keys_name_a_week_by_its_monday_and_a_month_by_year_month():
+    period = Period(date(2026, 12, 9), date(2026, 12, 17), False)       # Wednesday … Thursday
+    assert pt.bucket_keys(period, "week", NOW) == ["2026-12-07", "2026-12-14"]
+    assert pt.bucket_keys(Period(date(2025, 11, 20), date(2026, 2, 3), False), "month", NOW) == [
+        "2025-11", "2025-12", "2026-01", "2026-02"]
+    # a period that has not begun has no bucket; one still running ends with today's bucket
+    assert pt.bucket_keys(Period(date(2027, 1, 1), date(2027, 6, 1), False), "week", NOW) == []
+    assert pt.bucket_keys(Period(date(2026, 11, 1), date(2027, 6, 1), False), "month", NOW) == [
+        "2026-11", "2026-12"]
+    with pytest.raises(ValueError):
+        pt.bucket_keys(period, "year", NOW)
+
+
+def test_a_long_period_sums_its_runs_by_week_and_by_month(seeded):
+    week = get(seeded, **_range(120))
+    assert _nonzero(week) == {"2026-11-23": 1, "2026-11-30": 1, "2026-12-07": 8, "2026-12-14": 52}
+    assert week["kpis"]["runs"]["current"] == 62 and week["kpis"]["runs"]["previous"] == 0
+    assert _nonzero(get(seeded, **_range(400))) == _nonzero(week)
+    month = get(seeded, **_range(1000))
+    assert _nonzero(month) == {"2026-11": 1, "2026-12": 61}
+    # the numbers keep their meaning at any granularity: totals, outcomes, departments
+    assert month["outcomes"] == {"full_auto": 28, "human": 4, "failed": 26, "running": 4}
+    assert week["outcomes"] == month["outcomes"]
+    assert sum(d["runs"] for d in month["departments"]) == 62
+
+
+def test_buckets_are_cut_in_vietnam_time_not_utc(seeded):
+    with seeded._conn() as c:
+        for rid, at in (("B1", vn(14, 0, 30)),        # Monday 00:30 VN = Sunday 17:30 UTC
+                        ("B2", vn(13, 23, 30)),       # Sunday 23:30 VN
+                        ("B3", vn(1, 0, 10))):        # 1 Dec 00:10 VN = 30 Nov 17:10 UTC
+            seeded._exec(c, "INSERT INTO runs (run_id, tenant_id, workflow_id, status, started_at,"
+                            " finished_at) VALUES (%s,'fptshop','wf_ams1','succeeded',%s,%s)",
+                         (rid, at, at + timedelta(seconds=30)))
+    week = _nonzero(get(seeded, **_range(120)))
+    assert (week["2026-12-14"], week["2026-12-07"], week["2026-11-30"]) == (53, 9, 2)
+    month = _nonzero(get(seeded, **_range(1000)))
+    assert (month["2026-12"], month["2026-11"]) == (64, 1)
+    day = _nonzero(get(seeded, **_range(30)))
+    assert (day["2026-12-14"], day["2026-12-13"]) == (21, 2)
+
+
+# ── the SQL classes are the Python classes ───────────────────────────────────
+
+_CLASSES_SQL = f"""
+SELECT status, approvals, {q.OUTCOME_SQL} AS cls
+FROM (SELECT s.v AS status, n.v AS approvals
+      FROM unnest(%(statuses)s::text[]) AS s(v) CROSS JOIN unnest(ARRAY[0, 1, 3]) AS n(v)) t
+"""
+
+
+def test_sql_outcome_classes_are_outcome_of_for_every_runs_status(seeded):
+    statuses = list(sv.values("runs", "status"))
+    rows = rd.fetch(seeded, _CLASSES_SQL, {**ip.outcome_params(), "statuses": statuses})
+    assert len(rows) == 3 * len(statuses) and {r["status"] for r in rows} == set(statuses)
+    for r in rows:
+        assert r["cls"] == ip.outcome_of(r["status"], r["approvals"]), r
+    # a status in none of the sets has no class in SQL, as it raises in Python
+    odd = rd.fetch(seeded, _CLASSES_SQL, {**ip.outcome_params(), "statuses": ["weird"]})
+    assert [r["cls"] for r in odd] == [None] * 3
+    with pytest.raises(it.InsightsSourceError):
+        ip.outcome_of("weird", 0)
+
+
+def test_the_status_sets_the_sql_gets_are_the_ones_python_exports():
+    p = ip.outcome_params()
+    assert (set(p["st_failed"]), set(p["st_waiting"]), set(p["st_done"])) == (
+        ip.FAILED_STATUSES, ip.WAITING_STATUSES, ip.DONE_STATUSES)
+    assert {p["c_failed"], p["c_running"], p["c_human"], p["c_full_auto"]} == set(pt.OUTCOMES)
+
+
+def test_the_unknown_status_error_names_the_status(seeded):
+    with seeded._conn() as c:
+        seeded._exec(c, f"ALTER TABLE runs DROP CONSTRAINT {sv.constraint_name('runs', 'status')}",
+                     ())
+        seeded._exec(c, "INSERT INTO runs (run_id, tenant_id, workflow_id, status, started_at) "
+                        "VALUES ('RX', 'fptshop', 'wf_ams1', 'weird', %s)", (vn(16, 12),))
+    with pytest.raises(it.InsightsSourceError, match="'weird'") as err:
+        get(seeded)
+    assert err.value.block == "runs"
+
+
+def test_a_run_of_a_process_the_summary_does_not_know_fails_loudly(seeded, monkeypatch):
+    real = rd.fetch      # (runs.workflow_id is a foreign key: lose the process on the way instead)
+
+    def spy(target, sql, params):
+        rows = real(target, sql, params)
+        return [r for r in rows if r["id"] != "wf_legal"] if sql == q.WORKFLOWS_SQL else rows
+
+    monkeypatch.setattr(rd, "fetch", spy)
+    with pytest.raises(it.InsightsSourceError, match="not known") as err:
+        get(seeded)
+    assert err.value.block == "runs"
+
+
+# ── R-12 a: nothing per run comes back ───────────────────────────────────────
+
+def test_no_statement_returns_a_row_per_run(pg_store, monkeypatch):
+    monkeypatch.setattr(it, "_packs", lambda: PACKS)
+    with pg_store._conn() as c:
+        pg_store._exec(c, "INSERT INTO workflows (id, tenant_id, name, domain, status, worker_id, "
+                          "published_at, created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                       ("wf_bulk", FPT, "Bulk", "ams", "published", None,
+                        datetime(2026, 3, 15, tzinfo=UTC), datetime(2026, 3, 15, tzinfo=UTC)))
+        pg_store._exec(c, "INSERT INTO runs (run_id, tenant_id, workflow_id, status, started_at, "
+                          "finished_at) SELECT 'B' || g, %s, 'wf_bulk', 'succeeded', "
+                          "%s::timestamptz + make_interval(secs => g), "
+                          "%s::timestamptz + make_interval(secs => g + 60) "
+                          "FROM generate_series(1, 500) AS g", (FPT, vn(16, 9), vn(16, 9)))
+    real, sizes = rd.fetch, []
+
+    def spy(target, sql, params):
+        rows = real(target, sql, params)
+        sizes.append(len(rows))
+        return rows
+
+    monkeypatch.setattr(rd, "fetch", spy)
+    body = get(pg_store, FPT)
+    assert body["kpis"]["runs"]["current"] == 500 and body["outcomes"]["full_auto"] == 500
+    assert body["top_workflows"][0]["runs"] == 500 and body["heatmap"][2][9] == 500
+    assert body["kpis"]["duration_p50_s"]["current"] == 60.0
+    assert sizes and max(sizes) < 50, sizes
+
+
+def test_the_aggregates_match_the_python_reference(seeded):
+    """The SQL ``percentile_cont`` is the linear interpolation of ``pt.percentile``: the 7-day
+    figures of the seeded data recomputed from the runs' own times."""
+    rows = rd.fetch(
+        seeded, "SELECT EXTRACT(EPOCH FROM (finished_at - started_at))::float8 AS s FROM runs "
+                "WHERE tenant_id = 'fptshop' AND finished_at IS NOT NULL "
+                "AND started_at >= %(a)s AND started_at < %(b)s",
+        {"a": vn(11), "b": vn(17, 12, 0, 1)})      # FUTURE (17/12 13:00) is after NOW
+    body = get(seeded, FPT)
+    values = [r["s"] for r in rows]
+    assert body["kpis"]["duration_p50_s"]["current"] == pt.percentile(values, 0.5)
+    assert body["timing_by_bucket"][5]["total_p90_s"] == pt.percentile(
+        [r["s"] for r in rd.fetch(
+            seeded, "SELECT EXTRACT(EPOCH FROM (finished_at - started_at))::float8 AS s FROM runs "
+                    "WHERE tenant_id = 'fptshop' AND finished_at IS NOT NULL "
+                    "AND started_at >= %(a)s AND started_at < %(b)s",
+            {"a": vn(16), "b": vn(17)})], 0.9)
+
+
+# ── R-12 c: ONE transaction with the timeout set; past it, a typed error ─────
+
+def test_the_statements_share_one_transaction_with_the_timeout_set(seeded, monkeypatch):
+    real, seen = rd.fetch, {}
+
+    def spy(target, sql, params):
+        rows = real(target, sql, params)
+        if sql in (q.TIMEOUT_SQL, q.SUMMARY_SQL):
+            probe = real(target, "SELECT now() AS at, current_setting('statement_timeout') AS t",
+                         {})[0]
+            seen.setdefault(sql, []).append(probe)
+        return rows
+
+    monkeypatch.setattr(rd, "fetch", spy)
+    get(seeded)
+    assert ip.STATEMENT_TIMEOUT_MS == 20_000
+    summary_at = seen[q.SUMMARY_SQL][0]
+    assert summary_at["t"] == "20s"
+    assert summary_at["at"] == seen[q.TIMEOUT_SQL][-1]["at"]      # the same transaction
+    assert len(seen[q.TIMEOUT_SQL]) == 2 and seen[q.TIMEOUT_SQL][0]["at"] != summary_at["at"]
+    # SET LOCAL: it does not outlive the transaction
+    assert rd.fetch(seeded, "SELECT current_setting('statement_timeout') AS t", {})[0]["t"] != "20s"
+
+
+def test_a_slow_statement_is_a_timeout_error_not_a_hang(seeded, monkeypatch):
+    monkeypatch.setattr(ip, "STATEMENT_TIMEOUT_MS", 200)
+    monkeypatch.setattr(q, "SUMMARY_SQL", "SELECT pg_sleep(10) AS slept, %(tz)s::text AS tz")
+    started = datetime.now()
+    with pytest.raises(ip.InsightsTimeoutError):
+        get(seeded)
+    assert datetime.now() - started < timedelta(seconds=5)

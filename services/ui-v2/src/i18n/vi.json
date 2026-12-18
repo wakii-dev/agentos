@@ -16287,6 +16287,10 @@
     "defaultMessage": "Cần chú ý",
     "description": "Tiêu đề khối các việc cần chú ý của nền tảng"
   },
+  "misc.insights.platform.bucket.week": {
+    "defaultMessage": "Tuần {d}",
+    "description": "Nhãn một mốc theo tuần trên trục biểu đồ; {d} = ngày thứ Hai đầu tuần, dạng dd/MM"
+  },
   "misc.insights.platform.card.aria": {
     "defaultMessage": "Mở dashboard của phòng {name}",
     "description": "aria-label nút thẻ phòng ban có dashboard; {name} = tên phòng"
@@ -16551,6 +16555,14 @@
     "defaultMessage": "Lượt chạy theo giờ",
     "description": "Tiêu đề biểu đồ cột chồng lượt chạy theo giờ (kỳ Hôm nay)"
   },
+  "misc.insights.platform.runs.title-month": {
+    "defaultMessage": "Lượt chạy theo tháng",
+    "description": "Tiêu đề biểu đồ cột chồng lượt chạy theo tháng (kỳ rất dài)"
+  },
+  "misc.insights.platform.runs.title-week": {
+    "defaultMessage": "Lượt chạy theo tuần",
+    "description": "Tiêu đề biểu đồ cột chồng lượt chạy theo tuần (kỳ dài, mỗi mốc là một tuần bắt đầu từ thứ Hai)"
+  },
   "misc.insights.platform.tenant.all": {
     "defaultMessage": "Tất cả",
     "description": "Nút lọc pháp nhân: không lọc, mọi pháp nhân"
@@ -16586,6 +16598,14 @@
   "misc.insights.platform.timing.sub-hour": {
     "defaultMessage": "p50 và p90, theo giờ",
     "description": "Phụ đề biểu đồ thời gian khi mốc là giờ"
+  },
+  "misc.insights.platform.timing.sub-month": {
+    "defaultMessage": "p50 và p90, theo tháng",
+    "description": "Phụ đề biểu đồ thời gian khi mốc là tháng"
+  },
+  "misc.insights.platform.timing.sub-week": {
+    "defaultMessage": "p50 và p90, theo tuần",
+    "description": "Phụ đề biểu đồ thời gian khi mốc là tuần"
   },
   "misc.insights.platform.timing.tip": {
     "defaultMessage": "{when}: máy {machine}, chờ {wait}, tổng p90 {total}",

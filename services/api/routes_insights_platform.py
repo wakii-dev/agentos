@@ -11,7 +11,8 @@ principal are 403. Params: ``window`` | ``from`` + ``to`` (the ticket dashboard'
 ``insights_tickets_period.periods_for``) and ``tenant`` (empty = every tenant, else a slug of the
 ``tenants`` table). An unknown query parameter or value is a 422 naming the field. The numbers come
 from ``runtime.insights_platform``; the sync DB work runs off the event loop (``asyncio.to_thread``,
-#2711).
+#2711). A statement past the 20 s timeout is a 503 ``INSIGHTS_TIMEOUT`` (counted ``timeout``,
+#3398).
 """
 from __future__ import annotations
 
@@ -95,6 +96,10 @@ async def _run(work: Callable[[], Any]) -> Any:
         logger.error("insights platform: %s source unreadable: %s", exc.block, exc)
         raise HTTPException(500, {"error": "INSIGHTS_SOURCE_BROKEN", "block": exc.block,
                                   "message": str(exc)}) from exc
+    except ip.InsightsTimeoutError as exc:
+        TOTAL.labels("timeout").inc()
+        logger.error("insights platform: statement timeout: %s", exc)
+        raise HTTPException(503, {"error": "INSIGHTS_TIMEOUT"}) from exc
     except HTTPException:
         TOTAL.labels("rejected").inc()
         raise
