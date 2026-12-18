@@ -26,6 +26,7 @@ use url::Url;
 use crate::http::{self, HttpError};
 use crate::keychain::Secret;
 
+mod browser_page;
 mod company;
 mod logout;
 mod loopback;

@@ -17,6 +17,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
+use super::browser_page::Page;
 use super::logout::{SIGNED_OUT_PATH, is_signed_out};
 use super::{AuthError, CALLBACK_PATH, parse_callback};
 
@@ -143,15 +144,14 @@ impl LoopbackRedirect {
             let Some(request) = incoming else { continue };
             let target = request.url().to_string();
             let outcome = parse_callback(&target, expected_state);
-            let body = match &outcome {
-                Ok(_) => "Đăng nhập xong. Anh chị quay lại ứng dụng RAI Cowork nhé.",
-                Err(AuthError::MissingCode) => "Yêu cầu không hợp lệ.",
-                Err(_) => "Đăng nhập không thành công. Anh chị thử lại trong ứng dụng.",
+            let page = match &outcome {
+                Ok(_) => Page::SignedIn,
+                Err(AuthError::MissingCode) => Page::BadRequest,
+                Err(_) => Page::SignInFailed,
             };
-            let status = if outcome.is_ok() { 200 } else { 400 };
             // Answer before returning so the browser tab does not hang; a failed
             // write must not lose an otherwise valid code.
-            let _ = request.respond(text(body, status));
+            let _ = request.respond(answer(page));
             match outcome {
                 Ok(code) => return Ok(code),
                 // A 404-ish request (wrong path) is noise: keep waiting.
@@ -179,12 +179,11 @@ impl LoopbackRedirect {
                 Err(_) => return false,
             };
             let back = is_signed_out(request.url(), expected_state);
-            let reply = if back {
-                text("Đã đăng xuất. Anh chị đóng tab này được rồi.", 200)
+            let _ = request.respond(answer(if back {
+                Page::SignedOut
             } else {
-                text("Không tìm thấy.", 404)
-            };
-            let _ = request.respond(reply);
+                Page::NotFound
+            }));
             if back {
                 return true;
             }
@@ -193,15 +192,20 @@ impl LoopbackRedirect {
     }
 }
 
-/// A plain-text answer to the browser.
-fn text(body: &str, status: u16) -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
-    tiny_http::Response::from_string(body)
-        .with_status_code(status)
-        .with_header(
-            "Content-Type: text/plain; charset=utf-8"
-                .parse::<tiny_http::Header>()
-                .expect("static header parses"),
-        )
+/// The page for the browser (#3375): static HTML that loads and runs nothing, which the
+/// Content-Security-Policy states as well.
+fn answer(page: Page) -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
+    let header = |line: &str| {
+        line.parse::<tiny_http::Header>()
+            .expect("static header parses")
+    };
+    tiny_http::Response::from_string(page.html())
+        .with_status_code(page.status())
+        .with_header(header("Content-Type: text/html; charset=utf-8"))
+        .with_header(header(
+            "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'",
+        ))
+        .with_header(header("Cache-Control: no-store"))
 }
 
 #[cfg(test)]
@@ -297,7 +301,15 @@ mod tests {
             .wait_until("st-1", &ticket, far_deadline())
             .expect("the callback carries a code");
         assert_eq!(code, "c-1");
-        assert!(browser.join().expect("browser").starts_with("HTTP/1.1 200"));
+        let reply = browser.join().expect("browser");
+        assert!(reply.starts_with("HTTP/1.1 200"));
+        // The Portal-styled page, not a line of plain text (#3375).
+        assert!(
+            reply.contains("Content-Type: text/html; charset=utf-8"),
+            "{reply}"
+        );
+        assert!(reply.contains("Content-Security-Policy: default-src 'none'"));
+        assert!(reply.contains("<h1>Đăng nhập xong</h1>"));
         assert_eq!(ticket.check(), Ok(()));
         gate.cancel();
         assert_eq!(ticket.check(), Err(AuthError::Cancelled));
