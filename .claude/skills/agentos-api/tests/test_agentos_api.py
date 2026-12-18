@@ -583,6 +583,7 @@ def test_a_body_that_carries_a_masked_value_is_not_sent(home, fake):
 
 acl = api.private_file
 USER = "S-1-5-21-1-2-3-1001"
+LOGON = "S-1-5-5-0-123456"
 
 
 @pytest.mark.parametrize("aces,ok", [
@@ -594,9 +595,29 @@ USER = "S-1-5-21-1-2-3-1001"
     ([(0, 0, "S-1-5-21-1-2-3-1002")], False),                             # another account
     ([(0, 0, USER), (5, 0, None)], False),                                # unread entry type
     (None, False),                                                        # no access list
+    ([(0, 0, USER), (0, 0, LOGON)], True),               # own logon session (agent, #3389)
+    ([(0, 0, USER), (0, 0, "S-1-5-5-0-999")], False),    # another logon session
 ])
 def test_windows_access_list_rule(aces, ok):
-    assert (acl.acl_problem(aces, USER) is None) is ok
+    assert (acl.acl_problem(aces, {USER, LOGON})[0] is None) is ok
+
+
+def test_windows_hint_removes_the_entries_set_on_the_file_itself():
+    # /grant:r leaves an explicit entry in place (seen on Windows 11, #3389): name it.
+    why, others = acl.acl_problem([(0, 0, USER), (0, 0, "S-1-5-5-0-999")], {USER})
+    assert others == ["S-1-5-5-0-999"]
+    hint = acl.fix_hint(Path("C:/x/.env.ci"), folder=False, remove=others)
+    assert hint.endswith('"%USERNAME%:F" /remove *S-1-5-5-0-999')
+
+
+def test_the_token_cache_is_restricted_before_the_token_is_written(home, monkeypatch):
+    seen = []
+    monkeypatch.setattr(api.private_file, "restrict",
+                        lambda p: seen.append((p.name, p.read_text(encoding="utf-8"))))
+    path = home / ".config" / "agentos-api" / "ci.token.json"
+    api._write_cache(path, "https://x.test", {"access_token": "t", "expires_in": 60})
+    assert seen and seen[0][1] == ""          # empty when the access list is set
+    assert path.is_file()
 
 
 def test_windows_profile_is_checked_on_the_access_list(home, monkeypatch):
@@ -606,11 +627,12 @@ def test_windows_profile_is_checked_on_the_access_list(home, monkeypatch):
     path.write_text("x=1\n", encoding="utf-8")
     path.chmod(0o666)
     monkeypatch.setattr(api.private_file, "WINDOWS", True)
-    monkeypatch.setattr(api.private_file, "private_problem", lambda p: None)
+    monkeypatch.setattr(api.private_file, "private_problem", lambda p: (None, []))
     api._assert_private(path, "profile file")
     monkeypatch.setattr(api.private_file, "private_problem",
-                        lambda p: "other accounts can open it (S-1-5-32-545)")
-    with pytest.raises(api.Refused, match="icacls"):
+                        lambda p: ("other accounts can open it (S-1-5-32-545)",
+                                   ["S-1-5-32-545"]))
+    with pytest.raises(api.Refused, match=r"icacls .* /remove \*S-1-5-32-545"):
         api._assert_private(path, "profile file")
     monkeypatch.setattr(api.private_file, "WINDOWS", False)
     with pytest.raises(api.Refused, match="0600"):
