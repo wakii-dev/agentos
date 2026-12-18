@@ -66,5 +66,5 @@ def test_no_order_code_anywhere_still_asks():
 
 
 def test_versions():
-    assert next(w for w in _w2()["workflows"] if w["id"] == WF)["version"] == "1.13.1"  # 1.8.0 R-13 compact image (#3171); #2991 resync: 1.5.0 promotion log (#2912), 1.5.1 scoped log skill (#2987), 1.5.2 unread-order reason (#2972)
+    assert next(w for w in _w2()["workflows"] if w["id"] == WF)["version"] == "1.13.2"  # 1.8.0 R-13 compact image (#3171); #2991 resync: 1.5.0 promotion log (#2912), 1.5.1 scoped log skill (#2987), 1.5.2 unread-order reason (#2972)
     assert "code" in [x["as"] for x in _steps(WF)["s00b_ticket_facts"]["params"]["derivations"]]
