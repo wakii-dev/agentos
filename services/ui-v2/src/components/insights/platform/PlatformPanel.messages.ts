@@ -36,6 +36,9 @@ export const MSG = defineMessages({
   // Lượt chạy theo mốc.
   runsTitleDay: { id: "misc.insights.platform.runs.title-day", defaultMessage: "Lượt chạy theo ngày", description: "Tiêu đề biểu đồ cột chồng lượt chạy theo ngày" },
   runsTitleHour: { id: "misc.insights.platform.runs.title-hour", defaultMessage: "Lượt chạy theo giờ", description: "Tiêu đề biểu đồ cột chồng lượt chạy theo giờ (kỳ Hôm nay)" },
+  runsTitleWeek: { id: "misc.insights.platform.runs.title-week", defaultMessage: "Lượt chạy theo tuần", description: "Tiêu đề biểu đồ cột chồng lượt chạy theo tuần (kỳ dài, mỗi mốc là một tuần bắt đầu từ thứ Hai)" },
+  runsTitleMonth: { id: "misc.insights.platform.runs.title-month", defaultMessage: "Lượt chạy theo tháng", description: "Tiêu đề biểu đồ cột chồng lượt chạy theo tháng (kỳ rất dài)" },
+  bucketWeek: { id: "misc.insights.platform.bucket.week", defaultMessage: "Tuần {d}", description: "Nhãn một mốc theo tuần trên trục biểu đồ; {d} = ngày thứ Hai đầu tuần, dạng dd/MM" },
   chartAria: { id: "misc.insights.platform.chart.aria", defaultMessage: "{title}: tổng {total}, cao nhất {peak} vào {when}", description: "Mô tả biểu đồ cho trình đọc màn hình; {title} = tên biểu đồ, {total} = tổng, {peak} = mốc cao nhất, {when} = mốc đó" },
   chartEmpty: { id: "misc.insights.platform.chart.empty", defaultMessage: "Chưa có lượt chạy trong kỳ này.", description: "Một khối biểu đồ khi kỳ không có lượt chạy nào" },
   noData: { id: "misc.insights.platform.chart.no-data", defaultMessage: "Chưa có số liệu.", description: "Một khối biểu đồ chưa có điểm dữ liệu nào" },
@@ -52,6 +55,8 @@ export const MSG = defineMessages({
   timingTitle: { id: "misc.insights.platform.timing.title", defaultMessage: "Thời gian xử lý mỗi lượt", description: "Tiêu đề biểu đồ thời gian xử lý của một lượt theo mốc" },
   timingSubDay: { id: "misc.insights.platform.timing.sub-day", defaultMessage: "p50 và p90, theo ngày", description: "Phụ đề biểu đồ thời gian khi mốc là ngày" },
   timingSubHour: { id: "misc.insights.platform.timing.sub-hour", defaultMessage: "p50 và p90, theo giờ", description: "Phụ đề biểu đồ thời gian khi mốc là giờ" },
+  timingSubWeek: { id: "misc.insights.platform.timing.sub-week", defaultMessage: "p50 và p90, theo tuần", description: "Phụ đề biểu đồ thời gian khi mốc là tuần" },
+  timingSubMonth: { id: "misc.insights.platform.timing.sub-month", defaultMessage: "p50 và p90, theo tháng", description: "Phụ đề biểu đồ thời gian khi mốc là tháng" },
   timingMachine: { id: "misc.insights.platform.timing.machine", defaultMessage: "Máy chạy (p50)", description: "Chú thích: thời gian máy chạy, trung vị" },
   timingWait: { id: "misc.insights.platform.timing.wait", defaultMessage: "Chờ người duyệt (p50)", description: "Chú thích: thời gian chờ người duyệt, trung vị" },
   timingTotal: { id: "misc.insights.platform.timing.total", defaultMessage: "Tổng p90", description: "Chú thích: tổng thời gian một lượt, phân vị 90" },

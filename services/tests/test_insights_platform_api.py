@@ -13,6 +13,7 @@ Red when reverted:
   * the body missing a key of the contract                             → test_admin_gets_the_contract
   * ``can_all`` not "admin only"                                       → test_can_all_*
   * a broken source shown as 0 instead of a 500                        → test_a_broken_source_*
+  * a statement past the timeout hangs / is a 500 instead of a 503      → test_a_statement_timeout_*
   * a request not counted by outcome                                   → test_requests_are_counted_*
 """
 from __future__ import annotations
@@ -46,8 +47,8 @@ AMS_LEAD = _p("lead.ams", "ams.lead")
 SERVICE_ADMIN = _p("svc", "platform.admin", kind="service")
 OPERATOR = _p("op.ams", "ams.operator")
 
-TOP_KEYS = {"period", "previous", "window", "tenant", "tenants", "as_of", "hourly", "buckets",
-            "kpis", "outcomes", "runs_by_bucket", "timing_by_bucket", "departments",
+TOP_KEYS = {"period", "previous", "window", "tenant", "tenants", "as_of", "hourly", "granularity",
+            "buckets", "kpis", "outcomes", "runs_by_bucket", "timing_by_bucket", "departments",
             "top_workflows", "growth", "heatmap", "attention"}
 KPI_KEYS = {"workers_active", "workflows", "runs", "full_auto_rate", "error_rate",
             "duration_p50_s"}
@@ -105,6 +106,7 @@ def test_admin_gets_the_contract(api):
     body = resp.json()
     assert set(body) == TOP_KEYS
     assert body["window"] == "7" and body["tenant"] is None and body["hourly"] is False
+    assert body["granularity"] == "day"
     assert body["period"] == {"from": "2026-12-11", "to": "2026-12-17"}
     assert body["previous"] == {"from": "2026-12-04", "to": "2026-12-10"}
     assert body["as_of"] == NOW.isoformat() and len(body["buckets"]) == 7
@@ -136,10 +138,18 @@ def test_admin_gets_the_contract(api):
 def test_window_range_and_tenant_are_echoed(api):
     body = api.get(SUMMARY, window="30", tenant="fptshop").json()
     assert body["window"] == "30" and body["tenant"] == "fptshop" and len(body["buckets"]) == 30
+    assert body["granularity"] == "day"
     body = api.get(SUMMARY, window="today").json()
     assert body["hourly"] is True and body["buckets"][-1] == "2026-12-17T12:00"
+    assert body["granularity"] == "hour"
     body = api.get(SUMMARY, **{"from": "2026-12-15", "to": "2026-12-16"}).json()
     assert body["window"] is None and body["buckets"] == ["2026-12-15", "2026-12-16"]
+    body = api.get(SUMMARY, **{"from": "2025-11-17", "to": "2026-12-16"}).json()    # 395 days
+    assert body["granularity"] == "week" and body["buckets"][0] == "2025-11-17"
+    assert body["buckets"][-1] == "2026-12-14" and body["hourly"] is False
+    body = api.get(SUMMARY, **{"from": "2023-01-01", "to": "2026-12-16"}).json()
+    assert body["granularity"] == "month" and body["buckets"][0] == "2023-01"
+    assert body["buckets"][-1] == "2026-12"
     assert api.get(SUMMARY, tenant="").json()["tenant"] is None
 
 
@@ -185,6 +195,18 @@ def test_a_broken_source_is_a_500_never_zero(api, monkeypatch):
     assert resp.status_code == 500
     assert resp.json()["detail"] == {"error": "INSIGHTS_SOURCE_BROKEN", "block": "runs",
                                      "message": "run status 'weird' has no outcome class"}
+
+
+def test_a_statement_timeout_is_a_503_and_counted(api, monkeypatch):
+    def slow(*a, **k):
+        raise ip.InsightsTimeoutError("the platform summary ran past 20000 ms")
+
+    monkeypatch.setattr(ip, "summary", slow)
+    before = _total("timeout")
+    resp = api.get(SUMMARY)
+    assert resp.status_code == 503
+    assert resp.json()["detail"] == {"error": "INSIGHTS_TIMEOUT"}
+    assert _total("timeout") == before + 1
 
 
 def test_requests_are_counted_by_outcome(api):

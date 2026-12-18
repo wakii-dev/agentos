@@ -66,7 +66,7 @@ export function PlatformPanel({ win }: { win: TicketWindow }) {
       </div>
       <KpiTiles summary={s} />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" data-testid="platform-row-runs">
-        <RunsChart rows={s.runs_by_bucket} hourly={s.hourly} />
+        <RunsChart rows={s.runs_by_bucket} granularity={s.granularity} />
         <OutcomeDonut outcomes={s.outcomes} />
       </div>
       <TimingCharts summary={s} />

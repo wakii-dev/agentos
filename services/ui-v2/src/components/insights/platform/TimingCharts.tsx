@@ -7,11 +7,13 @@
 import { fmtNumber } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { EmptyLine, OverviewCard } from "@/components/insights/OverviewCard";
-import { alignOf, axisLabelIndexes, pointLabel } from "@/components/insights/reminderGeometry";
+import { alignOf, axisLabelIndexes } from "@/components/insights/reminderGeometry";
 import { AXIS_TEXT, GRID_LINE, Legend, SegBar, Sub } from "@/components/insights/platform/chartParts";
 import { MSG } from "@/components/insights/platform/PlatformPanel.messages";
-import { fmtDuration, linePaths, maxOf, timeTicks } from "@/components/insights/platform/platformFormat";
-import type { PlatformSummary, PlatformTimingBucket } from "@/lib/insightsPlatformApi";
+import {
+  TIMING_SUB, axisGranularity, bucketLabel, fmtDuration, linePaths, maxOf, timeTicks,
+} from "@/components/insights/platform/platformFormat";
+import type { PlatformGranularity, PlatformSummary, PlatformTimingBucket } from "@/lib/insightsPlatformApi";
 
 const W = 360;
 const H = 170;
@@ -24,9 +26,8 @@ const MIN = 60;
 
 const hasNumber = (r: PlatformTimingBucket) => r.machine_p50_s != null || r.wait_p50_s != null || r.total_p90_s != null;
 
-function TimingTrend({ rows, hourly }: { rows: PlatformTimingBucket[]; hourly: boolean }) {
+function TimingTrend({ rows, granularity }: { rows: PlatformTimingBucket[]; granularity: PlatformGranularity }) {
   const title = t(MSG.timingTitle);
-  const gran = hourly ? "hour" : "day";
   const known = rows.filter(hasNumber);
   const legend = [
     { id: "machine", label: t(MSG.timingMachine), bg: "bg-accent" },
@@ -34,14 +35,14 @@ function TimingTrend({ rows, hourly }: { rows: PlatformTimingBucket[]; hourly: b
     { id: "p90", label: t(MSG.timingTotal), bg: "bg-accent/40" },
   ];
   return (
-    <OverviewCard title={title} aside={<Sub>{t(hourly ? MSG.timingSubHour : MSG.timingSubDay)}</Sub>} testId="platform-timing">
-      {known.length === 0 ? <EmptyLine text={t(MSG.chartEmpty)} /> : <TrendPlot rows={rows} last={known[known.length - 1]} title={title} gran={gran} />}
+    <OverviewCard title={title} aside={<Sub>{t(TIMING_SUB[granularity])}</Sub>} testId="platform-timing">
+      {known.length === 0 ? <EmptyLine text={t(MSG.chartEmpty)} /> : <TrendPlot rows={rows} last={known[known.length - 1]} title={title} gran={granularity} />}
       <Legend items={legend} />
     </OverviewCard>
   );
 }
 
-function TrendPlot({ rows, last, title, gran }: { rows: PlatformTimingBucket[]; last: PlatformTimingBucket; title: string; gran: "day" | "hour" }) {
+function TrendPlot({ rows, last, title, gran }: { rows: PlatformTimingBucket[]; last: PlatformTimingBucket; title: string; gran: PlatformGranularity }) {
   const n = rows.length;
   const minutes = (s: number | null) => (s == null ? null : s / MIN);
   const peak = maxOf(rows.flatMap((r) => [minutes(r.total_p90_s), (minutes(r.machine_p50_s) ?? 0) + (minutes(r.wait_p50_s) ?? 0)]));
@@ -49,7 +50,7 @@ function TrendPlot({ rows, last, title, gran }: { rows: PlatformTimingBucket[]; 
   const slot = PLOT_W / n;
   const yOf = (m: number) => TOP + PLOT_H - (m / top) * PLOT_H;
   const xOf = (i: number) => LEFT + i * slot + slot / 2;
-  const axis = axisLabelIndexes(n, gran, slot);
+  const axis = axisLabelIndexes(n, axisGranularity(gran), slot);
   const p90 = linePaths(rows.map((r) => minutes(r.total_p90_s)), xOf, yOf);
   const aria = t(MSG.timingAria, {
     title, machine: fmtDuration(last.machine_p50_s), wait: fmtDuration(last.wait_p50_s), total: fmtDuration(last.total_p90_s),
@@ -68,7 +69,7 @@ function TrendPlot({ rows, last, title, gran }: { rows: PlatformTimingBucket[]; 
         const w = Math.max(1, slot - (slot > 6 ? 2 : 1));
         const x = LEFT + i * slot + (slot - w) / 2;
         const tip = t(MSG.timingTip, {
-          when: pointLabel(r.bucket, gran), machine: fmtDuration(r.machine_p50_s), wait: fmtDuration(r.wait_p50_s), total: fmtDuration(r.total_p90_s),
+          when: bucketLabel(r.bucket, gran), machine: fmtDuration(r.machine_p50_s), wait: fmtDuration(r.wait_p50_s), total: fmtDuration(r.total_p90_s),
         });
         return (
           <g key={r.bucket} data-testid={`platform-timing-bar-${r.bucket}`}>
@@ -84,7 +85,7 @@ function TrendPlot({ rows, last, title, gran }: { rows: PlatformTimingBucket[]; 
       ))}
       {axis.map((i) => (
         <text key={rows[i].bucket} x={xOf(i)} y={TOP + PLOT_H + 14} textAnchor={ANCHOR[alignOf(i, n)]} fontSize={9} className={AXIS_TEXT}>
-          {pointLabel(rows[i].bucket, gran)}
+          {bucketLabel(rows[i].bucket, gran)}
         </text>
       ))}
     </svg>
@@ -126,7 +127,7 @@ function TimingByWorkflow({ summary }: { summary: PlatformSummary }) {
 export function TimingCharts({ summary }: { summary: PlatformSummary }) {
   return (
     <div className="grid gap-4 lg:grid-cols-2" data-testid="platform-timing-row">
-      <TimingTrend rows={summary.timing_by_bucket} hourly={summary.hourly} />
+      <TimingTrend rows={summary.timing_by_bucket} granularity={summary.granularity} />
       <TimingByWorkflow summary={summary} />
     </div>
   );
