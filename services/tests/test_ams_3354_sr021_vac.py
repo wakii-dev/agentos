@@ -101,7 +101,7 @@ def test_every_conclusion_goes_through_w1_02_and_no_w1_04_lane_is_left():
 
 def test_versions_overlay_note_and_the_w1_rows_that_hand_the_ask_to_the_use_case():
     pack = _load(W2)
-    assert pack["pack_version"] == _load(OVERLAY)["pack"]["pack_version"] == "0.7.105"
+    assert pack["pack_version"] == _load(OVERLAY)["pack"]["pack_version"] == "0.7.110"
     assert wf_of(pack)["version"] == "1.4.0" and wf_of(pack, "wf_ams_sr_23_1")["version"] == "1.2.0"
     assert sum("#3354" in n for n in pack["_comment"]) == 1
     assert "ams_use_case_fields 1.62.0 của W1" in next(n for n in pack["_comment"] if "#3354" in n)  # the note names the shipped table version
