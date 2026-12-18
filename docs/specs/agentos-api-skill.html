@@ -83,6 +83,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-18</td><td>#3404: thêm <code>--out FILE</code> ghi nguyên câu trả lời (đã che như khi in, không cắt) ra file và chỉ in kích thước; câu báo cắt gợi ý <code>--out</code>. Phần che/cắt câu trả lời tách sang <code>scripts/answer.py</code> (ngân sách 500 dòng). Ca gặp: source W1-01 ~160 KB bị cắt ở 20000 byte, không đọc được JSON.</td></tr>
       <tr><td>2026-12-18</td><td>#3389: trên Windows, file token do client ghi được đặt ACL tường minh (người dùng, SYSTEM, Administrators) ngay khi tạo; kiểm ACL coi phiên đăng nhập của chính tiến trình là của mình (phiên agent tự thêm ACE LogonSessionId); lệnh icacls gợi ý kèm <code>/remove</code> các SID lạ.</td></tr>
       <tr><td>2026-12-18</td><td>#3388: hồ sơ tài khoản đọc trước ở <code>.env.&lt;hồ sơ&gt;</code> ngay trong thư mục skill (cache token cạnh nó; git và gói phát hành skill bỏ qua), không có mới đọc <code>~/.config/agentos-api/</code> như cũ. #3385: trên Windows kiểm quyền bằng ACL thay cho mode 0600.</td></tr>
       <tr><td>2026-12-15</td><td>#3182 (spec <code>workflow-create-api</code>): allowlist thêm <code>POST /workflows/source-creates</code> và <code>POST /workflows/{wf_id}/publish</code> (query <code>version_id</code>, <code>force</code>, <code>reason</code>); recipe (g) tạo quy trình mới từ source; sửa câu "API không tạo/sửa được bước" đã cũ.</td></tr>

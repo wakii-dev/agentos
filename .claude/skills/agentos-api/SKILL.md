@@ -14,7 +14,7 @@ scope and audit as the Portal.
 A="python3 <skills dir>/agentos-api/scripts/agentos_api.py"   # works from any folder; in the AgentOS repo <skills dir> is .claude/skills
 $A --whoami                       # display name + roles of the profile's account
 $A --routes                       # the allowlist (read / write)
-$A [--profile p] <METHOD> <path> [--query k=v ...] [--data file.json | --data -] [--write] [--max-bytes N]
+$A [--profile p] <METHOD> <path> [--query k=v ...] [--data file.json | --data -] [--write] [--max-bytes N | --out FILE]
 ```
 
 - `<path>` has no `/api` prefix (`/workflows`, not `/api/workflows`). Parameters go in
@@ -26,6 +26,10 @@ $A [--profile p] <METHOD> <path> [--query k=v ...] [--data file.json | --data -]
 - Output is JSON, cut at 20000 bytes by default (`--max-bytes N` to see more). Narrow the
   request first (`page_size`, filters) before raising the limit; pipe to `python3 -c` to pick
   fields when a response is large.
+- `--out FILE` writes the whole answer to FILE (masked like the printed output, never cut)
+  and prints only `wrote N bytes to FILE`. Use it for big answers you read with a script,
+  such as the source of a large workflow (`GET /workflows/<wf_id>/source`, ~160 KB for
+  W1-01): a cut answer is not valid JSON.
 - Exit codes: `0` done · `1` the API answered with an error (status, `code`, `detail`,
   `resolution` are printed) · `2` refused by a gate or bad usage, nothing was sent · `3`
   sign-in failed.
