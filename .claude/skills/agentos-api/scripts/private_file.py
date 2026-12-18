@@ -53,6 +53,16 @@ def fix_hint(path: Path, *, folder: bool) -> str:
     return f'icacls "{path}" /inheritance:r /grant:r "%USERNAME%:{grant}"'
 
 
+def locate(name: str, skill_dir: Path, home_dir: Path) -> tuple[Path, Path]:
+    """The profile file and its token cache: first ``<skill>/.env.<name>`` with the cache
+    beside it (git ignores ``.env.*``; the skill's own .gitignore too, wherever it is
+    copied), else the older ``~/.config/agentos-api/<name>.env``."""
+    local = skill_dir / f".env.{name}"
+    if local.is_file():
+        return local, skill_dir / f".env.{name}.token.json"
+    return home_dir / f"{name}.env", home_dir / f"{name}.token.json"
+
+
 def problem(path: Path, *, folder: bool = False) -> str | None:
     """Why ``path`` is not private, with the command that fixes it; ``None`` when it is."""
     if WINDOWS:

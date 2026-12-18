@@ -52,9 +52,9 @@ ticket), go straight through phase A in ONE turn and write `plan.html`, then sen
    (personal); in the AgentOS repo `.kiro/skills/<name>` links to `.claude/skills/<name>`,
    so there is one copy.
 2. Create the account profile of the team as the `agentos-api` skill says
-   (`~/.config/agentos-api/<profile>.env`, mode 0600; `agentos-api/env.example` gives the
-   CI address). On Windows there is no `chmod`: keep the file in your own user folder, the
-   script checks its access list instead (only you, SYSTEM and Administrators). Use the CI
+   (`agentos-api/.env.ci` next to its `SKILL.md`, git ignores it, mode 0600;
+   `agentos-api/env.example` gives the CI address). On Windows there is no `chmod`: the
+   script checks the file's access list instead (only you, SYSTEM and Administrators). Use the CI
    account of the team's own chain: the catalog and every check answer for that account's
    tenant.
    - The account is a **password account on CI**, one per chain, asked from the AgentOS
@@ -380,7 +380,7 @@ on CI back into its pack, with an MR. Chain teams never need this part.
 - The catalog and every check answer for the profile's tenant. Use the account of the
   chain the process runs for.
 - No secrets, internal hosts or personal email addresses in the brief, the plan or chat.
-  Never read `~/.config/agentos-api/*`.
+  Never read the agentos-api profile (`.env.*` of that skill, `~/.config/agentos-api/*`).
 - Personal data: the request is quoted on the page and in the message with e-mail
   addresses, phone numbers and citizen ids masked by the scripts. Names of people are not
   masked: when the request names a person, replace the name with the role ("trưởng vùng")

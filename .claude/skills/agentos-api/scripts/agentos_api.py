@@ -32,8 +32,9 @@ import private_file  # noqa: E402  (sibling module of this script)
 
 EXIT_OK, EXIT_API, EXIT_REFUSED, EXIT_LOGIN = 0, 1, 2, 3
 
-ROUTES_FILE = Path(__file__).resolve().parent.parent / "routes.json"
-PROFILE_DIR = Path(".config") / "agentos-api"          # under the user's home
+SKILL_DIR = Path(__file__).resolve().parent.parent
+ROUTES_FILE = SKILL_DIR / "routes.json"
+PROFILE_DIR = Path(".config") / "agentos-api"          # under the user's home (older place)
 DEFAULT_PROFILE = "ci"
 REQUIRED_KEYS = ("AGENTOS_URL", "AGENTOS_USERNAME", "AGENTOS_PASSWORD")
 
@@ -80,8 +81,7 @@ class ApiError(Exception):
 def profile_paths(name: str) -> tuple[Path, Path]:
     if not _PROFILE_NAME.match(name):
         raise Refused(f"profile name {name!r} is not valid (letters, digits, - and _)")
-    base = Path.home() / PROFILE_DIR
-    return base / f"{name}.env", base / f"{name}.token.json"
+    return private_file.locate(name, SKILL_DIR, Path.home() / PROFILE_DIR)
 
 
 def _assert_private(path: Path, what: str, *, folder: bool = False) -> None:
@@ -93,10 +93,11 @@ def _assert_private(path: Path, what: str, *, folder: bool = False) -> None:
 def load_profile(name: str) -> dict[str, str]:
     env_path, _ = profile_paths(name)
     if not env_path.is_file():
-        raise Refused(f"no profile file {env_path}; copy env.example of this skill there, "
-                      "fill it in and chmod 600")
+        raise Refused(f"no profile file: copy env.example of this skill to "
+                      f"{SKILL_DIR / ('.env.' + name)}, fill it in and chmod 600")
     _assert_private(env_path, "profile file")
-    _assert_private(env_path.parent, "profile directory", folder=True)
+    if env_path.parent != SKILL_DIR:   # whoever can write the skill folder owns the script too
+        _assert_private(env_path.parent, "profile directory", folder=True)
     values: dict[str, str] = {}
     for raw in env_path.read_text(encoding="utf-8").splitlines():
         line = raw.strip()
