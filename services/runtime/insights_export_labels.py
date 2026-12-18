@@ -14,7 +14,9 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
+from . import insights_tickets_enrich as en
 from .insights_tickets import FAILED_SUFFIX, UNCLASSIFIED, Period
+from .insights_tickets_timing import UNKNOWN
 
 #: Row of the column headings of a one-list file: the header block (title, department, period,
 #: how, total, export time) sits above it, then one blank row.
@@ -38,7 +40,8 @@ TONES = {"auto_done": "ok", "rerun_done": "ok", "succeeded": "ok", "approved": "
          "manual_done": "warn", "needs_review": "warn", "rejected": "warn",
          "system_error": "error", "failed": "error"}
 
-HOW_ALL = "Mỗi ticket tính một lần, vào kỳ có lần đầu hệ thống thấy nó."
+HOW_ALL = ("Mỗi ticket tính một lần, vào kỳ có ngày tạo trên Jira; không đọc được ngày tạo "
+           "thì vào kỳ có lần đầu hệ thống thấy nó.")
 #: How each status group is counted (drawerMeta ``how-*``).
 STATUS_HOW = {
     "auto_done": "Quy trình đã kết luận thành công và ticket chưa từng có dòng lỗi.",
@@ -54,11 +57,57 @@ HOW_HUMAN = ("Phiếu do người duyệt hoặc từ chối, theo thời điể
 HOW_APPROVAL_ALL = ("Mọi phiếu đã duyệt hoặc từ chối, theo thời điểm quyết. "
                     "Không tính phiếu đã huỷ.")
 
+# ── Jira status, Monitor, reason, worker time (spec §Design 9; R-16, R-17, R-19, R-20, R-21) ──
+JIRA_UNREAD = "Không đọc được"
+NO_MONITOR_LABEL = "Chưa gắn"
+NO_WORKER_MOVE = "Chưa có Nhân viên số chuyển"
+NO_CREATED = "Không rõ ngày tạo"
+UNKNOWN_STATUS = "Không rõ trạng thái"
+#: Said at the top of a list of tickets: what the "Kết quả" column is.
+RESULT_NOTE = "Kết quả = kết quả xử lý của Nhân viên số."
+#: A duration cell is a real number of days shown as hours:minutes (hours can pass 24).
+DURATION_FORMAT = "[h]:mm"
+REASON_LABELS = {
+    "asking_requester": "Đang hỏi lại người yêu cầu",
+    "no_handoff": "Chưa có quy trình cho loại yêu cầu",
+    "no_conclusion_run": "Đã xử lý, chưa tới bước kết luận", "other": "Khác"}
+REASON_HOW = {
+    "asking_requester": "Lượt gần nhất của quy trình kết luận chỉ hỏi lại người yêu cầu và giữ "
+                        "nguyên trạng thái.",
+    "no_handoff": "Ticket không có lượt bàn giao sang quy trình xử lý nào.",
+    "no_conclusion_run": "Quy trình xử lý đã chạy nhưng chưa có lượt nào của quy trình kết luận.",
+    "other": "Các ticket chưa có kết luận còn lại."}
+HOW_MONITOR = "Monitor ghi ở lần đọc ticket mới nhất của hệ thống."
+HOW_JIRA = "Trạng thái Jira của ticket, đọc từ Jira lúc mở danh sách."
+HOW_JIRA_UNREAD = "Ticket mà Jira không trả được trạng thái lúc đọc; không lấy trạng thái cũ."
+HOW_TIMING_TOTAL = ("Ticket có ít nhất một lệnh chuyển trạng thái của Nhân viên số; thời gian tính từ "
+                    "lần đầu hệ thống thấy ticket đến lần chuyển cuối.")
+HOW_TIMING = ("Ticket Nhân viên số đã chuyển tới trạng thái này; thời gian tính từ lần đầu hệ thống "
+              "thấy ticket đến lần Nhân viên số chuyển tới trạng thái đó lần đầu.")
+
+# the extra blocks of the whole-screen file
+SECTION_MONITOR = "Ticket theo Monitor"
+NOTE_MONITOR = (f"{HOW_MONITOR} Mỗi Monitor một nhóm dòng: tổng ticket rồi số theo từng kết quả "
+                "(kết quả không có ticket thì bỏ dòng). Ticket chưa có Monitor ghi \"Chưa gắn\".")
+SECTION_JIRA = "Trạng thái Jira"
+SECTION_TIMING = "Thời gian xử lý tự động"
+NOTE_TIMING = ("Trung bình, từ lần đầu hệ thống thấy ticket đến lần Nhân viên số chuyển trạng thái, "
+               "tính trên các ticket Nhân viên số đã chuyển; ticket người tự chuyển không tính. "
+               "Thời gian ghi giờ:phút.")
+SECTION_REASONS = "Lý do chưa có kết luận"
+NOTE_REASONS = "Các lý do cộng lại bằng số ticket của nhóm \"Chưa có kết luận\"."
+NO_WORKER_TICKETS = "Chưa có ticket nào do Nhân viên số chuyển trạng thái."
+
+
+def status_name(status: Any) -> str:
+    """A Jira status for a person (``unknown`` = no list named the target of that move)."""
+    return UNKNOWN_STATUS if status == UNKNOWN else str(status)
+
 
 @dataclass(frozen=True)
 class Col:
     """One column of a list table: heading, row key, width (characters) and kind
-    (``text`` | ``wrap`` | ``dt`` | ``status``); ``link`` = the row key holding its URL."""
+    (``text`` | ``wrap`` | ``dt`` | ``dur`` | ``status``); ``link`` = the row key holding its URL."""
 
     header: str
     key: str
@@ -75,9 +124,20 @@ TICKET_COLUMNS = (
     Col("Mã ticket", "ticket_key", 16, link="ticket_url"),
     Col("Tiêu đề", "title", TITLE_WIDTH, "wrap"),
     Col("Dự án", "project", 10), Col("Loại yêu cầu", "request_type", 16),
-    Col("Trạng thái", "state_label", 24, "status"), Col("Lần đầu thấy", "at", 18, "dt"),
+    Col("Trạng thái Jira", "jira_label", 18), Col("Monitor", "monitor_label", 22, "wrap"),
+    Col("Ngày tạo", "created_at", 18, "dt"),
+    Col("Kết quả", "state_label", 24, "status"), Col("Lý do", "reason_label", 26, "wrap"),
+    Col("Lần đầu thấy", "at", 18, "dt"),
     Col("Nguyên nhân lỗi", "reason_code", 24, "wrap"), Col("Bước lỗi", "step", 22, "wrap"),
     Col("Quy trình", "workflow_name", 30, "wrap"), Col("Ca làm", "run_id", RUN_WIDTH, "wrap"))
+#: Added right after "Lần đầu thấy" when the department declares ``transitions`` (R-21); a column
+#: "Tới <status>" per status found in the data follows them (:func:`to_column`).
+TIMING_COLUMNS = (
+    Col("Thời gian xử lý tự động (tổng)", "worker_total", 18, "dur"),
+    Col("Trạng thái Nhân viên số chuyển tới", "worker_last", 24, "wrap"),
+    Col("Trong đó chờ duyệt", "worker_wait", 18, "dur"))
+#: Row key of the column "Tới <status>": this prefix + the status.
+TO_PREFIX = "to:"
 #: No "Ngày / giờ" column: the header block ("Mốc nhắc") and "Giờ nhắc" already say it.
 REMINDER_COLUMNS = (
     Col("Giờ nhắc", "at", 18, "dt"),
@@ -97,6 +157,11 @@ APPROVAL_COLUMNS = (
 
 def tone_of(state: Any) -> str:
     return TONES.get(str(state), "neutral")
+
+
+def to_column(status: str) -> Col:
+    """The column of the first time the digital worker moved a ticket to ``status`` (hours:minutes)."""
+    return Col(f"Tới {status_name(status)}", f"{TO_PREFIX}{status}", 18, "dur")
 
 
 # ── dates ────────────────────────────────────────────────────────────────────
@@ -160,15 +225,36 @@ def list_span(metric: str, value: str, period: str, p: Period) -> Span:
     return Span(PERIOD_LABELS[period], p.first, p.last, text)
 
 
+def _extra_title_how(metric: str, value: str) -> tuple[str, str]:
+    """``(list name, how)`` of the lists of §Design 9: Monitor, Jira status, worker time, reason."""
+    if metric == "monitor":
+        name, state = en.split_monitor(value)
+        who = "chưa gắn Monitor" if name is None else f"Monitor {name}"
+        if state is None:
+            return f"Ticket {who}", HOW_MONITOR
+        return f"Ticket {who}: {STATUS_LABELS[state]}", f"{HOW_MONITOR} {STATUS_HOW[state]}"
+    if metric == "jira_status":
+        if value == en.UNREAD:
+            return "Ticket chưa đọc được trạng thái Jira", HOW_JIRA_UNREAD
+        return f"Ticket ở trạng thái Jira {value}", HOW_JIRA
+    if metric == "timing":
+        if value == en.TIMING_TOTAL:
+            return "Ticket Nhân viên số đã chuyển trạng thái", HOW_TIMING_TOTAL
+        return f"Ticket Nhân viên số đã chuyển tới {status_name(value)}", HOW_TIMING
+    return f"Chưa có kết luận: {REASON_LABELS[value]}", REASON_HOW[value]
+
+
 def list_title_how(metric: str, value: str, point: str) -> tuple[str, str]:
     """``(list name, how it is counted)`` of one list — the drawer's title and sentence."""
+    if metric in en.METRICS:
+        return _extra_title_how(metric, value)
     if metric == "status":
         if value in STATUS_LABELS:
             return f"Ticket: {STATUS_LABELS[value]}", STATUS_HOW[value]
         return "Ticket tiếp nhận", HOW_ALL
     if metric == "project":
         return (f"Ticket dự án {value}",
-                f"Ticket có mã bắt đầu bằng {value}-, tính vào kỳ có lần đầu hệ thống thấy ticket.")
+                f"Ticket có mã bắt đầu bằng {value}-, tính vào kỳ có ngày tạo trên Jira.")
     if metric == "request_type":
         if value == UNCLASSIFIED:
             return ("Ticket chưa phân loại",
@@ -199,10 +285,14 @@ def filename(kind: str, department: str, first: date, last: date) -> str:
 
 
 __all__ = [
-    "APPROVAL_COLUMNS", "Col", "HOW_APPROVAL_ALL", "HOW_ALL", "HOW_AUTO", "HOW_HUMAN",
-    "KIND_LABELS", "LIST_HEADER_ROW", "LIST_TOTAL_ROW", "NOT_FINISHED", "PERIOD_LABELS",
-    "REMINDER_COLUMNS", "RUN_WIDTH", "STATE_LABELS", "STATUS_HOW", "STATUS_LABELS", "Span",
-    "TICKET_COLUMNS", "TITLE_WIDTH", "TONES", "ZERO_ROWS_NOTE", "bucket_short", "bucket_text",
-    "date_range", "filename", "fmt_date", "kebab", "list_span", "list_title_how", "tone_of",
-    "type_label",
+    "APPROVAL_COLUMNS", "Col", "DURATION_FORMAT", "HOW_APPROVAL_ALL", "HOW_ALL", "HOW_AUTO",
+    "HOW_HUMAN", "HOW_JIRA", "HOW_MONITOR", "HOW_TIMING", "JIRA_UNREAD", "KIND_LABELS",
+    "LIST_HEADER_ROW", "LIST_TOTAL_ROW", "NOT_FINISHED", "NOTE_MONITOR", "NOTE_REASONS",
+    "NOTE_TIMING", "NO_WORKER_MOVE", "NO_WORKER_TICKETS", "NO_CREATED", "NO_MONITOR_LABEL",
+    "PERIOD_LABELS", "REASON_HOW", "REASON_LABELS", "REMINDER_COLUMNS", "RESULT_NOTE",
+    "RUN_WIDTH", "SECTION_JIRA", "SECTION_MONITOR", "SECTION_REASONS", "SECTION_TIMING",
+    "STATE_LABELS", "STATUS_HOW", "STATUS_LABELS", "Span", "TICKET_COLUMNS", "TIMING_COLUMNS",
+    "TITLE_WIDTH", "TO_PREFIX", "TONES", "UNKNOWN_STATUS", "ZERO_ROWS_NOTE", "bucket_short",
+    "bucket_text", "date_range", "filename", "fmt_date", "kebab", "list_span", "list_title_how",
+    "status_name", "to_column", "tone_of", "type_label",
 ]

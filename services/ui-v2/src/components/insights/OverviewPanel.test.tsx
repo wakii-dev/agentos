@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { OverviewPanel, OverviewToolbar } from "@/components/insights/OverviewPanel";
 import {
-  exportFilename, insightsTicketsApi, type TicketItemsPage, type TicketListTarget, type TicketSummary,
+  exportFilename, insightsTicketsApi, type TicketItem, type TicketItemsPage, type TicketListTarget, type TicketSummary,
 } from "@/lib/insightsTicketsApi";
 import { saveExportFile } from "@/lib/fileDownload";
 import { ApiError } from "@/lib/http";
@@ -29,6 +29,11 @@ const SUMMARY: TicketSummary = {
       { id: "system_error", count: 101 }, { id: "needs_review", count: 7 }, { id: "running", count: 300 },
       { id: "unconcluded", count: 24 },
     ],
+    // Các lý do cộng bằng số của nhóm "Chưa có kết luận" (24).
+    reasons: [
+      { id: "asking_requester", count: 10 }, { id: "no_handoff", count: 8 },
+      { id: "no_conclusion_run", count: 4 }, { id: "other", count: 2 },
+    ],
   },
   projects: [
     { key: "FADS", count: 248, previous: 172 }, { key: "TADS", count: 208, previous: 191 }, { key: "VADS", count: 198, previous: 117 },
@@ -51,16 +56,41 @@ const SUMMARY: TicketSummary = {
     ],
   },
   approvals: { auto: 1239, human: 794, previous: { auto: 1032, human: 605 } },
+  // Đợt 3: mỗi cột cộng bằng tổng 654 ticket (monitor, trạng thái Jira).
+  monitors: [
+    { monitor: "anhhh30", total: 400, groups: { auto_done: 150, rerun_done: 10, manual_done: 2, system_error: 90, needs_review: 5, running: 130, unconcluded: 13 } },
+    { monitor: "hoa.nt", total: 200, groups: { auto_done: 50, rerun_done: 2, manual_done: 0, system_error: 11, needs_review: 2, running: 130, unconcluded: 5 } },
+    { monitor: null, total: 54, groups: { auto_done: 8, rerun_done: 0, manual_done: 0, system_error: 0, needs_review: 0, running: 40, unconcluded: 6 } },
+  ],
+  jira_status: {
+    read_at: "2026-12-17T02:40:00Z",
+    groups: [{ status: "Done", count: 400 }, { status: "In Progress", count: 200 }, { status: "To Do", count: 50 }],
+    unread: 4,
+  },
+  timing: {
+    total: { avg_seconds: 5400, count: 300 },
+    statuses: [{ status: "Confirm", avg_seconds: 60, count: 300 }, { status: "In Progress", avg_seconds: 3600, count: 280 }],
+  },
 };
+
+/** Một dòng ticket đủ trường của `items` (backend luôn trả mọi khoá; dòng nhắc / phiếu để rỗng các trường ticket). */
+function ticketItem(over: Partial<TicketItem> = {}): TicketItem {
+  return {
+    ticket_key: "VADS-101", title: null, ticket_url: null, project: "VADS", request_type: null, state: "auto_done",
+    at: "2026-12-16T01:00:00Z", run_id: null, approval_id: null, workflow_name: null, step: null, decided_by: null,
+    reason_code: null, created_at: "2026-12-15T09:30:00+07:00", monitor: "anhhh30", created_unknown: false, reason: null,
+    jira_status: "Done", jira_error: null, jira_read_at: "2026-12-17T02:40:00Z", moved_by_worker: false, total_seconds: null,
+    last_status: null, waiting_seconds: null, moves: [],
+    ...over,
+  };
+}
 
 const PAGE: TicketItemsPage = {
   total: 52, next_cursor: null,
   items: [
-    { ticket_key: "VADS-101", title: "Không đăng nhập được", ticket_url: "https://jira.example.com/browse/VADS-101", project: "VADS",
-      request_type: "RT-01", state: "succeeded", at: "2026-12-16T01:00:00Z", run_id: "run-1", approval_id: null,
-      workflow_name: null, step: null, decided_by: null, reason_code: null },
-    { ticket_key: "FADS-7", title: null, ticket_url: null, project: "FADS", request_type: null, state: "succeeded",
-      at: "2026-12-16T01:00:00Z", run_id: null, approval_id: null, workflow_name: null, step: null, decided_by: null, reason_code: null },
+    ticketItem({ title: "Không đăng nhập được", ticket_url: "https://jira.example.com/browse/VADS-101", request_type: "RT-01",
+      state: "succeeded", run_id: "run-1" }),
+    ticketItem({ ticket_key: "FADS-7", project: "FADS", state: "succeeded", monitor: null, jira_status: null, jira_error: "read_failed" }),
   ],
 };
 
@@ -495,5 +525,178 @@ describe("trạng thái khối và phòng ban (R-10, R-12)", () => {
     renderAt("/insights/overview?department=finance");
     expect(await screen.findByText("Bạn không xem được dashboard của phòng finance.")).toBeTruthy();
     expect(insightsTicketsApi.summary).not.toHaveBeenCalled();
+  });
+});
+
+describe("đợt 3 — kỳ theo ngày tạo Jira, khoảng ngày, lý do chưa có kết luận (R-17…R-21)", () => {
+  const drawerPath = (metric: string, value: string) =>
+    `/insights/overview?metric=${metric}&value=${encodeURIComponent(value)}&period=current`;
+
+  it("dòng kỳ ghi rõ ticket tính theo ngày tạo trên Jira", async () => {
+    renderAt();
+    expect((await screen.findByTestId("overview-panel")).textContent).toContain("Ticket tính theo ngày tạo trên Jira");
+  });
+
+  it("from/to trên URL ⇒ summary, danh sách và tệp xuất đều nhận from/to và KHÔNG gửi window", async () => {
+    renderAt("/insights/overview?from=2026-11-01&to=2026-12-17");
+    await screen.findByTestId("overview-panel");
+    expect(insightsTicketsApi.summary).toHaveBeenCalledWith({ department: "ams", from: "2026-11-01", to: "2026-12-17" });
+    fireEvent.click(screen.getByTestId("status-seg-auto_done"));
+    await waitFor(() => expect(insightsTicketsApi.items).toHaveBeenCalled());
+    const asked = vi.mocked(insightsTicketsApi.items).mock.calls[0][0];
+    expect(asked).toMatchObject({ department: "ams", from: "2026-11-01", to: "2026-12-17", metric: "status", value: "auto_done" });
+    expect(asked).not.toHaveProperty("window");
+    fireEvent.click(await screen.findByTestId("source-export"));
+    await waitFor(() => expect(insightsTicketsApi.exportBlob).toHaveBeenCalledWith(
+      { department: "ams", from: "2026-11-01", to: "2026-12-17" }, { metric: "status", value: "auto_done", period: "current" }));
+  });
+
+  it.each([
+    ["đảo ngược", "from=2026-12-17&to=2026-12-01"],
+    ["ngày không có thật", "from=2026-02-30&to=2026-03-05"],
+    ["thiếu một ngày", "from=2026-12-01"],
+  ])("khoảng ngày trên URL %s ⇒ bỏ qua, về kỳ mặc định (không gọi API với khoảng sai)", async (_name, query) => {
+    renderAt(`/insights/overview?${query}`);
+    await screen.findByTestId("overview-panel");
+    expect(insightsTicketsApi.summary).toHaveBeenCalledTimes(1);
+    expect(insightsTicketsApi.summary).toHaveBeenCalledWith({ department: "ams", window: "7" });
+  });
+
+  it("'Chưa có kết luận' tách theo lý do: tooltip ghi từng lý do, mỗi lý do ở chú thích là một nút mở danh sách reason", async () => {
+    renderAt();
+    fireEvent.mouseEnter(await screen.findByTestId("status-seg-running"));
+    const tip = screen.getByRole("tooltip");
+    for (const line of ["Đang hỏi lại người yêu cầu: 10", "Chưa chuyển sang quy trình xử lý: 8", "Chưa tới bước phản hồi kết quả: 4", "Khác: 2"]) {
+      expect(tip.textContent).toContain(line);
+    }
+    fireEvent.mouseLeave(screen.getByTestId("status-seg-running"));
+    const reason = screen.getByTestId("status-reason-asking_requester");
+    expect(reason.getAttribute("aria-label")).toBe("Đang hỏi lại người yêu cầu · 10 ticket · 1,5%. Mở danh sách nguồn.");
+    fireEvent.click(reason);
+    const drawer = await screen.findByTestId("source-drawer");
+    await waitFor(() => expect(insightsTicketsApi.items).toHaveBeenLastCalledWith(
+      expect.objectContaining({ metric: "reason", value: "asking_requester", period: "current" })));
+    expect(where()).toContain("metric=reason&value=asking_requester&period=current");
+    expect(within(drawer).getByRole("heading", { name: "Chưa có kết luận: Đang hỏi lại người yêu cầu" })).toBeTruthy();
+    expect(within(drawer).getByRole("button", { name: "Đang hỏi lại người yêu cầu · 10" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(drawer).getByRole("button", { name: "Khác · 2" }).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("phòng chưa khai kết luận (không có reasons) ⇒ không dựng danh sách lý do", async () => {
+    vi.mocked(insightsTicketsApi.summary).mockResolvedValue({ ...SUMMARY, status: { ...SUMMARY.status!, reasons: undefined } });
+    renderAt();
+    await screen.findByTestId("overview-panel");
+    expect(screen.queryByTestId("status-reasons")).toBeNull();
+  });
+
+  it("ba khối mới có mặt, nằm sau nhắc ticket; khối null ⇒ 'Chưa cấu hình' trong đúng thẻ đó", async () => {
+    renderAt();
+    const panel = await screen.findByTestId("overview-panel");
+    const extra = screen.getByTestId("overview-row-extra");
+    expect(extra.parentElement).toBe(panel);
+    expect(extra.className).toContain("lg:grid-cols-2");
+    expect(screen.getByTestId("block-jira").parentElement).toBe(extra);
+    expect(screen.getByTestId("block-timing").parentElement).toBe(extra);
+    expect(screen.getByTestId("block-monitors").parentElement).toBe(panel);
+    expect(screen.getByTestId("block-reminders").compareDocumentPosition(extra) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("monitors / jira_status / timing = null (hoặc thiếu) ⇒ 'Chưa cấu hình' ở từng thẻ, không hiện 0", async () => {
+    vi.mocked(insightsTicketsApi.summary).mockResolvedValue({ ...SUMMARY, monitors: null, jira_status: null, timing: undefined });
+    renderAt();
+    await screen.findByTestId("overview-panel");
+    for (const id of ["block-monitors", "block-jira", "block-timing"]) {
+      expect(within(screen.getByTestId(id)).getByText("Chưa cấu hình")).toBeTruthy();
+    }
+  });
+
+  // R-5, R-20: số trên ô của summary = số dòng của danh sách mà ô đó mở (không có dòng "Số vừa thay đổi").
+  it.each<[string, string, number]>([
+    ["monitor", "anhhh30", 400], ["monitor", "anhhh30|rerun_done", 10], ["monitor", "__none__", 54], ["monitor", "__none__|running", 40],
+    ["jira_status", "Done", 400], ["jira_status", "__unread__", 4],
+    ["timing", "total", 300], ["timing", "Confirm", 300],
+    ["reason", "other", 2], ["reason", "no_handoff", 8],
+  ])("ô %s '%s' mở danh sách có đúng %i dòng như số trên màn", async (metric, value, expected) => {
+    vi.mocked(insightsTicketsApi.items).mockResolvedValue({ ...PAGE, total: expected });
+    renderAt(drawerPath(metric, value));
+    expect((await screen.findByTestId("source-total")).textContent).toBe(`${expected} dòng`);
+    expect(screen.queryByTestId("source-changed")).toBeNull();
+    expect(insightsTicketsApi.items).toHaveBeenCalledWith(expect.objectContaining({ metric, value, period: "current" }));
+  });
+
+  it("ngăn của Monitor ghi tên Monitor và nhóm Kết quả", async () => {
+    renderAt(drawerPath("monitor", "hoa.nt|auto_done"));
+    expect(await screen.findByRole("heading", { name: "Ticket của Monitor hoa.nt · Trọn luồng" })).toBeTruthy();
+  });
+
+  it("ngăn của ticket chưa gắn Monitor có tiêu đề riêng", async () => {
+    renderAt(drawerPath("monitor", "__none__"));
+    expect(await screen.findByRole("heading", { name: "Ticket chưa gắn Monitor" })).toBeTruthy();
+  });
+
+  it("dòng ticket có cột Ngày tạo, Monitor, Trạng thái Jira và 'Kết quả' (đổi từ 'Trạng thái'); thiếu ⇒ 'Chưa gắn' / 'Không đọc được'", async () => {
+    renderAt(drawerPath("status", "auto_done"));
+    await screen.findAllByTestId("source-row");
+    const drawer = screen.getByTestId("source-drawer");
+    for (const name of ["Ticket", "Tiêu đề", "Ngày tạo", "Monitor", "Trạng thái Jira", "Kết quả"]) {
+      expect(within(drawer).getByRole("columnheader", { name })).toBeTruthy();
+    }
+    expect(within(drawer).queryByRole("columnheader", { name: "Trạng thái" })).toBeNull();
+    expect(within(drawer).queryByRole("columnheader", { name: "Tổng thời gian" })).toBeNull();
+    expect(screen.getByTestId("rows-result-note").textContent).toBe("Kết quả = kết quả xử lý của Nhân viên số.");
+    const [first, second] = screen.getAllByTestId("source-row");
+    expect(within(first).getByTestId("cell-monitor").textContent).toBe("anhhh30");
+    expect(within(first).getByTestId("cell-jira").textContent).toBe("Done");
+    expect(within(first).getByTestId("cell-created").textContent).not.toBe("—");
+    expect(within(second).getByTestId("cell-monitor").textContent).toBe("Chưa gắn");
+    expect(within(second).getByTestId("cell-jira").textContent).toBe("Không đọc được");
+    // mã ticket vẫn mở Jira (R-15)
+    expect(within(first).getByRole("link", { name: "Mở ticket VADS-101 trên Jira (tab mới)" }).getAttribute("href")).toBe("https://jira.example.com/browse/VADS-101");
+  });
+
+  it("ticket không đọc được ngày tạo ⇒ ghi 'Không rõ ngày tạo', không để trống", async () => {
+    vi.mocked(insightsTicketsApi.items).mockResolvedValue({
+      total: 1, next_cursor: null, items: [ticketItem({ created_at: null, created_unknown: true })],
+    });
+    renderAt(drawerPath("status", "all"));
+    expect((await screen.findByTestId("cell-created")).textContent).toBe("Không rõ ngày tạo");
+  });
+
+  it("danh sách timing thêm Tổng thời gian, Trạng thái tới, Chờ duyệt (giờ:phút); ticket chưa được chuyển ⇒ nói rõ", async () => {
+    vi.mocked(insightsTicketsApi.items).mockResolvedValue({
+      total: 2, next_cursor: null,
+      items: [
+        ticketItem({ moved_by_worker: true, total_seconds: 5400, last_status: "In Progress", waiting_seconds: 600 }),
+        ticketItem({ ticket_key: "VADS-102", moved_by_worker: false }),
+      ],
+    });
+    renderAt(drawerPath("timing", "total"));
+    await screen.findAllByTestId("source-row");
+    const drawer = screen.getByTestId("source-drawer");
+    for (const name of ["Tổng thời gian", "Trạng thái tới", "Chờ duyệt"]) expect(within(drawer).getByRole("columnheader", { name })).toBeTruthy();
+    const [moved, notMoved] = screen.getAllByTestId("source-row");
+    expect(within(moved).getByTestId("cell-total").textContent).toBe("1:30");
+    expect(within(moved).getByTestId("cell-last").textContent).toBe("In Progress");
+    expect(within(moved).getByTestId("cell-wait").textContent).toBe("0:10");
+    expect(within(notMoved).getByTestId("cell-total").textContent).toBe("Chưa có Nhân viên số chuyển");
+  });
+
+  it("danh sách nhắc / phiếu không có cột ticket (Monitor, Trạng thái Jira…) vì các trường đó luôn rỗng", async () => {
+    renderAt(drawerPath("reminder", "2026-12-16"));
+    await screen.findAllByTestId("source-row");
+    const drawer = screen.getByTestId("source-drawer");
+    expect(within(drawer).queryByRole("columnheader", { name: "Monitor" })).toBeNull();
+    expect(within(drawer).queryByRole("columnheader", { name: "Trạng thái Jira" })).toBeNull();
+    expect(screen.queryByTestId("rows-result-note")).toBeNull();
+    expect(within(drawer).getByRole("columnheader", { name: "Kết quả" })).toBeTruthy();
+  });
+
+  it("tên tệp xuất theo khoảng ngày lấy từ summary.period (kỳ tự chọn, window = null)", () => {
+    const custom: TicketSummary = { ...SUMMARY, window: null, period: { from: "2026-11-01", to: "2026-12-17" }, previous: { from: "2026-09-16", to: "2026-10-31" } };
+    expect(exportFilename(custom)).toBe("ams-overview-20261101-20261217.xlsx");
+    expect(exportFilename(custom, { metric: "monitor", value: "anhhh30", period: "current" })).toBe("ams-monitor-20261101-20261217.xlsx");
+    expect(exportFilename(custom, { metric: "jira_status", value: "Done", period: "previous" })).toBe("ams-jira-status-20260916-20261031.xlsx");
+    expect(exportFilename(custom, { metric: "timing", value: "total", period: "current" })).toBe("ams-timing-20261101-20261217.xlsx");
+    expect(exportFilename(custom, { metric: "reason", value: "other", period: "current" })).toBe("ams-reason-20261101-20261217.xlsx");
   });
 });

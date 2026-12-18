@@ -522,3 +522,64 @@ def test_load_pack_files_skips_bad_file(tmp_path):
     (tmp_path / "bad.json").write_text("nope", encoding="utf-8")
     packs = load_pack_files(str(tmp_path))
     assert {p.slug for p in packs} == {"ok"}
+
+
+# ── the ``insights`` block, #3370 (spec insights-ticket-dashboard §Design 9b) ─
+
+_INTAKE = {"workflow": "wf_in", "ticket_step": "s_read", "title_field": "summary"}
+_DATED_INTAKE = {**_INTAKE, "read_skill": "skill_read", "created_field": "created",
+                 "monitor_field": "monitor_name"}
+
+
+def _insights(block: dict) -> DomainPack:
+    return parse({"slug": "dept_x", "name": "Dept X", "insights": block})
+
+
+def test_insights_new_keys_are_valid_and_parsed():
+    cfg = _insights({
+        "intake": _DATED_INTAKE,
+        "conclude": {"workflow": "wf_done", "hold_path": ["s_reply", "rows", "0", "keep"]},
+        "transitions": {"write_skill": "skill_write", "list_skill": "skill_list"}}).insights
+    assert (cfg.intake.read_skill, cfg.intake.created_field, cfg.intake.monitor_field) == (
+        "skill_read", "created", "monitor_name")
+    assert cfg.conclude.hold_path == ("s_reply", "rows", "0", "keep")
+    assert (cfg.transitions.write_skill, cfg.transitions.list_skill) == (
+        "skill_write", "skill_list")
+
+
+def test_insights_new_keys_are_optional():
+    cfg = _insights({"intake": _INTAKE, "conclude": {"workflow": "wf_done"}}).insights
+    assert (cfg.intake.read_skill, cfg.intake.created_field, cfg.intake.monitor_field) == (
+        None, None, None)
+    assert cfg.conclude.hold_path is None and cfg.transitions is None
+    # a skill alone (nothing read from it yet) is fine
+    assert _insights({"intake": {**_INTAKE, "read_skill": "s"}}).insights.intake.read_skill == "s"
+
+
+@pytest.mark.parametrize("block,needle", [
+    ({"intake": {**_DATED_INTAKE, "created": "x"}}, "unknown key"),
+    ({"conclude": {"workflow": "w", "hold_flag": ["a"]}}, "unknown key"),
+    ({"transitions": {"write_skill": "a", "list_skill": "b", "status_read": {}}}, "unknown key"),
+    ({"transitions": {"write_skill": "a", "list_skill": "b"}, "other": {}}, "unknown key"),
+    ({"intake": {**_INTAKE, "read_skill": "s", "created_field": "created"}}, "together"),
+    ({"intake": {**_INTAKE, "read_skill": "s", "monitor_field": "m"}}, "together"),
+    ({"intake": {**_INTAKE, "created_field": "created", "monitor_field": "m"}}, "read_skill"),
+    ({"intake": {**_INTAKE, "read_skill": ""}}, "non-empty string"),
+    ({"conclude": {"workflow": "w", "hold_path": []}}, "non-empty list"),
+    ({"conclude": {"workflow": "w", "hold_path": ["a", ""]}}, "non-empty list"),
+    ({"transitions": {"write_skill": "a"}}, "non-empty string"),
+    ({"transitions": {"list_skill": "b"}}, "non-empty string"),
+    ({"transitions": []}, "must be an object"),
+])
+def test_insights_bad_new_keys_fail_loud(block, needle):
+    with pytest.raises(DomainPackError, match=needle):
+        _insights(block)
+
+
+def test_ams_pack_declares_what_the_dashboard_reads():
+    cfg = _ams_pack().insights
+    assert (cfg.intake.read_skill, cfg.intake.created_field, cfg.intake.monitor_field) == (
+        "mcp_jira_jira_get_issue", "created", "monitor_name")
+    assert cfg.conclude.hold_path == ("s01b_reply_check", "rows_derived", "0", "keep_status_run")
+    assert (cfg.transitions.write_skill, cfg.transitions.list_skill) == (
+        "mcp_jira_write_jira_transition", "mcp_jira_jira_get_transitions")

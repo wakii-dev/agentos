@@ -89,7 +89,7 @@ export function SourceDrawer({ target, scope, summary, onClose, onChange }: {
   const titleId = useId();
   const meta = describeDrawer(target, summary);
   const q = useInfiniteQuery({
-    queryKey: ["insights", "tickets", "items", scope.department ?? "", scope.window, target.metric, target.value, target.period],
+    queryKey: ["insights", "tickets", "items", scope.department ?? "", scope.window ?? "", scope.from ?? "", scope.to ?? "", target.metric, target.value, target.period],
     queryFn: ({ pageParam }) => insightsTicketsApi.items({ ...scope, ...target, cursor: pageParam || undefined }),
     initialPageParam: "",
     getNextPageParam: (last) => last.next_cursor ?? undefined,
@@ -111,7 +111,7 @@ export function SourceDrawer({ target, scope, summary, onClose, onChange }: {
         aria-modal="true"
         aria-labelledby={titleId}
         data-testid="source-drawer"
-        className="flex h-full w-full max-w-3xl flex-col border-l border-line bg-card shadow-2xl"
+        className="flex h-full w-full max-w-4xl flex-col border-l border-line bg-card shadow-2xl"
       >
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-line px-5 py-4">
           <div className="min-w-0">
@@ -127,10 +127,10 @@ export function SourceDrawer({ target, scope, summary, onClose, onChange }: {
           {meta.choices.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-1" role="group" aria-label={t(MSG.choices)}>
               {meta.choices.map((c) => {
-                const on = c.target.value === target.value && c.target.period === target.period;
+                const on = c.target.metric === target.metric && c.target.value === target.value && c.target.period === target.period;
                 return (
                   <button
-                    key={`${c.target.value}-${c.target.period}`}
+                    key={`${c.target.metric}-${c.target.value}-${c.target.period}`}
                     type="button"
                     aria-pressed={on}
                     onClick={() => onChange(c.target)}
@@ -164,7 +164,7 @@ export function SourceDrawer({ target, scope, summary, onClose, onChange }: {
             ) : items.length === 0 ? (
               <EmptyLine text={t(MSG.empty)} />
             ) : (
-              <SourceRows items={items} />
+              <SourceRows items={items} metric={target.metric} />
             )}
             {q.hasNextPage && (
               <div className="mt-3 flex justify-center">

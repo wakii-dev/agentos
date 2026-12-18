@@ -20,13 +20,20 @@ Red when reverted:
   * another tenant or department leaking into a lead's rows           → test_scope_*
   * a ticket of no known department shown to an admin                 → test_a_ticket_of_no_*
   * a newer unfinished intake run winning over a finished one         → test_the_newest_*
+  * a ticket dated by its first sighting, not by Jira's ``created``   → test_period_by_jira_*
+  * ``created`` taken from the newest read, not the first             → test_period_by_jira_*
+  * a from / to range ignored, or the previous period not as long     → test_date_range_*
+  * a ticket with no readable ``created`` dropped / not flagged       → test_created_unknown_*
+  * the Monitor from the first read, a blank or a failed read         → test_monitor_*
+  * a run that only asked the requester back counted as concluded     → test_a_conclusion_that_*
+  * an "unconcluded" ticket with no / a wrong reason                  → test_each_unconcluded_*
 """
 from __future__ import annotations
 
 import io
 import json
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -51,6 +58,14 @@ LEGAL = it.Department("legal", "Legal", parse({"slug": "legal", "name": "Legal",
     "intake": {"workflow": "wf_lg_in", "ticket_step": "s_get", "title_field": "title"}}}).insights)
 ADMIN_AMS = it.Scope("ams", None)
 LEAD_AMS = it.Scope("ams", (FPT,))
+READ = "mcp_jira_jira_get_issue"
+#: Dated by Jira's ``created``, with a Monitor and a "hold" flag on the conclusion (the pack
+#: block of §Design 9b; the workflows are the same fake ones as AMS).
+DATED = it.Department("ams", "AMS", parse({"slug": "ams", "name": "AMS", "insights": {
+    "intake": {"workflow": "wf_it_in", "ticket_step": "s_read", "title_field": "summary",
+               "read_skill": READ, "created_field": "created", "monitor_field": "monitor_name"},
+    "conclude": {"workflow": "wf_it_done", "hold_path": ["s_reply", "rows", "0", "keep"]}}}
+).insights)
 
 
 def link(key: str) -> str:
@@ -112,6 +127,18 @@ class Seed:
                  "decided_by, decided_at, created_at) "
                  "VALUES (%s,%s,'s_ok',%s,'{}'::jsonb,%s,%s,%s)",
                  (aid, run_id, status, by, decided, decided - timedelta(hours=1)))
+
+    def read(self, run_id: str, key: str, step: str, finished: datetime, output: dict, *,
+             status: str = "succeeded", skill: str = "mcp_jira_jira_get_issue") -> None:
+        """One call of the ticket-read skill for ``key``: ledger row + the step with ``output``."""
+        self.sql("INSERT INTO tool_invocations (idempotency_key, tenant_id, run_id, step_id, "
+                 "server_key, tool_name, status, skill_id, request_redacted, started_at, "
+                 "finished_at) VALUES (%s,%s,%s,%s,'jira','jira_get_issue',%s,%s,%s::jsonb,%s,%s)",
+                 (f"k-{uuid.uuid4().hex}", FPT, run_id, step, status, skill,
+                  json.dumps({"issue_key": key}), finished - timedelta(seconds=1), finished))
+        self.sql("INSERT INTO run_steps (run_id, tenant_id, step_id, step_type, status, "
+                 "outputs_json) VALUES (%s,%s,%s,'activity','succeeded',%s::jsonb)",
+                 (run_id, FPT, step, json.dumps(output)))
 
 
 EXPECTED_STATES = {
@@ -379,3 +406,178 @@ def test_export_cap_on_real_rows(seeded, monkeypatch):
                          span=it.periods("7", NOW)[0], now=NOW)
     assert err.value.rows == len(rows) > 2
     assert ix.screen_workbook(snap, it.summary_of(snap))[0]   # the overview has no row cap
+
+
+# ── #3370 T-15: dated by Jira's ``created``, the Monitor, why "unconcluded" ───
+
+DONE, OTHER = "wf_it_done", "wf_it_other"
+
+
+def jira_at(day: int, hour: int = 0, minute: int = 0, second: int = 0, off: str = "+0700") -> str:
+    """A ``created`` as Jira writes it."""
+    return f"2026-12-{day:02d}T{hour:02d}:{minute:02d}:{second:02d}.000{off}"
+
+
+@pytest.fixture
+def dated(pg_store):
+    s = Seed(pg_store)
+    for wf in ("wf_it_in", DONE, OTHER):
+        s.workflow(wf, "ams")
+    return s
+
+
+def put(s: Seed, key: str, run_id: str, claimed: datetime, created: str | None = None,
+        monitor: str | None = None, **kw) -> None:
+    """A ticket seen at ``claimed`` whose intake run read it once (a blank output = no field)."""
+    s.ticket(key, run_id, claimed=claimed, **kw)
+    out = {k: v for k, v in (("created", created), ("monitor_name", monitor)) if v}
+    s.read(run_id, key, "s_get", claimed + timedelta(seconds=5), out)
+
+
+def dated_rows(seed: Seed, period: it.Period, scope: it.Scope = ADMIN_AMS) -> dict[str, dict]:
+    """The ticket rows of ``DATED`` keyed by ticket (``seed`` = the fixture, its store is read)."""
+    return {r["ticket_key"]: r for r in it.ticket_rows(seed.store, DATED, scope, period, link)}
+
+
+def seed_dated(s: Seed) -> None:
+    put(s, "DT-1", "d1", vn(16, 9), jira_at(11))                    # 00:00 VN of the first day
+    s.read("d1", "DT-1", "s_get2", vn(17, 9), {"created": jira_at(17, 8)})   # a later read
+    put(s, "DT-2", "d2", vn(11, 1), jira_at(10, 23, 59, 59))         # last second of previous
+    put(s, "DT-3", "d3", vn(17, 9), "2026-12-17T04:59:59.000+0000")  # 11:59:59 VN on the last day
+    put(s, "DT-4", "d4", vn(12, 9), "2026-12-10T17:00:00.000+0000")  # = 11/12 00:00 VN
+    put(s, "DT-5", "d5", vn(12, 9), jira_at(3))                      # old ticket seen only now
+    put(s, "DT-6", "d6", vn(3, 9), jira_at(3))
+
+
+def test_period_by_jira_created_edges_and_the_first_read(dated):
+    seed_dated(dated)
+    cur, prev = dated_rows(dated, _period()), dated_rows(dated, _period("previous"))
+    assert sorted(cur) == ["DT-1", "DT-3", "DT-4"] and sorted(prev) == ["DT-2"]
+    assert cur["DT-1"]["created_at"] == vn(11).isoformat()   # the FIRST read, not the later one
+    assert cur["DT-4"]["created_at"] == vn(11).isoformat()   # +0000 read as Vietnam time
+    assert datetime.fromisoformat(cur["DT-1"]["at"]) == vn(16, 9)    # ``at`` = first sighting
+    assert not any(r["created_unknown"] for r in (*cur.values(), *prev.values()))
+
+
+def test_date_range_replaces_the_window_and_the_previous_period_is_as_long(dated):
+    seed_dated(dated)
+    cur, prev = it.periods_for("bogus", "2026-12-11", date(2026, 12, 12), NOW)
+    assert (cur.first, cur.last, prev.first, prev.last) == (
+        date(2026, 12, 11), date(2026, 12, 12), date(2026, 12, 9), date(2026, 12, 10))
+    assert not cur.hourly and not prev.hourly
+    assert sorted(dated_rows(dated, cur)) == ["DT-1", "DT-4"]
+    assert sorted(dated_rows(dated, prev)) == ["DT-2"]
+    big, before = it.periods_for(None, date(2026, 1, 1), date(2026, 12, 17), NOW)
+    assert not big.hourly and len(big.buckets(NOW)) == 351          # by day, however long
+    assert before.last == date(2025, 12, 31)
+    assert (before.last - before.first) == (big.last - big.first)
+    assert it.periods_for(None, None, None, NOW) == it.periods("7", NOW)
+    assert it.periods_for("today", None, None, NOW)[0].hourly
+
+
+@pytest.mark.parametrize("args,field", [
+    (("2026-12-12", "2026-12-11"), "from"), (("2026-12-12", None), "to"),
+    ((None, "2026-12-12"), "from"), (("12/12", "2026-12-12"), "from"),
+    (("2026-12-12", "x"), "to")])
+def test_a_bad_date_range_names_its_field(args, field):
+    with pytest.raises(it.InsightsQueryError) as err:
+        it.periods_for("7", *args, NOW)
+    assert err.value.field == field
+    with pytest.raises(it.InsightsQueryError) as err:
+        it.periods("bogus", NOW)
+    assert err.value.field == "window"
+
+
+def test_created_unknown_keeps_the_first_sighting_and_is_flagged(dated):
+    seed_dated(dated)
+    dated.ticket("DU-1", "u1", claimed=vn(15, 9))                    # never read
+    put(dated, "DU-2", "u2", vn(15, 10))                             # a read holding no created
+    put(dated, "DU-3", "u3", vn(15, 11), "not a date")               # a created nobody can read
+    dated.ticket("DU-4", "u4", claimed=vn(8, 9))                     # previous period
+    dated.ticket("DU-5", "u5", claimed=vn(2, 9))                     # before both periods
+    dated.ticket("DU-6", "u6", claimed=vn(18, 1))                    # first seen after the period
+    cur, prev = dated_rows(dated, _period()), dated_rows(dated, _period("previous"))
+    for key in ("DU-1", "DU-2", "DU-3"):
+        assert (cur[key]["created_unknown"], cur[key]["created_at"], cur[key]["monitor"]) == (
+            True, None, None), key
+    assert cur["DT-1"]["created_unknown"] is False
+    assert prev["DU-4"]["created_unknown"] is True
+    assert not {"DU-4", "DU-5", "DU-6"} & set(cur) and "DU-5" not in prev
+    assert not {"DU-1", "DU-2", "DU-3", "DU-6"} & set(prev)
+
+
+def test_monitor_comes_from_the_newest_read_that_holds_one(dated):
+    s = dated
+    s.ticket("DM-1", "m1", claimed=vn(16, 9))
+    for step, hour, out, status in [
+            ("s_g1", 9, {"created": jira_at(16, 8)}, "succeeded"),
+            ("s_g2", 10, {"monitor_name": "Old Monitor"}, "succeeded"),
+            ("s_g3", 11, {"monitor_name": "New Monitor"}, "succeeded"),
+            ("s_g4", 12, {"monitor_name": "   "}, "succeeded"),            # blank: skipped
+            ("s_g5", 13, {"monitor_name": "Failed Read"}, "failed")]:     # failed: skipped
+        s.read("m1", "DM-1", step, vn(16, hour, 1), out, status=status)
+    put(s, "DM-2", "m2", vn(16, 9), jira_at(16, 8))                       # no Monitor yet
+    s.read("m2", "DM-2", "s_x", vn(16, 12), {"monitor_name": "Wrong Skill"}, skill="mcp_other")
+    s.ticket("DM-3", "m3", claimed=vn(16, 9))                            # the activity envelope
+    s.read("m3", "DM-3", "s_g", vn(16, 9, 1),
+           {"output": {"created": jira_at(16, 8), "monitor_name": "Under Output"}})
+    rows = dated_rows(s, _period())
+    assert (rows["DM-1"]["monitor"], rows["DM-2"]["monitor"], rows["DM-3"]["monitor"]) == (
+        "New Monitor", None, "Under Output")
+    assert rows["DM-1"]["created_at"] == rows["DM-3"]["created_at"] == vn(16, 8).isoformat()
+
+
+def hold(keep) -> dict:
+    return {"s_reply": {"rows": [{"keep": keep}]}}
+
+
+def seed_trees(s: Seed) -> None:
+    """One ticket per case: ``(workflow, status, outputs, hour)`` runs hang off its intake run."""
+    cases = {
+        "RH-1": [(DONE, "succeeded", hold(True), 10)],
+        "RH-2": [(DONE, "succeeded", hold(False), 10)],
+        "RH-3": [(DONE, "succeeded", hold(True), 10), (DONE, "succeeded", hold(False), 11)],
+        "RH-4": [(DONE, "succeeded", {"s_reply": {"output": {"rows": [{"keep": "true"}]}}}, 10)],
+        "RH-5": [(DONE, "succeeded", hold("false"), 10)],
+        "RH-6": [(DONE, "succeeded", {}, 10)],
+        "RN-1": [],
+        "RN-2": [(OTHER, "succeeded", {}, 10)],
+        "RN-3": [(OTHER, "succeeded", {}, 10), (DONE, "failed", hold(True), 11)],
+    }
+    for n, (key, runs) in enumerate(cases.items()):
+        put(s, key, f"t{n}", vn(16, 9), jira_at(16, 8))
+        for i, (wf, status, outputs, hour) in enumerate(runs):
+            s.run(f"t{n}c{i}", wf, status=status, parent=f"t{n}", outputs=outputs,
+                  started=vn(16, hour))
+
+
+def test_a_conclusion_that_only_asks_the_requester_back_is_not_a_conclusion(dated):
+    seed_trees(dated)
+    rows = dated_rows(dated, _period())
+    got = {k: (r["state"], r["reason"]) for k, r in rows.items() if k.startswith("RH-")}
+    assert got == {"RH-1": ("unconcluded", "asking_requester"), "RH-2": ("auto_done", None),
+                   "RH-3": ("auto_done", None),                # a later run did conclude
+                   "RH-4": ("unconcluded", "asking_requester"),   # under the envelope, "true"
+                   "RH-5": ("auto_done", None),                # the text "false" does not hold
+                   "RH-6": ("auto_done", None)}                # nothing stored = not held
+
+
+def test_each_unconcluded_ticket_has_exactly_one_reason_the_others_none(dated):
+    seed_trees(dated)
+    rows = dated_rows(dated, _period())
+    want = {"RH-1": "asking_requester", "RN-1": "no_handoff", "RN-2": "no_conclusion_run",
+            "RN-3": "other"}                    # RN-3: a FAILED run that held never "asks"
+    assert {k: r["reason"] for k, r in rows.items() if r["state"] == "unconcluded"
+            } == {**want, "RH-4": "asking_requester"}
+    assert set(want.values()) | {"other"} <= set(it.REASONS) and len(it.REASONS) == 4
+    assert all(r["reason"] is None for r in rows.values() if r["state"] != "unconcluded")
+    body = it.summary_of(it.snapshot(dated.store, DATED, ADMIN_AMS, "7", NOW, link))
+    assert {g["id"]: g["count"] for g in body["status"]["groups"]}["unconcluded"] == 5
+
+
+def test_without_a_created_field_the_old_rule_holds_and_nothing_extra_is_read(seeded):
+    rows = {r["ticket_key"]: r for r in it.ticket_rows(seeded, AMS, ADMIN_AMS, _period(), link)}
+    assert all((r["created_at"], r["monitor"], r["created_unknown"]) == (None, None, False)
+               for r in rows.values())
+    assert (rows["VADS-7"]["reason"], rows["FADS-9"]["reason"]) == ("no_handoff", "no_handoff")
+    assert rows["FADS-1"]["reason"] is None and rows["FADS-1"]["state"] == "auto_done"
