@@ -4,12 +4,15 @@
  * nút (kể cả số 0) mở danh sách `monitor` với `value` = tên hoặc `tên|nhóm`; số trên ô = số dòng của ngăn = số dòng
  * Excel vì cùng ra từ MỘT hàm backend. FE chỉ in số backend trả, không cộng, không sắp lại ngoài việc đặt dòng "chưa
  * gắn" ở cuối. Phòng chưa khai kết luận ⇒ `groups` rỗng ⇒ chỉ còn cột Tổng. `null` ⇒ "Chưa cấu hình".
+ * Trên bảng có một thanh xếp chồng dùng chung (`StackedBar`): MỘT thanh tổng chia theo Monitor (rộng theo `total`),
+ * mỗi đoạn là nút mở danh sách của Monitor đó; ô màu ở cột đầu nối đoạn với dòng (màu chỉ là phụ).
  */
 import { fmtNumber } from "@/lib/format";
 import { defineMessages, t } from "@/lib/i18n";
 import { HoverTip } from "@/components/insights/HoverTip";
 import { EmptyLine, OverviewCard } from "@/components/insights/OverviewCard";
 import { openAria, statusLabel } from "@/components/insights/OverviewPanel.messages";
+import { NEUTRAL_SWATCH, StackedBar, seriesSwatch, type StackSegment } from "@/components/insights/StackedBar";
 import { pct } from "@/components/insights/format";
 import {
   NO_MONITOR, STATUS_GROUP_IDS, monitorValue, type MonitorRow, type StatusGroupId, type TicketListTarget,
@@ -18,6 +21,7 @@ import {
 const MSG = defineMessages({
   title: { id: "misc.insights.tickets.monitors.title", defaultMessage: "Ticket theo Monitor", description: "Tiêu đề khối bảng ticket theo Monitor (người phụ trách)" },
   caption: { id: "misc.insights.tickets.monitors.caption", defaultMessage: "Số ticket của từng Monitor theo kết quả xử lý", description: "Caption (sr-only) bảng theo Monitor" },
+  bar: { id: "misc.insights.tickets.monitors.bar", defaultMessage: "Tỉ lệ ticket theo Monitor", description: "Nhãn a11y thanh xếp chồng tỉ lệ ticket theo Monitor" },
   colMonitor: { id: "misc.insights.tickets.monitors.col-monitor", defaultMessage: "Monitor", description: "Cột tên Monitor" },
   colTotal: { id: "misc.insights.tickets.monitors.col-total", defaultMessage: "Tổng", description: "Cột tổng ticket của một Monitor" },
   none: { id: "misc.insights.tickets.monitors.none", defaultMessage: "Chưa gắn Monitor", description: "Dòng ticket chưa có Monitor" },
@@ -53,11 +57,21 @@ export function MonitorTable({ monitors, onOpen }: { monitors: MonitorRow[] | nu
   const split = rows.some((m) => Object.keys(m.groups).length > 0);
   const groups: readonly StatusGroupId[] = split ? STATUS_GROUP_IDS : [];
   const open = (m: MonitorRow, state?: StatusGroupId) => onOpen({ metric: "monitor", value: monitorValue(m.monitor, state), period: "current" });
+  // Thanh = MỘT thanh tổng chia theo Monitor (đoạn rộng theo `total`); màu chỉ là phụ, tên có ở tooltip và cột đầu bảng.
+  const named = rows.filter((m) => m.monitor !== null);
+  const swatchOf = (m: MonitorRow): string => (m.monitor === null ? NEUTRAL_SWATCH : seriesSwatch(named.indexOf(m)));
+  const nameOf = (m: MonitorRow): string => m.monitor ?? t(MSG.none);
+  const segments: StackSegment[] = rows.map((m) => {
+    const tip = t(MSG.totalTip, { name: nameOf(m), n: fmtNumber(m.total) });
+    return { id: rowId(m), weight: m.total, text: fmtNumber(m.total), swatch: swatchOf(m), tip, label: tip, onClick: () => open(m), testId: `monitor-seg-${rowId(m)}` };
+  });
   return (
     <OverviewCard title={t(MSG.title)} configured={monitors != null} testId="block-monitors">
       {rows.length === 0 ? (
         <EmptyLine />
       ) : (
+        <>
+        <StackedBar segments={segments} testId="monitor-bar" ariaLabel={t(MSG.bar)} />
         <div className="scrollbar-ui overflow-x-auto">
           <table className="w-full text-left text-sm" data-testid="monitor-table">
             <caption className="sr-only">{t(MSG.caption)}</caption>
@@ -70,10 +84,11 @@ export function MonitorTable({ monitors, onOpen }: { monitors: MonitorRow[] | nu
             </thead>
             <tbody>
               {rows.map((m) => {
-                const name = m.monitor ?? t(MSG.none);
+                const name = nameOf(m);
                 return (
                   <tr key={rowId(m)} className="border-t border-line" data-testid={`monitor-row-${rowId(m)}`}>
                     <th scope="row" className="max-w-[16rem] break-words px-2 py-1.5 text-left font-medium [overflow-wrap:anywhere]">
+                      <span aria-hidden="true" className={`mr-2 inline-block h-2.5 w-2.5 rounded-sm ${swatchOf(m)}`} />
                       {m.monitor === null ? <span className="text-muted">{name}</span> : <span className="text-ink" data-i18n="user-content">{name}</span>}
                     </th>
                     <td className="px-2 py-1 text-right">
@@ -99,6 +114,7 @@ export function MonitorTable({ monitors, onOpen }: { monitors: MonitorRow[] | nu
             </tbody>
           </table>
         </div>
+        </>
       )}
     </OverviewCard>
   );

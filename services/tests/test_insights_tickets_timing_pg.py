@@ -13,6 +13,7 @@ Red when reverted:
   * a list read from another run, or a failed / foreign-skill write      → test_a_move_with_no_*,
                                                                            test_no_move_*
   * a ticket the digital worker did not move showing numbers                      → test_no_move_*
+  * a ledger row with skill_id NULL (only tool_name) not counted         → test_calls_with_no_skill_id_*
   * waiting counting a pending / later-decided approval                  → test_waiting_*
   * a child run (``parent_run_id``) outside the tree                     → test_a_child_run_*
   * a run of ANOTHER ticket leaking in                                   → test_a_child_run_*
@@ -67,14 +68,15 @@ class Seed:
         self.spawn(key, run_id)
         return run_id
 
-    def call(self, run_id: str, step: str, skill: str, finished: datetime, *,
+    def call(self, run_id: str, step: str, skill: str | None, finished: datetime, *,
              request: dict | None = None, status: str = "succeeded",
-             output: dict | None = None) -> None:
-        """One ledger row of a skill (+ the ``run_steps`` row holding ``output``, if any)."""
+             output: dict | None = None, tool: str = "t") -> None:
+        """One ledger row of a skill (+ the ``run_steps`` row holding ``output``, if any).
+        ``skill=None`` = a row with no ``skill_id`` (only its ``tool``), as a workflow step writes."""
         self.sql("INSERT INTO tool_invocations (idempotency_key, tenant_id, run_id, step_id, "
                  "server_key, tool_name, status, skill_id, request_redacted, started_at, "
-                 "finished_at) VALUES (%s,%s,%s,%s,'jira','t',%s,%s,%s::jsonb,%s,%s)",
-                 (f"k-{uuid.uuid4().hex}", T, run_id, step, status, skill,
+                 "finished_at) VALUES (%s,%s,%s,%s,'jira',%s,%s,%s,%s::jsonb,%s,%s)",
+                 (f"k-{uuid.uuid4().hex}", T, run_id, step, tool, status, skill,
                   json.dumps(request or {}), finished - timedelta(seconds=1), finished))
         if output is not None:
             self.sql("INSERT INTO run_steps (run_id, tenant_id, step_id, step_type, status, "
@@ -220,6 +222,32 @@ def test_the_start_is_the_received_at_passed_in(pg_store):
         {"tenant_id": T, "item_key": "AD-11", "received_at": at(40)}],
         write_skill=WRITE, list_skill=LIST)
     assert out[(T, "AD-11")]["total_seconds"] == 60
+
+
+WRITE_TOOL, LIST_TOOL = "jira_transition", "jira_get_transitions"
+
+
+def test_calls_with_no_skill_id_are_found_by_their_tool_name(pg_store):
+    """The ledger of a transition made by a workflow step has ``skill_id`` NULL and only the
+    ``tool_name`` (measured on dev EKS): matching on the skill id alone read "never moved"."""
+    s = Seed(pg_store)
+    s.ticket("AD-12", "r12")
+    s.call("r12", "s_list", None, at(5), tool=LIST_TOOL, output=LISTING)
+    s.call("r12", "s_m1", None, at(10), tool=WRITE_TOOL, request={"transition_id": "11"})
+    s.call("r12", "s_m2", None, at(40), tool=WRITE_TOOL, request={"transition_id": "31"})
+    s.call("r12", "s_m3", None, at(50), tool="jira_other", request={"transition_id": "21"})
+    s.call("r12", "s_m4", "mcp_x_other_write", at(55), tool=WRITE_TOOL,       # another skill's row
+           request={"transition_id": "21"})
+    s.call("r12", "s_m5", None, at(60), tool=WRITE_TOOL, status="failed",
+           request={"transition_id": "21"})
+    args = dict(tickets=[{"tenant_id": T, "item_key": "AD-12", "received_at": START}],
+                write_skill=WRITE, list_skill=LIST)
+    row = tm.timing_rows(pg_store, write_tool=WRITE_TOOL, list_tool=LIST_TOOL, **args)[(T, "AD-12")]
+    assert row["moved_by_worker"] is True
+    assert seen(row) == [("Confirm", 10), ("Testing", 40)]
+    assert row["total_seconds"] == 40 and row["last_status"] == "Testing"
+    # the tools are optional: left out, a row with no skill id is not matched (as before)
+    assert tm.timing_rows(pg_store, **args)[(T, "AD-12")]["moved_by_worker"] is False
 
 
 @pytest.mark.parametrize("output, expected", [

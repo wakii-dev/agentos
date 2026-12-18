@@ -3,7 +3,8 @@ R-17, T-16).
 
 Real PostgreSQL for the trigger cursor + the tool ledger; the hub (``call_tool``) and the tool
 policy are doubled — no Jira is called. What is proven: the read is by key only, as the worker
-owner, ledgered under the trigger key; batches stay within the tool's ``top_k`` maximum and at
+owner, ledgered under the trigger key; batches stay within the tool's page-limit maximum
+(``top_k`` or ``max_results``, sent under the name the tool declares) and at
 most four run at once; a failed batch is read again key by key; nothing stale is ever returned;
 a key that is not an issue key never reaches the JQL; the short cache.
 """
@@ -160,6 +161,47 @@ def test_batches_stay_within_the_tools_top_k_maximum(store, hub):  # noqa: F811
     assert len(hub.calls) == 3
     assert all(len(hub.keys_of(j)) <= 2 for j in hub.jqls)
     assert all(c["arguments"]["top_k"] == 2 for c in hub.calls)
+
+
+#: The schema the real ``jira_search`` publishes (measured on dev EKS): the limit is
+#: ``max_results``, there is no ``top_k``, and no other argument is accepted.
+REAL_JIRA_SEARCH_SCHEMA = {
+    "type": "object", "required": ["jql"], "additionalProperties": False,
+    "properties": {"jql": {"type": "string", "maxLength": 4000},
+                   "max_results": {"type": "integer", "minimum": 1, "maximum": 100}}}
+
+
+def test_the_real_jira_search_schema_is_read_with_max_results_not_top_k(store, hub):  # noqa: F811
+    hub.schema = REAL_JIRA_SEARCH_SCHEMA
+    hub.statuses = {"AMS-1": "Open", "AMS-2": "Done"}
+    got = _read(store, _t("AMS-1", "AMS-2"))
+    assert {k: (v.status, v.error) for (_, k), v in got.items()} == {
+        "AMS-1": ("Open", None), "AMS-2": ("Done", None)}
+    assert [c["arguments"] for c in hub.calls] == [
+        {"jql": "key in (AMS-1, AMS-2)", "max_results": 100}]
+
+
+def test_batches_follow_the_maximum_of_max_results(store, hub):  # noqa: F811
+    hub.schema = {"properties": {"jql": {}, "max_results": {"type": "integer", "maximum": 2}}}
+    keys = [f"AMS-{i}" for i in range(1, 6)]
+    hub.statuses = {k: "Open" for k in keys}
+    got = _read(store, _t(*keys))
+    assert {k: v.status for (_, k), v in got.items()} == hub.statuses
+    assert len(hub.calls) == 3
+    assert all(c["arguments"]["max_results"] == 2 and "top_k" not in c["arguments"]
+               for c in hub.calls)
+
+
+@pytest.mark.parametrize("props", [
+    {"jql": {}},                                                     # no limit argument at all
+    {"jql": {}, "max_results": {"type": "integer"}},                 # a limit with no maximum
+    {"jql": {}, "top_k": {"type": "integer", "maximum": 0}},         # a maximum below 1
+    {"jql": {}, "limit": {"type": "integer", "maximum": 50}}])       # a name we do not accept
+def test_a_tool_with_no_usable_page_limit_is_refused_not_guessed(store, hub, props):  # noqa: F811
+    hub.schema = {"properties": props}
+    got = _read(store, _t("AMS-1"))
+    assert got[(TENANT, "AMS-1")] == jira.JiraStatus(None, NOW.isoformat(), jira.NO_PAGE_LIMIT)
+    assert hub.calls == []
 
 
 def test_at_most_four_batches_run_at_once(store, hub):  # noqa: F811

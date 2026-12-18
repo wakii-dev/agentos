@@ -10,6 +10,32 @@ const BLOCK: JiraStatusBlock = {
 };
 
 describe("JiraStatusCard (R-17)", () => {
+  it("vẽ MỘT thanh xếp chồng theo trạng thái Jira: đoạn rộng theo số ticket, có nhãn a11y; số chỉ in ở đoạn đủ rộng", () => {
+    render(<JiraStatusCard block={BLOCK} onOpen={vi.fn()} />);
+    const bar = screen.getByTestId("jira-bar");
+    expect(bar.getAttribute("aria-label")).toBe("Tỉ lệ ticket theo trạng thái Jira");
+    expect(screen.getByTestId("jira-seg-Done").style.flexGrow).toBe("400");
+    expect(screen.getByTestId("jira-seg-Done").textContent).toBe("400");
+    expect(screen.getByTestId("jira-seg-To Do").textContent).toBe("50");
+    expect(screen.getByTestId("jira-seg-unread").textContent).toBe("");   // 4/654 < 6%: chỉ rê chuột
+    expect(screen.getByTestId("jira-seg-unread").className).toContain("bg-muted");
+    expect(screen.getByTestId("jira-seg-Done").getAttribute("aria-label")).toBe("Done · 400 ticket · 61,2%. Mở danh sách nguồn.");
+  });
+
+  it("bấm một đoạn của thanh ⇒ mở đúng danh sách như bấm dòng; unread = 0 ⇒ không vẽ đoạn nhưng dòng vẫn còn", () => {
+    const onOpen = vi.fn();
+    const { rerender } = render(<JiraStatusCard block={BLOCK} onOpen={onOpen} />);
+    fireEvent.click(screen.getByTestId("jira-seg-In Progress"));
+    fireEvent.click(screen.getByTestId("jira-seg-unread"));
+    expect(onOpen.mock.calls.map((c) => c[0])).toEqual([
+      { metric: "jira_status", value: "In Progress", period: "current" },
+      { metric: "jira_status", value: "__unread__", period: "current" },
+    ]);
+    rerender(<JiraStatusCard block={{ ...BLOCK, unread: 0 }} onOpen={onOpen} />);
+    expect(screen.queryByTestId("jira-seg-unread")).toBeNull();
+    expect(screen.getByTestId("jira-unread")).toBeTruthy();
+  });
+
   it("hiện số ticket theo từng trạng thái Jira, dòng 'Không đọc được' và giờ đọc HH:mm", () => {
     render(<JiraStatusCard block={BLOCK} onOpen={vi.fn()} />);
     expect(screen.getByTestId("jira-status-Done").textContent).toBe("Done400");
@@ -57,6 +83,7 @@ describe("JiraStatusCard (R-17)", () => {
   it("kỳ không có ticket ⇒ nói rõ; null hoặc thiếu ⇒ 'Chưa cấu hình'", () => {
     const { rerender } = render(<JiraStatusCard block={{ read_at: null, groups: [], unread: 0 }} onOpen={vi.fn()} />);
     expect(screen.getByText("Chưa có ticket nào trong kỳ này.")).toBeTruthy();
+    expect(screen.queryByTestId("jira-bar")).toBeNull();
     expect(screen.queryByTestId("jira-read-at")).toBeNull();
     rerender(<JiraStatusCard block={null} onOpen={vi.fn()} />);
     expect(screen.getByText("Chưa cấu hình")).toBeTruthy();

@@ -11,6 +11,35 @@ const ROWS: MonitorRow[] = [
 ];
 
 describe("MonitorTable (R-20)", () => {
+  it("vẽ MỘT thanh tổng chia theo Monitor (rộng theo tổng), dòng 'chưa gắn' xám ở cuối; bấm đoạn mở danh sách của Monitor", () => {
+    const onOpen = vi.fn();
+    render(<MonitorTable monitors={[ROWS[2], ROWS[0], ROWS[1]]} onOpen={onOpen} />);
+    const bar = screen.getByTestId("monitor-bar");
+    expect(bar.getAttribute("aria-label")).toBe("Tỉ lệ ticket theo Monitor");
+    expect(Array.from(bar.querySelectorAll("button")).map((b) => b.getAttribute("data-testid"))).toEqual([
+      "monitor-seg-anhhh30", "monitor-seg-hoa.nt", "monitor-seg-__none__",
+    ]);
+    expect(screen.getByTestId("monitor-seg-anhhh30").style.flexGrow).toBe("400");
+    expect(screen.getByTestId("monitor-seg-anhhh30").textContent).toBe("400");
+    expect(screen.getByTestId("monitor-seg-__none__").className).toContain("bg-muted");
+    expect(screen.getByTestId("monitor-seg-anhhh30").className).not.toContain("bg-muted");
+    expect(screen.getByTestId("monitor-seg-hoa.nt").getAttribute("aria-label")).toBe("hoa.nt · 200 ticket. Mở danh sách nguồn.");
+    fireEvent.click(screen.getByTestId("monitor-seg-hoa.nt"));
+    fireEvent.click(screen.getByTestId("monitor-seg-__none__"));
+    expect(onOpen.mock.calls.map((c) => c[0])).toEqual([
+      { metric: "monitor", value: "hoa.nt", period: "current" },
+      { metric: "monitor", value: "__none__", period: "current" },
+    ]);
+  });
+
+  it("Monitor không có ticket không có đoạn; kỳ không có ticket ⇒ không vẽ thanh", () => {
+    const { rerender } = render(<MonitorTable monitors={[{ monitor: "a", total: 0, groups: {} }, { monitor: "b", total: 3, groups: {} }]} onOpen={vi.fn()} />);
+    expect(screen.queryByTestId("monitor-seg-a")).toBeNull();
+    expect(screen.getByTestId("monitor-seg-b")).toBeTruthy();
+    rerender(<MonitorTable monitors={[]} onOpen={vi.fn()} />);
+    expect(screen.queryByTestId("monitor-bar")).toBeNull();
+  });
+
   it("mỗi Monitor một dòng, dòng cuối là 'Chưa gắn Monitor'; có cột Tổng và đủ bảy nhóm Kết quả", () => {
     render(<MonitorTable monitors={ROWS} onOpen={vi.fn()} />);
     const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);

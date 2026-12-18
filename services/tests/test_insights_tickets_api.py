@@ -145,7 +145,8 @@ class Builders:
         return {t: (jira.JiraStatus(JIRA[t[1]], READ_AT) if t[1] in JIRA and not self.jira_down
                     else jira.JiraStatus(None, READ_AT, "timeout")) for t in tickets}
 
-    def timings(self, store, *, tickets, write_skill, list_skill):
+    def timings(self, store, *, tickets, write_skill, list_skill, write_tool=None,
+                list_tool=None):
         self.timing_reads.append(list(tickets))
         return {(t["tenant_id"], t["item_key"]): MOVES[t["item_key"]]
                 for t in tickets if t["item_key"] in MOVES}

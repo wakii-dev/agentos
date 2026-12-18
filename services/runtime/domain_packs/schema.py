@@ -85,10 +85,17 @@ class ReminderRole:
 @dataclass(frozen=True)
 class TransitionsRole:
     """The skills that move a ticket to another status: ``write_skill`` makes the move,
-    ``list_skill`` answers the moves open to a ticket (id → target status), spec §Design 9d."""
+    ``list_skill`` answers the moves open to a ticket (id → target status), spec §Design 9d.
+
+    ``write_tool`` / ``list_tool`` = the MCP tool each skill calls. The ledger row of a call made
+    through a workflow step can carry no ``skill_id`` (only ``tool_name``), so the timing finds the
+    call by the skill OR, when the row has no skill, by this tool. Both optional: left out, only
+    the skill id matches."""
 
     write_skill: str
     list_skill: str
+    write_tool: str | None = None
+    list_tool: str | None = None
 
 
 @dataclass(frozen=True)
@@ -151,7 +158,7 @@ _INTAKE_KEYS = frozenset({"workflow", "ticket_step", "title_field", "type_path",
                          "read_skill", "created_field", "monitor_field"})
 _CONCLUDE_KEYS = frozenset({"workflow", "hold_path"})
 _REMINDER_KEYS = frozenset({"workflow", "items_path", "key_field", "title_field", "write_step"})
-_TRANSITIONS_KEYS = frozenset({"write_skill", "list_skill"})
+_TRANSITIONS_KEYS = frozenset({"write_skill", "list_skill", "write_tool", "list_tool"})
 _INSIGHTS_KEYS = frozenset({"intake", "conclude", "reminder", "transitions"})
 
 
@@ -230,8 +237,11 @@ def _parse_insights(raw: Any) -> InsightsConfig | None:
     if block.get("transitions") is not None:
         where = "insights.transitions"
         r = _role_obj(block["transitions"], where, _TRANSITIONS_KEYS)
-        transitions = TransitionsRole(write_skill=_role_str(r, where, "write_skill"),
-                                      list_skill=_role_str(r, where, "list_skill"))
+        transitions = TransitionsRole(
+            write_skill=_role_str(r, where, "write_skill"),
+            list_skill=_role_str(r, where, "list_skill"),
+            write_tool=_role_str(r, where, "write_tool", required=False),
+            list_tool=_role_str(r, where, "list_tool", required=False))
     return InsightsConfig(intake=intake, conclude=conclude, reminder=reminder,
                           transitions=transitions)
 

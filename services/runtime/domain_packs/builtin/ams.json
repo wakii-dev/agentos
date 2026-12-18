@@ -77,7 +77,7 @@
       "type_field": "use_case",
       "read_skill": "mcp_jira_jira_get_issue",
       "created_field": "created",
-      "monitor_field": "monitor_name"
+      "monitor_field": "monitor"
     },
     "conclude": {
       "workflow": "wf_ams_w1_04",
@@ -92,7 +92,9 @@
     },
     "transitions": {
       "write_skill": "mcp_jira_write_jira_transition",
-      "list_skill": "mcp_jira_jira_get_transitions"
+      "list_skill": "mcp_jira_jira_get_transitions",
+      "write_tool": "jira_transition",
+      "list_tool": "jira_get_transitions"
     }
   }
 }

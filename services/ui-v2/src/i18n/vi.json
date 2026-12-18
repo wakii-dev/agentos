@@ -16627,6 +16627,10 @@
     "defaultMessage": "Không đọc được",
     "description": "Trạng thái Jira của ticket mà Jira không trả được lúc đọc"
   },
+  "misc.insights.tickets.jira.bar": {
+    "defaultMessage": "Tỉ lệ ticket theo trạng thái Jira",
+    "description": "Nhãn a11y thanh xếp chồng tỉ lệ ticket theo trạng thái Jira"
+  },
   "misc.insights.tickets.jira.list": {
     "defaultMessage": "Số ticket theo trạng thái Jira",
     "description": "Nhãn a11y danh sách trạng thái Jira"
@@ -16650,6 +16654,10 @@
   "misc.insights.tickets.loading": {
     "defaultMessage": "Đang tải tổng quan…",
     "description": "Spinner khi tải tab Tổng quan"
+  },
+  "misc.insights.tickets.monitors.bar": {
+    "defaultMessage": "Tỉ lệ ticket theo Monitor",
+    "description": "Nhãn a11y thanh xếp chồng tỉ lệ ticket theo Monitor"
   },
   "misc.insights.tickets.monitors.caption": {
     "defaultMessage": "Số ticket của từng Monitor theo kết quả xử lý",
@@ -16907,10 +16915,6 @@
     "defaultMessage": "Mở ticket {key} trên Jira (tab mới)",
     "description": "aria-label link Jira"
   },
-  "misc.insights.tickets.rows.no-worker-move": {
-    "defaultMessage": "Chưa có Nhân viên số chuyển",
-    "description": "Ticket chưa được hệ thống tự chuyển trạng thái (gồm ticket do người tự chuyển)"
-  },
   "misc.insights.tickets.rows.no-key": {
     "defaultMessage": "Không có mã",
     "description": "Dòng không gắn mã ticket"
@@ -16918,6 +16922,10 @@
   "misc.insights.tickets.rows.no-title": {
     "defaultMessage": "Chưa có tiêu đề",
     "description": "Ticket chưa đọc được tiêu đề"
+  },
+  "misc.insights.tickets.rows.no-worker-move": {
+    "defaultMessage": "Chưa có Nhân viên số chuyển",
+    "description": "Ticket chưa được hệ thống tự chuyển trạng thái (gồm ticket do người tự chuyển)"
   },
   "misc.insights.tickets.rows.result-note": {
     "defaultMessage": "Kết quả = kết quả xử lý của Nhân viên số.",
@@ -17018,6 +17026,10 @@
   "misc.insights.tickets.status.unconcluded": {
     "defaultMessage": "Chưa có kết luận",
     "description": "Nhóm: không còn lượt chạy nhưng quy trình chưa kết luận"
+  },
+  "misc.insights.tickets.timing.bar": {
+    "defaultMessage": "Thời gian trung bình theo trạng thái được chuyển tới",
+    "description": "Nhãn a11y thanh xếp chồng thời gian trung bình theo trạng thái Nhân viên số chuyển tới"
   },
   "misc.insights.tickets.timing.empty": {
     "defaultMessage": "Chưa có ticket nào được Nhân viên số chuyển trạng thái trong kỳ này.",

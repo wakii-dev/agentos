@@ -11,7 +11,8 @@ The read follows the trigger's own door (``triggers.ticket_poll._search``): the 
 (``target.owner_sub``, the worker, the trigger's own usage), the same ledger (``tool_invocations``,
 ``step_id`` = the trigger key). It does NOT reuse the trigger's query: that query filters on a
 status category, so a ticket that already moved on would vanish. The question is by key only:
-``key in (A-1, B-2)``, at most ``top_k`` ``maximum`` keys per call.
+``key in (A-1, B-2)``, at most the ``maximum`` of the tool's own page-limit argument
+(:data:`LIMIT_ARGS`, e.g. ``top_k`` / ``max_results``) keys per call.
 
 Fail-loud, never stale: every ticket asked about gets an answer. A ticket that cannot be read
 carries ``error`` (``status`` is ``None``); an earlier status is never returned in its place.
@@ -62,6 +63,10 @@ CACHE_MAX = 50_000
 #: The field of a returned ticket that holds its status (the contract of the search tool's output,
 #: like ``ticket_query.KEY_FIELDS``); a ``{"name": …}`` object is accepted too.
 STATUS_FIELD = "status"
+#: Names a search tool may give its page-limit argument, in the order tried: the first one the
+#: tool's ``input_schema`` declares (with an integer ``maximum``) is the one sent, under that name
+#: (the real Jira search takes ``max_results``; other tools of the hub take ``top_k``).
+LIMIT_ARGS = ("top_k", "max_results")
 
 #: ``JiraStatus.error`` values that are not a hub reason / refusal code.
 NO_TRIGGER = "no_trigger"
@@ -108,8 +113,9 @@ class _Plan:
     cursor: dict[str, Any]
     target: Any
     usage_id: str
-    top_k: int   # the tool's own maximum, sent as ``top_k``
-    batch: int   # keys per call
+    limit_arg: str  # the name of the tool's page-limit argument (one of :data:`LIMIT_ARGS`)
+    limit: int      # the tool's own maximum for it, sent under ``limit_arg``
+    batch: int      # keys per call
 
 
 class _ReadFailed(Exception):
@@ -201,12 +207,23 @@ def _prepare(store: Any, tenant: str, intake_workflow: str) -> _Plan | str:
         return FORBIDDEN
     if not can_read_by_key(policy.input_schema):
         return NO_JQL
-    top = dict((policy.input_schema or {}).get("properties") or {}).get("top_k")
-    limit = top.get("maximum") if isinstance(top, dict) else None
-    if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
+    page = _page_limit(policy.input_schema)
+    if page is None:
         return NO_PAGE_LIMIT  # a cut answer would read as "not found": refuse, do not guess
     return _Plan(store=store, tenant=tenant, cursor=cursor, target=target, usage_id=usage_id,
-                 top_k=limit, batch=min(limit, MAX_BATCH))
+                 limit_arg=page[0], limit=page[1], batch=min(page[1], MAX_BATCH))
+
+
+def _page_limit(input_schema: Any) -> tuple[str, int] | None:
+    """``(argument name, maximum)`` of the first :data:`LIMIT_ARGS` property of the tool's input
+    schema that declares an integer ``maximum`` ≥ 1; ``None`` when there is none."""
+    props = dict((input_schema or {}).get("properties") or {})
+    for name in LIMIT_ARGS:
+        spec = props.get(name)
+        limit = spec.get("maximum") if isinstance(spec, dict) else None
+        if isinstance(limit, int) and not isinstance(limit, bool) and limit >= 1:
+            return name, limit
+    return None
 
 
 # ── one call, batches, retries ─────────────────────────────────────────────────────────────────
@@ -228,7 +245,7 @@ async def _call(plan: _Plan, keys: list[str]) -> dict[str, str | None]:
 
     tenant, cursor, target = plan.tenant, plan.cursor, plan.target
     server, tool = cursor["server_key"], cursor["tool_name"]
-    arguments = {"jql": f"key in ({', '.join(keys)})", "top_k": plan.top_k}
+    arguments = {"jql": f"key in ({', '.join(keys)})", plan.limit_arg: plan.limit}
     key = f"insights:{cursor['trigger_key']}:{uuid.uuid4().hex}"
     with plan.store._conn() as conn:
         _claim_or_reuse(plan.store, conn, key=key, tenant_id=tenant, run_id=None,
