@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "#2536 (2026-12-18, MR !1653): pack 0.7.111 — wf_ams_inc_24_1 1.6.0: một lần duyệt (không lỗi ⇒ chuyển Testing), Monitor do AMS chọn ở thẻ đầu của WF-W1-01 và đứng tên mọi tra cứu aegis.",
     "0.7.110 — wf_ams_sr_22_2 1.9.1 (#3379): nếu s02d degrade mà kết luận vẫn là promo_code_not_found thì câu gửi Requester không còn để trống chỗ mã CTKM («check thấy CTKM  không tồn tại») — lùi về «CTKM Requester nêu».",
     "0.7.109 — wf_ams_sr_22_2 1.9.0 (#3379): bám theo SR-23.2 1.13.1 (#3321 R-18 (i), AMS 18/12 FADS-54301) — ngưỡng đánh số đổi từ «số LOẠI lỗi» sang «số MỤC»: từ 2 mục trở lên là gộp một câu «Dear …» có đánh số, kể cả khi hai mục cùng là «Thiếu thông tin …». Lời và thứ tự mục vẫn trùng SR-23.2.",
     "0.7.107 — wf_ams_sr_22_2 1.8.0 (#3379): ghi chú Bước 8 theo ĐÚNG khuôn SR-23.2 1.13.0 (#3376, quyết định của AMS 17/12 trên cùng TADS-69131) — chỉ MỘT loại lỗi, kể cả thiếu nhiều trường, thì giữ nguyên câu cũ; từ HAI loại lỗi trở lên (lệch mã đơn Tiêu đề/Description, đơn không tồn tại, CTKM không tồn tại, thiếu thông tin) mới gộp thành một câu «Dear …» với danh sách đánh số, cùng lời và cùng thứ tự mục như SR-23.2. Thay cho cách gộp theo số MỤC ở 0.7.106.",
@@ -783,7 +784,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.7.110",
+  "pack_version": "0.7.111",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -54521,7 +54522,7 @@
         "employee_identifier",
         "ticket_attachment"
       ],
-      "data_purpose": "Kiểm tra đơn ecom Long Châu đã thanh toán / đẩy COD / hoàn tất mà màn «Quản lý phân công» của RSA Ecom vẫn giao cho sale ecom, theo quy trình AMS v02: đọc ticket Jira bằng thông tin xác thực Jira của chủ quy trình (mã đơn theo cùng dòng dữ liệu bắt buộc mà cổng WF-W1-01 đọc, Monitor của ticket); đọc đơn (trạng thái, kênh bán, giờ đẩy đơn, giờ tạo đơn, tình trạng thanh toán) và phiếu phân công của đơn (loại, trạng thái, mã nhân viên, giờ phân công / xử lý / hoàn thành) trên RSA Ecom Long Châu qua aegis bằng phiên đăng nhập của Monitor ticket, chỉ đọc — không phân công lại, không đóng phiếu. Không có tên / SĐT khách hay tên nhân viên; quy trình không tự ghi Jira — kết quả và 2 ảnh bằng chứng tạo từ dữ liệu lượt đi sang WF-W1-02 (một phiếu: Monitor duyệt rồi ghi, sau đó WF-W1-04 phản hồi Requester).",
+      "data_purpose": "Kiểm tra đơn ecom Long Châu đã thanh toán / đẩy COD / hoàn tất mà màn «Quản lý phân công» của RSA Ecom vẫn giao cho sale ecom, theo quy trình AMS v02: đọc ticket Jira bằng thông tin xác thực Jira của chủ quy trình (mã đơn theo cùng dòng dữ liệu bắt buộc mà cổng WF-W1-01 đọc; Monitor do AMS chọn ở thẻ đầu của WF-W1-01); đọc đơn (trạng thái, kênh bán, giờ đẩy đơn, giờ tạo đơn, tình trạng thanh toán) và phiếu phân công của đơn (loại, trạng thái, mã nhân viên, giờ phân công / xử lý / hoàn thành) trên RSA Ecom Long Châu qua aegis bằng phiên đăng nhập của Monitor được chọn, chỉ đọc — không phân công lại, không đóng phiếu. Không có tên / SĐT khách hay tên nhân viên; quy trình không tự ghi Jira — kết quả và 2 ảnh bằng chứng tạo từ dữ liệu lượt đi sang WF-W1-02 (một phiếu: Monitor duyệt rồi ghi, sau đó WF-W1-04 phản hồi Requester).",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -54940,13 +54941,18 @@
             "type": "string"
           },
           {
-            "advanced": true,
-            "handoff_only": true,
-            "label": "Người Monitor (tài khoản Jira)",
+            "label": "Monitor (AMS)",
             "name": "monitor",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
-            "required": false,
-            "type": "string"
+            "note": "Bắt buộc: chọn Monitor trong danh sách đội AMS (bảng ams_monitors). Mọi tra cứu aegis của lượt (lịch sử đơn RSA, phiếu phân công RSA Ecom) đứng tên Monitor này (phiên SSO theo email tài khoản Jira của họ); kết luận chuyển WF-W1-02 với Monitor này.",
+            "required": true,
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]{2,64}$",
+            "x-agentos-options-from": {
+              "label": "label",
+              "table": "ams_monitors",
+              "value": "username"
+            },
+            "x-agentos-pattern-reason": "Chọn Monitor AMS trong danh sách (username Jira trong bảng ams_monitors): người này đứng tên mọi tra cứu aegis của lượt và thay Monitor cũ trên ticket."
           }
         ],
         "mcp_server_strategies": {
@@ -55067,180 +55073,36 @@
           },
           {
             "depends_on": [],
-            "id": "ib_run",
-            "inputs": {
-              "rows": [
-                {
-                  "handoff_parent": "${_handoff.parent_run_id?}"
-                }
-              ]
-            },
+            "id": "ib_monitor_email",
             "params": {
-              "column_formats": {},
-              "derivations": [
-                {
-                  "as": "run_mode",
-                  "expr": "'AUTO' if cell_text(col['handoff_parent']) else 'MANUAL'"
-                },
-                {
-                  "as": "manual",
-                  "expr": "1 if col['run_mode'] == 'MANUAL' else 0"
-                }
-              ]
+              "username": "${monitor}"
             },
             "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
+              "skill_id": "mcp_jira_jira_get_user_access",
+              "version": "1.0.2"
             },
-            "title": "Tiếp nhận: lượt chạy tay / KB Chat (MANUAL) hay do WF-W1-01 chuyển (AUTO)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "ib_run"
-            ],
-            "guard": "ib_run.rows_derived.0.manual == 1",
-            "id": "ib_get_issue",
-            "params": {
-              "issue_key": "${issue_key}"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_jira_requester_read_jira_get_issue",
-              "version": "1.1.0"
-            },
-            "title": "Tiếp nhận (MANUAL): đọc ticket Jira bằng PAT của người chạy (đọc mềm: ticket không đọc được ⇒ không gắn trường, lượt vẫn chạy)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "ib_run",
-              "ib_get_issue"
-            ],
-            "guard": "ib_run.rows_derived.0.manual == 1",
-            "id": "ib_fields_plan",
-            "inputs": {
-              "rows": [
-                {
-                  "ams_team": "${table.ams_monitors}",
-                  "fields_cfg": "${table.ams_use_case_fields}",
-                  "key": "${issue_key}",
-                  "open_cfg": "${table.ams_open_statuses}",
-                  "pl_hold_cfg": "${table.ams_pl_placeholders}",
-                  "project_key": "${project_key}",
-                  "route": "wf_ams_inc_24_1",
-                  "status": "${ib_get_issue.status || ''}",
-                  "ticket_assignee": "${ib_get_issue.assignee_name || ''}",
-                  "ticket_monitor": "${ib_get_issue.monitor_name || ''}",
-                  "ticket_pl": "${ib_get_issue.pl || ''}",
-                  "use_case": "INC-24.1"
-                }
-              ]
-            },
-            "skill_ref": {
-              "skill_id": "ams_ticket_fields_plan",
-              "version": "1.1.0"
-            },
-            "title": "Tiếp nhận (MANUAL): đề xuất Monitor / Assignee / PL / Epic theo ams_use_case_fields",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "ib_run"
-            ],
-            "guard": "ib_run.rows_derived.0.manual == 1",
-            "id": "ib_own_route",
-            "inputs": {
-              "reference": "${table.ams_use_case_routes}",
-              "rows": [
-                {
-                  "use_case": "INC-24.1"
-                }
-              ]
-            },
-            "params": {
-              "left_on": [
-                "use_case"
-              ],
-              "right_on": [
-                "use_case"
-              ]
-            },
-            "skill_ref": {
-              "skill_id": "table_lookup",
-              "version": "1.0.0"
-            },
-            "title": "Tiếp nhận (MANUAL): dòng của use case INC-24.1 trong bảng ams_use_case_routes (cột concludes: quy trình tự kết luận ⇒ PL trên phiếu gắn Monitor chỉ là phân loại)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "ib_run",
-              "ib_fields_plan",
-              "ib_own_route"
-            ],
-            "guard": "ib_run.rows_derived.0.manual == 1 and ib_fields_plan.rows_derived.0.applies == 1 and ib_fields_plan.rows_derived.0.status_open and not ib_fields_plan.rows_derived.0.monitor_in_ams",
-            "id": "ib_fields_handoff",
-            "params": {
-              "allowed_targets": [
-                "wf_ams_w1_02"
-              ],
-              "business_keys": [
-                "monitor",
-                "assignee",
-                "pl",
-                "epic",
-                "confirmed",
-                "monitor_only",
-                "assign_only"
-              ],
-              "handoff_inputs": {
-                "assign_only": "${ib_fields_plan.rows_derived.0.assign_only}",
-                "assignee": "${ib_fields_plan.rows_derived.0.assignee || ''}",
-                "assignee_from_monitor": "${ib_fields_plan.rows_derived.0.assignee_from_monitor}",
-                "confirmed": false,
-                "epic": "${ib_fields_plan.rows_derived.0.epic || ''}",
-                "fields_only": true,
-                "issue_key": "${issue_key}",
-                "issue_type": "${ib_get_issue.issuetype || issue_type}",
-                "monitor": "${ib_fields_plan.rows_derived.0.monitor || ''}",
-                "monitor_only": "${ib_fields_plan.rows_derived.0.monitor_only}",
-                "monitor_seen": "${ib_get_issue.monitor_name || ''}",
-                "pl": "${ib_fields_plan.rows_derived.0.pl || ''}",
-                "pl_classify_only": "${ib_own_route.rows_mapped.0.concludes || false}",
-                "project_key": "${project_key}",
-                "ticket_note": ""
-              },
-              "item_key": "${issue_key}",
-              "item_version": "${ib_get_issue.updated?}",
-              "single_card": true,
-              "target_workflow": "wf_ams_w1_02"
-            },
-            "skill_ref": {
-              "skill_id": "workflow_handoff",
-              "version": "1.3.0"
-            },
-            "title": "Tiếp nhận (MANUAL): gắn Monitor (+ Assignee / PL / Epic theo cấu hình) sớm qua WF-W1-02 — chỉ khi ticket đang Open và chưa có Monitor AMS",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-24.1#0.1m",
+            "title": "Monitor được chọn khi chạy: đọc email tài khoản Jira (người đứng tên mọi tra cứu aegis, #2218)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
               "s00a_jira_get_issue",
               "s00r_required",
-              "ib_fields_handoff"
+              "ib_monitor_email"
             ],
             "id": "s00b_ticket_facts",
             "inputs": {
               "rows": [
                 {
-                  "fields_card": "${ib_fields_handoff.target_workflow?}",
                   "issue_key": "${issue_key}",
                   "key": "${s00r_required.rows_derived.0.key}",
-                  "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
-                  "monitor_reassign": "${ib_fields_plan.rows_derived.0.monitor_reassign?}",
+                  "monitor_email": "${ib_monitor_email.email?}",
                   "req_rules": "${s00r_required.rows_derived.0.rules}",
                   "text": "${s00r_required.rows_derived.0.text}",
                   "ticket_error": "${s00a_jira_get_issue.tool_error?}",
-                  "typed": "${order_code?}"
+                  "typed": "${order_code?}",
+                  "missing_list": "${s00r_required.rows_derived.0.missing_list?}"
                 }
               ]
             },
@@ -55252,16 +55114,8 @@
                   "expr": "cell_text(col['monitor_email'])"
                 },
                 {
-                  "as": "fields_card",
-                  "expr": "1 if cell_text(col['fields_card']) != '' else 0"
-                },
-                {
-                  "as": "reassign",
-                  "expr": "1 if col['monitor_reassign'] in [True, 'true', 'True', 1] and col['fields_card'] == 1 else 0"
-                },
-                {
                   "as": "has_monitor",
-                  "expr": "1 if col['monitor_email'] != '' and col['reassign'] == 0 else 0"
+                  "expr": "1 if col['monitor_email'] != '' else 0"
                 },
                 {
                   "as": "ticket_unread",
@@ -55328,8 +55182,12 @@
                   "expr": "1 if regex_match(col['code'], '^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{3,63}$') else 0"
                 },
                 {
+                  "as": "image_missing",
+                  "expr": "any('ảnh lỗi' in cell_text(v) for v in (col['missing_list'] or []))"
+                },
+                {
                   "as": "lookup",
-                  "expr": "[{'order_code': col['code'], 'monitor_email': col['monitor_email']}] if col['ticket_unread'] == 0 and col['has_monitor'] == 1 and col['code_valid'] == 1 else []"
+                  "expr": "[{'order_code': col['code'], 'monitor_email': col['monitor_email']}] if col['ticket_unread'] == 0 and col['has_monitor'] == 1 and col['code_valid'] == 1 and not col['image_missing'] else []"
                 },
                 {
                   "as": "go",
@@ -55342,7 +55200,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-24.1#2.1",
-            "title": "Dữ kiện ticket: mã đơn ecom (theo dòng mã đơn của bảng W1), Monitor của ticket",
+            "title": "Dữ kiện ticket: mã đơn ecom (theo dòng mã đơn của bảng W1), Monitor do người chạy chọn (phiên SSO tra aegis)",
             "type": "ai_generated"
           },
           {
@@ -55365,38 +55223,23 @@
               "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-24.1#4.1",
-            "title": "Tra RSA Ecom Long Châu (aegis lc-rsa-order-read): chi tiết đơn — trạng thái, kênh bán, giờ đẩy đơn, thanh toán — bằng phiên đăng nhập của Monitor ticket (Bước 4.1)",
+            "title": "Tra RSA Ecom Long Châu (aegis lc-rsa-order-read): chi tiết đơn — trạng thái, kênh bán, giờ đẩy đơn, thanh toán — bằng phiên đăng nhập của Monitor được chọn (Bước 4.1)",
             "type": "ai_generated"
           },
           {
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error}) nên chưa biết Monitor và mã đơn — chưa tra đơn, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại.",
-                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 1"
+                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 1",
+                  "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error}) nên chưa biết mã đơn — chưa tra đơn, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại."
                 },
                 {
-                  "reason": "Monitor hiện tại của ticket không thuộc đội AMS — INC-24.1 tra RSA Ecom bằng phiên đăng nhập của Monitor AMS, nên chưa tra đơn ${s00b_ticket_facts.rows_derived.0.code}, chưa kết luận. Đã mở phiếu WF-W1-02 để AMS gắn lại Monitor; gắn xong thì chạy lại.",
-                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor != 1 and s00b_ticket_facts.rows_derived.0.reassign == 1"
-                },
-                {
-                  "reason": "Ticket chưa có Monitor — INC-24.1 tra RSA Ecom bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${s00b_ticket_facts.rows_derived.0.code}, chưa kết luận. Đã mở phiếu WF-W1-02 để AMS chọn Monitor; AMS duyệt phiếu thì WF-W1-01 chạy tiếp ticket với Monitor đã gắn.",
-                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor != 1 and s00b_ticket_facts.rows_derived.0.reassign != 1 and s00b_ticket_facts.rows_derived.0.fields_card == 1"
-                },
-                {
-                  "reason": "Ticket chưa có Monitor — INC-24.1 tra RSA Ecom bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${s00b_ticket_facts.rows_derived.0.code}, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại.",
-                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor != 1 and s00b_ticket_facts.rows_derived.0.reassign != 1 and s00b_ticket_facts.rows_derived.0.fields_card != 1"
-                },
-                {
-                  "reason": "Mã đơn nhập tay «${s00b_ticket_facts.rows_derived.0.typed_rejected}» không phải mã đơn ecom (sai dạng hoặc là mã ticket) và ticket chưa có mã đơn — chưa tra RSA Ecom. AMS nhập đúng mã đơn rồi chạy lại.",
-                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor == 1 and s00b_ticket_facts.rows_derived.0.code_valid != 1 and s00b_ticket_facts.rows_derived.0.typed_rejected != ''"
-                },
-                {
-                  "reason": "Ticket chưa có mã đơn ecom — chưa tra RSA Ecom. AMS nhập mã đơn rồi chạy lại.",
-                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread != 1 and s00b_ticket_facts.rows_derived.0.has_monitor == 1 and s00b_ticket_facts.rows_derived.0.code_valid != 1 and s00b_ticket_facts.rows_derived.0.typed_rejected == ''"
+                  "reason": "Monitor ${monitor} đã chọn không có email trên tài khoản Jira (hoặc không tìm thấy tài khoản) — INC-24.1 tra đơn và phiếu phân công RSA bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn, chưa kết luận. Chọn Monitor khác trong danh sách AMS (hoặc bổ sung email cho tài khoản Jira) rồi chạy lại.",
+                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 0 and s00b_ticket_facts.rows_derived.0.has_monitor != 1"
                 }
               ],
-              "reason": "Chưa tra đơn, chưa kết luận: chưa đọc được ticket, ticket chưa có Monitor hoặc chưa có mã đơn — AMS kiểm ticket rồi chạy lại."
+              "reason": "Chưa tra đơn do thiếu dữ kiện trên ticket.",
+              "unless": "s00b_ticket_facts.rows_derived.0.ticket_unread == 0 and s00b_ticket_facts.rows_derived.0.has_monitor == 1 and (s00b_ticket_facts.rows_derived.0.code_valid != 1 or s00b_ticket_facts.rows_derived.0.image_missing)"
             },
             "depends_on": [
               "s01a_get_order_history"
@@ -55639,7 +55482,7 @@
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-24.1#4.2",
-            "title": "Tra màn Phân công RSA Ecom (aegis lc-rsa-ecom-assignment-read), trang 1, bằng phiên đăng nhập của Monitor ticket (Bước 4.2)",
+            "title": "Tra màn Phân công RSA Ecom (aegis lc-rsa-ecom-assignment-read), trang 1, bằng phiên đăng nhập của Monitor được chọn (Bước 4.2)",
             "type": "ai_generated"
           },
           {
@@ -56339,7 +56182,7 @@
                   "value": "${s01b_order_facts.rows_derived.0.pay_phrase}"
                 }
               ],
-              "source_note": "Đọc từ màn chi tiết đơn của hệ thống bán hàng ecom Long Châu bằng phiên đăng nhập của Monitor ticket; không phải ảnh chụp màn hình. Giờ theo giờ Việt Nam.",
+              "source_note": "Đọc từ màn chi tiết đơn của hệ thống bán hàng ecom Long Châu bằng phiên đăng nhập của Monitor được chọn; không phải ảnh chụp màn hình. Giờ theo giờ Việt Nam.",
               "title": "Chi tiết đơn ecom"
             },
             "params": {
@@ -56388,7 +56231,7 @@
                 }
               ],
               "rows": "${s02d_ticket_rows.rows_derived}",
-              "source_note": "Đọc từ màn Quản lý phân công của hệ thống bán hàng ecom Long Châu bằng phiên đăng nhập của Monitor ticket; chỉ phiếu có mã đơn đúng bằng mã đơn của ticket; giờ theo giờ Việt Nam; «---» = phiếu chưa có giờ phân công.",
+              "source_note": "Đọc từ màn Quản lý phân công của hệ thống bán hàng ecom Long Châu bằng phiên đăng nhập của Monitor được chọn; chỉ phiếu có mã đơn đúng bằng mã đơn của ticket; giờ theo giờ Việt Nam; «---» = phiếu chưa có giờ phân công.",
               "title": "Màn Quản lý phân công — phiếu của đơn"
             },
             "params": {
@@ -56458,7 +56301,7 @@
             "depends_on": [
               "s03c_evidence_assignment"
             ],
-            "guard": "s03b_conclusion.rows_mapped.0.check_id",
+            "guard": "s03b_conclusion.rows_mapped.0.check_id or (s00b_ticket_facts.rows_derived.0.ticket_unread == 0 and s00b_ticket_facts.rows_derived.0.has_monitor == 1 and s00b_ticket_facts.rows_derived.0.go == 0)",
             "id": "s03d_ticket_text",
             "inputs": {
               "rows": [
@@ -56466,7 +56309,7 @@
                   "assigned_text": "${s02c_compare.rows_derived.0.assigned_text?}",
                   "assignee": "${s02b_assignment_facts.rows_derived.0.assignee?}",
                   "channel_text": "${s01b_order_facts.rows_derived.0.channel_text?}",
-                  "check_id": "${s03b_conclusion.rows_mapped.0.check_id}",
+                  "check_id": "${s03b_conclusion.rows_mapped.0.check_id?}",
                   "evidence_assign_filename": "ecom-assignment-${run_id}.png",
                   "evidence_assign_ref": "${s03c_evidence_assignment.report.ref?}",
                   "evidence_order_filename": "ecom-order-${run_id}.png",
@@ -56485,7 +56328,9 @@
                   "status_text": "${s01b_order_facts.rows_derived.0.status_text?}",
                   "ticket_count": "${s02b_assignment_facts.rows_derived.0.ticket_count?}",
                   "timed_count": "${s02b_assignment_facts.rows_derived.0.timed_count?}",
-                  "unassigned_count": "${s02b_assignment_facts.rows_derived.0.unassigned_count?}"
+                  "unassigned_count": "${s02b_assignment_facts.rows_derived.0.unassigned_count?}",
+                  "code_valid": "${s00b_ticket_facts.rows_derived.0.code_valid}",
+                  "image_missing": "${s00b_ticket_facts.rows_derived.0.image_missing}"
                 }
               ]
             },
@@ -56494,7 +56339,7 @@
               "derivations": [
                 {
                   "as": "cid",
-                  "expr": "cell_text(col['check_id'])"
+                  "expr": "cell_text(col['check_id']) or 'ticket_info_missing'"
                 },
                 {
                   "as": "assignment_note",
@@ -56507,10 +56352,6 @@
                 {
                   "as": "conclusion_sentence",
                   "expr": "'Kết luận: ' + ('đơn không có trên hệ thống bán hàng ecom (hệ thống bán hàng từ chối hoặc không trả đơn).' if col['cid'] == 'order_not_found' else ('đơn bị phân công về sale ecom sau giờ đẩy đơn (ảnh chi tiết đơn và màn Quản lý phân công đính kèm).' if col['is_error'] == 1 else ('không lỗi phân công: đơn đã thanh toán / đẩy đơn và không có phiếu phân công nào của đơn trên màn Quản lý phân công (ảnh chi tiết đơn và màn Quản lý phân công đính kèm).' if col['cid'] == 'assignment_not_found' else ('không lỗi phân công.' if col['cid'] == 'not_an_error' else 'chưa có.'))))"
-                },
-                {
-                  "as": "ticket_note",
-                  "expr": "join_text([x for x in [cell_text(col['order_note']), col['assignment_note'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
                 },
                 {
                   "as": "evidence_files",
@@ -56541,8 +56382,16 @@
                   "expr": "('[~' + regex_extract(cell_text(col['reporter_user']), '^\\\\s*([A-Za-z0-9._-]{2,64})\\\\s*$', 1) + ']') if regex_extract(cell_text(col['reporter_user']), '^\\\\s*([A-Za-z0-9._-]{2,64})\\\\s*$', 1) else 'anh/chị'"
                 },
                 {
+                  "as": "ask_for",
+                  "expr": "join_text([text for text, missing in [['mã đơn hàng ecom', col['code_valid'] != 1], ['ảnh lỗi đính kèm', col['image_missing']]] if missing], ' và ') if col['cid'] == 'ticket_info_missing' else ('mã đơn hàng ecom chính xác' if col['cid'] == 'order_not_found' else ('ảnh chi tiết đơn có thời gian đẩy đơn' if col['cid'] in ['order_fields_missing', 'push_time_missing'] else ('ảnh màn Quản lý phân công có mã đơn và thời gian phân công' if col['cid'] == 'assignment_unresolved' else '')))"
+                },
+                {
                   "as": "reply_text",
-                  "expr": "('Yêu cầu đã được hỗ trợ hoàn tất. Nhờ ' + col['reporter_tag'] + ' kiểm tra lại giúp em nhé.') if col['cid'] == 'assignment_not_found' else ''"
+                  "expr": "('AMS đã tiếp nhận yêu cầu. Nhờ ' + col['reporter_tag'] + ' bổ sung giúp em ' + col['ask_for'] + ' để AMS kiểm tra tiếp nhé.') if col['ask_for'] else (('Yêu cầu đã được hỗ trợ hoàn tất. Nhờ ' + col['reporter_tag'] + ' kiểm tra lại giúp em nhé.') if col['cid'] == 'assignment_not_found' else '')"
+                },
+                {
+                  "as": "ticket_note",
+                  "expr": "col['reply_text'] if col['ask_for'] and col['cid'] != 'order_not_found' else (join_text([x for x in [cell_text(col['order_note']), col['assignment_note'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n'))"
                 },
                 {
                   "as": "issue_type_to",
@@ -56558,7 +56407,15 @@
                 },
                 {
                   "as": "handoff_confirmed",
-                  "expr": "False if col['cid'] == 'order_not_found' else None"
+                  "expr": "col['is_error'] == 1"
+                },
+                {
+                  "as": "reply_to_testing",
+                  "expr": "col['cid'] in ['not_an_error', 'assignment_not_found']"
+                },
+                {
+                  "as": "reply_only",
+                  "expr": "bool(col['ask_for']) and col['cid'] != 'order_not_found'"
                 }
               ]
             },
@@ -56567,28 +56424,24 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-24.1#5",
-            "title": "Viết ghi chú ticket (dữ kiện đơn, màn Phân công, kết luận), danh sách ảnh, câu phản hồi Requester, đổi loại ticket khi không lỗi",
+            "title": "Chuẩn bị kết luận, ảnh bằng chứng hoặc lời nhắn xin bổ sung cho W1-02",
             "type": "ai_generated"
           },
           {
             "degrade_when_skipped": {
               "cases": [
                 {
-                  "reason": "Không tra được PL + đội cho kết luận assigned_after_push của project ${project_key} trong bảng ams_w2_conclusions — chưa chuyển WF-W1-02; AMS bổ sung bảng hoặc khai PL rồi chạy lại.",
-                  "when": "s03b_conclusion.rows_mapped.0.check_id == 'assigned_after_push' and not pl and not s03b_conclusion.rows_mapped.0.conclusion"
-                },
-                {
-                  "reason": "Chưa kết luận: ${s03a_detect.decisions.0.reason} — AMS kiểm tay rồi chạy lại.",
-                  "when": "s03b_conclusion.rows_mapped.0.check_id in ['order_fields_missing', 'assignment_unresolved', 'push_time_missing']"
+                  "when": "s03b_conclusion.rows_mapped.0.check_id == 'assigned_after_push' and not pl and not s03b_conclusion.rows_mapped.0.conclusion",
+                  "reason": "Không tra được PL + đội cho kết luận assigned_after_push của project ${project_key} trong bảng ams_w2_conclusions — chưa chuyển WF-W1-02; AMS bổ sung bảng hoặc khai PL rồi chạy lại."
                 }
               ],
               "reason": "Chưa chuyển WF-W1-02 — AMS kiểm tay rồi chạy lại.",
-              "unless": "not s03b_conclusion.rows_mapped.0.check_id"
+              "unless": "not s03d_ticket_text.rows_derived.0.cid"
             },
             "depends_on": [
               "s03d_ticket_text"
             ],
-            "guard": "s03b_conclusion.rows_mapped.0.check_id in ['assigned_after_push', 'not_an_error', 'order_not_found', 'assignment_not_found'] and (s03b_conclusion.rows_mapped.0.check_id != 'assigned_after_push' or pl or s03b_conclusion.rows_mapped.0.conclusion)",
+            "guard": "s03d_ticket_text.rows_derived.0.cid and (s03d_ticket_text.rows_derived.0.cid != 'assigned_after_push' or pl or s03b_conclusion.rows_mapped.0.conclusion)",
             "id": "s03e_handoff",
             "params": {
               "allowed_targets": [
@@ -56602,7 +56455,11 @@
                 "monitor",
                 "pl",
                 "reply_cause",
-                "reply_result"
+                "reply_result",
+                "reply_text",
+                "reply_to_testing",
+                "assignee_from_monitor",
+                "reply_only"
               ],
               "handoff_inputs": {
                 "assignee": "${s03d_ticket_text.rows_derived.0.handoff_assignee?}",
@@ -56613,14 +56470,17 @@
                 "issue_type": "${issue_type}",
                 "issue_type_to": "${s03d_ticket_text.rows_derived.0.issue_type_to}",
                 "labels": "${s03b_conclusion.rows_mapped.0.labels?}",
-                "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "monitor": "${monitor}",
                 "pl": "${s03d_ticket_text.rows_derived.0.handoff_pl?}",
                 "project_key": "${project_key}",
                 "reply_action": "${s03d_ticket_text.rows_derived.0.reply_action}",
                 "reply_cause": "${s03d_ticket_text.rows_derived.0.reply_cause}",
                 "reply_result": "${s03d_ticket_text.rows_derived.0.reply_result}",
                 "reply_text": "${s03d_ticket_text.rows_derived.0.reply_text}",
-                "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}"
+                "reply_to_testing": "${s03d_ticket_text.rows_derived.0.reply_to_testing}",
+                "ticket_note": "${s03d_ticket_text.rows_derived.0.ticket_note}",
+                "assignee_from_monitor": "${s03d_ticket_text.rows_derived.0.reply_to_testing}",
+                "reply_only": "${s03d_ticket_text.rows_derived.0.reply_only}"
               },
               "item_key": "${issue_key}:conclusion",
               "item_version": "${s00a_jira_get_issue.updated?}",
@@ -56632,14 +56492,14 @@
               "version": "1.3.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-24.1#5",
-            "title": "Kết luận → WF-W1-02, một phiếu cho mọi kết luận (phân công sau giờ đẩy đơn ⇒ PL1.2, team RSA ecom + 2 ảnh; không lỗi ⇒ phản hồi tình trạng thanh toán, đổi loại ticket Support Request; không thấy đơn ⇒ hỏi lại Requester; không thấy phiếu của đơn ⇒ chưa kết luận, Monitor kiểm tay, báo Requester đang chuyển team kiểm tra); ghi sau khi Monitor duyệt (Bước 5 / 8)",
+            "title": "Chuyển kết quả sang W1-02 để AMS duyệt và cập nhật Jira",
             "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_inc_24_1"
       },
-      "description": "Đơn ecom đã thanh toán / đẩy COD / hoàn tất vẫn phân công về sale ecom. Đầu vào: mã đơn ecom; ảnh lỗi (đơn hàng, màn Quản lý phân công). Kết quả: Bước 5: giờ phân công sau giờ đẩy đơn → PL1.2; Bước 8: không lỗi → phản hồi Requester tình trạng thanh toán; không thấy phiếu phân công của đơn → chưa kết luận, Monitor kiểm tay.",
+      "description": "Kiểm tra đơn ecom vẫn phân công về sale ecom sau khi đẩy đơn. Chuyển W1-02 để duyệt kết luận: có lỗi chuyển Confirm và gán theo bảng; không lỗi đổi Support Request, gán Monitor và chuyển Testing; thiếu thông tin thì hỏi người tạo ticket.",
       "domain": "ams",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_24_1.jsonl",
       "id": "wf_ams_inc_24_1",
@@ -56668,7 +56528,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.3.1"
+      "version": "1.6.0"
     },
     {
       "data_classes": [

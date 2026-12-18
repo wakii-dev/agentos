@@ -3,9 +3,10 @@ công về sale ecom», LC / TADS.
 
 AMS v02: ticket (order code 23 digits — Bước 2.1) → RSA Ecom order (lc-rsa-order-read.getOrderHistory: status,
 channel, push time) → the assignment screen (lc-rsa-ecom-assignment-read.getOrderTickets, pages 1…5), both as the
-ticket's Monitor → ONE rule table → ONE hand-off to WF-W1-02 for every conclusion. Pinned:
+Monitor AMS picked on W1-01's first card (1.6.0: input ``monitor`` → its Jira email, block ams_monitor_chosen) → ONE rule
+table → ONE hand-off to WF-W1-02 for every conclusion. Pinned:
 
-* R-1 / R-12 — read-only, both aegis reads as the Monitor; every key the workflow reads is in the select;
+* R-1 / R-12 — read-only, both aegis reads as the chosen Monitor; every key the workflow reads is in the select;
 * R-3 — the order code is the W1 ams_required_fields row (1.5.0, shipped with this use case — owner 2026-11-30);
 * R-5 — only tickets whose refCode equals the order code and whose type is in the step's set; up to 5 pages;
 * R-6 / R-7 / AD-13 — the rule rows are mutually exclusive (every golden case fires exactly one row) and each row is
@@ -136,14 +137,13 @@ def test_the_golden_covers_every_verification_case():
         "j_assignment_tool_error", "k_no_monitor", "l_push_time_missing", "m_reassigned_after_push",
         "n_typed_ticket_key_stops", "o_unassigned_ticket", "p_order_fields_missing", "q_push_date_only",
         "q2_push_time_1900",
-        # 1.1.0: MANUAL run, Monitor card of the intake block / lượt tay, phiếu gắn Monitor của khối tiếp nhận
-        "r_no_monitor_open_opens_monitor_card", "s_monitor_outside_ams_open_reassigns",
-        "t_monitor_outside_ams_not_open_no_card",
+        "r_missing_order_and_image", "s_outside_monitor_no_error", "t_confirmed_ticket_routes_conclusion",
         # 1.2.0: real aegis shape (push +00:00, isCOD «N», 0 ticket), UTC push + COD / dữ liệu aegis thật
         "u_real_aegis_shape_no_ticket", "v_push_utc_cod_unpaid_after_push"}
     for cid, c in _cases().items():  # one conclusion at most, never a second check_id (AD-13), never a write
         assert c["expect"]["decisions"]["outputs.s03a_detect.decisions.1"] == {"$present": False}, cid
         assert c["expect"]["decisions"]["writes"] == 0, cid
+        assert c["expect"]["decisions"]["human_approvals"] == 0, cid
 
 
 def test_each_case_fires_exactly_one_rule_row_and_every_row_is_needed(golden):
@@ -196,10 +196,12 @@ def test_the_push_time_is_vietnam_time_and_the_ticket_time_utc(tmp_path):
 def test_every_conclusion_goes_through_one_w1_02_hand_off():
     steps = _steps()
     hand = [s for s in steps.values() if s["skill_ref"]["skill_id"] == "workflow_handoff"]
-    # 1.1.0: + the intake block's Monitor card (MANUAL only) / + phiếu gắn Monitor của khối tiếp nhận (chỉ lượt tay)
-    assert [s["id"] for s in hand] == ["ib_fields_handoff", HANDOFF]
+    assert [s["id"] for s in hand] == [HANDOFF]
+    assert not [s for s in steps.values() if s["type"] == "approval"]
     p = steps[HANDOFF]["params"]
     assert (p["target_workflow"], p["item_key"], p["single_card"]) == ("wf_ams_w1_02", "${issue_key}:conclusion", True)
+    assert p["handoff_inputs"]["reply_to_testing"] == "${s03d_ticket_text.rows_derived.0.reply_to_testing}"
+    assert {"reply_text", "reply_to_testing"} <= set(p["business_keys"])
     table = next(t for t in _json(W2)["tables"] if t["name"] == "ams_w2_conclusions")
     assert [(r["conclusion"], r["pl"], r["team"]) for r in table["rows"] if r["use_case"] == UC] == [
         ("assigned_after_push", "PL1.2", "rsa_ecom_be")]
@@ -212,38 +214,39 @@ def test_the_real_hand_off_matches_w1_02(golden):
 
     w1_02 = next(w for w in _json(W1)["workflows"] if w["id"] == "wf_ams_w1_02")["definition"]
     sent = {cid: got[HANDOFF]["inputs"] for cid, got in golden[2].items() if HANDOFF in got}
-    assert set(golden[2]) - set(sent) == {
-        "g_many_tickets_no_match", "g2_many_tickets_match_before_push", "g4_many_tickets_push_time_1900",
-        "j_assignment_tool_error", "k_no_monitor", "l_push_time_missing", "n_typed_ticket_key_stops",
-        "p_order_fields_missing", "q_push_date_only", "q2_push_time_1900",
-        "r_no_monitor_open_opens_monitor_card", "s_monitor_outside_ams_open_reassigns"}  # the stops never hand off (r / s: Monitor card only)
+    assert set(golden[2]) - set(sent) == {"j_assignment_tool_error", "k_no_monitor"}
+    cases = _cases()
     for cid, hand in sent.items():
         check_declared_inputs(w1_02, hand)
-        assert hand["monitor"] == "MonitorMau24", cid
-        conclusion = _cases()[cid]["expect"]["decisions"][DECISION]
-        if conclusion == "assigned_after_push":  # PL1.2 · RSA ecom BE + the two images, wording pending (OQ-6)
+        # 1.6.0: the Monitor AMS picked on W1-01's first card, never the ticket's Monitor field
+        assert hand["monitor"] == cases[cid]["trigger"]["inputs"]["monitor"] == "90005", cid
+        conclusion = cases[cid]["expect"]["decisions"][DECISION]
+        testing = conclusion in ("not_an_error", "assignment_not_found")
+        assert hand["reply_to_testing"] is hand["assignee_from_monitor"] is testing, cid
+        assert hand["confirmed"] is (conclusion == "assigned_after_push"), cid
+        if conclusion == "assigned_after_push":
             assert (hand["pl"], hand["assignee_team"], hand["issue_type_to"]) == ("PL1.2", "rsa_ecom_be", ""), cid
             assert [f["filename"].split("-run_")[0] for f in hand["evidence_files"]] == [
                 "ecom-order", "ecom-assignment"], cid
             assert hand["reply_result"] == hand["reply_cause"] == "", cid
-        elif conclusion == "not_an_error":  # no PL, the reply goes back, the ticket becomes a Support Request (OQ-7)
+        elif testing:
             assert (hand["pl"], hand["assignee_team"], hand["assignee"]) == (None, None, None), cid
             assert hand["issue_type_to"] == "Support Request", cid
-            assert hand["reply_result"] and hand["reply_cause"] and hand["reply_action"], cid
-            assert "ảnh màn Phân công" not in hand["reply_action"], cid  # 1.2.0: no request for that image
-        elif conclusion == "assignment_not_found":  # 1.3.0: paid, pushed, no ticket of the order ⇒ not an error
-            assert (hand["pl"], hand["assignee_team"], hand["assignee"], hand["issue_type_to"]) == (
-                None, None, None, "Support Request"), cid  # owner 11/12: answered with AMS template 11
-            assert hand["reply_text"].startswith("Yêu cầu đã được hỗ trợ hoàn tất. Nhờ "), cid
-            assert hand["reply_text"].endswith(" kiểm tra lại giúp em nhé."), cid
-            assert (hand["reply_result"], hand["reply_cause"], hand["reply_action"]) == ("", "", ""), cid
-            assert "không thấy phiếu phân công nào của đơn" in hand["ticket_note"], cid
-            assert [f["filename"].split("-run_")[0] for f in hand["evidence_files"]] == [
-                "ecom-order", "ecom-assignment"], cid
-        else:  # order_not_found: back to the reporter, not confirmed, no type change
-            assert conclusion == "order_not_found", cid
-            assert (hand["pl"], hand["assignee"], hand["confirmed"], hand["issue_type_to"]) == (
-                None, "nv.mau24", False, ""), cid
+            if conclusion == "assignment_not_found":
+                assert hand["reply_text"].startswith("Yêu cầu đã được hỗ trợ hoàn tất. Nhờ "), cid
+                assert hand["reply_text"].endswith(" kiểm tra lại giúp em nhé."), cid
+                assert (hand["reply_result"], hand["reply_cause"], hand["reply_action"]) == ("", "", ""), cid
+                assert "không thấy phiếu phân công nào của đơn" in hand["ticket_note"], cid
+                assert [f["filename"].split("-run_")[0] for f in hand["evidence_files"]] == [
+                    "ecom-order", "ecom-assignment"], cid
+            else:
+                assert hand["reply_result"] and hand["reply_cause"] and hand["reply_action"], cid
+                assert "ảnh màn Phân công" not in hand["reply_action"], cid
+        elif conclusion == "order_not_found":
+            assert (hand["pl"], hand["assignee"], hand["issue_type_to"]) == (None, "nv.mau24", ""), cid
+        else:
+            assert hand["reply_only"] is True and "bổ sung giúp em" in hand["reply_text"], cid
+            assert not hand["evidence_files"] and not hand["assignee_team"], cid
     assert sent["o_unassigned_ticket"]["reply_cause"] == "Màn Phân công chưa ghi giờ phân công cho đơn này."
 
 
@@ -340,7 +343,7 @@ def test_the_w1_gate_and_s00b_agree_on_the_order_code(desc, code):
     assert (not any("mã đơn" in m for m in gate["missing_list"])) is bool(code), gate["missing_list"]
     row = {"key": gate["key"], "req_rules": gate["rules"], "text": gate["text"], "monitor_email": "m@mock.example",
            "ticket_error": None, "typed": None, "issue_key": "TADS-9640",
-           "monitor_reassign": None, "fields_card": None}  # 1.1.0: intake block skipped (AUTO, or its guard not met) / khối tiếp nhận bị bỏ qua
+           "missing_list": gate["missing_list"]}
     assert _derive("s00b_ticket_facts", row)["code"] == code
 
 
@@ -353,6 +356,30 @@ def test_read_only_as_the_monitor():
     assert not [s for s in steps.values() if "approval" in s["skill_ref"]["skill_id"]]
     for server in SERVERS:
         assert {t["effects"] for t in _json(FIXTURES / f"{server}.json")["tools"]} == {"read"}, server
+
+
+def test_the_monitor_is_picked_once_on_w1_01_and_its_email_is_the_aegis_actor(golden):
+    """1.6.0 (owner 17/12): AMS picks the Monitor on W1-01's first card (``monitor_ams_required``) and approves once;
+    the run reads that Monitor's Jira email (block ams_monitor_chosen) — never the ticket's Monitor field, no second
+    picker card, no Open-status gate."""
+    wf = _wf()
+    assert wf["version"] == "1.6.0"
+    monitor, = [i for i in wf["definition"]["inputs"] if i["name"] == "monitor"]
+    assert monitor["required"] is True and not monitor.get("handoff_only") and not monitor.get("advanced")
+    assert monitor["x-agentos-options-from"] == {"label": "label", "table": "ams_monitors", "value": "username"}
+    steps = _steps()
+    assert steps["ib_monitor_email"]["params"] == {"username": "${monitor}"}
+    assert "ib_monitor_email" in steps["s00b_ticket_facts"]["depends_on"]
+    row, = steps["s00b_ticket_facts"]["inputs"]["rows"]
+    assert row["monitor_email"] == "${ib_monitor_email.email?}"
+    assert not {"monitor_name", "status", "ams_monitors", "open_statuses"} & set(row)
+    assert "ams_open_statuses" not in json.dumps(wf, ensure_ascii=False)
+    assert not [s for s in steps.values() if s["type"] == "approval" or s["skill_ref"]["skill_id"] == "human_input"]
+    assert steps[HANDOFF]["params"]["handoff_inputs"]["monitor"] == "${monitor}"
+    assert golden[2]["a_assigned_after_push"][HANDOFF]["inputs"]["monitor"] == "90005"
+    k = _cases()["k_no_monitor"]["expect"]["decisions"]
+    assert k["outputs.s00b_ticket_facts.rows_derived.0.has_monitor"] == 0
+    assert k["calls.lc-rsa-order-read.getOrderHistory"] == 0
 
 
 def test_every_key_the_workflow_reads_is_in_the_select_and_every_fixture_answer_fits_it():

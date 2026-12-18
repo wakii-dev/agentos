@@ -101,14 +101,14 @@ def test_every_conclusion_goes_through_w1_02_and_no_w1_04_lane_is_left():
 
 def test_versions_overlay_note_and_the_w1_rows_that_hand_the_ask_to_the_use_case():
     pack = _load(W2)
-    assert pack["pack_version"] == _load(OVERLAY)["pack"]["pack_version"] == "0.7.110"
+    assert pack["pack_version"] == _load(OVERLAY)["pack"]["pack_version"] == "0.7.111"
     assert wf_of(pack)["version"] == "1.4.0" and wf_of(pack, "wf_ams_sr_23_1")["version"] == "1.2.0"
     assert sum("#3354" in n for n in pack["_comment"]) == 1
     assert "ams_use_case_fields 1.62.0 của W1" in next(n for n in pack["_comment"] if "#3354" in n)  # the note names the shipped table version
     w1 = _load(W1)
     table = next(t for t in w1["tables"] if t["name"] == "ams_use_case_fields")
     rows = {(r["project"], r["use_case"]): r for r in table["rows"]}
-    assert table["version"] == "1.62.0"
+    assert table["version"] == "1.63.0"
     assert rows[("VADS", "SR-02.1-VAC")]["required_in_use_case"] is True and rows[("FADS", "SR-23.1")]["required_in_use_case"] is True
     assert rows[("VADS", "SR-02.2-VAC")]["required_in_use_case"] is False  # only the two UCs of #3354 change
 

@@ -109,4 +109,4 @@ def test_more_images_changes_the_text_so_the_reply_gets_through():
 
 def test_w1_01_version_bumped():
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")
-    assert wf["version"] == "1.172.0"
+    assert wf["version"] == "1.172.1"
