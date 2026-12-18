@@ -147,7 +147,8 @@ def _timings(store: Any, cfg: Any, rows: list[Mapping[str, Any]]) -> dict[Ticket
     asked = [{"tenant_id": t, "item_key": k, "received_at": _received(r)}
              for (t, k), r in first.items()]
     return tm.timing_rows(store, tickets=asked, write_skill=role.write_skill,
-                          list_skill=role.list_skill)
+                          list_skill=role.list_skill, write_tool=role.write_tool,
+                          list_tool=role.list_tool)
 
 
 def _merged(row: dict[str, Any], st: jira.JiraStatus | None, t: Mapping[str, Any] | None

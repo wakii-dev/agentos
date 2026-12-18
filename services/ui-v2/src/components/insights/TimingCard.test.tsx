@@ -13,6 +13,28 @@ const BLOCK: TimingBlock = {
 };
 
 describe("TimingCard (R-21)", () => {
+  it("vẽ thanh xếp chồng theo trạng thái được chuyển tới, rộng theo giờ trung bình; Tổng không có đoạn", () => {
+    const onOpen = vi.fn();
+    render(<TimingCard block={BLOCK} onOpen={onOpen} />);
+    expect(screen.getByTestId("timing-bar").getAttribute("aria-label")).toBe("Thời gian trung bình theo trạng thái được chuyển tới");
+    expect(screen.getByTestId("timing-seg-In Progress").style.flexGrow).toBe("3600");
+    expect(screen.getByTestId("timing-seg-unknown").textContent).toBe("25:00");   // đoạn đủ rộng in giờ:phút
+    expect(screen.getByTestId("timing-seg-Confirm").textContent).toBe("");         // 60 s: quá hẹp, chỉ rê chuột
+    expect(screen.getByTestId("timing-seg-unknown").className).toContain("bg-muted");
+    expect(screen.queryByTestId("timing-seg-total")).toBeNull();
+    expect(screen.getByTestId("timing-seg-In Progress").getAttribute("aria-label"))
+      .toBe("In Progress · trung bình 1:00 (giờ:phút) · 280 ticket. Mở danh sách nguồn.");
+    fireEvent.click(screen.getByTestId("timing-seg-In Progress"));
+    expect(onOpen).toHaveBeenCalledWith({ metric: "timing", value: "In Progress", period: "current" });
+  });
+
+  it("chưa có số trung bình (null) ⇒ không vẽ đoạn cho dòng đó", () => {
+    render(<TimingCard block={{ total: { avg_seconds: null, count: 0 }, statuses: [{ status: "Confirm", avg_seconds: null, count: 0 }, { status: "Testing", avg_seconds: 120, count: 2 }] }} onOpen={vi.fn()} />);
+    expect(screen.queryByTestId("timing-seg-Confirm")).toBeNull();
+    expect(screen.getByTestId("timing-seg-Testing")).toBeTruthy();
+    expect(screen.getByTestId("timing-status-Confirm-avg").textContent).toBe("—");
+  });
+
   it("hiện thời gian trung bình giờ:phút và số ticket của Tổng và từng trạng thái", () => {
     render(<TimingCard block={BLOCK} onOpen={vi.fn()} />);
     expect(screen.getByTestId("block-timing").textContent).toContain("Thời gian xử lý tự động");

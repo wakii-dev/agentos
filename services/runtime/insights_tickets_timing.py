@@ -9,9 +9,11 @@ Where it comes from — the ledger, never Jira (Jira has no history for a person
 
 * the ticket's tree of runs: every ``run_spawns`` run of the ticket (any origin) + their
   ``parent_run_id`` children (the same tree ``insights_tickets_sql.TREE_SQL`` walks);
-* a move = a succeeded ``tool_invocations`` row of ``write_skill`` in that tree, at
+* a move = a succeeded ``tool_invocations`` row of ``write_skill`` in that tree (or, when the row
+  has no ``skill_id``, one whose ``tool_name`` is the pack's ``write_tool``), at
   ``finished_at``; the transition asked for is ``request_redacted ->> 'transition_id'``;
-* its target status = the ``{id, to}`` element of the output of a ``list_skill`` step of the SAME
+* its target status = the ``{id, to}`` element of the output of a ``list_skill`` step (likewise
+  ``list_tool``) of the SAME
   run (``run_steps.outputs_json``, at the top level or under ``output``) with that id. No match
   ⇒ :data:`UNKNOWN`, still counted in the total;
 * waiting = the sum of ``decided_at - created_at`` of the approvals decided (approved / rejected)
@@ -57,23 +59,30 @@ tree (tenant_id, item_key, run_id) AS (
 SELECT tenant_id, item_key, run_id FROM tree
 """
 
-#: (b) The succeeded ``write_skill`` calls of the named runs (``outputs_json`` not touched).
+#: (b) The succeeded ``write_skill`` calls of the named runs (``outputs_json`` not touched). A call
+#: made through a workflow step can have no ``skill_id`` in the ledger (only its ``tool_name``): it
+#: counts when the pack names the skill's tool (``write_tool``; ``NULL`` = not named = skill id only).
 MOVES_SQL = f"""
 SELECT t.run_id, t.step_id, COALESCE(t.finished_at, t.started_at) AS moved_at,
        t.request_redacted ->> %(id_field)s::text AS transition_id
 FROM {TABLE_INVOCATIONS} t
 WHERE t.tenant_id = ANY(%(tenants)s::text[]) AND t.run_id = ANY(%(run_ids)s::text[])
-  AND t.skill_id = %(write_skill)s::text AND t.status = 'succeeded'
+  AND (t.skill_id = %(write_skill)s::text
+       OR (t.skill_id IS NULL AND t.tool_name = %(write_tool)s::text))
+  AND t.status = 'succeeded'
 """
 
 #: (c) The output of each succeeded ``list_skill`` step of the named runs, once per step (a
 #: retried step has several ledger rows); the ledger row finds the step as in ``monitor_of``.
+#: Same skill-or-tool match as (b), with ``list_tool``.
 LISTS_SQL = f"""
 SELECT DISTINCT ON (s.run_id, s.step_id) s.run_id, s.step_id, t.finished_at, s.outputs_json
 FROM {TABLE_INVOCATIONS} t
 JOIN run_steps s ON s.run_id = t.run_id AND s.step_id = t.step_id
 WHERE t.tenant_id = ANY(%(tenants)s::text[]) AND t.run_id = ANY(%(run_ids)s::text[])
-  AND t.skill_id = %(list_skill)s::text AND t.status = 'succeeded'
+  AND (t.skill_id = %(list_skill)s::text
+       OR (t.skill_id IS NULL AND t.tool_name = %(list_tool)s::text))
+  AND t.status = 'succeeded'
 ORDER BY s.run_id, s.step_id, t.finished_at DESC NULLS LAST
 """
 
@@ -165,12 +174,15 @@ def _one(received: datetime, moves: list[tuple[datetime, str]], waits: list[tupl
         "waiting_seconds": sum(w for decided, w in waits if decided <= last_at)}
 
 
-def timing_rows(store: Any, *, tickets: list[dict[str, Any]], write_skill: str, list_skill: str
+def timing_rows(store: Any, *, tickets: list[dict[str, Any]], write_skill: str, list_skill: str,
+                write_tool: str | None = None, list_tool: str | None = None
                 ) -> dict[Ticket, dict[str, Any]]:
     """``{(tenant_id, item_key): timing}`` of each ticket (``tenant_id``, ``item_key``,
     ``received_at``): ``moved_by_worker``, ``moves`` = ``[{status, at, seconds}]`` (first arrival
     at each status, in time order), ``total_seconds`` (to the last move), ``last_status``,
-    ``waiting_seconds``. No move ⇒ ``moved_by_worker`` False and the numbers ``None``."""
+    ``waiting_seconds``. No move ⇒ ``moved_by_worker`` False and the numbers ``None``.
+    ``write_tool`` / ``list_tool`` = the tool each skill calls: a ledger row with no ``skill_id``
+    still counts when its ``tool_name`` is that tool."""
     received = {(t["tenant_id"], str(t["item_key"])): t["received_at"] for t in tickets}
     if not received:
         return {}
@@ -183,10 +195,10 @@ def timing_rows(store: Any, *, tickets: list[dict[str, Any]], write_skill: str, 
     run_ids = sorted({run for runs in runs_of.values() for run in runs})
     moves = (fetch(store, MOVES_SQL, {
         "tenants": sorted({t for t, _ in named}), "run_ids": run_ids, "write_skill": write_skill,
-        "id_field": TRANSITION_ID_FIELD}) if run_ids else [])
+        "write_tool": write_tool, "id_field": TRANSITION_ID_FIELD}) if run_ids else [])
     by_run = _group(moves, "run_id")
     moved = [t for t in named if any(run in by_run for run in runs_of[t])]
-    lists = _lists(store, named, sorted(by_run), list_skill)
+    lists = _lists(store, named, sorted(by_run), list_skill, list_tool)
     waits = _waits(store, sorted({run for t in moved for run in runs_of[t]}))
     out: dict[Ticket, dict[str, Any]] = {}
     for ticket in named:
@@ -200,13 +212,13 @@ def timing_rows(store: Any, *, tickets: list[dict[str, Any]], write_skill: str, 
     return out
 
 
-def _lists(store: Any, named: list[Ticket], run_ids: list[str], list_skill: str
-           ) -> dict[str, list[tuple[datetime | None, dict[str, str]]]]:
+def _lists(store: Any, named: list[Ticket], run_ids: list[str], list_skill: str,
+           list_tool: str | None) -> dict[str, list[tuple[datetime | None, dict[str, str]]]]:
     """``{run_id: [(finished_at, {id: status})]}`` of the list steps of ``run_ids``."""
     if not run_ids:
         return {}
     rows = fetch(store, LISTS_SQL, {"tenants": sorted({t for t, _ in named}), "run_ids": run_ids,
-                                    "list_skill": list_skill})
+                                    "list_skill": list_skill, "list_tool": list_tool})
     out: dict[str, list[tuple[datetime | None, dict[str, str]]]] = {}
     for r in rows:
         out.setdefault(str(r["run_id"]), []).append(

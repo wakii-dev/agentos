@@ -36,7 +36,8 @@ def _dept(*, transitions=True, conclude=True):
     if conclude:
         block["conclude"] = {"workflow": "wf_done"}
     if transitions:
-        block["transitions"] = {"write_skill": "w_move", "list_skill": "w_list"}
+        block["transitions"] = {"write_skill": "w_move", "list_skill": "w_list",
+                                "write_tool": "t_move", "list_tool": "t_list"}
     return it.Department("dept_x", "Phòng X", parse({
         "slug": "dept_x", "name": "Pack X", "insights": block}).insights)
 
@@ -62,9 +63,10 @@ class Doubles:
             raise self.raises
         return {t: self.answers[t] for t in tickets if t in self.answers}
 
-    def timing_rows(self, store, *, tickets, write_skill, list_skill):
+    def timing_rows(self, store, *, tickets, write_skill, list_skill, write_tool=None,
+                    list_tool=None):
         self.timing_calls.append({"tickets": list(tickets), "write": write_skill,
-                                  "list": list_skill})
+                                  "list": list_skill, "tools": (write_tool, list_tool)})
         return {(t["tenant_id"], t["item_key"]): self.moves[(t["tenant_id"], t["item_key"])]
                 for t in tickets if (t["tenant_id"], t["item_key"]) in self.moves}
 
@@ -103,6 +105,7 @@ def test_one_read_covers_both_periods_and_every_row_gets_its_facts(reads):
     assert call["tickets"] == [("t1", "AB-1"), ("t1", "AB-2"), ("t2", "AB-1")]   # distinct, sorted
     timed = reads.timing_calls[0]
     assert (timed["write"], timed["list"]) == ("w_move", "w_list")
+    assert timed["tools"] == ("t_move", "t_list")      # the tool names reach the ledger match
     assert [(t["tenant_id"], t["item_key"]) for t in timed["tickets"]] == call["tickets"]
     assert all(t["received_at"] == datetime(2026, 12, 16, 3, 0, tzinfo=timezone.utc)
                for t in timed["tickets"])

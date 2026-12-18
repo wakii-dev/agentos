@@ -545,6 +545,10 @@ def test_insights_new_keys_are_valid_and_parsed():
     assert cfg.conclude.hold_path == ("s_reply", "rows", "0", "keep")
     assert (cfg.transitions.write_skill, cfg.transitions.list_skill) == (
         "skill_write", "skill_list")
+    assert (cfg.transitions.write_tool, cfg.transitions.list_tool) == (None, None)
+    tools = _insights({"transitions": {"write_skill": "a", "list_skill": "b",
+                                       "write_tool": "t_w", "list_tool": "t_l"}}).insights
+    assert (tools.transitions.write_tool, tools.transitions.list_tool) == ("t_w", "t_l")
 
 
 def test_insights_new_keys_are_optional():
@@ -570,6 +574,10 @@ def test_insights_new_keys_are_optional():
     ({"transitions": {"write_skill": "a"}}, "non-empty string"),
     ({"transitions": {"list_skill": "b"}}, "non-empty string"),
     ({"transitions": []}, "must be an object"),
+    ({"transitions": {"write_skill": "a", "list_skill": "b", "write_tool": ""}},
+     "non-empty string"),
+    ({"transitions": {"write_skill": "a", "list_skill": "b", "list_tool": 5}},
+     "non-empty string"),
 ])
 def test_insights_bad_new_keys_fail_loud(block, needle):
     with pytest.raises(DomainPackError, match=needle):
@@ -579,7 +587,10 @@ def test_insights_bad_new_keys_fail_loud(block, needle):
 def test_ams_pack_declares_what_the_dashboard_reads():
     cfg = _ams_pack().insights
     assert (cfg.intake.read_skill, cfg.intake.created_field, cfg.intake.monitor_field) == (
-        "mcp_jira_jira_get_issue", "created", "monitor_name")
+        "mcp_jira_jira_get_issue", "created", "monitor")
     assert cfg.conclude.hold_path == ("s01b_reply_check", "rows_derived", "0", "keep_status_run")
     assert (cfg.transitions.write_skill, cfg.transitions.list_skill) == (
         "mcp_jira_write_jira_transition", "mcp_jira_jira_get_transitions")
+    # the ledger of a workflow step names only the tool, never the skill (#3377)
+    assert (cfg.transitions.write_tool, cfg.transitions.list_tool) == (
+        "jira_transition", "jira_get_transitions")
