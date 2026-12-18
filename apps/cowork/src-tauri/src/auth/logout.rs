@@ -6,8 +6,13 @@
 //! already authenticated as different user … Please sign out first." The URL is
 //! the realm's `end_session_endpoint` (`{issuer}/protocol/openid-connect/logout`,
 //! built like every other endpoint) with `client_id` and, when this run still
-//! holds one, `id_token_hint`. No `post_logout_redirect_uri`: the client has none
-//! registered, so Keycloak shows its own "logged out" page.
+//! holds one, `id_token_hint`.
+//!
+//! **Coming back (#3374).** With a loopback listener bound, the URL also carries
+//! `post_logout_redirect_uri` (`http://127.0.0.1:<port>/signed-out`, registered on the
+//! client without a port like the login redirect) and a `state`. Keycloak sends the
+//! browser there only once the whole logout is over, the company IdP's leg included;
+//! until then this app must not end the same session on the realm.
 
 use std::time::Duration;
 
@@ -16,9 +21,17 @@ use url::Url;
 use super::{AuthError, OidcConfig};
 use crate::keychain::Secret;
 
+/// Where Keycloak sends the browser back once the logout is over.
+pub(super) const SIGNED_OUT_PATH: &str = "/signed-out";
+
 /// The logout URL to open in the system browser. `id_token_hint` lets Keycloak
 /// end the session without asking; without it Keycloak asks for confirmation.
-pub fn logout_url(config: &OidcConfig, id_token_hint: Option<&Secret>) -> Result<Url, AuthError> {
+/// `back` is `(post_logout_redirect_uri, state)` when a listener waits for the browser.
+pub fn logout_url(
+    config: &OidcConfig,
+    id_token_hint: Option<&Secret>,
+    back: Option<(&str, &str)>,
+) -> Result<Url, AuthError> {
     let mut url = config.endpoint("logout")?;
     {
         let mut query = url.query_pairs_mut();
@@ -26,8 +39,24 @@ pub fn logout_url(config: &OidcConfig, id_token_hint: Option<&Secret>) -> Result
         if let Some(hint) = id_token_hint.filter(|hint| !hint.is_empty()) {
             query.append_pair("id_token_hint", hint.expose());
         }
+        if let Some((redirect_uri, state)) = back {
+            query.append_pair("post_logout_redirect_uri", redirect_uri);
+            query.append_pair("state", state);
+        }
     }
     Ok(url)
+}
+
+/// `true` when `target` (`/signed-out?state=…`, as the browser sent it) is Keycloak
+/// sending back the logout this app started: the path and the `state` both match.
+pub(super) fn is_signed_out(target: &str, expected_state: &str) -> bool {
+    let Ok(url) = Url::parse("http://127.0.0.1").and_then(|base| base.join(target)) else {
+        return false;
+    };
+    url.path() == SIGNED_OUT_PATH
+        && url
+            .query_pairs()
+            .any(|(key, value)| key == "state" && value == expected_state)
 }
 
 /// Ends this app's OWN session on the realm (#3301). The browser logout above does not:
@@ -75,7 +104,7 @@ mod tests {
     #[test]
     fn the_logout_url_is_the_realms_end_session_endpoint_with_the_hint() {
         let hint = Secret::new("id-token-value");
-        let url = logout_url(&config(), Some(&hint)).unwrap();
+        let url = logout_url(&config(), Some(&hint), None).unwrap();
         assert_eq!(url.scheme(), "https");
         assert_eq!(url.host_str(), Some("kc.example.com"));
         assert_eq!(url.path(), "/realms/ain-dev/protocol/openid-connect/logout");
@@ -86,20 +115,46 @@ mod tests {
                 ("id_token_hint".into(), "id-token-value".into()),
             ]
         );
-        // No redirect the client has not registered.
+        // No way back unless a listener waits for it.
         assert!(!url.as_str().contains("post_logout_redirect_uri"));
+    }
+
+    #[test]
+    fn a_waiting_listener_gets_the_browser_back_with_its_state() {
+        let back = Some(("http://127.0.0.1:5123/signed-out", "st-9"));
+        let url = logout_url(&config(), None, back).unwrap();
+        assert_eq!(
+            pairs(&url),
+            vec![
+                ("client_id".into(), CLIENT_ID.into()),
+                (
+                    "post_logout_redirect_uri".into(),
+                    "http://127.0.0.1:5123/signed-out".into()
+                ),
+                ("state".into(), "st-9".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn only_the_signed_out_path_with_its_own_state_counts_as_back() {
+        assert!(is_signed_out("/signed-out?state=st-9", "st-9"));
+        assert!(!is_signed_out("/signed-out?state=other", "st-9"));
+        assert!(!is_signed_out("/signed-out", "st-9"));
+        assert!(!is_signed_out("/callback?state=st-9", "st-9"));
+        assert!(!is_signed_out("/favicon.ico", "st-9"));
     }
 
     #[test]
     fn without_an_id_token_the_logout_url_names_only_the_client() {
         for hint in [None, Some(Secret::new(""))] {
-            let url = logout_url(&config(), hint.as_ref()).unwrap();
+            let url = logout_url(&config(), hint.as_ref(), None).unwrap();
             assert_eq!(pairs(&url), vec![("client_id".into(), CLIENT_ID.into())]);
         }
         // A trailing slash on the issuer does not double the path separator.
         let slash = OidcConfig::new("https://kc.example.com/realms/ain-dev/", CLIENT_ID).unwrap();
         assert_eq!(
-            logout_url(&slash, None).unwrap().path(),
+            logout_url(&slash, None, None).unwrap().path(),
             "/realms/ain-dev/protocol/openid-connect/logout"
         );
     }

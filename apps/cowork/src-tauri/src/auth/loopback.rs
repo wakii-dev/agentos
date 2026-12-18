@@ -17,9 +17,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
+use super::logout::{SIGNED_OUT_PATH, is_signed_out};
 use super::{AuthError, CALLBACK_PATH, parse_callback};
 
-/// How long the listener waits for the browser redirect before giving up.
+/// How long the listener waits for the browser redirect before giving up (login and logout).
 const CALLBACK_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// Longest gap between two cancel checks while waiting.
@@ -85,6 +86,15 @@ impl LoopbackRedirect {
     /// Binds an ephemeral port on 127.0.0.1 **only** — never `0.0.0.0`, which
     /// would expose the callback to the local network.
     pub fn bind() -> Result<Self, AuthError> {
+        Self::bind_at(CALLBACK_PATH)
+    }
+
+    /// The same listener for the browser's way back from the realm's logout (#3374).
+    pub fn bind_sign_out() -> Result<Self, AuthError> {
+        Self::bind_at(SIGNED_OUT_PATH)
+    }
+
+    fn bind_at(path: &str) -> Result<Self, AuthError> {
         let server =
             tiny_http::Server::http("127.0.0.1:0").map_err(|e| AuthError::Bind(e.to_string()))?;
         let port = server
@@ -93,7 +103,7 @@ impl LoopbackRedirect {
             .ok_or_else(|| AuthError::Bind("no_ip_addr".into()))?
             .port();
         Ok(Self {
-            redirect_uri: format!("http://127.0.0.1:{port}{CALLBACK_PATH}"),
+            redirect_uri: format!("http://127.0.0.1:{port}{path}"),
             server,
         })
     }
@@ -139,16 +149,9 @@ impl LoopbackRedirect {
                 Err(_) => "Đăng nhập không thành công. Anh chị thử lại trong ứng dụng.",
             };
             let status = if outcome.is_ok() { 200 } else { 400 };
-            let response = tiny_http::Response::from_string(body)
-                .with_status_code(status)
-                .with_header(
-                    "Content-Type: text/plain; charset=utf-8"
-                        .parse::<tiny_http::Header>()
-                        .expect("static header parses"),
-                );
             // Answer before returning so the browser tab does not hang; a failed
             // write must not lose an otherwise valid code.
-            let _ = request.respond(response);
+            let _ = request.respond(text(body, status));
             match outcome {
                 Ok(code) => return Ok(code),
                 // A 404-ish request (wrong path) is noise: keep waiting.
@@ -158,6 +161,47 @@ impl LoopbackRedirect {
         }
         Err(AuthError::Timeout)
     }
+
+    /// Serves until the browser comes back from the realm's logout with `expected_state`
+    /// (`true`), or gives up after [`CALLBACK_TIMEOUT`] (`false`): a closed tab or a
+    /// confirmation nobody clicks must not keep the session alive for long. Anything else
+    /// that knocks gets a 404 and does not end the wait. Blocking, like the login wait.
+    pub fn wait_for_sign_out(self, expected_state: &str) -> bool {
+        self.wait_sign_out_until(expected_state, Instant::now() + CALLBACK_TIMEOUT)
+    }
+
+    fn wait_sign_out_until(self, expected_state: &str, deadline: Instant) -> bool {
+        while Instant::now() < deadline {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            let request = match self.server.recv_timeout(remaining.min(WAIT_TICK)) {
+                Ok(Some(request)) => request,
+                Ok(None) => continue,
+                Err(_) => return false,
+            };
+            let back = is_signed_out(request.url(), expected_state);
+            let reply = if back {
+                text("Đã đăng xuất. Anh chị đóng tab này được rồi.", 200)
+            } else {
+                text("Không tìm thấy.", 404)
+            };
+            let _ = request.respond(reply);
+            if back {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+/// A plain-text answer to the browser.
+fn text(body: &str, status: u16) -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
+    tiny_http::Response::from_string(body)
+        .with_status_code(status)
+        .with_header(
+            "Content-Type: text/plain; charset=utf-8"
+                .parse::<tiny_http::Header>()
+                .expect("static header parses"),
+        )
 }
 
 #[cfg(test)]
@@ -257,6 +301,52 @@ mod tests {
         assert_eq!(ticket.check(), Ok(()));
         gate.cancel();
         assert_eq!(ticket.check(), Err(AuthError::Cancelled));
+    }
+
+    /// Sends `target` to the listener behind `uri` as a browser would; the status line.
+    fn knock(uri: &str, path: &str, target: &str) -> String {
+        let addr = uri
+            .trim_start_matches("http://")
+            .trim_end_matches(path)
+            .to_string();
+        let mut stream = TcpStream::connect(&addr).expect("connect");
+        let request = format!("GET {target} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+        stream.write_all(request.as_bytes()).expect("write");
+        let mut reply = String::new();
+        let _ = stream.read_to_string(&mut reply);
+        reply.lines().next().unwrap_or_default().to_string()
+    }
+
+    #[test]
+    fn the_sign_out_wait_ends_only_when_the_browser_is_back_with_its_state() {
+        let back = LoopbackRedirect::bind_sign_out().expect("bind loopback");
+        let uri = back.redirect_uri().to_string();
+        assert!(
+            uri.starts_with("http://127.0.0.1:") && uri.ends_with("/signed-out"),
+            "{uri}"
+        );
+        let waiter = std::thread::spawn(move || back.wait_sign_out_until("st-9", far_deadline()));
+        assert_eq!(
+            knock(&uri, SIGNED_OUT_PATH, "/favicon.ico"),
+            "HTTP/1.1 404 Not Found"
+        );
+        assert_eq!(
+            knock(&uri, SIGNED_OUT_PATH, "/signed-out?state=forged"),
+            "HTTP/1.1 404 Not Found"
+        );
+        assert!(!waiter.is_finished(), "noise must not end the wait");
+        assert_eq!(
+            knock(&uri, SIGNED_OUT_PATH, "/signed-out?state=st-9"),
+            "HTTP/1.1 200 OK"
+        );
+        assert!(waiter.join().expect("wait thread"));
+    }
+
+    #[test]
+    fn the_sign_out_wait_gives_up_in_time() {
+        let back = LoopbackRedirect::bind_sign_out().expect("bind loopback");
+        let deadline = Instant::now() + Duration::from_millis(50);
+        assert!(!back.wait_sign_out_until("st-9", deadline));
     }
 
     #[test]

@@ -95,6 +95,15 @@ fn the_access_token_never_outlives_the_sign_in() {
 
 /// What the realm was asked while `work` ran against it: `(status, bodies)`.
 async fn realm(status: u16, hits: usize, host: &HostState) -> Vec<String> {
+    realm_with(status, hits, host, false).await
+}
+
+/// The same for the pass made when the app quits.
+async fn realm_at_exit(host: &HostState) -> Vec<String> {
+    realm_with(204, 1, host, true).await
+}
+
+async fn realm_with(status: u16, hits: usize, host: &HostState, at_exit: bool) -> Vec<String> {
     let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
     let issuer = format!("http://{}/realms/r", server.server_addr().to_ip().unwrap());
     let seen = std::thread::spawn(move || {
@@ -111,7 +120,11 @@ async fn realm(status: u16, hits: usize, host: &HostState) -> Vec<String> {
         bodies
     });
     let config = auth::OidcConfig::new(&issuer, "rai-cowork").unwrap();
-    host.end_old_sessions(&config).await;
+    if at_exit {
+        host.end_old_sessions_at_exit(&config).await;
+    } else {
+        host.end_old_sessions(&config).await;
+    }
     let bodies = seen.join().unwrap();
     assert_eq!(bodies.len(), hits, "{bodies:?}");
     bodies
@@ -179,6 +192,35 @@ async fn nothing_is_ended_while_the_person_is_at_the_login_page() {
     host.discard(tokens("late", "a"));
     let sent = realm(204, 1, &host).await;
     assert!(sent[0].contains("refresh_token=late"));
+}
+
+#[tokio::test]
+async fn nothing_is_ended_until_the_browser_is_back_from_the_logout() {
+    // #3374: the realm's logout page leaves for the company IdP and comes back for this very
+    // session; ending it meanwhile shows the person Keycloak's error page.
+    let host = host();
+    adopt(&host, &of_session("one", "a"));
+    let (signed_out, browser_busy) = host.sign_out_held();
+    signed_out.unwrap();
+    assert!(!host.status().authenticated);
+    realm(204, 0, &host).await; // a keeper tick while the browser is away
+    // The hold is owned: the task that waits for the browser gives it back.
+    tokio::spawn(async move { drop(browser_busy) })
+        .await
+        .unwrap();
+    let sent = realm(204, 1, &host).await;
+    assert!(sent[0].contains(of_session("one", "a").refresh.expose()));
+}
+
+#[tokio::test]
+async fn quitting_while_the_browser_logs_out_still_ends_the_session() {
+    let host = host();
+    adopt(&host, &of_session("one", "a"));
+    let (signed_out, _browser_busy) = host.sign_out_held();
+    signed_out.unwrap();
+    let sent = realm_at_exit(&host).await;
+    assert!(sent[0].contains(of_session("one", "a").refresh.expose()));
+    realm(204, 0, &host).await; // nothing left for later
 }
 
 #[tokio::test]
