@@ -99,7 +99,8 @@ async fn an_approval_that_no_page_has_is_reported_as_not_pending() {
     let (port, seen) = paging_core(big_inbox(), 2).await;
     let found = find_pending(&core(port), "b", "appr_9").await.unwrap();
     assert!(found.is_none());
-    assert_eq!(seen.lock().unwrap().len(), 3);
+    // Three pages, then the first one again.
+    assert_eq!(seen.lock().unwrap().len(), 4);
 }
 
 #[tokio::test]
@@ -123,10 +124,54 @@ async fn an_empty_inbox_is_an_empty_list() {
 
 #[tokio::test]
 async fn an_answer_that_is_not_a_page_is_an_error_not_an_empty_inbox() {
-    let (port, _seen) = serve(|_| json!({ "detail": "?" })).await;
-    let core = core(port);
-    assert!(read_all(&core, "b", Some("pending")).await.is_err());
-    assert!(find_pending(&core, "b", "appr_1").await.is_err());
+    for body in [json!({ "detail": "?" }), json!([]), json!("?"), Value::Null] {
+        let (port, _seen) = serve(move |_| body.clone()).await;
+        let core = core(port);
+        for err in [
+            read_all(&core, "b", Some("pending")).await.unwrap_err(),
+            find_pending(&core, "b", "appr_1").await.unwrap_err(),
+        ] {
+            assert!(err.to_string().contains("approvals_page_shape"), "{err}");
+        }
+    }
+}
+
+/// The card at the cursor comes back to the top after page 1: the core resumes
+/// after it, so page 2 gives page 1 again, and `appr_3` moved up unseen.
+#[tokio::test]
+async fn a_card_that_moves_during_the_read_is_shown_once_and_still_opens() {
+    let page = |ids: &[&str], next: Option<&str>| {
+        let items: Vec<_> = ids.iter().map(|id| json!({ "approval_id": id })).collect();
+        json!({ "items": items, "next_cursor": next })
+    };
+    let (port, _seen) = serve(move |target| {
+        if target.contains("cursor=c3") {
+            page(&["appr_4"], None)
+        } else if target.contains("cursor=c2") {
+            page(&["appr_1", "appr_2"], Some("c3"))
+        } else {
+            page(&["appr_1", "appr_2"], Some("c2"))
+        }
+    })
+    .await;
+    let rows = read_all(&core(port), "b", Some("pending")).await.unwrap();
+    assert_eq!(rows.as_array().unwrap().len(), 3, "{rows}");
+
+    let first_reads = Mutex::new(0);
+    let (port, _seen) = serve(move |target| {
+        if target.contains("cursor=c2") {
+            return page(&["appr_4"], None);
+        }
+        let mut reads = first_reads.lock().unwrap();
+        *reads += 1;
+        match *reads {
+            1 => page(&["appr_1", "appr_2"], Some("c2")),
+            _ => page(&["appr_3", "appr_1"], Some("c1")),
+        }
+    })
+    .await;
+    let found = find_pending(&core(port), "b", "appr_3").await.unwrap();
+    assert!(found.is_some());
 }
 
 #[tokio::test]
