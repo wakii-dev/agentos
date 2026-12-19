@@ -28,6 +28,7 @@ use serde::{Deserialize, Serialize, Serializer};
 use tauri::{Emitter as _, Manager as _};
 
 use crate::app_update::{self, UpdateError, UpdateStatus};
+use crate::approval_pages;
 use crate::auth::{self, AuthError};
 use crate::chat::{self, ChunkSink, StreamChunk, StreamEnd};
 use crate::http::{HttpError, safe_header_value, safe_id};
@@ -343,13 +344,7 @@ pub async fn approvals_list(
 ) -> Result<serde_json::Value, IpcError> {
     let status = validate_state(status.as_deref(), APPROVAL_STATES)?;
     let bearer = state.bearer().await?;
-    let mut request = state
-        .core()
-        .request(reqwest::Method::GET, &["approvals"], &bearer, &[])?;
-    if let Some(state_filter) = status.as_deref() {
-        request = request.query(&[("status", state_filter)]);
-    }
-    Ok(state.core().json("approvals.list", request).await?)
+    approval_pages::read_all(state.core(), &bearer, status.as_deref()).await
 }
 
 /// `approvals_review` — open the host-owned decision window for one approval.
@@ -365,12 +360,8 @@ pub async fn approvals_review(
 ) -> Result<(), IpcError> {
     let approval_id = safe_id("approval_id", &approval_id)?;
     let bearer = state.bearer().await?;
-    let request = state
-        .core()
-        .request(reqwest::Method::GET, &["approvals"], &bearer, &[])?
-        .query(&[("status", "pending")]);
-    let rows = state.core().json("approvals.review", request).await?;
-    let row = find_approval(&rows, &approval_id)
+    let row = approval_pages::find_pending(state.core(), &bearer, &approval_id)
+        .await?
         .ok_or_else(|| IpcError::InvalidRequest(format!("approval_not_pending:{approval_id}")))?;
 
     let window = app
@@ -384,14 +375,6 @@ pub async fn approvals_review(
         .and_then(|()| window.set_focus())
         .map_err(|e| IpcError::Host(format!("window_show:{e}")))?;
     Ok(())
-}
-
-/// Picks one row out of a `GET /approvals` array by id.
-pub fn find_approval(rows: &serde_json::Value, approval_id: &str) -> Option<serde_json::Value> {
-    rows.as_array()?
-        .iter()
-        .find(|row| row.get("approval_id").and_then(|v| v.as_str()) == Some(approval_id))
-        .cloned()
 }
 
 /// `approvals_decide_native` — `POST /approvals/{id}/decide`.
@@ -660,20 +643,6 @@ mod tests {
         // A decision may only be one of two values — `pending` is not a decision.
         assert!(validate_state(Some("pending"), DECISION_STATES).is_err());
         assert!(validate_state(Some("rejected"), DECISION_STATES).is_ok());
-    }
-
-    #[test]
-    fn find_approval_matches_by_id_only() {
-        let rows = serde_json::json!([
-            { "approval_id": "appr_1", "run_id": "run_1" },
-            { "approval_id": "appr_2", "run_id": "run_2" },
-        ]);
-        assert_eq!(
-            find_approval(&rows, "appr_2").unwrap()["run_id"],
-            serde_json::json!("run_2")
-        );
-        assert!(find_approval(&rows, "appr_3").is_none());
-        assert!(find_approval(&serde_json::json!({}), "appr_1").is_none());
     }
 
     #[test]

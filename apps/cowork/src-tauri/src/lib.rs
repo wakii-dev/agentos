@@ -33,6 +33,7 @@
 //! `file_write` jobs, which this build refuses loudly rather than attempting.
 
 pub mod app_update;
+pub mod approval_pages;
 pub mod auth;
 pub mod bridge;
 pub mod browser_detect;
