@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Plan: platform-build-plan</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 920px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Plan chi tiết xây dựng nền tảng — từ skeleton đến 100 nhân viên</h1>
+  <div class="sub">Plan slug <code>platform-build-plan</code> · Born 2026-12-22 · Thực thi sau khi duyệt spec · Mỗi giai đoạn có exit gate LỆNH, xong mới qua giai đoạn kế</div>
+
+  <h2>Tổng quan giai đoạn</h2>
+  <section class="card">
+    <table>
+      <tr><th>Phase</th><th>Gộp từ</th><th>Nội dung</th><th>Kết quả người dùng thấy</th></tr>
+      <tr><td><strong>Phase 1</strong><br>Nền + Login</td><td>P0 + P1</td><td>Commit dọn nền · dọn test residue · pin deps · decision log · smoke · handoff · auth local + /login</td><td>Repo sạch, gates xanh, đăng nhập được</td></tr>
+      <tr><td><strong>Phase 2</strong><br>Bản đồ + Chat thật</td><td>P2 + P3</td><td>JARVIS node-map + mock · hook chung R-8 · ChatPanel · khu Wakii thật · duyệt gate tại chỗ</td><td><strong>Milestone demo</strong> — người thật dùng được</td></tr>
+      <tr><td><strong>Phase 3</strong><br>Admin + đa team</td><td>P4</td><td>Vai member/lead/admin · /admin (team, repo, kênh chat, audit) · team service · đa team đa project trên bản đồ</td><td>Admin tạo team, chia repo qua Portal</td></tr>
+      <tr><td><strong>Phase 4</strong><br>Server + quy mô</td><td>P5 + P6</td><td>orca-server bundle Linux · runtime agent · LLM gateway queue · load test 100 user · autoscaler</td><td>Worker chạy trên server, tự mở rộng theo tải</td></tr>
+      <tr><td><strong>Phase 5</strong><br>Inbox + vòng học</td><td>P7 + P7b</td><td>REQ inbox (đợt 1 lõi, đợt 2 policy) · Việc của tôi (3 điểm confirm) · DX score + vòng học máy</td><td>Nhiều người giao việc không xung đột; công ty ngày càng dễ phát triển</td></tr>
+    </table>
+    <p class="muted">Tuần tự Phase 1→5 (task id P*.x giữ nguyên trỏ về detail bên dưới). Song song chỉ trong giai đoạn, không chéo giai đoạn (task cùng file đi tuần tự). Ước lượng mỗi giai đoạn ghi ở đầu mục — đo bằng phiên làm việc thật, không phải giờ lý thuyết.</p>
+  </section>
+
+  <h2>Phase 1A — Dọn nền (½ phiên)</h2>
+  <section class="card">
+    <table>
+      <tr><th>#</th><th>Việc</th><th>Chi tiết</th><th>Exit gate (lệnh)</th></tr>
+      <tr><td>0.1</td><td>Commit đợt restructure</td><td>staged 11.6k files: skeleton cleanup + restructure + identity rewrite (1 commit: <code>refactor: donor skeleton restructure</code>)</td><td><code>git status</code> sạch đợt 1</td></tr>
+      <tr><td>0.2</td><td>Commit bridge→api + setup dev</td><td>orca_rpc.py, app route, Makefile local, conftest restore, donor fixes, 4 spec + plan (commit 2: <code>feat: orca rpc facade + local dev setup</code>)</td><td><code>make contracts-check && make ci</code> xanh</td></tr>
+      <tr><td>0.3</td><td>Dọn 337 test residue</td><td>chạy <code>make test</code>, phân loại đỏ: test của mặt đã xoá → xoá; test donor hỏng thật → sửa theo G4.3; so baseline trước/sau</td><td><code>make test</code> 0 failed, 0 error</td></tr>
+      <tr><td>0.4</td><td>Pin deps lỏng lẻo</td><td>pytest-asyncio + ruff vào <code>services/requirements.txt</code> (đã verify phiên bản cài máy)</td><td><code>.venv/bin/pip install -r services/requirements.txt</code> trên venv sạch OK</td></tr>
+      <tr><td>0.5</td><td><strong>Decision log</strong> (đã tạo <code>docs/decisions.md</code> — cập nhật thêm các quyết auth brainstorm)</td><td><code>docs/decisions.md</code> — 1 dòng/quyết định kiến trúc đã chốt (ngày · quyết · lý do ngắn): orca core, hook 1 cửa, 1 ticket 1 session, enum orca verbatim, epic git-flow, bot account commit, ticket-optional + reopen, 2 tầng đánh thức, multi-repo multi-host, admin DB-first… bảo vệ dự án khỏi tranh luận lại khi có người/agent mới</td><td>file tồn tại, ≥20 quyết định, session kế đọc 1 trang hiểu bối cảnh</td></tr>
+      <tr><td>0.6</td><td><strong>make smoke</strong></td><td><code>scripts/smoke.sh</code>: boot api → curl healthz → rpc/status.get (fake token) → login flow → tắt; exit non-zero nếu hỏng. Target <code>smoke</code> trong Makefile</td><td><code>make smoke</code> xanh khi Wakii mở; lỗi rõ khi Wakii tắt</td></tr>
+      <tr><td>0.7</td><td><strong>Handoff + memory</strong></td><td><code>docs/_handoff/platform-session-2026-12-22.md</code>: hiện trạng, quyết chốt, chờ duyệt, bẫy đã gặp (env <code>AGENTOPS_TEST_PG_URL</code> vs <code>AGENTOS…</code>, plan-gate hook, mystery deleter); memory dài hạn ghi đường orca runtime + SOUL.md + team-chat.db paths</td><td>session mới mở handoff + memory là làm tiếp được không cần hỏi lại</td></tr>
+    </table>
+    <p><span class="pill p1">Cần B trước P0:</span> số issue GitLab hoặc duyệt <code>AGENTOS_STATUS_SKIP</code> cho commit.</p>
+  </section>
+
+  <h2>Phase 1B — Login + khung portal (1 phiên)</h2>
+  <section class="card">
+    <table>
+      <tr><th>#</th><th>Việc</th><th>File</th><th>Exit gate</th></tr>
+      <tr><td>1.1</td><td><code>auth_local.py</code>: scrypt hash + JWT issue/verify, secret từ <code>AGENTOS_AUTH_SECRET</code> (fail-closed)</td><td><code>services/api/auth_local.py</code> (mới)</td><td>pytest: issue→verify roundtrip; secret thiếu → raise lúc import</td></tr>
+      <tr><td>1.2</td><td>Routes + middleware: <code>POST /auth/login|logout</code>, <code>GET /auth/me</code>, whitelist healthz/health/metrics, cookie httpOnly</td><td><code>services/api/app.py</code>, <code>services/api/auth_routes.py</code> (mới)</td><td>pytest: sai pass 401 · đúng 200+cookie · /rpc không cookie 401 · healthz mở</td></tr>
+      <tr><td>1.3</td><td>Bảng users: kiểm migration có sẵn — thiếu cột (password_hash…) → migration augment nhỏ trong registry</td><td><code>services/runtime/migrations/</code></td><td><code>make test</code> pass + migrate 2 lần idempotent</td></tr>
+      <tr><td>1.4</td><td>Seed CLI: <code>python -m services.api.create_user email --password-stdin</code></td><td><code>services/api/create_user.py</code> (mới)</td><td>tạo user thật trong agentos_dev, login bằng nó qua curl</td></tr>
+      <tr><td>1.5</td><td>FE: route guard (<code>/auth/me</code> 401 → redirect) + trang <code>/login</code> (JARVIS tối giản) + logout</td><td><code>services/ui-v2/src/</code>: <code>pages/Login.tsx</code>, guard trong App, <code>lib/apiAuth.ts</code></td><td><code>npm run check:fe && npm run test</code> xanh; tay: login sai báo lỗi, đúng vào /</td></tr>
+    </table>
+  </section>
+
+  <h2>Phase 2A — Bản đồ công ty (2 phiên)</h2>
+  <section class="card">
+    <table>
+      <tr><th>#</th><th>Việc</th><th>File</th><th>Exit gate</th></tr>
+      <tr><td>2.1</td><td>Model + snapshot: type Project/Bot/Flow/Gate + <code>useCompanySnapshot</code> (TanStack poll 3s)</td><td><code>ui-v2/src/lib/companyTypes.ts</code>, <code>lib/useCompanySnapshot.ts</code></td><td>tsc + vitest: fixture → snapshot đúng shape</td></tr>
+      <tr><td>2.2</td><td>Mock generator: 3 project (1 "wakii" giả + 2), tick mô phỏng hành vi xấu (kẹt, chết, gate dai)</td><td><code>ui-v2/src/lib/mockCompany.ts</code></td><td>vitest: deterministic seed — 2 lần chạy same seed = same sequence</td></tr>
+      <tr><td>2.3</td><td>Token HUD: <code>--hud-cyan/amber/red/dim/glow</code> vào <code>@theme</code>; nền tối mặc định</td><td><code>ui-v2/src/styles.css</code></td><td>check:tokens pass (ratchet cập nhật 1 lần)</td></tr>
+      <tr><td>2.4</td><td><code>CompanyMap.tsx</code>: canvas 2D — cluster, node (màu trạng thái orca verbatim: working/blocked/waiting/done + dot-variant), luồng Bezier, glow, boot sequence 1s, corner brackets khi chọn</td><td><code>ui-v2/src/components/company/CompanyMap.tsx</code></td><td>vitest render + 60fps với 50 node (measure trong test env không bắt buộc — dev tools kiểm tay, ghi số)</td></tr>
+      <tr><td>2.5</td><td>Tooltip + panel phải <code>BotPanel</code>/<code>GatePanel</code> (slide-in, backdrop-blur) + filter top bar theo trạng thái</td><td><code>components/company/*.tsx</code></td><td>vitest tương tác: click node → panel, filter đổi tập node</td></tr>
+      <tr><td>2.6</td><td>Badge nguồn: khu mock hiện "MOCK", khu orca chết → badge lỗi rõ, không sập trang</td><td><code>CompanyMap.tsx</code></td><td>vitest: source=orca + socket không tồn tại → badge lỗi, phần mock vẫn render</td></tr>
+    </table>
+  </section>
+
+  <h2>Phase 2B — Chat + data thật (2 phiên)</h2>
+  <section class="card">
+    <table>
+      <tr><th>#</th><th>Việc</th><th>File</th><th>Exit gate</th></tr>
+      <tr><td>3.0</td><td><strong>Đo trước khi code:</strong> <code>chat_send</code> với scope mobile qua bridge — được hay chặn (OQ-2). Chblocked → chốt scope riêng user web, cập nhật spec.</td><td>— (curl thật)</td><td>ghi kết quả vào spec company-live-map §Design</td></tr>
+      <tr><td>3.1</td><td>Migration: <code>chat_channels</code> + <code>chat_messages</code> (unique channel+msg_id, direction in|out, thread_id)</td><td><code>services/runtime/migrations/chat_web_hook.py</code></td><td>migrate 2 lần idempotent; unique constraint test</td></tr>
+      <tr><td>3.2</td><td>API hook: <code>POST /chat/hook</code> (JWT cho web; <code>X-Channel-Token</code> cho adapter) + idempotent + forward bridge <code>chat_send</code></td><td><code>services/api/chat_hook.py</code> (mới), route trong app.py</td><td>pytest: duplicate msg_id chỉ 1 dòng DB; fake socket nhận đúng envelope; 401 không JWT</td></tr>
+      <tr><td>3.3</td><td>Outbound stream: <code>GET /chat/stream</code> SSE (fallback poll 3s) — phát bot reply + ticket events theo thread; adapter registry (web trước, chờ adapter sau)</td><td><code>services/api/chat_stream.py</code> (mới)</td><td>pytest SSE: fake event phát đúng thread subscriber</td></tr>
+      <tr><td>3.4</td><td><code>ChatPanel</code> trong bản đồ: thread + chip trạng thái ticket xen dòng + lịch sử load + gửi qua hook; con trỏ terminal khi bot "gõ"</td><td><code>components/company/ChatPanel.tsx</code></td><td>vitest: gửi → tin in thread (mock api); reload giữ lịch sử (mock server)</td></tr>
+      <tr><td>3.5</td><td>Khu Wakii thật: map <code>worker_list</code> → bots, events → flows, gates → node waiting (đo OQ-1: run-list hay DB)</td><td><code>lib/orcaCompany.ts</code> + api tổng hợp snapshot</td><td>Wakii mở → node thật đúng trạng thái so UI Wakii; tắt Wakii → badge lỗi (P2-2.6)</td></tr>
+      <tr><td>3.6</td><td>Duyệt gate tại chỗ: GatePanel → <code>resolve_gate</code> qua bridge → node đổi trạng thái</td><td><code>GatePanel.tsx</code> + api proxy</td><td>E2E tay: gate thật trong room → duyệt trên web → trạng thái đổi ở UI Wakii</td></tr>
+    </table>
+    <p><span class="gate">Milestone P3 = DEMO ĐẦU TIÊN cho người dùng thật.</span> Dừng sau P3, cho 2-3 người dùng thử trước khi P4 (đánh giá trước khi mở rộng — quyết P4 quay lại).</p>
+  </section>
+
+  <h2>Phase 3 — Admin + đa team (2 phiên)</h2>
+  <section class="card">
+    <table>
+      <tr><th>#</th><th>Việc</th><th>File</th><th>Exit gate</th></tr>
+      <tr><td>4.1</td><td>Vai + bảng: <code>project_members(project,user,role)</code> + migration + middleware role (member/lead/admin)</td><td><code>migrations/</code> + <code>api/auth_local.py</code></td><td>pytest: member 403 gate chéo người; lead pass; admin pass hết</td></tr>
+      <tr><td>4.2</td><td>Bảng quản trị: <code>repos</code>, <code>teams</code>, <code>team_repos</code>, <code>admin_audit</code> + team service (dựng room + spawn captain theo DB)</td><td><code>migrations/</code> + <code>api/team_service.py</code></td><td>pytest: tạo team record → lệnh dựng → room tồn tại (fake agent)</td></tr>
+      <tr><td>4.3</td><td>Portal admin: <code>/admin/repos</code>, <code>/admin/teams</code>, audit view — nút chỉ hiện vai admin</td><td><code>ui-v2/src/pages/admin/*.tsx</code>, nav gate admin</td><td>vitest: member không thấy nav + API 403; admin thao tác được (mock)</td></tr>
+      <tr><td>4.4</td><td>CRUD kênh chat cho admin (bổ sung vừa chốt): bật/tắt adapter + token kênh trong <code>chat_channels</code></td><td><code>/admin/channels</code></td><td>pytest + vitest như 4.3</td></tr>
+      <tr><td>4.5</td><td>Đa team trên bản đồ: snapshot tổng hợp từ team registry; filter theo project + vai (member chỉ thấy project mình)</td><td><code>lib/useCompanySnapshot.ts</code></td><td>2 team mock → 2 cluster; member project A không thấy project B</td></tr>
+    </table>
+  </section>
+
+  <h2>Phase 4A — Worker trên server (2-3 phiên, cần host — OQ-1)</h2>
+  <section class="card">
+    <table>
+      <tr><th>#</th><th>Việc</th><th>Chi tiết</th><th>Exit gate</th></tr>
+      <tr><td>5.1</td><td>Bundle orca-server Linux (= T-2 spec orca-bridge)</td><td>build headless bundle từ source orca, chạy trên host Linux 8-16 core</td><td>smoke: 1 room thật trên host, worker làm 1 ticket xong E2E, watchdog respawn chứng minh</td></tr>
+      <tr><td>5.2</td><td>Runtime agent: gói bridge → service HTTPS+token chạy cạnh runtime; bảng <code>runtime_hosts</code> + routing trong api</td><td><code>services/api/host_agent.py</code> logic route; agent code (Python nhỏ)</td><td>api gọi status.get qua agent xa OK; ngắt mạng host → lỗi rõ ≤5s</td></tr>
+      <tr><td>5.3</td><td>LLM gateway queue: facade <code>/v1/messages</code> → provider, key-per-project, giới hạn đồng thời, tokens per session</td><td><code>services/api/llm_gateway.py</code> (donor gateway thích ứng)</td><td>20 session mock đồng thời không vượt limit; tokens ghi per session đúng</td></tr>
+      <tr><td>5.4</td><td>Team thật trên host: .team.yaml seed → DB → clone repo theo affinity + room + captain spawn</td><td>team_service (P4-4.2) hoàn thiện phần host</td><td>tạo team mới qua /admin chạy thật trên host Linux, ticket đầu tiên xong</td></tr>
+    </table>
+  </section>
+
+  <h2>Phase 4B — Quy mô + autoscaler (1-2 phiên)</h2>
+  <section class="card">
+    <table>
+      <tr><th>#</th><th>Việc</th><th>Exit gate</th></tr>
+      <tr><td>6.1</td><td>Load test R-7: 100 user mock, 300 REQ/ngày (đỉnh 25 sống), 3 team, 2 host — qua đúng đường hook→inbox→dispatch</td><td>báo cáo số: 0 REQ mất, SLA đúng, latencies ghi lại</td></tr>
+      <tr><td>6.2</td><td>Autoscaler: 4 tín hiệu (user online 15m · inbox depth · slots · LLM queue) + bảng ngưỡng (data) + hysteresis 80%/15m out · 30%/60m in + DRAIN-only + trần ngân sách LLM</td><td>kịch bản: tải ×2 → mở trong 15 phút không mất REQ; rớt → drain 0 ticket chết; hết ngân sách → chặn REQ mới thông báo rõ</td></tr>
+    </table>
+  </section>
+
+  <h2>Phase 5A — Inbox + Việc của tôi (2 phiên)</h2>
+  <section class="card">
+    <table>
+      <tr><th>#</th><th>Việc</th><th>Exit gate</th></tr>
+      <tr><td>7.1</td><td>Inbox SP-9: bảng <code>work_requests</code> + triage tick của captain (nhận/hỏi lại/ghép trùng/từ chối) + policy file-claim serialize + trần song song theo class (thi công vs phân tích)</td><td>pytest: REQ dup ghép đúng; REQ chạm file đang chạy → xếp tuần tự; mọi REQ có trạng thái cuối</td></tr>
+      <tr><td>7.2</td><td>Policy biên: SLA im lặng 4h → nhắc → pause; mơ hồ 3 vòng → tổng hợp phương án cho người chọn; đổi scope → REQ mới liên kết; mời người vào thread</td><td>pytest từng policy với mock captain</td></tr>
+      <tr><td>7.3</td><td>Việc của tôi SP-10: danh sách REQ của user + tiến độ sống + 3 điểm confirm (plan / nghiệm thu / bổ sung scope) + notification đẩy qua hook</td><td>vitest view + pytest confirm flow; E2E tay: người A giao → nhận plan → duyệt → nhận kết quả → nghiệm thu</td></tr>
+      <tr><td>7.4</td><td>Trần song song + nén context captain (runbook handoff khi context &gt;70%)</td><td>đo tay với 10 REQ mô phỏng: captain không lẫn ngữ cảnh (kiểm transcript)</td></tr>
+    </table>
+    <p><span class="pill p2">Ghi chú thứ tự:</span> P7b cần dữ liệu từ dogfooding sau P3 (ít nhất 2-4 tuần ticket thật). P7 có thể đảo trước P5 nếu người dùng thật cần sớm hơn quy mô — inbox/view không phụ thuộc host server. Quyết tại review sau P3.</p>
+  </section>
+
+  <h2>Luật thực thi toàn plan</h2>
+  <section class="card">
+    <ul>
+      <li><strong>Mỗi task</strong>: code + test đỏ-trước-xanh-sau + gate lệnh pass mới sang task. Không task nào "chạy được là xong" — gate là lệnh.</li>
+      <li><strong>Mỗi giai đoạn</strong>: scope check ✅/❌ theo spec nguồn + commit sau khi B xác nhận + sync spec §Tasks.</li>
+      <li><strong>Milestone chặn:</strong> sau P3 bắt buộc đem cho người dùng thật — phản hồi quyết thứ tự P4/P5/P7. Ưu tiên dogfooding: các ticket P4-P7 của chính dự án giao cho team bot qua platform (nền tảng tự xây chính nó — sản phẩm đầu tiên là chính nó).</li>
+      <li><strong>Ritual cuối mỗi giai đoạn (30 phút):</strong> spec vs reality — đọc lại spec nguồn, đánh dấu ✅/❌, ghi drift vào Reviewer Log của spec. Bắt buộc, không tùy hứng.</li>
+      <li><strong>SP-9 tách 2 đợt khi code:</strong> đợt 1 = inbox lõi (REQ + triage + serialize trùng file + trần song song); đợt 2 = policy biên (SLA im lặng, mơ hồ 3 vòng, mời người, đổi scope) — CHỈ làm đợt 2 sau khi có dữ liệu người dùng thật (đợt 2 thiết kế trên giả định hành vi, dễ phải sửa).</li>
+      <li><strong>Nghiêm cấm mở đường song song:</strong> mọi tính năng mới phải tái dùng hook/inbox/session model/auth_local — thấy cần đường riêng ⇒ dừng hỏi B.</li>
+      <li><strong>Trạng thái task = enum orca nguyên văn</strong> — không đặt state riêng ở bất kỳ layer nào.</li>
+      <li><strong>Commit:</strong> 1 đơn vị scope/commit, conventional message, không attribution AI, push chỉ khi được yêu cầu.</li>
+    </ul>
+  </section>
+
+  <h2>Ước lượng tổng + rủi ro</h2>
+  <section class="card">
+    <table>
+      <tr><th>Chặng</th><th>Ước lượng</th><th>Rủi ro chính</th></tr>
+      <tr><td>P0-P1</td><td>1.5 phiên</td><td>thấp — mọi thứ đã verify sẵn</td></tr>
+      <tr><td>P2-P3</td><td>4 phiên</td><td>OQ-2 (scope mobile chat_send) + OQ-1 (run context cho gate list) — cả hai đo được trong 1 đêm</td></tr>
+      <tr><td>P4</td><td>2 phiên</td><td>thấp</td></tr>
+      <tr><td>P5</td><td>2-3 phiên</td><td><strong>cao nhất</strong> — bundle orca-server Linux chưa từng chạy; cần host (OQ-1) + deploy key GitLab (OQ-2 platform-scale)</td></tr>
+      <tr><td>P6-P7</td><td>3-4 phiên</td><td>trung bình — load test phụ thuộc P5 ổn định</td></tr>
+      <tr><td><strong>Tổng</strong></td><td><strong>~13-15 phiên làm việc</strong></td><td>—</td></tr>
+    </table>
+    <p class="muted">"Phiên" = một buổi làm việc tập trung có exit gate. Mọi ước lượng làPrediction, kiểm lại sau P3.</p>
+  </section>
+</div>
+</body>
+</html>
