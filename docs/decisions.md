@@ -50,3 +50,11 @@
 - Số issue GitLab cho commit P0 (hoặc duyệt `AGENTOS_STATUS_SKIP`) — chặn mọi commit.
 - Host Linux đầu tiên (OQ-1 platform-scale) + deploy key GitLab cho repo khách (OQ-2).
 - OQ-2 live-map: `chat_send` scope mobile được phép? — đo 1 đêm trước P3.
+- **2026-12-22 — Session guard fail-closed 401 (không 500)**: thiếu `AGENTOS_AUTH_SECRET` lúc có request → trả 401; fail-loud chỉ ở boot. 500 che bug, 401 đúng ngữ nghĩa.
+
+## Quyết 2026-12-22 — Bot & đa repo (discuss với B)
+- **Bot = of orca, platform không nhân bản**: bỏ bảng `bots` trong DB — bot đọc live từ orca RPC (worker_list/status.get). Platform chỉ lưu **binding mỏng**: `bot_repo` (bot chủ quản repo — 1 repo 1 dev-bot, memory + credential bám repo) và `team_bindings`.
+- **Thi công bám repo, điều phối bám team**: dev-bot 1-1 repo; captain team repo-agnostic — phân tích, tách sub, giao, verify. Reviewer bot độc lập, không review repo mình viết.
+- **Đa repo: CÓ — đa project: KHÔNG.** Task đa repo: captain tách + contract-first (schema chốt trước khi code song song). Task xuyên project: requester tự tạo ticket riêng từng project. Bỏ captain-of-captains + epic rollup (SP-7 chỉ còn là ý tưởng tương lai trong roadmap).
+- Charter (SOUL.md) giữ nguyên file orca native; platform Phase 4 chỉ làm editor ghi file qua runtime agent — không đưa charter vào DB.
+- Worker pool không chuyên môn hoá tag — routing theo binding repo.

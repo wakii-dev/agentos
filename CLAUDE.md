@@ -49,3 +49,22 @@ cd services/bff && npm run check
   scoped unit, author = own git identity, NO AI attribution lines; push only when asked.
   Feature branch off `ci`, MR with `Closes #<issue>`.
 - **UI copy:** display strings via `t()` (ADR-0100); no v2 jargon (`contracts/naming-map.json`).
+
+## Operating rules — B chốt 2026-12-22 (bắt buộc, mọi bot/agent repo này)
+
+- **Điều hành qua portal:** mọi việc điều hành project qua **Portal AgentOS** (ui-v2 + api :8080),
+  không qua Wakii app. Portal = thin wrapper điều phối orca (task/DAG của orca là nguồn sự thật);
+  portal chỉ giữ registry (organizations, org_members, org_repos, tickets, task_owners).
+- **Mô hình:** 1 dự án = 1 organization = nhân viên (NGƯỜI dùng portal) + bots (agent tự động).
+  Bot gắn project (`org_bots` — đang xây). Captain = MỘT agent điều phối, không phải hệ bot riêng;
+  hệ team/room bot cũ retired.
+- **Worktree:** task epic → worktree riêng `epic-*` (`worktree.create`). Task nhỏ → worktree main
+  TUẦN TỰ (không song song trên main); xong = nhánh + MR vào `ci`, không merge thẳng.
+- **Harness:** task của org chỉ sinh từ `POST /harness/tickets` (route `fullflow | quickfix |
+  discovery`); DAG do expander sinh theo template — không `orchestration.taskCreate` ngoài harness.
+  Quickfix per repo tuần tự; watchdog (`GET /harness/watchdog`) báo vi phạm vào "Cần bạn".
+- **Dispatch:** cần bot nhận → `botId` (orcaSessionId từ `agent.list`) + `inject: true` (bot
+  done/idle không dậy nếu thiếu inject). Task không gắn bot → để `ready` trong DAG.
+- **Phạm vi dữ liệu:** nhân viên chỉ thấy org mình tham gia, chỉ thao tác task của mình
+  (`task_owners`); repo của ticket phải ⊆ `org_repos`. Gate resolve phải ghi `gate_decisions`
+  với `decided_by` = người thật.
