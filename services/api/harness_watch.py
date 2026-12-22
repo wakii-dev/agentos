@@ -168,6 +168,18 @@ async def _sync_ticket_statuses() -> None:
             continue
         statuses = {(x.get("status") or "") for x in family}
         if statuses == {"completed"}:
+            # root là container (không ai complete) — hoàn nó luôn cho khỏi
+            # 'ready' vĩnh viễn trong DAG orca
+            if not identity:
+                identity = await _portal_identity()
+            try:
+                await _mutate("orchestration.runUse", {"id": run_id, "from": identity})
+                await _mutate(
+                    "orchestration.taskUpdate",
+                    {"id": root, "status": "completed", "callerTerminalHandle": identity},
+                )
+            except (OrcaRpcError, asyncio.TimeoutError):
+                pass  # ticket đã done — root sót lại chỉ cosmetic, không chặn hội tụ
             _exec("UPDATE tickets SET status='done' WHERE id=%s", (t["id"],))
             continue
         if "failed" in statuses:

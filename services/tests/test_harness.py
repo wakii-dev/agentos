@@ -425,6 +425,10 @@ def test_ticket_hội_tụ_trạng_thái_theo_dag(
 
     rows = orgs._rows("SELECT status FROM tickets WHERE id=%s", (body["ticketId"],))
     assert rows[0]["status"] == "done"
+    # root container cũng được hoàn — khỏi 'ready' vĩnh viễn trong DAG orca
+    root_updates = [p for m, p in counter if m == "orchestration.taskUpdate"
+                    and p.get("id") == root]
+    assert root_updates and root_updates[0]["status"] == "completed"
 
 
 def test_org_bots_vòng_đời(
