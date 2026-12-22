@@ -31,28 +31,31 @@ Nothing here maps absence to alive: every non-``alive`` outcome blocks its calle
 """
 from __future__ import annotations
 
+from services.runtime._engine_stub import _EngineRemoved
+from services.runtime._engine_stub import EngineRemovedClass
+
 import logging
 import time
 from typing import Any
 
 from .log_redaction import redacted_cause
-from .session_probe_metrics import observe_latency, record_error, record_outcome
-from .session_probe_policy import (
-    POOL_ACQUIRE_TIMEOUT_MS,
-    MonotonicProbeClock,
-    ProbeBudget,
-    ProbeClock,
-    is_navigable_target,
-)
-from .session_probe_types import (
-    EvidenceKind,
-    ProbeOutcome,
-    ProbeReason,
-    ProbeStatus,
-    TargetSource,
-    iso_now,
-    make_outcome,
-)
+from playwright.async_api import async_playwright
+
+observe_latency = _EngineRemoved('observe_latency')
+record_error = _EngineRemoved('record_error')
+record_outcome = _EngineRemoved('record_outcome')
+POOL_ACQUIRE_TIMEOUT_MS = EngineRemovedClass
+MonotonicProbeClock = EngineRemovedClass
+ProbeBudget = EngineRemovedClass
+ProbeClock = EngineRemovedClass
+is_navigable_target = _EngineRemoved('is_navigable_target')
+EvidenceKind = EngineRemovedClass
+ProbeOutcome = EngineRemovedClass
+ProbeReason = EngineRemovedClass
+ProbeStatus = EngineRemovedClass
+TargetSource = EngineRemovedClass
+iso_now = _EngineRemoved('iso_now')
+make_outcome = _EngineRemoved('make_outcome')
 
 logger = logging.getLogger("agentos.runtime.session_outcome")
 
@@ -254,8 +257,8 @@ async def probe_session_outcome_for_key(
                 tenant_id=tenant_id,
                 credential_generation=credential_generation,
             )
-    from .session_probe import probe_session_outcome
-    from .session_probe_differential import AuthGateCache
+    probe_session_outcome = _EngineRemoved('probe_session_outcome')
+    AuthGateCache = EngineRemovedClass
 
     # R-10 / D-5: ground tier 4 in this session's cached auth-gate. Built from the
     # persisted ``observed_*`` columns + a vault handle for write-back. On a fresh hit the
@@ -384,9 +387,8 @@ async def _acquire_browser(clock: ProbeClock, *, budget: ProbeBudget | None = No
         budget.phase_ms(POOL_ACQUIRE_TIMEOUT_MS) if budget is not None else POOL_ACQUIRE_TIMEOUT_MS
     )
     try:
-        from playwright.async_api import async_playwright
 
-        from .browser_pool_client import acquire_browser
+        acquire_browser = _EngineRemoved('acquire_browser')
 
         pw = await async_playwright().start()
         browser, _pooled = await clock.wait_for(

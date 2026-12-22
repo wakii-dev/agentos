@@ -1,4 +1,0 @@
-{"key": "img1", "tenant": "tenant_test", "mime": "image/png", "filenames": ["img1.png"], "image_file": "img1.png", "shrunk_file": "img1.png", "pack_workflow": "wf_test_image_read.tenant_test", "workflow": "wf_test_image_read.tenant_test"}
-{"key": "img2", "tenant": "tenant_test", "mime": "image/png", "filenames": ["img2.png"], "image_file": "img2.png", "shrunk_file": "img2.png", "pack_workflow": "wf_test_image_read.tenant_test", "workflow": "wf_test_image_read.tenant_test"}
-{"key": "img3", "tenant": "tenant_test", "mime": "image/png", "filenames": ["img3.png"], "image_file": "img3.png", "shrunk_file": "img3.png", "pack_workflow": null, "workflow": "wf_test_text_only.tenant_test"}
-{"key": "img4", "tenant": "tenant_test", "mime": "image/png", "filenames": ["img4.png"], "image_file": "img4.png", "shrunk_file": "img4.png", "pack_workflow": null, "workflow": "wf_test_text_only.tenant_test"}

@@ -1,9 +1,0 @@
-# mail MCP server — runtime closure (connector image only; NEVER services/).
-# Verified 2026-12-07 (`pip index versions`): mcp 2.3.0 (latest; same pin as the template,
-# brings starlette / httpx2), jsonschema 4.26.0, uvicorn 0.54.0, prometheus-client 0.26.0
-# (same pins as jira-confluence); boto3 1.44.19 (latest) for the platform object store.
-mcp==2.3.0
-jsonschema==4.26.0
-uvicorn[standard]==0.54.0
-prometheus-client==0.26.0
-boto3==1.44.19

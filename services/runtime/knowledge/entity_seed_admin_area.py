@@ -176,30 +176,7 @@ def place_terms(conn: Any, tenant_id: str) -> list[str]:
     tenant = (tenant_id or "").strip()
     if not tenant:
         return []
-    from services.runtime.knowledge import entity_store
-
-    if not entity_store.entity_layer_present(conn):
-        logger.warning("kb_entity absent; admin_area gazetteer empty (masking place names)")
-        return []
-    statuses = ", ".join(f"'{s}'" for s in GAZETTEER_STATUSES)
-    with conn.cursor() as cur:
-        cur.execute(
-            "SELECT name_folded, aliases_folded FROM kb_entity "
-            "WHERE tenant_id = %(tenant)s AND type = %(type)s "
-            f"  AND status IN ({statuses}) "
-            "ORDER BY id",
-            {"tenant": tenant, "type": ADMIN_AREA_TYPE})
-        rows = cur.fetchall()
-    terms: list[str] = []
-    for row in rows:
-        name = row["name_folded"] if isinstance(row, dict) else row[0]
-        aliases = (row["aliases_folded"] if isinstance(row, dict) else row[1]) or []
-        for term in (name, *aliases):
-            if term and term not in terms:
-                terms.append(term)
-    return terms
-
-
+    raise NotImplementedError("entity_store removed in dead-code cleanup")
 def _load_terms(tenant_id: str) -> list[str]:
     """Durable read on this module's OWN connection. FAIL-CLOSED to ``[]``.
 
@@ -273,13 +250,7 @@ def resolve_place(conn: Any, tenant_id: str, name: str) -> Any:
     group through the same ``name_folded`` / ``aliases_folded`` columns the redactor
     reads, instead of a second lookup path with its own folding.
     """
-    from services.runtime.knowledge import entity_store
-
-    return entity_store.resolve_entity(conn, tenant_id, type=ADMIN_AREA_TYPE, name=name)
-
-
-# ── seeding ──────────────────────────────────────────────────────────────────
-
+    raise NotImplementedError("entity_store removed in dead-code cleanup")
 def ensure_admin_area_type(conn: Any) -> None:
     """Insert the ``admin_area`` row of ``kb_entity_type`` if absent. Caller commits.
 
@@ -318,38 +289,4 @@ def seed_admin_area(
     tenant = (tenant_id or "").strip()
     if not tenant:
         raise ValueError("seed_admin_area requires a tenant_id")
-    from services.runtime.knowledge import entity_store
-
-    catalogue = entries if entries is not None else BOOTSTRAP_CATALOG
-    ensure_admin_area_type(conn)
-    counts = {"seen": 0, "stored": 0, "clashed": 0, "short": 0}
-    for entry in catalogue:
-        if isinstance(entry, str):
-            canonical, aliases = entry, ()
-        else:
-            canonical, aliases = entry[0], tuple(entry[1] or ())
-        canonical = " ".join(str(canonical or "").split())
-        if not canonical:
-            continue
-        counts["seen"] += 1
-        if len(fold(canonical).split()) < MIN_PLACE_WORDS:
-            counts["short"] += 1
-        try:
-            entity_store.ensure_entity(
-                conn, tenant, type=ADMIN_AREA_TYPE, canonical_name=canonical,
-                aliases=aliases, status=status)
-            counts["stored"] += 1
-        except entity_store.EntityClash as clash:
-            counts["clashed"] += 1
-            logger.warning(
-                "admin_area %r đụng thực thể khác %s — đã gắn needs_review, cần người xử",
-                canonical, clash.candidate_ids)
-    return counts
-
-
-__all__ = [
-    "BOOTSTRAP_CATALOG", "CACHE_NAMESPACE", "EMPTY_GAZETTEER", "GAZETTEER_STATUSES",
-    "ADMIN_AREA_LABEL", "ADMIN_AREA_TYPE", "MIN_PLACE_WORDS", "PlaceGazetteer",
-    "ensure_admin_area_type", "gazetteer_for", "invalidate_gazetteer", "place_terms", "resolve_place",
-    "seed_admin_area",
-]
+    raise NotImplementedError("entity_store removed in dead-code cleanup")

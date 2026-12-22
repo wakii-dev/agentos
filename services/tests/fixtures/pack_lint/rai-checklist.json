@@ -1,5 +1,0 @@
-{"_comment": "SYNTHETIC fixture — a completed Responsible AI checklist (services/runtime/ai/responsible_ai_check.py REQUIRED_ITEMS).",
- "data_privacy_verified": true, "security_threats_assessed": true, "human_oversight_defined": true,
- "bias_fairness_evaluated": true, "transparency_documented": true, "error_handling_tested": true,
- "performance_baselined": true, "data_quality_validated": true, "rollback_plan_ready": true,
- "stakeholder_approval_obtained": true}

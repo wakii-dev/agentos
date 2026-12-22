@@ -1,1 +1,0 @@
-{"id":"mkt.support_escalation.v1","name":"Support Escalation Worker","version":"1.0.0","vertical":"support","description":"Intelligent escalation routing.","pricing_model":"free","price":0,"publisher":"FPT AI Center","region_code":"vn","steps":[{"id":"s1","type":"action","title":"Route"}],"tags":["support"]}

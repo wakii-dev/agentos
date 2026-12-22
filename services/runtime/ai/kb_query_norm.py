@@ -200,12 +200,7 @@ def _db_table(tenant_id: str | None) -> dict[str, dict[str, str]]:
 
     Raises on any DB fault — the caller degrades and caches NOTHING (never cache a
     value born of a transient failure; same posture as ``guard/policy_store``)."""
-    from . import kb_shorthand_store as store
-
-    with store.connection() as conn:
-        return _rows_to_table(store.active_rows(conn, tenant_id))
-
-
+    raise NotImplementedError("kb_shorthand_store removed in dead-code cleanup")
 def _fallback_table() -> dict[str, dict[str, str]]:
     """The in-code dictionary, in the resolved shape."""
     return {KIND_ABBREVIATION: dict(SHORTHAND), KIND_SYNONYM: dict(SYNONYMS)}

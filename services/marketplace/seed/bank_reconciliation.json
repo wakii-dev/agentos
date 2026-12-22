@@ -1,1 +1,0 @@
-{"id":"mkt.bank_reconciliation.v1","name":"Bank Reconciliation Worker","version":"1.0.0","vertical":"finance","description":"Bank statement reconciliation.","pricing_model":"subscription","price":299,"publisher":"FPT AI Center","region_code":"vn","steps":[{"id":"s1","type":"action","title":"Match"}],"tags":["bank"]}

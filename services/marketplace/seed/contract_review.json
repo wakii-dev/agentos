@@ -1,1 +1,0 @@
-{"id":"mkt.contract_review.v1","name":"Contract Review Worker","version":"1.0.0","vertical":"legal","description":"AI contract analysis.","pricing_model":"usage","price":2,"publisher":"FPT AI Center","region_code":"vn","steps":[{"id":"s1","type":"action","title":"Extract"}],"tags":["legal"]}

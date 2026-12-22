@@ -1,9 +1,0 @@
-{
-  "_comment": "teach_byot O-5 mock portal (#1601). Synthetic, made-up test values: the account/password/captcha exist only in this fixture and the in-cluster mock; nobody's real login. The export file is synthetic too.",
-  "title": "Cổng báo cáo BYOT (giả lập)",
-  "source_system": "e2e_byot_portal",
-  "captcha": "B7Y0T",
-  "work_path": "/report",
-  "export_path": "/export",
-  "account": {"code": "SYN-BYOT-1", "password": "mk-byot-31842", "file": "byot_portal_export.csv"}
-}

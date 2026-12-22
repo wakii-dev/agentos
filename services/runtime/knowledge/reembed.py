@@ -72,6 +72,18 @@ LIVE_COLUMN = "embedding"
 _TARGET_RE = re.compile(r"^embedding(_[a-z0-9]+)+$")
 _VECTOR_TYPE_RE = re.compile(r"^vector\((\d+)\)$")
 
+def _embed_now(texts, *, kind="passage"):
+    """One provider call, timed (the retired ``ingest._embed_batch`` twin)."""
+    from .embedding import get_embedding_provider
+    from services.api.config import get_embedding_backend
+    from . import metrics
+
+    if not texts:
+        return []
+    with metrics.measure_embedding(backend=get_embedding_backend()):
+        return get_embedding_provider().embed(texts, kind=kind)
+
+
 
 @dataclass(frozen=True)
 class VectorPair:
@@ -214,7 +226,6 @@ def check_drift(conn: Any, table: VectorTable, sample: int = 20, *,
     rows still NULL), and ``min_cos`` over a random sample re-embedded with the
     configured model. Top-level ``drift`` is True when ANY column drifted."""
     from .embedding import get_embedding_provider
-    from .ingest import _embed_batch
 
     dim = get_embedding_provider().dim
     dims = column_dims(conn, table.name)
@@ -241,7 +252,7 @@ def check_drift(conn: Any, table: VectorTable, sample: int = 20, *,
             (sample,),
         ).fetchall()
         if rows:
-            fresh = _embed_batch([_embed_source(pair, r, idx) for r in rows],
+            fresh = _embed_now([_embed_source(pair, r, idx) for r in rows],
                                  kind=table.kind)
             sims = [_cos(json.loads(_get(r, "v", 0)), f) for r, f in zip(rows, fresh)]
             rep["sampled"], rep["min_cos"] = len(rows), round(min(sims), 4)
@@ -262,8 +273,6 @@ def reembed_table(conn: Any, table: VectorTable, batch_size: int = 128, *,
     All of a row's pairs are written in one UPDATE. Commits per batch. With a
     ``target`` only rows whose target vector is still NULL are rebuilt, so a re-run
     resumes and a finished run writes 0. Returns ``{"rows", "last_id"}``."""
-    from .ingest import _embed_batch
-
     cols = [target_column(p, target) for p in table.pairs]
     pending = (" AND (" + " OR ".join(f"{c} IS NULL" for c in cols) + ")"
                if target and target != LIVE_COLUMN else "")
@@ -278,7 +287,7 @@ def reembed_table(conn: Any, table: VectorTable, batch_size: int = 128, *,
             f"SELECT id, {_select_text(table)} FROM {table.name} "
             f"WHERE id = ANY(%s) AND {table.eligible} ORDER BY id", (window,),
         ).fetchall()
-        vectors = [_embed_batch([_embed_source(pair, r, idx) for r in rows],
+        vectors = [_embed_now([_embed_source(pair, r, idx) for r in rows],
                                 kind=table.kind)
                    for idx, pair in enumerate(table.pairs)]
         with conn.cursor() as cur:
@@ -325,38 +334,7 @@ def rechunk(
     ``faq_rebind.OUTCOMES``; ``faq_unbound`` (published FAQ that left T1) non-empty is
     a failure, not a note.
     """
-    from . import kb_reingest
-
-    report = kb_reingest.reingest(
-        conn, tenant_id=tenant_id, formats=tuple(kb_reingest.FORMATS),
-        limit=limit if limit is not None else kb_reingest.DEFAULT_LIMIT,
-        dry_run=not apply)
-    with conn.cursor() as cur:
-        cur.execute(_NO_ORIGINAL_SQL, {
-            "statuses": list(kb_reingest.REINGESTABLE_STATUSES), "tenant": tenant_id})
-        no_original = int(_get(cur.fetchone(), "n", 0) or 0)
-    planned = [p for p in report["plans"] if p.get("planned")]
-    rebind = report.get("faq_rebind") or {}
-    return {
-        "apply": bool(apply), "scanned": int(report["scanned"]),
-        "would_change": len(report["would_change"]),
-        "applied": len(report.get("applied") or []),
-        "sections_before": sum(p["current"]["sections"] for p in planned),
-        "sections_after": sum(p["planned"]["sections"] for p in planned),
-        "chunks_before": sum(p["current"]["chunks"] for p in planned),
-        "chunks_after": sum(p["planned"]["chunks"] for p in planned),
-        "refused": len(report["refused"]),
-        "unreadable": len(report.get("unreadable") or []),
-        "no_original": no_original,
-        "faq_rebind_same": int(rebind.get("same") or 0),
-        "faq_rebind_moved": int(rebind.get("moved") or 0),
-        "faq_needs_review": int(rebind.get("needs_review") or 0),
-        "faq_rebind_unverified": int(rebind.get("unverified") or 0),
-        "faq_at_risk": int(report["faq_at_risk"]),
-        "faq_unbound": list(report.get("faq_unbound") or []),
-    }
-
-
+    raise NotImplementedError("kb_reingest removed in dead-code cleanup")
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--table", choices=sorted(_BY_NAME), action="append",

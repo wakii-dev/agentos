@@ -23,12 +23,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 #: (owner module file, callable returning the document, published contract file)
-OWNED: tuple[tuple[str, str, str], ...] = (
-    ("services/runtime/ai/chat_card_schema.py", "chat_card_schema",
-     "contracts/schemas/chat-card.schema.json"),
-    ("services/runtime/work_intake/story_schema.py", "story_schema",
-     "contracts/schemas/work-intake-story.schema.json"),
-)
+#: (empty since 2026-12 — both former owners, chat-card and work-intake-story,
+#:  were removed with the product surfaces they described)
+OWNED: tuple[tuple[str, str, str], ...] = ()
 
 
 def _load(rel: str):

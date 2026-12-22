@@ -1,3 +1,10 @@
+> ⚠️ **DEPRECATED (2026-12-22) — tài liệu lịch sử, không còn là rule sống.** Sản phẩm AgentOS v3
+> (teach wizard, workflows, KB/FAQ, devices/cowork, edge-gateway, Temporal DAG) đã gỡ khỏi repo.
+> Bản sắc mới: **orca/Wakii = core runtime, repo này = donor skeleton + orca-bridge** — spec:
+> `docs/specs/orca-bridge.html`. Nội dung dưới đây giữ nguyên vẹn để tra cứu quyết định cũ
+> (canonical paths, P3 EKS, P5 LLM, P7 security patterns vẫn đúng ở mức donor); mọi thứ khác
+> đọc CLAUDE.md + README.md.
+
 ---
 inclusion: always
 ---

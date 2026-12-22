@@ -1,7 +1,0 @@
-{
-  "name": "vn.frt.raicowork.host",
-  "description": "SAMPLE ONLY — the real manifest is written by `cowork --register-native-host` (apps/cowork/src-tauri/src/native_install.rs), which fills path and allowed_origins from the binary and its release channel",
-  "path": "/Applications/RAI Cowork.app/Contents/MacOS/cowork",
-  "type": "stdio",
-  "allowed_origins": ["chrome-extension://REPLACE_WITH_EXTENSION_ID/"]
-}

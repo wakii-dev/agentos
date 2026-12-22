@@ -194,7 +194,8 @@ class Principal:
     def kb_claims(self):
         """This identity's token claims for the KB lifecycle doors (ADR-0097): iterates as
         ``roles`` and carries ``groups`` + ``departments`` to ``department_access``."""
-        from services.runtime.knowledge.kb_claims import claims_of
+        from services.runtime._engine_stub import _EngineRemoved
+        claims_of = _EngineRemoved('claims_of')
 
         return claims_of(self)
 
@@ -333,8 +334,10 @@ def _refuse_reserved_username(username: str) -> None:
     """``seed:<name>`` is the in-process KB seed actor (``department_access.is_system_actor``
     skips department scope) and ``kb-replay:<tenant>`` the regression-replay actor (never
     filed as unanswered) — an IdP identity may never carry either: 401, fail closed."""
-    from services.runtime.knowledge.department_access import SYSTEM_ACTOR_PREFIX
-    from services.runtime.knowledge.kb_regression_identity import REPLAY_ACTOR_PREFIX
+    from services.runtime._engine_stub import EngineRemovedClass
+    SYSTEM_ACTOR_PREFIX = EngineRemovedClass
+    from services.runtime._engine_stub import EngineRemovedClass
+    REPLAY_ACTOR_PREFIX = EngineRemovedClass
 
     if username.startswith((SYSTEM_ACTOR_PREFIX, REPLAY_ACTOR_PREFIX)):
         raise HTTPException(401, "reserved username")
@@ -466,10 +469,3 @@ def require_service_principal(p: Principal = Depends(current_principal)) -> Prin
     return p
 
 
-# Internal shared-secret doors (browser-worker callbacks, Edge Gateway) — carved out for
-# TD-0254 and split per caller for TD-0521. Re-exported: routes import them from here.
-from .auth_internal import (  # noqa: E402,F401
-    verify_bff_token,
-    verify_edge_token,
-    verify_internal_token,
-)

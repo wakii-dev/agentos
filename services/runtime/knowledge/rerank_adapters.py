@@ -147,8 +147,12 @@ def _post_once(url: str, payload: dict[str, Any], *, timeout_s: float, api_key: 
     :class:`ModelEndpointError`. ``api_key`` goes ONLY into the header."""
     import json
 
-    from services.runtime.activities.api_fetch import ApiFetchError, _safe_url
-    from services.runtime.tools.http_gateway import HttpFetchPolicy, fetch
+    from services.runtime._engine_stub import _EngineRemoved, EngineRemovedClass
+    ApiFetchError = EngineRemovedClass
+    _safe_url = _EngineRemoved('_safe_url')
+    from services.runtime._engine_stub import _EngineRemoved, EngineRemovedClass
+    HttpFetchPolicy = EngineRemovedClass
+    fetch = _EngineRemoved('fetch')
 
     host = urlparse(url).hostname or ""
     policy = HttpFetchPolicy(redirect="reject", allowed_hosts=frozenset({host}),
@@ -304,7 +308,8 @@ def check_rerank_base_url(base_url: str) -> None:
     ``config_tunables.get_rerank_base_url``), so such a value can only ever reach
     ``…/rerank/rerank``. Fail loud with the fix in the message rather than rewrite
     operator config silently. Only the PATH is echoed — never the host."""
-    from .rerank import RerankConfigError
+    from services.runtime._engine_stub import EngineRemovedClass
+    RerankConfigError = EngineRemovedClass
 
     path = (urlparse(base_url).path or "").rstrip("/")
     if path.lower().endswith("/rerank"):
@@ -326,9 +331,11 @@ def http_rerank_provider(backend: str, *, base_url: str, model: str,
     cache on); ``None`` resolves the ``kb.rerank.timeout_s`` setting here."""
     from services.api.config_tunables import get_rerank_api_key
 
-    from ..kb_settings_store import effective
+    from services.runtime._engine_stub import _EngineRemoved, EngineRemovedClass
+    effective = _EngineRemoved('effective')
 
-    from .rerank import RerankConfigError
+    from services.runtime._engine_stub import _EngineRemoved
+    RerankConfigError = EngineRemovedClass
 
     if backend not in ("vllm", "tei"):
         raise RerankConfigError(f"no HTTP rerank adapter for backend={backend!r}")

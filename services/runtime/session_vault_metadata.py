@@ -312,7 +312,8 @@ class SessionVaultMetadataMixin:
         finally:
             con.close()
         from .session_outcome import policy_outcome
-        from .session_probe_policy import compile_success_pattern
+        from services.runtime._engine_stub import _EngineRemoved
+        compile_success_pattern = _EngineRemoved('compile_success_pattern')
 
         results = []
         for r in rows:
@@ -400,7 +401,7 @@ class SessionVaultMetadataMixin:
     def read_meta(self, key: str, *, tenant_id: str | None = None) -> dict | None:
         """Public read-only accessor for a session's metadata row (name, status,
         source_system, …). Thin wrapper over the internal ``_read_meta`` so callers
-        (e.g. the dead-session enrichment in ``routes_runs``) never reach into a
+        (e.g. the dead-session enrichment in the former run route) never reach into a
         private method — keeps the vault free to change its storage internals."""
         return self._read_meta(key, tenant_id=tenant_id)
 

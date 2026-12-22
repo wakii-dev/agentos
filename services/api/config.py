@@ -445,67 +445,13 @@ class Settings(GuardPlaneSettings):  # type: ignore[misc]
     # concurrent recordings contend on that one loop and freeze each other — cap them
     # until per-session pod isolation (Phase 1) lands. Test-run (replay) keeps its own
     # cap (browser memory); declared here too so it stops being a scattered
-    # getattr-default in routes_recording_library.
+        # getattr-default in the recording library.
     max_concurrent_recordings: int = 1
     max_concurrent_test_runs: int = 2
 
     # ── Multi-user record/replay isolation (spec browser-record-multiuser-isolation,
     # Design A = browser-server pool). Default OFF → the legacy in-process PHASE-0
     # path above is used unchanged (zero regression). When ON, record/test-run/replay
-    # connect to the Playwright browser-server pool instead of launching Chromium on
-    # the API event loop, and the GLOBAL caps above are replaced by the PER-TENANT
-    # caps below. Per-tenant enable is layered on top via the tenant_config flag
-    # ``recording.isolation`` (resolved in routes — mirrors teams.publish_gate). ──
-    recording_isolation_enabled: bool = False
-    # Per-tenant concurrency once isolation is ON (OQ-2 locked starting point).
-    max_recordings_per_tenant: int = 3
-    max_test_runs_per_tenant: int = 5
-    # Playwright browser-server pool: the in-cluster ws endpoint of the pool Service
-    # (e.g. ``ws://agentos-worker-browser:9333``). Empty → isolation cannot engage
-    # (falls back to the in-process path even if the flag is ON — fail-safe).
-    browser_pool_ws_endpoint: str = ""
-    # Soft capacity hint per pool process (informational + admission control).
-    browser_pool_max_contexts: int = 8
-    # Listen params for the `playwright run-server` pool process itself (the
-    # browser-worker container entrypoint reads these to build its run-server argv).
-    # SoT mirrors infra/helm/agentos-worker values.yaml (browserWorker.serverPort /
-    # maxClients); declared here so the launcher needs no scattered os.environ. The
-    # launcher fail-safes to the same literals if this import ever fails at boot.
-    browser_pool_server_port: int = 9333
-    browser_pool_max_clients: int = 16
-    # Pool connect() timeout (ms). ``chromium.connect()`` launches a FRESH browser
-    # server-side per connection, so keep it generous (cold launch) but BOUNDED and
-    # CONFIGURABLE: a wedged pool accepts the TCP/WS upgrade in ~60ms yet hangs the
-    # browser-launch handshake, so a hard-coded 30s made the caller stall 30s before
-    # the (OOM-risk) in-process fallback. Tune DOWN (e.g. 10000) once the pool is
-    # healthy (tini reaping + sized /dev/shm) so a genuine wedge surfaces fast.
-    browser_pool_connect_timeout_ms: int = 30_000
-    # Health-probe timeout (ms) — a SHORTER bound for the active readiness probe
-    # (browser_pool_client.health_check), which connect()s + close()s to prove the
-    # pool can actually hand back a browser. The k8s tcpSocket probe only proves the
-    # port is open (TCP accepts even when the launch handshake is hung) — this is the
-    # gap that let a wedged pool pass readiness; the app-side probe closes it.
-    browser_pool_health_timeout_ms: int = 10_000
-    # Idle live-recording session GC: tear the browser context down after this many
-    # seconds with no client WS activity (R-8 leak guard).
-    recording_idle_timeout_seconds: int = 600
-    # Orphan-'closing' sweep (R-2): a row the reaper marked 'closing' but never got
-    # to close() (crashed reaper / dead pod) is stuck — gc_idle only looks at
-    # 'active' rows. Delete rows stuck 'closing' longer than this so the registry
-    # self-heals. Generous default so a slow-but-alive teardown is never reaped.
-    recording_closing_stale_seconds: int = 300
-    # Owner-pod WS routing (recording-owner-pod-ws-routing): this api pod's own
-    # in-cluster IP, injected via the downward API (env AGENTOS_POD_IP ←
-    # fieldRef status.podIP). A live recording's pooled browser context is bound to
-    # the connection of the api pod that handled /start and is NOT re-attachable from
-    # another pod; with api replicas>1 the /stream WS (and /stop, /discard) can land
-    # on a DIFFERENT pod, so each pod stamps its own addr on the live-session row and
-    # a non-owning pod reverse-proxies to the owner (self_pod_addr()). When the env is
-    # NOT injected (e.g. company-CI generic chart has no fieldRef block), self_pod_addr
-    # falls back to runtime self-discovery (_discover_pod_ip); only if THAT also fails
-    # does routing degrade to the legacy local-only behaviour (fail-safe: never proxy
-    # when we don't know our own address).
-    pod_ip: str = ""
 
     if BaseSettings is not object:
         model_config = SettingsConfigDict(env_prefix="AGENTOS_", extra="ignore")
@@ -553,62 +499,6 @@ def get_pod_hostname(default: str = "migrate-job") -> str:
     """The pod/host name (Kubernetes sets ``HOSTNAME`` to the pod name) — recorded as
     the ledger's ``applied_by`` so a deploy can be traced to the Job that ran it."""
     return os.environ.get("HOSTNAME", default)
-
-
-_DISCOVERED_POD_IP: str | None = None  # process-cached self IP ("" = tried, none found)
-
-
-def _discover_pod_ip() -> str:
-    """Best-effort discovery of THIS pod's primary in-cluster IPv4 when the downward
-    API env (``AGENTOS_POD_IP``) is NOT injected — e.g. on company-CI where a generic
-    shared Helm chart deploys the api without a ``fieldRef: status.podIP`` env block.
-
-    Uses the standard UDP-connect trick: ``connect()`` on a datagram socket makes the
-    kernel pick the source IP it would route an outbound packet from (no packet is
-    actually sent); on a k8s flat pod network that source IP is this pod's own
-    peer-reachable IP — the same value the downward API would inject. Cached for the
-    process lifetime so every call returns the SAME address (the ``owner == self_addr``
-    comparison in routes_recording depends on stability). Returns ``""`` (fail-safe →
-    no proxy, local-only) on any error or if only a loopback address is available."""
-    global _DISCOVERED_POD_IP
-    if _DISCOVERED_POD_IP is not None:
-        return _DISCOVERED_POD_IP
-    ip = ""
-    try:
-        import socket
-
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        try:
-            s.connect(("10.255.255.255", 1))  # arbitrary non-loopback; sets route only
-            cand = s.getsockname()[0]
-        finally:
-            s.close()
-        if cand and not cand.startswith("127.") and cand != "0.0.0.0":
-            ip = cand
-    except Exception:  # noqa: BLE001 - discovery is best-effort; "" keeps it fail-safe
-        logging.getLogger(__name__).debug(
-            "pod-ip self-discovery failed; owner-proxy stays local-only"
-        )
-    _DISCOVERED_POD_IP = ip
-    return ip
-
-
-def self_pod_addr(*, port: int = 8000) -> str:
-    """This api pod's own in-cluster address ``"<podIP>:<port>"`` for owner-pod WS
-    routing (recording-owner-pod-ws-routing), or ``""`` when unknown.
-
-    Resolution order: (1) downward-API env ``AGENTOS_POD_IP`` ← fieldRef
-    ``status.podIP`` (read dynamically from os.environ at CALL time, since ``settings``
-    is frozen at import), (2) the parsed ``pod_ip`` setting, (3) runtime self-discovery
-    (:func:`_discover_pod_ip`) for deploys whose chart does not inject the env (e.g.
-    company-CI generic chart). Empty (not in k8s / discovery failed) → the caller MUST
-    skip owner-proxy and use local-only routing (fail-safe: never proxy when we don't
-    know our own address — owner_pod is then stamped empty so the proxy branch is
-    never taken)."""
-    ip = (os.environ.get("AGENTOS_POD_IP", "") or getattr(settings, "pod_ip", "") or "").strip()
-    if not ip:
-        ip = _discover_pod_ip()
-    return f"{ip}:{port}" if ip else ""
 
 
 def is_test_mode() -> bool:

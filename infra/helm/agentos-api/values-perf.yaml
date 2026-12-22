@@ -25,7 +25,6 @@
 # ── R-37 / T-39 (Granian) ────────────────────────────────────────────────────────
 # Pod sizing is pinned HERE, not left to values-local.yaml, because the R-37
 # before/after must run at the SAME pod shape the 5.3 rps/pod baseline was measured
-# at (limit 1500m — docs/_handoff/enterprise-scale-25k-stage-2-perf-done.md
 # "kubectl top": one core pegged at a 1500m limit). values-local.yaml caps the api at
 # 1 CPU for dev, which would silently change the comparand, so pass this file LAST:
 #
@@ -79,7 +78,6 @@ env:
   # of the server. Measured 2026-10-16 with the quota on: 81,967 of 82,174 turns came
   # back HTTP 429 in ~4 ms. The baseline run did the same thing (it raised user-rpm and
   # then disabled quota outright — see the "Config changes made + RESTORED" section of
-  # docs/_handoff/enterprise-scale-25k-stage-2-perf-done.md); keeping it in this
   # overlay instead of a `kubectl set env` means dropping the overlay restores it.
   AGENTOS_QUOTA_ENABLED: "0"
   # All tiers (composer=standard, rewrite/FAQ=light, vision, guard) → the sim. Same

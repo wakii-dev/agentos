@@ -19,13 +19,26 @@ from zoneinfo import ZoneInfo
 
 import psycopg  # noqa: F401 — re-exported / used in module docstring contract
 from psycopg.types.json import Json
-from .workflow_versions import pin_for_run as _pin   # R-21: the ONE pin/version path
 from .tenant_stamp import inherited_tenant_params as _tparams, inherited_tenant_sql as _tsql
-from .tools.approval_preview import strip_server_only as _server_only
 from ._runs_list_filter import filter_clauses as _filter_clauses, scope_clauses as _scope_clauses
-from .run_waits import after_run_finished, close_open_approvals  # #1616 / #2111
-from .triggers.ticket_scan_block import block_on_rejection, emit_scan_block  # #2352
 from .migrations._status_vocab import RUN_PARKED_STATUSES as _RUN_PARKED_STATUSES  # #2111
+
+
+def _server_only(row: dict) -> None:
+    """Workflow-engine removed: approval payload server-only stripping is a no-op
+    (the approval routes were deleted with the engine)."""
+
+
+def _pin(cursor, workflow_id, workflow_version, workflow_version_id):
+    raise NotImplementedError("workflow engine removed")
+
+
+def block_on_rejection(*args, **kwargs):
+    return None
+
+
+def emit_scan_block(*args, **kwargs):
+    return None
 
 logger = logging.getLogger("agentos.runtime.store")
 
@@ -340,16 +353,9 @@ class PgStore:
                  error, run_id, status),
             )
             changed = (cur.rowcount or 0) > 0
-            if changed and status == "succeeded":  # AD-S5-4: completed | rejected
-                from .run_outcome import record_outcome
-                record_outcome(self, c, run_id, outputs)
-            closed = (close_open_approvals(self, c, run_id, status, decider=approvals_decider)
-                      if changed and finished else [])  # decider: why closed (#2440)
         if changed:
             self.audit(run_id=run_id, event_type=f"run.{status}",
                        payload={"error": error} if error else {})
-            if finished:  # the status write already landed (never undone by its waits)
-                after_run_finished(self, run_id, status, closed, decider=approvals_decider)
         return changed
 
     def reap_stale_runs(self, *, stale_seconds: int) -> list[str]:
@@ -545,8 +551,7 @@ class PgStore:
         required = max(1, int(required_approvers))
         # MR-F / P1-8: the partial UNIQUE(run_id, step_id) WHERE status='pending' index
         # (``approvals_pending_unique``) makes a CONCURRENT duplicate pending insert a
-        # no-op (no RETURNING row ⇒ reuse it): no TOCTOU. ``expires_at``: #2440 R-1.
-        from .approval_expiry import expires_at_for
+        # no-op (no RETURNING row ⇒ reuse it): no TOCTOU.
         now = self._now()
         with self._conn() as c:
             cur = self._exec(
@@ -559,7 +564,7 @@ class PgStore:
                 "RETURNING approval_id",
                 (approval_id, run_id, step_id, approver_role, "pending",
                  self._json(payload), now, tenant_id, required, bool(escalated), amount,
-                 self._json([]), assigned_sub or None, expires_at_for(self, run_id, step_id, now)),
+                 self._json([]), assigned_sub or None, None),
             )
             inserted = cur.fetchone()
         if inserted is None:
@@ -757,8 +762,7 @@ class PgStore:
              decided_by, now, comment, approval_id),
         )
         terminal = outcome["terminal"]
-        blocked = block_on_rejection(self, c, current, outcome, decided_by, comment)
-        return terminal, f"approval.{outcome['status']}" if terminal else "approval.signed", blocked
+        return terminal, f"approval.{outcome['status']}" if terminal else "approval.signed", None
 
     def _finalize_decision(self, final_row, approval_id: str, decided_by: str,
                            comment: str | None, audit_event: str | None,
@@ -772,7 +776,6 @@ class PgStore:
         approve) returns ``terminal=False`` so the run is never resumed twice.
         ``settled`` carries the row-state (is the approval finished, for display)
         so get/list semantics are unchanged."""
-        emit_scan_block(self, blocked)  # #2352 P2-6: the decision committed before this point
         result = self._approval_view(
             self._row(final_row, json_cols=["payload_json", "signatures_json"]))
         if result is None:
@@ -819,7 +822,6 @@ class PgStore:
                 f"VALUES (%s,%s,%s,%s,%s,{_tsql('runs', 'run_id')})",  # explicit → run's → head office
                 (run_id, actor, event_type, self._json(payload or {}), self._now(), *_tparams(tenant_id, run_id)),
             )
-        from services.api.run_frames import RunFrameInvalid, publish_run_event
         try:
             from services.api.sse_bus import TOPIC_APPROVALS_GLOBAL, TOPIC_RUNS_GLOBAL, sse_bus
             data = dict(payload or {})
@@ -828,20 +830,14 @@ class PgStore:
             # Tenant tag for the global-firehose drain filter: prefer the explicit
             # tenant_id passed in, else resolve the owning run's chain. A blank
             # tenant is left unset → the event is treated as legacy/system and is
-            # visible to all subscribers (cannot be isolated). The run-scoped topic
-            # is already gated at subscribe time (require_run_access) but we tag it
-            # too for consistency + defense-in-depth on Last-Event-ID replay.
+            # visible to all subscribers (cannot be isolated).
             sse_tenant = tenant_id or (self._run_tenant(run_id) if run_id else None)
-            if run_id:  # map_item / awaiting_login / run_result: contract-checked frame
-                data = publish_run_event(run_id, event_type, data, tenant=sse_tenant)
             if event_type.startswith("run."):
                 sse_bus.publish_sync(TOPIC_RUNS_GLOBAL, event_type, data,
                                      run_id=run_id, tenant=sse_tenant)
             elif event_type.startswith("approval."):
                 sse_bus.publish_sync(TOPIC_APPROVALS_GLOBAL, event_type, data,
                                      run_id=run_id, tenant=sse_tenant)
-        except RunFrameInvalid:
-            raise  # an emitter bug: fail loud (the audit row is already committed)
         except Exception as exc:
             # SSE fan-out is best-effort; log so a broken bus is observable.
             logger.debug("audit SSE publish failed (event=%s): %s", event_type, exc)

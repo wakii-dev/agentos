@@ -1,1 +1,0 @@
-{"id":"mkt.contract_generation.v1","name":"Contract Generation Worker","version":"1.0.0","vertical":"legal","description":"Generate contracts from templates.","pricing_model":"one_time","price":99,"publisher":"FPT AI Center","region_code":"vn","steps":[{"id":"s1","type":"action","title":"Generate"}],"tags":["legal"]}

@@ -199,7 +199,8 @@ def _validate(username: str, tenant_id: str, domain_id: str | None = None,
     if domain_id is not None and not did:
         raise AssignmentValidationError("domain_id is required")
     if skill_type is not None:
-        from services.api.role_skill_types import ROLE_SKILL_TYPES
+        from services.runtime._engine_stub import EngineRemovedClass
+        ROLE_SKILL_TYPES = EngineRemovedClass
 
         if arch not in ROLE_SKILL_TYPES:
             raise AssignmentValidationError(

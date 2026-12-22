@@ -1,1 +1,0 @@
-{"id":"mkt.tax_transfer_pricing.v1","name":"Transfer Pricing Worker","version":"1.0.0","vertical":"finance","description":"Transfer pricing documentation.","pricing_model":"subscription","price":799,"publisher":"FPT AI Center","region_code":"vn","steps":[{"id":"s1","type":"action","title":"Analyze"}],"tags":["tax"]}

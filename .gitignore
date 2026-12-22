@@ -10,7 +10,6 @@ dist/
 .agent-status.md
 docs/verification/demo_e2e_result.json
 public/
-!apps/living-enterprise/public/
 !services/ui-v2/public/
 
 # Agent / IDE metadata (local settings + hooks stay out; project skills are tracked)
@@ -26,7 +25,6 @@ data/
 # scripts/sync_external_gateway_chart_data.py, drift-checked by test_ext_chart_data.py)
 !infra/helm/agentos-mcp-external-gateway/data/
 # …and the CI→EKS data-mirror CLIs (code, not data — spec dev-env-eks R-10)
-!scripts/data/
 
 # Local Helm overrides — contain secrets, never commit
 infra/helm/**/values.local.yaml
@@ -192,3 +190,4 @@ member-doc/
 # CI job-local tool binaries (scripts/ci/ci-tools.sh)
 /.ci-tools/
 .venv
+orca-bridge/node_modules/

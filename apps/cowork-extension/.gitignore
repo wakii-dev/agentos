@@ -1,8 +1,0 @@
-# Bundled output (`dist/` is already ignored repo-wide; explicit here so the
-# extension stays loadable-but-never-committed).
-dist/
-node_modules/
-# Build output of the E2E harness extension (tests/e2e/build-harness.mjs). Same
-# reason as `dist/`: it is generated from `src/` on demand, and `dist/` above
-# does not match a nested directory with a different name.
-tests/e2e/dist-harness/

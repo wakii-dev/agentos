@@ -1,13 +1,3 @@
-[project.optional-dependencies]
-polars = ["polars>=1.32"]
-# `perf` covers benchmark harness + columnar I/O for the dual-write Parquet
-# parity guard. pyarrow is required by polars.from_pandas() and by the
-# Parquet dual-write path in services/runtime/perf/dual_write.py — install
-# via `pip install -e .[perf]`. Context7-verified latest stable as of
-# 2026-05-21 is pyarrow 24.0.0; we pin `>=17` to keep compat with older
-# pods that may still be on Arrow 17.x.
-perf = ["pytest-benchmark>=4.0", "pyarrow>=17"]
-
 [tool.ruff]
 target-version = "py312"
 line-length = 100

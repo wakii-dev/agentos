@@ -39,17 +39,11 @@ resources:
     memory: 3Gi
 
 # Dev stays at ONE worker process: the limit above is one core, so extra workers
-# would only add resident memory and contend for the same CPU, and local
-# dogfooding uses record/replay (per-process `_active_recordings`, see values.yaml).
+# would only add resident memory and contend for the same CPU.
 # The R-37 perf run raises this via values-perf.yaml, not here.
 granian:
   workers: 1
 
-recording:
-  # Record/replay runs on the browser pool (agentos-worker-browser) rather than
-  # in-process, same as v2's local dogfooding. Pure flag — costs no extra RAM.
-  isolationEnabled: "true"
-  poolWsEndpoint: "ws://agentos-worker-browser:9333/"
 
 # DB pool: 10 is plenty for a single replica and keeps connection overhead off
 # the 1Gi Postgres limit (Temporal already holds 8+8).
@@ -202,7 +196,6 @@ env:
   # return logprobs (2026-10-21: POST /chat/completions with logprobs=true,
   # top_logprobs=20 → 200, choices[0].logprobs.content[0] token='C' bytes=[67], i.e. one
   # ASCII byte = one token, 20 candidates; same check as
-  # docs/_handoff/v3-chang1-w1-intent-done.md §4.4). That matters: the Anthropic path exposes NO logprobs, and the decision client
   # fails loud rather than inventing a probability.
   #
   # TOP_LOGPROBS 20 is the ceiling the code clamps to (ollama rejects >20, vLLM wants a
@@ -219,7 +212,6 @@ env:
   LLM_EXTRA_BODY_DECISION: '{"reasoning_effort":"none"}'
   # ── KB rerank + embedding on H100 card #2 (spec kb-v2-port T-4 / R-5 / R-6 / R-31) ──
   # PLACEHOLDERS ONLY — stay commented until T-3 declares the keys in config_* and T-8
-  # ships the adapters (names from docs/_handoff/kb-v2-v3-diff-code.md, v2 AGENTOPS_* →
   # AGENTOS_*; the EMBEDDING_BASE_URL/_API_KEY names are proposed, confirm against T-3).
   # Kind uses the SAME H100 endpoints as CI (R-31): put the card #2 host here, or the
   # in-cluster Service if the infra/helm/vllm releases run in this cluster. Keep api and
@@ -243,7 +235,6 @@ env:
   #   AGENTOS_RERANK_BACKEND "vllm", BASE_URL http://<h100-card2-host>:<port>/v1 or
   #   http://agentos-vllm-reranker.agentos-infra.svc.cluster.local:8000/v1,
   #   MODEL "BAAI/bge-reranker-v2-m3", TIMEOUT "2.0". Interim CI fallback until DevOps
-  #   serves card #2 (B 2026-10-21, docs/_handoff/kb-v2-port.md §RERANK FALLBACK): FPT AI
   #   Marketplace, BASE_URL https://mkp-api.fptcloud.com/v1, MODEL "bge-reranker-v2-m3",
   #   AGENTOS_RERANK_API_KEY → gitignored secret.yaml / env.ci secret, never here.
   # Embedding stays "local" (in-process e5-base, CPU) until the bake-off (R-7, OQ-2):

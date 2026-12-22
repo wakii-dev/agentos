@@ -30,7 +30,9 @@ from __future__ import annotations
 
 import re
 
-from .workers.ho_access import HO_TENANT
+# Head-office tenant (workers/ho_access removed with the workflow engine;
+# TD-1207 keeps the constant here — ``frt`` is the canonical head office).
+HO_TENANT = "frt"
 
 #: Parent table / key names are code constants, never user input — validated anyway
 #: because they are interpolated into SQL.

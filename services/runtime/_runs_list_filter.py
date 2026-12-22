@@ -10,7 +10,8 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
-from .run_owner import NON_PERSON_INITIATORS
+from services.runtime._engine_stub import EngineRemovedClass
+NON_PERSON_INITIATORS = EngineRemovedClass
 
 
 def owner_clause(username: str) -> tuple[str, list[Any]]:

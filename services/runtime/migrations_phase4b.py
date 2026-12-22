@@ -21,7 +21,15 @@ import sys
 from typing import Any
 
 from services.runtime.migrations._lock_retry import run_with_lock_retry
-from services.runtime.workers.db import connect
+def _connect(url: str):
+    """Inline of the removed ``workers.db.connect`` (workflow engine cleanup):
+    PostgreSQL-only, dict rows, app session timeouts via ``db_pool``."""
+    if not url or not url.startswith(("postgresql://", "postgres://")):
+        raise RuntimeError("AGENTOS_DB_URL must be a postgresql:// URL.")
+    from psycopg.rows import dict_row
+    from services.runtime.db_pool import direct_connect
+    return direct_connect(url, row_factory=dict_row)
+
 
 SQL_DIR = pathlib.Path(__file__).parent / "migrations" / "phase4"
 
@@ -115,7 +123,7 @@ def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
     from services.api.config import get_db_url
     url = args.url or get_db_url()
-    conn = connect(url)
+    conn = _connect(url)
     try:
         if args.down:
             name = apply_down(conn)

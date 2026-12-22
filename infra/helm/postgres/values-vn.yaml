@@ -1,8 +1,0 @@
-# Region VN self-hosted Postgres + pgvector. Namespace: agentos · release: postgres-vn
-fullnameOverride: postgres-vn   # → postgres-vn.agentos.svc.cluster.local
-image:
-  registry: registry.fptcloud.com
-  repository: agentos/postgresql-pgvector
-primary:
-  persistence:
-    size: 50Gi

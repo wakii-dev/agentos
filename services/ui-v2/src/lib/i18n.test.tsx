@@ -10,10 +10,9 @@ import {
   useLocale,
 } from "@/lib/i18n";
 import { queryClient } from "@/lib/queryClient";
-import { NAV_ITEMS, navLabel, TEACH_PATH } from "@/lib/nav";
 
 const MSG = defineMessages({
-  known: { id: "nav.overview", defaultMessage: "Giới thiệu chung", description: "test" },
+  known: { id: "shell.landing.title", defaultMessage: "Bộ khung AgentOS", description: "test" },
   missing: { id: "test.only.missing-en", defaultMessage: "Chỉ có tiếng Việt {n}", description: "test" },
   rich: { id: "test.only.rich", defaultMessage: "Bấm <b>vào đây</b> rồi {x}", description: "test" },
 });
@@ -27,7 +26,7 @@ afterEach(async () => {
 describe("lib/i18n", () => {
   it("mặc định vi: t() trả đúng defaultMessage, html lang không bị đổi sang en", () => {
     expect(currentLocale()).toBe("vi");
-    expect(t(MSG.known)).toBe("Giới thiệu chung");
+    expect(t(MSG.known)).toBe("Bộ khung AgentOS");
     expect(t(MSG.missing, { n: 3 })).toBe("Chỉ có tiếng Việt 3");
   });
 
@@ -35,18 +34,10 @@ describe("lib/i18n", () => {
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
     await setLocale("en");
     expect(currentLocale()).toBe("en");
-    expect(t(MSG.known)).toBe("Overview");
+    expect(t(MSG.known)).toBe("AgentOS skeleton");
     expect(localStorage.getItem(LOCALE_KEY)).toBe("en");
     expect(document.documentElement.lang).toBe("en");
     expect(invalidate).toHaveBeenCalledTimes(1);
-  });
-
-  it("bảng hằng số giữ descriptor ⇒ nhãn nav đổi theo ngôn ngữ mà không nạp lại module", async () => {
-    const overview = NAV_ITEMS[0];
-    expect(overview.label).toBe("Giới thiệu chung");
-    await setLocale("en");
-    expect(overview.label).toBe("Overview");
-    expect(navLabel(TEACH_PATH)).toBe("Teach");
   });
 
   it("useLocale() vẽ lại component khi đổi ngôn ngữ", async () => {
@@ -55,9 +46,9 @@ describe("lib/i18n", () => {
       return <span>{t(MSG.known)}</span>;
     }
     const probe = render(<Probe />);
-    expect(screen.getByText("Giới thiệu chung")).toBeTruthy();
+    expect(screen.getByText("Bộ khung AgentOS")).toBeTruthy();
     await act(() => setLocale("en"));
-    expect(screen.getByText("Overview")).toBeTruthy();
+    expect(screen.getByText("AgentOS skeleton")).toBeTruthy();
     const hook = renderHook(() => useLocale());
     expect(hook.result.current).toBe("en");
     hook.unmount();
@@ -113,7 +104,7 @@ describe("lib/i18n", () => {
     });
     try {
       await setLocale("en");
-      expect(t(MSG.known)).toBe("Overview");
+      expect(t(MSG.known)).toBe("AgentOS skeleton");
       await setLocale("vi");
     } finally {
       if (original) Object.defineProperty(globalThis, "localStorage", original);

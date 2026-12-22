@@ -52,7 +52,6 @@ env:
   # pod's CPU limit, so a 1.5-core pod ran 15 compute threads and burned its quota on
   # context switching — 87% of cgroup periods throttled (cpu.stat nr_throttled
   # 2835/3248), system_usec > user_usec. Capping to 1 measured 3.5× rps and TTFF p95 ÷4
-  # (docs/_handoff/v3-chang1-w1-perf-done.md §5: arm `before` vs `after-*-omp1`).
   # Request-path parallelism comes from PROCESSES (granian.workers, replicas) — each
   # worker is its own interpreter, so 1 thread each does not serialise the service.
   # The in-process embedding forward pass (~83% of per-turn CPU) is the workload this
@@ -146,19 +145,6 @@ env:
   AGENTOS_EMBED_SSO_CLIENT_IDS: ""
   AGENTOS_EMBED_SSO_TENANTS: ""
   AGENTOS_EMBED_KEYCLOAK_CLIENT_ID: ""
-  # RAI Cowork new-version check through App Center (spec cowork-appcenter-distribution §Design 4,
-  # GET /cowork/releases/*; read by services/api/cowork_appcenter_config.get_cowork_*). EMPTY = no default:
-  # the two routes answer 503 cowork_release_not_configured, boot is unaffected.
-  #   _APPCENTER_URL    App Center API base URL — an INTERNAL host (rules P7), so it is never
-  #                     committed: dev EKS = the gitignored tmp/dev-eks/secrets/agentos-api.secret.yaml
-  #                     (env: block) / DevOps env.ci; prod = environment data (OQ-1, network later)
-  #   _APPCENTER_APP_ID AppId of this AgentOS environment (public id; per-env overlay)
-  #   _APPCENTER_OS_IDS JSON object {"macos","windows","ios","android"} → OsId; malformed ⇒ 503
-  #   _DOWNLOAD_HOSTS   comma list of hosts a download link may point at (R-5 allowlist)
-  AGENTOS_COWORK_APPCENTER_URL: ""
-  AGENTOS_COWORK_APPCENTER_APP_ID: ""
-  AGENTOS_COWORK_APPCENTER_OS_IDS: ""
-  AGENTOS_COWORK_DOWNLOAD_HOSTS: ""
   AGENTOS_S3_ENDPOINT: "http://minio.agentos-infra.svc.cluster.local:9000"
   # Empty on purpose (TD-0519): the presigned host is deployment data — kind:
   # values-local.yaml (`http://s3.agentos.test:8080`); CI/prod: DevOps env.ci. Empty
@@ -192,7 +178,6 @@ env:
   # AGENTOS_ETL_REPORT_DIR: "/tmp/etl-reports"   # must be writable: rootfs is read-only
 # Stream W1-E (2026-05-20): plaintext MinIO credentials removed.
 # MinIO credentials are now sourced from ExternalSecret (see templates/externalsecret-minio.yaml)
-# which syncs from Vault path kv/agentos/api/minio. See docs/devops-deployment/secrets-architecture.md.
 externalSecrets:
   # Master ESO switch for this chart (spec prod-readiness R-3):
   #   false (LOCAL / dev EKS, default) — templates/secret.yaml renders {release}-secret
@@ -303,37 +288,20 @@ dbPool:
   # collapses to "10"); the backend float() parses either, this keeps it literal.
   timeoutS: "10.0"
 
-# Browser-server pool (spec browser-record-multiuser-isolation, Design A).
-recording:
-  # OPT-IN, default OFF (R-7): record/replay browsers stay in-process until this is
-  # flipped on, then they run on the pool so N users record concurrently. Flip to
-  # "true" per env (kind: dogfood; prod: after load-test) — quoted for `| quote`.
-  isolationEnabled: "false"
-  # In-cluster pool Service (agentos-worker chart, same namespace).
-  poolWsEndpoint: "ws://agentos-worker-browser:9333/"
-  # Pool pod label + port — used by the API NetworkPolicy egress rule so the API may
-  # reach the pool when the CNI enforces NetworkPolicy. Must match the agentos-worker
-  # chart's browser pod (app: <worker-release>-browser, browserWorker.serverPort).
-  poolApp: "agentos-worker-browser"
-  poolPort: 9333
 
 # HTTP server processes per pod (R-37 / T-39, ADR-0067 §2.6). The api image runs
 # Granian (infra/docker/api.Dockerfile); `GRANIAN_WORKERS` is granian's own env var
 # for `--workers`, so the process count is pure config — no image rebuild.
 #
 # DEFAULT 1 IS A FAIL-SAFE, NOT A PERFORMANCE CHOICE. Workers are separate
-# interpreter processes with no shared memory, and one api path still keeps
-# per-process state: `services/api/routes_recording.py` `_active_recordings` is a
-# module-level dict while the recording owner is stamped as `self_pod_addr()` = the
-# POD IP (`services/runtime/recording_live_store.py`). Every worker shares that IP,
-# so at N>1 a request for a recording owned by another worker reads "owner == me",
+# interpreter processes with no shared memory, and api paths that keep per-process
+# module-level state break behind N>1 workers on one pod (every worker shares that IP,
+# so state stamped "mine" by one worker reads "owner == me" in another,
 # misses the local dict and takes the state-loss branch (4010/4012) instead of
-# proxying to the real owner. Raise this only where recording is unused, or after
-# the live registry becomes cross-process.
+# cross-process state-loss paths.
 #
 # Stateless/KB traffic (what the perf scenario drives) scales with workers: the
 # measured v2 ceiling was ONE event loop pegging ONE core
-# (docs/_handoff/enterprise-scale-25k-stage-2-perf-done.md, ~5.3 rps/pod), which is a
 # per-process limit — more processes per pod is the direct lever. Keep
 # workers × (per-worker CPU) within `resources.limits.cpu` below or the pod throttles.
 granian:
@@ -432,7 +400,7 @@ networkPolicy:
 # Local dev networking (TD-0230): hostNetwork defaults FALSE now. It had been set
 # true for kind external egress (Anthropic), but hostNetwork gives the pod the NODE
 # IP, which (a) voids the agentos-worker-browser NetworkPolicy match on
-# app=agentos-api (breaking the live-recording proxy), and (b) binds the node port
+# app=agentos-api (breaking proxy assumptions), and (b) binds the node port
 # so only ONE replica can run per node — blocking the multi-replica SSE scale-out
 # (T-1/R-7). Verified: pods reach host-ollama + external egress fine WITHOUT it via
 # normal pod networking (kind node NAT). A cluster that genuinely needs it flips

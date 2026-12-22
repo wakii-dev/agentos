@@ -238,11 +238,6 @@ class _PgTenantStore(PgConnMixin):
                      row["logo"], row["brand_color"], row["status"]),
                 )
                 inserted = cur.rowcount
-            if inserted == 1:
-                # KB chat kill switch row (spec kb-doc-faq-lifecycle T-15): a tenant
-                # with no row is read as paused, so seed it "on" in the same txn.
-                from .knowledge.kb_chat_switch import seed_tenant
-                seed_tenant(conn, row["slug"])
             conn.commit()
         if inserted != 1:
             raise TenantConflictError(f"tenant {row['slug']!r} already exists")
