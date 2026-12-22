@@ -747,3 +747,127 @@ def test_retry_409_khi_dag_không_có_phase_failed(
     monkeypatch.setattr(harness, "_fetch_run_tasks", fake_tasks)
     r2 = client.post(f"/harness/tickets/{tid}/retry")
     assert r2.status_code == 409
+
+
+def test_tick_không_giao_checkpoint_cho_bot(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, org_setup: str
+) -> None:
+    """B chốt fullflow theo execute flow: checkpoint = gate người thật — tick
+    KHÔNG dispatch phase review cho bot (bot tự duyệt MR mình = sai flow)."""
+    counter: list = []
+    _mock_expander(monkeypatch, counter)
+
+    async def fake_ensure(org_id: str, ticket_id: str, repo: str) -> str:
+        harness._exec("UPDATE tickets SET worktree_id=%s WHERE id=%s",
+                      ("wt_epic_1", ticket_id))
+        return "wt_epic_1"
+
+    monkeypatch.setattr(harness, "_ensure_worktree", fake_ensure)
+    r = client.post("/harness/tickets", json={
+        "orgId": org_setup, "route": "fullflow", "title": "Fullflow gate",
+        "spec": "s", "repos": ["agentos"], "botId": "sess_bot1"})
+    body = r.json()
+    tid = body["ticketId"]
+    orgs._exec("UPDATE tickets SET status='running' WHERE id=%s", (tid,))
+    root = body["rootTaskId"]
+
+    async def fake_tasks(run_id: str) -> list[dict]:
+        return [
+            {"id": root, "status": "ready", "parent_id": None},
+            {"id": "ph_shape", "status": "completed", "parent_id": root,
+             "task_title": f"{tid}/shape — Shape"},
+            {"id": "ph_build", "status": "completed", "parent_id": root,
+             "task_title": f"{tid}/build — Build"},
+            {"id": "ph_qg", "status": "completed", "parent_id": root,
+             "task_title": f"{tid}/quality_gate — Quality gate"},
+            {"id": "ph_review", "status": "ready", "parent_id": root,
+             "task_title": f"{tid}/review — Review"},
+        ]
+
+    monkeypatch.setattr(harness_watch, "_fetch_run_tasks", fake_tasks)
+    monkeypatch.setattr(harness_watch, "_ro_rows", lambda *_a, **_k: [])
+    import anyio
+    anyio.run(harness_watch._sync_ticket_statuses)
+    dispatches = [p for m, p in counter if m == "orchestration.dispatch"]
+    # checkpoint review không giao bot (dispatch duy nhất = phase shape lúc tạo)
+    assert "ph_review" not in [p["task"] for p in dispatches]
+    assert orgs._rows("SELECT status FROM tickets WHERE id=%s", (tid,))[0]["status"] == "running"
+
+
+def test_approve_checkpoint_người_thật(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, org_setup: str
+) -> None:
+    """Duyệt checkpoint: hoàn phase review + ghi gate_decisions + ticket done."""
+    counter: list = []
+    _mock_expander(monkeypatch, counter)
+
+    async def fake_ensure(org_id: str, ticket_id: str, repo: str) -> str:
+        harness._exec("UPDATE tickets SET worktree_id=%s WHERE id=%s",
+                      ("wt_epic_1", ticket_id))
+        return "wt_epic_1"
+
+    monkeypatch.setattr(harness, "_ensure_worktree", fake_ensure)
+    r = client.post("/harness/tickets", json={
+        "orgId": org_setup, "route": "fullflow", "title": "Approve me",
+        "spec": "s", "repos": ["agentos"], "botId": "sess_bot1"})
+    body = r.json()
+    tid = body["ticketId"]
+    orgs._exec("UPDATE tickets SET status='running' WHERE id=%s", (tid,))
+    root = body["rootTaskId"]
+
+    async def fake_tasks(run_id: str) -> list[dict]:
+        # review completed khi approve đã taskUpdate (mock orca không giữ state)
+        reviewed = any(
+            m == "orchestration.taskUpdate" and p.get("id") == "ph_review"
+            for m, p in counter
+        )
+        return [
+            {"id": root, "status": "completed", "parent_id": None},
+            {"id": "ph_shape", "status": "completed", "parent_id": root,
+             "task_title": f"{tid}/shape — Shape"},
+            {"id": "ph_build", "status": "completed", "parent_id": root,
+             "task_title": f"{tid}/build — Build"},
+            {"id": "ph_qg", "status": "completed", "parent_id": root,
+             "task_title": f"{tid}/quality_gate — Quality gate"},
+            {"id": "ph_review", "status": "completed" if reviewed else "ready",
+             "parent_id": root, "task_title": f"{tid}/review — Review"},
+        ]
+
+    monkeypatch.setattr(harness, "_fetch_run_tasks", fake_tasks)
+    monkeypatch.setattr(harness_watch, "_fetch_run_tasks", fake_tasks)
+    monkeypatch.setattr(harness_watch, "_ro_rows", lambda *_a, **_k: [])
+    r2 = client.post(f"/harness/tickets/{tid}/approve", json={"note": "MR ổn"})
+    assert r2.status_code == 200, r2.text
+    assert r2.json()["approvedTask"] == "ph_review"
+    updates = [p for m, p in counter if m == "orchestration.taskUpdate"
+               and p.get("id") == "ph_review"]
+    assert updates and updates[0]["status"] == "completed"
+    dec = orgs._rows(
+        "SELECT decided_by, action FROM gate_decisions WHERE ticket_id=%s", (tid,))
+    assert dec and dec[0]["action"] == "approved" and dec[0]["decided_by"] == "owner@x.local"
+    # review là phase cuối → sync ngay → ticket done
+    assert orgs._rows("SELECT status FROM tickets WHERE id=%s", (tid,))[0]["status"] == "done"
+
+
+def test_approve_409_không_có_checkpoint(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, org_setup: str
+) -> None:
+    counter: list = []
+    _mock_expander(monkeypatch, counter)
+    r = client.post("/harness/tickets", json={
+        "orgId": org_setup, "route": "quickfix", "title": "No cp",
+        "spec": "s", "repos": ["agentos"], "botId": "sess_bot1"})
+    tid = r.json()["ticketId"]
+    orgs._exec("UPDATE tickets SET status='running' WHERE id=%s", (tid,))
+    root = r.json()["rootTaskId"]
+
+    async def fake_tasks(run_id: str) -> list[dict]:
+        return [
+            {"id": root, "status": "ready", "parent_id": None},
+            {"id": "ph_fix", "status": "ready", "parent_id": root,
+             "task_title": f"{tid}/fix — Fix"},
+        ]
+
+    monkeypatch.setattr(harness, "_fetch_run_tasks", fake_tasks)
+    r2 = client.post(f"/harness/tickets/{tid}/approve")
+    assert r2.status_code == 409

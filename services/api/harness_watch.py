@@ -190,6 +190,9 @@ async def _sync_ticket_statuses() -> None:
         if not bot_id:
             continue
         keys = [ph["key"] for ph in PHASE_TEMPLATES.get(t.get("route") or "", [])]
+        kind_by_key = {
+            ph["key"]: ph.get("kind") for ph in PHASE_TEMPLATES.get(t.get("route") or "", [])
+        }
         by_key: dict[str, dict[str, Any]] = {}
         for x in family:
             title = x.get("task_title") or ""
@@ -201,6 +204,8 @@ async def _sync_ticket_statuses() -> None:
             cur = by_key.get(k)
             if cur is None or (cur.get("status") or "") != "ready":
                 continue
+            if kind_by_key.get(k) == "checkpoint":
+                continue  # gate người thật (B chốt: fullflow theo execute flow) — không giao bot
             prev_ok = all(
                 (by_key.get(p) or {}).get("status") == "completed" for p in keys[:i]
             )
@@ -239,6 +244,88 @@ async def advance_tick_loop(interval_s: float = 15.0) -> None:
     while True:
         await asyncio.sleep(interval_s)
         await advance_tick_once()
+
+
+async def _create_phase_tasks(
+    org_id: str, run_id: str, ticket_id: str, spec: str, repo_hint: str,
+    bot_id: str | None = None,
+) -> dict[str, Any]:
+    """Canonical expander — DAG do code sinh theo template route.
+
+    bot_id (orcaSessionId) optional — không có bot → task để ready trong DAG,
+    coordinator/bot nhận sau (org_bots slice)."""
+    ticket = _ticket(ticket_id)
+    assert ticket is not None
+    route = ticket["route"]
+    phases = PHASE_TEMPLATES[route]
+
+    identity = await _portal_identity()
+    await _mutate("orchestration.runUse", {"id": run_id, "from": identity})
+
+    # task cha = ticket (định danh flow, kiểu RAI session)
+    root_res = await _mutate(
+        "orchestration.taskCreate",
+        {
+            "spec": f"[TICKET:{ticket_id}] {ticket['title']}\nroute: {route}\n\n{spec}",
+            "taskTitle": f"TICKET {ticket_id}: {ticket['title']}",
+            "callerTerminalHandle": identity,
+        },
+    )
+    root = root_res.get("task") or root_res
+    root_id = root.get("id") or ""
+    _exec("UPDATE tickets SET root_task_id=%s WHERE id=%s", (root_id, ticket_id))
+
+    prev_phase_id: str | None = None
+    phase_ids: list[dict[str, Any]] = []
+    # room team-chat của task: epic worktree có room riêng, còn lại → #design
+    wt_room = (
+        f"epic-{ticket_id.split('-')[-1]}"
+        if (ticket.get("worktree_id") or ticket.get("route") == "fullflow")
+        else ""
+    )
+    room_directive = (
+        f"TEAM-CHAT: mọi tin [PLAN]/[DONE]/[BLOCKED]/[ASK] post vào room #{wt_room or 'design'} "
+        "(room dự án gắn task này — KHÔNG dùng room mặc định khác)."
+    )
+    for ph in phases:
+        playbook = ph.get("playbook") or ""
+        params: dict[str, Any] = {
+            "spec": f"[PHASE:{ph['key']}] [TICKET:{ticket_id}] "
+            f"{ph['title']}\nrepo: {repo_hint}\n{room_directive}\n\n"
+            f"PLAYBOOK: {playbook}\n\nXem task cha {root_id} cho bối cảnh.",
+            "taskTitle": f"{ticket_id}/{ph['key']} — {ph['title']}",
+            "parent": root_id,
+            "callerTerminalHandle": identity,
+        }
+        if prev_phase_id:
+            # deps string = JSON array task ids (server yêu cầu string). Root
+            # KHÔNG vào deps — nó là container (không ai complete nó), phase 1
+            # phải ready ngay để dispatch được (bug smoke 2026-12-22).
+            params["deps"] = json.dumps([prev_phase_id])
+        res = await _mutate("orchestration.taskCreate", params)
+        t = res.get("task") or res
+        phase_ids.append({"phase": ph["key"], "taskId": t.get("id"), "kind": ph["kind"]})
+        prev_phase_id = t.get("id")
+    # dispatch phase đầu ngay (inject) — chỉ khi có bot gắn; không bot → ready
+    dispatched = False
+    first = phase_ids[0]
+    if bot_id and first["kind"] == "bot" and first.get("taskId"):
+        await _mutate(
+            "orchestration.dispatch",
+            {
+                "task": first["taskId"],
+                "run": run_id,
+                "to": f"orca_session_id:{bot_id}",
+                "from": identity,
+                "inject": True,
+            },
+        )
+        dispatched = True
+    _exec(
+        "UPDATE tickets SET status=%s WHERE id=%s",
+        ("running" if dispatched else "open", ticket_id),
+    )
+    return {"rootTaskId": root_id, "phases": phase_ids, "dispatched": dispatched}
 
 
 def watchdog_findings() -> list[dict[str, Any]]:

@@ -275,6 +275,10 @@
     "defaultMessage": "Việc của tôi",
     "description": "Tiêu đề drawer việc của tôi"
   },
+  "shell.mytickets.approve": {
+    "defaultMessage": "Duyệt",
+    "description": "Nút duyệt checkpoint (review/proposal) của ticket"
+  },
   "shell.mytickets.close": {
     "defaultMessage": "Đóng việc",
     "description": "Nút xác nhận nghiệm thu ticket done"

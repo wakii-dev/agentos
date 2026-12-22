@@ -70,6 +70,7 @@
   "shell.mytasks.title": "My tasks",
   "shell.mytickets.close": "Close work",
   "shell.mytickets.empty": "No tickets in this project yet",
+  "shell.mytickets.approve": "Approve",
   "shell.mytickets.retry": "Retry",
   "shell.mytickets.title": "Tickets (harness)",
   "shell.nav.label": "Main navigation",

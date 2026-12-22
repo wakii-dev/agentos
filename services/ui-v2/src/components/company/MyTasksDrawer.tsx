@@ -2,7 +2,7 @@
 /* eslint-disable formatjs/no-literal-string-in-jsx */
 import { useEffect, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
-import { closeTicket, fetchMyTasks, fetchTickets, retryTicket, type MyTask, type TicketRow } from "@/lib/session";
+import { approveCheckpoint, closeTicket, fetchMyTasks, fetchTickets, retryTicket, type MyTask, type TicketRow } from "@/lib/session";
 
 /**
  * "Việc của tôi" — nhân viên portal thao tác task của mình (B chốt 2026-12-22:
@@ -17,6 +17,7 @@ const msgs = defineMessages({
   emptyTickets: { id: "shell.mytickets.empty", defaultMessage: "Chưa có ticket nào trong dự án này", description: "Empty tickets" },
   closeWork: { id: "shell.mytickets.close", defaultMessage: "Đóng việc", description: "Nút xác nhận nghiệm thu ticket done" },
   retryWork: { id: "shell.mytickets.retry", defaultMessage: "Giao lại", description: "Nút giao lại phase failed của ticket" },
+  approveWork: { id: "shell.mytickets.approve", defaultMessage: "Duyệt", description: "Nút duyệt checkpoint (review/proposal) của ticket" },
 });
 
 export function MyTasksDrawer({ onClose, orgId }: { onClose: () => void; orgId?: string }) {
@@ -91,6 +92,20 @@ export function MyTasksDrawer({ onClose, orgId }: { onClose: () => void; orgId?:
                                 }
                               })()}>
                         {t(msgs.retryWork)}
+                      </button>
+                    )}
+                    {tk.status === "running" && (tk.route === "fullflow" || tk.route === "discovery") && (
+                      <button className="bbgo-chip" data-testid={`ticket-approve-${tk.id}`}
+                              onClick={() => void (async () => {
+                                setErr("");
+                                try {
+                                  await approveCheckpoint(tk.id);
+                                  load();
+                                } catch (e) {
+                                  setErr(e instanceof Error ? e.message : String(e));
+                                }
+                              })()}>
+                        {t(msgs.approveWork)}
                       </button>
                     )}
                   </div>
