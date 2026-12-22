@@ -448,3 +448,14 @@ export async function closeTicket(ticketId: string): Promise<void> {
     throw new Error(body?.detail ?? `close ${res.status}`);
   }
 }
+
+export async function retryTicket(ticketId: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/harness/tickets/${ticketId}/retry`, {
+    method: "POST",
+    credentials: "include",
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { detail?: string } | null;
+    throw new Error(body?.detail ?? `retry ${res.status}`);
+  }
+}

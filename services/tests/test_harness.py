@@ -667,3 +667,79 @@ def test_app_boot_có_tick_loop() -> None:
     import inspect
     src = inspect.getsource(app_mod._start_advance_tick)
     assert "advance_tick_loop" in src
+
+
+def test_retry_phase_failed(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, org_setup: str
+) -> None:
+    """Giao lại: phase failed reset ready + dispatch lại bot, ticket → running."""
+    counter: list = []
+    _mock_expander(monkeypatch, counter)
+    r = client.post("/harness/tickets", json={
+        "orgId": org_setup, "route": "quickfix", "title": "Retry me",
+        "spec": "s", "repos": ["agentos"], "botId": "sess_bot1"})
+    body = r.json()
+    tid = body["ticketId"]
+    orgs._exec("UPDATE tickets SET status='failed' WHERE id=%s", (tid,))
+    root = body["rootTaskId"]
+
+    async def fake_tasks(run_id: str) -> list[dict]:
+        return [
+            {"id": root, "status": "ready", "parent_id": None},
+            {"id": "task_h1", "status": "completed", "parent_id": root,
+             "task_title": f"{tid}/fix — Fix"},
+            {"id": "task_h2", "status": "failed", "parent_id": root,
+             "task_title": f"{tid}/mr — MR"},
+        ]
+
+    monkeypatch.setattr(harness, "_fetch_run_tasks", fake_tasks)
+    r2 = client.post(f"/harness/tickets/{tid}/retry")
+    assert r2.status_code == 200, r2.text
+    assert r2.json()["retriedTasks"] == ["task_h2"]
+    updates = [p for m, p in counter if m == "orchestration.taskUpdate"]
+    assert updates and updates[0]["id"] == "task_h2" and updates[0]["status"] == "ready"
+    dispatches = [p for m, p in counter if m == "orchestration.dispatch"]
+    assert dispatches and dispatches[-1]["task"] == "task_h2"
+    assert dispatches[-1]["to"] == "orca_session_id:sess_bot1"
+    assert dispatches[-1]["inject"] is True
+    assert orgs._rows("SELECT status FROM tickets WHERE id=%s", (tid,))[0]["status"] == "running"
+
+
+def test_retry_chỉ_nhận_ticket_failed(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, org_setup: str
+) -> None:
+    counter: list = []
+    _mock_expander(monkeypatch, counter)
+    r = client.post("/harness/tickets", json={
+        "orgId": org_setup, "route": "quickfix", "title": "Running",
+        "spec": "s", "repos": ["agentos"]})
+    tid = r.json()["ticketId"]
+    r2 = client.post(f"/harness/tickets/{tid}/retry")
+    assert r2.status_code == 409
+
+
+def test_retry_409_khi_dag_không_có_phase_failed(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, org_setup: str
+) -> None:
+    counter: list = []
+    _mock_expander(monkeypatch, counter)
+    r = client.post("/harness/tickets", json={
+        "orgId": org_setup, "route": "quickfix", "title": "No failed phase",
+        "spec": "s", "repos": ["agentos"], "botId": "sess_bot1"})
+    body = r.json()
+    tid = body["ticketId"]
+    orgs._exec("UPDATE tickets SET status='failed' WHERE id=%s", (tid,))
+    root = body["rootTaskId"]
+
+    async def fake_tasks(run_id: str) -> list[dict]:
+        return [
+            {"id": root, "status": "ready", "parent_id": None},
+            {"id": "task_h1", "status": "completed", "parent_id": root,
+             "task_title": f"{tid}/fix — Fix"},
+            {"id": "task_h2", "status": "ready", "parent_id": root,
+             "task_title": f"{tid}/mr — MR"},
+        ]
+
+    monkeypatch.setattr(harness, "_fetch_run_tasks", fake_tasks)
+    r2 = client.post(f"/harness/tickets/{tid}/retry")
+    assert r2.status_code == 409

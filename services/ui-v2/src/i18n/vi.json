@@ -283,6 +283,10 @@
     "defaultMessage": "Chưa có ticket nào trong dự án này",
     "description": "Empty tickets"
   },
+  "shell.mytickets.retry": {
+    "defaultMessage": "Giao lại",
+    "description": "Nút giao lại phase failed của ticket"
+  },
   "shell.mytickets.title": {
     "defaultMessage": "Tickets (harness)",
     "description": "Mục tickets trong drawer"

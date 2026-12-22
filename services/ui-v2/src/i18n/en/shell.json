@@ -158,5 +158,6 @@
   "shell.ticket.spec-ph": "What to do, which files, done when (DoD)…",
   "shell.mytickets.title": "Tickets (harness)",
   "shell.mytickets.empty": "No tickets in this project yet",
-  "shell.mytickets.close": "Close work"
+  "shell.mytickets.close": "Close work",
+  "shell.mytickets.retry": "Retry"
 }

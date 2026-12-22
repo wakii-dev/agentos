@@ -339,6 +339,65 @@ async def cancel_ticket(ticket_id: str, request: Request) -> dict[str, Any]:
             "cancelledTasks": cancelled, "keptTasks": kept}
 
 
+@router.post("/tickets/{ticket_id}/retry")
+async def retry_ticket(ticket_id: str, request: Request) -> dict[str, Any]:
+    """Giao lại — phase failed được reset về ready + dispatch lại cho bot.
+
+    Ticket 'failed' mới nhận. Phase trước failed giữ nguyên (completed);
+    phase sau vẫn chờ deps như cũ — retry chỉ tái chạy đúng phase hỏng."""
+    claims = _require_role(request, "tasks.dispatch")
+    ticket = _ticket(ticket_id)
+    if ticket is None:
+        raise HTTPException(404, "ticket không tồn tại")
+    role = org_role(ticket["org_id"], claims["sub"], claims["role"] == "admin")
+    if role == "":
+        raise HTTPException(403, "bạn không thuộc organization này")
+    if role != "owner" and ticket["created_by"] != claims["sub"]:
+        raise HTTPException(403, "chỉ người tạo ticket hoặc owner org được giao lại")
+    if ticket["status"] != "failed":
+        raise HTTPException(409, f"ticket ở trạng thái {ticket['status']} — chỉ 'failed' được giao lại")
+
+    run_id = _org_run_id(ticket["org_id"])
+    try:
+        tasks = await _fetch_run_tasks(run_id)
+    except (OrcaRpcError, asyncio.TimeoutError):
+        raise HTTPException(502, "orca không trả lời — thử lại sau")
+    root = ticket.get("root_task_id") or ""
+    keys = [ph["key"] for ph in PHASE_TEMPLATES.get(ticket["route"] or "", [])]
+    failed_phases = [
+        t for t in tasks
+        if t.get("parent_id") == root
+        and (t.get("status") or "") == "failed"
+        and any((t.get("task_title") or "").startswith(f"{ticket_id}/{k}") for k in keys)
+    ]
+    if not failed_phases:
+        raise HTTPException(409, "không có phase failed trong DAG — đợi sync hoặc hủy ticket")
+
+    identity = await _portal_identity()
+    await _mutate("orchestration.runUse", {"id": run_id, "from": identity})
+    retried: list[str] = []
+    bot_id = ticket.get("bot_id") or ""
+    for t in failed_phases:
+        await _mutate(
+            "orchestration.taskUpdate",
+            {"id": t["id"], "status": "ready", "callerTerminalHandle": identity},
+        )
+        if bot_id:
+            await _mutate(
+                "orchestration.dispatch",
+                {
+                    "task": t["id"],
+                    "run": run_id,
+                    "to": f"orca_session_id:{bot_id}",
+                    "from": identity,
+                    "inject": True,
+                },
+            )
+        retried.append(t["id"])
+    _exec("UPDATE tickets SET status='running' WHERE id=%s", (ticket_id,))
+    return {"ticketId": ticket_id, "status": "running", "retriedTasks": retried}
+
+
 @router.get("/tickets")
 async def list_tickets(request: Request, orgId: str = "") -> dict[str, Any]:
     """Tickets của org — member chỉ thấy ticket mình tạo, owner/admin thấy hết."""
