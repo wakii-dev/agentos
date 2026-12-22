@@ -15,8 +15,6 @@
 #   • bare `except Exception:` = WARN.
 #   • raw psycopg.connect( outside db_pool = BLOCK when a file's count grows past
 #     scripts/.raw-psycopg-baseline.tsv (hold-or-shrink ratchet — TD-0274).
-#   • .rs files join the size ratchet; their LOC excludes the #[cfg(test)] item
-#     (scripts/rs-code-loc.awk — TD-0518).
 #
 # Exit 1 on any BLOCK (ERRORS>0). Prints the "FAILED" token the hook greps for.
 #
@@ -56,7 +54,6 @@ is_config_file() {
 }
 
 SIZE_BASELINE="scripts/.code-health-size-baseline.tsv"
-RS_LOC_AWK="scripts/rs-code-loc.awk"
 RAW_PG_BASELINE="scripts/.raw-psycopg-baseline.tsv"
 
 is_test_file() {
@@ -103,13 +100,8 @@ baseline_loc_for() {
   awk -F '\t' -v path="$1" '$1 == path { print $3; found=1; exit } END { if (!found) exit 1 }' "$SIZE_BASELINE"
 }
 
-# LOC the size ratchet measures. Rust keeps unit tests in the same file, so a .rs
-# file counts its code only (everything except the #[cfg(test)] item) — TD-0518.
 code_loc_for() {
-  case "$1" in
-    *.rs) awk -f "$RS_LOC_AWK" "$1" ;;
-    *)    wc -l < "$1" | tr -d ' ' ;;
-  esac
+  wc -l < "$1" | tr -d ' '
 }
 
 check_file_size() {
@@ -441,8 +433,7 @@ while IFS= read -r file; do
   if ! check_file_size "$file"; then oversized=$((oversized + 1)); fi
 done < <(find services/ scripts/ -type f \( -name "*.py" -o -name "*.ts" -o -name "*.tsx" \) \
          -not -path "*/__pycache__/*" -not -path "*/node_modules/*" -not -path "*/.venv/*" \
-         -not -path "*/dist/*" -not -path "*/build/*"
-         find services/ apps/ -type f -name "*.rs" -not -path "*/target/*" -not -path "*/node_modules/*")
+         -not -path "*/dist/*" -not -path "*/build/*")
 [ "$oversized" -eq 0 ] && pass "All source files are within budget or legacy ceiling"
 
 # ── 2. Config scatter (os.environ.get outside config.py) ─────────────────────

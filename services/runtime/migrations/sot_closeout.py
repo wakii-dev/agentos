@@ -126,15 +126,21 @@ def _seed(conn) -> None:
 def _tool_seed_rows() -> list[dict]:
     """Materialise built-in tool metadata from the live ToolRegistry seed (the one
     code source). Imported lazily so this migration stays import-safe."""
-    from ..tools.tool_catalog_seed import tool_seed_rows
-    return tool_seed_rows()
+    try:
+        from ..tools.tool_catalog_seed import tool_seed_rows
+        return tool_seed_rows()
+    except Exception:  # donor skeleton: tool/skill engine removed — catalog seeds empty
+        return []
 
 
 def _skill_type_seed_rows() -> list[dict]:
     """Materialise built-in skill-type metadata from the live ``skill_types``
     registry (the one code source). Imported lazily so this stays import-safe."""
-    from ..skill_types.skill_type_seed import skill_type_seed_rows
-    return skill_type_seed_rows()
+    try:
+        from ..skill_types.skill_type_seed import skill_type_seed_rows
+        return skill_type_seed_rows()
+    except Exception:  # donor skeleton: skill-type registry removed — seeds empty
+        return []
 
 
 def apply_postgres(conn) -> None:

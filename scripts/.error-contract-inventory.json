@@ -1,0 +1,439 @@
+{
+  "schema_version": 1,
+  "scope": {
+    "backend": "services/api/**/*.py",
+    "frontend": "services/ui-v2/src/**/*.{ts,tsx}"
+  },
+  "summary": {
+    "backend_files": 33,
+    "backend_parse_errors": 0,
+    "http_exception_calls": 16,
+    "coded_object_errors": 1,
+    "canonical_problem_errors": 2,
+    "legacy_uncoded_errors": 15,
+    "protocol_error_returns": 0,
+    "team_creation_error_calls": 0,
+    "frontend_findings": 0,
+    "frontend_raw_render_risks": 0,
+    "frontend_shared_formatter_uses": 0
+  },
+  "backend_counts": {
+    "by_shape": {
+      "dynamic:Name": 6,
+      "formatted_string": 2,
+      "object": 1,
+      "string": 7
+    },
+    "by_owner": {
+      "identity_access": 16
+    },
+    "by_status": {
+      "401": 6,
+      "403": 2,
+      "503": 5,
+      "status.HTTP_401_UNAUTHORIZED": 3
+    }
+  },
+  "frontend_counts": {
+    "by_category": {},
+    "by_owner": {},
+    "by_surface": {}
+  },
+  "backend_files": [
+    {
+      "file": "services/api/__init__.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/__main__.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/_lifecycle_permissions.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/_people_permissions.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/app.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/auth.py",
+      "owner": "identity_access",
+      "status": "classified",
+      "http_exception_count": 10
+    },
+    {
+      "file": "services/api/auth_claims.py",
+      "owner": "identity_access",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/auth_keycloak.py",
+      "owner": "identity_access",
+      "status": "classified",
+      "http_exception_count": 6
+    },
+    {
+      "file": "services/api/auth_seed_users.py",
+      "owner": "identity_access",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/authz_evaluator.py",
+      "owner": "identity_access",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/authz_metrics.py",
+      "owner": "identity_access",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/config.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/config_environments.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/config_fallback.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/config_flag_overrides.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/config_flags.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/config_flags_extra.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/config_infra.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/config_integrations.py",
+      "owner": "settings_integrations",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/config_llm.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/config_run_limits.py",
+      "owner": "runtime_operations",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/config_tunables.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/dataset_settings.py",
+      "owner": "settings_integrations",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/error_models.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/error_registry.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/errors.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/extraction_settings.py",
+      "owner": "settings_integrations",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/guard_plane_settings.py",
+      "owner": "settings_integrations",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/kb_serving_settings.py",
+      "owner": "settings_integrations",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/legacy_role_map.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/permissions.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/sse_bus.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/sse_bus_redis.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    }
+  ],
+  "backend_findings": [
+    {
+      "file": "services/api/auth.py",
+      "line": 213,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "403",
+      "body_shape": "object",
+      "code": "NO_TENANT",
+      "detail_keys": [
+        "error",
+        "message"
+      ]
+    },
+    {
+      "file": "services/api/auth.py",
+      "line": 229,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "401",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth.py",
+      "line": 262,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "status.HTTP_401_UNAUTHORIZED",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth.py",
+      "line": 287,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "status.HTTP_401_UNAUTHORIZED",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth.py",
+      "line": 343,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "401",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth.py",
+      "line": 384,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "401",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth.py",
+      "line": 389,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "401",
+      "body_shape": "formatted_string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth.py",
+      "line": 411,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "401",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth.py",
+      "line": 417,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "401",
+      "body_shape": "formatted_string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth.py",
+      "line": 468,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "403",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth_keycloak.py",
+      "line": 77,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "503",
+      "body_shape": "dynamic:Name",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth_keycloak.py",
+      "line": 138,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "503",
+      "body_shape": "dynamic:Name",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth_keycloak.py",
+      "line": 152,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "status.HTTP_401_UNAUTHORIZED",
+      "body_shape": "dynamic:Name",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth_keycloak.py",
+      "line": 159,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "503",
+      "body_shape": "dynamic:Name",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth_keycloak.py",
+      "line": 248,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "503",
+      "body_shape": "dynamic:Name",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth_keycloak.py",
+      "line": 259,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "503",
+      "body_shape": "dynamic:Name",
+      "code": null,
+      "detail_keys": []
+    }
+  ],
+  "protocol_error_findings": [],
+  "canonical_error_findings": [
+    {
+      "file": "services/api/errors.py",
+      "line": 134,
+      "owner": "platform_api",
+      "code": null
+    },
+    {
+      "file": "services/api/errors.py",
+      "line": 222,
+      "owner": "platform_api",
+      "code": "PERMISSION_DENIED"
+    }
+  ],
+  "frontend_findings": []
+}

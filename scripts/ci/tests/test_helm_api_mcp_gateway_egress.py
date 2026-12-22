@@ -3,7 +3,7 @@
 The admin catalog refresh (POST /admin/mcp/refresh) calls the gateway from the api
 pod. The api policy allowed only agentos-infra, the browser pool and DNS, so once
 kindnet enforced it the refresh died on a connect timeout (503 DEPENDENCY_UNAVAILABLE,
-lane mcp_onboarding A-1, 2026-10-21). Red when the gateway egress rule is removed.
+the mcp lanes. Red when the gateway egress rule is removed.
 """
 from __future__ import annotations
 

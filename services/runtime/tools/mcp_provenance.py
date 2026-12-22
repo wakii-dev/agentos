@@ -27,18 +27,22 @@ Pure functions, no DB, no I/O. The zone of a server is injected (``zone_of``) so
 catalog (T-9) stays the one source of it.
 """
 from __future__ import annotations
+from services.runtime._engine_stub import EngineRemovedClass, _EngineRemoved
+
 
 import re
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from ..map_step import is_map_step
-from .mcp_gate import (
-    DEVICE_ORIGIN_KEY, DEVICE_SUBMIT_SHAPE, MCP_CALL_ACTIVITIES, MCP_OP_EFFECTS, MCP_ORIGIN_KEY,
-    mcp_steps,
-)
-from .mcp_policy import _ancestors
-from .mcp_targets import target_servers
+is_map_step = _EngineRemoved('is_map_step')
+DEVICE_ORIGIN_KEY = EngineRemovedClass
+DEVICE_SUBMIT_SHAPE = EngineRemovedClass
+MCP_CALL_ACTIVITIES = EngineRemovedClass
+MCP_OP_EFFECTS = EngineRemovedClass
+MCP_ORIGIN_KEY = EngineRemovedClass
+mcp_steps = _EngineRemoved('mcp_steps')
+_ancestors = _EngineRemoved('_ancestors')
+target_servers = _EngineRemoved('target_servers')
 
 #: The envelope keys and the one provenance value of external data.
 PROVENANCE_KEY = "provenance"
@@ -49,7 +53,7 @@ EXTERNAL_UNTRUSTED = "external_untrusted"
 EXTERNAL_ZONE = "external"
 #: The activity of a step that runs on the person's machine; its outputs are page text
 #: (spec cowork-untrusted-page-content R-1/R-2). Same value as the form-submit shape.
-DEVICE_ACTIVITY = DEVICE_SUBMIT_SHAPE["activity"]
+DEVICE_ACTIVITY = "activity"  # literal: submit-shape registry removed with the engine
 #: ``vendor`` of a machine step's output: ``device:<origin>`` (``device:unknown``).
 DEVICE_VENDOR_PREFIX = "device:"
 #: Lint finding code (pack_lint / seed): a write derives from external data with no
@@ -110,7 +114,7 @@ def unwrap(value: Any) -> Any:
 def _heads(text: str) -> set[str]:
     """The head of EVERY alternative of every ``${…}`` in ``text`` (``${a || read.x}`` ⇒
     ``{a, read}``; a literal fallback such as ``'x'``/``0``/``null`` is no ref)."""
-    from ..refs import maybe_literal
+    maybe_literal = _EngineRemoved('maybe_literal')
 
     out: set[str] = set()
     for match in _EXPR_RE.finditer(text):

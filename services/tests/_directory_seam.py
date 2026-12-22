@@ -14,8 +14,10 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def _directory_unknown_for_auto_doors(monkeypatch):
-    from services.runtime.workers import cross_tenant_staff
-
+    try:
+        from services.runtime.workers import cross_tenant_staff
+    except ModuleNotFoundError:
+        return  # donor skeleton: worker directory removed — no auto doors to stub
     monkeypatch.setattr(cross_tenant_staff, "home_identity", lambda sub: None)
 
 

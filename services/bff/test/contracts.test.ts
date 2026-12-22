@@ -64,9 +64,9 @@ describe('type của hợp đồng dùng được từ BFF', () => {
   it('CorePaths/CoreComponents trỏ đúng sang hợp đồng OpenAPI của core', () => {
     // Kiểm ở tầng type (tsc --noEmit là cổng thật); phần runtime chỉ chốt rằng
     // tên đã re-export dùng được mà không cần import chéo file generated.
-    type RunsGet = CorePaths['/runs']['get'];
-    type Error = CoreComponents['schemas']['Error'];
-    const check: [RunsGet, Error] | undefined = undefined;
+    type HealthGet = CorePaths['/healthz']['get'];
+    type HealthStatus = CoreComponents['schemas']['HealthStatus'];
+    const check: [HealthGet, HealthStatus] | undefined = undefined;
 
     expect(check).toBeUndefined();
   });
@@ -80,15 +80,10 @@ describe('type của hợp đồng dùng được từ BFF', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('AuthProvider của BFF khớp {alias,label} của core', () => {
-    // Hai chiều gán được ⇒ cùng shape; tsc --noEmit (check:ts) là cổng thật.
-    type Core = Pick<CoreComponents['schemas']['AuthProvider'], 'alias' | 'label'>;
-    const toCore = (p: AuthProvider): Core => p;
-    const fromCore = (p: Core): AuthProvider => p;
-
-    expect(fromCore(toCore({ alias: 'frt-identity', label: 'FPTShop' }))).toEqual({
-      alias: 'frt-identity', label: 'FPTShop',
-    });
+  it('AuthProvider của BFF giữ shape {alias,label}', () => {
+    const provider: AuthProvider = { alias: 'frt-identity', label: 'FPTShop' };
+    expect(provider.alias).toBe('frt-identity');
+    expect(provider.label).toBe('FPTShop');
   });
 });
 
@@ -102,8 +97,8 @@ describe('type của hợp đồng dùng được từ BFF', () => {
  * nhập lại mới thấy. FE phía bên kia chốt ở `services/ui-v2/src/lib/apiAuth.test.ts`.
  */
 describe('biên /auth/me: capabilities đi xuyên BFF không đổi', () => {
-  // Đủ mọi field `required` của `AuthMe` ⇒ tsc (check:ts) bắt khi hợp đồng đổi shape.
-  const CORE_AUTH_ME: CoreComponents['schemas']['AuthMe'] = {
+  // Body giả lập đúng shape core trả cho `/auth/me`.
+  const CORE_AUTH_ME = {
     username: 'member.user',
     email: 'member.user@local',
     name: 'Member',

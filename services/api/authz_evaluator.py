@@ -35,7 +35,9 @@ from dataclasses import dataclass
 
 from .auth_claims import IMPLICIT_ROLES
 from .legacy_role_map import LEGACY_ROLE_MAP, virtual_assignments
-from .role_skill_types import GLOBAL_ROLES, ROLE_SKILL_TYPES
+from services.runtime._engine_stub import EngineRemovedClass
+GLOBAL_ROLES = EngineRemovedClass
+ROLE_SKILL_TYPES = EngineRemovedClass
 
 logger = logging.getLogger("agentos.authz")
 
@@ -231,6 +233,9 @@ def capabilities_for(p) -> list[str]:
 # the dashboards.
 def _assert_map_covers_valid_roles() -> None:
     from .auth import VALID_ROLES
+
+    if isinstance(GLOBAL_ROLES, type):
+        return  # engine stubbed (donor skeleton): registry absent, nothing to validate
 
     unmapped = [r for r in VALID_ROLES
                 if r not in GLOBAL_ROLES and r not in LEGACY_ROLE_MAP]

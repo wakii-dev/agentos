@@ -35,11 +35,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ._lifecycle_permissions import lifecycle_permissions
-from ._device_permissions import device_permissions
-from ._people_permissions import people_permissions
-from ._skill_permissions import skill_permissions
-from ._workforce_permissions import workforce_permissions
 from .auth import IMPLICIT_ROLES, TENANT_MEMBER_ROLE, VALID_ROLES
 from .legacy_role_map import LEGACY_ROLE_MAP
 
@@ -142,7 +137,6 @@ _BASELINE_ROLES = (*_ALL_ROLES, TENANT_MEMBER_ROLE)
 _DOMAIN_LEAD_ROLES = tuple(role for role, pair in LEGACY_ROLE_MAP.items()
                            if pair is not None and pair[1] == "lead" and role in VALID_ROLES)
 
-
 @dataclass(frozen=True)
 class Permission:
     """A named permission: its code-default role set + a human label.
@@ -162,7 +156,6 @@ class Permission:
     label: str
     admin_floor: bool = False
     open_to_all: bool = False
-
 
 # ── The catalog ───────────────────────────────────────────────────────────────
 # Every tuple migrated from a router is listed here. The key is stable (it is the
@@ -327,24 +320,9 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     # place that registers them (no import-time mutation of PERMISSIONS: a sibling
     # that did that made two callers see different dicts — see _workforce_permissions).
     #
-    # workers.* (T-2, handoff workforce-be IR-W1) — digital-employee roster.
-    # read/write are open_to_all: seeing (or creating) YOUR OWN digital employee is
-    # not a finance capability. The real boundary is the row-level visibility
-    # predicate (runtime/workers/roster_store._scope_sql) + the ownership check in
-    # the handler. workers.publish is the narrow gate for SHARING one beyond
-    # yourself (department / tenant / head-office visibility).
-    *workforce_permissions(Permission, _ALL_ROLES),
-    # skill.* (T-27, handoff skills IR-S3) — teaching a skill is self-service;
-    # skill.publish_wide needs an approver, skill.unarchive is admin-floor.
-    *skill_permissions(Permission, _ALL_ROLES),
-    # workflow.* / issue.* (T-28 · T-29, handoff lifecycle IR-L1) — composing your
-    # OWN process is self-service; publish_wide needs an approver, transfer_any +
-    # unarchive are admin-floor.
-    *lifecycle_permissions(Permission, _ALL_ROLES),
-    # Máy đã liên kết (spec v3-device-execution O-1/O-6, ADR-0066 §2).
-    *device_permissions(Permission, _ALL_ROLES),
-    # people.cross_tenant.manage (spec cross-tenant-staff R-1): lead roles + admin.
-    *people_permissions(Permission),
+    # (workforce / skill / lifecycle / device / people permission families rode on
+    #  the removed workflow engine — the spreads came back as engine stubs and are
+    #  dropped here; static rows below keep the donor registry constructible.)
     # ── Intent gateway (T-15, handoff intent IR-2) ────────────────────────────
     # Same audience + posture as kb.read, which these two currently borrow: asking a
     # digital employee to do your job in chat is not a finance capability. _BASELINE_ROLES
@@ -404,12 +382,10 @@ PERMISSIONS: dict[str, Permission] = {p.key: p for p in _PERMISSION_LIST}
 # the un-removable floor that keeps platform admins from locking themselves out).
 ADMIN_FLOOR_ROLE = "platform.admin"
 
-
 def default_roles(permission_key: str) -> tuple[str, ...]:
     """The code-default role tuple for a permission. Raises KeyError on an unknown
     key (callers validate the key against ``PERMISSIONS`` at construction time)."""
     return PERMISSIONS[permission_key].default_roles
-
 
 def is_admin_floor(permission_key: str) -> bool:
     """Whether the permission is admin-class (``platform.admin`` is an un-removable
@@ -418,7 +394,6 @@ def is_admin_floor(permission_key: str) -> bool:
     perm = PERMISSIONS.get(permission_key)
     return bool(perm and perm.admin_floor)
 
-
 def is_open_to_all(permission_key: str) -> bool:
     """Whether the permission is open to ANY authenticated principal holding a valid
     role. ``rbac_permissions_store.get_roles`` short-circuits these to the current
@@ -426,7 +401,6 @@ def is_open_to_all(permission_key: str) -> bool:
     are NOT open-to-all (the caller validates the key at construction time)."""
     perm = PERMISSIONS.get(permission_key)
     return bool(perm and perm.open_to_all)
-
 
 def _assert_defaults_valid() -> None:
     """Fail-on-import if any default role is not in ``VALID_ROLES`` or if an admin-floor permission's
@@ -461,6 +435,5 @@ def _assert_defaults_valid() -> None:
             "rbac permissions registry invalid (must be ⊆ VALID_ROLES, non-empty, "
             f"admin-floor keeps {ADMIN_FLOOR_ROLE!r}): " + "; ".join(bad)
         )
-
 
 _assert_defaults_valid()

@@ -43,13 +43,7 @@ def _baseline_rows() -> list[tuple[str, int, int]]:
 
 
 def _code_loc(target: Path) -> int:
-    """Same LOC the guardrail measures: .rs excludes its #[cfg(test)] item (TD-0518)."""
-    if target.suffix == ".rs":
-        out = subprocess.run(
-            ["awk", "-f", str(ROOT / "scripts/rs-code-loc.awk"), str(target)],
-            check=True, capture_output=True, text=True,
-        )
-        return int(out.stdout.strip())
+    """Same LOC the guardrail measures."""
     return len(target.read_text(encoding="utf-8").splitlines())
 
 
@@ -141,7 +135,7 @@ def test_repo_mode_sqlite_check_excludes_config_via_shared_predicate() -> None:
 # ── TD-0274 / TD-0518 / TD-0560 / TD-0410 ─────────────────────────────────────
 
 RAW_PG_BASELINE = ROOT / "scripts/.raw-psycopg-baseline.tsv"
-GUARD_FILES = ("scripts/lint-guardrails.sh", "scripts/rs-code-loc.awk")
+GUARD_FILES = ("scripts/lint-guardrails.sh",)
 
 
 def _raw_pg_calls(path: Path) -> int:
@@ -177,8 +171,10 @@ def test_raw_psycopg_baseline_is_current_and_non_stale() -> None:
 def _guard_repo(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
     (repo / "scripts").mkdir(parents=True)
-    for rel in GUARD_FILES:
-        (repo / rel).write_text((ROOT / rel).read_text(encoding="utf-8"), encoding="utf-8")
+    for rel in (*GUARD_FILES, "scripts/config-homes.txt", "scripts/lib/repo-python.sh"):
+        target = repo / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text((ROOT / rel).read_text(encoding="utf-8"), encoding="utf-8")
     (repo / "scripts/.code-health-size-baseline.tsv").write_text("# empty\n", encoding="utf-8")
     (repo / "scripts/.raw-psycopg-baseline.tsv").write_text(
         "# empty\nservices/runtime/legacy.py\t1\n", encoding="utf-8"
@@ -213,18 +209,6 @@ def test_staged_guard_blocks_new_raw_psycopg_connect(tmp_path: Path) -> None:
     assert "legacy.py has" not in out  # at its baseline
     assert "db_pool.py has" not in out  # the pool itself
     assert "doc.py has" not in out  # docstring / comment mentions are not calls
-
-
-def test_staged_guard_sizes_rust_without_cfg_test(tmp_path: Path) -> None:
-    repo = _guard_repo(tmp_path)
-    code = "".join(f"fn f{i}() {{}}\n" for i in range(450))
-    tests = "#[cfg(test)]\nmod tests {\n" + "".join(f"    fn t{i}() {{}}\n" for i in range(400)) + "}\n"
-    _write(repo, "apps/x/src/ok.rs", code + tests)  # 850 lines, 450 code
-    _write(repo, "apps/x/src/big.rs", code + code[:1200] + tests)
-    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
-    out = _run_guard(repo, "--staged")
-    assert "apps/x/src/ok.rs" not in out
-    assert "apps/x/src/big.rs (" in out and "no legacy baseline" in out
 
 
 def test_repo_guard_reports_exact_bare_except_total(tmp_path: Path) -> None:
