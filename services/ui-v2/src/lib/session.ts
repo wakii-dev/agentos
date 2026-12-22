@@ -61,33 +61,6 @@ export async function createUser(email: string, password: string, role: string):
   if (!res.ok) throw new Error(res.status === 409 ? "duplicate" : res.status === 403 ? "forbidden" : `create ${res.status}`);
 }
 
-/** Quản trị repo (admin) — rbac: repos.manage. Bot = tên bot orca gắn repo. */
-export type RepoRow = { id: string; name: string; url: string; team_id: string; bot: string; created_at: string };
-// team_id còn trong schema DB nhưng platform đã bỏ team (B 2026-12-22) — FE không gửi/có dùng.
-
-export async function listRepos(): Promise<RepoRow[]> {
-  const res = await fetch(`${API_BASE}/repos`, { credentials: "include" });
-  if (!res.ok) throw new Error(res.status === 403 ? "forbidden" : `repos ${res.status}`);
-  const body = (await res.json()) as { repos: RepoRow[] };
-  return body.repos;
-}
-
-export async function createRepo(name: string, url: string, bot: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/repos`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify({ name, url, bot }),
-  });
-  if (!res.ok) throw new Error(res.status === 403 ? "forbidden" : `create ${res.status}`);
-}
-
-export async function deleteRepo(id: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/repos/${id}`, { method: "DELETE", credentials: "include" });
-  if (!res.ok) throw new Error(res.status === 403 ? "forbidden" : `delete ${res.status}`);
-}
-
-/** Phase 2B — chat thật với worker (RPC agent.send qua api). */ // naming-ignore: tên field/key của orca
 /** Organizations — dự án (nhân viên portal + repos + bots orca). */
 export type OrgRow = {
   id: string;
