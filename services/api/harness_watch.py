@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import sqlite3  # guardrail-ignore: db runtime của orca/Wakii
 import time
 from pathlib import Path
@@ -24,6 +25,8 @@ from services.api.bot_detail import (
     _ro_rows,
 )
 from services.api.orgs import _exec, _rows
+
+logger = logging.getLogger("agentos.api.harness_watch")
 
 # Phase template canonical — DAG do CODE sinh, captain/bot chỉ điền văn bản.
 # playbook = hướng dẫn cụ thể nhét vào spec phase (bot không tự do cảm tính).
@@ -218,6 +221,22 @@ async def _sync_ticket_statuses() -> None:
             except (OrcaRpcError, asyncio.TimeoutError):
                 continue  # poll sau thử lại — watchdog không chết vì orca giật
             break
+
+
+async def advance_tick_once() -> None:
+    """1 nhịp tick: hội tụ + advance. Lỗi orca/PG chỉ log — tick sau thử lại."""
+    try:
+        await _sync_ticket_statuses()
+    except (OrcaRpcError, asyncio.TimeoutError, RuntimeError) as exc:
+        logger.warning("advance tick lỗi (tick sau thử lại): %s", exc)
+
+
+async def advance_tick_loop(interval_s: float = 15.0) -> None:
+    """Server-side tick — phase kế tự dispatch KHÔNG cần portal mở (poll FE
+    chỉ là UI refresh; vòng lặp làm việc sống trong api process)."""
+    while True:
+        await asyncio.sleep(interval_s)
+        await advance_tick_once()
 
 
 def watchdog_findings() -> list[dict[str, Any]]:

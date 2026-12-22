@@ -637,3 +637,33 @@ def test_advance_không_chạy_khi_ticket_không_bot(
     anyio.run(harness_watch._sync_ticket_statuses)
     dispatches = [p for m, p in counter if m == "orchestration.dispatch"]
     assert dispatches == []  # không bot gắn → không advance, chỉ hội tụ status
+
+
+def test_advance_tick_once_nuốt_lỗi_orca(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Server-side tick không chết vì orca giật — log + tick sau thử lại."""
+    import anyio
+    from services.api.bot_detail import OrcaRpcError
+
+    calls: list[str] = []
+
+    async def boom() -> None:
+        calls.append("boom")
+        raise OrcaRpcError("socket closed")
+
+    async def ok() -> None:
+        calls.append("ok")
+
+    monkeypatch.setattr(harness_watch, "_sync_ticket_statuses", boom)
+    anyio.run(harness_watch.advance_tick_once)
+    monkeypatch.setattr(harness_watch, "_sync_ticket_statuses", ok)
+    anyio.run(harness_watch.advance_tick_once)
+    assert calls == ["boom", "ok"]  # lỗi nuốt, nhịp sau vẫn chạy
+
+
+def test_app_boot_có_tick_loop() -> None:
+    """Startup hook wire đúng: advance_tick_loop chạy trong api process."""
+    assert hasattr(app_mod, "_start_advance_tick")
+    assert hasattr(harness_watch, "advance_tick_loop")
+    import inspect
+    src = inspect.getsource(app_mod._start_advance_tick)
+    assert "advance_tick_loop" in src

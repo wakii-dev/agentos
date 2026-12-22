@@ -8,6 +8,7 @@ docs/specs/orca-bridge.html).
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -56,6 +57,24 @@ def _require_auth_secret() -> None:
         auth_secret()
     except AuthSecretError as exc:
         raise RuntimeError(str(exc)) from exc
+
+
+_tick_task: asyncio.Task | None = None
+
+
+@app.on_event("startup")
+async def _start_advance_tick() -> None:
+    """Vòng lặp làm việc server-side — advance phase kế không cần portal mở."""
+    from services.api.harness_watch import advance_tick_loop
+
+    global _tick_task
+    _tick_task = asyncio.create_task(advance_tick_loop())
+
+
+@app.on_event("shutdown")
+async def _stop_advance_tick() -> None:
+    if _tick_task is not None:
+        _tick_task.cancel()
 
 
 # ── Session guard (plan task 1.2) ────────────────────────────────────────────
