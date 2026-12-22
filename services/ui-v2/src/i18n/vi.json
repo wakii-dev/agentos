@@ -531,26 +531,6 @@
     "defaultMessage": "Tài khoản",
     "description": "Mục thông tin tài khoản"
   },
-  "shell.settings.repo-bot": {
-    "defaultMessage": "Bot chủ quản (orca)",
-    "description": "Nhãn bot gắn repo"
-  },
-  "shell.settings.repo-name": {
-    "defaultMessage": "Tên repo",
-    "description": "Nhãn tên repo"
-  },
-  "shell.settings.repo-new": {
-    "defaultMessage": "Thêm repo",
-    "description": "Nút thêm repo"
-  },
-  "shell.settings.repo-url": {
-    "defaultMessage": "URL git",
-    "description": "Nhãn URL repo"
-  },
-  "shell.settings.repos": {
-    "defaultMessage": "Quản lý repo",
-    "description": "Mục quản lý repo (admin)"
-  },
   "shell.settings.role": {
     "defaultMessage": "Quyền",
     "description": "Nhãn role"
@@ -566,10 +546,6 @@
   "shell.settings.role-select": {
     "defaultMessage": "Quyền",
     "description": "Nhãn chọn role"
-  },
-  "shell.settings.team-remove": {
-    "defaultMessage": "Xoá",
-    "description": "Nút xoá (repo)"
   },
   "shell.settings.title": {
     "defaultMessage": "Cài đặt",

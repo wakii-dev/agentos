@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
-import { createRepo, createUser, deleteRepo, fetchOrcaRepos, listRepos, listUsers, type Me, type OrcaRepo, type RepoRow, type UserRow } from "@/lib/session";
+import { createUser, fetchOrcaRepos, listUsers, type Me, type OrcaRepo, type UserRow } from "@/lib/session";
 import { BotSettings } from "@/components/company/BotSettings";
 import { OrgAdmin } from "@/components/company/OrgAdmin";
 
@@ -18,12 +18,6 @@ const msgs = defineMessages({
   forbidden: { id: "shell.settings.forbidden", defaultMessage: "Chỉ admin", description: "Lỗi không đủ quyền" },
   memberRole: { id: "shell.settings.role-member", defaultMessage: "Thành viên", description: "Role member" },
   adminRole: { id: "shell.settings.role-admin", defaultMessage: "Quản trị", description: "Role admin" },
-  remove: { id: "shell.settings.team-remove", defaultMessage: "Xoá", description: "Nút xoá (repo)" },
-  repoMgmt: { id: "shell.settings.repos", defaultMessage: "Quản lý repo", description: "Mục quản lý repo (admin)" },
-  repoName: { id: "shell.settings.repo-name", defaultMessage: "Tên repo", description: "Nhãn tên repo" },
-  repoUrl: { id: "shell.settings.repo-url", defaultMessage: "URL git", description: "Nhãn URL repo" },
-  repoBot: { id: "shell.settings.repo-bot", defaultMessage: "Bot chủ quản (orca)", description: "Nhãn bot gắn repo" },
-  newRepo: { id: "shell.settings.repo-new", defaultMessage: "Thêm repo", description: "Nút thêm repo" },
   navOrgs: { id: "shell.settings.nav.orgs", defaultMessage: "Dự án", description: "Nav: quản dự án (org)" },
   navBots: { id: "shell.settings.nav.bots", defaultMessage: "Bots", description: "Nav: cài đặt bots" },
   navRepos: { id: "shell.settings.nav.repos", defaultMessage: "Repos", description: "Nav: quản repo" },
@@ -39,11 +33,7 @@ export function Settings({ me }: { me: Me }) {
   const isAdmin = me.role === "admin";
   const [section, setSection] = useState<Section>("orgs");
   const [users, setUsers] = useState<UserRow[] | null>(null);
-  const [repos, setRepos] = useState<RepoRow[] | null>(null);
   const [orcaRepos, setOrcaRepos] = useState<OrcaRepo[]>([]);
-  const [repoName, setRepoName] = useState("");
-  const [repoUrl, setRepoUrl] = useState("");
-  const [repoBot, setRepoBot] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [newRole, setNewRole] = useState("member");
@@ -54,29 +44,9 @@ export function Settings({ me }: { me: Me }) {
     if (!isAdmin) return;
     if (section === "users") listUsers().then(setUsers).catch(() => setUsers(null));
     if (section === "repos") {
-      listRepos().then(setRepos).catch(() => setRepos(null));
       fetchOrcaRepos().then(setOrcaRepos).catch(() => setOrcaRepos([]));
     }
   }, [isAdmin, section]);
-
-  async function onCreateRepo(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    try {
-      await createRepo(repoName, repoUrl, repoBot);
-      setRepoName("");
-      setRepoUrl("");
-      setRepoBot("");
-      setRepos(await listRepos());
-      setMsg("created");
-    } catch {
-      setMsg("forbidden");
-    }
-  }
-
-  async function onRemoveRepo(id: string) {
-    await deleteRepo(id);
-    setRepos(await listRepos());
-  }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -202,41 +172,6 @@ export function Settings({ me }: { me: Me }) {
                   ))}
                 </ul>
               </section>
-              <div className="grid grid-cols-[minmax(320px,380px)_1fr] gap-5">
-              <section className="bbgo-card p-5">
-                <div className="bbgo-card-head"><h2 className="bbgo-text">{t(msgs.newRepo)}</h2></div>
-                <form onSubmit={onCreateRepo} className="flex flex-col gap-3">
-                  <input required placeholder={t(msgs.repoName)} value={repoName}
-                         onChange={(e) => setRepoName(e.target.value)}
-                         className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm bbgo-text" />
-                  <input placeholder={t(msgs.repoUrl)} value={repoUrl}
-                         onChange={(e) => setRepoUrl(e.target.value)}
-                         className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm bbgo-text" />
-                  <input placeholder={t(msgs.repoBot)} value={repoBot}
-                         onChange={(e) => setRepoBot(e.target.value)}
-                         className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm bbgo-text" />
-                  <button type="submit" className="bbgo-chip self-start">{t(msgs.newRepo)}</button>
-                </form>
-              </section>
-              <section className="bbgo-card p-5">
-                <div className="bbgo-card-head"><h2 className="bbgo-text">{t(msgs.repoMgmt)}</h2>
-                  <span className="bbgo-count-chip">{(repos ?? []).length}</span></div>
-                <ul className="flex flex-col gap-1.5 text-sm">
-                  {(repos ?? []).map((rp) => (
-                    <li key={rp.id} className="bbgo-item-row">
-                      <span className="bbgo-avatar">{rp.name.slice(0, 1)}</span>
-                      <span className="bbgo-text min-w-0 flex-1 truncate">
-                        {rp.name}
-                        <span className="bbgo-muted"> · {rp.bot || "?"}</span>
-                      </span>
-                      <button onClick={() => onRemoveRepo(rp.id)} className="bbgo-remove-btn">
-                        {t(msgs.remove)}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-              </div>
             </div>
           )}
         </div>
