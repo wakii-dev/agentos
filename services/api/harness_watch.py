@@ -28,40 +28,30 @@ from services.api.orgs import _exec, _rows
 
 logger = logging.getLogger("agentos.api.harness_watch")
 
+# Playbook = policy-as-data (harness_playbooks.json) — sửa prompt không đụng code.
+with (Path(__file__).parent / "harness_playbooks.json").open(encoding="utf-8") as _pf:
+    _PLAYBOOKS: dict[str, dict[str, str]] = json.load(_pf)
+
 # Phase template canonical — DAG do CODE sinh, captain/bot chỉ điền văn bản.
-# playbook = hướng dẫn cụ thể nhét vào spec phase (bot không tự do cảm tính).
 PHASE_TEMPLATES: dict[str, list[dict[str, Any]]] = {
     "fullflow": [
-        {"key": "shape", "title": "Shape — requirements + design", "kind": "bot",
-         "playbook": "Chỉ PHÂN TÍCH + thiết kế: đọc code liên quan, liệt kê file sẽ đụng, "
-                     "rò rỉ risk. ĐẦ RA = thiết kế ngắn trong result. KHÔNG sửa code."},
-        {"key": "build", "title": "Build — code theo design", "kind": "bot",
-         "playbook": "Code theo design ở phase shape (xem task cha + result shape). "
-                     "Chạy test/check cục bộ đạt trước khi xong phase. KHÔNG commit."},
-        {"key": "quality_gate", "title": "Quality gate — typecheck/test", "kind": "bot",
-         "playbook": "Chạy TRỌN VẸN kiểm tra: ruff + make test (BE) / npm run check:fe + "
-                     "npm run test (FE). Sai → sửa rồi chạy lại. Ghi kết quả vào result."},
-        {"key": "review", "title": "Review — duyệt MR vào ci", "kind": "checkpoint",
-         "playbook": ""},
+        {"key": "shape", "title": "Shape — requirements + design", "kind": "bot"},
+        {"key": "build", "title": "Build — code theo design", "kind": "bot"},
+        {"key": "quality_gate", "title": "Quality gate — typecheck/test", "kind": "bot"},
+        {"key": "review", "title": "Review — duyệt MR vào ci", "kind": "checkpoint"},
     ],
     "quickfix": [
-        {"key": "fix", "title": "Fix nhanh trên worktree main", "kind": "bot",
-         "playbook": "Sửa đúng phạm vi spec, chạy kiểm tra cục bộ liên quan đạt. "
-                     "KHÔNG commit — commit thuộc phase mr."},
-        {"key": "mr", "title": "Branch + commit + MR → ci", "kind": "bot",
-         "playbook": "Tạo nhánh mới từ `ci` (không commit trên ci/main), commit scoped "
-                     "theo conventional commits KHÔNG AI attribution, push nhánh, mở MR "
-                     "vào `ci` (mô tả = ticket + spec). Ghi link MR vào result. "
-                     "KHÔNG merge."},
+        {"key": "fix", "title": "Fix nhanh trên worktree main", "kind": "bot"},
+        {"key": "mr", "title": "Branch + commit + MR → ci", "kind": "bot"},
     ],
     "discovery": [
-        {"key": "analysis", "title": "Phân tích yêu cầu + impact", "kind": "bot",
-         "playbook": "Chỉ đọc + phân tích: yêu cầu là gì, đụng repo/phần nào, impact, "
-                     "điểm chưa rõ. ĐẦ RA = danh sách câu hỏi + đề xuất hướng. KHÔNG sửa code."},
-        {"key": "proposal", "title": "Đề xuất requirement — chờ duyệt", "kind": "checkpoint",
-         "playbook": ""},
+        {"key": "analysis", "title": "Phân tích yêu cầu + impact", "kind": "bot"},
+        {"key": "proposal", "title": "Đề xuất requirement — chờ duyệt", "kind": "checkpoint"},
     ],
 }
+for _route, _phases in PHASE_TEMPLATES.items():
+    for _ph in _phases:
+        _ph["playbook"] = _PLAYBOOKS.get(_route, {}).get(_ph["key"], "")
 
 
 def _ticket(ticket_id: str) -> dict[str, Any] | None:
