@@ -36,6 +36,7 @@ from services.api.harness_watch import (
     _inflight_quickfix_task,
     _org_run_id,
     _sync_ticket_statuses,
+    chat_help_findings,
     _team_chat_db,
     _ticket,
     _ticket_repos,
@@ -425,5 +426,5 @@ async def close_ticket(ticket_id: str, request: Request) -> dict[str, Any]:
 async def watchdog(request: Request) -> dict[str, Any]:
     _require_role(request, "map.read")
     await _sync_ticket_statuses()
-    findings = watchdog_findings()
+    findings = watchdog_findings() + chat_help_findings()
     return {"ts": "", "findings": findings, "count": len(findings)}

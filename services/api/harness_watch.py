@@ -381,6 +381,54 @@ def watchdog_findings() -> list[dict[str, Any]]:
     return findings
 
 
+def chat_help_findings() -> list[dict[str, Any]]:
+    """INV3 — [ASK]/[BLOCKED] bot post room mà chưa ai trả lời → "Cần bạn".
+
+    Portal là nơi điều hành duy nhất: bot hỏi trong room Wakii thì B phải thấy
+    tại portal, không phải mở Wakii. Heuristic chưa trả lời = trong room không
+    có tin SAU tin hỏi từ role khác worker/bot."""
+    tc = _team_chat_db()
+    if not tc:
+        return []
+    msgs = _ro_rows(
+        tc,
+        "SELECT room, sender, payload, ts FROM messages "
+        "WHERE role IN ('worker', 'bot') "
+        "AND (payload LIKE '%[ASK]%' OR payload LIKE '%[BLOCKED]%') "
+        "ORDER BY ts DESC LIMIT 50",
+    )
+    if not msgs:
+        return []
+    replies = _ro_rows(
+        tc,
+        "SELECT room, MAX(ts) AS last_reply_ts FROM messages "
+        "WHERE role NOT IN ('worker', 'bot') GROUP BY room",
+    )
+    last_reply = {r["room"]: r["last_reply_ts"] or 0 for r in replies}
+    findings: list[dict[str, Any]] = []
+    seen_rooms: set[str] = set()
+    for m in msgs:
+        room = m["room"]
+        if room in seen_rooms:
+            continue  # 1 room = 1 finding (tin mới nhất chưa xử)
+        seen_rooms.add(room)
+        if m["ts"] <= last_reply.get(room, 0):
+            continue  # đã có người (captain/owner/wakii) trả lời sau tin hỏi
+        try:
+            text = json.loads(m["payload"]).get("text") or ""
+        except (json.JSONDecodeError, TypeError):
+            text = ""
+        findings.append(
+            {
+                "kind": "bot_ask",
+                "severity": "warn",
+                "message": f"#{room}: {text[:160]}",
+                "room": room,
+            }
+        )
+    return findings
+
+
 def record_gate_decision(gate_id: str, ticket_id: str, email: str, action: str, note: str) -> None:
     """AUDIT — mọi quyết định HITL ghi vết (kèm `confirmed_by` = người thật)."""
     _exec(

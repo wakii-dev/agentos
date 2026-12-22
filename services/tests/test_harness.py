@@ -871,3 +871,47 @@ def test_approve_409_không_có_checkpoint(
     monkeypatch.setattr(harness, "_fetch_run_tasks", fake_tasks)
     r2 = client.post(f"/harness/tickets/{tid}/approve")
     assert r2.status_code == 409
+
+
+def test_inv3_bot_ask_lên_cần_bạn(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, org_setup: str, tmp_path
+) -> None:
+    """[ASK]/[BLOCKED] bot trong room chưa ai trả lời → finding bot_ask; đã
+    trả lời (tin role khác sau nó) → không finding."""
+    import sqlite3
+
+    db = tmp_path / "team-chat.db"
+    con = sqlite3.connect(db)
+    con.execute(
+        "CREATE TABLE messages (id INTEGER PRIMARY KEY, room TEXT, sender TEXT, "
+        "role TEXT, kind TEXT DEFAULT 'text', payload TEXT, ts INTEGER)"
+    )
+    con.commit()
+    con.close()
+    monkeypatch.setattr(harness_watch, "_team_chat_db", lambda: db)
+
+    def seed(room: str, ts_ask: int, ts_reply: int | None) -> None:
+        con = sqlite3.connect(db)
+        con.execute(
+            "INSERT INTO messages (room, sender, role, payload, ts) "
+            "VALUES (?,?,?,?,?)",
+            (room, "bot-agentos", "bot",
+             '{"text":"[ASK] không rõ scope phase fix — chốt giúp"}', ts_ask))
+        if ts_reply is not None:
+            con.execute(
+                "INSERT INTO messages (room, sender, role, payload, ts) "
+                "VALUES (?,?,?,?,?)",
+                (room, "owner", "owner", '{"text":"[REPLY] làm theo spec"}', ts_reply))
+        con.commit()
+        con.close()
+
+    seed("epic-1", 1000, None)       # chưa trả lời → finding
+    seed("epic-2", 2000, 3000)       # đã trả lời → bỏ qua
+    hits = harness_watch.chat_help_findings()
+    assert len(hits) == 1 and hits[0]["kind"] == "bot_ask"
+    assert hits[0]["room"] == "epic-1"
+    assert "[ASK]" in hits[0]["message"]
+
+    seed("epic-1", 4000, None)       # tin hỏi mới hơn reply → finding lại
+    hits = harness_watch.chat_help_findings()
+    assert hits[0]["room"] == "epic-1"
