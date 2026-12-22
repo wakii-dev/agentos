@@ -304,10 +304,15 @@ def _publish_hook(cur: Any, ctx: Any) -> None:
 
 
 def _register() -> None:
-    from services.runtime._engine_stub import _EngineRemoved
-    register_pre_publish_hook = _EngineRemoved('register_pre_publish_hook')
-
-    register_pre_publish_hook(HOOK_NAME, _publish_hook)
+    # Engine publish-pipeline đã bị xoá (dead-code cleanup) — hook registration là
+    # no-op thay vì fail: module harness vẫn sống để classify/redact khi gọi trực tiếp.
+    # Khôi phục khi engine quay lại (engine stub fail-loud như thiết kế).
+    try:
+        from services.runtime._engine_stub import _EngineRemoved
+        register_pre_publish_hook = _EngineRemoved('register_pre_publish_hook')
+        register_pre_publish_hook(HOOK_NAME, _publish_hook)
+    except NotImplementedError:
+        pass
 
 
 _register()

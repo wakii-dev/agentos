@@ -4,10 +4,13 @@ from __future__ import annotations
 import logging
 import threading
 
-from . import SURFACE_KB_CHAT
 from .engine import GuardVerdict
 from .guard_plane_client import GuardPlaneClient, Shadow, Verdict
 from .prompt import format_output_shown
+
+# Donor skeleton: product surfaces were removed in the dead-code cleanup, so the
+# shadow replays under this telemetry label until a caller passes its own surface.
+_SHADOW_SURFACE = "kb_chat"
 
 logger = logging.getLogger("agentos.runtime.ai.guard.shadow")
 
@@ -58,7 +61,7 @@ def shadow_check(
             return
         verdict = Verdict(legacy.action, legacy.category, legacy.direction, legacy.source,
                           legacy.policy_version, False)
-        shadow.submit(check_id=check_id, surface=SURFACE_KB_CHAT, hook=hook,
+        shadow.submit(check_id=check_id, surface=_SHADOW_SURFACE, hook=hook,
                       text=judged_output(text, shown), context=context, legacy=verdict)
     except Exception as exc:
         logger.warning("guard plane shadow failed: %s", type(exc).__name__)

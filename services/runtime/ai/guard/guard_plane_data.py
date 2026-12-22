@@ -17,7 +17,9 @@ string_leaves = _EngineRemoved('string_leaves')
 DataSegment = EngineRemovedClass
 DataVerdict = EngineRemovedClass
 GuardPlaneClient = EngineRemovedClass
-escape_closing_tag = _EngineRemoved('escape_closing_tag')
+# escape_closing_tag là hàm string thuần (client_escape), không phải engine —
+# nối thẳng bản thật thay cho stub (stub chỉ dành cho symbol engine đã xoá).
+from services.runtime.ai.guard.guard_plane_client.client_escape import escape_closing_tag
 
 logger = logging.getLogger("agentos.runtime.ai.guard.guard_plane_data")
 data_log = logging.getLogger("guard_plane.data")
