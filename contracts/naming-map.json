@@ -85,7 +85,6 @@
       "_session_worker_map (runtime/workflow.py ↔ activities/live_fetch.py ↔ ai/trial_runner.py) mang {session_key: worker_id} hàng sổ ở MỌI lane, kể cả lane trial trong ai/** (chặng 0c, tests-a B2)."
     ]
   },
-
   "tables": {
     "agents": "workers",
     "agent_capabilities": "worker_capabilities",
@@ -150,16 +149,32 @@
     }
   ],
   "enum_values": {
-    "worker_token_budget.level": { "agent": "worker" },
+    "worker_token_budget.level": {
+      "agent": "worker"
+    },
     "contributions.role": {},
-    "workflows.status": { "active": "published" },
-    "workers.worker_id": { "ai_mapping_agent": "ai_mapping_worker", "heuristic_mapping_agent": "heuristic_mapping_worker" },
-    "skills.id": { "ai_mapping_agent": "ai_mapping_worker", "heuristic_mapping_agent": "heuristic_mapping_worker" },
-    "skill_recordings.skill_id": { "ai_mapping_agent": "ai_mapping_worker", "heuristic_mapping_agent": "heuristic_mapping_worker" },
-    "workflows.created_by": { "seed": "v2:seed" },
-    "workflow_versions.published_by": { "seed": "v2:seed" }
+    "workflows.status": {
+      "active": "published"
+    },
+    "workers.worker_id": {
+      "ai_mapping_agent": "ai_mapping_worker",
+      "heuristic_mapping_agent": "heuristic_mapping_worker"
+    },
+    "skills.id": {
+      "ai_mapping_agent": "ai_mapping_worker",
+      "heuristic_mapping_agent": "heuristic_mapping_worker"
+    },
+    "skill_recordings.skill_id": {
+      "ai_mapping_agent": "ai_mapping_worker",
+      "heuristic_mapping_agent": "heuristic_mapping_worker"
+    },
+    "workflows.created_by": {
+      "seed": "v2:seed"
+    },
+    "workflow_versions.published_by": {
+      "seed": "v2:seed"
+    }
   },
-
   "python_modules": {
     "services/runtime/agents": "services/runtime/workers",
     "services/runtime/agent_types": "services/runtime/skill_types",
@@ -202,28 +217,121 @@
     "infra/helm/agentops-codegen-sandbox": "infra/helm/agentos-codegen-sandbox",
     "scripts/check-marketplace-agent.mjs": "scripts/check-marketplace-worker.mjs"
   },
-
   "identifiers": [
-    { "old": "agent_type_proposals", "new": "skill_type_proposals", "scope": "all", "match": "snake" },
-    { "old": "agent_type_proposal", "new": "skill_type_proposal", "scope": "all", "match": "snake" },
-    { "old": "agent_types", "new": "skill_types", "scope": "all", "match": "snake" },
-    { "old": "agent_type", "new": "skill_type", "scope": "all", "match": "snake" },
-    { "old": "known_agent_types", "new": "known_skill_types", "scope": "py", "match": "snake" },
-    { "old": "AgentTypeProposals", "new": "SkillTypeProposals", "scope": "all", "match": "camel" },
-    { "old": "AgentTypeProposal", "new": "SkillTypeProposal", "scope": "all", "match": "camel" },
-    { "old": "AgentType", "new": "SkillType", "scope": "all", "match": "camel" },
-    { "old": "agent_archetypes", "new": "skill_types", "scope": "all", "match": "snake" },
-    { "old": "archetypes", "new": "skill_types", "scope": "all", "match": "snake" },
-    { "old": "archetype", "new": "skill_type", "scope": "all", "match": "snake" },
-    { "old": "ARCHETYPES", "new": "SKILL_TYPES", "scope": "all", "match": "snake" },
-    { "old": "ARCHETYPE", "new": "SKILL_TYPE", "scope": "all", "match": "snake" },
-    { "old": "Archetypes", "new": "SkillTypes", "scope": "all", "match": "camel" },
-    { "old": "Archetype", "new": "SkillType", "scope": "all", "match": "camel" },
-
-    { "old": "agent_specs", "new": "skill_specs", "scope": "all", "match": "snake" },
-    { "old": "agent_spec", "new": "skill_spec", "scope": "all", "match": "snake" },
-    { "old": "AgentSpecForm", "new": "SkillSpecForm", "scope": "ts", "match": "camel" },
-    { "old": "AgentSpec", "new": "SkillSpec", "scope": "ts", "match": "camel" },
+    {
+      "old": "agent_type_proposals",
+      "new": "skill_type_proposals",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "agent_type_proposal",
+      "new": "skill_type_proposal",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "agent_types",
+      "new": "skill_types",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "agent_type",
+      "new": "skill_type",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "known_agent_types",
+      "new": "known_skill_types",
+      "scope": "py",
+      "match": "snake"
+    },
+    {
+      "old": "AgentTypeProposals",
+      "new": "SkillTypeProposals",
+      "scope": "all",
+      "match": "camel"
+    },
+    {
+      "old": "AgentTypeProposal",
+      "new": "SkillTypeProposal",
+      "scope": "all",
+      "match": "camel"
+    },
+    {
+      "old": "AgentType",
+      "new": "SkillType",
+      "scope": "all",
+      "match": "camel"
+    },
+    {
+      "old": "agent_archetypes",
+      "new": "skill_types",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "archetypes",
+      "new": "skill_types",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "archetype",
+      "new": "skill_type",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "ARCHETYPES",
+      "new": "SKILL_TYPES",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "ARCHETYPE",
+      "new": "SKILL_TYPE",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "Archetypes",
+      "new": "SkillTypes",
+      "scope": "all",
+      "match": "camel"
+    },
+    {
+      "old": "Archetype",
+      "new": "SkillType",
+      "scope": "all",
+      "match": "camel"
+    },
+    {
+      "old": "agent_specs",
+      "new": "skill_specs",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "agent_spec",
+      "new": "skill_spec",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "AgentSpecForm",
+      "new": "SkillSpecForm",
+      "scope": "ts",
+      "match": "camel"
+    },
+    {
+      "old": "AgentSpec",
+      "new": "SkillSpec",
+      "scope": "ts",
+      "match": "camel"
+    },
     {
       "old": "AgentSpec",
       "new": "Worker",
@@ -231,8 +339,18 @@
       "match": "camel",
       "why": "D-4b + SDD 2.4: AgentSpec (model hàng sổ trong agents/registry.py) → Worker. Chạy SAU các rule agent_spec snake ở trên."
     },
-    { "old": "AgentRegistry", "new": "WorkerRegistry", "scope": "py", "match": "camel" },
-    { "old": "AgentRuntime", "new": "WorkerRuntime", "scope": "py", "match": "camel" },
+    {
+      "old": "AgentRegistry",
+      "new": "WorkerRegistry",
+      "scope": "py",
+      "match": "camel"
+    },
+    {
+      "old": "AgentRuntime",
+      "new": "WorkerRuntime",
+      "scope": "py",
+      "match": "camel"
+    },
     {
       "old": "AgentFamily",
       "new": "SkillFamily",
@@ -240,24 +358,103 @@
       "match": "camel",
       "why": "4 family (human/ai/system/governance) phân loại ARCHETYPE = loại kỹ năng, không phân loại nhân viên số."
     },
-    { "old": "archetype_to_family", "new": "skill_type_to_family", "scope": "py", "match": "snake" },
-
-    { "old": "agent_recordings", "new": "skill_recordings", "scope": "all", "match": "snake" },
-    { "old": "session_agent_binding", "new": "session_worker_binding", "scope": "all", "match": "snake" },
-    { "old": "bindSessionAgent", "new": "bindSessionWorker", "scope": "ts", "match": "camel" },
-    { "old": "agent_invocations", "new": "worker_invocations", "scope": "all", "match": "snake" },
-    { "old": "agent_invocation", "new": "worker_invocation", "scope": "all", "match": "snake" },
-
-    { "old": "_agent_factory", "new": "_skill_factory", "scope": "py", "match": "snake" },
-    { "old": "op_to_agent", "new": "op_to_skill", "scope": "py", "match": "snake" },
-    { "old": "agent_identity", "new": "skill_identity", "scope": "py", "match": "snake" },
-    { "old": "agent_reuse", "new": "skill_reuse", "scope": "py", "match": "snake" },
-    { "old": "AGENTOS_WORKER_REUSE_SCOPE", "new": "AGENTOS_SKILL_REUSE_SCOPE", "scope": "all", "match": "snake", "why": "TD-0393: một hợp đồng, một tên. Trường Settings là skill_reuse_scope (phạm vi tái dùng KỸ NĂNG đã dựng — ai/skill_reuse.py) nhưng env vẫn mang chữ WORKER. Tên chuẩn = AGENTOS_SKILL_REUSE_SCOPE; tên cũ chỉ còn là alias đọc (AliasChoices) trong lúc env.ci đổi tên." },
-    { "old": "persona_registry", "new": "skill_labels", "scope": "py", "match": "snake" },
-    { "old": "agent_observability", "new": "worker_observability", "scope": "py", "match": "snake" },
-    { "old": "chat_agent_contract", "new": "chat_worker_contract", "scope": "py", "match": "snake" },
-    { "old": "chat_agent_guard", "new": "chat_worker_guard", "scope": "py", "match": "snake" },
-    { "old": "chat_agent_tools", "new": "chat_worker_tools", "scope": "py", "match": "snake" },
+    {
+      "old": "archetype_to_family",
+      "new": "skill_type_to_family",
+      "scope": "py",
+      "match": "snake"
+    },
+    {
+      "old": "agent_recordings",
+      "new": "skill_recordings",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "session_agent_binding",
+      "new": "session_worker_binding",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "bindSessionAgent",
+      "new": "bindSessionWorker",
+      "scope": "ts",
+      "match": "camel"
+    },
+    {
+      "old": "agent_invocations",
+      "new": "worker_invocations",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "agent_invocation",
+      "new": "worker_invocation",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "_agent_factory",
+      "new": "_skill_factory",
+      "scope": "py",
+      "match": "snake"
+    },
+    {
+      "old": "op_to_agent",
+      "new": "op_to_skill",
+      "scope": "py",
+      "match": "snake"
+    },
+    {
+      "old": "agent_identity",
+      "new": "skill_identity",
+      "scope": "py",
+      "match": "snake"
+    },
+    {
+      "old": "agent_reuse",
+      "new": "skill_reuse",
+      "scope": "py",
+      "match": "snake"
+    },
+    {
+      "old": "AGENTOS_WORKER_REUSE_SCOPE",
+      "new": "AGENTOS_SKILL_REUSE_SCOPE",
+      "scope": "all",
+      "match": "snake",
+      "why": "TD-0393: một hợp đồng, một tên. Trường Settings là skill_reuse_scope (phạm vi tái dùng KỸ NĂNG đã dựng — ai/skill_reuse.py) nhưng env vẫn mang chữ WORKER. Tên chuẩn = AGENTOS_SKILL_REUSE_SCOPE; tên cũ chỉ còn là alias đọc (AliasChoices) trong lúc env.ci đổi tên."
+    },
+    {
+      "old": "persona_registry",
+      "new": "skill_labels",
+      "scope": "py",
+      "match": "snake"
+    },
+    {
+      "old": "agent_observability",
+      "new": "worker_observability",
+      "scope": "py",
+      "match": "snake"
+    },
+    {
+      "old": "chat_agent_contract",
+      "new": "chat_worker_contract",
+      "scope": "py",
+      "match": "snake"
+    },
+    {
+      "old": "chat_agent_guard",
+      "new": "chat_worker_guard",
+      "scope": "py",
+      "match": "snake"
+    },
+    {
+      "old": "chat_agent_tools",
+      "new": "chat_worker_tools",
+      "scope": "py",
+      "match": "snake"
+    },
     {
       "old": "chat_agent",
       "new": "chat_worker",
@@ -265,7 +462,6 @@
       "match": "snake",
       "why": "Bề mặt hội thoại do một nhân viên số phục vụ. PHẢI đứng trước rule node-scope, nếu không thành chat_skill (lệch python_modules + registry CONVERSATIONAL_SURFACES)."
     },
-
     {
       "old": "agentSpecColumns",
       "new": "skillSpecColumns",
@@ -273,8 +469,18 @@
       "match": "camel",
       "why": "Khoá payload FE mô tả cột của spec node."
     },
-    { "old": "agentSpec", "new": "skillSpec", "scope": "all", "match": "camel" },
-    { "old": "agentName", "new": "skillName", "scope": "all", "match": "camel" },
+    {
+      "old": "agentSpec",
+      "new": "skillSpec",
+      "scope": "all",
+      "match": "camel"
+    },
+    {
+      "old": "agentName",
+      "new": "skillName",
+      "scope": "all",
+      "match": "camel"
+    },
     {
       "old": "agentId",
       "new": "skillId",
@@ -282,7 +488,6 @@
       "match": "camel",
       "why": "lowerCamel agentId chỉ xuất hiện ở payload/graph-node hướng FE (ui-v2 wizard, routes_builder_v3 node.data, comment recording) ⇒ luôn là node = kỹ năng. Trừ bindSessionAgent (rule riêng ở trên)."
     },
-
     {
       "old": "agent_id",
       "new": "skill_id",
@@ -301,7 +506,11 @@
       "new": "skills",
       "scope": "all",
       "match": "snake",
-      "paths": ["services/runtime/ai/**", "services/api/routes_teams*.py", "services/api/routes_builder*.py"],
+      "paths": [
+        "services/runtime/ai/**",
+        "services/api/routes_teams*.py",
+        "services/api/routes_builder*.py"
+      ],
       "why": "Trong team draft/proposal, 'agents' là danh sách node ⇒ skills (bound_agents, candidate_agents, team_proposal.agents…)."
     },
     {
@@ -309,28 +518,103 @@
       "new": "skill",
       "scope": "all",
       "match": "snake",
-      "paths": ["services/runtime/ai/**", "services/api/routes_teams*.py", "services/api/routes_builder*.py", "services/runtime/specs/**"],
+      "paths": [
+        "services/runtime/ai/**",
+        "services/api/routes_teams*.py",
+        "services/api/routes_builder*.py",
+        "services/runtime/specs/**"
+      ],
       "why": "Tầng soạn team/spec nói về node (agent_cards, per_agent, agent_label…) ⇒ kỹ năng. Rule rộng: codemod PHẢI soi diff từng file (§13.3), token nào thật là danh tính thì đã có rule riêng ở trên."
     },
-    { "old": "agent_id", "new": "worker_id", "scope": "all", "match": "snake" },
-    { "old": "agents", "new": "workers", "scope": "all", "match": "snake" },
-    { "old": "agent", "new": "worker", "scope": "all", "match": "snake" },
-    { "old": "AGENT_TYPE_PROPOSALS", "new": "SKILL_TYPE_PROPOSALS", "scope": "all", "match": "snake" },
-    { "old": "AGENT_TYPE_PROPOSAL", "new": "SKILL_TYPE_PROPOSAL", "scope": "all", "match": "snake" },
-    { "old": "AGENT_TYPES", "new": "SKILL_TYPES", "scope": "all", "match": "snake" },
-    { "old": "AGENT_TYPE", "new": "SKILL_TYPE", "scope": "all", "match": "snake" },
-    { "old": "AGENT_SPECS", "new": "SKILL_SPECS", "scope": "all", "match": "snake" },
-    { "old": "AGENT_SPEC", "new": "SKILL_SPEC", "scope": "all", "match": "snake" },
-    { "old": "AGENT_SCHEMA", "new": "SKILL_SCHEMA", "scope": "all", "match": "snake" },
-    { "old": "AGENT_RECORDINGS", "new": "SKILL_RECORDINGS", "scope": "all", "match": "snake" },
-    { "old": "AGENT_INVOCATIONS", "new": "WORKER_INVOCATIONS", "scope": "all", "match": "snake" },
-    { "old": "AGENT_INVOCATION", "new": "WORKER_INVOCATION", "scope": "all", "match": "snake" },
+    {
+      "old": "agent_id",
+      "new": "worker_id",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "agents",
+      "new": "workers",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "agent",
+      "new": "worker",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "AGENT_TYPE_PROPOSALS",
+      "new": "SKILL_TYPE_PROPOSALS",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "AGENT_TYPE_PROPOSAL",
+      "new": "SKILL_TYPE_PROPOSAL",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "AGENT_TYPES",
+      "new": "SKILL_TYPES",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "AGENT_TYPE",
+      "new": "SKILL_TYPE",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "AGENT_SPECS",
+      "new": "SKILL_SPECS",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "AGENT_SPEC",
+      "new": "SKILL_SPEC",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "AGENT_SCHEMA",
+      "new": "SKILL_SCHEMA",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "AGENT_RECORDINGS",
+      "new": "SKILL_RECORDINGS",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "AGENT_INVOCATIONS",
+      "new": "WORKER_INVOCATIONS",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "AGENT_INVOCATION",
+      "new": "WORKER_INVOCATION",
+      "scope": "all",
+      "match": "snake"
+    },
     {
       "old": "AGENT_IDS",
       "new": "SKILL_IDS",
       "scope": "all",
       "match": "snake",
-      "paths": ["services/runtime/ai/**", "services/runtime/specs/**", "services/api/routes_teams*.py", "services/api/routes_builder*.py"],
+      "paths": [
+        "services/runtime/ai/**",
+        "services/runtime/specs/**",
+        "services/api/routes_teams*.py",
+        "services/api/routes_builder*.py"
+      ],
       "why": "Hằng số HOA trong ngữ cảnh node (vd USECASE6_FETCH_SKILL_ID) — cùng nghĩa với rule chữ thường agent_id→skill_id ngay trên."
     },
     {
@@ -338,31 +622,77 @@
       "new": "SKILL_ID",
       "scope": "all",
       "match": "snake",
-      "paths": ["services/runtime/ai/**", "services/runtime/specs/**", "services/api/routes_teams*.py", "services/api/routes_builder*.py"]
+      "paths": [
+        "services/runtime/ai/**",
+        "services/runtime/specs/**",
+        "services/api/routes_teams*.py",
+        "services/api/routes_builder*.py"
+      ]
     },
-    { "old": "AGENT_IDS", "new": "WORKER_IDS", "scope": "all", "match": "snake" },
-    { "old": "AGENT_ID", "new": "WORKER_ID", "scope": "all", "match": "snake" },
-    { "old": "AGENTS", "new": "WORKERS", "scope": "all", "match": "snake" },
-    { "old": "AGENT", "new": "WORKER", "scope": "all", "match": "snake" },
+    {
+      "old": "AGENT_IDS",
+      "new": "WORKER_IDS",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "AGENT_ID",
+      "new": "WORKER_ID",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "AGENTS",
+      "new": "WORKERS",
+      "scope": "all",
+      "match": "snake"
+    },
+    {
+      "old": "AGENT",
+      "new": "WORKER",
+      "scope": "all",
+      "match": "snake"
+    },
     {
       "old": "Agents",
       "new": "Skills",
       "scope": "all",
       "match": "camel",
-      "paths": ["services/runtime/ai/**", "services/runtime/specs/**", "services/api/routes_teams*.py", "services/api/routes_builder*.py", "services/ui-v2/src/**"]
+      "paths": [
+        "services/runtime/ai/**",
+        "services/runtime/specs/**",
+        "services/api/routes_teams*.py",
+        "services/api/routes_builder*.py",
+        "services/ui-v2/src/**"
+      ]
     },
     {
       "old": "Agent",
       "new": "Skill",
       "scope": "all",
       "match": "camel",
-      "paths": ["services/runtime/ai/**", "services/runtime/specs/**", "services/api/routes_teams*.py", "services/api/routes_builder*.py", "services/ui-v2/src/**"],
+      "paths": [
+        "services/runtime/ai/**",
+        "services/runtime/specs/**",
+        "services/api/routes_teams*.py",
+        "services/api/routes_builder*.py",
+        "services/ui-v2/src/**"
+      ],
       "why": "Biến thể camel của rule node 'agent→skill'. Thiếu nó, một tiêu đề/nhãn camel trong node scope (vd \"title\": \"Agent spec\" trong specs/schemas/*.json, mà rule AgentSpec→SkillSpec chỉ có scope 'ts') rơi xuống 'Agent→Worker' và sinh \"Worker spec\" — sai khái niệm. File .json/.yaml chỉ nhận rule scope 'all', nên rule này PHẢI là 'all' + paths."
     },
-    { "old": "Agents", "new": "Workers", "scope": "all", "match": "camel" },
-    { "old": "Agent", "new": "Worker", "scope": "all", "match": "camel" }
+    {
+      "old": "Agents",
+      "new": "Workers",
+      "scope": "all",
+      "match": "camel"
+    },
+    {
+      "old": "Agent",
+      "new": "Worker",
+      "scope": "all",
+      "match": "camel"
+    }
   ],
-
   "otel_attributes": {
     "agent.id": "worker.id",
     "agent.kind": "worker.skill_type",
@@ -404,9 +734,7 @@
     "/admin/archetypes/{type_id}": "/admin/skill-types/{type_id}",
     "/archetypes": "/skill-types",
     "/archetypes/{type_id}/config-schema": "/skill-types/{type_id}/config-schema",
-    "/agent-type-proposals": "/skill-type-proposals",
     "/org-chart": "/workforce/org-chart",
-    "/reuse/agents": "/reuse/skills",
     "/runs/{run_id}/agents/{agent_id}/rerun": "/runs/{run_id}/skills/{skill_id}/rerun",
     "/runs/{run_id}/agent-work": "/runs/{run_id}/skill-work",
     "/internal/agent-invocations/{invocation_id}/finish": "/internal/worker-invocations/{invocation_id}/finish",
@@ -434,15 +762,23 @@
     "worker_id là claim MỚI: realm v2 có 0 mapper agent_id (SDD 2.2, board §8 #8) ⇒ phải khai protocol mapper 'worker-id' trong realm AgentOS.",
     "Principal.worker_id trong services/api/auth.py; Principal.sub (thiếu ở v2) thêm trước tiên."
   ],
-
-  "env_prefix": { "AGENTOPS_": "AGENTOS_" },
-  "env_carve_out": ["AGENTOPS_TEST_PG_URL", "AGENTOPS_VAULT_KEY"],
+  "env_prefix": {
+    "AGENTOPS_": "AGENTOS_"
+  },
+  "env_carve_out": [
+    "AGENTOPS_TEST_PG_URL",
+    "AGENTOPS_VAULT_KEY"
+  ],
   "env_new": {
     "AGENTOS_ETL_SOURCE_DB_URL": "DSN chỉ-đọc của v2 cho ETL (ADR-0069 §4.4)",
     "AGENTOS_ETL_SOURCE_S3_": "prefix cấu hình object store v2 cho ETL (ADR-0069 §4.4)"
   },
-  "metric_prefix": { "agentops_": "agentos_" },
-  "metric_carve_out": ["agentops_llm_decision_total"],
+  "metric_prefix": {
+    "agentops_": "agentos_"
+  },
+  "metric_carve_out": [
+    "agentops_llm_decision_total"
+  ],
   "brand_tokens": {
     "agentops-": "agentos-",
     "AgentOps": "AgentOS",
@@ -466,28 +802,93 @@
     "recording.manage · teams.list giữ nguyên (không mang token cũ).",
     "Permission mới của R-22 (skill.* · workflow.* · issue.* · catalog.read) KHÔNG phải rename — T-33 khai mới."
   ],
-
   "i18n_terms": {
-    "worker": { "vi": "Nhân viên số", "en": "Digital worker", "v2": "agent" },
-    "skill": { "vi": "Kỹ năng", "en": "Skill", "v2": "agent/node" },
-    "skill_type": { "vi": "Loại kỹ năng", "en": "Skill type", "v2": "archetype" },
-    "workflow": { "vi": "Quy trình", "en": "Workflow", "v2": "workflow" },
-    "run": { "vi": "Ca làm", "en": "Shift", "v2": "run / lần chạy" },
-    "step": { "vi": "Bước", "en": "Step", "v2": "step" },
-    "workstation": { "vi": "Bàn làm việc", "en": "Workstation", "v2": "—" },
-    "notebook": { "vi": "Sổ tay", "en": "Notebook", "v2": "—" },
-    "job_role": { "vi": "Chức danh", "en": "Job role", "v2": "—" },
-    "org_unit": { "vi": "Khối / Phòng ban / Bộ phận", "en": "Division / Department / Unit", "v2": "department" },
-    "tenant": { "vi": "Pháp nhân", "en": "Legal entity", "v2": "tenant" },
-    "catalog": { "vi": "Thư viện kỹ năng", "en": "Skill catalog", "v2": "—" },
-    "issue": { "vi": "Báo sai", "en": "Issue", "v2": "—" },
-    "delegation_level": { "vi": "Cấp uỷ quyền", "en": "Delegation level", "v2": "delegation level" },
-    "six_clear": { "vi": "6 RÕ", "en": "6 CLEAR", "v2": "—" },
-    "oshin_so": { "vi": "Oshin số", "en": "Oshin số", "v2": "—" }
+    "worker": {
+      "vi": "Nhân viên số",
+      "en": "Digital worker",
+      "v2": "agent"
+    },
+    "skill": {
+      "vi": "Kỹ năng",
+      "en": "Skill",
+      "v2": "agent/node"
+    },
+    "skill_type": {
+      "vi": "Loại kỹ năng",
+      "en": "Skill type",
+      "v2": "archetype"
+    },
+    "workflow": {
+      "vi": "Quy trình",
+      "en": "Workflow",
+      "v2": "workflow"
+    },
+    "run": {
+      "vi": "Ca làm",
+      "en": "Shift",
+      "v2": "run / lần chạy"
+    },
+    "step": {
+      "vi": "Bước",
+      "en": "Step",
+      "v2": "step"
+    },
+    "workstation": {
+      "vi": "Bàn làm việc",
+      "en": "Workstation",
+      "v2": "—"
+    },
+    "notebook": {
+      "vi": "Sổ tay",
+      "en": "Notebook",
+      "v2": "—"
+    },
+    "job_role": {
+      "vi": "Chức danh",
+      "en": "Job role",
+      "v2": "—"
+    },
+    "org_unit": {
+      "vi": "Khối / Phòng ban / Bộ phận",
+      "en": "Division / Department / Unit",
+      "v2": "department"
+    },
+    "tenant": {
+      "vi": "Pháp nhân",
+      "en": "Legal entity",
+      "v2": "tenant"
+    },
+    "catalog": {
+      "vi": "Thư viện kỹ năng",
+      "en": "Skill catalog",
+      "v2": "—"
+    },
+    "issue": {
+      "vi": "Báo sai",
+      "en": "Issue",
+      "v2": "—"
+    },
+    "delegation_level": {
+      "vi": "Cấp uỷ quyền",
+      "en": "Delegation level",
+      "v2": "delegation level"
+    },
+    "six_clear": {
+      "vi": "6 RÕ",
+      "en": "6 CLEAR",
+      "v2": "—"
+    },
+    "oshin_so": {
+      "vi": "Oshin số",
+      "en": "Oshin số",
+      "v2": "—"
+    }
   },
   "copy_jargon": {
     "why": "R-1: 0 chuỗi hiển thị (vi + en) chứa jargon kỹ thuật. Gate: scripts/lint-copy-jargon.mjs.",
-    "scan_roots": ["services/ui-v2/src"],
+    "scan_roots": [
+      "services/ui-v2/src"
+    ],
     "ignore_marker": "lint-copy-jargon-ignore",
     "banned": [
       {
@@ -516,36 +917,147 @@
       }
     ]
   },
-
   "keep": [
-    { "token": "agent_comments", "match": "snake", "why": "#2403 Rev 2/3: họ định danh sổ bình luận Jira do AgentOS ghi (ticket_agent_comments và các bước fetch), không phải roster/node v2" },
-    { "token": "agent_comment_times", "match": "snake", "why": "#2403 Rev 2/3: input bắt buộc của ams_ticket_required_check, thời điểm từ sổ tool_invocations" },
-    { "token": "agent_comment_note", "match": "snake", "why": "#2403 Rev 3: ghi chú nhìn thấy được về unresolved và giới hạn trùng thời điểm" },
-    { "token": "user_agent", "match": "snake", "why": "HTTP User-Agent — chuẩn ngoài" },
-    { "token": "USER_AGENT", "match": "snake", "why": "HTTP User-Agent — chuẩn ngoài" },
-    { "token": "user-agent", "match": "literal", "why": "HTTP header" },
-    { "token": "User-Agent", "match": "literal", "why": "HTTP header" },
-    { "token": "userAgent", "match": "camel", "why": "navigator.userAgent — DOM API" },
-    { "token": "UserAgent", "match": "camel", "why": "DOM/parser type" },
-    { "token": "ParsedUserAgent", "match": "camel", "why": "kiểu parse User-Agent" },
-    { "token": "agentgateway", "match": "snake", "why": "sản phẩm MCP gateway OSS (ADR-0061)" },
-    { "token": "Agent Card", "match": "literal", "why": "thuật ngữ chuẩn A2A (ADR-0062)" },
-    { "token": "AgentCard", "match": "camel", "why": "kiểu của chuẩn A2A" },
-    { "token": "agent_card", "match": "snake", "why": "chuẩn A2A" },
-    { "token": "agent-card.json", "match": "literal", "why": "/.well-known/agent-card.json — chuẩn A2A" },
-    { "token": "agentic", "match": "snake", "why": "op kind agentic_enrich (dữ liệu trong definition_json) + OWASP Agentic Top 10" },
-    { "token": "Agentic", "match": "camel", "why": "OWASP Agentic Top 10 — tên chuẩn ngoài" },
-    { "token": "AgentKind", "match": "camel", "why": "chỉ còn trong comment lịch sử v2 (enum đã REMOVED) — T-33 viết lại/xoá comment, KHÔNG rename" },
-    { "token": "AgentOS", "match": "camel", "why": "brand mới — giữ để brand_tokens idempotent" },
-    { "token": "agentos", "match": "snake", "why": "brand mới — giữ để brand_tokens idempotent" },
-    { "token": "AGENTOPS_TEST_PG_URL", "match": "literal", "why": "carve-out ADR-0069 §6" },
-    { "token": "AGENTOPS_VAULT_KEY", "match": "literal", "why": "carve-out ADR-0069 §6" },
-    { "token": "agentops_llm_decision_total", "match": "literal", "why": "carve-out ADR-0069 §6 (series đã tồn tại, không phải series mới)" },
-    { "token": "agentops.test", "match": "literal", "why": "host của v2 — ETL/doc hiện trạng trỏ tới" },
-    { "token": "temporalio", "match": "snake", "why": "SDK bên thứ ba" },
-    { "token": "mcp", "match": "snake", "why": "chuẩn Model Context Protocol" },
-    { "token": "MCP", "match": "literal", "why": "chuẩn Model Context Protocol" },
-    { "token": "Template chuẩn sẽ tạo trên Agent (flow 0)", "match": "literal", "why": "tiêu đề cột D của sheet HĐ (file BU Long Châu 13/11) — reader đòi khớp nguyên văn (hr-07a v12, #1997)" }
+    {
+      "token": "agent_comments",
+      "match": "snake",
+      "why": "#2403 Rev 2/3: họ định danh sổ bình luận Jira do AgentOS ghi (ticket_agent_comments và các bước fetch), không phải roster/node v2"
+    },
+    {
+      "token": "agent_comment_times",
+      "match": "snake",
+      "why": "#2403 Rev 2/3: input bắt buộc của ams_ticket_required_check, thời điểm từ sổ tool_invocations"
+    },
+    {
+      "token": "agent_comment_note",
+      "match": "snake",
+      "why": "#2403 Rev 3: ghi chú nhìn thấy được về unresolved và giới hạn trùng thời điểm"
+    },
+    {
+      "token": "user_agent",
+      "match": "snake",
+      "why": "HTTP User-Agent — chuẩn ngoài"
+    },
+    {
+      "token": "USER_AGENT",
+      "match": "snake",
+      "why": "HTTP User-Agent — chuẩn ngoài"
+    },
+    {
+      "token": "user-agent",
+      "match": "literal",
+      "why": "HTTP header"
+    },
+    {
+      "token": "User-Agent",
+      "match": "literal",
+      "why": "HTTP header"
+    },
+    {
+      "token": "userAgent",
+      "match": "camel",
+      "why": "navigator.userAgent — DOM API"
+    },
+    {
+      "token": "UserAgent",
+      "match": "camel",
+      "why": "DOM/parser type"
+    },
+    {
+      "token": "ParsedUserAgent",
+      "match": "camel",
+      "why": "kiểu parse User-Agent"
+    },
+    {
+      "token": "agentgateway",
+      "match": "snake",
+      "why": "sản phẩm MCP gateway OSS (ADR-0061)"
+    },
+    {
+      "token": "Agent Card",
+      "match": "literal",
+      "why": "thuật ngữ chuẩn A2A (ADR-0062)"
+    },
+    {
+      "token": "AgentCard",
+      "match": "camel",
+      "why": "kiểu của chuẩn A2A"
+    },
+    {
+      "token": "agent_card",
+      "match": "snake",
+      "why": "chuẩn A2A"
+    },
+    {
+      "token": "agent-card.json",
+      "match": "literal",
+      "why": "/.well-known/agent-card.json — chuẩn A2A"
+    },
+    {
+      "token": "agentic",
+      "match": "snake",
+      "why": "op kind agentic_enrich (dữ liệu trong definition_json) + OWASP Agentic Top 10"
+    },
+    {
+      "token": "Agentic",
+      "match": "camel",
+      "why": "OWASP Agentic Top 10 — tên chuẩn ngoài"
+    },
+    {
+      "token": "AgentKind",
+      "match": "camel",
+      "why": "chỉ còn trong comment lịch sử v2 (enum đã REMOVED) — T-33 viết lại/xoá comment, KHÔNG rename"
+    },
+    {
+      "token": "AgentOS",
+      "match": "camel",
+      "why": "brand mới — giữ để brand_tokens idempotent"
+    },
+    {
+      "token": "agentos",
+      "match": "snake",
+      "why": "brand mới — giữ để brand_tokens idempotent"
+    },
+    {
+      "token": "AGENTOPS_TEST_PG_URL",
+      "match": "literal",
+      "why": "carve-out ADR-0069 §6"
+    },
+    {
+      "token": "AGENTOPS_VAULT_KEY",
+      "match": "literal",
+      "why": "carve-out ADR-0069 §6"
+    },
+    {
+      "token": "agentops_llm_decision_total",
+      "match": "literal",
+      "why": "carve-out ADR-0069 §6 (series đã tồn tại, không phải series mới)"
+    },
+    {
+      "token": "agentops.test",
+      "match": "literal",
+      "why": "host của v2 — ETL/doc hiện trạng trỏ tới"
+    },
+    {
+      "token": "temporalio",
+      "match": "snake",
+      "why": "SDK bên thứ ba"
+    },
+    {
+      "token": "mcp",
+      "match": "snake",
+      "why": "chuẩn Model Context Protocol"
+    },
+    {
+      "token": "MCP",
+      "match": "literal",
+      "why": "chuẩn Model Context Protocol"
+    },
+    {
+      "token": "Template chuẩn sẽ tạo trên Agent (flow 0)",
+      "match": "literal",
+      "why": "tiêu đề cột D của sheet HĐ (file BU Long Châu 13/11) — reader đòi khớp nguyên văn (hr-07a v12, #1997)"
+    }
   ],
   "exclude_paths": [
     {
@@ -572,9 +1084,25 @@
       "glob": "services/runtime/workforce_seed/v2_mapping.json",
       "why": "Bảng dịch v2 → v3 (DATA của bộ dịch trên): phải nêu giá trị v2 để dịch."
     },
-    { "glob": "docs/**", "why": "Tài liệu: lịch sử + bản đồ nguồn ETL phải giữ tên v2 để tra lại." },
-    { "glob": "**/node_modules/**", "why": "phụ thuộc bên thứ ba" },
-    { "glob": "scripts/contracts/.venv/**", "why": "virtualenv của T-34" },
-    { "glob": "contracts/naming-map.json", "why": "chính file này — chứa cả tên cũ lẫn tên mới" }
+    {
+      "glob": "docs/**",
+      "why": "Tài liệu: lịch sử + bản đồ nguồn ETL phải giữ tên v2 để tra lại."
+    },
+    {
+      "glob": "**/node_modules/**",
+      "why": "phụ thuộc bên thứ ba"
+    },
+    {
+      "glob": "scripts/contracts/.venv/**",
+      "why": "virtualenv của T-34"
+    },
+    {
+      "glob": "contracts/naming-map.json",
+      "why": "chính file này — chứa cả tên cũ lẫn tên mới"
+    },
+    {
+      "glob": "services/ui-v2/src/i18n/**",
+      "why": "Catalog i18n (copy người dùng) — 'agent' là tên tính năng orca (agent CLI / agent.list); không phải identifier code."
+    }
   ]
 }
