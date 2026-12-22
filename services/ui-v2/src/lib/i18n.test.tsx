@@ -12,7 +12,7 @@ import {
 import { queryClient } from "@/lib/queryClient";
 
 const MSG = defineMessages({
-  known: { id: "shell.landing.title", defaultMessage: "Bộ khung AgentOS", description: "test" },
+  known: { id: "shell.brand", defaultMessage: "AgentOS", description: "test" },
   missing: { id: "test.only.missing-en", defaultMessage: "Chỉ có tiếng Việt {n}", description: "test" },
   rich: { id: "test.only.rich", defaultMessage: "Bấm <b>vào đây</b> rồi {x}", description: "test" },
 });
@@ -26,7 +26,7 @@ afterEach(async () => {
 describe("lib/i18n", () => {
   it("mặc định vi: t() trả đúng defaultMessage, html lang không bị đổi sang en", () => {
     expect(currentLocale()).toBe("vi");
-    expect(t(MSG.known)).toBe("Bộ khung AgentOS");
+    expect(t(MSG.known)).toBe("AgentOS");
     expect(t(MSG.missing, { n: 3 })).toBe("Chỉ có tiếng Việt 3");
   });
 
@@ -34,7 +34,7 @@ describe("lib/i18n", () => {
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
     await setLocale("en");
     expect(currentLocale()).toBe("en");
-    expect(t(MSG.known)).toBe("AgentOS skeleton");
+    expect(t(MSG.known)).toBe("AgentOS");
     expect(localStorage.getItem(LOCALE_KEY)).toBe("en");
     expect(document.documentElement.lang).toBe("en");
     expect(invalidate).toHaveBeenCalledTimes(1);
@@ -46,9 +46,9 @@ describe("lib/i18n", () => {
       return <span>{t(MSG.known)}</span>;
     }
     const probe = render(<Probe />);
-    expect(screen.getByText("Bộ khung AgentOS")).toBeTruthy();
+    expect(screen.getByText("AgentOS")).toBeTruthy();
     await act(() => setLocale("en"));
-    expect(screen.getByText("AgentOS skeleton")).toBeTruthy();
+    expect(screen.getByText("AgentOS")).toBeTruthy();
     const hook = renderHook(() => useLocale());
     expect(hook.result.current).toBe("en");
     hook.unmount();
@@ -104,7 +104,7 @@ describe("lib/i18n", () => {
     });
     try {
       await setLocale("en");
-      expect(t(MSG.known)).toBe("AgentOS skeleton");
+      expect(t(MSG.known)).toBe("AgentOS");
       await setLocale("vi");
     } finally {
       if (original) Object.defineProperty(globalThis, "localStorage", original);

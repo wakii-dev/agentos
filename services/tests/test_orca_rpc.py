@@ -130,6 +130,8 @@ def test_http_facade(monkeypatch) -> None:
     async def fake_call(method, params=None, timeout_s=30.0):
         return {"graphStatus": "ready"}
 
+    # app startup now requires AGENTOS_AUTH_SECRET (Phase 1 auth, fail-closed).
+    monkeypatch.setenv("AGENTOS_AUTH_SECRET", "test-secret-for-rpc-facade")
     monkeypatch.setattr(orca_rpc, "bridge_token", lambda: "dev")
     monkeypatch.setattr("services.api.app.get_client", lambda: type(
         "C", (), {"call": staticmethod(fake_call)})())

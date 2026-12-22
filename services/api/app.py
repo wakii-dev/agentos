@@ -15,11 +15,50 @@ import re
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from services.api.auth_local import COOKIE_NAME, AuthSecretError, verify_token
+from services.api.auth_routes import router as auth_router
 from services.api.orca_rpc import OrcaRpcError, authenticate_bearer, get_client
 
 logger = logging.getLogger("agentos.api")
 
 app = FastAPI(title="HO AgentOS API", version="0.1.0")
+app.include_router(auth_router)
+
+
+@app.on_event("startup")
+def _require_auth_secret() -> None:
+    """Fail loud at boot when AGENTOS_AUTH_SECRET is missing (plan task 1.0)."""
+    from services.api.auth_local import auth_secret
+
+    try:
+        auth_secret()
+    except AuthSecretError as exc:
+        raise RuntimeError(str(exc)) from exc
+
+
+# ── Session guard (plan task 1.2) ────────────────────────────────────────────
+# Whitelist = liveness + metrics + login/logout. Everything else (except /rpc,
+# which carries its own bearer auth per orca-bridge spec) requires a valid
+# session cookie. /auth/me sits behind the guard on purpose.
+_OPEN_PATHS = ("/health", "/healthz", "/metrics", "/auth/login", "/auth/logout")
+
+
+@app.middleware("http")
+async def session_guard(request: Request, call_next):
+    path = request.url.path
+    if (
+        path in _OPEN_PATHS
+        or path.startswith("/rpc/")
+        or path.startswith("/auth/")
+    ):
+        return await call_next(request)
+    claims = verify_token(request.cookies.get(COOKIE_NAME, ""))
+    if claims is None:
+        return JSONResponse(
+            {"error": {"code": "unauthorized", "message": "chưa đăng nhập"}}, status_code=401
+        )
+    request.state.user = {"email": claims["sub"], "role": claims["role"]}
+    return await call_next(request)
 
 
 # ── Health (trivial liveness probes — kept inline) ──────────────────────────

@@ -1,7 +1,14 @@
 {
-  "shell.landing.title": "AgentOS skeleton",
-  "shell.landing.body": "The harness core (LLM, guard, redactor) lives in services/runtime/ai. No product screens remain.",
   "shell.brand": "AgentOS",
+  "shell.login.title": "Sign in to AgentOS",
+  "shell.login.email": "Email",
+  "shell.login.password": "Password",
+  "shell.login.submit": "Sign in",
+  "shell.login.bad-credentials": "Wrong email or password",
+  "shell.login.rate-limited": "Try again in 1 minute",
+  "shell.home.title": "Company map under construction",
+  "shell.home.body": "The control room (live node map + chat) ships in Phase 2.",
+  "shell.logout": "Sign out",
   "shell.http.noPermission": "This account does not have permission for this feature — contact an administrator",
   "shell.nav.label": "Main navigation"
 }

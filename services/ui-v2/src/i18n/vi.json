@@ -3,17 +3,45 @@
     "defaultMessage": "AgentOS",
     "description": "Tên thương hiệu"
   },
+  "shell.home.body": {
+    "defaultMessage": "Màn điều hành (bản đồ node sống + chat) ship ở Phase 2.",
+    "description": "Mô tả placeholder trang chủ"
+  },
+  "shell.home.title": {
+    "defaultMessage": "Bản đồ công ty đang xây",
+    "description": "Tiêu đề placeholder trang chủ"
+  },
   "shell.http.noPermission": {
     "defaultMessage": "Tài khoản chưa có quyền dùng chức năng này — liên hệ quản trị",
     "description": "Câu chung khi tài khoản có đơn vị nhưng thiếu quyền (403 cổng quyền + khung NoPermission)"
   },
-  "shell.landing.body": {
-    "defaultMessage": "Hạt nhân harness (LLM, guard, redactor) sống ở services/runtime/ai. Chưa có màn sản phẩm nào.",
-    "description": "Mô tả landing"
+  "shell.login.bad-credentials": {
+    "defaultMessage": "Email hoặc mật khẩu sai",
+    "description": "Lỗi đăng nhập"
   },
-  "shell.landing.title": {
-    "defaultMessage": "Bộ khung AgentOS",
-    "description": "Tiêu đề landing"
+  "shell.login.email": {
+    "defaultMessage": "Email",
+    "description": "Nhãn ô email"
+  },
+  "shell.login.password": {
+    "defaultMessage": "Mật khẩu",
+    "description": "Nhãn ô mật khẩu"
+  },
+  "shell.login.rate-limited": {
+    "defaultMessage": "Thử lại sau 1 phút",
+    "description": "Bị chặn rate-limit"
+  },
+  "shell.login.submit": {
+    "defaultMessage": "Đăng nhập",
+    "description": "Nút gửi form"
+  },
+  "shell.login.title": {
+    "defaultMessage": "Đăng nhập AgentOS",
+    "description": "Tiêu đề trang đăng nhập"
+  },
+  "shell.logout": {
+    "defaultMessage": "Đăng xuất",
+    "description": "Nút đăng xuất"
   },
   "shell.nav.label": {
     "defaultMessage": "Điều hướng chính",

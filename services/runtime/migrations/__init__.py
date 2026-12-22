@@ -89,6 +89,7 @@ from ._steps_platform import (
     _apply_user_notification_prefs_postgres,
     _apply_workflow_session_bindings_postgres,
 )
+from .users_local_auth import apply_postgres as _apply_users_local_auth_postgres
 from .portal_catalog_tenant import apply_postgres as _apply_portal_catalog_tenant
 from .portal_catalog_source_system_lowercase import apply_postgres as _apply_portal_catalog_source_system_lowercase
 from .sessions_policy_backfill import apply_postgres as _apply_sessions_policy_backfill
@@ -361,6 +362,8 @@ def _apply_all(conn) -> None:
     _apply_index_hygiene_postgres(conn)
     # Per-user notification channel prefs (backs GET/PUT /me/notifications/channels).
     _apply_user_notification_prefs_postgres(conn)
+    # Local-login users table (Phase 1 auth_local, plan task 1.3).
+    _apply_users_local_auth_postgres(conn)
     # D4: workflow-scoped session + recording bindings (cross-workflow leak fix).
     _apply_workflow_session_bindings_postgres(conn)
     # sessions.target_source — the server-resolved provenance of the probe target,
