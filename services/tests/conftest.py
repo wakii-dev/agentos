@@ -14,6 +14,8 @@ from __future__ import annotations
 import base64
 import contextlib
 import os
+# Phase 1 auth: boot fail-loud thiếu secret; suite cần 1 key xác định (prod vẫn fail-closed)
+os.environ.setdefault("AGENTOS_AUTH_SECRET", "agentos-test-suite-secret")
 import tempfile
 import time
 from pathlib import Path

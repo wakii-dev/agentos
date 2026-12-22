@@ -1066,3 +1066,31 @@ from .config_infra import (  # noqa: E402,F401  (re-export — single config sur
     get_temporal_namespace,
     get_vault_key,
 )
+
+
+def get_orchestration_db_path() -> str:
+    """Đường dẫn orchestration.db của orca/Wakii (override env cho test)."""
+    return os.environ.get("ORCA_ORCHESTRATION_DB", "")
+
+
+def get_session_domain_db_path() -> str:
+    """Đường dẫn agent-session-domain.db (override env cho test)."""  # naming-ignore: tên file db của orca
+    return os.environ.get("ORCA_SESSION_DOMAIN_DB", "")
+
+
+def get_claude_projects_dir() -> str:
+    """Thư mục transcript claude (~/.claude/projects mặc định)."""
+    return os.environ.get("CLAUDE_PROJECTS_DIR", "")
+
+
+def get_orca_user_data_path() -> str:
+    """Override đường dẫn user-data Wakii/orca (mặc định Library/Application Support)."""
+    return os.environ.get("ORCA_USER_DATA_PATH", "")
+
+
+def get_bridge_token() -> str:
+    return os.environ.get("BRIDGE_TOKEN", "")
+
+
+def get_bridge_scope(default: str = "mobile") -> str:
+    return os.environ.get("BRIDGE_SCOPE", default)

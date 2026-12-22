@@ -13,6 +13,7 @@ method catalog). Streaming → SSE (spec T-6) and PTY/binary → WS pass-through
 are later tasks; caller scope is pinned per auth (spec R-3) — the runtime
 enforces its own per-method permissions.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -24,6 +25,8 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from services.api.config import get_bridge_scope, get_bridge_token, get_orca_user_data_path
 
 logger = logging.getLogger("agentos.api.orca_rpc")
 
@@ -41,7 +44,7 @@ class RuntimeMeta:
 
 
 def _user_data_candidates() -> list[Path]:
-    env = os.environ.get("ORCA_USER_DATA_PATH")
+    env = get_orca_user_data_path()
     if env:
         return [Path(env)]
     home = Path.home()
@@ -102,7 +105,7 @@ class OrcaRpcClient:
             return self._reader, self._writer
         meta = self._meta_or_load()
         self._reader, self._writer = await asyncio.wait_for(
-            asyncio.open_unix_connection(meta.unix_endpoint), _IDLE_TIMEOUT_S
+            asyncio.open_unix_connection(meta.unix_endpoint, limit=_FRAME_CAP), _IDLE_TIMEOUT_S
         )
         self._pump_task = asyncio.get_running_loop().create_task(self._pump())
         return self._reader, self._writer
@@ -113,7 +116,17 @@ class OrcaRpcClient:
         assert reader is not None
         try:
             while True:
-                line = await asyncio.wait_for(reader.readline(), _IDLE_TIMEOUT_S)
+                try:
+                    line = await asyncio.wait_for(reader.readline(), _IDLE_TIMEOUT_S)
+                except ValueError:
+                    # Frame vượt stream limit — drain tới newline, bỏ frame, giữ kết nối.
+                    while b"\n" not in self._buffer:
+                        chunk = await asyncio.wait_for(reader.read(_FRAME_CAP), _IDLE_TIMEOUT_S)
+                        if not chunk:
+                            break
+                        self._buffer += chunk
+                    self._buffer = b""
+                    continue
                 if not line:  # EOF
                     break
                 self._buffer += line
@@ -144,9 +157,11 @@ class OrcaRpcClient:
             return
         rpc_meta = msg.get("_meta") or {}
         if rpc_meta.get("runtimeId") and rpc_meta["runtimeId"] != self._meta_or_load().runtime_id:
-            fut.set_exception(OrcaRpcError(
-                f"runtimeId mismatch: {rpc_meta['runtimeId']} != {self._meta_or_load().runtime_id}"
-            ))
+            fut.set_exception(
+                OrcaRpcError(
+                    f"runtimeId mismatch: {rpc_meta['runtimeId']} != {self._meta_or_load().runtime_id}"
+                )
+            )
             return
         if msg.get("ok") is True:
             fut.set_result(msg.get("result"))
@@ -175,7 +190,15 @@ class OrcaRpcClient:
         if self._pump_task is not None:
             self._pump_task = None
 
-    async def call(self, method: str, params: Any = None, timeout_s: float = 30.0) -> Any:
+    async def call(
+        self,
+        method: str,
+        params: Any = None,
+        timeout_s: float = 30.0,
+        envelope_extra: dict[str, Any] | None = None,
+    ) -> Any:
+        """``envelope_extra``: field top-level của envelope — vd orchestrationRequestId
+        (mutation orca như agent.send REFUSE request không khoá idempotency)."""  # naming-ignore: tên RPC của orca
         reader, writer = await self._ensure_connection()
         msg_id = str(uuid.uuid4())
         loop = asyncio.get_running_loop()
@@ -186,6 +209,7 @@ class OrcaRpcClient:
             "authToken": self._meta_or_load().auth_token,
             "method": method,
             "params": params,
+            **(envelope_extra or {}),
         }
         writer.write((json.dumps(req) + "\n").encode("utf-8"))
         await writer.drain()
@@ -206,7 +230,7 @@ CALLER_SCOPES = ("owner", "mobile", "runtime-paired", "bot-share")
 
 
 def bridge_token() -> str:
-    return os.environ.get("BRIDGE_TOKEN", "")
+    return get_bridge_token()
 
 
 def authenticate_bearer(header: str | None) -> tuple[bool, str]:
@@ -215,7 +239,7 @@ def authenticate_bearer(header: str | None) -> tuple[bool, str]:
     value = re.sub(r"(?i)^Bearer\s+", "", header or "").strip()
     if not token or not value or value != token:
         return False, "mobile"
-    scope = os.environ.get("BRIDGE_SCOPE", "mobile")
+    scope = get_bridge_scope()
     return True, (scope if scope in CALLER_SCOPES else "mobile")
 
 

@@ -17,12 +17,34 @@ from fastapi.responses import JSONResponse
 
 from services.api.auth_local import COOKIE_NAME, AuthSecretError, verify_token
 from services.api.auth_routes import router as auth_router
+from services.api.team_admin import router as team_admin_router
+from services.api.company_snapshot import router as company_router
+from services.api.company_live import router as company_live_router
+from services.api.chat_orca import router as chat_router
+from services.api.bot_settings import router as bot_settings_router
+from services.api.bot_detail import router as bot_detail_router
+from services.api.company_gates import router as company_gates_router
+from services.api.orgs import router as orgs_router
+from services.api.orca_projects import router as orca_projects_router
+from services.api.harness import router as harness_router
+from services.api.repo_admin import router as repo_admin_router
 from services.api.orca_rpc import OrcaRpcError, authenticate_bearer, get_client
 
 logger = logging.getLogger("agentos.api")
 
 app = FastAPI(title="HO AgentOS API", version="0.1.0")
 app.include_router(auth_router)
+app.include_router(team_admin_router)
+app.include_router(company_router)
+app.include_router(company_live_router)
+app.include_router(chat_router)
+app.include_router(bot_settings_router)
+app.include_router(bot_detail_router)
+app.include_router(company_gates_router)
+app.include_router(orgs_router)
+app.include_router(orca_projects_router)
+app.include_router(harness_router)
+app.include_router(repo_admin_router)
 
 
 @app.on_event("startup")
@@ -52,7 +74,13 @@ async def session_guard(request: Request, call_next):
         or path.startswith("/auth/")
     ):
         return await call_next(request)
-    claims = verify_token(request.cookies.get(COOKIE_NAME, ""))
+    try:
+        claims = verify_token(request.cookies.get(COOKIE_NAME, ""))
+    except AuthSecretError:
+        # Không secret thì không thể verify gì cả — fail-closed là 401, không 500.
+        return JSONResponse(
+            {"error": {"code": "unauthorized", "message": "chưa đăng nhập"}}, status_code=401
+        )
     if claims is None:
         return JSONResponse(
             {"error": {"code": "unauthorized", "message": "chưa đăng nhập"}}, status_code=401
