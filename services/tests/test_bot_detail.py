@@ -358,7 +358,7 @@ def test_dispatch_gán_bot_dung_dispatch(admin_client: TestClient, monkeypatch: 
 
 
 def test_dispatch_bot_lạ_404(admin_client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    """botId không có trong agent.list → 404, không đụng tới session người khác.""" naming-ignore: tên RPC của orca
+    """botId không có trong agent.list → 404, không đụng tới session người khác."""  # naming-ignore: tên RPC của orca
     async def fake_call(method, params=None, **kw):
         return {"agents": [{"orcaSessionId": "d1", "title": "Dev", "kind": "chat"}]}  # naming-ignore: tên method/key RPC của orca
 

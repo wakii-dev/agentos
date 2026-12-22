@@ -166,6 +166,22 @@ def _timeout_ms(name: str, default: int) -> int:
     return val if val >= 0 else default
 
 
+def _unit_float(name: str, default: float) -> float:
+    """Read a similarity/probability threshold (``0 < value <= 1``) from env.
+
+    Unset / blank / junk / out-of-range → ``default``. A 0 would silently disable
+    the gate it configures and a value > 1 would make it fire on everything, so
+    neither is accepted (fail-safe config, §6.5). ONE parse for every τ here."""
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        value = float(raw.strip())
+    except ValueError:
+        return default
+    return value if 0.0 < value <= 1.0 else default
+
+
 def get_db_idle_in_txn_timeout_ms() -> int:
     """``idle_in_transaction_session_timeout`` in ms for app connections
     (``AGENTOS_DB_IDLE_IN_TXN_TIMEOUT_MS``, default 60000 = 60s).
