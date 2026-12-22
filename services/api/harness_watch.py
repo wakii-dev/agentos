@@ -72,6 +72,28 @@ def _ticket_repos(ticket_id: str) -> list[str]:
     ]
 
 
+def _ticket_room(ticket: dict[str, Any]) -> str:
+    """Room team-chat của ticket: epic worktree có room riêng, còn lại → #design."""
+    if ticket.get("worktree_id") or ticket.get("route") == "fullflow":
+        return f"epic-{(ticket.get('id') or '').split('-')[-1]}"
+    return "design"
+
+
+def _plan_seen(ticket_id: str, room: str, since_ms: int) -> bool:
+    """Room đã có tin [PLAN] nhãn ticket này sau mốc thời gian? Không đọc được
+    room → trả True (không báo giả khi team-chat db thiếu)."""
+    tc = _team_chat_db()
+    if not tc:
+        return True
+    rows = _ro_rows(
+        tc,
+        "SELECT ts FROM messages WHERE room=? AND payload LIKE '%[PLAN]%' "
+        "AND payload LIKE ? AND ts>=? LIMIT 1",
+        (room, f"%[TICKET:{ticket_id}]%", since_ms),
+    )
+    return bool(rows)
+
+
 def _org_run_id(org_id: str) -> str:
     rows = _rows("SELECT run_id FROM organizations WHERE id=%s", (org_id,))
     return rows[0]["run_id"] if rows else ""
@@ -277,15 +299,10 @@ async def _create_phase_tasks(
 
     prev_phase_id: str | None = None
     phase_ids: list[dict[str, Any]] = []
-    # room team-chat của task: epic worktree có room riêng, còn lại → #design
-    wt_room = (
-        f"epic-{ticket_id.split('-')[-1]}"
-        if (ticket.get("worktree_id") or ticket.get("route") == "fullflow")
-        else ""
-    )
     room_directive = (
-        f"TEAM-CHAT: mọi tin [PLAN]/[DONE]/[BLOCKED]/[ASK] post vào room #{wt_room or 'design'} "
-        "(room dự án gắn task này — KHÔNG dùng room mặc định khác)."
+        f"TEAM-CHAT: mọi tin [PLAN]/[DONE]/[BLOCKED]/[ASK] post vào room #{_ticket_room(ticket)} "
+        "(room dự án gắn task này — KHÔNG dùng room mặc định khác). "
+        f"Tin [PLAN] PHẢI có nhãn [TICKET:{ticket_id}] để portal đối chiếu plan-gate."
     )
     for ph in phases:
         playbook = ph.get("playbook") or ""
@@ -343,7 +360,9 @@ def watchdog_findings() -> list[dict[str, Any]]:
     # repo vẫn là song song tiềm năng (bug phát hiện khi smoke 2026-12-22)
     live = _ro_rows(
         _orchestration_db(),
-        "SELECT id, status FROM tasks WHERE status IN ('ready', 'dispatched')",
+        "SELECT t.id, t.status, t.task_title, d.dispatched_at FROM tasks t "
+        "LEFT JOIN dispatch_contexts d ON d.task_id = t.id "
+        "WHERE t.status IN ('ready', 'dispatched')",
     )
     dispatched_ids = {r["id"] for r in live}
     inflight: dict[tuple[str, str], int] = {}
@@ -352,6 +371,8 @@ def watchdog_findings() -> list[dict[str, Any]]:
         if not root:
             continue
         repos = _ticket_repos(t["id"])
+        template = PHASE_TEMPLATES.get(t.get("route") or "", [])
+        room = _ticket_room(t)
         # INV 1: quickfix dispatched → đúng 1 per (org, repo)
         if t["route"] == "quickfix" and root in dispatched_ids:
             for repo in repos:
@@ -367,6 +388,34 @@ def watchdog_findings() -> list[dict[str, Any]]:
                     "ticketId": t["id"],
                 }
             )
+        # INV 4: phase bot dispatched mà room chưa có [PLAN] nhãn ticket sau
+        # thời điểm dispatch → bot bỏ qua plan-gate (execute flow bắt buộc plan)
+        for row in live:
+            if row.get("status") != "dispatched" or not str(row.get("task_title") or "").startswith(
+                f"{t['id']}/"
+            ):
+                continue
+            key = str(row.get("task_title") or "").split(" ")[0].split("/", 1)[-1]
+            if next((ph for ph in template if ph["key"] == key), {}).get("kind") != "bot":
+                continue
+            dispatched_at = row.get("dispatched_at") or ""
+            try:
+                since_ms = int(time.mktime(time.strptime(dispatched_at[:19], "%Y-%m-%d %H:%M:%S")) * 1000)
+            except (ValueError, TypeError):
+                continue  # không có mốc thời gian → không đối chiếu được
+            if not _plan_seen(t["id"], room, since_ms):
+                findings.append(
+                    {
+                        "kind": "plan_missing",
+                        "severity": "error",
+                        "message": (
+                            f"Ticket {t['id']} phase {key} đã dispatch nhưng room "
+                            f"#{room} chưa có [PLAN] nhãn ticket — bot bỏ qua plan-gate"
+                        ),
+                        "ticketId": t["id"],
+                        "room": room,
+                    }
+                )
     for (org_id, repo), n in inflight.items():
         if n > 1:
             findings.append(

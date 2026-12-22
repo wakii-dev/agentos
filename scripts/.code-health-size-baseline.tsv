@@ -7,4 +7,4 @@ services/tests/conftest.py	800	942
 services/runtime/migrations/__init__.py	500	511
 services/ui-v2/src/components/company/CompanyMap.tsx	300	574
 services/ui-v2/src/components/company/SessionPanel.tsx	300	372
-services/tests/test_harness.py	800	917
+services/tests/test_harness.py	800	981

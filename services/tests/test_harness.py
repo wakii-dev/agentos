@@ -915,3 +915,67 @@ def test_inv3_bot_ask_lên_cần_bạn(
     seed("epic-1", 4000, None)       # tin hỏi mới hơn reply → finding lại
     hits = harness_watch.chat_help_findings()
     assert hits[0]["room"] == "epic-1"
+
+
+def test_inv4_bot_bỏ_qua_plan_gate(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, org_setup: str, tmp_path
+) -> None:
+    """Phase bot dispatched mà room chưa có [PLAN] nhãn ticket sau dispatch →
+    finding plan_missing; có plan (đúng nhãn, sau mốc) → không finding."""
+    import sqlite3
+    import time as _time
+
+    db = tmp_path / "team-chat.db"
+    con = sqlite3.connect(db)
+    con.execute(
+        "CREATE TABLE messages (id INTEGER PRIMARY KEY, room TEXT, sender TEXT, "
+        "role TEXT, kind TEXT DEFAULT 'text', payload TEXT, ts INTEGER)"
+    )
+    con.commit()
+    con.close()
+    monkeypatch.setattr(harness_watch, "_team_chat_db", lambda: db)
+
+    counter: list = []
+    _mock_expander(monkeypatch, counter)
+
+    r = client.post("/harness/tickets", json={
+        "orgId": org_setup, "route": "quickfix", "title": "Plan gate",
+        "spec": "s", "repos": ["agentos"], "botId": "sess_bot1"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    tid = body["ticketId"]
+    orgs._exec("UPDATE tickets SET status='running' WHERE id=%s", (tid,))
+    root = body["rootTaskId"]
+    dispatched_at = _time.strftime("%Y-%m-%d %H:%M:%S", _time.localtime())
+    since_ms = int(_time.mktime(_time.strptime(dispatched_at, "%Y-%m-%d %H:%M:%S")) * 1000)
+
+    async def fake_tasks(run_id: str) -> list[dict]:
+        return []
+
+    monkeypatch.setattr(harness_watch, "_fetch_run_tasks", fake_tasks)
+    from services.api.bot_detail import _ro_rows as real_ro  # reader sqlite thật
+
+    def fake_ro(db_path, sql, args=()):
+        if db_path == db:  # team-chat tmp — đọc thật
+            return real_ro(db_path, sql, args)
+        if "dispatch_contexts" in sql:  # orchestration db — mock task dispatched
+            return [{"id": "ph_fix", "status": "dispatched",
+                     "task_title": f"{tid}/fix — Fix", "dispatched_at": dispatched_at}]
+        return []
+
+    monkeypatch.setattr(harness_watch, "_ro_rows", fake_ro)
+    print("DEBUG patches:", harness_watch._mutate.__name__, harness._mutate.__name__)
+    # chưa có [PLAN] → finding
+    hits = [f for f in harness_watch.watchdog_findings() if f["kind"] == "plan_missing"]
+    assert hits and hits[0]["ticketId"] == tid and hits[0]["room"] == "design"
+
+    # có [PLAN] đúng nhãn sau mốc → hết finding
+    con = sqlite3.connect(db)
+    con.execute(
+        "INSERT INTO messages (room, sender, role, payload, ts) VALUES (?,?,?,?,?)",
+        ("design", "bot-agentos", "bot",
+         f'{{"text":"[PLAN] [TICKET:{tid}] sửa nút x — 10 phút"}}', since_ms + 1))
+    con.commit()
+    con.close()
+    hits = [f for f in harness_watch.watchdog_findings() if f["kind"] == "plan_missing"]
+    assert hits == []
