@@ -1,0 +1,112 @@
+import { useState } from "react";
+import { defineMessages, t } from "@/lib/i18n";
+import { createTicket, type HarnessRoute, type OrgRow, type TicketCreated } from "@/lib/session";
+
+const msgs = defineMessages({
+  title: { id: "shell.ticket.title", defaultMessage: "Tạo ticket", description: "Tiêu đề modal tạo ticket harness" },
+  route: { id: "shell.ticket.route", defaultMessage: "Route", description: "Nhãn chọn route harness" },
+  routeFullflow: { id: "shell.ticket.route.fullflow", defaultMessage: "Fullflow — epic, worktree riêng", description: "Route fullflow" },
+  routeQuickfix: { id: "shell.ticket.route.quickfix", defaultMessage: "Quickfix — sửa nhanh, tuần tự", description: "Route quickfix" },
+  routeDiscovery: { id: "shell.ticket.route.discovery", defaultMessage: "Discovery — tìm hiểu trước", description: "Route discovery" },
+  routeHint: { id: "shell.ticket.route.hint", defaultMessage: "Fullflow: epic có worktree riêng · Quickfix: sửa nhanh, chạy tuần tự · Discovery: tìm hiểu trước khi làm", description: "Mô tả ngắn route đang chọn" },
+  repo: { id: "shell.ticket.repo", defaultMessage: "Repo", description: "Nhãn chọn repo" },
+  name: { id: "shell.ticket.name", defaultMessage: "Tên việc", description: "Nhãn input tên ticket" },
+  spec: { id: "shell.ticket.spec", defaultMessage: "Đặc tả", description: "Nhãn textarea spec ticket" },
+  submit: { id: "shell.ticket.submit", defaultMessage: "Giao harness", description: "Nút submit ticket" },
+  submitting: { id: "shell.ticket.submitting", defaultMessage: "Đang tạo…", description: "Nút submit khi đang gửi" },
+  cancel: { id: "shell.ticket.cancel", defaultMessage: "Bỏ", description: "Nút đóng modal" },
+  done: { id: "shell.ticket.done", defaultMessage: "Đã tạo ticket {id} — {n} phase", description: "Thông báo tạo ticket thành công" },
+});
+
+const ROUTES: { key: HarnessRoute; labelKey: keyof typeof msgs }[] = [
+  { key: "fullflow", labelKey: "routeFullflow" },
+  { key: "quickfix", labelKey: "routeQuickfix" },
+  { key: "discovery", labelKey: "routeDiscovery" },
+];
+
+export function TicketForm({ org, onClose }: { org: OrgRow; onClose: () => void }) {
+  const [route, setRoute] = useState<HarnessRoute>("quickfix");
+  const [repo, setRepo] = useState(org.repos[0]?.name ?? "");
+  const [title, setTitle] = useState("");
+  const [spec, setSpec] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [created, setCreated] = useState<TicketCreated | null>(null);
+
+  const submit = async () => {
+    if (!org.run_id) {
+      setError("no run");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const res = await createTicket({
+        orgId: org.id,
+        route,
+        title,
+        spec,
+        repos: repo ? [repo] : [],
+      });
+      setCreated(res);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="bbgo-modal-backdrop" onClick={onClose} data-testid="ticket-form">
+      <div className="bbgo-modal bbgo-modal-wide" onClick={(e) => e.stopPropagation()}>
+        <h3>{t(msgs.title)}</h3>
+        {created ? (
+          <div>
+            <p data-testid="ticket-created">
+              {t(msgs.done, { id: created.ticketId, n: created.phases.length })}
+            </p>
+            <button className="bbgo-chip" onClick={onClose}>{t(msgs.cancel)}</button>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2">
+            <label>
+              {t(msgs.route)}
+              <select value={route} onChange={(e) => setRoute(e.target.value as HarnessRoute)}
+                      data-testid="ticket-route">
+                {ROUTES.map((r) => (
+                  <option key={r.key} value={r.key}>{t(msgs[r.labelKey])}</option>
+                ))}
+              </select>
+            </label>
+            <p className="bbgo-muted" data-testid="ticket-route-hint">{t(msgs.routeHint)}</p>
+            <label>
+              {t(msgs.repo)}
+              <select value={repo} onChange={(e) => setRepo(e.target.value)} data-testid="ticket-repo">
+                {org.repos.map((r) => (
+                  <option key={r.id} value={r.name}>{r.name}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t(msgs.name)}
+              <input value={title} onChange={(e) => setTitle(e.target.value)} data-testid="ticket-name" />
+            </label>
+            <label>
+              {t(msgs.spec)}
+              <textarea value={spec} onChange={(e) => setSpec(e.target.value)}
+                        data-testid="ticket-spec" rows={5} />
+            </label>
+            {error && <p className="bbgo-gates-error" data-testid="ticket-error">{error}</p>}
+            <div className="flex gap-2">
+              <button className="bbgo-chip" disabled={busy || !title || !spec} onClick={submit}
+                      data-testid="ticket-submit">
+                {busy ? t(msgs.submitting) : t(msgs.submit)}
+              </button>
+              <button className="bbgo-chip" onClick={onClose}>{t(msgs.cancel)}</button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
