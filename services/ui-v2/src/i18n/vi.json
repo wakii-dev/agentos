@@ -155,6 +155,18 @@
     "defaultMessage": "Chưa có room nào",
     "description": "Empty rooms"
   },
+  "shell.chat.gate-approve": {
+    "defaultMessage": "Duyệt",
+    "description": "Nút duyệt gate trong chat"
+  },
+  "shell.chat.gate-pending": {
+    "defaultMessage": "Gate chờ duyệt",
+    "description": "Hàng gate [PLAN] pending trong chat"
+  },
+  "shell.chat.gate-reject": {
+    "defaultMessage": "Từ chối",
+    "description": "Nút từ chối gate trong chat"
+  },
   "shell.chat.load-err": {
     "defaultMessage": "Không tải được chat",
     "description": "Lỗi tải chat"

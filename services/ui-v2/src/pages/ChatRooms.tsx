@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
 import {
   fetchChatRooms,
+  fetchGates,
   fetchRoomMessages,
+  resolveGate,
   sendRoomMessage,
   type ChatMessage,
   type ChatRoom,
@@ -14,6 +16,21 @@ const msgs = defineMessages({
   sendPh: { id: "shell.chat.send-ph", defaultMessage: "Nhập tin…", description: "Placeholder ô gửi tin" },
   send: { id: "shell.chat.send", defaultMessage: "Gửi", description: "Nút gửi" },
   loadErr: { id: "shell.chat.load-err", defaultMessage: "Không tải được chat", description: "Lỗi tải chat" },
+  gatePending: {
+    id: "shell.chat.gate-pending",
+    defaultMessage: "Gate chờ duyệt",
+    description: "Hàng gate [PLAN] pending trong chat",
+  },
+  gateApprove: {
+    id: "shell.chat.gate-approve",
+    defaultMessage: "Duyệt",
+    description: "Nút duyệt gate trong chat",
+  },
+  gateReject: {
+    id: "shell.chat.gate-reject",
+    defaultMessage: "Từ chối",
+    description: "Nút từ chối gate trong chat",
+  },
 });
 
 function fmtTs(ts: number | null): string {
@@ -28,6 +45,7 @@ export function ChatRooms() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [text, setText] = useState("");
   const [err, setErr] = useState("");
+  const [pendingGateIds, setPendingGateIds] = useState<string[]>([]);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   const loadRooms = () => {
@@ -46,6 +64,11 @@ export function ChatRooms() {
         .catch(() => {
           if (!stop) setErr(t(msgs.loadErr));
         });
+      fetchGates()
+        .then((g) => {
+          if (!stop) setPendingGateIds(g.gates.map((x) => x.gateId));
+        })
+        .catch(() => undefined);
     };
     load();
     const iv = setInterval(load, 4000);
@@ -65,6 +88,12 @@ export function ChatRooms() {
     setText("");
     sendRoomMessage(active, body)
       .then(() => fetchRoomMessages(active).then(setMessages))
+      .catch((e) => setErr(e instanceof Error ? e.message : String(e)));
+  };
+
+  const act = (gateId: string, resolution: string) => {
+    resolveGate(gateId, resolution)
+      .then(() => fetchGates().then((g) => setPendingGateIds(g.gates.map((x) => x.gateId))))
       .catch((e) => setErr(e instanceof Error ? e.message : String(e)));
   };
 
@@ -90,14 +119,30 @@ export function ChatRooms() {
       <section className="bbgo-card flex min-w-0 flex-1 flex-col overflow-hidden p-3">
         {err && <p className="bbgo-gates-error mb-2" role="alert">{err}</p>}
         <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-1">
-          {messages.map((m, i) => (
-            <div key={i} className="bbgo-item-row flex flex-col">
-              <span className="bbgo-muted text-xs">
-                {m.sender} · {fmtTs(m.ts)}
-              </span>
-              <span className="bbgo-text whitespace-pre-wrap text-sm">{m.text}</span>
-            </div>
-          ))}
+          {messages.map((m, i) => {
+            const gateId = m.text.match(/\[PLAN\] \(gate ([a-z0-9-]+)\)/)?.[1];
+            return (
+              <div key={i} className="bbgo-item-row flex flex-col">
+                <span className="bbgo-muted text-xs">
+                  {m.sender} · {fmtTs(m.ts)}
+                </span>
+                <span className="bbgo-text whitespace-pre-wrap text-sm">{m.text}</span>
+                {gateId && pendingGateIds.includes(gateId) && (
+                  <div className="bbgo-chip flex gap-2" data-testid={`gate-${gateId}`}>
+                    <span className="bbgo-muted text-xs">{t(msgs.gatePending)}</span>
+                    <button className="bbgo-chip" data-testid={`gate-approve-${gateId}`}
+                            onClick={() => void act(gateId, "approve")}>
+                      {t(msgs.gateApprove)}
+                    </button>
+                    <button className="bbgo-chip" data-testid={`gate-reject-${gateId}`}
+                            onClick={() => void act(gateId, "reject")}>
+                      {t(msgs.gateReject)}
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
           <div ref={bottomRef} />
         </div>
         {active && (
