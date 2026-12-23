@@ -12,6 +12,7 @@ Routes (prefix /team-chat):
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import subprocess
 from pathlib import Path
@@ -20,7 +21,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 
 from services.api.auth_routes import _require_role
-from services.api.bot_detail import _ro_rows
+from services.api.bot_detail import OrcaRpcError, _mutate, _ro_rows
 
 router = APIRouter(prefix="/team-chat", tags=["chat-rooms"])
 
@@ -106,4 +107,20 @@ async def send_message(room_id: str, request: Request) -> dict[str, Any]:
         raise HTTPException(502, f"team-chat CLI lỗi: {exc.stderr[:200] if exc.stderr else exc}") from exc
     except subprocess.SubprocessError as exc:
         raise HTTPException(502, f"team-chat CLI không chạy được: {exc}") from exc
-    return {"room": room_id, "sent": True}
+    # Room epic có bot gắn → wake bot đọc tin (bot done/idle không tự biết).
+    wake = None
+    if room_id.startswith("epic-tk_"):
+        from services.api.orgs import _rows
+
+        tid = room_id.removeprefix("epic-")
+        trows = _rows("SELECT bot_id, status FROM tickets WHERE id=%s", (tid,))
+        bot_id = (trows[0]["bot_id"] if trows else "") or ""
+        if bot_id and trows[0].get("status") == "running":
+            try:
+                await _mutate("agent.send", {"id": bot_id, "text": (  # naming-ignore: tên method/key RPC của orca
+                    f"[PORTAL] {claims['sub']} trả lời room #{room_id}: {text[:300]}"
+                )})
+                wake = bot_id
+            except (OrcaRpcError, asyncio.TimeoutError):
+                pass  # wake fail không cản gửi tin — watchdog INV báo bot kẹt
+    return {"room": room_id, "sent": True, "wakeBotId": wake}
