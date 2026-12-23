@@ -151,6 +151,30 @@
     "defaultMessage": "AgentOS",
     "description": "Tên thương hiệu"
   },
+  "shell.chat.empty": {
+    "defaultMessage": "Chưa có room nào",
+    "description": "Empty rooms"
+  },
+  "shell.chat.load-err": {
+    "defaultMessage": "Không tải được chat",
+    "description": "Lỗi tải chat"
+  },
+  "shell.chat.nav": {
+    "defaultMessage": "Team chat",
+    "description": "Nút mở chat team trong portal"
+  },
+  "shell.chat.send": {
+    "defaultMessage": "Gửi",
+    "description": "Nút gửi"
+  },
+  "shell.chat.send-ph": {
+    "defaultMessage": "Nhập tin…",
+    "description": "Placeholder ô gửi tin"
+  },
+  "shell.chat.title": {
+    "defaultMessage": "Team chat",
+    "description": "Tiêu đề trang chat"
+  },
   "shell.gates.approve": {
     "defaultMessage": "Duyệt",
     "description": "Nút duyệt gate không options"

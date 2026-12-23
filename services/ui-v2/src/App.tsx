@@ -10,6 +10,7 @@ import { TicketForm } from "@/components/company/TicketForm";
 import type { OrcaStatus, PendingGate } from "@/lib/companyTypes";
 import { Login } from "@/pages/Login";
 import { Settings } from "@/pages/Settings";
+import { ChatRooms } from "@/pages/ChatRooms";
 
 const msgs = defineMessages({
   logout: { id: "shell.logout", defaultMessage: "Đăng xuất", description: "Nút đăng xuất" },
@@ -19,6 +20,7 @@ const msgs = defineMessages({
   all: { id: "shell.map.filter-all", defaultMessage: "Tất cả ({n})", description: "Filter tất cả trạng thái, kèm số đảo" },
   settings: { id: "shell.settings.nav", defaultMessage: "Cài đặt", description: "Nút mở phần cài đặt" },
   myTasks: { id: "shell.mytasks.nav", defaultMessage: "Việc của tôi", description: "Nút mở drawer việc của tôi" },
+  chat: { id: "shell.chat.nav", defaultMessage: "Team chat", description: "Nút mở chat team trong portal" },
   orgPick: { id: "shell.orgs.pick", defaultMessage: "Chọn dự án", description: "Aria-label org switcher" },
   backToMap: { id: "shell.map.back", defaultMessage: "Bản đồ", description: "Nút quay lại bản đồ" },
   newTicket: { id: "shell.ticket.new", defaultMessage: "Tạo ticket", description: "Nút mở form tạo ticket harness" },
@@ -38,7 +40,7 @@ export default function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [selectedId, selectId] = useState<string | null>(null);
   const [filter, setFilter] = useState<OrcaStatus | "all">("all");
-  const [view, setView] = useState<"map" | "settings">("map");
+  const [view, setView] = useState<"map" | "settings" | "chat">("map");
   const [showMyTasks, setShowMyTasks] = useState(false);
   const [showTicketForm, setShowTicketForm] = useState(false);
   const [gates, setGates] = useState<PendingGate[]>([]);
@@ -164,6 +166,14 @@ export default function App() {
           <button onClick={() => setView(view === "map" ? "settings" : "map")} className="bbgo-chip">
             {t(view === "map" ? msgs.settings : msgs.backToMap)}
           </button>
+          <button onClick={() => setView("chat")} className="bbgo-chip" data-testid="chat-nav-btn">
+            {t(msgs.chat)}
+          </button>
+          {view === "chat" && (
+            <button onClick={() => setView("map")} className="bbgo-chip">
+              {t(msgs.backToMap)}
+            </button>
+          )}
           <button onClick={() => logout().then(() => setMe(null))} className="bbgo-chip">
             {t(msgs.logout)}
           </button>
@@ -175,7 +185,11 @@ export default function App() {
         <TicketForm org={activeOrg} onClose={() => setShowTicketForm(false)} />
       )}
 
-      {view === "settings" ? (
+      {view === "chat" ? (
+        <div className="min-h-0 flex-1 overflow-auto">
+          <ChatRooms />
+        </div>
+      ) : view === "settings" ? (
         <div className="min-h-0 flex-1 overflow-auto">
           <Settings me={me} />
         </div>

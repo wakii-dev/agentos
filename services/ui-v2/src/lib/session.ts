@@ -443,3 +443,39 @@ export async function approveCheckpoint(ticketId: string): Promise<void> {
     throw new Error(body?.detail ?? `approve ${res.status}`);
   }
 }
+
+export type ChatRoom = {
+  id: string; worktree: string | null; status: string;
+  feature: string | null; repo: string | null;
+  lastText: string | null; lastSender: string | null; lastTs: number | null;
+};
+export type ChatMessage = { sender: string; role: string; kind: string; text: string; ts: number };
+
+export async function fetchChatRooms(): Promise<ChatRoom[]> {
+  const res = await fetch(`${API_BASE}/team-chat`, { credentials: "include" });
+  if (!res.ok) throw new Error(`rooms ${res.status}`);
+  const body = (await res.json()) as { rooms: ChatRoom[] };
+  return body.rooms ?? [];
+}
+
+export async function fetchRoomMessages(roomId: string, limit = 80): Promise<ChatMessage[]> {
+  const res = await fetch(`${API_BASE}/team-chat/${roomId}/messages?limit=${limit}`, {
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(`messages ${res.status}`);
+  const body = (await res.json()) as { messages: ChatMessage[] };
+  return body.messages ?? [];
+}
+
+export async function sendRoomMessage(roomId: string, text: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/team-chat/${roomId}/messages`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ text }),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { detail?: string } | null;
+    throw new Error(body?.detail ?? `send ${res.status}`);
+  }
+}
