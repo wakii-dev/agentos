@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 from typing import Any
 
@@ -175,7 +176,8 @@ async def resolve_gate(gate_id: str, request: Request) -> dict[str, Any]:
                 "WHERE id=? AND status='pending'",
                 (int(time.time() * 1000), gate_id),
             )
-            record_gate_decision(gate_id, "", claims["sub"], resolution,
+            m = re.search(r"\[TICKET:(tk_[0-9a-f]+)\]", plan_rows[0]["plan"] or "")
+            record_gate_decision(gate_id, m.group(1) if m else "", claims["sub"], resolution,
                                  f"plan-gate {plan_rows[0]['worktree']}")
             return {"mode": "plan-gate", "gateId": gate_id, "resolution": resolution}
         raise HTTPException(404, "gate không tồn tại (orchestration.db)")

@@ -38,6 +38,7 @@ PHASE_TEMPLATES: dict[str, list[dict[str, Any]]] = {
         {"key": "shape", "title": "Shape — requirements + design", "kind": "bot"},
         {"key": "build", "title": "Build — code theo design", "kind": "bot"},
         {"key": "quality_gate", "title": "Quality gate — typecheck/test", "kind": "bot"},
+        {"key": "mr", "title": "MR — commit + MR vào ci", "kind": "bot"},
         {"key": "review", "title": "Review — duyệt MR vào ci", "kind": "checkpoint"},
     ],
     "quickfix": [

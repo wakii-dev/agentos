@@ -380,7 +380,7 @@ def _mk_tc_db(tmp_path: Path) -> Path:
           worktree TEXT, status TEXT DEFAULT 'pending', plan TEXT,
           created_at INTEGER, resolved_at INTEGER);
         INSERT INTO gates (id, kind, worktree, status, plan, created_at)
-          VALUES ('pg1','plan','/wt/repo','pending','sua title button', 123);
+          VALUES ('pg1','plan','/wt/repo','pending','[TICKET:tk_abc123def4] sua title button', 123);
         """
     )
     con.commit()
@@ -422,6 +422,8 @@ def test_resolve_plan_gate_duyệt_ghi_audit(
     assert row[0] == "approved"
 
     # audit: confirmed_by người thật (B chốt)
-    rows = orgs._rows("SELECT decided_by, action FROM gate_decisions WHERE gate_id='pg1'")
+    rows = orgs._rows(
+        "SELECT decided_by, action, ticket_id FROM gate_decisions WHERE gate_id='pg1'")
     assert rows and rows[0]["decided_by"] == "a@x.local"
     assert rows[0]["action"] == "Duyệt"
+    assert rows[0]["ticket_id"] == "tk_abc123def4"  # trích từ [TICKET:...] trong plan
