@@ -233,7 +233,7 @@ def test_fullflow_tạo_worktree_riêng(
     body = r.json()
     assert body["worktreeId"] == "wt_epic_1"
     assert [p["phase"] for p in body["phases"]] == [
-        "shape", "build", "quality_gate", "review"]
+        "shape", "build", "quality_gate", "mr", "review"]
     # worktree_id ghi vào tickets (watchdog INV2 đọc từ đây)
     rows = orgs._rows("SELECT worktree_id FROM tickets WHERE id=%s", (body["ticketId"],))
     assert rows[0]["worktree_id"] == "wt_epic_1"

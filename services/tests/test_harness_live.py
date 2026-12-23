@@ -167,7 +167,8 @@ def test_live_cancel_block_task_orca_thật(
     r2 = client.post(f"/harness/tickets/{tid}/cancel")
     assert r2.status_code == 200, r2.text
     assert r2.json()["status"] == "cancelled"
-    # orchestration db thật: task bị block, không còn ready/pending
+    # orchestration db thật: task chưa chạy không còn ready/pending — runtime
+    # hoặc giữ 'blocked' hoặc dọn hẳn (cascade khi block task có deps)
     for db_dir in _WAKII_DIRS:
         db = db_dir / "orchestration.db"
         if not db.exists():
@@ -178,8 +179,8 @@ def test_live_cancel_block_task_orca_thật(
             "SELECT id, status FROM tasks WHERE id IN "
             "({})".format(",".join("?" * len(task_ids))), task_ids)}
         con.close()
-        for t in task_ids[1:]:  # phase tasks (không phải root container)
-            assert marks.get(t) == "blocked", (t, marks.get(t))
+        for t in task_ids:
+            assert marks.get(t) not in ("ready", "pending", "dispatched"), (t, marks.get(t))
         break
     rows = orgs._rows("SELECT status FROM tickets WHERE id=%s", (tid,))
     assert rows[0]["status"] == "cancelled"
