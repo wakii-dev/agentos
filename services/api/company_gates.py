@@ -177,9 +177,32 @@ async def resolve_gate(gate_id: str, request: Request) -> dict[str, Any]:
                 (int(time.time() * 1000), gate_id),
             )
             m = re.search(r"\[TICKET:(tk_[0-9a-f]+)\]", plan_rows[0]["plan"] or "")
-            record_gate_decision(gate_id, m.group(1) if m else "", claims["sub"], resolution,
+            ticket_id = m.group(1) if m else ""
+            record_gate_decision(gate_id, ticket_id, claims["sub"], resolution,
                                  f"plan-gate {plan_rows[0]['worktree']}")
-            return {"mode": "plan-gate", "gateId": gate_id, "resolution": resolution}
+            # Wake bot: approval chỉ nằm trong db — bot done/idle không tự dậy,
+            # kẹt chờ tin duyệt vô hạn (live tk_b98d8e286e 2026-12-23).
+            bot_id = ""
+            if ticket_id:
+                from services.api.orgs import _rows
+
+                trows = _rows("SELECT bot_id FROM tickets WHERE id=%s", (ticket_id,))
+                bot_id = (trows[0]["bot_id"] if trows else "") or ""
+            if bot_id:
+                ok = resolution.lower().startswith(("approv", "pass", "duyệt"))
+                try:
+                    await _mutate("agent.send", {"id": bot_id, "text": (  # naming-ignore: tên method/key RPC của orca
+                        f"[GATE] Plan [TICKET:{ticket_id}] "
+                        + ("ĐÃ DUYỆT" if ok else "BỊ TỪ CHỐI")
+                        + f" bởi {claims['sub']} qua portal (gate {gate_id}). "
+                        + ("Tiếp tục phase kế theo playbook, post kết quả vào room ticket."
+                           if ok else
+                           "Chỉnh plan rồi post [PLAN] lại vào room.")
+                    )})
+                except (OrcaRpcError, asyncio.TimeoutError):
+                    pass  # wake fail không cản approval — watchdog INV báo bot kẹt
+            return {"mode": "plan-gate", "gateId": gate_id, "resolution": resolution,
+                    "wakeBotId": bot_id or None}
         raise HTTPException(404, "gate không tồn tại (orchestration.db)")
     run_id = rows[0]["run_id"]
 

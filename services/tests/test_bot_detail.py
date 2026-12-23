@@ -427,3 +427,26 @@ def test_resolve_plan_gate_duyệt_ghi_audit(
     assert rows and rows[0]["decided_by"] == "a@x.local"
     assert rows[0]["action"] == "Duyệt"
     assert rows[0]["ticket_id"] == "tk_abc123def4"  # trích từ [TICKET:...] trong plan
+
+
+def test_resolve_plan_gate_wake_bot(
+    admin_client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Duyệt plan-gate phải wake bot ticket (bot done/idle không tự dậy — live tk_b98d8e286e)."""
+    db = _mk_tc_db(tmp_path)
+    monkeypatch.setattr(company_gates, "_team_chat_db", lambda: db)
+    from services.api import orgs
+
+    monkeypatch.setattr(orgs, "_rows", lambda q, p: [{"bot_id": "bot-1"}])
+    sent: list[tuple[str, dict]] = []
+
+    async def fake_mutate(method: str, params: dict) -> None:
+        sent.append((method, params))
+
+    monkeypatch.setattr(company_gates, "_mutate", fake_mutate)
+    r = admin_client.post("/company/gates/pg1/resolve", json={"resolution": "Duyệt"})
+    assert r.status_code == 200, r.text
+    assert r.json()["wakeBotId"] == "bot-1"
+    assert sent and sent[0][0] == "agent.send" and sent[0][1]["id"] == "bot-1"  # naming-ignore: tên method/key RPC của orca
+    assert "ĐÃ DUYỆT" in sent[0][1]["text"]
+    assert "tk_abc123def4" in sent[0][1]["text"]

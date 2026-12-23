@@ -8,6 +8,23 @@ from fastapi.testclient import TestClient
 from services.api import app as app_mod, auth_routes
 from services.api import bot_detail, orgs
 from services.api.auth_local import hash_password
+
+
+@pytest.fixture(autouse=True)
+def _no_real_run_create(monkeypatch: pytest.MonkeyPatch) -> None:
+    """POST /orgs trong module này KHÔNG được chạm orca thật — mỗi suite chạy
+    trước đây tạo 4 run rác (Alpha/Beta/Gamma/Eps). Fake mutate + identity."""
+    async def fake_mutate(method: str, params: dict) -> dict:
+        return {"run": {"id": "run_test_fake", "objective": params.get("objective")}}
+
+    async def fake_identity() -> str:
+        return "term_portal"
+
+    from services.api import harness, harness_watch
+
+    for mod in (bot_detail, harness, harness_watch):
+        monkeypatch.setattr(mod, "_mutate", fake_mutate)
+        monkeypatch.setattr(mod, "_portal_identity", fake_identity)
 from services.api.config import get_db_url
 
 import psycopg
@@ -130,8 +147,11 @@ def test_create_org_tạo_run_orca(client: TestClient, monkeypatch: pytest.Monke
     async def fake_identity() -> str:
         return "term_portal"
 
-    monkeypatch.setattr(bot_detail, "_mutate", fake_mutate)
-    monkeypatch.setattr(bot_detail, "_portal_identity", fake_identity)
+    from services.api import harness, harness_watch
+
+    for mod in (bot_detail, harness, harness_watch):
+        monkeypatch.setattr(mod, "_mutate", fake_mutate)
+        monkeypatch.setattr(mod, "_portal_identity", fake_identity)
 
     _login(client, monkeypatch, "owner@x.local", "admin")
     r = client.post("/orgs", json={"name": "Delta"})
