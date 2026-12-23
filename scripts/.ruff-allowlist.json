@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "generated": "2026-05-20",
+  "expires_default_days": 60,
+  "note": "Allowlist for ruff findings that could not be fixed inline. Stream W1-H landed with all findings either auto-fixed, addressed by a # noqa with rationale, or covered by pyproject.toml per-file-ignores. Future deferrals should be added here with ADR reference + expiry. The CI command `ruff check services/` reads pyproject.toml settings; this file is consumed by maintainers when triaging new findings.",
+  "entries": []
+}

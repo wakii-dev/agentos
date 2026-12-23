@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentos/contracts/policy-pack.schema.json",
+  "title": "PolicyPack",
+  "description": "The signed rule set a workstation enforces locally. The server owns and signs it (services/runtime/devices/policy_pack.py); the Cowork host in Rust verifies the signature against the key pinned at pairing and then applies it. This file is the single owner of the shape (B-P1-04): the edge_policy_packs.policy column is documented as 'validated against this schema', and no chapter defines a second policy shape. The host fails closed — a bad signature, an expired pack, a policy_version that moved backwards or a scope that does not match the device denies every job with reason `policy_invalid`. Where tenant, user and device packs overlap, the stricter rule wins.",
+  "type": "object",
+  "required": [
+    "policy_version",
+    "issued_at",
+    "expires_at",
+    "tenant_id",
+    "scope",
+    "grants",
+    "allowlist",
+    "max_level",
+    "approval",
+    "rules",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "policy_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Monotonic per scope. The host refuses a pack whose version is lower than the one it already holds, so an attacker cannot roll policy back to a looser state."
+    },
+    "issued_at": { "type": "string", "format": "date-time" },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "After this instant the pack is invalid and every job is denied. There is no grace period: a machine that cannot refresh its policy stops acting, it does not keep acting on stale rules."
+    },
+    "tenant_id": { "type": "string", "minLength": 1 },
+    "scope": { "$ref": "#/$defs/PolicyPackScope" },
+    "grants": {
+      "type": "array",
+      "description": "The only directories the machine may touch. A path outside every grant is denied with `grant_miss` and audited; the user can widen scope through a native folder dialog, never through web content.",
+      "items": { "$ref": "#/$defs/PolicyPackGrant" }
+    },
+    "allowlist": { "$ref": "#/$defs/PolicyPackAllowlist" },
+    "max_level": { "$ref": "#/$defs/PolicyPackDelegationLevel" },
+    "approval": { "$ref": "#/$defs/PolicyPackApproval" },
+    "rules": {
+      "type": "array",
+      "description": "Policy-DSL rules, evaluated with the same semantics on the server and in the host enforcer. Each item follows the canonical DSL schema at templates/_schema/policy-dsl.v1.json (compiled by services/runtime/policy_dsl.py::compile_policy) — kept as an opaque object here on purpose, so the DSL keeps exactly one schema instead of a drifting copy. Evaluation context is {kind, level, paths, origin, app_id, effect}; `deny` denies, `requires_review` escalates to ask.",
+      "items": { "type": "object" }
+    },
+    "signature": { "$ref": "#/$defs/PolicyPackSignature" }
+  },
+  "$defs": {
+    "PolicyPackDelegationLevel": {
+      "title": "PolicyPackDelegationLevel",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 5,
+      "description": "L0–L5. L3 and above is never auto-approved on the machine."
+    },
+    "PolicyPackScope": {
+      "title": "PolicyPackScope",
+      "type": "object",
+      "description": "Who the pack applies to. Both members null means a tenant-wide pack.",
+      "additionalProperties": false,
+      "properties": {
+        "user_sub": {
+          "type": ["string", "null"],
+          "description": "The owner identity: the Keycloak `preferred_username` the server records as the machine's owner (`Principal.username`, `edge_devices.user_sub`) — NOT the Keycloak `sub` UUID. The host compares it with the owner it stored at link time."
+        },
+        "device_id": {
+          "type": ["string", "null"],
+          "pattern": "^dev_[0-9a-f]{8,32}$"
+        }
+      }
+    },
+    "PolicyPackGrantMode": {
+      "title": "PolicyPackGrantMode",
+      "type": "string",
+      "enum": ["read", "read_write"],
+      "description": "Read-only by default; write access is granted explicitly per folder. `read_write` is what `approval.write_effects: \"grant\"` leans on: it is the one place a write authority can come from, and it only ever appears because a person picked that folder in a native dialog."
+    },
+    "PolicyPackGrant": {
+      "title": "PolicyPackGrant",
+      "type": "object",
+      "description": "One folder the user handed to the client through a native dialog. The host resolves every path to its real location before comparing it against `root`, rejecting `..`, empty and dot-prefixed names, symlinks that escape the root, and Windows reparse points; comparison is case-insensitive on Windows and macOS.",
+      "required": ["id", "root", "mode"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "root": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Absolute directory on the user's machine."
+        },
+        "mode": { "$ref": "#/$defs/PolicyPackGrantMode" },
+        "patterns": {
+          "type": "array",
+          "description": "Optional glob narrowing inside the root, e.g. `*.xlsx`. Empty or absent means every file under the root, subject to `mode`.",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "max_bytes": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "description": "Per-file size cap. Enforced while streaming the hash, not from a declared size, so a crafted file cannot exhaust memory."
+        }
+      }
+    },
+    "PolicyPackAllowlist": {
+      "title": "PolicyPackAllowlist",
+      "type": "object",
+      "description": "Where the machine may act. An origin or app outside the lists is denied with `allowlist_miss`. The browser extension holds no permanent host permission: it receives the origins of one job and may attach only to tabs on those origins.",
+      "required": ["origins", "apps"],
+      "additionalProperties": false,
+      "properties": {
+        "origins": {
+          "type": "array",
+          "description": "Exact web origins, scheme included, e.g. `https://example.gov.vn`. No wildcard host.",
+          "items": {
+            "type": "string",
+            "pattern": "^https?://[^/\\s]+$"
+          }
+        },
+        "apps": {
+          "type": "array",
+          "description": "Desktop application identifiers allowed for `desktop_action` — bundle id on macOS, executable or AUMID on Windows.",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "read_origins": {
+          "type": "array",
+          "description": "Exact web origins the machine's owner granted for READ jobs only (device_site_grants, spec cowork-sheet-row-enrich H9). For a job whose web effect is not `read` only `origins` counts. Same form as `origins`; never repeats an entry of `origins`; absent means none (the server omits it when empty, so a pack without site grants is unchanged).",
+          "items": {
+            "type": "string",
+            "pattern": "^https?://[^/\\s]+$"
+          }
+        },
+        "upload_hosts": {
+          "type": "array",
+          "description": "Where a `file_upload` job may send a file without asking per file (spec cowork-folder-transfer D-5, D-25, ADR-0113): an exact host (`host` or `host:port`, https only), or a host and the first segments of the path (`host/bucket`) when several parties share it. Segments are compared whole; an entry with a path never covers a link whose path has an empty segment (one `/` at the end is fine), a dot segment, a `%`, a backslash or a character outside ASCII. Declared by the tenant's administrator. Absent means none: every upload is denied with `upload_host_miss`. The server sends it only to a machine whose host announced the `folder_transfer` feature, because an older host refuses a pack with an unknown member; an entry with a path only to one that announced `folder_transfer_form`.",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*$"
+          }
+        }
+      }
+    },
+    "PolicyPackApproval": {
+      "title": "PolicyPackApproval",
+      "type": "object",
+      "required": ["write_effects"],
+      "additionalProperties": false,
+      "properties": {
+        "write_effects": {
+          "type": "string",
+          "enum": ["ask", "deny", "grant"],
+          "description": "What to do when a job writes, deletes or sends something outward. `deny` refuses every such effect — the off switch, and what a machine that was never approved for `file.write` receives. `ask` suspends the job until a person approves it in the native approval window. `grant` means the folders the person already handed over ARE the authorisation: a write whose every path resolved inside a `read_write` grant proceeds without a prompt, which is what lets a scheduled download run at night with nobody sitting at the machine. `grant` widens nothing else — the host resolves and grant-checks every write path BEFORE it reads this field, so a path outside every grant is still `grant_miss` and a symlink that escapes a root is still refused, and a delete or an outbound send still asks a person. So there is still no value that approves an effect the grants do not already cover."
+        },
+        "allow_vision_fallback": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether the machine may fall back to reading the screen when the accessibility tree does not expose a control. Off by default."
+        },
+        "overlay_timeout_s": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "description": "How long the native approval window waits. On expiry the job degrades to a resolvable state instead of proceeding unapproved."
+        }
+      }
+    },
+    "PolicyPackSignature": {
+      "title": "PolicyPackSignature",
+      "type": "object",
+      "description": "Detached signature over the canonical JSON form of this pack with `signature` removed. Both sides must serialise canonically or verification fails for the wrong reason.",
+      "required": ["alg", "kid", "sig"],
+      "additionalProperties": false,
+      "properties": {
+        "alg": {
+          "type": "string",
+          "enum": ["Ed25519"],
+          "description": "EdDSA only. The edge layer has its own signing key; it deliberately does not reuse the shared vault key, so one compromised pod cannot mint policy for every machine."
+        },
+        "kid": { "type": "string", "minLength": 1 },
+        "sig": {
+          "type": "string",
+          "minLength": 1,
+          "description": "base64url, unpadded."
+        }
+      }
+    }
+  }
+}

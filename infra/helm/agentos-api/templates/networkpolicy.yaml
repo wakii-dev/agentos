@@ -1,0 +1,75 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    app: {{ .Release.Name }}
+spec:
+  podSelector:
+    matchLabels:
+      app: {{ .Release.Name }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector: {}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agentos-infra
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressControllerNamespace | default "ingress-nginx" }}
+          {{- with .Values.networkPolicy.ingressControllerPodLabels }}
+          podSelector:
+            matchLabels:
+              {{- toYaml . | nindent 14 }}
+          {{- end }}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agentos-infra
+    # MCP gateway (spec mcp-enablement R-2/R-11): the admin catalog refresh
+    # (POST /admin/mcp/refresh) lists tools through the ONE MCP endpoint. Same
+    # namespace, so select the gateway pods by release label, gateway port only.
+    {{- $gw := .Values.mcpGateway | default dict }}
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ $gw.release | default "agentos-mcp-gateway" }}
+      ports:
+        - protocol: TCP
+          port: {{ $gw.port | default 4000 }}
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Environment-specific LLM endpoints (ADR-0057): self-hosted model servers live
+    # outside the selectors above (local: the dev machine's ollama behind the
+    # selector-less host-ollama Service; prod: the vLLM namespace). NetworkPolicy is
+    # evaluated on the DNAT'd endpoint IP, so the overlay must allow it explicitly.
+    {{- with .Values.networkPolicy.extraEgress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- /* Environment egress to off-cluster private/public endpoints (spec prod-readiness R-4,
+    devops-prod-requirements N7): a list of {cidr, port} that scripts/deploy/lib/helm-args.sh
+    builds from PROD_EGRESS_*. Empty by default ⇒ nothing rendered. A /0 is refused: prod
+    egress is an allow-list, never "anywhere". */}}
+    {{- range (.Values.networkPolicy.egressCidrs | default list) }}
+    {{- $cidr := required "networkPolicy.egressCidrs[].cidr is required" .cidr | toString }}
+    {{- if hasSuffix "/0" $cidr }}
+    {{- fail (printf "networkPolicy.egressCidrs: %s opens egress to everything — list the exact CIDRs (N7)" $cidr) }}
+    {{- end }}
+    - to:
+        - ipBlock:
+            cidr: {{ $cidr | quote }}
+      ports:
+        - protocol: TCP
+          port: {{ required "networkPolicy.egressCidrs[].port is required" .port }}
+    {{- end }}
+{{- end }}

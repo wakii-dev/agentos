@@ -1,0 +1,50 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "MCP Tool Descriptor",
+  "description": "Schema for tool descriptions following MCP-like protocol (ADR-0022)",
+  "type": "object",
+  "required": ["name", "description", "version", "input_schema", "output_schema", "risk_level", "delegation_level"],
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^([a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*|mcp:[a-z][a-z0-9-]*\\.[A-Za-z0-9][A-Za-z0-9_.-]*)$",
+      "description": "Unique tool identifier: snake_case, optionally dot-namespaced (knowledge.search); or an MCP gateway tool mcp:<server>.<tool> (spec mcp-enablement R-2)"
+    },
+    "description": {
+      "type": "string",
+      "description": "Human+LLM readable purpose of the tool"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "description": "Semantic version"
+    },
+    "input_schema": {
+      "type": "object",
+      "description": "JSON Schema for tool input parameters"
+    },
+    "output_schema": {
+      "type": "object",
+      "description": "JSON Schema for tool output"
+    },
+    "risk_level": {
+      "type": "string",
+      "enum": ["low", "medium", "high", "critical"],
+      "description": "Execution risk level; high/critical run in sandbox"
+    },
+    "delegation_level": {
+      "type": "string",
+      "enum": ["L0", "L1", "L2", "L3", "L4", "L5"],
+      "description": "Maps to ADR-0010 delegation framework"
+    },
+    "display_name": {
+      "type": "string",
+      "description": "Optional human-friendly label (Vietnamese) shown in the UI tool picker"
+    },
+    "category": {
+      "type": "string",
+      "description": "Optional grouping category for the UI tool picker (e.g. data, security)"
+    }
+  },
+  "additionalProperties": false
+}

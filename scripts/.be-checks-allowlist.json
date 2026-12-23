@@ -1,0 +1,34 @@
+{
+ "version": 1,
+ "generated": "2026-05-21",
+ "expires_default_days": 60,
+ "entries": [
+  {
+   "file": "services/api/app.py",
+   "rule": "be-pagination/forbidden-param",
+   "param": "offset",
+   "lineno": 1271,
+   "reason": "T5 (S14 Builder) — GET /api/templates/{tid}/drafts is an owner-scoped admin/auditor read; page_size clamped to 200 in repo (services/api/repos/workflow_drafts.py::list_paginated). Bounded write churn (drafts per template × owner). Two-style coexistence accepted per ADR-0007 for 60d while team evaluates cursor backfill. RENEWED 2026-07-27: the ADR-0007 two-style coexistence is still in force and the cursor backfill is not scheduled inside this MR; renewed to 2026-09-30 so the expiry is a calendar reminder, not a red pipeline on an unrelated branch. RENEWED 2026-11-23 (#2436): still in force, cursor backfill still not scheduled; renewed to 2027-01-31 (same reason, the expiry first surfaced on the prod-CD MR, which does not touch app.py). Tracked in docs/techdebt/TECHDEBT.md.",
+   "adr_ref": "ADR-0007",
+   "expires": "2027-01-31"
+  },
+  {
+   "file": "services/api/app.py",
+   "rule": "be-pagination/forbidden-param",
+   "param": "page",
+   "lineno": 1601,
+   "reason": "T2 (Phase 4B Inbox) — GET /api/inbox/tasks is a finance.tax_lead/operator/approver/auditor/platform.admin read; page_size clamped to 200 in repo (services/api/repos/tasks.py::list_tasks). FE Inbox UI uses page-number widget. Two-style coexistence accepted per ADR-0007 for 60d. RENEWED 2026-07-27: the ADR-0007 two-style coexistence is still in force and the cursor backfill is not scheduled inside this MR; renewed to 2026-09-30 so the expiry is a calendar reminder, not a red pipeline on an unrelated branch. RENEWED 2026-11-23 (#2436): still in force, cursor backfill still not scheduled; renewed to 2027-01-31 (same reason, the expiry first surfaced on the prod-CD MR, which does not touch app.py). Tracked in docs/techdebt/TECHDEBT.md.",
+   "adr_ref": "ADR-0007",
+   "expires": "2027-01-31"
+  },
+  {
+   "file": "services/api/app.py",
+   "rule": "be-pagination/forbidden-param",
+   "param": "page",
+   "lineno": 1787,
+   "reason": "T8 (Phase 4C Policy) — GET /api/policies/decisions is an auditor/lead/approver/platform.admin read over an append-only audit table; page_size clamped to 200 in repo (services/api/repos/policy_decisions.py::list_decisions). Time-ordered, low write churn within a page window. Two-style coexistence accepted per ADR-0007 for 60d. RENEWED 2026-07-27: the ADR-0007 two-style coexistence is still in force and the cursor backfill is not scheduled inside this MR; renewed to 2026-09-30 so the expiry is a calendar reminder, not a red pipeline on an unrelated branch. RENEWED 2026-11-23 (#2436): still in force, cursor backfill still not scheduled; renewed to 2027-01-31 (same reason, the expiry first surfaced on the prod-CD MR, which does not touch app.py). Tracked in docs/techdebt/TECHDEBT.md.",
+   "adr_ref": "ADR-0007",
+   "expires": "2027-01-31"
+  }
+ ]
+}

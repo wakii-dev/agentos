@@ -1,0 +1,34 @@
+{
+  // Cấu hình typecheck (noEmit) — phủ CẢ src, test và vitest.config.ts, nên
+  // `tsc --noEmit` là cổng duy nhất kiểm mọi file TypeScript của service này,
+  // kể cả `src/contracts.ts` (re-export type từ contracts/generated — xem
+  // tsconfig.build.json để biết vì sao build lại loại file đó ra).
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "types": ["node"],
+    "skipLibCheck": true,
+
+    // strict + các cờ ngoài strict mà một service HTTP cần: index trả
+    // `T | undefined`, không cho fallthrough switch, không cho biến/tham số chết.
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "exactOptionalPropertyTypes": false,
+
+    // verbatimModuleSyntax: `import type` bị xoá nguyên văn khi emit ⇒ re-export
+    // type của contracts không sinh ra require() lúc chạy (xem src/contracts.ts).
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "noEmit": true
+  },
+  "include": ["src", "test", "vitest.config.ts"]
+}

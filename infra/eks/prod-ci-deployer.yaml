@@ -1,0 +1,155 @@
+# CI -> prod EKS deployer (han1a-prod-agentos, account 824861838435). Provided by DevOps; the copy in this repo is the source of
+# truth, changes go through an MR reviewed by DevOps. Applied by an admin with `kubectl apply -f`, never by the CI identity itself.
+# Same model as infra/eks/ci-deployer.yaml (dev), but for `helm upgrade` in namespace agentos.
+#
+# What the GitLab prod job gets, and nothing more:
+#   * ns agentos: manage the kinds the agentos charts render (Deployment, Service, ConfigMap, ServiceAccount, Secret, HPA, Job hook,
+#     PDB, Ingress, NetworkPolicy, Istio VirtualService/Gateway, ExternalSecret), PVC without delete, read pods/replicasets/logs/events,
+#     and the agentos-api:http service proxy (smoke check).
+#   * cluster (read only): `get` namespace agentos, `get` CRD externalsecrets.external-secrets.io, `get/list` StorageClasses.
+#   * ns istio-system (read only): `get/list` pods, `get` Gateway istio-external-gateway (preflight of the public route).
+# Not granted: roles/rolebindings (the CI identity cannot grant itself more), deleting PVCs, writes in any other namespace
+# (agentos-infra, agentos-external), cluster-scoped kinds (RuntimeClass: keep runtimeClass.enabled=false in prod values),
+# monitoring.coreos.com (no Prometheus operator in prod).
+# Secrets: helm keeps its release state in Secrets (sh.helm.release.v1.*) and the ESO-created app secrets live in agentos too, so
+# this identity can read/write every Secret in agentos. Inherent to helm; rely on the GitLab protections (protected branch `main`,
+# protected environment `production`, protected + masked variables).
+# Missing a permission (job fails with `forbidden`)? Ask DevOps to extend the Role; do not switch to `admin`.
+#
+# Token (GitLab variable PROD_EKS_DEPLOY_TOKEN): non-expiring, held in the Secret gitlab-prod-deployer-token below.
+#   Read:   kubectl -n agentos get secret gitlab-prod-deployer-token -o jsonpath='{.data.token}' | base64 -d
+#   Revoke: kubectl -n agentos delete secret gitlab-prod-deployer-token  (stops working at once), re-apply this file,
+#           update PROD_EKS_DEPLOY_TOKEN. Deleting the ServiceAccount also revokes it.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: gitlab-prod-deployer
+  namespace: agentos
+automountServiceAccountToken: false
+---
+# Long-lived token for the GitLab CI variable PROD_EKS_DEPLOY_TOKEN (masked + protected, scope production).
+apiVersion: v1
+kind: Secret
+metadata:
+  name: gitlab-prod-deployer-token
+  namespace: agentos
+  annotations:
+    kubernetes.io/service-account.name: gitlab-prod-deployer
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: gitlab-prod-deployer
+  namespace: agentos
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [services, configmaps, serviceaccounts, secrets]
+    verbs: [get, list, watch, create, update, patch, delete]
+  # PVC: no delete (helm uninstall/removal must not drop data).
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims]
+    verbs: [get, list, watch, create, update, patch]
+  - apiGroups: [""]
+    resources: [pods, events]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [get, list, watch, create, update, patch, delete]
+  # pre-install/pre-upgrade migration Job (helm hook, delete policy before-hook-creation,hook-succeeded)
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [policy]
+    resources: [poddisruptionbudgets]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses, networkpolicies]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [networking.istio.io]
+    resources: [virtualservices, gateways]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [external-secrets.io]
+    resources: [externalsecrets]
+    verbs: [get, list, watch, create, update, patch, delete]
+  # preflight.sh: the SecretStore the rendered ExternalSecrets reference must be Ready (read only).
+  - apiGroups: [external-secrets.io]
+    resources: [secretstores]
+    resourceNames: [aws-secretsmanager]
+    verbs: [get]
+  # Optional smoke check like the dev job: GET /healthz through the API server's service proxy.
+  - apiGroups: [""]
+    resources: [services/proxy]
+    resourceNames: ["agentos-api:http"]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: gitlab-prod-deployer
+  namespace: agentos
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: gitlab-prod-deployer}
+subjects:
+  - {kind: ServiceAccount, name: gitlab-prod-deployer, namespace: agentos}
+---
+# Cluster-scoped rights, all read only: the namespace object, the ESO CRD and StorageClasses (deploy preflight).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: agentos-gitlab-prod-deployer-ns
+rules:
+  - apiGroups: [""]
+    resources: [namespaces]
+    resourceNames: [agentos]
+    verbs: [get]
+  # preflight.sh: External Secrets CRD installed (one named CRD, read only).
+  - apiGroups: [apiextensions.k8s.io]
+    resources: [customresourcedefinitions]
+    resourceNames: [externalsecrets.external-secrets.io]
+    verbs: [get]
+  # preflight.sh: a single default StorageClass that is not in-tree gp2 (list cannot be limited by name; read only).
+  - apiGroups: [storage.k8s.io]
+    resources: [storageclasses]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: agentos-gitlab-prod-deployer-ns
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: agentos-gitlab-prod-deployer-ns}
+subjects:
+  - {kind: ServiceAccount, name: gitlab-prod-deployer, namespace: agentos}
+---
+# preflight.sh: the external Istio gateway runs and the Gateway the public route binds to serves PROD_HOST. Read only.
+# `list pods` cannot be limited by label in RBAC; pod specs in istio-system carry no secrets.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: gitlab-prod-deployer-preflight
+  namespace: istio-system
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list]
+  - apiGroups: [networking.istio.io]
+    resources: [gateways]
+    resourceNames: [istio-external-gateway]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: gitlab-prod-deployer-preflight
+  namespace: istio-system
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: gitlab-prod-deployer-preflight}
+subjects:
+  - {kind: ServiceAccount, name: gitlab-prod-deployer, namespace: agentos}

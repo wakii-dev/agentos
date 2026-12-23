@@ -1,0 +1,259 @@
+# mcp-mail — the real mail MCP server (spec mail-worker T-4, OQ-7: infra/eks/, ns agentos-mcps).
+# Aegis reaches it through the internal ALB nonprod-agentos-kong.frt.local → Kong AgentOS
+# (ns agentos-kong, class kong-agentos, strips /mail) → this Service, the same path as
+# mcp-ict-log-center. Applied by infra/helm/bootstrap/install-all.sh step 10d
+# (scripts/lib/mcp-mail-eks.sh), which swaps `image: mcp-mail:dev` for the ECR image.
+# Secrets in this namespace:
+#   mcp-mail-secret  synced by the ExternalSecret of the same name (ClusterSecretStore
+#                    aws-secretsmanager, key /agentos/nonprod/mcp-mail; created by IT/DevOps,
+#                    not in this repo): TOOL_KEY_MAIL, TOOL_KEY_MAIL_DISPATCH,
+#                    TOOL_KEY_MAIL_REPLIES (shared with Aegis), OSHIN_MAIL,
+#                    OSHIN_MAIL_TENANT_ID, OSHIN_MAIL_CLIENT_ID, OSHIN_MAIL_SECRET_VALUE,
+#                    M365_OSHIN_REFRESH_TOKEN (the seed token only).
+#   mcp-mail-graph   refresh_token the pod rotates itself. Seeded ONCE from
+#                    M365_OSHIN_REFRESH_TOKEN when absent and never overwritten: a sync would
+#                    roll back the token Graph has already replaced (spec mail-worker OQ-13).
+#   mcp-mail-store   access_key, secret_key of MinIO (bucket of platform refs)
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: mcp-mail
+  namespace: agentos-mcps
+  labels:
+    app.kubernetes.io/name: mcp-mail
+    app.kubernetes.io/part-of: agentos-mcps
+---
+# The pod may patch ONE Secret: its own rotated Graph refresh token (KubeSecretPersister).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: mcp-mail-token-writer
+  namespace: agentos-mcps
+  labels:
+    app.kubernetes.io/name: mcp-mail
+    app.kubernetes.io/part-of: agentos-mcps
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [mcp-mail-graph]
+    verbs: [patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: mcp-mail-token-writer
+  namespace: agentos-mcps
+  labels:
+    app.kubernetes.io/name: mcp-mail
+    app.kubernetes.io/part-of: agentos-mcps
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: mcp-mail-token-writer
+subjects:
+  - kind: ServiceAccount
+    name: mcp-mail
+    namespace: agentos-mcps
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mail
+  namespace: agentos-mcps
+  labels:
+    app.kubernetes.io/name: mcp-mail
+    app.kubernetes.io/part-of: agentos-mcps
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: mcp-mail
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-mail
+  namespace: agentos-mcps
+  labels:
+    app.kubernetes.io/name: mcp-mail
+    app.kubernetes.io/part-of: agentos-mcps
+spec:
+  # One replica: the dispatch store dedupes a send by its key; two pods would also race
+  # on rotating the one refresh token.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mcp-mail
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mcp-mail
+        app.kubernetes.io/part-of: agentos-mcps
+    spec:
+      serviceAccountName: mcp-mail
+      automountServiceAccountToken: true   # needed to patch mcp-mail-graph (Role above)
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mcp-mail
+          image: mcp-mail:dev
+          imagePullPolicy: IfNotPresent
+          args:
+            - --host=0.0.0.0
+            - --port=8000
+            - --send-key-file=/var/run/mail-keys/send
+            - --dispatch-key-file=/var/run/mail-keys/dispatch
+            - --replies-key-file=/var/run/mail-keys/replies
+            - --mailbox=$(MAILBOX)
+            - --allowed-domain=fpt.com
+            - --graph-tenant-file=/var/run/mail-token/tenant_id
+            - --graph-client-id-file=/var/run/mail-token/client_id
+            - --graph-client-secret-file=/var/run/mail-token/client_secret
+            - --refresh-token-file=/var/run/mail-token/refresh_token
+            - --token-secret=mcp-mail-graph
+            - --store-url=http://minio.agentos-infra.svc.cluster.local:9000
+            - --store-bucket=agentos-ci
+            - --store-access-key-file=/var/run/mail-store/access_key
+            - --store-secret-key-file=/var/run/mail-store/secret_key
+          env:
+            - name: MAILBOX
+              valueFrom:
+                secretKeyRef: {name: mcp-mail-secret, key: OSHIN_MAIL}
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          volumeMounts:
+            - {name: keys, mountPath: /var/run/mail-keys, readOnly: true}
+            - {name: token, mountPath: /var/run/mail-token, readOnly: true}
+            - {name: store, mountPath: /var/run/mail-store, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            initialDelaySeconds: 5
+            periodSeconds: 20
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            initialDelaySeconds: 3
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+      volumes:
+        - name: keys
+          secret:
+            secretName: mcp-mail-secret
+            defaultMode: 0400
+            items:
+              - {key: TOOL_KEY_MAIL, path: send}
+              - {key: TOOL_KEY_MAIL_DISPATCH, path: dispatch}
+              - {key: TOOL_KEY_MAIL_REPLIES, path: replies}
+        # App config from the synced Secret, the rotated token from the pod's own Secret.
+        - name: token
+          projected:
+            defaultMode: 0400
+            sources:
+              - secret:
+                  name: mcp-mail-secret
+                  items:
+                    - {key: OSHIN_MAIL_TENANT_ID, path: tenant_id}
+                    - {key: OSHIN_MAIL_CLIENT_ID, path: client_id}
+                    - {key: OSHIN_MAIL_SECRET_VALUE, path: client_secret}
+              - secret:
+                  name: mcp-mail-graph
+                  items:
+                    - {key: refresh_token, path: refresh_token}
+        - name: store
+          secret: {secretName: mcp-mail-store, defaultMode: 0400}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+---
+# Kong AgentOS strips /mail: /mail/mcp/send → /mcp/send on the pod (aegis!492 mcpPath).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mcp-mail
+  namespace: agentos-mcps
+  labels:
+    app.kubernetes.io/name: mcp-mail
+    app.kubernetes.io/part-of: agentos-mcps
+  annotations:
+    konghq.com/strip-path: "true"
+spec:
+  ingressClassName: kong-agentos
+  rules:
+    - http:
+        paths:
+          - path: /mail
+            pathType: Prefix
+            backend:
+              service:
+                name: mcp-mail
+                port:
+                  number: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mcp-mail
+  namespace: agentos-mcps
+  labels:
+    app.kubernetes.io/name: mcp-mail
+    app.kubernetes.io/part-of: agentos-mcps
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mcp-mail
+  policyTypes: [Ingress, Egress]
+  ingress:
+    # Only Kong AgentOS reaches the pod.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agentos-kong
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: agentos-kong
+      ports:
+        - {protocol: TCP, port: 8000}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    # MinIO (platform refs).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agentos-infra
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: minio
+      ports:
+        - {protocol: TCP, port: 9000}
+    # HTTPS out: Microsoft Graph + login (the server itself only allows those two hosts,
+    # mail_graph.ALLOWED_HOSTS) and the Kubernetes API (token Secret patch).
+    - ports:
+        - {protocol: TCP, port: 443}

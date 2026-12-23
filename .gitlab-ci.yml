@@ -1,0 +1,70 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Minimal CI — static quality gates for the donor skeleton (orca RPC facade lives in the api).
+#
+# The old product pipeline (assurance suite, prod CD, deploy-eks, auto-deploy,
+# pages, e2e/redteam/keycloak jobs) was removed with the product surfaces it
+# shipped. What remains: the local-gate equivalents, so CI mirrors
+# .githooks/pre-commit whole-repo instead of diff-scoped.
+#
+# Pipeline creation stays opt-in: RUN_CI=true (web / API / schedule) on a local
+# docker runner. An MR creates no pipeline.
+# ─────────────────────────────────────────────────────────────────────────────
+workflow:
+  rules:
+    - if: '$RUN_CI == "true"'
+    - when: never
+
+stages:
+  - test
+
+default:
+  image: python:3.12-slim
+
+# A. Secret + PII scan — the whole-repo twin of pre-commit step A.
+secret-scan:
+  stage: test
+  script:
+    - bash scripts/secret-scan.sh --all
+
+# C. Code-health guardrails — the whole-repo twin of pre-commit step C
+#    (size budgets, config scatter, raw psycopg, bare except, legacy-name gate).
+guardrails:
+  stage: test
+  script:
+    - apt-get -qq update >/dev/null && apt-get -qq install -y >/dev/null git bash findutils gawk
+    - pip install --quiet ruff >/dev/null
+    - ruff check services/ scripts/
+    - bash scripts/lint-guardrails.sh
+
+# F. Structured error-contract baseline (whole-repo).
+error-contract:
+  stage: test
+  script:
+    - python3 scripts/error_contract_inventory.py --check-baseline scripts/.error-contract-inventory.json
+
+# G. Contract codegen drift — generated clients match contracts/ sources.
+contracts-check:
+  stage: test
+  script:
+    - make contracts-check
+
+# B. Portal checks — lint + tokens + tsc + vitest (services/ui-v2).
+fe-check:
+  stage: test
+  image: node:22-slim
+  script:
+    - cd services/ui-v2 && npm ci && npm run check:fe && npm run test
+
+# B. BFF checks — tsc + eslint + vitest (services/bff).
+bff-check:
+  stage: test
+  image: node:22-slim
+  script:
+    - cd services/bff && npm ci && npm run check
+
+# scripts/ci/tests — pytest for the kept tooling gates.
+ci-tests:
+  stage: test
+  script:
+    - pip install pytest pytest-xdist >/dev/null
+    - python3 -m pytest scripts/ci/tests -q -o addopts=""

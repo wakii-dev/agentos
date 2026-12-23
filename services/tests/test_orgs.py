@@ -1,0 +1,171 @@
+"""orgs — dự án = organization (B chốt 2026-12-22): nhân viên portal thao tác
+chỉ task của mình; owner quản org; registry = config, trạng thái từ orca."""
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+from services.api import app as app_mod, auth_routes
+from services.api import bot_detail, orgs
+from services.api.auth_local import hash_password
+from services.api.config import get_db_url
+
+import psycopg
+
+
+def _seed_user(email: str, role: str) -> None:
+    with psycopg.connect(get_db_url()) as conn, conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO users (email, password_hash, display_name, role) "
+            "VALUES (%s,%s,%s,%s) ON CONFLICT (email) DO UPDATE SET role = EXCLUDED.role",
+            (email, hash_password("pw"), email.split("@")[0], role),
+        )
+        conn.commit()
+
+
+@pytest.fixture()
+def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    auth_routes._login_attempts.clear()
+    monkeypatch.setattr(orgs, "_require_role", auth_routes._require_role)
+    return TestClient(app_mod.app)
+
+
+def _login(client: TestClient, monkeypatch: pytest.MonkeyPatch, email: str, role: str) -> None:
+    _seed_user(email, role)
+    auth_routes._login_attempts.clear()
+    fetched = {"email": email, "password_hash": hash_password("pw"),
+               "display_name": email.split("@")[0], "role": role}
+    monkeypatch.setattr(auth_routes, "_fetch_user",
+                        lambda e: fetched if e == email else None)
+    r = client.post("/auth/login", json={"email": email, "password": "pw"})
+    assert r.status_code == 200, r.text
+
+
+def test_org_vòng_đời(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    _login(client, monkeypatch, "owner@x.local", "admin")
+    r = client.post("/orgs", json={"name": "Dự án Alpha"})
+    assert r.status_code == 200, r.text
+    org_id = r.json()["id"]
+
+    _login(client, monkeypatch, "member1@x.local", "member")
+    # member chưa thuộc org → không thấy
+    r = client.get("/orgs")
+    assert all(o["id"] != org_id for o in r.json()["orgs"])
+
+    # owner thêm member
+    _login(client, monkeypatch, "owner@x.local", "admin")
+    r = client.post(f"/orgs/{org_id}/members", json={"email": "member1@x.local"})
+    assert r.status_code == 200, r.text
+
+    # member giờ thấy org
+    _login(client, monkeypatch, "member1@x.local", "member")
+    r = client.get("/orgs")
+    assert any(o["id"] == org_id for o in r.json()["orgs"])
+
+    # member KHÔNG được thêm người (chỉ owner)
+    r = client.post(f"/orgs/{org_id}/members", json={"email": "other@x.local"})
+    assert r.status_code == 403
+
+
+def test_member_403_với_org_lạ(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    _login(client, monkeypatch, "owner@x.local", "admin")
+    r = client.post("/orgs", json={"name": "Beta"})
+    org_id = r.json()["id"]
+    _login(client, monkeypatch, "outsider@x.local", "member")
+
+    async def fake_any(method, params=None, **kw):
+        return {"agents": [], "task": {"id": "task_x", "run_id": "r1"}}  # naming-ignore: tên method/key RPC của orca
+
+    async def fake_dispatch(*a, **k):
+        return {"id": "task_x", "run_id": "r1"}
+
+    monkeypatch.setattr(bot_detail, "_dispatch_task", fake_dispatch)
+    r = client.post("/company/tasks", json={"spec": "x", "orgId": org_id})
+    assert r.status_code == 403, r.text
+
+
+def test_my_tasks_chỉ_của_mình(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """nhân viên nào yêu cầu → thấy task của mình; người khác không thấy."""
+    _login(client, monkeypatch, "owner@x.local", "admin")
+    org_id = client.post("/orgs", json={"name": "Gamma"}).json()["id"]
+    for m in ("member1@x.local", "member2@x.local"):
+        assert client.post(f"/orgs/{org_id}/members", json={"email": m}).status_code == 200
+
+    async def fake_dispatch(spec, title, deps, run_id, bot_id=None):
+        return {"id": f"task_{spec}", "run_id": run_id}
+
+    monkeypatch.setattr(bot_detail, "_dispatch_task", fake_dispatch)
+
+    _login(client, monkeypatch, "member1@x.local", "member")
+    r = client.post("/company/tasks", json={"spec": "task-cua-1", "orgId": org_id})
+    assert r.status_code == 200, r.text
+    tid1 = r.json()["task"]["taskId"]
+    assert r.json()["task"]["createdBy"] == "member1@x.local"
+
+    _login(client, monkeypatch, "member2@x.local", "member")
+    r = client.post("/company/tasks", json={"spec": "task-cua-2", "orgId": org_id})
+    tid2 = r.json()["task"]["taskId"]
+
+    # member1 chỉ thấy task của mình
+    _login(client, monkeypatch, "member1@x.local", "member")
+    r = client.get("/orgs/my/tasks")
+    ids = {t["taskId"] for t in r.json()["tasks"]}
+    assert tid1 in ids and tid2 not in ids
+
+    # admin thấy tất cả
+    _login(client, monkeypatch, "owner@x.local", "admin")
+    r = client.get("/orgs/my/tasks")
+    ids = {t["taskId"] for t in r.json()["tasks"]}
+    assert {tid1, tid2} <= ids
+
+
+def test_create_org_tạo_run_orca(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tạo org → runCreate với portal identity, run_id lưu vào org."""
+    calls: list[tuple[str, dict]] = []
+
+    async def fake_mutate(method: str, params: dict) -> dict:
+        calls.append((method, params))
+        return {"run": {"id": "run_org123", "objective": params.get("objective")}}
+
+    async def fake_identity() -> str:
+        return "term_portal"
+
+    monkeypatch.setattr(bot_detail, "_mutate", fake_mutate)
+    monkeypatch.setattr(bot_detail, "_portal_identity", fake_identity)
+
+    _login(client, monkeypatch, "owner@x.local", "admin")
+    r = client.post("/orgs", json={"name": "Delta"})
+    assert r.status_code == 200, r.text
+    assert r.json()["runId"] == "run_org123"
+    assert calls[0][0] == "orchestration.runCreate"
+    assert calls[0][1]["from"] == "term_portal"
+    rows = orgs._rows("SELECT run_id FROM organizations WHERE id=%s", (r.json()["id"],))
+    assert rows[0]["run_id"] == "run_org123"
+
+
+def test_org_tasks_member_chỉ_thấy_của_mình(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """DAG của org qua run chính: member lọc theo task_owners, owner thấy all."""
+    _login(client, monkeypatch, "owner@x.local", "admin")
+    org_id = client.post("/orgs", json={"name": "Eps"}, json_extra=None).json()["id"] \
+        if False else client.post("/orgs", json={"name": "Eps"}).json()["id"]
+    orgs._exec("UPDATE organizations SET run_id='run_org9' WHERE id=%s", (org_id,))
+    for m in ("member1@x.local",):
+        client.post(f"/orgs/{org_id}/members", json={"email": m})
+    orgs._exec("INSERT INTO task_owners (task_id, org_id, created_by, title) "
+               "VALUES ('task_m1', %s, 'member1@x.local', 'Việc m1')", (org_id,))
+
+    async def fake_tasks(run_id: str) -> list[dict]:
+        assert run_id == "run_org9"
+        return [{"id": "task_m1", "status": "ready", "spec": "", "deps": "[]"},
+                {"id": "task_khac", "status": "ready", "spec": "", "deps": "[]"}]
+
+    monkeypatch.setattr(bot_detail, "_fetch_run_tasks", fake_tasks)
+
+    _login(client, monkeypatch, "member1@x.local", "member")
+    r = client.get(f"/orgs/{org_id}/tasks")
+    ids = {t["taskId"] for t in r.json()["tasks"]}
+    assert ids == {"task_m1"}  # member: chỉ task của mình
+
+    _login(client, monkeypatch, "owner@x.local", "admin")
+    r = client.get(f"/orgs/{org_id}/tasks")
+    assert {t["taskId"] for t in r.json()["tasks"]} == {"task_m1", "task_khac"}

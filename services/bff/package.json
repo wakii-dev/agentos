@@ -1,0 +1,36 @@
+{
+  "name": "agentos-bff",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "AgentOS BFF (token-handler) — Fastify. Khung chạy được; logic OIDC/cookie/CSRF/ghép dữ liệu thuộc T-36 (ADR-0068).",
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "dist/main.js",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "lint": "eslint . --max-warnings=0",
+    "check:ts": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run check:ts && npm run lint && npm run test"
+  },
+  "dependencies": {
+    "@fastify/cookie": "11.1.3",
+    "@platformatic/prom-client": "1.0.0",
+    "fastify": "5.12.7",
+    "ioredis": "6.0.0",
+    "openid-client": "6.8.8"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "20.19.43",
+    "eslint": "10.12.0",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.71.2",
+    "vitest": "4.1.11"
+  }
+}

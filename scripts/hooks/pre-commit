@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# scripts/hooks/pre-commit — THIN SHIM (deprecated location).
+#
+# History: this file used to be the "rich" hook that scripts/install-pre-commit.sh
+# copied into .git/hooks/pre-commit. But the repo sets `core.hooksPath=.githooks`,
+# so git IGNORES .git/hooks entirely — that copy was DEAD (a silent footgun).
+#
+# The single source of truth is now .githooks/pre-commit. This shim only exists so
+# that any machine which previously copied this file into .git/hooks still runs the
+# one true gate instead of silently doing nothing. It just execs the real hook.
+#
+# Do NOT add logic here. Edit .githooks/pre-commit instead.
+set -u
+
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)"
+if [ -z "${REPO_ROOT:-}" ]; then
+  echo "[pre-commit shim] ERROR — not inside a git work-tree." >&2
+  exit 1
+fi
+
+REAL_HOOK="$REPO_ROOT/.githooks/pre-commit"
+if [ -x "$REAL_HOOK" ]; then
+  exec "$REAL_HOOK" "$@"
+fi
+if [ -f "$REAL_HOOK" ]; then
+  exec bash "$REAL_HOOK" "$@"
+fi
+
+echo "[pre-commit shim] ERROR — $REAL_HOOK not found. Run: bash scripts/install-pre-commit.sh" >&2
+exit 1

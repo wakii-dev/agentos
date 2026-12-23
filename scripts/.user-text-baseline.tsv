@@ -1,0 +1,1 @@
+# pack_id	workflow_id	step	pattern — user_text violations at #2361 (ratchet: only shrinks; fix per pack, then delete the row); #2947: +138 rows — stop reasons (degrade_when_skipped) and payload.why are scanned too, and the «mã quy trình» pattern (W<n>-<nn>) is new

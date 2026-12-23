@@ -1,0 +1,93 @@
+/**
+ * Model dữ liệu bản đồ — BUBBLE = BOT (B chốt 2026-12-22: chỉ show bot, mỗi
+ * session orca 1 bubble; repo/workspace chỉ là nhãn phụ). Trạng thái = enum
+ * orca VERBATIM (docs/decisions.md — luật 3) + `idle` (chưa biết/chưa nối).
+ */
+
+export type OrcaStatus = "working" | "blocked" | "waiting" | "done";
+
+/** Status hiển thị trên map: enum orca + `idle` (chưa nối orca / không signal). */
+export type BotStatus = OrcaStatus | "idle";
+
+/** Dot-variant phụ (src/shared/agent-status/contracts/agent-status-types.ts của orca). */ // naming-ignore: tên field/key của orca
+export type OrcaStatusDot =
+  | "working"
+  | "monitoring"
+  | "blocked"
+  | "waiting"
+  | "interrupted"
+  | "failed"
+  | "done"
+  | "idle"
+  | "unverifiable"
+  | "unconfirmed"
+  | "permission";
+
+export type BotKind = "terminal" | "chat";
+
+/** 1 bubble trên map = 1 bot (session orca). */
+export type BotBubble = {
+  /** orcaSessionId — cũng là id chat (agent.send) */ // naming-ignore: tên field/key của orca
+  id: string;
+  /** title session (hoặc tên agent nếu không có title) */ // naming-ignore: tên field/key của orca
+  name: string;
+  /** verbatim từ agent.list — terminal không chat qua portal được */ // naming-ignore: tên field/key của orca
+  kind: BotKind;
+  /** nhãn repo/workspace phụ */
+  repo: string;
+  status: BotStatus;
+  bound?: boolean;
+  /** epoch ms cập nhật gần nhất */
+  since?: number;
+  /** khối lượng việc trong ngày (portal tự quan sát): đổi status + tin gửi/nhận */
+  work?: { changes: number; chats: number; replies: number };
+};
+
+/** Nguồn dữ liệu: `orca` = agent.list thật; `db` = repos PG (idle); `mock` = mock. */ // naming-ignore: tên field/key của orca
+export type MapSource = "mock" | "db" | "orca";
+
+export type CompanyMapData = {
+  ts: number;
+  source: MapSource;
+  degraded?: string;
+  bots: BotBubble[];
+};
+
+/** Gate chờ duyệt (orchestration.gateList) — ghép bot qua dispatch_contexts. */
+export type PendingGate = {
+  gateId: string;
+  runId: string;
+  taskId: string | null;
+  question: string;
+  options: string[];
+  createdAt: string | null;
+  botId: string | null;
+  botName: string | null;
+};
+
+/** Task orca của 1 bot (orchestration.taskList theo run + dispatch_contexts). */
+export type BotTask = {
+  taskId: string;
+  title: string;
+  spec: string;
+  status: string;
+  deps: string[];
+  /** deps resolve về title cùng run — vị trí trong DAG của orca */
+  depTitles?: string[];
+  /** bot/handle đã yêu cầu task (creator) */
+  requestedBy?: string | null;
+  /** timeline vòng đời — mốc thô từ orca */
+  createdAt?: string | null;
+  dispatchedAt?: string | null;
+  completedAt?: string | null;
+  result: string | null;
+  dispatchStatus: string;
+  runId: string | null;
+};
+
+/** 1 turn trong provider transcript gốc (~/.claude/projects/...). */
+export type HistoryMessage = {
+  who: "me" | "worker";
+  text: string;
+  ts: string | null;
+};

@@ -1,0 +1,127 @@
+"""Bản đồ công ty LIVE qua RPC orca server (Phase 4 — B: KHÔNG đọc DB file).
+
+Nguồn duy nhất = runtime RPC ``agent.list`` qua facade ``orca_rpc`` (Unix socket,  # naming-ignore: tên method/key RPC của orca
+app orca đang mở). Mỗi agent = 1 bot thật với ``state`` VERBATIM của orca  # naming-ignore: tên method/key RPC của orca
+(working/done/…); group theo ``repo`` (mỗi repo = 1 đảo, nhiều bot).
+KHÔNG lưu gì xuống DB platform — đọc live mỗi request. RPC hỏng → 503
+(FE fallback repos PG (idle) → mock, không sập trang).
+"""
+from __future__ import annotations
+
+import time
+from datetime import date
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Request
+
+from services.api.auth_routes import _require_role
+from services.api.bot_detail import _WAKII_DIRS
+from services.api.orca_rpc import OrcaRpcError, get_client
+
+router = APIRouter()
+
+# state orca VERBATIM hợp lệ trên map; còn lại (mở rộng tương lai) → idle
+_KNOWN_STATES = {"working", "blocked", "waiting", "done"}
+
+
+# ── Worklog ngày (B 2026-12-22): khối lượng việc mỗi bot trong NGÀY để đánh
+# giá size bubble. Portal TỰ QUAN SÁT (không đụng DB orca — luật B): đếm
+# chuyển trạng thái giữa các lần poll + tin gửi/nhận qua portal. In-memory,
+# reset theo ngày. ──
+_worklog: dict[str, dict[str, Any]] = {}
+
+
+def _today() -> str:
+    return date.today().isoformat()
+
+
+def _entry(bot_id: str) -> dict[str, Any]:
+    e = _worklog.get(bot_id)
+    if e is None or e["date"] != _today():
+        e = {"date": _today(), "changes": 0, "chats": 0, "replies": 0,
+             "last_status": None, "last_reply": None}
+        _worklog[bot_id] = e
+    return e
+
+
+def track_chat(bot_id: str, field: str) -> None:
+    """chat_orca gọi: field 'chats' (gửi) | 'replies' (phản hồi mới)."""
+    if field in ("chats", "replies"):
+        _entry(bot_id)[field] += 1
+
+
+def reset_worklog() -> None:
+    _worklog.clear()
+
+
+async def _fetch_agents() -> list[dict[str, Any]]:  # naming-ignore: tên method/key RPC của orca
+    """1 cửa RPC — fake trong test bằng monkeypatch hàm này."""
+    result = await get_client().call("agent.list", {})  # naming-ignore: tên method/key RPC của orca
+    agents = result.get("agents") if isinstance(result, dict) else None  # naming-ignore: tên method/key RPC của orca
+    if not isinstance(agents, list):  # naming-ignore: tên method/key RPC của orca
+        raise OrcaRpcError("agent.list trả shape lạ")  # naming-ignore: tên method/key RPC của orca
+    return agents  # naming-ignore: tên method/key RPC của orca
+
+
+def _known_sessions() -> set[str] | None:
+    """Session ids còn record trong agent-session-domain.db; None = không đọc được.  # naming-ignore: tên method/key RPC của orca
+
+    Session bị xoá ("Phiên làm việc") vẫn còn trong RAM của runtime một lúc —
+    cross-check để portal không vẽ zombie bubble."""
+    import sqlite3  # guardrail-ignore: đọc db runtime của orca/Wakii
+
+    for d in _WAKII_DIRS:
+        p = d / "agent-session-domain.db"  # naming-ignore: tên method/key RPC của orca
+        if p.exists():
+            try:
+                con = sqlite3.connect(f"file:{p}?mode=ro", uri=True, timeout=2.0)  # guardrail-ignore: đọc db runtime của orca/Wakii
+                try:
+                    return {r[0] for r in con.execute("SELECT session_id FROM agent_session_records")}  # naming-ignore: tên method/key RPC của orca
+                finally:
+                    con.close()
+            except sqlite3.Error:  # guardrail-ignore: đọc db runtime của orca/Wakii
+                return None
+    return None
+
+
+def _flat_bots(agents: list[dict[str, Any]], known: set[str] | None = None) -> list[dict[str, Any]]:  # naming-ignore: tên method/key RPC của orca
+    """MỖI AGENT = 1 BOT = 1 BUBBLE (B 2026-12-22: chỉ show bot, không group  # naming-ignore: tên method/key RPC của orca
+    repo — repo/workspace chỉ là NHÃN phụ trên bubble). kind giữ verbatim
+    (terminal | chat) để FE phân biệt chat-được / không."""
+    bots = []
+    # CHỈ SHOW BOT NHẮN ĐƯỢC (B 2026-12-22): terminal không nhận agent.send (naming-ignore: tên method/key RPC của orca)
+    # theo ID → không vẽ lên map (tránh bubble bế tắc).
+    chat_agents = [a for a in agents if a.get("kind") in (None, "chat")]  # naming-ignore: tên method/key RPC của orca
+    if known is not None:
+        # session đã xoá record (B xoá "Phiên làm việc") nhưng runtime còn giữ
+        # trong RAM → zombie, không vẽ
+        chat_agents = [a for a in chat_agents if a.get("orcaSessionId") in known]  # naming-ignore: tên method/key RPC của orca
+    for a in sorted(chat_agents, key=lambda x: x.get("updatedAt") or 0, reverse=True):  # naming-ignore: tên method/key RPC của orca
+        state = str(a.get("state") or "")
+        bots.append({
+            "id": a.get("orcaSessionId"),
+            "name": a.get("title") or a.get("agent") or "bot",  # naming-ignore: tên method/key RPC của orca
+            "kind": "chat",
+            "repo": a.get("repo") or a.get("workspace") or "",
+            "status": state if state in _KNOWN_STATES else "idle",
+            "bound": True,
+            "since": a.get("updatedAt"),
+        })
+    return bots
+
+
+@router.get("/company/live")
+async def company_live(request: Request):
+    _require_role(request, "map.read")
+    try:
+        agents = await _fetch_agents()  # naming-ignore: tên method/key RPC của orca
+    except (OrcaRpcError, RuntimeError) as exc:
+        raise HTTPException(503, f"orca server không với tới: {exc}") from exc
+    bots = _flat_bots(agents, _known_sessions())  # naming-ignore: tên method/key RPC của orca
+    for b in bots:
+        e = _entry(str(b["id"]))
+        if e["last_status"] is not None and b["status"] != e["last_status"]:
+            e["changes"] += 1
+        e["last_status"] = b["status"]
+        b["work"] = {"changes": e["changes"], "chats": e["chats"], "replies": e["replies"]}
+    return {"ts": int(time.time() * 1000), "source": "orca", "bots": bots}

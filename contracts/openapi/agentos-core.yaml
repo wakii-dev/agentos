@@ -1,0 +1,76 @@
+openapi: 3.1.1
+
+# ─────────────────────────────────────────────────────────────────────────────
+# AgentOS core HTTP contract — SOURCE OF TRUTH.
+#
+# Reduced 2026-12-22 to the donor skeleton: the product surfaces (workers,
+# skills, runs, devices, workflows, workforce, teach/intake, KB/FAQ, chat) were
+# removed with the code that served them (branch feat/dead-code-cleanup). What
+# remains is the liveness/readiness/metrics surface of the minimal api pod.
+#
+# Naming rules still encoded here:
+#   · Paths carry NO /api/ prefix: the ingress rewrites /api(/|$)(.*) -> /$2, so
+#     a route registered at /healthz is reached publicly at /api/healthz. That
+#     is why `servers.url` below is /api while the path keys are bare.
+#   · /healthz is registered on its own path (no ingress strip) — see P3.3.
+#   · Future endpoints are added to this file by the task that builds them;
+#     `make contracts-check` fails when code and contract drift apart.
+# ─────────────────────────────────────────────────────────────────────────────
+
+info:
+  title: AgentOS core API
+  version: 0.2.0
+  summary: Donor-skeleton liveness/readiness/metrics surface.
+  description: >-
+    Minimal api pod: liveness probe, readiness probe and Prometheus metrics.
+    The workflow/workforce product surfaces were removed; the surviving code
+    is the harness donor (LLM gateway, guard, redactor, eval) consumed by the
+    bot-company server project.
+
+servers:
+  - url: /api
+    description: Behind the ingress (strip /api prefix).
+
+paths:
+  /healthz:
+    get:
+      operationId: healthz
+      summary: Liveness probe (registered without the /api prefix — see P3.3).
+      responses:
+        "200":
+          description: Process is up.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /health:
+    get:
+      operationId: health
+      summary: Readiness probe (behind the ingress at /api/health).
+      responses:
+        "200":
+          description: Service ready.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /metrics:
+    get:
+      operationId: metrics
+      summary: Prometheus metrics scrape endpoint.
+      responses:
+        "200":
+          description: Prometheus text exposition format.
+          content:
+            text/plain:
+              schema:
+                type: string
+
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      additionalProperties: true

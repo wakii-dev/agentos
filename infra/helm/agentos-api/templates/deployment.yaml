@@ -1,0 +1,276 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    app: {{ .Release.Name }}
+spec:
+  {{- if not .Values.hpa.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  {{- if .Values.strategy }}
+  strategy:
+    type: {{ .Values.strategy.type | default "RollingUpdate" }}
+    {{- if and (eq (.Values.strategy.type | default "RollingUpdate") "RollingUpdate") .Values.strategy.rollingUpdate }}
+    rollingUpdate:
+      maxUnavailable: {{ .Values.strategy.rollingUpdate.maxUnavailable | default 0 }}
+      maxSurge: {{ .Values.strategy.rollingUpdate.maxSurge | default 1 }}
+    {{- end }}
+  {{- end }}
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}
+      annotations:
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      {{- /* Optional pod placement, empty by default (renders nothing). Only the dev-EKS
+           overlay values-dev-eks.yaml sets it: tainted Karpenter NodePool, spec dev-env-eks. */}}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.hostNetwork }}
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      {{- end }}
+      # Own ServiceAccount, no API token in the pod: the api never calls the Kubernetes API
+      # (the code-gen sandbox client is off, settings.codegen_sandbox_enabled) — #2327 H-19.
+      serviceAccountName: {{ .Release.Name }}
+      automountServiceAccountToken: false
+      # Stream W1-E (2026-05-20): PodSecurityContext baseline per
+      # docs/devops-deployment/workload-security.md §4.1 — required for
+      # Pod Security Admission "restricted" namespace label.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      # Multi-AZ spread + anti-colocation (spec enterprise-scale-25k R-15 / T-9).
+      # BOTH constraints are SOFT (preferred / ScheduleAnyway) so a single-node kind
+      # cluster still schedules every replica; on a real multi-node, multi-AZ cluster
+      # they place replicas across zones first, then nodes, so losing one AZ or node
+      # cannot take down the whole deployment. hostNetwork is now FALSE (TD-0230), so
+      # two replicas DO schedule on the one kind node (pod networking, no node-port
+      # conflict); the soft anti-affinity just prefers spreading them across nodes/zones
+      # on a real multi-node cluster. The replica count is owned by values (E1-bus / R-7).
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: {{ .Release.Name }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: {{ .Release.Name }}
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: {{ .Release.Name }}
+      initContainers:
+        # Every init runs on a read-only root with the pod's /tmp emptyDir (#2327 H-21):
+        # importing services.api.config creates AGENTOS_DATA_DIR (/tmp/agentos) on import.
+        # Block until Postgres is reachable so NEITHER the seed-db init NOR the app
+        # container starts against a down DB. A PG OOM/restart window otherwise fails
+        # seed-db (Init:Error) and crash-loops the pod. Bounded wait, then fails loudly.
+        - name: wait-for-postgres
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - python
+            - -B
+            - -c
+            - |
+              import os, time, psycopg
+              dsn = os.environ["AGENTOS_DB_URL"]
+              for attempt in range(1, 61):
+                  try:
+                      psycopg.connect(dsn, connect_timeout=3).close()
+                      print("postgres ready", flush=True)
+                      break
+                  except Exception as exc:  # noqa: BLE001 — any connect failure → wait + retry
+                      print(f"waiting for postgres ({attempt}/60): {exc}", flush=True)
+                      time.sleep(2)
+              else:
+                  raise SystemExit("postgres not reachable after 120s")
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          envFrom:
+            - configMapRef:
+                name: {{ .Release.Name }}-config
+            - secretRef:
+                name: {{ .Release.Name }}-secret
+        - name: migrate-db
+          # Create/upgrade the schema BEFORE seed-db writes into it.
+          #
+          # WHY THIS EXISTS (fresh-database ordering, found bootstrapping the
+          # AgentOS v3 cluster 2026-10-15): the chart's migrate HOOK
+          # (templates/migrate-job.yaml) cannot run on a FIRST install, because
+          # Helm applies pre-install hooks BEFORE the non-hook ConfigMap/Secret the
+          # Job envFroms — so the Job lands in CreateContainerConfigError. The old
+          # workaround was `helm install --no-hooks` and letting the app container
+          # create the schema at boot. But seed-db runs BEFORE the app container,
+          # so on an empty database it failed with
+          #   [seed_db] ERROR: Seed failed: relation "workflows" does not exist
+          # and the pod sat in Init:Error forever. Ordering the migration here
+          # removes the circular dependency instead of papering over it, and needs
+          # no special-case install flag.
+          #
+          # Safe to run on every pod start: migrations are idempotent by
+          # convention (IF NOT EXISTS, applied twice without error), and the app
+          # container replays the same DDL at boot anyway. Fails loudly — a broken
+          # migration must stop the rollout, not serve a half-built schema.
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["python", "-B", "-m", "services.runtime.migrate"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 50m
+              memory: 192Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          envFrom:
+            - configMapRef:
+                name: {{ .Release.Name }}-config
+            - secretRef:
+                name: {{ .Release.Name }}-secret
+        - name: seed-db
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["python", "-B", "scripts/seed_db.py"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          envFrom:
+            - configMapRef:
+                name: {{ .Release.Name }}-config
+            - secretRef:
+                name: {{ .Release.Name }}-secret
+      containers:
+        - name: api
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # Stream W1-E (2026-05-20): container-level hardening per
+          # docs/devops-deployment/workload-security.md §4.2.
+          # readOnlyRootFilesystem=true requires tmp emptyDir below
+          # (Python stdlib + uvicorn upload buffer may write to /tmp).
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: {{ .Release.Name }}-config
+            - secretRef:
+                name: {{ .Release.Name }}-secret
+          env:
+          {{- /* Issue #2230: the startupProbe fronts readiness + liveness, so a slow boot
+               (migration advisory-lock wait, seeds, heavy imports) is never SIGKILLed by
+               liveness; once it succeeds, liveness/readiness below run unchanged. */}}
+          {{- with .Values.startupProbe }}
+          {{- if .enabled }}
+          startupProbe:
+            httpGet:
+              path: {{ .path }}
+              port: 8000
+            periodSeconds: {{ .periodSeconds }}
+            timeoutSeconds: {{ .timeoutSeconds }}
+            failureThreshold: {{ .failureThreshold }}
+          {{- end }}
+          {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            # Default timeoutSeconds is 1s — too aggressive under a momentary
+            # event-loop spike (e.g. concurrent SSE). Give /health room.
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            # A single slow /health (default 1s timeout) must NOT SIGKILL the
+            # worker (was the exit-137 crash-loop). 5s timeout + 6 failures =
+            # ~60s of sustained unresponsiveness before a restart.
+            timeoutSeconds: 5
+            failureThreshold: 6
+          # Let the gateway drop this endpoint before uvicorn stops accepting (#2327 H-17):
+          # endpoint removal lags the SIGTERM, which caused 502s on rollout / scale-down.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ .Values.preStopSleepSeconds }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi

@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Spec: company-live-map</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Bản đồ công ty sống (/) + Login local</h1>
+  <div class="sub">Spec slug <code>company-live-map</code> · Owner <code>B (Hoivu)</code> · Born 2026-12-22</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Ngày</th><th>Ghi chú</th></tr>
+      <tr><td>2026-12-22</td><td>Initial draft từ brainstorm (B chọn: mục đích điều hành hằng ngày · multi-project từ đầu · tương tác kiểm soát đầy đủ · node-graph sống · login local đơn giản · route `/`). <span class="gate">CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-12-22</td><td>B chốt: chat website dùng CÙNG MỘT hook với chat kênh ngoài — một đường ingest/outbound chung, website là adapter đầu tiên; Zalo/Telegram/Slack sau này cắm vào như adapter kế tiếp, không đổi lõi. Cập nhật R-8 + Design.</td></tr>
+      <tr><td>2026-12-22</td><td>Visual direction (B yêu cầu): giao diện kiểu <strong>JARVIS HUD</strong> (Iron Man) — hologram cyan, dark luôn bật, nét mảnh, số liệu monospace. Ghi vào Design; tính đọc được dữ liệu vẫn ưu tiên số 1.</td></tr>
+      <tr><td>2026-12-22</td><td>Thêm R-8 (B yêu cầu): chat trên website nối bot — tin nhắn qua api webhook → captain team bot chia ticket, kết quả stream ngược thread. Chat là panel trong bản đồ (B chọn). <span class="gate">VẪN CHỜ APPROVE</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Repo đã có orca RPC facade (<code>services/api/orca_rpc.py</code>, <code>POST /rpc/&lt;method&gt;</code>) gọi được runtime Wakii thật, và Portal skeleton (Vite/React/TS, <code>AppShell</code>, typed client, token system). Chưa có màn sản phẩm nào và chưa có đường đăng nhập (auth routes cũ đã gỡ).</p>
+    <p>Mục tiêu: màn điều hành hằng ngày — người mở Portal lên thấy toàn bộ "công ty bot" đang làm gì, ai kẹt, cái gì chờ duyệt, và can thiệp ngay trên bản đồ. Hình thái là <strong>node-graph sống</strong>: bot = node phát sáng theo trạng thái, ticket = luồng sáng chảy giữa node. Multi-project ngay từ đầu (1 khu Wakii thật + khu mock), khu mock mô phỏng cả hành vi xấu thật.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Yêu cầu</th><th>Chấp nhận</th><th>Ưu tiên</th></tr>
+      <tr><td>R-1</td><td>Login local: trang <code>/login</code> (email + mật khẩu), API <code>POST /auth/login</code> kiểm tra bảng <code>users</code> (PG), hash <code>hashlib.scrypt</code> (stdlib), phát JWT <em>httpOnly cookie</em> (pyjwt). Logout xoá cookie.</td><td>Login sai → 401 + thông báo; đúng → về `/`. Cookie thiếu/hết hạn vào `/` → redirect `/login`.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>API middleware chặn mọi route trừ <code>/auth/login</code>, <code>/auth/logout</code>, <code>/healthz</code>, <code>/health</code>, <code>/metrics</code> — kể cả <code>/rpc/*</code>. Token phát/verify gom vào MỘT module <code>services/api/auth_local.py</code> (thay Keycloak sau chỉ sửa file này).</td><td>Không JWT gọi <code>/rpc/status.get</code> → 401; JWT hợp lệ → thông. <code>/healthz</code>, <code>/metrics</code> vẫn mở.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Trang <code>/</code> là bản đồ công ty sống: dự án = khu vực (cluster), bot = node (captain giữa, workers quanh), ticket = luồng sáng giữa node, chat room gợn khi có message. Canvas 2D + glow/parallax, không thêm dep 3D.</td><td>Bản đồ render 60fps với ~50 node; màu trạng thái đúng bảng Design.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Trạng thái node: idle (xám, thở chậm) · working (xanh, pulse theo token) · chờ duyệt (vàng nhấp nháy) · lỗi (đỏ). Filter top bar theo trạng thái.</td><td>Đổi trạng thái dữ liệu → node đổi màu trong 1 chu kỳ poll.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Tương tác: click bot → panel phải (role, phiên, token đã đốt, ticket đang làm, mini-chat đọc + gửi); click gate → panel duyệt plan + Duyệt/Từ chối tại chỗ (qua <code>rpc/</code>); hover → tooltip tên + việc đang làm.</td><td>Duyệt gate thật làm đổi trạng thái gate thật (khu Wakii).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Dữ liệu: khu Wakii thật qua bridge poll 3s (<code>worker_list</code>, <code>team_overview</code>, events); khu mock từ fixture mô phỏng hành vi xấu thật (ticket kẹt, worker chết, gate từ chối). Không có Wakii → trang vẫn sống bằng mock, hiện badge "mock".</td><td>Tắt Wakii → khu thật đổi thành badge lỗi rõ, không sập trang.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Seed user đầu tiên bằng CLI (<code>python -m services.api.create_user email --password-stdin</code>), không hardcode credential.</td><td>Tạo được user, login được bằng user đó.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>Chat ↔ team bot qua MỘT đường hook chung cho MỌI kênh (website là adapter đầu tiên): ingest <code>POST /chat/hook</code> nhận envelope chuẩn <code>{channel, channel_msg_id, thread_id, sender, body}</code> (web gửi kèm JWT; adapter kênh ngoài sau này dùng token kênh), normalize → qua bridge vào room captain (<code>chat_send</code>) → captain orchestration thành tickets. Outbound: bot trả lời + sự kiện ticket phát qua SSE <code>GET /chat/stream</code> (web) VÀ ghi outbound-hook cho adapter kênh tương ứng — lõi không biết kênh nào. Lịch sử bảng <code>chat_messages</code> (PG) theo thread — reload không mất. Thất bại → lỗi hiện rõ trong thread (fail-loud).</td><td>Gửi 1 tin từ web → captain nhận việc + tối thiểu 1 cập nhật ngược thread (runtime thật); thêm kênh ngoài sau = thêm 1 adapter, KHÔNG sửa <code>chat_messages</code>/orchestration core (trích dẫn code trong review).</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng tổng thể</h3>
+    <div class="diagram">
+      <svg viewBox="0 0 760 150" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Luồng: Portal đến API">
+        <defs>
+          <marker id="arr" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="var(--muted)"/></marker>
+        </defs>
+        <g font-size="13" fill="var(--ink)">
+          <rect x="20" y="50" width="150" height="46" rx="10" fill="var(--card)" stroke="var(--line)"/>
+          <text x="95" y="70" text-anchor="middle" font-weight="600">Portal (ui-v2)</text>
+          <text x="95" y="88" text-anchor="middle" font-size="11" fill="var(--muted)">/login · / (bản đồ)</text>
+
+          <rect x="300" y="50" width="170" height="46" rx="10" fill="var(--card)" stroke="var(--line)"/>
+          <text x="385" y="70" text-anchor="middle" font-weight="600">API (FastAPI)</text>
+          <text x="385" y="88" text-anchor="middle" font-size="11" fill="var(--muted)">auth_local + middleware</text>
+
+          <rect x="540" y="10" width="180" height="46" rx="10" fill="var(--card)" stroke="var(--line)"/>
+          <text x="630" y="30" text-anchor="middle" font-weight="600">Orca runtime (Wakii)</text>
+          <text x="630" y="48" text-anchor="middle" font-size="11" fill="var(--muted)">unix socket RPC</text>
+
+          <rect x="540" y="95" width="180" height="40" rx="10" fill="var(--card)" stroke="var(--line)"/>
+          <text x="630" y="115" text-anchor="middle" font-weight="600">PostgreSQL</text>
+          <text x="630" y="129" text-anchor="middle" font-size="11" fill="var(--muted)">users · session</text>
+
+          <line x1="170" y1="73" x2="294" y2="73" stroke="var(--muted)" marker-end="url(#arr)"/>
+          <text x="232" y="64" text-anchor="middle" font-size="11" fill="var(--muted)">JWT cookie</text>
+          <line x1="470" y1="62" x2="534" y2="42" stroke="var(--muted)" marker-end="url(#arr)"/>
+          <text x="505" y="42" text-anchor="middle" font-size="11" fill="var(--muted)">/rpc/*</text>
+          <line x1="470" y1="88" x2="534" y2="110" stroke="var(--muted)" marker-end="url(#arr)"/>
+          <text x="505" y="112" text-anchor="middle" font-size="11" fill="var(--muted)">users</text>
+        </g>
+      </svg>
+    </div>
+
+    <h3>IA / Route</h3>
+    <ul>
+      <li><code>/login</code> — trang đăng nhập (không AppShell, tối giản).</li>
+      <li><code>/</code> — bản đồ công ty (AppShell fullscreen, top bar tổng quan + panel phải trượt).</li>
+      <li>Router: route guard đọc trạng thái session (endpoint <code>GET /auth/me</code> trả user hoặc 401); chưa đăng nhập → redirect <code>/login</code>.</li>
+      <li>Nav: <code>NAV_ITEMS</code> vẫn rỗng trong pha này — bản đồ CHÍNH là trang chủ.</li>
+    </ul>
+
+    <h3>Data model (FE)</h3>
+    <pre>{
+  projects: [{ id, name, color, source: "orca" | "mock", ok: boolean }],
+  bots:     [{ id, projectId, name, role: "captain" | "worker",
+               status: "idle" | "working" | "awaiting_gate" | "error",
+               currentTicket?: { id, title }, tokensBurned, position }],
+  flows:    [{ id, fromBot, toBot, kind: "assign" | "deliver", progress }],
+  gates:    [{ id, projectId, botId, plan, verdict? }]
+}</pre>
+
+    <h3>Auth (R-1/R-2/R-7)</h3>
+    <ul>
+      <li><code>services/api/auth_local.py</code>: <code>hash_password/verify_password</code> (scrypt), <code>issue_token(user)</code>, <code>verify_token(cookie)</code> — JWT HS256, secret từ env <code>AGENTOS_AUTH_SECRET</code> (thiếu ⇒ raise fail-closed, không default yếu).</li>
+      <li>Middleware ASGI thuần trong <code>app.py</code> (trước router): đường whitelist → pass; còn lại đọc cookie <code>agentos_session</code> → verify → pass/401 JSON.</li>
+      <li>API thêm <code>POST /auth/login</code>, <code>POST /auth/logout</code>, <code>GET /auth/me</code>. Bảng <code>users</code>: dùng bảng của migration có sẵn (email unique, password_hash, status); nếu cột chưa khớp → migration augment nhỏ trong registry hiện hành.</li>
+      <li>Seed CLI <code>services/api/create_user.py</code> đọc mật khẩu từ stdin.</li>
+    </ul>
+
+    <h3>Bản đồ (R-3/R-4)</h3>
+    <ul>
+      <li>1 component <code>CompanyMap.tsx</code> (canvas 2D, requestAnimationFrame) + hook <code>useCompanySnapshot</code> (TanStack Query, poll 3s, refetchOnWindowFocus). Không lib 3D mới.</li>
+      <li>Layout node: force nhẹ đơn giản (captain tâm cụm, worker phân bố vòng, giữ vị trí giữa các poll để không giật).</li>
+      <li>Luồng ticket: đường cong Bezier, chấm sáng chạy theo progress; gate pending: node gate + nhãn vàng.</li>
+      <li>Panel phải: <code>BotPanel.tsx</code> / <code>GatePanel.tsx</code> — slide-in, không che vùng canvas chính.</li>
+      <li>Màu dùng token sẵn (<code>--ok/--warn/--err</code> tương đương token <code>@theme</code>); dark mode mặc định theo token system.</li>
+    </ul>
+
+    <h3>Visual direction — JARVIS HUD (R-3/R-5/R-8)</h3>
+    <ul>
+      <li><strong>Nền tảng:</strong> dark mode là MẶC ĐỊNH DUY NHẤT của trang bản đồ (không toggle light trong pha này); nền đen sâu #050a0f, mọi thứ vẽ như hologram phát quang trên nền đó.</li>
+      <li><strong>Token HUD mới</strong> (thêm vào <code>@theme</code>, không hardcode hex trong component): <code>--hud-cyan</code> (chuẩn JARVIS #4fd8ff cho node working/line chính), <code>--hud-amber</code> (gate chờ duyệt), <code>--hud-red</code> (lỗi), <code>--hud-dim</code> (nét phụ 20-30% alpha), <code>--hud-glow</code> (box-shadow/blur xanh). Node idle dùng <code>--hud-dim</code>.</li>
+      <li><strong>Ngôn ngữ hình:</strong> nét mảnh 1px, góc vát/c ngoặc thuộc tính HUD (corner brackets ôm node đang chọn), vòng tròn đồng tâm quanh captain như lõi arc-reactor, số liệu (token, số ticket) chữ monospace nhỏ, nhãn chữ hoa tracking rộng.</li>
+      <li><strong>Chuyển động:</strong> scan-line rất nhạt chạy ngang nền (4-6% alpha, không lặp gây mỏi mắt), node working pulse đúng nhịp glow, luồng ticket là vệt sáng có đuôi mờ, boot sequence ngắn (~1s) khi lần đầu vào trang — mỗi cluster bật dần theo thứ tự, xong là hết, không lặp.</li>
+      <li><strong>Chat panel:</strong> khung kính mờ (backdrop-blur nhẹ + viền cyan dim), tin của người align phải màu cyan, tin bot align trái trắng, trạng thái ticket xen dòng là chip monospace. Con trỏ nhấp nháy kiểu terminal khi bot đang "gõ".</li>
+      <li><strong>Chốt đọc được &gt; hoành tráng:</strong> mọi trạng thái vẫn phân biệt được khi tắt hiệu ứng (màu + chữ); glow không vượt 1 lớp blur; không animation chạy vô hạn ngoài pulse node + scan-line. Màn nào khó đọc là sai, dù đẹp.</li>
+    </ul>
+
+    <h3>Một đường hook chung cho mọi kênh chat (R-8)</h3>
+    <ul>
+      <li><strong>Inbound — MỘT chốt:</strong> <code>POST /chat/hook</code>. Envelope chuẩn:
+        <pre>{ "channel": "web" | "zalo" | "telegram" | "slack" | …,
+  "channel_msg_id": "id-tin-nhắn-bên-kênh",
+  "thread_id": "hội-thoại-bên-kênh (web: session/room)",
+  "sender": { "id", "display_name" },
+  "body": "text" }</pre>
+        Web gửi kèm JWT cookie; adapter kênh ngoài (sau này) dùng token kênh riêng (<code>X-Channel-Token</code>, cấp theo kênh trong bảng <code>chat_channels</code>). Idempotent theo <code>(channel, channel_msg_id)</code> — webhook retry không sinh ticket đôi.</li>
+      <li><strong>Xử lý — MỘT đường:</strong> normalize → bridge <code>chat_send</code> vào room captain → captain orchestration thành tickets. Core KHÔNG nhánh theo kênh (không <code>if channel == …</code> trong lõi).</li>
+      <li><strong>Outbound — adapter registry:</strong> trả lời/sự kiện ticket ghi <code>chat_messages</code> rồi phát qua MỌI adapter đăng ký của thread: web = SSE <code>GET /chat/stream</code> (poll fallback); kênh ngoài = outbound webhook URL cấu hình theo kênh. Thêm kênh = thêm 1 row cấu hình + 1 adapter class, không sửa lõi.</li>
+      <li><strong>Bảng (migration):</strong> <code>chat_channels</code> (channel, token_hash, outbound_url, enabled) + <code>chat_messages</code> (channel, channel_msg_id UNIQUE cùng channel, thread_id, sender, body, direction in|out, created_at).</li>
+      <li>Pha này chỉ ship adapter <code>web</code>; bảng + registry dựng sẵn để OQ-4 (Zalo/Telegram/Slack) là việc thêm adapter, không phải refactor.</li>
+    </ul>
+
+    <h3>Dữ liệu khu mock (R-6)</h3>
+    <ul>
+      <li>Fixture generator phía FE (<code>lib/mockCompany.ts</code>) mô phỏng tick theo thời gian: worker chạy ticket rồi xong → gate; ~10% ticket kẹt lỗi; 1 gate chờ duyệt dai dẳng. Khởi tạo deterministic bằng seed.</li>
+      <li>Khu orca: map <code>worker_list</code> → bots, events → flows; gate list → <code>orchestration.gateList</code> (cần run context — xem OQ-1).</li>
+    </ul>
+
+    <h3>Quyết định tự chủ (chờ B phản hồi nếu không đồng ý)</h3>
+    <ul>
+      <li>Canvas 2D thay three.js (R-3) — cùng ngôn ngữ thị giác, không dep mới; nâng three sau nếu cần camera thật.</li>
+      <li>Poll 3s trước, SSE khi bridge lộ streaming method (T-6 của spec orca-bridge).</li>
+      <li>Mini-chat gửi qua bridge <code>chat_send</code> — role của token là "mobile", không phải captain; nếu runtime chặn thì pha này chỉ đọc + ghi rõ lỗi (fail-loud), không mở đường tay trái qua.</li>
+      <li>JWT secret bắt buộc cấu hình (<code>AGENTOS_AUTH_SECRET</code>) — fail-closed lúc boot.</li>
+    </ul>
+
+    <h3>Kiểm tra độ mới của công nghệ (G3)</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Chọn</th><th>Lý do</th><th>Trạng thái</th></tr>
+      <tr><td>Render map</td><td>Canvas 2D thuần</td><td>node-graph không cần camera 3D; 0 dep mới</td><td>verify lúc code (perf 50 node)</td></tr>
+      <tr><td>JWT</td><td>pyjwt (đã pin ≥2.8)</td><td>đã trong requirements, donor auth dùng sẵn</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>Hash</td><td>hashlib.scrypt</td><td>stdlib, khuyến nghị chính của Python docs</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>Polling</td><td>TanStack Query</td><td>đã có trong skeleton</td><td><span class="ok">OK</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Pha</th><th>Phụ thuộc</th><th>Trạng thái</th></tr>
+      <tr><td>T-1</td><td><code>auth_local.py</code> + <code>/auth/login|logout|me</code> + middleware whitelist + seed CLI + migration augment (nếu cần)</td><td>1</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-2</td><td>FE route guard + trang <code>/login</code> (form + lỗi 401) + logout</td><td>1</td><td>T-1</td><td>⬜</td></tr>
+      <tr><td>T-3</td><td>Mock fixture <code>mockCompany.ts</code> (multi-project, hành vi xấu)</td><td>1</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-4</td><td><code>CompanyMap.tsx</code>: canvas render node/cluster/flows + trạng thái màu + tooltip</td><td>2</td><td>T-3</td><td>⬜</td></tr>
+      <tr><td>T-5</td><td><code>BotPanel</code> + <code>GatePanel</code> + filter top bar</td><td>2</td><td>T-4</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>Nối khu Wakii thật: <code>useCompanySnapshot</code> qua bridge (worker_list, team_overview, gateList) + badge nguồn</td><td>2</td><td>T-4</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>Duyệt gate tại chỗ (resolve_gate qua bridge) + mini-chat đọc</td><td>3</td><td>T-5, T-6</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>Polish: glow/motion, perf 60fps 50 node, badge mock/lỗi rõ</td><td>3</td><td>T-5</td><td>⬜</td></tr>
+      <tr><td>T-9</td><td>API chat hook chung: migration <code>chat_channels</code> + <code>chat_messages</code>; <code>POST /chat/hook</code> (idempotent, JWT cho channel web) + adapter registry + <code>GET /chat/stream</code> (SSE, fallback poll) + forward bridge <code>chat_send</code></td><td>3</td><td>T-1, T-6</td><td>⬜</td></tr>
+      <tr><td>T-10</td><td>FE ChatPanel trong bản đồ (adapter web): thread + trạng thái ticket xen dòng + lịch sử load từ PG + gửi qua <code>/chat/hook</code></td><td>3</td><td>T-5, T-9</td><td>⬜</td></tr>
+    </table>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1/R-2: pytest — login sai 401, đúng 200 + cookie; không cookie <code>/rpc/status.get</code> 401; có cookie 200; healthz/metrics mở không cookie. (Fake runtime socket như <code>test_orca_rpc.py</code>.)</li>
+      <li>R-3/R-4: vitest — snapshot từ fixture render đúng màu/trạng thái; poll đổi dữ liệu → màu đổi.</li>
+      <li>R-5: test tương tác panel với mock store; gate duyệt → trạng thái đổi (mock).</li>
+      <li>R-6: tắt Wakii → khu thật badge lỗi, còn lại sống (test với meta trỏ socket không tồn tại).</li>
+      <li>R-7: seed CLI tạo user rồi login E2E bằng chính user đó.</li>
+      <li>R-8: pytest — <code>/chat/hook</code> không JWT (channel web) 401; envelope lặp cùng <code>channel_msg_id</code> chỉ tạo MỘT tin (idempotent); forward bridge qua fake socket; SSE phát sự kiện fake; adapter registry phát outbound cho adapter đăng ký. Kiểm "thêm kênh không sửa lõi": test thêm adapter giả định mới chỉ bằng cấu hình.</li>
+      <li>E2E thật: chạy dev (api + vite + Wakii), login bằng user seed, thấy khu Wakii thật trên bản đồ, duyệt 1 gate thật, gửi 1 tin chat nhận được trả lời.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <ol>
+      <li><strong>OQ-1:</strong> <code>orchestration.gateList</code> cần Run context (lỗi <code>run_required</code> khi chưa bind). Bản đồ khu Wakii cần danh sách run: dùng <code>orchestration.run-list</code> qua bridge hay đọc team-chat.db? Quyết lúc T-6, đo trên runtime thật.</li>
+      <li><strong>OQ-2:</strong> GỬI tin qua bridge với scope mobile (<code>chat_send</code>) có được runtime chấp nhận không — đo ngay lúc T-9; bị chặn thì cân nhắc cấp scope riêng cho user web (không mở đường tay trái).</li>
+      <li><strong>OQ-3:</strong> Số user nội bộ > ~10 có cần vai trò phân quyền trên bản đồ (ai được duyệt gate)? Pha này: mọi user đăng nhập đều duyệt được (team tin cậy nội bộ).</li>
+      <li><strong>OQ-4:</strong> Adapter kênh ngoài (Zalo/Telegram/Slack) — lõi hook chung đã dựng trong R-8; mỗi kênh là 1 adapter + cấu hình <code>chat_channels</code>, làm spec riêng sau khi adapter web chạy thật.</li>
+    </ol>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>services/api/orca_rpc.py</code> — RPC client + envelope đã smoke với runtime thật.</li>
+      <li><code>services/tests/test_orca_rpc.py</code> — mẫu fake runtime socket cho test.</li>
+      <li><code>services/ui-v2/src/lib/</code> — typed client, TanStack Query setup sẵn.</li>
+      <li><code>docs/specs/orca-bridge.html</code> — spec nền (R-1 bridge, R-3 callerScope, T-6 streaming).</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p class="muted">(append-only — mỗi pass thêm một dòng "Pass N — ngày")</p>
+  </section>
+</div>
+</body>
+</html>

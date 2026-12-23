@@ -1,0 +1,438 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "agentos-workflow-design/brief",
+  "title": "Brief of a new AgentOS process (spec agentos-process-design-skill R-1)",
+  "description": "What the user told in chat, normalised. x-question is asked (all missing ones in ONE message) when a required field is absent; never guessed.",
+  "type": "object",
+  "required": [
+    "slug",
+    "name",
+    "request",
+    "domain",
+    "tenants",
+    "pack_id",
+    "wf_id",
+    "description",
+    "data_purpose",
+    "data_classes",
+    "trigger",
+    "inputs",
+    "steps",
+    "outcomes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "x-question": "Đặt slug tiếng Anh (kebab-case) cho spec của quy trình, ví dụ ams-sr-22-4-refund-check."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "x-question": "Tên quy trình hiển thị (ví dụ \"SR-22.4 - Kiểm tra hoàn tiền\")?"
+    },
+    "request": {
+      "type": "string",
+      "minLength": 1,
+      "x-question": "Dán nguyên văn yêu cầu gốc (chat, ticket) để trích vào spec."
+    },
+    "domain": {
+      "type": "string",
+      "minLength": 1,
+      "x-question": "Domain của quy trình (ví dụ ams, hr, marketing)?"
+    },
+    "tenants": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "x-question": "Quy trình chạy cho tenant nào (long_chau, fptshop, …)?"
+    },
+    "pack_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "x-question": "Quy trình thuộc pack nào (pack có sẵn như ams-w2-order-payment-investigation, hay pack mới)?"
+    },
+    "wf_id": {
+      "type": "string",
+      "pattern": "^wf_[a-z0-9_]+$",
+      "x-question": "Mã workflow (wf_…)?"
+    },
+    "base": {
+      "enum": [
+        "keep"
+      ],
+      "description": "keep = redesign of the SHIPPED wf_id: its steps and inputs are kept; brief steps replace the step with the same id or are added (after), brief inputs replace or add by name, remove drops steps. Absent = the brief lists the whole workflow."
+    },
+    "remove": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "base=keep only: ids of shipped steps to drop."
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "x-question": "Quy trình làm gì, từ đầu tới cuối, trong 2–4 câu?"
+    },
+    "data_purpose": {
+      "type": "string",
+      "minLength": 1,
+      "x-question": "Mục đích xử lý dữ liệu (NĐ 13): đọc/ghi dữ liệu gì, để làm gì?"
+    },
+    "data_classes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "x-question": "Loại dữ liệu chạm tới (ví dụ order, invoice, employee_personal); [] nếu không có?"
+    },
+    "trigger": {
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "chat",
+            "ticket",
+            "schedule",
+            "handoff"
+          ]
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "x-question": "Quy trình bắt đầu từ đâu: người dùng chat, ticket Jira, lịch, hay được quy trình khác chuyển sang?"
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "enum": [
+              "string",
+              "integer",
+              "number",
+              "boolean",
+              "date",
+              "file",
+              "file[]"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "copy_from": {
+            "type": "string",
+            "pattern": "^wf_[a-z0-9_]+\\.[a-z][a-z0-9_]*$",
+            "description": "Copy this input (pattern, options from a table, notes) from a shipped workflow; fields given here override."
+          }
+        }
+      },
+      "x-question": "Người chạy phải nhập gì (tên, nhãn, kiểu, bắt buộc hay không)?"
+    },
+    "intent_examples": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Sentences a user would type to start this process (chat routing)."
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "kind"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^s[0-9]{2}[a-z0-9_]*$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "enum": [
+              "skill",
+              "approval",
+              "need"
+            ]
+          },
+          "depends_on": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "guard": {
+            "type": "string"
+          },
+          "skill_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object"
+          },
+          "approver_role": {
+            "type": "string"
+          },
+          "approval_summary": {
+            "type": "string"
+          },
+          "copy_from": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)*\\.[A-Za-z0-9_]+$"
+          },
+          "system": {
+            "type": "string"
+          },
+          "need": {
+            "type": "object",
+            "required": [
+              "kind",
+              "owner",
+              "text"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "capability",
+                  "data",
+                  "file",
+                  "structure",
+                  "other"
+                ]
+              },
+              "owner": {
+                "enum": [
+                  "agentos",
+                  "mcp_team",
+                  "data_owner",
+                  "business",
+                  "devops",
+                  "builder"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "after": {
+            "type": "string",
+            "description": "base=keep only: put this NEW step right after that step (kept or new); absent = at the end."
+          },
+          "inputs": {
+            "type": "object",
+            "description": "replaces the step's inputs (copied or replaced step)"
+          },
+          "for_each": {
+            "type": "object",
+            "description": "replaces the step's for_each (copied or replaced step)"
+          },
+          "rename": {
+            "type": "object",
+            "description": "copy_from only: {source step id: draft step id} applied to every reference of the copied step"
+          }
+        }
+      },
+      "x-question": "Liệt kê các bước theo thứ tự: mỗi bước làm gì, đọc/ghi hệ thống nào, ai duyệt bước nào?"
+    },
+    "outcomes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "text"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "test_inputs": {
+            "type": "object",
+            "description": "Inputs of the test run that must end with this conclusion on CI (the run form's {input name: value}); chosen by the user in the clarify phase (question AUTO-TEST-<code>), never guessed. check_runs.py starts one run per outcome with these."
+          },
+          "ends": {
+            "type": "string",
+            "enum": ["rejected"],
+            "description": "Only for a conclusion that is an approver saying no: the run stops at the approval and ends with outcome rejected, so no step output carries the code and expect is not given. check_runs.py passes the case when the test run ends succeeded with outcome rejected (the user rejects the approval of that test run)."
+          },
+          "expect": {
+            "type": "string",
+            "pattern": "^s[0-9]{2}[a-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
+            "description": "Where the run shows its conclusion: <step id>.<output key>[.<key or list index>…] of that step's outputs (GET /runs/<id> steps[].outputs). The value there must equal code. Runs have no generic conclusion field (runs.outcome is only completed/rejected), so the user names it."
+          }
+        }
+      },
+      "x-question": "Quy trình kết thúc bằng những kết luận nào (mã + câu trả lời cho người yêu cầu)?"
+    },
+    "rule_cases": {
+      "type": "array",
+      "description": "What a changed rule must give, per branch (R-20): a row with the values of `when` must have the values of `then`, in the output rows of `step`. The user approves them on the plan page; check_runs.py compares them with every row of the test runs. null, \"\" and false are different values; \"<blank>\" = null, missing or empty text.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "step",
+          "when",
+          "then"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^RC-[0-9]+$"
+          },
+          "step": {
+            "type": "string",
+            "pattern": "^s[0-9]{2}[a-z0-9_]*$"
+          },
+          "output": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Output of the step that holds the rows; absent = its longest table."
+          },
+          "when": {
+            "type": "object"
+          },
+          "then": {
+            "type": "object"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "fields": {
+      "type": "array",
+      "description": "Tool fields a rule relies on (R-21), and what each value means to the business. A field AgentOS does not declare for the tool becomes an order; a field without `values` becomes a question.",
+      "items": {
+        "type": "object",
+        "required": [
+          "tool",
+          "field"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "tool": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+            "description": "<server>.<tool>, as in tools.json"
+          },
+          "field": {
+            "type": "string",
+            "minLength": 1
+          },
+          "values": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Each value and its meaning in the user's words, null / empty / false included."
+          }
+        }
+      }
+    },
+    "tables": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "description": "Pack tables the process reads (${table.<name>})."
+    },
+    "references": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^wf_[a-z0-9_]+$"
+      },
+      "description": "Workflows the user names as the model (like SR-22.1/22.2 for SR-22.3)."
+    },
+    "worker": {
+      "type": "object",
+      "description": "worker block of a NEW pack; omitted = copied from the pack that ships pack_id, or a placeholder gap."
+    },
+    "questions": {
+      "type": "array",
+      "description": "Questions the agent asks the reader on the spec page (R-10); ids stay stable between rounds.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "text"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^Q-[0-9]+$"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "why": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "default": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "answers": {
+      "type": "object",
+      "description": "Answers pasted back from a spec page (apply_answers.py writes it): {question id: text}."
+    }
+  }
+}

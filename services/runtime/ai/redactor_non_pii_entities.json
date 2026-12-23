@@ -1,0 +1,67 @@
+{
+  "version": "2026-12-08.1",
+  "owner": "Security component (ai/redactor) — additions need review; every entry widens the un-masked surface",
+  "rule": "A recognised NAME span is left in the clear only when the WHOLE span equals an entry with >= 2 words, after an optional ONE leading unit_prefixes word. A span WITH diacritics is compared accent-sensitively (lower case), so 'Bảo Hồng' never matches 'Báo Hồng'; a span typed without diacritics is compared folded. One-word entries are never loaded.",
+  "unit_prefixes": [
+    "tỉnh",
+    "thành phố",
+    "tp"
+  ],
+  "unit_heads": {
+    "note": "#2840. Common nouns that HEAD an organisational unit name. A recognised NAME span that is one of these (tone-exact, lower case) + exactly ONE more word is a unit name, not a full name ('Khối Lyra', 'Phòng Marketing', 'Trung Tâm Orion'). It un-masks nothing that is not already clear when the head is typed lower-case. A head + two or more words is NOT covered (tenant vocabulary / gazetteer decide, as before). An entry whose first word is a family-name spelling makes the loader raise.",
+    "entries": [
+      "khối", "phòng", "bộ phận", "trung tâm", "chi nhánh", "kho", "cửa hàng", "tổ",
+      "nhóm", "đội", "công ty", "tập đoàn", "ngành", "xưởng", "văn phòng"
+    ]
+  },
+  "places": {
+    "source": "Province-level units (34, = knowledge.entity_seed_admin_area.BOOTSTRAP_CATALOG, asserted by test) + city names that occur in the intent/KB golden corpora (2026-10-25 measurement)",
+    "entries": [
+      "Hà Nội",
+      "Thành phố Hồ Chí Minh",
+      "Hồ Chí Minh",
+      "Hải Phòng",
+      "Đà Nẵng",
+      "Cần Thơ",
+      "Huế",
+      "Đồng Nai",
+      "Quảng Ninh",
+      "Bắc Ninh",
+      "An Giang",
+      "Cà Mau",
+      "Cao Bằng",
+      "Điện Biên",
+      "Đắk Lắk",
+      "Đồng Tháp",
+      "Gia Lai",
+      "Hà Tĩnh",
+      "Hưng Yên",
+      "Khánh Hòa",
+      "Lai Châu",
+      "Lâm Đồng",
+      "Lạng Sơn",
+      "Lào Cai",
+      "Nghệ An",
+      "Ninh Bình",
+      "Phú Thọ",
+      "Quảng Ngãi",
+      "Quảng Trị",
+      "Sơn La",
+      "Tây Ninh",
+      "Thái Nguyên",
+      "Thanh Hóa",
+      "Tuyên Quang",
+      "Vĩnh Long",
+      "Sài Gòn",
+      "Thủ Đức"
+    ]
+  },
+  "programs_brands": {
+    "source": "Company programs / service names / brands seen as «NAME» false positives in the intent factory + KB golden corpora (2026-10-25). Tenant brand names are NOT listed here: they come from the tenant registry (tenants.display_name / sub_label).",
+    "entries": [
+      "Reset Password Email",
+      "Điểm Fsell",
+      "Black Friday"
+    ]
+  }
+}
