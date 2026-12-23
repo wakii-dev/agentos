@@ -89,7 +89,7 @@ def assert_boot_config() -> None:
     error names the key, never the value). Not retried — a config fault is not transient.
     """
     from services.api.config import settings
-    from services.api.config_infra import assert_no_dev_s3_fallback, get_deploy_environment
+    from services.api.config.infra import assert_no_dev_s3_fallback, get_deploy_environment
 
     assert_no_dev_s3_fallback(get_deploy_environment(), endpoint=settings.s3_endpoint,
                               access_key=settings.s3_access_key,

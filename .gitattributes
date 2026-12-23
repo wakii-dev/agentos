@@ -1,2 +1,4 @@
 # Shell tooling runs in Bash and in Linux build contexts, including from Windows checkouts.
 scripts/**/*.sh text eol=lf
+scripts/config-homes.txt text eol=lf
+scripts/.??*.tsv text eol=lf

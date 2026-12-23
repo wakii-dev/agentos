@@ -150,7 +150,7 @@ def test_migrate_main_uses_the_direct_migrate_dsn_and_is_idempotent(throwaway_ds
 
 def test_migrate_dsn_falls_back_to_runtime_dsn_when_unset(monkeypatch):
     """Unset/blank ``AGENTOS_DB_MIGRATE_URL`` keeps today's behaviour (the runtime DSN)."""
-    from services.api.config_infra import get_db_migrate_url
+    from services.api.config.infra import get_db_migrate_url
 
     monkeypatch.setenv("AGENTOS_DB_URL", _UNUSABLE_RUNTIME_DSN)
     monkeypatch.delenv("AGENTOS_DB_MIGRATE_URL", raising=False)

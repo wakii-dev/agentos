@@ -98,7 +98,7 @@ def install(monkeypatch, responder=flag_payloads, *, mode: str = "enforce") -> F
 
 def no_tenant_db(monkeypatch) -> None:
     """Answer the tenant-config and flag reads with their defaults, so no test needs a database."""
-    from services.api import config_flag_overrides, config_flags, config_tunables
+    from services.api.config import flag_overrides as config_flag_overrides, flags as config_flags, tunables as config_tunables
 
     def no_override(key, tenant_id):
         return None

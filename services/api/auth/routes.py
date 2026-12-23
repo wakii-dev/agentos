@@ -13,10 +13,10 @@ from collections import defaultdict, deque
 
 import psycopg
 from fastapi import APIRouter, HTTPException, Request, Response
-from services.api.rbac import can
+from services.api.auth.rbac import can
 from fastapi.concurrency import run_in_threadpool
 
-from services.api.auth_local import (
+from services.api.auth.local import (
     COOKIE_NAME,
     SESSION_TTL_S,
     hash_password,
@@ -25,7 +25,7 @@ from services.api.auth_local import (
     verify_token,
 )
 from services.api.config import get_db_url
-from services.api.rbac import PermissionDenied
+from services.api.auth.rbac import PermissionDenied
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 

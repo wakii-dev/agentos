@@ -26,7 +26,7 @@ def main() -> int:
     """Apply schema once and stamp the ledger. Returns 0 on success, 1 on failure
     (the deploy gate keys on the exit code)."""
     from services.api.config import get_migrate_version, get_pod_hostname
-    from services.api.config_infra import get_db_migrate_url
+    from services.api.config.infra import get_db_migrate_url
     from services.runtime import migrations, migrations_phase4b, migrations_phase4c
 
     # TD-0318: a DIRECT (non-PgBouncer) DSN when AGENTOS_DB_MIGRATE_URL is set — the

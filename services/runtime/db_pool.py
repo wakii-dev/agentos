@@ -102,7 +102,7 @@ def session_options() -> str:
     established pattern for exactly this reason (see ``get_s3_bucket_if_set``
     callers in ``runtime/perf/*`` and ``api/routes_uploads.py``).
     """
-    from services.api.config_flags_extra import (
+    from services.api.config.flags_extra import (
         get_db_idle_in_txn_timeout_ms,
         get_db_statement_timeout_ms,
     )

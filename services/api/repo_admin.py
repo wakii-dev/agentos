@@ -12,7 +12,7 @@ import psycopg
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 
-from services.api.auth_routes import _require_role
+from services.api.auth.routes import _require_role
 from services.api.config import get_db_url
 
 router = APIRouter(prefix="/repos", tags=["repos"])

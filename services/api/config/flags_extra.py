@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import os
-from .config_flag_overrides import _tenant_flag_override, _tenant_str_override
-from .config_flag_overrides import settings  # lazy handle — no import-time edge to config
+from services.api.config.flag_overrides import _tenant_flag_override, _tenant_str_override
+from services.api.config.flag_overrides import settings  # lazy handle — no import-time edge to config
 
 def price_crawler_live(*, tenant_id: str | None = None) -> bool:
     """W5 T-5.1: whether the ``fetch_competitor_prices`` activity uses the REAL

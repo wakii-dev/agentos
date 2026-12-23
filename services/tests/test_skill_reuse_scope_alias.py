@@ -43,7 +43,7 @@ def test_fallback_mirror_agrees(env, expected):
     child_env.update(env)
     proc = subprocess.run(
         [sys.executable, "-c",
-         "from services.api.config_fallback import _Fallback;"
+         "from services.api.config.fallback import _Fallback;"
          "print(_Fallback.skill_reuse_scope)"],
         cwd=_REPO_ROOT, env=child_env, capture_output=True, text=True, timeout=120,
     )

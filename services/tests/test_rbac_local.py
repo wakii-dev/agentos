@@ -5,10 +5,10 @@ import psycopg as real_psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from services.api import auth_routes
+from services.api.auth import routes as auth_routes
 from services.api.app import app
-from services.api.auth_local import hash_password
-from services.api.rbac import can
+from services.api.auth.local import hash_password
+from services.api.auth.rbac import can
 
 APP_SECRET = "test-secret-for-rbac"
 
@@ -115,7 +115,7 @@ def _fake_psycopg(monkeypatch, rows=None, raise_on_insert: bool = False):
             cursor = _Cursor(rows)
             return cursor
 
-    import services.api.auth_routes as ar
+    import services.api.auth.routes as ar
     monkeypatch.setattr(ar, "psycopg", type("P", (), {
         "connect": staticmethod(lambda url: _Conn()),
         "errors": real_psycopg.errors,

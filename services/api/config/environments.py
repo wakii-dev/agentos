@@ -46,7 +46,7 @@ def classify_environment(environment: str | None = None) -> str:
     if environment is None:
         # Lazy: ``config_infra`` re-exports this module, and the ONE env read for the
         # variable (``get_deploy_environment``) stays in the config home (no cycle).
-        from .config_infra import get_deploy_environment
+        from services.api.config.infra import get_deploy_environment
 
         environment = get_deploy_environment()
     value = environment.strip().lower()

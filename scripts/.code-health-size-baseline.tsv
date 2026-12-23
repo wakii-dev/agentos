@@ -1,5 +1,5 @@
-services/api/config.py	500	1178
-services/api/config_flags.py	500	507
+services/api/config/__init__.py	500	1178
+services/api/config/flags.py	500	507
 services/runtime/skill_types/__init__.py	500	623
 services/runtime/store.py	500	956
 services/runtime/session_outcome.py	500	503

@@ -114,7 +114,7 @@ def test_main_writes_report(tmp_path, monkeypatch):
 
 # ── guard tier routing boundary fix (model_tier='guard' must NOT fall back) ──
 def test_guard_tier_resolves_to_guard_config():
-    from services.api.config_llm import get_llm_tier_config
+    from services.api.config.llm import get_llm_tier_config
     from services.runtime.ai import llm_service
 
     assert llm_service._resolve_tier("guard.input", "guard") == "guard"

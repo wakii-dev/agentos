@@ -11,7 +11,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from services.api.auth_routes import _require_role
+from services.api.auth.routes import _require_role
 from services.api.bot_detail import OrcaRpcError, get_client
 
 router = APIRouter(prefix="/orca")

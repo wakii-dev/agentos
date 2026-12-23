@@ -32,7 +32,7 @@ logger = logging.getLogger("agentos.migrations.rbac_implicit_converge")
 def _baseline_targets() -> dict[str, list[str]]:
     """``permission_key → implicit roles its code default grants`` (from code)."""
     from services.api.auth import IMPLICIT_ROLES
-    from services.api.permissions import PERMISSIONS
+    from services.api.auth.permissions import PERMISSIONS
 
     out: dict[str, list[str]] = {}
     for key, perm in PERMISSIONS.items():

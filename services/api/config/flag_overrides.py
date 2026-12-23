@@ -13,7 +13,7 @@ class _LazySettings:
 
     ``config.py`` re-exports ``config_flags`` / ``config_flags_extra`` /
     ``config_tunables`` through late imports at its END, and those modules used to do
-    ``from .config import settings`` at THEIR top. That was only safe when ``config``
+    ``from . import settings`` at THEIR top. That was only safe when ``config``
     was imported first: a caller importing a sub-module directly (``worker.py``,
     ``db_pool.py``, ``knowledge/*`` import ``config_flags_extra``) re-entered
     ``config`` → its late import → the still half-initialised sub-module →
@@ -26,7 +26,7 @@ class _LazySettings:
     __slots__ = ()
 
     def __getattr__(self, name: str) -> Any:
-        from .config import settings as _settings
+        from . import settings as _settings
 
         return getattr(_settings, name)
 

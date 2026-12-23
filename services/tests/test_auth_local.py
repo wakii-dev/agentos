@@ -7,7 +7,7 @@ import jwt as pyjwt
 import pytest
 from fastapi.testclient import TestClient
 
-from services.api import auth_local, auth_routes
+from services.api.auth import local as auth_local, routes as auth_routes
 from services.api.app import app
 
 

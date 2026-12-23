@@ -10,7 +10,7 @@ This module is part of the CONFIG HOME (it is on the ``os.environ`` allowlist in
 ``scripts/lint-guardrails.sh``, ``services/tests/test_sot_guard.py`` and
 ``services/tests/test_config_sot_p5_clean.py``). ``config_infra`` re-exports every
 public name below, so both the pre-split import path
-(``from services.api.config_infra import get_bi_url_for_tenant``) and the
+(``from services.api.config.infra import get_bi_url_for_tenant``) and the
 ``services.api.config`` surface keep working unchanged.
 """
 from __future__ import annotations
@@ -76,7 +76,7 @@ def _integration_url(name: str, env_default: str, tenant_id: str | None) -> str:
     if not tenant_id:
         return env_default
     try:
-        from .config_tunables import integration_url
+        from services.api.config.tunables import integration_url
         return integration_url(name, env_default, tenant_id)
     except Exception:  # noqa: BLE001 - fail-safe: config read error → env default
         return env_default
@@ -350,7 +350,7 @@ def m365_live(*, tenant_id: str | None = None) -> bool:
     override (``m365.live``) → env ``AGENTOS_M365_LIVE`` → default ``False``. Any DB /
     import error in the tenant lookup falls through to env/default — a live-action flag
     must never flip ON because the config table is briefly unreachable."""
-    from .config_flag_overrides import _tenant_flag_override
+    from services.api.config.flag_overrides import _tenant_flag_override
 
     if tenant_id:
         override = _tenant_flag_override("m365.live", tenant_id)
@@ -368,7 +368,7 @@ def m365_live_source() -> str:
 
 
 def _m365_positive_int(name: str, default: int, *, minimum: int = 1) -> int:
-    from .config_flags_extra import _positive_int
+    from services.api.config.flags_extra import _positive_int
 
     return _positive_int(name, default, minimum=minimum)
 

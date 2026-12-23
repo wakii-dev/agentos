@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from services.api.config_llm import LLMTierNotConfiguredError, get_llm_tier_config
+from services.api.config.llm import LLMTierNotConfiguredError, get_llm_tier_config
 from services.runtime.ai.llm_cost import estimate_cost_usd
 from services.runtime.ai.llm_errors import StructuredOutputMissingError
 from services.runtime.ai.llm_service import LLMService, _breaker_lock, _breakers

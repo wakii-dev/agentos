@@ -33,7 +33,7 @@ def _seed_rows() -> list[dict]:
     stays cheap to import and there is a SINGLE source of the default role sets
     (the same registry that backs ``require_permission`` + the fail-safe
     fallback)."""
-    from services.api.permissions import PERMISSIONS
+    from services.api.auth.permissions import PERMISSIONS
     return [
         {"permission_key": p.key, "roles": list(p.default_roles), "label": p.label}
         for p in PERMISSIONS.values()

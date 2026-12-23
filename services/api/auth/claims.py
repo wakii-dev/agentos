@@ -1,4 +1,4 @@
-"""Token-claim extraction — roles, tenant (chain), SSO departments and principal kind.
+﻿"""Token-claim extraction — roles, tenant (chain), SSO departments and principal kind.
 
 Carved out of ``auth.py`` (TD-0254: the module was over its 500-LOC budget). These are
 pure functions over an already-VERIFIED claim dict; ``auth.principal_from_claims`` is
@@ -14,7 +14,7 @@ import re
 
 from prometheus_client import Counter
 
-from .config import DEV_AUTH, KEYCLOAK_AUDIENCE
+from services.api.config import DEV_AUTH, KEYCLOAK_AUDIENCE
 
 #: Issuer of the HS256 dev token minted by ``auth.make_dev_token``.
 _DEV_ISSUER = "agentos-dev"

@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import os
 
-from .config_flag_overrides import settings  # lazy handle — no import-time edge to config
+from services.api.config.flag_overrides import settings  # lazy handle — no import-time edge to config
 
 # Default reporting/schedule timezone (matches the tenants DDL column default and
 # tenant_registry._DEFAULT_TIMEZONE).
@@ -253,7 +253,7 @@ def get_kb_eval_auth_env() -> dict[str, str]:
 # Run bounds (map fan-out ceiling + breaker), artifact retention, teach lesson seeds and the
 # work-intake duplicate τ live in ``config_run_limits`` (size budget); re-exported so the
 # import path is unchanged.
-from .config_run_limits import (  # noqa: E402,F401  (re-export)
+from services.api.config.run_limits import (  # noqa: E402,F401  (re-export)
     ARTIFACT_RETENTION_DAYS_DEFAULT,
     MAP_BREAKER_CONSECUTIVE_DEFAULT,
     MAP_MAX_ROWS_DEFAULT,

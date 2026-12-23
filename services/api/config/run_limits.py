@@ -1,7 +1,7 @@
 """Run bounds + artifact retention seeds (split from ``config_tunables`` for size).
 
 Env accessors read at CALL time; ``config_tunables`` re-exports every name, so callers
-keep ``from services.api.config_tunables import get_map_max_rows``.
+keep ``from services.api.config.tunables import get_map_max_rows``.
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ ARTIFACT_RETENTION_DAYS_DEFAULT = {"sensitive": 30, "personal": 90, "business": 
 
 def get_artifact_retention_days(category: str) -> int:
     """Seed of the retention of ``category`` (``AGENTOS_ARTIFACT_RETENTION_DAYS_<CAT>``)."""
-    from .config_tunables import _at_least_one
+    from services.api.config.tunables import _at_least_one
 
     return _at_least_one(f"AGENTOS_ARTIFACT_RETENTION_DAYS_{category.upper()}",
                          ARTIFACT_RETENTION_DAYS_DEFAULT[category])
@@ -42,7 +42,7 @@ FEEDBACK_CLOSED_RETENTION_DAYS_DEFAULT = 30
 def get_feedback_attachment_retention_days() -> int:
     """Days a feedback attachment is kept (``AGENTOS_FEEDBACK_ATTACHMENT_RETENTION_DAYS``,
     default :data:`FEEDBACK_ATTACHMENT_RETENTION_DAYS_DEFAULT`, clamped ``>= 1``)."""
-    from .config_tunables import _at_least_one
+    from services.api.config.tunables import _at_least_one
 
     return _at_least_one("AGENTOS_FEEDBACK_ATTACHMENT_RETENTION_DAYS",
                          FEEDBACK_ATTACHMENT_RETENTION_DAYS_DEFAULT)
@@ -51,7 +51,7 @@ def get_feedback_attachment_retention_days() -> int:
 def get_feedback_closed_retention_days() -> int:
     """Days a closed report keeps its attachments (``AGENTOS_FEEDBACK_CLOSED_RETENTION_DAYS``,
     default :data:`FEEDBACK_CLOSED_RETENTION_DAYS_DEFAULT`, clamped ``>= 1``)."""
-    from .config_tunables import _at_least_one
+    from services.api.config.tunables import _at_least_one
 
     return _at_least_one("AGENTOS_FEEDBACK_CLOSED_RETENTION_DAYS",
                          FEEDBACK_CLOSED_RETENTION_DAYS_DEFAULT)
@@ -68,7 +68,7 @@ MAP_MAX_ROWS_DEFAULT = 500
 def get_map_max_rows() -> int:
     """Items one map may expand into (``AGENTOS_MAP_MAX_ROWS``, default
     :data:`MAP_MAX_ROWS_DEFAULT`, clamped ``>= 1``)."""
-    from .config_tunables import _at_least_one
+    from services.api.config.tunables import _at_least_one
 
     return _at_least_one("AGENTOS_MAP_MAX_ROWS", MAP_MAX_ROWS_DEFAULT)
 
@@ -191,7 +191,7 @@ DIRECTORY_SUBJECT_CACHE_SECONDS_DEFAULT = 300
 
 def get_approval_ttl_hours() -> int:
     """Hours a pending approval may wait (``AGENTOS_APPROVAL_TTL_HOURS``, default 7 days)."""
-    from .config_tunables import _at_least_one
+    from services.api.config.tunables import _at_least_one
 
     return _at_least_one("AGENTOS_APPROVAL_TTL_HOURS", APPROVAL_TTL_HOURS_DEFAULT)
 
@@ -206,7 +206,7 @@ def get_ticket_hold_horizon_hours() -> int:
 
 def get_directory_subject_cache_seconds() -> int:
     """Seconds an email -> username answer is reused (``AGENTOS_DIRECTORY_SUBJECT_CACHE_SECONDS``)."""
-    from .config_tunables import _at_least_one
+    from services.api.config.tunables import _at_least_one
 
     return _at_least_one("AGENTOS_DIRECTORY_SUBJECT_CACHE_SECONDS",
                          DIRECTORY_SUBJECT_CACHE_SECONDS_DEFAULT)
@@ -225,14 +225,14 @@ TEACH_LESSON_IDLE_TIMEOUT_MIN_DEFAULT = 60
 
 def get_teach_lesson_token_budget() -> int:
     """Seed of the lesson token budget per sitting (``AGENTOS_TEACH_LESSON_TOKEN_BUDGET``)."""
-    from .config_tunables import _at_least_one
+    from services.api.config.tunables import _at_least_one
 
     return _at_least_one("AGENTOS_TEACH_LESSON_TOKEN_BUDGET", TEACH_LESSON_TOKEN_BUDGET_DEFAULT)
 
 
 def get_teach_lesson_idle_timeout_min() -> int:
     """Seed of the lesson idle timeout in minutes (``AGENTOS_TEACH_LESSON_IDLE_TIMEOUT_MIN``)."""
-    from .config_tunables import _at_least_one
+    from services.api.config.tunables import _at_least_one
 
     return _at_least_one("AGENTOS_TEACH_LESSON_IDLE_TIMEOUT_MIN",
                          TEACH_LESSON_IDLE_TIMEOUT_MIN_DEFAULT)
@@ -254,7 +254,7 @@ WORK_INTAKE_DRAFT_IDLE_DAYS_DEFAULT = 180
 
 def get_work_intake_max_file_bytes() -> int:
     """Byte cap of ONE file (``AGENTOS_WORK_INTAKE_MAX_FILE_BYTES``, clamped ``>= 1``)."""
-    from .config_tunables import _at_least_one
+    from services.api.config.tunables import _at_least_one
 
     return _at_least_one("AGENTOS_WORK_INTAKE_MAX_FILE_BYTES",
                          WORK_INTAKE_MAX_FILE_BYTES_DEFAULT)
@@ -262,7 +262,7 @@ def get_work_intake_max_file_bytes() -> int:
 
 def get_work_intake_max_ticket_bytes() -> int:
     """Byte cap of all active files of one ticket (``AGENTOS_WORK_INTAKE_MAX_TICKET_BYTES``)."""
-    from .config_tunables import _at_least_one
+    from services.api.config.tunables import _at_least_one
 
     return _at_least_one("AGENTOS_WORK_INTAKE_MAX_TICKET_BYTES",
                          WORK_INTAKE_MAX_TICKET_BYTES_DEFAULT)
@@ -270,14 +270,14 @@ def get_work_intake_max_ticket_bytes() -> int:
 
 def get_work_intake_max_files() -> int:
     """Active files one ticket may hold (``AGENTOS_WORK_INTAKE_MAX_FILES``)."""
-    from .config_tunables import _at_least_one
+    from services.api.config.tunables import _at_least_one
 
     return _at_least_one("AGENTOS_WORK_INTAKE_MAX_FILES", WORK_INTAKE_MAX_FILES_DEFAULT)
 
 
 def get_work_intake_max_files_per_step() -> int:
     """Active files one step of a ticket may hold (``AGENTOS_WORK_INTAKE_MAX_FILES_PER_STEP``)."""
-    from .config_tunables import _at_least_one
+    from services.api.config.tunables import _at_least_one
 
     return _at_least_one("AGENTOS_WORK_INTAKE_MAX_FILES_PER_STEP",
                          WORK_INTAKE_MAX_FILES_PER_STEP_DEFAULT)
@@ -293,7 +293,7 @@ def work_intake_teach_bridge_enabled() -> bool:
 def get_work_intake_attachment_retention_days() -> int:
     """Days a work-intake file is kept (``AGENTOS_WORK_INTAKE_ATTACHMENT_RETENTION_DAYS``,
     default 180, clamped ``>= 1``)."""
-    from .config_tunables import _at_least_one
+    from services.api.config.tunables import _at_least_one
 
     return _at_least_one("AGENTOS_WORK_INTAKE_ATTACHMENT_RETENTION_DAYS",
                          WORK_INTAKE_ATTACHMENT_RETENTION_DAYS_DEFAULT)
@@ -303,7 +303,7 @@ def get_work_intake_draft_idle_days() -> int:
     """Days a never-submitted draft (``draft`` / ``asking``) may sit untouched before the
     retention sweep withdraws it (``AGENTOS_WORK_INTAKE_DRAFT_IDLE_DAYS``, default 180,
     clamped ``>= 1``; spec work-intake R-11, decision D12)."""
-    from .config_tunables import _at_least_one
+    from services.api.config.tunables import _at_least_one
 
     return _at_least_one("AGENTOS_WORK_INTAKE_DRAFT_IDLE_DAYS",
                          WORK_INTAKE_DRAFT_IDLE_DAYS_DEFAULT)
@@ -322,7 +322,7 @@ _TAU_INVERTED_LOGGED: set[tuple[float, float]] = set()
 
 def _work_intake_dup_taus() -> tuple[float, float]:
     """``(τ_warn, τ_strong)`` as one checked pair (the two getters below read it)."""
-    from .config_flags_extra import _unit_float
+    from services.api.config.flags_extra import _unit_float
 
     warn = _unit_float("AGENTOS_WORK_INTAKE_DUP_TAU_WARN", WORK_INTAKE_DUP_TAU_WARN_DEFAULT)
     strong = _unit_float("AGENTOS_WORK_INTAKE_DUP_TAU_STRONG", WORK_INTAKE_DUP_TAU_STRONG_DEFAULT)

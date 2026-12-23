@@ -17,7 +17,12 @@ from pathlib import Path
 import pytest
 
 _ROOT = Path(__file__).resolve().parents[2]
-_MODULES = sorted(p.stem for p in (_ROOT / "services" / "api").glob("config*.py"))
+_MODULES = sorted(
+    ["config"]
+    + [f"config.{p.stem}"
+       for p in (_ROOT / "services" / "api" / "config").glob("*.py")
+       if p.name != "__init__.py"]
+)
 
 
 @pytest.mark.parametrize("module", _MODULES)
@@ -33,7 +38,7 @@ def test_config_module_imports_first_in_a_fresh_interpreter(module: str) -> None
 
 def test_lazy_settings_handle_forwards_to_the_live_settings_object() -> None:
     from services.api import config
-    from services.api.config_flag_overrides import settings as lazy
+    from services.api.config.flag_overrides import settings as lazy
 
     assert lazy.environment == config.settings.environment
     assert getattr(lazy, "no_such_field_s1e", "dflt") == "dflt"

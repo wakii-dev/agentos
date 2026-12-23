@@ -329,7 +329,7 @@ def http_rerank_provider(backend: str, *, base_url: str, model: str,
 
     ``timeout_s`` is what :func:`~.rerank.get_rerank_provider` resolved (and keyed its
     cache on); ``None`` resolves the ``kb.rerank.timeout_s`` setting here."""
-    from services.api.config_tunables import get_rerank_api_key
+    from services.api.config.tunables import get_rerank_api_key
 
     from services.runtime._engine_stub import _EngineRemoved, EngineRemovedClass
     effective = _EngineRemoved('effective')

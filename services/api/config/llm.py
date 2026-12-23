@@ -9,7 +9,7 @@ This module is part of the CONFIG HOME (it is on the ``os.environ`` allowlist in
 ``scripts/lint-guardrails.sh``, ``services/tests/test_sot_guard.py`` and
 ``services/tests/test_config_sot_p5_clean.py``). ``config_infra`` re-exports every
 name below, so both the pre-split import path
-(``from services.api.config_infra import get_llm_model``) and the
+(``from services.api.config.infra import get_llm_model``) and the
 ``services.api.config`` surface keep working unchanged.
 """
 from __future__ import annotations

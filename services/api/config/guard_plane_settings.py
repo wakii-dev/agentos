@@ -9,7 +9,7 @@ except ImportError:  # pragma: no cover
     def Field(**kw):  # type: ignore
         return kw.get("default")
 
-from .dataset_settings import DatasetSettings
+from services.api.config.dataset_settings import DatasetSettings
 
 
 class GuardPlaneSettings(DatasetSettings):  # type: ignore[misc]

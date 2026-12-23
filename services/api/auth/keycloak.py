@@ -1,4 +1,4 @@
-"""Keycloak token endpoint — the ONE place this service runs an OAuth grant.
+﻿"""Keycloak token endpoint — the ONE place this service runs an OAuth grant.
 
 Extracted from ``auth.py`` (which owns ``login``/``refresh`` and the response
 shape) for two reasons: the file is at its size ceiling (rules §6.2 — same
@@ -21,9 +21,9 @@ import httpx
 import jwt
 from fastapi import HTTPException, status
 
-from .auth_claims import _extract_roles
-from .config import get_keycloak_internal_url, settings
-from .config_infra import get_keycloak_ropc_client_id
+from .claims import _extract_roles
+from services.api.config import get_keycloak_internal_url, settings
+from services.api.config.infra import get_keycloak_ropc_client_id
 
 logger = logging.getLogger("agentos.api.auth_keycloak")
 

@@ -16,13 +16,13 @@ import re
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from services.api.auth_local import COOKIE_NAME, AuthSecretError, verify_token
-from services.api.auth_routes import router as auth_router
+from services.api.auth.local import COOKIE_NAME, AuthSecretError, verify_token
+from services.api.auth.routes import router as auth_router
 from services.api.team_admin import router as team_admin_router
 from services.api.company_snapshot import router as company_router
 from services.api.company_live import router as company_live_router
 from services.api.chat_orca import router as chat_router
-from services.api.bot_settings import router as bot_settings_router
+from services.api.config.bot_settings import router as bot_settings_router
 from services.api.bot_detail import router as bot_detail_router
 from services.api.company_gates import router as company_gates_router
 from services.api.orgs import router as orgs_router
@@ -51,7 +51,7 @@ app.include_router(repo_admin_router)
 @app.on_event("startup")
 def _require_auth_secret() -> None:
     """Fail loud at boot when AGENTOS_AUTH_SECRET is missing (plan task 1.0)."""
-    from services.api.auth_local import auth_secret
+    from services.api.auth.local import auth_secret
 
     try:
         auth_secret()

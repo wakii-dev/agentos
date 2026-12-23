@@ -99,43 +99,43 @@
       "http_exception_count": 10
     },
     {
-      "file": "services/api/auth_claims.py",
+      "file": "services/api/auth/claims.py",
       "owner": "identity_access",
       "status": "classified",
       "http_exception_count": 0
     },
     {
-      "file": "services/api/auth_keycloak.py",
+      "file": "services/api/auth/keycloak.py",
       "owner": "identity_access",
       "status": "classified",
       "http_exception_count": 6
     },
     {
-      "file": "services/api/auth_local.py",
+      "file": "services/api/auth/local.py",
       "owner": "identity_access",
       "status": "classified",
       "http_exception_count": 0
     },
     {
-      "file": "services/api/auth_routes.py",
+      "file": "services/api/auth/routes.py",
       "owner": "identity_access",
       "status": "classified",
       "http_exception_count": 9
     },
     {
-      "file": "services/api/auth_seed_users.py",
+      "file": "services/api/auth/seed_users.py",
       "owner": "identity_access",
       "status": "classified",
       "http_exception_count": 0
     },
     {
-      "file": "services/api/authz_evaluator.py",
+      "file": "services/api/auth/authz_evaluator.py",
       "owner": "identity_access",
       "status": "classified",
       "http_exception_count": 0
     },
     {
-      "file": "services/api/authz_metrics.py",
+      "file": "services/api/auth/authz_metrics.py",
       "owner": "identity_access",
       "status": "classified",
       "http_exception_count": 0
@@ -147,7 +147,7 @@
       "http_exception_count": 15
     },
     {
-      "file": "services/api/bot_settings.py",
+      "file": "services/api/config/bot_settings.py",
       "owner": "settings_integrations",
       "status": "classified",
       "http_exception_count": 7
@@ -177,73 +177,73 @@
       "http_exception_count": 0
     },
     {
-      "file": "services/api/config_environments.py",
+      "file": "services/api/config/environments.py",
       "owner": "platform_api",
       "status": "classified",
       "http_exception_count": 0
     },
     {
-      "file": "services/api/config_fallback.py",
+      "file": "services/api/config/fallback.py",
       "owner": "platform_api",
       "status": "classified",
       "http_exception_count": 0
     },
     {
-      "file": "services/api/config_flag_overrides.py",
+      "file": "services/api/config/flag_overrides.py",
       "owner": "platform_api",
       "status": "classified",
       "http_exception_count": 0
     },
     {
-      "file": "services/api/config_flags.py",
+      "file": "services/api/config/flags.py",
       "owner": "platform_api",
       "status": "classified",
       "http_exception_count": 0
     },
     {
-      "file": "services/api/config_flags_extra.py",
+      "file": "services/api/config/flags_extra.py",
       "owner": "platform_api",
       "status": "classified",
       "http_exception_count": 0
     },
     {
-      "file": "services/api/config_infra.py",
+      "file": "services/api/config/infra.py",
       "owner": "platform_api",
       "status": "classified",
       "http_exception_count": 0
     },
     {
-      "file": "services/api/config_integrations.py",
+      "file": "services/api/config/integrations.py",
       "owner": "settings_integrations",
       "status": "classified",
       "http_exception_count": 0
     },
     {
-      "file": "services/api/config_llm.py",
+      "file": "services/api/config/llm.py",
       "owner": "platform_api",
       "status": "classified",
       "http_exception_count": 0
     },
     {
-      "file": "services/api/config_run_limits.py",
+      "file": "services/api/config/run_limits.py",
       "owner": "runtime_operations",
       "status": "classified",
       "http_exception_count": 0
     },
     {
-      "file": "services/api/config_tunables.py",
+      "file": "services/api/config/tunables.py",
       "owner": "platform_api",
       "status": "classified",
       "http_exception_count": 0
     },
     {
-      "file": "services/api/create_user.py",
+      "file": "services/api/auth/create_user.py",
       "owner": "platform_api",
       "status": "classified",
       "http_exception_count": 0
     },
     {
-      "file": "services/api/dataset_settings.py",
+      "file": "services/api/config/dataset_settings.py",
       "owner": "settings_integrations",
       "status": "classified",
       "http_exception_count": 0
@@ -267,13 +267,13 @@
       "http_exception_count": 0
     },
     {
-      "file": "services/api/extraction_settings.py",
+      "file": "services/api/config/extraction_settings.py",
       "owner": "settings_integrations",
       "status": "classified",
       "http_exception_count": 0
     },
     {
-      "file": "services/api/guard_plane_settings.py",
+      "file": "services/api/config/guard_plane_settings.py",
       "owner": "settings_integrations",
       "status": "classified",
       "http_exception_count": 0
@@ -285,13 +285,13 @@
       "http_exception_count": 23
     },
     {
-      "file": "services/api/kb_serving_settings.py",
+      "file": "services/api/config/kb_serving_settings.py",
       "owner": "settings_integrations",
       "status": "classified",
       "http_exception_count": 0
     },
     {
-      "file": "services/api/legacy_role_map.py",
+      "file": "services/api/auth/legacy_role_map.py",
       "owner": "platform_api",
       "status": "classified",
       "http_exception_count": 0
@@ -315,13 +315,13 @@
       "http_exception_count": 16
     },
     {
-      "file": "services/api/permissions.py",
+      "file": "services/api/auth/permissions.py",
       "owner": "platform_api",
       "status": "classified",
       "http_exception_count": 0
     },
     {
-      "file": "services/api/rbac.py",
+      "file": "services/api/auth/rbac.py",
       "owner": "identity_access",
       "status": "classified",
       "http_exception_count": 0
@@ -466,7 +466,7 @@
       "detail_keys": []
     },
     {
-      "file": "services/api/auth_keycloak.py",
+      "file": "services/api/auth/keycloak.py",
       "line": 77,
       "owner": "identity_access",
       "route_method": null,
@@ -477,7 +477,7 @@
       "detail_keys": []
     },
     {
-      "file": "services/api/auth_keycloak.py",
+      "file": "services/api/auth/keycloak.py",
       "line": 138,
       "owner": "identity_access",
       "route_method": null,
@@ -488,7 +488,7 @@
       "detail_keys": []
     },
     {
-      "file": "services/api/auth_keycloak.py",
+      "file": "services/api/auth/keycloak.py",
       "line": 152,
       "owner": "identity_access",
       "route_method": null,
@@ -499,7 +499,7 @@
       "detail_keys": []
     },
     {
-      "file": "services/api/auth_keycloak.py",
+      "file": "services/api/auth/keycloak.py",
       "line": 159,
       "owner": "identity_access",
       "route_method": null,
@@ -510,7 +510,7 @@
       "detail_keys": []
     },
     {
-      "file": "services/api/auth_keycloak.py",
+      "file": "services/api/auth/keycloak.py",
       "line": 248,
       "owner": "identity_access",
       "route_method": null,
@@ -521,7 +521,7 @@
       "detail_keys": []
     },
     {
-      "file": "services/api/auth_keycloak.py",
+      "file": "services/api/auth/keycloak.py",
       "line": 259,
       "owner": "identity_access",
       "route_method": null,
@@ -532,7 +532,7 @@
       "detail_keys": []
     },
     {
-      "file": "services/api/auth_routes.py",
+      "file": "services/api/auth/routes.py",
       "line": 73,
       "owner": "identity_access",
       "route_method": "POST",
@@ -543,7 +543,7 @@
       "detail_keys": []
     },
     {
-      "file": "services/api/auth_routes.py",
+      "file": "services/api/auth/routes.py",
       "line": 75,
       "owner": "identity_access",
       "route_method": "POST",
@@ -554,7 +554,7 @@
       "detail_keys": []
     },
     {
-      "file": "services/api/auth_routes.py",
+      "file": "services/api/auth/routes.py",
       "line": 79,
       "owner": "identity_access",
       "route_method": "POST",
@@ -565,7 +565,7 @@
       "detail_keys": []
     },
     {
-      "file": "services/api/auth_routes.py",
+      "file": "services/api/auth/routes.py",
       "line": 105,
       "owner": "identity_access",
       "route_method": "GET",
@@ -576,7 +576,7 @@
       "detail_keys": []
     },
     {
-      "file": "services/api/auth_routes.py",
+      "file": "services/api/auth/routes.py",
       "line": 113,
       "owner": "identity_access",
       "route_method": null,
@@ -587,7 +587,7 @@
       "detail_keys": []
     },
     {
-      "file": "services/api/auth_routes.py",
+      "file": "services/api/auth/routes.py",
       "line": 116,
       "owner": "identity_access",
       "route_method": null,
@@ -598,7 +598,7 @@
       "detail_keys": []
     },
     {
-      "file": "services/api/auth_routes.py",
+      "file": "services/api/auth/routes.py",
       "line": 129,
       "owner": "identity_access",
       "route_method": "POST",
@@ -609,7 +609,7 @@
       "detail_keys": []
     },
     {
-      "file": "services/api/auth_routes.py",
+      "file": "services/api/auth/routes.py",
       "line": 131,
       "owner": "identity_access",
       "route_method": "POST",
@@ -620,7 +620,7 @@
       "detail_keys": []
     },
     {
-      "file": "services/api/auth_routes.py",
+      "file": "services/api/auth/routes.py",
       "line": 148,
       "owner": "identity_access",
       "route_method": "POST",
@@ -796,7 +796,7 @@
       "detail_keys": []
     },
     {
-      "file": "services/api/bot_settings.py",
+      "file": "services/api/config/bot_settings.py",
       "line": 64,
       "owner": "settings_integrations",
       "route_method": "POST",
@@ -807,7 +807,7 @@
       "detail_keys": []
     },
     {
-      "file": "services/api/bot_settings.py",
+      "file": "services/api/config/bot_settings.py",
       "line": 66,
       "owner": "settings_integrations",
       "route_method": "POST",
@@ -818,7 +818,7 @@
       "detail_keys": []
     },
     {
-      "file": "services/api/bot_settings.py",
+      "file": "services/api/config/bot_settings.py",
       "line": 68,
       "owner": "settings_integrations",
       "route_method": "POST",
@@ -829,7 +829,7 @@
       "detail_keys": []
     },
     {
-      "file": "services/api/bot_settings.py",
+      "file": "services/api/config/bot_settings.py",
       "line": 78,
       "owner": "settings_integrations",
       "route_method": "POST",
@@ -840,7 +840,7 @@
       "detail_keys": []
     },
     {
-      "file": "services/api/bot_settings.py",
+      "file": "services/api/config/bot_settings.py",
       "line": 88,
       "owner": "settings_integrations",
       "route_method": "GET",
@@ -851,7 +851,7 @@
       "detail_keys": []
     },
     {
-      "file": "services/api/bot_settings.py",
+      "file": "services/api/config/bot_settings.py",
       "line": 103,
       "owner": "settings_integrations",
       "route_method": "PATCH",
@@ -862,7 +862,7 @@
       "detail_keys": []
     },
     {
-      "file": "services/api/bot_settings.py",
+      "file": "services/api/config/bot_settings.py",
       "line": 107,
       "owner": "settings_integrations",
       "route_method": "PATCH",

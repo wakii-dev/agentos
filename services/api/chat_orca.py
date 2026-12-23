@@ -14,7 +14,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from services.api.auth_routes import _require_role
+from services.api.auth.routes import _require_role
 from services.api.company_live import _entry, track_chat
 from services.api.orca_rpc import OrcaRpcError, get_client
 

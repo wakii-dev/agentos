@@ -14,7 +14,7 @@ except ImportError:  # pragma: no cover
     def Field(**kw):  # type: ignore
         return kw.get("default")
 
-from .extraction_settings import ExtractionSettings
+from services.api.config.extraction_settings import ExtractionSettings
 
 
 class KbServingSettings(ExtractionSettings):  # type: ignore[misc]

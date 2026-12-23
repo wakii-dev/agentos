@@ -1,4 +1,4 @@
-"""Authentication.
+﻿"""Authentication.
 
 When AGENTOS_DEV_AUTH=1 (default for tests/dev): issue HS256 dev tokens from
 seeded users via POST /auth/login.
@@ -17,7 +17,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 # Claim extraction (TD-0254 carve-out) — re-exported: ``_extract_roles`` / ``_derive_chain``
 # are imported from here by tests and the WebSocket authenticators.
-from .auth_claims import (  # noqa: F401  (re-export — historical import path)
+from .claims import (  # noqa: F401  (re-export — historical import path)
     _CHAIN_GROUP_PREFIX,
     IMPLICIT_ROLES,
     TENANT_MEMBER_ROLE,
@@ -28,9 +28,9 @@ from .auth_claims import (  # noqa: F401  (re-export — historical import path)
     _extract_roles,
     _principal_kind,
 )
-from .auth_keycloak import keycloak_profile_grant as _grant
-from .config import DEV_AUTH, JWT_DEV_SECRET, KEYCLOAK_AUDIENCE, settings
-from .errors import permission_denied
+from .keycloak import keycloak_profile_grant as _grant
+from services.api.config import DEV_AUTH, JWT_DEV_SECRET, KEYCLOAK_AUDIENCE, settings
+from services.api.errors import permission_denied
 
 
 # Closed-set role inventory — ADR-0006 §Decision item 1.
@@ -132,7 +132,7 @@ VALID_ROLES: frozenset[str] = frozenset({
 # Dev/seed user catalog lives in ``auth_seed_users`` (pure data, extracted for
 # the auth.py LOC budget); re-exported here so the historical import path
 # ``from services.api.auth import SEED_USERS`` keeps working.
-from .auth_seed_users import SEED_USERS  # noqa: E402
+from .seed_users import SEED_USERS  # noqa: E402
 
 
 @dataclass

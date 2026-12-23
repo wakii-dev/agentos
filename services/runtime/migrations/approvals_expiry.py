@@ -33,7 +33,7 @@ POSTGRES_DDL = [
 def apply_postgres(conn, *, ttl_hours: int | None = None) -> None:
     """Add the columns, then give every pending approval without one its expiry."""
     if ttl_hours is None:
-        from services.api.config_run_limits import get_approval_ttl_hours
+        from services.api.config.run_limits import get_approval_ttl_hours
 
         ttl_hours = get_approval_ttl_hours()
     with conn.cursor() as cur:

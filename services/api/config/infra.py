@@ -126,7 +126,7 @@ def get_db_migrate_url(default: str = "") -> str:
     DIRECT (non-pooler) PG endpoint lets the runtime DSN move behind PgBouncer while the
     migration keeps a real session. Unset/blank ⇒ the runtime DSN (today's behaviour).
     Read at call time; never logged (it carries credentials)."""
-    from .config import get_db_url  # lazy: config re-exports this module (no import cycle)
+    from . import get_db_url  # lazy: config re-exports this module (no import cycle)
 
     return (os.environ.get("AGENTOS_DB_MIGRATE_URL") or "").strip() or get_db_url(default)
 
@@ -345,7 +345,7 @@ def assert_no_dev_s3_fallback(environment: str, *, endpoint: str | None,
     (``config_fallback.DEV_S3_ENDPOINT`` / ``DEV_S3_ACCESS_KEY`` / ``DEV_S3_SECRET_KEY``).
     Raises naming the KEY, never its value. Non-production tiers pass untouched (dev keeps
     its defaults)."""
-    from .config_fallback import DEV_S3_ACCESS_KEY, DEV_S3_ENDPOINT, DEV_S3_SECRET_KEY
+    from services.api.config.fallback import DEV_S3_ACCESS_KEY, DEV_S3_ENDPOINT, DEV_S3_SECRET_KEY
 
     if not is_production_environment(environment):
         return
@@ -394,7 +394,7 @@ def get_df_dual_write() -> bool:
 # services/tests/_reexport_guard.py (shared with the services.time_utils clock),
 # exercised via test_config_owner_split_4p.
 # A getter added to a carved owner LATER is re-exported too (same pinned contract).
-from .config_integrations import (  # noqa: E402,F401  (re-export — pre-split import path)
+from services.api.config.integrations import (  # noqa: E402,F401  (re-export — pre-split import path)
     IDP_ALIAS_PATTERN, get_approval_ticket_domains, get_approval_ticket_read_enabled,
     get_approval_title_templates, get_bi_base_url, get_bi_export_timeout_ms, get_bi_report_path,
     get_bi_url_for_tenant, get_cqt_base_url, get_cqt_base_url_for_tenant,
@@ -409,7 +409,7 @@ from .config_integrations import (  # noqa: E402,F401  (re-export — pre-split 
     get_mcp_transport, get_platform_environment, get_portal_public_url, get_ticket_browse_url,
     m365_live, m365_live_source, m365_max_response_bytes, m365_retry_attempts, m365_timeout_s,
 )
-from .config_environments import (  # noqa: E402,F401  (re-export — pre-split import path)
+from services.api.config.environments import (  # noqa: E402,F401  (re-export — pre-split import path)
     CI_ENVIRONMENTS,
     DEVELOPMENT_ENVIRONMENTS,
     PRODUCTION_ENVIRONMENTS,
@@ -421,7 +421,7 @@ from .config_environments import (  # noqa: E402,F401  (re-export — pre-split 
     is_production_environment,
     resolve_dev_auth,
 )
-from .config_llm import (  # noqa: E402,F401  (re-export — pre-split import path)
+from services.api.config.llm import (  # noqa: E402,F401  (re-export — pre-split import path)
     endpoint_is_internal, tier_is_self_hosted,
     get_decision_tier_config,
     get_image_fetch_timeout_s,

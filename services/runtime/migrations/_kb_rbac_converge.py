@@ -35,7 +35,7 @@ def _hr_target_roles(permission_key: str) -> list[str]:
     :data:`KB_RIGHTS_ROLES` for the two rights R-20 names. Fails loud on an unknown role —
     ``auth.VALID_ROLES`` stays the single source of role IDENTITIES."""
     from services.api.auth import VALID_ROLES
-    from services.api.permissions import PERMISSIONS
+    from services.api.auth.permissions import PERMISSIONS
 
     unknown = [r for r in KB_RIGHTS_ROLES if r not in VALID_ROLES]
     if unknown:

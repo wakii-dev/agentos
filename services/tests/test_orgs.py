@@ -5,9 +5,10 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from services.api import app as app_mod, auth_routes
+from services.api.auth import routes as auth_routes
+from services.api import app as app_mod
 from services.api import bot_detail, orgs
-from services.api.auth_local import hash_password
+from services.api.auth.local import hash_password
 from services.api.config import get_db_url
 
 import psycopg

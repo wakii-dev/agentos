@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from services.api.guard_plane_settings import GuardPlaneSettings
+from services.api.config.guard_plane_settings import GuardPlaneSettings
 from services.runtime.ai.guard import engine, guard_plane_input
 from services.tests._guard_plane_input_support import CONN, HI_RU, gp_verdict, install
 

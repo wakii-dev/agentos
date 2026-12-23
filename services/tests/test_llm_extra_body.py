@@ -12,7 +12,7 @@ import json
 import httpx
 import pytest
 
-from services.api import config_llm
+from services.api.config import llm as config_llm
 from services.runtime.ai import llm_openai_compat, llm_openai_compat_stream as oai_stream
 
 

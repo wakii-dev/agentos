@@ -13,7 +13,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from services.api.config_llm import LLMTierNotConfiguredError, get_llm_tier_config
+from services.api.config.llm import LLMTierNotConfiguredError, get_llm_tier_config
 from services.runtime.ai.llm_service import LLMService, _breaker_lock, _breakers
 
 HAIKU55 = "claude-haiku-5-5"

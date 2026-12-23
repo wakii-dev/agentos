@@ -19,7 +19,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .auth_routes import _require_role
+from .auth.routes import _require_role
 from .config import (
     get_claude_projects_dir,
     get_orchestration_db_path,

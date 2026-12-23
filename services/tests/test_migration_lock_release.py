@@ -267,7 +267,8 @@ def test_migrate_main_runs_phase4b_and_4c_under_the_short_lock_timeout(monkeypat
     the phase-4 DDL must not inherit "no lock_timeout" (infinite queue wait) from the reset."""
     import psycopg
 
-    from services.api import config as api_config, config_infra
+    from services.api.config import infra as config_infra
+    from services.api import config as api_config
     from services.runtime import migrate, migrations_phase4b, migrations_phase4c
 
     conn = FakePgConn()

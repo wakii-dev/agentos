@@ -4,9 +4,10 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from services.api import auth_routes, repo_admin
+from services.api.auth import routes as auth_routes
+from services.api import repo_admin
 from services.api.app import app
-from services.api.auth_local import hash_password
+from services.api.auth.local import hash_password
 
 APPKEY = "test-key-for-rbac-suite"
 

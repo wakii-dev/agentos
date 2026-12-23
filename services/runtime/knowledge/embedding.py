@@ -290,8 +290,8 @@ def get_embedding_provider() -> EmbeddingProvider:
         get_embedding_dim,
         get_embedding_model,
     )
-    from services.api.config_flags import get_embedding_model_revision
-    from services.api.config_tunables import (
+    from services.api.config.flags import get_embedding_model_revision
+    from services.api.config.tunables import (
         get_embedding_api_key,
         get_embedding_base_url,
         get_embedding_local_files_only,

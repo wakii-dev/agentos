@@ -1,4 +1,4 @@
-"""The ONE permission evaluator (role-parameterization P0 §D-4 — approved
+﻿"""The ONE permission evaluator (role-parameterization P0 §D-4 — approved
 2026-06-10).
 
 Every authorization decision flows through :func:`authorize` — the single door
@@ -33,7 +33,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-from .auth_claims import IMPLICIT_ROLES
+from .claims import IMPLICIT_ROLES
 from .legacy_role_map import LEGACY_ROLE_MAP, virtual_assignments
 from services.runtime._engine_stub import EngineRemovedClass
 GLOBAL_ROLES = EngineRemovedClass
@@ -153,7 +153,7 @@ def authorize(p, permission_key: str, domain_ctx: str | None = None,
         _emit_telemetry(p, permission_key, tenant_id, legacy, parameterized,
                         mismatch, domain_ctx)
 
-    from .config_flags import rbac_parameterized_enabled
+    from services.api.config.flags import rbac_parameterized_enabled
 
     use_new = rbac_parameterized_enabled(tenant_id=tenant_id)
     return Decision(
@@ -232,7 +232,7 @@ def capabilities_for(p) -> list[str]:
 # at import so a future role addition without a map entry fails the boot, not
 # the dashboards.
 def _assert_map_covers_valid_roles() -> None:
-    from .auth import VALID_ROLES
+    from . import VALID_ROLES
 
     if isinstance(GLOBAL_ROLES, type):
         return  # engine stubbed (donor skeleton): registry absent, nothing to validate

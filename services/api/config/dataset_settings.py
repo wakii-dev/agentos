@@ -7,7 +7,7 @@ except ImportError:  # pragma: no cover
     def Field(**kw):  # type: ignore
         return kw.get("default")
 
-from .kb_serving_settings import KbServingSettings
+from services.api.config.kb_serving_settings import KbServingSettings
 
 
 class DatasetSettings(KbServingSettings):  # type: ignore[misc]

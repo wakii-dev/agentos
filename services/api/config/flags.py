@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import os
 
-from .config_flag_overrides import settings  # lazy handle — no import-time edge to config
+from services.api.config.flag_overrides import settings  # lazy handle — no import-time edge to config
 
 
 def rbac_parameterized_enabled(*, tenant_id: str | None = None) -> bool:
@@ -499,8 +499,8 @@ def seed_demo_packs_enabled() -> bool:
     return os.environ.get("AGENTOS_SEED_DEMO_PACKS", "0").strip().lower() in (
         "1", "true", "yes")
 
-from .config_flag_overrides import _legacy_flag_override, _tenant_flag_override, _tenant_str_override  # noqa: E402,F401  (re-export, tail import keeps the size split)
-from .config_flags_extra import (  # noqa: E402,F401  (re-export — config.py / admin_flags.py import these from here)
+from services.api.config.flag_overrides import _legacy_flag_override, _tenant_flag_override, _tenant_str_override  # noqa: E402,F401  (re-export, tail import keeps the size split)
+from services.api.config.flags_extra import (  # noqa: E402,F401  (re-export — config.py / admin_flags.py import these from here)
     ANALYZER_MODES, analyzer_mode, analyzer_mode_source,
     price_crawler_live, price_crawler_live_source,
     social_publish_live, social_publish_live_source,

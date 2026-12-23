@@ -1,4 +1,4 @@
-"""RBAC permission registry (config-sot P4, §3D — RBAC matrix).
+﻿"""RBAC permission registry (config-sot P4, §3D — RBAC matrix).
 
 The ~20 scattered per-endpoint role-group tuples (``_READ_ROLES`` /
 ``_WRITE_ROLES`` / ``_ADMIN_ROLES`` / ``_BUILDER_ROLES`` / ``_MCP_ROLES`` /
@@ -35,7 +35,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .auth import IMPLICIT_ROLES, TENANT_MEMBER_ROLE, VALID_ROLES
+from . import IMPLICIT_ROLES, TENANT_MEMBER_ROLE, VALID_ROLES
 from .legacy_role_map import LEGACY_ROLE_MAP
 
 # Canonical finance read group (metrics / diagnosis / goals / inbox read / sse run

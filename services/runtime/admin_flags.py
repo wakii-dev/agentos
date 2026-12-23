@@ -219,13 +219,13 @@ def _intake_mask_open_source() -> str:
 
 
 def _intake_from_example_default() -> bool:
-    from services.api.config_flags import intake_from_example_enabled
+    from services.api.config.flags import intake_from_example_enabled
 
     return intake_from_example_enabled()
 
 
 def _intake_from_example_source() -> str:
-    from services.api.config_flags import intake_from_example_source
+    from services.api.config.flags import intake_from_example_source
 
     return intake_from_example_source()
 

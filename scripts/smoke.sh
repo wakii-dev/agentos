@@ -39,7 +39,7 @@ PG_URL="${AGENTOS_DB_URL:-postgresql://localhost:5432/agentos_dev}"
 AGENTOS_DB_URL="$PG_URL" "$PY" -m services.runtime.migrate >/tmp/agentos-smoke-migrate.log 2>&1 \
   || fail "migration hỏng (xem /tmp/agentos-smoke-migrate.log)"
 AGENTOS_DB_URL="$PG_URL" "$PY" -c "
-from services.api.create_user import create_user
+from services.api.auth.create_user import create_user
 create_user('smoke@agentos.local', 'smoke-pass-1', 'member')" >/dev/null 2>&1
 
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/auth/login" -H 'Content-Type: application/json' \

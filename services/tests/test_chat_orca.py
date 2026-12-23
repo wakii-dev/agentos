@@ -4,9 +4,10 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from services.api import auth_routes, chat_orca, company_live
+from services.api.auth import routes as auth_routes
+from services.api import chat_orca, company_live
 from services.api.app import app
-from services.api.auth_local import hash_password
+from services.api.auth.local import hash_password
 from services.api.orca_rpc import OrcaRpcError
 
 _ADMIN_HASH = hash_password("pw")

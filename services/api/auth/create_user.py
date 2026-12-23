@@ -15,7 +15,7 @@ import sys
 
 import psycopg
 
-from services.api.auth_local import hash_password
+from services.api.auth.local import hash_password
 from services.api.config import get_db_url
 
 

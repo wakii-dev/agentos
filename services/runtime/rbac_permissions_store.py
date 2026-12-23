@@ -80,7 +80,7 @@ def _implicit_on_admin_floor(permission_key: str, roles: Any) -> list[str]:
     baseline every tenant member gets — the generic admin-floor rule, not a
     per-permission special case."""
     from services.api.auth import IMPLICIT_ROLES
-    from services.api.permissions import is_admin_floor
+    from services.api.auth.permissions import is_admin_floor
     if not is_admin_floor(permission_key):
         return []
     return sorted({r for r in roles if isinstance(r, str)} & IMPLICIT_ROLES)
@@ -115,7 +115,7 @@ def _validate_write(permission_key: str, roles: list[str]) -> list[str]:
     * admin-floor permission MUST keep ``platform.admin`` (no orphaning admins)
       and MUST NOT carry an implicit role (``tenant.member``) — see
       :func:`_implicit_on_admin_floor`."""
-    from services.api.permissions import ADMIN_FLOOR_ROLE, is_admin_floor
+    from services.api.auth.permissions import ADMIN_FLOOR_ROLE, is_admin_floor
     if not isinstance(roles, (list, tuple)) or not roles:
         raise RbacValidationError("roles must be a non-empty list")
     valid = _valid_roles()
@@ -153,7 +153,7 @@ class _InMemoryRbacStore:
 
     @staticmethod
     def _seed_rows() -> dict[str, dict[str, Any]]:
-        from services.api.permissions import PERMISSIONS
+        from services.api.auth.permissions import PERMISSIONS
         now = now_iso()
         return {
             p.key: {
@@ -186,7 +186,7 @@ class _InMemoryRbacStore:
                 label = row["label"]
             else:
                 version = 1
-                from services.api.permissions import PERMISSIONS
+                from services.api.auth.permissions import PERMISSIONS
                 label = PERMISSIONS[permission_key].label
             new_row = {
                 "permission_key": permission_key,
@@ -236,7 +236,7 @@ class _PgRbacStore(PgConnMixin):
 
     def set(self, permission_key: str, roles: list[str], updated_by: str) -> dict[str, Any]:
         from psycopg.types.json import Json
-        from services.api.permissions import PERMISSIONS
+        from services.api.auth.permissions import PERMISSIONS
         with self._conn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -368,7 +368,7 @@ def get_roles(permission_key: str) -> list[str]:
     that drift class and self-heals every env on deploy — no data migration. Not
     routed through the row cache; VALID_ROLES is import-constant so the cost is a
     cheap sorted() and there is nothing stale to cache."""
-    from services.api.permissions import default_roles, is_open_to_all
+    from services.api.auth.permissions import default_roles, is_open_to_all
     if is_open_to_all(permission_key):  # dynamic: VALID_ROLES − IMPLICIT, ignore DB row
         return _open_to_all_roles()
     code_default = default_roles(permission_key)  # KeyError if unknown (by contract)
@@ -391,7 +391,7 @@ def list_permissions() -> list[dict[str, Any]]:
     or default), default roles, label, source ('db' | 'default'), version,
     updated_by/at. FAIL-SAFE: a DB error falls back to the in-code defaults so the
     admin UI still renders the (read-only) code state."""
-    from services.api.permissions import PERMISSIONS
+    from services.api.auth.permissions import PERMISSIONS
     by_key: dict[str, dict[str, Any]] = {}
     try:
         for row in _get_store().list_all():
@@ -452,7 +452,7 @@ def set_roles(permission_key: str, roles: list[str], *, updated_by: str) -> dict
 
     Raises RbacNotFoundError (unknown permission_key), RbacValidationError (unknown
     role / empty / would orphan platform.admin)."""
-    from services.api.permissions import PERMISSIONS, is_open_to_all
+    from services.api.auth.permissions import PERMISSIONS, is_open_to_all
     if permission_key not in PERMISSIONS:
         raise RbacNotFoundError(f"unknown permission {permission_key!r}")
     # OQ-1 = Cách A: open-to-all permissions resolve dynamically to VALID_ROLES and

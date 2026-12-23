@@ -461,7 +461,7 @@ if BaseSettings is object:  # pragma: no cover - only when pydantic-settings is 
     # TD-0114 [P3]: the pydantic-missing ``_Fallback`` (mirrors every Settings field via
     # os.environ) lives in config_fallback.py to keep this module under the 500-LOC
     # ceiling. TD-0112 [P2] normalises ``_Fallback.environment`` there.
-    from .config_fallback import _Fallback  # noqa: E402  (re-import — single config surface)
+    from .fallback import _Fallback  # noqa: E402  (re-import — single config surface)
     settings = _Fallback()  # type: ignore
 else:
     # TD-0609 [P1]: no catch-all here. A malformed env value (e.g. "4096'") is a
@@ -922,7 +922,7 @@ JWT_DEV_SECRET = settings.dev_jwt_secret
 # Imported HERE rather than relying on the re-export block at the end of this module: that
 # block runs after this guard, and the guard must not be reordered below the constants that
 # consumers read.
-from .config_infra import classify_environment, resolve_dev_auth  # noqa: E402
+from .infra import classify_environment, resolve_dev_auth  # noqa: E402
 # Inverted from a blocklist on 2026-07-27 (TD-0126/TD-0110). The old test was
 # ``environment in ("production", "staging")``, which left dev auth ENABLED for every name
 # it did not recognise — measured: AGENTOS_ENVIRONMENT=prod kept DEV_AUTH=True while the
@@ -946,9 +946,9 @@ if DEV_AUTH and not JWT_DEV_SECRET:
 
 # ── Re-export per-tenant tunables (config-sot P3) ────────────────────────────
 # Imported at the END so ``settings`` already exists when ``config_tunables``
-# does ``from .config import settings`` (avoids an import cycle). Callers keep
+# does ``from . import settings`` (avoids an import cycle). Callers keep
 # importing these from ``services.api.config`` — the single config surface.
-from .config_tunables import (  # noqa: E402,F401  (late import to avoid cycle; re-export)
+from .tunables import (  # noqa: E402,F401  (late import to avoid cycle; re-export)
     bottleneck_min_sample,
     bottleneck_pending_sla_hours,
     bottleneck_weight_blocked,
@@ -963,9 +963,9 @@ from .config_tunables import (  # noqa: E402,F401  (late import to avoid cycle; 
 
 # ── Re-export feature-flag + policy accessors (config-sot P5 split) ───────────
 # Late import (after ``settings`` exists) — ``config_flags`` does
-# ``from .config import settings``. Callers keep importing these from
+# ``from . import settings``. Callers keep importing these from
 # ``services.api.config``.
-from .config_flags import (  # noqa: E402,F401  (late import to avoid cycle; re-export)
+from .flags import (  # noqa: E402,F401  (late import to avoid cycle; re-export)
     ANALYZER_MODES,
     ai_synthetic_only,
     ai_synthetic_only_source,
@@ -1012,7 +1012,7 @@ from .config_flags import (  # noqa: E402,F401  (late import to avoid cycle; re-
 # ── Re-export infra env accessors (config-sot P5 / B7) ───────────────────────
 # ``config_infra`` reads no module-level state from config.py, so this can import
 # at any point; kept here next to the other re-exports for a single surface.
-from .config_infra import (  # noqa: E402,F401  (re-export — single config surface)
+from .infra import (  # noqa: E402,F401  (re-export — single config surface)
     get_api_base,
     get_api_internal_url,
     get_bi_base_url,

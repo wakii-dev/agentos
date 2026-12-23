@@ -87,7 +87,7 @@ _SCOPE: contextvars.ContextVar[Scope | None] = contextvars.ContextVar(
 
 
 def _self_hosted(tier: str) -> bool:
-    from services.api.config_llm import tier_is_self_hosted
+    from services.api.config.llm import tier_is_self_hosted
 
     return tier_is_self_hosted(tier)
 
