@@ -70,9 +70,11 @@ def _org_repos(org_id: str) -> set[str]:
     }
 
 
-async def _ensure_worktree(org_id: str, ticket_id: str, repo: str) -> str:
+async def _ensure_worktree(
+    org_id: str, ticket_id: str, repo: str, bot_id: str = ""
+) -> str:
     """Fullflow bắt buộc worktree riêng — tạo `epic-<ticket prefix>` từ repo
-    + mở room team-chat cho worktree đó."""
+    + mở room team-chat cho worktree đó (captain = bot nhận ticket)."""
     ticket = _ticket(ticket_id)
     if ticket and ticket["worktree_id"]:
         return ticket["worktree_id"]
@@ -85,7 +87,10 @@ async def _ensure_worktree(org_id: str, ticket_id: str, repo: str) -> str:
         raise OrcaRpcError("worktree.create không trả id")
     wt_path = wt.get("path") or (wt_id.split("::", 1)[-1] if "::" in wt_id else "")
     if wt_path:
-        open_room_for_worktree(name, wt_path, repo, ticket["title"] if ticket else name)
+        open_room_for_worktree(
+            name, wt_path, repo, ticket["title"] if ticket else name,
+            captain_session_id=bot_id,
+        )
     _exec("UPDATE tickets SET worktree_id=%s WHERE id=%s", (wt_id, ticket_id))
     return wt_id
 
@@ -143,7 +148,7 @@ async def create_ticket(request: Request) -> dict[str, Any]:
         if not repo:
             raise HTTPException(409, "fullflow cần org có ít nhất 1 repo")
         try:
-            worktree_id = await _ensure_worktree(org_id, ticket_id, repo)
+            worktree_id = await _ensure_worktree(org_id, ticket_id, repo, bot_id or "")
         except (OrcaRpcError, asyncio.TimeoutError) as exc:
             raise HTTPException(502, f"tạo worktree lỗi: {exc}") from exc
     _exec(

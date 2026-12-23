@@ -220,7 +220,7 @@ def test_fullflow_tạo_worktree_riêng(
     counter: list = []
     _mock_expander(monkeypatch, counter)
 
-    async def fake_ensure(org_id: str, ticket_id: str, repo: str) -> str:
+    async def fake_ensure(org_id: str, ticket_id: str, repo: str, bot_id: str = "") -> str:
         harness._exec("UPDATE tickets SET worktree_id=%s WHERE id=%s",
                       ("wt_epic_1", ticket_id))
         return "wt_epic_1"
@@ -295,16 +295,15 @@ def test_worktree_mở_room_team_chat(
     monkeypatch.setattr(harness_watch, "_team_chat_db", lambda: db)
 
     room_id = harness_watch.open_room_for_worktree(
-        "epic-abc123", "/tmp/wt/epic", "agentos", "Feature lớn")
+        "epic-abc123", "/tmp/wt/epic", "agentos", "Feature lớn", captain_session_id="sess_b1")
     assert room_id == "epic-abc123"
-    # idempotent — gọi lại không lỗi, không nhân bản
     assert harness_watch.open_room_for_worktree(
         "epic-abc123", "/tmp/wt/epic", "agentos", "Feature lớn") == "epic-abc123"
 
     con = sqlite3.connect(db)
-    rows = con.execute("SELECT id, worktree, status, repo FROM rooms").fetchall()
+    rows = con.execute("SELECT id, worktree, status, repo, captain_session_id FROM rooms").fetchall()
     con.close()
-    assert rows == [("epic-abc123", "/tmp/wt/epic", "open", "agentos")]
+    assert rows == [("epic-abc123", "/tmp/wt/epic", "open", "agentos", "sess_b1")]
 
 
 def test_quickfix_đang_chạy_409_ticket_mới(
@@ -757,7 +756,7 @@ def test_tick_không_giao_checkpoint_cho_bot(
     counter: list = []
     _mock_expander(monkeypatch, counter)
 
-    async def fake_ensure(org_id: str, ticket_id: str, repo: str) -> str:
+    async def fake_ensure(org_id: str, ticket_id: str, repo: str, bot_id: str = "") -> str:
         harness._exec("UPDATE tickets SET worktree_id=%s WHERE id=%s",
                       ("wt_epic_1", ticket_id))
         return "wt_epic_1"
@@ -801,7 +800,7 @@ def test_approve_checkpoint_người_thật(
     counter: list = []
     _mock_expander(monkeypatch, counter)
 
-    async def fake_ensure(org_id: str, ticket_id: str, repo: str) -> str:
+    async def fake_ensure(org_id: str, ticket_id: str, repo: str, bot_id: str = "") -> str:
         harness._exec("UPDATE tickets SET worktree_id=%s WHERE id=%s",
                       ("wt_epic_1", ticket_id))
         return "wt_epic_1"
@@ -979,3 +978,4 @@ def test_inv4_bot_bỏ_qua_plan_gate(
     con.close()
     hits = [f for f in harness_watch.watchdog_findings() if f["kind"] == "plan_missing"]
     assert hits == []
+

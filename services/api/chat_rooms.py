@@ -9,6 +9,7 @@ Routes (prefix /team-chat):
 - GET  ""            — danh sách room + tin gần nhất
 - GET  "/{id}/messages?limit=80" — tin trong room (cũ → mới)
 - POST "/{id}/messages" {text} — gửi qua CLI team-chat send --channel
+- PATCH "/{id}/captain" {sessionId} — gắn captain room (wake theo room)
 """
 from __future__ import annotations
 
@@ -21,7 +22,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 
 from services.api.auth_routes import _require_role
-from services.api.bot_detail import OrcaRpcError, _mutate, _ro_rows
+from services.api.bot_detail import OrcaRpcError, _mutate, _ro_rows, _sql_write
 
 router = APIRouter(prefix="/team-chat", tags=["chat-rooms"])
 
@@ -86,6 +87,46 @@ async def room_messages(room_id: str, request: Request, limit: int = 80) -> dict
     return {"room": room_id, "messages": out}
 
 
+@router.patch("/{room_id}/captain")
+async def set_room_captain(room_id: str, request: Request) -> dict[str, Any]:
+    """Gắn captain (bot session) cho room — wake theo room thay vì theo ticket."""
+    claims = _require_role(request, "tasks.dispatch")
+    body = await request.json()
+    session_id = str(body.get("sessionId") or "").strip()
+    if not session_id:
+        raise HTTPException(422, "sessionId bắt buộc")
+    db = _chat_db()
+    if not db:
+        raise HTTPException(503, "team-chat.db không có")
+    if not _ro_rows(db, "SELECT id FROM rooms WHERE id=? AND status='open'", (room_id,)):
+        raise HTTPException(404, "room không tồn tại hoặc đã đóng")
+    _sql_write(db, "UPDATE rooms SET captain_session_id=? WHERE id=? AND status='open'",
+               (session_id, room_id))
+    return {"room": room_id, "captainSessionId": session_id, "decidedBy": claims["sub"]}
+
+
+async def _wake_room(db_path: Path | None, room_id: str, text: str) -> str | None:
+    """Wake bot đọc tin room: captain_session_id của room ưu tiên, không có →
+    bot gắn ticket epic (luồng cũ). Trả session id đã wake, None nếu không wake."""
+    session = ""
+    rows = _ro_rows(db_path, "SELECT captain_session_id FROM rooms WHERE id=?", (room_id,))
+    session = (rows[0].get("captain_session_id") if rows else "") or ""
+    if not session and room_id.startswith("epic-tk_"):
+        from services.api.orgs import _rows
+
+        tid = room_id.removeprefix("epic-")
+        trows = _rows("SELECT bot_id, status FROM tickets WHERE id=%s", (tid,))
+        if trows and trows[0].get("status") == "running":
+            session = trows[0].get("bot_id") or ""
+    if not session:
+        return None
+    try:
+        await _mutate("agent.send", {"id": session, "text": text})  # naming-ignore: tên method/key RPC của orca
+    except (OrcaRpcError, asyncio.TimeoutError):
+        return None  # wake fail không cản gửi tin — watchdog INV báo bot kẹt
+    return session
+
+
 @router.post("/{room_id}/messages")
 async def send_message(room_id: str, request: Request) -> dict[str, Any]:
     claims = _require_role(request, "tasks.dispatch")
@@ -107,20 +148,10 @@ async def send_message(room_id: str, request: Request) -> dict[str, Any]:
         raise HTTPException(502, f"team-chat CLI lỗi: {exc.stderr[:200] if exc.stderr else exc}") from exc
     except subprocess.SubprocessError as exc:
         raise HTTPException(502, f"team-chat CLI không chạy được: {exc}") from exc
-    # Room epic có bot gắn → wake bot đọc tin (bot done/idle không tự biết).
-    wake = None
-    if room_id.startswith("epic-tk_"):
-        from services.api.orgs import _rows
-
-        tid = room_id.removeprefix("epic-")
-        trows = _rows("SELECT bot_id, status FROM tickets WHERE id=%s", (tid,))
-        bot_id = (trows[0]["bot_id"] if trows else "") or ""
-        if bot_id and trows[0].get("status") == "running":
-            try:
-                await _mutate("agent.send", {"id": bot_id, "text": (  # naming-ignore: tên method/key RPC của orca
-                    f"[PORTAL] {claims['sub']} trả lời room #{room_id}: {text[:300]}"
-                )})
-                wake = bot_id
-            except (OrcaRpcError, asyncio.TimeoutError):
-                pass  # wake fail không cản gửi tin — watchdog INV báo bot kẹt
+    # Room có captain (hoặc fallback bot ticket epic) → wake bot đọc tin
+    # (bot done/idle không tự biết).
+    wake = await _wake_room(
+        _chat_db(), room_id,
+        f"[PORTAL] {claims['sub']} trả lời room #{room_id}: {text[:300]}",
+    )
     return {"room": room_id, "sent": True, "wakeBotId": wake}

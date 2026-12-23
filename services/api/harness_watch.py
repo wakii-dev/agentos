@@ -129,28 +129,28 @@ def _team_chat_db() -> Path | None:
     return None
 
 
-def open_room_for_worktree(name: str, path: str, repo: str, feature: str) -> str | None:
+def open_room_for_worktree(name: str, path: str, repo: str, feature: str,
+                           captain_session_id: str = "") -> str | None:
     """Room team-chat cho worktree mới (B chốt: tạo worktree = mở room).
 
     Ghi thẳng rooms sqlite đúng schema Wakii (DB-only CEO 10/11), idempotent
-    (INSERT OR IGNORE) — room gắn worktree path + feature + repo."""
+    (INSERT OR IGNORE) — room gắn worktree + captain; db cũ thiếu cột → tự ALTER."""
     db = _team_chat_db()
     if db is None:
         return None
     con = sqlite3.connect(db, timeout=5.0)  # guardrail-ignore: db runtime của orca/Wakii
     try:
         con.execute("PRAGMA busy_timeout=5000")
+        try:
+            con.execute("ALTER TABLE rooms ADD COLUMN captain_session_id TEXT")
+        except sqlite3.OperationalError:  # guardrail-ignore: db runtime của orca/Wakii
+            pass  # cột đã có (migration app chạy trước)
         con.execute(
-            "INSERT OR IGNORE INTO rooms (id, worktree, status, feature, repo, meta, created_at) "
-            "VALUES (?,?,'open',?,?,?,?)",
-            (
-                name[:32],
-                path,
-                feature[:200],
-                repo,
-                json.dumps({"harness": True}, ensure_ascii=False),
-                int(time.time() * 1000),
-            ),
+            "INSERT OR IGNORE INTO rooms (id, worktree, status, feature, repo, meta, "
+            "created_at, captain_session_id) VALUES (?,?,'open',?,?,?,?,?)",
+            (name[:32], path, feature[:200], repo,
+             json.dumps({"harness": True}, ensure_ascii=False), int(time.time() * 1000),
+             captain_session_id or None),
         )
         con.commit()
     except sqlite3.Error:  # guardrail-ignore: db runtime của orca/Wakii
@@ -367,6 +367,9 @@ def watchdog_findings() -> list[dict[str, Any]]:
     )
     dispatched_ids = {r["id"] for r in live}
     inflight: dict[tuple[str, str], int] = {}
+    tc = _team_chat_db()  # INV 5: worktree epic mà room chat mở khớp thiếu
+    open_rooms = ({r["id"] for r in _ro_rows(tc, "SELECT id FROM rooms WHERE status='open'")}
+                  if tc else None)
     for t in tickets:
         root = t.get("root_task_id") or ""
         if not root:
@@ -389,6 +392,14 @@ def watchdog_findings() -> list[dict[str, Any]]:
                     "ticketId": t["id"],
                 }
             )
+        # INV 5: room thiếu → bot không có nơi báo cáo (không đọc được db → bỏ qua)
+        if (t["route"] == "fullflow" and t["worktree_id"] and open_rooms is not None
+                and room not in open_rooms):
+            findings.append({
+                "kind": "worktree_stale", "severity": "error", "ticketId": t["id"],
+                "room": room,
+                "message": f"Worktree {t['worktree_id']} chưa có room chat mở (#{room})",
+            })
         # INV 4: phase bot dispatched mà room chưa có [PLAN] nhãn ticket sau
         # thời điểm dispatch → bot bỏ qua plan-gate (execute flow bắt buộc plan)
         for row in live:
