@@ -170,11 +170,11 @@ async def resolve_gate(gate_id: str, request: Request) -> dict[str, Any]:
         if plan_rows:
             from services.api.harness_watch import record_gate_decision
 
+            ok = resolution.lower().startswith(("approv", "pass", "duyệt"))
             _sql_write(
                 _team_chat_db(),
-                "UPDATE gates SET status='approved', resolved_at=? "
-                "WHERE id=? AND status='pending'",
-                (int(time.time() * 1000), gate_id),
+                "UPDATE gates SET status=?, resolved_at=? WHERE id=? AND status='pending'",
+                ("approved" if ok else "rejected", int(time.time() * 1000), gate_id),
             )
             m = re.search(r"\[TICKET:(tk_[0-9a-f]+)\]", plan_rows[0]["plan"] or "")
             ticket_id = m.group(1) if m else ""
@@ -189,7 +189,6 @@ async def resolve_gate(gate_id: str, request: Request) -> dict[str, Any]:
                 trows = _rows("SELECT bot_id FROM tickets WHERE id=%s", (ticket_id,))
                 bot_id = (trows[0]["bot_id"] if trows else "") or ""
             if bot_id:
-                ok = resolution.lower().startswith(("approv", "pass", "duyệt"))
                 try:
                     await _mutate("agent.send", {"id": bot_id, "text": (  # naming-ignore: tên method/key RPC của orca
                         f"[GATE] Plan [TICKET:{ticket_id}] "

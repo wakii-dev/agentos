@@ -215,8 +215,12 @@ def _chat_db(tmp_path, captain: str | None = None):
 def test_patch_room_captain_ghi_db(
     client: TestClient, tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from services.api import chat_rooms
+    from services.api import chat_rooms, orgs
 
+    async def fake_call(method, params=None, **kw):
+        return {"agents": [{"orcaSessionId": "sess-9", "title": "Dev", "kind": "chat"}]}  # naming-ignore: tên method/key RPC của orca
+
+    monkeypatch.setattr(chat_rooms.get_client(), "call", fake_call)
     monkeypatch.setattr(chat_rooms, "_chat_db", lambda: _chat_db(tmp_path))
     _login(client, monkeypatch, "owner@x.local", "admin")
     r = client.patch("/team-chat/epic-tk_abc/captain", json={"sessionId": "sess-9"})
@@ -229,6 +233,64 @@ def test_patch_room_captain_ghi_db(
         "SELECT captain_session_id FROM rooms WHERE id='epic-tk_abc'").fetchone()[0]
     con.close()
     assert got == "sess-9"
+    # audit: set-captain là quyết định HITL → ghi gate_decisions kèm người thật
+    rows = orgs._rows(
+        "SELECT decided_by, action, note FROM gate_decisions WHERE gate_id='captain/epic-tk_abc'")
+    assert rows and rows[0]["decided_by"] == "owner@x.local"
+    assert rows[0]["action"] == "set-captain" and rows[0]["note"] == "sess-9"
+
+
+def test_patch_room_captain_session_lạ_422(
+    client: TestClient, tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """sessionId không có trong runtime orca → 422, không ghi db."""
+    import sqlite3
+
+    from services.api import chat_rooms
+
+    async def fake_call(method, params=None, **kw):
+        return {"agents": [{"orcaSessionId": "sess-9", "title": "Dev", "kind": "chat"}]}  # naming-ignore: tên method/key RPC của orca
+
+    monkeypatch.setattr(chat_rooms.get_client(), "call", fake_call)
+    monkeypatch.setattr(chat_rooms, "_chat_db", lambda: _chat_db(tmp_path))
+    _login(client, monkeypatch, "owner@x.local", "admin")
+    r = client.patch("/team-chat/epic-tk_abc/captain", json={"sessionId": "sess-lạ"})
+    assert r.status_code == 422
+    con = sqlite3.connect(tmp_path / "team-chat.db")
+    got = con.execute(
+        "SELECT captain_session_id FROM rooms WHERE id='epic-tk_abc'").fetchone()[0]
+    con.close()
+    assert got is None
+
+
+def test_worktree_room_bare_backfill_captain(
+    client: TestClient, tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Room bare argonaut tạo trước (captain NULL) → open_room_for_worktree backfill."""
+    import sqlite3
+
+    from services.api import harness_watch
+
+    db = tmp_path / "team-chat.db"
+    con = sqlite3.connect(db)
+    con.execute(
+        "CREATE TABLE rooms (id TEXT PRIMARY KEY, worktree TEXT, "
+        "status TEXT NOT NULL DEFAULT 'open', feature TEXT, repo TEXT, "
+        "meta TEXT DEFAULT '{}', created_at INTEGER)"
+    )
+    con.execute("INSERT INTO rooms (id, worktree, status) VALUES ('epic-bare','/tmp/wt','open')")
+    con.commit()
+    con.close()
+    monkeypatch.setattr(harness_watch, "_team_chat_db", lambda: db)
+
+    assert harness_watch.open_room_for_worktree(
+        "epic-bare", "/tmp/wt", "agentos", "Feature lớn",
+        captain_session_id="sess_b1") == "epic-bare"
+    con = sqlite3.connect(db)
+    rows = con.execute(
+        "SELECT id, worktree, status, repo, feature, captain_session_id FROM rooms").fetchall()
+    con.close()
+    assert rows == [("epic-bare", "/tmp/wt", "open", "agentos", "Feature lớn", "sess_b1")]
 
 
 def test_patch_room_captain_room_lạ_404(

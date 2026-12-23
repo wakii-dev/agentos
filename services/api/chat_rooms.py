@@ -22,7 +22,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 
 from services.api.auth_routes import _require_role
-from services.api.bot_detail import OrcaRpcError, _mutate, _ro_rows, _sql_write
+from services.api.bot_detail import OrcaRpcError, _mutate, _ro_rows, _sql_write, get_client
 
 router = APIRouter(prefix="/team-chat", tags=["chat-rooms"])
 
@@ -100,8 +100,19 @@ async def set_room_captain(room_id: str, request: Request) -> dict[str, Any]:
         raise HTTPException(503, "team-chat.db không có")
     if not _ro_rows(db, "SELECT id FROM rooms WHERE id=? AND status='open'", (room_id,)):
         raise HTTPException(404, "room không tồn tại hoặc đã đóng")
+    # sessionId phải là bot session sống trong runtime — không gán session lạ
+    try:
+        res = await get_client().call("agent.list", {}, timeout_s=8)  # naming-ignore: tên method/key RPC của orca
+    except (OrcaRpcError, asyncio.TimeoutError) as exc:
+        raise HTTPException(502, f"orca không với tới: {exc}") from exc
+    ids = {a.get("orcaSessionId") for a in res.get("agents", [])}  # naming-ignore: tên method/key RPC của orca
+    if session_id not in ids:
+        raise HTTPException(422, "sessionId không có trong runtime orca")
     _sql_write(db, "UPDATE rooms SET captain_session_id=? WHERE id=? AND status='open'",
                (session_id, room_id))
+    from services.api.harness_watch import record_gate_decision
+
+    record_gate_decision(f"captain/{room_id}", "", claims["sub"], "set-captain", session_id)
     return {"room": room_id, "captainSessionId": session_id, "decidedBy": claims["sub"]}
 
 

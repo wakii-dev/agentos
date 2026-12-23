@@ -131,12 +131,9 @@ def _team_chat_db() -> Path | None:
 
 def open_room_for_worktree(name: str, path: str, repo: str, feature: str,
                            captain_session_id: str = "") -> str | None:
-    """Room team-chat cho worktree mới (B chốt: tạo worktree = mở room).
-
-    Ghi thẳng rooms sqlite đúng schema Wakii (DB-only CEO 10/11), idempotent
-    (INSERT OR IGNORE) — room gắn worktree + captain; db cũ thiếu cột → tự ALTER."""
-    db = _team_chat_db()
-    if db is None:
+    """Room team-chat cho worktree mới (B chốt: tạo worktree = mở room), idempotent
+    (DB-only CEO 10/11) — room gắn worktree + captain; db cũ thiếu cột → tự ALTER."""
+    if (db := _team_chat_db()) is None:
         return None
     con = sqlite3.connect(db, timeout=5.0)  # guardrail-ignore: db runtime của orca/Wakii
     try:
@@ -148,10 +145,13 @@ def open_room_for_worktree(name: str, path: str, repo: str, feature: str,
         con.execute(
             "INSERT OR IGNORE INTO rooms (id, worktree, status, feature, repo, meta, "
             "created_at, captain_session_id) VALUES (?,?,'open',?,?,?,?,?)",
-            (name[:32], path, feature[:200], repo,
-             json.dumps({"harness": True}, ensure_ascii=False), int(time.time() * 1000),
-             captain_session_id or None),
-        )
+            (name[:32], path, feature[:200], repo, json.dumps({"harness": True}),
+             int(time.time() * 1000), captain_session_id or None))
+        con.execute(  # argonaut INSERT OR IGNORE room bare (captain NULL) → backfill
+            "UPDATE rooms SET captain_session_id=?, feature=COALESCE(feature,?), "
+            "repo=COALESCE(repo,?) WHERE id=? "
+            "AND (captain_session_id IS NULL OR captain_session_id='')",
+            (captain_session_id or None, feature[:200], repo, name[:32]))
         con.commit()
     except sqlite3.Error:  # guardrail-ignore: db runtime của orca/Wakii
         return None

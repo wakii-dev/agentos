@@ -450,3 +450,29 @@ def test_resolve_plan_gate_wake_bot(
     assert sent and sent[0][0] == "agent.send" and sent[0][1]["id"] == "bot-1"  # naming-ignore: tên method/key RPC của orca
     assert "ĐÃ DUYỆT" in sent[0][1]["text"]
     assert "tk_abc123def4" in sent[0][1]["text"]
+
+
+def test_resolve_plan_gate_từ_chối_rejected(
+    admin_client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Từ chối plan-gate phải ghi 'rejected' (không mở lane ghi của bot) + wake BỊ TỪ CHỐI."""
+    db = _mk_tc_db(tmp_path)
+    monkeypatch.setattr(company_gates, "_team_chat_db", lambda: db)
+    from services.api import orgs
+
+    monkeypatch.setattr(orgs, "_rows", lambda q, p: [{"bot_id": "bot-1"}])
+    sent: list[tuple[str, dict]] = []
+
+    async def fake_mutate(method: str, params: dict) -> None:
+        sent.append((method, params))
+
+    monkeypatch.setattr(company_gates, "_mutate", fake_mutate)
+    r = admin_client.post("/company/gates/pg1/resolve", json={"resolution": "Từ chối"})
+    assert r.status_code == 200, r.text
+    import sqlite3
+
+    con = sqlite3.connect(db)
+    row = con.execute("SELECT status FROM gates WHERE id='pg1'").fetchone()
+    con.close()
+    assert row[0] == "rejected"
+    assert sent and "BỊ TỪ CHỐI" in sent[0][1]["text"]
