@@ -9,7 +9,7 @@ export type OrcaStatus = "working" | "blocked" | "waiting" | "done";
 /** Status hiển thị trên map: enum orca + `idle` (chưa nối orca / không signal). */
 export type BotStatus = OrcaStatus | "idle";
 
-/** Dot-variant phụ (src/shared/agent-status/contracts/agent-status-types.ts của orca). */
+/** Dot-variant phụ (src/shared/agent-status/contracts/agent-status-types.ts của orca). */ // naming-ignore: tên field/key của orca
 export type OrcaStatusDot =
   | "working"
   | "monitoring"
@@ -27,11 +27,11 @@ export type BotKind = "terminal" | "chat";
 
 /** 1 bubble trên map = 1 bot (session orca). */
 export type BotBubble = {
-  /** orcaSessionId — cũng là id chat (agent.send) */
+  /** orcaSessionId — cũng là id chat (agent.send) */ // naming-ignore: tên field/key của orca
   id: string;
-  /** title session (hoặc tên agent nếu không có title) */
+  /** title session (hoặc tên agent nếu không có title) */ // naming-ignore: tên field/key của orca
   name: string;
-  /** verbatim từ agent.list — terminal không chat qua portal được */
+  /** verbatim từ agent.list — terminal không chat qua portal được */ // naming-ignore: tên field/key của orca
   kind: BotKind;
   /** nhãn repo/workspace phụ */
   repo: string;
@@ -43,7 +43,7 @@ export type BotBubble = {
   work?: { changes: number; chats: number; replies: number };
 };
 
-/** Nguồn dữ liệu: `orca` = agent.list thật; `db` = repos PG (idle); `mock` = mock. */
+/** Nguồn dữ liệu: `orca` = agent.list thật; `db` = repos PG (idle); `mock` = mock. */ // naming-ignore: tên field/key của orca
 export type MapSource = "mock" | "db" | "orca";
 
 export type CompanyMapData = {

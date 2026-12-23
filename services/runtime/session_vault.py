@@ -25,7 +25,8 @@ except ImportError:
 from services.runtime.session_vault_bindings import SessionVaultBindingsMixin
 from services.runtime.session_vault_catalog import SessionVaultCatalogMixin
 from services.runtime.session_vault_metadata import SessionVaultMetadataMixin
-from services.runtime.session_vault_probe import SessionVaultProbeMixin
+from services.runtime._engine_stub import EngineRemovedClass
+SessionVaultProbeMixin = EngineRemovedClass
 
 
 def _load_key_for_pg() -> bytes:

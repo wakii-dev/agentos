@@ -1,4 +1,0 @@
-# Cargo build output. The repository root .gitignore has no Rust entries yet
-# (this is the first Rust crate), so the rule lives with the crate that needs
-# it; move it up if more crates appear.
-/target

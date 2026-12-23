@@ -1,9 +1,0 @@
-{
-  "name": "finance_resubmit_v1",
-  "version": "1.0.0",
-  "action": "resubmit_invoices",
-  "effect": "escalate",
-  "required_human_role": "finance.tax_lead",
-  "description": "Resubmit hóa đơn thiếu lên e-invoice luôn cần Người duyệt (finance.tax_lead) review + approve. Không auto-submit theo threshold.",
-  "conditions": []
-}

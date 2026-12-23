@@ -1,6 +1,0 @@
-apiVersion: v2
-name: agentos-edge-gateway
-description: AgentOS Edge Gateway (device WSS fan-out, Rust/axum — ADR-0066)
-type: application
-version: 0.1.0
-appVersion: "0.1.0"

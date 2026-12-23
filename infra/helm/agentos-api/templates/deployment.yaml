@@ -224,35 +224,6 @@ spec:
             - secretRef:
                 name: {{ .Release.Name }}-secret
           env:
-            # Owner-pod WS routing (recording-owner-pod-ws-routing): this pod's own
-            # in-cluster IP, so a non-owning api replica can reverse-proxy a live
-            # recording's /stream WS (and /stop, /discard) to the pod that holds the
-            # browser context. Consumed via config.self_pod_addr().
-            - name: AGENTOS_POD_IP
-              valueFrom:
-                fieldRef:
-                  fieldPath: status.podIP
-            # TD-0521: the Edge Gateway's /internal/edge/* door checks ITS OWN secret
-            # (verify_edge_token), not BROWSER_WORKER_INTERNAL_TOKEN. Read from the SAME
-            # Secret the agentos-edge-gateway chart renders ({release}-secret, release
-            # "agentos-edge-gateway") so the two sides cannot drift. optional: a cluster
-            # without the gateway still starts, and the API then fails CLOSED (401).
-            - name: AGENTOS_EDGE_INTERNAL_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: agentos-edge-gateway-secret
-                  key: AGENTOS_EDGE_INTERNAL_TOKEN
-                  optional: true
-            # TD-0801: the BFF's /internal/bff/login/* door (verify_bff_token). Read from
-            # the Secret the agentos-bff chart renders (it generates + keeps the key), so
-            # the two sides cannot drift. optional: without the BFF the API still starts
-            # and the door fails CLOSED (401) ⇒ the BFF refuses password logins (503).
-            - name: AGENTOS_BFF_INTERNAL_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: agentos-bff-secret
-                  key: AGENTOS_BFF_INTERNAL_TOKEN
-                  optional: true
           {{- /* Issue #2230: the startupProbe fronts readiness + liveness, so a slow boot
                (migration advisory-lock wait, seeds, heavy imports) is never SIGKILLed by
                liveness; once it succeeds, liveness/readiness below run unchanged. */}}

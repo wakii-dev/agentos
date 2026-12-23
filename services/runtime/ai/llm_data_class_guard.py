@@ -41,7 +41,9 @@ from typing import Any, Iterator
 
 from prometheus_client import Counter
 
-from ..data_classes import merge_classes, personal_classes
+from services.runtime._engine_stub import _EngineRemoved, EngineRemovedClass
+merge_classes = _EngineRemoved('merge_classes')
+personal_classes = _EngineRemoved('personal_classes')
 
 logger = logging.getLogger("agentos.ai.llm_data_class_guard")
 
@@ -93,7 +95,7 @@ def _self_hosted(tier: str) -> bool:
 def _audit_store() -> Any:
     """The store refusal audits are written through (its OWN connection: a refused publish
     rolls the caller's transaction back). The platform DB; a test points it at its clone."""
-    from ..store import Store
+    Store = EngineRemovedClass
 
     return Store()
 
@@ -205,8 +207,10 @@ def _tiers_of(feature: str, model_tier: str, tenant_id: str | None, cur: Any) ->
     """Every tier a call may resolve to — the gateway's rules (``llm_service._resolve_tier``)
     with the tenant override read via ``cur``; an opt-in feature (ADR-0084) also counts its
     dedicated tier (conservative: the opt-in list may change after publish)."""
-    from .llm_feature_tier import FEATURE_OPT_IN_TIER, FEATURE_TIER
-    from .llm_service import _VALID_TIERS
+    from services.runtime._engine_stub import _EngineRemoved
+    FEATURE_OPT_IN_TIER = EngineRemovedClass
+    FEATURE_TIER = EngineRemovedClass
+    _VALID_TIERS = _EngineRemoved('_VALID_TIERS')
 
     if model_tier != "auto":
         return [model_tier if model_tier in _VALID_TIERS else "standard"]
@@ -280,7 +284,7 @@ def _row_classes(cur: Any, workflow_id: str, tenant_id: str | None) -> list:
 
 def _publish_hook(cur: Any, ctx: Any) -> None:
     """``set_published`` pre-publish hook (caller's cursor; no commit)."""
-    from ..workflow_versions.publish import PublishRefused
+    PublishRefused = EngineRemovedClass
 
     definition = _definition_of(cur, ctx)
     classes = merge_classes(_row_classes(cur, ctx.workflow_id, ctx.tenant_id),
@@ -300,9 +304,15 @@ def _publish_hook(cur: Any, ctx: Any) -> None:
 
 
 def _register() -> None:
-    from ..workflow_versions.published import register_pre_publish_hook
-
-    register_pre_publish_hook(HOOK_NAME, _publish_hook)
+    # Engine publish-pipeline đã bị xoá (dead-code cleanup) — hook registration là
+    # no-op thay vì fail: module harness vẫn sống để classify/redact khi gọi trực tiếp.
+    # Khôi phục khi engine quay lại (engine stub fail-loud như thiết kế).
+    try:
+        from services.runtime._engine_stub import _EngineRemoved
+        register_pre_publish_hook = _EngineRemoved('register_pre_publish_hook')
+        register_pre_publish_hook(HOOK_NAME, _publish_hook)
+    except NotImplementedError:
+        pass
 
 
 _register()

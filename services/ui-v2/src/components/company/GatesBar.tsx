@@ -1,0 +1,79 @@
+import { useState } from "react";
+import { defineMessages, t } from "@/lib/i18n";
+import type { PendingGate } from "@/lib/companyTypes";
+import type { WatchFinding } from "@/lib/session";
+
+/**
+ * Hàng "CẦN BẠN" — tất cả gate chờ duyệt của mọi bot gom 1 chỗ (B chốt
+ * 2026-12-22: duyệt là việc owner làm nhiều nhất, không phải đi từng bot).
+ * Mỗi option của gate = 1 nút duyệt tại chỗ (orchestration.gateResolve qua
+ * api; coordinator chat bot → relay bằng agent.send). Kèm watchdog findings // naming-ignore: tên field/key của orca
+ * (vi phạm invariant harness). Ẩn hẳn khi cả hai rỗng.
+ */
+const msgs = defineMessages({
+  title: { id: "shell.gates.title", defaultMessage: "Cần bạn", description: "Hàng gate chờ duyệt" },
+  noBot: { id: "shell.gates.no-bot", defaultMessage: "bot không xác định", description: "Gate không ghép được bot" },
+  optionsLabel: { id: "shell.gates.options", defaultMessage: "{n} lựa chọn", description: "Số options của gate" },
+  approve: { id: "shell.gates.approve", defaultMessage: "Duyệt", description: "Nút duyệt gate không options" },
+  sent: { id: "shell.gates.sent", defaultMessage: "✓ đã gửi duyệt", description: "Gate đã gửi lệnh duyệt" },
+  finding: { id: "shell.gates.finding", defaultMessage: "⚠ {message}", description: "Watchdog finding hiển thị trong Cần bạn" },
+});
+
+export function GatesBar({ gates, sentIds, findings, onSelectBot, onResolve }: {
+  gates: PendingGate[];
+  sentIds: Set<string>;
+  findings?: WatchFinding[];
+  onSelectBot: (id: string) => void;
+  onResolve: (gate: PendingGate, resolution: string) => Promise<void>;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  if (gates.length === 0 && (findings?.length ?? 0) === 0) return null;
+  const click = async (g: PendingGate, resolution: string) => {
+    setError(null);
+    try {
+      await onResolve(g, resolution);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  return (
+    <div className="bbgo-gates-bar" data-testid="gates-bar" role="list">
+      <span className="bbgo-gates-title" data-testid="gates-count">{t(msgs.title)} ({gates.length})</span>
+      {gates.map((g) => (
+        <span key={g.gateId} role="listitem" className="bbgo-gates-item"
+              title={g.question}>
+          <button className="bbgo-gates-bot" onClick={() => { if (g.botId) onSelectBot(g.botId); }}>
+            {g.botName ?? t(msgs.noBot)}
+          </button>
+          <span className="bbgo-gates-question">
+            {g.question.length > 80 ? `${g.question.slice(0, 80)}…` : g.question}
+          </span>
+          {sentIds.has(g.gateId) ? (
+            <span className="bbgo-gates-opt">{t(msgs.sent)}</span>
+          ) : g.options.length > 0 ? (
+            <>
+              {g.options.slice(0, 4).map((opt) => (
+                <button key={opt} className="bbgo-gates-btn" data-testid={`gate-btn-${g.gateId}`}
+                        onClick={() => void click(g, opt)}>
+                  {opt}
+                </button>
+              ))}
+            </>
+          ) : (
+            <button className="bbgo-gates-btn" data-testid={`gate-btn-${g.gateId}`}
+                    onClick={() => void click(g, "approve")}>
+              {t(msgs.approve)}
+            </button>
+          )}
+        </span>
+      ))}
+      {(findings ?? []).map((f, i) => (
+        <span key={`${f.kind}-${f.ticketId ?? f.repo ?? i}`} role="listitem"
+              className="bbgo-gates-item bbgo-gates-finding">
+          {t(msgs.finding, { message: f.message })}
+        </span>
+      ))}
+      {error && <span className="bbgo-gates-error" role="alert">{error}</span>}
+    </div>
+  );
+}

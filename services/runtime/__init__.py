@@ -1,31 +1,15 @@
-"""HO AgentOS workflow runtime.
+"""HO AgentOS runtime.
 
-Architecture:
-- `dsl.py` parses workflow DSL JSON into pydantic models.
-- `executor.py` runs a parsed workflow step-by-step.
-- `activities/` contains domain activity handlers.
-- `store.py` persists runs / approvals / audit events to PostgreSQL (psycopg, sync).
-- `bus.py` is an in-process signal/wait bus mimicking Temporal signals for approvals.
+The durable workflow engine (``dsl.py`` / ``executor.py`` / ``activities/`` /
+``worker.py`` / Temporal) was removed in the dead-code cleanup. What remains is the
+store, the chat/KB/guard/LLM harness, and the kept domain stores.
 
-In production the executor is replaced by a Temporal worker (`worker.py`) that
-registers the same activities. The activities themselves are pure functions so
-they work in either mode.
-
-The re-exports below are LAZY (PEP 562, same pattern as ``specs/__init__``). The
-Temporal workflow sandbox re-imports every non-passthrough module for EACH workflow
-run; an eager ``from .store import Store`` here made every run re-import
-``executor`` + ``store`` + the whole ``psycopg`` package inside the sandbox, and
-those copies are never freed (worker OOM, factory D-6). Importing this package must
-stay free of I/O libraries: ``test_runtime_package_import_is_light`` pins it.
+The re-export below is LAZY (PEP 562). Importing this package must stay free of
+I/O libraries: ``test_runtime_package_import_is_light`` pins it.
 """
 from __future__ import annotations
 
 _EXPORTS = {
-    "WorkflowDefinition": "dsl",
-    "parse_workflow": "dsl",
-    "load_workflow": "dsl",
-    "Executor": "executor",
-    "RunStatus": "executor",
     "Store": "store",
 }
 

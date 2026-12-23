@@ -1,6 +1,0 @@
-apiVersion: v2
-name: agentos-public-route
-description: AgentOS public entry on Istio — optional Gateway + ONE VirtualService straight to the services (spec prod-istio-routing, no ingress-nginx)
-type: application
-version: 0.1.0
-appVersion: "0.1.0"

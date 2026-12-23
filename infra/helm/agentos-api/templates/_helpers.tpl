@@ -1,6 +1,6 @@
 {{/* remoteRef body (key + property) of ONE ExternalSecret row — spec prod-devops-alignment R-1.
 The row tables in templates/externalsecret.yaml stay the source; only this builds the ref, and
-the five charts (api, worker, bff, edge-gateway, mcp-external-gateway) carry the same body
+the api chart carries the same body
 (pinned by services/tests/test_externalsecrets_render.py). Input dict: es (.Values.externalSecrets),
 prefix (keyPrefix, no trailing /), path, property.
   externalSecrets.pathOverrides[path] set  ⇒ key <prefix>/<override>, property <property> (flat)

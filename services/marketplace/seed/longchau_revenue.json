@@ -1,1 +1,0 @@
-{"id":"mkt.longchau_revenue.v1","name":"Long Chau Revenue/COGS Worker","version":"1.0.0","vertical":"finance","description":"Revenue and COGS reconciliation.","pricing_model":"subscription","price":349,"publisher":"FPT AI Center","region_code":"vn","steps":[{"id":"s1","type":"action","title":"Reconcile"}],"tags":["finance","longchau"]}

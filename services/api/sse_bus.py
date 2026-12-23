@@ -77,13 +77,9 @@ def _envelope(event: str, data: dict, *, run_id: str | None = None,
 
 def _persist(topic: str, event: str, data: dict, *, run_id: str | None = None,
              trace_id: str | None = None, tenant: str | None = None) -> int | None:
-    """Durable append for a run topic (→ its ``seq``); ``None`` for any other topic."""
-    from services.runtime.run_stream_events import persist_for_topic, run_id_of
-
-    if run_id_of(topic) is None:
-        return None
-    return persist_for_topic(topic, _envelope(event, data, run_id=run_id,
-                                              trace_id=trace_id, tenant=tenant))
+    """Durable append for a run topic — removed with the workflow engine
+    (``run_stream_events`` gone); every topic is now in-memory only."""
+    return None
 
 
 class SSEBus:

@@ -1,1 +1,0 @@
-{"id":"mkt.loss_detection_warehouse.v1","name":"Warehouse Loss Detection Worker","version":"1.0.0","vertical":"retail","description":"Warehouse inventory discrepancy tracking.","pricing_model":"subscription","price":449,"publisher":"FPT AI Center","region_code":"vn","steps":[{"id":"s1","type":"action","title":"Track"}],"tags":["retail"]}

@@ -151,6 +151,42 @@
     "defaultMessage": "AgentOS",
     "description": "Tên thương hiệu"
   },
+  "shell.chat.empty": {
+    "defaultMessage": "Chưa có room nào",
+    "description": "Empty rooms"
+  },
+  "shell.chat.gate-approve": {
+    "defaultMessage": "Duyệt",
+    "description": "Nút duyệt gate trong chat"
+  },
+  "shell.chat.gate-pending": {
+    "defaultMessage": "Gate chờ duyệt",
+    "description": "Hàng gate [PLAN] pending trong chat"
+  },
+  "shell.chat.gate-reject": {
+    "defaultMessage": "Từ chối",
+    "description": "Nút từ chối gate trong chat"
+  },
+  "shell.chat.load-err": {
+    "defaultMessage": "Không tải được chat",
+    "description": "Lỗi tải chat"
+  },
+  "shell.chat.nav": {
+    "defaultMessage": "Team chat",
+    "description": "Nút mở chat team trong portal"
+  },
+  "shell.chat.send": {
+    "defaultMessage": "Gửi",
+    "description": "Nút gửi"
+  },
+  "shell.chat.send-ph": {
+    "defaultMessage": "Nhập tin…",
+    "description": "Placeholder ô gửi tin"
+  },
+  "shell.chat.title": {
+    "defaultMessage": "Team chat",
+    "description": "Tiêu đề trang chat"
+  },
   "shell.gates.approve": {
     "defaultMessage": "Duyệt",
     "description": "Nút duyệt gate không options"
@@ -275,6 +311,26 @@
     "defaultMessage": "Việc của tôi",
     "description": "Tiêu đề drawer việc của tôi"
   },
+  "shell.mytickets.approve": {
+    "defaultMessage": "Duyệt",
+    "description": "Nút duyệt checkpoint (review/proposal) của ticket"
+  },
+  "shell.mytickets.close": {
+    "defaultMessage": "Đóng việc",
+    "description": "Nút xác nhận nghiệm thu ticket done"
+  },
+  "shell.mytickets.empty": {
+    "defaultMessage": "Chưa có ticket nào trong dự án này",
+    "description": "Empty tickets"
+  },
+  "shell.mytickets.retry": {
+    "defaultMessage": "Giao lại",
+    "description": "Nút giao lại phase failed của ticket"
+  },
+  "shell.mytickets.title": {
+    "defaultMessage": "Tickets (harness)",
+    "description": "Mục tickets trong drawer"
+  },
   "shell.nav.label": {
     "defaultMessage": "Điều hướng chính",
     "description": "aria-label của thanh điều hướng"
@@ -282,6 +338,10 @@
   "shell.orgs.add": {
     "defaultMessage": "Thêm",
     "description": "Nút thêm"
+  },
+  "shell.orgs.add-bot": {
+    "defaultMessage": "Gắn bot…",
+    "description": "Label chọn bot gắn org"
   },
   "shell.orgs.add-member": {
     "defaultMessage": "Thêm nhân viên (email)…",
@@ -291,13 +351,29 @@
     "defaultMessage": "Gắn repo…",
     "description": "Label chọn repo"
   },
-  "shell.orgs.all": {
-    "defaultMessage": "Tất cả dự án",
-    "description": "Lựa chọn bỏ lọc org"
+  "shell.orgs.bots": {
+    "defaultMessage": "bots",
+    "description": "Nhãn bots của org"
+  },
+  "shell.orgs.close": {
+    "defaultMessage": "Thu gọn",
+    "description": "Đóng card org"
   },
   "shell.orgs.create": {
     "defaultMessage": "Tạo organization",
     "description": "Nút tạo org"
+  },
+  "shell.orgs.default-name": {
+    "defaultMessage": "Dự án chính",
+    "description": "Tên org mặc định tự tạo khi admin chưa có org nào"
+  },
+  "shell.orgs.delete": {
+    "defaultMessage": "Xoá dự án",
+    "description": "Nút xoá org (owner)"
+  },
+  "shell.orgs.delete-confirm": {
+    "defaultMessage": "Xoá chắc? (không hoàn lại)",
+    "description": "Xác nhận bước 2 khi xoá org"
   },
   "shell.orgs.members": {
     "defaultMessage": "nhân viên",
@@ -311,13 +387,37 @@
     "defaultMessage": "chưa có run orca",
     "description": "Org chưa gắn run"
   },
+  "shell.orgs.none": {
+    "defaultMessage": "chưa có dự án — liên hệ quản trị",
+    "description": "Member chưa thuộc org nào"
+  },
+  "shell.orgs.open": {
+    "defaultMessage": "Mở chi tiết",
+    "description": "Mở card org"
+  },
   "shell.orgs.pick": {
     "defaultMessage": "Chọn dự án",
     "description": "Aria-label org switcher"
   },
+  "shell.orgs.remove": {
+    "defaultMessage": "Gỡ",
+    "description": "Nút gỡ bot khỏi org"
+  },
   "shell.orgs.run": {
     "defaultMessage": "backlog",
     "description": "Nhãn run chính của org"
+  },
+  "shell.orgs.tab.bots": {
+    "defaultMessage": "Bots",
+    "description": "Tab bots"
+  },
+  "shell.orgs.tab.members": {
+    "defaultMessage": "Nhân viên",
+    "description": "Tab members"
+  },
+  "shell.orgs.tab.repos": {
+    "defaultMessage": "Repos",
+    "description": "Tab repos"
   },
   "shell.orgs.title": {
     "defaultMessage": "Organizations (dự án)",
@@ -443,9 +543,25 @@
     "defaultMessage": "Cài đặt",
     "description": "Nút mở phần cài đặt"
   },
+  "shell.settings.nav.bots": {
+    "defaultMessage": "Bots",
+    "description": "Nav: cài đặt bots"
+  },
+  "shell.settings.nav.orgs": {
+    "defaultMessage": "Dự án",
+    "description": "Nav: quản dự án (org)"
+  },
+  "shell.settings.nav.repos": {
+    "defaultMessage": "Repos",
+    "description": "Nav: quản repo"
+  },
   "shell.settings.new-user": {
     "defaultMessage": "Tạo người dùng",
     "description": "Nút tạo user"
+  },
+  "shell.settings.orca-repos": {
+    "defaultMessage": "Repos orca đang có",
+    "description": "Checkout git orca hiện tại"
   },
   "shell.settings.password": {
     "defaultMessage": "Mật khẩu",
@@ -454,26 +570,6 @@
   "shell.settings.profile": {
     "defaultMessage": "Tài khoản",
     "description": "Mục thông tin tài khoản"
-  },
-  "shell.settings.repo-bot": {
-    "defaultMessage": "Bot chủ quản (orca)",
-    "description": "Nhãn bot gắn repo"
-  },
-  "shell.settings.repo-name": {
-    "defaultMessage": "Tên repo",
-    "description": "Nhãn tên repo"
-  },
-  "shell.settings.repo-new": {
-    "defaultMessage": "Thêm repo",
-    "description": "Nút thêm repo"
-  },
-  "shell.settings.repo-url": {
-    "defaultMessage": "URL git",
-    "description": "Nhãn URL repo"
-  },
-  "shell.settings.repos": {
-    "defaultMessage": "Quản lý repo",
-    "description": "Mục quản lý repo (admin)"
   },
   "shell.settings.role": {
     "defaultMessage": "Quyền",
@@ -490,10 +586,6 @@
   "shell.settings.role-select": {
     "defaultMessage": "Quyền",
     "description": "Nhãn chọn role"
-  },
-  "shell.settings.team-remove": {
-    "defaultMessage": "Xoá",
-    "description": "Nút xoá (repo)"
   },
   "shell.settings.title": {
     "defaultMessage": "Cài đặt",
@@ -514,6 +606,10 @@
   "shell.ticket.name": {
     "defaultMessage": "Tên việc",
     "description": "Nhãn input tên ticket"
+  },
+  "shell.ticket.name-ph": {
+    "defaultMessage": "Ví dụ: sửa label nút Giao task",
+    "description": "Placeholder tên ticket"
   },
   "shell.ticket.new": {
     "defaultMessage": "Tạo ticket",
@@ -547,6 +643,10 @@
     "defaultMessage": "Đặc tả",
     "description": "Nhãn textarea spec ticket"
   },
+  "shell.ticket.spec-ph": {
+    "defaultMessage": "Cụ thể việc phải làm, đụng file nào, xong khi nào (DoD)…",
+    "description": "Placeholder đặc tả ticket"
+  },
   "shell.ticket.submit": {
     "defaultMessage": "Giao harness",
     "description": "Nút submit ticket"
@@ -558,17 +658,5 @@
   "shell.ticket.title": {
     "defaultMessage": "Tạo ticket",
     "description": "Tiêu đề modal tạo ticket harness"
-  },
-  "shell.orgs.add-bot": {
-    "defaultMessage": "Gắn bot…",
-    "description": "Label chọn bot gắn org"
-  },
-  "shell.orgs.bots": {
-    "defaultMessage": "bots",
-    "description": "Nhãn bots của org"
-  },
-  "shell.orgs.remove": {
-    "defaultMessage": "Gỡ",
-    "description": "Nút gỡ bot khỏi org"
   }
 }

@@ -27,11 +27,6 @@ FEATURE_TIER: dict[str, str] = {
     "analyze_data": "light",
     "generate_skeleton": "standard",
     "extract_fields": "standard",
-    # KB derived knowledge (spec kb-policy-chatbot T-17, ADR-0055): one short
-    # forced-tool extraction per document section at ingest. Light tier —
-    # correctness comes from the deterministic publish gate, not model strength,
-    # so a bigger model buys recall only. Overridable via llm.feature_tier.kb_derive.
-    "kb_derive": "light",
     # Optional end-of-run narrative (spec teach-recorded-workflow-e2e R-14): a short
     # sentence over a deterministic table; the verifier, not the model, makes it right.
     "run.summary": "light",
@@ -49,11 +44,9 @@ FEATURE_TIER: dict[str, str] = {
 #: the setting has that feature routed to ``tier`` (whose provider/model come only from
 #: ``LLM_*_<TIER>`` env, :mod:`services.api.config_llm`); every other tenant and every
 #: other feature keep their normal tier. The setting is DB-backed, audited and edited in
-#: the admin "Kho văn bản" panel (``kb_settings_store``) — no redeploy to switch back.
-#: Only ``kb_derive`` (FAQ generation) may leave the self-hosted tiers, per B 2026-10-22.
-FEATURE_OPT_IN_TIER: dict[str, tuple[str, str]] = {
-    "kb_derive": ("faq", "kb.faq.faq_tier_tenants"),
-}
+#: the admin panel — no redeploy to switch back. Empty since the knowledge-base
+#: product was retired (its only entry was ``kb_derive`` → the ``faq`` tier, ADR-0084).
+FEATURE_OPT_IN_TIER: dict[str, tuple[str, str]] = {}
 
 
 def opt_in_tier(feature: str, tenant_id: str | None) -> str | None:
@@ -65,9 +58,10 @@ def opt_in_tier(feature: str, tenant_id: str | None) -> str | None:
     if entry is None or not tenant_id:
         return None
     tier, setting_key = entry
-    from services.runtime.kb_settings_store import effective, tenant_list
+    from services.runtime.tenant_config_store import get_value
 
-    return tier if tenant_id in tenant_list(effective(setting_key)) else None
+    tenants = str(get_value(None, setting_key) or "")
+    return tier if tenant_id in {t.strip() for t in tenants.split(",") if t.strip()} else None
 
 
 #: Tiers reachable ONLY through :func:`opt_in_tier` (never by naming them).

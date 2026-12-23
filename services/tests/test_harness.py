@@ -220,7 +220,7 @@ def test_fullflow_tạo_worktree_riêng(
     counter: list = []
     _mock_expander(monkeypatch, counter)
 
-    async def fake_ensure(org_id: str, ticket_id: str, repo: str) -> str:
+    async def fake_ensure(org_id: str, ticket_id: str, repo: str, bot_id: str = "") -> str:
         harness._exec("UPDATE tickets SET worktree_id=%s WHERE id=%s",
                       ("wt_epic_1", ticket_id))
         return "wt_epic_1"
@@ -233,7 +233,7 @@ def test_fullflow_tạo_worktree_riêng(
     body = r.json()
     assert body["worktreeId"] == "wt_epic_1"
     assert [p["phase"] for p in body["phases"]] == [
-        "shape", "build", "quality_gate", "review"]
+        "shape", "build", "quality_gate", "mr", "review"]
     # worktree_id ghi vào tickets (watchdog INV2 đọc từ đây)
     rows = orgs._rows("SELECT worktree_id FROM tickets WHERE id=%s", (body["ticketId"],))
     assert rows[0]["worktree_id"] == "wt_epic_1"
@@ -295,16 +295,15 @@ def test_worktree_mở_room_team_chat(
     monkeypatch.setattr(harness_watch, "_team_chat_db", lambda: db)
 
     room_id = harness_watch.open_room_for_worktree(
-        "epic-abc123", "/tmp/wt/epic", "agentos", "Feature lớn")
+        "epic-abc123", "/tmp/wt/epic", "agentos", "Feature lớn", captain_session_id="sess_b1")
     assert room_id == "epic-abc123"
-    # idempotent — gọi lại không lỗi, không nhân bản
     assert harness_watch.open_room_for_worktree(
         "epic-abc123", "/tmp/wt/epic", "agentos", "Feature lớn") == "epic-abc123"
 
     con = sqlite3.connect(db)
-    rows = con.execute("SELECT id, worktree, status, repo FROM rooms").fetchall()
+    rows = con.execute("SELECT id, worktree, status, repo, captain_session_id FROM rooms").fetchall()
     con.close()
-    assert rows == [("epic-abc123", "/tmp/wt/epic", "open", "agentos")]
+    assert rows == [("epic-abc123", "/tmp/wt/epic", "open", "agentos", "sess_b1")]
 
 
 def test_quickfix_đang_chạy_409_ticket_mới(
@@ -334,10 +333,12 @@ def test_quickfix_đang_chạy_409_ticket_mới(
     assert rows[0]["status"] == "running"
 
 
-def test_cancel_ticket_chặn_task_chưa_chạy(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch, org_setup: str
+def test_cancel_ticket_xoá_task_chưa_chạy(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, org_setup: str, tmp_path
 ) -> None:
-    """Hủy ticket: task pending/ready chuyển 'blocked' qua RPC mutation, dispatched/completed giữ."""
+    """Hủy ticket: task pending/ready bị xoá khỏi DAG, dispatched/completed giữ."""
+    import sqlite3
+
     counter: list = []
     _mock_expander(monkeypatch, counter)
     r = client.post("/harness/tickets", json={
@@ -347,12 +348,21 @@ def test_cancel_ticket_chặn_task_chưa_chạy(
     body = r.json()
     task_ids = [body["rootTaskId"]] + [p["taskId"] for p in body["phases"]]
 
+    # orchestration db giả chứa đúng các task này
+    orch = tmp_path / "orchestration.db"
+    con = sqlite3.connect(orch)
+    con.execute("CREATE TABLE tasks (id TEXT PRIMARY KEY, status TEXT DEFAULT 'pending')")
+    for tid in task_ids:
+        con.execute("INSERT INTO tasks (id, status) VALUES (?, 'ready')", (tid,))
+    con.commit()
+    con.close()
+    monkeypatch.setenv("ORCA_ORCHESTRATION_DB", str(orch))
+
     async def fake_tasks(run_id: str) -> list[dict]:
         return [{"id": tid, "status": "ready", "parent_id": body["rootTaskId"]}
                 for tid in task_ids]
 
     monkeypatch.setattr(harness, "_fetch_run_tasks", fake_tasks)
-    n_before = len(counter)
 
     r = client.post(f"/harness/tickets/{body['ticketId']}/cancel")
     assert r.status_code == 200, r.text
@@ -360,12 +370,10 @@ def test_cancel_ticket_chặn_task_chưa_chạy(
     assert out["status"] == "cancelled"
     assert sorted(out["cancelledTasks"]) == sorted(task_ids)
 
-    muts = [(m, p) for m, p in counter[n_before:] if m.startswith("orchestration.")]
-    assert sum(1 for m, _ in muts if m == "orchestration.runUse") == 1
-    updates = [(m, p) for m, p in muts if m == "orchestration.taskUpdate"]
-    assert sorted(p["id"] for _, p in updates) == sorted(task_ids)
-    assert all(p.get("status") == "blocked" for _, p in updates)
-    assert all(p.get("callerTerminalHandle") == "term_portal" for _, p in updates)
+    con = sqlite3.connect(orch)
+    left = con.execute("SELECT count(*) FROM tasks").fetchone()[0]
+    con.close()
+    assert left == 0
 
     rows = orgs._rows("SELECT status FROM tickets WHERE id=%s", (body["ticketId"],))
     assert rows[0]["status"] == "cancelled"
@@ -748,7 +756,7 @@ def test_tick_không_giao_checkpoint_cho_bot(
     counter: list = []
     _mock_expander(monkeypatch, counter)
 
-    async def fake_ensure(org_id: str, ticket_id: str, repo: str) -> str:
+    async def fake_ensure(org_id: str, ticket_id: str, repo: str, bot_id: str = "") -> str:
         harness._exec("UPDATE tickets SET worktree_id=%s WHERE id=%s",
                       ("wt_epic_1", ticket_id))
         return "wt_epic_1"
@@ -792,7 +800,7 @@ def test_approve_checkpoint_người_thật(
     counter: list = []
     _mock_expander(monkeypatch, counter)
 
-    async def fake_ensure(org_id: str, ticket_id: str, repo: str) -> str:
+    async def fake_ensure(org_id: str, ticket_id: str, repo: str, bot_id: str = "") -> str:
         harness._exec("UPDATE tickets SET worktree_id=%s WHERE id=%s",
                       ("wt_epic_1", ticket_id))
         return "wt_epic_1"
@@ -970,3 +978,4 @@ def test_inv4_bot_bỏ_qua_plan_gate(
     con.close()
     hits = [f for f in harness_watch.watchdog_findings() if f["kind"] == "plan_missing"]
     assert hits == []
+

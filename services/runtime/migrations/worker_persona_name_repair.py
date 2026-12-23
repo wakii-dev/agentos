@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import logging
 
-from services.runtime.workers.persona_name import (
+from services.runtime.persona_name import (
     PersonaNameError,
     disambiguate_persona_name,
     is_valid_persona_name,

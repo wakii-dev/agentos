@@ -25,7 +25,9 @@ from services.api.bot_detail import (
     OrcaRpcError,
     _fetch_run_tasks,
     _mutate,
+    _orchestration_db,
     _portal_identity,
+    _sql_write,
     get_client,
 )
 from services.api.harness_watch import (
@@ -68,9 +70,11 @@ def _org_repos(org_id: str) -> set[str]:
     }
 
 
-async def _ensure_worktree(org_id: str, ticket_id: str, repo: str) -> str:
+async def _ensure_worktree(
+    org_id: str, ticket_id: str, repo: str, bot_id: str = ""
+) -> str:
     """Fullflow bắt buộc worktree riêng — tạo `epic-<ticket prefix>` từ repo
-    + mở room team-chat cho worktree đó."""
+    + mở room team-chat cho worktree đó (captain = bot nhận ticket)."""
     ticket = _ticket(ticket_id)
     if ticket and ticket["worktree_id"]:
         return ticket["worktree_id"]
@@ -83,7 +87,10 @@ async def _ensure_worktree(org_id: str, ticket_id: str, repo: str) -> str:
         raise OrcaRpcError("worktree.create không trả id")
     wt_path = wt.get("path") or (wt_id.split("::", 1)[-1] if "::" in wt_id else "")
     if wt_path:
-        open_room_for_worktree(name, wt_path, repo, ticket["title"] if ticket else name)
+        open_room_for_worktree(
+            name, wt_path, repo, ticket["title"] if ticket else name,
+            captain_session_id=bot_id,
+        )
     _exec("UPDATE tickets SET worktree_id=%s WHERE id=%s", (wt_id, ticket_id))
     return wt_id
 
@@ -141,7 +148,7 @@ async def create_ticket(request: Request) -> dict[str, Any]:
         if not repo:
             raise HTTPException(409, "fullflow cần org có ít nhất 1 repo")
         try:
-            worktree_id = await _ensure_worktree(org_id, ticket_id, repo)
+            worktree_id = await _ensure_worktree(org_id, ticket_id, repo, bot_id or "")
         except (OrcaRpcError, asyncio.TimeoutError) as exc:
             raise HTTPException(502, f"tạo worktree lỗi: {exc}") from exc
     _exec(
@@ -275,8 +282,7 @@ async def approve_checkpoint(ticket_id: str, request: Request) -> dict[str, Any]
 
 @router.post("/tickets/{ticket_id}/cancel")
 async def cancel_ticket(ticket_id: str, request: Request) -> dict[str, Any]:
-    """Hủy ticket — task chưa chạy chuyển 'blocked' qua RPC mutation orca,
-    ticket → 'cancelled'.
+    """Hủy ticket — xoá task chưa chạy khỏi DAG orca, ticket → 'cancelled'.
 
     Dispatched/completed giữ nguyên (việc đang chạy không bị giết ngang)."""
     claims = _require_role(request, "tasks.dispatch")
@@ -299,24 +305,18 @@ async def cancel_ticket(ticket_id: str, request: Request) -> dict[str, Any]:
         try:
             tasks = await _fetch_run_tasks(run_id)
         except (OrcaRpcError, asyncio.TimeoutError):
-            raise HTTPException(502, "orca không trả lời — thử lại sau")
+            tasks = []
         family = {t.get("id") for t in tasks if t.get("id") == root or t.get("parent_id") == root}
-        identity = await _portal_identity()
-        await _mutate("orchestration.runUse", {"id": run_id, "from": identity})
-        try:
-            for t in tasks:
-                if t.get("id") not in family:
-                    continue
-                if (t.get("status") or "") in ("pending", "ready"):
-                    await _mutate(
-                        "orchestration.taskUpdate",
-                        {"id": t["id"], "status": "blocked", "callerTerminalHandle": identity},
-                    )
-                    cancelled.append(t["id"])
-                else:
-                    kept.append({"taskId": t["id"], "status": t.get("status")})
-        except (OrcaRpcError, asyncio.TimeoutError):
-            raise HTTPException(502, "orca không nhận mutation — ticket chưa hủy, thử lại sau")
+        db = _orchestration_db()
+        for t in tasks:
+            if t.get("id") not in family:
+                continue
+            if (t.get("status") or "") in ("pending", "ready"):
+                if db:
+                    _sql_write(db, "DELETE FROM tasks WHERE id=?", (t["id"],))
+                cancelled.append(t["id"])
+            else:
+                kept.append({"taskId": t["id"], "status": t.get("status")})
     _exec("UPDATE tickets SET status='cancelled' WHERE id=%s", (ticket_id,))
     return {"ticketId": ticket_id, "status": "cancelled",
             "cancelledTasks": cancelled, "keptTasks": kept}

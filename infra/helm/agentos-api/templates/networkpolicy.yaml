@@ -31,19 +31,6 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: agentos-infra
-    # Browser-server pool (spec browser-record-multiuser-isolation): the API connects
-    # to the pool ws to run record/replay browsers off its event loop. Same namespace
-    # → select the pool pods by label, least-privilege (only the ws port). REQUIRED
-    # for the isolation feature to work when the CNI enforces NetworkPolicy (it does
-    # in this cluster — the pool ingress allows the API, but without THIS egress rule
-    # the API's own egress policy blocks the connection).
-    - to:
-        - podSelector:
-            matchLabels:
-              app: {{ .Values.recording.poolApp | default "agentos-worker-browser" }}
-      ports:
-        - protocol: TCP
-          port: {{ .Values.recording.poolPort | default 9333 }}
     # MCP gateway (spec mcp-enablement R-2/R-11): the admin catalog refresh
     # (POST /admin/mcp/refresh) lists tools through the ONE MCP endpoint. Same
     # namespace, so select the gateway pods by release label, gateway port only.

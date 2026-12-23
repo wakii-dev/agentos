@@ -1,4 +1,0 @@
-{
-  "_rule": "Spec R-30 / OQ-7. A scenario may draw more than its target only when it has a row here: the draw calls measured, the FPS measured (>= 45), the machine, the blind visual review's verdict on the over-target version against an in-target one (must be \"đẹp hơn\"), and the date. e2e/budget.spec.ts fails when a scenario is over its target without a row, or draws more than its row records.",
-  "exceptions": []
-}

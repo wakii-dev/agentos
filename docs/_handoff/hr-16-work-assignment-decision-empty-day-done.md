@@ -1,9 +1,0 @@
-- services/runtime/specs/empty_passthrough.py (new: rule + plan) and specs/interpreter.py (wired once; _op_trace_summary moved) written
-- services/tests/test_interpreter_empty_passthrough.py (new, 9 tests; red when plan reverted)
-- services/runtime/operations/report.py: split_by on an untyped-empty (0x0) report table => no file + warning (was: column-absent error)
-- services/tests/test_hr_work_assignment_pack.py: empty-day test now asserts completed + no files + empty result tables
-- targeted done-when set: 327 passed
-- docs/specs/hr-16-work-assignment-decision.html: Changelog v1.3, AD-13 (Failure/Root/Why not caught), AD-12 superseded, Q-10 closed, T-12 added
-- FINAL: done-when set 327 passed (new tests + pack + split_by + docx marker + bhxh x3 + library no-major-bump + interpreter suites + op_merge/op_derive_column); ruff clean; lint-guardrails no BLOCKED; interpreter.py at its 748 ceiling (moved _op_trace_summary out). Wider interpreter-using set: 52 failed / 24 errors = identical LIST on clean origin/ci 1ab42394 (all need Postgres / services.api.app import: AGENTOS_DB_URL); pg_store/pg_conn tests not counted.
-- Not done: no empty-day case added to the wf_hr_16 golden (evidence gate not tried; pack test uses a single-case golden). The "no data" note rides on step trace + step `_warnings` (Output tab); the fake golden engine drops `_`-keys, so the pack test asserts completed + no files + empty result tables, and the note itself is asserted at the interpreter tier.
-- Rule scope: merge/transform/detect/aggregate/derive_column/pivot/unpivot only; report/fetch/reconcile/model-backed kinds untouched; report.py handles a 0x0 table in split_by (no file + warning).

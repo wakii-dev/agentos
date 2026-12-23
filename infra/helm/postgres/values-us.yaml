@@ -1,8 +1,0 @@
-# Region US self-hosted Postgres + pgvector. Namespace: agentos · release: postgres-us
-fullnameOverride: postgres-us   # → postgres-us.agentos.svc.cluster.local
-image:
-  registry: us-east4-docker.pkg.dev
-  repository: agentos-prod/agentos/postgresql-pgvector
-primary:
-  persistence:
-    size: 50Gi

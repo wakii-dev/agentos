@@ -14,6 +14,7 @@ import pytest
 from services.runtime.ai import redactor_entities as ent
 from services.runtime.ai import redactor_ner as ner
 from services.runtime.ai.redactor import RedactionPolicy, Redactor, TokenMap
+from services.runtime.knowledge.entity_seed_admin_area import BOOTSTRAP_CATALOG
 
 _POLICY = RedactionPolicy(domain="platform", feature="intent.gateway", mask_identity=True,
                           use_presidio_ner=False)
@@ -102,7 +103,6 @@ def test_broken_data_file_raises(tmp_path, monkeypatch):
 
 def test_places_cover_the_admin_area_catalogue():
     """One place list: the data file must contain every province-level unit."""
-    from services.runtime.knowledge.entity_seed_admin_area import BOOTSTRAP_CATALOG
 
     data = json.loads(ent.DATA_FILE.read_text(encoding="utf-8"))
     assert set(BOOTSTRAP_CATALOG) <= set(data["places"]["entries"])

@@ -61,33 +61,6 @@ export async function createUser(email: string, password: string, role: string):
   if (!res.ok) throw new Error(res.status === 409 ? "duplicate" : res.status === 403 ? "forbidden" : `create ${res.status}`);
 }
 
-/** Quản trị repo (admin) — rbac: repos.manage. Bot = tên bot orca gắn repo. */
-export type RepoRow = { id: string; name: string; url: string; team_id: string; bot: string; created_at: string };
-// team_id còn trong schema DB nhưng platform đã bỏ team (B 2026-12-22) — FE không gửi/có dùng.
-
-export async function listRepos(): Promise<RepoRow[]> {
-  const res = await fetch(`${API_BASE}/repos`, { credentials: "include" });
-  if (!res.ok) throw new Error(res.status === 403 ? "forbidden" : `repos ${res.status}`);
-  const body = (await res.json()) as { repos: RepoRow[] };
-  return body.repos;
-}
-
-export async function createRepo(name: string, url: string, bot: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/repos`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify({ name, url, bot }),
-  });
-  if (!res.ok) throw new Error(res.status === 403 ? "forbidden" : `create ${res.status}`);
-}
-
-export async function deleteRepo(id: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/repos/${id}`, { method: "DELETE", credentials: "include" });
-  if (!res.ok) throw new Error(res.status === 403 ? "forbidden" : `delete ${res.status}`);
-}
-
-/** Phase 2B — chat thật với worker (RPC agent.send qua api). */
 /** Organizations — dự án (nhân viên portal + repos + bots orca). */
 export type OrgRow = {
   id: string;
@@ -95,7 +68,7 @@ export type OrgRow = {
   run_id: string;
   created_by: string;
   members: { email: string; org_role: string }[];
-  repos: { id: string; name: string; url: string }[];
+  repos: { id: string; name: string; url: string; path?: string }[];
 };
 
 export async function fetchOrgs(): Promise<OrgRow[]> {
@@ -145,6 +118,29 @@ export async function addOrgRepo(orgId: string, repoId: string): Promise<void> {
   }
 }
 
+/** Checkout git orca biết (repo.list) — nguồn gắn repo vào org. */
+export type OrcaRepo = { orcaRepoId: string; name: string; path: string; url: string };
+
+export async function fetchOrcaRepos(): Promise<OrcaRepo[]> {
+  const res = await fetch(`${API_BASE}/orca/repos`, { credentials: "include" });
+  if (!res.ok) throw new Error(`orca repos ${res.status}`);
+  const body = (await res.json()) as { repos: OrcaRepo[] };
+  return body.repos ?? [];
+}
+
+export async function addOrgRepoOrca(orgId: string, orcaRepoId: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/orgs/${orgId}/repos`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ orcaRepoId }),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { detail?: string } | null;
+    throw new Error(body?.detail ?? `org repo ${res.status}`);
+  }
+}
+
 /** Bot gắn project (org_bots) — B chốt: bot gắn liền project. */
 export type OrgBot = { id: string; title: string; added_at: string };
 
@@ -179,7 +175,7 @@ export async function removeOrgBot(orgId: string, botId: string): Promise<void> 
   }
 }
 
-/** Bot sống trên map (chat agents từ agent.list) — để owner chọn gắn org. */
+/** Bot sống trên map (chat agents từ agent.list) — để owner chọn gắn org. */ // naming-ignore: tên field/key của orca
 export type LiveBot = { id: string; name: string };
 
 export async function fetchLiveBots(): Promise<LiveBot[]> {
@@ -351,7 +347,7 @@ export async function fetchWatchdog(): Promise<WatchFinding[]> {
 export type OrcaSettings = {
   settings: Record<string, unknown>;
   schema: Record<string, string>;
-  knownAgents: string[];
+  knownAgents: string[]; // naming-ignore: tên field/key của orca
 };
 
 export async function fetchOrcaSettings(): Promise<OrcaSettings> {
@@ -373,7 +369,7 @@ export async function patchOrcaSettings(patch: Record<string, unknown>): Promise
 }
 
 export async function launchBot(input: {
-  agent: string; worktree?: string; model?: string; effort?: string; surface?: string; prompt?: string;
+  agent: string; worktree?: string; model?: string; effort?: string; surface?: string; prompt?: string; // naming-ignore: tên field/key của orca
 }): Promise<unknown> {
   const res = await fetch(`${API_BASE}/bots/launch`, {
     method: "POST",
@@ -383,4 +379,103 @@ export async function launchBot(input: {
   });
   if (!res.ok) throw new Error(`launch ${res.status}`);
   return res.json();
+}
+
+export async function deleteOrg(orgId: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/orgs/${orgId}`, {
+    method: "DELETE",
+    credentials: "include",
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { detail?: string } | null;
+    throw new Error(body?.detail ?? `org delete ${res.status}`);
+  }
+}
+
+/** Ticket harness của org (list cho drawer Việc của tôi). */
+export type TicketRow = {
+  id: string;
+  route: string;
+  title: string;
+  status: string;
+  created_by: string;
+  created_at: string;
+};
+
+export async function fetchTickets(orgId: string): Promise<TicketRow[]> {
+  const res = await fetch(`${API_BASE}/harness/tickets?orgId=${encodeURIComponent(orgId)}`, {
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(`tickets ${res.status}`);
+  const body = (await res.json()) as { tickets: TicketRow[] };
+  return body.tickets ?? [];
+}
+
+export async function closeTicket(ticketId: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/harness/tickets/${ticketId}/close`, {
+    method: "POST",
+    credentials: "include",
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { detail?: string } | null;
+    throw new Error(body?.detail ?? `close ${res.status}`);
+  }
+}
+
+export async function retryTicket(ticketId: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/harness/tickets/${ticketId}/retry`, {
+    method: "POST",
+    credentials: "include",
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { detail?: string } | null;
+    throw new Error(body?.detail ?? `retry ${res.status}`);
+  }
+}
+
+export async function approveCheckpoint(ticketId: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/harness/tickets/${ticketId}/approve`, {
+    method: "POST",
+    credentials: "include",
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { detail?: string } | null;
+    throw new Error(body?.detail ?? `approve ${res.status}`);
+  }
+}
+
+export type ChatRoom = {
+  id: string; worktree: string | null; status: string;
+  feature: string | null; repo: string | null;
+  lastText: string | null; lastSender: string | null; lastTs: number | null;
+};
+export type ChatMessage = { sender: string; role: string; kind: string; text: string; ts: number };
+
+export async function fetchChatRooms(): Promise<ChatRoom[]> {
+  const res = await fetch(`${API_BASE}/team-chat`, { credentials: "include" });
+  if (!res.ok) throw new Error(`rooms ${res.status}`);
+  const body = (await res.json()) as { rooms: ChatRoom[] };
+  return body.rooms ?? [];
+}
+
+export async function fetchRoomMessages(roomId: string, limit = 80): Promise<ChatMessage[]> {
+  const res = await fetch(`${API_BASE}/team-chat/${roomId}/messages?limit=${limit}`, {
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(`messages ${res.status}`);
+  const body = (await res.json()) as { messages: ChatMessage[] };
+  return body.messages ?? [];
+}
+
+export async function sendRoomMessage(roomId: string, text: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/team-chat/${roomId}/messages`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ text }),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { detail?: string } | null;
+    throw new Error(body?.detail ?? `send ${res.status}`);
+  }
 }

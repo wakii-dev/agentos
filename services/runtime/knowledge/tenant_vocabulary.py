@@ -361,7 +361,16 @@ def main(argv: list[str] | None = None) -> int:
     """``python -m services.runtime.knowledge.tenant_vocabulary [--tenant T]`` (backfill)."""
     import argparse
 
-    from .kb_reingest import connection
+    def connection() -> Any:
+        """A pooled ``dict_row`` connection — the repo's single door (``db_pool``)."""
+        from services.api.config import get_db_url
+        from services.runtime._store_base import is_postgres_dsn
+        from services.runtime.db_pool import pooled_connection
+
+        dsn = get_db_url()
+        if not is_postgres_dsn(dsn):
+            raise RuntimeError(f"tenant_vocabulary needs a postgresql:// DSN, got {dsn!r}")
+        return pooled_connection(dsn)
 
     parser = argparse.ArgumentParser(description="Backfill kb_tenant_vocabulary (R-9).")
     parser.add_argument("--tenant", default=None, help="only this tenant (default: all)")

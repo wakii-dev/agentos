@@ -38,322 +38,1151 @@
   --color-status-info: #0061c3;
   --color-status-info-bg: rgba(0, 113, 227, 0.12);
 
-  /* Accent nhận diện domain — chỉ dùng cho icon/tag/chart, không thay brand core. */
-  --color-domain-finance: #16875d;
-  --color-domain-legal: #53618d;
-  --color-domain-marketing: #c34b9b;
-  --color-domain-people: #7c5cc4;
-  --color-domain-commerce: #e47728;
-  --color-domain-operations: #159bb5;
-  --color-domain-data: #3478d4;
-
-  /* Mực chữ trên bề mặt neon/gradient tối (luôn sáng, không theo theme). */
-  --color-on-ai: #ffffff;
-  /* Mực chữ/icon trên nút NỀN TRẮNG cố định (bg-on-ai) đặt trong hero tối — không theo theme,
-     nên không dùng text-accent (dark #7ea2ff chỉ 2.47:1 trên trắng, #1639). 6.08:1 trên trắng. */
-  --color-on-ai-action: #3157d5;
-
-  /* Elevation — v2 trước đây phẳng (không bóng). Token bóng mềm dùng chung;
-     áp qua utility shadow-[var(--shadow-*)] để dark-mode override runtime. */
-  --shadow-card: 0 1px 2px rgba(16, 35, 63, 0.03), 0 8px 24px rgba(16, 35, 63, 0.05);
-  --shadow-card-hover: 0 12px 30px rgba(16, 35, 63, 0.10);
-  --shadow-float: 0 18px 46px rgba(16, 35, 63, 0.15);
-
-  /* Accent tint theo khu vực — 4 tab mỗi màu riêng, vẫn qua token (rules.md §3.7). */
-  /* tab-teams/workflows/sessions light: chữ ≥4.5:1 trên chính nền badge .11 đè lên card/card-2/bg (#1674; trước #7c5cc4 = 3.93 · #167451 = 4.45 · #159bb5 = 2.64 trên card-2). */
-  --color-tab-teams: #704dbf;
-  --color-tab-teams-bg: rgba(124, 92, 196, 0.11);
-  --color-tab-workflows: #15704e;
-  --color-tab-workflows-bg: rgba(22, 116, 81, 0.11);
-  --color-tab-sessions: #0f6e80;
-  --color-tab-sessions-bg: rgba(21, 155, 181, 0.11);
-  /* tab-runs light: chữ ≥4.5:1 trên chính nền badge rgba(52,120,212,.11) đè lên card/card-2/bg (#1665; trước #3478d4 = 3.83 trên card). */
-  --color-tab-runs: #2563b8;
-  --color-tab-runs-bg: rgba(52, 120, 212, 0.11);
-
-  --radius-card: 16px;
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
-
-  /* Token "paper" của Đăng ký Oshin số (spec work-intake T-6, ADR docs/adr/adr-work-intake-scoped-stylesheet.html).
-     Chỉ src/styles/work-intake.css (scope .wi-) dùng. Từ 2026-12-16 (#3247, chủ dự án chọn «Đồng bộ toàn bộ») mỗi
-     token màu/font là bí danh của token theme chung ở trên: một nguồn, tự theo sáng/tối, không khai lại ở khối dark.
-     Bố cục, bán kính, bóng của prototype docs/prototypes/work-intake.html giữ nguyên. */
-  --color-paper: var(--color-bg);
-  --color-paper-card: var(--color-card);
-  --color-paper-ink: var(--color-ink);
-  --color-paper-muted: var(--color-muted);
-  --color-paper-line: var(--color-line); /* viền thẻ/khối/vạch chia, không dùng làm viền ô nhập */
-  --color-paper-field-line: var(--color-line-field);
-  --color-paper-accent: var(--color-accent);
-  --color-paper-accent-ink: var(--color-accent-ink);
-  --color-paper-accent-bg: var(--color-card-2);
-  --color-paper-ok: var(--color-status-ok);
-  /* Dấu * của ô bắt buộc (feedback BU 17/12, #3329). */
-  --color-paper-req: var(--color-status-err);
-  /* Marker cạnh sơ đồ (prototype P:381). */
-  --color-paper-edge-wait: var(--color-line-field);
-  --color-paper-edge-ok: var(--color-status-ok);
-  --shadow-paper-node: 0 2px 6px -3px rgba(0, 0, 0, 0.18);
-  --radius-paper-lg: 14px;
-  --radius-paper-md: 12px;
-  --radius-paper-sm: 10px;
-  --radius-paper-xs: 8px;
-  --radius-paper-2xs: 6px;
-  --font-paper-sans: var(--font-sans);
-  --font-paper-serif: var(--font-sans);
-}
-
-/* Dark mode: override token VALUES theo thuộc tính <html data-theme="dark"> (KHÔNG nest @theme — Tailwind v4
-   utility tham chiếu var(--color-*) nên override :root là đủ). */
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --color-bg: #101b31;
-  --color-card: #172641;
-  --color-card-2: #13213a;
-  --color-ink: #eef4fb;
-  --color-muted: #9aabc0;
-  --color-line: #22344c;
-  --color-line-field: #5f7696;
-  --color-line-soft: #182b43;
-  --color-accent: #7ea2ff;
-  /* Mực trên nền bg-accent: trắng trên #7ea2ff chỉ 2.47:1 (#1639) → xanh đêm 7.30:1. */
-  --color-accent-ink: #0b1530;
-  --color-sidebar: #111f43;
-  --color-sidebar-2: #11324f;
-  --color-sidebar-ink: #f7faff;
-  --color-sidebar-muted: #aab9d2;
-  --color-sidebar-line: rgba(32, 199, 217, 0.18);
-  --color-sidebar-hover: rgba(255, 255, 255, 0.09);
-
-  --color-status-ok: #30d158;
-  --color-status-ok-bg: rgba(48, 209, 88, 0.16);
-  --color-status-warn: #ff9f0a;
-  --color-status-warn-bg: rgba(255, 159, 10, 0.16);
-  /* #1648: err/info sáng hơn để chữ ≥4.5:1 trên badge rgba đè card (trước #ff453a=3.82, #2997ff=3.92). */
-  --color-status-err: #ff6961;
-  --color-status-err-bg: rgba(255, 69, 58, 0.16);
-  --color-status-info: #4aa8ff;
-  --color-status-info-bg: rgba(41, 151, 255, 0.16);
-
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.5);
-  --shadow-card-hover: 0 8px 20px rgba(0, 0, 0, 0.55), 0 20px 46px rgba(0, 0, 0, 0.6);
-  --shadow-float: 0 12px 40px rgba(0, 0, 0, 0.6);
-
-  --color-tab-teams: #9fc4eb;
-  --color-tab-teams-bg: rgba(124, 174, 226, 0.16);
-  --color-tab-workflows: #4fd07d;
-  --color-tab-workflows-bg: rgba(48, 209, 88, 0.20);
-  --color-tab-sessions: #ffb057;
-  --color-tab-sessions-bg: rgba(255, 159, 10, 0.20);
-  --color-tab-runs: #8ab9ea;
-  --color-tab-runs-bg: rgba(124, 174, 226, 0.16);
-
-  --glow-ai: 0 8px 28px rgba(0, 0, 0, 0.30);
-  --glow-ai-strong: 0 12px 34px rgba(0, 0, 0, 0.38);
+  /* HUD tokens (Phase 2A, spec company-live-map — hướng JARVIS: "đọc được >
+     hoành tráng"). Cyan là màu hệ, amber/red/dim là trạng thái; glow chỉ dùng
+     cho canvas map, không dùng cho text thường. */
+  --color-hud-cyan: #4fd8ff;
+  --color-hud-amber: #ffb84f;
+  --color-hud-red: #ff5f6b;
+  --color-hud-dim: #2a3b52;
+  --color-hud-bg: #0a1220;
+  --hud-glow-cyan: 0 0 12px rgba(79, 216, 255, 0.45);
+  --hud-scan-alpha: 0.05;
 
 }
-:root[data-theme="light"] { color-scheme: light; }
 
-/* Biến layout của shell (ngoài @theme: không sinh utility). Xem spec portal-shell-layout. */
-:root {
-  --shell-topbar-h: 3rem;
-  --shell-page-inset: 2.25rem; /* = lg:pt-9 của <main> (pageWidth.ts MAIN_GUTTER); lề dưới bỏ ở trang bọc khung */
+/* ── CompanyMap — glass + neon fullscreen (B chốt 2026-12-22) ────────────────
+   Nền tối có quầng radial, panel kính mờ (backdrop-blur), pill/edge neon glow.
+   Các màu neon đứng trong CSS này là token bộ glass+neon (không phải palette
+   component — component nhận màu trạng thái qua prop SVG). */
+.bbgo-root {
+  /* biển sâu: gradient navy + vân sóng ngang mờ + quầng sáng xa */
+  background:
+    radial-gradient(1100px 600px at 20% -10%, rgba(34, 211, 238, 0.08), transparent 60%),
+    radial-gradient(900px 500px at 85% 110%, rgba(139, 92, 246, 0.09), transparent 55%),
+    repeating-linear-gradient(180deg, rgba(94, 158, 214, 0.025) 0 2px, transparent 2px 90px),
+    linear-gradient(180deg, #0a1526 0%, #0b1220 45%, #081018 100%);
 }
-
-html, body, #root { height: 100%; }
-body {
+.bbgo-world {
+  transform-origin: 0 0;
+  will-change: transform;
+  /* KHUNG VUÔNG: cạnh = min(rộng, cao) viewport. Việc căn giữa màn hình do
+     JS transform thực hiện (CompanyMap effect mount) — không dùng absolute
+     50%/50% vì thiếu translate(-50%,-50%) gây lệch khi load lần đầu. */
+  width: min(100vw, 100dvh);
+  height: min(100vw, 100dvh);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
   margin: 0;
-  /* Vệt accent rất nhẹ ở đỉnh phải để nền bớt phẳng — vẫn qua color token. */
-  background:
-    radial-gradient(900px 480px at 100% -8%, rgba(25, 211, 255, 0.10), transparent 66%),
-    radial-gradient(760px 420px at -8% 102%, rgba(89, 119, 255, 0.08), transparent 68%),
-    var(--color-bg);
-  background-attachment: fixed;
-  color: var(--color-ink);
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
+}
+.bbgo-panel {
+  width: auto;
+  min-width: 0;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 18px;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.bbgo-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 1rem 1rem 0.2rem;
+  font-size: 0.95rem;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #d9eef7;
+  text-shadow: 0 0 14px rgba(34, 211, 238, 0.35);
+}
+.bbgo-title::before,
+.bbgo-title::after {
+  content: "";
+  height: 1px;
+  width: 2rem;
+  background: linear-gradient(90deg, transparent, rgba(34, 211, 238, 0.6));
+}
+.bbgo-title::after {
+  background: linear-gradient(90deg, rgba(34, 211, 238, 0.6), transparent);
+}
+.bbgo-mono {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  letter-spacing: 0.04em;
+}
+/* node: hover nổi + glow mạnh; blocked thở chậm; gate dot pulse */
+.bbgo-node {
+  cursor: pointer;
+}
+.bbgo-node rect {
+  transition: stroke-opacity 0.25s ease;
+}
+.bbgo-node:hover rect:first-of-type {
+  fill: rgba(255, 255, 255, 0.08);
+}
+.bbgo-node.st-blocked rect[stroke="#fb7185"]:first-of-type {
+  animation: bbgo-breathe 2.4s ease-in-out infinite;
+}
+.bbgo-gate-dot circle {
+  animation: bbgo-pulse 1.8s ease-in-out infinite;
+  transform-origin: center;
+}
+.bbgo-edge-flow {
+  animation: bbgo-dash 1.6s linear infinite;
+}
+@keyframes bbgo-dash {
+  to { stroke-dashoffset: -12; }
+}
+@keyframes bbgo-breathe {
+  0%, 100% { stroke-opacity: 0.2; }
+  50% { stroke-opacity: 0.65; }
+}
+@keyframes bbgo-pulse {
+  0%, 100% { opacity: 0.45; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.25); }
 }
 
-/* Ô chọn (native <select>) — một rule chung cho MỌI dropdown của app.
-   Tắt mũi tên mặc định của trình duyệt (vị trí/kích thước khác nhau theo OS,
-   dính sát mép phải lệch với lề chữ px-3) và vẽ chevron riêng bằng 2 dải
-   gradient màu token --color-muted (tự đổi theo dark mode), canh giữa dọc,
-   cách mép phải đúng 0.75rem = lề trái px-3. Unlayered nên thắng utility px-*
-   ở padding-right → chữ dài không đè lên chevron.
-   Trừ ô chọn trong .wi-root (work-intake.css chép prototype trên mặc định trình duyệt, ADR work-intake
-   scoped stylesheet): :not(:where(…)) có độ ưu tiên 0 nên rule này giữ nguyên 0,2,1 với phần còn lại. */
-select:not([multiple]):not([size]):not(:where(.wi-root *)) {
-  appearance: none;
-  -webkit-appearance: none;
-  background-image:
-    linear-gradient(45deg, transparent 50%, var(--color-muted) 50%),
-    linear-gradient(135deg, var(--color-muted) 50%, transparent 50%);
-  background-position:
-    calc(100% - 1.05rem) 50%,
-    calc(100% - 0.75rem) 50%;
-  background-size: 0.3rem 0.3rem;
-  background-repeat: no-repeat;
-  padding-right: 2.25rem;
-  text-overflow: ellipsis;
-}
-select:not([multiple]):not([size]):not(:where(.wi-root *)):disabled { opacity: 0.6; cursor: not-allowed; }
-
-/* Thanh cuộn của sidebar tối — thay scrollbar mặc định của OS (rãnh trắng + mũi tên,
-   lạc tông trên nền gradient) bằng thanh mảnh, bo tròn, rãnh trong suốt; sáng cyan khi
-   rê chuột vào vùng cuộn. Chrome/Edge/Safari dùng ::-webkit-scrollbar (vẽ được bo góc,
-   không mũi tên); `scrollbar-color` chỉ áp cho trình duyệt không có pseudo-element đó
-   (Firefox) — Chrome ≥121 sẽ BỎ QUA ::-webkit-scrollbar nếu có `scrollbar-color`. */
-.scrollbar-sidebar::-webkit-scrollbar { width: 6px; height: 6px; }
-.scrollbar-sidebar::-webkit-scrollbar-track,
-.scrollbar-sidebar::-webkit-scrollbar-corner { background: transparent; }
-.scrollbar-sidebar::-webkit-scrollbar-button { display: none; }
-.scrollbar-sidebar::-webkit-scrollbar-thumb {
-  background-color: var(--color-sidebar-scrollbar);
+/* ── Overlay nổi fullscreen (filter chip / badge / nút ghost / panel glass) ── */
+.bbgo-chip {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  color: #cbd5e1;
   border-radius: 9999px;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  backdrop-filter: blur(12px);
 }
-.scrollbar-sidebar:hover::-webkit-scrollbar-thumb { background-color: var(--color-sidebar-scrollbar-hover); }
-@supports not selector(::-webkit-scrollbar) {
-  .scrollbar-sidebar {
-    scrollbar-width: thin;
-    scrollbar-color: var(--color-sidebar-scrollbar) transparent;
-  }
-  .scrollbar-sidebar:hover { scrollbar-color: var(--color-sidebar-scrollbar-hover) transparent; }
+.bbgo-chip:hover { color: #ffffff; }
+.bbgo-chip.is-active {
+  border-color: rgba(103, 232, 249, 0.7);
+  background: rgba(34, 211, 238, 0.15);
+  color: #a5f3fc;
+  box-shadow: 0 0 12px rgba(34, 211, 238, 0.35);
 }
+.bbgo-chip-mock {
+  border-color: rgba(252, 211, 77, 0.6);
+  background: rgba(251, 191, 36, 0.1);
+  color: #fcd34d;
+  font-weight: 700;
+}
+.bbgo-chip-degraded {
+  border-color: rgba(248, 113, 113, 0.5);
+  background: rgba(239, 68, 68, 0.1);
+  color: #fca5a5;
+}
+.bbgo-card {
+  width: 100%; /* fluid — card chiếm full width container (redesign 22/12) */
+  border-radius: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(16px);
+}
+.bbgo-card-row {
+  border-radius: 0.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+}
+.bbgo-text { color: #e5e7eb; }
+.bbgo-muted { color: #94a3b8; }
 
-/* Thanh cuộn CHUNG cho mọi vùng cuộn của nội dung (dải tab, bảng cuộn ngang, panel cuộn dọc, hộp thoại)
-   — thay thanh mặc định của OS (nền trắng/xám dày, lạc tông trên nền tối, đè đáy; #1677, #1687) bằng
-   thanh mảnh, rãnh trong suốt, thumb là `--color-muted` pha trong suốt nên đúng cả light lẫn dark
-   (token đổi theo data-theme). Mọi `overflow-x-auto` / `overflow-y-auto` thêm `scrollbar-ui`
-   (test `scrollbarUtility.test.ts` quét mã để không sót). Sidebar tối giữ .scrollbar-sidebar riêng.
-   Cùng cơ chế: ::-webkit-scrollbar cho Chrome/Edge/Safari, `scrollbar-color` chỉ cho Firefox
-   (Chrome ≥121 bỏ qua ::-webkit-scrollbar nếu có nó). */
-.scrollbar-ui::-webkit-scrollbar { width: 6px; height: 6px; }
-.scrollbar-ui::-webkit-scrollbar-track,
-.scrollbar-ui::-webkit-scrollbar-corner { background: transparent; }
-.scrollbar-ui::-webkit-scrollbar-button { display: none; }
-.scrollbar-ui::-webkit-scrollbar-thumb {
-  background-color: color-mix(in srgb, var(--color-muted) 40%, transparent);
-  border-radius: 9999px;
-}
-.scrollbar-ui:hover::-webkit-scrollbar-thumb { background-color: color-mix(in srgb, var(--color-muted) 70%, transparent); }
-@supports not selector(::-webkit-scrollbar) {
-  .scrollbar-ui {
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--color-muted) 40%, transparent) transparent;
-  }
-}
-
-/* Dải tab cuộn ngang (#1707): mép còn tab bị cắt thì mờ dần để người dùng thấy còn nội dung (thanh cuộn
-   overlay của macOS bị ẩn). `data-fade-*` do `lib/useTabStrip` đặt theo vị trí cuộn; mask không đổi layout
-   và theo cả light/dark vì chỉ làm trong suốt, không dùng màu. */
-.tab-strip-fade[data-fade-end="true"] {
-  mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
-}
-.tab-strip-fade[data-fade-start="true"] {
-  mask-image: linear-gradient(to left, #000 calc(100% - 2.5rem), transparent);
-}
-.tab-strip-fade[data-fade-start="true"][data-fade-end="true"] {
-  mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent);
-}
-
-/* Fade-in nhẹ khi trang/section xuất hiện — tôn trọng prefers-reduced-motion. */
-@keyframes ao-rise {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: none; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .ao-rise { animation: ao-rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
-}
-
-/* ── Neon / AI accent layer ────────────────────────────────────────────────
-   Palette AI (violet → blue → cyan) tập trung ở token; component chỉ dùng
-   class semantic (.text-gradient-ai / .bg-gradient-ai / .glow-ai) — không rải
-   raw palette (rules.md §3.7). Glow đậm hơn ở dark. */
-:root {
-  --gradient-ai: linear-gradient(120deg, #3157d5 0%, #2787e6 55%, #20c7d9 100%);
-  /* Biến thể dùng cho CHỮ gradient trên nền sidebar tối (chỉ .text-gradient-ai).
-     Điểm đậm nhất của `--gradient-ai` (#3157d5) chỉ đạt ~2.4:1 trên nền hero
-     tối ⇒ chữ tiêu đề 36px dưới ngưỡng WCAG AA. Bộ màu sáng hơn này giữ dải
-     tím→lam→cyan nhưng mọi điểm gradient ≥ 3:1 trên nền tối nhất của hero
-     (#263f91: start 3.52:1, mid 4.00:1, end 5.33:1) — AA cho chữ lớn ở cả
-     light/dark và mọi vị trí animation. Nền (.bg-gradient-ai…) vẫn dùng
-     `--gradient-ai`, không đổi. (issue #1636) */
-  --gradient-ai-text: linear-gradient(120deg, #6a9bff 0%, #46b1f0 55%, #38d4e6 100%);
-  --gradient-ai-soft: linear-gradient(120deg, rgba(49, 87, 213, 0.13), rgba(32, 199, 217, 0.11));
-  --glow-ai: 0 8px 26px rgba(49, 87, 213, 0.20), 0 0 0 1px rgba(32, 199, 217, 0.09);
-  --glow-ai-strong: 0 14px 38px rgba(49, 87, 213, 0.27), 0 0 26px rgba(32, 199, 217, 0.17);
-}
-
-.bg-gradient-ai { background-image: var(--gradient-ai); background-size: 180% 180%; }
-.bg-sidebar-gradient { background: linear-gradient(165deg, var(--color-sidebar) 0%, var(--color-sidebar-2) 100%); }
-.bg-gradient-ai-soft { background-image: var(--gradient-ai-soft); }
-.text-gradient-ai {
-  background-image: var(--gradient-ai-text);
-  background-size: 180% 180%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-.border-gradient-ai {
-  border: 1px solid transparent;
-  background:
-    linear-gradient(var(--color-card), var(--color-card)) padding-box,
-    var(--gradient-ai) border-box;
-}
-.glow-ai { box-shadow: var(--glow-ai); }
-.glow-ai-strong { box-shadow: var(--glow-ai-strong); }
-/* Nút bị khoá (U-3): các class trên nằm ngoài @layer nên thắng utility `disabled:*` của Tailwind;
-   phải tắt gradient + glow ở đây thì nút khoá mới hết "trông như bấm được". */
-.bg-gradient-ai:disabled { background-image: none; }
-.glow-ai:disabled, .glow-ai-strong:disabled { box-shadow: none; }
-
-/* Đồng bộ hero cũ với palette đa-domain mà không nhân bản markup trang. */
-.glow-ai-strong[style] {
-  background: radial-gradient(130% 140% at 12% 0%, #263f91 0%, #172554 52%, #101b31 100%) !important;
-}
-.glow-ai-strong > div[aria-hidden="true"]:first-of-type {
-  background: radial-gradient(circle, rgba(49, 87, 213, 0.58), transparent 70%) !important;
-}
-.glow-ai-strong > div[aria-hidden="true"]:nth-of-type(2) {
-  background: radial-gradient(circle, rgba(32, 199, 217, 0.42), transparent 70%) !important;
-}
-
-.neon-hover {
-  position: relative;
-  isolation: isolate;
+/* Fullscreen dark app: body trắng mặc định lộ ra khi overscroll/flash đầu phiên —
+   cả app giờ fullscreen dark (map + login glass) nên đồng bộ nền global. */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
   overflow: hidden;
+  background: #0b0e14;
 }
-.neon-hover::after {
+
+/* Team section trong project panel: viền đứt mảnh phân vùng, tiêu đề nhỏ */
+.bbgo-team {
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  padding-bottom: 0.25rem;
+}
+.bbgo-team-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.5rem 0.1rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--team-accent, #94a3b8);
+  text-shadow: 0 0 10px color-mix(in srgb, var(--team-accent, #22d3ee) 45%, transparent);
+}
+.bbgo-team-title::before,
+.bbgo-team-title::after {
+  background: color-mix(in srgb, var(--team-accent, #22d3ee) 45%, transparent);
+}
+.bbgo-team-title::before,
+.bbgo-team-title::after {
+  content: "";
+  height: 1px;
+  width: 1rem;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* Navbar: brand + dropdown chọn project + divider */
+.bbgo-brand {
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  font-size: 0.8rem;
+  color: #d9eef7;
+  text-shadow: 0 0 12px rgba(34, 211, 238, 0.3);
+  margin-right: 0.25rem;
+}
+.bbgo-select {
+  appearance: none;
+  padding-right: 1.6rem;
+  background-image: linear-gradient(45deg, transparent 50%, #94a3b8 50%),
+    linear-gradient(135deg, #94a3b8 50%, transparent 50%);
+  background-position: calc(100% - 14px) 55%, calc(100% - 9px) 55%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+.bbgo-select option {
+  background: #10141c;
+  color: #e5e7eb;
+}
+.bbgo-divider {
+  height: 1.25rem;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.15);
+  margin: 0 0.25rem;
+}
+
+/* Team circle: svg căn giữa, team section xếp giữa panel */
+.bbgo-team-svg {
+  display: block;
+  width: 100%;
+  max-width: 430px;
+  margin: 0 auto;
+}
+
+/* Project sunburst: svg project căn giữa màn, max height vừa viewport */
+.bbgo-project-svg {
+  display: block;
+  width: 100%;
+  max-width: 1100px;
+  max-height: calc(100dvh - 140px);
+  margin: 0 auto;
+}
+
+/* Team tree: svg team giới hạn chiều rộng, căn giữa trong section */
+.bbgo-team-svg {
+  display: block;
+  width: 100%;
+  max-width: 430px;
+  margin: 0 auto;
+}
+
+/* Heading project (không box) + box team riêng */
+.bbgo-project-heading {
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: #d9eef7;
+  text-shadow: 0 0 16px rgba(34, 211, 238, 0.4);
+}
+.bbgo-team-box {
+  position: relative; /* mốc cho ::before sóng nước quanh đảo */
+  width: 430px;
+  max-width: 100%;
+  /* ĐẢO: viền đất organic (blob), thân đất tối xanh rêu, mép cát sáng */
+  border-radius: 46% 54% 52% 48% / 50% 44% 56% 50%;
+  border: 1px solid color-mix(in srgb, var(--team-accent, #22d3ee) 45%, transparent);
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(94, 158, 214, 0.10), transparent 55%),
+    linear-gradient(180deg, rgba(23, 48, 40, 0.88) 0%, rgba(13, 30, 26, 0.92) 60%, rgba(9, 22, 19, 0.95) 100%);
+  box-shadow:
+    0 34px 70px rgba(0, 0, 0, 0.65),
+    0 0 0 6px rgba(34, 211, 238, 0.04),
+    0 0 46px color-mix(in srgb, var(--team-accent, #22d3ee) 22%, transparent),
+    inset 0 1px 0 rgba(217, 199, 154, 0.12);
+  backdrop-filter: blur(14px);
+  animation: island-float 7s ease-in-out infinite alternate;
+}
+/* sóng nước quanh đảo: quầng cyan mờ loe ra ngoài */
+.bbgo-team-box::before {
   content: "";
   position: absolute;
-  z-index: -1;
+  inset: -22px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--team-accent, #22d3ee) 14%, transparent), transparent 72%);
+  pointer-events: none;
+}
+/* đảo trôi: nhấp nhô chậm, mỗi đảo lệch pha */
+.bbgo-team-box:nth-child(2n) { animation-delay: -2.3s; }
+.bbgo-team-box:nth-child(3n) { animation-delay: -4.1s; }
+@keyframes island-float {
+  from { transform: translateY(-5px); }
+  to { transform: translateY(6px); }
+}
+/* đảo trung tâm (project) — đất lớn hơn, sáng hơn, nhấp nhô chậm hơn */
+.bbgo-project-box {
+  border-radius: 44% 56% 50% 50% / 52% 48% 52% 48%;
+  border-color: rgba(34, 211, 238, 0.35);
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(34, 211, 238, 0.14), transparent 55%),
+    linear-gradient(180deg, rgba(20, 52, 56, 0.9) 0%, rgba(11, 32, 36, 0.94) 100%);
+  animation: island-float 9s ease-in-out infinite alternate;
+  animation-delay: -1.2s;
+}
+
+/* Box project (giữa, trên cùng) — nhỏ gọn, cùng ngôn ngữ glass+neon */
+.bbgo-project-box {
+  /* VUÔNG fit-content: width theo chữ, height = width (aspect-ratio 1:1) */
+  width: fit-content;
+  aspect-ratio: 1 / 1;
+  min-width: 150px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem 2rem;
+  border-color: rgba(34, 211, 238, 0.35);
+  box-shadow: 0 0 24px rgba(34, 211, 238, 0.12), 0 18px 50px rgba(0, 0, 0, 0.45);
+}
+
+/* ── Bong bóng xà phòng: viền đảo morph liên tục (chậm) — khi KÉO map thì
+   wobble nhanh + mạnh như bong bóng bị lung lay, kèm glow chớp nhẹ ── */
+.bbgo-team-box,
+.bbgo-project-box {
+  animation: island-float 7s ease-in-out infinite alternate,
+    bubble-morph 12s ease-in-out infinite;
+}
+.bbgo-project-box {
+  animation-duration: 9s, 14s;
+}
+.bbgo-project-box:nth-child(1) { animation-delay: -1.2s, -3s; }
+@keyframes bubble-morph {
+  0%, 100% { border-radius: 46% 54% 52% 48% / 50% 44% 56% 50%; }
+  25% { border-radius: 54% 46% 44% 56% / 46% 56% 44% 54%; }
+  50% { border-radius: 48% 52% 56% 44% / 54% 46% 50% 50%; }
+  75% { border-radius: 52% 48% 46% 54% / 44% 52% 56% 46%; }
+}
+/* đang kéo: bong bóng wobble nhanh + chói glow */
+.is-dragging .bbgo-team-box,
+.is-dragging .bbgo-project-box {
+  animation: island-float 7s ease-in-out infinite alternate,
+    bubble-morph 1.1s ease-in-out infinite,
+    bubble-glow 0.9s ease-in-out infinite;
+}
+@keyframes bubble-glow {
+  0%, 100% { box-shadow: 0 34px 70px rgba(0, 0, 0, 0.65), 0 0 46px rgba(34, 211, 238, 0.10); }
+  50% { box-shadow: 0 34px 70px rgba(0, 0, 0, 0.6), 0 0 64px rgba(34, 211, 238, 0.28); }
+}
+
+/* ── Đảo kéo thả riêng: wrapper là tay cầm, đảo bên trong vẫn trôi ── */
+.bbgo-island {
+  cursor: grab;
+  touch-action: none;
+}
+.bbgo-island:active { cursor: grabbing; }
+/* đảo đang bị kéo: bong bóng wobble nhanh + glow chớp (chỉ đúng đảo đó) */
+.is-being-dragged .bbgo-team-box {
+  animation: island-float 7s ease-in-out infinite alternate,
+    bubble-morph 1.1s ease-in-out infinite,
+    bubble-glow 0.9s ease-in-out infinite;
+}
+
+/* Context menu chuột phải trên đảo team */
+.bbgo-ctx-menu {
+  position: fixed;
+  z-index: 50;
+  min-width: 180px;
+  padding: 0.35rem;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(13, 17, 26, 0.92);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bbgo-ctx-title {
+  padding: 0.35rem 0.6rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+.bbgo-ctx-item {
+  text-align: left;
+  padding: 0.45rem 0.6rem;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  color: #e5e7eb;
+}
+.bbgo-ctx-item:hover {
+  background: rgba(34, 211, 238, 0.12);
+  color: #a5f3fc;
+}
+
+/* Menu lồng: nhóm Teams nút ra danh sách team con */
+.bbgo-ctx-nest { position: relative; }
+.bbgo-ctx-sub {
+  /* flyout NGAY CON TRỜI: đè lên nội dung, không đẩy layout */
+  position: absolute;
+  left: 100%;
+  top: -6px;
+  min-width: 230px;
+  margin: 0;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(10, 14, 22, 0.95);
+  backdrop-filter: blur(14px);
+  padding: 0.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 300px;
+  overflow: auto;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6);
+  z-index: 60;
+}
+.bbgo-ctx-nest.open-left .bbgo-ctx-sub {
+  left: auto;
+  right: 100%;
+}
+.bbgo-ctx-team {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.15rem 0.2rem;
+}
+.bbgo-ctx-team-name {
+  font-size: 0.85rem;
+  color: var(--team-accent, #94a3b8);
+  padding-left: 0.4rem;
+}
+.bbgo-ctx-team-actions { display: flex; gap: 2px; }
+.bbgo-ctx-team-actions .bbgo-ctx-item { padding: 0.3rem 0.5rem; }
+
+/* ── Modal cài đặt team (glass + neon, viền theo accent team) ── */
+.bbgo-modal-backdrop {
+  position: fixed;
   inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4, 8, 14, 0.6);
+  backdrop-filter: blur(6px);
+}
+.bbgo-modal {
+  width: min(420px, 92vw);
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--team-accent, #22d3ee) 40%, transparent);
+  background: rgba(13, 19, 28, 0.94);
+  backdrop-filter: blur(18px);
+  padding: 1rem 1.25rem 1.25rem;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7),
+    0 0 40px color-mix(in srgb, var(--team-accent, #22d3ee) 18%, transparent);
+  display: flex;
+  flex-direction: column;
+}
+.bbgo-input {
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  color: #e5e7eb;
+}
+.bbgo-input:disabled { opacity: 0.55; }
+.bbgo-chip-danger {
+  border-color: rgba(248, 113, 113, 0.5);
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+}
+
+/* Hub Wakii — không status giả, chỉ đếm (UX pass 2026-12-22) */
+.bbgo-hub {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 18px 12px;
+}
+.bbgo-hub-avatar {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(167, 139, 250, 0.5);
+  border-radius: 16px;
+  box-shadow: 0 0 18px rgba(167, 139, 250, 0.25);
+  display: flex;
+  font-size: 30px;
+  height: 54px;
+  justify-content: center;
+  width: 54px;
+}
+.bbgo-hub-chips {
+  display: flex;
+  gap: 6px;
+}
+.bbgo-hub-chip {
+  background: rgba(148, 163, 184, 0.14);
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  border-radius: 999px;
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 10px;
+  white-space: nowrap;
+}
+.bbgo-hub-chip-working {
+  background: rgba(74, 222, 128, 0.14);
+  border-color: rgba(74, 222, 128, 0.45);
+  color: #86efac;
+}
+
+/* Filter chỉ làm MỜ đảo — giữ memorize không gian */
+.bbgo-island.is-filtered {
+  filter: grayscale(0.9);
+  opacity: 0.16;
+  pointer-events: none;
+}
+
+/* URL git nhỏ dưới tên repo */
+.bbgo-repo-url {
+  color: rgba(203, 213, 225, 0.55);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10px;
+  margin: -2px 0 0;
+  max-width: 200px;
+  overflow: hidden;
+  padding: 0 14px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Empty state — DB chưa có repo */
+.bbgo-empty {
+  align-items: center;
+  backdrop-filter: blur(10px);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px dashed rgba(255, 255, 255, 0.25);
+  border-radius: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 28px 40px;
+  text-align: center;
+}
+.bbgo-empty-icon { font-size: 34px; }
+.bbgo-empty-title {
+  color: #e5e7eb;
+  font-size: 15px;
+  font-weight: 700;
+  margin: 0;
+}
+.bbgo-empty-hint {
+  color: rgba(203, 213, 225, 0.6);
+  font-size: 12.5px;
+  margin: 0;
+}
+.bbgo-empty-cta { margin-top: 8px; }
+
+/* Chip filter count = 0: mờ bớt */
+.bbgo-chip.is-empty {
+  opacity: 0.45;
+}
+
+/* ── Hover bong bóng xà phòng: đảo phồng nhẹ (scale), viền morph nhanh hơn,
+   sheen sáng loé trên mặt nước, quầng accent loe mạnh. Dùng property `scale`
+   riêng `transform` để không giật animation island-float/bubble-morph ── */
+.bbgo-island .bbgo-team-box,
+.bbgo-project-box {
+  transition: scale 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.45s ease;
+  will-change: scale;
+}
+.bbgo-island:hover .bbgo-team-box {
+  animation-duration: 7s, 1.8s;
+  scale: 1.05;
+  box-shadow:
+    0 34px 70px rgba(0, 0, 0, 0.6),
+    0 0 64px color-mix(in srgb, var(--team-accent, #22d3ee) 38%, transparent),
+    inset 0 0 26px color-mix(in srgb, var(--team-accent, #22d3ee) 14%, transparent);
+}
+.bbgo-project-box:hover {
+  animation-duration: 9s, 2.2s;
+  scale: 1.04;
+  box-shadow:
+    0 18px 50px rgba(0, 0, 0, 0.45),
+    0 0 56px rgba(34, 211, 238, 0.3),
+    inset 0 0 24px rgba(34, 211, 238, 0.1);
+}
+.bbgo-team-box::before {
+  transition: opacity 0.4s ease, scale 0.45s ease;
+}
+.bbgo-island:hover .bbgo-team-box::before {
+  opacity: 1;
+  scale: 1.14;
+}
+/* sheen bong bóng: vệt sáng chéo + quạt accent dưới — hiện dần khi hover */
+.bbgo-team-box::after,
+.bbgo-project-box::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(110% 80% at 26% 12%, rgba(255, 255, 255, 0.15), transparent 46%),
+    radial-gradient(64% 46% at 74% 84%,
+      color-mix(in srgb, var(--team-accent, #22d3ee) 14%, transparent), transparent 62%);
   opacity: 0;
-  background: linear-gradient(110deg, transparent 18%, rgba(22, 196, 223, 0.10) 50%, transparent 82%);
-  transform: translateX(-55%);
-  transition: opacity .25s ease, transform .55s cubic-bezier(.22,1,.36,1);
+  pointer-events: none;
+  transition: opacity 0.45s ease;
 }
-.neon-hover:hover::after { opacity: 1; transform: translateX(55%); }
-.neon-hover:hover { box-shadow: var(--glow-ai); }
-
-@keyframes ao-shimmer {
-  0%, 100% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .ao-shimmer { animation: ao-shimmer 7s ease infinite; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .neon-hover::after { transition: none; }
+.bbgo-island:hover .bbgo-team-box::after,
+.bbgo-project-box:hover::after {
+  opacity: 1;
 }
 
-/* Trang chat nhúng trong WebView (src/embed/EmbedKbChatPage.tsx, lớp `embed-touch`): ô của thẻ form
-   cao tối thiểu 44px (cỡ chạm) và chữ 16px (dưới 16px thì iOS tự phóng to khi chạm vào ô). Chỉ áp
-   dụng trong `.embed-touch` nên Portal web không đổi. */
-.embed-touch [data-card="form"] :is(input, select, textarea) {
-  min-height: 2.75rem;
-  font-size: 1rem;
+/* Chip +N worker active trong tiêu đề đảo */
+.bbgo-extra {
+  background: rgba(74, 222, 128, 0.16);
+  border: 1px solid rgba(74, 222, 128, 0.5);
+  border-radius: 999px;
+  color: #86efac;
+  font-size: 10px;
+  font-weight: 800;
+  margin-left: 8px;
+  padding: 1px 7px;
+  vertical-align: 2px;
 }
-.embed-touch [data-card="form"] label {
-  font-size: 0.9375rem;
+
+/* Badge nguồn orca thật */
+.bbgo-chip-orca {
+  background: rgba(74, 222, 128, 0.14);
+  border-color: rgba(74, 222, 128, 0.55);
+  color: #86efac;
 }
+
+/* ── Bố cục tự nhiên: world là khung canvas, Wakii giữa, đảo xếp VÒNG tuyệt
+   đối quanh captain (actives gần nhất). Kéo đảo vẫn override bằng transform ── */
+.bbgo-world {
+  position: relative;
+  width: 2400px;
+  height: 1700px;
+}
+.bbgo-hub-slot {
+  position: absolute;
+  translate: -50% -50%;
+}
+.bbgo-show-all {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+}
+.bbgo-world .bbgo-empty {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.bbgo-world .bbgo-island {
+  position: absolute;
+  translate: -50% -50%; /* tâm bubble trùng toạ độ ring bất chấp size */
+}
+
+
+
+/* ═══ BUBBLE CRYPTO (B 2026-12-22): đảo = bong bóng cầu kính tròn, size theo
+   độ hot, trôi chậm riêng mỗi bubble (drift + delay theo hash), hover phồng ═══ */
+.bbgo-world .bbgo-team-box {
+  width: var(--bubble-size, 320px);
+  height: var(--bubble-size, 320px);
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  padding-top: 14px;
+  background:
+    radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.20), rgba(255, 255, 255, 0.03) 38%),
+    radial-gradient(circle at 72% 84%,
+      color-mix(in srgb, var(--team-accent, #22d3ee) 26%, transparent), transparent 58%),
+    radial-gradient(circle at 50% 50%,
+      rgba(13, 30, 40, 0.88), rgba(6, 16, 24, 0.94) 100%);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--team-accent, #22d3ee) 40%, transparent),
+    inset -14px -18px 40px rgba(0, 0, 0, 0.5),
+    0 30px 60px rgba(0, 0, 0, 0.55),
+    0 0 50px color-mix(in srgb, var(--team-accent, #22d3ee) 22%, transparent);
+  animation:
+    bubble-drift var(--drift-dur, 9s) ease-in-out infinite alternate,
+    bubble-morph 12s ease-in-out infinite;
+  animation-delay: var(--drift-delay, 0s), var(--drift-delay, 0s);
+  will-change: transform;
+}
+/* viền rim sáng mép dưới phải kiểu cầu kính */
+.bbgo-world .bbgo-team-box::before {
+  inset: 6px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 26% 20%, rgba(255, 255, 255, 0.10), transparent 42%),
+    radial-gradient(circle at 78% 88%,
+      color-mix(in srgb, var(--team-accent, #22d3ee) 20%, transparent), transparent 50%);
+}
+/* drift tròn chậm: mỗi bubble một quỹ đạo riêng (dur/delay theo hash) */
+@keyframes bubble-drift {
+  0% { transform: translate(0px, -10px); }
+  33% { transform: translate(9px, 4px); }
+  66% { transform: translate(-7px, 8px); }
+  100% { transform: translate(-4px, -8px); }
+}
+/* hover: phồng thêm + sheen loé (giữ hover cũ, cộng scale riêng bubble) */
+.bbgo-island:hover .bbgo-team-box { scale: 1.07; }
+/* Wakii hub cũng thành bubble — trôi cùng ngôn ngữ */
+.bbgo-hub-slot .bbgo-project-box {
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.20), rgba(255, 255, 255, 0.03) 38%),
+    radial-gradient(circle at 70% 84%, rgba(34, 211, 238, 0.24), transparent 56%),
+    radial-gradient(circle at 50% 50%, rgba(11, 28, 34, 0.92), rgba(5, 14, 20, 0.96));
+  animation:
+    bubble-drift 11s ease-in-out infinite alternate,
+    bubble-morph 14s ease-in-out infinite;
+  animation-delay: -2s, -2s;
+}
+
+/* OPT 60fps: bỏ backdrop-filter trên bubble lớn (blur mỗi frame = cực đắt);
+   glass đã giả bằng gradient sphere */
+.bbgo-world .bbgo-team-box,
+.bbgo-hub-slot .bbgo-project-box {
+  backdrop-filter: none;
+}
+
+/* Chỉ báo "đang trả lời": 3 chấm nảy sóng */
+.bbgo-typing {
+  display: inline-flex;
+  gap: 4px;
+}
+.bbgo-typing i {
+  animation: bbgo-typing-bounce 1.1s ease-in-out infinite;
+  background: #22d3ee;
+  border-radius: 50%;
+  height: 6px;
+  width: 6px;
+}
+.bbgo-typing i:nth-child(2) { animation-delay: 0.15s; }
+.bbgo-typing i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes bbgo-typing-bounce {
+  0%, 60%, 100% { opacity: 0.35; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-4px); }
+}
+
+/* ── Scrollbar tối mảnh cho panel chat + transcript (đừng mặc định to đùng) ── */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.3);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.55);
+}
+
+/* Bubble content không tràn: title + repo 1 dòng ellipsis */
+.bbgo-world .bbgo-team-title {
+  max-width: calc(100% - 20px);
+  overflow: hidden;
+  padding: 0 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bbgo-world .bbgo-repo-url {
+  display: block;
+  max-width: calc(100% - 20px);
+  overflow: hidden;
+  padding: 0 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Worker card CENTER bubble: wrapper chiếm phần còn lại, svg absolute fit */
+.bbgo-card-slot {
+  flex: 1;
+  margin: -4px 0 10px;
+  min-height: 0;
+  position: relative;
+  width: 100%;
+}
+.bbgo-card-slot .bbgo-team-svg {
+  bottom: 0;
+  display: block;
+  height: 100%;
+  left: 0;
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 100%;
+}
+
+/* ── SÁNG ĐÈN: bot đang working → bubble glow xanh sáng rực, nhấp nháy như đèn
+   báo "đang làm"; bot khác giữ glow tĩnh nhẹ ── */
+.bbgo-world .bbgo-team-box.st-working {
+  animation:
+    bubble-drift var(--drift-dur, 9s) ease-in-out infinite alternate,
+    bubble-morph 12s ease-in-out infinite,
+    bbgo-lamp 2.2s ease-in-out infinite;
+}
+@keyframes bbgo-lamp {
+  0%, 100% {
+    box-shadow:
+      inset 0 0 0 1px rgba(74, 222, 128, 0.75),
+      inset -14px -18px 40px rgba(0, 0, 0, 0.5),
+      0 30px 60px rgba(0, 0, 0, 0.55),
+      0 0 46px rgba(74, 222, 128, 0.45),
+      0 0 90px rgba(74, 222, 128, 0.22);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 2px rgba(74, 222, 128, 1),
+      inset 0 0 30px rgba(74, 222, 128, 0.35),
+      inset -14px -18px 40px rgba(0, 0, 0, 0.5),
+      0 30px 60px rgba(0, 0, 0, 0.5),
+      0 0 90px rgba(74, 222, 128, 0.85),
+      0 0 170px rgba(74, 222, 128, 0.55);
+  }
+}
+
+/* Viền gradient CHẠY LIÊN TỤC quanh bubble đang working: conic ring xoay */
+.bbgo-world .bbgo-team-box.st-working::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  padding: 2.5px;
+  background: conic-gradient(
+    from 0deg,
+    rgba(74, 222, 128, 0) 0deg,
+    rgba(74, 222, 128, 0.9) 60deg,
+    #d9ffe6 110deg,
+    rgba(74, 222, 128, 0.9) 160deg,
+    rgba(74, 222, 128, 0) 220deg,
+    rgba(167, 243, 208, 0.75) 280deg,
+    rgba(74, 222, 128, 0) 360deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: bbgo-border-spin 2.6s linear infinite;
+  pointer-events: none;
+  opacity: 1;
+}
+@keyframes bbgo-border-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Transitions mượt (B 2026-12-22): mọi đổi trạng thái đều fade, không nhảy ── */
+
+/* size bubble đổi theo worklog → co giãn êm, không giật */
+.bbgo-world .bbgo-team-box {
+  transition:
+    width 0.9s cubic-bezier(0.4, 0, 0.2, 1),
+    height 0.9s cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow 0.6s ease,
+    background 0.6s ease;
+}
+
+/* filter dim/mở: fade thay vì bật tắt */
+.bbgo-island {
+  transition: opacity 0.5s ease, filter 0.5s ease, scale 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* đèn working: viền gradient fade-in thay vì loé ngay */
+.bbgo-world .bbgo-team-box.st-working::after {
+  animation:
+    bbgo-border-spin 2.6s linear infinite,
+    bbgo-fade-in 0.7s ease-out;
+}
+@keyframes bbgo-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* panel session mount: trượt + fade từ phải */
+.bbgo-card[data-testid="session-panel"] {
+  animation: bbgo-panel-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes bbgo-panel-in {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+/* ── Chat message templates ── */
+.bbgo-msg-row { line-height: 1.45; }
+.bbgo-msg-card {
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  border-radius: 12px;
+  padding: 8px 10px;
+  text-align: left;
+}
+.bbgo-msg-gate {
+  background: rgba(251, 191, 36, 0.08);
+}
+.bbgo-msg-error {
+  background: rgba(251, 113, 133, 0.08);
+  border-color: rgba(251, 113, 133, 0.5);
+}
+.bbgo-msg-head {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.bbgo-msg-badge {
+  background: rgba(251, 191, 36, 0.18);
+  border: 1px solid rgba(251, 191, 36, 0.5);
+  border-radius: 6px;
+  color: #fde68a;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 1px 6px;
+}
+.bbgo-msg-badge-err {
+  background: rgba(251, 113, 133, 0.16);
+  border-color: rgba(251, 113, 133, 0.5);
+  color: #fecaca;
+}
+.bbgo-msg-note {
+  color: rgba(253, 230, 138, 0.75);
+  font-size: 10.5px;
+  margin-top: 6px;
+}
+.bbgo-sys-line {
+  color: rgba(148, 163, 184, 0.7);
+  font-size: 12px;
+  text-align: center;
+}
+.bbgo-code {
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11.5px;
+  margin: 4px 0;
+  overflow-x: auto;
+  padding: 8px;
+  white-space: pre;
+}
+.bbgo-inline-code {
+  background: rgba(0, 0, 0, 0.35);
+  border-radius: 5px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.9em;
+  padding: 1px 5px;
+}
+
+/* ── Cần bạn: hàng gates chờ duyệt (2026-12-22) ─────────────────────────── */
+.bbgo-gates-bar {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 14px;
+  flex-shrink: 0; overflow-x: auto;
+  border-bottom: 1px solid rgba(251, 113, 133, 0.35);
+  background: rgba(251, 113, 133, 0.08);
+}
+.bbgo-gates-title {
+  font-size: 11px; font-weight: 800; letter-spacing: 0.08em;
+  text-transform: uppercase; color: #fb7185; white-space: nowrap;
+}
+.bbgo-gates-item {
+  display: flex; align-items: center; gap: 8px;
+  max-width: 420px; padding: 5px 12px;
+  border-radius: 999px; white-space: nowrap;
+  border: 1px solid rgba(251, 113, 133, 0.45);
+  background: rgba(251, 113, 133, 0.12);
+  color: #fecdd3; font-size: 12px; cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+.bbgo-gates-item:hover { background: rgba(251, 113, 133, 0.24); transform: translateY(-1px); }
+.bbgo-gates-bot { font-weight: 800; color: #fb7185; }
+.bbgo-gates-question { overflow: hidden; text-overflow: ellipsis; }
+.bbgo-gates-opt {
+  font-size: 10px; padding: 1px 7px; border-radius: 999px;
+  border: 1px solid rgba(254, 205, 211, 0.4); color: #fecdd3;
+}
+
+/* Badge gate trên bubble */
+.bbgo-gate-badge {
+  position: absolute; top: 6px; right: 6px; z-index: 3;
+  min-width: 22px; height: 22px; padding: 0 6px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 999px; font-size: 11px; font-weight: 800; color: #fff;
+  background: #fb7185; border: 2px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 0 10px rgba(251, 113, 133, 0.7);
+  animation: bbgo-gate-pulse 1.6s ease-in-out infinite;
+}
+@keyframes bbgo-gate-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.14); }
+}
+
+/* Modal rộng cho BotDetail */
+.bbgo-modal-wide {
+  width: min(680px, 92vw); max-height: 80vh; overflow: hidden;
+  display: flex; flex-direction: column;
+}
+.bbgo-botd-list { flex: 1; min-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.bbgo-botd-task {
+  padding: 8px 10px; border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.035);
+}
+.bbgo-task-pill {
+  font-size: 9.5px; font-weight: 800; letter-spacing: 0.06em;
+  text-transform: uppercase; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid currentColor;
+}
+.bbgo-task-pill.st-completed { color: #4ade80; }
+.bbgo-task-pill.st-failed { color: #fb7185; }
+.bbgo-task-pill.st-dispatched { color: #22d3ee; }
+.bbgo-task-pill.st-ready, .bbgo-task-pill.st-pending { color: #fbbf24; }
+.bbgo-task-pill.st-blocked { color: #f472b6; }
+
+/* Chat list: history dài — chiếm toàn bộ cao panel, scroll riêng */
+.bbgo-chat-list { flex: 1 1 0; min-height: 120px; }
+
+/* ── Markdown-lite v2 trong chat (đoạn văn/list/heading dễ đọc) ──────────── */
+.bbgo-md { display: flex; flex-direction: column; gap: 6px; text-align: left; }
+.bbgo-md-p { margin: 0; white-space: pre-wrap; word-break: break-word; }
+.bbgo-md-h { font-weight: 800; margin: 4px 0 0; }
+.bbgo-md-h1 { font-size: 1.05em; }
+.bbgo-md-h2 { font-size: 1em; }
+.bbgo-md-h3, .bbgo-md-h4 { font-size: 0.95em; color: rgba(255,255,255,0.85); }
+.bbgo-md-strong { font-weight: 700; color: #fff; }
+.bbgo-md-ul, .bbgo-md-ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
+.bbgo-md-ul { list-style: disc; }
+.bbgo-md-ol { list-style: decimal; }
+.bbgo-md-quote {
+  margin: 0; padding: 4px 10px; border-left: 3px solid rgba(255,255,255,0.25);
+  color: rgba(255,255,255,0.72); background: rgba(255,255,255,0.04); border-radius: 4px;
+}
+.bbgo-md-hr { border: none; border-top: 1px solid rgba(255,255,255,0.15); margin: 4px 0; }
+
+/* Nút duyệt gate trong bar */
+.bbgo-gates-btn {
+  font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 999px;
+  border: 1px solid rgba(251, 113, 133, 0.7); color: #fff;
+  background: rgba(251, 113, 133, 0.45); cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+  white-space: nowrap;
+}
+.bbgo-gates-btn:hover { background: #fb7185; transform: translateY(-1px); }
+.bbgo-gates-bot { cursor: pointer; }
+.bbgo-gates-error {
+  font-size: 11px; color: #fecdd3; background: rgba(251, 113, 133, 0.3);
+  padding: 3px 10px; border-radius: 999px; max-width: 320px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* Org tabs (redesign 22/12): tab Nhân viên/Repos/Bots trong card org */
+.bbgo-org-tabs {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding-bottom: 4px;
+}
+
+/* Settings sidebar (redesign 22/12): nav dọc chọn mục */
+.bbgo-settings-item {
+  text-align: left; font-size: 13px; padding: 7px 12px; border-radius: 10px;
+  color: rgba(255, 255, 255, 0.65); background: transparent; border: 1px solid transparent;
+  cursor: pointer; transition: color 0.15s ease, background 0.15s ease;
+}
+.bbgo-settings-item:hover { color: #ffffff; background: rgba(255, 255, 255, 0.05); }
+.bbgo-settings-item.is-active {
+  color: #ffffff; font-weight: 600;
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+/* Card system (redesign 22/12): head có divider + item rows + chips đếm */
+.bbgo-card-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding-bottom: 10px; margin-bottom: 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.bbgo-card-head h2 { font-size: 13px; font-weight: 700; letter-spacing: 0.02em; }
+.bbgo-card-head .bbgo-muted { font-size: 11px; }
+
+.bbgo-item-row {
+  display: flex; align-items: center; gap: 10px; padding: 9px 12px;
+  border-radius: 10px; background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+.bbgo-item-row:hover { background: rgba(255, 255, 255, 0.06); }
+
+.bbgo-avatar {
+  width: 28px; height: 28px; border-radius: 999px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; color: #fff; text-transform: uppercase;
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.55), rgba(168, 85, 247, 0.45));
+}
+
+.bbgo-count-chip {
+  font-size: 11px; font-weight: 600; color: rgba(255, 255, 255, 0.65);
+  padding: 2px 9px; border-radius: 999px; background: rgba(255, 255, 255, 0.06);
+  white-space: nowrap;
+}
+.bbgo-remove-btn {
+  font-size: 11px; color: #fb7185; background: transparent; border: none;
+  cursor: pointer; padding: 3px 8px; border-radius: 8px; opacity: 0.75;
+}
+.bbgo-remove-btn:hover { opacity: 1; background: rgba(251, 113, 133, 0.12); }
+
+/* Form controls trong modal (check UI 22/12): input phải nhìn RA là input */
+.bbgo-modal label {
+  display: flex; flex-direction: column; gap: 5px;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.55); text-transform: uppercase;
+}
+.bbgo-modal input,
+.bbgo-modal textarea,
+.bbgo-modal select {
+  width: 100%;
+  font-size: 13px; color: #ffffff;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px; padding: 8px 12px;
+  outline: none;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.bbgo-modal input::placeholder,
+.bbgo-modal textarea::placeholder { color: rgba(255, 255, 255, 0.3); }
+.bbgo-modal input:focus,
+.bbgo-modal textarea:focus,
+.bbgo-modal select:focus {
+  border-color: rgba(56, 189, 248, 0.6);
+  background: rgba(255, 255, 255, 0.09);
+}
+.bbgo-modal h3 {
+  font-size: 15px; font-weight: 700; color: #ffffff;
+  padding-bottom: 10px; margin-bottom: 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.bbgo-modal .bbgo-muted { font-size: 12px; line-height: 1.5; color: rgba(255, 255, 255, 0.45); }

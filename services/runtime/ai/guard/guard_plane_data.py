@@ -1,6 +1,9 @@
 """Scan untrusted data with the Guard Plane: off by default, never raises, never logs text."""
 from __future__ import annotations
 
+from services.runtime._engine_stub import _EngineRemoved
+from services.runtime._engine_stub import EngineRemovedClass
+
 import hashlib
 import json
 import logging
@@ -9,9 +12,14 @@ from typing import NamedTuple
 
 from prometheus_client import Counter
 
-from services.runtime.tools.mcp_guard_scan import string_leaves
+string_leaves = _EngineRemoved('string_leaves')
 
-from .guard_plane_client import DataSegment, DataVerdict, GuardPlaneClient, escape_closing_tag
+DataSegment = EngineRemovedClass
+DataVerdict = EngineRemovedClass
+GuardPlaneClient = EngineRemovedClass
+# escape_closing_tag là hàm string thuần (client_escape), không phải engine —
+# nối thẳng bản thật thay cho stub (stub chỉ dành cho symbol engine đã xoá).
+from services.runtime.ai.guard.guard_plane_client.client_escape import escape_closing_tag
 
 logger = logging.getLogger("agentos.runtime.ai.guard.guard_plane_data")
 data_log = logging.getLogger("guard_plane.data")

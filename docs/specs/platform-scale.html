@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Spec: platform-scale</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Kiến trúc quy mô nền tảng — 100 nhân viên, đa team, worker pool trên server</h1>
+  <div class="sub">Spec slug <code>platform-scale</code> · Owner <code>B (Hoivu)</code> · Born 2026-12-22 · Mục tiêu: mở trần từ 1 team/1 Mac → 7-10 team / N server</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Ngày</th><th>Ghi chú</th></tr>
+      <tr><td>2026-12-22</td><td>Thêm R-9 <strong>Admin tạo team + chia repo</strong> (B yêu cầu): admin tạo team, gán repo (và host affinity) cho team qua trang /admin — nguồn sự thật là DB (teams, team_repos); .team.yaml chỉ còn là seed/import. Ghi Design "Quản trị team-repo".</td></tr>
+      <tr><td>2026-12-22</td><td>B chốt: <strong>đánh thức 2 tầng — LLM chỉ tỉnh khi có việc</strong> (B: "thay vì vậy dùng bot được mà"): tick 2s + tin "yên tĩnh" + digest do tầng deterministic (không LLM, không token) đảm nhiệm; session LLM CHỈ được đánh thức khi có event thật (mention, dispatch, gate cần quyết, câu trả lời hỏi-đáp). Room rỗng = 0 token. Ghi R-5 bổ sung.</td></tr>
+      <tr><td>2026-12-22</td><td>Nới mô hình (B chốt): <strong>1 project nhiều repo, repo chạy trên host khác nhau</strong> — .team.yaml khai repos[], ticket mang repo scope, dispatch theo host affinity (worker spawn trên host đang giữ worktree repo đó); ticket chéo repo = nhiều worker trên khác host, captain hợp bằng contract. Ghi Design "Multi-repo · multi-host".</td></tr>
+      <tr><td>2026-12-22</td><td>Thêm R-8 <strong>Autoscaling theo nhân viên online</strong> (B yêu cầu): scaler đo tín hiệu sống (user online, inbox depth, slots, LLM queue) → mở rộng/thu hẹp worker pool + kích hoạt host standby, có hysteresis + trần ngân sách; thu hẹp chỉ DRAIN (chết ticket không bị giết). <span class="gate">VẪN CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-12-22</td><td>Initial draft sau phân tích sức chứa (B: "thiết kế theo mô hình này"). Mục tiêu quy mô: ~100 nhân viên giao việc, 7-10 team bot, worker pool trên server headless. <span class="gate">CHỜ APPROVE</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Trần thật hiện tại: 1 team bot trên 1 Mac (worker = pane + worktree cục bộ, ~5-10 session song song). Quy mô 100 nhân viên cần: nhiều team (mỗi team ~10-15 người giao việc, ≤10 ticket song song), worker pool trên server headless, captain-of-captains, phân quyền duyệt gate, hàng đợi LLM.</p>
+    <p>Nguyên tắc thiết kế: <strong>không dựng lại gì</strong> — orca runtime giữ nguyên hình thái (room + team-chat.db + worker session + gates), chỉ thêm 3 lớp: (1) runtime host headless để chạy nhiều room không máy bàn, (2) runtime agent để api gọi host ở xa qua mạng, (3) control plane (api hiện có) quản team/host/người. Bridge đã nằm trong api; hook chung R-8 và inbox SP-9 là nền.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Yêu cầu</th><th>Chấp nhận</th><th>Ưu tiên</th></tr>
+      <tr><td>R-1</td><td>Runtime host headless: 1 host chạy ≥4 room team đồng thời, worker session spawn/headless (không GUI), worktree trên host disk. Host = máy Linux thường (không k8s bắt buộc; bắt đầu 1 host).</td><td>1 host chạy 2 team thật, worker làm ticket xong E2E, watchdog hoạt động.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Runtime agent per host: service nhỏ chạy cùng host, expose <code>/rpc/&lt;method&gt;</code> GIỐNG HỆ bridge hiện có qua HTTPS + token host; api route mọi call runtime theo bảng <code>runtime_hosts</code>. Unix socket cục bộ (api cùng host) và agent mạng (host xa) là CÙNG MỘT interface — api không biết khác biệt.</td><td>Api gọi status.get + chat_send qua agent trên host xa thành công; host chết → lỗi rõ trong 5s, không treo.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Đăng ký team: <code>.team.yaml</code> (khai MỘT hoặc NHIỀU repo + host affinity từng repo) → api clone repo trên đúng host qua agent, tạo room trên host có slot, spawn captain session, đăng ký project vào bản đồ. Team gắn host qua bảng <code>runtime_hosts</code> (host, slots, sessions_running, repos[]).</td><td>Tạo team mới chỉ bằng commit config + 1 lệnh; thấy trên bản đồ ngay.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Phân quyền: user có vai per-project (member / lead / admin). Member giao việc + duyệt gate của REQ mình tạo; lead duyệt gate của nhóm + bump hàng đợi; admin quản team/host. Quyền là data (bảng + config), middleware kiểm JWT role.</td><td>Member không duyệt được gate của người khác (403 + log); lead được.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Hàng đợi LLM: mọi session worker đi qua gateway facade (key-per-project), gateway giới hạn đồng thời theo nhà cung cấp + xếp hàng ưu tiên (thi công &gt; phân tích &gt; hỏi-đáp), ghi tokens per session (billing). Đến rate limit → hàng đợi, không fail.</td><td>Chạy 20 session mock đồng thời không violates limit; tokens ghi đúng per session.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5b</td><td>Đánh thức 2 tầng: (1) tầng deterministic trong runtime agent — tick 2s, routing, tin "yên tĩnh, không stall", digest 24h, nhắc SLA: CHẠY KHÔNG TOKEN (code thuần, không gọi LLM); (2) tầng LLM — session captain/worker CHỈ spawn/resume khi có event thật: mention, message candidate, dispatch, gate cần quyết, câu trả lời hỏi-đáp. Room rỗng kéo dài = 0 token. Digest/tin trạng thái được lắp từ dữ liệu DB (template), không phải LLM viết.</td><td>Kịch bản: room không việc 24h → token消耗 = 0 (đếm từ gateway), tin "yên tĩnh" + digest vẫn đăng đầy đủ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Captain-of-captains (SP-7 kích hoạt theo spec này): session tổng đọc snapshot mọi team (inbox depth, SLA breach, worker idle), đề xuất chuyển người/escalate — CHỈ ĐỀ XUẤT, quyết vẫn là lead/admin.</td><td>Nhận đúng 1 team kẹt trong kịch bản mô phỏng.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-8</td><td>Autoscaling theo nhu cầu sống: scaler (thành phần control-plane, tick 60s) đo 4 tín hiệu — user online (session hoạt động 15 phút gần nhất), inbox depth, slots chiếm dụng, LLM queue depth — và điều chỉnh theo bậc: (1) tăng/giảm worker pool per team (spawn/drain session), (2) kích hoạt host STANDBY trong <code>runtime_hosts</code> khi mọi host active &gt;80% slots 15 phút liên tục; thu hẹp khi tải &lt;30% trong 60 phút (hysteresis, không dao động). Trần cứng: ngân sách LLM/ngày + slots tối đa toàn nền. Thu hẹp chỉ DRAIN — host/session đang có ticket chạy không bao giờ bị giết, chỉ ngừng nhận việc mới tới khi rỗng. Thêm máy MỚI vào pool vẫn là việc hạ tầng (đăng ký standby); scaler chỉ BẬT/TẮT máy đã đăng ký.</td><td>Kịch bản mô phỏng: user online tăng 2× → slots mở rộng trong 15 phút không mất REQ; tải rớt → drain về bậc thấp không giết ticket; vượt ngân sách → chặn tạo REQ mới với thông báo rõ.</td><td><span class="pill p2">Should (sau R-7)</span></td></tr>
+      <tr><td>R-9</td><td>Admin quản trị team-repo qua Portal: trang <code>/admin/teams</code> — tạo team (tên, captain model), gán team vào MỘT HOẶC NHIỀU project (<code>team_projects</code>), CHỌN repo từ catalog repo đã đăng ký (repo: url, deploy key, hosts affinity), gán/thu hồi repo cho team, chỉ định host, bật/tắt team. Nguồn sự thật = DB (<code>teams</code>, <code>team_repos</code>, <code>repos</code>); mọi thay đổi ghi audit (ai, khi, diff); .team.yaml chỉ là seed import ban đầu, KHÔNG còn là nguồn runtime. Admin là vai duy nhất thao tác; lead nhìn thấy team mình (read-only).</td><td>Admin tạo team mới + gán 2 repo → room dựng trên host, captain spawn, 2 repo clone đúng affinity; gỡ repo khỏi team → dispatch ticket chạm repo đó bị chặn lỗi rõ; audit log đủ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Sức chứa tối thiểu phải chứng minh được: 100 user mock (mô phỏng REQ rate 300/ngày, đỉnh 25 sống), 3 team, 2 host — hệ xử lý hết, không mất REQ, SLA hiển thị đúng.</td><td>Load test tổng hợp qua đúng đường hook → inbox → dispatch, báo cáo số.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Topology tổng thể</h3>
+    <div class="diagram">
+      <svg viewBox="0 0 780 340" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Topology platform scale">
+        <defs><marker id="a3" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="var(--muted)"/></marker></defs>
+        <g font-size="12.5" fill="var(--ink)">
+          <rect x="20" y="20" width="180" height="60" rx="10" fill="var(--card)" stroke="var(--line)"/>
+          <text x="110" y="42" text-anchor="middle" font-weight="600">Portal (ui-v2)</text>
+          <text x="110" y="60" text-anchor="middle" font-size="11" fill="var(--muted)">bản đồ + Việc của tôi</text>
+
+          <rect x="20" y="120" width="180" height="90" rx="10" fill="var(--card)" stroke="var(--accent)"/>
+          <text x="110" y="142" text-anchor="middle" font-weight="600">API = control plane</text>
+          <text x="110" y="160" text-anchor="middle" font-size="11" fill="var(--muted)">hook R-8 · inbox SP-9</text>
+          <text x="110" y="176" text-anchor="middle" font-size="11" fill="var(--muted)">auth R-4 · billing · team registry</text>
+          <text x="110" y="192" text-anchor="middle" font-size="11" fill="var(--muted)">LLM gateway queue (R-5)</text>
+
+          <rect x="20" y="250" width="180" height="50" rx="10" fill="var(--card)" stroke="var(--line)"/>
+          <text x="110" y="270" text-anchor="middle" font-weight="600">PostgreSQL</text>
+          <text x="110" y="286" text-anchor="middle" font-size="11" fill="var(--muted)">users · REQ · messages · hosts</text>
+
+          <rect x="300" y="30" width="220" height="130" rx="10" fill="var(--card)" stroke="var(--ok)"/>
+          <text x="410" y="52" text-anchor="middle" font-weight="600">Runtime host A (Linux headless)</text>
+          <rect x="315" y="62" width="190" height="34" rx="7" fill="none" stroke="var(--line)"/>
+          <text x="410" y="76" text-anchor="middle" font-size="11">agent (R-2) :port + token</text>
+          <text x="410" y="90" text-anchor="middle" font-size="10.5" fill="var(--muted)">/rpc/* giống bridge</text>
+          <rect x="315" y="102" width="90" height="46" rx="7" fill="none" stroke="var(--line)"/>
+          <text x="360" y="120" text-anchor="middle" font-size="11">orca runtime</text>
+          <text x="360" y="136" text-anchor="middle" font-size="10.5" fill="var(--muted)">room team A · B</text>
+          <rect x="415" y="102" width="90" height="46" rx="7" fill="none" stroke="var(--line)"/>
+          <text x="460" y="120" text-anchor="middle" font-size="11">worker pool</text>
+          <text x="460" y="136" text-anchor="middle" font-size="10.5" fill="var(--muted)">pane + worktree</text>
+
+          <rect x="560" y="30" width="200" height="130" rx="10" fill="var(--card)" stroke="var(--ok)"/>
+          <text x="660" y="52" text-anchor="middle" font-weight="600">Runtime host B …</text>
+          <text x="660" y="74" text-anchor="middle" font-size="11" fill="var(--muted)">cùng hình thái host A</text>
+          <text x="660" y="92" text-anchor="middle" font-size="11" fill="var(--muted)">thêm host = thêm dòng</text>
+          <text x="660" y="110" text-anchor="middle" font-size="11" fill="var(--muted)">trong runtime_hosts</text>
+
+          <rect x="300" y="230" width="220" height="60" rx="10" fill="var(--card)" stroke="var(--warn)"/>
+          <text x="410" y="252" text-anchor="middle" font-weight="600">Captain-of-captains</text>
+          <text x="410" y="270" text-anchor="middle" font-size="11" fill="var(--muted)">đọc snapshot mọi team · chỉ đề xuất (R-6)</text>
+
+          <rect x="560" y="230" width="200" height="60" rx="10" fill="var(--card)" stroke="var(--line)"/>
+          <text x="660" y="252" text-anchor="middle" font-weight="600">LLM provider (vLLM/Anthropic)</text>
+          <text x="660" y="270" text-anchor="middle" font-size="11" fill="var(--muted)">qua gateway — không session nào gọi thẳng</text>
+
+          <line x1="200" y1="60" x2="200" y2="120" stroke="var(--muted)" marker-end="url(#a3)"/>
+          <line x1="200" y1="165" x2="294" y2="90" stroke="var(--muted)" marker-end="url(#a3)"/>
+          <text x="248" y="118" text-anchor="middle" font-size="10.5" fill="var(--muted)">HTTPS + host token</text>
+          <line x1="520" y1="95" x2="560" y2="95" stroke="var(--muted)" marker-end="url(#a3)"/>
+          <line x1="410" y1="160" x2="410" y2="230" stroke="var(--muted)" marker-end="url(#a3)"/>
+          <line x1="520" y1="275" x2="560" y2="275" stroke="var(--muted)" marker-end="url(#a3)"/>
+          <line x1="200" y1="275" x2="110" y2="275" stroke="var(--muted)"/>
+          <line x1="110" y1="210" x2="110" y2="250" stroke="var(--muted)" marker-end="url(#a3)"/>
+        </g>
+      </svg>
+    </div>
+
+    <h3>Quyết định thiết kế</h3>
+    <ul>
+      <li><strong>Runtime giữ nguyên hình thái.</strong> Không viết engine điều phối mới: orca headless (<code>orca serve</code>/orcad) chạy room + worker session + gates như desktop, chỉ không GUI. team-chat.db per host (SQLite WAL đủ cho ~10 room/host; nếu 1 host quá tải → tách host, không tách DB).</li>
+      <li><strong>Agent per host là bridge được mạng hoá.</strong> Bridge hiện có (unix socket, NDJSON, authToken, runtimeId check) gói vào agent service; api gọi agent qua HTTPS + host token (mTLS để sau). Bảng <code>runtime_hosts</code>: <code>{host_id, url, token_hash, slots, teams[]}</code>. Api chọn host theo slot trống; host chết → REQ đang nằm trên host đó chuyển host khác khi respawn (provenance giữ).</li>
+      <li><strong>Worker pool = process, không container (giai đoạn đầu).</strong> Worker session là process trong user account riêng trên host; worktree trên host disk. Container/k8s chỉ cân nhắc khi cần cách ly mạnh (SP-5 sandbox nâng) — không mở đường docker/k8s bắt buộc.</li>
+      <li><strong>LLM gateway là cửa duy nhất:</strong> env của mọi worker session trỏ <code>ANTHROPIC_BASE_URL</code> về gateway của api (facade đã định trong spec orca-bridge phần billing). Gateway đếm tokens per session (key-per-project), giới hạn đồng thời, hàng đợi ưu tiên: thi công &gt; phân tích &gt; hỏi-đáp. Không session nào giữ key provider thật.</li>
+      <li><strong>Phân quyền là data:</strong> bảng <code>project_members(project, user, role)</code>. Gate record mang <code>required_role</code>; middleware kiểm role khi resolve. Member luôn duyệt được REQ do chính mình tạo (tự nghiệm thu), gate chéo người cần lead.</li>
+      <li><strong>Captain-of-captains = session tổng có quyền read-only</strong> trên mọi room + quyền ĐỀ XUỊT qua hook; không tự chuyển người — đề xuất vào inbox của lead.</li>
+      <li><strong>Autoscaler = thành phần control-plane, KHÔNG phải k8s:</strong> tick 60s đọc 4 tín hiệu từ PG + agent, ra quyết định theo bảng ngưỡng (data trong config, không code cứng): mở rộng = tăng pool cap per team + kích hoạt host standby (orca runtime start qua SSH/agent); thu hẹp = drain (đánh dấu host/team "ngừng nhận", chờ tickets chạy xong rồi tắt session rỗi). Hai bảo hiểm: hysteresis (ngưỡng ra vào lệch nhau + cửa sổ thời gian) chống dao động; trần ngân sách LLM/ngày là ngắt khẩn cấp — đạt trần chỉ còn nhận việc đã cam kết, REQ mới nhận thông báo rõ ràng.</li>
+      <li><strong>Hồ sơ dung lượng:</strong> 1 host đầu ~2 team; thêm host khi sessions_running &gt; 80% slots 30 phút liên tục. Host = máy Linux 8-16 core; mỗi worker session ~1 core + RAM nhẹ (LLM ở provider). Con số khởi đầu, đo lại khi load test R-7.</li>
+    </ul>
+
+    <h3>Multi-repo · multi-host (nới từ "1 project 1 monorepo")</h3>
+    <ul>
+      <li><strong>.team.yaml mở rộng:</strong>
+        <pre>project: <name>
+repos:
+  - id: core
+    url: git@gitlab:customer/core.git
+    hosts: [A]            # affinity: worktree repo này sống trên host nào
+  - id: web
+    url: git@gitlab:customer/web.git
+    hosts: [B]
+  - id: shared-contracts
+    url: git@gitlab:customer/contracts.git
+    hosts: [A, B]         # clone trên mọi host có worker chạm nó</pre>
+        Quy ước monorepo vẫn là KHUYẾN NGHỊ khi dự án nhỏ (ít chi phí điều phối); platform không ép — nhiều repo là hình dạng được hỗ trợ đầy đủ.</li>
+      <li><strong>Host affinity:</strong> api clone/duy trì worktree của repo trên đúng host trong danh sách <code>hosts</code> (qua agent). Dispatch ticket: captain khai <code>repos: [ids]</code> trong ticket → api spawn worker session trên host chứa worktree của repo đó. Repo clone trên nhiều host → chọn host rảnh nhất.</li>
+      <li><strong>Ticket chéo repo:</strong> 1 ticket có thể đụng nhiều repo → captain spawn NHIỀU worker session (mỗi repo 1 session trên host của repo đó) + hợp bằng <strong>contract-first</strong>: schema/OpenAPI publish qua repo contracts (commit ở repo 1, repo 2 pull lại) — không sync trực tiếp giữa 2 session. Review gate chốt chéo repo.</li>
+      <li><strong>Worktree lifecycle trên host:</strong> repo được clone lần đầu khi team đăng ký (deploy key per host — OQ-2 hiện có); worktree ticket tạo/xoá như cũ; repo không gắn host nào → ticket chạm repo đó bị CHẶN ở dispatch với lỗi rõ ("repo web chưa đăng ký host").</li>
+      <li><strong>E2E chéo repo:</strong> chạy trên host của repo "chính" (khai trong .team.yaml <code>e2e_host</code>), gọi service các host khác qua endpoint public của chúng — không giả lập chéo host.</li>
+    </ul>
+
+    <h3>Team đa project (many-to-many)</h3>
+    <ul>
+      <li><strong>Sơ đồ:</strong> <code>team_projects(team_id, project_id)</code> — team quản N project, project có N team (cùng tồn tại; hệ trước đó "1 project N team" vẫn đúng, thêm chiều ngược). Repo thuộc project → team gián tiếp quản repo của mọi project nó tham gia qua <code>team_repos</code>.</li>
+      <li><strong>1 captain, N room:</strong> team có MỘT captain session duy nhất, nhưng mỗi project một ROOM riêng (room của orca đã gắn worktree/repo context). Captain tick đọc nhiều room, REQ luôn mang <code>project_id</code> — triage theo đúng project của REQ. KHÔNG merge nội dung chéo room.</li>
+      <li><strong>Chống lẫn ngữ cảnh chéo project (quy tắc cứng):</strong> KB/AGENTS.md/spec của project NẤO chỉ nạp vào session theo dispatch brief của project ĐÓ (worker session 1 ticket = 1 project — tự isolating); captain không giữ "tri thức project" trong bộ nhớ dài hạn của session nó — cần thì đọc lại từ room/DB của project đó. Session chết hay chuyển việc chéo project đều không mang theo context cũ (đã là luật session).</li>
+      <li><strong>Billing + gate theo project:</strong> ticket/session metadata mang <code>project_id</code> → tokens key-per-project đúng dự án; gate record mang project → approver là lead của ĐÚNG project đó (member/lead per-project của R-4). Team rảnh chờ việc project nào cũng thấy, nhưng quyền quyết vẫn theo dự án.</li>
+      <li><strong>Bản đồ:</strong> project vẫn là cluster chính; team đa project hiển thị như node liên kết xuất hiện ở mọi cluster nó phục vụ (viền đội) — người xem thấy team phục vụ bao nhiêu dự án, không bó cluster.</li>
+      <li><strong>Trường hợp dùng thật:</strong> team "Infra guild" phục vụ mọi project (infra/CI chung); team "Web guild" làm web cho 2 khách. Tránh lạm dụng: team đa project chỉ hợp cho vai NỀN tảng/tooltip ngang (infra, design-system, review); team nghiệp vụ (payments…) nên bó 1 project — nhiễu ngữ cảnh tăng theo số project, và captain tổng (SP-7) sẽ báo khi team nào bị phơi nhiều dự án quá tải.</li>
+    </ul>
+
+    <h3>Quản trị team-repo (R-9) — DB-first</h3>
+    <ul>
+      <li><strong>Bảng:</strong> <code>repos(repo_id, url, deploy_key_ref, hosts[], created_by)</code> · <code>teams(team_id, name, project, host_id, captain_model, status active|paused)</code> · <code>team_repos(team_id, repo_id, assigned_by, at)</code>. Một repo có thể gán cho NHIỀU team (vd repo contracts dùng chung); gán trùng vẫn trace được ai gán lúc nào.</li>
+      <li><strong>Luồng admin trên Portal:</strong> <code>/admin/repos</code> đăng ký repo (url + deploy key) trước → <code>/admin/teams</code> tạo team, tick repo từ catalog, chọn host → bấm "dựng" → api gọi agent clone repo theo affinity + tạo room + spawn captain. Gỡ repo khỏi team: chỉ chặn REQUEST MỚI chạm repo đó; ticket đang chạy hoàn tất rồi mới thu hồi worktree (drain, như autoscaler).</li>
+      <li><strong>Audit là bắt buộc:</strong> mọi thao tác admin ghi bảng <code>admin_audit</code> (actor, action, entity, diff JSON, at) — tạo/xóa team, gán/thu repo, bật/tắt. Không có audit thì không có nút.</li>
+      <li><strong>.team.yaml hạ vai:</strong> chỉ dùng như seed import lần đầu (admin upload file) hoặc xuất ra để review MR (tùy chọn); runtime ĐỌC DB, không đọc file — một nguồn sự thật.</li>
+    </ul>
+
+    <h3>Đường REQ qua toàn hệ (end-to-end)</h3>
+    <ol>
+      <li>Nhân viên nhắn (portal/Zalo) → hook R-8 → REQ card (SP-9) trong PG.</li>
+      <li>Captain team (trên host A) triage theo tick → dispatch → spawn worker session trên host A qua orca runtime cục bộ.</li>
+      <li>Worker gọi LLM qua gateway (api), mọi tokens ghi per session; hỏi-đáp qua thread requester (không relay captain).</li>
+      <li>Gate pending → notification qua hook về kênh người có quyền (R-4) → resolve qua api → agent → runtime gateResolve.</li>
+      <li>Bản đồ + Việc của tôi đọc snapshot qua api (api tổng hợp từ agent các host, cache 3s).</li>
+    </ol>
+
+    <h3>Kiểm tra độ mới (G3)</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Chọn</th><th>Ghi chú</th></tr>
+      <tr><td>Headless runtime</td><td><code>orca serve</code>/orcad có sẵn</td><td>đã xác nhận tồn tại từ khảo sát orca; T-2 smoke là điều kiện mở spec con</td></tr>
+      <tr><td>Agent transport</td><td>HTTPS + token</td><td>đơn giản nhất đủ dùng; mTLS khi nhiều host</td></tr>
+      <tr><td>Gateway</td><td>donor <code>llm_service</code>/<code>gateway</code></td><td>đã có tier + metric + audit</td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Phụ thuộc</th><th>Trạng thái</th></tr>
+      <tr><td>T-1</td><td>T-2 của spec orca-bridge TRƯỚC: bundle orca-server Linux, smoke headless 1 room (điều kiện mở spec con)</td><td>approve spec này</td><td>⬜</td></tr>
+      <tr><td>T-2</td><td>Runtime agent per host (gói bridge, HTTPS+token) + bảng <code>runtime_hosts</code> + routing trong api</td><td>T-1</td><td>⬜</td></tr>
+      <tr><td>T-3</td><td>Team service: bảng repos/teams/team_repos/admin_audit + dựng room + spawn captain theo DB record (seed .team.yaml là nhập liệu)</td><td>T-2</td><td>⬜</td></tr>
+      <tr><td>T-3b</td><td>Portal <code>/admin/repos</code> + <code>/admin/teams</code> (tạo team, gán repo, host, pause) + audit view</td><td>T-3, R-4 auth</td><td>⬜</td></tr>
+      <tr><td>T-4</td><td>Phân quyền <code>project_members</code> + gate <code>required_role</code> + middleware role</td><td>T-1 live-map auth</td><td>⬜</td></tr>
+      <tr><td>T-5</td><td>LLM gateway queue + key-per-project + tokens per session</td><td>T-2</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>Load test R-7: 100 user mock, 3 team, 2 host — báo cáo số (không mất REQ, SLA đúng)</td><td>T-2..T-5</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>Captain-of-captains (R-6) — sau khi ≥3 team thật</td><td>T-3, dữ liệu thật</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>Autoscaler (R-8): 4 tín hiệu + bảng ngưỡng + drain/hysteresis + trần ngân sách; test kịch bản 2× tải và rớt tải</td><td>T-6 load test</td><td>⬜</td></tr>
+    </table>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1: smoke 2 team thật trên 1 host Linux, ticket E2E xong, watchdog respawn chứng minh được.</li>
+      <li>R-2: api gọi qua agent xa; kéo cáp mạng host → lỗi rõ ≤5s, REQ recover khi host về.</li>
+      <li>R-3/R-9: admin tạo team + gán 2 repo qua /admin → room dựng, captain spawn, repo clone đúng affinity, thấy trên bản đồ; gỡ repo → ticket mới chạm repo đó chặn lỗi rõ; audit log đủ mọi thao tác; member/lead không thấy nút admin (403 API).</li>
+      <li>R-4: pytest 403 member duyệt gate người khác; lead pass.</li>
+      <li>R-5: 20 session mock đồng thời qua gateway — không vượt limit, tokens per session khớp.</li>
+      <li>R-7: load test tổng hợp 300 REQ/ngày (đỉnh 25) qua đúng đường thật (hook → inbox → dispatch), 0 REQ mất, báo cáo SLA.</li>
+      <li>R-8: kịch bản tự động — nhân đôi user online → slots mở trong 15 phút; rớt tải 60 phút → drain về bậc thấp, 0 ticket bị giết (đếm từ events); chạm trần ngân sách → REQ mới bị chặn + thông báo.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <ol>
+      <li><strong>OQ-1:</strong> host đầu tiên chạy ở đâu (máy trong nội bộ / VPS)? Quyết trước T-1 — chỉ cần Linux 8-16 core, SSH.</li>
+      <li><strong>OQ-2:</strong> worktree trên host dùng git remote nào cho monorepo khách (nội bộ GitLab)? Repo khách private → host cần deploy key.</li>
+      <li><strong>OQ-3:</strong> số room tối đa thật trên 1 host — đo tại T-1, ghi lại làm số liệu slots mặc định.</li>
+    </ol>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/orca-bridge.html</code> — bridge, T-2 orca-server bundle, R-6 container, billing facade.</li>
+      <li><code>docs/specs/company-platform-roadmap.html</code> — SP-5 sandbox, SP-7 captain tổng, mô hình session, trạng thái orca.</li>
+      <li><code>docs/specs/company-live-map.html</code> — R-8 hook chung, login local, bản đồ.</li>
+      <li>Quan sát thật room <code>wakii-hq</code> (2026-12-22): lane handoff forge→smith→worker→verify, reviewer bắt scope drift, 2 worker LOST &gt;24h — nền chứng thực cho watchdog + verify độc lập.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p class="muted">(append-only — mỗi pass thêm một dòng "Pass N — ngày")</p>
+  </section>
+</div>
+</body>
+</html>

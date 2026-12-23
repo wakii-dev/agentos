@@ -8,7 +8,7 @@
 # Steps (fast-failing; each blocks the commit on a hard finding):
 #   A. ALWAYS  — scripts/secret-scan.sh on the staged diff (secrets + PII).
 #   B. JS/TS   — eslint --quiet on JUST the staged files, per app tree
-#                (services/ui-v2, services/bff, apps/cowork-extension). Errors
+#                (services/ui-v2, services/bff). Errors
 #                only, diff-scoped: a pre-existing lint error in an unrelated
 #                file never blocks your commit. Repo-wide conformance (warning
 #                budgets, check:ts) is a CI concern.
@@ -25,18 +25,10 @@
 #                ratchet (scripts/.fe-i18n-baseline.tsv) — checked on the INDEX.
 #   C. PY/TS/RS — scripts/lint-guardrails.sh --staged (code-health).
 #   D. RUST    — cargo fmt --check + clippy -D warnings for each Rust crate with
-#                staged .rs files (services/edge-gateway, apps/cowork/src-tauri).
-#   E. PROTO   — docs/prototypes/* staged → node scripts/check-proto-drift.mjs.
+#                staged .rs files (none today — all Rust crates removed 2026-12).
 #   F. ERRORS  — structured error-contract baseline (no new raw render risks).
 #   G. CONTRACT— contracts/ staged → `make contracts-check` (generated clients
 #                must not drift from the schemas in the same commit).
-#   H. STATUS  — scripts/check-status-sync.sh: product code staged ⇒ the status
-#                board (docs/project/tracker.md, dated today) is staged too, and
-#                every generated status page ships with its source (rules §1.10).
-#   I. PACKS   — scripts/check_pack_versions.py: a staged shipped pack may not change a
-#                published workflow / library skill / pack table without bumping its version
-#                (#1939) — against HEAD and against origin/ci (#2085 F-1, silent merge of ci);
-#                scripts/check-pack-versions-gate.sh, shared with .githooks/pre-merge-commit.
 #
 # Install: git config core.hooksPath .githooks   (run `bash scripts/install-pre-commit.sh`)
 # Bypass once: git commit --no-verify  — STRONGLY discouraged; the secret scan
@@ -80,7 +72,7 @@ fi
 # subdir is what that package's own `lint` script targets (ui-v2 lints src/,
 # bff lints the whole package).
 bold "[B] eslint — staged JS/TS files (errors-only, diff-scoped)"
-JS_TREES="services/ui-v2 services/bff apps/cowork-extension"
+JS_TREES="services/ui-v2 services/bff"
 ANY_JS=0
 for tree in $JS_TREES; do
   STAGED_JS="$(staged | grep -E "^${tree}/.*\.(ts|tsx|js|jsx|mjs)$" || true)"
@@ -91,8 +83,6 @@ for tree in $JS_TREES; do
     continue
   fi
   # No eslint config ⇒ say so out loud. Silently skipping is how a tree ends up
-  # with no lint coverage that nobody notices (apps/cowork-extension today —
-  # tracked as TD-0422; the cowork owner adds eslint.config.js).
   if ! ls "$tree"/eslint.config.* >/dev/null 2>&1; then
     warn "$tree: staged JS/TS but NO eslint config — NOT linted (see TD-0422)."
     continue
@@ -118,7 +108,7 @@ if [ -n "$STAGED_COPY" ]; then
   if node scripts/lint-copy-jargon.mjs $STAGED_COPY; then
     ok "FE copy clean (no banned jargon in display strings)"
   else
-    err "FE copy contains banned jargon — use the glossary term (docs/conventions/digital-workforce-glossary.md)."
+    err "FE copy contains banned jargon — use the v3 term (contracts/naming-map.json i18n_terms)."
     FAIL=1
   fi
 else
@@ -184,13 +174,13 @@ fi
 # `cargo` is on PATH only after the rustup shim is sourced on some setups, so
 # fall back to ~/.cargo/bin explicitly before giving up.
 bold "[D] cargo fmt + clippy — crates with staged .rs"
-RUST_CRATES="services/edge-gateway apps/cowork/src-tauri"
+RUST_CRATES=""
 ANY_RS=0
 CARGO_BIN="$(command -v cargo || true)"
 [ -z "$CARGO_BIN" ] && [ -x "$HOME/.cargo/bin/cargo" ] && CARGO_BIN="$HOME/.cargo/bin/cargo"
 for crate in $RUST_CRATES; do
   # Staged .rs anywhere under the crate's parent tree (src-tauri sources live
-  # under apps/cowork/src-tauri, but a .rs added at apps/cowork/ should still
+  # (the crates it covered were removed 2026-12).
   # trigger the crate that owns it).
   STAGED_RS="$(staged | grep -E "^${crate}/.*\.rs$" || true)"
   [ -z "$STAGED_RS" ] && continue
@@ -212,20 +202,6 @@ for crate in $RUST_CRATES; do
 done
 [ "$ANY_RS" -eq 0 ] && ok "No staged .rs files — Rust gate skipped."
 
-# ── E. Prototype drift (when prototypes touched) ─────────────────────────────
-STAGED_PROTO="$(staged | grep -E '^docs/prototypes/' || true)"
-if [ -n "$STAGED_PROTO" ]; then
-  bold "[E] prototype drift (SHA-256)"
-  if node scripts/check-proto-drift.mjs; then
-    ok "Prototype baseline matches"
-  else
-    err "Prototype drift detected — run 'node scripts/check-proto-drift.mjs --baseline' (after ADR) to update."
-    FAIL=1
-  fi
-else
-  ok "[E] No prototype changes staged — drift check skipped."
-fi
-
 # ── F. Structured error contract baseline ────────────────────────────────────
 bold "[F] structured error contract baseline"
 # Interpreter resolution (TD-0066): this step used to invoke a bare `python`, which
@@ -238,7 +214,7 @@ if ! HOOK_PY="$(repo_python)"; then
   FAIL=1
   HOOK_PY=""
 fi
-if [ -n "$HOOK_PY" ] && "$HOOK_PY" scripts/error_contract_inventory.py --check-baseline docs/reports/error-contract-inventory.json; then
+if [ -n "$HOOK_PY" ] && "$HOOK_PY" scripts/error_contract_inventory.py --check-baseline scripts/.error-contract-inventory.json; then
   ok "No new raw UI error render risks"
 else
   err "Structured error contract baseline regressed."
@@ -252,7 +228,7 @@ fi
 # that only half-lands — exactly the silent-wrong class this gate exists for.
 # The Python owners of dumped contract files (scripts/contracts/dump-owned.py OWNED,
 # #1608) are contract sources too: changing one without re-publishing is drift.
-STAGED_CONTRACTS="$(staged | grep -E '^contracts/|^scripts/contracts/|^services/runtime/ai/chat_card_schema\.py$|^services/runtime/ai/chat_card_run_result\.py$|^services/runtime/work_intake/story_schema\.py$' || true)"
+STAGED_CONTRACTS="$(staged | grep -E '^contracts/|^scripts/contracts/' || true)"
 if [ -n "$STAGED_CONTRACTS" ]; then
   bold "[G] contracts codegen drift (make contracts-check)"
   if make contracts-check; then
@@ -265,21 +241,8 @@ else
   ok "[G] No contracts/ changes staged — codegen drift check skipped."
 fi
 
-# ── H. Generated pages ship with their source (rules G1.10). Work status lives in
-#    GitLab Issues (G10/P8); the issue reference is checked by .githooks/commit-msg.
-bold "[H] status board sync (scripts/check-status-sync.sh)"
-if ! bash scripts/check-status-sync.sh; then
-  FAIL=1
-fi
-
-# ── I. Published pack versions are immutable (#1939): a shipped pack whose workflow /
-#    library skill / table changed while its version did not is refused by pack sync after
-#    deploy. Logic in scripts/check-pack-versions-gate.sh — the SAME script runs from
-#    .githooks/pre-merge-commit (a clean `git merge` skips pre-commit, #2085 F-14).
-bold "[I] pack versions (scripts/check-pack-versions-gate.sh)"
-if ! bash scripts/check-pack-versions-gate.sh; then
-  FAIL=1
-fi
+# ── H. Generated pages ship with their source. Work status lives in GitLab Issues.
+#    (steps H/I removed with their dead targets: docs tracker deleted, packs deleted)
 
 echo ""
 if [ "$FAIL" -ne 0 ]; then

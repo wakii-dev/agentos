@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Spec: company-platform-roadmap</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Lộ trình nền tảng công ty bot — 8 hướng</h1>
+  <div class="sub">Spec slug <code>company-platform-roadmap</code> · Owner <code>B (Hoivu)</code> · Born 2026-12-22 · Spec con sẽ mở riêng khi tới lượt</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Ngày</th><th>Ghi chú</th></tr>
+      <tr><td>2026-12-22</td><td>B chốt: <strong>commit theo bot account riêng</strong> — mỗi worker bot có git identity riêng (author = bot viết code), commit trailer mang <code>Ticket: #id</code> + <code>Requested-by: user</code>; KHÔNG commit dưới account người. Ghi SP-9 "Git identity + commit contract".</td></tr>
+      <tr><td>2026-12-22</td><td>B chốt: <strong>epic làm theo git-flow</strong> — parent ticket có nhánh <code>epic/&lt;id&gt;-&lt;slug&gt;</code> tách từ main; sub-ticket branch từ nhánh epic, merge về epic qua review gate; epic xong → merge main qua gate tổng. Ghi SP-9 "Git flow của epic".</td></tr>
+      <tr><td>2026-12-22</td><td>B chốt: <strong>improve nhỏ làm trên ticket CŨ</strong> — yêu cầu cải tiến liên quan ticket có sẵn → captain reopen ticket đó (done → working lại, session mới trong scope cũ), KHÔNG sinh ticket mới; chỉ scope lớn/khác mới tạo ticket mới liên kết. Ghi vào SP-9 (đi cùng luật ticket-optional).</td></tr>
+      <tr><td>2026-12-22</td><td>B chốt: <strong>sinh ticket là OPTIONAL</strong> — captain triage quyết: REQ cần làm → tickets; REQ chỉ cần trả lời (câu hỏi, tra cứu, phân tích nhanh) → trả lời trực tiếp, REQ đóng không ticket nào. Ghi vào SP-9.</td></tr>
+      <tr><td>2026-12-22</td><td>Hoàn thiện mô hình vòng đời task (B: task không xong 1 lần — phải hỏi đáp qua lại, verify mới ra kết quả): session sống XUYÊN SUỐT các vòng hỏi-đáp của ticket (waiting = dừng chờ input, trả lời xong chạy tiếp); vòng verify tự động trước khi tuyên bố xong. Ghi vào "Vòng đời ticket".</td></tr>
+      <tr><td>2026-12-22</td><td>Chốt trạng thái task NGUYÊN VĂN theo orca (B: "làm sát theo flow của orca nhất có thể") — tra source: <code>AGENT_STATUS_STATES = ['working','blocked','waiting','done']</code> + dot-variants; platform KHÔNG đặt trạng thái riêng. Cập nhật Mô hình session.</td></tr>
+      <tr><td>2026-12-22</td><td>UI pattern danh sách task (B đưa ảnh Wakii hiện tại làm chuẩn): nhóm <strong>In progress / Waiting</strong>, mỗi dòng <code>#id · icon trạng thái · tiêu đề · tuổi việc</code>, click mở chi tiết session. Ghi vào Mô hình session.</td></tr>
+      <tr><td>2026-12-22</td><td>Chốt mô hình session (B yêu cầu, trùng mô hình orca hiện tại): <strong>1 ticket = 1 session riêng</strong> — worktree riêng, brief riêng, transcript riêng, tokens riêng; captain là session dài hạn duy nhất. Ghi vào section "Mô hình session" làm ràng buộc cho mọi spec con.</td></tr>
+      <tr><td>2026-12-22</td><td>Thêm SP-10 <strong>Việc của tôi (requester view)</strong> sau câu hỏi của B: nhân viên nhìn thấy bot làm việc cho mình, confirm plan/nghiệm thu, thêm yêu cầu giữa chừng, feedback. Mọi confirm đẩy về kênh chat của người đó qua hook chung.</td></tr>
+      <tr><td>2026-12-22</td><td>Thêm SP-9 <strong>Hộp thư việc (work intake queue)</strong> sau câu hỏi của B: nhiều nhân viên đẩy việc cùng lúc — REQ card, dedupe ngữ nghĩa, serialize va chạm file, SLA/queue nhìn thấy trên bản đồ, ngân sách theo người gửi. Chèn vào hàng đợi giữa live-map và white-label/báo giá.</td></tr>
+      <tr><td>2026-12-22</td><td>Initial draft — B chọn "tất cả" 8 hướng brainstorm. Spec này là MAP: thứ tự, phụ thuộc, cơ chế từng hướng. <span class="gate">CHỜ APPROVE</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Nền tảng đã đứng: orca core (thật), bridge trong api (thật), donor skeleton (guard/eval/migrations/portal), PG local, spec <code>company-live-map</code> (login + bản đồ JARVIS + chat R-8 hook chung) chờ approve. 8 hướng dưới đây dựng TRÊN nền đó, không dựng lại gì.</p>
+    <p><strong>Thứ tự điều hành:</strong> bản đồ + login (spec hiện tại) → gate mọi nơi → khách xem bản đồ → báo giá tự động → retro bot → sandbox → benchmark → captain-of-captains → template. Mỗi hướng mở spec con khi tới lượt; spec này chỉ khoá thứ tự + contract giữa chúng.</p>
+  </section>
+
+  <h2>8 hướng — cơ chế + tái dùng + thiếu gì</h2>
+  <section class="card">
+    <h3>1. Gate mọi nơi <span class="pill p2">SP-1 · phụ thuộc R-8</span></h3>
+    <ul>
+      <li><strong>Cơ chế:</strong> gate pending → phát qua outbound hook của kênh đã đăng ký trong <code>chat_channels</code> (R-8). Channel Telegram/Zalo làm kênh DUYỆT: tin nhắn theo format <code>/approve &lt;gate-id&gt;</code> → ingest hook → api gọi <code>orchestration.gateResolve</code> qua bridge. Mobile = PWA của Portal, không app riêng.</li>
+      <li><strong>Tái dùng:</strong> toàn bộ pipeline hook chung R-8 (in/out, idempotent, adapter registry). Adapter Telegram là adapter đầu tiên của registry — chứng minh luôn nguyên tắc "thêm kênh không sửa lõi".</li>
+      <li><strong>Thiếu:</strong> adapter Telegram (~1 spec con), format lệnh duyệt + xác nhận 2 bước (duyệt rồi confirm), phân quyền ai được duyệt gate nào qua kênh (map user kênh ↔ user web).</li>
+      <li><strong>Đo được:</strong> MTTR gate (thời gian chờ duyệt trung bình) giảm — đây là KPI điều hành đầu tiên của nền tảng.</li>
+    </ul>
+
+    <h3>2. Khách xem bản đồ (white-label portal) <span class="pill p2">SP-2 · phụ thuộc bản đồ + .team.yaml</span></h3>
+    <ul>
+      <li><strong>Cơ chế:</strong> bản đồ hiện tại đọc snapshot <strong>chỉ khu của khách đó</strong> (filter theo project), theme trắng hoá theo brand khách (token CSS thay <code>--hud-*</code>), auth = user khách (login local đa tổ chức: bảng users thêm tenant). Gate của khách hiện đúng gate cần khách duyệt — khách duyệt tại chỗ như nội bộ.</li>
+      <li><strong>Tái dùng:</strong> 100% <code>CompanyMap</code> + panel + hook pipeline. Chỉ thêm: tenant trong JWT, bộ token theme theo project, quyền xem-scope.</li>
+      <li><strong>Thiếu:</strong> multi-tenant trong auth_local (JWT mang tenant), quyền "khách chỉ thấy khu mình", theme config.</li>
+      <li><strong>Lưu ý B:</strong> mặt JARVIS HUD nội bộ giữ nguyên; khách có thể chọn theme sạch hơn — quyết lúc spec con.</li>
+    </ul>
+
+    <h3>3. Báo giá tự động <span class="pill p2">SP-3 · phụ thuộc ticket contract</span></h3>
+    <ul>
+      <li><strong>Cơ chế:</strong> khách mô tả việc qua chat → captain chạy cùng cơ chế ước lượng plan-gate (<code>files | tests | time</code>) NHƯNG ở tầng ước lượng (không cần worktree) → platform nhân đơn giá (config) → <code>quote</code> phát về kênh khách → khách duyệt = platform tạo tickets + giao team.</li>
+      <li><strong>Tái dùng:</strong> hook chung, gate duyệt, ticket contract.</li>
+      <li><strong>Thiếu:</strong> tầng ước lượng chưa chạm repo (captain ước theo mô tả + KB), bảng <code>quotes</code> + đơn giá, luồng trạng thái quote (draft/sent/accepted/rejected).</li>
+      <li><strong>Rủi ro ghi rõ:</strong> ước lượng của captain là dự đoán — quote luôn hiển thị khoảng ±và điều khoản renegotiate khi plan-gate thực tế lệch &gt;X%.</li>
+    </ul>
+
+    <h3>4. Retro bot tự cải tiến <span class="pill p3">SP-4 · phụ thuộc dữ liệu ticket đầy đủ</span></h3>
+    <ul>
+      <li><strong>Cơ chế:</strong> sau mỗi release (hoặc tuần), worker phân tích thống kê ticket từ team-chat.db: chết/watchdog, bị review từ chối ≥2 lần, gate chờ lâu nhất, ticket vượt estimate → tổng hợp thành đề xuất rule (<code>AGENTS.md</code> diff) → MR, captain duyệt merge.</li>
+      <li><strong>Tái dùng:</strong> worker runtime, review gate, donor tone-lint (kiểm văn phong rule).</li>
+      <li><strong>Thiếu:</strong> hợp đồng thống kê ticket (liên quan "cơ chế làm task" — ticket contract), template đề xuất, vòng lặp chống nhiễu (đề xuất phải dẫn số liệu, không phải cảm tính).</li>
+      <li><strong>Đo được:</strong> rate ticket-bị-từ-chối và MTTR theo tuần giảm dần.</li>
+    </ul>
+
+    <h3>5. Sandbox worker <span class="pill p1">SP-5 · nên đẩy sớm — giảm rủi ro mọi hướng khác</span></h3>
+    <ul>
+      <li><strong>Cơ chế:</strong> worker session mặc định không có mạng tự do: mọi HTTP ra ngoài qua HTTP gateway donor (timeout, retry, metric, SSRF-guard); secret chỉ đọc qua session_vault (per-project key); tool registry whitelist theo role. Vi phạm ⇒ block + log, không fail-open.</li>
+      <li><strong>Tái dùng:</strong> <code>tools/http_gateway</code>, <code>session_vault</code>, <code>tools/registry</code>, guard donor — gần như đủ, thiếu chính sách "worker nào được tool nào" (policy-as-data như guard policy).</li>
+      <li><strong>Thiếu:</strong> chèn policy vào quy trình spawn worker của Wakii (điểm cắm phải đo trên runtime thật — thuộc T-2 orca-bridge), key-per-project cho billing chạy cùng cơ chế.</li>
+    </ul>
+
+    <h3>6. Benchmark team trước tuyển <span class="pill p3">SP-6 · phụ thuộc template (8)</span></h3>
+    <ul>
+      <li><strong>Cơ chế:</strong> 1 monorepo chuẩn (golden project) + bộ eval từ donor harness (thresholds, exit non-zero, held-out): team config chạy làm bài thi → điểm chất lượng/tốc độ/tokens theo bảng. "Tuyển" = chọn config có điểm cao nhất cho loại dự án.</li>
+      <li><strong>Tái dùng:</strong> <code>ai/eval/</code> (golden run/score/report, fair accuracy, held-out độc lập), <code>.team.yaml</code> schema.</li>
+      <li><strong>Thiếu:</strong> golden project (làm 1 lần, dùng lại mãi), rubric điểm, hạ tầng chạy benchmark định kỳ.</li>
+    </ul>
+
+    <h3>7. Captain-of-captains (portfolio) <span class="pill p3">SP-7 · phụ thuộc ≥5 dự án thật</span></h3>
+    <ul>
+      <li><strong>Cơ chế:</strong> tầng captain tổng đọc snapshot mọi room: trễ so quote, worker idle chéo dự án, gate kẹt lâu nhất → đề xuất chuyển người/escalate. Bản đồ thành sơ đồ tổ chức 2 tầng (cluster trong cluster).</li>
+      <li><strong>Tái dùng:</strong> snapshot pipeline, bản đồ (zoom-out view), hook.</li>
+      <li><strong>Thiếu:</strong> aggregate view, ngưỡng cảnh báo, quyền điều phối chéo dự án (cần B duyệt trong .team.yaml của cả hai dự án).</li>
+    </ul>
+
+    <h3>8. Template project <span class="pill p3">SP-8 · phụ thuộc dự án thành công đầu tiên</span></h3>
+    <ul>
+      <li><strong>Cơ chế:</strong> sau dự án 1-2, freeze monorepo + .team.yaml + KB khung thành template (kể cả golden project ở hướng 6 bắt nguồn từ đây). Dự án mới = fork template + đổi tên/KB + spawn team.</li>
+      <li><strong>Tái dùng:</strong> tất cả — đây là sự đọng lại của mọi thứ trên.</li>
+      <li><strong>Thiếu:</strong> quy trình freeze (bỏ dữ liệu khách, giữ cấu trúc), version template.</li>
+    </ul>
+  </section>
+
+  <h2>Mô hình session — ràng buộc nền tảng (B chốt)</h2>
+  <section class="card">
+    <ul>
+      <li><strong>1 ticket = 1 session riêng</strong> — đúng mô hình orca hiện tại (worker_start tạo session + worktree riêng mỗi dispatch): context sạch, không nhiễm việc cũ, chết không lây.</li>
+      <li>Session có 5 tài nguyên riêng: <strong>worktree</strong> (nhánh từ monorepo) · <strong>cwd/context</strong> (brief captain + slice spec + KB lớp 1) · <strong>room chat</strong> (transcript gửi/nhận) · <strong>tokens</strong> (đong billing theo ticket, sạch vì session sinh hết rồi chết) · <strong>trạng thái</strong>.</li>
+      <li><strong>Trạng thái = NGUYÊN VĂN enum orca</strong> (tra từ source <code>src/shared/agent-status/contracts/agent-status-types.ts</code>): <code>AGENT_STATUS_STATES = ['working', 'blocked', 'waiting', 'done']</code>. Dot-variants hiển thị của orca: <code>working | monitoring | blocked | waiting | interrupted | failed | done | idle | unverifiable | unconfirmed | permission</code>. Nhóm UI "In progress" = working/monitoring; "Waiting" = waiting/blocked (chờ input hoặc chờ duyệt — permission); "Done" = done. <strong>Platform KHÔNG đặt trạng thái task riêng</strong> — mọi spec con map 1:1 với enum này; cần chi tiết hơn thì dùng dot-variant, không thêm state mới. (Bổ sung phía platform duy nhất ở tầng REQ inbox SP-9: trạng thái REQ là tầng khác ticket, không đụng enum session.)</li>
+      <li><strong>Captain là session dài hạn duy nhất</strong> — giữ ngữ cảnh team + inbox + gates; mọi worker khác ephemeral theo ticket.</li>
+      <li><strong>Làm lại = session mới</strong> với provenance <code>--retry-of</code> của orca — không "hồi sinh" session cũ (context cũ là nguyên nhân sai, không tái dùng).</li>
+      <li><strong>Knowledge không nằm trong session</strong> — hết ticket session đóng, bài học quay về repo KB (lớp 1). Session không có trí nhớ riêng cần quản lý.</li>
+      <li><strong>Transcript session = bằng chứng làm việc:</strong> requester xem được "bot đã làm gì" trong view Việc của tôi (SP-10) — đọc transcript + diff, không cần tin tuyên bố của worker.</li>
+      <li><strong>Vòng đời ticket = lặp hỏi-đáp + verify, KHÔNG phải 1-lần-chạy-xong (B chốt):</strong>
+        <ul>
+          <li><strong>Vòng hỏi-đáp:</strong> worker làm → thiếu thông tin → trạng thái <code>waiting</code> ("Waiting for input" của orca) + CÂU HỎI được captain chuyển về đúng kênh chat của người giao việc (qua hook chung) → người trả lời ngay trong thread đó → captain chuyển vào session → session CHẾ ĐỘ chạy tiếp (context không mất, không phải session mới). Nhiều vòng không giới hạn — cho tới khi worker đủ thông tin.</li>
+          <li><strong>Vòng verify:</strong> worker tự chạy test/build → fail → tự sửa → chạy lại (working ⟳), chỉ dừng khi DoD ticket thỏa. Điểm kiểm máy đọc được (acceptance criteria trong ticket, donor eval làm cổng) quyết "xong kỹ thuật"; review worker duyệt code; Người nghiệm thu duyệt kết quả (SP-10) — BA lớp trước khi done thật.</li>
+          <li><strong>Quy tắc chốt:</strong> session sống xuyên suốt ticket (kể cả lúc waiting — paused, không chết); cấm duy nhất là TÁI DÙNG session QUA CÁC TICKET khác. Làm lại vì sai = session mới --retry-of; chờ thêm thông tin = cùng session paused.</li>
+        </ul>
+      </li>
+      <li><strong>UI pattern danh sách (chuẩn từ ảnh Wakii, B chọn):</strong> task list xếp theo NHÓM trạng thái — <code>In progress</code> (đang chạy) → <code>Waiting</code> (chờ gate/duyệt) → <code>Done</code> (gập). Mỗi dòng: <code>#id</code> · icon trạng thái (vàng = cảnh báo, biểu tượng duyệt = chờ gate) · tiêu đề việc · tuổi việc (23h…). Click dòng = mở chi tiết session (transcript + diff). Trong platform: captain thấy danh sách TOÀN team (như pane Wakii); nhân viên thấy CÙNG pattern nhưng filter theo REQ của mình (SP-10). Dữ liệu nhóm lấy trực tiếp từ trạng thái session — không trạng thái phụ UI.</li>
+      <li><strong>Hệ quả nền tảng:</strong> billing sạch (tokens = session = ticket) · mở rộng quy mô = spawn thêm session (không đổi kiến trúc) · session chết giữa chừng = watchdog orca respawn với provenance — mọi spec con PHẢI tôn trọng mô hình này, không có ticket "dùng chung session" hay session "nhớ việc cũ".</li>
+    </ul>
+  </section>
+
+  <h3>9. Hộp thư việc — work intake queue <span class="pill p2">SP-9 · chèn ngay sau live-map, trước white-label/báo giá</span></h3>
+    <ul>
+      <li><strong>Vấn đề:</strong> nhiều nhân viên/khách đẩy việc cùng lúc vào một team — không có lớp intake thì captain bị ngắt giữa ticket, việc trùng lặp nhân đôi, ngập bị nuốt im.</li>
+      <li><strong>Cơ chế — sinh ticket là OPTIONAL (B chốt):</strong> triage của captain có kết quả KHÔNG-ticket: REQ dạng hỏi/tra cứu/phân tích nhanh → captain (hoặc worker phân tích read-only) trả lời trực tiếp trong thread → REQ đóng với trạng thái <code>answered</code>, không ticket nào sinh ra; REQ cần làm thật → có 2 nhánh nữa: <strong>(a) improve nhỏ trên ticket có sẵn</strong> (đ改动 trên kết quả đã làm, cùng phạm vi) → captain REOPEN ticket cũ (done → working lại, chạy session mới trong đúng scope/context cũ, giữ nguyên thread REQ gốc) — không sinh ticket mới, lịch sử cải tiến tích lũy trên 1 ticket; <strong>(b) việc mới/scope khác</strong> → tickets mới, liên kết ticket cũ nếu liên quan. Chat thường (không phải yêu cầu) thậm chí không thành REQ — chỉ là tin nhắn trong thread. Tin nhắn có yêu cầu → REQ card trong bảng <code>work_requests</code> (id, requester, channel, thread, status, quote_id?, ticket_ids). Captain triage theo tick (không bị ngắt): nhận làm → tách tickets; cần rõ → hỏi lại đúng kênh gốc; trùng → ghép (duplicate_of, cả hai người nhận kết quả); từ chối → trả lý do. Va chạm file → serialize (worktree tuần tự hoặc merge gate). Ngập → backlog node trên bản đồ + SLA đỏ + captain báo số trước. Ngân sách trừ theo người gửi (nối billing key-per-project).</li>
+      <li><strong>Tái dùng:</strong> hook chung R-8 (idempotent theo channel+msg_id), ticket contract, .team.yaml (chính sách ưu tiên là data), bản đồ (backlog node), billing.</li>
+      <li><strong>Thiếu:</strong> bảng + state machine REQ, logic triage của captain (prompt + tool mới), SLA config, ngân sách theo requester.</li>
+      <li><strong>Đo được:</strong> % REQ bị trùng lặp ghép đúng, MTTR từ REQ → ticket đầu tiên, số việc bị nuốt im = 0 (mọi REQ có trạng thái cuối).</li>
+      <li><strong>Lý do chèn sớm:</strong> white-label (nhiều khách đẩy cùng lúc) và báo giá (mỗi REQ gắn quote) đều đứng trên inbox — không có inbox thì hai spec sau dựng trên nền lỏng.</li>
+    </ul>
+
+  <h3>10. Việc của tôi — requester view <span class="pill p2">SP-10 · cùng hàng SP-9 (nền cho người dùng thật)</span></h3>
+    <ul>
+      <li><strong>Vấn đề:</strong> bản đồ là mắt người điều hành; nhân viên giao việc cần mắt riêng — thấy việc CỦA MÌNH đang tới đâu, cần mình confirm gì, thêm yêu cầu/feedback thế nào.</li>
+      <li><strong>Cơ chế:</strong> view danh sách REQ của user (filter theo requester): trạng thái REQ + tiến độ tickets sống (worker nào, file nào, test xanh bao nhiêu) + điểm confirm riêng của họ. Ba điểm confirm: (1) plan của captain — files/tests/time duyệt trước khi chạy; (2) nghiệm thu — bot xong không tự done, REQ sang awaiting_acceptance kèm diff + test thật, Duyệt/Yêu cầu sửa (sinh ticket follow-up liên kết); (3) bổ sung scope khi yêu cầu mới vượt ban đầu (nối SP-3). Thêm yêu cầu giữa chừng = comment vào REQ → captain triage吸纳 hoặc tách REQ mới liên kết. Mọi confirm cần quyết định đẩy về kênh chat của người đó qua hook chung (web trước, Zalo sau) — không ai phải mở portal để biết có việc chờ; mở portal = danh sách + click thấy cluster bot đang làm việc của mình highlight trên bản đồ.</li>
+      <li><strong>Tái dùng:</strong> REQ/ticket contract (SP-9), hook chung (R-8), panel bản đồ (R-5), auth_local (user identity), donor eval (test thật trong nghiệm thu).</li>
+      <li><strong>Thiếu:</strong> view danh sách REQ + luồng confirm plan/nghiệm thu, thông báo đẩy qua hook, filter bản đồ theo REQ.</li>
+      <li><strong>Đo được:</strong> thời gian REQ chờ confirm của người (SLA nghiệm thu), % REQ nghiệm thu lần đầu, dữ liệu feedback nuôi SP-4 retro.</li>
+      <li><strong>Lưu ý:</strong> "bot xong = done" bị BAN — nghiệm thu người là bắt buộc, kể cả nội bộ; nếu việc nội bộ low-stakes cần auto-accept thì là policy per-project trong .team.yaml, không phải mặc định.</li>
+    </ul>
+
+  <h3>11. Vòng học máy + Bot-DX <span class="pill p3">SP-11 · sau SP-4, cần dữ liệu ticket thật</span></h3>
+    <ul>
+      <li><strong>Đích:</strong> công ty hiểu ngày càng nhiều + codebase ngày càng dễ bot phát triển — đo bằng DX score per repo (thời gian ticket chuẩn hoá · rate review từ chối · rate hỏi lại) + MTTR: PHẢI GIẢM theo quý. Không giảm = vòng học hỏng → retro điều tra trước, tối ưu sau.</li>
+      <li><strong>Nhóm A — hiểu nhiều lên:</strong> (1) repo self-description — ARCHITECTURE.md tự sinh, ticket nhỏ cập nhật sau mỗi merge lớn, bot mới đọc 1 trang hiểu repo; (2) pattern library — ticket xong gắn mẫu loại việc, captain triage trích case cũ; (3) estimation calibration — hệ số hiệu chỉnh ước lượng theo lịch sử trượt per repo/module (số học từ episodic, không cảm tính); (4) customer profile — vocabulary/style/pattern phản hồi per khách, cá nhân hoá plan; (5) institutional Q&A — "đã từng xử lý X chưa?" tra episodic + learning entries kèm link gốc; (6) failure taxonomy — REQ giống shape lỗi cũ → cảnh báo lúc triage.</li>
+      <li><strong>Nhóm B — dễ phát triển hơn:</strong> (7) Bot-DX là tiêu chí review — "MR này làm repo dễ/khó cho bot tiếp theo?" chấm như bug; (8) memory→guard — rule lặp ≥2 lần trong KB → tự biến thành gate/lint deterministic, con người khỏi nhớ; (9) scaffolding — pattern lặp ≥3 lần → template, ticket quen bắt đầu từ khung; (10) coverage = bản đồ rủi ro sống — vùng test kém flag "viết test trước khi sửa" trên repo map; (11) contract-first leo thang — schema→codegen dần, bot sửa contract thay vì sửa 2 phía; (13) memory freshness guard — KB entry &gt;6 tháng không được ticket nào confirm → flag stale.</li>
+      <li><strong>Vòng lặp tổng:</strong> ticket xong → 4 sản phẩm phụ (code · test · bài học · pattern) → hệ dễ hơn → ticket sau nhanh hơn → đo DX score. Nền đã có: nhãn feedback (SP-10), learning entries + knowledge artifacts (bảng orca), retro (SP-4).</li>
+      <li><strong>Thiếu:</strong> DX score metric + dashboard, pattern/case tagging lúc DONE, calibration job, taxonomy build, scaffold generator, freshness scanner.</li>
+    </ul>
+
+  <h2>Thứ tự + phụ thuộc</h2>
+  <section class="card">
+    <div class="diagram">
+      <svg viewBox="0 0 760 300" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="DAG các hướng">
+        <defs><marker id="arr2" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="var(--muted)"/></marker></defs>
+        <g font-size="12.5" fill="var(--ink)">
+          <rect x="20" y="120" width="130" height="44" rx="9" fill="var(--card)" stroke="var(--ok)"/>
+          <text x="85" y="139" text-anchor="middle" font-weight="600">live-map + login</text>
+          <text x="85" y="155" text-anchor="middle" font-size="10.5" fill="var(--muted)">spec đang chờ duyệt</text>
+
+          <rect x="185" y="20" width="130" height="44" rx="9" fill="var(--card)" stroke="var(--accent)"/>
+          <text x="250" y="39" text-anchor="middle" font-weight="600">1. Gate mọi nơi</text>
+          <text x="250" y="55" text-anchor="middle" font-size="10.5" fill="var(--muted)">adapter Telegram</text>
+          <rect x="185" y="120" width="130" height="44" rx="9" fill="var(--card)" stroke="var(--accent)"/>
+          <text x="250" y="139" text-anchor="middle" font-weight="600">2. Khách xem map</text>
+          <text x="250" y="155" text-anchor="middle" font-size="10.5" fill="var(--muted)">multi-tenant + theme</text>
+          <rect x="185" y="220" width="130" height="44" rx="9" fill="var(--card)" stroke="var(--accent)"/>
+          <text x="250" y="239" text-anchor="middle" font-weight="600">3. Báo giá tự động</text>
+          <text x="250" y="255" text-anchor="middle" font-size="10.5" fill="var(--muted)">cần ticket contract</text>
+
+          <rect x="370" y="220" width="130" height="44" rx="9" fill="var(--card)" stroke="var(--warn)"/>
+          <text x="435" y="239" text-anchor="middle" font-weight="600">4. Retro bot</text>
+          <text x="435" y="255" text-anchor="middle" font-size="10.5" fill="var(--muted)">cần thống kê ticket</text>
+          <rect x="370" y="120" width="130" height="44" rx="9" fill="var(--card)" stroke="var(--ok)"/>
+          <text x="435" y="139" text-anchor="middle" font-weight="600">5. Sandbox worker</text>
+          <text x="435" y="155" text-anchor="middle" font-size="10.5" fill="var(--muted)">đẩy sớm — donor đủ</text>
+          <rect x="370" y="20" width="130" height="44" rx="9" fill="var(--card)" stroke="var(--muted)"/>
+          <text x="435" y="39" text-anchor="middle" font-weight="600">6. Benchmark</text>
+          <text x="435" y="55" text-anchor="middle" font-size="10.5" fill="var(--muted)">cần template</text>
+
+          <rect x="555" y="120" width="130" height="44" rx="9" fill="var(--card)" stroke="var(--muted)"/>
+          <text x="620" y="139" text-anchor="middle" font-weight="600">7. Captain tổng</text>
+          <text x="620" y="155" text-anchor="middle" font-size="10.5" fill="var(--muted)">cần ≥5 dự án</text>
+          <rect x="555" y="220" width="130" height="44" rx="9" fill="var(--card)" stroke="var(--muted)"/>
+          <text x="620" y="239" text-anchor="middle" font-weight="600">8. Template</text>
+          <text x="620" y="255" text-anchor="middle" font-size="10.5" fill="var(--muted)">sau dự án 1-2</text>
+
+          <line x1="150" y1="142" x2="185" y2="42" stroke="var(--muted)" marker-end="url(#arr2)"/>
+          <line x1="150" y1="142" x2="185" y2="142" stroke="var(--muted)" marker-end="url(#arr2)"/>
+          <line x1="150" y1="142" x2="185" y2="242" stroke="var(--muted)" marker-end="url(#arr2)"/>
+          <line x1="315" y1="242" x2="370" y2="242" stroke="var(--muted)" marker-end="url(#arr2)"/>
+          <line x1="315" y1="42" x2="370" y2="42" stroke="var(--muted)" marker-end="url(#arr2)"/>
+          <line x1="500" y1="42" x2="555" y2="130" stroke="var(--muted)" marker-end="url(#arr2)"/>
+          <line x1="500" y1="142" x2="555" y2="142" stroke="var(--muted)" marker-end="url(#arr2)"/>
+        </g>
+      </svg>
+    </div>
+    <table>
+      <tr><th>Làn</th><th>Spec</th><th>Khi nào</th></tr>
+      <tr><td>LÀM NGAY sau live-map</td><td>5. Sandbox + 1. Gate mọi nơi + 9. Hộp thư việc + 10. Việc của tôi</td><td>sandbox = an toàn; gate = giá trị chat; inbox + view = nền cho người dùng thật nhiều người</td></tr>
+      <tr><td>Khi có khách đầu</td><td>2. White-label + 3. Báo giá</td><td>đứng trên inbox (SP-9); cần khách thật để định đơn giá + tenant</td></tr>
+      <tr><td>Khi có dữ liệu</td><td>4. Retro + 11. Vòng học máy + Bot-DX</td><td>cần 2-4 tuần ticket thật mới có thống kê đáng tin; SP-11 đứng trên dữ liệu SP-4 thu được</td></tr>
+      <tr><td>Khi quy mô tới</td><td>8 → 6 → 7</td><td>template cần dự án xong; benchmark cần template; captain tổng cần nhiều dự án</td></tr>
+    </table>
+  </section>
+
+  <h2>Requirements (của bản roadmap)</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Yêu cầu</th><th>Ưu tiên</th></tr>
+      <tr><td>R-1</td><td>Thứ tự + phụ thuộc trên là cam kết điều hành: mở spec con đúng hàng đợi, không nhảy hàng trừ phi B duyệt lệch hàng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Mọi spec con tái dùng hook chung (R-8), ticket contract, auth_local, donor eval/guard — mở spec con phải trích dẫn điểm tái dùng, không cho phép dựng đường song song.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Mỗi hướng có 1 con số đo được ghi trong spec con của nó (MTTR gate, rate từ chối review, điểm benchmark, tokens/ticket) — "chạy được" không phải xong.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <ol>
+      <li><strong>OQ-1:</strong> đơn giá báo giá (SP-3) định theo giờ hay theo ticket? Quyết khi có khách đầu.</li>
+      <li><strong>OQ-2:</strong> white-label theme tối giản cho khách (SP-2) — giữ JARVIS hay làm theme sáng? Quyết lúc spec con, cho khách đầu chọn.</li>
+      <li><strong>OQ-3:</strong> sandbox (SP-5) cắm điểm nào vào spawn flow của Wakii — đo trên runtime thật trong T-2 orca-bridge trước khi mở spec con.</li>
+    </ol>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/company-live-map.html</code> — spec nền (login, bản đồ, R-8 hook chung).</li>
+      <li><code>docs/specs/orca-bridge.html</code> — bridge, callerScope, T-2 runtime bundle (điểm cắm sandbox).</li>
+      <li>Donor: <code>services/runtime/ai/eval/</code>, <code>tools/http_gateway</code>, <code>session_vault</code>, <code>guard/</code> — các khối tái dùng của SP-5/SP-6.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p class="muted">(append-only — mỗi pass thêm một dòng "Pass N — ngày")</p>
+  </section>
+</div>
+</body>
+</html>

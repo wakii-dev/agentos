@@ -1,8 +1,0 @@
-# OpenTelemetry Collector overlay for the AgentOS DEV cluster on AWS EKS (spec dev-env-eks).
-nodeSelector:
-  karpenter.sh/nodepool: eks-agentos
-tolerations:
-  - key: dedicated
-    operator: Equal
-    value: agentos
-    effect: NoSchedule

@@ -53,7 +53,8 @@ def choose_image_tokens(size: tuple[int, int] | None, budget: ImageBudget) -> in
 
 def load_budget(store: Any = None) -> ImageBudget:
     """The current settings (DB override → code default) via the shared KB reader."""
-    from services.runtime.kb_settings_store import effective
+    from services.runtime._engine_stub import _EngineRemoved
+    effective = _EngineRemoved('effective')
 
     return ImageBudget(
         image_tokens=int(effective("kb.ocr.image_tokens", store)),

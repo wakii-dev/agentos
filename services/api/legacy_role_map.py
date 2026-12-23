@@ -23,7 +23,9 @@ Removed at P4 together with the dual-read path.
 """
 from __future__ import annotations
 
-from .role_skill_types import GLOBAL_ROLES, ROLE_SKILL_TYPES
+from services.runtime._engine_stub import EngineRemovedClass
+GLOBAL_ROLES = EngineRemovedClass
+ROLE_SKILL_TYPES = EngineRemovedClass
 
 # composite role → (domain_id, skill_type)
 LEGACY_ROLE_MAP: dict[str, tuple[str, str] | None] = {
@@ -106,6 +108,8 @@ def virtual_assignments(roles: list[str]) -> set[tuple[str, str]]:
 def _assert_map_valid() -> None:
     """Fail on import if the map speaks an unknown skill_type or shadows a global
     role — same fail-on-boot posture as the permission registry."""
+    if isinstance(ROLE_SKILL_TYPES, type) or isinstance(GLOBAL_ROLES, type):
+        return  # engine stubbed (donor skeleton): registries absent, nothing to validate
     bad: list[str] = []
     for role, pair in LEGACY_ROLE_MAP.items():
         if pair is None:  # implicit role: covered, no parameterized grant

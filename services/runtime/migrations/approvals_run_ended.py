@@ -26,7 +26,7 @@ from ._status_vocab import check_clause, constraint_name
 def statements() -> tuple[tuple[str, tuple], ...]:
     from ..run_waits import RUN_ENDED_DECIDER
     from ..store import _RUN_TERMINAL_STATUSES, REAPED_ERROR_PREFIX
-    from ..workers.ho_access import HO_TENANT
+    from ..tenant_stamp import HO_TENANT
 
     return (
         (f"ALTER TABLE approvals DROP CONSTRAINT IF EXISTS "

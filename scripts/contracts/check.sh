@@ -30,7 +30,7 @@ if ! git diff --exit-code -- "$GENERATED_DIR"; then drift=1; fi
 # The Python-owned dumps under contracts/schemas/ (dump-owned.py, #1608) are output too.
 OWNED_DUMPS="$("$HERE/.venv/bin/python" "$HERE/dump-owned.py" --list)"
 # shellcheck disable=SC2086  # space-separated repo paths, no spaces inside
-if ! git diff --exit-code -- $OWNED_DUMPS; then drift=1; fi
+if [ -n "$OWNED_DUMPS" ] && ! git diff --exit-code -- $OWNED_DUMPS; then drift=1; fi
 
 untracked="$(git ls-files --others --exclude-standard -- "$GENERATED_DIR")"
 if [ -n "$untracked" ]; then

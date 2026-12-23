@@ -70,18 +70,6 @@ RUN dpkg --purge --force-remove-essential --force-depends perl-base
 COPY services /app/services
 # Process IR / Rule IR JSON Schemas are read at runtime (spec teach-compose-v2 T-4/T-5).
 COPY contracts/schemas /app/contracts/schemas
-COPY templates /app/templates
-COPY policies /app/policies
-# The MCP tool contracts (one JSON per server) — the pack loader validates a v2 pack's
-# allow_tools against them offline (workforce_seed/pack_tools.CONTRACT_DIR).
-COPY tools/mcp_mock/fixtures /app/tools/mcp_mock/fixtures
-# The mock's contract code (stdlib + jsonschema, never the MCP SDK in server.py): the
-# maintainer trial (skills/maintainer_cli `trial`) runs each MCP library entry on it.
-COPY tools/__init__.py /app/tools/__init__.py
-COPY tools/mcp_mock/__init__.py tools/mcp_mock/contract.py tools/mcp_mock/records.py \
-     tools/mcp_mock/file_refs.py tools/mcp_mock/reflects.py tools/mcp_mock/answers.py \
-     tools/mcp_mock/selectors.py tools/mcp_mock/contract_tool_error.py \
-     /app/tools/mcp_mock/
 COPY scripts /app/scripts
 
 # Ensure all files are readable by non-root user (pod runs as uid 1000)
@@ -95,7 +83,6 @@ EXPOSE 8000
 #
 # WHY: the measured ceiling was ~5.3 rps/pod because the previous ASGI server ran ONE
 # event loop that pegged one core at a 1500m limit
-# (docs/_handoff/enterprise-scale-25k-stage-2-perf-done.md). That is a single-process
 # limit, not "Python is slow", so the fix is a server that (a) handles HTTP/connection
 # work in Rust instead of Python, and (b) runs N real interpreter PROCESSES behind one
 # listening socket. R-37 gates this file on the old server's name being absent.
@@ -110,12 +97,9 @@ EXPOSE 8000
 # WORKER COUNT IS DELIBERATELY NOT SET HERE. Every granian flag has an env var, so the
 # chart controls processes via GRANIAN_WORKERS (infra/helm/agentos-api values `granian.workers`)
 # with no image rebuild and no bespoke config plumbing. The chart default stays 1 because
-# granian workers do NOT share memory and one api path is still per-process state:
-#   services/api/routes_recording.py:34 `_active_recordings: dict[str, dict]` is a
-#   module-level per-process dict, while the recording owner is stamped as
-#   `config.self_pod_addr()` = this POD's IP (services/runtime/recording_live_store.py:81).
-#   With N>1 workers every worker answers on the same pod IP, so a request for a recording
-#   owned by worker 1 that lands on worker 2 reads "owner == me", misses the local registry
+# granian workers do NOT share memory and api paths that keep per-process module-level
+#   state break behind N>1 workers on one pod (each worker answers on the same pod IP,
+#   so state stamped "mine" by worker 1 is invisible to worker 2)
 #   and takes the state-loss branch (4010/4012) instead of a proxy hop to the real owner.
 #   Raising workers is safe for the stateless/KB traffic the perf scenario drives; making it
 #   the default needs the registry to be cross-process first (see TD in the handoff).

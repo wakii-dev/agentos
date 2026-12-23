@@ -24,7 +24,6 @@ from .guard_plane_input import check_input, check_output
 #: Surface identifiers passed to ``check_input`` / ``check_output`` — the policy
 #: lookup key, the metric label and the ``guard_event.surface`` value. Centralised
 #: here so a surface name is spelled ONCE (no stray string literals per caller).
-SURFACE_KB_CHAT = "kb_chat"
 #: The team-building assistant (``services.runtime.ai.chat_worker``; its
 #: ``CHAT_FEATURE`` is ``"teams_chat"``) — ONE engine serving both the "teams chat"
 #: route and what the spec calls the ``chat_worker`` surface (R-1).
@@ -70,15 +69,10 @@ SURFACE_RUN_RECAP = "run_recap"
 #: before any byte leaves.
 SURFACE_EXTERNAL_PUBLISH = "external_publish"
 
-CONVERSATIONAL_SURFACES: dict[str, str] = {
-    SURFACE_KB_CHAT: "services.runtime.ai.kb_answer",
-    SURFACE_TEAMS_CHAT: "services.runtime.ai.chat_worker_guard",
-    SURFACE_COWORK: "services.runtime.ai.surface_cowork",
-    SURFACE_INTENT: "services.runtime.intent.gateway",
-    SURFACE_RUN_SUMMARY: "services.runtime.ai.run_summary_narrative",
-    SURFACE_RUN_RECAP: "services.runtime.ai.run_recap",
-    SURFACE_EXTERNAL_PUBLISH: "services.runtime.tools.mcp_egress_guard",
-}
+# Donor skeleton: every product surface (chat/KB/intent/cowork/egress) was removed
+# in the dead-code cleanup, so the registry is empty. A NEW surface must register
+# itself here AND call check_input/check_output — the contract test enforces both.
+CONVERSATIONAL_SURFACES: dict[str, str] = {}
 
 #: Registered surfaces that emit NO model-generated text (platform-authored cards and
 #: copy only), so there is nothing for ``check_output`` to judge. Membership is
@@ -92,7 +86,7 @@ INPUT_ONLY_SURFACES: frozenset[str] = frozenset()
 #: about to send out), so there is nothing for ``check_input`` to judge — the output
 #: guard is mandatory instead. Checked, not trusted: ``test_guard_surfaces`` requires
 #: each such surface's module to call ``check_output``.
-OUTPUT_ONLY_SURFACES: frozenset[str] = frozenset({SURFACE_EXTERNAL_PUBLISH})
+OUTPUT_ONLY_SURFACES: frozenset[str] = frozenset()
 
 __all__ = [
     "CONVERSATIONAL_SURFACES",
@@ -102,7 +96,6 @@ __all__ = [
     "SURFACE_COWORK",
     "SURFACE_EXTERNAL_PUBLISH",
     "SURFACE_INTENT",
-    "SURFACE_KB_CHAT",
     "SURFACE_RUN_RECAP",
     "SURFACE_RUN_SUMMARY",
     "SURFACE_TEAMS_CHAT",

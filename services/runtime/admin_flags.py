@@ -230,18 +230,6 @@ def _intake_from_example_source() -> str:
     return intake_from_example_source()
 
 
-def _kb_faq_autogen_default() -> bool:
-    from services.api.config_flags_extra import kb_faq_autogen_enabled
-
-    return kb_faq_autogen_enabled()
-
-
-def _kb_faq_autogen_source() -> str:
-    from services.api.config_flags_extra import kb_faq_autogen_source
-
-    return kb_faq_autogen_source()
-
-
 def _off_default() -> bool:
     # Opt-in flags with no env/Settings backing (resolved purely from the per-tenant
     # tenant_config override) → the no-override default is OFF.
@@ -446,17 +434,6 @@ FEATURE_FLAGS: list[FlagDef] = [
         description_i18n_key="admin.flags.teach_compose_v2.desc",
         default_resolver=_off_default,
         default_source_resolver=_tenant_default_source,
-    ),
-    # #3194: auto-derive + publish FAQ/facts when a KB document is uploaded
-    # (``config_flags_extra.kb_faq_autogen_enabled``, read by ``activities/kb_derive`` and
-    # ``routes_kb_ocr``). DEFAULT ON (env → True); an admin turns it OFF per tenant so FAQs
-    # come only from the hybrid curation flow. The PUT audits every toggle.
-    FlagDef(
-        key="kb.faq_autogen",
-        label_i18n_key="admin.flags.kb_faq_autogen",
-        description_i18n_key="admin.flags.kb_faq_autogen.desc",
-        default_resolver=_kb_faq_autogen_default,
-        default_source_resolver=_kb_faq_autogen_source,
     ),
 ]
 

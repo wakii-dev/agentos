@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Orca Bridge — AgentOS điều khiển toàn bộ orca runtime qua RPC contract</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Orca Bridge — AgentOS điều khiển toàn bộ orca runtime qua RPC contract</h1>
+  <div class="sub">Spec slug <code>orca-bridge</code> · Owner <code>B</code> · Born 2026-12-22</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-12-22</td><td>Initial draft — dựa trên 4 lượt explore source orca (transport, method registry, catalog, pairing). <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+    <tr><td>2026-12-22</td><td><strong>Gộp Bridge vào api (B duyệt):</strong> Bridge là module Python <code>services/api/orca_rpc.py</code> + route <code>POST /rpc/{method}</code> trong <code>services/api/app.py</code> — 1 process duy nhất, không còn package TS <code>orca-bridge/</code>. Auth v0 giữ bearer <code>BRIDGE_TOKEN</code> + <code>BRIDGE_SCOPE</code>; v1 Keycloak JWT không đổi. Smoke 5/5 case trên runtime Wakii thật (healthz, 401, <code>status.get</code> ok, lỗi semantic <code>run_required</code>, 400 bad JSON) + 5 unit test fake-socket xanh.</td></tr>
+    <tr><td>2026-12-22</td><td><strong>Quyết định repo (B):</strong> Bridge nhúng thẳng repo agentos (<code>orca-bridge/</code> top-level) — không repo riêng raicorp. Scaffold + smoke đã xanh trên runtime thật (<code>status.get</code> ok qua Unix socket, runtimeId khớp); T-1 hoàn thành tại agentos.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><strong>Đích.</strong> Công ty lập trình bot (spec <code>orca-core-migration</code> đã định hướng; spec này là lớp tích hợp kỹ thuật): AgentOS = bộ não (Portal, harness, billing, guard), orca headless = cơ bắp (orchestration, bots, teams, gates, skills, integrations, worktrees). B quyết định: <strong>tích hợp sâu — agentos sử dụng được TOÀN BỘ chức năng của orca</strong>, không phải daemon mỏng kiểu <code>@orca-web/daemon</code> (chỉ queue + dispatch).</p>
+    <p><strong>Bằng chứng khả thi (đã đọc code orca thật, <code>argonaut</code>, CLI 2.3.38, 4 lượt explore):</strong></p>
+    <ul>
+      <li><em>Transport:</em> runtime RPC chạy <strong>Unix socket (luôn bật, cả headless) + WebSocket</strong>; NDJSON 1 object/line; per-request field <code>authToken</code> = owner token; envelope zod chia sẻ <code>runtime-rpc-envelope.ts</code> ("Share envelopes across CLI/desktop/non-Electron clients"); frame 1MB, idle 30s, keepalive 10s. Client tham chiếu: <code>src/cli/runtime/connection/transport.ts</code>. Token đọc từ <code>&lt;userData&gt;/orca-runtime.json</code> (override env <code>ORCA_USER_DATA_PATH</code>).</li>
+      <li><em>Method surface:</em> registry ~600+ method, tên chuỗi phẳng (<code>orchestration.gateList</code>); catalog <code>RPC_PARAMS_BY_METHOD</code> host-generated từ registry sống, CI drift-check ("client khớp map này = khớp dispatcher"); 74 contract family, ~207 zod schema file.</li>
+      <li><em>Authz:</em> runtime phân quyền per-method (8 permission levels) + caller-scope (<code>owner | mobile | runtime-paired | bot-share</code>); <code>DispatcherOptions.callerScope</code> tồn tại cho đúng use case "in-process bridges that relay a non-owner caller".</li>
+      <li><em>Bootstrap headless:</em> <code>orca serve</code> in readiness JSON ra stdout (chứa pairing offer <code>orca://pair?code=…</code> — credentials valid ngay khi persist, <code>--no-pairing</code> tắt được).</li>
+      <li><em>Streaming:</em> ~40 method stream qua emit frame <code>successResponse(id, …, streaming:true)</code> trên cùng socket — map tự nhiên sang SSE. PTY/binary frame không ride JSON-RPC — cần WS pass-through riêng.</li>
+    </ul>
+    <p><strong>Quan hệ với các quyết định trước:</strong> B chồng quyết "thay core bằng orca" (2026-12-21) + "hết SQLite" — trong thiết kế này runtime bundle giữ SQLite nội bộ phase 1 (black box, volume + backup), dữ liệu kinh doanh (billing <code>ai_invocations</code>, audit) nằm Postgres qua gateway — spec <code>orca-core-migration</code> giữ vai trò lịch sử dọn dẹp AgentOS. Cloud tự host: B quyết để sau (L1 — SSH tunnel/Tailscale trước).</p>
+    <p><strong>Không code trước approve.</strong> Approve bằng <code>approve spec orca-bridge</code>.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><strong>Bridge</strong> (module trong <code>services/api</code>, cùng process API — ban đầu là Node service riêng): nối Unix socket, dùng envelope module chia sẻ của orca, owner token từ <code>orca-runtime.json</code>; expose <code>POST /rpc/&lt;method&gt;</code> 1:1 với mọi method trong catalog.</td><td>Python client gọi được 3 method probe (<code>status.get</code>, <code>bots.list</code> family, <code>orchestration.gateList</code>) E2E qua Bridge; runtime chết → Bridge trả lỗi rõ (fail-loud, không fallback).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><strong>Streaming + binary:</strong> method streaming → SSE (mỗi emit frame = 1 SSE event); PTY/binary → WS pass-through riêng, không ép qua JSON.</td><td>1 method streaming (client-events hoặc terminal.subscribe) chạy qua SSE ổn định 10 phút; terminal PTY mở phiên được qua WS.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><strong>Authz Bridge:</strong> HTTP caller auth bằng Keycloak JWT; map role → <code>callerScope</code> pin khi gọi runtime (dùng <code>DispatcherOptions.callerScope</code>); <strong>không bao giờ expose owner scope raw qua HTTP</strong>.</td><td>Caller role mobile chỉ gọi được method trong allowlist; scope sai → <code>forbidden</code>; test chặn lộ owner scope.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><strong>Contract pipeline:</strong> mở rộng generator orca emit result types (hiện chỉ params); zod → JSON Schema → OpenAPI <code>contracts/orca/</code>; <code>make contracts-gen</code> sinh Python client (agentos) + TS client (Portal).</td><td><code>contracts-check</code> OK; Python client typed đủ params + result cho mọi method catalog.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><strong>agentos adapter</strong> <code>services/orca_client/</code>: thin qua generated client; harness wrap tại điểm dispatch — billing (gateway key per project) + guard + audit <code>ai_invocations</code>.</td><td>Mỗi dispatch từ Portal ghi được {project_id, tokens, latency}; gateway chết → dispatch fail-loud.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><strong>Deploy:</strong> 1 container = orca-server bundle (binary chính thức) + Bridge sidecar; <code>ORCA_USER_DATA_PATH</code> set; bootstrap đọc readiness JSON từ stdout; volume cho runtime data + backup.</td><td>Container boot → readiness parse → Bridge gọi được; restart container không mất state runtime (volume).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><strong>Coverage theo family, config flag:</strong> expose theo group (orchestration, bots/teams, skills, automations, integrations, worktrees/projects); desktop-only family (speech, clipboard, emulator, updater, window-ownership) ẩn mặc định.</td><td>Flag per-family trong config; tắt family → 404 rõ ràng.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-8</td><td><strong>Drift guard:</strong> CI check Bridge route set ≡ catalog (catalog thay đổi → check đỏ).</td><td>Thêm/xoá method ở orca → Bridge CI fail cho đến khi regen.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Kiến trúc</h3>
+    <div class="diagram">
+      <div class="layers">
+        <div class="layer"><span class="label">Người</span><div class="nodes">
+          <div class="node"><span class="t">Portal (raicorp apps/)</span><span class="d">giao việc · duyệt gate · workforce · cost</span></div>
+        </div></div>
+        <div class="layer"><span class="label">AgentOS (bộ não)</span><div class="nodes">
+          <div class="node act"><span class="t">services/orca_client</span><span class="d">generated client + harness wrap</span></div>
+          <div class="node"><span class="t">gateway facade</span><span class="d">/v1/messages → vLLM · billing per project</span></div>
+          <div class="node"><span class="t">guard/redact sidecar</span><span class="d">ranh giới dispatch + receipt</span></div>
+          <div class="node"><span class="t">Postgres</span><span class="d">ai_invocations · audit · org</span></div>
+        </div></div>
+        <div class="layer"><span class="label">Runtime host (1 container)</span><div class="nodes">
+          <div class="node act"><span class="t">orca-server bundle</span><span class="d">orchestration · bots · gates · skills · SQLite volume</span></div>
+          <div class="node act"><span class="t">Orca Bridge</span><span class="d">Unix socket NDJSON → REST/SSE/WS · callerScope authz</span></div>
+        </div></div>
+        <div class="layer"><span class="label">Thực thi</span><div class="nodes">
+          <div class="node"><span class="t">Worker bot</span><span class="d">claude -p spawn-per-task · worktree git · env trỏ gateway</span></div>
+        </div></div>
+      </div>
+      <div class="legend"><span class="l-accent">Xây mới</span><span class="l-ok">Black box dùng nguyên</span></div>
+    </div>
+
+    <h3>Wire format (đã xác minh — Bridge làm đúng đây)</h3>
+    <pre>Request  : {"id":"&lt;uuid&gt;","authToken":"&lt;owner&gt;","method":"orchestration.gateList","params":{…}}\n
+Success  : {"id":"…","ok":true,"result":{…},"_meta":{"runtimeId":"…"}}\n
+Failure  : {"id":"…","ok":false,"error":{"code":"…","message":"…"}}\n
+Keepalive: {"_keepalive":true}\n        (long-poll only)
+Streaming: mỗi emit = 1 successResponse(id, …, streaming:true) trên cùng socket
+Limits   : frame 1MB · idle 30s · keepalive 10s · match id + _meta.runtimeId</pre>
+
+    <h3>Mapping method → HTTP</h3>
+    <table>
+      <tr><th>Loại method</th><th>HTTP shape</th><th>Ghi chú</th></tr>
+      <tr><td>Unary (~560)</td><td><code>POST /rpc/&lt;method&gt;</code> — body = params, response = envelope</td><td>mechanical, sinh từ catalog</td></tr>
+      <tr><td>Streaming (~40)</td><td><code>GET /rpc/&lt;method&gt;/stream</code> — SSE, mỗi emit = 1 event</td><td>mechanical + SSE framing</td></tr>
+      <tr><td>Subscribe/unsubscribe pairs</td><td>SSE connect/disconnect</td><td>client-events family</td></tr>
+      <tr><td>PTY/binary channels</td><td><code>WS /rpc/&lt;method&gt;/bin</code> pass-through</td><td>terminal, screencast — không JSON hóa</td></tr>
+      <tr><td>3 method lệch chuẩn</td><td>hand-map riêng</td><td><code>RPC_METHODS_WITHOUT_SHARED_PARAMS</code></td></tr>
+      <tr><td>desktop-only families</td><td>không expose (flag)</td><td>R-7</td></tr>
+    </table>
+
+    <h3>Authz mapping (R-3)</h3>
+    <table>
+      <tr><th>Portal role</th><th>Keycloak role</th><th>callerScope pin</th><th>Ghi chú</th></tr>
+      <tr><td>Owner/PM</td><td>company-admin</td><td><code>owner</code> (qua Bridge option, có audit)</td><td>Full surface</td></tr>
+      <tr><td>Staff giao việc</td><td>company-staff</td><td><code>mobile</code> (allowlist của runtime)</td><td>Runtime tự enforce allowlist</td></tr>
+      <tr><td>Bot (system caller)</td><td>— service token</td><td><code>runtime-paired</code> / <code>bot-share</code></td><td>Theo method group</td></tr>
+      <tr><td>Pairing admin</td><td>—</td><td>không bao giờ qua HTTP</td><td>Chỉ ops console nội bộ</td></tr>
+    </table>
+
+    <h3>Billing flow (R-5)</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode"><span class="t">Portal dispatch</span><span class="d">task + project</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">orca_client adapter</span><span class="d">chọn gateway key = project key</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Bridge → runtime spawn</span><span class="d">env ANTHROPIC_AUTH_TOKEN=project-key · BASE_URL=gateway</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">gateway nhìn key → project</span><span class="d">ghi ai_invocations(project_id, tokens)</span></div>
+      </div>
+    </div>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Version / nguồn</th><th>Status</th></tr>
+      <tr><td>orca CLI / runtime</td><td>2.3.38 (đo 2026-12-21)</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>RPC envelope module</td><td><code>src/shared/remote-runtime/rpc/runtime-rpc-envelope.ts</code></td><td><span class="ok">OK — import trực tiếp</span></td></tr>
+      <tr><td>Catalog generator</td><td><code>config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs</code> (260 dòng, drift-checked)</td><td><span class="ok">OK — extend được</span></td></tr>
+      <tr><td>E2EE sealed-frame (remote path)</td><td>chưa đọc <code>e2ee/</code></td><td><span class="gate">unverified — ngoài scope v1</span></td></tr>
+      <tr><td>orca-server bundle Linux</td><td>release upstream (60MB, README vinext trỏ)</td><td><span class="gate">unverified — tải + smoke ở T-2</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Dựng repo <code>raicorp</code> (pnpm workspace, mẫu vinext): packages/company-daemon→orca-bridge, apps/portal, deploy/</td><td>M</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-2</td><td>orca-server bundle: tải release Linux, smoke boot trong container, readiness JSON parse</td><td>M</td><td>T-1</td><td>⬜</td></tr>
+      <tr><td>T-3</td><td>Bridge core: NDJSON client (mimic <code>transport.ts</code>) + <code>POST /rpc/&lt;method&gt;</code> unary + callerScope authz + Keycloak JWT auth</td><td>M</td><td>T-2</td><td>⬜</td></tr>
+      <tr><td>T-4</td><td>Generator mở rộng: result types + SSE mapping + OpenAPI emit từ catalog</td><td>M</td><td>T-3</td><td>⬜</td></tr>
+      <tr><td>T-5</td><td>Contract pipeline: <code>contracts/orca/</code> → <code>make contracts-gen</code> → Python + TS clients</td><td>M</td><td>T-4</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>Bridge streaming (SSE) + WS pass-through PTY</td><td>M</td><td>T-3</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>agentos <code>services/orca_client/</code> + harness wrap (billing key-per-project, audit)</td><td>M</td><td>T-5</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>Gateway facade translate Anthropic↔openai_compat + <code>ai_invocations</code> PG</td><td>M</td><td>T-2</td><td>⬜</td></tr>
+      <tr><td>T-9</td><td>Family rollout config flag + drift-guard CI check (R-7, R-8)</td><td>M</td><td>T-6, T-7</td><td>⬜</td></tr>
+      <tr><td>T-10</td><td><strong>Gate milestone:</strong> 1 ticket từ Portal → bot code trong worktree → commit → cost per project hiển thị — qua đầy đủ Bridge + gateway</td><td>M+B</td><td>T-7, T-8</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><strong>R-1</strong> (T-3): 3 probe method qua Python client; kill runtime → Bridge trả error code rõ, không hang.</li>
+      <li><strong>R-2</strong> (T-6): SSE stream 10 phút không rớt frame; PTY phiên tương tác qua WS.</li>
+      <li><strong>R-3</strong> (T-3): test 3 role — mobile scope gọi method ngoài allowlist nhận <code>forbidden</code>; không route nào trả owner scope cho caller chưa auth.</li>
+      <li><strong>R-4</strong> (T-5): <code>contracts-check</code> OK; Python client compile + construct model; drift test: xoá 1 method từ catalog giả lập → check đỏ.</li>
+      <li><strong>R-5</strong> (T-7): query <code>ai_invocations</code> thấy {project_id, tokens}; gateway chết → dispatch fail-loud.</li>
+      <li><strong>R-6</strong> (T-2): container restart ×2 — state runtime còn (volume); readiness parse đúng.</li>
+      <li><strong>R-8</strong> (T-9): CI drift test catalog vs Bridge routes.</li>
+      <li><strong>T-10</strong>: demo end-to-end cho B — bằng chứng duy nhất để gọi là "tích hợp sâu hoạt động".</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>orca-server bundle upstream release: phiên bản nào, có khớp CLI 2.3.38 local không? (T-2 trả lời)</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-2</td><td>Result-type generator: các method trả shape động (bots chat tree…) emit kiểu gì — `unknown` có chấp nhận được cho phase 1?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td>Multi-project: 1 runtime nhiều project hay 1 runtime per project? (billing key-per-project hỗ trợ cả hai; isolation quyết định sau demo T-10)</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>Portal role đầu tiên: chỉ company-admin + company-staff hay thêm role viewer?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-5</td><td>SQLite runtime volume: backup policy (pg_dump không có — litestream? cron cp?)</td><td>—</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Orca transport/CLI client: <code>src/cli/runtime/connection/transport.ts</code>, <code>unix-socket-transport.ts</code>, <code>runtime-bootstrap.ts</code>, <code>profile/metadata.ts</code> (ORCA_USER_DATA_PATH)</li>
+      <li>Envelope: <code>src/shared/remote-runtime/rpc/runtime-rpc-envelope.ts</code>; admission: <code>rpc/server/runtime-rpc-request-admission.ts</code> (authToken + callerScope); <code>dispatch/rpc-request-admission-prologue.ts</code></li>
+      <li>Registry + catalog: <code>rpc-method-registry.ts</code>, <code>rpc-params-catalog.generated.ts</code> (~600 method), generator <code>config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs</code>; permission levels <code>callers/rpc-method-permission.ts</code>; caller scopes <code>callers/rpc-caller-scope.ts</code>; <code>DispatcherOptions.callerScope</code> (dispatcher.ts:35)</li>
+      <li>Streaming: <code>dispatcher.ts:121-185</code>, <code>dispatcher-streaming-feature-emitter.ts</code>; client-events subscribe pair <code>client-events.ts:51-56</code></li>
+      <li>Pairing/readiness: <code>serve-readiness.ts:77-89</code>, <code>serve-pairing-readiness.ts</code>, <code>device-registry.ts:54-57</code></li>
+      <li>Mẫu daemon tham khảo: <code>~/orca/vinext/packages/orca-web-daemon/</code> (queue/approve/retry/git — dùng làm pattern cho Portal-facing queue; Bridge thay lớp orca.ts bằng RPC đầy đủ)</li>
+      <li>Spec liên quan: <code>orca-core-migration</code> (dọn AgentOS + định hướng công ty), vinext design <code>docs/superpowers/specs/2026-11-29-orca-web-builder-design.md</code></li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-12-22</h3>
+    <p>Draft đầu — mọi claim transport/registry/authz có file:line từ 2 lượt explore. Chờ senior review + B approve bằng <code>approve spec orca-bridge</code> kèm quyết OQ-1…OQ-5 nếu rõ.</p>
+  </section>
+
+</div>
+</body>
+</html>

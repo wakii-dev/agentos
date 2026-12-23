@@ -101,8 +101,6 @@ should_skip_path() {
     package-lock.json|*/package-lock.json) return 0 ;;
     pnpm-lock.yaml|*/pnpm-lock.yaml) return 0 ;;
     poetry.lock|*/poetry.lock|*.lock) return 0 ;;
-    docs/prototypes/.baseline.json) return 0 ;;
-    docs/architecture/*.pdf) return 0 ;;
   esac
   return 1
 }

@@ -39,33 +39,17 @@ def main() -> int:
     schemas = load(GENERATED / "schemas.py")
 
     # One construction per file: forces pydantic to finish building the model.
-    run = openapi.Run(
-        run_id="run_1",
-        workflow_id="wf_1",
-        workflow_version_id="wfv_1",
-        status=openapi.RunStatus.running,
-        started_at="2026-10-15T00:00:00Z",
-    )
-    if run.workflow_version_id != "wfv_1":
-        raise AssertionError("Run did not round-trip workflow_version_id")
+    health = openapi.HealthStatus(status="ok")
+    if health.status != "ok":
+        raise AssertionError("HealthStatus did not round-trip status")
 
-    job = schemas.EdgeJob(
-        job_id="ej_0123456789abcdef",
-        run_id="run_1",
-        step_id="read_statement",
-        kind=schemas.EdgeJobKind.replay_web,
-        payload={},
-        status=schemas.EdgeJobStatus.queued,
-        timeout_at="2026-10-15T00:30:00Z",
+    frame = schemas.BffFrame(
+        event=schemas.BffFrameEventName("health.ready"),
+        data={},
+        ts="2026-12-22T00:00:00Z",
     )
-    if job.kind.value != "replay_web":
-        raise AssertionError("EdgeJob did not round-trip kind")
-
-    # The decision that `op` is gone is worth asserting, not just documenting:
-    # putting an interpreter back on a user's machine would be a policy reversal,
-    # and it should fail here first.
-    if "op" in {member.value for member in schemas.EdgeJobKind}:
-        raise AssertionError("EdgeJobKind must not contain 'op' — no interpreter runs on a user machine")
+    if frame.event.root != "health.ready":
+        raise AssertionError("BffFrame did not round-trip event")
 
     print("[contracts/verify-python] ok — models import and construct")
     return 0

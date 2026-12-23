@@ -1,168 +1,35 @@
+# Donor skeleton — deps of the kept harness core only (services/runtime/ai +
+# minimal api + migrations). Each line maps to a real import in kept code.
 fastapi>=0.110
 starlette>=0.37.2,<0.39
-sse-starlette>=2.1.3,<3.0
-# ASGI server for the core HTTP surface (R-37 / T-39, ADR-0067 §2.6).
-# Granian replaces uvicorn as the api image entrypoint: its Rust HTTP/connection
-# layer removes the per-request Python overhead, and `--workers N` gives N real
-# interpreter PROCESSES, which is the only way past the measured ceiling of ONE
-# uvicorn event loop pegging one core (~5.3 rps/pod — see
-# docs/_handoff/enterprise-scale-25k-stage-2-perf-done.md).
-# Version VERIFIED on the index 2026-10-15 (`pip index versions granian` → 2.8.4);
-# this closes the `unverified` row in ADR-0067 §3, which recorded 2.8.4 from the
-# SoT but could only read 2.5.7 from the dev machine's stale index.
-# Pinned exact: the entrypoint of every api pod — an unattended minor bump must
-# not change process/worker semantics under us.
-granian==2.8.4
-# uvicorn is KEPT (not removed) on purpose even though the image no longer uses it:
-# tools/llm_sim still runs on it, and `TestClient`/local `uvicorn` dev loops remain
-# valid for unit work. R-37's gate is `grep -c uvicorn infra/docker/api.Dockerfile`
-# = 0 (the image entrypoint), not "uninstall uvicorn".
+# ASGI server (python -m services.api) + TestClient dev loops.
 uvicorn[standard]>=0.27
-python-multipart>=0.0.9
-pyjwt[crypto]>=2.8
+granian>=2.8
+httpx>=0.27
 pydantic>=2.5
 pydantic-settings>=2.5
-# T5 (S14 Workflow Builder): Draft 2020-12 DSL validator for workflow drafts.
-# Context7-verified 2026-05-21: 4.25.x is the latest stable line; we float on
-# >=4.25 so the latest patch ships automatically. Local venv is 4.26.0.
+# Draft 2020-12 validator (tool registry / config schema checks).
 jsonschema>=4.25
-# Pin <3: pandas 3.0.x breaks under the Temporal workflow sandbox — its numpy
-# import path triggers "numpy: cannot load module more than once per process"
-# (RunWorkflow validation crash). 2.3.x is the last known-good line. See TD-0001.
-pandas>=2.2,<3
-openpyxl>=3.1
-# Safe XML parsing (XXE / entity expansion / DTD refused) for the report template
-# `marker` mode, which reads and patches worksheet XML directly instead of re-saving
-# with openpyxl (spec hr-12-bhxh-decrease-resigned R-6). `pip index versions defusedxml`
-# 2026-10-30 shows 0.7.1 as the latest (Context7 not available: unverified).
-defusedxml>=0.7.1
-# Columnar Parquet engine — REQUIRED by perf.table_transport's pass-by-reference
-# spill (df.to_parquet/read_parquet engine="pyarrow"), the 516MB-report OOM fix.
-# Present transitively today, but the spill HARD-fails without it, so pin it
-# explicitly (an undeclared hard dep is latent debt — a transitive change would
-# crash every spill). Local venv is 24.x.
-pyarrow>=15.0
-# Rust-backed xlsx reader (pandas engine="calamine") — 5–10x faster + streams large
-# workbooks off the heap so a ~40 MB reconcile sheet never OOMs the 2 Gi api pod. The
-# code already dispatches to it (preview.py / tax_transformer.py / intake dry-run) with
-# an openpyxl fallback; this line makes that fast path actually present. Needs pandas>=2.2.
-python-calamine>=0.2.3
-# httpx is still 0.x, so a minor bump may break the API. It is bounded to the
-# current minor instead of floating (TD-0171; `pip index versions httpx` 2026-10-20
-# shows 0.28.1 as the latest).
-httpx>=0.28.1,<0.29
-# PyYAML is imported directly (services/notifications/templates.py,
-# ai/eval/kb_golden_synth_pack.py) but was only pulled in transitively. A
-# dependency change upstream would have broken those imports (TD-0293). The code
-# uses yaml.safe_load only. `pip index versions PyYAML` 2026-10-20 shows 6.0.3.
-PyYAML>=6.0.3,<7
-# Hot-path serialisation + profiler (R-37 / T-39, ADR-0067 §2.5 optimisation order:
-# measure with py-spy FIRST, then workers, then msgspec/orjson/polars, then algorithms).
-# Versions VERIFIED on the index 2026-10-15 — closes three `unverified` rows in
-# ADR-0067 §3 (`pip index versions`): msgspec 0.22.0, py-spy 0.4.2.
-# orjson left the list (#3407): no code imported it, and CVE-2026-120506 (CRITICAL, every
-# release 3.10.6 … 3.13.0, no fix on the index 2026-12-18) held the prod ECR scan gate.
-# The SoT numbers were right; the dev machine had read a stale index (0.20.0/3.11.5).
-#
-# These are PINNED BUT NOT YET WIRED into a hot path. ADR-0067 forbids guessing:
-# a serialiser swap only lands where a py-spy flamegraph shows JSON encode/decode
-# actually on the critical path. Declaring them here is what makes the profiling
-# run (and a later, evidence-backed swap) possible inside the image.
-msgspec==0.22.0
-# py-spy attaches to a running interpreter and samples native+Python frames without
-# patching the app, so the before/after flamegraphs R-37 demands come from the REAL
-# pod under the REAL load scenario (no instrumentation skew, no app restart).
-py-spy==0.4.2
-# EXACT pin (not a range): the SSE cross-pod bus holds a long-lived blocking
-# PubSub read, and the meaning of "blocking" changed inside the 5.x→8.x range.
-# 8.1.0 hands ``math.inf`` to ``Connection.read_response``, which maps it to "no
-# deadline"; earlier versions passed ``timeout=None`` there and fell back to the
-# client's ``socket_timeout``, so the SAME client kwargs would make an idle
-# listener raise every 2 s and churn reconnects. 8.1.0 is what the api/worker pods
-# run today (``pip show redis``) and the latest on PyPI (``pip index versions
-# redis``) — keep the two identical so tests exercise the deployed client, and
-# re-read ``redis/asyncio/client.py::PubSub.parse_response`` before bumping.
-# TD-0348.
-redis==8.1.0
-aiohttp>=3.10
-# TD-0525: floor raised to the latest stable (`pip index versions cryptography`
-# 2026-10-20 → 50.0.2). Session-vault, JWKS and device Ed25519 suites gave the same
-# result on 48.0.1 and 50.0.2 (5 pre-existing reds both sides).
-cryptography>=50.0.2,<51
-psycopg[binary]>=3.2
+# Auth (OIDC/Keycloak claim verification kept for the auth modules).
+pyjwt[crypto]>=2.8
+cryptography>=42
+# PG driver (migrations + store legs kept for the migration path).
+psycopg>=3.1
 psycopg_pool>=3.2
-# TD-0273: 1.30 → 1.34.0 (latest per `pip index versions temporalio` 2026-10-20).
-# The workflow-replay / temporal / worker-shutdown suites gave an identical result
-# on 1.30.0 and 1.34.0.
-# #2267: 1.34.0 → 1.36.1 (latest per `pip index versions temporalio` 2026-11-18). The bridge
-# of 1.34.0 pins the Rust crate zip 8.6.0 (CVE-2026-115905, CRITICAL); fixed from 1.35.0.
-# 1.36.1 needs nexus-rpc==1.5.0 and protobuf<8 (wheel metadata); neither is pinned here.
-temporalio==1.36.1
-boto3>=1.35
-opentelemetry-sdk>=1.27
-opentelemetry-exporter-otlp>=1.27
-opentelemetry-instrumentation-fastapi>=0.48b0
+# Guard plane / LLM provider clients.
+anthropic>=0.40
+redis>=5
+# Redaction NER + embedding (lazy imports, kept modules).
+presidio_analyzer>=2.2
+sentence_transformers>=3
+numpy>=1.26
+# OTel spans + Prometheus /metrics.
+opentelemetry-sdk>=1.25
+opentelemetry-api>=1.25
+prometheus-client>=0.20
 prometheus-fastapi-instrumentator>=7.0
-langgraph>=0.2.0
-anthropic>=0.39,<1.0
-pytest-xdist>=3.5
-pytest-timeout>=2.3
-pytest-rerunfailures>=14.0
-pytest-asyncio>=0.23
-# PG-only test harness (Context7-verified /dbfixtures/pytest-postgresql): provides
-# postgresql_noproc (connect to an existing server, e.g. the kind cluster PG) +
-# template-DB load. The pg_store fixture (services/tests/conftest.py) uses a
-# hand-rolled template-clone for full lifecycle control; this dep is the documented
-# CI/template-DB path.
-pytest-postgresql>=6
-playwright==1.59.0
-# Optional: polars backend (install via pip install .[polars])
-# polars>=1.32; extra == "polars"
-polars>=1.32
-# optional: ws-3.3 fine-tuning (install separately for GPU training)
-# transformers>=4.45
-# peft>=0.13
-# datasets>=3.0
-# accelerate>=1.0
-# PII redaction defense-in-depth (NER-based)
-presidio-analyzer>=2.2
-presidio-anonymizer>=2.2
-# G1: Document parser for onboarding (AI-native workflow creation)
-python-docx>=1.2,<2
-# TD-0281: KB ingest of PowerPoint policy decks (knowledge/slides_markdown.py).
-# 1.0.2 is the latest stable (PyPI 2026-10-09; the 1.x line is the current major,
-# Context7 /scanny/python-pptx). Read-only use: Presentation(BytesIO) + slides /
-# shapes.has_text_frame / shapes.has_table / has_notes_slide.
-python-pptx>=1.0.2,<2
-reportlab>=5.0,<6
-pypdf>=6.4.1,<7
-# kb-v2-port T-3 (v2 kb-ocr-scanned-pdf R-3): render a SCANNED pdf page → JPEG so the
-# vision tier can read it (pypdf extracts text only). Pure wheel, no apt package.
-# `pip index versions pymupdf` 2026-10-21 → 2.0 latest, but 2.0 adds HARD deps on
-# onnxruntime (~80 MB), pymupdf-layout, pymupdf4llm, networkx, tabulate (verified by
-# install) for an API we do not use; render API unchanged (Context7 /pymupdf/pymupdf).
-# Kept on the v2-tested 1.28.2 line (smoke-tested: open(stream=…) → get_pixmap(dpi=…)
-# → tobytes("jpeg", jpg_quality=…)); the 2.0 move is a ledger item, not a silent bump.
-pymupdf>=1.28.2,<2
-# document-image-read R-19 (#2697): WEBP attachment -> PNG before pymupdf (pymupdf 1.28.2 cannot
-# open WEBP). Was only a transitive dep; `pip index versions pillow` 2026-12-03 -> 13.0.0 latest.
-pillow>=13,<14
-trafilatura>=2.2,<3
-# Agent-fidelity (agent-fidelity-capture-execute-verify spec, R-04):
-# hardened sandboxed expression engine for operation/guard/derive expressions.
-# Replaces the raw eval() in executor.py. Verified via Context7 (High reputation).
-simpleeval>=1.0.3
-# relative-date-inputs spec (RD-1/RD-5): relativedelta gives calendar-correct
-# month/year offsets with end-of-month clamping (Context7 /dateutil/dateutil,
-# High reputation); tzdata ships the IANA tz DB so ZoneInfo("Asia/Ho_Chi_Minh")
-# resolves on slim images; croniter computes a schedule's next-fire time for the
-# server-authoritative preview endpoint.
-python-dateutil>=2.9,<3
-tzdata>=2024.1
-croniter>=3.0,<4
-# Knowledge-base embeddings (spec kb-policy-chatbot T-2, ADR-0047): in-process
-# multilingual-e5 via sentence-transformers. Images install the CPU torch wheel
-# from the PyTorch CPU index FIRST (see infra/docker/{api,worker}.Dockerfile) so
-# the default CUDA wheel (+ several GB of nvidia-* deps) is never pulled.
-torch==2.14.1
-sentence-transformers==6.1.0
+# Tests (PG-only harness) + guard bake-off thresholds.
+pytest>=8
+# session_outcome browser-pool probe (lazy import; failure returns a reason, never raises).
+playwright>=1.49
+

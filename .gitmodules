@@ -1,6 +1,0 @@
-[submodule "connectors/aegis"]
-	path = connectors/aegis
-	url = https://git2.fptshop.com.vn/frt-public-projects/ecc-public/aegis.git
-[submodule "connectors/frt-keycloak"]
-	path = connectors/frt-keycloak
-	url = https://git2.fptshop.com.vn/frt-public-projects/aix-bo/frt-keycloak.git

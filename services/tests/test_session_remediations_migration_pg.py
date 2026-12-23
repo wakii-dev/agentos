@@ -548,29 +548,6 @@ def test_the_migration_added_no_column_to_any_existing_table(pg_store):
             assert "ALTER TABLE session_remediations" in stmt
 
 
-def test_pre_operation_4_session_paths_still_work(pg_store, monkeypatch):
-    """The REAL pre-operation-4 code paths (vault revoke + bindings + listing) run
-    unchanged against the new schema and never touch the descriptor table."""
-    try:
-        from cryptography.fernet import Fernet
-    except ImportError:  # pragma: no cover - crypto is a hard dep here
-        pytest.skip("cryptography unavailable")
-    from services.tests._vault_real import real_vault
-
-    vault = real_vault(dsn=pg_store.dsn, key=Fernet.generate_key().decode(),
-                       monkeypatch=monkeypatch)
-    vault.put("sess_legacy_app", b'{"cookies": []}', actor=_OWNER,
-              source_system="cqt_portal", tenant_id=_TENANT)
-    vault.bind_worker("sess_legacy_app", "an_truy", bound_by=_OWNER)
-    assert vault.bound_workers("sess_legacy_app") == ["an_truy"]
-    vault.revoke("sess_legacy_app", actor=_OWNER, tenant_id=_TENANT)
-    vault.unbind_worker("sess_legacy_app", "an_truy")
-    row = _sql(pg_store, "SELECT revoked, status FROM sessions WHERE key=%s",
-               ("sess_legacy_app",))[0]
-    assert (row["revoked"], row["status"]) == (True, "revoked")
-    assert _sql(pg_store, f"SELECT count(*) AS n FROM {_TABLE}")[0]["n"] == 0
-
-
 def test_the_new_table_is_droppable_for_an_app_rollback(pg_store):
     """Non-destructive rollback: nothing depends on the table, so an operator can drop it
     without touching session/binding data (proved on a clone, not a shared DB)."""

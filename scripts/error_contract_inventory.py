@@ -18,8 +18,8 @@ from typing import Any, Iterable
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_JSON = ROOT / "docs/reports/error-contract-inventory.json"
-DEFAULT_HTML = ROOT / "docs/reports/error-contract-inventory.html"
+DEFAULT_JSON = ROOT / "scripts/.error-contract-inventory.json"
+DEFAULT_HTML = ROOT / "tmp/error-contract-inventory.html"
 
 ROUTE_DECORATORS = {"get", "post", "put", "patch", "delete", "options", "head"}
 ERROR_CODE_RE = re.compile(r"^[A-Z][A-Z0-9_]+$")

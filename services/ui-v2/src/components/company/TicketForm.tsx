@@ -16,6 +16,8 @@ const msgs = defineMessages({
   submitting: { id: "shell.ticket.submitting", defaultMessage: "Đang tạo…", description: "Nút submit khi đang gửi" },
   cancel: { id: "shell.ticket.cancel", defaultMessage: "Bỏ", description: "Nút đóng modal" },
   done: { id: "shell.ticket.done", defaultMessage: "Đã tạo ticket {id} — {n} phase", description: "Thông báo tạo ticket thành công" },
+  namePh: { id: "shell.ticket.name-ph", defaultMessage: "Ví dụ: sửa label nút Giao task", description: "Placeholder tên ticket" },
+  specPh: { id: "shell.ticket.spec-ph", defaultMessage: "Cụ thể việc phải làm, đụng file nào, xong khi nào (DoD)…", description: "Placeholder đặc tả ticket" },
 });
 
 const ROUTES: { key: HarnessRoute; labelKey: keyof typeof msgs }[] = [
@@ -58,7 +60,9 @@ export function TicketForm({ org, onClose }: { org: OrgRow; onClose: () => void 
 
   return (
     <div className="bbgo-modal-backdrop" onClick={onClose} data-testid="ticket-form">
-      <div className="bbgo-modal bbgo-modal-wide" onClick={(e) => e.stopPropagation()}>
+      <div className="bbgo-modal bbgo-modal-wide" onClick={(e) => e.stopPropagation()}
+           onPointerDown={(e) => e.stopPropagation()}
+           onMouseDown={(e) => e.stopPropagation()}>
         <h3>{t(msgs.title)}</h3>
         {created ? (
           <div>
@@ -68,7 +72,7 @@ export function TicketForm({ org, onClose }: { org: OrgRow; onClose: () => void 
             <button className="bbgo-chip" onClick={onClose}>{t(msgs.cancel)}</button>
           </div>
         ) : (
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-4">
             <label>
               {t(msgs.route)}
               <select value={route} onChange={(e) => setRoute(e.target.value as HarnessRoute)}
@@ -78,7 +82,7 @@ export function TicketForm({ org, onClose }: { org: OrgRow; onClose: () => void 
                 ))}
               </select>
             </label>
-            <p className="bbgo-muted" data-testid="ticket-route-hint">{t(msgs.routeHint)}</p>
+            <p className="bbgo-muted -mt-1" data-testid="ticket-route-hint">{t(msgs.routeHint)}</p>
             <label>
               {t(msgs.repo)}
               <select value={repo} onChange={(e) => setRepo(e.target.value)} data-testid="ticket-repo">
@@ -89,15 +93,17 @@ export function TicketForm({ org, onClose }: { org: OrgRow; onClose: () => void 
             </label>
             <label>
               {t(msgs.name)}
-              <input value={title} onChange={(e) => setTitle(e.target.value)} data-testid="ticket-name" />
+              <input value={title} onChange={(e) => setTitle(e.target.value)}
+                       placeholder={t(msgs.namePh)} data-testid="ticket-name" />
             </label>
             <label>
               {t(msgs.spec)}
               <textarea value={spec} onChange={(e) => setSpec(e.target.value)}
-                        data-testid="ticket-spec" rows={5} />
+                        placeholder={t(msgs.specPh)}
+                        data-testid="ticket-spec" rows={6} />
             </label>
             {error && <p className="bbgo-gates-error" data-testid="ticket-error">{error}</p>}
-            <div className="flex gap-2">
+            <div className="flex gap-2 justify-end">
               <button className="bbgo-chip" disabled={busy || !title || !spec} onClick={submit}
                       data-testid="ticket-submit">
                 {busy ? t(msgs.submitting) : t(msgs.submit)}

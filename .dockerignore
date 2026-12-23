@@ -4,7 +4,7 @@
 #
 # Measured on 2026-10-15, before the Rust/Node app trees were listed here, every
 # `docker build` shipped ~3.2 GB of compiler output to the daemon:
-#   apps/cowork/src-tauri/target 2.0G · services/edge-gateway/target 880M ·
+#   (các crate Rust đã xoá 2026-12) ·
 #   node_modules 114M + 79M + 76M. Each image needs only its own sources, and the
 #   Dockerfiles re-install dependencies inside the build stage from the lockfile.
 
@@ -16,18 +16,10 @@ services/ui-v2/playwright-report
 services/ui-v2/.vite
 services/ui-v2/coverage
 services/bff/dist
-apps/cowork/dist
-apps/cowork-extension/dist
 # Living Enterprise (built into the ui-v2 image, spec living-enterprise R-33): local build output,
 # e2e results and screenshots only; src/, public/models/worker.glb and public/brand/** stay in.
-apps/living-enterprise/dist
-apps/living-enterprise/dist-demo
-apps/living-enterprise/tmp
-apps/living-enterprise/test-results
-apps/living-enterprise/playwright-report
-apps/living-enterprise/.vite
 
-# ── Rust build output (bff/edge-gateway/cowork) ────────────────────────────
+# ── Rust build output ───────────────────────────────────────────────────────────────────────
 # `cargo build` inside infra/docker/edge-gateway.Dockerfile writes its own
 # target/ in the build stage; the host one is pure weight (and an arch mismatch).
 **/target
@@ -35,7 +27,6 @@ apps/living-enterprise/.vite
 **/*.rmeta
 
 # ── Tauri generated artifacts ──────────────────────────────────────────────
-apps/cowork/src-tauri/gen
 
 # ── Python runtime caches & compiled bytecode ──────────────────────────────
 **/__pycache__
