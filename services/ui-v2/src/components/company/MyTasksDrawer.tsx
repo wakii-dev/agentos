@@ -38,7 +38,8 @@ export function MyTasksDrawer({ onClose, orgId }: { onClose: () => void; orgId?:
           <h2 className="text-base font-semibold bbgo-text">{t(msgs.title)}</h2>
           <button onClick={onClose} aria-label="close" className="bbgo-muted ml-auto text-lg hover:text-white">×</button>
         </div>
-        <div className="bbgo-botd-list mt-3" data-testid="my-tasks">
+        <div className="bbgo-modal-body mt-3">
+        <div className="bbgo-botd-list" data-testid="my-tasks">
           {tasks === null && <p className="bbgo-muted text-xs">…</p>}
           {tasks?.length === 0 && <p className="bbgo-muted text-xs">{t(msgs.empty)}</p>}
           {tasks?.map((task) => (
@@ -116,6 +117,7 @@ export function MyTasksDrawer({ onClose, orgId }: { onClose: () => void; orgId?:
             {err && <p className="bbgo-gates-error mt-2" role="alert">{err}</p>}
           </>
         )}
+        </div>
       </div>
     </div>
   );

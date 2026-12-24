@@ -606,3 +606,40 @@ def test_gates_plan_gate_ghép_ticket_bot(
     assert pg["ticketId"] == "tk_cafe1"
     assert pg["botId"] == "sess_ctx"
     assert pg["room"] == "design"  # quickfix worktree trống → #design
+
+
+def test_assert_db_user_version_f3(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(tk_48e3955135/F3) PRAGMA user_version: v0 skip — v<12 raise — v>=12 qua."""
+    import sqlite3
+
+    from services.api.bot_detail import _assert_db_user_version, _ro_rows
+
+    db = tmp_path / "t.db"
+    con = sqlite3.connect(db)
+    con.execute("PRAGMA user_version=0")
+    con.commit()
+
+    # v0: kit chưa đánh version → skip không raise
+    _assert_db_user_version(db)
+
+    # v11 (< 12): raise RuntimeError fail-loud
+    con.execute("PRAGMA user_version=11")
+    con.commit()
+    with pytest.raises(RuntimeError, match="user_version=11"):
+        _assert_db_user_version(db)
+
+    # v12: qua
+    con.execute("PRAGMA user_version=12")
+    con.commit()
+    _assert_db_user_version(db)
+    con.close()
+
+    # _ro_rows propagate: db version thấp → RuntimeError (không nuốt thành [])
+    con = sqlite3.connect(db)
+    con.execute("PRAGMA user_version=11")
+    con.commit()
+    con.close()
+    with pytest.raises(RuntimeError):
+        _ro_rows(db, "SELECT 1")

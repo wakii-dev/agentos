@@ -3,11 +3,14 @@ import { defineMessages, t } from "@/lib/i18n";
 import {
   fetchChatRooms,
   fetchGates,
+  fetchLiveBots,
   fetchRoomMessages,
   resolveGate,
   sendRoomMessage,
+  setRoomCaptain,
   type ChatMessage,
   type ChatRoom,
+  type LiveBot,
 } from "@/lib/session";
 
 const msgs = defineMessages({
@@ -16,6 +19,8 @@ const msgs = defineMessages({
   sendPh: { id: "shell.chat.send-ph", defaultMessage: "Nhập tin…", description: "Placeholder ô gửi tin" },
   send: { id: "shell.chat.send", defaultMessage: "Gửi", description: "Nút gửi" },
   loadErr: { id: "shell.chat.load-err", defaultMessage: "Không tải được chat", description: "Lỗi tải chat" },
+  captain: { id: "shell.chat.captain", defaultMessage: "Captain", description: "Nhãn captain trực room" },
+  captainNone: { id: "shell.chat.captain-none", defaultMessage: "— trống —", description: "Captain chưa gắn" },
   gatePending: {
     id: "shell.chat.gate-pending",
     defaultMessage: "Gate chờ duyệt",
@@ -46,12 +51,22 @@ export function ChatRooms() {
   const [text, setText] = useState("");
   const [err, setErr] = useState("");
   const [pendingGateIds, setPendingGateIds] = useState<string[]>([]);
+  const [bots, setBots] = useState<LiveBot[]>([]);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   const loadRooms = () => {
     fetchChatRooms().then(setRooms).catch(() => setRooms([]));
   };
   useEffect(loadRooms, []);
+  useEffect(() => {
+    fetchLiveBots().then(setBots).catch(() => setBots([]));
+  }, []);
+
+  const onCaptain = (roomId: string, sessionId: string) => {
+    setRoomCaptain(roomId, sessionId)
+      .then(loadRooms)
+      .catch((e) => setErr(e instanceof Error ? e.message : String(e)));
+  };
 
   useEffect(() => {
     if (!active) return;
@@ -105,14 +120,28 @@ export function ChatRooms() {
           {rooms === null && <p className="bbgo-muted text-xs">…</p>}
           {rooms?.length === 0 && <p className="bbgo-muted text-xs">{t(msgs.empty)}</p>}
           {rooms?.map((r) => (
-            <button key={r.id} onClick={() => setActive(r.id)}
-                    className={`bbgo-settings-item text-left ${active === r.id ? "is-active" : ""}`}
+            <div key={r.id} className={active === r.id ? "is-active" : ""}>
+            <button onClick={() => setActive(r.id)}
+                    className="bbgo-settings-item text-left"
                     data-testid={`chat-room-${r.id}`}>
               <span className="bbgo-text text-xs font-semibold">#{r.id}</span>
               <span className="bbgo-muted block truncate text-xs">
                 {(r.lastText ?? "").slice(0, 60) || r.worktree || ""}
               </span>
             </button>
+            <div className="flex items-center gap-1 px-2 pb-1" data-testid={`captain-${r.id}`}>
+              <span className="bbgo-muted text-[10px]">{t(msgs.captain)}:</span>
+              <select value={r.captainSessionId ?? ""}
+                      onChange={(e) => void onCaptain(r.id, e.target.value)}
+                      className="bbgo-chip min-w-0 flex-1 text-[10px]"
+                      aria-label={`${t(msgs.captain)} #${r.id}`}>
+                <option value="">{t(msgs.captainNone)}</option>
+                {bots.map((b) => (
+                  <option key={b.id} value={b.id}>{b.name}</option>
+                ))}
+              </select>
+            </div>
+            </div>
           ))}
         </div>
       </aside>
