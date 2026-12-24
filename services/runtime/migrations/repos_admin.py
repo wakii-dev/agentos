@@ -18,6 +18,10 @@ POSTGRES_DDL = [
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
     """,
+    """
+    ALTER TABLE repos
+    ADD COLUMN IF NOT EXISTS mr_target_branch TEXT NOT NULL DEFAULT ''
+    """,
     "CREATE INDEX IF NOT EXISTS repos_team_idx ON repos (team_id)",
 ]
 

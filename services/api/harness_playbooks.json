@@ -4,12 +4,12 @@
     "shape": "Chỉ PHÂN TÍCH + thiết kế: đọc code liên quan, liệt kê file sẽ đụng, rò rỉ risk. ĐẦ RA = thiết kế ngắn trong result. KHÔNG sửa code.",
     "build": "Code theo design ở phase shape (xem task cha + result shape). Chạy test/check cục bộ đạt trước khi xong phase. KHÔNG commit.",
     "quality_gate": "Chạy TRỌN VẸN kiểm tra: ruff + make test (BE) / npm run check:fe + npm run test (FE). Sai → sửa rồi chạy lại. Ghi kết quả vào result.",
-    "mr": "Tạo nhánh mới từ `ci` trong worktree epic (không commit trên ci/main), commit scoped theo conventional commits KHÔNG AI attribution, push nhánh, mở MR vào `ci` (mô tả = ticket + spec + link result quality_gate). Ghi link MR vào result. KHÔNG merge.",
+    "mr": "Tạo nhánh mới (không commit trên nhánh target), commit scoped theo conventional commits KHÔNG AI attribution, push nhánh, mở MR vào branch ghi ở dòng MR_TARGET trong task spec (không có dòng thì dùng default branch của remote). Ghi link MR vào result. KHÔNG merge.",
     "review": ""
   },
   "quickfix": {
     "fix": "Sửa đúng phạm vi spec, chạy kiểm tra cục bộ liên quan đạt. KHÔNG commit — commit thuộc phase mr.",
-    "mr": "Tạo nhánh mới từ `ci` (không commit trên ci/main), commit scoped theo conventional commits KHÔNG AI attribution, push nhánh, mở MR vào `ci` (mô tả = ticket + spec). Ghi link MR vào result. KHÔNG merge."
+    "mr": "Tạo nhánh mới (không commit trên nhánh target), commit scoped theo conventional commits KHÔNG AI attribution, push nhánh, mở MR vào branch ghi ở dòng MR_TARGET trong task spec (không có dòng thì dùng default branch của remote). Ghi link MR vào result. KHÔNG merge."
   },
   "discovery": {
     "analysis": "Chỉ đọc + phân tích: yêu cầu là gì, đụng repo/phần nào, impact, điểm chưa rõ. ĐẦ RA = danh sách câu hỏi + đề xuất hướng. KHÔNG sửa code.",

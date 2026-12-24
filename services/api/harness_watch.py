@@ -24,7 +24,7 @@ from services.api.bot_detail import (
     _portal_identity,
     _ro_rows,
 )
-from services.api.orgs import _exec, _rows
+from services.api.orgs import _exec, _rows, mr_spec_line
 
 logger = logging.getLogger("agentos.api.harness_watch")
 
@@ -38,12 +38,12 @@ PHASE_TEMPLATES: dict[str, list[dict[str, Any]]] = {
         {"key": "shape", "title": "Shape — requirements + design", "kind": "bot"},
         {"key": "build", "title": "Build — code theo design", "kind": "bot"},
         {"key": "quality_gate", "title": "Quality gate — typecheck/test", "kind": "bot"},
-        {"key": "mr", "title": "MR — commit + MR vào ci", "kind": "bot"},
+        {"key": "mr", "title": "MR — commit + MR vào target branch", "kind": "bot"},
         {"key": "review", "title": "Review — duyệt MR vào ci", "kind": "checkpoint"},
     ],
     "quickfix": [
         {"key": "fix", "title": "Fix nhanh trên worktree main", "kind": "bot"},
-        {"key": "mr", "title": "Branch + commit + MR → ci", "kind": "bot"},
+        {"key": "mr", "title": "Branch + commit + MR vào target branch", "kind": "bot"},
     ],
     "discovery": [
         {"key": "analysis", "title": "Phân tích yêu cầu + impact", "kind": "bot"},
@@ -53,7 +53,6 @@ PHASE_TEMPLATES: dict[str, list[dict[str, Any]]] = {
 for _route, _phases in PHASE_TEMPLATES.items():
     for _ph in _phases:
         _ph["playbook"] = _PLAYBOOKS.get(_route, {}).get(_ph["key"], "")
-
 
 def _ticket(ticket_id: str) -> dict[str, Any] | None:
     rows = _rows(
@@ -307,10 +306,11 @@ async def _create_phase_tasks(
     )
     for ph in phases:
         playbook = ph.get("playbook") or ""
+        mr_line = mr_spec_line(repo_hint) if ph["key"] == "mr" else ""
         params: dict[str, Any] = {
             "spec": f"[PHASE:{ph['key']}] [TICKET:{ticket_id}] "
             f"{ph['title']}\nrepo: {repo_hint}\n{room_directive}\n\n"
-            f"PLAYBOOK: {playbook}\n\nXem task cha {root_id} cho bối cảnh.",
+            f"PLAYBOOK: {playbook}\n\n{mr_line}Xem task cha {root_id} cho bối cảnh.",
             "taskTitle": f"{ticket_id}/{ph['key']} — {ph['title']}",
             "parent": root_id,
             "callerTerminalHandle": identity,

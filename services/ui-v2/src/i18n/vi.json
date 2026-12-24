@@ -391,6 +391,18 @@
     "defaultMessage": "nhân viên",
     "description": "Nhãn members"
   },
+  "shell.orgs.mr-target": {
+    "defaultMessage": "MR target",
+    "description": "Nhãn input MR target branch per repo"
+  },
+  "shell.orgs.mr-target-hint": {
+    "defaultMessage": "Enter để lưu",
+    "description": "Gợi ý lưu MR target"
+  },
+  "shell.orgs.mr-target-ph": {
+    "defaultMessage": "branch MR (trống = default)",
+    "description": "Placeholder MR target branch"
+  },
   "shell.orgs.new-name": {
     "defaultMessage": "Tên dự án mới…",
     "description": "Placeholder tạo org"
