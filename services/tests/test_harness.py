@@ -568,7 +568,9 @@ def test_phase_mang_playbook_trong_spec(
     assert r.status_code == 200, r.text
     creates = [p for m, p in counter if m == "orchestration.taskCreate"]
     assert "PLAYBOOK: Sửa đúng phạm vi spec" in creates[1]["spec"]
-    assert "PLAYBOOK: Tạo nhánh mới từ `ci`" in creates[2]["spec"]
+    # (tk_00ce88a6da) playbook mr generic + dòng MR_TARGET trong spec
+    assert "PLAYBOOK: Tạo nhánh mới (không commit trên nhánh target)" in creates[2]["spec"]
+    assert "MR_TARGET: default branch của remote" in creates[2]["spec"]
 
 
 def test_advance_tự_dispatch_phase_sau(

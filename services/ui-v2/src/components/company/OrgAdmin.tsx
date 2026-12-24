@@ -2,6 +2,8 @@
 /* eslint-disable formatjs/no-literal-string-in-jsx */
 import { useEffect, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
+import { setOrgAutonomy } from "@/lib/orgSettings";
+import { RepoMrTarget } from "@/components/company/RepoMrTarget";
 import {
   addOrgBot,
   deleteOrg,
@@ -13,7 +15,6 @@ import {
   fetchOrgBots,
   fetchOrgs,
   removeOrgBot,
-  setOrgAutonomy,
   type LiveBot,
   type OrcaRepo,
   type OrgBot,
@@ -215,6 +216,8 @@ export function OrgAdmin({ onChanged }: { onChanged?: () => void }) {
                         {o.repos.length === 0 ? "—" : o.repos.map((r) => (
                           <span key={r.id} className="bbgo-card-row mb-1.5 block px-3 py-1.5">
                             {r.name} <span className="bbgo-muted">({r.path || r.url})</span>
+                            <RepoMrTarget orgId={o.id} repoId={r.id} repoName={r.name}
+                                          initial={r.mr_target_branch ?? ""} wrap={wrap} />
                           </span>
                         ))}
                       </p>

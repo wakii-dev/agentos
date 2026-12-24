@@ -45,6 +45,13 @@ def my_orgs(email: str, is_admin: bool) -> list[dict[str, Any]]:
     )
 
 
+def mr_spec_line(repo_hint: str) -> str:
+    """(tk_00ce88a6da) Dòng MR_TARGET cho spec phase mr — rỗng = default branch remote."""
+    rows = _rows("SELECT mr_target_branch FROM repos WHERE name=%s", (repo_hint,))
+    target = (rows[0]["mr_target_branch"] if rows else "") or "default branch của remote"
+    return f"MR_TARGET: {target}\n"
+
+
 def org_role(org_id: str, email: str, is_admin: bool) -> str:
     """'owner' | 'member' | '' (không thuộc org). Admin toàn cục coi như owner."""
     if is_admin:
@@ -65,7 +72,7 @@ async def list_orgs(request: Request) -> dict[str, Any]:
             (o["id"],),
         )
         o["repos"] = _rows(
-            "SELECT r.id, r.name, r.url, r.path, r.orca_repo_id FROM org_repos g "
+            "SELECT r.id, r.name, r.url, r.path, r.orca_repo_id, r.mr_target_branch FROM org_repos g "
             "JOIN repos r ON r.id = g.repo_id "
             "WHERE g.org_id=%s ORDER BY r.name",
             (o["id"],),
@@ -373,3 +380,22 @@ async def set_org_autonomy(org_id: str, request: Request) -> dict[str, Any]:
         (enabled, org_id),
     )
     return {"ok": True, "orgId": org_id, "autonomyBypassGate": enabled}
+
+@router.post("/{org_id}/repos/{repo_id}/mr-target")
+async def set_repo_mr_target(org_id: str, repo_id: str, request: Request) -> dict[str, Any]:
+    """(tk_00ce88a6da) Đặt branch MR target per repo — rỗng = default branch remote.
+    Harness phase mr đọc qua dòng MR_TARGET trong spec. Chỉ owner org/admin."""
+    claims = _require_role(request, "repos.manage")
+    if org_role(org_id, claims["sub"], claims["role"] == "admin") != "owner":
+        raise HTTPException(403, "chỉ owner org được đổi MR target")
+    body = await request.json()
+    branch = str(body.get("branch") or "").strip()
+    row = _rows(
+        "SELECT r.id FROM org_repos g JOIN repos r ON r.id = g.repo_id "
+        "WHERE g.org_id=%s AND r.id=%s",
+        (org_id, repo_id),
+    )
+    if not row:
+        raise HTTPException(404, "repo không thuộc organization này")
+    _exec("UPDATE repos SET mr_target_branch=%s WHERE id=%s", (branch, repo_id))
+    return {"ok": True, "repoId": repo_id, "mrTargetBranch": branch}
