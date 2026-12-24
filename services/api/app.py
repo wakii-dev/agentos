@@ -29,6 +29,7 @@ from services.api.orgs import router as orgs_router
 from services.api.orca_projects import router as orca_projects_router
 from services.api.harness import router as harness_router
 from services.api.repo_admin import router as repo_admin_router
+from services.api.chat_rooms import router as chat_rooms_router
 from services.api.orca_rpc import OrcaRpcError, authenticate_bearer, get_client
 
 logger = logging.getLogger("agentos.api")
@@ -46,6 +47,7 @@ app.include_router(orgs_router)
 app.include_router(orca_projects_router)
 app.include_router(harness_router)
 app.include_router(repo_admin_router)
+app.include_router(chat_rooms_router)
 
 
 @app.on_event("startup")
@@ -65,10 +67,12 @@ _tick_task: asyncio.Task | None = None
 @app.on_event("startup")
 async def _start_advance_tick() -> None:
     """Vòng lặp làm việc server-side — advance phase kế không cần portal mở."""
+    from services.api.harness_autonomy import autonomy_tick_loop
     from services.api.harness_watch import advance_tick_loop
 
     global _tick_task
     _tick_task = asyncio.create_task(advance_tick_loop())
+    _autonomy_task = asyncio.create_task(autonomy_tick_loop())  # tk_36db086ca2
 
 
 @app.on_event("shutdown")

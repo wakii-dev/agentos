@@ -220,7 +220,7 @@ def test_fullflow_tạo_worktree_riêng(
     counter: list = []
     _mock_expander(monkeypatch, counter)
 
-    async def fake_ensure(org_id: str, ticket_id: str, repo: str) -> str:
+    async def fake_ensure(org_id: str, ticket_id: str, repo: str, bot_id: str = "") -> str:
         harness._exec("UPDATE tickets SET worktree_id=%s WHERE id=%s",
                       ("wt_epic_1", ticket_id))
         return "wt_epic_1"
@@ -233,7 +233,7 @@ def test_fullflow_tạo_worktree_riêng(
     body = r.json()
     assert body["worktreeId"] == "wt_epic_1"
     assert [p["phase"] for p in body["phases"]] == [
-        "shape", "build", "quality_gate", "review"]
+        "shape", "build", "quality_gate", "mr", "review"]
     # worktree_id ghi vào tickets (watchdog INV2 đọc từ đây)
     rows = orgs._rows("SELECT worktree_id FROM tickets WHERE id=%s", (body["ticketId"],))
     assert rows[0]["worktree_id"] == "wt_epic_1"
@@ -295,16 +295,15 @@ def test_worktree_mở_room_team_chat(
     monkeypatch.setattr(harness_watch, "_team_chat_db", lambda: db)
 
     room_id = harness_watch.open_room_for_worktree(
-        "epic-abc123", "/tmp/wt/epic", "agentos", "Feature lớn")
+        "epic-abc123", "/tmp/wt/epic", "agentos", "Feature lớn", captain_session_id="sess_b1")
     assert room_id == "epic-abc123"
-    # idempotent — gọi lại không lỗi, không nhân bản
     assert harness_watch.open_room_for_worktree(
         "epic-abc123", "/tmp/wt/epic", "agentos", "Feature lớn") == "epic-abc123"
 
     con = sqlite3.connect(db)
-    rows = con.execute("SELECT id, worktree, status, repo FROM rooms").fetchall()
+    rows = con.execute("SELECT id, worktree, status, repo, captain_session_id FROM rooms").fetchall()
     con.close()
-    assert rows == [("epic-abc123", "/tmp/wt/epic", "open", "agentos")]
+    assert rows == [("epic-abc123", "/tmp/wt/epic", "open", "agentos", "sess_b1")]
 
 
 def test_quickfix_đang_chạy_409_ticket_mới(
@@ -569,7 +568,9 @@ def test_phase_mang_playbook_trong_spec(
     assert r.status_code == 200, r.text
     creates = [p for m, p in counter if m == "orchestration.taskCreate"]
     assert "PLAYBOOK: Sửa đúng phạm vi spec" in creates[1]["spec"]
-    assert "PLAYBOOK: Tạo nhánh mới từ `ci`" in creates[2]["spec"]
+    # (tk_00ce88a6da) playbook mr generic + dòng MR_TARGET trong spec
+    assert "PLAYBOOK: Tạo nhánh mới (không commit trên nhánh target)" in creates[2]["spec"]
+    assert "MR_TARGET: default branch của remote" in creates[2]["spec"]
 
 
 def test_advance_tự_dispatch_phase_sau(
@@ -757,7 +758,7 @@ def test_tick_không_giao_checkpoint_cho_bot(
     counter: list = []
     _mock_expander(monkeypatch, counter)
 
-    async def fake_ensure(org_id: str, ticket_id: str, repo: str) -> str:
+    async def fake_ensure(org_id: str, ticket_id: str, repo: str, bot_id: str = "") -> str:
         harness._exec("UPDATE tickets SET worktree_id=%s WHERE id=%s",
                       ("wt_epic_1", ticket_id))
         return "wt_epic_1"
@@ -801,7 +802,7 @@ def test_approve_checkpoint_người_thật(
     counter: list = []
     _mock_expander(monkeypatch, counter)
 
-    async def fake_ensure(org_id: str, ticket_id: str, repo: str) -> str:
+    async def fake_ensure(org_id: str, ticket_id: str, repo: str, bot_id: str = "") -> str:
         harness._exec("UPDATE tickets SET worktree_id=%s WHERE id=%s",
                       ("wt_epic_1", ticket_id))
         return "wt_epic_1"

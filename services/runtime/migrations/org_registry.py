@@ -20,6 +20,10 @@ POSTGRES_DDL = [
     )
     """,
     """
+    ALTER TABLE organizations
+    ADD COLUMN IF NOT EXISTS autonomy_bypass_gate BOOLEAN NOT NULL DEFAULT FALSE
+    """,
+    """
     CREATE TABLE IF NOT EXISTS org_members (
         org_id   TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
         email    TEXT NOT NULL,

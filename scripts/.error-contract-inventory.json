@@ -5,40 +5,40 @@
     "frontend": "services/ui-v2/src/**/*.{ts,tsx}"
   },
   "summary": {
-    "backend_files": 48,
+    "backend_files": 52,
     "backend_parse_errors": 0,
-    "http_exception_calls": 100,
+    "http_exception_calls": 116,
     "coded_object_errors": 1,
     "canonical_problem_errors": 2,
-    "legacy_uncoded_errors": 99,
+    "legacy_uncoded_errors": 115,
     "protocol_error_returns": 0,
     "team_creation_error_calls": 0,
-    "frontend_findings": 26,
-    "frontend_raw_render_risks": 15,
+    "frontend_findings": 32,
+    "frontend_raw_render_risks": 21,
     "frontend_shared_formatter_uses": 0
   },
   "backend_counts": {
     "by_shape": {
       "dynamic:Name": 6,
-      "formatted_string": 28,
+      "formatted_string": 32,
       "object": 1,
-      "string": 65
+      "string": 77
     },
     "by_owner": {
       "admin": 8,
       "identity_access": 25,
-      "platform_api": 60,
+      "platform_api": 76,
       "settings_integrations": 7
     },
     "by_status": {
       "400": 12,
       "401": 9,
-      "403": 19,
-      "404": 13,
-      "409": 11,
-      "422": 11,
+      "403": 22,
+      "404": 15,
+      "409": 15,
+      "422": 14,
       "429": 1,
-      "502": 13,
+      "502": 17,
       "503": 8,
       "status.HTTP_401_UNAUTHORIZED": 3
     }
@@ -46,18 +46,18 @@
   "frontend_counts": {
     "by_category": {
       "inline_surface": 11,
-      "raw_error_message": 9,
-      "stringified_error": 6
+      "raw_error_message": 12,
+      "stringified_error": 9
     },
     "by_owner": {
       "admin": 4,
       "identity_access": 3,
-      "platform_ui": 13,
+      "platform_ui": 19,
       "runtime_operations": 4,
       "settings_integrations": 2
     },
     "by_surface": {
-      "handler_or_helper": 6,
+      "handler_or_helper": 12,
       "inline_state": 20
     }
   },
@@ -144,7 +144,7 @@
       "file": "services/api/bot_detail.py",
       "owner": "platform_api",
       "status": "classified",
-      "http_exception_count": 15
+      "http_exception_count": 7
     },
     {
       "file": "services/api/bot_settings.py",
@@ -157,6 +157,18 @@
       "owner": "platform_api",
       "status": "classified",
       "http_exception_count": 4
+    },
+    {
+      "file": "services/api/chat_rooms.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 5
+    },
+    {
+      "file": "services/api/company_gates.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 8
     },
     {
       "file": "services/api/company_live.py",
@@ -282,7 +294,13 @@
       "file": "services/api/harness.py",
       "owner": "platform_api",
       "status": "classified",
-      "http_exception_count": 23
+      "http_exception_count": 34
+    },
+    {
+      "file": "services/api/harness_watch.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
     },
     {
       "file": "services/api/kb_serving_settings.py",
@@ -316,6 +334,12 @@
     },
     {
       "file": "services/api/permissions.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/portal_identity.py",
       "owner": "platform_api",
       "status": "classified",
       "http_exception_count": 0
@@ -632,95 +656,7 @@
     },
     {
       "file": "services/api/bot_detail.py",
-      "line": 509,
-      "owner": "platform_api",
-      "route_method": "POST",
-      "route_path": "/company/gates/{gate_id}/resolve",
-      "status": "422",
-      "body_shape": "string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/bot_detail.py",
-      "line": 536,
-      "owner": "platform_api",
-      "route_method": "POST",
-      "route_path": "/company/gates/{gate_id}/resolve",
-      "status": "404",
-      "body_shape": "string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/bot_detail.py",
-      "line": 544,
-      "owner": "platform_api",
-      "route_method": "POST",
-      "route_path": "/company/gates/{gate_id}/resolve",
-      "status": "502",
-      "body_shape": "formatted_string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/bot_detail.py",
-      "line": 547,
-      "owner": "platform_api",
-      "route_method": "POST",
-      "route_path": "/company/gates/{gate_id}/resolve",
-      "status": "404",
-      "body_shape": "string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/bot_detail.py",
-      "line": 549,
-      "owner": "platform_api",
-      "route_method": "POST",
-      "route_path": "/company/gates/{gate_id}/resolve",
-      "status": "409",
-      "body_shape": "formatted_string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/bot_detail.py",
-      "line": 553,
-      "owner": "platform_api",
-      "route_method": "POST",
-      "route_path": "/company/gates/{gate_id}/resolve",
-      "status": "409",
-      "body_shape": "string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/bot_detail.py",
-      "line": 559,
-      "owner": "platform_api",
-      "route_method": "POST",
-      "route_path": "/company/gates/{gate_id}/resolve",
-      "status": "502",
-      "body_shape": "formatted_string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/bot_detail.py",
-      "line": 569,
-      "owner": "platform_api",
-      "route_method": "POST",
-      "route_path": "/company/gates/{gate_id}/resolve",
-      "status": "502",
-      "body_shape": "formatted_string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/bot_detail.py",
-      "line": 642,
+      "line": 431,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/company/tasks",
@@ -731,7 +667,7 @@
     },
     {
       "file": "services/api/bot_detail.py",
-      "line": 651,
+      "line": 440,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/company/tasks",
@@ -742,7 +678,7 @@
     },
     {
       "file": "services/api/bot_detail.py",
-      "line": 657,
+      "line": 446,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/company/tasks",
@@ -753,7 +689,7 @@
     },
     {
       "file": "services/api/bot_detail.py",
-      "line": 665,
+      "line": 454,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/company/tasks",
@@ -764,7 +700,7 @@
     },
     {
       "file": "services/api/bot_detail.py",
-      "line": 667,
+      "line": 456,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/company/tasks",
@@ -775,7 +711,7 @@
     },
     {
       "file": "services/api/bot_detail.py",
-      "line": 673,
+      "line": 462,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/company/tasks",
@@ -786,7 +722,7 @@
     },
     {
       "file": "services/api/bot_detail.py",
-      "line": 676,
+      "line": 465,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/company/tasks",
@@ -917,6 +853,149 @@
       "detail_keys": []
     },
     {
+      "file": "services/api/chat_rooms.py",
+      "line": 94,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/{room_id}/messages",
+      "status": "422",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/chat_rooms.py",
+      "line": 96,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/{room_id}/messages",
+      "status": "422",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/chat_rooms.py",
+      "line": 98,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/{room_id}/messages",
+      "status": "422",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/chat_rooms.py",
+      "line": 106,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/{room_id}/messages",
+      "status": "502",
+      "body_shape": "formatted_string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/chat_rooms.py",
+      "line": 108,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/{room_id}/messages",
+      "status": "502",
+      "body_shape": "formatted_string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/company_gates.py",
+      "line": 155,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/company/gates/{gate_id}/resolve",
+      "status": "422",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/company_gates.py",
+      "line": 183,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/company/gates/{gate_id}/resolve",
+      "status": "404",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/company_gates.py",
+      "line": 191,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/company/gates/{gate_id}/resolve",
+      "status": "502",
+      "body_shape": "formatted_string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/company_gates.py",
+      "line": 194,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/company/gates/{gate_id}/resolve",
+      "status": "404",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/company_gates.py",
+      "line": 196,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/company/gates/{gate_id}/resolve",
+      "status": "409",
+      "body_shape": "formatted_string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/company_gates.py",
+      "line": 200,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/company/gates/{gate_id}/resolve",
+      "status": "409",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/company_gates.py",
+      "line": 206,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/company/gates/{gate_id}/resolve",
+      "status": "502",
+      "body_shape": "formatted_string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/company_gates.py",
+      "line": 216,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/company/gates/{gate_id}/resolve",
+      "status": "502",
+      "body_shape": "formatted_string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
       "file": "services/api/company_live.py",
       "line": 119,
       "owner": "platform_api",
@@ -929,7 +1008,7 @@
     },
     {
       "file": "services/api/harness.py",
-      "line": 307,
+      "line": 116,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/tickets",
@@ -940,7 +1019,7 @@
     },
     {
       "file": "services/api/harness.py",
-      "line": 312,
+      "line": 121,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/tickets",
@@ -951,7 +1030,7 @@
     },
     {
       "file": "services/api/harness.py",
-      "line": 314,
+      "line": 123,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/tickets",
@@ -962,7 +1041,7 @@
     },
     {
       "file": "services/api/harness.py",
-      "line": 316,
+      "line": 125,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/tickets",
@@ -973,7 +1052,7 @@
     },
     {
       "file": "services/api/harness.py",
-      "line": 322,
+      "line": 131,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/tickets",
@@ -984,7 +1063,7 @@
     },
     {
       "file": "services/api/harness.py",
-      "line": 324,
+      "line": 133,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/tickets",
@@ -995,7 +1074,7 @@
     },
     {
       "file": "services/api/harness.py",
-      "line": 328,
+      "line": 137,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/tickets",
@@ -1006,7 +1085,7 @@
     },
     {
       "file": "services/api/harness.py",
-      "line": 335,
+      "line": 144,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/tickets",
@@ -1017,7 +1096,7 @@
     },
     {
       "file": "services/api/harness.py",
-      "line": 339,
+      "line": 148,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/tickets",
@@ -1028,7 +1107,7 @@
     },
     {
       "file": "services/api/harness.py",
-      "line": 357,
+      "line": 166,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/tickets",
@@ -1039,7 +1118,7 @@
     },
     {
       "file": "services/api/harness.py",
-      "line": 369,
+      "line": 178,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/tickets",
@@ -1050,11 +1129,198 @@
     },
     {
       "file": "services/api/harness.py",
-      "line": 386,
+      "line": 195,
       "owner": "platform_api",
       "route_method": "GET",
       "route_path": "/tickets/{ticket_id}",
       "status": "404",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/harness.py",
+      "line": 197,
+      "owner": "platform_api",
+      "route_method": "GET",
+      "route_path": "/tickets/{ticket_id}",
+      "status": "403",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/harness.py",
+      "line": 229,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/tickets/{ticket_id}/approve",
+      "status": "404",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/harness.py",
+      "line": 232,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/tickets/{ticket_id}/approve",
+      "status": "403",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/harness.py",
+      "line": 234,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/tickets/{ticket_id}/approve",
+      "status": "409",
+      "body_shape": "formatted_string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/harness.py",
+      "line": 240,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/tickets/{ticket_id}/approve",
+      "status": "502",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/harness.py",
+      "line": 255,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/tickets/{ticket_id}/approve",
+      "status": "409",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/harness.py",
+      "line": 286,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/tickets/{ticket_id}/cancel",
+      "status": "404",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/harness.py",
+      "line": 289,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/tickets/{ticket_id}/cancel",
+      "status": "403",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/harness.py",
+      "line": 291,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/tickets/{ticket_id}/cancel",
+      "status": "403",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/harness.py",
+      "line": 293,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/tickets/{ticket_id}/cancel",
+      "status": "409",
+      "body_shape": "formatted_string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/harness.py",
+      "line": 329,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/tickets/{ticket_id}/retry",
+      "status": "404",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/harness.py",
+      "line": 332,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/tickets/{ticket_id}/retry",
+      "status": "403",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/harness.py",
+      "line": 334,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/tickets/{ticket_id}/retry",
+      "status": "403",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/harness.py",
+      "line": 336,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/tickets/{ticket_id}/retry",
+      "status": "409",
+      "body_shape": "formatted_string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/harness.py",
+      "line": 342,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/tickets/{ticket_id}/retry",
+      "status": "502",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/harness.py",
+      "line": 352,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/tickets/{ticket_id}/retry",
+      "status": "409",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/harness.py",
+      "line": 384,
+      "owner": "platform_api",
+      "route_method": "GET",
+      "route_path": "/tickets",
+      "status": "422",
       "body_shape": "string",
       "code": null,
       "detail_keys": []
@@ -1064,72 +1330,6 @@
       "line": 388,
       "owner": "platform_api",
       "route_method": "GET",
-      "route_path": "/tickets/{ticket_id}",
-      "status": "403",
-      "body_shape": "string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/harness.py",
-      "line": 419,
-      "owner": "platform_api",
-      "route_method": "POST",
-      "route_path": "/tickets/{ticket_id}/cancel",
-      "status": "404",
-      "body_shape": "string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/harness.py",
-      "line": 422,
-      "owner": "platform_api",
-      "route_method": "POST",
-      "route_path": "/tickets/{ticket_id}/cancel",
-      "status": "403",
-      "body_shape": "string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/harness.py",
-      "line": 424,
-      "owner": "platform_api",
-      "route_method": "POST",
-      "route_path": "/tickets/{ticket_id}/cancel",
-      "status": "403",
-      "body_shape": "string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/harness.py",
-      "line": 426,
-      "owner": "platform_api",
-      "route_method": "POST",
-      "route_path": "/tickets/{ticket_id}/cancel",
-      "status": "409",
-      "body_shape": "formatted_string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/harness.py",
-      "line": 534,
-      "owner": "platform_api",
-      "route_method": "GET",
-      "route_path": "/tickets",
-      "status": "422",
-      "body_shape": "string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/harness.py",
-      "line": 538,
-      "owner": "platform_api",
-      "route_method": "GET",
       "route_path": "/tickets",
       "status": "403",
       "body_shape": "string",
@@ -1138,7 +1338,7 @@
     },
     {
       "file": "services/api/harness.py",
-      "line": 560,
+      "line": 410,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/tickets/{ticket_id}/close",
@@ -1149,7 +1349,7 @@
     },
     {
       "file": "services/api/harness.py",
-      "line": 563,
+      "line": 413,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/tickets/{ticket_id}/close",
@@ -1160,7 +1360,7 @@
     },
     {
       "file": "services/api/harness.py",
-      "line": 565,
+      "line": 415,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/tickets/{ticket_id}/close",
@@ -1171,7 +1371,7 @@
     },
     {
       "file": "services/api/harness.py",
-      "line": 567,
+      "line": 417,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/tickets/{ticket_id}/close",
@@ -1506,7 +1706,7 @@
     },
     {
       "file": "services/ui-v2/src/components/company/MyTasksDrawer.tsx",
-      "line": 75,
+      "line": 77,
       "owner": "platform_ui",
       "category": "raw_error_message",
       "surface": "handler_or_helper",
@@ -1514,7 +1714,39 @@
     },
     {
       "file": "services/ui-v2/src/components/company/MyTasksDrawer.tsx",
-      "line": 75,
+      "line": 77,
+      "owner": "platform_ui",
+      "category": "stringified_error",
+      "surface": "handler_or_helper",
+      "excerpt": "setErr(e instanceof Error ? e.message : String(e));"
+    },
+    {
+      "file": "services/ui-v2/src/components/company/MyTasksDrawer.tsx",
+      "line": 91,
+      "owner": "platform_ui",
+      "category": "raw_error_message",
+      "surface": "handler_or_helper",
+      "excerpt": "setErr(e instanceof Error ? e.message : String(e));"
+    },
+    {
+      "file": "services/ui-v2/src/components/company/MyTasksDrawer.tsx",
+      "line": 91,
+      "owner": "platform_ui",
+      "category": "stringified_error",
+      "surface": "handler_or_helper",
+      "excerpt": "setErr(e instanceof Error ? e.message : String(e));"
+    },
+    {
+      "file": "services/ui-v2/src/components/company/MyTasksDrawer.tsx",
+      "line": 105,
+      "owner": "platform_ui",
+      "category": "raw_error_message",
+      "surface": "handler_or_helper",
+      "excerpt": "setErr(e instanceof Error ? e.message : String(e));"
+    },
+    {
+      "file": "services/ui-v2/src/components/company/MyTasksDrawer.tsx",
+      "line": 105,
       "owner": "platform_ui",
       "category": "stringified_error",
       "surface": "handler_or_helper",
@@ -1641,6 +1873,22 @@
       "excerpt": "return { ...snap, degraded: err instanceof Error ? err.message : String(err) };"
     },
     {
+      "file": "services/ui-v2/src/pages/ChatRooms.tsx",
+      "line": 68,
+      "owner": "platform_ui",
+      "category": "raw_error_message",
+      "surface": "handler_or_helper",
+      "excerpt": ".catch((e) => setErr(e instanceof Error ? e.message : String(e)));"
+    },
+    {
+      "file": "services/ui-v2/src/pages/ChatRooms.tsx",
+      "line": 68,
+      "owner": "platform_ui",
+      "category": "stringified_error",
+      "surface": "handler_or_helper",
+      "excerpt": ".catch((e) => setErr(e instanceof Error ? e.message : String(e)));"
+    },
+    {
       "file": "services/ui-v2/src/pages/Login.tsx",
       "line": 20,
       "owner": "identity_access",
@@ -1666,7 +1914,7 @@
     },
     {
       "file": "services/ui-v2/src/pages/Settings.tsx",
-      "line": 91,
+      "line": 61,
       "owner": "settings_integrations",
       "category": "raw_error_message",
       "surface": "handler_or_helper",
@@ -1674,7 +1922,7 @@
     },
     {
       "file": "services/ui-v2/src/pages/Settings.tsx",
-      "line": 92,
+      "line": 62,
       "owner": "settings_integrations",
       "category": "raw_error_message",
       "surface": "handler_or_helper",

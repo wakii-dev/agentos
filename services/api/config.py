@@ -1078,6 +1078,11 @@ def get_session_domain_db_path() -> str:
     return os.environ.get("ORCA_SESSION_DOMAIN_DB", "")
 
 
+def get_team_orch_bin() -> str:
+    """Bin team-orch cho resolve plan-gate (override env cho test)."""
+    return os.environ.get("AGENTOS_TEAM_ORCH_BIN", "")
+
+
 def get_claude_projects_dir() -> str:
     """Thư mục transcript claude (~/.claude/projects mặc định)."""
     return os.environ.get("CLAUDE_PROJECTS_DIR", "")

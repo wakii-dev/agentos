@@ -2,6 +2,8 @@
 /* eslint-disable formatjs/no-literal-string-in-jsx */
 import { useEffect, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
+import { setOrgAutonomy } from "@/lib/orgSettings";
+import { RepoMrTarget } from "@/components/company/RepoMrTarget";
 import {
   addOrgBot,
   deleteOrg,
@@ -44,6 +46,8 @@ const msgs = defineMessages({
   tabBots: { id: "shell.orgs.tab.bots", defaultMessage: "Bots", description: "Tab bots" },
   open: { id: "shell.orgs.open", defaultMessage: "Mở chi tiết", description: "Mở card org" },
   close: { id: "shell.orgs.close", defaultMessage: "Thu gọn", description: "Đóng card org" },
+  autonomyLabel: { id: "shell.orgs.autonomy", defaultMessage: "Tự làm việc (bỏ qua duyệt gate)", description: "Nhãn toggle autonomy mode" },
+  autonomyWarn: { id: "shell.orgs.autonomy-warning", defaultMessage: "Bật = bot tự chạy không chờ duyệt plan-gate. Chỉ bật cho bot tin cậy.", description: "Cảnh báo khi bật autonomy mode" },
 });
 
 type OrgTab = "members" | "repos" | "bots";
@@ -150,6 +154,23 @@ export function OrgAdmin({ onChanged }: { onChanged?: () => void }) {
               )}
               {open && (
                 <>
+                  {/* (tk_36db086ca2) autonomy mode — opt-in, owner org duy nhất */}
+                  <div className="flex items-center gap-2" data-testid={`org-autonomy-${o.id}`}>
+                    <label className="bbgo-text text-xs flex items-center gap-1">
+                      <input type="checkbox" checked={!!o.autonomy_bypass_gate}
+                             onChange={(e) => {
+                               const enabled = e.target.checked;
+                               if (enabled && !window.confirm(t(msgs.autonomyWarn))) {
+                                 e.target.checked = false;
+                                 return;
+                               }
+                               void wrap(async () => {
+                                 await setOrgAutonomy(o.id, enabled);
+                               });
+                             }} />
+                      {t(msgs.autonomyLabel)}
+                    </label>
+                  </div>
                   <div role="tablist" className="bbgo-org-tabs flex gap-1">
                     {TABS.map((tb) => (
                       <button key={tb.key} role="tab" aria-selected={curTab === tb.key}
@@ -195,6 +216,8 @@ export function OrgAdmin({ onChanged }: { onChanged?: () => void }) {
                         {o.repos.length === 0 ? "—" : o.repos.map((r) => (
                           <span key={r.id} className="bbgo-card-row mb-1.5 block px-3 py-1.5">
                             {r.name} <span className="bbgo-muted">({r.path || r.url})</span>
+                            <RepoMrTarget orgId={o.id} repoId={r.id} repoName={r.name}
+                                          initial={r.mr_target_branch ?? ""} wrap={wrap} />
                           </span>
                         ))}
                       </p>

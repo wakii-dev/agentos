@@ -26,6 +26,7 @@ from .config import (
     get_session_domain_db_path,
 )
 from .orca_rpc import OrcaRpcError, get_client
+from .portal_identity import _PORTAL_HANDLE, _portal_identity  # noqa: F401 — re-export
 
 router = APIRouter()
 
@@ -383,26 +384,8 @@ async def _mutate(method: str, params: dict[str, Any]) -> Any:  # monkeypatch se
     return await get_client().call(method, params, envelope_extra=envelope, timeout_s=10)
 
 
-_PORTAL_HANDLE: str | None = None
+# _portal_identity tách sang portal_identity.py (500-LOC guardrail)
 
-
-async def _portal_identity() -> str:  # monkeypatch seam cho test
-    global _PORTAL_HANDLE
-    client = get_client()
-    if _PORTAL_HANDLE:
-        try:
-            r = await client.call(
-                "terminal.resolveIdentity", {"terminal": _PORTAL_HANDLE}, timeout_s=6
-            )
-            if (r.get("identity") or {}).get("live"):
-                return _PORTAL_HANDLE
-        except (OrcaRpcError, asyncio.TimeoutError):
-            pass
-    r = await client.call("terminal.create", {"title": "AgentOS Portal"}, timeout_s=8)
-    _PORTAL_HANDLE = (r.get("terminal") or {}).get("handle")
-    if not _PORTAL_HANDLE:
-        raise OrcaRpcError("terminal.create không trả handle")
-    return _PORTAL_HANDLE
 
 
 async def _dispatch_task(

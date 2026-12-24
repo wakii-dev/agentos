@@ -380,7 +380,7 @@ def _mk_tc_db(tmp_path: Path) -> Path:
           worktree TEXT, status TEXT DEFAULT 'pending', plan TEXT,
           created_at INTEGER, resolved_at INTEGER);
         INSERT INTO gates (id, kind, worktree, status, plan, created_at)
-          VALUES ('pg1','plan','/wt/repo','pending','sua title button', 123);
+          VALUES ('pg1','plan','/wt/repo','pending','[TICKET:tk_abc123def4] sua title button', 123);
         """
     )
     con.commit()
@@ -412,9 +412,23 @@ def test_resolve_plan_gate_duyệt_ghi_audit(
 
     db = _mk_tc_db(tmp_path)
     monkeypatch.setattr(company_gates, "_team_chat_db", lambda: db)
+    calls: list = []
+
+    async def fake_bin(worktree: str) -> None:
+        calls.append(worktree)
+        # mô phỏng effect team-orch: bin tự ghi approved vào gates Wakii
+        import sqlite3
+        con = sqlite3.connect(db)
+        con.execute("UPDATE gates SET status='approved' WHERE id='pg1'")
+        con.commit()
+        con.close()
+
+    monkeypatch.setattr(company_gates, "_resolve_via_team_orch", fake_bin)
     r = admin_client.post("/company/gates/pg1/resolve", json={"resolution": "Duyệt"})
     assert r.status_code == 200, r.text
     assert r.json()["mode"] == "plan-gate"
+    # (tk_b81ffb666d/F1) approve phải đi qua bin team-orch, đúng worktree của gate
+    assert calls == ["/wt/repo"]
 
     con = sqlite3.connect(db)
     row = con.execute("SELECT status FROM gates WHERE id='pg1'").fetchone()
@@ -422,6 +436,173 @@ def test_resolve_plan_gate_duyệt_ghi_audit(
     assert row[0] == "approved"
 
     # audit: confirmed_by người thật (B chốt)
-    rows = orgs._rows("SELECT decided_by, action FROM gate_decisions WHERE gate_id='pg1'")
+    rows = orgs._rows(
+        "SELECT decided_by, action, ticket_id FROM gate_decisions WHERE gate_id='pg1'")
     assert rows and rows[0]["decided_by"] == "a@x.local"
     assert rows[0]["action"] == "Duyệt"
+    assert rows[0]["ticket_id"] == "tk_abc123def4"  # trích từ [TICKET:...] trong plan
+
+
+def test_resolve_plan_gate_wake_bot(
+    admin_client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Duyệt plan-gate phải wake bot ticket (bot done/idle không tự dậy — live tk_b98d8e286e)."""
+    db = _mk_tc_db(tmp_path)
+    monkeypatch.setattr(company_gates, "_team_chat_db", lambda: db)
+    from services.api import orgs
+
+    monkeypatch.setattr(orgs, "_rows", lambda q, p: [{"bot_id": "bot-1"}])
+    sent: list[tuple[str, dict]] = []
+
+    async def fake_mutate(method: str, params: dict) -> None:
+        sent.append((method, params))
+
+    monkeypatch.setattr(company_gates, "_mutate", fake_mutate)
+
+    async def fake_bin(worktree: str) -> None:
+        pass  # (tk_b81ffb666d/F1) approve qua seam — test không spawn bin thật
+
+    monkeypatch.setattr(company_gates, "_resolve_via_team_orch", fake_bin)
+    r = admin_client.post("/company/gates/pg1/resolve", json={"resolution": "Duyệt"})
+    assert r.status_code == 200, r.text
+    assert r.json()["wakeBotId"] == "bot-1"
+    assert sent and sent[0][0] == "agent.send" and sent[0][1]["id"] == "bot-1"  # naming-ignore: tên method/key RPC của orca
+    assert "ĐÃ DUYỆT" in sent[0][1]["text"]
+    assert "tk_abc123def4" in sent[0][1]["text"]
+
+
+def test_resolve_plan_gate_từ_chối_rejected(
+    admin_client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Từ chối plan-gate phải ghi 'rejected' (không mở lane ghi của bot) + wake BỊ TỪ CHỐI."""
+    db = _mk_tc_db(tmp_path)
+    monkeypatch.setattr(company_gates, "_team_chat_db", lambda: db)
+    from services.api import orgs
+
+    monkeypatch.setattr(orgs, "_rows", lambda q, p: [{"bot_id": "bot-1"}])
+    sent: list[tuple[str, dict]] = []
+
+    async def fake_mutate(method: str, params: dict) -> None:
+        sent.append((method, params))
+
+    monkeypatch.setattr(company_gates, "_mutate", fake_mutate)
+    r = admin_client.post("/company/gates/pg1/resolve", json={"resolution": "Từ chối"})
+    assert r.status_code == 200, r.text
+    import sqlite3
+
+    con = sqlite3.connect(db)
+    row = con.execute("SELECT status FROM gates WHERE id='pg1'").fetchone()
+    con.close()
+    assert row[0] == "rejected"
+    assert sent and "BỊ TỪ CHỐI" in sent[0][1]["text"]
+
+
+def test_resolve_plan_gate_reject_giữ_sql(
+    admin_client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(tk_b81ffb666d/F1) reject không gọi team-orch (bin chỉ có approve) — SQL rejected."""
+    import sqlite3
+
+    db = _mk_tc_db(tmp_path)
+    monkeypatch.setattr(company_gates, "_team_chat_db", lambda: db)
+    calls: list = []
+
+    async def fake_bin(worktree: str) -> None:
+        calls.append(worktree)
+
+    monkeypatch.setattr(company_gates, "_resolve_via_team_orch", fake_bin)
+    r = admin_client.post("/company/gates/pg1/resolve", json={"resolution": "không đạt"})
+    assert r.status_code == 200, r.text
+    assert r.json()["mode"] == "plan-gate"
+    assert calls == []  # reject không đụng bin
+    con = sqlite3.connect(db)
+    row = con.execute("SELECT status FROM gates WHERE id='pg1'").fetchone()
+    con.close()
+    assert row[0] == "rejected"
+
+
+def test_resolve_via_team_orch_lỗi_502(
+    admin_client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(tk_b81ffb666d/F1) bin team-orch lỗi → 502, KHÔNG ghi approved."""
+
+    from fastapi import HTTPException
+
+    async def broken_bin(worktree: str) -> None:
+        raise HTTPException(502, "team-orch gate-resolve lỗi (exit 3): fail-loud giả lập")
+
+    db = _mk_tc_db(tmp_path)
+    monkeypatch.setattr(company_gates, "_team_chat_db", lambda: db)
+    monkeypatch.setattr(company_gates, "_resolve_via_team_orch", broken_bin)
+    r = admin_client.post("/company/gates/pg1/resolve", json={"resolution": "Duyệt"})
+    assert r.status_code == 502, r.text
+    import sqlite3
+    con = sqlite3.connect(db)
+    row = con.execute("SELECT status FROM gates WHERE id='pg1'").fetchone()
+    con.close()
+    assert row[0] == "pending"  # bin lỗi → gate giữ pending
+
+
+def test_resolve_via_team_orch_gọi_đúng_bin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(tk_b81ffb666d/F1) seam chạy đúng bin + argv: gate-resolve --plan --worktree <wt>."""
+    import asyncio
+
+    recorded: dict = {}
+
+    class FakeProc:
+        returncode = 0
+
+        async def communicate(self):
+            return b"team-orch: plan-gate CLOSED", b""
+
+    def fake_exec(bin_path, *args, **kw):
+        recorded["argv"] = [bin_path, *args]
+        fut = asyncio.get_event_loop().create_future()
+        fut.set_result(FakeProc())
+        return fut
+
+    monkeypatch.setattr(company_gates.asyncio, "create_subprocess_exec", fake_exec)
+    monkeypatch.setenv("AGENTOS_TEAM_ORCH_BIN", "/fake/team-orch")
+    asyncio.run(company_gates._resolve_via_team_orch("/wt/x"))
+    assert recorded["argv"] == ["/fake/team-orch", "gate-resolve", "--plan",
+                                "--worktree", "/wt/x"]
+
+
+def test_gates_plan_gate_ghép_ticket_bot(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(tk_9dee3b2bac) plan-gate có nhãn ticket → payload điền ticketId + botId + room."""
+    from services.api import orgs
+
+    db = tmp_path / "team-chat-ctx.db"
+    import sqlite3
+    con = sqlite3.connect(db)
+    con.executescript(
+        """
+        CREATE TABLE gates (id TEXT PRIMARY KEY, kind TEXT DEFAULT 'plan',
+          worktree TEXT, status TEXT DEFAULT 'pending', plan TEXT,
+          created_at INTEGER, resolved_at INTEGER);
+        INSERT INTO gates (id, kind, worktree, status, plan, created_at)
+          VALUES ('pgc','plan','/wt/c','pending','[TICKET:tk_cafe1] sua nut', 5);
+        """
+    )
+    con.commit()
+    con.close()
+    monkeypatch.setattr(company_gates, "_team_chat_db", lambda: db)
+    orgs._exec(
+        "INSERT INTO organizations (id, name, run_id, created_by) VALUES (%s,%s,%s,%s)",
+        ("org_ctx", "Ctx", "run_ctx", "a@x.local"),
+    )
+    orgs._exec(
+        "INSERT INTO tickets (id, org_id, route, title, status, created_by, bot_id) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s)",
+        ("tk_cafe1", "org_ctx", "quickfix", "Ctx", "open", "a@x.local", "sess_ctx"),
+    )
+    r = client.get("/company/gates")
+    assert r.status_code == 200, r.text
+    pg = next(g for g in r.json()["gates"] if g["gateId"] == "pgc")
+    assert pg["ticketId"] == "tk_cafe1"
+    assert pg["botId"] == "sess_ctx"
+    assert pg["room"] == "design"  # quickfix worktree trống → #design
