@@ -448,6 +448,7 @@ export async function approveCheckpoint(ticketId: string): Promise<void> {
 export type ChatRoom = {
   id: string; worktree: string | null; status: string;
   feature: string | null; repo: string | null;
+  captainSessionId: string | null;
   lastText: string | null; lastSender: string | null; lastTs: number | null;
 };
 export type ChatMessage = { sender: string; role: string; kind: string; text: string; ts: number };
@@ -457,6 +458,20 @@ export async function fetchChatRooms(): Promise<ChatRoom[]> {
   if (!res.ok) throw new Error(`rooms ${res.status}`);
   const body = (await res.json()) as { rooms: ChatRoom[] };
   return body.rooms ?? [];
+}
+
+/** Gắn captain trực room — chọn terminal có sẵn qua danh sách live (không tạo registry mới). */
+export async function setRoomCaptain(roomId: string, sessionId: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/team-chat/${roomId}/captain`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ sessionId }),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { detail?: string } | null;
+    throw new Error(body?.detail ?? `captain ${res.status}`);
+  }
 }
 
 export async function fetchRoomMessages(roomId: string, limit = 80): Promise<ChatMessage[]> {

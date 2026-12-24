@@ -95,8 +95,9 @@ export function BotDetail({ bot, botId, onClose }: {
           ))}
         </div>
 
+        <div className="bbgo-modal-body mt-3">
         {tab === "overview" && (
-          <dl className="mt-3 flex flex-col gap-2 text-sm">
+          <dl className="flex flex-col gap-2 text-sm">
             <div className="flex justify-between gap-4">
               <dt className="bbgo-muted">{t(msgs.kind)}</dt>
               <dd className="bbgo-text font-mono text-xs">{kind}</dd>
@@ -121,7 +122,7 @@ export function BotDetail({ bot, botId, onClose }: {
         )}
 
         {tab === "tasks" && (
-          <div className="bbgo-botd-list mt-3" data-testid="bot-tasks">
+          <div className="bbgo-botd-list" data-testid="bot-tasks">
             {tasks === null && <p className="bbgo-muted text-xs">…</p>}
             {tasks?.length === 0 && <p className="bbgo-muted text-xs">{t(msgs.noTasks)}</p>}
             {tasks?.map((task) => (
@@ -142,7 +143,7 @@ export function BotDetail({ bot, botId, onClose }: {
         )}
 
         {tab === "history" && (
-          <div className="bbgo-botd-list mt-3" data-testid="bot-history">
+          <div className="bbgo-botd-list" data-testid="bot-history">
             {history === null && <p className="bbgo-muted text-xs">…</p>}
             {history?.length === 0 && <p className="bbgo-muted text-xs">{t(msgs.noHistory)}</p>}
             {history?.map((m, i) => (
@@ -156,6 +157,7 @@ export function BotDetail({ bot, botId, onClose }: {
         <p className="mt-3 text-xs bbgo-muted">
           {kind === "terminal" ? t(msgs.terminal) : t(msgs.chatNote)}
         </p>
+        </div>
       </div>
     </div>
   );

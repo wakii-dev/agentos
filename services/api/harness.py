@@ -30,9 +30,9 @@ from services.api.bot_detail import (
     _sql_write,
     get_client,
 )
+from services.api.harness_expand import _create_phase_tasks
 from services.api.harness_watch import (
     PHASE_TEMPLATES,
-    _create_phase_tasks,
     _inflight_quickfix_task,
     _org_run_id,
     _sync_ticket_statuses,

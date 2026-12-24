@@ -1049,6 +1049,10 @@ body,
   width: min(680px, 92vw); max-height: 80vh; overflow: hidden;
   display: flex; flex-direction: column;
 }
+/* Body cuộn duy nhất của modal-wide — con flex không co được dưới min-height
+   nên 2 list flex:1 trước đây tràn modal rồi bị clip (không scroll được).
+   max-height calc vì modal-wide không có height xác định (flex-basis 0 sẽ collapse). */
+.bbgo-modal-body { overflow-y: auto; max-height: calc(80vh - 72px); }
 .bbgo-botd-list { flex: 1; min-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 .bbgo-botd-task {
   padding: 8px 10px; border-radius: 10px;
