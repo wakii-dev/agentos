@@ -351,6 +351,14 @@
     "defaultMessage": "Gắn repo…",
     "description": "Label chọn repo"
   },
+  "shell.orgs.autonomy": {
+    "defaultMessage": "Tự làm việc (bỏ qua duyệt gate)",
+    "description": "Nhãn toggle autonomy mode"
+  },
+  "shell.orgs.autonomy-warning": {
+    "defaultMessage": "Bật = bot tự chạy không chờ duyệt plan-gate. Chỉ bật cho bot tin cậy.",
+    "description": "Cảnh báo khi bật autonomy mode"
+  },
   "shell.orgs.bots": {
     "defaultMessage": "bots",
     "description": "Nhãn bots của org"

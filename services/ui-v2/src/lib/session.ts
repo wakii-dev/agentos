@@ -67,6 +67,7 @@ export type OrgRow = {
   name: string;
   run_id: string;
   created_by: string;
+  autonomy_bypass_gate?: boolean;
   members: { email: string; org_role: string }[];
   repos: { id: string; name: string; url: string; path?: string }[];
 };
@@ -477,5 +478,19 @@ export async function sendRoomMessage(roomId: string, text: string): Promise<voi
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { detail?: string } | null;
     throw new Error(body?.detail ?? `send ${res.status}`);
+  }
+}
+
+/** (tk_36db086ca2) Bật/tắt autonomy mode — opt-in bỏ qua approve gate, owner org duy nhất. */
+export async function setOrgAutonomy(orgId: string, enabled: boolean): Promise<void> {
+  const res = await fetch(`${API_BASE}/orgs/${orgId}/autonomy`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ enabled }),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { detail?: string } | null;
+    throw new Error(body?.detail ?? `org autonomy ${res.status}`);
   }
 }
