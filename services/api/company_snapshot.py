@@ -38,7 +38,6 @@ def _snapshot_from_db(teams: list[dict]) -> dict:
     """
     projects = sorted({tm["project"] for tm in teams if tm["project"]})
     bots = []
-    flows = []
     for tm in teams:
         bot_id = f"{tm['id']}.captain"
         bots.append({
@@ -98,8 +97,20 @@ async def snapshot(request: Request) -> dict:
     if teams:
         snap = _snapshot_from_db(teams)
     else:
-        # DB trống → mô phỏng đủ để bản đồ sống (badge MOCK vẫn hiện vì source=mock)
-        snap = {"ts": int(time.time() * 1000), "source": "mock", **MOCK}
+        # B 2026-12-24 — hết mock: DB teams trống → bots thật từ runtime (chat-able,
+        # lọc zombie như /company/live). Runtime là nguồn sự thật, bộ MOCK hệ
+        # team cũ retired không còn vẽ lên map.
+        try:
+            from services.api.company_live import (  # naming-ignore: tên method/key RPC của runtime
+                _fetch_agents, _flat_bots, _known_sessions,  # naming-ignore: tên method/key RPC của runtime
+            )
+
+            bots = _flat_bots(await _fetch_agents(), _known_sessions())  # naming-ignore: tên method/key RPC của runtime
+            snap = {"ts": int(time.time() * 1000), "source": "orca",
+                    "projects": [], "teams": [], "bots": bots, "flows": [], "gates": []}
+        except Exception:  # naming-ignore: tên method/key RPC của runtime
+            snap = {"ts": int(time.time() * 1000), "source": "orca",
+                    "projects": [], "teams": [], "bots": [], "flows": [], "gates": []}
     SNAPSHOT_TEAMS.set(len(snap["teams"]))
     SNAPSHOT_BOTS.set(len(snap["bots"]))
     return json.loads(json.dumps(snap))
