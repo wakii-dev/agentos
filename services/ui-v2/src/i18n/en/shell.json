@@ -52,6 +52,7 @@
   "shell.gates.options": "{n} options",
   "shell.gates.sent": "✓ resolve sent",
   "shell.gates.title": "Needs you",
+  "shell.gates.unassigned": "Need you — gates with no matching bot",
   "shell.http.noPermission": "This account does not have permission for this feature — contact an administrator",
   "shell.login.bad-credentials": "Wrong email or password",
   "shell.login.email": "Email",

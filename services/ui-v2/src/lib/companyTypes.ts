@@ -55,6 +55,8 @@ export type CompanyMapData = {
 
 /** Gate chờ duyệt (orchestration.gateList) — ghép bot qua dispatch_contexts. */
 export type PendingGate = {
+  ticketId?: string | null;
+  room?: string | null;
   gateId: string;
   runId: string;
   taskId: string | null;

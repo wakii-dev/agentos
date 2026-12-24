@@ -197,7 +197,11 @@ export default function App() {
       /* map + panel bot: hai vùng nằm cạnh nhau, không chồng lấn */
       <div className="flex min-h-0 flex-1">
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          <GatesBar gates={scopedGates} sentIds={sentGateIds} findings={scopedFindings}
+          {/* (tk_9dee3b2bac) gates chuyển vào panel chat theo bot — chỉ findings
+              + gate chưa gán bot mới còn ở đây (fallback) */}
+          <GatesBar gates={scopedGates.filter((g) => !g.botId)}
+                    sentIds={sentGateIds} findings={scopedFindings}
+                    unassigned
                     onSelectBot={selectId} onResolve={handleResolveGate} />
           <div className="relative min-h-0 flex-1">
             {data && (
@@ -208,7 +212,17 @@ export default function App() {
         </div>
         {selected && (
           <div className="flex shrink-0 items-stretch p-4">
-            <SessionPanel bot={selected} onClose={() => selectId(null)} orgId={activeOrg?.id} />
+            <div className="flex min-w-0 flex-col">
+              {/* (tk_9dee3b2bac) gates của bot nằm trong panel chat — trên hội thoại */}
+              {scopedGates.filter((g) => g.botId === selected.id).length > 0 && (
+                <div className="mb-2">
+                  <GatesBar gates={scopedGates.filter((g) => g.botId === selected.id)}
+                            sentIds={sentGateIds} onSelectBot={() => {}}
+                            onResolve={handleResolveGate} />
+                </div>
+              )}
+              <SessionPanel bot={selected} onClose={() => selectId(null)} orgId={activeOrg?.id} />
+            </div>
           </div>
         )}
       </div>
