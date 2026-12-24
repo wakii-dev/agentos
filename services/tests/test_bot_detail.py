@@ -412,9 +412,23 @@ def test_resolve_plan_gate_duyệt_ghi_audit(
 
     db = _mk_tc_db(tmp_path)
     monkeypatch.setattr(company_gates, "_team_chat_db", lambda: db)
+    calls: list = []
+
+    async def fake_bin(worktree: str) -> None:
+        calls.append(worktree)
+        # mô phỏng effect team-orch: bin tự ghi approved vào gates Wakii
+        import sqlite3
+        con = sqlite3.connect(db)
+        con.execute("UPDATE gates SET status='approved' WHERE id='pg1'")
+        con.commit()
+        con.close()
+
+    monkeypatch.setattr(company_gates, "_resolve_via_team_orch", fake_bin)
     r = admin_client.post("/company/gates/pg1/resolve", json={"resolution": "Duyệt"})
     assert r.status_code == 200, r.text
     assert r.json()["mode"] == "plan-gate"
+    # (tk_b81ffb666d/F1) approve phải đi qua bin team-orch, đúng worktree của gate
+    assert calls == ["/wt/repo"]
 
     con = sqlite3.connect(db)
     row = con.execute("SELECT status FROM gates WHERE id='pg1'").fetchone()
@@ -444,6 +458,11 @@ def test_resolve_plan_gate_wake_bot(
         sent.append((method, params))
 
     monkeypatch.setattr(company_gates, "_mutate", fake_mutate)
+
+    async def fake_bin(worktree: str) -> None:
+        pass  # (tk_b81ffb666d/F1) approve qua seam — test không spawn bin thật
+
+    monkeypatch.setattr(company_gates, "_resolve_via_team_orch", fake_bin)
     r = admin_client.post("/company/gates/pg1/resolve", json={"resolution": "Duyệt"})
     assert r.status_code == 200, r.text
     assert r.json()["wakeBotId"] == "bot-1"
@@ -476,3 +495,76 @@ def test_resolve_plan_gate_từ_chối_rejected(
     con.close()
     assert row[0] == "rejected"
     assert sent and "BỊ TỪ CHỐI" in sent[0][1]["text"]
+
+
+def test_resolve_plan_gate_reject_giữ_sql(
+    admin_client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(tk_b81ffb666d/F1) reject không gọi team-orch (bin chỉ có approve) — SQL rejected."""
+    import sqlite3
+
+    db = _mk_tc_db(tmp_path)
+    monkeypatch.setattr(company_gates, "_team_chat_db", lambda: db)
+    calls: list = []
+
+    async def fake_bin(worktree: str) -> None:
+        calls.append(worktree)
+
+    monkeypatch.setattr(company_gates, "_resolve_via_team_orch", fake_bin)
+    r = admin_client.post("/company/gates/pg1/resolve", json={"resolution": "không đạt"})
+    assert r.status_code == 200, r.text
+    assert r.json()["mode"] == "plan-gate"
+    assert calls == []  # reject không đụng bin
+    con = sqlite3.connect(db)
+    row = con.execute("SELECT status FROM gates WHERE id='pg1'").fetchone()
+    con.close()
+    assert row[0] == "rejected"
+
+
+def test_resolve_via_team_orch_lỗi_502(
+    admin_client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(tk_b81ffb666d/F1) bin team-orch lỗi → 502, KHÔNG ghi approved."""
+
+    from fastapi import HTTPException
+
+    async def broken_bin(worktree: str) -> None:
+        raise HTTPException(502, "team-orch gate-resolve lỗi (exit 3): fail-loud giả lập")
+
+    db = _mk_tc_db(tmp_path)
+    monkeypatch.setattr(company_gates, "_team_chat_db", lambda: db)
+    monkeypatch.setattr(company_gates, "_resolve_via_team_orch", broken_bin)
+    r = admin_client.post("/company/gates/pg1/resolve", json={"resolution": "Duyệt"})
+    assert r.status_code == 502, r.text
+    import sqlite3
+    con = sqlite3.connect(db)
+    row = con.execute("SELECT status FROM gates WHERE id='pg1'").fetchone()
+    con.close()
+    assert row[0] == "pending"  # bin lỗi → gate giữ pending
+
+
+def test_resolve_via_team_orch_gọi_đúng_bin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(tk_b81ffb666d/F1) seam chạy đúng bin + argv: gate-resolve --plan --worktree <wt>."""
+    import asyncio
+
+    recorded: dict = {}
+
+    class FakeProc:
+        returncode = 0
+
+        async def communicate(self):
+            return b"team-orch: plan-gate CLOSED", b""
+
+    def fake_exec(bin_path, *args, **kw):
+        recorded["argv"] = [bin_path, *args]
+        fut = asyncio.get_event_loop().create_future()
+        fut.set_result(FakeProc())
+        return fut
+
+    monkeypatch.setattr(company_gates.asyncio, "create_subprocess_exec", fake_exec)
+    monkeypatch.setenv("AGENTOS_TEAM_ORCH_BIN", "/fake/team-orch")
+    asyncio.run(company_gates._resolve_via_team_orch("/wt/x"))
+    assert recorded["argv"] == ["/fake/team-orch", "gate-resolve", "--plan",
+                                "--worktree", "/wt/x"]
