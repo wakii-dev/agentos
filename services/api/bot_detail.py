@@ -64,10 +64,26 @@ def _claude_projects_dir() -> Path:
     return Path(override) if override else (Path.home() / ".claude" / "projects")
 
 
+_MIN_TEAM_DB_USER_VERSION = 12  # (tk_48e3955135/F3) migration kit v12 — schema gates mà portal đọc
+
+
+def _assert_db_user_version(db: Path | None, min_version: int = _MIN_TEAM_DB_USER_VERSION) -> None:
+    """Fail-loud khi schema cũ (F3); v0 = kit chưa đánh version → skip có chủ ý."""
+    if db is None:
+        return
+    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=2.0)  # guardrail-ignore: đọc db runtime của orca/Wakii
+    try:
+        version = con.execute("PRAGMA user_version").fetchone()[0]
+    finally:
+        con.close()
+    if version and version < min_version:
+        raise RuntimeError(f"db {db} PRAGMA user_version={version} < {min_version} — update Wakii/kit rồi thử lại")
+
 def _ro_rows(db: Path | None, sql: str, args: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
     """Read-only sqlite query against orca's own db; [] khi file không có."""
     if db is None:
         return []
+    _assert_db_user_version(db)
     try:
         con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=2.0)  # guardrail-ignore: đọc db runtime của orca/Wakii
         try:
@@ -89,6 +105,7 @@ def _team_chat_db() -> Path | None:
 
 
 def _sql_write(db: Path, sql: str, args: tuple[Any, ...]) -> None:
+    _assert_db_user_version(db)
     con = sqlite3.connect(db, timeout=5.0)  # guardrail-ignore: đọc db runtime của orca/Wakii
     try:
         con.execute("PRAGMA busy_timeout=5000")
