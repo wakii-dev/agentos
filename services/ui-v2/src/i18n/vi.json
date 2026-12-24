@@ -211,6 +211,10 @@
     "defaultMessage": "Cần bạn",
     "description": "Hàng gate chờ duyệt"
   },
+  "shell.gates.unassigned": {
+    "defaultMessage": "Cần bạn — gate chưa gán bot",
+    "description": "Fallback bar cho gate chưa gán bot (tk_9dee3b2bac)"
+  },
   "shell.http.noPermission": {
     "defaultMessage": "Tài khoản chưa có quyền dùng chức năng này — liên hệ quản trị",
     "description": "Câu chung khi tài khoản có đơn vị nhưng thiếu quyền (403 cổng quyền + khung NoPermission)"

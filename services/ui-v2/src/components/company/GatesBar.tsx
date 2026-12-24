@@ -12,6 +12,7 @@ import type { WatchFinding } from "@/lib/session";
  */
 const msgs = defineMessages({
   title: { id: "shell.gates.title", defaultMessage: "Cần bạn", description: "Hàng gate chờ duyệt" },
+  unassignedTitle: { id: "shell.gates.unassigned", defaultMessage: "Cần bạn — gate chưa gán bot", description: "Fallback bar cho gate chưa gán bot (tk_9dee3b2bac)" },
   noBot: { id: "shell.gates.no-bot", defaultMessage: "bot không xác định", description: "Gate không ghép được bot" },
   optionsLabel: { id: "shell.gates.options", defaultMessage: "{n} lựa chọn", description: "Số options của gate" },
   approve: { id: "shell.gates.approve", defaultMessage: "Duyệt", description: "Nút duyệt gate không options" },
@@ -19,12 +20,14 @@ const msgs = defineMessages({
   finding: { id: "shell.gates.finding", defaultMessage: "⚠ {message}", description: "Watchdog finding hiển thị trong Cần bạn" },
 });
 
-export function GatesBar({ gates, sentIds, findings, onSelectBot, onResolve }: {
+export function GatesBar({ gates, sentIds, findings, onSelectBot, onResolve, unassigned }: {
   gates: PendingGate[];
   sentIds: Set<string>;
   findings?: WatchFinding[];
   onSelectBot: (id: string) => void;
   onResolve: (gate: PendingGate, resolution: string) => Promise<void>;
+  /** (tk_9dee3b2bac) true = bar fallback cho gate chưa gán bot (gates per-bot nằm trong SessionPanel) */
+  unassigned?: boolean;
 }) {
   const [error, setError] = useState<string | null>(null);
   if (gates.length === 0 && (findings?.length ?? 0) === 0) return null;
@@ -38,7 +41,9 @@ export function GatesBar({ gates, sentIds, findings, onSelectBot, onResolve }: {
   };
   return (
     <div className="bbgo-gates-bar" data-testid="gates-bar" role="list">
-      <span className="bbgo-gates-title" data-testid="gates-count">{t(msgs.title)} ({gates.length})</span>
+      <span className="bbgo-gates-title" data-testid="gates-count">
+        {t(unassigned ? msgs.unassignedTitle : msgs.title)} ({gates.length})
+      </span>
       {gates.map((g) => (
         <span key={g.gateId} role="listitem" className="bbgo-gates-item"
               title={g.question}>

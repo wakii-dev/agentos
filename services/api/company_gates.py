@@ -98,11 +98,32 @@ async def company_gates(request: Request, run: str | None = None) -> dict[str, A
         "SELECT id, plan, worktree, created_at FROM gates "
         "WHERE status='pending' AND kind='plan' ORDER BY created_at DESC LIMIT 20",
     ):
+        # (tk_9dee3b2bac) gate theo bot + task: derive từ nhãn [TICKET:tk_*] trong plan
+        ticket_id = ""
+        m = re.search(r"\[TICKET:(tk_[0-9a-f]+)\]", row["plan"] or "")
+        if m:
+            ticket_id = m.group(1)
+        bot_id = None
+        room = None
+        if ticket_id:
+            from services.api.harness_watch import _ticket_room
+            from services.api.orgs import _rows
+
+            trows = _rows(
+                "SELECT id, bot_id, worktree_id, route FROM tickets WHERE id=%s",
+                (ticket_id,),
+            )
+            if trows:
+                bot_id = (trows[0].get("bot_id") or "") or None
+                room = _ticket_room(trows[0])
         gates.append(
             {
                 "gateId": row["id"],
                 "runId": None,
                 "taskId": None,
+                "ticketId": ticket_id or None,
+                "botId": bot_id,
+                "room": room,
                 "question": f"[PLAN] {row['worktree']}\n{row['plan'] or ''}",
                 "options": ["Duyệt"],
                 "createdAt": row["created_at"],

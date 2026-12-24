@@ -568,3 +568,41 @@ def test_resolve_via_team_orch_gọi_đúng_bin(
     asyncio.run(company_gates._resolve_via_team_orch("/wt/x"))
     assert recorded["argv"] == ["/fake/team-orch", "gate-resolve", "--plan",
                                 "--worktree", "/wt/x"]
+
+
+def test_gates_plan_gate_ghép_ticket_bot(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(tk_9dee3b2bac) plan-gate có nhãn ticket → payload điền ticketId + botId + room."""
+    from services.api import orgs
+
+    db = tmp_path / "team-chat-ctx.db"
+    import sqlite3
+    con = sqlite3.connect(db)
+    con.executescript(
+        """
+        CREATE TABLE gates (id TEXT PRIMARY KEY, kind TEXT DEFAULT 'plan',
+          worktree TEXT, status TEXT DEFAULT 'pending', plan TEXT,
+          created_at INTEGER, resolved_at INTEGER);
+        INSERT INTO gates (id, kind, worktree, status, plan, created_at)
+          VALUES ('pgc','plan','/wt/c','pending','[TICKET:tk_cafe1] sua nut', 5);
+        """
+    )
+    con.commit()
+    con.close()
+    monkeypatch.setattr(company_gates, "_team_chat_db", lambda: db)
+    orgs._exec(
+        "INSERT INTO organizations (id, name, run_id, created_by) VALUES (%s,%s,%s,%s)",
+        ("org_ctx", "Ctx", "run_ctx", "a@x.local"),
+    )
+    orgs._exec(
+        "INSERT INTO tickets (id, org_id, route, title, status, created_by, bot_id) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s)",
+        ("tk_cafe1", "org_ctx", "quickfix", "Ctx", "open", "a@x.local", "sess_ctx"),
+    )
+    r = client.get("/company/gates")
+    assert r.status_code == 200, r.text
+    pg = next(g for g in r.json()["gates"] if g["gateId"] == "pgc")
+    assert pg["ticketId"] == "tk_cafe1"
+    assert pg["botId"] == "sess_ctx"
+    assert pg["room"] == "design"  # quickfix worktree trống → #design
