@@ -13,6 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from services.api import app as app_mod, auth_routes
+from services.tests.harness_mocks import _mock_expander
 from services.api import bot_detail, harness, harness_watch, orgs
 from services.api.auth_local import hash_password
 from services.api.config import get_db_url
@@ -86,35 +87,6 @@ def org_setup(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> str:
         (org_id,),
     )
     return org_id
-
-
-def _mock_expander(monkeypatch: pytest.MonkeyPatch, counter: list) -> None:
-    """Mock orca mutate: taskCreate trả id tăng dần; ghi lại mọi call."""
-
-    async def fake_mutate(method: str, params: dict) -> dict:
-        counter.append((method, params))
-        if method == "orchestration.taskCreate":
-            n = sum(1 for m, _ in counter if m == "orchestration.taskCreate")
-            return {"task": {"id": f"task_h{n}", "task_title": params.get("taskTitle", ""),
-                             "status": "pending", "run_id": "run_h_org"}}
-        return {}
-
-    async def fake_identity() -> str:
-        return "term_portal"
-
-    class FakeClient:
-        async def call(self, method: str, params: dict, timeout_s: int = 8) -> dict:
-            if method == "agent.list":  # naming-ignore: tên method/key RPC của orca
-                return {"agents": [{"orcaSessionId": "sess_bot1", "title": "bot 1"}]}  # naming-ignore: tên method/key RPC của orca
-            return {}
-
-    monkeypatch.setattr(harness, "_mutate", fake_mutate)
-    monkeypatch.setattr(harness, "_portal_identity", fake_identity)
-    monkeypatch.setattr(harness, "get_client", lambda: FakeClient())
-    monkeypatch.setattr(harness_watch, "_mutate", fake_mutate)
-    monkeypatch.setattr(harness_watch, "_portal_identity", fake_identity)
-    # đường serial quickfix đọc orchestration db sqlite — mock rỗng cho deterministic
-    monkeypatch.setattr(harness_watch, "_ro_rows", lambda *_a, **_k: [])
 
 
 def test_quickfix_expander_chuỗi_phase_dúng_template(

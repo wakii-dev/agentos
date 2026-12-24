@@ -24,7 +24,7 @@ from services.api.bot_detail import (
     _portal_identity,
     _ro_rows,
 )
-from services.api.orgs import _exec, _rows, mr_spec_line
+from services.api.orgs import _exec, _rows
 
 logger = logging.getLogger("agentos.api.harness_watch")
 
@@ -268,84 +268,6 @@ async def advance_tick_loop(interval_s: float = 15.0) -> None:
         await advance_tick_once()
 
 
-async def _create_phase_tasks(
-    org_id: str, run_id: str, ticket_id: str, spec: str, repo_hint: str,
-    bot_id: str | None = None,
-) -> dict[str, Any]:
-    """Canonical expander — DAG do code sinh theo template route.
-
-    bot_id (orcaSessionId) optional — không có bot → task để ready trong DAG,
-    coordinator/bot nhận sau (org_bots slice)."""
-    ticket = _ticket(ticket_id)
-    assert ticket is not None
-    route = ticket["route"]
-    phases = PHASE_TEMPLATES[route]
-
-    identity = await _portal_identity()
-    await _mutate("orchestration.runUse", {"id": run_id, "from": identity})
-
-    # task cha = ticket (định danh flow, kiểu RAI session)
-    root_res = await _mutate(
-        "orchestration.taskCreate",
-        {
-            "spec": f"[TICKET:{ticket_id}] {ticket['title']}\nroute: {route}\n\n{spec}",
-            "taskTitle": f"TICKET {ticket_id}: {ticket['title']}",
-            "callerTerminalHandle": identity,
-        },
-    )
-    root = root_res.get("task") or root_res
-    root_id = root.get("id") or ""
-    _exec("UPDATE tickets SET root_task_id=%s WHERE id=%s", (root_id, ticket_id))
-
-    prev_phase_id: str | None = None
-    phase_ids: list[dict[str, Any]] = []
-    room_directive = (
-        f"TEAM-CHAT: mọi tin [PLAN]/[DONE]/[BLOCKED]/[ASK] post vào room #{_ticket_room(ticket)} "
-        "(room dự án gắn task này — KHÔNG dùng room mặc định khác). "
-        f"Tin [PLAN] PHẢI có nhãn [TICKET:{ticket_id}] để portal đối chiếu plan-gate."
-    )
-    for ph in phases:
-        playbook = ph.get("playbook") or ""
-        mr_line = mr_spec_line(repo_hint) if ph["key"] == "mr" else ""
-        params: dict[str, Any] = {
-            "spec": f"[PHASE:{ph['key']}] [TICKET:{ticket_id}] "
-            f"{ph['title']}\nrepo: {repo_hint}\n{room_directive}\n\n"
-            f"PLAYBOOK: {playbook}\n\n{mr_line}Xem task cha {root_id} cho bối cảnh.",
-            "taskTitle": f"{ticket_id}/{ph['key']} — {ph['title']}",
-            "parent": root_id,
-            "callerTerminalHandle": identity,
-        }
-        if prev_phase_id:
-            # deps string = JSON array task ids (server yêu cầu string). Root
-            # KHÔNG vào deps — nó là container (không ai complete nó), phase 1
-            # phải ready ngay để dispatch được (bug smoke 2026-12-22).
-            params["deps"] = json.dumps([prev_phase_id])
-        res = await _mutate("orchestration.taskCreate", params)
-        t = res.get("task") or res
-        phase_ids.append({"phase": ph["key"], "taskId": t.get("id"), "kind": ph["kind"]})
-        prev_phase_id = t.get("id")
-    # dispatch phase đầu ngay (inject) — chỉ khi có bot gắn; không bot → ready
-    dispatched = False
-    first = phase_ids[0]
-    if bot_id and first["kind"] == "bot" and first.get("taskId"):
-        await _mutate(
-            "orchestration.dispatch",
-            {
-                "task": first["taskId"],
-                "run": run_id,
-                "to": f"orca_session_id:{bot_id}",
-                "from": identity,
-                "inject": True,
-            },
-        )
-        dispatched = True
-    _exec(
-        "UPDATE tickets SET status=%s WHERE id=%s",
-        ("running" if dispatched else "open", ticket_id),
-    )
-    return {"rootTaskId": root_id, "phases": phase_ids, "dispatched": dispatched}
-
-
 def watchdog_findings() -> list[dict[str, Any]]:
     """Lưới an toàn cuối: assert invariant trên dữ liệu orca sống.
 
@@ -428,6 +350,24 @@ def watchdog_findings() -> list[dict[str, Any]]:
                         "room": room,
                     }
                 )
+    # INV 6 (tk_922d6a407d): ticket trùng title trong DAG active — double-book
+    seen_titles: dict[tuple[str, str], str] = {}
+    for t in tickets:
+        key = (t["org_id"], (t.get("title") or "").strip().lower())
+        if key in seen_titles:
+            findings.append(
+                {
+                    "kind": "duplicate_ticket",
+                    "severity": "error",
+                    "message": (
+                        f"Ticket {t['id']} trùng title với {seen_titles[key]} "
+                        f"(org {t['org_id']}) — cả hai đang open/running"
+                    ),
+                    "ticketId": t["id"],
+                }
+            )
+        else:
+            seen_titles[key] = t["id"]
     for (org_id, repo), n in inflight.items():
         if n > 1:
             findings.append(
