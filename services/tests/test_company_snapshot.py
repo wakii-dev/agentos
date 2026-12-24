@@ -74,16 +74,25 @@ def test_snapshot_from_db_teams(admin_client, monkeypatch):
     assert len(body["bots"]) == 2
 
 
-def test_snapshot_empty_db_falls_back_mock(admin_client, monkeypatch):
+def test_snapshot_empty_db_dùng_bots_live(admin_client, monkeypatch):
+    """B 2026-12-24 — hết mock: db teams trống → bots thật từ runtime."""  # naming-ignore: tên method/key RPC của runtime
     _fake_psycopg(monkeypatch, [])
+    from services.api import company_live  # naming-ignore: tên method/key RPC của runtime
+
+    async def fake_agents():  # naming-ignore: tên method/key RPC của orca
+        return [{"orcaSessionId": "s1", "title": "AgentOS", "kind": "chat",  # naming-ignore: tên field/key RPC của orca
+                 "state": "done", "updatedAt": 1}]  # naming-ignore: tên field/key RPC của orca
+
+    monkeypatch.setattr(company_live, "_fetch_agents", fake_agents)  # naming-ignore: tên method/key RPC của runtime
+    monkeypatch.setattr(company_live, "_known_sessions", lambda: None)
     r = admin_client.get("/company/snapshot")
     assert r.status_code == 200
     body = r.json()
-    assert body["source"] == "mock"
-    assert len(body["bots"]) > 0
+    assert body["source"] == "orca"
+    assert [b["id"] for b in body["bots"]] == ["s1"]
 
 
-def test_snapshot_db_error_falls_back_mock(admin_client, monkeypatch):
+def test_snapshot_db_error_orca_lỗi_vẫn_200_bots_rỗng(admin_client, monkeypatch):
     class _Broken:
         def __enter__(self):
             raise real_psycopg.OperationalError("db down")
@@ -95,9 +104,17 @@ def test_snapshot_db_error_falls_back_mock(admin_client, monkeypatch):
         "connect": staticmethod(lambda url: _Broken()),
         "OperationalError": real_psycopg.OperationalError,
     }))
+    from services.api import company_live
+
+    async def boom():
+        raise company_live.OrcaRpcError("orca down")
+
+    monkeypatch.setattr(company_live, "_fetch_agents", boom)  # naming-ignore: tên method/key RPC của runtime
     r = admin_client.get("/company/snapshot")
     assert r.status_code == 200
-    assert r.json()["source"] == "mock"
+    body = r.json()
+    assert body["source"] == "orca"
+    assert body["bots"] == []
 
 
 def test_metrics_registered():
