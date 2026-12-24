@@ -105,6 +105,8 @@
   "shell.orgs.tab.members": "Members",
   "shell.orgs.tab.repos": "Repos",
   "shell.orgs.title": "Organizations (projects)",
+  "shell.orgs.autonomy": "Autonomy mode (skip gate approval)",
+  "shell.orgs.autonomy-warning": "ON = bots run without waiting for plan-gate approval. Enable only for trusted bots.",
   "shell.session.chat-here": "Ask the bot here…",
   "shell.session.chat-soon": "chat ships in Phase 2B",
   "shell.session.dispatch-cta": "Assign task",

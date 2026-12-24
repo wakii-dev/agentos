@@ -36,9 +36,10 @@ def _exec(sql: str, args: tuple[Any, ...] = ()) -> None:
 
 def my_orgs(email: str, is_admin: bool) -> list[dict[str, Any]]:
     if is_admin:
-        return _rows("SELECT id, name, run_id, created_by FROM organizations ORDER BY created_at")
+        return _rows("SELECT id, name, run_id, created_by, autonomy_bypass_gate "
+                     "FROM organizations ORDER BY created_at")
     return _rows(
-        "SELECT o.id, o.name, o.run_id, o.created_by FROM organizations o "
+        "SELECT o.id, o.name, o.run_id, o.created_by, o.autonomy_bypass_gate FROM organizations o "
         "JOIN org_members m ON m.org_id = o.id WHERE m.email = %s ORDER BY o.created_at",
         (email,),
     )
@@ -355,3 +356,20 @@ async def remove_org_bot(org_id: str, bot_id: str, request: Request) -> dict[str
         (org_id, bot_id),
     )
     return {"ok": True}
+
+
+@router.post("/{org_id}/autonomy")
+async def set_org_autonomy(org_id: str, request: Request) -> dict[str, Any]:
+    """(tk_36db086ca2) Bật/tắt autonomy_bypass_gate — opt-in, default FALSE.
+    BẬT = pending plan-gates của org tự approve portal-side (bỏ chờ người duyệt);
+    watchdog vẫn chạy. Chỉ owner org/admin."""
+    claims = _require_role(request, "tasks.dispatch")
+    if org_role(org_id, claims["sub"], claims["role"] == "admin") != "owner":
+        raise HTTPException(403, "chỉ owner org được đổi autonomy mode")
+    body = await request.json()
+    enabled = bool(body.get("enabled"))
+    _exec(
+        "UPDATE organizations SET autonomy_bypass_gate=%s WHERE id=%s",
+        (enabled, org_id),
+    )
+    return {"ok": True, "orgId": org_id, "autonomyBypassGate": enabled}

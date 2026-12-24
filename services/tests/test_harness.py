@@ -978,4 +978,3 @@ def test_inv4_bot_bỏ_qua_plan_gate(
     con.close()
     hits = [f for f in harness_watch.watchdog_findings() if f["kind"] == "plan_missing"]
     assert hits == []
-
