@@ -151,6 +151,14 @@
     "defaultMessage": "AgentOS",
     "description": "Tên thương hiệu"
   },
+  "shell.chat.captain": {
+    "defaultMessage": "Captain",
+    "description": "Nhãn captain trực room"
+  },
+  "shell.chat.captain-none": {
+    "defaultMessage": "— trống —",
+    "description": "Captain chưa gắn"
+  },
   "shell.chat.empty": {
     "defaultMessage": "Chưa có room nào",
     "description": "Empty rooms"

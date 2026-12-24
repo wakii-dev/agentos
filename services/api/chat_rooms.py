@@ -45,8 +45,21 @@ async def list_rooms(request: Request) -> dict[str, Any]:
     db = _chat_db()
     if not db:
         return {"rooms": []}
-    rooms = _ro_rows(db, "SELECT id, worktree, status, feature, repo FROM rooms "
+    try:
+        rooms = _ro_rows(db, "SELECT id, worktree, status, feature, repo, captain_session_id FROM rooms "
                    "WHERE status='open' ORDER BY created_at DESC LIMIT 100")
+    except Exception:
+        # db cũ chưa qua migration v24 — tự bổ sung cột (idempotent như harness_watch)
+        import sqlite3 as _sq  # guardrail-ignore: db runtime của orca/Wakii
+
+        con = _sq.connect(db)
+        try:
+            con.execute("ALTER TABLE rooms ADD COLUMN captain_session_id TEXT")
+            con.commit()
+            rooms = _ro_rows(db, "SELECT id, worktree, status, feature, repo, captain_session_id FROM rooms "
+                       "WHERE status='open' ORDER BY created_at DESC LIMIT 100")
+        finally:
+            con.close()
     last: dict[str, dict[str, Any]] = {}
     rows = _ro_rows(db, "SELECT room, sender, payload, max(ts) AS ts FROM messages "
                    "GROUP BY room")
@@ -62,6 +75,7 @@ async def list_rooms(request: Request) -> dict[str, Any]:
         out.append({
             "id": r["id"], "worktree": r["worktree"], "status": r["status"],
             "feature": r["feature"], "repo": r["repo"],
+            "captainSessionId": r["captain_session_id"],
             "lastText": tail.get("text"), "lastSender": tail.get("sender"),
             "lastTs": tail.get("ts"),
         })
