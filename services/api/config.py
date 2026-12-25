@@ -1083,6 +1083,15 @@ def get_team_orch_bin() -> str:
     return os.environ.get("AGENTOS_TEAM_ORCH_BIN", "")
 
 
+def get_captain_staffing_minutes() -> int:
+    """(tk_b3c418e35f) INV captain-trực: room worktree không captain seat quá
+    N phút = mồ côi — watchdog tự staffing/escalate. Mặc định 10 phút."""
+    try:
+        return max(1, int(os.environ.get("AGENTOS_CAPTAIN_STAFFING_MINUTES", "10")))
+    except ValueError:
+        return 10
+
+
 def get_claude_projects_dir() -> str:
     """Thư mục transcript claude (~/.claude/projects mặc định)."""
     return os.environ.get("CLAUDE_PROJECTS_DIR", "")
