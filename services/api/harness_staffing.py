@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from services.api.bot_detail import _WAKII_DIRS, _ro_rows
-from services.api.config import get_captain_staffing_minutes
+from services.api.config import get_anti_stall_hours, get_captain_staffing_minutes
 from services.api.orgs import _rows
 
 logger = logging.getLogger("agentos.api.harness_staffing")
@@ -153,3 +153,46 @@ def staff_orphan_rooms(minutes: int | None = None) -> list[dict[str, Any]]:
             }
         )
     return findings
+
+
+def anti_stall_findings(tickets, tc, _ticket_room=None):
+    """(tk_e0e4e56e09/anti-stall Tầng 2) INV9 — room epic open gắn ticket
+    running mà KHÔNG có tin mới quá stall_hours = chết ngâm → escalate.
+    _ticket_room inject cho test (mặc định closure harness_watch._ticket_room)."""
+    from services.api.harness_watch import _ticket_room as _room_of  # noqa: PLC0415
+
+    out = []
+    if tc is None:
+        return out
+    hours = get_anti_stall_hours()
+    cutoff = int(time.time() * 1000) - hours * 3_600_000
+    last_activity = {
+        r["room"]: r["ts"]
+        for r in _ro_rows(tc, "SELECT room, MAX(ts) AS ts FROM messages GROUP BY room")
+    }
+    seen = set()
+    for t in tickets:
+        if t.get("route") != "fullflow" or not t.get("worktree_id"):
+            continue
+        room = (_ticket_room or _room_of)(t)
+        if room in seen:
+            continue
+        seen.add(room)
+        last = last_activity.get(room)
+        if last is None or last >= cutoff:
+            continue  # room còn hoạt động (hoặc chưa có tin nào — INV5 lo)
+        out.append(
+            {
+                "kind": "anti_stall_room",
+                "severity": "error",
+                "message": (
+                    f"Room #{room} của ticket {t['id']} không có tin mới quá "
+                    f"{hours} giờ (tin cuối "
+                    f"{time.strftime('%H:%M %d/%m', time.localtime(last / 1000))}) "
+                    "— chết ngâm, cần captain/staffing can thiệp"
+                ),
+                "ticketId": t["id"],
+                "room": room,
+            }
+        )
+    return out
