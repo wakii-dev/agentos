@@ -84,30 +84,44 @@ def _known_sessions() -> set[str] | None:
     return None
 
 
-def _flat_bots(agents: list[dict[str, Any]], known: set[str] | None = None) -> list[dict[str, Any]]:  # naming-ignore: tên method/key RPC của orca
-    """MỖI AGENT = 1 BOT = 1 BUBBLE (B 2026-12-22: chỉ show bot, không group  # naming-ignore: tên method/key RPC của orca
-    repo — repo/workspace chỉ là NHÃN phụ trên bubble). kind giữ verbatim
-    (terminal | chat) để FE phân biệt chat-được / không."""
-    bots = []
-    # CHỈ SHOW BOT NHẮN ĐƯỢC (B 2026-12-22): terminal không nhận agent.send (naming-ignore: tên method/key RPC của orca)
-    # theo ID → không vẽ lên map (tránh bubble bế tắc).
+def _group_bots(agents: list[dict[str, Any]], known: set[str] | None = None) -> list[dict[str, Any]]:  # naming-ignore: tên method/key RPC của orca
+    """(tk_a28434b2eb) 1 BOT = 1 QUẢ CẦU — group session theo định danh bot
+    (runtime), bên trong là bóng session (sessions[] với
+    sessionId/status/updatedAt/repo). Bot
+    status tổng: working nếu ≥1 session working, else ưu tiên
+    blocked > waiting > done > idle. CHỈ SHOW BOT NHẮN ĐƯỢC (B 2026-12-22):
+    terminal không nhận agent.send  # naming-ignore: tên method/key RPC của orca
+    theo ID → không vẽ."""
     chat_agents = [a for a in agents if a.get("kind") in (None, "chat")]  # naming-ignore: tên method/key RPC của orca
     if known is not None:
         # session đã xoá record (B xoá "Phiên làm việc") nhưng runtime còn giữ
         # trong RAM → zombie, không vẽ
         chat_agents = [a for a in chat_agents if a.get("orcaSessionId") in known]  # naming-ignore: tên method/key RPC của orca
+    groups: dict[str, dict[str, Any]] = {}
     for a in sorted(chat_agents, key=lambda x: x.get("updatedAt") or 0, reverse=True):  # naming-ignore: tên method/key RPC của orca
         state = str(a.get("state") or "")
-        bots.append({
-            "id": a.get("orcaSessionId"),
-            "name": a.get("title") or a.get("agent") or "bot",  # naming-ignore: tên method/key RPC của orca
+        status = state if state in _KNOWN_STATES else "idle"
+        bot_name = str(a.get("agent") or a.get("title") or "bot")  # naming-ignore: tên method/key RPC của orca
+        g = groups.setdefault(bot_name, {
+            "id": bot_name,
+            "name": bot_name,
             "kind": "chat",
-            "repo": a.get("repo") or a.get("workspace") or "",
-            "status": state if state in _KNOWN_STATES else "idle",
-            "bound": True,
             "since": a.get("updatedAt"),
+            "sessions": [],
         })
-    return bots
+        g["sessions"].append({
+            "sessionId": a.get("orcaSessionId"),  # naming-ignore: tên method/key RPC của orca
+            "status": status,
+            "updatedAt": a.get("updatedAt"),
+            "repo": a.get("repo") or a.get("workspace") or "",  # naming-ignore: tên method/key RPC của orca
+        })
+    priority = ("blocked", "waiting", "done", "idle")
+    for g in groups.values():
+        st = [x["status"] for x in g["sessions"]]
+        g["status"] = "working" if "working" in st else next(
+            (p for p in priority if p in st), "idle")
+        g["repo"] = g["sessions"][0]["repo"]  # nhãn phụ bubble (session mới nhất)
+    return list(groups.values())
 
 
 @router.get("/company/live")
@@ -117,11 +131,18 @@ async def company_live(request: Request):
         agents = await _fetch_agents()  # naming-ignore: tên method/key RPC của orca
     except (OrcaRpcError, RuntimeError) as exc:
         raise HTTPException(503, f"orca server không với tới: {exc}") from exc
-    bots = _flat_bots(agents, _known_sessions())  # naming-ignore: tên method/key RPC của orca
+    bots = _group_bots(agents, _known_sessions())  # naming-ignore: tên method/key RPC của orca
     for b in bots:
-        e = _entry(str(b["id"]))
-        if e["last_status"] is not None and b["status"] != e["last_status"]:
-            e["changes"] += 1
-        e["last_status"] = b["status"]
-        b["work"] = {"changes": e["changes"], "chats": e["chats"], "replies": e["replies"]}
+        # worklog per-SESSION giữ nguyên (track_chat theo session id); bot work
+        # = TỔNG các session bên trong
+        changes = chats = replies = 0
+        for sess in b["sessions"]:
+            e = _entry(str(sess["sessionId"]))
+            if e["last_status"] is not None and sess["status"] != e["last_status"]:
+                e["changes"] += 1
+            e["last_status"] = sess["status"]
+            changes += e["changes"]
+            chats += e["chats"]
+            replies += e["replies"]
+        b["work"] = {"changes": changes, "chats": chats, "replies": replies}
     return {"ts": int(time.time() * 1000), "source": "orca", "bots": bots}

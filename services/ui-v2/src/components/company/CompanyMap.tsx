@@ -3,6 +3,7 @@
 /* eslint-disable formatjs/no-literal-string-in-jsx */
 import { memo, useEffect, useRef, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
+import { SessionGhosts } from "@/components/company/SessionGhosts";
 import type { BotBubble, BotStatus, CompanyMapData } from "@/lib/companyTypes";
 import { BotSettingsModal } from "@/components/company/BotSettingsModal";
 import { BotDetail } from "@/components/company/BotDetail";
@@ -153,8 +154,7 @@ function BotCard({ bot, selected, glowId, onSelect }: {
   );
 }
 
-/** Bubble = bot: tên session + nhãn repo/kind + card. Memo để poll không re-render. */
-const Bubble = memo(function Bubble({ bot, accent, size, selected, gates, onSelect }: {
+/** Bubble = bot (memo — poll không re-render). */ const Bubble = memo(function Bubble({ bot, accent, size, selected, gates, onSelect }: {
   bot: BotBubble;
   accent: string;
   size: number;
@@ -175,6 +175,7 @@ const Bubble = memo(function Bubble({ bot, accent, size, selected, gates, onSele
         {bot.kind === "terminal" ? "⌘" : "💬"} {bot.name}
       </h3>
       {bot.repo && <p className="bbgo-repo-url">{bot.repo}</p>}
+      <SessionGhosts bot={bot} />
       <div className="bbgo-card-slot">
         <svg viewBox="0 0 220 126" className="bbgo-team-svg" preserveAspectRatio="xMidYMid meet"
              role="group" aria-label={`bot-${bot.id}`}>
@@ -193,14 +194,9 @@ const Bubble = memo(function Bubble({ bot, accent, size, selected, gates, onSele
     </section>
   );
 }, (a, b) =>
-  a.size === b.size &&
-  a.accent === b.accent &&
-  a.selected === b.selected &&
-  a.gates === b.gates &&
-  a.bot.id === b.bot.id &&
-  a.bot.name === b.bot.name &&
-  a.bot.repo === b.bot.repo &&
-  a.bot.status === b.bot.status);
+  a.size === b.size && a.accent === b.accent && a.selected === b.selected &&
+  a.gates === b.gates && a.bot.id === b.bot.id && a.bot.name === b.bot.name &&
+  a.bot.repo === b.bot.repo && a.bot.status === b.bot.status);
 
 const Z_MIN = 0.5;
 const Z_MAX = 2.5;

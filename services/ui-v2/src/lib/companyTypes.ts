@@ -41,6 +41,8 @@ export type BotBubble = {
   since?: number;
   /** khối lượng việc trong ngày (portal tự quan sát): đổi status + tin gửi/nhận */
   work?: { changes: number; chats: number; replies: number };
+  /** (tk_a28434b2eb) bóng session bên trong quả cầu bot — group theo định danh bot */
+  sessions?: { sessionId: string; status: string; updatedAt?: number; repo: string }[];
 };
 
 /** Nguồn dữ liệu: `orca` = agent.list thật; `db` = repos PG (idle); `mock` = mock. */ // naming-ignore: tên field/key của orca

@@ -558,6 +558,36 @@ body,
   pointer-events: none;
 }
 
+.bbgo-sessions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: center;
+  padding: 0 8px 4px;
+}
+
+.bbgo-session-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--muted, #9ca3af);
+}
+
+.bbgo-session-dot i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+  background: var(--muted, #9ca3af);
+}
+
+.bbgo-session-dot.st-working i { background: #22c55e; }
+.bbgo-session-dot.st-blocked i { background: #ef4444; }
+.bbgo-session-dot.st-waiting i { background: #eab308; }
+.bbgo-session-dot.st-done i { background: #3b82f6; }
+.bbgo-session-dot.st-idle i { background: #6b7280; }
+
 /* URL git nhỏ dưới tên repo */
 .bbgo-repo-url {
   color: rgba(203, 213, 225, 0.55);
