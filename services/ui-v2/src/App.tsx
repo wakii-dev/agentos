@@ -4,6 +4,7 @@ import { createOrg, fetchGates, fetchMe, fetchOrgs, fetchWatchdog, logout, resol
 import { useCompanySnapshot } from "@/lib/useCompanySnapshot";
 import { CompanyMap } from "@/components/company/CompanyMap";
 import { GatesBar } from "@/components/company/GatesBar";
+import { SeatsRoster } from "@/components/company/SeatsRoster";
 import { MyTasksDrawer } from "@/components/company/MyTasksDrawer";
 import { SessionPanel } from "@/components/company/SessionPanel";
 import { TicketForm } from "@/components/company/TicketForm";
@@ -199,6 +200,7 @@ export default function App() {
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           {/* (tk_9dee3b2bac) gates chuyển vào panel chat theo bot — chỉ findings
               + gate chưa gán bot mới còn ở đây (fallback) */}
+          <SeatsRoster orgId={activeOrg?.id ?? null} />
           <GatesBar gates={scopedGates.filter((g) => !g.botId)}
                     sentIds={sentGateIds} findings={scopedFindings}
                     unassigned

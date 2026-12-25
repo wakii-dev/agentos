@@ -455,6 +455,30 @@
     "defaultMessage": "Organizations (dự án)",
     "description": "Tiêu đề quản org"
   },
+  "shell.seats.empty": {
+    "defaultMessage": "Chưa có seat nào trong các room của org",
+    "description": "Rỗng"
+  },
+  "shell.seats.ended": {
+    "defaultMessage": "ended",
+    "description": "Seat đã kết thúc"
+  },
+  "shell.seats.live": {
+    "defaultMessage": "live",
+    "description": "Seat đang chạy"
+  },
+  "shell.seats.stale-note": {
+    "defaultMessage": "Pane chết phản ánh chậm một nhịp (nguồn registration, không phải runtime).",
+    "description": "Ghi chú giới hạn nguồn panes"
+  },
+  "shell.seats.stall": {
+    "defaultMessage": "stall",
+    "description": "Seat live nhưng room im hoạt động quá lâu"
+  },
+  "shell.seats.title": {
+    "defaultMessage": "Seats",
+    "description": "Tiêu đề seats roster"
+  },
   "shell.session.chat-here": {
     "defaultMessage": "Nhắn tin cho worker…",
     "description": "Placeholder chat session"
