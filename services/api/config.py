@@ -1091,6 +1091,11 @@ def get_chat_stall_minutes() -> int:
         return 15
 
 
+def get_wakii_event_webhook() -> str:
+    """(item #68) Webhook portal → Wakii cho sự kiện điều phối. Rỗng = tắt."""
+    return os.environ.get("AGENTOS_WAKII_EVENT_WEBHOOK", "")
+
+
 def get_captain_staffing_minutes() -> int:
     """(tk_b3c418e35f) INV captain-trực: room worktree không captain seat quá
     N phút = mồ côi — watchdog tự staffing/escalate. Mặc định 10 phút."""
