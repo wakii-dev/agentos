@@ -77,6 +77,8 @@ export default defineConfig(({ command }) => ({
   },
   server: {
     port: 5273,
+    // Cho phép truy cập qua ngrok tunnel (host đổi mỗi lần restart).
+    allowedHosts: true,
     // Local dev proxy: FE gọi /api/* → API (port-forward svc/agentos-api 8080:8000).
     proxy: {
       "/api": {

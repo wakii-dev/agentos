@@ -39,15 +39,15 @@ with (Path(__file__).parent / "harness_playbooks.json").open(encoding="utf-8") a
 # Phase template canonical — DAG do CODE sinh, captain/bot chỉ điền văn bản.
 PHASE_TEMPLATES: dict[str, list[dict[str, Any]]] = {
     "fullflow": [
-        {"key": "shape", "title": "Shape — requirements + design", "kind": "bot"},
+        {"key": "shape", "title": "Shape — requirements + design", "kind": "bot", "checkpoint": True},
         {"key": "build", "title": "Build — code theo design", "kind": "bot"},
         {"key": "quality_gate", "title": "Quality gate — typecheck/test", "kind": "bot"},
-        {"key": "mr", "title": "MR — commit + MR vào target branch", "kind": "bot"},
+        {"key": "mr", "title": "MR — commit + MR vào target branch", "kind": "bot", "checkpoint": True},
         {"key": "review", "title": "Review — duyệt MR vào ci", "kind": "checkpoint"},
     ],
     "quickfix": [
         {"key": "fix", "title": "Fix nhanh trên worktree main", "kind": "bot"},
-        {"key": "mr", "title": "Branch + commit + MR vào target branch", "kind": "bot"},
+        {"key": "mr", "title": "Branch + commit + MR vào target branch", "kind": "bot", "checkpoint": True},
     ],
     "discovery": [
         {"key": "analysis", "title": "Phân tích yêu cầu + impact", "kind": "bot"},
@@ -199,9 +199,23 @@ async def _sync_ticket_statuses() -> None:
                 continue
             if kind_by_key.get(k) == "checkpoint":
                 continue  # gate người thật (B chốt: fullflow theo execute flow) — không giao bot
+            # (tk_b895c72e0a/CK1) checkpoint-per-step: phase trước có flag
+            # checkpoint phải ĐÃ approved (gate_decisions) trước khi kế dispatch
+            template_by_key = {ph["key"]: ph for ph in PHASE_TEMPLATES.get(t.get("route") or "", [])}
             prev_ok = all(
                 (by_key.get(p) or {}).get("status") == "completed" for p in keys[:i]
             )
+            if prev_ok:
+                for p in keys[:i]:
+                    if template_by_key.get(p, {}).get("checkpoint"):
+                        approved = _rows(
+                            "SELECT 1 FROM gate_decisions WHERE ticket_id=%s "
+                            "AND action='approved' AND gate_id LIKE %s LIMIT 1",
+                            (t["id"], f"%/{p}"),
+                        )
+                        if not approved:
+                            prev_ok = False
+                            break
             if not prev_ok or i == 0:
                 continue  # phase đầu dispatch lúc tạo ticket, không ở 'ready'
             if not identity:
@@ -262,6 +276,47 @@ def _emit_gate_waiting(findings: list[dict[str, Any]]) -> None:
             })
 
 
+def _checkpoint_waiting_findings(
+    tickets: list[dict[str, Any]], live: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """(tk_b895c72e0a/CK1) Flagged phase completed mà chưa có gate_decisions
+    approved → finding checkpoint_waiting cho hàng "Chờ bạn"; SLA 4h escalate."""
+    out: list[dict[str, Any]] = []
+    for t in tickets:
+        template = PHASE_TEMPLATES.get(t.get("route") or "", [])
+        for ph in template:
+            if not ph.get("checkpoint") or ph.get("kind") == "checkpoint":
+                continue  # kind checkpoint có luồng approve riêng (review/proposal)
+            key = ph["key"]
+            done = any(
+                (r.get("status") or "") == "completed"
+                and str(r.get("task_title") or "").startswith(f"{t['id']}/{key}")
+                for r in live
+            )
+            if not done:
+                continue
+            approved = _rows(
+                "SELECT 1 FROM gate_decisions WHERE ticket_id=%s "
+                "AND action='approved' AND gate_id LIKE %s LIMIT 1",
+                (t["id"], f"%/{key}"),
+            )
+            if approved:
+                continue
+            out.append(
+                {
+                    "kind": "checkpoint_waiting",
+                    "severity": "warning",
+                    "message": (
+                        f"Checkpoint '{key}' của ticket {t['id']} chờ duyệt "
+                        "(decided_by người thật — SLA 4h quá hạn escalate)"
+                    ),
+                    "ticketId": t["id"],
+                    "phase": key,
+                }
+            )
+    return out
+
+
 def watchdog_findings() -> list[dict[str, Any]]:
     """Lưới an toàn cuối: assert invariant trên dữ liệu orca sống.
 
@@ -290,6 +345,9 @@ def watchdog_findings() -> list[dict[str, Any]]:
     )
     dispatched_ids = {r["id"] for r in live}
     inflight: dict[tuple[str, str], int] = {}
+    # (tk_b895c72e0a/CK1) checkpoint-per-step — finding "Chờ bạn" (GatesBar
+    # render sẵn) cho flagged phase completed chưa approved; SLA 4h trong message.
+    findings.extend(_checkpoint_waiting_findings(tickets, live))
     tc = _team_chat_db()  # INV 5: worktree epic mà room chat mở khớp thiếu
     open_rooms = ({r["id"] for r in _ro_rows(tc, "SELECT id FROM rooms WHERE status='open'")}
                   if tc else None)
