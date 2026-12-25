@@ -10,19 +10,22 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import sqlite3  # guardrail-ignore: db runtime của orca/Wakii
 import time
 from pathlib import Path
 from typing import Any
 
 from services.api.bot_detail import (
     OrcaRpcError,
-    _WAKII_DIRS,
     _fetch_run_tasks,
     _mutate,
     _orchestration_db,
     _portal_identity,
     _ro_rows,
+)
+from services.api.harness_staffing import (  # noqa: F401 — re-export cho harness.py
+    _team_chat_db,
+    open_room_for_worktree,
+    staff_orphan_rooms,
 )
 from services.api.orgs import _exec, _rows
 
@@ -118,45 +121,6 @@ def _inflight_quickfix_task(org_id: str, exclude_ticket: str) -> str | None:
         if root and root in live_ids:
             return root
     return None
-
-
-def _team_chat_db() -> Path | None:
-    for d in _WAKII_DIRS:
-        p = d / "team-chat" / "team-chat.db"
-        if p.exists():
-            return p
-    return None
-
-
-def open_room_for_worktree(name: str, path: str, repo: str, feature: str,
-                           captain_session_id: str = "") -> str | None:
-    """Room team-chat cho worktree mới (B chốt: tạo worktree = mở room), idempotent
-    (DB-only CEO 10/11) — room gắn worktree + captain; db cũ thiếu cột → tự ALTER."""
-    if (db := _team_chat_db()) is None:
-        return None
-    con = sqlite3.connect(db, timeout=5.0)  # guardrail-ignore: db runtime của orca/Wakii
-    try:
-        con.execute("PRAGMA busy_timeout=5000")
-        try:
-            con.execute("ALTER TABLE rooms ADD COLUMN captain_session_id TEXT")
-        except sqlite3.OperationalError:  # guardrail-ignore: db runtime của orca/Wakii
-            pass  # cột đã có (migration app chạy trước)
-        con.execute(
-            "INSERT OR IGNORE INTO rooms (id, worktree, status, feature, repo, meta, "
-            "created_at, captain_session_id) VALUES (?,?,'open',?,?,?,?,?)",
-            (name[:32], path, feature[:200], repo, json.dumps({"harness": True}),
-             int(time.time() * 1000), captain_session_id or None))
-        con.execute(  # argonaut INSERT OR IGNORE room bare (captain NULL) → backfill
-            "UPDATE rooms SET captain_session_id=?, feature=COALESCE(feature,?), "
-            "repo=COALESCE(repo,?) WHERE id=? "
-            "AND (captain_session_id IS NULL OR captain_session_id='')",
-            (captain_session_id or None, feature[:200], repo, name[:32]))
-        con.commit()
-    except sqlite3.Error:  # guardrail-ignore: db runtime của orca/Wakii
-        return None
-    finally:
-        con.close()
-    return name[:32]
 
 
 async def _sync_ticket_statuses() -> None:
@@ -277,6 +241,10 @@ def watchdog_findings() -> list[dict[str, Any]]:
         "SELECT id, org_id, route, title, worktree_id, root_task_id FROM tickets "
         "WHERE status IN ('running', 'open')"
     )
+    # INV 7 (tk_b3c418e35f staffing-on-create — harness_staffing; delegate qua
+    # binding module này để test monkeypatch được)
+    if _team_chat_db() is not None:
+        findings.extend(staff_orphan_rooms())
     if not tickets:
         return findings
     # INV1 đếm cả task ready (chờ dispatch): ticket open + ticket running cùng

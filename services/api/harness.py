@@ -87,9 +87,13 @@ async def _ensure_worktree(
         raise OrcaRpcError("worktree.create không trả id")
     wt_path = wt.get("path") or (wt_id.split("::", 1)[-1] if "::" in wt_id else "")
     if wt_path:
+        # staffing-on-create (tk_b3c418e35f): seat + BRIEF việc đầu cùng tick
+        title = ticket["title"] if ticket else name
         open_room_for_worktree(
-            name, wt_path, repo, ticket["title"] if ticket else name,
+            name, wt_path, repo, title,
             captain_session_id=bot_id,
+            brief=(f"[TICKET:{ticket_id}] [BRIEF] {title} — captain: làm theo "
+                   "protocol [PLAN]/[DONE] trong room này; spec xem trên portal."),
         )
     _exec("UPDATE tickets SET worktree_id=%s WHERE id=%s", (wt_id, ticket_id))
     return wt_id

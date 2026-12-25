@@ -10,11 +10,12 @@ import json
 
 import psycopg
 import pytest
+import time
 from fastapi.testclient import TestClient
 
 from services.api import app as app_mod, auth_routes
 from services.tests.harness_mocks import _mock_expander
-from services.api import bot_detail, harness, harness_watch, orgs
+from services.api import bot_detail, harness, harness_staffing, harness_watch, orgs
 from services.api.auth_local import hash_password
 from services.api.config import get_db_url
 
@@ -264,7 +265,7 @@ def test_worktree_mở_room_team_chat(
     )
     con.commit()
     con.close()
-    monkeypatch.setattr(harness_watch, "_team_chat_db", lambda: db)
+    monkeypatch.setattr(harness_staffing, "_team_chat_db", lambda: db)
 
     room_id = harness_watch.open_room_for_worktree(
         "epic-abc123", "/tmp/wt/epic", "agentos", "Feature lớn", captain_session_id="sess_b1")
