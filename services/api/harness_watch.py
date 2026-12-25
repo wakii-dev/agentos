@@ -28,6 +28,7 @@ from services.api.harness_staffing import (  # noqa: F401 — re-export cho harn
     staff_orphan_rooms,
 )
 from services.api.orgs import _exec, _rows
+from services.api.portal_events import post_event
 
 logger = logging.getLogger("agentos.api.harness_watch")
 
@@ -130,7 +131,7 @@ async def _sync_ticket_statuses() -> None:
     Chạy kèm poll watchdog. Advance chỉ khi: ticket running + có bot gắn +
     phase kế đang 'ready' (completed trước nó xong)."""
     tickets = _rows(
-        "SELECT id, org_id, route, root_task_id, bot_id FROM tickets WHERE status='running'"
+        "SELECT id, org_id, route, title, root_task_id, bot_id FROM tickets WHERE status='running'"
     )
     if not tickets:
         return
@@ -167,6 +168,12 @@ async def _sync_ticket_statuses() -> None:
             except (OrcaRpcError, asyncio.TimeoutError):
                 pass  # ticket đã done — root sót lại chỉ cosmetic, không chặn hội tụ
             _exec("UPDATE tickets SET status='done' WHERE id=%s", (t["id"],))
+            # (item #68) pilot ticket converge → webhook pilot_done (fail im lặng)
+            if "Pilot" in (t.get("title") or ""):
+                post_event("pilot_done", {
+                    "ticketId": t["id"],
+                    "metricsPath": "v5-pilot-dashboard.html",
+                })
             continue
         if "failed" in statuses:
             _exec("UPDATE tickets SET status='failed' WHERE id=%s", (t["id"],))
@@ -232,6 +239,29 @@ async def advance_tick_loop(interval_s: float = 15.0) -> None:
         await advance_tick_once()
 
 
+_gate_wait_notified: set[str] = set()
+_GATE_HALF_SLA_MIN = {"plan": 120, "ask": 720}
+
+
+def _emit_gate_waiting(findings: list[dict[str, Any]]) -> None:
+    """(item #68) gates pending quá nửa SLA → post_event gate_waiting 1 lần."""
+    tc = _team_chat_db()
+    if tc is None:
+        return
+    now = int(time.time() * 1000)
+    for g in _ro_rows(tc, "SELECT id, kind, created_at FROM gates WHERE status='pending'"):
+        kind = g.get("kind") or "plan"
+        half = _GATE_HALF_SLA_MIN.get(kind, 120)
+        minutes = (now - (g.get("created_at") or 0)) // 60_000
+        if minutes >= half and g.get("id") not in _gate_wait_notified:
+            _gate_wait_notified.add(g["id"])
+            post_event("gate_waiting", {
+                "ticketId": "",
+                "gateKind": kind,
+                "waitingMinutes": minutes,
+            })
+
+
 def watchdog_findings() -> list[dict[str, Any]]:
     """Lưới an toàn cuối: assert invariant trên dữ liệu orca sống.
 
@@ -245,6 +275,9 @@ def watchdog_findings() -> list[dict[str, Any]]:
     # binding module này để test monkeypatch được)
     if _team_chat_db() is not None:
         findings.extend(staff_orphan_rooms())
+    # (item #68) gate chờ quá nửa SLA → webhook gate_waiting (fire 1 lần/gate,
+    # fail im lặng). SLA gate 4h → 2h; ASK 24h → 12h.
+    _emit_gate_waiting(findings)
     if not tickets:
         return findings
     # INV1 đếm cả task ready (chờ dispatch): ticket open + ticket running cùng

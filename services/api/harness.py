@@ -45,6 +45,7 @@ from services.api.harness_watch import (
     watchdog_findings,
 )
 from services.api.orgs import _exec, _rows, org_role
+from services.api.portal_events import post_event
 
 # re-export cho test + bot_detail (API công khai của harness)
 __all__ = [
@@ -186,6 +187,13 @@ async def create_ticket(request: Request) -> dict[str, Any]:
         _exec("UPDATE tickets SET status='failed' WHERE id=%s", (ticket_id,))
         raise HTTPException(502, f"expand lỗi: {exc}") from exc
 
+    # (item #68) webhook portal → Wakii — fire-and-forget, fail im lặng
+    post_event("ticket_created", {
+        "ticketId": ticket_id,
+        "orgId": org_id,
+        "route": route,
+        "botId": bot_id or "",
+    })
     return {
         "ticketId": ticket_id,
         "route": route,
