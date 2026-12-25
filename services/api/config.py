@@ -1083,6 +1083,14 @@ def get_team_orch_bin() -> str:
     return os.environ.get("AGENTOS_TEAM_ORCH_BIN", "")
 
 
+def get_chat_stall_minutes() -> int:
+    """(tk_9b24ee448f/V4) Seat live mà room không activity quá N phút = stall."""
+    try:
+        return max(1, int(os.environ.get("AGENTOS_CHAT_STALL_MINUTES", "15")))
+    except ValueError:
+        return 15
+
+
 def get_captain_staffing_minutes() -> int:
     """(tk_b3c418e35f) INV captain-trực: room worktree không captain seat quá
     N phút = mồ côi — watchdog tự staffing/escalate. Mặc định 10 phút."""
