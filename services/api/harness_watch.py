@@ -16,7 +16,6 @@ from typing import Any
 
 from services.api.bot_detail import (
     OrcaRpcError,
-    _fetch_run_tasks,
     _mutate,
     _orchestration_db,
     _portal_identity,
@@ -29,6 +28,8 @@ from services.api.harness_invariants import (
     work_done_ticket_open,
 )
 import services.api.harness_invariants as _inv_mod  # noqa: PLC0415 — seam repos
+from services.api.config_tunables import tick_interval_s
+from services.api.tick_cache import fetch_run_tasks_cached
 from services.api.harness_staffing import (  # noqa: F401 — re-export cho harness.py
     _team_chat_db,
     open_room_for_worktree,
@@ -160,7 +161,7 @@ async def _sync_ticket_statuses() -> None:
         run_id = _org_run_id(t["org_id"])
         if run_id not in tasks_cache:
             try:
-                tasks_cache[run_id] = await _fetch_run_tasks(run_id)
+                tasks_cache[run_id] = await fetch_run_tasks_cached(run_id)
             except (OrcaRpcError, asyncio.TimeoutError):
                 tasks_cache[run_id] = []
         family = [
@@ -261,18 +262,18 @@ async def _sync_ticket_statuses() -> None:
 
 
 async def advance_tick_once() -> None:
-    """1 nhịp tick: hội tụ + advance. Lỗi orca/PG chỉ log — tick sau thử lại."""
+    """1 nhịp tick: hội tụ + advance — lỗi orca/PG chỉ log, tick sau thử lại."""
     try:
         await _sync_ticket_statuses()
     except (OrcaRpcError, asyncio.TimeoutError, RuntimeError) as exc:
         logger.warning("advance tick lỗi (tick sau thử lại): %s", exc)
 
 
-async def advance_tick_loop(interval_s: float = 15.0) -> None:
-    """Server-side tick — phase kế tự dispatch KHÔNG cần portal mở (poll FE
-    chỉ là UI refresh; vòng lặp làm việc sống trong api process)."""
+
+async def advance_tick_loop(interval_s: float | None = None) -> None:
+    """Server-side tick — phase kế tự dispatch không cần portal mở (loop sống trong api process)."""
     while True:
-        await asyncio.sleep(interval_s)
+        await asyncio.sleep(interval_s if interval_s is not None else tick_interval_s())
         await advance_tick_once()
 
 

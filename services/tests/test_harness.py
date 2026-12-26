@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from services.api import app as app_mod, auth_routes
 from services.tests.harness_mocks import _mock_expander
 from services.api import bot_detail, harness, harness_staffing, harness_watch, orgs
+from services.api import tick_cache as tick_cache_mod
 from services.api.auth_local import hash_password
 from services.api.config import get_db_url
 
@@ -32,7 +33,10 @@ def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
 
 @pytest.fixture(autouse=True)
 def _clean_tickets() -> None:
+    # (tk_508ff2bdc8) tick cache module-level — phải sạch giữa các test
+    tick_cache_mod.clear_run_tasks_cache()
     yield
+    tick_cache_mod.clear_run_tasks_cache()
     with psycopg.connect(get_db_url()) as conn, conn.cursor() as cur:
         cur.execute("DELETE FROM ticket_repos WHERE ticket_id LIKE %s", (f"{TK}%",))
         cur.execute("DELETE FROM gate_decisions WHERE ticket_id LIKE %s", (f"{TK}%",))
@@ -391,7 +395,7 @@ def test_ticket_hội_tụ_trạng_thái_theo_dag(
             {"id": body["phases"][1]["taskId"], "status": "completed", "parent_id": root},
         ]
 
-    monkeypatch.setattr(harness_watch, "_fetch_run_tasks", fake_tasks)
+    monkeypatch.setattr(tick_cache_mod, "_fetch_run_tasks", fake_tasks)
     monkeypatch.setattr(harness_watch, "_ro_rows", lambda *_a, **_k: [])
     import anyio
 
@@ -572,7 +576,7 @@ def test_advance_tự_dispatch_phase_sau(
              "task_title": f"{body['ticketId']}/mr — Branch + commit"},
         ]
 
-    monkeypatch.setattr(harness_watch, "_fetch_run_tasks", fake_tasks)
+    monkeypatch.setattr(tick_cache_mod, "_fetch_run_tasks", fake_tasks)
     monkeypatch.setattr(harness_watch, "_ro_rows", lambda *_a, **_k: [])
 
     import anyio
@@ -611,7 +615,7 @@ def test_advance_không_chạy_khi_ticket_không_bot(
              "task_title": f"{body['ticketId']}/mr — MR"},
         ]
 
-    monkeypatch.setattr(harness_watch, "_fetch_run_tasks", fake_tasks)
+    monkeypatch.setattr(tick_cache_mod, "_fetch_run_tasks", fake_tasks)
     monkeypatch.setattr(harness_watch, "_ro_rows", lambda *_a, **_k: [])
     import anyio
     anyio.run(harness_watch._sync_ticket_statuses)
@@ -634,6 +638,7 @@ def test_advance_tick_once_nuốt_lỗi_orca(monkeypatch: pytest.MonkeyPatch) ->
         calls.append("ok")
 
     monkeypatch.setattr(harness_watch, "_sync_ticket_statuses", boom)
+    monkeypatch.setattr(harness_watch, "_rows", lambda *a, **k: [{"id": "t"}])  # (tk_508ff2bdc8) early-exit cần ticket running
     anyio.run(harness_watch.advance_tick_once)
     monkeypatch.setattr(harness_watch, "_sync_ticket_statuses", ok)
     anyio.run(harness_watch.advance_tick_once)
@@ -760,7 +765,7 @@ def test_tick_không_giao_checkpoint_cho_bot(
              "task_title": f"{tid}/review — Review"},
         ]
 
-    monkeypatch.setattr(harness_watch, "_fetch_run_tasks", fake_tasks)
+    monkeypatch.setattr(tick_cache_mod, "_fetch_run_tasks", fake_tasks)
     monkeypatch.setattr(harness_watch, "_ro_rows", lambda *_a, **_k: [])
     import anyio
     anyio.run(harness_watch._sync_ticket_statuses)
@@ -810,7 +815,7 @@ def test_approve_checkpoint_người_thật(
         ]
 
     monkeypatch.setattr(harness, "_fetch_run_tasks", fake_tasks)
-    monkeypatch.setattr(harness_watch, "_fetch_run_tasks", fake_tasks)
+    monkeypatch.setattr(tick_cache_mod, "_fetch_run_tasks", fake_tasks)
     monkeypatch.setattr(harness_watch, "_ro_rows", lambda *_a, **_k: [])
     r2 = client.post(f"/harness/tickets/{tid}/approve", json={"note": "MR ổn"})
     assert r2.status_code == 200, r2.text
@@ -928,7 +933,7 @@ def test_inv4_bot_bỏ_qua_plan_gate(
     async def fake_tasks(run_id: str) -> list[dict]:
         return []
 
-    monkeypatch.setattr(harness_watch, "_fetch_run_tasks", fake_tasks)
+    monkeypatch.setattr(tick_cache_mod, "_fetch_run_tasks", fake_tasks)
     from services.api.bot_detail import _ro_rows as real_ro  # reader sqlite thật
 
     def fake_ro(db_path, sql, args=()):
