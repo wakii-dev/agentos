@@ -76,7 +76,7 @@ def test_create_ticket_ban_ticket_created(
     from services.tests.harness_mocks import _mock_expander
     _mock_expander(monkeypatch, counter)
     r = client.post("/harness/tickets", json={
-        "orgId": org_setup, "route": "quickfix", "title": "T", "spec": "s",
+        "orgId": org_setup, "route": "quickfix", "title": "T", "spec": "s\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban",
         "repos": ["agentos"]})
     assert r.status_code == 200, r.text
     kinds = [k for k, _ in fired]

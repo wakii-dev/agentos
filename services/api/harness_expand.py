@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import sqlite3  # guardrail-ignore: db runtime của orca/Wakii
 import time
 from typing import Any
@@ -20,6 +21,55 @@ logger = logging.getLogger(__name__)
 
 
 _BACKOFF_S = (2, 5)
+
+
+# (tk_b80c956d4c / G3) Contract template validator — spec ticket thiếu mục
+# bắt buộc → 422 kèm danh sách mục thiếu, KHÔNG tạo ticket. Nguồn sự thật
+# DUY NHẤT của format intake (Unification #263); tham chiếu spec tổ chức chỉ
+# ép khi ticket thuộc epic D1-D3/Epic UI (keyword gate, tránh false positive).
+_G3_REQUIRED_SECTIONS = (
+    ("Consistency check", "mục 'Consistency check' (không tạo nguồn sự thật thứ hai — Unification #263)"),
+    ("Verify", "mục '## Verify' (điều kiện hoàn thành đo được)"),
+)
+_G3_EPIC_KEYWORD_RE = r"\b(D[1-3]|Epic[ _-]?UI)\b"
+_G3_SPEC_REF_RE = r"(PLAN\s*v?2\.1|MASTER-ORG-SPEC)"
+
+
+def intake_precheck(org_id: str, title: str, spec: str) -> dict[str, Any] | None:
+    """(tk_b80c956d4c / G3) precheck intake trước INSERT/expand.
+
+    1. Contract template validator — spec thiếu mục bắt buộc → 422 kèm danh
+       sách mục thiếu (không tốn attempts retry, không tạo ticket).
+    2. Idempotent title — ticket cùng org cùng title đang open/running → trả
+       response 200 existed:true (client retry/double-submit an toàn).
+    Trả None = đạt, tiếp tục tạo."""
+    missing = required_spec_sections(spec, title)
+    if missing:
+        raise HTTPException(422, "spec thiếu mục bắt buộc: " + "; ".join(missing))
+    from services.api.harness import _rows  # import muộn — tránh cycle
+
+    dup = _rows(
+        "SELECT id FROM tickets WHERE org_id=%s AND title=%s "
+        "AND status IN ('open','running') LIMIT 1",
+        (org_id, title),
+    )
+    if dup:
+        return {"ticketId": dup[0]["id"], "existed": True}
+    return None
+
+
+def required_spec_sections(spec: str, title: str = "") -> list[str]:
+    """Danh sách mục bắt buộc còn thiếu trong spec ticket (rỗng = đạt)."""
+    text = f"{title}\n{spec}"
+    missing = [
+        label for label, _hint in _G3_REQUIRED_SECTIONS
+        if not re.search(label.replace(" ", r"\s+"), text, re.IGNORECASE)
+    ]
+    if re.search(_G3_EPIC_KEYWORD_RE, text, re.IGNORECASE) and not re.search(
+        _G3_SPEC_REF_RE, text, re.IGNORECASE
+    ):
+        missing.append("tham chiếu PLAN v2.1 hoặc MASTER-ORG-SPEC (bắt buộc với D1-D3/Epic UI)")
+    return missing
 
 
 async def expand_with_retry(
@@ -70,15 +120,34 @@ async def _create_phase_tasks(
     identity = await _portal_identity()
     await _mutate("orchestration.runUse", {"id": run_id, "from": identity})
 
+    # (root-cause trùng DAG lần 2) taskCreate timeout ≠ không tạo — attempt kế
+    # tạo lại = NHÂN BẢN (case thật tk_48f614db2d: 3 analysis + 2 proposal).
+    # Adopt theo title toàn run: title là định danh duy nhất per ticket/phase.
+    root_title = f"TICKET {ticket_id}: {ticket['title']}"
+    adopted: dict[str, str] = {}
+    try:
+        for x in await _fetch_run_tasks(run_id):
+            title = x.get("task_title") or ""
+            if (x.get("status") or "").lower() in ("ready", "pending") and (
+                title == root_title or title.startswith(f"{ticket_id}/")
+            ):
+                adopted[title] = x["id"]
+    except (OrcaRpcError, asyncio.TimeoutError):
+        adopted = {}  # không đọc được run tasks → hành xử như cũ (tạo mới)
+
     # task cha = ticket (định danh flow, kiểu RAI session)
-    root_res = await _mutate(
-        "orchestration.taskCreate",
-        {
-            "spec": f"[TICKET:{ticket_id}] {ticket['title']}\nroute: {route}\n\n{spec}",
-            "taskTitle": f"TICKET {ticket_id}: {ticket['title']}",
-            "callerTerminalHandle": identity,
-        },
-    )
+    if root_title in adopted:
+        root_res = {"task": {"id": adopted[root_title]}}
+        logger.info("expand adopt existing root %s cho %s", adopted[root_title], ticket_id)
+    else:
+        root_res = await _mutate(
+            "orchestration.taskCreate",
+            {
+                "spec": f"[TICKET:{ticket_id}] {ticket['title']}\nroute: {route}\n\n{spec}",
+                "taskTitle": root_title,
+                "callerTerminalHandle": identity,
+            },
+        )
     root = root_res.get("task") or root_res
     root_id = root.get("id") or ""
     _exec("UPDATE tickets SET root_task_id=%s WHERE id=%s", (root_id, ticket_id))
@@ -86,7 +155,8 @@ async def _create_phase_tasks(
     # (tk_922d6a407d) task đã tạo trong lần expand lỗi lần nữa phải bị khóa lại —
     # không để DAG mồ côi 'sẵn sàng' sống sót khi tạo ticket thành công 502 (ca P0.1 trùng)
     created_ids = created_out if created_out is not None else []
-    created_ids.append(root_id)
+    if root_title not in adopted:
+        created_ids.append(root_id)  # adopt root predates attempt — không block khi fail
     prev_phase_id: str | None = None
     phase_ids: list[dict[str, Any]] = []
     room_directive = (
@@ -110,6 +180,15 @@ async def _create_phase_tasks(
             # KHÔNG vào deps — nó là container (không ai complete nó), phase 1
             # phải ready ngay để dispatch được (bug smoke 2026-12-22).
             params["deps"] = json.dumps([prev_phase_id])
+        existing_id = adopted.get(params["taskTitle"])
+        if existing_id:
+            # (root-cause trùng DAG) phase task cùng title còn sống từ attempt
+            # trước — adopt, KHÔNG tạo bản thứ hai
+            res = {"task": {"id": existing_id}}
+            logger.info("expand adopt existing task %s cho %s", existing_id, params["taskTitle"])
+            prev_phase_id = existing_id
+            phase_ids.append({"phase": ph["key"], "taskId": existing_id, "kind": ph["kind"]})
+            continue
         try:
             res = await _mutate("orchestration.taskCreate", params)
         except (OrcaRpcError, asyncio.TimeoutError):

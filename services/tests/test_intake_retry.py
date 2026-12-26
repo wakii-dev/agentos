@@ -44,7 +44,7 @@ def test_expand_fail_1_roi_ok_attempts_2(
     monkeypatch.setattr(harness_expand.asyncio, "sleep", fake_sleep)
 
     r = client.post("/harness/tickets", json={
-        "orgId": org_setup, "route": "quickfix", "title": "Retry OK", "spec": "s",
+        "orgId": org_setup, "route": "quickfix", "title": "Retry OK", "spec": "s\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban",
         "repos": ["agentos"], "botId": "sess_bot1"})
     assert r.status_code == 200, r.text
     assert r.json()["attempts"] == 2
@@ -75,7 +75,7 @@ def test_expand_fail_het_attempts_502_sach(
     monkeypatch.setattr(harness_expand.asyncio, "sleep", fake_sleep)
 
     r = client.post("/harness/tickets", json={
-        "orgId": org_setup, "route": "quickfix", "title": "Retry Fail", "spec": "s",
+        "orgId": org_setup, "route": "quickfix", "title": "Retry Fail", "spec": "s\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban",
         "repos": ["agentos"], "botId": "sess_bot1"})
     assert r.status_code == 502
     assert "3 lần" in r.json()["detail"] or "attempts" in r.json()["detail"]
@@ -112,7 +112,7 @@ def test_expand_timeout_path_retry(
     monkeypatch.setattr(harness_expand.asyncio, "sleep", fake_sleep)
 
     r = client.post("/harness/tickets", json={
-        "orgId": org_setup, "route": "quickfix", "title": "Retry TO", "spec": "s",
+        "orgId": org_setup, "route": "quickfix", "title": "Retry TO", "spec": "s\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban",
         "repos": ["agentos"], "botId": "sess_bot1"})
     assert r.status_code == 200
     assert r.json()["attempts"] == 2

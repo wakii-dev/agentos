@@ -43,7 +43,7 @@ def test_advance_chan_truoc_checkpoint_chua_approved(
         lambda *_a, **_k: [],  # không task live nào ngoài fake_tasks dưới
     )
     r = client.post("/harness/tickets", json={
-        "orgId": org_setup, "route": "fullflow", "title": "T-CK", "spec": "s",
+        "orgId": org_setup, "route": "fullflow", "title": "T-CK", "spec": "s\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban",
         "repos": ["agentos"], "botId": "sess_bot1"})
     assert r.status_code == 200, r.text
     ticket_id = r.json()["ticketId"]

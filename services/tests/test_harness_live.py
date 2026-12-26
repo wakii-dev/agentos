@@ -133,7 +133,7 @@ def test_live_fullflow_dag_orca_thật(
     r = client.post("/harness/tickets", json={
         "orgId": org_id, "route": "fullflow",
         "title": "live-e2e DAG thật",
-        "spec": "live test — không bot, chỉ kiểm DAG + task thật trên orca",
+        "spec": "live test — không bot, chỉ kiểm DAG + task thật trên orca\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban",
         "repos": ["agentos"]})
     assert r.status_code == 200, r.text
     body = r.json()
@@ -158,7 +158,7 @@ def test_live_cancel_block_task_orca_thật(
     r = client.post("/harness/tickets", json={
         "orgId": org_id, "route": "quickfix",
         "title": "live-e2e cancel",
-        "spec": "live test cancel — task phải chuyển blocked, không xoá",
+        "spec": "live test cancel — task phải chuyển blocked, không xoá\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban",
         "repos": ["agentos"]})
     assert r.status_code == 200, r.text
     tid = r.json()["ticketId"]

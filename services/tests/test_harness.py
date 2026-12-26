@@ -97,7 +97,7 @@ def test_quickfix_expander_chuỗi_phase_dúng_template(
     _mock_expander(monkeypatch, counter)
     r = client.post("/harness/tickets", json={
         "orgId": org_setup, "route": "quickfix", "title": "Sửa title",
-        "spec": "sửa title button", "repos": ["agentos"], "botId": "sess_bot1"})
+        "spec": "sửa title button\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "repos": ["agentos"], "botId": "sess_bot1"})
     assert r.status_code == 200, r.text
     body = r.json()
 
@@ -134,7 +134,7 @@ def test_quickfix_không_botId_dag_để_ready(
     _mock_expander(monkeypatch, counter)
     r = client.post("/harness/tickets", json={
         "orgId": org_setup, "route": "quickfix", "title": "Không bot",
-        "spec": "spec", "repos": ["agentos"]})
+        "spec": "spec\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "repos": ["agentos"]})
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["dispatched"] is False
@@ -149,7 +149,7 @@ def test_botId_lạ_404(client: TestClient, monkeypatch: pytest.MonkeyPatch,
     counter: list = []
     _mock_expander(monkeypatch, counter)
     r = client.post("/harness/tickets", json={
-        "orgId": org_setup, "route": "quickfix", "title": "X", "spec": "x",
+        "orgId": org_setup, "route": "quickfix", "title": "X", "spec": "x\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban",
         "repos": ["agentos"], "botId": "sess_khongton tai"})
     assert r.status_code == 404, r.text
     assert counter == []
@@ -162,7 +162,7 @@ def test_repo_ngoài_org_bị_chặn_trước_khi_đụng_orca(
     _mock_expander(monkeypatch, counter)
     r = client.post("/harness/tickets", json={
         "orgId": org_setup, "route": "quickfix", "title": "X",
-        "spec": "x", "repos": ["repo-nguoi-khac"]})
+        "spec": "x\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "repos": ["repo-nguoi-khac"]})
     assert r.status_code == 403, r.text
     assert "repo ngoài organization" in r.json()["detail"]
     assert counter == []  # không đụng orca
@@ -172,7 +172,7 @@ def test_route_lạ_422(client: TestClient, monkeypatch: pytest.MonkeyPatch, org
     counter: list = []
     _mock_expander(monkeypatch, counter)
     r = client.post("/harness/tickets", json={
-        "orgId": org_setup, "route": "auto", "title": "X", "spec": "x",
+        "orgId": org_setup, "route": "auto", "title": "X", "spec": "x\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban",
         "repos": ["agentos"]})
     assert r.status_code == 422, r.text
     assert counter == []
@@ -182,7 +182,7 @@ def test_member_ngoài_org_403(client: TestClient, monkeypatch: pytest.MonkeyPat
                               org_setup: str) -> None:
     _login(client, monkeypatch, "stranger@x.local", "member")
     r = client.post("/harness/tickets", json={
-        "orgId": org_setup, "route": "quickfix", "title": "X", "spec": "x",
+        "orgId": org_setup, "route": "quickfix", "title": "X", "spec": "x\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban",
         "repos": ["agentos"]})
     assert r.status_code == 403, r.text
 
@@ -201,7 +201,7 @@ def test_fullflow_tạo_worktree_riêng(
     monkeypatch.setattr(harness, "_ensure_worktree", fake_ensure)
     r = client.post("/harness/tickets", json={
         "orgId": org_setup, "route": "fullflow", "title": "Feature lớn",
-        "spec": "làm feature", "repos": ["agentos"]})
+        "spec": "làm feature\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "repos": ["agentos"]})
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["worktreeId"] == "wt_epic_1"
@@ -287,7 +287,7 @@ def test_quickfix_đang_chạy_409_ticket_mới(
     _mock_expander(monkeypatch, counter)
     r1 = client.post("/harness/tickets", json={
         "orgId": org_setup, "route": "quickfix", "title": "Ticket 1",
-        "spec": "s1", "repos": ["agentos"], "botId": "sess_bot1"})
+        "spec": "s1\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "repos": ["agentos"], "botId": "sess_bot1"})
     assert r1.status_code == 200, r1.text  # dispatched → running
     # orchestration db thật: root ticket 1 (task_h1) đang live (ready/dispatched)
     root1 = r1.json()["rootTaskId"]
@@ -295,7 +295,7 @@ def test_quickfix_đang_chạy_409_ticket_mới(
 
     r2 = client.post("/harness/tickets", json={
         "orgId": org_setup, "route": "quickfix", "title": "Ticket 2",
-        "spec": "s2", "repos": ["agentos"]})
+        "spec": "s2\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "repos": ["agentos"]})
     assert r2.status_code == 409, r2.text
     assert "tuần tự" in r2.json()["detail"]
     # ticket 2 không tồn dư trong registry
@@ -316,7 +316,7 @@ def test_cancel_ticket_xoá_task_chưa_chạy(
     _mock_expander(monkeypatch, counter)
     r = client.post("/harness/tickets", json={
         "orgId": org_setup, "route": "quickfix", "title": "Sẽ hủy",
-        "spec": "spec", "repos": ["agentos"]})  # không botId → ticket open, DAG ready/pending
+        "spec": "spec\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "repos": ["agentos"]})  # không botId → ticket open, DAG ready/pending
     assert r.status_code == 200, r.text
     body = r.json()
     task_ids = [body["rootTaskId"]] + [p["taskId"] for p in body["phases"]]
@@ -360,7 +360,7 @@ def test_cancel_ticket_người_lạ_403(
     _mock_expander(monkeypatch, counter)
     r = client.post("/harness/tickets", json={
         "orgId": org_setup, "route": "quickfix", "title": "Của owner",
-        "spec": "s", "repos": ["agentos"]})
+        "spec": "s\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "repos": ["agentos"]})
     tid = r.json()["ticketId"]
     _login(client, monkeypatch, "member1@x.local", "member")
     # member1 vào org nhưng không phải người tạo
@@ -379,7 +379,7 @@ def test_ticket_hội_tụ_trạng_thái_theo_dag(
     _mock_expander(monkeypatch, counter)
     r = client.post("/harness/tickets", json={
         "orgId": org_setup, "route": "quickfix", "title": "Hội tụ",
-        "spec": "s", "repos": ["agentos"]})
+        "spec": "s\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "repos": ["agentos"]})
     body = r.json()
     root = body["rootTaskId"]
     orgs._exec("UPDATE tickets SET status='running' WHERE id=%s", (body["ticketId"],))
@@ -420,7 +420,7 @@ def test_org_bots_vòng_đời(
     # ticket giao bot chưa gắn org → 404
     _mock_expander(monkeypatch, [])
     r = client.post("/harness/tickets", json={
-        "orgId": org_setup, "route": "quickfix", "title": "X", "spec": "x",
+        "orgId": org_setup, "route": "quickfix", "title": "X", "spec": "x\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban",
         "repos": ["agentos"], "botId": "sess_chua_gan"})
     assert r.status_code == 404, r.text
 
@@ -514,7 +514,7 @@ def test_xoá_org_chặn_và_sạch(
     _mock_expander(monkeypatch, counter)
     r = client.post("/harness/tickets", json={
         "orgId": org_setup, "route": "quickfix", "title": "Đang chạy",
-        "spec": "s", "repos": ["agentos"]})
+        "spec": "s\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "repos": ["agentos"]})
     tk = r.json()["ticketId"]
     orgs._exec("UPDATE tickets SET status='running' WHERE id=%s", (tk,))
     r = client.delete(f"/orgs/{org_setup}")
@@ -539,7 +539,7 @@ def test_phase_mang_playbook_trong_spec(
     _mock_expander(monkeypatch, counter)
     r = client.post("/harness/tickets", json={
         "orgId": org_setup, "route": "quickfix", "title": "PB",
-        "spec": "s", "repos": ["agentos"], "botId": "sess_bot1"})
+        "spec": "s\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "repos": ["agentos"], "botId": "sess_bot1"})
     assert r.status_code == 200, r.text
     creates = [p for m, p in counter if m == "orchestration.taskCreate"]
     assert "PLAYBOOK: Sửa đúng phạm vi spec" in creates[1]["spec"]
@@ -556,7 +556,7 @@ def test_advance_tự_dispatch_phase_sau(
     _mock_expander(monkeypatch, counter)
     r = client.post("/harness/tickets", json={
         "orgId": org_setup, "route": "quickfix", "title": "Advance",
-        "spec": "s", "repos": ["agentos"], "botId": "sess_bot1"})
+        "spec": "s\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "repos": ["agentos"], "botId": "sess_bot1"})
     assert r.status_code == 200, r.text
     body = r.json()
     root = body["rootTaskId"]
@@ -597,7 +597,7 @@ def test_advance_không_chạy_khi_ticket_không_bot(
     _mock_expander(monkeypatch, counter)
     r = client.post("/harness/tickets", json={
         "orgId": org_setup, "route": "quickfix", "title": "No bot",
-        "spec": "s", "repos": ["agentos"]})
+        "spec": "s\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "repos": ["agentos"]})
     body = r.json()
     orgs._exec("UPDATE tickets SET status='running' WHERE id=%s", (body["ticketId"],))
     root = body["rootTaskId"]
@@ -657,7 +657,7 @@ def test_retry_phase_failed(
     _mock_expander(monkeypatch, counter)
     r = client.post("/harness/tickets", json={
         "orgId": org_setup, "route": "quickfix", "title": "Retry me",
-        "spec": "s", "repos": ["agentos"], "botId": "sess_bot1"})
+        "spec": "s\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "repos": ["agentos"], "botId": "sess_bot1"})
     body = r.json()
     tid = body["ticketId"]
     orgs._exec("UPDATE tickets SET status='failed' WHERE id=%s", (tid,))
@@ -692,7 +692,7 @@ def test_retry_chỉ_nhận_ticket_failed(
     _mock_expander(monkeypatch, counter)
     r = client.post("/harness/tickets", json={
         "orgId": org_setup, "route": "quickfix", "title": "Running",
-        "spec": "s", "repos": ["agentos"]})
+        "spec": "s\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "repos": ["agentos"]})
     tid = r.json()["ticketId"]
     r2 = client.post(f"/harness/tickets/{tid}/retry")
     assert r2.status_code == 409
@@ -705,7 +705,7 @@ def test_retry_409_khi_dag_không_có_phase_failed(
     _mock_expander(monkeypatch, counter)
     r = client.post("/harness/tickets", json={
         "orgId": org_setup, "route": "quickfix", "title": "No failed phase",
-        "spec": "s", "repos": ["agentos"], "botId": "sess_bot1"})
+        "spec": "s\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "repos": ["agentos"], "botId": "sess_bot1"})
     body = r.json()
     tid = body["ticketId"]
     orgs._exec("UPDATE tickets SET status='failed' WHERE id=%s", (tid,))
@@ -741,7 +741,7 @@ def test_tick_không_giao_checkpoint_cho_bot(
     monkeypatch.setattr(harness, "_ensure_worktree", fake_ensure)
     r = client.post("/harness/tickets", json={
         "orgId": org_setup, "route": "fullflow", "title": "Fullflow gate",
-        "spec": "s", "repos": ["agentos"], "botId": "sess_bot1"})
+        "spec": "s\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "repos": ["agentos"], "botId": "sess_bot1"})
     body = r.json()
     tid = body["ticketId"]
     orgs._exec("UPDATE tickets SET status='running' WHERE id=%s", (tid,))
@@ -785,7 +785,7 @@ def test_approve_checkpoint_người_thật(
     monkeypatch.setattr(harness, "_ensure_worktree", fake_ensure)
     r = client.post("/harness/tickets", json={
         "orgId": org_setup, "route": "fullflow", "title": "Approve me",
-        "spec": "s", "repos": ["agentos"], "botId": "sess_bot1"})
+        "spec": "s\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "repos": ["agentos"], "botId": "sess_bot1"})
     body = r.json()
     tid = body["ticketId"]
     orgs._exec("UPDATE tickets SET status='running' WHERE id=%s", (tid,))
@@ -832,7 +832,7 @@ def test_approve_409_không_có_checkpoint(
     _mock_expander(monkeypatch, counter)
     r = client.post("/harness/tickets", json={
         "orgId": org_setup, "route": "quickfix", "title": "No cp",
-        "spec": "s", "repos": ["agentos"], "botId": "sess_bot1"})
+        "spec": "s\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "repos": ["agentos"], "botId": "sess_bot1"})
     tid = r.json()["ticketId"]
     orgs._exec("UPDATE tickets SET status='running' WHERE id=%s", (tid,))
     root = r.json()["rootTaskId"]
@@ -916,7 +916,7 @@ def test_inv4_bot_bỏ_qua_plan_gate(
 
     r = client.post("/harness/tickets", json={
         "orgId": org_setup, "route": "quickfix", "title": "Plan gate",
-        "spec": "s", "repos": ["agentos"], "botId": "sess_bot1"})
+        "spec": "s\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "repos": ["agentos"], "botId": "sess_bot1"})
     assert r.status_code == 200, r.text
     body = r.json()
     tid = body["ticketId"]
