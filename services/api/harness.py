@@ -115,18 +115,15 @@ async def create_ticket(request: Request) -> dict[str, Any]:
     spec = str(body.get("spec") or "").strip()
     repos = [str(r).strip() for r in (body.get("repos") or []) if str(r).strip()]
     bot_id = str(body.get("botId") or "").strip() or None
-    if bot_id:
-        # bot phải GẮN org (org_bots) — bot lạ không đụng project (B chốt)
-        org_bots = {
-            r["orca_session_id"]
-            for r in _rows(
-                "SELECT orca_session_id FROM org_bots WHERE org_id=%s", (org_id,)
-            )
-        }
+    try:
+        priority = max(1, min(3, int(body.get("priority") or 2)))
+    except (TypeError, ValueError):
+        priority = 2
+    if bot_id:  # bot phải GẮN org (org_bots) — bot lạ không đụng project (B chốt)
+        org_bots = {r["orca_session_id"] for r in _rows(
+            "SELECT orca_session_id FROM org_bots WHERE org_id=%s", (org_id,))}
         if bot_id not in org_bots:
-            raise HTTPException(
-                404, "bot chưa gắn organization này — owner gắn qua /orgs/{id}/bots"
-            )
+            raise HTTPException(404, "bot chưa gắn organization này — owner gắn qua /orgs/{id}/bots")
 
     if org_role(org_id, claims["sub"], claims["role"] == "admin") == "":
         raise HTTPException(403, "bạn không thuộc organization này")
@@ -165,9 +162,9 @@ async def create_ticket(request: Request) -> dict[str, Any]:
         except (OrcaRpcError, asyncio.TimeoutError) as exc:
             raise HTTPException(502, f"tạo worktree lỗi: {exc}") from exc
     _exec(
-        "INSERT INTO tickets (id, org_id, route, title, status, worktree_id, created_by) "
-        "VALUES (%s,%s,%s,%s,'open',%s,%s)",
-        (ticket_id, org_id, route, title, worktree_id, claims["sub"]),
+        "INSERT INTO tickets (id, org_id, route, title, status, worktree_id, "
+        "created_by, priority) VALUES (%s,%s,%s,%s,'open',%s,%s,%s)",
+        (ticket_id, org_id, route, title, worktree_id, claims["sub"], priority),
     )
     if bot_id:
         _exec("UPDATE tickets SET bot_id=%s WHERE id=%s", (bot_id, ticket_id))

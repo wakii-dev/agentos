@@ -25,7 +25,6 @@ from services.api.auth_local import (
     verify_token,
 )
 from services.api.config import get_db_url
-from services.api.rbac import PermissionDenied
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 

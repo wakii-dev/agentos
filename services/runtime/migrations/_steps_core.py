@@ -277,3 +277,4 @@ def _apply_approval_side_tables_postgres(conn) -> None:
     apply_auto_rules_pg(conn)
     apply_step_policies_pg(conn)
     apply_appr_expiry_pg(conn)  # after step policies: adds their ttl_hours (#2440)
+
