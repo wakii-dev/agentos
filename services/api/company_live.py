@@ -132,6 +132,15 @@ async def company_live(request: Request):
     except (OrcaRpcError, RuntimeError) as exc:
         raise HTTPException(503, f"orca server không với tới: {exc}") from exc
     bots = _group_bots(agents, _known_sessions())  # naming-ignore: tên method/key RPC của orca
+    # (tk_bbeaaeb3c6) số nhân viên gắn mỗi bot (registry PG — fail-soft 0)
+    try:
+        from services.api.employee_sessions_store import count_by_bot  # noqa: PLC0415
+
+        emp_by_bot = count_by_bot()
+    except Exception:  # noqa: BLE001 — registry chưa migrate → bỏ qua
+        emp_by_bot = {}
+    for b2 in bots:
+        b2["employees"] = emp_by_bot.get(b2["id"], 0)
     for b in bots:
         # worklog per-SESSION giữ nguyên (track_chat theo session id); bot work
         # = TỔNG các session bên trong
