@@ -116,9 +116,11 @@ export default function App() {
 
   return (
     <div className="flex h-screen w-screen flex-col">
-      {/* hàng điều khiển — trái: brand + filter + badge; phải: org + hành động */}
-      <div className="flex h-12 shrink-0 items-center gap-2 px-4">
-        <div className="flex min-w-0 items-center gap-2">
+      {/* hàng điều khiển — trái: brand + filter + badge; phải: org + hành động.
+          z-10 + overflow-hidden nhóm trái: chip tràn (viewport hẹp) bị cắt trong
+          biên nhóm trái, không vẽ đè dropdown org bên phải (bug EPIC-UI-BUGS) */}
+      <div className="relative z-10 flex h-12 shrink-0 items-center gap-2 px-4">
+        <div className="flex min-w-0 items-center gap-2 overflow-hidden">
           {/* brand: tên sản phẩm, không phải copy dịch được */}
           {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx */}
           <span className="bbgo-brand">AgentOS</span>

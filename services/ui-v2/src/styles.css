@@ -156,6 +156,9 @@
   font-size: 0.75rem;
   font-weight: 600;
   backdrop-filter: blur(12px);
+  /* chip chữ không bao giờ wrap thành 2 dòng — wrap làm chip cao ra, tràn vẽ
+     đè chip bên cạnh (bug EPIC-UI-BUGS: "Tạo ticket" đè dropdown org) */
+  white-space: nowrap;
 }
 .bbgo-chip:hover { color: #ffffff; }
 .bbgo-chip.is-active {
@@ -1034,7 +1037,10 @@ body,
 .bbgo-gates-bar {
   display: flex; align-items: center; gap: 8px;
   padding: 8px 14px;
-  flex-shrink: 0; overflow-x: auto;
+  flex-shrink: 0;
+  /* wrap xuống dòng riêng thay vì ép chung 1 hàng — trước đây 2 finding đè
+     chữ lên nhau (bug EPIC-UI-BUGS: banner layer đè banner layer) */
+  flex-wrap: wrap;
   border-bottom: 1px solid rgba(251, 113, 133, 0.35);
   background: rgba(251, 113, 133, 0.08);
 }
@@ -1046,6 +1052,8 @@ body,
   display: flex; align-items: center; gap: 8px;
   max-width: 420px; padding: 5px 12px;
   border-radius: 999px; white-space: nowrap;
+  /* pill không bao giờ vẽ tràn ra ngoài viền (đè pill kế bên) */
+  overflow: hidden;
   border: 1px solid rgba(251, 113, 133, 0.45);
   background: rgba(251, 113, 133, 0.12);
   color: #fecdd3; font-size: 12px; cursor: pointer;
@@ -1054,6 +1062,9 @@ body,
 .bbgo-gates-item:hover { background: rgba(251, 113, 133, 0.24); transform: translateY(-1px); }
 .bbgo-gates-bot { font-weight: 800; color: #fb7185; }
 .bbgo-gates-question { overflow: hidden; text-overflow: ellipsis; }
+/* finding = text trần trong pill (không có span con để ellipsis) — chuyển block
+   để cut bằng "…" thay vì vẽ tràn đè banner kế bên */
+.bbgo-gates-finding { display: block; text-overflow: ellipsis; }
 .bbgo-gates-opt {
   font-size: 10px; padding: 1px 7px; border-radius: 999px;
   border: 1px solid rgba(254, 205, 211, 0.4); color: #fecdd3;
