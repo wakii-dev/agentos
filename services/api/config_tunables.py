@@ -272,3 +272,8 @@ from .config_run_limits import (  # noqa: E402,F401  (re-export)
     is_test_ticket_env,
     use_test_cadence,
 )
+
+
+def tick_interval_s() -> float:
+    """(tk_508ff2bdc8) Harness tick loop interval — ``AGENTOS_TICK_INTERVAL_S`` (giây)."""
+    return float(os.environ.get("AGENTOS_TICK_INTERVAL_S", "30"))

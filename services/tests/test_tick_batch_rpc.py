@@ -7,6 +7,8 @@ import asyncio
 import pytest
 
 from services.api import harness_watch as hw
+from services.api import tick_cache
+from services.api.config_tunables import tick_interval_s
 
 
 def test_tick_skip_rpc_khi_khong_ticket_running(monkeypatch) -> None:
@@ -17,7 +19,7 @@ def test_tick_skip_rpc_khi_khong_ticket_running(monkeypatch) -> None:
         calls["n"] += 1
         return []
 
-    monkeypatch.setattr(hw, "_fetch_run_tasks", fake_fetch)
+    monkeypatch.setattr(tick_cache, "_fetch_run_tasks", fake_fetch)
     monkeypatch.setattr(hw, "_rows", lambda *a, **k: [])
     asyncio.run(hw.advance_tick_once())
     assert calls["n"] == 0
@@ -31,21 +33,21 @@ def test_fetch_run_tasks_cached_ttl_30s(monkeypatch) -> None:
         calls["n"] += 1
         return [{"id": "t1"}]
 
-    monkeypatch.setattr(hw, "_fetch_run_tasks", fake_fetch)
-    hw._run_tasks_cache.clear()
-    r1 = asyncio.run(hw._fetch_run_tasks_cached("run_x"))
-    r2 = asyncio.run(hw._fetch_run_tasks_cached("run_x"))
+    monkeypatch.setattr(tick_cache, "_fetch_run_tasks", fake_fetch)
+    tick_cache._run_tasks_cache.clear()
+    r1 = asyncio.run(tick_cache.fetch_run_tasks_cached("run_x"))
+    r2 = asyncio.run(tick_cache.fetch_run_tasks_cached("run_x"))
     assert calls["n"] == 1 and r1 == r2 == [{"id": "t1"}]
     # giả lập hết TTL
-    ts, _ = hw._run_tasks_cache["run_x"]
-    hw._run_tasks_cache["run_x"] = (ts - 31.0, _)
-    asyncio.run(hw._fetch_run_tasks_cached("run_x"))
+    ts, _ = tick_cache._run_tasks_cache["run_x"]
+    tick_cache._run_tasks_cache["run_x"] = (ts - 31.0, _)
+    asyncio.run(tick_cache.fetch_run_tasks_cached("run_x"))
     assert calls["n"] == 2
-    hw._run_tasks_cache.clear()
+    tick_cache._run_tasks_cache.clear()
 
 
-def test_tick_interval_env_default_30(monkeypatch, monkeypatch_del=None) -> None:
+def test_tick_interval_env_default_30(monkeypatch) -> None:
     monkeypatch.delenv("AGENTOS_TICK_INTERVAL_S", raising=False)
-    assert hw._tick_interval_s() == 30.0
+    assert tick_interval_s() == 30.0
     monkeypatch.setenv("AGENTOS_TICK_INTERVAL_S", "45")
-    assert hw._tick_interval_s() == 45.0
+    assert tick_interval_s() == 45.0

@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 import anyio
 
 from services.api import harness, harness_watch, orgs
+from services.api import tick_cache as tick_cache_mod
 from services.tests.test_harness import client, org_setup  # noqa: F401 — fixtures chung
 
 ORG = "org_test"
@@ -72,7 +73,7 @@ def test_advance_chan_truoc_checkpoint_chua_approved(
             dispatched.append(params["task"])
         return {}
 
-    monkeypatch.setattr(harness_watch, "_fetch_run_tasks", fake_tasks)
+    monkeypatch.setattr(tick_cache_mod, "_fetch_run_tasks", fake_tasks)
     monkeypatch.setattr(harness_watch, "_mutate", fake_mutate)
 
     anyio.run(harness_watch._sync_ticket_statuses)
