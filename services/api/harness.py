@@ -302,16 +302,8 @@ async def approve_checkpoint(ticket_id: str, request: Request) -> dict[str, Any]
             "orchestration.taskUpdate",
             {"id": cur["id"], "status": "completed", "callerTerminalHandle": identity},
         )
-    key = next(
-        (k for k in kind_by_key if (cur.get("task_title") or "").startswith(f"{ticket_id}/{k}")),
-        "checkpoint",
-    )
-    record_gate_decision(
-        f"{ticket_id}/{key}", ticket_id, claims["sub"], "approved",
-        note or (cur.get("task_title") or ""),
-    )
-    # (tk_b895c72e0a/CK1) flagged checkpoint-per-step: chỉ record approval —
-    # task đã completed bởi bot; gate_decision mở khoá advance ở tick kế.
+    # (tk_b895c72e0a/CK1) flagged checkpoint-per-step: task đã completed bởi
+    # bot — duyệt = record gate_decision, tick advance mở khoá phase kế.
     if cur is None and flagged_done:
         key = flagged_done[0]
         record_gate_decision(
@@ -320,6 +312,14 @@ async def approve_checkpoint(ticket_id: str, request: Request) -> dict[str, Any]
         )
         await _sync_ticket_statuses()
         return {"ticketId": ticket_id, "approvedTask": None, "phase": key}
+    key = next(
+        (k for k in kind_by_key if (cur.get("task_title") or "").startswith(f"{ticket_id}/{k}")),
+        "checkpoint",
+    )
+    record_gate_decision(
+        f"{ticket_id}/{key}", ticket_id, claims["sub"], "approved",
+        note or (cur.get("task_title") or ""),
+    )
     await _sync_ticket_statuses()
     return {"ticketId": ticket_id, "approvedTask": cur["id"], "phase": key}
 
