@@ -20,6 +20,7 @@ from services.api.employee_sessions_store import (
     upsert,
 )
 from services.api.orgs import org_role
+from services.api.tenant import composite
 
 router = APIRouter(prefix="/orgs/{org_id}/bots/{bot_id}/employee-sessions",
                    tags=["employee-sessions"])
@@ -35,6 +36,7 @@ def _guard(org_id: str, request: Request) -> None:
 async def list_employee_sessions(org_id: str, bot_id: str, request: Request) -> dict[str, Any]:
     _guard(org_id, request)
     return {"orgId": org_id, "botId": bot_id,
+            "tenant": composite(org_id, project_id=None, bot_id=bot_id),
             "sessions": list_active(org_id, bot_id),
             "cap": MAX_EMPLOYEE_SESSIONS}
 
