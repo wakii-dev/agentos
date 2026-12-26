@@ -89,7 +89,7 @@ def test_snapshot_empty_db_dùng_bots_live(admin_client, monkeypatch):
     assert r.status_code == 200
     body = r.json()
     assert body["source"] == "orca"
-    assert [b["id"] for b in body["bots"]] == ["s1"]
+    assert [b["id"] for b in body["bots"]] == ["AgentOS"]  # group theo title
 
 
 def test_snapshot_db_error_orca_lỗi_vẫn_200_bots_rỗng(admin_client, monkeypatch):

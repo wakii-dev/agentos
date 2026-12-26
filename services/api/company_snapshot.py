@@ -102,10 +102,10 @@ async def snapshot(request: Request) -> dict:
         # team cũ retired không còn vẽ lên map.
         try:
             from services.api.company_live import (  # naming-ignore: tên method/key RPC của runtime
-                _fetch_agents, _flat_bots, _known_sessions,  # naming-ignore: tên method/key RPC của runtime
+                _fetch_agents, _group_bots, _known_sessions,  # naming-ignore: tên method/key RPC của runtime
             )
 
-            bots = _flat_bots(await _fetch_agents(), _known_sessions())  # naming-ignore: tên method/key RPC của runtime
+            bots = _group_bots(await _fetch_agents(), _known_sessions())  # naming-ignore: tên method/key RPC của runtime
             snap = {"ts": int(time.time() * 1000), "source": "orca",
                     "projects": [], "teams": [], "bots": bots, "flows": [], "gates": []}
         except Exception:  # naming-ignore: tên method/key RPC của runtime
