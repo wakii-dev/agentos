@@ -64,11 +64,14 @@ LỚP 4 — NỀN: Kit bins (fence enforcement local) + canonical DBs (team-chat
 - **MCP routing (SF1)**: routing table client→db path bên trong MCP — vẫn 1 gateway, consumer không thấy sqlite.
 - **Offboarding client**: retire file (move archive) + audit giữ file theo NDA hợp đồng + purge.
 
-### 2.3.2 Retention per client (AMEND v1.2)
+### 2.3.2 Retention per client (AMEND v1.2 — chi tiết đầy đủ)
 
-- **Config per client**: hot window (vd 90 ngày tin chat hot) + archive theo NDA hợp đồng + purge + VACUUM; audit log GIỮ LÂU HƠN chat.
-- **Retention job vị trí (layering)**: JOB chạy **out-of-process side Wakii** (Orca automations — liveness không phụ thuộc harness/api, tránh launchd python hang đã ghi); **policy semantics** (window/archive/purge per client) đọc từ config per client — MCP/harness chỉ consume. Harness loop 15s KHÔNG chạy retention job (chỉ tick inv 15s + auto-advance).
-- **MCP archive endpoint**: tuỳ chọn (tuần sau nếu cần) — archive query qua MCP thay vì truy cập file trực tiếp.
+- **Config per client** (wakii.yaml `retention:` per org): `message_days: 90` / `event_days: 180` / `task_days: 180` / `archive_dir` per client (file nén theo NDA hợp đồng).
+- **Pipeline**: rows cũ hơn hot window → **MOVE archive** (file nén per client) → **purge** → **VACUUM** — size db không tăng vô hạn; archived vẫn tra được (cold storage); purge đúng window.
+- **Audit log phân biệt**: gate_decisions + decision.made GIỮ **THEO NDA HỢP ĐỒNG** (dài hơn chat) — không purge cùng chu kỳ chat.
+- **Orchestration.db cùng cơ chế**: tasks completed cũ → archive (giữ chung DB, arch theo task_days).
+- **Retention job vị trí (layering)**: JOB chạy **out-of-process side Wakii** (Orca automations — liveness không phụ thuộc harness/api, tránh launchd python hang đã ghi); harness loop 15s chỉ ĐÁNH DẤU hàng quá hạn (flag) — không purge trong loop; **policy semantics** (window/archive/purge per client) đọc từ wakii.yaml `retention:` — MCP/harness chỉ consume.
+- **MCP archive endpoint**: tuỳ chọn — archived = cold storage, query qua archive endpoint thay vì truy cập file trực tiếp.
 
 **Single Flow (B chốt)**: mọi state đi qua 1 data flow duy nhất — canonical DBs → Wakii MCP Server (host độc lập portal api HOẶC embed + Tầng 1 KeepAlive bắt buộc; pin canonical path, composite identity, tenant filter, filter automation chats bên trong) → mọi consumer chỉ consume qua MCP, đọc sqlite trực tiếp = CẤM (conformance chặn; ngoại lệ whitelist: kit bins + MCP server + plan-gate hook). Mutation vẫn qua kit bins fence.
 
