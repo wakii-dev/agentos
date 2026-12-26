@@ -258,6 +258,7 @@ async def approve_checkpoint(ticket_id: str, request: Request) -> dict[str, Any]
     root = ticket.get("root_task_id") or ""
     template = PHASE_TEMPLATES.get(ticket["route"] or "", [])
     kind_by_key = {ph["key"]: ph.get("kind") for ph in template}
+    template_by_key = {ph["key"]: ph for ph in template}
     checkpoints = [
         t for t in tasks
         if t.get("parent_id") == root
@@ -268,18 +269,39 @@ async def approve_checkpoint(ticket_id: str, request: Request) -> dict[str, Any]
             "",
         ) == "checkpoint"
     ]
-    if not checkpoints:
+    # (tk_b895c72e0a/CK1) checkpoint-per-step: flagged phase (kind bot +
+    # checkpoint=True) ĐÃ completed bởi bot mà chưa approved — duyệt = record
+    # gate_decision (decided_by người thật), tick advance lo phần còn lại.
+    flagged_done = []
+    for t2 in tasks:
+        if t2.get("parent_id") != root or (t2.get("status") or "") != "completed":
+            continue
+        key = next(
+            (k for k in template_by_key
+             if (t2.get("task_title") or "").startswith(f"{ticket_id}/{k}")),
+            None,
+        )
+        if key and template_by_key[key].get("checkpoint"):
+            approved = _rows(
+                "SELECT 1 FROM gate_decisions WHERE ticket_id=%s "
+                "AND action='approved' AND gate_id LIKE %s LIMIT 1",
+                (ticket_id, f"%/{key}"),
+            )
+            if not approved:
+                flagged_done.append(key)
+    if not checkpoints and not flagged_done:
         raise HTTPException(409, "không có checkpoint chờ duyệt")
 
     body = await request.json() if request.headers.get("content-type") else {}
     note = str((body or {}).get("note", "")).strip()
     identity = await _portal_identity()
     await _mutate("orchestration.runUse", {"id": run_id, "from": identity})
-    cur = checkpoints[0]
-    await _mutate(
-        "orchestration.taskUpdate",
-        {"id": cur["id"], "status": "completed", "callerTerminalHandle": identity},
-    )
+    cur = checkpoints[0] if checkpoints else None
+    if cur is not None:
+        await _mutate(
+            "orchestration.taskUpdate",
+            {"id": cur["id"], "status": "completed", "callerTerminalHandle": identity},
+        )
     key = next(
         (k for k in kind_by_key if (cur.get("task_title") or "").startswith(f"{ticket_id}/{k}")),
         "checkpoint",
@@ -288,6 +310,16 @@ async def approve_checkpoint(ticket_id: str, request: Request) -> dict[str, Any]
         f"{ticket_id}/{key}", ticket_id, claims["sub"], "approved",
         note or (cur.get("task_title") or ""),
     )
+    # (tk_b895c72e0a/CK1) flagged checkpoint-per-step: chỉ record approval —
+    # task đã completed bởi bot; gate_decision mở khoá advance ở tick kế.
+    if cur is None and flagged_done:
+        key = flagged_done[0]
+        record_gate_decision(
+            f"{ticket_id}/{key}", ticket_id, claims["sub"], "approved",
+            note or f"checkpoint {key} duyệt tay",
+        )
+        await _sync_ticket_statuses()
+        return {"ticketId": ticket_id, "approvedTask": None, "phase": key}
     await _sync_ticket_statuses()
     return {"ticketId": ticket_id, "approvedTask": cur["id"], "phase": key}
 
