@@ -14,9 +14,44 @@ from services.api.orgs import _exec, mr_spec_line
 logger = logging.getLogger(__name__)
 
 
+_BACKOFF_S = (2, 5)
+
+
+async def expand_with_retry(
+    org_id: str, run_id: str, ticket_id: str, spec: str, repo_hint: str,
+    bot_id: str | None = None, attempts: int = 3,
+) -> tuple[dict[str, Any], int]:
+    """(tk_b6e112b9cc) Intake retry/backoff — bọc _create_phase_tasks.
+
+    Mỗi attempt bắt đầu SẠCH: lần fail trước đã block các task vừa tạo
+    (T2 cleanup trong expand) — không retry phi-idempotent. Backoff 2s/5s.
+    Trả (expanded, attempts_used); hết attempts → re-raise lỗi cuối."""
+    created_ids: list[str] = []
+    last_exc: Exception | None = None
+    for attempt in range(1, max(1, attempts) + 1):
+        created_ids.clear()
+        try:
+            expanded = await _create_phase_tasks(
+                org_id, run_id, ticket_id, spec, repo_hint, bot_id,
+                created_out=created_ids,
+            )
+            return expanded, attempt
+        except (OrcaRpcError, asyncio.TimeoutError) as exc:
+            last_exc = exc
+            logger.warning(
+                "expand attempt %d/%d thất bại (%s) — đã block %d task vừa tạo",
+                attempt, attempts, exc, len(created_ids),
+            )
+            if attempt < attempts:
+                await asyncio.sleep(_BACKOFF_S[min(attempt - 1, len(_BACKOFF_S) - 1)])
+    assert last_exc is not None
+    raise last_exc
+
+
 async def _create_phase_tasks(
     org_id: str, run_id: str, ticket_id: str, spec: str, repo_hint: str,
     bot_id: str | None = None,
+    created_out: list[str] | None = None,
 ) -> dict[str, Any]:
     """Canonical expander — DAG do code sinh theo template route.
 
@@ -45,7 +80,8 @@ async def _create_phase_tasks(
 
     # (tk_922d6a407d) task đã tạo trong lần expand lỗi lần nữa phải bị khóa lại —
     # không để DAG mồ côi 'sẵn sàng' sống sót khi tạo ticket thành công 502 (ca P0.1 trùng)
-    created_ids: list[str] = [root_id]
+    created_ids = created_out if created_out is not None else []
+    created_ids.append(root_id)
     prev_phase_id: str | None = None
     phase_ids: list[dict[str, Any]] = []
     room_directive = (

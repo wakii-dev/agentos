@@ -30,7 +30,7 @@ from services.api.bot_detail import (
     _sql_write,
     get_client,
 )
-from services.api.harness_expand import _create_phase_tasks
+from services.api.harness_expand import expand_with_retry
 from services.api.harness_watch import (
     PHASE_TEMPLATES,
     _inflight_quickfix_task,
@@ -50,7 +50,7 @@ from services.api.portal_events import post_event
 # re-export cho test + bot_detail (API công khai của harness)
 __all__ = [
     "PHASE_TEMPLATES", "_sync_ticket_statuses", "watchdog_findings",
-    "_create_phase_tasks",
+    "expand_with_retry",
     "record_gate_decision", "_ticket", "_ticket_repos", "_org_run_id",
     "_inflight_quickfix_task", "_team_chat_db", "open_room_for_worktree",
 ]
@@ -179,13 +179,17 @@ async def create_ticket(request: Request) -> dict[str, Any]:
                 "quy tắc tuần tự: đợi xong hoặc cancel ticket đang chạy",
             )
 
+    # (tk_b6e112b9cc) intake retry/backoff — 3 attempt, backoff 2s/5s, luôn
+    # bắt đầu sạch (task lần fail trước đã block theo T2)
     try:
-        expanded = await _create_phase_tasks(
+        expanded, attempts_used = await expand_with_retry(
             org_id, run_id, ticket_id, spec, repos[0] if repos else "", bot_id=bot_id
         )
     except (OrcaRpcError, asyncio.TimeoutError) as exc:
         _exec("UPDATE tickets SET status='failed' WHERE id=%s", (ticket_id,))
-        raise HTTPException(502, f"expand lỗi: {exc}") from exc
+        raise HTTPException(
+            502, f"expand lỗi sau 3 attempts (retry/backoff): {exc}"
+        ) from exc
 
     # (item #68) webhook portal → Wakii — fire-and-forget, fail im lặng
     post_event("ticket_created", {
@@ -201,6 +205,7 @@ async def create_ticket(request: Request) -> dict[str, Any]:
         "rootTaskId": expanded.get("rootTaskId"),
         "phases": expanded.get("phases"),
         "dispatched": expanded.get("dispatched", False),
+        "attempts": attempts_used,
     }
 
 
