@@ -93,3 +93,9 @@ flowchart LR
     LIVE -->|"mr merged + review ✓"| ARCH["Room archive<br/>audit log hoàn chỉnh"]
     LIVE -->|"stall/blocked"| ESC["Escalate portal<br/>→ needs-you"]
 ```
+
+## 7 — Room được dùng memory của bot chủ
+
+Worker panes trong epic room **đọc được** knowledge/patterns/lessons từ memory của bot sở hữu (context dự án, bài học, pattern client) — qua delegation của bot, không bắt đầu trắng.
+
+Ràng buộc: ghi/vấn quyết thuộc bot (worker không tự sửa memory); memory bot A không lộ cho room bot B (composite identity); memory NDA client chỉ room cùng tenant đọc.

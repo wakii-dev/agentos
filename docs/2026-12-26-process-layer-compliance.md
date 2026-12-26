@@ -148,3 +148,7 @@ Mọi brainstorming + writing-plans PHẢI mở đầu bằng bước **"Bot Inv
 **Enforcement**: G3 validator (contract template check) mở rộng — intake từ chối ticket thiếu mục AgentOS Compatibility. Conformance suite thêm assert: mọi spec committed phải có đủ 8 ràng buộc.
 
 **Hệ quả**: "follow the plan" ≠ chỉ làm đúng việc — mà là làm đúng việc **đúng hình thức hệ thống đòi**. Đây là lý do contract verbatim quan trọng: hợp đồng không chỉ nói LÀM GÌ mà nói LÀM SAO ĐÚNG HÌNH THỨC.
+
+## 12 (bổ sung 26/12) — Room dùng memory bot chủ
+
+Worker panes trong room đọc knowledge/patterns/lessons từ memory bot sở hữu qua delegation — không bắt đầu trắng. Ghi/vấn quyết thuộc bot. Memory bot A không lộ room bot B; memory NDA chỉ room cùng tenant. Ghi vào Working Methodology nguyên tắc 8 chi tiết.
