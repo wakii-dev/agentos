@@ -32,7 +32,10 @@ def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
 
 @pytest.fixture(autouse=True)
 def _clean_tickets() -> None:
+    # (tk_508ff2bdc8) tick cache module-level — phải sạch giữa các test
+    harness_watch._run_tasks_cache.clear()
     yield
+    harness_watch._run_tasks_cache.clear()
     with psycopg.connect(get_db_url()) as conn, conn.cursor() as cur:
         cur.execute("DELETE FROM ticket_repos WHERE ticket_id LIKE %s", (f"{TK}%",))
         cur.execute("DELETE FROM gate_decisions WHERE ticket_id LIKE %s", (f"{TK}%",))
@@ -634,6 +637,7 @@ def test_advance_tick_once_nuốt_lỗi_orca(monkeypatch: pytest.MonkeyPatch) ->
         calls.append("ok")
 
     monkeypatch.setattr(harness_watch, "_sync_ticket_statuses", boom)
+    monkeypatch.setattr(harness_watch, "_rows", lambda *a, **k: [{"id": "t"}])  # (tk_508ff2bdc8) early-exit cần ticket running
     anyio.run(harness_watch.advance_tick_once)
     monkeypatch.setattr(harness_watch, "_sync_ticket_statuses", ok)
     anyio.run(harness_watch.advance_tick_once)
