@@ -30,6 +30,7 @@ from services.api.harness_invariants import (
 import services.api.harness_invariants as _inv_mod  # noqa: PLC0415 — seam repos
 from services.api.config_tunables import tick_interval_s
 from services.api.tick_cache import fetch_run_tasks_cached
+from services.api import night_mode as nm, retention
 from services.api.harness_staffing import (  # noqa: F401 — re-export cho harness.py
     _team_chat_db,
     open_room_for_worktree,
@@ -142,11 +143,9 @@ async def _reconcile_one(t: dict[str, Any]) -> list[dict]:
 
 
 async def _sync_ticket_statuses() -> None:
-    """Hội tụ trạng thái ticket theo DAG + TỰ ADVANCE phase kế (vòng lặp làm
-    task: fix xong → mr tự dispatch cho bot, không ai phải bấm).
-
-    Chạy kèm poll watchdog. Advance chỉ khi: ticket running + có bot gắn +
-    phase kế đang 'ready' (completed trước nó xong)."""
+    """Hội tụ + TỰ ADVANCE phase kế (fix xong → mr tự dispatch); cuối nhịp flag
+    retention (D2, 1 lần/ngày). Advance chỉ khi: running + có bot + phase 'ready'."""
+    await retention.flag_old_rows()
     tickets = _rows(
         "SELECT id, org_id, route, title, root_task_id, bot_id FROM tickets WHERE status='running'"
     )
@@ -221,8 +220,8 @@ async def _sync_ticket_statuses() -> None:
             cur = by_key.get(k)
             if cur is None or (cur.get("status") or "") != "ready":
                 continue
-            if kind_by_key.get(k) == "checkpoint":
-                continue  # gate người thật (B chốt: fullflow theo execute flow) — không giao bot
+            if kind_by_key.get(k) == "checkpoint" or await nm.checkpoint_queued_night(t):
+                continue  # gate người thật (B chốt) / đêm checkpoint = queued night
             # (tk_b895c72e0a/CK1) checkpoint-per-step: phase trước có flag
             # checkpoint phải ĐÃ approved (gate_decisions) trước khi kế dispatch
             template_by_key = {ph["key"]: ph for ph in PHASE_TEMPLATES.get(t.get("route") or "", [])}

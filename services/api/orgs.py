@@ -319,6 +319,23 @@ def record_task_owner(task_id: str, org_id: str, email: str, title: str) -> None
     )
 
 
+@router.get("/{org_id}/settings")
+async def get_org_settings(org_id: str, request: Request) -> dict[str, Any]:
+    """(tk_1c1c1de4ab) night_mode + retention per org — nguồn sự thật cho job
+    out-of-process side wakii (purge đọc flag/config từ đây). Member org thấy."""
+    claims = _require_role(request, "map.read")
+    if org_role(org_id, claims["sub"], claims["role"] == "admin") == "":
+        raise HTTPException(403, "bạn không thuộc organization này")
+    rows = _rows(
+        "SELECT night_mode, retention FROM org_settings WHERE org_id=%s", (org_id,)
+    )
+    return {
+        "orgId": org_id,
+        "nightMode": rows[0]["night_mode"] if rows else {},
+        "retention": rows[0]["retention"] if rows else {},
+    }
+
+
 @router.get("/{org_id}/bots")
 async def list_org_bots(org_id: str, request: Request) -> dict[str, Any]:
     """Bot gắn project (B chốt: bot gắn liền project) — chỉ member org thấy."""

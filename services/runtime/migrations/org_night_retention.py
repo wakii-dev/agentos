@@ -1,0 +1,35 @@
+"""D2-HARNESS (tk_1c1c1de4ab): night-mode + retention per org —
+org_settings (config nguồn sự thật duy nhất per org) + cột tickets
+night_queued_at / retention_flagged_at / priority. Idempotent."""
+from __future__ import annotations
+
+POSTGRES_DDL = [
+    """
+    CREATE TABLE IF NOT EXISTS org_settings (
+        org_id TEXT PRIMARY KEY,
+        night_mode JSONB NOT NULL DEFAULT '{}'::jsonb,
+        retention JSONB NOT NULL DEFAULT '{}'::jsonb,
+        updated_at BIGINT NOT NULL DEFAULT 0
+    );
+    """,
+    """
+    ALTER TABLE tickets ADD COLUMN IF NOT EXISTS night_queued_at BIGINT;
+    """,
+    """
+    ALTER TABLE tickets ADD COLUMN IF NOT EXISTS retention_flagged_at BIGINT;
+    """,
+    """
+    ALTER TABLE tickets ADD COLUMN IF NOT EXISTS priority SMALLINT NOT NULL DEFAULT 2;
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_tickets_retention_flag
+    ON tickets (retention_flagged_at) WHERE retention_flagged_at IS NULL;
+    """,
+]
+
+
+def apply_postgres(conn) -> None:
+    with conn.cursor() as cur:
+        for ddl in POSTGRES_DDL:
+            cur.execute(ddl)
+    conn.commit()
