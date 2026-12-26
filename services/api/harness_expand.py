@@ -5,11 +5,16 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import sqlite3  # guardrail-ignore: db runtime của orca/Wakii
+import time
 from typing import Any
 
-from services.api.bot_detail import OrcaRpcError, _mutate, _portal_identity
+from fastapi import HTTPException
+
+from services.api.bot_detail import OrcaRpcError, _fetch_run_tasks, _mutate, _portal_identity
+from services.api.harness_watch import _org_run_id, _team_chat_db
 from services.api.harness_watch import PHASE_TEMPLATES, _ticket, _ticket_room
-from services.api.orgs import _exec, mr_spec_line
+from services.api.orgs import _exec, mr_spec_line  # _org_run_id import riêng ở trên
 
 logger = logging.getLogger(__name__)
 
@@ -143,4 +148,80 @@ async def _create_phase_tasks(
         ("running" if dispatched else "open", ticket_id),
     )
     return {"rootTaskId": root_id, "phases": phase_ids, "dispatched": dispatched}
+
+
+
+async def reconcile_shell_tickets(tickets: list[dict]) -> list[dict]:
+    """(tk_e2ce960988/L1.3) Reconciliation — ticket running mà DAG rỗng (shell
+    do expand fail giữa chừng) → adopt root nếu có, tạo các phase thiếu
+    (idempotent theo title prefix). Trả danh sách ticket đã repair."""
+    repaired = []
+    for t in tickets:
+        if t.get("route") not in PHASE_TEMPLATES or t.get("root_task_id"):
+            continue
+        run_id = _org_run_id(t["org_id"])
+        try:
+            tasks = await _fetch_run_tasks(run_id)
+        except Exception:  # noqa: BLE001 — orca giật → tick sau thử lại
+            continue
+        prefix = f"TICKET {t['id']}:"
+        root = next((x for x in tasks if str(x.get("task_title") or "").startswith(prefix)), None)
+        if root is None:
+            return repaired  # chưa có root → cần expand đầy đủ, không tự chế nửa
+        family = [x for x in tasks if x.get("parent_id") == root.get("id")]
+        have = set()
+        for x in family:
+            title = str(x.get("task_title") or "")
+            for k in PHASE_TEMPLATES[t["route"]]:
+                if title.startswith(f"{t['id']}/{k}"):
+                    have.add(k)
+        missing = [ph for ph in PHASE_TEMPLATES[t["route"]] if ph["key"] not in have]
+        if not missing and root is not None:
+            _exec("UPDATE tickets SET root_task_id=%s WHERE id=%s", (root["id"], t["id"]))
+            repaired.append({"ticket": t["id"], "action": "adopted_root"})
+            continue
+        # tạo các phase thiếu (root đã có — KHÔNG tạo root nữa)
+        identity = await _portal_identity()
+        await _mutate("orchestration.runUse", {"id": run_id, "from": identity})
+        for ph in missing:
+            await _mutate(
+                "orchestration.taskCreate",
+                {
+                    "spec": f"[TICKET:{t['id']}] {ph['title']}\nroute: {t['route']}",
+                    "taskTitle": f"{t['id']}/{ph['key']} — {ph['title']}",
+                    "parentId": root["id"],
+                    "runId": run_id,
+                    "callerTerminalHandle": identity,
+                },
+            )
+        _exec("UPDATE tickets SET root_task_id=%s WHERE id=%s", (root["id"], t["id"]))
+        repaired.append({"ticket": t["id"], "action": f"recreated_{len(missing)}_phases"})
+    return repaired
+
+def cancel_room_fresh_guard(ticket_id: str, ticket: dict,
+                            role: str, privileged: bool, force: bool,
+                            decided_by: str) -> None:
+    """(tk_e2ce960988/L1.2) room running còn tin mới <10ph → 409 chống
+    cancel nhầm trừ force=true (owner/creator/admin)."""
+    if ticket.get("status") != "running" or force or not privileged:
+        return
+    tc_path = _team_chat_db()
+    if not tc_path:
+        return
+    room = f"epic-{ticket_id.split('-')[-1]}"
+    con = sqlite3.connect(  # guardrail-ignore: db runtime của orca/Wakii
+        f"file:{tc_path}?mode=ro", uri=True, timeout=2.0)
+    try:
+        row = con.execute(
+            "SELECT MAX(ts) FROM messages WHERE room=?", (room,)
+        ).fetchone()
+    finally:
+        con.close()
+    last = (row[0] if row else 0) or 0
+    if last and (int(time.time() * 1000) - last) < 600_000:
+        raise HTTPException(
+            409,
+            f"room #{room} có tin mới <10 phút — nếu chắc chắn hủy "
+            'thì gửi lại kèm "force": true',
+        )
 

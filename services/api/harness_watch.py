@@ -23,6 +23,12 @@ from services.api.bot_detail import (
     _ro_rows,
 )
 from services.api import harness_staffing as hs
+from services.api.harness_invariants import (
+    _checkpoint_waiting_findings,  # noqa: F401 — L3 module dùng chung
+    post_approval_stall_findings,
+    work_done_ticket_open,
+)
+import services.api.harness_invariants as _inv_mod  # noqa: PLC0415 — seam repos
 from services.api.harness_staffing import (  # noqa: F401 — re-export cho harness.py
     _team_chat_db,
     open_room_for_worktree,
@@ -77,6 +83,9 @@ def _ticket_repos(ticket_id: str) -> list[str]:
     ]
 
 
+
+_inv_mod._repos_of = _ticket_repos  # (tk_e2ce960988/L3) seam repos cho INV
+
 def _ticket_room(ticket: dict[str, Any]) -> str:
     """Room team-chat của ticket: epic worktree có room riêng, còn lại → #design."""
     if ticket.get("worktree_id") or ticket.get("route") == "fullflow":
@@ -125,6 +134,12 @@ def _inflight_quickfix_task(org_id: str, exclude_ticket: str) -> str | None:
     return None
 
 
+async def _reconcile_one(t: dict[str, Any]) -> list[dict]:
+    """(L1.3) reconcile 1 shell ticket — delegate harness_expand (RPC async)."""
+    from services.api.harness_expand import reconcile_shell_tickets  # noqa: PLC0415
+    return await reconcile_shell_tickets([t])
+
+
 async def _sync_ticket_statuses() -> None:
     """Hội tụ trạng thái ticket theo DAG + TỰ ADVANCE phase kế (vòng lặp làm
     task: fix xong → mr tự dispatch cho bot, không ai phải bấm).
@@ -153,6 +168,13 @@ async def _sync_ticket_statuses() -> None:
             if x.get("parent_id") == root and x.get("id") != root
         ]
         if not family:
+            # (tk_e2ce960988/L1.3) shell ticket — reconcile phases thiếu
+            try:
+                repaired = await _reconcile_one(t)
+                if repaired:
+                    continue  # tick sau đối chiếu lại DAG mới
+            except Exception:  # noqa: BLE001 — orca giật, tick sau thử lại
+                pass
             continue
         statuses = {(x.get("status") or "") for x in family}
         if statuses == {"completed"}:
@@ -277,54 +299,13 @@ def _emit_gate_waiting(findings: list[dict[str, Any]]) -> None:
             })
 
 
-def _checkpoint_waiting_findings(
-    tickets: list[dict[str, Any]], live: list[dict[str, Any]]
-) -> list[dict[str, Any]]:
-    """(tk_b895c72e0a/CK1) Flagged phase completed mà chưa có gate_decisions
-    approved → finding checkpoint_waiting cho hàng "Chờ bạn"; SLA 4h escalate."""
-    out: list[dict[str, Any]] = []
-    for t in tickets:
-        template = PHASE_TEMPLATES.get(t.get("route") or "", [])
-        for ph in template:
-            if not ph.get("checkpoint") or ph.get("kind") == "checkpoint":
-                continue  # kind checkpoint có luồng approve riêng (review/proposal)
-            key = ph["key"]
-            done = any(
-                (r.get("status") or "") == "completed"
-                and str(r.get("task_title") or "").startswith(f"{t['id']}/{key}")
-                for r in live
-            )
-            if not done:
-                continue
-            approved = _rows(
-                "SELECT 1 FROM gate_decisions WHERE ticket_id=%s "
-                "AND action='approved' AND gate_id LIKE %s LIMIT 1",
-                (t["id"], f"%/{key}"),
-            )
-            if approved:
-                continue
-            out.append(
-                {
-                    "kind": "checkpoint_waiting",
-                    "severity": "warning",
-                    "message": (
-                        f"Checkpoint '{key}' của ticket {t['id']} chờ duyệt "
-                        "(decided_by người thật — SLA 4h quá hạn escalate)"
-                    ),
-                    "ticketId": t["id"],
-                    "phase": key,
-                }
-            )
-    return out
-
-
 def watchdog_findings() -> list[dict[str, Any]]:
     """Lưới an toàn cuối: assert invariant trên dữ liệu orca sống.
 
     Vi phạm → findings cho "Cần bạn" (harness KHÔNG tự sửa — chỉ khoá + hỏi B)."""
     findings: list[dict[str, Any]] = []
     tickets = _rows(
-        "SELECT id, org_id, route, title, worktree_id, root_task_id FROM tickets "
+        "SELECT id, org_id, route, title, status, worktree_id, root_task_id FROM tickets "
         "WHERE status IN ('running', 'open')"
     )
     # INV 7 (tk_b3c418e35f staffing-on-create — harness_staffing; delegate qua
@@ -348,9 +329,25 @@ def watchdog_findings() -> list[dict[str, Any]]:
     inflight: dict[tuple[str, str], int] = {}
     # (tk_b895c72e0a/CK1) checkpoint-per-step — finding "Chờ bạn" (GatesBar
     # render sẵn) cho flagged phase completed chưa approved; SLA 4h trong message.
-    findings.extend(_checkpoint_waiting_findings(tickets, live))
+    findings.extend(_checkpoint_waiting_findings(
+        tickets, live, PHASE_TEMPLATES,
+        lambda x: f"epic-{x.split('-')[-1]}"))
     # (tk_e0e4e56e09/anti-stall Tầng 2) INV9 — room stale quá stall_hours → escalate
     findings.extend(hs.anti_stall_findings(tickets, hs._team_chat_db()))
+    # (tk_e2ce960988/L1.3) INV work-done-ticket-open — delegate L3 module
+    findings.extend(work_done_ticket_open(tickets))
+    # (tk_e2ce960988/L3) checkpoint approved mà room im >15ph → escalate
+    findings.extend(post_approval_stall_findings(
+        tickets, hs._team_chat_db(),
+        lambda x: f"epic-{x['id'].split('-')[-1]}"))
+    # (tk_e2ce960988/L1 amendment) resolve gate ngoài portal → backfill
+    # gate_decisions decided_by người thật (portal resolve là đường chuẩn)
+    hs_backfill = hs._team_chat_db()
+    if hs_backfill is not None:
+        from services.api.harness_invariants import (  # noqa: PLC0415
+            backfill_external_gate_approvals,
+        )
+        backfill_external_gate_approvals(hs_backfill)
     tc = _team_chat_db()  # INV 5: worktree epic mà room chat mở khớp thiếu
     open_rooms = ({r["id"] for r in _ro_rows(tc, "SELECT id FROM rooms WHERE status='open'")}
                   if tc else None)

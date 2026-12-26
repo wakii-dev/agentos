@@ -30,6 +30,7 @@ from services.api.bot_detail import (
     _sql_write,
     get_client,
 )
+from services.api import harness_expand
 from services.api.harness_expand import expand_with_retry
 from services.api.harness_watch import (
     PHASE_TEMPLATES,
@@ -129,6 +130,10 @@ async def create_ticket(request: Request) -> dict[str, Any]:
 
     if org_role(org_id, claims["sub"], claims["role"] == "admin") == "":
         raise HTTPException(403, "bạn không thuộc organization này")
+    dup = _rows("SELECT id FROM tickets WHERE org_id=%s AND lower(title)=lower(%s) "
+                "AND status IN ('open','running') LIMIT 1", (org_id, title))
+    if dup:
+        return {"ticketId": dup[0]["id"], "route": route, "worktreeId": "", "rootTaskId": None, "phases": [], "dispatched": False, "existed": True}
     if route not in ROUTES:
         raise HTTPException(422, f"route phải là 1 trong {ROUTES}")
     if not title or not spec:
@@ -179,7 +184,6 @@ async def create_ticket(request: Request) -> dict[str, Any]:
                 "quy tắc tuần tự: đợi xong hoặc cancel ticket đang chạy",
             )
 
-    # (tk_b6e112b9cc) intake retry/backoff — 3 attempt, backoff 2s/5s, luôn
     # bắt đầu sạch (task lần fail trước đã block theo T2)
     try:
         expanded, attempts_used = await expand_with_retry(
@@ -341,10 +345,17 @@ async def cancel_ticket(ticket_id: str, request: Request) -> dict[str, Any]:
     role = org_role(ticket["org_id"], claims["sub"], claims["role"] == "admin")
     if role == "":
         raise HTTPException(403, "bạn không thuộc organization này")
+    body = await request.json() if request.headers.get("content-type") else {}
+    reason, force = str((body or {}).get("reason", "")).strip(), bool((body or {}).get("force", False))
+    if not reason:
+        raise HTTPException(422, "cancel bắt buộc reason — ghi lý do hủy")
+    privileged = role == "owner" or ticket.get("created_by") == claims["sub"]
     if role != "owner" and ticket["created_by"] != claims["sub"]:
         raise HTTPException(403, "chỉ người tạo ticket hoặc owner org được hủy")
     if ticket["status"] not in ("open", "running", "failed"):
         raise HTTPException(409, f"ticket ở trạng thái {ticket['status']} — không hủy được")
+    harness_expand.cancel_room_fresh_guard(
+        ticket_id, ticket, role, privileged, force, claims["sub"])
 
     root = ticket.get("root_task_id") or ""
     cancelled: list[str] = []
@@ -367,6 +378,10 @@ async def cancel_ticket(ticket_id: str, request: Request) -> dict[str, Any]:
             else:
                 kept.append({"taskId": t["id"], "status": t.get("status")})
     _exec("UPDATE tickets SET status='cancelled' WHERE id=%s", (ticket_id,))
+    record_gate_decision(
+        f"{ticket_id}/cancel", ticket_id, claims["sub"], "cancelled",
+        reason or "cancel",
+    )
     return {"ticketId": ticket_id, "status": "cancelled",
             "cancelledTasks": cancelled, "keptTasks": kept}
 
