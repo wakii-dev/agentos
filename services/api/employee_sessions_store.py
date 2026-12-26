@@ -36,8 +36,8 @@ def _exec(sql: str, args: tuple = ()) -> None:
 
 def list_active(org_id: str, bot_id: str) -> list[dict[str, Any]]:
     return _rows(
-        'SELECT id, employee_email AS "employeeEmail", session_id AS "sessionId", '
-        'status, terminal_handle AS "terminalHandle", '
+        'SELECT id, org_id AS "clientId", employee_email AS "employeeEmail", '
+        'session_id AS "sessionId", status, terminal_handle AS "terminalHandle", '
         'extract(epoch from last_active_at)*1000 AS "lastActiveAtMs" '
         'FROM employee_sessions WHERE org_id=%s AND bot_id=%s '
         'ORDER BY last_active_at DESC',

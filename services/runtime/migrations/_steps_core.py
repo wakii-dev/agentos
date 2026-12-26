@@ -16,6 +16,8 @@ def _apply_workflow_session_link_postgres(conn) -> None:
     apply_wsl_pg(conn)
     from .employee_sessions import apply_postgres as apply_es_pg
     apply_es_pg(conn)
+    from .tenant_foundations import apply_postgres as apply_tf_pg
+    apply_tf_pg(conn)
 
 
 
