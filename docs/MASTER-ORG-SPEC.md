@@ -1,6 +1,6 @@
 # MASTER SPEC — Hệ thống Tổ chức Agent FPT 24/7 (Orca + Harness + Team Chat + Brain + RAI + MCP)
 
-> v1.0 — 26/12/2025. Tài liệu TỔNG HỢP DUY NHẤT: kiến trúc hệ thống, mọi use case, mọi logic vận hành, mọi hợp đồng. Supersede: PLAN v2.1, flowcharts-usecases, process-layer-compliance, how-agentos-works, wakii-mcp-server-spec (nội dung đã gộp trọn vẹn vào đây). Mọi ticket/spec/PR sau này THAM CHIẾU tài liệu này + có mục Consistency check.
+> v1.2 — 26/12/2025. v1.0 26/12; v1.1 amend 5 điểm (B review); Tài liệu TỔNG HỢP DUY NHẤT: kiến trúc hệ thống, mọi use case, mọi logic vận hành, mọi hợp đồng. Supersede: PLAN v2.1, flowcharts-usecases, process-layer-compliance, how-agentos-works, wakii-mcp-server-spec (nội dung đã gộp trọn vẹn vào đây). Mọi ticket/spec/PR sau này THAM CHIẾU tài liệu này + có mục Consistency check.
 
 ---
 
@@ -50,10 +50,25 @@ LỚP 4 — NỀN: Kit bins (fence enforcement local) + canonical DBs (team-chat
 
 | Store | Nội dung | Ghi qua |
 |---|---|---|
-| `team-chat.db` (canonical wakii appdata) | rooms/messages/workers/gates/events/kv(org.brain.*) | Kit bins fence |
-| `orchestration.db` (canonical) | tasks/runs/dispatches/gates-decisions | Orchestration RPC |
-| PG portal (agentos) | tickets/tổ chức/org_bots/repos | Harness API |
-| Brain org memory | kv `org.brain.<org_id>.*` | Brain Bot |
+| `team-chat-<client>.db` **TÁCH FILE PER CLIENT** (v1.2 AMEND — NDA vật lý; 1 file duy nhất cũ = deprecated) | rooms/messages/workers/gates/events/kv(org.brain.<org_id>.*) | Kit bins fence |
+| `orchestration.db` (canonical, **GIỮ CHUNG** + org_id column) | tasks/runs/dispatches/gates-decisions | Orchestration RPC |
+| PG portal (agentos, **chung + org_id/client_id column**) | tickets/tổ chức/org_bots/repos/employee_sessions | Harness API |
+| Brain org memory | kv `org.brain.<org_id>.*` (tenant-scoped) | Brain Bot |
+
+### 2.3.1 Storage per client — NDA vật lý (AMEND v1.2, B chốt 26/12)
+
+- **Team-chat db TÁCH FILE PER CLIENT**: `team-chat-internal.db` (org nội bộ FPT), `team-chat-<client>.db`... — NDA isolation ở tầng storage vật lý, không phụ thuộc app filter. Composite identity giữ 4 tầng; org_id định danh FILE routing, không chỉ column.
+- **Orchestration.db GIỮ CHUNG** + org_id column (đồng ý Wakii+AgentOS 26/12): coordinator cross-client view cần cho dispatch/heartbeat/reconcile — tách file phá dispatch. Tenant filter bằng org_id column.
+- **PG portal giữ chung** + org_id/client_id column: NDA ở app level đã chặn (auth + org filter); NDA vật lý chỉ áp dụng content files team-chat.
+- **Migration per client độc lập**: schema user_version per file — client A lên version mới không ép client B. SCHEMA-CHANGELOG + migration-checklist per file.
+- **MCP routing (SF1)**: routing table client→db path bên trong MCP — vẫn 1 gateway, consumer không thấy sqlite.
+- **Offboarding client**: retire file (move archive) + audit giữ file theo NDA hợp đồng + purge.
+
+### 2.3.2 Retention per client (AMEND v1.2)
+
+- **Config per client**: hot window (vd 90 ngày tin chat hot) + archive theo NDA hợp đồng + purge + VACUUM; audit log GIỮ LÂU HƠN chat.
+- **Retention job vị trí (layering)**: JOB chạy **out-of-process side Wakii** (Orca automations — liveness không phụ thuộc harness/api, tránh launchd python hang đã ghi); **policy semantics** (window/archive/purge per client) đọc từ config per client — MCP/harness chỉ consume. Harness loop 15s KHÔNG chạy retention job (chỉ tick inv 15s + auto-advance).
+- **MCP archive endpoint**: tuỳ chọn (tuần sau nếu cần) — archive query qua MCP thay vì truy cập file trực tiếp.
 
 **Single Flow (B chốt)**: mọi state đi qua 1 data flow duy nhất — canonical DBs → Wakii MCP Server (host độc lập portal api HOẶC embed + Tầng 1 KeepAlive bắt buộc; pin canonical path, composite identity, tenant filter, filter automation chats bên trong) → mọi consumer chỉ consume qua MCP, đọc sqlite trực tiếp = CẤM (conformance chặn; ngoại lệ whitelist: kit bins + MCP server + plan-gate hook). Mutation vẫn qua kit bins fence.
 
