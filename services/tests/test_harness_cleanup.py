@@ -62,7 +62,9 @@ def test_auto_clean_dry_run_khong_mutate(monkeypatch: pytest.MonkeyPatch) -> Non
     """dry-run: chỉ report, KHÔNG subprocess remove, KHÔNG manifest clean."""
     monkeypatch.setattr(hc, "_detect_worktree_stale", lambda now: [
         {"kind": "worktree", "path": "/tmp/wt", "branch": "b", "cls": "SAFE"}])
-    monkeypatch.setattr(hc, "_detect_orphan_dag", lambda: [])
+    async def fake_orphan(now=None):
+        return []
+    monkeypatch.setattr(hc, "_detect_orphan_dag", fake_orphan)
     monkeypatch.setattr(hc, "_detect_ghost_seats", lambda now: [])
     monkeypatch.setattr(hc, "_detect_stranded_runs", lambda now: [])
     monkeypatch.setattr(hc, "_detect_no_ticket_roots", lambda now: [])
@@ -73,7 +75,8 @@ def test_auto_clean_dry_run_khong_mutate(monkeypatch: pytest.MonkeyPatch) -> Non
         raise AssertionError("dry-run không được gọi worktree rm")
 
     monkeypatch.setattr(hc.subprocess, "run", no_rm)
-    report = hc.auto_clean(dry_run=True)
+    import anyio
+    report = anyio.run(hc.auto_clean, True)
     assert report["dryRun"] is True and report["cleanedCount"] == 0
     assert report["safe"] and ran["n"] == 0
 
@@ -109,7 +112,8 @@ def test_no_ticket_roots_acceptance_case(monkeypatch: pytest.MonkeyPatch) -> Non
     con.execute("INSERT INTO runs VALUES ('run_a', 'term_x')")
     con.commit(); con.close()
     monkeypatch.setattr(hc, "_orchestration_db", lambda: db)
-    monkeypatch.setattr(hc, "_rows", lambda *a, **k: [{"id": "tk_da co"}], raising=False)
+    monkeypatch.setattr("services.api.harness_watch._rows",
+                        lambda *a, **k: [{"id": "tk_da co"}])
     monkeypatch.setattr("services.api.chat_workers._team_chat_db", lambda: None)
     items = [i for i in hc._detect_no_ticket_roots(NOW)]
     safe = [i for i in items if i["cls"] == "SAFE"]
