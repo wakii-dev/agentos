@@ -28,6 +28,7 @@ from services.api.harness_invariants import (
     work_done_ticket_open,
 )
 import services.api.harness_invariants as _inv_mod  # noqa: PLC0415 — seam repos
+from services.api.harness_cleanup import maybe_daily as cleanup_daily
 from services.api.config_tunables import tick_interval_s
 from services.api.tick_cache import fetch_run_tasks_cached
 from services.api import night_mode as nm, retention
@@ -143,7 +144,7 @@ async def _reconcile_one(t: dict[str, Any]) -> list[dict]:
 
 
 async def _sync_ticket_statuses() -> None:
-    """Hội tụ + TỰ ADVANCE phase kế (mr tự dispatch); cuối nhịp flag retention."""
+    """Hội tụ + TỰ ADVANCE phase kế (mr tự dispatch); cuối nhịp flag retention + cleanup daily."""
     await retention.flag_old_rows()
     tickets = _rows("SELECT id, org_id, route, title, root_task_id, bot_id FROM tickets "
                     "WHERE status='running' ORDER BY priority ASC, created_at ASC")
@@ -260,9 +261,10 @@ async def _sync_ticket_statuses() -> None:
 
 
 async def advance_tick_once() -> None:
-    """1 nhịp tick: hội tụ + advance — lỗi orca/PG chỉ log, tick sau thử lại."""
+    """1 nhịp tick: hội tụ + advance + cleanup daily — lỗi orca/PG chỉ log."""
     try:
         await _sync_ticket_statuses()
+        await cleanup_daily()
     except (OrcaRpcError, asyncio.TimeoutError, RuntimeError) as exc:
         logger.warning("advance tick lỗi (tick sau thử lại): %s", exc)
 
