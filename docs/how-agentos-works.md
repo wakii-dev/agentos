@@ -36,6 +36,19 @@ B tạo ticket portal
 → mr theo mr_target_branch → review checkpoint → merge → epic đóng
 ```
 
+### 3.1 Intake retry/backoff (đã ship — tk_b6e112b9cc)
+
+DAG expand được bọc trong `expand_with_retry` (`services/api/harness_expand.py`), gọi từ intake `POST /harness/tickets` (`services/api/harness.py:189`):
+
+- **3 attempts** (mặc định), giữa các attempt chờ backoff **2s rồi 5s** (`_BACKOFF_S = (2, 5)`).
+- Mỗi attempt bắt đầu **sạch**: các task tạo trong attempt fail bị block qua cleanup trong expand — không retry phi-idempotent.
+- Chỉ retry trên `OrcaRpcError` / `asyncio.TimeoutError`; hết attempts → raise lỗi cuối → intake trả **502** `expand lỗi sau 3 attempts (retry/backoff)`.
+- Response intake thêm trường **`attempts`** = số attempt đã dùng (`harness.py:212`) — khả quan hoá trên portal.
+
+### 3.2 G3 portal-side validator (upcoming — đang build theo tk_b80c956d4c)
+
+Validator intake portal-side (422 kèm danh sách mục thiếu) đang build — spec: `config/team-chat-kit/docs/G3-VALIDATOR-SPEC.md` (repo wakii). Chưa ship.
+
 **Hạn chế đã biết + đang xử lý:**
 - api chết → loop 15s chết → mù (12h stall đã gãy): **anti-stall 3 tầng** — service manager KeepAlive + INV9 + dead-man SIEM
 - create_ticket fail không cleanup → orphan DAG: **T2 đã merged** (PR #16) + INV duplicate
