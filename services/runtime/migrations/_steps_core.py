@@ -10,9 +10,15 @@ Each wrapper stays re-exported from ``services.runtime.migrations``.
 from __future__ import annotations
 
 def _apply_workflow_session_link_postgres(conn) -> None:
-    """Add ``activated_by_session`` to ``workflows`` for push-on-delete session cleanup."""
+    """Add ``activated_by_session`` to ``workflows`` for push-on-delete session cleanup.
+    (tk_bbeaaeb3c6) kèm seed bảng employee_sessions (per-employee registry)."""
     from .workflow_session_link import apply_postgres as apply_wsl_pg
     apply_wsl_pg(conn)
+    from .employee_sessions import apply_postgres as apply_es_pg
+    apply_es_pg(conn)
+
+
+
 
 
 def _apply_tasks_tenant_postgres(conn) -> None:

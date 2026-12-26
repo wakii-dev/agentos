@@ -31,6 +31,7 @@ from services.api.harness import router as harness_router
 from services.api.repo_admin import router as repo_admin_router
 from services.api.chat_rooms import router as chat_rooms_router
 from services.api.chat_workers import router as chat_workers_router
+from services.api.employee_sessions import router as employee_sessions_router
 from services.api.orca_rpc import OrcaRpcError, authenticate_bearer, get_client
 
 logger = logging.getLogger("agentos.api")
@@ -50,6 +51,7 @@ app.include_router(harness_router)
 app.include_router(repo_admin_router)
 app.include_router(chat_rooms_router)
 app.include_router(chat_workers_router)
+app.include_router(employee_sessions_router)
 
 
 @app.on_event("startup")
