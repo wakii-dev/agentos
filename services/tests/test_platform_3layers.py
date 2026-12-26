@@ -9,6 +9,7 @@ import subprocess
 import time
 
 import anyio
+from fastapi.testclient import TestClient  # noqa: F401 — runtime dùng qua fixtures
 import pytest
 
 from services.api import harness, harness_expand, harness_invariants, harness_staffing, harness_watch, orgs
@@ -23,11 +24,11 @@ def test_l11_create_trung_title_tra_existing(
     counter: list = []
     _mock_expander(monkeypatch, counter)
     r1 = client.post("/harness/tickets", json={
-        "orgId": org_setup, "route": "quickfix", "title": "Unique T 1", "spec": "s",
+        "orgId": org_setup, "route": "quickfix", "title": "Unique T 1", "spec": "s\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban",
         "repos": ["agentos"]})
     assert r1.status_code == 200, r1.text
     r2 = client.post("/harness/tickets", json={
-        "orgId": org_setup, "route": "quickfix", "title": "unique t 1", "spec": "s2",
+        "orgId": org_setup, "route": "quickfix", "title": "unique t 1", "spec": "s2\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban",
         "repos": ["agentos"]})
     assert r2.status_code == 200, r2.text
     assert r2.json().get("existed") is True
@@ -86,7 +87,7 @@ def test_l13_reconcile_shell_ticket(monkeypatch: pytest.MonkeyPatch) -> None:
               "status": "running", "root_task_id": None, "title": "Shell"}
     root = {"id": "task_root", "parent_id": None,
             "task_title": "TICKET tk_shell: Shell", "status": "completed",
-            "spec": "[TICKET:tk_shell] spec"}
+            "spec": "[TICKET:tk_shell] spec\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban"}
     tasks = [root]  # chưa có phase nào
     created: list[dict] = []
 

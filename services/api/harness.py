@@ -31,7 +31,7 @@ from services.api.bot_detail import (
     get_client,
 )
 from services.api import harness_expand
-from services.api.harness_expand import expand_with_retry
+from services.api.harness_expand import expand_with_retry, intake_precheck
 from services.api.harness_watch import (
     PHASE_TEMPLATES,
     _inflight_quickfix_task,
@@ -138,6 +138,9 @@ async def create_ticket(request: Request) -> dict[str, Any]:
         raise HTTPException(422, f"route phải là 1 trong {ROUTES}")
     if not title or not spec:
         raise HTTPException(422, "title + spec bắt buộc")
+    # (tk_b80c956d4c / G3) precheck intake — validator 422 + idempotent title
+    if existed := intake_precheck(org_id, title, spec):
+        return {**existed, "route": route, "worktreeId": ""}
 
     # INV repos ⊆ org_repos — bot không đụng repo ngoài project
     allowed = _org_repos(org_id)
@@ -171,8 +174,7 @@ async def create_ticket(request: Request) -> dict[str, Any]:
     for r in repos:
         _exec("INSERT INTO ticket_repos (ticket_id, repo) VALUES (%s,%s)", (ticket_id, r))
 
-    # Rule tuần tự quickfix (B chốt): đang có quickfix chưa xong cùng repo →
-    # từ chối tạo mới (harness ràng buộc cứng, không ghi note cho captain tự xử)
+    # Rule tuần tự quickfix (B chốt): quickfix chưa xong cùng repo → từ chối tạo mới
     if route == "quickfix":
         inflight = _inflight_quickfix_task(org_id, ticket_id)
         if inflight:
@@ -184,8 +186,7 @@ async def create_ticket(request: Request) -> dict[str, Any]:
                 "quy tắc tuần tự: đợi xong hoặc cancel ticket đang chạy",
             )
 
-    # bắt đầu sạch (task lần fail trước đã block theo T2)
-    try:
+    try:  # bắt đầu sạch mỗi attempt (T2 block lần fail trước — xem expand_with_retry)
         expanded, attempts_used = await expand_with_retry(
             org_id, run_id, ticket_id, spec, repos[0] if repos else "", bot_id=bot_id
         )

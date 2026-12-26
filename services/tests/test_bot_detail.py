@@ -54,7 +54,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
         return [
             {
                 "id": "t1",
-                "spec": "spec dài",
+                "spec": "spec dài\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban",
                 "task_title": "Item 42",
                 "status": "dispatched",
                 "deps": "[]",
@@ -301,7 +301,7 @@ def test_dispatch_task_direct(admin_client: TestClient, monkeypatch: pytest.Monk
     monkeypatch.setattr(bot_detail, "_portal_identity", fake_identity)
 
     r = admin_client.post("/company/tasks",
-                          json={"spec": "làm việc X", "title": "Việc mới",
+                          json={"spec": "làm việc X\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "title": "Việc mới",
                                 "deps": ["task_a", "task_b"], "runId": "r1"})
     assert r.status_code == 200, r.text
     body = r.json()["task"]
@@ -320,7 +320,7 @@ def test_dispatch_422_không_spec(admin_client: TestClient) -> None:
 
 def test_dispatch_401_chưa_đăng_nhập() -> None:
     c = TestClient(app_mod.app)
-    assert c.post("/company/tasks", json={"spec": "x"}).status_code == 401
+    assert c.post("/company/tasks", json={"spec": "x\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban"}).status_code == 401
 
 
 def test_dispatch_gán_bot_dung_dispatch(admin_client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -347,7 +347,7 @@ def test_dispatch_gán_bot_dung_dispatch(admin_client: TestClient, monkeypatch: 
     monkeypatch.setattr(bot_detail, "_portal_identity", fake_identity)
 
     r = admin_client.post("/company/tasks",
-                          json={"spec": "việc của Dev", "runId": "r1", "botId": "d1"})
+                          json={"spec": "việc của Dev\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "runId": "r1", "botId": "d1"})
     assert r.status_code == 200, r.text
     assert r.json()["task"]["dispatched"] is True
     methods = [m for m, _ in calls]
@@ -364,7 +364,7 @@ def test_dispatch_bot_lạ_404(admin_client: TestClient, monkeypatch: pytest.Mon
 
     monkeypatch.setattr(bot_detail.get_client(), "call", fake_call)
     r = admin_client.post("/company/tasks",
-                          json={"spec": "x", "runId": "r1", "botId": "khong-ton-tai"})
+                          json={"spec": "x\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "runId": "r1", "botId": "khong-ton-tai"})
     assert r.status_code == 404
 
 

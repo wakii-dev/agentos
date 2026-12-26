@@ -97,7 +97,7 @@ def test_member_403_với_org_lạ(client: TestClient, monkeypatch: pytest.Monke
         return {"id": "task_x", "run_id": "r1"}
 
     monkeypatch.setattr(bot_detail, "_dispatch_task", fake_dispatch)
-    r = client.post("/company/tasks", json={"spec": "x", "orgId": org_id})
+    r = client.post("/company/tasks", json={"spec": "x\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "orgId": org_id})
     assert r.status_code == 403, r.text
 
 
@@ -114,13 +114,13 @@ def test_my_tasks_chỉ_của_mình(client: TestClient, monkeypatch: pytest.Monk
     monkeypatch.setattr(bot_detail, "_dispatch_task", fake_dispatch)
 
     _login(client, monkeypatch, "member1@x.local", "member")
-    r = client.post("/company/tasks", json={"spec": "task-cua-1", "orgId": org_id})
+    r = client.post("/company/tasks", json={"spec": "task-cua-1\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "orgId": org_id})
     assert r.status_code == 200, r.text
     tid1 = r.json()["task"]["taskId"]
     assert r.json()["task"]["createdBy"] == "member1@x.local"
 
     _login(client, monkeypatch, "member2@x.local", "member")
-    r = client.post("/company/tasks", json={"spec": "task-cua-2", "orgId": org_id})
+    r = client.post("/company/tasks", json={"spec": "task-cua-2\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "orgId": org_id})
     tid2 = r.json()["task"]["taskId"]
 
     # member1 chỉ thấy task của mình
@@ -176,8 +176,8 @@ def test_org_tasks_member_chỉ_thấy_của_mình(client: TestClient, monkeypat
 
     async def fake_tasks(run_id: str) -> list[dict]:
         assert run_id == "run_org9"
-        return [{"id": "task_m1", "status": "ready", "spec": "", "deps": "[]"},
-                {"id": "task_khac", "status": "ready", "spec": "", "deps": "[]"}]
+        return [{"id": "task_m1", "status": "ready", "spec": "\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "deps": "[]"},
+                {"id": "task_khac", "status": "ready", "spec": "\n\n## Verify\nkiem tra duoc\n## Consistency check\nkhong nhan ban", "deps": "[]"}]
 
     monkeypatch.setattr(bot_detail, "_fetch_run_tasks", fake_tasks)
 
