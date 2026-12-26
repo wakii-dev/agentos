@@ -54,6 +54,25 @@ def reset_worklog() -> None:
     _worklog.clear()
 
 
+# (tk churn 26/12) TTL cache 30s — FE poll 3s /api/company/live trước đây spawn
+# 1 helper orca RPC mỗi request → 40+ helper sống, load 180. Cache giữ poll rẻ,
+# đêm data stale ≤30s chấp nhận cho bản đồ bubble.
+_LIVE_TTL_S = 30.0
+_live_cache: tuple[float, list[dict[str, Any]]] | None = None
+
+
+async def _fetch_agents_cached() -> list[dict[str, Any]]:  # naming-ignore: tên method/key RPC của orca
+    global _live_cache
+    import time
+
+    now = time.monotonic()
+    if _live_cache and now - _live_cache[0] < _LIVE_TTL_S:
+        return _live_cache[1]
+    agents = await _fetch_agents()  # naming-ignore: tên method/key RPC của orca
+    _live_cache = (now, agents)
+    return agents
+
+
 async def _fetch_agents() -> list[dict[str, Any]]:  # naming-ignore: tên method/key RPC của orca
     """1 cửa RPC — fake trong test bằng monkeypatch hàm này."""
     result = await get_client().call("agent.list", {})  # naming-ignore: tên method/key RPC của orca
@@ -128,7 +147,7 @@ def _group_bots(agents: list[dict[str, Any]], known: set[str] | None = None) -> 
 async def company_live(request: Request):
     _require_role(request, "map.read")
     try:
-        agents = await _fetch_agents()  # naming-ignore: tên method/key RPC của orca
+        agents = await _fetch_agents_cached()  # naming-ignore: tên method/key RPC của orca
     except (OrcaRpcError, RuntimeError) as exc:
         raise HTTPException(503, f"orca server không với tới: {exc}") from exc
     bots = _group_bots(agents, _known_sessions())  # naming-ignore: tên method/key RPC của orca
