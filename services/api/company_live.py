@@ -101,7 +101,7 @@ def _group_bots(agents: list[dict[str, Any]], known: set[str] | None = None) -> 
     for a in sorted(chat_agents, key=lambda x: x.get("updatedAt") or 0, reverse=True):  # naming-ignore: tên method/key RPC của orca
         state = str(a.get("state") or "")
         status = state if state in _KNOWN_STATES else "idle"
-        bot_name = str(a.get("agent") or a.get("title") or "bot")  # naming-ignore: tên method/key RPC của orca
+        bot_name = str(a.get("title") or a.get("agent") or "bot")  # naming-ignore: tên method/key RPC của orca
         g = groups.setdefault(bot_name, {
             "id": bot_name,
             "name": bot_name,
