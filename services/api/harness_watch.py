@@ -22,6 +22,7 @@ from services.api.bot_detail import (
     _portal_identity,
     _ro_rows,
 )
+from services.api import harness_staffing as hs
 from services.api.harness_staffing import (  # noqa: F401 — re-export cho harness.py
     _team_chat_db,
     open_room_for_worktree,
@@ -348,6 +349,8 @@ def watchdog_findings() -> list[dict[str, Any]]:
     # (tk_b895c72e0a/CK1) checkpoint-per-step — finding "Chờ bạn" (GatesBar
     # render sẵn) cho flagged phase completed chưa approved; SLA 4h trong message.
     findings.extend(_checkpoint_waiting_findings(tickets, live))
+    # (tk_e0e4e56e09/anti-stall Tầng 2) INV9 — room stale quá stall_hours → escalate
+    findings.extend(hs.anti_stall_findings(tickets, hs._team_chat_db()))
     tc = _team_chat_db()  # INV 5: worktree epic mà room chat mở khớp thiếu
     open_rooms = ({r["id"] for r in _ro_rows(tc, "SELECT id FROM rooms WHERE status='open'")}
                   if tc else None)

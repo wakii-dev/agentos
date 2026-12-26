@@ -116,3 +116,50 @@ def test_checkpoint_waiting_finding(
     harness_watch.record_gate_decision("tk_ck_wait/shape", "tk_ck_wait", "owner@x", "approved", "ok")
     findings = harness_watch.watchdog_findings()
     assert not [f for f in findings if f["kind"] == "checkpoint_waiting"]
+
+
+def test_inv9_room_stale_escalate(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, org_setup: str, tmp_path
+) -> None:
+    """tk_e0e4e56e09/anti-stall Tầng 2 INV9: room fullflow running không tin
+    mới quá stall_hours → finding anti_stall_room; room fresh → không."""
+    import sqlite3
+    import time
+
+    from services.api import harness_staffing
+
+    db = tmp_path / "team-chat.db"
+    con = sqlite3.connect(db)
+    con.execute(
+        "CREATE TABLE rooms (id TEXT PRIMARY KEY, worktree TEXT, "
+        "status TEXT NOT NULL DEFAULT 'open', feature TEXT, repo TEXT, "
+        "meta TEXT DEFAULT '{}', created_at INTEGER, captain_session_id TEXT)"
+    )
+    con.execute(
+        "CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT, "
+        "sender TEXT, role TEXT, kind TEXT, payload TEXT, ts INTEGER)"
+    )
+    now = int(time.time() * 1000)
+    con.execute(
+        "INSERT INTO rooms (id, worktree, status, feature, repo, created_at) "
+        "VALUES ('epic-tk_stale9', '/wt/s9', 'open', 'F', 'agentos', ?)", (now,))
+    con.execute(
+        "INSERT INTO messages (room, sender, role, kind, payload, ts) "
+        "VALUES ('epic-tk_stale9', 'w', 'worker', 'text', '{}', ?)",
+        (now - 3 * 3_600_000,))
+    con.commit()
+    con.close()
+    monkeypatch.setattr(harness_staffing, "_team_chat_db", lambda: db)
+    orgs._exec(
+        "INSERT INTO tickets (id, org_id, route, title, status, worktree_id, "
+        "root_task_id, created_by) VALUES (%s,%s,'fullflow','F','running',"
+        "'wt_s9','task_s9','owner@x')",
+        ("tk_stale9", org_setup),
+    )
+    orgs._exec("INSERT INTO ticket_repos (ticket_id, repo) VALUES ('tk_stale9','agentos')")
+
+    findings = harness_watch.watchdog_findings()
+    hits = [f for f in findings if f["kind"] == "anti_stall_room"]
+    assert len(hits) == 1, findings
+    assert hits[0]["room"] == "epic-tk_stale9"
+    assert harness_staffing.anti_stall_findings([], None) == []  # tc None → skip

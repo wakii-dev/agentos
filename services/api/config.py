@@ -1091,6 +1091,15 @@ def get_chat_stall_minutes() -> int:
         return 15
 
 
+def get_anti_stall_hours() -> int:
+    """(tk_e0e4e56e09/anti-stall Tầng 2) Room open + ticket running không có
+    tin mới quá N giờ → INV9 escalate. Mặc định 2 giờ."""
+    try:
+        return max(1, int(os.environ.get("AGENTOS_ANTI_STALL_HOURS", "2")))
+    except ValueError:
+        return 2
+
+
 def get_wakii_event_webhook() -> str:
     """(item #68) Webhook portal → Wakii cho sự kiện điều phối. Rỗng = tắt."""
     return os.environ.get("AGENTOS_WAKII_EVENT_WEBHOOK", "")
