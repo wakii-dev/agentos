@@ -6,6 +6,7 @@ ESCALATE → SAFE chưa dọn quá 48h. Dirty worktree KHÔNG BAO GIỜ remove
 (bài học 26/12 — hỏi B). Purge/retention dữ liệu thuộc D2 (retention.py)."""
 from __future__ import annotations
 
+import asyncio
 import json
 import sqlite3  # guardrail-ignore: db runtime của orca/Wakii
 import subprocess
@@ -22,18 +23,6 @@ TEAM_ORCH = "/Applications/Orca.app/Contents/Resources/team-chat-kit/kit/bin/tea
 
 def _run(args: list[str], timeout: int = 60) -> str:
     return subprocess.run(args, capture_output=True, text=True, timeout=timeout).stdout
-
-
-def _run_async(coro):
-    import asyncio
-
-    try:
-        loop = asyncio.get_running_loop()
-    except RuntimeError:
-        loop = None
-    if loop is None:
-        return asyncio.run(coro)
-    return loop.run_until_complete(coro)
 
 
 def _detect_worktree_stale(now_ms: int) -> list[dict[str, Any]]:
@@ -79,9 +68,9 @@ def _detect_worktree_stale(now_ms: int) -> list[dict[str, Any]]:
     return out
 
 
-def _detect_orphan_dag() -> list[dict[str, Any]]:
+async def _detect_orphan_dag() -> list[dict[str, Any]]:
     """Task ready/dispatched treo dưới ticket cancelled/failed → SAFE."""
-
+    from services.api.harness_watch import _rows
     from services.api.tick_cache import fetch_run_tasks_cached
 
     async def _collect():
@@ -104,7 +93,7 @@ def _detect_orphan_dag() -> list[dict[str, Any]]:
                         break
         return out
 
-    return _run_async(_collect())
+    return await _collect()
 
 
 def _detect_ghost_seats(now_ms: int) -> list[dict[str, Any]]:
@@ -180,6 +169,8 @@ def _detect_no_ticket_roots(now_ms: int) -> list[dict[str, Any]]:
     """(acceptance case #1) Root/task orchestration KHÔNG có portal ticket tương
     ứng (pattern live-e2e cũ: tk_* root ready, portal PG không có row) → SAFE
     nếu tuổi >24h; <24h → CONFIRM. Root = task_title bắt đầu 'TICKET tk_'."""
+    from services.api.harness_watch import _rows
+
     db_path = _orchestration_db()
     if db_path is None:
         return []
@@ -207,11 +198,11 @@ def _detect_no_ticket_roots(now_ms: int) -> list[dict[str, Any]]:
     return out
 
 
-def detect_all(now_ms: int | None = None) -> dict[str, list[dict[str, Any]]]:
+async def detect_all(now_ms: int | None = None) -> dict[str, list[dict[str, Any]]]:
     now_ms = now_ms or int(time.time() * 1000)
     items = (
         _detect_worktree_stale(now_ms)
-        + _detect_orphan_dag()
+        + await _detect_orphan_dag()
         + _detect_ghost_seats(now_ms)
         + _detect_stranded_runs(now_ms)
         + _detect_no_ticket_roots(now_ms)
@@ -233,11 +224,11 @@ def _write_manifest(path: Path, data: dict[str, Any]) -> None:
     path.write_text(json.dumps(existing, ensure_ascii=False, indent=2))
 
 
-def auto_clean(dry_run: bool = True) -> dict[str, Any]:
+async def auto_clean(dry_run: bool = True) -> dict[str, Any]:
     """SAFE items: dry-run (in danh sách) → clean thật với manifest backup.
     CONFIRM: chỉ liệt kê. Trả báo cáo cho heartbeat room."""
     now_ms = int(time.time() * 1000)
-    report = detect_all(now_ms)
+    report = await detect_all(now_ms)
     cleaned: list[dict[str, Any]] = []
     errors: list[str] = []
     if not dry_run:
@@ -247,6 +238,7 @@ def auto_clean(dry_run: bool = True) -> dict[str, Any]:
                 "id": item["taskId"], "status": "failed",
                 "callerTerminalHandle": identity})
 
+        dag_tasks: list = []
         for item in report["safe"]:
             try:
                 if item["kind"] == "worktree":
@@ -254,7 +246,7 @@ def auto_clean(dry_run: bool = True) -> dict[str, Any]:
                         ["orca", "worktree", "rm", "--worktree", f"path:{item['path']}"],
                         capture_output=True, text=True, timeout=120, check=True)
                 elif item["kind"] == "dag":
-                    _run_async(_clean_dag(item))
+                    dag_tasks.append(_clean_dag(item))
                 elif item["kind"] == "seat":
                     subprocess.run(
                         [TEAM_ORCH, "unregister", "--pane", item["pane"]],
@@ -264,6 +256,8 @@ def auto_clean(dry_run: bool = True) -> dict[str, Any]:
                 cleaned.append(item)
             except Exception as exc:  # noqa: BLE001 — 1 mục fail không chặn các mục khác
                 errors.append(f"{item.get('kind')}: {exc}")
+        if dag_tasks:
+            await asyncio.gather(*dag_tasks, return_exceptions=True)
         _write_manifest(_manifest_path(now_ms), {
             "ts": now_ms, "dryRun": False, "cleaned": cleaned,
             "errors": errors, "confirm": report["confirm"],
@@ -282,10 +276,10 @@ async def maybe_daily() -> dict[str, Any]:
     if _LAST_RUN_DAY == today:
         return {"skipped": True}
     _LAST_RUN_DAY = today
-    dry = auto_clean(dry_run=True)
+    dry = await auto_clean(dry_run=True)
     _write_manifest(_manifest_path(int(time.time() * 1000)), {
         "ts": int(time.time() * 1000), "dryRun": True, "dry": dry["safe"],
         "confirm": dry["confirm"],
     })
-    real = auto_clean(dry_run=False) if dry["safe"] else None
+    real = await auto_clean(dry_run=False) if dry["safe"] else None
     return {"dry": dry, "real": real}

@@ -144,8 +144,8 @@ async def _reconcile_one(t: dict[str, Any]) -> list[dict]:
 
 
 async def _sync_ticket_statuses() -> None:
-    """Hội tụ + TỰ ADVANCE phase kế (mr tự dispatch); cuối nhịp flag retention + cleanup daily."""
-    await retention.flag_old_rows()
+    """Hội tụ + TỰ ADVANCE + retention/cleanup daily — lỗi chỉ log."""
+    await retention.flag_old_rows()  # lỗi → advance_tick_once broad catch
     tickets = _rows("SELECT id, org_id, route, title, root_task_id, bot_id FROM tickets "
                     "WHERE status='running' ORDER BY priority ASC, created_at ASC")
     if not tickets:
@@ -261,11 +261,11 @@ async def _sync_ticket_statuses() -> None:
 
 
 async def advance_tick_once() -> None:
-    """1 nhịp tick: hội tụ + advance + cleanup daily — lỗi orca/PG chỉ log."""
+    """1 nhịp tick: hội tụ + advance + cleanup daily — lỗi chỉ log."""
     try:
         await _sync_ticket_statuses()
         await cleanup_daily()
-    except (OrcaRpcError, asyncio.TimeoutError, RuntimeError) as exc:
+    except Exception as exc:  # noqa: BLE001 — lỗi chỉ log
         logger.warning("advance tick lỗi (tick sau thử lại): %s", exc)
 
 
