@@ -8,9 +8,11 @@ import { createMockCompany } from "@/lib/mockCompany";
 import type { BotBubble, CompanyMapData, MapSource } from "@/lib/companyTypes";
 
 const POLL_MS = 3000;
+const POLL_BACKOFF_MS = 15000; // (tk churn 26/12) api chậm/lỗi → backoff, đỡ pile-up helper
 
 const mock = createMockCompany(20261222);
 let mockStep = 0;
+let backoff = false;
 
 const ORCA_KINDS = new Set(["terminal", "chat"]);
 
@@ -54,13 +56,16 @@ export function useCompanySnapshot() {
     queryKey: ["company-snapshot"],
     queryFn: async () => {
       try {
-        return await fetchMapData();
+        const snap = await fetchMapData();
+        backoff = false; // khỏe lại → poll bình thường
+        return snap;
       } catch (err) {
         mockStep += 1;
+        backoff = true; // (tk churn 26/12) api chậm/lỗi → poll thưa, đỡ pile-up helper
         const snap = mock.snapshot(mockStep);
         return { ...snap, degraded: err instanceof Error ? err.message : String(err) };
       }
     },
-    refetchInterval: POLL_MS,
+    refetchInterval: () => (backoff ? POLL_BACKOFF_MS : POLL_MS),
   });
 }

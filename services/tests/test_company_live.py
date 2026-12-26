@@ -116,3 +116,11 @@ def test_rpc_hong_503(monkeypatch: pytest.MonkeyPatch) -> None:
     c = TestClient(app_mod.app)
     c.post("/auth/login", json={"email": "m@x.local", "password": "pw"})
     assert c.get("/company/live").status_code == 503
+
+
+@pytest.fixture(autouse=True)
+def _clear_live_cache():
+    """(tk churn 26/12) TTL cache module-level — sạch giữa các test."""
+    company_live._live_cache = None
+    yield
+    company_live._live_cache = None
