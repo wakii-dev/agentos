@@ -337,7 +337,8 @@ def test_cancel_ticket_xoá_task_chưa_chạy(
 
     monkeypatch.setattr(harness, "_fetch_run_tasks", fake_tasks)
 
-    r = client.post(f"/harness/tickets/{body['ticketId']}/cancel")
+    r = client.post(f"/harness/tickets/{body['ticketId']}/cancel",
+                    json={"reason": "test cancel có lý do"})
     assert r.status_code == 200, r.text
     out = r.json()
     assert out["status"] == "cancelled"
@@ -365,7 +366,8 @@ def test_cancel_ticket_người_lạ_403(
     # member1 vào org nhưng không phải người tạo
     client.post(f"/orgs/{org_setup}/members", json={"email": "member1@x.local"})
     _login(client, monkeypatch, "member1@x.local", "member")
-    r = client.post(f"/harness/tickets/{tid}/cancel")
+    r = client.post(f"/harness/tickets/{tid}/cancel",
+                    json={"reason": "người lạ thử hủy"})
     assert r.status_code == 403, r.text
 
 
