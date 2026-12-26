@@ -70,10 +70,18 @@ async def checkpoint_queued_night(ticket: dict[str, Any]) -> bool:
     if not in_window(cfg):
         return False
     now_ms = int(time.time() * 1000)
+    from services.api.harness_watch import _rows
     from services.api.orgs import _exec
 
+    # (D2 review) event chỉ post LẦN ĐẦU — tick sau trong window không spam
+    already = _rows(
+        "SELECT night_queued_at FROM tickets WHERE id=%s AND night_queued_at IS NOT NULL",
+        (ticket["id"],),
+    )
+    if already:
+        return True
     _exec(
-        "UPDATE tickets SET night_queued_at=%s WHERE id=%s AND night_queued_at IS NULL",
+        "UPDATE tickets SET night_queued_at=%s WHERE id=%s",
         (now_ms, ticket["id"]),
     )
     post_event("gate_waiting", {

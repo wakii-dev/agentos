@@ -50,3 +50,26 @@ def test_org_settings_api(client, org_setup) -> None:
     assert r.status_code == 200
     assert r.json()["orgId"] == org_setup
     assert r.json()["nightMode"] == {} and r.json()["retention"] == {}
+
+
+def test_gate_waiting_event_chi_post_lan_dau(monkeypatch: pytest.MonkeyPatch) -> None:
+    """(D2 review minor) tick sau trong window KHÔNG spam event gate_waiting."""
+    from services.api import night_mode as nm_mod
+
+    events: list[dict] = []
+    monkeypatch.setattr(nm_mod, "post_event", lambda kind, payload: events.append(payload) or True)
+    state = {"marked": False}  # mô phỏng tickets.night_queued_at
+
+    def fake_rows(sql, *a):
+        return [{"night_queued_at": 1}] if state["marked"] else []
+
+    monkeypatch.setattr("services.api.harness_watch._rows", fake_rows)
+    exec_calls: list = []
+    monkeypatch.setattr("services.api.orgs._exec", lambda sql, args=None: exec_calls.append(sql) or state.__setitem__("marked", True))
+    monkeypatch.setattr(nm_mod, "org_night_cfg",
+                        lambda org: {"enabled": True, "start": "00:00", "end": "23:59"})
+    t = {"id": "tk_h_spam1", "org_id": "org_x"}
+    import anyio
+    assert anyio.run(nm_mod.checkpoint_queued_night, t) is True
+    assert anyio.run(nm_mod.checkpoint_queued_night, t) is True
+    assert len(events) == 1  # lần 2 đã mark → không post lại

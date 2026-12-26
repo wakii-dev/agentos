@@ -143,12 +143,10 @@ async def _reconcile_one(t: dict[str, Any]) -> list[dict]:
 
 
 async def _sync_ticket_statuses() -> None:
-    """Hội tụ + TỰ ADVANCE phase kế (fix xong → mr tự dispatch); cuối nhịp flag
-    retention (D2, 1 lần/ngày). Advance chỉ khi: running + có bot + phase 'ready'."""
+    """Hội tụ + TỰ ADVANCE phase kế (mr tự dispatch); cuối nhịp flag retention."""
     await retention.flag_old_rows()
-    tickets = _rows(
-        "SELECT id, org_id, route, title, root_task_id, bot_id FROM tickets WHERE status='running'"
-    )
+    tickets = _rows("SELECT id, org_id, route, title, root_task_id, bot_id FROM tickets "
+                    "WHERE status='running' ORDER BY priority ASC, created_at ASC")
     if not tickets:
         return
     tasks_cache: dict[str, list[dict[str, Any]]] = {}
@@ -220,8 +218,9 @@ async def _sync_ticket_statuses() -> None:
             cur = by_key.get(k)
             if cur is None or (cur.get("status") or "") != "ready":
                 continue
-            if kind_by_key.get(k) == "checkpoint" or await nm.checkpoint_queued_night(t):
-                continue  # gate người thật (B chốt) / đêm checkpoint = queued night
+            if kind_by_key.get(k) == "checkpoint":  # (D2 review) phase thường chạy 24/7
+                await nm.checkpoint_queued_night(t)  # đêm: mark night_queued + event
+                continue  # gate người thật — checkpoint không giao bot
             # (tk_b895c72e0a/CK1) checkpoint-per-step: phase trước có flag
             # checkpoint phải ĐÃ approved (gate_decisions) trước khi kế dispatch
             template_by_key = {ph["key"]: ph for ph in PHASE_TEMPLATES.get(t.get("route") or "", [])}
