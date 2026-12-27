@@ -40,7 +40,9 @@ async def _find_agent(session_id: str) -> dict | None:  # naming-ignore: tên me
     except (OrcaRpcError, RuntimeError):
         return None
     for a in result.get("agents") or []:  # naming-ignore: tên method/key RPC của orca
-        if a.get("orcaSessionId") == session_id:
+        # (P0-DUALDB) match theo orcaSessionId HOẶC workspace name — sau restart
+        # Orca UUID đổi, FE giữ tên workspace (vd "AgentOS")
+        if a.get("orcaSessionId") == session_id or a.get("workspace") == session_id:
             return a
     return None
 
@@ -73,7 +75,7 @@ async def get_chat(session_id: str, request: Request) -> dict:
         raise HTTPException(502, f"orca server không với tới: {exc}") from exc
     agents = result.get("agents") if isinstance(result, dict) else []  # naming-ignore: tên method/key RPC của orca
     for a in agents or []:  # naming-ignore: tên method/key RPC của orca
-        if a.get("orcaSessionId") == session_id:
+        if a.get("orcaSessionId") == session_id or a.get("workspace") == session_id:
             msg = a.get("lastAssistantMessage")
             e = _entry(session_id)
             if msg and msg != e["last_reply"]:
