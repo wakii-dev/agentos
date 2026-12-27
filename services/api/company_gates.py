@@ -22,6 +22,7 @@ from services.api.bot_detail import (
     _team_chat_db,
     get_client,
 )
+_GATES_CACHE: tuple | None = None
 
 router = APIRouter()
 
@@ -132,7 +133,16 @@ async def company_gates(request: Request, run: str | None = None) -> dict[str, A
         key=lambda g: g["createdAt"] if isinstance(g.get("createdAt"), (int, float)) else 0,
         reverse=True,
     )
-    return {"ts": "", "gates": gates, "count": len(gates)}
+    # (P0 churn 27/12) TTL cache 5s — poll FE không query sqlite mỗi lần
+    global _GATES_CACHE
+    import time as _t
+
+    now = _t.monotonic()
+    if _GATES_CACHE and now - _GATES_CACHE[0] < 5.0:
+        return _GATES_CACHE[1]
+    result = {"ts": "", "gates": gates, "count": len(gates)}
+    _GATES_CACHE = (now, result)
+    return result
 
 
 # ── GET /bots/{id}/tasks — tasks của 1 bot ──────────────────────────────────

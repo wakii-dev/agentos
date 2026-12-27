@@ -132,7 +132,9 @@ def staff_orphan_rooms(minutes: int | None = None) -> list[dict[str, Any]]:
     )
     for r in orphans:
         room = r["id"]
-        ticket_id = f"tk_{room.removeprefix('epic-')}"
+        # (P3-fix 27/12) room id "epic-<ticket_id>" — ticket id ĐÃ có prefix tk_
+        # (f"tk_{...}" tạo tk_tk_xxx sai → không resolve được bot)
+        ticket_id = room.removeprefix('epic-')
         trow = _rows("SELECT bot_id FROM tickets WHERE id=%s", (ticket_id,))
         bot = (trow[0].get("bot_id") or "") if trow else ""
         if bot and _staff_room_captain(room, bot, r.get("feature") or "",
