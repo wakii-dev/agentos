@@ -15,6 +15,7 @@ Rules được ép:
 from __future__ import annotations
 
 import asyncio
+import logging
 import uuid
 from typing import Any
 
@@ -56,6 +57,7 @@ __all__ = [
     "_inflight_quickfix_task", "_team_chat_db", "open_room_for_worktree",
 ]
 
+logger = logging.getLogger("agentos.api.harness")
 router = APIRouter(prefix="/harness")
 
 ROUTES = ("fullflow", "quickfix", "discovery")
@@ -119,9 +121,13 @@ async def create_ticket(request: Request) -> dict[str, Any]:
         priority = max(1, min(3, int(body.get("priority") or 2)))
     except (TypeError, ValueError):
         priority = 2
+    if not bot_id:  # (backlog 27/12) retry sau expand timeout mất botId → kế thừa + warn
+        q = "SELECT bot_id FROM tickets WHERE org_id=%s AND title=%s AND bot_id IS NOT NULL LIMIT 1"
+        if prev := _rows(q, (org_id, title)):
+            bot_id = prev[0]["bot_id"]
+            logger.warning("intake thiếu botId — kế thừa %s từ attempt trước cùng title", bot_id)
     if bot_id:  # bot phải GẮN org (org_bots) — bot lạ không đụng project (B chốt)
-        org_bots = {r["orca_session_id"] for r in _rows(
-            "SELECT orca_session_id FROM org_bots WHERE org_id=%s", (org_id,))}
+        org_bots = {r["orca_session_id"] for r in _rows("SELECT orca_session_id FROM org_bots WHERE org_id=%s", (org_id,))}
         if bot_id not in org_bots:
             raise HTTPException(404, "bot chưa gắn organization này — owner gắn qua /orgs/{id}/bots")
 
@@ -135,7 +141,7 @@ async def create_ticket(request: Request) -> dict[str, Any]:
         raise HTTPException(422, f"route phải là 1 trong {ROUTES}")
     if not title or not spec:
         raise HTTPException(422, "title + spec bắt buộc")
-    # (tk_b80c956d4c / G3) precheck intake — validator 422 + idempotent title
+    # (G3) precheck intake — validator 422 + idempotent title
     if existed := intake_precheck(org_id, title, spec):
         return {**existed, "route": route, "worktreeId": ""}
 
@@ -162,8 +168,8 @@ async def create_ticket(request: Request) -> dict[str, Any]:
         except (OrcaRpcError, asyncio.TimeoutError) as exc:
             raise HTTPException(502, f"tạo worktree lỗi: {exc}") from exc
     _exec(
-        "INSERT INTO tickets (id, org_id, route, title, status, worktree_id, "
-        "created_by, priority) VALUES (%s,%s,%s,%s,'open',%s,%s,%s)",
+        "INSERT INTO tickets (id, org_id, route, title, status, worktree_id, created_by, priority) "
+        "VALUES (%s,%s,%s,%s,'open',%s,%s,%s)",
         (ticket_id, org_id, route, title, worktree_id, claims["sub"], priority),
     )
     if bot_id:
@@ -189,17 +195,11 @@ async def create_ticket(request: Request) -> dict[str, Any]:
         )
     except (OrcaRpcError, asyncio.TimeoutError) as exc:
         _exec("UPDATE tickets SET status='failed' WHERE id=%s", (ticket_id,))
-        raise HTTPException(
-            502, f"expand lỗi sau 3 attempts (retry/backoff): {exc}"
-        ) from exc
+        raise HTTPException(502, f"expand lỗi sau 3 attempts (retry/backoff): {exc}") from exc
 
     # (item #68) webhook portal → Wakii — fire-and-forget, fail im lặng
-    post_event("ticket_created", {
-        "ticketId": ticket_id,
-        "orgId": org_id,
-        "route": route,
-        "botId": bot_id or "",
-    })
+    post_event("ticket_created", {"ticketId": ticket_id, "orgId": org_id,
+                                  "route": route, "botId": bot_id or ""})
     return {
         "ticketId": ticket_id,
         "route": route,

@@ -25,12 +25,25 @@ def context_suffix(tc, room: str) -> str:
     if tc is None:
         return ""
     try:
+        # (P47-F1) [DONE]/[PLAN] là PREFIX trong payload.text — kind thực tế
+        # chỉ có text|BRIEF|set-captain; query kind IN ('DONE','PLAN') luôn rỗng.
         rows = _ro_rows(
             tc,
-            "SELECT kind, ts, payload FROM messages WHERE room=? AND kind IN "
-            "('DONE','PLAN') ORDER BY ts DESC LIMIT 1",
+            "SELECT kind, ts, payload FROM messages WHERE room=? "
+            "ORDER BY ts DESC LIMIT 50",
             (room,),
         )
+        def _has_card(r):
+            # (P47-F1) card mark nằm TRONG payload.text — match prefix
+            import json as _json
+
+            try:
+                text = str(_json.loads(r.get("payload") or "{}").get("text") or "")
+            except Exception:  # noqa: BLE001
+                text = str(r.get("payload") or "")
+            return "[DONE]" in text or "[PLAN]" in text
+
+        rows = [r for r in rows if _has_card(r)][:1]
     except Exception:  # noqa: BLE001 — fail-soft
         return ""
     if not rows:
@@ -59,9 +72,11 @@ def post_approval_stall_findings(
         if t.get("status") != "running":
             continue
         room = (ticket_room or (lambda x: f"epic-{x['id'].split('-')[-1]}"))(t)
+        # (P47-F2) action thực tế lẫn 'approved' (portal EN) và 'Duyệt' (VN)
         approved = _rows(
             "SELECT gate_id, created_at FROM gate_decisions WHERE ticket_id=%s "
-            "AND action='approved' ORDER BY created_at DESC LIMIT 1",
+            "AND (action='approved' OR action ILIKE 'duyệt%' OR action ILIKE 'duyet%') "
+            "ORDER BY created_at DESC LIMIT 1",
             (t["id"],),
         )
         if not approved:
@@ -202,7 +217,10 @@ def backfill_external_gate_approvals(tc) -> list[dict[str, Any]]:
         gate_id = str(payload.get("gateId") or payload.get("gate") or "")
         if not gate_id.startswith("pg-"):
             continue
-        actor = str(payload.get("actor") or payload.get("by") or "captain")
+        raw_actor = str(payload.get("actor") or payload.get("by") or "").strip()
+        # (P47-F3) identity phải người thật — event không carry actor → ghi rõ
+        # "identity không xác định" thay vì giả 'captain' (spec L1 amendment)
+        actor = raw_actor or "identity không xác định (resolve ngoài portal)"
         dup = _rows(
             "SELECT 1 FROM gate_decisions WHERE gate_id=%s LIMIT 1", (gate_id,)
         )
@@ -215,7 +233,7 @@ def backfill_external_gate_approvals(tc) -> list[dict[str, Any]]:
                 "action": "approved",
                 "note": (
                     f"backfill từ event plan.approved — resolve ngoài portal "
-                    f"(actor {actor}) theo L1 amendment OWNER 08:51"
+                    f"(decided_by: {actor}) theo L1 amendment OWNER 08:51"
                 ),
             }
         )
