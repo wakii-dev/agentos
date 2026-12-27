@@ -9,6 +9,7 @@ POSTGRES_DDL = [
         org_id TEXT PRIMARY KEY,
         night_mode JSONB NOT NULL DEFAULT '{}'::jsonb,
         retention JSONB NOT NULL DEFAULT '{}'::jsonb,
+        nda JSONB NOT NULL DEFAULT '{}'::jsonb,
         updated_at BIGINT NOT NULL DEFAULT 0
     );
     """,

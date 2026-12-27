@@ -22,8 +22,10 @@ def provision_client(org_name: str, repo: str, *,
         org_id = f"org_{uuid.uuid4().hex[:12]}"
         _exec("INSERT INTO organizations (id, name, created_at) VALUES (%s,%s,%s)",
               (org_id, org_name, int(time.time() * 1000)))
-    _exec("INSERT INTO repos (id, name, url) VALUES (%s,%s,'') "
-          "ON CONFLICT (id) DO NOTHING", (f"repo_{uuid.uuid4().hex[:8]}", repo))
+    repo_row = _rows("SELECT id FROM repos WHERE name=%s LIMIT 1", (repo,))
+    if not repo_row:
+        _exec("INSERT INTO repos (id, name, url) VALUES (%s,%s,'')",
+              (f"repo_{uuid.uuid4().hex[:8]}", repo))
     _exec("INSERT INTO org_settings (org_id, retention, updated_at) "
           "VALUES (%s,%s,%s) ON CONFLICT (org_id) DO NOTHING",
           (org_id, json.dumps({"task_days": retention_days, "archive_dir": archive_dir}),
