@@ -16,6 +16,7 @@ _run_tasks_cache: dict[str, tuple[float, list[dict[str, Any]]]] = {}
 
 
 async def fetch_run_tasks_cached(run_id: str) -> list[dict[str, Any]]:
+
     cached = _run_tasks_cache.get(run_id)
     now = time.monotonic()
     if cached and now - cached[0] < _RUN_TASKS_CACHE_TTL_S:

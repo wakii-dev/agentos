@@ -8,6 +8,7 @@ block mà không báo). Mọi finding kèm context_suffix: trạng thái bot cu�
 
 from __future__ import annotations
 
+import sqlite3  # guardrail-ignore: db runtime của orca/Wakii
 import time
 from typing import Any
 
@@ -244,3 +245,27 @@ def backfill_external_gate_approvals(tc) -> list[dict[str, Any]]:
             (r["gate_id"], "", r["decided_by"], r["action"], r["note"]),
         )
     return out
+
+
+def close_ticket_room(ticket_id: str) -> None:
+    """Ticket kết thúc (done/cancelled) -> đóng epic room (SỰ CỐ 27/12: 7 room
+    mồ côi open không captain sinh INV staffing tay). Fail-soft: db thiếu hoặc
+    room không tồn tại -> bỏ qua. Idempotent (closed -> closed)."""
+    from services.api.harness_watch import _team_chat_db  # noqa: PLC0415 — tránh cycle
+
+    tc = _team_chat_db()
+    if not tc:
+        return
+    room = f"epic-{(ticket_id or '').split('-')[-1]}"
+    try:
+        con = sqlite3.connect(  # guardrail-ignore: db runtime của orca/Wakii
+            f"file:{tc}?mode=rwc", uri=True, timeout=2.0)
+        try:
+            con.execute(
+                "UPDATE rooms SET status='closed' WHERE id=? AND status!='closed'",
+                (room,))
+            con.commit()
+        finally:
+            con.close()
+    except sqlite3.Error:  # guardrail-ignore: đọc db runtime của orca/Wakii
+        pass

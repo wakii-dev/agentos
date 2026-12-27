@@ -39,6 +39,7 @@ from services.api.harness_watch import (
     _org_run_id,
     _sync_ticket_statuses,
     chat_help_findings,
+    close_ticket_room,
     _team_chat_db,
     _ticket,
     _ticket_repos,
@@ -62,7 +63,6 @@ router = APIRouter(prefix="/harness")
 
 ROUTES = ("fullflow", "quickfix", "discovery")
 
-
 def _org_repos(org_id: str) -> set[str]:
     return {
         r["repo"]
@@ -72,7 +72,6 @@ def _org_repos(org_id: str) -> set[str]:
             (org_id,),
         )
     }
-
 
 async def _ensure_worktree(
     org_id: str, ticket_id: str, repo: str, bot_id: str = ""
@@ -102,9 +101,7 @@ async def _ensure_worktree(
     _exec("UPDATE tickets SET worktree_id=%s WHERE id=%s", (wt_id, ticket_id))
     return wt_id
 
-
 # ── POST /harness/tickets — intake + canonical expander ─────────────────────
-
 
 @router.post("/tickets")
 async def create_ticket(request: Request) -> dict[str, Any]:
@@ -213,7 +210,6 @@ async def create_ticket(request: Request) -> dict[str, Any]:
         **triage(route, spec, len(repos), []),
     }
 
-
 @router.get("/tickets/{ticket_id}")
 async def get_ticket(ticket_id: str, request: Request) -> dict[str, Any]:
     claims = _require_role(request, "map.read")
@@ -242,7 +238,6 @@ async def get_ticket(ticket_id: str, request: Request) -> dict[str, Any]:
             pass
     ticket["phases"] = phases
     return ticket
-
 
 @router.post("/tickets/{ticket_id}/approve")
 async def approve_checkpoint(ticket_id: str, request: Request) -> dict[str, Any]:
@@ -333,7 +328,6 @@ async def approve_checkpoint(ticket_id: str, request: Request) -> dict[str, Any]
     await _sync_ticket_statuses()
     return {"ticketId": ticket_id, "approvedTask": cur["id"], "phase": key}
 
-
 @router.post("/tickets/{ticket_id}/cancel")
 async def cancel_ticket(ticket_id: str, request: Request) -> dict[str, Any]:
     """Hủy ticket — xoá task chưa chạy khỏi DAG orca, ticket → 'cancelled'.
@@ -379,13 +373,13 @@ async def cancel_ticket(ticket_id: str, request: Request) -> dict[str, Any]:
             else:
                 kept.append({"taskId": t["id"], "status": t.get("status")})
     _exec("UPDATE tickets SET status='cancelled' WHERE id=%s", (ticket_id,))
+    close_ticket_room(ticket_id)  # cancelled -> đóng epic room, hết mồ côi
     record_gate_decision(
         f"{ticket_id}/cancel", ticket_id, claims["sub"], "cancelled",
         reason or "cancel",
     )
     return {"ticketId": ticket_id, "status": "cancelled",
             "cancelledTasks": cancelled, "keptTasks": kept}
-
 
 @router.post("/tickets/{ticket_id}/retry")
 async def retry_ticket(ticket_id: str, request: Request) -> dict[str, Any]:
@@ -445,7 +439,6 @@ async def retry_ticket(ticket_id: str, request: Request) -> dict[str, Any]:
     _exec("UPDATE tickets SET status='running' WHERE id=%s", (ticket_id,))
     return {"ticketId": ticket_id, "status": "running", "retriedTasks": retried}
 
-
 @router.get("/tickets")
 async def list_tickets(request: Request, orgId: str = "") -> dict[str, Any]:
     """Tickets của org — member chỉ thấy ticket mình tạo, owner/admin thấy hết."""
@@ -470,7 +463,6 @@ async def list_tickets(request: Request, orgId: str = "") -> dict[str, Any]:
         )
     return {"tickets": rows}
 
-
 @router.post("/tickets/{ticket_id}/close")
 async def close_ticket(ticket_id: str, request: Request) -> dict[str, Any]:
     """Đóng việc — xác nhận nghiệm thu của người thật (ticket 'done' mới đóng)."""
@@ -490,7 +482,6 @@ async def close_ticket(ticket_id: str, request: Request) -> dict[str, Any]:
     record_gate_decision(f"close-{ticket_id}", ticket_id, claims["sub"], "closed",
                          ticket.get("title") or "")
     return {"ticketId": ticket_id, "status": "closed"}
-
 
 @router.get("/watchdog")
 async def watchdog(request: Request) -> dict[str, Any]:

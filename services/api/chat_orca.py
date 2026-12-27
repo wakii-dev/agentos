@@ -44,6 +44,15 @@ async def _find_agent(session_id: str) -> dict | None:  # naming-ignore: tên me
         # Orca UUID đổi, FE giữ tên workspace (vd "AgentOS")
         if a.get("orcaSessionId") == session_id or a.get("workspace") == session_id:
             return a
+    # (tk_d146) FE có thể gửi TITLE (vd "Wakii") thay vì id — resolve theo
+    # title, ưu tiên chat-kind + working; trùng tên nhiều session thì chọn
+    # session working/đầu tiên (đúng pattern resolve UUID ở send_chat).
+    by_title = [a for a in (result.get("agents") or [])  # naming-ignore: tên method/key RPC của orca
+                if str(a.get("title") or "") == session_id
+                and a.get("kind") != "terminal"]  # naming-ignore: tên method/key RPC của orca
+    if by_title:
+        working = next((a for a in by_title if a.get("state") == "working"), None)
+        return working or by_title[0]
     return None
 
 
@@ -58,8 +67,22 @@ async def send_chat(session_id: str, body: ChatIn, request: Request) -> dict:
             "Đây là worker TERMINAL — orca chưa cho gửi tin theo ID. "
             "Chat portal hiện chỉ mở cho worker loại chat.",
         )
+    # (P0-DUALDB) workspace name không phải orca session id — resolve UUID:
+    # ưu tiên session còn working, fallback session đầu tiên khớp
     try:
-        receipt = await _rpc("agent.send", {"id": session_id, "text": body.text})  # naming-ignore: tên method/key RPC của orca
+        result = await _rpc("agent.list", {})  # naming-ignore: tên method/key RPC của orca
+    except (OrcaRpcError, RuntimeError) as exc:
+        raise HTTPException(502, f"orca server không với tới: {exc}") from exc
+    agents = result.get("agents") if isinstance(result, dict) else []  # naming-ignore: tên method/key RPC của orca
+    target_id = session_id
+    candidates = [a for a in agents  # naming-ignore: tên method/key RPC của orca
+                  if a.get("orcaSessionId") == session_id or a.get("workspace") == session_id
+                  or str(a.get("title") or "") == session_id]
+    if candidates and candidates[0].get("orcaSessionId") != session_id:
+        working = next((a for a in candidates if a.get("state") == "working"), None)
+        target_id = (working or candidates[0]).get("orcaSessionId")
+    try:
+        receipt = await _rpc("agent.send", {"id": target_id, "text": body.text})  # naming-ignore: tên method/key RPC của orca
     except (OrcaRpcError, RuntimeError) as exc:
         raise HTTPException(502, f"orca server không với tới: {exc}") from exc
     track_chat(session_id, "chats")

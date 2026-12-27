@@ -189,7 +189,7 @@ export default function App() {
       )}
 
       {view === "chat" ? (
-        <div className="min-h-0 flex-1 overflow-auto">
+        <div className="min-h-0 flex-1 overflow-hidden px-4 pb-4">
           <ChatRooms />
         </div>
       ) : view === "settings" ? (

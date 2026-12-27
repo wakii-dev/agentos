@@ -20,8 +20,8 @@ def provision_client(org_name: str, repo: str, *,
         org_id = existing[0]["id"]
     else:
         org_id = f"org_{uuid.uuid4().hex[:12]}"
-        _exec("INSERT INTO organizations (id, name, created_at) VALUES (%s,%s,%s)",
-              (org_id, org_name, int(time.time() * 1000)))
+        _exec("INSERT INTO organizations (id, name, created_at) VALUES (%s,%s,now())",
+              (org_id, org_name))
     repo_row = _rows("SELECT id FROM repos WHERE name=%s LIMIT 1", (repo,))
     if not repo_row:
         _exec("INSERT INTO repos (id, name, url) VALUES (%s,%s,'')",
