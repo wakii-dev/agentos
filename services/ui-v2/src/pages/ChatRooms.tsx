@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from "react";
+import { GatesBar } from "@/components/company/GatesBar";
 import { defineMessages, t } from "@/lib/i18n";
 import {
   fetchChatRooms,
-  fetchGates,
+  fetchRoomGates,
   fetchLiveBots,
   fetchRoomMessages,
   resolveGate,
   sendRoomMessage,
   setRoomCaptain,
+  fetchWatchdog,
   type ChatMessage,
   type ChatRoom,
+  type WatchFinding,
   type LiveBot,
 } from "@/lib/session";
 
@@ -36,6 +39,11 @@ const msgs = defineMessages({
     defaultMessage: "Từ chối",
     description: "Nút từ chối gate trong chat",
   },
+  answered: {
+    id: "shell.chat.answered",
+    defaultMessage: "đã trả lời",
+    description: "Card option đã có người trả lời",
+  },
 });
 
 function fmtTs(ts: number | null): string {
@@ -50,8 +58,9 @@ export function ChatRooms() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [text, setText] = useState("");
   const [err, setErr] = useState("");
-  const [pendingGateIds, setPendingGateIds] = useState<string[]>([]);
+  const [roomGateIds, setRoomGateIds] = useState<string[]>([]);
   const [bots, setBots] = useState<LiveBot[]>([]);
+  const [findings, setFindings] = useState<WatchFinding[]>([]);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   const loadRooms = () => {
@@ -79,9 +88,9 @@ export function ChatRooms() {
         .catch(() => {
           if (!stop) setErr(t(msgs.loadErr));
         });
-      fetchGates()
-        .then((g) => {
-          if (!stop) setPendingGateIds(g.gates.map((x) => x.gateId));
+      fetchWatchdog()
+        .then((f) => {
+          if (!stop) setFindings(f);
         })
         .catch(() => undefined);
     };
@@ -108,7 +117,7 @@ export function ChatRooms() {
 
   const act = (gateId: string, resolution: string) => {
     resolveGate(gateId, resolution)
-      .then(() => fetchGates().then((g) => setPendingGateIds(g.gates.map((x) => x.gateId))))
+      .then(() => fetchRoomGates(active).then(setRoomGateIds))
       .catch((e) => setErr(e instanceof Error ? e.message : String(e)));
   };
 
@@ -147,16 +156,48 @@ export function ChatRooms() {
       </aside>
       <section className="bbgo-card flex min-w-0 flex-1 flex-col overflow-hidden p-3">
         {err && <p className="bbgo-gates-error mb-2" role="alert">{err}</p>}
+        <GatesBar gates={[]} sentIds={new Set<string>()} findings={findings}
+                  onSelectBot={() => {}}
+                  onResolve={(g, res) => resolveGate(g.gateId, res).then(() =>
+                    fetchRoomGates(active).then(setRoomGateIds))}
+                  unassigned />
         <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-1">
           {messages.map((m, i) => {
             const gateId = m.text.match(/\[PLAN\] \(gate ([a-z0-9-]+)\)/)?.[1];
+            // (owner 27/12) card option: [OPTIONS:<id>] câu hỏi \n - lựa chọn 1 \n - lựa chọn 2
+            const optMatch = m.text.match(/\[OPTIONS:([a-z0-9-]+)\] *([^\n]*)\n((?:- .*\n?)+)/);
+            const optId = optMatch?.[1];
+            const optQ = optMatch?.[2]?.trim() || "";
+            const optList = optMatch?.[3]?.trim().split("\n").map((l) => l.replace(/^-\s*/, "")).filter(Boolean) || [];
+            const answered = optId && messages.some((x) => x.text.includes(`[OPTIONS:${optId}]`) && x.sender !== m.sender);
             return (
               <div key={i} className="bbgo-item-row flex flex-col">
                 <span className="bbgo-muted text-xs">
                   {m.sender} · {fmtTs(m.ts)}
                 </span>
-                <span className="bbgo-text whitespace-pre-wrap text-sm">{m.text}</span>
-                {gateId && pendingGateIds.includes(gateId) && (
+                <span className="bbgo-text whitespace-pre-wrap text-sm">
+                  {optMatch ? m.text.split("\n")[0].replace(/\[OPTIONS:[a-z0-9-]+\]\s*/, "") : m.text}
+                </span>
+                {optMatch && (
+                  <div className="bbgo-chip flex flex-col gap-1" data-testid={`options-${optId}`}>
+                    {optQ && <span className="bbgo-muted text-xs">{optQ}</span>}
+                    {optList.map((o) => (
+                      <button key={o} disabled={!!answered}
+                              className="bbgo-chip text-left"
+                              data-testid={`option-${optId}-${o.slice(0, 12)}`}
+                              onClick={() => {
+                                if (!active) return;
+                                sendRoomMessage(active, `[OPTIONS:${optId}] ${o}`)
+                                  .then(() => fetchRoomMessages(active).then(setMessages))
+                                  .catch((e) => setErr(e instanceof Error ? e.message : String(e)));
+                              }}>
+                        {answered ? "✓ " : "○ "}{o}
+                      </button>
+                    ))}
+                    {answered && <span className="bbgo-muted text-[10px]" data-testid="options-answered">{t(msgs.answered)}</span>}
+                  </div>
+                )}
+                {gateId && roomGateIds.includes(gateId) && (
                   <div className="bbgo-chip flex gap-2" data-testid={`gate-${gateId}`}>
                     <span className="bbgo-muted text-xs">{t(msgs.gatePending)}</span>
                     <button className="bbgo-chip" data-testid={`gate-approve-${gateId}`}

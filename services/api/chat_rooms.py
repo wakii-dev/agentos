@@ -82,6 +82,20 @@ async def list_rooms(request: Request) -> dict[str, Any]:
     return {"rooms": out}
 
 
+@router.get("/{room_id}/gates")
+async def room_gates(room_id: str, request: Request) -> dict[str, Any]:
+    """(SỰ CỐ 27/12) plan gates PENDING của room — từ team-chat.db (không phải
+    orchestration decision_gates) để card [PLAN] (gate pg-*) trên message item
+    hiện đúng. Chỉ id + status pending."""
+    _require_role(request, "map.read")
+    db = _chat_db()
+    if not db:
+        return {"gates": []}
+    rows = _ro_rows(db, "SELECT id FROM gates WHERE room=? AND status='pending' "
+                   "ORDER BY created_at DESC LIMIT 20", (room_id,))
+    return {"room": room_id, "gates": [{"gateId": r["id"]} for r in rows]}
+
+
 @router.get("/{room_id}/messages")
 async def room_messages(room_id: str, request: Request, limit: int = 80) -> dict[str, Any]:
     _require_role(request, "map.read")
