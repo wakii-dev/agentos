@@ -151,6 +151,10 @@
     "defaultMessage": "AgentOS",
     "description": "Tên thương hiệu"
   },
+  "shell.chat.answered": {
+    "defaultMessage": "đã trả lời",
+    "description": "Card option đã có người trả lời"
+  },
   "shell.chat.captain": {
     "defaultMessage": "Captain",
     "description": "Nhãn captain trực room"

@@ -177,5 +177,6 @@
   "shell.ticket.spec-ph": "What to do, which files, done when (DoD)…",
   "shell.ticket.submit": "Send to harness",
   "shell.ticket.submitting": "Creating…",
-  "shell.ticket.title": "New ticket"
+  "shell.ticket.title": "New ticket",
+  "shell.chat.answered": "Answered"
 }
