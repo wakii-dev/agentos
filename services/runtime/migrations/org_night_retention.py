@@ -14,6 +14,9 @@ POSTGRES_DDL = [
     );
     """,
     """
+    ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS nda JSONB NOT NULL DEFAULT '{}'::jsonb;
+    """,
+    """
     ALTER TABLE tickets ADD COLUMN IF NOT EXISTS night_queued_at BIGINT;
     """,
     """
