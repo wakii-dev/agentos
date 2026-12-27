@@ -75,7 +75,7 @@ def post_approval_stall_findings(
         # (P47-F2) action thực tế lẫn 'approved' (portal EN) và 'Duyệt' (VN)
         approved = _rows(
             "SELECT gate_id, created_at FROM gate_decisions WHERE ticket_id=%s "
-            "AND (action='approved' OR action ILIKE 'duyệt%' OR action ILIKE 'duyet%') "
+            "AND (action='approved' OR action ILIKE 'duyệt%%' OR action ILIKE 'duyet%%') "
             "ORDER BY created_at DESC LIMIT 1",
             (t["id"],),
         )
