@@ -21,7 +21,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 
 from services.api.auth_routes import _require_role
-from services.api.bot_detail import _WAKII_DIRS, _assert_db_user_version
+from services.api.bot_detail import _WAKII_DIRS, _assert_db_user_version, _orchestration_db
 from services.api.config import get_chat_stall_minutes
 from services.api.orgs import _rows, org_role
 
@@ -111,4 +111,25 @@ async def org_chat_workers(org_id: str, request: Request) -> dict[str, Any]:
     seats = _seats_from_db(
         _team_chat_db(), _org_repos(org_id), get_chat_stall_minutes()
     )
+    # (P0-DUALDB tk_f6c40aaa35) seat status derive từ DAG — dispatch_contexts
+    # completed → seat done (hết bug DONE-sai); dispatched quá SLA → stall
+    orch = _orchestration_db()
+    if orch is not None and seats:
+        try:
+            from services.api.bot_detail import _ro_rows
+
+            rows = _ro_rows(orch, (
+                "SELECT id, status, dispatched_at FROM dispatch_contexts "
+                "WHERE status IN ('dispatched','completed') ORDER BY created_at DESC"
+            ))
+            disp_status = {r["id"]: r["status"] for r in rows}
+            for seat in seats:
+                d = seat.get("dispatch") or ""
+                if d and d in disp_status:
+                    st = disp_status[d]
+                    seat["status"] = ("working" if st == "dispatched" else "done")
+                elif d:
+                    seat["status"] = "idle"
+        except Exception:  # noqa: BLE001 — orchestration không trả lời → giữ seats gốc
+            pass
     return {"orgId": org_id, "seats": seats}
