@@ -22,8 +22,11 @@ from fastapi import APIRouter, HTTPException, Request
 
 from services.api.auth_routes import _require_role
 from services.api.bot_detail import _WAKII_DIRS, _assert_db_user_version, _orchestration_db
+
 from services.api.config import get_chat_stall_minutes
 from services.api.orgs import _rows, org_role
+
+_SEATS_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 
 router = APIRouter(prefix="/orgs/{org_id}/chat", tags=["chat"])
 
@@ -108,6 +111,13 @@ async def org_chat_workers(org_id: str, request: Request) -> dict[str, Any]:
     claims = _require_role(request, "map.read")
     if org_role(org_id, claims["sub"], claims["role"] == "admin") == "":
         raise HTTPException(403, "bạn không thuộc organization này")
+    # (P0 churn 27/12) TTL cache 5s — SeatsRoster poll 3s không được query
+    # sqlite + orchestration mỗi lần (helper churn nguồn load)
+    global _SEATS_CACHE
+    now = time.monotonic()
+    cached = _SEATS_CACHE.get(org_id)
+    if cached and now - cached[0] < 5.0:
+        return cached[1]
     seats = _seats_from_db(
         _team_chat_db(), _org_repos(org_id), get_chat_stall_minutes()
     )
@@ -132,4 +142,6 @@ async def org_chat_workers(org_id: str, request: Request) -> dict[str, Any]:
                     seat["status"] = "idle"
         except Exception:  # noqa: BLE001 — orchestration không trả lời → giữ seats gốc
             pass
-    return {"orgId": org_id, "seats": seats}
+    result = {"orgId": org_id, "seats": seats}
+    _SEATS_CACHE[org_id] = (time.monotonic(), result)
+    return result
