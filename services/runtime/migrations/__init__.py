@@ -508,4 +508,4 @@ def _apply_all(conn) -> None:
     _apply_kb_regression_postgres(conn)  # kb-learning-loop R-3: regression cases + runs
     _apply_kb_doc_faq_lifecycle_postgres(conn)  # kb-doc-faq-lifecycle T-1 (reads all)
     _apply_kb_lifecycle_v2_postgres(conn)  # kb-doc-faq-lifecycle v2 T-13
-    __import__("services.runtime.migrations.org_night_retention", fromlist=["apply_postgres"]).apply_postgres(conn)  # (tk_1c1c1de4ab) D2 sau tickets
+    __import__("services.runtime.migrations.org_night_retention", fromlist=["apply_postgres"]).apply_postgres(conn)

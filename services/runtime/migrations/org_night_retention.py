@@ -33,3 +33,8 @@ def apply_postgres(conn) -> None:
         for ddl in POSTGRES_DDL:
             cur.execute(ddl)
     conn.commit()
+    # (tk_37e0947a30) D1-P2 chain — cùng đợt deploy, idempotent
+    from .audit_pipeline_events import apply_postgres as apply_audit
+    apply_audit(conn)
+    from .org_brain import apply_postgres as apply_brain
+    apply_brain(conn)

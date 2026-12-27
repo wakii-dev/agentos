@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from services.api.bot_detail import _mutate, _portal_identity, _orchestration_db
+from services.api.destructive_guard import guard_action
 
 MANIFEST_DIR = Path.home() / ".local" / "state" / "agentos" / "cleanup"
 _LAST_RUN_DAY: str | None = None
@@ -224,9 +225,11 @@ def _write_manifest(path: Path, data: dict[str, Any]) -> None:
     path.write_text(json.dumps(existing, ensure_ascii=False, indent=2))
 
 
-async def auto_clean(dry_run: bool = True) -> dict[str, Any]:
+async def auto_clean(dry_run: bool = True, decided_by: str = "") -> dict[str, Any]:
     """SAFE items: dry-run (in danh sách) → clean thật với manifest backup.
-    CONFIRM: chỉ liệt kê. Trả báo cáo cho heartbeat room."""
+    CONFIRM: chỉ liệt kê. (D1-P2 guard) clean thật BẮT BUỘC decided_by —
+    thiếu → chặn. Trả báo cáo cho heartbeat room."""
+    guard_action("cleanup", dry_run=dry_run, decided_by=decided_by)
     now_ms = int(time.time() * 1000)
     report = await detect_all(now_ms)
     cleaned: list[dict[str, Any]] = []
@@ -281,5 +284,8 @@ async def maybe_daily() -> dict[str, Any]:
         "ts": int(time.time() * 1000), "dryRun": True, "dry": dry["safe"],
         "confirm": dry["confirm"],
     })
-    real = await auto_clean(dry_run=False) if dry["safe"] else None
+    from services.api.config_tunables import cleanup_decided_by
+
+    decided_by = cleanup_decided_by()
+    real = (await auto_clean(dry_run=False, decided_by=decided_by)) if dry["safe"] and decided_by else None
     return {"dry": dry, "real": real}
