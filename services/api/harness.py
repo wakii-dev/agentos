@@ -200,6 +200,8 @@ async def create_ticket(request: Request) -> dict[str, Any]:
     # (item #68) webhook portal → Wakii — fire-and-forget, fail im lặng
     post_event("ticket_created", {"ticketId": ticket_id, "orgId": org_id,
                                   "route": route, "botId": bot_id or ""})
+    from services.api.readiness_triage import triage  # noqa: PLC0415 — (tk_845d625c0e) Demo Readiness
+
     return {
         "ticketId": ticket_id,
         "route": route,
@@ -208,6 +210,7 @@ async def create_ticket(request: Request) -> dict[str, Any]:
         "phases": expanded.get("phases"),
         "dispatched": expanded.get("dispatched", False),
         "attempts": attempts_used,
+        **triage(route, spec, len(repos), []),
     }
 
 
