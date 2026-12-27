@@ -252,7 +252,6 @@ export async function resolveGate(gateId: string, resolution: string): Promise<{
   return (await res.json()) as { mode: string; note?: string };
 }
 
-/** Tasks orca của 1 bot. */
 export async function fetchBotTasks(botId: string): Promise<BotTask[]> {
   const res = await fetch(`${API_BASE}/bots/${botId}/tasks`, { credentials: "include" });
   if (!res.ok) throw new Error(`bot tasks ${res.status}`);
@@ -260,7 +259,6 @@ export async function fetchBotTasks(botId: string): Promise<BotTask[]> {
   return body.tasks ?? [];
 }
 
-/** Giao việc mới vào DAG của orca (runUse + taskCreate [+ dispatch cho bot]). */
 export async function dispatchTask(input: {
   spec: string;
   title?: string;
@@ -283,7 +281,6 @@ export async function dispatchTask(input: {
   return body.task;
 }
 
-/** History chat từ provider transcript gốc (read-only). */
 export async function fetchChatHistory(botId: string, limit = 100): Promise<HistoryMessage[]> {
   const res = await fetch(`${API_BASE}/bots/${botId}/chat/history?limit=${limit}`, {
     credentials: "include",
@@ -344,7 +341,6 @@ export async function fetchWatchdog(): Promise<WatchFinding[]> {
   return body.findings ?? [];
 }
 
-/** Bot settings giống app orca (B 2026-12-22). */
 export type OrcaSettings = {
   settings: Record<string, unknown>;
   schema: Record<string, string>;
@@ -461,6 +457,13 @@ export async function fetchChatRooms(): Promise<ChatRoom[]> {
 }
 
 /** Gắn captain trực room — chọn terminal có sẵn qua danh sách live (không tạo registry mới). */
+export async function fetchRoomGates(roomId: string): Promise<string[]> {
+  const res = await fetch(`${API_BASE}/team-chat/${roomId}/gates`, { credentials: "include" });
+  if (!res.ok) return [];
+  const body = (await res.json()) as { gates: { gateId: string }[] };
+  return (body.gates ?? []).map((g) => g.gateId);
+}
+
 export async function setRoomCaptain(roomId: string, sessionId: string): Promise<void> {
   const res = await fetch(`${API_BASE}/team-chat/${roomId}/captain`, {
     method: "PATCH",

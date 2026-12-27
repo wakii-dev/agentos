@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from "react";
+import { GatesBar } from "@/components/company/GatesBar";
 import { defineMessages, t } from "@/lib/i18n";
 import {
   fetchChatRooms,
-  fetchGates,
+  fetchRoomGates,
   fetchLiveBots,
   fetchRoomMessages,
   resolveGate,
   sendRoomMessage,
   setRoomCaptain,
+  fetchWatchdog,
   type ChatMessage,
   type ChatRoom,
+  type WatchFinding,
   type LiveBot,
 } from "@/lib/session";
 
@@ -55,8 +58,9 @@ export function ChatRooms() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [text, setText] = useState("");
   const [err, setErr] = useState("");
-  const [pendingGateIds, setPendingGateIds] = useState<string[]>([]);
+  const [roomGateIds, setRoomGateIds] = useState<string[]>([]);
   const [bots, setBots] = useState<LiveBot[]>([]);
+  const [findings, setFindings] = useState<WatchFinding[]>([]);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   const loadRooms = () => {
@@ -84,9 +88,9 @@ export function ChatRooms() {
         .catch(() => {
           if (!stop) setErr(t(msgs.loadErr));
         });
-      fetchGates()
-        .then((g) => {
-          if (!stop) setPendingGateIds(g.gates.map((x) => x.gateId));
+      fetchWatchdog()
+        .then((f) => {
+          if (!stop) setFindings(f);
         })
         .catch(() => undefined);
     };
@@ -113,7 +117,7 @@ export function ChatRooms() {
 
   const act = (gateId: string, resolution: string) => {
     resolveGate(gateId, resolution)
-      .then(() => fetchGates().then((g) => setPendingGateIds(g.gates.map((x) => x.gateId))))
+      .then(() => fetchRoomGates(active).then(setRoomGateIds))
       .catch((e) => setErr(e instanceof Error ? e.message : String(e)));
   };
 
@@ -152,6 +156,11 @@ export function ChatRooms() {
       </aside>
       <section className="bbgo-card flex min-w-0 flex-1 flex-col overflow-hidden p-3">
         {err && <p className="bbgo-gates-error mb-2" role="alert">{err}</p>}
+        <GatesBar gates={[]} sentIds={new Set<string>()} findings={findings}
+                  onSelectBot={() => {}}
+                  onResolve={(g, res) => resolveGate(g.gateId, res).then(() =>
+                    fetchRoomGates(active).then(setRoomGateIds))}
+                  unassigned />
         <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-1">
           {messages.map((m, i) => {
             const gateId = m.text.match(/\[PLAN\] \(gate ([a-z0-9-]+)\)/)?.[1];
@@ -188,7 +197,7 @@ export function ChatRooms() {
                     {answered && <span className="bbgo-muted text-[10px]" data-testid="options-answered">{t(msgs.answered)}</span>}
                   </div>
                 )}
-                {gateId && pendingGateIds.includes(gateId) && (
+                {gateId && roomGateIds.includes(gateId) && (
                   <div className="bbgo-chip flex gap-2" data-testid={`gate-${gateId}`}>
                     <span className="bbgo-muted text-xs">{t(msgs.gatePending)}</span>
                     <button className="bbgo-chip" data-testid={`gate-approve-${gateId}`}
