@@ -68,6 +68,7 @@ def test_auto_clean_dry_run_khong_mutate(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(hc, "_detect_ghost_seats", lambda now: [])
     monkeypatch.setattr(hc, "_detect_stranded_runs", lambda now: [])
     monkeypatch.setattr(hc, "_detect_no_ticket_roots", lambda now: [])
+    monkeypatch.setattr(hc, "guard_action", lambda *a, **k: None)
     ran = {"n": 0}
 
     def no_rm(args, **k):

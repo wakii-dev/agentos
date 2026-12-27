@@ -277,3 +277,8 @@ from .config_run_limits import (  # noqa: E402,F401  (re-export)
 def tick_interval_s() -> float:
     """(tk_508ff2bdc8) Harness tick loop interval — ``AGENTOS_TICK_INTERVAL_S`` (giây)."""
     return float(os.environ.get("AGENTOS_TICK_INTERVAL_S", "30"))
+
+
+def cleanup_decided_by() -> str:
+    """(D1-P2 tk_37e0947a30) decided_by cho auto-clean thật — AGENTOS_CLEANUP_DECIDED_BY."""
+    return os.environ.get("AGENTOS_CLEANUP_DECIDED_BY", "").strip()
