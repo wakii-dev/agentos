@@ -8,7 +8,6 @@ import json
 import os
 import re
 import shutil
-import time
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
@@ -20,7 +19,6 @@ from services.api.bot_detail import (
     _mutate,
     _orchestration_db,
     _ro_rows,
-    _sql_write,
     _team_chat_db,
     get_client,
 )
@@ -95,7 +93,7 @@ async def company_gates(request: Request, run: str | None = None) -> dict[str, A
     tc = _team_chat_db()
     for row in _ro_rows(
         tc,
-        "SELECT id, plan, worktree, created_at FROM gates "
+        "SELECT id, plan, worktree, created_at FROM gates "  # P0-allow: danh sách gate cho review UI
         "WHERE status='pending' AND kind='plan' ORDER BY created_at DESC LIMIT 20",
     ):
         # (tk_9dee3b2bac) gate theo bot + task: derive từ nhãn [TICKET:tk_*] trong plan
@@ -191,6 +189,27 @@ async def _resolve_via_team_orch(worktree: str) -> None:  # monkeypatch seam
         )
 
 
+async def _resolve_via_team_orch_reject(worktree: str) -> None:  # monkeypatch seam
+    """(P0-DUALDB) Reject plan-gate qua bin team-orch gate-resolve --reject —
+    mutation gate 1 đường fence; marker GIỮ OPEN (đúng semantics reject)."""
+    bin_path = (get_team_orch_bin() or shutil.which("team-orch")
+                or os.path.expanduser("~/.claude/bin/team-orch"))
+    proc = await asyncio.create_subprocess_exec(
+        bin_path, "gate-resolve", "--reject", "--worktree", worktree,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
+    )
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(), timeout=30)
+    except asyncio.TimeoutError as exc:
+        proc.kill()
+        raise HTTPException(502, "team-orch không trả lời sau 30s — gate chưa reject") from exc
+    if proc.returncode != 0:
+        raise HTTPException(
+            502,
+            f"team-orch gate-resolve --reject lỗi (exit {proc.returncode}): {out.decode(errors='replace')[:200]}",
+        )
+
+
 @router.post("/company/gates/{gate_id}/resolve")
 async def resolve_gate(gate_id: str, request: Request) -> dict[str, Any]:
     claims = _require_role(request, "gate.approve")
@@ -219,13 +238,10 @@ async def resolve_gate(gate_id: str, request: Request) -> dict[str, Any]:
             if ok:
                 await _resolve_via_team_orch(plan_rows[0]["worktree"])
             else:
-                # team-orch chỉ có approve — reject giữ SQL: marker mở = worker
-                # vẫn bị chặn tới khi plan mới được duyệt (đúng mục đích)
-                _sql_write(
-                    _team_chat_db(),
-                    "UPDATE gates SET status='rejected', resolved_at=? WHERE id=? AND status='pending'",
-                    (int(time.time() * 1000), gate_id),
-                )
+                # (P0-DUALDB) reject qua bin team-orch gate-resolve --reject —
+                # fence 1 mạch: UPDATE rejected + event, marker GIỮ OPEN (worker
+                # vẫn chặn tới plan mới được duyệt — đúng mục đích)
+                await _resolve_via_team_orch_reject(plan_rows[0]["worktree"])
             m = re.search(r"\[TICKET:(tk_[0-9a-f]+)\]", plan_rows[0]["plan"] or "")
             ticket_id = m.group(1) if m else ""
             record_gate_decision(gate_id, ticket_id, claims["sub"], resolution,

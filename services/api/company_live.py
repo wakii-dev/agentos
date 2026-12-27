@@ -69,8 +69,8 @@ async def _fetch_agents_cached() -> list[dict[str, Any]]:  # naming-ignore: tên
     if _live_cache and now - _live_cache[0] < _LIVE_TTL_S:
         return _live_cache[1]
     agents = await _fetch_agents()  # naming-ignore: tên method/key RPC của orca
-    _live_cache = (now, agents)
-    return agents
+    _live_cache = (now, agents)  # naming-ignore: tên method/key RPC của orca
+    return agents  # naming-ignore: tên method/key RPC của orca
 
 
 async def _fetch_agents() -> list[dict[str, Any]]:  # naming-ignore: tên method/key RPC của orca
@@ -151,6 +151,22 @@ async def company_live(request: Request):
     except (OrcaRpcError, RuntimeError) as exc:
         raise HTTPException(503, f"orca server không với tới: {exc}") from exc
     bots = _group_bots(agents, _known_sessions())  # naming-ignore: tên method/key RPC của orca
+    # (P0-DUALDB) trạng thái bubble derive từ DAG (dag_view) — không từ chat activity
+    try:
+        from services.api.dag_view import org_dag_view
+        from services.api.harness_watch import _rows
+
+        org_row = _rows("SELECT id, run_id FROM organizations LIMIT 1")
+        org_id = org_row[0]["id"] if org_row else ""
+        if org_id:
+            view = org_dag_view(org_id, org_row[0]["run_id"] or "")
+            seat_by_bot = {s["bot"]: s["status"] for s in view["seats"] if s.get("bot")}
+            for b in bots:
+                st = seat_by_bot.get(b.get("id") or "")
+                if st:
+                    b["status"] = st
+    except Exception:  # noqa: BLE001 — dag_view fail → giữ snapshot hiện có, không phá map
+        pass
     # (tk_bbeaaeb3c6) số nhân viên gắn mỗi bot (registry PG — fail-soft 0)
     try:
         from services.api.employee_sessions_store import count_by_bot  # noqa: PLC0415
