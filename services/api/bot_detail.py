@@ -79,11 +79,14 @@ def _assert_db_user_version(db: Path | None, min_version: int = _MIN_TEAM_DB_USE
     if version and version < min_version:
         raise RuntimeError(f"db {db} PRAGMA user_version={version} < {min_version} — update Wakii/kit rồi thử lại")
 
-def _ro_rows(db: Path | None, sql: str, args: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
-    """Read-only sqlite query against orca's own db; [] khi file không có."""
+def _ro_rows(db: Path | None, sql: str, args: tuple[Any, ...] = (), *,
+             min_version: int | None = _MIN_TEAM_DB_USER_VERSION) -> list[dict[str, Any]]:
+    """Read-only sqlite query against orca's own db; [] khi file không có
+    (min_version=None — db domain orca tự quản user_version)."""
     if db is None:
         return []
-    _assert_db_user_version(db)
+    if min_version is not None:
+        _assert_db_user_version(db, min_version)
     try:
         con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=2.0)  # guardrail-ignore: đọc db runtime của orca/Wakii
         try:
@@ -300,11 +303,9 @@ async def company_tasks(request: Request) -> dict[str, Any]:
 
 def _native_session_ids(orca_session_id: str) -> list[str]:
     """providerHandleChain từ session-domain db của orca — mọi native id đã resume."""
-    rows = _ro_rows(
-        _session_domain_db(),
+    rows = _ro_rows(_session_domain_db(),
         "SELECT record_json FROM agent_session_records WHERE session_id=? LIMIT 1",  # naming-ignore: tên bảng db của orca
-        (orca_session_id,),
-    )
+        (orca_session_id,), min_version=None)
     if not rows:
         return []
     try:
