@@ -282,3 +282,10 @@ def tick_interval_s() -> float:
 def cleanup_decided_by() -> str:
     """(D1-P2 tk_37e0947a30) decided_by cho auto-clean thật — AGENTOS_CLEANUP_DECIDED_BY."""
     return os.environ.get("AGENTOS_CLEANUP_DECIDED_BY", "").strip()
+
+
+def get_env_value(key: str) -> str:
+    """Đọc env key bất kỳ qua config allowlist (D1-P2 seam cho seams ngoài core)."""
+    import os
+
+    return os.environ.get(key, "")
