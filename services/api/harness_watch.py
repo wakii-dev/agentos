@@ -23,6 +23,7 @@ from services.api.bot_detail import (
 )
 from services.api import harness_staffing as hs
 from services.api.harness_invariants import (
+    close_ticket_room,
     _checkpoint_waiting_findings,  # noqa: F401 — L3 module dùng chung
     post_approval_stall_findings,
     work_done_ticket_open,
@@ -76,7 +77,6 @@ def _ticket(ticket_id: str) -> dict[str, Any] | None:
     )
     return rows[0] if rows else None
 
-
 def _ticket_repos(ticket_id: str) -> list[str]:
     return [
         r["repo"]
@@ -85,8 +85,6 @@ def _ticket_repos(ticket_id: str) -> list[str]:
         )
     ]
 
-
-
 _inv_mod._repos_of = _ticket_repos  # (tk_e2ce960988/L3) seam repos cho INV
 
 def _ticket_room(ticket: dict[str, Any]) -> str:
@@ -94,7 +92,6 @@ def _ticket_room(ticket: dict[str, Any]) -> str:
     if ticket.get("worktree_id") or ticket.get("route") == "fullflow":
         return f"epic-{(ticket.get('id') or '').split('-')[-1]}"
     return "design"
-
 
 def _plan_seen(ticket_id: str, room: str, since_ms: int) -> bool:
     """Room đã có tin [PLAN] nhãn ticket này sau mốc thời gian? Không đọc được
@@ -110,11 +107,9 @@ def _plan_seen(ticket_id: str, room: str, since_ms: int) -> bool:
     )
     return bool(rows)
 
-
 def _org_run_id(org_id: str) -> str:
     rows = _rows("SELECT run_id FROM organizations WHERE id=%s", (org_id,))
     return rows[0]["run_id"] if rows else ""
-
 
 def _inflight_quickfix_task(org_id: str, exclude_ticket: str) -> str | None:
     """Task quickfix cùng org đang dispatched — để nối deps tuần tự (rule B)."""
@@ -136,12 +131,10 @@ def _inflight_quickfix_task(org_id: str, exclude_ticket: str) -> str | None:
             return root
     return None
 
-
 async def _reconcile_one(t: dict[str, Any]) -> list[dict]:
     """(L1.3) reconcile 1 shell ticket — delegate harness_expand (RPC async)."""
     from services.api.harness_expand import reconcile_shell_tickets  # noqa: PLC0415
     return await reconcile_shell_tickets([t])
-
 
 async def _sync_ticket_statuses() -> None:
     """Hội tụ + TỰ ADVANCE + retention/cleanup daily — lỗi chỉ log."""
@@ -190,6 +183,7 @@ async def _sync_ticket_statuses() -> None:
             except (OrcaRpcError, asyncio.TimeoutError):
                 pass  # ticket đã done — root sót lại chỉ cosmetic, không chặn hội tụ
             _exec("UPDATE tickets SET status='done' WHERE id=%s", (t["id"],))
+            close_ticket_room(t["id"])  # done -> đóng epic room, không mồ côi
             # (item #68) pilot ticket converge → webhook pilot_done (fail im lặng)
             if "Pilot" in (t.get("title") or ""):
                 post_event("pilot_done", {
@@ -259,7 +253,6 @@ async def _sync_ticket_statuses() -> None:
                 continue  # poll sau thử lại — watchdog không chết vì orca giật
             break
 
-
 async def advance_tick_once() -> None:
     """1 nhịp tick: hội tụ + advance + cleanup daily — lỗi chỉ log."""
     try:
@@ -268,18 +261,14 @@ async def advance_tick_once() -> None:
     except Exception as exc:  # noqa: BLE001 — lỗi chỉ log
         logger.warning("advance tick lỗi (tick sau thử lại): %s", exc)
 
-
-
 async def advance_tick_loop(interval_s: float | None = None) -> None:
     """Server-side tick — phase kế tự dispatch không cần portal mở (loop sống trong api process)."""
     while True:
         await asyncio.sleep(interval_s if interval_s is not None else tick_interval_s())
         await advance_tick_once()
 
-
 _gate_wait_notified: set[str] = set()
 _GATE_HALF_SLA_MIN = {"plan": 120, "ask": 720}
-
 
 def _emit_gate_waiting(findings: list[dict[str, Any]]) -> None:
     """(item #68) gates pending quá nửa SLA → post_event gate_waiting 1 lần."""
@@ -298,7 +287,6 @@ def _emit_gate_waiting(findings: list[dict[str, Any]]) -> None:
                 "gateKind": kind,
                 "waitingMinutes": minutes,
             })
-
 
 def watchdog_findings() -> list[dict[str, Any]]:
     """Lưới an toàn cuối: assert invariant trên dữ liệu orca sống.
@@ -441,7 +429,6 @@ def watchdog_findings() -> list[dict[str, Any]]:
             )
     return findings
 
-
 def chat_help_findings() -> list[dict[str, Any]]:
     """INV3 — [ASK]/[BLOCKED] bot post room mà chưa ai trả lời → "Cần bạn".
 
@@ -488,7 +475,6 @@ def chat_help_findings() -> list[dict[str, Any]]:
             }
         )
     return findings
-
 
 def record_gate_decision(gate_id: str, ticket_id: str, email: str, action: str, note: str) -> None:
     """AUDIT — mọi quyết định HITL ghi vết (kèm `confirmed_by` = người thật)."""

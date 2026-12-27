@@ -142,7 +142,7 @@ export function SessionPanel({ bot, onClose, orgId }: { bot: BotBubble; onClose:
   }
 
   return (
-    <aside className="bbgo-card relative flex shrink-0 flex-col p-4" style={{ width }} data-testid="session-panel">
+    <aside className="bbgo-card relative flex min-h-0 flex-1 shrink-0 flex-col p-4" style={{ width }} data-testid="session-panel">
       {/* tay cầm resize mép trái */}
       <div
         role="separator"

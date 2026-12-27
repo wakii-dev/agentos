@@ -26,6 +26,8 @@ from .config import (
     get_session_domain_db_path,
 )
 from .orca_rpc import OrcaRpcError, get_client
+from .bot_identity import queue_via_mail, resolve_bot_sessions
+from .bot_transcript import native_session_ids, parse_transcript
 from .portal_identity import _PORTAL_HANDLE, _portal_identity  # noqa: F401 — re-export
 
 router = APIRouter()
@@ -166,12 +168,14 @@ def _creator_label(
 @router.get("/bots/{id}/tasks")
 async def bot_tasks(id: str, request: Request) -> dict[str, Any]:
     _require_role(request, "map.read")
+    sids = await resolve_bot_sessions(id)
+    ph = ",".join("?" for _ in sids)
     rows = _ro_rows(
         _orchestration_db(),
-        "SELECT task_id, run_id, status AS dispatch_status, dispatched_at, "
-        "completed_at AS dispatch_completed_at, last_failure FROM dispatch_contexts "
-        "WHERE assignee_orca_session_id=? ORDER BY rowid DESC LIMIT 50",
-        (id,),
+        f"SELECT task_id, run_id, status AS dispatch_status, dispatched_at, "
+        f"completed_at AS dispatch_completed_at, last_failure FROM dispatch_contexts "
+        f"WHERE assignee_orca_session_id IN ({ph}) ORDER BY rowid DESC LIMIT 50",
+        sids,
     )
     if not rows:
         return {"ts": "", "botId": id, "tasks": []}
@@ -301,73 +305,18 @@ async def company_tasks(request: Request) -> dict[str, Any]:
 # ── GET /bots/{id}/chat/history — provider transcript gốc ───────────────────
 
 
-def _native_session_ids(orca_session_id: str) -> list[str]:
-    """providerHandleChain từ session-domain db của orca — mọi native id đã resume."""
-    rows = _ro_rows(_session_domain_db(),
-        "SELECT record_json FROM agent_session_records WHERE session_id=? LIMIT 1",  # naming-ignore: tên bảng db của orca
-        (orca_session_id,), min_version=None)
-    if not rows:
-        return []
-    try:
-        chain = json.loads(rows[0]["record_json"]).get("providerHandleChain") or []
-    except (json.JSONDecodeError, TypeError):
-        return []
-    ids: list[str] = []
-    for link in chain:
-        sid = ((link.get("handle") or {}).get("sessionId")) or ""
-        if sid and sid not in ids:
-            ids.append(sid)
-    return ids
 
 
-def _parse_transcript(path: Path, limit: int) -> list[dict[str, Any]]:
-    # 1 turn transcript có thể là cả system prompt/context (vài trăm KB) —
-    # cắt mỗi tin để panel render nhẹ; đủ đọc ngữ cảnh.
-    MAX_MSG_CHARS = 4000
-    out: list[dict[str, Any]] = []
-    try:
-        with path.open(encoding="utf-8") as f:
-            for line in f:
-                try:
-                    row = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if row.get("type") not in ("user", "assistant"):
-                    continue
-                if row.get("isMeta"):
-                    continue
-                msg = row.get("message") or {}
-                content = msg.get("content")
-                if isinstance(content, list):
-                    if any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content):
-                        continue
-                    text = "\n".join(
-                        b.get("text", "")
-                        for b in content
-                        if isinstance(b, dict) and b.get("type") == "text"
-                    ).strip()
-                else:
-                    text = str(content or "").strip()
-                if len(text) > MAX_MSG_CHARS:
-                    text = text[:MAX_MSG_CHARS] + "…[cắt]"
-                if not text:
-                    continue
-                out.append(
-                    {
-                        "who": "me" if row.get("type") == "user" else "worker",
-                        "text": text,
-                        "ts": row.get("timestamp"),
-                    }
-                )
-    except OSError:
-        return []
-    return out[-limit:]
 
 
 @router.get("/bots/{id}/chat/history")
 async def bot_chat_history(id: str, request: Request, limit: int = 100) -> dict[str, Any]:
     _require_role(request, "chat.read")
-    native_ids = _native_session_ids(id)
+    native_ids: list[str] = []
+    for sid in await resolve_bot_sessions(id):
+        for n in native_session_ids(sid):
+            if n not in native_ids:
+                native_ids.append(n)
     messages: list[dict[str, Any]] = []
     root = _claude_projects_dir()
     if native_ids and root.exists():
@@ -378,7 +327,7 @@ async def bot_chat_history(id: str, request: Request, limit: int = 100) -> dict[
             matches = glob.glob(str(root / "*" / f"{native}.jsonl"))
             if not matches:
                 continue
-            for m in _parse_transcript(Path(matches[0]), limit=1000):
+            for m in parse_transcript(Path(matches[0]), limit=1000):
                 key = (m.get("ts"), m["who"], m["text"])
                 if key in seen:
                     continue
@@ -427,16 +376,22 @@ async def _dispatch_task(
         # giao thẳng cho bot: orchestration.dispatch (to = orca_session_id:*).
         # inject=True đẩy thẳng task prompt vào session — bot DẬY làm ngay
         # (không inject → mail nằm mailbox, bot done không wake — bug 2026-12-22)
-        await _mutate(
-            "orchestration.dispatch",
-            {
-                "task": task["id"],
-                "run": run_id,
-                "to": f"orca_session_id:{bot_id}",
-                "from": identity,
-                "inject": True,
-            },
-        )
+        try:
+            await _mutate(
+                "orchestration.dispatch",
+                {
+                    "task": task["id"],
+                    "run": run_id,
+                    "to": f"orca_session_id:{bot_id}",
+                    "from": identity,
+                    "inject": True,
+                },
+            )
+        except (OrcaRpcError, asyncio.TimeoutError) as exc:
+            # (queue 27/12) task ĐÃ tạo — gắn vào exception cho caller fallback
+            # mail queue (có hàng đợi) thay vì mất id -> task mồ côi ready.  # naming-ignore: tên method RPC ở caller
+            setattr(exc, "task_ref", task)  # noqa: B010
+            raise
     return task
 
 
@@ -467,11 +422,21 @@ async def create_task(request: Request) -> dict[str, Any]:
         # chặn giao cho bot không tồn tại — không đụng tới session người khác
         try:
             al = await get_client().call("agent.list", {}, timeout_s=8)  # naming-ignore: tên method/key RPC của orca
-            known = {a.get("orcaSessionId") for a in al.get("agents", [])}  # naming-ignore: tên method/key RPC của orca
+            agents = al.get("agents", [])  # naming-ignore: tên method/key RPC của orca
+            known = {a.get("orcaSessionId") for a in agents}  # naming-ignore: tên method/key RPC của orca
         except (OrcaRpcError, asyncio.TimeoutError) as exc:
             raise HTTPException(502, f"orca không với tới: {exc}") from exc
         if bot_id not in known:
-            raise HTTPException(404, "bot không tồn tại trong orca — không giao được")
+            # (tk_d146) FE có thể gửi TITLE (vd "Wakii") thay vì session id —
+            # resolve: ưu tiên chat-kind working, không nhận terminal
+            by_title = [a for a in agents  # naming-ignore: tên method/key RPC của orca
+                        if str(a.get("title") or "") == bot_id
+                        and a.get("kind") != "terminal"]  # naming-ignore: tên method/key RPC của orca
+            if not by_title:
+                raise HTTPException(404, "bot không tồn tại trong orca — không giao được")
+            working = next((a for a in by_title if a.get("state") == "working"), None)
+            bot_id = (working or by_title[0]).get("orcaSessionId")  # naming-ignore: tên method/key RPC của orca
+    queued = False
     try:
         task = await _dispatch_task(spec, title, deps, run_id, bot_id)
     except (OrcaRpcError, asyncio.TimeoutError) as exc:
@@ -480,7 +445,27 @@ async def create_task(request: Request) -> dict[str, Any]:
             raise HTTPException(
                 409, f"run do coordinator khác giữ — portal không tự chiếm: {msg}"
             ) from exc
-        raise HTTPException(502, f"taskCreate lỗi: {msg}") from exc
+        if "active dispatch" in msg:
+            # (SỰ CỐ 27/12) dispatch là LEASE — task ĐÃ tạo (ready); fallback
+            # mail queue thật. 200 queued, không 502.
+            task = getattr(exc, "task_ref", None) or {}
+            queued = await queue_via_mail(bot_id, task, spec)
+        else:
+            raise HTTPException(502, f"taskCreate lỗi: {msg}") from exc
+    if queued:
+        return {
+            "ts": "",
+            "task": {
+                "taskId": task.get("id"),
+                "title": title or spec[:80],
+                "status": "ready",
+                "runId": run_id,
+                "botId": bot_id,
+                "dispatched": False,
+                "queued": True,
+                "createdBy": claims["sub"],
+            },
+        }
     # nhân viên nào yêu cầu → task của người đó (chỉ họ + admin thấy/đụng)
     if task.get("id"):
         from services.api.orgs import record_task_owner

@@ -113,7 +113,7 @@ export function ChatRooms() {
   };
 
   return (
-    <div className="flex h-[70vh] w-full gap-4">
+    <div className="flex h-full min-h-0 w-full gap-4">
       <aside className="bbgo-card flex w-72 shrink-0 flex-col overflow-hidden p-3">
         <h2 className="bbgo-text mb-2 text-sm font-semibold">{t(msgs.title)}</h2>
         <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">

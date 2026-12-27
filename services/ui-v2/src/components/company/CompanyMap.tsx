@@ -118,7 +118,7 @@ function BotCard({ bot, selected, glowId, onSelect }: {
   glowId: string;
   onSelect: (id: string | null) => void;
 }) {
-  const s = STATUS[bot.status];
+  const s = STATUS[bot.status] ?? STATUS.idle; // orca có thể trả state ngoài enum (failed/interrupted) — fallback idle
   const unbound = bot.bound === false;
   const w = 96;
   const h = 104;

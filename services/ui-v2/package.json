@@ -14,7 +14,7 @@
     "i18n:extract": "node ../../scripts/check-fe-i18n.mjs --update",
     "i18n:compile": "node ../../scripts/build-fe-i18n.mjs",
     "check:bundle-i18n": "node ../../scripts/check-fe-bundle-i18n.mjs",
-    "check:fe": "npm run lint && npm run check:tokens && npm run check:i18n && npm run check:ts",
+    "check:fe": "npm run lint && npm run check:tokens && npm run check:i18n && npm run check:ts && npm run check:conformance",
     "test": "vitest run",
     "e2e:kb": "playwright test --project=kb"
   },
