@@ -1,8 +1,9 @@
 """D1-P2 (tk_37e0947a30) thành phần 4 — Destructive Guard 3 bước NỀN CHUNG.
 
-Bước 1: --dry-run bắt buộc trước clean thật. Bước 2: snapshot/manifest tự
-động. Bước 3: decided_by = id người thật — lệnh destructive thiếu decided_by
-→ CHẶN (RuntimeError). Module dùng chung: tk_845d625c0e pipeline demo THAM
+Bước 1: dry-run=True luôn được phép (không track state đã dry-run — caller
+tự chịu trách nhiệm chạy dry-run trước). Bước 2: snapshot/manifest tự động.
+Bước 3: decided_by = id người thật — clean thật thiếu decided_by → CHẶN
+(RuntimeError). Module dùng chung: tk_845d625c0e pipeline demo THAM
 CHIẾU — không dựng bản 2 (ranh giới chốt Wakii msg_2dfbdc47b74a)."""
 from __future__ import annotations
 

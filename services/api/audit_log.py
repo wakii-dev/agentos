@@ -20,14 +20,11 @@ def actor_hash(actor: str) -> str:
 
 
 def _redact(value: Any) -> Any:
-    if isinstance(value, dict):
-        return {k: ("<redacted>" if any(s in k.lower() for s in _SECRET_MARKS) else _redact(v))
-                for k, v in value.items()}
-    if isinstance(value, list):
-        return [_redact(v) for v in value]
-    if isinstance(value, str) and any(s in value.lower() for s in _SECRET_MARKS):
-        return "<redacted>"
-    return value
+    # Heuristic key-name match — over-redact chấp nhận có chủ ý ("keyboard"
+    # cũng bị); pattern-value chính xác dùng redact.py (P0 pre-review #3).
+    from services.api.redact import redact_value as _rv
+
+    return _rv(value)
 
 
 def log_pipeline_event(*, flow_id: str, client_id: str, actor: str,
