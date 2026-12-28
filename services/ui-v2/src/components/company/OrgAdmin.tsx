@@ -121,21 +121,22 @@ export function OrgAdmin({ onChanged }: { onChanged?: () => void }) {
           return (
             <li key={o.id} className="bbgo-card-row flex flex-col gap-3 px-4 py-3">
               {/* hàng tóm tắt — bấm mở/thu; counts hiện ngay cả khi thu gọn */}
-              <button type="button" className="flex w-full items-center gap-2 text-left"
-                      aria-expanded={open} data-testid={`org-toggle-${o.id}`}
-                      onClick={() => setOpenId(open ? "" : o.id)}>
-                <span className="bbgo-text font-semibold">{o.name}</span>
-                <span className="bbgo-muted font-mono text-xs">
-                  {o.run_id ? `${t(msgs.runLabel)} ${o.run_id.slice(0, 14)}…` : t(msgs.noRun)}
-                </span>
-                <span className="bbgo-muted text-xs ml-auto">
-                  {o.members.length} {t(msgs.membersLabel)} · {o.repos.length} repos ·{" "}
-                  {bots.length} {t(msgs.botsLabel)}
-                </span>
-                <button type="button" className="bbgo-remove-btn"
+              <div className="flex w-full items-center gap-2">
+                <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                        aria-expanded={open} data-testid={`org-toggle-${o.id}`}
+                        onClick={() => setOpenId(open ? "" : o.id)}>
+                  <span className="bbgo-text font-semibold">{o.name}</span>
+                  <span className="bbgo-muted font-mono text-xs">
+                    {o.run_id ? `${t(msgs.runLabel)} ${o.run_id.slice(0, 14)}…` : t(msgs.noRun)}
+                  </span>
+                  <span className="bbgo-muted text-xs ml-auto">
+                    {o.members.length} {t(msgs.membersLabel)} · {o.repos.length} repos ·{" "}
+                    {bots.length} {t(msgs.botsLabel)}
+                  </span>
+                </button>
+                <button type="button" className="bbgo-remove-btn shrink-0"
                         data-testid={`org-delete-${o.id}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
+                        onClick={() => {
                           if (window.confirm(t(msgs.delConfirm))) {
                             void wrap(async () => {
                               await deleteOrg(o.id);
@@ -145,8 +146,13 @@ export function OrgAdmin({ onChanged }: { onChanged?: () => void }) {
                         }}>
                   {t(msgs.del)}
                 </button>
-                <span aria-hidden className="bbgo-muted text-xs">{open ? "▾" : "▸"}</span>
-              </button>
+                <button type="button" aria-label={open ? t(msgs.close) : t(msgs.open)}
+                        aria-expanded={open}
+                        onClick={() => setOpenId(open ? "" : o.id)}
+                        className="bbgo-muted shrink-0 text-xs">
+                  <span aria-hidden>{open ? "▾" : "▸"}</span>
+                </button>
+              </div>
               {!open && (
                 <p className="bbgo-muted text-xs">
                   {t(msgs.membersLabel)}: {o.members.map((m) => m.email).join(", ") || "—"}

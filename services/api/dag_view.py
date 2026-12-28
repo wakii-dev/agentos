@@ -1,9 +1,6 @@
-"""P0-DUALDB (tk_f6c40aaa35) — read-model 1 chiều: mapper DUY NHẤT trạng thái
-seat/ticket/stall từ orchestration.db (nguồn sự thật DAG — luật 1).
-
-team-chat.db KHÔNG được dùng để derive trạng thái (chỉ messages). FE render
-từ response của mapper này; state không derive từ DAG = vi phạm luật 1
-(assert conformance chặn)."""
+"""Read-model 1 chiều: mapper DUY NHẤT trạng thái seat/ticket/stall từ
+orchestration.db (nguồn sự thật DAG — single-spine). FE render từ response
+của mapper này."""
 from __future__ import annotations
 
 import time

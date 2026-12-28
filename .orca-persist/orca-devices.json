@@ -1,0 +1,20 @@
+[
+  {
+    "deviceId": "1be3a8d0-11f7-4bee-a4b2-07837c309110",
+    "tokenHash": "e92ee42c87bfe5a1f881179da9546722553609e7610fddccea64cb8f5cbcc484",
+    "name": "CLI 12/28/2026",
+    "scope": "runtime",
+    "pairedAt": 1798459650306,
+    "lastSeenAt": 1798459741349,
+    "pairingReach": "network",
+    "ticketFirstSeenAt": 1798459739401,
+    "lastSourceClass": "loopback",
+    "callerFingerprint": "2ed2a52527d915b6fc41f6ea63b00a79128ef3bc0f4aaf78ca7ba3ea40c0a5e2",
+    "credentialRevision": 1,
+    "orcaAccount": {
+      "id": "usr_dd079de1-e785-467b-a251-20c646b350c2",
+      "name": "Hoi Vu",
+      "computer": "MacBook Pro của mac (2)"
+    }
+  }
+]

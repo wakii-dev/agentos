@@ -209,6 +209,7 @@ export type ChatInfo = {
   state: string;
   title: string;
   lastAssistantMessage: string | null;
+  messages?: HistoryMessage[];
   updatedAt: number;
 };
 
@@ -259,6 +260,33 @@ export async function fetchBotTasks(botId: string): Promise<BotTask[]> {
   return body.tasks ?? [];
 }
 
+export async function fetchCompanyTasks(includeCompleted = true): Promise<BotTask[]> {
+  const res = await fetch(`${API_BASE}/company/tasks?all=${includeCompleted ? "1" : "0"}`, { credentials: "include" });
+  if (!res.ok) throw new Error(`tasks ${res.status}`);
+  const body = (await res.json()) as { tasks: BotTask[] };
+  return body.tasks ?? [];
+}
+
+export async function createDecisionGate(input: {
+  taskId: string;
+  question: string;
+  options?: string[];
+  runId?: string;
+  environment?: string;
+}): Promise<{ gateId: string }> {
+  const res = await fetch(`${API_BASE}/company/gates`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { detail?: string } | null;
+    throw new Error(body?.detail ?? `gate ${res.status}`);
+  }
+  return (await res.json()) as { gateId: string };
+}
+
 export async function dispatchTask(input: {
   spec: string;
   title?: string;
@@ -266,7 +294,8 @@ export async function dispatchTask(input: {
   runId?: string;
   botId?: string;
   orgId?: string;
-}): Promise<{ taskId: string; title: string; status: string }> {
+  environment?: string;
+}): Promise<{ taskId: string; title: string; status: string; runId?: string; botId?: string; dispatched?: boolean; queued?: boolean }> {
   const res = await fetch(`${API_BASE}/company/tasks`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -277,7 +306,7 @@ export async function dispatchTask(input: {
     const body = (await res.json().catch(() => null)) as { detail?: string } | null;
     throw new Error(body?.detail ?? `dispatch ${res.status}`);
   }
-  const body = (await res.json()) as { task: { taskId: string; title: string; status: string } };
+  const body = (await res.json()) as { task: { taskId: string; title: string; status: string; runId?: string; botId?: string; dispatched?: boolean; queued?: boolean } };
   return body.task;
 }
 
@@ -441,60 +470,189 @@ export async function approveCheckpoint(ticketId: string): Promise<void> {
   }
 }
 
-export type ChatRoom = {
-  id: string; worktree: string | null; status: string;
-  feature: string | null; repo: string | null;
-  captainSessionId: string | null;
-  lastText: string | null; lastSender: string | null; lastTs: number | null;
+// ── Ticket Board, Vertical Timeline & Gate Approvals (single-spine) ─────────
+
+export type BoardStatus = "all" | "waiting_gate" | "escalated" | "running" | "done";
+
+export type TicketBoardRow = {
+  id: string;
+  orgId: string;
+  route: string;
+  title: string;
+  status: string;
+  boardStatus: Exclude<BoardStatus, "all">;
+  currentPhase: string;
+  pendingGatesCount: number;
+  raiStatus: "none" | "ok" | "fallback" | "escalated" | "skipped";
+  escalated: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedAtMs: number;
 };
-export type ChatMessage = { sender: string; role: string; kind: string; text: string; ts: number };
 
-export async function fetchChatRooms(): Promise<ChatRoom[]> {
-  const res = await fetch(`${API_BASE}/team-chat`, { credentials: "include" });
-  if (!res.ok) throw new Error(`rooms ${res.status}`);
-  const body = (await res.json()) as { rooms: ChatRoom[] };
-  return body.rooms ?? [];
+export type TimelinePhase = {
+  key: string;
+  title: string;
+  kind: string;
+  checkpoint: boolean;
+  approved: boolean;
+  status: string;
+  raiTouchpoint?: string | null;
+  result?: string | null;
+};
+
+export type TimelineEvent = {
+  id: string;
+  kind: "ticket" | "gate" | "rai" | "audit";
+  title: string;
+  detail: string;
+  actor: string;
+  status: "ok" | "warn" | "err" | "info";
+  tsMs: number;
+};
+
+export type PendingTicketGate = {
+  gateId: string;
+  phase: string;
+  title: string;
+  kind: string;
+  taskId?: string | null;
+};
+
+export type TicketTimelinePayload = {
+  ticket: {
+    id: string;
+    org_id: string;
+    route: string;
+    title: string;
+    status: string;
+    worktree_id?: string;
+    root_task_id?: string;
+    created_by: string;
+    repos: string[];
+  };
+  phases: TimelinePhase[];
+  pendingGate: PendingTicketGate | null;
+  timeline: TimelineEvent[];
+};
+
+async function readApiError(res: Response, fallback: string): Promise<string> {
+  if (res.status === 401 && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("agentos:unauthorized"));
+  }
+  const body = (await res.json().catch(() => null)) as
+    | { detail?: string; error?: { message?: string } | string }
+    | null;
+  if (body?.detail) return body.detail;
+  if (typeof body?.error === "string") return body.error;
+  if (body?.error?.message) return body.error.message;
+  return fallback;
 }
 
-/** Gắn captain trực room — chọn terminal có sẵn qua danh sách live (không tạo registry mới). */
-export async function fetchRoomGates(roomId: string): Promise<string[]> {
-  const res = await fetch(`${API_BASE}/team-chat/${roomId}/gates`, { credentials: "include" });
-  if (!res.ok) return [];
-  const body = (await res.json()) as { gates: { gateId: string }[] };
-  return (body.gates ?? []).map((g) => g.gateId);
-}
-
-export async function setRoomCaptain(roomId: string, sessionId: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/team-chat/${roomId}/captain`, {
-    method: "PATCH",
-    headers: { "content-type": "application/json" },
+export async function fetchTicketBoard(
+  orgId: string,
+  opts: { status?: BoardStatus; q?: string; signal?: AbortSignal } = {},
+): Promise<TicketBoardRow[]> {
+  const params = new URLSearchParams({ orgId });
+  if (opts.status && opts.status !== "all") params.set("status", opts.status);
+  if (opts.q?.trim()) params.set("q", opts.q.trim());
+  const res = await fetch(`${API_BASE}/harness/board?${params.toString()}`, {
     credentials: "include",
-    body: JSON.stringify({ sessionId }),
+    signal: opts.signal,
   });
   if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { detail?: string } | null;
-    throw new Error(body?.detail ?? `captain ${res.status}`);
+    throw new Error(await readApiError(res, `board ${res.status}`));
   }
+  const body = (await res.json()) as { tickets: TicketBoardRow[] };
+  return body.tickets ?? [];
 }
 
-export async function fetchRoomMessages(roomId: string, limit = 80): Promise<ChatMessage[]> {
-  const res = await fetch(`${API_BASE}/team-chat/${roomId}/messages?limit=${limit}`, {
+export async function fetchTicketTimeline(
+  ticketId: string,
+  signal?: AbortSignal,
+): Promise<TicketTimelinePayload> {
+  const res = await fetch(`${API_BASE}/harness/tickets/${encodeURIComponent(ticketId)}/timeline`, {
     credentials: "include",
+    signal,
   });
-  if (!res.ok) throw new Error(`messages ${res.status}`);
-  const body = (await res.json()) as { messages: ChatMessage[] };
-  return body.messages ?? [];
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `timeline ${res.status}`));
+  }
+  return (await res.json()) as TicketTimelinePayload;
 }
 
-export async function sendRoomMessage(roomId: string, text: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/team-chat/${roomId}/messages`, {
+export async function decideTicketGate(
+  ticketId: string,
+  input: { phase: string; action: "approve" | "request_changes" | "escalate"; note?: string },
+): Promise<{ ok: boolean; action: string; decidedBy: string }> {
+  const res = await fetch(`${API_BASE}/harness/tickets/${encodeURIComponent(ticketId)}/gates/decide`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     credentials: "include",
-    body: JSON.stringify({ text }),
+    body: JSON.stringify(input),
   });
   if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { detail?: string } | null;
-    throw new Error(body?.detail ?? `send ${res.status}`);
+    throw new Error(await readApiError(res, `gate ${res.status}`));
   }
+  return (await res.json()) as { ok: boolean; action: string; decidedBy: string };
 }
+
+// ── RAI MCP fail-safe guidance config & health (zero secrets in browser) ────
+
+export type RaiStatus = {
+  orgId: string;
+  enabled: boolean;
+  mcpUrl: string;
+  timeoutS: number;
+  fallbackPolicy: "continue" | "escalate";
+  tokenConfigured: boolean;
+  status: string;
+  statusLabel: string;
+  lastCheckedAt: number | null;
+  lastDetail: string | null;
+  touchpoints: string[];
+  updatedAt: number | null;
+};
+
+export async function fetchRaiConfig(orgId: string): Promise<RaiStatus> {
+  const res = await fetch(`${API_BASE}/rai/config?orgId=${encodeURIComponent(orgId)}`, {
+    credentials: "include",
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `rai config ${res.status}`));
+  }
+  return (await res.json()) as RaiStatus;
+}
+
+export async function patchRaiConfig(input: {
+  orgId: string;
+  enabled?: boolean;
+  mcpUrl?: string;
+  timeoutS?: number;
+  fallbackPolicy?: "continue" | "escalate";
+}): Promise<RaiStatus> {
+  const res = await fetch(`${API_BASE}/rai/config`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `rai save ${res.status}`));
+  }
+  return (await res.json()) as RaiStatus;
+}
+
+export async function probeRaiConnection(orgId: string): Promise<RaiStatus> {
+  const res = await fetch(`${API_BASE}/rai/probe`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ orgId }),
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `rai probe ${res.status}`));
+  }
+  return (await res.json()) as RaiStatus;
+}
+

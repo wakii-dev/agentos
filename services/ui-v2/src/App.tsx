@@ -4,14 +4,13 @@ import { createOrg, fetchGates, fetchMe, fetchOrgs, fetchWatchdog, logout, resol
 import { useCompanySnapshot } from "@/lib/useCompanySnapshot";
 import { CompanyMap } from "@/components/company/CompanyMap";
 import { GatesBar } from "@/components/company/GatesBar";
-import { SeatsRoster } from "@/components/company/SeatsRoster";
 import { MyTasksDrawer } from "@/components/company/MyTasksDrawer";
 import { SessionPanel } from "@/components/company/SessionPanel";
 import { TicketForm } from "@/components/company/TicketForm";
 import type { OrcaStatus, PendingGate } from "@/lib/companyTypes";
 import { Login } from "@/pages/Login";
 import { Settings } from "@/pages/Settings";
-import { ChatRooms } from "@/pages/ChatRooms";
+import { TicketBoard } from "@/pages/TicketBoard";
 
 const msgs = defineMessages({
   logout: { id: "shell.logout", defaultMessage: "Đăng xuất", description: "Nút đăng xuất" },
@@ -21,7 +20,7 @@ const msgs = defineMessages({
   all: { id: "shell.map.filter-all", defaultMessage: "Tất cả ({n})", description: "Filter tất cả trạng thái, kèm số đảo" },
   settings: { id: "shell.settings.nav", defaultMessage: "Cài đặt", description: "Nút mở phần cài đặt" },
   myTasks: { id: "shell.mytasks.nav", defaultMessage: "Việc của tôi", description: "Nút mở drawer việc của tôi" },
-  chat: { id: "shell.chat.nav", defaultMessage: "Team chat", description: "Nút mở chat team trong portal" },
+  tickets: { id: "shell.tickets.nav", defaultMessage: "Ticket Board", description: "Nút mở Ticket Board & Duyệt Gate" },
   orgPick: { id: "shell.orgs.pick", defaultMessage: "Chọn dự án", description: "Aria-label org switcher" },
   backToMap: { id: "shell.map.back", defaultMessage: "Bản đồ", description: "Nút quay lại bản đồ" },
   newTicket: { id: "shell.ticket.new", defaultMessage: "Tạo ticket", description: "Nút mở form tạo ticket harness" },
@@ -41,7 +40,7 @@ export default function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [selectedId, selectId] = useState<string | null>(null);
   const [filter, setFilter] = useState<OrcaStatus | "all">("all");
-  const [view, setView] = useState<"map" | "settings" | "chat">("map");
+  const [view, setView] = useState<"map" | "tickets" | "settings">("map");
   const [showMyTasks, setShowMyTasks] = useState(false);
   const [showTicketForm, setShowTicketForm] = useState(false);
   const [gates, setGates] = useState<PendingGate[]>([]);
@@ -53,6 +52,9 @@ export default function App() {
 
   useEffect(() => {
     fetchMe().then(setMe).catch(() => setMe(null));
+    const onUnauth = () => setMe(null);
+    window.addEventListener("agentos:unauthorized", onUnauth);
+    return () => window.removeEventListener("agentos:unauthorized", onUnauth);
   }, []);
 
   useEffect(() => {
@@ -166,16 +168,26 @@ export default function App() {
             {t(msgs.myTasks)}
           </button>
           <span className="bbgo-divider" aria-hidden />
-          <button onClick={() => setView(view === "map" ? "settings" : "map")} className="bbgo-chip">
-            {t(view === "map" ? msgs.settings : msgs.backToMap)}
-          </button>
-          <button onClick={() => setView("chat")} className="bbgo-chip" data-testid="chat-nav-btn">
-            {t(msgs.chat)}
-          </button>
-          {view === "chat" && (
-            <button onClick={() => setView("map")} className="bbgo-chip">
+          {view !== "map" && (
+            <button onClick={() => setView("map")} className="bbgo-chip" data-testid="map-nav-btn">
               {t(msgs.backToMap)}
             </button>
+          )}
+          {view !== "tickets" && (
+            <button onClick={() => setView("tickets")} className="bbgo-chip" data-testid="tickets-nav-btn">
+              {t(msgs.tickets)}
+            </button>
+          )}
+          {view !== "settings" && (
+            <button onClick={() => setView("settings")} className="bbgo-chip" data-testid="settings-nav-btn">
+              {t(msgs.settings)}
+            </button>
+          )}
+          <span className="bbgo-divider" aria-hidden />
+          {me.email && (
+            <span className="bbgo-muted hidden text-xs tabular-nums md:inline" data-testid="auth-identity" title={me.role}>
+              {me.email}
+            </span>
           )}
           <button onClick={() => logout().then(() => setMe(null))} className="bbgo-chip">
             {t(msgs.logout)}
@@ -188,21 +200,21 @@ export default function App() {
         <TicketForm org={activeOrg} onClose={() => setShowTicketForm(false)} />
       )}
 
-      {view === "chat" ? (
+      {view === "tickets" ? (
         <div className="min-h-0 flex-1 overflow-hidden px-4 pb-4">
-          <ChatRooms />
+          <TicketBoard
+            orgId={activeOrg?.id}
+            onCreateTicket={activeOrg ? () => setShowTicketForm(true) : undefined}
+          />
         </div>
       ) : view === "settings" ? (
         <div className="min-h-0 flex-1 overflow-auto">
-          <Settings me={me} />
+          <Settings me={me} orgId={activeOrg?.id} />
         </div>
       ) : (
       /* map + panel bot: hai vùng nằm cạnh nhau, không chồng lấn */
       <div className="flex min-h-0 flex-1">
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          {/* (tk_9dee3b2bac) gates chuyển vào panel chat theo bot — chỉ findings
-              + gate chưa gán bot mới còn ở đây (fallback) */}
-          <SeatsRoster orgId={activeOrg?.id ?? null} />
           <GatesBar gates={scopedGates.filter((g) => !g.botId)}
                     sentIds={sentGateIds} findings={scopedFindings}
                     unassigned

@@ -1,0 +1,18 @@
+{
+  "name": "agentos-workspace",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "services/ui-v2"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=services/ui-v2",
+    "build": "npm run build --workspace=services/ui-v2",
+    "start": "node server.mjs",
+    "lint": "npm run lint --workspace=services/ui-v2",
+    "test": "npm run test --workspace=services/ui-v2",
+    "check:portal-conformance": "node scripts/check-portal-conformance.mjs",
+    "orca:serve": "bash scripts/start-orca-headless.sh"
+  }
+}

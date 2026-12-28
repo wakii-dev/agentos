@@ -1,0 +1,1717 @@
+/**
+ * Node.js bridge linking AgentOS UI-V2 directly to the local headless stablyai/orca
+ * daemon (`orcad`) over its Unix-socket NDJSON RPC transport.
+ *
+ * Wire format mirrors `services/api/orca_rpc.py`:
+ *   request:  {"id", "authToken", "method", "params", ...envelopeExtra}\n
+ *   response: {"id", "ok": true, "result", "_meta": {"runtimeId"}}\n
+ */
+
+import { execFile, spawn } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, "../..");
+
+export const DEFAULT_ORCA_DIR = path.join(REPO_ROOT, ".orca", "orca-server-1.4.324-linux-x64");
+export const DEFAULT_DATA_DIR = path.join(REPO_ROOT, ".orca", "data");
+export const DEFAULT_ORCA_PERSIST_DIR = path.join(REPO_ROOT, ".orca-persist");
+export const DEFAULT_CLOUDFLARED_BIN = path.join(REPO_ROOT, ".orca", "bin", "cloudflared");
+export const DEFAULT_NGROK_BIN = "/tmp/ngrok";
+export const DEFAULT_CLAUDE_PERSIST_DIR = path.join(REPO_ROOT, ".claude-config");
+export const DEFAULT_TUNNEL_FLAG = path.join(REPO_ROOT, ".orca", "enable-tunnel");
+export const DEFAULT_TUNNEL_STATE = path.join(REPO_ROOT, ".orca", "tunnel.json");
+export const DEFAULT_TUNNEL_PID = path.join(REPO_ROOT, ".orca", "cloudflared.pid");
+export const DEFAULT_TUNNEL_LOG = path.join(REPO_ROOT, ".orca", "cloudflared.log");
+export const DEFAULT_NGROK_PID = path.join(REPO_ROOT, ".orca", "ngrok.pid");
+export const DEFAULT_NGROK_LOG = path.join(REPO_ROOT, ".orca", "ngrok.log");
+export const DEFAULT_ORCAD_LOG = path.join(REPO_ROOT, ".orca", "orcad.log");
+
+function loadRepoDotEnv() {
+  try {
+    const envPath = path.join(REPO_ROOT, ".env");
+    if (!fs.existsSync(envPath)) return;
+    const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith("#")) continue;
+      const eq = line.indexOf("=");
+      if (eq <= 0) continue;
+      const key = line.slice(0, eq).trim();
+      let val = line.slice(eq + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (key && process.env[key] === undefined && val) {
+        process.env[key] = val;
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+function isPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function readTunnelPid() {
+  try {
+    const raw = fs.readFileSync(DEFAULT_TUNNEL_PID, "utf8").trim();
+    const pid = Number.parseInt(raw, 10);
+    return Number.isInteger(pid) && pid > 0 ? pid : null;
+  } catch {
+    return null;
+  }
+}
+
+function readTunnelState() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(DEFAULT_TUNNEL_STATE, "utf8"));
+    if (typeof raw?.wsUrl === "string" && raw.wsUrl.startsWith("wss://")) {
+      return raw;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function readRuntimeMeta(dataDir) {
+  const metaPath = path.join(dataDir, "orca-runtime.json");
+  try {
+    const raw = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+    const unix = (raw.transports || []).find((t) => t.kind === "unix");
+    const ws = (raw.transports || []).find((t) => t.kind === "websocket");
+    if (!unix?.endpoint || !raw.runtimeId || !raw.authToken) return null;
+    return {
+      runtimeId: String(raw.runtimeId),
+      authToken: String(raw.authToken),
+      unixEndpoint: String(unix.endpoint),
+      wsEndpoint: ws?.endpoint ? String(ws.endpoint) : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function createOrcaBridge(opts = {}) {
+  loadRepoDotEnv();
+  const orcaDir = opts.orcaDir || process.env.ORCA_DIR || DEFAULT_ORCA_DIR;
+  const dataDir = opts.dataDir || process.env.ORCA_USER_DATA_PATH || DEFAULT_DATA_DIR;
+  const orcaBin = path.join(orcaDir, "bin", "orca-ide");
+  const cliFallbackBin = path.join(dataDir, "cli", "bin", "orca-ide");
+  const bind = opts.bind || process.env.ORCA_BIND || "127.0.0.1";
+  const port = String(opts.port || process.env.ORCA_PORT || "6768");
+  const cloudflaredBin = opts.cloudflaredBin || process.env.CLOUDFLARED_BIN || DEFAULT_CLOUDFLARED_BIN;
+  const ngrokToken = opts.ngrokAuthToken || process.env.NGROK_AUTHTOKEN || "";
+  const ngrokDomain = String(opts.ngrokDomain || process.env.NGROK_DOMAIN || "")
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .replace(/^wss?:\/\//i, "")
+    .replace(/\/+$/, "");
+  const tunnelEnabled = Boolean(
+    opts.tunnel ?? (process.env.ORCA_ENABLE_TUNNEL === "1" || fs.existsSync(DEFAULT_TUNNEL_FLAG) || (ngrokToken && ngrokDomain))
+  );
+  const allowPublic = Boolean(
+    opts.allowPublic ?? (process.env.ORCA_ALLOW_PUBLIC === "1" || tunnelEnabled || Boolean(ngrokDomain))
+  );
+
+  const orcaPersistDir = opts.orcaPersistDir || process.env.ORCA_PERSIST_DIR || DEFAULT_ORCA_PERSIST_DIR;
+
+  let child = null;
+  let tunnelChild = null;
+  let tunnelUrl = null;
+  let sock = null;
+  let buf = "";
+  let currentMeta = null;
+  let startingPromise = null;
+  let persistSyncTimer = null;
+  let stopped = false;
+  const pending = new Map();
+
+  // Remote environment routing & short TTL caches so UI polling stays responsive
+  const sessionEnvMap = new Map();
+  const envCache = { ts: 0, promise: null, data: [] };
+  const remoteReposCache = new Map(); // envName -> { ts, promise, data }
+  const remoteAgentsCache = new Map(); // envName -> { ts, promise, data }
+  const remoteRunsCache = new Map(); // envName -> { ts, promise, data }
+  const remoteTasksCache = new Map(); // `${envName}:${runId}` -> { ts, promise, data }
+  const remoteGatesCache = new Map(); // `${envName}:${runId}` -> { ts, promise, data }
+  const remoteDispatchCache = new Map(); // `${envName}:${taskId}` -> { ts, data }
+  const portalTerminalCache = new Map(); // envKey ('local' | envName) -> handle
+
+  let sqliteModPromise = null;
+  async function openOrchestrationDbReadOnly() {
+    const dbPath = path.join(dataDir, "orchestration.db");
+    if (!fs.existsSync(dbPath)) return null;
+    try {
+      if (!sqliteModPromise) sqliteModPromise = import("node:sqlite");
+      const { DatabaseSync } = await sqliteModPromise;
+      return new DatabaseSync(dbPath, { readOnly: true });
+    } catch {
+      return null;
+    }
+  }
+
+  async function getLocalOrchestrationMeta() {
+    const db = await openOrchestrationDbReadOnly();
+    if (!db) return { dispatches: new Map(), runCoordinators: new Map() };
+    try {
+      const dispatches = new Map();
+      const rows = db
+        .prepare(
+          "SELECT task_id, run_id, assignee_orca_session_id, assignee_handle, creator_orca_session_id, creator_handle, status, dispatched_at, completed_at, last_failure FROM dispatch_contexts WHERE task_id IS NOT NULL ORDER BY rowid DESC"
+        )
+        .all();
+      for (const r of rows) {
+        if (!dispatches.has(r.task_id)) dispatches.set(r.task_id, r);
+      }
+      const runCoordinators = new Map();
+      const coordRows = db
+        .prepare("SELECT run_id, terminal_handle FROM run_coordinator_handles ORDER BY first_bound_at DESC")
+        .all();
+      for (const r of coordRows) {
+        if (!runCoordinators.has(r.run_id)) runCoordinators.set(r.run_id, r.terminal_handle);
+      }
+      const runRows = db
+        .prepare("SELECT id, coordinator_handle FROM runs WHERE legacy = 0 AND coordinator_handle IS NOT NULL")
+        .all();
+      for (const r of runRows) {
+        if (!runCoordinators.has(r.id) && r.coordinator_handle) runCoordinators.set(r.id, r.coordinator_handle);
+      }
+      return { dispatches, runCoordinators };
+    } catch {
+      return { dispatches: new Map(), runCoordinators: new Map() };
+    } finally {
+      try {
+        db.close();
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  function resolveCliBin() {
+    if (fs.existsSync(orcaBin)) return orcaBin;
+    if (fs.existsSync(cliFallbackBin)) return cliFallbackBin;
+    return null;
+  }
+
+  async function runCliJson(args, timeoutMs = 10_000) {
+    const bin = resolveCliBin();
+    if (!bin) throw new Error("orca-ide CLI binary not found");
+    const { stdout } = await execFileAsync(bin, [...args, "--json"], {
+      env: { ...process.env, ORCA_USER_DATA_PATH: dataDir },
+      timeout: timeoutMs,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+    const parsed = JSON.parse(stdout.trim() || "{}");
+    if (parsed && parsed.ok === false) {
+      const err = new Error(parsed.error?.message || "orca CLI error");
+      err.code = parsed.error?.code || "cli_error";
+      throw err;
+    }
+    return parsed?.result ?? parsed;
+  }
+
+  async function listEnvironments(force = false) {
+    const now = Date.now();
+    if (!force && now - envCache.ts < 10_000 && envCache.data) return envCache.data;
+    if (envCache.promise) return envCache.promise;
+    envCache.promise = runCliJson(["environment", "list"], 5000)
+      .then((res) => {
+        const list = Array.isArray(res?.environments) ? res.environments : [];
+        envCache.data = list;
+        envCache.ts = Date.now();
+        return list;
+      })
+      .catch(() => envCache.data || [])
+      .finally(() => {
+        envCache.promise = null;
+      });
+    return envCache.promise;
+  }
+
+  async function fetchRemoteCached(cacheMap, envName, ttlMs, cliArgs, cacheKey = envName) {
+    const now = Date.now();
+    let entry = cacheMap.get(cacheKey);
+    if (!entry) {
+      entry = { ts: 0, promise: null, data: null };
+      cacheMap.set(cacheKey, entry);
+    }
+    if (entry.data !== null && now - entry.ts < ttlMs) return entry.data;
+    if (entry.promise) return entry.promise;
+    entry.promise = runCliJson([...cliArgs, "--environment", envName], 8000)
+      .then((res) => {
+        entry.data = res;
+        entry.ts = Date.now();
+        return res;
+      })
+      .catch(() => entry.data)
+      .finally(() => {
+        entry.promise = null;
+      });
+    return entry.promise;
+  }
+
+  let tunnelPollTimer = null;
+
+  function writeTunnelState(httpsUrl) {
+    try {
+      if (!httpsUrl) {
+        if (fs.existsSync(DEFAULT_TUNNEL_STATE)) fs.unlinkSync(DEFAULT_TUNNEL_STATE);
+        return;
+      }
+      const wsUrl = httpsUrl.replace(/^https:\/\//i, "wss://");
+      fs.writeFileSync(
+        DEFAULT_TUNNEL_STATE,
+        JSON.stringify({ httpsUrl, wsUrl, updatedAt: new Date().toISOString() }, null, 2),
+        { mode: 0o600 }
+      );
+    } catch {
+      /* non-fatal */
+    }
+  }
+
+  function clearTunnelPoll() {
+    if (tunnelPollTimer) {
+      clearInterval(tunnelPollTimer);
+      tunnelPollTimer = null;
+    }
+  }
+
+  function ensureClaudePersistence() {
+    if (process.env.VITEST || process.env.ORCA_AUTO_PROVISION === "0") return;
+    try {
+      const homeDir = os.homedir();
+      const persistRoot = DEFAULT_CLAUDE_PERSIST_DIR;
+      const persistDotClaude = path.join(persistRoot, "dot-claude");
+      const persistClaudeJson = path.join(persistRoot, "claude.json");
+      fs.mkdirSync(persistDotClaude, { recursive: true, mode: 0o700 });
+
+      const homeClaudeJson = path.join(homeDir, ".claude.json");
+      if (!fs.existsSync(persistClaudeJson)) {
+        if (fs.existsSync(homeClaudeJson) && !fs.lstatSync(homeClaudeJson).isSymbolicLink()) {
+          fs.copyFileSync(homeClaudeJson, persistClaudeJson);
+        } else {
+          fs.writeFileSync(persistClaudeJson, "{}\n", { mode: 0o600 });
+        }
+      }
+      if (fs.existsSync(homeClaudeJson)) {
+        const st = fs.lstatSync(homeClaudeJson);
+        if (!st.isSymbolicLink() || fs.readlinkSync(homeClaudeJson) !== persistClaudeJson) {
+          fs.rmSync(homeClaudeJson, { force: true });
+          fs.symlinkSync(persistClaudeJson, homeClaudeJson);
+        }
+      } else {
+        fs.symlinkSync(persistClaudeJson, homeClaudeJson);
+      }
+
+      const homeDotClaude = path.join(homeDir, ".claude");
+      if (fs.existsSync(homeDotClaude)) {
+        const st = fs.lstatSync(homeDotClaude);
+        if (!st.isSymbolicLink()) {
+          fs.cpSync(homeDotClaude, persistDotClaude, { recursive: true, force: false });
+          fs.rmSync(homeDotClaude, { recursive: true, force: true });
+          fs.symlinkSync(persistDotClaude, homeDotClaude);
+        } else if (fs.readlinkSync(homeDotClaude) !== persistDotClaude) {
+          fs.rmSync(homeDotClaude, { force: true });
+          fs.symlinkSync(persistDotClaude, homeDotClaude);
+        }
+      } else {
+        fs.symlinkSync(persistDotClaude, homeDotClaude);
+      }
+    } catch (err) {
+      console.warn(`[agentos:claude] persistence setup warning: ${err?.message || err}`);
+    }
+  }
+
+  let claudeInstallPromise = null;
+  async function ensureClaudeCodeInstalled() {
+    if (process.env.VITEST || process.env.ORCA_AUTO_PROVISION === "0") return false;
+    if (claudeInstallPromise) return claudeInstallPromise;
+    claudeInstallPromise = (async () => {
+      ensureClaudePersistence();
+      const npmGlobalDir = path.join(DEFAULT_CLAUDE_PERSIST_DIR, "npm-global");
+      const claudeBinDir = path.join(npmGlobalDir, "bin");
+      const persistedClaudeBin = path.join(claudeBinDir, "claude");
+      const homeLocalBin = path.join(os.homedir(), ".local", "bin");
+
+      const ensurePathAndSymlink = () => {
+        if (!String(process.env.PATH || "").includes(claudeBinDir)) {
+          process.env.PATH = `${claudeBinDir}:${homeLocalBin}:${process.env.PATH || ""}`;
+        }
+        try {
+          if (fs.existsSync(persistedClaudeBin)) {
+            fs.mkdirSync(homeLocalBin, { recursive: true });
+            const linkTarget = path.join(homeLocalBin, "claude");
+            if (fs.existsSync(linkTarget)) {
+              const st = fs.lstatSync(linkTarget);
+              if (!st.isSymbolicLink() || fs.readlinkSync(linkTarget) !== persistedClaudeBin) {
+                fs.rmSync(linkTarget, { force: true });
+                fs.symlinkSync(persistedClaudeBin, linkTarget);
+              }
+            } else {
+              fs.symlinkSync(persistedClaudeBin, linkTarget);
+            }
+          }
+        } catch {
+          /* non-fatal */
+        }
+      };
+
+      ensurePathAndSymlink();
+      if (fs.existsSync(persistedClaudeBin)) return true;
+      try {
+        await execFileAsync("bash", ["-lc", "command -v claude"], { timeout: 3000 });
+        return true;
+      } catch {
+        /* claude missing — install into persisted user-writable prefix */
+      }
+      try {
+        fs.mkdirSync(npmGlobalDir, { recursive: true });
+        console.log("[agentos:claude] installing @anthropic-ai/claude-code into .claude-config/npm-global...");
+        await execFileAsync(
+          "npm",
+          ["install", "-g", "--prefix", npmGlobalDir, "@anthropic-ai/claude-code"],
+          { timeout: 120_000 }
+        );
+        ensurePathAndSymlink();
+        console.log("[agentos:claude] @anthropic-ai/claude-code ready");
+        return true;
+      } catch (err) {
+        console.warn(`[agentos:claude] auto-install skipped/failed: ${err?.message || err}`);
+        return false;
+      }
+    })();
+    return claudeInstallPromise;
+  }
+
+  function readNgrokPid() {
+    try {
+      const raw = fs.readFileSync(DEFAULT_NGROK_PID, "utf8").trim();
+      const pid = Number.parseInt(raw, 10);
+      return Number.isInteger(pid) && pid > 0 ? pid : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function ensureNgrokBinary() {
+    if (fs.existsSync(DEFAULT_NGROK_BIN)) return DEFAULT_NGROK_BIN;
+    console.log("[agentos:orca] downloading ngrok v3 CLI to /tmp/ngrok...");
+    await execFileAsync(
+      "bash",
+      [
+        "-lc",
+        `curl -fsSL --max-time 45 https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-amd64.tgz | tar -xz -C /tmp && chmod +x ${JSON.stringify(DEFAULT_NGROK_BIN)}`,
+      ],
+      { timeout: 50_000 }
+    );
+    return DEFAULT_NGROK_BIN;
+  }
+
+  async function startNgrokTunnel() {
+    const existingPid = readNgrokPid();
+    const existingState = readTunnelState();
+    if (existingPid && isPidAlive(existingPid) && existingState?.wsUrl) {
+      tunnelUrl = existingState.wsUrl;
+      return;
+    }
+    const ngrokBin = await ensureNgrokBinary();
+    fs.mkdirSync(path.dirname(DEFAULT_NGROK_LOG), { recursive: true });
+    writeTunnelState(null);
+    const args = ["http", `http://127.0.0.1:${port}`, "--authtoken", ngrokToken, "--log=stdout", "--log-format=json"];
+    if (ngrokDomain) args.push("--domain", ngrokDomain);
+
+    // Strip sandbox proxy env vars to avoid ERR_NGROK_9009 on free ngrok accounts
+    const cleanEnv = { ...process.env };
+    for (const k of ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"]) {
+      delete cleanEnv[k];
+    }
+
+    console.log(`[agentos:orca] starting ngrok static tunnel -> http://127.0.0.1:${port}${ngrokDomain ? ` (${ngrokDomain})` : ""}...`);
+    const logFd = fs.openSync(DEFAULT_NGROK_LOG, "w", 0o600);
+    const nProc = spawn(ngrokBin, args, {
+      env: cleanEnv,
+      stdio: ["ignore", logFd, logFd],
+      detached: true,
+    });
+    fs.closeSync(logFd);
+    tunnelChild = nProc;
+    try {
+      fs.writeFileSync(DEFAULT_NGROK_PID, String(nProc.pid || ""), { mode: 0o600 });
+    } catch {
+      /* non-fatal */
+    }
+    nProc.unref();
+
+    if (ngrokDomain) {
+      const httpsUrl = `https://${ngrokDomain}`;
+      tunnelUrl = `wss://${ngrokDomain}`;
+      writeTunnelState(httpsUrl);
+      console.log(`[agentos:orca] ngrok static tunnel ready: ${tunnelUrl}`);
+      return;
+    }
+
+    clearTunnelPoll();
+    const deadline = Date.now() + 25_000;
+    tunnelPollTimer = setInterval(() => {
+      if (stopped || Date.now() > deadline) {
+        clearTunnelPoll();
+        return;
+      }
+      try {
+        const text = fs.readFileSync(DEFAULT_NGROK_LOG, "utf8");
+        const m = text.match(/https:\/\/[a-z0-9.-]+\.ngrok(?:-free)?\.(?:app|io|dev)/i);
+        if (m) {
+          const httpsUrl = m[0];
+          tunnelUrl = httpsUrl.replace(/^https:\/\//i, "wss://");
+          writeTunnelState(httpsUrl);
+          console.log(`[agentos:orca] ngrok tunnel ready: ${tunnelUrl}`);
+          clearTunnelPoll();
+        }
+      } catch {
+        /* wait */
+      }
+    }, 300);
+  }
+
+  function ensureTunnelStarted() {
+    if (stopped || !tunnelEnabled) return;
+    if (ngrokToken) {
+      if (tunnelChild) return;
+      void startNgrokTunnel().catch((err) => {
+        console.warn(`[agentos:orca] ngrok start failed: ${err?.message || err}`);
+      });
+      return;
+    }
+    const existingPid = readTunnelPid();
+    const existingState = readTunnelState();
+    if (existingPid && isPidAlive(existingPid)) {
+      if (existingState?.wsUrl) {
+        tunnelUrl = existingState.wsUrl;
+        return;
+      }
+    }
+    if (tunnelChild) return;
+    if (!fs.existsSync(cloudflaredBin)) {
+      console.warn(`[agentos:orca] cloudflared not found at ${cloudflaredBin}`);
+      return;
+    }
+    console.log(`[agentos:orca] starting persistent cloudflared quick tunnel -> http://127.0.0.1:${port}...`);
+    fs.mkdirSync(path.dirname(DEFAULT_TUNNEL_LOG), { recursive: true });
+    writeTunnelState(null);
+    const logFd = fs.openSync(DEFAULT_TUNNEL_LOG, "w", 0o600);
+    const tProc = spawn(
+      cloudflaredBin,
+      ["tunnel", "--url", `http://127.0.0.1:${port}`, "--protocol", "http2", "--no-autoupdate"],
+      { stdio: ["ignore", logFd, logFd], detached: true }
+    );
+    fs.closeSync(logFd);
+    tunnelChild = tProc;
+    try {
+      fs.writeFileSync(DEFAULT_TUNNEL_PID, String(tProc.pid || ""), { mode: 0o600 });
+    } catch {
+      /* non-fatal */
+    }
+    tProc.unref();
+
+    clearTunnelPoll();
+    const deadline = Date.now() + 25_000;
+    tunnelPollTimer = setInterval(() => {
+      if (stopped || Date.now() > deadline) {
+        clearTunnelPoll();
+        return;
+      }
+      try {
+        const text = fs.readFileSync(DEFAULT_TUNNEL_LOG, "utf8");
+        const m = text.match(/https:\/\/([a-z0-9-]+\.trycloudflare\.com)/i);
+        if (m) {
+          const httpsUrl = `https://${m[1]}`;
+          tunnelUrl = `wss://${m[1]}`;
+          writeTunnelState(httpsUrl);
+          console.log(`[agentos:orca] cloudflared tunnel ready: ${tunnelUrl}`);
+          clearTunnelPoll();
+        }
+      } catch {
+        /* wait for log flush */
+      }
+    }, 300);
+  }
+
+  const PERSIST_FILES = [
+    "orca-e2ee-keypair.json",
+    "orca-devices.json",
+    "host-installation.json",
+    "orca-profile-index.json",
+    "agent-session-authority.key",
+    "orca-secret-protection.json",
+    "orca-stats.json",
+    "orca-usage-worktree-history.json",
+    "codex-pane-accounts.json",
+    "orchestration.db",
+    "orchestration.db-wal",
+    "orchestration.db-shm",
+    "agent-session-domain.db",
+    "agent-session-domain.db-wal",
+    "agent-session-domain.db-shm",
+  ];
+  const PERSIST_DIRS = ["profiles", "codex-runtime-home", "claude-agent-view"];
+
+  function restoreOrcaPersistState() {
+    if (process.env.VITEST || process.env.ORCA_AUTO_PROVISION === "0") return;
+    try {
+      if (!fs.existsSync(orcaPersistDir)) return;
+      fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+      let restoredCount = 0;
+      for (const file of PERSIST_FILES) {
+        const src = path.join(orcaPersistDir, file);
+        const dst = path.join(dataDir, file);
+        if (fs.existsSync(src) && !fs.existsSync(dst)) {
+          fs.copyFileSync(src, dst);
+          restoredCount += 1;
+        }
+      }
+      for (const dir of PERSIST_DIRS) {
+        const src = path.join(orcaPersistDir, dir);
+        const dst = path.join(dataDir, dir);
+        if (fs.existsSync(src) && !fs.existsSync(dst)) {
+          fs.cpSync(src, dst, { recursive: true });
+          restoredCount += 1;
+        }
+      }
+      if (restoredCount > 0) {
+        console.log(`[agentos:orca] restored ${restoredCount} persisted identity/state entries from .orca-persist`);
+      }
+    } catch (err) {
+      console.warn(`[agentos:orca] persist restore warning: ${err?.message || err}`);
+    }
+  }
+
+  function syncOrcaPersistState() {
+    if (process.env.VITEST || process.env.ORCA_AUTO_PROVISION === "0") return;
+    try {
+      if (!fs.existsSync(dataDir)) return;
+      fs.mkdirSync(orcaPersistDir, { recursive: true, mode: 0o700 });
+      for (const file of PERSIST_FILES) {
+        const src = path.join(dataDir, file);
+        const dst = path.join(orcaPersistDir, file);
+        if (fs.existsSync(src)) {
+          const tmp = `${dst}.tmp-${process.pid}`;
+          fs.copyFileSync(src, tmp);
+          fs.renameSync(tmp, dst);
+        }
+      }
+      for (const dir of PERSIST_DIRS) {
+        const src = path.join(dataDir, dir);
+        const dst = path.join(orcaPersistDir, dir);
+        if (fs.existsSync(src)) {
+          fs.cpSync(src, dst, { recursive: true, force: true });
+        }
+      }
+    } catch (err) {
+      console.warn(`[agentos:orca] persist sync warning: ${err?.message || err}`);
+    }
+  }
+
+  function ensurePersistSyncLoop() {
+    if (persistSyncTimer || process.env.VITEST || process.env.ORCA_AUTO_PROVISION === "0") return;
+    syncOrcaPersistState();
+    persistSyncTimer = setInterval(() => {
+      syncOrcaPersistState();
+    }, 15_000);
+    persistSyncTimer.unref?.();
+  }
+
+  function failAll(err) {
+    for (const entry of pending.values()) {
+      clearTimeout(entry.timer);
+      entry.reject(err);
+    }
+    pending.clear();
+  }
+
+  function resetSocket() {
+    if (sock) {
+      sock.removeAllListeners();
+      sock.destroy();
+      sock = null;
+    }
+    buf = "";
+  }
+
+  function onLine(line) {
+    if (!line.trim()) return;
+    let msg;
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (!msg || typeof msg !== "object" || msg._keepalive) return;
+    const entry = typeof msg.id === "string" ? pending.get(msg.id) : null;
+    if (!entry) return;
+    pending.delete(msg.id);
+    clearTimeout(entry.timer);
+    if (msg._meta?.runtimeId && currentMeta && msg._meta.runtimeId !== currentMeta.runtimeId) {
+      entry.reject(new Error(`runtimeId mismatch: ${msg._meta.runtimeId} != ${currentMeta.runtimeId}`));
+      return;
+    }
+    if (msg.ok === true) {
+      entry.resolve(msg.result);
+    } else if (msg.ok === false) {
+      const e = new Error(msg.error?.message || "orca runtime error");
+      e.code = msg.error?.code || "runtime_error";
+      entry.reject(e);
+    } else {
+      entry.reject(new Error("malformed orca RPC envelope"));
+    }
+  }
+
+  function ensureSocket(meta) {
+    if (sock && !sock.destroyed && currentMeta?.runtimeId === meta.runtimeId && currentMeta?.unixEndpoint === meta.unixEndpoint) {
+      return Promise.resolve(sock);
+    }
+    resetSocket();
+    currentMeta = meta;
+    return new Promise((resolve, reject) => {
+      const s = net.createConnection(meta.unixEndpoint);
+      const onConnect = () => {
+        s.off("error", onInitErr);
+        sock = s;
+        s.on("data", (chunk) => {
+          buf += chunk.toString("utf8");
+          let idx;
+          while ((idx = buf.indexOf("\n")) !== -1) {
+            const line = buf.slice(0, idx);
+            buf = buf.slice(idx + 1);
+            onLine(line);
+          }
+        });
+        s.on("close", () => {
+          if (sock === s) {
+            failAll(new Error("orca socket closed"));
+            resetSocket();
+          }
+        });
+        s.on("error", (err) => {
+          if (sock === s) {
+            failAll(err);
+            resetSocket();
+          }
+        });
+        resolve(s);
+      };
+      const onInitErr = (err) => {
+        s.destroy();
+        reject(err);
+      };
+      s.once("connect", onConnect);
+      s.once("error", onInitErr);
+    });
+  }
+
+  async function call(method, params = {}, options = {}) {
+    const timeoutMs = options.timeoutMs ?? 8000;
+    const envelopeExtra = options.envelopeExtra || null;
+    const meta = readRuntimeMeta(dataDir);
+    if (!meta) throw new Error("orca-runtime.json not found — orcad is not running");
+    const s = await ensureSocket(meta);
+    const id = crypto.randomUUID();
+    const payload = {
+      id,
+      authToken: meta.authToken,
+      method,
+      params,
+      ...(envelopeExtra || {}),
+    };
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error(`orca call ${method} timed out after ${timeoutMs}ms`));
+      }, timeoutMs);
+      pending.set(id, { resolve, reject, timer });
+      s.write(JSON.stringify(payload) + "\n", (err) => {
+        if (err) {
+          pending.delete(id);
+          clearTimeout(timer);
+          reject(err);
+        }
+      });
+    });
+  }
+
+  async function probeAlive() {
+    const meta = readRuntimeMeta(dataDir);
+    if (!meta) return false;
+    try {
+      await call("agent.list", {}, { timeoutMs: 2500 });
+      return true;
+    } catch {
+      resetSocket();
+      return false;
+    }
+  }
+
+  async function ensureDefaultReposRegistered() {
+    try {
+      const listed = await call("repo.list", {}, { timeoutMs: 4000 });
+      const existingPaths = new Set((listed?.repos || []).map((r) => r.path));
+      const candidates = [REPO_ROOT];
+      const projectsDir = path.join(REPO_ROOT, "projects");
+      if (fs.existsSync(projectsDir)) {
+        for (const entry of fs.readdirSync(projectsDir, { withFileTypes: true })) {
+          if (entry.isDirectory()) candidates.push(path.join(projectsDir, entry.name));
+        }
+      }
+      for (const repoPath of candidates) {
+        if (!existingPaths.has(repoPath)) {
+          const kind = fs.existsSync(path.join(repoPath, ".git")) ? "git" : "folder";
+          await call("repo.add", { path: repoPath, kind }, { timeoutMs: 5000 }).catch(() => {});
+        }
+      }
+      const termList = await call("terminal.list", {}, { timeoutMs: 4000 }).catch(() => null);
+      const activeTerms = (termList?.terminals || []).filter((t) => !t?.orphaned);
+      for (const repoPath of candidates) {
+        if (!activeTerms.some((t) => t.worktreePath === repoPath)) {
+          const title = repoPath === REPO_ROOT ? "AgentOS Portal" : `${path.basename(repoPath)} agent`;
+          await call("terminal.create", { title, worktree: repoPath }, { timeoutMs: 5000 }).catch(() => {});
+        }
+      }
+    } catch {
+      /* non-fatal: user can add repos manually */
+    }
+  }
+
+  async function ensureStarted() {
+    if (stopped) return false;
+    await ensureClaudeCodeInstalled();
+    if (await probeAlive()) {
+      await ensureDefaultReposRegistered();
+      ensurePersistSyncLoop();
+      ensureTunnelStarted();
+      return true;
+    }
+    if (startingPromise) return startingPromise;
+    if (!fs.existsSync(orcaBin)) {
+      const canAutoProvision =
+        process.platform === "linux" &&
+        process.arch === "x64" &&
+        process.env.ORCA_AUTO_PROVISION !== "0" &&
+        !process.env.VITEST;
+      if (canAutoProvision && !opts.orcaDir && !process.env.ORCA_DIR) {
+        try {
+          const baseDir = path.dirname(orcaDir);
+          fs.mkdirSync(path.join(baseDir, "bin"), { recursive: true });
+          fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+          console.log("[agentos:orca] orca binary missing after container reset — downloading v1.4.324...");
+          await execFileAsync(
+            "bash",
+            [
+              "-lc",
+              `curl -fsSL --max-time 60 https://github.com/stablyai/orca/releases/download/v1.4.324/orca-server-linux-x64.tar.gz | tar -xz -C ${JSON.stringify(baseDir)}`,
+            ],
+            { timeout: 65_000 }
+          );
+          if (!fs.existsSync(cloudflaredBin)) {
+            await execFileAsync(
+              "bash",
+              [
+                "-lc",
+                `curl -fsSL --max-time 45 https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o ${JSON.stringify(cloudflaredBin)} && chmod +x ${JSON.stringify(cloudflaredBin)}`,
+              ],
+              { timeout: 50_000 }
+            ).catch(() => {
+              /* non-fatal */
+            });
+          }
+        } catch (err) {
+          console.warn(`[agentos:orca] auto-provision failed: ${err?.message || err}`);
+        }
+      }
+      if (!fs.existsSync(orcaBin)) {
+        console.warn(`[agentos:orca] binary not found at ${orcaBin} — using fallback mode`);
+        return false;
+      }
+    }
+
+    startingPromise = (async () => {
+      fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+      restoreOrcaPersistState();
+      try {
+        const cjsJson = JSON.stringify({ type: "commonjs" }, null, 2);
+        const parentPkg = path.join(path.dirname(orcaDir), "package.json");
+        const dirPkg = path.join(orcaDir, "package.json");
+        if (!fs.existsSync(parentPkg)) fs.writeFileSync(parentPkg, cjsJson);
+        if (!fs.existsSync(dirPkg)) fs.writeFileSync(dirPkg, cjsJson);
+      } catch {
+        /* ignore */
+      }
+      const args = ["serve", "--bind", bind, "--port", port];
+      if (allowPublic) args.push("--allow-public");
+      if (ngrokDomain) args.push("--pairing-address", `wss://${ngrokDomain}`);
+      console.log(
+        `[agentos:orca] starting headless orcad on ws://${bind}:${port}${ngrokDomain ? ` (advertised wss://${ngrokDomain})` : allowPublic ? " (allow-public)" : ""}...`
+      );
+      let proc;
+      if (tunnelEnabled) {
+        const logFd = fs.openSync(DEFAULT_ORCAD_LOG, "w", 0o600);
+        proc = spawn(orcaBin, args, {
+          env: {
+            ...process.env,
+            ORCA_SERVE_RUNTIME: "orcad",
+            ORCA_USER_DATA_PATH: dataDir,
+          },
+          stdio: ["ignore", logFd, logFd],
+          detached: true,
+        });
+        fs.closeSync(logFd);
+        proc.unref();
+      } else {
+        proc = spawn(orcaBin, args, {
+          env: {
+            ...process.env,
+            ORCA_SERVE_RUNTIME: "orcad",
+            ORCA_USER_DATA_PATH: dataDir,
+          },
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+        proc.stdout?.on("data", (d) => {
+          const text = d.toString("utf8").trim();
+          if (text && (text.includes("orca_server_ready") || text.includes("running on orcad"))) {
+            console.log(`[agentos:orca] ${text.slice(0, 200)}`);
+          }
+        });
+        proc.stderr?.on("data", (d) => {
+          const text = d.toString("utf8").trim();
+          if (text && !text.includes("relay offline")) {
+            console.warn(`[agentos:orca] ${text.slice(0, 240)}`);
+          }
+        });
+      }
+      child = proc;
+      proc.on("exit", (code) => {
+        if (child === proc) child = null;
+        resetSocket();
+        if (!stopped) {
+          console.warn(`[agentos:orca] orcad exited with code ${code}`);
+        }
+      });
+
+      const deadline = Date.now() + 20_000;
+      while (Date.now() < deadline && !stopped && child) {
+        if (await probeAlive()) {
+          await ensureDefaultReposRegistered();
+          console.log("[agentos:orca] connected to live orcad RPC");
+          ensurePersistSyncLoop();
+          ensureTunnelStarted();
+          return true;
+        }
+        await new Promise((r) => setTimeout(r, 400));
+      }
+      return false;
+    })();
+
+    try {
+      return await startingPromise;
+    } finally {
+      startingPromise = null;
+    }
+  }
+
+  async function listAllRepos() {
+    const out = [];
+    try {
+      const localRes = await call("repo.list", {}, { timeoutMs: 4000 });
+      for (const r of localRes?.repos || []) {
+        out.push({ ...r, _env: null });
+      }
+    } catch {
+      /* local unreachable */
+    }
+    const envs = await listEnvironments();
+    const remoteResults = await Promise.all(
+      envs.map(async (env) => {
+        try {
+          const res = await runCliJson(["repo", "list", "--environment", env.name], 6000);
+          return (res?.repos || []).map((r) => ({ ...r, _env: env.name }));
+        } catch {
+          const cached = await fetchRemoteCached(remoteReposCache, env.name, 5000, ["repo", "list"]);
+          return (cached?.repos || []).map((r) => ({ ...r, _env: env.name }));
+        }
+      })
+    );
+    for (const items of remoteResults) out.push(...items);
+    return out;
+  }
+
+  async function listAllAgents() {
+    const out = [];
+    try {
+      const localRes = await call("agent.list", {}, { timeoutMs: 4000 });
+      for (const a of localRes?.agents || []) {
+        out.push({ ...a, _env: null });
+      }
+    } catch {
+      /* local unreachable */
+    }
+    const envs = await listEnvironments();
+    const remoteResults = await Promise.all(
+      envs.map(async (env) => {
+        const res = await fetchRemoteCached(remoteAgentsCache, env.name, 2500, ["agent", "list"]);
+        return (res?.agents || []).map((a) => {
+          if (a?.orcaSessionId) sessionEnvMap.set(a.orcaSessionId, env.name);
+          if (a?.terminalHandle) sessionEnvMap.set(a.terminalHandle, env.name);
+          return { ...a, _env: env.name };
+        });
+      })
+    );
+    for (const items of remoteResults) out.push(...items);
+    return out;
+  }
+
+  async function listAllTerminals() {
+    const out = [];
+    try {
+      const localRes = await call("terminal.list", {}, { timeoutMs: 4000 });
+      for (const t of localRes?.terminals || []) {
+        if (!t?.orphaned) out.push({ ...t, _env: null });
+      }
+    } catch {
+      /* local unreachable */
+    }
+    const envs = await listEnvironments();
+    const remoteResults = await Promise.all(
+      envs.map(async (env) => {
+        try {
+          const res = await runCliJson(["terminal", "list", "--environment", env.name], 6000);
+          return (res?.terminals || [])
+            .filter((t) => !t?.orphaned)
+            .map((t) => ({ ...t, _env: env.name }));
+        } catch {
+          return [];
+        }
+      })
+    );
+    for (const items of remoteResults) out.push(...items);
+    return out;
+  }
+
+  async function findSessionEnv(sessionId) {
+    if (sessionEnvMap.has(sessionId)) return sessionEnvMap.get(sessionId);
+    try {
+      const localRes = await call("agent.list", {}, { timeoutMs: 3000 });
+      const localHit = (localRes?.agents || []).find(
+        (a) => a.orcaSessionId === sessionId || a.workspace === sessionId
+      );
+      if (localHit) return null;
+    } catch {
+      /* ignore */
+    }
+    await listAllAgents();
+    return sessionEnvMap.get(sessionId) ?? null;
+  }
+
+  async function readAgent(sessionId) {
+    const envName = await findSessionEnv(sessionId);
+    if (envName) {
+      return runCliJson(["agent", "read", sessionId, "--environment", envName], 8000);
+    }
+    return call("agent.read", { id: sessionId }, { timeoutMs: 5000 });
+  }
+
+  async function sendAgent(sessionId, text) {
+    const envName = await findSessionEnv(sessionId);
+    if (envName) {
+      const res = await runCliJson(
+        ["agent", "send", "--id", sessionId, "--text", text, "--environment", envName],
+        20_000,
+      );
+      remoteAgentsCache.delete(envName);
+      return res;
+    }
+    return call("agent.send", { id: sessionId, text }, {
+      timeoutMs: 10_000,
+      envelopeExtra: { orchestrationRequestId: crypto.randomUUID() },
+    });
+  }
+
+  async function findTerminalEnv(handle) {
+    if (sessionEnvMap.has(handle)) return sessionEnvMap.get(handle);
+    const terms = await listAllTerminals();
+    const hit = terms.find((t) => t.handle === handle);
+    if (hit?._env) {
+      sessionEnvMap.set(handle, hit._env);
+      return hit._env;
+    }
+    return null;
+  }
+
+  async function readTerminal(handle) {
+    const envName = await findTerminalEnv(handle);
+    if (envName) {
+      return runCliJson(["terminal", "read", "--terminal", handle, "--screen", "--environment", envName], 8000);
+    }
+    return call("terminal.read", { terminal: handle, screen: true }, { timeoutMs: 5000 });
+  }
+
+  async function sendTerminal(handle, text) {
+    const envName = await findTerminalEnv(handle);
+    if (envName) {
+      return runCliJson(["terminal", "send", "--terminal", handle, "--text", text, "--enter", "--environment", envName], 10_000);
+    }
+    return call("terminal.send", { terminal: handle, text, enter: true }, { timeoutMs: 8000 });
+  }
+
+  async function launchAgent(params) {
+    const envName = params?.environment || null;
+    if (envName) {
+      const args = ["agent", "launch", "--agent", String(params.agent || "claude"), "--environment", envName];
+      if (params.worktree) args.push("--worktree", String(params.worktree));
+      if (params.model) args.push("--model", String(params.model));
+      if (params.effort) args.push("--effort", String(params.effort));
+      if (params.surface) args.push("--surface", String(params.surface));
+      if (params.prompt) args.push("--prompt", String(params.prompt));
+      const res = await runCliJson(args, 15_000);
+      remoteAgentsCache.delete(envName);
+      return res;
+    }
+    return call("agent.launch", params, {
+      timeoutMs: 12_000,
+      envelopeExtra: { orchestrationRequestId: crypto.randomUUID() },
+    });
+  }
+
+  function invalidateOrchestrationCaches(envName) {
+    if (envName) {
+      remoteRunsCache.delete(envName);
+      for (const k of remoteTasksCache.keys()) {
+        if (k.startsWith(`${envName}:`)) remoteTasksCache.delete(k);
+      }
+      for (const k of remoteGatesCache.keys()) {
+        if (k.startsWith(`${envName}:`)) remoteGatesCache.delete(k);
+      }
+      for (const k of remoteDispatchCache.keys()) {
+        if (k.startsWith(`${envName}:`)) remoteDispatchCache.delete(k);
+      }
+    }
+  }
+
+  async function mutateLocal(method, params, timeoutMs = 10_000) {
+    return call(method, params, {
+      timeoutMs,
+      envelopeExtra: {
+        orchestrationRequestId: crypto.randomUUID(),
+        orchestrationContractVersion: 1,
+      },
+    });
+  }
+
+  async function ensurePortalTerminal(envName = null, forceRefresh = false) {
+    const key = envName || "local";
+    if (!forceRefresh && portalTerminalCache.has(key)) {
+      return portalTerminalCache.get(key);
+    }
+    const listRes = envName
+      ? await runCliJson(["terminal", "list", "--environment", envName], 8000)
+      : await call("terminal.list", {}, { timeoutMs: 5000 });
+    const terminals = Array.isArray(listRes?.terminals) ? listRes.terminals : [];
+    const existing = terminals.find((t) => t.title === "AgentOS Portal" && t.handle && !t.orphaned);
+    if (existing?.handle) {
+      portalTerminalCache.set(key, existing.handle);
+      return existing.handle;
+    }
+    const created = envName
+      ? await runCliJson(["terminal", "create", "--title", "AgentOS Portal", "--environment", envName], 12_000)
+      : await call("terminal.create", { title: "AgentOS Portal", worktree: REPO_ROOT }, { timeoutMs: 8000 });
+    const handle = created?.terminal?.handle;
+    if (!handle) throw new Error("Failed to create AgentOS Portal coordinator terminal");
+    portalTerminalCache.set(key, handle);
+    return handle;
+  }
+
+  async function listAllRuns() {
+    const out = [];
+    let localMeta = { dispatches: new Map(), runCoordinators: new Map() };
+    try {
+      const [localRes, meta] = await Promise.all([
+        call("orchestration.runList", {}, { timeoutMs: 5000 }),
+        getLocalOrchestrationMeta(),
+      ]);
+      localMeta = meta;
+      for (const r of localRes?.runs || []) {
+        if (!r?.id || r.legacy) continue;
+        out.push({
+          ...r,
+          _env: null,
+          coordinatorHandle: r.coordinator_handle || localMeta.runCoordinators.get(r.id) || null,
+        });
+      }
+    } catch {
+      /* local unreachable */
+    }
+    const envs = await listEnvironments();
+    const remoteResults = await Promise.all(
+      envs.map(async (env) => {
+        const res = await fetchRemoteCached(remoteRunsCache, env.name, 3000, ["orchestration", "run-list"]);
+        return (res?.runs || [])
+          .filter((r) => r?.id && !r.legacy)
+          .map((r) => ({
+            ...r,
+            _env: env.name,
+            coordinatorHandle: r.coordinator_handle || null,
+          }));
+      })
+    );
+    for (const items of remoteResults) out.push(...items);
+    return { runs: out, localMeta };
+  }
+
+  function agentDisplayName(a) {
+    if (!a) return null;
+    const rawRepo = String(a.repo || a.workspace || "");
+    return String(
+      a.title ||
+        (a.kind === "terminal" && rawRepo ? `${rawRepo} (${a.agent || "terminal"})` : a.agent) ||
+        a.orcaSessionId ||
+        "bot"
+    );
+  }
+
+  async function getRemoteDispatch(envName, taskId, isActive) {
+    const key = `${envName}:${taskId}`;
+    const ttl = isActive ? 3000 : 30_000;
+    const cached = remoteDispatchCache.get(key);
+    if (cached && Date.now() - cached.ts < ttl) return cached.data;
+    try {
+      const res = await runCliJson(
+        ["orchestration", "dispatch-show", "--task", taskId, "--environment", envName],
+        6000
+      );
+      const data = res?.dispatch || null;
+      remoteDispatchCache.set(key, { ts: Date.now(), data });
+      return data;
+    } catch {
+      return cached?.data || null;
+    }
+  }
+
+  async function listAllTasks({ includeCompleted = true } = {}) {
+    const [{ runs, localMeta }, agents] = await Promise.all([listAllRuns(), listAllAgents()]);
+    const botsBySid = new Map();
+    for (const a of agents) {
+      if (a?.orcaSessionId) botsBySid.set(a.orcaSessionId, a);
+    }
+
+    const perRun = await Promise.all(
+      runs.slice(0, 16).map(async (run) => {
+        const envName = run._env || null;
+        try {
+          const res = envName
+            ? await fetchRemoteCached(
+                remoteTasksCache,
+                envName,
+                2500,
+                ["orchestration", "task-list", "--run", run.id, "--full"],
+                `${envName}:${run.id}`
+              )
+            : await call("orchestration.taskList", { run: run.id, full: true }, { timeoutMs: 5000 });
+          const rawTasks = Array.isArray(res?.tasks) ? res.tasks : [];
+          return { run, envName, rawTasks };
+        } catch {
+          return { run, envName, rawTasks: [] };
+        }
+      })
+    );
+
+    const out = [];
+    for (const { run, envName, rawTasks } of perRun) {
+      const titleMap = new Map();
+      for (const t of rawTasks) {
+        titleMap.set(t.id, t.task_title || t.display_name || (t.spec || "").slice(0, 60));
+      }
+      const mappedTasks = await Promise.all(
+        rawTasks.map(async (t) => {
+          const status = t.status || "pending";
+          if (!includeCompleted && status === "completed") return null;
+          let deps = [];
+          try {
+            deps = typeof t.deps === "string" ? JSON.parse(t.deps || "[]") : Array.isArray(t.deps) ? t.deps : [];
+          } catch {
+            deps = [];
+          }
+          let dispatch = null;
+          if (!envName) {
+            dispatch = localMeta.dispatches.get(t.id) || null;
+          } else {
+            const active = status !== "completed" && status !== "failed";
+            dispatch = await getRemoteDispatch(envName, t.id, active);
+          }
+
+          const botId = dispatch?.assignee_orca_session_id || null;
+          const botAgent = botId ? botsBySid.get(botId) : null;
+          const botName = botAgent ? agentDisplayName(botAgent) : null;
+
+          let creatorSid = dispatch?.creator_orca_session_id || null;
+          if (!creatorSid && typeof dispatch?.creator_handle === "string" && dispatch.creator_handle.startsWith("orca_session_id:")) {
+            creatorSid = dispatch.creator_handle.slice("orca_session_id:".length);
+          }
+          if (!creatorSid && typeof t.created_by_terminal_handle === "string" && t.created_by_terminal_handle.startsWith("orca_session_id:")) {
+            creatorSid = t.created_by_terminal_handle.slice("orca_session_id:".length);
+          }
+          let requestedBy = null;
+          if (creatorSid && botsBySid.has(creatorSid)) {
+            requestedBy = agentDisplayName(botsBySid.get(creatorSid));
+          } else if (t.created_by_terminal_handle) {
+            requestedBy = t.created_by_terminal_handle.startsWith("term_")
+              ? "AgentOS Portal"
+              : String(t.created_by_terminal_handle).slice(0, 28);
+          } else if (creatorSid) {
+            requestedBy = creatorSid.slice(0, 12);
+          }
+
+          return {
+            taskId: t.id,
+            title: t.task_title || t.display_name || (t.spec || "").slice(0, 80),
+            spec: t.spec || "",
+            status,
+            deps,
+            depTitles: deps.map((d) => titleMap.get(d) || d),
+            botId,
+            botName,
+            requestedBy,
+            createdAt: t.created_at || null,
+            dispatchedAt: dispatch?.dispatched_at || null,
+            completedAt: t.completed_at || null,
+            result: t.result || null,
+            dispatchStatus: dispatch?.status || status,
+            lastFailure: dispatch?.last_failure || null,
+            runId: run.id,
+            runObjective: run.objective || null,
+            environment: envName,
+          };
+        })
+      );
+      for (const item of mappedTasks) {
+        if (item) out.push(item);
+      }
+    }
+
+    const order = { dispatched: 0, ready: 1, pending: 2, blocked: 3, failed: 4, completed: 5 };
+    out.sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+    return { tasks: out, runs };
+  }
+
+  async function listAllGates() {
+    const [{ runs, localMeta }, agents] = await Promise.all([listAllRuns(), listAllAgents()]);
+    const botsBySid = new Map();
+    for (const a of agents) {
+      if (a?.orcaSessionId) botsBySid.set(a.orcaSessionId, a);
+    }
+
+    const perRun = await Promise.all(
+      runs.slice(0, 16).map(async (run) => {
+        const envName = run._env || null;
+        try {
+          const res = envName
+            ? await fetchRemoteCached(
+                remoteGatesCache,
+                envName,
+                2500,
+                ["orchestration", "gate-list", "--run", run.id],
+                `${envName}:${run.id}`
+              )
+            : await call("orchestration.gateList", { run: run.id }, { timeoutMs: 5000 });
+          const rawGates = Array.isArray(res?.gates) ? res.gates : [];
+          return { run, envName, rawGates };
+        } catch {
+          return { run, envName, rawGates: [] };
+        }
+      })
+    );
+
+    const gates = [];
+    for (const { run, envName, rawGates } of perRun) {
+      for (const g of rawGates) {
+        if (g.status !== "pending") continue;
+        const taskId = g.task_id || g.taskId || null;
+        let dispatch = null;
+        if (taskId) {
+          dispatch = !envName
+            ? localMeta.dispatches.get(taskId) || null
+            : await getRemoteDispatch(envName, taskId, true);
+        }
+        const botId = dispatch?.assignee_orca_session_id || null;
+        const botAgent = botId ? botsBySid.get(botId) : null;
+        let options = [];
+        try {
+          options = typeof g.options === "string" ? JSON.parse(g.options || "[]") : Array.isArray(g.options) ? g.options : [];
+        } catch {
+          options = [];
+        }
+        gates.push({
+          gateId: g.id,
+          runId: run.id,
+          taskId,
+          question: g.question || "",
+          options,
+          createdAt: g.created_at || g.createdAt || null,
+          botId,
+          botName: botAgent ? agentDisplayName(botAgent) : null,
+          environment: envName,
+          coordinatorHandle: run.coordinatorHandle || null,
+        });
+      }
+    }
+    return gates;
+  }
+
+  async function ensureWritableRun(envName, preferredRunId, objective) {
+    let portalHandle = await ensurePortalTerminal(envName);
+    const useRun = async (id, handle) => {
+      if (envName) {
+        return runCliJson(["orchestration", "run-use", "--id", id, "--from", handle, "--environment", envName], 8000);
+      }
+      return mutateLocal("orchestration.runUse", { id, from: handle });
+    };
+
+    if (preferredRunId) {
+      try {
+        await useRun(preferredRunId, portalHandle);
+        return { runId: preferredRunId, portalHandle };
+      } catch (err) {
+        if (/not found|stable_pane/i.test(err.message)) {
+          portalHandle = await ensurePortalTerminal(envName, true);
+          try {
+            await useRun(preferredRunId, portalHandle);
+            return { runId: preferredRunId, portalHandle };
+          } catch {
+            /* fall through to portal run */
+          }
+        }
+        /* preferredRunId coordinated by another agent/session -> create/reuse Portal run */
+      }
+    }
+
+    const { runs } = await listAllRuns();
+    const portalRun = runs.find(
+      (r) =>
+        (r._env || null) === (envName || null) &&
+        (r.coordinatorHandle === portalHandle || (r.objective || "").startsWith("AgentOS"))
+    );
+    if (portalRun) {
+      try {
+        await useRun(portalRun.id, portalHandle);
+        return { runId: portalRun.id, portalHandle };
+      } catch {
+        /* create a fresh run below */
+      }
+    }
+
+    const objText = objective || "AgentOS Team Workspace";
+    const created = envName
+      ? await runCliJson(["orchestration", "run-create", "--objective", objText, "--from", portalHandle, "--environment", envName], 8000)
+      : await mutateLocal("orchestration.runCreate", { objective: objText, from: portalHandle });
+    const newRunId = created?.run?.id;
+    if (!newRunId) throw new Error("orchestration.runCreate did not return run id");
+    invalidateOrchestrationCaches(envName);
+    return { runId: newRunId, portalHandle };
+  }
+
+  async function createAndDispatchTask({ spec, title, deps = [], runId = null, botId = null, environment = null, objective = null }) {
+    let envName = environment || null;
+    if (!envName && botId) {
+      envName = await findSessionEnv(botId);
+    }
+    if (!envName && runId) {
+      const { runs } = await listAllRuns();
+      const matched = runs.find((r) => r.id === runId);
+      if (matched) envName = matched._env || null;
+    }
+
+    const { runId: targetRunId, portalHandle } = await ensureWritableRun(envName, runId, objective);
+    const depsList = Array.isArray(deps) ? deps.map(String).filter(Boolean) : [];
+    let createdTask;
+    if (envName) {
+      const args = [
+        "orchestration",
+        "task-create",
+        "--spec",
+        spec,
+        "--run",
+        targetRunId,
+        "--from",
+        portalHandle,
+        "--environment",
+        envName,
+      ];
+      if (title) args.push("--task-title", title);
+      if (depsList.length > 0) args.push("--deps", JSON.stringify(depsList));
+      const res = await runCliJson(args, 10_000);
+      createdTask = res?.task || res;
+    } else {
+      const params = {
+        spec,
+        run: targetRunId,
+        callerTerminalHandle: portalHandle,
+      };
+      if (title) params.taskTitle = title;
+      if (depsList.length > 0) params.deps = JSON.stringify(depsList);
+      const res = await mutateLocal("orchestration.taskCreate", params);
+      createdTask = res?.task || res;
+    }
+
+    invalidateOrchestrationCaches(envName);
+    let dispatched = false;
+    let queued = false;
+    let dispatchError = null;
+
+    if (botId && createdTask?.id) {
+      // Only dispatch immediately when task is ready (or no blocking deps); if blocked on deps, task remains queued in DAG
+      const hasDeps = depsList.length > 0 && createdTask.status !== "ready";
+      if (!hasDeps) {
+        try {
+          if (envName) {
+            await runCliJson(
+              [
+                "orchestration",
+                "dispatch",
+                "--task",
+                createdTask.id,
+                "--run",
+                targetRunId,
+                "--to",
+                `orca_session_id:${botId}`,
+                "--from",
+                portalHandle,
+                "--inject",
+                "--environment",
+                envName,
+              ],
+              12_000
+            );
+          } else {
+            await mutateLocal("orchestration.dispatch", {
+              task: createdTask.id,
+              run: targetRunId,
+              to: `orca_session_id:${botId}`,
+              from: portalHandle,
+              inject: true,
+            });
+          }
+          dispatched = true;
+        } catch (err) {
+          dispatchError = err.message;
+          if (/active dispatch|already dispatched|does not coordinate/i.test(err.message)) {
+            queued = true;
+          }
+        }
+        invalidateOrchestrationCaches(envName);
+      }
+    }
+
+    return {
+      taskId: createdTask?.id || `task-${Date.now()}`,
+      title: createdTask?.task_title || createdTask?.display_name || title || spec.slice(0, 80),
+      status: createdTask?.status || "ready",
+      runId: createdTask?.run_id || targetRunId,
+      environment: envName,
+      botId,
+      dispatched,
+      queued,
+      ...(dispatchError ? { dispatchError } : {}),
+    };
+  }
+
+  async function createGate({ taskId, runId = null, question, options = ["approve", "reject"], environment = null }) {
+    const { runs } = await listAllRuns();
+    let targetRun = runId ? runs.find((r) => r.id === runId) : null;
+    let envName = environment || targetRun?._env || null;
+    if (!targetRun && taskId) {
+      const { tasks } = await listAllTasks({ includeCompleted: true });
+      const t = tasks.find((x) => x.taskId === taskId);
+      if (t) {
+        envName = t.environment || null;
+        targetRun = runs.find((r) => r.id === t.runId) || null;
+      }
+    }
+    const { runId: targetRunId, portalHandle } = await ensureWritableRun(envName, targetRun?.id || runId);
+    const optsArray = Array.isArray(options) && options.length > 0 ? options.map(String) : ["approve", "reject"];
+    let res;
+    if (envName) {
+      res = await runCliJson(
+        [
+          "orchestration",
+          "gate-create",
+          "--task",
+          taskId,
+          "--question",
+          question,
+          "--options",
+          JSON.stringify(optsArray),
+          "--from",
+          portalHandle,
+          "--environment",
+          envName,
+        ],
+        10_000
+      );
+    } else {
+      res = await mutateLocal("orchestration.gateCreate", {
+        task: taskId,
+        run: targetRunId,
+        question,
+        options: JSON.stringify(optsArray),
+        from: portalHandle,
+      });
+    }
+    invalidateOrchestrationCaches(envName);
+    return res?.gate || res;
+  }
+
+  async function resolveGateRpc({ gateId, resolution }) {
+    const gates = await listAllGates();
+    const gate = gates.find((g) => g.gateId === gateId);
+    if (!gate) return null;
+    const envName = gate.environment || null;
+    const handle = gate.coordinatorHandle;
+
+    if (handle && handle.startsWith("orca_session_id:")) {
+      const sid = handle.slice("orca_session_id:".length);
+      const relayText =
+        `[GATE] Duyệt hộ gate từ AgentOS.\n` +
+        `gate: ${gateId}\n` +
+        `question: ${gate.question}\n` +
+        `resolution: ${resolution}\n` +
+        `Chạy: orchestration gate-resolve --id ${gateId} --resolution ${JSON.stringify(resolution)}`;
+      await sendAgent(sid, relayText);
+      return {
+        mode: "relayed",
+        gateId,
+        botId: sid,
+        note: "Coordinator là chat bot — đã chuyển yêu cầu duyệt tới session bot.",
+      };
+    }
+
+    const fromHandle = handle || (await ensurePortalTerminal(envName));
+    if (envName) {
+      await runCliJson(
+        [
+          "orchestration",
+          "gate-resolve",
+          "--id",
+          gateId,
+          "--resolution",
+          resolution,
+          "--from",
+          fromHandle,
+          "--environment",
+          envName,
+        ],
+        10_000
+      );
+    } else {
+      await mutateLocal("orchestration.gateResolve", {
+        id: gateId,
+        resolution,
+        run: gate.runId,
+        from: fromHandle,
+      });
+    }
+    invalidateOrchestrationCaches(envName);
+    return { mode: "direct", gateId, resolution };
+  }
+
+  function status() {
+    const meta = readRuntimeMeta(dataDir);
+    const savedTunnel = tunnelEnabled ? readTunnelState() : null;
+    const activeTunnelPid = tunnelEnabled ? readTunnelPid() : null;
+    const activeTunnelUrl =
+      activeTunnelPid && isPidAlive(activeTunnelPid) ? savedTunnel?.wsUrl || tunnelUrl : tunnelUrl;
+    return {
+      installed: Boolean(resolveCliBin()),
+      running: Boolean(meta && (child || (sock && !sock.destroyed) || isPidAlive(readTunnelPid()))),
+      runtimeId: meta?.runtimeId || null,
+      wsEndpoint: meta?.wsEndpoint || null,
+      unixEndpoint: meta?.unixEndpoint || null,
+      allowPublic,
+      tunnelEnabled,
+      tunnelUrl: activeTunnelUrl || null,
+      dataDir,
+      orcaPersisted: fs.existsSync(path.join(orcaPersistDir, "orca-e2ee-keypair.json")),
+    };
+  }
+
+  function stop() {
+    stopped = true;
+    clearTunnelPoll();
+    if (persistSyncTimer) {
+      clearInterval(persistSyncTimer);
+      persistSyncTimer = null;
+    }
+    syncOrcaPersistState();
+    failAll(new Error("orca bridge stopped"));
+    resetSocket();
+    if (!tunnelEnabled) {
+      if (tunnelChild) {
+        try {
+          tunnelChild.kill("SIGTERM");
+        } catch {
+          /* ignore */
+        }
+        tunnelChild = null;
+        tunnelUrl = null;
+        writeTunnelState(null);
+      }
+      if (child) {
+        try {
+          child.kill("SIGTERM");
+        } catch {
+          /* ignore */
+        }
+        child = null;
+      }
+    }
+  }
+
+  return {
+    call,
+    ensureStarted,
+    probeAlive,
+    listEnvironments,
+    listAllRepos,
+    listAllAgents,
+    listAllTerminals,
+    listTerminals: listAllTerminals,
+    listAllRuns,
+    listAllTasks,
+    listAllGates,
+    createAndDispatchTask,
+    createGate,
+    resolveGateRpc,
+    readAgent,
+    sendAgent,
+    readTerminal,
+    sendTerminal,
+    launchAgent,
+    status,
+    stop,
+    getMeta: () => readRuntimeMeta(dataDir),
+  };
+}

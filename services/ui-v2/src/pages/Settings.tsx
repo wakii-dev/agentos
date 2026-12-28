@@ -3,6 +3,7 @@ import { defineMessages, t } from "@/lib/i18n";
 import { createUser, fetchOrcaRepos, listUsers, type Me, type OrcaRepo, type UserRow } from "@/lib/session";
 import { BotSettings } from "@/components/company/BotSettings";
 import { OrgAdmin } from "@/components/company/OrgAdmin";
+import { RaiSettingsPanel } from "@/components/company/RaiSettingsPanel";
 
 const msgs = defineMessages({
   title: { id: "shell.settings.title", defaultMessage: "Cài đặt", description: "Tiêu đề trang cài đặt" },
@@ -21,15 +22,16 @@ const msgs = defineMessages({
   navOrgs: { id: "shell.settings.nav.orgs", defaultMessage: "Dự án", description: "Nav: quản dự án (org)" },
   navBots: { id: "shell.settings.nav.bots", defaultMessage: "Bots", description: "Nav: cài đặt bots" },
   navRepos: { id: "shell.settings.nav.repos", defaultMessage: "Repos", description: "Nav: quản repo" },
+  navRai: { id: "shell.settings.nav.rai", defaultMessage: "RAI MCP", description: "Nav: cấu hình lớp nối RAI MCP" },
   orcaReposTitle: { id: "shell.settings.orca-repos", defaultMessage: "Repos orca đang có", description: "Checkout git orca hiện tại" },
 });
 
-type Section = "orgs" | "profile" | "users" | "bots" | "repos";
+type Section = "orgs" | "rai" | "profile" | "users" | "bots" | "repos";
 
 /** Trang Cài đặt (redesign 22/12): sidebar chọn mục + 1 panel hiển thị —
  * hết cảnh cuộn dọc qua OrgAdmin/User/Bots/Repos chồng nhau. Admin-only mục
  * ẩn với member (backend vẫn chặn 403). */
-export function Settings({ me }: { me: Me }) {
+export function Settings({ me, orgId }: { me: Me; orgId?: string }) {
   const isAdmin = me.role === "admin";
   const [section, setSection] = useState<Section>("orgs");
   const [users, setUsers] = useState<UserRow[] | null>(null);
@@ -65,6 +67,7 @@ export function Settings({ me }: { me: Me }) {
 
   const nav: { key: Section; label: string }[] = [
     { key: "orgs", label: t(msgs.navOrgs) },
+    { key: "rai", label: t(msgs.navRai) },
     { key: "profile", label: t(msgs.profile) },
     ...(isAdmin ? [
       { key: "users" as Section, label: t(msgs.userMgmt) },
@@ -90,6 +93,8 @@ export function Settings({ me }: { me: Me }) {
 
         <div className="min-w-0 flex-1 w-full">
           {section === "orgs" && <OrgAdmin />}
+
+          {section === "rai" && <RaiSettingsPanel orgId={orgId} canEdit={isAdmin} />}
 
           {section === "profile" && (
             <section className="bbgo-card p-5">

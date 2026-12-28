@@ -1,25 +1,20 @@
-"""Company gates — feed "Cần bạn" + resolve (orchestration gates + plan-gates
-team-chat). Tách khỏi bot_detail cho đúng 500-LOC guardrail."""
+"""Company gates — feed "Cần bạn" + resolve (orchestration decision gates).
+Tách khỏi bot_detail cho đúng 500-LOC guardrail."""
 
 from __future__ import annotations
 
 import asyncio
 import json
-import os
-import re
-import shutil
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
 from services.api.auth_routes import _require_role
-from services.api.config import get_team_orch_bin
 from services.api.bot_detail import (
     OrcaRpcError,
     _mutate,
     _orchestration_db,
     _ro_rows,
-    _team_chat_db,
     get_client,
 )
 _GATES_CACHE: tuple | None = None
@@ -89,46 +84,6 @@ async def company_gates(request: Request, run: str | None = None) -> dict[str, A
     for g in gates:
         a = agents.get(g.get("botId") or "")  # naming-ignore: tên method/key RPC của orca
         g["botName"] = (a.get("title") or a.get("agent")) if a else None  # naming-ignore: tên method/key RPC của orca
-    # plan-gates team (bot xin duyệt plan trước khi ghi file) — B chốt: portal
-    # là nơi điều hành duy nhất → hiện trong "Cần bạn" luôn
-    tc = _team_chat_db()
-    for row in _ro_rows(
-        tc,
-        "SELECT id, plan, worktree, created_at FROM gates "  # P0-allow: danh sách gate cho review UI
-        "WHERE status='pending' AND kind='plan' ORDER BY created_at DESC LIMIT 20",
-    ):
-        # (tk_9dee3b2bac) gate theo bot + task: derive từ nhãn [TICKET:tk_*] trong plan
-        ticket_id = ""
-        m = re.search(r"\[TICKET:(tk_[0-9a-f]+)\]", row["plan"] or "")
-        if m:
-            ticket_id = m.group(1)
-        bot_id = None
-        room = None
-        if ticket_id:
-            from services.api.harness_watch import _ticket_room
-            from services.api.orgs import _rows
-
-            trows = _rows(
-                "SELECT id, bot_id, worktree_id, route FROM tickets WHERE id=%s",
-                (ticket_id,),
-            )
-            if trows:
-                bot_id = (trows[0].get("bot_id") or "") or None
-                room = _ticket_room(trows[0])
-        gates.append(
-            {
-                "gateId": row["id"],
-                "runId": None,
-                "taskId": None,
-                "ticketId": ticket_id or None,
-                "botId": bot_id,
-                "room": room,
-                "question": f"[PLAN] {row['worktree']}\n{row['plan'] or ''}",
-                "options": ["Duyệt"],
-                "createdAt": row["created_at"],
-                "kind": "plan",
-            }
-        )
     gates.sort(
         key=lambda g: g["createdAt"] if isinstance(g.get("createdAt"), (int, float)) else 0,
         reverse=True,
@@ -178,48 +133,6 @@ async def _relay_via_chat(session_id: str, gate_id: str, question: str, resoluti
     await _mutate("agent.send", {"id": session_id, "text": text})  # naming-ignore: tên method/key RPC của orca
 
 
-async def _resolve_via_team_orch(worktree: str) -> None:  # monkeypatch seam
-    """(tk_b81ffb666d/F1) Duyệt plan-gate qua bin team-orch — đóng marker + approve
-    DB gates + emit plan.approved cùng lúc; SQL thẳng bypass cả ba → Wakii thấy stale."""
-    bin_path = (get_team_orch_bin() or shutil.which("team-orch")
-                or os.path.expanduser("~/.claude/bin/team-orch"))
-    proc = await asyncio.create_subprocess_exec(
-        bin_path, "gate-resolve", "--plan", "--worktree", worktree,
-        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
-    )
-    try:
-        out, _ = await asyncio.wait_for(proc.communicate(), timeout=30)
-    except asyncio.TimeoutError as exc:
-        proc.kill()
-        raise HTTPException(502, "team-orch không trả lời sau 30s — gate chưa resolve") from exc
-    if proc.returncode != 0:
-        raise HTTPException(
-            502,
-            f"team-orch gate-resolve lỗi (exit {proc.returncode}): {out.decode(errors='replace')[:200]}",
-        )
-
-
-async def _resolve_via_team_orch_reject(worktree: str) -> None:  # monkeypatch seam
-    """(P0-DUALDB) Reject plan-gate qua bin team-orch gate-resolve --reject —
-    mutation gate 1 đường fence; marker GIỮ OPEN (đúng semantics reject)."""
-    bin_path = (get_team_orch_bin() or shutil.which("team-orch")
-                or os.path.expanduser("~/.claude/bin/team-orch"))
-    proc = await asyncio.create_subprocess_exec(
-        bin_path, "gate-resolve", "--reject", "--worktree", worktree,
-        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
-    )
-    try:
-        out, _ = await asyncio.wait_for(proc.communicate(), timeout=30)
-    except asyncio.TimeoutError as exc:
-        proc.kill()
-        raise HTTPException(502, "team-orch không trả lời sau 30s — gate chưa reject") from exc
-    if proc.returncode != 0:
-        raise HTTPException(
-            502,
-            f"team-orch gate-resolve --reject lỗi (exit {proc.returncode}): {out.decode(errors='replace')[:200]}",
-        )
-
-
 @router.post("/company/gates/{gate_id}/resolve")
 async def resolve_gate(gate_id: str, request: Request) -> dict[str, Any]:
     claims = _require_role(request, "gate.approve")
@@ -234,50 +147,6 @@ async def resolve_gate(gate_id: str, request: Request) -> dict[str, Any]:
         (gate_id,),
     )
     if not rows:
-        # plan-gate team (bot xin duyệt plan)? — approval = update gates Wakii
-        plan_rows = _ro_rows(
-            _team_chat_db(),
-            "SELECT id, worktree, plan FROM gates "
-            "WHERE id=? AND status='pending' AND kind='plan' LIMIT 1",
-            (gate_id,),
-        )
-        if plan_rows:
-            from services.api.harness_watch import record_gate_decision
-
-            ok = resolution.lower().startswith(("approv", "pass", "duyệt"))
-            if ok:
-                await _resolve_via_team_orch(plan_rows[0]["worktree"])
-            else:
-                # (P0-DUALDB) reject qua bin team-orch gate-resolve --reject —
-                # fence 1 mạch: UPDATE rejected + event, marker GIỮ OPEN (worker
-                # vẫn chặn tới plan mới được duyệt — đúng mục đích)
-                await _resolve_via_team_orch_reject(plan_rows[0]["worktree"])
-            m = re.search(r"\[TICKET:(tk_[0-9a-f]+)\]", plan_rows[0]["plan"] or "")
-            ticket_id = m.group(1) if m else ""
-            record_gate_decision(gate_id, ticket_id, claims["sub"], resolution,
-                                 f"plan-gate {plan_rows[0]['worktree']}")
-            # Wake bot: approval chỉ nằm trong db — bot done/idle không tự dậy,
-            # kẹt chờ tin duyệt vô hạn (live tk_b98d8e286e 2026-12-23).
-            bot_id = ""
-            if ticket_id:
-                from services.api.orgs import _rows
-
-                trows = _rows("SELECT bot_id FROM tickets WHERE id=%s", (ticket_id,))
-                bot_id = (trows[0]["bot_id"] if trows else "") or ""
-            if bot_id:
-                try:
-                    await _mutate("agent.send", {"id": bot_id, "text": (  # naming-ignore: tên method/key RPC của orca
-                        f"[GATE] Plan [TICKET:{ticket_id}] "
-                        + ("ĐÃ DUYỆT" if ok else "BỊ TỪ CHỐI")
-                        + f" bởi {claims['sub']} qua portal (gate {gate_id}). "
-                        + ("Tiếp tục phase kế theo playbook, post kết quả vào room ticket."
-                           if ok else
-                           "Chỉnh plan rồi post [PLAN] lại vào room.")
-                    )})
-                except (OrcaRpcError, asyncio.TimeoutError):
-                    pass  # wake fail không cản approval — watchdog INV báo bot kẹt
-            return {"mode": "plan-gate", "gateId": gate_id, "resolution": resolution,
-                    "wakeBotId": bot_id or None}
         raise HTTPException(404, "gate không tồn tại (orchestration.db)")
     run_id = rows[0]["run_id"]
 

@@ -78,13 +78,17 @@ async def login(request: Request, response: Response) -> dict:
         raise HTTPException(401, "email hoặc mật khẩu sai")
 
     token = issue_token(user["email"], user["role"])
+    is_https = (
+        request.url.scheme == "https"
+        or request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower() == "https"
+    )
     response.set_cookie(
         COOKIE_NAME,
         token,
         max_age=SESSION_TTL_S,
         httponly=True,
-        samesite="strict",
-        secure=False,  # local dev is plain http; flip behind a TLS terminator
+        samesite="none" if is_https else "lax",
+        secure=is_https,
         path="/",
     )
     return {"ok": True, "user": {"email": user["email"], "role": user["role"],
@@ -92,8 +96,17 @@ async def login(request: Request, response: Response) -> dict:
 
 
 @router.post("/logout")
-async def logout(response: Response) -> dict:
-    response.delete_cookie(COOKIE_NAME, path="/")
+async def logout(request: Request, response: Response) -> dict:
+    is_https = (
+        request.url.scheme == "https"
+        or request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower() == "https"
+    )
+    response.delete_cookie(
+        COOKIE_NAME,
+        path="/",
+        samesite="none" if is_https else "lax",
+        secure=is_https,
+    )
     return {"ok": True}
 
 

@@ -89,3 +89,11 @@ sample_data
 
 # CI job-local tool binaries (scripts/ci/ci-tools.sh)
 .ci-tools
+
+# Local headless Orca runtime binaries, sockets (durable state mirrored to .orca-persist)
+.orca
+**/.orca
+*.pid
+*.log
+*.sock
+

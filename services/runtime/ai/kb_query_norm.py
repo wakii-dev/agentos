@@ -453,7 +453,8 @@ def expand_query(text: str, *, tenant_id: str | None = None) -> str:
             # Already said — by the question or an earlier addition, in any spelling the
             # matcher accepts, gap or none ("laptop" covers "lap top", whose "lap" is
             # every "lập"). The optional gap here only SUPPRESSES an addition.
-            said = re.search(rf"(?<![\w]){_term_regex(member, gap=r'\s*')}(?![\w])",
+            member_re = _term_regex(member, gap=r"\s*")
+            said = re.search(rf"(?<![\w]){member_re}(?![\w])",
                              " ".join([composed, *additions]), re.IGNORECASE)
             squeezed = _fold(member).replace(" ", "")
             if said or any(_fold(a).replace(" ", "") == squeezed for a in additions):

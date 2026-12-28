@@ -29,9 +29,10 @@ from services.api.orgs import router as orgs_router
 from services.api.orca_projects import router as orca_projects_router
 from services.api.harness import router as harness_router
 from services.api.repo_admin import router as repo_admin_router
-from services.api.chat_rooms import router as chat_rooms_router
-from services.api.chat_workers import router as chat_workers_router
 from services.api.employee_sessions import router as employee_sessions_router
+from services.api.ticket_timeline import router as ticket_timeline_router
+from services.api.rai_mcp import router as rai_mcp_router
+from services.api.sf1_mcp import router as sf1_mcp_router
 from services.api.orca_rpc import OrcaRpcError, authenticate_bearer, get_client
 
 logger = logging.getLogger("agentos.api")
@@ -49,9 +50,10 @@ app.include_router(orgs_router)
 app.include_router(orca_projects_router)
 app.include_router(harness_router)
 app.include_router(repo_admin_router)
-app.include_router(chat_rooms_router)
-app.include_router(chat_workers_router)
 app.include_router(employee_sessions_router)
+app.include_router(ticket_timeline_router)
+app.include_router(rai_mcp_router)
+app.include_router(sf1_mcp_router)
 
 
 @app.on_event("startup")
@@ -66,6 +68,7 @@ def _require_auth_secret() -> None:
 
 
 _tick_task: asyncio.Task | None = None
+_autonomy_task: asyncio.Task | None = None
 
 
 @app.on_event("startup")
@@ -74,7 +77,7 @@ async def _start_advance_tick() -> None:
     from services.api.harness_autonomy import autonomy_tick_loop
     from services.api.harness_watch import advance_tick_loop
 
-    global _tick_task
+    global _tick_task, _autonomy_task
     _tick_task = asyncio.create_task(advance_tick_loop())
     _autonomy_task = asyncio.create_task(autonomy_tick_loop())  # tk_36db086ca2
 
@@ -83,6 +86,8 @@ async def _start_advance_tick() -> None:
 async def _stop_advance_tick() -> None:
     if _tick_task is not None:
         _tick_task.cancel()
+    if _autonomy_task is not None:
+        _autonomy_task.cancel()
 
 
 # ── Session guard (plan task 1.2) ────────────────────────────────────────────

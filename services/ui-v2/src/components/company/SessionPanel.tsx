@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
 import { dispatchTask, fetchBotTasks, fetchChatHistory, getChat, sendChat, type ChatInfo } from "@/lib/session";
 import type { BotBubble, BotTask } from "@/lib/companyTypes";
-import { ChatMessage, classify } from "@/components/company/ChatMessage";
+import { ChatMessage, MarkdownText, classify } from "@/components/company/ChatMessage";
 
 const msgs = defineMessages({
   session: { id: "shell.session.title", defaultMessage: "Phiên làm việc", description: "Tiêu đề panel session" },
@@ -56,6 +56,8 @@ export function SessionPanel({ bot, onClose, orgId }: { bot: BotBubble; onClose:
   const [width, setWidth] = useState(384);
   const resizing = useRef<{ px: number; startW: number } | null>(null);
   const lastSeen = useRef<string | null>(null);
+  const lastSig = useRef<string>("");
+  const pendingMe = useRef<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const bound = bot.bound !== false;
   const isTerminal = live?.kind === "terminal";
@@ -63,10 +65,14 @@ export function SessionPanel({ bot, onClose, orgId }: { bot: BotBubble; onClose:
   // History: nạp transcript gốc khi mở panel (trước poll; terminal cũng có)
   useEffect(() => {
     let alive = true;
+    lastSig.current = "";
+    pendingMe.current = null;
     fetchChatHistory(bot.id, 200)
       .then((hist) => {
         if (!alive || hist.length === 0) return;
-        setMsgs(hist.map((m) => ({ who: m.who, text: m.text, kind: classify(m.text) })));
+        const mapped = hist.map((m) => ({ who: m.who, text: m.text, kind: classify(m.text) }));
+        lastSig.current = JSON.stringify(hist.map((m) => [m.who, m.text]));
+        setMsgs(mapped);
         const lastWorker = [...hist].reverse().find((m) => m.who === "worker");
         if (lastWorker) lastSeen.current = lastWorker.text; // poll không nhắc lại tin cũ
       })
@@ -92,6 +98,28 @@ export function SessionPanel({ bot, onClose, orgId }: { bot: BotBubble; onClose:
         const info = await getChat(bot.id);
         if (!alive) return;
         setLive(info);
+        if (Array.isArray(info.messages) && info.messages.length > 0) {
+          const hasPending = pendingMe.current
+            ? info.messages.some((m) => m.who === "me" && m.text.trim() === pendingMe.current)
+            : true;
+          if (hasPending) {
+            pendingMe.current = null;
+            const sig = JSON.stringify(info.messages.map((m) => [m.who, m.text]));
+            if (sig !== lastSig.current) {
+              lastSig.current = sig;
+              setMsgs(info.messages.map((m) => ({ who: m.who, text: m.text, kind: classify(m.text) })));
+            }
+          }
+          const lastMsg = info.messages[info.messages.length - 1];
+          const lastWorker = [...info.messages].reverse().find((m) => m.who === "worker");
+          if (lastWorker) lastSeen.current = lastWorker.text;
+          if (info.state !== "working" && lastMsg?.who === "worker" && !pendingMe.current) {
+            setWaiting(false);
+          } else if (info.state === "working") {
+            setWaiting(true);
+          }
+          return;
+        }
         const msg = info.lastAssistantMessage;
         if (msg && msg !== lastSeen.current) {
           lastSeen.current = msg;
@@ -129,12 +157,14 @@ export function SessionPanel({ bot, onClose, orgId }: { bot: BotBubble; onClose:
     const text = draft.trim();
     if (!text || sending || !bound) return;
     setSending(true);
+    pendingMe.current = text;
     setMsgs((prev) => [...prev, { who: "me", text }]);
     setDraft("");
     try {
       await sendChat(bot.id, text);
       setWaiting(true);
     } catch {
+      pendingMe.current = null;
       setMsgs((prev) => [...prev, { who: "worker", text: "(gửi lỗi — thử lại; nếu lặp lại xem log api)", kind: "error" }]);
     } finally {
       setSending(false);
@@ -204,7 +234,9 @@ export function SessionPanel({ bot, onClose, orgId }: { bot: BotBubble; onClose:
           {live?.lastAssistantMessage && (
             <div className="flex flex-col gap-1">
               <dt className="bbgo-muted">{t(msgs.infoLast)}</dt>
-              <dd className="bbgo-card-row px-2 py-1.5 text-xs bbgo-text">{live.lastAssistantMessage}</dd>
+              <dd className="bbgo-card-row px-2 py-1.5 text-xs bbgo-text">
+                <MarkdownText text={live.lastAssistantMessage} />
+              </dd>
             </div>
           )}
         </dl>
@@ -301,7 +333,7 @@ export function SessionPanel({ bot, onClose, orgId }: { bot: BotBubble; onClose:
             live?.lastAssistantMessage ? (
               <div className="bbgo-card-row mt-2 px-2 py-1.5 text-sm">
                 <span className="mr-2 font-mono text-xs text-hud-amber">{bot.name}</span>
-                <span className="bbgo-text">{live.lastAssistantMessage}</span>
+                <div className="bbgo-text"><MarkdownText text={live.lastAssistantMessage} /></div>
               </div>
             ) : (
               <p className="mt-2 text-sm bbgo-muted">{t(msgs.empty)}</p>

@@ -31,19 +31,14 @@ from services.api.bot_detail import (
     _sql_write,
     get_client,
 )
-from services.api import harness_expand
 from services.api.harness_expand import expand_with_retry, intake_precheck
 from services.api.harness_watch import (
     PHASE_TEMPLATES,
     _inflight_quickfix_task,
     _org_run_id,
     _sync_ticket_statuses,
-    chat_help_findings,
-    close_ticket_room,
-    _team_chat_db,
     _ticket,
     _ticket_repos,
-    open_room_for_worktree,
     record_gate_decision,
     watchdog_findings,
 )
@@ -55,7 +50,7 @@ __all__ = [
     "PHASE_TEMPLATES", "_sync_ticket_statuses", "watchdog_findings",
     "expand_with_retry",
     "record_gate_decision", "_ticket", "_ticket_repos", "_org_run_id",
-    "_inflight_quickfix_task", "_team_chat_db", "open_room_for_worktree",
+    "_inflight_quickfix_task",
 ]
 
 logger = logging.getLogger("agentos.api.harness")
@@ -77,7 +72,7 @@ async def _ensure_worktree(
     org_id: str, ticket_id: str, repo: str, bot_id: str = ""
 ) -> str:
     """Fullflow bắt buộc worktree riêng — tạo `epic-<ticket prefix>` từ repo
-    + mở room team-chat cho worktree đó (captain = bot nhận ticket)."""
+    + tạo DAG phases trên Orca và gắn worktree cho ticket (single-spine)."""
     ticket = _ticket(ticket_id)
     if ticket and ticket["worktree_id"]:
         return ticket["worktree_id"]
@@ -88,16 +83,6 @@ async def _ensure_worktree(
     wt_id = wt.get("id") or ""
     if not wt_id:
         raise OrcaRpcError("worktree.create không trả id")
-    wt_path = wt.get("path") or (wt_id.split("::", 1)[-1] if "::" in wt_id else "")
-    if wt_path:
-        # staffing-on-create (tk_b3c418e35f): seat + BRIEF việc đầu cùng tick
-        title = ticket["title"] if ticket else name
-        open_room_for_worktree(
-            name, wt_path, repo, title,
-            captain_session_id=bot_id,
-            brief=(f"[TICKET:{ticket_id}] [BRIEF] {title} — captain: làm theo "
-                   "protocol [PLAN]/[DONE] trong room này; spec xem trên portal."),
-        )
     _exec("UPDATE tickets SET worktree_id=%s WHERE id=%s", (wt_id, ticket_id))
     return wt_id
 
@@ -341,16 +326,13 @@ async def cancel_ticket(ticket_id: str, request: Request) -> dict[str, Any]:
     if role == "":
         raise HTTPException(403, "bạn không thuộc organization này")
     body = await request.json() if request.headers.get("content-type") else {}
-    reason, force = str((body or {}).get("reason", "")).strip(), bool((body or {}).get("force", False))
+    reason = str((body or {}).get("reason", "")).strip()
     if not reason:
         raise HTTPException(422, "cancel bắt buộc reason — ghi lý do hủy")
-    privileged = role == "owner" or ticket.get("created_by") == claims["sub"]
     if role != "owner" and ticket["created_by"] != claims["sub"]:
         raise HTTPException(403, "chỉ người tạo ticket hoặc owner org được hủy")
     if ticket["status"] not in ("open", "running", "failed"):
         raise HTTPException(409, f"ticket ở trạng thái {ticket['status']} — không hủy được")
-    harness_expand.cancel_room_fresh_guard(
-        ticket_id, ticket, role, privileged, force, claims["sub"])
 
     root = ticket.get("root_task_id") or ""
     cancelled: list[str] = []
@@ -373,7 +355,6 @@ async def cancel_ticket(ticket_id: str, request: Request) -> dict[str, Any]:
             else:
                 kept.append({"taskId": t["id"], "status": t.get("status")})
     _exec("UPDATE tickets SET status='cancelled' WHERE id=%s", (ticket_id,))
-    close_ticket_room(ticket_id)  # cancelled -> đóng epic room, hết mồ côi
     record_gate_decision(
         f"{ticket_id}/cancel", ticket_id, claims["sub"], "cancelled",
         reason or "cancel",
@@ -487,5 +468,5 @@ async def close_ticket(ticket_id: str, request: Request) -> dict[str, Any]:
 async def watchdog(request: Request) -> dict[str, Any]:
     _require_role(request, "map.read")
     await _sync_ticket_statuses()
-    findings = watchdog_findings() + chat_help_findings()
+    findings = watchdog_findings()
     return {"ts": "", "findings": findings, "count": len(findings)}

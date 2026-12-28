@@ -15,7 +15,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 
 from services.api.auth_routes import _require_role
-from services.api.bot_detail import _WAKII_DIRS
+from services.api.bot_detail import wakii_dirs
 from services.api.orca_rpc import OrcaRpcError, get_client
 
 router = APIRouter()
@@ -89,7 +89,7 @@ def _known_sessions() -> set[str] | None:
     cross-check để portal không vẽ zombie bubble."""
     import sqlite3  # guardrail-ignore: đọc db runtime của orca/Wakii
 
-    for d in _WAKII_DIRS:
+    for d in wakii_dirs():
         p = d / "agent-session-domain.db"  # naming-ignore: tên method/key RPC của orca
         if p.exists():
             try:

@@ -6,16 +6,14 @@ import asyncio
 import json
 import logging
 import re
-import sqlite3  # guardrail-ignore: db runtime của orca/Wakii
-import time
 from typing import Any
 
 from fastapi import HTTPException
 
 from services.api.bot_detail import OrcaRpcError, _fetch_run_tasks, _mutate, _portal_identity
-from services.api.harness_watch import _org_run_id, _team_chat_db
-from services.api.harness_watch import PHASE_TEMPLATES, _ticket, _ticket_room
-from services.api.orgs import _exec, mr_spec_line  # _org_run_id import riêng ở trên
+from services.api.harness_watch import PHASE_TEMPLATES, _org_run_id, _ticket
+from services.api.orgs import _exec, mr_spec_line
+from services.api.rai_mcp import PHASE_TO_TOUCHPOINT, fetch_rai_guidance
 
 logger = logging.getLogger(__name__)
 
@@ -159,18 +157,23 @@ async def _create_phase_tasks(
         created_ids.append(root_id)  # adopt root predates attempt — không block khi fail
     prev_phase_id: str | None = None
     phase_ids: list[dict[str, Any]] = []
-    room_directive = (
-        f"TEAM-CHAT: mọi tin [PLAN]/[DONE]/[BLOCKED]/[ASK] post vào room #{_ticket_room(ticket)} "
-        "(room dự án gắn task này — KHÔNG dùng room mặc định khác). "
-        f"Tin [PLAN] PHẢI có nhãn [TICKET:{ticket_id}] để portal đối chiếu plan-gate."
-    )
     for ph in phases:
         playbook = ph.get("playbook") or ""
         mr_line = mr_spec_line(repo_hint) if ph["key"] == "mr" else ""
+        rai_block = ""
+        if ph["key"] in PHASE_TO_TOUCHPOINT:
+            rai = await fetch_rai_guidance(
+                org_id, ticket_id, ph["key"], f"{ticket['title']}\n{spec}", actor="harness-expand"
+            )
+            if rai.get("available") and rai.get("guidance"):
+                rai_block = f"\nRAI_GUIDANCE ({rai['touchpoint']}): {rai['guidance']}\n"
+            else:
+                rai_block = f"\nRAI_GUIDANCE ({rai['touchpoint']}): unavailable ({rai['status']}) — fail-safe continue.\n"
         params: dict[str, Any] = {
             "spec": f"[PHASE:{ph['key']}] [TICKET:{ticket_id}] "
-            f"{ph['title']}\nrepo: {repo_hint}\n{room_directive}\n\n"
-            f"PLAYBOOK: {playbook}\n\n{mr_line}Xem task cha {root_id} cho bối cảnh.",
+            f"{ph['title']}\nrepo: {repo_hint}\n"
+            f"Báo cáo tiến độ và kết quả trực tiếp trên Ticket Timeline (không dùng team-chat).\n"
+            f"{rai_block}\nPLAYBOOK: {playbook}\n\n{mr_line}Xem task cha {root_id} cho bối cảnh.",
             "taskTitle": f"{ticket_id}/{ph['key']} — {ph['title']}",
             "parent": root_id,
             "callerTerminalHandle": identity,
@@ -276,31 +279,4 @@ async def reconcile_shell_tickets(tickets: list[dict]) -> list[dict]:
         _exec("UPDATE tickets SET root_task_id=%s WHERE id=%s", (root["id"], t["id"]))
         repaired.append({"ticket": t["id"], "action": f"recreated_{len(missing)}_phases"})
     return repaired
-
-def cancel_room_fresh_guard(ticket_id: str, ticket: dict,
-                            role: str, privileged: bool, force: bool,
-                            decided_by: str) -> None:
-    """(tk_e2ce960988/L1.2) room running còn tin mới <10ph → 409 chống
-    cancel nhầm trừ force=true (owner/creator/admin)."""
-    if ticket.get("status") != "running" or force or not privileged:
-        return
-    tc_path = _team_chat_db()
-    if not tc_path:
-        return
-    room = f"epic-{ticket_id.split('-')[-1]}"
-    con = sqlite3.connect(  # guardrail-ignore: db runtime của orca/Wakii
-        f"file:{tc_path}?mode=ro", uri=True, timeout=2.0)
-    try:
-        row = con.execute(
-            "SELECT MAX(ts) FROM messages WHERE room=?", (room,)
-        ).fetchone()
-    finally:
-        con.close()
-    last = (row[0] if row else 0) or 0
-    if last and (int(time.time() * 1000) - last) < 600_000:
-        raise HTTPException(
-            409,
-            f"room #{room} có tin mới <10 phút — nếu chắc chắn hủy "
-            'thì gửi lại kèm "force": true',
-        )
 

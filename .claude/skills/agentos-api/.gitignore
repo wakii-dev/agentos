@@ -1,3 +1,0 @@
-# the account file and its token cache: never in git, wherever this skill is copied
-.env.*
-!env.example

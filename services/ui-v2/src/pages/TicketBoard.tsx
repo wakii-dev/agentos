@@ -1,0 +1,467 @@
+import { useCallback, useEffect, useState } from "react";
+import { defineMessages, t } from "@/lib/i18n";
+import {
+  decideTicketGate,
+  fetchTicketBoard,
+  fetchTicketTimeline,
+  type BoardStatus,
+  type TicketBoardRow,
+  type TicketTimelinePayload,
+} from "@/lib/session";
+
+const msgs = defineMessages({
+  title: { id: "shell.board.title", defaultMessage: "Ticket Board & Duyệt Gate", description: "Tiêu đề màn Ticket Board" },
+  subtitle: { id: "shell.board.subtitle", defaultMessage: "Một nguồn sự thật duy nhất từ Harness DAG và Neon", description: "Mô tả ngắn Ticket Board" },
+  searchPh: { id: "shell.board.search-ph", defaultMessage: "Tìm theo mã hoặc tiêu đề ticket…", description: "Placeholder tìm kiếm ticket" },
+  refresh: { id: "shell.board.refresh", defaultMessage: "Làm mới", description: "Nút làm mới dữ liệu" },
+  createCta: { id: "shell.board.create-cta", defaultMessage: "Tạo ticket đầu tiên", description: "CTA tạo ticket khi danh sách trống" },
+  filterAll: { id: "shell.board.filter.all", defaultMessage: "Tất cả", description: "Lọc tất cả" },
+  filterRunning: { id: "shell.board.filter.running", defaultMessage: "Đang chạy", description: "Lọc đang chạy" },
+  filterWaiting: { id: "shell.board.filter.waiting", defaultMessage: "Chờ duyệt Gate", description: "Lọc chờ duyệt" },
+  filterEscalated: { id: "shell.board.filter.escalated", defaultMessage: "Bị chặn / Escalation", description: "Lọc leo thang" },
+  filterDone: { id: "shell.board.filter.done", defaultMessage: "Hoàn tất", description: "Lọc hoàn tất" },
+  noOrg: { id: "shell.board.no-org", defaultMessage: "Chưa chọn dự án nào.", description: "Thông báo chưa có org" },
+  emptyList: { id: "shell.board.empty", defaultMessage: "Chưa có ticket nào khớp bộ lọc.", description: "Danh sách ticket rỗng" },
+  retry: { id: "shell.board.retry", defaultMessage: "Thử lại", description: "Nút thử lại khi lỗi" },
+  selectHint: { id: "shell.board.select-hint", defaultMessage: "Chọn một ticket để xem timeline dọc và duyệt gate.", description: "Gợi ý chọn ticket" },
+  loading: { id: "shell.board.loading", defaultMessage: "Đang tải…", description: "Trạng thái tải" },
+  loadErr: { id: "shell.board.load-err", defaultMessage: "Không tải được danh sách ticket", description: "Lỗi tải danh sách" },
+  timelineErr: { id: "shell.board.timeline-err", defaultMessage: "Không tải được timeline ticket", description: "Lỗi tải timeline" },
+  phasesTitle: { id: "shell.board.phases", defaultMessage: "Tiến trình DAG", description: "Tiêu đề thanh phase" },
+  timelineTitle: { id: "shell.board.timeline", defaultMessage: "Timeline dọc", description: "Tiêu đề timeline" },
+  timelineEmpty: { id: "shell.board.timeline-empty", defaultMessage: "Chưa có sự kiện nào được ghi nhận.", description: "Timeline rỗng" },
+  gateHeading: { id: "shell.board.gate.heading", defaultMessage: "Gate đang chờ con người duyệt", description: "Tiêu đề hộp duyệt gate" },
+  gateNotePh: { id: "shell.board.gate.note-ph", defaultMessage: "Ghi chú hoặc lý do (bắt buộc khi yêu cầu làm lại / leo thang)…", description: "Placeholder lý do duyệt gate" },
+  gateApprove: { id: "shell.board.gate.approve", defaultMessage: "Chấp thuận", description: "Nút chấp thuận gate" },
+  gateChanges: { id: "shell.board.gate.changes", defaultMessage: "Yêu cầu làm lại", description: "Nút yêu cầu làm lại" },
+  gateEscalate: { id: "shell.board.gate.escalate", defaultMessage: "Leo thang", description: "Nút leo thang" },
+  gateNoteReq: { id: "shell.board.gate.note-required", defaultMessage: "Vui lòng nhập lý do trước khi yêu cầu làm lại hoặc leo thang.", description: "Lỗi thiếu lý do" },
+  gateDone: { id: "shell.board.gate.done", defaultMessage: "Đã ghi nhận quyết định ({action}) bởi {actor}.", description: "Xác nhận đã duyệt gate" },
+  raiOk: { id: "shell.board.rai.ok", defaultMessage: "RAI sẵn sàng", description: "Nhãn trạng thái RAI tốt" },
+  raiFallback: { id: "shell.board.rai.fallback", defaultMessage: "RAI bỏ qua (fail-safe)", description: "Nhãn trạng thái RAI fallback" },
+  raiEscalated: { id: "shell.board.rai.escalated", defaultMessage: "RAI cảnh báo leo thang", description: "Nhãn trạng thái RAI leo thang" },
+  gateWaitingCount: { id: "shell.board.gate.waiting-count", defaultMessage: "{n} gate chờ", description: "Số gate chờ trên hàng ticket" },
+});
+
+const FILTER_OPTIONS: { key: BoardStatus; label: keyof typeof msgs }[] = [
+  { key: "all", label: "filterAll" },
+  { key: "waiting_gate", label: "filterWaiting" },
+  { key: "escalated", label: "filterEscalated" },
+  { key: "running", label: "filterRunning" },
+  { key: "done", label: "filterDone" },
+];
+
+function fmtTime(tsMs: number): string {
+  if (!tsMs) return "—";
+  try {
+    return new Date(tsMs).toLocaleString("vi-VN", {
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return "—";
+  }
+}
+
+function statusDotClass(status: string): string {
+  if (status === "done" || status === "ok" || status === "completed") return "bg-emerald-400";
+  if (status === "waiting_gate" || status === "warn" || status === "fallback") return "bg-amber-400";
+  if (status === "escalated" || status === "err" || status === "failed") return "bg-rose-400";
+  return "bg-cyan-400";
+}
+
+export function TicketBoard({
+  orgId,
+  onCreateTicket,
+}: {
+  orgId?: string;
+  onCreateTicket?: () => void;
+}) {
+  const [statusFilter, setStatusFilter] = useState<BoardStatus>("all");
+  const [query, setQuery] = useState("");
+  const [rows, setRows] = useState<TicketBoardRow[]>([]);
+  const [listLoading, setListLoading] = useState(false);
+  const [listError, setListError] = useState<string | null>(null);
+
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [timeline, setTimeline] = useState<TicketTimelinePayload | null>(null);
+  const [tlLoading, setTlLoading] = useState(false);
+  const [tlError, setTlError] = useState<string | null>(null);
+
+  const [note, setNote] = useState("");
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [gateMsg, setGateMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+
+  const loadBoard = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!orgId) {
+        setRows([]);
+        return;
+      }
+      setListLoading(true);
+      setListError(null);
+      try {
+        const data = await fetchTicketBoard(orgId, { status: statusFilter, q: query, signal });
+        setRows(data);
+        setSelectedId((prev) =>
+          prev && data.some((r) => r.id === prev) ? prev : (data[0]?.id ?? null),
+        );
+      } catch (err) {
+        if ((err as Error)?.name === "AbortError") return;
+        setListError(err instanceof Error ? err.message : t(msgs.loadErr));
+      } finally {
+        setListLoading(false);
+      }
+    },
+    [orgId, statusFilter, query],
+  );
+
+  const loadTimeline = useCallback(async (ticketId: string, signal?: AbortSignal) => {
+    setTlLoading(true);
+    setTlError(null);
+    try {
+      const data = await fetchTicketTimeline(ticketId, signal);
+      setTimeline(data);
+    } catch (err) {
+      if ((err as Error)?.name === "AbortError") return;
+      setTlError(err instanceof Error ? err.message : t(msgs.timelineErr));
+      setTimeline(null);
+    } finally {
+      setTlLoading(false);
+    }
+  }, []);
+
+  // Reset cleanly on org switch to prevent cross-org stale data
+  useEffect(() => {
+    setRows([]);
+    setSelectedId(null);
+    setTimeline(null);
+    setGateMsg(null);
+    setNote("");
+  }, [orgId]);
+
+  useEffect(() => {
+    if (!orgId) return undefined;
+    const ctrl = new AbortController();
+    void loadBoard(ctrl.signal);
+    const iv = setInterval(() => void loadBoard(), 15_000);
+    return () => {
+      ctrl.abort();
+      clearInterval(iv);
+    };
+  }, [orgId, loadBoard]);
+
+  useEffect(() => {
+    if (!selectedId) {
+      setTimeline(null);
+      return undefined;
+    }
+    const ctrl = new AbortController();
+    void loadTimeline(selectedId, ctrl.signal);
+    return () => ctrl.abort();
+  }, [selectedId, loadTimeline]);
+
+  const handleDecision = async (action: "approve" | "request_changes" | "escalate") => {
+    if (!selectedId || !timeline?.pendingGate) return;
+    if ((action === "request_changes" || action === "escalate") && !note.trim()) {
+      setGateMsg({ kind: "err", text: t(msgs.gateNoteReq) });
+      return;
+    }
+    setBusyAction(action);
+    setGateMsg(null);
+    try {
+      const res = await decideTicketGate(selectedId, {
+        phase: timeline.pendingGate.phase,
+        action,
+        note: note.trim() || undefined,
+      });
+      setNote("");
+      setGateMsg({ kind: "ok", text: t(msgs.gateDone, { action: res.action, actor: res.decidedBy }) });
+      await Promise.all([loadTimeline(selectedId), loadBoard()]);
+    } catch (err) {
+      setGateMsg({ kind: "err", text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  if (!orgId) {
+    return (
+      <div className="bbgo-card flex h-full items-center justify-center p-8 text-sm bbgo-muted">
+        {t(msgs.noOrg)}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-3" data-testid="ticket-board">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-base font-semibold bbgo-text">{t(msgs.title)}</h1>
+          <p className="text-xs bbgo-muted">{t(msgs.subtitle)}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            className="bbgo-chip"
+            onClick={() => {
+              void loadBoard();
+              if (selectedId) void loadTimeline(selectedId);
+            }}
+            data-testid="board-refresh-btn"
+          >
+            {t(msgs.refresh)}
+          </button>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {FILTER_OPTIONS.map((opt) => (
+          <button
+            key={opt.key}
+            onClick={() => setStatusFilter(opt.key)}
+            className={`bbgo-chip ${statusFilter === opt.key ? "is-active" : ""}`}
+            data-testid={`board-filter-${opt.key}`}
+          >
+            {t(msgs[opt.label])}
+          </button>
+        ))}
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t(msgs.searchPh)}
+          className="ml-auto min-w-[220px] rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs bbgo-text placeholder:text-slate-400 focus:border-cyan-400/60 focus:outline-none"
+          data-testid="board-search"
+        />
+      </div>
+
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(320px,400px)_1fr]">
+        {/* Left: Ticket list */}
+        <section className="bbgo-card flex min-h-0 flex-col overflow-hidden" aria-label={t(msgs.title)}>
+          {listLoading && rows.length === 0 ? (
+            <div className="flex flex-col gap-2 p-4" aria-busy="true">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="h-16 animate-pulse rounded-lg bg-white/5" />
+              ))}
+            </div>
+          ) : listError ? (
+            <div className="flex flex-col items-start gap-3 p-5 text-sm">
+              <p className="text-rose-300" role="alert">{listError}</p>
+              <button className="bbgo-chip" onClick={() => void loadBoard()}>{t(msgs.retry)}</button>
+            </div>
+          ) : rows.length === 0 ? (
+            <div className="flex flex-col items-center justify-center gap-3 p-8 text-center">
+              <p className="text-sm bbgo-muted">{t(msgs.emptyList)}</p>
+              {onCreateTicket && (
+                <button className="bbgo-chip is-active" onClick={onCreateTicket}>
+                  {t(msgs.createCta)}
+                </button>
+              )}
+            </div>
+          ) : (
+            <ul className="min-h-0 flex-1 divide-y divide-white/5 overflow-y-auto">
+              {rows.map((r) => {
+                const active = r.id === selectedId;
+                return (
+                  <li key={r.id}>
+                    <button
+                      onClick={() => {
+                        setSelectedId(r.id);
+                        setGateMsg(null);
+                        setNote("");
+                      }}
+                      className={`flex w-full flex-col gap-1 px-4 py-3 text-left transition-colors ${
+                        active ? "bg-cyan-500/10" : "hover:bg-white/5"
+                      }`}
+                      data-testid={`ticket-row-${r.id}`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className={`h-2 w-2 shrink-0 rounded-full ${statusDotClass(r.boardStatus)}`} />
+                        <span className="font-mono text-xs bbgo-muted tabular-nums">{r.id}</span>
+                        <span className="ml-auto text-[11px] bbgo-muted tabular-nums">
+                          {fmtTime(r.updatedAtMs)}
+                        </span>
+                      </div>
+                      <p className="truncate text-sm font-medium bbgo-text">{r.title}</p>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] bbgo-muted tabular-nums">
+                        <span>{r.route}</span>
+                        <span>{r.currentPhase}</span>
+                        {r.pendingGatesCount > 0 && (
+                          <span className="text-amber-300">
+                            {t(msgs.gateWaitingCount, { n: r.pendingGatesCount })}
+                          </span>
+                        )}
+                        {r.raiStatus === "ok" && <span className="text-emerald-300">{t(msgs.raiOk)}</span>}
+                        {r.raiStatus === "fallback" && <span className="text-amber-300">{t(msgs.raiFallback)}</span>}
+                        {r.raiStatus === "escalated" && <span className="text-rose-300">{t(msgs.raiEscalated)}</span>}
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        {/* Right: Vertical Timeline & Gate Approvals */}
+        <section className="bbgo-card flex min-h-0 flex-col gap-4 overflow-y-auto p-5">
+          {!selectedId ? (
+            <div className="flex h-full items-center justify-center text-sm bbgo-muted">
+              {t(msgs.selectHint)}
+            </div>
+          ) : tlLoading && !timeline ? (
+            <div className="flex flex-col gap-3" aria-busy="true">
+              <div className="h-6 w-1/2 animate-pulse rounded bg-white/5" />
+              <div className="h-24 animate-pulse rounded-lg bg-white/5" />
+              <div className="h-40 animate-pulse rounded-lg bg-white/5" />
+            </div>
+          ) : tlError ? (
+            <div className="flex flex-col items-start gap-3 text-sm">
+              <p className="text-rose-300" role="alert">{tlError}</p>
+              <button className="bbgo-chip" onClick={() => void loadTimeline(selectedId)}>
+                {t(msgs.retry)}
+              </button>
+            </div>
+          ) : timeline ? (
+            <>
+              <header className="flex flex-wrap items-start justify-between gap-2 border-b border-white/10 pb-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 text-xs bbgo-muted">
+                    <span className="font-mono tabular-nums">{timeline.ticket.id}</span>
+                    <span>·</span>
+                    <span>{timeline.ticket.route}</span>
+                    <span>·</span>
+                    <span>{timeline.ticket.status}</span>
+                    {timeline.ticket.repos.length > 0 && (
+                      <>
+                        <span>·</span>
+                        <span>{timeline.ticket.repos.join(", ")}</span>
+                      </>
+                    )}
+                  </div>
+                  <h2 className="mt-1 text-lg font-semibold bbgo-text">{timeline.ticket.title}</h2>
+                </div>
+                <span className="text-xs bbgo-muted">{timeline.ticket.created_by}</span>
+              </header>
+
+              {/* Pending Gate Approval Card */}
+              {timeline.pendingGate && (
+                <div
+                  className="rounded-xl border border-amber-400/35 bg-amber-500/10 p-4"
+                  data-testid="pending-gate-card"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-amber-200">{t(msgs.gateHeading)}</p>
+                    <span className="font-mono text-xs text-amber-200/80 tabular-nums">
+                      {timeline.pendingGate.phase}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs bbgo-text">{timeline.pendingGate.title}</p>
+                  <textarea
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder={t(msgs.gateNotePh)}
+                    rows={2}
+                    className="mt-3 w-full rounded-lg border border-white/15 bg-black/25 px-3 py-2 text-xs bbgo-text placeholder:text-slate-400 focus:border-amber-300/60 focus:outline-none"
+                    data-testid="gate-note-input"
+                  />
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <button
+                      disabled={busyAction !== null}
+                      onClick={() => void handleDecision("approve")}
+                      className="rounded-lg border border-emerald-400/50 bg-emerald-500/20 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/30 disabled:opacity-50"
+                      data-testid="gate-approve-btn"
+                    >
+                      {t(msgs.gateApprove)}
+                    </button>
+                    <button
+                      disabled={busyAction !== null}
+                      onClick={() => void handleDecision("request_changes")}
+                      className="rounded-lg border border-amber-400/50 bg-amber-500/20 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/30 disabled:opacity-50"
+                      data-testid="gate-changes-btn"
+                    >
+                      {t(msgs.gateChanges)}
+                    </button>
+                    <button
+                      disabled={busyAction !== null}
+                      onClick={() => void handleDecision("escalate")}
+                      className="rounded-lg border border-rose-400/50 bg-rose-500/20 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/30 disabled:opacity-50"
+                      data-testid="gate-escalate-btn"
+                    >
+                      {t(msgs.gateEscalate)}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {gateMsg && (
+                <p
+                  role={gateMsg.kind === "err" ? "alert" : "status"}
+                  className={`text-xs ${gateMsg.kind === "err" ? "text-rose-300" : "text-emerald-300"}`}
+                  data-testid="gate-feedback"
+                >
+                  {gateMsg.text}
+                </p>
+              )}
+
+              {/* DAG Phase Progress */}
+              <div>
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider bbgo-muted">
+                  {t(msgs.phasesTitle)}
+                </h3>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+                  {timeline.phases.map((ph) => (
+                    <div
+                      key={ph.key}
+                      className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span className={`h-1.5 w-1.5 rounded-full ${statusDotClass(ph.status)}`} />
+                        <span className="font-mono font-semibold bbgo-text">{ph.key}</span>
+                      </div>
+                      <p className="mt-1 truncate text-[11px] bbgo-muted" title={ph.title}>
+                        {ph.status}
+                        {ph.raiTouchpoint ? ` · ${ph.raiTouchpoint}` : ""}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Vertical Timeline */}
+              <div>
+                <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider bbgo-muted">
+                  {t(msgs.timelineTitle)}
+                </h3>
+                {timeline.timeline.length === 0 ? (
+                  <p className="text-xs bbgo-muted">{t(msgs.timelineEmpty)}</p>
+                ) : (
+                  <ol className="relative flex flex-col gap-3 border-l border-white/10 pl-4">
+                    {timeline.timeline.map((ev) => (
+                      <li key={ev.id} className="relative">
+                        <span
+                          className={`absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-[#0b1220] ${statusDotClass(ev.status)}`}
+                        />
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <span className="text-sm font-medium bbgo-text">{ev.title}</span>
+                          <span className="font-mono text-[11px] bbgo-muted tabular-nums">
+                            {fmtTime(ev.tsMs)}
+                          </span>
+                        </div>
+                        {ev.detail && <p className="mt-0.5 text-xs bbgo-muted">{ev.detail}</p>}
+                        {ev.actor && (
+                          <p className="mt-0.5 text-[11px] text-slate-400">{ev.actor}</p>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+            </>
+          ) : null}
+        </section>
+      </div>
+    </div>
+  );
+}

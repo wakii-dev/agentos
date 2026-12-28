@@ -22,6 +22,7 @@ from fastapi import APIRouter, HTTPException, Request
 from .auth_routes import _require_role
 from .config import (
     get_claude_projects_dir,
+    get_orca_user_data_path,
     get_orchestration_db_path,
     get_session_domain_db_path,
 )
@@ -39,11 +40,19 @@ _WAKII_DIRS = [
 ]
 
 
+def wakii_dirs() -> list[Path]:
+    """Ordered candidate Orca/Wakii user-data dirs (ORCA_USER_DATA_PATH first)."""
+    env = get_orca_user_data_path().strip()
+    if env:
+        return [Path(env), *_WAKII_DIRS]
+    return list(_WAKII_DIRS)
+
+
 def _orchestration_db() -> Path | None:
     env = get_orchestration_db_path()
     if env:
         return Path(env)
-    for d in _WAKII_DIRS:
+    for d in wakii_dirs():
         p = d / "orchestration.db"
         if p.exists():
             return p
@@ -54,7 +63,7 @@ def _session_domain_db() -> Path | None:
     env = get_session_domain_db_path()
     if env:
         return Path(env)
-    for d in _WAKII_DIRS:
+    for d in wakii_dirs():
         p = d / "agent-session-domain.db"  # naming-ignore: tên file db của orca
         if p.exists():
             return p
@@ -98,15 +107,6 @@ def _ro_rows(db: Path | None, sql: str, args: tuple[Any, ...] = (), *,
             con.close()
     except sqlite3.Error:  # guardrail-ignore: đọc db runtime của orca/Wakii
         return []
-
-
-def _team_chat_db() -> Path | None:
-    """team-chat.db của Wakii (db sống — room/gates agentos nằm ở đây)."""
-    for d in _WAKII_DIRS:
-        p = d / "team-chat" / "team-chat.db"
-        if p.exists():
-            return p
-    return None
 
 
 def _sql_write(db: Path, sql: str, args: tuple[Any, ...]) -> None:

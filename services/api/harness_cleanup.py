@@ -19,7 +19,6 @@ from services.api.destructive_guard import guard_action
 
 MANIFEST_DIR = Path.home() / ".local" / "state" / "agentos" / "cleanup"
 _LAST_RUN_DAY: str | None = None
-TEAM_ORCH = "/Applications/Orca.app/Contents/Resources/team-chat-kit/kit/bin/team-orch"
 
 
 def _run(args: list[str], timeout: int = 60) -> str:
@@ -97,38 +96,6 @@ async def _detect_orphan_dag() -> list[dict[str, Any]]:
     return await _collect()
 
 
-def _detect_ghost_seats(now_ms: int) -> list[dict[str, Any]]:
-    """Worker live + không task + không activity >24h → SAFE."""
-    from services.api.chat_workers import _team_chat_db
-
-    db = _team_chat_db()
-    if db is None:
-        return []
-    import sqlite3  # guardrail-ignore: db runtime của orca/Wakii
-    cutoff = now_ms - 24 * 3600 * 1000
-    out: list[dict[str, Any]] = []
-    try:
-        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=2.0)  # guardrail-ignore: db runtime của orca/Wakii
-        con.row_factory = sqlite3.Row  # guardrail-ignore: db runtime của orca/Wakii  # guardrail-ignore: db runtime của orca/Wakii
-        try:
-            for r in con.execute(
-                "SELECT pane, name, room, hired_at, task FROM workers "
-                "WHERE ended_at IS NULL AND hired_at < ?", (cutoff,)
-            ):
-                task = (r["task"] or "").strip()
-                last = con.execute(
-                    "SELECT max(ts) AS t FROM messages WHERE sender=?", (r["name"],)
-                ).fetchone()
-                active = bool(last and (last["t"] or 0) > cutoff)
-                if not task and not active:
-                    out.append({"kind": "seat", "cls": "SAFE", "pane": r["pane"],
-                                "name": r["name"], "room": r["room"]})
-        finally:
-            con.close()
-    except sqlite3.Error:  # guardrail-ignore: db runtime của orca/Wakii
-        return []
-    return out
-
 
 def _detect_stranded_runs(now_ms: int) -> list[dict[str, Any]]:
     """Run không coordinator + task >48h → SAFE (nguồn assert run-ownership)."""
@@ -204,7 +171,6 @@ async def detect_all(now_ms: int | None = None) -> dict[str, list[dict[str, Any]
     items = (
         _detect_worktree_stale(now_ms)
         + await _detect_orphan_dag()
-        + _detect_ghost_seats(now_ms)
         + _detect_stranded_runs(now_ms)
         + _detect_no_ticket_roots(now_ms)
     )
@@ -250,10 +216,6 @@ async def auto_clean(dry_run: bool = True, decided_by: str = "") -> dict[str, An
                         capture_output=True, text=True, timeout=120, check=True)
                 elif item["kind"] == "dag":
                     dag_tasks.append(_clean_dag(item))
-                elif item["kind"] == "seat":
-                    subprocess.run(
-                        [TEAM_ORCH, "unregister", "--pane", item["pane"]],
-                        capture_output=True, text=True, timeout=60)
                 elif item["kind"] in ("run", "no-ticket-root"):
                     pass  # run: log; no-ticket-root: cần decided_by B xác nhận trước khi xoá (guard 3 bước)
                 cleaned.append(item)

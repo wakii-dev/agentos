@@ -1,4 +1,128 @@
 {
+  "shell.board.create-cta": {
+    "defaultMessage": "Tạo ticket đầu tiên",
+    "description": "CTA tạo ticket khi danh sách trống"
+  },
+  "shell.board.empty": {
+    "defaultMessage": "Chưa có ticket nào khớp bộ lọc.",
+    "description": "Danh sách ticket rỗng"
+  },
+  "shell.board.filter.all": {
+    "defaultMessage": "Tất cả",
+    "description": "Lọc tất cả"
+  },
+  "shell.board.filter.done": {
+    "defaultMessage": "Hoàn tất",
+    "description": "Lọc hoàn tất"
+  },
+  "shell.board.filter.escalated": {
+    "defaultMessage": "Bị chặn / Escalation",
+    "description": "Lọc leo thang"
+  },
+  "shell.board.filter.running": {
+    "defaultMessage": "Đang chạy",
+    "description": "Lọc đang chạy"
+  },
+  "shell.board.filter.waiting": {
+    "defaultMessage": "Chờ duyệt Gate",
+    "description": "Lọc chờ duyệt"
+  },
+  "shell.board.gate.approve": {
+    "defaultMessage": "Chấp thuận",
+    "description": "Nút chấp thuận gate"
+  },
+  "shell.board.gate.changes": {
+    "defaultMessage": "Yêu cầu làm lại",
+    "description": "Nút yêu cầu làm lại"
+  },
+  "shell.board.gate.done": {
+    "defaultMessage": "Đã ghi nhận quyết định ({action}) bởi {actor}.",
+    "description": "Xác nhận đã duyệt gate"
+  },
+  "shell.board.gate.escalate": {
+    "defaultMessage": "Leo thang",
+    "description": "Nút leo thang"
+  },
+  "shell.board.gate.heading": {
+    "defaultMessage": "Gate đang chờ con người duyệt",
+    "description": "Tiêu đề hộp duyệt gate"
+  },
+  "shell.board.gate.note-ph": {
+    "defaultMessage": "Ghi chú hoặc lý do (bắt buộc khi yêu cầu làm lại / leo thang)…",
+    "description": "Placeholder lý do duyệt gate"
+  },
+  "shell.board.gate.note-required": {
+    "defaultMessage": "Vui lòng nhập lý do trước khi yêu cầu làm lại hoặc leo thang.",
+    "description": "Lỗi thiếu lý do"
+  },
+  "shell.board.gate.waiting-count": {
+    "defaultMessage": "{n} gate chờ",
+    "description": "Số gate chờ trên hàng ticket"
+  },
+  "shell.board.load-err": {
+    "defaultMessage": "Không tải được danh sách ticket",
+    "description": "Lỗi tải danh sách"
+  },
+  "shell.board.loading": {
+    "defaultMessage": "Đang tải…",
+    "description": "Trạng thái tải"
+  },
+  "shell.board.no-org": {
+    "defaultMessage": "Chưa chọn dự án nào.",
+    "description": "Thông báo chưa có org"
+  },
+  "shell.board.phases": {
+    "defaultMessage": "Tiến trình DAG",
+    "description": "Tiêu đề thanh phase"
+  },
+  "shell.board.rai.escalated": {
+    "defaultMessage": "RAI cảnh báo leo thang",
+    "description": "Nhãn trạng thái RAI leo thang"
+  },
+  "shell.board.rai.fallback": {
+    "defaultMessage": "RAI bỏ qua (fail-safe)",
+    "description": "Nhãn trạng thái RAI fallback"
+  },
+  "shell.board.rai.ok": {
+    "defaultMessage": "RAI sẵn sàng",
+    "description": "Nhãn trạng thái RAI tốt"
+  },
+  "shell.board.refresh": {
+    "defaultMessage": "Làm mới",
+    "description": "Nút làm mới dữ liệu"
+  },
+  "shell.board.retry": {
+    "defaultMessage": "Thử lại",
+    "description": "Nút thử lại khi lỗi"
+  },
+  "shell.board.search-ph": {
+    "defaultMessage": "Tìm theo mã hoặc tiêu đề ticket…",
+    "description": "Placeholder tìm kiếm ticket"
+  },
+  "shell.board.select-hint": {
+    "defaultMessage": "Chọn một ticket để xem timeline dọc và duyệt gate.",
+    "description": "Gợi ý chọn ticket"
+  },
+  "shell.board.subtitle": {
+    "defaultMessage": "Một nguồn sự thật duy nhất từ Harness DAG và Neon",
+    "description": "Mô tả ngắn Ticket Board"
+  },
+  "shell.board.timeline": {
+    "defaultMessage": "Timeline dọc",
+    "description": "Tiêu đề timeline"
+  },
+  "shell.board.timeline-empty": {
+    "defaultMessage": "Chưa có sự kiện nào được ghi nhận.",
+    "description": "Timeline rỗng"
+  },
+  "shell.board.timeline-err": {
+    "defaultMessage": "Không tải được timeline ticket",
+    "description": "Lỗi tải timeline"
+  },
+  "shell.board.title": {
+    "defaultMessage": "Ticket Board & Duyệt Gate",
+    "description": "Tiêu đề màn Ticket Board"
+  },
   "shell.botd.chat-note": {
     "defaultMessage": "Chat trực tiếp trong panel phiên (click bubble).",
     "description": "Ghi chú chat"
@@ -150,54 +274,6 @@
   "shell.brand": {
     "defaultMessage": "AgentOS",
     "description": "Tên thương hiệu"
-  },
-  "shell.chat.answered": {
-    "defaultMessage": "đã trả lời",
-    "description": "Card option đã có người trả lời"
-  },
-  "shell.chat.captain": {
-    "defaultMessage": "Captain",
-    "description": "Nhãn captain trực room"
-  },
-  "shell.chat.captain-none": {
-    "defaultMessage": "— trống —",
-    "description": "Captain chưa gắn"
-  },
-  "shell.chat.empty": {
-    "defaultMessage": "Chưa có room nào",
-    "description": "Empty rooms"
-  },
-  "shell.chat.gate-approve": {
-    "defaultMessage": "Duyệt",
-    "description": "Nút duyệt gate trong chat"
-  },
-  "shell.chat.gate-pending": {
-    "defaultMessage": "Gate chờ duyệt",
-    "description": "Hàng gate [PLAN] pending trong chat"
-  },
-  "shell.chat.gate-reject": {
-    "defaultMessage": "Từ chối",
-    "description": "Nút từ chối gate trong chat"
-  },
-  "shell.chat.load-err": {
-    "defaultMessage": "Không tải được chat",
-    "description": "Lỗi tải chat"
-  },
-  "shell.chat.nav": {
-    "defaultMessage": "Team chat",
-    "description": "Nút mở chat team trong portal"
-  },
-  "shell.chat.send": {
-    "defaultMessage": "Gửi",
-    "description": "Nút gửi"
-  },
-  "shell.chat.send-ph": {
-    "defaultMessage": "Nhập tin…",
-    "description": "Placeholder ô gửi tin"
-  },
-  "shell.chat.title": {
-    "defaultMessage": "Team chat",
-    "description": "Tiêu đề trang chat"
   },
   "shell.gates.approve": {
     "defaultMessage": "Duyệt",
@@ -459,29 +535,85 @@
     "defaultMessage": "Organizations (dự án)",
     "description": "Tiêu đề quản org"
   },
-  "shell.seats.empty": {
-    "defaultMessage": "Chưa có seat nào trong các room của org",
-    "description": "Rỗng"
+  "shell.rai.enabled": {
+    "defaultMessage": "Bật lớp nối hướng dẫn RAI MCP",
+    "description": "Toggle bật RAI"
   },
-  "shell.seats.ended": {
-    "defaultMessage": "ended",
-    "description": "Seat đã kết thúc"
+  "shell.rai.last-check": {
+    "defaultMessage": "Kiểm tra gần nhất",
+    "description": "Nhãn thời điểm probe"
   },
-  "shell.seats.live": {
-    "defaultMessage": "live",
-    "description": "Seat đang chạy"
+  "shell.rai.load-err": {
+    "defaultMessage": "Không tải được cấu hình RAI MCP",
+    "description": "Lỗi tải"
   },
-  "shell.seats.stale-note": {
-    "defaultMessage": "Pane chết phản ánh chậm một nhịp (nguồn registration, không phải runtime).",
-    "description": "Ghi chú giới hạn nguồn panes"
+  "shell.rai.no-org": {
+    "defaultMessage": "Chọn một dự án để xem trạng thái RAI MCP.",
+    "description": "Chưa có org"
   },
-  "shell.seats.stall": {
-    "defaultMessage": "stall",
-    "description": "Seat live nhưng room im hoạt động quá lâu"
+  "shell.rai.policy": {
+    "defaultMessage": "Chính sách khi RAI lỗi / hết hạn JWT",
+    "description": "Nhãn fallback policy"
   },
-  "shell.seats.title": {
-    "defaultMessage": "Seats",
-    "description": "Tiêu đề seats roster"
+  "shell.rai.policy.continue": {
+    "defaultMessage": "Tiếp tục DAG không có RAI (khuyến nghị)",
+    "description": "Option continue"
+  },
+  "shell.rai.policy.escalate": {
+    "defaultMessage": "Đánh dấu chờ người xem xét (không kẹt DAG)",
+    "description": "Option escalate"
+  },
+  "shell.rai.probe": {
+    "defaultMessage": "Kiểm tra kết nối",
+    "description": "Nút kiểm tra kết nối RAI"
+  },
+  "shell.rai.probing": {
+    "defaultMessage": "Đang kiểm tra…",
+    "description": "Đang kiểm tra"
+  },
+  "shell.rai.retry": {
+    "defaultMessage": "Thử lại",
+    "description": "Nút thử lại"
+  },
+  "shell.rai.save": {
+    "defaultMessage": "Lưu cấu hình",
+    "description": "Nút lưu cấu hình RAI"
+  },
+  "shell.rai.saved": {
+    "defaultMessage": "Đã lưu cấu hình RAI MCP.",
+    "description": "Thông báo đã lưu"
+  },
+  "shell.rai.saving": {
+    "defaultMessage": "Đang lưu…",
+    "description": "Đang lưu"
+  },
+  "shell.rai.subtitle": {
+    "defaultMessage": "Cung cấp hướng dẫn cho b3_shape, b5_build, b6_verify. Nếu RAI lỗi hoặc JWT hết hạn, DAG vẫn tiếp tục an toàn.",
+    "description": "Mô tả ngắn RAI MCP"
+  },
+  "shell.rai.timeout": {
+    "defaultMessage": "Thời gian chờ tối đa (giây)",
+    "description": "Nhãn timeout"
+  },
+  "shell.rai.title": {
+    "defaultMessage": "Kết nối RAI MCP (Fail-safe)",
+    "description": "Tiêu đề cấu hình RAI MCP"
+  },
+  "shell.rai.token-missing": {
+    "defaultMessage": "Chưa cấu hình (AGENTOS_RAI_MCP_JWT)",
+    "description": "Chưa có token"
+  },
+  "shell.rai.token-set": {
+    "defaultMessage": "Đã cấu hình (ẩn bí mật)",
+    "description": "Đã có token"
+  },
+  "shell.rai.token-state": {
+    "defaultMessage": "JWT Keycloak phía máy chủ",
+    "description": "Trạng thái biến môi trường JWT"
+  },
+  "shell.rai.url": {
+    "defaultMessage": "Địa chỉ máy chủ MCP",
+    "description": "Nhãn URL MCP"
   },
   "shell.session.chat-here": {
     "defaultMessage": "Nhắn tin cho worker…",
@@ -611,6 +743,10 @@
     "defaultMessage": "Dự án",
     "description": "Nav: quản dự án (org)"
   },
+  "shell.settings.nav.rai": {
+    "defaultMessage": "RAI MCP",
+    "description": "Nav: cấu hình lớp nối RAI MCP"
+  },
   "shell.settings.nav.repos": {
     "defaultMessage": "Repos",
     "description": "Nav: quản repo"
@@ -718,5 +854,9 @@
   "shell.ticket.title": {
     "defaultMessage": "Tạo ticket",
     "description": "Tiêu đề modal tạo ticket harness"
+  },
+  "shell.tickets.nav": {
+    "defaultMessage": "Ticket Board",
+    "description": "Nút mở Ticket Board & Duyệt Gate"
   }
 }

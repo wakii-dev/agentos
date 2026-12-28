@@ -67,6 +67,9 @@ export type PendingGate = {
   createdAt: string | null;
   botId: string | null;
   botName: string | null;
+  environment?: string | null;
+  coordinatorHandle?: string | null;
+  kind?: string | null;
 };
 
 /** Task orca của 1 bot (orchestration.taskList theo run + dispatch_contexts). */
@@ -80,13 +83,18 @@ export type BotTask = {
   depTitles?: string[];
   /** bot/handle đã yêu cầu task (creator) */
   requestedBy?: string | null;
+  botId?: string | null;
+  botName?: string | null;
   /** timeline vòng đời — mốc thô từ orca */
   createdAt?: string | null;
   dispatchedAt?: string | null;
   completedAt?: string | null;
   result: string | null;
-  dispatchStatus: string;
+  dispatchStatus?: string;
+  lastFailure?: string | null;
   runId: string | null;
+  runObjective?: string | null;
+  environment?: string | null;
 };
 
 /** 1 turn trong provider transcript gốc (~/.claude/projects/...). */

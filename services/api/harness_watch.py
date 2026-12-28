@@ -1,9 +1,5 @@
 """HARNESS-DATA — template phase, hội tụ trạng thái + auto-advance, watchdog,
-audit (tách khỏi harness.py cho đúng 500-LOC guardrail).
-
-Module này là PHẦN DỮ LIỆU/QUY TẮC: không có route; harness.py import các
-helper ở đây. SQLite ở đây = đọc/ghi db runtime CỦA ORCA (Wakii team-chat/
-orchestration) — portal vẫn PG-only cho registry của mình."""
+audit (single-spine: Harness DAG + Neon, no team-chat)."""
 
 from __future__ import annotations
 
@@ -21,25 +17,18 @@ from services.api.bot_detail import (
     _portal_identity,
     _ro_rows,
 )
-from services.api import harness_staffing as hs
 from services.api.harness_invariants import (
-    close_ticket_room,
-    _checkpoint_waiting_findings,  # noqa: F401 — L3 module dùng chung
-    post_approval_stall_findings,
+    _checkpoint_waiting_findings,  # noqa: F401
     work_done_ticket_open,
 )
-import services.api.harness_invariants as _inv_mod  # noqa: PLC0415 — seam repos
+import services.api.harness_invariants as _inv_mod  # noqa: PLC0415
 from services.api.harness_cleanup import maybe_daily as cleanup_daily
 from services.api.config_tunables import tick_interval_s
 from services.api.tick_cache import fetch_run_tasks_cached
 from services.api import night_mode as nm, retention
-from services.api.harness_staffing import (  # noqa: F401 — re-export cho harness.py
-    _team_chat_db,
-    open_room_for_worktree,
-    staff_orphan_rooms,
-)
 from services.api.orgs import _exec, _rows
 from services.api.portal_events import post_event
+from services.api.rai_mcp import PHASE_TO_TOUCHPOINT, fetch_rai_guidance
 
 logger = logging.getLogger("agentos.api.harness_watch")
 
@@ -85,27 +74,7 @@ def _ticket_repos(ticket_id: str) -> list[str]:
         )
     ]
 
-_inv_mod._repos_of = _ticket_repos  # (tk_e2ce960988/L3) seam repos cho INV
-
-def _ticket_room(ticket: dict[str, Any]) -> str:
-    """Room team-chat của ticket: epic worktree có room riêng, còn lại → #design."""
-    if ticket.get("worktree_id") or ticket.get("route") == "fullflow":
-        return f"epic-{(ticket.get('id') or '').split('-')[-1]}"
-    return "design"
-
-def _plan_seen(ticket_id: str, room: str, since_ms: int) -> bool:
-    """Room đã có tin [PLAN] nhãn ticket này sau mốc thời gian? Không đọc được
-    room → trả True (không báo giả khi team-chat db thiếu)."""
-    tc = _team_chat_db()
-    if not tc:
-        return True
-    rows = _ro_rows(
-        tc,
-        "SELECT ts FROM messages WHERE room=? AND payload LIKE '%[PLAN]%' "
-        "AND payload LIKE ? AND ts>=? LIMIT 1",
-        (room, f"%[TICKET:{ticket_id}]%", since_ms),
-    )
-    return bool(rows)
+_inv_mod._repos_of = _ticket_repos  # seam repos cho INV
 
 def _org_run_id(org_id: str) -> str:
     rows = _rows("SELECT run_id FROM organizations WHERE id=%s", (org_id,))
@@ -183,7 +152,6 @@ async def _sync_ticket_statuses() -> None:
             except (OrcaRpcError, asyncio.TimeoutError):
                 pass  # ticket đã done — root sót lại chỉ cosmetic, không chặn hội tụ
             _exec("UPDATE tickets SET status='done' WHERE id=%s", (t["id"],))
-            close_ticket_room(t["id"])  # done -> đóng epic room, không mồ côi
             # (item #68) pilot ticket converge → webhook pilot_done (fail im lặng)
             if "Pilot" in (t.get("title") or ""):
                 post_event("pilot_done", {
@@ -235,6 +203,11 @@ async def _sync_ticket_statuses() -> None:
                             break
             if not prev_ok or i == 0:
                 continue  # phase đầu dispatch lúc tạo ticket, không ở 'ready'
+            if k in PHASE_TO_TOUCHPOINT:
+                # Fail-safe RAI guidance enrichment before dispatching build/verify phase
+                await fetch_rai_guidance(
+                    t["org_id"], t["id"], k, t.get("title") or "", actor="harness-watch"
+                )
             if not identity:
                 identity = await _portal_identity()
             try:
@@ -267,47 +240,15 @@ async def advance_tick_loop(interval_s: float | None = None) -> None:
         await asyncio.sleep(interval_s if interval_s is not None else tick_interval_s())
         await advance_tick_once()
 
-_gate_wait_notified: set[str] = set()
-_GATE_HALF_SLA_MIN = {"plan": 120, "ask": 720}
-
-def _emit_gate_waiting(findings: list[dict[str, Any]]) -> None:
-    """(item #68) gates pending quá nửa SLA → post_event gate_waiting 1 lần."""
-    tc = _team_chat_db()
-    if tc is None:
-        return
-    now = int(time.time() * 1000)
-    for g in _ro_rows(tc, "SELECT id, kind, created_at FROM gates WHERE status='pending'"):
-        kind = g.get("kind") or "plan"
-        half = _GATE_HALF_SLA_MIN.get(kind, 120)
-        minutes = (now - (g.get("created_at") or 0)) // 60_000
-        if minutes >= half and g.get("id") not in _gate_wait_notified:
-            _gate_wait_notified.add(g["id"])
-            post_event("gate_waiting", {
-                "ticketId": "",
-                "gateKind": kind,
-                "waitingMinutes": minutes,
-            })
-
 def watchdog_findings() -> list[dict[str, Any]]:
-    """Lưới an toàn cuối: assert invariant trên dữ liệu orca sống.
-
-    Vi phạm → findings cho "Cần bạn" (harness KHÔNG tự sửa — chỉ khoá + hỏi B)."""
+    """Lưới an toàn cuối: assert invariant trên DAG + Neon (single-spine)."""
     findings: list[dict[str, Any]] = []
     tickets = _rows(
         "SELECT id, org_id, route, title, status, worktree_id, root_task_id FROM tickets "
         "WHERE status IN ('running', 'open')"
     )
-    # INV 7 (tk_b3c418e35f staffing-on-create — harness_staffing; delegate qua
-    # binding module này để test monkeypatch được)
-    if _team_chat_db() is not None:
-        findings.extend(staff_orphan_rooms())
-    # (item #68) gate chờ quá nửa SLA → webhook gate_waiting (fire 1 lần/gate,
-    # fail im lặng). SLA gate 4h → 2h; ASK 24h → 12h.
-    _emit_gate_waiting(findings)
     if not tickets:
         return findings
-    # INV1 đếm cả task ready (chờ dispatch): ticket open + ticket running cùng
-    # repo vẫn là song song tiềm năng (bug phát hiện khi smoke 2026-12-22)
     live = _ro_rows(
         _orchestration_db(),
         "SELECT t.id, t.status, t.task_title, d.dispatched_at FROM tasks t "
@@ -316,37 +257,13 @@ def watchdog_findings() -> list[dict[str, Any]]:
     )
     dispatched_ids = {r["id"] for r in live}
     inflight: dict[tuple[str, str], int] = {}
-    # (tk_b895c72e0a/CK1) checkpoint-per-step — finding "Chờ bạn" (GatesBar
-    # render sẵn) cho flagged phase completed chưa approved; SLA 4h trong message.
-    findings.extend(_checkpoint_waiting_findings(
-        tickets, live, PHASE_TEMPLATES,
-        lambda x: f"epic-{x.split('-')[-1]}"))
-    # (tk_e0e4e56e09/anti-stall Tầng 2) INV9 — room stale quá stall_hours → escalate
-    findings.extend(hs.anti_stall_findings(tickets, hs._team_chat_db()))
-    # (tk_e2ce960988/L1.3) INV work-done-ticket-open — delegate L3 module
+    findings.extend(_checkpoint_waiting_findings(tickets, live, PHASE_TEMPLATES))
     findings.extend(work_done_ticket_open(tickets))
-    # (tk_e2ce960988/L3) checkpoint approved mà room im >15ph → escalate
-    findings.extend(post_approval_stall_findings(
-        tickets, hs._team_chat_db(),
-        lambda x: f"epic-{x['id'].split('-')[-1]}"))
-    # (tk_e2ce960988/L1 amendment) resolve gate ngoài portal → backfill
-    # gate_decisions decided_by người thật (portal resolve là đường chuẩn)
-    hs_backfill = hs._team_chat_db()
-    if hs_backfill is not None:
-        from services.api.harness_invariants import (  # noqa: PLC0415
-            backfill_external_gate_approvals,
-        )
-        backfill_external_gate_approvals(hs_backfill)
-    tc = _team_chat_db()  # INV 5: worktree epic mà room chat mở khớp thiếu
-    open_rooms = ({r["id"] for r in _ro_rows(tc, "SELECT id FROM rooms WHERE status='open'")}
-                  if tc else None)
     for t in tickets:
         root = t.get("root_task_id") or ""
         if not root:
             continue
         repos = _ticket_repos(t["id"])
-        template = PHASE_TEMPLATES.get(t.get("route") or "", [])
-        room = _ticket_room(t)
         # INV 1: quickfix dispatched → đúng 1 per (org, repo)
         if t["route"] == "quickfix" and root in dispatched_ids:
             for repo in repos:
@@ -362,43 +279,7 @@ def watchdog_findings() -> list[dict[str, Any]]:
                     "ticketId": t["id"],
                 }
             )
-        # INV 5: room thiếu → bot không có nơi báo cáo (không đọc được db → bỏ qua)
-        if (t["route"] == "fullflow" and t["worktree_id"] and open_rooms is not None
-                and room not in open_rooms):
-            findings.append({
-                "kind": "worktree_stale", "severity": "error", "ticketId": t["id"],
-                "room": room,
-                "message": f"Worktree {t['worktree_id']} chưa có room chat mở (#{room})",
-            })
-        # INV 4: phase bot dispatched mà room chưa có [PLAN] nhãn ticket sau
-        # thời điểm dispatch → bot bỏ qua plan-gate (execute flow bắt buộc plan)
-        for row in live:
-            if row.get("status") != "dispatched" or not str(row.get("task_title") or "").startswith(
-                f"{t['id']}/"
-            ):
-                continue
-            key = str(row.get("task_title") or "").split(" ")[0].split("/", 1)[-1]
-            if next((ph for ph in template if ph["key"] == key), {}).get("kind") != "bot":
-                continue
-            dispatched_at = row.get("dispatched_at") or ""
-            try:
-                since_ms = int(time.mktime(time.strptime(dispatched_at[:19], "%Y-%m-%d %H:%M:%S")) * 1000)
-            except (ValueError, TypeError):
-                continue  # không có mốc thời gian → không đối chiếu được
-            if not _plan_seen(t["id"], room, since_ms):
-                findings.append(
-                    {
-                        "kind": "plan_missing",
-                        "severity": "error",
-                        "message": (
-                            f"Ticket {t['id']} phase {key} đã dispatch nhưng room "
-                            f"#{room} chưa có [PLAN] nhãn ticket — bot bỏ qua plan-gate"
-                        ),
-                        "ticketId": t["id"],
-                        "room": room,
-                    }
-                )
-    # INV 6 (tk_922d6a407d): ticket trùng title trong DAG active — double-book
+    # INV 6: ticket trùng title trong DAG active — double-book
     seen_titles: dict[tuple[str, str], str] = {}
     for t in tickets:
         key = (t["org_id"], (t.get("title") or "").strip().lower())
@@ -427,53 +308,6 @@ def watchdog_findings() -> list[dict[str, Any]]:
                     "repo": repo,
                 }
             )
-    return findings
-
-def chat_help_findings() -> list[dict[str, Any]]:
-    """INV3 — [ASK]/[BLOCKED] bot post room mà chưa ai trả lời → "Cần bạn".
-
-    Portal là nơi điều hành duy nhất: bot hỏi trong room Wakii thì B phải thấy
-    tại portal, không phải mở Wakii. Heuristic chưa trả lời = trong room không
-    có tin SAU tin hỏi từ role khác worker/bot."""
-    tc = _team_chat_db()
-    if not tc:
-        return []
-    msgs = _ro_rows(
-        tc,
-        "SELECT room, sender, payload, ts FROM messages "
-        "WHERE role IN ('worker', 'bot') "
-        "AND (payload LIKE '%[ASK]%' OR payload LIKE '%[BLOCKED]%') "
-        "ORDER BY ts DESC LIMIT 50",
-    )
-    if not msgs:
-        return []
-    replies = _ro_rows(
-        tc,
-        "SELECT room, MAX(ts) AS last_reply_ts FROM messages "
-        "WHERE role NOT IN ('worker', 'bot') GROUP BY room",
-    )
-    last_reply = {r["room"]: r["last_reply_ts"] or 0 for r in replies}
-    findings: list[dict[str, Any]] = []
-    seen_rooms: set[str] = set()
-    for m in msgs:
-        room = m["room"]
-        if room in seen_rooms:
-            continue  # 1 room = 1 finding (tin mới nhất chưa xử)
-        seen_rooms.add(room)
-        if m["ts"] <= last_reply.get(room, 0):
-            continue  # đã có người (captain/owner/wakii) trả lời sau tin hỏi
-        try:
-            text = json.loads(m["payload"]).get("text") or ""
-        except (json.JSONDecodeError, TypeError):
-            text = ""
-        findings.append(
-            {
-                "kind": "bot_ask",
-                "severity": "warn",
-                "message": f"#{room}: {text[:160]}",
-                "room": room,
-            }
-        )
     return findings
 
 def record_gate_decision(gate_id: str, ticket_id: str, email: str, action: str, note: str) -> None:

@@ -16,86 +16,193 @@ export function classify(text: string): Msg["kind"] {
   return "text";
 }
 
-// ── inline: `code` + **bold** ───────────────────────────────────────────────
-function renderInline(text: string, keyBase: string) {
-  const segs = text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
+function isSafeUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === "http:" || parsed.protocol === "https:" || parsed.protocol === "mailto:";
+  } catch {
+    return false;
+  }
+}
+
+// ── inline: `code` / [link](url) / ***bi*** / **bold** / ~~strike~~ / *em* ──
+const INLINE_RE =
+  /(`[^`\n]+`|\[[^\]]+\]\([^)\s]+\)|\*\*\*[^*\n]+\*\*\*|\*\*[^*\n]+\*\*|__[^_\n]+__|~~[^~\n]+~~|\*[^*\s][^*\n]*\*|\*[^*\s]\*|(?<![A-Za-z0-9])_[^_\s][^_\n]*_(?![A-Za-z0-9]))/g;
+
+function renderInline(text: string, keyBase: string): React.ReactNode[] {
+  const segs = text.split(INLINE_RE);
   return segs.map((s, i) => {
     const k = `${keyBase}-${i}`;
-    if (s.startsWith("`") && s.endsWith("`") && s.length > 2) {
+    if (!s) return null;
+    if (s.startsWith("`") && s.endsWith("`") && s.length >= 2) {
       return <code key={k} className="bbgo-inline-code">{s.slice(1, -1)}</code>;
     }
-    if (s.startsWith("**") && s.endsWith("**") && s.length > 4) {
-      return <strong key={k} className="bbgo-md-strong">{s.slice(2, -2)}</strong>;
+    if (s.startsWith("[")) {
+      const lm = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(s);
+      if (lm && isSafeUrl(lm[2])) {
+        return (
+          <a key={k} href={lm[2]} target="_blank" rel="noopener noreferrer"
+             className="underline underline-offset-2 opacity-90 hover:opacity-100"
+             style={{ color: "#38bdf8" }}>
+            {lm[1]}
+          </a>
+        );
+      }
+    }
+    if (s.startsWith("***") && s.endsWith("***") && s.length > 6) {
+      return <strong key={k} className="bbgo-md-strong"><em>{renderInline(s.slice(3, -3), k)}</em></strong>;
+    }
+    if ((s.startsWith("**") && s.endsWith("**") && s.length > 4) || (s.startsWith("__") && s.endsWith("__") && s.length > 4)) {
+      return <strong key={k} className="bbgo-md-strong">{renderInline(s.slice(2, -2), k)}</strong>;
+    }
+    if (s.startsWith("~~") && s.endsWith("~~") && s.length > 4) {
+      return <del key={k} className="opacity-70">{renderInline(s.slice(2, -2), k)}</del>;
+    }
+    if ((s.startsWith("*") && s.endsWith("*") && s.length > 2) || (s.startsWith("_") && s.endsWith("_") && s.length > 2)) {
+      return <em key={k} className="italic">{renderInline(s.slice(1, -1), k)}</em>;
     }
     return <span key={k}>{s}</span>;
   });
 }
 
-// ── block parser: fence / heading / bullet / ordered / quote / hr / para ────
+// ── block parser: fence / heading / table / task / ul / ol / quote / hr / p ─
+type Align = "left" | "center" | "right";
 type Block =
-  | { t: "code"; body: string }
+  | { t: "code"; lang: string; body: string }
   | { t: "h"; level: number; body: string }
-  | { t: "ul"; items: string[] }
-  | { t: "ol"; items: string[] }
+  | { t: "table"; headers: string[]; aligns: Align[]; rows: string[][] }
+  | { t: "task"; items: { done: boolean; text: string }[] }
+  | { t: "ul"; items: { text: string; indent: number }[] }
+  | { t: "ol"; items: { text: string; indent: number }[] }
   | { t: "quote"; body: string }
   | { t: "hr" }
   | { t: "p"; body: string };
 
+function splitTableRow(line: string): string[] {
+  const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
+  return trimmed.split("|").map((c) => c.trim());
+}
+
+function isTableSeparator(line: string): Align[] | null {
+  const trimmed = line.trim();
+  if (!trimmed.includes("|") && !trimmed.includes("-")) return null;
+  const cells = splitTableRow(trimmed);
+  if (cells.length === 0) return null;
+  const aligns: Align[] = [];
+  for (const c of cells) {
+    if (!/^:?-{2,}:?$/.test(c)) return null;
+    if (c.startsWith(":") && c.endsWith(":")) aligns.push("center");
+    else if (c.endsWith(":")) aligns.push("right");
+    else aligns.push("left");
+  }
+  return aligns;
+}
+
 function parseBlocks(text: string): Block[] {
   const blocks: Block[] = [];
-  const fenceParts = text.split(/```/);
-  fenceParts.forEach((part, idx) => {
-    if (idx % 2 === 1) {
-      blocks.push({ t: "code", body: part.replace(/^[a-zA-Z0-9_-]*\n/, "").trim() });
-      return;
+  const normalized = text.replace(/\r\n/g, "\n");
+  const lines = normalized.split("\n");
+  let para: string[] = [];
+
+  const flush = () => {
+    if (para.length) {
+      blocks.push({ t: "p", body: para.join("\n") });
+      para = [];
     }
-    const lines = part.split("\n");
-    let para: string[] = [];
-    const flush = () => {
-      if (para.length) {
-        blocks.push({ t: "p", body: para.join("\n") });
-        para = [];
+  };
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const raw = lines[i];
+    const line = raw.trimEnd();
+    const trimmed = line.trim();
+
+    // fenced code block (``` or ~~~)
+    const fence = /^(`{3,}|~{3,})([a-zA-Z0-9_+-]*)\s*$/.exec(trimmed);
+    if (fence) {
+      flush();
+      const marker = fence[1];
+      const lang = fence[2] || "";
+      const bodyLines: string[] = [];
+      let j = i + 1;
+      while (j < lines.length && !lines[j].trim().startsWith(marker)) {
+        bodyLines.push(lines[j]);
+        j += 1;
       }
-    };
-    for (const raw of lines) {
-      const line = raw.trimEnd();
-      const t = line.trim();
-      if (!t) { flush(); continue; }
-      const h = /^(#{1,4})\s+(.*)$/.exec(t);
-      if (h) { flush(); blocks.push({ t: "h", level: h[1].length, body: h[2] }); continue; }
-      if (/^(-{3,}|\*{3,}|_{3,})$/.test(t)) { flush(); blocks.push({ t: "hr" }); continue; }
-      const ul = /^[-*•]\s+(.*)$/.exec(t);
-      if (ul) {
-        flush();
-        const last = blocks[blocks.length - 1];
-        if (last?.t === "ul") last.items.push(ul[1]);
-        else blocks.push({ t: "ul", items: [ul[1]] });
-        continue;
-      }
-      const ol = /^\d+[.)]\s+(.*)$/.exec(t);
-      if (ol) {
-        flush();
-        const last = blocks[blocks.length - 1];
-        if (last?.t === "ol") last.items.push(ol[1]);
-        else blocks.push({ t: "ol", items: [ol[1]] });
-        continue;
-      }
-      const q = /^>\s?(.*)$/.exec(t);
-      if (q) {
-        flush();
-        const last = blocks[blocks.length - 1];
-        if (last?.t === "quote") last.body += `\n${q[1]}`;
-        else blocks.push({ t: "quote", body: q[1] });
-        continue;
-      }
-      para.push(line);
+      blocks.push({ t: "code", lang, body: bodyLines.join("\n") });
+      i = j;
+      continue;
     }
-    flush();
-  });
+
+    if (!trimmed) { flush(); continue; }
+
+    // GFM table
+    if (trimmed.includes("|") && i + 1 < lines.length) {
+      const aligns = isTableSeparator(lines[i + 1]);
+      if (aligns) {
+        flush();
+        const headers = splitTableRow(trimmed);
+        const rows: string[][] = [];
+        let j = i + 2;
+        while (j < lines.length && lines[j].trim().includes("|") && lines[j].trim().length > 0) {
+          rows.push(splitTableRow(lines[j]));
+          j += 1;
+        }
+        blocks.push({ t: "table", headers, aligns, rows });
+        i = j - 1;
+        continue;
+      }
+    }
+
+    const h = /^(#{1,6})\s+(.*)$/.exec(trimmed);
+    if (h) { flush(); blocks.push({ t: "h", level: Math.min(h[1].length, 4), body: h[2] }); continue; }
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) { flush(); blocks.push({ t: "hr" }); continue; }
+
+    const indent = Math.min(3, Math.floor((/^(\s*)/.exec(raw)?.[1].length ?? 0) / 2));
+
+    const task = /^[-*•]\s+\[([ xX])\]\s+(.*)$/.exec(trimmed);
+    if (task) {
+      flush();
+      const item = { done: task[1].toLowerCase() === "x", text: task[2] };
+      const last = blocks[blocks.length - 1];
+      if (last?.t === "task") last.items.push(item);
+      else blocks.push({ t: "task", items: [item] });
+      continue;
+    }
+
+    const ul = /^[-*•]\s+(.*)$/.exec(trimmed);
+    if (ul) {
+      flush();
+      const last = blocks[blocks.length - 1];
+      if (last?.t === "ul") last.items.push({ text: ul[1], indent });
+      else blocks.push({ t: "ul", items: [{ text: ul[1], indent }] });
+      continue;
+    }
+
+    const ol = /^\d+[.)]\s+(.*)$/.exec(trimmed);
+    if (ol) {
+      flush();
+      const last = blocks[blocks.length - 1];
+      if (last?.t === "ol") last.items.push({ text: ol[1], indent });
+      else blocks.push({ t: "ol", items: [{ text: ol[1], indent }] });
+      continue;
+    }
+
+    const q = /^>\s?(.*)$/.exec(trimmed);
+    if (q) {
+      flush();
+      const last = blocks[blocks.length - 1];
+      if (last?.t === "quote") last.body += `\n${q[1]}`;
+      else blocks.push({ t: "quote", body: q[1] });
+      continue;
+    }
+
+    para.push(line);
+  }
+  flush();
   return blocks;
 }
 
-function Md({ text }: { text: string }) {
+export function MarkdownText({ text }: { text: string }) {
   const blocks = parseBlocks(text);
   return (
     <div className="bbgo-md">
@@ -103,23 +210,88 @@ function Md({ text }: { text: string }) {
         const k = `b${i}`;
         switch (b.t) {
           case "code":
-            return <pre key={k} className="bbgo-code">{b.body}</pre>;
+            return (
+              <div key={k} className="my-1 overflow-hidden rounded-lg border border-white/10 bg-black/40">
+                {b.lang && (
+                  <div className="border-b border-white/10 bg-white/5 px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider text-white/50">
+                    {b.lang}
+                  </div>
+                )}
+                <pre className="bbgo-code m-0 overflow-x-auto border-0 bg-transparent p-2.5 whitespace-pre">
+                  <code>{b.body}</code>
+                </pre>
+              </div>
+            );
           case "h":
             return <p key={k} className={`bbgo-md-h bbgo-md-h${b.level}`}>{renderInline(b.body, k)}</p>;
+          case "table":
+            return (
+              <div key={k} className="my-1 overflow-x-auto rounded-lg border border-white/10">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead className="bg-white/5">
+                    <tr>
+                      {b.headers.map((h, j) => (
+                        <th key={j}
+                            className={`border-b border-white/10 px-2.5 py-1.5 font-semibold text-white/90 ${
+                              b.aligns[j] === "right" ? "text-right" : b.aligns[j] === "center" ? "text-center" : "text-left"
+                            }`}>
+                          {renderInline(h, `${k}-h-${j}`)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {b.rows.map((row, r) => (
+                      <tr key={r} className="border-b border-white/5 last:border-b-0">
+                        {b.headers.map((_, j) => (
+                          <td key={j}
+                              className={`px-2.5 py-1.5 align-top text-white/80 ${
+                                b.aligns[j] === "right" ? "text-right" : b.aligns[j] === "center" ? "text-center" : "text-left"
+                              }`}>
+                            {renderInline(row[j] ?? "", `${k}-r-${r}-${j}`)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          case "task":
+            return (
+              <ul key={k} className="m-0 flex list-none flex-col gap-1 pl-1">
+                {b.items.map((it, j) => (
+                  <li key={j} className="flex items-start gap-2">
+                    <span aria-hidden className="mt-0.5 text-xs" style={{ color: it.done ? "#4ade80" : "rgba(255,255,255,0.4)" }}>
+                      {it.done ? "☑" : "☐"}
+                    </span>
+                    <span className={it.done ? "opacity-75 line-through" : ""}>{renderInline(it.text, `${k}-${j}`)}</span>
+                  </li>
+                ))}
+              </ul>
+            );
           case "ul":
             return (
               <ul key={k} className="bbgo-md-ul">
-                {b.items.map((it, j) => <li key={j}>{renderInline(it, `${k}-${j}`)}</li>)}
+                {b.items.map((it, j) => (
+                  <li key={j} className={it.indent === 1 ? "ml-4" : it.indent === 2 ? "ml-8" : it.indent >= 3 ? "ml-12" : ""}>
+                    {renderInline(it.text, `${k}-${j}`)}
+                  </li>
+                ))}
               </ul>
             );
           case "ol":
             return (
               <ol key={k} className="bbgo-md-ol">
-                {b.items.map((it, j) => <li key={j}>{renderInline(it, `${k}-${j}`)}</li>)}
+                {b.items.map((it, j) => (
+                  <li key={j} className={it.indent === 1 ? "ml-4" : it.indent === 2 ? "ml-8" : it.indent >= 3 ? "ml-12" : ""}>
+                    {renderInline(it.text, `${k}-${j}`)}
+                  </li>
+                ))}
               </ol>
             );
           case "quote":
-            return <blockquote key={k} className="bbgo-md-quote">{renderInline(b.body, k)}</blockquote>;
+            return <blockquote key={k} className="bbgo-md-quote whitespace-pre-wrap">{renderInline(b.body, k)}</blockquote>;
           case "hr":
             return <hr key={k} className="bbgo-md-hr" />;
           default:
@@ -128,6 +300,10 @@ function Md({ text }: { text: string }) {
       })}
     </div>
   );
+}
+
+function Md({ text }: { text: string }) {
+  return <MarkdownText text={text} />;
 }
 
 export function ChatMessage({ msg, botName }: { msg: Msg; botName: string }) {
