@@ -427,6 +427,10 @@
     "defaultMessage": "Điều hướng chính",
     "description": "aria-label của thanh điều hướng"
   },
+  "shell.office.nav": {
+    "defaultMessage": "Văn phòng 3D",
+    "description": "Nút mở văn phòng ảo 3D"
+  },
   "shell.orgs.add": {
     "defaultMessage": "Thêm",
     "description": "Nút thêm"

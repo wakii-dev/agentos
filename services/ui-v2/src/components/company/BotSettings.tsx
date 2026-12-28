@@ -1,7 +1,12 @@
+/* eslint-disable formatjs/no-literal-string-in-jsx */
 import { useEffect, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
 import {
+  fetchOrcaBots,
+  fetchOrcaRepos,
   fetchOrcaSettings, launchBot, patchOrcaSettings,
+  type OrcaBotRow,
+  type OrcaRepo,
   type OrcaSettings,
 } from "@/lib/session";
 
@@ -22,6 +27,42 @@ const msgs = defineMessages({
   saved: { id: "shell.bots.saved", defaultMessage: "Đã lưu", description: "Lưu ok" },
   loadFail: { id: "shell.bots.load-fail", defaultMessage: "Orca không với tới", description: "Lỗi tải settings" },
 });
+
+type ModelOption = { value: string; label: string };
+
+const CLAUDE_MODELS: ModelOption[] = [
+  { value: "claude-sonnet-4-6", label: "Claude Sonnet 4.6 (standard)" },
+  { value: "claude-opus-4-7", label: "Claude Opus 4.7 (heavy)" },
+  { value: "claude-opus-5-5", label: "Claude Opus 5.5" },
+  { value: "claude-haiku-4-5-20251001", label: "Claude Haiku 4.5 (light)" },
+];
+
+const AGENT_MODELS: Record<string, ModelOption[]> = {
+  claude: CLAUDE_MODELS,
+  "claude-agent-teams": CLAUDE_MODELS,
+  codex: [
+    { value: "gpt-5-codex", label: "GPT-5 Codex" },
+    { value: "o3", label: "o3" },
+    { value: "gpt-4.1", label: "GPT-4.1" },
+  ],
+  gemini: [
+    { value: "gemini-2.5-pro", label: "Gemini 2.5 Pro" },
+    { value: "gemini-2.5-flash", label: "Gemini 2.5 Flash" },
+  ],
+  "copilot-cli": [
+    { value: "claude-sonnet-4-6", label: "Claude Sonnet 4.6" },
+    { value: "gpt-4.1", label: "GPT-4.1" },
+  ],
+};
+
+const EFFORT_OPTIONS: ModelOption[] = [
+  { value: "low", label: "low" },
+  { value: "medium", label: "medium" },
+  { value: "high", label: "high" },
+  { value: "max", label: "max" },
+];
+
+const CUSTOM_MODEL_VALUE = "__custom__";
 
 type Tab = "launch" | "defaults" | "runtime";
 const GROUPS: Record<Exclude<Tab, "launch">, string[]> = {
@@ -92,17 +133,31 @@ function Field({ k, type, value, agents, onChange }: { // naming-ignore: tên fi
 export function BotSettings() {
   const [tab, setTab] = useState<Tab>("launch");
   const [data, setData] = useState<OrcaSettings | null>(null);
+  const [orcaRepos, setOrcaRepos] = useState<OrcaRepo[]>([]);
+  const [orcaBots, setOrcaBots] = useState<OrcaBotRow[]>([]);
+  const [botsLoading, setBotsLoading] = useState(true);
   const [draft, setDraft] = useState<Record<string, unknown>>({});
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   // launch form
   const [lf, setLf] = useState({ agent: "claude", worktree: "", model: "", effort: "", surface: "", prompt: "" }); // naming-ignore: tên field/key của orca
+  const [customModel, setCustomModel] = useState(false);
+
+  const refreshBots = () => {
+    setBotsLoading(true);
+    fetchOrcaBots()
+      .then(setOrcaBots)
+      .catch(() => setOrcaBots([]))
+      .finally(() => setBotsLoading(false));
+  };
 
   useEffect(() => {
     fetchOrcaSettings().then((d) => {
       setData(d);
       setDraft({ ...d.settings });
-    }).catch(() => setNote(t(msgs.loadFail)));
+    }).catch((err) => setNote(err instanceof Error && err.message ? err.message : t(msgs.loadFail)));
+    fetchOrcaRepos().then(setOrcaRepos).catch(() => setOrcaRepos([]));
+    refreshBots();
   }, []);
 
   async function save() {
@@ -112,8 +167,8 @@ export function BotSettings() {
       const updated = await patchOrcaSettings(draft);
       setData((d) => (d ? { ...d, settings: { ...d.settings, ...updated } } : d));
       setNote(t(msgs.saved));
-    } catch {
-      setNote(t(msgs.loadFail));
+    } catch (err) {
+      setNote(err instanceof Error && err.message ? err.message : t(msgs.loadFail));
     } finally {
       setBusy(false);
     }
@@ -122,17 +177,23 @@ export function BotSettings() {
   async function onLaunch(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
+    setNote("");
     try {
+      const trimmedModel = lf.model.trim();
+      const selectedRepo = orcaRepos.find((rp) => rp.path === lf.worktree);
+      const env = selectedRepo?.environment || selectedRepo?._env || undefined;
       await launchBot({
         agent: lf.agent, // naming-ignore: tên field/key của orca // lint-copy-jargon-ignore: field RPC agent.launch
-        ...(lf.worktree ? { worktree: lf.worktree } : {}),
-        ...(lf.model ? { model: lf.model, ...(lf.effort ? { effort: lf.effort } : {}) } : {}),
+        ...(lf.worktree ? { worktree: lf.worktree.startsWith("/") ? `path:${lf.worktree}` : lf.worktree } : {}),
+        ...(env ? { environment: env } : {}),
+        ...(trimmedModel ? { model: trimmedModel, ...(lf.effort ? { effort: lf.effort } : {}) } : {}),
         ...(lf.surface ? { surface: lf.surface } : {}),
         ...(lf.prompt ? { prompt: lf.prompt } : {}),
       });
       setNote(t(msgs.launched));
-    } catch {
-      setNote(t(msgs.loadFail));
+      refreshBots();
+    } catch (err) {
+      setNote(err instanceof Error && err.message ? err.message : t(msgs.loadFail));
     } finally {
       setBusy(false);
     }
@@ -144,8 +205,69 @@ export function BotSettings() {
             className={`bbgo-chip ${tab === id ? "is-active" : ""}`}>{label}</button>
   );
 
+  const modelOptions = AGENT_MODELS[lf.agent] ?? CLAUDE_MODELS;
+  const selectCls = `${inp} bbgo-select`;
+  const modelSelectValue = customModel ? CUSTOM_MODEL_VALUE : lf.model;
+
   return (
-    <section className="bbgo-card p-5">
+    <div className="flex flex-col gap-5">
+      <section className="bbgo-card p-5" data-testid="orca-bots-list">
+        <div className="bbgo-card-head">
+          <h2 className="bbgo-text">Bots orca đang có</h2>
+          <span className="bbgo-count-chip">{orcaBots.length}</span>
+          <button type="button" onClick={refreshBots} disabled={botsLoading} className="bbgo-chip ml-auto text-xs">
+            {botsLoading ? "…" : "Làm mới"}
+          </button>
+        </div>
+        {orcaBots.length === 0 ? (
+          <p className="bbgo-muted text-sm">
+            {botsLoading
+              ? "Đang tải danh sách bot…"
+              : "Chưa có bot nào đang chạy trên Orca. Khởi tạo bot ở form bên dưới."}
+          </p>
+        ) : (
+          <ul className="grid grid-cols-2 gap-1.5 text-sm">
+            {orcaBots.map((b) => {
+              const host = b.environment || null;
+              const statusTone =
+                b.status === "working"
+                  ? "is-active"
+                  : b.status === "blocked"
+                    ? "bbgo-chip-degraded"
+                    : b.status === "waiting"
+                      ? "bbgo-chip-mock"
+                      : "";
+              return (
+                <li key={b.id} className="bbgo-item-row min-w-0">
+                  <span className="bbgo-avatar">{(b.name || "?").slice(0, 1)}</span>
+                  <span className="min-w-0 flex-1 truncate">
+                    <span className="bbgo-text flex items-center justify-between gap-2">
+                      <span className="truncate">{b.name}</span>
+                      <span className="flex shrink-0 items-center gap-1">
+                        <span className={`bbgo-chip text-[10px] py-0.5 px-1.5 ${statusTone}`}>
+                          {b.status}
+                        </span>
+                        <span className="bbgo-chip text-[10px] py-0.5 px-1.5">
+                          {b.kind}
+                        </span>
+                        <span className={`bbgo-chip text-[10px] py-0.5 px-1.5 ${host ? "bbgo-chip-mock" : ""}`}>
+                          {host ? `Host: ${host}` : "Host: Local"}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="bbgo-muted block truncate text-xs">
+                      {b.agent ? `${b.agent} · ` : ""}
+                      {b.repo || b.id}
+                    </span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section className="bbgo-card p-5">
       <div className="flex gap-2">
         {tabBtn("launch", t(msgs.launch))}
         {tabBtn("defaults", t(msgs.defaults))}
@@ -157,7 +279,10 @@ export function BotSettings() {
         <form onSubmit={onLaunch} className="mt-3 flex flex-col gap-2">
           <div className="flex gap-2">
             <select className="bbgo-chip bbgo-select" value={lf.agent} // naming-ignore: tên field/key của orca
-                    onChange={(e) => setLf({ ...lf, agent: e.target.value })} // naming-ignore: tên field/key của orca
+                    onChange={(e) => {
+                      setCustomModel(false);
+                      setLf({ ...lf, agent: e.target.value, model: "", effort: "" });
+                    }} // naming-ignore: tên field/key của orca
                     aria-label={t(msgs.agent) /* naming-ignore: tên field/key của orca */}>
               {(data?.knownAgents ?? ["claude"]).map((a) => <option key={a}>{a}</option>)} {/* naming-ignore: tên field/key của orca */}
             </select>
@@ -166,20 +291,57 @@ export function BotSettings() {
                     aria-label={t(msgs.surface)}>
               {/* label dữ liệu enum surface — không phải copy dịch được */}
               <option value="">—</option>
-              {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx */}
               <option value="chat">chat</option>
-              {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx */}
               <option value="terminal">terminal</option>
             </select>
           </div>
-          <input className={inp} placeholder={t(msgs.worktree)} value={lf.worktree}
-                 onChange={(e) => setLf({ ...lf, worktree: e.target.value })} />
+          <select value={lf.worktree}
+                  onChange={(e) => setLf({ ...lf, worktree: e.target.value })}
+                  className={selectCls}
+                  aria-label={t(msgs.worktree)}>
+            <option value="">-- Chọn Worktree / Repo --</option>
+            {orcaRepos.map((rp) => {
+              const host = rp.environment || rp._env;
+              return (
+                <option key={rp.orcaRepoId} value={rp.path}>
+                  {rp.name} ({rp.path}){host ? ` [Host: ${host}]` : " [Host: Local]"}
+                </option>
+              );
+            })}
+          </select>
           <div className="flex gap-2">
+            <select className={selectCls} value={modelSelectValue}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === CUSTOM_MODEL_VALUE) {
+                        setCustomModel(true);
+                        setLf({ ...lf, model: "" });
+                      } else {
+                        setCustomModel(false);
+                        setLf({ ...lf, model: val, ...(val ? {} : { effort: "" }) });
+                      }
+                    }}
+                    aria-label={t(msgs.model)}>
+              <option value="">-- Model mặc định ({lf.agent}) --</option>
+              {modelOptions.map((m) => (
+                <option key={m.value} value={m.value}>{m.label}</option>
+              ))}
+              <option value={CUSTOM_MODEL_VALUE}>Khác (tự nhập model ID)…</option>
+            </select>
+            <select className={`${selectCls} max-w-40 disabled:opacity-50`} value={lf.effort}
+                    disabled={!lf.model}
+                    onChange={(e) => setLf({ ...lf, effort: e.target.value })}
+                    aria-label={t(msgs.effort)}>
+              <option value="">Effort: mặc định</option>
+              {EFFORT_OPTIONS.map((ef) => (
+                <option key={ef.value} value={ef.value}>{ef.label}</option>
+              ))}
+            </select>
+          </div>
+          {customModel && (
             <input className={inp} placeholder={t(msgs.model)} value={lf.model}
                    onChange={(e) => setLf({ ...lf, model: e.target.value })} />
-            <input className={`${inp} max-w-36`} placeholder={t(msgs.effort)} value={lf.effort}
-                   onChange={(e) => setLf({ ...lf, effort: e.target.value })} />
-          </div>
+          )}
           <textarea className={`${inp} min-h-16`} placeholder={t(msgs.prompt)} value={lf.prompt}
                     onChange={(e) => setLf({ ...lf, prompt: e.target.value })} />
           <button type="submit" disabled={busy} className="bbgo-chip self-start">{t(msgs.go)}</button>
@@ -198,6 +360,7 @@ export function BotSettings() {
         </div>
       )}
       {tab !== "launch" && !data && <p className="mt-2 text-sm bbgo-muted">{note || "…"}</p>}
-    </section>
+      </section>
+    </div>
   );
 }

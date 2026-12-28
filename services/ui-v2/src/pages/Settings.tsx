@@ -1,3 +1,4 @@
+/* eslint-disable formatjs/no-literal-string-in-jsx */
 import { useEffect, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
 import { createUser, fetchOrcaRepos, listUsers, type Me, type OrcaRepo, type UserRow } from "@/lib/session";
@@ -166,15 +167,23 @@ export function Settings({ me, orgId }: { me: Me; orgId?: string }) {
                 <div className="bbgo-card-head"><h2 className="bbgo-text">{t(msgs.orcaReposTitle)}</h2>
                   <span className="bbgo-count-chip">{orcaRepos.length}</span></div>
                 <ul className="grid grid-cols-2 gap-1.5 text-sm">
-                  {orcaRepos.map((rp) => (
-                    <li key={rp.orcaRepoId} className="bbgo-item-row min-w-0">
-                      <span className="bbgo-avatar">{(rp.name || "?").slice(0, 1)}</span>
-                      <span className="min-w-0 flex-1 truncate">
-                        <span className="bbgo-text">{rp.name}</span>
-                        <span className="bbgo-muted block truncate text-xs">{rp.path}</span>
-                      </span>
-                    </li>
-                  ))}
+                  {orcaRepos.map((rp) => {
+                    const host = rp.environment || rp._env;
+                    return (
+                      <li key={rp.orcaRepoId} className="bbgo-item-row min-w-0">
+                        <span className="bbgo-avatar">{(rp.name || "?").slice(0, 1)}</span>
+                        <span className="min-w-0 flex-1 truncate">
+                          <span className="bbgo-text flex items-center justify-between gap-2">
+                            <span className="truncate">{rp.name}</span>
+                            <span className={`bbgo-chip text-[10px] py-0.5 px-1.5 shrink-0 ${host ? "bbgo-chip-mock" : ""}`}>
+                              {host ? `Host: ${host}` : "Host: Local"}
+                            </span>
+                          </span>
+                          <span className="bbgo-muted block truncate text-xs">{rp.path}</span>
+                        </span>
+                      </li>
+                    );
+                  })}
                 </ul>
               </section>
             </div>

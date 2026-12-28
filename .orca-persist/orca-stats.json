@@ -1,1 +1,1 @@
-{"schemaVersion":1,"events":[],"aggregates":{"totalAgentsSpawned":0,"totalPRsCreated":0,"totalAgentTimeMs":0,"countedPRs":[],"firstEventAt":null}}
+{"schemaVersion":1,"events":[],"aggregates":{"totalAgentsSpawned":1,"totalPRsCreated":0,"totalAgentTimeMs":2405,"countedPRs":[],"firstEventAt":1798473362787}}

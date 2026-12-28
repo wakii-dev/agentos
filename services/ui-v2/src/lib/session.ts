@@ -120,13 +120,46 @@ export async function addOrgRepo(orgId: string, repoId: string): Promise<void> {
 }
 
 /** Checkout git orca biết (repo.list) — nguồn gắn repo vào org. */
-export type OrcaRepo = { orcaRepoId: string; name: string; path: string; url: string };
+export type OrcaRepo = {
+  orcaRepoId: string;
+  name: string;
+  path: string;
+  url: string;
+  environment?: string | null;
+  _env?: string | null;
+};
 
 export async function fetchOrcaRepos(): Promise<OrcaRepo[]> {
   const res = await fetch(`${API_BASE}/orca/repos`, { credentials: "include" });
   if (!res.ok) throw new Error(`orca repos ${res.status}`);
   const body = (await res.json()) as { repos: OrcaRepo[] };
   return body.repos ?? [];
+}
+
+/** Danh sách bots/agents/terminals thật trên Orca cho trang Cài đặt > Bots. */
+export type OrcaBotRow = {
+  id: string;
+  name: string;
+  kind: "chat" | "terminal";
+  agent?: string | null;
+  status: string;
+  repo: string;
+  environment?: string | null;
+};
+
+export async function fetchOrcaBots(): Promise<OrcaBotRow[]> {
+  const res = await fetch(`${API_BASE}/company/live`, { credentials: "include" });
+  if (!res.ok) throw new Error(await readApiError(res, `live ${res.status}`));
+  const body = (await res.json()) as { bots?: OrcaBotRow[] };
+  return (body.bots ?? []).map((b) => ({
+    id: b.id,
+    name: b.name,
+    kind: b.kind === "terminal" ? "terminal" : "chat",
+    agent: b.agent ?? null,
+    status: b.status || "idle",
+    repo: b.repo || "",
+    environment: b.environment ?? null,
+  }));
 }
 
 export async function addOrgRepoOrca(orgId: string, orcaRepoId: string): Promise<void> {
@@ -181,8 +214,8 @@ export type LiveBot = { id: string; name: string };
 
 export async function fetchLiveBots(): Promise<LiveBot[]> {
   const res = await fetch(`${API_BASE}/company/live`, { credentials: "include" });
-  if (!res.ok) throw new Error(`live ${res.status}`);
-  const body = (await res.json()) as { bots: { id: string; name: string }[] };
+  if (!res.ok) throw new Error(await readApiError(res, `live ${res.status}`));
+  const body = (await res.json()) as { bots?: { id: string; name: string }[] };
   return (body.bots ?? []).map((b) => ({ id: b.id, name: b.name }));
 }
 
@@ -378,7 +411,7 @@ export type OrcaSettings = {
 
 export async function fetchOrcaSettings(): Promise<OrcaSettings> {
   const res = await fetch(`${API_BASE}/orca-settings`, { credentials: "include" });
-  if (!res.ok) throw new Error(`settings ${res.status}`);
+  if (!res.ok) throw new Error(await readApiError(res, `settings ${res.status}`));
   return (await res.json()) as OrcaSettings;
 }
 
@@ -389,13 +422,13 @@ export async function patchOrcaSettings(patch: Record<string, unknown>): Promise
     credentials: "include",
     body: JSON.stringify({ patch }),
   });
-  if (!res.ok) throw new Error(`settings ${res.status}`);
+  if (!res.ok) throw new Error(await readApiError(res, `settings ${res.status}`));
   const body = (await res.json()) as { updated: Record<string, unknown> };
   return body.updated;
 }
 
 export async function launchBot(input: {
-  agent: string; worktree?: string; model?: string; effort?: string; surface?: string; prompt?: string; // naming-ignore: tên field/key của orca
+  agent: string; worktree?: string; model?: string; effort?: string; surface?: string; prompt?: string; environment?: string; // naming-ignore: tên field/key của orca
 }): Promise<unknown> {
   const res = await fetch(`${API_BASE}/bots/launch`, {
     method: "POST",
@@ -403,7 +436,7 @@ export async function launchBot(input: {
     credentials: "include",
     body: JSON.stringify(input),
   });
-  if (!res.ok) throw new Error(`launch ${res.status}`);
+  if (!res.ok) throw new Error(await readApiError(res, `launch ${res.status}`));
   return res.json();
 }
 

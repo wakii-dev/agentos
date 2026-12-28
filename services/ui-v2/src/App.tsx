@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
 import { createOrg, fetchGates, fetchMe, fetchOrgs, fetchWatchdog, logout, resolveGate, type Me, type OrgRow, type WatchFinding } from "@/lib/session";
 import { useCompanySnapshot } from "@/lib/useCompanySnapshot";
@@ -11,6 +11,7 @@ import type { OrcaStatus, PendingGate } from "@/lib/companyTypes";
 import { Login } from "@/pages/Login";
 import { Settings } from "@/pages/Settings";
 import { TicketBoard } from "@/pages/TicketBoard";
+import { VirtualOffice } from "@/components/office/VirtualOffice";
 
 const msgs = defineMessages({
   logout: { id: "shell.logout", defaultMessage: "Đăng xuất", description: "Nút đăng xuất" },
@@ -23,6 +24,7 @@ const msgs = defineMessages({
   tickets: { id: "shell.tickets.nav", defaultMessage: "Ticket Board", description: "Nút mở Ticket Board & Duyệt Gate" },
   orgPick: { id: "shell.orgs.pick", defaultMessage: "Chọn dự án", description: "Aria-label org switcher" },
   backToMap: { id: "shell.map.back", defaultMessage: "Bản đồ", description: "Nút quay lại bản đồ" },
+  office: { id: "shell.office.nav", defaultMessage: "Văn phòng 3D", description: "Nút mở văn phòng ảo 3D" },
   newTicket: { id: "shell.ticket.new", defaultMessage: "Tạo ticket", description: "Nút mở form tạo ticket harness" },
   defaultOrgName: { id: "shell.orgs.default-name", defaultMessage: "Dự án chính", description: "Tên org mặc định tự tạo khi admin chưa có org nào" },
   noOrgHint: { id: "shell.orgs.none", defaultMessage: "chưa có dự án — liên hệ quản trị", description: "Member chưa thuộc org nào" },
@@ -40,15 +42,89 @@ export default function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [selectedId, selectId] = useState<string | null>(null);
   const [filter, setFilter] = useState<OrcaStatus | "all">("all");
-  const [view, setView] = useState<"map" | "tickets" | "settings">("map");
+  const [view, setView] = useState<"map" | "office" | "tickets" | "settings">("office");
   const [showMyTasks, setShowMyTasks] = useState(false);
   const [showTicketForm, setShowTicketForm] = useState(false);
+  const [topBarVisible, setTopBarVisible] = useState(false);
   const [gates, setGates] = useState<PendingGate[]>([]);
   const [findings, setFindings] = useState<WatchFinding[]>([]);
   const [sentGateIds, setSentGateIds] = useState<Set<string>>(new Set());
   const [orgs, setOrgs] = useState<OrgRow[]>([]);
   const [activeOrgId, setActiveOrgId] = useState<string>("");
   const snap = useCompanySnapshot();
+  const viewHistoryRef = useRef<Array<"map" | "office" | "tickets" | "settings">>([]);
+
+  const navigateView = useCallback((next: "map" | "office" | "tickets" | "settings") => {
+    setView((prev) => {
+      if (prev === next) return prev;
+      viewHistoryRef.current.push(prev);
+      if (viewHistoryRef.current.length > 20) {
+        viewHistoryRef.current.shift();
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      const k = e.key.toLowerCase();
+      if (k === "u") {
+        setTopBarVisible((prev) => !prev);
+      } else if (k === "m") {
+        setView((prev) => {
+          const next = prev === "map" ? "office" : "map";
+          viewHistoryRef.current.push(prev);
+          return next;
+        });
+      } else if (k === "b") {
+        setView((prev) => {
+          const next = prev === "tickets" ? "office" : "tickets";
+          viewHistoryRef.current.push(prev);
+          return next;
+        });
+      } else if (k === "g") {
+        setView((prev) => {
+          const next = prev === "settings" ? "office" : "settings";
+          viewHistoryRef.current.push(prev);
+          return next;
+        });
+      } else if (e.key === "Escape") {
+        setShowMyTasks(false);
+        setShowTicketForm(false);
+      } else if (e.key === "ArrowLeft") {
+        if (showTicketForm) {
+          e.preventDefault();
+          e.stopPropagation();
+          setShowTicketForm(false);
+        } else if (showMyTasks) {
+          e.preventDefault();
+          e.stopPropagation();
+          setShowMyTasks(false);
+        } else if (view !== "office") {
+          e.preventDefault();
+          e.stopPropagation();
+          if (selectedId) {
+            selectId(null);
+          } else {
+            const prevView = viewHistoryRef.current.pop() ?? "office";
+            setView(prevView);
+          }
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [selectedId, showMyTasks, showTicketForm, view]);
 
   useEffect(() => {
     fetchMe().then(setMe).catch(() => setMe(null));
@@ -116,11 +192,11 @@ export default function App() {
   if (me === undefined) return null;
   if (me === null) return <Login onSuccess={setMe} />;
 
+  const showTopBar = view !== "office" || topBarVisible;
+
   return (
     <div className="flex h-screen w-screen flex-col">
-      {/* hàng điều khiển — trái: brand + filter + badge; phải: org + hành động.
-          z-10 + overflow-hidden nhóm trái: chip tràn (viewport hẹp) bị cắt trong
-          biên nhóm trái, không vẽ đè dropdown org bên phải (bug EPIC-UI-BUGS) */}
+      {showTopBar && (
       <div className="relative z-10 flex h-12 shrink-0 items-center gap-2 px-4">
         <div className="flex min-w-0 items-center gap-2 overflow-hidden">
           {/* brand: tên sản phẩm, không phải copy dịch được */}
@@ -169,17 +245,22 @@ export default function App() {
           </button>
           <span className="bbgo-divider" aria-hidden />
           {view !== "map" && (
-            <button onClick={() => setView("map")} className="bbgo-chip" data-testid="map-nav-btn">
+            <button onClick={() => navigateView("map")} className="bbgo-chip" data-testid="map-nav-btn">
               {t(msgs.backToMap)}
             </button>
           )}
+          {view !== "office" && (
+            <button onClick={() => navigateView("office")} className="bbgo-chip" data-testid="office-nav-btn">
+              {t(msgs.office)}
+            </button>
+          )}
           {view !== "tickets" && (
-            <button onClick={() => setView("tickets")} className="bbgo-chip" data-testid="tickets-nav-btn">
+            <button onClick={() => navigateView("tickets")} className="bbgo-chip" data-testid="tickets-nav-btn">
               {t(msgs.tickets)}
             </button>
           )}
           {view !== "settings" && (
-            <button onClick={() => setView("settings")} className="bbgo-chip" data-testid="settings-nav-btn">
+            <button onClick={() => navigateView("settings")} className="bbgo-chip" data-testid="settings-nav-btn">
               {t(msgs.settings)}
             </button>
           )}
@@ -194,13 +275,41 @@ export default function App() {
           </button>
         </div>
       </div>
+      )}
 
       {showMyTasks && <MyTasksDrawer onClose={() => setShowMyTasks(false)} orgId={activeOrg?.id} />}
       {showTicketForm && activeOrg && (
         <TicketForm org={activeOrg} onClose={() => setShowTicketForm(false)} />
       )}
 
-      {view === "tickets" ? (
+      {view === "office" ? (
+        <div className="flex min-h-0 flex-1">
+          <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+            <VirtualOffice
+              bots={data?.bots ?? []}
+              source={data?.source}
+              selectedBotId={selectedId}
+              onOpenChat={(botId) => selectId(botId)}
+              onCloseChat={() => selectId(null)}
+              onOpenSettings={() => navigateView("settings")}
+            />
+          </div>
+          {selected && (
+            <div className="flex shrink-0 items-stretch p-4">
+              <div className="flex min-w-0 flex-col">
+                {scopedGates.filter((g) => g.botId === selected.id).length > 0 && (
+                  <div className="mb-2">
+                    <GatesBar gates={scopedGates.filter((g) => g.botId === selected.id)}
+                              sentIds={sentGateIds} onSelectBot={() => {}}
+                              onResolve={handleResolveGate} />
+                  </div>
+                )}
+                <SessionPanel bot={selected} onClose={() => selectId(null)} orgId={activeOrg?.id} />
+              </div>
+            </div>
+          )}
+        </div>
+      ) : view === "tickets" ? (
         <div className="min-h-0 flex-1 overflow-hidden px-4 pb-4">
           <TicketBoard
             orgId={activeOrg?.id}
@@ -222,7 +331,7 @@ export default function App() {
           <div className="relative min-h-0 flex-1">
             {data && (
               <CompanyMap snapshot={data} filter={filter} selectedId={selectedId} onSelect={selectId}
-                          onOpenSettings={() => setView("settings")} gateCounts={gateCounts} />
+                          onOpenSettings={() => navigateView("settings")} gateCounts={gateCounts} />
             )}
           </div>
         </div>

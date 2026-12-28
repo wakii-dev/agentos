@@ -358,7 +358,9 @@ function mapOrcaAgentsToBots(agents = []) {
       id,
       name: baseName,
       kind: a.kind === "terminal" ? "terminal" : "chat",
+      agent: a.agent || null,
       repo,
+      environment: a._env || null,
       status,
       bound: true,
       since: a.updatedAt || Date.now(),
@@ -676,6 +678,41 @@ export function createMockApiMiddleware(orca = null, backend = null) {
       return sendJson(res, 200, {
         source: "db",
         bots: store.bots.filter((b) => !b.kind || b.kind === "chat"),
+      });
+    }
+
+    if (path === "/orca/bots" && method === "GET") {
+      if (orca) {
+        try {
+          const allAgents = await orca.listAllAgents().catch(() => []);
+          const chatAgents = allAgents.filter((a) => !a.kind || a.kind === "chat");
+          const bots = mapOrcaAgentsToBots(chatAgents).map((b) => ({
+            id: b.id,
+            name: b.name,
+            kind: b.kind,
+            agent: b.agent || null,
+            status: b.status,
+            repo: b.repo || "",
+            environment: b.environment || null,
+          }));
+          return sendJson(res, 200, { source: "orca", bots });
+        } catch {
+          /* fall through */
+        }
+      }
+      return sendJson(res, 200, {
+        source: "db",
+        bots: store.bots
+          .filter((b) => !b.kind || b.kind === "chat")
+          .map((b) => ({
+            id: b.id,
+            name: b.name,
+            kind: b.kind || "chat",
+            agent: null,
+            status: b.status || "idle",
+            repo: b.repo || "",
+            environment: null,
+          })),
       });
     }
 

@@ -215,14 +215,22 @@ export function createOrcaBridge(opts = {}) {
   async function runCliJson(args, timeoutMs = 10_000) {
     const bin = resolveCliBin();
     if (!bin) throw new Error("orca-ide CLI binary not found");
-    const { stdout } = await execFileAsync(bin, [...args, "--json"], {
-      env: { ...process.env, ORCA_USER_DATA_PATH: dataDir },
-      timeout: timeoutMs,
-      maxBuffer: 4 * 1024 * 1024,
-    });
+    let stdout = "";
+    try {
+      const res = await execFileAsync(bin, [...args, "--json"], {
+        env: { ...process.env, ORCA_USER_DATA_PATH: dataDir },
+        timeout: timeoutMs,
+        maxBuffer: 4 * 1024 * 1024,
+      });
+      stdout = res.stdout || "";
+    } catch (execErr) {
+      stdout = typeof execErr?.stdout === "string" ? execErr.stdout : "";
+      if (!stdout.trim()) throw execErr;
+    }
     const parsed = JSON.parse(stdout.trim() || "{}");
     if (parsed && parsed.ok === false) {
-      const err = new Error(parsed.error?.message || "orca CLI error");
+      const detail = parsed.error?.data?.nextSteps?.[0] || parsed.error?.message || "orca CLI error";
+      const err = new Error(String(detail));
       err.code = parsed.error?.code || "cli_error";
       throw err;
     }
@@ -898,11 +906,28 @@ export function createOrcaBridge(opts = {}) {
             console.log(`[agentos:orca] ${text.slice(0, 200)}`);
           }
         });
+        let providerFailBuf = "";
         proc.stderr?.on("data", (d) => {
           const text = d.toString("utf8").trim();
-          if (text && !text.includes("relay offline")) {
-            console.warn(`[agentos:orca] ${text.slice(0, 240)}`);
+          if (!text) return;
+          if (text.includes("relay offline") || text.includes("old chat journal: absent")) {
+            return;
           }
+          if (providerFailBuf || text.includes("provider-open-failed")) {
+            providerFailBuf += (providerFailBuf ? "\n" : "") + text;
+            if (text.includes("}") || providerFailBuf.length > 2000) {
+              const full = providerFailBuf;
+              providerFailBuf = "";
+              if (full.includes("notSignedIn") || full.includes("not signed in")) {
+                console.log("[agentos:orca] Agent session could not start: CLI provider is not signed in (sign in via Claude CLI or set ANTHROPIC_API_KEY).");
+              } else {
+                const oneLine = full.replace(/\s+/g, " ").slice(0, 240);
+                console.warn(`[agentos:orca] ${oneLine}`);
+              }
+            }
+            return;
+          }
+          console.warn(`[agentos:orca] ${text.slice(0, 240)}`);
         });
       }
       child = proc;
@@ -1081,21 +1106,25 @@ export function createOrcaBridge(opts = {}) {
 
   async function launchAgent(params) {
     const envName = params?.environment || null;
-    if (envName) {
-      const args = ["agent", "launch", "--agent", String(params.agent || "claude"), "--environment", envName];
-      if (params.worktree) args.push("--worktree", String(params.worktree));
-      if (params.model) args.push("--model", String(params.model));
-      if (params.effort) args.push("--effort", String(params.effort));
-      if (params.surface) args.push("--surface", String(params.surface));
-      if (params.prompt) args.push("--prompt", String(params.prompt));
-      const res = await runCliJson(args, 15_000);
-      remoteAgentsCache.delete(envName);
-      return res;
+    const args = ["agent", "launch", "--agent", String(params?.agent || "claude")];
+    if (envName) args.push("--environment", envName);
+    if (params?.worktree) {
+      const rawWt = String(params.worktree).trim();
+      const selector =
+        /^(id|folder|path|name|branch|identity|issue):/.test(rawWt) || rawWt === "current" || rawWt === "active"
+          ? rawWt
+          : rawWt.startsWith("/")
+            ? `path:${rawWt}`
+            : rawWt;
+      args.push("--worktree", selector);
     }
-    return call("agent.launch", params, {
-      timeoutMs: 12_000,
-      envelopeExtra: { orchestrationRequestId: crypto.randomUUID() },
-    });
+    if (params?.model) args.push("--model", String(params.model));
+    if (params?.effort) args.push("--effort", String(params.effort));
+    if (params?.surface) args.push("--surface", String(params.surface));
+    if (params?.prompt) args.push("--prompt", String(params.prompt));
+    const res = await runCliJson(args, 20_000);
+    if (envName) remoteAgentsCache.delete(envName);
+    return res;
   }
 
   function invalidateOrchestrationCaches(envName) {

@@ -15,6 +15,17 @@
       "id": "usr_dd079de1-e785-467b-a251-20c646b350c2",
       "name": "Hoi Vu",
       "computer": "MacBook Pro của mac (2)"
-    }
+    },
+    "mobilePairingConnectionMode": "automatic"
+  },
+  {
+    "deviceId": "d7890aa5-ad15-4515-8ed4-8937d3f89129",
+    "tokenHash": "b512319c3db171bcbaf65202fc8d04bba107259df25f848a59f37481dc937dfc",
+    "name": "CLI 12/28/2026",
+    "scope": "runtime",
+    "pairedAt": 1798473878902,
+    "lastSeenAt": 0,
+    "ticket": true,
+    "pairingReach": "network"
   }
 ]

@@ -14,5 +14,9 @@
     "test": "npm run test --workspace=services/ui-v2",
     "check:portal-conformance": "node scripts/check-portal-conformance.mjs",
     "orca:serve": "bash scripts/start-orca-headless.sh"
+  },
+  "dependencies": {
+    "@types/three": "^0.188.0",
+    "three": "^0.188.0"
   }
 }
