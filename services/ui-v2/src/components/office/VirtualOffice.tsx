@@ -228,16 +228,32 @@ export function VirtualOffice({
     }, ms);
   }, []);
 
+  const onOpenChatRef = useRef(onOpenChat);
+  useEffect(() => {
+    onOpenChatRef.current = onOpenChat;
+  }, [onOpenChat]);
+
   useEffect(() => {
     botsRef.current = bots;
     controllerRef.current?.syncBots(bots);
   }, [bots]);
 
   useEffect(() => {
+    if (selectedBotId) {
+      controllerRef.current?.focusEmployee(selectedBotId, false);
+    }
+  }, [selectedBotId]);
+
+  useEffect(() => {
     const el = mountRef.current;
     if (!el) return undefined;
     const ctrl = new VirtualOfficeController(el, {
-      onSelectEmployee: (emp) => setSelected(emp),
+      onSelectEmployee: (emp, fromUser) => {
+        setSelected(emp);
+        if (fromUser && emp && !emp.isNpc) {
+          onOpenChatRef.current(emp.botId);
+        }
+      },
       onRosterChange: (list) => setRoster(list),
     });
     controllerRef.current = ctrl;
@@ -308,12 +324,19 @@ export function VirtualOffice({
       keycap: string,
     ) => {
       const { selected: sel, roster: list } = stateRef.current;
+      const isWalkAction = kind === "poke" || kind === "coffee" || kind === "water";
+      if (isWalkAction && sel && !sel.isNpc) {
+        showToast(`${sel.name} là bot thật — luôn ngồi làm việc tại chỗ`);
+        return;
+      }
+      const npcPool = list.filter((e) => e.isNpc);
+      const pool = isWalkAction ? npcPool : list;
       const target =
         sel ??
-        list.find((e) => e.zone.includes("Bàn")) ??
-        list[Math.floor(Math.random() * Math.max(1, list.length))];
+        pool.find((e) => e.zone.includes("Bàn")) ??
+        pool[Math.floor(Math.random() * Math.max(1, pool.length))];
       if (!target) {
-        showToast("Chưa có nhân viên nào trong văn phòng");
+        showToast(isWalkAction ? "Chưa có NPC nào để đi lại" : "Chưa có nhân viên nào trong văn phòng");
         return;
       }
       controllerRef.current?.triggerAction(target.id, kind);
@@ -980,12 +1003,23 @@ export function VirtualOffice({
             </div>
             <p className="text-[11px] italic text-slate-300">“{selected.personality.quote}”</p>
             <p className="text-[11px] text-slate-400">
-              Phím nhanh: <span className="text-amber-200">[P] Chọc</span> •{" "}
-              <span className="text-orange-200">[K] Café</span> •{" "}
-              <span className="text-cyan-200">[W] Nước</span> •{" "}
-              <span className="text-emerald-200">[E] Vươn vai</span> •{" "}
-              <span className="text-sky-200">[V] Vẫy tay</span> •{" "}
-              <span className="text-slate-200">[6] Theo dõi</span>
+              {selected.isNpc ? (
+                <>
+                  Phím nhanh: <span className="text-amber-200">[P] Chọc</span> •{" "}
+                  <span className="text-orange-200">[K] Café</span> •{" "}
+                  <span className="text-cyan-200">[W] Nước</span> •{" "}
+                  <span className="text-emerald-200">[E] Vươn vai</span> •{" "}
+                  <span className="text-sky-200">[V] Vẫy tay</span> •{" "}
+                  <span className="text-slate-200">[6] Theo dõi</span>
+                </>
+              ) : (
+                <>
+                  Bot thật ngồi làm việc tại chỗ •{" "}
+                  <span className="text-emerald-200">[E] Vươn vai</span> •{" "}
+                  <span className="text-sky-200">[V] Vẫy tay</span> •{" "}
+                  <span className="text-slate-200">[6] Theo dõi</span>
+                </>
+              )}
             </p>
           </div>
           {!selected.isNpc && (

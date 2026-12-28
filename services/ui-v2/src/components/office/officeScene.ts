@@ -49,7 +49,7 @@ export interface EmployeeInfo {
 }
 
 export interface OfficeSceneCallbacks {
-  onSelectEmployee: (employee: EmployeeInfo | null) => void;
+  onSelectEmployee: (employee: EmployeeInfo | null, fromUser?: boolean) => void;
   onRosterChange?: (roster: EmployeeInfo[]) => void;
 }
 
@@ -1298,6 +1298,10 @@ export class VirtualOfficeController {
   }
 
   private startAction(agent: EmployeeAgent, kind: ActionKind): boolean {
+    // Real bots always stay seated at their desk; only NPCs walk around the office
+    if (agent.linkedBot && kind !== "stretch" && kind !== "wave") {
+      return false;
+    }
     if (kind === "stretch") {
       if (agent.actionState !== "at_desk" && agent.actionKind !== "stretch" && agent.actionKind !== "wave") {
         return false;
@@ -1530,7 +1534,11 @@ export class VirtualOfficeController {
     // 1. Add or update every real bot first (highest slot priority)
     const ordered: EmployeeAgent[] = [];
     bots.forEach((bot, idx) => {
-      const slot = this.getSlotForIndex(idx);
+      const rawSlot = this.getSlotForIndex(idx);
+      const slot =
+        rawSlot.mode === "walker" || rawSlot.mode === "presenter"
+          ? { ...rawSlot, mode: "typing" as const, seated: true, waypoints: undefined }
+          : rawSlot;
       const existing = byId.get(bot.id);
       if (existing) {
         existing.linkedBot = bot;
@@ -1543,11 +1551,9 @@ export class VirtualOfficeController {
         existing.spec.botId = bot.id;
         existing.activity = this.describeBotActivity(bot);
         existing.mode = slot.mode;
-        existing.waypoints = slot.waypoints;
-        if (slot.mode !== "walker" && existing.actionState === "at_desk") {
-          existing.rig.root.position.set(slot.pos[0], slot.pos[1], slot.pos[2]);
-          existing.rig.root.rotation.y = slot.rotY;
-        }
+        existing.waypoints = undefined;
+        existing.rig.root.position.set(slot.pos[0], slot.pos[1], slot.pos[2]);
+        existing.rig.root.rotation.y = slot.rotY;
         existing.homePos = { x: slot.pos[0], z: slot.pos[2], rotY: slot.rotY };
         this.refreshAgentVisual(existing);
         ordered.push(existing);
@@ -1717,7 +1723,7 @@ export class VirtualOfficeController {
     this.callbacks.onRosterChange?.(this.getRoster());
     if (this.selectedId) {
       const sel = this.agents.find((a) => a.spec.id === this.selectedId);
-      if (sel) this.callbacks.onSelectEmployee(this.toEmployeeInfo(sel));
+      if (sel) this.callbacks.onSelectEmployee(this.toEmployeeInfo(sel), false);
     }
   }
 
@@ -1732,16 +1738,17 @@ export class VirtualOfficeController {
     return this.agents.map((a) => this.toEmployeeInfo(a));
   }
 
-  public focusEmployee(empId: string) {
-    const agent = this.agents.find((a) => a.spec.id === empId);
+  public focusEmployee(empId: string, notifyUser = true) {
+    const agent = this.agents.find((a) => a.spec.id === empId || a.linkedBot?.id === empId);
     if (!agent) return;
     this.selectedId = agent.spec.id;
     this.followMode = false;
     this.updateSelectionVisuals();
-    this.callbacks.onSelectEmployee(this.toEmployeeInfo(agent));
-    const p = agent.rig.root.position;
-    this.camGoalTarget = new THREE.Vector3(p.x, 1.0, p.z);
-    this.camGoalPos = new THREE.Vector3(p.x + 3.8, 3.2, p.z + 4.4);
+    this.callbacks.onSelectEmployee(this.toEmployeeInfo(agent), notifyUser);
+    const sx = agent.mode === "walker" ? agent.rig.root.position.x : agent.homePos.x;
+    const sz = agent.mode === "walker" ? agent.rig.root.position.z : agent.homePos.z;
+    this.camGoalTarget = new THREE.Vector3(sx, 0.95, sz);
+    this.camGoalPos = new THREE.Vector3(sx + 2.9, 2.75, sz + 3.4);
   }
 
   public setPreset(preset: CameraPresetId) {
@@ -1906,16 +1913,8 @@ export class VirtualOfficeController {
     const hits = this.raycaster.intersectObjects(this.hitProxies, false);
     if (hits.length > 0) {
       const empId = hits[0].object.userData.employeeId as string | undefined;
-      const agent = this.agents.find((a) => a.spec.id === empId);
-      if (agent) {
-        this.selectedId = agent.spec.id;
-        this.followMode = false;
-        this.updateSelectionVisuals();
-        this.callbacks.onSelectEmployee(this.toEmployeeInfo(agent));
-        // Gentle focus shift toward clicked employee without aggressive zoom
-        const p = agent.rig.root.position;
-        this.camGoalTarget = new THREE.Vector3(p.x, 1.0, p.z);
-        this.camGoalPos = new THREE.Vector3(p.x + 3.8, 3.2, p.z + 4.4);
+      if (empId) {
+        this.focusEmployee(empId, true);
       }
     }
   };
@@ -2264,8 +2263,8 @@ export class VirtualOfficeController {
         continue;
       }
 
-      // Autonomous trigger for seated desk workers (keeps Boss presenting & VIP clients seated politely)
-      if (a.mode === "typing") {
+      // Autonomous walking triggers apply to NPCs only; real bots stay seated working at their desk
+      if (a.mode === "typing" && !a.linkedBot) {
         a.actionCooldown -= dt;
         if (a.actionCooldown <= 0) {
           const kind = this.pickActionForPersonality(a.personality.id);
