@@ -955,6 +955,34 @@
     "defaultMessage": "Cài đặt Bàn làm việc",
     "description": "Nút mở cài đặt Bàn làm việc Dev"
   },
+  "shell.desk.drag-slot-hint": {
+    "defaultMessage": "Kéo bot từ cột trái vào đây",
+    "description": "Gợi ý ngắn gọn trong khung trống"
+  },
+  "shell.desk.toggle-scope-hint": {
+    "defaultMessage": "Nhấn để đổi phạm vi hiển thị",
+    "description": "Tooltip chuyển đổi phạm vi Của tôi / Toàn dự án"
+  },
+  "shell.desk.stage-active": {
+    "defaultMessage": "Đang trên sân khấu",
+    "description": "Nhãn khu vực các cửa sổ đang mở trong Stage Strip"
+  },
+  "shell.desk.dock-inbox": {
+    "defaultMessage": "Hộp thư",
+    "description": "Nút mở hộp thư Gate/Lỗi trên Dock nổi"
+  },
+  "shell.desk.dock-focus": {
+    "defaultMessage": "Tập trung",
+    "description": "Nút phóng to/thu nhỏ cửa sổ hiện tại kiểu Stage Manager"
+  },
+  "shell.desk.dock-dispatch": {
+    "defaultMessage": "Giao việc",
+    "description": "Nút bật form giao việc nhanh trên Dock nổi"
+  },
+  "shell.desk.dock-search": {
+    "defaultMessage": "Tìm nhanh",
+    "description": "Nút focus ô tìm kiếm trên Dock nổi"
+  },
   "shell.desk.panel-full": {
     "defaultMessage": "Đã mở đủ 4 panel và tất cả đang ghim — hãy bỏ ghim hoặc đóng 1 panel để mở thêm.",
     "description": "Thông báo khi cả 4 panel đều bị ghim"

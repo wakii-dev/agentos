@@ -977,7 +977,10 @@ export function VirtualOffice({
                               {bot.kind}
                             </span>
                           </div>
-                          <p className="mt-0.5 truncate text-[11px] text-slate-400">{bot.repo}</p>
+                          <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                            {bot.environment ? <span className="text-sky-400 font-medium mr-1">[{bot.environment}]</span> : null}
+                            {bot.repo}
+                          </p>
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">

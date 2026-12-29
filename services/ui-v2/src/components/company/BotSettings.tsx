@@ -3,9 +3,11 @@ import { useEffect, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
 import {
   fetchOrcaBots,
+  fetchOrcaEnvironments,
   fetchOrcaRepos,
   fetchOrcaSettings, launchBot, patchOrcaSettings,
   type OrcaBotRow,
+  type OrcaEnvironment,
   type OrcaRepo,
   type OrcaSettings,
 } from "@/lib/session";
@@ -135,6 +137,8 @@ export function BotSettings() {
   const [data, setData] = useState<OrcaSettings | null>(null);
   const [orcaRepos, setOrcaRepos] = useState<OrcaRepo[]>([]);
   const [orcaBots, setOrcaBots] = useState<OrcaBotRow[]>([]);
+  const [orcaEnvs, setOrcaEnvs] = useState<OrcaEnvironment[]>([]);
+  const [botHostFilter, setBotHostFilter] = useState<string>("all");
   const [botsLoading, setBotsLoading] = useState(true);
   const [draft, setDraft] = useState<Record<string, unknown>>({});
   const [note, setNote] = useState("");
@@ -149,6 +153,9 @@ export function BotSettings() {
       .then(setOrcaBots)
       .catch(() => setOrcaBots([]))
       .finally(() => setBotsLoading(false));
+    fetchOrcaEnvironments()
+      .then(setOrcaEnvs)
+      .catch(() => setOrcaEnvs([]));
   };
 
   useEffect(() => {
@@ -219,52 +226,99 @@ export function BotSettings() {
             {botsLoading ? "…" : "Làm mới"}
           </button>
         </div>
-        {orcaBots.length === 0 ? (
-          <p className="bbgo-muted text-sm">
-            {botsLoading
-              ? "Đang tải danh sách bot…"
-              : "Chưa có bot nào đang chạy trên Orca. Khởi tạo bot ở form bên dưới."}
-          </p>
-        ) : (
-          <ul className="grid grid-cols-2 gap-1.5 text-sm">
-            {orcaBots.map((b) => {
-              const host = b.environment || null;
-              const statusTone =
-                b.status === "working"
-                  ? "is-active"
-                  : b.status === "blocked"
-                    ? "bbgo-chip-degraded"
-                    : b.status === "waiting"
-                      ? "bbgo-chip-mock"
-                      : "";
-              return (
-                <li key={b.id} className="bbgo-item-row min-w-0">
-                  <span className="bbgo-avatar">{(b.name || "?").slice(0, 1)}</span>
-                  <span className="min-w-0 flex-1 truncate">
-                    <span className="bbgo-text flex items-center justify-between gap-2">
-                      <span className="truncate">{b.name}</span>
-                      <span className="flex shrink-0 items-center gap-1">
-                        <span className={`bbgo-chip text-[10px] py-0.5 px-1.5 ${statusTone}`}>
-                          {b.status}
-                        </span>
-                        <span className="bbgo-chip text-[10px] py-0.5 px-1.5">
-                          {b.kind}
-                        </span>
-                        <span className={`bbgo-chip text-[10px] py-0.5 px-1.5 ${host ? "bbgo-chip-mock" : ""}`}>
-                          {host ? `Host: ${host}` : "Host: Local"}
+
+        {/* Lọc theo Host */}
+        <div className="flex flex-wrap items-center gap-1.5 my-3">
+          <span className="text-xs bbgo-muted mr-1">Lọc theo Host:</span>
+          <button
+            type="button"
+            onClick={() => setBotHostFilter("all")}
+            className={`bbgo-chip text-xs ${botHostFilter === "all" ? "is-active" : ""}`}
+          >
+            Tất cả ({orcaBots.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setBotHostFilter("local")}
+            className={`bbgo-chip text-xs ${botHostFilter === "local" ? "is-active" : ""}`}
+          >
+            Local ({orcaBots.filter((b) => !b.environment).length})
+          </button>
+          {orcaEnvs.map((env) => {
+            const count = orcaBots.filter((b) => b.environment === env.name).length;
+            return (
+              <button
+                key={env.id || env.name}
+                type="button"
+                onClick={() => setBotHostFilter(env.name)}
+                className={`bbgo-chip text-xs ${botHostFilter === env.name ? "is-active" : ""}`}
+              >
+                {env.name} ({count})
+              </button>
+            );
+          })}
+        </div>
+
+        {(() => {
+          const displayedBots = orcaBots.filter((b) => {
+            if (botHostFilter === "all") return true;
+            if (botHostFilter === "local") return !b.environment;
+            return b.environment === botHostFilter;
+          });
+
+          if (displayedBots.length === 0) {
+            return (
+              <p className="bbgo-muted text-sm py-2">
+                {botsLoading
+                  ? "Đang tải danh sách bot…"
+                  : botHostFilter !== "all"
+                    ? `Không có bot nào đang chạy trên host ${botHostFilter}.`
+                    : "Chưa có bot nào đang chạy trên Orca. Khởi tạo bot ở form bên dưới."}
+              </p>
+            );
+          }
+
+          return (
+            <ul className="grid grid-cols-2 gap-1.5 text-sm">
+              {displayedBots.map((b) => {
+                const host = b.environment || null;
+                const statusTone =
+                  b.status === "working"
+                    ? "is-active"
+                    : b.status === "blocked"
+                      ? "bbgo-chip-degraded"
+                      : b.status === "waiting"
+                        ? "bbgo-chip-mock"
+                        : "";
+                return (
+                  <li key={b.id} className="bbgo-item-row min-w-0">
+                    <span className="bbgo-avatar">{(b.name || "?").slice(0, 1)}</span>
+                    <span className="min-w-0 flex-1 truncate">
+                      <span className="bbgo-text flex items-center justify-between gap-2">
+                        <span className="truncate">{b.name}</span>
+                        <span className="flex shrink-0 items-center gap-1">
+                          <span className={`bbgo-chip text-[10px] py-0.5 px-1.5 ${statusTone}`}>
+                            {b.status}
+                          </span>
+                          <span className="bbgo-chip text-[10px] py-0.5 px-1.5">
+                            {b.kind}
+                          </span>
+                          <span className={`bbgo-chip text-[10px] py-0.5 px-1.5 ${host ? "bbgo-chip-mock" : ""}`}>
+                            {host ? `Host: ${host}` : "Host: Local"}
+                          </span>
                         </span>
                       </span>
+                      <span className="bbgo-muted block truncate text-xs">
+                        {b.agent ? `${b.agent} · ` : ""}
+                        {b.repo || b.id}
+                      </span>
                     </span>
-                    <span className="bbgo-muted block truncate text-xs">
-                      {b.agent ? `${b.agent} · ` : ""}
-                      {b.repo || b.id}
-                    </span>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+                  </li>
+                );
+              })}
+            </ul>
+          );
+        })()}
       </section>
 
       <section className="bbgo-card p-5">
@@ -300,14 +354,21 @@ export function BotSettings() {
                   className={selectCls}
                   aria-label={t(msgs.worktree)}>
             <option value="">-- Chọn Worktree / Repo --</option>
-            {orcaRepos.map((rp) => {
-              const host = rp.environment || rp._env;
-              return (
-                <option key={rp.orcaRepoId} value={rp.path}>
-                  {rp.name} ({rp.path}){host ? ` [Host: ${host}]` : " [Host: Local]"}
-                </option>
-              );
-            })}
+            {Object.entries(
+              orcaRepos.reduce<Record<string, OrcaRepo[]>>((acc, rp) => {
+                const host = rp.environment || rp._env || "local";
+                (acc[host] ||= []).push(rp);
+                return acc;
+              }, {})
+            ).map(([hostKey, rps]) => (
+              <optgroup key={hostKey} label={hostKey === "local" ? "🖥️ Máy chủ cục bộ (Local)" : `🌐 Host: ${hostKey}`}>
+                {rps.map((rp) => (
+                  <option key={rp.orcaRepoId || rp.path} value={rp.path}>
+                    {rp.name} ({rp.path})
+                  </option>
+                ))}
+              </optgroup>
+            ))}
           </select>
           <div className="flex gap-2">
             <select className={selectCls} value={modelSelectValue}

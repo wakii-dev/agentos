@@ -146,6 +146,13 @@ const msgs = defineMessages({
   broadcastConfirm: { id: "shell.desk.broadcast-confirm", defaultMessage: "Vẫn gửi hàng loạt", description: "Nút xác nhận gửi lệnh hàng loạt rủi ro" },
   broadcastCancel: { id: "shell.desk.broadcast-cancel", defaultMessage: "Huỷ", description: "Nút huỷ gửi lệnh hàng loạt rủi ro" },
   openSettings: { id: "shell.desk.open-settings", defaultMessage: "Cài đặt Bàn làm việc", description: "Nút mở cài đặt Bàn làm việc Dev" },
+  dragToSlotHint: { id: "shell.desk.drag-slot-hint", defaultMessage: "Kéo bot từ cột trái vào đây", description: "Gợi ý ngắn gọn trong khung trống" },
+  toggleScopeHint: { id: "shell.desk.toggle-scope-hint", defaultMessage: "Nhấn để đổi phạm vi hiển thị", description: "Tooltip chuyển đổi phạm vi Của tôi / Toàn dự án" },
+  stageActive: { id: "shell.desk.stage-active", defaultMessage: "Đang trên sân khấu", description: "Nhãn khu vực các cửa sổ đang mở trong Stage Strip" },
+  dockInbox: { id: "shell.desk.dock-inbox", defaultMessage: "Hộp thư", description: "Nút mở hộp thư Gate/Lỗi trên Dock nổi" },
+  dockFocus: { id: "shell.desk.dock-focus", defaultMessage: "Tập trung", description: "Nút phóng to/thu nhỏ cửa sổ hiện tại kiểu Stage Manager" },
+  dockDispatch: { id: "shell.desk.dock-dispatch", defaultMessage: "Giao việc", description: "Nút bật form giao việc nhanh trên Dock nổi" },
+  dockSearch: { id: "shell.desk.dock-search", defaultMessage: "Tìm nhanh", description: "Nút focus ô tìm kiếm trên Dock nổi" },
 });
 
 const LAYOUT_MODES: DeskLayoutMode[] = ["1", "2", "3", "4"];
@@ -243,6 +250,7 @@ export function DevDesk({
   const [broadcastConfirm, setBroadcastConfirm] = useState(false);
   const [dropTargetKey, setDropTargetKey] = useState<string | null>(null);
   const [unreadPanels, setUnreadPanels] = useState<Record<string, boolean>>({});
+  const [sectionOverrides, setSectionOverrides] = useState<Partial<Record<"gates" | "issues" | "work" | "bots", boolean>>>({});
   const dragRef = useRef<{ kind: "bot"; botId: string } | { kind: "panel"; panelId: string } | null>(null);
   const lastBotSnapRef = useRef<Record<string, string>>({});
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -704,285 +712,71 @@ export function DevDesk({
   const showIssuesSection = deskState.statusFilter === "all" || deskState.statusFilter === "failed";
   const showWorkSection = deskState.statusFilter !== "gate";
 
+  const isGatesExpanded =
+    sectionOverrides.gates ?? (scopedGates.length > 0 || deskState.statusFilter === "gate");
+  const isIssuesExpanded = sectionOverrides.issues ?? true;
+  const isWorkExpanded =
+    sectionOverrides.work ??
+    (visibleWork.length > 0 || loading || hasActiveFilter || deskState.statusFilter !== "all");
+  const isBotsExpanded = sectionOverrides.bots ?? true;
+
+  const toggleSection = (key: "gates" | "issues" | "work" | "bots", currentExpanded: boolean) => {
+    setSectionOverrides((prev) => ({ ...prev, [key]: !currentExpanded }));
+  };
+
+  const totalIssueCount =
+    issueItems.failedTasks.length + issueItems.blockedBots.length + issueItems.scopedFindings.length;
+
+  const defaultPresetName =
+    deskState.layoutPresets?.find((p) => p.id === deskState.defaultLayoutPresetId)?.name ??
+    layoutLabelFor(deskState.layoutMode);
+
+  const renderSectionChevron = (expanded: boolean) => (
+    <svg
+      width="12"
+      height="12"
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      className={`shrink-0 text-slate-500 transition-transform duration-150 ${expanded ? "rotate-90" : ""}`}
+    >
+      <path d="M6 4l4 4-4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+
   return (
     <div className="bbgo-desk-root flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="dev-desk-view">
-      {/* Unified Dev Desk Header with Quick Layout Switcher Toolbar */}
-      <header className="bbgo-desk-header flex flex-col border-b border-white/10" data-testid="desk-header">
-        <div className="flex flex-wrap items-center gap-2.5 px-4 py-2">
-        <div className="flex items-center gap-2">
-          <h1 className="text-sm font-semibold bbgo-text whitespace-nowrap">{t(msgs.title)}</h1>
-          <button
-            type="button"
-            onClick={() => onChangeDeskState((prev) => ({ ...prev, sidebarCollapsed: !prev.sidebarCollapsed }))}
-            className="bbgo-task-mini-btn whitespace-nowrap"
-            data-testid={deskState.sidebarCollapsed ? "desk-expand-sidebar" : "desk-collapse-sidebar"}
-          >
-            {deskState.sidebarCollapsed ? t(msgs.expandList) : t(msgs.collapseList)}
-          </button>
-        </div>
-
-        <div
-          className="flex items-center gap-1.5"
-          role="toolbar"
-          aria-label={t(msgs.layoutLabel)}
-          data-testid="desk-layout-toolbar"
-        >
-          <span className="hidden text-[11px] font-medium bbgo-muted sm:inline whitespace-nowrap">
-            {t(msgs.layoutLabel)}
-          </span>
-          <div className="bbgo-priority-filter" role="group" aria-label={t(msgs.layoutLabel)}>
-            {LAYOUT_MODES.map((mode) => {
-              const isSelected = deskState.layoutMode === mode && !deskState.maximizedPanelId;
-              const label = layoutLabelFor(mode);
-              return (
-                <button
-                  key={mode}
-                  type="button"
-                  title={label}
-                  aria-label={label}
-                  aria-pressed={isSelected}
-                  onClick={() => onChangeDeskState((prev) => ({ ...prev, layoutMode: mode, maximizedPanelId: null }))}
-                  className={`bbgo-priority-btn bbgo-desk-layout-btn px-2 ${isSelected ? "is-active" : ""}`}
-                  data-testid={`desk-layout-${mode}`}
-                >
-                  <LayoutModeIcon mode={mode} />
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              const fallbackName = presetName.trim() || layoutLabelFor(deskState.layoutMode);
-              onChangeDeskState((prev) => saveLayoutPreset(prev, fallbackName, true).state);
-              setPresetName("");
-              setPresetSavedFlash(true);
-              setNotice(t(msgs.presetSavedNotice, { name: fallbackName }));
-              window.setTimeout(() => setPresetSavedFlash(false), 1800);
-            }}
-            className={`bbgo-task-mini-btn whitespace-nowrap ${presetSavedFlash ? "is-accent" : ""}`}
-            data-testid="desk-save-layout-btn"
-          >
-            {presetSavedFlash ? t(msgs.presetSavedShort) : t(msgs.presetSaveBtn)}
-          </button>
-
-          <div className="relative">
+      {/* Single-Row Floating Midnight Glass Header */}
+      <header className="bbgo-desk-header flex flex-col" data-testid="desk-header">
+        <div className="flex h-11 items-center gap-2.5 px-3">
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
-              onClick={() => {
-                setPresetMenuOpen((v) => !v);
-                setPickerOpen(false);
-              }}
-              className="bbgo-task-mini-btn whitespace-nowrap"
-              data-testid="desk-presets-btn"
+              onClick={() => onChangeDeskState((prev) => ({ ...prev, sidebarCollapsed: !prev.sidebarCollapsed }))}
+              title={deskState.sidebarCollapsed ? t(msgs.expandList) : t(msgs.collapseList)}
+              aria-label={deskState.sidebarCollapsed ? t(msgs.expandList) : t(msgs.collapseList)}
+              className={`bbgo-desk-icon-btn ${deskState.sidebarCollapsed ? "is-active" : ""}`}
+              data-testid={deskState.sidebarCollapsed ? "desk-expand-sidebar" : "desk-collapse-sidebar"}
             >
-              {t(msgs.presetsBtn)}
-              {(deskState.layoutPresets?.length ?? 0) > 0 && (
-                <span className="ml-1 font-mono tabular-nums bbgo-muted">
-                  {deskState.layoutPresets?.length}
-                </span>
-              )}
-            </button>
-            {presetMenuOpen && (
-              <div
-                className="absolute left-0 top-full z-30 mt-1 w-72 rounded-lg border border-white/15 bg-[#0d1424] p-2.5 shadow-2xl"
-                data-testid="desk-presets-menu"
-              >
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const clean = presetName.trim() || layoutLabelFor(deskState.layoutMode);
-                    onChangeDeskState((prev) => saveLayoutPreset(prev, clean, true).state);
-                    setPresetName("");
-                    setPresetSavedFlash(true);
-                    setNotice(t(msgs.presetSavedNotice, { name: clean }));
-                    setPresetMenuOpen(false);
-                    window.setTimeout(() => setPresetSavedFlash(false), 1800);
-                  }}
-                  className="flex items-center gap-1.5"
-                >
-                  <input
-                    value={presetName}
-                    onChange={(e) => setPresetName(e.target.value)}
-                    placeholder={t(msgs.presetNamePh)}
-                    className="min-w-0 flex-1 rounded-md border border-white/12 bg-white/5 px-2 py-1 text-xs bbgo-text outline-none focus:border-cyan-300/60"
-                    data-testid="desk-preset-name-input"
-                  />
-                  <button
-                    type="submit"
-                    className="bbgo-task-mini-btn is-accent shrink-0 whitespace-nowrap"
-                    data-testid="desk-preset-save-custom"
-                  >
-                    {t(msgs.presetSaveCustom)}
-                  </button>
-                </form>
-
-                <div className="mt-2 divide-y divide-white/8">
-                  {(deskState.layoutPresets ?? []).length === 0 ? (
-                    <p className="py-2 text-center text-[11px] bbgo-muted">{t(msgs.presetEmpty)}</p>
-                  ) : (
-                    (deskState.layoutPresets ?? []).map((preset) => {
-                      const isDefault = deskState.defaultLayoutPresetId === preset.id;
-                      return (
-                        <div
-                          key={preset.id}
-                          className="flex flex-col gap-1 py-2 text-xs"
-                          data-testid={`desk-preset-item-${preset.id}`}
-                        >
-                          <div className="flex items-center gap-1.5">
-                            <LayoutModeIcon mode={preset.layoutMode} />
-                            <span className="truncate font-semibold bbgo-text">{preset.name}</span>
-                            {isDefault && (
-                              <span className="ml-auto font-mono text-[10px] text-amber-300 whitespace-nowrap">
-                                {t(msgs.presetDefaultBadge)}
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <span className="font-mono text-[10px] tabular-nums bbgo-muted">
-                              {`${preset.panels.length}/${MAX_DESK_PANELS}`}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onChangeDeskState((prev) => applyLayoutPreset(prev, preset));
-                                setPresetMenuOpen(false);
-                              }}
-                              className="bbgo-task-mini-btn is-accent ml-auto whitespace-nowrap"
-                              data-testid={`desk-preset-apply-${preset.id}`}
-                            >
-                              {t(msgs.presetApply)}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onChangeDeskState((prev) => toggleDefaultLayoutPreset(prev, preset.id))
-                              }
-                              className="bbgo-task-mini-btn whitespace-nowrap"
-                              data-testid={`desk-preset-default-${preset.id}`}
-                            >
-                              {isDefault ? t(msgs.presetUnsetDefault) : t(msgs.presetSetDefault)}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onChangeDeskState((prev) => deleteLayoutPreset(prev, preset.id))
-                              }
-                              className="bbgo-task-mini-btn whitespace-nowrap text-rose-300"
-                              data-testid={`desk-preset-delete-${preset.id}`}
-                            >
-                              {t(msgs.presetDelete)}
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="ml-auto flex items-center gap-2">
-          {deskState.defaultLayoutPresetId && (
-            <span
-              className="font-mono text-xs text-amber-300/95"
-              title={t(msgs.presetActiveBadge, {
-                name:
-                  deskState.layoutPresets?.find((p) => p.id === deskState.defaultLayoutPresetId)?.name ??
-                  layoutLabelFor(deskState.layoutMode),
-              })}
-              data-testid="desk-default-preset-badge"
-              aria-label={t(msgs.presetActiveBadge, {
-                name:
-                  deskState.layoutPresets?.find((p) => p.id === deskState.defaultLayoutPresetId)?.name ??
-                  layoutLabelFor(deskState.layoutMode),
-              })}
-            >
-              ★
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              setBroadcastOpen((v) => !v);
-              setBroadcastConfirm(false);
-            }}
-            disabled={deskState.panels.length === 0}
-            className={`bbgo-chip whitespace-nowrap disabled:opacity-45 ${broadcastOpen ? "is-active" : ""}`}
-            data-testid="desk-broadcast-toggle"
-          >
-            {t(msgs.broadcastToggle)}
-          </button>
-          <span className="font-mono text-xs tabular-nums bbgo-muted whitespace-nowrap">
-            {deskState.panels.length}/{MAX_DESK_PANELS}
-          </span>
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setPickerOpen((v) => !v)}
-              disabled={deskState.panels.length >= MAX_DESK_PANELS}
-              className="bbgo-chip whitespace-nowrap disabled:opacity-50"
-              data-testid="desk-add-panel-btn"
-            >
-              {t(msgs.addPanel)}
-            </button>
-            {pickerOpen && (
-              <div
-                className="absolute right-0 top-full z-30 mt-1 max-h-64 w-56 overflow-y-auto rounded-lg border border-white/15 bg-[#0d1424] p-1 shadow-2xl"
-                aria-label={t(msgs.pickBotPh)}
-                data-testid="desk-add-panel-menu"
-              >
-                {sortedBots.map((b) => (
-                  <button
-                    key={b.id}
-                    type="button"
-                    onClick={() => {
-                      setPickerOpen(false);
-                      handleJump({ botId: b.id }, { openInNew: true });
-                    }}
-                    className="flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs bbgo-text hover:bg-white/10"
-                  >
-                    <span className="truncate font-medium">{b.name}</span>
-                    <span className="font-mono text-[10px] bbgo-muted">{b.kind}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          {onOpenDeskSettings && (
-            <button
-              type="button"
-              onClick={onOpenDeskSettings}
-              title={t(msgs.openSettings)}
-              aria-label={t(msgs.openSettings)}
-              className="bbgo-desk-icon-btn"
-              data-testid="desk-settings-btn"
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden>
-                <circle cx="12" cy="12" r="3" />
-                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.09a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <rect x="2" y="2.5" width="12" height="11" rx="1.8" stroke="currentColor" strokeWidth="1.35" />
+                <path d="M6 2.5v11" stroke="currentColor" strokeWidth="1.35" />
               </svg>
             </button>
-          )}
-        </div>
-        </div>
+            <h1 className="whitespace-nowrap text-[13px] font-semibold tracking-tight bbgo-text">
+              {t(msgs.title)}
+            </h1>
+          </div>
 
-        {/* Quick Search & Bot/Status Filter Bar on Dev Desk Header */}
-        <div
-          className="flex flex-wrap items-center gap-2 border-t border-white/8 px-4 py-1.5"
-          data-testid="desk-header-filter-bar"
-        >
-          <div className="relative flex min-w-[200px] max-w-xs flex-1 items-center">
+          {/* Inline Spotlight Search */}
+          <div className="relative mx-auto flex min-w-[140px] max-w-[320px] flex-1 items-center">
             <svg
               width="13"
               height="13"
               viewBox="0 0 16 16"
               fill="none"
               aria-hidden="true"
-              className="pointer-events-none absolute left-2.5 text-slate-400"
+              className="pointer-events-none absolute left-2.5 text-slate-500"
             >
               <circle cx="7" cy="7" r="4.75" stroke="currentColor" strokeWidth="1.4" />
               <path d="M10.75 10.75L14 14" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
@@ -994,10 +788,10 @@ export function DevDesk({
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t(msgs.searchPh)}
               aria-label={t(msgs.searchPh)}
-              className="w-full rounded-lg border border-white/12 bg-white/5 py-1 pl-7 pr-6 text-xs bbgo-text outline-none focus:border-cyan-300/60"
+              className="h-7 w-full rounded-lg border border-white/[0.06] bg-white/[0.04] pl-8 pr-6 text-xs bbgo-text placeholder:text-slate-500 outline-none transition-colors focus:border-cyan-300/45 focus:bg-white/[0.07]"
               data-testid="desk-search-input"
             />
-            {search && (
+            {search ? (
               <button
                 type="button"
                 aria-label={t(msgs.clearSearch)}
@@ -1007,76 +801,230 @@ export function DevDesk({
               >
                 ×
               </button>
+            ) : (
+              <kbd className="pointer-events-none absolute right-2 hidden font-mono text-[10px] text-slate-500 sm:inline">
+                /
+              </kbd>
             )}
           </div>
 
+          {/* Compact Layout, Presets & Add Panel */}
           <div
-            className="flex flex-wrap items-center gap-1"
-            role="group"
-            aria-label={t(msgs.statusAll)}
-            data-testid="desk-status-filter-bar"
+            className="flex shrink-0 items-center gap-1.5"
+            role="toolbar"
+            aria-label={t(msgs.layoutLabel)}
+            data-testid="desk-layout-toolbar"
           >
-            {STATUS_FILTERS.map((st) => (
-              <button
-                key={st}
-                type="button"
-                aria-pressed={deskState.statusFilter === st}
-                onClick={() => onChangeDeskState((prev) => ({ ...prev, statusFilter: st }))}
-                className={`bbgo-chip whitespace-nowrap ${deskState.statusFilter === st ? "is-active" : ""}`}
-                data-testid={`desk-status-filter-${st}`}
-              >
-                {st === "all"
-                  ? t(msgs.statusAll)
-                  : st === "active"
-                    ? t(msgs.statusActive)
-                    : st === "queued"
-                      ? t(msgs.statusQueued)
-                      : st === "gate"
-                        ? `${t(msgs.statusGate)}${scopedGates.length > 0 ? ` (${scopedGates.length})` : ""}`
-                        : st === "failed"
-                          ? t(msgs.statusFailed)
-                          : t(msgs.statusDone)}
-              </button>
-            ))}
-          </div>
+            <div className="bbgo-desk-layout-group" role="group" aria-label={t(msgs.layoutLabel)}>
+              {LAYOUT_MODES.map((mode) => {
+                const isSelected = deskState.layoutMode === mode && !deskState.maximizedPanelId;
+                const label = layoutLabelFor(mode);
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    title={label}
+                    aria-label={label}
+                    aria-pressed={isSelected}
+                    onClick={() => onChangeDeskState((prev) => ({ ...prev, layoutMode: mode, maximizedPanelId: null }))}
+                    className={`bbgo-desk-layout-btn ${isSelected ? "is-active" : ""}`}
+                    data-testid={`desk-layout-${mode}`}
+                  >
+                    <LayoutModeIcon mode={mode} />
+                  </button>
+                );
+              })}
+            </div>
 
-          <select
-            value={deskState.repoFilter}
-            onChange={(e) => onChangeDeskState((prev) => ({ ...prev, repoFilter: e.target.value }))}
-            className="bbgo-chip max-w-[150px] shrink-0"
-            aria-label={t(msgs.repoAll)}
-            data-testid="desk-repo-filter"
-          >
-            <option value="all">{t(msgs.repoAll)}</option>
-            {allRepos.map((repo) => (
-              <option key={repo} value={repo}>{repo}</option>
-            ))}
-          </select>
-
-          <div className="ml-auto flex items-center gap-2">
-            <span className="hidden font-mono text-[11px] tabular-nums bbgo-muted md:inline whitespace-nowrap">
-              {t(msgs.filterSummary, { work: visibleWork.length + visibleGates.length, bots: visibleBots.length })}
-            </span>
-            {hasActiveFilter && (
+            <div className="relative flex items-center">
               <button
                 type="button"
                 onClick={() => {
-                  setSearch("");
-                  onChangeDeskState((prev) => ({ ...prev, statusFilter: "all", repoFilter: "all" }));
+                  setPresetMenuOpen((v) => !v);
+                  setPickerOpen(false);
                 }}
-                className="bbgo-task-mini-btn whitespace-nowrap"
-                data-testid="desk-filter-reset"
+                className={`bbgo-desk-toolbar-btn ${presetMenuOpen ? "is-active" : ""}`}
+                data-testid="desk-presets-btn"
               >
-                {t(msgs.resetFilters)}
+                <span>{t(msgs.presetsBtn)}</span>
+                {(deskState.layoutPresets?.length ?? 0) > 0 && (
+                  <span className="font-mono text-[11px] tabular-nums bbgo-muted">
+                    {deskState.layoutPresets?.length}
+                  </span>
+                )}
+                {deskState.defaultLayoutPresetId && (
+                  <span
+                    className="font-mono text-[11px] text-amber-300"
+                    title={t(msgs.presetActiveBadge, { name: defaultPresetName })}
+                    data-testid="desk-default-preset-badge"
+                    aria-label={t(msgs.presetActiveBadge, { name: defaultPresetName })}
+                  >
+                    ★
+                  </span>
+                )}
               </button>
-            )}
+              {presetMenuOpen && (
+                <div
+                  className="absolute right-0 top-full z-30 mt-1.5 w-72 rounded-lg border border-white/12 bg-[#0c1322] p-2.5 shadow-2xl"
+                  data-testid="desk-presets-menu"
+                >
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const clean = presetName.trim() || layoutLabelFor(deskState.layoutMode);
+                      onChangeDeskState((prev) => saveLayoutPreset(prev, clean, true).state);
+                      setPresetName("");
+                      setPresetSavedFlash(true);
+                      setNotice(t(msgs.presetSavedNotice, { name: clean }));
+                      setPresetMenuOpen(false);
+                      window.setTimeout(() => setPresetSavedFlash(false), 1800);
+                    }}
+                    className="flex items-center gap-1.5"
+                  >
+                    <input
+                      value={presetName}
+                      onChange={(e) => setPresetName(e.target.value)}
+                      placeholder={t(msgs.presetNamePh)}
+                      className="min-w-0 flex-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs bbgo-text outline-none focus:border-cyan-300/60"
+                      data-testid="desk-preset-name-input"
+                    />
+                    <button
+                      type="submit"
+                      className="bbgo-desk-toolbar-btn is-primary h-7 px-2.5 text-[11px]"
+                      data-testid="desk-preset-save-custom"
+                    >
+                      {t(msgs.presetSaveCustom)}
+                    </button>
+                  </form>
+
+                  <div className="mt-2 divide-y divide-white/6">
+                    {(deskState.layoutPresets ?? []).length === 0 ? (
+                      <p className="py-2.5 text-center text-[11px] bbgo-muted">{t(msgs.presetEmpty)}</p>
+                    ) : (
+                      (deskState.layoutPresets ?? []).map((preset) => {
+                        const isDefault = deskState.defaultLayoutPresetId === preset.id;
+                        return (
+                          <div
+                            key={preset.id}
+                            className="flex flex-col gap-1 py-2 text-xs"
+                            data-testid={`desk-preset-item-${preset.id}`}
+                          >
+                            <div className="flex items-center gap-1.5">
+                              <LayoutModeIcon mode={preset.layoutMode} />
+                              <span className="truncate font-medium bbgo-text">{preset.name}</span>
+                              {isDefault && (
+                                <span className="ml-auto font-mono text-[10px] text-amber-300 whitespace-nowrap">
+                                  {t(msgs.presetDefaultBadge)}
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <span className="font-mono text-[10px] tabular-nums bbgo-muted">
+                                {`${preset.panels.length}/${MAX_DESK_PANELS}`}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onChangeDeskState((prev) => applyLayoutPreset(prev, preset));
+                                  setPresetMenuOpen(false);
+                                }}
+                                className="bbgo-desk-ghost-btn is-accent ml-auto"
+                                data-testid={`desk-preset-apply-${preset.id}`}
+                              >
+                                {t(msgs.presetApply)}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onChangeDeskState((prev) => toggleDefaultLayoutPreset(prev, preset.id))
+                                }
+                                className="bbgo-desk-ghost-btn"
+                                data-testid={`desk-preset-default-${preset.id}`}
+                              >
+                                {isDefault ? t(msgs.presetUnsetDefault) : t(msgs.presetSetDefault)}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onChangeDeskState((prev) => deleteLayoutPreset(prev, preset.id))
+                                }
+                                className="bbgo-desk-ghost-btn is-danger"
+                                data-testid={`desk-preset-delete-${preset.id}`}
+                              >
+                                {t(msgs.presetDelete)}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                const fallbackName = presetName.trim() || layoutLabelFor(deskState.layoutMode);
+                onChangeDeskState((prev) => saveLayoutPreset(prev, fallbackName, true).state);
+                setPresetName("");
+                setPresetSavedFlash(true);
+                setNotice(t(msgs.presetSavedNotice, { name: fallbackName }));
+                window.setTimeout(() => setPresetSavedFlash(false), 1800);
+              }}
+              className={`bbgo-desk-toolbar-btn hidden md:inline-flex ${presetSavedFlash ? "is-active" : ""}`}
+              data-testid="desk-save-layout-btn"
+            >
+              {presetSavedFlash ? t(msgs.presetSavedShort) : t(msgs.presetSaveBtn)}
+            </button>
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setPickerOpen((v) => !v);
+                  setPresetMenuOpen(false);
+                }}
+                disabled={deskState.panels.length >= MAX_DESK_PANELS}
+                className="bbgo-desk-toolbar-btn is-primary"
+                data-testid="desk-add-panel-btn"
+              >
+                {t(msgs.addPanel)}
+              </button>
+              {pickerOpen && (
+                <div
+                  className="absolute right-0 top-full z-30 mt-1.5 max-h-64 w-56 overflow-y-auto rounded-lg border border-white/12 bg-[#0c1322] p-1 shadow-2xl"
+                  aria-label={t(msgs.pickBotPh)}
+                  data-testid="desk-add-panel-menu"
+                >
+                  {sortedBots.map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => {
+                        setPickerOpen(false);
+                        handleJump({ botId: b.id }, { openInNew: true });
+                      }}
+                      className="flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs bbgo-text hover:bg-white/8"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className={`bbgo-desk-bot-dot st-${b.status}`} aria-hidden="true" />
+                        <span className="truncate font-medium">{b.name}</span>
+                      </span>
+                      <span className="font-mono text-[10px] bbgo-muted">{b.kind}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
         {/* Batch Broadcast Command Bar */}
         {broadcastOpen && deskState.panels.length > 0 && (
           <div
-            className="flex flex-col gap-2 border-t border-white/10 bg-black/25 px-4 py-2"
+            className="flex flex-col gap-2 border-t border-white/8 bg-black/25 px-3.5 py-2"
             data-testid="desk-broadcast-bar"
           >
             <div className="flex flex-wrap items-center gap-1.5">
@@ -1087,7 +1035,7 @@ export function DevDesk({
                     prev.length === deskState.panels.length ? [] : deskState.panels.map((p) => p.panelId),
                   )
                 }
-                className="bbgo-task-mini-btn whitespace-nowrap"
+                className="bbgo-desk-ghost-btn"
                 data-testid="desk-broadcast-select-all"
               >
                 {t(msgs.broadcastAll)}
@@ -1098,10 +1046,10 @@ export function DevDesk({
                 return (
                   <label
                     key={p.panelId}
-                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] ${
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] transition-colors ${
                       checked
-                        ? "border-cyan-300/50 bg-cyan-500/15 text-cyan-100"
-                        : "border-white/12 bg-white/5 bbgo-muted"
+                        ? "border-cyan-300/45 bg-cyan-500/12 text-cyan-100"
+                        : "border-white/8 bg-white/[0.03] bbgo-muted"
                     }`}
                   >
                     <input
@@ -1117,7 +1065,7 @@ export function DevDesk({
                       className="h-3 w-3 accent-cyan-400"
                       data-testid={`desk-broadcast-target-${p.panelId}`}
                     />
-                    <span className="font-mono">{`${idx + 1}.`}</span>
+                    <span className="font-mono tabular-nums">{`${idx + 1}.`}</span>
                     <span className="max-w-[120px] truncate">{b?.name ?? p.botId}</span>
                   </label>
                 );
@@ -1174,15 +1122,15 @@ export function DevDesk({
                   if (broadcastConfirm) setBroadcastConfirm(false);
                 }}
                 placeholder={t(msgs.broadcastPh)}
-                className="min-w-[220px] flex-1 rounded-lg border border-white/12 bg-white/5 px-2.5 py-1.5 text-xs bbgo-text outline-none focus:border-cyan-300/60"
+                className="min-w-[220px] flex-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs bbgo-text outline-none focus:border-cyan-300/55"
                 data-testid="desk-broadcast-input"
               />
               {broadcastConfirm ? (
-                <div className="flex items-center gap-1.5 rounded-lg border border-rose-400/40 bg-rose-500/15 px-2.5 py-1 text-[11px] text-rose-200" data-testid="desk-broadcast-confirm-box">
+                <div className="flex items-center gap-1.5 rounded-md border border-rose-400/35 bg-rose-500/12 px-2.5 py-1 text-[11px] text-rose-200" data-testid="desk-broadcast-confirm-box">
                   <span>{t(msgs.broadcastRiskWarn)}</span>
                   <button
                     type="submit"
-                    className="bbgo-task-mini-btn is-accent whitespace-nowrap"
+                    className="bbgo-desk-toolbar-btn is-primary h-6 px-2 text-[11px]"
                     data-testid="desk-broadcast-confirm-send"
                   >
                     {t(msgs.broadcastConfirm)}
@@ -1190,7 +1138,7 @@ export function DevDesk({
                   <button
                     type="button"
                     onClick={() => setBroadcastConfirm(false)}
-                    className="bbgo-task-mini-btn whitespace-nowrap"
+                    className="bbgo-desk-ghost-btn"
                   >
                     {t(msgs.broadcastCancel)}
                   </button>
@@ -1199,7 +1147,7 @@ export function DevDesk({
                 <button
                   type="submit"
                   disabled={broadcastBusy || !broadcastText.trim() || broadcastTargets.length === 0}
-                  className="bbgo-task-mini-btn is-accent inline-flex items-center gap-1 whitespace-nowrap disabled:opacity-50"
+                  className="bbgo-desk-toolbar-btn is-primary"
                   data-testid="desk-broadcast-send-btn"
                 >
                   <PanelIcon name="send" />
@@ -1212,19 +1160,172 @@ export function DevDesk({
       </header>
 
       <div className="bbgo-desk-body flex min-h-0 flex-1 overflow-hidden">
-      {/* Left Sidebar: Personal Work, Gates, Issues, Pinned Bots/Repos */}
+      {/* Floating Glass Stage Rail: Live Window Cards + Smart Collapsible Inbox */}
       {!deskState.sidebarCollapsed && (
-        <aside className="bbgo-desk-sidebar flex min-h-0 w-[min(100vw,390px)] shrink-0 flex-col border-r border-white/10" data-testid="desk-sidebar">
-          <div className="flex flex-col gap-2.5 border-b border-white/10 p-3.5">
+        <aside className="bbgo-desk-sidebar flex min-h-0 w-[min(100vw,286px)] shrink-0 flex-col" data-testid="desk-sidebar">
+          {deskState.panels.length > 0 && (
+            <div className="border-b border-white/[0.06] px-2.5 pb-2.5 pt-2.5" data-testid="desk-stage-strip">
+              <div className="mb-1.5 flex items-center justify-between px-1">
+                <span className="text-[11px] font-semibold tracking-wide text-slate-300">
+                  {t(msgs.stageActive)}
+                </span>
+                <span className="font-mono text-[10.5px] tabular-nums bbgo-muted">
+                  {deskState.panels.length}/{MAX_DESK_PANELS}
+                </span>
+              </div>
+              <div className="space-y-1.5">
+                {deskState.panels.map((p, idx) => {
+                  const b = botMap.get(p.botId);
+                  const isAct = p.panelId === activePanel?.panelId;
+                  const pGates = gates.filter(
+                    (g) => (g.botId ? (sessionToBotId.get(g.botId) ?? g.botId) : null) === p.botId,
+                  ).length;
+                  const pErr =
+                    b?.status === "blocked" ||
+                    companyTasks.some(
+                      (tk) =>
+                        (tk.botId ? (sessionToBotId.get(tk.botId) ?? tk.botId) : null) === p.botId &&
+                        normalizeDeskTaskBucket(tk.status) === "failed",
+                    );
+                  return (
+                    <button
+                      key={`stage-${p.panelId}`}
+                      type="button"
+                      onClick={() =>
+                        onChangeDeskState((prev) => ({
+                          ...prev,
+                          activePanelId: p.panelId,
+                        }))
+                      }
+                      className={`bbgo-desk-stage-card ${isAct ? "is-active" : ""} ${
+                        pErr ? "is-error" : pGates > 0 ? "is-gate" : ""
+                      }`}
+                      data-testid={`desk-stage-card-${p.panelId}`}
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span className={`bbgo-desk-bot-dot st-${b?.status ?? "idle"}`} aria-hidden="true" />
+                        <span className="min-w-0 flex-1 truncate text-[12px] font-semibold bbgo-text">
+                          {b?.name ?? p.botId}
+                        </span>
+                        <span className="font-mono text-[10px] tabular-nums bbgo-muted">{idx + 1}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-[10.5px] bbgo-muted">
+                        <span className="min-w-0 flex-1 truncate">{b?.repo || b?.kind || p.botId}</span>
+                        {pErr && <span className="shrink-0 font-semibold text-rose-300">{t(msgs.alertError)}</span>}
+                        {!pErr && pGates > 0 && (
+                          <span className="shrink-0 font-semibold text-amber-300">
+                            {t(msgs.alertGate, { n: pGates })}
+                          </span>
+                        )}
+                        {!pErr && pGates === 0 && unreadPanels[p.panelId] && !isAct && (
+                          <span className="shrink-0 font-semibold text-sky-300">{t(msgs.alertNew)}</span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium bbgo-muted">
-                {deskState.scope === "personal" ? t(msgs.scopePersonal) : t(msgs.scopeAll)}
+          {/* Relocated Status & Repo Filters inside Stage Rail */}
+          <div
+            className="flex flex-col gap-1.5 border-b border-white/[0.06] px-2.5 py-2"
+            data-testid="desk-header-filter-bar"
+          >
+            <div
+              className="flex flex-wrap items-center gap-0.5"
+              role="group"
+              aria-label={t(msgs.statusAll)}
+              data-testid="desk-status-filter-bar"
+            >
+              {STATUS_FILTERS.map((st) => {
+                const active = deskState.statusFilter === st;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onChangeDeskState((prev) => ({ ...prev, statusFilter: st }))}
+                    className={`bbgo-desk-status-tab ${active ? "is-active" : ""}`}
+                    data-testid={`desk-status-filter-${st}`}
+                  >
+                    <span>
+                      {st === "all"
+                        ? t(msgs.statusAll)
+                        : st === "active"
+                          ? t(msgs.statusActive)
+                          : st === "queued"
+                            ? t(msgs.statusQueued)
+                            : st === "gate"
+                              ? t(msgs.statusGate)
+                              : st === "failed"
+                                ? t(msgs.statusFailed)
+                                : t(msgs.statusDone)}
+                    </span>
+                    {st === "gate" && scopedGates.length > 0 && (
+                      <span className="font-mono text-[10.5px] tabular-nums text-amber-300">
+                        {scopedGates.length}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-between gap-1.5 px-1">
+              <select
+                value={deskState.repoFilter}
+                onChange={(e) => onChangeDeskState((prev) => ({ ...prev, repoFilter: e.target.value }))}
+                className="min-w-0 max-w-[140px] flex-1 rounded-md bg-white/[0.03] px-1.5 py-1 text-[11px] text-slate-300 outline-none hover:bg-white/[0.06] focus:bg-white/[0.07]"
+                aria-label={t(msgs.repoAll)}
+                data-testid="desk-repo-filter"
+              >
+                <option value="all" className="bg-[#0d1424]">{t(msgs.repoAll)}</option>
+                {allRepos.map((repo) => (
+                  <option key={repo} value={repo} className="bg-[#0d1424]">{repo}</option>
+                ))}
+              </select>
+
+              <span className="shrink-0 font-mono text-[10px] tabular-nums bbgo-muted whitespace-nowrap">
+                {t(msgs.filterSummary, { work: visibleWork.length + visibleGates.length, bots: visibleBots.length })}
               </span>
+
+              {hasActiveFilter && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch("");
+                    onChangeDeskState((prev) => ({ ...prev, statusFilter: "all", repoFilter: "all" }));
+                  }}
+                  className="bbgo-desk-ghost-btn is-accent shrink-0"
+                  data-testid="desk-filter-reset"
+                >
+                  {t(msgs.resetFilters)}
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2 border-b border-white/[0.06] px-3 py-2">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                title={t(msgs.toggleScopeHint)}
+                onClick={() =>
+                  onChangeDeskState((prev) => ({
+                    ...prev,
+                    scope: prev.scope === "personal" ? "all" : "personal",
+                  }))
+                }
+                className="truncate text-[11px] font-medium bbgo-muted transition-colors hover:text-slate-200"
+              >
+                {deskState.scope === "personal" ? t(msgs.scopePersonal) : t(msgs.scopeAll)}
+              </button>
               <button
                 type="button"
                 onClick={() => setDispatchOpen((v) => !v)}
-                className={`bbgo-chip whitespace-nowrap shrink-0 ${dispatchOpen ? "is-active" : ""}`}
+                className={`bbgo-desk-ghost-btn is-accent shrink-0 ${dispatchOpen ? "bg-cyan-500/15" : ""}`}
                 data-testid="desk-quick-dispatch-toggle"
               >
                 {t(msgs.quickDispatchBtn)}
@@ -1232,27 +1333,32 @@ export function DevDesk({
             </div>
 
             {dispatchOpen && (
-              <form onSubmit={handleQuickDispatch} className="flex flex-col gap-1.5 rounded-lg border border-white/10 bg-black/25 p-2.5" data-testid="desk-quick-dispatch-form">
+              <form
+                onSubmit={handleQuickDispatch}
+                className="flex flex-col gap-1.5 rounded-lg border border-white/10 bg-black/25 p-2"
+                data-testid="desk-quick-dispatch-form"
+              >
                 <input
                   value={dispatchText}
                   onChange={(e) => setDispatchText(e.target.value)}
                   placeholder={t(msgs.quickDispatchPh)}
-                  className="w-full rounded-md border border-white/12 bg-white/5 px-2.5 py-1.5 text-xs bbgo-text outline-none focus:border-cyan-300/60"
+                  autoFocus
+                  className="w-full rounded-md bg-white/[0.05] px-2.5 py-1.5 text-xs bbgo-text outline-none focus:ring-1 focus:ring-cyan-300/50"
                 />
                 <div className="flex items-center gap-1.5">
                   <select
                     value={dispatchBotId}
                     onChange={(e) => setDispatchBotId(e.target.value)}
-                    className="bbgo-chip min-w-0 flex-1"
+                    className="min-w-0 flex-1 rounded-md bg-white/[0.05] px-2 py-1 text-[11px] bbgo-text outline-none"
                   >
                     {bots.map((b) => (
-                      <option key={b.id} value={b.id}>{b.name}</option>
+                      <option key={b.id} value={b.id} className="bg-[#0d1424]">{b.name}</option>
                     ))}
                   </select>
                   <button
                     type="submit"
                     disabled={dispatchBusy || !dispatchText.trim() || !dispatchBotId}
-                    className="bbgo-task-mini-btn is-accent whitespace-nowrap shrink-0"
+                    className="bbgo-desk-toolbar-btn is-primary h-6 px-2 text-[11px]"
                   >
                     {t(msgs.quickDispatchSubmit)}
                   </button>
@@ -1261,302 +1367,206 @@ export function DevDesk({
             )}
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto divide-y divide-white/8">
+          <div className="min-h-0 flex-1 overflow-y-auto divide-y divide-white/6">
             {loadErr && (
-              <div className="flex items-center justify-between gap-2 p-3 text-xs text-rose-300" role="alert">
-                <span>{loadErr}</span>
-                <button type="button" onClick={() => void loadData()} className="bbgo-task-mini-btn">
+              <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs text-rose-300" role="alert">
+                <span className="truncate">{loadErr}</span>
+                <button type="button" onClick={() => void loadData()} className="bbgo-desk-ghost-btn shrink-0">
                   {t(msgs.retryLoad)}
                 </button>
               </div>
             )}
 
-            {/* 1. Pending Gates */}
+            {/* 1. Pending Gates (auto-collapsed when empty) */}
             {showGatesSection && (
-              <section className="p-3.5" data-testid="desk-section-gates">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-xs font-semibold bbgo-text">
-                    {t(msgs.sectionGates)} <span className="font-mono tabular-nums bbgo-muted">· {scopedGates.length}</span>
-                  </h2>
-                </div>
-                {scopedGates.length > 0 && (
-                  <div className="bbgo-priority-filter mt-2" role="group" aria-label={t(gatePriorityMsgs.filterAriaLabel)}>
-                    {GATE_PRIORITY_FILTERS.map((level) => {
-                      const count = level === "all" ? scopedGates.length : gatePriorityCounts[level];
-                      const active = deskState.gatePriority === level;
-                      return (
-                        <button
-                          key={level}
-                          type="button"
-                          onClick={() => onChangeDeskState((prev) => ({ ...prev, gatePriority: level }))}
-                          className={`bbgo-priority-btn is-${level} ${active ? "is-active" : ""}`}
-                          data-testid={`desk-gate-priority-${level}`}
-                        >
-                          <span>{getGatePriorityFilterLabel(level)}</span>
-                          <span className="font-mono tabular-nums opacity-80">{count}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-                {visibleGates.length === 0 ? (
-                  <p className="mt-2 text-xs bbgo-muted">{t(gatePriorityMsgs.filterEmpty)}</p>
-                ) : (
-                  <div className="mt-2 divide-y divide-white/8">
-                    {visibleGates.map((g) => {
-                      const priority = getGatePriority(g);
-                      const isSent = sentGateIds.has(g.gateId);
-                      const delivery = gateDeliveries[g.gateId];
-                      return (
-                        <div key={g.gateId} className="py-2.5 text-xs" data-testid={`desk-gate-${g.gateId}`}>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className={`bbgo-priority-meta is-${priority}`}>{getGatePriorityLabel(priority)}</span>
-                            <span className="bbgo-muted">·</span>
-                            <span className="font-semibold bbgo-text truncate">{g.botName ?? t(msgs.unassigned)}</span>
-                            {g.ticketId && <span className="font-mono text-[11px] tabular-nums bbgo-muted">· {g.ticketId}</span>}
-                          </div>
-                          <p className="mt-1 line-clamp-2 text-slate-300">{g.question}</p>
-                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              <section data-testid="desk-section-gates">
+                <button
+                  type="button"
+                  aria-expanded={isGatesExpanded}
+                  onClick={() => toggleSection("gates", isGatesExpanded)}
+                  className="bbgo-desk-section-toggle"
+                >
+                  <span className="flex items-center gap-1.5">
+                    {renderSectionChevron(isGatesExpanded)}
+                    <span>{t(msgs.sectionGates)}</span>
+                  </span>
+                  <span
+                    className={`font-mono text-[11px] tabular-nums ${
+                      scopedGates.length > 0 ? "text-amber-300" : "bbgo-muted"
+                    }`}
+                  >
+                    {scopedGates.length}
+                  </span>
+                </button>
+
+                {isGatesExpanded && (
+                  <div className="px-2 pb-2.5">
+                    {scopedGates.length > 1 && (
+                      <div className="mb-1.5 flex items-center gap-1 px-1.5" role="group" aria-label={t(gatePriorityMsgs.filterAriaLabel)}>
+                        {GATE_PRIORITY_FILTERS.map((level) => {
+                          const count = level === "all" ? scopedGates.length : gatePriorityCounts[level];
+                          const active = deskState.gatePriority === level;
+                          return (
                             <button
+                              key={level}
                               type="button"
-                              onClick={() => handleJump({ botId: g.botId, focusTaskId: g.taskId, ticketId: g.ticketId })}
-                              className="bbgo-task-mini-btn is-accent"
+                              onClick={() => onChangeDeskState((prev) => ({ ...prev, gatePriority: level }))}
+                              className={`bbgo-desk-ghost-btn text-[10.5px] ${active ? "is-accent bg-white/[0.06]" : "bbgo-muted"}`}
+                              data-testid={`desk-gate-priority-${level}`}
                             >
-                              {t(msgs.open)}
+                              <span>{getGatePriorityFilterLabel(level)}</span>
+                              <span className="font-mono tabular-nums opacity-75">{count}</span>
                             </button>
-                            {g.botId && (
-                              <button
-                                type="button"
-                                onClick={() => handleJump({ botId: g.botId, focusTaskId: g.taskId, ticketId: g.ticketId }, { openInNew: true })}
-                                className="bbgo-task-mini-btn"
-                              >
-                                {t(msgs.newPanel)}
-                              </button>
-                            )}
-                            {!isSent ? (
-                              <button
-                                type="button"
-                                onClick={() => void onResolveGate(g, g.options[0] || "approve")}
-                                className="bbgo-gates-btn"
-                              >
-                                {g.options[0] || t(msgs.approve)}
-                              </button>
-                            ) : (
-                              <span className="text-[11px] text-emerald-300">
-                                {delivery?.mode === "relayed" ? "⏳" : "✓"}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
+                          );
+                        })}
+                      </div>
+                    )}
+                    {visibleGates.length === 0 ? (
+                      <p className="px-2 py-1.5 text-xs bbgo-muted">{t(gatePriorityMsgs.filterEmpty)}</p>
+                    ) : (
+                      <div className="space-y-0.5">
+                        {visibleGates.map((g) => {
+                          const priority = getGatePriority(g);
+                          const isSent = sentGateIds.has(g.gateId);
+                          const delivery = gateDeliveries[g.gateId];
+                          return (
+                            <div key={g.gateId} className="bbgo-desk-row text-xs" data-testid={`desk-gate-${g.gateId}`}>
+                              <div className="flex items-center gap-1.5 text-[11px]">
+                                <span className={`bbgo-priority-meta is-${priority}`}>{getGatePriorityLabel(priority)}</span>
+                                <span className="bbgo-muted">·</span>
+                                <span className="truncate font-medium bbgo-text">{g.botName ?? t(msgs.unassigned)}</span>
+                                {g.ticketId && <span className="font-mono tabular-nums bbgo-muted">· {g.ticketId}</span>}
+                              </div>
+                              <p className="mt-0.5 line-clamp-2 text-[12px] leading-snug text-slate-300">{g.question}</p>
+                              <div className="mt-1.5 flex items-center gap-1.5">
+                                {!isSent ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => void onResolveGate(g, g.options[0] || "approve")}
+                                    className="bbgo-desk-ghost-btn is-accent bg-cyan-500/10"
+                                  >
+                                    {g.options[0] || t(msgs.approve)}
+                                  </button>
+                                ) : (
+                                  <span className="text-[11px] text-emerald-300">
+                                    {delivery?.mode === "relayed" ? "⏳" : "✓"}
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleJump({ botId: g.botId, focusTaskId: g.taskId, ticketId: g.ticketId })}
+                                  className="bbgo-desk-ghost-btn"
+                                >
+                                  {t(msgs.open)}
+                                </button>
+                                {g.botId && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleJump({ botId: g.botId, focusTaskId: g.taskId, ticketId: g.ticketId }, { openInNew: true })}
+                                    className="bbgo-desk-ghost-btn bbgo-desk-row-actions ml-auto"
+                                  >
+                                    {t(msgs.newPanel)}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
               </section>
             )}
 
             {/* 2. Failed Tasks, Blocked Bots & Watchdog Findings */}
-            {showIssuesSection && (issueItems.failedTasks.length > 0 || issueItems.blockedBots.length > 0 || issueItems.scopedFindings.length > 0) && (
-              <section className="p-3.5" data-testid="desk-section-issues">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-xs font-semibold bbgo-text">
-                    {t(msgs.sectionIssues)}{" "}
-                    <span className="font-mono tabular-nums bbgo-muted">
-                      · {issueItems.failedTasks.length + issueItems.blockedBots.length + issueItems.scopedFindings.length}
+            {showIssuesSection && totalIssueCount > 0 && (
+              <section data-testid="desk-section-issues">
+                <div className="flex items-center pr-2">
+                  <button
+                    type="button"
+                    aria-expanded={isIssuesExpanded}
+                    onClick={() => toggleSection("issues", isIssuesExpanded)}
+                    className="bbgo-desk-section-toggle flex-1"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      {renderSectionChevron(isIssuesExpanded)}
+                      <span>{t(msgs.sectionIssues)}</span>
                     </span>
-                  </h2>
-                  <button type="button" onClick={onOpenSelfHeal} className="bbgo-task-mini-btn">
+                    <span className="font-mono text-[11px] tabular-nums text-rose-300">{totalIssueCount}</span>
+                  </button>
+                  <button type="button" onClick={onOpenSelfHeal} className="bbgo-desk-ghost-btn text-[10.5px]">
                     {t(msgs.selfHeal)}
                   </button>
                 </div>
-                <div className="mt-2 divide-y divide-white/8">
-                  {issueItems.blockedBots.map((b) => (
-                    <div key={`blocked-${b.id}`} className="py-2 text-xs">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-rose-300 font-semibold">{b.status}</span>
-                        <span className="bbgo-muted">·</span>
-                        <span className="font-semibold bbgo-text truncate">{b.name}</span>
-                        {b.repo && <span className="truncate bbgo-muted">· {b.repo}</span>}
-                      </div>
-                      <div className="mt-1.5 flex items-center gap-1.5">
-                        <button type="button" onClick={() => handleJump({ botId: b.id })} className="bbgo-task-mini-btn is-accent">
-                          {t(msgs.open)}
-                        </button>
-                        <button type="button" onClick={() => handleJump({ botId: b.id }, { openInNew: true })} className="bbgo-task-mini-btn">
-                          {t(msgs.newPanel)}
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                  {issueItems.failedTasks.map((w) => (
-                    <div key={`fail-${w.key}`} className="py-2 text-xs">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-rose-300 font-semibold">{w.status}</span>
-                        <span className="bbgo-muted">·</span>
-                        <span className="truncate font-semibold bbgo-text">{w.title}</span>
-                      </div>
-                      {w.detail && <p className="mt-0.5 line-clamp-2 text-rose-200/85">{w.detail}</p>}
-                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                        {w.botId && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleJump(
-                                { botId: w.botId, focusTaskId: w.kind === "task" ? w.id : null, ticketId: w.kind === "ticket" ? w.id : null },
-                                { prefillText: w.detail ? t(msgs.askBotPrompt, { err: w.detail }) : undefined },
-                              )
-                            }
-                            className="bbgo-task-mini-btn is-accent"
-                          >
-                            {t(msgs.askBot)}
-                          </button>
-                        )}
-                        {w.task && (
-                          <button
-                            type="button"
-                            disabled={busyId === w.task.taskId}
-                            onClick={() => void handleTaskAction("retry", w.task!)}
-                            className="bbgo-task-mini-btn"
-                          >
-                            {t(msgs.retry)}
-                          </button>
-                        )}
-                        {w.kind === "ticket" && (
-                          <button type="button" onClick={() => onOpenTicket(w.id)} className="bbgo-task-mini-btn">
-                            {t(msgs.openBoard)}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                  {issueItems.scopedFindings.map((f, idx) => (
-                    <div key={`find-${f.kind}-${idx}`} className="py-2 text-xs">
-                      <p className="text-amber-200">{f.message}</p>
-                      {f.ticketId && (
-                        <button type="button" onClick={() => onOpenTicket(f.ticketId!)} className="bbgo-task-mini-btn mt-1">
-                          {t(msgs.openBoard)}
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
 
-            {/* 3. Unified Tasks & Tickets */}
-            {showWorkSection && (
-              <section className="p-3.5" data-testid="desk-section-work">
-                <h2 className="text-xs font-semibold bbgo-text">
-                  {t(msgs.sectionWork)} <span className="font-mono tabular-nums bbgo-muted">· {visibleWork.length}</span>
-                </h2>
-                {loading && visibleWork.length === 0 ? (
-                  <div className="mt-2 space-y-2">
-                    <div className="h-10 animate-pulse rounded-md bg-white/6" />
-                    <div className="h-10 animate-pulse rounded-md bg-white/6" />
-                  </div>
-                ) : visibleWork.length === 0 ? (
-                  <div className="mt-2 text-xs bbgo-muted">
-                    <p>{t(msgs.emptyWork)}</p>
-                    {deskState.scope === "personal" && (
-                      <button
-                        type="button"
-                        onClick={() => onChangeDeskState((prev) => ({ ...prev, scope: "all" }))}
-                        className="bbgo-task-mini-btn is-accent mt-2"
-                      >
-                        {t(msgs.emptyScopeAction)}
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  <div className="mt-2 divide-y divide-white/8">
-                    {visibleWork.map((item) => (
-                      <div key={item.key} className="py-2.5 text-xs" data-testid={`desk-work-${item.id}`}>
+                {isIssuesExpanded && (
+                  <div className="space-y-0.5 px-2 pb-2.5">
+                    {issueItems.blockedBots.map((b) => (
+                      <div key={`blocked-${b.id}`} className="bbgo-desk-row text-xs">
                         <div className="flex items-center gap-1.5">
-                          <span className="truncate font-semibold bbgo-text">{item.title}</span>
+                          <span className="bbgo-desk-bot-dot st-blocked" aria-hidden="true" />
+                          <span className="truncate font-medium bbgo-text">{b.name}</span>
+                          <span className="bbgo-muted text-[11px]">· {b.status}</span>
                         </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] bbgo-muted">
-                          <span className={item.bucket === "failed" ? "text-rose-300" : item.bucket === "active" ? "text-emerald-300" : ""}>
-                            {item.status}
-                          </span>
-                          <span aria-hidden>·</span>
-                          <span className="font-mono tabular-nums">{item.id}</span>
-                          {item.botName && (
-                            <>
-                              <span aria-hidden>·</span>
-                              <span>{item.botName}</span>
-                            </>
-                          )}
-                          {item.repo && (
-                            <>
-                              <span aria-hidden>·</span>
-                              <span className="truncate">{item.repo}</span>
-                            </>
-                          )}
+                        <div className="mt-1 flex items-center gap-1">
+                          <button type="button" onClick={() => handleJump({ botId: b.id })} className="bbgo-desk-ghost-btn is-accent">
+                            {t(msgs.open)}
+                          </button>
+                          <button type="button" onClick={() => handleJump({ botId: b.id }, { openInNew: true })} className="bbgo-desk-ghost-btn bbgo-desk-row-actions">
+                            {t(msgs.newPanel)}
+                          </button>
                         </div>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                          {item.botId ? (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleJump({
-                                    botId: item.botId,
-                                    focusTaskId: item.kind === "task" ? item.id : null,
-                                    ticketId: item.kind === "ticket" ? item.id : null,
-                                  })
-                                }
-                                className="bbgo-task-mini-btn is-accent"
-                                data-testid={`desk-jump-${item.id}`}
-                              >
-                                {t(msgs.open)}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleJump(
-                                    {
-                                      botId: item.botId,
-                                      focusTaskId: item.kind === "task" ? item.id : null,
-                                      ticketId: item.kind === "ticket" ? item.id : null,
-                                    },
-                                    { openInNew: true },
-                                  )
-                                }
-                                className="bbgo-task-mini-btn"
-                                data-testid={`desk-jump-new-${item.id}`}
-                              >
-                                {t(msgs.newPanel)}
-                              </button>
-                            </>
-                          ) : (
-                            <span className="text-[11px] bbgo-muted">{t(msgs.unassigned)}</span>
-                          )}
-                          {item.task && item.bucket === "queued" && (
+                      </div>
+                    ))}
+                    {issueItems.failedTasks.map((w) => (
+                      <div key={`fail-${w.key}`} className="bbgo-desk-row text-xs">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate font-medium text-rose-200">{w.title}</span>
+                          <span className="ml-auto shrink-0 font-mono text-[10.5px] text-rose-300">{w.status}</span>
+                        </div>
+                        {w.detail && <p className="mt-0.5 line-clamp-2 text-[11px] text-rose-200/75">{w.detail}</p>}
+                        <div className="mt-1 flex items-center gap-1">
+                          {w.botId && (
                             <button
                               type="button"
-                              disabled={busyId === item.task.taskId}
-                              onClick={() => void handleTaskAction("force", item.task!)}
-                              className="bbgo-task-mini-btn"
+                              onClick={() =>
+                                handleJump(
+                                  { botId: w.botId, focusTaskId: w.kind === "task" ? w.id : null, ticketId: w.kind === "ticket" ? w.id : null },
+                                  { prefillText: w.detail ? t(msgs.askBotPrompt, { err: w.detail }) : undefined },
+                                )
+                              }
+                              className="bbgo-desk-ghost-btn is-accent"
                             >
-                              {t(msgs.runNow)}
+                              {t(msgs.askBot)}
                             </button>
                           )}
-                          {item.task && (item.bucket === "active" || item.bucket === "queued") && (
+                          {w.task && (
                             <button
                               type="button"
-                              disabled={busyId === item.task.taskId}
-                              onClick={() => void handleTaskAction("cancel", item.task!)}
-                              className="bbgo-task-mini-btn"
+                              disabled={busyId === w.task.taskId}
+                              onClick={() => void handleTaskAction("retry", w.task!)}
+                              className="bbgo-desk-ghost-btn bbgo-desk-row-actions"
                             >
-                              {t(msgs.cancel)}
+                              {t(msgs.retry)}
                             </button>
                           )}
-                          {item.kind === "ticket" && (
-                            <button type="button" onClick={() => onOpenTicket(item.id)} className="bbgo-task-mini-btn">
+                          {w.kind === "ticket" && (
+                            <button type="button" onClick={() => onOpenTicket(w.id)} className="bbgo-desk-ghost-btn bbgo-desk-row-actions ml-auto">
                               {t(msgs.openBoard)}
                             </button>
                           )}
                         </div>
+                      </div>
+                    ))}
+                    {issueItems.scopedFindings.map((f, idx) => (
+                      <div key={`find-${f.kind}-${idx}`} className="bbgo-desk-row text-xs">
+                        <p className="text-[11.5px] text-amber-200/90">{f.message}</p>
+                        {f.ticketId && (
+                          <button type="button" onClick={() => onOpenTicket(f.ticketId!)} className="bbgo-desk-ghost-btn mt-1">
+                            {t(msgs.openBoard)}
+                          </button>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -1564,84 +1574,273 @@ export function DevDesk({
               </section>
             )}
 
-            {/* 4. Pinned & Available Bots / Repos */}
-            <section className="p-3.5" data-testid="desk-section-bots">
-              <h2 className="text-xs font-semibold bbgo-text">
-                {t(msgs.sectionBots)}{" "}
-                <span className="font-mono tabular-nums bbgo-muted">· {visibleBots.length}/{bots.length}</span>
-              </h2>
-              <div className="mt-2 divide-y divide-white/8">
-                {visibleBots.length === 0 ? (
-                  <p className="py-2 text-xs bbgo-muted" data-testid="desk-bots-empty">{t(msgs.emptyBots)}</p>
-                ) : visibleBots.map((bot) => {
-                  const isPinned = deskState.pinnedBotIds.includes(bot.id);
-                  const sessionCount = bot.sessions?.length ?? 1;
-                  return (
-                    <div
-                      key={bot.id}
-                      draggable
-                      onDragStart={(e) => {
-                        dragRef.current = { kind: "bot", botId: bot.id };
-                        e.dataTransfer.setData("text/plain", `bot:${bot.id}`);
-                        e.dataTransfer.effectAllowed = "copyMove";
-                      }}
-                      onDragEnd={() => {
-                        dragRef.current = null;
-                        setDropTargetKey(null);
-                      }}
-                      className="cursor-grab py-2 text-xs active:cursor-grabbing"
-                      data-testid={`desk-bot-${bot.id}`}
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <span className="bbgo-muted opacity-60"><PanelIcon name="grip" /></span>
-                        <span className="truncate font-semibold bbgo-text">{bot.name}</span>
-                        <span className="bbgo-muted">·</span>
-                        <span className="text-[11px] bbgo-muted">{bot.status}</span>
-                        <span className="bbgo-muted">·</span>
-                        <span className="font-mono text-[11px] tabular-nums bbgo-muted">{bot.kind}</span>
-                        {sessionCount > 1 && (
-                          <span className="font-mono text-[11px] tabular-nums bbgo-muted">{`×${sessionCount}`}</span>
+            {/* 3. Unified Tasks & Tickets (auto-collapsed when empty) */}
+            {showWorkSection && (
+              <section data-testid="desk-section-work">
+                <button
+                  type="button"
+                  aria-expanded={isWorkExpanded}
+                  onClick={() => toggleSection("work", isWorkExpanded)}
+                  className="bbgo-desk-section-toggle"
+                >
+                  <span className="flex items-center gap-1.5">
+                    {renderSectionChevron(isWorkExpanded)}
+                    <span>{t(msgs.sectionWork)}</span>
+                  </span>
+                  <span className="font-mono text-[11px] tabular-nums bbgo-muted">{visibleWork.length}</span>
+                </button>
+
+                {isWorkExpanded && (
+                  <div className="px-2 pb-2.5">
+                    {loading && visibleWork.length === 0 ? (
+                      <div className="space-y-1.5 px-1 py-1">
+                        <div className="h-9 animate-pulse rounded-md bg-white/[0.04]" />
+                        <div className="h-9 animate-pulse rounded-md bg-white/[0.04]" />
+                      </div>
+                    ) : visibleWork.length === 0 ? (
+                      <div className="px-2 py-1.5 text-xs bbgo-muted">
+                        <p>{t(msgs.emptyWork)}</p>
+                        {deskState.scope === "personal" && (
+                          <button
+                            type="button"
+                            onClick={() => onChangeDeskState((prev) => ({ ...prev, scope: "all" }))}
+                            className="bbgo-desk-ghost-btn is-accent mt-1.5"
+                          >
+                            {t(msgs.emptyScopeAction)}
+                          </button>
                         )}
                       </div>
-                      {bot.repo && <p className="mt-0.5 truncate text-[11px] bbgo-muted">{bot.repo}</p>}
-                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleJump({ botId: bot.id })}
-                          className="bbgo-task-mini-btn is-accent"
-                          data-testid={`desk-bot-open-${bot.id}`}
-                        >
-                          {t(msgs.open)}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleJump({ botId: bot.id }, { openInNew: true })}
-                          className="bbgo-task-mini-btn"
-                          data-testid={`desk-bot-new-panel-${bot.id}`}
-                        >
-                          {t(msgs.newPanel)}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onChangeDeskState((prev) => ({
-                              ...prev,
-                              pinnedBotIds: toggleDeskPin(prev.pinnedBotIds, bot.id),
-                            }))
-                          }
-                          className={`bbgo-task-mini-btn ${isPinned ? "is-accent" : ""}`}
-                          data-testid={`desk-pin-bot-${bot.id}`}
-                        >
-                          {isPinned ? t(msgs.unpinBot) : t(msgs.pinBot)}
-                        </button>
-                        <button type="button" onClick={() => onJump3D(bot.id)} className="bbgo-task-mini-btn">
-                          {t(msgs.jump3D)}
-                        </button>
+                    ) : (
+                      <div className="space-y-0.5">
+                        {visibleWork.map((item) => (
+                          <div
+                            key={item.key}
+                            className="bbgo-desk-row cursor-pointer text-xs"
+                            data-testid={`desk-work-${item.id}`}
+                            onClick={() => {
+                              if (item.botId) {
+                                handleJump({
+                                  botId: item.botId,
+                                  focusTaskId: item.kind === "task" ? item.id : null,
+                                  ticketId: item.kind === "ticket" ? item.id : null,
+                                });
+                              } else if (item.kind === "ticket") {
+                                onOpenTicket(item.id);
+                              }
+                            }}
+                          >
+                            <div className="flex items-center gap-2">
+                              <span className="min-w-0 flex-1 truncate font-medium bbgo-text">{item.title}</span>
+                              {item.botId && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleJump({
+                                      botId: item.botId,
+                                      focusTaskId: item.kind === "task" ? item.id : null,
+                                      ticketId: item.kind === "ticket" ? item.id : null,
+                                    });
+                                  }}
+                                  className="bbgo-desk-ghost-btn is-accent bbgo-desk-row-actions shrink-0"
+                                  data-testid={`desk-jump-${item.id}`}
+                                >
+                                  {t(msgs.open)}
+                                </button>
+                              )}
+                            </div>
+                            <div className="mt-0.5 flex items-center gap-1.5 text-[11px] bbgo-muted">
+                              <span className={item.bucket === "failed" ? "text-rose-300" : item.bucket === "active" ? "text-emerald-300" : ""}>
+                                {item.status}
+                              </span>
+                              <span aria-hidden>·</span>
+                              <span className="font-mono tabular-nums">{item.id}</span>
+                              {item.botName && (
+                                <>
+                                  <span aria-hidden>·</span>
+                                  <span className="truncate">{item.botName}</span>
+                                </>
+                              )}
+                            </div>
+                            <div
+                              className="bbgo-desk-row-actions mt-1 flex items-center gap-1"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {item.botId ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleJump(
+                                      {
+                                        botId: item.botId,
+                                        focusTaskId: item.kind === "task" ? item.id : null,
+                                        ticketId: item.kind === "ticket" ? item.id : null,
+                                      },
+                                      { openInNew: true },
+                                    )
+                                  }
+                                  className="bbgo-desk-ghost-btn"
+                                  data-testid={`desk-jump-new-${item.id}`}
+                                >
+                                  {t(msgs.newPanel)}
+                                </button>
+                              ) : (
+                                <span className="text-[10.5px] bbgo-muted">{t(msgs.unassigned)}</span>
+                              )}
+                              {item.task && item.bucket === "queued" && (
+                                <button
+                                  type="button"
+                                  disabled={busyId === item.task.taskId}
+                                  onClick={() => void handleTaskAction("force", item.task!)}
+                                  className="bbgo-desk-ghost-btn"
+                                >
+                                  {t(msgs.runNow)}
+                                </button>
+                              )}
+                              {item.task && (item.bucket === "active" || item.bucket === "queued") && (
+                                <button
+                                  type="button"
+                                  disabled={busyId === item.task.taskId}
+                                  onClick={() => void handleTaskAction("cancel", item.task!)}
+                                  className="bbgo-desk-ghost-btn is-danger"
+                                >
+                                  {t(msgs.cancel)}
+                                </button>
+                              )}
+                              {item.kind === "ticket" && (
+                                <button type="button" onClick={() => onOpenTicket(item.id)} className="bbgo-desk-ghost-btn ml-auto">
+                                  {t(msgs.openBoard)}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    )}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* 4. Compact Bots & Repos List */}
+            <section data-testid="desk-section-bots">
+              <button
+                type="button"
+                aria-expanded={isBotsExpanded}
+                onClick={() => toggleSection("bots", isBotsExpanded)}
+                className="bbgo-desk-section-toggle"
+              >
+                <span className="flex items-center gap-1.5">
+                  {renderSectionChevron(isBotsExpanded)}
+                  <span>{t(msgs.sectionBots)}</span>
+                </span>
+                <span className="font-mono text-[11px] tabular-nums bbgo-muted">
+                  {visibleBots.length}/{bots.length}
+                </span>
+              </button>
+
+              {isBotsExpanded && (
+                <div className="space-y-0.5 px-2 pb-3">
+                  {visibleBots.length === 0 ? (
+                    <p className="px-2 py-2 text-xs bbgo-muted" data-testid="desk-bots-empty">
+                      {t(msgs.emptyBots)}
+                    </p>
+                  ) : (
+                    visibleBots.map((bot) => {
+                      const isPinned = deskState.pinnedBotIds.includes(bot.id);
+                      const sessionCount = bot.sessions?.length ?? 1;
+                      const isOpenInDesk = openBotIds.has(bot.id);
+                      return (
+                        <div
+                          key={bot.id}
+                          draggable
+                          onDragStart={(e) => {
+                            dragRef.current = { kind: "bot", botId: bot.id };
+                            e.dataTransfer.setData("text/plain", `bot:${bot.id}`);
+                            e.dataTransfer.effectAllowed = "copyMove";
+                          }}
+                          onDragEnd={() => {
+                            dragRef.current = null;
+                            setDropTargetKey(null);
+                          }}
+                          onClick={() => handleJump({ botId: bot.id })}
+                          className={`bbgo-desk-row flex cursor-pointer items-center gap-2 text-xs ${
+                            isOpenInDesk ? "bg-white/[0.03]" : ""
+                          }`}
+                          data-testid={`desk-bot-${bot.id}`}
+                        >
+                          <span className={`bbgo-desk-bot-dot st-${bot.status}`} title={bot.status} aria-hidden="true" />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="truncate font-medium bbgo-text">{bot.name}</span>
+                              {isPinned && (
+                                <span className="text-[10px] text-cyan-300/80" title={t(msgs.unpinBot)} aria-label={t(msgs.unpinBot)}>
+                                  <PanelIcon name="pin" />
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1 text-[11px] bbgo-muted">
+                              <span className="truncate">{bot.repo || bot.status}</span>
+                              <span aria-hidden>·</span>
+                              <span className="font-mono tabular-nums shrink-0">
+                                {bot.kind}
+                                {sessionCount > 1 ? ` ×${sessionCount}` : ""}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div
+                            className="bbgo-desk-row-actions flex shrink-0 items-center gap-0.5"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleJump({ botId: bot.id })}
+                              className="bbgo-desk-ghost-btn is-accent"
+                              data-testid={`desk-bot-open-${bot.id}`}
+                            >
+                              {t(msgs.open)}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleJump({ botId: bot.id }, { openInNew: true })}
+                              title={t(msgs.newPanel)}
+                              aria-label={t(msgs.newPanel)}
+                              className="bbgo-desk-ghost-btn px-1"
+                              data-testid={`desk-bot-new-panel-${bot.id}`}
+                            >
+                              +
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onChangeDeskState((prev) => ({
+                                  ...prev,
+                                  pinnedBotIds: toggleDeskPin(prev.pinnedBotIds, bot.id),
+                                }))
+                              }
+                              title={isPinned ? t(msgs.unpinBot) : t(msgs.pinBot)}
+                              aria-label={isPinned ? t(msgs.unpinBot) : t(msgs.pinBot)}
+                              className={`bbgo-desk-ghost-btn px-1 ${isPinned ? "is-accent" : ""}`}
+                              data-testid={`desk-pin-bot-${bot.id}`}
+                            >
+                              <PanelIcon name="pin" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onJump3D(bot.id)}
+                              title={t(msgs.jump3D)}
+                              className="bbgo-desk-ghost-btn px-1 text-[10.5px]"
+                            >
+                              {t(msgs.jump3D)}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
             </section>
           </div>
         </aside>
@@ -1649,10 +1848,9 @@ export function DevDesk({
 
       {/* Right Multi-Panel Chat / Terminal Stage */}
       <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-testid="desk-stage">
-
         {/* Narrow screen tab switcher across open panels */}
         {narrowStage && deskState.panels.length > 1 && (
-          <div className="flex items-center gap-1 overflow-x-auto border-b border-white/10 px-3 py-1.5">
+          <div className="flex items-center gap-1 overflow-x-auto border-b border-white/8 px-3 py-1.5">
             {deskState.panels.map((p, idx) => {
               const b = botMap.get(p.botId);
               const isActive = p.panelId === activePanel?.panelId;
@@ -1661,7 +1859,7 @@ export function DevDesk({
                   key={p.panelId}
                   type="button"
                   onClick={() => onChangeDeskState((prev) => ({ ...prev, activePanelId: p.panelId }))}
-                  className={`bbgo-chip whitespace-nowrap ${isActive ? "is-active" : ""}`}
+                  className={`bbgo-desk-toolbar-btn ${isActive ? "is-active" : ""}`}
                 >
                   {idx + 1}. {b?.name ?? p.botId}
                 </button>
@@ -1671,15 +1869,15 @@ export function DevDesk({
         )}
 
         {notice && (
-          <div className="flex items-center justify-between gap-2 border-b border-amber-400/25 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200" role="status">
+          <div className="flex items-center justify-between gap-2 border-b border-amber-400/20 bg-amber-500/8 px-3.5 py-1.5 text-xs text-amber-200" role="status">
             <span>{notice}</span>
             <button type="button" onClick={() => setNotice(null)} className="bbgo-muted hover:text-white">×</button>
           </div>
         )}
 
         {deskState.panels.length === 0 ? (
-          <div className="flex min-h-0 flex-1 flex-col gap-3 p-3" data-testid="desk-empty-panels">
-            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          <div className="flex min-h-0 flex-1 flex-col gap-3 p-3.5" data-testid="desk-empty-panels">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
               <div>
                 <h2 className="text-sm font-semibold bbgo-text">{t(msgs.emptyPanelsTitle)}</h2>
                 <p className="text-xs bbgo-muted">{t(msgs.emptyPanelsHint)}</p>
@@ -1688,7 +1886,7 @@ export function DevDesk({
                 <button
                   type="button"
                   onClick={() => handleJump({ botId: bots[0].id }, { openInNew: true })}
-                  className="bbgo-task-mini-btn is-accent shrink-0 whitespace-nowrap"
+                  className="bbgo-desk-toolbar-btn is-primary"
                   data-testid="desk-open-first-bot"
                 >
                   {t(msgs.openFirstBot)}
@@ -1701,6 +1899,7 @@ export function DevDesk({
             >
               {Array.from({ length: Number(effectiveGridMode) }).map((_, idx) => {
                 const slotNum = idx + 1;
+                const isPrimarySlot = idx === 0;
                 return (
                   <div
                     key={`preview-slot-${slotNum}`}
@@ -1717,7 +1916,7 @@ export function DevDesk({
                       setDropTargetKey(null);
                       if (d?.kind === "bot") handleJump({ botId: d.botId }, { openInNew: true });
                     }}
-                    className={`bbgo-desk-empty-slot flex min-h-0 min-w-0 flex-col items-center justify-center gap-2 p-4 text-center ${
+                    className={`bbgo-desk-empty-slot flex min-h-0 min-w-0 flex-col items-center justify-center gap-2.5 p-4 text-center ${
                       dropTargetKey === `preview-${slotNum}` ? "is-drop-target" : ""
                     }`}
                     data-testid={`desk-empty-slot-${slotNum}`}
@@ -1725,28 +1924,23 @@ export function DevDesk({
                     <span className="text-xs font-medium bbgo-muted">
                       {t(msgs.slotEmpty, { n: slotNum })}
                     </span>
-                    {quickSlotBots.length > 0 ? (
+                    {isPrimarySlot && quickSlotBots.length > 0 ? (
                       <div className="flex flex-wrap items-center justify-center gap-1.5">
                         {quickSlotBots.map((b) => (
                           <button
                             key={b.id}
                             type="button"
                             onClick={() => handleJump({ botId: b.id }, { openInNew: true })}
-                            className="bbgo-task-mini-btn whitespace-nowrap"
+                            className="bbgo-desk-toolbar-btn border-white/10 bg-white/[0.03] text-xs"
                             data-testid={`desk-preview-slot-${slotNum}-bot-${b.id}`}
                           >
-                            {b.name}
+                            <span className={`bbgo-desk-bot-dot st-${b.status}`} aria-hidden="true" />
+                            <span>{b.name}</span>
                           </button>
                         ))}
                       </div>
                     ) : (
-                      <button
-                        type="button"
-                        onClick={() => setPickerOpen(true)}
-                        className="bbgo-task-mini-btn whitespace-nowrap"
-                      >
-                        {t(msgs.slotOpenBot)}
-                      </button>
+                      <span className="text-[11px] text-slate-500">{t(msgs.dragToSlotHint)}</span>
                     )}
                   </div>
                 );
@@ -1834,23 +2028,6 @@ export function DevDesk({
 
               const headerActions = (
                 <>
-                  <span
-                    draggable
-                    title={t(msgs.dragPanelTip)}
-                    onDragStart={(e) => {
-                      dragRef.current = { kind: "panel", panelId: panel.panelId };
-                      e.dataTransfer.setData("text/plain", `panel:${panel.panelId}`);
-                      e.dataTransfer.effectAllowed = "move";
-                    }}
-                    onDragEnd={() => {
-                      dragRef.current = null;
-                      setDropTargetKey(null);
-                    }}
-                    className="bbgo-desk-icon-btn cursor-grab active:cursor-grabbing"
-                    data-testid={`desk-panel-drag-${panel.panelId}`}
-                  >
-                    <PanelIcon name="grip" />
-                  </span>
                   {botHasError && (
                     <span className="font-mono text-[10px] font-semibold text-rose-300" data-testid={`desk-panel-alert-${panel.panelId}`}>
                       {t(msgs.alertError)}
@@ -1866,129 +2043,148 @@ export function DevDesk({
                       {t(msgs.alertNew)}
                     </span>
                   )}
-                  <button
-                    type="button"
-                    title={panel.paused ? t(msgs.resumeLive) : t(msgs.pauseLive)}
-                    aria-label={panel.paused ? t(msgs.resumeLive) : t(msgs.pauseLive)}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      updatePanel(panel.panelId, { paused: !panel.paused });
-                    }}
-                    className={`bbgo-desk-icon-btn ${panel.paused ? "is-active" : ""}`}
-                    data-testid={`desk-panel-pause-${panel.panelId}`}
-                  >
-                    <PanelIcon name={panel.paused ? "play" : "pause"} />
-                  </button>
-                  <button
-                    type="button"
-                    title={t(msgs.refreshNow)}
-                    aria-label={t(msgs.refreshNow)}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setRefreshTicks((prev) => ({ ...prev, [panel.panelId]: (prev[panel.panelId] ?? 0) + 1 }));
-                    }}
-                    className="bbgo-desk-icon-btn"
-                  >
-                    <PanelIcon name="refresh" />
-                  </button>
-                  <button
-                    type="button"
-                    title={panel.pinned ? t(msgs.unpinPanel) : t(msgs.pinPanel)}
-                    aria-label={panel.pinned ? t(msgs.unpinPanel) : t(msgs.pinPanel)}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      updatePanel(panel.panelId, { pinned: !panel.pinned });
-                    }}
-                    className={`bbgo-desk-icon-btn ${panel.pinned ? "is-active" : ""}`}
-                    data-testid={`desk-panel-pin-${panel.panelId}`}
-                  >
-                    <PanelIcon name="pin" />
-                  </button>
-                  <button
-                    type="button"
-                    title={isMaximized ? t(msgs.restore) : t(msgs.maximize)}
-                    aria-label={isMaximized ? t(msgs.restore) : t(msgs.maximize)}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onChangeDeskState((prev) => ({
-                        ...prev,
-                        maximizedPanelId: prev.maximizedPanelId === panel.panelId ? null : panel.panelId,
-                        activePanelId: panel.panelId,
-                      }));
-                    }}
-                    className="bbgo-desk-icon-btn"
-                    data-testid={`desk-panel-max-${panel.panelId}`}
-                  >
-                    <PanelIcon name={isMaximized ? "restore" : "max"} />
-                  </button>
-                  <div className="relative">
+                  <div className={`flex items-center gap-0.5 ${panel.pinned || menuOpen ? "" : "bbgo-desk-panel-actions-quiet"}`}>
+                    <span
+                      draggable
+                      title={t(msgs.dragPanelTip)}
+                      onDragStart={(e) => {
+                        dragRef.current = { kind: "panel", panelId: panel.panelId };
+                        e.dataTransfer.setData("text/plain", `panel:${panel.panelId}`);
+                        e.dataTransfer.effectAllowed = "move";
+                      }}
+                      onDragEnd={() => {
+                        dragRef.current = null;
+                        setDropTargetKey(null);
+                      }}
+                      className="bbgo-desk-icon-btn cursor-grab active:cursor-grabbing"
+                      data-testid={`desk-panel-drag-${panel.panelId}`}
+                    >
+                      <PanelIcon name="grip" />
+                    </span>
                     <button
                       type="button"
-                      title={t(msgs.moreActions)}
-                      aria-label={t(msgs.moreActions)}
+                      title={panel.paused ? t(msgs.resumeLive) : t(msgs.pauseLive)}
+                      aria-label={panel.paused ? t(msgs.resumeLive) : t(msgs.pauseLive)}
                       onClick={(e) => {
                         e.stopPropagation();
-                        setPanelMenuId((prev) => (prev === panel.panelId ? null : panel.panelId));
+                        updatePanel(panel.panelId, { paused: !panel.paused });
                       }}
-                      className={`bbgo-desk-icon-btn ${menuOpen ? "is-active" : ""}`}
-                      data-testid={`desk-panel-menu-${panel.panelId}`}
+                      className={`bbgo-desk-icon-btn ${panel.paused ? "is-active" : ""}`}
+                      data-testid={`desk-panel-pause-${panel.panelId}`}
                     >
-                      <PanelIcon name="more" />
+                      <PanelIcon name={panel.paused ? "play" : "pause"} />
                     </button>
-                    {menuOpen && (
-                      <div
-                        onClick={(e) => e.stopPropagation()}
-                        className="absolute right-0 top-full z-30 mt-1 flex w-36 flex-col rounded-lg border border-white/15 bg-[#0d1424] p-1 shadow-2xl"
-                        data-testid={`desk-panel-menu-pop-${panel.panelId}`}
+                    <button
+                      type="button"
+                      title={t(msgs.refreshNow)}
+                      aria-label={t(msgs.refreshNow)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setRefreshTicks((prev) => ({ ...prev, [panel.panelId]: (prev[panel.panelId] ?? 0) + 1 }));
+                      }}
+                      className="bbgo-desk-icon-btn"
+                    >
+                      <PanelIcon name="refresh" />
+                    </button>
+                    <button
+                      type="button"
+                      title={panel.pinned ? t(msgs.unpinPanel) : t(msgs.pinPanel)}
+                      aria-label={panel.pinned ? t(msgs.unpinPanel) : t(msgs.pinPanel)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        updatePanel(panel.panelId, { pinned: !panel.pinned });
+                      }}
+                      className={`bbgo-desk-icon-btn ${panel.pinned ? "is-active" : ""}`}
+                      data-testid={`desk-panel-pin-${panel.panelId}`}
+                    >
+                      <PanelIcon name="pin" />
+                    </button>
+                    <button
+                      type="button"
+                      title={isMaximized ? t(msgs.restore) : t(msgs.maximize)}
+                      aria-label={isMaximized ? t(msgs.restore) : t(msgs.maximize)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onChangeDeskState((prev) => ({
+                          ...prev,
+                          maximizedPanelId: prev.maximizedPanelId === panel.panelId ? null : panel.panelId,
+                          activePanelId: panel.panelId,
+                        }));
+                      }}
+                      className="bbgo-desk-icon-btn"
+                      data-testid={`desk-panel-max-${panel.panelId}`}
+                    >
+                      <PanelIcon name={isMaximized ? "restore" : "max"} />
+                    </button>
+                    <div className="relative">
+                      <button
+                        type="button"
+                        title={t(msgs.moreActions)}
+                        aria-label={t(msgs.moreActions)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPanelMenuId((prev) => (prev === panel.panelId ? null : panel.panelId));
+                        }}
+                        className={`bbgo-desk-icon-btn ${menuOpen ? "is-active" : ""}`}
+                        data-testid={`desk-panel-menu-${panel.panelId}`}
                       >
-                        {deskState.panels.length > 1 && nextPanel && nextPanel.panelId !== panel.panelId && (
+                        <PanelIcon name="more" />
+                      </button>
+                      {menuOpen && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute right-0 top-full z-30 mt-1 flex w-36 flex-col rounded-lg border border-white/12 bg-[#0c1322] p-1 shadow-2xl"
+                          data-testid={`desk-panel-menu-pop-${panel.panelId}`}
+                        >
+                          {deskState.panels.length > 1 && nextPanel && nextPanel.panelId !== panel.panelId && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPanelMenuId(null);
+                                onChangeDeskState((prev) => swapDeskPanels(prev, panel.panelId, nextPanel.panelId));
+                              }}
+                              className="rounded px-2 py-1 text-left text-xs bbgo-text hover:bg-white/10"
+                            >
+                              {t(msgs.swapPanel)}
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => {
                               setPanelMenuId(null);
-                              onChangeDeskState((prev) => swapDeskPanels(prev, panel.panelId, nextPanel.panelId));
+                              onJump3D(panel.botId);
                             }}
                             className="rounded px-2 py-1 text-left text-xs bbgo-text hover:bg-white/10"
                           >
-                            {t(msgs.swapPanel)}
+                            {t(msgs.jump3D)}
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPanelMenuId(null);
-                            onJump3D(panel.botId);
-                          }}
-                          className="rounded px-2 py-1 text-left text-xs bbgo-text hover:bg-white/10"
-                        >
-                          {t(msgs.jump3D)}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPanelMenuId(null);
-                            onJumpMap(panel.botId);
-                          }}
-                          className="rounded px-2 py-1 text-left text-xs bbgo-text hover:bg-white/10"
-                        >
-                          {t(msgs.jumpMap)}
-                        </button>
-                      </div>
-                    )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPanelMenuId(null);
+                              onJumpMap(panel.botId);
+                            }}
+                            className="rounded px-2 py-1 text-left text-xs bbgo-text hover:bg-white/10"
+                          >
+                            {t(msgs.jumpMap)}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      title={t(msgs.closePanel)}
+                      aria-label={t(msgs.closePanel)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onChangeDeskState((prev) => closeDeskPanel(prev, panel.panelId));
+                      }}
+                      className="bbgo-desk-icon-btn"
+                      data-testid={`desk-panel-close-${panel.panelId}`}
+                    >
+                      <PanelIcon name="close" />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    title={t(msgs.closePanel)}
-                    aria-label={t(msgs.closePanel)}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onChangeDeskState((prev) => closeDeskPanel(prev, panel.panelId));
-                    }}
-                    className="bbgo-desk-icon-btn"
-                    data-testid={`desk-panel-close-${panel.panelId}`}
-                  >
-                    <PanelIcon name="close" />
-                  </button>
                 </>
               );
 
@@ -2089,7 +2285,7 @@ export function DevDesk({
                     setDropTargetKey(null);
                     if (d?.kind === "bot") handleJump({ botId: d.botId }, { openInNew: true });
                   }}
-                  className={`bbgo-desk-empty-slot flex min-h-0 min-w-0 flex-col items-center justify-center gap-2 p-4 text-center ${
+                  className={`bbgo-desk-empty-slot flex min-h-0 min-w-0 flex-col items-center justify-center gap-2.5 p-4 text-center ${
                     dropTargetKey === `slot-${slotNum}` ? "is-drop-target" : ""
                   }`}
                   data-testid={`desk-empty-slot-${slotNum}`}
@@ -2104,10 +2300,11 @@ export function DevDesk({
                           key={b.id}
                           type="button"
                           onClick={() => handleJump({ botId: b.id }, { openInNew: true })}
-                          className="bbgo-task-mini-btn whitespace-nowrap"
+                          className="bbgo-desk-toolbar-btn border-white/10 bg-white/[0.03] text-xs"
                           data-testid={`desk-slot-${slotNum}-bot-${b.id}`}
                         >
-                          {b.name}
+                          <span className={`bbgo-desk-bot-dot st-${b.status}`} aria-hidden="true" />
+                          <span>{b.name}</span>
                         </button>
                       ))}
                     </div>
@@ -2115,7 +2312,7 @@ export function DevDesk({
                     <button
                       type="button"
                       onClick={() => setPickerOpen(true)}
-                      className="bbgo-task-mini-btn whitespace-nowrap"
+                      className="bbgo-desk-toolbar-btn is-primary text-xs"
                     >
                       {t(msgs.slotOpenBot)}
                     </button>
@@ -2126,6 +2323,133 @@ export function DevDesk({
           </div>
           </div>
         )}
+
+        {/* Floating Midnight Glass OS Dock (in-flow so it never overlaps inputs) */}
+        <div className="flex shrink-0 justify-center pt-1">
+          <nav className="bbgo-desk-dock" aria-label={t(msgs.title)} data-testid="desk-os-dock">
+            {deskState.panels.map((p, idx) => {
+              const b = botMap.get(p.botId);
+              const isAct = p.panelId === activePanel?.panelId;
+              const pGates = gates.filter(
+                (g) => (g.botId ? (sessionToBotId.get(g.botId) ?? g.botId) : null) === p.botId,
+              ).length;
+              return (
+                <button
+                  key={`dock-${p.panelId}`}
+                  type="button"
+                  onClick={() =>
+                    onChangeDeskState((prev) => ({
+                      ...prev,
+                      activePanelId: p.panelId,
+                    }))
+                  }
+                  title={`${idx + 1}. ${b?.name ?? p.botId}`}
+                  className={`bbgo-desk-dock-btn ${isAct ? "is-active" : ""}`}
+                  data-testid={`desk-dock-panel-${p.panelId}`}
+                >
+                  <span className={`bbgo-desk-bot-dot st-${b?.status ?? "idle"}`} aria-hidden="true" />
+                  <span className="max-w-[92px] truncate text-[11.5px]">{b?.name ?? p.botId}</span>
+                  {pGates > 0 && (
+                    <span className="font-mono text-[10.5px] tabular-nums text-amber-300">{pGates}</span>
+                  )}
+                </button>
+              );
+            })}
+
+            {deskState.panels.length > 0 && (
+              <span className="mx-0.5 h-5 w-px bg-white/10" aria-hidden="true" />
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setSectionOverrides((prev) => ({ ...prev, gates: true, issues: true }));
+                onChangeDeskState((prev) => ({ ...prev, sidebarCollapsed: false }));
+              }}
+              className="bbgo-desk-dock-btn"
+              data-testid="desk-dock-inbox"
+            >
+              <span>{t(msgs.dockInbox)}</span>
+              {scopedGates.length + totalIssueCount > 0 && (
+                <span className="font-mono text-[11px] tabular-nums text-amber-300">
+                  {scopedGates.length + totalIssueCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setDispatchOpen(true);
+                onChangeDeskState((prev) => ({ ...prev, sidebarCollapsed: false }));
+              }}
+              className="bbgo-desk-dock-btn"
+              data-testid="desk-dock-dispatch"
+            >
+              <span>{t(msgs.dockDispatch)}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setBroadcastOpen((v) => !v);
+                setBroadcastConfirm(false);
+              }}
+              disabled={deskState.panels.length === 0}
+              className={`bbgo-desk-dock-btn ${broadcastOpen ? "is-active" : ""}`}
+              data-testid="desk-broadcast-toggle"
+            >
+              <span>{t(msgs.broadcastToggle)}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                searchInputRef.current?.focus();
+                searchInputRef.current?.select();
+              }}
+              className="bbgo-desk-dock-btn"
+              data-testid="desk-dock-search"
+            >
+              <span>{t(msgs.dockSearch)}</span>
+            </button>
+
+            {activePanel && (
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeDeskState((prev) => ({
+                    ...prev,
+                    maximizedPanelId:
+                      prev.maximizedPanelId === activePanel.panelId ? null : activePanel.panelId,
+                  }))
+                }
+                className={`bbgo-desk-dock-btn ${deskState.maximizedPanelId ? "is-active" : ""}`}
+                data-testid="desk-dock-focus"
+              >
+                <span>
+                  {deskState.maximizedPanelId ? t(msgs.restore) : t(msgs.dockFocus)}
+                </span>
+              </button>
+            )}
+
+            {onOpenDeskSettings && (
+              <button
+                type="button"
+                onClick={onOpenDeskSettings}
+                title={t(msgs.openSettings)}
+                aria-label={t(msgs.openSettings)}
+                className="bbgo-desk-dock-btn px-2"
+                data-testid="desk-dock-settings"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.09a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                </svg>
+              </button>
+            )}
+          </nav>
+        </div>
       </main>
       </div>
     </div>

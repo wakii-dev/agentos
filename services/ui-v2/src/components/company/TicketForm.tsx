@@ -86,9 +86,15 @@ export function TicketForm({ org, onClose }: { org: OrgRow; onClose: () => void 
             <label>
               {t(msgs.repo)}
               <select value={repo} onChange={(e) => setRepo(e.target.value)} data-testid="ticket-repo">
-                {org.repos.map((r) => (
-                  <option key={r.id} value={r.name}>{r.name}</option>
-                ))}
+                {org.repos.map((r) => {
+                  const isRemote = r.name.includes(" · ");
+                  const hostLabel = isRemote ? r.name.split(" · ")[0] : "Local";
+                  return (
+                    <option key={r.id} value={r.name}>
+                      {r.name} [{hostLabel}]
+                    </option>
+                  );
+                })}
               </select>
             </label>
             <label>

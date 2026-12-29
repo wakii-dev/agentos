@@ -1963,30 +1963,410 @@ html[data-oled="1"] .bbgo-toast-filter-bar {
   border-color: rgba(255, 255, 255, 0.14) !important;
 }
 
-/* ── Dev Desk Multi-Panel Workbench ──────────────────────────────────────── */
-.bbgo-desk-root {
+/* ── Minimal 3-Zone Top Navbar ───────────────────────────────────────────── */
+.bbgo-nav-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 2px;
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(148, 163, 184, 0.88);
   background: transparent;
+  border: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: color 140ms ease;
 }
 
-.bbgo-desk-header {
-  background: rgba(11, 18, 32, 0.82);
-  backdrop-filter: blur(12px);
-}
-
-.bbgo-desk-layout-btn.is-active {
-  background: color-mix(in srgb, var(--agentos-accent-border) 22%, transparent);
-  border-color: var(--agentos-accent-border);
+.bbgo-nav-link:hover {
   color: #f8fafc;
 }
 
+.bbgo-nav-link.is-active {
+  color: #f8fafc;
+  font-weight: 600;
+}
+
+.bbgo-nav-link.is-active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 4px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--agentos-accent);
+}
+
+.bbgo-nav-link:focus-visible {
+  outline: 2px solid var(--agentos-accent-border);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.bbgo-topbar-icon-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  min-width: 30px;
+  padding: 0 7px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(203, 213, 225, 0.86);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 130ms ease, color 130ms ease, border-color 130ms ease;
+}
+
+.bbgo-topbar-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+}
+
+.bbgo-topbar-icon-btn.is-active {
+  background: rgba(34, 211, 238, 0.14);
+  border-color: color-mix(in srgb, var(--agentos-accent-border) 50%, transparent);
+  color: #f8fafc;
+}
+
+.bbgo-topbar-menu {
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(9, 15, 29, 0.88);
+  backdrop-filter: blur(24px) saturate(150%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 20px 50px -16px rgba(0, 0, 0, 0.85);
+}
+
+/* ── Dev Desk Virtual OS / Stage Manager (Midnight Glass) ────────────────── */
+.bbgo-desk-root {
+  position: relative;
+  background:
+    radial-gradient(62% 52% at 14% 8%, rgba(34, 211, 238, 0.11) 0%, rgba(34, 211, 238, 0) 70%),
+    radial-gradient(54% 48% at 88% 92%, rgba(99, 102, 241, 0.1) 0%, rgba(99, 102, 241, 0) 72%),
+    radial-gradient(45% 40% at 72% 16%, rgba(14, 165, 233, 0.06) 0%, rgba(14, 165, 233, 0) 70%),
+    linear-gradient(180deg, #060a14 0%, #070d1b 55%, #050912 100%);
+}
+
+.bbgo-desk-root::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(148, 163, 184, 0.11) 0.75px, transparent 0.75px);
+  background-size: 26px 26px;
+  opacity: 0.42;
+  mask-image: radial-gradient(ellipse 85% 75% at 50% 45%, black 35%, transparent 100%);
+}
+
+.bbgo-desk-header {
+  position: relative;
+  z-index: 20;
+  margin: 10px 10px 0;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(9, 15, 29, 0.66);
+  backdrop-filter: blur(22px) saturate(140%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 12px 32px -18px rgba(0, 0, 0, 0.72);
+}
+
+.bbgo-desk-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(203, 213, 225, 0.88);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 150ms cubic-bezier(0.16, 1, 0.3, 1), color 150ms ease, border-color 150ms ease;
+}
+
+.bbgo-desk-toolbar-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+}
+
+.bbgo-desk-toolbar-btn:focus-visible {
+  outline: 2px solid var(--agentos-accent-border);
+  outline-offset: 1px;
+}
+
+.bbgo-desk-toolbar-btn.is-active {
+  background: rgba(34, 211, 238, 0.14);
+  border-color: color-mix(in srgb, var(--agentos-accent-border) 55%, transparent);
+  color: #f8fafc;
+}
+
+.bbgo-desk-toolbar-btn.is-primary {
+  background: linear-gradient(180deg, rgba(34, 211, 238, 0.24) 0%, rgba(14, 165, 233, 0.15) 100%);
+  border-color: color-mix(in srgb, var(--agentos-accent-border) 58%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+  font-weight: 600;
+}
+
+.bbgo-desk-toolbar-btn.is-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(34, 211, 238, 0.32) 0%, rgba(14, 165, 233, 0.22) 100%);
+}
+
+.bbgo-desk-toolbar-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.bbgo-desk-layout-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.bbgo-desk-layout-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  width: 28px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(148, 163, 184, 0.85);
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.bbgo-desk-layout-btn:hover {
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.bbgo-desk-layout-btn.is-active {
+  background: rgba(34, 211, 238, 0.2);
+  border-color: color-mix(in srgb, var(--agentos-accent-border) 55%, transparent);
+  color: #f8fafc;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.bbgo-desk-status-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 9px;
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(148, 163, 184, 0.82);
+  background: transparent;
+  border: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+
+.bbgo-desk-status-tab:hover {
+  color: #e2e8f0;
+}
+
+.bbgo-desk-status-tab.is-active {
+  color: #f8fafc;
+  font-weight: 600;
+}
+
+.bbgo-desk-status-tab.is-active::after {
+  content: "";
+  position: absolute;
+  left: 7px;
+  right: 7px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: linear-gradient(90deg, rgba(34, 211, 238, 0.65), var(--agentos-accent), rgba(34, 211, 238, 0.65));
+}
+
+.bbgo-desk-status-tab:focus-visible {
+  outline: 2px solid var(--agentos-accent-border);
+  outline-offset: -2px;
+  border-radius: 5px;
+}
+
+.bbgo-desk-sidebar .bbgo-desk-status-tab {
+  height: 24px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+.bbgo-desk-sidebar .bbgo-desk-status-tab.is-active::after {
+  left: 5px;
+  right: 5px;
+  height: 1.5px;
+}
+
+.bbgo-desk-body {
+  position: relative;
+  z-index: 1;
+}
+
 .bbgo-desk-sidebar {
-  background: rgba(11, 18, 32, 0.72);
-  backdrop-filter: blur(12px);
+  margin: 10px 0 10px 10px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(9, 15, 29, 0.58);
+  backdrop-filter: blur(22px) saturate(140%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 16px 40px -22px rgba(0, 0, 0, 0.72);
+  overflow: hidden;
+}
+
+.bbgo-desk-stage-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(15, 23, 42, 0.52);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms ease, background 150ms ease;
+}
+
+.bbgo-desk-stage-card:hover {
+  transform: translateX(2px);
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(20, 31, 56, 0.68);
+}
+
+.bbgo-desk-stage-card.is-active {
+  border-color: color-mix(in srgb, var(--agentos-accent-border) 62%, transparent);
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.14) 0%, rgba(15, 23, 42, 0.74) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 8px 20px -12px rgba(34, 211, 238, 0.32);
+}
+
+.bbgo-desk-stage-card.is-error {
+  border-color: rgba(251, 113, 133, 0.45);
+}
+
+.bbgo-desk-stage-card.is-gate {
+  border-color: rgba(251, 191, 36, 0.42);
+}
+
+.bbgo-desk-section-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 13px;
+  background: transparent;
+  border: none;
+  color: rgba(226, 232, 240, 0.9);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.bbgo-desk-section-toggle:hover {
+  background: rgba(255, 255, 255, 0.04);
+  color: #ffffff;
+}
+
+.bbgo-desk-row {
+  position: relative;
+  border-radius: 9px;
+  padding: 7px 9px;
+  transition: background 130ms ease, border-color 130ms ease;
+}
+
+.bbgo-desk-row:hover {
+  background: rgba(255, 255, 255, 0.055);
+}
+
+.bbgo-desk-row-actions {
+  opacity: 0;
+  transition: opacity 130ms ease;
+}
+
+.bbgo-desk-row:hover .bbgo-desk-row-actions,
+.bbgo-desk-row:focus-within .bbgo-desk-row-actions {
+  opacity: 1;
+}
+
+.bbgo-desk-ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(203, 213, 225, 0.82);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.bbgo-desk-ghost-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+}
+
+.bbgo-desk-ghost-btn.is-accent {
+  color: var(--agentos-accent);
+  font-weight: 600;
+}
+
+.bbgo-desk-ghost-btn.is-accent:hover:not(:disabled) {
+  background: rgba(34, 211, 238, 0.16);
+  color: #f8fafc;
+}
+
+.bbgo-desk-ghost-btn.is-danger:hover:not(:disabled) {
+  background: rgba(244, 63, 94, 0.18);
+  color: #fecdd3;
+}
+
+.bbgo-desk-ghost-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
 }
 
 .bbgo-desk-grid {
   display: grid;
-  gap: 10px;
+  gap: 12px;
 }
 
 .bbgo-desk-grid.mode-1 {
@@ -2015,67 +2395,102 @@ html[data-oled="1"] .bbgo-toast-filter-bar {
 }
 
 .bbgo-desk-panel {
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  background: rgba(13, 20, 36, 0.86);
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  background: rgba(10, 16, 31, 0.74);
+  backdrop-filter: blur(22px) saturate(145%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 18px 46px -22px rgba(0, 0, 0, 0.78);
+  opacity: 0.9;
+  transition:
+    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    background 160ms ease,
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 160ms ease;
+}
+
+.bbgo-desk-panel:hover {
+  opacity: 0.98;
 }
 
 .bbgo-desk-panel.is-active {
-  border-color: var(--agentos-accent-border);
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--agentos-accent-border) 62%, transparent);
+  background: rgba(10, 17, 34, 0.86);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 0 0 1px rgba(34, 211, 238, 0.14),
+    0 24px 60px -24px rgba(0, 0, 0, 0.85);
 }
 
 .bbgo-desk-panel.is-alert-error {
-  border-color: rgba(251, 113, 133, 0.78);
-  box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.25);
+  border-color: rgba(251, 113, 133, 0.65);
 }
 
 .bbgo-desk-panel.is-alert-gate {
-  border-color: rgba(251, 191, 36, 0.72);
-  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.2);
+  border-color: rgba(251, 191, 36, 0.58);
 }
 
 .bbgo-desk-panel.is-alert-new {
-  border-color: rgba(56, 189, 248, 0.68);
-  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.58);
 }
 
 .bbgo-desk-panel.is-drop-target,
 .bbgo-desk-empty-slot.is-drop-target {
-  border-color: rgba(56, 189, 248, 0.9) !important;
+  border-color: rgba(56, 189, 248, 0.88) !important;
   border-style: dashed !important;
-  background: rgba(14, 165, 233, 0.12) !important;
+  background: rgba(14, 165, 233, 0.13) !important;
+}
+
+.bbgo-desk-panel-actions-quiet {
+  opacity: 0.28;
+  transition: opacity 140ms ease;
+}
+
+.bbgo-desk-panel.is-active .bbgo-desk-panel-actions-quiet {
+  opacity: 0.56;
+}
+
+.bbgo-desk-panel:hover .bbgo-desk-panel-actions-quiet,
+.bbgo-desk-panel:focus-within .bbgo-desk-panel-actions-quiet {
+  opacity: 1;
 }
 
 .bbgo-desk-icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
   border: 1px solid transparent;
   background: transparent;
-  color: rgba(203, 213, 225, 0.82);
+  color: rgba(203, 213, 225, 0.84);
   cursor: pointer;
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+  transition: background 130ms ease, color 130ms ease, border-color 130ms ease;
 }
 
 .bbgo-desk-icon-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.09);
   color: #f8fafc;
 }
 
+.bbgo-desk-icon-btn:focus-visible {
+  outline: 2px solid var(--agentos-accent-border);
+  outline-offset: 1px;
+}
+
 .bbgo-desk-icon-btn.is-active {
-  background: color-mix(in srgb, var(--agentos-accent-border) 22%, transparent);
-  border-color: var(--agentos-accent-border);
+  background: rgba(34, 211, 238, 0.16);
+  border-color: color-mix(in srgb, var(--agentos-accent-border) 52%, transparent);
   color: #f8fafc;
 }
 
 .bbgo-desk-split-resizer {
   position: absolute;
-  top: 10px;
-  bottom: 10px;
+  top: 16px;
+  bottom: 16px;
   width: 10px;
   transform: translateX(-50%);
   z-index: 12;
@@ -2087,40 +2502,162 @@ html[data-oled="1"] .bbgo-toast-filter-bar {
 
 .bbgo-desk-split-resizer::after {
   content: "";
-  width: 2px;
-  height: 44px;
+  width: 3px;
+  height: 40px;
   border-radius: 999px;
-  background: rgba(148, 163, 184, 0.35);
-  transition: background 120ms ease, height 120ms ease;
+  background: rgba(148, 163, 184, 0.24);
+  transition: background 140ms ease, height 140ms ease;
 }
 
 .bbgo-desk-split-resizer:hover::after,
 .bbgo-desk-split-resizer:active::after {
   height: 76px;
-  background: var(--agentos-accent-border);
+  background: var(--agentos-accent);
 }
 
 .bbgo-desk-empty-slot {
-  border-radius: 12px;
-  border: 1px dashed rgba(148, 163, 184, 0.28);
-  background: rgba(13, 20, 36, 0.4);
-  transition: border-color 140ms ease, background 140ms ease;
+  border-radius: 16px;
+  border: 1px dashed rgba(148, 163, 184, 0.22);
+  background: rgba(10, 16, 31, 0.34);
+  backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  transition: border-color 150ms ease, background 150ms ease;
 }
 
 .bbgo-desk-session {
   background: transparent;
 }
 
+/* Floating Midnight Glass OS Dock */
+.bbgo-desk-dock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 20px);
+  padding: 5px 8px;
+  margin: 0 auto 10px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(8, 14, 28, 0.72);
+  backdrop-filter: blur(24px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.11),
+    0 16px 40px -14px rgba(0, 0, 0, 0.8);
+}
+
+.bbgo-desk-dock-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(203, 213, 225, 0.88);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition:
+    transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    background 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease;
+}
+
+.bbgo-desk-dock-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+}
+
+.bbgo-desk-dock-btn.is-active {
+  background: rgba(34, 211, 238, 0.16);
+  border-color: rgba(34, 211, 238, 0.42);
+  color: #f8fafc;
+}
+
+.bbgo-desk-dock-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.bbgo-desk-dock-btn:focus-visible {
+  outline: 2px solid var(--agentos-accent-border);
+  outline-offset: 1px;
+}
+
+.bbgo-desk-bot-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: rgba(148, 163, 184, 0.55);
+}
+
+.bbgo-desk-bot-dot.st-working {
+  background: #22c55e;
+}
+
+.bbgo-desk-bot-dot.st-waiting {
+  background: #f59e0b;
+}
+
+.bbgo-desk-bot-dot.st-blocked {
+  background: #f43f5e;
+}
+
+.bbgo-desk-bot-dot.st-done {
+  background: #38bdf8;
+}
+
+@media (hover: none) {
+  .bbgo-desk-row-actions,
+  .bbgo-desk-panel-actions-quiet {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bbgo-desk-toolbar-btn,
+  .bbgo-desk-layout-btn,
+  .bbgo-desk-status-tab,
+  .bbgo-desk-stage-card,
+  .bbgo-desk-section-toggle,
+  .bbgo-desk-row,
+  .bbgo-desk-row-actions,
+  .bbgo-desk-ghost-btn,
+  .bbgo-desk-panel,
+  .bbgo-desk-panel-actions-quiet,
+  .bbgo-desk-icon-btn,
+  .bbgo-desk-empty-slot,
+  .bbgo-desk-dock-btn {
+    transition: none;
+  }
+}
+
+html[data-oled="1"] .bbgo-desk-root {
+  background: #000000 !important;
+}
+
+html[data-oled="1"] .bbgo-desk-root::before {
+  opacity: 0.14;
+}
+
 html[data-oled="1"] .bbgo-desk-header,
 html[data-oled="1"] .bbgo-desk-sidebar,
-html[data-oled="1"] .bbgo-desk-panel {
-  background: rgba(0, 0, 0, 0.94) !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
+html[data-oled="1"] .bbgo-desk-panel,
+html[data-oled="1"] .bbgo-desk-dock {
+  background: rgba(0, 0, 0, 0.92) !important;
+  border-color: rgba(255, 255, 255, 0.13) !important;
 }
 
 html[data-oled="1"] .bbgo-desk-empty-slot {
-  background: rgba(0, 0, 0, 0.65) !important;
-  border-color: rgba(255, 255, 255, 0.18) !important;
+  background: rgba(0, 0, 0, 0.55) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
 }
 
 html[data-oled="1"] .bbgo-desk-panel.is-active {
@@ -2133,10 +2670,14 @@ html[data-oled="1"] .bbgo-desk-panel.is-active {
   }
 
   .bbgo-desk-sidebar {
-    width: 100% !important;
-    max-height: 44vh;
-    border-right: none;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    margin: 8px 10px 0 !important;
+    width: auto !important;
+    max-height: 40vh;
+  }
+
+  .bbgo-desk-dock {
+    overflow-x: auto;
+    margin-bottom: 8px;
   }
 }
 

@@ -103,6 +103,7 @@ export default function App() {
   const [inboxItems, setInboxItems] = useState<ActivityItem[]>(() => loadActivityInbox());
   const [soundMuted, setSoundMutedState] = useState<boolean>(() => isSoundMuted());
   const [topBarVisible, setTopBarVisible] = useState(false);
+  const [navMenuOpen, setNavMenuOpen] = useState(false);
   const [deskState, setDeskState] = useState<DeskState>(DEFAULT_DESK_STATE);
   const [cameFromDesk, setCameFromDesk] = useState(false);
   const [gates, setGates] = useState<PendingGate[]>([]);
@@ -114,6 +115,18 @@ export default function App() {
   const snap = useCompanySnapshot();
   const isMobile = useIsMobile();
   const viewHistoryRef = useRef<Array<"map" | "office" | "desk" | "tickets" | "settings" | "analytics">>([]);
+  const navMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!navMenuOpen) return undefined;
+    const onClickOutside = (e: MouseEvent) => {
+      if (navMenuRef.current && !navMenuRef.current.contains(e.target as Node)) {
+        setNavMenuOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onClickOutside);
+    return () => window.removeEventListener("mousedown", onClickOutside);
+  }, [navMenuOpen]);
 
   const deskUserKey = me?.email ?? null;
   useEffect(() => {
@@ -236,6 +249,7 @@ export default function App() {
           return next;
         });
       } else if (e.key === "Escape") {
+        setNavMenuOpen(false);
         setShowMyTasks(false);
         setShowTicketForm(false);
         setInboxOpen(false);
@@ -496,116 +510,109 @@ export default function App() {
   return (
     <div className="flex h-screen w-screen flex-col">
       {showTopBar && (
-      <div className="agentos-topbar-enter relative z-10 flex h-12 shrink-0 items-center gap-2 overflow-x-auto px-4">
-        <div className="flex min-w-0 items-center gap-2 overflow-hidden">
+      <div className="agentos-topbar-enter relative z-40 flex h-12 shrink-0 items-center justify-between gap-4 border-b border-white/[0.06] bg-[#060a14]/75 px-4 backdrop-blur-xl">
+        {/* Zone 1: Brand + view-specific filter tabs (map/office only) */}
+        <div className="flex min-w-0 items-center gap-2">
           {/* brand: tên sản phẩm, không phải copy dịch được */}
           {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx */}
-          <span className="bbgo-brand">AgentOS</span>
-          <span className="bbgo-divider" aria-hidden />
-          {FILTERS.map((f) => (
-            <button key={f} onClick={() => setFilter(f)}
-                    className={`bbgo-chip ${filter === f ? "is-active" : ""} ${f !== "all" && count(f) === 0 ? "is-empty" : ""}`}
-                    data-testid={`filter-button-${f}`}>
-              {f === "all" ? t(msgs.all, { n: data?.bots.length ?? 0 }) : `${f} ${count(f)}`}
-            </button>
-          ))}
-          {data?.source === "orca" && (
-            <span className="bbgo-chip bbgo-chip-orca" data-testid="orca-badge">{t(msgs.orcaBadge)}</span>
+          <span className="bbgo-brand shrink-0">AgentOS</span>
+          {(view === "map" || view === "office") && (
+            <>
+              <span className="bbgo-divider hidden lg:block" aria-hidden />
+              <div className="hidden items-center gap-1 lg:flex">
+                {FILTERS.map((f) => (
+                  <button key={f} onClick={() => setFilter(f)}
+                          className={`bbgo-chip ${filter === f ? "is-active" : ""} ${f !== "all" && count(f) === 0 ? "is-empty" : ""}`}
+                          data-testid={`filter-button-${f}`}>
+                    {f === "all" ? t(msgs.all, { n: data?.bots.length ?? 0 }) : `${f} ${count(f)}`}
+                  </button>
+                ))}
+              </div>
+            </>
           )}
           {data?.source === "mock" && (
-            <span className="bbgo-chip bbgo-chip-mock" data-testid="mock-badge">{t(msgs.mockBadge)}</span>
+            <span className="font-mono text-[10.5px] text-amber-300/85" data-testid="mock-badge">{t(msgs.mockBadge)}</span>
           )}
           {data?.degraded && (
-            <span className="bbgo-chip bbgo-chip-degraded" title={data.degraded}>
+            <span className="font-mono text-[10.5px] text-rose-300/85" title={data.degraded}>
               {t(msgs.degraded)}
             </span>
           )}
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-2">
-          <select value={activeOrgId} onChange={(e) => setActiveOrgId(e.target.value)}
-                  className="bbgo-chip" aria-label={t(msgs.orgPick)} data-testid="org-switcher">
-            {orgs.map((o) => (
-              <option key={o.id} value={o.id}>{o.name}</option>
-            ))}
-          </select>
-          {orgs.length === 0 && (
-            <span className="bbgo-chip bbgo-chip-degraded" data-testid="no-org-hint">
-              {t(msgs.noOrgHint)}
-            </span>
-          )}
-          {activeOrg && (
-            <button onClick={() => setShowTicketForm(true)} className="bbgo-chip"
-                    data-testid="new-ticket-btn">
-              {t(msgs.newTicket)}
-            </button>
-          )}
-          <button onClick={() => setShowMyTasks(true)} className="bbgo-chip" data-testid="my-tasks-btn">
-            {t(msgs.myTasks)}
+
+        {/* Zone 2: Clean 5-item primary navigation links */}
+        <nav className="hidden items-center gap-5 md:flex">
+          <button
+            type="button"
+            onClick={() => navigateView("desk")}
+            className={`bbgo-nav-link ${view === "desk" ? "is-active" : ""}`}
+            data-testid="desk-nav-btn"
+          >
+            {t(msgs.desk)}
           </button>
+          <button
+            type="button"
+            onClick={() => navigateView("map")}
+            className={`bbgo-nav-link ${view === "map" ? "is-active" : ""}`}
+            data-testid="map-nav-btn"
+          >
+            {t(msgs.backToMap)}
+          </button>
+          <button
+            type="button"
+            onClick={() => navigateView("office")}
+            className={`bbgo-nav-link ${view === "office" ? "is-active" : ""}`}
+            data-testid="office-nav-btn"
+          >
+            {t(msgs.office)}
+          </button>
+          <button
+            type="button"
+            onClick={() => navigateView("tickets")}
+            className={`bbgo-nav-link ${view === "tickets" ? "is-active" : ""}`}
+            data-testid="tickets-nav-btn"
+          >
+            {t(msgs.tickets)}
+          </button>
+          <button
+            type="button"
+            onClick={() => navigateView("analytics")}
+            className={`bbgo-nav-link ${view === "analytics" ? "is-active" : ""}`}
+            data-testid="analytics-nav-btn"
+          >
+            {t(msgs.analyticsTrigger)}
+          </button>
+        </nav>
+
+        {/* Zone 3: Minimal Utility Icons + Primary Ticket CTA + Workspace Menu */}
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             onClick={() => setCmdPaletteOpen(true)}
-            className="bbgo-chip"
+            title={`${t(msgs.cmdk)} (${KEYCAP_CMDK})`}
+            aria-label={t(msgs.cmdk)}
+            className="bbgo-topbar-icon-btn gap-1.5"
             data-testid="cmdk-trigger"
           >
-            {t(msgs.cmdk)} <span className="ml-1 font-mono text-[10px] opacity-75" aria-hidden>{KEYCAP_CMDK}</span>
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle cx="7" cy="7" r="4.75" stroke="currentColor" strokeWidth="1.45" />
+              <path d="M10.75 10.75L14 14" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" />
+            </svg>
+            <span className="hidden font-mono text-[10.5px] opacity-70 sm:inline">{KEYCAP_CMDK}</span>
           </button>
-          <span className="bbgo-divider" aria-hidden />
-          {view !== "desk" && (
-            <button onClick={() => navigateView("desk")} className="bbgo-chip" data-testid="desk-nav-btn">
-              {t(msgs.desk)}
-            </button>
-          )}
-          {view !== "map" && (
-            <button onClick={() => navigateView("map")} className="bbgo-chip" data-testid="map-nav-btn">
-              {t(msgs.backToMap)}
-            </button>
-          )}
-          {view !== "office" && (
-            <button onClick={() => navigateView("office")} className="bbgo-chip" data-testid="office-nav-btn">
-              {t(msgs.office)}
-            </button>
-          )}
-          {view !== "tickets" && (
-            <button onClick={() => navigateView("tickets")} className="bbgo-chip" data-testid="tickets-nav-btn">
-              {t(msgs.tickets)}
-            </button>
-          )}
-          {view !== "analytics" && (
-            <button onClick={() => navigateView("analytics")} className="bbgo-chip" data-testid="analytics-nav-btn">
-              {t(msgs.analyticsTrigger)}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setShowTelemetry((prev) => !prev)}
-            className={`bbgo-chip ${showTelemetry ? "is-active" : ""}`}
-            data-testid="telemetry-nav-btn"
-          >
-            {t(msgs.telemetryNav)}
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowWatchdogModal(true)}
-            className={`bbgo-chip ${issueCount > 0 ? "border-amber-400/40 text-amber-200" : ""}`}
-            data-testid="watchdog-nav-btn"
-          >
-            {t(msgs.healTrigger)}
-            {issueCount > 0 && (
-              <span className="ml-1 rounded-full bg-amber-500/30 px-1.5 font-mono text-[10px] tabular-nums">
-                {issueCount}
-              </span>
-            )}
-          </button>
+
           <button
             type="button"
             onClick={() => setInboxOpen(true)}
-            className="bbgo-chip relative"
+            className="bbgo-topbar-icon-btn"
             data-testid="inbox-nav-btn"
             aria-label={t(msgs.inboxBell)}
             title={t(msgs.inboxBell)}
           >
-            <span aria-hidden>🔔</span>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+              <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+            </svg>
             {unreadInboxCount > 0 && (
               <span
                 className="ml-1 inline-flex min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 font-mono text-[10px] font-bold text-white tabular-nums"
@@ -615,20 +622,158 @@ export default function App() {
               </span>
             )}
           </button>
-          {view !== "settings" && (
-            <button onClick={() => navigateView("settings")} className="bbgo-chip" data-testid="settings-nav-btn">
-              {t(msgs.settings)}
+
+          {activeOrg && (
+            <button
+              type="button"
+              onClick={() => setShowTicketForm(true)}
+              className="bbgo-desk-toolbar-btn is-primary"
+              data-testid="new-ticket-btn"
+            >
+              {t(msgs.newTicket)}
             </button>
           )}
-          <span className="bbgo-divider" aria-hidden />
-          {me.email && (
-            <span className="bbgo-muted hidden text-xs tabular-nums md:inline" data-testid="auth-identity" title={me.role}>
-              {me.email}
-            </span>
-          )}
-          <button onClick={() => logout().then(() => setMe(null))} className="bbgo-chip">
-            {t(msgs.logout)}
-          </button>
+
+          {/* Account & Workspace Overflow Menu */}
+          <div className="relative" ref={navMenuRef}>
+            <button
+              type="button"
+              onClick={() => setNavMenuOpen((v) => !v)}
+              aria-expanded={navMenuOpen}
+              aria-label={t(msgs.settings)}
+              className={`bbgo-topbar-icon-btn relative h-8 w-8 rounded-full border border-white/12 bg-white/[0.05] text-[11.5px] font-semibold text-slate-100 ${navMenuOpen ? "is-active" : ""}`}
+              data-testid="nav-menu-trigger"
+            >
+              <span>{(me.email || "U").slice(0, 1).toUpperCase()}</span>
+              {issueCount > 0 && (
+                <span
+                  className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border border-[#060a14] bg-amber-400"
+                  aria-hidden="true"
+                />
+              )}
+            </button>
+
+            {navMenuOpen && (
+              <div
+                className="bbgo-topbar-menu absolute right-0 top-full z-50 mt-2 flex w-64 flex-col gap-1 p-2"
+                data-testid="nav-menu-popover"
+              >
+                {me.email && (
+                  <div className="border-b border-white/[0.07] px-2.5 pb-2 pt-1">
+                    <div className="truncate text-xs font-medium text-slate-100" data-testid="auth-identity" title={me.role}>
+                      {me.email}
+                    </div>
+                    <div className="mt-0.5 text-[11px] bbgo-muted">{me.role}</div>
+                  </div>
+                )}
+
+                <div className="px-2 py-1">
+                  <select
+                    value={activeOrgId}
+                    onChange={(e) => setActiveOrgId(e.target.value)}
+                    className="w-full rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs bbgo-text outline-none"
+                    aria-label={t(msgs.orgPick)}
+                    data-testid="org-switcher"
+                  >
+                    {orgs.map((o) => (
+                      <option key={o.id} value={o.id} className="bg-[#0d1424]">{o.name}</option>
+                    ))}
+                  </select>
+                  {orgs.length === 0 && (
+                    <span className="mt-1 block text-[11px] text-amber-300" data-testid="no-org-hint">
+                      {t(msgs.noOrgHint)}
+                    </span>
+                  )}
+                </div>
+
+                {/* Mobile quick view links */}
+                <div className="flex flex-col border-y border-white/[0.06] py-1 md:hidden">
+                  {(["desk", "map", "office", "tickets", "analytics"] as const).map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => {
+                        setNavMenuOpen(false);
+                        navigateView(v);
+                      }}
+                      className={`rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-white/8 ${view === v ? "font-semibold text-cyan-300" : "bbgo-text"}`}
+                    >
+                      {v === "desk"
+                        ? t(msgs.desk)
+                        : v === "map"
+                          ? t(msgs.backToMap)
+                          : v === "office"
+                            ? t(msgs.office)
+                            : v === "tickets"
+                              ? t(msgs.tickets)
+                              : t(msgs.analyticsTrigger)}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNavMenuOpen(false);
+                    setShowMyTasks(true);
+                  }}
+                  className="rounded-lg px-2.5 py-1.5 text-left text-xs bbgo-text hover:bg-white/8"
+                  data-testid="my-tasks-btn"
+                >
+                  {t(msgs.myTasks)}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNavMenuOpen(false);
+                    setShowTelemetry((prev) => !prev);
+                  }}
+                  className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-white/8 ${showTelemetry ? "text-cyan-300" : "bbgo-text"}`}
+                  data-testid="telemetry-nav-btn"
+                >
+                  <span>{t(msgs.telemetryNav)}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNavMenuOpen(false);
+                    setShowWatchdogModal(true);
+                  }}
+                  className="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs bbgo-text hover:bg-white/8"
+                  data-testid="watchdog-nav-btn"
+                >
+                  <span>{t(msgs.healTrigger)}</span>
+                  {issueCount > 0 && (
+                    <span className="font-mono text-[11px] tabular-nums text-amber-300">{issueCount}</span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNavMenuOpen(false);
+                    navigateView("settings");
+                  }}
+                  className={`rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-white/8 ${view === "settings" ? "text-cyan-300" : "bbgo-text"}`}
+                  data-testid="settings-nav-btn"
+                >
+                  {t(msgs.settings)}
+                </button>
+
+                <div className="my-0.5 border-t border-white/[0.07]" />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNavMenuOpen(false);
+                    void logout().then(() => setMe(null));
+                  }}
+                  className="rounded-lg px-2.5 py-1.5 text-left text-xs text-rose-300 hover:bg-rose-500/12"
+                >
+                  {t(msgs.logout)}
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
       )}

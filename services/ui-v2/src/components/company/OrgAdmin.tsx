@@ -219,13 +219,23 @@ export function OrgAdmin({ onChanged }: { onChanged?: () => void }) {
                   {curTab === "repos" && (
                     <div className="grid grid-cols-[1fr_minmax(240px,300px)] gap-4">
                       <p className="bbgo-muted text-xs leading-5 self-start">
-                        {o.repos.length === 0 ? "—" : o.repos.map((r) => (
-                          <span key={r.id} className="bbgo-card-row mb-1.5 block px-3 py-1.5">
-                            {r.name} <span className="bbgo-muted">({r.path || r.url})</span>
-                            <RepoMrTarget orgId={o.id} repoId={r.id} repoName={r.name}
-                                          initial={r.mr_target_branch ?? ""} wrap={wrap} />
-                          </span>
-                        ))}
+                        {o.repos.length === 0 ? "—" : o.repos.map((r) => {
+                          const isRemote = r.name.includes(" · ");
+                          const hostLabel = isRemote ? r.name.split(" · ")[0] : "Local";
+                          return (
+                            <span key={r.id} className="bbgo-card-row mb-1.5 block px-3 py-1.5">
+                              <span className="flex items-center justify-between gap-2">
+                                <span className="font-medium text-white/90">{r.name}</span>
+                                <span className={`bbgo-chip text-[10px] py-0.5 px-1.5 shrink-0 ${isRemote ? "bbgo-chip-mock" : ""}`}>
+                                  Host: {hostLabel}
+                                </span>
+                              </span>
+                              <span className="bbgo-muted text-xs block truncate mt-0.5">{r.path || r.url}</span>
+                              <RepoMrTarget orgId={o.id} repoId={r.id} repoName={r.name}
+                                            initial={r.mr_target_branch ?? ""} wrap={wrap} />
+                            </span>
+                          );
+                        })}
                       </p>
                       <form className="flex flex-col gap-2 self-start"
                             onSubmit={(e) => {
@@ -242,10 +252,20 @@ export function OrgAdmin({ onChanged }: { onChanged?: () => void }) {
                                 className="min-w-0 rounded-lg border border-white/10 bg-white/5 px-2 py-1.5 text-xs bbgo-text"
                                 aria-label={t(msgs.addRepo)}>
                           <option value="">{t(msgs.addRepo)}</option>
-                          {orcaRepos.map((rp) => (
-                            <option key={rp.orcaRepoId} value={rp.orcaRepoId}>
-                              {rp.name} — {rp.path}
-                            </option>
+                          {Object.entries(
+                            orcaRepos.reduce<Record<string, OrcaRepo[]>>((acc, rp) => {
+                              const host = rp.environment || rp._env || "local";
+                              (acc[host] ||= []).push(rp);
+                              return acc;
+                            }, {})
+                          ).map(([hostKey, rps]) => (
+                            <optgroup key={hostKey} label={hostKey === "local" ? "🖥️ Máy chủ cục bộ (Local)" : `🌐 Host: ${hostKey}`}>
+                              {rps.map((rp) => (
+                                <option key={rp.orcaRepoId || rp.path} value={rp.orcaRepoId}>
+                                  {rp.name} — {rp.path}
+                                </option>
+                              ))}
+                            </optgroup>
                           ))}
                         </select>
                         <button type="submit" className="bbgo-chip self-start">{t(msgs.add)}</button>
