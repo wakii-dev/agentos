@@ -3,9 +3,8 @@ import { defineMessages, t } from "@/lib/i18n";
 import { createOrg, fetchGates, fetchMe, fetchOrgs, fetchWatchdog, logout, resolveGate, type Me, type OrgRow, type WatchFinding } from "@/lib/session";
 import { useCompanySnapshot } from "@/lib/useCompanySnapshot";
 import { CompanyMap } from "@/components/company/CompanyMap";
-import { GatesBar } from "@/components/company/GatesBar";
+import { GatesBar, type GateDeliveryState } from "@/components/company/GatesBar";
 import { MyTasksDrawer } from "@/components/company/MyTasksDrawer";
-import { PairHostPanel } from "@/components/company/PairHostPanel";
 import { SessionPanel } from "@/components/company/SessionPanel";
 import { TicketForm } from "@/components/company/TicketForm";
 import type { OrcaStatus, PendingGate } from "@/lib/companyTypes";
@@ -29,10 +28,6 @@ const msgs = defineMessages({
   newTicket: { id: "shell.ticket.new", defaultMessage: "Tạo ticket", description: "Nút mở form tạo ticket harness" },
   defaultOrgName: { id: "shell.orgs.default-name", defaultMessage: "Dự án chính", description: "Tên org mặc định tự tạo khi admin chưa có org nào" },
   noOrgHint: { id: "shell.orgs.none", defaultMessage: "chưa có dự án — liên hệ quản trị", description: "Member chưa thuộc org nào" },
-  addPair: { id: "shell.pair.nav", defaultMessage: "+ Add Pair", description: "Nút mở modal pair host Orca" },
-  pairModalTitle: { id: "shell.pair.modal-title", defaultMessage: "Add Pair — Kết nối Host Orca", description: "Tiêu đề modal Add Pair" },
-  pairModalHint: { id: "shell.pair.modal-hint", defaultMessage: "Nhấn Esc hoặc ← để đóng", description: "Gợi ý phím đóng modal Add Pair" },
-  closeModal: { id: "shell.pair.close", defaultMessage: "Đóng", description: "Nút đóng modal" },
 });
 
 const FILTERS: (OrcaStatus | "all")[] = ["all", "working", "blocked", "waiting", "done"];
@@ -50,11 +45,11 @@ export default function App() {
   const [view, setView] = useState<"map" | "office" | "tickets" | "settings">("office");
   const [showMyTasks, setShowMyTasks] = useState(false);
   const [showTicketForm, setShowTicketForm] = useState(false);
-  const [showPairModal, setShowPairModal] = useState(false);
   const [topBarVisible, setTopBarVisible] = useState(false);
   const [gates, setGates] = useState<PendingGate[]>([]);
   const [findings, setFindings] = useState<WatchFinding[]>([]);
   const [sentGateIds, setSentGateIds] = useState<Set<string>>(new Set());
+  const [gateDeliveries, setGateDeliveries] = useState<Record<string, GateDeliveryState>>({});
   const [orgs, setOrgs] = useState<OrgRow[]>([]);
   const [activeOrgId, setActiveOrgId] = useState<string>("");
   const snap = useCompanySnapshot();
@@ -74,13 +69,6 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === "Escape" && showPairModal) {
-        e.preventDefault();
-        e.stopPropagation();
-        e.stopImmediatePropagation();
-        setShowPairModal(false);
-        return;
-      }
       const target = e.target as HTMLElement | null;
       if (
         target instanceof HTMLInputElement ||
@@ -111,34 +99,17 @@ export default function App() {
           viewHistoryRef.current.push(prev);
           return next;
         });
-      } else if (k === "y" && me?.role === "admin") {
-        e.preventDefault();
-        setShowPairModal((prev) => !prev);
       } else if (e.key === "Escape") {
-        if (showPairModal) {
-          e.preventDefault();
-          e.stopPropagation();
-          e.stopImmediatePropagation();
-          setShowPairModal(false);
-          return;
-        }
         setShowMyTasks(false);
         setShowTicketForm(false);
       } else if (e.key === "ArrowLeft") {
-        if (showPairModal) {
+        if (showTicketForm) {
           e.preventDefault();
           e.stopPropagation();
-          e.stopImmediatePropagation();
-          setShowPairModal(false);
-        } else if (showTicketForm) {
-          e.preventDefault();
-          e.stopPropagation();
-          e.stopImmediatePropagation();
           setShowTicketForm(false);
         } else if (showMyTasks) {
           e.preventDefault();
           e.stopPropagation();
-          e.stopImmediatePropagation();
           setShowMyTasks(false);
         } else if (view !== "office") {
           e.preventDefault();
@@ -154,7 +125,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [me?.role, selectedId, showMyTasks, showPairModal, showTicketForm, view]);
+  }, [selectedId, showMyTasks, showTicketForm, view]);
 
   useEffect(() => {
     fetchMe().then(setMe).catch(() => setMe(null));
@@ -198,18 +169,38 @@ export default function App() {
   }, [me]);
 
   const handleResolveGate = async (gate: PendingGate, resolution: string) => {
-    await resolveGate(gate.gateId, resolution);
+    const res = await resolveGate(gate.gateId, resolution);
     setSentGateIds((prev) => new Set(prev).add(gate.gateId));
+    setGateDeliveries((prev) => ({
+      ...prev,
+      [gate.gateId]: { mode: res?.mode || "direct", sentAt: Date.now(), resolution },
+    }));
     fetchGates().then((g) => setGates(g.gates ?? [])).catch(() => undefined);
   };
 
   const data = snap.data ?? null;
   const selected = data?.bots.find((b) => b.id === selectedId) ?? null;
   const count = (s: OrcaStatus) => data?.bots.filter((b) => b.status === s).length ?? 0;
-  // org chọn → gates lọc theo run chính của org (dữ liệu vẫn toàn cục từ orca)
-  const scopedGates = activeOrg?.run_id
+
+  // Map mọi sessionId của Bot về parentBotId để Gate gắn session vẫn khớp bubble/card Bot
+  const sessionToBotId = new Map<string, string>();
+  for (const b of data?.bots ?? []) {
+    sessionToBotId.set(b.id, b.id);
+    for (const s of b.sessions ?? []) {
+      sessionToBotId.set(s.sessionId, b.id);
+    }
+  }
+  const resolveGateBotId = (g: PendingGate): string | null =>
+    g.botId ? (sessionToBotId.get(g.botId) ?? g.botId) : null;
+
+  const scopedGates = (activeOrg?.run_id
     ? gates.filter((g) => !g.runId || g.runId === activeOrg.run_id)
-    : gates;
+    : gates
+  ).map((g) => {
+    const mappedBotId = resolveGateBotId(g);
+    return mappedBotId && mappedBotId !== g.botId ? { ...g, botId: mappedBotId } : g;
+  });
+
   // watchdog findings lọc theo org đang chọn (finding không gắn org → hiện mọi org)
   const scopedFindings = activeOrg?.id
     ? findings.filter((f) => !f.orgId || f.orgId === activeOrg.id)
@@ -218,6 +209,8 @@ export default function App() {
   for (const g of scopedGates) {
     if (g.botId) gateCounts[g.botId] = (gateCounts[g.botId] ?? 0) + 1;
   }
+  const selectedGates = selected ? scopedGates.filter((g) => g.botId === selected.id) : [];
+  const unassignedGates = scopedGates.filter((g) => !g.botId);
 
   if (me === undefined) return null;
   if (me === null) return <Login onSuccess={setMe} />;
@@ -227,7 +220,7 @@ export default function App() {
   return (
     <div className="flex h-screen w-screen flex-col">
       {showTopBar && (
-      <div className="relative z-10 flex h-12 shrink-0 items-center gap-2 px-4">
+      <div className="agentos-topbar-enter relative z-10 flex h-12 shrink-0 items-center gap-2 px-4">
         <div className="flex min-w-0 items-center gap-2 overflow-hidden">
           {/* brand: tên sản phẩm, không phải copy dịch được */}
           {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx */}
@@ -289,15 +282,6 @@ export default function App() {
               {t(msgs.tickets)}
             </button>
           )}
-          {me.role === "admin" && (
-            <button
-              onClick={() => setShowPairModal(true)}
-              className="bbgo-chip bbgo-chip-orca"
-              data-testid="add-pair-nav-btn"
-            >
-              {t(msgs.addPair)}
-            </button>
-          )}
           {view !== "settings" && (
             <button onClick={() => navigateView("settings")} className="bbgo-chip" data-testid="settings-nav-btn">
               {t(msgs.settings)}
@@ -320,85 +304,92 @@ export default function App() {
       {showTicketForm && activeOrg && (
         <TicketForm org={activeOrg} onClose={() => setShowTicketForm(false)} />
       )}
-      {showPairModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-hud-bg/80 p-4 backdrop-blur-sm"
-          onClick={() => setShowPairModal(false)}
-          data-testid="add-pair-modal"
-        >
-          <div
-            className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-white/10 bg-hud-bg p-5 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mb-4 flex items-center justify-between gap-3 border-b border-white/10 pb-3">
-              <div>
-                <h2 className="text-base font-semibold bbgo-text">{t(msgs.pairModalTitle)}</h2>
-                <p className="text-xs bbgo-muted">{t(msgs.pairModalHint)}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowPairModal(false)}
-                className="bbgo-chip text-xs"
-                data-testid="close-pair-modal-btn"
-              >
-                {t(msgs.closeModal)}
-              </button>
-            </div>
-            <PairHostPanel autoFocus />
-          </div>
-        </div>
-      )}
 
       {view === "office" ? (
-        <div className="flex min-h-0 flex-1">
-          <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
-            <VirtualOffice
-              bots={data?.bots ?? []}
-              source={data?.source}
-              selectedBotId={selectedId}
-              onOpenChat={(botId) => selectId(botId)}
-              onCloseChat={() => selectId(null)}
-              onOpenSettings={() => navigateView("settings")}
+        <div key="office" className="agentos-view-enter flex min-h-0 flex-1">
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+            <GatesBar
+              gates={unassignedGates}
+              sentIds={sentGateIds}
+              gateDeliveries={gateDeliveries}
+              findings={scopedFindings}
+              unassigned
+              onSelectBot={selectId}
+              onResolve={handleResolveGate}
             />
+            <div className="relative min-h-0 flex-1">
+              <VirtualOffice
+                bots={data?.bots ?? []}
+                source={data?.source}
+                selectedBotId={selectedId}
+                gates={scopedGates}
+                gateCounts={gateCounts}
+                onOpenChat={(botId) => selectId(botId)}
+                onCloseChat={() => selectId(null)}
+                onOpenSettings={() => navigateView("settings")}
+              />
+            </div>
           </div>
           {selected && (
             <div className="flex shrink-0 items-stretch p-4">
               <div className="flex min-w-0 flex-col">
-                {scopedGates.filter((g) => g.botId === selected.id).length > 0 && (
+                {selectedGates.length > 0 && (
                   <div className="mb-2">
-                    <GatesBar gates={scopedGates.filter((g) => g.botId === selected.id)}
-                              sentIds={sentGateIds} onSelectBot={() => {}}
-                              onResolve={handleResolveGate} />
+                    <GatesBar
+                      gates={selectedGates}
+                      sentIds={sentGateIds}
+                      gateDeliveries={gateDeliveries}
+                      onSelectBot={() => {}}
+                      onResolve={handleResolveGate}
+                    />
                   </div>
                 )}
-                <SessionPanel bot={selected} onClose={() => selectId(null)} orgId={activeOrg?.id} />
+                <SessionPanel
+                  bot={selected}
+                  onClose={() => selectId(null)}
+                  orgId={activeOrg?.id}
+                  gates={selectedGates}
+                  sentGateIds={sentGateIds}
+                  onResolveGate={handleResolveGate}
+                />
               </div>
             </div>
           )}
         </div>
       ) : view === "tickets" ? (
-        <div className="min-h-0 flex-1 overflow-hidden px-4 pb-4">
+        <div key="tickets" className="agentos-view-enter min-h-0 flex-1 overflow-hidden px-4 pb-4">
           <TicketBoard
             orgId={activeOrg?.id}
             onCreateTicket={activeOrg ? () => setShowTicketForm(true) : undefined}
           />
         </div>
       ) : view === "settings" ? (
-        <div className="min-h-0 flex-1 overflow-auto">
+        <div key="settings" className="agentos-view-enter min-h-0 flex-1 overflow-auto">
           <Settings me={me} orgId={activeOrg?.id} />
         </div>
       ) : (
       /* map + panel bot: hai vùng nằm cạnh nhau, không chồng lấn */
-      <div className="flex min-h-0 flex-1">
+      <div key="map" className="agentos-view-enter flex min-h-0 flex-1">
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          <GatesBar gates={scopedGates.filter((g) => !g.botId)}
-                    sentIds={sentGateIds} findings={scopedFindings}
-                    unassigned
-                    onSelectBot={selectId} onResolve={handleResolveGate} />
+          <GatesBar
+            gates={unassignedGates}
+            sentIds={sentGateIds}
+            gateDeliveries={gateDeliveries}
+            findings={scopedFindings}
+            unassigned
+            onSelectBot={selectId}
+            onResolve={handleResolveGate}
+          />
           <div className="relative min-h-0 flex-1">
             {data && (
-              <CompanyMap snapshot={data} filter={filter} selectedId={selectedId} onSelect={selectId}
-                          onOpenSettings={() => navigateView("settings")} gateCounts={gateCounts} />
+              <CompanyMap
+                snapshot={data}
+                filter={filter}
+                selectedId={selectedId}
+                onSelect={selectId}
+                onOpenSettings={() => navigateView("settings")}
+                gateCounts={gateCounts}
+              />
             )}
           </div>
         </div>
@@ -406,14 +397,25 @@ export default function App() {
           <div className="flex shrink-0 items-stretch p-4">
             <div className="flex min-w-0 flex-col">
               {/* (tk_9dee3b2bac) gates của bot nằm trong panel chat — trên hội thoại */}
-              {scopedGates.filter((g) => g.botId === selected.id).length > 0 && (
+              {selectedGates.length > 0 && (
                 <div className="mb-2">
-                  <GatesBar gates={scopedGates.filter((g) => g.botId === selected.id)}
-                            sentIds={sentGateIds} onSelectBot={() => {}}
-                            onResolve={handleResolveGate} />
+                  <GatesBar
+                    gates={selectedGates}
+                    sentIds={sentGateIds}
+                    gateDeliveries={gateDeliveries}
+                    onSelectBot={() => {}}
+                    onResolve={handleResolveGate}
+                  />
                 </div>
               )}
-              <SessionPanel bot={selected} onClose={() => selectId(null)} orgId={activeOrg?.id} />
+              <SessionPanel
+                bot={selected}
+                onClose={() => selectId(null)}
+                orgId={activeOrg?.id}
+                gates={selectedGates}
+                sentGateIds={sentGateIds}
+                onResolveGate={handleResolveGate}
+              />
             </div>
           </div>
         )}

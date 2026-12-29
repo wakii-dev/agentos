@@ -25,7 +25,7 @@ const attachBridge = (server) => {
   const fallbackMock = createMockApiMiddleware(orca, backend);
   server.middlewares.use((req, res, next) => {
     const pathname = (req.url || "/").split("?")[0];
-    if (backend.isBridgeProtectedPath(pathname)) {
+    if (backend.isBridgeChatPath(pathname)) {
       if (!backend.status().configured) {
         void fallbackMock(req, res, next);
         return;
@@ -37,19 +37,10 @@ const attachBridge = (server) => {
           res.end(JSON.stringify({ detail: "Backend đang khởi động — vui lòng thử lại sau vài giây." }));
           return;
         }
-        const sessionUser = await backend.verifySessionUser(req);
-        if (!sessionUser) {
+        const authed = await backend.verifySessionCookie(req);
+        if (!authed) {
           res.writeHead(401, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
           res.end(JSON.stringify({ error: { code: "unauthorized", message: "chưa đăng nhập" } }));
-          return;
-        }
-        const method = (req.method || "GET").toUpperCase();
-        const needsAdmin =
-          pathname === "/api/orca/pair" ||
-          (pathname.startsWith("/api/orca/environments") && method !== "GET");
-        if (needsAdmin && sessionUser.role !== "admin") {
-          res.writeHead(403, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-          res.end(JSON.stringify({ detail: "Chỉ quản trị viên mới có quyền thêm, gỡ hoặc tạo mã pair" }));
           return;
         }
         void fallbackMock(req, res, next);

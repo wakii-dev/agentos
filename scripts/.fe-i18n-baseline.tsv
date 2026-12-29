@@ -1,11 +1,4 @@
 # Vietnamese hardcoded-literal ratchet (spec ui-i18n-en T-4, ADR-0100) — path<TAB>count. Hold-or-shrink only.
 # Regenerate: npm run i18n:extract (= node scripts/check-fe-i18n.mjs --update), only after REMOVING literals.
-services/ui-v2/src/components/company/BotSettings.tsx	8
 services/ui-v2/src/components/company/ChatMessage.tsx	1
-services/ui-v2/src/components/company/PairHostPanel.tsx	20
 services/ui-v2/src/components/company/SessionPanel.tsx	1
-services/ui-v2/src/components/office/VirtualOffice.tsx	127
-services/ui-v2/src/components/office/npcGenerator.ts	68
-services/ui-v2/src/components/office/officeScene.ts	79
-services/ui-v2/src/components/office/personalities.ts	32
-services/ui-v2/src/components/office/textures.ts	7

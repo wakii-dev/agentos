@@ -1231,3 +1231,333 @@ body,
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 .bbgo-modal .bbgo-muted { font-size: 12px; line-height: 1.5; color: rgba(255, 255, 255, 0.45); }
+
+/* ── View switching & spatial entrance animations (compositor-only) ────────── */
+.agentos-view-enter {
+  animation: agentos-view-in 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: opacity, transform;
+}
+@keyframes agentos-view-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.agentos-topbar-enter {
+  animation: agentos-topbar-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes agentos-topbar-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* CompanyMap world: smooth re-center on layout resize / panel toggle, instant while dragging or wheel-zooming */
+.bbgo-world:not(.is-world-dragging) {
+  transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bbgo-stage-enter {
+  animation: bbgo-stage-fade 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes bbgo-stage-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Staggered bubble entrance via `scale` so it never conflicts with .is-filtered `opacity` or physics `transform` */
+.bbgo-island-enter {
+  animation: bbgo-island-bloom 0.55s cubic-bezier(0.22, 1, 0.36, 1) var(--enter-delay, 0ms) backwards;
+}
+@keyframes bbgo-island-bloom {
+  from {
+    scale: 0.65;
+  }
+  to {
+    scale: 1;
+  }
+}
+
+.bbgo-empty {
+  animation: bbgo-pop-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.bbgo-ctx-menu {
+  transform-origin: top left;
+  animation: bbgo-pop-in 0.16s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.bbgo-modal-backdrop {
+  animation: bbgo-stage-fade 0.2s ease-out both;
+}
+.bbgo-modal {
+  animation: bbgo-pop-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes bbgo-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* VirtualOffice HUD overlays */
+.office-hud-toast {
+  animation: office-toast-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes office-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.office-hud-drawer {
+  animation: office-drawer-in 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes office-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(-14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.office-hud-card {
+  animation: office-card-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes office-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.office-hud-backdrop {
+  animation: bbgo-stage-fade 0.18s ease-out both;
+}
+.office-hud-modal {
+  animation: bbgo-pop-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ── Multi-session & Multi-task Chat Room UI ── */
+.bbgo-session-tabs {
+  scrollbar-width: none;
+}
+.bbgo-session-tabs::-webkit-scrollbar {
+  display: none;
+}
+.bbgo-session-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: rgba(226, 232, 240, 0.72);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+.bbgo-session-tab:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.09);
+}
+.bbgo-session-tab.is-active {
+  color: #ffffff;
+  background: rgba(34, 211, 238, 0.15);
+  border-color: rgba(34, 211, 238, 0.55);
+}
+.bbgo-session-dot-inline {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #94a3b8;
+}
+.bbgo-session-dot-inline.st-working { background: #4ade80; }
+.bbgo-session-dot-inline.st-waiting { background: #fbbf24; }
+.bbgo-session-dot-inline.st-blocked { background: #fb7185; }
+.bbgo-session-dot-inline.st-done { background: #22d3ee; }
+.bbgo-session-tab-count {
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.12);
+  color: #e2e8f0;
+}
+
+.bbgo-task-strip {
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(34, 211, 238, 0.25);
+  background: rgba(34, 211, 238, 0.06);
+}
+.bbgo-task-strip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: #64748b;
+}
+.bbgo-task-strip-dot.is-live {
+  background: #22d3ee;
+  box-shadow: 0 0 8px rgba(34, 211, 238, 0.8);
+}
+.bbgo-task-queue-btn {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fde68a;
+  background: rgba(251, 191, 36, 0.14);
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  cursor: pointer;
+}
+.bbgo-task-queue-btn.is-open {
+  background: rgba(251, 191, 36, 0.25);
+}
+.bbgo-task-queue-drawer {
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding-top: 6px;
+}
+.bbgo-task-queue-row {
+  padding: 5px 7px;
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.bbgo-task-divider {
+  margin: 4px 0;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px dashed rgba(34, 211, 238, 0.3);
+  background: rgba(34, 211, 238, 0.05);
+}
+.bbgo-task-divider-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+.bbgo-task-divider-badge {
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #67e8f9;
+  background: rgba(34, 211, 238, 0.16);
+  border: 1px solid rgba(34, 211, 238, 0.45);
+}
+.bbgo-task-divider-title {
+  font-weight: 600;
+  color: #e2e8f0;
+}
+.bbgo-task-divider-meta {
+  font-size: 10px;
+  color: rgba(148, 163, 184, 0.8);
+}
+.bbgo-task-divider-spec {
+  margin-top: 4px;
+  font-size: 11px;
+  color: rgba(203, 213, 225, 0.78);
+}
+.bbgo-task-divider-spec summary {
+  cursor: pointer;
+  color: #67e8f9;
+  font-size: 10.5px;
+}
+
+.bbgo-msg-task-done {
+  background: rgba(74, 222, 128, 0.08);
+  border-color: rgba(74, 222, 128, 0.4);
+}
+.bbgo-msg-task-fail {
+  background: rgba(251, 113, 133, 0.08);
+  border-color: rgba(251, 113, 133, 0.5);
+}
+.bbgo-msg-badge-ok {
+  background: rgba(74, 222, 128, 0.18);
+  border-color: rgba(74, 222, 128, 0.5);
+  color: #bbf7d0;
+}
+
+.bbgo-task-count-pill {
+  margin-top: 2px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #bae6fd;
+  background: rgba(14, 165, 233, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.bbgo-gates-tag {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffe4e6;
+}
+.bbgo-gates-opt.is-relayed {
+  border-color: rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+  background: rgba(251, 191, 36, 0.14);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agentos-view-enter,
+  .agentos-topbar-enter,
+  .bbgo-stage-enter,
+  .bbgo-island-enter,
+  .bbgo-empty,
+  .bbgo-ctx-menu,
+  .bbgo-modal-backdrop,
+  .bbgo-modal,
+  .office-hud-toast,
+  .office-hud-drawer,
+  .office-hud-card,
+  .office-hud-backdrop,
+  .office-hud-modal,
+  .bbgo-card[data-testid="session-panel"] {
+    animation: none !important;
+  }
+  .bbgo-world:not(.is-world-dragging),
+  .bbgo-island,
+  .bbgo-world .bbgo-team-box {
+    transition-duration: 0.01ms !important;
+  }
+}
+

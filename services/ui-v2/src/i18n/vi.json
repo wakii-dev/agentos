@@ -291,9 +291,25 @@
     "defaultMessage": "{n} lựa chọn",
     "description": "Số options của gate"
   },
+  "shell.gates.relayed-pending": {
+    "defaultMessage": "⏳ đã chuyển coordinator — chờ đóng",
+    "description": "Gate đã relay qua chat cho coordinator, đang chờ đóng"
+  },
+  "shell.gates.retry-relay": {
+    "defaultMessage": "Gửi lại",
+    "description": "Nút gửi lại gate relay khi quá lâu chưa đóng"
+  },
   "shell.gates.sent": {
     "defaultMessage": "✓ đã gửi duyệt",
     "description": "Gate đã gửi lệnh duyệt"
+  },
+  "shell.gates.tag-phase": {
+    "defaultMessage": "Phase",
+    "description": "Tag gate cấp phase ticket"
+  },
+  "shell.gates.tag-task": {
+    "defaultMessage": "Task",
+    "description": "Tag gate cấp task runtime"
   },
   "shell.gates.title": {
     "defaultMessage": "Cần bạn",
@@ -539,22 +555,6 @@
     "defaultMessage": "Organizations (dự án)",
     "description": "Tiêu đề quản org"
   },
-  "shell.pair.close": {
-    "defaultMessage": "Đóng",
-    "description": "Nút đóng modal"
-  },
-  "shell.pair.modal-hint": {
-    "defaultMessage": "Nhấn Esc hoặc ← để đóng",
-    "description": "Gợi ý phím đóng modal Add Pair"
-  },
-  "shell.pair.modal-title": {
-    "defaultMessage": "Add Pair — Kết nối Host Orca",
-    "description": "Tiêu đề modal Add Pair"
-  },
-  "shell.pair.nav": {
-    "defaultMessage": "+ Add Pair",
-    "description": "Nút mở modal pair host Orca"
-  },
   "shell.rai.enabled": {
     "defaultMessage": "Bật lớp nối hướng dẫn RAI MCP",
     "description": "Toggle bật RAI"
@@ -636,7 +636,7 @@
     "description": "Nhãn URL MCP"
   },
   "shell.session.chat-here": {
-    "defaultMessage": "Nhắn tin cho worker…",
+    "defaultMessage": "Nhắn cho worker hoặc gõ /task để xếp việc…",
     "description": "Placeholder chat session"
   },
   "shell.session.chat-soon": {

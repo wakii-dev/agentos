@@ -25,9 +25,19 @@ export type OrcaStatusDot =
 
 export type BotKind = "terminal" | "chat";
 
-/** 1 bubble trên map = 1 bot (session orca). */
+export type BotSession = {
+  sessionId: string;
+  status: string;
+  updatedAt?: number;
+  repo: string;
+  kind?: BotKind;
+  agent?: string | null;
+  title?: string;
+};
+
+/** 1 bubble trên map = 1 bot (gom nhiều session orca nếu cùng định danh). */
 export type BotBubble = {
-  /** orcaSessionId — cũng là id chat (agent.send) */ // naming-ignore: tên field/key của orca
+  /** id định danh bot (hoặc orcaSessionId nếu chỉ có 1 session) */ // naming-ignore: tên field/key của orca
   id: string;
   /** title session (hoặc tên agent nếu không có title) */ // naming-ignore: tên field/key của orca
   name: string;
@@ -42,7 +52,9 @@ export type BotBubble = {
   /** khối lượng việc trong ngày (portal tự quan sát): đổi status + tin gửi/nhận */
   work?: { changes: number; chats: number; replies: number };
   /** (tk_a28434b2eb) bóng session bên trong quả cầu bot — group theo định danh bot */
-  sessions?: { sessionId: string; status: string; updatedAt?: number; repo: string }[];
+  sessions?: BotSession[];
+  /** Tóm tắt số lượng task đang chạy / chờ / hoàn thành của bot */
+  taskCounts?: { active: number; queued: number; completed: number };
 };
 
 /** Nguồn dữ liệu: `orca` = agent.list thật; `db` = repos PG (idle); `mock` = mock. */ // naming-ignore: tên field/key của orca
@@ -70,6 +82,8 @@ export type PendingGate = {
   environment?: string | null;
   coordinatorHandle?: string | null;
   kind?: string | null;
+  phase?: string | null;
+  source?: "orca" | "harness";
 };
 
 /** Task orca của 1 bot (orchestration.taskList theo run + dispatch_contexts). */

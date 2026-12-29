@@ -306,7 +306,72 @@ function Md({ text }: { text: string }) {
   return <MarkdownText text={text} />;
 }
 
-export function ChatMessage({ msg, botName }: { msg: Msg; botName: string }) {
+function shortClock(ts?: string | null): string {
+  if (!ts) return "";
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+export function ChatMessage({
+  msg,
+  botName,
+  pendingGate,
+  gateSent,
+  onResolveGate,
+}: {
+  msg: Msg;
+  botName: string;
+  pendingGate?: { gateId: string; options: string[] } | null;
+  gateSent?: boolean;
+  onResolveGate?: (resolution: string) => void;
+}) {
+  if (msg.kind === "task-start" && msg.task) {
+    const tMeta = msg.task;
+    const clock = shortClock(msg.ts);
+    return (
+      <li className="bbgo-task-divider" data-testid={`chat-task-start-${tMeta.taskId}`}>
+        <div className="bbgo-task-divider-line">
+          <span className="bbgo-task-divider-badge">TASK</span>
+          <span className="bbgo-task-divider-title">{tMeta.title}</span>
+          {tMeta.requestedBy && <span className="bbgo-task-divider-meta">· {tMeta.requestedBy}</span>}
+          {clock && <span className="bbgo-task-divider-meta font-mono">{clock}</span>}
+        </div>
+        {tMeta.spec && tMeta.spec !== tMeta.title && (
+          <details className="bbgo-task-divider-spec">
+            <summary>Chi tiết spec</summary>
+            <p>{tMeta.spec}</p>
+          </details>
+        )}
+      </li>
+    );
+  }
+
+  if ((msg.kind === "task-done" || msg.kind === "task-fail") && msg.task) {
+    const isFail = msg.kind === "task-fail";
+    const tMeta = msg.task;
+    const clock = shortClock(msg.ts);
+    return (
+      <li
+        className={`bbgo-msg-card ${isFail ? "bbgo-msg-task-fail" : "bbgo-msg-task-done"}`}
+        data-testid={`chat-task-end-${tMeta.taskId}`}
+      >
+        <div className="bbgo-msg-head">
+          <span className={`bbgo-msg-badge ${isFail ? "bbgo-msg-badge-err" : "bbgo-msg-badge-ok"}`}>
+            {isFail ? "FAILED" : "DONE"}
+          </span>
+          <span className="text-xs font-semibold bbgo-text">{tMeta.title}</span>
+          {clock && <span className="ml-auto font-mono text-[10px] bbgo-muted">{clock}</span>}
+        </div>
+        {(tMeta.lastFailure || tMeta.result) && (
+          <div className="bbgo-text text-xs">
+            <Md text={tMeta.lastFailure || tMeta.result || ""} />
+          </div>
+        )}
+      </li>
+    );
+  }
+
   if (msg.who === "system") {
     return (
       <li className="bbgo-sys-line">
@@ -330,7 +395,24 @@ export function ChatMessage({ msg, botName }: { msg: Msg; botName: string }) {
           <span className="bbgo-msg-badge">GATE</span> {head}
         </div>
         <div className="bbgo-text"><Md text={msg.text} /></div>
-        <div className="bbgo-msg-note">Duyệt gate qua portal — phase giao việc</div>
+        {pendingGate && onResolveGate ? (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {gateSent ? (
+              <span className="bbgo-gates-opt">Đã gửi lệnh duyệt — chờ xác nhận</span>
+            ) : (pendingGate.options.length > 0 ? pendingGate.options.slice(0, 4) : ["approve", "reject"]).map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                className="bbgo-gates-btn"
+                onClick={() => onResolveGate(opt)}
+              >
+                {opt}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="bbgo-msg-note">Duyệt gate qua portal — thanh Cần bạn phía trên</div>
+        )}
       </li>
     );
   }

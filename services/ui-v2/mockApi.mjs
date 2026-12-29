@@ -110,6 +110,10 @@ function createStore() {
       bound: true,
       since: now - 8 * 60_000,
       work: { changes: 5, chats: 11, replies: 9 },
+      sessions: [
+        { sessionId: "chat.weaver", status: "working", updatedAt: now - 8 * 60_000, repo: "FE · feat/chat-room", kind: "chat", agent: "claude" },
+        { sessionId: "chat.weaver.qa", status: "waiting", updatedAt: now - 25 * 60_000, repo: "FE · fix/layout", kind: "chat", agent: "codex" },
+      ],
     },
     {
       id: "chat.mason",
@@ -120,6 +124,9 @@ function createStore() {
       bound: true,
       since: now - 22 * 60_000,
       work: { changes: 3, chats: 7, replies: 6 },
+      sessions: [
+        { sessionId: "chat.mason", status: "waiting", updatedAt: now - 22 * 60_000, repo: "QA/test", kind: "chat", agent: "claude" },
+      ],
     },
     {
       id: "chat.scout",
@@ -130,6 +137,9 @@ function createStore() {
       bound: true,
       since: now - 12 * 60_000,
       work: { changes: 2, chats: 5, replies: 4 },
+      sessions: [
+        { sessionId: "chat.scout", status: "blocked", updatedAt: now - 12 * 60_000, repo: "research", kind: "chat", agent: "gemini" },
+      ],
     },
     {
       id: "chat.smith",
@@ -140,6 +150,9 @@ function createStore() {
       bound: true,
       since: now - 5 * 60_000,
       work: { changes: 7, chats: 9, replies: 9 },
+      sessions: [
+        { sessionId: "chat.smith", status: "working", updatedAt: now - 5 * 60_000, repo: "merge", kind: "chat", agent: "claude" },
+      ],
     },
   ];
 
@@ -165,22 +178,80 @@ function createStore() {
     },
   ];
 
+  const isoEarlier = new Date(now - 35 * 60_000).toISOString();
+  const isoMid = new Date(now - 18 * 60_000).toISOString();
+  const isoRecent = new Date(now - 8 * 60_000).toISOString();
+
   const tasks = [
+    {
+      taskId: "task-00",
+      title: "Audit SessionPanel & ChatMessage rendering",
+      spec: "Verify scroll pinning and markdown block parser in SessionPanel.",
+      status: "completed",
+      deps: [],
+      depTitles: [],
+      requestedBy: "Captain on duty",
+      createdAt: isoEarlier,
+      dispatchedAt: isoEarlier,
+      completedAt: isoMid,
+      result: "Scroll pinning & markdown parser verified cleanly.",
+      dispatchStatus: "completed",
+      runId: "run-core-001",
+      botId: "chat.weaver",
+      orgId: "org-main",
+      createdBy: "admin@agentos.local",
+    },
     {
       taskId: "task-01",
       title: "Migrate UI-V2 workspace to Node.js 22",
       spec: "Configure Vite dev/preview server on 0.0.0.0:3000 with in-memory API fallback.",
-      status: "working",
+      status: "dispatched",
+      deps: ["task-00"],
+      depTitles: ["Audit SessionPanel & ChatMessage rendering"],
+      requestedBy: "admin@agentos.local",
+      createdAt: isoMid,
+      dispatchedAt: isoRecent,
+      completedAt: null,
+      result: null,
+      dispatchStatus: "dispatched",
+      runId: "run-core-001",
+      botId: "chat.weaver",
+      orgId: "org-main",
+      createdBy: "admin@agentos.local",
+    },
+    {
+      taskId: "task-03",
+      title: "Add multi-task queue drawer in chat room",
+      spec: "Display pinned active task and expandable queue drawer inside SessionPanel.",
+      status: "pending",
+      deps: ["task-01"],
+      depTitles: ["Migrate UI-V2 workspace to Node.js 22"],
+      requestedBy: "Captain on duty",
+      createdAt: isoNow,
+      dispatchedAt: null,
+      completedAt: null,
+      result: null,
+      dispatchStatus: "queued",
+      runId: "run-core-001",
+      botId: "chat.weaver",
+      orgId: "org-main",
+      createdBy: "admin@agentos.local",
+    },
+    {
+      taskId: "task-04",
+      title: "Verify responsive layout on 3D side panel",
+      spec: "Ensure SessionPanel resizes smoothly next to VirtualOffice.",
+      status: "ready",
       deps: [],
       depTitles: [],
       requestedBy: "admin@agentos.local",
       createdAt: isoNow,
-      dispatchedAt: isoNow,
+      dispatchedAt: null,
       completedAt: null,
       result: null,
-      dispatchStatus: "running",
+      dispatchStatus: "queued",
       runId: "run-core-001",
-      botId: "agentos.captain",
+      botId: "chat.weaver.qa",
       orgId: "org-main",
       createdBy: "admin@agentos.local",
     },
@@ -218,7 +289,12 @@ function createStore() {
 
   const chatHistory = {
     "chat.weaver": [
-      { who: "worker", text: "UI-V2 standalone API stub is active. Ask me to check components or layout.", ts: isoNow },
+      { who: "worker", text: "Finished auditing SessionPanel scroll pinning and markdown blocks.", ts: isoMid },
+      { who: "me", text: "Great — now proceed with the Node.js 22 runtime migration task.", ts: isoRecent },
+      { who: "worker", text: "Working on UI-V2 workspace migration now. Checking Vite proxy and API fallback.", ts: isoNow },
+    ],
+    "chat.weaver.qa": [
+      { who: "worker", text: "Session #qa ready on FE · fix/layout. Waiting for next UI verification task.", ts: isoNow },
     ],
     "chat.mason": [
       { who: "worker", text: "Waiting on gate-plan-01 approval before proceeding.", ts: isoNow },
@@ -279,12 +355,9 @@ function createStore() {
     terminalScrollbackRows: "int",
   };
 
-  const environments = [];
-
   return {
     users,
     orcaRepos,
-    environments,
     orgs,
     bots,
     orgBots,
@@ -342,6 +415,24 @@ const KNOWN_ORCA_AGENTS = [
 
 const KNOWN_STATES = new Set(["working", "blocked", "waiting", "done"]);
 
+const STATUS_PRIORITY = ["blocked", "waiting", "done", "idle"];
+
+function rollUpBotStatus(statuses = []) {
+  if (statuses.includes("working")) return "working";
+  for (const p of STATUS_PRIORITY) {
+    if (statuses.includes(p)) return p;
+  }
+  return "idle";
+}
+
+function agentBotKey(a) {
+  const rawRepo = String(a.repo || a.workspace || "");
+  if (a.kind === "terminal") {
+    return String(a.terminalHandle || a.orcaSessionId || a.title || (rawRepo ? `${rawRepo} (${a.agent || "terminal"})` : "terminal"));
+  }
+  return String(a.title || a.agent || a.orcaSessionId || "bot");
+}
+
 function mapOrcaAgentsToBots(agents = []) {
   const groups = new Map();
   const sorted = [...agents].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
@@ -349,30 +440,94 @@ function mapOrcaAgentsToBots(agents = []) {
     const state = String(a.state || "");
     const status = KNOWN_STATES.has(state) ? state : "idle";
     const rawRepo = String(a.repo || a.workspace || "");
-    const baseName = String(
-      a.title ||
-        (a.kind === "terminal" && rawRepo ? `${rawRepo} (${a.agent || "terminal"})` : a.agent) ||
-        a.orcaSessionId ||
-        "bot"
-    );
-    const id = String(a.orcaSessionId || a.terminalHandle || baseName);
     const repo = a._env ? (rawRepo ? `${a._env} · ${rawRepo}` : String(a._env)) : rawRepo;
-    groups.set(id, {
-      id,
-      name: baseName,
-      kind: a.kind === "terminal" ? "terminal" : "chat",
-      agent: a.agent || null,
-      repo,
-      environment: a._env || null,
-      status,
-      bound: true,
-      since: a.updatedAt || Date.now(),
-      sessions: a.orcaSessionId
-        ? [{ sessionId: a.orcaSessionId, status, updatedAt: a.updatedAt, repo }]
-        : [],
+    const botName = agentBotKey(a);
+    const kind = a.kind === "terminal" ? "terminal" : "chat";
+    let g = groups.get(botName);
+    if (!g) {
+      g = {
+        id: botName,
+        name: botName,
+        kind,
+        agent: a.agent || null,
+        repo,
+        environment: a._env || null,
+        status,
+        bound: true,
+        since: a.updatedAt || Date.now(),
+        sessions: [],
+      };
+      groups.set(botName, g);
+    }
+    const sid = a.orcaSessionId || a.terminalHandle;
+    if (sid) {
+      g.sessions.push({
+        sessionId: String(sid),
+        status,
+        updatedAt: a.updatedAt || Date.now(),
+        repo,
+        kind,
+        agent: a.agent || null,
+        title: String(a.title || a.agent || sid),
+      });
+    }
+  }
+  for (const g of groups.values()) {
+    g.sessions.sort((a, b) => {
+      if (a.status === "working" && b.status !== "working") return -1;
+      if (b.status === "working" && a.status !== "working") return 1;
+      return (b.updatedAt || 0) - (a.updatedAt || 0);
     });
+    if (g.sessions.length > 0) {
+      g.status = rollUpBotStatus(g.sessions.map((s) => s.status));
+      g.repo = g.sessions[0].repo || g.repo;
+      g.since = Math.max(...g.sessions.map((s) => s.updatedAt || 0));
+    }
   }
   return [...groups.values()];
+}
+
+function attachTaskCounts(bots, tasks = []) {
+  const bySid = new Map();
+  for (const b of bots) {
+    bySid.set(b.id, b);
+    for (const s of b.sessions || []) {
+      bySid.set(s.sessionId, b);
+    }
+  }
+  const counts = new Map();
+  for (const t of tasks) {
+    const target = bySid.get(t.botId) || bySid.get(t.botName);
+    if (!target) continue;
+    let c = counts.get(target.id);
+    if (!c) {
+      c = { active: 0, queued: 0, completed: 0 };
+      counts.set(target.id, c);
+    }
+    if (t.status === "dispatched" || t.status === "working") c.active += 1;
+    else if (t.status === "completed") c.completed += 1;
+    else c.queued += 1;
+  }
+  return bots.map((b) => (counts.has(b.id) ? { ...b, taskCounts: counts.get(b.id) } : b));
+}
+
+function resolveSessionIdsForBot(botIdOrTitle, agents = [], storeBots = []) {
+  const exactAgent = agents.find((a) => a.orcaSessionId === botIdOrTitle || a.terminalHandle === botIdOrTitle);
+  if (exactAgent) return [String(exactAgent.orcaSessionId || exactAgent.terminalHandle)];
+  const matched = agents
+    .filter((a) => agentBotKey(a) === botIdOrTitle || a.workspace === botIdOrTitle)
+    .sort((a, b) => (a.state === "working" ? -1 : b.state === "working" ? 1 : (b.updatedAt || 0) - (a.updatedAt || 0)));
+  if (matched.length > 0) {
+    return matched.map((a) => String(a.orcaSessionId || a.terminalHandle)).filter(Boolean);
+  }
+  const storeBot = storeBots.find((b) => b.id === botIdOrTitle || b.name === botIdOrTitle || (b.sessions || []).some((s) => s.sessionId === botIdOrTitle));
+  if (storeBot) {
+    if ((storeBot.sessions || []).some((s) => s.sessionId === botIdOrTitle)) return [botIdOrTitle];
+    const sids = (storeBot.sessions || []).map((s) => s.sessionId).filter(Boolean);
+    if (sids.length > 0) return sids;
+    return [storeBot.id];
+  }
+  return [botIdOrTitle];
 }
 
 export function createMockApiMiddleware(orca = null, backend = null) {
@@ -413,135 +568,6 @@ export function createMockApiMiddleware(orca = null, backend = null) {
         agentsCount,
         environments,
         ...(backend ? { backend: backend.status() } : {}),
-      });
-    }
-
-    // ── Orca Remote Environments (Pair Host) ──
-    if (path === "/orca/environments" && method === "GET") {
-      if (orca) {
-        try {
-          const environments = await orca.listEnvironments(true);
-          return sendJson(res, 200, { environments });
-        } catch (err) {
-          return sendJson(res, 502, { detail: err?.message || "Không thể đọc danh sách host pair" });
-        }
-      }
-      return sendJson(res, 200, { environments: store.environments });
-    }
-
-    if (path === "/orca/environments" && method === "POST") {
-      if (!backend?.status().configured) {
-        const currentUser = getCurrentUser(req, store);
-        if (!currentUser) return sendJson(res, 401, { detail: "unauthorized" });
-        if (currentUser.role !== "admin") {
-          return sendJson(res, 403, { detail: "Chỉ quản trị viên mới có quyền thêm host pair" });
-        }
-      }
-      const body = await readJsonBody(req);
-      const name = String(body.name || "").trim();
-      const pairingCode = String(body.pairingCode || body.pairing_code || "").trim();
-      if (!name || !pairingCode) {
-        return sendJson(res, 400, { detail: "Vui lòng nhập đầy đủ Tên host và Pairing code" });
-      }
-      if (name.toLowerCase() === "local") {
-        return sendJson(res, 400, { detail: "Tên 'local' được hệ thống giữ riêng — vui lòng chọn tên khác" });
-      }
-      if (orca) {
-        try {
-          const result = await orca.addEnvironment(name, pairingCode);
-          return sendJson(res, 200, { ok: true, ...result });
-        } catch (err) {
-          const status = err?.code === "invalid_argument" ? 400 : 502;
-          return sendJson(res, status, { detail: err?.message || "Pair host thất bại" });
-        }
-      }
-      const existing = store.environments.find((e) => e.name === name);
-      if (existing) {
-        existing.updatedAt = Date.now();
-        return sendJson(res, 200, {
-          ok: true,
-          environment: existing,
-          updatedExisting: true,
-          environments: store.environments,
-        });
-      }
-      const created = {
-        id: `env-${Date.now().toString(36)}`,
-        name,
-        hostPlatform: "linux",
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      };
-      store.environments.push(created);
-      return sendJson(res, 200, {
-        ok: true,
-        environment: created,
-        updatedExisting: false,
-        environments: store.environments,
-      });
-    }
-
-    const envDeleteMatch = path.match(/^\/orca\/environments\/([^/]+)$/);
-    if (envDeleteMatch && method === "DELETE") {
-      if (!backend?.status().configured) {
-        const currentUser = getCurrentUser(req, store);
-        if (!currentUser) return sendJson(res, 401, { detail: "unauthorized" });
-        if (currentUser.role !== "admin") {
-          return sendJson(res, 403, { detail: "Chỉ quản trị viên mới có quyền gỡ host pair" });
-        }
-      }
-      const selector = decodeURIComponent(envDeleteMatch[1]);
-      if (orca) {
-        try {
-          const result = await orca.removeEnvironment(selector);
-          return sendJson(res, 200, { ok: true, ...result });
-        } catch (err) {
-          const status = err?.code === "invalid_argument" ? 400 : 502;
-          return sendJson(res, status, { detail: err?.message || "Gỡ host pair thất bại" });
-        }
-      }
-      const removed = store.environments.find((e) => e.id === selector || e.name === selector) || null;
-      store.environments = store.environments.filter((e) => e.id !== selector && e.name !== selector);
-      return sendJson(res, 200, { ok: true, removed, environments: store.environments });
-    }
-
-    if (path === "/orca/pair" && (method === "GET" || method === "POST")) {
-      if (!backend?.status().configured) {
-        const currentUser = getCurrentUser(req, store);
-        if (!currentUser) return sendJson(res, 401, { detail: "unauthorized" });
-        if (currentUser.role !== "admin") {
-          return sendJson(res, 403, { detail: "Chỉ quản trị viên mới có quyền tạo mã pair" });
-        }
-      }
-      const body = method === "POST" ? await readJsonBody(req) : {};
-      const rawAddress = String(
-        (method === "POST" ? body.address : url.searchParams.get("address")) || ""
-      ).trim();
-      if (rawAddress && (rawAddress.length > 256 || /[\r\n\0]/.test(rawAddress))) {
-        return sendJson(res, 400, { detail: "Địa chỉ endpoint không hợp lệ" });
-      }
-      const rotate =
-        method === "POST" ? Boolean(body.rotate) : url.searchParams.get("rotate") === "1";
-      const mobile =
-        method === "POST" ? Boolean(body.mobile) : url.searchParams.get("mobile") === "1";
-      if (orca) {
-        try {
-          const offer = await orca.getPairingOffer({
-            address: rawAddress || undefined,
-            rotate,
-            mobile,
-          });
-          return sendJson(res, 200, offer);
-        } catch (err) {
-          const status = err?.code === "invalid_argument" ? 400 : 502;
-          return sendJson(res, status, { detail: err?.message || "Không thể tạo pairing code" });
-        }
-      }
-      return sendJson(res, 200, {
-        available: true,
-        pairingUrl: "orca://pair?code=mock-pairing-code",
-        endpoint: rawAddress ? `ws://${rawAddress}` : "ws://127.0.0.1:6768",
-        deviceId: "mock-device",
       });
     }
 
@@ -795,12 +821,16 @@ export function createMockApiMiddleware(orca = null, backend = null) {
         try {
           const [alive, envs] = await Promise.all([orca.probeAlive(), orca.listEnvironments()]);
           if (alive || envs.length > 0) {
-            const allAgents = await orca.listAllAgents();
+            const [allAgents, tasksRes] = await Promise.all([
+              orca.listAllAgents(),
+              orca.listAllTasks({ includeCompleted: true }).catch(() => ({ tasks: [] })),
+            ]);
             const chatAgents = allAgents.filter((a) => !a.kind || a.kind === "chat");
+            const bots = attachTaskCounts(mapOrcaAgentsToBots(chatAgents), tasksRes.tasks || []);
             return sendJson(res, 200, {
               ts: Date.now(),
               source: "orca",
-              bots: mapOrcaAgentsToBots(chatAgents),
+              bots,
             });
           }
         } catch {
@@ -808,8 +838,9 @@ export function createMockApiMiddleware(orca = null, backend = null) {
         }
       }
       return sendJson(res, 200, {
+        ts: Date.now(),
         source: "db",
-        bots: store.bots.filter((b) => !b.kind || b.kind === "chat"),
+        bots: attachTaskCounts(store.bots.filter((b) => !b.kind || b.kind === "chat"), store.tasks),
       });
     }
 
@@ -941,14 +972,26 @@ export function createMockApiMiddleware(orca = null, backend = null) {
       const spec = String(body.spec || "").trim();
       if (!spec) return sendJson(res, 400, { detail: "spec required" });
       const title = String(body.title || spec).slice(0, 80);
+      const depsList = Array.isArray(body.deps) ? body.deps.map(String).filter(Boolean) : [];
       if (orca) {
         try {
+          let targetBotId = body.botId || null;
+          if (targetBotId) {
+            const allAgents = await orca.listAllAgents().catch(() => []);
+            const chatAgents = allAgents.filter((a) => !a.kind || a.kind === "chat");
+            const exact = chatAgents.find((a) => a.orcaSessionId === targetBotId);
+            if (!exact) {
+              const sids = resolveSessionIdsForBot(targetBotId, chatAgents, store.bots);
+              const idleAgent = chatAgents.find((a) => sids.includes(a.orcaSessionId) && a.state !== "working");
+              targetBotId = idleAgent?.orcaSessionId || sids[0] || targetBotId;
+            }
+          }
           const created = await orca.createAndDispatchTask({
             spec,
             title,
-            deps: Array.isArray(body.deps) ? body.deps : [],
+            deps: depsList,
             runId: body.runId || null,
-            botId: body.botId || null,
+            botId: targetBotId,
             environment: body.environment || null,
           });
           const taskObj = {
@@ -956,7 +999,7 @@ export function createMockApiMiddleware(orca = null, backend = null) {
             title: created.title,
             spec,
             status: created.status,
-            deps: Array.isArray(body.deps) ? body.deps : [],
+            deps: depsList,
             depTitles: [],
             requestedBy: "admin@agentos.local",
             createdAt: new Date().toISOString(),
@@ -976,27 +1019,44 @@ export function createMockApiMiddleware(orca = null, backend = null) {
           return sendJson(res, 502, { detail: `createTask failed: ${err.message}` });
         }
       }
+      const resolvedBotId = body.botId ? resolveSessionIdsForBot(String(body.botId), [], store.bots)[0] : null;
+      const hasBlockingDeps = depsList.length > 0 && depsList.some((d) => {
+        const depTask = store.tasks.find((t) => t.taskId === d);
+        return depTask && depTask.status !== "completed";
+      });
+      const botBusy = resolvedBotId && store.tasks.some((t) => t.botId === resolvedBotId && (t.status === "dispatched" || t.status === "working"));
+      const shouldQueue = Boolean(hasBlockingDeps || botBusy);
       const taskId = `task-${Date.now()}`;
+      const depTitles = depsList.map((d) => store.tasks.find((t) => t.taskId === d)?.title || d);
       const task = {
         taskId,
         title,
         spec,
-        status: "ready",
-        deps: Array.isArray(body.deps) ? body.deps : [],
-        depTitles: [],
+        status: hasBlockingDeps ? "pending" : resolvedBotId && !shouldQueue ? "dispatched" : "ready",
+        deps: depsList,
+        depTitles,
         requestedBy: "admin@agentos.local",
         createdAt: new Date().toISOString(),
-        dispatchedAt: body.botId ? new Date().toISOString() : null,
+        dispatchedAt: resolvedBotId && !shouldQueue ? new Date().toISOString() : null,
         completedAt: null,
         result: null,
-        dispatchStatus: body.botId ? "running" : "unassigned",
+        dispatchStatus: shouldQueue ? "queued" : resolvedBotId ? "dispatched" : "unassigned",
         runId: body.runId || "run-core-001",
-        botId: body.botId || null,
+        botId: resolvedBotId,
         orgId: body.orgId || "org-main",
         createdBy: "admin@agentos.local",
       };
       store.tasks.unshift(task);
-      return sendJson(res, 200, { task: { taskId: task.taskId, title: task.title, status: task.status } });
+      return sendJson(res, 200, {
+        task: {
+          taskId: task.taskId,
+          title: task.title,
+          status: task.status,
+          botId: task.botId,
+          dispatched: Boolean(resolvedBotId && !shouldQueue),
+          queued: shouldQueue,
+        },
+      });
     }
 
     // ── Bots & Chat ──
@@ -1033,14 +1093,21 @@ export function createMockApiMiddleware(orca = null, backend = null) {
       const botId = decodeURIComponent(botTasksMatch[1]);
       if (orca) {
         try {
-          const { tasks } = await orca.listAllTasks({ includeCompleted: true });
-          const forBot = tasks.filter((t) => t.botId === botId);
-          if (forBot.length > 0) return sendJson(res, 200, { tasks: forBot });
+          const [{ tasks }, allAgents] = await Promise.all([
+            orca.listAllTasks({ includeCompleted: true }),
+            orca.listAllAgents().catch(() => []),
+          ]);
+          const sids = new Set(resolveSessionIdsForBot(botId, allAgents, store.bots));
+          sids.add(botId);
+          const forBot = tasks.filter((t) => sids.has(t.botId) || t.botName === botId);
+          if (forBot.length > 0 || allAgents.length > 0) return sendJson(res, 200, { tasks: forBot });
         } catch {
           /* fall through */
         }
       }
-      return sendJson(res, 200, { tasks: store.tasks.filter((t) => t.botId === botId) });
+      const sids = new Set(resolveSessionIdsForBot(botId, [], store.bots));
+      sids.add(botId);
+      return sendJson(res, 200, { tasks: store.tasks.filter((t) => sids.has(t.botId)) });
     }
 
     function entriesToMessages(entries) {
@@ -1048,20 +1115,24 @@ export function createMockApiMiddleware(orca = null, backend = null) {
       const out = [];
       for (const e of entries) {
         if (!e || typeof e !== "object") continue;
+        const ts = e.ts || e.timestamp || e.createdAt || null;
         if (e.kind === "message" && typeof e.text === "string" && e.text.length > 0) {
           out.push({
             who: e.role === "user" ? "me" : e.role === "assistant" ? "worker" : "system",
             text: e.text,
+            ts,
           });
         } else if (e.kind === "error" && typeof e.text === "string" && e.text.length > 0) {
           out.push({
             who: "worker",
             text: `Error: ${e.text}`,
+            ts,
           });
         } else if (e.kind === "tool" && e.name) {
           out.push({
             who: "system",
             text: `${e.name}${e.state ? ` · ${e.state}` : ""}`,
+            ts,
           });
         }
       }
@@ -1095,7 +1166,10 @@ export function createMockApiMiddleware(orca = null, backend = null) {
               });
             }
           } else {
-            const readRes = await orca.readAgent(botId);
+            const allAgents = await orca.listAllAgents().catch(() => []);
+            const sids = resolveSessionIdsForBot(botId, allAgents, store.bots);
+            const targetSid = sids[0] || botId;
+            const readRes = await orca.readAgent(targetSid);
             const msgs = entriesToMessages(readRes?.entries);
             if (msgs.length > 0) {
               return sendJson(res, 200, { messages: msgs.slice(-limit) });
@@ -1115,9 +1189,13 @@ export function createMockApiMiddleware(orca = null, backend = null) {
         if (method === "GET") {
           try {
             const allAgents = await orca.listAllAgents();
-            const agent = allAgents.find(
+            let agent = allAgents.find(
               (a) => a.orcaSessionId === sessionId || a.terminalHandle === sessionId || a.workspace === sessionId,
             );
+            if (!agent) {
+              const sids = resolveSessionIdsForBot(sessionId, allAgents, store.bots);
+              agent = allAgents.find((a) => sids.includes(a.orcaSessionId)) || null;
+            }
             if (agent) {
               let readRes = null;
               if (agent.orcaSessionId) {
@@ -1130,7 +1208,7 @@ export function createMockApiMiddleware(orca = null, backend = null) {
               const fullMessages = entriesToMessages(readRes?.entries);
               const fullLastAssistant = lastAssistantTextFromEntries(readRes?.entries);
               return sendJson(res, 200, {
-                id: sessionId,
+                id: agent.orcaSessionId || sessionId,
                 kind: agent.kind,
                 state: readRes?.state || agent.state,
                 title: agent.title || agent.workspace || agent.agent || sessionId,
@@ -1171,9 +1249,15 @@ export function createMockApiMiddleware(orca = null, backend = null) {
           const text = String(body.text || "").trim();
           if (text) {
             try {
-              const receipt = sessionId.startsWith("term_")
-                ? await orca.sendTerminal(sessionId, text)
-                : await orca.sendAgent(sessionId, text);
+              let targetId = sessionId;
+              if (!sessionId.startsWith("term_")) {
+                const allAgents = await orca.listAllAgents().catch(() => []);
+                const sids = resolveSessionIdsForBot(sessionId, allAgents, store.bots);
+                if (sids[0]) targetId = sids[0];
+              }
+              const receipt = targetId.startsWith("term_")
+                ? await orca.sendTerminal(targetId, text)
+                : await orca.sendAgent(targetId, text);
               return sendJson(res, 200, receipt && typeof receipt === "object" ? receipt : { ok: true });
             } catch (err) {
               return sendJson(res, 502, { detail: `orca send failed: ${err.message}` });
@@ -1181,14 +1265,17 @@ export function createMockApiMiddleware(orca = null, backend = null) {
           }
         }
       }
-      const bot = store.bots.find((b) => b.id === sessionId);
+      const bot = store.bots.find(
+        (b) => b.id === sessionId || (b.sessions || []).some((s) => s.sessionId === sessionId)
+      );
+      const sess = (bot?.sessions || []).find((s) => s.sessionId === sessionId);
       const history = (store.chatHistory[sessionId] ||= []);
       if (method === "GET") {
         const lastWorker = [...history].reverse().find((m) => m.who === "worker");
         return sendJson(res, 200, {
           id: sessionId,
-          kind: bot?.kind || "chat",
-          state: bot?.status || "idle",
+          kind: sess?.kind || bot?.kind || "chat",
+          state: sess?.status || bot?.status || "idle",
           title: bot?.name || sessionId,
           lastAssistantMessage: lastWorker?.text || null,
           updatedAt: Date.now(),

@@ -17,12 +17,23 @@ const msgs = defineMessages({
   optionsLabel: { id: "shell.gates.options", defaultMessage: "{n} lựa chọn", description: "Số options của gate" },
   approve: { id: "shell.gates.approve", defaultMessage: "Duyệt", description: "Nút duyệt gate không options" },
   sent: { id: "shell.gates.sent", defaultMessage: "✓ đã gửi duyệt", description: "Gate đã gửi lệnh duyệt" },
+  relayedPending: { id: "shell.gates.relayed-pending", defaultMessage: "⏳ đã chuyển coordinator — chờ đóng", description: "Gate đã relay qua chat cho coordinator, đang chờ đóng" },
+  retryRelay: { id: "shell.gates.retry-relay", defaultMessage: "Gửi lại", description: "Nút gửi lại gate relay khi quá lâu chưa đóng" },
+  tagPhase: { id: "shell.gates.tag-phase", defaultMessage: "Phase", description: "Tag gate cấp phase ticket" },
+  tagTask: { id: "shell.gates.tag-task", defaultMessage: "Task", description: "Tag gate cấp task runtime" },
   finding: { id: "shell.gates.finding", defaultMessage: "⚠ {message}", description: "Watchdog finding hiển thị trong Cần bạn" },
 });
 
-export function GatesBar({ gates, sentIds, findings, onSelectBot, onResolve, unassigned }: {
+export type GateDeliveryState = {
+  mode: string;
+  sentAt: number;
+  resolution: string;
+};
+
+export function GatesBar({ gates, sentIds, gateDeliveries, findings, onSelectBot, onResolve, unassigned }: {
   gates: PendingGate[];
   sentIds: Set<string>;
+  gateDeliveries?: Record<string, GateDeliveryState>;
   findings?: WatchFinding[];
   onSelectBot: (id: string) => void;
   onResolve: (gate: PendingGate, resolution: string) => Promise<void>;
@@ -44,34 +55,52 @@ export function GatesBar({ gates, sentIds, findings, onSelectBot, onResolve, una
       <span className="bbgo-gates-title" data-testid="gates-count">
         {t(unassigned ? msgs.unassignedTitle : msgs.title)} ({gates.length})
       </span>
-      {gates.map((g) => (
-        <span key={g.gateId} role="listitem" className="bbgo-gates-item"
-              title={g.question}>
-          <button className="bbgo-gates-bot" onClick={() => { if (g.botId) onSelectBot(g.botId); }}>
-            {g.botName ?? t(msgs.noBot)}
-          </button>
-          <span className="bbgo-gates-question">
-            {g.question.length > 80 ? `${g.question.slice(0, 80)}…` : g.question}
-          </span>
-          {sentIds.has(g.gateId) ? (
-            <span className="bbgo-gates-opt">{t(msgs.sent)}</span>
-          ) : g.options.length > 0 ? (
-            <>
-              {g.options.slice(0, 4).map((opt) => (
-                <button key={opt} className="bbgo-gates-btn" data-testid={`gate-btn-${g.gateId}`}
-                        onClick={() => void click(g, opt)}>
-                  {opt}
-                </button>
-              ))}
-            </>
-          ) : (
-            <button className="bbgo-gates-btn" data-testid={`gate-btn-${g.gateId}`}
-                    onClick={() => void click(g, "approve")}>
-              {t(msgs.approve)}
+      {gates.map((g) => {
+        const delivery = gateDeliveries?.[g.gateId];
+        const isRelayed = delivery?.mode === "relayed";
+        const canRetryRelay = Boolean(isRelayed && Date.now() - delivery.sentAt > 15_000);
+        const isSent = sentIds.has(g.gateId);
+        return (
+          <span key={g.gateId} role="listitem" className="bbgo-gates-item"
+                title={g.question}>
+            <span className="bbgo-gates-tag">
+              {g.ticketId || g.phase ? t(msgs.tagPhase) : t(msgs.tagTask)}
+            </span>
+            <button className="bbgo-gates-bot" onClick={() => { if (g.botId) onSelectBot(g.botId); }}>
+              {g.botName ?? t(msgs.noBot)}
             </button>
-          )}
-        </span>
-      ))}
+            <span className="bbgo-gates-question">
+              {g.question.length > 80 ? `${g.question.slice(0, 80)}…` : g.question}
+            </span>
+            {isSent ? (
+              <>
+                <span className={`bbgo-gates-opt ${isRelayed ? "is-relayed" : ""}`}>
+                  {isRelayed ? t(msgs.relayedPending) : t(msgs.sent)}
+                </span>
+                {canRetryRelay && delivery && (
+                  <button className="bbgo-gates-btn" onClick={() => void click(g, delivery.resolution)}>
+                    {t(msgs.retryRelay)}
+                  </button>
+                )}
+              </>
+            ) : g.options.length > 0 ? (
+              <>
+                {g.options.slice(0, 4).map((opt) => (
+                  <button key={opt} className="bbgo-gates-btn" data-testid={`gate-btn-${g.gateId}`}
+                          onClick={() => void click(g, opt)}>
+                    {opt}
+                  </button>
+                ))}
+              </>
+            ) : (
+              <button className="bbgo-gates-btn" data-testid={`gate-btn-${g.gateId}`}
+                      onClick={() => void click(g, "approve")}>
+                {t(msgs.approve)}
+              </button>
+            )}
+          </span>
+        );
+      })}
       {(findings ?? []).map((f, i) => (
         <span key={`${f.kind}-${f.ticketId ?? f.repo ?? i}`} role="listitem"
               className="bbgo-gates-item bbgo-gates-finding">

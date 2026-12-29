@@ -176,6 +176,11 @@ function BotCard({ bot, selected, glowId, onSelect }: {
       </h3>
       {bot.repo && <p className="bbgo-repo-url">{bot.repo}</p>}
       <SessionGhosts bot={bot} />
+      {bot.taskCounts && (bot.taskCounts.active > 0 || bot.taskCounts.queued > 0) && (
+        <span className="bbgo-task-count-pill" data-testid={`task-count-${bot.id}`}>
+          {bot.taskCounts.active}⚡ · {bot.taskCounts.queued}⏳
+        </span>
+      )}
       <div className="bbgo-card-slot">
         <svg viewBox="0 0 220 126" className="bbgo-team-svg" preserveAspectRatio="xMidYMid meet"
              role="group" aria-label={`bot-${bot.id}`}>
@@ -196,7 +201,10 @@ function BotCard({ bot, selected, glowId, onSelect }: {
 }, (a, b) =>
   a.size === b.size && a.accent === b.accent && a.selected === b.selected &&
   a.gates === b.gates && a.bot.id === b.bot.id && a.bot.name === b.bot.name &&
-  a.bot.repo === b.bot.repo && a.bot.status === b.bot.status);
+  a.bot.repo === b.bot.repo && a.bot.status === b.bot.status &&
+  a.bot.taskCounts?.active === b.bot.taskCounts?.active &&
+  a.bot.taskCounts?.queued === b.bot.taskCounts?.queued &&
+  (a.bot.sessions?.length ?? 0) === (b.bot.sessions?.length ?? 0));
 
 const Z_MIN = 0.5;
 const Z_MAX = 2.5;
@@ -233,9 +241,12 @@ export function CompanyMap({
   const [detailBot, setDetailBot] = useState<string | null>(null);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [bubbleDragging, setBubbleDragging] = useState<string | null>(null);
+  const [wheelZooming, setWheelZooming] = useState(false);
   const drag = useRef<{ px: number; py: number; vx: number; vy: number; moved: boolean } | null>(null);
   const bubbleDrag = useRef<{ id: string; px: number; py: number; ox: number; oy: number; lx: number; ly: number; lt: number } | null>(null);
   const worldRef = useRef<HTMLDivElement>(null);
+  const userPannedRef = useRef(false);
+  const wheelTimerRef = useRef<number | null>(null);
 
   const bots = snapshot.bots;
   const botKey = bots.map((b) => b.id).join("|");
@@ -260,10 +271,12 @@ export function CompanyMap({
       const vh = root.clientHeight;
       rootSizeRef.current = { w: vw, h: vh };
       setLayout(layoutBubbles(bots, vw, vh, gateCounts));
+      if (!drag.current && !userPannedRef.current) {
+        setView((v) => ({ ...v, x: vw / 2 - HUB.x * v.z, y: vh / 2 - HUB.y * v.z }));
+      }
     };
     relayout();
-    // ResizeObserver: panel mở/đóng làm root co giãn → xếp lại ngay (fix bubble
-    // lọt dưới panel)
+    // ResizeObserver: panel mở/đóng làm root co giãn → xếp lại ngay + căn giữa êm
     // jsdom không có ResizeObserver — guard để test chạy được
     if (typeof ResizeObserver !== "undefined") {
       const ro = new ResizeObserver(relayout);
@@ -274,16 +287,20 @@ export function CompanyMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botKey]);
 
-  // Zoom cố định 1 — layout đã theo pixel viewport; hub gốc toạ độ giữa.
+  // Căn giữa ban đầu & khi viewport đổi kích thước
   useEffect(() => {
     const root = worldRef.current?.parentElement;
     if (!root) return;
     const fit = () => {
+      userPannedRef.current = false;
       setView({ x: root.clientWidth / 2 - HUB.x, y: root.clientHeight / 2 - HUB.y, z: 1 });
     };
     fit();
     window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
+    return () => {
+      window.removeEventListener("resize", fit);
+      if (wheelTimerRef.current !== null) window.clearTimeout(wheelTimerRef.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -295,7 +312,16 @@ export function CompanyMap({
         e.ax = l.x;
         e.ay = l.y;
       } else {
-        map.set(id, { x: l.x, y: l.y, vx: 0, vy: 0, r: l.size / 2, ax: l.x, ay: l.y });
+        // Bắt đầu hơi co vào tâm rồi nở ra vị trí đích để tạo entrance mượt
+        map.set(id, {
+          x: l.x * 0.68,
+          y: l.y * 0.68,
+          vx: 0,
+          vy: 0,
+          r: l.size / 2,
+          ax: l.x,
+          ay: l.y,
+        });
       }
     });
     for (const id of [...map.keys()]) {
@@ -308,11 +334,11 @@ export function CompanyMap({
       last = now;
       const es = [...map.values()];
       for (const e of es) {
-        e.vx += (Math.random() - 0.5) * 16 * dt;
-        e.vy += (Math.random() - 0.5) * 16 * dt;
-        e.vx += (e.ax - e.x) * 1.4 * dt;
-        e.vy += (e.ay - e.y) * 1.4 * dt;
-        const damp = Math.exp(-1.6 * dt);
+        e.vx += (Math.random() - 0.5) * 14 * dt;
+        e.vy += (Math.random() - 0.5) * 14 * dt;
+        e.vx += (e.ax - e.x) * 2.1 * dt;
+        e.vy += (e.ay - e.y) * 2.1 * dt;
+        const damp = Math.exp(-1.9 * dt);
         e.vx *= damp;
         e.vy *= damp;
       }
@@ -382,7 +408,10 @@ export function CompanyMap({
     if (!d) return;
     const dx = e.clientX - d.px;
     const dy = e.clientY - d.py;
-    if (Math.abs(dx) + Math.abs(dy) > 4) d.moved = true;
+    if (Math.abs(dx) + Math.abs(dy) > 4) {
+      d.moved = true;
+      userPannedRef.current = true;
+    }
     setView((v) => ({ ...v, x: d.vx + dx, y: d.vy + dy }));
   }
   function onPointerUp() {
@@ -395,6 +424,13 @@ export function CompanyMap({
     }
   }
   function onWheel(e: React.WheelEvent) {
+    userPannedRef.current = true;
+    setWheelZooming(true);
+    if (wheelTimerRef.current !== null) window.clearTimeout(wheelTimerRef.current);
+    wheelTimerRef.current = window.setTimeout(() => {
+      setWheelZooming(false);
+      wheelTimerRef.current = null;
+    }, 160);
     const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
     setView((v) => {
       const z = Math.min(Z_MAX, Math.max(Z_MIN, v.z * factor));
@@ -410,7 +446,7 @@ export function CompanyMap({
   return (
     <div
       aria-label="company-map"
-      className={`bbgo-root absolute inset-0 cursor-grab touch-none overflow-hidden active:cursor-grabbing ${dragging ? "is-dragging" : ""}`}
+      className={`bbgo-root bbgo-stage-enter absolute inset-0 cursor-grab touch-none overflow-hidden active:cursor-grabbing ${dragging ? "is-dragging" : ""}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -423,7 +459,7 @@ export function CompanyMap({
     >
       <div
         ref={worldRef}
-        className="bbgo-world"
+        className={`bbgo-world ${dragging || wheelZooming ? "is-world-dragging" : ""}`}
         style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`,
                  transformOrigin: "0 0" }}
       >
@@ -459,13 +495,14 @@ export function CompanyMap({
                     if (el) bubbleRefs.current.set(b.id, el);
                     else bubbleRefs.current.delete(b.id);
                   }}
-                  className={`bbgo-island ${dimmed ? "is-filtered" : ""} ${bubbleDragging === b.id ? "is-being-dragged" : ""}`}
+                  className={`bbgo-island bbgo-island-enter ${dimmed ? "is-filtered" : ""} ${bubbleDragging === b.id ? "is-being-dragged" : ""}`}
                   style={{ left: HUB.x, top: HUB.y,
                            transform: `translate(${base.x}px, ${base.y}px)`,
                            "--team-accent": accent,
                            "--bubble-size": `${base.size}px`,
                            "--drift-dur": `${dur}s`,
-                           "--drift-delay": `${delay}s` } as React.CSSProperties}
+                           "--drift-delay": `${delay}s`,
+                           "--enter-delay": `${Math.min(i, 12) * 38}ms` } as React.CSSProperties}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     e.stopPropagation();

@@ -51,6 +51,8 @@ export interface EmployeeInfo {
 export interface OfficeSceneCallbacks {
   onSelectEmployee: (employee: EmployeeInfo | null, fromUser?: boolean) => void;
   onRosterChange?: (roster: EmployeeInfo[]) => void;
+  onReady?: () => void;
+  onContextLost?: (lost: boolean) => void;
 }
 
 interface Waypoint {
@@ -248,6 +250,7 @@ export class VirtualOfficeController {
 
   // Runtime state
   private disposed = false;
+  private hasEmittedReady = false;
   private rafId = 0;
   private softwareTimer = 0;
   private lastFrameTime = performance.now();
@@ -318,8 +321,23 @@ export class VirtualOfficeController {
     this.scene.environment = this.envTarget.texture;
     this.scene.environmentIntensity = 0.65;
 
+    const reduceMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
     this.camera = new THREE.PerspectiveCamera(42, w / h, 0.5, 220);
-    this.camera.position.copy(CAMERA_PRESETS.overview.pos);
+    if (reduceMotion) {
+      this.camera.position.copy(CAMERA_PRESETS.overview.pos);
+    } else {
+      this.camera.position.set(
+        CAMERA_PRESETS.overview.pos.x + 5.0,
+        CAMERA_PRESETS.overview.pos.y + 4.2,
+        CAMERA_PRESETS.overview.pos.z + 6.5,
+      );
+      this.camGoalPos = CAMERA_PRESETS.overview.pos.clone();
+      this.camGoalTarget = CAMERA_PRESETS.overview.target.clone();
+    }
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = !this.isSoftwareGl;
@@ -328,7 +346,15 @@ export class VirtualOfficeController {
     this.controls.minPolarAngle = 0.22;
     this.controls.minDistance = 4.2;
     this.controls.maxDistance = 64;
-    this.controls.target.copy(CAMERA_PRESETS.overview.target);
+    if (reduceMotion) {
+      this.controls.target.copy(CAMERA_PRESETS.overview.target);
+    } else {
+      this.controls.target.set(
+        CAMERA_PRESETS.overview.target.x,
+        CAMERA_PRESETS.overview.target.y + 0.6,
+        CAMERA_PRESETS.overview.target.z,
+      );
+    }
     this.controls.update();
 
     this.controls.addEventListener("start", () => {
@@ -401,6 +427,8 @@ export class VirtualOfficeController {
     dom.addEventListener("pointerdown", this.onPointerDown);
     dom.addEventListener("pointerup", this.onPointerUp);
     dom.addEventListener("pointermove", this.onPointerMove);
+    dom.addEventListener("webglcontextlost", this.onWebGlContextLost);
+    dom.addEventListener("webglcontextrestored", this.onWebGlContextRestored);
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(container);
@@ -1931,6 +1959,15 @@ export class VirtualOfficeController {
     this.renderer.domElement.style.cursor = hits.length > 0 ? "pointer" : "grab";
   };
 
+  private onWebGlContextLost = (e: Event) => {
+    e.preventDefault();
+    this.callbacks.onContextLost?.(true);
+  };
+
+  private onWebGlContextRestored = () => {
+    this.callbacks.onContextLost?.(false);
+  };
+
   private handleResize() {
     if (this.disposed) return;
     const w = Math.max(this.container.clientWidth, 1);
@@ -1964,6 +2001,10 @@ export class VirtualOfficeController {
     this.updateCamera(rawDt);
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
+    if (!this.hasEmittedReady) {
+      this.hasEmittedReady = true;
+      this.callbacks.onReady?.();
+    }
 
     this.scheduleNextFrame();
   };
@@ -2464,6 +2505,8 @@ export class VirtualOfficeController {
     dom.removeEventListener("pointerdown", this.onPointerDown);
     dom.removeEventListener("pointerup", this.onPointerUp);
     dom.removeEventListener("pointermove", this.onPointerMove);
+    dom.removeEventListener("webglcontextlost", this.onWebGlContextLost);
+    dom.removeEventListener("webglcontextrestored", this.onWebGlContextRestored);
 
     this.agents.forEach((a) => {
       a.label.texture.dispose();

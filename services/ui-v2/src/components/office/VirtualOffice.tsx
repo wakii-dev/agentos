@@ -1,6 +1,6 @@
 /* eslint-disable formatjs/no-literal-string-in-jsx */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { BotBubble, MapSource } from "@/lib/companyTypes";
+import type { BotBubble, MapSource, PendingGate } from "@/lib/companyTypes";
 import {
   VirtualOfficeController,
   type CameraPresetId,
@@ -13,6 +13,8 @@ interface VirtualOfficeProps {
   bots: BotBubble[];
   source?: MapSource;
   selectedBotId?: string | null;
+  gates?: PendingGate[];
+  gateCounts?: Record<string, number>;
   onOpenChat: (botId: string) => void;
   onCloseChat?: () => void;
   onOpenSettings: () => void;
@@ -82,7 +84,6 @@ const SHORTCUT_GROUPS: Array<{
       { keys: "X", desc: "Random lại đội ngũ NPC & chỗ ngồi" },
       { keys: "A", desc: "Cả phòng họp vỗ tay hoan hô" },
       { keys: "U", desc: "Hiện / ẩn thanh điều hướng trên cùng" },
-      { keys: "Y", desc: "Add Pair — kết nối máy Orca từ xa" },
       { keys: "M / B / G", desc: "Bản đồ / Ticket Board / Cài đặt" },
       { keys: "? / H", desc: "Mở / đóng bảng phím tắt này" },
       { keys: "← / Esc", desc: "Quay lại / Đóng bảng & khung chat" },
@@ -174,6 +175,8 @@ export function VirtualOffice({
   bots,
   source = "db",
   selectedBotId,
+  gates = [],
+  gateCounts = {},
   onOpenChat,
   onCloseChat,
   onOpenSettings,
@@ -191,7 +194,6 @@ export function VirtualOffice({
   const [botQuery, setBotQuery] = useState("");
   const [botCursor, setBotCursor] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const [labelsVisible, setLabelsVisible] = useState(true);
@@ -199,6 +201,8 @@ export function VirtualOffice({
   const [paused, setPaused] = useState(false);
   const [speed, setSpeed] = useState<number>(1);
   const [npcCount, setNpcCount] = useState<number>(18);
+  const [sceneReady, setSceneReady] = useState(false);
+  const [contextLost, setContextLost] = useState(false);
 
   const filteredBots = useMemo(() => {
     const q = normalizeSearch(botQuery.trim());
@@ -249,26 +253,29 @@ export function VirtualOffice({
   useEffect(() => {
     const el = mountRef.current;
     if (!el) return undefined;
-    let ctrl: VirtualOfficeController;
-    try {
-      ctrl = new VirtualOfficeController(el, {
-        onSelectEmployee: (emp, fromUser) => {
-          setSelected(emp);
-          if (fromUser && emp && !emp.isNpc) {
-            onOpenChatRef.current(emp.botId);
-          }
-        },
-        onRosterChange: (list) => setRoster(list),
-      });
-    } catch {
-      queueMicrotask(() => setWebglUnavailable(true));
-      return undefined;
-    }
+    setSceneReady(false);
+    setContextLost(false);
+    const fallbackReady = window.setTimeout(() => setSceneReady(true), 450);
+    const ctrl = new VirtualOfficeController(el, {
+      onSelectEmployee: (emp, fromUser) => {
+        setSelected(emp);
+        if (fromUser && emp && !emp.isNpc) {
+          onOpenChatRef.current(emp.botId);
+        }
+      },
+      onRosterChange: (list) => setRoster(list),
+      onReady: () => {
+        window.clearTimeout(fallbackReady);
+        setSceneReady(true);
+      },
+      onContextLost: (lost) => setContextLost(lost),
+    });
     controllerRef.current = ctrl;
     ctrl.syncBots(botsRef.current);
     showToast("Nhấn ? xem phím tắt • Ctrl+P mở list Bot • 1-6 góc nhìn", 4600);
 
     return () => {
+      window.clearTimeout(fallbackReady);
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
       }
@@ -607,23 +614,48 @@ export function VirtualOffice({
   const workingCount = bots.filter((b) => b.status === "working").length;
   const blockedCount = bots.filter((b) => b.status === "blocked").length;
   const totalBots = bots.length;
+  const pendingBotGates = gates.filter((g) => Boolean(g.botId));
   const sourceLabel = source === "orca" ? "ORCA LIVE" : source === "mock" ? "MOCK" : "DB";
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#111827]" data-testid="virtual-office-view">
       {/* Isolated WebGL canvas mount container (zero permanent control bars) */}
-      <div ref={mountRef} className="absolute inset-0" />
-      {webglUnavailable && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6 text-center">
-          <div className="rounded-xl border border-white/10 bg-hud-bg/85 px-5 py-4 text-xs bbgo-muted">
-            Trình duyệt chưa hỗ trợ WebGL 3D — nhấn M để chuyển sang Bản đồ 2D hoặc Ctrl+P để mở danh sách Bot.
-          </div>
+      <div
+        ref={mountRef}
+        className={`absolute inset-0 transition-opacity duration-500 ease-out ${
+          sceneReady && !contextLost ? "opacity-100" : "opacity-0"
+        }`}
+      />
+
+      {/* Gate alert pill in VirtualOffice when bots have pending gates and panel is closed */}
+      {pendingBotGates.length > 0 && !selectedBotId && (
+        <div
+          className="office-hud-toast absolute left-4 top-4 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-rose-400/50 bg-[#1a1019]/92 px-3 py-2 text-xs text-rose-100 shadow-xl backdrop-blur-md"
+          data-testid="office-gates-pill"
+        >
+          <span className="font-bold uppercase tracking-wider text-rose-300">
+            Cần duyệt ({pendingBotGates.length})
+          </span>
+          {pendingBotGates.slice(0, 3).map((g) => (
+            <button
+              key={g.gateId}
+              type="button"
+              onClick={() => {
+                if (!g.botId) return;
+                controllerRef.current?.focusEmployee(g.botId);
+                onOpenChat(g.botId);
+              }}
+              className="cursor-pointer rounded-full border border-rose-400/50 bg-rose-500/20 px-2.5 py-0.5 font-medium text-rose-100 hover:bg-rose-500/35"
+            >
+              {g.botName ?? g.botId} · {g.question.slice(0, 32)}{g.question.length > 32 ? "…" : ""}
+            </button>
+          ))}
         </div>
       )}
 
       {/* Brief auto-fading shortcut confirmation toast */}
       {toast && (
-        <div className="pointer-events-none absolute bottom-4 left-1/2 z-20 -translate-x-1/2 rounded-lg border border-white/15 bg-[#0d1320]/90 px-3.5 py-1.5 text-xs font-medium text-slate-100 shadow-xl">
+        <div className="office-hud-toast pointer-events-none absolute bottom-4 left-1/2 z-20 -translate-x-1/2 rounded-lg border border-white/15 bg-[#0d1320]/90 px-3.5 py-1.5 text-xs font-medium text-slate-100 shadow-xl backdrop-blur-sm">
           {toast}
         </div>
       )}
@@ -631,12 +663,12 @@ export function VirtualOffice({
       {/* Quick Bot List modal (Ctrl+P): search bots + press 1-9/0 or Enter to open chat immediately */}
       {botListOpen && (
         <div
-          className="absolute inset-0 z-30 flex items-center justify-center bg-black/55 p-4"
+          className="office-hud-backdrop absolute inset-0 z-30 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
           data-testid="office-bot-quicklist"
           onClick={() => setBotListOpen(false)}
         >
           <div
-            className="flex max-h-[82vh] w-[min(94vw,500px)] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0f1624]/98 text-slate-100 shadow-2xl"
+            className="office-hud-modal flex max-h-[82vh] w-[min(94vw,500px)] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0f1624]/98 text-slate-100 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="border-b border-white/10 px-4 py-3">
@@ -803,6 +835,16 @@ export function VirtualOffice({
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
+                        {(gateCounts[bot.id] ?? 0) > 0 && (
+                          <span className="rounded border border-rose-400/60 bg-rose-500/25 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
+                            {gateCounts[bot.id]} gate
+                          </span>
+                        )}
+                        {(bot.sessions?.length ?? 0) > 1 && (
+                          <span className="rounded border border-cyan-400/40 bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-medium text-cyan-200">
+                            {bot.sessions?.length} phiên
+                          </span>
+                        )}
                         <span className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${st.chip}`}>
                           {st.label}
                         </span>
@@ -842,12 +884,12 @@ export function VirtualOffice({
       {/* Keyboard shortcuts reference modal (? / H) */}
       {helpOpen && (
         <div
-          className="absolute inset-0 z-30 flex items-center justify-center bg-black/55 p-4"
+          className="office-hud-backdrop absolute inset-0 z-30 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
           data-testid="office-shortcuts-modal"
           onClick={() => setHelpOpen(false)}
         >
           <div
-            className="max-h-[86vh] w-[min(94vw,720px)] overflow-y-auto rounded-2xl border border-white/15 bg-[#0f1624]/98 p-5 text-slate-100 shadow-2xl"
+            className="office-hud-modal max-h-[86vh] w-[min(94vw,720px)] overflow-y-auto rounded-2xl border border-white/15 bg-[#0f1624]/98 p-5 text-slate-100 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
@@ -896,7 +938,7 @@ export function VirtualOffice({
       {/* Collapsible roster drawer (toggled via R or Tab) */}
       {rosterOpen && (
         <div
-          className="absolute bottom-4 left-4 z-20 flex max-h-[68vh] w-[min(92vw,340px)] flex-col overflow-hidden rounded-xl border border-white/15 bg-[#101622]/96 text-slate-100 shadow-2xl"
+          className="office-hud-drawer absolute bottom-4 left-4 z-20 flex max-h-[68vh] w-[min(92vw,340px)] flex-col overflow-hidden rounded-xl border border-white/15 bg-[#101622]/96 text-slate-100 shadow-2xl backdrop-blur-md"
           data-testid="office-roster-panel"
         >
           <div className="flex items-center justify-between border-b border-white/10 px-3 py-2">
@@ -950,6 +992,11 @@ export function VirtualOffice({
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
+                      {!emp.isNpc && (gateCounts[emp.botId] ?? 0) > 0 && (
+                        <span className="rounded border border-rose-400/60 bg-rose-500/25 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
+                          {gateCounts[emp.botId]} gate
+                        </span>
+                      )}
                       <span className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${emp.isNpc ? npcBadgeStyle(emp.npcGroup).chip : st.chip}`}>
                         {emp.isNpc ? (emp.npcGroupLabel ?? "NPC") : st.label}
                       </span>
@@ -981,7 +1028,7 @@ export function VirtualOffice({
       {/* Selected employee card (appears when clicking a 3D character or cycling with [ / ]) */}
       {selected && (
         <div
-          className="absolute bottom-4 right-4 z-10 w-[min(92vw,390px)] rounded-xl border border-white/15 bg-[#101622]/96 p-3 text-slate-100 shadow-xl"
+          className="office-hud-card absolute bottom-4 right-4 z-10 w-[min(92vw,390px)] rounded-xl border border-white/15 bg-[#101622]/96 p-3 text-slate-100 shadow-xl backdrop-blur-md"
           data-testid="office-employee-card"
         >
           <div className="flex items-start justify-between gap-3">
@@ -1038,7 +1085,19 @@ export function VirtualOffice({
             </p>
           </div>
           {!selected.isNpc && (
-            <div className="mt-2.5 border-t border-white/10 pt-2">
+            <div className="mt-2.5 space-y-2 border-t border-white/10 pt-2">
+              {(gateCounts[selected.botId] ?? 0) > 0 && (
+                <div className="flex items-center justify-between rounded-lg border border-rose-400/45 bg-rose-500/15 px-2.5 py-1.5 text-[11px] text-rose-200">
+                  <span>Đang có {gateCounts[selected.botId]} gate chờ duyệt</span>
+                  <button
+                    type="button"
+                    onClick={() => onOpenChat(selected.botId)}
+                    className="cursor-pointer font-semibold underline hover:text-white"
+                  >
+                    Duyệt ngay
+                  </button>
+                </div>
+              )}
               <button
                 type="button"
                 onClick={() => onOpenChat(selected.botId)}

@@ -172,7 +172,7 @@ async def bot_tasks(id: str, request: Request) -> dict[str, Any]:
     ph = ",".join("?" for _ in sids)
     rows = _ro_rows(
         _orchestration_db(),
-        f"SELECT task_id, run_id, status AS dispatch_status, dispatched_at, "
+        f"SELECT task_id, run_id, assignee_orca_session_id, status AS dispatch_status, dispatched_at, "
         f"completed_at AS dispatch_completed_at, last_failure FROM dispatch_contexts "
         f"WHERE assignee_orca_session_id IN ({ph}) ORDER BY rowid DESC LIMIT 50",
         sids,
@@ -220,8 +220,10 @@ async def bot_tasks(id: str, request: Request) -> dict[str, Any]:
                 ],
                 # ai YÊU CẦU task này (bot coordinator / handle)
                 "requestedBy": _creator_label(t, creators, bots_by_sid),
+                "botId": r.get("assignee_orca_session_id"),
                 "result": t.get("result"),
                 "dispatchStatus": r["dispatch_status"],
+                "lastFailure": r.get("last_failure"),
                 # timeline vòng đời — mốc từ dispatch_contexts + created_at của orca
                 "createdAt": t.get("created_at"),
                 "completedAt": t.get("completed_at"),

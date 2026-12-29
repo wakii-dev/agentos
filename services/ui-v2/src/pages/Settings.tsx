@@ -4,7 +4,6 @@ import { defineMessages, t } from "@/lib/i18n";
 import { createUser, fetchOrcaRepos, listUsers, type Me, type OrcaRepo, type UserRow } from "@/lib/session";
 import { BotSettings } from "@/components/company/BotSettings";
 import { OrgAdmin } from "@/components/company/OrgAdmin";
-import { PairHostPanel } from "@/components/company/PairHostPanel";
 import { RaiSettingsPanel } from "@/components/company/RaiSettingsPanel";
 
 const msgs = defineMessages({
@@ -28,7 +27,7 @@ const msgs = defineMessages({
   orcaReposTitle: { id: "shell.settings.orca-repos", defaultMessage: "Repos orca đang có", description: "Checkout git orca hiện tại" },
 });
 
-type Section = "orgs" | "rai" | "profile" | "users" | "bots" | "repos" | "pair";
+type Section = "orgs" | "rai" | "profile" | "users" | "bots" | "repos";
 
 /** Trang Cài đặt (redesign 22/12): sidebar chọn mục + 1 panel hiển thị —
  * hết cảnh cuộn dọc qua OrgAdmin/User/Bots/Repos chồng nhau. Admin-only mục
@@ -75,7 +74,6 @@ export function Settings({ me, orgId }: { me: Me; orgId?: string }) {
       { key: "users" as Section, label: t(msgs.userMgmt) },
       { key: "bots" as Section, label: t(msgs.navBots) },
       { key: "repos" as Section, label: t(msgs.navRepos) },
-      { key: "pair" as Section, label: "Pair Host" },
     ] : []),
   ];
 
@@ -166,20 +164,8 @@ export function Settings({ me, orgId }: { me: Me; orgId?: string }) {
           {section === "repos" && (
             <div className="flex flex-col gap-5">
               <section className="bbgo-card p-5">
-                <div className="bbgo-card-head">
-                  <div className="flex items-center gap-2">
-                    <h2 className="bbgo-text">{t(msgs.orcaReposTitle)}</h2>
-                    <span className="bbgo-count-chip">{orcaRepos.length}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setSection("pair")}
-                    data-testid="repos-add-pair-btn"
-                    className="bbgo-chip bbgo-chip-orca text-xs"
-                  >
-                    + Add Pair
-                  </button>
-                </div>
+                <div className="bbgo-card-head"><h2 className="bbgo-text">{t(msgs.orcaReposTitle)}</h2>
+                  <span className="bbgo-count-chip">{orcaRepos.length}</span></div>
                 <ul className="grid grid-cols-2 gap-1.5 text-sm">
                   {orcaRepos.map((rp) => {
                     const host = rp.environment || rp._env;
@@ -201,14 +187,6 @@ export function Settings({ me, orgId }: { me: Me; orgId?: string }) {
                 </ul>
               </section>
             </div>
-          )}
-
-          {section === "pair" && (
-            <PairHostPanel
-              onChanged={() => {
-                fetchOrcaRepos().then(setOrcaRepos).catch(() => undefined);
-              }}
-            />
           )}
         </div>
       </div>
