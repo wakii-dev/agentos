@@ -5,6 +5,7 @@ import { createUser, fetchOrcaRepos, listUsers, type Me, type OrcaRepo, type Use
 import { BotSettings } from "@/components/company/BotSettings";
 import { OrgAdmin } from "@/components/company/OrgAdmin";
 import { RaiSettingsPanel } from "@/components/company/RaiSettingsPanel";
+import { WebhookSettingsPanel } from "@/components/company/WebhookSettingsPanel";
 
 const msgs = defineMessages({
   title: { id: "shell.settings.title", defaultMessage: "Cài đặt", description: "Tiêu đề trang cài đặt" },
@@ -30,7 +31,7 @@ const msgs = defineMessages({
   langEn: { id: "shell.settings.lang-en", defaultMessage: "English (en)", description: "Lựa chọn tiếng Anh" },
 });
 
-type Section = "orgs" | "rai" | "profile" | "users" | "bots" | "repos";
+type Section = "orgs" | "rai" | "profile" | "users" | "bots" | "repos" | "webhook";
 
 /** Trang Cài đặt (redesign 22/12): sidebar chọn mục + 1 panel hiển thị —
  * hết cảnh cuộn dọc qua OrgAdmin/User/Bots/Repos chồng nhau. Admin-only mục
@@ -73,6 +74,7 @@ export function Settings({ me, orgId }: { me: Me; orgId?: string }) {
     { key: "orgs", label: t(msgs.navOrgs) },
     { key: "rai", label: t(msgs.navRai) },
     { key: "profile", label: t(msgs.profile) },
+    { key: "webhook" as Section, label: "Webhooks" },
     ...(isAdmin ? [
       { key: "users" as Section, label: t(msgs.userMgmt) },
       { key: "bots" as Section, label: t(msgs.navBots) },
@@ -187,6 +189,8 @@ export function Settings({ me, orgId }: { me: Me; orgId?: string }) {
           )}
 
           {section === "bots" && <BotSettings />}
+
+          {section === "webhook" && <WebhookSettingsPanel />}
 
           {section === "repos" && (
             <div className="flex flex-col gap-5">

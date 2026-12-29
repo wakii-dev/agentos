@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
 import { fetchCompanyTasks, type WatchFinding } from "@/lib/session";
 import type { BotBubble, PendingGate } from "@/lib/companyTypes";
+import { playAlertChime } from "@/lib/soundAlerts";
 
 const msgs = defineMessages({
   newGateTitle: { id: "shell.toast.new-gate", defaultMessage: "Gate mới cần duyệt", description: "Tiêu đề thông báo live khi có gate mới" },
@@ -56,6 +57,7 @@ export function ActivityToastFeed({
   }, []);
 
   const pushToast = useCallback((toast: Omit<LiveToast, "id">) => {
+    playAlertChime(toast.tone === "danger" ? "error" : toast.tone === "warn" ? "warning" : "success");
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     setToasts((prev) => [{ ...toast, id }, ...prev].slice(0, 4));
     const timer = window.setTimeout(() => {
