@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
 import type { BotBubble } from "@/lib/companyTypes";
+import { DagNodeGraphModal } from "@/components/company/DagNodeGraphModal";
 import {
   decideTicketGate,
   fetchTicketBoard,
@@ -52,7 +53,31 @@ const msgs = defineMessages({
   raiFallback: { id: "shell.board.rai.fallback", defaultMessage: "RAI bỏ qua (fail-safe)", description: "Nhãn trạng thái RAI fallback" },
   raiEscalated: { id: "shell.board.rai.escalated", defaultMessage: "RAI cảnh báo leo thang", description: "Nhãn trạng thái RAI leo thang" },
   gateWaitingCount: { id: "shell.board.gate.waiting-count", defaultMessage: "{n} gate chờ", description: "Số gate chờ trên hàng ticket" },
+  dagGraphBtn: { id: "shell.board.dag-graph", defaultMessage: "Sơ đồ DAG", description: "Nút mở modal sơ đồ DAG node graph" },
+  simBtn: { id: "shell.board.simulation", defaultMessage: "Mô phỏng DAG", description: "Nút mở mô phỏng đa agent từ Ticket Board" },
+  phaseDragHint: { id: "shell.board.phase-drag-hint", defaultMessage: "Kéo thả phase để sắp xếp lại thứ tự ưu tiên", description: "Gợi ý kéo thả sắp xếp lại thứ tự phase" },
+  phaseResetOrder: { id: "shell.board.phase-reset-order", defaultMessage: "Mặc định", description: "Đặt lại thứ tự phase mặc định" },
+  phaseMoveLeft: { id: "shell.board.phase-move-left", defaultMessage: "Đẩy phase sang trái", description: "Nút đẩy thứ tự phase sang trái" },
 });
+
+const PHASE_ORDER_KEY = "agentos.ticket_phase_order.v1";
+
+function loadPhaseOrders(): Record<string, string[]> {
+  try {
+    const raw = window.localStorage.getItem(PHASE_ORDER_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, string[]>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePhaseOrders(next: Record<string, string[]>) {
+  try {
+    window.localStorage.setItem(PHASE_ORDER_KEY, JSON.stringify(next));
+  } catch {
+    /* ignore */
+  }
+}
 
 const FILTER_OPTIONS: { key: BoardStatus; label: keyof typeof msgs }[] = [
   { key: "all", label: "filterAll" },
@@ -90,6 +115,7 @@ export function TicketBoard({
   initialTicketId,
   onCreateTicket,
   onOpenBotChat,
+  onOpenSimulation,
 }: {
   orgId?: string;
   bots?: BotBubble[];
@@ -97,6 +123,7 @@ export function TicketBoard({
   initialTicketId?: string | null;
   onCreateTicket?: () => void;
   onOpenBotChat?: (botId: string, opts?: { focusTaskId?: string }) => void;
+  onOpenSimulation?: () => void;
 }) {
   const [statusFilter, setStatusFilter] = useState<BoardStatus>("all");
   const [routeFilter, setRouteFilter] = useState<string>("all");
@@ -115,6 +142,36 @@ export function TicketBoard({
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [busyPhase, setBusyPhase] = useState<string | null>(null);
   const [gateMsg, setGateMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [dagOpen, setDagOpen] = useState(false);
+  const [phaseOrders, setPhaseOrders] = useState<Record<string, string[]>>(() => loadPhaseOrders());
+  const [draggingPhaseKey, setDraggingPhaseKey] = useState<string | null>(null);
+
+  const orderedPhases = useMemo(() => {
+    if (!timeline) return [];
+    const savedOrder = phaseOrders[timeline.ticket.id];
+    if (!savedOrder || savedOrder.length === 0) return timeline.phases;
+    const rank = new Map(savedOrder.map((k, idx) => [k, idx]));
+    return [...timeline.phases].sort((a, b) => (rank.get(a.key) ?? 999) - (rank.get(b.key) ?? 999));
+  }, [phaseOrders, timeline]);
+
+  const reorderPhases = useCallback(
+    (fromKey: string, toKey: string) => {
+      if (!timeline || fromKey === toKey) return;
+      const keys = orderedPhases.map((p) => p.key);
+      const fromIdx = keys.indexOf(fromKey);
+      const toIdx = keys.indexOf(toKey);
+      if (fromIdx < 0 || toIdx < 0) return;
+      const nextKeys = [...keys];
+      const [moved] = nextKeys.splice(fromIdx, 1);
+      nextKeys.splice(toIdx, 0, moved);
+      setPhaseOrders((prev) => {
+        const next = { ...prev, [timeline.ticket.id]: nextKeys };
+        savePhaseOrders(next);
+        return next;
+      });
+    },
+    [orderedPhases, timeline],
+  );
 
   useEffect(() => {
     if (initialTicketId) {
@@ -237,6 +294,16 @@ export function TicketBoard({
           <p className="text-xs bbgo-muted">{t(msgs.subtitle)}</p>
         </div>
         <div className="flex items-center gap-2">
+          {onOpenSimulation && (
+            <button
+              type="button"
+              className="bbgo-chip"
+              onClick={onOpenSimulation}
+              data-testid="board-simulation-btn"
+            >
+              {t(msgs.simBtn)}
+            </button>
+          )}
           <button
             className="bbgo-chip"
             onClick={() => {
@@ -513,20 +580,68 @@ export function TicketBoard({
 
               {/* DAG Phase Progress */}
               <div>
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider bbgo-muted">
-                  {t(msgs.phasesTitle)}
-                </h3>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider bbgo-muted">
+                      {t(msgs.phasesTitle)}
+                    </h3>
+                    <span className="text-[11px] bbgo-muted">{t(msgs.phaseDragHint)}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {phaseOrders[timeline.ticket.id] && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPhaseOrders((prev) => {
+                            const next = { ...prev };
+                            delete next[timeline.ticket.id];
+                            savePhaseOrders(next);
+                            return next;
+                          });
+                        }}
+                        className="bbgo-task-mini-btn"
+                        data-testid="board-phase-reset-btn"
+                      >
+                        {t(msgs.phaseResetOrder)}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setDagOpen(true)}
+                      className="bbgo-task-mini-btn is-accent"
+                      data-testid="board-dag-graph-btn"
+                    >
+                      {t(msgs.dagGraphBtn)}
+                    </button>
+                  </div>
+                </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
-                  {timeline.phases.map((ph) => {
+                  {orderedPhases.map((ph, idx) => {
                     const phaseBot = ph.botId || timeline.ticket.bot_id || null;
                     const phaseBotLabel = ph.botName || ph.botId || timeline.ticket.botName || timeline.ticket.bot_id;
                     const isFailed = ph.status === "failed";
                     const isQueued = Boolean(ph.taskId && ["ready", "pending", "waiting", "blocked"].includes(ph.status));
                     const isBusy = busyPhase === ph.key;
+                    const isDragging = draggingPhaseKey === ph.key;
                     return (
                       <div
                         key={ph.key}
-                        className="flex flex-col justify-between gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs"
+                        draggable
+                        onDragStart={() => setDraggingPhaseKey(ph.key)}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          if (draggingPhaseKey) reorderPhases(draggingPhaseKey, ph.key);
+                          setDraggingPhaseKey(null);
+                        }}
+                        onDragEnd={() => setDraggingPhaseKey(null)}
+                        className={`flex cursor-grab flex-col justify-between gap-2 rounded-lg border px-3 py-2 text-xs transition-colors ${
+                          isDragging
+                            ? "border-cyan-400/70 bg-cyan-500/15 opacity-75"
+                            : "border-white/10 bg-white/[0.03]"
+                        }`}
                         data-testid={`board-phase-${ph.key}`}
                       >
                         <div>
@@ -535,6 +650,17 @@ export function TicketBoard({
                             <span className="font-mono font-semibold bbgo-text">{ph.key}</span>
                             {phaseBotLabel && (
                               <span className="ml-auto truncate text-[10.5px] text-cyan-200/80">{phaseBotLabel}</span>
+                            )}
+                            {idx > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => reorderPhases(ph.key, orderedPhases[idx - 1].key)}
+                                className="px-0.5 text-[10px] bbgo-muted hover:text-white"
+                                aria-label={t(msgs.phaseMoveLeft)}
+                                data-testid={`phase-move-left-${ph.key}`}
+                              >
+                                {"←"}
+                              </button>
                             )}
                           </div>
                           <p className="mt-1 truncate text-[11px] bbgo-muted" title={ph.result || ph.title}>
@@ -648,6 +774,15 @@ export function TicketBoard({
           ) : null}
         </section>
       </div>
+
+      <DagNodeGraphModal
+        open={dagOpen}
+        onClose={() => setDagOpen(false)}
+        timeline={timeline}
+        orderedPhases={orderedPhases}
+        ticketId={timeline?.ticket.id}
+        onOpenBotChat={onOpenBotChat}
+      />
     </div>
   );
 }

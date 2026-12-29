@@ -1681,6 +1681,7 @@ body,
 .bbgo-cmdk-tag.tone-bot { color: #a7f3d0; border-color: rgba(52, 211, 153, 0.45); background: rgba(52, 211, 153, 0.12); }
 .bbgo-cmdk-tag.tone-task { color: #a5f3fc; border-color: rgba(34, 211, 238, 0.45); background: rgba(34, 211, 238, 0.12); }
 .bbgo-cmdk-tag.tone-ticket { color: #ddd6fe; border-color: rgba(167, 139, 250, 0.45); background: rgba(167, 139, 250, 0.14); }
+.bbgo-cmdk-tag.tone-prompt { color: #bae6fd; border-color: rgba(56, 189, 248, 0.55); background: rgba(56, 189, 248, 0.18); }
 
 /* ── Live Activity Toast Feed ───────────────────────────────────────────── */
 .bbgo-toast-card {

@@ -3,6 +3,7 @@ import { defineMessages, t } from "@/lib/i18n";
 import { fetchCompanyTasks, type WatchFinding } from "@/lib/session";
 import type { BotBubble, PendingGate } from "@/lib/companyTypes";
 import { playAlertChime } from "@/lib/soundAlerts";
+import type { ActivityItem } from "@/components/company/ActivityInboxModal";
 
 const msgs = defineMessages({
   newGateTitle: { id: "shell.toast.new-gate", defaultMessage: "Gate mới cần duyệt", description: "Tiêu đề thông báo live khi có gate mới" },
@@ -18,8 +19,12 @@ type ToastTone = "warn" | "danger" | "ok";
 type LiveToast = {
   id: string;
   tone: ToastTone;
+  type: ActivityItem["type"];
   title: string;
   detail: string;
+  botId?: string | null;
+  taskId?: string | null;
+  ticketId?: string | null;
   onClick?: () => void;
 };
 
@@ -31,6 +36,7 @@ export function ActivityToastFeed({
   sessionToBotId,
   onSelectBot,
   onSelectTicket,
+  onCaptureItem,
 }: {
   bots: BotBubble[];
   gates: PendingGate[];
@@ -39,6 +45,7 @@ export function ActivityToastFeed({
   sessionToBotId: Map<string, string>;
   onSelectBot: (botId: string, opts?: { focusTaskId?: string | null }) => void;
   onSelectTicket: (ticketId: string) => void;
+  onCaptureItem?: (item: ActivityItem) => void;
 }) {
   const [toasts, setToasts] = useState<LiveToast[]>([]);
   const timersRef = useRef<Map<string, number>>(new Map());
@@ -60,12 +67,23 @@ export function ActivityToastFeed({
     playAlertChime(toast.tone === "danger" ? "error" : toast.tone === "warn" ? "warning" : "success");
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     setToasts((prev) => [{ ...toast, id }, ...prev].slice(0, 4));
+    onCaptureItem?.({
+      id,
+      type: toast.type,
+      title: toast.title,
+      detail: toast.detail,
+      timestamp: Date.now(),
+      read: false,
+      botId: toast.botId ?? null,
+      taskId: toast.taskId ?? null,
+      ticketId: toast.ticketId ?? null,
+    });
     const timer = window.setTimeout(() => {
       timersRef.current.delete(id);
       setToasts((prev) => prev.filter((item) => item.id !== id));
     }, 6500);
     timersRef.current.set(id, timer);
-  }, []);
+  }, [onCaptureItem]);
 
   useEffect(() => {
     const timers = timersRef.current;
@@ -88,8 +106,11 @@ export function ActivityToastFeed({
         const botId = g.botId ? (sessionToBotId.get(g.botId) ?? g.botId) : null;
         pushToast({
           tone: "warn",
+          type: "gate",
           title: `${t(msgs.newGateTitle)}${g.botName ? ` · ${g.botName}` : ""}`,
           detail: g.question,
+          botId,
+          ticketId: g.ticketId ?? null,
           onClick: botId
             ? () => onSelectBot(botId)
             : g.ticketId
@@ -114,8 +135,10 @@ export function ActivityToastFeed({
       if (!findingsSeenRef.current.has(keyOf(f))) {
         pushToast({
           tone: "danger",
+          type: "finding",
           title: `${t(msgs.newFindingTitle)}${f.ticketId ? ` · ${f.ticketId}` : ""}`,
           detail: f.message,
+          ticketId: f.ticketId ?? null,
           onClick: f.ticketId ? () => onSelectTicket(f.ticketId!) : undefined,
         });
       }
@@ -136,8 +159,10 @@ export function ActivityToastFeed({
       if (prev !== undefined && prev !== "blocked" && b.status === "blocked") {
         pushToast({
           tone: "danger",
+          type: "finding",
           title: `${t(msgs.botBlockedTitle)} · ${b.name}`,
           detail: b.activeTask?.title || b.repo,
+          botId: b.id,
           onClick: () => onSelectBot(b.id),
         });
       }
@@ -165,15 +190,21 @@ export function ActivityToastFeed({
             if (tk.status === "failed") {
               pushToast({
                 tone: "danger",
+                type: "task",
                 title: t(msgs.taskFailedTitle),
                 detail: `${tk.title}${tk.lastFailure ? ` — ${tk.lastFailure}` : ""}`,
+                botId: targetBot,
+                taskId: tk.taskId,
                 onClick: targetBot ? () => onSelectBot(targetBot, { focusTaskId: tk.taskId }) : undefined,
               });
             } else if (tk.status === "completed") {
               pushToast({
                 tone: "ok",
+                type: "task",
                 title: t(msgs.taskDoneTitle),
                 detail: tk.title,
+                botId: targetBot,
+                taskId: tk.taskId,
                 onClick: targetBot ? () => onSelectBot(targetBot, { focusTaskId: tk.taskId }) : undefined,
               });
             }
@@ -222,7 +253,7 @@ export function ActivityToastFeed({
               aria-label={t(msgs.dismiss)}
               className="bbgo-muted shrink-0 px-1 text-sm leading-none hover:text-white"
             >
-              ×
+              {"×"}
             </button>
           </div>
         </div>

@@ -1,4 +1,23 @@
+const SOUND_MUTE_KEY = "agentos.sound_muted.v1";
+
+export function isSoundMuted(): boolean {
+  try {
+    return window.localStorage.getItem(SOUND_MUTE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setSoundMuted(muted: boolean): void {
+  try {
+    window.localStorage.setItem(SOUND_MUTE_KEY, muted ? "1" : "0");
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
 export function playAlertChime(type: "success" | "warning" | "error" = "success") {
+  if (isSoundMuted()) return;
   try {
     const windowAudio = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!windowAudio) return;

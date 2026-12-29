@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
 import { createOrg, fetchGates, fetchMe, fetchOrgs, fetchWatchdog, logout, resolveGate, type Me, type OrgRow, type WatchFinding } from "@/lib/session";
 import { useCompanySnapshot } from "@/lib/useCompanySnapshot";
+import { ActivityInboxModal, loadActivityInbox, saveActivityInbox, type ActivityItem } from "@/components/company/ActivityInboxModal";
 import { ActivityToastFeed } from "@/components/company/ActivityToastFeed";
 import { CommandPalette } from "@/components/company/CommandPalette";
 import { CompanyMap } from "@/components/company/CompanyMap";
@@ -10,6 +11,7 @@ import { MyTasksDrawer } from "@/components/company/MyTasksDrawer";
 import { SessionPanel } from "@/components/company/SessionPanel";
 import { TicketForm } from "@/components/company/TicketForm";
 import type { OrcaStatus, PendingGate } from "@/lib/companyTypes";
+import { isSoundMuted, setSoundMuted } from "@/lib/soundAlerts";
 import { Login } from "@/pages/Login";
 import { Settings } from "@/pages/Settings";
 import { TicketBoard } from "@/pages/TicketBoard";
@@ -35,9 +37,11 @@ const msgs = defineMessages({
   cmdk: { id: "shell.cmdk.open", defaultMessage: "Tìm nhanh", description: "Nút mở Command Palette trên thanh điều hướng" },
   defaultOrgName: { id: "shell.orgs.default-name", defaultMessage: "Dự án chính", description: "Tên org mặc định tự tạo khi admin chưa có org nào" },
   noOrgHint: { id: "shell.orgs.none", defaultMessage: "chưa có dự án — liên hệ quản trị", description: "Member chưa thuộc org nào" },
-  simTrigger: { id: "shell.sim.trigger", defaultMessage: "Chạy mô phỏng DAG", description: "Nút mở mô phỏng đa agent" },
-  analyticsTrigger: { id: "shell.analytics.trigger", defaultMessage: "Analytics", description: "Button" },
-  healTrigger: { id: "shell.heal.trigger", defaultMessage: "Self-Heal", description: "Button" },
+  analyticsTrigger: { id: "shell.analytics.trigger", defaultMessage: "Analytics", description: "Nút mở màn hình Analytics Dashboard" },
+  healTrigger: { id: "shell.heal.trigger", defaultMessage: "Self-Heal", description: "Nút mở bảng Self-Healing Watchdog" },
+  inboxBell: { id: "shell.inbox.bell", defaultMessage: "Cảnh báo", description: "Nút chuông mở hộp cảnh báo & lịch sử hoạt động" },
+  soundMuteTip: { id: "shell.sound.mute-tip", defaultMessage: "Tắt âm cảnh báo", description: "Tooltip nút tắt chuông thông báo" },
+  soundUnmuteTip: { id: "shell.sound.unmute-tip", defaultMessage: "Bật âm cảnh báo", description: "Tooltip nút bật chuông thông báo" },
 });
 
 const FILTERS: (OrcaStatus | "all")[] = ["all", "working", "blocked", "waiting", "done"];
@@ -63,6 +67,9 @@ export default function App() {
   const [showTicketForm, setShowTicketForm] = useState(false);
   const [showSimulation, setShowSimulation] = useState(false);
   const [showWatchdogModal, setShowWatchdogModal] = useState(false);
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const [inboxItems, setInboxItems] = useState<ActivityItem[]>(() => loadActivityInbox());
+  const [soundMuted, setSoundMutedState] = useState<boolean>(() => isSoundMuted());
   const [topBarVisible, setTopBarVisible] = useState(false);
   const [gates, setGates] = useState<PendingGate[]>([]);
   const [findings, setFindings] = useState<WatchFinding[]>([]);
@@ -134,8 +141,21 @@ export default function App() {
       } else if (e.key === "Escape") {
         setShowMyTasks(false);
         setShowTicketForm(false);
+        setInboxOpen(false);
       } else if (e.key === "ArrowLeft") {
-        if (showTicketForm) {
+        if (inboxOpen) {
+          e.preventDefault();
+          e.stopPropagation();
+          setInboxOpen(false);
+        } else if (showSimulation) {
+          e.preventDefault();
+          e.stopPropagation();
+          setShowSimulation(false);
+        } else if (showWatchdogModal) {
+          e.preventDefault();
+          e.stopPropagation();
+          setShowWatchdogModal(false);
+        } else if (showTicketForm) {
           e.preventDefault();
           e.stopPropagation();
           setShowTicketForm(false);
@@ -157,7 +177,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [cmdPaletteOpen, selectedId, showMyTasks, showTicketForm, view]);
+  }, [cmdPaletteOpen, inboxOpen, selectedId, showMyTasks, showSimulation, showTicketForm, showWatchdogModal, view]);
 
   useEffect(() => {
     fetchMe().then(setMe).catch(() => setMe(null));
@@ -265,6 +285,50 @@ export default function App() {
     [openBotChat],
   );
 
+  const handleCaptureActivityItem = useCallback((item: ActivityItem) => {
+    setInboxItems((prev) => {
+      const deduped = prev.filter((x) => x.id !== item.id);
+      const next = [item, ...deduped].slice(0, 60);
+      saveActivityInbox(next);
+      return next;
+    });
+  }, []);
+
+  const handleMarkAllRead = useCallback(() => {
+    setInboxItems((prev) => {
+      const next = prev.map((x) => (x.read ? x : { ...x, read: true }));
+      saveActivityInbox(next);
+      return next;
+    });
+  }, []);
+
+  const handleSelectInboxItem = useCallback(
+    (item: ActivityItem) => {
+      setInboxItems((prev) => {
+        const next = prev.map((x) => (x.id === item.id ? { ...x, read: true } : x));
+        saveActivityInbox(next);
+        return next;
+      });
+      setInboxOpen(false);
+      if (item.botId) {
+        openBotChat(item.botId, { focusTaskId: item.taskId ?? null });
+      } else if (item.ticketId) {
+        openTicket(item.ticketId);
+      } else {
+        navigateView("tickets");
+      }
+    },
+    [navigateView, openBotChat, openTicket],
+  );
+
+  const handleToggleSound = useCallback(() => {
+    setSoundMutedState((prev) => {
+      const next = !prev;
+      setSoundMuted(next);
+      return next;
+    });
+  }, []);
+
   const resolveGateBotId = (g: PendingGate): string | null =>
     g.botId ? (sessionToBotId.get(g.botId) ?? g.botId) : null;
 
@@ -286,6 +350,9 @@ export default function App() {
   }
   const selectedGates = selected ? scopedGates.filter((g) => g.botId === selected.id) : [];
   const unassignedGates = scopedGates.filter((g) => !g.botId);
+  const unreadInboxCount = inboxItems.filter((i) => !i.read).length;
+  const issueCount =
+    (data?.bots.filter((b) => b.status === "blocked").length ?? 0) + scopedFindings.length;
 
   if (me === undefined) return null;
   if (me === null) return <Login onSuccess={setMe} />;
@@ -365,6 +432,52 @@ export default function App() {
               {t(msgs.tickets)}
             </button>
           )}
+          {view !== "analytics" && (
+            <button onClick={() => navigateView("analytics")} className="bbgo-chip" data-testid="analytics-nav-btn">
+              {t(msgs.analyticsTrigger)}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowWatchdogModal(true)}
+            className={`bbgo-chip ${issueCount > 0 ? "border-amber-400/40 text-amber-200" : ""}`}
+            data-testid="watchdog-nav-btn"
+          >
+            {t(msgs.healTrigger)}
+            {issueCount > 0 && (
+              <span className="ml-1 rounded-full bg-amber-500/30 px-1.5 font-mono text-[10px] tabular-nums">
+                {issueCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setInboxOpen(true)}
+            className="bbgo-chip relative"
+            data-testid="inbox-nav-btn"
+            aria-label={t(msgs.inboxBell)}
+            title={t(msgs.inboxBell)}
+          >
+            <span aria-hidden>🔔</span>
+            {unreadInboxCount > 0 && (
+              <span
+                className="ml-1 inline-flex min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 font-mono text-[10px] font-bold text-white tabular-nums"
+                data-testid="inbox-unread-badge"
+              >
+                {unreadInboxCount > 99 ? "99+" : unreadInboxCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={handleToggleSound}
+            className={`bbgo-chip ${soundMuted ? "opacity-70" : ""}`}
+            data-testid="sound-toggle-btn"
+            aria-label={t(soundMuted ? msgs.soundUnmuteTip : msgs.soundMuteTip)}
+            title={t(soundMuted ? msgs.soundUnmuteTip : msgs.soundMuteTip)}
+          >
+            {soundMuted ? "🔇" : "🔊"}
+          </button>
           {view !== "settings" && (
             <button onClick={() => navigateView("settings")} className="bbgo-chip" data-testid="settings-nav-btn">
               {t(msgs.settings)}
@@ -397,10 +510,14 @@ export default function App() {
                 source={data?.source}
                 selectedBotId={selectedId}
                 gateCounts={gateCounts}
+                unreadAlertsCount={unreadInboxCount}
+                soundMuted={soundMuted}
                 topBarVisible={topBarVisible}
                 onToggleTopBar={() => setTopBarVisible((prev) => !prev)}
                 onNavigateView={(next) => navigateView(next)}
                 onOpenCommandPalette={() => setCmdPaletteOpen(true)}
+                onOpenInbox={() => setInboxOpen(true)}
+                onToggleSound={handleToggleSound}
                 onOpenChat={(botId) => openBotChat(botId)}
                 onCloseChat={() => handleSelectBot(null)}
                 onOpenSettings={() => navigateView("settings")}
@@ -437,6 +554,7 @@ export default function App() {
             initialTicketId={focusedTicketId}
             onOpenBotChat={(botId, opts) => openBotChat(botId, { focusTaskId: opts?.focusTaskId ?? null })}
             onCreateTicket={activeOrg ? () => setShowTicketForm(true) : undefined}
+            onOpenSimulation={() => setShowSimulation(true)}
           />
         </div>
       ) : view === "analytics" ? (
@@ -445,7 +563,12 @@ export default function App() {
         </div>
       ) : view === "settings" ? (
         <div key="settings" className="agentos-view-enter min-h-0 flex-1 overflow-auto">
-          <Settings me={me} orgId={activeOrg?.id} />
+          <Settings
+            me={me}
+            orgId={activeOrg?.id}
+            soundMuted={soundMuted}
+            onToggleSound={handleToggleSound}
+          />
         </div>
       ) : (
       /* map + panel bot: hai vùng nằm cạnh nhau, không chồng lấn */
@@ -495,12 +618,18 @@ export default function App() {
         gates={scopedGates}
         findings={scopedFindings}
         orgId={activeOrg?.id}
+        selectedBotId={selectedId}
         sessionToBotId={sessionToBotId}
         onSelectBot={(botId, opts) => openBotChat(botId, opts)}
         onSelectTicket={openTicket}
         onNavigateView={navigateView}
         onOpenNewTicket={activeOrg ? () => setShowTicketForm(true) : undefined}
         onOpenMyTasks={() => setShowMyTasks(true)}
+        onOpenInbox={() => setInboxOpen(true)}
+        onOpenSimulation={() => setShowSimulation(true)}
+        onOpenSelfHeal={() => setShowWatchdogModal(true)}
+        soundMuted={soundMuted}
+        onToggleSound={handleToggleSound}
       />
 
       <ActivityToastFeed
@@ -511,37 +640,18 @@ export default function App() {
         sessionToBotId={sessionToBotId}
         onSelectBot={(botId, opts) => openBotChat(botId, opts)}
         onSelectTicket={openTicket}
+        onCaptureItem={handleCaptureActivityItem}
+      />
+
+      <ActivityInboxModal
+        open={inboxOpen}
+        onClose={() => setInboxOpen(false)}
+        items={inboxItems}
+        onMarkAllRead={handleMarkAllRead}
+        onSelectItem={handleSelectInboxItem}
       />
 
       <TelemetryPiP bots={data?.bots ?? []} activeOrgsCount={orgs.length} />
-
-      {/* Floating triggers */}
-      <div className="fixed bottom-4 left-4 z-40 flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setShowSimulation(true)}
-          className="flex items-center gap-2 rounded-full border border-cyan-500/30 bg-[#0d1424]/90 px-3 py-1.5 text-xs font-mono text-cyan-300 shadow-xl backdrop-blur-md hover:bg-cyan-500/20"
-          data-testid="open-simulation-btn"
-        >
-          <span>🤖 {t(msgs.simTrigger)}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => navigateView(view === "analytics" ? "office" : "analytics")}
-          className="flex items-center gap-2 rounded-full border border-emerald-500/30 bg-[#0d1424]/90 px-3 py-1.5 text-xs font-mono text-emerald-300 shadow-xl backdrop-blur-md hover:bg-emerald-500/20"
-          data-testid="open-analytics-btn"
-        >
-          <span>📊 {t(msgs.analyticsTrigger)}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setShowWatchdogModal(true)}
-          className="flex items-center gap-2 rounded-full border border-amber-500/30 bg-[#0d1424]/90 px-3 py-1.5 text-xs font-mono text-amber-300 shadow-xl backdrop-blur-md hover:bg-amber-500/20"
-          data-testid="open-watchdog-btn"
-        >
-          <span>🛡️ {t(msgs.healTrigger)}</span>
-        </button>
-      </div>
 
       {showSimulation && (
         <SimulationOrchestrator

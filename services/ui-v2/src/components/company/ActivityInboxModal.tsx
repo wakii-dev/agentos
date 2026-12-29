@@ -1,13 +1,14 @@
-/* eslint-disable formatjs/no-literal-string-in-jsx */
 import { useEffect, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
 
 const msgs = defineMessages({
   title: { id: "shell.inbox.title", defaultMessage: "Trung tâm cảnh báo & Lịch sử hoạt động", description: "Tiêu đề hộp thông báo hoạt động" },
+  summary: { id: "shell.inbox.summary", defaultMessage: "{unread} chưa đọc · {total} tổng số", description: "Tóm tắt số lượng thông báo chưa đọc và tổng số" },
   empty: { id: "shell.inbox.empty", defaultMessage: "Chưa có sự kiện hoặc cảnh báo nào.", description: "Trống thông báo" },
   filterAll: { id: "shell.inbox.all", defaultMessage: "Tất cả", description: "Lọc tất cả thông báo" },
   filterGates: { id: "shell.inbox.gates", defaultMessage: "Gate chờ", description: "Lọc gate chờ duyệt" },
   filterFindings: { id: "shell.inbox.findings", defaultMessage: "Cảnh báo Watchdog", description: "Lọc watchdog finding" },
+  filterTasks: { id: "shell.inbox.tasks", defaultMessage: "Tasks", description: "Lọc thông báo task" },
   markRead: { id: "shell.inbox.mark-read", defaultMessage: "Đã đọc tất cả", description: "Đánh dấu đã đọc mọi thông báo" },
   close: { id: "shell.inbox.close", defaultMessage: "Đóng", description: "Đóng hộp thông báo" },
   jump: { id: "shell.inbox.jump", defaultMessage: "Xem ngay →", description: "Nút nhảy tới chi tiết sự kiện" },
@@ -22,6 +23,7 @@ export type ActivityItem = {
   read: boolean;
   actionUrl?: string;
   botId?: string | null;
+  taskId?: string | null;
   ticketId?: string | null;
 };
 
@@ -40,7 +42,7 @@ export function loadActivityInbox(): ActivityItem[] {
 
 export function saveActivityInbox(items: ActivityItem[]) {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items.slice(0, 50)));
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items.slice(0, 60)));
   } catch {
     /* quota error */
   }
@@ -59,7 +61,7 @@ export function ActivityInboxModal({
   onMarkAllRead: () => void;
   onSelectItem: (item: ActivityItem) => void;
 }) {
-  const [filter, setFilter] = useState<"all" | "gate" | "finding">("all");
+  const [filter, setFilter] = useState<"all" | "gate" | "finding" | "task">("all");
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -72,6 +74,7 @@ export function ActivityInboxModal({
   if (!open) return null;
 
   const filtered = items.filter((i) => (filter === "all" ? true : i.type === filter));
+  const unreadCount = items.filter((i) => !i.read).length;
 
   return (
     <div
@@ -89,7 +92,7 @@ export function ActivityInboxModal({
               {t(msgs.title)}
             </h2>
             <p className="mt-0.5 text-xs bbgo-muted">
-              {items.filter((i) => !i.read).length} chưa đọc · {items.length} tổng số
+              {t(msgs.summary, { unread: unreadCount, total: items.length })}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -104,15 +107,16 @@ export function ActivityInboxModal({
             <button
               type="button"
               onClick={onClose}
+              aria-label={t(msgs.close)}
               className="cursor-pointer rounded-md border border-white/15 bg-white/8 px-2.5 py-1 text-xs text-slate-200 hover:bg-white/15"
             >
-              ×
+              {"×"}
             </button>
           </div>
         </div>
 
         <div className="mt-3 flex items-center gap-1.5 border-b border-white/8 pb-2">
-          {(["all", "gate", "finding"] as const).map((f) => (
+          {(["all", "gate", "finding", "task"] as const).map((f) => (
             <button
               key={f}
               type="button"
@@ -120,7 +124,13 @@ export function ActivityInboxModal({
               className={`bbgo-chip ${filter === f ? "is-active" : ""}`}
               data-testid={`inbox-filter-${f}`}
             >
-              {f === "all" ? t(msgs.filterAll) : f === "gate" ? t(msgs.filterGates) : t(msgs.filterFindings)}
+              {f === "all"
+                ? t(msgs.filterAll)
+                : f === "gate"
+                  ? t(msgs.filterGates)
+                  : f === "finding"
+                    ? t(msgs.filterFindings)
+                    : t(msgs.filterTasks)}
             </button>
           ))}
         </div>
