@@ -54,8 +54,6 @@ const msgs = defineMessages({
   healTrigger: { id: "shell.heal.trigger", defaultMessage: "Self-Heal", description: "Nút mở bảng Self-Healing Watchdog" },
   telemetryNav: { id: "shell.telemetry.nav", defaultMessage: "Telemetry", description: "Nút bật tắt cửa sổ thông số Telemetry Live" },
   inboxBell: { id: "shell.inbox.bell", defaultMessage: "Cảnh báo", description: "Nút chuông mở hộp cảnh báo & lịch sử hoạt động" },
-  soundMuteTip: { id: "shell.sound.mute-tip", defaultMessage: "Tắt âm cảnh báo", description: "Tooltip nút tắt chuông thông báo" },
-  soundUnmuteTip: { id: "shell.sound.unmute-tip", defaultMessage: "Bật âm cảnh báo", description: "Tooltip nút bật chuông thông báo" },
 });
 
 const FILTERS: (OrcaStatus | "all")[] = ["all", "working", "blocked", "waiting", "done"];
@@ -90,7 +88,7 @@ export default function App() {
   const [selectedId, selectId] = useState<string | null>(null);
   const [filter, setFilter] = useState<OrcaStatus | "all">("all");
   const [view, setView] = useState<"map" | "office" | "desk" | "tickets" | "settings" | "analytics">("office");
-  const [settingsSection, setSettingsSection] = useState<"orgs" | "webhook" | undefined>(undefined);
+  const [settingsSection, setSettingsSection] = useState<"orgs" | "desk" | "webhook" | undefined>(undefined);
   const [focusedTicketId, setFocusedTicketId] = useState<string | null>(null);
   const [panelInitMode, setPanelInitMode] = useState<"chat" | "task" | null>(null);
   const [panelFocusTaskId, setPanelFocusTaskId] = useState<string | null>(null);
@@ -167,6 +165,18 @@ export default function App() {
 
   const openWebhookSettings = useCallback(() => {
     setSettingsSection("webhook");
+    setView((prev) => {
+      if (prev === "settings") return prev;
+      viewHistoryRef.current.push(prev);
+      if (viewHistoryRef.current.length > 20) {
+        viewHistoryRef.current.shift();
+      }
+      return "settings";
+    });
+  }, []);
+
+  const openDeskSettings = useCallback(() => {
+    setSettingsSection("desk");
     setView((prev) => {
       if (prev === "settings") return prev;
       viewHistoryRef.current.push(prev);
@@ -605,16 +615,6 @@ export default function App() {
               </span>
             )}
           </button>
-          <button
-            type="button"
-            onClick={handleToggleSound}
-            className={`bbgo-chip ${soundMuted ? "opacity-70" : ""}`}
-            data-testid="sound-toggle-btn"
-            aria-label={t(soundMuted ? msgs.soundUnmuteTip : msgs.soundMuteTip)}
-            title={t(soundMuted ? msgs.soundUnmuteTip : msgs.soundMuteTip)}
-          >
-            {soundMuted ? "🔇" : "🔊"}
-          </button>
           {view !== "settings" && (
             <button onClick={() => navigateView("settings")} className="bbgo-chip" data-testid="settings-nav-btn">
               {t(msgs.settings)}
@@ -656,14 +656,10 @@ export default function App() {
                 gateCounts={gateCounts}
                 selfHealCount={issueCount}
                 unreadAlertsCount={unreadInboxCount}
-                soundMuted={soundMuted}
-                topBarVisible={topBarVisible}
-                onToggleTopBar={() => setTopBarVisible((prev) => !prev)}
                 onNavigateView={(next) => navigateView(next)}
                 onOpenSelfHeal={() => setShowWatchdogModal(true)}
                 onOpenCommandPalette={() => setCmdPaletteOpen(true)}
                 onOpenInbox={() => setInboxOpen(true)}
-                onToggleSound={handleToggleSound}
                 onOpenChat={(botId) => openBotChat(botId)}
                 onCloseChat={() => handleSelectBot(null)}
                 onOpenSettings={() => navigateView("settings")}
@@ -697,6 +693,7 @@ export default function App() {
             onJump3D={(botId) => jumpFromDeskTo("office", botId)}
             onJumpMap={(botId) => jumpFromDeskTo("map", botId)}
             onOpenSelfHeal={() => setShowWatchdogModal(true)}
+            onOpenDeskSettings={openDeskSettings}
           />
         </div>
       ) : view === "tickets" ? (
@@ -728,6 +725,10 @@ export default function App() {
             initialSection={settingsSection}
             soundMuted={soundMuted}
             onToggleSound={handleToggleSound}
+            deskState={deskState}
+            onChangeDeskState={updateDeskState}
+            bots={data?.bots ?? []}
+            onApplyDeskPreset={handleApplyDeskPreset}
           />
         </div>
       ) : (

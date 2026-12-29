@@ -9,6 +9,7 @@ import {
   type LightingMoodId,
 } from "./officeScene";
 import { BOT_PERSONALITIES } from "./personalities";
+import { OfficeDockIcon } from "./OfficeDockIcon";
 
 const navMsgs = defineMessages({
   map: { id: "shell.office.nav-map", defaultMessage: "Bản đồ", description: "Nút chuyển sang Bản đồ từ thanh nổi Văn phòng 3D" },
@@ -19,10 +20,6 @@ const navMsgs = defineMessages({
   bots: { id: "shell.office.nav-bots", defaultMessage: "Bots", description: "Nút mở danh sách nhanh Bot từ thanh nổi Văn phòng 3D" },
   settings: { id: "shell.office.nav-settings", defaultMessage: "Cài đặt", description: "Nút mở Cài đặt từ thanh nổi Văn phòng 3D" },
   inbox: { id: "shell.office.nav-inbox", defaultMessage: "Cảnh báo", description: "Nút mở hộp cảnh báo từ thanh nổi Văn phòng 3D" },
-  muteSound: { id: "shell.office.nav-mute", defaultMessage: "Tắt âm", description: "Tắt chuông cảnh báo từ thanh nổi Văn phòng 3D" },
-  unmuteSound: { id: "shell.office.nav-unmute", defaultMessage: "Bật âm", description: "Bật chuông cảnh báo từ thanh nổi Văn phòng 3D" },
-  showBar: { id: "shell.office.nav-show-bar", defaultMessage: "Thanh trên", description: "Nút bật thanh điều hướng trên cùng" },
-  hideBar: { id: "shell.office.nav-hide-bar", defaultMessage: "Ẩn thanh trên", description: "Nút ẩn thanh điều hướng trên cùng" },
   cmdk: { id: "shell.office.nav-cmdk", defaultMessage: "Tìm nhanh", description: "Nút mở bảng lệnh Ctrl+K từ thanh nổi Văn phòng 3D" },
 });
 
@@ -33,13 +30,9 @@ interface VirtualOfficeProps {
   gateCounts?: Record<string, number>;
   selfHealCount?: number;
   unreadAlertsCount?: number;
-  soundMuted?: boolean;
-  topBarVisible?: boolean;
-  onToggleTopBar?: () => void;
   onNavigateView?: (view: "desk" | "map" | "tickets" | "analytics" | "settings") => void;
   onOpenSelfHeal?: () => void;
   onOpenInbox?: () => void;
-  onToggleSound?: () => void;
   onOpenCommandPalette?: () => void;
   onOpenChat: (botId: string) => void;
   onCloseChat?: () => void;
@@ -204,13 +197,9 @@ export function VirtualOffice({
   gateCounts = {},
   selfHealCount = 0,
   unreadAlertsCount = 0,
-  soundMuted = false,
-  topBarVisible = false,
-  onToggleTopBar,
   onNavigateView,
   onOpenSelfHeal,
   onOpenInbox,
-  onToggleSound,
   onOpenCommandPalette,
   onOpenChat,
   onCloseChat,
@@ -678,10 +667,10 @@ export function VirtualOffice({
         </div>
       )}
 
-      {/* Subtle floating quick-navigation pill (accessible even when top bar is hidden) */}
+      {/* Compact icon-only floating dock (accessible even when top bar is hidden) */}
       <nav
         aria-label="Office quick navigation"
-        className="office-nav-pill absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full border border-white/12 bg-[#0b1220]/78 px-2 py-1 text-xs text-slate-200 shadow-xl backdrop-blur-md"
+        className="office-nav-pill absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-white/12 bg-[#0b1220]/82 p-1.5 text-slate-200 shadow-2xl backdrop-blur-md"
         data-testid="office-nav-pill"
       >
         {onNavigateView && (
@@ -689,35 +678,48 @@ export function VirtualOffice({
             <button
               type="button"
               onClick={() => onNavigateView("desk")}
-              className="cursor-pointer rounded-full px-2.5 py-1 font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
+              className="office-dock-btn"
               data-testid="office-nav-desk"
+              data-tooltip={t(navMsgs.desk)}
+              aria-label={t(navMsgs.desk)}
+              title={t(navMsgs.desk)}
             >
-              {t(navMsgs.desk)}
+              <OfficeDockIcon name="desk" />
             </button>
             <button
               type="button"
               onClick={() => onNavigateView("map")}
-              className="cursor-pointer rounded-full px-2.5 py-1 font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
+              className="office-dock-btn"
               data-testid="office-nav-map"
+              data-tooltip={`${t(navMsgs.map)} · M`}
+              aria-label={t(navMsgs.map)}
+              title={`${t(navMsgs.map)} (M)`}
             >
-              {t(navMsgs.map)} <span className="ml-0.5 font-mono text-[10px] text-slate-400">M</span>
+              <OfficeDockIcon name="map" />
             </button>
             <button
               type="button"
               onClick={() => onNavigateView("tickets")}
-              className="cursor-pointer rounded-full px-2.5 py-1 font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
+              className="office-dock-btn"
               data-testid="office-nav-tickets"
+              data-tooltip={`${t(navMsgs.tickets)} · B`}
+              aria-label={t(navMsgs.tickets)}
+              title={`${t(navMsgs.tickets)} (B)`}
             >
-              {t(navMsgs.tickets)} <span className="ml-0.5 font-mono text-[10px] text-slate-400">B</span>
+              <OfficeDockIcon name="tickets" />
             </button>
             <button
               type="button"
               onClick={() => onNavigateView("analytics")}
-              className="cursor-pointer rounded-full px-2.5 py-1 font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
+              className="office-dock-btn"
               data-testid="office-nav-analytics"
+              data-tooltip={t(navMsgs.analytics)}
+              aria-label={t(navMsgs.analytics)}
+              title={t(navMsgs.analytics)}
             >
-              {t(navMsgs.analytics)}
+              <OfficeDockIcon name="analytics" />
             </button>
+            <span className="mx-1 h-4 w-px bg-white/12" aria-hidden />
           </>
         )}
         <button
@@ -728,14 +730,16 @@ export function VirtualOffice({
             setBotCursor(0);
             setBotListOpen((prev) => !prev);
           }}
-          className="cursor-pointer rounded-full px-2.5 py-1 font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
+          className={`office-dock-btn ${botListOpen ? "is-active" : ""}`}
           data-testid="office-nav-bots"
+          data-tooltip={`${t(navMsgs.bots)} · Ctrl+P`}
+          aria-label={t(navMsgs.bots)}
+          title={`${t(navMsgs.bots)} (Ctrl+P)`}
         >
-          {t(navMsgs.bots)}
+          <OfficeDockIcon name="bots" />
           {totalPendingGates > 0 && (
-            <span className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-rose-500/25 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-200">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-400" aria-hidden />
-              {totalPendingGates}
+            <span className="office-dock-badge is-rose">
+              {totalPendingGates > 99 ? "99+" : totalPendingGates}
             </span>
           )}
         </button>
@@ -743,13 +747,48 @@ export function VirtualOffice({
           <button
             type="button"
             onClick={onOpenSelfHeal}
-            className="cursor-pointer rounded-full px-2.5 py-1 font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
+            className="office-dock-btn"
             data-testid="office-nav-selfheal"
+            data-tooltip={t(navMsgs.selfHeal)}
+            aria-label={t(navMsgs.selfHeal)}
+            title={t(navMsgs.selfHeal)}
           >
-            {t(navMsgs.selfHeal)}
+            <OfficeDockIcon name="selfHeal" />
             {selfHealCount > 0 && (
-              <span className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-amber-500/25 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-200">
-                {selfHealCount}
+              <span className="office-dock-badge is-amber">
+                {selfHealCount > 99 ? "99+" : selfHealCount}
+              </span>
+            )}
+          </button>
+        )}
+        <span className="mx-1 h-4 w-px bg-white/12" aria-hidden />
+        {onOpenCommandPalette && (
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            className="office-dock-btn text-cyan-200 hover:bg-cyan-500/18 hover:text-cyan-100"
+            data-testid="office-nav-cmdk"
+            data-tooltip={`${t(navMsgs.cmdk)} · ⌘K`}
+            aria-label={t(navMsgs.cmdk)}
+            title={`${t(navMsgs.cmdk)} (⌘K)`}
+          >
+            <OfficeDockIcon name="cmdk" />
+          </button>
+        )}
+        {onOpenInbox && (
+          <button
+            type="button"
+            onClick={onOpenInbox}
+            className="office-dock-btn"
+            data-testid="office-nav-inbox"
+            data-tooltip={t(navMsgs.inbox)}
+            aria-label={t(navMsgs.inbox)}
+            title={t(navMsgs.inbox)}
+          >
+            <OfficeDockIcon name="inbox" />
+            {unreadAlertsCount > 0 && (
+              <span className="office-dock-badge is-rose">
+                {unreadAlertsCount > 99 ? "99+" : unreadAlertsCount}
               </span>
             )}
           </button>
@@ -757,67 +796,14 @@ export function VirtualOffice({
         <button
           type="button"
           onClick={onOpenSettings}
-          className="cursor-pointer rounded-full px-2.5 py-1 font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
+          className="office-dock-btn"
           data-testid="office-nav-settings"
+          data-tooltip={`${t(navMsgs.settings)} · G`}
+          aria-label={t(navMsgs.settings)}
+          title={`${t(navMsgs.settings)} (G)`}
         >
-          {t(navMsgs.settings)} <span className="ml-0.5 font-mono text-[10px] text-slate-400">G</span>
+          <OfficeDockIcon name="settings" />
         </button>
-        {onOpenInbox && (
-          <button
-            type="button"
-            onClick={onOpenInbox}
-            className="cursor-pointer rounded-full px-2.5 py-1 font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
-            data-testid="office-nav-inbox"
-            title={t(navMsgs.inbox)}
-          >
-            <span aria-hidden>🔔</span>
-            {unreadAlertsCount > 0 && (
-              <span className="ml-1 inline-flex min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 font-mono text-[10px] font-bold text-white tabular-nums">
-                {unreadAlertsCount > 99 ? "99+" : unreadAlertsCount}
-              </span>
-            )}
-          </button>
-        )}
-        {onToggleSound && (
-          <button
-            type="button"
-            onClick={onToggleSound}
-            className={`cursor-pointer rounded-full px-2 py-1 font-medium transition-colors hover:bg-white/10 ${
-              soundMuted ? "text-slate-400" : "text-slate-200 hover:text-white"
-            }`}
-            data-testid="office-nav-sound"
-            aria-label={t(soundMuted ? navMsgs.unmuteSound : navMsgs.muteSound)}
-            title={t(soundMuted ? navMsgs.unmuteSound : navMsgs.muteSound)}
-          >
-            {soundMuted ? "🔇" : "🔊"}
-          </button>
-        )}
-        {onOpenCommandPalette && (
-          <button
-            type="button"
-            onClick={onOpenCommandPalette}
-            className="cursor-pointer rounded-full px-2.5 py-1 font-medium text-cyan-200 transition-colors hover:bg-cyan-500/15 hover:text-white"
-            data-testid="office-nav-cmdk"
-            title={t(navMsgs.cmdk)}
-          >
-            <span className="font-mono text-[10px]">⌘K</span>
-          </button>
-        )}
-        {onToggleTopBar && (
-          <>
-            <span className="h-3.5 w-px bg-white/12" aria-hidden />
-            <button
-              type="button"
-              onClick={onToggleTopBar}
-              className={`cursor-pointer rounded-full px-2.5 py-1 font-medium transition-colors ${
-                topBarVisible ? "bg-cyan-500/20 text-cyan-200" : "text-slate-300 hover:bg-white/10 hover:text-white"
-              }`}
-              data-testid="office-nav-topbar"
-            >
-              {t(topBarVisible ? navMsgs.hideBar : navMsgs.showBar)} <span className="ml-0.5 font-mono text-[10px] text-slate-400">U</span>
-            </button>
-          </>
-        )}
       </nav>
 
       {/* Quick Bot List modal (Ctrl+P): search bots + press 1-9/0 or Enter to open chat immediately */}

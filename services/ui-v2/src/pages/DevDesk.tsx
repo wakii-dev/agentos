@@ -145,7 +145,7 @@ const msgs = defineMessages({
   broadcastRiskWarn: { id: "shell.desk.broadcast-risk-warn", defaultMessage: "Có terminal worker trong danh sách nhận lệnh rủi ro cao. Vẫn gửi?", description: "Cảnh báo an toàn trước khi gửi hàng loạt lệnh nguy hiểm tới terminal" },
   broadcastConfirm: { id: "shell.desk.broadcast-confirm", defaultMessage: "Vẫn gửi hàng loạt", description: "Nút xác nhận gửi lệnh hàng loạt rủi ro" },
   broadcastCancel: { id: "shell.desk.broadcast-cancel", defaultMessage: "Huỷ", description: "Nút huỷ gửi lệnh hàng loạt rủi ro" },
-  shortcutFullHint: { id: "shell.desk.shortcut-full-hint", defaultMessage: "/ tìm · Esc · Alt+1..4 · Shift+Alt+W đóng", description: "Gợi ý đầy đủ phím tắt Bàn làm việc Dev" },
+  openSettings: { id: "shell.desk.open-settings", defaultMessage: "Cài đặt Bàn làm việc", description: "Nút mở cài đặt Bàn làm việc Dev" },
 });
 
 const LAYOUT_MODES: DeskLayoutMode[] = ["1", "2", "3", "4"];
@@ -199,6 +199,7 @@ export function DevDesk({
   onJump3D,
   onJumpMap,
   onOpenSelfHeal,
+  onOpenDeskSettings,
 }: {
   me: Me;
   orgId?: string;
@@ -215,6 +216,7 @@ export function DevDesk({
   onJump3D: (botId: string) => void;
   onJumpMap: (botId: string) => void;
   onOpenSelfHeal: () => void;
+  onOpenDeskSettings?: () => void;
 }) {
   const [companyTasks, setCompanyTasks] = useState<BotTask[]>([]);
   const [myTasks, setMyTasks] = useState<MyTask[]>([]);
@@ -737,13 +739,13 @@ export function DevDesk({
                   key={mode}
                   type="button"
                   title={label}
+                  aria-label={label}
                   aria-pressed={isSelected}
                   onClick={() => onChangeDeskState((prev) => ({ ...prev, layoutMode: mode, maximizedPanelId: null }))}
-                  className={`bbgo-priority-btn bbgo-desk-layout-btn whitespace-nowrap ${isSelected ? "is-active" : ""}`}
+                  className={`bbgo-priority-btn bbgo-desk-layout-btn px-2 ${isSelected ? "is-active" : ""}`}
                   data-testid={`desk-layout-${mode}`}
                 >
                   <LayoutModeIcon mode={mode} />
-                  <span>{label}</span>
                 </button>
               );
             })}
@@ -886,14 +888,20 @@ export function DevDesk({
         <div className="ml-auto flex items-center gap-2">
           {deskState.defaultLayoutPresetId && (
             <span
-              className="hidden font-mono text-[10px] text-amber-300/90 md:inline whitespace-nowrap"
-              data-testid="desk-default-preset-badge"
-            >
-              {t(msgs.presetActiveBadge, {
+              className="font-mono text-xs text-amber-300/95"
+              title={t(msgs.presetActiveBadge, {
                 name:
                   deskState.layoutPresets?.find((p) => p.id === deskState.defaultLayoutPresetId)?.name ??
                   layoutLabelFor(deskState.layoutMode),
               })}
+              data-testid="desk-default-preset-badge"
+              aria-label={t(msgs.presetActiveBadge, {
+                name:
+                  deskState.layoutPresets?.find((p) => p.id === deskState.defaultLayoutPresetId)?.name ??
+                  layoutLabelFor(deskState.layoutMode),
+              })}
+            >
+              ★
             </span>
           )}
           <button
@@ -944,9 +952,21 @@ export function DevDesk({
               </div>
             )}
           </div>
-          <span className="hidden font-mono text-[11px] bbgo-muted xl:inline whitespace-nowrap">
-            {t(msgs.shortcutFullHint)}
-          </span>
+          {onOpenDeskSettings && (
+            <button
+              type="button"
+              onClick={onOpenDeskSettings}
+              title={t(msgs.openSettings)}
+              aria-label={t(msgs.openSettings)}
+              className="bbgo-desk-icon-btn"
+              data-testid="desk-settings-btn"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden>
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.09a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+            </button>
+          )}
         </div>
         </div>
 
@@ -1197,25 +1217,10 @@ export function DevDesk({
         <aside className="bbgo-desk-sidebar flex min-h-0 w-[min(100vw,390px)] shrink-0 flex-col border-r border-white/10" data-testid="desk-sidebar">
           <div className="flex flex-col gap-2.5 border-b border-white/10 p-3.5">
 
-            <div className="flex items-center gap-1.5">
-              <div className="bbgo-priority-filter flex-1" role="group">
-                <button
-                  type="button"
-                  onClick={() => onChangeDeskState((prev) => ({ ...prev, scope: "personal" }))}
-                  className={`bbgo-priority-btn flex-1 justify-center whitespace-nowrap ${deskState.scope === "personal" ? "is-active" : ""}`}
-                  data-testid="desk-scope-personal"
-                >
-                  {t(msgs.scopePersonal)}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChangeDeskState((prev) => ({ ...prev, scope: "all" }))}
-                  className={`bbgo-priority-btn flex-1 justify-center whitespace-nowrap ${deskState.scope === "all" ? "is-active" : ""}`}
-                  data-testid="desk-scope-all"
-                >
-                  {t(msgs.scopeAll)}
-                </button>
-              </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium bbgo-muted">
+                {deskState.scope === "personal" ? t(msgs.scopePersonal) : t(msgs.scopeAll)}
+              </span>
               <button
                 type="button"
                 onClick={() => setDispatchOpen((v) => !v)}
@@ -1629,20 +1634,6 @@ export function DevDesk({
                         >
                           {isPinned ? t(msgs.unpinBot) : t(msgs.pinBot)}
                         </button>
-                        {bot.repo && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onChangeDeskState((prev) => ({
-                                ...prev,
-                                pinnedRepos: toggleDeskPin(prev.pinnedRepos, bot.repo),
-                              }))
-                            }
-                            className={`bbgo-task-mini-btn ${deskState.pinnedRepos.includes(bot.repo) ? "is-accent" : ""}`}
-                          >
-                            {deskState.pinnedRepos.includes(bot.repo) ? `★ ${bot.repo}` : `☆ ${bot.repo}`}
-                          </button>
-                        )}
                         <button type="button" onClick={() => onJump3D(bot.id)} className="bbgo-task-mini-btn">
                           {t(msgs.jump3D)}
                         </button>

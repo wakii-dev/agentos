@@ -951,6 +951,10 @@
     "defaultMessage": "Mở bot đầu tiên",
     "description": "Nút mở nhanh bot đầu tiên"
   },
+  "shell.desk.open-settings": {
+    "defaultMessage": "Cài đặt Bàn làm việc",
+    "description": "Nút mở cài đặt Bàn làm việc Dev"
+  },
   "shell.desk.panel-full": {
     "defaultMessage": "Đã mở đủ 4 panel và tất cả đang ghim — hãy bỏ ghim hoặc đóng 1 panel để mở thêm.",
     "description": "Thông báo khi cả 4 panel đều bị ghim"
@@ -1111,10 +1115,6 @@
     "defaultMessage": "Self-Heal",
     "description": "Mở bảng tự phục hồi watchdog"
   },
-  "shell.desk.shortcut-full-hint": {
-    "defaultMessage": "/ tìm · Esc · Alt+1..4 · Shift+Alt+W đóng",
-    "description": "Gợi ý đầy đủ phím tắt Bàn làm việc Dev"
-  },
   "shell.desk.shortcut-hint": {
     "defaultMessage": "Alt+1..4 đổi panel",
     "description": "Gợi ý phím tắt chuyển panel"
@@ -1170,6 +1170,66 @@
   "shell.desk.unpin-panel": {
     "defaultMessage": "Bỏ ghim panel",
     "description": "Mở khoá panel"
+  },
+  "shell.deskcfg.layout-title": {
+    "defaultMessage": "Bố cục & độ rộng cột",
+    "description": "Tiêu đề nhóm bố cục mặc định"
+  },
+  "shell.deskcfg.pins-bots": {
+    "defaultMessage": "Bot ghim",
+    "description": "Nhãn danh sách bot có thể ghim"
+  },
+  "shell.deskcfg.pins-empty": {
+    "defaultMessage": "Chưa có dữ liệu bot/repo trực tuyến.",
+    "description": "Trạng thái trống khi chưa có bot/repo"
+  },
+  "shell.deskcfg.pins-repos": {
+    "defaultMessage": "Repo ghim",
+    "description": "Nhãn danh sách repo có thể ghim"
+  },
+  "shell.deskcfg.pins-title": {
+    "defaultMessage": "Bot & Repo đã ghim",
+    "description": "Tiêu đề nhóm bot và repo ghim mặc định"
+  },
+  "shell.deskcfg.presets-title": {
+    "defaultMessage": "Preset bố cục đã lưu",
+    "description": "Tiêu đề nhóm quản lý preset bố cục"
+  },
+  "shell.deskcfg.reset-split": {
+    "defaultMessage": "Đặt lại tỷ lệ cột",
+    "description": "Nút đặt lại tỷ lệ chia cột mặc định"
+  },
+  "shell.deskcfg.sc-close": {
+    "defaultMessage": "Đóng khung đang chọn",
+    "description": "Mô tả phím tắt Shift+Alt+W"
+  },
+  "shell.deskcfg.sc-esc": {
+    "defaultMessage": "Đóng menu, xoá tìm kiếm hoặc thu nhỏ khung",
+    "description": "Mô tả phím tắt Esc"
+  },
+  "shell.deskcfg.sc-search": {
+    "defaultMessage": "Đưa con trỏ vào ô tìm kiếm",
+    "description": "Mô tả phím tắt /"
+  },
+  "shell.deskcfg.sc-switch": {
+    "defaultMessage": "Chuyển nhanh giữa các khung 1–4",
+    "description": "Mô tả phím tắt Alt+1..4"
+  },
+  "shell.deskcfg.scope-title": {
+    "defaultMessage": "Phạm vi danh sách mặc định",
+    "description": "Tiêu đề nhóm phạm vi mặc định"
+  },
+  "shell.deskcfg.shortcuts-title": {
+    "defaultMessage": "Phím tắt Bàn làm việc",
+    "description": "Tiêu đề bảng tham chiếu phím tắt"
+  },
+  "shell.deskcfg.subtitle": {
+    "defaultMessage": "Gom các tuỳ chọn bố cục, phạm vi, bot/repo ghim và phím tắt để giữ Bàn làm việc gọn cho công việc hằng ngày.",
+    "description": "Mô tả ngắn mục cài đặt Bàn làm việc Dev"
+  },
+  "shell.deskcfg.title": {
+    "defaultMessage": "Bàn làm việc Dev",
+    "description": "Tiêu đề mục cài đặt Bàn làm việc Dev"
   },
   "shell.gates.approve": {
     "defaultMessage": "Duyệt",
@@ -1507,10 +1567,6 @@
     "defaultMessage": "Bàn Dev",
     "description": "Nút chuyển sang Bàn làm việc Dev từ thanh nổi Văn phòng 3D"
   },
-  "shell.office.nav-hide-bar": {
-    "defaultMessage": "Ẩn thanh trên",
-    "description": "Nút ẩn thanh điều hướng trên cùng"
-  },
   "shell.office.nav-inbox": {
     "defaultMessage": "Cảnh báo",
     "description": "Nút mở hộp cảnh báo từ thanh nổi Văn phòng 3D"
@@ -1518,10 +1574,6 @@
   "shell.office.nav-map": {
     "defaultMessage": "Bản đồ",
     "description": "Nút chuyển sang Bản đồ từ thanh nổi Văn phòng 3D"
-  },
-  "shell.office.nav-mute": {
-    "defaultMessage": "Tắt âm",
-    "description": "Tắt chuông cảnh báo từ thanh nổi Văn phòng 3D"
   },
   "shell.office.nav-self-heal": {
     "defaultMessage": "Self-Heal",
@@ -1531,17 +1583,9 @@
     "defaultMessage": "Cài đặt",
     "description": "Nút mở Cài đặt từ thanh nổi Văn phòng 3D"
   },
-  "shell.office.nav-show-bar": {
-    "defaultMessage": "Thanh trên",
-    "description": "Nút bật thanh điều hướng trên cùng"
-  },
   "shell.office.nav-tickets": {
     "defaultMessage": "Tickets",
     "description": "Nút chuyển sang Ticket Board từ thanh nổi Văn phòng 3D"
-  },
-  "shell.office.nav-unmute": {
-    "defaultMessage": "Bật âm",
-    "description": "Bật chuông cảnh báo từ thanh nổi Văn phòng 3D"
   },
   "shell.orgs.add": {
     "defaultMessage": "Thêm",
@@ -2211,6 +2255,10 @@
     "defaultMessage": "Bots",
     "description": "Nav: cài đặt bots"
   },
+  "shell.settings.nav.desk": {
+    "defaultMessage": "Bàn làm việc",
+    "description": "Nav: cấu hình Bàn làm việc Dev"
+  },
   "shell.settings.nav.orgs": {
     "defaultMessage": "Dự án",
     "description": "Nav: quản dự án (org)"
@@ -2306,14 +2354,6 @@
   "shell.settings.users": {
     "defaultMessage": "Quản lý người dùng",
     "description": "Mục quản lý user (admin)"
-  },
-  "shell.sound.mute-tip": {
-    "defaultMessage": "Tắt âm cảnh báo",
-    "description": "Tooltip nút tắt chuông thông báo"
-  },
-  "shell.sound.unmute-tip": {
-    "defaultMessage": "Bật âm cảnh báo",
-    "description": "Tooltip nút bật chuông thông báo"
   },
   "shell.telemetry.nav": {
     "defaultMessage": "Telemetry",

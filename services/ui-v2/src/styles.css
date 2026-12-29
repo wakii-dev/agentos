@@ -1587,11 +1587,88 @@ body,
   border: 1px solid rgba(251, 191, 36, 0.35);
 }
 .office-nav-pill {
-  transition: opacity 0.2s ease, transform 0.2s ease;
-  opacity: 0.86;
+  transition: opacity 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+  opacity: 0.9;
 }
 .office-nav-pill:hover {
   opacity: 1;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.office-dock-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  color: rgba(226, 232, 240, 0.9);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+.office-dock-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+.office-dock-btn:focus-visible {
+  outline: 2px solid var(--bbgo-accent, #22d3ee);
+  outline-offset: 1px;
+}
+.office-dock-btn.is-active {
+  background: rgba(34, 211, 238, 0.2);
+  color: #a5f3fc;
+}
+.office-dock-btn::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: rgba(11, 18, 32, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+.office-dock-btn:hover::after,
+.office-dock-btn:focus-visible::after {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+.office-dock-badge {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 9999px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+  box-shadow: 0 0 0 2px #0b1220;
+}
+.office-dock-badge.is-rose {
+  background: #f43f5e;
+}
+.office-dock-badge.is-amber {
+  background: #f59e0b;
+  color: #0b1220;
 }
 
 /* ── 2D Map bubble mini active task + hover quick actions ──────────────── */
