@@ -43,6 +43,10 @@
     "defaultMessage": "Hàng đợi",
     "description": "Bot queued tasks column"
   },
+  "shell.analytics.col-repo": {
+    "defaultMessage": "Repo / Loại",
+    "description": "Bot repo or kind column in report"
+  },
   "shell.analytics.col-status": {
     "defaultMessage": "Trạng thái",
     "description": "Bot status column"
@@ -50,6 +54,22 @@
   "shell.analytics.endpoint-unit": {
     "defaultMessage": "{n} endpoint",
     "description": "Webhook endpoint count with unit"
+  },
+  "shell.analytics.export-csv": {
+    "defaultMessage": "Xuất CSV",
+    "description": "Export analytics metrics as CSV button"
+  },
+  "shell.analytics.export-pdf": {
+    "defaultMessage": "Xuất PDF",
+    "description": "Export analytics report as PDF button"
+  },
+  "shell.analytics.exported": {
+    "defaultMessage": "Đã tải báo cáo {file}",
+    "description": "Confirmation notice after downloading report"
+  },
+  "shell.analytics.exporting-pdf": {
+    "defaultMessage": "Đang xuất PDF…",
+    "description": "Busy state while generating PDF report"
   },
   "shell.analytics.findings-count": {
     "defaultMessage": "{n} cảnh báo",
@@ -62,6 +82,10 @@
   "shell.analytics.gates-summary": {
     "defaultMessage": "{resolved} gate đã duyệt · {unassigned} chưa gán",
     "description": "Gates resolved and unassigned summary"
+  },
+  "shell.analytics.generated-at": {
+    "defaultMessage": "Thời điểm xuất",
+    "description": "Report export timestamp label"
   },
   "shell.analytics.idle-done-label": {
     "defaultMessage": "Hoàn thành / Nhàn rỗi",
@@ -87,6 +111,18 @@
     "defaultMessage": "Phân bổ Phase DAG thực tế",
     "description": "Phase breakdown chart title"
   },
+  "shell.analytics.phase-done-word": {
+    "defaultMessage": "xong",
+    "description": "Phase done word in report"
+  },
+  "shell.analytics.phase-fail-word": {
+    "defaultMessage": "lỗi",
+    "description": "Phase failed word in report"
+  },
+  "shell.analytics.phase-run-word": {
+    "defaultMessage": "chạy",
+    "description": "Phase running word in report"
+  },
   "shell.analytics.phase-stat": {
     "defaultMessage": "{done} xong · {running} chạy · {failed} lỗi / {total}",
     "description": "Phase stacked bar summary"
@@ -98,6 +134,10 @@
   "shell.analytics.refresh": {
     "defaultMessage": "Làm mới",
     "description": "Button"
+  },
+  "shell.analytics.source-label": {
+    "defaultMessage": "Nguồn dữ liệu",
+    "description": "Report data source label"
   },
   "shell.analytics.source-local": {
     "defaultMessage": "LOCAL DB",

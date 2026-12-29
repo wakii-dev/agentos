@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@types/three": "^0.188.0",
+    "jspdf": "^4.2.1",
     "three": "^0.188.0"
   }
 }

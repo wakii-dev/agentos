@@ -8,6 +8,7 @@ import {
   type WatchFinding,
 } from "@/lib/session";
 import type { BotBubble } from "@/lib/companyTypes";
+import { exportAnalyticsCsv, exportAnalyticsPdf, type AnalyticsExportPayload } from "@/lib/analyticsExport";
 
 const msgs = defineMessages({
   title: { id: "shell.analytics.title", defaultMessage: "Bảng thống kê vận hành & Hiệu suất Fleet", description: "Title" },
@@ -59,6 +60,16 @@ const msgs = defineMessages({
   colGate: { id: "shell.analytics.col-gate", defaultMessage: "Cần bạn (Gate)", description: "Bot pending gates column" },
   colActions: { id: "shell.analytics.col-actions", defaultMessage: "Thao tác", description: "Bot actions column" },
   openChat: { id: "shell.analytics.open-chat", defaultMessage: "Mở chat →", description: "Open bot chat button" },
+  exportCsv: { id: "shell.analytics.export-csv", defaultMessage: "Xuất CSV", description: "Export analytics metrics as CSV button" },
+  exportPdf: { id: "shell.analytics.export-pdf", defaultMessage: "Xuất PDF", description: "Export analytics report as PDF button" },
+  exportingPdf: { id: "shell.analytics.exporting-pdf", defaultMessage: "Đang xuất PDF…", description: "Busy state while generating PDF report" },
+  exportedNotice: { id: "shell.analytics.exported", defaultMessage: "Đã tải báo cáo {file}", description: "Confirmation notice after downloading report" },
+  generatedAtLabel: { id: "shell.analytics.generated-at", defaultMessage: "Thời điểm xuất", description: "Report export timestamp label" },
+  sourceFieldLabel: { id: "shell.analytics.source-label", defaultMessage: "Nguồn dữ liệu", description: "Report data source label" },
+  colRepoLabel: { id: "shell.analytics.col-repo", defaultMessage: "Repo / Loại", description: "Bot repo or kind column in report" },
+  phaseDoneWord: { id: "shell.analytics.phase-done-word", defaultMessage: "xong", description: "Phase done word in report" },
+  phaseRunWord: { id: "shell.analytics.phase-run-word", defaultMessage: "chạy", description: "Phase running word in report" },
+  phaseFailWord: { id: "shell.analytics.phase-fail-word", defaultMessage: "lỗi", description: "Phase failed word in report" },
 });
 
 export function AnalyticsDashboard({
@@ -76,6 +87,8 @@ export function AnalyticsDashboard({
   const [tickets, setTickets] = useState<TicketBoardRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -150,6 +163,68 @@ export function AnalyticsDashboard({
   const failedTasks = summary?.tasks.failed ?? 0;
   const taskChartTotal = Math.max(1, activeTasks + queuedTasks + completedTasks + failedTasks);
 
+  const buildExportPayload = useCallback((): AnalyticsExportPayload => ({
+    summary,
+    bots,
+    findings,
+    phaseBreakdown,
+    labels: {
+      reportTitle: t(msgs.title),
+      generatedAt: t(msgs.generatedAtLabel),
+      sourceLabel: t(msgs.sourceFieldLabel),
+      totalBots: t(msgs.totalBots),
+      workingBots: t(msgs.workingBots),
+      waitingBots: t(msgs.waitingBots),
+      completionRate: t(msgs.completionRate),
+      taskDistTitle: t(msgs.taskDistTitle),
+      phaseChartTitle: t(msgs.phaseChartTitle),
+      statusTitle: t(msgs.statusTitle),
+      pipelineTitle: t(msgs.pipelineTitle),
+      botBreakdownTitle: t(msgs.botBreakdownTitle),
+      taskActive: t(msgs.taskActiveLabel),
+      taskQueued: t(msgs.taskQueuedLabel),
+      taskDone: t(msgs.taskDoneLabel),
+      taskFailed: t(msgs.taskFailedLabel),
+      blocked: t(msgs.blockedLabel),
+      idleDone: t(msgs.idleDoneLabel),
+      findings: t(msgs.findingsLabel),
+      ticketsRunning: t(msgs.ticketsRunning),
+      ticketsEscalated: t(msgs.ticketsEscalated),
+      ticketsDone: t(msgs.ticketsDone),
+      webhooksActive: t(msgs.webhooksActive),
+      colBot: t(msgs.colBot),
+      colRepo: t(msgs.colRepoLabel),
+      colStatus: t(msgs.colStatus),
+      colActive: t(msgs.colActive),
+      colQueue: t(msgs.colQueue),
+      colDone: t(msgs.colDone),
+      colFailed: t(msgs.colFailed),
+      colGate: t(msgs.colGate),
+      phaseDone: t(msgs.phaseDoneWord),
+      phaseRunning: t(msgs.phaseRunWord),
+      phaseFailed: t(msgs.phaseFailWord),
+      noPhases: t(msgs.phaseChartEmpty),
+      noBots: t(msgs.botBreakdownEmpty),
+    },
+  }), [bots, findings, phaseBreakdown, summary]);
+
+  const handleExportCsv = () => {
+    setExportNotice(null);
+    const filename = exportAnalyticsCsv(buildExportPayload());
+    setExportNotice(t(msgs.exportedNotice, { file: filename }));
+  };
+
+  const handleExportPdf = () => {
+    setExportNotice(null);
+    setExportingPdf(true);
+    try {
+      const filename = exportAnalyticsPdf(buildExportPayload());
+      setExportNotice(t(msgs.exportedNotice, { file: filename }));
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-6" data-testid="analytics-dashboard">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
@@ -164,16 +239,45 @@ export function AnalyticsDashboard({
           </div>
           <p className="mt-0.5 text-xs bbgo-muted">{t(msgs.subtitle)}</p>
         </div>
-        <button
-          type="button"
-          onClick={() => void load()}
-          disabled={loading}
-          className="bbgo-chip cursor-pointer disabled:opacity-50"
-          data-testid="analytics-refresh-btn"
-        >
-          {loading ? t(msgs.syncing) : t(msgs.refresh)}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={loading && !summary && bots.length === 0}
+            className="bbgo-chip cursor-pointer disabled:opacity-50"
+            data-testid="analytics-export-csv-btn"
+          >
+            {t(msgs.exportCsv)}
+          </button>
+          <button
+            type="button"
+            onClick={handleExportPdf}
+            disabled={exportingPdf || (loading && !summary && bots.length === 0)}
+            className="bbgo-chip is-active cursor-pointer disabled:opacity-50"
+            data-testid="analytics-export-pdf-btn"
+          >
+            {exportingPdf ? t(msgs.exportingPdf) : t(msgs.exportPdf)}
+          </button>
+          <button
+            type="button"
+            onClick={() => void load()}
+            disabled={loading}
+            className="bbgo-chip cursor-pointer disabled:opacity-50"
+            data-testid="analytics-refresh-btn"
+          >
+            {loading ? t(msgs.syncing) : t(msgs.refresh)}
+          </button>
+        </div>
       </div>
+
+      {exportNotice && (
+        <div
+          className="rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-4 py-2.5 text-xs text-cyan-200"
+          data-testid="analytics-export-notice"
+        >
+          {exportNotice}
+        </div>
+      )}
 
       {error && (
         <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
