@@ -82,6 +82,7 @@ const SHORTCUT_GROUPS: Array<{
       { keys: "X", desc: "Random lại đội ngũ NPC & chỗ ngồi" },
       { keys: "A", desc: "Cả phòng họp vỗ tay hoan hô" },
       { keys: "U", desc: "Hiện / ẩn thanh điều hướng trên cùng" },
+      { keys: "Y", desc: "Add Pair — kết nối máy Orca từ xa" },
       { keys: "M / B / G", desc: "Bản đồ / Ticket Board / Cài đặt" },
       { keys: "? / H", desc: "Mở / đóng bảng phím tắt này" },
       { keys: "← / Esc", desc: "Quay lại / Đóng bảng & khung chat" },
@@ -190,6 +191,7 @@ export function VirtualOffice({
   const [botQuery, setBotQuery] = useState("");
   const [botCursor, setBotCursor] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const [labelsVisible, setLabelsVisible] = useState(true);
@@ -247,15 +249,21 @@ export function VirtualOffice({
   useEffect(() => {
     const el = mountRef.current;
     if (!el) return undefined;
-    const ctrl = new VirtualOfficeController(el, {
-      onSelectEmployee: (emp, fromUser) => {
-        setSelected(emp);
-        if (fromUser && emp && !emp.isNpc) {
-          onOpenChatRef.current(emp.botId);
-        }
-      },
-      onRosterChange: (list) => setRoster(list),
-    });
+    let ctrl: VirtualOfficeController;
+    try {
+      ctrl = new VirtualOfficeController(el, {
+        onSelectEmployee: (emp, fromUser) => {
+          setSelected(emp);
+          if (fromUser && emp && !emp.isNpc) {
+            onOpenChatRef.current(emp.botId);
+          }
+        },
+        onRosterChange: (list) => setRoster(list),
+      });
+    } catch {
+      queueMicrotask(() => setWebglUnavailable(true));
+      return undefined;
+    }
     controllerRef.current = ctrl;
     ctrl.syncBots(botsRef.current);
     showToast("Nhấn ? xem phím tắt • Ctrl+P mở list Bot • 1-6 góc nhìn", 4600);
@@ -605,6 +613,13 @@ export function VirtualOffice({
     <div className="relative h-full w-full overflow-hidden bg-[#111827]" data-testid="virtual-office-view">
       {/* Isolated WebGL canvas mount container (zero permanent control bars) */}
       <div ref={mountRef} className="absolute inset-0" />
+      {webglUnavailable && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6 text-center">
+          <div className="rounded-xl border border-white/10 bg-hud-bg/85 px-5 py-4 text-xs bbgo-muted">
+            Trình duyệt chưa hỗ trợ WebGL 3D — nhấn M để chuyển sang Bản đồ 2D hoặc Ctrl+P để mở danh sách Bot.
+          </div>
+        </div>
+      )}
 
       {/* Brief auto-fading shortcut confirmation toast */}
       {toast && (

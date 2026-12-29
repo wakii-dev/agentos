@@ -539,6 +539,22 @@
     "defaultMessage": "Organizations (dự án)",
     "description": "Tiêu đề quản org"
   },
+  "shell.pair.close": {
+    "defaultMessage": "Đóng",
+    "description": "Nút đóng modal"
+  },
+  "shell.pair.modal-hint": {
+    "defaultMessage": "Nhấn Esc hoặc ← để đóng",
+    "description": "Gợi ý phím đóng modal Add Pair"
+  },
+  "shell.pair.modal-title": {
+    "defaultMessage": "Add Pair — Kết nối Host Orca",
+    "description": "Tiêu đề modal Add Pair"
+  },
+  "shell.pair.nav": {
+    "defaultMessage": "+ Add Pair",
+    "description": "Nút mở modal pair host Orca"
+  },
   "shell.rai.enabled": {
     "defaultMessage": "Bật lớp nối hướng dẫn RAI MCP",
     "description": "Toggle bật RAI"

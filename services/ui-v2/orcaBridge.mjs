@@ -255,6 +255,100 @@ export function createOrcaBridge(opts = {}) {
     return envCache.promise;
   }
 
+  function invalidateEnvironmentCaches(envName = null) {
+    envCache.ts = 0;
+    if (!envName) {
+      remoteReposCache.clear();
+      remoteAgentsCache.clear();
+      remoteRunsCache.clear();
+      remoteTasksCache.clear();
+      remoteGatesCache.clear();
+      remoteDispatchCache.clear();
+      portalTerminalCache.clear();
+      sessionEnvMap.clear();
+      return;
+    }
+    remoteReposCache.delete(envName);
+    remoteAgentsCache.delete(envName);
+    remoteRunsCache.delete(envName);
+    portalTerminalCache.delete(envName);
+    for (const k of remoteTasksCache.keys()) {
+      if (k.startsWith(`${envName}:`)) remoteTasksCache.delete(k);
+    }
+    for (const k of remoteGatesCache.keys()) {
+      if (k.startsWith(`${envName}:`)) remoteGatesCache.delete(k);
+    }
+    for (const k of remoteDispatchCache.keys()) {
+      if (k.startsWith(`${envName}:`)) remoteDispatchCache.delete(k);
+    }
+    for (const [sid, mappedEnv] of sessionEnvMap.entries()) {
+      if (mappedEnv === envName) sessionEnvMap.delete(sid);
+    }
+  }
+
+  async function addEnvironment(name, pairingCode) {
+    const trimmedName = String(name || "").trim();
+    const trimmedCode = String(pairingCode || "").trim();
+    if (!trimmedName) {
+      const err = new Error("Tên host không được để trống");
+      err.code = "invalid_argument";
+      throw err;
+    }
+    if (trimmedName.toLowerCase() === "local") {
+      const err = new Error("Tên 'local' được hệ thống giữ riêng — vui lòng chọn tên khác");
+      err.code = "invalid_argument";
+      throw err;
+    }
+    if (!trimmedCode) {
+      const err = new Error("Pairing code không được để trống");
+      err.code = "invalid_argument";
+      throw err;
+    }
+    const res = await runCliJson(
+      ["environment", "add", "--name", trimmedName, "--pairing-code", trimmedCode],
+      15_000
+    );
+    invalidateEnvironmentCaches(trimmedName);
+    if (res?.environment?.name && res.environment.name !== trimmedName) {
+      invalidateEnvironmentCaches(res.environment.name);
+    }
+    syncOrcaPersistState();
+    const environments = await listEnvironments(true);
+    return {
+      environment: res?.environment || null,
+      updatedExisting: Boolean(res?.updatedExisting),
+      environments,
+    };
+  }
+
+  async function removeEnvironment(selector) {
+    const trimmed = String(selector || "").trim();
+    if (!trimmed || trimmed.toLowerCase() === "local") {
+      const err = new Error("Selector host không hợp lệ");
+      err.code = "invalid_argument";
+      throw err;
+    }
+    const res = await runCliJson(["environment", "rm", "--environment", trimmed], 8_000);
+    invalidateEnvironmentCaches(trimmed);
+    if (res?.removed?.name) invalidateEnvironmentCaches(res.removed.name);
+    if (res?.removed?.id) invalidateEnvironmentCaches(res.removed.id);
+    syncOrcaPersistState();
+    const environments = await listEnvironments(true);
+    return {
+      removed: res?.removed || null,
+      environments,
+    };
+  }
+
+  async function getPairingOffer(opts = {}) {
+    const args = ["pair"];
+    const targetAddress = opts?.address || (tunnelUrl ? tunnelUrl.replace(/^wss?:\/\//i, "") : `127.0.0.1:${port}`);
+    if (targetAddress) args.push("--address", targetAddress);
+    if (opts?.rotate) args.push("--rotate");
+    if (opts?.mobile) args.push("--mobile");
+    return runCliJson(args, 10_000);
+  }
+
   async function fetchRemoteCached(cacheMap, envName, ttlMs, cliArgs, cacheKey = envName) {
     const now = Date.now();
     let entry = cacheMap.get(cacheKey);
@@ -565,6 +659,7 @@ export function createOrcaBridge(opts = {}) {
 
   const PERSIST_FILES = [
     "orca-e2ee-keypair.json",
+    "orca-environments.json",
     "orca-devices.json",
     "host-installation.json",
     "orca-profile-index.json",
@@ -1724,6 +1819,9 @@ export function createOrcaBridge(opts = {}) {
     ensureStarted,
     probeAlive,
     listEnvironments,
+    addEnvironment,
+    removeEnvironment,
+    getPairingOffer,
     listAllRepos,
     listAllAgents,
     listAllTerminals,

@@ -279,9 +279,12 @@ function createStore() {
     terminalScrollbackRows: "int",
   };
 
+  const environments = [];
+
   return {
     users,
     orcaRepos,
+    environments,
     orgs,
     bots,
     orgBots,
@@ -410,6 +413,135 @@ export function createMockApiMiddleware(orca = null, backend = null) {
         agentsCount,
         environments,
         ...(backend ? { backend: backend.status() } : {}),
+      });
+    }
+
+    // ── Orca Remote Environments (Pair Host) ──
+    if (path === "/orca/environments" && method === "GET") {
+      if (orca) {
+        try {
+          const environments = await orca.listEnvironments(true);
+          return sendJson(res, 200, { environments });
+        } catch (err) {
+          return sendJson(res, 502, { detail: err?.message || "Không thể đọc danh sách host pair" });
+        }
+      }
+      return sendJson(res, 200, { environments: store.environments });
+    }
+
+    if (path === "/orca/environments" && method === "POST") {
+      if (!backend?.status().configured) {
+        const currentUser = getCurrentUser(req, store);
+        if (!currentUser) return sendJson(res, 401, { detail: "unauthorized" });
+        if (currentUser.role !== "admin") {
+          return sendJson(res, 403, { detail: "Chỉ quản trị viên mới có quyền thêm host pair" });
+        }
+      }
+      const body = await readJsonBody(req);
+      const name = String(body.name || "").trim();
+      const pairingCode = String(body.pairingCode || body.pairing_code || "").trim();
+      if (!name || !pairingCode) {
+        return sendJson(res, 400, { detail: "Vui lòng nhập đầy đủ Tên host và Pairing code" });
+      }
+      if (name.toLowerCase() === "local") {
+        return sendJson(res, 400, { detail: "Tên 'local' được hệ thống giữ riêng — vui lòng chọn tên khác" });
+      }
+      if (orca) {
+        try {
+          const result = await orca.addEnvironment(name, pairingCode);
+          return sendJson(res, 200, { ok: true, ...result });
+        } catch (err) {
+          const status = err?.code === "invalid_argument" ? 400 : 502;
+          return sendJson(res, status, { detail: err?.message || "Pair host thất bại" });
+        }
+      }
+      const existing = store.environments.find((e) => e.name === name);
+      if (existing) {
+        existing.updatedAt = Date.now();
+        return sendJson(res, 200, {
+          ok: true,
+          environment: existing,
+          updatedExisting: true,
+          environments: store.environments,
+        });
+      }
+      const created = {
+        id: `env-${Date.now().toString(36)}`,
+        name,
+        hostPlatform: "linux",
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      store.environments.push(created);
+      return sendJson(res, 200, {
+        ok: true,
+        environment: created,
+        updatedExisting: false,
+        environments: store.environments,
+      });
+    }
+
+    const envDeleteMatch = path.match(/^\/orca\/environments\/([^/]+)$/);
+    if (envDeleteMatch && method === "DELETE") {
+      if (!backend?.status().configured) {
+        const currentUser = getCurrentUser(req, store);
+        if (!currentUser) return sendJson(res, 401, { detail: "unauthorized" });
+        if (currentUser.role !== "admin") {
+          return sendJson(res, 403, { detail: "Chỉ quản trị viên mới có quyền gỡ host pair" });
+        }
+      }
+      const selector = decodeURIComponent(envDeleteMatch[1]);
+      if (orca) {
+        try {
+          const result = await orca.removeEnvironment(selector);
+          return sendJson(res, 200, { ok: true, ...result });
+        } catch (err) {
+          const status = err?.code === "invalid_argument" ? 400 : 502;
+          return sendJson(res, status, { detail: err?.message || "Gỡ host pair thất bại" });
+        }
+      }
+      const removed = store.environments.find((e) => e.id === selector || e.name === selector) || null;
+      store.environments = store.environments.filter((e) => e.id !== selector && e.name !== selector);
+      return sendJson(res, 200, { ok: true, removed, environments: store.environments });
+    }
+
+    if (path === "/orca/pair" && (method === "GET" || method === "POST")) {
+      if (!backend?.status().configured) {
+        const currentUser = getCurrentUser(req, store);
+        if (!currentUser) return sendJson(res, 401, { detail: "unauthorized" });
+        if (currentUser.role !== "admin") {
+          return sendJson(res, 403, { detail: "Chỉ quản trị viên mới có quyền tạo mã pair" });
+        }
+      }
+      const body = method === "POST" ? await readJsonBody(req) : {};
+      const rawAddress = String(
+        (method === "POST" ? body.address : url.searchParams.get("address")) || ""
+      ).trim();
+      if (rawAddress && (rawAddress.length > 256 || /[\r\n\0]/.test(rawAddress))) {
+        return sendJson(res, 400, { detail: "Địa chỉ endpoint không hợp lệ" });
+      }
+      const rotate =
+        method === "POST" ? Boolean(body.rotate) : url.searchParams.get("rotate") === "1";
+      const mobile =
+        method === "POST" ? Boolean(body.mobile) : url.searchParams.get("mobile") === "1";
+      if (orca) {
+        try {
+          const offer = await orca.getPairingOffer({
+            address: rawAddress || undefined,
+            rotate,
+            mobile,
+          });
+          return sendJson(res, 200, offer);
+        } catch (err) {
+          const status = err?.code === "invalid_argument" ? 400 : 502;
+          return sendJson(res, status, { detail: err?.message || "Không thể tạo pairing code" });
+        }
+      }
+      return sendJson(res, 200, {
+        available: true,
+        pairingUrl: "orca://pair?code=mock-pairing-code",
+        endpoint: rawAddress ? `ws://${rawAddress}` : "ws://127.0.0.1:6768",
+        deviceId: "mock-device",
       });
     }
 

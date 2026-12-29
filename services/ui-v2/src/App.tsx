@@ -5,6 +5,7 @@ import { useCompanySnapshot } from "@/lib/useCompanySnapshot";
 import { CompanyMap } from "@/components/company/CompanyMap";
 import { GatesBar } from "@/components/company/GatesBar";
 import { MyTasksDrawer } from "@/components/company/MyTasksDrawer";
+import { PairHostPanel } from "@/components/company/PairHostPanel";
 import { SessionPanel } from "@/components/company/SessionPanel";
 import { TicketForm } from "@/components/company/TicketForm";
 import type { OrcaStatus, PendingGate } from "@/lib/companyTypes";
@@ -28,6 +29,10 @@ const msgs = defineMessages({
   newTicket: { id: "shell.ticket.new", defaultMessage: "Tạo ticket", description: "Nút mở form tạo ticket harness" },
   defaultOrgName: { id: "shell.orgs.default-name", defaultMessage: "Dự án chính", description: "Tên org mặc định tự tạo khi admin chưa có org nào" },
   noOrgHint: { id: "shell.orgs.none", defaultMessage: "chưa có dự án — liên hệ quản trị", description: "Member chưa thuộc org nào" },
+  addPair: { id: "shell.pair.nav", defaultMessage: "+ Add Pair", description: "Nút mở modal pair host Orca" },
+  pairModalTitle: { id: "shell.pair.modal-title", defaultMessage: "Add Pair — Kết nối Host Orca", description: "Tiêu đề modal Add Pair" },
+  pairModalHint: { id: "shell.pair.modal-hint", defaultMessage: "Nhấn Esc hoặc ← để đóng", description: "Gợi ý phím đóng modal Add Pair" },
+  closeModal: { id: "shell.pair.close", defaultMessage: "Đóng", description: "Nút đóng modal" },
 });
 
 const FILTERS: (OrcaStatus | "all")[] = ["all", "working", "blocked", "waiting", "done"];
@@ -45,6 +50,7 @@ export default function App() {
   const [view, setView] = useState<"map" | "office" | "tickets" | "settings">("office");
   const [showMyTasks, setShowMyTasks] = useState(false);
   const [showTicketForm, setShowTicketForm] = useState(false);
+  const [showPairModal, setShowPairModal] = useState(false);
   const [topBarVisible, setTopBarVisible] = useState(false);
   const [gates, setGates] = useState<PendingGate[]>([]);
   const [findings, setFindings] = useState<WatchFinding[]>([]);
@@ -68,6 +74,13 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "Escape" && showPairModal) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        setShowPairModal(false);
+        return;
+      }
       const target = e.target as HTMLElement | null;
       if (
         target instanceof HTMLInputElement ||
@@ -98,17 +111,34 @@ export default function App() {
           viewHistoryRef.current.push(prev);
           return next;
         });
+      } else if (k === "y" && me?.role === "admin") {
+        e.preventDefault();
+        setShowPairModal((prev) => !prev);
       } else if (e.key === "Escape") {
+        if (showPairModal) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          setShowPairModal(false);
+          return;
+        }
         setShowMyTasks(false);
         setShowTicketForm(false);
       } else if (e.key === "ArrowLeft") {
-        if (showTicketForm) {
+        if (showPairModal) {
           e.preventDefault();
           e.stopPropagation();
+          e.stopImmediatePropagation();
+          setShowPairModal(false);
+        } else if (showTicketForm) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
           setShowTicketForm(false);
         } else if (showMyTasks) {
           e.preventDefault();
           e.stopPropagation();
+          e.stopImmediatePropagation();
           setShowMyTasks(false);
         } else if (view !== "office") {
           e.preventDefault();
@@ -124,7 +154,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [selectedId, showMyTasks, showTicketForm, view]);
+  }, [me?.role, selectedId, showMyTasks, showPairModal, showTicketForm, view]);
 
   useEffect(() => {
     fetchMe().then(setMe).catch(() => setMe(null));
@@ -259,6 +289,15 @@ export default function App() {
               {t(msgs.tickets)}
             </button>
           )}
+          {me.role === "admin" && (
+            <button
+              onClick={() => setShowPairModal(true)}
+              className="bbgo-chip bbgo-chip-orca"
+              data-testid="add-pair-nav-btn"
+            >
+              {t(msgs.addPair)}
+            </button>
+          )}
           {view !== "settings" && (
             <button onClick={() => navigateView("settings")} className="bbgo-chip" data-testid="settings-nav-btn">
               {t(msgs.settings)}
@@ -280,6 +319,34 @@ export default function App() {
       {showMyTasks && <MyTasksDrawer onClose={() => setShowMyTasks(false)} orgId={activeOrg?.id} />}
       {showTicketForm && activeOrg && (
         <TicketForm org={activeOrg} onClose={() => setShowTicketForm(false)} />
+      )}
+      {showPairModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-hud-bg/80 p-4 backdrop-blur-sm"
+          onClick={() => setShowPairModal(false)}
+          data-testid="add-pair-modal"
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-white/10 bg-hud-bg p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between gap-3 border-b border-white/10 pb-3">
+              <div>
+                <h2 className="text-base font-semibold bbgo-text">{t(msgs.pairModalTitle)}</h2>
+                <p className="text-xs bbgo-muted">{t(msgs.pairModalHint)}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPairModal(false)}
+                className="bbgo-chip text-xs"
+                data-testid="close-pair-modal-btn"
+              >
+                {t(msgs.closeModal)}
+              </button>
+            </div>
+            <PairHostPanel autoFocus />
+          </div>
+        </div>
       )}
 
       {view === "office" ? (

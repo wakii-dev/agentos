@@ -19,11 +19,24 @@
     "mobilePairingConnectionMode": "automatic"
   },
   {
-    "deviceId": "d7890aa5-ad15-4515-8ed4-8937d3f89129",
-    "tokenHash": "b512319c3db171bcbaf65202fc8d04bba107259df25f848a59f37481dc937dfc",
-    "name": "CLI 12/28/2026",
+    "deviceId": "b3292412-241b-4ec8-a854-bd659ddce53c",
+    "tokenHash": "111622d159f159ee5040b5f8d9e75529e0ebe76db6e6707b9b356907ea3f97fb",
+    "name": "CLI 12/29/2026",
     "scope": "runtime",
-    "pairedAt": 1798473878902,
+    "pairedAt": 1798506793422,
+    "lastSeenAt": 1798506852097,
+    "ticket": true,
+    "pairingReach": "network",
+    "ticketFirstSeenAt": 1798506852097,
+    "lastSourceClass": "loopback",
+    "mobilePairingConnectionMode": "automatic"
+  },
+  {
+    "deviceId": "0c85f3fa-b6c8-4151-94e9-fdc65d7a536f",
+    "tokenHash": "76a26b2bfe166f1b0aa5b521e9009971bb870bca572dee7ada81af92cc77bc4a",
+    "name": "CLI 12/29/2026",
+    "scope": "runtime",
+    "pairedAt": 1798507613537,
     "lastSeenAt": 0,
     "ticket": true,
     "pairingReach": "network"

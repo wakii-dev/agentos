@@ -267,32 +267,55 @@ export function createBackendSupervisor({ orcaDataDir } = {}) {
     return /^\/api\/chat\/[^/]+$/.test(pathname) || /^\/api\/bots\/[^/]+\/chat\/history$/.test(pathname);
   }
 
-  function verifySessionCookie(req, timeoutMs = 2500) {
+  function isBridgeProtectedPath(pathname) {
+    return isBridgeChatPath(pathname) || /^\/api\/orca\/(?:environments(?:\/[^/]+)?|pair)$/.test(pathname);
+  }
+
+  function verifySessionUser(req, timeoutMs = 2500) {
     return new Promise((resolve) => {
       const cookie = req.headers?.cookie || "";
       if (!cookie) {
-        resolve(false);
+        resolve(null);
         return;
       }
       const upstreamReq = http.get(
         `${API_BASE}/auth/me`,
         { timeout: timeoutMs, headers: { cookie } },
         (upstreamRes) => {
-          upstreamRes.resume();
-          resolve(upstreamRes.statusCode === 200);
+          let body = "";
+          upstreamRes.on("data", (chunk) => {
+            if (body.length < 4096) body += chunk.toString("utf8");
+          });
+          upstreamRes.on("end", () => {
+            if (upstreamRes.statusCode !== 200) {
+              resolve(null);
+              return;
+            }
+            try {
+              const parsed = JSON.parse(body);
+              resolve(parsed && typeof parsed === "object" ? parsed : { role: "member" });
+            } catch {
+              resolve({ role: "member" });
+            }
+          });
         },
       );
-      upstreamReq.on("error", () => resolve(false));
+      upstreamReq.on("error", () => resolve(null));
       upstreamReq.on("timeout", () => {
         upstreamReq.destroy();
-        resolve(false);
+        resolve(null);
       });
     });
+  }
+
+  async function verifySessionCookie(req, timeoutMs = 2500) {
+    return Boolean(await verifySessionUser(req, timeoutMs));
   }
 
   function isLocalOnlyPath(pathname) {
     if (!pathname.startsWith("/api/")) return true;
     if (ORCA_BRIDGE_ONLY_PATHS.has(pathname)) return true;
+    if (/^\/api\/orca\/(?:environments(?:\/[^/]+)?|pair)$/.test(pathname)) return true;
     if (pathname === "/api/company/live") return true;
     return false;
   }
@@ -374,9 +397,11 @@ export function createBackendSupervisor({ orcaDataDir } = {}) {
   return {
     ensureStarted,
     isBridgeChatPath,
+    isBridgeProtectedPath,
     isLocalOnlyPath,
     shouldProxyPath,
     verifySessionCookie,
+    verifySessionUser,
     waitUntilReady,
     proxyRequest,
     status,

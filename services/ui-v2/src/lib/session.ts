@@ -136,6 +136,95 @@ export async function fetchOrcaRepos(): Promise<OrcaRepo[]> {
   return body.repos ?? [];
 }
 
+export type OrcaEnvironment = {
+  id: string;
+  name: string;
+  hostPlatform?: string | null;
+  endpoint?: string | null;
+  runtimeId?: string | null;
+  createdAt?: number | string | null;
+  updatedAt?: number | string | null;
+  lastUsedAt?: number | string | null;
+};
+
+export async function fetchOrcaEnvironments(): Promise<OrcaEnvironment[]> {
+  const res = await fetch(`${API_BASE}/orca/environments`, { credentials: "include" });
+  if (!res.ok) throw new Error(await readApiError(res, `environments ${res.status}`));
+  const body = (await res.json()) as { environments?: OrcaEnvironment[] };
+  return body.environments ?? [];
+}
+
+export async function addOrcaEnvironment(input: {
+  name: string;
+  pairingCode: string;
+}): Promise<{
+  ok: boolean;
+  environment: OrcaEnvironment | null;
+  updatedExisting?: boolean;
+  environments: OrcaEnvironment[];
+}> {
+  const res = await fetch(`${API_BASE}/orca/environments`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `pair ${res.status}`));
+  }
+  return (await res.json()) as {
+    ok: boolean;
+    environment: OrcaEnvironment | null;
+    updatedExisting?: boolean;
+    environments: OrcaEnvironment[];
+  };
+}
+
+export async function removeOrcaEnvironment(selector: string): Promise<{
+  ok: boolean;
+  environments: OrcaEnvironment[];
+}> {
+  const res = await fetch(`${API_BASE}/orca/environments/${encodeURIComponent(selector)}`, {
+    method: "DELETE",
+    credentials: "include",
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `unpair ${res.status}`));
+  }
+  return (await res.json()) as {
+    ok: boolean;
+    environments: OrcaEnvironment[];
+  };
+}
+
+export type OrcaPairingOffer = {
+  available: boolean;
+  scope?: string | null;
+  pairingUrl?: string | null;
+  endpoint?: string | null;
+  deviceId?: string | null;
+  webClientUrl?: string | null;
+  reason?: string | null;
+  guidance?: string | null;
+};
+
+export async function createOrcaPairingOffer(input?: {
+  address?: string;
+  rotate?: boolean;
+  mobile?: boolean;
+}): Promise<OrcaPairingOffer> {
+  const res = await fetch(`${API_BASE}/orca/pair`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(input ?? {}),
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `pair offer ${res.status}`));
+  }
+  return (await res.json()) as OrcaPairingOffer;
+}
+
 /** Danh sách bots/agents/terminals thật trên Orca cho trang Cài đặt > Bots. */
 export type OrcaBotRow = {
   id: string;
