@@ -1179,6 +1179,94 @@
     "defaultMessage": "Dự án",
     "description": "Nav: quản dự án (org)"
   },
+  "shell.pair.add-title": {
+    "defaultMessage": "Kết nối máy Orca từ xa",
+    "description": "Tiêu đề form thêm host"
+  },
+  "shell.pair.code-label": {
+    "defaultMessage": "Mã ghép nối (pairing code)",
+    "description": "Nhãn pairing code"
+  },
+  "shell.pair.code-ph": {
+    "defaultMessage": "Dán pairing code hoặc orca://pair/…",
+    "description": "Placeholder pairing code"
+  },
+  "shell.pair.copied": {
+    "defaultMessage": "Đã chép!",
+    "description": "Đã sao chép pairing URL"
+  },
+  "shell.pair.copy": {
+    "defaultMessage": "Sao chép",
+    "description": "Nút copy pairing URL"
+  },
+  "shell.pair.empty": {
+    "defaultMessage": "Chưa có máy Orca từ xa nào được ghép nối.",
+    "description": "Danh sách host rỗng"
+  },
+  "shell.pair.list-title": {
+    "defaultMessage": "Danh sách máy đã ghép nối",
+    "description": "Tiêu đề danh sách environment"
+  },
+  "shell.pair.load-err": {
+    "defaultMessage": "Không tải được danh sách host đã ghép nối",
+    "description": "Lỗi tải danh sách"
+  },
+  "shell.pair.name-label": {
+    "defaultMessage": "Tên máy (host alias)",
+    "description": "Nhãn tên máy"
+  },
+  "shell.pair.name-ph": {
+    "defaultMessage": "Ví dụ: mac-studio-hn",
+    "description": "Placeholder tên máy"
+  },
+  "shell.pair.offer-create": {
+    "defaultMessage": "Tạo pairing code",
+    "description": "Nút tạo pairing offer"
+  },
+  "shell.pair.offer-creating": {
+    "defaultMessage": "Đang tạo mã…",
+    "description": "Đang tạo pairing offer"
+  },
+  "shell.pair.offer-rotate": {
+    "defaultMessage": "Xoay mã mới",
+    "description": "Nút xoay pairing code"
+  },
+  "shell.pair.offer-title": {
+    "defaultMessage": "Chia sẻ mã ghép nối của máy này",
+    "description": "Tiêu đề tạo pairing offer"
+  },
+  "shell.pair.offer-unavailable": {
+    "defaultMessage": "Chưa thể tạo pairing offer.",
+    "description": "Không khả dụng"
+  },
+  "shell.pair.paired-ok": {
+    "defaultMessage": "Đã ghép nối host \"{name}\" thành công.",
+    "description": "Thông báo ghép nối thành công"
+  },
+  "shell.pair.remove": {
+    "defaultMessage": "Gỡ kết nối",
+    "description": "Nút gỡ environment"
+  },
+  "shell.pair.removing": {
+    "defaultMessage": "Đang gỡ…",
+    "description": "Đang gỡ environment"
+  },
+  "shell.pair.submit": {
+    "defaultMessage": "Ghép nối ngay",
+    "description": "Nút ghép nối host"
+  },
+  "shell.pair.submitting": {
+    "defaultMessage": "Đang ghép nối…",
+    "description": "Nút đang ghép nối"
+  },
+  "shell.pair.subtitle": {
+    "defaultMessage": "Kết nối máy chủ Orca từ xa bằng pairing code hoặc tạo mã mời cho máy khác ghép vào.",
+    "description": "Mô tả ngắn Pair Host"
+  },
+  "shell.pair.title": {
+    "defaultMessage": "Ghép nối máy Orca (Pair Host)",
+    "description": "Tiêu đề màn Pair Host"
+  },
   "shell.settings.nav.pair": {
     "defaultMessage": "Pair Host",
     "description": "Nav: ghép nối máy Orca từ xa"

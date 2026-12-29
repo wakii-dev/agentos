@@ -36,6 +36,8 @@ const msgs = defineMessages({
   defaultOrgName: { id: "shell.orgs.default-name", defaultMessage: "Dự án chính", description: "Tên org mặc định tự tạo khi admin chưa có org nào" },
   noOrgHint: { id: "shell.orgs.none", defaultMessage: "chưa có dự án — liên hệ quản trị", description: "Member chưa thuộc org nào" },
   simTrigger: { id: "shell.sim.trigger", defaultMessage: "Chạy mô phỏng DAG", description: "Nút mở mô phỏng đa agent" },
+  analyticsTrigger: { id: "shell.analytics.trigger", defaultMessage: "Analytics", description: "Button" },
+  healTrigger: { id: "shell.heal.trigger", defaultMessage: "Self-Heal", description: "Button" },
 });
 
 const FILTERS: (OrcaStatus | "all")[] = ["all", "working", "blocked", "waiting", "done"];
@@ -529,7 +531,7 @@ export default function App() {
           className="flex items-center gap-2 rounded-full border border-emerald-500/30 bg-[#0d1424]/90 px-3 py-1.5 text-xs font-mono text-emerald-300 shadow-xl backdrop-blur-md hover:bg-emerald-500/20"
           data-testid="open-analytics-btn"
         >
-          <span>📊 Analytics</span>
+          <span>📊 {t(msgs.analyticsTrigger)}</span>
         </button>
         <button
           type="button"
@@ -537,7 +539,7 @@ export default function App() {
           className="flex items-center gap-2 rounded-full border border-amber-500/30 bg-[#0d1424]/90 px-3 py-1.5 text-xs font-mono text-amber-300 shadow-xl backdrop-blur-md hover:bg-amber-500/20"
           data-testid="open-watchdog-btn"
         >
-          <span>🛡️ Self-Heal</span>
+          <span>🛡️ {t(msgs.healTrigger)}</span>
         </button>
       </div>
 

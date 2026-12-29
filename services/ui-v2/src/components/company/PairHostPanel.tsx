@@ -1,6 +1,5 @@
-/* eslint-disable formatjs/no-literal-string-in-jsx */
-import { useCallback, useEffect, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { defineMessages, t } from "@/lib/i18n";
 import {
   addOrcaEnvironment,
   createOrcaPairingOffer,
@@ -10,76 +9,88 @@ import {
   type OrcaPairingOffer,
 } from "@/lib/session";
 
-type PairHostPanelProps = {
-  autoFocus?: boolean;
-  onChanged?: () => void;
-};
+const msgs = defineMessages({
+  title: { id: "shell.pair.title", defaultMessage: "Ghép nối máy Orca (Pair Host)", description: "Tiêu đề màn Pair Host" },
+  subtitle: { id: "shell.pair.subtitle", defaultMessage: "Kết nối máy chủ Orca từ xa bằng pairing code hoặc tạo mã mời cho máy khác ghép vào.", description: "Mô tả ngắn Pair Host" },
+  addTitle: { id: "shell.pair.add-title", defaultMessage: "Kết nối máy Orca từ xa", description: "Tiêu đề form thêm host" },
+  nameLabel: { id: "shell.pair.name-label", defaultMessage: "Tên máy (host alias)", description: "Nhãn tên máy" },
+  namePh: { id: "shell.pair.name-ph", defaultMessage: "Ví dụ: mac-studio-hn", description: "Placeholder tên máy" },
+  codeLabel: { id: "shell.pair.code-label", defaultMessage: "Mã ghép nối (pairing code)", description: "Nhãn pairing code" },
+  codePh: { id: "shell.pair.code-ph", defaultMessage: "Dán pairing code hoặc orca://pair/…", description: "Placeholder pairing code" },
+  submit: { id: "shell.pair.submit", defaultMessage: "Ghép nối ngay", description: "Nút ghép nối host" },
+  submitting: { id: "shell.pair.submitting", defaultMessage: "Đang ghép nối…", description: "Nút đang ghép nối" },
+  pairedOk: { id: "shell.pair.paired-ok", defaultMessage: "Đã ghép nối host \"{name}\" thành công.", description: "Thông báo ghép nối thành công" },
+  listTitle: { id: "shell.pair.list-title", defaultMessage: "Danh sách máy đã ghép nối", description: "Tiêu đề danh sách environment" },
+  empty: { id: "shell.pair.empty", defaultMessage: "Chưa có máy Orca từ xa nào được ghép nối.", description: "Danh sách host rỗng" },
+  remove: { id: "shell.pair.remove", defaultMessage: "Gỡ kết nối", description: "Nút gỡ environment" },
+  removing: { id: "shell.pair.removing", defaultMessage: "Đang gỡ…", description: "Đang gỡ environment" },
+  offerTitle: { id: "shell.pair.offer-title", defaultMessage: "Chia sẻ mã ghép nối của máy này", description: "Tiêu đề tạo pairing offer" },
+  offerCreate: { id: "shell.pair.offer-create", defaultMessage: "Tạo pairing code", description: "Nút tạo pairing offer" },
+  offerRotate: { id: "shell.pair.offer-rotate", defaultMessage: "Xoay mã mới", description: "Nút xoay pairing code" },
+  offerCreating: { id: "shell.pair.offer-creating", defaultMessage: "Đang tạo mã…", description: "Đang tạo pairing offer" },
+  offerUnavailable: { id: "shell.pair.offer-unavailable", defaultMessage: "Chưa thể tạo pairing offer.", description: "Không khả dụng" },
+  copy: { id: "shell.pair.copy", defaultMessage: "Sao chép", description: "Nút copy pairing URL" },
+  copied: { id: "shell.pair.copied", defaultMessage: "Đã chép!", description: "Đã sao chép pairing URL" },
+  loadErr: { id: "shell.pair.load-err", defaultMessage: "Không tải được danh sách host đã ghép nối", description: "Lỗi tải danh sách" },
+});
 
-export function PairHostPanel({ autoFocus = false, onChanged }: PairHostPanelProps) {
-  const queryClient = useQueryClient();
-  const [environments, setEnvironments] = useState<OrcaEnvironment[]>([]);
-  const [loadingList, setLoadingList] = useState(true);
+export function PairHostPanel({ autoFocus = false }: { autoFocus?: boolean }) {
+  const [envs, setEnvs] = useState<OrcaEnvironment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
   const [name, setName] = useState("");
   const [pairingCode, setPairingCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [removingKey, setRemovingKey] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
 
-  const [offerAddress, setOfferAddress] = useState("");
-  const [offerLoading, setOfferLoading] = useState(false);
-  const [offerError, setOfferError] = useState<string | null>(null);
   const [offer, setOffer] = useState<OrcaPairingOffer | null>(null);
-  const [copiedOffer, setCopiedOffer] = useState(false);
+  const [offerBusy, setOfferBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
 
-  const loadEnvironments = useCallback(async () => {
-    setLoadingList(true);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+
+  const loadEnvs = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     try {
       const list = await fetchOrcaEnvironments();
-      setEnvironments(list);
+      setEnvs(list);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không tải được danh sách host đã pair");
+      setError(err instanceof Error ? err.message : t(msgs.loadErr));
     } finally {
-      setLoadingList(false);
+      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadEnvironments();
-  }, [loadEnvironments]);
+    void loadEnvs();
+  }, [loadEnvs]);
 
-  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    if (autoFocus) {
+      nameInputRef.current?.focus();
+    }
+  }, [autoFocus]);
+
+  async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError(null);
-    setSuccess(null);
-
-    const trimmedName = name.trim();
-    const trimmedCode = pairingCode.trim();
-    if (!trimmedName || !trimmedCode) {
-      setError("Vui lòng nhập đầy đủ tên host và pairing code.");
-      return;
-    }
-    if (trimmedName.toLowerCase() === "local") {
-      setError("Tên 'local' được hệ thống giữ riêng — vui lòng chọn tên khác.");
-      return;
-    }
-
+    if (!name.trim() || !pairingCode.trim()) return;
     setSubmitting(true);
+    setError(null);
+    setFeedback(null);
     try {
-      const res = await addOrcaEnvironment({ name: trimmedName, pairingCode: trimmedCode });
-      setEnvironments(res.environments ?? []);
+      const res = await addOrcaEnvironment({
+        name: name.trim(),
+        pairingCode: pairingCode.trim(),
+      });
+      setEnvs(res.environments ?? []);
+      setFeedback(t(msgs.pairedOk, { name: res.environment?.name ?? name.trim() }));
       setName("");
       setPairingCode("");
-      const savedName = res.environment?.name || trimmedName;
-      setSuccess(
-        res.updatedExisting
-          ? `Đã cập nhật kết nối tới host "${savedName}".`
-          : `Đã pair thành công host "${savedName}".`
-      );
-      void queryClient.invalidateQueries({ queryKey: ["company-snapshot"] });
-      onChanged?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Pair host thất bại");
+      setError(err instanceof Error ? err.message : t(msgs.loadErr));
     } finally {
       setSubmitting(false);
     }
@@ -87,261 +98,187 @@ export function PairHostPanel({ autoFocus = false, onChanged }: PairHostPanelPro
 
   async function onRemove(env: OrcaEnvironment) {
     const selector = env.id || env.name;
-    if (!selector) return;
+    setRemovingId(selector);
     setError(null);
-    setSuccess(null);
-    setRemovingKey(selector);
     try {
       const res = await removeOrcaEnvironment(selector);
-      setEnvironments(res.environments ?? []);
-      setSuccess(`Đã gỡ host "${env.name}".`);
-      void queryClient.invalidateQueries({ queryKey: ["company-snapshot"] });
-      onChanged?.();
+      setEnvs(res.environments ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể gỡ host pair");
+      setError(err instanceof Error ? err.message : t(msgs.loadErr));
     } finally {
-      setRemovingKey(null);
+      setRemovingId(null);
     }
   }
 
-  async function onGenerateOffer(rotate = false) {
-    setOfferError(null);
-    setCopiedOffer(false);
-    setOfferLoading(true);
+  async function onCreateOffer(rotate = false) {
+    setOfferBusy(true);
+    setError(null);
+    setCopied(false);
     try {
-      const res = await createOrcaPairingOffer({
-        address: offerAddress.trim() || undefined,
-        rotate,
-      });
+      const res = await createOrcaPairingOffer({ rotate });
       setOffer(res);
-      if (!res.available) {
-        setOfferError(res.guidance || res.reason || "Máy này chưa mở địa chỉ pair công khai.");
-      }
     } catch (err) {
-      setOfferError(err instanceof Error ? err.message : "Không thể tạo pairing code");
+      setError(err instanceof Error ? err.message : t(msgs.offerUnavailable));
     } finally {
-      setOfferLoading(false);
+      setOfferBusy(false);
     }
   }
 
-  async function onCopyOffer() {
-    if (!offer?.pairingUrl) return;
+  async function onCopyOffer(url: string) {
     try {
-      await navigator.clipboard.writeText(offer.pairingUrl);
-      setCopiedOffer(true);
-      window.setTimeout(() => setCopiedOffer(false), 2000);
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
     } catch {
-      setOfferError("Không copy được tự động — hãy chọn đoạn mã và sao chép thủ công.");
+      /* clipboard blocked */
     }
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(320px,420px)_1fr]">
-        <section className="bbgo-card p-5">
-          <div className="bbgo-card-head">
-            <h2 className="bbgo-text">Add Pair (Kết nối máy Orca)</h2>
-          </div>
-          <p className="bbgo-muted mb-4 text-xs leading-relaxed">
-            Dán mã pairing code từ máy chạy Orca khác (<code className="text-hud-amber">orca pair</code>) để
-            đồng bộ bot, repo và chat trực tiếp trên portal.
-          </p>
+    <div className="flex flex-col gap-5" data-testid="pair-host-panel">
+      <section className="bbgo-card p-5">
+        <div className="bbgo-card-head">
+          <h2 className="bbgo-text font-semibold">{t(msgs.title)}</h2>
+          <span className="bbgo-count-chip">{envs.length}</span>
+        </div>
+        <p className="mt-1 text-xs bbgo-muted">{t(msgs.subtitle)}</p>
 
-          <form onSubmit={onSubmit} className="flex flex-col gap-3">
-            <label className="flex flex-col gap-1">
-              <span className="bbgo-muted text-xs">Tên host (dùng nội bộ, không dùng &quot;local&quot;)</span>
+        <form onSubmit={onSubmit} className="mt-4 flex flex-col gap-3">
+          <h3 className="text-xs font-semibold uppercase tracking-wide bbgo-muted">{t(msgs.addTitle)}</h3>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="flex flex-col gap-1 text-xs">
+              <span className="bbgo-muted">{t(msgs.nameLabel)}</span>
               <input
+                ref={nameInputRef}
                 type="text"
                 required
-                autoFocus={autoFocus}
-                placeholder="vd: mac-studio, vps-prod"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
+                placeholder={t(msgs.namePh)}
+                className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm bbgo-text outline-none"
                 data-testid="pair-host-name-input"
-                className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm bbgo-text outline-none focus:border-hud-amber/50"
               />
             </label>
-
-            <label className="flex flex-col gap-1">
-              <span className="bbgo-muted text-xs">Pairing code</span>
+            <label className="flex flex-col gap-1 text-xs">
+              <span className="bbgo-muted">{t(msgs.codeLabel)}</span>
               <input
                 type="text"
                 required
-                placeholder="orca://pair?code=..."
                 value={pairingCode}
                 onChange={(e) => setPairingCode(e.target.value)}
-                data-testid="pair-code-input"
-                className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 font-mono text-xs bbgo-text outline-none focus:border-hud-amber/50"
+                placeholder={t(msgs.codePh)}
+                className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 font-mono text-sm bbgo-text outline-none"
+                data-testid="pair-host-code-input"
               />
             </label>
-
-            <div className="flex items-center gap-2 pt-1">
-              <button
-                type="submit"
-                disabled={submitting}
-                data-testid="add-pair-submit"
-                className="bbgo-chip bbgo-chip-orca cursor-pointer disabled:opacity-50"
-              >
-                {submitting ? "Đang pair..." : "+ Add Pair"}
-              </button>
-            </div>
-
-            {error && (
-              <div
-                role="alert"
-                data-testid="pair-error"
-                className="rounded-lg border border-status-err/30 bg-status-err-bg px-3 py-2 text-xs text-status-err"
-              >
-                {error}
-              </div>
-            )}
-            {success && (
-              <div
-                role="status"
-                data-testid="pair-success"
-                className="rounded-lg border border-status-ok/30 bg-status-ok-bg px-3 py-2 text-xs text-status-ok"
-              >
-                {success}
-              </div>
-            )}
-          </form>
-        </section>
-
-        <section className="bbgo-card p-5">
-          <div className="bbgo-card-head">
-            <h2 className="bbgo-text">Hosts đã pair</h2>
-            <div className="flex items-center gap-2">
-              <span className="bbgo-count-chip" data-testid="paired-hosts-count">
-                {environments.length}
-              </span>
-              <button
-                type="button"
-                onClick={() => void loadEnvironments()}
-                disabled={loadingList}
-                className="bbgo-chip text-xs"
-              >
-                {loadingList ? "Đang tải..." : "Làm mới"}
-              </button>
-            </div>
           </div>
-
-          {environments.length === 0 ? (
-            <div className="bbgo-muted rounded-lg border border-dashed border-white/10 px-4 py-6 text-center text-xs">
-              {loadingList
-                ? "Đang kiểm tra các host đã pair..."
-                : "Chưa có host từ xa nào được pair. Nhập tên host và pairing code ở khung bên cạnh để thêm."}
-            </div>
-          ) : (
-            <ul className="flex flex-col gap-2 text-sm">
-              {environments.map((env) => {
-                const key = env.id || env.name;
-                const isRemoving = removingKey === key;
-                return (
-                  <li
-                    key={key}
-                    className="bbgo-item-row min-w-0 justify-between gap-3"
-                    data-testid={`paired-host-${env.name}`}
-                  >
-                    <span className="bbgo-avatar">{env.name.slice(0, 1).toUpperCase()}</span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="bbgo-text truncate font-medium">{env.name}</span>
-                        {env.hostPlatform && (
-                          <span className="bbgo-chip px-1.5 py-0.5 text-[10px]">{env.hostPlatform}</span>
-                        )}
-                      </div>
-                      <div className="bbgo-muted truncate font-mono text-[11px]">
-                        {env.endpoint ? `${env.endpoint} • ` : ""}
-                        id: {env.id}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={isRemoving}
-                      onClick={() => void onRemove(env)}
-                      data-testid={`remove-pair-${env.name}`}
-                      className="bbgo-chip shrink-0 border-status-err/30 text-xs text-status-err hover:bg-status-err-bg disabled:opacity-50"
-                    >
-                      {isRemoving ? "Đang gỡ..." : "Gỡ pair"}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-      </div>
+          <div className="flex items-center gap-3">
+            <button
+              type="submit"
+              disabled={submitting || !name.trim() || !pairingCode.trim()}
+              className="bbgo-chip is-accent cursor-pointer disabled:opacity-50"
+              data-testid="pair-host-submit"
+            >
+              {submitting ? t(msgs.submitting) : t(msgs.submit)}
+            </button>
+            {feedback && <span className="text-xs text-emerald-400">{feedback}</span>}
+            {error && <span role="alert" className="text-xs text-rose-400">{error}</span>}
+          </div>
+        </form>
+      </section>
 
       <section className="bbgo-card p-5">
         <div className="bbgo-card-head">
-          <h2 className="bbgo-text">Tạo Pairing Code của máy này</h2>
+          <h3 className="bbgo-text font-semibold">{t(msgs.listTitle)}</h3>
+          <span className="bbgo-count-chip">{envs.length}</span>
         </div>
-        <p className="bbgo-muted mb-3 text-xs leading-relaxed">
-          Tạo mã <code className="text-hud-amber">orca://pair?code=...</code> để máy Orca khác kết nối vào runtime hiện tại.
-        </p>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="text"
-            placeholder="Địa chỉ host/IP hoặc tunnel (tùy chọn, vd: 100.64.1.20:6768)"
-            value={offerAddress}
-            onChange={(e) => setOfferAddress(e.target.value)}
-            data-testid="pair-offer-address-input"
-            className="min-w-[240px] flex-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs bbgo-text outline-none focus:border-hud-amber/50"
-          />
-          <button
-            type="button"
-            disabled={offerLoading}
-            onClick={() => void onGenerateOffer(false)}
-            data-testid="generate-pair-code-btn"
-            className="bbgo-chip bbgo-chip-orca text-xs disabled:opacity-50"
-          >
-            {offerLoading ? "Đang tạo..." : "Lấy Pairing Code"}
-          </button>
-          <button
-            type="button"
-            disabled={offerLoading}
-            onClick={() => void onGenerateOffer(true)}
-            data-testid="rotate-pair-code-btn"
-            className="bbgo-chip text-xs disabled:opacity-50"
-          >
-            Đổi mã mới
-          </button>
-        </div>
-
-        {offerError && (
-          <div
-            role="alert"
-            data-testid="pair-offer-error"
-            className="mt-3 rounded-lg border border-status-err/30 bg-status-err-bg px-3 py-2 text-xs text-status-err"
-          >
-            {offerError}
-          </div>
+        {loading ? (
+          <div className="py-4 text-xs bbgo-muted">…</div>
+        ) : envs.length === 0 ? (
+          <p className="py-4 text-xs bbgo-muted" data-testid="pair-host-empty">{t(msgs.empty)}</p>
+        ) : (
+          <ul className="mt-3 divide-y divide-white/8">
+            {envs.map((env) => {
+              const selector = env.id || env.name;
+              return (
+                <li
+                  key={selector}
+                  className="flex items-center justify-between gap-3 py-2.5"
+                  data-testid={`pair-env-${selector}`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                      <span className="truncate text-sm font-semibold bbgo-text">{env.name}</span>
+                      {env.hostPlatform && (
+                        <span className="bbgo-chip text-[10px]">{env.hostPlatform}</span>
+                      )}
+                    </div>
+                    {env.endpoint && (
+                      <p className="mt-0.5 truncate font-mono text-xs bbgo-muted">{env.endpoint}</p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={removingId === selector}
+                    onClick={() => void onRemove(env)}
+                    className="bbgo-task-mini-btn text-rose-300 hover:bg-rose-500/20"
+                    data-testid={`pair-env-remove-${selector}`}
+                  >
+                    {removingId === selector ? t(msgs.removing) : t(msgs.remove)}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         )}
+      </section>
 
-        {offer?.available && offer.pairingUrl && (
-          <div className="mt-3 flex flex-col gap-2 rounded-lg border border-white/10 bg-white/5 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="bbgo-muted text-xs">
-                Endpoint: <span className="bbgo-text font-mono">{offer.endpoint || "auto"}</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => void onCopyOffer()}
-                data-testid="copy-pair-code-btn"
-                className="bbgo-chip text-xs"
-              >
-                {copiedOffer ? "Đã copy!" : "Copy mã"}
-              </button>
-            </div>
-            <input
-              type="text"
-              readOnly
-              value={offer.pairingUrl}
-              onFocus={(e) => e.currentTarget.select()}
-              data-testid="pair-offer-url"
-              className="w-full rounded border border-white/10 bg-hud-bg px-2.5 py-1.5 font-mono text-[11px] bbgo-text outline-none"
-            />
+      <section className="bbgo-card p-5">
+        <div className="bbgo-card-head">
+          <h3 className="bbgo-text font-semibold">{t(msgs.offerTitle)}</h3>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={offerBusy}
+            onClick={() => void onCreateOffer(false)}
+            className="bbgo-chip cursor-pointer"
+            data-testid="pair-offer-create"
+          >
+            {offerBusy ? t(msgs.offerCreating) : t(msgs.offerCreate)}
+          </button>
+          {offer?.available && (
+            <button
+              type="button"
+              disabled={offerBusy}
+              onClick={() => void onCreateOffer(true)}
+              className="bbgo-chip cursor-pointer"
+              data-testid="pair-offer-rotate"
+            >
+              {t(msgs.offerRotate)}
+            </button>
+          )}
+        </div>
+        {offer && (
+          <div className="mt-3 rounded-lg border border-white/10 bg-white/5 p-3 text-xs">
+            {offer.available && offer.pairingUrl ? (
+              <div className="flex items-center justify-between gap-2">
+                <code className="min-w-0 flex-1 truncate font-mono text-cyan-300">
+                  {offer.pairingUrl}
+                </code>
+                <button
+                  type="button"
+                  onClick={() => void onCopyOffer(offer.pairingUrl!)}
+                  className="bbgo-task-mini-btn shrink-0"
+                  data-testid="pair-offer-copy"
+                >
+                  {copied ? t(msgs.copied) : t(msgs.copy)}
+                </button>
+              </div>
+            ) : (
+              <p className="bbgo-muted">{offer.guidance || offer.reason || t(msgs.offerUnavailable)}</p>
+            )}
           </div>
         )}
       </section>
