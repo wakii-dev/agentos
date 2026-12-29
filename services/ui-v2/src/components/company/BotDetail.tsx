@@ -27,14 +27,17 @@ const msgs = defineMessages({
   taskResult: { id: "shell.botd.task-result", defaultMessage: "kết quả", description: "Nhãn kết quả task" },
   chatNote: { id: "shell.botd.chat-note", defaultMessage: "Chat trực tiếp trong panel phiên (click bubble).", description: "Ghi chú chat" },
   terminal: { id: "shell.botd.terminal", defaultMessage: "Worker terminal — chỉ xem (orca giới hạn nhắn theo ID).", description: "Ghi chú terminal" },
+  openChat: { id: "shell.botd.open-chat", defaultMessage: "Mở Chat →", description: "Nút mở chat với bot từ modal chi tiết" },
+  retryTask: { id: "shell.botd.retry", defaultMessage: "Thử lại", description: "Nút thử lại task lỗi trong BotDetail" },
 });
 
 type Tab = "overview" | "tasks" | "history";
 
-export function BotDetail({ bot, botId, onClose }: {
+export function BotDetail({ bot, botId, onClose, onOpenChat }: {
   botId: string;
   bot: BotBubble | null;
   onClose: () => void;
+  onOpenChat?: (botId: string) => void;
 }) {
   const [tab, setTab] = useState<Tab>("overview");
   const [live, setLive] = useState<ChatInfo | null>(null);
@@ -80,9 +83,22 @@ export function BotDetail({ bot, botId, onClose }: {
     <div className="bbgo-modal-backdrop" onClick={onClose}
          onPointerDown={(e) => e.stopPropagation()}>
       <div className="bbgo-modal bbgo-modal-wide" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center">
+        <div className="flex items-center gap-2">
           <h2 className="text-base font-semibold bbgo-text">{name}</h2>
-          <span className="bbgo-muted ml-2 text-xs">· {t(msgs.detail)}</span>
+          <span className="bbgo-muted text-xs">· {t(msgs.detail)}</span>
+          {onOpenChat && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenChat(botId);
+              }}
+              className="bbgo-task-mini-btn is-accent ml-2"
+              data-testid="bot-detail-open-chat"
+            >
+              {t(msgs.openChat)}
+            </button>
+          )}
           <button onClick={onClose} aria-label="close" className="bbgo-muted ml-auto text-lg hover:text-white">×</button>
         </div>
         <div className="mt-2 flex gap-1" role="tablist">
@@ -130,6 +146,22 @@ export function BotDetail({ bot, botId, onClose }: {
                 <div className="flex items-center gap-2">
                   <span className={`bbgo-task-pill st-${task.status}`}>{task.status}</span>
                   <span className="bbgo-text text-xs font-semibold">{task.title}</span>
+                  {task.status === "failed" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        import("@/lib/session").then(({ retryTask }) => {
+                          retryTask(task.taskId, botId)
+                            .then(() => fetchBotTasks(botId).then(setTasks))
+                            .catch(() => undefined);
+                        });
+                      }}
+                      className="bbgo-task-mini-btn is-accent ml-auto"
+                      data-testid={`bot-detail-retry-${task.taskId}`}
+                    >
+                      {t(msgs.retryTask)}
+                    </button>
+                  )}
                 </div>
                 {task.spec && task.spec !== task.title && (
                   <p className="bbgo-muted mt-1 text-xs">{task.spec.length > 200 ? `${task.spec.slice(0, 200)}…` : task.spec}</p>

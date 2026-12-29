@@ -202,6 +202,25 @@ function createStore() {
       createdBy: "admin@agentos.local",
     },
     {
+      taskId: "task-00b",
+      title: "Verify E2E fixture checksums",
+      spec: "Compare generated UI-V2 API fixture hashes against baseline.",
+      status: "failed",
+      deps: ["task-00"],
+      depTitles: ["Audit SessionPanel & ChatMessage rendering"],
+      requestedBy: "Captain on duty",
+      createdAt: isoEarlier,
+      dispatchedAt: isoMid,
+      completedAt: isoRecent,
+      result: null,
+      lastFailure: "Checksum mismatch on /fixtures/tasks.json (expected sha256:9f2c, got 4a1b)",
+      dispatchStatus: "failed",
+      runId: "run-core-001",
+      botId: "chat.weaver",
+      orgId: "org-main",
+      createdBy: "admin@agentos.local",
+    },
+    {
       taskId: "task-01",
       title: "Migrate UI-V2 workspace to Node.js 22",
       spec: "Configure Vite dev/preview server on 0.0.0.0:3000 with in-memory API fallback.",
@@ -210,7 +229,7 @@ function createStore() {
       depTitles: ["Audit SessionPanel & ChatMessage rendering"],
       requestedBy: "admin@agentos.local",
       createdAt: isoMid,
-      dispatchedAt: isoRecent,
+      dispatchedAt: new Date(now - 6000).toISOString(),
       completedAt: null,
       result: null,
       dispatchStatus: "dispatched",
@@ -281,9 +300,47 @@ function createStore() {
       orgId: "org-main",
       route: "fullflow",
       title: "UI-V2 standalone preview setup",
-      status: "open",
+      status: "running",
+      bot_id: "chat.mason",
+      botName: "mason",
+      currentPhase: "shape",
+      raiStatus: "ok",
       created_by: "admin@agentos.local",
-      created_at: isoNow,
+      created_at: isoRecent,
+      phases: [
+        { key: "shape", title: "Shape", kind: "checkpoint", checkpoint: true, status: "ready", taskId: "task-01", botId: "chat.mason", botName: "mason", raiTouchpoint: "b3_shape" },
+        { key: "build", title: "Build", kind: "bot", checkpoint: false, status: "pending", taskId: "task-03", botId: "chat.weaver", botName: "weaver", raiTouchpoint: "b5_build" },
+        { key: "quality_gate", title: "Quality gate", kind: "bot", checkpoint: true, status: "pending", taskId: null, botId: "chat.mason", botName: "mason", raiTouchpoint: "b6_verify" },
+      ],
+    },
+    {
+      id: "tk-102",
+      orgId: "org-main",
+      route: "quickfix",
+      title: "Verify E2E fixture checksums & API baseline",
+      status: "failed",
+      bot_id: "chat.weaver",
+      botName: "weaver",
+      currentPhase: "build",
+      raiStatus: "fallback",
+      created_by: "admin@agentos.local",
+      created_at: isoEarlier,
+      phases: [
+        { key: "shape", title: "Shape", kind: "bot", checkpoint: false, status: "completed", taskId: "task-00", botId: "chat.weaver", botName: "weaver", raiTouchpoint: "b3_shape", result: "Approved fixture list." },
+        { key: "build", title: "Build", kind: "bot", checkpoint: false, status: "failed", taskId: "task-00b", botId: "chat.weaver", botName: "weaver", raiTouchpoint: "b5_build", result: "Checksum mismatch on /fixtures/tasks.json" },
+        { key: "quality_gate", title: "Quality gate", kind: "bot", checkpoint: false, status: "pending", taskId: null, botId: "chat.mason", botName: "mason", raiTouchpoint: "b6_verify" },
+      ],
+    },
+  ];
+
+  const findings = [
+    {
+      kind: "phase_failed",
+      severity: "warn",
+      message: "tk-102/build failed checksum verification on chat.weaver",
+      ticketId: "tk-102",
+      orgId: "org-main",
+      repo: "agentos",
     },
   ];
 
@@ -297,7 +354,11 @@ function createStore() {
       { who: "worker", text: "Session #qa ready on FE · fix/layout. Waiting for next UI verification task.", ts: isoNow },
     ],
     "chat.mason": [
-      { who: "worker", text: "Waiting on gate-plan-01 approval before proceeding.", ts: isoNow },
+      {
+        who: "worker",
+        text: "[PLAN] gate-plan-01: Approve deployment target for UI-V2 standalone portal? Ready for your decision.",
+        ts: isoNow,
+      },
     ],
     "chat.scout": [
       { who: "worker", text: "External orca daemon socket is unavailable in standalone mode.", ts: isoNow },
@@ -367,6 +428,7 @@ function createStore() {
     },
     tasks,
     tickets,
+    findings,
     chatHistory,
     gateDecisions,
     raiConfig,
@@ -501,14 +563,30 @@ function attachTaskCounts(bots, tasks = []) {
     if (!target) continue;
     let c = counts.get(target.id);
     if (!c) {
-      c = { active: 0, queued: 0, completed: 0 };
+      c = { active: 0, queued: 0, completed: 0, activeTask: null };
       counts.set(target.id, c);
     }
-    if (t.status === "dispatched" || t.status === "working") c.active += 1;
-    else if (t.status === "completed") c.completed += 1;
-    else c.queued += 1;
+    if (t.status === "dispatched" || t.status === "working") {
+      c.active += 1;
+      if (!c.activeTask) {
+        c.activeTask = { taskId: t.taskId, title: t.title, status: t.status };
+      }
+    } else if (t.status === "completed") {
+      c.completed += 1;
+    } else {
+      c.queued += 1;
+    }
   }
-  return bots.map((b) => (counts.has(b.id) ? { ...b, taskCounts: counts.get(b.id) } : b));
+  return bots.map((b) => {
+    const info = counts.get(b.id);
+    if (!info) return b;
+    const { active, queued, completed, activeTask } = info;
+    return {
+      ...b,
+      taskCounts: { active, queued, completed },
+      ...(activeTask ? { activeTask } : {}),
+    };
+  });
 }
 
 function resolveSessionIdsForBot(botIdOrTitle, agents = [], storeBots = []) {
@@ -532,6 +610,114 @@ function resolveSessionIdsForBot(botIdOrTitle, agents = [], storeBots = []) {
 
 export function createMockApiMiddleware(orca = null, backend = null) {
   const store = createStore();
+
+  function syncDemoBotStatus(sessionOrBotId) {
+    const bot = store.bots.find(
+      (b) => b.id === sessionOrBotId || (b.sessions || []).some((s) => s.sessionId === sessionOrBotId),
+    );
+    if (!bot) return;
+    const nowMs = Date.now();
+    const botSessions = bot.sessions || [];
+    for (const s of botSessions) {
+      const sTasks = store.tasks.filter((t) => t.botId === s.sessionId);
+      const hasActive = sTasks.some((t) => t.status === "dispatched" || t.status === "working");
+      const hasBlocked = sTasks.some((t) => t.status === "blocked");
+      const hasQueued = sTasks.some((t) => t.status === "ready" || t.status === "pending" || t.status === "waiting");
+      s.status = hasActive ? "working" : hasBlocked ? "blocked" : hasQueued ? "waiting" : "done";
+      s.updatedAt = nowMs;
+    }
+    if (botSessions.length > 0) {
+      bot.status = rollUpBotStatus(botSessions.map((s) => s.status));
+    } else {
+      const bTasks = store.tasks.filter((t) => t.botId === bot.id);
+      const hasActive = bTasks.some((t) => t.status === "dispatched" || t.status === "working");
+      const hasBlocked = bTasks.some((t) => t.status === "blocked");
+      const hasQueued = bTasks.some((t) => t.status === "ready" || t.status === "pending" || t.status === "waiting");
+      bot.status = hasActive ? "working" : hasBlocked ? "blocked" : hasQueued ? "waiting" : "done";
+    }
+    bot.since = nowMs;
+  }
+
+  function appendChat(sessionId, who, text) {
+    if (!sessionId) return;
+    const hist = (store.chatHistory[sessionId] ||= []);
+    hist.push({ who, text, ts: new Date().toISOString() });
+    if (hist.length > 200) hist.splice(0, hist.length - 200);
+    const bot = store.bots.find(
+      (b) => b.id === sessionId || (b.sessions || []).some((s) => s.sessionId === sessionId),
+    );
+    if (bot?.work) {
+      if (who === "worker") bot.work.replies += 1;
+      else if (who === "me") bot.work.chats += 1;
+    }
+  }
+
+  function advanceDemoProgression() {
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const activeGates = new Set(store.getGates().map((g) => g.taskId).filter(Boolean));
+    const completedIds = new Set(store.tasks.filter((t) => t.status === "completed").map((t) => t.taskId));
+    const touchedSessions = new Set();
+
+    // 1. Complete dispatched tasks running >= 20s unless blocked on a pending gate
+    for (const t of store.tasks) {
+      if (t.status !== "dispatched") continue;
+      if (activeGates.has(t.taskId)) continue;
+      const startedMs = Date.parse(t.dispatchedAt || t.createdAt || "");
+      if (!Number.isFinite(startedMs) || nowMs - startedMs < 20_000) continue;
+      t.status = "completed";
+      t.completedAt = nowIso;
+      t.dispatchStatus = "completed";
+      t.result = `Done: ${t.title}. Checks passed cleanly.`;
+      completedIds.add(t.taskId);
+      touchedSessions.add(t.botId);
+      appendChat(t.botId, "worker", `Completed "${t.title}". All checks passed.`);
+      const bot = store.bots.find((b) => b.id === t.botId || (b.sessions || []).some((s) => s.sessionId === t.botId));
+      if (bot?.work) bot.work.changes += 1;
+    }
+
+    // 2. Promote pending/waiting tasks whose deps are all completed -> ready
+    for (const t of store.tasks) {
+      if (t.status !== "pending" && t.status !== "waiting") continue;
+      const deps = Array.isArray(t.deps) ? t.deps : [];
+      if (deps.every((d) => completedIds.has(d))) {
+        t.status = "ready";
+        touchedSessions.add(t.botId);
+      }
+    }
+
+    // 3. Auto-dispatch one ready task onto any session without an active task
+    const busySessions = new Set(
+      store.tasks.filter((t) => t.status === "dispatched" || t.status === "working").map((t) => t.botId).filter(Boolean),
+    );
+    for (const t of store.tasks) {
+      if (t.status !== "ready" || !t.botId) continue;
+      if (busySessions.has(t.botId)) continue;
+      t.status = "dispatched";
+      t.dispatchedAt = nowIso;
+      t.dispatchStatus = "dispatched";
+      busySessions.add(t.botId);
+      touchedSessions.add(t.botId);
+      appendChat(t.botId, "worker", `Picked up queued task "${t.title}". Executing now…`);
+    }
+
+    for (const sid of touchedSessions) {
+      if (sid) syncDemoBotStatus(sid);
+    }
+  }
+
+  let demoTickRunning = false;
+  const demoTimer = setInterval(async () => {
+    if (demoTickRunning || process.env.VITEST) return;
+    demoTickRunning = true;
+    try {
+      if (orca && (await orca.probeAlive().catch(() => false))) return;
+      advanceDemoProgression();
+    } finally {
+      demoTickRunning = false;
+    }
+  }, 6000);
+  demoTimer.unref?.();
 
   return async function mockApiMiddleware(req, res, next) {
     const rawUrl = req.url || "/";
@@ -937,16 +1123,35 @@ export function createMockApiMiddleware(orca = null, backend = null) {
       const gateId = decodeURIComponent(gateResolveMatch[1]);
       const body = await readJsonBody(req);
       const resolution = String(body.resolution || "approve").trim();
-      let resMode = { mode: "mock", note: "resolved" };
+      const note = String(body.note || "").trim();
+      let resMode = { mode: "direct", gateId, resolution, ...(note ? { note } : {}) };
       if (orca) {
         try {
-          const rpcRes = await orca.resolveGateRpc({ gateId, resolution });
+          const rpcRes = await orca.resolveGateRpc({ gateId, resolution, note });
           if (rpcRes) resMode = rpcRes;
         } catch (err) {
           return sendJson(res, 502, { detail: `resolveGate failed: ${err.message}` });
         }
       }
+      const existingGate = store.getGates().find((g) => g.gateId === gateId);
       store.setGates(store.getGates().filter((g) => g.gateId !== gateId));
+      const user = getCurrentUser(req, store) || { email: "admin@agentos.local" };
+      store.gateDecisions.unshift({
+        ticketId: existingGate?.ticketId || "",
+        gateId,
+        action: resolution,
+        note,
+        decidedBy: user.email,
+        tsMs: Date.now(),
+      });
+      if (existingGate?.botId) {
+        appendChat(
+          existingGate.botId,
+          "worker",
+          `Gate ${gateId} resolved (${resolution})${note ? ` — "${note}"` : ""}. Resuming next steps.`,
+        );
+        syncDemoBotStatus(existingGate.botId);
+      }
       return sendJson(res, 200, resMode);
     }
 
@@ -963,7 +1168,7 @@ export function createMockApiMiddleware(orca = null, backend = null) {
           /* fall through */
         }
       }
-      const list = includeCompleted ? store.tasks : store.tasks.filter((t) => t.status !== "completed");
+      const list = includeCompleted ? store.tasks : store.tasks.filter((t) => t.status !== "completed" && t.status !== "cancelled");
       return sendJson(res, 200, { ts: "", tasks: list, count: list.length });
     }
 
@@ -1047,6 +1252,7 @@ export function createMockApiMiddleware(orca = null, backend = null) {
         createdBy: "admin@agentos.local",
       };
       store.tasks.unshift(task);
+      if (resolvedBotId) syncDemoBotStatus(resolvedBotId);
       return sendJson(res, 200, {
         task: {
           taskId: task.taskId,
@@ -1057,6 +1263,107 @@ export function createMockApiMiddleware(orca = null, backend = null) {
           queued: shouldQueue,
         },
       });
+    }
+
+    const taskActionMatch = path.match(/^\/company\/tasks\/([^/]+)\/(retry|dispatch|cancel)$/);
+    if (taskActionMatch && method === "POST") {
+      const taskId = decodeURIComponent(taskActionMatch[1]);
+      const action = taskActionMatch[2];
+      const body = await readJsonBody(req);
+      if (orca && (await orca.probeAlive().catch(() => false))) {
+        try {
+          const { tasks } = await orca.listAllTasks({ includeCompleted: true });
+          const target = tasks.find((t) => t.taskId === taskId);
+          if (!target) return sendJson(res, 404, { detail: "task not found" });
+          if (action === "retry") {
+            const created = await orca.createAndDispatchTask({
+              spec: target.spec || target.title,
+              title: target.title,
+              deps: [],
+              runId: target.runId || null,
+              botId: body.botId || target.botId || null,
+              environment: target.environment || null,
+            });
+            return sendJson(res, 200, { task: created, dispatched: created.dispatched, queued: created.queued });
+          }
+          return sendJson(res, 501, { detail: `orca live runtime does not support ${action} on external task directly` });
+        } catch (err) {
+          return sendJson(res, 502, { detail: `${action} failed: ${err.message}` });
+        }
+      }
+      const task = store.tasks.find((t) => t.taskId === taskId);
+      if (!task) return sendJson(res, 404, { detail: "task not found" });
+      const nowIso = new Date().toISOString();
+
+      if (action === "retry") {
+        const targetSid = body.botId ? resolveSessionIdsForBot(String(body.botId), [], store.bots)[0] : task.botId;
+        const sessionBusy = targetSid && store.tasks.some((t) => t.taskId !== taskId && t.botId === targetSid && (t.status === "dispatched" || t.status === "working"));
+        task.botId = targetSid || task.botId;
+        task.lastFailure = null;
+        task.result = null;
+        task.completedAt = null;
+        task.status = sessionBusy ? "ready" : "dispatched";
+        task.dispatchedAt = sessionBusy ? null : nowIso;
+        task.dispatchStatus = sessionBusy ? "queued" : "dispatched";
+        if (task.botId) {
+          appendChat(task.botId, "worker", sessionBusy ? `Retrying "${task.title}" (queued).` : `Retrying "${task.title}" now…`);
+          syncDemoBotStatus(task.botId);
+        }
+        return sendJson(res, 200, { task, dispatched: !sessionBusy, queued: Boolean(sessionBusy) });
+      }
+
+      if (action === "dispatch") {
+        const targetSid = body.botId ? resolveSessionIdsForBot(String(body.botId), [], store.bots)[0] : task.botId;
+        if (!targetSid) return sendJson(res, 409, { detail: "task has no target session" });
+        for (const other of store.tasks) {
+          if (other.taskId !== taskId && other.botId === targetSid && (other.status === "dispatched" || other.status === "working")) {
+            other.status = "ready";
+            other.dispatchStatus = "queued";
+          }
+        }
+        task.botId = targetSid;
+        task.deps = [];
+        task.depTitles = [];
+        task.status = "dispatched";
+        task.dispatchedAt = nowIso;
+        task.completedAt = null;
+        task.lastFailure = null;
+        task.dispatchStatus = "dispatched";
+        appendChat(targetSid, "worker", `Force-dispatched "${task.title}". Starting immediately.`);
+        syncDemoBotStatus(targetSid);
+        return sendJson(res, 200, { task, dispatched: true, queued: false });
+      }
+
+      if (action === "cancel") {
+        if (task.status === "completed" || task.status === "cancelled") {
+          return sendJson(res, 409, { detail: "task already finished" });
+        }
+        const wasActive = task.status === "dispatched" || task.status === "working";
+        task.status = "cancelled";
+        task.completedAt = nowIso;
+        task.dispatchStatus = "cancelled";
+        task.result = "Cancelled by operator.";
+        if (task.botId) {
+          appendChat(task.botId, "worker", `Cancelled "${task.title}".`);
+          if (wasActive) advanceDemoProgression();
+          syncDemoBotStatus(task.botId);
+        }
+        return sendJson(res, 200, { ok: true, task });
+      }
+    }
+
+    const taskEditMatch = path.match(/^\/company\/tasks\/([^/]+)$/);
+    if (taskEditMatch && method === "PATCH") {
+      const taskId = decodeURIComponent(taskEditMatch[1]);
+      const body = await readJsonBody(req);
+      const task = store.tasks.find((t) => t.taskId === taskId);
+      if (!task) return sendJson(res, 404, { detail: "task not found" });
+      if (!["ready", "pending", "waiting", "blocked"].includes(task.status)) {
+        return sendJson(res, 409, { detail: "only queued tasks can be edited" });
+      }
+      if (typeof body.title === "string" && body.title.trim()) task.title = body.title.trim().slice(0, 80);
+      if (typeof body.spec === "string" && body.spec.trim()) task.spec = body.spec.trim();
+      return sendJson(res, 200, { task });
     }
 
     // ── Bots & Chat ──
@@ -1299,7 +1606,12 @@ export function createMockApiMiddleware(orca = null, backend = null) {
 
     // ── Harness ──
     if (path === "/harness/watchdog" && method === "GET") {
-      return sendJson(res, 200, { findings: [] });
+      const liveFindings = store.findings.filter((f) => {
+        if (!f.ticketId) return true;
+        const tk = store.tickets.find((t) => t.id === f.ticketId);
+        return tk && tk.status === "failed";
+      });
+      return sendJson(res, 200, { findings: liveFindings });
     }
 
     if (path === "/harness/tickets" && method === "GET") {
@@ -1316,9 +1628,18 @@ export function createMockApiMiddleware(orca = null, backend = null) {
         orgId: body.orgId || "org-main",
         route: body.route || "fullflow",
         title: String(body.title || "New ticket"),
-        status: "open",
+        status: "running",
+        bot_id: body.botId || "chat.weaver",
+        botName: "weaver",
+        currentPhase: "shape",
+        raiStatus: "ok",
         created_by: "admin@agentos.local",
         created_at: new Date().toISOString(),
+        phases: [
+          { key: "shape", title: "Shape", kind: "bot", checkpoint: true, status: "ready", taskId: null, botId: body.botId || "chat.weaver", botName: "weaver", raiTouchpoint: "b3_shape" },
+          { key: "build", title: "Build", kind: "bot", checkpoint: false, status: "pending", taskId: null, botId: body.botId || "chat.weaver", botName: "weaver", raiTouchpoint: "b5_build" },
+          { key: "quality_gate", title: "Quality gate", kind: "bot", checkpoint: false, status: "pending", taskId: null, botId: "chat.mason", botName: "mason", raiTouchpoint: "b6_verify" },
+        ],
       });
       return sendJson(res, 200, {
         ticketId,
@@ -1335,7 +1656,26 @@ export function createMockApiMiddleware(orca = null, backend = null) {
       const ticketId = decodeURIComponent(tkActMatch[1]);
       const action = tkActMatch[2];
       const tk = store.tickets.find((t) => t.id === ticketId);
-      if (tk) tk.status = action === "close" ? "closed" : action === "approve" ? "approved" : "open";
+      if (tk) {
+        tk.status = action === "close" ? "closed" : action === "approve" ? "done" : "running";
+        if (action === "retry" && Array.isArray(tk.phases)) {
+          for (const ph of tk.phases) {
+            if (ph.status === "failed") {
+              ph.status = "dispatched";
+              ph.result = null;
+              if (ph.taskId) {
+                const task = store.tasks.find((x) => x.taskId === ph.taskId);
+                if (task) {
+                  task.status = "dispatched";
+                  task.dispatchedAt = new Date().toISOString();
+                  task.lastFailure = null;
+                  if (task.botId) syncDemoBotStatus(task.botId);
+                }
+              }
+            }
+          }
+        }
+      }
       return sendJson(res, 200, { ok: true });
     }
 
@@ -1393,25 +1733,45 @@ export function createMockApiMiddleware(orca = null, backend = null) {
     if (path === "/harness/board" && method === "GET") {
       const orgId = url.searchParams.get("orgId") || "";
       const statusFilter = url.searchParams.get("status") || "all";
+      const routeFilter = url.searchParams.get("route") || "all";
+      const botFilter = url.searchParams.get("botId") || "all";
       const q = (url.searchParams.get("q") || "").trim().toLowerCase();
+      const openGates = store.getGates();
       const rows = store.tickets
-        .filter((t) => (!orgId || t.orgId === orgId))
+        .filter((t) => !orgId || t.orgId === orgId)
+        .filter((t) => routeFilter === "all" || t.route === routeFilter)
+        .filter((t) => botFilter === "all" || (t.bot_id || "") === botFilter)
         .filter((t) => !q || t.id.toLowerCase().includes(q) || t.title.toLowerCase().includes(q))
-        .map((t) => ({
-          id: t.id,
-          orgId: t.orgId,
-          route: t.route,
-          title: t.title,
-          status: t.status,
-          boardStatus: t.status === "done" || t.status === "closed" ? "done" : t.status === "failed" ? "escalated" : "running",
-          currentPhase: "shape",
-          pendingGatesCount: 0,
-          raiStatus: "none",
-          escalated: false,
-          createdBy: t.created_by,
-          createdAt: t.created_at,
-          updatedAtMs: Date.parse(t.created_at) || Date.now(),
-        }))
+        .map((t) => {
+          const matchingGates = openGates.filter((g) => g.ticketId === t.id).length;
+          const matchingFindings = store.findings.filter((f) => f.ticketId === t.id && t.status === "failed").length;
+          const boardStatus =
+            t.status === "done" || t.status === "closed"
+              ? "done"
+              : t.status === "failed"
+                ? "escalated"
+                : matchingGates > 0
+                  ? "waiting_gate"
+                  : "running";
+          return {
+            id: t.id,
+            orgId: t.orgId,
+            route: t.route,
+            title: t.title,
+            status: t.status,
+            boardStatus,
+            currentPhase: t.currentPhase || "shape",
+            pendingGatesCount: matchingGates,
+            findingsCount: matchingFindings,
+            botId: t.bot_id || null,
+            botName: t.botName || null,
+            raiStatus: t.raiStatus || "none",
+            escalated: t.status === "failed",
+            createdBy: t.created_by,
+            createdAt: t.created_at,
+            updatedAtMs: Date.parse(t.created_at) || Date.now(),
+          };
+        })
         .filter((r) => statusFilter === "all" || r.boardStatus === statusFilter);
       return sendJson(res, 200, { orgId, tickets: rows, count: rows.length });
     }
@@ -1421,6 +1781,32 @@ export function createMockApiMiddleware(orca = null, backend = null) {
       const ticketId = decodeURIComponent(tkTimelineMatch[1]);
       const tk = store.tickets.find((t) => t.id === ticketId);
       if (!tk) return sendJson(res, 404, { detail: "ticket không tồn tại" });
+      const decs = store.gateDecisions.filter((d) => d.ticketId === tk.id);
+      const approvedPhases = new Set(decs.filter((d) => d.action === "approved").map((d) => String(d.gateId || "").split("/").pop()));
+      const basePhases = tk.phases || [
+        { key: "shape", title: "Shape", kind: "bot", checkpoint: true, status: "ready", taskId: null, botId: tk.bot_id || null, botName: tk.botName || null, raiTouchpoint: "b3_shape" },
+        { key: "build", title: "Build", kind: "bot", checkpoint: false, status: "pending", taskId: null, botId: tk.bot_id || null, botName: tk.botName || null, raiTouchpoint: "b5_build" },
+        { key: "quality_gate", title: "Quality gate", kind: "bot", checkpoint: false, status: "pending", taskId: null, botId: tk.bot_id || null, botName: tk.botName || null, raiTouchpoint: "b6_verify" },
+      ];
+      const hydratedPhases = basePhases.map((ph) => {
+        const linkedTask = ph.taskId ? store.tasks.find((x) => x.taskId === ph.taskId) : null;
+        return {
+          ...ph,
+          approved: approvedPhases.has(ph.key),
+          status: linkedTask ? linkedTask.status : ph.status,
+          result: linkedTask?.lastFailure || linkedTask?.result || ph.result || null,
+        };
+      });
+      const openGate = store.getGates().find((g) => g.ticketId === tk.id);
+      const pendingGate = openGate
+        ? {
+            gateId: openGate.gateId,
+            phase: tk.currentPhase || "shape",
+            title: openGate.question,
+            kind: "checkpoint",
+            taskId: openGate.taskId || null,
+          }
+        : null;
       return sendJson(res, 200, {
         ticket: {
           id: tk.id,
@@ -1428,15 +1814,13 @@ export function createMockApiMiddleware(orca = null, backend = null) {
           route: tk.route,
           title: tk.title,
           status: tk.status,
+          bot_id: tk.bot_id || null,
+          botName: tk.botName || null,
           created_by: tk.created_by,
-          repos: [],
+          repos: ["agentos"],
         },
-        phases: [
-          { key: "shape", title: "Shape", kind: "bot", checkpoint: true, approved: false, status: "ready", raiTouchpoint: "b3_shape" },
-          { key: "build", title: "Build", kind: "bot", checkpoint: false, approved: false, status: "pending", raiTouchpoint: "b5_build" },
-          { key: "quality_gate", title: "Quality gate", kind: "bot", checkpoint: false, approved: false, status: "pending", raiTouchpoint: "b6_verify" },
-        ],
-        pendingGate: null,
+        phases: hydratedPhases,
+        pendingGate,
         timeline: [
           {
             id: `created-${tk.id}`,
@@ -1447,17 +1831,15 @@ export function createMockApiMiddleware(orca = null, backend = null) {
             status: "ok",
             tsMs: Date.parse(tk.created_at) || Date.now(),
           },
-          ...store.gateDecisions
-            .filter((d) => d.ticketId === tk.id)
-            .map((d) => ({
-              id: `gate-${d.gateId}-${d.tsMs}`,
-              kind: "gate",
-              title: `Gate ${d.gateId} — ${d.action}`,
-              detail: d.note,
-              actor: d.decidedBy,
-              status: d.action === "approved" ? "ok" : d.action === "escalated" ? "err" : "warn",
-              tsMs: d.tsMs,
-            })),
+          ...decs.map((d) => ({
+            id: `gate-${d.gateId}-${d.tsMs}`,
+            kind: "gate",
+            title: `Gate ${d.gateId} — ${d.action}`,
+            detail: d.note,
+            actor: d.decidedBy,
+            status: d.action === "approved" ? "ok" : d.action === "escalated" ? "err" : "warn",
+            tsMs: d.tsMs,
+          })),
         ],
       });
     }
@@ -1481,6 +1863,12 @@ export function createMockApiMiddleware(orca = null, backend = null) {
         decidedBy: user.email,
         tsMs: Date.now(),
       });
+      if (action === "approve") {
+        store.setGates(store.getGates().filter((g) => g.ticketId !== ticketId));
+      } else if (action === "escalate") {
+        const tk = store.tickets.find((t) => t.id === ticketId);
+        if (tk) tk.status = "failed";
+      }
       return sendJson(res, 200, { ok: true, ticketId, action: dbAction, decidedBy: user.email });
     }
 

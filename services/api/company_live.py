@@ -143,6 +143,45 @@ def _group_bots(agents: list[dict[str, Any]], known: set[str] | None = None) -> 
     return list(groups.values())
 
 
+def _task_counts_by_session() -> dict[str, dict[str, Any]]:
+    """Đếm task active/queued/completed và activeTask per orcaSessionId từ orchestration.db (read-only)."""
+    from services.api.bot_detail import _orchestration_db, _ro_rows
+
+    orch = _orchestration_db()
+    if orch is None:
+        return {}
+    rows = _ro_rows(
+        orch,
+        "SELECT d.assignee_orca_session_id AS sid, t.id AS task_id, "
+        "t.task_title AS title, t.status AS status "
+        "FROM dispatch_contexts d "
+        "JOIN tasks t ON t.id = d.task_id "
+        "WHERE d.assignee_orca_session_id IS NOT NULL "
+        "AND d.rowid IN (SELECT MAX(rowid) FROM dispatch_contexts WHERE task_id IS NOT NULL GROUP BY task_id) "
+        "ORDER BY t.rowid DESC",
+    )
+    counts: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        sid = str(r.get("sid") or "")
+        if not sid:
+            continue
+        c = counts.setdefault(sid, {"active": 0, "queued": 0, "completed": 0, "activeTask": None})
+        st = str(r.get("status") or "")
+        if st in ("dispatched", "working"):
+            c["active"] += 1
+            if c["activeTask"] is None:
+                c["activeTask"] = {
+                    "taskId": str(r.get("task_id") or ""),
+                    "title": str(r.get("title") or ""),
+                    "status": st,
+                }
+        elif st == "completed":
+            c["completed"] += 1
+        elif st in ("ready", "pending", "blocked", "waiting"):
+            c["queued"] += 1
+    return counts
+
+
 @router.get("/company/live")
 async def company_live(request: Request):
     _require_role(request, "map.read")
@@ -174,19 +213,37 @@ async def company_live(request: Request):
         emp_by_bot = count_by_bot()
     except Exception:  # noqa: BLE001 — registry chưa migrate → bỏ qua
         emp_by_bot = {}
+    try:
+        tc_by_sid = _task_counts_by_session()
+    except Exception:  # noqa: BLE001 — db orca thiếu/khác version → bỏ qua
+        tc_by_sid = {}
     for b2 in bots:
         b2["employees"] = emp_by_bot.get(b2["id"], 0)
     for b in bots:
         # worklog per-SESSION giữ nguyên (track_chat theo session id); bot work
         # = TỔNG các session bên trong
         changes = chats = replies = 0
+        active_c = queued_c = completed_c = 0
+        active_task = None
         for sess in b["sessions"]:
-            e = _entry(str(sess["sessionId"]))
+            sid = str(sess["sessionId"])
+            e = _entry(sid)
             if e["last_status"] is not None and sess["status"] != e["last_status"]:
                 e["changes"] += 1
             e["last_status"] = sess["status"]
             changes += e["changes"]
             chats += e["chats"]
             replies += e["replies"]
+            sc = tc_by_sid.get(sid)
+            if sc:
+                active_c += sc["active"]
+                queued_c += sc["queued"]
+                completed_c += sc["completed"]
+                if active_task is None and sc.get("activeTask"):
+                    active_task = sc["activeTask"]
         b["work"] = {"changes": changes, "chats": chats, "replies": replies}
+        if active_c or queued_c or completed_c:
+            b["taskCounts"] = {"active": active_c, "queued": queued_c, "completed": completed_c}
+        if active_task:
+            b["activeTask"] = active_task
     return {"ts": int(time.time() * 1000), "source": "orca", "bots": bots}

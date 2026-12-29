@@ -146,8 +146,10 @@ function updateWorkerLabel(
   dotColor: string,
   borderColor: string,
   isLive: boolean,
+  badgeText?: string,
+  gateCount = 0,
 ) {
-  const key = `${title}|${subtitle}|${dotColor}|${isLive ? 1 : 0}`;
+  const key = `${title}|${subtitle}|${dotColor}|${borderColor}|${isLive ? 1 : 0}|${badgeText ?? ""}|${gateCount}`;
   if (label.lastKey === key) return;
   label.lastKey = key;
 
@@ -182,11 +184,47 @@ function updateWorkerLabel(
   ctx.arc(32, h / 2, 10, 0, Math.PI * 2);
   ctx.fill();
 
-  // Name / bot name
+  // Name / bot name (reserve right badge space if present)
+  const hasRightBadge = gateCount > 0 || Boolean(badgeText);
+  const maxTitleLen = hasRightBadge ? 13 : 17;
   ctx.fillStyle = "#f8fafc";
   ctx.font = "bold 24px system-ui, sans-serif";
-  const clippedTitle = title.length > 17 ? `${title.slice(0, 16)}…` : title;
+  const clippedTitle = title.length > maxTitleLen ? `${title.slice(0, maxTitleLen - 1)}…` : title;
   ctx.fillText(clippedTitle, 54, 37);
+
+  // Optional 3D desk pill badge (gate alert or task counts)
+  if (gateCount > 0) {
+    const bw = 54;
+    const bh = 24;
+    const bx = w - bw - 12;
+    const by = 12;
+    ctx.fillStyle = "#f43f5e";
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 12);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 15px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`!${gateCount}`, bx + bw / 2, by + 17);
+    ctx.textAlign = "left";
+  } else if (badgeText) {
+    const bw = Math.min(84, Math.max(46, badgeText.length * 11 + 14));
+    const bh = 22;
+    const bx = w - bw - 12;
+    const by = 13;
+    ctx.fillStyle = "rgba(14, 165, 233, 0.25)";
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.7)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 11);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#bae6fd";
+    ctx.font = "bold 13px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(badgeText, bx + bw / 2, by + 15.5);
+    ctx.textAlign = "left";
+  }
 
   // Status / activity line
   ctx.fillStyle = isLive ? dotColor : "#cbd5e1";
@@ -264,6 +302,7 @@ export class VirtualOfficeController {
   private lastHoverRaycast = 0;
   private pointerDownPos = { x: 0, y: 0 };
   private lastBots: BotBubble[] = [];
+  private gateCounts: Record<string, number> = {};
   private npcCount = 18;
   private npcSeed = 20261228;
   private cachedNpcs: NpcProfile[] = generateRandomNpcs(18, 20261228);
@@ -1096,22 +1135,42 @@ export class VirtualOfficeController {
     agent.rig.dispose();
   }
 
+  public setGateCounts(counts: Record<string, number>) {
+    this.gateCounts = { ...counts };
+    for (const a of this.agents) {
+      if (a.linkedBot) {
+        this.refreshAgentVisual(a);
+      }
+    }
+  }
+
   private refreshAgentVisual(agent: EmployeeAgent) {
     const bubble = agent.bubbleTimer > 0 && agent.bubbleText ? agent.bubbleText : null;
     if (agent.linkedBot) {
       const bot = agent.linkedBot;
       const visual = getStatusVisual(bot.status, false);
+      const gateCount = this.gateCounts[bot.id] ?? 0;
+      const tc = bot.taskCounts;
+      const taskBadge =
+        tc && (tc.active > 0 || tc.queued > 0)
+          ? [tc.active > 0 ? `▶${tc.active}` : null, tc.queued > 0 ? `⏳${tc.queued}` : null]
+              .filter(Boolean)
+              .join(" ")
+          : undefined;
       agent.rig.liveBeacon.visible = true;
       const bm = agent.rig.liveBeacon.material as THREE.MeshStandardMaterial;
-      bm.color.setHex(visual.hex);
-      bm.emissive.setHex(visual.hex);
+      const beaconHex = gateCount > 0 ? 0xf43f5e : visual.hex;
+      bm.color.setHex(beaconHex);
+      bm.emissive.setHex(beaconHex);
       updateWorkerLabel(
         agent.label,
         bot.name,
         bubble ?? `${agent.personality.shortLabel} • ${visual.shortLabel}`,
         bubble ? "#fde047" : visual.color,
-        bubble ? "#fde047" : agent.personality.color,
+        bubble ? "#fde047" : gateCount > 0 ? "#fb7185" : agent.personality.color,
         true,
+        taskBadge,
+        gateCount,
       );
       agent.label.sprite.visible = this.labelsVisible;
     } else if (agent.npcProfile) {
@@ -2087,10 +2146,14 @@ export class VirtualOfficeController {
         }
       }
 
-      // Rotate live beacon gently if visible
+      // Rotate live beacon gently if visible; pulse crimson beacon faster when bot has pending gates
       if (rig.liveBeacon.visible) {
-        rig.liveBeacon.rotation.y = t * 1.4 + phase;
-        rig.liveBeacon.position.y = (a.spec.seated ? 1.62 : 1.82) + Math.sin(t * 2.5 + phase) * 0.04;
+        const hasGate = Boolean(a.linkedBot && (this.gateCounts[a.linkedBot.id] ?? 0) > 0);
+        rig.liveBeacon.rotation.y = t * (hasGate ? 3.2 : 1.4) + phase;
+        rig.liveBeacon.position.y =
+          (a.spec.seated ? 1.62 : 1.82) + Math.sin(t * (hasGate ? 5.0 : 2.5) + phase) * 0.04;
+        const pulse = hasGate ? 1.15 + Math.sin(t * 6.0 + phase) * 0.22 : 1.0;
+        rig.liveBeacon.scale.setScalar(pulse);
       }
 
       // Reaction animation when poked by a coworker!

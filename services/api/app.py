@@ -25,6 +25,7 @@ from services.api.chat_orca import router as chat_router
 from services.api.bot_settings import router as bot_settings_router
 from services.api.bot_detail import router as bot_detail_router
 from services.api.company_gates import router as company_gates_router
+from services.api.company_tasks import router as company_tasks_router
 from services.api.orgs import router as orgs_router
 from services.api.orca_projects import router as orca_projects_router
 from services.api.harness import router as harness_router
@@ -46,6 +47,7 @@ app.include_router(chat_router)
 app.include_router(bot_settings_router)
 app.include_router(bot_detail_router)
 app.include_router(company_gates_router)
+app.include_router(company_tasks_router)
 app.include_router(orgs_router)
 app.include_router(orca_projects_router)
 app.include_router(harness_router)

@@ -55,6 +55,8 @@ export type BotBubble = {
   sessions?: BotSession[];
   /** Tóm tắt số lượng task đang chạy / chờ / hoàn thành của bot */
   taskCounts?: { active: number; queued: number; completed: number };
+  /** Task đang chạy hiện tại của bot để hiển thị tóm tắt trên Map */
+  activeTask?: { taskId: string; title: string; status: string } | null;
 };
 
 /** Nguồn dữ liệu: `orca` = agent.list thật; `db` = repos PG (idle); `mock` = mock. */ // naming-ignore: tên field/key của orca

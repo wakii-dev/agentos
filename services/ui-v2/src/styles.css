@@ -1536,6 +1536,185 @@ body,
   color: #fde68a;
   background: rgba(251, 191, 36, 0.14);
 }
+.bbgo-task-actions {
+  opacity: 0.72;
+  transition: opacity 0.18s ease;
+}
+.bbgo-botd-task:hover .bbgo-task-actions,
+.bbgo-botd-task:focus-within .bbgo-task-actions {
+  opacity: 1;
+}
+.bbgo-task-mini-btn {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #cbd5e1;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.bbgo-task-mini-btn:hover:not(:disabled) {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.13);
+}
+.bbgo-task-mini-btn.is-accent {
+  color: #a5f3fc;
+  border-color: rgba(34, 211, 238, 0.45);
+  background: rgba(34, 211, 238, 0.12);
+}
+.bbgo-task-mini-btn.is-accent:hover:not(:disabled) {
+  background: rgba(34, 211, 238, 0.24);
+}
+.bbgo-task-mini-btn.is-danger {
+  color: #fecdd3;
+  border-color: rgba(251, 113, 133, 0.42);
+  background: rgba(251, 113, 133, 0.1);
+}
+.bbgo-task-mini-btn.is-danger:hover:not(:disabled) {
+  background: rgba(251, 113, 133, 0.22);
+}
+.bbgo-task-divider.is-focused,
+.bbgo-msg-card.is-focused {
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.65);
+}
+.bbgo-gate-note-box {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+}
+.office-nav-pill {
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  opacity: 0.86;
+}
+.office-nav-pill:hover {
+  opacity: 1;
+}
+
+/* ── 2D Map bubble mini active task + hover quick actions ──────────────── */
+.bbgo-bubble-active-task {
+  max-width: calc(100% - 28px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: rgba(165, 243, 252, 0.92);
+  margin-top: 2px;
+  padding: 0 10px;
+}
+
+.bbgo-bubble-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 4px;
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  z-index: 4;
+}
+.bbgo-team-box:hover .bbgo-bubble-actions,
+.bbgo-team-box:focus-within .bbgo-bubble-actions,
+.bbgo-team-box.is-selected .bbgo-bubble-actions {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+.bbgo-bubble-action-btn {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #e2e8f0;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.bbgo-bubble-action-btn:hover {
+  color: #ffffff;
+  background: rgba(30, 41, 59, 0.95);
+  border-color: rgba(255, 255, 255, 0.4);
+}
+.bbgo-bubble-action-btn.is-accent {
+  color: #a5f3fc;
+  border-color: rgba(34, 211, 238, 0.45);
+}
+.bbgo-bubble-action-btn.is-accent:hover {
+  background: rgba(34, 211, 238, 0.24);
+}
+.bbgo-bubble-action-btn.is-gate {
+  color: #fecdd3;
+  border-color: rgba(251, 113, 133, 0.55);
+}
+.bbgo-bubble-action-btn.is-gate:hover {
+  background: rgba(251, 113, 133, 0.28);
+}
+
+/* ── Global Ctrl+K Command Palette ──────────────────────────────────────── */
+.bbgo-cmdk-dialog {
+  animation: bbgo-pop-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.bbgo-cmdk-tag {
+  flex-shrink: 0;
+  min-width: 58px;
+  text-align: center;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #cbd5e1;
+}
+.bbgo-cmdk-tag.tone-gate { color: #fecdd3; border-color: rgba(251, 113, 133, 0.5); background: rgba(251, 113, 133, 0.14); }
+.bbgo-cmdk-tag.tone-alert { color: #fde68a; border-color: rgba(251, 191, 36, 0.5); background: rgba(251, 191, 36, 0.14); }
+.bbgo-cmdk-tag.tone-bot { color: #a7f3d0; border-color: rgba(52, 211, 153, 0.45); background: rgba(52, 211, 153, 0.12); }
+.bbgo-cmdk-tag.tone-task { color: #a5f3fc; border-color: rgba(34, 211, 238, 0.45); background: rgba(34, 211, 238, 0.12); }
+.bbgo-cmdk-tag.tone-ticket { color: #ddd6fe; border-color: rgba(167, 139, 250, 0.45); background: rgba(167, 139, 250, 0.14); }
+
+/* ── Live Activity Toast Feed ───────────────────────────────────────────── */
+.bbgo-toast-card {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(13, 20, 36, 0.94);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(10px);
+  animation: office-toast-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.bbgo-toast-card.tone-warn { border-color: rgba(251, 191, 36, 0.5); }
+.bbgo-toast-card.tone-danger { border-color: rgba(251, 113, 133, 0.55); }
+.bbgo-toast-card.tone-ok { border-color: rgba(74, 222, 128, 0.5); }
+
+/* ── Session Composer Presets Popover ───────────────────────────────────── */
+.bbgo-preset-popover {
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(34, 211, 238, 0.25);
+  background: rgba(10, 16, 28, 0.92);
+}
+.bbgo-preset-item {
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.bbgo-preset-item:hover {
+  background: rgba(34, 211, 238, 0.12);
+  border-color: rgba(34, 211, 238, 0.4);
+}
 
 @media (prefers-reduced-motion: reduce) {
   .agentos-view-enter,
@@ -1546,6 +1725,8 @@ body,
   .bbgo-ctx-menu,
   .bbgo-modal-backdrop,
   .bbgo-modal,
+  .bbgo-cmdk-dialog,
+  .bbgo-toast-card,
   .office-hud-toast,
   .office-hud-drawer,
   .office-hud-card,
@@ -1556,6 +1737,7 @@ body,
   }
   .bbgo-world:not(.is-world-dragging),
   .bbgo-island,
+  .bbgo-bubble-actions,
   .bbgo-world .bbgo-team-box {
     transition-duration: 0.01ms !important;
   }

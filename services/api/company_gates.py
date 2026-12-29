@@ -120,14 +120,18 @@ async def _resolve_direct(handle: str, gate_id: str, resolution: str, run_id: st
     )
 
 
-async def _relay_via_chat(session_id: str, gate_id: str, question: str, resolution: str) -> None:
+async def _relay_via_chat(
+    session_id: str, gate_id: str, question: str, resolution: str, note: str = ""
+) -> None:
     """Coordinator là chat session — orca cấm nêu tên chat từ bên ngoài; duyệt
     hộ bằng cách nhắn chính bot đó chạy gate-resolve (chat.send đã verify sống)."""
+    note_line = f"note: {note}\n" if note else ""
     text = (
         f"[GATE] Duyệt hộ gate từ portal.\n"
         f"gate: {gate_id}\n"
         f"question: {question}\n"
         f"resolution: {resolution}\n"
+        f"{note_line}"
         f"Chạy: orchestration gate-resolve --id {gate_id} --resolution {resolution}"
     )
     await _mutate("agent.send", {"id": session_id, "text": text})  # naming-ignore: tên method/key RPC của orca
@@ -138,6 +142,7 @@ async def resolve_gate(gate_id: str, request: Request) -> dict[str, Any]:
     claims = _require_role(request, "gate.approve")
     body = await request.json()
     resolution = str(body.get("resolution") or "").strip()
+    note = str(body.get("note") or "").strip()
     if not resolution:
         raise HTTPException(422, "resolution bắt buộc")
 
@@ -168,22 +173,26 @@ async def resolve_gate(gate_id: str, request: Request) -> dict[str, Any]:
     if handle.startswith("orca_session_id:"):
         session_id = handle.removeprefix("orca_session_id:")
         try:
-            await _relay_via_chat(session_id, gate_id, rows[0]["question"], resolution)
+            await _relay_via_chat(session_id, gate_id, rows[0]["question"], resolution, note)
         except (OrcaRpcError, asyncio.TimeoutError) as exc:
             raise HTTPException(502, f"relay qua chat lỗi: {exc}") from exc
+        from services.api.harness_watch import record_gate_decision
+
+        record_gate_decision(gate_id, "", claims["sub"], resolution, note)
         return {
             "mode": "relayed",
             "gateId": gate_id,
             "botId": session_id,
-            "note": "coordinator là chat bot — portal nhắn bot tự resolve (orca cấm nêu tên chat)",
+            "note": note or "coordinator là chat bot — portal nhắn bot tự resolve (orca cấm nêu tên chat)",
         }
     try:
         await _resolve_direct(handle, gate_id, resolution, run_id)
     except (OrcaRpcError, asyncio.TimeoutError) as exc:
         raise HTTPException(502, f"gateResolve lỗi: {exc}") from exc
     from services.api.harness_watch import record_gate_decision
-    record_gate_decision(gate_id, "", claims["sub"], resolution, "")
-    return {"mode": "direct", "gateId": gate_id, "resolution": resolution}
+
+    record_gate_decision(gate_id, "", claims["sub"], resolution, note)
+    return {"mode": "direct", "gateId": gate_id, "resolution": resolution, "note": note}
 
 
 # ── POST /company/tasks — giao việc từ portal, đúng model orchestration ─────

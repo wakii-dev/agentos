@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
+import type { BotBubble } from "@/lib/companyTypes";
 import {
   decideTicketGate,
   fetchTicketBoard,
   fetchTicketTimeline,
+  forceDispatchTask,
+  retryTask,
+  retryTicket,
   type BoardStatus,
   type TicketBoardRow,
   type TicketTimelinePayload,
+  type WatchFinding,
 } from "@/lib/session";
 
 const msgs = defineMessages({
@@ -20,6 +25,12 @@ const msgs = defineMessages({
   filterWaiting: { id: "shell.board.filter.waiting", defaultMessage: "Chờ duyệt Gate", description: "Lọc chờ duyệt" },
   filterEscalated: { id: "shell.board.filter.escalated", defaultMessage: "Bị chặn / Escalation", description: "Lọc leo thang" },
   filterDone: { id: "shell.board.filter.done", defaultMessage: "Hoàn tất", description: "Lọc hoàn tất" },
+  routeAll: { id: "shell.board.route-all", defaultMessage: "Mọi route", description: "Lọc tất cả route" },
+  botAll: { id: "shell.board.bot-all", defaultMessage: "Mọi bot", description: "Lọc tất cả bot" },
+  openBotChat: { id: "shell.board.open-bot-chat", defaultMessage: "Mở chat bot →", description: "Mở khung chat của bot phụ trách ticket hoặc phase" },
+  phaseRetry: { id: "shell.board.phase-retry", defaultMessage: "Thử lại phase", description: "Nút thử lại phase lỗi ngay trên Ticket Board" },
+  phaseDispatch: { id: "shell.board.phase-dispatch", defaultMessage: "Chạy ngay", description: "Nút đẩy chạy ngay task của phase" },
+  findingsCount: { id: "shell.board.findings-count", defaultMessage: "{n} cảnh báo", description: "Số watchdog finding gắn với ticket" },
   noOrg: { id: "shell.board.no-org", defaultMessage: "Chưa chọn dự án nào.", description: "Thông báo chưa có org" },
   emptyList: { id: "shell.board.empty", defaultMessage: "Chưa có ticket nào khớp bộ lọc.", description: "Danh sách ticket rỗng" },
   retry: { id: "shell.board.retry", defaultMessage: "Thử lại", description: "Nút thử lại khi lỗi" },
@@ -74,25 +85,42 @@ function statusDotClass(status: string): string {
 
 export function TicketBoard({
   orgId,
+  bots = [],
+  findings = [],
+  initialTicketId,
   onCreateTicket,
+  onOpenBotChat,
 }: {
   orgId?: string;
+  bots?: BotBubble[];
+  findings?: WatchFinding[];
+  initialTicketId?: string | null;
   onCreateTicket?: () => void;
+  onOpenBotChat?: (botId: string, opts?: { focusTaskId?: string }) => void;
 }) {
   const [statusFilter, setStatusFilter] = useState<BoardStatus>("all");
+  const [routeFilter, setRouteFilter] = useState<string>("all");
+  const [botFilter, setBotFilter] = useState<string>("all");
   const [query, setQuery] = useState("");
   const [rows, setRows] = useState<TicketBoardRow[]>([]);
   const [listLoading, setListLoading] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialTicketId ?? null);
   const [timeline, setTimeline] = useState<TicketTimelinePayload | null>(null);
   const [tlLoading, setTlLoading] = useState(false);
   const [tlError, setTlError] = useState<string | null>(null);
 
   const [note, setNote] = useState("");
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [busyPhase, setBusyPhase] = useState<string | null>(null);
   const [gateMsg, setGateMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+
+  useEffect(() => {
+    if (initialTicketId) {
+      setSelectedId(initialTicketId);
+    }
+  }, [initialTicketId]);
 
   const loadBoard = useCallback(
     async (signal?: AbortSignal) => {
@@ -103,7 +131,13 @@ export function TicketBoard({
       setListLoading(true);
       setListError(null);
       try {
-        const data = await fetchTicketBoard(orgId, { status: statusFilter, q: query, signal });
+        const data = await fetchTicketBoard(orgId, {
+          status: statusFilter,
+          route: routeFilter,
+          botId: botFilter,
+          q: query,
+          signal,
+        });
         setRows(data);
         setSelectedId((prev) =>
           prev && data.some((r) => r.id === prev) ? prev : (data[0]?.id ?? null),
@@ -115,7 +149,7 @@ export function TicketBoard({
         setListLoading(false);
       }
     },
-    [orgId, statusFilter, query],
+    [orgId, statusFilter, routeFilter, botFilter, query],
   );
 
   const loadTimeline = useCallback(async (ticketId: string, signal?: AbortSignal) => {
@@ -227,11 +261,37 @@ export function TicketBoard({
             {t(msgs[opt.label])}
           </button>
         ))}
+        <select
+          value={routeFilter}
+          onChange={(e) => setRouteFilter(e.target.value)}
+          className="bbgo-chip bbgo-select"
+          data-testid="board-route-filter"
+          aria-label={t(msgs.routeAll)}
+        >
+          <option value="all">{t(msgs.routeAll)}</option>
+          {(["fullflow", "quickfix", "discovery"] as const).map((r) => (
+            <option key={r} value={r}>{r}</option>
+          ))}
+        </select>
+        {bots.length > 0 && (
+          <select
+            value={botFilter}
+            onChange={(e) => setBotFilter(e.target.value)}
+            className="bbgo-chip bbgo-select"
+            data-testid="board-bot-filter"
+            aria-label={t(msgs.botAll)}
+          >
+            <option value="all">{t(msgs.botAll)}</option>
+            {bots.map((b) => (
+              <option key={b.id} value={b.id}>{b.name}</option>
+            ))}
+          </select>
+        )}
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t(msgs.searchPh)}
-          className="ml-auto min-w-[220px] rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs bbgo-text placeholder:text-slate-400 focus:border-cyan-400/60 focus:outline-none"
+          className="ml-auto min-w-[200px] rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs bbgo-text placeholder:text-slate-400 focus:border-cyan-400/60 focus:outline-none"
           data-testid="board-search"
         />
       </div>
@@ -263,6 +323,10 @@ export function TicketBoard({
             <ul className="min-h-0 flex-1 divide-y divide-white/5 overflow-y-auto">
               {rows.map((r) => {
                 const active = r.id === selectedId;
+                const rowFindings = Math.max(
+                  r.findingsCount ?? 0,
+                  findings.filter((f) => f.ticketId === r.id).length,
+                );
                 return (
                   <li key={r.id}>
                     <button
@@ -284,13 +348,31 @@ export function TicketBoard({
                         </span>
                       </div>
                       <p className="truncate text-sm font-medium bbgo-text">{r.title}</p>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] bbgo-muted tabular-nums">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] bbgo-muted tabular-nums">
                         <span>{r.route}</span>
+                        <span aria-hidden>·</span>
                         <span>{r.currentPhase}</span>
+                        {(r.botName || r.botId) && (
+                          <>
+                            <span aria-hidden>·</span>
+                            <span className="text-cyan-200">{r.botName || r.botId}</span>
+                          </>
+                        )}
                         {r.pendingGatesCount > 0 && (
-                          <span className="text-amber-300">
-                            {t(msgs.gateWaitingCount, { n: r.pendingGatesCount })}
-                          </span>
+                          <>
+                            <span aria-hidden>·</span>
+                            <span className="text-amber-300" data-testid={`ticket-gate-count-${r.id}`}>
+                              {t(msgs.gateWaitingCount, { n: r.pendingGatesCount })}
+                            </span>
+                          </>
+                        )}
+                        {rowFindings > 0 && (
+                          <>
+                            <span aria-hidden>·</span>
+                            <span className="text-rose-300" data-testid={`ticket-finding-count-${r.id}`}>
+                              {t(msgs.findingsCount, { n: rowFindings })}
+                            </span>
+                          </>
                         )}
                         {r.raiStatus === "ok" && <span className="text-emerald-300">{t(msgs.raiOk)}</span>}
                         {r.raiStatus === "fallback" && <span className="text-amber-300">{t(msgs.raiFallback)}</span>}
@@ -327,12 +409,18 @@ export function TicketBoard({
             <>
               <header className="flex flex-wrap items-start justify-between gap-2 border-b border-white/10 pb-3">
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2 text-xs bbgo-muted">
+                  <div className="flex flex-wrap items-center gap-2 text-xs bbgo-muted">
                     <span className="font-mono tabular-nums">{timeline.ticket.id}</span>
                     <span>·</span>
                     <span>{timeline.ticket.route}</span>
                     <span>·</span>
                     <span>{timeline.ticket.status}</span>
+                    {(timeline.ticket.botName || timeline.ticket.bot_id) && (
+                      <>
+                        <span>·</span>
+                        <span className="text-cyan-200">{timeline.ticket.botName || timeline.ticket.bot_id}</span>
+                      </>
+                    )}
                     {timeline.ticket.repos.length > 0 && (
                       <>
                         <span>·</span>
@@ -342,8 +430,26 @@ export function TicketBoard({
                   </div>
                   <h2 className="mt-1 text-lg font-semibold bbgo-text">{timeline.ticket.title}</h2>
                 </div>
-                <span className="text-xs bbgo-muted">{timeline.ticket.created_by}</span>
+                <div className="flex items-center gap-2">
+                  {timeline.ticket.bot_id && onOpenBotChat && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenBotChat(timeline.ticket.bot_id!)}
+                      className="bbgo-task-mini-btn is-accent"
+                      data-testid="ticket-open-bot-chat"
+                    >
+                      {t(msgs.openBotChat)}
+                    </button>
+                  )}
+                  <span className="text-xs bbgo-muted">{timeline.ticket.created_by}</span>
+                </div>
               </header>
+
+              {findings.filter((f) => f.ticketId === timeline.ticket.id).map((f, idx) => (
+                <div key={idx} className="rounded-lg border border-rose-400/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-200" role="alert">
+                  {f.message}
+                </div>
+              ))}
 
               {/* Pending Gate Approval Card */}
               {timeline.pendingGate && (
@@ -410,22 +516,102 @@ export function TicketBoard({
                 <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider bbgo-muted">
                   {t(msgs.phasesTitle)}
                 </h3>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
-                  {timeline.phases.map((ph) => (
-                    <div
-                      key={ph.key}
-                      className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <span className={`h-1.5 w-1.5 rounded-full ${statusDotClass(ph.status)}`} />
-                        <span className="font-mono font-semibold bbgo-text">{ph.key}</span>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                  {timeline.phases.map((ph) => {
+                    const phaseBot = ph.botId || timeline.ticket.bot_id || null;
+                    const phaseBotLabel = ph.botName || ph.botId || timeline.ticket.botName || timeline.ticket.bot_id;
+                    const isFailed = ph.status === "failed";
+                    const isQueued = Boolean(ph.taskId && ["ready", "pending", "waiting", "blocked"].includes(ph.status));
+                    const isBusy = busyPhase === ph.key;
+                    return (
+                      <div
+                        key={ph.key}
+                        className="flex flex-col justify-between gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs"
+                        data-testid={`board-phase-${ph.key}`}
+                      >
+                        <div>
+                          <div className="flex items-center gap-1.5">
+                            <span className={`h-1.5 w-1.5 rounded-full ${statusDotClass(ph.status)}`} />
+                            <span className="font-mono font-semibold bbgo-text">{ph.key}</span>
+                            {phaseBotLabel && (
+                              <span className="ml-auto truncate text-[10.5px] text-cyan-200/80">{phaseBotLabel}</span>
+                            )}
+                          </div>
+                          <p className="mt-1 truncate text-[11px] bbgo-muted" title={ph.result || ph.title}>
+                            {ph.status}
+                            {ph.raiTouchpoint ? ` · ${ph.raiTouchpoint}` : ""}
+                          </p>
+                          {ph.result && (
+                            <p className="mt-0.5 truncate text-[10.5px] text-slate-300" title={ph.result}>
+                              {ph.result}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1">
+                          {isFailed && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void (async () => {
+                                if (!selectedId) return;
+                                setBusyPhase(ph.key);
+                                setGateMsg(null);
+                                try {
+                                  if (ph.taskId) {
+                                    await retryTask(ph.taskId, phaseBot || undefined);
+                                  } else {
+                                    await retryTicket(selectedId);
+                                  }
+                                  await Promise.all([loadTimeline(selectedId), loadBoard()]);
+                                } catch (err) {
+                                  setGateMsg({ kind: "err", text: err instanceof Error ? err.message : String(err) });
+                                } finally {
+                                  setBusyPhase(null);
+                                }
+                              })()}
+                              className="bbgo-task-mini-btn is-danger"
+                              data-testid={`phase-retry-${ph.key}`}
+                            >
+                              {t(msgs.phaseRetry)}
+                            </button>
+                          )}
+                          {isQueued && ph.taskId && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void (async () => {
+                                if (!selectedId || !ph.taskId) return;
+                                setBusyPhase(ph.key);
+                                setGateMsg(null);
+                                try {
+                                  await forceDispatchTask(ph.taskId, phaseBot || undefined);
+                                  await Promise.all([loadTimeline(selectedId), loadBoard()]);
+                                } catch (err) {
+                                  setGateMsg({ kind: "err", text: err instanceof Error ? err.message : String(err) });
+                                } finally {
+                                  setBusyPhase(null);
+                                }
+                              })()}
+                              className="bbgo-task-mini-btn is-accent"
+                              data-testid={`phase-dispatch-${ph.key}`}
+                            >
+                              {t(msgs.phaseDispatch)}
+                            </button>
+                          )}
+                          {phaseBot && onOpenBotChat && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenBotChat(phaseBot, ph.taskId ? { focusTaskId: ph.taskId } : undefined)}
+                              className="bbgo-task-mini-btn ml-auto"
+                              data-testid={`phase-open-bot-${ph.key}`}
+                            >
+                              {t(msgs.openBotChat)}
+                            </button>
+                          )}
+                        </div>
                       </div>
-                      <p className="mt-1 truncate text-[11px] bbgo-muted" title={ph.title}>
-                        {ph.status}
-                        {ph.raiTouchpoint ? ` · ${ph.raiTouchpoint}` : ""}
-                      </p>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
 

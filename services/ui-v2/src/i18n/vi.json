@@ -1,4 +1,8 @@
 {
+  "shell.board.bot-all": {
+    "defaultMessage": "Mọi bot",
+    "description": "Lọc tất cả bot"
+  },
   "shell.board.create-cta": {
     "defaultMessage": "Tạo ticket đầu tiên",
     "description": "CTA tạo ticket khi danh sách trống"
@@ -26,6 +30,10 @@
   "shell.board.filter.waiting": {
     "defaultMessage": "Chờ duyệt Gate",
     "description": "Lọc chờ duyệt"
+  },
+  "shell.board.findings-count": {
+    "defaultMessage": "{n} cảnh báo",
+    "description": "Số watchdog finding gắn với ticket"
   },
   "shell.board.gate.approve": {
     "defaultMessage": "Chấp thuận",
@@ -71,6 +79,18 @@
     "defaultMessage": "Chưa chọn dự án nào.",
     "description": "Thông báo chưa có org"
   },
+  "shell.board.open-bot-chat": {
+    "defaultMessage": "Mở chat bot →",
+    "description": "Mở khung chat của bot phụ trách ticket hoặc phase"
+  },
+  "shell.board.phase-dispatch": {
+    "defaultMessage": "Chạy ngay",
+    "description": "Nút đẩy chạy ngay task của phase"
+  },
+  "shell.board.phase-retry": {
+    "defaultMessage": "Thử lại phase",
+    "description": "Nút thử lại phase lỗi ngay trên Ticket Board"
+  },
   "shell.board.phases": {
     "defaultMessage": "Tiến trình DAG",
     "description": "Tiêu đề thanh phase"
@@ -94,6 +114,10 @@
   "shell.board.retry": {
     "defaultMessage": "Thử lại",
     "description": "Nút thử lại khi lỗi"
+  },
+  "shell.board.route-all": {
+    "defaultMessage": "Mọi route",
+    "description": "Lọc tất cả route"
   },
   "shell.board.search-ph": {
     "defaultMessage": "Tìm theo mã hoặc tiêu đề ticket…",
@@ -126,6 +150,14 @@
   "shell.botd.chat-note": {
     "defaultMessage": "Chat trực tiếp trong panel phiên (click bubble).",
     "description": "Ghi chú chat"
+  },
+  "shell.botd.open-chat": {
+    "defaultMessage": "Mở Chat →",
+    "description": "Nút mở chat với bot từ modal chi tiết"
+  },
+  "shell.botd.retry": {
+    "defaultMessage": "Thử lại",
+    "description": "Nút thử lại task lỗi trong BotDetail"
   },
   "shell.botd.detail": {
     "defaultMessage": "Chi tiết bot",
@@ -275,6 +307,114 @@
     "defaultMessage": "AgentOS",
     "description": "Tên thương hiệu"
   },
+  "shell.chat.gate-note-cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Nút huỷ nhập ghi chú gate"
+  },
+  "shell.chat.gate-note-ph": {
+    "defaultMessage": "Ghi chú lý do (tuỳ chọn)…",
+    "description": "Placeholder ghi chú tuỳ chọn khi từ chối hoặc yêu cầu sửa gate trong chat"
+  },
+  "shell.chat.gate-note-send": {
+    "defaultMessage": "Gửi",
+    "description": "Nút gửi quyết định gate kèm ghi chú"
+  },
+  "shell.chat.gate-note-skip": {
+    "defaultMessage": "Bỏ qua ghi chú",
+    "description": "Nút gửi quyết định gate không cần ghi chú"
+  },
+  "shell.chat.gate-portal-note": {
+    "defaultMessage": "Duyệt gate qua portal — thanh Cần bạn phía trên",
+    "description": "Ghi chú duyệt gate ở thanh phía trên khi không có gate khớp trực tiếp"
+  },
+  "shell.chat.gate-relayed": {
+    "defaultMessage": "⏳ đã chuyển coordinator — chờ đóng",
+    "description": "Trạng thái gate đã relay coordinator ngay trong chat"
+  },
+  "shell.chat.gate-sent": {
+    "defaultMessage": "Đã gửi lệnh duyệt — chờ xác nhận",
+    "description": "Trạng thái đã gửi duyệt gate ngay trong chat"
+  },
+  "shell.chat.gate-tag-phase": {
+    "defaultMessage": "Phase",
+    "description": "Nhãn gate cấp phase trong chat"
+  },
+  "shell.chat.gate-tag-task": {
+    "defaultMessage": "Task",
+    "description": "Nhãn gate cấp task trong chat"
+  },
+  "shell.chat.spec-details": {
+    "defaultMessage": "Chi tiết spec",
+    "description": "Mở xem spec của task trong dòng chat"
+  },
+  "shell.chat.task-retry": {
+    "defaultMessage": "Thử lại",
+    "description": "Nút thử lại task lỗi từ dòng chat"
+  },
+  "shell.cmdk.act-my-tasks": {
+    "defaultMessage": "Xem Việc của tôi",
+    "description": "Lệnh mở drawer Việc của tôi"
+  },
+  "shell.cmdk.act-new-ticket": {
+    "defaultMessage": "Tạo ticket mới",
+    "description": "Lệnh mở form tạo ticket"
+  },
+  "shell.cmdk.empty": {
+    "defaultMessage": "Không tìm thấy kết quả khớp",
+    "description": "Trống kết quả tìm kiếm Command Palette"
+  },
+  "shell.cmdk.hint-nav": {
+    "defaultMessage": "↑↓ chọn · Enter mở · Esc đóng",
+    "description": "Hướng dẫn phím tắt dưới chân Command Palette"
+  },
+  "shell.cmdk.kind-alert": {
+    "defaultMessage": "Cảnh báo",
+    "description": "Nhãn kết quả Watchdog finding"
+  },
+  "shell.cmdk.kind-bot": {
+    "defaultMessage": "Bot",
+    "description": "Nhãn kết quả Bot"
+  },
+  "shell.cmdk.kind-gate": {
+    "defaultMessage": "Gate",
+    "description": "Nhãn kết quả Gate chờ duyệt"
+  },
+  "shell.cmdk.kind-task": {
+    "defaultMessage": "Task",
+    "description": "Nhãn kết quả Task"
+  },
+  "shell.cmdk.kind-ticket": {
+    "defaultMessage": "Ticket",
+    "description": "Nhãn kết quả Ticket"
+  },
+  "shell.cmdk.kind-view": {
+    "defaultMessage": "Điều hướng",
+    "description": "Nhãn kết quả điều hướng màn hình"
+  },
+  "shell.cmdk.open": {
+    "defaultMessage": "Tìm nhanh",
+    "description": "Nút mở Command Palette trên thanh điều hướng"
+  },
+  "shell.cmdk.placeholder": {
+    "defaultMessage": "Tìm bot, task, gate, ticket hoặc chuyển màn…",
+    "description": "Placeholder ô tìm kiếm trong Command Palette Ctrl+K"
+  },
+  "shell.cmdk.view-map": {
+    "defaultMessage": "Mở Bản đồ 2D",
+    "description": "Lệnh chuyển sang Bản đồ 2D"
+  },
+  "shell.cmdk.view-office": {
+    "defaultMessage": "Mở Văn phòng 3D",
+    "description": "Lệnh chuyển sang Văn phòng 3D"
+  },
+  "shell.cmdk.view-settings": {
+    "defaultMessage": "Mở Cài đặt",
+    "description": "Lệnh chuyển sang Cài đặt"
+  },
+  "shell.cmdk.view-tickets": {
+    "defaultMessage": "Mở Ticket Board",
+    "description": "Lệnh chuyển sang Ticket Board"
+  },
   "shell.gates.approve": {
     "defaultMessage": "Duyệt",
     "description": "Nút duyệt gate không options"
@@ -286,6 +426,26 @@
   "shell.gates.no-bot": {
     "defaultMessage": "bot không xác định",
     "description": "Gate không ghép được bot"
+  },
+  "shell.gates.note-cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Nút huỷ nhập ghi chú"
+  },
+  "shell.gates.note-ph": {
+    "defaultMessage": "Ghi chú lý do (tuỳ chọn)…",
+    "description": "Placeholder ghi chú tuỳ chọn khi từ chối gate"
+  },
+  "shell.gates.note-send": {
+    "defaultMessage": "Gửi",
+    "description": "Nút gửi quyết định gate kèm ghi chú"
+  },
+  "shell.gates.note-skip": {
+    "defaultMessage": "Bỏ qua ghi chú",
+    "description": "Nút gửi quyết định gate không cần ghi chú"
+  },
+  "shell.gates.open-ticket": {
+    "defaultMessage": "Mở ticket {id}",
+    "description": "Mở ticket liên quan trên Ticket Board"
   },
   "shell.gates.options": {
     "defaultMessage": "{n} lựa chọn",
@@ -399,6 +559,18 @@
     "defaultMessage": "ORCA LIVE",
     "description": "Badge nguồn thật từ orca"
   },
+  "shell.map.quick-chat": {
+    "defaultMessage": "Chat",
+    "description": "Nút mở nhanh chat từ bubble bot"
+  },
+  "shell.map.quick-gate": {
+    "defaultMessage": "Gate",
+    "description": "Nút mở nhanh gate chờ duyệt từ bubble bot"
+  },
+  "shell.map.quick-task": {
+    "defaultMessage": "+ Task",
+    "description": "Nút giao nhanh task từ bubble bot"
+  },
   "shell.map.repo-label": {
     "defaultMessage": "repo",
     "description": "Nhãn phụ bubble: repo/workspace"
@@ -446,6 +618,34 @@
   "shell.office.nav": {
     "defaultMessage": "Văn phòng 3D",
     "description": "Nút mở văn phòng ảo 3D"
+  },
+  "shell.office.nav-bots": {
+    "defaultMessage": "Bots",
+    "description": "Nút mở danh sách nhanh Bot từ thanh nổi Văn phòng 3D"
+  },
+  "shell.office.nav-cmdk": {
+    "defaultMessage": "Tìm nhanh",
+    "description": "Nút mở bảng lệnh Ctrl+K từ thanh nổi Văn phòng 3D"
+  },
+  "shell.office.nav-hide-bar": {
+    "defaultMessage": "Ẩn thanh trên",
+    "description": "Nút ẩn thanh điều hướng trên cùng"
+  },
+  "shell.office.nav-map": {
+    "defaultMessage": "Bản đồ",
+    "description": "Nút chuyển sang Bản đồ từ thanh nổi Văn phòng 3D"
+  },
+  "shell.office.nav-settings": {
+    "defaultMessage": "Cài đặt",
+    "description": "Nút mở Cài đặt từ thanh nổi Văn phòng 3D"
+  },
+  "shell.office.nav-show-bar": {
+    "defaultMessage": "Thanh trên",
+    "description": "Nút bật thanh điều hướng trên cùng"
+  },
+  "shell.office.nav-tickets": {
+    "defaultMessage": "Tickets",
+    "description": "Nút chuyển sang Ticket Board từ thanh nổi Văn phòng 3D"
   },
   "shell.orgs.add": {
     "defaultMessage": "Thêm",
@@ -635,6 +835,10 @@
     "defaultMessage": "Địa chỉ máy chủ MCP",
     "description": "Nhãn URL MCP"
   },
+  "shell.session.active-running": {
+    "defaultMessage": "{n} đang chạy",
+    "description": "Số task đang chạy trên header panel"
+  },
   "shell.session.chat-here": {
     "defaultMessage": "Nhắn cho worker hoặc gõ /task để xếp việc…",
     "description": "Placeholder chat session"
@@ -654,6 +858,10 @@
   "shell.session.dispatch-title": {
     "defaultMessage": "Tiêu đề (tuỳ chọn)",
     "description": "Placeholder title giao việc"
+  },
+  "shell.session.dispatched-event": {
+    "defaultMessage": "Đã giao task \"{title}\" tới phiên #{id}.",
+    "description": "Thông báo hệ thống trong chat khi giao task ngay"
   },
   "shell.session.empty": {
     "defaultMessage": "Chưa có tin nhắn — nói chuyện với worker tại đây.",
@@ -675,17 +883,165 @@
     "defaultMessage": "Trạng thái",
     "description": "Nhãn trạng thái"
   },
+  "shell.session.mode-chat": {
+    "defaultMessage": "Chat phiên",
+    "description": "Chế độ gửi tin nhắn chat trực tiếp"
+  },
+  "shell.session.mode-task": {
+    "defaultMessage": "+ Giao task",
+    "description": "Chế độ giao và xếp hàng task từ khung chat"
+  },
+  "shell.session.no-active-task": {
+    "defaultMessage": "Không có task đang chạy",
+    "description": "Thanh ghim khi bot không chạy task"
+  },
   "shell.session.no-tasks": {
     "defaultMessage": "Chưa có task orca nào gắn với bot này",
     "description": "Empty state tasks trong panel"
+  },
+  "shell.session.open-tasks-tab": {
+    "defaultMessage": "Mở bảng Tasks đầy đủ →",
+    "description": "Link chuyển sang tab Tasks từ ngăn kéo hàng đợi"
+  },
+  "shell.session.open-ticket": {
+    "defaultMessage": "Ticket {id}",
+    "description": "Nút mở ticket liên quan từ tiêu đề phiên"
+  },
+  "shell.session.preset-audit-spec": {
+    "defaultMessage": "Đối chiếu linter, kiểm tra kiểu dữ liệu và biên an toàn trước khi chốt.",
+    "description": "Đặc tả mẫu task kiểm tra invariant"
+  },
+  "shell.session.preset-audit-title": {
+    "defaultMessage": "Kiểm tra invariant",
+    "description": "Tiêu đề mẫu task kiểm tra invariant"
+  },
+  "shell.session.preset-plan-spec": {
+    "defaultMessage": "Phân tích kiến trúc và trình bày kế hoạch triển khai trước khi sửa code.",
+    "description": "Đặc tả mẫu task lập kế hoạch"
+  },
+  "shell.session.preset-plan-title": {
+    "defaultMessage": "Lập kế hoạch kỹ thuật",
+    "description": "Tiêu đề mẫu task lập kế hoạch"
+  },
+  "shell.session.preset-review-spec": {
+    "defaultMessage": "Kiểm tra diff hiện tại, rà lỗi bảo mật và xác minh test.",
+    "description": "Đặc tả mẫu task rà soát PR"
+  },
+  "shell.session.preset-review-title": {
+    "defaultMessage": "Rà soát PR",
+    "description": "Tiêu đề mẫu task rà soát PR"
+  },
+  "shell.session.preset-tests-spec": {
+    "defaultMessage": "Tái hiện test đang lỗi, xác định nguyên nhân gốc và sửa dứt điểm.",
+    "description": "Đặc tả mẫu task sửa test"
+  },
+  "shell.session.preset-tests-title": {
+    "defaultMessage": "Sửa bộ test",
+    "description": "Tiêu đề mẫu task sửa test"
+  },
+  "shell.session.presets-btn": {
+    "defaultMessage": "Mẫu lệnh",
+    "description": "Nút mở danh sách mẫu task nhanh trong khung soạn"
+  },
+  "shell.session.presets-builtin": {
+    "defaultMessage": "Mẫu sẵn dùng",
+    "description": "Nhóm mẫu task dựng sẵn"
+  },
+  "shell.session.presets-custom": {
+    "defaultMessage": "Mẫu đã lưu",
+    "description": "Nhóm mẫu task do người dùng lưu"
+  },
+  "shell.session.presets-delete": {
+    "defaultMessage": "Xoá mẫu",
+    "description": "Nút xoá mẫu task tự lưu"
+  },
+  "shell.session.presets-name-ph": {
+    "defaultMessage": "Tên mẫu…",
+    "description": "Placeholder nhập tên mẫu task"
+  },
+  "shell.session.presets-save": {
+    "defaultMessage": "+ Lưu nháp làm mẫu",
+    "description": "Nút lưu nội dung nháp hiện tại thành mẫu task"
+  },
+  "shell.session.queue-after-active": {
+    "defaultMessage": "Chờ xong việc hiện tại",
+    "description": "Tùy chọn xếp hàng tuần tự theo task đang chạy"
+  },
+  "shell.session.queue-after-short": {
+    "defaultMessage": "↳ Chờ task hiện tại xong",
+    "description": "Nhãn ngắn xếp hàng tuần tự trong chat composer"
+  },
+  "shell.session.queue-hint": {
+    "defaultMessage": "Chuyển cách xếp hàng khi bot đang bận",
+    "description": "Tooltip nút đổi chiến lược xếp hàng"
+  },
+  "shell.session.queue-label": {
+    "defaultMessage": "Khi đang bận:",
+    "description": "Nhãn chọn cách xếp hàng khi bot đang bận"
+  },
+  "shell.session.queue-ready": {
+    "defaultMessage": "Xếp hàng ready",
+    "description": "Tùy chọn đưa task vào hàng đợi ready"
+  },
+  "shell.session.queue-ready-short": {
+    "defaultMessage": "⚡ Xếp hàng ready",
+    "description": "Nhãn ngắn xếp hàng ready trong chat composer"
+  },
+  "shell.session.queue-toggle": {
+    "defaultMessage": "Chờ: {n}",
+    "description": "Nút mở ngăn kéo hàng đợi trên khung chat"
+  },
+  "shell.session.queued-count": {
+    "defaultMessage": "{n} chờ",
+    "description": "Số task đang chờ trên header panel"
+  },
+  "shell.session.queued-event": {
+    "defaultMessage": "Đã xếp hàng task \"{title}\" ({mode}).",
+    "description": "Thông báo hệ thống trong chat khi xếp hàng task"
   },
   "shell.session.replying": {
     "defaultMessage": "đang trả lời",
     "description": "Chỉ báo worker đang soạn trả lời"
   },
+  "shell.session.route-current": {
+    "defaultMessage": "Giữ phiên #{id}",
+    "description": "Giữ giao task trong session đang mở"
+  },
+  "shell.session.route-idle": {
+    "defaultMessage": "↳ Sang phiên rảnh #{id}",
+    "description": "Chọn giao task tới session rảnh khác của cùng bot"
+  },
+  "shell.session.scope-active": {
+    "defaultMessage": "Task hiện tại",
+    "description": "Lọc hội thoại thuộc task đang chạy"
+  },
+  "shell.session.scope-all": {
+    "defaultMessage": "Tất cả",
+    "description": "Lọc toàn bộ tin nhắn trong khung chat"
+  },
+  "shell.session.scope-focused": {
+    "defaultMessage": "Task: {title}",
+    "description": "Chip lọc chat theo task đang chọn"
+  },
+  "shell.session.section-active": {
+    "defaultMessage": "Đang chạy",
+    "description": "Nhóm task đang chạy trong tab Tasks"
+  },
+  "shell.session.section-history": {
+    "defaultMessage": "Lịch sử ({n})",
+    "description": "Nhóm task đã xong/lỗi trong tab Tasks"
+  },
+  "shell.session.section-queued": {
+    "defaultMessage": "Hàng đợi ({n})",
+    "description": "Nhóm task chờ trong tab Tasks"
+  },
   "shell.session.send": {
     "defaultMessage": "Gửi",
     "description": "Nút gửi tin nhắn"
+  },
+  "shell.session.send-error": {
+    "defaultMessage": "(gửi lỗi — thử lại; nếu lặp lại xem log api)",
+    "description": "Thông báo lỗi khi gửi chat thất bại"
   },
   "shell.session.tab-chat": {
     "defaultMessage": "Chat",
@@ -699,9 +1055,33 @@
     "defaultMessage": "Tasks",
     "description": "Tab tasks trong panel"
   },
+  "shell.session.task-cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Nút huỷ task đang chạy hoặc đang chờ"
+  },
+  "shell.session.task-cancelled-event": {
+    "defaultMessage": "Đã huỷ task \"{title}\".",
+    "description": "Thông báo hệ thống khi huỷ task"
+  },
   "shell.session.task-deps": {
     "defaultMessage": "chờ",
     "description": "Deps DAG của task trong panel"
+  },
+  "shell.session.task-dispatch-now": {
+    "defaultMessage": "Chạy ngay",
+    "description": "Nút đẩy chạy ngay task đang chờ"
+  },
+  "shell.session.task-dispatched-event": {
+    "defaultMessage": "Đã đẩy chạy ngay task \"{title}\".",
+    "description": "Thông báo hệ thống khi đẩy chạy ngay task"
+  },
+  "shell.session.task-edit": {
+    "defaultMessage": "Sửa",
+    "description": "Nút sửa tiêu đề hoặc đặc tả task đang chờ"
+  },
+  "shell.session.task-jump-chat": {
+    "defaultMessage": "Xem trong chat",
+    "description": "Nút lọc và cuộn tới mốc task trong chat"
   },
   "shell.session.task-requested-by": {
     "defaultMessage": "yêu cầu bởi",
@@ -710,6 +1090,30 @@
   "shell.session.task-result": {
     "defaultMessage": "kết quả",
     "description": "Nhãn kết quả task"
+  },
+  "shell.session.task-retried-event": {
+    "defaultMessage": "Đã xếp thử lại task \"{title}\".",
+    "description": "Thông báo hệ thống khi thử lại task"
+  },
+  "shell.session.task-retry": {
+    "defaultMessage": "Thử lại",
+    "description": "Nút thử lại task bị lỗi"
+  },
+  "shell.session.task-save": {
+    "defaultMessage": "Lưu",
+    "description": "Nút lưu chỉnh sửa task"
+  },
+  "shell.session.task-spec-edit-ph": {
+    "defaultMessage": "Đặc tả task…",
+    "description": "Placeholder đặc tả khi sửa task"
+  },
+  "shell.session.task-spec-ph": {
+    "defaultMessage": "Nhập spec (hoặc Tiêu đề | Spec) để xếp hàng…",
+    "description": "Placeholder ô nhập spec task trong composer"
+  },
+  "shell.session.task-title-ph": {
+    "defaultMessage": "Tiêu đề task",
+    "description": "Placeholder tiêu đề khi sửa task"
   },
   "shell.session.terminal": {
     "defaultMessage": "Worker terminal — chỉ xem. Nhắn tin qua captain trong Phase giao việc.",
@@ -738,6 +1142,18 @@
   "shell.settings.created": {
     "defaultMessage": "Đã tạo",
     "description": "Báo tạo user thành công"
+  },
+  "shell.settings.lang-en": {
+    "defaultMessage": "English (en)",
+    "description": "Lựa chọn tiếng Anh"
+  },
+  "shell.settings.lang-vi": {
+    "defaultMessage": "Tiếng Việt (vi)",
+    "description": "Lựa chọn tiếng Việt"
+  },
+  "shell.settings.language": {
+    "defaultMessage": "Ngôn ngữ giao diện",
+    "description": "Cài đặt ngôn ngữ hiển thị runtime"
   },
   "shell.settings.dup": {
     "defaultMessage": "Email đã tồn tại",
@@ -878,5 +1294,29 @@
   "shell.tickets.nav": {
     "defaultMessage": "Ticket Board",
     "description": "Nút mở Ticket Board & Duyệt Gate"
+  },
+  "shell.toast.bot-blocked": {
+    "defaultMessage": "Bot bị chặn",
+    "description": "Tiêu đề thông báo live khi bot chuyển sang blocked"
+  },
+  "shell.toast.dismiss": {
+    "defaultMessage": "Đóng",
+    "description": "Nút đóng thông báo live"
+  },
+  "shell.toast.new-finding": {
+    "defaultMessage": "Cảnh báo Watchdog",
+    "description": "Tiêu đề thông báo live khi có watchdog finding mới"
+  },
+  "shell.toast.new-gate": {
+    "defaultMessage": "Gate mới cần duyệt",
+    "description": "Tiêu đề thông báo live khi có gate mới"
+  },
+  "shell.toast.task-done": {
+    "defaultMessage": "Task hoàn thành",
+    "description": "Tiêu đề thông báo live khi task vừa hoàn thành"
+  },
+  "shell.toast.task-failed": {
+    "defaultMessage": "Task thất bại",
+    "description": "Tiêu đề thông báo live khi task vừa thất bại"
   }
 }

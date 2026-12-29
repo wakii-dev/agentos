@@ -25,6 +25,9 @@ const msgs = defineMessages({
   navRepos: { id: "shell.settings.nav.repos", defaultMessage: "Repos", description: "Nav: quản repo" },
   navRai: { id: "shell.settings.nav.rai", defaultMessage: "RAI MCP", description: "Nav: cấu hình lớp nối RAI MCP" },
   orcaReposTitle: { id: "shell.settings.orca-repos", defaultMessage: "Repos orca đang có", description: "Checkout git orca hiện tại" },
+  languageTitle: { id: "shell.settings.language", defaultMessage: "Ngôn ngữ giao diện", description: "Cài đặt ngôn ngữ hiển thị runtime" },
+  langVi: { id: "shell.settings.lang-vi", defaultMessage: "Tiếng Việt (vi)", description: "Lựa chọn tiếng Việt" },
+  langEn: { id: "shell.settings.lang-en", defaultMessage: "English (en)", description: "Lựa chọn tiếng Anh" },
 });
 
 type Section = "orgs" | "rai" | "profile" | "users" | "bots" | "repos";
@@ -98,23 +101,47 @@ export function Settings({ me, orgId }: { me: Me; orgId?: string }) {
           {section === "rai" && <RaiSettingsPanel orgId={orgId} canEdit={isAdmin} />}
 
           {section === "profile" && (
-            <section className="bbgo-card p-5">
-              <div className="bbgo-card-head"><h2 className="bbgo-text">{t(msgs.profile)}</h2></div>
-              <dl className="mt-2 text-sm">
-                <div className="flex justify-between py-1">
-                  <dt className="bbgo-muted">{t(msgs.email)}</dt>
-                  <dd className="bbgo-text">{me.email}</dd>
+            <div className="flex flex-col gap-5">
+              <section className="bbgo-card p-5">
+                <div className="bbgo-card-head"><h2 className="bbgo-text">{t(msgs.profile)}</h2></div>
+                <dl className="mt-2 text-sm">
+                  <div className="flex justify-between py-1">
+                    <dt className="bbgo-muted">{t(msgs.email)}</dt>
+                    <dd className="bbgo-text">{me.email}</dd>
+                  </div>
+                  <div className="flex justify-between py-1">
+                    <dt className="bbgo-muted">{t(msgs.role)}</dt>
+                    <dd>
+                      <span className={me.role === "admin" ? "bbgo-chip bbgo-chip-mock" : "bbgo-chip"}>
+                        {t(me.role === "admin" ? msgs.adminRole : msgs.memberRole)}
+                      </span>
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+
+              <section className="bbgo-card p-5">
+                <div className="bbgo-card-head"><h2 className="bbgo-text">{t(msgs.languageTitle)}</h2></div>
+                <div className="mt-2 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void import("@/lib/i18n").then(({ setLocale }) => setLocale("vi"))}
+                    className="bbgo-chip"
+                    data-testid="lang-vi-btn"
+                  >
+                    {t(msgs.langVi)}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void import("@/lib/i18n").then(({ setLocale }) => setLocale("en"))}
+                    className="bbgo-chip"
+                    data-testid="lang-en-btn"
+                  >
+                    {t(msgs.langEn)}
+                  </button>
                 </div>
-                <div className="flex justify-between py-1">
-                  <dt className="bbgo-muted">{t(msgs.role)}</dt>
-                  <dd>
-                    <span className={me.role === "admin" ? "bbgo-chip bbgo-chip-mock" : "bbgo-chip"}>
-                      {t(me.role === "admin" ? msgs.adminRole : msgs.memberRole)}
-                    </span>
-                  </dd>
-                </div>
-              </dl>
-            </section>
+              </section>
+            </div>
           )}
 
           {section === "users" && (

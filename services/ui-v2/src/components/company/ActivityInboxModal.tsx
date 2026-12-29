@@ -1,0 +1,167 @@
+/* eslint-disable formatjs/no-literal-string-in-jsx */
+import { useEffect, useState } from "react";
+import { defineMessages, t } from "@/lib/i18n";
+
+const msgs = defineMessages({
+  title: { id: "shell.inbox.title", defaultMessage: "Trung tâm cảnh báo & Lịch sử hoạt động", description: "Tiêu đề hộp thông báo hoạt động" },
+  empty: { id: "shell.inbox.empty", defaultMessage: "Chưa có sự kiện hoặc cảnh báo nào.", description: "Trống thông báo" },
+  filterAll: { id: "shell.inbox.all", defaultMessage: "Tất cả", description: "Lọc tất cả thông báo" },
+  filterGates: { id: "shell.inbox.gates", defaultMessage: "Gate chờ", description: "Lọc gate chờ duyệt" },
+  filterFindings: { id: "shell.inbox.findings", defaultMessage: "Cảnh báo Watchdog", description: "Lọc watchdog finding" },
+  markRead: { id: "shell.inbox.mark-read", defaultMessage: "Đã đọc tất cả", description: "Đánh dấu đã đọc mọi thông báo" },
+  close: { id: "shell.inbox.close", defaultMessage: "Đóng", description: "Đóng hộp thông báo" },
+  jump: { id: "shell.inbox.jump", defaultMessage: "Xem ngay →", description: "Nút nhảy tới chi tiết sự kiện" },
+});
+
+export type ActivityItem = {
+  id: string;
+  type: "gate" | "finding" | "task" | "system";
+  title: string;
+  detail: string;
+  timestamp: number;
+  read: boolean;
+  actionUrl?: string;
+  botId?: string | null;
+  ticketId?: string | null;
+};
+
+const STORAGE_KEY = "agentos.activity_inbox.v1";
+
+export function loadActivityInbox(): ActivityItem[] {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveActivityInbox(items: ActivityItem[]) {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items.slice(0, 50)));
+  } catch {
+    /* quota error */
+  }
+}
+
+export function ActivityInboxModal({
+  open,
+  onClose,
+  items,
+  onMarkAllRead,
+  onSelectItem,
+}: {
+  open: boolean;
+  onClose: () => void;
+  items: ActivityItem[];
+  onMarkAllRead: () => void;
+  onSelectItem: (item: ActivityItem) => void;
+}) {
+  const [filter, setFilter] = useState<"all" | "gate" | "finding">("all");
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    if (open) window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const filtered = items.filter((i) => (filter === "all" ? true : i.type === filter));
+
+  return (
+    <div
+      className="bbgo-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+      onClick={onClose}
+      data-testid="activity-inbox-modal"
+    >
+      <div
+        className="bbgo-modal bbgo-modal-wide flex max-h-[82vh] w-[min(94vw,620px)] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0d1424]/98 p-5 text-slate-100 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-white/10 pb-3">
+          <div>
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-white">
+              {t(msgs.title)}
+            </h2>
+            <p className="mt-0.5 text-xs bbgo-muted">
+              {items.filter((i) => !i.read).length} chưa đọc · {items.length} tổng số
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onMarkAllRead}
+              className="bbgo-task-mini-btn"
+              data-testid="inbox-mark-read"
+            >
+              {t(msgs.markRead)}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="cursor-pointer rounded-md border border-white/15 bg-white/8 px-2.5 py-1 text-xs text-slate-200 hover:bg-white/15"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-3 flex items-center gap-1.5 border-b border-white/8 pb-2">
+          {(["all", "gate", "finding"] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setFilter(f)}
+              className={`bbgo-chip ${filter === f ? "is-active" : ""}`}
+              data-testid={`inbox-filter-${f}`}
+            >
+              {f === "all" ? t(msgs.filterAll) : f === "gate" ? t(msgs.filterGates) : t(msgs.filterFindings)}
+            </button>
+          ))}
+        </div>
+
+        <div className="bbgo-modal-body mt-2 flex-1 divide-y divide-white/8 overflow-y-auto">
+          {filtered.length === 0 ? (
+            <div className="px-4 py-12 text-center text-xs bbgo-muted" data-testid="inbox-empty">
+              {t(msgs.empty)}
+            </div>
+          ) : (
+            filtered.map((item) => (
+              <div
+                key={item.id}
+                className={`flex items-start justify-between gap-3 px-3 py-3 transition-colors hover:bg-white/5 ${
+                  !item.read ? "bg-sky-500/10" : ""
+                }`}
+                data-testid={`inbox-item-${item.id}`}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    {!item.read && <span className="h-2 w-2 shrink-0 rounded-full bg-cyan-400" aria-hidden />}
+                    <span className="truncate text-xs font-semibold text-white">{item.title}</span>
+                    <span className="font-mono text-[10px] bbgo-muted tabular-nums">
+                      {new Date(item.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-300">{item.detail}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onSelectItem(item)}
+                  className="bbgo-task-mini-btn is-accent shrink-0"
+                  data-testid={`inbox-jump-${item.id}`}
+                >
+                  {t(msgs.jump)}
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
 import { createOrg, fetchGates, fetchMe, fetchOrgs, fetchWatchdog, logout, resolveGate, type Me, type OrgRow, type WatchFinding } from "@/lib/session";
 import { useCompanySnapshot } from "@/lib/useCompanySnapshot";
+import { ActivityToastFeed } from "@/components/company/ActivityToastFeed";
+import { CommandPalette } from "@/components/company/CommandPalette";
 import { CompanyMap } from "@/components/company/CompanyMap";
 import { GatesBar, type GateDeliveryState } from "@/components/company/GatesBar";
 import { MyTasksDrawer } from "@/components/company/MyTasksDrawer";
@@ -26,11 +28,13 @@ const msgs = defineMessages({
   backToMap: { id: "shell.map.back", defaultMessage: "Bản đồ", description: "Nút quay lại bản đồ" },
   office: { id: "shell.office.nav", defaultMessage: "Văn phòng 3D", description: "Nút mở văn phòng ảo 3D" },
   newTicket: { id: "shell.ticket.new", defaultMessage: "Tạo ticket", description: "Nút mở form tạo ticket harness" },
+  cmdk: { id: "shell.cmdk.open", defaultMessage: "Tìm nhanh", description: "Nút mở Command Palette trên thanh điều hướng" },
   defaultOrgName: { id: "shell.orgs.default-name", defaultMessage: "Dự án chính", description: "Tên org mặc định tự tạo khi admin chưa có org nào" },
   noOrgHint: { id: "shell.orgs.none", defaultMessage: "chưa có dự án — liên hệ quản trị", description: "Member chưa thuộc org nào" },
 });
 
 const FILTERS: (OrcaStatus | "all")[] = ["all", "working", "blocked", "waiting", "done"];
+const KEYCAP_CMDK = "⌘K";
 
 /**
  * Màn điều hành REPO-CENTRIC (B chốt 2026-12-22: không team) — MỘT TẦNG PHẲNG.
@@ -43,6 +47,11 @@ export default function App() {
   const [selectedId, selectId] = useState<string | null>(null);
   const [filter, setFilter] = useState<OrcaStatus | "all">("all");
   const [view, setView] = useState<"map" | "office" | "tickets" | "settings">("office");
+  const [focusedTicketId, setFocusedTicketId] = useState<string | null>(null);
+  const [panelInitMode, setPanelInitMode] = useState<"chat" | "task" | null>(null);
+  const [panelFocusTaskId, setPanelFocusTaskId] = useState<string | null>(null);
+  const [panelIntentKey, setPanelIntentKey] = useState(0);
+  const [cmdPaletteOpen, setCmdPaletteOpen] = useState(false);
   const [showMyTasks, setShowMyTasks] = useState(false);
   const [showTicketForm, setShowTicketForm] = useState(false);
   const [topBarVisible, setTopBarVisible] = useState(false);
@@ -68,6 +77,12 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        e.stopPropagation();
+        setCmdPaletteOpen((prev) => !prev);
+        return;
+      }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (
@@ -79,6 +94,14 @@ export default function App() {
         return;
       }
       const k = e.key.toLowerCase();
+      if (cmdPaletteOpen) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          setCmdPaletteOpen(false);
+        }
+        return;
+      }
       if (k === "u") {
         setTopBarVisible((prev) => !prev);
       } else if (k === "m") {
@@ -125,7 +148,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [selectedId, showMyTasks, showTicketForm, view]);
+  }, [cmdPaletteOpen, selectedId, showMyTasks, showTicketForm, view]);
 
   useEffect(() => {
     fetchMe().then(setMe).catch(() => setMe(null));
@@ -168,8 +191,8 @@ export default function App() {
     return () => clearInterval(iv);
   }, [me]);
 
-  const handleResolveGate = async (gate: PendingGate, resolution: string) => {
-    const res = await resolveGate(gate.gateId, resolution);
+  const handleResolveGate = async (gate: PendingGate, resolution: string, note?: string) => {
+    const res = await resolveGate(gate.gateId, resolution, note);
     setSentGateIds((prev) => new Set(prev).add(gate.gateId));
     setGateDeliveries((prev) => ({
       ...prev,
@@ -183,13 +206,56 @@ export default function App() {
   const count = (s: OrcaStatus) => data?.bots.filter((b) => b.status === s).length ?? 0;
 
   // Map mọi sessionId của Bot về parentBotId để Gate gắn session vẫn khớp bubble/card Bot
-  const sessionToBotId = new Map<string, string>();
-  for (const b of data?.bots ?? []) {
-    sessionToBotId.set(b.id, b.id);
-    for (const s of b.sessions ?? []) {
-      sessionToBotId.set(s.sessionId, b.id);
+  const sessionToBotId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const b of data?.bots ?? []) {
+      map.set(b.id, b.id);
+      for (const s of b.sessions ?? []) {
+        map.set(s.sessionId, b.id);
+      }
     }
-  }
+    return map;
+  }, [data?.bots]);
+
+  const openBotChat = useCallback(
+    (botId: string, opts?: { composerMode?: "chat" | "task"; focusTaskId?: string | null }) => {
+      const mapped = sessionToBotId.get(botId) ?? botId;
+      setView((prev) => {
+        if (prev === "tickets" || prev === "settings") {
+          viewHistoryRef.current.push(prev);
+          return "map";
+        }
+        return prev;
+      });
+      selectId(mapped);
+      setPanelInitMode(opts?.composerMode ?? null);
+      setPanelFocusTaskId(opts?.focusTaskId ?? null);
+      setPanelIntentKey((k) => k + 1);
+    },
+    [sessionToBotId],
+  );
+
+  const openTicket = useCallback(
+    (ticketId: string) => {
+      setFocusedTicketId(ticketId);
+      navigateView("tickets");
+    },
+    [navigateView],
+  );
+
+  const handleSelectBot = useCallback((botId: string | null) => {
+    selectId(botId);
+    setPanelInitMode(null);
+    setPanelFocusTaskId(null);
+  }, []);
+
+  const handleQuickTask = useCallback(
+    (botId: string) => {
+      openBotChat(botId, { composerMode: "task" });
+    },
+    [openBotChat],
+  );
+
   const resolveGateBotId = (g: PendingGate): string | null =>
     g.botId ? (sessionToBotId.get(g.botId) ?? g.botId) : null;
 
@@ -266,6 +332,14 @@ export default function App() {
           <button onClick={() => setShowMyTasks(true)} className="bbgo-chip" data-testid="my-tasks-btn">
             {t(msgs.myTasks)}
           </button>
+          <button
+            type="button"
+            onClick={() => setCmdPaletteOpen(true)}
+            className="bbgo-chip"
+            data-testid="cmdk-trigger"
+          >
+            {t(msgs.cmdk)} <span className="ml-1 font-mono text-[10px] opacity-75" aria-hidden>{KEYCAP_CMDK}</span>
+          </button>
           <span className="bbgo-divider" aria-hidden />
           {view !== "map" && (
             <button onClick={() => navigateView("map")} className="bbgo-chip" data-testid="map-nav-btn">
@@ -314,7 +388,8 @@ export default function App() {
               gateDeliveries={gateDeliveries}
               findings={scopedFindings}
               unassigned
-              onSelectBot={selectId}
+              onSelectBot={handleSelectBot}
+              onSelectTicket={openTicket}
               onResolve={handleResolveGate}
             />
             <div className="relative min-h-0 flex-1">
@@ -324,8 +399,12 @@ export default function App() {
                 selectedBotId={selectedId}
                 gates={scopedGates}
                 gateCounts={gateCounts}
-                onOpenChat={(botId) => selectId(botId)}
-                onCloseChat={() => selectId(null)}
+                topBarVisible={topBarVisible}
+                onToggleTopBar={() => setTopBarVisible((prev) => !prev)}
+                onNavigateView={(next) => navigateView(next)}
+                onOpenCommandPalette={() => setCmdPaletteOpen(true)}
+                onOpenChat={(botId) => openBotChat(botId)}
+                onCloseChat={() => handleSelectBot(null)}
                 onOpenSettings={() => navigateView("settings")}
               />
             </div>
@@ -340,17 +419,23 @@ export default function App() {
                       sentIds={sentGateIds}
                       gateDeliveries={gateDeliveries}
                       onSelectBot={() => {}}
+                      onSelectTicket={openTicket}
                       onResolve={handleResolveGate}
                     />
                   </div>
                 )}
                 <SessionPanel
                   bot={selected}
-                  onClose={() => selectId(null)}
+                  onClose={() => handleSelectBot(null)}
                   orgId={activeOrg?.id}
                   gates={selectedGates}
                   sentGateIds={sentGateIds}
+                  gateDeliveries={gateDeliveries}
                   onResolveGate={handleResolveGate}
+                  initialComposerMode={panelInitMode}
+                  initialFocusTaskId={panelFocusTaskId}
+                  panelIntentKey={panelIntentKey}
+                  onOpenTicket={openTicket}
                 />
               </div>
             </div>
@@ -360,6 +445,10 @@ export default function App() {
         <div key="tickets" className="agentos-view-enter min-h-0 flex-1 overflow-hidden px-4 pb-4">
           <TicketBoard
             orgId={activeOrg?.id}
+            bots={data?.bots ?? []}
+            findings={scopedFindings}
+            initialTicketId={focusedTicketId}
+            onOpenBotChat={(botId, opts) => openBotChat(botId, { focusTaskId: opts?.focusTaskId ?? null })}
             onCreateTicket={activeOrg ? () => setShowTicketForm(true) : undefined}
           />
         </div>
@@ -377,7 +466,8 @@ export default function App() {
             gateDeliveries={gateDeliveries}
             findings={scopedFindings}
             unassigned
-            onSelectBot={selectId}
+            onSelectBot={handleSelectBot}
+            onSelectTicket={openTicket}
             onResolve={handleResolveGate}
           />
           <div className="relative min-h-0 flex-1">
@@ -386,7 +476,8 @@ export default function App() {
                 snapshot={data}
                 filter={filter}
                 selectedId={selectedId}
-                onSelect={selectId}
+                onSelect={handleSelectBot}
+                onQuickTask={handleQuickTask}
                 onOpenSettings={() => navigateView("settings")}
                 gateCounts={gateCounts}
               />
@@ -404,23 +495,54 @@ export default function App() {
                     sentIds={sentGateIds}
                     gateDeliveries={gateDeliveries}
                     onSelectBot={() => {}}
+                    onSelectTicket={openTicket}
                     onResolve={handleResolveGate}
                   />
                 </div>
               )}
               <SessionPanel
                 bot={selected}
-                onClose={() => selectId(null)}
+                onClose={() => handleSelectBot(null)}
                 orgId={activeOrg?.id}
                 gates={selectedGates}
                 sentGateIds={sentGateIds}
+                gateDeliveries={gateDeliveries}
                 onResolveGate={handleResolveGate}
+                initialComposerMode={panelInitMode}
+                initialFocusTaskId={panelFocusTaskId}
+                panelIntentKey={panelIntentKey}
+                onOpenTicket={openTicket}
               />
             </div>
           </div>
         )}
       </div>
       )}
+
+      <CommandPalette
+        open={cmdPaletteOpen}
+        onClose={() => setCmdPaletteOpen(false)}
+        bots={data?.bots ?? []}
+        gates={scopedGates}
+        findings={scopedFindings}
+        orgId={activeOrg?.id}
+        sessionToBotId={sessionToBotId}
+        onSelectBot={(botId, opts) => openBotChat(botId, opts)}
+        onSelectTicket={openTicket}
+        onNavigateView={navigateView}
+        onOpenNewTicket={activeOrg ? () => setShowTicketForm(true) : undefined}
+        onOpenMyTasks={() => setShowMyTasks(true)}
+      />
+
+      <ActivityToastFeed
+        bots={data?.bots ?? []}
+        gates={scopedGates}
+        findings={scopedFindings}
+        enabled={Boolean(me)}
+        sessionToBotId={sessionToBotId}
+        onSelectBot={(botId, opts) => openBotChat(botId, opts)}
+        onSelectTicket={openTicket}
+      />
     </div>
   );
 }

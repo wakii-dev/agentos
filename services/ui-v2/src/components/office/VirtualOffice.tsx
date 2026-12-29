@@ -1,5 +1,6 @@
 /* eslint-disable formatjs/no-literal-string-in-jsx */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { defineMessages, t } from "@/lib/i18n";
 import type { BotBubble, MapSource, PendingGate } from "@/lib/companyTypes";
 import {
   VirtualOfficeController,
@@ -9,12 +10,26 @@ import {
 } from "./officeScene";
 import { BOT_PERSONALITIES } from "./personalities";
 
+const navMsgs = defineMessages({
+  map: { id: "shell.office.nav-map", defaultMessage: "Bản đồ", description: "Nút chuyển sang Bản đồ từ thanh nổi Văn phòng 3D" },
+  tickets: { id: "shell.office.nav-tickets", defaultMessage: "Tickets", description: "Nút chuyển sang Ticket Board từ thanh nổi Văn phòng 3D" },
+  bots: { id: "shell.office.nav-bots", defaultMessage: "Bots", description: "Nút mở danh sách nhanh Bot từ thanh nổi Văn phòng 3D" },
+  settings: { id: "shell.office.nav-settings", defaultMessage: "Cài đặt", description: "Nút mở Cài đặt từ thanh nổi Văn phòng 3D" },
+  showBar: { id: "shell.office.nav-show-bar", defaultMessage: "Thanh trên", description: "Nút bật thanh điều hướng trên cùng" },
+  hideBar: { id: "shell.office.nav-hide-bar", defaultMessage: "Ẩn thanh trên", description: "Nút ẩn thanh điều hướng trên cùng" },
+  cmdk: { id: "shell.office.nav-cmdk", defaultMessage: "Tìm nhanh", description: "Nút mở bảng lệnh Ctrl+K từ thanh nổi Văn phòng 3D" },
+});
+
 interface VirtualOfficeProps {
   bots: BotBubble[];
   source?: MapSource;
   selectedBotId?: string | null;
   gates?: PendingGate[];
   gateCounts?: Record<string, number>;
+  topBarVisible?: boolean;
+  onToggleTopBar?: () => void;
+  onNavigateView?: (view: "map" | "tickets" | "settings") => void;
+  onOpenCommandPalette?: () => void;
   onOpenChat: (botId: string) => void;
   onCloseChat?: () => void;
   onOpenSettings: () => void;
@@ -177,6 +192,10 @@ export function VirtualOffice({
   selectedBotId,
   gates = [],
   gateCounts = {},
+  topBarVisible = false,
+  onToggleTopBar,
+  onNavigateView,
+  onOpenCommandPalette,
   onOpenChat,
   onCloseChat,
   onOpenSettings,
@@ -184,6 +203,7 @@ export function VirtualOffice({
   const mountRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<VirtualOfficeController | null>(null);
   const botsRef = useRef<BotBubble[]>(bots);
+  const gateCountsRef = useRef<Record<string, number>>(gateCounts);
   const toastTimerRef = useRef<number | null>(null);
   const botSearchRef = useRef<HTMLInputElement | null>(null);
 
@@ -245,6 +265,11 @@ export function VirtualOffice({
   }, [bots]);
 
   useEffect(() => {
+    gateCountsRef.current = gateCounts;
+    controllerRef.current?.setGateCounts(gateCounts);
+  }, [gateCounts]);
+
+  useEffect(() => {
     if (selectedBotId) {
       controllerRef.current?.focusEmployee(selectedBotId, false);
     }
@@ -272,6 +297,7 @@ export function VirtualOffice({
     });
     controllerRef.current = ctrl;
     ctrl.syncBots(botsRef.current);
+    ctrl.setGateCounts(gateCountsRef.current);
     showToast("Nhấn ? xem phím tắt • Ctrl+P mở list Bot • 1-6 góc nhìn", 4600);
 
     return () => {
@@ -655,10 +681,88 @@ export function VirtualOffice({
 
       {/* Brief auto-fading shortcut confirmation toast */}
       {toast && (
-        <div className="office-hud-toast pointer-events-none absolute bottom-4 left-1/2 z-20 -translate-x-1/2 rounded-lg border border-white/15 bg-[#0d1320]/90 px-3.5 py-1.5 text-xs font-medium text-slate-100 shadow-xl backdrop-blur-sm">
+        <div className="office-hud-toast pointer-events-none absolute bottom-14 left-1/2 z-20 -translate-x-1/2 rounded-lg border border-white/15 bg-[#0d1320]/90 px-3.5 py-1.5 text-xs font-medium text-slate-100 shadow-xl backdrop-blur-sm">
           {toast}
         </div>
       )}
+
+      {/* Subtle floating quick-navigation pill (accessible even when top bar is hidden) */}
+      <nav
+        aria-label="Office quick navigation"
+        className="office-nav-pill absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full border border-white/12 bg-[#0b1220]/78 px-2 py-1 text-xs text-slate-200 shadow-xl backdrop-blur-md"
+        data-testid="office-nav-pill"
+      >
+        {onNavigateView && (
+          <>
+            <button
+              type="button"
+              onClick={() => onNavigateView("map")}
+              className="cursor-pointer rounded-full px-2.5 py-1 font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
+              data-testid="office-nav-map"
+            >
+              {t(navMsgs.map)} <span className="ml-0.5 font-mono text-[10px] text-slate-400">M</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateView("tickets")}
+              className="cursor-pointer rounded-full px-2.5 py-1 font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
+              data-testid="office-nav-tickets"
+            >
+              {t(navMsgs.tickets)} <span className="ml-0.5 font-mono text-[10px] text-slate-400">B</span>
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            setHelpOpen(false);
+            setBotQuery("");
+            setBotCursor(0);
+            setBotListOpen((prev) => !prev);
+          }}
+          className="cursor-pointer rounded-full px-2.5 py-1 font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
+          data-testid="office-nav-bots"
+        >
+          {t(navMsgs.bots)}
+          {pendingBotGates.length > 0 && (
+            <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-rose-400 align-middle" aria-hidden />
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          className="cursor-pointer rounded-full px-2.5 py-1 font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
+          data-testid="office-nav-settings"
+        >
+          {t(navMsgs.settings)} <span className="ml-0.5 font-mono text-[10px] text-slate-400">G</span>
+        </button>
+        {onOpenCommandPalette && (
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            className="cursor-pointer rounded-full px-2.5 py-1 font-medium text-cyan-200 transition-colors hover:bg-cyan-500/15 hover:text-white"
+            data-testid="office-nav-cmdk"
+            title={t(navMsgs.cmdk)}
+          >
+            <span className="font-mono text-[10px]">⌘K</span>
+          </button>
+        )}
+        {onToggleTopBar && (
+          <>
+            <span className="h-3.5 w-px bg-white/12" aria-hidden />
+            <button
+              type="button"
+              onClick={onToggleTopBar}
+              className={`cursor-pointer rounded-full px-2.5 py-1 font-medium transition-colors ${
+                topBarVisible ? "bg-cyan-500/20 text-cyan-200" : "text-slate-300 hover:bg-white/10 hover:text-white"
+              }`}
+              data-testid="office-nav-topbar"
+            >
+              {t(topBarVisible ? navMsgs.hideBar : navMsgs.showBar)} <span className="ml-0.5 font-mono text-[10px] text-slate-400">U</span>
+            </button>
+          </>
+        )}
+      </nav>
 
       {/* Quick Bot List modal (Ctrl+P): search bots + press 1-9/0 or Enter to open chat immediately */}
       {botListOpen && (

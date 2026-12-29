@@ -1614,12 +1614,13 @@ export function createOrcaBridge(opts = {}) {
     return res?.gate || res;
   }
 
-  async function resolveGateRpc({ gateId, resolution }) {
+  async function resolveGateRpc({ gateId, resolution, note = "" }) {
     const gates = await listAllGates();
     const gate = gates.find((g) => g.gateId === gateId);
     if (!gate) return null;
     const envName = gate.environment || null;
     const handle = gate.coordinatorHandle;
+    const cleanNote = String(note || "").trim();
 
     if (handle && handle.startsWith("orca_session_id:")) {
       const sid = handle.slice("orca_session_id:".length);
@@ -1628,13 +1629,14 @@ export function createOrcaBridge(opts = {}) {
         `gate: ${gateId}\n` +
         `question: ${gate.question}\n` +
         `resolution: ${resolution}\n` +
+        (cleanNote ? `note: ${cleanNote}\n` : "") +
         `Chạy: orchestration gate-resolve --id ${gateId} --resolution ${JSON.stringify(resolution)}`;
       await sendAgent(sid, relayText);
       return {
         mode: "relayed",
         gateId,
         botId: sid,
-        note: "Coordinator là chat bot — đã chuyển yêu cầu duyệt tới session bot.",
+        note: cleanNote || "Coordinator là chat bot — đã chuyển yêu cầu duyệt tới session bot.",
       };
     }
 
@@ -1664,7 +1666,7 @@ export function createOrcaBridge(opts = {}) {
       });
     }
     invalidateOrchestrationCaches(envName);
-    return { mode: "direct", gateId, resolution };
+    return { mode: "direct", gateId, resolution, ...(cleanNote ? { note: cleanNote } : {}) };
   }
 
   function status() {

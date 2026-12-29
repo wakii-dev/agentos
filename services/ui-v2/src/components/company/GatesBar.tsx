@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
 import type { PendingGate } from "@/lib/companyTypes";
 import type { WatchFinding } from "@/lib/session";
@@ -19,10 +19,19 @@ const msgs = defineMessages({
   sent: { id: "shell.gates.sent", defaultMessage: "✓ đã gửi duyệt", description: "Gate đã gửi lệnh duyệt" },
   relayedPending: { id: "shell.gates.relayed-pending", defaultMessage: "⏳ đã chuyển coordinator — chờ đóng", description: "Gate đã relay qua chat cho coordinator, đang chờ đóng" },
   retryRelay: { id: "shell.gates.retry-relay", defaultMessage: "Gửi lại", description: "Nút gửi lại gate relay khi quá lâu chưa đóng" },
+  notePh: { id: "shell.gates.note-ph", defaultMessage: "Ghi chú lý do (tuỳ chọn)…", description: "Placeholder ghi chú tuỳ chọn khi từ chối gate" },
+  noteSend: { id: "shell.gates.note-send", defaultMessage: "Gửi", description: "Nút gửi quyết định gate kèm ghi chú" },
+  noteSkip: { id: "shell.gates.note-skip", defaultMessage: "Bỏ qua ghi chú", description: "Nút gửi quyết định gate không cần ghi chú" },
+  noteCancel: { id: "shell.gates.note-cancel", defaultMessage: "Huỷ", description: "Nút huỷ nhập ghi chú" },
   tagPhase: { id: "shell.gates.tag-phase", defaultMessage: "Phase", description: "Tag gate cấp phase ticket" },
   tagTask: { id: "shell.gates.tag-task", defaultMessage: "Task", description: "Tag gate cấp task runtime" },
+  openTicket: { id: "shell.gates.open-ticket", defaultMessage: "Mở ticket {id}", description: "Mở ticket liên quan trên Ticket Board" },
   finding: { id: "shell.gates.finding", defaultMessage: "⚠ {message}", description: "Watchdog finding hiển thị trong Cần bạn" },
 });
+
+function needsOptionalNote(opt: string): boolean {
+  return /reject|change|escalat|deny|block/i.test(opt);
+}
 
 export type GateDeliveryState = {
   mode: string;
@@ -30,22 +39,40 @@ export type GateDeliveryState = {
   resolution: string;
 };
 
-export function GatesBar({ gates, sentIds, gateDeliveries, findings, onSelectBot, onResolve, unassigned }: {
+export function GatesBar({ gates, sentIds, gateDeliveries, findings, onSelectBot, onSelectTicket, onResolve, unassigned }: {
   gates: PendingGate[];
   sentIds: Set<string>;
   gateDeliveries?: Record<string, GateDeliveryState>;
   findings?: WatchFinding[];
   onSelectBot: (id: string) => void;
-  onResolve: (gate: PendingGate, resolution: string) => Promise<void>;
+  onSelectTicket?: (ticketId: string) => void;
+  onResolve: (gate: PendingGate, resolution: string, note?: string) => Promise<void>;
   /** (tk_9dee3b2bac) true = bar fallback cho gate chưa gán bot (gates per-bot nằm trong SessionPanel) */
   unassigned?: boolean;
 }) {
   const [error, setError] = useState<string | null>(null);
+  const [pendingNote, setPendingNote] = useState<{ gate: PendingGate; resolution: string } | null>(null);
+  const [noteDraft, setNoteDraft] = useState("");
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const hasWaitingRelay = gates.some((g) => {
+    const d = gateDeliveries?.[g.gateId];
+    return sentIds.has(g.gateId) && d?.mode === "relayed" && nowMs - d.sentAt <= 15_000;
+  });
+
+  useEffect(() => {
+    if (!hasWaitingRelay) return undefined;
+    const iv = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(iv);
+  }, [hasWaitingRelay]);
+
   if (gates.length === 0 && (findings?.length ?? 0) === 0) return null;
-  const click = async (g: PendingGate, resolution: string) => {
+  const click = async (g: PendingGate, resolution: string, note?: string) => {
     setError(null);
+    setPendingNote(null);
+    setNoteDraft("");
     try {
-      await onResolve(g, resolution);
+      await onResolve(g, resolution, note);
+      setNowMs(Date.now());
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -58,7 +85,7 @@ export function GatesBar({ gates, sentIds, gateDeliveries, findings, onSelectBot
       {gates.map((g) => {
         const delivery = gateDeliveries?.[g.gateId];
         const isRelayed = delivery?.mode === "relayed";
-        const canRetryRelay = Boolean(isRelayed && Date.now() - delivery.sentAt > 15_000);
+        const canRetryRelay = Boolean(isRelayed && nowMs - delivery.sentAt > 15_000);
         const isSent = sentIds.has(g.gateId);
         return (
           <span key={g.gateId} role="listitem" className="bbgo-gates-item"
@@ -66,6 +93,17 @@ export function GatesBar({ gates, sentIds, gateDeliveries, findings, onSelectBot
             <span className="bbgo-gates-tag">
               {g.ticketId || g.phase ? t(msgs.tagPhase) : t(msgs.tagTask)}
             </span>
+            {g.ticketId && onSelectTicket && (
+              <button
+                type="button"
+                className="bbgo-task-mini-btn font-mono tabular-nums"
+                onClick={() => onSelectTicket(g.ticketId!)}
+                title={t(msgs.openTicket, { id: g.ticketId })}
+                data-testid={`gate-ticket-${g.gateId}`}
+              >
+                {g.ticketId}
+              </button>
+            )}
             <button className="bbgo-gates-bot" onClick={() => { if (g.botId) onSelectBot(g.botId); }}>
               {g.botName ?? t(msgs.noBot)}
             </button>
@@ -86,8 +124,19 @@ export function GatesBar({ gates, sentIds, gateDeliveries, findings, onSelectBot
             ) : g.options.length > 0 ? (
               <>
                 {g.options.slice(0, 4).map((opt) => (
-                  <button key={opt} className="bbgo-gates-btn" data-testid={`gate-btn-${g.gateId}`}
-                          onClick={() => void click(g, opt)}>
+                  <button
+                    key={opt}
+                    className="bbgo-gates-btn"
+                    data-testid={`gate-btn-${g.gateId}`}
+                    onClick={() => {
+                      if (needsOptionalNote(opt)) {
+                        setPendingNote({ gate: g, resolution: opt });
+                        setNoteDraft("");
+                      } else {
+                        void click(g, opt);
+                      }
+                    }}
+                  >
                     {opt}
                   </button>
                 ))}
@@ -101,9 +150,61 @@ export function GatesBar({ gates, sentIds, gateDeliveries, findings, onSelectBot
           </span>
         );
       })}
+      {pendingNote && (
+        <form
+          className="bbgo-gates-note-row flex w-full flex-wrap items-center gap-2 pt-1"
+          data-testid="gates-note-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void click(pendingNote.gate, pendingNote.resolution, noteDraft.trim() || undefined);
+          }}
+        >
+          <span className="text-[11px] font-semibold text-rose-200">
+            {pendingNote.gate.botName ?? pendingNote.gate.gateId} · {pendingNote.resolution}:
+          </span>
+          <input
+            value={noteDraft}
+            onChange={(e) => setNoteDraft(e.target.value)}
+            placeholder={t(msgs.notePh)}
+            className="min-w-[180px] flex-1 rounded-full border border-rose-300/40 bg-black/35 px-3 py-1 text-xs bbgo-text outline-none focus:border-rose-300"
+            autoFocus
+          />
+          <button type="submit" className="bbgo-gates-btn">
+            {t(msgs.noteSend)}
+          </button>
+          <button
+            type="button"
+            onClick={() => void click(pendingNote.gate, pendingNote.resolution)}
+            className="bbgo-task-mini-btn"
+          >
+            {t(msgs.noteSkip)}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPendingNote(null);
+              setNoteDraft("");
+            }}
+            className="bbgo-task-mini-btn"
+          >
+            {t(msgs.noteCancel)}
+          </button>
+        </form>
+      )}
       {(findings ?? []).map((f, i) => (
         <span key={`${f.kind}-${f.ticketId ?? f.repo ?? i}`} role="listitem"
               className="bbgo-gates-item bbgo-gates-finding">
+          {f.ticketId && onSelectTicket ? (
+            <button
+              type="button"
+              className="bbgo-task-mini-btn mr-1.5 font-mono tabular-nums"
+              onClick={() => onSelectTicket(f.ticketId!)}
+              title={t(msgs.openTicket, { id: f.ticketId })}
+              data-testid={`finding-ticket-${f.ticketId}`}
+            >
+              {f.ticketId}
+            </button>
+          ) : null}
           {t(msgs.finding, { message: f.message })}
         </span>
       ))}

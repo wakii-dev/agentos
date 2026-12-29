@@ -272,12 +272,18 @@ export async function fetchGates(): Promise<GatesInfo> {
 }
 
 /** Duyệt gate: coordinator terminal → resolve trực tiếp; chat bot → relay qua chat. */
-export async function resolveGate(gateId: string, resolution: string): Promise<{ mode: string; note?: string }> {
+export async function resolveGate(
+  gateId: string,
+  resolution: string,
+  note?: string,
+): Promise<{ mode: string; note?: string }> {
+  const payload: { resolution: string; note?: string } = { resolution };
+  if (note && note.trim()) payload.note = note.trim();
   const res = await fetch(`${API_BASE}/company/gates/${gateId}/resolve`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     credentials: "include",
-    body: JSON.stringify({ resolution }),
+    body: JSON.stringify(payload),
   });
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { detail?: string } | null;
@@ -341,6 +347,65 @@ export async function dispatchTask(input: {
   }
   const body = (await res.json()) as { task: { taskId: string; title: string; status: string; runId?: string; botId?: string; dispatched?: boolean; queued?: boolean } };
   return body.task;
+}
+
+export async function retryTask(
+  taskId: string,
+  botId?: string,
+): Promise<{ task: BotTask; dispatched?: boolean; queued?: boolean }> {
+  const res = await fetch(`${API_BASE}/company/tasks/${encodeURIComponent(taskId)}/retry`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(botId ? { botId } : {}),
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `retry task ${res.status}`));
+  }
+  return (await res.json()) as { task: BotTask; dispatched?: boolean; queued?: boolean };
+}
+
+export async function forceDispatchTask(
+  taskId: string,
+  botId?: string,
+): Promise<{ task: BotTask; dispatched?: boolean; queued?: boolean }> {
+  const res = await fetch(`${API_BASE}/company/tasks/${encodeURIComponent(taskId)}/dispatch`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(botId ? { botId, force: true } : { force: true }),
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `dispatch task ${res.status}`));
+  }
+  return (await res.json()) as { task: BotTask; dispatched?: boolean; queued?: boolean };
+}
+
+export async function updateTask(
+  taskId: string,
+  patch: { title?: string; spec?: string },
+): Promise<{ task: BotTask }> {
+  const res = await fetch(`${API_BASE}/company/tasks/${encodeURIComponent(taskId)}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `update task ${res.status}`));
+  }
+  return (await res.json()) as { task: BotTask };
+}
+
+export async function cancelTask(taskId: string): Promise<{ ok: boolean; task?: BotTask }> {
+  const res = await fetch(`${API_BASE}/company/tasks/${encodeURIComponent(taskId)}/cancel`, {
+    method: "POST",
+    credentials: "include",
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `cancel task ${res.status}`));
+  }
+  return (await res.json()) as { ok: boolean; task?: BotTask };
 }
 
 export async function fetchChatHistory(botId: string, limit = 100): Promise<HistoryMessage[]> {
@@ -516,6 +581,9 @@ export type TicketBoardRow = {
   boardStatus: Exclude<BoardStatus, "all">;
   currentPhase: string;
   pendingGatesCount: number;
+  findingsCount?: number;
+  botId?: string | null;
+  botName?: string | null;
   raiStatus: "none" | "ok" | "fallback" | "escalated" | "skipped";
   escalated: boolean;
   createdBy: string;
@@ -530,6 +598,9 @@ export type TimelinePhase = {
   checkpoint: boolean;
   approved: boolean;
   status: string;
+  taskId?: string | null;
+  botId?: string | null;
+  botName?: string | null;
   raiTouchpoint?: string | null;
   result?: string | null;
 };
@@ -559,6 +630,8 @@ export type TicketTimelinePayload = {
     route: string;
     title: string;
     status: string;
+    bot_id?: string | null;
+    botName?: string | null;
     worktree_id?: string;
     root_task_id?: string;
     created_by: string;
@@ -584,11 +657,13 @@ async function readApiError(res: Response, fallback: string): Promise<string> {
 
 export async function fetchTicketBoard(
   orgId: string,
-  opts: { status?: BoardStatus; q?: string; signal?: AbortSignal } = {},
+  opts: { status?: BoardStatus; q?: string; route?: string; botId?: string; signal?: AbortSignal } = {},
 ): Promise<TicketBoardRow[]> {
   const params = new URLSearchParams({ orgId });
   if (opts.status && opts.status !== "all") params.set("status", opts.status);
   if (opts.q?.trim()) params.set("q", opts.q.trim());
+  if (opts.route && opts.route !== "all") params.set("route", opts.route);
+  if (opts.botId && opts.botId !== "all") params.set("botId", opts.botId);
   const res = await fetch(`${API_BASE}/harness/board?${params.toString()}`, {
     credentials: "include",
     signal: opts.signal,

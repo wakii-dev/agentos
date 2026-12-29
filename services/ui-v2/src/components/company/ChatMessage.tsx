@@ -1,6 +1,28 @@
-// Copy người dùng qua defineMessages ở SessionPanel; label dữ liệu để nguyên.
+// Copy người dùng đi qua defineMessages; label dữ liệu để nguyên.
 /* eslint-disable formatjs/no-literal-string-in-jsx */
+import { useState } from "react";
+import { defineMessages, t } from "@/lib/i18n";
+import type { PendingGate } from "@/lib/companyTypes";
+import type { GateDeliveryState } from "@/components/company/GatesBar";
 import type { Msg } from "@/components/company/SessionPanel";
+
+const msgs = defineMessages({
+  specDetails: { id: "shell.chat.spec-details", defaultMessage: "Chi tiết spec", description: "Mở xem spec của task trong dòng chat" },
+  gateSent: { id: "shell.chat.gate-sent", defaultMessage: "Đã gửi lệnh duyệt — chờ xác nhận", description: "Trạng thái đã gửi duyệt gate ngay trong chat" },
+  gateRelayed: { id: "shell.chat.gate-relayed", defaultMessage: "⏳ đã chuyển coordinator — chờ đóng", description: "Trạng thái gate đã relay coordinator ngay trong chat" },
+  gatePortalNote: { id: "shell.chat.gate-portal-note", defaultMessage: "Duyệt gate qua portal — thanh Cần bạn phía trên", description: "Ghi chú duyệt gate ở thanh phía trên khi không có gate khớp trực tiếp" },
+  gateNotePh: { id: "shell.chat.gate-note-ph", defaultMessage: "Ghi chú lý do (tuỳ chọn)…", description: "Placeholder ghi chú tuỳ chọn khi từ chối hoặc yêu cầu sửa gate trong chat" },
+  gateNoteSend: { id: "shell.chat.gate-note-send", defaultMessage: "Gửi", description: "Nút gửi quyết định gate kèm ghi chú" },
+  gateNoteSkip: { id: "shell.chat.gate-note-skip", defaultMessage: "Bỏ qua ghi chú", description: "Nút gửi quyết định gate không cần ghi chú" },
+  gateNoteCancel: { id: "shell.chat.gate-note-cancel", defaultMessage: "Huỷ", description: "Nút huỷ nhập ghi chú gate" },
+  tagPhase: { id: "shell.chat.gate-tag-phase", defaultMessage: "Phase", description: "Nhãn gate cấp phase trong chat" },
+  tagTask: { id: "shell.chat.gate-tag-task", defaultMessage: "Task", description: "Nhãn gate cấp task trong chat" },
+  taskRetry: { id: "shell.chat.task-retry", defaultMessage: "Thử lại", description: "Nút thử lại task lỗi từ dòng chat" },
+});
+
+function needsOptionalNote(opt: string): boolean {
+  return /reject|change|escalat|deny|block/i.test(opt);
+}
 
 /**
  * Chat message templates (B duyệt list 2026-12-22 — phase 1):
@@ -318,28 +340,46 @@ export function ChatMessage({
   botName,
   pendingGate,
   gateSent,
+  gateDelivery,
+  isTaskFocused,
+  onFocusTask,
+  onRetryTask,
   onResolveGate,
 }: {
   msg: Msg;
   botName: string;
-  pendingGate?: { gateId: string; options: string[] } | null;
+  pendingGate?: PendingGate | null;
   gateSent?: boolean;
-  onResolveGate?: (resolution: string) => void;
+  gateDelivery?: GateDeliveryState | null;
+  isTaskFocused?: boolean;
+  onFocusTask?: (taskId: string) => void;
+  onRetryTask?: (taskId: string) => void;
+  onResolveGate?: (resolution: string, note?: string) => void;
 }) {
+  const [pendingOpt, setPendingOpt] = useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = useState("");
+
   if (msg.kind === "task-start" && msg.task) {
     const tMeta = msg.task;
     const clock = shortClock(msg.ts);
     return (
-      <li className="bbgo-task-divider" data-testid={`chat-task-start-${tMeta.taskId}`}>
-        <div className="bbgo-task-divider-line">
+      <li
+        className={`bbgo-task-divider ${isTaskFocused ? "is-focused" : ""}`}
+        data-testid={`chat-task-start-${tMeta.taskId}`}
+      >
+        <button
+          type="button"
+          onClick={() => onFocusTask?.(tMeta.taskId)}
+          className="bbgo-task-divider-line w-full text-left hover:opacity-90"
+        >
           <span className="bbgo-task-divider-badge">TASK</span>
           <span className="bbgo-task-divider-title">{tMeta.title}</span>
           {tMeta.requestedBy && <span className="bbgo-task-divider-meta">· {tMeta.requestedBy}</span>}
           {clock && <span className="bbgo-task-divider-meta font-mono">{clock}</span>}
-        </div>
+        </button>
         {tMeta.spec && tMeta.spec !== tMeta.title && (
           <details className="bbgo-task-divider-spec">
-            <summary>Chi tiết spec</summary>
+            <summary>{t(msgs.specDetails)}</summary>
             <p>{tMeta.spec}</p>
           </details>
         )}
@@ -353,15 +393,31 @@ export function ChatMessage({
     const clock = shortClock(msg.ts);
     return (
       <li
-        className={`bbgo-msg-card ${isFail ? "bbgo-msg-task-fail" : "bbgo-msg-task-done"}`}
+        className={`bbgo-msg-card ${isFail ? "bbgo-msg-task-fail" : "bbgo-msg-task-done"} ${isTaskFocused ? "is-focused" : ""}`}
         data-testid={`chat-task-end-${tMeta.taskId}`}
       >
         <div className="bbgo-msg-head">
-          <span className={`bbgo-msg-badge ${isFail ? "bbgo-msg-badge-err" : "bbgo-msg-badge-ok"}`}>
-            {isFail ? "FAILED" : "DONE"}
-          </span>
-          <span className="text-xs font-semibold bbgo-text">{tMeta.title}</span>
-          {clock && <span className="ml-auto font-mono text-[10px] bbgo-muted">{clock}</span>}
+          <button
+            type="button"
+            onClick={() => onFocusTask?.(tMeta.taskId)}
+            className="flex min-w-0 flex-1 items-center gap-1.5 text-left hover:opacity-90"
+          >
+            <span className={`bbgo-msg-badge ${isFail ? "bbgo-msg-badge-err" : "bbgo-msg-badge-ok"}`}>
+              {isFail ? "FAILED" : "DONE"}
+            </span>
+            <span className="truncate text-xs font-semibold bbgo-text">{tMeta.title}</span>
+          </button>
+          {isFail && onRetryTask && (
+            <button
+              type="button"
+              onClick={() => onRetryTask(tMeta.taskId)}
+              className="bbgo-task-mini-btn is-accent"
+              data-testid={`chat-task-retry-${tMeta.taskId}`}
+            >
+              {t(msgs.taskRetry)}
+            </button>
+          )}
+          {clock && <span className="font-mono text-[10px] bbgo-muted">{clock}</span>}
         </div>
         {(tMeta.lastFailure || tMeta.result) && (
           <div className="bbgo-text text-xs">
@@ -389,29 +445,103 @@ export function ChatMessage({
   );
 
   if (kind === "gate") {
+    const isRelayed = gateDelivery?.mode === "relayed";
+    const opts = pendingGate?.options.length ? pendingGate.options.slice(0, 4) : ["approve", "reject"];
     return (
       <li className="bbgo-msg-card bbgo-msg-gate">
         <div className="bbgo-msg-head">
-          <span className="bbgo-msg-badge">GATE</span> {head}
+          <span className="bbgo-msg-badge">GATE</span>
+          {pendingGate && (
+            <span className="bbgo-gates-tag">
+              {pendingGate.ticketId || pendingGate.phase ? t(msgs.tagPhase) : t(msgs.tagTask)}
+            </span>
+          )}
+          {head}
         </div>
         <div className="bbgo-text"><Md text={msg.text} /></div>
         {pendingGate && onResolveGate ? (
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <div className="mt-2 flex flex-col gap-1.5">
             {gateSent ? (
-              <span className="bbgo-gates-opt">Đã gửi lệnh duyệt — chờ xác nhận</span>
-            ) : (pendingGate.options.length > 0 ? pendingGate.options.slice(0, 4) : ["approve", "reject"]).map((opt) => (
-              <button
-                key={opt}
-                type="button"
-                className="bbgo-gates-btn"
-                onClick={() => onResolveGate(opt)}
-              >
-                {opt}
-              </button>
-            ))}
+              <span className={`bbgo-gates-opt self-start ${isRelayed ? "is-relayed" : ""}`}>
+                {isRelayed ? t(msgs.gateRelayed) : t(msgs.gateSent)}
+              </span>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {opts.map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      className="bbgo-gates-btn"
+                      data-testid={`chat-gate-btn-${pendingGate.gateId}-${opt}`}
+                      onClick={() => {
+                        if (needsOptionalNote(opt)) {
+                          setPendingOpt(opt);
+                          setNoteDraft("");
+                        } else {
+                          setPendingOpt(null);
+                          onResolveGate(opt);
+                        }
+                      }}
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+                {pendingOpt && (
+                  <form
+                    className="bbgo-gate-note-box flex flex-col gap-1.5"
+                    data-testid={`chat-gate-note-form-${pendingGate.gateId}`}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const resOpt = pendingOpt;
+                      const note = noteDraft.trim();
+                      setPendingOpt(null);
+                      setNoteDraft("");
+                      onResolveGate(resOpt, note || undefined);
+                    }}
+                  >
+                    <input
+                      value={noteDraft}
+                      onChange={(e) => setNoteDraft(e.target.value)}
+                      placeholder={t(msgs.gateNotePh)}
+                      className="w-full rounded border border-white/15 bg-black/30 px-2 py-1 text-xs bbgo-text"
+                      autoFocus
+                    />
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button type="submit" className="bbgo-gates-btn">
+                        {t(msgs.gateNoteSend)} ({pendingOpt})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const resOpt = pendingOpt;
+                          setPendingOpt(null);
+                          setNoteDraft("");
+                          onResolveGate(resOpt);
+                        }}
+                        className="bbgo-task-mini-btn"
+                      >
+                        {t(msgs.gateNoteSkip)}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPendingOpt(null);
+                          setNoteDraft("");
+                        }}
+                        className="bbgo-task-mini-btn"
+                      >
+                        {t(msgs.gateNoteCancel)}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </>
+            )}
           </div>
         ) : (
-          <div className="bbgo-msg-note">Duyệt gate qua portal — thanh Cần bạn phía trên</div>
+          <div className="bbgo-msg-note">{t(msgs.gatePortalNote)}</div>
         )}
       </li>
     );

@@ -2,9 +2,21 @@
 /* eslint-disable formatjs/no-literal-string-in-jsx */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
-import { dispatchTask, fetchBotTasks, fetchChatHistory, getChat, sendChat, type ChatInfo } from "@/lib/session";
+import {
+  cancelTask,
+  dispatchTask,
+  fetchBotTasks,
+  fetchChatHistory,
+  forceDispatchTask,
+  getChat,
+  retryTask,
+  sendChat,
+  updateTask,
+  type ChatInfo,
+} from "@/lib/session";
 import type { BotBubble, BotSession, BotTask, PendingGate } from "@/lib/companyTypes";
 import { ChatMessage, MarkdownText, classify } from "@/components/company/ChatMessage";
+import type { GateDeliveryState } from "@/components/company/GatesBar";
 
 const msgs = defineMessages({
   session: { id: "shell.session.title", defaultMessage: "Phiên làm việc", description: "Tiêu đề panel session" },
@@ -32,6 +44,57 @@ const msgs = defineMessages({
   infoState: { id: "shell.session.info-state", defaultMessage: "Trạng thái", description: "Nhãn trạng thái" },
   infoRepo: { id: "shell.session.info-repo", defaultMessage: "Repo/Workspace", description: "Nhãn repo" },
   infoLast: { id: "shell.session.info-last", defaultMessage: "Tin nhắn cuối", description: "Nhãn tin nhắn cuối" },
+  activeRunning: { id: "shell.session.active-running", defaultMessage: "{n} đang chạy", description: "Số task đang chạy trên header panel" },
+  queuedCount: { id: "shell.session.queued-count", defaultMessage: "{n} chờ", description: "Số task đang chờ trên header panel" },
+  noActiveTask: { id: "shell.session.no-active-task", defaultMessage: "Không có task đang chạy", description: "Thanh ghim khi bot không chạy task" },
+  queueToggle: { id: "shell.session.queue-toggle", defaultMessage: "Chờ: {n}", description: "Nút mở ngăn kéo hàng đợi trên khung chat" },
+  openTasksTab: { id: "shell.session.open-tasks-tab", defaultMessage: "Mở bảng Tasks đầy đủ →", description: "Link chuyển sang tab Tasks từ ngăn kéo hàng đợi" },
+  scopeAll: { id: "shell.session.scope-all", defaultMessage: "Tất cả", description: "Lọc toàn bộ tin nhắn trong khung chat" },
+  scopeActive: { id: "shell.session.scope-active", defaultMessage: "Task hiện tại", description: "Lọc hội thoại thuộc task đang chạy" },
+  scopeFocused: { id: "shell.session.scope-focused", defaultMessage: "Task: {title}", description: "Chip lọc chat theo task đang chọn" },
+  modeChat: { id: "shell.session.mode-chat", defaultMessage: "Chat phiên", description: "Chế độ gửi tin nhắn chat trực tiếp" },
+  modeTask: { id: "shell.session.mode-task", defaultMessage: "+ Giao task", description: "Chế độ giao và xếp hàng task từ khung chat" },
+  taskSpecPh: { id: "shell.session.task-spec-ph", defaultMessage: "Nhập spec (hoặc Tiêu đề | Spec) để xếp hàng…", description: "Placeholder ô nhập spec task trong composer" },
+  queueLabel: { id: "shell.session.queue-label", defaultMessage: "Khi đang bận:", description: "Nhãn chọn cách xếp hàng khi bot đang bận" },
+  queueAfterActive: { id: "shell.session.queue-after-active", defaultMessage: "Chờ xong việc hiện tại", description: "Tùy chọn xếp hàng tuần tự theo task đang chạy" },
+  queueReady: { id: "shell.session.queue-ready", defaultMessage: "Xếp hàng ready", description: "Tùy chọn đưa task vào hàng đợi ready" },
+  queueAfterShort: { id: "shell.session.queue-after-short", defaultMessage: "↳ Chờ task hiện tại xong", description: "Nhãn ngắn xếp hàng tuần tự trong chat composer" },
+  queueReadyShort: { id: "shell.session.queue-ready-short", defaultMessage: "⚡ Xếp hàng ready", description: "Nhãn ngắn xếp hàng ready trong chat composer" },
+  queueHint: { id: "shell.session.queue-hint", defaultMessage: "Chuyển cách xếp hàng khi bot đang bận", description: "Tooltip nút đổi chiến lược xếp hàng" },
+  routeIdle: { id: "shell.session.route-idle", defaultMessage: "↳ Sang phiên rảnh #{id}", description: "Chọn giao task tới session rảnh khác của cùng bot" },
+  routeCurrent: { id: "shell.session.route-current", defaultMessage: "Giữ phiên #{id}", description: "Giữ giao task trong session đang mở" },
+  sectionActive: { id: "shell.session.section-active", defaultMessage: "Đang chạy", description: "Nhóm task đang chạy trong tab Tasks" },
+  sectionQueued: { id: "shell.session.section-queued", defaultMessage: "Hàng đợi ({n})", description: "Nhóm task chờ trong tab Tasks" },
+  sectionHistory: { id: "shell.session.section-history", defaultMessage: "Lịch sử ({n})", description: "Nhóm task đã xong/lỗi trong tab Tasks" },
+  queuedEvent: { id: "shell.session.queued-event", defaultMessage: "Đã xếp hàng task \"{title}\" ({mode}).", description: "Thông báo hệ thống trong chat khi xếp hàng task" },
+  dispatchedEvent: { id: "shell.session.dispatched-event", defaultMessage: "Đã giao task \"{title}\" tới phiên #{id}.", description: "Thông báo hệ thống trong chat khi giao task ngay" },
+  sendError: { id: "shell.session.send-error", defaultMessage: "(gửi lỗi — thử lại; nếu lặp lại xem log api)", description: "Thông báo lỗi khi gửi chat thất bại" },
+  taskRetry: { id: "shell.session.task-retry", defaultMessage: "Thử lại", description: "Nút thử lại task bị lỗi" },
+  taskDispatchNow: { id: "shell.session.task-dispatch-now", defaultMessage: "Chạy ngay", description: "Nút đẩy chạy ngay task đang chờ" },
+  taskEdit: { id: "shell.session.task-edit", defaultMessage: "Sửa", description: "Nút sửa tiêu đề hoặc đặc tả task đang chờ" },
+  taskCancel: { id: "shell.session.task-cancel", defaultMessage: "Huỷ", description: "Nút huỷ task đang chạy hoặc đang chờ" },
+  taskSave: { id: "shell.session.task-save", defaultMessage: "Lưu", description: "Nút lưu chỉnh sửa task" },
+  taskJumpChat: { id: "shell.session.task-jump-chat", defaultMessage: "Xem trong chat", description: "Nút lọc và cuộn tới mốc task trong chat" },
+  taskTitlePh: { id: "shell.session.task-title-ph", defaultMessage: "Tiêu đề task", description: "Placeholder tiêu đề khi sửa task" },
+  taskSpecEditPh: { id: "shell.session.task-spec-edit-ph", defaultMessage: "Đặc tả task…", description: "Placeholder đặc tả khi sửa task" },
+  taskRetriedEvent: { id: "shell.session.task-retried-event", defaultMessage: "Đã xếp thử lại task \"{title}\".", description: "Thông báo hệ thống khi thử lại task" },
+  taskDispatchedEvent: { id: "shell.session.task-dispatched-event", defaultMessage: "Đã đẩy chạy ngay task \"{title}\".", description: "Thông báo hệ thống khi đẩy chạy ngay task" },
+  taskCancelledEvent: { id: "shell.session.task-cancelled-event", defaultMessage: "Đã huỷ task \"{title}\".", description: "Thông báo hệ thống khi huỷ task" },
+  presetsBtn: { id: "shell.session.presets-btn", defaultMessage: "Mẫu lệnh", description: "Nút mở danh sách mẫu task nhanh trong khung soạn" },
+  presetsBuiltin: { id: "shell.session.presets-builtin", defaultMessage: "Mẫu sẵn dùng", description: "Nhóm mẫu task dựng sẵn" },
+  presetsCustom: { id: "shell.session.presets-custom", defaultMessage: "Mẫu đã lưu", description: "Nhóm mẫu task do người dùng lưu" },
+  presetsSave: { id: "shell.session.presets-save", defaultMessage: "+ Lưu nháp làm mẫu", description: "Nút lưu nội dung nháp hiện tại thành mẫu task" },
+  presetsDelete: { id: "shell.session.presets-delete", defaultMessage: "Xoá mẫu", description: "Nút xoá mẫu task tự lưu" },
+  presetsNamePh: { id: "shell.session.presets-name-ph", defaultMessage: "Tên mẫu…", description: "Placeholder nhập tên mẫu task" },
+  presetReviewTitle: { id: "shell.session.preset-review-title", defaultMessage: "Rà soát PR", description: "Tiêu đề mẫu task rà soát PR" },
+  presetReviewSpec: { id: "shell.session.preset-review-spec", defaultMessage: "Kiểm tra diff hiện tại, rà lỗi bảo mật và xác minh test.", description: "Đặc tả mẫu task rà soát PR" },
+  presetTestsTitle: { id: "shell.session.preset-tests-title", defaultMessage: "Sửa bộ test", description: "Tiêu đề mẫu task sửa test" },
+  presetTestsSpec: { id: "shell.session.preset-tests-spec", defaultMessage: "Tái hiện test đang lỗi, xác định nguyên nhân gốc và sửa dứt điểm.", description: "Đặc tả mẫu task sửa test" },
+  presetPlanTitle: { id: "shell.session.preset-plan-title", defaultMessage: "Lập kế hoạch kỹ thuật", description: "Tiêu đề mẫu task lập kế hoạch" },
+  presetPlanSpec: { id: "shell.session.preset-plan-spec", defaultMessage: "Phân tích kiến trúc và trình bày kế hoạch triển khai trước khi sửa code.", description: "Đặc tả mẫu task lập kế hoạch" },
+  presetAuditTitle: { id: "shell.session.preset-audit-title", defaultMessage: "Kiểm tra invariant", description: "Tiêu đề mẫu task kiểm tra invariant" },
+  presetAuditSpec: { id: "shell.session.preset-audit-spec", defaultMessage: "Đối chiếu linter, kiểm tra kiểu dữ liệu và biên an toàn trước khi chốt.", description: "Đặc tả mẫu task kiểm tra invariant" },
+  openRelatedTicket: { id: "shell.session.open-ticket", defaultMessage: "Ticket {id}", description: "Nút mở ticket liên quan từ tiêu đề phiên" },
 });
 
 export type TaskMsgMeta = {
@@ -78,6 +141,29 @@ function pickDefaultSession(bot: BotBubble): string {
   return (working ?? list[0]).sessionId;
 }
 
+function matchGateForMsg(msgText: string, gates: PendingGate[]): PendingGate | null {
+  if (gates.length === 0) return null;
+  const lower = msgText.toLowerCase();
+  const exact = gates.find((g) => {
+    if (g.gateId && lower.includes(g.gateId.toLowerCase())) return true;
+    if (g.taskId && lower.includes(g.taskId.toLowerCase())) return true;
+    const q = g.question.trim().toLowerCase();
+    return q.length >= 12 && lower.includes(q.slice(0, Math.min(28, q.length)));
+  });
+  if (exact) return exact;
+  return gates.length === 1 ? gates[0] : null;
+}
+
+function parseTaskShorthand(raw: string): { title?: string; spec: string } {
+  const sep = raw.indexOf("|");
+  if (sep > 0 && sep < 80) {
+    const tPart = raw.slice(0, sep).trim();
+    const sPart = raw.slice(sep + 1).trim();
+    if (tPart && sPart) return { title: tPart, spec: sPart };
+  }
+  return { spec: raw.trim() };
+}
+
 /**
  * Panel phiên — Phase 2B CHAT THẬT + Multi-Task & Multi-Session:
  * - Chọn đúng Session Worker (orcaSessionId) khi 1 Bot có nhiều session.
@@ -85,20 +171,61 @@ function pickDefaultSession(bot: BotBubble): string {
  * - Trộn mốc Task Start / Done / Fail vào dòng Chat + lọc theo Task hiện tại.
  * - Composer 2 chế độ: Chat trực tiếp hoặc /task xếp hàng vào DAG.
  */
+const PRESETS_STORAGE_KEY = "agentos.task_presets.v1";
+
+type SavedTaskPreset = {
+  id: string;
+  title: string;
+  spec: string;
+};
+
+function loadSavedPresets(): SavedTaskPreset[] {
+  try {
+    const raw = window.localStorage.getItem(PRESETS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is SavedTaskPreset =>
+        Boolean(item && typeof item.id === "string" && typeof item.title === "string" && typeof item.spec === "string"),
+    );
+  } catch {
+    return [];
+  }
+}
+
+function saveCustomPresets(list: SavedTaskPreset[]) {
+  try {
+    window.localStorage.setItem(PRESETS_STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    /* ignore storage quota failures */
+  }
+}
+
 export function SessionPanel({
   bot,
   onClose,
   orgId,
   gates = [],
   sentGateIds,
+  gateDeliveries,
   onResolveGate,
+  initialComposerMode,
+  initialFocusTaskId,
+  panelIntentKey,
+  onOpenTicket,
 }: {
   bot: BotBubble;
   onClose: () => void;
   orgId?: string;
   gates?: PendingGate[];
   sentGateIds?: Set<string>;
-  onResolveGate?: (gate: PendingGate, resolution: string) => Promise<void>;
+  gateDeliveries?: Record<string, GateDeliveryState>;
+  onResolveGate?: (gate: PendingGate, resolution: string, note?: string) => Promise<void>;
+  initialComposerMode?: "chat" | "task" | null;
+  initialFocusTaskId?: string | null;
+  panelIntentKey?: number;
+  onOpenTicket?: (ticketId: string) => void;
 }) {
   const sessions: BotSession[] = useMemo(
     () =>
@@ -124,6 +251,7 @@ export function SessionPanel({
   const [draft, setDraft] = useState("");
   const [composerMode, setComposerMode] = useState<"chat" | "task">("chat");
   const [queueStrategy, setQueueStrategy] = useState<"after_active" | "ready">("after_active");
+  const [routeToIdle, setRouteToIdle] = useState(false);
   const [sending, setSending] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [live, setLive] = useState<ChatInfo | null>(null);
@@ -131,10 +259,20 @@ export function SessionPanel({
   const [tasks, setTasks] = useState<BotTask[] | null>(null);
   const [queueOpen, setQueueOpen] = useState(false);
   const [chatScope, setChatScope] = useState<"all" | "active">("all");
+  const [focusedTaskId, setFocusedTaskId] = useState<string | null>(null);
+  const [scrollTargetTaskId, setScrollTargetTaskId] = useState<string | null>(null);
+  const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
+  const [taskActionError, setTaskActionError] = useState<string | null>(null);
+  const [editingQueueTaskId, setEditingQueueTaskId] = useState<string | null>(null);
+  const [queueEditTitle, setQueueEditTitle] = useState("");
+  const [queueEditSpec, setQueueEditSpec] = useState("");
   const [dispatchSpec, setDispatchSpec] = useState("");
   const [dispatchTitle, setDispatchTitle] = useState("");
   const [dispatching, setDispatching] = useState(false);
   const [dispatchError, setDispatchError] = useState<string | null>(null);
+  const [presetsOpen, setPresetsOpen] = useState(false);
+  const [customPresets, setCustomPresets] = useState<SavedTaskPreset[]>(() => loadSavedPresets());
+  const [savingPresetName, setSavingPresetName] = useState("");
   const [width, setWidth] = useState(408);
   const resizing = useRef<{ px: number; startW: number } | null>(null);
   const lastSeen = useRef<string | null>(null);
@@ -142,8 +280,69 @@ export function SessionPanel({
   const pendingMe = useRef<string | null>(null);
   const prevStateRef = useRef<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const chatInputRef = useRef<HTMLInputElement>(null);
   const bound = bot.bound !== false;
   const isTerminal = (live?.kind ?? activeSession?.kind ?? bot.kind) === "terminal";
+
+  useEffect(() => {
+    if (initialComposerMode) {
+      setTab("chat");
+      setComposerMode(initialComposerMode);
+      if (initialComposerMode === "task") {
+        requestAnimationFrame(() => chatInputRef.current?.focus());
+      }
+    }
+  }, [bot.id, initialComposerMode, panelIntentKey]);
+
+  useEffect(() => {
+    if (!initialFocusTaskId) return;
+    setTab("chat");
+    setFocusedTaskId(initialFocusTaskId);
+    setScrollTargetTaskId(initialFocusTaskId);
+  }, [bot.id, initialFocusTaskId, panelIntentKey]);
+
+  const builtinPresets = useMemo<SavedTaskPreset[]>(
+    () => [
+      { id: "builtin-review", title: t(msgs.presetReviewTitle), spec: t(msgs.presetReviewSpec) },
+      { id: "builtin-tests", title: t(msgs.presetTestsTitle), spec: t(msgs.presetTestsSpec) },
+      { id: "builtin-plan", title: t(msgs.presetPlanTitle), spec: t(msgs.presetPlanSpec) },
+      { id: "builtin-audit", title: t(msgs.presetAuditTitle), spec: t(msgs.presetAuditSpec) },
+    ],
+    [],
+  );
+
+  const applyPreset = useCallback((preset: SavedTaskPreset) => {
+    setTab("chat");
+    setComposerMode("task");
+    setDraft(`${preset.title} | ${preset.spec}`);
+    setPresetsOpen(false);
+    requestAnimationFrame(() => chatInputRef.current?.focus());
+  }, []);
+
+  const handleSaveCustomPreset = useCallback(() => {
+    const parsed = parseTaskShorthand(draft);
+    const spec = parsed.spec || draft.trim();
+    if (!spec) return;
+    const title = savingPresetName.trim() || parsed.title || spec.slice(0, 32);
+    const next: SavedTaskPreset[] = [
+      { id: `custom-${Date.now()}`, title, spec },
+      ...customPresets,
+    ].slice(0, 12);
+    setCustomPresets(next);
+    saveCustomPresets(next);
+    setSavingPresetName("");
+  }, [customPresets, draft, savingPresetName]);
+
+  const handleDeleteCustomPreset = useCallback((presetId: string) => {
+    const next = customPresets.filter((p) => p.id !== presetId);
+    setCustomPresets(next);
+    saveCustomPresets(next);
+  }, [customPresets]);
+
+  const relatedTicketIds = useMemo(
+    () => Array.from(new Set(gates.map((g) => g.ticketId).filter((x): x is string => Boolean(x)))),
+    [gates],
+  );
 
   const refreshTasks = useCallback(() => {
     fetchBotTasks(bot.id)
@@ -273,10 +472,33 @@ export function SessionPanel({
     [sessionTasks],
   );
 
+  const focusedTask = useMemo(
+    () => (focusedTaskId ? sessionTasks.find((tItem) => tItem.taskId === focusedTaskId) ?? null : null),
+    [focusedTaskId, sessionTasks],
+  );
+
   // Trộn chat messages + mốc Task start/done/fail thành timeline thống nhất
   const timelineMsgs = useMemo(() => {
     let baseMsgs = chatMsgs;
-    if (chatScope === "active" && activeTask) {
+    let events = localEvents;
+    if (focusedTask) {
+      const startMs = toMs(focusedTask.dispatchedAt ?? focusedTask.createdAt);
+      const endMs = toMs(focusedTask.completedAt);
+      if (QUEUED_TASK_STATUSES.has(focusedTask.status) && !focusedTask.dispatchedAt) {
+        baseMsgs = [];
+        events = [];
+      } else if (startMs !== null) {
+        const withinTask = (m: Msg) => {
+          const mMs = toMs(m.ts);
+          if (mMs === null) return false;
+          if (mMs < startMs - 60_000) return false;
+          if (endMs !== null && mMs > endMs + 60_000) return false;
+          return true;
+        };
+        baseMsgs = chatMsgs.filter(withinTask);
+        events = localEvents.filter(withinTask);
+      }
+    } else if (chatScope === "active" && activeTask) {
       const startMs = toMs(activeTask.dispatchedAt ?? activeTask.createdAt);
       if (startMs !== null) {
         const filtered = chatMsgs.filter((m) => {
@@ -284,16 +506,24 @@ export function SessionPanel({
           return mMs === null || mMs >= startMs - 60_000;
         });
         if (filtered.length > 0) baseMsgs = filtered;
+        events = localEvents.filter((m) => {
+          const mMs = toMs(m.ts);
+          return mMs === null || mMs >= startMs - 60_000;
+        });
       }
     }
 
-    const relevantTasks =
-      chatScope === "active" && activeTask ? [activeTask] : sessionTasks.slice(0, 12);
+    const relevantTasks = focusedTask
+      ? [focusedTask]
+      : chatScope === "active" && activeTask
+        ? [activeTask]
+        : sessionTasks.slice(0, 12);
 
     const taskMarkers: Msg[] = [];
     for (const tk of relevantTasks) {
       const startTs = tk.dispatchedAt || tk.createdAt || null;
-      if (startTs && (ACTIVE_TASK_STATUSES.has(tk.status) || tk.status === "completed" || tk.status === "failed")) {
+      const includeUnstartedFocused = focusedTask && tk.taskId === focusedTask.taskId;
+      if (startTs && (ACTIVE_TASK_STATUSES.has(tk.status) || tk.status === "completed" || tk.status === "failed" || includeUnstartedFocused)) {
         taskMarkers.push({
           who: "system",
           text: tk.title,
@@ -325,7 +555,7 @@ export function SessionPanel({
       }
     }
 
-    const combined = [...baseMsgs, ...taskMarkers, ...localEvents].map((item, idx) => ({
+    const combined = [...baseMsgs, ...taskMarkers, ...events].map((item, idx) => ({
       item,
       idx,
       ms: toMs(item.ts),
@@ -344,50 +574,141 @@ export function SessionPanel({
       return a.idx - b.idx;
     });
     return combined.map((x) => x.item);
-  }, [activeTask, chatMsgs, chatScope, localEvents, sessionTasks]);
+  }, [activeTask, chatMsgs, chatScope, focusedTask, localEvents, sessionTasks]);
 
   const pinned = useRef(true);
   useEffect(() => {
-    if (!pinned.current) return;
+    if (!pinned.current || scrollTargetTaskId) return;
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         const el = listRef.current;
         if (el) el.scrollTop = el.scrollHeight;
       });
     });
-  }, [timelineMsgs.length, tab]);
+  }, [scrollTargetTaskId, timelineMsgs.length, tab]);
 
-  const primaryGate = gates[0] ?? null;
+  useEffect(() => {
+    if (!scrollTargetTaskId || tab !== "chat") return;
+    const raf = requestAnimationFrame(() => {
+      const root = listRef.current;
+      if (!root) return;
+      const escaped = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(scrollTargetTaskId) : scrollTargetTaskId;
+      const target =
+        root.querySelector(`[data-testid="chat-task-start-${escaped}"]`) ??
+        root.querySelector(`[data-testid="chat-task-end-${escaped}"]`);
+      if (target instanceof HTMLElement) {
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+        setScrollTargetTaskId(null);
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [scrollTargetTaskId, tab, timelineMsgs.length]);
+
+  const idleSiblingSession = useMemo(
+    () =>
+      sessions.length > 1
+        ? sessions.find((s) => s.sessionId !== activeSessionId && s.status !== "working" && s.kind !== "terminal") ?? null
+        : null,
+    [activeSessionId, sessions],
+  );
   const activeElapsed = activeTask ? formatElapsed(activeTask.dispatchedAt ?? activeTask.createdAt) : null;
   const isActiveStalled = useMemo(() => {
     const ms = toMs(activeTask?.dispatchedAt ?? activeTask?.createdAt);
     return ms !== null && Date.now() - ms >= 120 * 60_000;
   }, [activeTask]);
 
-  async function submitTaskFromChat(specText: string, titleText?: string) {
-    const cleanSpec = specText.trim();
+  const pushTaskEvent = useCallback((text: string) => {
+    setLocalEvents((prev) => [...prev, { who: "system", text, ts: new Date().toISOString(), kind: "system" }]);
+  }, []);
+
+  const jumpToTaskInChat = useCallback((task: BotTask) => {
+    pinned.current = false;
+    setFocusedTaskId(task.taskId);
+    setChatScope("all");
+    setQueueOpen(false);
+    setTab("chat");
+    setScrollTargetTaskId(task.taskId);
+  }, []);
+
+  const handleRetryTask = useCallback(async (task: BotTask) => {
+    setBusyTaskId(task.taskId);
+    setTaskActionError(null);
+    try {
+      await retryTask(task.taskId, activeSessionId);
+      pushTaskEvent(t(msgs.taskRetriedEvent, { title: task.title }));
+      refreshTasks();
+    } catch (err: unknown) {
+      setTaskActionError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyTaskId(null);
+    }
+  }, [activeSessionId, pushTaskEvent, refreshTasks]);
+
+  const handleForceDispatchTask = useCallback(async (task: BotTask) => {
+    setBusyTaskId(task.taskId);
+    setTaskActionError(null);
+    try {
+      await forceDispatchTask(task.taskId, activeSessionId);
+      pushTaskEvent(t(msgs.taskDispatchedEvent, { title: task.title }));
+      refreshTasks();
+    } catch (err: unknown) {
+      setTaskActionError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyTaskId(null);
+    }
+  }, [activeSessionId, pushTaskEvent, refreshTasks]);
+
+  const handleSaveTaskEdit = useCallback(async (taskId: string, patch: { title?: string; spec?: string }) => {
+    setBusyTaskId(taskId);
+    setTaskActionError(null);
+    try {
+      await updateTask(taskId, patch);
+      setEditingQueueTaskId((cur) => (cur === taskId ? null : cur));
+      refreshTasks();
+    } catch (err: unknown) {
+      setTaskActionError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyTaskId(null);
+    }
+  }, [refreshTasks]);
+
+  const handleCancelTask = useCallback(async (task: BotTask) => {
+    setBusyTaskId(task.taskId);
+    setTaskActionError(null);
+    try {
+      await cancelTask(task.taskId);
+      pushTaskEvent(t(msgs.taskCancelledEvent, { title: task.title }));
+      refreshTasks();
+    } catch (err: unknown) {
+      setTaskActionError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyTaskId(null);
+    }
+  }, [pushTaskEvent, refreshTasks]);
+
+  async function submitTaskFromChat(rawInput: string, titleText?: string) {
+    const parsed = parseTaskShorthand(rawInput);
+    const cleanSpec = parsed.spec;
+    const cleanTitle = titleText?.trim() || parsed.title;
     if (!cleanSpec || dispatching) return;
     setDispatching(true);
     setDispatchError(null);
-    const useDeps = Boolean(activeTask && queueStrategy === "after_active");
-    const idleAlt =
-      !useDeps && sessions.length > 1
-        ? sessions.find((s) => s.sessionId !== activeSessionId && s.status !== "working" && s.kind !== "terminal")
-        : null;
-    const targetSession = idleAlt?.sessionId || activeSessionId;
+    const useDeps = Boolean(activeTask && queueStrategy === "after_active" && !(routeToIdle && idleSiblingSession));
+    const targetSession = routeToIdle && idleSiblingSession ? idleSiblingSession.sessionId : activeSessionId;
     try {
       const res = await dispatchTask({
         spec: cleanSpec,
-        title: titleText?.trim() || undefined,
+        title: cleanTitle || undefined,
         deps: useDeps && activeTask ? [activeTask.taskId] : undefined,
         botId: targetSession,
         orgId,
       });
       setDraft("");
       setComposerMode("chat");
+      const modeLabel = useDeps ? t(msgs.queueAfterActive) : t(msgs.queueReady);
       const note = res.queued
-        ? `Đã xếp hàng task "${res.title}" (${useDeps ? "chờ task hiện tại" : "hàng đợi ready"}).`
-        : `Đã giao task "${res.title}" tới phiên #${targetSession.slice(-6)}.`;
+        ? t(msgs.queuedEvent, { title: res.title, mode: modeLabel })
+        : t(msgs.dispatchedEvent, { title: res.title, id: targetSession.slice(-6) });
       setLocalEvents((prev) => [
         ...prev,
         { who: "system", text: note, ts: new Date().toISOString(), kind: "system" },
@@ -423,7 +744,7 @@ export function SessionPanel({
       pendingMe.current = null;
       setMsgs((prev) => [
         ...prev,
-        { who: "worker", text: "(gửi lỗi — thử lại; nếu lặp lại xem log api)", kind: "error", ts: new Date().toISOString() },
+        { who: "worker", text: t(msgs.sendError), kind: "error", ts: new Date().toISOString() },
       ]);
     } finally {
       setSending(false);
@@ -457,12 +778,23 @@ export function SessionPanel({
         </h2>
         <button onClick={onClose} aria-label="close" className="bbgo-muted ml-auto text-lg hover:text-white">×</button>
       </div>
-      <div className="mt-1 flex items-center gap-2 text-xs">
+      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
         <span className="font-mono text-hud-amber">{live?.state ?? activeSession?.status ?? bot.status}</span>
         {activeSession?.repo && <span className="truncate bbgo-muted">· {activeSession.repo}</span>}
+        {onOpenTicket && relatedTicketIds.map((tid) => (
+          <button
+            key={tid}
+            type="button"
+            onClick={() => onOpenTicket(tid)}
+            className="bbgo-task-mini-btn font-mono tabular-nums"
+            data-testid={`session-ticket-${tid}`}
+          >
+            {t(msgs.openRelatedTicket, { id: tid })}
+          </button>
+        ))}
         {sessionTasks.length > 0 && (
-          <span className="ml-auto font-mono text-[11px] bbgo-muted">
-            {activeTask ? "1 đang chạy" : "0 đang chạy"} · {queuedTasks.length} chờ
+          <span className="ml-auto font-mono text-[11px] tabular-nums bbgo-muted">
+            {t(msgs.activeRunning, { n: activeTask ? 1 : 0 })} · {t(msgs.queuedCount, { n: queuedTasks.length })}
           </span>
         )}
       </div>
@@ -582,20 +914,20 @@ export function SessionPanel({
             />
             {activeTask && (
               <div className="flex flex-wrap items-center gap-1.5 text-[11px] bbgo-muted">
-                <span>Khi đang bận:</span>
+                <span>{t(msgs.queueLabel)}</span>
                 <button
                   type="button"
                   onClick={() => setQueueStrategy("after_active")}
                   className={`bbgo-chip ${queueStrategy === "after_active" ? "is-active" : ""}`}
                 >
-                  Chờ xong việc hiện tại
+                  {t(msgs.queueAfterActive)}
                 </button>
                 <button
                   type="button"
                   onClick={() => setQueueStrategy("ready")}
                   className={`bbgo-chip ${queueStrategy === "ready" ? "is-active" : ""}`}
                 >
-                  Xếp hàng ready
+                  {t(msgs.queueReady)}
                 </button>
               </div>
             )}
@@ -618,29 +950,58 @@ export function SessionPanel({
           </form>
 
           <div className="bbgo-botd-list mt-3" data-testid="panel-tasks">
+            {taskActionError && (
+              <p className="text-xs text-rose-300" role="alert">{taskActionError}</p>
+            )}
             {tasks === null && <p className="bbgo-muted text-xs">…</p>}
             {tasks?.length === 0 && <p className="bbgo-muted text-xs">{t(msgs.noTasks)}</p>}
             {activeTask && (
-              <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-300/90">Đang chạy</p>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-300/90">{t(msgs.sectionActive)}</p>
             )}
             {activeTask && (
-              <TaskCardItem task={activeTask} />
+              <TaskCardItem
+                task={activeTask}
+                busy={busyTaskId === activeTask.taskId}
+                onJumpToChat={jumpToTaskInChat}
+                onRetry={handleRetryTask}
+                onForceDispatch={handleForceDispatchTask}
+                onSaveEdit={handleSaveTaskEdit}
+                onCancel={handleCancelTask}
+              />
             )}
             {queuedTasks.length > 0 && (
               <p className="mt-1 text-[10px] font-bold uppercase tracking-wider text-amber-300/90">
-                Hàng đợi ({queuedTasks.length})
+                {t(msgs.sectionQueued, { n: queuedTasks.length })}
               </p>
             )}
             {queuedTasks.map((task) => (
-              <TaskCardItem key={task.taskId} task={task} />
+              <TaskCardItem
+                key={task.taskId}
+                task={task}
+                busy={busyTaskId === task.taskId}
+                onJumpToChat={jumpToTaskInChat}
+                onRetry={handleRetryTask}
+                onForceDispatch={handleForceDispatchTask}
+                onSaveEdit={handleSaveTaskEdit}
+                onCancel={handleCancelTask}
+              />
             ))}
             {doneTasks.length > 0 && (
               <p className="mt-1 text-[10px] font-bold uppercase tracking-wider bbgo-muted">
-                Lịch sử ({doneTasks.length})
+                {t(msgs.sectionHistory, { n: doneTasks.length })}
               </p>
             )}
             {doneTasks.map((task) => (
-              <TaskCardItem key={task.taskId} task={task} />
+              <TaskCardItem
+                key={task.taskId}
+                task={task}
+                busy={busyTaskId === task.taskId}
+                onJumpToChat={jumpToTaskInChat}
+                onRetry={handleRetryTask}
+                onForceDispatch={handleForceDispatchTask}
+                onSaveEdit={handleSaveTaskEdit}
+                onCancel={handleCancelTask}
+              />
             ))}
           </div>
         </>
@@ -687,7 +1048,7 @@ export function SessionPanel({
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
                     <span className="truncate text-xs font-semibold bbgo-text">
-                      {activeTask ? activeTask.title : "Không có task đang chạy"}
+                      {activeTask ? activeTask.title : t(msgs.noActiveTask)}
                     </span>
                     {activeElapsed && (
                       <span className={`font-mono text-[10px] ${isActiveStalled ? "text-rose-300" : "text-cyan-300"}`}>
@@ -703,25 +1064,117 @@ export function SessionPanel({
                     className={`bbgo-task-queue-btn ${queueOpen ? "is-open" : ""}`}
                     data-testid="chat-queue-toggle"
                   >
-                    Chờ: {queuedTasks.length} {queueOpen ? "▴" : "▾"}
+                    {t(msgs.queueToggle, { n: queuedTasks.length })} {queueOpen ? "▴" : "▾"}
                   </button>
                 )}
               </div>
               {queueOpen && queuedTasks.length > 0 && (
                 <div className="bbgo-task-queue-drawer mt-2 space-y-1.5" data-testid="chat-queue-drawer">
-                  {queuedTasks.map((qt) => (
-                    <div key={qt.taskId} className="bbgo-task-queue-row">
-                      <div className="flex items-center gap-1.5">
-                        <span className={`bbgo-task-pill st-${qt.status}`}>{qt.status}</span>
-                        <span className="truncate text-xs font-medium bbgo-text">{qt.title}</span>
+                  {taskActionError && (
+                    <p className="text-[11px] text-rose-300" role="alert">{taskActionError}</p>
+                  )}
+                  {queuedTasks.map((qt) => {
+                    const isEditing = editingQueueTaskId === qt.taskId;
+                    const isBusy = busyTaskId === qt.taskId;
+                    return (
+                      <div key={qt.taskId} className="bbgo-task-queue-row" data-testid={`queue-row-${qt.taskId}`}>
+                        {isEditing ? (
+                          <form
+                            className="flex flex-col gap-1.5"
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              void handleSaveTaskEdit(qt.taskId, {
+                                title: queueEditTitle.trim() || undefined,
+                                spec: queueEditSpec.trim() || undefined,
+                              });
+                            }}
+                          >
+                            <input
+                              value={queueEditTitle}
+                              onChange={(e) => setQueueEditTitle(e.target.value)}
+                              placeholder={t(msgs.taskTitlePh)}
+                              className="w-full rounded border border-white/15 bg-white/5 px-2 py-1 text-xs bbgo-text"
+                            />
+                            <textarea
+                              value={queueEditSpec}
+                              onChange={(e) => setQueueEditSpec(e.target.value)}
+                              placeholder={t(msgs.taskSpecEditPh)}
+                              rows={2}
+                              className="w-full rounded border border-white/15 bg-white/5 px-2 py-1 text-xs bbgo-text"
+                            />
+                            <div className="flex justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setEditingQueueTaskId(null)}
+                                className="bbgo-task-mini-btn"
+                              >
+                                {t(msgs.taskCancel)}
+                              </button>
+                              <button
+                                type="submit"
+                                disabled={isBusy}
+                                className="bbgo-task-mini-btn is-accent"
+                              >
+                                {t(msgs.taskSave)}
+                              </button>
+                            </div>
+                          </form>
+                        ) : (
+                          <>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => jumpToTaskInChat(qt)}
+                                className="flex min-w-0 flex-1 items-center gap-1.5 text-left hover:opacity-90"
+                                title={t(msgs.taskJumpChat)}
+                              >
+                                <span className={`bbgo-task-pill st-${qt.status}`}>{qt.status}</span>
+                                <span className="truncate text-xs font-medium bbgo-text">{qt.title}</span>
+                              </button>
+                              <div className="flex shrink-0 items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleForceDispatchTask(qt)}
+                                  className="bbgo-task-mini-btn is-accent"
+                                  data-testid={`queue-dispatch-${qt.taskId}`}
+                                >
+                                  {t(msgs.taskDispatchNow)}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => {
+                                    setEditingQueueTaskId(qt.taskId);
+                                    setQueueEditTitle(qt.title);
+                                    setQueueEditSpec(qt.spec || "");
+                                  }}
+                                  className="bbgo-task-mini-btn"
+                                  data-testid={`queue-edit-${qt.taskId}`}
+                                >
+                                  {t(msgs.taskEdit)}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleCancelTask(qt)}
+                                  className="bbgo-task-mini-btn is-danger"
+                                  data-testid={`queue-cancel-${qt.taskId}`}
+                                >
+                                  {t(msgs.taskCancel)}
+                                </button>
+                              </div>
+                            </div>
+                            {qt.depTitles && qt.depTitles.length > 0 && (
+                              <p className="mt-0.5 truncate text-[10.5px] bbgo-muted">
+                                {t(msgs.taskDeps)}: {qt.depTitles.join(" → ")}
+                              </p>
+                            )}
+                          </>
+                        )}
                       </div>
-                      {qt.depTitles && qt.depTitles.length > 0 && (
-                        <p className="mt-0.5 truncate text-[10.5px] bbgo-muted">
-                          {t(msgs.taskDeps)}: {qt.depTitles.join(" → ")}
-                        </p>
-                      )}
-                    </div>
-                  ))}
+                    );
+                  })}
                   <button
                     type="button"
                     onClick={() => {
@@ -730,31 +1183,50 @@ export function SessionPanel({
                     }}
                     className="text-[11px] font-medium text-cyan-300 hover:underline"
                   >
-                    Mở bảng Tasks đầy đủ →
+                    {t(msgs.openTasksTab)}
                   </button>
                 </div>
               )}
             </div>
           )}
 
-          <div className="mt-2.5 flex items-center justify-between gap-2">
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs font-bold uppercase tracking-widest bbgo-muted">{t(msgs.transcript)}</h3>
-            {activeTask && (
-              <div className="flex gap-1" data-testid="chat-scope-filter">
+            {(activeTask || focusedTask) && (
+              <div className="flex flex-wrap items-center gap-1" data-testid="chat-scope-filter">
                 <button
                   type="button"
-                  onClick={() => setChatScope("all")}
-                  className={`bbgo-chip ${chatScope === "all" ? "is-active" : ""}`}
+                  onClick={() => {
+                    setFocusedTaskId(null);
+                    setChatScope("all");
+                  }}
+                  className={`bbgo-chip ${!focusedTask && chatScope === "all" ? "is-active" : ""}`}
                 >
-                  Tất cả
+                  {t(msgs.scopeAll)}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setChatScope("active")}
-                  className={`bbgo-chip ${chatScope === "active" ? "is-active" : ""}`}
-                >
-                  Task hiện tại
-                </button>
+                {activeTask && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFocusedTaskId(null);
+                      setChatScope("active");
+                    }}
+                    className={`bbgo-chip ${!focusedTask && chatScope === "active" ? "is-active" : ""}`}
+                  >
+                    {t(msgs.scopeActive)}
+                  </button>
+                )}
+                {focusedTask && (
+                  <button
+                    type="button"
+                    onClick={() => setFocusedTaskId(null)}
+                    className="bbgo-chip is-active max-w-[160px] truncate"
+                    data-testid="scope-focused-task"
+                    title={focusedTask.title}
+                  >
+                    {t(msgs.scopeFocused, { title: focusedTask.title })} ×
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -770,22 +1242,35 @@ export function SessionPanel({
                 pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
               }}
             >
-              {timelineMsgs.map((m, i) => (
-                <ChatMessage
-                  key={i}
-                  msg={m}
-                  botName={bot.name}
-                  pendingGate={m.kind === "gate" ? primaryGate : null}
-                  gateSent={primaryGate ? sentGateIds?.has(primaryGate.gateId) : false}
-                  onResolveGate={
-                    m.kind === "gate" && primaryGate && onResolveGate
-                      ? (resolution) => {
-                          void onResolveGate(primaryGate, resolution);
-                        }
-                      : undefined
-                  }
-                />
-              ))}
+              {timelineMsgs.map((m, i) => {
+                const matchedGate = m.kind === "gate" ? matchGateForMsg(m.text, gates) : null;
+                return (
+                  <ChatMessage
+                    key={i}
+                    msg={m}
+                    botName={bot.name}
+                    pendingGate={matchedGate}
+                    gateSent={matchedGate ? sentGateIds?.has(matchedGate.gateId) : false}
+                    gateDelivery={matchedGate ? gateDeliveries?.[matchedGate.gateId] ?? null : null}
+                    isTaskFocused={Boolean(m.task && focusedTaskId === m.task.taskId)}
+                    onFocusTask={(taskId) => {
+                      pinned.current = false;
+                      setFocusedTaskId((prev) => (prev === taskId ? null : taskId));
+                    }}
+                    onRetryTask={(taskId) => {
+                      const tk = sessionTasks.find((x) => x.taskId === taskId);
+                      if (tk) void handleRetryTask(tk);
+                    }}
+                    onResolveGate={
+                      matchedGate && onResolveGate
+                        ? (resolution, note) => {
+                            void onResolveGate(matchedGate, resolution, note);
+                          }
+                        : undefined
+                    }
+                  />
+                );
+              })}
             </ul>
           )}
 
@@ -796,8 +1281,81 @@ export function SessionPanel({
             </p>
           )}
 
-          {/* Smart Composer: Chat trực tiếp hoặc /task xếp hàng vào DAG */}
+          {/* Smart Composer: Chat trực tiếp hoặc /task xếp hàng vào DAG + Mẫu lệnh */}
           <form onSubmit={onSubmit} className="mt-3 flex flex-col gap-1.5">
+            {presetsOpen && (
+              <div className="bbgo-preset-popover flex flex-col gap-2" data-testid="composer-presets-popover">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-300/90">
+                    {t(msgs.presetsBuiltin)}
+                  </p>
+                  <div className="mt-1 grid gap-1 sm:grid-cols-2">
+                    {builtinPresets.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => applyPreset(p)}
+                        className="bbgo-preset-item text-left"
+                        data-testid={`preset-item-${p.id}`}
+                      >
+                        <span className="block truncate text-xs font-semibold text-white">{p.title}</span>
+                        <span className="block truncate text-[10.5px] bbgo-muted">{p.spec}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {customPresets.length > 0 && (
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-amber-300/90">
+                      {t(msgs.presetsCustom)}
+                    </p>
+                    <div className="mt-1 flex flex-col gap-1">
+                      {customPresets.map((p) => (
+                        <div key={p.id} className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => applyPreset(p)}
+                            className="bbgo-preset-item min-w-0 flex-1 text-left"
+                            data-testid={`preset-item-${p.id}`}
+                          >
+                            <span className="block truncate text-xs font-semibold text-white">{p.title}</span>
+                            <span className="block truncate text-[10.5px] bbgo-muted">{p.spec}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCustomPreset(p.id)}
+                            aria-label={t(msgs.presetsDelete)}
+                            title={t(msgs.presetsDelete)}
+                            className="bbgo-task-mini-btn is-danger"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {draft.trim() && (
+                  <div className="flex items-center gap-1.5 border-t border-white/10 pt-2">
+                    <input
+                      value={savingPresetName}
+                      onChange={(e) => setSavingPresetName(e.target.value)}
+                      placeholder={t(msgs.presetsNamePh)}
+                      className="min-w-0 flex-1 rounded border border-white/15 bg-black/30 px-2 py-1 text-xs bbgo-text"
+                      data-testid="preset-name-input"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSaveCustomPreset}
+                      className="bbgo-task-mini-btn is-accent"
+                      data-testid="preset-save-btn"
+                    >
+                      {t(msgs.presetsSave)}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
               <button
                 type="button"
@@ -805,7 +1363,7 @@ export function SessionPanel({
                 className={`bbgo-chip ${composerMode === "chat" ? "is-active" : ""}`}
                 data-testid="composer-mode-chat"
               >
-                Chat phiên
+                {t(msgs.modeChat)}
               </button>
               <button
                 type="button"
@@ -813,16 +1371,36 @@ export function SessionPanel({
                 className={`bbgo-chip ${composerMode === "task" ? "is-active" : ""}`}
                 data-testid="composer-mode-task"
               >
-                + Giao task
+                {t(msgs.modeTask)}
               </button>
-              {composerMode === "task" && activeTask && (
+              <button
+                type="button"
+                onClick={() => setPresetsOpen((prev) => !prev)}
+                className={`bbgo-chip ${presetsOpen ? "is-active" : ""}`}
+                data-testid="composer-presets-toggle"
+              >
+                {t(msgs.presetsBtn)}
+              </button>
+              {composerMode === "task" && idleSiblingSession && (
+                <button
+                  type="button"
+                  onClick={() => setRouteToIdle((v) => !v)}
+                  className={`bbgo-chip ${routeToIdle ? "is-active" : ""}`}
+                  data-testid="composer-route-idle"
+                >
+                  {routeToIdle
+                    ? t(msgs.routeIdle, { id: idleSiblingSession.sessionId.slice(-6) })
+                    : t(msgs.routeCurrent, { id: activeSessionId.slice(-6) })}
+                </button>
+              )}
+              {composerMode === "task" && activeTask && !(routeToIdle && idleSiblingSession) && (
                 <button
                   type="button"
                   onClick={() => setQueueStrategy((s) => (s === "after_active" ? "ready" : "after_active"))}
                   className="ml-auto text-[11px] text-amber-300 hover:underline"
-                  title="Chuyển cách xếp hàng khi bot đang chạy task"
+                  title={t(msgs.queueHint)}
                 >
-                  {queueStrategy === "after_active" ? "↳ Chờ task hiện tại xong" : "⚡ Xếp hàng ready"}
+                  {queueStrategy === "after_active" ? t(msgs.queueAfterShort) : t(msgs.queueReadyShort)}
                 </button>
               )}
             </div>
@@ -831,6 +1409,7 @@ export function SessionPanel({
             )}
             <div className="flex gap-2">
               <input
+                ref={chatInputRef}
                 value={draft}
                 onChange={(e) => {
                   const val = e.target.value;
@@ -843,7 +1422,7 @@ export function SessionPanel({
                 }}
                 placeholder={
                   composerMode === "task"
-                    ? "Nhập spec task mới để xếp hàng cho bot…"
+                    ? t(msgs.taskSpecPh)
                     : t(msgs.chatHere)
                 }
                 className="min-w-0 flex-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm bbgo-text"
@@ -870,41 +1449,166 @@ export function SessionPanel({
   );
 }
 
-function TaskCardItem({ task }: { task: BotTask }) {
+function TaskCardItem({
+  task,
+  busy,
+  onJumpToChat,
+  onRetry,
+  onForceDispatch,
+  onSaveEdit,
+  onCancel,
+}: {
+  task: BotTask;
+  busy: boolean;
+  onJumpToChat: (task: BotTask) => void;
+  onRetry: (task: BotTask) => Promise<void>;
+  onForceDispatch: (task: BotTask) => Promise<void>;
+  onSaveEdit: (taskId: string, patch: { title?: string; spec?: string }) => Promise<void>;
+  onCancel: (task: BotTask) => Promise<void>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [editTitle, setEditTitle] = useState(task.title);
+  const [editSpec, setEditSpec] = useState(task.spec || "");
+  const isQueued = QUEUED_TASK_STATUSES.has(task.status);
+  const isActive = ACTIVE_TASK_STATUSES.has(task.status);
+  const isFailed = task.status === "failed";
+
   return (
-    <div className="bbgo-botd-task" data-status={task.status}>
+    <div className="bbgo-botd-task" data-status={task.status} data-testid={`task-card-${task.taskId}`}>
       <div className="flex items-center gap-2">
-        <span className={`bbgo-task-pill st-${task.status}`}>{task.status}</span>
-        <span className="bbgo-text text-xs font-semibold">{task.title}</span>
+        <button
+          type="button"
+          onClick={() => onJumpToChat(task)}
+          className="flex min-w-0 flex-1 items-center gap-2 text-left hover:opacity-90"
+          title={t(msgs.taskJumpChat)}
+          data-testid={`task-jump-${task.taskId}`}
+        >
+          <span className={`bbgo-task-pill st-${task.status}`}>{task.status}</span>
+          <span className="bbgo-text truncate text-xs font-semibold">{task.title}</span>
+        </button>
       </div>
-      {task.spec && task.spec !== task.title && (
-        <p className="bbgo-muted mt-1 text-xs">
-          {task.spec.length > 200 ? `${task.spec.slice(0, 200)}…` : task.spec}
-        </p>
-      )}
-      {task.depTitles && task.depTitles.length > 0 && (
-        <p className="bbgo-muted mt-1 text-xs">
-          {t(msgs.taskDeps)}: {task.depTitles.join(" → ")}
-        </p>
-      )}
-      {task.requestedBy && (
-        <p className="bbgo-muted mt-1 text-xs">
-          {t(msgs.taskRequestedBy)}: {task.requestedBy}
-        </p>
-      )}
-      {(task.createdAt || task.dispatchedAt || task.completedAt) && (
-        <p className="bbgo-muted mt-1 text-xs font-mono">
-          {[
-            task.createdAt ? `${t(msgs.tsCreated)} ${task.createdAt.slice(0, 16).replace("T", " ")}` : null,
-            task.dispatchedAt ? `${t(msgs.tsDispatched)} ${task.dispatchedAt.slice(5, 16).replace("T", " ")}` : null,
-            task.completedAt ? `${t(msgs.tsDone)} ${task.completedAt.slice(5, 16).replace("T", " ")}` : null,
-          ].filter(Boolean).join(" · ")}
-        </p>
-      )}
-      {(task.lastFailure || task.result) && (
-        <p className="bbgo-muted mt-1 text-xs">
-          {t(msgs.taskResult)}: {task.lastFailure || task.result}
-        </p>
+      {editing ? (
+        <form
+          className="mt-2 flex flex-col gap-1.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void onSaveEdit(task.taskId, {
+              title: editTitle.trim() || undefined,
+              spec: editSpec.trim() || undefined,
+            }).then(() => setEditing(false));
+          }}
+        >
+          <input
+            value={editTitle}
+            onChange={(e) => setEditTitle(e.target.value)}
+            placeholder={t(msgs.taskTitlePh)}
+            className="w-full rounded border border-white/15 bg-white/5 px-2 py-1 text-xs bbgo-text"
+          />
+          <textarea
+            value={editSpec}
+            onChange={(e) => setEditSpec(e.target.value)}
+            placeholder={t(msgs.taskSpecEditPh)}
+            rows={2}
+            className="w-full rounded border border-white/15 bg-white/5 px-2 py-1 text-xs bbgo-text"
+          />
+          <div className="flex justify-end gap-1.5">
+            <button type="button" onClick={() => setEditing(false)} className="bbgo-task-mini-btn">
+              {t(msgs.taskCancel)}
+            </button>
+            <button type="submit" disabled={busy} className="bbgo-task-mini-btn is-accent">
+              {t(msgs.taskSave)}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <>
+          {task.spec && task.spec !== task.title && (
+            <p className="bbgo-muted mt-1 text-xs">
+              {task.spec.length > 200 ? `${task.spec.slice(0, 200)}…` : task.spec}
+            </p>
+          )}
+          {task.depTitles && task.depTitles.length > 0 && (
+            <p className="bbgo-muted mt-1 text-xs">
+              {t(msgs.taskDeps)}: {task.depTitles.join(" → ")}
+            </p>
+          )}
+          {task.requestedBy && (
+            <p className="bbgo-muted mt-1 text-xs">
+              {t(msgs.taskRequestedBy)}: {task.requestedBy}
+            </p>
+          )}
+          {(task.createdAt || task.dispatchedAt || task.completedAt) && (
+            <p className="bbgo-muted mt-1 text-xs font-mono">
+              {[
+                task.createdAt ? `${t(msgs.tsCreated)} ${task.createdAt.slice(0, 16).replace("T", " ")}` : null,
+                task.dispatchedAt ? `${t(msgs.tsDispatched)} ${task.dispatchedAt.slice(5, 16).replace("T", " ")}` : null,
+                task.completedAt ? `${t(msgs.tsDone)} ${task.completedAt.slice(5, 16).replace("T", " ")}` : null,
+              ].filter(Boolean).join(" · ")}
+            </p>
+          )}
+          {(task.lastFailure || task.result) && (
+            <p className="bbgo-muted mt-1 text-xs">
+              {t(msgs.taskResult)}: {task.lastFailure || task.result}
+            </p>
+          )}
+          <div className="bbgo-task-actions mt-1.5 flex flex-wrap items-center gap-1.5">
+            {isFailed && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void onRetry(task)}
+                className="bbgo-task-mini-btn is-accent"
+                data-testid={`task-retry-${task.taskId}`}
+              >
+                {t(msgs.taskRetry)}
+              </button>
+            )}
+            {isQueued && (
+              <>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void onForceDispatch(task)}
+                  className="bbgo-task-mini-btn is-accent"
+                  data-testid={`task-dispatch-${task.taskId}`}
+                >
+                  {t(msgs.taskDispatchNow)}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setEditTitle(task.title);
+                    setEditSpec(task.spec || "");
+                    setEditing(true);
+                  }}
+                  className="bbgo-task-mini-btn"
+                  data-testid={`task-edit-${task.taskId}`}
+                >
+                  {t(msgs.taskEdit)}
+                </button>
+              </>
+            )}
+            {(isQueued || isActive) && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void onCancel(task)}
+                className="bbgo-task-mini-btn is-danger"
+                data-testid={`task-cancel-${task.taskId}`}
+              >
+                {t(msgs.taskCancel)}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onJumpToChat(task)}
+              className="bbgo-task-mini-btn ml-auto"
+            >
+              {t(msgs.taskJumpChat)}
+            </button>
+          </div>
+        </>
       )}
     </div>
   );

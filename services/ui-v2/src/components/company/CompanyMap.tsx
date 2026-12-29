@@ -33,6 +33,9 @@ const msgs = defineMessages({
   emptyHint: { id: "shell.map.empty-hint", defaultMessage: "Mở orca và khởi động agent để thấy bot tại đây", description: "Gợi ý empty state" }, // naming-ignore: tên field/key của orca // lint-copy-jargon-ignore: agent = tên tính năng orca
   idleLabel: { id: "shell.map.idle", defaultMessage: "CHƯA NỐI", description: "Nhãn bot chưa có binding orca" },
   repoLabel: { id: "shell.map.repo-label", defaultMessage: "repo", description: "Nhãn phụ bubble: repo/workspace" },
+  quickChat: { id: "shell.map.quick-chat", defaultMessage: "Chat", description: "Nút mở nhanh chat từ bubble bot" },
+  quickTask: { id: "shell.map.quick-task", defaultMessage: "+ Task", description: "Nút giao nhanh task từ bubble bot" },
+  quickGate: { id: "shell.map.quick-gate", defaultMessage: "Gate", description: "Nút mở nhanh gate chờ duyệt từ bubble bot" },
 });
 
 const BUBBLE_GAP = 26;
@@ -154,13 +157,14 @@ function BotCard({ bot, selected, glowId, onSelect }: {
   );
 }
 
-/** Bubble = bot (memo — poll không re-render). */ const Bubble = memo(function Bubble({ bot, accent, size, selected, gates, onSelect }: {
+/** Bubble = bot (memo — poll không re-render). */ const Bubble = memo(function Bubble({ bot, accent, size, selected, gates, onSelect, onQuickTask }: {
   bot: BotBubble;
   accent: string;
   size: number;
   selected: boolean;
   gates: number;
   onSelect: (id: string | null) => void;
+  onQuickTask?: (botId: string) => void;
 }) {
   return (
     <section
@@ -175,12 +179,52 @@ function BotCard({ bot, selected, glowId, onSelect }: {
         {bot.kind === "terminal" ? "⌘" : "💬"} {bot.name}
       </h3>
       {bot.repo && <p className="bbgo-repo-url">{bot.repo}</p>}
+      {bot.activeTask && (
+        <p className="bbgo-bubble-active-task" data-testid={`active-task-${bot.id}`} title={bot.activeTask.title}>
+          ▸ {bot.activeTask.title}
+        </p>
+      )}
       <SessionGhosts bot={bot} />
       {bot.taskCounts && (bot.taskCounts.active > 0 || bot.taskCounts.queued > 0) && (
-        <span className="bbgo-task-count-pill" data-testid={`task-count-${bot.id}`}>
+        <span className="bbgo-task-count-pill tabular-nums" data-testid={`task-count-${bot.id}`}>
           {bot.taskCounts.active}⚡ · {bot.taskCounts.queued}⏳
         </span>
       )}
+      <div
+        className="bbgo-bubble-actions"
+        data-testid={`bubble-actions-${bot.id}`}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          type="button"
+          className="bbgo-bubble-action-btn"
+          onClick={() => onSelect(bot.id)}
+          data-testid={`quick-chat-${bot.id}`}
+        >
+          {t(msgs.quickChat)}
+        </button>
+        {bot.kind !== "terminal" && onQuickTask && (
+          <button
+            type="button"
+            className="bbgo-bubble-action-btn is-accent"
+            onClick={() => onQuickTask(bot.id)}
+            data-testid={`quick-task-${bot.id}`}
+          >
+            {t(msgs.quickTask)}
+          </button>
+        )}
+        {gates > 0 && (
+          <button
+            type="button"
+            className="bbgo-bubble-action-btn is-gate"
+            onClick={() => onSelect(bot.id)}
+            data-testid={`quick-gate-${bot.id}`}
+          >
+            {t(msgs.quickGate)} ({gates})
+          </button>
+        )}
+      </div>
       <div className="bbgo-card-slot">
         <svg viewBox="0 0 220 126" className="bbgo-team-svg" preserveAspectRatio="xMidYMid meet"
              role="group" aria-label={`bot-${bot.id}`}>
@@ -202,8 +246,12 @@ function BotCard({ bot, selected, glowId, onSelect }: {
   a.size === b.size && a.accent === b.accent && a.selected === b.selected &&
   a.gates === b.gates && a.bot.id === b.bot.id && a.bot.name === b.bot.name &&
   a.bot.repo === b.bot.repo && a.bot.status === b.bot.status &&
+  a.bot.activeTask?.taskId === b.bot.activeTask?.taskId &&
+  a.bot.activeTask?.title === b.bot.activeTask?.title &&
+  a.bot.activeTask?.status === b.bot.activeTask?.status &&
   a.bot.taskCounts?.active === b.bot.taskCounts?.active &&
   a.bot.taskCounts?.queued === b.bot.taskCounts?.queued &&
+  a.onQuickTask === b.onQuickTask &&
   (a.bot.sessions?.length ?? 0) === (b.bot.sessions?.length ?? 0));
 
 const Z_MIN = 0.5;
@@ -223,6 +271,7 @@ export function CompanyMap({
   filter,
   selectedId,
   onSelect,
+  onQuickTask,
   onOpenSettings,
   gateCounts = {},
 }: {
@@ -230,6 +279,7 @@ export function CompanyMap({
   filter: string;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
+  onQuickTask?: (botId: string) => void;
   onOpenSettings: () => void;
   gateCounts?: Record<string, number>;
 }) {
@@ -553,7 +603,7 @@ export function CompanyMap({
                 >
                   <Bubble bot={b} accent={accent} size={base.size}
                           selected={selectedId === b.id} gates={gateCounts[b.id] ?? 0}
-                          onSelect={onSelect} />
+                          onSelect={onSelect} onQuickTask={onQuickTask} />
                 </div>
               );
             })}

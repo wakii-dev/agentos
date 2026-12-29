@@ -130,19 +130,18 @@ def _build_ticket_board_rows(
     is_owner_or_admin: bool,
     status_filter: str = "all",
     query: str = "",
+    route_filter: str = "all",
+    bot_filter: str = "all",
 ) -> list[dict[str, Any]]:
+    base_cols = "id, org_id, route, title, status, bot_id, worktree_id, root_task_id, created_by, created_at"
     if is_owner_or_admin:
         tickets = _rows(
-            "SELECT id, org_id, route, title, status, worktree_id, root_task_id, "
-            "created_by, created_at FROM tickets WHERE org_id=%s "
-            "ORDER BY created_at DESC LIMIT 150",
+            f"SELECT {base_cols} FROM tickets WHERE org_id=%s ORDER BY created_at DESC LIMIT 150",
             (org_id,),
         )
     else:
         tickets = _rows(
-            "SELECT id, org_id, route, title, status, worktree_id, root_task_id, "
-            "created_by, created_at FROM tickets WHERE org_id=%s AND created_by=%s "
-            "ORDER BY created_at DESC LIMIT 150",
+            f"SELECT {base_cols} FROM tickets WHERE org_id=%s AND created_by=%s ORDER BY created_at DESC LIMIT 150",
             (org_id, user_email),
         )
     if not tickets:
@@ -181,6 +180,10 @@ def _build_ticket_board_rows(
             if "rai." in json.dumps(e.get("payload") or {}, ensure_ascii=False)
         ]
         info = _infer_ticket_phase_info(t, decs, rai_evs)
+        if route_filter and route_filter != "all" and t.get("route") != route_filter:
+            continue
+        if bot_filter and bot_filter != "all" and (t.get("bot_id") or "") != bot_filter:
+            continue
         if status_filter and status_filter != "all" and info["boardStatus"] != status_filter:
             continue
         latest_ts = max(
@@ -197,6 +200,7 @@ def _build_ticket_board_rows(
             "boardStatus": info["boardStatus"],
             "currentPhase": info["currentPhase"],
             "pendingGatesCount": info["pendingGatesCount"],
+            "botId": t.get("bot_id"),
             "raiStatus": info["raiStatus"],
             "escalated": info["escalated"],
             "createdBy": t["created_by"],
@@ -215,6 +219,8 @@ async def ticket_board(
     orgId: str = "",
     status: str = "all",
     q: str = "",
+    route: str = "all",
+    botId: str = "all",
 ) -> dict[str, Any]:
     claims = _require_role(request, "map.read")
     oid = orgId.strip()
@@ -230,6 +236,8 @@ async def ticket_board(
         is_owner_or_admin=(role == "owner" or is_admin),
         status_filter=status.strip() or "all",
         query=q,
+        route_filter=route.strip() or "all",
+        bot_filter=botId.strip() or "all",
     )
     return {"orgId": oid, "tickets": items, "count": len(items)}
 
@@ -321,6 +329,8 @@ async def ticket_timeline(ticket_id: str, request: Request) -> dict[str, Any]:
             "checkpoint": is_checkpoint,
             "approved": approved,
             "status": p_status,
+            "taskId": dag_task.get("id") if dag_task else None,
+            "botId": ticket.get("bot_id"),
             "raiTouchpoint": PHASE_TO_TOUCHPOINT.get(k),
             "result": (dag_task.get("result") if dag_task else None),
         })
