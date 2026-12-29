@@ -7,6 +7,7 @@ import { ActivityToastFeed } from "@/components/company/ActivityToastFeed";
 import { CommandPalette } from "@/components/company/CommandPalette";
 import { CompanyMap } from "@/components/company/CompanyMap";
 import type { GateDeliveryState } from "@/components/company/GatesBar";
+import { MobileBottomSheet } from "@/components/company/MobileBottomSheet";
 import { MyTasksDrawer } from "@/components/company/MyTasksDrawer";
 import { SessionPanel } from "@/components/company/SessionPanel";
 import { TicketForm } from "@/components/company/TicketForm";
@@ -39,6 +40,7 @@ const msgs = defineMessages({
   noOrgHint: { id: "shell.orgs.none", defaultMessage: "chưa có dự án — liên hệ quản trị", description: "Member chưa thuộc org nào" },
   analyticsTrigger: { id: "shell.analytics.trigger", defaultMessage: "Analytics", description: "Nút mở màn hình Analytics Dashboard" },
   healTrigger: { id: "shell.heal.trigger", defaultMessage: "Self-Heal", description: "Nút mở bảng Self-Healing Watchdog" },
+  telemetryNav: { id: "shell.telemetry.nav", defaultMessage: "Telemetry", description: "Nút bật tắt cửa sổ thông số Telemetry Live" },
   inboxBell: { id: "shell.inbox.bell", defaultMessage: "Cảnh báo", description: "Nút chuông mở hộp cảnh báo & lịch sử hoạt động" },
   soundMuteTip: { id: "shell.sound.mute-tip", defaultMessage: "Tắt âm cảnh báo", description: "Tooltip nút tắt chuông thông báo" },
   soundUnmuteTip: { id: "shell.sound.unmute-tip", defaultMessage: "Bật âm cảnh báo", description: "Tooltip nút bật chuông thông báo" },
@@ -47,17 +49,36 @@ const msgs = defineMessages({
 const FILTERS: (OrcaStatus | "all")[] = ["all", "working", "blocked", "waiting", "done"];
 const KEYCAP_CMDK = "⌘K";
 
+function useIsMobile(breakpointPx = 767): boolean {
+  const [isMobile, setIsMobile] = useState<boolean>(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+    return window.matchMedia(`(max-width: ${breakpointPx}px)`).matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
+    const mq = window.matchMedia(`(max-width: ${breakpointPx}px)`);
+    const update = () => setIsMobile(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, [breakpointPx]);
+
+  return isMobile;
+}
+
 /**
  * Màn điều hành REPO-CENTRIC (B chốt 2026-12-22: không team) — MỘT TẦNG PHẲNG.
  * Filter KHÔNG xoá đảo — chỉ làm mờ (CompanyMap tự dim, giữ memorize không
  * gian). Chips hiển thị số đảo mỗi trạng thái. Panel bot là CỘT RIÊNG bên
- * phải khi chọn node.
+ * phải khi chọn node (hoặc MobileBottomSheet trên màn hình nhỏ).
  */
 export default function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [selectedId, selectId] = useState<string | null>(null);
   const [filter, setFilter] = useState<OrcaStatus | "all">("all");
   const [view, setView] = useState<"map" | "office" | "tickets" | "settings" | "analytics">("office");
+  const [settingsSection, setSettingsSection] = useState<"orgs" | "webhook" | undefined>(undefined);
   const [focusedTicketId, setFocusedTicketId] = useState<string | null>(null);
   const [panelInitMode, setPanelInitMode] = useState<"chat" | "task" | null>(null);
   const [panelFocusTaskId, setPanelFocusTaskId] = useState<string | null>(null);
@@ -67,6 +88,7 @@ export default function App() {
   const [showTicketForm, setShowTicketForm] = useState(false);
   const [showSimulation, setShowSimulation] = useState(false);
   const [showWatchdogModal, setShowWatchdogModal] = useState(false);
+  const [showTelemetry, setShowTelemetry] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [inboxItems, setInboxItems] = useState<ActivityItem[]>(() => loadActivityInbox());
   const [soundMuted, setSoundMutedState] = useState<boolean>(() => isSoundMuted());
@@ -78,9 +100,13 @@ export default function App() {
   const [orgs, setOrgs] = useState<OrgRow[]>([]);
   const [activeOrgId, setActiveOrgId] = useState<string>("");
   const snap = useCompanySnapshot();
+  const isMobile = useIsMobile();
   const viewHistoryRef = useRef<Array<"map" | "office" | "tickets" | "settings" | "analytics">>([]);
 
   const navigateView = useCallback((next: "map" | "office" | "tickets" | "settings" | "analytics") => {
+    if (next === "settings") {
+      setSettingsSection(undefined);
+    }
     setView((prev) => {
       if (prev === next) return prev;
       viewHistoryRef.current.push(prev);
@@ -88,6 +114,18 @@ export default function App() {
         viewHistoryRef.current.shift();
       }
       return next;
+    });
+  }, []);
+
+  const openWebhookSettings = useCallback(() => {
+    setSettingsSection("webhook");
+    setView((prev) => {
+      if (prev === "settings") return prev;
+      viewHistoryRef.current.push(prev);
+      if (viewHistoryRef.current.length > 20) {
+        viewHistoryRef.current.shift();
+      }
+      return "settings";
     });
   }, []);
 
@@ -133,6 +171,7 @@ export default function App() {
           return next;
         });
       } else if (k === "g") {
+        setSettingsSection(undefined);
         setView((prev) => {
           const next = prev === "settings" ? "office" : "settings";
           viewHistoryRef.current.push(prev);
@@ -142,6 +181,7 @@ export default function App() {
         setShowMyTasks(false);
         setShowTicketForm(false);
         setInboxOpen(false);
+        setShowTelemetry(false);
       } else if (e.key === "ArrowLeft") {
         if (inboxOpen) {
           e.preventDefault();
@@ -250,7 +290,7 @@ export default function App() {
     (botId: string, opts?: { composerMode?: "chat" | "task"; focusTaskId?: string | null }) => {
       const mapped = sessionToBotId.get(botId) ?? botId;
       setView((prev) => {
-        if (prev === "tickets" || prev === "settings") {
+        if (prev === "tickets" || prev === "settings" || prev === "analytics") {
           viewHistoryRef.current.push(prev);
           return "map";
         }
@@ -329,6 +369,12 @@ export default function App() {
     });
   }, []);
 
+  const handleHealedRefresh = useCallback(() => {
+    void snap.refetch();
+    fetchGates().then((g) => setGates(g.gates ?? [])).catch(() => undefined);
+    fetchWatchdog().then(setFindings).catch(() => undefined);
+  }, [snap]);
+
   const resolveGateBotId = (g: PendingGate): string | null =>
     g.botId ? (sessionToBotId.get(g.botId) ?? g.botId) : null;
 
@@ -359,10 +405,27 @@ export default function App() {
 
   const showTopBar = view !== "office" || topBarVisible;
 
+  const sessionPanelNode = selected ? (
+    <SessionPanel
+      bot={selected}
+      onClose={() => handleSelectBot(null)}
+      orgId={activeOrg?.id}
+      gates={selectedGates}
+      unassignedGates={unassignedGates}
+      sentGateIds={sentGateIds}
+      gateDeliveries={gateDeliveries}
+      onResolveGate={handleResolveGate}
+      initialComposerMode={panelInitMode}
+      initialFocusTaskId={panelFocusTaskId}
+      panelIntentKey={panelIntentKey}
+      onOpenTicket={openTicket}
+    />
+  ) : null;
+
   return (
     <div className="flex h-screen w-screen flex-col">
       {showTopBar && (
-      <div className="agentos-topbar-enter relative z-10 flex h-12 shrink-0 items-center gap-2 px-4">
+      <div className="agentos-topbar-enter relative z-10 flex h-12 shrink-0 items-center gap-2 overflow-x-auto px-4">
         <div className="flex min-w-0 items-center gap-2 overflow-hidden">
           {/* brand: tên sản phẩm, không phải copy dịch được */}
           {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx */}
@@ -439,6 +502,14 @@ export default function App() {
           )}
           <button
             type="button"
+            onClick={() => setShowTelemetry((prev) => !prev)}
+            className={`bbgo-chip ${showTelemetry ? "is-active" : ""}`}
+            data-testid="telemetry-nav-btn"
+          >
+            {t(msgs.telemetryNav)}
+          </button>
+          <button
+            type="button"
             onClick={() => setShowWatchdogModal(true)}
             className={`bbgo-chip ${issueCount > 0 ? "border-amber-400/40 text-amber-200" : ""}`}
             data-testid="watchdog-nav-btn"
@@ -496,7 +567,14 @@ export default function App() {
       </div>
       )}
 
-      {showMyTasks && <MyTasksDrawer onClose={() => setShowMyTasks(false)} orgId={activeOrg?.id} />}
+      {showMyTasks && (
+        <MyTasksDrawer
+          onClose={() => setShowMyTasks(false)}
+          orgId={activeOrg?.id}
+          onOpenBotChat={(botId, opts) => openBotChat(botId, opts)}
+          onSelectTicket={(ticketId) => openTicket(ticketId)}
+        />
+      )}
       {showTicketForm && activeOrg && (
         <TicketForm org={activeOrg} onClose={() => setShowTicketForm(false)} />
       )}
@@ -510,11 +588,13 @@ export default function App() {
                 source={data?.source}
                 selectedBotId={selectedId}
                 gateCounts={gateCounts}
+                selfHealCount={issueCount}
                 unreadAlertsCount={unreadInboxCount}
                 soundMuted={soundMuted}
                 topBarVisible={topBarVisible}
                 onToggleTopBar={() => setTopBarVisible((prev) => !prev)}
                 onNavigateView={(next) => navigateView(next)}
+                onOpenSelfHeal={() => setShowWatchdogModal(true)}
                 onOpenCommandPalette={() => setCmdPaletteOpen(true)}
                 onOpenInbox={() => setInboxOpen(true)}
                 onToggleSound={handleToggleSound}
@@ -524,24 +604,9 @@ export default function App() {
               />
             </div>
           </div>
-          {selected && (
+          {!isMobile && sessionPanelNode && (
             <div className="flex shrink-0 items-stretch p-4">
-              <div className="flex min-w-0 flex-col">
-                <SessionPanel
-                  bot={selected}
-                  onClose={() => handleSelectBot(null)}
-                  orgId={activeOrg?.id}
-                  gates={selectedGates}
-                  unassignedGates={unassignedGates}
-                  sentGateIds={sentGateIds}
-                  gateDeliveries={gateDeliveries}
-                  onResolveGate={handleResolveGate}
-                  initialComposerMode={panelInitMode}
-                  initialFocusTaskId={panelFocusTaskId}
-                  panelIntentKey={panelIntentKey}
-                  onOpenTicket={openTicket}
-                />
-              </div>
+              <div className="flex min-w-0 flex-col">{sessionPanelNode}</div>
             </div>
           )}
         </div>
@@ -559,13 +624,19 @@ export default function App() {
         </div>
       ) : view === "analytics" ? (
         <div key="analytics" className="agentos-view-enter min-h-0 flex-1 overflow-auto">
-          <AnalyticsDashboard bots={data?.bots ?? []} findings={scopedFindings} />
+          <AnalyticsDashboard
+            bots={data?.bots ?? []}
+            findings={scopedFindings}
+            orgId={activeOrg?.id}
+            onOpenBotChat={(botId) => openBotChat(botId)}
+          />
         </div>
       ) : view === "settings" ? (
         <div key="settings" className="agentos-view-enter min-h-0 flex-1 overflow-auto">
           <Settings
             me={me}
             orgId={activeOrg?.id}
+            initialSection={settingsSection}
             soundMuted={soundMuted}
             onToggleSound={handleToggleSound}
           />
@@ -588,27 +659,22 @@ export default function App() {
             )}
           </div>
         </div>
-        {selected && (
+        {!isMobile && sessionPanelNode && (
           <div className="flex shrink-0 items-stretch p-4">
-            <div className="flex min-w-0 flex-col">
-              <SessionPanel
-                bot={selected}
-                onClose={() => handleSelectBot(null)}
-                orgId={activeOrg?.id}
-                gates={selectedGates}
-                unassignedGates={unassignedGates}
-                sentGateIds={sentGateIds}
-                gateDeliveries={gateDeliveries}
-                onResolveGate={handleResolveGate}
-                initialComposerMode={panelInitMode}
-                initialFocusTaskId={panelFocusTaskId}
-                panelIntentKey={panelIntentKey}
-                onOpenTicket={openTicket}
-              />
-            </div>
+            <div className="flex min-w-0 flex-col">{sessionPanelNode}</div>
           </div>
         )}
       </div>
+      )}
+
+      {isMobile && (view === "office" || view === "map") && selected && (
+        <MobileBottomSheet
+          open={Boolean(selected)}
+          onClose={() => handleSelectBot(null)}
+          title={selected.name}
+        >
+          {sessionPanelNode}
+        </MobileBottomSheet>
       )}
 
       <CommandPalette
@@ -617,16 +683,19 @@ export default function App() {
         bots={data?.bots ?? []}
         gates={scopedGates}
         findings={scopedFindings}
+        gateCounts={gateCounts}
         orgId={activeOrg?.id}
         selectedBotId={selectedId}
         sessionToBotId={sessionToBotId}
         onSelectBot={(botId, opts) => openBotChat(botId, opts)}
         onSelectTicket={openTicket}
         onNavigateView={navigateView}
+        onOpenWebhooks={openWebhookSettings}
         onOpenNewTicket={activeOrg ? () => setShowTicketForm(true) : undefined}
         onOpenMyTasks={() => setShowMyTasks(true)}
         onOpenInbox={() => setInboxOpen(true)}
         onOpenSimulation={() => setShowSimulation(true)}
+        onToggleTelemetry={() => setShowTelemetry((prev) => !prev)}
         onOpenSelfHeal={() => setShowWatchdogModal(true)}
         soundMuted={soundMuted}
         onToggleSound={handleToggleSound}
@@ -651,12 +720,19 @@ export default function App() {
         onSelectItem={handleSelectInboxItem}
       />
 
-      <TelemetryPiP bots={data?.bots ?? []} activeOrgsCount={orgs.length} />
+      <TelemetryPiP
+        bots={data?.bots ?? []}
+        activeOrgsCount={orgs.length}
+        open={showTelemetry}
+        onClose={() => setShowTelemetry(false)}
+      />
 
       {showSimulation && (
         <SimulationOrchestrator
           bots={data?.bots ?? []}
+          orgId={activeOrg?.id}
           onClose={() => setShowSimulation(false)}
+          onOpenBotChat={(botId, opts) => openBotChat(botId, opts)}
         />
       )}
 
@@ -664,7 +740,10 @@ export default function App() {
         <SelfHealingWatchdogPanel
           bots={data?.bots ?? []}
           findings={scopedFindings}
+          gateCounts={gateCounts}
           onClose={() => setShowWatchdogModal(false)}
+          onHealed={handleHealedRefresh}
+          onOpenBotChat={(botId) => openBotChat(botId)}
         />
       )}
     </div>

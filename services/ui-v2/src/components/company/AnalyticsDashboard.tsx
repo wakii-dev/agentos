@@ -1,14 +1,21 @@
-/* eslint-disable formatjs/no-literal-string-in-jsx */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
-import { fetchAnalyticsSummary, type AnalyticsSummary, type WatchFinding } from "@/lib/session";
+import {
+  fetchAnalyticsSummary,
+  fetchTicketBoard,
+  type AnalyticsSummary,
+  type TicketBoardRow,
+  type WatchFinding,
+} from "@/lib/session";
 import type { BotBubble } from "@/lib/companyTypes";
 
 const msgs = defineMessages({
   title: { id: "shell.analytics.title", defaultMessage: "Bảng thống kê vận hành & Hiệu suất Fleet", description: "Title" },
   subtitle: { id: "shell.analytics.subtitle", defaultMessage: "Số liệu tổng hợp trực tiếp từ phiên làm việc Orca, hàng đợi DAG, Ticket và Gate chờ duyệt.", description: "Subtitle" },
+  sourceOrca: { id: "shell.analytics.source-orca", defaultMessage: "ORCA LIVE", description: "Live source badge" },
+  sourceLocal: { id: "shell.analytics.source-local", defaultMessage: "LOCAL DB", description: "Local DB source badge" },
   totalBots: { id: "shell.analytics.total-bots", defaultMessage: "Tổng số Bot", description: "Label" },
-  totalBotsDesc: { id: "shell.analytics.total-desc", defaultMessage: "Fleet đang kết nối", description: "Label" },
+  totalBotsMeta: { id: "shell.analytics.total-meta", defaultMessage: "Fleet đang kết nối · {n} repos", description: "Total bots meta with repo count" },
   workingBots: { id: "shell.analytics.working-bots", defaultMessage: "Đang chạy", description: "Label" },
   workingBotsDesc: { id: "shell.analytics.working-desc", defaultMessage: "Tác vụ đang xử lý", description: "Label" },
   waitingBots: { id: "shell.analytics.waiting-bots", defaultMessage: "Chờ duyệt Gate", description: "Label" },
@@ -16,6 +23,14 @@ const msgs = defineMessages({
   completionRate: { id: "shell.analytics.success-rate", defaultMessage: "Tỷ lệ hoàn thành Task", description: "Label" },
   statusTitle: { id: "shell.analytics.status-title", defaultMessage: "Tình trạng Fleet & Hàng đợi", description: "Section title" },
   pipelineTitle: { id: "shell.analytics.pipeline-title", defaultMessage: "Tổng hợp Ticket, Gate & Tích hợp", description: "Section title" },
+  phaseChartTitle: { id: "shell.analytics.phase-chart-title", defaultMessage: "Phân bổ Phase DAG thực tế", description: "Phase breakdown chart title" },
+  phaseChartEmpty: { id: "shell.analytics.phase-chart-empty", defaultMessage: "Chưa có ticket DAG nào trong dự án hiện tại.", description: "Phase breakdown empty state" },
+  phaseStat: { id: "shell.analytics.phase-stat", defaultMessage: "{done} xong · {running} chạy · {failed} lỗi / {total}", description: "Phase stacked bar summary" },
+  taskDistTitle: { id: "shell.analytics.task-dist-title", defaultMessage: "Biểu đồ hoạt động Task", description: "Task activity chart title" },
+  taskActiveLabel: { id: "shell.analytics.task-active-label", defaultMessage: "Đang chạy", description: "Active task legend" },
+  taskQueuedLabel: { id: "shell.analytics.task-queued-label", defaultMessage: "Hàng đợi", description: "Queued task legend" },
+  taskDoneLabel: { id: "shell.analytics.task-done-label", defaultMessage: "Hoàn thành", description: "Completed task legend" },
+  taskFailedLabel: { id: "shell.analytics.task-failed-label", defaultMessage: "Lỗi", description: "Failed task legend" },
   refresh: { id: "shell.analytics.refresh", defaultMessage: "Làm mới", description: "Button" },
   syncing: { id: "shell.analytics.syncing", defaultMessage: "Đang đồng bộ…", description: "Syncing button label" },
   loadError: { id: "shell.analytics.load-error", defaultMessage: "Không tải được dữ liệu thống kê", description: "Error loading analytics" },
@@ -27,12 +42,15 @@ const msgs = defineMessages({
   idleDoneLabel: { id: "shell.analytics.idle-done-label", defaultMessage: "Hoàn thành / Nhàn rỗi", description: "Idle or done bot count label" },
   findingsLabel: { id: "shell.analytics.findings-label", defaultMessage: "Cảnh báo Watchdog hiện có", description: "Watchdog findings count label" },
   findingsCount: { id: "shell.analytics.findings-count", defaultMessage: "{n} cảnh báo", description: "Findings count unit" },
+  botCountUnit: { id: "shell.analytics.bot-unit", defaultMessage: "{n} bot", description: "Bot count with unit" },
+  endpointCountUnit: { id: "shell.analytics.endpoint-unit", defaultMessage: "{n} endpoint", description: "Webhook endpoint count with unit" },
   ticketsRunning: { id: "shell.analytics.tickets-running", defaultMessage: "Ticket đang chạy", description: "Running tickets label" },
   ticketsEscalated: { id: "shell.analytics.tickets-escalated", defaultMessage: "Ticket leo thang / lỗi", description: "Escalated tickets label" },
   ticketsDone: { id: "shell.analytics.tickets-done", defaultMessage: "Ticket đã đóng / hoàn tất", description: "Completed tickets label" },
   webhooksActive: { id: "shell.analytics.webhooks-active", defaultMessage: "Webhook đang kích hoạt", description: "Active webhooks label" },
   botBreakdownTitle: { id: "shell.analytics.bot-breakdown", defaultMessage: "Chi tiết theo Bot", description: "Per-bot breakdown table title" },
   botBreakdownEmpty: { id: "shell.analytics.bot-empty", defaultMessage: "Chưa có bot nào được ghi nhận.", description: "Empty bot breakdown message" },
+  colBot: { id: "shell.analytics.col-bot", defaultMessage: "Bot", description: "Bot name column" },
   colStatus: { id: "shell.analytics.col-status", defaultMessage: "Trạng thái", description: "Bot status column" },
   colActive: { id: "shell.analytics.col-active", defaultMessage: "Đang chạy", description: "Bot active tasks column" },
   colQueue: { id: "shell.analytics.col-queue", defaultMessage: "Hàng đợi", description: "Bot queued tasks column" },
@@ -46,13 +64,16 @@ const msgs = defineMessages({
 export function AnalyticsDashboard({
   bots = [],
   findings = [],
+  orgId,
   onOpenBotChat,
 }: {
   bots?: BotBubble[];
   findings?: WatchFinding[];
+  orgId?: string;
   onOpenBotChat?: (botId: string) => void;
 }) {
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
+  const [tickets, setTickets] = useState<TicketBoardRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -60,15 +81,19 @@ export function AnalyticsDashboard({
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchAnalyticsSummary(signal);
-      setSummary(data);
+      const [sumData, boardData] = await Promise.all([
+        fetchAnalyticsSummary(signal),
+        orgId ? fetchTicketBoard(orgId).catch(() => []) : Promise.resolve([]),
+      ]);
+      setSummary(sumData);
+      setTickets(boardData);
     } catch (err) {
       if ((err as { name?: string })?.name === "AbortError") return;
       setError(err instanceof Error ? err.message : t(msgs.loadError));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [orgId]);
 
   useEffect(() => {
     const ac = new AbortController();
@@ -79,6 +104,33 @@ export function AnalyticsDashboard({
       window.clearInterval(iv);
     };
   }, [load]);
+
+  const phaseBreakdown = useMemo(() => {
+    const map = new Map<
+      string,
+      { key: string; total: number; done: number; running: number; failed: number }
+    >();
+    for (const tk of tickets) {
+      const phaseKey = tk.currentPhase || tk.route || "unassigned";
+      const entry = map.get(phaseKey) ?? {
+        key: phaseKey,
+        total: 0,
+        done: 0,
+        running: 0,
+        failed: 0,
+      };
+      entry.total += 1;
+      if (tk.boardStatus === "done" || tk.status === "done" || tk.status === "closed") {
+        entry.done += 1;
+      } else if (tk.boardStatus === "escalated" || tk.status === "failed" || tk.escalated) {
+        entry.failed += 1;
+      } else {
+        entry.running += 1;
+      }
+      map.set(phaseKey, entry);
+    }
+    return Array.from(map.values());
+  }, [tickets]);
 
   const totalBots = summary?.fleet.totalBots ?? bots.length;
   const workingBots = summary?.fleet.working ?? bots.filter((b) => b.status === "working").length;
@@ -92,6 +144,12 @@ export function AnalyticsDashboard({
       ? `${summary.tasks.successRate}%`
       : "—";
 
+  const activeTasks = summary?.tasks.active ?? 0;
+  const queuedTasks = summary?.tasks.queued ?? 0;
+  const completedTasks = summary?.tasks.completed ?? 0;
+  const failedTasks = summary?.tasks.failed ?? 0;
+  const taskChartTotal = Math.max(1, activeTasks + queuedTasks + completedTasks + failedTasks);
+
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-6" data-testid="analytics-dashboard">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
@@ -100,7 +158,7 @@ export function AnalyticsDashboard({
             <h1 className="text-xl font-semibold bbgo-text">{t(msgs.title)}</h1>
             {summary && (
               <span className={`bbgo-chip text-[10px] ${summary.source === "orca" ? "bbgo-chip-orca" : ""}`}>
-                {summary.source === "orca" ? "ORCA LIVE" : "LOCAL DB"}
+                {t(summary.source === "orca" ? msgs.sourceOrca : msgs.sourceLocal)}
               </span>
             )}
           </div>
@@ -128,14 +186,14 @@ export function AnalyticsDashboard({
           <span className="text-xs uppercase tracking-wider bbgo-muted">{t(msgs.totalBots)}</span>
           <p className="mt-2 text-2xl font-bold font-mono text-white tabular-nums">{totalBots}</p>
           <span className="mt-1 block text-[11px] text-cyan-400">
-            {t(msgs.totalBotsDesc)} · {summary?.reposCount ?? 0} repos
+            {t(msgs.totalBotsMeta, { n: summary?.reposCount ?? 0 })}
           </span>
         </div>
         <div className="bbgo-card p-4">
           <span className="text-xs uppercase tracking-wider bbgo-muted">{t(msgs.workingBots)}</span>
           <p className="mt-2 text-2xl font-bold font-mono text-emerald-400 tabular-nums">{workingBots}</p>
           <span className="mt-1 block text-[11px] text-emerald-300">
-            {summary ? t(msgs.tasksActiveQueue, { active: summary.tasks.active, queued: summary.tasks.queued }) : t(msgs.workingBotsDesc)}
+            {summary ? t(msgs.tasksActiveQueue, { active: activeTasks, queued: queuedTasks }) : t(msgs.workingBotsDesc)}
           </span>
         </div>
         <div className="bbgo-card p-4">
@@ -155,13 +213,115 @@ export function AnalyticsDashboard({
           <span className="mt-1 block text-[11px] bbgo-muted tabular-nums">
             {summary
               ? t(msgs.tasksSummary, {
-                  completed: summary.tasks.completed,
-                  failed: summary.tasks.failed,
+                  completed: completedTasks,
+                  failed: failedTasks,
                   total: summary.tasks.total,
                 })
               : t(msgs.loadingServer)}
           </span>
         </div>
+      </div>
+
+      {/* Activity Charts Row: Task Distribution Bar + Real DAG Phase Breakdown */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <section className="bbgo-card p-5" data-testid="analytics-task-chart">
+          <div className="bbgo-card-head">
+            <h2 className="bbgo-text font-semibold">{t(msgs.taskDistTitle)}</h2>
+            <span className="bbgo-count-chip">{summary?.tasks.total ?? 0}</span>
+          </div>
+          <div className="mt-4 flex flex-col gap-3">
+            <div className="flex h-4 w-full overflow-hidden rounded-full bg-white/8">
+              {completedTasks > 0 && (
+                <div
+                  className="bg-cyan-400 transition-all"
+                  style={{ width: `${(completedTasks / taskChartTotal) * 100}%` }}
+                />
+              )}
+              {activeTasks > 0 && (
+                <div
+                  className="bg-emerald-400 transition-all"
+                  style={{ width: `${(activeTasks / taskChartTotal) * 100}%` }}
+                />
+              )}
+              {queuedTasks > 0 && (
+                <div
+                  className="bg-amber-400 transition-all"
+                  style={{ width: `${(queuedTasks / taskChartTotal) * 100}%` }}
+                />
+              )}
+              {failedTasks > 0 && (
+                <div
+                  className="bg-rose-400 transition-all"
+                  style={{ width: `${(failedTasks / taskChartTotal) * 100}%` }}
+                />
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 pt-1 text-xs sm:grid-cols-4">
+              <div className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" aria-hidden />
+                <span className="bbgo-muted">{t(msgs.taskActiveLabel)}</span>
+                <strong className="ml-auto font-mono text-white tabular-nums">{activeTasks}</strong>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-amber-400" aria-hidden />
+                <span className="bbgo-muted">{t(msgs.taskQueuedLabel)}</span>
+                <strong className="ml-auto font-mono text-white tabular-nums">{queuedTasks}</strong>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-cyan-400" aria-hidden />
+                <span className="bbgo-muted">{t(msgs.taskDoneLabel)}</span>
+                <strong className="ml-auto font-mono text-white tabular-nums">{completedTasks}</strong>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-rose-400" aria-hidden />
+                <span className="bbgo-muted">{t(msgs.taskFailedLabel)}</span>
+                <strong className="ml-auto font-mono text-white tabular-nums">{failedTasks}</strong>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="bbgo-card p-5" data-testid="analytics-phase-chart">
+          <div className="bbgo-card-head">
+            <h2 className="bbgo-text font-semibold">{t(msgs.phaseChartTitle)}</h2>
+            <span className="bbgo-count-chip">{phaseBreakdown.length}</span>
+          </div>
+          {phaseBreakdown.length === 0 ? (
+            <p className="mt-4 text-xs bbgo-muted">{t(msgs.phaseChartEmpty)}</p>
+          ) : (
+            <div className="mt-4 flex flex-col gap-3">
+              {phaseBreakdown.map((ph) => {
+                const denom = Math.max(1, ph.total);
+                return (
+                  <div key={ph.key} className="flex flex-col gap-1 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono font-semibold text-white">{ph.key}</span>
+                      <span className="bbgo-muted text-[11px] tabular-nums">
+                        {t(msgs.phaseStat, {
+                          done: ph.done,
+                          running: ph.running,
+                          failed: ph.failed,
+                          total: ph.total,
+                        })}
+                      </span>
+                    </div>
+                    <div className="flex h-2 w-full overflow-hidden rounded-full bg-white/8">
+                      {ph.done > 0 && (
+                        <div className="bg-cyan-400" style={{ width: `${(ph.done / denom) * 100}%` }} />
+                      )}
+                      {ph.running > 0 && (
+                        <div className="bg-emerald-400" style={{ width: `${(ph.running / denom) * 100}%` }} />
+                      )}
+                      {ph.failed > 0 && (
+                        <div className="bg-rose-400" style={{ width: `${(ph.failed / denom) * 100}%` }} />
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -172,19 +332,27 @@ export function AnalyticsDashboard({
           <div className="mt-4 flex flex-col gap-3 text-sm">
             <div className="flex items-center justify-between">
               <span className="bbgo-muted">{t(msgs.workingBots)}</span>
-              <span className="font-mono font-semibold text-emerald-400 tabular-nums">{workingBots} bot</span>
+              <span className="font-mono font-semibold text-emerald-400 tabular-nums">
+                {t(msgs.botCountUnit, { n: workingBots })}
+              </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="bbgo-muted">{t(msgs.waitingBots)}</span>
-              <span className="font-mono font-semibold text-amber-400 tabular-nums">{waitingBots} bot</span>
+              <span className="font-mono font-semibold text-amber-400 tabular-nums">
+                {t(msgs.botCountUnit, { n: waitingBots })}
+              </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="bbgo-muted">{t(msgs.blockedLabel)}</span>
-              <span className="font-mono font-semibold text-rose-400 tabular-nums">{blockedBots} bot</span>
+              <span className="font-mono font-semibold text-rose-400 tabular-nums">
+                {t(msgs.botCountUnit, { n: blockedBots })}
+              </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="bbgo-muted">{t(msgs.idleDoneLabel)}</span>
-              <span className="font-mono font-semibold text-slate-300 tabular-nums">{doneBots + idleBots} bot</span>
+              <span className="font-mono font-semibold text-slate-300 tabular-nums">
+                {t(msgs.botCountUnit, { n: doneBots + idleBots })}
+              </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="bbgo-muted">{t(msgs.findingsLabel)}</span>
@@ -203,7 +371,7 @@ export function AnalyticsDashboard({
             <div className="flex items-center justify-between">
               <span className="bbgo-muted">{t(msgs.ticketsRunning)}</span>
               <span className="font-mono font-semibold text-emerald-300 tabular-nums">
-                {summary?.tickets.running ?? 0} / {summary?.tickets.total ?? 0}
+                {summary?.tickets.running ?? 0} {"/"} {summary?.tickets.total ?? 0}
               </span>
             </div>
             <div className="flex items-center justify-between">
@@ -221,7 +389,7 @@ export function AnalyticsDashboard({
             <div className="flex items-center justify-between">
               <span className="bbgo-muted">{t(msgs.webhooksActive)}</span>
               <span className="font-mono font-semibold text-white tabular-nums">
-                {summary?.webhooksActive ?? 0} endpoint
+                {t(msgs.endpointCountUnit, { n: summary?.webhooksActive ?? 0 })}
               </span>
             </div>
           </div>
@@ -240,7 +408,7 @@ export function AnalyticsDashboard({
             <table className="w-full text-left text-xs">
               <thead className="border-b border-white/10 text-[11px] uppercase tracking-wider bbgo-muted">
                 <tr>
-                  <th className="py-2 pr-3">Bot</th>
+                  <th className="py-2 pr-3">{t(msgs.colBot)}</th>
                   <th className="py-2 px-3">{t(msgs.colStatus)}</th>
                   <th className="py-2 px-3">{t(msgs.colActive)}</th>
                   <th className="py-2 px-3">{t(msgs.colQueue)}</th>
@@ -269,7 +437,7 @@ export function AnalyticsDashboard({
                           {row.pendingGates}
                         </span>
                       ) : (
-                        <span className="bbgo-muted">0</span>
+                        <span className="bbgo-muted">{row.pendingGates}</span>
                       )}
                     </td>
                     <td className="py-2.5 pl-3 text-right">

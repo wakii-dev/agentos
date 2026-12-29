@@ -17,6 +17,9 @@ const navMsgs = defineMessages({
   selfHeal: { id: "shell.office.nav-self-heal", defaultMessage: "Self-Heal", description: "Nút mở bảng tự phục hồi Watchdog từ thanh nổi Văn phòng 3D" },
   bots: { id: "shell.office.nav-bots", defaultMessage: "Bots", description: "Nút mở danh sách nhanh Bot từ thanh nổi Văn phòng 3D" },
   settings: { id: "shell.office.nav-settings", defaultMessage: "Cài đặt", description: "Nút mở Cài đặt từ thanh nổi Văn phòng 3D" },
+  inbox: { id: "shell.office.nav-inbox", defaultMessage: "Cảnh báo", description: "Nút mở hộp cảnh báo từ thanh nổi Văn phòng 3D" },
+  muteSound: { id: "shell.office.nav-mute", defaultMessage: "Tắt âm", description: "Tắt chuông cảnh báo từ thanh nổi Văn phòng 3D" },
+  unmuteSound: { id: "shell.office.nav-unmute", defaultMessage: "Bật âm", description: "Bật chuông cảnh báo từ thanh nổi Văn phòng 3D" },
   showBar: { id: "shell.office.nav-show-bar", defaultMessage: "Thanh trên", description: "Nút bật thanh điều hướng trên cùng" },
   hideBar: { id: "shell.office.nav-hide-bar", defaultMessage: "Ẩn thanh trên", description: "Nút ẩn thanh điều hướng trên cùng" },
   cmdk: { id: "shell.office.nav-cmdk", defaultMessage: "Tìm nhanh", description: "Nút mở bảng lệnh Ctrl+K từ thanh nổi Văn phòng 3D" },
@@ -28,10 +31,14 @@ interface VirtualOfficeProps {
   selectedBotId?: string | null;
   gateCounts?: Record<string, number>;
   selfHealCount?: number;
+  unreadAlertsCount?: number;
+  soundMuted?: boolean;
   topBarVisible?: boolean;
   onToggleTopBar?: () => void;
   onNavigateView?: (view: "map" | "tickets" | "analytics" | "settings") => void;
   onOpenSelfHeal?: () => void;
+  onOpenInbox?: () => void;
+  onToggleSound?: () => void;
   onOpenCommandPalette?: () => void;
   onOpenChat: (botId: string) => void;
   onCloseChat?: () => void;
@@ -195,10 +202,14 @@ export function VirtualOffice({
   selectedBotId,
   gateCounts = {},
   selfHealCount = 0,
+  unreadAlertsCount = 0,
+  soundMuted = false,
   topBarVisible = false,
   onToggleTopBar,
   onNavigateView,
   onOpenSelfHeal,
+  onOpenInbox,
+  onToggleSound,
   onOpenCommandPalette,
   onOpenChat,
   onCloseChat,
@@ -742,6 +753,36 @@ export function VirtualOffice({
         >
           {t(navMsgs.settings)} <span className="ml-0.5 font-mono text-[10px] text-slate-400">G</span>
         </button>
+        {onOpenInbox && (
+          <button
+            type="button"
+            onClick={onOpenInbox}
+            className="cursor-pointer rounded-full px-2.5 py-1 font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
+            data-testid="office-nav-inbox"
+            title={t(navMsgs.inbox)}
+          >
+            <span aria-hidden>🔔</span>
+            {unreadAlertsCount > 0 && (
+              <span className="ml-1 inline-flex min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 font-mono text-[10px] font-bold text-white tabular-nums">
+                {unreadAlertsCount > 99 ? "99+" : unreadAlertsCount}
+              </span>
+            )}
+          </button>
+        )}
+        {onToggleSound && (
+          <button
+            type="button"
+            onClick={onToggleSound}
+            className={`cursor-pointer rounded-full px-2 py-1 font-medium transition-colors hover:bg-white/10 ${
+              soundMuted ? "text-slate-400" : "text-slate-200 hover:text-white"
+            }`}
+            data-testid="office-nav-sound"
+            aria-label={t(soundMuted ? navMsgs.unmuteSound : navMsgs.muteSound)}
+            title={t(soundMuted ? navMsgs.unmuteSound : navMsgs.muteSound)}
+          >
+            {soundMuted ? "🔇" : "🔊"}
+          </button>
+        )}
         {onOpenCommandPalette && (
           <button
             type="button"

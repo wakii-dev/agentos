@@ -1,23 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
 import {
+  dispatchTask,
   fetchCompanyTasks,
   fetchTicketBoard,
+  sendChat,
   type TicketBoardRow,
   type WatchFinding,
 } from "@/lib/session";
 import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
 
 const msgs = defineMessages({
-  placeholder: { id: "shell.cmdk.placeholder", defaultMessage: "Tìm bot, task, gate, ticket hoặc chuyển màn…", description: "Placeholder ô tìm kiếm trong Command Palette Ctrl+K" },
+  placeholder: { id: "shell.cmdk.placeholder", defaultMessage: "Tìm bot, task, gate hoặc gõ lệnh tự nhiên (@bot nội dung)…", description: "Placeholder ô tìm kiếm trong Command Palette Ctrl+K" },
   empty: { id: "shell.cmdk.empty", defaultMessage: "Không tìm thấy kết quả khớp", description: "Trống kết quả tìm kiếm Command Palette" },
-  hintNav: { id: "shell.cmdk.hint-nav", defaultMessage: "↑↓ chọn · Enter mở · Esc đóng", description: "Hướng dẫn phím tắt dưới chân Command Palette" },
+  hintNav: { id: "shell.cmdk.hint-nav", defaultMessage: "↑↓ chọn · Enter mở / gửi · Esc đóng", description: "Hướng dẫn phím tắt dưới chân Command Palette" },
   kindGate: { id: "shell.cmdk.kind-gate", defaultMessage: "Cần bạn", description: "Nhãn kết quả Gate chờ duyệt" },
   kindAlert: { id: "shell.cmdk.kind-alert", defaultMessage: "Cảnh báo", description: "Nhãn kết quả Watchdog finding" },
   kindBot: { id: "shell.cmdk.kind-bot", defaultMessage: "Bot", description: "Nhãn kết quả Bot" },
   kindTask: { id: "shell.cmdk.kind-task", defaultMessage: "Task", description: "Nhãn kết quả Task" },
   kindTicket: { id: "shell.cmdk.kind-ticket", defaultMessage: "Ticket", description: "Nhãn kết quả Ticket" },
   kindView: { id: "shell.cmdk.kind-view", defaultMessage: "Điều hướng", description: "Nhãn kết quả điều hướng màn hình" },
+  kindPrompt: { id: "shell.cmdk.kind-prompt", defaultMessage: "Lệnh AI", description: "Nhãn kết quả thực thi ngôn ngữ tự nhiên" },
   viewOffice: { id: "shell.cmdk.view-office", defaultMessage: "Mở Văn phòng 3D", description: "Lệnh chuyển sang Văn phòng 3D" },
   viewMap: { id: "shell.cmdk.view-map", defaultMessage: "Mở Bản đồ 2D", description: "Lệnh chuyển sang Bản đồ 2D" },
   viewTickets: { id: "shell.cmdk.view-tickets", defaultMessage: "Mở Ticket Board", description: "Lệnh chuyển sang Ticket Board" },
@@ -29,7 +32,15 @@ const msgs = defineMessages({
   actSimulation: { id: "shell.cmdk.act-simulation", defaultMessage: "Điều phối / Chạy thử DAG", description: "Lệnh mở trình giao task kiểm thử DAG" },
   actNewTicket: { id: "shell.cmdk.act-new-ticket", defaultMessage: "Tạo ticket mới", description: "Lệnh mở form tạo ticket" },
   actMyTasks: { id: "shell.cmdk.act-my-tasks", defaultMessage: "Xem Việc của tôi", description: "Lệnh mở drawer Việc của tôi" },
+  actInbox: { id: "shell.cmdk.act-inbox", defaultMessage: "Mở Hộp cảnh báo & Lịch sử", description: "Lệnh mở hộp thông báo" },
+  actMuteSound: { id: "shell.cmdk.act-mute-sound", defaultMessage: "Tắt âm cảnh báo", description: "Lệnh tắt âm báo Gate/Watchdog" },
+  actUnmuteSound: { id: "shell.cmdk.act-unmute-sound", defaultMessage: "Bật âm cảnh báo", description: "Lệnh bật âm báo Gate/Watchdog" },
   botGateBadge: { id: "shell.cmdk.bot-gate-badge", defaultMessage: "{n} Cần bạn", description: "Nhãn báo gate chờ trên dòng bot trong Command Palette" },
+  nlDispatchTitle: { id: "shell.cmdk.nl-dispatch", defaultMessage: "Giao task cho {bot}: “{prompt}”", description: "Tiêu đề hành động giao task ngôn ngữ tự nhiên" },
+  nlDispatchSub: { id: "shell.cmdk.nl-dispatch-sub", defaultMessage: "Điều phối task mới qua hàng đợi và mở khung chat bot", description: "Phụ đề hành động giao task ngôn ngữ tự nhiên" },
+  nlChatTitle: { id: "shell.cmdk.nl-chat", defaultMessage: "Gửi tin nhắn tới {bot}: “{prompt}”", description: "Tiêu đề hành động gửi chat ngôn ngữ tự nhiên" },
+  nlChatSub: { id: "shell.cmdk.nl-chat-sub", defaultMessage: "Gửi trực tiếp vào phiên chat đang hoạt động", description: "Phụ đề hành động gửi chat ngôn ngữ tự nhiên" },
+  nlDispatchError: { id: "shell.cmdk.nl-error", defaultMessage: "Không thực thi được lệnh tới bot", description: "Lỗi thực thi ngôn ngữ tự nhiên trong Command Palette" },
 });
 
 const KEYCAP_CMDK = "⌘K";
@@ -55,6 +66,36 @@ function normalize(s: string): string {
     .replace(/đ/g, "d");
 }
 
+function parseNaturalPrompt(
+  rawQuery: string,
+  bots: BotBubble[],
+  selectedBotId?: string | null,
+): { targetBot: BotBubble; promptText: string } | null {
+  const trimmed = rawQuery.trim();
+  if (trimmed.length < 4) return null;
+
+  const chatBots = bots.filter((b) => b.kind !== "terminal");
+  if (chatBots.length === 0) return null;
+
+  const mentionMatch = trimmed.match(/^@([^\s:]+)\s*:?\s*(.+)$/);
+  if (mentionMatch) {
+    const targetToken = normalize(mentionMatch[1]);
+    const promptBody = mentionMatch[2].trim();
+    if (!promptBody) return null;
+    const matchedBot =
+      chatBots.find((b) => normalize(b.id) === targetToken || normalize(b.name) === targetToken) ??
+      chatBots.find((b) => normalize(b.name).includes(targetToken) || normalize(b.id).includes(targetToken));
+    if (matchedBot) {
+      return { targetBot: matchedBot, promptText: promptBody };
+    }
+  }
+
+  const preferredBot =
+    (selectedBotId ? chatBots.find((b) => b.id === selectedBotId) : undefined) ?? chatBots[0];
+  if (!preferredBot) return null;
+  return { targetBot: preferredBot, promptText: trimmed };
+}
+
 export function CommandPalette({
   open,
   onClose,
@@ -63,6 +104,7 @@ export function CommandPalette({
   findings,
   gateCounts = {},
   orgId,
+  selectedBotId,
   sessionToBotId,
   onSelectBot,
   onSelectTicket,
@@ -73,6 +115,9 @@ export function CommandPalette({
   onOpenSimulation,
   onOpenNewTicket,
   onOpenMyTasks,
+  onOpenInbox,
+  soundMuted = false,
+  onToggleSound,
 }: {
   open: boolean;
   onClose: () => void;
@@ -81,6 +126,7 @@ export function CommandPalette({
   findings: WatchFinding[];
   gateCounts?: Record<string, number>;
   orgId?: string;
+  selectedBotId?: string | null;
   sessionToBotId: Map<string, string>;
   onSelectBot: (botId: string, opts?: { composerMode?: "chat" | "task"; focusTaskId?: string | null }) => void;
   onSelectTicket: (ticketId: string) => void;
@@ -91,17 +137,24 @@ export function CommandPalette({
   onOpenSimulation?: () => void;
   onOpenNewTicket?: () => void;
   onOpenMyTasks?: () => void;
+  onOpenInbox?: () => void;
+  soundMuted?: boolean;
+  onToggleSound?: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
   const [tasks, setTasks] = useState<BotTask[]>([]);
   const [tickets, setTickets] = useState<TicketBoardRow[]>([]);
+  const [nlBusy, setNlBusy] = useState(false);
+  const [nlError, setNlError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
     setQuery("");
     setCursor(0);
+    setNlBusy(false);
+    setNlError(null);
     const raf = requestAnimationFrame(() => inputRef.current?.focus());
     let alive = true;
     fetchCompanyTasks(true)
@@ -323,6 +376,33 @@ export function CommandPalette({
         },
       });
     }
+    if (onOpenInbox) {
+      out.push({
+        id: "act:inbox",
+        badge: t(msgs.kindView),
+        tone: "view",
+        title: t(msgs.actInbox),
+        searchText: normalize(`inbox alert bell canh bao lich su ${t(msgs.actInbox)}`),
+        onSelect: () => {
+          onClose();
+          onOpenInbox();
+        },
+      });
+    }
+    if (onToggleSound) {
+      const soundTitle = t(soundMuted ? msgs.actUnmuteSound : msgs.actMuteSound);
+      out.push({
+        id: "act:sound-toggle",
+        badge: t(msgs.kindView),
+        tone: "view",
+        title: soundTitle,
+        searchText: normalize(`sound mute unmute am thanh chuong ${soundTitle}`),
+        onSelect: () => {
+          onToggleSound();
+          onClose();
+        },
+      });
+    }
     if (onOpenNewTicket) {
       out.push({
         id: "act:new-ticket",
@@ -358,6 +438,7 @@ export function CommandPalette({
     gates,
     onClose,
     onNavigateView,
+    onOpenInbox,
     onOpenMyTasks,
     onOpenNewTicket,
     onOpenSelfHeal,
@@ -365,18 +446,80 @@ export function CommandPalette({
     onOpenWebhooks,
     onSelectBot,
     onSelectTicket,
+    onToggleSound,
     onToggleTelemetry,
     sessionToBotId,
+    soundMuted,
     tasks,
     tickets,
   ]);
 
   const filtered = useMemo(() => {
     const q = normalize(query.trim());
-    if (!q) return allItems.slice(0, 18);
-    const terms = q.split(/\s+/).filter(Boolean);
-    return allItems.filter((item) => terms.every((term) => item.searchText.includes(term))).slice(0, 22);
-  }, [allItems, query]);
+    const base = !q
+      ? allItems.slice(0, 18)
+      : allItems
+          .filter((item) => q.split(/\s+/).filter(Boolean).every((term) => item.searchText.includes(term)))
+          .slice(0, 20);
+
+    const parsedNl = parseNaturalPrompt(query, bots, selectedBotId);
+    if (!parsedNl) return base;
+
+    const { targetBot, promptText } = parsedNl;
+    const nlItems: PaletteItem[] = [
+      {
+        id: "nl:dispatch-task",
+        badge: t(msgs.kindPrompt),
+        tone: "task",
+        title: t(msgs.nlDispatchTitle, { bot: targetBot.name, prompt: promptText }),
+        subtitle: t(msgs.nlDispatchSub),
+        searchText: normalize(query),
+        onSelect: () => {
+          if (nlBusy) return;
+          setNlBusy(true);
+          setNlError(null);
+          dispatchTask({
+            title: promptText.slice(0, 80),
+            spec: promptText,
+            botId: targetBot.id,
+            orgId,
+          })
+            .then((created) => {
+              onClose();
+              onSelectBot(targetBot.id, { focusTaskId: created.taskId });
+            })
+            .catch((err) => {
+              setNlError(err instanceof Error ? err.message : t(msgs.nlDispatchError));
+            })
+            .finally(() => setNlBusy(false));
+        },
+      },
+      {
+        id: "nl:send-chat",
+        badge: t(msgs.kindPrompt),
+        tone: "bot",
+        title: t(msgs.nlChatTitle, { bot: targetBot.name, prompt: promptText }),
+        subtitle: t(msgs.nlChatSub),
+        searchText: normalize(query),
+        onSelect: () => {
+          if (nlBusy) return;
+          setNlBusy(true);
+          setNlError(null);
+          sendChat(targetBot.id, promptText)
+            .then(() => {
+              onClose();
+              onSelectBot(targetBot.id, { composerMode: "chat" });
+            })
+            .catch((err) => {
+              setNlError(err instanceof Error ? err.message : t(msgs.nlDispatchError));
+            })
+            .finally(() => setNlBusy(false));
+        },
+      },
+    ];
+
+    return [...base, ...nlItems];
+  }, [allItems, bots, nlBusy, onClose, onSelectBot, orgId, query, selectedBotId]);
 
   useEffect(() => {
     setCursor((c) => (filtered.length === 0 ? 0 : Math.min(c, filtered.length - 1)));
@@ -419,6 +562,7 @@ export function CommandPalette({
             onChange={(e) => {
               setQuery(e.target.value);
               setCursor(0);
+              setNlError(null);
             }}
             placeholder={t(msgs.placeholder)}
             className="min-w-0 flex-1 bg-transparent text-sm text-white placeholder-slate-400 outline-none"
@@ -428,6 +572,12 @@ export function CommandPalette({
             {KEYCAP_ESC}
           </kbd>
         </div>
+
+        {nlError && (
+          <div className="border-b border-rose-500/30 bg-rose-500/15 px-4 py-2 text-xs text-rose-200">
+            {nlError}
+          </div>
+        )}
 
         <div className="max-h-[54vh] divide-y divide-white/5 overflow-y-auto" role="listbox">
           {filtered.length === 0 ? (
@@ -443,10 +593,11 @@ export function CommandPalette({
                   type="button"
                   role="option"
                   aria-selected={isSelected}
+                  disabled={nlBusy && item.id.startsWith("nl:")}
                   onMouseEnter={() => setCursor(idx)}
                   onClick={item.onSelect}
                   data-testid={`cmdk-item-${item.id}`}
-                  className={`flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors ${
+                  className={`flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors disabled:opacity-50 ${
                     isSelected ? "bg-cyan-500/15" : "hover:bg-white/5"
                   }`}
                 >

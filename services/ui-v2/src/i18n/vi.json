@@ -11,6 +11,10 @@
     "defaultMessage": "Chưa có bot nào được ghi nhận.",
     "description": "Empty bot breakdown message"
   },
+  "shell.analytics.bot-unit": {
+    "defaultMessage": "{n} bot",
+    "description": "Bot count with unit"
+  },
   "shell.analytics.col-actions": {
     "defaultMessage": "Thao tác",
     "description": "Bot actions column"
@@ -18,6 +22,10 @@
   "shell.analytics.col-active": {
     "defaultMessage": "Đang chạy",
     "description": "Bot active tasks column"
+  },
+  "shell.analytics.col-bot": {
+    "defaultMessage": "Bot",
+    "description": "Bot name column"
   },
   "shell.analytics.col-done": {
     "defaultMessage": "Hoàn thành",
@@ -38,6 +46,10 @@
   "shell.analytics.col-status": {
     "defaultMessage": "Trạng thái",
     "description": "Bot status column"
+  },
+  "shell.analytics.endpoint-unit": {
+    "defaultMessage": "{n} endpoint",
+    "description": "Webhook endpoint count with unit"
   },
   "shell.analytics.findings-count": {
     "defaultMessage": "{n} cảnh báo",
@@ -63,13 +75,21 @@
     "defaultMessage": "Đang tải từ máy chủ…",
     "description": "Loading server text"
   },
-  "shell.analytics.nav": {
-    "defaultMessage": "Analytics",
-    "description": "Nút mở màn hình Analytics Fleet"
-  },
   "shell.analytics.open-chat": {
     "defaultMessage": "Mở chat →",
     "description": "Open bot chat button"
+  },
+  "shell.analytics.phase-chart-empty": {
+    "defaultMessage": "Chưa có ticket DAG nào trong dự án hiện tại.",
+    "description": "Phase breakdown empty state"
+  },
+  "shell.analytics.phase-chart-title": {
+    "defaultMessage": "Phân bổ Phase DAG thực tế",
+    "description": "Phase breakdown chart title"
+  },
+  "shell.analytics.phase-stat": {
+    "defaultMessage": "{done} xong · {running} chạy · {failed} lỗi / {total}",
+    "description": "Phase stacked bar summary"
   },
   "shell.analytics.pipeline-title": {
     "defaultMessage": "Tổng hợp Ticket, Gate & Tích hợp",
@@ -78,6 +98,14 @@
   "shell.analytics.refresh": {
     "defaultMessage": "Làm mới",
     "description": "Button"
+  },
+  "shell.analytics.source-local": {
+    "defaultMessage": "LOCAL DB",
+    "description": "Local DB source badge"
+  },
+  "shell.analytics.source-orca": {
+    "defaultMessage": "ORCA LIVE",
+    "description": "Live source badge"
   },
   "shell.analytics.status-title": {
     "defaultMessage": "Tình trạng Fleet & Hàng đợi",
@@ -94,6 +122,26 @@
   "shell.analytics.syncing": {
     "defaultMessage": "Đang đồng bộ…",
     "description": "Syncing button label"
+  },
+  "shell.analytics.task-active-label": {
+    "defaultMessage": "Đang chạy",
+    "description": "Active task legend"
+  },
+  "shell.analytics.task-dist-title": {
+    "defaultMessage": "Biểu đồ hoạt động Task",
+    "description": "Task activity chart title"
+  },
+  "shell.analytics.task-done-label": {
+    "defaultMessage": "Hoàn thành",
+    "description": "Completed task legend"
+  },
+  "shell.analytics.task-failed-label": {
+    "defaultMessage": "Lỗi",
+    "description": "Failed task legend"
+  },
+  "shell.analytics.task-queued-label": {
+    "defaultMessage": "Hàng đợi",
+    "description": "Queued task legend"
   },
   "shell.analytics.tasks-active-queue": {
     "defaultMessage": "{active} đang chạy · {queued} chờ hàng",
@@ -123,9 +171,13 @@
     "defaultMessage": "Tổng số Bot",
     "description": "Label"
   },
-  "shell.analytics.total-desc": {
-    "defaultMessage": "Fleet đang kết nối",
-    "description": "Label"
+  "shell.analytics.total-meta": {
+    "defaultMessage": "Fleet đang kết nối · {n} repos",
+    "description": "Total bots meta with repo count"
+  },
+  "shell.analytics.trigger": {
+    "defaultMessage": "Analytics",
+    "description": "Nút mở màn hình Analytics Dashboard"
   },
   "shell.analytics.waiting-bots": {
     "defaultMessage": "Chờ duyệt Gate",
@@ -154,6 +206,10 @@
   "shell.board.create-cta": {
     "defaultMessage": "Tạo ticket đầu tiên",
     "description": "CTA tạo ticket khi danh sách trống"
+  },
+  "shell.board.dag-graph": {
+    "defaultMessage": "Sơ đồ DAG",
+    "description": "Nút mở modal sơ đồ DAG node graph"
   },
   "shell.board.empty": {
     "defaultMessage": "Chưa có ticket nào khớp bộ lọc.",
@@ -235,6 +291,18 @@
     "defaultMessage": "Chạy ngay",
     "description": "Nút đẩy chạy ngay task của phase"
   },
+  "shell.board.phase-drag-hint": {
+    "defaultMessage": "Kéo thả phase để sắp xếp lại thứ tự ưu tiên",
+    "description": "Gợi ý kéo thả sắp xếp lại thứ tự phase"
+  },
+  "shell.board.phase-move-left": {
+    "defaultMessage": "Đẩy phase sang trái",
+    "description": "Nút đẩy thứ tự phase sang trái"
+  },
+  "shell.board.phase-reset-order": {
+    "defaultMessage": "Mặc định",
+    "description": "Đặt lại thứ tự phase mặc định"
+  },
   "shell.board.phase-retry": {
     "defaultMessage": "Thử lại phase",
     "description": "Nút thử lại phase lỗi ngay trên Ticket Board"
@@ -274,6 +342,10 @@
   "shell.board.select-hint": {
     "defaultMessage": "Chọn một ticket để xem timeline dọc và duyệt gate.",
     "description": "Gợi ý chọn ticket"
+  },
+  "shell.board.simulation": {
+    "defaultMessage": "Mô phỏng DAG",
+    "description": "Nút mở mô phỏng đa agent từ Ticket Board"
   },
   "shell.board.subtitle": {
     "defaultMessage": "Một nguồn sự thật duy nhất từ Harness DAG và Neon",
@@ -499,6 +571,14 @@
     "defaultMessage": "Thử lại",
     "description": "Nút thử lại task lỗi từ dòng chat"
   },
+  "shell.cmdk.act-inbox": {
+    "defaultMessage": "Mở Hộp cảnh báo & Lịch sử",
+    "description": "Lệnh mở hộp thông báo"
+  },
+  "shell.cmdk.act-mute-sound": {
+    "defaultMessage": "Tắt âm cảnh báo",
+    "description": "Lệnh tắt âm báo Gate/Watchdog"
+  },
   "shell.cmdk.act-my-tasks": {
     "defaultMessage": "Xem Việc của tôi",
     "description": "Lệnh mở drawer Việc của tôi"
@@ -519,6 +599,10 @@
     "defaultMessage": "Bật / Tắt Telemetry Live",
     "description": "Lệnh bật tắt thẻ thông số hệ thống"
   },
+  "shell.cmdk.act-unmute-sound": {
+    "defaultMessage": "Bật âm cảnh báo",
+    "description": "Lệnh bật âm báo Gate/Watchdog"
+  },
   "shell.cmdk.bot-gate-badge": {
     "defaultMessage": "{n} Cần bạn",
     "description": "Nhãn báo gate chờ trên dòng bot trong Command Palette"
@@ -528,7 +612,7 @@
     "description": "Trống kết quả tìm kiếm Command Palette"
   },
   "shell.cmdk.hint-nav": {
-    "defaultMessage": "↑↓ chọn · Enter mở · Esc đóng",
+    "defaultMessage": "↑↓ chọn · Enter mở / gửi · Esc đóng",
     "description": "Hướng dẫn phím tắt dưới chân Command Palette"
   },
   "shell.cmdk.kind-alert": {
@@ -543,6 +627,10 @@
     "defaultMessage": "Cần bạn",
     "description": "Nhãn kết quả Gate chờ duyệt"
   },
+  "shell.cmdk.kind-prompt": {
+    "defaultMessage": "Lệnh AI",
+    "description": "Nhãn kết quả thực thi ngôn ngữ tự nhiên"
+  },
   "shell.cmdk.kind-task": {
     "defaultMessage": "Task",
     "description": "Nhãn kết quả Task"
@@ -555,12 +643,32 @@
     "defaultMessage": "Điều hướng",
     "description": "Nhãn kết quả điều hướng màn hình"
   },
+  "shell.cmdk.nl-chat": {
+    "defaultMessage": "Gửi tin nhắn tới {bot}: “{prompt}”",
+    "description": "Tiêu đề hành động gửi chat ngôn ngữ tự nhiên"
+  },
+  "shell.cmdk.nl-chat-sub": {
+    "defaultMessage": "Gửi trực tiếp vào phiên chat đang hoạt động",
+    "description": "Phụ đề hành động gửi chat ngôn ngữ tự nhiên"
+  },
+  "shell.cmdk.nl-dispatch": {
+    "defaultMessage": "Giao task cho {bot}: “{prompt}”",
+    "description": "Tiêu đề hành động giao task ngôn ngữ tự nhiên"
+  },
+  "shell.cmdk.nl-dispatch-sub": {
+    "defaultMessage": "Điều phối task mới qua hàng đợi và mở khung chat bot",
+    "description": "Phụ đề hành động giao task ngôn ngữ tự nhiên"
+  },
+  "shell.cmdk.nl-error": {
+    "defaultMessage": "Không thực thi được lệnh tới bot",
+    "description": "Lỗi thực thi ngôn ngữ tự nhiên trong Command Palette"
+  },
   "shell.cmdk.open": {
     "defaultMessage": "Tìm nhanh",
     "description": "Nút mở Command Palette trên thanh điều hướng"
   },
   "shell.cmdk.placeholder": {
-    "defaultMessage": "Tìm bot, task, gate, ticket hoặc chuyển màn…",
+    "defaultMessage": "Tìm bot, task, gate hoặc gõ lệnh tự nhiên (@bot nội dung)…",
     "description": "Placeholder ô tìm kiếm trong Command Palette Ctrl+K"
   },
   "shell.cmdk.view-analytics": {
@@ -586,6 +694,30 @@
   "shell.cmdk.view-webhooks": {
     "defaultMessage": "Mở Cài đặt Webhooks",
     "description": "Lệnh mở thẳng mục Webhook trong Cài đặt"
+  },
+  "shell.dag.close": {
+    "defaultMessage": "Đóng sơ đồ",
+    "description": "Nút đóng modal sơ đồ DAG"
+  },
+  "shell.dag.node-detail": {
+    "defaultMessage": "Chi tiết Node {name}",
+    "description": "Tiêu đề chi tiết node DAG"
+  },
+  "shell.dag.node-meta": {
+    "defaultMessage": "Bot: {bot} · Trạng thái: {status}",
+    "description": "Thông tin bot và trạng thái của node DAG"
+  },
+  "shell.dag.open-chat": {
+    "defaultMessage": "Mở chat bot →",
+    "description": "Mở chat với bot phụ trách phase"
+  },
+  "shell.dag.subtitle": {
+    "defaultMessage": "Biểu đồ trực quan các bước harness DAG & trạng thái thực thi per-node.",
+    "description": "Mô tả ngắn modal sơ đồ DAG"
+  },
+  "shell.dag.title": {
+    "defaultMessage": "Sơ đồ DAG Node Graph — Ticket #{id}",
+    "description": "Tiêu đề modal sơ đồ DAG"
   },
   "shell.gates.approve": {
     "defaultMessage": "Duyệt",
@@ -667,10 +799,6 @@
     "defaultMessage": "Đang phục hồi…",
     "description": "State"
   },
-  "shell.heal.nav": {
-    "defaultMessage": "Self-Heal",
-    "description": "Nút mở bảng tự phục hồi Watchdog"
-  },
   "shell.heal.resolve": {
     "defaultMessage": "Chạy lại phase",
     "description": "Button"
@@ -683,6 +811,10 @@
     "defaultMessage": "Autonomous Self-Healing Agent Watchdog",
     "description": "Title"
   },
+  "shell.heal.trigger": {
+    "defaultMessage": "Self-Heal",
+    "description": "Nút mở bảng Self-Healing Watchdog"
+  },
   "shell.http.noPermission": {
     "defaultMessage": "Tài khoản chưa có quyền dùng chức năng này — liên hệ quản trị",
     "description": "Câu chung khi tài khoản có đơn vị nhưng thiếu quyền (403 cổng quyền + khung NoPermission)"
@@ -690,6 +822,10 @@
   "shell.inbox.all": {
     "defaultMessage": "Tất cả",
     "description": "Lọc tất cả thông báo"
+  },
+  "shell.inbox.bell": {
+    "defaultMessage": "Cảnh báo",
+    "description": "Nút chuông mở hộp cảnh báo & lịch sử hoạt động"
   },
   "shell.inbox.close": {
     "defaultMessage": "Đóng",
@@ -714,6 +850,14 @@
   "shell.inbox.mark-read": {
     "defaultMessage": "Đã đọc tất cả",
     "description": "Đánh dấu đã đọc mọi thông báo"
+  },
+  "shell.inbox.summary": {
+    "defaultMessage": "{unread} chưa đọc · {total} tổng số",
+    "description": "Tóm tắt số lượng thông báo chưa đọc và tổng số"
+  },
+  "shell.inbox.tasks": {
+    "defaultMessage": "Tasks",
+    "description": "Lọc thông báo task"
   },
   "shell.inbox.title": {
     "defaultMessage": "Trung tâm cảnh báo & Lịch sử hoạt động",
@@ -815,6 +959,10 @@
     "defaultMessage": "yêu cầu bởi",
     "description": "Nhãn người yêu cầu (admin thấy)"
   },
+  "shell.mytasks.close": {
+    "defaultMessage": "Đóng",
+    "description": "Nút đóng hộp thoại Việc của tôi"
+  },
   "shell.mytasks.empty": {
     "defaultMessage": "Chưa yêu cầu task nào — giao việc từ panel bot hoặc tab Tasks",
     "description": "Empty state việc của tôi"
@@ -822,6 +970,10 @@
   "shell.mytasks.nav": {
     "defaultMessage": "Việc của tôi",
     "description": "Nút mở drawer việc của tôi"
+  },
+  "shell.mytasks.open-chat": {
+    "defaultMessage": "Mở chat →",
+    "description": "Nút mở chat với bot thực hiện task"
   },
   "shell.mytasks.title": {
     "defaultMessage": "Việc của tôi",
@@ -838,6 +990,10 @@
   "shell.mytickets.empty": {
     "defaultMessage": "Chưa có ticket nào trong dự án này",
     "description": "Empty tickets"
+  },
+  "shell.mytickets.open-board": {
+    "defaultMessage": "Mở Board →",
+    "description": "Nút mở ticket trực tiếp trên Ticket Board"
   },
   "shell.mytickets.retry": {
     "defaultMessage": "Giao lại",
@@ -871,9 +1027,17 @@
     "defaultMessage": "Ẩn thanh trên",
     "description": "Nút ẩn thanh điều hướng trên cùng"
   },
+  "shell.office.nav-inbox": {
+    "defaultMessage": "Cảnh báo",
+    "description": "Nút mở hộp cảnh báo từ thanh nổi Văn phòng 3D"
+  },
   "shell.office.nav-map": {
     "defaultMessage": "Bản đồ",
     "description": "Nút chuyển sang Bản đồ từ thanh nổi Văn phòng 3D"
+  },
+  "shell.office.nav-mute": {
+    "defaultMessage": "Tắt âm",
+    "description": "Tắt chuông cảnh báo từ thanh nổi Văn phòng 3D"
   },
   "shell.office.nav-self-heal": {
     "defaultMessage": "Self-Heal",
@@ -890,6 +1054,10 @@
   "shell.office.nav-tickets": {
     "defaultMessage": "Tickets",
     "description": "Nút chuyển sang Ticket Board từ thanh nổi Văn phòng 3D"
+  },
+  "shell.office.nav-unmute": {
+    "defaultMessage": "Bật âm",
+    "description": "Bật chuông cảnh báo từ thanh nổi Văn phòng 3D"
   },
   "shell.orgs.add": {
     "defaultMessage": "Thêm",
@@ -998,6 +1166,94 @@
   "shell.orgs.title": {
     "defaultMessage": "Organizations (dự án)",
     "description": "Tiêu đề quản org"
+  },
+  "shell.pair.add-title": {
+    "defaultMessage": "Kết nối máy Orca từ xa",
+    "description": "Tiêu đề form thêm host"
+  },
+  "shell.pair.code-label": {
+    "defaultMessage": "Mã ghép nối (pairing code)",
+    "description": "Nhãn pairing code"
+  },
+  "shell.pair.code-ph": {
+    "defaultMessage": "Dán pairing code hoặc orca://pair/…",
+    "description": "Placeholder pairing code"
+  },
+  "shell.pair.copied": {
+    "defaultMessage": "Đã chép!",
+    "description": "Đã sao chép pairing URL"
+  },
+  "shell.pair.copy": {
+    "defaultMessage": "Sao chép",
+    "description": "Nút copy pairing URL"
+  },
+  "shell.pair.empty": {
+    "defaultMessage": "Chưa có máy Orca từ xa nào được ghép nối.",
+    "description": "Danh sách host rỗng"
+  },
+  "shell.pair.list-title": {
+    "defaultMessage": "Danh sách máy đã ghép nối",
+    "description": "Tiêu đề danh sách environment"
+  },
+  "shell.pair.load-err": {
+    "defaultMessage": "Không tải được danh sách host đã ghép nối",
+    "description": "Lỗi tải danh sách"
+  },
+  "shell.pair.name-label": {
+    "defaultMessage": "Tên máy (host alias)",
+    "description": "Nhãn tên máy"
+  },
+  "shell.pair.name-ph": {
+    "defaultMessage": "Ví dụ: mac-studio-hn",
+    "description": "Placeholder tên máy"
+  },
+  "shell.pair.offer-create": {
+    "defaultMessage": "Tạo pairing code",
+    "description": "Nút tạo pairing offer"
+  },
+  "shell.pair.offer-creating": {
+    "defaultMessage": "Đang tạo mã…",
+    "description": "Đang tạo pairing offer"
+  },
+  "shell.pair.offer-rotate": {
+    "defaultMessage": "Xoay mã mới",
+    "description": "Nút xoay pairing code"
+  },
+  "shell.pair.offer-title": {
+    "defaultMessage": "Chia sẻ mã ghép nối của máy này",
+    "description": "Tiêu đề tạo pairing offer"
+  },
+  "shell.pair.offer-unavailable": {
+    "defaultMessage": "Chưa thể tạo pairing offer.",
+    "description": "Không khả dụng"
+  },
+  "shell.pair.paired-ok": {
+    "defaultMessage": "Đã ghép nối host \"{name}\" thành công.",
+    "description": "Thông báo ghép nối thành công"
+  },
+  "shell.pair.remove": {
+    "defaultMessage": "Gỡ kết nối",
+    "description": "Nút gỡ environment"
+  },
+  "shell.pair.removing": {
+    "defaultMessage": "Đang gỡ…",
+    "description": "Đang gỡ environment"
+  },
+  "shell.pair.submit": {
+    "defaultMessage": "Ghép nối ngay",
+    "description": "Nút ghép nối host"
+  },
+  "shell.pair.submitting": {
+    "defaultMessage": "Đang ghép nối…",
+    "description": "Nút đang ghép nối"
+  },
+  "shell.pair.subtitle": {
+    "defaultMessage": "Kết nối máy chủ Orca từ xa bằng pairing code hoặc tạo mã mời cho máy khác ghép vào.",
+    "description": "Mô tả ngắn Pair Host"
+  },
+  "shell.pair.title": {
+    "defaultMessage": "Ghép nối máy Orca (Pair Host)",
+    "description": "Tiêu đề màn Pair Host"
   },
   "shell.rai.enabled": {
     "defaultMessage": "Bật lớp nối hướng dẫn RAI MCP",
@@ -1423,94 +1679,6 @@
     "defaultMessage": "Dự án",
     "description": "Nav: quản dự án (org)"
   },
-  "shell.pair.add-title": {
-    "defaultMessage": "Kết nối máy Orca từ xa",
-    "description": "Tiêu đề form thêm host"
-  },
-  "shell.pair.code-label": {
-    "defaultMessage": "Mã ghép nối (pairing code)",
-    "description": "Nhãn pairing code"
-  },
-  "shell.pair.code-ph": {
-    "defaultMessage": "Dán pairing code hoặc orca://pair/…",
-    "description": "Placeholder pairing code"
-  },
-  "shell.pair.copied": {
-    "defaultMessage": "Đã chép!",
-    "description": "Đã sao chép pairing URL"
-  },
-  "shell.pair.copy": {
-    "defaultMessage": "Sao chép",
-    "description": "Nút copy pairing URL"
-  },
-  "shell.pair.empty": {
-    "defaultMessage": "Chưa có máy Orca từ xa nào được ghép nối.",
-    "description": "Danh sách host rỗng"
-  },
-  "shell.pair.list-title": {
-    "defaultMessage": "Danh sách máy đã ghép nối",
-    "description": "Tiêu đề danh sách environment"
-  },
-  "shell.pair.load-err": {
-    "defaultMessage": "Không tải được danh sách host đã ghép nối",
-    "description": "Lỗi tải danh sách"
-  },
-  "shell.pair.name-label": {
-    "defaultMessage": "Tên máy (host alias)",
-    "description": "Nhãn tên máy"
-  },
-  "shell.pair.name-ph": {
-    "defaultMessage": "Ví dụ: mac-studio-hn",
-    "description": "Placeholder tên máy"
-  },
-  "shell.pair.offer-create": {
-    "defaultMessage": "Tạo pairing code",
-    "description": "Nút tạo pairing offer"
-  },
-  "shell.pair.offer-creating": {
-    "defaultMessage": "Đang tạo mã…",
-    "description": "Đang tạo pairing offer"
-  },
-  "shell.pair.offer-rotate": {
-    "defaultMessage": "Xoay mã mới",
-    "description": "Nút xoay pairing code"
-  },
-  "shell.pair.offer-title": {
-    "defaultMessage": "Chia sẻ mã ghép nối của máy này",
-    "description": "Tiêu đề tạo pairing offer"
-  },
-  "shell.pair.offer-unavailable": {
-    "defaultMessage": "Chưa thể tạo pairing offer.",
-    "description": "Không khả dụng"
-  },
-  "shell.pair.paired-ok": {
-    "defaultMessage": "Đã ghép nối host \"{name}\" thành công.",
-    "description": "Thông báo ghép nối thành công"
-  },
-  "shell.pair.remove": {
-    "defaultMessage": "Gỡ kết nối",
-    "description": "Nút gỡ environment"
-  },
-  "shell.pair.removing": {
-    "defaultMessage": "Đang gỡ…",
-    "description": "Đang gỡ environment"
-  },
-  "shell.pair.submit": {
-    "defaultMessage": "Ghép nối ngay",
-    "description": "Nút ghép nối host"
-  },
-  "shell.pair.submitting": {
-    "defaultMessage": "Đang ghép nối…",
-    "description": "Nút đang ghép nối"
-  },
-  "shell.pair.subtitle": {
-    "defaultMessage": "Kết nối máy chủ Orca từ xa bằng pairing code hoặc tạo mã mời cho máy khác ghép vào.",
-    "description": "Mô tả ngắn Pair Host"
-  },
-  "shell.pair.title": {
-    "defaultMessage": "Ghép nối máy Orca (Pair Host)",
-    "description": "Tiêu đề màn Pair Host"
-  },
   "shell.settings.nav.pair": {
     "defaultMessage": "Pair Host",
     "description": "Nav: ghép nối máy Orca từ xa"
@@ -1522,6 +1690,10 @@
   "shell.settings.nav.repos": {
     "defaultMessage": "Repos",
     "description": "Nav: quản repo"
+  },
+  "shell.settings.nav.webhooks": {
+    "defaultMessage": "Webhooks",
+    "description": "Nav: tích hợp webhooks & CI/CD"
   },
   "shell.settings.new-user": {
     "defaultMessage": "Tạo người dùng",
@@ -1555,6 +1727,42 @@
     "defaultMessage": "Quyền",
     "description": "Nhãn chọn role"
   },
+  "shell.settings.sound-desc": {
+    "defaultMessage": "Phát chuông nhẹ khi có Gate mới hoặc cảnh báo Watchdog.",
+    "description": "Mô tả cài đặt chuông cảnh báo"
+  },
+  "shell.settings.sound-off": {
+    "defaultMessage": "Đã tắt âm",
+    "description": "Trạng thái âm thanh đang tắt"
+  },
+  "shell.settings.sound-on": {
+    "defaultMessage": "Đang bật âm",
+    "description": "Trạng thái âm thanh đang bật"
+  },
+  "shell.settings.sound-title": {
+    "defaultMessage": "Âm thanh cảnh báo",
+    "description": "Cài đặt bật tắt chuông cảnh báo"
+  },
+  "shell.settings.theme-accent": {
+    "defaultMessage": "Màu nhấn chủ đạo (Accent)",
+    "description": "Nhãn chọn màu nhấn"
+  },
+  "shell.settings.theme-oled": {
+    "defaultMessage": "Chế độ nền đen OLED thuần (#000)",
+    "description": "Nhãn bật tắt OLED true black"
+  },
+  "shell.settings.theme-oled-off": {
+    "defaultMessage": "OLED Đen thuần: Tắt",
+    "description": "Trạng thái OLED tắt"
+  },
+  "shell.settings.theme-oled-on": {
+    "defaultMessage": "OLED Đen thuần: Bật",
+    "description": "Trạng thái OLED bật"
+  },
+  "shell.settings.theme-title": {
+    "defaultMessage": "Giao diện & Màu nhấn",
+    "description": "Tiêu đề tuỳ biến theme OLED và màu nhấn"
+  },
   "shell.settings.title": {
     "defaultMessage": "Cài đặt",
     "description": "Tiêu đề trang cài đặt"
@@ -1563,9 +1771,17 @@
     "defaultMessage": "Quản lý người dùng",
     "description": "Mục quản lý user (admin)"
   },
+  "shell.sound.mute-tip": {
+    "defaultMessage": "Tắt âm cảnh báo",
+    "description": "Tooltip nút tắt chuông thông báo"
+  },
+  "shell.sound.unmute-tip": {
+    "defaultMessage": "Bật âm cảnh báo",
+    "description": "Tooltip nút bật chuông thông báo"
+  },
   "shell.telemetry.nav": {
     "defaultMessage": "Telemetry",
-    "description": "Nút bật tắt thẻ Telemetry hệ thống"
+    "description": "Nút bật tắt cửa sổ thông số Telemetry Live"
   },
   "shell.ticket.cancel": {
     "defaultMessage": "Bỏ",

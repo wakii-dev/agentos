@@ -1744,3 +1744,50 @@ body,
   }
 }
 
+/* ── Accent Preset & OLED True Black Theme ──────────────────────────────── */
+:root {
+  --agentos-accent: #22d3ee;
+  --agentos-accent-soft: rgba(34, 211, 238, 0.16);
+  --agentos-accent-border: rgba(34, 211, 238, 0.55);
+}
+
+.bbgo-chip.is-active,
+.bbgo-task-mini-btn.is-accent,
+.bbgo-settings-item.is-active {
+  border-color: var(--agentos-accent-border) !important;
+  background: var(--agentos-accent-soft) !important;
+  color: #f8fafc;
+}
+
+.bbgo-preset-item:hover {
+  background: var(--agentos-accent-soft);
+  border-color: var(--agentos-accent-border);
+}
+
+html[data-oled="1"],
+html[data-oled="1"] body,
+html[data-oled="1"] .bbgo-root {
+  background: #000000 !important;
+  background-color: #000000 !important;
+}
+
+html[data-oled="1"] .bbgo-card,
+html[data-oled="1"] .bbgo-panel,
+html[data-oled="1"] .bbgo-modal,
+html[data-oled="1"] .bbgo-cmdk-dialog,
+html[data-oled="1"] .bbgo-toast-card,
+html[data-oled="1"] .office-nav-pill,
+html[data-oled="1"] .agentos-topbar-enter {
+  background: rgba(0, 0, 0, 0.94) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+[data-testid="mobile-bottom-sheet"] .bbgo-card[data-testid="session-panel"] {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  height: 74vh !important;
+  border-radius: 14px;
+}
+
+

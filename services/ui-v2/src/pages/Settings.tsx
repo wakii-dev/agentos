@@ -1,6 +1,8 @@
 /* eslint-disable formatjs/no-literal-string-in-jsx */
 import { useEffect, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
+import { isSoundMuted, setSoundMuted } from "@/lib/soundAlerts";
+import { ACCENT_SWATCHES, loadThemePrefs, saveThemePrefs, type AccentPreset, type ThemePrefs } from "@/lib/themePrefs";
 import { createUser, fetchOrcaRepos, listUsers, type Me, type OrcaRepo, type UserRow } from "@/lib/session";
 import { BotSettings } from "@/components/company/BotSettings";
 import { OrgAdmin } from "@/components/company/OrgAdmin";
@@ -27,11 +29,23 @@ const msgs = defineMessages({
   navRepos: { id: "shell.settings.nav.repos", defaultMessage: "Repos", description: "Nav: quản repo" },
   navRai: { id: "shell.settings.nav.rai", defaultMessage: "RAI MCP", description: "Nav: cấu hình lớp nối RAI MCP" },
   navPair: { id: "shell.settings.nav.pair", defaultMessage: "Pair Host", description: "Nav: ghép nối máy Orca từ xa" },
+  navWebhook: { id: "shell.settings.nav.webhooks", defaultMessage: "Webhooks", description: "Nav: tích hợp webhooks & CI/CD" },
   orcaReposTitle: { id: "shell.settings.orca-repos", defaultMessage: "Repos orca đang có", description: "Checkout git orca hiện tại" },
   languageTitle: { id: "shell.settings.language", defaultMessage: "Ngôn ngữ giao diện", description: "Cài đặt ngôn ngữ hiển thị runtime" },
   langVi: { id: "shell.settings.lang-vi", defaultMessage: "Tiếng Việt (vi)", description: "Lựa chọn tiếng Việt" },
   langEn: { id: "shell.settings.lang-en", defaultMessage: "English (en)", description: "Lựa chọn tiếng Anh" },
+  soundTitle: { id: "shell.settings.sound-title", defaultMessage: "Âm thanh cảnh báo", description: "Cài đặt bật tắt chuông cảnh báo" },
+  soundDesc: { id: "shell.settings.sound-desc", defaultMessage: "Phát chuông nhẹ khi có Gate mới hoặc cảnh báo Watchdog.", description: "Mô tả cài đặt chuông cảnh báo" },
+  soundOn: { id: "shell.settings.sound-on", defaultMessage: "Đang bật âm", description: "Trạng thái âm thanh đang bật" },
+  soundOff: { id: "shell.settings.sound-off", defaultMessage: "Đã tắt âm", description: "Trạng thái âm thanh đang tắt" },
+  themeTitle: { id: "shell.settings.theme-title", defaultMessage: "Giao diện & Màu nhấn", description: "Tiêu đề tuỳ biến theme OLED và màu nhấn" },
+  themeAccentLabel: { id: "shell.settings.theme-accent", defaultMessage: "Màu nhấn chủ đạo (Accent)", description: "Nhãn chọn màu nhấn" },
+  themeOledLabel: { id: "shell.settings.theme-oled", defaultMessage: "Chế độ nền đen OLED thuần (#000)", description: "Nhãn bật tắt OLED true black" },
+  themeOledOn: { id: "shell.settings.theme-oled-on", defaultMessage: "OLED Đen thuần: Bật", description: "Trạng thái OLED bật" },
+  themeOledOff: { id: "shell.settings.theme-oled-off", defaultMessage: "OLED Đen thuần: Tắt", description: "Trạng thái OLED tắt" },
 });
+
+const ACCENT_KEYS: AccentPreset[] = ["cyan", "emerald", "violet", "amber", "rose"];
 
 type Section = "orgs" | "rai" | "pair" | "profile" | "users" | "bots" | "repos" | "webhook";
 
@@ -42,13 +56,20 @@ export function Settings({
   me,
   orgId,
   initialSection,
+  soundMuted,
+  onToggleSound,
 }: {
   me: Me;
   orgId?: string;
   initialSection?: Section;
+  soundMuted?: boolean;
+  onToggleSound?: () => void;
 }) {
   const isAdmin = me.role === "admin";
   const [section, setSection] = useState<Section>(initialSection ?? "orgs");
+  const [localMuted, setLocalMuted] = useState<boolean>(() => isSoundMuted());
+  const effectiveMuted = soundMuted ?? localMuted;
+  const [themePrefs, setThemePrefs] = useState<ThemePrefs>(() => loadThemePrefs());
 
   useEffect(() => {
     if (initialSection) setSection(initialSection);
@@ -89,7 +110,7 @@ export function Settings({
     { key: "rai", label: t(msgs.navRai) },
     { key: "pair", label: t(msgs.navPair) },
     { key: "profile", label: t(msgs.profile) },
-    { key: "webhook" as Section, label: "Webhooks" },
+    { key: "webhook" as Section, label: t(msgs.navWebhook) },
     ...(isAdmin ? [
       { key: "users" as Section, label: t(msgs.userMgmt) },
       { key: "bots" as Section, label: t(msgs.navBots) },
@@ -158,6 +179,73 @@ export function Settings({
                   >
                     {t(msgs.langEn)}
                   </button>
+                </div>
+              </section>
+
+              <section className="bbgo-card p-5">
+                <div className="bbgo-card-head"><h2 className="bbgo-text">{t(msgs.soundTitle)}</h2></div>
+                <p className="mt-1 text-xs bbgo-muted">{t(msgs.soundDesc)}</p>
+                <div className="mt-3 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onToggleSound) {
+                        onToggleSound();
+                      } else {
+                        const next = !localMuted;
+                        setLocalMuted(next);
+                        setSoundMuted(next);
+                      }
+                    }}
+                    className={`bbgo-chip ${!effectiveMuted ? "is-active" : ""}`}
+                    data-testid="settings-sound-toggle"
+                  >
+                    {t(effectiveMuted ? msgs.soundOff : msgs.soundOn)}
+                  </button>
+                </div>
+              </section>
+
+              <section className="bbgo-card p-5">
+                <div className="bbgo-card-head"><h2 className="bbgo-text">{t(msgs.themeTitle)}</h2></div>
+                <div className="mt-3 flex flex-col gap-4">
+                  <div>
+                    <span className="mb-2 block text-xs bbgo-muted">{t(msgs.themeAccentLabel)}</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {ACCENT_KEYS.map((preset) => {
+                        const active = themePrefs.accent === preset;
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setThemePrefs(saveThemePrefs({ ...themePrefs, accent: preset }))}
+                            className={`bbgo-chip cursor-pointer capitalize ${active ? "is-active" : ""}`}
+                            data-testid={`settings-accent-${preset}`}
+                          >
+                            <span
+                              className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full"
+                              style={{ backgroundColor: ACCENT_SWATCHES[preset].hex }}
+                              aria-hidden
+                            />
+                            {preset}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className="mb-2 block text-xs bbgo-muted">{t(msgs.themeOledLabel)}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setThemePrefs(saveThemePrefs({ ...themePrefs, oledBlack: !themePrefs.oledBlack }))
+                      }
+                      className={`bbgo-chip cursor-pointer ${themePrefs.oledBlack ? "is-active" : ""}`}
+                      data-testid="settings-oled-toggle"
+                    >
+                      {t(themePrefs.oledBlack ? msgs.themeOledOn : msgs.themeOledOff)}
+                    </button>
+                  </div>
                 </div>
               </section>
             </div>
