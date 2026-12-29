@@ -1322,5 +1322,121 @@
   "shell.toast.task-failed": {
     "defaultMessage": "Task thất bại",
     "description": "Tiêu đề thông báo live khi task vừa thất bại"
+  },
+  "shell.analytics.title": {
+    "defaultMessage": "Analytics Dashboard & Cost Estimation",
+    "description": "Title"
+  },
+  "shell.analytics.subtitle": {
+    "defaultMessage": "Thống kê hiệu suất toàn bộ fleet digital worker, mức tiêu thụ token và ước tính chi phí.",
+    "description": "Subtitle"
+  },
+  "shell.analytics.total-bots": {
+    "defaultMessage": "Tổng số Bot",
+    "description": "Label"
+  },
+  "shell.analytics.total-desc": {
+    "defaultMessage": "Fleet đang hoạt động",
+    "description": "Label"
+  },
+  "shell.analytics.working-bots": {
+    "defaultMessage": "Đang chạy",
+    "description": "Label"
+  },
+  "shell.analytics.working-desc": {
+    "defaultMessage": "DAG tasks active",
+    "description": "Label"
+  },
+  "shell.analytics.waiting-bots": {
+    "defaultMessage": "Chờ duyệt Gate",
+    "description": "Label"
+  },
+  "shell.analytics.waiting-desc": {
+    "defaultMessage": "Cần con người duyệt",
+    "description": "Label"
+  },
+  "shell.analytics.cost-usd": {
+    "defaultMessage": "Ước tính Chi phí (USD)",
+    "description": "Label"
+  },
+  "shell.analytics.status-title": {
+    "defaultMessage": "Tỷ lệ Trạng thái Fleet",
+    "description": "Section title"
+  },
+  "shell.analytics.opt-title": {
+    "defaultMessage": "Tối ưu hoá & Khuyến nghị Token",
+    "description": "Section title"
+  },
+  "shell.analytics.opt-1": {
+    "defaultMessage": "Tất cả phiên kết nối orca hoạt động ở chế độ fail-safe an toàn.",
+    "description": "Opt 1"
+  },
+  "shell.analytics.opt-2": {
+    "defaultMessage": "Sử dụng mô hình Flash cho các tác vụ discovery và quickfix để tiết kiệm 70% chi phí.",
+    "description": "Opt 2"
+  },
+  "shell.analytics.opt-3": {
+    "defaultMessage": "Hàng đợi ready hoạt động tuần tự, tránh xung đột worktree git.",
+    "description": "Opt 3"
+  },
+  "shell.heal.title": {
+    "defaultMessage": "Autonomous Self-Healing Agent Watchdog",
+    "description": "Title"
+  },
+  "shell.heal.subtitle": {
+    "defaultMessage": "Phát hiện lỗi thời gian thực, tự động rollback git worktree và khôi phục tác vụ.",
+    "description": "Subtitle"
+  },
+  "shell.heal.empty": {
+    "defaultMessage": "Tuyệt vời! Không có bot nào bị kẹt hoặc cảnh báo watchdog cần auto-heal.",
+    "description": "Empty"
+  },
+  "shell.heal.btn": {
+    "defaultMessage": "Auto-Heal & Rollback",
+    "description": "Button"
+  },
+  "shell.heal.healing": {
+    "defaultMessage": "Đang phục hồi…",
+    "description": "State"
+  },
+  "shell.heal.close": {
+    "defaultMessage": "Đóng",
+    "description": "Button"
+  },
+  "shell.heal.resolve": {
+    "defaultMessage": "Giải quyết",
+    "description": "Button"
+  },
+  "shell.wh.title": {
+    "defaultMessage": "Webhook Integrations & CI/CD Pipelines",
+    "description": "Title"
+  },
+  "shell.wh.subtitle": {
+    "defaultMessage": "Đẩy sự kiện thời gian thực (task hoàn thành, gate chờ, lỗi) tới GitHub Actions, GitLab CI hoặc Slack.",
+    "description": "Subtitle"
+  },
+  "shell.wh.add": {
+    "defaultMessage": "+ Thêm Webhook",
+    "description": "Button"
+  },
+  "shell.wh.empty": {
+    "defaultMessage": "Chưa cấu hình webhook nào.",
+    "description": "Empty"
+  },
+  "shell.wh.test": {
+    "defaultMessage": "Test Ping",
+    "description": "Button"
+  },
+  "shell.wh.del": {
+    "defaultMessage": "Xoá",
+    "description": "Button"
+  },
+  "shell.analytics.trigger": {
+    "defaultMessage": "Analytics",
+    "description": "Button"
+  },
+  "shell.heal.trigger": {
+    "defaultMessage": "Self-Heal",
+    "description": "Button"
   }
 }

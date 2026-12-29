@@ -1,5 +1,15 @@
 /* eslint-disable formatjs/no-literal-string-in-jsx */
 import { useState, useEffect } from "react";
+import { defineMessages, t } from "@/lib/i18n";
+
+const msgs = defineMessages({
+  title: { id: "shell.wh.title", defaultMessage: "Webhook Integrations & CI/CD Pipelines", description: "Title" },
+  subtitle: { id: "shell.wh.subtitle", defaultMessage: "Đẩy sự kiện thời gian thực (task hoàn thành, gate chờ, lỗi) tới GitHub Actions, GitLab CI hoặc Slack.", description: "Subtitle" },
+  addBtn: { id: "shell.wh.add", defaultMessage: "+ Thêm Webhook", description: "Button" },
+  empty: { id: "shell.wh.empty", defaultMessage: "Chưa cấu hình webhook nào.", description: "Empty" },
+  testPing: { id: "shell.wh.test", defaultMessage: "Test Ping", description: "Button" },
+  delete: { id: "shell.wh.del", defaultMessage: "Xoá", description: "Button" },
+});
 
 type WebhookEndpoint = {
   id: string;
@@ -84,11 +94,11 @@ export function WebhookSettingsPanel() {
     <div className="flex flex-col gap-5" data-testid="webhook-settings-panel">
       <section className="bbgo-card p-5">
         <div className="bbgo-card-head">
-          <h2 className="bbgo-text font-semibold">Webhook Integrations & CI/CD Pipelines</h2>
+          <h2 className="bbgo-text font-semibold">{t(msgs.title)}</h2>
           <span className="bbgo-count-chip">{webhooks.length}</span>
         </div>
         <p className="mt-1 text-xs bbgo-muted">
-          Đẩy sự kiện thời gian thực (task hoàn thành, gate chờ, lỗi) tới GitHub Actions, GitLab CI hoặc Slack.
+          {t(msgs.subtitle)}
         </p>
 
         <form onSubmit={handleAdd} className="mt-4 flex flex-col gap-3">
@@ -118,7 +128,7 @@ export function WebhookSettingsPanel() {
               className="bbgo-chip is-accent cursor-pointer"
               data-testid="webhook-add-btn"
             >
-              + Thêm Webhook
+              {t(msgs.addBtn)}
             </button>
           </div>
           {statusMsg && <p className="text-xs text-emerald-400">{statusMsg}</p>}
@@ -126,7 +136,7 @@ export function WebhookSettingsPanel() {
 
         <div className="mt-4 divide-y divide-white/8">
           {webhooks.length === 0 ? (
-            <p className="py-6 text-center text-xs bbgo-muted">Chưa cấu hình webhook nào.</p>
+            <p className="py-6 text-center text-xs bbgo-muted">{t(msgs.empty)}</p>
           ) : (
             webhooks.map((wh) => (
               <div key={wh.id} className="flex items-center justify-between py-3" data-testid={`webhook-row-${wh.id}`}>
@@ -147,7 +157,7 @@ export function WebhookSettingsPanel() {
                     className="bbgo-task-mini-btn"
                     data-testid={`webhook-test-${wh.id}`}
                   >
-                    Test Ping
+                    {t(msgs.testPing)}
                   </button>
                   <button
                     type="button"
@@ -161,7 +171,7 @@ export function WebhookSettingsPanel() {
                     onClick={() => handleDelete(wh.id)}
                     className="cursor-pointer text-xs text-rose-400 hover:text-rose-300"
                   >
-                    Xoá
+                    {t(msgs.delete)}
                   </button>
                 </div>
               </div>

@@ -16,6 +16,8 @@ import { TicketBoard } from "@/pages/TicketBoard";
 import { VirtualOffice } from "@/components/office/VirtualOffice";
 import { TelemetryPiP } from "@/components/company/TelemetryPiP";
 import { SimulationOrchestrator } from "@/components/company/SimulationOrchestrator";
+import { AnalyticsDashboard } from "@/components/company/AnalyticsDashboard";
+import { SelfHealingWatchdogPanel } from "@/components/company/SelfHealingWatchdogPanel";
 
 const msgs = defineMessages({
   logout: { id: "shell.logout", defaultMessage: "Đăng xuất", description: "Nút đăng xuất" },
@@ -49,7 +51,7 @@ export default function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [selectedId, selectId] = useState<string | null>(null);
   const [filter, setFilter] = useState<OrcaStatus | "all">("all");
-  const [view, setView] = useState<"map" | "office" | "tickets" | "settings">("office");
+  const [view, setView] = useState<"map" | "office" | "tickets" | "settings" | "analytics">("office");
   const [focusedTicketId, setFocusedTicketId] = useState<string | null>(null);
   const [panelInitMode, setPanelInitMode] = useState<"chat" | "task" | null>(null);
   const [panelFocusTaskId, setPanelFocusTaskId] = useState<string | null>(null);
@@ -58,6 +60,7 @@ export default function App() {
   const [showMyTasks, setShowMyTasks] = useState(false);
   const [showTicketForm, setShowTicketForm] = useState(false);
   const [showSimulation, setShowSimulation] = useState(false);
+  const [showWatchdogModal, setShowWatchdogModal] = useState(false);
   const [topBarVisible, setTopBarVisible] = useState(false);
   const [gates, setGates] = useState<PendingGate[]>([]);
   const [findings, setFindings] = useState<WatchFinding[]>([]);
@@ -66,9 +69,9 @@ export default function App() {
   const [orgs, setOrgs] = useState<OrgRow[]>([]);
   const [activeOrgId, setActiveOrgId] = useState<string>("");
   const snap = useCompanySnapshot();
-  const viewHistoryRef = useRef<Array<"map" | "office" | "tickets" | "settings">>([]);
+  const viewHistoryRef = useRef<Array<"map" | "office" | "tickets" | "settings" | "analytics">>([]);
 
-  const navigateView = useCallback((next: "map" | "office" | "tickets" | "settings") => {
+  const navigateView = useCallback((next: "map" | "office" | "tickets" | "settings" | "analytics") => {
     setView((prev) => {
       if (prev === next) return prev;
       viewHistoryRef.current.push(prev);
@@ -456,6 +459,10 @@ export default function App() {
             onCreateTicket={activeOrg ? () => setShowTicketForm(true) : undefined}
           />
         </div>
+      ) : view === "analytics" ? (
+        <div key="analytics" className="agentos-view-enter min-h-0 flex-1 overflow-auto">
+          <AnalyticsDashboard bots={data?.bots ?? []} findings={scopedFindings} />
+        </div>
       ) : view === "settings" ? (
         <div key="settings" className="agentos-view-enter min-h-0 flex-1 overflow-auto">
           <Settings me={me} orgId={activeOrg?.id} />
@@ -550,8 +557,8 @@ export default function App() {
 
       <TelemetryPiP bots={data?.bots ?? []} activeOrgsCount={orgs.length} />
 
-      {/* Floating trigger for Simulation Orchestrator */}
-      <div className="fixed bottom-4 left-4 z-40">
+      {/* Floating triggers */}
+      <div className="fixed bottom-4 left-4 z-40 flex items-center gap-2">
         <button
           type="button"
           onClick={() => setShowSimulation(true)}
@@ -560,12 +567,36 @@ export default function App() {
         >
           <span>🤖 {t(msgs.simTrigger)}</span>
         </button>
+        <button
+          type="button"
+          onClick={() => navigateView(view === "analytics" ? "office" : "analytics")}
+          className="flex items-center gap-2 rounded-full border border-emerald-500/30 bg-[#0d1424]/90 px-3 py-1.5 text-xs font-mono text-emerald-300 shadow-xl backdrop-blur-md hover:bg-emerald-500/20"
+          data-testid="open-analytics-btn"
+        >
+          <span>📊 Analytics</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowWatchdogModal(true)}
+          className="flex items-center gap-2 rounded-full border border-amber-500/30 bg-[#0d1424]/90 px-3 py-1.5 text-xs font-mono text-amber-300 shadow-xl backdrop-blur-md hover:bg-amber-500/20"
+          data-testid="open-watchdog-btn"
+        >
+          <span>🛡️ Self-Heal</span>
+        </button>
       </div>
 
       {showSimulation && (
         <SimulationOrchestrator
           bots={data?.bots ?? []}
           onClose={() => setShowSimulation(false)}
+        />
+      )}
+
+      {showWatchdogModal && (
+        <SelfHealingWatchdogPanel
+          bots={data?.bots ?? []}
+          findings={scopedFindings}
+          onClose={() => setShowWatchdogModal(false)}
         />
       )}
     </div>
