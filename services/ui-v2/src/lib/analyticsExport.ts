@@ -450,10 +450,10 @@ export function exportAnalyticsPdf(payload: AnalyticsExportPayload): string {
     y += 2;
   }
 
-  // Fleet & Pipeline 2-Column Summary
-  ensureSpace(38);
+  // Fleet & Pipeline 2-Column Summary + Fleet Status Visual Bar
+  ensureSpace(46);
   const colW = (contentW - 6) / 2;
-  const boxH = 34;
+  const boxH = 42;
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(203, 213, 225);
   doc.roundedRect(margin, y, colW, boxH, 2, 2, "FD");
@@ -464,6 +464,25 @@ export function exportAnalyticsPdf(payload: AnalyticsExportPayload): string {
   doc.setTextColor(15, 23, 42);
   doc.text(pdfText(L.statusTitle), margin + 4, y + 6);
   doc.text(pdfText(L.pipelineTitle), margin + colW + 10, y + 6);
+
+  // Fleet stacked mini-bar inside left box
+  const fleetDenom = Math.max(1, m.workingBots + m.waitingBots + m.blockedBots + m.idleDoneBots);
+  const fleetBarW = colW - 8;
+  doc.setFillColor(226, 232, 240);
+  doc.rect(margin + 4, y + 8.5, fleetBarW, 2.5, "F");
+  let fx = margin + 4;
+  for (const fSeg of [
+    { count: m.workingBots, rgb: [52, 211, 153] as const },
+    { count: m.waitingBots, rgb: [251, 191, 36] as const },
+    { count: m.blockedBots, rgb: [251, 113, 133] as const },
+    { count: m.idleDoneBots, rgb: [148, 163, 184] as const },
+  ]) {
+    if (fSeg.count <= 0) continue;
+    const sw = (fSeg.count / fleetDenom) * fleetBarW;
+    doc.setFillColor(fSeg.rgb[0], fSeg.rgb[1], fSeg.rgb[2]);
+    doc.rect(fx, y + 8.5, sw, 2.5, "F");
+    fx += sw;
+  }
 
   const leftRows = [
     [L.workingBots, String(m.workingBots)],
@@ -481,7 +500,7 @@ export function exportAnalyticsPdf(payload: AnalyticsExportPayload): string {
 
   doc.setFontSize(8);
   leftRows.forEach(([k, v], i) => {
-    const ry = y + 12 + i * 4.5;
+    const ry = y + 16 + i * 4.8;
     doc.setFont("helvetica", "normal");
     doc.setTextColor(71, 85, 105);
     doc.text(pdfText(k), margin + 4, ry);
@@ -491,7 +510,7 @@ export function exportAnalyticsPdf(payload: AnalyticsExportPayload): string {
   });
   rightRows.forEach(([k, v], i) => {
     const rx = margin + colW + 6;
-    const ry = y + 12 + i * 4.5;
+    const ry = y + 14 + i * 5.4;
     doc.setFont("helvetica", "normal");
     doc.setTextColor(71, 85, 105);
     doc.text(pdfText(k), rx + 4, ry);
@@ -544,7 +563,7 @@ export function exportAnalyticsPdf(payload: AnalyticsExportPayload): string {
     drawTableHeader();
 
     m.botRows.forEach((row, idx) => {
-      if (y + 7.5 > pageH - 12) {
+      if (y + 7.5 > pageH - 16) {
         doc.addPage();
         y = 16;
         drawTableHeader();
@@ -578,6 +597,19 @@ export function exportAnalyticsPdf(payload: AnalyticsExportPayload): string {
       });
       y += 7;
     });
+  }
+
+  // Page footer across all pages
+  const totalPages = doc.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p++) {
+    doc.setPage(p);
+    doc.setDrawColor(226, 232, 240);
+    doc.line(margin, pageH - 11, pageW - margin, pageH - 11);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7.5);
+    doc.setTextColor(148, 163, 184);
+    doc.text(pdfText(`AgentOS Analytics Report | ${m.source}`), margin, pageH - 6.5);
+    doc.text(`Page ${p} / ${totalPages}`, pageW - margin, pageH - 6.5, { align: "right" });
   }
 
   const filename = `agentos-analytics-${dateStamp(now)}.pdf`;

@@ -210,16 +210,24 @@ export function AnalyticsDashboard({
 
   const handleExportCsv = () => {
     setExportNotice(null);
-    const filename = exportAnalyticsCsv(buildExportPayload());
-    setExportNotice(t(msgs.exportedNotice, { file: filename }));
+    setError(null);
+    try {
+      const filename = exportAnalyticsCsv(buildExportPayload());
+      setExportNotice(t(msgs.exportedNotice, { file: filename }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t(msgs.loadError));
+    }
   };
 
   const handleExportPdf = () => {
     setExportNotice(null);
+    setError(null);
     setExportingPdf(true);
     try {
       const filename = exportAnalyticsPdf(buildExportPayload());
       setExportNotice(t(msgs.exportedNotice, { file: filename }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t(msgs.loadError));
     } finally {
       setExportingPdf(false);
     }
