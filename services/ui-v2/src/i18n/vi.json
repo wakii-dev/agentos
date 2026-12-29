@@ -1287,6 +1287,10 @@
     "defaultMessage": "Đang tạo…",
     "description": "Nút submit khi đang gửi"
   },
+  "shell.sim.trigger": {
+    "defaultMessage": "Chạy mô phỏng DAG",
+    "description": "Nút mở mô phỏng đa agent"
+  },
   "shell.ticket.title": {
     "defaultMessage": "Tạo ticket",
     "description": "Tiêu đề modal tạo ticket harness"

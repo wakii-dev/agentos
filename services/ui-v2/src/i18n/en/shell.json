@@ -321,6 +321,7 @@
   "shell.ticket.spec-ph": "What to do, which files, done when (DoD)…",
   "shell.ticket.submit": "Send to harness",
   "shell.ticket.submitting": "Creating…",
+  "shell.sim.trigger": "Run DAG simulation",
   "shell.ticket.title": "New ticket",
   "shell.tickets.nav": "Ticket Board",
   "shell.toast.bot-blocked": "Bot blocked",

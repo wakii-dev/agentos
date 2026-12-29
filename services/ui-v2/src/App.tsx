@@ -14,6 +14,8 @@ import { Login } from "@/pages/Login";
 import { Settings } from "@/pages/Settings";
 import { TicketBoard } from "@/pages/TicketBoard";
 import { VirtualOffice } from "@/components/office/VirtualOffice";
+import { TelemetryPiP } from "@/components/company/TelemetryPiP";
+import { SimulationOrchestrator } from "@/components/company/SimulationOrchestrator";
 
 const msgs = defineMessages({
   logout: { id: "shell.logout", defaultMessage: "Đăng xuất", description: "Nút đăng xuất" },
@@ -31,6 +33,7 @@ const msgs = defineMessages({
   cmdk: { id: "shell.cmdk.open", defaultMessage: "Tìm nhanh", description: "Nút mở Command Palette trên thanh điều hướng" },
   defaultOrgName: { id: "shell.orgs.default-name", defaultMessage: "Dự án chính", description: "Tên org mặc định tự tạo khi admin chưa có org nào" },
   noOrgHint: { id: "shell.orgs.none", defaultMessage: "chưa có dự án — liên hệ quản trị", description: "Member chưa thuộc org nào" },
+  simTrigger: { id: "shell.sim.trigger", defaultMessage: "Chạy mô phỏng DAG", description: "Nút mở mô phỏng đa agent" },
 });
 
 const FILTERS: (OrcaStatus | "all")[] = ["all", "working", "blocked", "waiting", "done"];
@@ -54,6 +57,7 @@ export default function App() {
   const [cmdPaletteOpen, setCmdPaletteOpen] = useState(false);
   const [showMyTasks, setShowMyTasks] = useState(false);
   const [showTicketForm, setShowTicketForm] = useState(false);
+  const [showSimulation, setShowSimulation] = useState(false);
   const [topBarVisible, setTopBarVisible] = useState(false);
   const [gates, setGates] = useState<PendingGate[]>([]);
   const [findings, setFindings] = useState<WatchFinding[]>([]);
@@ -543,6 +547,28 @@ export default function App() {
         onSelectBot={(botId, opts) => openBotChat(botId, opts)}
         onSelectTicket={openTicket}
       />
+
+      <TelemetryPiP bots={data?.bots ?? []} activeOrgsCount={orgs.length} />
+
+      {/* Floating trigger for Simulation Orchestrator */}
+      <div className="fixed bottom-4 left-4 z-40">
+        <button
+          type="button"
+          onClick={() => setShowSimulation(true)}
+          className="flex items-center gap-2 rounded-full border border-cyan-500/30 bg-[#0d1424]/90 px-3 py-1.5 text-xs font-mono text-cyan-300 shadow-xl backdrop-blur-md hover:bg-cyan-500/20"
+          data-testid="open-simulation-btn"
+        >
+          <span>🤖 {t(msgs.simTrigger)}</span>
+        </button>
+      </div>
+
+      {showSimulation && (
+        <SimulationOrchestrator
+          bots={data?.bots ?? []}
+          onClose={() => setShowSimulation(false)}
+        />
+      )}
     </div>
   );
 }
+
