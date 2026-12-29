@@ -145,6 +145,8 @@ export type OrcaEnvironment = {
   createdAt?: number | string | null;
   updatedAt?: number | string | null;
   lastUsedAt?: number | string | null;
+  online?: boolean | null;
+  error?: string | null;
 };
 
 export async function fetchOrcaEnvironments(): Promise<OrcaEnvironment[]> {

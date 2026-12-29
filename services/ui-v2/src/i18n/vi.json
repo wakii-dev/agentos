@@ -1755,6 +1755,10 @@
     "defaultMessage": "Không tải được danh sách host đã ghép nối",
     "description": "Lỗi tải danh sách"
   },
+  "shell.pair.offline": {
+    "defaultMessage": "Mất kết nối",
+    "description": "Trạng thái host Orca từ xa đang offline"
+  },
   "shell.pair.name-label": {
     "defaultMessage": "Tên máy (host alias)",
     "description": "Nhãn tên máy"

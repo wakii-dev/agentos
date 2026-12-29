@@ -438,6 +438,7 @@
   "shell.pair.empty": "No remote Orca hosts paired yet.",
   "shell.pair.list-title": "Paired hosts",
   "shell.pair.load-err": "Failed to load paired hosts",
+  "shell.pair.offline": "Offline",
   "shell.pair.name-label": "Host alias",
   "shell.pair.name-ph": "e.g. mac-studio-hn",
   "shell.pair.offer-create": "Create pairing code",

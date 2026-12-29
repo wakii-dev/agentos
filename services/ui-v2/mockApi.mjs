@@ -75,10 +75,7 @@ function createStore() {
     { email: "member@agentos.local", display_name: "Member", role: "member", created_at: isoNow },
   ];
 
-  const orcaRepos = [
-    { orcaRepoId: "repo-agentos", name: "agentos", path: "/workspace/agentos", url: "https://github.com/wakii-dev/agentos" },
-    { orcaRepoId: "repo-vinext", name: "vinext", path: "/workspace/vinext", url: "https://github.com/wakii-dev/vinext" },
-  ];
+  const orcaRepos = [];
 
   const orgs = [
     {
@@ -91,299 +88,23 @@ function createStore() {
         { email: "admin@agentos.local", org_role: "owner" },
         { email: "member@agentos.local", org_role: "member" },
       ],
-      repos: [
-        { id: "repo-agentos", name: "agentos", path: "/workspace/agentos", url: "https://github.com/wakii-dev/agentos", mr_target_branch: "main" },
-      ],
+      repos: [],
     },
   ];
 
-  const bots = [
-    {
-      id: "agentos.captain",
-      name: "Captain on duty",
-      kind: "terminal",
-      repo: "agentos",
-      status: "working",
-      bound: true,
-      since: now - 15 * 60_000,
-      work: { changes: 6, chats: 14, replies: 12 },
-    },
-    {
-      id: "agentos.dev",
-      name: "Project setup",
-      kind: "terminal",
-      repo: "agentos",
-      status: "done",
-      bound: true,
-      since: now - 40 * 60_000,
-      work: { changes: 4, chats: 8, replies: 8 },
-    },
-    {
-      id: "chat.weaver",
-      name: "weaver",
-      kind: "chat",
-      repo: "FE",
-      status: "working",
-      bound: true,
-      since: now - 8 * 60_000,
-      work: { changes: 5, chats: 11, replies: 9 },
-      sessions: [
-        { sessionId: "chat.weaver", status: "working", updatedAt: now - 8 * 60_000, repo: "FE · feat/chat-room", kind: "chat", agent: "claude" },
-        { sessionId: "chat.weaver.qa", status: "waiting", updatedAt: now - 25 * 60_000, repo: "FE · fix/layout", kind: "chat", agent: "codex" },
-      ],
-    },
-    {
-      id: "chat.mason",
-      name: "mason",
-      kind: "chat",
-      repo: "QA/test",
-      status: "waiting",
-      bound: true,
-      since: now - 22 * 60_000,
-      work: { changes: 3, chats: 7, replies: 6 },
-      sessions: [
-        { sessionId: "chat.mason", status: "waiting", updatedAt: now - 22 * 60_000, repo: "QA/test", kind: "chat", agent: "claude" },
-      ],
-    },
-    {
-      id: "chat.scout",
-      name: "scout",
-      kind: "chat",
-      repo: "research",
-      status: "blocked",
-      bound: true,
-      since: now - 12 * 60_000,
-      work: { changes: 2, chats: 5, replies: 4 },
-      sessions: [
-        { sessionId: "chat.scout", status: "blocked", updatedAt: now - 12 * 60_000, repo: "research", kind: "chat", agent: "gemini" },
-      ],
-    },
-    {
-      id: "chat.smith",
-      name: "smith",
-      kind: "chat",
-      repo: "merge",
-      status: "working",
-      bound: true,
-      since: now - 5 * 60_000,
-      work: { changes: 7, chats: 9, replies: 9 },
-      sessions: [
-        { sessionId: "chat.smith", status: "working", updatedAt: now - 5 * 60_000, repo: "merge", kind: "chat", agent: "claude" },
-      ],
-    },
-  ];
+  const bots = [];
 
-  const orgBots = {
-    "org-main": [
-      { id: "agentos.captain", title: "Captain on duty", added_at: isoNow },
-      { id: "chat.weaver", title: "weaver", added_at: isoNow },
-    ],
-  };
+  const orgBots = {};
 
-  let gates = [
-    {
-      gateId: "gate-plan-01",
-      runId: "run-core-001",
-      taskId: "task-01",
-      ticketId: "tk-101",
-      room: "room-main",
-      question: "Approve deployment target for UI-V2 standalone portal?",
-      options: ["approve", "reject"],
-      createdAt: isoNow,
-      botId: "chat.mason",
-      botName: "mason",
-      priority: "high",
-    },
-  ];
+  let gates = [];
 
-  const isoEarlier = new Date(now - 35 * 60_000).toISOString();
-  const isoMid = new Date(now - 18 * 60_000).toISOString();
-  const isoRecent = new Date(now - 8 * 60_000).toISOString();
+  const tasks = [];
 
-  const tasks = [
-    {
-      taskId: "task-00",
-      title: "Audit SessionPanel & ChatMessage rendering",
-      spec: "Verify scroll pinning and markdown block parser in SessionPanel.",
-      status: "completed",
-      deps: [],
-      depTitles: [],
-      requestedBy: "Captain on duty",
-      createdAt: isoEarlier,
-      dispatchedAt: isoEarlier,
-      completedAt: isoMid,
-      result: "Scroll pinning & markdown parser verified cleanly.",
-      dispatchStatus: "completed",
-      runId: "run-core-001",
-      botId: "chat.weaver",
-      orgId: "org-main",
-      createdBy: "admin@agentos.local",
-    },
-    {
-      taskId: "task-00b",
-      title: "Verify E2E fixture checksums",
-      spec: "Compare generated UI-V2 API fixture hashes against baseline.",
-      status: "failed",
-      deps: ["task-00"],
-      depTitles: ["Audit SessionPanel & ChatMessage rendering"],
-      requestedBy: "Captain on duty",
-      createdAt: isoEarlier,
-      dispatchedAt: isoMid,
-      completedAt: isoRecent,
-      result: null,
-      lastFailure: "Checksum mismatch on /fixtures/tasks.json (expected sha256:9f2c, got 4a1b)",
-      dispatchStatus: "failed",
-      runId: "run-core-001",
-      botId: "chat.weaver",
-      orgId: "org-main",
-      createdBy: "admin@agentos.local",
-    },
-    {
-      taskId: "task-01",
-      title: "Migrate UI-V2 workspace to Node.js 22",
-      spec: "Configure Vite dev/preview server on 0.0.0.0:3000 with in-memory API fallback.",
-      status: "dispatched",
-      deps: ["task-00"],
-      depTitles: ["Audit SessionPanel & ChatMessage rendering"],
-      requestedBy: "admin@agentos.local",
-      createdAt: isoMid,
-      dispatchedAt: new Date(now - 6000).toISOString(),
-      completedAt: null,
-      result: null,
-      dispatchStatus: "dispatched",
-      runId: "run-core-001",
-      botId: "chat.weaver",
-      orgId: "org-main",
-      createdBy: "admin@agentos.local",
-    },
-    {
-      taskId: "task-03",
-      title: "Add multi-task queue drawer in chat room",
-      spec: "Display pinned active task and expandable queue drawer inside SessionPanel.",
-      status: "pending",
-      deps: ["task-01"],
-      depTitles: ["Migrate UI-V2 workspace to Node.js 22"],
-      requestedBy: "Captain on duty",
-      createdAt: isoNow,
-      dispatchedAt: null,
-      completedAt: null,
-      result: null,
-      dispatchStatus: "queued",
-      runId: "run-core-001",
-      botId: "chat.weaver",
-      orgId: "org-main",
-      createdBy: "admin@agentos.local",
-    },
-    {
-      taskId: "task-04",
-      title: "Verify responsive layout on 3D side panel",
-      spec: "Ensure SessionPanel resizes smoothly next to VirtualOffice.",
-      status: "ready",
-      deps: [],
-      depTitles: [],
-      requestedBy: "admin@agentos.local",
-      createdAt: isoNow,
-      dispatchedAt: null,
-      completedAt: null,
-      result: null,
-      dispatchStatus: "queued",
-      runId: "run-core-001",
-      botId: "chat.weaver.qa",
-      orgId: "org-main",
-      createdBy: "admin@agentos.local",
-    },
-    {
-      taskId: "task-02",
-      title: "Verify headless runtime availability",
-      spec: "Check stablyai/orca GitHub release artifacts for linux-x64 headless execution.",
-      status: "waiting",
-      deps: ["task-01"],
-      depTitles: ["Migrate UI-V2 workspace to Node.js 22"],
-      requestedBy: "admin@agentos.local",
-      createdAt: isoNow,
-      dispatchedAt: null,
-      completedAt: null,
-      result: null,
-      dispatchStatus: "queued",
-      runId: "run-core-001",
-      botId: "chat.scout",
-      orgId: "org-main",
-      createdBy: "admin@agentos.local",
-    },
-  ];
+  const tickets = [];
 
-  const tickets = [
-    {
-      _seed: true,
-      id: "tk-101",
-      orgId: "org-main",
-      route: "fullflow",
-      title: "UI-V2 standalone preview setup",
-      status: "running",
-      bot_id: "chat.mason",
-      botName: "mason",
-      currentPhase: "shape",
-      raiStatus: "ok",
-      created_by: "admin@agentos.local",
-      created_at: isoRecent,
-      phases: [
-        { key: "shape", title: "Shape", kind: "checkpoint", checkpoint: true, status: "ready", taskId: "task-01", botId: "chat.mason", botName: "mason", raiTouchpoint: "b3_shape" },
-        { key: "build", title: "Build", kind: "bot", checkpoint: false, status: "pending", taskId: "task-03", botId: "chat.weaver", botName: "weaver", raiTouchpoint: "b5_build" },
-        { key: "quality_gate", title: "Quality gate", kind: "bot", checkpoint: true, status: "pending", taskId: null, botId: "chat.mason", botName: "mason", raiTouchpoint: "b6_verify" },
-      ],
-    },
-    {
-      _seed: true,
-      id: "tk-102",
-      orgId: "org-main",
-      route: "quickfix",
-      title: "Verify E2E fixture checksums & API baseline",
-      status: "failed",
-      bot_id: "chat.weaver",
-      botName: "weaver",
-      currentPhase: "build",
-      raiStatus: "fallback",
-      created_by: "admin@agentos.local",
-      created_at: isoEarlier,
-      phases: [
-        { key: "shape", title: "Shape", kind: "bot", checkpoint: false, status: "completed", taskId: "task-00", botId: "chat.weaver", botName: "weaver", raiTouchpoint: "b3_shape", result: "Approved fixture list." },
-        { key: "build", title: "Build", kind: "bot", checkpoint: false, status: "failed", taskId: "task-00b", botId: "chat.weaver", botName: "weaver", raiTouchpoint: "b5_build", result: "Checksum mismatch on /fixtures/tasks.json" },
-        { key: "quality_gate", title: "Quality gate", kind: "bot", checkpoint: false, status: "pending", taskId: null, botId: "chat.mason", botName: "mason", raiTouchpoint: "b6_verify" },
-      ],
-    },
-  ];
+  const findings = [];
 
-  const findings = [
-    {
-      kind: "phase_failed",
-      severity: "warn",
-      message: "tk-102/build failed checksum verification on chat.weaver",
-      ticketId: "tk-102",
-      orgId: "org-main",
-      repo: "agentos",
-    },
-  ];
-
-  const chatHistory = {
-    "chat.weaver": [
-      { who: "worker", text: "Finished auditing SessionPanel scroll pinning and markdown blocks.", ts: isoMid },
-      { who: "me", text: "Great — now proceed with the Node.js 22 runtime migration task.", ts: isoRecent },
-      { who: "worker", text: "Working on UI-V2 workspace migration now. Checking Vite proxy and API fallback.", ts: isoNow },
-    ],
-    "chat.weaver.qa": [
-      { who: "worker", text: "Session #qa ready on FE · fix/layout. Waiting for next UI verification task.", ts: isoNow },
-    ],
-    "chat.mason": [
-      {
-        who: "worker",
-        text: "[PLAN] gate-plan-01: Approve deployment target for UI-V2 standalone portal? Ready for your decision.",
-        ts: isoNow,
-      },
-    ],
-    "chat.scout": [
-      { who: "worker", text: "External orca daemon socket is unavailable in standalone mode.", ts: isoNow },
-    ],
-  };
+  const chatHistory = {};
 
   const gateDecisions = [];
   const raiConfig = {
@@ -1017,24 +738,27 @@ export function createMockApiMiddleware(orca = null, backend = null) {
       let reposCount = 0;
       let agentsCount = 0;
       let environments = [];
+      let offlineEnvironments = [];
       try {
-        const [repos, agents, envs] = await Promise.all([
+        const [repos, agentsResult, envs] = await Promise.all([
           orca.listAllRepos(),
-          orca.listAllAgents(),
+          orca.listAllAgentsWithStatus ? orca.listAllAgentsWithStatus() : orca.listAllAgents().then((agents) => ({ agents, offlineEnvironments: [] })),
           orca.listEnvironments(),
         ]);
         reposCount = repos.length;
-        agentsCount = agents.filter((a) => !a.kind || a.kind === "chat").length;
+        agentsCount = agentsResult.agents.filter((a) => !a.kind || a.kind === "chat").length;
         environments = envs.map((e) => e.name);
+        offlineEnvironments = agentsResult.offlineEnvironments || [];
       } catch {
         /* ignore */
       }
       return sendJson(res, 200, {
-        connected: alive || environments.length > 0,
+        connected: alive || environments.some((name) => !offlineEnvironments.some((o) => o.name === name)),
         ...st,
         reposCount,
         agentsCount,
         environments,
+        offlineEnvironments,
         ...(backend ? { backend: backend.status() } : {}),
       });
     }
@@ -1043,18 +767,26 @@ export function createMockApiMiddleware(orca = null, backend = null) {
       if (!orca) return sendJson(res, 200, { environments: [] });
       try {
         const list = await orca.listEnvironments(true);
-        return sendJson(res, 200, {
-          environments: list.map((e) => ({
-            id: e.id,
-            name: e.name,
-            hostPlatform: e.hostPlatform ?? null,
-            endpoint: e.endpoints?.[0]?.endpoint ?? e.endpoint ?? null,
-            runtimeId: e.runtimeId ?? null,
-            createdAt: e.createdAt ?? null,
-            updatedAt: e.updatedAt ?? null,
-            lastUsedAt: e.lastUsedAt ?? null,
-          })),
-        });
+        const enriched = await Promise.all(
+          list.map(async (e) => {
+            const probe = orca.probeEnvironment
+              ? await orca.probeEnvironment(e.name)
+              : { online: null, error: null };
+            return {
+              id: e.id,
+              name: e.name,
+              hostPlatform: e.hostPlatform ?? null,
+              endpoint: e.endpoints?.[0]?.endpoint ?? e.endpoint ?? null,
+              runtimeId: e.runtimeId ?? null,
+              createdAt: e.createdAt ?? null,
+              updatedAt: e.updatedAt ?? null,
+              lastUsedAt: e.lastUsedAt ?? null,
+              online: probe.online,
+              error: probe.error,
+            };
+          }),
+        );
+        return sendJson(res, 200, { environments: enriched });
       } catch (err) {
         return sendJson(res, 502, { detail: err?.message || "orca environment list failed" });
       }
@@ -1172,78 +904,60 @@ export function createMockApiMiddleware(orca = null, backend = null) {
 
     // ── Orgs & Repos & Bots ──
     if ((path === "/repos" || path === "/orca/repos") && method === "GET") {
-      if (orca) {
-        try {
-          const rawRepos = await orca.listAllRepos();
-          if (rawRepos.length > 0) {
-            if (path === "/orca/repos") {
-              return sendJson(res, 200, {
-                repos: rawRepos.map((r) => {
-                  const base = r.displayName || r.path?.split("/").pop() || "";
-                  return {
-                    orcaRepoId: r.id,
-                    name: r._env ? `${r._env} · ${base}` : base,
-                    path: r.path || "",
-                    url: r.gitRemoteIdentity?.remoteUrl || "",
-                    ...(r._env ? { environment: r._env } : {}),
-                  };
-                }),
-              });
-            }
-            return sendJson(res, 200, {
-              repos: rawRepos.map((r) => {
-                const base = r.displayName || r.path?.split("/").pop() || "";
-                return {
-                  id: r.id,
-                  name: r._env ? `${r._env} · ${base}` : base,
-                  url: r.gitRemoteIdentity?.remoteUrl || "",
-                  bot: `${base || "repo"}.bot`,
-                };
-              }),
-            });
-          }
-        } catch {
-          /* fall through to in-memory fallback */
+      if (!orca) {
+        return sendJson(res, 503, { detail: "Orca bridge unavailable", repos: [] });
+      }
+      try {
+        const rawRepos = await orca.listAllRepos();
+        if (path === "/orca/repos") {
+          return sendJson(res, 200, {
+            repos: rawRepos.map((r) => {
+              const base = r.displayName || r.path?.split("/").pop() || "";
+              return {
+                orcaRepoId: r.id,
+                name: r._env ? `${r._env} · ${base}` : base,
+                path: r.path || "",
+                url: r.gitRemoteIdentity?.remoteUrl || "",
+                ...(r._env ? { environment: r._env } : {}),
+              };
+            }),
+          });
         }
-      }
-      if (path === "/repos") {
         return sendJson(res, 200, {
-          repos: store.orcaRepos.map((r) => ({ id: r.orcaRepoId, name: r.name, url: r.url, bot: `${r.name}.bot` })),
+          repos: rawRepos.map((r) => {
+            const base = r.displayName || r.path?.split("/").pop() || "";
+            return {
+              id: r.id,
+              name: r._env ? `${r._env} · ${base}` : base,
+              url: r.gitRemoteIdentity?.remoteUrl || "",
+              bot: `${base || "repo"}.bot`,
+            };
+          }),
         });
+      } catch (err) {
+        return sendJson(res, 503, { detail: err?.message || "Orca repos unavailable", repos: [] });
       }
-      return sendJson(res, 200, { repos: store.orcaRepos });
     }
 
     if (path === "/orgs/my/tasks" && method === "GET") {
-      if (orca) {
-        try {
-          const { tasks } = await orca.listAllTasks({ includeCompleted: true });
-          if (tasks.length > 0) {
-            return sendJson(res, 200, {
-              tasks: tasks.map((t) => ({
-                taskId: t.taskId,
-                title: t.title,
-                orgId: "org-main",
-                createdBy: t.requestedBy || "admin@agentos.local",
-                status: t.status,
-                result: t.result,
-              })),
-            });
-          }
-        } catch {
-          /* fall through */
-        }
+      if (!orca) {
+        return sendJson(res, 503, { detail: "Orca bridge unavailable", tasks: [] });
       }
-      return sendJson(res, 200, {
-        tasks: store.tasks.map((t) => ({
-          taskId: t.taskId,
-          title: t.title,
-          orgId: t.orgId,
-          createdBy: t.createdBy,
-          status: t.status,
-          result: t.result,
-        })),
-      });
+      try {
+        const { tasks } = await orca.listAllTasks({ includeCompleted: true });
+        return sendJson(res, 200, {
+          tasks: tasks.map((t) => ({
+            taskId: t.taskId,
+            title: t.title,
+            orgId: "org-main",
+            createdBy: t.requestedBy || "admin@agentos.local",
+            status: t.status,
+            result: t.result,
+          })),
+        });
+      } catch (err) {
+        return sendJson(res, 503, { detail: err?.message || "Orca tasks unavailable", tasks: [] });
+      }
     }
 
     if (path === "/orgs" && method === "GET") {
@@ -1355,82 +1069,79 @@ export function createMockApiMiddleware(orca = null, backend = null) {
 
     // ── Company Live / Gates / Tasks ──
     if (path === "/company/live" && method === "GET") {
-      if (orca) {
-        try {
-          const [alive, envs] = await Promise.all([orca.probeAlive(), orca.listEnvironments()]);
-          if (alive || envs.length > 0) {
-            const [allAgents, tasksRes] = await Promise.all([
-              orca.listAllAgents(),
-              orca.listAllTasks({ includeCompleted: true }).catch(() => ({ tasks: [] })),
-            ]);
-            const chatAgents = allAgents.filter((a) => !a.kind || a.kind === "chat");
-            const bots = attachTaskCounts(mapOrcaAgentsToBots(chatAgents), tasksRes.tasks || []);
-            return sendJson(res, 200, {
-              ts: Date.now(),
-              source: "orca",
-              bots,
-            });
-          }
-        } catch {
-          /* orcad unreachable — fall through */
-        }
+      if (!orca) {
+        return sendJson(res, 503, { detail: "Orca bridge unavailable", bots: [] });
       }
-      return sendJson(res, 200, {
-        ts: Date.now(),
-        source: "db",
-        bots: attachTaskCounts(store.bots.filter((b) => !b.kind || b.kind === "chat"), store.tasks),
-      });
+      try {
+        const [alive, envs] = await Promise.all([orca.probeAlive(), orca.listEnvironments()]);
+        if (!alive && envs.length === 0) {
+          return sendJson(res, 503, { detail: "Orca runtime unreachable", bots: [] });
+        }
+        const [agentsRes, tasksRes] = await Promise.all([
+          orca.listAllAgentsWithStatus
+            ? orca.listAllAgentsWithStatus()
+            : orca.listAllAgents().then((agents) => ({ agents, offlineEnvironments: [], localError: null })),
+          orca.listAllTasks({ includeCompleted: true }).catch(() => ({ tasks: [] })),
+        ]);
+        const offline = agentsRes.offlineEnvironments || [];
+        const degradedParts = [];
+        if (agentsRes.localError && !alive) degradedParts.push(`local: ${agentsRes.localError}`);
+        for (const o of offline) degradedParts.push(`${o.name}: ${o.error}`);
+        const chatAgents = agentsRes.agents.filter((a) => !a.kind || a.kind === "chat");
+        const bots = attachTaskCounts(mapOrcaAgentsToBots(chatAgents), tasksRes.tasks || []);
+        return sendJson(res, 200, {
+          ts: Date.now(),
+          source: "orca",
+          bots,
+          ...(degradedParts.length > 0 ? { degraded: degradedParts.join(" · "), offlineEnvironments: offline } : {}),
+        });
+      } catch (err) {
+        return sendJson(res, 503, {
+          detail: err instanceof Error ? err.message : "Orca runtime unavailable",
+          bots: [],
+        });
+      }
     }
 
     if (path === "/orca/bots" && method === "GET") {
-      if (orca) {
-        try {
-          const allAgents = await orca.listAllAgents().catch(() => []);
-          const chatAgents = allAgents.filter((a) => !a.kind || a.kind === "chat");
-          const bots = mapOrcaAgentsToBots(chatAgents).map((b) => ({
-            id: b.id,
-            name: b.name,
-            kind: b.kind,
-            agent: b.agent || null,
-            status: b.status,
-            repo: b.repo || "",
-            environment: b.environment || null,
-          }));
-          return sendJson(res, 200, { source: "orca", bots });
-        } catch {
-          /* fall through */
-        }
+      if (!orca) {
+        return sendJson(res, 503, { detail: "Orca bridge unavailable", bots: [] });
       }
-      return sendJson(res, 200, {
-        source: "db",
-        bots: store.bots
-          .filter((b) => !b.kind || b.kind === "chat")
-          .map((b) => ({
-            id: b.id,
-            name: b.name,
-            kind: b.kind || "chat",
-            agent: null,
-            status: b.status || "idle",
-            repo: b.repo || "",
-            environment: null,
-          })),
-      });
+      try {
+        const allAgents = await orca.listAllAgents();
+        const chatAgents = allAgents.filter((a) => !a.kind || a.kind === "chat");
+        const bots = mapOrcaAgentsToBots(chatAgents).map((b) => ({
+          id: b.id,
+          name: b.name,
+          kind: b.kind,
+          agent: b.agent || null,
+          status: b.status,
+          repo: b.repo || "",
+          environment: b.environment || null,
+        }));
+        return sendJson(res, 200, { source: "orca", bots });
+      } catch (err) {
+        return sendJson(res, 503, {
+          detail: err instanceof Error ? err.message : "Orca bots unavailable",
+          bots: [],
+        });
+      }
     }
 
     if (path === "/company/gates" && method === "GET") {
-      if (orca) {
-        try {
-          const [alive, envs] = await Promise.all([orca.probeAlive(), orca.listEnvironments()]);
-          if (alive || envs.length > 0) {
-            const orcaGates = await orca.listAllGates().catch(() => []);
-            return sendJson(res, 200, { ts: "", gates: orcaGates, count: orcaGates.length });
-          }
-        } catch {
-          /* fall back to local store */
-        }
+      if (!orca) {
+        return sendJson(res, 503, { detail: "Orca bridge unavailable", gates: [], count: 0 });
       }
-      const storeGates = store.getGates();
-      return sendJson(res, 200, { ts: "", gates: storeGates, count: storeGates.length });
+      try {
+        const orcaGates = await orca.listAllGates();
+        return sendJson(res, 200, { ts: "", gates: orcaGates, count: orcaGates.length });
+      } catch (err) {
+        return sendJson(res, 503, {
+          detail: err instanceof Error ? err.message : "Orca gates unavailable",
+          gates: [],
+          count: 0,
+        });
+      }
     }
 
     if (path === "/company/gates" && method === "POST") {
@@ -1510,19 +1221,19 @@ export function createMockApiMiddleware(orca = null, backend = null) {
 
     if (path === "/company/tasks" && method === "GET") {
       const includeCompleted = url.searchParams.get("all") !== "0";
-      if (orca) {
-        try {
-          const { tasks, runs } = await orca.listAllTasks({ includeCompleted });
-          const alive = await orca.probeAlive();
-          if (alive || tasks.length > 0 || runs.length > 0) {
-            return sendJson(res, 200, { ts: "", tasks, count: tasks.length, runs });
-          }
-        } catch {
-          /* fall through */
-        }
+      if (!orca) {
+        return sendJson(res, 503, { detail: "Orca bridge unavailable", tasks: [], count: 0 });
       }
-      const list = includeCompleted ? store.tasks : store.tasks.filter((t) => t.status !== "completed" && t.status !== "cancelled");
-      return sendJson(res, 200, { ts: "", tasks: list, count: list.length });
+      try {
+        const { tasks, runs } = await orca.listAllTasks({ includeCompleted });
+        return sendJson(res, 200, { ts: "", tasks, count: tasks.length, runs });
+      } catch (err) {
+        return sendJson(res, 503, {
+          detail: err instanceof Error ? err.message : "Orca tasks unavailable",
+          tasks: [],
+          count: 0,
+        });
+      }
     }
 
     if (path === "/company/tasks" && method === "POST") {
@@ -1751,23 +1462,21 @@ export function createMockApiMiddleware(orca = null, backend = null) {
     const botTasksMatch = path.match(/^\/bots\/([^/]+)\/tasks$/);
     if (botTasksMatch && method === "GET") {
       const botId = decodeURIComponent(botTasksMatch[1]);
-      if (orca) {
-        try {
-          const [{ tasks }, allAgents] = await Promise.all([
-            orca.listAllTasks({ includeCompleted: true }),
-            orca.listAllAgents().catch(() => []),
-          ]);
-          const sids = new Set(resolveSessionIdsForBot(botId, allAgents, store.bots));
-          sids.add(botId);
-          const forBot = tasks.filter((t) => sids.has(t.botId) || t.botName === botId);
-          if (forBot.length > 0 || allAgents.length > 0) return sendJson(res, 200, { tasks: forBot });
-        } catch {
-          /* fall through */
-        }
+      if (!orca) {
+        return sendJson(res, 503, { detail: "Orca bridge unavailable", tasks: [] });
       }
-      const sids = new Set(resolveSessionIdsForBot(botId, [], store.bots));
-      sids.add(botId);
-      return sendJson(res, 200, { tasks: store.tasks.filter((t) => sids.has(t.botId)) });
+      try {
+        const [{ tasks }, allAgents] = await Promise.all([
+          orca.listAllTasks({ includeCompleted: true }),
+          orca.listAllAgents().catch(() => []),
+        ]);
+        const sids = new Set(resolveSessionIdsForBot(botId, allAgents, []));
+        sids.add(botId);
+        const forBot = tasks.filter((t) => sids.has(t.botId) || t.botName === botId);
+        return sendJson(res, 200, { tasks: forBot });
+      } catch (err) {
+        return sendJson(res, 503, { detail: err?.message || "Orca tasks unavailable", tasks: [] });
+      }
     }
 
     function entriesToMessages(entries) {
@@ -2284,18 +1993,17 @@ export function createMockApiMiddleware(orca = null, backend = null) {
     // ── Analytics Summary (real fleet/task/gate/ticket metrics) ──
     if (path === "/analytics/summary" && method === "GET") {
       if (!requireAuth(req, res, store)) return;
-      let source = "db";
-      let bots = store.bots.filter((b) => !b.kind || b.kind === "chat");
-      let tasks = store.tasks;
-      let gates = [...store.getGates()];
-      let reposCount = store.orcaRepos.length;
+      let source = "orca";
+      let bots = [];
+      let tasks = [];
+      let gates = [];
+      let reposCount = 0;
       let rawAgents = [];
 
       if (orca) {
         try {
           const [alive, envs] = await Promise.all([orca.probeAlive(), orca.listEnvironments()]);
           if (alive || envs.length > 0) {
-            source = "orca";
             const [allAgents, tasksRes, orcaGates, orcaRepos] = await Promise.all([
               orca.listAllAgents().catch(() => []),
               orca.listAllTasks({ includeCompleted: true }).catch(() => ({ tasks: [] })),
@@ -2310,12 +2018,8 @@ export function createMockApiMiddleware(orca = null, backend = null) {
             reposCount = orcaRepos.length;
           }
         } catch {
-          /* fall back to local store */
+          /* keep empty live state */
         }
-      }
-
-      if (source === "db") {
-        bots = attachTaskCounts(bots, tasks);
       }
 
       const fleet = {
@@ -2420,9 +2124,9 @@ export function createMockApiMiddleware(orca = null, backend = null) {
       const memRssMb = Math.round(process.memoryUsage().rss / 1_048_576);
       const totalMemMb = Math.round(os.totalmem() / 1_048_576);
       let orcaConnected = false;
-      let bots = store.bots.filter((b) => !b.kind || b.kind === "chat");
-      let tasks = store.tasks;
-      let pendingGates = store.getGates().length;
+      let bots = [];
+      let tasks = [];
+      let pendingGates = 0;
 
       if (orca) {
         try {

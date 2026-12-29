@@ -32,6 +32,7 @@ const msgs = defineMessages({
   copy: { id: "shell.pair.copy", defaultMessage: "Sao chép", description: "Nút copy pairing URL" },
   copied: { id: "shell.pair.copied", defaultMessage: "Đã chép!", description: "Đã sao chép pairing URL" },
   loadErr: { id: "shell.pair.load-err", defaultMessage: "Không tải được danh sách host đã ghép nối", description: "Lỗi tải danh sách" },
+  offline: { id: "shell.pair.offline", defaultMessage: "Mất kết nối", description: "Trạng thái host Orca từ xa đang offline" },
 });
 
 export function PairHostPanel({ autoFocus = false }: { autoFocus?: boolean }) {
@@ -208,14 +209,31 @@ export function PairHostPanel({ autoFocus = false }: { autoFocus?: boolean }) {
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                      <span
+                        className={`h-2 w-2 shrink-0 rounded-full ${
+                          env.online === true
+                            ? "bg-emerald-400"
+                            : env.online === false
+                              ? "bg-rose-400"
+                              : "bg-slate-400"
+                        }`}
+                        aria-hidden="true"
+                      />
                       <span className="truncate text-sm font-semibold bbgo-text">{env.name}</span>
                       {env.hostPlatform && (
                         <span className="bbgo-chip text-[10px]">{env.hostPlatform}</span>
                       )}
+                      {env.online === false && (
+                        <span className="font-mono text-[10px] text-rose-300">{t(msgs.offline)}</span>
+                      )}
                     </div>
                     {env.endpoint && (
                       <p className="mt-0.5 truncate font-mono text-xs bbgo-muted">{env.endpoint}</p>
+                    )}
+                    {env.online === false && env.error && (
+                      <p className="mt-0.5 text-[11px] text-rose-300/90" data-testid={`pair-env-error-${selector}`}>
+                        {env.error}
+                      </p>
                     )}
                   </div>
                   <button
