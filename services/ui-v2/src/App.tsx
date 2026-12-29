@@ -21,6 +21,16 @@ import { TelemetryPiP } from "@/components/company/TelemetryPiP";
 import { SimulationOrchestrator } from "@/components/company/SimulationOrchestrator";
 import { AnalyticsDashboard } from "@/components/company/AnalyticsDashboard";
 import { SelfHealingWatchdogPanel } from "@/components/company/SelfHealingWatchdogPanel";
+import { DevDesk } from "@/pages/DevDesk";
+import {
+  DEFAULT_DESK_STATE,
+  applyLayoutPreset,
+  jumpToDeskPanel,
+  loadDeskState,
+  saveDeskState,
+  type DeskLayoutPreset,
+  type DeskState,
+} from "@/lib/devDesk";
 
 const msgs = defineMessages({
   logout: { id: "shell.logout", defaultMessage: "Đăng xuất", description: "Nút đăng xuất" },
@@ -34,6 +44,8 @@ const msgs = defineMessages({
   orgPick: { id: "shell.orgs.pick", defaultMessage: "Chọn dự án", description: "Aria-label org switcher" },
   backToMap: { id: "shell.map.back", defaultMessage: "Bản đồ", description: "Nút quay lại bản đồ" },
   office: { id: "shell.office.nav", defaultMessage: "Văn phòng 3D", description: "Nút mở văn phòng ảo 3D" },
+  desk: { id: "shell.desk.nav", defaultMessage: "Bàn làm việc", description: "Nút mở Bàn làm việc Dev" },
+  returnDesk: { id: "shell.desk.return", defaultMessage: "← Bàn làm việc", description: "Nút quay lại Bàn làm việc sau khi nhảy sang 3D/Map" },
   newTicket: { id: "shell.ticket.new", defaultMessage: "Tạo ticket", description: "Nút mở form tạo ticket harness" },
   cmdk: { id: "shell.cmdk.open", defaultMessage: "Tìm nhanh", description: "Nút mở Command Palette trên thanh điều hướng" },
   defaultOrgName: { id: "shell.orgs.default-name", defaultMessage: "Dự án chính", description: "Tên org mặc định tự tạo khi admin chưa có org nào" },
@@ -77,7 +89,7 @@ export default function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [selectedId, selectId] = useState<string | null>(null);
   const [filter, setFilter] = useState<OrcaStatus | "all">("all");
-  const [view, setView] = useState<"map" | "office" | "tickets" | "settings" | "analytics">("office");
+  const [view, setView] = useState<"map" | "office" | "desk" | "tickets" | "settings" | "analytics">("office");
   const [settingsSection, setSettingsSection] = useState<"orgs" | "webhook" | undefined>(undefined);
   const [focusedTicketId, setFocusedTicketId] = useState<string | null>(null);
   const [panelInitMode, setPanelInitMode] = useState<"chat" | "task" | null>(null);
@@ -93,6 +105,8 @@ export default function App() {
   const [inboxItems, setInboxItems] = useState<ActivityItem[]>(() => loadActivityInbox());
   const [soundMuted, setSoundMutedState] = useState<boolean>(() => isSoundMuted());
   const [topBarVisible, setTopBarVisible] = useState(false);
+  const [deskState, setDeskState] = useState<DeskState>(DEFAULT_DESK_STATE);
+  const [cameFromDesk, setCameFromDesk] = useState(false);
   const [gates, setGates] = useState<PendingGate[]>([]);
   const [findings, setFindings] = useState<WatchFinding[]>([]);
   const [sentGateIds, setSentGateIds] = useState<Set<string>>(new Set());
@@ -101,11 +115,31 @@ export default function App() {
   const [activeOrgId, setActiveOrgId] = useState<string>("");
   const snap = useCompanySnapshot();
   const isMobile = useIsMobile();
-  const viewHistoryRef = useRef<Array<"map" | "office" | "tickets" | "settings" | "analytics">>([]);
+  const viewHistoryRef = useRef<Array<"map" | "office" | "desk" | "tickets" | "settings" | "analytics">>([]);
 
-  const navigateView = useCallback((next: "map" | "office" | "tickets" | "settings" | "analytics") => {
+  const deskUserKey = me?.email ?? null;
+  useEffect(() => {
+    if (!deskUserKey) return;
+    setDeskState(loadDeskState(deskUserKey));
+  }, [deskUserKey]);
+
+  const updateDeskState = useCallback(
+    (updater: (prev: DeskState) => DeskState) => {
+      setDeskState((prev) => {
+        const next = updater(prev);
+        if (deskUserKey) saveDeskState(deskUserKey, next);
+        return next;
+      });
+    },
+    [deskUserKey],
+  );
+
+  const navigateView = useCallback((next: "map" | "office" | "desk" | "tickets" | "settings" | "analytics") => {
     if (next === "settings") {
       setSettingsSection(undefined);
+    }
+    if (next === "desk") {
+      setCameFromDesk(false);
     }
     setView((prev) => {
       if (prev === next) return prev;
@@ -116,6 +150,20 @@ export default function App() {
       return next;
     });
   }, []);
+
+  const jumpFromDeskTo = useCallback((targetView: "office" | "map", botId: string) => {
+    setCameFromDesk(true);
+    selectId(botId);
+    setView(targetView);
+  }, []);
+
+  const handleApplyDeskPreset = useCallback(
+    (preset: DeskLayoutPreset) => {
+      updateDeskState((prev) => applyLayoutPreset(prev, preset));
+      navigateView("desk");
+    },
+    [navigateView, updateDeskState],
+  );
 
   const openWebhookSettings = useCallback(() => {
     setSettingsSection("webhook");
@@ -304,6 +352,19 @@ export default function App() {
     [sessionToBotId],
   );
 
+  const handleOpenBotInDeskPanel = useCallback(
+    (botId: string) => {
+      const mapped = sessionToBotId.get(botId) ?? botId;
+      const bot = data?.bots.find((b) => b.id === mapped);
+      const preferredSessionId = bot?.sessions?.[0]?.sessionId ?? null;
+      updateDeskState((prev) =>
+        jumpToDeskPanel(prev, { botId: mapped, sessionId: preferredSessionId }, { openInNew: true }).state,
+      );
+      navigateView("desk");
+    },
+    [data?.bots, navigateView, sessionToBotId, updateDeskState],
+  );
+
   const openTicket = useCallback(
     (ticketId: string) => {
       setFocusedTicketId(ticketId);
@@ -480,6 +541,11 @@ export default function App() {
             {t(msgs.cmdk)} <span className="ml-1 font-mono text-[10px] opacity-75" aria-hidden>{KEYCAP_CMDK}</span>
           </button>
           <span className="bbgo-divider" aria-hidden />
+          {view !== "desk" && (
+            <button onClick={() => navigateView("desk")} className="bbgo-chip" data-testid="desk-nav-btn">
+              {t(msgs.desk)}
+            </button>
+          )}
           {view !== "map" && (
             <button onClick={() => navigateView("map")} className="bbgo-chip" data-testid="map-nav-btn">
               {t(msgs.backToMap)}
@@ -610,6 +676,29 @@ export default function App() {
             </div>
           )}
         </div>
+      ) : view === "desk" ? (
+        <div key="desk" className="agentos-view-enter flex min-h-0 flex-1 overflow-hidden">
+          <DevDesk
+            me={me}
+            orgId={activeOrg?.id}
+            bots={data?.bots ?? []}
+            gates={scopedGates}
+            findings={scopedFindings}
+            sentGateIds={sentGateIds}
+            gateDeliveries={gateDeliveries}
+            sessionToBotId={sessionToBotId}
+            deskState={deskState}
+            onChangeDeskState={updateDeskState}
+            onResolveGate={handleResolveGate}
+            onOpenTicket={(ticketId) => {
+              setCameFromDesk(true);
+              openTicket(ticketId);
+            }}
+            onJump3D={(botId) => jumpFromDeskTo("office", botId)}
+            onJumpMap={(botId) => jumpFromDeskTo("map", botId)}
+            onOpenSelfHeal={() => setShowWatchdogModal(true)}
+          />
+        </div>
       ) : view === "tickets" ? (
         <div key="tickets" className="agentos-view-enter min-h-0 flex-1 overflow-hidden px-4 pb-4">
           <TicketBoard
@@ -667,6 +756,17 @@ export default function App() {
       </div>
       )}
 
+      {cameFromDesk && view !== "desk" && (
+        <button
+          type="button"
+          onClick={() => navigateView("desk")}
+          className="fixed left-4 top-14 z-30 cursor-pointer rounded-full border border-cyan-300/45 bg-[#0b1220]/90 px-3 py-1.5 text-xs font-medium text-cyan-100 shadow-lg backdrop-blur-md hover:bg-cyan-500/20"
+          data-testid="return-to-desk-btn"
+        >
+          {t(msgs.returnDesk)}
+        </button>
+      )}
+
       {isMobile && (view === "office" || view === "map") && selected && (
         <MobileBottomSheet
           open={Boolean(selected)}
@@ -699,6 +799,9 @@ export default function App() {
         onOpenSelfHeal={() => setShowWatchdogModal(true)}
         soundMuted={soundMuted}
         onToggleSound={handleToggleSound}
+        deskPresets={deskState.layoutPresets}
+        onOpenBotInDeskPanel={handleOpenBotInDeskPanel}
+        onApplyDeskPreset={handleApplyDeskPreset}
       />
 
       <ActivityToastFeed
@@ -716,8 +819,14 @@ export default function App() {
         open={inboxOpen}
         onClose={() => setInboxOpen(false)}
         items={inboxItems}
+        gates={scopedGates}
+        findings={scopedFindings}
+        sessionToBotId={sessionToBotId}
+        defaultFilter={scopedGates.length > 0 ? "gate" : "all"}
         onMarkAllRead={handleMarkAllRead}
         onSelectItem={handleSelectInboxItem}
+        onSelectBot={(botId, opts) => openBotChat(botId, opts)}
+        onSelectTicket={openTicket}
       />
 
       <TelemetryPiP

@@ -1491,6 +1491,7 @@ export function createOrcaBridge(opts = {}) {
           question: g.question || "",
           options,
           createdAt: g.created_at || g.createdAt || null,
+          priority: g.priority ?? null,
           botId,
           botName: botAgent ? agentDisplayName(botAgent) : null,
           environment: envName,

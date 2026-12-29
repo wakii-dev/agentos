@@ -12,6 +12,7 @@ import { BOT_PERSONALITIES } from "./personalities";
 
 const navMsgs = defineMessages({
   map: { id: "shell.office.nav-map", defaultMessage: "Bản đồ", description: "Nút chuyển sang Bản đồ từ thanh nổi Văn phòng 3D" },
+  desk: { id: "shell.office.nav-desk", defaultMessage: "Bàn Dev", description: "Nút chuyển sang Bàn làm việc Dev từ thanh nổi Văn phòng 3D" },
   tickets: { id: "shell.office.nav-tickets", defaultMessage: "Tickets", description: "Nút chuyển sang Ticket Board từ thanh nổi Văn phòng 3D" },
   analytics: { id: "shell.office.nav-analytics", defaultMessage: "Analytics", description: "Nút mở bảng thống kê Analytics từ thanh nổi Văn phòng 3D" },
   selfHeal: { id: "shell.office.nav-self-heal", defaultMessage: "Self-Heal", description: "Nút mở bảng tự phục hồi Watchdog từ thanh nổi Văn phòng 3D" },
@@ -35,7 +36,7 @@ interface VirtualOfficeProps {
   soundMuted?: boolean;
   topBarVisible?: boolean;
   onToggleTopBar?: () => void;
-  onNavigateView?: (view: "map" | "tickets" | "analytics" | "settings") => void;
+  onNavigateView?: (view: "desk" | "map" | "tickets" | "analytics" | "settings") => void;
   onOpenSelfHeal?: () => void;
   onOpenInbox?: () => void;
   onToggleSound?: () => void;
@@ -685,6 +686,14 @@ export function VirtualOffice({
       >
         {onNavigateView && (
           <>
+            <button
+              type="button"
+              onClick={() => onNavigateView("desk")}
+              className="cursor-pointer rounded-full px-2.5 py-1 font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
+              data-testid="office-nav-desk"
+            >
+              {t(navMsgs.desk)}
+            </button>
             <button
               type="button"
               onClick={() => onNavigateView("map")}

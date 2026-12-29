@@ -647,6 +647,18 @@
     "defaultMessage": "{n} Cần bạn",
     "description": "Nhãn báo gate chờ trên dòng bot trong Command Palette"
   },
+  "shell.cmdk.desk-open-new": {
+    "defaultMessage": "Mở panel mới: {bot}",
+    "description": "Hành động mở bot trong một panel mới tại Bàn làm việc Dev"
+  },
+  "shell.cmdk.desk-preset-apply": {
+    "defaultMessage": "Áp dụng preset: {name}",
+    "description": "Hành động áp dụng preset bố cục Bàn làm việc Dev"
+  },
+  "shell.cmdk.desk-preset-sub": {
+    "defaultMessage": "Bố cục {mode} · {n} panel",
+    "description": "Phụ đề preset bố cục trong Command Palette"
+  },
   "shell.cmdk.empty": {
     "defaultMessage": "Không tìm thấy kết quả khớp",
     "description": "Trống kết quả tìm kiếm Command Palette"
@@ -662,6 +674,10 @@
   "shell.cmdk.kind-bot": {
     "defaultMessage": "Bot",
     "description": "Nhãn kết quả Bot"
+  },
+  "shell.cmdk.kind-desk": {
+    "defaultMessage": "Bàn làm việc",
+    "description": "Nhãn hành động nhanh Bàn làm việc Dev"
   },
   "shell.cmdk.kind-gate": {
     "defaultMessage": "Cần bạn",
@@ -715,6 +731,10 @@
     "defaultMessage": "Mở Analytics Fleet",
     "description": "Lệnh chuyển sang bảng thống kê Analytics"
   },
+  "shell.cmdk.view-desk": {
+    "defaultMessage": "Mở Bàn làm việc Dev",
+    "description": "Lệnh chuyển sang Bàn làm việc Dev"
+  },
   "shell.cmdk.view-map": {
     "defaultMessage": "Mở Bản đồ 2D",
     "description": "Lệnh chuyển sang Bản đồ 2D"
@@ -759,6 +779,398 @@
     "defaultMessage": "Sơ đồ DAG Node Graph — Ticket #{id}",
     "description": "Tiêu đề modal sơ đồ DAG"
   },
+  "shell.desk.add-panel": {
+    "defaultMessage": "+ Thêm panel",
+    "description": "Thêm panel mới trên thanh bố cục"
+  },
+  "shell.desk.alert-error": {
+    "defaultMessage": "Lỗi",
+    "description": "Nhãn cảnh báo lỗi/chặn trên viền panel"
+  },
+  "shell.desk.alert-gate": {
+    "defaultMessage": "Gate {n}",
+    "description": "Nhãn gate chờ duyệt trên viền panel"
+  },
+  "shell.desk.alert-new": {
+    "defaultMessage": "Mới",
+    "description": "Nhãn hoạt động mới chưa đọc trên viền panel"
+  },
+  "shell.desk.approve": {
+    "defaultMessage": "Duyệt",
+    "description": "Duyệt nhanh gate"
+  },
+  "shell.desk.ask-bot": {
+    "defaultMessage": "Hỏi bot",
+    "description": "Mở chat bot kèm nội dung lỗi"
+  },
+  "shell.desk.ask-bot-prompt": {
+    "defaultMessage": "Hãy kiểm tra lỗi sau và đề xuất cách sửa: {err}",
+    "description": "Mẫu câu hỏi tự động gửi bot về lỗi"
+  },
+  "shell.desk.bot-offline": {
+    "defaultMessage": "Bot hiện không có trong danh sách live",
+    "description": "Thông báo khi bot của panel bị offline"
+  },
+  "shell.desk.broadcast-all": {
+    "defaultMessage": "Chọn tất cả",
+    "description": "Nút chọn toàn bộ panel đang mở để gửi hàng loạt"
+  },
+  "shell.desk.broadcast-cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Nút huỷ gửi lệnh hàng loạt rủi ro"
+  },
+  "shell.desk.broadcast-confirm": {
+    "defaultMessage": "Vẫn gửi hàng loạt",
+    "description": "Nút xác nhận gửi lệnh hàng loạt rủi ro"
+  },
+  "shell.desk.broadcast-ph": {
+    "defaultMessage": "Nhập lệnh hoặc câu hỏi gửi tới các panel đã chọn…",
+    "description": "Placeholder thanh gửi hàng loạt"
+  },
+  "shell.desk.broadcast-result": {
+    "defaultMessage": "Đã gửi {ok}/{total} panel.",
+    "description": "Thông báo kết quả gửi lệnh hàng loạt"
+  },
+  "shell.desk.broadcast-risk-warn": {
+    "defaultMessage": "Có terminal worker trong danh sách nhận lệnh rủi ro cao. Vẫn gửi?",
+    "description": "Cảnh báo an toàn trước khi gửi hàng loạt lệnh nguy hiểm tới terminal"
+  },
+  "shell.desk.broadcast-send": {
+    "defaultMessage": "Gửi ({n})",
+    "description": "Nút gửi lệnh hàng loạt tới n panel"
+  },
+  "shell.desk.broadcast-toggle": {
+    "defaultMessage": "Gửi hàng loạt",
+    "description": "Nút mở thanh gửi lệnh hàng loạt"
+  },
+  "shell.desk.cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Huỷ task"
+  },
+  "shell.desk.clear-search": {
+    "defaultMessage": "Xoá từ khoá",
+    "description": "Nút xoá nhanh từ khoá tìm kiếm"
+  },
+  "shell.desk.close-panel": {
+    "defaultMessage": "Đóng",
+    "description": "Đóng panel"
+  },
+  "shell.desk.collapse-list": {
+    "defaultMessage": "Thu gọn",
+    "description": "Thu gọn cột danh sách trái"
+  },
+  "shell.desk.drag-panel-tip": {
+    "defaultMessage": "Kéo để đổi vị trí panel",
+    "description": "Tooltip tay kéo hoán đổi vị trí panel"
+  },
+  "shell.desk.empty-bots": {
+    "defaultMessage": "Không có bot khớp bộ lọc hiện tại.",
+    "description": "Trạng thái trống danh sách bot khi lọc"
+  },
+  "shell.desk.empty-panels-hint": {
+    "defaultMessage": "Chọn một task, gate, lỗi hoặc bot ở cột bên trái để theo dõi và tương tác trực tiếp ngay tại đây.",
+    "description": "Gợi ý khi chưa mở panel"
+  },
+  "shell.desk.empty-panels-title": {
+    "defaultMessage": "Chưa mở phiên nào",
+    "description": "Tiêu đề khi chưa mở panel chat/terminal"
+  },
+  "shell.desk.empty-scope-action": {
+    "defaultMessage": "Xem toàn dự án",
+    "description": "Nút mở rộng sang toàn dự án khi trống"
+  },
+  "shell.desk.empty-work": {
+    "defaultMessage": "Chưa có việc khớp bộ lọc hiện tại.",
+    "description": "Trạng thái trống danh sách việc"
+  },
+  "shell.desk.expand-list": {
+    "defaultMessage": "Mở cột việc",
+    "description": "Mở lại cột danh sách trái"
+  },
+  "shell.desk.filter-summary": {
+    "defaultMessage": "{work} mục · {bots} bot",
+    "description": "Tóm tắt số mục và bot khớp bộ lọc trên header"
+  },
+  "shell.desk.jump-3d": {
+    "defaultMessage": "3D",
+    "description": "Nhảy camera tới bot trong Văn phòng 3D"
+  },
+  "shell.desk.jump-map": {
+    "defaultMessage": "Map",
+    "description": "Nhảy tới bot trên Bản đồ 2D"
+  },
+  "shell.desk.layout-1": {
+    "defaultMessage": "1 cột",
+    "description": "Bố cục 1 cột"
+  },
+  "shell.desk.layout-2": {
+    "defaultMessage": "2 cột dọc",
+    "description": "Bố cục 2 cột dọc song song"
+  },
+  "shell.desk.layout-3": {
+    "defaultMessage": "Lưới 3",
+    "description": "Bố cục lưới 3 panel (1 chính + 2 phụ)"
+  },
+  "shell.desk.layout-4": {
+    "defaultMessage": "Lưới 4",
+    "description": "Bố cục lưới 4 panel (2×2)"
+  },
+  "shell.desk.layout-label": {
+    "defaultMessage": "Bố cục",
+    "description": "Nhãn chọn bố cục multi-panel"
+  },
+  "shell.desk.load-error": {
+    "defaultMessage": "Không tải được danh sách task",
+    "description": "Lỗi tải task trên Bàn làm việc"
+  },
+  "shell.desk.maximize": {
+    "defaultMessage": "Phóng to",
+    "description": "Phóng to panel"
+  },
+  "shell.desk.more-actions": {
+    "defaultMessage": "Thao tác khác",
+    "description": "Nút mở menu thao tác phụ của panel"
+  },
+  "shell.desk.nav": {
+    "defaultMessage": "Bàn làm việc",
+    "description": "Nút mở Bàn làm việc Dev"
+  },
+  "shell.desk.new-panel": {
+    "defaultMessage": "+ Panel",
+    "description": "Mở thêm panel mới"
+  },
+  "shell.desk.open": {
+    "defaultMessage": "Mở",
+    "description": "Mở vào panel đang chọn"
+  },
+  "shell.desk.open-board": {
+    "defaultMessage": "Board →",
+    "description": "Mở ticket trên Ticket Board"
+  },
+  "shell.desk.open-first-bot": {
+    "defaultMessage": "Mở bot đầu tiên",
+    "description": "Nút mở nhanh bot đầu tiên"
+  },
+  "shell.desk.panel-full": {
+    "defaultMessage": "Đã mở đủ 4 panel và tất cả đang ghim — hãy bỏ ghim hoặc đóng 1 panel để mở thêm.",
+    "description": "Thông báo khi cả 4 panel đều bị ghim"
+  },
+  "shell.desk.pause-live": {
+    "defaultMessage": "Tạm dừng",
+    "description": "Tạm dừng làm mới live panel"
+  },
+  "shell.desk.pick-bot": {
+    "defaultMessage": "Chọn bot để mở panel",
+    "description": "Aria label chọn bot khi mở panel mới"
+  },
+  "shell.desk.pin-bot": {
+    "defaultMessage": "Ghim",
+    "description": "Ghim bot hoặc repo"
+  },
+  "shell.desk.pin-panel": {
+    "defaultMessage": "Ghim panel",
+    "description": "Khoá panel không bị ghi đè khi Jump"
+  },
+  "shell.desk.pinned-label": {
+    "defaultMessage": "Ghim",
+    "description": "Nhãn ngắn panel đang ghim"
+  },
+  "shell.desk.preset-active-badge": {
+    "defaultMessage": "Mặc định: {name}",
+    "description": "Nhãn preset mặc định đang kích hoạt trên header"
+  },
+  "shell.desk.preset-apply": {
+    "defaultMessage": "Áp dụng",
+    "description": "Nút áp dụng preset bố cục"
+  },
+  "shell.desk.preset-default": {
+    "defaultMessage": "Mặc định",
+    "description": "Nhãn preset tự động khôi phục khi mở phiên mới"
+  },
+  "shell.desk.preset-delete": {
+    "defaultMessage": "Xoá",
+    "description": "Xoá preset bố cục đã lưu"
+  },
+  "shell.desk.preset-empty": {
+    "defaultMessage": "Chưa có preset nào được lưu.",
+    "description": "Trạng thái trống danh sách preset bố cục"
+  },
+  "shell.desk.preset-name-ph": {
+    "defaultMessage": "Tên preset (ví dụ: Debug 2 cột)…",
+    "description": "Placeholder nhập tên preset bố cục"
+  },
+  "shell.desk.preset-save-btn": {
+    "defaultMessage": "Lưu preset",
+    "description": "Nút lưu bố cục multi-panel hiện tại làm preset mặc định"
+  },
+  "shell.desk.preset-save-custom": {
+    "defaultMessage": "Lưu",
+    "description": "Nút lưu preset với tên tự đặt"
+  },
+  "shell.desk.preset-saved": {
+    "defaultMessage": "Đã lưu preset “{name}” — tự khôi phục trong phiên làm việc sau.",
+    "description": "Thông báo sau khi lưu preset bố cục vào localStorage"
+  },
+  "shell.desk.preset-saved-short": {
+    "defaultMessage": "Đã lưu ✓",
+    "description": "Phản hồi ngắn sau khi lưu preset bố cục"
+  },
+  "shell.desk.preset-set-default": {
+    "defaultMessage": "Đặt mặc định",
+    "description": "Đặt preset tự khôi phục ở phiên sau"
+  },
+  "shell.desk.preset-unset-default": {
+    "defaultMessage": "Bỏ mặc định",
+    "description": "Bỏ tự khôi phục preset ở phiên sau"
+  },
+  "shell.desk.presets-btn": {
+    "defaultMessage": "Preset",
+    "description": "Nút mở danh sách preset bố cục đã lưu"
+  },
+  "shell.desk.quick-dispatch": {
+    "defaultMessage": "+ Giao việc nhanh",
+    "description": "Nút bật form giao việc nhanh"
+  },
+  "shell.desk.quick-dispatch-ph": {
+    "defaultMessage": "Tiêu đề | Đặc tả task…",
+    "description": "Placeholder nhập nhanh task"
+  },
+  "shell.desk.quick-dispatch-submit": {
+    "defaultMessage": "Giao task",
+    "description": "Nút gửi giao việc nhanh"
+  },
+  "shell.desk.refresh-now": {
+    "defaultMessage": "Làm mới",
+    "description": "Làm mới ngay màn hình panel"
+  },
+  "shell.desk.repo-all": {
+    "defaultMessage": "Tất cả repo",
+    "description": "Tuỳ chọn lọc tất cả repo"
+  },
+  "shell.desk.reset-filters": {
+    "defaultMessage": "Xoá lọc",
+    "description": "Nút xoá tất cả bộ lọc trên header"
+  },
+  "shell.desk.resize-split-tip": {
+    "defaultMessage": "Kéo để chỉnh độ rộng cột (nhấp đúp để đặt lại)",
+    "description": "Tooltip thanh ngăn chỉnh độ rộng cột"
+  },
+  "shell.desk.restore": {
+    "defaultMessage": "Thu nhỏ",
+    "description": "Thu nhỏ panel về lưới"
+  },
+  "shell.desk.resume-live": {
+    "defaultMessage": "Tiếp tục",
+    "description": "Tiếp tục làm mới live panel"
+  },
+  "shell.desk.retry": {
+    "defaultMessage": "Thử lại",
+    "description": "Thử lại task lỗi"
+  },
+  "shell.desk.retry-load": {
+    "defaultMessage": "Tải lại",
+    "description": "Nút tải lại dữ liệu"
+  },
+  "shell.desk.return": {
+    "defaultMessage": "← Bàn làm việc",
+    "description": "Nút quay lại Bàn làm việc sau khi nhảy sang 3D/Map"
+  },
+  "shell.desk.run-now": {
+    "defaultMessage": "Chạy ngay",
+    "description": "Ép chạy task đang chờ"
+  },
+  "shell.desk.scope-all": {
+    "defaultMessage": "Toàn dự án",
+    "description": "Chế độ lọc toàn bộ dự án"
+  },
+  "shell.desk.scope-personal": {
+    "defaultMessage": "Của tôi + Đã ghim",
+    "description": "Chế độ lọc theo task tự tạo và bot/repo đã ghim"
+  },
+  "shell.desk.search-ph": {
+    "defaultMessage": "Tìm tên bot, task, gate, repo…",
+    "description": "Placeholder tìm kiếm trên Bàn làm việc Dev"
+  },
+  "shell.desk.section-bots": {
+    "defaultMessage": "Bot & Repo đã ghim",
+    "description": "Mục bot và repo đã ghim"
+  },
+  "shell.desk.section-gates": {
+    "defaultMessage": "Cần bạn (Gates)",
+    "description": "Mục gate chờ duyệt"
+  },
+  "shell.desk.section-issues": {
+    "defaultMessage": "Lỗi & Bot bị chặn",
+    "description": "Mục lỗi và bot bị chặn"
+  },
+  "shell.desk.section-work": {
+    "defaultMessage": "Task & Ticket",
+    "description": "Mục task và ticket cá nhân"
+  },
+  "shell.desk.self-heal": {
+    "defaultMessage": "Self-Heal",
+    "description": "Mở bảng tự phục hồi watchdog"
+  },
+  "shell.desk.shortcut-full-hint": {
+    "defaultMessage": "/ tìm · Esc · Alt+1..4 · Shift+Alt+W đóng",
+    "description": "Gợi ý đầy đủ phím tắt Bàn làm việc Dev"
+  },
+  "shell.desk.shortcut-hint": {
+    "defaultMessage": "Alt+1..4 đổi panel",
+    "description": "Gợi ý phím tắt chuyển panel"
+  },
+  "shell.desk.slot-empty": {
+    "defaultMessage": "Khung {n} trống",
+    "description": "Nhãn khung trống khi chuyển sang bố cục nhiều panel"
+  },
+  "shell.desk.slot-open-bot": {
+    "defaultMessage": "+ Mở bot vào khung",
+    "description": "Nút mở bot vào khung trống"
+  },
+  "shell.desk.status-active": {
+    "defaultMessage": "Đang chạy",
+    "description": "Lọc task đang chạy"
+  },
+  "shell.desk.status-all": {
+    "defaultMessage": "Tất cả",
+    "description": "Lọc mọi trạng thái"
+  },
+  "shell.desk.status-done": {
+    "defaultMessage": "Xong",
+    "description": "Lọc task đã hoàn thành"
+  },
+  "shell.desk.status-failed": {
+    "defaultMessage": "Lỗi",
+    "description": "Lọc task lỗi/bị chặn"
+  },
+  "shell.desk.status-gate": {
+    "defaultMessage": "Cần bạn",
+    "description": "Lọc gate chờ duyệt"
+  },
+  "shell.desk.status-queued": {
+    "defaultMessage": "Chờ",
+    "description": "Lọc task đang chờ"
+  },
+  "shell.desk.swap-panel": {
+    "defaultMessage": "Đổi chỗ",
+    "description": "Hoán đổi vị trí với panel kế tiếp"
+  },
+  "shell.desk.title": {
+    "defaultMessage": "Bàn làm việc Dev",
+    "description": "Tiêu đề màn hình Bàn làm việc Dev"
+  },
+  "shell.desk.unassigned": {
+    "defaultMessage": "Chưa gán worker",
+    "description": "Nhãn task/gate chưa gán bot"
+  },
+  "shell.desk.unpin-bot": {
+    "defaultMessage": "Đã ghim",
+    "description": "Bỏ ghim bot hoặc repo"
+  },
+  "shell.desk.unpin-panel": {
+    "defaultMessage": "Bỏ ghim panel",
+    "description": "Mở khoá panel"
+  },
   "shell.gates.approve": {
     "defaultMessage": "Duyệt",
     "description": "Nút duyệt gate không options"
@@ -794,6 +1206,30 @@
   "shell.gates.options": {
     "defaultMessage": "{n} lựa chọn",
     "description": "Số options của gate"
+  },
+  "shell.gates.priority-all": {
+    "defaultMessage": "Tất cả",
+    "description": "Bộ lọc mọi mức độ ưu tiên của gate"
+  },
+  "shell.gates.priority-aria": {
+    "defaultMessage": "Lọc gate theo mức độ ưu tiên",
+    "description": "Nhãn vùng bộ lọc ưu tiên gate"
+  },
+  "shell.gates.priority-empty": {
+    "defaultMessage": "Không có gate nào ở mức ưu tiên này.",
+    "description": "Thông báo trống khi lọc gate theo ưu tiên"
+  },
+  "shell.gates.priority-high": {
+    "defaultMessage": "Cao",
+    "description": "Mức ưu tiên cao của gate đang chờ"
+  },
+  "shell.gates.priority-normal": {
+    "defaultMessage": "Thường",
+    "description": "Mức ưu tiên bình thường của gate đang chờ"
+  },
+  "shell.gates.priority-urgent": {
+    "defaultMessage": "Khẩn cấp",
+    "description": "Mức ưu tiên khẩn cấp của gate đang chờ"
   },
   "shell.gates.relayed-pending": {
     "defaultMessage": "⏳ đã chuyển coordinator — chờ đóng",
@@ -902,6 +1338,10 @@
   "shell.inbox.title": {
     "defaultMessage": "Trung tâm cảnh báo & Lịch sử hoạt động",
     "description": "Tiêu đề hộp thông báo hoạt động"
+  },
+  "shell.inbox.unknown-bot": {
+    "defaultMessage": "Gate chưa gán bot",
+    "description": "Tiêu đề gate trong hộp thông báo khi chưa gán bot"
   },
   "shell.login.bad-credentials": {
     "defaultMessage": "Email hoặc mật khẩu sai",
@@ -1062,6 +1502,10 @@
   "shell.office.nav-cmdk": {
     "defaultMessage": "Tìm nhanh",
     "description": "Nút mở bảng lệnh Ctrl+K từ thanh nổi Văn phòng 3D"
+  },
+  "shell.office.nav-desk": {
+    "defaultMessage": "Bàn Dev",
+    "description": "Nút chuyển sang Bàn làm việc Dev từ thanh nổi Văn phòng 3D"
   },
   "shell.office.nav-hide-bar": {
     "defaultMessage": "Ẩn thanh trên",
@@ -1423,6 +1867,10 @@
     "defaultMessage": "Trạng thái",
     "description": "Nhãn trạng thái"
   },
+  "shell.session.live-paused": {
+    "defaultMessage": "Đã tạm dừng làm mới live",
+    "description": "Nhãn báo panel đang tạm dừng cập nhật live"
+  },
   "shell.session.mode-chat": {
     "defaultMessage": "Chat phiên",
     "description": "Chế độ gửi tin nhắn chat trực tiếp"
@@ -1659,6 +2107,54 @@
     "defaultMessage": "Worker terminal — chỉ xem. Nhắn tin qua captain trong Phase giao việc.",
     "description": "Worker terminal chỉ xem qua portal"
   },
+  "shell.session.terminal-confirm-cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Nút huỷ gửi lệnh nhạy cảm"
+  },
+  "shell.session.terminal-confirm-send": {
+    "defaultMessage": "Vẫn gửi lệnh",
+    "description": "Nút xác nhận gửi lệnh nhạy cảm"
+  },
+  "shell.session.terminal-confirm-title": {
+    "defaultMessage": "Xác nhận lệnh có rủi ro cao",
+    "description": "Tiêu đề hộp xác nhận trước khi gửi lệnh nguy hiểm"
+  },
+  "shell.session.terminal-live-warn": {
+    "defaultMessage": "Terminal trực tiếp — lệnh sẽ gửi thẳng tới worker đang chạy.",
+    "description": "Cảnh báo khi mở ô nhập lệnh trực tiếp cho terminal worker"
+  },
+  "shell.session.terminal-ph": {
+    "defaultMessage": "Nhập lệnh hoặc câu hỏi cho terminal worker…",
+    "description": "Placeholder ô nhập lệnh terminal worker"
+  },
+  "shell.session.terminal-readonly-fallback": {
+    "defaultMessage": "Backend hiện tại chưa hỗ trợ gửi lệnh trực tiếp vào terminal worker (chế độ chỉ xem).",
+    "description": "Thông báo khi backend không hỗ trợ terminal.send"
+  },
+  "shell.session.terminal-risk-db": {
+    "defaultMessage": "Lệnh SQL có thể xoá hoặc làm mất dữ liệu bảng/CSDL.",
+    "description": "Lý do cảnh báo lệnh DB phá huỷ"
+  },
+  "shell.session.terminal-risk-git": {
+    "defaultMessage": "Lệnh git có thể ghi đè lịch sử hoặc làm mất thay đổi cục bộ.",
+    "description": "Lý do cảnh báo git force/reset"
+  },
+  "shell.session.terminal-risk-kill": {
+    "defaultMessage": "Lệnh có thể buộc dừng tiến trình đang chạy.",
+    "description": "Lý do cảnh báo kill -9"
+  },
+  "shell.session.terminal-risk-rm": {
+    "defaultMessage": "Lệnh xoá đệ quy hoặc ép xoá tệp/thư mục.",
+    "description": "Lý do cảnh báo rm -rf"
+  },
+  "shell.session.terminal-risk-sys": {
+    "defaultMessage": "Lệnh tác động trực tiếp đến hệ thống hoặc phân quyền diện rộng.",
+    "description": "Lý do cảnh báo lệnh hệ thống nguy hiểm"
+  },
+  "shell.session.terminal-send": {
+    "defaultMessage": "Gửi lệnh",
+    "description": "Nút gửi lệnh vào terminal worker"
+  },
   "shell.session.title": {
     "defaultMessage": "Phiên làm việc",
     "description": "Tiêu đề panel session"
@@ -1890,6 +2386,10 @@
   "shell.tickets.nav": {
     "defaultMessage": "Ticket Board",
     "description": "Nút mở Ticket Board & Duyệt Gate"
+  },
+  "shell.toast.bar-title": {
+    "defaultMessage": "Thông báo gate chờ duyệt",
+    "description": "Nhãn thanh lọc ưu tiên gate trên thông báo nổi"
   },
   "shell.toast.bot-blocked": {
     "defaultMessage": "Bot bị chặn",

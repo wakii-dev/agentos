@@ -50,6 +50,7 @@ async def _fetch_gates() -> list[dict[str, Any]]:  # monkeypatch seam for tests
                     "question": g.get("question") or "",
                     "options": json.loads(g["options"]) if g.get("options") else [],
                     "createdAt": g.get("created_at") or g.get("createdAt"),
+                    "priority": g.get("priority"),
                 }
             )
     return gates

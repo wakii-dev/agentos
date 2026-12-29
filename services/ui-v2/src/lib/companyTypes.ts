@@ -85,6 +85,7 @@ export type PendingGate = {
   coordinatorHandle?: string | null;
   kind?: string | null;
   phase?: string | null;
+  priority?: "urgent" | "high" | "normal" | "low" | number | string | null;
   source?: "orca" | "harness";
 };
 

@@ -2,6 +2,16 @@ import { useEffect, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
 import type { PendingGate } from "@/lib/companyTypes";
 import type { WatchFinding } from "@/lib/session";
+import {
+  GATE_PRIORITY_FILTERS,
+  countGatesByPriority,
+  filterGatesByPriority,
+  gatePriorityMsgs,
+  getGatePriority,
+  getGatePriorityFilterLabel,
+  getGatePriorityLabel,
+  type GatePriorityFilter,
+} from "@/lib/gatePriority";
 
 /**
  * Hàng "CẦN BẠN" — tất cả gate chờ duyệt của mọi bot gom 1 chỗ (B chốt
@@ -53,6 +63,7 @@ export function GatesBar({ gates, sentIds, gateDeliveries, findings, onSelectBot
   const [error, setError] = useState<string | null>(null);
   const [pendingNote, setPendingNote] = useState<{ gate: PendingGate; resolution: string } | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
+  const [priorityFilter, setPriorityFilter] = useState<GatePriorityFilter>("all");
   const [nowMs, setNowMs] = useState(() => Date.now());
   const hasWaitingRelay = gates.some((g) => {
     const d = gateDeliveries?.[g.gateId];
@@ -66,6 +77,10 @@ export function GatesBar({ gates, sentIds, gateDeliveries, findings, onSelectBot
   }, [hasWaitingRelay]);
 
   if (gates.length === 0 && (findings?.length ?? 0) === 0) return null;
+
+  const priorityCounts = countGatesByPriority(gates, nowMs);
+  const visibleGates = filterGatesByPriority(gates, priorityFilter, nowMs);
+
   const click = async (g: PendingGate, resolution: string, note?: string) => {
     setError(null);
     setPendingNote(null);
@@ -82,14 +97,49 @@ export function GatesBar({ gates, sentIds, gateDeliveries, findings, onSelectBot
       <span className="bbgo-gates-title" data-testid="gates-count">
         {t(unassigned ? msgs.unassignedTitle : msgs.title)} ({gates.length})
       </span>
-      {gates.map((g) => {
+      {gates.length > 0 && (
+        <div
+          className="bbgo-priority-filter"
+          role="group"
+          aria-label={t(gatePriorityMsgs.filterAriaLabel)}
+          data-testid="gates-bar-priority-filter"
+        >
+          {GATE_PRIORITY_FILTERS.map((level) => {
+            const count = level === "all" ? gates.length : priorityCounts[level];
+            const isActive = priorityFilter === level;
+            return (
+              <button
+                key={level}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => setPriorityFilter(level)}
+                className={`bbgo-priority-btn is-${level} ${isActive ? "is-active" : ""}`}
+                data-testid={`gates-bar-filter-${level}`}
+              >
+                <span>{getGatePriorityFilterLabel(level)}</span>
+                <span className="font-mono tabular-nums opacity-80">{count}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {gates.length > 0 && visibleGates.length === 0 && (
+        <span className="text-xs bbgo-muted" data-testid="gates-bar-priority-empty">
+          {t(gatePriorityMsgs.filterEmpty)}
+        </span>
+      )}
+      {visibleGates.map((g) => {
         const delivery = gateDeliveries?.[g.gateId];
         const isRelayed = delivery?.mode === "relayed";
         const canRetryRelay = Boolean(isRelayed && nowMs - delivery.sentAt > 15_000);
         const isSent = sentIds.has(g.gateId);
+        const priority = getGatePriority(g, nowMs);
         return (
           <span key={g.gateId} role="listitem" className="bbgo-gates-item"
                 title={g.question}>
+            <span className={`bbgo-priority-meta is-${priority}`} data-testid={`gates-bar-priority-${g.gateId}`}>
+              {getGatePriorityLabel(priority)}
+            </span>
             <span className="bbgo-gates-tag">
               {g.ticketId || g.phase ? t(msgs.tagPhase) : t(msgs.tagTask)}
             </span>

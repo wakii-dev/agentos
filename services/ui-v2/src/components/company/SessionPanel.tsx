@@ -17,6 +17,7 @@ import {
 import type { BotBubble, BotSession, BotTask, PendingGate } from "@/lib/companyTypes";
 import { ChatMessage, MarkdownText, classify } from "@/components/company/ChatMessage";
 import type { GateDeliveryState } from "@/components/company/GatesBar";
+import { isRiskyTerminalCommand, type RiskyCommandCheck } from "@/lib/devDesk";
 
 const msgs = defineMessages({
   session: { id: "shell.session.title", defaultMessage: "Phiên làm việc", description: "Tiêu đề panel session" },
@@ -108,6 +109,19 @@ const msgs = defineMessages({
   gateTagPhase: { id: "shell.gates.tag-phase", defaultMessage: "Phase", description: "Tag gate cấp phase ticket" },
   gateTagTask: { id: "shell.gates.tag-task", defaultMessage: "Task", description: "Tag gate cấp task runtime" },
   gateOpenTicket: { id: "shell.gates.open-ticket", defaultMessage: "Mở ticket {id}", description: "Mở ticket liên quan trên Ticket Board" },
+  terminalLiveWarn: { id: "shell.session.terminal-live-warn", defaultMessage: "Terminal trực tiếp — lệnh sẽ gửi thẳng tới worker đang chạy.", description: "Cảnh báo khi mở ô nhập lệnh trực tiếp cho terminal worker" },
+  terminalInputPh: { id: "shell.session.terminal-ph", defaultMessage: "Nhập lệnh hoặc câu hỏi cho terminal worker…", description: "Placeholder ô nhập lệnh terminal worker" },
+  terminalSend: { id: "shell.session.terminal-send", defaultMessage: "Gửi lệnh", description: "Nút gửi lệnh vào terminal worker" },
+  terminalConfirmTitle: { id: "shell.session.terminal-confirm-title", defaultMessage: "Xác nhận lệnh có rủi ro cao", description: "Tiêu đề hộp xác nhận trước khi gửi lệnh nguy hiểm" },
+  terminalConfirmSend: { id: "shell.session.terminal-confirm-send", defaultMessage: "Vẫn gửi lệnh", description: "Nút xác nhận gửi lệnh nhạy cảm" },
+  terminalConfirmCancel: { id: "shell.session.terminal-confirm-cancel", defaultMessage: "Huỷ", description: "Nút huỷ gửi lệnh nhạy cảm" },
+  terminalRiskRm: { id: "shell.session.terminal-risk-rm", defaultMessage: "Lệnh xoá đệ quy hoặc ép xoá tệp/thư mục.", description: "Lý do cảnh báo rm -rf" },
+  terminalRiskGit: { id: "shell.session.terminal-risk-git", defaultMessage: "Lệnh git có thể ghi đè lịch sử hoặc làm mất thay đổi cục bộ.", description: "Lý do cảnh báo git force/reset" },
+  terminalRiskDb: { id: "shell.session.terminal-risk-db", defaultMessage: "Lệnh SQL có thể xoá hoặc làm mất dữ liệu bảng/CSDL.", description: "Lý do cảnh báo lệnh DB phá huỷ" },
+  terminalRiskKill: { id: "shell.session.terminal-risk-kill", defaultMessage: "Lệnh có thể buộc dừng tiến trình đang chạy.", description: "Lý do cảnh báo kill -9" },
+  terminalRiskSys: { id: "shell.session.terminal-risk-sys", defaultMessage: "Lệnh tác động trực tiếp đến hệ thống hoặc phân quyền diện rộng.", description: "Lý do cảnh báo lệnh hệ thống nguy hiểm" },
+  terminalReadOnlyFallback: { id: "shell.session.terminal-readonly-fallback", defaultMessage: "Backend hiện tại chưa hỗ trợ gửi lệnh trực tiếp vào terminal worker (chế độ chỉ xem).", description: "Thông báo khi backend không hỗ trợ terminal.send" },
+  livePausedHint: { id: "shell.session.live-paused", defaultMessage: "Đã tạm dừng làm mới live", description: "Nhãn báo panel đang tạm dừng cập nhật live" },
 });
 
 export type TaskMsgMeta = {
@@ -228,6 +242,18 @@ export function SessionPanel({
   initialFocusTaskId,
   panelIntentKey,
   onOpenTicket,
+  panelMode = false,
+  headerActions,
+  activeSessionIdOverride,
+  onActiveSessionChange,
+  paused = false,
+  refreshTrigger = 0,
+  externalDraft,
+  onExternalDraftChange,
+  prefillText,
+  prefillVersion,
+  initialScrollTop,
+  onScrollTopChange,
 }: {
   bot: BotBubble;
   onClose: () => void;
@@ -241,6 +267,18 @@ export function SessionPanel({
   initialFocusTaskId?: string | null;
   panelIntentKey?: number;
   onOpenTicket?: (ticketId: string) => void;
+  panelMode?: boolean;
+  headerActions?: React.ReactNode;
+  activeSessionIdOverride?: string | null;
+  onActiveSessionChange?: (sessionId: string) => void;
+  paused?: boolean;
+  refreshTrigger?: number;
+  externalDraft?: string;
+  onExternalDraftChange?: (text: string) => void;
+  prefillText?: string;
+  prefillVersion?: number;
+  initialScrollTop?: number;
+  onScrollTopChange?: (scrollTop: number) => void;
 }) {
   const sessions: BotSession[] = useMemo(
     () =>
@@ -250,20 +288,58 @@ export function SessionPanel({
     [bot.id, bot.kind, bot.repo, bot.sessions, bot.status],
   );
 
-  const [activeSessionId, setActiveSessionId] = useState<string>(() => pickDefaultSession(bot));
+  const [internalSessionId, setInternalSessionId] = useState<string>(() => {
+    if (activeSessionIdOverride && sessions.some((s) => s.sessionId === activeSessionIdOverride)) {
+      return activeSessionIdOverride;
+    }
+    return pickDefaultSession(bot);
+  });
 
   useEffect(() => {
-    setActiveSessionId((prev) => {
+    if (activeSessionIdOverride && sessions.some((s) => s.sessionId === activeSessionIdOverride)) {
+      setInternalSessionId(activeSessionIdOverride);
+      return;
+    }
+    setInternalSessionId((prev) => {
       if (sessions.some((s) => s.sessionId === prev)) return prev;
       return pickDefaultSession(bot);
     });
-  }, [bot, sessions]);
+  }, [activeSessionIdOverride, bot, sessions]);
+
+  const activeSessionId =
+    activeSessionIdOverride && sessions.some((s) => s.sessionId === activeSessionIdOverride)
+      ? activeSessionIdOverride
+      : internalSessionId;
+
+  const selectSessionId = useCallback(
+    (sid: string) => {
+      setInternalSessionId(sid);
+      onActiveSessionChange?.(sid);
+    },
+    [onActiveSessionChange],
+  );
 
   const activeSession = sessions.find((s) => s.sessionId === activeSessionId) ?? sessions[0];
 
   const [chatMsgs, setMsgs] = useState<Msg[]>([]);
   const [localEvents, setLocalEvents] = useState<Msg[]>([]);
-  const [draft, setDraft] = useState("");
+  const [internalDraft, setInternalDraft] = useState("");
+  const draft = externalDraft !== undefined ? externalDraft : internalDraft;
+  const setDraft = useCallback(
+    (next: string) => {
+      if (onExternalDraftChange) {
+        onExternalDraftChange(next);
+      } else {
+        setInternalDraft(next);
+      }
+    },
+    [onExternalDraftChange],
+  );
+  const [pendingTerminalConfirm, setPendingTerminalConfirm] = useState<{
+    command: string;
+    code: NonNullable<RiskyCommandCheck["code"]>;
+  } | null>(null);
+  const [terminalReadOnly, setTerminalReadOnly] = useState(false);
   const [composerMode, setComposerMode] = useState<"chat" | "task">("chat");
   const [queueStrategy, setQueueStrategy] = useState<"after_active" | "ready">("after_active");
   const [routeToIdle, setRouteToIdle] = useState(false);
@@ -316,6 +392,21 @@ export function SessionPanel({
     setScrollTargetTaskId(initialFocusTaskId);
   }, [bot.id, initialFocusTaskId, panelIntentKey]);
 
+  const lastPrefillRef = useRef<number>(0);
+  useEffect(() => {
+    if (!prefillText || !prefillVersion || prefillVersion === lastPrefillRef.current) return;
+    lastPrefillRef.current = prefillVersion;
+    setTab("chat");
+    setComposerMode("chat");
+    setDraft(prefillText);
+    requestAnimationFrame(() => chatInputRef.current?.focus());
+  }, [prefillText, prefillVersion, setDraft]);
+
+  useEffect(() => {
+    setPendingTerminalConfirm(null);
+    setTerminalReadOnly(false);
+  }, [activeSessionId]);
+
   const builtinPresets = useMemo<SavedTaskPreset[]>(
     () => [
       { id: "builtin-review", title: t(msgs.presetReviewTitle), spec: t(msgs.presetReviewSpec) },
@@ -332,7 +423,7 @@ export function SessionPanel({
     setDraft(`${preset.title} | ${preset.spec}`);
     setPresetsOpen(false);
     requestAnimationFrame(() => chatInputRef.current?.focus());
-  }, []);
+  }, [setDraft]);
 
   const handleSaveCustomPreset = useCallback(() => {
     const parsed = parseTaskShorthand(draft);
@@ -458,12 +549,17 @@ export function SessionPanel({
       }
     };
     tick();
-    const iv = setInterval(tick, 2500);
+    if (paused) {
+      return () => {
+        alive = false;
+      };
+    }
+    const iv = setInterval(tick, panelMode ? 3200 : 2500);
     return () => {
       alive = false;
       clearInterval(iv);
     };
-  }, [activeSessionId, bound, refreshTasks]);
+  }, [activeSessionId, bound, panelMode, paused, refreshTasks, refreshTrigger]);
 
   const allBotTasks = useMemo(() => tasks ?? [], [tasks]);
   const sessionTasks = useMemo(() => {
@@ -594,7 +690,35 @@ export function SessionPanel({
   const allRoomGatesList = useMemo(() => [...gates, ...unassignedGates], [gates, unassignedGates]);
   const allRoomGateCount = allRoomGatesList.length;
 
-  const pinned = useRef(true);
+  const pinned = useRef(!(initialScrollTop && initialScrollTop > 0));
+  const scrollRestoredRef = useRef(false);
+  const scrollSaveTimerRef = useRef<number | null>(null);
+  const handleListScroll = useCallback(
+    (el: HTMLElement) => {
+      pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+      if (!onScrollTopChange) return;
+      const top = Math.max(0, Math.round(el.scrollTop));
+      if (scrollSaveTimerRef.current !== null) window.clearTimeout(scrollSaveTimerRef.current);
+      scrollSaveTimerRef.current = window.setTimeout(() => {
+        onScrollTopChange(top);
+      }, 250);
+    },
+    [onScrollTopChange],
+  );
+  useEffect(() => {
+    return () => {
+      if (scrollSaveTimerRef.current !== null) window.clearTimeout(scrollSaveTimerRef.current);
+    };
+  }, []);
+  useEffect(() => {
+    if (scrollRestoredRef.current || !initialScrollTop || initialScrollTop <= 0) return;
+    if (timelineMsgs.length === 0) return;
+    scrollRestoredRef.current = true;
+    requestAnimationFrame(() => {
+      const el = listRef.current;
+      if (el) el.scrollTop = initialScrollTop;
+    });
+  }, [initialScrollTop, timelineMsgs.length]);
   useEffect(() => {
     if (!pinned.current || scrollTargetTaskId) return;
     requestAnimationFrame(() => {
@@ -739,65 +863,135 @@ export function SessionPanel({
     }
   }
 
-  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const text = draft.trim();
-    if (!text || sending || !bound) return;
+  const terminalRiskLabel = (code: NonNullable<RiskyCommandCheck["code"]>) => {
+    if (code === "rm") return t(msgs.terminalRiskRm);
+    if (code === "git_force") return t(msgs.terminalRiskGit);
+    if (code === "db_destructive") return t(msgs.terminalRiskDb);
+    if (code === "process_kill") return t(msgs.terminalRiskKill);
+    return t(msgs.terminalRiskSys);
+  };
 
-    if (composerMode === "task" || text.startsWith("/task ")) {
-      const spec = text.startsWith("/task ") ? text.slice(6).trim() : text;
-      if (!spec) return;
-      await submitTaskFromChat(spec);
-      return;
-    }
-
+  async function sendDirectMessage(text: string, isTerminalSend: boolean) {
     setSending(true);
+    setPendingTerminalConfirm(null);
     pendingMe.current = text;
     setMsgs((prev) => [...prev, { who: "me", text, ts: new Date().toISOString() }]);
     setDraft("");
     try {
       await sendChat(activeSessionId, text);
       setWaiting(true);
-    } catch {
+      if (isTerminalSend) {
+        window.setTimeout(() => {
+          getChat(activeSessionId)
+            .then((info) => {
+              setLive(info);
+              if (info.lastAssistantMessage && info.lastAssistantMessage !== lastSeen.current) {
+                lastSeen.current = info.lastAssistantMessage;
+                setMsgs((prev) => [
+                  ...prev,
+                  {
+                    who: "worker",
+                    text: info.lastAssistantMessage!,
+                    ts: new Date().toISOString(),
+                    kind: classify(info.lastAssistantMessage!),
+                  },
+                ]);
+              }
+            })
+            .catch(() => undefined);
+        }, 800);
+      }
+    } catch (err: unknown) {
       pendingMe.current = null;
-      setMsgs((prev) => [
-        ...prev,
-        { who: "worker", text: t(msgs.sendError), kind: "error", ts: new Date().toISOString() },
-      ]);
+      const errMsg = err instanceof Error ? err.message : String(err);
+      if (isTerminalSend && /\b(403|405|501)\b|unsupported|read[- ]?only/i.test(errMsg)) {
+        setTerminalReadOnly(true);
+        setMsgs((prev) => [
+          ...prev,
+          { who: "system", text: t(msgs.terminalReadOnlyFallback), kind: "error", ts: new Date().toISOString() },
+        ]);
+      } else {
+        setMsgs((prev) => [
+          ...prev,
+          { who: "worker", text: t(msgs.sendError), kind: "error", ts: new Date().toISOString() },
+        ]);
+      }
     } finally {
       setSending(false);
     }
   }
 
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const text = draft.trim();
+    if (!text || sending || !bound) return;
+
+    if (!isTerminal && (composerMode === "task" || text.startsWith("/task "))) {
+      const spec = text.startsWith("/task ") ? text.slice(6).trim() : text;
+      if (!spec) return;
+      await submitTaskFromChat(spec);
+      return;
+    }
+
+    if (isTerminal) {
+      if (terminalReadOnly) return;
+      const check = isRiskyTerminalCommand(text);
+      if (check.risky && check.code) {
+        setPendingTerminalConfirm({ command: text, code: check.code });
+        return;
+      }
+      await sendDirectMessage(text, true);
+      return;
+    }
+
+    await sendDirectMessage(text, false);
+  }
+
   return (
-    <aside className="bbgo-card relative flex min-h-0 flex-1 shrink-0 flex-col p-4" style={{ width }} data-testid="session-panel">
+    <aside
+      className={
+        panelMode
+          ? "bbgo-desk-session relative flex h-full min-h-0 w-full min-w-0 flex-1 flex-col p-3"
+          : "bbgo-card relative flex min-h-0 flex-1 shrink-0 flex-col p-4"
+      }
+      style={panelMode ? undefined : { width }}
+      data-testid="session-panel"
+    >
       {/* tay cầm resize mép trái */}
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        className="absolute inset-y-0 -left-1 w-2 cursor-col-resize touch-none"
-        onPointerDown={(e) => {
-          e.stopPropagation();
-          (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-          resizing.current = { px: e.clientX, startW: width };
-        }}
-        onPointerMove={(e) => {
-          const r = resizing.current;
-          if (!r) return;
-          setWidth(Math.min(680, Math.max(320, r.startW + (r.px - e.clientX))));
-        }}
-        onPointerUp={() => {
-          resizing.current = null;
-        }}
-      />
+      {!panelMode && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          className="absolute inset-y-0 -left-1 w-2 cursor-col-resize touch-none"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+            resizing.current = { px: e.clientX, startW: width };
+          }}
+          onPointerMove={(e) => {
+            const r = resizing.current;
+            if (!r) return;
+            setWidth(Math.min(680, Math.max(320, r.startW + (r.px - e.clientX))));
+          }}
+          onPointerUp={() => {
+            resizing.current = null;
+          }}
+        />
+      )}
       <div className="flex items-center gap-2">
-        <h2 className="truncate text-base font-semibold bbgo-text">
-          {bot.name} <span className="bbgo-muted">· {t(msgs.session)}</span>
+        <h2 className="min-w-0 truncate text-sm font-semibold bbgo-text">
+          {bot.name} <span className="bbgo-muted font-normal">· {isTerminal ? "Terminal" : t(msgs.session)}</span>
         </h2>
-        <button onClick={onClose} aria-label="close" className="bbgo-muted ml-auto text-lg hover:text-white">×</button>
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          {headerActions}
+          {!panelMode && (
+            <button onClick={onClose} aria-label="close" className="bbgo-muted ml-1 text-lg hover:text-white">×</button>
+          )}
+        </div>
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
         <span className="font-mono text-hud-amber">{live?.state ?? activeSession?.status ?? bot.status}</span>
+        {paused && <span className="text-amber-300">· {t(msgs.livePausedHint)}</span>}
         {activeSession?.repo && <span className="truncate bbgo-muted">· {activeSession.repo}</span>}
         {onOpenTicket && relatedTicketIds.map((tid) => (
           <button
@@ -829,7 +1023,7 @@ export function SessionPanel({
               <button
                 key={s.sessionId}
                 type="button"
-                onClick={() => setActiveSessionId(s.sessionId)}
+                onClick={() => selectSessionId(s.sessionId)}
                 className={`bbgo-session-tab ${isSel ? "is-active" : ""}`}
                 title={`${s.sessionId} · ${s.repo || bot.repo} (${s.status})`}
                 data-testid={`session-tab-${s.sessionId}`}
@@ -1028,25 +1222,24 @@ export function SessionPanel({
         </>
       ) : bound && isTerminal ? (
         <>
-          <h3 className="mt-3 text-xs font-bold uppercase tracking-widest bbgo-muted">{t(msgs.transcript)}</h3>
-          <p className="mt-2 text-sm bbgo-muted">{t(msgs.terminal)}</p>
+          <h3 className="mt-2 text-xs font-semibold bbgo-muted">{t(msgs.transcript)}</h3>
+          <p className="mt-1 text-[11px] text-amber-200/90" data-testid="terminal-live-warning">
+            {terminalReadOnly ? t(msgs.terminalReadOnlyFallback) : t(msgs.terminalLiveWarn)}
+          </p>
           {timelineMsgs.length === 0 && allRoomGateCount === 0 ? (
             live?.lastAssistantMessage ? (
-              <div className="bbgo-card-row mt-2 px-2 py-1.5 text-sm">
+              <div className="bbgo-card-row mt-2 min-h-0 flex-1 overflow-auto px-2 py-1.5 text-sm">
                 <span className="mr-2 font-mono text-xs text-hud-amber">{bot.name}</span>
                 <div className="bbgo-text"><MarkdownText text={live.lastAssistantMessage} /></div>
               </div>
             ) : (
-              <p className="mt-2 text-sm bbgo-muted">{t(msgs.empty)}</p>
+              <p className="mt-2 flex-1 text-sm bbgo-muted">{t(msgs.empty)}</p>
             )
           ) : (
             <ul
               ref={listRef}
-              className="bbgo-chat-list mt-2 flex flex-col gap-2 overflow-auto text-sm"
-              onScroll={(e) => {
-                const el = e.currentTarget;
-                pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-              }}
+              className="bbgo-chat-list mt-2 flex min-h-0 flex-1 flex-col gap-2 overflow-auto text-sm"
+              onScroll={(e) => handleListScroll(e.currentTarget)}
             >
               {timelineMsgs.length === 0 && live?.lastAssistantMessage && (
                 <li className="bbgo-card-row px-2 py-1.5 text-sm">
@@ -1088,9 +1281,58 @@ export function SessionPanel({
               )}
             </ul>
           )}
-          <form onSubmit={onSubmit} className="mt-3">
-            <button type="submit" disabled className="bbgo-chip w-full opacity-50">
-              {t(msgs.terminal)}
+          {pendingTerminalConfirm && (
+            <div
+              className="mt-2 rounded-lg border border-rose-400/45 bg-rose-500/12 p-2.5 text-xs"
+              data-testid="terminal-confirm-box"
+              role="alert"
+            >
+              <p className="font-semibold text-rose-200">{t(msgs.terminalConfirmTitle)}</p>
+              <p className="mt-0.5 text-rose-100/90">{terminalRiskLabel(pendingTerminalConfirm.code)}</p>
+              <code className="mt-1.5 block overflow-x-auto rounded bg-black/40 px-2 py-1 font-mono text-[11px] text-rose-100">
+                {pendingTerminalConfirm.command}
+              </code>
+              <div className="mt-2 flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={sending}
+                  onClick={() => void sendDirectMessage(pendingTerminalConfirm.command, true)}
+                  className="bbgo-gates-btn"
+                  data-testid="terminal-confirm-send"
+                >
+                  {t(msgs.terminalConfirmSend)}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingTerminalConfirm(null)}
+                  className="bbgo-task-mini-btn"
+                  data-testid="terminal-confirm-cancel"
+                >
+                  {t(msgs.terminalConfirmCancel)}
+                </button>
+              </div>
+            </div>
+          )}
+          <form onSubmit={onSubmit} className="mt-2 flex gap-2">
+            <input
+              ref={chatInputRef}
+              value={draft}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                if (pendingTerminalConfirm) setPendingTerminalConfirm(null);
+              }}
+              disabled={terminalReadOnly}
+              placeholder={t(msgs.terminalInputPh)}
+              className="min-w-0 flex-1 rounded-lg border border-amber-400/25 bg-white/5 px-3 py-2 font-mono text-xs bbgo-text outline-none focus:border-amber-300/60 disabled:opacity-50"
+              data-testid="terminal-input"
+            />
+            <button
+              type="submit"
+              disabled={terminalReadOnly || sending || !draft.trim()}
+              className="bbgo-chip whitespace-nowrap shrink-0"
+              data-testid="terminal-send-btn"
+            >
+              {t(msgs.terminalSend)}
             </button>
           </form>
         </>
@@ -1293,10 +1535,7 @@ export function SessionPanel({
             <ul
               ref={listRef}
               className="bbgo-chat-list mt-2 flex flex-col gap-2 overflow-auto text-sm"
-              onScroll={(e) => {
-                const el = e.currentTarget;
-                pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-              }}
+              onScroll={(e) => handleListScroll(e.currentTarget)}
             >
               {timelineMsgs.map((m, i) => {
                 const matchedGate = m.kind === "gate" ? matchGateForMsg(m.text, allRoomGatesList) : null;

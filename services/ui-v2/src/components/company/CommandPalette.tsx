@@ -9,6 +9,7 @@ import {
   type WatchFinding,
 } from "@/lib/session";
 import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
+import type { DeskLayoutPreset } from "@/lib/devDesk";
 
 const msgs = defineMessages({
   placeholder: { id: "shell.cmdk.placeholder", defaultMessage: "Tìm bot, task, gate hoặc gõ lệnh tự nhiên (@bot nội dung)…", description: "Placeholder ô tìm kiếm trong Command Palette Ctrl+K" },
@@ -21,7 +22,12 @@ const msgs = defineMessages({
   kindTicket: { id: "shell.cmdk.kind-ticket", defaultMessage: "Ticket", description: "Nhãn kết quả Ticket" },
   kindView: { id: "shell.cmdk.kind-view", defaultMessage: "Điều hướng", description: "Nhãn kết quả điều hướng màn hình" },
   kindPrompt: { id: "shell.cmdk.kind-prompt", defaultMessage: "Lệnh AI", description: "Nhãn kết quả thực thi ngôn ngữ tự nhiên" },
+  kindDesk: { id: "shell.cmdk.kind-desk", defaultMessage: "Bàn làm việc", description: "Nhãn hành động nhanh Bàn làm việc Dev" },
+  deskOpenNew: { id: "shell.cmdk.desk-open-new", defaultMessage: "Mở panel mới: {bot}", description: "Hành động mở bot trong một panel mới tại Bàn làm việc Dev" },
+  deskPresetApply: { id: "shell.cmdk.desk-preset-apply", defaultMessage: "Áp dụng preset: {name}", description: "Hành động áp dụng preset bố cục Bàn làm việc Dev" },
+  deskPresetSub: { id: "shell.cmdk.desk-preset-sub", defaultMessage: "Bố cục {mode} · {n} panel", description: "Phụ đề preset bố cục trong Command Palette" },
   viewOffice: { id: "shell.cmdk.view-office", defaultMessage: "Mở Văn phòng 3D", description: "Lệnh chuyển sang Văn phòng 3D" },
+  viewDesk: { id: "shell.cmdk.view-desk", defaultMessage: "Mở Bàn làm việc Dev", description: "Lệnh chuyển sang Bàn làm việc Dev" },
   viewMap: { id: "shell.cmdk.view-map", defaultMessage: "Mở Bản đồ 2D", description: "Lệnh chuyển sang Bản đồ 2D" },
   viewTickets: { id: "shell.cmdk.view-tickets", defaultMessage: "Mở Ticket Board", description: "Lệnh chuyển sang Ticket Board" },
   viewAnalytics: { id: "shell.cmdk.view-analytics", defaultMessage: "Mở Analytics Fleet", description: "Lệnh chuyển sang bảng thống kê Analytics" },
@@ -118,6 +124,9 @@ export function CommandPalette({
   onOpenInbox,
   soundMuted = false,
   onToggleSound,
+  deskPresets,
+  onOpenBotInDeskPanel,
+  onApplyDeskPreset,
 }: {
   open: boolean;
   onClose: () => void;
@@ -130,7 +139,7 @@ export function CommandPalette({
   sessionToBotId: Map<string, string>;
   onSelectBot: (botId: string, opts?: { composerMode?: "chat" | "task"; focusTaskId?: string | null }) => void;
   onSelectTicket: (ticketId: string) => void;
-  onNavigateView: (view: "office" | "map" | "tickets" | "analytics" | "settings") => void;
+  onNavigateView: (view: "office" | "desk" | "map" | "tickets" | "analytics" | "settings") => void;
   onOpenWebhooks?: () => void;
   onOpenSelfHeal?: () => void;
   onToggleTelemetry?: () => void;
@@ -140,6 +149,9 @@ export function CommandPalette({
   onOpenInbox?: () => void;
   soundMuted?: boolean;
   onToggleSound?: () => void;
+  deskPresets?: DeskLayoutPreset[];
+  onOpenBotInDeskPanel?: (botId: string) => void;
+  onApplyDeskPreset?: (preset: DeskLayoutPreset) => void;
 }) {
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
@@ -228,6 +240,20 @@ export function CommandPalette({
           onSelectBot(b.id);
         },
       });
+      if (onOpenBotInDeskPanel) {
+        out.push({
+          id: `desk:new:${b.id}`,
+          badge: t(msgs.kindDesk),
+          tone: "view",
+          title: t(msgs.deskOpenNew, { bot: b.name }),
+          subtitle: [b.repo, b.kind, b.status].filter(Boolean).join(" · "),
+          searchText: normalize(`desk panel ban lam viec moi open new ${b.name} ${b.id} ${b.repo} ${b.status}`),
+          onSelect: () => {
+            onClose();
+            onOpenBotInDeskPanel(b.id);
+          },
+        });
+      }
     }
 
     for (const tk of tickets) {
@@ -275,6 +301,31 @@ export function CommandPalette({
           onNavigateView("office");
         },
       },
+      {
+        id: "view:desk",
+        badge: t(msgs.kindView),
+        tone: "view",
+        title: t(msgs.viewDesk),
+        searchText: normalize(`desk ban lam viec dev multi panel chat terminal ${t(msgs.viewDesk)}`),
+        onSelect: () => {
+          onClose();
+          onNavigateView("desk");
+        },
+      },
+      ...(onApplyDeskPreset && deskPresets
+        ? deskPresets.map((preset) => ({
+            id: `desk:preset:${preset.id}`,
+            badge: t(msgs.kindDesk),
+            tone: "view" as const,
+            title: t(msgs.deskPresetApply, { name: preset.name }),
+            subtitle: t(msgs.deskPresetSub, { mode: preset.layoutMode, n: preset.panels.length }),
+            searchText: normalize(`desk preset bo cuc ban lam viec layout ${preset.name} ${preset.layoutMode}`),
+            onSelect: () => {
+              onClose();
+              onApplyDeskPreset(preset);
+            },
+          }))
+        : []),
       {
         id: "view:map",
         badge: t(msgs.kindView),
@@ -433,11 +484,14 @@ export function CommandPalette({
     return out;
   }, [
     bots,
+    deskPresets,
     findings,
     gateCounts,
     gates,
+    onApplyDeskPreset,
     onClose,
     onNavigateView,
+    onOpenBotInDeskPanel,
     onOpenInbox,
     onOpenMyTasks,
     onOpenNewTicket,

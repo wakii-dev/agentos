@@ -1,11 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
 import { fetchCompanyTasks, type WatchFinding } from "@/lib/session";
 import type { BotBubble, PendingGate } from "@/lib/companyTypes";
 import { playAlertChime } from "@/lib/soundAlerts";
 import type { ActivityItem } from "@/components/company/ActivityInboxModal";
+import {
+  GATE_PRIORITY_FILTERS,
+  GATE_PRIORITY_ORDER,
+  gatePriorityMsgs,
+  getGatePriority,
+  getGatePriorityFilterLabel,
+  getGatePriorityLabel,
+  type GatePriority,
+  type GatePriorityFilter,
+} from "@/lib/gatePriority";
 
 const msgs = defineMessages({
+  barTitle: { id: "shell.toast.bar-title", defaultMessage: "Thông báo gate chờ duyệt", description: "Nhãn thanh lọc ưu tiên gate trên thông báo nổi" },
   newGateTitle: { id: "shell.toast.new-gate", defaultMessage: "Gate mới cần duyệt", description: "Tiêu đề thông báo live khi có gate mới" },
   newFindingTitle: { id: "shell.toast.new-finding", defaultMessage: "Cảnh báo Watchdog", description: "Tiêu đề thông báo live khi có watchdog finding mới" },
   botBlockedTitle: { id: "shell.toast.bot-blocked", defaultMessage: "Bot bị chặn", description: "Tiêu đề thông báo live khi bot chuyển sang blocked" },
@@ -20,6 +31,7 @@ type LiveToast = {
   id: string;
   tone: ToastTone;
   type: ActivityItem["type"];
+  priority?: GatePriority;
   title: string;
   detail: string;
   botId?: string | null;
@@ -48,6 +60,7 @@ export function ActivityToastFeed({
   onCaptureItem?: (item: ActivityItem) => void;
 }) {
   const [toasts, setToasts] = useState<LiveToast[]>([]);
+  const [gatePriorityFilter, setGatePriorityFilter] = useState<GatePriorityFilter>("all");
   const timersRef = useRef<Map<string, number>>(new Map());
   const gatesSeenRef = useRef<Set<string> | null>(null);
   const findingsSeenRef = useRef<Set<string> | null>(null);
@@ -66,10 +79,11 @@ export function ActivityToastFeed({
   const pushToast = useCallback((toast: Omit<LiveToast, "id">) => {
     playAlertChime(toast.tone === "danger" ? "error" : toast.tone === "warn" ? "warning" : "success");
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    setToasts((prev) => [{ ...toast, id }, ...prev].slice(0, 4));
+    setToasts((prev) => [{ ...toast, id }, ...prev].slice(0, 6));
     onCaptureItem?.({
       id,
       type: toast.type,
+      priority: toast.priority,
       title: toast.title,
       detail: toast.detail,
       timestamp: Date.now(),
@@ -104,9 +118,11 @@ export function ActivityToastFeed({
     for (const g of gates) {
       if (!gatesSeenRef.current.has(g.gateId)) {
         const botId = g.botId ? (sessionToBotId.get(g.botId) ?? g.botId) : null;
+        const priority = getGatePriority(g);
         pushToast({
-          tone: "warn",
+          tone: priority === "urgent" ? "danger" : "warn",
           type: "gate",
+          priority,
           title: `${t(msgs.newGateTitle)}${g.botName ? ` · ${g.botName}` : ""}`,
           detail: g.question,
           botId,
@@ -221,43 +237,114 @@ export function ActivityToastFeed({
     };
   }, [enabled, onSelectBot, pushToast, sessionToBotId]);
 
+  const gateToasts = useMemo(() => toasts.filter((item) => item.type === "gate"), [toasts]);
+
+  const gatePriorityCounts = useMemo(() => {
+    const counts = { urgent: 0, high: 0, normal: 0 };
+    for (const item of gateToasts) {
+      counts[item.priority ?? "normal"] += 1;
+    }
+    return counts;
+  }, [gateToasts]);
+
+  const effectiveGateFilter: GatePriorityFilter = gateToasts.length === 0 ? "all" : gatePriorityFilter;
+
+  const visibleToasts = useMemo(() => {
+    const filtered = effectiveGateFilter === "all"
+      ? toasts
+      : toasts.filter((item) => item.type === "gate" && (item.priority ?? "normal") === effectiveGateFilter);
+    return [...filtered].sort((a, b) => {
+      const aIsGate = a.type === "gate";
+      const bIsGate = b.type === "gate";
+      if (aIsGate && bIsGate) {
+        return GATE_PRIORITY_ORDER[a.priority ?? "normal"] - GATE_PRIORITY_ORDER[b.priority ?? "normal"];
+      }
+      if (aIsGate !== bIsGate) return aIsGate ? -1 : 1;
+      return 0;
+    });
+  }, [effectiveGateFilter, toasts]);
+
   if (!enabled || toasts.length === 0) return null;
 
   return (
     <div
-      className="bbgo-toast-feed pointer-events-none fixed bottom-4 right-4 z-40 flex w-[min(92vw,340px)] flex-col gap-2"
+      className="bbgo-toast-feed pointer-events-none fixed bottom-4 right-4 z-40 flex w-[min(92vw,360px)] flex-col gap-2"
       data-testid="activity-toast-feed"
       aria-live="polite"
     >
-      {toasts.map((item) => (
+      {gateToasts.length > 0 && (
         <div
-          key={item.id}
-          className={`bbgo-toast-card pointer-events-auto tone-${item.tone}`}
-          data-testid="activity-toast-item"
+          className="bbgo-toast-filter-bar pointer-events-auto"
+          data-testid="toast-gate-priority-bar"
+          role="group"
+          aria-label={t(gatePriorityMsgs.filterAriaLabel)}
         >
-          <div className="flex items-start justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                item.onClick?.();
-                dismiss(item.id);
-              }}
-              className="min-w-0 flex-1 text-left"
-            >
-              <p className="truncate text-xs font-semibold text-white">{item.title}</p>
-              <p className="mt-0.5 line-clamp-2 text-[11px] bbgo-muted">{item.detail}</p>
-            </button>
-            <button
-              type="button"
-              onClick={() => dismiss(item.id)}
-              aria-label={t(msgs.dismiss)}
-              className="bbgo-muted shrink-0 px-1 text-sm leading-none hover:text-white"
-            >
-              {"×"}
-            </button>
+          <span className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-300">
+            {t(msgs.barTitle)}
+          </span>
+          <div className="bbgo-priority-filter">
+            {GATE_PRIORITY_FILTERS.map((level) => {
+              const count = level === "all" ? gateToasts.length : gatePriorityCounts[level];
+              const isActive = effectiveGateFilter === level;
+              return (
+                <button
+                  key={level}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => setGatePriorityFilter(level)}
+                  className={`bbgo-priority-btn is-${level} ${isActive ? "is-active" : ""}`}
+                  data-testid={`toast-gate-filter-${level}`}
+                >
+                  <span>{getGatePriorityFilterLabel(level)}</span>
+                  <span className="font-mono tabular-nums opacity-80">{count}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
-      ))}
+      )}
+      {visibleToasts.length === 0 ? (
+        <div className="bbgo-toast-card pointer-events-auto text-[11px] bbgo-muted" data-testid="toast-gate-filter-empty">
+          {t(gatePriorityMsgs.filterEmpty)}
+        </div>
+      ) : (
+        visibleToasts.map((item) => (
+          <div
+            key={item.id}
+            className={`bbgo-toast-card pointer-events-auto tone-${item.tone}`}
+            data-testid="activity-toast-item"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  item.onClick?.();
+                  dismiss(item.id);
+                }}
+                className="min-w-0 flex-1 text-left"
+              >
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <p className="truncate text-xs font-semibold text-white">{item.title}</p>
+                  {item.type === "gate" && item.priority && (
+                    <span className={`bbgo-priority-meta is-${item.priority}`}>
+                      {getGatePriorityLabel(item.priority)}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-0.5 line-clamp-2 text-[11px] bbgo-muted">{item.detail}</p>
+              </button>
+              <button
+                type="button"
+                onClick={() => dismiss(item.id)}
+                aria-label={t(msgs.dismiss)}
+                className="bbgo-muted shrink-0 px-1 text-sm leading-none hover:text-white"
+              >
+                {"×"}
+              </button>
+            </div>
+          </div>
+        ))
+      )}
     </div>
   );
 }

@@ -192,6 +192,7 @@ function createStore() {
       createdAt: isoNow,
       botId: "chat.mason",
       botName: "mason",
+      priority: "high",
     },
   ];
 
@@ -1461,6 +1462,7 @@ export function createMockApiMiddleware(orca = null, backend = null) {
         question: body.question,
         options: Array.isArray(body.options) ? body.options : ["approve", "reject"],
         createdAt: new Date().toISOString(),
+        priority: body.priority ?? null,
         botId: null,
         botName: null,
       });
@@ -1904,22 +1906,37 @@ export function createMockApiMiddleware(orca = null, backend = null) {
           }
         } else if (method === "POST") {
           const body = await readJsonBody(req);
-          const text = String(body.text || "").trim();
-          if (text) {
-            try {
-              let targetId = sessionId;
-              if (!sessionId.startsWith("term_")) {
-                const allAgents = await orca.listAllAgents().catch(() => []);
-                const sids = resolveSessionIdsForBot(sessionId, allAgents, store.bots);
-                if (sids[0]) targetId = sids[0];
+          const text = typeof body.text === "string" ? body.text.trim() : "";
+          if (!text) {
+            return sendJson(res, 400, { detail: "text is required" });
+          }
+          if (text.length > 8000) {
+            return sendJson(res, 400, { detail: "text exceeds maximum length" });
+          }
+          try {
+            let targetId = sessionId;
+            let knownTarget = false;
+            if (sessionId.startsWith("term_")) {
+              const allTerms = await orca.listAllTerminals().catch(() => []);
+              knownTarget = allTerms.some((t) => t.handle === sessionId);
+            } else {
+              const allAgents = await orca.listAllAgents().catch(() => []);
+              const sids = resolveSessionIdsForBot(sessionId, allAgents, store.bots);
+              if (sids[0]) {
+                targetId = sids[0];
+                knownTarget = true;
+              } else {
+                knownTarget = allAgents.some((a) => a.orcaSessionId === sessionId);
               }
+            }
+            if (knownTarget) {
               const receipt = targetId.startsWith("term_")
                 ? await orca.sendTerminal(targetId, text)
                 : await orca.sendAgent(targetId, text);
               return sendJson(res, 200, receipt && typeof receipt === "object" ? receipt : { ok: true });
-            } catch (err) {
-              return sendJson(res, 502, { detail: `orca send failed: ${err.message}` });
             }
+          } catch (err) {
+            return sendJson(res, 502, { detail: `orca send failed: ${err.message}` });
           }
         }
       }
