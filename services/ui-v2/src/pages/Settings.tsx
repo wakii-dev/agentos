@@ -4,6 +4,7 @@ import { defineMessages, t } from "@/lib/i18n";
 import { createUser, fetchOrcaRepos, listUsers, type Me, type OrcaRepo, type UserRow } from "@/lib/session";
 import { BotSettings } from "@/components/company/BotSettings";
 import { OrgAdmin } from "@/components/company/OrgAdmin";
+import { PairHostPanel } from "@/components/company/PairHostPanel";
 import { RaiSettingsPanel } from "@/components/company/RaiSettingsPanel";
 import { WebhookSettingsPanel } from "@/components/company/WebhookSettingsPanel";
 
@@ -25,13 +26,14 @@ const msgs = defineMessages({
   navBots: { id: "shell.settings.nav.bots", defaultMessage: "Bots", description: "Nav: cài đặt bots" },
   navRepos: { id: "shell.settings.nav.repos", defaultMessage: "Repos", description: "Nav: quản repo" },
   navRai: { id: "shell.settings.nav.rai", defaultMessage: "RAI MCP", description: "Nav: cấu hình lớp nối RAI MCP" },
+  navPair: { id: "shell.settings.nav.pair", defaultMessage: "Pair Host", description: "Nav: ghép nối máy Orca từ xa" },
   orcaReposTitle: { id: "shell.settings.orca-repos", defaultMessage: "Repos orca đang có", description: "Checkout git orca hiện tại" },
   languageTitle: { id: "shell.settings.language", defaultMessage: "Ngôn ngữ giao diện", description: "Cài đặt ngôn ngữ hiển thị runtime" },
   langVi: { id: "shell.settings.lang-vi", defaultMessage: "Tiếng Việt (vi)", description: "Lựa chọn tiếng Việt" },
   langEn: { id: "shell.settings.lang-en", defaultMessage: "English (en)", description: "Lựa chọn tiếng Anh" },
 });
 
-type Section = "orgs" | "rai" | "profile" | "users" | "bots" | "repos" | "webhook";
+type Section = "orgs" | "rai" | "pair" | "profile" | "users" | "bots" | "repos" | "webhook";
 
 /** Trang Cài đặt (redesign 22/12): sidebar chọn mục + 1 panel hiển thị —
  * hết cảnh cuộn dọc qua OrgAdmin/User/Bots/Repos chồng nhau. Admin-only mục
@@ -73,6 +75,7 @@ export function Settings({ me, orgId }: { me: Me; orgId?: string }) {
   const nav: { key: Section; label: string }[] = [
     { key: "orgs", label: t(msgs.navOrgs) },
     { key: "rai", label: t(msgs.navRai) },
+    { key: "pair", label: t(msgs.navPair) },
     { key: "profile", label: t(msgs.profile) },
     { key: "webhook" as Section, label: "Webhooks" },
     ...(isAdmin ? [
@@ -101,6 +104,8 @@ export function Settings({ me, orgId }: { me: Me; orgId?: string }) {
           {section === "orgs" && <OrgAdmin />}
 
           {section === "rai" && <RaiSettingsPanel orgId={orgId} canEdit={isAdmin} />}
+
+          {section === "pair" && <PairHostPanel autoFocus />}
 
           {section === "profile" && (
             <div className="flex flex-col gap-5">

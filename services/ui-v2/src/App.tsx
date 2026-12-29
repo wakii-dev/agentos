@@ -5,7 +5,7 @@ import { useCompanySnapshot } from "@/lib/useCompanySnapshot";
 import { ActivityToastFeed } from "@/components/company/ActivityToastFeed";
 import { CommandPalette } from "@/components/company/CommandPalette";
 import { CompanyMap } from "@/components/company/CompanyMap";
-import { GatesBar, type GateDeliveryState } from "@/components/company/GatesBar";
+import type { GateDeliveryState } from "@/components/company/GatesBar";
 import { MyTasksDrawer } from "@/components/company/MyTasksDrawer";
 import { SessionPanel } from "@/components/company/SessionPanel";
 import { TicketForm } from "@/components/company/TicketForm";
@@ -389,22 +389,11 @@ export default function App() {
       {view === "office" ? (
         <div key="office" className="agentos-view-enter flex min-h-0 flex-1">
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-            <GatesBar
-              gates={unassignedGates}
-              sentIds={sentGateIds}
-              gateDeliveries={gateDeliveries}
-              findings={scopedFindings}
-              unassigned
-              onSelectBot={handleSelectBot}
-              onSelectTicket={openTicket}
-              onResolve={handleResolveGate}
-            />
             <div className="relative min-h-0 flex-1">
               <VirtualOffice
                 bots={data?.bots ?? []}
                 source={data?.source}
                 selectedBotId={selectedId}
-                gates={scopedGates}
                 gateCounts={gateCounts}
                 topBarVisible={topBarVisible}
                 onToggleTopBar={() => setTopBarVisible((prev) => !prev)}
@@ -419,23 +408,12 @@ export default function App() {
           {selected && (
             <div className="flex shrink-0 items-stretch p-4">
               <div className="flex min-w-0 flex-col">
-                {selectedGates.length > 0 && (
-                  <div className="mb-2">
-                    <GatesBar
-                      gates={selectedGates}
-                      sentIds={sentGateIds}
-                      gateDeliveries={gateDeliveries}
-                      onSelectBot={() => {}}
-                      onSelectTicket={openTicket}
-                      onResolve={handleResolveGate}
-                    />
-                  </div>
-                )}
                 <SessionPanel
                   bot={selected}
                   onClose={() => handleSelectBot(null)}
                   orgId={activeOrg?.id}
                   gates={selectedGates}
+                  unassignedGates={unassignedGates}
                   sentGateIds={sentGateIds}
                   gateDeliveries={gateDeliveries}
                   onResolveGate={handleResolveGate}
@@ -471,16 +449,6 @@ export default function App() {
       /* map + panel bot: hai vùng nằm cạnh nhau, không chồng lấn */
       <div key="map" className="agentos-view-enter flex min-h-0 flex-1">
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          <GatesBar
-            gates={unassignedGates}
-            sentIds={sentGateIds}
-            gateDeliveries={gateDeliveries}
-            findings={scopedFindings}
-            unassigned
-            onSelectBot={handleSelectBot}
-            onSelectTicket={openTicket}
-            onResolve={handleResolveGate}
-          />
           <div className="relative min-h-0 flex-1">
             {data && (
               <CompanyMap
@@ -498,24 +466,12 @@ export default function App() {
         {selected && (
           <div className="flex shrink-0 items-stretch p-4">
             <div className="flex min-w-0 flex-col">
-              {/* (tk_9dee3b2bac) gates của bot nằm trong panel chat — trên hội thoại */}
-              {selectedGates.length > 0 && (
-                <div className="mb-2">
-                  <GatesBar
-                    gates={selectedGates}
-                    sentIds={sentGateIds}
-                    gateDeliveries={gateDeliveries}
-                    onSelectBot={() => {}}
-                    onSelectTicket={openTicket}
-                    onResolve={handleResolveGate}
-                  />
-                </div>
-              )}
               <SessionPanel
                 bot={selected}
                 onClose={() => handleSelectBot(null)}
                 orgId={activeOrg?.id}
                 gates={selectedGates}
+                unassignedGates={unassignedGates}
                 sentGateIds={sentGateIds}
                 gateDeliveries={gateDeliveries}
                 onResolveGate={handleResolveGate}

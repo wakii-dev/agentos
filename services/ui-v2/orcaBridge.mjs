@@ -25,7 +25,8 @@ export const DEFAULT_ORCA_DIR = path.join(REPO_ROOT, ".orca", "orca-server-1.4.3
 export const DEFAULT_DATA_DIR = path.join(REPO_ROOT, ".orca", "data");
 export const DEFAULT_ORCA_PERSIST_DIR = path.join(REPO_ROOT, ".orca-persist");
 export const DEFAULT_CLOUDFLARED_BIN = path.join(REPO_ROOT, ".orca", "bin", "cloudflared");
-export const DEFAULT_NGROK_BIN = "/tmp/ngrok";
+export const DEFAULT_NGROK_BIN = path.join(REPO_ROOT, ".orca", "bin", "ngrok");
+export const DEFAULT_NGROK_DOMAIN = "overplant-penny-wavy.ngrok-free.dev";
 export const DEFAULT_CLAUDE_PERSIST_DIR = path.join(REPO_ROOT, ".claude-config");
 export const DEFAULT_TUNNEL_FLAG = path.join(REPO_ROOT, ".orca", "enable-tunnel");
 export const DEFAULT_TUNNEL_STATE = path.join(REPO_ROOT, ".orca", "tunnel.json");
@@ -50,7 +51,7 @@ function loadRepoDotEnv() {
       if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
         val = val.slice(1, -1);
       }
-      if (key && process.env[key] === undefined && val) {
+      if (key && !(process.env[key] || "").trim() && val) {
         process.env[key] = val;
       }
     }
@@ -118,14 +119,16 @@ export function createOrcaBridge(opts = {}) {
   const bind = opts.bind || process.env.ORCA_BIND || "127.0.0.1";
   const port = String(opts.port || process.env.ORCA_PORT || "6768");
   const cloudflaredBin = opts.cloudflaredBin || process.env.CLOUDFLARED_BIN || DEFAULT_CLOUDFLARED_BIN;
-  const ngrokToken = opts.ngrokAuthToken || process.env.NGROK_AUTHTOKEN || "";
-  const ngrokDomain = String(opts.ngrokDomain || process.env.NGROK_DOMAIN || "")
+  const ngrokToken = String(opts.ngrokAuthToken || process.env.NGROK_AUTHTOKEN || "").trim();
+  const ngrokDomain = String(
+    opts.ngrokDomain ?? (process.env.NGROK_DOMAIN || (ngrokToken ? DEFAULT_NGROK_DOMAIN : ""))
+  )
     .trim()
     .replace(/^https?:\/\//i, "")
     .replace(/^wss?:\/\//i, "")
     .replace(/\/+$/, "");
   const tunnelEnabled = Boolean(
-    opts.tunnel ?? (process.env.ORCA_ENABLE_TUNNEL === "1" || fs.existsSync(DEFAULT_TUNNEL_FLAG) || (ngrokToken && ngrokDomain))
+    opts.tunnel ?? (process.env.ORCA_ENABLE_TUNNEL === "1" || fs.existsSync(DEFAULT_TUNNEL_FLAG) || Boolean(ngrokToken))
   );
   const allowPublic = Boolean(
     opts.allowPublic ?? (process.env.ORCA_ALLOW_PUBLIC === "1" || tunnelEnabled || Boolean(ngrokDomain))
@@ -136,6 +139,8 @@ export function createOrcaBridge(opts = {}) {
   let child = null;
   let tunnelChild = null;
   let tunnelUrl = null;
+  let tunnelError = null;
+  let ngrokStartingPromise = null;
   let sock = null;
   let buf = "";
   let currentMeta = null;
@@ -422,90 +427,174 @@ export function createOrcaBridge(opts = {}) {
 
   async function ensureNgrokBinary() {
     if (fs.existsSync(DEFAULT_NGROK_BIN)) return DEFAULT_NGROK_BIN;
-    console.log("[agentos:orca] downloading ngrok v3 CLI to /tmp/ngrok...");
+    const binDir = path.dirname(DEFAULT_NGROK_BIN);
+    fs.mkdirSync(binDir, { recursive: true });
+    console.log("[agentos:orca] downloading ngrok v3 CLI to .orca/bin/ngrok...");
     await execFileAsync(
       "bash",
       [
         "-lc",
-        `curl -fsSL --max-time 45 https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-amd64.tgz | tar -xz -C /tmp && chmod +x ${JSON.stringify(DEFAULT_NGROK_BIN)}`,
+        `curl -fsSL --max-time 45 https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-amd64.tgz | tar -xz -C ${JSON.stringify(binDir)} && chmod +x ${JSON.stringify(DEFAULT_NGROK_BIN)}`,
       ],
       { timeout: 50_000 }
     );
     return DEFAULT_NGROK_BIN;
   }
 
-  async function startNgrokTunnel() {
-    const existingPid = readNgrokPid();
-    const existingState = readTunnelState();
-    if (existingPid && isPidAlive(existingPid) && existingState?.wsUrl) {
-      tunnelUrl = existingState.wsUrl;
-      return;
-    }
-    const ngrokBin = await ensureNgrokBinary();
-    fs.mkdirSync(path.dirname(DEFAULT_NGROK_LOG), { recursive: true });
-    writeTunnelState(null);
-    const args = ["http", `http://127.0.0.1:${port}`, "--authtoken", ngrokToken, "--log=stdout", "--log-format=json"];
-    if (ngrokDomain) args.push("--domain", ngrokDomain);
-
-    // Strip sandbox proxy env vars to avoid ERR_NGROK_9009 on free ngrok accounts
-    const cleanEnv = { ...process.env };
-    for (const k of ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"]) {
-      delete cleanEnv[k];
-    }
-
-    console.log(`[agentos:orca] starting ngrok static tunnel -> http://127.0.0.1:${port}${ngrokDomain ? ` (${ngrokDomain})` : ""}...`);
-    const logFd = fs.openSync(DEFAULT_NGROK_LOG, "w", 0o600);
-    const nProc = spawn(ngrokBin, args, {
-      env: cleanEnv,
-      stdio: ["ignore", logFd, logFd],
-      detached: true,
-    });
-    fs.closeSync(logFd);
-    tunnelChild = nProc;
-    try {
-      fs.writeFileSync(DEFAULT_NGROK_PID, String(nProc.pid || ""), { mode: 0o600 });
-    } catch {
-      /* non-fatal */
-    }
-    nProc.unref();
-
-    if (ngrokDomain) {
-      const httpsUrl = `https://${ngrokDomain}`;
-      tunnelUrl = `wss://${ngrokDomain}`;
-      writeTunnelState(httpsUrl);
-      console.log(`[agentos:orca] ngrok static tunnel ready: ${tunnelUrl}`);
-      return;
-    }
-
-    clearTunnelPoll();
-    const deadline = Date.now() + 25_000;
-    tunnelPollTimer = setInterval(() => {
-      if (stopped || Date.now() > deadline) {
-        clearTunnelPoll();
-        return;
-      }
+  function parseNgrokLogStatus(logText) {
+    let url = null;
+    let errMsg = null;
+    let started = false;
+    for (const line of String(logText || "").split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
       try {
-        const text = fs.readFileSync(DEFAULT_NGROK_LOG, "utf8");
-        const m = text.match(/https:\/\/[a-z0-9.-]+\.ngrok(?:-free)?\.(?:app|io|dev)/i);
-        if (m) {
-          const httpsUrl = m[0];
-          tunnelUrl = httpsUrl.replace(/^https:\/\//i, "wss://");
-          writeTunnelState(httpsUrl);
-          console.log(`[agentos:orca] ngrok tunnel ready: ${tunnelUrl}`);
-          clearTunnelPoll();
+        const entry = JSON.parse(trimmed);
+        if (entry.msg === "started tunnel" && typeof entry.url === "string" && entry.url.startsWith("https://")) {
+          url = entry.url;
+          started = true;
+          errMsg = null;
+        }
+        if ((entry.lvl === "eror" || entry.lvl === "crit") && (entry.err || entry.msg)) {
+          errMsg = String(entry.err || entry.msg).slice(0, 260);
         }
       } catch {
-        /* wait */
+        const m = trimmed.match(/https:\/\/[a-z0-9.-]+\.ngrok(?:-free)?\.(?:app|io|dev)/i);
+        if (m) {
+          url = m[0];
+          started = true;
+        }
       }
-    }, 300);
+    }
+    return { started, url, errMsg };
+  }
+
+  async function startNgrokTunnel() {
+    if (ngrokStartingPromise) return ngrokStartingPromise;
+    ngrokStartingPromise = (async () => {
+      const existingPid = readNgrokPid();
+      const existingState = readTunnelState();
+      const expectedWs = ngrokDomain ? `wss://${ngrokDomain}` : null;
+      if (existingPid && isPidAlive(existingPid) && existingState?.wsUrl) {
+        if (!expectedWs || existingState.wsUrl === expectedWs) {
+          tunnelUrl = existingState.wsUrl;
+          tunnelError = null;
+          return true;
+        }
+        try {
+          process.kill(existingPid, "SIGTERM");
+        } catch {
+          /* ignore */
+        }
+      }
+
+      const ngrokBin = await ensureNgrokBinary();
+      fs.mkdirSync(path.dirname(DEFAULT_NGROK_LOG), { recursive: true });
+      writeTunnelState(null);
+      tunnelUrl = null;
+      tunnelError = null;
+
+      const args = ["http", `http://127.0.0.1:${port}`, "--log=stdout", "--log-format=json"];
+      if (ngrokDomain) args.push("--domain", ngrokDomain);
+
+      // Strip sandbox proxy env vars to avoid ERR_NGROK_9009 on free ngrok accounts
+      const cleanEnv = { ...process.env, NGROK_AUTHTOKEN: ngrokToken };
+      for (const k of ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"]) {
+        delete cleanEnv[k];
+      }
+
+      console.log(
+        `[agentos:orca] starting ngrok tunnel -> http://127.0.0.1:${port}${ngrokDomain ? ` (${ngrokDomain})` : ""}...`
+      );
+      const logFd = fs.openSync(DEFAULT_NGROK_LOG, "w", 0o600);
+      const nProc = spawn(ngrokBin, args, {
+        env: cleanEnv,
+        stdio: ["ignore", logFd, logFd],
+        detached: true,
+      });
+      fs.closeSync(logFd);
+      tunnelChild = nProc;
+      try {
+        fs.writeFileSync(DEFAULT_NGROK_PID, String(nProc.pid || ""), { mode: 0o600 });
+      } catch {
+        /* non-fatal */
+      }
+      nProc.on("exit", (code) => {
+        if (tunnelChild === nProc) tunnelChild = null;
+        try {
+          const logText = fs.readFileSync(DEFAULT_NGROK_LOG, "utf8");
+          const parsed = parseNgrokLogStatus(logText);
+          if (parsed.errMsg) tunnelError = parsed.errMsg;
+          else if (code && code !== 0 && !tunnelError) tunnelError = `ngrok exited with code ${code}`;
+        } catch {
+          /* ignore */
+        }
+        tunnelUrl = null;
+        writeTunnelState(null);
+        try {
+          if (fs.existsSync(DEFAULT_NGROK_PID)) fs.unlinkSync(DEFAULT_NGROK_PID);
+        } catch {
+          /* ignore */
+        }
+      });
+      nProc.unref();
+
+      const deadline = Date.now() + 10_000;
+      while (!stopped && Date.now() < deadline) {
+        try {
+          const logText = fs.readFileSync(DEFAULT_NGROK_LOG, "utf8");
+          const parsed = parseNgrokLogStatus(logText);
+          if (parsed.started && parsed.url) {
+            const httpsUrl = parsed.url;
+            tunnelUrl = httpsUrl.replace(/^https:\/\//i, "wss://");
+            tunnelError = null;
+            writeTunnelState(httpsUrl);
+            console.log(`[agentos:orca] ngrok tunnel ready: ${tunnelUrl}`);
+            return true;
+          }
+          if (parsed.errMsg && !isPidAlive(nProc.pid)) {
+            tunnelError = parsed.errMsg;
+            console.warn(`[agentos:orca] ngrok tunnel failed: ${tunnelError}`);
+            return false;
+          }
+        } catch {
+          /* wait for log */
+        }
+        if (!isPidAlive(nProc.pid)) {
+          tunnelError = tunnelError || "ngrok process exited unexpectedly";
+          return false;
+        }
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      if (!tunnelUrl && !tunnelError) {
+        tunnelError = "ngrok timed out waiting for tunnel URL (check .orca/ngrok.log)";
+      }
+      return Boolean(tunnelUrl);
+    })();
+    try {
+      return await ngrokStartingPromise;
+    } finally {
+      ngrokStartingPromise = null;
+    }
   }
 
   function ensureTunnelStarted() {
-    if (stopped || !tunnelEnabled) return;
+    if (stopped) return;
+    if (!tunnelEnabled) {
+      if (ngrokDomain && !ngrokToken) {
+        tunnelError = "NGROK_AUTHTOKEN is not set — cannot start ngrok tunnel";
+      }
+      return;
+    }
     if (ngrokToken) {
-      if (tunnelChild) return;
+      const existingPid = readNgrokPid();
+      if (tunnelChild || (existingPid && isPidAlive(existingPid) && readTunnelState()?.wsUrl)) {
+        if (!tunnelUrl) tunnelUrl = readTunnelState()?.wsUrl || null;
+        return;
+      }
       void startNgrokTunnel().catch((err) => {
-        console.warn(`[agentos:orca] ngrok start failed: ${err?.message || err}`);
+        tunnelError = err?.message || String(err);
+        console.warn(`[agentos:orca] ngrok start failed: ${tunnelError}`);
       });
       return;
     }
@@ -566,6 +655,7 @@ export function createOrcaBridge(opts = {}) {
   const PERSIST_FILES = [
     "orca-e2ee-keypair.json",
     "orca-devices.json",
+    "orca-environments.json",
     "host-installation.json",
     "orca-profile-index.json",
     "agent-session-authority.key",
@@ -1669,21 +1759,100 @@ export function createOrcaBridge(opts = {}) {
     return { mode: "direct", gateId, resolution, ...(cleanNote ? { note: cleanNote } : {}) };
   }
 
+  async function addEnvironment({ name, pairingCode }) {
+    const trimmedName = String(name || "").trim();
+    const trimmedCode = String(pairingCode || "").trim();
+    if (!trimmedName || !trimmedCode) {
+      throw new Error("Tên host và pairing code là bắt buộc.");
+    }
+    if (trimmedName.toLowerCase() === "local") {
+      throw new Error("Tên 'local' được hệ thống giữ riêng — vui lòng chọn tên khác.");
+    }
+    const res = await runCliJson(
+      ["environment", "add", "--name", trimmedName, "--pairing-code", trimmedCode],
+      20_000
+    );
+    envCache.ts = 0;
+    remoteReposCache.delete(trimmedName);
+    remoteAgentsCache.delete(trimmedName);
+    remoteRunsCache.delete(trimmedName);
+    syncOrcaPersistState();
+    const environments = await listEnvironments(true);
+    return {
+      ok: true,
+      environment: res?.environment || environments.find((e) => e.name === trimmedName) || null,
+      updatedExisting: Boolean(res?.updatedExisting),
+      environments,
+    };
+  }
+
+  async function removeEnvironment(selector) {
+    const trimmed = String(selector || "").trim();
+    if (!trimmed) throw new Error("Thiếu tên hoặc id host cần gỡ.");
+    await runCliJson(["environment", "rm", "--environment", trimmed], 10_000);
+    envCache.ts = 0;
+    remoteReposCache.clear();
+    remoteAgentsCache.clear();
+    remoteRunsCache.clear();
+    syncOrcaPersistState();
+    const environments = await listEnvironments(true);
+    return { ok: true, environments };
+  }
+
+  async function createPairingOffer({ address = "", rotate = false, mobile = false } = {}) {
+    await ensureStarted();
+    const alive = await probeAlive();
+    if (!alive) {
+      return {
+        available: false,
+        reason: "orcad_not_running",
+        guidance: "Orca runtime chưa sẵn sàng trên máy chủ này.",
+      };
+    }
+    const rawAddr = String(address || "").trim();
+    const effectiveAddr =
+      rawAddr ||
+      (ngrokDomain ? ngrokDomain : "") ||
+      (tunnelUrl ? tunnelUrl.replace(/^wss:\/\//i, "").replace(/^https:\/\//i, "") : "");
+    const args = ["pair"];
+    if (mobile) args.push("--mobile");
+    if (rotate) args.push("--rotate");
+    if (effectiveAddr) args.push("--address", effectiveAddr);
+    const res = await runCliJson(args, 10_000);
+    return {
+      available: Boolean(res?.available ?? res?.pairingUrl),
+      scope: res?.scope || (mobile ? "mobile" : "runtime"),
+      pairingUrl: res?.pairingUrl || null,
+      endpoint: res?.endpoint || (effectiveAddr ? `wss://${effectiveAddr}` : null),
+      deviceId: res?.deviceId || null,
+      webClientUrl: res?.webClientUrl || null,
+      reason: res?.reason || null,
+      guidance: res?.guidance || null,
+    };
+  }
+
   function status() {
     const meta = readRuntimeMeta(dataDir);
     const savedTunnel = tunnelEnabled ? readTunnelState() : null;
-    const activeTunnelPid = tunnelEnabled ? readTunnelPid() : null;
+    const activeNgrokPid = ngrokToken ? readNgrokPid() : null;
+    const activeCfPid = !ngrokToken && tunnelEnabled ? readTunnelPid() : null;
+    const ngrokRunning = Boolean(activeNgrokPid && isPidAlive(activeNgrokPid));
+    const cfRunning = Boolean(activeCfPid && isPidAlive(activeCfPid));
     const activeTunnelUrl =
-      activeTunnelPid && isPidAlive(activeTunnelPid) ? savedTunnel?.wsUrl || tunnelUrl : tunnelUrl;
+      ngrokRunning || cfRunning ? savedTunnel?.wsUrl || tunnelUrl : tunnelUrl;
     return {
       installed: Boolean(resolveCliBin()),
-      running: Boolean(meta && (child || (sock && !sock.destroyed) || isPidAlive(readTunnelPid()))),
+      running: Boolean(meta && (child || (sock && !sock.destroyed) || ngrokRunning || cfRunning)),
       runtimeId: meta?.runtimeId || null,
       wsEndpoint: meta?.wsEndpoint || null,
       unixEndpoint: meta?.unixEndpoint || null,
       allowPublic,
       tunnelEnabled,
       tunnelUrl: activeTunnelUrl || null,
+      tunnelError: tunnelError || null,
+      ngrokRunning,
+      ngrokDomain: ngrokDomain || null,
+      ngrokTokenConfigured: Boolean(ngrokToken),
       dataDir,
       orcaPersisted: fs.existsSync(path.join(orcaPersistDir, "orca-e2ee-keypair.json")),
     };
@@ -1726,6 +1895,9 @@ export function createOrcaBridge(opts = {}) {
     ensureStarted,
     probeAlive,
     listEnvironments,
+    addEnvironment,
+    removeEnvironment,
+    createPairingOffer,
     listAllRepos,
     listAllAgents,
     listAllTerminals,

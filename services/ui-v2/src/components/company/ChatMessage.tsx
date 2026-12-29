@@ -10,7 +10,7 @@ const msgs = defineMessages({
   specDetails: { id: "shell.chat.spec-details", defaultMessage: "Chi tiết spec", description: "Mở xem spec của task trong dòng chat" },
   gateSent: { id: "shell.chat.gate-sent", defaultMessage: "Đã gửi lệnh duyệt — chờ xác nhận", description: "Trạng thái đã gửi duyệt gate ngay trong chat" },
   gateRelayed: { id: "shell.chat.gate-relayed", defaultMessage: "⏳ đã chuyển coordinator — chờ đóng", description: "Trạng thái gate đã relay coordinator ngay trong chat" },
-  gatePortalNote: { id: "shell.chat.gate-portal-note", defaultMessage: "Duyệt gate qua portal — thanh Cần bạn phía trên", description: "Ghi chú duyệt gate ở thanh phía trên khi không có gate khớp trực tiếp" },
+  gatePortalNote: { id: "shell.chat.gate-portal-note", defaultMessage: "Duyệt gate ngay tại thẻ Cần bạn bên dưới trong phòng chat", description: "Ghi chú duyệt gate ngay trong thẻ Cần bạn ở phòng chat khi không khớp trực tiếp" },
   gateNotePh: { id: "shell.chat.gate-note-ph", defaultMessage: "Ghi chú lý do (tuỳ chọn)…", description: "Placeholder ghi chú tuỳ chọn khi từ chối hoặc yêu cầu sửa gate trong chat" },
   gateNoteSend: { id: "shell.chat.gate-note-send", defaultMessage: "Gửi", description: "Nút gửi quyết định gate kèm ghi chú" },
   gateNoteSkip: { id: "shell.chat.gate-note-skip", defaultMessage: "Bỏ qua ghi chú", description: "Nút gửi quyết định gate không cần ghi chú" },

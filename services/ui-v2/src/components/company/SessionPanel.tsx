@@ -95,6 +95,19 @@ const msgs = defineMessages({
   presetAuditTitle: { id: "shell.session.preset-audit-title", defaultMessage: "Kiểm tra invariant", description: "Tiêu đề mẫu task kiểm tra invariant" },
   presetAuditSpec: { id: "shell.session.preset-audit-spec", defaultMessage: "Đối chiếu linter, kiểm tra kiểu dữ liệu và biên an toàn trước khi chốt.", description: "Đặc tả mẫu task kiểm tra invariant" },
   openRelatedTicket: { id: "shell.session.open-ticket", defaultMessage: "Ticket {id}", description: "Nút mở ticket liên quan từ tiêu đề phiên" },
+  gatesTitle: { id: "shell.gates.title", defaultMessage: "Cần bạn", description: "Hàng gate chờ duyệt" },
+  gatesUnassigned: { id: "shell.gates.unassigned", defaultMessage: "Cần bạn — gate chưa gán bot", description: "Fallback cho gate chưa gán bot" },
+  gateApprove: { id: "shell.gates.approve", defaultMessage: "Duyệt", description: "Nút duyệt gate không options" },
+  gateSent: { id: "shell.gates.sent", defaultMessage: "✓ đã gửi duyệt", description: "Gate đã gửi lệnh duyệt" },
+  gateRelayedPending: { id: "shell.gates.relayed-pending", defaultMessage: "⏳ đã chuyển coordinator — chờ đóng", description: "Gate đã relay qua chat cho coordinator, đang chờ đóng" },
+  gateRetryRelay: { id: "shell.gates.retry-relay", defaultMessage: "Gửi lại", description: "Nút gửi lại gate relay khi quá lâu chưa đóng" },
+  gateNotePh: { id: "shell.gates.note-ph", defaultMessage: "Ghi chú lý do (tuỳ chọn)…", description: "Placeholder ghi chú tuỳ chọn khi từ chối gate" },
+  gateNoteSend: { id: "shell.gates.note-send", defaultMessage: "Gửi", description: "Nút gửi quyết định gate kèm ghi chú" },
+  gateNoteSkip: { id: "shell.gates.note-skip", defaultMessage: "Bỏ qua ghi chú", description: "Nút gửi quyết định gate không cần ghi chú" },
+  gateNoteCancel: { id: "shell.gates.note-cancel", defaultMessage: "Huỷ", description: "Nút huỷ nhập ghi chú" },
+  gateTagPhase: { id: "shell.gates.tag-phase", defaultMessage: "Phase", description: "Tag gate cấp phase ticket" },
+  gateTagTask: { id: "shell.gates.tag-task", defaultMessage: "Task", description: "Tag gate cấp task runtime" },
+  gateOpenTicket: { id: "shell.gates.open-ticket", defaultMessage: "Mở ticket {id}", description: "Mở ticket liên quan trên Ticket Board" },
 });
 
 export type TaskMsgMeta = {
@@ -207,6 +220,7 @@ export function SessionPanel({
   onClose,
   orgId,
   gates = [],
+  unassignedGates = [],
   sentGateIds,
   gateDeliveries,
   onResolveGate,
@@ -219,6 +233,7 @@ export function SessionPanel({
   onClose: () => void;
   orgId?: string;
   gates?: PendingGate[];
+  unassignedGates?: PendingGate[];
   sentGateIds?: Set<string>;
   gateDeliveries?: Record<string, GateDeliveryState>;
   onResolveGate?: (gate: PendingGate, resolution: string, note?: string) => Promise<void>;
@@ -576,6 +591,9 @@ export function SessionPanel({
     return combined.map((x) => x.item);
   }, [activeTask, chatMsgs, chatScope, focusedTask, localEvents, sessionTasks]);
 
+  const allRoomGatesList = useMemo(() => [...gates, ...unassignedGates], [gates, unassignedGates]);
+  const allRoomGateCount = allRoomGatesList.length;
+
   const pinned = useRef(true);
   useEffect(() => {
     if (!pinned.current || scrollTargetTaskId) return;
@@ -585,7 +603,7 @@ export function SessionPanel({
         if (el) el.scrollTop = el.scrollHeight;
       });
     });
-  }, [scrollTargetTaskId, timelineMsgs.length, tab]);
+  }, [scrollTargetTaskId, timelineMsgs.length, allRoomGateCount, tab]);
 
   useEffect(() => {
     if (!scrollTargetTaskId || tab !== "chat") return;
@@ -828,22 +846,25 @@ export function SessionPanel({
 
       {/* Tab kiểu app orca: Chat / Tasks / Info */}
       <div className="mt-2 flex items-center gap-1" role="tablist">
-        {(["chat", "tasks", "info"] as const).map((k) => (
-          <button
-            key={k}
-            role="tab"
-            aria-selected={tab === k}
-            data-testid={`panel-tab-${k}`}
-            className={`bbgo-chip ${tab === k ? "is-active" : ""}`}
-            onClick={() => setTab(k)}
-          >
-            {k === "chat"
-              ? t(msgs.tabChat)
-              : k === "tasks"
-                ? `${t(msgs.tabTasks)}${sessionTasks.length > 0 ? ` (${sessionTasks.length})` : ""}`
-                : t(msgs.tabInfo)}
-          </button>
-        ))}
+        {(["chat", "tasks", "info"] as const).map((k) => {
+          const roomGateCount = gates.length + unassignedGates.length;
+          return (
+            <button
+              key={k}
+              role="tab"
+              aria-selected={tab === k}
+              data-testid={`panel-tab-${k}`}
+              className={`bbgo-chip ${tab === k ? "is-active" : ""}`}
+              onClick={() => setTab(k)}
+            >
+              {k === "chat"
+                ? `${t(msgs.tabChat)}${roomGateCount > 0 ? ` (${roomGateCount})` : ""}`
+                : k === "tasks"
+                  ? `${t(msgs.tabTasks)}${sessionTasks.length > 0 ? ` (${sessionTasks.length})` : ""}`
+                  : t(msgs.tabInfo)}
+            </button>
+          );
+        })}
       </div>
 
       {tab === "info" ? (
@@ -1009,7 +1030,7 @@ export function SessionPanel({
         <>
           <h3 className="mt-3 text-xs font-bold uppercase tracking-widest bbgo-muted">{t(msgs.transcript)}</h3>
           <p className="mt-2 text-sm bbgo-muted">{t(msgs.terminal)}</p>
-          {chatMsgs.length === 0 ? (
+          {timelineMsgs.length === 0 && allRoomGateCount === 0 ? (
             live?.lastAssistantMessage ? (
               <div className="bbgo-card-row mt-2 px-2 py-1.5 text-sm">
                 <span className="mr-2 font-mono text-xs text-hud-amber">{bot.name}</span>
@@ -1027,9 +1048,44 @@ export function SessionPanel({
                 pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
               }}
             >
-              {timelineMsgs.map((m, i) => (
-                <ChatMessage key={i} msg={m} botName={bot.name} />
-              ))}
+              {timelineMsgs.length === 0 && live?.lastAssistantMessage && (
+                <li className="bbgo-card-row px-2 py-1.5 text-sm">
+                  <span className="mr-2 font-mono text-xs text-hud-amber">{bot.name}</span>
+                  <div className="bbgo-text"><MarkdownText text={live.lastAssistantMessage} /></div>
+                </li>
+              )}
+              {timelineMsgs.map((m, i) => {
+                const matchedGate = m.kind === "gate" ? matchGateForMsg(m.text, allRoomGatesList) : null;
+                return (
+                  <ChatMessage
+                    key={i}
+                    msg={m}
+                    botName={bot.name}
+                    pendingGate={matchedGate}
+                    gateSent={matchedGate ? sentGateIds?.has(matchedGate.gateId) : false}
+                    gateDelivery={matchedGate ? gateDeliveries?.[matchedGate.gateId] ?? null : null}
+                    onResolveGate={
+                      matchedGate && onResolveGate
+                        ? (resolution, note) => {
+                            void onResolveGate(matchedGate, resolution, note);
+                          }
+                        : undefined
+                    }
+                  />
+                );
+              })}
+              {allRoomGateCount > 0 && (
+                <li className="list-none">
+                  <ChatRoomGates
+                    gates={gates}
+                    unassignedGates={unassignedGates}
+                    sentIds={sentGateIds}
+                    gateDeliveries={gateDeliveries}
+                    onResolveGate={onResolveGate}
+                    onOpenTicket={onOpenTicket}
+                  />
+                </li>
+              )}
             </ul>
           )}
           <form onSubmit={onSubmit} className="mt-3">
@@ -1231,7 +1287,7 @@ export function SessionPanel({
             )}
           </div>
 
-          {timelineMsgs.length === 0 ? (
+          {timelineMsgs.length === 0 && allRoomGateCount === 0 ? (
             <p className="mt-2 text-sm bbgo-muted">{t(msgs.empty)}</p>
           ) : (
             <ul
@@ -1243,7 +1299,7 @@ export function SessionPanel({
               }}
             >
               {timelineMsgs.map((m, i) => {
-                const matchedGate = m.kind === "gate" ? matchGateForMsg(m.text, gates) : null;
+                const matchedGate = m.kind === "gate" ? matchGateForMsg(m.text, allRoomGatesList) : null;
                 return (
                   <ChatMessage
                     key={i}
@@ -1271,6 +1327,18 @@ export function SessionPanel({
                   />
                 );
               })}
+              {allRoomGateCount > 0 && (
+                <li className="list-none">
+                  <ChatRoomGates
+                    gates={gates}
+                    unassignedGates={unassignedGates}
+                    sentIds={sentGateIds}
+                    gateDeliveries={gateDeliveries}
+                    onResolveGate={onResolveGate}
+                    onOpenTicket={onOpenTicket}
+                  />
+                </li>
+              )}
             </ul>
           )}
 
@@ -1443,6 +1511,20 @@ export function SessionPanel({
         <>
           <h3 className="mt-3 text-xs font-bold uppercase tracking-widest bbgo-muted">{t(msgs.transcript)}</h3>
           <p className="mt-2 text-sm bbgo-muted">{t(msgs.chatSoon)}</p>
+          {allRoomGateCount > 0 && (
+            <ul className="bbgo-chat-list mt-2 flex flex-col gap-2 overflow-auto text-sm">
+              <li className="list-none">
+                <ChatRoomGates
+                  gates={gates}
+                  unassignedGates={unassignedGates}
+                  sentIds={sentGateIds}
+                  gateDeliveries={gateDeliveries}
+                  onResolveGate={onResolveGate}
+                  onOpenTicket={onOpenTicket}
+                />
+              </li>
+            </ul>
+          )}
         </>
       )}
     </aside>
@@ -1610,6 +1692,206 @@ function TaskCardItem({
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+function needsGateNote(opt: string): boolean {
+  return /reject|change|escalat|deny|block/i.test(opt);
+}
+
+function ChatRoomGates({
+  gates,
+  unassignedGates,
+  sentIds,
+  gateDeliveries,
+  onResolveGate,
+  onOpenTicket,
+}: {
+  gates: PendingGate[];
+  unassignedGates: PendingGate[];
+  sentIds?: Set<string>;
+  gateDeliveries?: Record<string, GateDeliveryState>;
+  onResolveGate?: (gate: PendingGate, resolution: string, note?: string) => Promise<void>;
+  onOpenTicket?: (ticketId: string) => void;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const [pendingNote, setPendingNote] = useState<{ gate: PendingGate; resolution: string } | null>(null);
+  const [noteDraft, setNoteDraft] = useState("");
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const allRoomGates = useMemo(
+    () => [
+      ...gates.map((g) => ({ gate: g, unassigned: false })),
+      ...unassignedGates.map((g) => ({ gate: g, unassigned: true })),
+    ],
+    [gates, unassignedGates],
+  );
+
+  const hasWaitingRelay = allRoomGates.some(({ gate }) => {
+    const d = gateDeliveries?.[gate.gateId];
+    return Boolean(sentIds?.has(gate.gateId) && d?.mode === "relayed" && nowMs - d.sentAt <= 15_000);
+  });
+
+  useEffect(() => {
+    if (!hasWaitingRelay) return undefined;
+    const iv = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(iv);
+  }, [hasWaitingRelay]);
+
+  if (allRoomGates.length === 0) return null;
+
+  const submitResolution = async (gate: PendingGate, resolution: string, note?: string) => {
+    if (!onResolveGate) return;
+    setError(null);
+    setPendingNote(null);
+    setNoteDraft("");
+    try {
+      await onResolveGate(gate, resolution, note);
+      setNowMs(Date.now());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  return (
+    <div
+      className="flex flex-col gap-2 rounded-xl border border-rose-400/40 bg-rose-500/12 p-3 shadow-sm"
+      data-testid="chat-room-gates"
+      role="list"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-extrabold uppercase tracking-wider text-rose-300" data-testid="gates-count">
+          {gates.length > 0 ? `${t(msgs.gatesTitle)} (${allRoomGates.length})` : `${t(msgs.gatesUnassigned)} (${allRoomGates.length})`}
+        </span>
+      </div>
+      {allRoomGates.map(({ gate, unassigned }) => {
+        const delivery = gateDeliveries?.[gate.gateId];
+        const isRelayed = delivery?.mode === "relayed";
+        const canRetryRelay = Boolean(isRelayed && delivery && nowMs - delivery.sentAt > 15_000);
+        const isSent = Boolean(sentIds?.has(gate.gateId));
+        return (
+          <div
+            key={gate.gateId}
+            role="listitem"
+            className="flex flex-col gap-1.5 rounded-lg border border-rose-300/25 bg-black/25 px-2.5 py-2"
+            data-testid={`chat-gate-card-${gate.gateId}`}
+          >
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="bbgo-gates-tag">
+                {gate.ticketId || gate.phase ? t(msgs.gateTagPhase) : t(msgs.gateTagTask)}
+              </span>
+              {unassigned && (
+                <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-200">
+                  unassigned
+                </span>
+              )}
+              {gate.ticketId && onOpenTicket && (
+                <button
+                  type="button"
+                  className="bbgo-task-mini-btn font-mono tabular-nums"
+                  onClick={() => onOpenTicket(gate.ticketId!)}
+                  title={t(msgs.gateOpenTicket, { id: gate.ticketId })}
+                  data-testid={`gate-ticket-${gate.gateId}`}
+                >
+                  {gate.ticketId}
+                </button>
+              )}
+            </div>
+            <p className="text-xs leading-snug text-rose-100">{gate.question}</p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {isSent ? (
+                <>
+                  <span className={`bbgo-gates-opt ${isRelayed ? "is-relayed" : ""}`}>
+                    {isRelayed ? t(msgs.gateRelayedPending) : t(msgs.gateSent)}
+                  </span>
+                  {canRetryRelay && delivery && (
+                    <button
+                      type="button"
+                      className="bbgo-gates-btn"
+                      onClick={() => void submitResolution(gate, delivery.resolution)}
+                    >
+                      {t(msgs.gateRetryRelay)}
+                    </button>
+                  )}
+                </>
+              ) : gate.options.length > 0 ? (
+                gate.options.slice(0, 4).map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    className="bbgo-gates-btn"
+                    data-testid={`gate-btn-${gate.gateId}`}
+                    onClick={() => {
+                      if (needsGateNote(opt)) {
+                        setPendingNote({ gate, resolution: opt });
+                        setNoteDraft("");
+                      } else {
+                        void submitResolution(gate, opt);
+                      }
+                    }}
+                  >
+                    {opt}
+                  </button>
+                ))
+              ) : (
+                <button
+                  type="button"
+                  className="bbgo-gates-btn"
+                  data-testid={`gate-btn-${gate.gateId}`}
+                  onClick={() => void submitResolution(gate, "approve")}
+                >
+                  {t(msgs.gateApprove)}
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })}
+      {pendingNote && (
+        <form
+          className="flex flex-col gap-1.5 rounded-lg border border-rose-300/35 bg-black/35 p-2"
+          data-testid="gates-note-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submitResolution(pendingNote.gate, pendingNote.resolution, noteDraft.trim() || undefined);
+          }}
+        >
+          <span className="text-[11px] font-semibold text-rose-200">
+            {pendingNote.gate.botName ?? pendingNote.gate.gateId} · {pendingNote.resolution}:
+          </span>
+          <input
+            value={noteDraft}
+            onChange={(e) => setNoteDraft(e.target.value)}
+            placeholder={t(msgs.gateNotePh)}
+            className="w-full rounded-lg border border-rose-300/40 bg-black/40 px-2.5 py-1 text-xs bbgo-text outline-none focus:border-rose-300"
+            autoFocus
+          />
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button type="submit" className="bbgo-gates-btn">
+              {t(msgs.gateNoteSend)}
+            </button>
+            <button
+              type="button"
+              onClick={() => void submitResolution(pendingNote.gate, pendingNote.resolution)}
+              className="bbgo-task-mini-btn"
+            >
+              {t(msgs.gateNoteSkip)}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPendingNote(null);
+                setNoteDraft("");
+              }}
+              className="bbgo-task-mini-btn"
+            >
+              {t(msgs.gateNoteCancel)}
+            </button>
+          </div>
+        </form>
+      )}
+      {error && <span className="bbgo-gates-error" role="alert">{error}</span>}
     </div>
   );
 }

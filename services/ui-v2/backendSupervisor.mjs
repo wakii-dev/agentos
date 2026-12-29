@@ -26,7 +26,7 @@ const API_BASE = `http://${API_HOST}:${API_PORT}`;
 
 // Always handled by local OrcaBridge because remote paired VPS aggregation
 // and tunnel state live in the Node Orca supervisor.
-const ORCA_BRIDGE_ONLY_PATHS = new Set(["/api/orca/status"]);
+const ORCA_BRIDGE_ONLY_PATHS = new Set(["/api/orca/status", "/api/orca/environments", "/api/orca/pair"]);
 
 function appendLog(line) {
   try {
@@ -293,6 +293,7 @@ export function createBackendSupervisor({ orcaDataDir } = {}) {
   function isLocalOnlyPath(pathname) {
     if (!pathname.startsWith("/api/")) return true;
     if (ORCA_BRIDGE_ONLY_PATHS.has(pathname)) return true;
+    if (pathname.startsWith("/api/orca/environments/")) return true;
     if (pathname === "/api/company/live") return true;
     return false;
   }

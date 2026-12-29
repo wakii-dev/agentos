@@ -324,8 +324,8 @@
     "description": "Nút gửi quyết định gate không cần ghi chú"
   },
   "shell.chat.gate-portal-note": {
-    "defaultMessage": "Duyệt gate qua portal — thanh Cần bạn phía trên",
-    "description": "Ghi chú duyệt gate ở thanh phía trên khi không có gate khớp trực tiếp"
+    "defaultMessage": "Duyệt gate ngay tại thẻ Cần bạn bên dưới trong phòng chat",
+    "description": "Ghi chú duyệt gate ngay trong thẻ Cần bạn ở phòng chat khi không khớp trực tiếp"
   },
   "shell.chat.gate-relayed": {
     "defaultMessage": "⏳ đã chuyển coordinator — chờ đóng",
@@ -1178,6 +1178,10 @@
   "shell.settings.nav.orgs": {
     "defaultMessage": "Dự án",
     "description": "Nav: quản dự án (org)"
+  },
+  "shell.settings.nav.pair": {
+    "defaultMessage": "Pair Host",
+    "description": "Nav: ghép nối máy Orca từ xa"
   },
   "shell.settings.nav.rai": {
     "defaultMessage": "RAI MCP",

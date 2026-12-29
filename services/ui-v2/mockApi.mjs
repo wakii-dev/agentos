@@ -757,6 +757,76 @@ export function createMockApiMiddleware(orca = null, backend = null) {
       });
     }
 
+    if (path === "/orca/environments" && method === "GET") {
+      if (!orca) return sendJson(res, 200, { environments: [] });
+      try {
+        const list = await orca.listEnvironments(true);
+        return sendJson(res, 200, {
+          environments: list.map((e) => ({
+            id: e.id,
+            name: e.name,
+            hostPlatform: e.hostPlatform ?? null,
+            endpoint: e.endpoints?.[0]?.endpoint ?? e.endpoint ?? null,
+            runtimeId: e.runtimeId ?? null,
+            createdAt: e.createdAt ?? null,
+            updatedAt: e.updatedAt ?? null,
+            lastUsedAt: e.lastUsedAt ?? null,
+          })),
+        });
+      } catch (err) {
+        return sendJson(res, 502, { detail: err?.message || "orca environment list failed" });
+      }
+    }
+
+    if (path === "/orca/environments" && method === "POST") {
+      if (!orca) return sendJson(res, 503, { detail: "Orca bridge chưa sẵn sàng" });
+      const body = await readJsonBody(req);
+      const name = String(body.name || "").trim();
+      const pairingCode = String(body.pairingCode || "").trim();
+      if (!name || !pairingCode) {
+        return sendJson(res, 400, { detail: "Vui lòng nhập đầy đủ tên host và pairing code." });
+      }
+      try {
+        const result = await orca.addEnvironment({ name, pairingCode });
+        return sendJson(res, 200, result);
+      } catch (err) {
+        return sendJson(res, 400, { detail: err?.message || "Pair host thất bại" });
+      }
+    }
+
+    const envRmMatch = path.match(/^\/orca\/environments\/([^/]+)$/);
+    if (envRmMatch && method === "DELETE") {
+      if (!orca) return sendJson(res, 503, { detail: "Orca bridge chưa sẵn sàng" });
+      const selector = decodeURIComponent(envRmMatch[1]);
+      try {
+        const result = await orca.removeEnvironment(selector);
+        return sendJson(res, 200, result);
+      } catch (err) {
+        return sendJson(res, 400, { detail: err?.message || "Không thể gỡ host pair" });
+      }
+    }
+
+    if (path === "/orca/pair" && method === "POST") {
+      if (!orca) {
+        return sendJson(res, 200, {
+          available: false,
+          reason: "bridge_unavailable",
+          guidance: "Orca bridge chưa sẵn sàng.",
+        });
+      }
+      const body = await readJsonBody(req);
+      try {
+        const offer = await orca.createPairingOffer({
+          address: typeof body.address === "string" ? body.address : "",
+          rotate: Boolean(body.rotate),
+          mobile: Boolean(body.mobile),
+        });
+        return sendJson(res, 200, offer);
+      } catch (err) {
+        return sendJson(res, 502, { detail: err?.message || "Không thể tạo pairing code" });
+      }
+    }
+
     // ── Auth ──
     if (path === "/auth/me" && method === "GET") {
       if (backend?.status().configured) {

@@ -1,7 +1,7 @@
 /* eslint-disable formatjs/no-literal-string-in-jsx */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
-import type { BotBubble, MapSource, PendingGate } from "@/lib/companyTypes";
+import type { BotBubble, MapSource } from "@/lib/companyTypes";
 import {
   VirtualOfficeController,
   type CameraPresetId,
@@ -24,7 +24,6 @@ interface VirtualOfficeProps {
   bots: BotBubble[];
   source?: MapSource;
   selectedBotId?: string | null;
-  gates?: PendingGate[];
   gateCounts?: Record<string, number>;
   topBarVisible?: boolean;
   onToggleTopBar?: () => void;
@@ -190,7 +189,6 @@ export function VirtualOffice({
   bots,
   source = "db",
   selectedBotId,
-  gates = [],
   gateCounts = {},
   topBarVisible = false,
   onToggleTopBar,
@@ -640,7 +638,7 @@ export function VirtualOffice({
   const workingCount = bots.filter((b) => b.status === "working").length;
   const blockedCount = bots.filter((b) => b.status === "blocked").length;
   const totalBots = bots.length;
-  const pendingBotGates = gates.filter((g) => Boolean(g.botId));
+  const totalPendingGates = Object.values(gateCounts).reduce((sum, n) => sum + n, 0);
   const sourceLabel = source === "orca" ? "ORCA LIVE" : source === "mock" ? "MOCK" : "DB";
 
   return (
@@ -652,32 +650,6 @@ export function VirtualOffice({
           sceneReady && !contextLost ? "opacity-100" : "opacity-0"
         }`}
       />
-
-      {/* Gate alert pill in VirtualOffice when bots have pending gates and panel is closed */}
-      {pendingBotGates.length > 0 && !selectedBotId && (
-        <div
-          className="office-hud-toast absolute left-4 top-4 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-rose-400/50 bg-[#1a1019]/92 px-3 py-2 text-xs text-rose-100 shadow-xl backdrop-blur-md"
-          data-testid="office-gates-pill"
-        >
-          <span className="font-bold uppercase tracking-wider text-rose-300">
-            Cần duyệt ({pendingBotGates.length})
-          </span>
-          {pendingBotGates.slice(0, 3).map((g) => (
-            <button
-              key={g.gateId}
-              type="button"
-              onClick={() => {
-                if (!g.botId) return;
-                controllerRef.current?.focusEmployee(g.botId);
-                onOpenChat(g.botId);
-              }}
-              className="cursor-pointer rounded-full border border-rose-400/50 bg-rose-500/20 px-2.5 py-0.5 font-medium text-rose-100 hover:bg-rose-500/35"
-            >
-              {g.botName ?? g.botId} · {g.question.slice(0, 32)}{g.question.length > 32 ? "…" : ""}
-            </button>
-          ))}
-        </div>
-      )}
 
       {/* Brief auto-fading shortcut confirmation toast */}
       {toast && (
@@ -724,7 +696,7 @@ export function VirtualOffice({
           data-testid="office-nav-bots"
         >
           {t(navMsgs.bots)}
-          {pendingBotGates.length > 0 && (
+          {totalPendingGates > 0 && (
             <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-rose-400 align-middle" aria-hidden />
           )}
         </button>
@@ -1198,7 +1170,7 @@ export function VirtualOffice({
                     onClick={() => onOpenChat(selected.botId)}
                     className="cursor-pointer font-semibold underline hover:text-white"
                   >
-                    Duyệt ngay
+                    Mở chat để duyệt
                   </button>
                 </div>
               )}

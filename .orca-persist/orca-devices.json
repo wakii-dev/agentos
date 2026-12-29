@@ -5,7 +5,7 @@
     "name": "CLI 12/28/2026",
     "scope": "runtime",
     "pairedAt": 1798459650306,
-    "lastSeenAt": 1798459741349,
+    "lastSeenAt": 1798533034778,
     "pairingReach": "network",
     "ticketFirstSeenAt": 1798459739401,
     "lastSourceClass": "loopback",
@@ -19,11 +19,11 @@
     "mobilePairingConnectionMode": "automatic"
   },
   {
-    "deviceId": "af23debe-786b-4e8b-afe2-9185deb9ceaf",
-    "tokenHash": "cabd079298743609809bbcdd174a697f54ec277d019a78ed888162ba33816252",
+    "deviceId": "82ae480b-ac9b-41a0-815e-fa59aff9b540",
+    "tokenHash": "b96c50ae0e1110278b922dff1f03425714ec08f9efa3d595226a1ff5a06f2b7b",
     "name": "CLI 12/29/2026",
     "scope": "runtime",
-    "pairedAt": 1798523289627,
+    "pairedAt": 1798533017256,
     "lastSeenAt": 0,
     "ticket": true,
     "pairingReach": "network"
