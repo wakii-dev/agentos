@@ -34,6 +34,7 @@ from services.api.employee_sessions import router as employee_sessions_router
 from services.api.ticket_timeline import router as ticket_timeline_router
 from services.api.rai_mcp import router as rai_mcp_router
 from services.api.sf1_mcp import router as sf1_mcp_router
+from services.api.operations import router as operations_router
 from services.api.orca_rpc import OrcaRpcError, authenticate_bearer, get_client
 
 logger = logging.getLogger("agentos.api")
@@ -56,6 +57,7 @@ app.include_router(employee_sessions_router)
 app.include_router(ticket_timeline_router)
 app.include_router(rai_mcp_router)
 app.include_router(sf1_mcp_router)
+app.include_router(operations_router)
 
 
 @app.on_event("startup")

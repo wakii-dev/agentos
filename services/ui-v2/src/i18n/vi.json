@@ -1,4 +1,152 @@
 {
+  "shell.analytics.blocked-label": {
+    "defaultMessage": "Bị chặn (Blocked)",
+    "description": "Blocked bot count label"
+  },
+  "shell.analytics.bot-breakdown": {
+    "defaultMessage": "Chi tiết theo Bot",
+    "description": "Per-bot breakdown table title"
+  },
+  "shell.analytics.bot-empty": {
+    "defaultMessage": "Chưa có bot nào được ghi nhận.",
+    "description": "Empty bot breakdown message"
+  },
+  "shell.analytics.col-actions": {
+    "defaultMessage": "Thao tác",
+    "description": "Bot actions column"
+  },
+  "shell.analytics.col-active": {
+    "defaultMessage": "Đang chạy",
+    "description": "Bot active tasks column"
+  },
+  "shell.analytics.col-done": {
+    "defaultMessage": "Hoàn thành",
+    "description": "Bot completed tasks column"
+  },
+  "shell.analytics.col-failed": {
+    "defaultMessage": "Lỗi",
+    "description": "Bot failed tasks column"
+  },
+  "shell.analytics.col-gate": {
+    "defaultMessage": "Cần bạn (Gate)",
+    "description": "Bot pending gates column"
+  },
+  "shell.analytics.col-queue": {
+    "defaultMessage": "Hàng đợi",
+    "description": "Bot queued tasks column"
+  },
+  "shell.analytics.col-status": {
+    "defaultMessage": "Trạng thái",
+    "description": "Bot status column"
+  },
+  "shell.analytics.findings-count": {
+    "defaultMessage": "{n} cảnh báo",
+    "description": "Findings count unit"
+  },
+  "shell.analytics.findings-label": {
+    "defaultMessage": "Cảnh báo Watchdog hiện có",
+    "description": "Watchdog findings count label"
+  },
+  "shell.analytics.gates-summary": {
+    "defaultMessage": "{resolved} gate đã duyệt · {unassigned} chưa gán",
+    "description": "Gates resolved and unassigned summary"
+  },
+  "shell.analytics.idle-done-label": {
+    "defaultMessage": "Hoàn thành / Nhàn rỗi",
+    "description": "Idle or done bot count label"
+  },
+  "shell.analytics.load-error": {
+    "defaultMessage": "Không tải được dữ liệu thống kê",
+    "description": "Error loading analytics"
+  },
+  "shell.analytics.loading-server": {
+    "defaultMessage": "Đang tải từ máy chủ…",
+    "description": "Loading server text"
+  },
+  "shell.analytics.nav": {
+    "defaultMessage": "Analytics",
+    "description": "Nút mở màn hình Analytics Fleet"
+  },
+  "shell.analytics.open-chat": {
+    "defaultMessage": "Mở chat →",
+    "description": "Open bot chat button"
+  },
+  "shell.analytics.pipeline-title": {
+    "defaultMessage": "Tổng hợp Ticket, Gate & Tích hợp",
+    "description": "Section title"
+  },
+  "shell.analytics.refresh": {
+    "defaultMessage": "Làm mới",
+    "description": "Button"
+  },
+  "shell.analytics.status-title": {
+    "defaultMessage": "Tình trạng Fleet & Hàng đợi",
+    "description": "Section title"
+  },
+  "shell.analytics.subtitle": {
+    "defaultMessage": "Số liệu tổng hợp trực tiếp từ phiên làm việc Orca, hàng đợi DAG, Ticket và Gate chờ duyệt.",
+    "description": "Subtitle"
+  },
+  "shell.analytics.success-rate": {
+    "defaultMessage": "Tỷ lệ hoàn thành Task",
+    "description": "Label"
+  },
+  "shell.analytics.syncing": {
+    "defaultMessage": "Đang đồng bộ…",
+    "description": "Syncing button label"
+  },
+  "shell.analytics.tasks-active-queue": {
+    "defaultMessage": "{active} đang chạy · {queued} chờ hàng",
+    "description": "Active and queued task count"
+  },
+  "shell.analytics.tasks-summary": {
+    "defaultMessage": "{completed} xong / {failed} lỗi (tổng {total} task)",
+    "description": "Task completion summary"
+  },
+  "shell.analytics.tickets-done": {
+    "defaultMessage": "Ticket đã đóng / hoàn tất",
+    "description": "Completed tickets label"
+  },
+  "shell.analytics.tickets-escalated": {
+    "defaultMessage": "Ticket leo thang / lỗi",
+    "description": "Escalated tickets label"
+  },
+  "shell.analytics.tickets-running": {
+    "defaultMessage": "Ticket đang chạy",
+    "description": "Running tickets label"
+  },
+  "shell.analytics.title": {
+    "defaultMessage": "Bảng thống kê vận hành & Hiệu suất Fleet",
+    "description": "Title"
+  },
+  "shell.analytics.total-bots": {
+    "defaultMessage": "Tổng số Bot",
+    "description": "Label"
+  },
+  "shell.analytics.total-desc": {
+    "defaultMessage": "Fleet đang kết nối",
+    "description": "Label"
+  },
+  "shell.analytics.waiting-bots": {
+    "defaultMessage": "Chờ duyệt Gate",
+    "description": "Label"
+  },
+  "shell.analytics.waiting-desc": {
+    "defaultMessage": "Cần bạn xác nhận trong chat",
+    "description": "Label"
+  },
+  "shell.analytics.webhooks-active": {
+    "defaultMessage": "Webhook đang kích hoạt",
+    "description": "Active webhooks label"
+  },
+  "shell.analytics.working-bots": {
+    "defaultMessage": "Đang chạy",
+    "description": "Label"
+  },
+  "shell.analytics.working-desc": {
+    "defaultMessage": "Tác vụ đang xử lý",
+    "description": "Label"
+  },
   "shell.board.bot-all": {
     "defaultMessage": "Mọi bot",
     "description": "Lọc tất cả bot"
@@ -151,14 +299,6 @@
     "defaultMessage": "Chat trực tiếp trong panel phiên (click bubble).",
     "description": "Ghi chú chat"
   },
-  "shell.botd.open-chat": {
-    "defaultMessage": "Mở Chat →",
-    "description": "Nút mở chat với bot từ modal chi tiết"
-  },
-  "shell.botd.retry": {
-    "defaultMessage": "Thử lại",
-    "description": "Nút thử lại task lỗi trong BotDetail"
-  },
   "shell.botd.detail": {
     "defaultMessage": "Chi tiết bot",
     "description": "Tiêu đề modal chi tiết bot"
@@ -179,9 +319,17 @@
     "defaultMessage": "Chưa có task orca nào gắn với bot này",
     "description": "Empty state tasks"
   },
+  "shell.botd.open-chat": {
+    "defaultMessage": "Mở Chat →",
+    "description": "Nút mở chat với bot từ modal chi tiết"
+  },
   "shell.botd.repo": {
     "defaultMessage": "Repo/Workspace",
     "description": "Nhãn repo"
+  },
+  "shell.botd.retry": {
+    "defaultMessage": "Thử lại",
+    "description": "Nút thử lại task lỗi trong BotDetail"
   },
   "shell.botd.state": {
     "defaultMessage": "Trạng thái",
@@ -359,6 +507,22 @@
     "defaultMessage": "Tạo ticket mới",
     "description": "Lệnh mở form tạo ticket"
   },
+  "shell.cmdk.act-self-heal": {
+    "defaultMessage": "Mở Watchdog & Self-Heal",
+    "description": "Lệnh mở hộp thoại tự phục hồi Watchdog"
+  },
+  "shell.cmdk.act-simulation": {
+    "defaultMessage": "Điều phối / Chạy thử DAG",
+    "description": "Lệnh mở trình giao task kiểm thử DAG"
+  },
+  "shell.cmdk.act-telemetry": {
+    "defaultMessage": "Bật / Tắt Telemetry Live",
+    "description": "Lệnh bật tắt thẻ thông số hệ thống"
+  },
+  "shell.cmdk.bot-gate-badge": {
+    "defaultMessage": "{n} Cần bạn",
+    "description": "Nhãn báo gate chờ trên dòng bot trong Command Palette"
+  },
   "shell.cmdk.empty": {
     "defaultMessage": "Không tìm thấy kết quả khớp",
     "description": "Trống kết quả tìm kiếm Command Palette"
@@ -376,7 +540,7 @@
     "description": "Nhãn kết quả Bot"
   },
   "shell.cmdk.kind-gate": {
-    "defaultMessage": "Gate",
+    "defaultMessage": "Cần bạn",
     "description": "Nhãn kết quả Gate chờ duyệt"
   },
   "shell.cmdk.kind-task": {
@@ -399,6 +563,10 @@
     "defaultMessage": "Tìm bot, task, gate, ticket hoặc chuyển màn…",
     "description": "Placeholder ô tìm kiếm trong Command Palette Ctrl+K"
   },
+  "shell.cmdk.view-analytics": {
+    "defaultMessage": "Mở Analytics Fleet",
+    "description": "Lệnh chuyển sang bảng thống kê Analytics"
+  },
   "shell.cmdk.view-map": {
     "defaultMessage": "Mở Bản đồ 2D",
     "description": "Lệnh chuyển sang Bản đồ 2D"
@@ -414,6 +582,10 @@
   "shell.cmdk.view-tickets": {
     "defaultMessage": "Mở Ticket Board",
     "description": "Lệnh chuyển sang Ticket Board"
+  },
+  "shell.cmdk.view-webhooks": {
+    "defaultMessage": "Mở Cài đặt Webhooks",
+    "description": "Lệnh mở thẳng mục Webhook trong Cài đặt"
   },
   "shell.gates.approve": {
     "defaultMessage": "Duyệt",
@@ -479,9 +651,73 @@
     "defaultMessage": "Cần bạn — gate chưa gán bot",
     "description": "Fallback bar cho gate chưa gán bot (tk_9dee3b2bac)"
   },
+  "shell.heal.btn": {
+    "defaultMessage": "Phục hồi & Chạy lại",
+    "description": "Button"
+  },
+  "shell.heal.close": {
+    "defaultMessage": "Đóng",
+    "description": "Button"
+  },
+  "shell.heal.empty": {
+    "defaultMessage": "Tuyệt vời! Không có bot nào bị kẹt hoặc cảnh báo watchdog cần xử lý.",
+    "description": "Empty"
+  },
+  "shell.heal.healing": {
+    "defaultMessage": "Đang phục hồi…",
+    "description": "State"
+  },
+  "shell.heal.nav": {
+    "defaultMessage": "Self-Heal",
+    "description": "Nút mở bảng tự phục hồi Watchdog"
+  },
+  "shell.heal.resolve": {
+    "defaultMessage": "Chạy lại phase",
+    "description": "Button"
+  },
+  "shell.heal.subtitle": {
+    "defaultMessage": "Kiểm tra bot bị chặn hoặc lỗi, tự động giao chạy lại task thật qua Orca hoặc xử lý cảnh báo Watchdog.",
+    "description": "Subtitle"
+  },
+  "shell.heal.title": {
+    "defaultMessage": "Autonomous Self-Healing Agent Watchdog",
+    "description": "Title"
+  },
   "shell.http.noPermission": {
     "defaultMessage": "Tài khoản chưa có quyền dùng chức năng này — liên hệ quản trị",
     "description": "Câu chung khi tài khoản có đơn vị nhưng thiếu quyền (403 cổng quyền + khung NoPermission)"
+  },
+  "shell.inbox.all": {
+    "defaultMessage": "Tất cả",
+    "description": "Lọc tất cả thông báo"
+  },
+  "shell.inbox.close": {
+    "defaultMessage": "Đóng",
+    "description": "Đóng hộp thông báo"
+  },
+  "shell.inbox.empty": {
+    "defaultMessage": "Chưa có sự kiện hoặc cảnh báo nào.",
+    "description": "Trống thông báo"
+  },
+  "shell.inbox.findings": {
+    "defaultMessage": "Cảnh báo Watchdog",
+    "description": "Lọc watchdog finding"
+  },
+  "shell.inbox.gates": {
+    "defaultMessage": "Gate chờ",
+    "description": "Lọc gate chờ duyệt"
+  },
+  "shell.inbox.jump": {
+    "defaultMessage": "Xem ngay →",
+    "description": "Nút nhảy tới chi tiết sự kiện"
+  },
+  "shell.inbox.mark-read": {
+    "defaultMessage": "Đã đọc tất cả",
+    "description": "Đánh dấu đã đọc mọi thông báo"
+  },
+  "shell.inbox.title": {
+    "defaultMessage": "Trung tâm cảnh báo & Lịch sử hoạt động",
+    "description": "Tiêu đề hộp thông báo hoạt động"
   },
   "shell.login.bad-credentials": {
     "defaultMessage": "Email hoặc mật khẩu sai",
@@ -619,6 +855,10 @@
     "defaultMessage": "Văn phòng 3D",
     "description": "Nút mở văn phòng ảo 3D"
   },
+  "shell.office.nav-analytics": {
+    "defaultMessage": "Analytics",
+    "description": "Nút mở bảng thống kê Analytics từ thanh nổi Văn phòng 3D"
+  },
   "shell.office.nav-bots": {
     "defaultMessage": "Bots",
     "description": "Nút mở danh sách nhanh Bot từ thanh nổi Văn phòng 3D"
@@ -634,6 +874,10 @@
   "shell.office.nav-map": {
     "defaultMessage": "Bản đồ",
     "description": "Nút chuyển sang Bản đồ từ thanh nổi Văn phòng 3D"
+  },
+  "shell.office.nav-self-heal": {
+    "defaultMessage": "Self-Heal",
+    "description": "Nút mở bảng tự phục hồi Watchdog từ thanh nổi Văn phòng 3D"
   },
   "shell.office.nav-settings": {
     "defaultMessage": "Cài đặt",
@@ -1143,18 +1387,6 @@
     "defaultMessage": "Đã tạo",
     "description": "Báo tạo user thành công"
   },
-  "shell.settings.lang-en": {
-    "defaultMessage": "English (en)",
-    "description": "Lựa chọn tiếng Anh"
-  },
-  "shell.settings.lang-vi": {
-    "defaultMessage": "Tiếng Việt (vi)",
-    "description": "Lựa chọn tiếng Việt"
-  },
-  "shell.settings.language": {
-    "defaultMessage": "Ngôn ngữ giao diện",
-    "description": "Cài đặt ngôn ngữ hiển thị runtime"
-  },
   "shell.settings.dup": {
     "defaultMessage": "Email đã tồn tại",
     "description": "Lỗi email trùng"
@@ -1166,6 +1398,18 @@
   "shell.settings.forbidden": {
     "defaultMessage": "Chỉ admin",
     "description": "Lỗi không đủ quyền"
+  },
+  "shell.settings.lang-en": {
+    "defaultMessage": "English (en)",
+    "description": "Lựa chọn tiếng Anh"
+  },
+  "shell.settings.lang-vi": {
+    "defaultMessage": "Tiếng Việt (vi)",
+    "description": "Lựa chọn tiếng Việt"
+  },
+  "shell.settings.language": {
+    "defaultMessage": "Ngôn ngữ giao diện",
+    "description": "Cài đặt ngôn ngữ hiển thị runtime"
   },
   "shell.settings.nav": {
     "defaultMessage": "Cài đặt",
@@ -1319,6 +1563,10 @@
     "defaultMessage": "Quản lý người dùng",
     "description": "Mục quản lý user (admin)"
   },
+  "shell.telemetry.nav": {
+    "defaultMessage": "Telemetry",
+    "description": "Nút bật tắt thẻ Telemetry hệ thống"
+  },
   "shell.ticket.cancel": {
     "defaultMessage": "Bỏ",
     "description": "Nút đóng modal"
@@ -1379,10 +1627,6 @@
     "defaultMessage": "Đang tạo…",
     "description": "Nút submit khi đang gửi"
   },
-  "shell.sim.trigger": {
-    "defaultMessage": "Chạy mô phỏng DAG",
-    "description": "Nút mở mô phỏng đa agent"
-  },
   "shell.ticket.title": {
     "defaultMessage": "Tạo ticket",
     "description": "Tiêu đề modal tạo ticket harness"
@@ -1415,120 +1659,28 @@
     "defaultMessage": "Task thất bại",
     "description": "Tiêu đề thông báo live khi task vừa thất bại"
   },
-  "shell.analytics.title": {
-    "defaultMessage": "Analytics Dashboard & Cost Estimation",
-    "description": "Title"
-  },
-  "shell.analytics.subtitle": {
-    "defaultMessage": "Thống kê hiệu suất toàn bộ fleet digital worker, mức tiêu thụ token và ước tính chi phí.",
-    "description": "Subtitle"
-  },
-  "shell.analytics.total-bots": {
-    "defaultMessage": "Tổng số Bot",
-    "description": "Label"
-  },
-  "shell.analytics.total-desc": {
-    "defaultMessage": "Fleet đang hoạt động",
-    "description": "Label"
-  },
-  "shell.analytics.working-bots": {
-    "defaultMessage": "Đang chạy",
-    "description": "Label"
-  },
-  "shell.analytics.working-desc": {
-    "defaultMessage": "DAG tasks active",
-    "description": "Label"
-  },
-  "shell.analytics.waiting-bots": {
-    "defaultMessage": "Chờ duyệt Gate",
-    "description": "Label"
-  },
-  "shell.analytics.waiting-desc": {
-    "defaultMessage": "Cần con người duyệt",
-    "description": "Label"
-  },
-  "shell.analytics.cost-usd": {
-    "defaultMessage": "Ước tính Chi phí (USD)",
-    "description": "Label"
-  },
-  "shell.analytics.status-title": {
-    "defaultMessage": "Tỷ lệ Trạng thái Fleet",
-    "description": "Section title"
-  },
-  "shell.analytics.opt-title": {
-    "defaultMessage": "Tối ưu hoá & Khuyến nghị Token",
-    "description": "Section title"
-  },
-  "shell.analytics.opt-1": {
-    "defaultMessage": "Tất cả phiên kết nối orca hoạt động ở chế độ fail-safe an toàn.",
-    "description": "Opt 1"
-  },
-  "shell.analytics.opt-2": {
-    "defaultMessage": "Sử dụng mô hình Flash cho các tác vụ discovery và quickfix để tiết kiệm 70% chi phí.",
-    "description": "Opt 2"
-  },
-  "shell.analytics.opt-3": {
-    "defaultMessage": "Hàng đợi ready hoạt động tuần tự, tránh xung đột worktree git.",
-    "description": "Opt 3"
-  },
-  "shell.heal.title": {
-    "defaultMessage": "Autonomous Self-Healing Agent Watchdog",
-    "description": "Title"
-  },
-  "shell.heal.subtitle": {
-    "defaultMessage": "Phát hiện lỗi thời gian thực, tự động rollback git worktree và khôi phục tác vụ.",
-    "description": "Subtitle"
-  },
-  "shell.heal.empty": {
-    "defaultMessage": "Tuyệt vời! Không có bot nào bị kẹt hoặc cảnh báo watchdog cần auto-heal.",
-    "description": "Empty"
-  },
-  "shell.heal.btn": {
-    "defaultMessage": "Auto-Heal & Rollback",
-    "description": "Button"
-  },
-  "shell.heal.healing": {
-    "defaultMessage": "Đang phục hồi…",
-    "description": "State"
-  },
-  "shell.heal.close": {
-    "defaultMessage": "Đóng",
-    "description": "Button"
-  },
-  "shell.heal.resolve": {
-    "defaultMessage": "Giải quyết",
-    "description": "Button"
-  },
-  "shell.wh.title": {
-    "defaultMessage": "Webhook Integrations & CI/CD Pipelines",
-    "description": "Title"
-  },
-  "shell.wh.subtitle": {
-    "defaultMessage": "Đẩy sự kiện thời gian thực (task hoàn thành, gate chờ, lỗi) tới GitHub Actions, GitLab CI hoặc Slack.",
-    "description": "Subtitle"
-  },
   "shell.wh.add": {
     "defaultMessage": "+ Thêm Webhook",
-    "description": "Button"
-  },
-  "shell.wh.empty": {
-    "defaultMessage": "Chưa cấu hình webhook nào.",
-    "description": "Empty"
-  },
-  "shell.wh.test": {
-    "defaultMessage": "Test Ping",
     "description": "Button"
   },
   "shell.wh.del": {
     "defaultMessage": "Xoá",
     "description": "Button"
   },
-  "shell.analytics.trigger": {
-    "defaultMessage": "Analytics",
+  "shell.wh.empty": {
+    "defaultMessage": "Chưa cấu hình webhook nào.",
+    "description": "Empty"
+  },
+  "shell.wh.subtitle": {
+    "defaultMessage": "Đẩy sự kiện thời gian thực (task hoàn thành, gate chờ, tự phục hồi) tới GitHub Actions, GitLab CI hoặc Slack.",
+    "description": "Subtitle"
+  },
+  "shell.wh.test": {
+    "defaultMessage": "Test Ping",
     "description": "Button"
   },
-  "shell.heal.trigger": {
-    "defaultMessage": "Self-Heal",
-    "description": "Button"
+  "shell.wh.title": {
+    "defaultMessage": "Webhook Integrations & CI/CD Pipelines",
+    "description": "Title"
   }
 }

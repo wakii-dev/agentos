@@ -546,6 +546,8 @@ export type WatchFinding = {
   severity: string;
   message: string;
   ticketId?: string;
+  taskId?: string;
+  botId?: string;
   orgId?: string;
   repo?: string;
 };
@@ -851,5 +853,211 @@ export async function probeRaiConnection(orgId: string): Promise<RaiStatus> {
     throw new Error(await readApiError(res, `rai probe ${res.status}`));
   }
   return (await res.json()) as RaiStatus;
+}
+
+// ── Analytics, Telemetry, Self-Healing Watchdog & Webhooks ──────────────────
+
+export type AnalyticsBotBreakdown = {
+  id: string;
+  name: string;
+  kind: string;
+  status: string;
+  repo: string;
+  sessionsCount: number;
+  activeTasks: number;
+  queuedTasks: number;
+  completedTasks: number;
+  failedTasks: number;
+  pendingGates: number;
+};
+
+export type AnalyticsSummary = {
+  ts: number;
+  source: "orca" | "db";
+  fleet: {
+    totalBots: number;
+    working: number;
+    waiting: number;
+    blocked: number;
+    done: number;
+    idle: number;
+  };
+  tasks: {
+    total: number;
+    active: number;
+    queued: number;
+    completed: number;
+    failed: number;
+    cancelled: number;
+    successRate: number | null;
+  };
+  gates: {
+    pending: number;
+    resolvedTotal: number;
+    unassigned: number;
+  };
+  tickets: {
+    total: number;
+    running: number;
+    escalated: number;
+    done: number;
+  };
+  findingsCount: number;
+  reposCount: number;
+  webhooksActive: number;
+  botBreakdown: AnalyticsBotBreakdown[];
+};
+
+export async function fetchAnalyticsSummary(signal?: AbortSignal): Promise<AnalyticsSummary> {
+  const res = await fetch(`${API_BASE}/analytics/summary`, {
+    credentials: "include",
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `analytics ${res.status}`));
+  }
+  return (await res.json()) as AnalyticsSummary;
+}
+
+export type TelemetrySnapshot = {
+  ts: number;
+  orcaConnected: boolean;
+  cpuLoadPct: number;
+  memRssMb: number;
+  totalMemMb: number;
+  uptimeSec: number;
+  workingBots: number;
+  waitingBots: number;
+  blockedBots: number;
+  totalBots: number;
+  activeTasks: number;
+  queuedTasks: number;
+  completedTasks: number;
+  pendingGates: number;
+};
+
+export async function fetchTelemetry(signal?: AbortSignal): Promise<TelemetrySnapshot> {
+  const res = await fetch(`${API_BASE}/telemetry`, {
+    credentials: "include",
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `telemetry ${res.status}`));
+  }
+  return (await res.json()) as TelemetrySnapshot;
+}
+
+export async function triggerSelfHeal(input: {
+  botId: string;
+  taskId?: string;
+}): Promise<{ ok: boolean; action: string; message: string; botId: string; taskId?: string; pendingGates?: number }> {
+  const res = await fetch(`${API_BASE}/watchdog/heal`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `heal ${res.status}`));
+  }
+  return (await res.json()) as { ok: boolean; action: string; message: string; botId: string; taskId?: string; pendingGates?: number };
+}
+
+export async function resolveWatchdogFinding(input: {
+  ticketId?: string;
+  taskId?: string;
+  botId?: string;
+  kind?: string;
+  message?: string;
+  repo?: string;
+  action?: "retry" | "dismiss";
+}): Promise<{ ok: boolean; message: string; findings: WatchFinding[] }> {
+  const res = await fetch(`${API_BASE}/watchdog/findings/resolve`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `resolve finding ${res.status}`));
+  }
+  return (await res.json()) as { ok: boolean; message: string; findings: WatchFinding[] };
+}
+
+export type WebhookEndpoint = {
+  id: string;
+  url: string;
+  events: string[];
+  active: boolean;
+  lastPing: string | null;
+  lastStatus: number | null;
+  lastError: string | null;
+  createdAt?: string;
+};
+
+export async function fetchWebhooks(signal?: AbortSignal): Promise<WebhookEndpoint[]> {
+  const res = await fetch(`${API_BASE}/webhooks`, {
+    credentials: "include",
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `webhooks ${res.status}`));
+  }
+  const body = (await res.json()) as { webhooks: WebhookEndpoint[] };
+  return body.webhooks ?? [];
+}
+
+export async function createWebhook(input: { url: string; events: string[] }): Promise<WebhookEndpoint> {
+  const res = await fetch(`${API_BASE}/webhooks`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `create webhook ${res.status}`));
+  }
+  const body = (await res.json()) as { webhook: WebhookEndpoint };
+  return body.webhook;
+}
+
+export async function updateWebhook(
+  id: string,
+  patch: { active?: boolean; url?: string; events?: string[] },
+): Promise<WebhookEndpoint> {
+  const res = await fetch(`${API_BASE}/webhooks/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `update webhook ${res.status}`));
+  }
+  const body = (await res.json()) as { webhook: WebhookEndpoint };
+  return body.webhook;
+}
+
+export async function deleteWebhook(id: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/webhooks/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    credentials: "include",
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `delete webhook ${res.status}`));
+  }
+}
+
+export async function testWebhook(
+  id: string,
+): Promise<{ ok: boolean; status: number; webhook: WebhookEndpoint }> {
+  const res = await fetch(`${API_BASE}/webhooks/${encodeURIComponent(id)}/test`, {
+    method: "POST",
+    credentials: "include",
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `test webhook ${res.status}`));
+  }
+  return (await res.json()) as { ok: boolean; status: number; webhook: WebhookEndpoint };
 }
 

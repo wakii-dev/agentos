@@ -13,6 +13,8 @@ import { BOT_PERSONALITIES } from "./personalities";
 const navMsgs = defineMessages({
   map: { id: "shell.office.nav-map", defaultMessage: "Bản đồ", description: "Nút chuyển sang Bản đồ từ thanh nổi Văn phòng 3D" },
   tickets: { id: "shell.office.nav-tickets", defaultMessage: "Tickets", description: "Nút chuyển sang Ticket Board từ thanh nổi Văn phòng 3D" },
+  analytics: { id: "shell.office.nav-analytics", defaultMessage: "Analytics", description: "Nút mở bảng thống kê Analytics từ thanh nổi Văn phòng 3D" },
+  selfHeal: { id: "shell.office.nav-self-heal", defaultMessage: "Self-Heal", description: "Nút mở bảng tự phục hồi Watchdog từ thanh nổi Văn phòng 3D" },
   bots: { id: "shell.office.nav-bots", defaultMessage: "Bots", description: "Nút mở danh sách nhanh Bot từ thanh nổi Văn phòng 3D" },
   settings: { id: "shell.office.nav-settings", defaultMessage: "Cài đặt", description: "Nút mở Cài đặt từ thanh nổi Văn phòng 3D" },
   showBar: { id: "shell.office.nav-show-bar", defaultMessage: "Thanh trên", description: "Nút bật thanh điều hướng trên cùng" },
@@ -25,9 +27,11 @@ interface VirtualOfficeProps {
   source?: MapSource;
   selectedBotId?: string | null;
   gateCounts?: Record<string, number>;
+  selfHealCount?: number;
   topBarVisible?: boolean;
   onToggleTopBar?: () => void;
-  onNavigateView?: (view: "map" | "tickets" | "settings") => void;
+  onNavigateView?: (view: "map" | "tickets" | "analytics" | "settings") => void;
+  onOpenSelfHeal?: () => void;
   onOpenCommandPalette?: () => void;
   onOpenChat: (botId: string) => void;
   onCloseChat?: () => void;
@@ -190,9 +194,11 @@ export function VirtualOffice({
   source = "db",
   selectedBotId,
   gateCounts = {},
+  selfHealCount = 0,
   topBarVisible = false,
   onToggleTopBar,
   onNavigateView,
+  onOpenSelfHeal,
   onOpenCommandPalette,
   onOpenChat,
   onCloseChat,
@@ -224,14 +230,16 @@ export function VirtualOffice({
 
   const filteredBots = useMemo(() => {
     const q = normalizeSearch(botQuery.trim());
-    if (!q) return bots;
-    return bots.filter((bot) => {
-      const hay = normalizeSearch(
-        `${bot.name} ${bot.repo} ${bot.kind} ${statusBadge(bot.status).label}`,
-      );
-      return hay.includes(q);
-    });
-  }, [bots, botQuery]);
+    const matched = !q
+      ? bots
+      : bots.filter((bot) => {
+          const hay = normalizeSearch(
+            `${bot.name} ${bot.repo} ${bot.kind} ${statusBadge(bot.status).label} ${(gateCounts[bot.id] ?? 0) > 0 ? "can ban gate" : ""}`,
+          );
+          return hay.includes(q);
+        });
+    return [...matched].sort((a, b) => (gateCounts[b.id] ?? 0) - (gateCounts[a.id] ?? 0));
+  }, [bots, botQuery, gateCounts]);
 
   useEffect(() => {
     if (!botListOpen) return;
@@ -682,6 +690,14 @@ export function VirtualOffice({
             >
               {t(navMsgs.tickets)} <span className="ml-0.5 font-mono text-[10px] text-slate-400">B</span>
             </button>
+            <button
+              type="button"
+              onClick={() => onNavigateView("analytics")}
+              className="cursor-pointer rounded-full px-2.5 py-1 font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
+              data-testid="office-nav-analytics"
+            >
+              {t(navMsgs.analytics)}
+            </button>
           </>
         )}
         <button
@@ -697,9 +713,27 @@ export function VirtualOffice({
         >
           {t(navMsgs.bots)}
           {totalPendingGates > 0 && (
-            <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-rose-400 align-middle" aria-hidden />
+            <span className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-rose-500/25 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-200">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-400" aria-hidden />
+              {totalPendingGates}
+            </span>
           )}
         </button>
+        {onOpenSelfHeal && (
+          <button
+            type="button"
+            onClick={onOpenSelfHeal}
+            className="cursor-pointer rounded-full px-2.5 py-1 font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
+            data-testid="office-nav-selfheal"
+          >
+            {t(navMsgs.selfHeal)}
+            {selfHealCount > 0 && (
+              <span className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-amber-500/25 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-200">
+                {selfHealCount}
+              </span>
+            )}
+          </button>
+        )}
         <button
           type="button"
           onClick={onOpenSettings}
@@ -912,8 +946,9 @@ export function VirtualOffice({
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         {(gateCounts[bot.id] ?? 0) > 0 && (
-                          <span className="rounded border border-rose-400/60 bg-rose-500/25 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
-                            {gateCounts[bot.id]} gate
+                          <span className="inline-flex items-center gap-1 rounded border border-rose-400/60 bg-rose-500/25 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
+                            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-400" aria-hidden />
+                            {gateCounts[bot.id]} Cần bạn
                           </span>
                         )}
                         {(bot.sessions?.length ?? 0) > 1 && (
@@ -1069,9 +1104,17 @@ export function VirtualOffice({
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
                       {!emp.isNpc && (gateCounts[emp.botId] ?? 0) > 0 && (
-                        <span className="rounded border border-rose-400/60 bg-rose-500/25 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
-                          {gateCounts[emp.botId]} gate
-                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenChat(emp.botId);
+                          }}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded border border-rose-400/60 bg-rose-500/25 px-1.5 py-0.5 text-[10px] font-bold text-rose-200 hover:bg-rose-500/40"
+                        >
+                          <span className="h-1.5 w-1.5 rounded-full bg-rose-400" aria-hidden />
+                          {gateCounts[emp.botId]} Cần bạn
+                        </button>
                       )}
                       <span className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${emp.isNpc ? npcBadgeStyle(emp.npcGroup).chip : st.chip}`}>
                         {emp.isNpc ? (emp.npcGroupLabel ?? "NPC") : st.label}

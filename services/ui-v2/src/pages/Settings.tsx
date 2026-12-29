@@ -38,9 +38,21 @@ type Section = "orgs" | "rai" | "pair" | "profile" | "users" | "bots" | "repos" 
 /** Trang Cài đặt (redesign 22/12): sidebar chọn mục + 1 panel hiển thị —
  * hết cảnh cuộn dọc qua OrgAdmin/User/Bots/Repos chồng nhau. Admin-only mục
  * ẩn với member (backend vẫn chặn 403). */
-export function Settings({ me, orgId }: { me: Me; orgId?: string }) {
+export function Settings({
+  me,
+  orgId,
+  initialSection,
+}: {
+  me: Me;
+  orgId?: string;
+  initialSection?: Section;
+}) {
   const isAdmin = me.role === "admin";
-  const [section, setSection] = useState<Section>("orgs");
+  const [section, setSection] = useState<Section>(initialSection ?? "orgs");
+
+  useEffect(() => {
+    if (initialSection) setSection(initialSection);
+  }, [initialSection]);
   const [users, setUsers] = useState<UserRow[] | null>(null);
   const [orcaRepos, setOrcaRepos] = useState<OrcaRepo[]>([]);
   const [email, setEmail] = useState("");
@@ -195,7 +207,7 @@ export function Settings({ me, orgId }: { me: Me; orgId?: string }) {
 
           {section === "bots" && <BotSettings />}
 
-          {section === "webhook" && <WebhookSettingsPanel />}
+          {section === "webhook" && <WebhookSettingsPanel canEdit={isAdmin} />}
 
           {section === "repos" && (
             <div className="flex flex-col gap-5">

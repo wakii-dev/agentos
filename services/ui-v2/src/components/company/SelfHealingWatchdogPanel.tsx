@@ -2,40 +2,86 @@
 import { useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
 import type { BotBubble } from "@/lib/companyTypes";
-import type { WatchFinding } from "@/lib/session";
+import { resolveWatchdogFinding, triggerSelfHeal, type WatchFinding } from "@/lib/session";
 
 const msgs = defineMessages({
   title: { id: "shell.heal.title", defaultMessage: "Autonomous Self-Healing Agent Watchdog", description: "Title" },
-  subtitle: { id: "shell.heal.subtitle", defaultMessage: "Phát hiện lỗi thời gian thực, tự động rollback git worktree và khôi phục tác vụ.", description: "Subtitle" },
-  empty: { id: "shell.heal.empty", defaultMessage: "Tuyệt vời! Không có bot nào bị kẹt hoặc cảnh báo watchdog cần auto-heal.", description: "Empty" },
-  healBtn: { id: "shell.heal.btn", defaultMessage: "Auto-Heal & Rollback", description: "Button" },
+  subtitle: { id: "shell.heal.subtitle", defaultMessage: "Kiểm tra bot bị chặn hoặc lỗi, tự động giao chạy lại task thật qua Orca hoặc xử lý cảnh báo Watchdog.", description: "Subtitle" },
+  empty: { id: "shell.heal.empty", defaultMessage: "Tuyệt vời! Không có bot nào bị kẹt hoặc cảnh báo watchdog cần xử lý.", description: "Empty" },
+  healBtn: { id: "shell.heal.btn", defaultMessage: "Phục hồi & Chạy lại", description: "Button" },
   healing: { id: "shell.heal.healing", defaultMessage: "Đang phục hồi…", description: "State" },
   close: { id: "shell.heal.close", defaultMessage: "Đóng", description: "Button" },
-  resolve: { id: "shell.heal.resolve", defaultMessage: "Giải quyết", description: "Button" },
+  resolve: { id: "shell.heal.resolve", defaultMessage: "Chạy lại phase", description: "Button" },
 });
 
 export function SelfHealingWatchdogPanel({
   bots = [],
   findings = [],
+  gateCounts = {},
   onClose,
+  onHealed,
+  onOpenBotChat,
 }: {
   bots?: BotBubble[];
   findings?: WatchFinding[];
+  gateCounts?: Record<string, number>;
   onClose: () => void;
+  onHealed?: () => void;
+  onOpenBotChat?: (botId: string) => void;
 }) {
   const [healingMap, setHealingMap] = useState<Record<string, boolean>>({});
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [resolvingKey, setResolvingKey] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ tone: "ok" | "warn" | "err"; text: string; openChatBotId?: string } | null>(null);
 
-  const blockedBots = bots.filter((b) => b.status === "blocked" || b.status === "waiting");
+  const attentionBots = bots.filter(
+    (b) => b.status === "blocked" || b.status === "waiting" || (gateCounts[b.id] ?? 0) > 0,
+  );
 
-  function handleAutoHeal(botId: string) {
-    setHealingMap((prev) => ({ ...prev, [botId]: true }));
-    setStatusMsg(`Đang tiến hành auto-rollback worktree và tự động khôi phục bot #${botId.slice(-6)}...`);
-    setTimeout(() => {
-      setHealingMap((prev) => ({ ...prev, [botId]: false }));
-      setStatusMsg(`Đã tự động sửa lỗi và khởi động lại bot thành công!`);
-      setTimeout(() => setStatusMsg(null), 3500);
-    }, 2000);
+  async function handleAutoHeal(bot: BotBubble) {
+    setHealingMap((prev) => ({ ...prev, [bot.id]: true }));
+    setFeedback(null);
+    try {
+      const res = await triggerSelfHeal({ botId: bot.id });
+      setFeedback({
+        tone: res.action === "needs_gate_chat" ? "warn" : "ok",
+        text: res.message,
+        openChatBotId: res.action === "needs_gate_chat" ? bot.id : undefined,
+      });
+      onHealed?.();
+    } catch (err) {
+      setFeedback({
+        tone: "err",
+        text: err instanceof Error ? err.message : "Không thể phục hồi bot lúc này.",
+      });
+    } finally {
+      setHealingMap((prev) => ({ ...prev, [bot.id]: false }));
+    }
+  }
+
+  async function handleResolveFinding(f: WatchFinding, idx: number, action: "retry" | "dismiss") {
+    const key = `${f.kind}:${f.ticketId ?? idx}:${action}`;
+    setResolvingKey(key);
+    setFeedback(null);
+    try {
+      const res = await resolveWatchdogFinding({
+        ticketId: f.ticketId,
+        taskId: f.taskId,
+        botId: f.botId,
+        kind: f.kind,
+        message: f.message,
+        repo: f.repo,
+        action,
+      });
+      setFeedback({ tone: "ok", text: res.message });
+      onHealed?.();
+    } catch (err) {
+      setFeedback({
+        tone: "err",
+        text: err instanceof Error ? err.message : "Không xử lý được cảnh báo watchdog.",
+      });
+    } finally {
+      setResolvingKey(null);
+    }
   }
 
   return (
@@ -45,7 +91,7 @@ export function SelfHealingWatchdogPanel({
       data-testid="self-healing-modal"
     >
       <div
-        className="w-[min(94vw,640px)] overflow-hidden rounded-2xl border border-white/15 bg-[#0d1424]/98 p-5 text-slate-100 shadow-2xl"
+        className="w-[min(94vw,660px)] overflow-hidden rounded-2xl border border-white/15 bg-[#0d1424]/98 p-5 text-slate-100 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-white/10 pb-3">
@@ -66,66 +112,135 @@ export function SelfHealingWatchdogPanel({
           </button>
         </div>
 
-        {statusMsg && (
-          <div className="mt-3 rounded-lg border border-cyan-500/30 bg-cyan-500/10 p-3 text-xs text-cyan-300">
-            {statusMsg}
+        {feedback && (
+          <div
+            className={`mt-3 flex items-center justify-between gap-2 rounded-lg border p-3 text-xs ${
+              feedback.tone === "err"
+                ? "border-rose-500/40 bg-rose-500/10 text-rose-200"
+                : feedback.tone === "warn"
+                  ? "border-amber-500/40 bg-amber-500/10 text-amber-200"
+                  : "border-cyan-500/30 bg-cyan-500/10 text-cyan-200"
+            }`}
+          >
+            <span>{feedback.text}</span>
+            {feedback.openChatBotId && onOpenBotChat && (
+              <button
+                type="button"
+                onClick={() => {
+                  const id = feedback.openChatBotId!;
+                  onClose();
+                  onOpenBotChat(id);
+                }}
+                className="shrink-0 cursor-pointer rounded-md border border-amber-400/50 bg-amber-500/20 px-2.5 py-1 text-[11px] font-semibold text-amber-100 hover:bg-amber-500/35"
+              >
+                Mở chat để duyệt →
+              </button>
+            )}
           </div>
         )}
 
-        <div className="mt-4 flex flex-col gap-3 max-h-[60vh] overflow-y-auto">
-          {blockedBots.length === 0 && findings.length === 0 ? (
+        <div className="mt-4 flex max-h-[60vh] flex-col gap-3 overflow-y-auto">
+          {attentionBots.length === 0 && findings.length === 0 ? (
             <div className="py-10 text-center text-xs bbgo-muted">
               {t(msgs.empty)}
             </div>
           ) : (
             <>
-              {blockedBots.map((bot) => (
-                <div
-                  key={bot.id}
-                  className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 p-3.5"
-                  data-testid={`heal-bot-${bot.id}`}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="h-2 w-2 rounded-full bg-rose-400" />
-                      <span className="truncate text-xs font-semibold text-white">{bot.name}</span>
-                      <span className="font-mono text-[10px] uppercase text-amber-300">
-                        {bot.status}
-                      </span>
+              {attentionBots.map((bot) => {
+                const pendingGates = gateCounts[bot.id] ?? 0;
+                const isBusy = Boolean(healingMap[bot.id]);
+                return (
+                  <div
+                    key={bot.id}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 p-3.5"
+                    data-testid={`heal-bot-${bot.id}`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            pendingGates > 0 || bot.status === "blocked" ? "bg-rose-400" : "bg-amber-400"
+                          }`}
+                        />
+                        <span className="truncate text-xs font-semibold text-white">{bot.name}</span>
+                        <span className="font-mono text-[10px] uppercase text-amber-300">
+                          {bot.status}
+                        </span>
+                        {pendingGates > 0 && (
+                          <span className="rounded border border-rose-400/50 bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-rose-200">
+                            {pendingGates} gate Cần bạn
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 truncate text-xs text-slate-300">
+                        Repo: {bot.repo || "default"}
+                        {bot.activeTask?.title ? ` · ${bot.activeTask.title}` : ""}
+                      </p>
                     </div>
-                    <p className="mt-1 text-xs text-slate-300">
-                      Repo: {bot.repo ?? "default"} · Cần auto-rollback worktree
-                    </p>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {pendingGates > 0 && onOpenBotChat ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onOpenBotChat(bot.id);
+                          }}
+                          className="cursor-pointer rounded-lg border border-rose-400/50 bg-rose-500/20 px-3 py-1.5 text-xs font-semibold text-rose-100 hover:bg-rose-500/35"
+                        >
+                          Mở chat duyệt
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleAutoHeal(bot)}
+                          className="cursor-pointer rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
+                        >
+                          {isBusy ? t(msgs.healing) : t(msgs.healBtn)}
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    disabled={healingMap[bot.id]}
-                    onClick={() => handleAutoHeal(bot.id)}
-                    className="rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
-                  >
-                    {healingMap[bot.id] ? t(msgs.healing) : t(msgs.healBtn)}
-                  </button>
-                </div>
-              ))}
+                );
+              })}
 
-              {findings.map((f, i) => (
-                <div
-                  key={i}
-                  className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 p-3.5"
-                >
-                  <div className="min-w-0 flex-1">
-                    <span className="font-mono text-[10px] text-amber-400 uppercase">Watchdog Finding</span>
-                    <p className="mt-0.5 text-xs text-white font-semibold">{f.message}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setStatusMsg(`Đã xử lý cảnh báo watchdog: ${f.message}`)}
-                    className="rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs text-white hover:bg-white/20"
+              {findings.map((f, i) => {
+                const retryKey = `${f.kind}:${f.ticketId ?? i}:retry`;
+                const dismissKey = `${f.kind}:${f.ticketId ?? i}:dismiss`;
+                return (
+                  <div
+                    key={`${f.kind}-${f.ticketId ?? i}`}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 p-3.5"
                   >
-                    {t(msgs.resolve)}
-                  </button>
-                </div>
-              ))}
+                    <div className="min-w-0 flex-1">
+                      <span className="font-mono text-[10px] uppercase text-amber-400">
+                        Watchdog Finding {f.ticketId ? `· ${f.ticketId}` : f.taskId ? `· ${f.taskId}` : ""}
+                      </span>
+                      <p className="mt-0.5 text-xs font-semibold text-white">{f.message}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {(f.ticketId || f.taskId) && (
+                        <button
+                          type="button"
+                          disabled={resolvingKey !== null}
+                          onClick={() => void handleResolveFinding(f, i, "retry")}
+                          className="cursor-pointer rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
+                        >
+                          {resolvingKey === retryKey ? "Đang chạy…" : t(msgs.resolve)}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={resolvingKey !== null}
+                        onClick={() => void handleResolveFinding(f, i, "dismiss")}
+                        className="cursor-pointer rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs text-white hover:bg-white/20 disabled:opacity-50"
+                      >
+                        {resolvingKey === dismissKey ? "Đang đóng…" : "Bỏ qua"}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </>
           )}
         </div>
@@ -134,7 +249,7 @@ export function SelfHealingWatchdogPanel({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-white/15 bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20"
+            className="cursor-pointer rounded-lg border border-white/15 bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20"
           >
             {t(msgs.close)}
           </button>

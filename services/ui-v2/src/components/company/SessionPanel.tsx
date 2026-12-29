@@ -96,7 +96,7 @@ const msgs = defineMessages({
   presetAuditSpec: { id: "shell.session.preset-audit-spec", defaultMessage: "Đối chiếu linter, kiểm tra kiểu dữ liệu và biên an toàn trước khi chốt.", description: "Đặc tả mẫu task kiểm tra invariant" },
   openRelatedTicket: { id: "shell.session.open-ticket", defaultMessage: "Ticket {id}", description: "Nút mở ticket liên quan từ tiêu đề phiên" },
   gatesTitle: { id: "shell.gates.title", defaultMessage: "Cần bạn", description: "Hàng gate chờ duyệt" },
-  gatesUnassigned: { id: "shell.gates.unassigned", defaultMessage: "Cần bạn — gate chưa gán bot", description: "Fallback cho gate chưa gán bot" },
+  gatesUnassigned: { id: "shell.gates.unassigned", defaultMessage: "Cần bạn — gate chưa gán bot", description: "Fallback bar cho gate chưa gán bot (tk_9dee3b2bac)" },
   gateApprove: { id: "shell.gates.approve", defaultMessage: "Duyệt", description: "Nút duyệt gate không options" },
   gateSent: { id: "shell.gates.sent", defaultMessage: "✓ đã gửi duyệt", description: "Gate đã gửi lệnh duyệt" },
   gateRelayedPending: { id: "shell.gates.relayed-pending", defaultMessage: "⏳ đã chuyển coordinator — chờ đóng", description: "Gate đã relay qua chat cho coordinator, đang chờ đóng" },

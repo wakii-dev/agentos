@@ -1,94 +1,101 @@
 /* eslint-disable formatjs/no-literal-string-in-jsx */
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { BotBubble } from "@/lib/companyTypes";
+import { fetchTelemetry, type TelemetrySnapshot } from "@/lib/session";
 
 export function TelemetryPiP({
   bots = [],
   activeOrgsCount = 1,
+  open = false,
+  onClose,
 }: {
   bots?: BotBubble[];
   activeOrgsCount?: number;
+  open?: boolean;
+  onClose?: () => void;
 }) {
-  const [minimized, setMinimized] = useState(false);
-  const [cpuLoad, setCpuLoad] = useState(38);
-  const [tokenRate, setTokenRate] = useState(1420);
+  const [telemetry, setTelemetry] = useState<TelemetrySnapshot | null>(null);
 
   useEffect(() => {
-    const iv = setInterval(() => {
-      setCpuLoad((prev) => Math.min(95, Math.max(15, prev + (Math.random() * 16 - 8))));
-      setTokenRate((prev) => Math.max(200, Math.round(prev + (Math.random() * 200 - 100))));
-    }, 3000);
-    return () => clearInterval(iv);
-  }, []);
+    if (!open) return undefined;
+    let alive = true;
+    const ac = new AbortController();
+    const load = () => {
+      fetchTelemetry(ac.signal)
+        .then((snap) => {
+          if (alive) setTelemetry(snap);
+        })
+        .catch(() => undefined);
+    };
+    load();
+    const iv = window.setInterval(load, 4000);
+    return () => {
+      alive = false;
+      ac.abort();
+      window.clearInterval(iv);
+    };
+  }, [open]);
 
-  const workingCount = bots.filter((b) => b.status !== "idle").length;
-  const waitingCount = bots.filter((b) => b.status === "waiting").length;
+  if (!open) return null;
 
-  if (minimized) {
-    return (
-      <div className="fixed bottom-4 right-4 z-40">
-        <button
-          type="button"
-          onClick={() => setMinimized(false)}
-          className="flex items-center gap-2 rounded-full border border-cyan-500/30 bg-[#0d1424]/90 px-3 py-1.5 text-xs font-mono text-cyan-300 shadow-xl backdrop-blur-md hover:bg-cyan-500/20"
-          data-testid="telemetry-pip-restore"
-          title="Mở Telemetry PiP"
-        >
-          <span className="h-2 w-2 rounded-full bg-cyan-400 animate-pulse" />
-          <span>Telemetry ({workingCount} active)</span>
-        </button>
-      </div>
-    );
-  }
+  const workingCount = telemetry?.workingBots ?? bots.filter((b) => b.status === "working").length;
+  const waitingCount = telemetry?.waitingBots ?? bots.filter((b) => b.status === "waiting").length;
+  const pendingGates = telemetry?.pendingGates ?? 0;
 
   return (
     <div
-      className="fixed bottom-4 right-4 z-40 w-72 overflow-hidden rounded-xl border border-white/15 bg-[#0d1424]/95 p-3.5 text-slate-100 shadow-2xl backdrop-blur-md"
+      className="fixed top-14 right-4 z-30 w-72 overflow-hidden rounded-xl border border-white/15 bg-[#0d1424]/95 p-3.5 text-slate-100 shadow-2xl backdrop-blur-md"
       data-testid="telemetry-pip-card"
     >
       <div className="flex items-center justify-between border-b border-white/10 pb-2">
         <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+          <span
+            className={`h-2 w-2 rounded-full ${telemetry?.orcaConnected ? "bg-emerald-400 animate-pulse" : "bg-cyan-400"}`}
+          />
           <span className="text-xs font-semibold uppercase tracking-wide text-white">
-            Telemetry PiP
+            Telemetry Live
           </span>
         </div>
-        <div className="flex items-center gap-1">
+        {onClose && (
           <button
             type="button"
-            onClick={() => setMinimized(true)}
-            className="cursor-pointer rounded p-1 text-xs text-slate-400 hover:bg-white/10 hover:text-white"
-            title="Thu gọn"
-            data-testid="telemetry-pip-minimize"
+            onClick={onClose}
+            className="cursor-pointer rounded px-1.5 py-0.5 text-xs text-slate-400 hover:bg-white/10 hover:text-white"
+            title="Đóng Telemetry"
+            data-testid="telemetry-pip-close"
           >
-            _
+            ×
           </button>
-        </div>
+        )}
       </div>
 
       <div className="mt-2.5 grid grid-cols-2 gap-2 text-xs">
         <div className="rounded-lg border border-white/8 bg-white/5 p-2">
-          <span className="block text-[10px] text-slate-400">CPU Load</span>
+          <span className="block text-[10px] text-slate-400">CPU Host Load</span>
           <span className="font-mono font-semibold text-cyan-300 tabular-nums">
-            {cpuLoad.toFixed(1)}%
+            {telemetry ? `${telemetry.cpuLoadPct.toFixed(1)}%` : "—"}
           </span>
         </div>
         <div className="rounded-lg border border-white/8 bg-white/5 p-2">
-          <span className="block text-[10px] text-slate-400">Tokens/min</span>
+          <span className="block text-[10px] text-slate-400">Node RSS Memory</span>
           <span className="font-mono font-semibold text-emerald-300 tabular-nums">
-            {tokenRate} t/m
+            {telemetry ? `${telemetry.memRssMb} MB` : "—"}
           </span>
         </div>
       </div>
 
-      <div className="mt-2 flex items-center justify-between text-[11px] text-slate-300">
-        <span>Đang chạy: <strong className="text-white">{workingCount} bot</strong></span>
-        <span>Chờ duyệt: <strong className="text-amber-300">{waitingCount}</strong></span>
+      <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] text-slate-300">
+        <span>Đang chạy: <strong className="text-white tabular-nums">{workingCount} bot</strong></span>
+        <span>Chờ / Gate: <strong className="text-amber-300 tabular-nums">{pendingGates || waitingCount}</strong></span>
+        <span>Task active: <strong className="text-cyan-300 tabular-nums">{telemetry?.activeTasks ?? 0}</strong></span>
+        <span>Hàng đợi: <strong className="text-slate-200 tabular-nums">{telemetry?.queuedTasks ?? 0}</strong></span>
       </div>
 
       <div className="mt-2.5 flex items-center justify-between border-t border-white/8 pt-2 text-[10px] text-slate-400">
-        <span>Projects: {activeOrgsCount}</span>
-        <span className="font-mono text-cyan-400">Live 3s sync</span>
+        <span>Dự án: {activeOrgsCount}</span>
+        <span className="font-mono text-cyan-400">
+          {telemetry?.orcaConnected ? "Orca + Host 4s" : "Host 4s sync"}
+        </span>
       </div>
     </div>
   );

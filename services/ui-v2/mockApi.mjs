@@ -6,6 +6,23 @@
  *   backend is configured via API_PROXY_TARGET.
  */
 import crypto from "node:crypto";
+import dns from "node:dns/promises";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const WEBHOOKS_FILE = path.resolve(__dirname, "../../.orca/webhooks.json");
+const ALLOWED_WEBHOOK_EVENTS = new Set([
+  "task.completed",
+  "task.failed",
+  "gate.pending",
+  "gate.resolved",
+  "watchdog.healed",
+  "pipeline.all",
+]);
 
 const COOKIE_LOGGED_OUT = "agentos_logged_out=1";
 const SESSION_COOKIE = "agentos_session";
@@ -296,6 +313,7 @@ function createStore() {
 
   const tickets = [
     {
+      _seed: true,
       id: "tk-101",
       orgId: "org-main",
       route: "fullflow",
@@ -314,6 +332,7 @@ function createStore() {
       ],
     },
     {
+      _seed: true,
       id: "tk-102",
       orgId: "org-main",
       route: "quickfix",
@@ -444,6 +463,161 @@ function getCurrentUser(req, store) {
   const email = cookies[SESSION_COOKIE] || "admin@agentos.local";
   const found = store.users.find((u) => u.email === email);
   return found ? { email: found.email, role: found.role } : { email: "admin@agentos.local", role: "admin" };
+}
+
+function requireAuth(req, res, store) {
+  const user = getCurrentUser(req, store);
+  if (!user) {
+    sendJson(res, 401, { detail: "Phiên đăng nhập đã hết hạn" });
+    return null;
+  }
+  return user;
+}
+
+function requireAdmin(req, res, store) {
+  const user = requireAuth(req, res, store);
+  if (!user) return null;
+  if (user.role !== "admin") {
+    sendJson(res, 403, { detail: "Chỉ quản trị viên mới có quyền thực hiện thao tác này" });
+    return null;
+  }
+  return user;
+}
+
+function ipv4ToInt(ip) {
+  const parts = ip.split(".").map((p) => Number.parseInt(p, 10));
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+  return (((parts[0] << 24) >>> 0) + ((parts[1] << 16) >>> 0) + ((parts[2] << 8) >>> 0) + parts[3]) >>> 0;
+}
+
+function isPrivateOrReservedIp(rawIp) {
+  const ip = String(rawIp || "").trim().toLowerCase();
+  if (!ip) return true;
+  if (ip.startsWith("::ffff:")) {
+    return isPrivateOrReservedIp(ip.slice(7));
+  }
+  const family = net.isIP(ip);
+  if (family === 4) {
+    const num = ipv4ToInt(ip);
+    if (num === null) return true;
+    const inCidr = (baseIp, prefix) => {
+      const base = ipv4ToInt(baseIp);
+      const mask = prefix === 0 ? 0 : (~0 << (32 - prefix)) >>> 0;
+      return (num & mask) === (base & mask);
+    };
+    return (
+      inCidr("0.0.0.0", 8) ||
+      inCidr("10.0.0.0", 8) ||
+      inCidr("100.64.0.0", 10) ||
+      inCidr("127.0.0.0", 8) ||
+      inCidr("169.254.0.0", 16) ||
+      inCidr("172.16.0.0", 12) ||
+      inCidr("192.0.0.0", 24) ||
+      inCidr("192.0.2.0", 24) ||
+      inCidr("192.168.0.0", 16) ||
+      inCidr("198.18.0.0", 15) ||
+      inCidr("198.51.100.0", 24) ||
+      inCidr("203.0.113.0", 24) ||
+      inCidr("224.0.0.0", 4) ||
+      inCidr("240.0.0.0", 4)
+    );
+  }
+  if (family === 6) {
+    const compact = ip.split("%")[0];
+    if (compact === "::" || compact === "::1") return true;
+    if (compact.startsWith("fc") || compact.startsWith("fd")) return true; // ULA fc00::/7
+    if (compact.startsWith("fe8") || compact.startsWith("fe9") || compact.startsWith("fea") || compact.startsWith("feb")) return true; // link-local fe80::/10
+    if (compact.startsWith("ff")) return true; // multicast
+    return false;
+  }
+  return true;
+}
+
+async function validateWebhookUrl(rawUrl) {
+  const input = String(rawUrl || "").trim();
+  if (!input || input.length > 2048) {
+    return { ok: false, error: "URL webhook không hợp lệ hoặc quá dài" };
+  }
+  let parsed;
+  try {
+    parsed = new URL(input);
+  } catch {
+    return { ok: false, error: "Định dạng URL webhook không hợp lệ" };
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    return { ok: false, error: "Chỉ hỗ trợ giao thức http:// hoặc https://" };
+  }
+  if (parsed.username || parsed.password) {
+    return { ok: false, error: "URL webhook không được chứa thông tin xác thực nhúng" };
+  }
+  const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    !hostname ||
+    hostname === "localhost" ||
+    hostname.endsWith(".localhost") ||
+    hostname.endsWith(".local") ||
+    hostname.endsWith(".internal")
+  ) {
+    return { ok: false, error: "Không cho phép địa chỉ nội bộ hoặc localhost" };
+  }
+  if (net.isIP(hostname)) {
+    if (isPrivateOrReservedIp(hostname)) {
+      return { ok: false, error: "Không cho phép địa chỉ IP nội bộ hoặc dải riêng tư" };
+    }
+    return { ok: true, url: parsed.toString() };
+  }
+  try {
+    const resolved = await Promise.race([
+      dns.lookup(hostname, { all: true }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("dns_timeout")), 2500)),
+    ]);
+    if (!Array.isArray(resolved) || resolved.length === 0) {
+      return { ok: false, error: "Không phân giải được tên miền webhook" };
+    }
+    for (const entry of resolved) {
+      if (isPrivateOrReservedIp(entry.address)) {
+        return { ok: false, error: "Tên miền trỏ về địa chỉ IP nội bộ không được phép" };
+      }
+    }
+    return { ok: true, url: parsed.toString() };
+  } catch {
+    return { ok: false, error: "Không phân giải được DNS của URL webhook" };
+  }
+}
+
+function loadPersistedWebhooks() {
+  try {
+    if (!fs.existsSync(WEBHOOKS_FILE)) return [];
+    const raw = fs.readFileSync(WEBHOOKS_FILE, "utf8");
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((w) => w && typeof w.id === "string" && typeof w.url === "string")
+      .map((w) => ({
+        id: w.id,
+        url: w.url,
+        events: Array.isArray(w.events) && w.events.length > 0 ? w.events.map(String) : ["task.completed"],
+        active: w.active !== false,
+        lastPing: w.lastPing || null,
+        lastStatus: typeof w.lastStatus === "number" ? w.lastStatus : null,
+        lastError: w.lastError || null,
+        createdAt: w.createdAt || new Date().toISOString(),
+      }));
+  } catch {
+    return [];
+  }
+}
+
+function savePersistedWebhooks(list) {
+  try {
+    const dir = path.dirname(WEBHOOKS_FILE);
+    fs.mkdirSync(dir, { recursive: true });
+    const tmp = `${WEBHOOKS_FILE}.tmp-${process.pid}`;
+    fs.writeFileSync(tmp, JSON.stringify(list, null, 2), "utf8");
+    fs.renameSync(tmp, WEBHOOKS_FILE);
+  } catch {
+    /* ignore disk persistence failure in read-only environments */
+  }
 }
 
 const ORCA_SETTINGS_WHITELIST = {
@@ -610,6 +784,112 @@ function resolveSessionIdsForBot(botIdOrTitle, agents = [], storeBots = []) {
 
 export function createMockApiMiddleware(orca = null, backend = null) {
   const store = createStore();
+  store.webhooks = loadPersistedWebhooks();
+  store.dismissedFindingKeys = new Set();
+
+  function findingKey(f) {
+    return `${f.kind || ""}:${f.ticketId || f.taskId || f.repo || ""}:${f.message || ""}`;
+  }
+
+  function collectLiveFindings({ orcaAlive = false, orcaTasks = [], orcaAgents = [] } = {}) {
+    const out = [];
+    if (orcaAlive) {
+      for (const tk of orcaTasks) {
+        if (tk.status === "failed" || tk.status === "blocked") {
+          const item = {
+            kind: "task_failed",
+            severity: "warn",
+            message: `Task "${tk.title || tk.taskId}" đang ${tk.status}${tk.lastFailure ? `: ${tk.lastFailure}` : ""}`,
+            taskId: tk.taskId,
+            botId: tk.botId || undefined,
+            repo: tk.environment || undefined,
+          };
+          if (!store.dismissedFindingKeys.has(findingKey(item))) out.push(item);
+        }
+      }
+      for (const ag of orcaAgents) {
+        if ((!ag.kind || ag.kind === "chat") && ag.state === "blocked") {
+          const item = {
+            kind: "bot_blocked",
+            severity: "warn",
+            message: `Bot ${ag.title || ag.agent || ag.orcaSessionId} đang ở trạng thái blocked`,
+            botId: ag.orcaSessionId || ag.terminalHandle,
+            repo: ag.repo || ag.workspace || undefined,
+          };
+          if (!store.dismissedFindingKeys.has(findingKey(item))) out.push(item);
+        }
+      }
+      for (const tk of store.tickets) {
+        if (!tk._seed && tk.status === "failed") {
+          const item = {
+            kind: "phase_failed",
+            severity: "warn",
+            message: `${tk.id}: ${tk.title}`,
+            ticketId: tk.id,
+            orgId: tk.orgId,
+            botId: tk.bot_id || undefined,
+          };
+          if (!store.dismissedFindingKeys.has(findingKey(item))) out.push(item);
+        }
+      }
+      return out;
+    }
+
+    return store.findings.filter((f) => {
+      if (store.dismissedFindingKeys.has(findingKey(f))) return false;
+      if (!f.ticketId) return true;
+      const tk = store.tickets.find((t) => t.id === f.ticketId);
+      return tk && tk.status === "failed";
+    });
+  }
+
+  async function deliverSingleWebhook(wh, eventType, payload) {
+    const check = await validateWebhookUrl(wh.url);
+    if (!check.ok) {
+      wh.lastPing = new Date().toISOString();
+      wh.lastStatus = 0;
+      wh.lastError = check.error;
+      savePersistedWebhooks(store.webhooks);
+      return { ok: false, status: 0, error: check.error };
+    }
+    try {
+      const response = await fetch(check.url, {
+        method: "POST",
+        redirect: "error",
+        headers: {
+          "content-type": "application/json",
+          "user-agent": "AgentOS-Webhook/1.0",
+        },
+        body: JSON.stringify({
+          event: eventType,
+          timestamp: new Date().toISOString(),
+          source: "agentos",
+          payload,
+        }),
+        signal: AbortSignal.timeout(5000),
+      });
+      wh.lastPing = new Date().toISOString();
+      wh.lastStatus = response.status;
+      wh.lastError = response.ok ? null : `HTTP ${response.status}`;
+      savePersistedWebhooks(store.webhooks);
+      return { ok: response.ok, status: response.status, error: wh.lastError };
+    } catch (err) {
+      const msg = err?.name === "TimeoutError" ? "Quá thời gian chờ (5s)" : (err?.message || "Không kết nối được endpoint");
+      wh.lastPing = new Date().toISOString();
+      wh.lastStatus = 0;
+      wh.lastError = msg;
+      savePersistedWebhooks(store.webhooks);
+      return { ok: false, status: 0, error: msg };
+    }
+  }
+
+  async function emitWebhookEvent(eventType, payload) {
+    const targets = (store.webhooks || []).filter(
+      (wh) => wh.active && (wh.events.includes("pipeline.all") || wh.events.includes(eventType)),
+    );
+    if (targets.length === 0) return;
+    await Promise.allSettled(targets.map((wh) => deliverSingleWebhook(wh, eventType, payload)));
+  }
 
   function syncDemoBotStatus(sessionOrBotId) {
     const bot = store.bots.find(
@@ -672,6 +952,7 @@ export function createMockApiMiddleware(orca = null, backend = null) {
       completedIds.add(t.taskId);
       touchedSessions.add(t.botId);
       appendChat(t.botId, "worker", `Completed "${t.title}". All checks passed.`);
+      void emitWebhookEvent("task.completed", { taskId: t.taskId, title: t.title, botId: t.botId });
       const bot = store.bots.find((b) => b.id === t.botId || (b.sessions || []).some((s) => s.sessionId === t.botId));
       if (bot?.work) bot.work.changes += 1;
     }
@@ -1136,22 +1417,19 @@ export function createMockApiMiddleware(orca = null, backend = null) {
     }
 
     if (path === "/company/gates" && method === "GET") {
-      let orcaGates = [];
       if (orca) {
         try {
-          orcaGates = await orca.listAllGates();
+          const [alive, envs] = await Promise.all([orca.probeAlive(), orca.listEnvironments()]);
+          if (alive || envs.length > 0) {
+            const orcaGates = await orca.listAllGates().catch(() => []);
+            return sendJson(res, 200, { ts: "", gates: orcaGates, count: orcaGates.length });
+          }
         } catch {
-          /* fall through */
+          /* fall back to local store */
         }
       }
       const storeGates = store.getGates();
-      const gateMap = new Map();
-      for (const g of orcaGates) gateMap.set(g.gateId, g);
-      for (const g of storeGates) {
-        if (!gateMap.has(g.gateId)) gateMap.set(g.gateId, g);
-      }
-      const combined = [...gateMap.values()];
-      return sendJson(res, 200, { ts: "", gates: combined, count: combined.length });
+      return sendJson(res, 200, { ts: "", gates: storeGates, count: storeGates.length });
     }
 
     if (path === "/company/gates" && method === "POST") {
@@ -1169,6 +1447,7 @@ export function createMockApiMiddleware(orca = null, backend = null) {
             environment: body.environment,
           });
           const gateId = gate?.id || gate?.gateId || `gate-${Date.now()}`;
+          void emitWebhookEvent("gate.pending", { gateId, taskId: body.taskId, question: body.question });
           return sendJson(res, 200, { gateId });
         } catch (err) {
           return sendJson(res, 502, { detail: `createGate failed: ${err.message}` });
@@ -1185,6 +1464,7 @@ export function createMockApiMiddleware(orca = null, backend = null) {
         botId: null,
         botName: null,
       });
+      void emitWebhookEvent("gate.pending", { gateId, taskId: body.taskId, question: body.question });
       return sendJson(res, 200, { gateId });
     }
 
@@ -1222,6 +1502,7 @@ export function createMockApiMiddleware(orca = null, backend = null) {
         );
         syncDemoBotStatus(existingGate.botId);
       }
+      void emitWebhookEvent("gate.resolved", { gateId, resolution, note, decidedBy: user.email });
       return sendJson(res, 200, resMode);
     }
 
@@ -1676,11 +1957,26 @@ export function createMockApiMiddleware(orca = null, backend = null) {
 
     // ── Harness ──
     if (path === "/harness/watchdog" && method === "GET") {
-      const liveFindings = store.findings.filter((f) => {
-        if (!f.ticketId) return true;
-        const tk = store.tickets.find((t) => t.id === f.ticketId);
-        return tk && tk.status === "failed";
-      });
+      let orcaAlive = false;
+      let orcaTasks = [];
+      let orcaAgents = [];
+      if (orca) {
+        try {
+          const [alive, envs] = await Promise.all([orca.probeAlive(), orca.listEnvironments()]);
+          if (alive || envs.length > 0) {
+            orcaAlive = true;
+            const [agents, tasksRes] = await Promise.all([
+              orca.listAllAgents().catch(() => []),
+              orca.listAllTasks({ includeCompleted: true }).catch(() => ({ tasks: [] })),
+            ]);
+            orcaAgents = agents;
+            orcaTasks = tasksRes.tasks || [];
+          }
+        } catch {
+          /* fall back to local store */
+        }
+      }
+      const liveFindings = collectLiveFindings({ orcaAlive, orcaTasks, orcaAgents });
       return sendJson(res, 200, { findings: liveFindings });
     }
 
@@ -1966,6 +2262,517 @@ export function createMockApiMiddleware(orca = null, backend = null) {
       store.raiConfig.status = store.raiConfig.enabled ? "not_configured" : "disabled";
       store.raiConfig.lastDetail = "Chờ backend FastAPI sẵn sàng để kiểm tra JWT thực tế.";
       return sendJson(res, 200, { orgId: body.orgId || "org-main", ...store.raiConfig });
+    }
+
+    // ── Analytics Summary (real fleet/task/gate/ticket metrics) ──
+    if (path === "/analytics/summary" && method === "GET") {
+      if (!requireAuth(req, res, store)) return;
+      let source = "db";
+      let bots = store.bots.filter((b) => !b.kind || b.kind === "chat");
+      let tasks = store.tasks;
+      let gates = [...store.getGates()];
+      let reposCount = store.orcaRepos.length;
+      let rawAgents = [];
+
+      if (orca) {
+        try {
+          const [alive, envs] = await Promise.all([orca.probeAlive(), orca.listEnvironments()]);
+          if (alive || envs.length > 0) {
+            source = "orca";
+            const [allAgents, tasksRes, orcaGates, orcaRepos] = await Promise.all([
+              orca.listAllAgents().catch(() => []),
+              orca.listAllTasks({ includeCompleted: true }).catch(() => ({ tasks: [] })),
+              orca.listAllGates().catch(() => []),
+              orca.listAllRepos().catch(() => []),
+            ]);
+            rawAgents = allAgents;
+            const chatAgents = allAgents.filter((a) => !a.kind || a.kind === "chat");
+            bots = attachTaskCounts(mapOrcaAgentsToBots(chatAgents), tasksRes.tasks || []);
+            tasks = tasksRes.tasks || [];
+            gates = orcaGates;
+            reposCount = orcaRepos.length;
+          }
+        } catch {
+          /* fall back to local store */
+        }
+      }
+
+      if (source === "db") {
+        bots = attachTaskCounts(bots, tasks);
+      }
+
+      const fleet = {
+        totalBots: bots.length,
+        working: bots.filter((b) => b.status === "working").length,
+        waiting: bots.filter((b) => b.status === "waiting").length,
+        blocked: bots.filter((b) => b.status === "blocked").length,
+        done: bots.filter((b) => b.status === "done").length,
+        idle: bots.filter((b) => b.status === "idle").length,
+      };
+
+      let activeTasks = 0;
+      let queuedTasks = 0;
+      let completedTasks = 0;
+      let failedTasks = 0;
+      let cancelledTasks = 0;
+      for (const tk of tasks) {
+        if (tk.status === "dispatched" || tk.status === "working") activeTasks += 1;
+        else if (tk.status === "completed") completedTasks += 1;
+        else if (tk.status === "failed" || tk.status === "blocked") failedTasks += 1;
+        else if (tk.status === "cancelled") cancelledTasks += 1;
+        else queuedTasks += 1;
+      }
+      const terminalCount = completedTasks + failedTasks;
+      const successRate = terminalCount > 0 ? Math.round((completedTasks / terminalCount) * 100) : null;
+
+      const liveFindings = collectLiveFindings({
+        orcaAlive: source === "orca",
+        orcaTasks: tasks,
+        orcaAgents: rawAgents,
+      });
+
+      const scopedTickets = source === "orca" ? store.tickets.filter((t) => !t._seed) : store.tickets;
+
+      const gateCountByBot = new Map();
+      let unassignedGates = 0;
+      for (const g of gates) {
+        if (g.botId) {
+          gateCountByBot.set(g.botId, (gateCountByBot.get(g.botId) || 0) + 1);
+        } else {
+          unassignedGates += 1;
+        }
+      }
+
+      const botBreakdown = bots.map((b) => {
+        const sids = new Set([b.id, ...(b.sessions || []).map((s) => s.sessionId)]);
+        let botGates = 0;
+        for (const sid of sids) botGates += gateCountByBot.get(sid) || 0;
+        const botTasks = tasks.filter((t) => sids.has(t.botId) || t.botName === b.id);
+        return {
+          id: b.id,
+          name: b.name,
+          kind: b.kind || "chat",
+          status: b.status || "idle",
+          repo: b.repo || "",
+          sessionsCount: b.sessions?.length ?? 1,
+          activeTasks: botTasks.filter((t) => t.status === "dispatched" || t.status === "working").length,
+          queuedTasks: botTasks.filter((t) => ["ready", "pending", "waiting"].includes(t.status)).length,
+          completedTasks: botTasks.filter((t) => t.status === "completed").length,
+          failedTasks: botTasks.filter((t) => t.status === "failed" || t.status === "blocked").length,
+          pendingGates: botGates,
+        };
+      });
+
+      return sendJson(res, 200, {
+        ts: Date.now(),
+        source,
+        fleet,
+        tasks: {
+          total: tasks.length,
+          active: activeTasks,
+          queued: queuedTasks,
+          completed: completedTasks,
+          failed: failedTasks,
+          cancelled: cancelledTasks,
+          successRate,
+        },
+        gates: {
+          pending: gates.length,
+          resolvedTotal: store.gateDecisions.length,
+          unassigned: unassignedGates,
+        },
+        tickets: {
+          total: scopedTickets.length,
+          running: scopedTickets.filter((t) => t.status === "running").length,
+          escalated: scopedTickets.filter((t) => t.status === "failed").length,
+          done: scopedTickets.filter((t) => t.status === "done" || t.status === "closed").length,
+        },
+        findingsCount: liveFindings.length,
+        reposCount,
+        webhooksActive: (store.webhooks || []).filter((w) => w.active).length,
+        botBreakdown,
+      });
+    }
+
+    // ── Live Telemetry (OS + Orca runtime) ──
+    if (path === "/telemetry" && method === "GET") {
+      if (!requireAuth(req, res, store)) return;
+      const cpus = Math.max(1, os.cpus()?.length || 1);
+      const load1 = os.loadavg()[0] || 0;
+      const cpuLoadPct = Math.min(100, Math.max(0, Number(((load1 / cpus) * 100).toFixed(1))));
+      const memRssMb = Math.round(process.memoryUsage().rss / 1_048_576);
+      const totalMemMb = Math.round(os.totalmem() / 1_048_576);
+      let orcaConnected = false;
+      let bots = store.bots.filter((b) => !b.kind || b.kind === "chat");
+      let tasks = store.tasks;
+      let pendingGates = store.getGates().length;
+
+      if (orca) {
+        try {
+          const alive = await orca.probeAlive();
+          if (alive) {
+            orcaConnected = true;
+            const [allAgents, tasksRes, gates] = await Promise.all([
+              orca.listAllAgents().catch(() => []),
+              orca.listAllTasks({ includeCompleted: true }).catch(() => ({ tasks: [] })),
+              orca.listAllGates().catch(() => []),
+            ]);
+            bots = mapOrcaAgentsToBots(allAgents.filter((a) => !a.kind || a.kind === "chat"));
+            tasks = tasksRes.tasks || [];
+            pendingGates = gates.length;
+          }
+        } catch {
+          /* ignore */
+        }
+      }
+
+      return sendJson(res, 200, {
+        ts: Date.now(),
+        orcaConnected,
+        cpuLoadPct,
+        memRssMb,
+        totalMemMb,
+        uptimeSec: Math.round(process.uptime()),
+        workingBots: bots.filter((b) => b.status === "working").length,
+        waitingBots: bots.filter((b) => b.status === "waiting").length,
+        blockedBots: bots.filter((b) => b.status === "blocked").length,
+        totalBots: bots.length,
+        activeTasks: tasks.filter((t) => t.status === "dispatched" || t.status === "working").length,
+        queuedTasks: tasks.filter((t) => ["ready", "pending", "waiting"].includes(t.status)).length,
+        completedTasks: tasks.filter((t) => t.status === "completed").length,
+        pendingGates,
+      });
+    }
+
+    // ── Real Self-Healing Watchdog Actions ──
+    if (path === "/watchdog/heal" && method === "POST") {
+      const user = requireAdmin(req, res, store);
+      if (!user) return;
+      const body = await readJsonBody(req);
+      const botId = String(body.botId || "").trim();
+      const requestedTaskId = body.taskId ? String(body.taskId).trim() : null;
+      if (!botId) return sendJson(res, 400, { detail: "Thiếu botId cần phục hồi" });
+
+      const orcaAlive = Boolean(orca && (await orca.probeAlive().catch(() => false)));
+      const nowIso = new Date().toISOString();
+
+      if (orcaAlive) {
+        try {
+          const [allAgents, tasksRes, allGates] = await Promise.all([
+            orca.listAllAgents().catch(() => []),
+            orca.listAllTasks({ includeCompleted: true }).catch(() => ({ tasks: [] })),
+            orca.listAllGates().catch(() => []),
+          ]);
+          const sids = resolveSessionIdsForBot(botId, allAgents, store.bots);
+          const sidSet = new Set([botId, ...sids]);
+          const botGates = allGates.filter((g) => g.botId && sidSet.has(g.botId));
+          const botTasks = (tasksRes.tasks || []).filter((t) => sidSet.has(t.botId) || t.botName === botId);
+          const failedTask =
+            (requestedTaskId && botTasks.find((t) => t.taskId === requestedTaskId)) ||
+            botTasks.find((t) => t.status === "failed" || t.status === "blocked");
+
+          if (failedTask) {
+            const targetSid = failedTask.botId || sids[0] || botId;
+            const created = await orca.createAndDispatchTask({
+              spec: `Khôi phục và chạy lại task bị lỗi (${failedTask.taskId}): ${failedTask.spec || failedTask.title}`,
+              title: `[Auto-Heal] ${failedTask.title}`.slice(0, 80),
+              deps: [],
+              runId: failedTask.runId || null,
+              botId: targetSid,
+              environment: failedTask.environment || null,
+            });
+            for (const f of store.findings) {
+              if (!f.ticketId || store.tickets.find((tk) => tk.id === f.ticketId && tk.bot_id === botId)) {
+                store.dismissedFindingKeys.add(findingKey(f));
+              }
+            }
+            void emitWebhookEvent("watchdog.healed", {
+              botId,
+              taskId: created.taskId,
+              recoveredFrom: failedTask.taskId,
+              actor: user.email,
+            });
+            return sendJson(res, 200, {
+              ok: true,
+              action: "task_redispatched",
+              botId,
+              taskId: created.taskId,
+              message: `Đã khởi chạy lại task "${failedTask.title}" qua Orca (${created.taskId}).`,
+            });
+          }
+
+          if (botGates.length > 0) {
+            return sendJson(res, 200, {
+              ok: true,
+              action: "needs_gate_chat",
+              botId,
+              pendingGates: botGates.length,
+              message: `Bot đang chờ con người duyệt ${botGates.length} gate — hãy mở phòng chat để duyệt thẻ Cần bạn.`,
+            });
+          }
+
+          const targetSid = sids[0] || botId;
+          const nudge = await orca.sendAgent(
+            targetSid,
+            "Kiểm tra trạng thái workspace hiện tại và tiếp tục hoàn thành công việc còn dang dở.",
+          );
+          void emitWebhookEvent("watchdog.healed", { botId, action: "agent_nudged", actor: user.email });
+          return sendJson(res, 200, {
+            ok: true,
+            action: "agent_nudged",
+            botId,
+            receipt: nudge || null,
+            message: `Đã gửi tín hiệu phục hồi tới phiên làm việc ${targetSid} trên Orca.`,
+          });
+        } catch (err) {
+          return sendJson(res, 502, { detail: `Self-heal qua Orca thất bại: ${err?.message || "unknown error"}` });
+        }
+      }
+
+      // Standalone DB/local runtime recovery
+      const sids = resolveSessionIdsForBot(botId, [], store.bots);
+      const sidSet = new Set([botId, ...sids]);
+      const botGates = store.getGates().filter((g) => g.botId && sidSet.has(g.botId));
+      const failedTask =
+        (requestedTaskId && store.tasks.find((t) => t.taskId === requestedTaskId)) ||
+        store.tasks.find((t) => sidSet.has(t.botId) && (t.status === "failed" || t.status === "blocked"));
+
+      if (failedTask) {
+        failedTask.status = "dispatched";
+        failedTask.dispatchedAt = nowIso;
+        failedTask.lastFailure = null;
+        failedTask.completedAt = null;
+        failedTask.dispatchStatus = "dispatched";
+        if (failedTask.botId) {
+          appendChat(failedTask.botId, "worker", `[Watchdog] Đang tự động khôi phục & chạy lại "${failedTask.title}".`);
+          syncDemoBotStatus(failedTask.botId);
+        }
+        for (const tk of store.tickets) {
+          if (tk.status === "failed" && Array.isArray(tk.phases) && tk.phases.some((p) => p.taskId === failedTask.taskId)) {
+            tk.status = "running";
+            for (const ph of tk.phases) {
+              if (ph.taskId === failedTask.taskId) {
+                ph.status = "dispatched";
+                ph.result = null;
+              }
+            }
+          }
+        }
+        void emitWebhookEvent("watchdog.healed", { botId, taskId: failedTask.taskId, actor: user.email });
+        return sendJson(res, 200, {
+          ok: true,
+          action: "task_retried",
+          botId,
+          taskId: failedTask.taskId,
+          message: `Đã khôi phục và đưa task "${failedTask.title}" vào hàng chạy lại.`,
+        });
+      }
+
+      if (botGates.length > 0) {
+        return sendJson(res, 200, {
+          ok: true,
+          action: "needs_gate_chat",
+          botId,
+          pendingGates: botGates.length,
+          message: `Bot đang có ${botGates.length} gate chờ bạn duyệt — hãy mở phòng chat để xử lý.`,
+        });
+      }
+
+      const targetSid = sids[0] || botId;
+      const botObj = store.bots.find((b) => sidSet.has(b.id) || (b.sessions || []).some((s) => sidSet.has(s.sessionId)));
+      if (!botObj) {
+        return sendJson(res, 404, { detail: "Không tìm thấy bot để phục hồi" });
+      }
+      botObj.status = "done";
+      for (const s of botObj.sessions || []) {
+        if (s.status === "blocked") s.status = "done";
+      }
+      appendChat(targetSid, "worker", `[Watchdog] Đã kiểm tra và giải phóng trạng thái kẹt bởi ${user.email}.`);
+      syncDemoBotStatus(targetSid);
+      void emitWebhookEvent("watchdog.healed", { botId, action: "status_recovered", actor: user.email });
+      return sendJson(res, 200, {
+        ok: true,
+        action: "status_recovered",
+        botId,
+        message: `Đã đặt lại trạng thái an toàn và mở khoá cho ${botObj.name}.`,
+      });
+    }
+
+    if (path === "/watchdog/findings/resolve" && method === "POST") {
+      const user = requireAdmin(req, res, store);
+      if (!user) return;
+      const body = await readJsonBody(req);
+      const ticketId = body.ticketId ? String(body.ticketId).trim() : null;
+      const taskId = body.taskId ? String(body.taskId).trim() : null;
+      const action = body.action === "dismiss" ? "dismiss" : "retry";
+      const orcaAlive = Boolean(orca && (await orca.probeAlive().catch(() => false)));
+      let orcaTasks = [];
+      let orcaAgents = [];
+
+      if (orcaAlive) {
+        try {
+          const [agents, tasksRes] = await Promise.all([
+            orca.listAllAgents().catch(() => []),
+            orca.listAllTasks({ includeCompleted: true }).catch(() => ({ tasks: [] })),
+          ]);
+          orcaAgents = agents;
+          orcaTasks = tasksRes.tasks || [];
+          if (taskId && action === "retry") {
+            const targetTask = orcaTasks.find((t) => t.taskId === taskId);
+            if (targetTask) {
+              await orca.createAndDispatchTask({
+                spec: `Khôi phục và chạy lại task (${targetTask.taskId}): ${targetTask.spec || targetTask.title}`,
+                title: `[Auto-Heal] ${targetTask.title || targetTask.taskId}`.slice(0, 80),
+                deps: [],
+                runId: targetTask.runId || null,
+                botId: targetTask.botId || body.botId || null,
+                environment: targetTask.environment || null,
+              });
+            }
+          }
+        } catch (err) {
+          return sendJson(res, 502, { detail: `Xử lý cảnh báo qua Orca thất bại: ${err?.message || "unknown error"}` });
+        }
+      }
+
+      if (ticketId) {
+        const tk = store.tickets.find((t) => t.id === ticketId);
+        if (tk && tk.status === "failed") {
+          if (action === "retry") {
+            tk.status = "running";
+            for (const ph of tk.phases || []) {
+              if (ph.status === "failed") {
+                ph.status = "dispatched";
+                ph.result = null;
+                if (ph.taskId) {
+                  const task = store.tasks.find((x) => x.taskId === ph.taskId);
+                  if (task) {
+                    task.status = "dispatched";
+                    task.dispatchedAt = new Date().toISOString();
+                    task.lastFailure = null;
+                    if (task.botId) {
+                      appendChat(task.botId, "worker", `[Watchdog] Chạy lại phase "${ph.title}" của ticket ${ticketId}.`);
+                      syncDemoBotStatus(task.botId);
+                    }
+                  }
+                }
+              }
+            }
+          } else {
+            for (const f of store.findings) {
+              if (f.ticketId === ticketId) store.dismissedFindingKeys.add(findingKey(f));
+            }
+          }
+        }
+      }
+
+      if (body.kind || body.message) {
+        store.dismissedFindingKeys.add(
+          findingKey({
+            kind: body.kind || "",
+            ticketId: ticketId || "",
+            taskId: taskId || "",
+            repo: body.repo || "",
+            message: body.message || "",
+          }),
+        );
+      }
+
+      const remainingFindings = collectLiveFindings({ orcaAlive, orcaTasks, orcaAgents });
+
+      void emitWebhookEvent("watchdog.healed", { ticketId, taskId, action, actor: user.email });
+      return sendJson(res, 200, {
+        ok: true,
+        action,
+        message: ticketId
+          ? `Đã xử lý cảnh báo cho ticket ${ticketId}.`
+          : taskId
+            ? `Đã xử lý cảnh báo cho task ${taskId}.`
+            : "Đã xác nhận xử lý cảnh báo watchdog.",
+        findings: remainingFindings,
+      });
+    }
+
+    // ── Webhooks CRUD & Real Delivery Ping (SSRF-protected) ──
+    if (path === "/webhooks" && method === "GET") {
+      if (!requireAuth(req, res, store)) return;
+      return sendJson(res, 200, { webhooks: store.webhooks });
+    }
+
+    if (path === "/webhooks" && method === "POST") {
+      if (!requireAdmin(req, res, store)) return;
+      const body = await readJsonBody(req);
+      const valid = await validateWebhookUrl(body.url);
+      if (!valid.ok) {
+        return sendJson(res, 400, { detail: valid.error });
+      }
+      const rawEvents = Array.isArray(body.events)
+        ? body.events.map(String).filter((ev) => ALLOWED_WEBHOOK_EVENTS.has(ev))
+        : typeof body.event === "string" && ALLOWED_WEBHOOK_EVENTS.has(body.event)
+          ? [body.event]
+          : ["task.completed"];
+      const events = rawEvents.length > 0 ? rawEvents : ["task.completed"];
+      const item = {
+        id: `wh_${crypto.randomUUID().slice(0, 8)}`,
+        url: valid.url,
+        events,
+        active: body.active !== false,
+        lastPing: null,
+        lastStatus: null,
+        lastError: null,
+        createdAt: new Date().toISOString(),
+      };
+      store.webhooks.push(item);
+      savePersistedWebhooks(store.webhooks);
+      return sendJson(res, 201, { webhook: item });
+    }
+
+    const whTestMatch = path.match(/^\/webhooks\/([^/]+)\/test$/);
+    if (whTestMatch && method === "POST") {
+      if (!requireAdmin(req, res, store)) return;
+      const id = decodeURIComponent(whTestMatch[1]);
+      const wh = (store.webhooks || []).find((w) => w.id === id);
+      if (!wh) return sendJson(res, 404, { detail: "Không tìm thấy webhook" });
+      const result = await deliverSingleWebhook(wh, "webhook.test", { test: true });
+      if (!result.ok) {
+        return sendJson(res, 502, {
+          detail: result.error || `Webhook trả về HTTP ${result.status}`,
+          status: result.status,
+          webhook: wh,
+        });
+      }
+      return sendJson(res, 200, { ok: true, status: result.status, webhook: wh });
+    }
+
+    const whItemMatch = path.match(/^\/webhooks\/([^/]+)$/);
+    if (whItemMatch && method === "PATCH") {
+      if (!requireAdmin(req, res, store)) return;
+      const id = decodeURIComponent(whItemMatch[1]);
+      const wh = (store.webhooks || []).find((w) => w.id === id);
+      if (!wh) return sendJson(res, 404, { detail: "Không tìm thấy webhook" });
+      const body = await readJsonBody(req);
+      if (typeof body.url === "string") {
+        const valid = await validateWebhookUrl(body.url);
+        if (!valid.ok) return sendJson(res, 400, { detail: valid.error });
+        wh.url = valid.url;
+      }
+      if (typeof body.active === "boolean") wh.active = body.active;
+      if (Array.isArray(body.events)) {
+        const cleaned = body.events.map(String).filter((ev) => ALLOWED_WEBHOOK_EVENTS.has(ev));
+        if (cleaned.length > 0) wh.events = cleaned;
+      }
+      savePersistedWebhooks(store.webhooks);
+      return sendJson(res, 200, { webhook: wh });
+    }
+
+    if (whItemMatch && method === "DELETE") {
+      if (!requireAdmin(req, res, store)) return;
+      const id = decodeURIComponent(whItemMatch[1]);
+      const before = (store.webhooks || []).length;
+      store.webhooks = (store.webhooks || []).filter((w) => w.id !== id);
+      if (store.webhooks.length === before) return sendJson(res, 404, { detail: "Không tìm thấy webhook" });
+      savePersistedWebhooks(store.webhooks);
+      return sendJson(res, 200, { ok: true });
     }
 
     return sendJson(res, 404, { detail: `unhandled mock route ${method} ${path}` });
