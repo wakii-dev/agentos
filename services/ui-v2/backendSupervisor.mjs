@@ -26,7 +26,12 @@ const API_BASE = `http://${API_HOST}:${API_PORT}`;
 
 // Always handled by local OrcaBridge because remote paired VPS aggregation
 // and tunnel state live in the Node Orca supervisor.
-const ORCA_BRIDGE_ONLY_PATHS = new Set(["/api/orca/status", "/api/orca/environments", "/api/orca/pair"]);
+const ORCA_BRIDGE_ONLY_PATHS = new Set([
+  "/api/orca/status",
+  "/api/orca/environments",
+  "/api/orca/pair",
+  "/api/vr-desk/profile",
+]);
 
 function appendLog(line) {
   try {
@@ -267,27 +272,47 @@ export function createBackendSupervisor({ orcaDataDir } = {}) {
     return /^\/api\/chat\/[^/]+$/.test(pathname) || /^\/api\/bots\/[^/]+\/chat\/history$/.test(pathname);
   }
 
-  function verifySessionCookie(req, timeoutMs = 2500) {
+  function getAuthenticatedUserEmail(req, timeoutMs = 2500) {
     return new Promise((resolve) => {
       const cookie = req.headers?.cookie || "";
       if (!cookie) {
-        resolve(false);
+        resolve(null);
         return;
       }
       const upstreamReq = http.get(
         `${API_BASE}/auth/me`,
         { timeout: timeoutMs, headers: { cookie } },
         (upstreamRes) => {
-          upstreamRes.resume();
-          resolve(upstreamRes.statusCode === 200);
+          if (upstreamRes.statusCode !== 200) {
+            upstreamRes.resume();
+            resolve(null);
+            return;
+          }
+          let body = "";
+          upstreamRes.on("data", (chunk) => {
+            if (body.length < 8192) body += chunk.toString("utf8");
+          });
+          upstreamRes.on("end", () => {
+            try {
+              const parsed = JSON.parse(body);
+              const email = typeof parsed?.email === "string" ? parsed.email.trim().toLowerCase() : "";
+              resolve(email || null);
+            } catch {
+              resolve(null);
+            }
+          });
         },
       );
-      upstreamReq.on("error", () => resolve(false));
+      upstreamReq.on("error", () => resolve(null));
       upstreamReq.on("timeout", () => {
         upstreamReq.destroy();
-        resolve(false);
+        resolve(null);
       });
     });
+  }
+
+  function verifySessionCookie(req, timeoutMs = 2500) {
+    return getAuthenticatedUserEmail(req, timeoutMs).then((email) => Boolean(email));
   }
 
   function isLocalOnlyPath(pathname) {
@@ -378,6 +403,7 @@ export function createBackendSupervisor({ orcaDataDir } = {}) {
     isLocalOnlyPath,
     shouldProxyPath,
     verifySessionCookie,
+    getAuthenticatedUserEmail,
     waitUntilReady,
     proxyRequest,
     status,

@@ -15,6 +15,8 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEBHOOKS_FILE = path.resolve(__dirname, "../../.orca/webhooks.json");
+const VR_DESK_PROFILES_DIR = path.resolve(__dirname, "../../.orca-persist/vr-desk-profiles");
+const VR_DESK_PROFILE_MAX_BYTES = 256 * 1024;
 const ALLOWED_WEBHOOK_EVENTS = new Set([
   "task.completed",
   "task.failed",
@@ -109,16 +111,34 @@ function createStore() {
   const gateDecisions = [];
   const raiConfig = {
     enabled: true,
-    mcpUrl: "https://rai.frt.vn/mcp",
+    mcpUrl: (process.env.AGENTOS_RAI_MCP_URL || process.env.RAI_MCP_URL || "https://rai.frt.vn/mcp").trim(),
     timeoutS: 5,
     fallbackPolicy: "continue",
-    tokenConfigured: false,
+    tokenConfigured: Boolean((process.env.AGENTOS_RAI_MCP_JWT || process.env.RAI_MCP_JWT || "").trim()),
     status: "not_configured",
     statusLabel: "Chưa cấu hình JWT RAI MCP (chế độ an toàn)",
     lastCheckedAt: null,
     lastDetail: null,
     touchpoints: ["b3_shape", "b5_build", "b6_verify"],
     updatedAt: null,
+  };
+
+  const jiraSync = {
+    enabled: true,
+    autoSyncMin: 5,
+    autoUpsertTickets: true,
+    jql: "assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC",
+    toolName: (process.env.AGENTOS_RAI_JIRA_TOOL || "jira_search_issues").trim(),
+    maxResults: 20,
+    lastSyncAt: null,
+    lastStatus: (process.env.AGENTOS_RAI_MCP_JWT || process.env.RAI_MCP_JWT || "").trim()
+      ? "idle"
+      : "not_configured",
+    lastDetail: (process.env.AGENTOS_RAI_MCP_JWT || process.env.RAI_MCP_JWT || "").trim()
+      ? "Sẵn sàng đồng bộ task Jira qua RAI MCP."
+      : "Chưa cấu hình biến môi trường AGENTOS_RAI_MCP_JWT trên máy chủ.",
+    issues: [],
+    inFlight: false,
   };
 
   const settings = {
@@ -173,6 +193,7 @@ function createStore() {
     chatHistory,
     gateDecisions,
     raiConfig,
+    jiraSync,
     settings,
     settingsSchema,
     knownAgents: ["claude", "codex", "gemini"],
@@ -339,6 +360,46 @@ function savePersistedWebhooks(list) {
     fs.renameSync(tmp, WEBHOOKS_FILE);
   } catch {
     /* ignore disk persistence failure in read-only environments */
+  }
+}
+
+function vrDeskProfilePath(email) {
+  const normalized = String(email || "").trim().toLowerCase();
+  const hash = crypto.createHash("sha256").update(normalized).digest("hex").slice(0, 32);
+  return path.join(VR_DESK_PROFILES_DIR, `${hash}.json`);
+}
+
+function readVrDeskProfile(email) {
+  try {
+    const file = vrDeskProfilePath(email);
+    if (!fs.existsSync(file)) return null;
+    const raw = fs.readFileSync(file, "utf8");
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeVrDeskProfile(email, profile) {
+  fs.mkdirSync(VR_DESK_PROFILES_DIR, { recursive: true });
+  const target = vrDeskProfilePath(email);
+  const tmp = `${target}.tmp-${process.pid}-${Date.now()}`;
+  const serialized = JSON.stringify(profile, null, 2);
+  if (Buffer.byteLength(serialized, "utf8") > VR_DESK_PROFILE_MAX_BYTES) {
+    throw new Error("profile_too_large");
+  }
+  fs.writeFileSync(tmp, serialized, "utf8");
+  fs.renameSync(tmp, target);
+}
+
+function deleteVrDeskProfile(email) {
+  try {
+    const target = vrDeskProfilePath(email);
+    if (fs.existsSync(target)) fs.unlinkSync(target);
+  } catch {
+    /* ignore missing file */
   }
 }
 
@@ -886,6 +947,59 @@ export function createMockApiMiddleware(orca = null, backend = null) {
           ],
         },
       );
+    }
+
+    // ── Per-user VR Desk Personalization Sync ──
+    if (path === "/vr-desk/profile") {
+      let userEmail = null;
+      if (backend?.status().configured) {
+        userEmail = await backend.getAuthenticatedUserEmail(req);
+      } else {
+        const localUser = getCurrentUser(req, store);
+        userEmail = localUser?.email || null;
+      }
+      if (!userEmail) {
+        return sendJson(res, 401, { detail: "Phiên đăng nhập đã hết hạn" });
+      }
+      if (method === "GET") {
+        const profile = readVrDeskProfile(userEmail);
+        return sendJson(res, 200, { profile, userKey: userEmail });
+      }
+      if (method === "PUT") {
+        const body = await readJsonBody(req);
+        if (!body || typeof body !== "object" || body.version !== 1) {
+          return sendJson(res, 400, { detail: "Invalid profile payload" });
+        }
+        const sanitized = {
+          version: 1,
+          userKey: userEmail,
+          updatedAt: typeof body.updatedAt === "string" ? body.updatedAt : new Date().toISOString(),
+          vrConfig: body.vrConfig && typeof body.vrConfig === "object" ? body.vrConfig : null,
+          userPrefs: body.userPrefs && typeof body.userPrefs === "object" ? body.userPrefs : null,
+          quickPrompts: Array.isArray(body.quickPrompts) ? body.quickPrompts.slice(0, 60) : null,
+          presets: Array.isArray(body.presets) ? body.presets.slice(0, 20) : null,
+          windowLayout: body.windowLayout && typeof body.windowLayout === "object" ? body.windowLayout : null,
+          multiScreen: body.multiScreen && typeof body.multiScreen === "object" ? body.multiScreen : null,
+          widgets: Array.isArray(body.widgets) ? body.widgets.slice(0, 24) : null,
+          customWidgets: Array.isArray(body.customWidgets) ? body.customWidgets.slice(0, 32) : null,
+          todos: Array.isArray(body.todos) ? body.todos.slice(0, 200) : null,
+          notes: typeof body.notes === "string" ? body.notes.slice(0, 40000) : "",
+        };
+        try {
+          writeVrDeskProfile(userEmail, sanitized);
+          return sendJson(res, 200, { ok: true, updatedAt: sanitized.updatedAt, userKey: userEmail });
+        } catch (err) {
+          const isTooLarge = err?.message === "profile_too_large";
+          return sendJson(res, isTooLarge ? 413 : 500, {
+            detail: isTooLarge ? "Hồ sơ vượt quá giới hạn 256KB" : "Không thể lưu hồ sơ lên máy chủ",
+          });
+        }
+      }
+      if (method === "DELETE") {
+        deleteVrDeskProfile(userEmail);
+        return sendJson(res, 200, { ok: true });
+      }
+      return sendJson(res, 405, { detail: "Method not allowed" });
     }
 
     if (path === "/auth/users" && method === "GET") {
@@ -1988,6 +2102,282 @@ export function createMockApiMiddleware(orca = null, backend = null) {
       store.raiConfig.status = store.raiConfig.enabled ? "not_configured" : "disabled";
       store.raiConfig.lastDetail = "Chờ backend FastAPI sẵn sàng để kiểm tra JWT thực tế.";
       return sendJson(res, 200, { orgId: body.orgId || "org-main", ...store.raiConfig });
+    }
+
+    // ── Auto-sync Jira tasks via RAI MCP (real JSON-RPC 2.0, fail-safe, zero secret leakage) ──
+    const getRaiJwt = () => (process.env.AGENTOS_RAI_MCP_JWT || process.env.RAI_MCP_JWT || "").trim();
+
+    const validateRaiMcpUrl = (raw) => {
+      const cleaned = String(raw || "").trim();
+      if (!cleaned) return { ok: false, error: "URL RAI MCP không được để trống" };
+      let parsed;
+      try {
+        parsed = new URL(cleaned);
+      } catch {
+        return { ok: false, error: "URL RAI MCP không hợp lệ" };
+      }
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+        return { ok: false, error: "URL RAI MCP phải dùng https://" };
+      }
+      const host = parsed.hostname.toLowerCase();
+      if (host === "169.254.169.254" || host === "metadata.google.internal") {
+        return { ok: false, error: "URL RAI MCP bị chặn (metadata endpoint)" };
+      }
+      const isLoopback = host === "localhost" || host === "127.0.0.1" || host === "::1";
+      if (parsed.protocol === "http:" && !isLoopback) {
+        return { ok: false, error: "URL RAI MCP bên ngoài bắt buộc dùng https://" };
+      }
+      return { ok: true, url: cleaned.replace(/\/+$/, "") };
+    };
+
+    const sanitizeHttpLink = (raw) => {
+      if (typeof raw !== "string" || !raw.trim()) return null;
+      try {
+        const u = new URL(raw.trim());
+        return u.protocol === "https:" || u.protocol === "http:" ? u.toString() : null;
+      } catch {
+        return null;
+      }
+    };
+
+    const normalizeJiraIssue = (raw) => {
+      if (!raw || typeof raw !== "object") return null;
+      const fields = raw.fields && typeof raw.fields === "object" ? raw.fields : {};
+      const key = String(raw.key || raw.issueKey || raw.id || "").trim().slice(0, 40);
+      const summary = String(raw.summary || fields.summary || raw.title || "").trim().slice(0, 240);
+      if (!key || !summary) return null;
+      const status = String(
+        (raw.status && typeof raw.status === "object" ? raw.status.name : raw.status) ||
+          (fields.status && typeof fields.status === "object" ? fields.status.name : fields.status) ||
+          "To Do",
+      )
+        .trim()
+        .slice(0, 48);
+      const priority = String(
+        (raw.priority && typeof raw.priority === "object" ? raw.priority.name : raw.priority) ||
+          (fields.priority && typeof fields.priority === "object" ? fields.priority.name : fields.priority) ||
+          "Medium",
+      )
+        .trim()
+        .slice(0, 24);
+      const assignee = String(
+        (raw.assignee && typeof raw.assignee === "object" ? raw.assignee.displayName || raw.assignee.name : raw.assignee) ||
+          (fields.assignee && typeof fields.assignee === "object" ? fields.assignee.displayName || fields.assignee.name : fields.assignee) ||
+          "",
+      )
+        .trim()
+        .slice(0, 80);
+      const updatedAt = String(raw.updatedAt || raw.updated || fields.updated || "").trim().slice(0, 40) || null;
+      const url = sanitizeHttpLink(raw.url || raw.selfUrl || raw.browseUrl);
+      return { key, summary, status, priority, assignee, updatedAt, url };
+    };
+
+    const extractJiraIssuesFromMcp = (rpcPayload) => {
+      const result = rpcPayload && typeof rpcPayload === "object" ? rpcPayload.result : null;
+      if (!result || typeof result !== "object") return [];
+      let rawList = [];
+      if (Array.isArray(result.issues)) {
+        rawList = result.issues;
+      } else if (result.structuredContent && Array.isArray(result.structuredContent.issues)) {
+        rawList = result.structuredContent.issues;
+      } else if (Array.isArray(result.content)) {
+        for (const chunk of result.content) {
+          if (chunk && chunk.type === "text" && typeof chunk.text === "string") {
+            try {
+              const parsed = JSON.parse(chunk.text);
+              if (Array.isArray(parsed)) {
+                rawList = parsed;
+                break;
+              }
+              if (parsed && Array.isArray(parsed.issues)) {
+                rawList = parsed.issues;
+                break;
+              }
+            } catch {
+              /* non-JSON text chunk */
+            }
+          }
+        }
+      }
+      return rawList.map(normalizeJiraIssue).filter(Boolean);
+    };
+
+    const publicJiraSyncState = () => ({
+      enabled: store.jiraSync.enabled,
+      autoSyncMin: store.jiraSync.autoSyncMin,
+      autoUpsertTickets: store.jiraSync.autoUpsertTickets,
+      jql: store.jiraSync.jql,
+      toolName: store.jiraSync.toolName,
+      maxResults: store.jiraSync.maxResults,
+      mcpUrl: store.raiConfig.mcpUrl,
+      tokenConfigured: Boolean(getRaiJwt()),
+      lastSyncAt: store.jiraSync.lastSyncAt,
+      lastStatus: getRaiJwt() ? store.jiraSync.lastStatus : "not_configured",
+      lastDetail: getRaiJwt()
+        ? store.jiraSync.lastDetail
+        : "Chưa cấu hình biến môi trường AGENTOS_RAI_MCP_JWT trên máy chủ.",
+      issues: store.jiraSync.issues,
+    });
+
+    const performJiraSync = async () => {
+      if (store.jiraSync.inFlight) return publicJiraSyncState();
+      const jwt = getRaiJwt();
+      if (!store.raiConfig.enabled || !store.jiraSync.enabled) {
+        store.jiraSync.lastStatus = "disabled";
+        store.jiraSync.lastDetail = "Đồng bộ Jira qua RAI MCP đang tạm tắt.";
+        return publicJiraSyncState();
+      }
+      if (!jwt) {
+        store.jiraSync.lastStatus = "not_configured";
+        store.jiraSync.lastDetail = "Chưa cấu hình biến môi trường AGENTOS_RAI_MCP_JWT trên máy chủ.";
+        store.jiraSync.lastSyncAt = new Date().toISOString();
+        return publicJiraSyncState();
+      }
+      const checkedUrl = validateRaiMcpUrl(store.raiConfig.mcpUrl);
+      if (!checkedUrl.ok) {
+        store.jiraSync.lastStatus = "unreachable";
+        store.jiraSync.lastDetail = checkedUrl.error;
+        store.jiraSync.lastSyncAt = new Date().toISOString();
+        return publicJiraSyncState();
+      }
+
+      store.jiraSync.inFlight = true;
+      const controller = new AbortController();
+      const timeoutMs = Math.max(1000, Math.min(30000, (store.raiConfig.timeoutS || 5) * 1000));
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const rpcRes = await fetch(checkedUrl.url, {
+          method: "POST",
+          signal: controller.signal,
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            Authorization: `Bearer ${jwt}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: `jira-sync-${Date.now()}`,
+            method: "tools/call",
+            params: {
+              name: store.jiraSync.toolName || "jira_search_issues",
+              arguments: {
+                jql: store.jiraSync.jql,
+                maxResults: store.jiraSync.maxResults,
+              },
+            },
+          }),
+        });
+        if (rpcRes.status === 401 || rpcRes.status === 403) {
+          store.jiraSync.lastStatus = "auth_expired";
+          store.jiraSync.lastDetail = `HTTP ${rpcRes.status}: JWT RAI MCP hết hạn hoặc thiếu quyền.`;
+        } else if (!rpcRes.ok) {
+          store.jiraSync.lastStatus = "upstream_error";
+          store.jiraSync.lastDetail = `HTTP ${rpcRes.status}: máy chủ RAI MCP trả lỗi.`;
+        } else {
+          const jsonBody = await rpcRes.json();
+          if (jsonBody && jsonBody.error) {
+            store.jiraSync.lastStatus = "upstream_error";
+            store.jiraSync.lastDetail = String(jsonBody.error.message || "Lỗi tool Jira từ RAI MCP").slice(0, 180);
+          } else {
+            const issues = extractJiraIssuesFromMcp(jsonBody).slice(0, store.jiraSync.maxResults);
+            store.jiraSync.issues = issues;
+            store.jiraSync.lastStatus = "ok";
+            store.jiraSync.lastDetail = `Đã đồng bộ ${issues.length} task Jira từ RAI MCP.`;
+            if (store.jiraSync.autoUpsertTickets) {
+              for (const issue of issues) {
+                const existing = store.tickets.find((t) => t.externalKey === issue.key);
+                if (existing) {
+                  existing.title = `[${issue.key}] ${issue.summary}`;
+                  existing.jiraStatus = issue.status;
+                } else {
+                  store.tickets.unshift({
+                    id: `jira-${issue.key.toLowerCase().replace(/[^a-z0-9_-]/g, "-")}`,
+                    orgId: "org-main",
+                    externalKey: issue.key,
+                    source: "jira_rai_mcp",
+                    jiraStatus: issue.status,
+                    jiraUrl: issue.url,
+                    route: "fullflow",
+                    title: `[${issue.key}] ${issue.summary}`,
+                    status: "pending",
+                    bot_id: "chat.weaver",
+                    botName: "weaver",
+                    currentPhase: "shape",
+                    raiStatus: "ok",
+                    created_by: "rai-mcp-sync",
+                    created_at: issue.updatedAt || new Date().toISOString(),
+                    phases: [
+                      { key: "shape", title: "Shape", kind: "bot", checkpoint: true, status: "ready", taskId: null, botId: "chat.weaver", botName: "weaver", raiTouchpoint: "b3_shape" },
+                      { key: "build", title: "Build", kind: "bot", checkpoint: false, status: "pending", taskId: null, botId: "chat.weaver", botName: "weaver", raiTouchpoint: "b5_build" },
+                      { key: "quality_gate", title: "Quality gate", kind: "bot", checkpoint: false, status: "pending", taskId: null, botId: "chat.mason", botName: "mason", raiTouchpoint: "b6_verify" },
+                    ],
+                  });
+                }
+              }
+            }
+          }
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") {
+          store.jiraSync.lastStatus = "timeout";
+          store.jiraSync.lastDetail = "Hết thời gian chờ phản hồi từ RAI MCP.";
+        } else {
+          store.jiraSync.lastStatus = "unreachable";
+          store.jiraSync.lastDetail = "Không kết nối được tới máy chủ RAI MCP.";
+        }
+      } finally {
+        clearTimeout(timer);
+        store.jiraSync.inFlight = false;
+        store.jiraSync.lastSyncAt = new Date().toISOString();
+      }
+      return publicJiraSyncState();
+    };
+
+    // Optional background auto-sync scheduler (no-op unless JWT is configured on server)
+    if (!store._jiraSyncTimerStarted) {
+      store._jiraSyncTimerStarted = true;
+      const tickMs = 60_000;
+      const interval = setInterval(() => {
+        if (!store.raiConfig.enabled || !store.jiraSync.enabled || !getRaiJwt()) return;
+        const mins = Number(store.jiraSync.autoSyncMin) || 0;
+        if (mins <= 0) return;
+        const lastMs = store.jiraSync.lastSyncAt ? Date.parse(store.jiraSync.lastSyncAt) : 0;
+        if (!lastMs || Date.now() - lastMs >= mins * 60_000) {
+          void performJiraSync();
+        }
+      }, tickMs);
+      if (typeof interval.unref === "function") interval.unref();
+    }
+
+    if (path === "/rai/jira/tasks" && method === "GET") {
+      if (!requireAuth(req, res, store)) return;
+      return sendJson(res, 200, publicJiraSyncState());
+    }
+
+    if (path === "/rai/jira/config" && method === "PATCH") {
+      if (!requireAuth(req, res, store)) return;
+      const body = await readJsonBody(req);
+      if (typeof body?.enabled === "boolean") store.jiraSync.enabled = body.enabled;
+      if (typeof body?.autoUpsertTickets === "boolean") store.jiraSync.autoUpsertTickets = body.autoUpsertTickets;
+      if (typeof body?.autoSyncMin === "number" && [0, 2, 5, 15, 30].includes(Math.round(body.autoSyncMin))) {
+        store.jiraSync.autoSyncMin = Math.round(body.autoSyncMin);
+      }
+      if (typeof body?.jql === "string" && body.jql.trim()) {
+        store.jiraSync.jql = body.jql.trim().slice(0, 500);
+      }
+      if (typeof body?.toolName === "string" && /^[a-zA-Z0-9_.-]{2,80}$/.test(body.toolName.trim())) {
+        store.jiraSync.toolName = body.toolName.trim();
+      }
+      if (typeof body?.maxResults === "number" && Number.isFinite(body.maxResults)) {
+        store.jiraSync.maxResults = Math.max(1, Math.min(50, Math.round(body.maxResults)));
+      }
+      return sendJson(res, 200, publicJiraSyncState());
+    }
+
+    if (path === "/rai/jira/sync" && method === "POST") {
+      if (!requireAuth(req, res, store)) return;
+      const state = await performJiraSync();
+      return sendJson(res, 200, state);
     }
 
     // ── Analytics Summary (real fleet/task/gate/ticket metrics) ──

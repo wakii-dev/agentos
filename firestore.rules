@@ -1,0 +1,305 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 2: Default deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Helper Functions
+    // ---------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'wakii759512@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string && id.matches('^[a-zA-Z0-9_-]{4,64}$');
+    }
+
+    function isValidUid(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128;
+    }
+
+    function isValidRole(role) {
+      return role is string && role in ['ba', 'dev', 'pm', 'qa'];
+    }
+
+    function isValidHttpsOrEmpty(url) {
+      return url is string && url.size() <= 500 && url.matches('^$|^https://.+');
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.size() >= 3 && email.size() <= 254 && email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function isValidJiraKey(key) {
+      return key is string && key.size() <= 32 && key.matches('^$|^[A-Z][A-Z0-9_]{0,14}-[0-9]{1,8}$');
+    }
+
+    // ---------------------------------------------------------
+    // Entity Validators (matching firebase-blueprint.json)
+    // ---------------------------------------------------------
+    function isValidUserPublic(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidUid(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && isValidRole(data.role)
+        && isValidHttpsOrEmpty(data.photoURL)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidUid(data.uid)
+        && isValidEmail(data.email)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidThread(data, threadId) {
+      return data.keys().hasAll([
+          'id', 'title', 'jiraKey', 'ownerId', 'memberUids',
+          'status', 'openBlockerCount', 'decisionCount',
+          'lastMessagePreview', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'jiraKey', 'ownerId', 'memberUids',
+          'status', 'openBlockerCount', 'decisionCount',
+          'lastMessagePreview', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == threadId && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && isValidJiraKey(data.jiraKey)
+        && isValidUid(data.ownerId)
+        && data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 20
+        && data.ownerId in data.memberUids
+        && data.status is string && data.status in ['open', 'waiting_info', 'resolved']
+        && data.openBlockerCount is int && data.openBlockerCount >= 0 && data.openBlockerCount <= 500
+        && data.decisionCount is int && data.decisionCount >= 0 && data.decisionCount <= 500
+        && data.lastMessagePreview is string && data.lastMessagePreview.size() <= 160
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidThreadCounterDelta(nextData, prevData) {
+      return nextData.openBlockerCount >= prevData.openBlockerCount - 1
+        && nextData.openBlockerCount <= prevData.openBlockerCount + 1
+        && nextData.decisionCount >= prevData.decisionCount
+        && nextData.decisionCount <= prevData.decisionCount + 1;
+    }
+
+    function isValidMessage(data, threadId, messageId) {
+      return data.keys().hasAll([
+          'id', 'threadId', 'senderUid', 'senderName', 'senderRole',
+          'kind', 'body', 'severity', 'optionA', 'optionB',
+          'resolutionStatus', 'selectedOption', 'decisionNote',
+          'resolvedByUid', 'resolvedByName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'threadId', 'senderUid', 'senderName', 'senderRole',
+          'kind', 'body', 'severity', 'optionA', 'optionB',
+          'resolutionStatus', 'selectedOption', 'decisionNote',
+          'resolvedByUid', 'resolvedByName', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == messageId && isValidId(data.id)
+        && data.threadId is string && data.threadId == threadId && isValidId(data.threadId)
+        && isValidUid(data.senderUid)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
+        && isValidRole(data.senderRole)
+        && data.kind is string && data.kind in ['chat', 'question', 'decision']
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 2000
+        && data.severity is string && data.severity in ['none', 'blocker', 'non_blocker']
+        && data.optionA is string && data.optionA.size() <= 200
+        && data.optionB is string && data.optionB.size() <= 200
+        && data.resolutionStatus is string && data.resolutionStatus in ['na', 'open', 'resolved']
+        && data.selectedOption is string && data.selectedOption in ['', 'A', 'B', 'custom']
+        && data.decisionNote is string && data.decisionNote.size() <= 600
+        && data.resolvedByUid is string && data.resolvedByUid.size() <= 128
+        && data.resolvedByName is string && data.resolvedByName.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isThreadMember(threadId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/threads/$(threadId))
+        && (
+          request.auth.uid in get(/databases/$(database)/documents/threads/$(threadId)).data.memberUids
+          || isAdmin()
+        );
+    }
+
+    // ---------------------------------------------------------
+    // Connection Health Probe (non-sensitive singleton get only)
+    // ---------------------------------------------------------
+    match /test/connection {
+      allow get: if isSignedIn();
+      allow list, create, update, delete: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Users (Public non-PII vs Private PII split)
+    // ---------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isOwner(userId) || (isVerifiedUser() && isValidUid(userId));
+      allow list: if isAdmin();
+      allow create: if isVerifiedOwner(userId)
+        && isValidUserPublic(request.resource.data, userId)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidUserPublic(request.resource.data, userId)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'role', 'photoURL', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      match /private/info {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create: if isVerifiedOwner(userId)
+          && isValidUserPrivate(request.resource.data, userId)
+          && request.resource.data.email == request.auth.token.email
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidUserPrivate(request.resource.data, userId)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.email == request.auth.token.email
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'email', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+    }
+
+    // ---------------------------------------------------------
+    // BA ↔ DEV Collaboration Threads & Messages
+    // ---------------------------------------------------------
+    match /threads/{threadId} {
+      allow read: if isSignedIn()
+        && (request.auth.uid in resource.data.memberUids || isAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(threadId)
+        && isValidThread(request.resource.data, threadId)
+        && request.resource.data.ownerId == request.auth.uid
+        && request.auth.uid in request.resource.data.memberUids
+        && request.resource.data.memberUids.size() == 1
+        && request.resource.data.openBlockerCount == 0
+        && request.resource.data.decisionCount == 0
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidThread(request.resource.data, threadId)
+        && isValidThreadCounterDelta(request.resource.data, resource.data)
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && (
+          (
+            request.auth.uid == resource.data.ownerId
+            && request.resource.data.ownerId in request.resource.data.memberUids
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'title', 'jiraKey', 'memberUids', 'status',
+              'openBlockerCount', 'decisionCount', 'lastMessagePreview', 'updatedAt'
+            ])
+          )
+          || (
+            request.auth.uid in resource.data.memberUids
+            && request.resource.data.memberUids == resource.data.memberUids
+            && request.resource.data.title == resource.data.title
+            && request.resource.data.jiraKey == resource.data.jiraKey
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'status', 'openBlockerCount', 'decisionCount', 'lastMessagePreview', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerifiedUser() && (request.auth.uid == resource.data.ownerId || isAdmin());
+
+      match /messages/{messageId} {
+        allow read: if isThreadMember(threadId);
+        allow create: if isVerifiedUser()
+          && isThreadMember(threadId)
+          && isValidId(messageId)
+          && isValidMessage(request.resource.data, threadId, messageId)
+          && request.resource.data.senderUid == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time
+          && (
+            (
+              request.resource.data.kind == 'chat'
+              && request.resource.data.severity == 'none'
+              && request.resource.data.optionA == ''
+              && request.resource.data.optionB == ''
+              && request.resource.data.resolutionStatus == 'na'
+              && request.resource.data.selectedOption == ''
+              && request.resource.data.decisionNote == ''
+              && request.resource.data.resolvedByUid == ''
+              && request.resource.data.resolvedByName == ''
+            )
+            || (
+              request.resource.data.kind == 'question'
+              && request.resource.data.severity in ['blocker', 'non_blocker']
+              && request.resource.data.resolutionStatus == 'open'
+              && request.resource.data.selectedOption == ''
+              && request.resource.data.decisionNote == ''
+              && request.resource.data.resolvedByUid == ''
+              && request.resource.data.resolvedByName == ''
+            )
+            || (
+              request.resource.data.kind == 'decision'
+              && request.resource.data.severity == 'none'
+              && request.resource.data.optionA == ''
+              && request.resource.data.optionB == ''
+              && request.resource.data.resolutionStatus == 'resolved'
+              && request.resource.data.selectedOption == ''
+              && request.resource.data.resolvedByUid == request.auth.uid
+              && request.resource.data.resolvedByName.size() >= 1
+              && request.resource.data.decisionNote.size() >= 1
+            )
+          );
+        allow update: if isVerifiedUser()
+          && isThreadMember(threadId)
+          && isValidMessage(request.resource.data, threadId, messageId)
+          && resource.data.kind == 'question'
+          && resource.data.resolutionStatus == 'open'
+          && request.resource.data.resolutionStatus == 'resolved'
+          && request.resource.data.resolvedByUid == request.auth.uid
+          && request.resource.data.resolvedByName.size() >= 1
+          && request.resource.data.decisionNote.size() >= 1
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'resolutionStatus', 'selectedOption', 'decisionNote',
+            'resolvedByUid', 'resolvedByName', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+    }
+  }
+}

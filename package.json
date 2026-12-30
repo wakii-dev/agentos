@@ -17,7 +17,11 @@
   },
   "dependencies": {
     "@types/three": "^0.188.0",
+    "firebase": "^13.5.1",
     "jspdf": "^4.2.1",
     "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2"
   }
 }

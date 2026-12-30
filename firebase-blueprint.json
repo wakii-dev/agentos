@@ -1,0 +1,287 @@
+{
+  "entities": {
+    "UserPublic": {
+      "title": "UserPublic",
+      "description": "Public non-PII profile shown inside BA/DEV collaboration threads.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown on chat messages and Q&A cards.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "description": "Team role badge chosen by the user.",
+          "enum": ["ba", "dev", "pm", "qa"]
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional HTTPS avatar URL.",
+          "maxLength": 500,
+          "pattern": "^$|^https://.+"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last profile update server timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "role", "photoURL", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Isolated PII document storing the authenticated user's email.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the parent user ID.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google account email address.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp."
+        }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "Thread": {
+      "title": "Thread",
+      "description": "Real-time BA↔DEV collaboration thread linked to a Jira issue or task topic.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Thread document ID.",
+          "pattern": "^[a-zA-Z0-9_-]{4,64}$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Short topic or Jira task summary.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "jiraKey": {
+          "type": "string",
+          "description": "Optional Jira issue key such as PROJ-123.",
+          "maxLength": 32,
+          "pattern": "^$|^[A-Z][A-Z0-9_]{0,14}-[0-9]{1,8}$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the employee who created the thread.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Explicit UIDs allowed to read and collaborate in this thread (max 20).",
+          "items": { "type": "string" }
+        },
+        "status": {
+          "type": "string",
+          "description": "Workflow state mirroring the 5-phase Shape/Gate loop.",
+          "enum": ["open", "waiting_info", "resolved"]
+        },
+        "openBlockerCount": {
+          "type": "integer",
+          "description": "Count of unresolved blocker Q&A cards in the thread."
+        },
+        "decisionCount": {
+          "type": "integer",
+          "description": "Count of locked decisions in the thread."
+        },
+        "lastMessagePreview": {
+          "type": "string",
+          "description": "Short snippet of the latest message or Q&A update.",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Thread creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Latest activity server timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "jiraKey",
+        "ownerId",
+        "memberUids",
+        "status",
+        "openBlockerCount",
+        "decisionCount",
+        "lastMessagePreview",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Chat message, structured BA↔DEV Q&A card, or Decision Log entry.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Message document ID.",
+          "pattern": "^[a-zA-Z0-9_-]{4,64}$"
+        },
+        "threadId": {
+          "type": "string",
+          "description": "Parent thread document ID.",
+          "pattern": "^[a-zA-Z0-9_-]{4,64}$"
+        },
+        "senderUid": {
+          "type": "string",
+          "description": "UID of the message author.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Denormalized display name of the author.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "senderRole": {
+          "type": "string",
+          "description": "Author role badge when sent.",
+          "enum": ["ba", "dev", "pm", "qa"]
+        },
+        "kind": {
+          "type": "string",
+          "description": "Message classification.",
+          "enum": ["chat", "question", "decision"]
+        },
+        "body": {
+          "type": "string",
+          "description": "Message text, question body, or decision summary.",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "severity": {
+          "type": "string",
+          "description": "Impact severity for Q&A cards.",
+          "enum": ["none", "blocker", "non_blocker"]
+        },
+        "optionA": {
+          "type": "string",
+          "description": "Optional proposed Option A for Q&A cards.",
+          "maxLength": 200
+        },
+        "optionB": {
+          "type": "string",
+          "description": "Optional proposed Option B for Q&A cards.",
+          "maxLength": 200
+        },
+        "resolutionStatus": {
+          "type": "string",
+          "description": "Lifecycle status of a Q&A card.",
+          "enum": ["na", "open", "resolved"]
+        },
+        "selectedOption": {
+          "type": "string",
+          "description": "Chosen option when resolving a Q&A card.",
+          "enum": ["", "A", "B", "custom"]
+        },
+        "decisionNote": {
+          "type": "string",
+          "description": "Final agreed decision note locking the answer.",
+          "maxLength": 600
+        },
+        "resolvedByUid": {
+          "type": "string",
+          "description": "UID of the member who resolved the Q&A card.",
+          "maxLength": 128
+        },
+        "resolvedByName": {
+          "type": "string",
+          "description": "Display name of the member who resolved the Q&A card.",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Message creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Resolution update server timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "threadId",
+        "senderUid",
+        "senderName",
+        "senderRole",
+        "kind",
+        "body",
+        "severity",
+        "optionA",
+        "optionB",
+        "resolutionStatus",
+        "selectedOption",
+        "decisionNote",
+        "resolvedByUid",
+        "resolvedByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "auth": {
+    "providers": ["google.com"]
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublic" },
+      "description": "Public non-PII user profiles (displayName, role, photoURL). Get by verified signed-in users; no public listing."
+    },
+    "/users/{userId}/private/info": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Private PII profile storing verified email. Strictly owner/admin read-write."
+    },
+    "/threads/{threadId}": {
+      "schema": { "$ref": "#/entities/Thread" },
+      "description": "BA↔DEV collaboration threads scoped by memberUids array."
+    },
+    "/threads/{threadId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Append-only chat messages, structured Q&A cards, and locked Decision Log entries scoped to thread members."
+    }
+  }
+}

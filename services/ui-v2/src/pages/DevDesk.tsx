@@ -18,6 +18,8 @@ import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
 import type { GateDeliveryState } from "@/components/company/GatesBar";
 import { SessionPanel } from "@/components/company/SessionPanel";
 import { LayoutModeIcon, PanelIcon } from "@/components/company/DeskIcons";
+import { VRDeskViewport } from "@/components/desk/VRDeskViewport";
+import { isWebGLAvailable } from "@/components/desk/vrDeskScene";
 import {
   GATE_PRIORITY_FILTERS,
   countGatesByPriority,
@@ -256,6 +258,10 @@ export function DevDesk({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const gridWrapRef = useRef<HTMLDivElement>(null);
   const narrowStage = useNarrowStage();
+  const webglSupported = useMemo(() => isWebGLAvailable(), []);
+  const [deskViewMode, setDeskViewMode] = useState<"vr3d" | "2d">(() =>
+    isWebGLAvailable() ? "vr3d" : "2d",
+  );
 
   const botMap = useMemo(() => new Map(bots.map((b) => [b.id, b])), [bots]);
 
@@ -744,6 +750,48 @@ export function DevDesk({
     </svg>
   );
 
+  if (deskViewMode === "vr3d") {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="dev-desk-view">
+        <VRDeskViewport
+          me={me}
+          orgId={orgId}
+          bots={bots}
+          gates={gates}
+          findings={findings}
+          companyTasks={companyTasks}
+          tickets={tickets}
+          pinnedBotIds={deskState.pinnedBotIds}
+          sentGateIds={sentGateIds}
+          gateDeliveries={gateDeliveries}
+          sessionToBotId={sessionToBotId}
+          deskState={deskState}
+          busyTaskId={busyId}
+          onChangeDeskState={onChangeDeskState}
+          onTogglePinBot={(botId) =>
+            onChangeDeskState((prev) => ({
+              ...prev,
+              pinnedBotIds: toggleDeskPin(prev.pinnedBotIds, botId),
+            }))
+          }
+          onResolveGate={onResolveGate}
+          onTaskAction={handleTaskAction}
+          onDispatchTask={async ({ title, spec, botId }) => {
+            await dispatchTask({ title, spec, botId, orgId });
+            await loadData();
+          }}
+          onOpenTicket={onOpenTicket}
+          onJumpBot={(botId, openInNew) => handleJump({ botId }, { openInNew })}
+          onJump3D={onJump3D}
+          onJumpMap={onJumpMap}
+          onOpenSelfHeal={onOpenSelfHeal}
+          onOpenDeskSettings={onOpenDeskSettings}
+          onSwitchTo2D={() => setDeskViewMode("2d")}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="bbgo-desk-root flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="dev-desk-view">
       {/* Single-Row Floating Midnight Glass Header */}
@@ -815,6 +863,17 @@ export function DevDesk({
             aria-label={t(msgs.layoutLabel)}
             data-testid="desk-layout-toolbar"
           >
+            {webglSupported && (
+              <button
+                type="button"
+                onClick={() => setDeskViewMode("vr3d")}
+                className="bbgo-desk-toolbar-btn is-primary"
+                data-testid="desk-switch-to-vr3d"
+              >
+                {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx */}
+                <span>VR 3D</span>
+              </button>
+            )}
             <div className="bbgo-desk-layout-group" role="group" aria-label={t(msgs.layoutLabel)}>
               {LAYOUT_MODES.map((mode) => {
                 const isSelected = deskState.layoutMode === mode && !deskState.maximizedPanelId;
