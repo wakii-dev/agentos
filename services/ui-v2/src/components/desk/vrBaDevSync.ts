@@ -394,6 +394,32 @@ export async function removeThreadMember(thread: BaDevThread, memberUid: string)
   }
 }
 
+export async function updateThreadStatus(
+  thread: BaDevThread,
+  status: ThreadStatus,
+  actorName: string,
+): Promise<void> {
+  if (status === "resolved" && thread.openBlockerCount > 0) {
+    throw new Error("Cần chốt hết Blocker đang mở trước khi nghiệm thu Gate 2.");
+  }
+  const label =
+    status === "resolved"
+      ? `[Gate 2] ${actorName} đã nghiệm thu & đóng kênh.`
+      : status === "waiting_info"
+        ? `[Gate 1] ${actorName} chuyển sang chờ làm rõ.`
+        : `[Mở lại] ${actorName} mở lại kênh trao đổi.`;
+  const path = `threads/${thread.id}`;
+  try {
+    await updateDoc(doc(db, "threads", thread.id), {
+      status,
+      lastMessagePreview: sanitizeText(label, 160),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
 export async function sendBaDevChatMessage(opts: {
   thread: BaDevThread;
   user: User;

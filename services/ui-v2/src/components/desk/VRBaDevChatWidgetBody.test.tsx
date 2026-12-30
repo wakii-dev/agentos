@@ -24,6 +24,9 @@ vi.mock("@/lib/firebase", () => ({
   handleFirestoreError: (err: unknown) => {
     throw err;
   },
+  getGoogleAccessToken: vi.fn().mockReturnValue(null),
+  clearGoogleAccessToken: vi.fn(),
+  authorizeGoogleMeetToken: vi.fn(),
   signInWithGoogleDesk: (...args: unknown[]) => mockSignInWithGoogle(...args),
   signOutDesk: vi.fn(),
   testConnection: () => mockTestConnection(),
@@ -34,7 +37,7 @@ describe("VRBaDevChatWidgetBody", () => {
     vi.clearAllMocks();
   });
 
-  it("shows Google Sign-In prompt when unauthenticated without blocking the desk", async () => {
+  it("shows official Sign in with Google button and workflow preview when unauthenticated", async () => {
     mockOnAuthStateChanged.mockImplementation((_auth, cb: (u: null) => void) => {
       cb(null);
       return () => undefined;
@@ -45,7 +48,8 @@ describe("VRBaDevChatWidgetBody", () => {
     await waitFor(() => {
       expect(screen.getByTestId("badev-google-signin")).toBeTruthy();
     });
-    expect(screen.getByText("Giao tiếp BA ↔ DEV trực tiếp")).toBeTruthy();
+    expect(screen.getByText("Sign in with Google")).toBeTruthy();
+    expect(screen.getByTestId("badev-open-workflow-guest")).toBeTruthy();
     expect(mockTestConnection).toHaveBeenCalledTimes(1);
   });
 });

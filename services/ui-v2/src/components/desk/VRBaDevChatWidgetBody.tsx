@@ -1,7 +1,16 @@
 /* eslint-disable formatjs/no-literal-string-in-jsx */
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
-import { auth, signInWithGoogleDesk, signOutDesk, testConnection } from "@/lib/firebase";
+import {
+  auth,
+  authorizeGoogleMeetToken,
+  clearGoogleAccessToken,
+  getGoogleAccessToken,
+  signInWithGoogleDesk,
+  signOutDesk,
+  testConnection,
+} from "@/lib/firebase";
+import { createGoogleMeetSpace, extractMeetUrl, MeetAuthExpiredError } from "@/lib/googleMeet";
 import {
   addThreadMember,
   createBaDevThread,
@@ -19,6 +28,7 @@ import {
   summarizeThreads,
   syncUserProfiles,
   TEAM_ROLES,
+  updateThreadStatus,
   updateUserRole,
   type BaDevDeskSummary,
   type BaDevMessage,
@@ -28,9 +38,20 @@ import {
   type TeamRole,
   type UserPublicProfile,
 } from "./vrBaDevSync";
+import {
+  BA_DEV_QA_TEMPLATES,
+  buildJiraDecisionMarkdown,
+  deriveThreadWorkflowPhase,
+  BA_DEV_WORKFLOW_PHASES,
+} from "./vrBaDevWorkflow";
+import { BaDevPhaseStepper, BaDevWorkflowBlueprint } from "./VRBaDevWorkflowView";
 
 export interface VRBaDevChatWidgetBodyProps {
   defaultJiraKey?: string;
+  defaultTitle?: string;
+  initialThreadId?: string | null;
+  onThreadsLoaded?: (threads: BaDevThread[]) => void;
+  onThreadCreated?: (threadId: string, title: string, jiraKey: string) => void;
   onSendContextToCenter?: (prompt: string, thread: BaDevThread) => void;
   onSummaryChange?: (summary: BaDevDeskSummary) => void;
 }
@@ -112,6 +133,10 @@ export function VRBaDevChatWidgetBody(props: VRBaDevChatWidgetBodyProps) {
 
 function VRBaDevChatInner({
   defaultJiraKey = "",
+  defaultTitle = "",
+  initialThreadId = null,
+  onThreadsLoaded,
+  onThreadCreated,
   onSendContextToCenter,
   onSummaryChange,
 }: VRBaDevChatWidgetBodyProps) {
@@ -123,15 +148,21 @@ function VRBaDevChatInner({
   const [copiedUid, setCopiedUid] = useState(false);
 
   const [threads, setThreads] = useState<BaDevThread[]>([]);
-  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
+  const [activeThreadId, setActiveThreadId] = useState<string | null>(initialThreadId);
   const [messages, setMessages] = useState<BaDevMessage[]>([]);
   const [memberProfiles, setMemberProfiles] = useState<Record<string, UserPublicProfile>>({});
 
-  const [createOpen, setCreateOpen] = useState(false);
-  const [newTitle, setNewTitle] = useState("");
+  const [createOpen, setCreateOpen] = useState(Boolean(defaultTitle || defaultJiraKey) && !initialThreadId);
+  const [listView, setListView] = useState<"threads" | "workflow">("threads");
+  const [signedOutWorkflow, setSignedOutWorkflow] = useState(false);
+  const [exportedMd, setExportedMd] = useState(false);
+  const [newTitle, setNewTitle] = useState(defaultTitle);
   const [newJiraKey, setNewJiraKey] = useState(defaultJiraKey);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteUid, setInviteUid] = useState("");
+  const [meetConfirmOpen, setMeetConfirmOpen] = useState(false);
+  const [creatingMeet, setCreatingMeet] = useState(false);
+  const [copiedMeetUrl, setCopiedMeetUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const [filter, setFilter] = useState<FeedFilter>("all");
@@ -181,6 +212,7 @@ function VRBaDevChatInner({
       user.uid,
       (list) => {
         setThreads(list);
+        onThreadsLoaded?.(list);
         onSummaryChange?.(summarizeThreads(list));
       },
       (err) => {
@@ -188,7 +220,7 @@ function VRBaDevChatInner({
       },
     );
     return () => unsub();
-  }, [user, onSummaryChange]);
+  }, [user, onSummaryChange, onThreadsLoaded]);
 
   const activeThread = useMemo(
     () => threads.find((t) => t.id === activeThreadId) ?? null,
@@ -336,6 +368,79 @@ function VRBaDevChatInner({
     }
   };
 
+  const handleSetThreadStatus = async (status: "open" | "resolved") => {
+    if (!activeThread || !profile) return;
+    setBusy(true);
+    setUiError("");
+    try {
+      await updateThreadStatus(activeThread, status, profile.displayName);
+    } catch (err) {
+      setUiError(formatReadableError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExportJiraMarkdown = async () => {
+    if (!activeThread) return;
+    const md = buildJiraDecisionMarkdown(activeThread, messages);
+    try {
+      await window.navigator.clipboard?.writeText(md);
+      setExportedMd(true);
+      window.setTimeout(() => setExportedMd(false), 1800);
+    } catch {
+      setUiError("Không thể sao chép tự động. Vui lòng cấp quyền clipboard.");
+    }
+  };
+
+  const handleCopyMeetLink = async (url: string) => {
+    try {
+      await window.navigator.clipboard?.writeText(url);
+      setCopiedMeetUrl(url);
+      window.setTimeout(() => setCopiedMeetUrl((prev) => (prev === url ? null : prev)), 1600);
+    } catch {
+      setUiError(`Link Google Meet: ${url}`);
+    }
+  };
+
+  const handleCreateAndShareMeet = async () => {
+    if (!user || !profile || !activeThread) return;
+    setCreatingMeet(true);
+    setUiError("");
+    try {
+      let token = getGoogleAccessToken();
+      if (!token) {
+        token = await authorizeGoogleMeetToken();
+      }
+      let space;
+      try {
+        space = await createGoogleMeetSpace(token);
+      } catch (err) {
+        if (err instanceof MeetAuthExpiredError) {
+          clearGoogleAccessToken();
+          const freshToken = await authorizeGoogleMeetToken();
+          space = await createGoogleMeetSpace(freshToken);
+        } else {
+          throw err;
+        }
+      }
+      const topic = activeThread.jiraKey
+        ? `[${activeThread.jiraKey}] ${activeThread.title}`
+        : activeThread.title;
+      await sendBaDevChatMessage({
+        thread: activeThread,
+        user,
+        profile,
+        body: `Mời họp Google Meet cho ${topic}\n${space.meetingUri}`,
+      });
+      setMeetConfirmOpen(false);
+    } catch (err) {
+      setUiError(formatReadableError(err));
+    } finally {
+      setCreatingMeet(false);
+    }
+  };
+
   const handleSend = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!user || !profile || !activeThread || !draft.trim()) return;
@@ -404,6 +509,23 @@ function VRBaDevChatInner({
   }
 
   if (!user) {
+    if (signedOutWorkflow) {
+      return (
+        <div className="flex h-full min-h-0 flex-col gap-1.5 text-[11px]" data-testid="badev-signedout-workflow">
+          <div className="flex shrink-0 items-center justify-between border-b border-white/10 pb-1">
+            <span className="font-semibold text-slate-100">Quy trình BA ↔ DEV</span>
+            <button
+              type="button"
+              onClick={() => setSignedOutWorkflow(false)}
+              className="rounded border border-white/12 px-1.5 py-0.5 text-[9.5px] text-slate-300 hover:bg-white/10"
+            >
+              ← Đăng nhập
+            </button>
+          </div>
+          <BaDevWorkflowBlueprint onStartThread={() => void handleSignIn()} />
+        </div>
+      );
+    }
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 px-3 text-center">
         <div className="space-y-1">
@@ -417,15 +539,31 @@ function VRBaDevChatInner({
             {uiError}
           </div>
         )}
-        <button
-          type="button"
-          disabled={signingIn}
-          onClick={() => void handleSignIn()}
-          data-testid="badev-google-signin"
-          className="rounded-lg border border-sky-400/45 bg-sky-500/25 px-3.5 py-1.5 text-[11.5px] font-semibold text-white hover:bg-sky-500/35 disabled:opacity-50"
-        >
-          {signingIn ? "Đang mở Google…" : "Đăng nhập bằng Google"}
-        </button>
+        <div className="flex flex-wrap items-center justify-center gap-1.5">
+          <button
+            type="button"
+            disabled={signingIn}
+            onClick={() => void handleSignIn()}
+            data-testid="badev-google-signin"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300/70 bg-white px-3 py-1.5 text-[11.5px] font-medium text-[#1f1f1f] shadow-sm transition-colors hover:bg-slate-100 disabled:opacity-60"
+          >
+            <svg viewBox="0 0 48 48" className="h-4 w-4 shrink-0" aria-hidden="true">
+              <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+              <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+              <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+              <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+            </svg>
+            <span>{signingIn ? "Đang mở Google…" : "Sign in with Google"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSignedOutWorkflow(true)}
+            data-testid="badev-open-workflow-guest"
+            className="rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-white/12"
+          >
+            Xem quy trình
+          </button>
+        </div>
       </div>
     );
   }
@@ -479,92 +617,137 @@ function VRBaDevChatInner({
         </div>
       )}
 
-      {/* Thread List View */}
+      {/* Thread List / Workflow Blueprint View */}
       {!activeThread ? (
         <div className="flex min-h-0 flex-1 flex-col gap-1.5">
-          <div className="flex shrink-0 items-center justify-between">
-            <span className="text-[10px] font-medium text-slate-400">{`${threads.length} kênh task`}</span>
-            <button
-              type="button"
-              onClick={() => setCreateOpen((v) => !v)}
-              className="rounded border border-sky-400/40 bg-sky-500/20 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-sky-500/30"
-            >
-              {createOpen ? "Đóng" : "+ Tạo kênh"}
-            </button>
-          </div>
-
-          {createOpen && (
-            <form onSubmit={(e) => void handleCreateThread(e)} className="flex shrink-0 flex-col gap-1 rounded-lg border border-white/12 bg-white/[0.03] p-2">
-              <input
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                maxLength={120}
-                placeholder="Tiêu đề (vd: Chốt luồng hủy đơn)"
-                className="rounded border border-white/12 bg-[#0d1527] px-2 py-1 text-[10.5px] text-slate-100 outline-none"
-              />
-              <div className="flex gap-1">
-                <input
-                  value={newJiraKey}
-                  onChange={(e) => setNewJiraKey(e.target.value.toUpperCase())}
-                  maxLength={32}
-                  placeholder="Mã Jira (vd: PROJ-123)"
-                  className="min-w-0 flex-1 rounded border border-white/12 bg-[#0d1527] px-2 py-1 font-mono text-[10px] uppercase text-slate-100 outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={busy || !newTitle.trim()}
-                  className="rounded border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-1 text-[10.5px] font-semibold text-emerald-100 disabled:opacity-50"
-                >
-                  Tạo
-                </button>
-              </div>
-            </form>
-          )}
-
-          <div className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-0.5">
-            {threads.length === 0 ? (
-              <div className="flex h-full flex-col items-center justify-center gap-1 py-6 text-center text-[10.5px] text-slate-400">
-                <span>Chưa có kênh BA ↔ DEV nào.</span>
-                <span className="text-[10px] text-slate-500">Tạo kênh mới hoặc gửi Mã bàn cho cộng sự mời vào.</span>
-              </div>
-            ) : (
-              threads.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveThreadId(t.id);
-                    setInviteOpen(false);
-                  }}
-                  className="flex w-full flex-col gap-0.5 rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1.5 text-left hover:border-sky-400/45 hover:bg-sky-500/10"
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <div className="flex min-w-0 items-center gap-1">
-                      {t.jiraKey && (
-                        <span className="shrink-0 rounded bg-sky-500/18 px-1 font-mono text-[9.5px] font-semibold text-sky-200">
-                          {t.jiraKey}
-                        </span>
-                      )}
-                      <span className="truncate font-medium text-slate-100">{t.title}</span>
-                    </div>
-                    {t.openBlockerCount > 0 ? (
-                      <span className="shrink-0 rounded bg-rose-500/25 px-1 font-mono text-[9px] font-semibold text-rose-200">
-                        {`${t.openBlockerCount} block`}
-                      </span>
-                    ) : t.decisionCount > 0 ? (
-                      <span className="shrink-0 rounded bg-emerald-500/20 px-1 font-mono text-[9px] font-semibold text-emerald-200">
-                        {`${t.decisionCount} chốt`}
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className="flex items-center justify-between gap-2 text-[9.5px] text-slate-400">
-                    <span className="truncate">{t.lastMessagePreview || "Bắt đầu trao đổi…"}</span>
-                    <span className="shrink-0 font-mono">{`${t.memberUids.length} TV`}</span>
-                  </div>
-                </button>
-              ))
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10">
+            <div className="flex items-center gap-3 text-[10.5px]">
+              <button
+                type="button"
+                onClick={() => setListView("threads")}
+                className={`border-b-2 pb-1 font-medium transition-colors ${
+                  listView === "threads"
+                    ? "border-sky-400 text-white"
+                    : "border-transparent text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                {`Kênh (${threads.length})`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setListView("workflow")}
+                data-testid="badev-workflow-tab"
+                className={`border-b-2 pb-1 font-medium transition-colors ${
+                  listView === "workflow"
+                    ? "border-sky-400 text-white"
+                    : "border-transparent text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                Quy trình
+              </button>
+            </div>
+            {listView === "threads" && (
+              <button
+                type="button"
+                onClick={() => setCreateOpen((v) => !v)}
+                className="mb-1 rounded border border-sky-400/40 bg-sky-500/20 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-sky-500/30"
+              >
+                {createOpen ? "Đóng" : "+ Tạo kênh"}
+              </button>
             )}
           </div>
+
+          {listView === "workflow" ? (
+            <BaDevWorkflowBlueprint
+              onStartThread={() => {
+                setListView("threads");
+                setCreateOpen(true);
+              }}
+            />
+          ) : (
+            <>
+              {createOpen && (
+                <form onSubmit={(e) => void handleCreateThread(e)} className="flex shrink-0 flex-col gap-1 rounded-lg border border-white/12 bg-white/[0.03] p-2">
+                  <input
+                    value={newTitle}
+                    onChange={(e) => setNewTitle(e.target.value)}
+                    maxLength={120}
+                    placeholder="Tiêu đề (vd: Chốt luồng hủy đơn)"
+                    className="rounded border border-white/12 bg-[#0d1527] px-2 py-1 text-[10.5px] text-slate-100 outline-none"
+                  />
+                  <div className="flex gap-1">
+                    <input
+                      value={newJiraKey}
+                      onChange={(e) => setNewJiraKey(e.target.value.toUpperCase())}
+                      maxLength={32}
+                      placeholder="Mã Jira (vd: PROJ-123)"
+                      className="min-w-0 flex-1 rounded border border-white/12 bg-[#0d1527] px-2 py-1 font-mono text-[10px] uppercase text-slate-100 outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={busy || !newTitle.trim()}
+                      className="rounded border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-1 text-[10.5px] font-semibold text-emerald-100 disabled:opacity-50"
+                    >
+                      Tạo
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              <div className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-0.5">
+                {threads.length === 0 ? (
+                  <div className="flex h-full flex-col items-center justify-center gap-1 py-6 text-center text-[10.5px] text-slate-400">
+                    <span>Chưa có kênh BA ↔ DEV nào.</span>
+                    <span className="text-[10px] text-slate-500">Tạo kênh mới hoặc gửi Mã bàn cho cộng sự mời vào.</span>
+                  </div>
+                ) : (
+                  threads.map((t) => {
+                    const phase = deriveThreadWorkflowPhase(t);
+                    const phaseMeta = BA_DEV_WORKFLOW_PHASES.find((p) => p.id === phase);
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveThreadId(t.id);
+                          setInviteOpen(false);
+                        }}
+                        className="flex w-full flex-col gap-0.5 rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1.5 text-left hover:border-sky-400/45 hover:bg-sky-500/10"
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <div className="flex min-w-0 items-center gap-1">
+                            {t.jiraKey && (
+                              <span className="shrink-0 rounded bg-sky-500/18 px-1 font-mono text-[9.5px] font-semibold text-sky-200">
+                                {t.jiraKey}
+                              </span>
+                            )}
+                            <span className="truncate font-medium text-slate-100">{t.title}</span>
+                          </div>
+                          {t.openBlockerCount > 0 ? (
+                            <span className="shrink-0 rounded bg-rose-500/25 px-1 font-mono text-[9px] font-semibold text-rose-200">
+                              {`${t.openBlockerCount} block`}
+                            </span>
+                          ) : t.status === "resolved" ? (
+                            <span className="shrink-0 rounded bg-emerald-500/20 px-1 font-mono text-[9px] font-semibold text-emerald-200">
+                              Gate 2 ✓
+                            </span>
+                          ) : phaseMeta ? (
+                            <span className="shrink-0 rounded bg-white/[0.06] px-1 font-mono text-[8.5px] text-slate-300">
+                              {`${phaseMeta.step}.${phaseMeta.shortLabel.split(" ")[0]}`}
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[9.5px] text-slate-400">
+                          <span className="truncate">{t.lastMessagePreview || "Bắt đầu trao đổi…"}</span>
+                          <span className="shrink-0 font-mono">{`${t.memberUids.length} TV`}</span>
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </>
+          )}
         </div>
       ) : (
         /* Active Thread Conversation View */
@@ -591,14 +774,73 @@ function VRBaDevChatInner({
                 {activeThread.title}
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => setInviteOpen((v) => !v)}
-              className="shrink-0 rounded border border-white/12 bg-white/[0.04] px-1.5 py-0.5 text-[9.5px] text-slate-200 hover:bg-white/10"
-            >
-              {`Mời (${activeThread.memberUids.length})`}
-            </button>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setMeetConfirmOpen((v) => !v);
+                  setInviteOpen(false);
+                }}
+                title="Tạo phòng gọi Google Meet và gửi link vào kênh"
+                data-testid="badev-meet-button"
+                className="rounded border border-emerald-400/40 bg-emerald-500/18 px-1.5 py-0.5 text-[9.5px] font-semibold text-emerald-100 hover:bg-emerald-500/30"
+              >
+                Meet
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setInviteOpen((v) => !v);
+                  setMeetConfirmOpen(false);
+                }}
+                className="rounded border border-white/12 bg-white/[0.04] px-1.5 py-0.5 text-[9.5px] text-slate-200 hover:bg-white/10"
+              >
+                {`Mời (${activeThread.memberUids.length})`}
+              </button>
+            </div>
           </div>
+
+          {/* Explicit confirmation before creating Google Meet & posting invite to thread */}
+          {meetConfirmOpen && (
+            <div
+              className="shrink-0 space-y-1.5 rounded-lg border border-emerald-400/35 bg-emerald-500/10 p-2 text-[10px]"
+              data-testid="badev-meet-confirm"
+            >
+              <div className="text-emerald-100">
+                Tạo phòng họp <span className="font-semibold">Google Meet</span> mới và gửi link mời cho tất cả thành viên trong kênh này?
+              </div>
+              <div className="flex gap-1">
+                <button
+                  type="button"
+                  disabled={creatingMeet}
+                  onClick={() => void handleCreateAndShareMeet()}
+                  data-testid="badev-meet-confirm-submit"
+                  className="flex-1 rounded border border-emerald-400/50 bg-emerald-500/28 py-1 font-semibold text-white hover:bg-emerald-500/40 disabled:opacity-50"
+                >
+                  {creatingMeet ? "Đang tạo phòng…" : "Xác nhận & Tạo phòng"}
+                </button>
+                <button
+                  type="button"
+                  disabled={creatingMeet}
+                  onClick={() => setMeetConfirmOpen(false)}
+                  className="rounded border border-white/15 px-2.5 py-1 text-slate-200 hover:bg-white/10"
+                >
+                  Hủy
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Interactive 5-phase · 2-Gate Workflow Stepper */}
+          <BaDevPhaseStepper
+            thread={activeThread}
+            messageCount={messages.length}
+            busy={busy}
+            exported={exportedMd}
+            onMarkResolved={() => void handleSetThreadStatus("resolved")}
+            onReopen={() => void handleSetThreadStatus("open")}
+            onExportMarkdown={() => void handleExportJiraMarkdown()}
+          />
 
           {/* Member Invite Panel */}
           {inviteOpen && (
@@ -825,13 +1067,16 @@ function VRBaDevChatInner({
                   );
                 }
 
+                const meetUrl = extractMeetUrl(msg.body);
                 return (
                   <div
                     key={msg.id}
                     className={`rounded-lg border px-2 py-1.5 ${
-                      isMine
-                        ? "border-sky-400/25 bg-sky-500/12"
-                        : "border-white/8 bg-white/[0.03]"
+                      meetUrl
+                        ? "border-emerald-400/35 bg-emerald-500/10"
+                        : isMine
+                          ? "border-sky-400/25 bg-sky-500/12"
+                          : "border-white/8 bg-white/[0.03]"
                     }`}
                   >
                     <div className="mb-0.5 flex items-center justify-between gap-1 text-[9.5px]">
@@ -844,6 +1089,25 @@ function VRBaDevChatInner({
                       <span className="text-slate-500">{formatBaDevTimestamp(msg.createdAt)}</span>
                     </div>
                     <div className="whitespace-pre-wrap text-[11px] text-slate-100">{msg.body}</div>
+                    {meetUrl && (
+                      <div className="mt-1.5 flex items-center gap-1.5 border-t border-emerald-400/20 pt-1.5">
+                        <a
+                          href={meetUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded border border-emerald-400/50 bg-emerald-500/28 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-emerald-500/40"
+                        >
+                          <span>Tham gia Google Meet ↗</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyMeetLink(meetUrl)}
+                          className="rounded border border-white/15 bg-white/[0.05] px-2 py-0.5 text-[9.5px] text-slate-200 hover:bg-white/12"
+                        >
+                          {copiedMeetUrl === meetUrl ? "Đã chép" : "Sao chép"}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })
@@ -892,21 +1156,40 @@ function VRBaDevChatInner({
             </div>
 
             {composerKind === "question" && (
-              <div className="grid grid-cols-2 gap-1">
-                <input
-                  value={optionA}
-                  onChange={(e) => setOptionA(e.target.value)}
-                  maxLength={200}
-                  placeholder="Option A (tùy chọn)"
-                  className="rounded border border-white/12 bg-[#0d1527] px-1.5 py-0.5 text-[10px] text-slate-100 outline-none"
-                />
-                <input
-                  value={optionB}
-                  onChange={(e) => setOptionB(e.target.value)}
-                  maxLength={200}
-                  placeholder="Option B (tùy chọn)"
-                  className="rounded border border-white/12 bg-[#0d1527] px-1.5 py-0.5 text-[10px] text-slate-100 outline-none"
-                />
+              <div className="space-y-1">
+                <div className="flex flex-wrap gap-1">
+                  {BA_DEV_QA_TEMPLATES.map((tpl) => (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => {
+                        setSeverity(tpl.severity);
+                        setDraft(tpl.prompt);
+                        setOptionA(tpl.optionA);
+                        setOptionB(tpl.optionB);
+                      }}
+                      className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[9px] text-slate-300 hover:border-sky-400/40 hover:bg-sky-500/12 hover:text-white"
+                    >
+                      {tpl.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 gap-1">
+                  <input
+                    value={optionA}
+                    onChange={(e) => setOptionA(e.target.value)}
+                    maxLength={200}
+                    placeholder="Option A (tùy chọn)"
+                    className="rounded border border-white/12 bg-[#0d1527] px-1.5 py-0.5 text-[10px] text-slate-100 outline-none"
+                  />
+                  <input
+                    value={optionB}
+                    onChange={(e) => setOptionB(e.target.value)}
+                    maxLength={200}
+                    placeholder="Option B (tùy chọn)"
+                    className="rounded border border-white/12 bg-[#0d1527] px-1.5 py-0.5 text-[10px] text-slate-100 outline-none"
+                  />
+                </div>
               </div>
             )}
 

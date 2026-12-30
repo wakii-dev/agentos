@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import {
+  closeTaskChatPanel,
+  computeDynamicChatGridSlots,
+  minimizeTaskChatPanel,
+  openTaskChatPanel,
+  partitionTaskChatPanels,
+  restoreTaskChatPanel,
+  type TaskChatPanelItem,
+} from "./vrTaskChatGrid";
+
+describe("vrTaskChatGrid dynamic 1–6 layout", () => {
+  it("computes exact row/column spans matching user spec for 1..6 chats", () => {
+    expect(computeDynamicChatGridSlots(0)).toEqual({ rows: 1, colSpans: [], label: "0/6" });
+    expect(computeDynamicChatGridSlots(1)).toEqual({ rows: 1, colSpans: [6], label: "1/6 · Full" });
+    expect(computeDynamicChatGridSlots(2)).toEqual({ rows: 1, colSpans: [3, 3], label: "2/6 · 50/50" });
+    expect(computeDynamicChatGridSlots(3)).toEqual({ rows: 1, colSpans: [2, 2, 2], label: "3/6 · 3 cột" });
+    expect(computeDynamicChatGridSlots(4)).toEqual({ rows: 2, colSpans: [2, 2, 2, 6], label: "4/6 · 3+1" });
+    expect(computeDynamicChatGridSlots(5)).toEqual({ rows: 2, colSpans: [2, 2, 2, 3, 3], label: "5/6 · 3+2" });
+    expect(computeDynamicChatGridSlots(6)).toEqual({ rows: 2, colSpans: [2, 2, 2, 2, 2, 2], label: "6/6 · 3+3" });
+  });
+
+  it("auto-minimizes the oldest visible chat into Messenger dock when opening a 7th", () => {
+    let panels: TaskChatPanelItem[] = [];
+    for (let i = 1; i <= 7; i += 1) {
+      panels = openTaskChatPanel(
+        panels,
+        { id: `t_${i}`, source: "firebase", title: `Task ${i}` },
+        i * 100,
+      );
+    }
+    const { visible, minimized, placement } = partitionTaskChatPanels(panels);
+    expect(visible).toHaveLength(6);
+    expect(minimized.map((m) => m.id)).toEqual(["t_1"]);
+    expect(placement.label).toBe("6/6 · 3+3");
+  });
+
+  it("reflows remaining chats when minimizing and restores cleanly", () => {
+    let panels: TaskChatPanelItem[] = [];
+    for (let i = 1; i <= 4; i += 1) {
+      panels = openTaskChatPanel(panels, { id: `t_${i}`, source: "jira", title: `Jira ${i}` }, i * 10);
+    }
+    expect(partitionTaskChatPanels(panels).placement.label).toBe("4/6 · 3+1");
+
+    panels = minimizeTaskChatPanel(panels, "t_2");
+    expect(partitionTaskChatPanels(panels).placement.label).toBe("3/6 · 3 cột");
+    expect(partitionTaskChatPanels(panels).minimized.map((p) => p.id)).toEqual(["t_2"]);
+
+    panels = restoreTaskChatPanel(panels, "t_2", 999);
+    expect(partitionTaskChatPanels(panels).placement.label).toBe("4/6 · 3+1");
+
+    panels = closeTaskChatPanel(panels, "t_1");
+    expect(panels).toHaveLength(3);
+  });
+});

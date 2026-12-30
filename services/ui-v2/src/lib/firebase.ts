@@ -3,6 +3,7 @@ import {
   browserPopupRedirectResolver,
   getAuth,
   GoogleAuthProvider,
+  onAuthStateChanged,
   signInWithPopup,
   signOut as firebaseSignOut,
   type User,
@@ -10,12 +11,42 @@ import {
 import { doc, getDocFromServer, getFirestore } from "firebase/firestore";
 import firebaseConfig from "../../../../firebase-applet-config.json";
 
+export const WORKSPACE_SCOPES = [
+  "https://www.googleapis.com/auth/meetings.space.created",
+] as const;
+
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+const PROVISIONED_DB_ID = "ai-studio-agentos-092948bd-8752-413f-bb67-03b22149b723";
+const firestoreDatabaseId =
+  (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId || PROVISIONED_DB_ID;
+
+export const db = getFirestore(app, firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+for (const scope of WORKSPACE_SCOPES) {
+  googleProvider.addScope(scope);
+}
 googleProvider.setCustomParameters({ prompt: "select_account" });
+
+// Keep Google Workspace access token strictly in memory (never localStorage/sessionStorage).
+let cachedAccessToken: string | null = null;
+let isSigningIn = false;
+
+// Clear cached token automatically whenever the user signs out.
+onAuthStateChanged(auth, (user) => {
+  if (!user && !isSigningIn) {
+    cachedAccessToken = null;
+  }
+});
+
+export function getGoogleAccessToken(): string | null {
+  return cachedAccessToken;
+}
+
+export function clearGoogleAccessToken(): void {
+  cachedAccessToken = null;
+}
 
 export enum OperationType {
   CREATE = "create",
@@ -74,11 +105,36 @@ export function handleFirestoreError(
 }
 
 export async function signInWithGoogleDesk(): Promise<User> {
-  const cred = await signInWithPopup(auth, googleProvider, browserPopupRedirectResolver);
-  return cred.user;
+  isSigningIn = true;
+  try {
+    const cred = await signInWithPopup(auth, googleProvider, browserPopupRedirectResolver);
+    const oauthCred = GoogleAuthProvider.credentialFromResult(cred);
+    if (oauthCred?.accessToken) {
+      cachedAccessToken = oauthCred.accessToken;
+    }
+    return cred.user;
+  } finally {
+    isSigningIn = false;
+  }
+}
+
+export async function authorizeGoogleMeetToken(): Promise<string> {
+  isSigningIn = true;
+  try {
+    const cred = await signInWithPopup(auth, googleProvider, browserPopupRedirectResolver);
+    const oauthCred = GoogleAuthProvider.credentialFromResult(cred);
+    if (!oauthCred?.accessToken) {
+      throw new Error("Không nhận được quyền truy cập Google Meet. Vui lòng thử đăng nhập lại.");
+    }
+    cachedAccessToken = oauthCred.accessToken;
+    return cachedAccessToken;
+  } finally {
+    isSigningIn = false;
+  }
 }
 
 export async function signOutDesk(): Promise<void> {
+  cachedAccessToken = null;
   await firebaseSignOut(auth);
 }
 
