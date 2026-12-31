@@ -13,6 +13,7 @@ import {
   DEFAULT_HOME_DESKTOP_CONFIG,
   HOME_WALLPAPERS,
   HOME_WIDGET_CATALOG,
+  sanitizePanelSubtasks,
   type HomeBuiltInWidgetId,
   type HomeDesktopConfig,
   type HomePinnedWidget,
@@ -188,6 +189,10 @@ export function sanitizePanelsForSync(raw: unknown): TaskChatPanelItem[] {
     if (linkedGateQuestion) normalized.linkedGateQuestion = linkedGateQuestion;
     if (typeof p.openBlockers === "number" && Number.isFinite(p.openBlockers)) {
       normalized.openBlockers = Math.max(0, Math.min(500, Math.floor(p.openBlockers)));
+    }
+    const subtasks = sanitizePanelSubtasks(p.subtasks);
+    if (subtasks) {
+      normalized.subtasks = subtasks;
     }
     out.push(normalized);
   }

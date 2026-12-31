@@ -919,17 +919,17 @@
     "defaultMessage": "Desk OS & Công việc hằng ngày",
     "description": "Tiêu đề mục cài đặt Bàn làm việc Dev"
   },
-  "shell.deskos.add-kind-ai": {
-    "defaultMessage": "AI Agent",
-    "description": "Popover tab for AI chat"
+  "shell.deskos.add-ai-heading": {
+    "defaultMessage": "Mở chat AI với Bot",
+    "description": "Heading inside + Task Chat AI-only popover"
   },
-  "shell.deskos.add-kind-team": {
-    "defaultMessage": "BA ↔ DEV Live",
-    "description": "Popover tab for team chat"
+  "shell.deskos.add-ai-hint": {
+    "defaultMessage": "Mở khung chat AI trước; sau khi có task bạn có thể mở chat với BA ngay trong khung.",
+    "description": "Hint explaining AI-first flow before opening BA chat"
   },
   "shell.deskos.add-task-chat": {
     "defaultMessage": "Task Chat",
-    "description": "Button label to open new Task Chat popover"
+    "description": "Button label to open new AI Task Chat popover"
   },
   "shell.deskos.auto-min-restore-toast": {
     "defaultMessage": "Đã tự thu gọn “{title}” xuống góc phải để mở lại task này.",
@@ -938,6 +938,22 @@
   "shell.deskos.auto-min-toast": {
     "defaultMessage": "Đã tự thu gọn “{title}” xuống khay Messenger để giữ tối đa {max} khung.",
     "description": "Toast when 7th chat auto-minimizes oldest"
+  },
+  "shell.deskos.ba-needs-task-desc": {
+    "defaultMessage": "Kênh BA ↔ DEV chỉ được mở sau khi đã có hoặc đã giao task cho AI Bot.",
+    "description": "Guard card description when BA tab has no task context"
+  },
+  "shell.deskos.ba-needs-task-title": {
+    "defaultMessage": "Chưa thể mở chat BA ↔ DEV Live",
+    "description": "Guard card heading when BA tab has no task context"
+  },
+  "shell.deskos.ba-requires-task-toast": {
+    "defaultMessage": "Cần có task trước khi mở chat BA ↔ DEV Live. Hãy giao hoặc chọn task trong khung AI.",
+    "description": "Toast shown when trying to open BA chat without a task"
+  },
+  "shell.deskos.back-to-ai-task": {
+    "defaultMessage": "← Quay lại khung AI để giao task",
+    "description": "Guard card button returning to AI Bot pane"
   },
   "shell.deskos.close-bubble": {
     "defaultMessage": "Đóng bong bóng",
@@ -1063,10 +1079,6 @@
     "defaultMessage": "+ Mở AI ({name})",
     "description": "CTA to open AI chat on empty screen"
   },
-  "shell.deskos.empty-open-chat": {
-    "defaultMessage": "+ Mở Task Chat mới",
-    "description": "CTA to open new task chat on empty screen"
-  },
   "shell.deskos.empty-pick-home": {
     "defaultMessage": "Chọn từ Jira / Home",
     "description": "Button to return to Home screen"
@@ -1078,10 +1090,6 @@
   "shell.deskos.empty-title": {
     "defaultMessage": "Chưa có Task Chat nào đang mở trên lưới",
     "description": "Empty Work screen heading"
-  },
-  "shell.deskos.filter-threads-ph": {
-    "defaultMessage": "Lọc nhanh mã Jira hoặc tên…",
-    "description": "Search input placeholder for threads"
   },
   "shell.deskos.forward-ai-team": {
     "defaultMessage": "Đã chuyển tin nhắn AI sang tab Team để thảo luận.",
@@ -1158,6 +1166,14 @@
   "shell.deskos.git.no-matches": {
     "defaultMessage": "Không có commit khớp bộ lọc.",
     "description": "Empty state when search filter matches no commits"
+  },
+  "shell.deskos.git.open-jira-title": {
+    "defaultMessage": "Mở Task Chat cho {key}",
+    "description": "Tooltip on Jira key pill in git commit feed"
+  },
+  "shell.deskos.git.opened-jira-toast": {
+    "defaultMessage": "Đã mở Task Chat cho {key}.",
+    "description": "Toast when opening Task Chat from git commit Jira badge"
   },
   "shell.deskos.git.refresh": {
     "defaultMessage": "Làm mới commit",
@@ -1307,10 +1323,6 @@
     "defaultMessage": "Chuyển nhanh khung Task Chat trên di động",
     "description": "Aria label for mobile panel tab strip"
   },
-  "shell.deskos.new-jira-ph": {
-    "defaultMessage": "Mã Jira (tuỳ chọn, vd: PAY-104)",
-    "description": "New task chat Jira key placeholder"
-  },
   "shell.deskos.new-session-btn": {
     "defaultMessage": "+ Session",
     "description": "Button label for creating new dedicated session"
@@ -1319,16 +1331,12 @@
     "defaultMessage": "Tạo session mới cho task này",
     "description": "Tooltip for creating new dedicated session"
   },
-  "shell.deskos.new-title-ph": {
-    "defaultMessage": "Tên task (vd: Thanh toán QR)…",
-    "description": "New task chat title placeholder"
-  },
   "shell.deskos.no-ai-online": {
     "defaultMessage": "Chưa có AI agent nào trực tuyến.",
     "description": "Empty AI bot state"
   },
   "shell.deskos.no-ai-option": {
-    "defaultMessage": "Chưa có AI agent",
+    "defaultMessage": "Chưa có AI bot",
     "description": "Empty select option when no bots exist"
   },
   "shell.deskos.no-ai-ready": {
@@ -1368,12 +1376,24 @@
     "description": "Quick notes write tab"
   },
   "shell.deskos.open-ai-frame": {
-    "defaultMessage": "Mở khung AI",
+    "defaultMessage": "Mở chat AI",
     "description": "Submit button to open AI panel"
   },
-  "shell.deskos.open-task-chat": {
-    "defaultMessage": "Mở Task Chat",
-    "description": "Submit button to open team task chat"
+  "shell.deskos.open-ba-chat": {
+    "defaultMessage": "Mở chat với BA →",
+    "description": "Action inside AI bot frame to open BA chat once a task exists"
+  },
+  "shell.deskos.open-ba-chat-hint": {
+    "defaultMessage": "Chưa có task — hãy giao task trong khung AI trước để mở chat với BA.",
+    "description": "Hint shown in AI bot frame when no task exists yet"
+  },
+  "shell.deskos.open-ba-chat-locked": {
+    "defaultMessage": "Mở chat với BA (cần có task)",
+    "description": "Locked action label when bot has no task yet"
+  },
+  "shell.deskos.open-ba-chat-task": {
+    "defaultMessage": "Task: {title}",
+    "description": "Current task context label in AI bot BA-chat bar"
   },
   "shell.deskos.picker.catalog-tab": {
     "defaultMessage": "Widget có sẵn",
@@ -1551,10 +1571,6 @@
     "defaultMessage": "Đưa xuống khung rộng hàng dưới",
     "description": "Action to move panel to wide bottom row"
   },
-  "shell.deskos.recent-threads": {
-    "defaultMessage": "Luồng BA ↔ DEV gần đây",
-    "description": "Heading for recent threads list"
-  },
   "shell.deskos.refresh": {
     "defaultMessage": "Làm mới",
     "description": "Refresh tooltip"
@@ -1674,6 +1690,26 @@
   "shell.deskos.split-view-title": {
     "defaultMessage": "Xem song song Team và AI Bot",
     "description": "Tooltip to enable Split View"
+  },
+  "shell.deskos.subtask-add-btn": {
+    "defaultMessage": "Thêm",
+    "description": "Button label to save subtask in Task Chat"
+  },
+  "shell.deskos.subtask-delete-aria": {
+    "defaultMessage": "Xoá subtask",
+    "description": "Aria label to remove a subtask"
+  },
+  "shell.deskos.subtask-empty": {
+    "defaultMessage": "Chưa có subtask — thêm nhanh để theo dõi % tiến độ.",
+    "description": "Empty hint in Task Chat subtasks bar"
+  },
+  "shell.deskos.subtask-input-ph": {
+    "defaultMessage": "Thêm subtask mới…",
+    "description": "Placeholder for adding subtask in Task Chat"
+  },
+  "shell.deskos.subtasks-toggle": {
+    "defaultMessage": "Subtasks",
+    "description": "Button label to toggle panel subtasks bar"
   },
   "shell.deskos.switch-aria": {
     "defaultMessage": "Chuyển màn hình Desk OS",
@@ -2055,6 +2091,10 @@
     "defaultMessage": "Dán Mã bàn (UID) của cộng sự…",
     "description": "Invite UID input placeholder"
   },
+  "shell.deskui.ba.jira-required-hint": {
+    "defaultMessage": "Cần nhập mã Jira (vd: PROJ-123) hoặc mở từ một task đã có.",
+    "description": "Hint explaining Jira key is required without an active task"
+  },
   "shell.deskui.ba.join-meet": {
     "defaultMessage": "Tham gia Google Meet ↗",
     "description": "Join Google Meet link"
@@ -2104,7 +2144,7 @@
     "description": "Short member count"
   },
   "shell.deskui.ba.new-jira-ph": {
-    "defaultMessage": "Mã Jira (vd: PROJ-123)",
+    "defaultMessage": "Mã Jira bắt buộc (vd: PROJ-123)",
     "description": "New thread Jira key placeholder"
   },
   "shell.deskui.ba.new-title-ph": {
@@ -2186,6 +2226,10 @@
   "shell.deskui.ba.start-chat": {
     "defaultMessage": "Bắt đầu trao đổi…",
     "description": "Default last message preview"
+  },
+  "shell.deskui.ba.task-required-err": {
+    "defaultMessage": "Cần nhập mã Jira hoặc mở từ task của AI Bot trước khi tạo kênh BA ↔ DEV.",
+    "description": "Validation error when creating BA-DEV thread without a task"
   },
   "shell.deskui.ba.threads-tab": {
     "defaultMessage": "Kênh ({n})",
@@ -3006,6 +3050,18 @@
   "shell.gates.modal.diff-no-patch": {
     "defaultMessage": "Chưa có nội dung diff văn bản cho lựa chọn này (file mới chưa theo dõi — bấm vào tên file để xem nội dung).",
     "description": "Notice when files exist but unified diff is empty"
+  },
+  "shell.gates.modal.diff-quote-hint": {
+    "defaultMessage": "Bấm vào dòng code để trích dẫn vào ghi chú",
+    "description": "Hint explaining click-to-quote diff lines"
+  },
+  "shell.gates.modal.diff-quote-line-title": {
+    "defaultMessage": "Bấm để trích dẫn dòng này vào ghi chú",
+    "description": "Tooltip on clickable diff line"
+  },
+  "shell.gates.modal.diff-quoted-badge": {
+    "defaultMessage": "Đã chèn {ref}",
+    "description": "Transient feedback badge after quoting a diff line"
   },
   "shell.gates.modal.diff-refresh": {
     "defaultMessage": "Làm mới diff",
@@ -3890,6 +3946,18 @@
   "shell.session.send-error": {
     "defaultMessage": "(gửi lỗi — thử lại; nếu lặp lại xem log api)",
     "description": "Thông báo lỗi khi gửi chat thất bại"
+  },
+  "shell.session.subtask-add-btn": {
+    "defaultMessage": "+ Subtask",
+    "description": "Nút thêm subtask cho task card"
+  },
+  "shell.session.subtask-input-ph": {
+    "defaultMessage": "Tên subtask mới…",
+    "description": "Placeholder nhập subtask mới trong task card"
+  },
+  "shell.session.subtask-save-btn": {
+    "defaultMessage": "Thêm",
+    "description": "Nút lưu subtask mới trong task card"
   },
   "shell.session.tab-chat": {
     "defaultMessage": "Chat",

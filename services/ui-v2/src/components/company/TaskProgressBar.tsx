@@ -7,9 +7,17 @@ export interface SubtaskProgress {
   hasFailure: boolean;
 }
 
+export interface MarkdownChecklistItem {
+  index: number;
+  lineIndex: number;
+  checked: boolean;
+  text: string;
+}
+
 const DONE_STATUS_RE = /^(done|completed|complete|ok|resolved|approved|closed|finished)$/i;
 const FAILED_STATUS_RE = /^(failed|fail|error|err|cancelled|canceled|blocked|escalated)$/i;
 const CHECKLIST_ITEM_RE = /^\s*(?:[-*+]|\d+\.)\s+\[([ xX])\]\s+.+$/gm;
+const CHECKLIST_LINE_RE = /^(\s*(?:[-*+]|\d+\.)\s+\[)([ xX])(\]\s+)(.+)$/;
 
 export function isSubtaskDoneStatus(status?: string | null): boolean {
   return Boolean(status && DONE_STATUS_RE.test(status.trim()));
@@ -50,6 +58,47 @@ export function extractMarkdownChecklist(text?: string | null): { completed: num
     }
   }
   return { completed, total };
+}
+
+export function parseMarkdownChecklistItems(text?: string | null): MarkdownChecklistItem[] {
+  if (!text) return [];
+  const lines = text.split(/\r?\n/);
+  const items: MarkdownChecklistItem[] = [];
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
+    const match = CHECKLIST_LINE_RE.exec(lines[lineIndex]);
+    if (!match) continue;
+    items.push({
+      index: items.length,
+      lineIndex,
+      checked: match[2].toLowerCase() === "x",
+      text: match[4].trim(),
+    });
+  }
+  return items;
+}
+
+export function toggleMarkdownChecklistItem(text: string, targetIndex: number): string {
+  if (!text || targetIndex < 0) return text;
+  const lines = text.split(/\r?\n/);
+  let currentIdx = 0;
+  for (let i = 0; i < lines.length; i += 1) {
+    const match = CHECKLIST_LINE_RE.exec(lines[i]);
+    if (!match) continue;
+    if (currentIdx === targetIndex) {
+      const nextMark = match[2].toLowerCase() === "x" ? " " : "x";
+      lines[i] = `${match[1]}${nextMark}${match[3]}${match[4]}`;
+      return lines.join("\n");
+    }
+    currentIdx += 1;
+  }
+  return text;
+}
+
+export function appendMarkdownChecklistItem(text: string | undefined | null, rawLabel: string): string {
+  const clean = rawLabel.replace(/\s+/g, " ").trim();
+  if (!clean) return text ?? "";
+  const base = (text ?? "").trimEnd();
+  return base ? `${base}\n- [ ] ${clean}` : `- [ ] ${clean}`;
 }
 
 /**
@@ -121,11 +170,13 @@ export function computePhaseProgress(
 
 /**
  * Computes real-time subtask progress for a Task Chat panel header from:
+ * - Interactive panel subtasks stored on the Task Chat panel
  * - Markdown checklist items (`- [x]` / `- [ ]`) in live team messages
  * - BA/Dev blocker question items (`resolutionStatus === "resolved"`)
- * - Linked bot tasks when available
+ * - Linked bot tasks (either their spec checklists or task completion statuses)
  */
 export function computePanelSubtaskProgress(input: {
+  panelSubtasks?: Array<{ done: boolean }>;
   threadMsgs?: Array<{
     kind?: string;
     body?: string;
@@ -136,6 +187,11 @@ export function computePanelSubtaskProgress(input: {
   let completed = 0;
   let total = 0;
   let hasFailure = false;
+
+  for (const sub of input.panelSubtasks ?? []) {
+    total += 1;
+    if (sub.done) completed += 1;
+  }
 
   for (const msg of input.threadMsgs ?? []) {
     const cl = extractMarkdownChecklist(msg.body);
@@ -148,6 +204,17 @@ export function computePanelSubtaskProgress(input: {
       if (msg.resolutionStatus === "resolved") {
         completed += 1;
       }
+    }
+  }
+
+  for (const tk of input.panelTasks ?? []) {
+    const taskCl = extractMarkdownChecklist(tk.spec);
+    if (taskCl.total > 0) {
+      completed += taskCl.completed;
+      total += taskCl.total;
+    }
+    if (isSubtaskFailedStatus(tk.status)) {
+      hasFailure = true;
     }
   }
 

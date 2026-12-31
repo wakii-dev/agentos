@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
+import type { GitCommitFeed } from "@/lib/session";
 import { VRDeskOSWorkspace, type VRDeskOSWorkspaceProps } from "./VRDeskOSWorkspace";
 import type { BaDevMessage } from "./vrBaDevSync";
 import { saveTaskChatPanels, type TaskChatPanelItem } from "./vrTaskChatGrid";
@@ -33,7 +34,7 @@ const fetchGateDiffSummaryMock = vi.hoisted(() =>
 );
 
 const fetchGitCommitFeedMock = vi.hoisted(() =>
-  vi.fn(async () => ({
+  vi.fn<() => Promise<GitCommitFeed>>(async () => ({
     available: true,
     repoPath: "/repos/agentos",
     repoName: "agentos",
@@ -163,6 +164,7 @@ vi.mock("@/components/company/SessionPanel", () => ({
     gates = [],
     onForwardToTeam,
     onForwardGateToBa,
+    onTasksUpdated,
   }: {
     bot: BotBubble;
     activeSessionIdOverride?: string | null;
@@ -170,6 +172,7 @@ vi.mock("@/components/company/SessionPanel", () => ({
     gates?: PendingGate[];
     onForwardToTeam?: (payload: { kind: "chat" | "question"; body: string }) => void;
     onForwardGateToBa?: (gate: PendingGate) => void;
+    onTasksUpdated?: (tasks: BotTask[]) => void;
   }) => (
     <div data-testid="mock-session-panel">
       <span>{bot.name}</span>
@@ -193,6 +196,28 @@ vi.mock("@/components/company/SessionPanel", () => ({
           onClick={() => onForwardGateToBa(gates[0])}
         >
           Hỏi BA
+        </button>
+      )}
+      {onTasksUpdated && (
+        <button
+          type="button"
+          data-testid="mock-ai-assign-task"
+          onClick={() =>
+            onTasksUpdated([
+              {
+                taskId: "task-live-99",
+                title: "Implement VNPay refund",
+                spec: "Add refund webhook handler",
+                status: "running",
+                deps: [],
+                result: null,
+                runId: "run-99",
+                botId: bot.id,
+              },
+            ])
+          }
+        >
+          Giao task live
         </button>
       )}
     </div>
@@ -407,12 +432,54 @@ describe("VRDeskOSWorkspace", () => {
     render(<VRDeskOSWorkspace {...makeProps({ onNotify })} />);
 
     fireEvent.click(screen.getByTestId("desk-os-add-task-btn"));
-    fireEvent.change(screen.getByTestId("desk-os-new-title"), { target: { value: "Task 7" } });
+    expect(screen.queryByTestId("desk-os-new-title")).toBeNull();
     fireEvent.click(screen.getByTestId("desk-os-create-submit"));
 
     expect(screen.getByTestId("desk-os-chat-grid").getAttribute("data-layout-count")).toBe("6");
     expect(screen.getByTestId("desk-os-bubble-tc_1")).toBeTruthy();
     expect(onNotify).toHaveBeenCalledTimes(1);
+  });
+
+  it("only allows creating AI chat from + Task Chat and requires a task inside bot frame before opening BA chat", () => {
+    const onNotify = vi.fn();
+    render(<VRDeskOSWorkspace {...makeProps({ initialScreen: "work", companyTasks: [], onNotify })} />);
+
+    // Empty work state should not allow creating a taskless BA-DEV chat
+    expect(screen.getByTestId("desk-os-empty")).toBeTruthy();
+    expect(screen.queryByTestId("desk-os-empty-open-chat")).toBeNull();
+    expect(screen.getByTestId("desk-os-empty-open-ai")).toBeTruthy();
+
+    // + Task Chat popover only offers AI bot selection (no BA-DEV live tab or blank title inputs)
+    fireEvent.click(screen.getByTestId("desk-os-add-task-btn"));
+    const menu = screen.getByTestId("desk-os-add-menu");
+    expect(within(menu).getByTestId("desk-os-new-bot-select")).toBeTruthy();
+    expect(within(menu).queryByTestId("desk-os-new-title")).toBeNull();
+    expect(within(menu).queryByTestId("desk-os-new-jira")).toBeNull();
+    fireEvent.click(within(menu).getByTestId("desk-os-create-submit"));
+
+    const panel = screen.getByTestId("desk-os-panel-ai_bot-alpha");
+    expect(panel.getAttribute("data-active-tab")).toBe("ai");
+    expect(within(panel).getByTestId("mock-session-panel")).toBeTruthy();
+
+    // Before a task exists, opening BA chat from inside the AI frame or Team tab is blocked
+    const openBaBtn = within(panel).getByTestId("desk-os-panel-open-ba-ai_bot-alpha");
+    expect(openBaBtn.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(openBaBtn);
+    expect(panel.getAttribute("data-active-tab")).toBe("ai");
+    expect(within(panel).queryByTestId("mock-badev-body")).toBeNull();
+    expect(onNotify).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(panel).getByTestId("desk-os-panel-tab-team-ai_bot-alpha"));
+    expect(panel.getAttribute("data-active-tab")).toBe("ai");
+    expect(onNotify).toHaveBeenCalledTimes(2);
+
+    // Once a task exists on the bot, opening BA chat inside the bot frame unlocks and opens Team tab with task context
+    fireEvent.click(within(panel).getByTestId("mock-ai-assign-task"));
+    expect(openBaBtn.getAttribute("aria-disabled")).toBe("false");
+    fireEvent.click(openBaBtn);
+    expect(panel.getAttribute("data-active-tab")).toBe("team");
+    const baBody = within(panel).getByTestId("mock-badev-body");
+    expect(baBody.textContent).toContain("Implement VNPay refund");
   });
 
   it("shows strictly the selected tab (Team or AI Bot) and supports two-way + Gate forwarding", () => {
@@ -576,5 +643,91 @@ describe("VRDeskOSWorkspace", () => {
       expect(screen.queryByTestId("gate-approve-modal")).toBeNull();
       expect(screen.queryByTestId("desk-os-gate-suggestion-tc_1-gate-1")).toBeNull();
     });
+  });
+
+  it("adds, toggles, and deletes interactive subtasks inside Task Chat with real-time progress bar sync", () => {
+    saveTaskChatPanels("dev@example.com", [
+      makePanel(1, { jiraKey: "PAY-55", activeTab: "team" }),
+    ]);
+
+    render(<VRDeskOSWorkspace {...makeProps({ companyTasks: [] })} />);
+
+    const panel = screen.getByTestId("desk-os-panel-tc_1");
+    expect(within(panel).queryByTestId("desk-os-panel-progress-tc_1")).toBeNull();
+
+    // Open interactive subtasks drawer in Task Chat panel
+    fireEvent.click(within(panel).getByTestId("desk-os-panel-subtasks-toggle-tc_1"));
+    const input = within(panel).getByTestId("desk-os-panel-subtask-input-tc_1");
+
+    fireEvent.change(input, { target: { value: "Viết unit test" } });
+    fireEvent.click(within(panel).getByTestId("desk-os-panel-subtask-add-tc_1"));
+    fireEvent.change(input, { target: { value: "Kiểm tra staging" } });
+    fireEvent.click(within(panel).getByTestId("desk-os-panel-subtask-add-tc_1"));
+
+    const progress = within(panel).getByTestId("desk-os-panel-progress-tc_1");
+    expect(progress.getAttribute("data-completed")).toBe("0");
+    expect(progress.getAttribute("data-total")).toBe("2");
+    expect(progress.getAttribute("data-percent")).toBe("0");
+
+    // Toggle first checkbox -> 50% immediately
+    const checkboxes = within(panel)
+      .getByTestId("desk-os-panel-subtasks-tc_1")
+      .querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+    expect(checkboxes.length).toBe(2);
+    fireEvent.click(checkboxes[0]);
+
+    expect(progress.getAttribute("data-completed")).toBe("1");
+    expect(progress.getAttribute("data-percent")).toBe("50");
+
+    // Toggle second checkbox -> 100%
+    fireEvent.click(checkboxes[1]);
+    expect(progress.getAttribute("data-completed")).toBe("2");
+    expect(progress.getAttribute("data-percent")).toBe("100");
+
+    // Delete first subtask -> 1/1 = 100%
+    const deleteBtns = within(panel)
+      .getByTestId("desk-os-panel-subtasks-tc_1")
+      .querySelectorAll<HTMLButtonElement>('[data-testid^="desk-os-panel-subtask-del-"]');
+    fireEvent.click(deleteBtns[0]);
+    expect(progress.getAttribute("data-completed")).toBe("1");
+    expect(progress.getAttribute("data-total")).toBe("1");
+  });
+
+  it("opens linked Jira Task Chat panel directly when clicking auto-matched Jira key in Home Git Commit Feed", async () => {
+    fetchGitCommitFeedMock.mockResolvedValue({
+      available: true,
+      repoPath: "/repos/agentos",
+      repoName: "agentos",
+      branch: "feat/pay-777",
+      dirtyCount: 1,
+      repos: [{ name: "agentos", path: "/repos/agentos" }],
+      commits: [
+        {
+          hash: "deadbeef1234567890abcdef1234567890abcdef",
+          shortHash: "deadbee",
+          author: "An Nguyen",
+          authorInitials: "AN",
+          timestamp: "2026-12-31T02:00:00Z",
+          relativeTime: "2m ago",
+          refs: ["HEAD -> feat/pay-777"],
+          subject: "feat(PAY-777): wire webhook signature check",
+          filesChanged: 1,
+          insertions: 12,
+          deletions: 1,
+        },
+      ],
+    });
+
+    const onNotify = vi.fn();
+    render(<VRDeskOSWorkspace {...makeProps({ initialScreen: "home", onNotify })} />);
+
+    const jiraChip = await screen.findByTestId("git-commit-jira-deadbee-PAY-777");
+    fireEvent.click(jiraChip);
+
+    expect(screen.getByTestId("desk-os-chat-grid")).toBeTruthy();
+    const openedPanel = screen.getByTestId("desk-os-panel-jira_PAY-777");
+    expect(openedPanel.textContent).toContain("PAY-777");
+    expect(openedPanel.textContent).toContain("feat(PAY-777): wire webhook signature check");
+    expect(onNotify).toHaveBeenCalled();
   });
 });

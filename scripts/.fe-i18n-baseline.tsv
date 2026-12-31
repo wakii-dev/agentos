@@ -11,7 +11,7 @@ services/ui-v2/src/components/company/TelemetryPiP.tsx	5
 services/ui-v2/src/components/company/WebhookSettingsPanel.tsx	19
 services/ui-v2/src/components/desk/VRBaDevChatWidgetBody.tsx	8
 services/ui-v2/src/components/desk/VRBulkLauncherWidgetBody.tsx	2
-services/ui-v2/src/components/desk/VRDeskOSWorkspace.tsx	5
+services/ui-v2/src/components/desk/VRDeskOSWorkspace.tsx	3
 services/ui-v2/src/components/desk/VRDeskToolsPanel.tsx	36
 services/ui-v2/src/components/desk/VRExtraScreenLayer.tsx	32
 services/ui-v2/src/components/desk/VRStickyMarkdownPad.tsx	1

@@ -7,21 +7,49 @@ import {
   fetchGitCommitFeed,
   type GitCommitDiff,
   type GitCommitFeed,
+  type GitCommitItem,
 } from "@/lib/session";
 import { deskOsMsgs } from "./deskMessages";
 
 const POLL_INTERVAL_MS = 20_000;
+const SUBJECT_JIRA_KEY_RE = /\b([A-Z][A-Z0-9]{1,11}-\d{1,6})\b/g;
+const REF_JIRA_KEY_RE = /(?:^|[\s/([_])([A-Za-z]{2,12}-\d{1,6})(?=$|[^A-Za-z0-9])/g;
+const NON_JIRA_PREFIXES = new Set(["UTF", "SHA", "ISO", "HTTP", "TLS", "AES", "RSA", "RFC", "CVE", "PR"]);
+
+export function extractJiraKeysFromCommit(
+  commit: Pick<GitCommitItem, "subject" | "refs">,
+): string[] {
+  const found = new Set<string>();
+  const addKey = (raw: string) => {
+    const upper = raw.toUpperCase();
+    const prefix = upper.split("-")[0] ?? "";
+    if (!prefix || NON_JIRA_PREFIXES.has(prefix)) return;
+    found.add(upper);
+  };
+
+  for (const m of commit.subject.matchAll(SUBJECT_JIRA_KEY_RE)) {
+    if (m[1]) addKey(m[1]);
+  }
+  for (const ref of commit.refs ?? []) {
+    for (const m of ref.matchAll(REF_JIRA_KEY_RE)) {
+      if (m[1]) addKey(m[1]);
+    }
+  }
+  return Array.from(found);
+}
 
 export interface VRGitCommitFeedWidgetBodyProps {
   bots: BotBubble[];
   limit?: number;
   onSelectBot?: (bot: BotBubble) => void;
+  onOpenJiraKey?: (jiraKey: string, commit: GitCommitItem) => void;
 }
 
 export function VRGitCommitFeedWidgetBody({
   bots,
   limit = 15,
   onSelectBot,
+  onOpenJiraKey,
 }: VRGitCommitFeedWidgetBodyProps) {
   useLocale();
   const [feed, setFeed] = useState<GitCommitFeed | null>(null);
@@ -253,6 +281,7 @@ export function VRGitCommitFeedWidgetBody({
             const cachedDiff = diffCache[commit.hash];
             const isDiffLoading = diffLoadingHash === commit.hash;
             const diffBlocks = cachedDiff?.available ? parseUnifiedDiff(cachedDiff.patchExcerpt) : [];
+            const jiraKeys = extractJiraKeysFromCommit(commit);
 
             return (
               <div
@@ -264,10 +293,17 @@ export function VRGitCommitFeedWidgetBody({
                 }`}
                 data-testid={`git-commit-row-${commit.shortHash}`}
               >
-                <button
-                  type="button"
+                <div
+                  role="button"
+                  tabIndex={0}
                   onClick={() => void handleToggleCommit(commit.hash)}
-                  className="flex w-full items-start gap-2 px-2.5 py-2 text-left"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      void handleToggleCommit(commit.hash);
+                    }
+                  }}
+                  className="flex w-full cursor-pointer items-start gap-2 px-2.5 py-2 text-left"
                 >
                   <span
                     className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-white/12 bg-slate-800/90 font-mono text-[9.5px] font-semibold text-sky-200"
@@ -281,6 +317,21 @@ export function VRGitCommitFeedWidgetBody({
                       <span className="line-clamp-1 text-xs font-medium text-slate-100">
                         {commit.subject}
                       </span>
+                      {jiraKeys.map((jiraKey) => (
+                        <button
+                          key={jiraKey}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenJiraKey?.(jiraKey, commit);
+                          }}
+                          title={t(deskOsMsgs.gitOpenJiraTitle, { key: jiraKey })}
+                          data-testid={`git-commit-jira-${commit.shortHash}-${jiraKey}`}
+                          className="rounded border border-amber-400/45 bg-amber-500/18 px-1.5 py-0.2 font-mono text-[9px] font-semibold text-amber-200 transition-colors hover:bg-amber-500/32 hover:text-white"
+                        >
+                          {jiraKey}
+                        </button>
+                      ))}
                       {commit.refs.map((ref) => (
                         <span
                           key={ref}
@@ -312,7 +363,7 @@ export function VRGitCommitFeedWidgetBody({
                       )}
                     </div>
                   </div>
-                </button>
+                </div>
 
                 {isExpanded && (
                   <div

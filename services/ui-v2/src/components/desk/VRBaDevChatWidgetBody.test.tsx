@@ -139,4 +139,39 @@ describe("VRBaDevChatWidgetBody", () => {
     expect(forwardedPrompt).toContain("PAY-42");
     expect(forwardedPrompt).toContain("Dùng chuẩn VietQR v2");
   });
+
+  it("requires a Jira key when creating a BA-DEV channel without an existing task context", async () => {
+    mockOnAuthStateChanged.mockImplementation((_auth, cb: (u: { uid: string; displayName: string }) => void) => {
+      cb({ uid: "u-1", displayName: "Lan BA" });
+      return () => undefined;
+    });
+    mockSyncUserProfiles.mockResolvedValue({
+      uid: "u-1",
+      displayName: "Lan BA",
+      role: "ba",
+    });
+    mockSubscribeUserThreads.mockImplementation((_uid: string, cb: (list: BaDevThread[]) => void) => {
+      cb([]);
+      return () => undefined;
+    });
+
+    render(<VRBaDevChatWidgetBody />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("badev-live-widget")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByText("+ Tạo kênh"));
+    const titleInput = screen.getByTestId("badev-new-title-input");
+    const jiraInput = screen.getByTestId("badev-new-jira-input");
+    const submitBtn = screen.getByTestId("badev-create-submit") as HTMLButtonElement;
+
+    fireEvent.change(titleInput, { target: { value: "Chốt spec thanh toán" } });
+    expect(screen.getByTestId("badev-jira-required-hint")).toBeTruthy();
+    expect(submitBtn.disabled).toBe(true);
+
+    fireEvent.change(jiraInput, { target: { value: "PAY-101" } });
+    expect(screen.queryByTestId("badev-jira-required-hint")).toBeNull();
+    expect(submitBtn.disabled).toBe(false);
+  });
 });

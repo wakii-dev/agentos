@@ -3,10 +3,13 @@ import { render, screen } from "@testing-library/react";
 import type { BotTask } from "@/lib/companyTypes";
 import {
   TaskProgressBar,
+  appendMarkdownChecklistItem,
   computePanelSubtaskProgress,
   computePhaseProgress,
   computeTaskSubtaskProgress,
   extractMarkdownChecklist,
+  parseMarkdownChecklistItems,
+  toggleMarkdownChecklistItem,
 } from "./TaskProgressBar";
 
 function makeTask(id: string, overrides: Partial<BotTask> = {}): BotTask {
@@ -23,9 +26,21 @@ function makeTask(id: string, overrides: Partial<BotTask> = {}): BotTask {
 }
 
 describe("TaskProgressBar helpers", () => {
-  it("extracts markdown checklist subtasks accurately", () => {
+  it("extracts, parses, toggles, and appends markdown checklist subtasks accurately", () => {
     const spec = "Plan:\n- [x] Setup schema\n- [X] Build API\n- [ ] Write tests\n* [ ] Deploy";
     expect(extractMarkdownChecklist(spec)).toEqual({ completed: 2, total: 4 });
+    const parsed = parseMarkdownChecklistItems(spec);
+    expect(parsed.map((p) => ({ index: p.index, checked: p.checked, text: p.text }))).toEqual([
+      { index: 0, checked: true, text: "Setup schema" },
+      { index: 1, checked: true, text: "Build API" },
+      { index: 2, checked: false, text: "Write tests" },
+      { index: 3, checked: false, text: "Deploy" },
+    ]);
+
+    const toggled = toggleMarkdownChecklistItem(spec, 2);
+    expect(extractMarkdownChecklist(toggled)).toEqual({ completed: 3, total: 4 });
+    const appended = appendMarkdownChecklistItem(toggled, "Smoke check staging");
+    expect(extractMarkdownChecklist(appended)).toEqual({ completed: 3, total: 5 });
   });
 
   it("computes BotTask progress from spec checklist, child subtasks, or dependencies", () => {
@@ -59,7 +74,7 @@ describe("TaskProgressBar helpers", () => {
     expect(computeTaskSubtaskProgress(makeTask("plain"))).toBeNull();
   });
 
-  it("computes phase progress and Task Chat panel progress", () => {
+  it("computes phase progress and Task Chat panel progress across panelSubtasks, messages, and task checklists", () => {
     expect(
       computePhaseProgress([
         { status: "done", approved: true },
@@ -71,13 +86,17 @@ describe("TaskProgressBar helpers", () => {
 
     expect(
       computePanelSubtaskProgress({
+        panelSubtasks: [{ done: true }, { done: false }],
         threadMsgs: [
           { kind: "question", body: "Choose option?", resolutionStatus: "resolved" },
           { kind: "question", body: "Deploy now?", resolutionStatus: "open" },
           { kind: "chat", body: "- [x] Verify API\n- [ ] Run smoke test" },
         ],
+        panelTasks: [
+          makeTask("tk-1", { spec: "- [x] Implement handler\n- [ ] Add metric" }),
+        ],
       }),
-    ).toEqual({ completed: 2, total: 4, percent: 50, hasFailure: false });
+    ).toEqual({ completed: 4, total: 8, percent: 50, hasFailure: false });
   });
 });
 

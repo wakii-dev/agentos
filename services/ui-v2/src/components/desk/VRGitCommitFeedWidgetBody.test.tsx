@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { BotBubble } from "@/lib/companyTypes";
 import type { GitCommitDiff, GitCommitFeed } from "@/lib/session";
-import { VRGitCommitFeedWidgetBody } from "./VRGitCommitFeedWidgetBody";
+import { extractJiraKeysFromCommit, VRGitCommitFeedWidgetBody } from "./VRGitCommitFeedWidgetBody";
 
 const fetchGitCommitFeedMock = vi.hoisted(() =>
   vi.fn<(opts?: { repoPath?: string; limit?: number }) => Promise<GitCommitFeed>>(),
@@ -87,7 +87,14 @@ describe("VRGitCommitFeedWidgetBody", () => {
     });
 
     const onSelectBot = vi.fn();
-    render(<VRGitCommitFeedWidgetBody bots={sampleBots} onSelectBot={onSelectBot} />);
+    const onOpenJiraKey = vi.fn();
+    render(
+      <VRGitCommitFeedWidgetBody
+        bots={sampleBots}
+        onSelectBot={onSelectBot}
+        onOpenJiraKey={onOpenJiraKey}
+      />,
+    );
 
     expect(await screen.findByTestId("git-commit-row-abcdef1")).toBeTruthy();
     expect(screen.getByTestId("git-feed-branch").textContent).toBe("feat/pay-101");
@@ -95,6 +102,15 @@ describe("VRGitCommitFeedWidgetBody", () => {
 
     fireEvent.click(screen.getByTestId("git-feed-active-bots"));
     expect(onSelectBot).toHaveBeenCalledWith(sampleBots[0]);
+
+    // Auto-matched Jira key badge from ref opens linked Task Chat without toggling commit diff
+    const jiraBadge = screen.getByTestId("git-commit-jira-abcdef1-PAY-101");
+    fireEvent.click(jiraBadge);
+    expect(onOpenJiraKey).toHaveBeenCalledWith(
+      "PAY-101",
+      expect.objectContaining({ shortHash: "abcdef1" }),
+    );
+    expect(screen.queryByTestId("git-commit-diff-abcdef1")).toBeNull();
 
     // Filter commits by message
     fireEvent.change(screen.getByTestId("git-feed-search"), { target: { value: "backoff" } });
@@ -128,5 +144,14 @@ describe("VRGitCommitFeedWidgetBody", () => {
     expect(screen.getByTestId("git-feed-unavailable").textContent).toContain(
       "Selected directory is not a git repository.",
     );
+  });
+
+  it("extracts Jira keys cleanly from commit subjects and branch refs while ignoring non-Jira prefixes", () => {
+    expect(
+      extractJiraKeysFromCommit({
+        subject: "feat(PAY-204): enforce UTF-8 & SHA-256 webhook check",
+        refs: ["HEAD -> feat/pay-204", "origin/ops-12"],
+      }),
+    ).toEqual(["PAY-204", "OPS-12"]);
   });
 });

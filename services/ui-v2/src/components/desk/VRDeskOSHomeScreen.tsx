@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
 import { t, useLocale } from "@/lib/i18n";
-import type { TicketBoardRow, WatchFinding } from "@/lib/session";
+import type { GitCommitItem, TicketBoardRow, WatchFinding } from "@/lib/session";
 import { normalizeDeskTaskBucket } from "@/lib/devDesk";
 import { deskOsMsgs } from "./deskMessages";
 import { DeskQuickNotesMarkdown } from "./DeskQuickNotesMarkdown";
@@ -80,6 +80,7 @@ export interface VRDeskOSHomeScreenProps {
   homeConfig: HomeDesktopConfig;
   onChangeHomeConfig: (updater: (prev: HomeDesktopConfig) => HomeDesktopConfig) => void;
   onOpenJiraIssue: (prompt: string, issue: JiraSyncedIssue) => void;
+  onOpenCommitJiraKey?: (jiraKey: string, commit: GitCommitItem) => void;
   onOpenAiChat: (bot: BotBubble) => void;
   onOpenThreadChat: (thread: BaDevThread) => void;
   onOpenWorkScreen: () => void;
@@ -160,6 +161,7 @@ export function VRDeskOSHomeScreen({
   homeConfig,
   onChangeHomeConfig,
   onOpenJiraIssue,
+  onOpenCommitJiraKey,
   onOpenAiChat,
   onOpenThreadChat,
   onOpenWorkScreen,
@@ -1032,7 +1034,13 @@ export function VRDeskOSHomeScreen({
         );
 
       case "git_commits":
-        return <VRGitCommitFeedWidgetBody bots={bots} onSelectBot={onOpenAiChat} />;
+        return (
+          <VRGitCommitFeedWidgetBody
+            bots={bots}
+            onSelectBot={onOpenAiChat}
+            onOpenJiraKey={onOpenCommitJiraKey}
+          />
+        );
     }
   };
 

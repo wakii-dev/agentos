@@ -175,6 +175,21 @@ const msgs = defineMessages({
     defaultMessage: "Làm mới diff",
     description: "Tooltip to reload diff summary",
   },
+  diffQuoteHint: {
+    id: "shell.gates.modal.diff-quote-hint",
+    defaultMessage: "Bấm vào dòng code để trích dẫn vào ghi chú",
+    description: "Hint explaining click-to-quote diff lines",
+  },
+  diffLineQuoteTitle: {
+    id: "shell.gates.modal.diff-quote-line-title",
+    defaultMessage: "Bấm để trích dẫn dòng này vào ghi chú",
+    description: "Tooltip on clickable diff line",
+  },
+  diffQuotedBadge: {
+    id: "shell.gates.modal.diff-quoted-badge",
+    defaultMessage: "Đã chèn {ref}",
+    description: "Transient feedback badge after quoting a diff line",
+  },
 });
 
 export interface GateApproveModalProps {
@@ -236,10 +251,14 @@ function DiffBlockView({
   block,
   viewMode,
   highlightQuery,
+  quotedKey,
+  onQuoteLine,
 }: {
   block: DiffFileBlock;
   viewMode: DiffViewMode;
   highlightQuery: string;
+  quotedKey: string | null;
+  onQuoteLine: (filePath: string, lineNo: number | null, codeText: string, key: string) => void;
 }) {
   return (
     <div
@@ -314,14 +333,31 @@ function DiffBlockView({
                 const right = row.right ?? { lineNo: null, text: "", kind: "empty" as const };
                 const leftHit = matchesQuery(left.text, highlightQuery);
                 const rightHit = matchesQuery(right.text, highlightQuery);
+                const leftKey = `${block.path}:split:${idx}:L`;
+                const rightKey = `${block.path}:split:${idx}:R`;
+                const leftClickable = left.kind !== "empty";
+                const rightClickable = right.kind !== "empty";
                 return (
                   <tr key={idx}>
                     <td className={`select-none px-1.5 text-right text-[9.5px] tabular-nums opacity-60 ${splitCellClass(left.kind)}`}>
                       {left.lineNo ?? ""}
                     </td>
                     <td
+                      onClick={() => {
+                        if (!leftClickable) return;
+                        if (typeof window !== "undefined" && window.getSelection()?.toString()) return;
+                        onQuoteLine(block.path, left.lineNo, left.text, leftKey);
+                      }}
+                      title={leftClickable ? t(msgs.diffLineQuoteTitle) : undefined}
+                      data-testid={leftClickable ? `gate-diff-quote-${block.path}-${idx}-left` : undefined}
                       className={`whitespace-pre border-r border-white/[0.06] px-2 ${splitCellClass(left.kind)} ${
-                        leftHit ? "ring-1 ring-inset ring-amber-400/60" : ""
+                        leftClickable ? "cursor-pointer hover:bg-sky-500/15" : ""
+                      } ${
+                        quotedKey === leftKey
+                          ? "bg-sky-500/22 ring-1 ring-inset ring-sky-400/70"
+                          : leftHit
+                            ? "ring-1 ring-inset ring-amber-400/60"
+                            : ""
                       }`}
                     >
                       {left.text || " "}
@@ -330,8 +366,21 @@ function DiffBlockView({
                       {right.lineNo ?? ""}
                     </td>
                     <td
+                      onClick={() => {
+                        if (!rightClickable) return;
+                        if (typeof window !== "undefined" && window.getSelection()?.toString()) return;
+                        onQuoteLine(block.path, right.lineNo, right.text, rightKey);
+                      }}
+                      title={rightClickable ? t(msgs.diffLineQuoteTitle) : undefined}
+                      data-testid={rightClickable ? `gate-diff-quote-${block.path}-${idx}-right` : undefined}
                       className={`whitespace-pre px-2 ${splitCellClass(right.kind)} ${
-                        rightHit ? "ring-1 ring-inset ring-amber-400/60" : ""
+                        rightClickable ? "cursor-pointer hover:bg-sky-500/15" : ""
+                      } ${
+                        quotedKey === rightKey
+                          ? "bg-sky-500/22 ring-1 ring-inset ring-sky-400/70"
+                          : rightHit
+                            ? "ring-1 ring-inset ring-amber-400/60"
+                            : ""
                       }`}
                     >
                       {right.text || " "}
@@ -374,8 +423,25 @@ function DiffBlockView({
                     : "text-slate-300";
                 const marker = isAdd ? "+" : isDel ? "-" : " ";
                 const isHit = matchesQuery(line.text, highlightQuery);
+                const rowKey = `${block.path}:uni:${idx}`;
+                const lineRefNo = line.newLineNo ?? line.oldLineNo ?? null;
                 return (
-                  <tr key={idx} className={`${rowClass} ${isHit ? "ring-1 ring-inset ring-amber-400/60" : ""}`}>
+                  <tr
+                    key={idx}
+                    onClick={() => {
+                      if (typeof window !== "undefined" && window.getSelection()?.toString()) return;
+                      onQuoteLine(block.path, lineRefNo, line.text, rowKey);
+                    }}
+                    title={t(msgs.diffLineQuoteTitle)}
+                    data-testid={`gate-diff-quote-${block.path}-${idx}`}
+                    className={`cursor-pointer transition-colors hover:bg-sky-500/15 ${rowClass} ${
+                      quotedKey === rowKey
+                        ? "bg-sky-500/22 ring-1 ring-inset ring-sky-400/70"
+                        : isHit
+                          ? "ring-1 ring-inset ring-amber-400/60"
+                          : ""
+                    }`}
+                  >
                     <td className="w-9 select-none px-1.5 text-right text-[9.5px] tabular-nums opacity-55">
                       {line.oldLineNo ?? ""}
                     </td>
@@ -429,11 +495,23 @@ export function GateApproveModal({
   const [searchQuery, setSearchQuery] = useState("");
   const [copied, setCopied] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
+  const [quotedKey, setQuotedKey] = useState<string | null>(null);
+  const [quotedRef, setQuotedRef] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const noteInputRef = useRef<HTMLTextAreaElement>(null);
+  const quoteTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setNote(initialNote);
   }, [initialNote, gate.gateId, resolution]);
+
+  useEffect(() => {
+    return () => {
+      if (quoteTimerRef.current !== null) {
+        window.clearTimeout(quoteTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -550,6 +628,33 @@ export function GateApproveModal({
     } catch {
       // Ignore clipboard permission failures gracefully
     }
+  };
+
+  const handleQuoteDiffLine = (
+    filePath: string,
+    lineNo: number | null,
+    codeText: string,
+    key: string,
+  ) => {
+    const cleanCode = codeText.trim().slice(0, 90);
+    const loc = lineNo ? `${filePath}:L${lineNo}` : filePath;
+    const snippet = cleanCode ? `[${loc}] \`${cleanCode}\`` : `[${loc}]`;
+    setNote((prev) => {
+      const trimmed = prev.trimEnd();
+      if (!trimmed) return snippet;
+      if (trimmed.includes(snippet)) return prev;
+      return `${trimmed}\n${snippet}`;
+    });
+    setQuotedKey(key);
+    setQuotedRef(loc);
+    if (quoteTimerRef.current !== null) {
+      window.clearTimeout(quoteTimerRef.current);
+    }
+    quoteTimerRef.current = window.setTimeout(() => {
+      setQuotedKey(null);
+      setQuotedRef(null);
+    }, 1600);
+    noteInputRef.current?.focus();
   };
 
   const isReject = /reject|deny|block/i.test(resolution);
@@ -864,6 +969,8 @@ export function GateApproveModal({
                             block={block}
                             viewMode={viewMode}
                             highlightQuery={searchQuery.trim()}
+                            quotedKey={quotedKey}
+                            onQuoteLine={handleQuoteDiffLine}
                           />
                         ))}
                         {activeTruncated && (
@@ -883,13 +990,30 @@ export function GateApproveModal({
 
           {/* Note Input */}
           <label className="block shrink-0 space-y-1">
-            <span className="text-[11px] font-medium text-slate-300">{t(msgs.noteLabel)}</span>
-            <input
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-medium text-slate-300">{t(msgs.noteLabel)}</span>
+              {quotedRef ? (
+                <span
+                  data-testid="gate-approve-quoted-badge"
+                  className="rounded border border-sky-400/40 bg-sky-500/18 px-1.5 py-0.2 font-mono text-[10px] text-sky-200"
+                >
+                  {t(msgs.diffQuotedBadge, { ref: quotedRef })}
+                </span>
+              ) : (
+                diff?.available &&
+                diff.totalFiles > 0 && (
+                  <span className="text-[10px] text-slate-500">{t(msgs.diffQuoteHint)}</span>
+                )
+              )}
+            </div>
+            <textarea
+              ref={noteInputRef}
+              rows={2}
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder={t(msgs.notePh)}
               data-testid="gate-approve-note-input"
-              className="w-full rounded-lg border border-white/12 bg-[#0d1527] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 outline-none focus:border-sky-400/60"
+              className="w-full resize-none rounded-lg border border-white/12 bg-[#0d1527] px-3 py-1.5 text-xs leading-relaxed text-slate-100 placeholder:text-slate-500 outline-none focus:border-sky-400/60"
             />
           </label>
 

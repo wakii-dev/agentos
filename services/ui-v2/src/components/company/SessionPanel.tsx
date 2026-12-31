@@ -17,7 +17,13 @@ import {
 import type { BotBubble, BotSession, BotTask, PendingGate } from "@/lib/companyTypes";
 import { ChatMessage, MarkdownText, classify } from "@/components/company/ChatMessage";
 import { GateApproveModal } from "@/components/company/GateApproveModal";
-import { TaskProgressBar, computeTaskSubtaskProgress } from "@/components/company/TaskProgressBar";
+import {
+  TaskProgressBar,
+  appendMarkdownChecklistItem,
+  computeTaskSubtaskProgress,
+  parseMarkdownChecklistItems,
+  toggleMarkdownChecklistItem,
+} from "@/components/company/TaskProgressBar";
 import type { GateDeliveryState } from "@/components/company/GatesBar";
 import { isRiskyTerminalCommand, type RiskyCommandCheck } from "@/lib/devDesk";
 
@@ -124,6 +130,9 @@ const msgs = defineMessages({
   terminalRiskSys: { id: "shell.session.terminal-risk-sys", defaultMessage: "Lệnh tác động trực tiếp đến hệ thống hoặc phân quyền diện rộng.", description: "Lý do cảnh báo lệnh hệ thống nguy hiểm" },
   terminalReadOnlyFallback: { id: "shell.session.terminal-readonly-fallback", defaultMessage: "Backend hiện tại chưa hỗ trợ gửi lệnh trực tiếp vào terminal worker (chế độ chỉ xem).", description: "Thông báo khi backend không hỗ trợ terminal.send" },
   livePausedHint: { id: "shell.session.live-paused", defaultMessage: "Đã tạm dừng làm mới live", description: "Nhãn báo panel đang tạm dừng cập nhật live" },
+  subtaskAddBtn: { id: "shell.session.subtask-add-btn", defaultMessage: "+ Subtask", description: "Nút thêm subtask cho task card" },
+  subtaskInputPh: { id: "shell.session.subtask-input-ph", defaultMessage: "Tên subtask mới…", description: "Placeholder nhập subtask mới trong task card" },
+  subtaskSaveBtn: { id: "shell.session.subtask-save-btn", defaultMessage: "Thêm", description: "Nút lưu subtask mới trong task card" },
 });
 
 export type TaskMsgMeta = {
@@ -231,6 +240,32 @@ function saveCustomPresets(list: SavedTaskPreset[]) {
   }
 }
 
+const TASK_SPEC_OVERRIDES_KEY = "agentos.task_spec_overrides.v1";
+
+function loadTaskSpecOverrides(): Record<string, string> {
+  try {
+    const raw = window.localStorage.getItem(TASK_SPEC_OVERRIDES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === "string") out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveTaskSpecOverrides(next: Record<string, string>): void {
+  try {
+    window.localStorage.setItem(TASK_SPEC_OVERRIDES_KEY, JSON.stringify(next));
+  } catch {
+    /* ignore storage quota failures */
+  }
+}
+
 export type ForwardAiMessagePayload = {
   kind: "chat" | "question";
   body: string;
@@ -306,6 +341,7 @@ export function SessionPanel({
   onScrollTopChange,
   onForwardToTeam,
   onForwardGateToBa,
+  onTasksUpdated,
 }: {
   bot: BotBubble;
   onClose: () => void;
@@ -333,6 +369,7 @@ export function SessionPanel({
   onScrollTopChange?: (scrollTop: number) => void;
   onForwardToTeam?: (payload: ForwardAiMessagePayload) => void;
   onForwardGateToBa?: (gate: PendingGate) => void;
+  onTasksUpdated?: (tasks: BotTask[]) => void;
 }) {
   const sessions: BotSession[] = useMemo(
     () =>
@@ -418,6 +455,7 @@ export function SessionPanel({
   const [presetsOpen, setPresetsOpen] = useState(false);
   const [customPresets, setCustomPresets] = useState<SavedTaskPreset[]>(() => loadSavedPresets());
   const [savingPresetName, setSavingPresetName] = useState("");
+  const [specOverrides, setSpecOverrides] = useState<Record<string, string>>(() => loadTaskSpecOverrides());
   const [width, setWidth] = useState(408);
   const resizing = useRef<{ px: number; startW: number } | null>(null);
   const lastSeen = useRef<string | null>(null);
@@ -615,7 +653,25 @@ export function SessionPanel({
     };
   }, [activeSessionId, bound, panelMode, paused, refreshTasks, refreshTrigger]);
 
-  const allBotTasks = useMemo(() => tasks ?? [], [tasks]);
+  const allBotTasks = useMemo(() => {
+    const base = tasks ?? [];
+    return base.map((tItem) =>
+      specOverrides[tItem.taskId] !== undefined
+        ? { ...tItem, spec: specOverrides[tItem.taskId] }
+        : tItem,
+    );
+  }, [specOverrides, tasks]);
+
+  const onTasksUpdatedRef = useRef(onTasksUpdated);
+  useEffect(() => {
+    onTasksUpdatedRef.current = onTasksUpdated;
+  }, [onTasksUpdated]);
+
+  useEffect(() => {
+    if (tasks && onTasksUpdatedRef.current) {
+      onTasksUpdatedRef.current(allBotTasks);
+    }
+  }, [allBotTasks, tasks]);
   const sessionTasks = useMemo(() => {
     if (sessions.length <= 1) return allBotTasks;
     const exact = allBotTasks.filter(
@@ -867,6 +923,34 @@ export function SessionPanel({
       setBusyTaskId(null);
     }
   }, [refreshTasks]);
+
+  const applyTaskChecklistSpec = useCallback((task: BotTask, nextSpec: string) => {
+    setSpecOverrides((prev) => {
+      const updated = { ...prev, [task.taskId]: nextSpec };
+      saveTaskSpecOverrides(updated);
+      return updated;
+    });
+    setTasks((prev) =>
+      prev
+        ? prev.map((tk) => (tk.taskId === task.taskId ? { ...tk, spec: nextSpec } : tk))
+        : prev,
+    );
+    if (QUEUED_TASK_STATUSES.has(task.status)) {
+      void updateTask(task.taskId, { spec: nextSpec }).catch(() => {
+        // Keep optimistic local override if task status transitioned mid-flight
+      });
+    }
+  }, []);
+
+  const handleToggleTaskChecklist = useCallback((task: BotTask, itemIndex: number) => {
+    const nextSpec = toggleMarkdownChecklistItem(task.spec || "", itemIndex);
+    applyTaskChecklistSpec(task, nextSpec);
+  }, [applyTaskChecklistSpec]);
+
+  const handleAddTaskChecklist = useCallback((task: BotTask, label: string) => {
+    const nextSpec = appendMarkdownChecklistItem(task.spec || "", label);
+    applyTaskChecklistSpec(task, nextSpec);
+  }, [applyTaskChecklistSpec]);
 
   const handleCancelTask = useCallback(async (task: BotTask) => {
     setBusyTaskId(task.taskId);
@@ -1230,12 +1314,14 @@ export function SessionPanel({
             {activeTask && (
               <TaskCardItem
                 task={activeTask}
-                allTasks={tasks ?? []}
+                allTasks={allBotTasks}
                 busy={busyTaskId === activeTask.taskId}
                 onJumpToChat={jumpToTaskInChat}
                 onRetry={handleRetryTask}
                 onForceDispatch={handleForceDispatchTask}
                 onSaveEdit={handleSaveTaskEdit}
+                onToggleChecklist={handleToggleTaskChecklist}
+                onAddChecklist={handleAddTaskChecklist}
                 onCancel={handleCancelTask}
               />
             )}
@@ -1248,12 +1334,14 @@ export function SessionPanel({
               <TaskCardItem
                 key={task.taskId}
                 task={task}
-                allTasks={tasks ?? []}
+                allTasks={allBotTasks}
                 busy={busyTaskId === task.taskId}
                 onJumpToChat={jumpToTaskInChat}
                 onRetry={handleRetryTask}
                 onForceDispatch={handleForceDispatchTask}
                 onSaveEdit={handleSaveTaskEdit}
+                onToggleChecklist={handleToggleTaskChecklist}
+                onAddChecklist={handleAddTaskChecklist}
                 onCancel={handleCancelTask}
               />
             ))}
@@ -1266,12 +1354,14 @@ export function SessionPanel({
               <TaskCardItem
                 key={task.taskId}
                 task={task}
-                allTasks={tasks ?? []}
+                allTasks={allBotTasks}
                 busy={busyTaskId === task.taskId}
                 onJumpToChat={jumpToTaskInChat}
                 onRetry={handleRetryTask}
                 onForceDispatch={handleForceDispatchTask}
                 onSaveEdit={handleSaveTaskEdit}
+                onToggleChecklist={handleToggleTaskChecklist}
+                onAddChecklist={handleAddTaskChecklist}
                 onCancel={handleCancelTask}
               />
             ))}
@@ -1841,6 +1931,8 @@ function TaskCardItem({
   onRetry,
   onForceDispatch,
   onSaveEdit,
+  onToggleChecklist,
+  onAddChecklist,
   onCancel,
 }: {
   task: BotTask;
@@ -1850,15 +1942,29 @@ function TaskCardItem({
   onRetry: (task: BotTask) => Promise<void>;
   onForceDispatch: (task: BotTask) => Promise<void>;
   onSaveEdit: (taskId: string, patch: { title?: string; spec?: string }) => Promise<void>;
+  onToggleChecklist?: (task: BotTask, index: number) => void;
+  onAddChecklist?: (task: BotTask, label: string) => void;
   onCancel: (task: BotTask) => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
   const [editTitle, setEditTitle] = useState(task.title);
   const [editSpec, setEditSpec] = useState(task.spec || "");
+  const [addingSubtask, setAddingSubtask] = useState(false);
+  const [subtaskDraft, setSubtaskDraft] = useState("");
   const isQueued = QUEUED_TASK_STATUSES.has(task.status);
   const isActive = ACTIVE_TASK_STATUSES.has(task.status);
   const isFailed = task.status === "failed";
+  const checklistItems = useMemo(() => parseMarkdownChecklistItems(task.spec), [task.spec]);
   const subtaskProgress = useMemo(() => computeTaskSubtaskProgress(task, allTasks), [allTasks, task]);
+
+  const handleSubmitSubtask = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = subtaskDraft.trim();
+    if (!clean) return;
+    onAddChecklist?.(task, clean);
+    setSubtaskDraft("");
+    setAddingSubtask(false);
+  };
 
   return (
     <div className="bbgo-botd-task" data-status={task.status} data-testid={`task-card-${task.taskId}`}>
@@ -1919,10 +2025,60 @@ function TaskCardItem({
         </form>
       ) : (
         <>
-          {task.spec && task.spec !== task.title && (
+          {task.spec && task.spec !== task.title && checklistItems.length === 0 && (
             <p className="bbgo-muted mt-1 text-xs">
               {task.spec.length > 200 ? `${task.spec.slice(0, 200)}…` : task.spec}
             </p>
+          )}
+          {checklistItems.length > 0 && (
+            <div className="mt-1.5 space-y-1 rounded-md border border-white/10 bg-black/20 p-1.5" data-testid={`task-subtasks-${task.taskId}`}>
+              {checklistItems.map((item) => (
+                <label
+                  key={item.index}
+                  className="flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 text-[11px] hover:bg-white/[0.05]"
+                >
+                  <input
+                    type="checkbox"
+                    checked={item.checked}
+                    onChange={() => onToggleChecklist?.(task, item.index)}
+                    data-testid={`task-subtask-check-${task.taskId}-${item.index}`}
+                    className="h-3.5 w-3.5 shrink-0 accent-sky-400"
+                  />
+                  <span className={item.checked ? "text-slate-500 line-through" : "text-slate-200"}>
+                    {item.text}
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
+          {addingSubtask && (
+            <form onSubmit={handleSubmitSubtask} className="mt-1.5 flex items-center gap-1">
+              <input
+                value={subtaskDraft}
+                onChange={(e) => setSubtaskDraft(e.target.value)}
+                placeholder={t(msgs.subtaskInputPh)}
+                data-testid={`task-subtask-input-${task.taskId}`}
+                className="min-w-0 flex-1 rounded border border-white/15 bg-black/30 px-2 py-0.5 text-[11px] text-slate-100 outline-none focus:border-sky-400/60"
+              />
+              <button
+                type="submit"
+                disabled={!subtaskDraft.trim()}
+                data-testid={`task-subtask-save-${task.taskId}`}
+                className="bbgo-task-mini-btn is-accent"
+              >
+                {t(msgs.subtaskSaveBtn)}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAddingSubtask(false);
+                  setSubtaskDraft("");
+                }}
+                className="bbgo-task-mini-btn"
+              >
+                {"×"}
+              </button>
+            </form>
           )}
           {task.depTitles && task.depTitles.length > 0 && (
             <p className="bbgo-muted mt-1 text-xs">
@@ -1949,6 +2105,16 @@ function TaskCardItem({
             </p>
           )}
           <div className="bbgo-task-actions mt-1.5 flex flex-wrap items-center gap-1.5">
+            {onAddChecklist && !addingSubtask && (
+              <button
+                type="button"
+                onClick={() => setAddingSubtask(true)}
+                data-testid={`task-subtask-add-btn-${task.taskId}`}
+                className="bbgo-task-mini-btn"
+              >
+                {t(msgs.subtaskAddBtn)}
+              </button>
+            )}
             {isFailed && (
               <button
                 type="button"

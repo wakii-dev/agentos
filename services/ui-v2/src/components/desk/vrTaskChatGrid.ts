@@ -6,6 +6,12 @@ export const MAX_VISIBLE_TASK_CHATS = 6;
 export type TaskChatSource = "firebase" | "jira" | "ai";
 export type TaskChatTabId = "team" | "ai";
 
+export interface TaskSubtaskItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
 export interface TaskChatPanelItem {
   id: string;
   source: TaskChatSource;
@@ -19,6 +25,7 @@ export interface TaskChatPanelItem {
   linkedGateQuestion?: string;
   activeTab?: TaskChatTabId;
   openBlockers?: number;
+  subtasks?: TaskSubtaskItem[];
   minimized: boolean;
   lastActiveAt: number;
 }
@@ -189,6 +196,57 @@ export function closeTaskChatPanel(
   return panels.filter((p) => p.id !== id);
 }
 
+export function addTaskPanelSubtask(
+  panels: TaskChatPanelItem[],
+  panelId: string,
+  text: string,
+): TaskChatPanelItem[] {
+  const clean = text.replace(/\s+/g, " ").trim().slice(0, 160);
+  if (!clean) return panels;
+  const subId = `sub_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  return panels.map((p) => {
+    if (p.id !== panelId) return p;
+    const prev = p.subtasks ?? [];
+    if (prev.length >= 30) return p;
+    return {
+      ...p,
+      subtasks: [...prev, { id: subId, text: clean, done: false }],
+    };
+  });
+}
+
+export function toggleTaskPanelSubtask(
+  panels: TaskChatPanelItem[],
+  panelId: string,
+  subtaskId: string,
+): TaskChatPanelItem[] {
+  return panels.map((p) =>
+    p.id === panelId
+      ? {
+          ...p,
+          subtasks: (p.subtasks ?? []).map((s) =>
+            s.id === subtaskId ? { ...s, done: !s.done } : s,
+          ),
+        }
+      : p,
+  );
+}
+
+export function removeTaskPanelSubtask(
+  panels: TaskChatPanelItem[],
+  panelId: string,
+  subtaskId: string,
+): TaskChatPanelItem[] {
+  return panels.map((p) =>
+    p.id === panelId
+      ? {
+          ...p,
+          subtasks: (p.subtasks ?? []).filter((s) => s.id !== subtaskId),
+        }
+      : p,
+  );
+}
+
 export function partitionTaskChatPanels(panels: TaskChatPanelItem[]): {
   visible: TaskChatPanelItem[];
   minimized: TaskChatPanelItem[];
@@ -235,27 +293,50 @@ function homeDesktopStorageKey(userKey?: string | null): string {
   return `agentos.desk_os.home.v2.${(userKey || "anon").trim().toLowerCase()}`;
 }
 
+export function sanitizePanelSubtasks(raw: unknown): TaskSubtaskItem[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const seen = new Set<string>();
+  const out: TaskSubtaskItem[] = [];
+  for (let idx = 0; idx < raw.length; idx += 1) {
+    if (out.length >= 30) break;
+    const item = raw[idx];
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Partial<TaskSubtaskItem>;
+    const text = typeof rec.text === "string" ? rec.text.replace(/\s+/g, " ").trim().slice(0, 160) : "";
+    if (!text) continue;
+    const id = typeof rec.id === "string" && rec.id.trim() ? rec.id.trim().slice(0, 64) : `sub_${idx}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, text, done: Boolean(rec.done) });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
 export function sanitizeTaskChatPanels(raw: unknown): TaskChatPanelItem[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .filter((x): x is TaskChatPanelItem => Boolean(x && typeof x.id === "string" && typeof x.title === "string"))
     .slice(0, 18)
-    .map((x) => ({
-      id: x.id,
-      source: x.source === "jira" || x.source === "ai" ? x.source : "firebase",
-      title: x.title.slice(0, 120),
-      jiraKey: typeof x.jiraKey === "string" ? x.jiraKey.slice(0, 32) : undefined,
-      threadId: typeof x.threadId === "string" ? x.threadId.slice(0, 64) : undefined,
-      botId: typeof x.botId === "string" ? x.botId.slice(0, 64) : undefined,
-      sessionId: typeof x.sessionId === "string" ? x.sessionId.slice(0, 64) : undefined,
-      linkedGateId: typeof x.linkedGateId === "string" ? x.linkedGateId.slice(0, 64) : undefined,
-      linkedGateQuestionId: typeof x.linkedGateQuestionId === "string" ? x.linkedGateQuestionId.slice(0, 64) : undefined,
-      linkedGateQuestion: typeof x.linkedGateQuestion === "string" ? x.linkedGateQuestion.slice(0, 500) : undefined,
-      activeTab: x.activeTab === "ai" || x.activeTab === "team" ? x.activeTab : undefined,
-      openBlockers: typeof x.openBlockers === "number" ? Math.max(0, x.openBlockers) : 0,
-      minimized: Boolean(x.minimized),
-      lastActiveAt: typeof x.lastActiveAt === "number" ? x.lastActiveAt : 0,
-    }));
+    .map((x) => {
+      const subtasks = sanitizePanelSubtasks(x.subtasks);
+      return {
+        id: x.id,
+        source: x.source === "jira" || x.source === "ai" ? x.source : "firebase",
+        title: x.title.slice(0, 120),
+        jiraKey: typeof x.jiraKey === "string" ? x.jiraKey.slice(0, 32) : undefined,
+        threadId: typeof x.threadId === "string" ? x.threadId.slice(0, 64) : undefined,
+        botId: typeof x.botId === "string" ? x.botId.slice(0, 64) : undefined,
+        sessionId: typeof x.sessionId === "string" ? x.sessionId.slice(0, 64) : undefined,
+        linkedGateId: typeof x.linkedGateId === "string" ? x.linkedGateId.slice(0, 64) : undefined,
+        linkedGateQuestionId: typeof x.linkedGateQuestionId === "string" ? x.linkedGateQuestionId.slice(0, 64) : undefined,
+        linkedGateQuestion: typeof x.linkedGateQuestion === "string" ? x.linkedGateQuestion.slice(0, 500) : undefined,
+        activeTab: x.activeTab === "ai" || x.activeTab === "team" ? x.activeTab : undefined,
+        openBlockers: typeof x.openBlockers === "number" ? Math.max(0, x.openBlockers) : 0,
+        ...(subtasks ? { subtasks } : {}),
+        minimized: Boolean(x.minimized),
+        lastActiveAt: typeof x.lastActiveAt === "number" ? x.lastActiveAt : 0,
+      };
+    });
 }
 
 export function loadTaskChatPanels(userKey?: string | null): TaskChatPanelItem[] {

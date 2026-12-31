@@ -184,4 +184,61 @@ describe("GateApproveModal", () => {
       "Remote environment diff is not accessible locally",
     );
   });
+
+  it("quotes clicked Unified and Split diff lines directly into the confirmation note", async () => {
+    fetchGateDiffSummaryMock.mockResolvedValue({
+      available: true,
+      gateId: "gate-diff-1",
+      repoPath: "/repos/payments",
+      repoName: "payments",
+      branch: "feat/pay-101",
+      totalFiles: 1,
+      insertions: 2,
+      deletions: 1,
+      files: [{ path: "src/retry.ts", status: "M", insertions: 2, deletions: 1 }],
+      patchExcerpt: [
+        "diff --git a/src/retry.ts b/src/retry.ts",
+        "@@ -10,1 +10,2 @@",
+        "-const max = 2;",
+        "+const max = 5;",
+        "+const backoff = 100;",
+      ].join("\n"),
+      truncated: false,
+    });
+
+    const onConfirm = vi.fn(async () => {});
+    render(
+      <GateApproveModal
+        gate={sampleGate}
+        resolution="approve"
+        onCancel={vi.fn()}
+        onConfirm={onConfirm}
+      />,
+    );
+
+    const unifiedLine = await screen.findByTestId("gate-diff-quote-src/retry.ts-2");
+    fireEvent.click(unifiedLine);
+
+    const noteInput = screen.getByTestId("gate-approve-note-input") as HTMLTextAreaElement;
+    expect(noteInput.value).toBe("[src/retry.ts:L10] `const max = 5;`");
+    expect(screen.getByTestId("gate-approve-quoted-badge").textContent).toContain("src/retry.ts:L10");
+
+    // Switch to Split view and click second added line on right pane
+    fireEvent.click(screen.getByTestId("gate-approve-mode-split"));
+    const splitRightCell = screen.getByTestId("gate-diff-quote-src/retry.ts-2-right");
+    fireEvent.click(splitRightCell);
+
+    expect(noteInput.value).toBe(
+      "[src/retry.ts:L10] `const max = 5;`\n[src/retry.ts:L11] `const backoff = 100;`",
+    );
+
+    fireEvent.click(screen.getByTestId("gate-approve-confirm"));
+    await vi.waitFor(() => {
+      expect(onConfirm).toHaveBeenCalledWith(
+        sampleGate,
+        "approve",
+        "[src/retry.ts:L10] `const max = 5;`\n[src/retry.ts:L11] `const backoff = 100;`",
+      );
+    });
+  });
 });

@@ -46,6 +46,7 @@ import {
   BA_DEV_WORKFLOW_PHASES,
 } from "./vrBaDevWorkflow";
 import { BaDevPhaseStepper, BaDevWorkflowBlueprint } from "./VRBaDevWorkflowView";
+import { toggleMarkdownChecklistItem } from "@/components/company/TaskProgressBar";
 
 export interface ExternalTeamPrefill {
   version: number;
@@ -100,6 +101,108 @@ function roleBadgeClass(role: TeamRole): string {
     case "qa":
       return "bg-emerald-500/20 text-emerald-200 border-emerald-400/30";
   }
+}
+
+const MSG_CHECKLIST_LINE_RE = /^\s*(?:[-*+]|\d+\.)\s+\[([ xX])\]\s+(.+)$/;
+
+function loadMessageBodyOverrides(threadId: string): Record<string, string> {
+  try {
+    const raw = window.localStorage.getItem(`agentos.badev.msg_checks.${threadId}`);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === "string") out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveMessageBodyOverrides(threadId: string, next: Record<string, string>): void {
+  try {
+    window.localStorage.setItem(`agentos.badev.msg_checks.${threadId}`, JSON.stringify(next));
+  } catch {
+    /* ignore storage quota failures */
+  }
+}
+
+interface ParsedMessageLine {
+  line: string;
+  checklist?: {
+    itemIdx: number;
+    checked: boolean;
+    text: string;
+  };
+}
+
+function parseInteractiveMessageLines(body: string): { hasChecklist: boolean; parsed: ParsedMessageLine[] } {
+  let checkIdx = 0;
+  const parsed = body.split(/\r?\n/).map((line) => {
+    const match = MSG_CHECKLIST_LINE_RE.exec(line);
+    if (!match) return { line };
+    const itemIdx = checkIdx;
+    checkIdx += 1;
+    return {
+      line,
+      checklist: {
+        itemIdx,
+        checked: match[1].toLowerCase() === "x",
+        text: match[2],
+      },
+    };
+  });
+  return { hasChecklist: checkIdx > 0, parsed };
+}
+
+function InteractiveMessageBody({
+  msgId,
+  body,
+  onToggleChecklist,
+  textClassName = "text-slate-100",
+}: {
+  msgId: string;
+  body: string;
+  onToggleChecklist: (itemIndex: number) => void;
+  textClassName?: string;
+}) {
+  const { hasChecklist, parsed } = parseInteractiveMessageLines(body);
+  if (!hasChecklist) {
+    return <div className={`whitespace-pre-wrap text-[11px] ${textClassName}`}>{body}</div>;
+  }
+  return (
+    <div className={`space-y-0.5 text-[11px] ${textClassName}`}>
+      {parsed.map((entry, i) => {
+        const cl = entry.checklist;
+        if (!cl) {
+          return (
+            <div key={i} className="whitespace-pre-wrap">
+              {entry.line || "\u00A0"}
+            </div>
+          );
+        }
+        return (
+          <label
+            key={i}
+            className="flex cursor-pointer items-start gap-1.5 rounded px-1 py-0.5 hover:bg-white/[0.06]"
+          >
+            <input
+              type="checkbox"
+              checked={cl.checked}
+              onChange={() => onToggleChecklist(cl.itemIdx)}
+              data-testid={`badev-msg-check-${msgId}-${cl.itemIdx}`}
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-sky-400"
+            />
+            <span className={cl.checked ? "text-slate-500 line-through" : textClassName}>
+              {cl.text}
+            </span>
+          </label>
+        );
+      })}
+    </div>
+  );
 }
 
 function formatReadableError(err: unknown): string {
@@ -188,7 +291,8 @@ function VRBaDevChatInner({
   const [messages, setMessages] = useState<BaDevMessage[]>([]);
   const [memberProfiles, setMemberProfiles] = useState<Record<string, UserPublicProfile>>({});
 
-  const [createOpen, setCreateOpen] = useState(Boolean(defaultTitle || defaultJiraKey) && !initialThreadId);
+  const hasTaskContext = Boolean(defaultTitle.trim() || defaultJiraKey.trim());
+  const [createOpen, setCreateOpen] = useState(hasTaskContext && !initialThreadId);
   const [listView, setListView] = useState<"threads" | "workflow">("threads");
   const [signedOutWorkflow, setSignedOutWorkflow] = useState(false);
   const [exportedMd, setExportedMd] = useState(false);
@@ -211,6 +315,9 @@ function VRBaDevChatInner({
   const [resolvingMsgId, setResolvingMsgId] = useState<string | null>(null);
   const [resolveOption, setResolveOption] = useState<ResolutionOption>("A");
   const [resolveNote, setResolveNote] = useState("");
+  const [msgBodyOverrides, setMsgBodyOverrides] = useState<Record<string, string>>(() =>
+    initialThreadId ? loadMessageBodyOverrides(initialThreadId) : {},
+  );
 
   const streamEndRef = useRef<HTMLDivElement>(null);
   const lastPrefillVersionRef = useRef(0);
@@ -302,6 +409,14 @@ function VRBaDevChatInner({
   );
 
   useEffect(() => {
+    if (!activeThreadId) {
+      setMsgBodyOverrides({});
+      return;
+    }
+    setMsgBodyOverrides(loadMessageBodyOverrides(activeThreadId));
+  }, [activeThreadId]);
+
+  useEffect(() => {
     if (!activeThreadId || !user) {
       setMessages([]);
       return undefined;
@@ -310,14 +425,27 @@ function VRBaDevChatInner({
       activeThreadId,
       (list) => {
         setMessages(list);
-        onMessagesLoaded?.(activeThreadId, list);
       },
       (err) => {
         setUiError(formatReadableError(err));
       },
     );
     return () => unsub();
-  }, [activeThreadId, user, onMessagesLoaded]);
+  }, [activeThreadId, user]);
+
+  const effectiveMessages = useMemo(
+    () =>
+      messages.map((m) =>
+        msgBodyOverrides[m.id] !== undefined ? { ...m, body: msgBodyOverrides[m.id] } : m,
+      ),
+    [messages, msgBodyOverrides],
+  );
+
+  useEffect(() => {
+    if (activeThreadId && user) {
+      onMessagesLoaded?.(activeThreadId, effectiveMessages);
+    }
+  }, [activeThreadId, effectiveMessages, onMessagesLoaded, user]);
 
   useEffect(() => {
     streamEndRef.current?.scrollIntoView({ block: "end" });
@@ -347,23 +475,33 @@ function VRBaDevChatInner({
     };
   }, [inviteOpen, activeThread, memberProfiles]);
 
+  const handleToggleMessageChecklist = (msg: BaDevMessage, itemIdx: number) => {
+    if (!activeThreadId) return;
+    const nextBody = toggleMarkdownChecklistItem(msg.body, itemIdx);
+    setMsgBodyOverrides((prev) => {
+      const updated = { ...prev, [msg.id]: nextBody };
+      saveMessageBodyOverrides(activeThreadId, updated);
+      return updated;
+    });
+  };
+
   const lockedDecisionCount = useMemo(
     () =>
-      messages.filter(
+      effectiveMessages.filter(
         (m) => m.kind === "decision" || (m.kind === "question" && m.resolutionStatus === "resolved"),
       ).length,
-    [messages],
+    [effectiveMessages],
   );
 
   const filteredMessages = useMemo(() => {
     if (filter === "open_qa") {
-      return messages.filter((m) => m.kind === "question" && m.resolutionStatus === "open");
+      return effectiveMessages.filter((m) => m.kind === "question" && m.resolutionStatus === "open");
     }
     if (filter === "decisions") {
-      return messages.filter((m) => m.kind === "decision" || (m.kind === "question" && m.resolutionStatus === "resolved"));
+      return effectiveMessages.filter((m) => m.kind === "decision" || (m.kind === "question" && m.resolutionStatus === "resolved"));
     }
-    return messages;
-  }, [messages, filter]);
+    return effectiveMessages;
+  }, [effectiveMessages, filter]);
 
   const handleSignIn = async () => {
     setSigningIn(true);
@@ -405,11 +543,16 @@ function VRBaDevChatInner({
   const handleCreateThread = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
+    const cleanTitle = newTitle.trim();
+    const cleanJiraKey = newJiraKey.trim().toUpperCase();
+    if (!cleanTitle) return;
+    if (!hasTaskContext && !cleanJiraKey) {
+      setUiError(t(baDevChatMsgs.taskRequiredErr));
+      return;
+    }
     setBusy(true);
     setUiError("");
     try {
-      const cleanTitle = newTitle.trim();
-      const cleanJiraKey = newJiraKey.trim().toUpperCase();
       const id = await createBaDevThread({
         user,
         title: cleanTitle,
@@ -469,7 +612,7 @@ function VRBaDevChatInner({
 
   const handleExportJiraMarkdown = async () => {
     if (!activeThread) return;
-    const md = buildJiraDecisionMarkdown(activeThread, messages);
+    const md = buildJiraDecisionMarkdown(activeThread, effectiveMessages);
     try {
       await window.navigator.clipboard?.writeText(md);
       setExportedMd(true);
@@ -761,6 +904,7 @@ function VRBaDevChatInner({
                     onChange={(e) => setNewTitle(e.target.value)}
                     maxLength={120}
                     placeholder={t(baDevChatMsgs.newTitlePh)}
+                    data-testid="badev-new-title-input"
                     className="rounded border border-white/12 bg-[#0d1527] px-2 py-1 text-[10.5px] text-slate-100 outline-none"
                   />
                   <div className="flex gap-1">
@@ -769,16 +913,23 @@ function VRBaDevChatInner({
                       onChange={(e) => setNewJiraKey(e.target.value.toUpperCase())}
                       maxLength={32}
                       placeholder={t(baDevChatMsgs.newJiraPh)}
+                      data-testid="badev-new-jira-input"
                       className="min-w-0 flex-1 rounded border border-white/12 bg-[#0d1527] px-2 py-1 font-mono text-[10px] uppercase text-slate-100 outline-none"
                     />
                     <button
                       type="submit"
-                      disabled={busy || !newTitle.trim()}
+                      disabled={busy || !newTitle.trim() || (!hasTaskContext && !newJiraKey.trim())}
+                      data-testid="badev-create-submit"
                       className="rounded border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-1 text-[10.5px] font-semibold text-emerald-100 disabled:opacity-50"
                     >
                       {t(baDevChatMsgs.createSubmit)}
                     </button>
                   </div>
+                  {!hasTaskContext && !newJiraKey.trim() && (
+                    <div className="text-[9.5px] text-amber-300/90" data-testid="badev-jira-required-hint">
+                      {t(baDevChatMsgs.jiraRequiredHint)}
+                    </div>
+                  )}
                 </form>
               )}
 
@@ -922,7 +1073,7 @@ function VRBaDevChatInner({
           {/* Interactive 5-phase · 2-Gate Workflow Stepper */}
           <BaDevPhaseStepper
             thread={activeThread}
-            messageCount={messages.length}
+            messageCount={effectiveMessages.length}
             busy={busy}
             exported={exportedMd}
             onMarkResolved={() => void handleSetThreadStatus("resolved")}
@@ -1064,7 +1215,11 @@ function VRBaDevChatInner({
                         </div>
                         <span className="text-slate-500">{formatBaDevTimestamp(msg.createdAt)}</span>
                       </div>
-                      <div className="whitespace-pre-wrap text-[11px] text-slate-100">{msg.body}</div>
+                      <InteractiveMessageBody
+                        msgId={msg.id}
+                        body={msg.body}
+                        onToggleChecklist={(idx) => handleToggleMessageChecklist(msg, idx)}
+                      />
                       {(msg.optionA || msg.optionB) && (
                         <div className="grid grid-cols-1 gap-0.5 text-[10px] text-slate-300">
                           {msg.optionA && (
@@ -1191,7 +1346,12 @@ function VRBaDevChatInner({
                         <span className="font-semibold text-emerald-200">{t(baDevChatMsgs.decisionHeader, { name: msg.senderName })}</span>
                         <span className="text-slate-500">{formatBaDevTimestamp(msg.createdAt)}</span>
                       </div>
-                      <div className="whitespace-pre-wrap text-[11px] text-emerald-50">{msg.body}</div>
+                      <InteractiveMessageBody
+                        msgId={msg.id}
+                        body={msg.body}
+                        onToggleChecklist={(idx) => handleToggleMessageChecklist(msg, idx)}
+                        textClassName="text-emerald-50"
+                      />
                       {(onForwardToAi || onSendContextToCenter) && (
                         <div className="flex justify-end">
                           <button
@@ -1236,7 +1396,11 @@ function VRBaDevChatInner({
                       </div>
                       <span className="text-slate-500">{formatBaDevTimestamp(msg.createdAt)}</span>
                     </div>
-                    <div className="whitespace-pre-wrap text-[11px] text-slate-100">{msg.body}</div>
+                    <InteractiveMessageBody
+                      msgId={msg.id}
+                      body={msg.body}
+                      onToggleChecklist={(idx) => handleToggleMessageChecklist(msg, idx)}
+                    />
                     {meetUrl && (
                       <div className="mt-1.5 flex items-center gap-1.5 border-t border-emerald-400/20 pt-1.5">
                         <a
