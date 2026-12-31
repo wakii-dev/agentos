@@ -1,0 +1,183 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
+import { VRDeskOSWorkspace, type VRDeskOSWorkspaceProps } from "./VRDeskOSWorkspace";
+import { saveTaskChatPanels, type TaskChatPanelItem } from "./vrTaskChatGrid";
+
+vi.mock("./VRBaDevChatWidgetBody", () => ({
+  VRBaDevChatWidgetBody: ({ defaultTitle, defaultJiraKey }: { defaultTitle?: string; defaultJiraKey?: string }) => (
+    <div data-testid="mock-badev-body">{`${defaultJiraKey ?? ""}:${defaultTitle ?? ""}`}</div>
+  ),
+}));
+
+vi.mock("./VRJiraSyncWidgetBody", () => ({
+  VRJiraSyncWidgetBody: ({
+    onSendIssueToCenter,
+  }: {
+    onSendIssueToCenter?: (prompt: string, issue: { key: string; summary: string }) => void;
+  }) => (
+    <button
+      type="button"
+      data-testid="mock-jira-open-issue"
+      onClick={() => onSendIssueToCenter?.("prompt", { key: "PAY-42", summary: "Tối ưu thanh toán QR" })}
+    >
+      PAY-42
+    </button>
+  ),
+}));
+
+vi.mock("@/components/company/SessionPanel", () => ({
+  SessionPanel: ({ bot }: { bot: BotBubble }) => <div data-testid="mock-session-panel">{bot.name}</div>,
+}));
+
+const sampleBot: BotBubble = {
+  id: "bot-alpha",
+  name: "Alpha Dev",
+  kind: "chat",
+  repo: "agentos",
+  status: "working",
+};
+
+const sampleGate: PendingGate = {
+  gateId: "gate-1",
+  runId: "run-1",
+  taskId: "task-1",
+  question: "Duyệt deploy?",
+  options: ["approve", "reject"],
+  createdAt: null,
+  botId: "bot-alpha",
+  botName: "Alpha Dev",
+};
+
+const sampleTask: BotTask = {
+  taskId: "task-1",
+  title: "Fix webhook",
+  spec: "Investigate webhook retry failure",
+  status: "failed",
+  deps: [],
+  result: null,
+  runId: "run-1",
+};
+
+function makeProps(overrides: Partial<VRDeskOSWorkspaceProps> = {}): VRDeskOSWorkspaceProps {
+  return {
+    userKey: "dev@example.com",
+    displayUserName: "An",
+    clockText: "09:30",
+    bots: [sampleBot],
+    gates: [sampleGate],
+    companyTasks: [sampleTask],
+    sentGateIds: new Set<string>(),
+    gateDeliveries: {},
+    sessionToBotId: new Map<string, string>(),
+    onResolveGate: vi.fn(async () => {}),
+    onOpenTicket: vi.fn(),
+    todos: [{ id: "t1", text: "Review spec", done: false }],
+    onAddTodo: vi.fn(),
+    onToggleTodo: vi.fn(),
+    onDeleteTodo: vi.fn(),
+    onClearDoneTodos: vi.fn(),
+    notes: "Ghi chú ca sáng",
+    onChangeNotes: vi.fn(),
+    timerSeconds: 1500,
+    timerRunning: false,
+    timerDurationMin: 25,
+    onSelectTimerDuration: vi.fn(),
+    onToggleTimer: vi.fn(),
+    onResetTimer: vi.fn(),
+    customWidgetCount: 2,
+    onOpenWidgetGallery: vi.fn(),
+    onOpenBulkLauncher: vi.fn(),
+    onOpenBriefing: vi.fn(),
+    onOpenPalette: vi.fn(),
+    onOpenDeskSettings: vi.fn(),
+    onSwitchToVR3D: vi.fn(),
+    onSwitchTo2D: vi.fn(),
+    onNotify: vi.fn(),
+    ...overrides,
+  };
+}
+
+function makePanel(n: number, overrides: Partial<TaskChatPanelItem> = {}): TaskChatPanelItem {
+  return {
+    id: `tc_${n}`,
+    source: "firebase",
+    title: `Task ${n}`,
+    minimized: false,
+    lastActiveAt: n * 1000,
+    ...overrides,
+  };
+}
+
+describe("VRDeskOSWorkspace", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("renders Home screen launcher badges, widgets, and opens a Jira issue straight into the Work grid", () => {
+    const props = makeProps({ initialScreen: "home" });
+    render(<VRDeskOSWorkspace {...props} />);
+
+    expect(screen.getByTestId("desk-os-home-screen")).toBeTruthy();
+    expect(screen.getByTestId("desk-os-badge-app-gates").textContent).toBe("1");
+    expect(screen.getByTestId("desk-os-badge-app-todo").textContent).toBe("1");
+    expect(screen.getByTestId("desk-os-badge-app-briefing").textContent).toBe("1");
+
+    fireEvent.click(screen.getByTestId("desk-os-app-widgets"));
+    expect(props.onOpenWidgetGallery).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId("mock-jira-open-issue"));
+    expect(screen.getByTestId("desk-os-chat-grid")).toBeTruthy();
+    expect(screen.getByTestId("desk-os-panel-jira_PAY-42").getAttribute("data-col-span")).toBe("6");
+  });
+
+  it("reflows dynamic 1-4 layouts, minimizes to Messenger dock, restores, and toggles maximize", () => {
+    saveTaskChatPanels("dev@example.com", [makePanel(1), makePanel(2), makePanel(3), makePanel(4)]);
+    render(<VRDeskOSWorkspace {...makeProps()} />);
+
+    const grid = screen.getByTestId("desk-os-chat-grid");
+    expect(grid.getAttribute("data-layout-count")).toBe("4");
+    expect(screen.getByTestId("desk-os-panel-tc_1").getAttribute("data-col-span")).toBe("2");
+    expect(screen.getByTestId("desk-os-panel-tc_4").getAttribute("data-col-span")).toBe("6");
+
+    // Minimize panel 4 -> reflows to 3 equal columns
+    fireEvent.click(screen.getByTestId("desk-os-min-tc_4"));
+    expect(screen.getByTestId("desk-os-chat-grid").getAttribute("data-layout-count")).toBe("3");
+    expect(screen.getByTestId("desk-os-panel-tc_1").getAttribute("data-col-span")).toBe("2");
+    expect(screen.getByTestId("desk-os-messenger-dock")).toBeTruthy();
+    expect(screen.getByTestId("desk-os-bubble-tc_4")).toBeTruthy();
+
+    // Maximize panel 1 temporarily -> expands to full 6 columns, toggle again restores 3
+    fireEvent.click(screen.getByTestId("desk-os-max-tc_1"));
+    expect(screen.getByTestId("desk-os-panel-tc_1").getAttribute("data-col-span")).toBe("6");
+    expect(screen.queryByTestId("desk-os-panel-tc_2")).toBeNull();
+    fireEvent.click(screen.getByTestId("desk-os-max-tc_1"));
+    expect(screen.getByTestId("desk-os-panel-tc_2")).toBeTruthy();
+
+    // Restore from Messenger bubble -> back to 4 (3+1)
+    fireEvent.click(screen.getByTestId("desk-os-bubble-tc_4"));
+    expect(screen.getByTestId("desk-os-chat-grid").getAttribute("data-layout-count")).toBe("4");
+    expect(screen.queryByTestId("desk-os-messenger-dock")).toBeNull();
+  });
+
+  it("auto-minimizes the oldest visible chat into the Messenger dock when opening a 7th panel", () => {
+    const onNotify = vi.fn();
+    saveTaskChatPanels("dev@example.com", [
+      makePanel(1),
+      makePanel(2),
+      makePanel(3),
+      makePanel(4),
+      makePanel(5),
+      makePanel(6),
+    ]);
+    render(<VRDeskOSWorkspace {...makeProps({ onNotify })} />);
+
+    fireEvent.click(screen.getByTestId("desk-os-add-task-btn"));
+    fireEvent.change(screen.getByTestId("desk-os-new-title"), { target: { value: "Task 7" } });
+    fireEvent.click(screen.getByTestId("desk-os-create-submit"));
+
+    expect(screen.getByTestId("desk-os-chat-grid").getAttribute("data-layout-count")).toBe("6");
+    expect(screen.getByTestId("desk-os-bubble-tc_1")).toBeTruthy();
+    expect(onNotify).toHaveBeenCalledTimes(1);
+  });
+});

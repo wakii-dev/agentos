@@ -325,14 +325,17 @@ function VRBaDevChatInner({
     setBusy(true);
     setUiError("");
     try {
+      const cleanTitle = newTitle.trim();
+      const cleanJiraKey = newJiraKey.trim().toUpperCase();
       const id = await createBaDevThread({
         user,
-        title: newTitle,
-        jiraKey: newJiraKey,
+        title: cleanTitle,
+        jiraKey: cleanJiraKey,
       });
       setNewTitle("");
       setCreateOpen(false);
       setActiveThreadId(id);
+      onThreadCreated?.(id, cleanTitle, cleanJiraKey);
     } catch (err) {
       setUiError(formatReadableError(err));
     } finally {

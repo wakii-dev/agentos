@@ -105,6 +105,8 @@ import {
   type DeskWidgetInstance,
   type DeskWidgetType,
 } from "./vrWidgets";
+import { VRDeskOSWorkspace } from "./VRDeskOSWorkspace";
+import { loadDeskViewMode, saveDeskViewMode, type DeskViewMode } from "./vrTaskChatGrid";
 
 type CustomTabId = "display" | "profile" | "props" | "spatial" | "material" | "env";
 type LeftTabId = "inbox" | "bots" | "tasks" | "tickets";
@@ -443,6 +445,14 @@ export function VRDeskViewport({
   const [todos, setTodos] = useState<DeskTodoItem[]>(() => loadDeskTodos(me.email));
   const [notes, setNotes] = useState<string>(() => loadDeskNotes(me.email));
   const [quickPrompts, setQuickPrompts] = useState<DeskQuickPrompt[]>(() => loadQuickPrompts(me.email));
+  const [deskViewMode, setDeskViewMode] = useState<DeskViewMode>(() => loadDeskViewMode(me.email));
+  const switchDeskViewMode = useCallback(
+    (mode: DeskViewMode) => {
+      setDeskViewMode(mode);
+      saveDeskViewMode(me.email, mode);
+    },
+    [me.email],
+  );
 
   // Inline gate resolution & quick dispatch
   const [resolvingGateId, setResolvingGateId] = useState<string | null>(null);
@@ -1728,7 +1738,7 @@ export function VRDeskViewport({
   // Synchronized subtle head-track parallax across 3D desk backdrop + floating spatial UI
   const handleStagePointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if (!workMode || !vrConfig.headTrack || focusWin !== "none") {
+      if (deskViewMode === "os" || !workMode || !vrConfig.headTrack || focusWin !== "none") {
         controllerRef.current?.setParallaxNormalized(0, 0);
         if (cockpitRef.current) cockpitRef.current.style.transform = `scale(${vrConfig.uiScale})`;
         return;
@@ -1746,7 +1756,7 @@ export function VRDeskViewport({
         cockpitRef.current.style.transform = `scale(${vrConfig.uiScale}) translate3d(${tx}px, ${ty}px, 0) rotateY(${ry}deg) rotateX(${rx}deg)`;
       }
     },
-    [focusWin, vrConfig.headTrack, vrConfig.uiScale, workMode],
+    [deskViewMode, focusWin, vrConfig.headTrack, vrConfig.uiScale, workMode],
   );
 
   const handleStagePointerLeave = useCallback(() => {
@@ -2862,10 +2872,15 @@ export function VRDeskViewport({
       />
 
       {/* Dedicated Three.js WebGL physical desk backdrop */}
-      <div ref={mountRef} className="absolute inset-0" />
+      <div
+        ref={mountRef}
+        className={deskViewMode === "os" ? "pointer-events-none absolute inset-0 opacity-0" : "absolute inset-0"}
+      />
 
       {/* Subtle optical VR headset lens visor vignette (no backdrop-filter) */}
-      {vrConfig.showVisor && <div className="vr-desk-visor pointer-events-none absolute inset-0 z-10" />}
+      {deskViewMode === "vr3d" && vrConfig.showVisor && (
+        <div className="vr-desk-visor pointer-events-none absolute inset-0 z-10" />
+      )}
 
       {/* Floating Spatial Toast Notification */}
       {toast && (
@@ -2928,8 +2943,54 @@ export function VRDeskViewport({
         </div>
       )}
 
-      {/* Top peripheral gaze strip */}
-      {vrConfig.showTopHud ? (
+      {deskViewMode === "os" ? (
+        <VRDeskOSWorkspace
+          userKey={me.email}
+          displayUserName={displayUserName}
+          orgId={orgId}
+          clockText={clockText}
+          bots={bots}
+          gates={gates}
+          companyTasks={companyTasks}
+          sentGateIds={sentGateIds}
+          gateDeliveries={gateDeliveries}
+          sessionToBotId={sessionToBotId}
+          onResolveGate={handleResolveGateInline}
+          onOpenTicket={onOpenTicket}
+          todos={todos}
+          onAddTodo={handleAddTodo}
+          onToggleTodo={handleToggleTodo}
+          onDeleteTodo={handleDeleteTodo}
+          onClearDoneTodos={handleClearDoneTodos}
+          notes={notes}
+          onChangeNotes={handleChangeNotes}
+          timerSeconds={timerSeconds}
+          timerRunning={timerRunning}
+          timerDurationMin={timerDurationMin}
+          onSelectTimerDuration={(min) => {
+            setTimerDurationMin(min);
+            setTimerSeconds(min * 60);
+            setTimerRunning(false);
+          }}
+          onToggleTimer={() => setTimerRunning((v) => !v)}
+          onResetTimer={() => {
+            setTimerRunning(false);
+            setTimerSeconds(timerDurationMin * 60);
+          }}
+          customWidgetCount={customWidgetDefs.length}
+          onOpenWidgetGallery={() => setWidgetGalleryOpen(true)}
+          onOpenBulkLauncher={() => setBulkLauncherOpen(true)}
+          onOpenBriefing={() => setBriefingOpen(true)}
+          onOpenPalette={() => setPaletteOpen(true)}
+          onOpenDeskSettings={onOpenDeskSettings}
+          onSwitchToVR3D={() => switchDeskViewMode("vr3d")}
+          onSwitchTo2D={onSwitchTo2D}
+          onNotify={(msg) => showToast(msg)}
+        />
+      ) : (
+        <>
+          {/* Top peripheral gaze strip */}
+          {vrConfig.showTopHud ? (
         <header className="relative z-30 flex h-11 shrink-0 items-center justify-between gap-2 px-4 pt-1">
           <div className="flex min-w-0 items-center gap-2">
             {vrConfig.showClock && (
@@ -3068,6 +3129,14 @@ export function VRDeskViewport({
               data-testid="vr-open-display-settings"
             >
               Cá nhân
+            </button>
+            <button
+              type="button"
+              onClick={() => switchDeskViewMode("os")}
+              className="whitespace-nowrap shrink-0 rounded-lg border border-sky-400/40 bg-sky-500/14 px-2.5 py-1 text-[11px] font-medium text-sky-100 hover:bg-sky-500/24"
+              data-testid="vr-switch-to-os"
+            >
+              Desk OS
             </button>
             <button
               type="button"
@@ -4777,6 +4846,8 @@ export function VRDeskViewport({
           </nav>
         )}
       </div>
+        </>
+      )}
 
       {/* Floating Spotlight Command Palette (Ctrl+K / /) */}
       <VRCommandPalette
@@ -4838,29 +4909,31 @@ export function VRDeskViewport({
         onCopySuccess={(msg) => showToast(msg)}
       />
 
-      {/* Floating Quick-Action Bulk Command Launcher (Alt+B) — active in both Work Mode and 3D Inspect Mode */}
-      <VRBulkCommandLauncher
-        open={bulkLauncherOpen}
-        onToggleOpen={() => setBulkLauncherOpen((v) => !v)}
-        onClose={() => setBulkLauncherOpen(false)}
-        userKey={me.email}
-        userName={displayUserName}
-        uiOpacity={vrConfig.uiOpacity}
-        containerRef={viewportRef}
-        bots={bots}
-        companyTasks={companyTasks}
-        gates={gates}
-        quickPrompts={quickPrompts}
-        onResolveGate={handleResolveGateInline}
-        onTaskAction={onTaskAction}
-        onDispatchTask={onDispatchTask}
-        onSpawnActiveBotGrid={handleSpawnActiveBotGrid}
-        onStartQuickFocus={handleQuickFocusSweep}
-        onAfterBulkAction={(msg) => {
-          setRefreshTick((t) => t + 1);
-          showToast(msg);
-        }}
-      />
+      {/* Floating Quick-Action Bulk Command Launcher (Alt+B) — active in 3D mode or when explicitly opened in Desk OS */}
+      {(deskViewMode === "vr3d" || bulkLauncherOpen) && (
+        <VRBulkCommandLauncher
+          open={bulkLauncherOpen}
+          onToggleOpen={() => setBulkLauncherOpen((v) => !v)}
+          onClose={() => setBulkLauncherOpen(false)}
+          userKey={me.email}
+          userName={displayUserName}
+          uiOpacity={vrConfig.uiOpacity}
+          containerRef={viewportRef}
+          bots={bots}
+          companyTasks={companyTasks}
+          gates={gates}
+          quickPrompts={quickPrompts}
+          onResolveGate={handleResolveGateInline}
+          onTaskAction={onTaskAction}
+          onDispatchTask={onDispatchTask}
+          onSpawnActiveBotGrid={handleSpawnActiveBotGrid}
+          onStartQuickFocus={handleQuickFocusSweep}
+          onAfterBulkAction={(msg) => {
+            setRefreshTick((t) => t + 1);
+            showToast(msg);
+          }}
+        />
+      )}
 
       {/* Pluggable Widget & Custom Add-on Gallery Modal (Alt+W) */}
       <VRWidgetGalleryModal
