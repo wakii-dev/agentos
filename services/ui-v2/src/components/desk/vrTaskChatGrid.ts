@@ -222,35 +222,34 @@ function panelsStorageKey(userKey?: string | null): string {
   return `agentos.desk_os.panels.v1.${(userKey || "anon").trim().toLowerCase()}`;
 }
 
-function modeStorageKey(userKey?: string | null): string {
-  return `agentos.desk_os.mode.v1.${(userKey || "anon").trim().toLowerCase()}`;
-}
-
 function homeDesktopStorageKey(userKey?: string | null): string {
   return `agentos.desk_os.home.v2.${(userKey || "anon").trim().toLowerCase()}`;
+}
+
+export function sanitizeTaskChatPanels(raw: unknown): TaskChatPanelItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((x): x is TaskChatPanelItem => Boolean(x && typeof x.id === "string" && typeof x.title === "string"))
+    .slice(0, 18)
+    .map((x) => ({
+      id: x.id,
+      source: x.source === "jira" || x.source === "ai" ? x.source : "firebase",
+      title: x.title.slice(0, 120),
+      jiraKey: typeof x.jiraKey === "string" ? x.jiraKey.slice(0, 32) : undefined,
+      threadId: typeof x.threadId === "string" ? x.threadId.slice(0, 64) : undefined,
+      botId: typeof x.botId === "string" ? x.botId.slice(0, 64) : undefined,
+      activeTab: x.activeTab === "ai" || x.activeTab === "team" ? x.activeTab : undefined,
+      openBlockers: typeof x.openBlockers === "number" ? Math.max(0, x.openBlockers) : 0,
+      minimized: Boolean(x.minimized),
+      lastActiveAt: typeof x.lastActiveAt === "number" ? x.lastActiveAt : 0,
+    }));
 }
 
 export function loadTaskChatPanels(userKey?: string | null): TaskChatPanelItem[] {
   try {
     const raw = window.localStorage.getItem(panelsStorageKey(userKey));
     if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter((x): x is TaskChatPanelItem => Boolean(x && typeof x.id === "string" && typeof x.title === "string"))
-      .slice(0, 18)
-      .map((x) => ({
-        id: x.id,
-        source: x.source === "jira" || x.source === "ai" ? x.source : "firebase",
-        title: x.title.slice(0, 120),
-        jiraKey: typeof x.jiraKey === "string" ? x.jiraKey.slice(0, 32) : undefined,
-        threadId: typeof x.threadId === "string" ? x.threadId.slice(0, 64) : undefined,
-        botId: typeof x.botId === "string" ? x.botId.slice(0, 64) : undefined,
-        activeTab: x.activeTab === "ai" || x.activeTab === "team" ? x.activeTab : undefined,
-        openBlockers: typeof x.openBlockers === "number" ? Math.max(0, x.openBlockers) : 0,
-        minimized: Boolean(x.minimized),
-        lastActiveAt: typeof x.lastActiveAt === "number" ? x.lastActiveAt : 0,
-      }));
+    return sanitizeTaskChatPanels(JSON.parse(raw));
   } catch {
     return [];
   }
@@ -264,25 +263,6 @@ export function saveTaskChatPanels(userKey: string | null | undefined, panels: T
   }
 }
 
-export type DeskViewMode = "os" | "vr3d";
-
-export function loadDeskViewMode(userKey?: string | null): DeskViewMode {
-  try {
-    const raw = window.localStorage.getItem(modeStorageKey(userKey));
-    return raw === "vr3d" ? "vr3d" : "os";
-  } catch {
-    return "os";
-  }
-}
-
-export function saveDeskViewMode(userKey: string | null | undefined, mode: DeskViewMode): void {
-  try {
-    window.localStorage.setItem(modeStorageKey(userKey), mode);
-  } catch {
-    /* ignore quota errors */
-  }
-}
-
 /* -------------------------------------------------------------------------- */
 /* macOS Sonoma-style Home Screen Widget Desktop Configuration                */
 /* -------------------------------------------------------------------------- */
@@ -291,6 +271,7 @@ export type HomeWidgetSize = "S" | "M" | "L";
 
 export type HomeBuiltInWidgetId =
   | "jira"
+  | "priority_queue"
   | "pomodoro"
   | "kpi"
   | "checklist"
@@ -350,59 +331,22 @@ export const HOME_WALLPAPERS: Array<{
 
 export const HOME_WIDGET_CATALOG: Array<{
   builtInId: HomeBuiltInWidgetId;
-  title: string;
-  subtitle: string;
   defaultSize: HomeWidgetSize;
-  category: string;
 }> = [
-  {
-    builtInId: "jira",
-    title: "Jira Sync (RAI MCP)",
-    subtitle: "Chọn issue để mở thẳng vào lưới Task Chat",
-    defaultSize: "L",
-    category: "Công việc",
-  },
-  {
-    builtInId: "kpi",
-    title: "Chỉ số công việc",
-    subtitle: "Agent chạy, Gate chờ, Task & SLA thời gian thực",
-    defaultSize: "S",
-    category: "Theo dõi",
-  },
-  {
-    builtInId: "pomodoro",
-    title: "Pomodoro & Tập trung",
-    subtitle: "Đồng hồ đếm ngược 25p / 50p đồng bộ cả OS",
-    defaultSize: "S",
-    category: "Tập trung",
-  },
-  {
-    builtInId: "checklist",
-    title: "Checklist hôm nay",
-    subtitle: "Đầu việc cá nhân trong ca làm việc",
-    defaultSize: "M",
-    category: "Ghi nhớ",
-  },
-  {
-    builtInId: "notes",
-    title: "Quick Notes",
-    subtitle: "Ghi chú nhanh spec, câu hỏi BA & lệnh nháp",
-    defaultSize: "M",
-    category: "Ghi nhớ",
-  },
-  {
-    builtInId: "sessions",
-    title: "AI & Luồng Task Chat",
-    subtitle: "Mở nhanh phiên AI hoặc luồng BA ↔ DEV gần đây",
-    defaultSize: "S",
-    category: "Điều phối",
-  },
+  { builtInId: "jira", defaultSize: "L" },
+  { builtInId: "priority_queue", defaultSize: "M" },
+  { builtInId: "kpi", defaultSize: "S" },
+  { builtInId: "pomodoro", defaultSize: "S" },
+  { builtInId: "checklist", defaultSize: "M" },
+  { builtInId: "notes", defaultSize: "M" },
+  { builtInId: "sessions", defaultSize: "S" },
 ];
 
 export const DEFAULT_HOME_DESKTOP_CONFIG: HomeDesktopConfig = {
   wallpaper: "sonoma",
   widgets: [
     { id: "hw_jira", kind: "builtin", builtInId: "jira", size: "L" },
+    { id: "hw_priority_queue", kind: "builtin", builtInId: "priority_queue", size: "M" },
     { id: "hw_kpi", kind: "builtin", builtInId: "kpi", size: "S" },
     { id: "hw_checklist", kind: "builtin", builtInId: "checklist", size: "M" },
     { id: "hw_pomodoro", kind: "builtin", builtInId: "pomodoro", size: "S" },
@@ -506,6 +450,24 @@ export function moveHomeWidget(
   };
 }
 
+export function reorderHomeWidget(
+  config: HomeDesktopConfig,
+  sourceId: string,
+  targetId: string,
+): HomeDesktopConfig {
+  if (!sourceId || !targetId || sourceId === targetId) return config;
+  const fromIdx = config.widgets.findIndex((w) => w.id === sourceId);
+  const toIdx = config.widgets.findIndex((w) => w.id === targetId);
+  if (fromIdx === -1 || toIdx === -1) return config;
+  const copy = [...config.widgets];
+  const [moved] = copy.splice(fromIdx, 1);
+  copy.splice(toIdx, 0, moved);
+  return {
+    ...config,
+    widgets: copy,
+  };
+}
+
 export function setHomeWallpaper(
   config: HomeDesktopConfig,
   wallpaper: HomeWallpaperId,
@@ -516,32 +478,36 @@ export function setHomeWallpaper(
   };
 }
 
+export function sanitizeHomeDesktopConfig(raw: unknown): HomeDesktopConfig {
+  if (!raw || typeof raw !== "object") return DEFAULT_HOME_DESKTOP_CONFIG;
+  const parsed = raw as Partial<HomeDesktopConfig>;
+  const wallpaper: HomeWallpaperId =
+    parsed.wallpaper && VALID_WALLPAPERS.has(parsed.wallpaper) ? parsed.wallpaper : "sonoma";
+  if (!Array.isArray(parsed.widgets)) {
+    return { wallpaper, widgets: DEFAULT_HOME_DESKTOP_CONFIG.widgets };
+  }
+  const seen = new Set<string>();
+  const cleanWidgets: HomePinnedWidget[] = [];
+  for (const item of parsed.widgets) {
+    if (!item || typeof item !== "object" || typeof item.id !== "string") continue;
+    if (seen.has(item.id)) continue;
+    const size: HomeWidgetSize = item.size && VALID_SIZES.has(item.size) ? item.size : "M";
+    if (item.kind === "builtin" && item.builtInId && VALID_BUILTINS.has(item.builtInId)) {
+      seen.add(item.id);
+      cleanWidgets.push({ id: item.id, kind: "builtin", builtInId: item.builtInId, size });
+    } else if (item.kind === "custom" && typeof item.customDefId === "string" && item.customDefId.trim()) {
+      seen.add(item.id);
+      cleanWidgets.push({ id: item.id, kind: "custom", customDefId: item.customDefId, size });
+    }
+  }
+  return { wallpaper, widgets: cleanWidgets };
+}
+
 export function loadHomeDesktopConfig(userKey?: string | null): HomeDesktopConfig {
   try {
     const raw = window.localStorage.getItem(homeDesktopStorageKey(userKey));
     if (!raw) return DEFAULT_HOME_DESKTOP_CONFIG;
-    const parsed = JSON.parse(raw) as Partial<HomeDesktopConfig> | null;
-    if (!parsed || typeof parsed !== "object") return DEFAULT_HOME_DESKTOP_CONFIG;
-    const wallpaper: HomeWallpaperId =
-      parsed.wallpaper && VALID_WALLPAPERS.has(parsed.wallpaper) ? parsed.wallpaper : "sonoma";
-    if (!Array.isArray(parsed.widgets)) {
-      return { wallpaper, widgets: DEFAULT_HOME_DESKTOP_CONFIG.widgets };
-    }
-    const seen = new Set<string>();
-    const cleanWidgets: HomePinnedWidget[] = [];
-    for (const item of parsed.widgets) {
-      if (!item || typeof item !== "object" || typeof item.id !== "string") continue;
-      if (seen.has(item.id)) continue;
-      const size: HomeWidgetSize = item.size && VALID_SIZES.has(item.size) ? item.size : "M";
-      if (item.kind === "builtin" && item.builtInId && VALID_BUILTINS.has(item.builtInId)) {
-        seen.add(item.id);
-        cleanWidgets.push({ id: item.id, kind: "builtin", builtInId: item.builtInId, size });
-      } else if (item.kind === "custom" && typeof item.customDefId === "string" && item.customDefId.trim()) {
-        seen.add(item.id);
-        cleanWidgets.push({ id: item.id, kind: "custom", customDefId: item.customDefId, size });
-      }
-    }
-    return { wallpaper, widgets: cleanWidgets };
+    return sanitizeHomeDesktopConfig(JSON.parse(raw));
   } catch {
     return DEFAULT_HOME_DESKTOP_CONFIG;
   }

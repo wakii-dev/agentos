@@ -1,10 +1,18 @@
-/* eslint-disable formatjs/no-literal-string-in-jsx */
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
+import { t, useLocale } from "@/lib/i18n";
+import type { TicketBoardRow, WatchFinding } from "@/lib/session";
 import { normalizeDeskTaskBucket } from "@/lib/devDesk";
+import { deskOsMsgs } from "./deskMessages";
+import { DeskQuickNotesMarkdown } from "./DeskQuickNotesMarkdown";
 import { VRJiraSyncWidgetBody } from "./VRJiraSyncWidgetBody";
 import type { BaDevThread } from "./vrBaDevSync";
-import { formatCountdown, type DeskTodoItem } from "./vrDeskTools";
+import {
+  buildPriorityQueue,
+  formatCountdown,
+  type DeskTodoItem,
+} from "./vrDeskTools";
+import type { FocusSoundId } from "./vrFocusAudio";
 import type { JiraSyncedIssue } from "./vrJiraSync";
 import {
   DEFAULT_HOME_DESKTOP_CONFIG,
@@ -15,6 +23,7 @@ import {
   pinHomeBuiltInWidget,
   pinHomeCustomWidget,
   removeHomeWidget,
+  reorderHomeWidget,
   resizeHomeWidget,
   setHomeWallpaper,
   type HomeBuiltInWidgetId,
@@ -37,6 +46,12 @@ export interface VRDeskOSHomeScreenProps {
   bots: BotBubble[];
   gates: PendingGate[];
   companyTasks: BotTask[];
+  findings?: WatchFinding[];
+  tickets?: TicketBoardRow[];
+  gateWarnMin?: number;
+  gateSlaMin?: number;
+  onResolveGate?: (gate: PendingGate, resolution: string) => Promise<void>;
+  onOpenTicket?: (ticketId: string) => void;
   knownThreads: BaDevThread[];
   visibleChatCount: number;
   totalOpenBlockers: number;
@@ -53,6 +68,10 @@ export interface VRDeskOSHomeScreenProps {
   onSelectTimerDuration: (min: number) => void;
   onToggleTimer: () => void;
   onResetTimer: () => void;
+  focusSound?: FocusSoundId;
+  focusVolume?: number;
+  onChangeFocusSound?: (sound: FocusSoundId) => void;
+  onChangeFocusVolume?: (volume: number) => void;
   customWidgetDefs: CustomWidgetDefinition[];
   onCreateCustomWidgetDef: (def: CustomWidgetDefinition, mountNow: boolean) => void;
   onUpdateCustomWidgetDef: (id: string, updater: (prev: CustomWidgetDefinition) => CustomWidgetDefinition) => void;
@@ -63,7 +82,8 @@ export interface VRDeskOSHomeScreenProps {
   onOpenAiChat: (bot: BotBubble) => void;
   onOpenThreadChat: (thread: BaDevThread) => void;
   onOpenWorkScreen: () => void;
-  onOpenWidgetGallery: () => void;
+  onOpenWidgetGallery?: () => void;
+  openWidgetPickerSignal?: number;
   onOpenBulkLauncher: () => void;
   onOpenBriefing: () => void;
   onNotify?: (msg: string) => void;
@@ -79,12 +99,37 @@ interface DockAppItem {
   onClick: () => void;
 }
 
+function getBuiltInWidgetMeta(builtInId: HomeBuiltInWidgetId): { title: string; subtitle: string } {
+  switch (builtInId) {
+    case "jira":
+      return { title: t(deskOsMsgs.wJiraTitle), subtitle: t(deskOsMsgs.wJiraSub) };
+    case "priority_queue":
+      return { title: t(deskOsMsgs.wPqTitle), subtitle: t(deskOsMsgs.wPqSub) };
+    case "kpi":
+      return { title: t(deskOsMsgs.wKpiTitle), subtitle: t(deskOsMsgs.wKpiSub) };
+    case "pomodoro":
+      return { title: t(deskOsMsgs.wPomoTitle), subtitle: t(deskOsMsgs.wPomoSub) };
+    case "checklist":
+      return { title: t(deskOsMsgs.wCheckTitle), subtitle: t(deskOsMsgs.wCheckSub) };
+    case "notes":
+      return { title: t(deskOsMsgs.wNotesTitle), subtitle: t(deskOsMsgs.wNotesSub) };
+    case "sessions":
+      return { title: t(deskOsMsgs.wSessTitle), subtitle: t(deskOsMsgs.wSessSub) };
+  }
+}
+
 export function VRDeskOSHomeScreen({
   displayUserName,
   clockText,
   bots,
   gates,
   companyTasks,
+  findings = [],
+  tickets = [],
+  gateWarnMin = 15,
+  gateSlaMin = 30,
+  onResolveGate,
+  onOpenTicket,
   knownThreads,
   visibleChatCount,
   totalOpenBlockers,
@@ -101,6 +146,10 @@ export function VRDeskOSHomeScreen({
   onSelectTimerDuration,
   onToggleTimer,
   onResetTimer,
+  focusSound = "off",
+  focusVolume = 0.3,
+  onChangeFocusSound,
+  onChangeFocusVolume,
   customWidgetDefs,
   onCreateCustomWidgetDef,
   onUpdateCustomWidgetDef,
@@ -112,30 +161,138 @@ export function VRDeskOSHomeScreen({
   onOpenThreadChat,
   onOpenWorkScreen,
   onOpenWidgetGallery,
+  openWidgetPickerSignal = 0,
   onOpenBulkLauncher,
   onOpenBriefing,
   onNotify,
 }: VRDeskOSHomeScreenProps) {
+  // Subscribe to runtime locale changes so vi <-> en switches re-render cleanly.
+  useLocale();
+
   const [editMode, setEditMode] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerTab, setPickerTab] = useState<"catalog" | "custom">("catalog");
+  const [draggedWidgetId, setDraggedWidgetId] = useState<string | null>(null);
+  const [dragOverWidgetId, setDragOverWidgetId] = useState<string | null>(null);
   const [todoDraft, setTodoDraft] = useState("");
+  const [resolvingGateIds, setResolvingGateIds] = useState<Record<string, boolean>>({});
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
-  // Custom widget builder fields
+  // Quick Notes Markdown state
+  const [notesTab, setNotesTab] = useState<"write" | "preview">("write");
+  const [notesCopied, setNotesCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  // Custom widget create/edit state
+  const [editingCustomId, setEditingCustomId] = useState<string | null>(null);
   const [customTitle, setCustomTitle] = useState("");
   const [customKind, setCustomKind] = useState<CustomAddonKind>("metric_card");
-  const [customUnit, setCustomUnit] = useState("mục");
+  const [customUnit, setCustomUnit] = useState("item");
   const [customValue, setCustomValue] = useState("0");
   const [customTarget, setCustomTarget] = useState("10");
   const [customLines, setCustomLines] = useState("");
   const [customEmbedUrl, setCustomEmbedUrl] = useState("");
 
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const resetCustomForm = () => {
+    setEditingCustomId(null);
+    setCustomTitle("");
+    setCustomKind("metric_card");
+    setCustomUnit("item");
+    setCustomValue("0");
+    setCustomTarget("10");
+    setCustomLines("");
+    setCustomEmbedUrl("");
+  };
+
+  useEffect(() => {
+    if (openWidgetPickerSignal > 0) {
+      resetCustomForm();
+      setPickerTab("catalog");
+      setPickerOpen(true);
+    }
+  }, [openWidgetPickerSignal]);
+
+  useEffect(() => {
+    if (!pickerOpen) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setPickerOpen(false);
+        resetCustomForm();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pickerOpen]);
+
+  const openUnifiedWidgetPicker = (tab: "catalog" | "custom" = "catalog") => {
+    if (tab === "custom") {
+      resetCustomForm();
+    }
+    setPickerTab(tab);
+    setPickerOpen(true);
+    onOpenWidgetGallery?.();
+  };
+
+  const closeWidgetPicker = () => {
+    setPickerOpen(false);
+    resetCustomForm();
+  };
+
+  const openEditCustomWidget = (def: CustomWidgetDefinition) => {
+    setEditingCustomId(def.id);
+    setCustomTitle(def.title);
+    setCustomKind(def.kind);
+    if (def.kind === "metric_card") {
+      setCustomValue(String(def.metricValue ?? 0));
+      setCustomTarget(def.metricTarget ? String(def.metricTarget) : "");
+      setCustomUnit(def.metricUnit ?? "");
+      setCustomLines("");
+      setCustomEmbedUrl("");
+    } else if (def.kind === "checklist_custom") {
+      setCustomLines((def.items ?? []).map((item) => item.text).join("\n"));
+      setCustomEmbedUrl("");
+    } else if (def.kind === "link_board") {
+      setCustomLines((def.links ?? []).map((lk) => `${lk.label} | ${lk.url}`).join("\n"));
+      setCustomEmbedUrl("");
+    } else {
+      setCustomEmbedUrl(def.embedUrl ?? "");
+      setCustomLines("");
+    }
+    setPickerTab("custom");
+    setPickerOpen(true);
+  };
+
+  const focusSoundOptions = useMemo<Array<{ id: FocusSoundId; label: string }>>(
+    () => [
+      { id: "off", label: t(deskOsMsgs.soundOff) },
+      { id: "rain", label: t(deskOsMsgs.soundRain) },
+      { id: "brown", label: t(deskOsMsgs.soundBrown) },
+      { id: "breeze", label: t(deskOsMsgs.soundBreeze) },
+    ],
+    [],
+  );
+
   const workingCount = useMemo(() => bots.filter((b) => b.status === "working").length, [bots]);
-  const blockedBotsCount = useMemo(() => bots.filter((b) => b.status === "blocked").length, [bots]);
-  const failedTasksCount = useMemo(
-    () => companyTasks.filter((tk) => normalizeDeskTaskBucket(tk.status) === "failed").length,
+  const failedTasksList = useMemo(
+    () => companyTasks.filter((tk) => normalizeDeskTaskBucket(tk.status) === "failed"),
     [companyTasks],
   );
+  const blockedBotsList = useMemo(() => bots.filter((b) => b.status === "blocked"), [bots]);
+  const failedTasksCount = failedTasksList.length;
+  const blockedBotsCount = blockedBotsList.length;
   const doneTasksCount = useMemo(
     () => companyTasks.filter((tk) => normalizeDeskTaskBucket(tk.status) === "done").length,
     [companyTasks],
@@ -144,7 +301,22 @@ export function VRDeskOSHomeScreen({
     () => companyTasks.filter((tk) => normalizeDeskTaskBucket(tk.status) === "active").length,
     [companyTasks],
   );
-  const openTodosCount = useMemo(() => todos.filter((t) => !t.done).length, [todos]);
+  const openTodosCount = useMemo(() => todos.filter((item) => !item.done).length, [todos]);
+  const priorityQueue = useMemo(
+    () =>
+      buildPriorityQueue({
+        gates,
+        failedTasks: failedTasksList,
+        blockedBots: blockedBotsList,
+        findings,
+        tickets,
+        nowMs,
+        warnMin: gateWarnMin,
+        slaMin: gateSlaMin,
+      }),
+    [blockedBotsList, failedTasksList, findings, gateSlaMin, gateWarnMin, gates, nowMs, tickets],
+  );
+  const botById = useMemo(() => new Map(bots.map((b) => [b.id, b])), [bots]);
 
   const customDefMap = useMemo(
     () => new Map(customWidgetDefs.map((d) => [d.id, d])),
@@ -164,17 +336,45 @@ export function VRDeskOSHomeScreen({
     setTodoDraft("");
   };
 
+  const handleCopyNotes = () => {
+    if (!notes) return;
+    void navigator.clipboard?.writeText(notes).catch(() => {});
+    setNotesCopied(true);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => setNotesCopied(false), 1800);
+  };
+
+  const handleExportNotesMd = () => {
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const blob = new Blob([notes], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `desk-notes-${dateStamp}.md`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
   const handleCreateCustomSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const title = customTitle.trim() || "Widget mới";
-    const id = `cw_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-    let def: CustomWidgetDefinition;
+    const title = customTitle.trim() || t(deskOsMsgs.customDefaultTitle);
+    const targetId =
+      editingCustomId ?? `cw_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const prevDef = editingCustomId ? customDefMap.get(editingCustomId) : undefined;
+    const prevDoneByText = new Map(
+      (prevDef?.items ?? []).map((item) => [item.text.trim(), item.done]),
+    );
 
+    let def: CustomWidgetDefinition;
     if (customKind === "metric_card") {
       const val = Number.parseFloat(customValue);
       const tgt = Number.parseFloat(customTarget);
       def = {
-        id,
+        id: targetId,
         kind: "metric_card",
         title,
         metricValue: Number.isFinite(val) ? val : 0,
@@ -187,12 +387,16 @@ export function VRDeskOSHomeScreen({
         .map((line) => line.trim())
         .filter(Boolean)
         .slice(0, 20)
-        .map((text, idx) => ({ id: `${id}_i_${idx}`, text, done: false }));
+        .map((text, idx) => ({
+          id: `${targetId}_i_${idx}`,
+          text,
+          done: prevDoneByText.get(text) ?? false,
+        }));
       def = {
-        id,
+        id: targetId,
         kind: "checklist_custom",
         title,
-        items: items.length > 0 ? items : [{ id: `${id}_i_0`, text: "Việc đầu tiên", done: false }],
+        items,
       };
     } else if (customKind === "link_board") {
       const links = customLines
@@ -205,13 +409,13 @@ export function VRDeskOSHomeScreen({
           const candidateUrl = rawUrl ?? rawLabel;
           const safe = sanitizeSafeHttpUrl(candidateUrl) ?? "https://example.com";
           return {
-            id: `${id}_l_${idx}`,
+            id: `${targetId}_l_${idx}`,
             label: rawUrl ? rawLabel || safe : safe,
             url: safe,
           };
         });
       def = {
-        id,
+        id: targetId,
         kind: "link_board",
         title,
         links,
@@ -219,28 +423,32 @@ export function VRDeskOSHomeScreen({
     } else {
       const safe = sanitizeSafeHttpUrl(customEmbedUrl) ?? "";
       def = {
-        id,
+        id: targetId,
         kind: "embed_frame",
         title,
         embedUrl: safe,
       };
     }
 
+    if (editingCustomId) {
+      onUpdateCustomWidgetDef(editingCustomId, () => def);
+      closeWidgetPicker();
+      onNotify?.(t(deskOsMsgs.customUpdatedToast, { title }));
+      return;
+    }
+
     onCreateCustomWidgetDef(def, false);
     onChangeHomeConfig((prev) =>
       pinHomeCustomWidget(prev, def.id, customKind === "embed_frame" ? "L" : "S"),
     );
-    setCustomTitle("");
-    setCustomLines("");
-    setCustomEmbedUrl("");
-    setPickerOpen(false);
-    onNotify?.(`Đã tạo và gắn widget “${title}” lên Home.`);
+    closeWidgetPicker();
+    onNotify?.(t(deskOsMsgs.customCreatedToast, { title }));
   };
 
   const dockApps: DockAppItem[] = [
     {
       id: "app-chat",
-      label: "Task Chat",
+      label: t(deskOsMsgs.dockChat),
       badge: totalOpenBlockers,
       active: visibleChatCount > 0,
       surfaceClass: "from-violet-500/80 to-indigo-600/80 text-white",
@@ -259,7 +467,7 @@ export function VRDeskOSHomeScreen({
     },
     {
       id: "app-ai",
-      label: "AI Agents",
+      label: t(deskOsMsgs.dockAi),
       badge: blockedBotsCount,
       active: workingCount > 0,
       surfaceClass: "from-sky-500/80 to-cyan-600/80 text-white",
@@ -281,7 +489,7 @@ export function VRDeskOSHomeScreen({
     },
     {
       id: "app-gates",
-      label: "Gates chờ duyệt",
+      label: t(deskOsMsgs.dockGates),
       badge: gates.length,
       surfaceClass: "from-amber-500/80 to-orange-600/80 text-white",
       icon: (
@@ -305,7 +513,7 @@ export function VRDeskOSHomeScreen({
     },
     {
       id: "app-widgets",
-      label: "Kho Widget",
+      label: t(deskOsMsgs.dockWidgets),
       badge: customWidgetDefs.length,
       surfaceClass: "from-emerald-500/80 to-teal-600/80 text-white",
       icon: (
@@ -316,11 +524,11 @@ export function VRDeskOSHomeScreen({
           <path d="M16.5 13.5v6M13.5 16.5h6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
       ),
-      onClick: onOpenWidgetGallery,
+      onClick: () => openUnifiedWidgetPicker("catalog"),
     },
     {
       id: "app-todo",
-      label: "Checklist",
+      label: t(deskOsMsgs.dockTodo),
       badge: openTodosCount,
       surfaceClass: "from-blue-500/80 to-indigo-600/80 text-white",
       icon: (
@@ -348,7 +556,7 @@ export function VRDeskOSHomeScreen({
     },
     {
       id: "app-briefing",
-      label: "Briefing ca",
+      label: t(deskOsMsgs.dockBriefing),
       badge: failedTasksCount,
       surfaceClass: "from-rose-500/80 to-pink-600/80 text-white",
       icon: (
@@ -374,43 +582,176 @@ export function VRDeskOSHomeScreen({
           </div>
         );
 
+      case "priority_queue":
+        return (
+          <div
+            className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto"
+            data-testid="desk-os-priority-queue-body"
+          >
+            {priorityQueue.length === 0 ? (
+              <div className="flex flex-1 flex-col items-center justify-center gap-1 py-6 text-center">
+                <span className="text-xs font-medium text-emerald-300">
+                  {t(deskOsMsgs.pqEmptyTitle)}
+                </span>
+                <span className="text-[11px] text-slate-500">{t(deskOsMsgs.pqEmptyDesc)}</span>
+              </div>
+            ) : (
+              priorityQueue.slice(0, 8).map((item) => {
+                const sevClass =
+                  item.severity === "urgent"
+                    ? "bg-rose-500/20 text-rose-200 border-rose-400/40"
+                    : item.severity === "high"
+                      ? "bg-amber-500/20 text-amber-200 border-amber-400/40"
+                      : "bg-slate-500/20 text-slate-200 border-white/15";
+                const sevLabel =
+                  item.severity === "urgent"
+                    ? t(deskOsMsgs.sevUrgent)
+                    : item.severity === "high"
+                      ? t(deskOsMsgs.sevHigh)
+                      : t(deskOsMsgs.sevNormal);
+                const gate = item.gate;
+                const isBusy = gate ? Boolean(resolvingGateIds[gate.gateId]) : false;
+                const targetBot =
+                  item.bot ?? (item.task?.botId ? botById.get(item.task.botId) : undefined) ?? bots[0];
+
+                return (
+                  <div
+                    key={item.id}
+                    className="flex flex-col gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] p-2.5"
+                    data-testid={`desk-os-pq-item-${item.id}`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <span
+                          className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9.5px] font-semibold ${sevClass}`}
+                        >
+                          {sevLabel}
+                        </span>
+                        {item.subtitle && (
+                          <span className="truncate text-[11px] text-slate-400">{item.subtitle}</span>
+                        )}
+                      </div>
+                      {item.slaRemainingMin !== null && (
+                        <span
+                          className={`shrink-0 font-mono text-[10px] tabular-nums ${
+                            item.slaRemainingMin <= 0 ? "text-rose-300" : "text-amber-300"
+                          }`}
+                        >
+                          {item.slaRemainingMin <= 0
+                            ? t(deskOsMsgs.slaOver, { m: Math.abs(item.slaRemainingMin) })
+                            : t(deskOsMsgs.slaLeft, { m: item.slaRemainingMin })}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="line-clamp-2 text-xs font-medium text-slate-100">{item.title}</div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      {gate && onResolveGate && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => {
+                              setResolvingGateIds((prev) => ({ ...prev, [gate.gateId]: true }));
+                              void onResolveGate(gate, gate.options[0] || "approve").finally(() =>
+                                setResolvingGateIds((prev) => {
+                                  const copy = { ...prev };
+                                  delete copy[gate.gateId];
+                                  return copy;
+                                }),
+                              );
+                            }}
+                            className="rounded-lg border border-emerald-400/45 bg-emerald-500/20 px-2.5 py-1 text-[11px] font-medium text-emerald-100 hover:bg-emerald-500/32 disabled:opacity-45"
+                            data-testid={`desk-os-pq-approve-${gate.gateId}`}
+                          >
+                            {isBusy ? t(deskOsMsgs.sending) : t(deskOsMsgs.approve)}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => {
+                              setResolvingGateIds((prev) => ({ ...prev, [gate.gateId]: true }));
+                              void onResolveGate(gate, "reject").finally(() =>
+                                setResolvingGateIds((prev) => {
+                                  const copy = { ...prev };
+                                  delete copy[gate.gateId];
+                                  return copy;
+                                }),
+                              );
+                            }}
+                            className="rounded-lg border border-rose-400/35 bg-rose-500/12 px-2.5 py-1 text-[11px] font-medium text-rose-200 hover:bg-rose-500/25 disabled:opacity-45"
+                            data-testid={`desk-os-pq-reject-${gate.gateId}`}
+                          >
+                            {t(deskOsMsgs.reject)}
+                          </button>
+                        </>
+                      )}
+
+                      {item.kind === "urgent_ticket" && item.ticket && onOpenTicket && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenTicket(item.ticket!.id)}
+                          className="rounded-lg border border-white/14 bg-white/[0.05] px-2.5 py-1 text-[11px] text-sky-200 hover:bg-white/[0.1]"
+                        >
+                          {t(deskOsMsgs.openTicketArrow)}
+                        </button>
+                      )}
+
+                      {(item.kind === "blocked_bot" || item.kind === "failed_task") && targetBot && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenAiChat(targetBot)}
+                          className="rounded-lg border border-sky-400/35 bg-sky-500/15 px-2.5 py-1 text-[11px] text-sky-100 hover:bg-sky-500/28"
+                        >
+                          {t(deskOsMsgs.openAiArrow)}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        );
+
       case "kpi":
         return (
           <div className="flex flex-1 flex-col justify-between gap-3">
             <div className="grid grid-cols-2 gap-3">
               <div className="border-t border-white/[0.08] pt-2">
-                <div className="text-[11px] text-slate-400">Agent chạy</div>
+                <div className="text-[11px] text-slate-400">{t(deskOsMsgs.kpiRunning)}</div>
                 <div className="mt-0.5 font-mono text-2xl font-semibold tabular-nums text-emerald-300">
                   {workingCount}
                 </div>
               </div>
               <div className="border-t border-white/[0.08] pt-2">
-                <div className="text-[11px] text-slate-400">Gate chờ</div>
+                <div className="text-[11px] text-slate-400">{t(deskOsMsgs.kpiGates)}</div>
                 <div className="mt-0.5 font-mono text-2xl font-semibold tabular-nums text-amber-300">
                   {gates.length}
                 </div>
               </div>
               <div className="border-t border-white/[0.08] pt-2">
-                <div className="text-[11px] text-slate-400">Task active</div>
+                <div className="text-[11px] text-slate-400">{t(deskOsMsgs.kpiActive)}</div>
                 <div className="mt-0.5 font-mono text-2xl font-semibold tabular-nums text-sky-300">
                   {activeTasksCount}
                 </div>
               </div>
               <div className="border-t border-white/[0.08] pt-2">
-                <div className="text-[11px] text-slate-400">Hoàn thành</div>
+                <div className="text-[11px] text-slate-400">{t(deskOsMsgs.kpiDone)}</div>
                 <div className="mt-0.5 font-mono text-2xl font-semibold tabular-nums text-slate-100">
                   {doneTasksCount}
                 </div>
               </div>
             </div>
             <div className="flex items-center justify-between border-t border-white/[0.08] pt-2 text-[11px] text-slate-400">
-              <span className="tabular-nums">{`Lỗi cần xem: ${failedTasksCount}`}</span>
+              <span className="tabular-nums">{t(deskOsMsgs.kpiFailed, { n: failedTasksCount })}</span>
               <button
                 type="button"
-                onClick={onOpenWidgetGallery}
+                onClick={() => openUnifiedWidgetPicker("catalog")}
                 className="whitespace-nowrap text-sky-300 hover:text-sky-200 hover:underline"
               >
-                Kho Widget →
+                {t(deskOsMsgs.kpiGalleryLink)}
               </button>
             </div>
           </div>
@@ -424,7 +765,7 @@ export function VRDeskOSHomeScreen({
                 id="desk-os-todo-input"
                 value={todoDraft}
                 onChange={(e) => setTodoDraft(e.target.value)}
-                placeholder="Thêm việc cần làm…"
+                placeholder={t(deskOsMsgs.todoPh)}
                 className="min-w-0 flex-1 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 outline-none focus:border-sky-400/60"
               />
               <button
@@ -432,13 +773,13 @@ export function VRDeskOSHomeScreen({
                 disabled={!todoDraft.trim()}
                 className="shrink-0 whitespace-nowrap rounded-lg bg-sky-500/25 px-2.5 py-1.5 text-xs font-medium text-sky-100 hover:bg-sky-500/35 disabled:opacity-45"
               >
-                Thêm
+                {t(deskOsMsgs.todoAdd)}
               </button>
             </form>
             <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
               {todos.length === 0 ? (
                 <p className="py-4 text-center text-[11px] text-slate-500">
-                  Chưa có đầu việc cá nhân nào.
+                  {t(deskOsMsgs.todoEmpty)}
                 </p>
               ) : (
                 todos.map((item) => (
@@ -462,23 +803,23 @@ export function VRDeskOSHomeScreen({
                     <button
                       type="button"
                       onClick={() => onDeleteTodo(item.id)}
-                      aria-label="Xoá việc"
+                      aria-label={t(deskOsMsgs.todoDelete)}
                       className="text-xs text-slate-500 hover:text-rose-300"
                     >
-                      ×
+                      {"×"}
                     </button>
                   </div>
                 ))
               )}
             </div>
-            {todos.some((t) => t.done) && (
+            {todos.some((item) => item.done) && (
               <div className="flex justify-end border-t border-white/[0.08] pt-2">
                 <button
                   type="button"
                   onClick={onClearDoneTodos}
                   className="text-[11px] text-slate-400 hover:text-slate-100"
                 >
-                  Dọn mục xong
+                  {t(deskOsMsgs.todoClearDone)}
                 </button>
               </div>
             )}
@@ -503,7 +844,7 @@ export function VRDeskOSHomeScreen({
                       : "text-slate-400 hover:bg-white/[0.07] hover:text-slate-100"
                   }`}
                 >
-                  {`${m}p`}
+                  {t(deskOsMsgs.pomoMinutesShort, { m })}
                 </button>
               ))}
             </div>
@@ -513,15 +854,53 @@ export function VRDeskOSHomeScreen({
                 onClick={onToggleTimer}
                 className="flex-1 whitespace-nowrap rounded-lg border border-sky-400/45 bg-sky-500/22 py-1.5 text-xs font-medium text-white hover:bg-sky-500/32"
               >
-                {timerRunning ? "Tạm dừng" : "Bắt đầu"}
+                {timerRunning ? t(deskOsMsgs.pomoPause) : t(deskOsMsgs.pomoStart)}
               </button>
               <button
                 type="button"
                 onClick={onResetTimer}
                 className="whitespace-nowrap rounded-lg border border-white/14 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/[0.08] hover:text-white"
               >
-                Đặt lại
+                {t(deskOsMsgs.pomoReset)}
               </button>
+            </div>
+            <div className="flex flex-col gap-1.5 border-t border-white/[0.08] pt-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10.5px] font-medium text-slate-400">
+                  {t(deskOsMsgs.soundTitle)}
+                </span>
+                <span className="font-mono text-[10px] tabular-nums text-slate-500">
+                  {`${Math.round(focusVolume * 100)}%`}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1">
+                {focusSoundOptions.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onChangeFocusSound?.(opt.id)}
+                    className={`rounded-md px-1.5 py-1 text-[10.5px] font-medium transition-colors ${
+                      focusSound === opt.id
+                        ? "border border-sky-400/45 bg-sky-500/22 text-white"
+                        : "border border-white/[0.06] bg-white/[0.03] text-slate-400 hover:bg-white/[0.08] hover:text-slate-100"
+                    }`}
+                    data-testid={`desk-os-sound-${opt.id}`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={focusVolume}
+                aria-label={t(deskOsMsgs.soundVolumeAria)}
+                onChange={(e) => onChangeFocusVolume?.(Number.parseFloat(e.target.value))}
+                className="h-1.5 w-full cursor-pointer accent-sky-400"
+                data-testid="desk-os-sound-volume"
+              />
             </div>
           </div>
         );
@@ -529,14 +908,73 @@ export function VRDeskOSHomeScreen({
       case "notes":
         return (
           <div className="flex min-h-0 flex-1 flex-col gap-2">
-            <textarea
-              value={notes}
-              onChange={(e) => onChangeNotes(e.target.value)}
-              placeholder="Ghi chú nhanh spec, checklist review, hoặc câu hỏi cho BA…"
-              className="min-h-[150px] flex-1 resize-none rounded-xl border border-white/10 bg-white/[0.04] p-2.5 text-xs leading-relaxed text-slate-100 placeholder:text-slate-500 outline-none focus:border-sky-400/60"
-            />
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <div className="inline-flex rounded-lg bg-white/[0.06] p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setNotesTab("write")}
+                  className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                    notesTab === "write" ? "bg-white/[0.16] text-white" : "text-slate-400 hover:text-white"
+                  }`}
+                  data-testid="desk-os-notes-tab-write"
+                >
+                  {t(deskOsMsgs.notesWrite)}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNotesTab("preview")}
+                  className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                    notesTab === "preview" ? "bg-white/[0.16] text-white" : "text-slate-400 hover:text-white"
+                  }`}
+                  data-testid="desk-os-notes-tab-preview"
+                >
+                  {t(deskOsMsgs.notesPreview)}
+                </button>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={!notes}
+                  onClick={handleCopyNotes}
+                  className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10.5px] text-slate-300 hover:bg-white/[0.1] hover:text-white disabled:opacity-40"
+                  data-testid="desk-os-notes-copy"
+                >
+                  {notesCopied ? t(deskOsMsgs.notesCopied) : t(deskOsMsgs.notesCopy)}
+                </button>
+                <button
+                  type="button"
+                  disabled={!notes}
+                  onClick={handleExportNotesMd}
+                  className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10.5px] text-slate-300 hover:bg-white/[0.1] hover:text-white disabled:opacity-40"
+                  data-testid="desk-os-notes-export"
+                >
+                  {t(deskOsMsgs.notesExport)}
+                </button>
+              </div>
+            </div>
+
+            {notesTab === "write" ? (
+              <textarea
+                value={notes}
+                onChange={(e) => onChangeNotes(e.target.value)}
+                placeholder={t(deskOsMsgs.notesPh)}
+                className="min-h-[150px] flex-1 resize-none rounded-xl border border-white/10 bg-white/[0.04] p-2.5 text-xs leading-relaxed text-slate-100 placeholder:text-slate-500 outline-none focus:border-sky-400/60"
+                data-testid="desk-os-notes-textarea"
+              />
+            ) : (
+              <div
+                className="min-h-[150px] flex-1 overflow-y-auto rounded-xl border border-white/10 bg-white/[0.03] p-2.5"
+                data-testid="desk-os-notes-preview-pane"
+              >
+                <DeskQuickNotesMarkdown
+                  content={notes}
+                  emptyLabel={t(deskOsMsgs.notesPreviewEmpty)}
+                />
+              </div>
+            )}
+
             <div className="text-right font-mono text-[10px] tabular-nums text-slate-500">
-              {`${notes.length} ký tự`}
+              {t(deskOsMsgs.notesChars, { n: notes.length })}
             </div>
           </div>
         );
@@ -546,7 +984,7 @@ export function VRDeskOSHomeScreen({
           <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
             {bots.length === 0 && knownThreads.length === 0 ? (
               <p className="py-6 text-center text-[11px] text-slate-500">
-                Chưa có phiên AI hoặc luồng BA ↔ DEV nào.
+                {t(deskOsMsgs.sessEmpty)}
               </p>
             ) : (
               <>
@@ -563,7 +1001,9 @@ export function VRDeskOSHomeScreen({
                         {b.activeTask?.title || `${b.kind} · ${b.repo || "workspace"}`}
                       </div>
                     </div>
-                    <span className="shrink-0 font-mono text-[10px] text-sky-300">Mở →</span>
+                    <span className="shrink-0 font-mono text-[10px] text-sky-300">
+                      {t(deskOsMsgs.sessOpen)}
+                    </span>
                   </button>
                 ))}
                 {knownThreads.slice(0, 3).map((th) => (
@@ -619,7 +1059,7 @@ export function VRDeskOSHomeScreen({
               }
               className="flex-1 rounded-lg border border-white/12 bg-white/[0.04] py-1 text-xs font-medium text-slate-200 hover:bg-white/[0.1]"
             >
-              − 1
+              {"− 1"}
             </button>
             <button
               type="button"
@@ -631,7 +1071,7 @@ export function VRDeskOSHomeScreen({
               }
               className="flex-1 rounded-lg border border-sky-400/40 bg-sky-500/20 py-1 text-xs font-medium text-sky-50 hover:bg-sky-500/30"
             >
-              + 1
+              {"+ 1"}
             </button>
           </div>
         </div>
@@ -643,7 +1083,9 @@ export function VRDeskOSHomeScreen({
       return (
         <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto">
           {items.length === 0 ? (
-            <p className="py-4 text-center text-[11px] text-slate-500">Danh sách trống.</p>
+            <p className="py-4 text-center text-[11px] text-slate-500">
+              {t(deskOsMsgs.customEmptyList)}
+            </p>
           ) : (
             items.map((item) => (
               <label
@@ -682,7 +1124,9 @@ export function VRDeskOSHomeScreen({
       return (
         <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto">
           {links.length === 0 ? (
-            <p className="py-4 text-center text-[11px] text-slate-500">Chưa có liên kết nào.</p>
+            <p className="py-4 text-center text-[11px] text-slate-500">
+              {t(deskOsMsgs.customEmptyLinks)}
+            </p>
           ) : (
             links.map((lk) => {
               const safe = sanitizeSafeHttpUrl(lk.url);
@@ -696,7 +1140,7 @@ export function VRDeskOSHomeScreen({
                   className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-white/[0.03] px-2.5 py-1.5 text-xs text-sky-200 hover:bg-white/[0.08]"
                 >
                   <span className="truncate">{lk.label}</span>
-                  <span className="shrink-0 text-[10px] text-slate-400">↗</span>
+                  <span className="shrink-0 text-[10px] text-slate-400">{"↗"}</span>
                 </a>
               );
             })
@@ -717,29 +1161,32 @@ export function VRDeskOSHomeScreen({
       </div>
     ) : (
       <div className="flex flex-1 items-center justify-center text-xs text-slate-500">
-        URL nhúng chưa hợp lệ.
+        {t(deskOsMsgs.customInvalidUrl)}
       </div>
     );
   };
 
   const getWidgetTitle = (widget: HomePinnedWidget): { title: string; subtitle: string } => {
     if (widget.kind === "builtin" && widget.builtInId) {
-      const meta = HOME_WIDGET_CATALOG.find((item) => item.builtInId === widget.builtInId);
+      const meta = getBuiltInWidgetMeta(widget.builtInId);
       if (widget.builtInId === "checklist") {
         return {
-          title: meta?.title ?? "Checklist",
-          subtitle: `${openTodosCount}/${todos.length} việc còn`,
+          title: meta.title,
+          subtitle: t(deskOsMsgs.wCheckCount, { open: openTodosCount, total: todos.length }),
         };
       }
-      return {
-        title: meta?.title ?? widget.builtInId,
-        subtitle: meta?.subtitle ?? "",
-      };
+      if (widget.builtInId === "priority_queue") {
+        return {
+          title: meta.title,
+          subtitle: t(deskOsMsgs.wPqCount, { items: priorityQueue.length, gates: gates.length }),
+        };
+      }
+      return meta;
     }
     const def = widget.customDefId ? customDefMap.get(widget.customDefId) : undefined;
     return {
-      title: def?.title ?? "Widget tùy chỉnh",
-      subtitle: def?.description || "Widget tự tạo",
+      title: def?.title ?? t(deskOsMsgs.customDefaultTitle),
+      subtitle: def?.description || t(deskOsMsgs.customDefaultSub),
     };
   };
 
@@ -748,25 +1195,27 @@ export function VRDeskOSHomeScreen({
       className={`relative flex min-h-0 flex-1 flex-col overflow-hidden transition-colors duration-300 ${wallpaperMeta.backdropClass}`}
       data-testid="desk-os-home-screen"
     >
-      {/* Scrollable macOS Desktop Widget Area */}
+      {/* Scrollable Desktop Widget Area */}
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-28 pt-5 md:px-7">
         <div className="mx-auto flex max-w-7xl flex-col gap-5">
           {/* Desktop Top Summary & Widget Controls */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold tracking-tight text-white">
-                {`Xin chào, ${displayUserName}`}
+                {t(deskOsMsgs.greeting, { name: displayUserName })}
               </h2>
               <p className="font-mono text-[11px] tabular-nums text-slate-400">
-                {`${clockText} · ${homeConfig.widgets.length} widget trên màn hình Home`}
+                {editMode
+                  ? t(deskOsMsgs.homeHintEdit, { clock: clockText })
+                  : t(deskOsMsgs.homeHintView, { clock: clockText, n: homeConfig.widgets.length })}
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {/* macOS Wallpaper Swatches */}
+              {/* Wallpaper Swatches */}
               <div
                 className="flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-[#0b1324]/65 px-2.5 py-1 backdrop-blur-xl"
-                aria-label="Chọn hình nền macOS"
+                aria-label={t(deskOsMsgs.wallpaperAria)}
               >
                 {HOME_WALLPAPERS.map((wp) => {
                   const selected = homeConfig.wallpaper === wp.id;
@@ -775,7 +1224,7 @@ export function VRDeskOSHomeScreen({
                       key={wp.id}
                       type="button"
                       title={wp.label}
-                      aria-label={`Nền ${wp.label}`}
+                      aria-label={wp.label}
                       onClick={() => onChangeHomeConfig((prev) => setHomeWallpaper(prev, wp.id))}
                       className={`h-4 w-4 rounded-full bg-gradient-to-br transition-transform ${wp.previewClass} ${
                         selected ? "scale-110 ring-2 ring-white/85" : "opacity-65 hover:opacity-100"
@@ -790,55 +1239,51 @@ export function VRDeskOSHomeScreen({
                 <button
                   type="button"
                   onClick={() => onChangeHomeConfig(() => DEFAULT_HOME_DESKTOP_CONFIG)}
-                  className="whitespace-nowrap shrink-0 rounded-full border border-white/14 bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-slate-200 backdrop-blur-xl hover:bg-white/[0.12]"
+                  className="shrink-0 whitespace-nowrap rounded-full border border-white/14 bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-slate-200 backdrop-blur-xl hover:bg-white/[0.12]"
                   data-testid="desk-os-home-reset"
                 >
-                  Đặt lại mặc định
+                  {t(deskOsMsgs.resetDefault)}
                 </button>
               )}
 
               <button
                 type="button"
-                onClick={() => setEditMode((v) => !v)}
-                className={`whitespace-nowrap shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-medium backdrop-blur-xl transition-colors ${
+                onClick={() => {
+                  setEditMode((v) => !v);
+                  setDraggedWidgetId(null);
+                  setDragOverWidgetId(null);
+                }}
+                className={`shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-medium backdrop-blur-xl transition-colors ${
                   editMode
                     ? "border-amber-300/60 bg-amber-400/20 text-amber-50"
                     : "border-white/14 bg-[#0b1324]/65 text-slate-100 hover:bg-white/[0.1]"
                 }`}
                 data-testid="desk-os-home-edit-toggle"
               >
-                {editMode ? "Xong" : "Tùy chỉnh"}
+                {editMode ? t(deskOsMsgs.doneBtn) : t(deskOsMsgs.customizeBtn)}
               </button>
 
               <button
                 type="button"
-                onClick={() => {
-                  setPickerTab("catalog");
-                  setPickerOpen(true);
-                }}
-                className="whitespace-nowrap shrink-0 rounded-full border border-sky-400/50 bg-sky-500/25 px-3.5 py-1.5 text-xs font-medium text-white backdrop-blur-xl transition-colors hover:bg-sky-500/35"
+                onClick={() => openUnifiedWidgetPicker("catalog")}
+                className="shrink-0 whitespace-nowrap rounded-full border border-sky-400/50 bg-sky-500/25 px-3.5 py-1.5 text-xs font-medium text-white backdrop-blur-xl transition-colors hover:bg-sky-500/35"
                 data-testid="desk-os-open-widget-picker"
               >
-                + Gắn Widget
+                {t(deskOsMsgs.pinWidgetBtn)}
               </button>
             </div>
           </div>
 
-          {/* macOS Translucent Widget Grid (12 Columns) */}
+          {/* Translucent Widget Grid (12 Columns) */}
           {homeConfig.widgets.length === 0 ? (
             <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 rounded-[24px] border border-dashed border-white/18 bg-[#0b1324]/55 p-8 text-center backdrop-blur-2xl">
-              <p className="text-sm font-medium text-slate-200">
-                Màn hình Home đang trống để giữ tối giản
-              </p>
+              <p className="text-sm font-medium text-slate-200">{t(deskOsMsgs.homeEmpty)}</p>
               <button
                 type="button"
-                onClick={() => {
-                  setPickerTab("catalog");
-                  setPickerOpen(true);
-                }}
+                onClick={() => openUnifiedWidgetPicker("catalog")}
                 className="rounded-full border border-sky-400/50 bg-sky-500/25 px-4 py-1.5 text-xs font-medium text-white hover:bg-sky-500/35"
               >
-                + Gắn hoặc tạo Widget
+                {t(deskOsMsgs.homeEmptyCta)}
               </button>
             </div>
           ) : (
@@ -852,11 +1297,51 @@ export function VRDeskOSHomeScreen({
 
                 const headerMeta = getWidgetTitle(widget);
                 const spanClass = getHomeWidgetSpanClass(widget.size);
+                const isDragSource = draggedWidgetId === widget.id;
+                const isDragTarget = dragOverWidgetId === widget.id && draggedWidgetId !== widget.id;
 
                 return (
                   <article
                     key={widget.id}
-                    className={`flex min-h-[245px] flex-col rounded-[22px] border border-white/[0.13] bg-[#0b1324]/72 p-4 backdrop-blur-2xl shadow-[0_18px_40px_rgba(2,6,23,0.45)] transition-all ${spanClass}`}
+                    draggable={editMode}
+                    onDragStart={(e) => {
+                      if (!editMode) return;
+                      setDraggedWidgetId(widget.id);
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData("text/plain", widget.id);
+                    }}
+                    onDragOver={(e) => {
+                      if (!editMode) return;
+                      const src = draggedWidgetId;
+                      if (src && src === widget.id) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "move";
+                      if (dragOverWidgetId !== widget.id) {
+                        setDragOverWidgetId(widget.id);
+                      }
+                    }}
+                    onDragLeave={() => {
+                      setDragOverWidgetId((cur) => (cur === widget.id ? null : cur));
+                    }}
+                    onDrop={(e) => {
+                      if (!editMode) return;
+                      e.preventDefault();
+                      const src = draggedWidgetId || e.dataTransfer.getData("text/plain");
+                      if (src && src !== widget.id) {
+                        onChangeHomeConfig((prev) => reorderHomeWidget(prev, src, widget.id));
+                      }
+                      setDraggedWidgetId(null);
+                      setDragOverWidgetId(null);
+                    }}
+                    onDragEnd={() => {
+                      setDraggedWidgetId(null);
+                      setDragOverWidgetId(null);
+                    }}
+                    className={`flex min-h-[245px] flex-col rounded-[22px] border bg-[#0b1324]/72 p-4 shadow-[0_18px_40px_rgba(2,6,23,0.45)] backdrop-blur-2xl transition-all ${spanClass} ${
+                      isDragTarget
+                        ? "scale-[1.01] border-sky-400/80 ring-2 ring-sky-400/60"
+                        : "border-white/[0.13]"
+                    } ${isDragSource ? "opacity-55" : ""} ${editMode ? "cursor-grab active:cursor-grabbing" : ""}`}
                     data-testid={`desk-os-widget-${widget.id}`}
                     data-widget-size={widget.size}
                   >
@@ -889,17 +1374,29 @@ export function VRDeskOSHomeScreen({
                               </button>
                             ))}
                           </div>
+                          {customDef && (
+                            <button
+                              type="button"
+                              onClick={() => openEditCustomWidget(customDef)}
+                              aria-label={t(deskOsMsgs.editWidget, { title: headerMeta.title })}
+                              title={t(deskOsMsgs.pickerEditShort)}
+                              className="rounded-lg bg-white/[0.06] px-1.5 py-0.5 text-[10.5px] font-medium text-sky-200 hover:bg-sky-500/25"
+                              data-testid={`desk-os-widget-edit-${widget.id}`}
+                            >
+                              {t(deskOsMsgs.pickerEditShort)}
+                            </button>
+                          )}
                           <button
                             type="button"
                             disabled={idx === 0}
                             onClick={() =>
                               onChangeHomeConfig((prev) => moveHomeWidget(prev, widget.id, -1))
                             }
-                            aria-label="Di chuyển trái"
+                            aria-label={t(deskOsMsgs.moveLeft)}
                             className="flex h-6 w-6 items-center justify-center rounded-lg bg-white/[0.06] text-xs text-slate-300 hover:bg-white/[0.14] disabled:opacity-35"
                             data-testid={`desk-os-widget-move-left-${widget.id}`}
                           >
-                            ←
+                            {"←"}
                           </button>
                           <button
                             type="button"
@@ -907,22 +1404,22 @@ export function VRDeskOSHomeScreen({
                             onClick={() =>
                               onChangeHomeConfig((prev) => moveHomeWidget(prev, widget.id, 1))
                             }
-                            aria-label="Di chuyển phải"
+                            aria-label={t(deskOsMsgs.moveRight)}
                             className="flex h-6 w-6 items-center justify-center rounded-lg bg-white/[0.06] text-xs text-slate-300 hover:bg-white/[0.14] disabled:opacity-35"
                             data-testid={`desk-os-widget-move-right-${widget.id}`}
                           >
-                            →
+                            {"→"}
                           </button>
                           <button
                             type="button"
                             onClick={() =>
                               onChangeHomeConfig((prev) => removeHomeWidget(prev, widget.id))
                             }
-                            aria-label={`Gỡ ${headerMeta.title}`}
+                            aria-label={t(deskOsMsgs.removeWidget, { title: headerMeta.title })}
                             className="flex h-6 w-6 items-center justify-center rounded-lg bg-rose-500/20 text-xs font-semibold text-rose-200 hover:bg-rose-500/35"
                             data-testid={`desk-os-widget-remove-${widget.id}`}
                           >
-                            −
+                            {"−"}
                           </button>
                         </div>
                       )}
@@ -941,10 +1438,10 @@ export function VRDeskOSHomeScreen({
         </div>
       </div>
 
-      {/* Centered Floating macOS App Dock */}
+      {/* Centered Floating App Dock */}
       <nav
-        aria-label="Thanh Dock ứng dụng macOS"
-        className="pointer-events-auto sticky bottom-3 z-30 mx-auto mb-3 flex w-fit max-w-[calc(100%-24px)] items-center gap-2.5 overflow-x-auto rounded-[22px] border border-white/[0.16] bg-[#0b1324]/78 px-3 py-2 backdrop-blur-2xl shadow-[0_22px_50px_rgba(2,6,23,0.72)]"
+        aria-label={t(deskOsMsgs.dockAria)}
+        className="pointer-events-auto sticky bottom-3 z-30 mx-auto mb-3 flex w-fit max-w-[calc(100%-24px)] items-center gap-2.5 overflow-x-auto rounded-[22px] border border-white/[0.16] bg-[#0b1324]/78 px-3 py-2 shadow-[0_22px_50px_rgba(2,6,23,0.72)] backdrop-blur-2xl"
         data-testid="desk-os-macos-dock"
       >
         {dockApps.map((app) => (
@@ -982,11 +1479,11 @@ export function VRDeskOSHomeScreen({
         ))}
       </nav>
 
-      {/* macOS Widget Gallery & Custom Widget Builder Sheet */}
+      {/* Widget Gallery & Custom Widget Create/Edit Modal */}
       {pickerOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-          onClick={() => setPickerOpen(false)}
+          onClick={closeWidgetPicker}
           data-testid="desk-os-widget-picker"
         >
           <div
@@ -998,33 +1495,41 @@ export function VRDeskOSHomeScreen({
                 <div className="inline-flex rounded-xl bg-white/[0.06] p-0.5">
                   <button
                     type="button"
-                    onClick={() => setPickerTab("catalog")}
+                    onClick={() => {
+                      resetCustomForm();
+                      setPickerTab("catalog");
+                    }}
                     className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors ${
                       pickerTab === "catalog" ? "bg-white/[0.16] text-white" : "text-slate-400 hover:text-white"
                     }`}
                   >
-                    Widget có sẵn
+                    {t(deskOsMsgs.pickerCatalogTab)}
                   </button>
                   <button
                     type="button"
-                    onClick={() => setPickerTab("custom")}
+                    onClick={() => {
+                      if (!editingCustomId) {
+                        resetCustomForm();
+                      }
+                      setPickerTab("custom");
+                    }}
                     className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors ${
                       pickerTab === "custom" ? "bg-white/[0.16] text-white" : "text-slate-400 hover:text-white"
                     }`}
                     data-testid="desk-os-custom-tab"
                   >
-                    + Tạo Widget Custom
+                    {editingCustomId ? t(deskOsMsgs.pickerEditTab) : t(deskOsMsgs.pickerCreateTab)}
                   </button>
                 </div>
               </div>
 
               <button
                 type="button"
-                onClick={() => setPickerOpen(false)}
-                aria-label="Đóng chọn widget"
+                onClick={closeWidgetPicker}
+                aria-label={t(deskOsMsgs.pickerCloseAria)}
                 className="rounded-lg px-2 py-1 text-sm text-slate-400 hover:bg-white/[0.08] hover:text-white"
               >
-                ×
+                {"×"}
               </button>
             </div>
 
@@ -1034,21 +1539,15 @@ export function VRDeskOSHomeScreen({
                   <div>
                     <div className="mb-2.5 flex items-center justify-between">
                       <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                        Widget hệ thống
+                        {t(deskOsMsgs.pickerSysHeading)}
                       </h4>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPickerOpen(false);
-                          onOpenWidgetGallery();
-                        }}
-                        className="text-xs text-sky-300 hover:underline"
-                      >
-                        Mở Kho Widget đầy đủ →
-                      </button>
+                      <span className="text-[11px] text-slate-500">
+                        {t(deskOsMsgs.pickerPinnedCount, { n: homeConfig.widgets.length })}
+                      </span>
                     </div>
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                       {HOME_WIDGET_CATALOG.map((item) => {
+                        const meta = getBuiltInWidgetMeta(item.builtInId);
                         const pinned = homeConfig.widgets.find(
                           (w) => w.kind === "builtin" && w.builtInId === item.builtInId,
                         );
@@ -1059,10 +1558,10 @@ export function VRDeskOSHomeScreen({
                           >
                             <div className="min-w-0">
                               <div className="truncate text-xs font-semibold text-white">
-                                {item.title}
+                                {meta.title}
                               </div>
                               <div className="truncate text-[11px] text-slate-400">
-                                {item.subtitle}
+                                {meta.subtitle}
                               </div>
                             </div>
                             <button
@@ -1081,7 +1580,7 @@ export function VRDeskOSHomeScreen({
                               }`}
                               data-testid={`desk-os-pin-builtin-${item.builtInId}`}
                             >
-                              {pinned ? "Gỡ khỏi Home" : "+ Gắn lên Home"}
+                              {pinned ? t(deskOsMsgs.pickerUnpinHome) : t(deskOsMsgs.pickerPinHome)}
                             </button>
                           </div>
                         );
@@ -1092,19 +1591,22 @@ export function VRDeskOSHomeScreen({
                   <div>
                     <div className="mb-2.5 flex items-center justify-between">
                       <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                        {`Widget Custom của bạn (${customWidgetDefs.length})`}
+                        {t(deskOsMsgs.pickerCustomHeading, { n: customWidgetDefs.length })}
                       </h4>
                       <button
                         type="button"
-                        onClick={() => setPickerTab("custom")}
+                        onClick={() => {
+                          resetCustomForm();
+                          setPickerTab("custom");
+                        }}
                         className="text-xs text-sky-300 hover:underline"
                       >
-                        + Tạo widget mới
+                        {t(deskOsMsgs.pickerCreateNewLink)}
                       </button>
                     </div>
                     {customWidgetDefs.length === 0 ? (
                       <div className="rounded-2xl border border-dashed border-white/14 p-4 text-center text-xs text-slate-400">
-                        Bạn chưa có widget custom nào. Bấm sang tab “+ Tạo Widget Custom” để tự tạo widget số liệu, checklist, link hoặc iframe.
+                        {t(deskOsMsgs.pickerCustomEmpty)}
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -1126,6 +1628,14 @@ export function VRDeskOSHomeScreen({
                               <div className="flex shrink-0 items-center gap-1">
                                 <button
                                   type="button"
+                                  onClick={() => openEditCustomWidget(def)}
+                                  className="whitespace-nowrap rounded-lg border border-white/14 bg-white/[0.05] px-2 py-1 text-[11px] text-sky-200 hover:bg-sky-500/20"
+                                  data-testid={`desk-os-edit-custom-${def.id}`}
+                                >
+                                  {t(deskOsMsgs.pickerEditShort)}
+                                </button>
+                                <button
+                                  type="button"
                                   onClick={() =>
                                     onChangeHomeConfig((prev) =>
                                       pinned
@@ -1140,7 +1650,7 @@ export function VRDeskOSHomeScreen({
                                   }`}
                                   data-testid={`desk-os-pin-custom-${def.id}`}
                                 >
-                                  {pinned ? "Gỡ" : "+ Gắn"}
+                                  {pinned ? t(deskOsMsgs.pickerUnpinShort) : t(deskOsMsgs.pickerPinShort)}
                                 </button>
                                 <button
                                   type="button"
@@ -1150,10 +1660,10 @@ export function VRDeskOSHomeScreen({
                                     );
                                     onDeleteCustomWidgetDef(def.id);
                                   }}
-                                  aria-label={`Xoá hẳn ${def.title}`}
+                                  aria-label={t(deskOsMsgs.pickerDeleteForever, { title: def.title })}
                                   className="rounded-lg px-2 py-1 text-xs text-slate-400 hover:bg-rose-500/20 hover:text-rose-200"
                                 >
-                                  ×
+                                  {"×"}
                                 </button>
                               </div>
                             </div>
@@ -1167,12 +1677,12 @@ export function VRDeskOSHomeScreen({
                 <form onSubmit={handleCreateCustomSubmit} className="flex flex-col gap-3.5">
                   <div>
                     <label className="mb-1 block text-xs font-medium text-slate-300">
-                      Tên Widget
+                      {t(deskOsMsgs.customFormName)}
                     </label>
                     <input
                       value={customTitle}
                       onChange={(e) => setCustomTitle(e.target.value)}
-                      placeholder="Vd: PR Review, Link môi trường staging, Checklist release…"
+                      placeholder={t(deskOsMsgs.customFormNamePh)}
                       className="w-full rounded-xl border border-white/12 bg-white/[0.05] px-3 py-2 text-xs text-white placeholder:text-slate-500 outline-none focus:border-sky-400/60"
                       data-testid="desk-os-custom-title"
                     />
@@ -1180,7 +1690,7 @@ export function VRDeskOSHomeScreen({
 
                   <div>
                     <label className="mb-1 block text-xs font-medium text-slate-300">
-                      Loại Widget
+                      {t(deskOsMsgs.customFormKind)}
                     </label>
                     <select
                       value={customKind}
@@ -1188,40 +1698,49 @@ export function VRDeskOSHomeScreen({
                       className="w-full rounded-xl border border-white/12 bg-[#0a1120] px-3 py-2 text-xs text-white outline-none focus:border-sky-400/60"
                       data-testid="desk-os-custom-kind"
                     >
-                      <option value="metric_card">Bộ đếm / Chỉ số (Metric Card)</option>
-                      <option value="checklist_custom">Checklist riêng</option>
-                      <option value="link_board">Bảng liên kết nhanh (Link Board)</option>
-                      <option value="embed_frame">Nhúng trang web (Embed URL)</option>
+                      <option value="metric_card">{t(deskOsMsgs.customKindMetric)}</option>
+                      <option value="checklist_custom">{t(deskOsMsgs.customKindChecklist)}</option>
+                      <option value="link_board">{t(deskOsMsgs.customKindLink)}</option>
+                      <option value="embed_frame">{t(deskOsMsgs.customKindEmbed)}</option>
                     </select>
                   </div>
 
                   {customKind === "metric_card" && (
                     <div className="grid grid-cols-3 gap-2.5">
                       <div>
-                        <label className="mb-1 block text-[11px] text-slate-400">Giá trị đầu</label>
+                        <label className="mb-1 block text-[11px] text-slate-400">
+                          {t(deskOsMsgs.customMetricValue)}
+                        </label>
                         <input
                           type="number"
                           value={customValue}
                           onChange={(e) => setCustomValue(e.target.value)}
                           className="w-full rounded-xl border border-white/12 bg-white/[0.05] px-2.5 py-1.5 font-mono text-xs text-white outline-none focus:border-sky-400/60"
+                          data-testid="desk-os-custom-value"
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block text-[11px] text-slate-400">Đơn vị</label>
+                        <label className="mb-1 block text-[11px] text-slate-400">
+                          {t(deskOsMsgs.customMetricUnit)}
+                        </label>
                         <input
                           value={customUnit}
                           onChange={(e) => setCustomUnit(e.target.value)}
-                          placeholder="PR / task"
+                          placeholder={t(deskOsMsgs.customMetricUnitPh)}
                           className="w-full rounded-xl border border-white/12 bg-white/[0.05] px-2.5 py-1.5 text-xs text-white outline-none focus:border-sky-400/60"
+                          data-testid="desk-os-custom-unit"
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block text-[11px] text-slate-400">Mục tiêu</label>
+                        <label className="mb-1 block text-[11px] text-slate-400">
+                          {t(deskOsMsgs.customMetricTarget)}
+                        </label>
                         <input
                           type="number"
                           value={customTarget}
                           onChange={(e) => setCustomTarget(e.target.value)}
                           className="w-full rounded-xl border border-white/12 bg-white/[0.05] px-2.5 py-1.5 font-mono text-xs text-white outline-none focus:border-sky-400/60"
+                          data-testid="desk-os-custom-target"
                         />
                       </div>
                     </div>
@@ -1230,13 +1749,13 @@ export function VRDeskOSHomeScreen({
                   {customKind === "checklist_custom" && (
                     <div>
                       <label className="mb-1 block text-[11px] text-slate-400">
-                        Các đầu việc (mỗi dòng 1 mục)
+                        {t(deskOsMsgs.customChecklistLabel)}
                       </label>
                       <textarea
                         rows={4}
                         value={customLines}
                         onChange={(e) => setCustomLines(e.target.value)}
-                        placeholder={"Kiểm tra build staging\nChốt spec với BA\nGắn tag release"}
+                        placeholder={t(deskOsMsgs.customChecklistPh)}
                         className="w-full rounded-xl border border-white/12 bg-white/[0.05] p-2.5 text-xs text-white placeholder:text-slate-500 outline-none focus:border-sky-400/60"
                       />
                     </div>
@@ -1245,13 +1764,13 @@ export function VRDeskOSHomeScreen({
                   {customKind === "link_board" && (
                     <div>
                       <label className="mb-1 block text-[11px] text-slate-400">
-                        Danh sách liên kết (mỗi dòng: Tên | https://...)
+                        {t(deskOsMsgs.customLinksLabel)}
                       </label>
                       <textarea
                         rows={4}
                         value={customLines}
                         onChange={(e) => setCustomLines(e.target.value)}
-                        placeholder={"Staging App | https://staging.example.com\nFigma Spec | https://figma.com"}
+                        placeholder={t(deskOsMsgs.customLinksPh)}
                         className="w-full rounded-xl border border-white/12 bg-white/[0.05] p-2.5 text-xs text-white placeholder:text-slate-500 outline-none focus:border-sky-400/60"
                       />
                     </div>
@@ -1260,12 +1779,12 @@ export function VRDeskOSHomeScreen({
                   {customKind === "embed_frame" && (
                     <div>
                       <label className="mb-1 block text-[11px] text-slate-400">
-                        URL trang nhúng (https://...)
+                        {t(deskOsMsgs.customEmbedLabel)}
                       </label>
                       <input
                         value={customEmbedUrl}
                         onChange={(e) => setCustomEmbedUrl(e.target.value)}
-                        placeholder="https://status.example.com"
+                        placeholder={t(deskOsMsgs.customEmbedPh)}
                         className="w-full rounded-xl border border-white/12 bg-white/[0.05] px-3 py-2 text-xs text-white placeholder:text-slate-500 outline-none focus:border-sky-400/60"
                       />
                     </div>
@@ -1274,17 +1793,19 @@ export function VRDeskOSHomeScreen({
                   <div className="flex justify-end gap-2 pt-2">
                     <button
                       type="button"
-                      onClick={() => setPickerOpen(false)}
+                      onClick={closeWidgetPicker}
                       className="rounded-xl border border-white/12 px-4 py-2 text-xs text-slate-300 hover:bg-white/[0.08]"
                     >
-                      Huỷ
+                      {t(deskOsMsgs.customCancel)}
                     </button>
                     <button
                       type="submit"
                       className="rounded-xl border border-sky-400/50 bg-sky-500/25 px-4 py-2 text-xs font-medium text-white hover:bg-sky-500/35"
                       data-testid="desk-os-custom-submit"
                     >
-                      Tạo & Gắn lên Home
+                      {editingCustomId
+                        ? t(deskOsMsgs.customSubmitSave)
+                        : t(deskOsMsgs.customSubmitCreate)}
                     </button>
                   </div>
                 </form>

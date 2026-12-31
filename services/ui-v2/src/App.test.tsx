@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "@/App";
 import type { CompanyMapData } from "@/lib/companyTypes";
 
@@ -11,8 +11,19 @@ vi.mock("@/lib/session", () => ({
   logout: vi.fn().mockResolvedValue(undefined),
   fetchGates: vi.fn().mockResolvedValue({ gates: [], count: 0 }),
   fetchChatHistory: vi.fn().mockResolvedValue([]),
+  fetchBotTasks: vi.fn().mockResolvedValue([]),
+  getChat: vi.fn().mockResolvedValue(null),
+  sendChat: vi.fn().mockResolvedValue({ ok: true }),
   fetchOrgs: vi.fn().mockResolvedValue([]),
+  createOrg: vi.fn(),
   fetchWatchdog: vi.fn().mockResolvedValue([]),
+  fetchCompanyTasks: vi.fn().mockResolvedValue([]),
+  fetchTicketBoard: vi.fn().mockResolvedValue([]),
+  dispatchTask: vi.fn().mockResolvedValue({ ok: true }),
+  retryTask: vi.fn().mockResolvedValue({ ok: true }),
+  forceDispatchTask: vi.fn().mockResolvedValue({ ok: true }),
+  cancelTask: vi.fn().mockResolvedValue({ ok: true }),
+  resolveGate: vi.fn().mockResolvedValue({ ok: true }),
 }));
 
 vi.mock("@/lib/useCompanySnapshot", () => ({
@@ -44,22 +55,51 @@ function renderApp(data: CompanyMapData = DATA) {
   );
 }
 
-describe("App — màn điều hành bubble=bot", () => {
-  it("badge MOCK hiện khi nguồn mock, kèm badge degraded; ORCA LIVE khi nguồn thật", async () => {
+async function renderMapView(data: CompanyMapData = DATA) {
+  renderApp(data);
+  const mapBtn = await screen.findByTestId("map-nav-btn");
+  await userEvent.click(mapBtn);
+}
+
+describe("App — màn điều hành Desk OS mặc định & bản đồ bubble=bot", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ profile: null, threads: [], issues: [] }),
+      }),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("mở Desk OS làm màn hình mặc định sau đăng nhập", async () => {
     renderApp();
+    expect(await screen.findByTestId("desk-nav-btn")).toBeTruthy();
+    expect(screen.getByTestId("desk-nav-btn").className).toContain("is-active");
+    expect(await screen.findByTestId("vr-desk-viewport")).toBeTruthy();
+  });
+
+  it("badge MOCK hiện khi nguồn mock, kèm badge degraded", async () => {
+    await renderMapView();
     expect(await screen.findByTestId("mock-badge")).toBeTruthy();
     expect(screen.getByText("Orca không với tới")).toBeTruthy();
   });
 
   it("map render bubble bot; panel chỉ hiện khi chọn node", async () => {
-    renderApp();
+    await renderMapView();
     expect(await screen.findByLabelText("company-map")).toBeTruthy();
     expect(screen.getByLabelText("bot-w1")).toBeTruthy();
     expect(screen.queryByText("Transcript")).toBeNull();
   });
 
   it("filter blocked KHÔNG xoá bubble — chỉ làm mờ bubble không khớp", async () => {
-    renderApp();
+    await renderMapView();
     await screen.findByTestId("mock-badge");
     await userEvent.click(screen.getByTestId("filter-button-blocked"));
     const mason = screen.getByLabelText("bot-m1").closest(".bbgo-island");
@@ -68,21 +108,25 @@ describe("App — màn điều hành bubble=bot", () => {
   });
 
   it("chips hiển thị số bot theo trạng thái", async () => {
-    renderApp();
+    await renderMapView();
     await screen.findByTestId("mock-badge");
     expect(screen.getByTestId("filter-button-blocked").textContent).toContain("1");
   });
 
-  it("nguồn orca thật → badge ORCA LIVE, không MOCK", async () => {
-    renderApp({ ts: 0, source: "orca", bots: [
-      { id: "c1", name: "captain", kind: "terminal", repo: "vinext", status: "working", bound: true },
-    ] });
-    expect(await screen.findByTestId("orca-badge")).toBeTruthy();
+  it("nguồn orca thật → không hiện MOCK badge và hiển thị bubble thật", async () => {
+    await renderMapView({
+      ts: 0,
+      source: "orca",
+      bots: [
+        { id: "c1", name: "captain", kind: "terminal", repo: "vinext", status: "working", bound: true },
+      ],
+    });
+    expect(await screen.findByLabelText("bot-c1")).toBeTruthy();
     expect(screen.queryByTestId("mock-badge")).toBeNull();
   });
 
   it("click nền bubble → chọn bot → panel session mở", async () => {
-    renderApp();
+    await renderMapView();
     const svg = await screen.findByLabelText("bot-w1");
     const bubble = svg.closest(".bbgo-island") as HTMLElement;
     fireEvent.click(bubble);
@@ -90,7 +134,7 @@ describe("App — màn điều hành bubble=bot", () => {
   });
 
   it("không có bot → empty state, không MOCK badge", async () => {
-    renderApp({ ts: 0, source: "db", bots: [] });
+    await renderMapView({ ts: 0, source: "db", bots: [] });
     expect(await screen.findByText("Chưa có digital worker nào")).toBeTruthy();
     expect(screen.queryByTestId("mock-badge")).toBeNull();
   });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { defineMessages, t } from "@/lib/i18n";
+import { defineMessages, t, useLocale } from "@/lib/i18n";
 import { createOrg, fetchGates, fetchMe, fetchOrgs, fetchWatchdog, logout, resolveGate, type Me, type OrgRow, type WatchFinding } from "@/lib/session";
 import { useCompanySnapshot } from "@/lib/useCompanySnapshot";
 import { ActivityInboxModal, loadActivityInbox, saveActivityInbox, type ActivityItem } from "@/components/company/ActivityInboxModal";
@@ -31,6 +31,13 @@ import {
   type DeskLayoutPreset,
   type DeskState,
 } from "@/lib/devDesk";
+import {
+  DEFAULT_USER_PREFS,
+  loadUserPreferences,
+  saveLocalProfileUpdatedAt,
+  saveUserPreferences,
+  type DeskUserPreferences,
+} from "@/components/desk/vrDeskTools";
 
 const msgs = defineMessages({
   logout: { id: "shell.logout", defaultMessage: "Đăng xuất", description: "Nút đăng xuất" },
@@ -84,10 +91,11 @@ function useIsMobile(breakpointPx = 767): boolean {
  * phải khi chọn node (hoặc MobileBottomSheet trên màn hình nhỏ).
  */
 export default function App() {
+  useLocale();
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [selectedId, selectId] = useState<string | null>(null);
   const [filter, setFilter] = useState<OrcaStatus | "all">("all");
-  const [view, setView] = useState<"map" | "office" | "desk" | "tickets" | "settings" | "analytics">("office");
+  const [view, setView] = useState<"map" | "office" | "desk" | "tickets" | "settings" | "analytics">("desk");
   const [settingsSection, setSettingsSection] = useState<"orgs" | "desk" | "webhook" | undefined>(undefined);
   const [focusedTicketId, setFocusedTicketId] = useState<string | null>(null);
   const [panelInitMode, setPanelInitMode] = useState<"chat" | "task" | null>(null);
@@ -128,10 +136,12 @@ export default function App() {
     return () => window.removeEventListener("mousedown", onClickOutside);
   }, [navMenuOpen]);
 
+  const [deskUserPrefs, setDeskUserPrefs] = useState<DeskUserPreferences>(DEFAULT_USER_PREFS);
   const deskUserKey = me?.email ?? null;
   useEffect(() => {
     if (!deskUserKey) return;
     setDeskState(loadDeskState(deskUserKey));
+    setDeskUserPrefs(loadUserPreferences(deskUserKey));
   }, [deskUserKey]);
 
   const updateDeskState = useCallback(
@@ -139,6 +149,22 @@ export default function App() {
       setDeskState((prev) => {
         const next = updater(prev);
         if (deskUserKey) saveDeskState(deskUserKey, next);
+        return next;
+      });
+    },
+    [deskUserKey],
+  );
+
+  const updateDeskUserPrefs = useCallback(
+    (updater: (prev: DeskUserPreferences) => DeskUserPreferences, options?: { bumpLocalTimestamp?: boolean }) => {
+      setDeskUserPrefs((prev) => {
+        const next = updater(prev);
+        if (deskUserKey) {
+          saveUserPreferences(deskUserKey, next);
+          if (options?.bumpLocalTimestamp !== false) {
+            saveLocalProfileUpdatedAt(deskUserKey, new Date().toISOString());
+          }
+        }
         return next;
       });
     },
@@ -830,6 +856,8 @@ export default function App() {
             sessionToBotId={sessionToBotId}
             deskState={deskState}
             onChangeDeskState={updateDeskState}
+            userPrefs={deskUserPrefs}
+            onChangeUserPrefs={updateDeskUserPrefs}
             onResolveGate={handleResolveGate}
             onOpenTicket={(ticketId) => {
               setCameFromDesk(true);
@@ -872,6 +900,8 @@ export default function App() {
             onToggleSound={handleToggleSound}
             deskState={deskState}
             onChangeDeskState={updateDeskState}
+            deskUserPrefs={deskUserPrefs}
+            onChangeDeskUserPrefs={updateDeskUserPrefs}
             bots={data?.bots ?? []}
             onApplyDeskPreset={handleApplyDeskPreset}
           />

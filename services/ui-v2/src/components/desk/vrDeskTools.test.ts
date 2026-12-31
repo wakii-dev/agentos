@@ -4,13 +4,10 @@ import type { TicketBoardRow } from "@/lib/session";
 import {
   buildPriorityQueue,
   buildShiftBriefingText,
-  clampWindowLayout,
-  createDefaultWindowLayout,
   DEFAULT_USER_PREFS,
   expandQuickPrompt,
   formatCountdown,
   formatElapsedCompact,
-  getAutoEnvironmentByHour,
   loadDeskNotes,
   loadDeskTodos,
   loadQuickPrompts,
@@ -19,36 +16,11 @@ import {
   saveDeskTodos,
   saveQuickPrompts,
   saveUserPreferences,
-  snapToGrid,
 } from "./vrDeskTools";
 
 describe("vrDeskTools", () => {
   beforeEach(() => {
     window.localStorage.clear();
-  });
-
-  it("snaps coordinates accurately to 16px grid when enabled", () => {
-    expect(snapToGrid(23, true)).toBe(16);
-    expect(snapToGrid(25, true)).toBe(32);
-    expect(snapToGrid(23.4, false)).toBe(23);
-  });
-
-  it("creates valid default window layout and clamps windows on narrow viewports", () => {
-    const layout = createDefaultWindowLayout(1440, 760);
-    expect(layout.left.x).toBeGreaterThanOrEqual(0);
-    expect(layout.center.x).toBeGreaterThan(layout.left.x);
-    expect(layout.right.x + layout.right.width).toBeLessThanOrEqual(1440);
-
-    const offscreen = {
-      left: { x: 980, y: 600, width: 520, height: 640, z: 1 },
-      center: { x: 500, y: 40, width: 700, height: 500, z: 2 },
-      right: { x: -40, y: -20, width: 320, height: 420, z: 1 },
-    };
-    const clamped = clampWindowLayout(offscreen, 900, 600);
-    expect(clamped.left.x + clamped.left.width).toBeLessThanOrEqual(900);
-    expect(clamped.right.x).toBe(0);
-    expect(clamped.right.y).toBe(0);
-    expect(clamped.center.width).toBeLessThanOrEqual(900);
   });
 
   it("expands dynamic variables in quick prompt templates", () => {
@@ -197,13 +169,10 @@ describe("vrDeskTools", () => {
     expect(endText).toContain("Hoàn thành đúng hạn");
   });
 
-  it("formats countdowns, elapsed durations, and time-of-day environments", () => {
+  it("formats countdowns and elapsed durations", () => {
     expect(formatCountdown(125)).toBe("02:05");
     expect(formatElapsedCompact(0)).toBe("<1p");
     expect(formatElapsedCompact(42)).toBe("42p");
     expect(formatElapsedCompact(125)).toBe("2g5p");
-    expect(getAutoEnvironmentByHour(9)).toBe("mountain");
-    expect(getAutoEnvironmentByHour(20)).toBe("studio");
-    expect(getAutoEnvironmentByHour(2)).toBe("obsidian");
   });
 });

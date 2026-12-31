@@ -1,8 +1,8 @@
 import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
 import type { TicketBoardRow, WatchFinding } from "@/lib/session";
 import { normalizeDeskTaskBucket } from "@/lib/devDesk";
-import type { VRDeskCustomConfig, VREnvironmentId } from "./vrDeskScene";
 import type { FocusSoundId } from "./vrFocusAudio";
+import type { HomeDesktopConfig, TaskChatPanelItem } from "./vrTaskChatGrid";
 
 export interface DeskTodoItem {
   id: string;
@@ -16,24 +16,6 @@ export interface DeskQuickPrompt {
   category?: string;
   prompt: string;
 }
-
-export interface VRDeskWorkspacePreset {
-  id: string;
-  name: string;
-  config: VRDeskCustomConfig;
-}
-
-export type DeskWindowSlotId = "left" | "center" | "right";
-
-export interface DeskWindowRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  z: number;
-}
-
-export type DeskWindowLayout = Record<DeskWindowSlotId, DeskWindowRect>;
 
 export interface DeskUserPreferences {
   displayName: string;
@@ -54,8 +36,6 @@ export const DEFAULT_USER_PREFS: DeskUserPreferences = {
   focusVolume: 0.3,
   chimeEnabled: true,
 };
-
-export const GRID_SNAP_PX = 16;
 
 export const DEFAULT_QUICK_PROMPTS: DeskQuickPrompt[] = [
   {
@@ -91,51 +71,6 @@ export const DEFAULT_QUICK_PROMPTS: DeskQuickPrompt[] = [
 ];
 
 export const DEFAULT_PROMPT_CATEGORIES = ["Chung", "Báo cáo", "Kỹ thuật", "Chất lượng", "Hỗ trợ"];
-
-export function createDefaultWindowLayout(stageWidth = 1360, stageHeight = 680): DeskWindowLayout {
-  const pad = 16;
-  const usableW = Math.max(820, stageWidth - pad * 2);
-  const usableH = Math.max(400, stageHeight - 92);
-  const leftW = Math.round(Math.min(340, Math.max(264, usableW * 0.24)) / GRID_SNAP_PX) * GRID_SNAP_PX;
-  const rightW = Math.round(Math.min(370, Math.max(280, usableW * 0.26)) / GRID_SNAP_PX) * GRID_SNAP_PX;
-  const gap = 16;
-  const centerW = Math.max(360, Math.round((usableW - leftW - rightW - gap * 2) / GRID_SNAP_PX) * GRID_SNAP_PX);
-  const h = Math.max(360, Math.round(usableH / GRID_SNAP_PX) * GRID_SNAP_PX);
-
-  return {
-    left: { x: pad, y: pad, width: leftW, height: h, z: 1 },
-    center: { x: pad + leftW + gap, y: pad, width: centerW, height: h, z: 2 },
-    right: { x: pad + leftW + gap + centerW + gap, y: pad, width: rightW, height: h, z: 1 },
-  };
-}
-
-export function snapToGrid(value: number, enabled: boolean, grid = GRID_SNAP_PX): number {
-  if (!enabled) return Math.round(value);
-  return Math.round(value / grid) * grid;
-}
-
-export function clampWindowLayout(
-  layout: DeskWindowLayout,
-  stageWidth: number,
-  stageHeight: number,
-): DeskWindowLayout {
-  const safeW = Math.max(320, stageWidth);
-  const safeH = Math.max(300, stageHeight - 68);
-  const clampRect = (r: DeskWindowRect): DeskWindowRect => {
-    const minW = Math.min(240, safeW - 16);
-    const minH = Math.min(200, safeH - 16);
-    const width = Math.max(minW, Math.min(safeW, r.width));
-    const height = Math.max(minH, Math.min(safeH, r.height));
-    const x = Math.max(0, Math.min(Math.max(0, safeW - width), r.x));
-    const y = Math.max(0, Math.min(Math.max(0, safeH - 100), r.y));
-    return { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height), z: r.z };
-  };
-  return {
-    left: clampRect(layout.left),
-    center: clampRect(layout.center),
-    right: clampRect(layout.right),
-  };
-}
 
 function storageKey(prefix: string, userKey?: string | null): string {
   return `agentos.vr_desk.${prefix}.v1.${(userKey || "anon").trim().toLowerCase()}`;
@@ -224,58 +159,6 @@ export function expandQuickPrompt(
     .replaceAll("{time}", timeStr);
 }
 
-export function loadWorkspacePresets(userKey?: string | null): VRDeskWorkspacePreset[] {
-  try {
-    const raw = window.localStorage.getItem(storageKey("presets", userKey));
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (x): x is VRDeskWorkspacePreset =>
-        Boolean(x && typeof x.id === "string" && typeof x.name === "string" && x.config && typeof x.config === "object"),
-    );
-  } catch {
-    return [];
-  }
-}
-
-export function saveWorkspacePresets(userKey: string | null | undefined, presets: VRDeskWorkspacePreset[]) {
-  try {
-    window.localStorage.setItem(storageKey("presets", userKey), JSON.stringify(presets));
-  } catch {
-    /* ignore storage quota */
-  }
-}
-
-export function loadWindowLayout(userKey?: string | null): DeskWindowLayout | null {
-  try {
-    const raw = window.localStorage.getItem(storageKey("layout", userKey));
-    if (!raw) return null;
-    const p = JSON.parse(raw) as Partial<DeskWindowLayout>;
-    const valid = (r: unknown): r is DeskWindowRect =>
-      Boolean(
-        r &&
-          typeof r === "object" &&
-          typeof (r as DeskWindowRect).x === "number" &&
-          typeof (r as DeskWindowRect).y === "number" &&
-          typeof (r as DeskWindowRect).width === "number" &&
-          typeof (r as DeskWindowRect).height === "number" &&
-          typeof (r as DeskWindowRect).z === "number",
-      );
-    if (!valid(p.left) || !valid(p.center) || !valid(p.right)) return null;
-    return { left: p.left, center: p.center, right: p.right };
-  } catch {
-    return null;
-  }
-}
-
-export function saveWindowLayout(userKey: string | null | undefined, layout: DeskWindowLayout) {
-  try {
-    window.localStorage.setItem(storageKey("layout", userKey), JSON.stringify(layout));
-  } catch {
-    /* ignore storage quota */
-  }
-}
 
 export function loadUserPreferences(userKey?: string | null): DeskUserPreferences {
   try {
@@ -323,14 +206,17 @@ export interface DeskUserProfileBundle {
   exportedAt: string;
   updatedAt?: string;
   userKey: string;
-  vrConfig: VRDeskCustomConfig;
+  /** Optional legacy fields preserved for backward compatibility with older server payloads. */
+  vrConfig?: unknown;
   userPrefs: DeskUserPreferences;
   quickPrompts: DeskQuickPrompt[];
-  presets: VRDeskWorkspacePreset[];
-  windowLayout: DeskWindowLayout | null;
+  presets?: unknown;
+  windowLayout?: unknown;
   multiScreen?: unknown;
   widgets?: unknown;
   customWidgets?: unknown;
+  homeConfig?: HomeDesktopConfig;
+  taskChatPanels?: TaskChatPanelItem[];
   todos: DeskTodoItem[];
   notes: string;
 }
@@ -402,11 +288,6 @@ export async function deleteRemoteDeskProfile(): Promise<boolean> {
   }
 }
 
-export function getAutoEnvironmentByHour(hour: number): VREnvironmentId {
-  if (hour >= 6 && hour < 18) return "mountain";
-  if (hour >= 18 && hour < 23) return "studio";
-  return "obsidian";
-}
 
 export function formatCountdown(totalSec: number): string {
   const safe = Math.max(0, Math.floor(totalSec));

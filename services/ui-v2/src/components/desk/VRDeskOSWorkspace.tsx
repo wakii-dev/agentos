@@ -1,12 +1,15 @@
-/* eslint-disable formatjs/no-literal-string-in-jsx */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { t, useLocale } from "@/lib/i18n";
 import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
+import type { TicketBoardRow, WatchFinding } from "@/lib/session";
 import type { GateDeliveryState } from "@/components/company/GatesBar";
 import { SessionPanel, type ForwardAiMessagePayload } from "@/components/company/SessionPanel";
 import { VRBaDevChatWidgetBody, type ExternalTeamPrefill } from "./VRBaDevChatWidgetBody";
 import { VRDeskOSHomeScreen } from "./VRDeskOSHomeScreen";
+import { deskOsMsgs } from "./deskMessages";
 import type { BaDevDeskSummary, BaDevThread } from "./vrBaDevSync";
 import { formatCountdown, type DeskTodoItem } from "./vrDeskTools";
+import type { FocusSoundId } from "./vrFocusAudio";
 import type { JiraSyncedIssue } from "./vrJiraSync";
 import {
   buildGateDiscussionPayload,
@@ -41,6 +44,10 @@ export interface VRDeskOSWorkspaceProps {
   bots: BotBubble[];
   gates: PendingGate[];
   companyTasks: BotTask[];
+  findings?: WatchFinding[];
+  tickets?: TicketBoardRow[];
+  gateWarnMin?: number;
+  gateSlaMin?: number;
   sentGateIds: Set<string>;
   gateDeliveries: Record<string, GateDeliveryState>;
   sessionToBotId: Map<string, string>;
@@ -60,18 +67,32 @@ export interface VRDeskOSWorkspaceProps {
   onSelectTimerDuration: (min: number) => void;
   onToggleTimer: () => void;
   onResetTimer: () => void;
+  focusSound?: FocusSoundId;
+  focusVolume?: number;
+  onChangeFocusSound?: (sound: FocusSoundId) => void;
+  onChangeFocusVolume?: (volume: number) => void;
   customWidgetDefs?: CustomWidgetDefinition[];
   onCreateCustomWidgetDef?: (def: CustomWidgetDefinition, mountNow: boolean) => void;
   onUpdateCustomWidgetDef?: (id: string, updater: (prev: CustomWidgetDefinition) => CustomWidgetDefinition) => void;
   onDeleteCustomWidgetDef?: (id: string) => void;
+  panels?: TaskChatPanelItem[];
+  onChangePanels?: (updater: (prev: TaskChatPanelItem[]) => TaskChatPanelItem[]) => void;
+  homeConfig?: HomeDesktopConfig;
+  onChangeHomeConfig?: (updater: (prev: HomeDesktopConfig) => HomeDesktopConfig) => void;
+  openWidgetPickerSignal?: number;
+  externalOpenRequest?: {
+    panel: Omit<TaskChatPanelItem, "minimized" | "lastActiveAt">;
+    prefill?: string;
+    version: number;
+  } | null;
   // Quick modal triggers
-  onOpenWidgetGallery: () => void;
+  onOpenWidgetGallery?: () => void;
   onOpenBulkLauncher: () => void;
   onOpenBriefing: () => void;
   onOpenPalette: () => void;
   onOpenDeskSettings?: () => void;
   onNotify?: (msg: string) => void;
-  /** Optional override for initial screen ("work" default) */
+  /** Optional override for initial screen (defaults to "work" if visible chats exist, else "home") */
   initialScreen?: DeskOSScreen;
 }
 
@@ -122,6 +143,10 @@ export function VRDeskOSWorkspace({
   bots,
   gates,
   companyTasks,
+  findings = [],
+  tickets = [],
+  gateWarnMin = 15,
+  gateSlaMin = 30,
   sentGateIds,
   gateDeliveries,
   sessionToBotId,
@@ -140,25 +165,50 @@ export function VRDeskOSWorkspace({
   onSelectTimerDuration,
   onToggleTimer,
   onResetTimer,
+  focusSound = "off",
+  focusVolume = 0.3,
+  onChangeFocusSound,
+  onChangeFocusVolume,
   customWidgetDefs,
   onCreateCustomWidgetDef,
   onUpdateCustomWidgetDef,
   onDeleteCustomWidgetDef,
+  panels: controlledPanels,
+  onChangePanels: onControlledPanelsChange,
+  homeConfig: controlledHomeConfig,
+  onChangeHomeConfig: onControlledHomeConfigChange,
+  openWidgetPickerSignal = 0,
+  externalOpenRequest = null,
   onOpenWidgetGallery,
   onOpenBulkLauncher,
   onOpenBriefing,
   onOpenPalette,
   onOpenDeskSettings,
   onNotify,
-  initialScreen = "work",
+  initialScreen,
 }: VRDeskOSWorkspaceProps) {
-  const [screen, setScreen] = useState<DeskOSScreen>(initialScreen);
-  const [panels, setPanels] = useState<TaskChatPanelItem[]>(() => loadTaskChatPanels(userKey));
-  const [homeConfig, setHomeConfig] = useState<HomeDesktopConfig>(() => loadHomeDesktopConfig(userKey));
+  useLocale();
+  const [localPanels, setLocalPanels] = useState<TaskChatPanelItem[]>(() => loadTaskChatPanels(userKey));
+  const panels = controlledPanels ?? localPanels;
+  const setPanels = useCallback(
+    (updater: (prev: TaskChatPanelItem[]) => TaskChatPanelItem[]) => {
+      if (onControlledPanelsChange) {
+        onControlledPanelsChange(updater);
+      } else {
+        setLocalPanels(updater);
+      }
+    },
+    [onControlledPanelsChange],
+  );
+  const [screen, setScreen] = useState<DeskOSScreen>(
+    () => initialScreen ?? (panels.some((p) => !p.minimized) ? "work" : "home"),
+  );
+  const [localHomeConfig, setLocalHomeConfig] = useState<HomeDesktopConfig>(() => loadHomeDesktopConfig(userKey));
   const [localCustomDefs, setLocalCustomDefs] = useState<CustomWidgetDefinition[]>([]);
   const [maximizedId, setMaximizedId] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [addKind, setAddKind] = useState<"firebase" | "ai">("firebase");
+  const [addSearch, setAddSearch] = useState("");
   const [newTitle, setNewTitle] = useState("");
   const [newJiraKey, setNewJiraKey] = useState("");
   const [selectedBotId, setSelectedBotId] = useState<string>(bots[0]?.id ?? "");
@@ -174,15 +224,36 @@ export function VRDeskOSWorkspace({
   const addMenuRef = useRef<HTMLDivElement>(null);
 
   const effectiveCustomDefs = customWidgetDefs ?? localCustomDefs;
+  const effectiveHomeConfig = controlledHomeConfig ?? localHomeConfig;
+  const handleHomeConfigChange = useCallback(
+    (updater: (prev: HomeDesktopConfig) => HomeDesktopConfig) => {
+      if (onControlledHomeConfigChange) {
+        onControlledHomeConfigChange(updater);
+      } else {
+        setLocalHomeConfig(updater);
+      }
+    },
+    [onControlledHomeConfigChange],
+  );
   const botMap = useMemo(() => new Map(bots.map((b) => [b.id, b])), [bots]);
 
   useEffect(() => {
-    saveTaskChatPanels(userKey, panels);
-  }, [panels, userKey]);
+    if (!controlledPanels) {
+      saveTaskChatPanels(userKey, localPanels);
+    }
+  }, [controlledPanels, localPanels, userKey]);
 
   useEffect(() => {
-    saveHomeDesktopConfig(userKey, homeConfig);
-  }, [homeConfig, userKey]);
+    if (!controlledHomeConfig) {
+      saveHomeDesktopConfig(userKey, localHomeConfig);
+    }
+  }, [controlledHomeConfig, localHomeConfig, userKey]);
+
+  useEffect(() => {
+    if (openWidgetPickerSignal > 0) {
+      setScreen("home");
+    }
+  }, [openWidgetPickerSignal]);
 
   useEffect(() => {
     if (!selectedBotId && bots[0]?.id) {
@@ -201,24 +272,56 @@ export function VRDeskOSWorkspace({
     return () => window.removeEventListener("click", onDocClick);
   }, [addOpen]);
 
+  const { visible, minimized, placement } = useMemo(
+    () => partitionTaskChatPanels(panels),
+    [panels],
+  );
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inField = Boolean(
+        target &&
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.tagName === "SELECT" ||
+            target.isContentEditable),
+      );
       if (e.key === "Escape") {
         if (addOpen) {
           setAddOpen(false);
         } else if (maximizedId) {
           setMaximizedId(null);
         }
+        return;
+      }
+      if (!inField && e.altKey && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+        const match = /^Digit([1-6])$/.exec(e.code) || /^([1-6])$/.exec(e.key);
+        if (match) {
+          const slotIndex = Number(match[1]) - 1;
+          const targetPanel = visible[slotIndex];
+          if (targetPanel) {
+            e.preventDefault();
+            setScreen("work");
+            setPanels((prev) =>
+              prev.map((p) => (p.id === targetPanel.id ? { ...p, lastActiveAt: Date.now() } : p)),
+            );
+            setMaximizedId((prev) => (prev === targetPanel.id ? null : targetPanel.id));
+          }
+        }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [addOpen, maximizedId]);
+  }, [addOpen, maximizedId, setPanels, visible]);
 
-  const { visible, minimized, placement } = useMemo(
-    () => partitionTaskChatPanels(panels),
-    [panels],
-  );
+  const filteredKnownThreads = useMemo(() => {
+    const q = addSearch.trim().toLowerCase();
+    if (!q) return knownThreads;
+    return knownThreads.filter((th) =>
+      `${th.jiraKey ?? ""} ${th.title}`.toLowerCase().includes(q),
+    );
+  }, [addSearch, knownThreads]);
 
   // Clear maximized if panel was minimized or closed
   useEffect(() => {
@@ -239,14 +342,30 @@ export function VRDeskOSWorkspace({
         const next = openTaskChatPanel(prev, incoming, Date.now());
         const afterMin = next.filter((p) => p.minimized && beforeVisible.includes(p.id));
         if (afterMin.length > 0 && afterMin[0].id !== incoming.id) {
-          onNotify?.(`Đã tự thu gọn “${afterMin[0].title}” xuống khay Messenger để giữ tối đa ${MAX_VISIBLE_TASK_CHATS} khung.`);
+          onNotify?.(t(deskOsMsgs.autoMinToast, { title: afterMin[0].title, max: MAX_VISIBLE_TASK_CHATS }));
         }
         return next;
       });
       setScreen("work");
     },
-    [onNotify],
+    [onNotify, setPanels],
   );
+
+  useEffect(() => {
+    if (!externalOpenRequest || externalOpenRequest.version <= 0) return;
+    openPanelWithNotice(externalOpenRequest.panel);
+    if (externalOpenRequest.prefill) {
+      const targetId = externalOpenRequest.panel.id;
+      const prefillText = externalOpenRequest.prefill;
+      setAiPrefills((prev) => ({
+        ...prev,
+        [targetId]: {
+          text: prefillText,
+          version: (prev[targetId]?.version ?? 0) + 1,
+        },
+      }));
+    }
+  }, [externalOpenRequest, openPanelWithNotice]);
 
   const handleCreateTaskChat = (e: FormEvent) => {
     e.preventDefault();
@@ -305,19 +424,19 @@ export function VRDeskOSWorkspace({
         return next;
       });
     },
-    [bots],
+    [bots, setPanels],
   );
 
   const handleSelectPanelBot = useCallback((panelId: string, botId: string) => {
     setPanels((prev) => linkTaskPanelBot(prev, panelId, botId || undefined));
-  }, []);
+  }, [setPanels]);
 
   const handleForwardTeamToAi = useCallback(
     (panelId: string, prompt: string) => {
       const panel = panels.find((p) => p.id === panelId);
       const targetBot = (panel?.botId ? botMap.get(panel.botId) : undefined) ?? bots[0];
       if (!targetBot) {
-        onNotify?.("Chưa có AI agent nào sẵn sàng.");
+        onNotify?.(t(deskOsMsgs.noAiReadyToast));
         return;
       }
       setPanels((prev) => {
@@ -331,9 +450,9 @@ export function VRDeskOSWorkspace({
           version: (prev[panelId]?.version ?? 0) + 1,
         },
       }));
-      onNotify?.(`Đã chuyển nội dung sang tab AI Bot (${targetBot.name}).`);
+      onNotify?.(t(deskOsMsgs.forwardTeamAiToast, { name: targetBot.name }));
     },
-    [botMap, bots, onNotify, panels],
+    [botMap, bots, onNotify, panels, setPanels],
   );
 
   const handleForwardAiToTeam = useCallback(
@@ -351,9 +470,9 @@ export function VRDeskOSWorkspace({
           suggestedTitle: payload.suggestedTitle,
         },
       }));
-      onNotify?.("Đã chuyển tin nhắn AI sang tab Team để thảo luận.");
+      onNotify?.(t(deskOsMsgs.forwardAiTeamToast));
     },
-    [onNotify],
+    [onNotify, setPanels],
   );
 
   const handleForwardGateToBa = useCallback(
@@ -373,15 +492,18 @@ export function VRDeskOSWorkspace({
           suggestedJiraKey: payload.suggestedJiraKey,
         },
       }));
-      onNotify?.("Đã chuyển Gate sang tab Team để hỏi BA.");
+      onNotify?.(t(deskOsMsgs.forwardGateBaToast));
     },
-    [onNotify],
+    [onNotify, setPanels],
   );
 
-  const handleMinimize = useCallback((id: string) => {
-    setPanels((prev) => minimizeTaskChatPanel(prev, id));
-    setMaximizedId((prev) => (prev === id ? null : prev));
-  }, []);
+  const handleMinimize = useCallback(
+    (id: string) => {
+      setPanels((prev) => minimizeTaskChatPanel(prev, id));
+      setMaximizedId((prev) => (prev === id ? null : prev));
+    },
+    [setPanels],
+  );
 
   const handleRestore = useCallback(
     (id: string) => {
@@ -390,54 +512,66 @@ export function VRDeskOSWorkspace({
         const next = restoreTaskChatPanel(prev, id, Date.now());
         const autoMin = next.find((p) => p.minimized && beforeVisible.includes(p.id));
         if (autoMin && autoMin.id !== id) {
-          onNotify?.(`Đã tự thu gọn “${autoMin.title}” xuống góc phải để mở lại task này.`);
+          onNotify?.(t(deskOsMsgs.autoMinRestoreToast, { title: autoMin.title }));
         }
         return next;
       });
       setScreen("work");
     },
-    [onNotify],
+    [onNotify, setPanels],
   );
 
-  const handleClose = useCallback((id: string) => {
-    setPanels((prev) => closeTaskChatPanel(prev, id));
-    setMaximizedId((prev) => (prev === id ? null : prev));
-  }, []);
+  const handleClose = useCallback(
+    (id: string) => {
+      setPanels((prev) => closeTaskChatPanel(prev, id));
+      setMaximizedId((prev) => (prev === id ? null : prev));
+    },
+    [setPanels],
+  );
 
-  const handlePromoteToWideBottom = useCallback((id: string) => {
-    setPanels((prev) => {
-      const target = prev.find((p) => p.id === id);
-      if (!target) return prev;
-      const others = prev.filter((p) => p.id !== id);
-      return [...others, { ...target, lastActiveAt: Date.now() }];
-    });
-  }, []);
-
-  const handleTouchPanel = useCallback((id: string) => {
-    setPanels((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, lastActiveAt: Date.now() } : p)),
-    );
-  }, []);
-
-  const handleThreadsLoaded = useCallback((list: BaDevThread[]) => {
-    setKnownThreads(list);
-    setPanels((prev) => {
-      let changed = false;
-      const byId = new Map(list.map((t) => [t.id, t]));
-      const byKey = new Map(list.filter((t) => t.jiraKey).map((t) => [t.jiraKey!.toUpperCase(), t]));
-      const next = prev.map((p) => {
-        const matched =
-          (p.threadId ? byId.get(p.threadId) : undefined) ??
-          (p.jiraKey ? byKey.get(p.jiraKey.toUpperCase()) : undefined);
-        if (!matched) return p;
-        const blockers = matched.openBlockerCount ?? 0;
-        if (p.threadId === matched.id && (p.openBlockers ?? 0) === blockers) return p;
-        changed = true;
-        return { ...p, threadId: matched.id, openBlockers: blockers };
+  const handlePromoteToWideBottom = useCallback(
+    (id: string) => {
+      setPanels((prev) => {
+        const target = prev.find((p) => p.id === id);
+        if (!target) return prev;
+        const others = prev.filter((p) => p.id !== id);
+        return [...others, { ...target, lastActiveAt: Date.now() }];
       });
-      return changed ? next : prev;
-    });
-  }, []);
+    },
+    [setPanels],
+  );
+
+  const handleTouchPanel = useCallback(
+    (id: string) => {
+      setPanels((prev) =>
+        prev.map((p) => (p.id === id ? { ...p, lastActiveAt: Date.now() } : p)),
+      );
+    },
+    [setPanels],
+  );
+
+  const handleThreadsLoaded = useCallback(
+    (list: BaDevThread[]) => {
+      setKnownThreads(list);
+      setPanels((prev) => {
+        let changed = false;
+        const byId = new Map(list.map((t) => [t.id, t]));
+        const byKey = new Map(list.filter((t) => t.jiraKey).map((t) => [t.jiraKey!.toUpperCase(), t]));
+        const next = prev.map((p) => {
+          const matched =
+            (p.threadId ? byId.get(p.threadId) : undefined) ??
+            (p.jiraKey ? byKey.get(p.jiraKey.toUpperCase()) : undefined);
+          if (!matched) return p;
+          const blockers = matched.openBlockerCount ?? 0;
+          if (p.threadId === matched.id && (p.openBlockers ?? 0) === blockers) return p;
+          changed = true;
+          return { ...p, threadId: matched.id, openBlockers: blockers };
+        });
+        return changed ? next : prev;
+      });
+    },
+    [setPanels],
+  );
 
   const handleThreadCreated = useCallback(
     (panelId: string, threadId: string, title: string, jiraKey: string) => {
@@ -449,7 +583,7 @@ export function VRDeskOSWorkspace({
         ),
       );
     },
-    [],
+    [setPanels],
   );
 
   const handleCreateCustomDef = useCallback(
@@ -510,7 +644,7 @@ export function VRDeskOSWorkspace({
           <div
             className="inline-flex items-center rounded-lg bg-white/[0.05] p-0.5"
             role="tablist"
-            aria-label="Chuyển màn hình Desk OS"
+            aria-label={t(deskOsMsgs.switchAria)}
           >
             <button
               type="button"
@@ -524,7 +658,7 @@ export function VRDeskOSWorkspace({
               }`}
               data-testid="desk-os-tab-work"
             >
-              <span>Làm việc</span>
+              <span>{t(deskOsMsgs.tabWork)}</span>
               <span className="font-mono text-[10px] tabular-nums opacity-75">
                 {`${visible.length}/${MAX_VISIBLE_TASK_CHATS}`}
               </span>
@@ -541,7 +675,7 @@ export function VRDeskOSWorkspace({
               }`}
               data-testid="desk-os-tab-home"
             >
-              <span>Home</span>
+              <span>{t(deskOsMsgs.tabHome)}</span>
               {(totalOpenBlockers > 0 || gates.length > 0) && (
                 <span className="font-mono text-[10px] tabular-nums text-amber-300">
                   {totalOpenBlockers + gates.length}
@@ -562,7 +696,7 @@ export function VRDeskOSWorkspace({
               className="hidden font-mono text-[11px] tabular-nums text-slate-400 md:inline whitespace-nowrap"
               data-testid="desk-os-grid-label"
             >
-              {maximizedId ? "Phóng to" : placement.label}
+              {maximizedId ? t(deskOsMsgs.maximized) : placement.label}
             </span>
           )}
 
@@ -577,7 +711,7 @@ export function VRDeskOSWorkspace({
               data-testid="desk-os-add-task-btn"
             >
               <span aria-hidden="true">+</span>
-              <span>Task Chat</span>
+              <span>{t(deskOsMsgs.addTaskChat)}</span>
             </button>
 
             {addOpen && (
@@ -594,7 +728,7 @@ export function VRDeskOSWorkspace({
                       addKind === "firebase" ? "bg-white/[0.14] text-white" : "text-slate-400 hover:text-white"
                     }`}
                   >
-                    BA ↔ DEV Live
+                    {t(deskOsMsgs.addKindTeam)}
                   </button>
                   <button
                     type="button"
@@ -603,7 +737,7 @@ export function VRDeskOSWorkspace({
                       addKind === "ai" ? "bg-white/[0.14] text-white" : "text-slate-400 hover:text-white"
                     }`}
                   >
-                    AI Agent
+                    {t(deskOsMsgs.addKindAi)}
                   </button>
                 </div>
 
@@ -613,14 +747,14 @@ export function VRDeskOSWorkspace({
                       <input
                         value={newTitle}
                         onChange={(e) => setNewTitle(e.target.value)}
-                        placeholder="Tên task (vd: Thanh toán QR)…"
+                        placeholder={t(deskOsMsgs.newTitlePh)}
                         className="w-full rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 outline-none focus:border-sky-400/60"
                         data-testid="desk-os-new-title"
                       />
                       <input
                         value={newJiraKey}
                         onChange={(e) => setNewJiraKey(e.target.value)}
-                        placeholder="Mã Jira (tuỳ chọn, vd: PAY-104)"
+                        placeholder={t(deskOsMsgs.newJiraPh)}
                         className="w-full rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 outline-none focus:border-sky-400/60"
                         data-testid="desk-os-new-jira"
                       />
@@ -632,7 +766,7 @@ export function VRDeskOSWorkspace({
                       className="w-full rounded-md border border-white/10 bg-[#0b1220] px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-400/60"
                     >
                       {bots.length === 0 ? (
-                        <option value="">Chưa có AI agent</option>
+                        <option value="">{t(deskOsMsgs.noAiOption)}</option>
                       ) : (
                         bots.map((b) => (
                           <option key={b.id} value={b.id}>
@@ -649,17 +783,31 @@ export function VRDeskOSWorkspace({
                     className="rounded-md border border-sky-400/45 bg-sky-500/20 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-500/30 disabled:opacity-45"
                     data-testid="desk-os-create-submit"
                   >
-                    {addKind === "ai" ? "Mở khung AI" : "Mở Task Chat"}
+                    {t(addKind === "ai" ? deskOsMsgs.openAiFrame : deskOsMsgs.openTaskChat)}
                   </button>
                 </form>
 
                 {addKind === "firebase" && knownThreads.length > 0 && (
                   <div className="mt-2.5 border-t border-white/[0.08] pt-2">
-                    <div className="mb-1 text-[10px] font-medium text-slate-400">
-                      Luồng BA ↔ DEV gần đây
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-medium text-slate-400">
+                        {t(deskOsMsgs.recentThreads)}
+                      </span>
+                      <span className="font-mono text-[10px] tabular-nums text-slate-500">
+                        {filteredKnownThreads.length}
+                      </span>
                     </div>
+                    {knownThreads.length > 3 && (
+                      <input
+                        value={addSearch}
+                        onChange={(e) => setAddSearch(e.target.value)}
+                        placeholder={t(deskOsMsgs.filterThreadsPh)}
+                        className="mb-1.5 w-full rounded-md border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] text-slate-100 placeholder:text-slate-500 outline-none focus:border-sky-400/60"
+                        data-testid="desk-os-thread-search"
+                      />
+                    )}
                     <div className="max-h-36 space-y-0.5 overflow-y-auto">
-                      {knownThreads.slice(0, 6).map((th) => (
+                      {filteredKnownThreads.slice(0, 8).map((th) => (
                         <button
                           key={th.id}
                           type="button"
@@ -711,10 +859,10 @@ export function VRDeskOSWorkspace({
           <button
             type="button"
             onClick={onOpenPalette}
-            title="Tìm nhanh (Ctrl+K)"
+            title={t(deskOsMsgs.searchTitle)}
             className="rounded-md px-2 py-1 text-[11px] text-slate-300 hover:bg-white/[0.08] hover:text-white whitespace-nowrap"
           >
-            Tìm
+            {t(deskOsMsgs.searchBtn)}
           </button>
           {onOpenDeskSettings && (
             <button
@@ -722,7 +870,7 @@ export function VRDeskOSWorkspace({
               onClick={onOpenDeskSettings}
               className="rounded-md px-2 py-1 text-[11px] text-slate-300 hover:bg-white/[0.08] hover:text-white whitespace-nowrap"
             >
-              Cài đặt
+              {t(deskOsMsgs.settingsBtn)}
             </button>
           )}
         </div>
@@ -736,6 +884,12 @@ export function VRDeskOSWorkspace({
           bots={bots}
           gates={gates}
           companyTasks={companyTasks}
+          findings={findings}
+          tickets={tickets}
+          gateWarnMin={gateWarnMin}
+          gateSlaMin={gateSlaMin}
+          onResolveGate={onResolveGate}
+          onOpenTicket={onOpenTicket}
           knownThreads={knownThreads}
           visibleChatCount={visible.length}
           totalOpenBlockers={totalOpenBlockers}
@@ -752,12 +906,17 @@ export function VRDeskOSWorkspace({
           onSelectTimerDuration={onSelectTimerDuration}
           onToggleTimer={onToggleTimer}
           onResetTimer={onResetTimer}
+          focusSound={focusSound}
+          focusVolume={focusVolume}
+          onChangeFocusSound={onChangeFocusSound}
+          onChangeFocusVolume={onChangeFocusVolume}
           customWidgetDefs={effectiveCustomDefs}
           onCreateCustomWidgetDef={handleCreateCustomDef}
           onUpdateCustomWidgetDef={handleUpdateCustomDef}
           onDeleteCustomWidgetDef={handleDeleteCustomDef}
-          homeConfig={homeConfig}
-          onChangeHomeConfig={setHomeConfig}
+          homeConfig={effectiveHomeConfig}
+          onChangeHomeConfig={handleHomeConfigChange}
+          openWidgetPickerSignal={openWidgetPickerSignal}
           onOpenJiraIssue={handleOpenJiraIssue}
           onOpenAiChat={(bot) =>
             openPanelWithNotice({
@@ -796,10 +955,10 @@ export function VRDeskOSWorkspace({
             >
               <div className="max-w-md space-y-1.5">
                 <h2 className="text-sm font-semibold text-slate-100">
-                  Chưa có Task Chat nào đang mở trên lưới
+                  {t(deskOsMsgs.emptyTitle)}
                 </h2>
                 <p className="text-xs leading-relaxed text-slate-400">
-                  Mở tối đa 6 khung cùng lúc (1 full → 2 chia đôi → 3 cột → 4 (3+1) → 5 (3+2) → 6 (3+3)). Bấm − trên từng khung để thu gọn xuống bong bóng góc phải.
+                  {t(deskOsMsgs.emptyDesc)}
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2">
@@ -817,7 +976,7 @@ export function VRDeskOSWorkspace({
                   className="rounded-lg border border-sky-400/45 bg-sky-500/20 px-3.5 py-2 text-xs font-medium text-white hover:bg-sky-500/30"
                   data-testid="desk-os-empty-open-chat"
                 >
-                  + Mở Task Chat mới
+                  {t(deskOsMsgs.emptyOpenChat)}
                 </button>
                 {bots.length > 0 && (
                   <button
@@ -834,7 +993,17 @@ export function VRDeskOSWorkspace({
                     className="rounded-lg border border-white/14 bg-white/[0.05] px-3.5 py-2 text-xs font-medium text-slate-100 hover:bg-white/[0.1]"
                     data-testid="desk-os-empty-open-ai"
                   >
-                    {`+ Mở AI (${bots[0].name})`}
+                    {t(deskOsMsgs.emptyOpenAi, { name: bots[0].name })}
+                  </button>
+                )}
+                {minimized.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => handleRestore(minimized[0].id)}
+                    className="rounded-lg border border-sky-400/35 bg-sky-500/12 px-3.5 py-2 text-xs font-medium text-sky-100 hover:bg-sky-500/24"
+                    data-testid="desk-os-empty-restore-minimized"
+                  >
+                    {t(deskOsMsgs.emptyRestoreMin, { n: minimized.length })}
                   </button>
                 )}
                 <button
@@ -842,7 +1011,7 @@ export function VRDeskOSWorkspace({
                   onClick={() => setScreen("home")}
                   className="rounded-lg border border-white/14 bg-transparent px-3.5 py-2 text-xs font-medium text-slate-300 hover:bg-white/[0.06] hover:text-white"
                 >
-                  Chọn từ Jira / Home
+                  {t(deskOsMsgs.emptyPickHome)}
                 </button>
               </div>
             </div>
@@ -899,11 +1068,11 @@ export function VRDeskOSWorkspace({
                               e.stopPropagation();
                               handlePromoteToWideBottom(panel.id);
                             }}
-                            title="Đưa xuống khung rộng hàng dưới"
-                            aria-label="Đưa xuống khung rộng hàng dưới"
+                            title={t(deskOsMsgs.promoteBottom)}
+                            aria-label={t(deskOsMsgs.promoteBottom)}
                             className="flex h-6 w-6 items-center justify-center rounded text-[11px] text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
                           >
-                            ↓
+                            {"↓"}
                           </button>
                         )}
                         <button
@@ -912,8 +1081,8 @@ export function VRDeskOSWorkspace({
                             e.stopPropagation();
                             setMaximizedId((prev) => (prev === panel.id ? null : panel.id));
                           }}
-                          title={isMax ? "Thu về lưới" : "Phóng to tạm thời"}
-                          aria-label={isMax ? "Thu về lưới" : "Phóng to tạm thời"}
+                          title={t(isMax ? deskOsMsgs.restoreGrid : deskOsMsgs.maximizeTemp)}
+                          aria-label={t(isMax ? deskOsMsgs.restoreGrid : deskOsMsgs.maximizeTemp)}
                           className="flex h-6 w-6 items-center justify-center rounded text-xs text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
                           data-testid={`desk-os-max-${panel.id}`}
                         >
@@ -925,12 +1094,12 @@ export function VRDeskOSWorkspace({
                             e.stopPropagation();
                             handleMinimize(panel.id);
                           }}
-                          title="Thu gọn kiểu Messenger (−)"
-                          aria-label="Thu gọn xuống bong bóng góc phải"
+                          title={t(deskOsMsgs.minimizeTitle)}
+                          aria-label={t(deskOsMsgs.minimizeAria)}
                           className="flex h-6 w-6 items-center justify-center rounded text-sm font-semibold leading-none text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
                           data-testid={`desk-os-min-${panel.id}`}
                         >
-                          −
+                          {"−"}
                         </button>
                         <button
                           type="button"
@@ -938,12 +1107,12 @@ export function VRDeskOSWorkspace({
                             e.stopPropagation();
                             handleClose(panel.id);
                           }}
-                          title="Đóng khung chat"
-                          aria-label="Đóng khung chat"
+                          title={t(deskOsMsgs.closePanel)}
+                          aria-label={t(deskOsMsgs.closePanel)}
                           className="flex h-6 w-6 items-center justify-center rounded text-xs text-slate-400 transition-colors hover:bg-rose-500/20 hover:text-rose-200"
                           data-testid={`desk-os-close-${panel.id}`}
                         >
-                          ×
+                          {"×"}
                         </button>
                       </div>
                     </div>
@@ -952,7 +1121,7 @@ export function VRDeskOSWorkspace({
                     <div
                       className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.07] bg-white/[0.015] px-2.5 py-1"
                       role="tablist"
-                      aria-label={`Chuyển luồng trao đổi cho ${panel.title}`}
+                      aria-label={panel.title}
                     >
                       <div className="inline-flex items-center gap-1 rounded-md bg-white/[0.04] p-0.5">
                         <button
@@ -970,7 +1139,7 @@ export function VRDeskOSWorkspace({
                               : "text-slate-400 hover:text-slate-100"
                           }`}
                         >
-                          <span>Team (BA/Dev)</span>
+                          <span>{t(deskOsMsgs.tabTeam)}</span>
                           {(panel.openBlockers ?? 0) > 0 && (
                             <span className="font-mono text-[9.5px] font-semibold tabular-nums text-rose-300">
                               {panel.openBlockers}
@@ -992,7 +1161,7 @@ export function VRDeskOSWorkspace({
                               : "text-slate-400 hover:text-slate-100"
                           }`}
                         >
-                          <span>AI Bot</span>
+                          <span>{t(deskOsMsgs.tabAiBot)}</span>
                           {botGates.length > 0 && (
                             <span className="font-mono text-[9.5px] font-semibold tabular-nums text-amber-300">
                               {botGates.length}
@@ -1003,7 +1172,7 @@ export function VRDeskOSWorkspace({
 
                       {activeTab === "ai" && bots.length > 0 && (
                         <select
-                          aria-label="Chọn AI Bot cho task này"
+                          aria-label={t(deskOsMsgs.selectBotAria)}
                           value={bot?.id ?? ""}
                           onChange={(e) => handleSelectPanelBot(panel.id, e.target.value)}
                           onClick={(e) => e.stopPropagation()}
@@ -1047,16 +1216,16 @@ export function VRDeskOSWorkspace({
                                     [panel.id]: (prev[panel.id] ?? 0) + 1,
                                   }))
                                 }
-                                title="Làm mới"
+                                title={t(deskOsMsgs.refresh)}
                                 className="rounded px-1.5 py-0.5 text-[10px] text-slate-400 hover:bg-white/10 hover:text-white"
                               >
-                                ↻
+                                {"↻"}
                               </button>
                             }
                           />
                         ) : (
                           <div className="flex h-full items-center justify-center text-xs text-slate-500">
-                            Chưa có AI agent nào trực tuyến.
+                            {t(deskOsMsgs.noAiOnline)}
                           </div>
                         )
                       ) : (
@@ -1087,7 +1256,7 @@ export function VRDeskOSWorkspace({
       {minimized.length > 0 && (
         <div
           className="fixed bottom-4 right-4 z-40 flex flex-row-reverse items-end gap-2"
-          aria-label="Khay chat thu gọn kiểu Messenger"
+          aria-label={t(deskOsMsgs.messengerAria)}
           data-testid="desk-os-messenger-dock"
         >
           {minimized.map((panel) => {
@@ -1098,8 +1267,8 @@ export function VRDeskOSWorkspace({
                 <button
                   type="button"
                   onClick={() => handleRestore(panel.id)}
-                  title={`Bung lại: ${label}`}
-                  aria-label={`Bung lại ${label}`}
+                  title={t(deskOsMsgs.restoreBubble, { label })}
+                  aria-label={t(deskOsMsgs.restoreBubble, { label })}
                   className={`flex h-11 w-11 items-center justify-center rounded-full border-2 shadow-xl backdrop-blur-md transition-transform duration-150 hover:scale-105 ${meta.ring}`}
                   data-testid={`desk-os-bubble-${panel.id}`}
                 >
@@ -1120,12 +1289,12 @@ export function VRDeskOSWorkspace({
                     e.stopPropagation();
                     handleClose(panel.id);
                   }}
-                  title="Đóng bong bóng"
-                  aria-label={`Đóng ${label}`}
+                  title={t(deskOsMsgs.closeBubble)}
+                  aria-label={`${t(deskOsMsgs.closeBubble)}: ${label}`}
                   className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-slate-900/95 text-[10px] text-slate-300 opacity-0 ring-1 ring-white/20 transition-opacity hover:bg-rose-600 hover:text-white group-hover:opacity-100"
                   data-testid={`desk-os-bubble-close-${panel.id}`}
                 >
-                  ×
+                  {"×"}
                 </button>
 
                 <div className="pointer-events-none absolute bottom-full right-0 mb-2 hidden max-w-[190px] truncate rounded-lg border border-white/15 bg-[#0b1220]/95 px-2.5 py-1 text-[11px] text-slate-100 shadow-xl group-hover:block whitespace-nowrap">

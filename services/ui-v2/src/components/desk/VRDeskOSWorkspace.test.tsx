@@ -213,6 +213,40 @@ describe("VRDeskOSWorkspace", () => {
     expect(customCard).toBeTruthy();
     fireEvent.click(within(customCard).getByText("+ 1"));
     expect(within(customCard).getByText("1")).toBeTruthy();
+
+    // Edit the custom widget from the Home card edit button
+    const editBtn = within(customCard).getByTestId(/^desk-os-widget-edit-/);
+    fireEvent.click(editBtn);
+    fireEvent.change(screen.getByTestId("desk-os-custom-title"), { target: { value: "PR Review v2" } });
+    fireEvent.change(screen.getByTestId("desk-os-custom-value"), { target: { value: "5" } });
+    fireEvent.click(screen.getByTestId("desk-os-custom-submit"));
+
+    const updatedTitle = screen.getByText("PR Review v2");
+    const updatedCard = updatedTitle.closest("[data-testid^='desk-os-widget-']") as HTMLElement;
+    expect(updatedCard).toBeTruthy();
+    expect(within(updatedCard).getByText("5")).toBeTruthy();
+  });
+
+  it("renders safe Markdown preview for Quick Notes and supports write/preview toggle", () => {
+    render(
+      <VRDeskOSWorkspace
+        {...makeProps({
+          initialScreen: "home",
+          notes: "# Kế hoạch ca\n- [x] Kiểm tra PR\n**Ưu tiên cao**",
+        })}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("desk-os-notes-tab-preview"));
+    const preview = screen.getByTestId("desk-os-notes-preview");
+    expect(preview.textContent).toContain("Kế hoạch ca");
+    expect(preview.textContent).toContain("Kiểm tra PR");
+    expect(preview.querySelector("strong")?.textContent).toBe("Ưu tiên cao");
+    expect(screen.getByTestId("desk-os-notes-copy")).toBeTruthy();
+    expect(screen.getByTestId("desk-os-notes-export")).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("desk-os-notes-tab-write"));
+    expect(screen.getByTestId("desk-os-notes-textarea")).toBeTruthy();
   });
 
   it("reflows dynamic 1-4 layouts, minimizes to Messenger dock, restores, and toggles maximize", () => {

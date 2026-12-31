@@ -10,8 +10,11 @@ import {
   pinHomeBuiltInWidget,
   pinHomeCustomWidget,
   removeHomeWidget,
+  reorderHomeWidget,
   resizeHomeWidget,
   restoreTaskChatPanel,
+  sanitizeHomeDesktopConfig,
+  sanitizeTaskChatPanels,
   type TaskChatPanelItem,
 } from "./vrTaskChatGrid";
 
@@ -59,7 +62,7 @@ describe("vrTaskChatGrid dynamic 1–6 layout", () => {
     expect(panels).toHaveLength(3);
   });
 
-  it("pins, resizes, reorders, and removes built-in & custom macOS Home widgets", () => {
+  it("pins, resizes, moves, drag-reorders, sanitizes, and removes macOS Home widgets", () => {
     let cfg = DEFAULT_HOME_DESKTOP_CONFIG;
     cfg = pinHomeBuiltInWidget(cfg, "sessions");
     expect(cfg.widgets.some((w) => w.builtInId === "sessions")).toBe(true);
@@ -74,7 +77,46 @@ describe("vrTaskChatGrid dynamic 1–6 layout", () => {
     cfg = moveHomeWidget(cfg, "hw_custom_c_kpi_1", -1);
     expect(cfg.widgets.findIndex((w) => w.customDefId === "c_kpi_1")).toBe(prevIndex - 1);
 
+    cfg = reorderHomeWidget(cfg, "hw_custom_c_kpi_1", "hw_jira");
+    expect(cfg.widgets[0].id).toBe("hw_custom_c_kpi_1");
+    expect(reorderHomeWidget(cfg, "hw_jira", "hw_jira")).toBe(cfg);
+
+    const sanitized = sanitizeHomeDesktopConfig({
+      wallpaper: "midnight",
+      widgets: [
+        { id: "hw_jira", kind: "builtin", builtInId: "jira", size: "L" },
+        { id: "bad", kind: "builtin", builtInId: "nonexistent", size: "S" },
+      ],
+    });
+    expect(sanitized.wallpaper).toBe("midnight");
+    expect(sanitized.widgets).toEqual([{ id: "hw_jira", kind: "builtin", builtInId: "jira", size: "L" }]);
+
     cfg = removeHomeWidget(cfg, "hw_custom_c_kpi_1");
     expect(cfg.widgets.some((w) => w.customDefId === "c_kpi_1")).toBe(false);
+    expect(DEFAULT_HOME_DESKTOP_CONFIG.widgets.some((w) => w.builtInId === "priority_queue")).toBe(true);
+  });
+
+  it("sanitizes synced task chat panels safely", () => {
+    const cleaned = sanitizeTaskChatPanels([
+      {
+        id: "jira_PAY-1",
+        source: "jira",
+        title: "Thanh toán QR",
+        jiraKey: "PAY-1",
+        openBlockers: 2,
+        minimized: false,
+        lastActiveAt: 1234,
+      },
+      { bad: true },
+    ]);
+    expect(cleaned).toHaveLength(1);
+    expect(cleaned[0]).toMatchObject({
+      id: "jira_PAY-1",
+      source: "jira",
+      jiraKey: "PAY-1",
+      openBlockers: 2,
+      minimized: false,
+    });
   });
 });
+

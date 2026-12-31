@@ -12,6 +12,7 @@ import { WebhookSettingsPanel } from "@/components/company/WebhookSettingsPanel"
 import { DeskSettingsPanel } from "@/components/company/DeskSettingsPanel";
 import type { BotBubble } from "@/lib/companyTypes";
 import type { DeskLayoutPreset, DeskState } from "@/lib/devDesk";
+import type { DeskUserPreferences } from "@/components/desk/vrDeskTools";
 
 const msgs = defineMessages({
   title: { id: "shell.settings.title", defaultMessage: "Cài đặt", description: "Tiêu đề trang cài đặt" },
@@ -64,6 +65,8 @@ export function Settings({
   onToggleSound,
   deskState,
   onChangeDeskState,
+  deskUserPrefs,
+  onChangeDeskUserPrefs,
   bots,
   onApplyDeskPreset,
 }: {
@@ -74,6 +77,8 @@ export function Settings({
   onToggleSound?: () => void;
   deskState?: DeskState;
   onChangeDeskState?: (updater: (prev: DeskState) => DeskState) => void;
+  deskUserPrefs?: DeskUserPreferences;
+  onChangeDeskUserPrefs?: (updater: (prev: DeskUserPreferences) => DeskUserPreferences) => void;
   bots?: BotBubble[];
   onApplyDeskPreset?: (preset: DeskLayoutPreset) => void;
 }) {
@@ -153,6 +158,8 @@ export function Settings({
             <DeskSettingsPanel
               deskState={deskState}
               onChangeDeskState={onChangeDeskState}
+              userPrefs={deskUserPrefs}
+              onChangeUserPrefs={onChangeDeskUserPrefs}
               bots={bots ?? []}
               onApplyPreset={onApplyDeskPreset}
             />

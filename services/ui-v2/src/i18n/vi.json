@@ -779,329 +779,13 @@
     "defaultMessage": "Sơ đồ DAG Node Graph — Ticket #{id}",
     "description": "Tiêu đề modal sơ đồ DAG"
   },
-  "shell.desk.add-panel": {
-    "defaultMessage": "+ Thêm panel",
-    "description": "Thêm panel mới trên thanh bố cục"
-  },
-  "shell.desk.alert-error": {
-    "defaultMessage": "Lỗi",
-    "description": "Nhãn cảnh báo lỗi/chặn trên viền panel"
-  },
-  "shell.desk.alert-gate": {
-    "defaultMessage": "Gate {n}",
-    "description": "Nhãn gate chờ duyệt trên viền panel"
-  },
-  "shell.desk.alert-new": {
-    "defaultMessage": "Mới",
-    "description": "Nhãn hoạt động mới chưa đọc trên viền panel"
-  },
-  "shell.desk.approve": {
-    "defaultMessage": "Duyệt",
-    "description": "Duyệt nhanh gate"
-  },
-  "shell.desk.ask-bot": {
-    "defaultMessage": "Hỏi bot",
-    "description": "Mở chat bot kèm nội dung lỗi"
-  },
-  "shell.desk.ask-bot-prompt": {
-    "defaultMessage": "Hãy kiểm tra lỗi sau và đề xuất cách sửa: {err}",
-    "description": "Mẫu câu hỏi tự động gửi bot về lỗi"
-  },
-  "shell.desk.bot-offline": {
-    "defaultMessage": "Bot hiện không có trong danh sách live",
-    "description": "Thông báo khi bot của panel bị offline"
-  },
-  "shell.desk.broadcast-all": {
-    "defaultMessage": "Chọn tất cả",
-    "description": "Nút chọn toàn bộ panel đang mở để gửi hàng loạt"
-  },
-  "shell.desk.broadcast-cancel": {
-    "defaultMessage": "Huỷ",
-    "description": "Nút huỷ gửi lệnh hàng loạt rủi ro"
-  },
-  "shell.desk.broadcast-confirm": {
-    "defaultMessage": "Vẫn gửi hàng loạt",
-    "description": "Nút xác nhận gửi lệnh hàng loạt rủi ro"
-  },
-  "shell.desk.broadcast-ph": {
-    "defaultMessage": "Nhập lệnh hoặc câu hỏi gửi tới các panel đã chọn…",
-    "description": "Placeholder thanh gửi hàng loạt"
-  },
-  "shell.desk.broadcast-result": {
-    "defaultMessage": "Đã gửi {ok}/{total} panel.",
-    "description": "Thông báo kết quả gửi lệnh hàng loạt"
-  },
-  "shell.desk.broadcast-risk-warn": {
-    "defaultMessage": "Có terminal worker trong danh sách nhận lệnh rủi ro cao. Vẫn gửi?",
-    "description": "Cảnh báo an toàn trước khi gửi hàng loạt lệnh nguy hiểm tới terminal"
-  },
-  "shell.desk.broadcast-send": {
-    "defaultMessage": "Gửi ({n})",
-    "description": "Nút gửi lệnh hàng loạt tới n panel"
-  },
-  "shell.desk.broadcast-toggle": {
-    "defaultMessage": "Gửi hàng loạt",
-    "description": "Nút mở thanh gửi lệnh hàng loạt"
-  },
-  "shell.desk.cancel": {
-    "defaultMessage": "Huỷ",
-    "description": "Huỷ task"
-  },
-  "shell.desk.clear-search": {
-    "defaultMessage": "Xoá từ khoá",
-    "description": "Nút xoá nhanh từ khoá tìm kiếm"
-  },
-  "shell.desk.close-panel": {
-    "defaultMessage": "Đóng",
-    "description": "Đóng panel"
-  },
-  "shell.desk.collapse-list": {
-    "defaultMessage": "Thu gọn",
-    "description": "Thu gọn cột danh sách trái"
-  },
-  "shell.desk.dock-dispatch": {
-    "defaultMessage": "Giao việc",
-    "description": "Nút bật form giao việc nhanh trên Dock nổi"
-  },
-  "shell.desk.dock-focus": {
-    "defaultMessage": "Tập trung",
-    "description": "Nút phóng to/thu nhỏ cửa sổ hiện tại kiểu Stage Manager"
-  },
-  "shell.desk.dock-inbox": {
-    "defaultMessage": "Hộp thư",
-    "description": "Nút mở hộp thư Gate/Lỗi trên Dock nổi"
-  },
-  "shell.desk.dock-search": {
-    "defaultMessage": "Tìm nhanh",
-    "description": "Nút focus ô tìm kiếm trên Dock nổi"
-  },
-  "shell.desk.drag-panel-tip": {
-    "defaultMessage": "Kéo để đổi vị trí panel",
-    "description": "Tooltip tay kéo hoán đổi vị trí panel"
-  },
-  "shell.desk.drag-slot-hint": {
-    "defaultMessage": "Kéo bot từ cột trái vào đây",
-    "description": "Gợi ý ngắn gọn trong khung trống"
-  },
-  "shell.desk.empty-bots": {
-    "defaultMessage": "Không có bot khớp bộ lọc hiện tại.",
-    "description": "Trạng thái trống danh sách bot khi lọc"
-  },
-  "shell.desk.empty-panels-hint": {
-    "defaultMessage": "Chọn một task, gate, lỗi hoặc bot ở cột bên trái để theo dõi và tương tác trực tiếp ngay tại đây.",
-    "description": "Gợi ý khi chưa mở panel"
-  },
-  "shell.desk.empty-panels-title": {
-    "defaultMessage": "Chưa mở phiên nào",
-    "description": "Tiêu đề khi chưa mở panel chat/terminal"
-  },
-  "shell.desk.empty-scope-action": {
-    "defaultMessage": "Xem toàn dự án",
-    "description": "Nút mở rộng sang toàn dự án khi trống"
-  },
-  "shell.desk.empty-work": {
-    "defaultMessage": "Chưa có việc khớp bộ lọc hiện tại.",
-    "description": "Trạng thái trống danh sách việc"
-  },
-  "shell.desk.expand-list": {
-    "defaultMessage": "Mở cột việc",
-    "description": "Mở lại cột danh sách trái"
-  },
-  "shell.desk.filter-summary": {
-    "defaultMessage": "{work} mục · {bots} bot",
-    "description": "Tóm tắt số mục và bot khớp bộ lọc trên header"
-  },
-  "shell.desk.jump-3d": {
-    "defaultMessage": "3D",
-    "description": "Nhảy camera tới bot trong Văn phòng 3D"
-  },
-  "shell.desk.jump-map": {
-    "defaultMessage": "Map",
-    "description": "Nhảy tới bot trên Bản đồ 2D"
-  },
-  "shell.desk.layout-1": {
-    "defaultMessage": "1 cột",
-    "description": "Bố cục 1 cột"
-  },
-  "shell.desk.layout-2": {
-    "defaultMessage": "2 cột dọc",
-    "description": "Bố cục 2 cột dọc song song"
-  },
-  "shell.desk.layout-3": {
-    "defaultMessage": "Lưới 3",
-    "description": "Bố cục lưới 3 panel (1 chính + 2 phụ)"
-  },
-  "shell.desk.layout-4": {
-    "defaultMessage": "Lưới 4",
-    "description": "Bố cục lưới 4 panel (2×2)"
-  },
-  "shell.desk.layout-label": {
-    "defaultMessage": "Bố cục",
-    "description": "Nhãn chọn bố cục multi-panel"
-  },
-  "shell.desk.load-error": {
-    "defaultMessage": "Không tải được danh sách task",
-    "description": "Lỗi tải task trên Bàn làm việc"
-  },
-  "shell.desk.maximize": {
-    "defaultMessage": "Phóng to",
-    "description": "Phóng to panel"
-  },
-  "shell.desk.more-actions": {
-    "defaultMessage": "Thao tác khác",
-    "description": "Nút mở menu thao tác phụ của panel"
-  },
   "shell.desk.nav": {
     "defaultMessage": "Bàn làm việc",
     "description": "Nút mở Bàn làm việc Dev"
   },
-  "shell.desk.new-panel": {
-    "defaultMessage": "+ Panel",
-    "description": "Mở thêm panel mới"
-  },
-  "shell.desk.open": {
-    "defaultMessage": "Mở",
-    "description": "Mở vào panel đang chọn"
-  },
-  "shell.desk.open-board": {
-    "defaultMessage": "Board →",
-    "description": "Mở ticket trên Ticket Board"
-  },
-  "shell.desk.open-first-bot": {
-    "defaultMessage": "Mở bot đầu tiên",
-    "description": "Nút mở nhanh bot đầu tiên"
-  },
-  "shell.desk.open-settings": {
-    "defaultMessage": "Cài đặt Bàn làm việc",
-    "description": "Nút mở cài đặt Bàn làm việc Dev"
-  },
-  "shell.desk.panel-full": {
-    "defaultMessage": "Đã mở đủ 4 panel và tất cả đang ghim — hãy bỏ ghim hoặc đóng 1 panel để mở thêm.",
-    "description": "Thông báo khi cả 4 panel đều bị ghim"
-  },
-  "shell.desk.pause-live": {
-    "defaultMessage": "Tạm dừng",
-    "description": "Tạm dừng làm mới live panel"
-  },
-  "shell.desk.pick-bot": {
-    "defaultMessage": "Chọn bot để mở panel",
-    "description": "Aria label chọn bot khi mở panel mới"
-  },
-  "shell.desk.pin-bot": {
-    "defaultMessage": "Ghim",
-    "description": "Ghim bot hoặc repo"
-  },
-  "shell.desk.pin-panel": {
-    "defaultMessage": "Ghim panel",
-    "description": "Khoá panel không bị ghi đè khi Jump"
-  },
-  "shell.desk.pinned-label": {
-    "defaultMessage": "Ghim",
-    "description": "Nhãn ngắn panel đang ghim"
-  },
-  "shell.desk.preset-active-badge": {
-    "defaultMessage": "Mặc định: {name}",
-    "description": "Nhãn preset mặc định đang kích hoạt trên header"
-  },
-  "shell.desk.preset-apply": {
-    "defaultMessage": "Áp dụng",
-    "description": "Nút áp dụng preset bố cục"
-  },
-  "shell.desk.preset-default": {
-    "defaultMessage": "Mặc định",
-    "description": "Nhãn preset tự động khôi phục khi mở phiên mới"
-  },
-  "shell.desk.preset-delete": {
-    "defaultMessage": "Xoá",
-    "description": "Xoá preset bố cục đã lưu"
-  },
-  "shell.desk.preset-empty": {
-    "defaultMessage": "Chưa có preset nào được lưu.",
-    "description": "Trạng thái trống danh sách preset bố cục"
-  },
-  "shell.desk.preset-name-ph": {
-    "defaultMessage": "Tên preset (ví dụ: Debug 2 cột)…",
-    "description": "Placeholder nhập tên preset bố cục"
-  },
-  "shell.desk.preset-save-btn": {
-    "defaultMessage": "Lưu preset",
-    "description": "Nút lưu bố cục multi-panel hiện tại làm preset mặc định"
-  },
-  "shell.desk.preset-save-custom": {
-    "defaultMessage": "Lưu",
-    "description": "Nút lưu preset với tên tự đặt"
-  },
-  "shell.desk.preset-saved": {
-    "defaultMessage": "Đã lưu preset “{name}” — tự khôi phục trong phiên làm việc sau.",
-    "description": "Thông báo sau khi lưu preset bố cục vào localStorage"
-  },
-  "shell.desk.preset-saved-short": {
-    "defaultMessage": "Đã lưu ✓",
-    "description": "Phản hồi ngắn sau khi lưu preset bố cục"
-  },
-  "shell.desk.preset-set-default": {
-    "defaultMessage": "Đặt mặc định",
-    "description": "Đặt preset tự khôi phục ở phiên sau"
-  },
-  "shell.desk.preset-unset-default": {
-    "defaultMessage": "Bỏ mặc định",
-    "description": "Bỏ tự khôi phục preset ở phiên sau"
-  },
-  "shell.desk.presets-btn": {
-    "defaultMessage": "Preset",
-    "description": "Nút mở danh sách preset bố cục đã lưu"
-  },
-  "shell.desk.quick-dispatch": {
-    "defaultMessage": "+ Giao việc nhanh",
-    "description": "Nút bật form giao việc nhanh"
-  },
-  "shell.desk.quick-dispatch-ph": {
-    "defaultMessage": "Tiêu đề | Đặc tả task…",
-    "description": "Placeholder nhập nhanh task"
-  },
-  "shell.desk.quick-dispatch-submit": {
-    "defaultMessage": "Giao task",
-    "description": "Nút gửi giao việc nhanh"
-  },
-  "shell.desk.refresh-now": {
-    "defaultMessage": "Làm mới",
-    "description": "Làm mới ngay màn hình panel"
-  },
-  "shell.desk.repo-all": {
-    "defaultMessage": "Tất cả repo",
-    "description": "Tuỳ chọn lọc tất cả repo"
-  },
-  "shell.desk.reset-filters": {
-    "defaultMessage": "Xoá lọc",
-    "description": "Nút xoá tất cả bộ lọc trên header"
-  },
-  "shell.desk.resize-split-tip": {
-    "defaultMessage": "Kéo để chỉnh độ rộng cột (nhấp đúp để đặt lại)",
-    "description": "Tooltip thanh ngăn chỉnh độ rộng cột"
-  },
-  "shell.desk.restore": {
-    "defaultMessage": "Thu nhỏ",
-    "description": "Thu nhỏ panel về lưới"
-  },
-  "shell.desk.resume-live": {
-    "defaultMessage": "Tiếp tục",
-    "description": "Tiếp tục làm mới live panel"
-  },
-  "shell.desk.retry": {
-    "defaultMessage": "Thử lại",
-    "description": "Thử lại task lỗi"
-  },
-  "shell.desk.retry-load": {
-    "defaultMessage": "Tải lại",
-    "description": "Nút tải lại dữ liệu"
-  },
   "shell.desk.return": {
     "defaultMessage": "← Bàn làm việc",
     "description": "Nút quay lại Bàn làm việc sau khi nhảy sang 3D/Map"
-  },
-  "shell.desk.run-now": {
-    "defaultMessage": "Chạy ngay",
-    "description": "Ép chạy task đang chờ"
   },
   "shell.desk.scope-all": {
     "defaultMessage": "Toàn dự án",
@@ -1111,93 +795,37 @@
     "defaultMessage": "Của tôi + Đã ghim",
     "description": "Chế độ lọc theo task tự tạo và bot/repo đã ghim"
   },
-  "shell.desk.search-ph": {
-    "defaultMessage": "Tìm tên bot, task, gate, repo…",
-    "description": "Placeholder tìm kiếm trên Bàn làm việc Dev"
+  "shell.deskcfg.break-interval": {
+    "defaultMessage": "Nhắc nghỉ mắt sau (phút)",
+    "description": "Nhãn chu kỳ nhắc nghỉ mắt"
   },
-  "shell.desk.section-bots": {
-    "defaultMessage": "Bot & Repo đã ghim",
-    "description": "Mục bot và repo đã ghim"
+  "shell.deskcfg.chime-label": {
+    "defaultMessage": "Chuông báo Gate mới & Focus",
+    "description": "Nhãn công tắc chuông báo Desk OS"
   },
-  "shell.desk.section-gates": {
-    "defaultMessage": "Cần bạn (Gates)",
-    "description": "Mục gate chờ duyệt"
+  "shell.deskcfg.chime-off": {
+    "defaultMessage": "Đã tắt chuông",
+    "description": "Trạng thái chuông tắt"
   },
-  "shell.desk.section-issues": {
-    "defaultMessage": "Lỗi & Bot bị chặn",
-    "description": "Mục lỗi và bot bị chặn"
+  "shell.deskcfg.chime-on": {
+    "defaultMessage": "Đang bật chuông",
+    "description": "Trạng thái chuông bật"
   },
-  "shell.desk.section-work": {
-    "defaultMessage": "Task & Ticket",
-    "description": "Mục task và ticket cá nhân"
+  "shell.deskcfg.display-name": {
+    "defaultMessage": "Tên hiển thị trên Desk OS",
+    "description": "Nhãn tên hiển thị lời chào Home"
   },
-  "shell.desk.self-heal": {
-    "defaultMessage": "Self-Heal",
-    "description": "Mở bảng tự phục hồi watchdog"
+  "shell.deskcfg.display-name-ph": {
+    "defaultMessage": "Để trống sẽ dùng tên từ email",
+    "description": "Placeholder tên hiển thị"
   },
-  "shell.desk.shortcut-hint": {
-    "defaultMessage": "Alt+1..4 đổi panel",
-    "description": "Gợi ý phím tắt chuyển panel"
+  "shell.deskcfg.gate-sla": {
+    "defaultMessage": "Quá hạn SLA Gate (phút)",
+    "description": "Nhãn ngưỡng SLA quá hạn Gate"
   },
-  "shell.desk.slot-empty": {
-    "defaultMessage": "Khung {n} trống",
-    "description": "Nhãn khung trống khi chuyển sang bố cục nhiều panel"
-  },
-  "shell.desk.slot-open-bot": {
-    "defaultMessage": "+ Mở bot vào khung",
-    "description": "Nút mở bot vào khung trống"
-  },
-  "shell.desk.stage-active": {
-    "defaultMessage": "Đang trên sân khấu",
-    "description": "Nhãn khu vực các cửa sổ đang mở trong Stage Strip"
-  },
-  "shell.desk.status-active": {
-    "defaultMessage": "Đang chạy",
-    "description": "Lọc task đang chạy"
-  },
-  "shell.desk.status-all": {
-    "defaultMessage": "Tất cả",
-    "description": "Lọc mọi trạng thái"
-  },
-  "shell.desk.status-done": {
-    "defaultMessage": "Xong",
-    "description": "Lọc task đã hoàn thành"
-  },
-  "shell.desk.status-failed": {
-    "defaultMessage": "Lỗi",
-    "description": "Lọc task lỗi/bị chặn"
-  },
-  "shell.desk.status-gate": {
-    "defaultMessage": "Cần bạn",
-    "description": "Lọc gate chờ duyệt"
-  },
-  "shell.desk.status-queued": {
-    "defaultMessage": "Chờ",
-    "description": "Lọc task đang chờ"
-  },
-  "shell.desk.swap-panel": {
-    "defaultMessage": "Đổi chỗ",
-    "description": "Hoán đổi vị trí với panel kế tiếp"
-  },
-  "shell.desk.title": {
-    "defaultMessage": "Bàn làm việc Dev",
-    "description": "Tiêu đề màn hình Bàn làm việc Dev"
-  },
-  "shell.desk.toggle-scope-hint": {
-    "defaultMessage": "Nhấn để đổi phạm vi hiển thị",
-    "description": "Tooltip chuyển đổi phạm vi Của tôi / Toàn dự án"
-  },
-  "shell.desk.unassigned": {
-    "defaultMessage": "Chưa gán worker",
-    "description": "Nhãn task/gate chưa gán bot"
-  },
-  "shell.desk.unpin-bot": {
-    "defaultMessage": "Đã ghim",
-    "description": "Bỏ ghim bot hoặc repo"
-  },
-  "shell.desk.unpin-panel": {
-    "defaultMessage": "Bỏ ghim panel",
-    "description": "Mở khoá panel"
+  "shell.deskcfg.gate-warn": {
+    "defaultMessage": "Cảnh báo vàng Gate (phút)",
+    "description": "Nhãn ngưỡng cảnh báo Gate"
   },
   "shell.deskcfg.pins-bots": {
     "defaultMessage": "Bot ghim",
@@ -1215,6 +843,10 @@
     "defaultMessage": "Bot & Repo đã ghim",
     "description": "Tiêu đề nhóm bot và repo ghim mặc định"
   },
+  "shell.deskcfg.prefs-title": {
+    "defaultMessage": "Cá nhân hoá & Cảnh báo SLA",
+    "description": "Tiêu đề nhóm tùy chọn hiển thị, SLA Gate và nhắc nghỉ mắt"
+  },
   "shell.deskcfg.sc-close": {
     "defaultMessage": "Mở nhanh Kho Widget cá nhân",
     "description": "Mô tả phím tắt Alt+W"
@@ -1222,6 +854,10 @@
   "shell.deskcfg.sc-esc": {
     "defaultMessage": "Đóng menu, thu gọn khung đang phóng to",
     "description": "Mô tả phím tắt Esc"
+  },
+  "shell.deskcfg.sc-grid": {
+    "defaultMessage": "Phóng to / thu gọn khung Task Chat 1–6",
+    "description": "Mô tả phím tắt Alt+1..6"
   },
   "shell.deskcfg.sc-search": {
     "defaultMessage": "Mở tìm nhanh (Command Palette)",
@@ -1240,12 +876,768 @@
     "description": "Tiêu đề bảng tham chiếu phím tắt"
   },
   "shell.deskcfg.subtitle": {
-    "defaultMessage": "Gom các tuỳ chọn phạm vi, bot/repo ghim và phím tắt để giữ không gian làm việc gọn cho công việc hằng ngày.",
+    "defaultMessage": "Gom các tuỳ chọn phạm vi, nhắc nhở cá nhân, bot/repo ghim và phím tắt để giữ không gian làm việc gọn cho công việc hằng ngày.",
     "description": "Mô tả ngắn mục cài đặt Bàn làm việc Dev"
   },
   "shell.deskcfg.title": {
     "defaultMessage": "Desk OS & Công việc hằng ngày",
     "description": "Tiêu đề mục cài đặt Bàn làm việc Dev"
+  },
+  "shell.deskos.add-kind-ai": {
+    "defaultMessage": "AI Agent",
+    "description": "Popover tab for AI chat"
+  },
+  "shell.deskos.add-kind-team": {
+    "defaultMessage": "BA ↔ DEV Live",
+    "description": "Popover tab for team chat"
+  },
+  "shell.deskos.add-task-chat": {
+    "defaultMessage": "Task Chat",
+    "description": "Button label to open new Task Chat popover"
+  },
+  "shell.deskos.auto-min-restore-toast": {
+    "defaultMessage": "Đã tự thu gọn “{title}” xuống góc phải để mở lại task này.",
+    "description": "Toast when restoring auto-minimizes oldest"
+  },
+  "shell.deskos.auto-min-toast": {
+    "defaultMessage": "Đã tự thu gọn “{title}” xuống khay Messenger để giữ tối đa {max} khung.",
+    "description": "Toast when 7th chat auto-minimizes oldest"
+  },
+  "shell.deskos.close-bubble": {
+    "defaultMessage": "Đóng bong bóng",
+    "description": "Close bubble tooltip"
+  },
+  "shell.deskos.close-panel": {
+    "defaultMessage": "Đóng khung chat",
+    "description": "Close chat panel"
+  },
+  "shell.deskos.custom.cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Cancel button"
+  },
+  "shell.deskos.custom.checklist-label": {
+    "defaultMessage": "Các đầu việc (mỗi dòng 1 mục)",
+    "description": "Custom checklist textarea label"
+  },
+  "shell.deskos.custom.checklist-ph": {
+    "defaultMessage": "Kiểm tra build staging\nChốt spec với BA\nGắn tag release",
+    "description": "Custom checklist textarea placeholder"
+  },
+  "shell.deskos.custom.created-toast": {
+    "defaultMessage": "Đã tạo và gắn widget “{title}” lên Home.",
+    "description": "Toast after creating custom widget"
+  },
+  "shell.deskos.custom.default-sub": {
+    "defaultMessage": "Widget tự tạo",
+    "description": "Fallback custom widget subtitle"
+  },
+  "shell.deskos.custom.default-title": {
+    "defaultMessage": "Widget tùy chỉnh",
+    "description": "Fallback custom widget title"
+  },
+  "shell.deskos.custom.embed-label": {
+    "defaultMessage": "URL trang nhúng (https://...)",
+    "description": "Custom embed URL label"
+  },
+  "shell.deskos.custom.embed-ph": {
+    "defaultMessage": "https://status.example.com",
+    "description": "Custom embed URL placeholder"
+  },
+  "shell.deskos.custom.empty-links": {
+    "defaultMessage": "Chưa có liên kết nào.",
+    "description": "Empty custom links"
+  },
+  "shell.deskos.custom.empty-list": {
+    "defaultMessage": "Danh sách trống.",
+    "description": "Empty custom checklist"
+  },
+  "shell.deskos.custom.form-kind": {
+    "defaultMessage": "Loại Widget",
+    "description": "Custom widget kind field"
+  },
+  "shell.deskos.custom.form-name": {
+    "defaultMessage": "Tên Widget",
+    "description": "Custom widget title field"
+  },
+  "shell.deskos.custom.form-name-ph": {
+    "defaultMessage": "Vd: PR Review, Link môi trường staging, Checklist release…",
+    "description": "Custom widget title placeholder"
+  },
+  "shell.deskos.custom.invalid-url": {
+    "defaultMessage": "URL nhúng chưa hợp lệ.",
+    "description": "Invalid embed URL message"
+  },
+  "shell.deskos.custom.kind-checklist": {
+    "defaultMessage": "Checklist riêng",
+    "description": "Checklist option"
+  },
+  "shell.deskos.custom.kind-embed": {
+    "defaultMessage": "Nhúng trang web (Embed URL)",
+    "description": "Embed URL option"
+  },
+  "shell.deskos.custom.kind-link": {
+    "defaultMessage": "Bảng liên kết nhanh (Link Board)",
+    "description": "Link board option"
+  },
+  "shell.deskos.custom.kind-metric": {
+    "defaultMessage": "Bộ đếm / Chỉ số (Metric Card)",
+    "description": "Metric card option"
+  },
+  "shell.deskos.custom.links-label": {
+    "defaultMessage": "Danh sách liên kết (mỗi dòng: Tên | https://...)",
+    "description": "Custom links textarea label"
+  },
+  "shell.deskos.custom.links-ph": {
+    "defaultMessage": "Staging App | https://staging.example.com\nFigma Spec | https://figma.com",
+    "description": "Custom links textarea placeholder"
+  },
+  "shell.deskos.custom.metric-target": {
+    "defaultMessage": "Mục tiêu",
+    "description": "Metric target label"
+  },
+  "shell.deskos.custom.metric-unit": {
+    "defaultMessage": "Đơn vị",
+    "description": "Metric unit label"
+  },
+  "shell.deskos.custom.metric-unit-ph": {
+    "defaultMessage": "PR / task",
+    "description": "Metric unit placeholder"
+  },
+  "shell.deskos.custom.metric-value": {
+    "defaultMessage": "Giá trị",
+    "description": "Metric value label"
+  },
+  "shell.deskos.custom.submit-create": {
+    "defaultMessage": "Tạo & Gắn lên Home",
+    "description": "Create custom widget submit button"
+  },
+  "shell.deskos.custom.submit-save": {
+    "defaultMessage": "Lưu thay đổi",
+    "description": "Save edited custom widget button"
+  },
+  "shell.deskos.custom.updated-toast": {
+    "defaultMessage": "Đã cập nhật widget “{title}”.",
+    "description": "Toast after updating custom widget"
+  },
+  "shell.deskos.empty-desc": {
+    "defaultMessage": "Mở tối đa 6 khung cùng lúc (1 full → 2 chia đôi → 3 cột → 4 (3+1) → 5 (3+2) → 6 (3+3)). Bấm − trên từng khung để thu gọn xuống bong bóng góc phải.",
+    "description": "Empty Work screen description"
+  },
+  "shell.deskos.empty-open-ai": {
+    "defaultMessage": "+ Mở AI ({name})",
+    "description": "CTA to open AI chat on empty screen"
+  },
+  "shell.deskos.empty-open-chat": {
+    "defaultMessage": "+ Mở Task Chat mới",
+    "description": "CTA to open new task chat on empty screen"
+  },
+  "shell.deskos.empty-pick-home": {
+    "defaultMessage": "Chọn từ Jira / Home",
+    "description": "Button to return to Home screen"
+  },
+  "shell.deskos.empty-restore-min": {
+    "defaultMessage": "Bung lại tab thu gọn ({n})",
+    "description": "CTA to restore minimized panels"
+  },
+  "shell.deskos.empty-title": {
+    "defaultMessage": "Chưa có Task Chat nào đang mở trên lưới",
+    "description": "Empty Work screen heading"
+  },
+  "shell.deskos.filter-threads-ph": {
+    "defaultMessage": "Lọc nhanh mã Jira hoặc tên…",
+    "description": "Search input placeholder for threads"
+  },
+  "shell.deskos.forward-ai-team": {
+    "defaultMessage": "Đã chuyển tin nhắn AI sang tab Team để thảo luận.",
+    "description": "Toast after forwarding AI message to team"
+  },
+  "shell.deskos.forward-gate-ba": {
+    "defaultMessage": "Đã chuyển Gate sang tab Team để hỏi BA.",
+    "description": "Toast after forwarding gate to BA"
+  },
+  "shell.deskos.forward-team-ai": {
+    "defaultMessage": "Đã chuyển nội dung sang tab AI Bot ({name}).",
+    "description": "Toast after forwarding team message to AI"
+  },
+  "shell.deskos.home.customize": {
+    "defaultMessage": "Tùy chỉnh",
+    "description": "Enter edit mode button"
+  },
+  "shell.deskos.home.dock-ai": {
+    "defaultMessage": "AI Agents",
+    "description": "Dock item AI Agents"
+  },
+  "shell.deskos.home.dock-aria": {
+    "defaultMessage": "Thanh Dock ứng dụng Desk OS",
+    "description": "Bottom app dock aria label"
+  },
+  "shell.deskos.home.dock-briefing": {
+    "defaultMessage": "Briefing ca",
+    "description": "Dock item shift briefing"
+  },
+  "shell.deskos.home.dock-chat": {
+    "defaultMessage": "Task Chat",
+    "description": "Dock item Task Chat"
+  },
+  "shell.deskos.home.dock-gates": {
+    "defaultMessage": "Gates chờ duyệt",
+    "description": "Dock item pending gates"
+  },
+  "shell.deskos.home.dock-todo": {
+    "defaultMessage": "Checklist",
+    "description": "Dock item checklist"
+  },
+  "shell.deskos.home.dock-widgets": {
+    "defaultMessage": "Kho Widget",
+    "description": "Dock item widget gallery"
+  },
+  "shell.deskos.home.done": {
+    "defaultMessage": "Xong",
+    "description": "Exit edit mode button"
+  },
+  "shell.deskos.home.edit-widget": {
+    "defaultMessage": "Chỉnh sửa {title}",
+    "description": "Edit custom widget button aria label"
+  },
+  "shell.deskos.home.empty": {
+    "defaultMessage": "Màn hình Home đang trống để giữ tối giản",
+    "description": "Empty Home widget area text"
+  },
+  "shell.deskos.home.empty-cta": {
+    "defaultMessage": "+ Gắn hoặc tạo Widget",
+    "description": "Empty Home CTA button"
+  },
+  "shell.deskos.home.greeting": {
+    "defaultMessage": "Xin chào, {name}",
+    "description": "Home screen greeting"
+  },
+  "shell.deskos.home.hint-edit": {
+    "defaultMessage": "{clock} · Kéo thả widget hoặc dùng ← / → để sắp xếp",
+    "description": "Home subtitle in edit mode"
+  },
+  "shell.deskos.home.hint-view": {
+    "defaultMessage": "{clock} · {n} widget trên màn hình Home",
+    "description": "Home subtitle in view mode"
+  },
+  "shell.deskos.home.move-left": {
+    "defaultMessage": "Di chuyển trái",
+    "description": "Move widget left aria label"
+  },
+  "shell.deskos.home.move-right": {
+    "defaultMessage": "Di chuyển phải",
+    "description": "Move widget right aria label"
+  },
+  "shell.deskos.home.pin-widget": {
+    "defaultMessage": "+ Gắn Widget",
+    "description": "Open widget picker button"
+  },
+  "shell.deskos.home.remove-widget": {
+    "defaultMessage": "Gỡ {title}",
+    "description": "Remove widget button aria label"
+  },
+  "shell.deskos.home.reset-default": {
+    "defaultMessage": "Đặt lại mặc định",
+    "description": "Reset home widgets button"
+  },
+  "shell.deskos.home.wallpaper-aria": {
+    "defaultMessage": "Chọn hình nền Desk OS",
+    "description": "Wallpaper swatch picker aria label"
+  },
+  "shell.deskos.kpi.active": {
+    "defaultMessage": "Task active",
+    "description": "KPI active tasks"
+  },
+  "shell.deskos.kpi.done": {
+    "defaultMessage": "Hoàn thành",
+    "description": "KPI done tasks"
+  },
+  "shell.deskos.kpi.failed": {
+    "defaultMessage": "Lỗi cần xem: {n}",
+    "description": "KPI failed count"
+  },
+  "shell.deskos.kpi.gallery-link": {
+    "defaultMessage": "Kho Widget →",
+    "description": "KPI link to widget gallery"
+  },
+  "shell.deskos.kpi.gates": {
+    "defaultMessage": "Gate chờ",
+    "description": "KPI pending gates"
+  },
+  "shell.deskos.kpi.running": {
+    "defaultMessage": "Agent chạy",
+    "description": "KPI working bots"
+  },
+  "shell.deskos.maximize-temp": {
+    "defaultMessage": "Phóng to tạm thời",
+    "description": "Maximize panel temporarily"
+  },
+  "shell.deskos.maximized": {
+    "defaultMessage": "Phóng to",
+    "description": "Grid status label when a panel is maximized"
+  },
+  "shell.deskos.messenger-aria": {
+    "defaultMessage": "Khay chat thu gọn kiểu Messenger",
+    "description": "Minimized bubble dock aria label"
+  },
+  "shell.deskos.minimize-aria": {
+    "defaultMessage": "Thu gọn xuống bong bóng góc phải",
+    "description": "Minimize panel aria label"
+  },
+  "shell.deskos.minimize-title": {
+    "defaultMessage": "Thu gọn kiểu Messenger (−)",
+    "description": "Minimize panel tooltip"
+  },
+  "shell.deskos.new-jira-ph": {
+    "defaultMessage": "Mã Jira (tuỳ chọn, vd: PAY-104)",
+    "description": "New task chat Jira key placeholder"
+  },
+  "shell.deskos.new-title-ph": {
+    "defaultMessage": "Tên task (vd: Thanh toán QR)…",
+    "description": "New task chat title placeholder"
+  },
+  "shell.deskos.no-ai-online": {
+    "defaultMessage": "Chưa có AI agent nào trực tuyến.",
+    "description": "Empty AI bot state"
+  },
+  "shell.deskos.no-ai-option": {
+    "defaultMessage": "Chưa có AI agent",
+    "description": "Empty select option when no bots exist"
+  },
+  "shell.deskos.no-ai-ready": {
+    "defaultMessage": "Chưa có AI agent nào sẵn sàng.",
+    "description": "Toast when no AI agent available"
+  },
+  "shell.deskos.notes.chars": {
+    "defaultMessage": "{n} ký tự",
+    "description": "Character counter"
+  },
+  "shell.deskos.notes.copied": {
+    "defaultMessage": "Đã chép!",
+    "description": "Copied notes feedback"
+  },
+  "shell.deskos.notes.copy": {
+    "defaultMessage": "Sao chép",
+    "description": "Copy notes button"
+  },
+  "shell.deskos.notes.export": {
+    "defaultMessage": "Tải .md",
+    "description": "Export notes as markdown file"
+  },
+  "shell.deskos.notes.ph": {
+    "defaultMessage": "Ghi chú Markdown: # Tiêu đề, **đậm**, - [ ] việc, `lệnh`…",
+    "description": "Quick notes textarea placeholder"
+  },
+  "shell.deskos.notes.preview": {
+    "defaultMessage": "Xem trước",
+    "description": "Quick notes markdown preview tab"
+  },
+  "shell.deskos.notes.preview-empty": {
+    "defaultMessage": "Chưa có nội dung để xem trước Markdown.",
+    "description": "Empty markdown preview state"
+  },
+  "shell.deskos.notes.write": {
+    "defaultMessage": "Viết",
+    "description": "Quick notes write tab"
+  },
+  "shell.deskos.open-ai-frame": {
+    "defaultMessage": "Mở khung AI",
+    "description": "Submit button to open AI panel"
+  },
+  "shell.deskos.open-task-chat": {
+    "defaultMessage": "Mở Task Chat",
+    "description": "Submit button to open team task chat"
+  },
+  "shell.deskos.picker.catalog-tab": {
+    "defaultMessage": "Widget có sẵn",
+    "description": "Widget picker catalog tab"
+  },
+  "shell.deskos.picker.close-aria": {
+    "defaultMessage": "Đóng chọn widget",
+    "description": "Close widget picker aria label"
+  },
+  "shell.deskos.picker.create-new-link": {
+    "defaultMessage": "+ Tạo widget mới",
+    "description": "Create new custom widget link"
+  },
+  "shell.deskos.picker.create-tab": {
+    "defaultMessage": "+ Tạo Widget Custom",
+    "description": "Widget picker create tab"
+  },
+  "shell.deskos.picker.custom-empty": {
+    "defaultMessage": "Bạn chưa có widget custom nào. Bấm sang tab “+ Tạo Widget Custom” để tự tạo widget số liệu, checklist, link hoặc iframe.",
+    "description": "Empty custom widget library hint"
+  },
+  "shell.deskos.picker.custom-heading": {
+    "defaultMessage": "Widget Custom của bạn ({n})",
+    "description": "Custom widgets section heading"
+  },
+  "shell.deskos.picker.delete-forever": {
+    "defaultMessage": "Xoá hẳn {title}",
+    "description": "Delete custom widget permanently aria label"
+  },
+  "shell.deskos.picker.edit-short": {
+    "defaultMessage": "Sửa",
+    "description": "Edit custom widget button"
+  },
+  "shell.deskos.picker.edit-tab": {
+    "defaultMessage": "Sửa Widget Custom",
+    "description": "Widget picker edit tab"
+  },
+  "shell.deskos.picker.pin-home": {
+    "defaultMessage": "+ Gắn lên Home",
+    "description": "Pin widget to Home"
+  },
+  "shell.deskos.picker.pin-short": {
+    "defaultMessage": "+ Gắn",
+    "description": "Pin short button"
+  },
+  "shell.deskos.picker.pinned-count": {
+    "defaultMessage": "{n} đã gắn",
+    "description": "Pinned widgets count"
+  },
+  "shell.deskos.picker.sys-heading": {
+    "defaultMessage": "Widget hệ thống",
+    "description": "System widgets heading"
+  },
+  "shell.deskos.picker.unpin-home": {
+    "defaultMessage": "Gỡ khỏi Home",
+    "description": "Unpin widget from Home"
+  },
+  "shell.deskos.picker.unpin-short": {
+    "defaultMessage": "Gỡ",
+    "description": "Unpin short button"
+  },
+  "shell.deskos.pomo.min-short": {
+    "defaultMessage": "{m}p",
+    "description": "Short minutes label"
+  },
+  "shell.deskos.pomo.pause": {
+    "defaultMessage": "Tạm dừng",
+    "description": "Pause timer button"
+  },
+  "shell.deskos.pomo.reset": {
+    "defaultMessage": "Đặt lại",
+    "description": "Reset timer button"
+  },
+  "shell.deskos.pomo.start": {
+    "defaultMessage": "Bắt đầu",
+    "description": "Start timer button"
+  },
+  "shell.deskos.pq.approve": {
+    "defaultMessage": "Duyệt",
+    "description": "Approve gate button"
+  },
+  "shell.deskos.pq.empty-desc": {
+    "defaultMessage": "Không có Gate chờ duyệt, task lỗi hay bot bị chặn.",
+    "description": "Priority queue clear subtext"
+  },
+  "shell.deskos.pq.empty-title": {
+    "defaultMessage": "Mọi việc đều thông thoáng!",
+    "description": "Priority queue clear heading"
+  },
+  "shell.deskos.pq.open-ai": {
+    "defaultMessage": "Mở AI →",
+    "description": "Open AI button"
+  },
+  "shell.deskos.pq.open-ticket": {
+    "defaultMessage": "Mở Ticket →",
+    "description": "Open ticket button"
+  },
+  "shell.deskos.pq.reject": {
+    "defaultMessage": "Từ chối",
+    "description": "Reject gate button"
+  },
+  "shell.deskos.pq.sending": {
+    "defaultMessage": "Đang gửi…",
+    "description": "Sending state label"
+  },
+  "shell.deskos.pq.sev-high": {
+    "defaultMessage": "CAO",
+    "description": "High severity badge"
+  },
+  "shell.deskos.pq.sev-normal": {
+    "defaultMessage": "THƯỜNG",
+    "description": "Normal severity badge"
+  },
+  "shell.deskos.pq.sev-urgent": {
+    "defaultMessage": "KHẨN",
+    "description": "Urgent severity badge"
+  },
+  "shell.deskos.pq.sla-left": {
+    "defaultMessage": "SLA còn {m}p",
+    "description": "SLA remaining label"
+  },
+  "shell.deskos.pq.sla-over": {
+    "defaultMessage": "Quá SLA {m}p",
+    "description": "SLA overdue label"
+  },
+  "shell.deskos.promote-bottom": {
+    "defaultMessage": "Đưa xuống khung rộng hàng dưới",
+    "description": "Action to move panel to wide bottom row"
+  },
+  "shell.deskos.recent-threads": {
+    "defaultMessage": "Luồng BA ↔ DEV gần đây",
+    "description": "Heading for recent threads list"
+  },
+  "shell.deskos.refresh": {
+    "defaultMessage": "Làm mới",
+    "description": "Refresh tooltip"
+  },
+  "shell.deskos.restore-bubble": {
+    "defaultMessage": "Bung lại: {label}",
+    "description": "Restore bubble tooltip"
+  },
+  "shell.deskos.restore-grid": {
+    "defaultMessage": "Thu về lưới",
+    "description": "Exit maximized mode"
+  },
+  "shell.deskos.search-btn": {
+    "defaultMessage": "Tìm",
+    "description": "Header quick search button"
+  },
+  "shell.deskos.search-title": {
+    "defaultMessage": "Tìm nhanh (Ctrl+K)",
+    "description": "Tooltip for header quick search"
+  },
+  "shell.deskos.select-bot-aria": {
+    "defaultMessage": "Chọn AI Bot cho task này",
+    "description": "Bot selector aria label"
+  },
+  "shell.deskos.sess.empty": {
+    "defaultMessage": "Chưa có phiên AI hoặc luồng BA ↔ DEV nào.",
+    "description": "Empty sessions widget"
+  },
+  "shell.deskos.sess.open": {
+    "defaultMessage": "Mở →",
+    "description": "Open AI session button"
+  },
+  "shell.deskos.settings-btn": {
+    "defaultMessage": "Cài đặt",
+    "description": "Header settings button"
+  },
+  "shell.deskos.sound.breeze": {
+    "defaultMessage": "Gió",
+    "description": "Breeze ambient sound"
+  },
+  "shell.deskos.sound.brown": {
+    "defaultMessage": "Brown",
+    "description": "Brown noise option"
+  },
+  "shell.deskos.sound.off": {
+    "defaultMessage": "Tắt",
+    "description": "Sound off option"
+  },
+  "shell.deskos.sound.rain": {
+    "defaultMessage": "Mưa",
+    "description": "Rain ambient sound"
+  },
+  "shell.deskos.sound.title": {
+    "defaultMessage": "Âm nền tập trung",
+    "description": "Focus audio section label"
+  },
+  "shell.deskos.sound.volume-aria": {
+    "defaultMessage": "Âm lượng âm nền tập trung",
+    "description": "Focus volume slider aria label"
+  },
+  "shell.deskos.switch-aria": {
+    "defaultMessage": "Chuyển màn hình Desk OS",
+    "description": "Aria label for Desk OS view switcher"
+  },
+  "shell.deskos.tab-ai-bot": {
+    "defaultMessage": "AI Bot",
+    "description": "Panel AI bot tab label"
+  },
+  "shell.deskos.tab-home": {
+    "defaultMessage": "Home",
+    "description": "Home screen tab label"
+  },
+  "shell.deskos.tab-team": {
+    "defaultMessage": "Team (BA/Dev)",
+    "description": "Panel team tab label"
+  },
+  "shell.deskos.tab-work": {
+    "defaultMessage": "Làm việc",
+    "description": "Work screen tab label"
+  },
+  "shell.deskos.todo.add": {
+    "defaultMessage": "Thêm",
+    "description": "Todo add button"
+  },
+  "shell.deskos.todo.clear-done": {
+    "defaultMessage": "Dọn mục xong",
+    "description": "Clear completed todos button"
+  },
+  "shell.deskos.todo.delete": {
+    "defaultMessage": "Xoá việc",
+    "description": "Delete todo aria label"
+  },
+  "shell.deskos.todo.empty": {
+    "defaultMessage": "Chưa có đầu việc cá nhân nào.",
+    "description": "Empty todo state"
+  },
+  "shell.deskos.todo.ph": {
+    "defaultMessage": "Thêm việc cần làm…",
+    "description": "Todo input placeholder"
+  },
+  "shell.deskos.vp.act-briefing": {
+    "defaultMessage": "Mở Tóm tắt đầu ca / Báo cáo cuối ngày",
+    "description": "Command palette open shift briefing"
+  },
+  "shell.deskos.vp.act-bulk-close": {
+    "defaultMessage": "Thu gọn bảng lệnh nhanh hàng loạt (Alt+B)",
+    "description": "Command palette close bulk launcher"
+  },
+  "shell.deskos.vp.act-bulk-open": {
+    "defaultMessage": "Mở bảng lệnh nhanh hàng loạt (Alt+B)",
+    "description": "Command palette open bulk launcher"
+  },
+  "shell.deskos.vp.act-group-ops": {
+    "defaultMessage": "Thao tác",
+    "description": "Command palette action group"
+  },
+  "shell.deskos.vp.act-group-sys": {
+    "defaultMessage": "Hệ thống",
+    "description": "Command palette system group"
+  },
+  "shell.deskos.vp.act-pomo": {
+    "defaultMessage": "Bắt đầu hẹn giờ tập trung 25 phút",
+    "description": "Command palette start pomodoro"
+  },
+  "shell.deskos.vp.act-prompts": {
+    "defaultMessage": "Mở Thư viện lệnh mẫu cá nhân",
+    "description": "Command palette open prompt library"
+  },
+  "shell.deskos.vp.act-self-heal": {
+    "defaultMessage": "Mở Self-Heal watchdog",
+    "description": "Command palette open self-heal"
+  },
+  "shell.deskos.vp.act-widgets": {
+    "defaultMessage": "Mở Kho Widget & Add-ons tùy chỉnh (Alt+W)",
+    "description": "Command palette open widgets action"
+  },
+  "shell.deskos.vp.break-banner": {
+    "defaultMessage": "Bạn đã làm việc liên tục {m} phút. Nghỉ ngắn giãn mắt nhé!",
+    "description": "Eye break reminder text"
+  },
+  "shell.deskos.vp.break-later": {
+    "defaultMessage": "Sau",
+    "description": "Dismiss break banner button"
+  },
+  "shell.deskos.vp.break-rest": {
+    "defaultMessage": "Nghỉ 5p",
+    "description": "Start 5-minute break button"
+  },
+  "shell.deskos.vp.close-toast": {
+    "defaultMessage": "Đóng thông báo",
+    "description": "Dismiss toast aria label"
+  },
+  "shell.deskos.vp.custom-deleted": {
+    "defaultMessage": "Đã xóa widget riêng.",
+    "description": "Toast after deleting custom widget"
+  },
+  "shell.deskos.vp.gate-approved": {
+    "defaultMessage": "Đã duyệt gate.",
+    "description": "Toast after approving gate"
+  },
+  "shell.deskos.vp.gate-rejected": {
+    "defaultMessage": "Đã từ chối gate.",
+    "description": "Toast after rejecting gate"
+  },
+  "shell.deskos.vp.max-custom": {
+    "defaultMessage": "Đã đạt trần {max} widget tự tạo — xóa bớt trước khi tạo thêm.",
+    "description": "Toast when custom widget cap reached"
+  },
+  "shell.deskos.vp.new-gate": {
+    "defaultMessage": "Gate mới chờ duyệt: {question}",
+    "description": "Toast when a new gate arrives"
+  },
+  "shell.deskos.vp.new-gate-action": {
+    "defaultMessage": "Xử lý ngay",
+    "description": "Toast action button for new gate"
+  },
+  "shell.deskos.vp.new-gate-fallback": {
+    "defaultMessage": "Cần xác nhận",
+    "description": "Fallback gate question"
+  },
+  "shell.deskos.vp.no-ai-briefing": {
+    "defaultMessage": "Chưa có AI agent nào trực tuyến để gửi briefing.",
+    "description": "Toast when sending briefing with no bot"
+  },
+  "shell.deskos.vp.no-ai-prompt": {
+    "defaultMessage": "Chưa có AI agent nào trực tuyến để chèn lệnh.",
+    "description": "Toast when inserting prompt with no bot"
+  },
+  "shell.deskos.vp.pomo-done": {
+    "defaultMessage": "Hết giờ tập trung! Nghỉ ngơi ngắn vài phút nhé.",
+    "description": "Toast when pomodoro finishes"
+  },
+  "shell.deskos.vp.pomo-started": {
+    "defaultMessage": "Đã bắt đầu đếm giờ tập trung 25 phút.",
+    "description": "Toast after starting 25m timer"
+  },
+  "shell.deskos.w.check-count": {
+    "defaultMessage": "{open}/{total} việc còn",
+    "description": "Checklist remaining count"
+  },
+  "shell.deskos.w.check-sub": {
+    "defaultMessage": "Đầu việc cá nhân trong ca làm việc",
+    "description": "Checklist widget subtitle"
+  },
+  "shell.deskos.w.check-title": {
+    "defaultMessage": "Checklist hôm nay",
+    "description": "Checklist widget title"
+  },
+  "shell.deskos.w.jira-sub": {
+    "defaultMessage": "Chọn issue để mở thẳng vào lưới Task Chat",
+    "description": "Jira widget subtitle"
+  },
+  "shell.deskos.w.jira-title": {
+    "defaultMessage": "Jira Sync (RAI MCP)",
+    "description": "Jira widget title"
+  },
+  "shell.deskos.w.kpi-sub": {
+    "defaultMessage": "Agent chạy, Gate chờ, Task & SLA thời gian thực",
+    "description": "KPI widget subtitle"
+  },
+  "shell.deskos.w.kpi-title": {
+    "defaultMessage": "Chỉ số công việc",
+    "description": "KPI widget title"
+  },
+  "shell.deskos.w.notes-sub": {
+    "defaultMessage": "Ghi chú Markdown nhanh, sao chép & tải .md",
+    "description": "Quick notes widget subtitle"
+  },
+  "shell.deskos.w.notes-title": {
+    "defaultMessage": "Quick Notes",
+    "description": "Quick notes widget title"
+  },
+  "shell.deskos.w.pomo-sub": {
+    "defaultMessage": "Đồng hồ đếm ngược 25p / 50p đồng bộ cả OS",
+    "description": "Pomodoro widget subtitle"
+  },
+  "shell.deskos.w.pomo-title": {
+    "defaultMessage": "Pomodoro & Tập trung",
+    "description": "Pomodoro widget title"
+  },
+  "shell.deskos.w.pq-count": {
+    "defaultMessage": "{items} mục · {gates} Gate chờ",
+    "description": "Priority queue subtitle count"
+  },
+  "shell.deskos.w.pq-sub": {
+    "defaultMessage": "Duyệt/từ chối Gate trực tiếp, xem ticket khẩn & SLA",
+    "description": "Priority queue widget subtitle"
+  },
+  "shell.deskos.w.pq-title": {
+    "defaultMessage": "Hàng đợi ưu tiên & Gates",
+    "description": "Priority queue widget title"
+  },
+  "shell.deskos.w.sess-sub": {
+    "defaultMessage": "Mở nhanh phiên AI hoặc luồng BA ↔ DEV gần đây",
+    "description": "Sessions widget subtitle"
+  },
+  "shell.deskos.w.sess-title": {
+    "defaultMessage": "AI & Luồng Task Chat",
+    "description": "Sessions widget title"
   },
   "shell.gates.approve": {
     "defaultMessage": "Duyệt",

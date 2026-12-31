@@ -997,6 +997,8 @@ export function createMockApiMiddleware(orca = null, backend = null) {
           multiScreen: body.multiScreen && typeof body.multiScreen === "object" ? body.multiScreen : null,
           widgets: Array.isArray(body.widgets) ? body.widgets.slice(0, 24) : null,
           customWidgets: Array.isArray(body.customWidgets) ? body.customWidgets.slice(0, 32) : null,
+          homeConfig: body.homeConfig && typeof body.homeConfig === "object" ? body.homeConfig : null,
+          taskChatPanels: Array.isArray(body.taskChatPanels) ? body.taskChatPanels.slice(0, 18) : null,
           todos: Array.isArray(body.todos) ? body.todos.slice(0, 200) : null,
           notes: typeof body.notes === "string" ? body.notes.slice(0, 40000) : "",
         };
