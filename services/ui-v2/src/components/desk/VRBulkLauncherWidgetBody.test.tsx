@@ -90,6 +90,6 @@ describe("VRBulkLauncherWidgetBody", () => {
       );
     });
 
-    expect(screen.getByTestId("bulk-widget-last-summary").textContent).toContain("1/1 OK");
+    expect(screen.getByTestId("bulk-widget-last-summary").textContent).toContain("1/1 ✓");
   });
 });

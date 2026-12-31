@@ -53,7 +53,6 @@ import {
 
 const msgs = defineMessages({
   logout: { id: "shell.logout", defaultMessage: "Đăng xuất", description: "Nút đăng xuất" },
-  mockBadge: { id: "shell.map.mock", defaultMessage: "MOCK", description: "Badge nguồn mock" },
   orcaBadge: { id: "shell.map.orca", defaultMessage: "ORCA LIVE", description: "Badge nguồn thật từ orca" },
   degraded: { id: "shell.map.degraded", defaultMessage: "Orca không với tới", description: "Badge lỗi nguồn thật" },
   all: { id: "shell.map.filter-all", defaultMessage: "Tất cả ({n})", description: "Filter tất cả trạng thái, kèm số đảo" },
@@ -577,9 +576,6 @@ export default function App() {
                 ))}
               </div>
             </>
-          )}
-          {data?.source === "mock" && (
-            <span className="font-mono text-[10.5px] text-amber-300/85" data-testid="mock-badge">{t(msgs.mockBadge)}</span>
           )}
           {data?.degraded && (
             <span className="font-mono text-[10.5px] text-rose-300/85" title={data.degraded}>

@@ -1,5 +1,5 @@
 import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
-import type { TicketBoardRow, WatchFinding } from "@/lib/session";
+import type { GitCommitItem, TicketBoardRow, WatchFinding } from "@/lib/session";
 import { t } from "@/lib/i18n";
 import { normalizeDeskTaskBucket } from "@/lib/devDesk";
 import { deskToolMsgs } from "./deskLogicMessages";
@@ -7,12 +7,16 @@ import type { FocusSoundId } from "./vrFocusAudio";
 import {
   loadHomeDesktopConfig,
   loadTaskChatPanels,
+  loadTaskChatPresets,
   sanitizeHomeDesktopConfig,
   sanitizeTaskChatPanels,
+  sanitizeTaskChatPresets,
   saveHomeDesktopConfig,
   saveTaskChatPanels,
+  saveTaskChatPresets,
   type HomeDesktopConfig,
   type TaskChatPanelItem,
+  type TaskChatPreset,
 } from "./vrTaskChatGrid";
 import {
   loadCustomWidgetDefs,
@@ -42,6 +46,31 @@ export interface DeskUserPreferences {
   focusSound: FocusSoundId;
   focusVolume: number;
   chimeEnabled: boolean;
+}
+
+export type CommandSnippetGroup = "git" | "docker" | "test" | "api" | "other";
+
+export const COMMAND_SNIPPET_GROUPS: CommandSnippetGroup[] = [
+  "git",
+  "docker",
+  "test",
+  "api",
+  "other",
+];
+
+export const MAX_COMMAND_SNIPPETS = 40;
+export const MAX_STANDUP_NOTE_LEN = 2000;
+
+export interface CommandSnippet {
+  id: string;
+  label: string;
+  group: CommandSnippetGroup;
+  command: string;
+}
+
+export interface StandupNotes {
+  dateKey: string;
+  text: string;
 }
 
 export const DEFAULT_USER_PREFS: DeskUserPreferences = {
@@ -247,9 +276,100 @@ export interface DeskUserProfileBundle {
   customWidgets?: CustomWidgetDefinition[];
   homeConfig?: HomeDesktopConfig;
   taskChatPanels?: TaskChatPanelItem[];
-  taskChatPresets?: unknown;
+  taskChatPresets?: TaskChatPreset[];
   todos: DeskTodoItem[];
   notes: string;
+  commandSnippets?: CommandSnippet[];
+  standupNotes?: StandupNotes;
+}
+
+export function getTodayDateKey(now = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function sanitizeCommandSnippets(raw: unknown): CommandSnippet[] {
+  if (!Array.isArray(raw)) return [];
+  const validGroups = new Set<CommandSnippetGroup>(COMMAND_SNIPPET_GROUPS);
+  const seen = new Set<string>();
+  const out: CommandSnippet[] = [];
+  for (const item of raw) {
+    if (out.length >= MAX_COMMAND_SNIPPETS) break;
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Partial<CommandSnippet>;
+    const id = typeof rec.id === "string" ? rec.id.trim().slice(0, 64) : "";
+    const label = typeof rec.label === "string" ? rec.label.trim().slice(0, 60) : "";
+    const command = typeof rec.command === "string" ? rec.command.trim().slice(0, 1000) : "";
+    if (!id || !label || !command || seen.has(id)) continue;
+    const group: CommandSnippetGroup =
+      rec.group && validGroups.has(rec.group) ? rec.group : "other";
+    seen.add(id);
+    out.push({ id, label, group, command });
+  }
+  return out;
+}
+
+export function loadCommandSnippets(userKey?: string | null): CommandSnippet[] {
+  try {
+    const raw = window.localStorage.getItem(storageKey("snippets", userKey));
+    if (!raw) return [];
+    return sanitizeCommandSnippets(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+export function saveCommandSnippets(
+  userKey: string | null | undefined,
+  snippets: CommandSnippet[],
+): void {
+  try {
+    window.localStorage.setItem(
+      storageKey("snippets", userKey),
+      JSON.stringify(sanitizeCommandSnippets(snippets)),
+    );
+  } catch {
+    /* ignore storage quota */
+  }
+}
+
+export function sanitizeStandupNotes(raw: unknown): StandupNotes {
+  const today = getTodayDateKey();
+  if (!raw || typeof raw !== "object") return { dateKey: today, text: "" };
+  const rec = raw as Partial<StandupNotes>;
+  const dateKey =
+    typeof rec.dateKey === "string" && rec.dateKey.trim()
+      ? rec.dateKey.trim().slice(0, 16)
+      : today;
+  const text =
+    typeof rec.text === "string" ? rec.text.slice(0, MAX_STANDUP_NOTE_LEN) : "";
+  return { dateKey, text };
+}
+
+export function loadStandupNotes(userKey?: string | null): StandupNotes {
+  try {
+    const raw = window.localStorage.getItem(storageKey("standup", userKey));
+    if (!raw) return { dateKey: getTodayDateKey(), text: "" };
+    return sanitizeStandupNotes(JSON.parse(raw));
+  } catch {
+    return { dateKey: getTodayDateKey(), text: "" };
+  }
+}
+
+export function saveStandupNotes(
+  userKey: string | null | undefined,
+  notes: StandupNotes,
+): void {
+  try {
+    window.localStorage.setItem(
+      storageKey("standup", userKey),
+      JSON.stringify(sanitizeStandupNotes(notes)),
+    );
+  } catch {
+    /* ignore storage quota */
+  }
 }
 
 export function sanitizeUserPreferences(raw: unknown): DeskUserPreferences {
@@ -292,8 +412,11 @@ export function exportDeskProfileBackup(userKey?: string | null): DeskUserProfil
     customWidgets: loadCustomWidgetDefs(userKey),
     homeConfig: loadHomeDesktopConfig(userKey),
     taskChatPanels: loadTaskChatPanels(userKey),
+    taskChatPresets: loadTaskChatPresets(userKey),
     todos: loadDeskTodos(userKey),
     notes: loadDeskNotes(userKey),
+    commandSnippets: loadCommandSnippets(userKey),
+    standupNotes: loadStandupNotes(userKey),
   };
 }
 
@@ -340,6 +463,9 @@ export function importDeskProfileBackup(
   const taskChatPanels = Array.isArray(src.taskChatPanels)
     ? sanitizeTaskChatPanels(src.taskChatPanels)
     : loadTaskChatPanels(userKey);
+  const taskChatPresets = Array.isArray(src.taskChatPresets)
+    ? sanitizeTaskChatPresets(src.taskChatPresets)
+    : loadTaskChatPresets(userKey);
   const todos = Array.isArray(src.todos)
     ? src.todos
         .filter((x): x is DeskTodoItem => Boolean(x && typeof x.id === "string" && typeof x.text === "string"))
@@ -347,14 +473,23 @@ export function importDeskProfileBackup(
         .map((x) => ({ id: x.id.slice(0, 64), text: x.text.slice(0, 500), done: Boolean(x.done) }))
     : loadDeskTodos(userKey);
   const notes = typeof src.notes === "string" ? src.notes.slice(0, 50000) : loadDeskNotes(userKey);
+  const commandSnippets = Array.isArray(src.commandSnippets)
+    ? sanitizeCommandSnippets(src.commandSnippets)
+    : loadCommandSnippets(userKey);
+  const standupNotes = src.standupNotes && typeof src.standupNotes === "object"
+    ? sanitizeStandupNotes(src.standupNotes)
+    : loadStandupNotes(userKey);
 
   saveUserPreferences(userKey, userPrefs);
   saveQuickPrompts(userKey, quickPrompts.length > 0 ? quickPrompts : [...DEFAULT_QUICK_PROMPTS]);
   saveCustomWidgetDefs(userKey, customWidgets);
   saveHomeDesktopConfig(userKey, homeConfig);
   saveTaskChatPanels(userKey, taskChatPanels);
+  saveTaskChatPresets(userKey, taskChatPresets);
   saveDeskTodos(userKey, todos);
   saveDeskNotes(userKey, notes);
+  saveCommandSnippets(userKey, commandSnippets);
+  saveStandupNotes(userKey, standupNotes);
   saveLocalProfileUpdatedAt(userKey, nowIso);
 
   const bundle: DeskUserProfileBundle = {
@@ -367,8 +502,11 @@ export function importDeskProfileBackup(
     customWidgets,
     homeConfig,
     taskChatPanels,
+    taskChatPresets,
     todos,
     notes,
+    commandSnippets,
+    standupNotes,
   };
   return { ok: true, bundle };
 }
@@ -660,5 +798,61 @@ export function buildShiftBriefingText(args: {
   if (args.notes.trim()) {
     lines.push("", t(deskToolMsgs.briefEndNotes), args.notes.trim().slice(0, 800));
   }
+  return lines.join("\n");
+}
+
+export function buildDailyStandupMarkdown(args: {
+  dateKey: string;
+  userName: string;
+  companyTasks: BotTask[];
+  gates: PendingGate[];
+  commits: GitCommitItem[];
+  standupNote: string;
+}): string {
+  const doneTasks = args.companyTasks.filter((tk) => normalizeDeskTaskBucket(tk.status) === "done");
+  const activeTasks = args.companyTasks.filter((tk) => normalizeDeskTaskBucket(tk.status) === "active");
+  const failedTasks = args.companyTasks.filter((tk) => normalizeDeskTaskBucket(tk.status) === "failed");
+
+  const lines: string[] = [
+    `## Standup ${args.dateKey}${args.userName.trim() ? ` · ${args.userName.trim()}` : ""}`,
+    "",
+    "### Done",
+  ];
+  if (doneTasks.length === 0 && args.commits.length === 0) {
+    lines.push("- (none yet)");
+  } else {
+    doneTasks.slice(0, 8).forEach((tk) => {
+      lines.push(`- ${tk.title || tk.taskId}`);
+    });
+    args.commits.slice(0, 8).forEach((c) => {
+      lines.push(`- \`${c.shortHash}\` ${c.subject}`);
+    });
+  }
+
+  lines.push("", "### In Progress");
+  if (activeTasks.length === 0) {
+    lines.push("- (none)");
+  } else {
+    activeTasks.slice(0, 8).forEach((tk) => {
+      lines.push(`- ${tk.title || tk.taskId}`);
+    });
+  }
+
+  lines.push("", "### Blockers / Pending");
+  if (args.gates.length === 0 && failedTasks.length === 0) {
+    lines.push("- None");
+  } else {
+    args.gates.slice(0, 6).forEach((g) => {
+      lines.push(`- [Gate] ${g.question}${g.botName ? ` (${g.botName})` : ""}`);
+    });
+    failedTasks.slice(0, 6).forEach((tk) => {
+      lines.push(`- [Failed] ${tk.title || tk.taskId}`);
+    });
+  }
+
+  if (args.standupNote.trim()) {
+    lines.push("", "### Notes", args.standupNote.trim());
+  }
+
   return lines.join("\n");
 }

@@ -5,13 +5,18 @@ import type { GitCommitItem, TicketBoardRow, WatchFinding } from "@/lib/session"
 import { normalizeDeskTaskBucket } from "@/lib/devDesk";
 import { deskOsMsgs } from "./deskMessages";
 import { DeskQuickNotesMarkdown } from "./DeskQuickNotesMarkdown";
+import { VRCommandSnippetsWidgetBody } from "./VRCommandSnippetsWidgetBody";
 import { VRGitCommitFeedWidgetBody } from "./VRGitCommitFeedWidgetBody";
 import { VRJiraSyncWidgetBody } from "./VRJiraSyncWidgetBody";
+import { VRStandupWidgetBody } from "./VRStandupWidgetBody";
 import type { BaDevThread } from "./vrBaDevSync";
 import {
   buildPriorityQueue,
   formatCountdown,
+  getTodayDateKey,
+  type CommandSnippet,
   type DeskTodoItem,
+  type StandupNotes,
 } from "./vrDeskTools";
 import type { FocusSoundId } from "./vrFocusAudio";
 import type { JiraSyncedIssue } from "./vrJiraSync";
@@ -89,6 +94,11 @@ export interface VRDeskOSHomeScreenProps {
   onOpenBulkLauncher: () => void;
   onOpenBriefing: () => void;
   onNotify?: (msg: string) => void;
+  commandSnippets?: CommandSnippet[];
+  onChangeCommandSnippets?: (next: CommandSnippet[]) => void;
+  standupNotes?: StandupNotes;
+  onChangeStandupNotes?: (next: StandupNotes) => void;
+  onTaskAction?: (kind: "retry" | "force" | "cancel", task: BotTask) => Promise<void>;
 }
 
 interface DockAppItem {
@@ -119,6 +129,10 @@ function getBuiltInWidgetMeta(builtInId: HomeBuiltInWidgetId): { title: string; 
       return { title: t(deskOsMsgs.wSessTitle), subtitle: t(deskOsMsgs.wSessSub) };
     case "git_commits":
       return { title: t(deskOsMsgs.wGitTitle), subtitle: t(deskOsMsgs.wGitSub) };
+    case "snippets":
+      return { title: t(deskOsMsgs.wSnippetsTitle), subtitle: t(deskOsMsgs.wSnippetsSub) };
+    case "standup":
+      return { title: t(deskOsMsgs.wStandupTitle), subtitle: t(deskOsMsgs.wStandupSub) };
   }
 }
 
@@ -170,9 +184,15 @@ export function VRDeskOSHomeScreen({
   onOpenBulkLauncher,
   onOpenBriefing,
   onNotify,
+  commandSnippets = [],
+  onChangeCommandSnippets,
+  standupNotes,
+  onChangeStandupNotes,
+  onTaskAction,
 }: VRDeskOSHomeScreenProps) {
   // Subscribe to runtime locale changes so vi <-> en switches re-render cleanly.
   useLocale();
+  const effectiveStandupNotes = standupNotes ?? { dateKey: getTodayDateKey(), text: "" };
 
   const [editMode, setEditMode] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -181,6 +201,19 @@ export function VRDeskOSHomeScreen({
   const [dragOverWidgetId, setDragOverWidgetId] = useState<string | null>(null);
   const [todoDraft, setTodoDraft] = useState("");
   const [resolvingGateIds, setResolvingGateIds] = useState<Record<string, boolean>>({});
+  const handleInlineGateDecision = async (gate: PendingGate, resolution: string) => {
+    if (!onResolveGate) return;
+    setResolvingGateIds((prev) => ({ ...prev, [gate.gateId]: true }));
+    try {
+      await onResolveGate(gate, resolution);
+    } finally {
+      setResolvingGateIds((prev) => {
+        const next = { ...prev };
+        delete next[gate.gateId];
+        return next;
+      });
+    }
+  };
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   // Quick Notes Markdown state
@@ -494,7 +527,7 @@ export function VRDeskOSHomeScreen({
     },
     {
       id: "app-gates",
-      label: t(deskOsMsgs.dockGates),
+      label: t(deskOsMsgs.dockGatesLabel),
       badge: gates.length,
       surfaceClass: "from-amber-500/80 to-orange-600/80 text-white",
       icon: (
@@ -555,8 +588,12 @@ export function VRDeskOSHomeScreen({
           onChangeHomeConfig((prev) => pinHomeBuiltInWidget(prev, "checklist"));
         }
         window.setTimeout(() => {
-          document.getElementById("desk-os-todo-input")?.focus();
-        }, 20);
+          const input = document.getElementById("desk-os-todo-input");
+          if (input) {
+            input.scrollIntoView({ behavior: "smooth", block: "center" });
+            input.focus();
+          }
+        }, 40);
       },
     },
     {
@@ -1041,6 +1078,27 @@ export function VRDeskOSHomeScreen({
             onOpenJiraKey={onOpenCommitJiraKey}
           />
         );
+
+      case "snippets":
+        return (
+          <VRCommandSnippetsWidgetBody
+            snippets={commandSnippets}
+            onChangeSnippets={(next) => onChangeCommandSnippets?.(next)}
+            onNotify={onNotify}
+          />
+        );
+
+      case "standup":
+        return (
+          <VRStandupWidgetBody
+            userName={displayUserName}
+            companyTasks={companyTasks}
+            gates={gates}
+            standupNotes={effectiveStandupNotes}
+            onChangeStandupNotes={(next) => onChangeStandupNotes?.(next)}
+            onNotify={onNotify}
+          />
+        );
     }
   };
 
@@ -1288,6 +1346,218 @@ export function VRDeskOSHomeScreen({
             </div>
           </div>
 
+          {/* Today Triage Band (10-second dev orientation) */}
+          <section
+            data-testid="desk-os-today-triage"
+            className="rounded-2xl border border-white/[0.11] bg-[#0b1324]/72 p-4 backdrop-blur-xl"
+          >
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5">
+              <div className="flex items-center gap-2">
+                <h3 className="text-[13px] font-semibold tracking-tight text-white">
+                  {t(deskOsMsgs.triageTitle)}
+                </h3>
+                <span className="font-mono text-[11px] tabular-nums text-slate-400">
+                  {`${gates.length + failedTasksCount} ${t(deskOsMsgs.triageColAction).toLowerCase()} · ${activeTasksCount} ${t(deskOsMsgs.triageColActive).toLowerCase()}`}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenWorkScreen}
+                className="shrink-0 whitespace-nowrap rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-slate-200 transition-colors hover:bg-white/[0.1] hover:text-white"
+              >
+                {t(deskOsMsgs.tabWork)}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+              {/* Column 1: Action required (Gates + Failed + Blocked) */}
+              <div className="min-w-0 space-y-2">
+                <div className="text-[11px] font-semibold text-amber-300 tabular-nums">
+                  {`${t(deskOsMsgs.triageColAction)} (${gates.length + failedTasksCount + blockedBotsCount})`}
+                </div>
+                {gates.length === 0 && failedTasksCount === 0 && blockedBotsCount === 0 ? (
+                  <p className="py-1 text-[11.5px] text-slate-400">{t(deskOsMsgs.triageClear)}</p>
+                ) : (
+                  <div className="divide-y divide-white/[0.06]">
+                    {gates.slice(0, 3).map((gate) => {
+                      const isBusy = Boolean(resolvingGateIds[gate.gateId]);
+                      return (
+                        <div key={gate.gateId} className="flex items-start justify-between gap-2 py-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-xs font-medium text-slate-100">
+                              {gate.question}
+                            </div>
+                            <div className="text-[11px] text-amber-300/90">
+                              {`${t(deskOsMsgs.triageTagGate)}${gate.botName ? ` · ${gate.botName}` : ""}`}
+                            </div>
+                          </div>
+                          {onResolveGate && (
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleInlineGateDecision(gate, "approve")}
+                                className="whitespace-nowrap rounded-md border border-emerald-400/40 bg-emerald-500/20 px-2 py-1 text-[10.5px] font-medium text-emerald-100 hover:bg-emerald-500/30 disabled:opacity-45"
+                              >
+                                {t(deskOsMsgs.triageApprove)}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleInlineGateDecision(gate, "reject")}
+                                className="whitespace-nowrap rounded-md border border-rose-400/35 bg-rose-500/15 px-2 py-1 text-[10.5px] font-medium text-rose-100 hover:bg-rose-500/25 disabled:opacity-45"
+                              >
+                                {t(deskOsMsgs.triageReject)}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                    {companyTasks
+                      .filter((tk) => normalizeDeskTaskBucket(tk.status) === "failed")
+                      .slice(0, 2)
+                      .map((tk) => {
+                        const targetBot = (tk.botId ? botById.get(tk.botId) : undefined) ?? bots[0];
+                        return (
+                          <div key={tk.taskId} className="flex items-start justify-between gap-2 py-2">
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-xs font-medium text-slate-100">
+                                {tk.title || tk.taskId}
+                              </div>
+                              <div className="text-[11px] text-rose-300">
+                                {`${t(deskOsMsgs.triageTagFailed)}${targetBot?.repo ? ` · ${targetBot.repo}` : ""}`}
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              {onTaskAction && (
+                                <button
+                                  type="button"
+                                  onClick={() => void onTaskAction("retry", tk)}
+                                  className="whitespace-nowrap rounded-md border border-sky-400/35 bg-sky-500/18 px-2 py-1 text-[10.5px] font-medium text-sky-100 hover:bg-sky-500/28"
+                                >
+                                  {t(deskOsMsgs.triageRetry)}
+                                </button>
+                              )}
+                              {targetBot && (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenAiChat(targetBot)}
+                                  className="whitespace-nowrap rounded-md border border-white/12 bg-white/[0.05] px-2 py-1 text-[10.5px] text-slate-200 hover:bg-white/[0.1]"
+                                >
+                                  {t(deskOsMsgs.triageOpen)}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    {bots
+                      .filter((b) => b.status === "blocked")
+                      .slice(0, 2)
+                      .map((b) => (
+                        <div key={b.id} className="flex items-start justify-between gap-2 py-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-xs font-medium text-slate-100">{b.name}</div>
+                            <div className="text-[11px] text-amber-300">
+                              {`${t(deskOsMsgs.triageTagBlocked)}${b.repo ? ` · ${b.repo}` : ""}`}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onOpenAiChat(b)}
+                            className="shrink-0 whitespace-nowrap rounded-md border border-white/12 bg-white/[0.05] px-2 py-1 text-[10.5px] text-slate-200 hover:bg-white/[0.1]"
+                          >
+                            {t(deskOsMsgs.triageOpen)}
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Column 2: Active / In progress */}
+              <div className="min-w-0 space-y-2 border-t border-white/[0.08] pt-3 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
+                <div className="text-[11px] font-semibold text-sky-300 tabular-nums">
+                  {`${t(deskOsMsgs.triageColActive)} (${activeTasksCount})`}
+                </div>
+                {activeTasksCount === 0 ? (
+                  <p className="py-1 text-[11.5px] text-slate-400">{t(deskOsMsgs.triageNoActive)}</p>
+                ) : (
+                  <div className="divide-y divide-white/[0.06]">
+                    {companyTasks
+                      .filter((tk) => normalizeDeskTaskBucket(tk.status) === "active")
+                      .slice(0, 4)
+                      .map((tk) => {
+                        const targetBot = (tk.botId ? botById.get(tk.botId) : undefined) ?? bots[0];
+                        return (
+                          <div key={tk.taskId} className="flex items-center justify-between gap-2 py-2">
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-xs font-medium text-slate-100">
+                                {tk.title || tk.taskId}
+                              </div>
+                              <div className="text-[11px] text-slate-400">
+                                {`${t(deskOsMsgs.triageTagActive)}${targetBot?.repo ? ` · ${targetBot.repo}` : ""}`}
+                              </div>
+                            </div>
+                            {targetBot && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenAiChat(targetBot)}
+                                className="shrink-0 whitespace-nowrap rounded-md border border-white/12 bg-white/[0.05] px-2 py-1 text-[10.5px] text-slate-200 hover:bg-white/[0.1]"
+                              >
+                                {t(deskOsMsgs.triageOpen)}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+              </div>
+
+              {/* Column 3: Next / Queued */}
+              <div className="min-w-0 space-y-2 border-t border-white/[0.08] pt-3 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
+                <div className="text-[11px] font-semibold text-slate-300 tabular-nums">
+                  {`${t(deskOsMsgs.triageColNext)} (${companyTasks.filter((tk) => normalizeDeskTaskBucket(tk.status) === "queued").length})`}
+                </div>
+                {companyTasks.filter((tk) => normalizeDeskTaskBucket(tk.status) === "queued").length === 0 ? (
+                  <p className="py-1 text-[11.5px] text-slate-400">{t(deskOsMsgs.triageNoNext)}</p>
+                ) : (
+                  <div className="divide-y divide-white/[0.06]">
+                    {companyTasks
+                      .filter((tk) => normalizeDeskTaskBucket(tk.status) === "queued")
+                      .slice(0, 4)
+                      .map((tk) => {
+                        const targetBot = (tk.botId ? botById.get(tk.botId) : undefined) ?? bots[0];
+                        return (
+                          <div key={tk.taskId} className="flex items-center justify-between gap-2 py-2">
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-xs font-medium text-slate-100">
+                                {tk.title || tk.taskId}
+                              </div>
+                              <div className="text-[11px] text-slate-400">
+                                {`${t(deskOsMsgs.triageTagQueued)}${targetBot?.repo ? ` · ${targetBot.repo}` : ""}`}
+                              </div>
+                            </div>
+                            {targetBot && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenAiChat(targetBot)}
+                                className="shrink-0 whitespace-nowrap rounded-md border border-white/12 bg-white/[0.05] px-2 py-1 text-[10.5px] text-slate-200 hover:bg-white/[0.1]"
+                              >
+                                {t(deskOsMsgs.triageOpen)}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+
           {/* Translucent Widget Grid (12 Columns) */}
           {homeConfig.widgets.length === 0 ? (
             <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 rounded-[24px] border border-dashed border-white/18 bg-[#0b1324]/55 p-8 text-center backdrop-blur-2xl">
@@ -1359,8 +1629,8 @@ export function VRDeskOSHomeScreen({
                     data-testid={`desk-os-widget-${widget.id}`}
                     data-widget-size={widget.size}
                   >
-                    <div className="mb-3 flex items-start justify-between gap-2">
-                      <div className="min-w-0">
+                    <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
                         <h3 className="truncate text-[13px] font-semibold tracking-tight text-white">
                           {headerMeta.title}
                         </h3>
@@ -1368,7 +1638,7 @@ export function VRDeskOSHomeScreen({
                       </div>
 
                       {editMode && (
-                        <div className="flex shrink-0 items-center gap-1">
+                        <div className="flex shrink-0 flex-wrap items-center gap-1">
                           <div className="inline-flex rounded-lg bg-white/[0.06] p-0.5">
                             {WIDGET_SIZES.map((s) => (
                               <button

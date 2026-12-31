@@ -239,6 +239,58 @@
     "defaultMessage": "Tác vụ đang xử lý",
     "description": "Label"
   },
+  "shell.assign.exp-general": {
+    "defaultMessage": "Kỹ thuật tổng hợp",
+    "description": "Fallback expertise summary"
+  },
+  "shell.assign.load-blocked": {
+    "defaultMessage": "Bị chặn · Cần duyệt gate",
+    "description": "Blocked bot load label"
+  },
+  "shell.assign.load-busy": {
+    "defaultMessage": "Bận cao · {total} task",
+    "description": "High load label"
+  },
+  "shell.assign.load-idle": {
+    "defaultMessage": "Rảnh · 0 task",
+    "description": "Idle bot load label"
+  },
+  "shell.assign.load-light-active": {
+    "defaultMessage": "Tải nhẹ · 1 task đang chạy",
+    "description": "Light load active label"
+  },
+  "shell.assign.load-light-queued": {
+    "defaultMessage": "Tải nhẹ · 1 task chờ",
+    "description": "Light load queued label"
+  },
+  "shell.assign.load-medium": {
+    "defaultMessage": "Đang chạy {active} task · {queued} chờ",
+    "description": "Medium load label"
+  },
+  "shell.assign.load-ready": {
+    "defaultMessage": "Rảnh · Sẵn sàng",
+    "description": "Idle and ready bot load label"
+  },
+  "shell.assign.reason-blocked": {
+    "defaultMessage": "Bot đang bị chặn gate, ưu tiên xử lý gate trước.",
+    "description": "Recommendation reason when bot is blocked"
+  },
+  "shell.assign.reason-free": {
+    "defaultMessage": "Đang rảnh sẵn sàng nhận việc ({summary}).",
+    "description": "Recommendation reason when bot is free"
+  },
+  "shell.assign.reason-load": {
+    "defaultMessage": "Tải {total} task · {summary}.",
+    "description": "Fallback recommendation reason with load"
+  },
+  "shell.assign.reason-match-free": {
+    "defaultMessage": "Chuyên môn khớp ({summary}) và đang rảnh.",
+    "description": "Recommendation reason when expertise matches and bot is free"
+  },
+  "shell.assign.reason-match-load": {
+    "defaultMessage": "Chuyên môn khớp ({summary}), tải hiện tại: {total} task.",
+    "description": "Recommendation reason when expertise matches with load"
+  },
   "shell.board.bot-all": {
     "defaultMessage": "Mọi bot",
     "description": "Lọc tất cả bot"
@@ -527,6 +579,18 @@
     "defaultMessage": "Ghi THẲNG config app orca đang mở — chắc chứ?",
     "description": "Xác nhận trước khi settings.update"
   },
+  "shell.bots.custom-model": {
+    "defaultMessage": "Khác (tự nhập model ID)…",
+    "description": "Tùy chọn nhập model tùy chỉnh"
+  },
+  "shell.bots.default-effort": {
+    "defaultMessage": "Effort: mặc định",
+    "description": "Tùy chọn effort mặc định"
+  },
+  "shell.bots.default-model": {
+    "defaultMessage": "-- Model mặc định ({cli}) --",
+    "description": "Tùy chọn model mặc định"
+  },
   "shell.bots.defaults": {
     "defaultMessage": "Default per-agent",
     "description": "Tab defaults"
@@ -535,9 +599,37 @@
     "defaultMessage": "Effort (cần model)",
     "description": "Nhãn effort"
   },
+  "shell.bots.empty-all": {
+    "defaultMessage": "Chưa có bot nào đang chạy trên Orca. Khởi tạo bot ở form bên dưới.",
+    "description": "Chưa có bot nào"
+  },
+  "shell.bots.empty-host": {
+    "defaultMessage": "Không có bot nào đang chạy trên host {host}.",
+    "description": "Trống theo host"
+  },
   "shell.bots.go": {
     "defaultMessage": "Launch bot",
     "description": "Nút launch"
+  },
+  "shell.bots.group-local": {
+    "defaultMessage": "Máy chủ cục bộ (Local)",
+    "description": "Nhóm repo local"
+  },
+  "shell.bots.group-remote": {
+    "defaultMessage": "Host: {host}",
+    "description": "Nhóm repo remote"
+  },
+  "shell.bots.host-all": {
+    "defaultMessage": "Tất cả ({n})",
+    "description": "Lọc tất cả bot"
+  },
+  "shell.bots.host-filter": {
+    "defaultMessage": "Lọc theo Host:",
+    "description": "Nhãn bộ lọc host"
+  },
+  "shell.bots.host-local": {
+    "defaultMessage": "Local ({n})",
+    "description": "Lọc bot chạy local"
   },
   "shell.bots.launch": {
     "defaultMessage": "Khởi tạo bot",
@@ -547,9 +639,17 @@
     "defaultMessage": "Đã launch — xem receipt",
     "description": "Launch ok"
   },
+  "shell.bots.list-title": {
+    "defaultMessage": "Bots orca đang có",
+    "description": "Tiêu đề danh sách bot trên orca"
+  },
   "shell.bots.load-fail": {
     "defaultMessage": "Orca không với tới",
     "description": "Lỗi tải settings"
+  },
+  "shell.bots.loading": {
+    "defaultMessage": "Đang tải danh sách bot…",
+    "description": "Trạng thái tải danh sách bot"
   },
   "shell.bots.model": {
     "defaultMessage": "Model (đổi model = bot mới)",
@@ -558,6 +658,10 @@
   "shell.bots.prompt": {
     "defaultMessage": "Prompt khởi đầu",
     "description": "Nhãn prompt"
+  },
+  "shell.bots.refresh": {
+    "defaultMessage": "Làm mới",
+    "description": "Nút làm mới danh sách bot"
   },
   "shell.bots.runtime": {
     "defaultMessage": "Runtime",
@@ -570,6 +674,10 @@
   "shell.bots.saved": {
     "defaultMessage": "Đã lưu",
     "description": "Lưu ok"
+  },
+  "shell.bots.select-worktree": {
+    "defaultMessage": "-- Chọn Worktree / Repo --",
+    "description": "Placeholder chọn worktree/repo"
   },
   "shell.bots.surface": {
     "defaultMessage": "Surface",
@@ -863,6 +971,138 @@
     "defaultMessage": "Đang bật chuông",
     "description": "Trạng thái chuông bật"
   },
+  "shell.deskcfg.cloud-account": {
+    "defaultMessage": "Tài khoản:",
+    "description": "Nhãn tài khoản cloud"
+  },
+  "shell.deskcfg.cloud-backup-created": {
+    "defaultMessage": "Đã tạo điểm khôi phục Cloud mới (gồm {n} bộ tab mẫu).",
+    "description": "Thông báo tạo snapshot thành công"
+  },
+  "shell.deskcfg.cloud-backup-deleted": {
+    "defaultMessage": "Đã xoá bản sao lưu Cloud.",
+    "description": "Thông báo xoá bản sao lưu thành công"
+  },
+  "shell.deskcfg.cloud-delete-btn": {
+    "defaultMessage": "Xoá",
+    "description": "Nút xoá bản sao lưu"
+  },
+  "shell.deskcfg.cloud-desc": {
+    "defaultMessage": "Tự động sao lưu và đồng bộ toàn bộ layout màn hình Home, widget, lưới Task Chat, preset, ghi chú, checklist và cài đặt cá nhân trực tiếp lên Firestore theo tài khoản của bạn.",
+    "description": "Mô tả mục đồng bộ Firestore"
+  },
+  "shell.deskcfg.cloud-empty-doc": {
+    "defaultMessage": "Chưa có bản sao lưu trên Cloud cho tài khoản này. Hãy bấm Đồng bộ lên Cloud trước.",
+    "description": "Thông báo khi chưa có dữ liệu trên Firestore"
+  },
+  "shell.deskcfg.cloud-err": {
+    "defaultMessage": "Không thể kết nối Firestore. Vui lòng kiểm tra đăng nhập.",
+    "description": "Thông báo lỗi đồng bộ cloud"
+  },
+  "shell.deskcfg.cloud-hist-create": {
+    "defaultMessage": "Tạo bản sao lưu ngay",
+    "description": "Nút tạo snapshot thủ công"
+  },
+  "shell.deskcfg.cloud-hist-desc": {
+    "defaultMessage": "Mỗi khi bạn thay đổi bộ tab Task Chat (Preset) hoặc cấu hình Desk OS, hệ thống tự tạo điểm khôi phục bất biến trên Firestore.",
+    "description": "Mô tả lịch sử sao lưu tự động"
+  },
+  "shell.deskcfg.cloud-hist-empty": {
+    "defaultMessage": "Chưa có bản sao lưu tự động nào trên Cloud cho tài khoản này.",
+    "description": "Trạng thái trống danh sách sao lưu"
+  },
+  "shell.deskcfg.cloud-hist-loading": {
+    "defaultMessage": "Đang tải lịch sử sao lưu…",
+    "description": "Trạng thái đang tải lịch sử sao lưu"
+  },
+  "shell.deskcfg.cloud-hist-meta": {
+    "defaultMessage": "{presets} bộ tab · {widgets} widget · {panels} khung · {todos} việc",
+    "description": "Tóm tắt số lượng trong bản sao lưu"
+  },
+  "shell.deskcfg.cloud-hist-refresh": {
+    "defaultMessage": "Tải lại",
+    "description": "Nút làm mới danh sách bản sao lưu"
+  },
+  "shell.deskcfg.cloud-hist-title": {
+    "defaultMessage": "Lịch sử bản sao lưu tự động (tối đa {max} bản)",
+    "description": "Tiêu đề lịch sử snapshot trên Cloud"
+  },
+  "shell.deskcfg.cloud-offline-badge": {
+    "defaultMessage": "Chưa đăng nhập Firestore (chỉ lưu cục bộ)",
+    "description": "Huy hiệu chưa kết nối"
+  },
+  "shell.deskcfg.cloud-pull-btn": {
+    "defaultMessage": "Tải từ Cloud về",
+    "description": "Nút kéo dữ liệu từ cloud"
+  },
+  "shell.deskcfg.cloud-pull-ok": {
+    "defaultMessage": "Đã tải lại cấu hình Desk OS mới nhất từ Firestore.",
+    "description": "Thông báo tải từ cloud thành công"
+  },
+  "shell.deskcfg.cloud-quota-err": {
+    "defaultMessage": "Đã vượt giới hạn đồng bộ Firestore hôm nay. Dữ liệu vẫn được lưu cục bộ an toàn.",
+    "description": "Thông báo khi vượt hạn mức Firestore"
+  },
+  "shell.deskcfg.cloud-reason-auto": {
+    "defaultMessage": "Tự động",
+    "description": "Nhãn lý do sao lưu tự động"
+  },
+  "shell.deskcfg.cloud-reason-manual": {
+    "defaultMessage": "Thủ công",
+    "description": "Nhãn lý do sao lưu thủ công"
+  },
+  "shell.deskcfg.cloud-reason-preset": {
+    "defaultMessage": "Preset",
+    "description": "Nhãn lý do sao lưu khi đổi preset"
+  },
+  "shell.deskcfg.cloud-restore-full": {
+    "defaultMessage": "Khôi phục toàn bộ",
+    "description": "Nút khôi phục toàn bộ Desk OS từ bản sao lưu"
+  },
+  "shell.deskcfg.cloud-restore-presets": {
+    "defaultMessage": "Chỉ Preset",
+    "description": "Nút chỉ khôi phục preset từ bản sao lưu"
+  },
+  "shell.deskcfg.cloud-restored-full": {
+    "defaultMessage": "Đã khôi phục toàn bộ cấu hình Desk OS và {n} bộ tab mẫu.",
+    "description": "Thông báo khôi phục toàn bộ thành công"
+  },
+  "shell.deskcfg.cloud-restored-presets": {
+    "defaultMessage": "Đã khôi phục {n} bộ tab Task Chat mẫu từ Cloud.",
+    "description": "Thông báo khôi phục preset thành công"
+  },
+  "shell.deskcfg.cloud-signin-btn": {
+    "defaultMessage": "Đăng nhập Google để đồng bộ",
+    "description": "Nút đăng nhập Google Firebase trong Cài đặt Desk OS"
+  },
+  "shell.deskcfg.cloud-status": {
+    "defaultMessage": "Trạng thái:",
+    "description": "Nhãn trạng thái cloud"
+  },
+  "shell.deskcfg.cloud-status-offline": {
+    "defaultMessage": "Ngoại tuyến / Cục bộ",
+    "description": "Trạng thái Firestore ngoại tuyến"
+  },
+  "shell.deskcfg.cloud-status-online": {
+    "defaultMessage": "Cloud Firestore (Trực tuyến)",
+    "description": "Trạng thái Firestore trực tuyến"
+  },
+  "shell.deskcfg.cloud-sync-btn": {
+    "defaultMessage": "Đồng bộ lên Cloud ngay",
+    "description": "Nút đẩy đồng bộ lên cloud"
+  },
+  "shell.deskcfg.cloud-sync-ok": {
+    "defaultMessage": "Đã đồng bộ cấu hình Desk OS lên Firestore thành công.",
+    "description": "Thông báo đẩy lên cloud thành công"
+  },
+  "shell.deskcfg.cloud-synced-badge": {
+    "defaultMessage": "Đã kết nối & Đồng bộ",
+    "description": "Huy hiệu đã đồng bộ"
+  },
+  "shell.deskcfg.cloud-title": {
+    "defaultMessage": "Đồng bộ đám mây Cloud Firestore",
+    "description": "Tiêu đề mục đồng bộ đám mây"
+  },
   "shell.deskcfg.display-name": {
     "defaultMessage": "Tên hiển thị trên Desk OS",
     "description": "Nhãn tên hiển thị lời chào Home"
@@ -935,6 +1175,594 @@
     "defaultMessage": "Desk OS & Công việc hằng ngày",
     "description": "Tiêu đề mục cài đặt Bàn làm việc Dev"
   },
+  "shell.deskl.grid.gate-waiting": {
+    "defaultMessage": "{header} đang chờ chốt với BA:\n{question}",
+    "description": "Discussion prompt when forwarding a pending gate to BA"
+  },
+  "shell.deskl.grid.slot-3cols": {
+    "defaultMessage": "3/6 · 3 cột",
+    "description": "Label for 3-column Task Chat grid layout"
+  },
+  "shell.deskl.sync.ctx-apply-ac": {
+    "defaultMessage": "Hãy cập nhật lại Requirement Brief / Acceptance Criteria và triển khai theo quyết định này.",
+    "description": "AI context instruction for resolved Q&A"
+  },
+  "shell.deskl.sync.ctx-apply-task": {
+    "defaultMessage": "Hãy áp dụng quyết định này vào task hiện tại.",
+    "description": "AI context instruction for decision"
+  },
+  "shell.deskl.sync.ctx-body-line": {
+    "defaultMessage": "- Nội dung: {body}",
+    "description": "AI context body line"
+  },
+  "shell.deskl.sync.ctx-chosen-line": {
+    "defaultMessage": "- Phương án chốt: {chosen}",
+    "description": "AI context chosen option line"
+  },
+  "shell.deskl.sync.ctx-head-dec": {
+    "defaultMessage": "Quyết định mới từ BA ↔ DEV ({header}):",
+    "description": "AI context header for decision message"
+  },
+  "shell.deskl.sync.ctx-head-q": {
+    "defaultMessage": "Cập nhật Decision Log từ BA ↔ DEV ({header}):",
+    "description": "AI context header for resolved Q&A"
+  },
+  "shell.deskl.sync.ctx-note-line": {
+    "defaultMessage": "- Ghi chú quyết định: {note}",
+    "description": "AI context decision note line"
+  },
+  "shell.deskl.sync.ctx-q-line": {
+    "defaultMessage": "- Câu hỏi ({sev}): {body}",
+    "description": "AI context question line"
+  },
+  "shell.deskl.sync.ctx-rec-line": {
+    "defaultMessage": "- Người ghi nhận: {name}",
+    "description": "AI context recorder line"
+  },
+  "shell.deskl.sync.ctx-resolver-line": {
+    "defaultMessage": "- Người chốt: {name}",
+    "description": "AI context resolver line"
+  },
+  "shell.deskl.sync.ctx-simple-note": {
+    "defaultMessage": "- Ghi chú: {note}",
+    "description": "AI context short note line"
+  },
+  "shell.deskl.sync.custom-pick": {
+    "defaultMessage": "Chốt riêng",
+    "description": "Label when custom decision option was chosen"
+  },
+  "shell.deskl.sync.err-blockers": {
+    "defaultMessage": "Cần chốt hết Blocker đang mở trước khi nghiệm thu Gate 2.",
+    "description": "Validation error when closing Gate 2 with open blockers"
+  },
+  "shell.deskl.sync.err-dec-body": {
+    "defaultMessage": "Vui lòng nhập nội dung quyết định.",
+    "description": "Validation error when decision body empty"
+  },
+  "shell.deskl.sync.err-dec-note": {
+    "defaultMessage": "Vui lòng nhập ghi chú chốt quyết định.",
+    "description": "Validation error when decision note missing"
+  },
+  "shell.deskl.sync.err-empty-msg": {
+    "defaultMessage": "Nội dung tin nhắn không được trống.",
+    "description": "Validation error when chat message empty"
+  },
+  "shell.deskl.sync.err-empty-q": {
+    "defaultMessage": "Nội dung câu hỏi không được trống.",
+    "description": "Validation error when question empty"
+  },
+  "shell.deskl.sync.err-jira": {
+    "defaultMessage": "Mã Jira không hợp lệ (ví dụ: PROJ-123).",
+    "description": "Validation error for Jira key format"
+  },
+  "shell.deskl.sync.err-max-mem": {
+    "defaultMessage": "Thread đã đạt tối đa {max} thành viên.",
+    "description": "Validation error when thread member cap reached"
+  },
+  "shell.deskl.sync.err-member-dup": {
+    "defaultMessage": "UID này đã có trong thread.",
+    "description": "Validation error when member already in thread"
+  },
+  "shell.deskl.sync.err-rm-owner": {
+    "defaultMessage": "Không thể gỡ người tạo thread.",
+    "description": "Validation error when removing thread owner"
+  },
+  "shell.deskl.sync.err-title": {
+    "defaultMessage": "Vui lòng nhập tiêu đề thread.",
+    "description": "Validation error when thread title missing"
+  },
+  "shell.deskl.sync.err-uid": {
+    "defaultMessage": "UID cộng sự không hợp lệ.",
+    "description": "Validation error for teammate UID"
+  },
+  "shell.deskl.sync.fwd-msg-head": {
+    "defaultMessage": "Tin nhắn chuyển tiếp từ tab Team ({header}) — {sender}:",
+    "description": "Forward team message header to AI"
+  },
+  "shell.deskl.sync.fwd-q-ask": {
+    "defaultMessage": "Hãy phân tích kỹ thuật và đề xuất phương án trả lời để tôi chốt lại với BA.",
+    "description": "Forward team question instruction"
+  },
+  "shell.deskl.sync.fwd-q-head": {
+    "defaultMessage": "Câu hỏi từ tab Team ({header}) — {sender}:",
+    "description": "Forward team question header to AI"
+  },
+  "shell.deskl.sync.just-now": {
+    "defaultMessage": "vừa xong",
+    "description": "Relative timestamp when no server timestamp yet"
+  },
+  "shell.deskl.sync.member-fallback": {
+    "defaultMessage": "Thành viên",
+    "description": "Fallback display name for a thread member"
+  },
+  "shell.deskl.sync.new-thr-prev": {
+    "defaultMessage": "Thread mới: {title}",
+    "description": "Initial thread preview text"
+  },
+  "shell.deskl.sync.resolved-prefix": {
+    "defaultMessage": "[Chốt] {note}",
+    "description": "Preview prefix for resolved Q&A"
+  },
+  "shell.deskl.sync.st-reopen": {
+    "defaultMessage": "[Mở lại] {actor} mở lại kênh trao đổi.",
+    "description": "Preview text when thread reopened"
+  },
+  "shell.deskl.sync.st-resolved": {
+    "defaultMessage": "[Gate 2] {actor} đã nghiệm thu & đóng kênh.",
+    "description": "Preview text when thread resolved"
+  },
+  "shell.deskl.sync.st-waiting": {
+    "defaultMessage": "[Gate 1] {actor} chuyển sang chờ làm rõ.",
+    "description": "Preview text when thread waiting info"
+  },
+  "shell.deskl.tool.blocked-bot": {
+    "defaultMessage": "{name} đang bị chặn",
+    "description": "Priority queue title for blocked bot"
+  },
+  "shell.deskl.tool.br-end-dt": {
+    "defaultMessage": "## Đầu việc đã xong",
+    "description": "End-of-day done todos heading"
+  },
+  "shell.deskl.tool.br-end-fail": {
+    "defaultMessage": "- Task lỗi còn tồn: {n}",
+    "description": "End-of-day remaining failed tasks line"
+  },
+  "shell.deskl.tool.br-end-gt": {
+    "defaultMessage": "- Gate còn chờ bàn giao: {n}",
+    "description": "End-of-day pending gates line"
+  },
+  "shell.deskl.tool.br-end-head": {
+    "defaultMessage": "# Báo cáo cuối ngày ({date} · {time})",
+    "description": "End-of-day briefing title"
+  },
+  "shell.deskl.tool.br-end-ho": {
+    "defaultMessage": "## Bàn giao ca tiếp theo",
+    "description": "End-of-day handover heading"
+  },
+  "shell.deskl.tool.br-end-notes": {
+    "defaultMessage": "## Ghi chú trong ca",
+    "description": "End-of-day notes heading"
+  },
+  "shell.deskl.tool.br-end-res": {
+    "defaultMessage": "## Kết quả chính",
+    "description": "End-of-day results heading"
+  },
+  "shell.deskl.tool.br-end-td": {
+    "defaultMessage": "- Việc cá nhân xong: {done}/{total}",
+    "description": "End-of-day completed todos line"
+  },
+  "shell.deskl.tool.br-end-tk": {
+    "defaultMessage": "- Task hoàn thành: {done}/{total}",
+    "description": "End-of-day completed tasks line"
+  },
+  "shell.deskl.tool.br-end-tkt": {
+    "defaultMessage": "- Ticket leo thang còn mở: {n}",
+    "description": "End-of-day open escalated tickets line"
+  },
+  "shell.deskl.tool.br-end-who": {
+    "defaultMessage": "Người báo cáo: {who}",
+    "description": "End-of-day reporter line"
+  },
+  "shell.deskl.tool.br-start-ag": {
+    "defaultMessage": "- Agent hoạt động: {active}/{total} (bị chặn: {blocked})",
+    "description": "Start-of-shift agents line"
+  },
+  "shell.deskl.tool.br-start-gt": {
+    "defaultMessage": "- Gate chờ duyệt: {n}",
+    "description": "Start-of-shift gates line"
+  },
+  "shell.deskl.tool.br-start-head": {
+    "defaultMessage": "# Tóm tắt đầu ca ({date} · {time})",
+    "description": "Start-of-shift briefing title"
+  },
+  "shell.deskl.tool.br-start-iss": {
+    "defaultMessage": "## Vấn đề cần xử lý sớm",
+    "description": "Start-of-shift issues heading"
+  },
+  "shell.deskl.tool.br-start-pg": {
+    "defaultMessage": "## Gate cần ưu tiên duyệt",
+    "description": "Start-of-shift priority gates heading"
+  },
+  "shell.deskl.tool.br-start-st": {
+    "defaultMessage": "## Tình trạng hiện tại",
+    "description": "Start-of-shift status heading"
+  },
+  "shell.deskl.tool.br-start-td": {
+    "defaultMessage": "## Danh sách việc hôm nay",
+    "description": "Start-of-shift todos heading"
+  },
+  "shell.deskl.tool.br-start-tk": {
+    "defaultMessage": "- Task đang chạy: {active} · Task lỗi: {failed}",
+    "description": "Start-of-shift tasks line"
+  },
+  "shell.deskl.tool.br-start-tkt": {
+    "defaultMessage": "- Ticket leo thang: {esc}/{total}",
+    "description": "Start-of-shift tickets line"
+  },
+  "shell.deskl.tool.br-start-who": {
+    "defaultMessage": "Người trực: {who}",
+    "description": "Start-of-shift operator line"
+  },
+  "shell.deskl.tool.br-tag-blk": {
+    "defaultMessage": "- [Bot bị chặn] {name}",
+    "description": "Start-of-shift blocked bot bullet"
+  },
+  "shell.deskl.tool.br-tag-fail": {
+    "defaultMessage": "- [Task lỗi] {title}",
+    "description": "Start-of-shift failed task bullet"
+  },
+  "shell.deskl.tool.br-tag-gt": {
+    "defaultMessage": "- [Gate chờ] {question}",
+    "description": "End-of-day pending gate bullet"
+  },
+  "shell.deskl.tool.cat-general": {
+    "defaultMessage": "Chung",
+    "description": "Default category General"
+  },
+  "shell.deskl.tool.cat-support": {
+    "defaultMessage": "Hỗ trợ",
+    "description": "Default category Support"
+  },
+  "shell.deskl.tool.esc-ticket": {
+    "defaultMessage": "Ticket leo thang",
+    "description": "Priority queue subtitle for escalated ticket"
+  },
+  "shell.deskl.tool.qp-dbg-body": {
+    "defaultMessage": "Hãy kiểm tra các lỗi gần nhất, nêu nguyên nhân gốc và đề xuất cách sửa cụ thể.",
+    "description": "Default quick prompt body debug"
+  },
+  "shell.deskl.tool.qp-dbg-cat": {
+    "defaultMessage": "Kỹ thuật",
+    "description": "Default quick prompt category tech"
+  },
+  "shell.deskl.tool.qp-dbg-lbl": {
+    "defaultMessage": "Kiểm lỗi",
+    "description": "Default quick prompt label debug"
+  },
+  "shell.deskl.tool.qp-rep-body": {
+    "defaultMessage": "Hãy viết báo cáo ngắn gọn cho quản lý về kết quả công việc hôm nay ({date}).",
+    "description": "Default quick prompt body report"
+  },
+  "shell.deskl.tool.qp-rep-lbl": {
+    "defaultMessage": "Báo cáo",
+    "description": "Default quick prompt label report"
+  },
+  "shell.deskl.tool.qp-rev-body": {
+    "defaultMessage": "Hãy rà soát các thay đổi vừa thực hiện để tìm rủi ro bảo mật hoặc lỗi logic.",
+    "description": "Default quick prompt body review"
+  },
+  "shell.deskl.tool.qp-rev-cat": {
+    "defaultMessage": "Chất lượng",
+    "description": "Default quick prompt category quality"
+  },
+  "shell.deskl.tool.qp-rev-lbl": {
+    "defaultMessage": "Review code",
+    "description": "Default quick prompt label review"
+  },
+  "shell.deskl.tool.qp-sum-body": {
+    "defaultMessage": "Hãy tóm tắt ngắn gọn tiến độ hiện tại của {bot} cho task {task} ngày {date}.",
+    "description": "Default quick prompt body summary"
+  },
+  "shell.deskl.tool.qp-sum-cat": {
+    "defaultMessage": "Báo cáo",
+    "description": "Default quick prompt category report"
+  },
+  "shell.deskl.tool.qp-sum-lbl": {
+    "defaultMessage": "Tóm tắt",
+    "description": "Default quick prompt label summary"
+  },
+  "shell.deskl.tool.qp-tst-body": {
+    "defaultMessage": "Hãy chạy lại bộ kiểm thử liên quan và báo cáo kết quả chi tiết.",
+    "description": "Default quick prompt body test"
+  },
+  "shell.deskl.tool.qp-tst-lbl": {
+    "defaultMessage": "Chạy test",
+    "description": "Default quick prompt label test"
+  },
+  "shell.deskl.tool.staff-fallback": {
+    "defaultMessage": "Nhân viên",
+    "description": "Fallback user name in shift briefing"
+  },
+  "shell.deskl.tool.var-task": {
+    "defaultMessage": "task hiện tại",
+    "description": "Fallback for {task} template variable"
+  },
+  "shell.deskl.tool.var-user": {
+    "defaultMessage": "tôi",
+    "description": "Fallback for {user} template variable"
+  },
+  "shell.deskl.wf.md-counts": {
+    "defaultMessage": "- Blocker còn mở: {open} · Quyết định đã chốt: {dec}",
+    "description": "Markdown export counts line"
+  },
+  "shell.deskl.wf.md-dec-head": {
+    "defaultMessage": "### Decision Log (Đã khóa)",
+    "description": "Markdown export decision log heading"
+  },
+  "shell.deskl.wf.md-dec-pick": {
+    "defaultMessage": "  - **Chốt:** {picked} — {note} _(bởi {by})_",
+    "description": "Markdown export Q&A decision line"
+  },
+  "shell.deskl.wf.md-dec-plain": {
+    "defaultMessage": "- **Decision:** {body} _(bởi {by})_",
+    "description": "Markdown export plain decision line"
+  },
+  "shell.deskl.wf.md-empty": {
+    "defaultMessage": "_Chưa có Q&A hoặc Decision Log nào trong kênh này._",
+    "description": "Markdown export empty state"
+  },
+  "shell.deskl.wf.md-open-head": {
+    "defaultMessage": "### Q&A đang chờ phản hồi",
+    "description": "Markdown export open questions heading"
+  },
+  "shell.deskl.wf.md-open-line": {
+    "defaultMessage": "- **[{tag}]** {body} _(hỏi bởi {by})_",
+    "description": "Markdown export open question bullet"
+  },
+  "shell.deskl.wf.md-status": {
+    "defaultMessage": "- Trạng thái: {status} ({phase})",
+    "description": "Markdown export status line"
+  },
+  "shell.deskl.wf.p1-c1": {
+    "defaultMessage": "Gắn mã Jira hợp lệ (vd: PROJ-123)",
+    "description": "Phase 1 checklist 1"
+  },
+  "shell.deskl.wf.p1-c2": {
+    "defaultMessage": "Mời thành viên qua Mã bàn (UID)",
+    "description": "Phase 1 checklist 2"
+  },
+  "shell.deskl.wf.p1-c3": {
+    "defaultMessage": "Kiểm tra mô tả gốc & mục tiêu kinh doanh",
+    "description": "Phase 1 checklist 3"
+  },
+  "shell.deskl.wf.p1-exit": {
+    "defaultMessage": "Có ít nhất 2 thành viên hoặc Brief ban đầu",
+    "description": "Phase 1 exit gate"
+  },
+  "shell.deskl.wf.p1-goal": {
+    "defaultMessage": "Gắn mã Jira, mời đủ BA/DEV/QA vào kênh cá nhân và xác nhận phạm vi ban đầu.",
+    "description": "Phase 1 goal"
+  },
+  "shell.deskl.wf.p1-sla": {
+    "defaultMessage": "< 30 phút",
+    "description": "Phase 1 SLA"
+  },
+  "shell.deskl.wf.p1-title": {
+    "defaultMessage": "Nhận task Jira & mở kênh",
+    "description": "Phase 1 title"
+  },
+  "shell.deskl.wf.p2-c1": {
+    "defaultMessage": "Chốt danh sách AC đo lường được",
+    "description": "Phase 2 checklist 1"
+  },
+  "shell.deskl.wf.p2-c2": {
+    "defaultMessage": "Xác định edge case & quyền truy cập",
+    "description": "Phase 2 checklist 2"
+  },
+  "shell.deskl.wf.p2-c3": {
+    "defaultMessage": "DEV rà soát tính khả thi sơ bộ",
+    "description": "Phase 2 checklist 3"
+  },
+  "shell.deskl.wf.p2-exit": {
+    "defaultMessage": "Đủ dữ liệu để vào Gate 1 (hoặc tách câu hỏi)",
+    "description": "Phase 2 exit gate"
+  },
+  "shell.deskl.wf.p2-goal": {
+    "defaultMessage": "Bóc tách User Story, Acceptance Criteria (AC), luồng ngoại lệ và ràng buộc kỹ thuật.",
+    "description": "Phase 2 goal"
+  },
+  "shell.deskl.wf.p2-sla": {
+    "defaultMessage": "< 4 giờ",
+    "description": "Phase 2 SLA"
+  },
+  "shell.deskl.wf.p2-title": {
+    "defaultMessage": "Phân tích Requirement & AC",
+    "description": "Phase 2 title"
+  },
+  "shell.deskl.wf.p3-c1": {
+    "defaultMessage": "Mọi Blocker đều có Option A / Option B",
+    "description": "Phase 3 checklist 1"
+  },
+  "shell.deskl.wf.p3-c2": {
+    "defaultMessage": "BA phản hồi & khóa ghi chú quyết định",
+    "description": "Phase 3 checklist 2"
+  },
+  "shell.deskl.wf.p3-c3": {
+    "defaultMessage": "Đưa Decision Log đã chốt vào cửa sổ AI",
+    "description": "Phase 3 checklist 3"
+  },
+  "shell.deskl.wf.p3-exit": {
+    "defaultMessage": "0 Blocker đang mở (Open Blocker = 0)",
+    "description": "Phase 3 exit gate"
+  },
+  "shell.deskl.wf.p3-goal": {
+    "defaultMessage": "Tách câu hỏi thành Blocker (dừng build) / Non-blocker (làm song song) kèm Option A/B để chốt nhanh.",
+    "description": "Phase 3 goal"
+  },
+  "shell.deskl.wf.p3-title": {
+    "defaultMessage": "Làm rõ & Chốt Decision Log",
+    "description": "Phase 3 title"
+  },
+  "shell.deskl.wf.p4-c1": {
+    "defaultMessage": "Gửi Decision Log vào cửa sổ AI chính",
+    "description": "Phase 4 checklist 1"
+  },
+  "shell.deskl.wf.p4-c2": {
+    "defaultMessage": "Bám sát phạm vi đã chốt (tránh scope creep)",
+    "description": "Phase 4 checklist 2"
+  },
+  "shell.deskl.wf.p4-c3": {
+    "defaultMessage": "Cập nhật tiến độ hoặc rủi ro phát sinh",
+    "description": "Phase 4 checklist 3"
+  },
+  "shell.deskl.wf.p4-exit": {
+    "defaultMessage": "Hoàn thành code + tự kiểm tra unit test",
+    "description": "Phase 4 exit gate"
+  },
+  "shell.deskl.wf.p4-goal": {
+    "defaultMessage": "DEV giao Decision Log cho AI Agent triển khai đúng AC đã khóa; phát sinh mới thì mở thẻ Q&A.",
+    "description": "Phase 4 goal"
+  },
+  "shell.deskl.wf.p4-sla": {
+    "defaultMessage": "Theo Sprint",
+    "description": "Phase 4 SLA"
+  },
+  "shell.deskl.wf.p4-title": {
+    "defaultMessage": "Triển khai code & AI hỗ trợ",
+    "description": "Phase 4 title"
+  },
+  "shell.deskl.wf.p5-c1": {
+    "defaultMessage": "Pass toàn bộ AC & Decision đã khóa",
+    "description": "Phase 5 checklist 1"
+  },
+  "shell.deskl.wf.p5-c2": {
+    "defaultMessage": "Bấm Nghiệm thu & Đóng kênh",
+    "description": "Phase 5 checklist 2"
+  },
+  "shell.deskl.wf.p5-c3": {
+    "defaultMessage": "Xuất Markdown Decision Log dán lên Jira",
+    "description": "Phase 5 checklist 3"
+  },
+  "shell.deskl.wf.p5-exit": {
+    "defaultMessage": "Trạng thái kênh = Resolved",
+    "description": "Phase 5 exit gate"
+  },
+  "shell.deskl.wf.p5-goal": {
+    "defaultMessage": "Đối chiếu kết quả thực tế với AC + Decision Log, đóng kênh và xuất Markdown cập nhật ngược Jira.",
+    "description": "Phase 5 goal"
+  },
+  "shell.deskl.wf.p5-short": {
+    "defaultMessage": "Gate 2 · Chốt",
+    "description": "Phase 5 short label"
+  },
+  "shell.deskl.wf.p5-title": {
+    "defaultMessage": "Nghiệm thu & Đồng bộ Jira",
+    "description": "Phase 5 title"
+  },
+  "shell.deskl.wf.r-ba": {
+    "defaultMessage": "Mở kênh theo Jira, làm rõ AC, chốt Option A/B cho Q&A và nghiệm thu Gate 2.",
+    "description": "BA role duties"
+  },
+  "shell.deskl.wf.r-dev": {
+    "defaultMessage": "Rà soát kỹ thuật, đặt thẻ Blocker/Non-blocker kèm đề xuất, đẩy Decision vào AI và Build.",
+    "description": "DEV role duties"
+  },
+  "shell.deskl.wf.r-pm": {
+    "defaultMessage": "Phân xử ưu tiên khi có scope creep hoặc Blocker quá hạn SLA.",
+    "description": "PM role duties"
+  },
+  "shell.deskl.wf.r-qa": {
+    "defaultMessage": "Đối chiếu test case theo Decision Log đã khóa và xác nhận chất lượng trước khi đóng.",
+    "description": "QA role duties"
+  },
+  "shell.deskl.wf.sla1-a": {
+    "defaultMessage": "Tự chuyển kênh sang waiting_info; tạm dừng Build phần bị ảnh hưởng.",
+    "description": "SLA rule 1 action"
+  },
+  "shell.deskl.wf.sla1-t": {
+    "defaultMessage": "Phản hồi < 2 giờ",
+    "description": "SLA rule 1 target"
+  },
+  "shell.deskl.wf.sla2-a": {
+    "defaultMessage": "DEV tiếp tục làm theo Option A tạm định; BA xác nhận trước Gate 2.",
+    "description": "SLA rule 2 action"
+  },
+  "shell.deskl.wf.sla2-t": {
+    "defaultMessage": "Phản hồi < 1 ngày",
+    "description": "SLA rule 2 target"
+  },
+  "shell.deskl.wf.sla3-a": {
+    "defaultMessage": "Chốt 1 lần, không sửa/xóa lịch sử; 1-click gửi thẳng vào AI Center.",
+    "description": "SLA rule 3 action"
+  },
+  "shell.deskl.wf.sla3-t": {
+    "defaultMessage": "Khóa bất biến",
+    "description": "SLA rule 3 target"
+  },
+  "shell.deskl.wf.st-open": {
+    "defaultMessage": "Đang mở",
+    "description": "Thread status label open"
+  },
+  "shell.deskl.wf.st-res": {
+    "defaultMessage": "Đã nghiệm thu",
+    "description": "Thread status label resolved"
+  },
+  "shell.deskl.wf.st-wait": {
+    "defaultMessage": "Chờ làm rõ (Gate 1)",
+    "description": "Thread status label waiting info"
+  },
+  "shell.deskl.wf.t1-a": {
+    "defaultMessage": "Chặn thao tác & báo lỗi rõ cho người dùng",
+    "description": "QA template 1 option A"
+  },
+  "shell.deskl.wf.t1-b": {
+    "defaultMessage": "Cho phép tiếp tục & ghi log cảnh báo",
+    "description": "QA template 1 option B"
+  },
+  "shell.deskl.wf.t1-p": {
+    "defaultMessage": "Khi xảy ra trường hợp ngoại lệ [mô tả], hệ thống nên xử lý thế nào?",
+    "description": "QA template 1 prompt"
+  },
+  "shell.deskl.wf.t2-a": {
+    "defaultMessage": "Bắt buộc nhập & validate phía server",
+    "description": "QA template 2 option A"
+  },
+  "shell.deskl.wf.t2-b": {
+    "defaultMessage": "Cho phép để trống, dùng giá trị mặc định",
+    "description": "QA template 2 option B"
+  },
+  "shell.deskl.wf.t2-p": {
+    "defaultMessage": "Quy tắc nghiệp vụ hoặc payload API cho trường [tên trường] đang chưa rõ:",
+    "description": "QA template 2 prompt"
+  },
+  "shell.deskl.wf.t3-a": {
+    "defaultMessage": "Giữ thông điệp ngắn gọn theo mẫu hiện tại",
+    "description": "QA template 3 option A"
+  },
+  "shell.deskl.wf.t3-b": {
+    "defaultMessage": "Hiển thị thêm hướng dẫn chi tiết",
+    "description": "QA template 3 option B"
+  },
+  "shell.deskl.wf.t3-p": {
+    "defaultMessage": "Nhờ BA chốt nhanh nội dung hiển thị / thông báo tại màn [tên màn]:",
+    "description": "QA template 3 prompt"
+  },
+  "shell.deskl.wf.t4-a": {
+    "defaultMessage": "Tách ticket Jira mới để giữ đúng deadline",
+    "description": "QA template 4 option A"
+  },
+  "shell.deskl.wf.t4-b": {
+    "defaultMessage": "Gộp luôn vào task hiện tại & dời SLA",
+    "description": "QA template 4 option B"
+  },
+  "shell.deskl.wf.t4-lbl": {
+    "defaultMessage": "Phạm vi?",
+    "description": "QA template 4 label"
+  },
+  "shell.deskl.wf.t4-p": {
+    "defaultMessage": "Yêu cầu bổ sung [mô tả] có đưa vào Sprint này hay tách ticket mới?",
+    "description": "QA template 4 prompt"
+  },
   "shell.deskos.add-ai-heading": {
     "defaultMessage": "Mở chat AI với Bot",
     "description": "Heading inside + Task Chat AI-only popover"
@@ -946,6 +1774,14 @@
   "shell.deskos.add-task-chat": {
     "defaultMessage": "Task Chat",
     "description": "Button label to open new AI Task Chat popover"
+  },
+  "shell.deskos.add-task-free-hint": {
+    "defaultMessage": "Khung chat tự do sẽ mở tab AI trước; gắn task sau để mở tab Team (BA/Dev).",
+    "description": "Clarification hint when creating a new task chat"
+  },
+  "shell.deskos.add-task-title-ph": {
+    "defaultMessage": "Tên task (tuỳ chọn)…",
+    "description": "Optional task title input in + Task Chat popover"
   },
   "shell.deskos.auto-min-restore-toast": {
     "defaultMessage": "Đã tự thu gọn “{title}” xuống góc phải để mở lại task này.",
@@ -978,6 +1814,34 @@
   "shell.deskos.close-panel": {
     "defaultMessage": "Đóng khung chat",
     "description": "Close chat panel"
+  },
+  "shell.deskos.cloud.err-toast": {
+    "defaultMessage": "Đồng bộ Cloud lỗi: {reason}",
+    "description": "Toast when cloud sync fails"
+  },
+  "shell.deskos.cloud.error": {
+    "defaultMessage": "Lỗi",
+    "description": "Cloud error status label"
+  },
+  "shell.deskos.cloud.label": {
+    "defaultMessage": "Cloud",
+    "description": "Cloud sync button base label"
+  },
+  "shell.deskos.cloud.offline": {
+    "defaultMessage": "Cục bộ",
+    "description": "Cloud offline status label"
+  },
+  "shell.deskos.cloud.offline-toast": {
+    "defaultMessage": "Chưa đăng nhập Firestore — dữ liệu đang lưu cục bộ.",
+    "description": "Toast when triggering cloud sync while offline"
+  },
+  "shell.deskos.cloud.synced-toast": {
+    "defaultMessage": "Đã đồng bộ cấu hình Desk OS lên Cloud.",
+    "description": "Toast after manual cloud sync succeeds"
+  },
+  "shell.deskos.cloud.syncing": {
+    "defaultMessage": "Đang lưu…",
+    "description": "Cloud syncing status label"
   },
   "shell.deskos.custom.cancel": {
     "defaultMessage": "Huỷ",
@@ -1087,6 +1951,42 @@
     "defaultMessage": "Đã cập nhật widget “{title}”.",
     "description": "Toast after updating custom widget"
   },
+  "shell.deskos.diff.commits-heading": {
+    "defaultMessage": "Commit gần đây",
+    "description": "Recent commits section heading"
+  },
+  "shell.deskos.diff.empty": {
+    "defaultMessage": "Chưa có diff hay commit nào khớp repo/ticket này.",
+    "description": "Empty state in Diff & Log tab"
+  },
+  "shell.deskos.diff.gate-heading": {
+    "defaultMessage": "Thay đổi chờ duyệt (Gate)",
+    "description": "Gate diff section heading"
+  },
+  "shell.deskos.diff.loading": {
+    "defaultMessage": "Đang tải dữ liệu diff và commit thật…",
+    "description": "Loading state in Diff & Log tab"
+  },
+  "shell.deskos.diff.no-patch": {
+    "defaultMessage": "Không có nội dung diff chi tiết cho commit này.",
+    "description": "Empty diff patch message"
+  },
+  "shell.deskos.diff.refresh": {
+    "defaultMessage": "Làm mới",
+    "description": "Refresh button in Diff & Log tab"
+  },
+  "shell.deskos.diff.task-cancel": {
+    "defaultMessage": "Huỷ task",
+    "description": "Cancel task button in Diff & Log tab"
+  },
+  "shell.deskos.diff.task-heading": {
+    "defaultMessage": "Trạng thái task",
+    "description": "Task status section heading"
+  },
+  "shell.deskos.dock.gates-label": {
+    "defaultMessage": "Duyệt lệnh",
+    "description": "Clearer dock label for Bulk Launcher / Gates"
+  },
   "shell.deskos.empty-desc": {
     "defaultMessage": "Mở tối đa 6 khung cùng lúc (1 full → 2 chia đôi → 3 cột → 4 (3+1) → 5 (3+2) → 6 (3+3)). Bấm − trên từng khung để thu gọn xuống bong bóng góc phải.",
     "description": "Empty Work screen description"
@@ -1106,6 +2006,22 @@
   "shell.deskos.empty-title": {
     "defaultMessage": "Chưa có Task Chat nào đang mở trên lưới",
     "description": "Empty Work screen heading"
+  },
+  "shell.deskos.focus.banner": {
+    "defaultMessage": "Chế độ tập trung 1 task",
+    "description": "Focus mode indicator label"
+  },
+  "shell.deskos.focus.enter": {
+    "defaultMessage": "Focus",
+    "description": "Enter single-task Focus mode button"
+  },
+  "shell.deskos.focus.exit": {
+    "defaultMessage": "Thoát Focus",
+    "description": "Exit single-task Focus mode button"
+  },
+  "shell.deskos.focus.no-panel": {
+    "defaultMessage": "Mở ít nhất 1 khung Task Chat để bật Focus.",
+    "description": "Toast when entering focus with no panels"
   },
   "shell.deskos.forward-ai-team": {
     "defaultMessage": "Đã chuyển tin nhắn AI sang tab Team để thảo luận.",
@@ -1415,6 +2331,74 @@
     "defaultMessage": "Task: {title}",
     "description": "Current task context label in AI bot BA-chat bar"
   },
+  "shell.deskos.panel.checklist-heading": {
+    "defaultMessage": "Checklist bước làm",
+    "description": "Checklist section heading inside Context tab"
+  },
+  "shell.deskos.panel.ctx-branch": {
+    "defaultMessage": "Branch",
+    "description": "Task panel context branch label"
+  },
+  "shell.deskos.panel.ctx-branch-ph": {
+    "defaultMessage": "feat/task-name",
+    "description": "Branch input placeholder"
+  },
+  "shell.deskos.panel.ctx-open-pr": {
+    "defaultMessage": "Mở link",
+    "description": "Open PR link button"
+  },
+  "shell.deskos.panel.ctx-pr": {
+    "defaultMessage": "Link PR / Issue",
+    "description": "Task panel context PR URL label"
+  },
+  "shell.deskos.panel.ctx-pr-err": {
+    "defaultMessage": "Đường dẫn phải bắt đầu bằng https://",
+    "description": "Validation error for invalid PR URL"
+  },
+  "shell.deskos.panel.ctx-pr-ph": {
+    "defaultMessage": "https://github.com/org/repo/pull/123",
+    "description": "PR URL input placeholder"
+  },
+  "shell.deskos.panel.ctx-repo": {
+    "defaultMessage": "Repo",
+    "description": "Task panel context repo label"
+  },
+  "shell.deskos.panel.ctx-repo-ph": {
+    "defaultMessage": "services/ui-v2",
+    "description": "Repo input placeholder"
+  },
+  "shell.deskos.panel.ctx-type": {
+    "defaultMessage": "Loại việc",
+    "description": "Task work type label"
+  },
+  "shell.deskos.panel.more-actions": {
+    "defaultMessage": "Tùy chọn",
+    "description": "Secondary panel menu toggle"
+  },
+  "shell.deskos.panel.scratchpad-label": {
+    "defaultMessage": "Ghi chú kỹ thuật riêng của task",
+    "description": "Per-task scratchpad label"
+  },
+  "shell.deskos.panel.scratchpad-ph": {
+    "defaultMessage": "Giả thuyết bug, lệnh test, payload mẫu, đường dẫn liên quan…",
+    "description": "Per-task scratchpad placeholder"
+  },
+  "shell.deskos.panel.tab-chat": {
+    "defaultMessage": "Chat",
+    "description": "Task panel main tab: Chat"
+  },
+  "shell.deskos.panel.tab-context": {
+    "defaultMessage": "Context & Note",
+    "description": "Task panel main tab: Context & Note"
+  },
+  "shell.deskos.panel.tab-diff": {
+    "defaultMessage": "Diff & Log",
+    "description": "Task panel main tab: Diff & Log"
+  },
+  "shell.deskos.panel.team-lock-hint": {
+    "defaultMessage": "Gắn hoặc tạo thread để trao đổi với BA/Dev.",
+    "description": "Inline hint explaining why Team tab is locked"
+  },
   "shell.deskos.picker.catalog-tab": {
     "defaultMessage": "Widget có sẵn",
     "description": "Widget picker catalog tab"
@@ -1539,6 +2523,130 @@
     "defaultMessage": "Quá SLA {m}p",
     "description": "SLA overdue label"
   },
+  "shell.deskos.presets.act-default": {
+    "defaultMessage": "Mặc định",
+    "description": "Labeled preset action: set default"
+  },
+  "shell.deskos.presets.act-delete": {
+    "defaultMessage": "Xoá",
+    "description": "Labeled preset action: delete"
+  },
+  "shell.deskos.presets.act-overwrite": {
+    "defaultMessage": "Cập nhật",
+    "description": "Labeled preset action: overwrite"
+  },
+  "shell.deskos.presets.act-rename": {
+    "defaultMessage": "Sửa tên",
+    "description": "Labeled preset action: rename"
+  },
+  "shell.deskos.presets.applied-toast": {
+    "defaultMessage": "Đã mở bộ tab “{name}”.",
+    "description": "Toast when applying a task chat preset"
+  },
+  "shell.deskos.presets.btn": {
+    "defaultMessage": "Preset",
+    "description": "Header button to open presets popover"
+  },
+  "shell.deskos.presets.clear-default-title": {
+    "defaultMessage": "Bỏ mặc định khởi động",
+    "description": "Tooltip to clear default preset"
+  },
+  "shell.deskos.presets.cloud-empty-toast": {
+    "defaultMessage": "Chưa có bộ tab (Preset) nào trên Cloud.",
+    "description": "Toast when no presets found in cloud"
+  },
+  "shell.deskos.presets.cloud-err-toast": {
+    "defaultMessage": "Không thể tải Preset từ Cloud.",
+    "description": "Toast when restoring presets from cloud fails"
+  },
+  "shell.deskos.presets.cloud-quota-toast": {
+    "defaultMessage": "Đã vượt giới hạn đồng bộ Firestore hôm nay. Dữ liệu vẫn an toàn cục bộ.",
+    "description": "Toast when cloud sync quota exceeded"
+  },
+  "shell.deskos.presets.cloud-restored-toast": {
+    "defaultMessage": "Đã khôi phục {n} bộ tab (Preset) từ Cloud.",
+    "description": "Toast after restoring presets from cloud"
+  },
+  "shell.deskos.presets.default-badge": {
+    "defaultMessage": "Mặc định",
+    "description": "Default startup preset badge"
+  },
+  "shell.deskos.presets.default-title": {
+    "defaultMessage": "Đặt làm mặc định khi mở Desk OS",
+    "description": "Tooltip to set preset as default"
+  },
+  "shell.deskos.presets.delete-title": {
+    "defaultMessage": "Xoá preset",
+    "description": "Tooltip to delete preset"
+  },
+  "shell.deskos.presets.empty": {
+    "defaultMessage": "Chưa có bộ tab nào được lưu.",
+    "description": "Empty presets state"
+  },
+  "shell.deskos.presets.overwrite-confirm": {
+    "defaultMessage": "Xác nhận ghi đè",
+    "description": "Confirm overwrite button"
+  },
+  "shell.deskos.presets.overwrite-msg": {
+    "defaultMessage": "Cập nhật “{name}” bằng {n} khung đang mở?",
+    "description": "Inline confirmation for overwriting preset"
+  },
+  "shell.deskos.presets.overwrite-title": {
+    "defaultMessage": "Ghi đè bằng các tab đang mở",
+    "description": "Tooltip to overwrite preset with current panels"
+  },
+  "shell.deskos.presets.rename-cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Cancel rename preset button"
+  },
+  "shell.deskos.presets.rename-save": {
+    "defaultMessage": "Lưu",
+    "description": "Confirm rename preset button"
+  },
+  "shell.deskos.presets.rename-title": {
+    "defaultMessage": "Đổi tên",
+    "description": "Tooltip to rename preset"
+  },
+  "shell.deskos.presets.renamed-toast": {
+    "defaultMessage": "Đã đổi tên bộ tab thành “{name}”.",
+    "description": "Toast after renaming preset"
+  },
+  "shell.deskos.presets.restore-cloud-btn": {
+    "defaultMessage": "Khôi phục từ Cloud",
+    "description": "Button to restore presets from cloud"
+  },
+  "shell.deskos.presets.save-btn": {
+    "defaultMessage": "Lưu",
+    "description": "Save preset button"
+  },
+  "shell.deskos.presets.save-hint-noname": {
+    "defaultMessage": "Nhập tên bộ tab trước khi lưu.",
+    "description": "Hint when preset name is empty"
+  },
+  "shell.deskos.presets.save-hint-nopanel": {
+    "defaultMessage": "Cần mở ít nhất 1 khung trong Work để lưu bộ tab.",
+    "description": "Hint explaining why Save preset is disabled"
+  },
+  "shell.deskos.presets.save-ph": {
+    "defaultMessage": "Tên bộ tab (vd: Ca sáng)…",
+    "description": "Input placeholder for saving a new preset"
+  },
+  "shell.deskos.presets.saved-toast": {
+    "defaultMessage": "Đã lưu bộ tab “{name}”.",
+    "description": "Toast after saving new preset"
+  },
+  "shell.deskos.presets.startup-banner": {
+    "defaultMessage": "Tự mở khi khởi động: {name}",
+    "description": "Banner showing default startup preset"
+  },
+  "shell.deskos.presets.title": {
+    "defaultMessage": "Bộ tab Task Chat (Alt+P)",
+    "description": "Presets popover title"
+  },
+  "shell.deskos.presets.updated-toast": {
+    "defaultMessage": "Đã cập nhật bộ tab “{name}”.",
+    "description": "Toast after overwriting preset"
+  },
   "shell.deskos.promote-bottom": {
     "defaultMessage": "Đưa xuống khung rộng hàng dưới",
     "description": "Action to move panel to wide bottom row"
@@ -1627,6 +2735,74 @@
     "defaultMessage": "Cài đặt",
     "description": "Header settings button"
   },
+  "shell.deskos.smart-bot-suggest": {
+    "defaultMessage": "Gợi ý Bot: {name}",
+    "description": "Smart bot suggestion chip label"
+  },
+  "shell.deskos.snippets.add-btn": {
+    "defaultMessage": "Thêm lệnh",
+    "description": "Open add snippet form button"
+  },
+  "shell.deskos.snippets.cancel-btn": {
+    "defaultMessage": "Huỷ",
+    "description": "Cancel snippet form button"
+  },
+  "shell.deskos.snippets.cmd-ph": {
+    "defaultMessage": "pnpm test --filter api",
+    "description": "Snippet command input placeholder"
+  },
+  "shell.deskos.snippets.copied-btn": {
+    "defaultMessage": "Đã chép",
+    "description": "Copied feedback label"
+  },
+  "shell.deskos.snippets.copy-btn": {
+    "defaultMessage": "Chép",
+    "description": "Copy snippet command button"
+  },
+  "shell.deskos.snippets.delete-btn": {
+    "defaultMessage": "Xoá",
+    "description": "Delete snippet button"
+  },
+  "shell.deskos.snippets.empty": {
+    "defaultMessage": "Chưa có snippet nào. Lưu các lệnh git, docker, test hoặc curl hay dùng để chép một chạm.",
+    "description": "Empty state for snippets widget"
+  },
+  "shell.deskos.snippets.group-all": {
+    "defaultMessage": "Tất cả",
+    "description": "Snippet group filter: all"
+  },
+  "shell.deskos.snippets.group-api": {
+    "defaultMessage": "API",
+    "description": "Snippet group filter: api"
+  },
+  "shell.deskos.snippets.group-docker": {
+    "defaultMessage": "Docker",
+    "description": "Snippet group filter: docker"
+  },
+  "shell.deskos.snippets.group-git": {
+    "defaultMessage": "Git",
+    "description": "Snippet group filter: git"
+  },
+  "shell.deskos.snippets.group-other": {
+    "defaultMessage": "Khác",
+    "description": "Snippet group filter: other"
+  },
+  "shell.deskos.snippets.group-test": {
+    "defaultMessage": "Test",
+    "description": "Snippet group filter: test"
+  },
+  "shell.deskos.snippets.label-ph": {
+    "defaultMessage": "Tên ngắn (vd: Chạy test API)",
+    "description": "Snippet label input placeholder"
+  },
+  "shell.deskos.snippets.save-btn": {
+    "defaultMessage": "Lưu lệnh",
+    "description": "Save snippet button"
+  },
+  "shell.deskos.snippets.search-ph": {
+    "defaultMessage": "Tìm lệnh…",
+    "description": "Search snippets placeholder"
+  },
   "shell.deskos.sound.breeze": {
     "defaultMessage": "Gió",
     "description": "Breeze ambient sound"
@@ -1662,6 +2838,38 @@
   "shell.deskos.split-view-title": {
     "defaultMessage": "Xem song song Team và AI Bot",
     "description": "Tooltip to enable Split View"
+  },
+  "shell.deskos.standup.active": {
+    "defaultMessage": "Đang làm",
+    "description": "Standup active section heading"
+  },
+  "shell.deskos.standup.blockers": {
+    "defaultMessage": "Đang kẹt",
+    "description": "Standup blockers section heading"
+  },
+  "shell.deskos.standup.commits-count": {
+    "defaultMessage": "{n} commit",
+    "description": "Commit count label in standup header"
+  },
+  "shell.deskos.standup.copied": {
+    "defaultMessage": "Đã chép Markdown",
+    "description": "Copied standup toast"
+  },
+  "shell.deskos.standup.copy-md": {
+    "defaultMessage": "Chép Markdown",
+    "description": "Copy standup markdown button"
+  },
+  "shell.deskos.standup.done": {
+    "defaultMessage": "Đã xong",
+    "description": "Standup done section heading"
+  },
+  "shell.deskos.standup.none": {
+    "defaultMessage": "Chưa có dữ liệu.",
+    "description": "Empty standup section line"
+  },
+  "shell.deskos.standup.note-ph": {
+    "defaultMessage": "Ghi chú thêm cho buổi standup hôm nay…",
+    "description": "Standup personal note textarea placeholder"
   },
   "shell.deskos.subtask-add-btn": {
     "defaultMessage": "Thêm",
@@ -1723,6 +2931,70 @@
     "defaultMessage": "Thêm việc cần làm…",
     "description": "Todo input placeholder"
   },
+  "shell.deskos.triage.approve": {
+    "defaultMessage": "Duyệt",
+    "description": "Quick approve gate in triage"
+  },
+  "shell.deskos.triage.clear": {
+    "defaultMessage": "Không có mục cần duyệt hoặc lỗi.",
+    "description": "Empty text for triage column 1"
+  },
+  "shell.deskos.triage.col-action": {
+    "defaultMessage": "Chờ duyệt & Lỗi",
+    "description": "Triage column 1 heading"
+  },
+  "shell.deskos.triage.col-active": {
+    "defaultMessage": "Đang làm dở",
+    "description": "Triage column 2 heading"
+  },
+  "shell.deskos.triage.col-next": {
+    "defaultMessage": "Tiếp theo",
+    "description": "Triage column 3 heading"
+  },
+  "shell.deskos.triage.no-active": {
+    "defaultMessage": "Chưa có task nào đang chạy.",
+    "description": "Empty text for triage column 2"
+  },
+  "shell.deskos.triage.no-next": {
+    "defaultMessage": "Không có việc mới trong hàng đợi.",
+    "description": "Empty text for triage column 3"
+  },
+  "shell.deskos.triage.open": {
+    "defaultMessage": "Mở",
+    "description": "Open item in Work tab from triage"
+  },
+  "shell.deskos.triage.reject": {
+    "defaultMessage": "Từ chối",
+    "description": "Quick reject gate in triage"
+  },
+  "shell.deskos.triage.retry": {
+    "defaultMessage": "Thử lại",
+    "description": "Quick retry failed task in triage"
+  },
+  "shell.deskos.triage.tag-active": {
+    "defaultMessage": "Đang chạy",
+    "description": "Plain text status label for running task"
+  },
+  "shell.deskos.triage.tag-blocked": {
+    "defaultMessage": "Đang kẹt",
+    "description": "Plain text status label for blocked worker"
+  },
+  "shell.deskos.triage.tag-failed": {
+    "defaultMessage": "Lỗi",
+    "description": "Plain text status label for failed task"
+  },
+  "shell.deskos.triage.tag-gate": {
+    "defaultMessage": "Gate",
+    "description": "Plain text status label for gate"
+  },
+  "shell.deskos.triage.tag-queued": {
+    "defaultMessage": "Chờ",
+    "description": "Plain text status label for queued item"
+  },
+  "shell.deskos.triage.title": {
+    "defaultMessage": "Cần xử lý hôm nay",
+    "description": "Today triage band heading on Home screen"
+  },
   "shell.deskos.turn-ai-working": {
     "defaultMessage": "AI đang chạy",
     "description": "Header status when linked AI bot is working"
@@ -1738,6 +3010,10 @@
   "shell.deskos.turn-waiting-ba": {
     "defaultMessage": "Chờ BA",
     "description": "Header status when waiting on BA response or blocker"
+  },
+  "shell.deskos.vp.act-auto-assign": {
+    "defaultMessage": "Tự động phân công hàng đợi ({n} task)",
+    "description": "Command palette auto-assign queue action"
   },
   "shell.deskos.vp.act-briefing": {
     "defaultMessage": "Mở Tóm tắt đầu ca / Báo cáo cuối ngày",
@@ -1774,6 +3050,10 @@
   "shell.deskos.vp.act-widgets": {
     "defaultMessage": "Mở Kho Widget & Add-ons tùy chỉnh (Alt+W)",
     "description": "Command palette open widgets action"
+  },
+  "shell.deskos.vp.act-workload": {
+    "defaultMessage": "Xem tải công việc các Bot",
+    "description": "Command palette open bot workload action"
   },
   "shell.deskos.vp.break-banner": {
     "defaultMessage": "Bạn đã làm việc liên tục {m} phút. Nghỉ ngắn giãn mắt nhé!",
@@ -1907,9 +3187,57 @@
     "defaultMessage": "AI & Luồng Task Chat",
     "description": "Sessions widget title"
   },
+  "shell.deskos.w.snippets.sub": {
+    "defaultMessage": "Sao chép nhanh lệnh dự án",
+    "description": "Command snippets widget subtitle"
+  },
+  "shell.deskos.w.snippets.title": {
+    "defaultMessage": "Snippet lệnh",
+    "description": "Command snippets widget title"
+  },
+  "shell.deskos.w.standup.sub": {
+    "defaultMessage": "Tổng hợp từ task và commit thật",
+    "description": "Standup widget subtitle"
+  },
+  "shell.deskos.w.standup.title": {
+    "defaultMessage": "Standup hôm nay",
+    "description": "Standup widget title"
+  },
+  "shell.deskos.wtype.bugfix": {
+    "defaultMessage": "Fix bug",
+    "description": "Task work type: bugfix"
+  },
+  "shell.deskos.wtype.feature": {
+    "defaultMessage": "Tính năng",
+    "description": "Task work type: feature"
+  },
+  "shell.deskos.wtype.refactor": {
+    "defaultMessage": "Refactor",
+    "description": "Task work type: refactor"
+  },
+  "shell.deskos.wtype.review": {
+    "defaultMessage": "Review PR",
+    "description": "Task work type: review"
+  },
+  "shell.deskos.wtype.test": {
+    "defaultMessage": "Viết test",
+    "description": "Task work type: test"
+  },
   "shell.deskui.ba.add": {
     "defaultMessage": "Thêm",
     "description": "Add member button"
+  },
+  "shell.deskui.ba.ai-prompt-chat": {
+    "defaultMessage": "Ngữ cảnh trao đổi từ Team · {header}:\n{body}\n\nHãy hỗ trợ xử lý theo nội dung này.",
+    "description": "Prompt when forwarding team chat message to AI"
+  },
+  "shell.deskui.ba.ai-prompt-q": {
+    "defaultMessage": "Ngữ cảnh câu hỏi từ Team · {header}:\n{body}\n\nHãy phân tích phương án kỹ thuật phù hợp.",
+    "description": "Prompt when forwarding team question to AI"
+  },
+  "shell.deskui.ba.ai-prompt-q-opts": {
+    "defaultMessage": "Ngữ cảnh câu hỏi từ Team · {header}:\n{body}\nPhương án: {opts}\n\nHãy phân tích phương án kỹ thuật phù hợp.",
+    "description": "Prompt when forwarding team question with options to AI"
   },
   "shell.deskui.ba.back-login": {
     "defaultMessage": "← Đăng nhập",
@@ -2007,9 +3335,25 @@
     "defaultMessage": "Không thể sao chép tự động. Vui lòng cấp quyền clipboard.",
     "description": "Clipboard permission error"
   },
+  "shell.deskui.ba.err-fs-perm": {
+    "defaultMessage": "Không đủ quyền truy cập dữ liệu này trên Firestore.",
+    "description": "Readable Firestore permission error"
+  },
+  "shell.deskui.ba.err-fs-perm-short": {
+    "defaultMessage": "Không đủ quyền truy cập Firestore.",
+    "description": "Short Firestore permission error"
+  },
   "shell.deskui.ba.err-meet": {
     "defaultMessage": "Link Google Meet: {url}",
     "description": "Fallback Meet link display error"
+  },
+  "shell.deskui.ba.err-popup-blocked": {
+    "defaultMessage": "Trình duyệt đã chặn cửa sổ đăng nhập. Vui lòng cho phép popup.",
+    "description": "Google sign-in popup blocked error"
+  },
+  "shell.deskui.ba.err-popup-closed": {
+    "defaultMessage": "Bạn đã đóng cửa sổ đăng nhập Google.",
+    "description": "Google sign-in popup closed error"
   },
   "shell.deskui.ba.err-sub": {
     "defaultMessage": "Vui lòng thử tải lại widget.",
@@ -2271,6 +3615,10 @@
     "defaultMessage": "Duyệt nhanh Gate",
     "description": "Summary label approve gates"
   },
+  "shell.deskui.bulk.a-auto-assign": {
+    "defaultMessage": "Tự phân công thông minh",
+    "description": "Execution summary label for smart batch auto-assignment"
+  },
   "shell.deskui.bulk.a-cancel": {
     "defaultMessage": "Hủy task hàng chờ",
     "description": "Summary label cancel queued"
@@ -2294,6 +3642,30 @@
   "shell.deskui.bulk.approve-gates": {
     "defaultMessage": "Duyệt hết Gate",
     "description": "Button approve all gates"
+  },
+  "shell.deskui.bulk.auto-assign-queued": {
+    "defaultMessage": "Tự phân công thông minh hàng chờ",
+    "description": "One-click action button to preview smart auto-assignment for queued tasks"
+  },
+  "shell.deskui.bulk.auto-plan-apply": {
+    "defaultMessage": "Áp dụng ({n})",
+    "description": "Button to execute smart batch auto-assignment plan"
+  },
+  "shell.deskui.bulk.auto-plan-close": {
+    "defaultMessage": "Đóng",
+    "description": "Button to dismiss smart batch auto-assignment preview"
+  },
+  "shell.deskui.bulk.auto-plan-empty": {
+    "defaultMessage": "Chưa có task chờ hoặc bot sẵn sàng để phân công.",
+    "description": "Empty state text inside smart batch auto-assign preview"
+  },
+  "shell.deskui.bulk.auto-plan-head": {
+    "defaultMessage": "Kế hoạch phân công thông minh ({n} task)",
+    "description": "Heading for smart batch auto-assign preview plan"
+  },
+  "shell.deskui.bulk.auto-plan-meta": {
+    "defaultMessage": "Khớp {score}% · {exp}% CM · {load}% tải",
+    "description": "Compact score summary on a planned queued task assignment"
   },
   "shell.deskui.bulk.busy": {
     "defaultMessage": "Đang thực thi đồng loạt…",
@@ -2359,6 +3731,10 @@
     "defaultMessage": "Thao tác 1 chạm",
     "description": "Section title 1-click operations"
   },
+  "shell.deskui.bulk.open-workload": {
+    "defaultMessage": "Tải bot & chuyên môn",
+    "description": "Button to open bot workload & domain specialization panel"
+  },
   "shell.deskui.bulk.p-all": {
     "defaultMessage": "Tất cả",
     "description": "Preset chip all"
@@ -2390,6 +3766,46 @@
   "shell.deskui.bulk.pill-title": {
     "defaultMessage": "Mở bảng thực thi lệnh nhanh hàng loạt (Alt+B)",
     "description": "Collapsed pill tooltip"
+  },
+  "shell.deskui.bulk.rec-auto-best": {
+    "defaultMessage": "Tự chọn tối ưu",
+    "description": "Button to automatically select the highest-ranked available bot"
+  },
+  "shell.deskui.bulk.rec-blocked": {
+    "defaultMessage": "Đang kẹt gate",
+    "description": "Warning label when a candidate bot is blocked on a gate"
+  },
+  "shell.deskui.bulk.rec-breakdown": {
+    "defaultMessage": "Chuyên môn {exp}% · Tải {load}%",
+    "description": "Expertise and load sub-scores for a recommended bot"
+  },
+  "shell.deskui.bulk.rec-dispatch": {
+    "defaultMessage": "Giao ngay",
+    "description": "Direct 1-click dispatch button to a recommended bot"
+  },
+  "shell.deskui.bulk.rec-hint": {
+    "defaultMessage": "Chấm điểm theo 60% chuyên môn · 40% tải hiện tại",
+    "description": "Short formula note for smart bot ranking"
+  },
+  "shell.deskui.bulk.rec-pick": {
+    "defaultMessage": "Chọn bot này",
+    "description": "Button to select the recommended bot"
+  },
+  "shell.deskui.bulk.rec-score": {
+    "defaultMessage": "Khớp {score}%",
+    "description": "Composite recommendation score badge"
+  },
+  "shell.deskui.bulk.rec-selected": {
+    "defaultMessage": "Đã chọn",
+    "description": "Badge when recommended bot is currently selected"
+  },
+  "shell.deskui.bulk.rec-title": {
+    "defaultMessage": "Gợi ý bot tối ưu",
+    "description": "Smart bot recommendation banner heading"
+  },
+  "shell.deskui.bulk.rec-top-aria": {
+    "defaultMessage": "Gợi ý số 1 ({score}%)",
+    "description": "Tooltip for top-ranked bot toggle chip"
   },
   "shell.deskui.bulk.reset-pos": {
     "defaultMessage": "Đặt lại",
@@ -2435,6 +3851,10 @@
     "defaultMessage": "Đã duyệt {ok}/{total} gate chờ.",
     "description": "Toast after approving gates"
   },
+  "shell.deskui.bulk.t-auto-assign": {
+    "defaultMessage": "Đã tự phân công thông minh {ok}/{total} task chờ.",
+    "description": "Toast after applying smart batch auto-assignment plan"
+  },
   "shell.deskui.bulk.t-cancel": {
     "defaultMessage": "Đã hủy {ok}/{total} task chờ.",
     "description": "Toast after cancelling queued tasks"
@@ -2463,6 +3883,10 @@
     "defaultMessage": "Duyệt Gates",
     "description": "Bulk action label approve gates"
   },
+  "shell.deskui.bulkw.act-auto-assign": {
+    "defaultMessage": "Phân công bot",
+    "description": "Bulk action label auto-assign bots"
+  },
   "shell.deskui.bulkw.act-cancel": {
     "defaultMessage": "Hủy hàng chờ",
     "description": "Bulk action label cancel queued"
@@ -2482,6 +3906,10 @@
   "shell.deskui.bulkw.btn-approve": {
     "defaultMessage": "Duyệt gates ({n})",
     "description": "Approve gates button"
+  },
+  "shell.deskui.bulkw.btn-auto-assign": {
+    "defaultMessage": "⚡ Phân công bot ({n})",
+    "description": "Auto-assign queued tasks button"
   },
   "shell.deskui.bulkw.btn-cancel": {
     "defaultMessage": "Hủy chờ ({n})",
@@ -2579,6 +4007,10 @@
     "defaultMessage": "Gate chờ duyệt",
     "description": "Command palette gate group label"
   },
+  "shell.deskui.cmd.group-preset": {
+    "defaultMessage": "Bộ tab mẫu",
+    "description": "Command palette task chat preset group label"
+  },
   "shell.deskui.cmd.group-task": {
     "defaultMessage": "Task",
     "description": "Command palette task group label"
@@ -2587,9 +4019,21 @@
     "defaultMessage": "Ticket",
     "description": "Command palette ticket group label"
   },
+  "shell.deskui.cmd.hint-nav": {
+    "defaultMessage": "↑↓ chọn · Enter mở · Esc đóng",
+    "description": "Keyboard navigation footer hint in command palette"
+  },
   "shell.deskui.cmd.placeholder": {
-    "defaultMessage": "Tìm nhanh bot, task, gate, ticket hoặc lệnh…",
+    "defaultMessage": "Tìm nhanh bot, task, gate, ticket, preset hoặc lệnh…",
     "description": "Command palette input placeholder"
+  },
+  "shell.deskui.cmd.preset-default": {
+    "defaultMessage": "Mặc định",
+    "description": "Tag for default startup preset inside command palette"
+  },
+  "shell.deskui.cmd.preset-meta": {
+    "defaultMessage": "{n} tab · mở nhanh trên lưới làm việc",
+    "description": "Subtitle for task chat preset item in command palette"
   },
   "shell.deskui.jira.auto-label": {
     "defaultMessage": "Tự động sync",
@@ -2618,6 +4062,18 @@
   "shell.deskui.jira.dispatch": {
     "defaultMessage": "Giao AI",
     "description": "Send Jira issue to AI button"
+  },
+  "shell.deskui.jira.dp-assignee": {
+    "defaultMessage": "Phụ trách: {assignee}",
+    "description": "Jira dispatch prompt assignee line"
+  },
+  "shell.deskui.jira.dp-status": {
+    "defaultMessage": "Trạng thái: {status} · Ưu tiên: {priority}",
+    "description": "Jira dispatch prompt status line"
+  },
+  "shell.deskui.jira.dp-title": {
+    "defaultMessage": "Xử lý task Jira {key}: {summary}",
+    "description": "Jira dispatch prompt title line"
   },
   "shell.deskui.jira.empty-nojwt-desc": {
     "defaultMessage": "Đặt biến môi trường AGENTOS_RAI_MCP_JWT trên máy chủ (tùy chọn AGENTOS_RAI_MCP_URL & AGENTOS_RAI_JIRA_TOOL), sau đó bấm Sync ngay.",
@@ -3163,17 +4619,49 @@
     "defaultMessage": "Đóng",
     "description": "Button"
   },
+  "shell.heal.closing": {
+    "defaultMessage": "Đang đóng…",
+    "description": "Dismissing watchdog finding state"
+  },
+  "shell.heal.dismiss": {
+    "defaultMessage": "Bỏ qua",
+    "description": "Dismiss watchdog finding button"
+  },
   "shell.heal.empty": {
     "defaultMessage": "Tuyệt vời! Không có bot nào bị kẹt hoặc cảnh báo watchdog cần xử lý.",
     "description": "Empty"
+  },
+  "shell.heal.err-finding": {
+    "defaultMessage": "Không xử lý được cảnh báo watchdog.",
+    "description": "Error resolving watchdog finding"
+  },
+  "shell.heal.err-heal": {
+    "defaultMessage": "Không thể phục hồi bot lúc này.",
+    "description": "Error healing bot"
+  },
+  "shell.heal.gate-needs-you": {
+    "defaultMessage": "{n} gate Cần bạn",
+    "description": "Pending gate count needing user"
   },
   "shell.heal.healing": {
     "defaultMessage": "Đang phục hồi…",
     "description": "State"
   },
+  "shell.heal.open-gate": {
+    "defaultMessage": "Mở chat duyệt",
+    "description": "Open chat approve gate button"
+  },
+  "shell.heal.open-gate-arrow": {
+    "defaultMessage": "Mở chat để duyệt →",
+    "description": "Open chat to approve gate CTA"
+  },
   "shell.heal.resolve": {
     "defaultMessage": "Chạy lại phase",
     "description": "Button"
+  },
+  "shell.heal.running-phase": {
+    "defaultMessage": "Đang chạy…",
+    "description": "Retrying watchdog phase state"
   },
   "shell.heal.subtitle": {
     "defaultMessage": "Kiểm tra bot bị chặn hoặc lỗi, tự động giao chạy lại task thật qua Orca hoặc xử lý cảnh báo Watchdog.",
@@ -4223,9 +5711,497 @@
     "defaultMessage": "Quản lý người dùng",
     "description": "Mục quản lý user (admin)"
   },
+  "shell.showcase.auth-chk1": {
+    "defaultMessage": "Thêm lock theo userId với TTL 3 giây",
+    "description": "Mục checklist AUTH 1"
+  },
+  "shell.showcase.auth-chk2": {
+    "defaultMessage": "Grace window 5s cho token vừa rotate",
+    "description": "Mục checklist AUTH 2"
+  },
+  "shell.showcase.auth-chk3": {
+    "defaultMessage": "Kiểm thử 50 request đồng thời không rớt session",
+    "description": "Mục checklist AUTH 3"
+  },
+  "shell.showcase.auth-msg1": {
+    "defaultMessage": "Khi 2 tab trình duyệt cùng gửi refresh token hết hạn, tab thứ hai làm mất hiệu lực session mới. Cần thêm mutex theo userId hoặc cửa sổ ân hạn 10s.",
+    "description": "Tin nhắn 1 AUTH-189"
+  },
+  "shell.showcase.auth-msg2": {
+    "defaultMessage": "Dùng Redis lock ngắn 3s kèm grace window 5s để giữ đơn giản và không thêm bảng mới. Báo kết quả test song song nhé.",
+    "description": "Tin nhắn 2 AUTH-189"
+  },
+  "shell.showcase.auth-msg3": {
+    "defaultMessage": "Đã chạy 50 request refresh đồng thời — 0 session bị đăng xuất nhầm. Đã chuẩn bị patch sẵn sàng kiểm tra.",
+    "description": "Tin nhắn 3 AUTH-189"
+  },
+  "shell.showcase.auth-scratch": {
+    "defaultMessage": "Nhớ kiểm tra thêm luồng logout toàn thiết bị để không giữ lại token cũ trong cache grace window.",
+    "description": "Nội dung scratchpad AUTH"
+  },
+  "shell.showcase.ch1-action": {
+    "defaultMessage": "08:45 · Minh mở Home và quét ngay cụm Today Triage ở trên cùng: thấy 1 lệnh cần duyệt migration, 1 test webhook thất bại và 1 tác vụ xác thực đang bị chặn.",
+    "description": "Mô tả hành động bước 1"
+  },
+  "shell.showcase.ch1-title": {
+    "defaultMessage": "Mở ngày mới",
+    "description": "Tiêu đề bước 1"
+  },
+  "shell.showcase.ch2-action": {
+    "defaultMessage": "09:05 · Ngay trong Today Triage, Minh bấm Duyệt lệnh migration và bấm Thử lại cho test webhook. Hàng chờ tắc nghẽn được giải tỏa chỉ sau 2 cú nhấp.",
+    "description": "Mô tả hành động bước 2"
+  },
+  "shell.showcase.ch2-title": {
+    "defaultMessage": "Duyệt & xử lý nhanh",
+    "description": "Tiêu đề bước 2"
+  },
+  "shell.showcase.ch3-action": {
+    "defaultMessage": "10:15 · Minh chuyển sang Work với 2 panel song song (PAY-412 và AUTH-189). Mỗi panel gom gọn thành 3 tab: Chat, Context & Note, Diff & Log.",
+    "description": "Mô tả hành động bước 3"
+  },
+  "shell.showcase.ch3-title": {
+    "defaultMessage": "Vào khung Task Chat",
+    "description": "Tiêu đề bước 3"
+  },
+  "shell.showcase.ch4-action": {
+    "defaultMessage": "11:30 · Trong tab Context & Note của PAY-412, Minh kiểm tra repo, branch, liên kết PR, tick tiến độ Checklist và ghi lưu ý idempotency vào Scratchpad.",
+    "description": "Mô tả hành động bước 4"
+  },
+  "shell.showcase.ch4-title": {
+    "defaultMessage": "Ghi chú ngữ cảnh",
+    "description": "Tiêu đề bước 4"
+  },
+  "shell.showcase.ch5-action": {
+    "defaultMessage": "14:00 · Minh mở tab Diff & Log để duyệt trực tiếp phần code retry backoff của dispatcher.ts và xem log test chuyển từ lỗi timeout sang đạt.",
+    "description": "Mô tả hành động bước 5"
+  },
+  "shell.showcase.ch5-title": {
+    "defaultMessage": "Soi Diff & Log lỗi",
+    "description": "Tiêu đề bước 5"
+  },
+  "shell.showcase.ch6-action": {
+    "defaultMessage": "15:10 · Gặp bug race condition khó ở AUTH-189, Minh bật Focus Mode để mở rộng toàn màn hình một panel duy nhất (nhấn Esc để thoát bất cứ lúc nào).",
+    "description": "Mô tả hành động bước 6"
+  },
+  "shell.showcase.ch6-title": {
+    "defaultMessage": "Bật Focus Mode",
+    "description": "Tiêu đề bước 6"
+  },
+  "shell.showcase.ch7-action": {
+    "defaultMessage": "17:15 · Cuối ngày trên Home, Minh chép nhanh lệnh test từ Snippets, rà lại Standup tổng hợp tự động từ task/commit thật trong phiên và bấm Chép Markdown.",
+    "description": "Mô tả hành động bước 7"
+  },
+  "shell.showcase.ch7-title": {
+    "defaultMessage": "Tổng kết Standup",
+    "description": "Tiêu đề bước 7"
+  },
+  "shell.showcase.chat-auto-reply": {
+    "defaultMessage": "Đã tiếp nhận chỉ dẫn và cập nhật kế hoạch thực thi cho nhánh hiện tại.",
+    "description": "Phản hồi mô phỏng khi người xem tự gửi tin nhắn"
+  },
+  "shell.showcase.chat-ph": {
+    "defaultMessage": "Nhắn chỉ dẫn tiếp theo cho trợ lý kỹ thuật…",
+    "description": "Placeholder ô nhập chat"
+  },
+  "shell.showcase.chat-send": {
+    "defaultMessage": "Gửi",
+    "description": "Nút gửi tin nhắn chat"
+  },
+  "shell.showcase.commits-title": {
+    "defaultMessage": "Commit gần đây",
+    "description": "Tiêu đề widget Git Commits"
+  },
+  "shell.showcase.ctx-branch": {
+    "defaultMessage": "Nhánh Git",
+    "description": "Nhãn branch"
+  },
+  "shell.showcase.ctx-checklist": {
+    "defaultMessage": "Checklist ({done}/{total})",
+    "description": "Tiêu đề checklist"
+  },
+  "shell.showcase.ctx-pr": {
+    "defaultMessage": "Pull Request",
+    "description": "Nhãn PR"
+  },
+  "shell.showcase.ctx-repo": {
+    "defaultMessage": "Kho mã nguồn",
+    "description": "Nhãn repo"
+  },
+  "shell.showcase.ctx-scratchpad": {
+    "defaultMessage": "Scratchpad theo task",
+    "description": "Tiêu đề scratchpad"
+  },
+  "shell.showcase.ctx-scratchpad-hint": {
+    "defaultMessage": "Có thể gõ thử — chỉ lưu trong phiên mô phỏng",
+    "description": "Gợi ý scratchpad"
+  },
+  "shell.showcase.dev-role": {
+    "defaultMessage": "Kỹ sư Full-Stack · checkout-service",
+    "description": "Vai trò kỹ sư mô phỏng"
+  },
+  "shell.showcase.diff-heading": {
+    "defaultMessage": "Thay đổi mã nguồn",
+    "description": "Tiêu đề khối diff"
+  },
+  "shell.showcase.exit": {
+    "defaultMessage": "Bàn làm việc thật",
+    "description": "Liên kết quay lại bàn làm việc thật"
+  },
+  "shell.showcase.focus-enter": {
+    "defaultMessage": "Focus",
+    "description": "Nút bật Focus Mode trên panel"
+  },
+  "shell.showcase.focus-exit": {
+    "defaultMessage": "Thoát Focus (Esc)",
+    "description": "Nút thoát Focus Mode"
+  },
+  "shell.showcase.gate1-q": {
+    "defaultMessage": "Cho phép chạy migration thêm cột idempotency_key vào bảng webhook_deliveries?",
+    "description": "Câu hỏi gate 1"
+  },
+  "shell.showcase.isolated": {
+    "defaultMessage": "Dữ liệu mô phỏng riêng biệt · Không ghi vào dữ liệu thật",
+    "description": "Ghi chú ngắn rằng trang mô phỏng cô lập hoàn toàn"
+  },
+  "shell.showcase.log-fail": {
+    "defaultMessage": "LỖI",
+    "description": "Nhãn test fail"
+  },
+  "shell.showcase.log-heading": {
+    "defaultMessage": "Log kiểm thử gần nhất",
+    "description": "Tiêu đề khối log"
+  },
+  "shell.showcase.log-info": {
+    "defaultMessage": "INFO",
+    "description": "Nhãn dòng log thông tin"
+  },
+  "shell.showcase.log-pass": {
+    "defaultMessage": "ĐẠT",
+    "description": "Nhãn test pass"
+  },
+  "shell.showcase.mode-tag": {
+    "defaultMessage": "Mô phỏng nhân viên",
+    "description": "Nhãn chế độ mô phỏng trên thanh trên"
+  },
+  "shell.showcase.nav-focus": {
+    "defaultMessage": "Focus",
+    "description": "Tab xem Focus Mode trong mô phỏng"
+  },
+  "shell.showcase.nav-home": {
+    "defaultMessage": "Trang chủ",
+    "description": "Tab xem Home trong mô phỏng"
+  },
+  "shell.showcase.nav-work": {
+    "defaultMessage": "Công việc",
+    "description": "Tab xem Work trong mô phỏng"
+  },
+  "shell.showcase.next": {
+    "defaultMessage": "Tiếp",
+    "description": "Nút sang mốc tiếp theo"
+  },
+  "shell.showcase.pause": {
+    "defaultMessage": "Tạm dừng",
+    "description": "Nút tạm dừng tự động chạy"
+  },
+  "shell.showcase.pay-chk1": {
+    "defaultMessage": "Chặn retry cho HTTP 4xx (trừ 429)",
+    "description": "Mục checklist PAY 1"
+  },
+  "shell.showcase.pay-chk2": {
+    "defaultMessage": "Đính kèm Idempotency-Key theo deliveryId",
+    "description": "Mục checklist PAY 2"
+  },
+  "shell.showcase.pay-chk3": {
+    "defaultMessage": "Xác nhận log test pass trên CI",
+    "description": "Mục checklist PAY 3"
+  },
+  "shell.showcase.pay-msg1": {
+    "defaultMessage": "Đã tái hiện lỗi duplicate delivery khi đối tác trả 502. Đề xuất thêm exponential backoff có jitter tối đa 5 lần và gửi header Idempotency-Key cố định theo deliveryId.",
+    "description": "Tin nhắn 1 PAY-412"
+  },
+  "shell.showcase.pay-msg2": {
+    "defaultMessage": "Ổn đấy. Giữ giới hạn timeout mỗi lần gọi ở 4s và không retry với mã 4xx (trừ 429). Viết thêm test kiểm tra thứ tự jitter.",
+    "description": "Tin nhắn 2 PAY-412"
+  },
+  "shell.showcase.pay-msg3": {
+    "defaultMessage": "Đã sửa xong dispatcher.ts, thêm test 429/502 và cập nhật diff bên tab Diff & Log. Đợi bạn xem qua trước khi merge PR #412.",
+    "description": "Tin nhắn 3 PAY-412"
+  },
+  "shell.showcase.pay-scratch": {
+    "defaultMessage": "Lưu ý với đối tác VNPay: nếu nhận 502 liên tiếp 3 lần thì đẩy vào dead-letter queue và bắn cảnh báo Slack #payments-oncall.",
+    "description": "Nội dung scratchpad PAY"
+  },
+  "shell.showcase.play": {
+    "defaultMessage": "Chạy tự động",
+    "description": "Nút bắt đầu chạy tự động các bước"
+  },
+  "shell.showcase.prev": {
+    "defaultMessage": "Trước",
+    "description": "Nút lùi về mốc trước"
+  },
+  "shell.showcase.reset": {
+    "defaultMessage": "Đặt lại",
+    "description": "Nút đặt lại kịch bản về 08:45"
+  },
+  "shell.showcase.snippet-all": {
+    "defaultMessage": "Tất cả",
+    "description": "Filter tất cả nhóm snippet"
+  },
+  "shell.showcase.snippet-copied": {
+    "defaultMessage": "Đã chép",
+    "description": "Trạng thái sau khi chép"
+  },
+  "shell.showcase.snippet-copy": {
+    "defaultMessage": "Chép",
+    "description": "Nút chép lệnh"
+  },
+  "shell.showcase.snippets-empty": {
+    "defaultMessage": "Không có lệnh nào khớp từ khóa.",
+    "description": "Trạng thái rỗng khi lọc snippet"
+  },
+  "shell.showcase.snippets-search": {
+    "defaultMessage": "Tìm lệnh…",
+    "description": "Placeholder tìm kiếm snippet"
+  },
+  "shell.showcase.snippets-title": {
+    "defaultMessage": "Command Snippets",
+    "description": "Tiêu đề widget Command Snippets"
+  },
+  "shell.showcase.speed": {
+    "defaultMessage": "Tốc độ {rate}",
+    "description": "Nhãn tốc độ chạy mô phỏng"
+  },
+  "shell.showcase.standup-active": {
+    "defaultMessage": "Đang xử lý",
+    "description": "Mục đang xử lý"
+  },
+  "shell.showcase.standup-blockers": {
+    "defaultMessage": "Vướng mắc",
+    "description": "Mục vướng mắc"
+  },
+  "shell.showcase.standup-commits": {
+    "defaultMessage": "{n} commit hôm nay",
+    "description": "Số commit trong ngày"
+  },
+  "shell.showcase.standup-copied": {
+    "defaultMessage": "Đã chép Markdown",
+    "description": "Thông báo đã chép markdown"
+  },
+  "shell.showcase.standup-copy-md": {
+    "defaultMessage": "Chép Markdown",
+    "description": "Nút chép báo cáo markdown"
+  },
+  "shell.showcase.standup-default-note": {
+    "defaultMessage": "Sáng mai review PR #415 metric retry và theo dõi tỷ lệ 502 trên staging.",
+    "description": "Ghi chú standup mặc định"
+  },
+  "shell.showcase.standup-done": {
+    "defaultMessage": "Đã xong",
+    "description": "Mục đã xong"
+  },
+  "shell.showcase.standup-empty-item": {
+    "defaultMessage": "Không có",
+    "description": "Nhãn trống trong standup"
+  },
+  "shell.showcase.standup-note-label": {
+    "defaultMessage": "Ghi chú thêm cho ngày mai",
+    "description": "Nhãn ghi chú standup"
+  },
+  "shell.showcase.standup-title": {
+    "defaultMessage": "Tổng kết Standup",
+    "description": "Tiêu đề widget Standup"
+  },
+  "shell.showcase.status-active": {
+    "defaultMessage": "Đang làm",
+    "description": "Trạng thái panel đang làm"
+  },
+  "shell.showcase.status-blocked": {
+    "defaultMessage": "Cần rà soát",
+    "description": "Trạng thái panel cần rà soát"
+  },
+  "shell.showcase.status-done": {
+    "defaultMessage": "Sẵn sàng merge",
+    "description": "Trạng thái panel hoàn tất"
+  },
+  "shell.showcase.step-counter": {
+    "defaultMessage": "Bước {current} / {total}",
+    "description": "Bộ đếm bước kịch bản"
+  },
+  "shell.showcase.tab-chat": {
+    "defaultMessage": "Chat",
+    "description": "Tab Chat trong panel"
+  },
+  "shell.showcase.tab-context": {
+    "defaultMessage": "Context & Note",
+    "description": "Tab Context & Note trong panel"
+  },
+  "shell.showcase.tab-diff": {
+    "defaultMessage": "Diff & Log",
+    "description": "Tab Diff & Log trong panel"
+  },
+  "shell.showcase.task-auth": {
+    "defaultMessage": "AUTH-189 · Khắc phục race condition refresh token",
+    "description": "Tiêu đề task AUTH-189"
+  },
+  "shell.showcase.task-failed": {
+    "defaultMessage": "webhook-retry-backoff integration test",
+    "description": "Tiêu đề test bị lỗi"
+  },
+  "shell.showcase.task-pay": {
+    "defaultMessage": "PAY-412 · Retry backoff webhook thanh toán",
+    "description": "Tiêu đề task PAY-412"
+  },
+  "shell.showcase.task-q1": {
+    "defaultMessage": "PAY-415 · Bổ sung metric tỷ lệ retry theo đối tác",
+    "description": "Tiêu đề task hàng chờ 1"
+  },
+  "shell.showcase.task-q2": {
+    "defaultMessage": "DOCS-92 · Cập nhật hướng dẫn xác minh chữ ký webhook",
+    "description": "Tiêu đề task hàng chờ 2"
+  },
+  "shell.showcase.task-q3": {
+    "defaultMessage": "CORE-304 · Dọn feature flag legacy checkout v1",
+    "description": "Tiêu đề task hàng chờ 3"
+  },
+  "shell.showcase.toast-approved": {
+    "defaultMessage": "Đã duyệt lệnh migration — bảng webhook_deliveries sẵn sàng.",
+    "description": "Thông báo sau khi duyệt gate"
+  },
+  "shell.showcase.toast-rejected": {
+    "defaultMessage": "Đã từ chối lệnh — trả về cho worker điều chỉnh.",
+    "description": "Thông báo sau khi từ chối gate"
+  },
+  "shell.showcase.toast-retried": {
+    "defaultMessage": "Đã gửi lại test webhook-retry-backoff sang hàng đang chạy.",
+    "description": "Thông báo sau khi thử lại task"
+  },
+  "shell.showcase.todo-1": {
+    "defaultMessage": "Duyệt migration idempotency_key trước 09:30",
+    "description": "Todo 1"
+  },
+  "shell.showcase.todo-2": {
+    "defaultMessage": "Kiểm tra lại alert retry với team backend",
+    "description": "Todo 2"
+  },
+  "shell.showcase.todo-3": {
+    "defaultMessage": "Gửi báo cáo Standup cuối ngày",
+    "description": "Todo 3"
+  },
+  "shell.showcase.todo-add-btn": {
+    "defaultMessage": "Thêm",
+    "description": "Nút thêm việc"
+  },
+  "shell.showcase.todo-add-ph": {
+    "defaultMessage": "Thêm việc cần nhớ…",
+    "description": "Placeholder thêm việc"
+  },
+  "shell.showcase.todo-title": {
+    "defaultMessage": "Checklist cá nhân",
+    "description": "Tiêu đề widget Checklist"
+  },
+  "shell.showcase.triage-approve": {
+    "defaultMessage": "Duyệt",
+    "description": "Nút duyệt lệnh"
+  },
+  "shell.showcase.triage-col-action": {
+    "defaultMessage": "Cần bạn xử lý ({n})",
+    "description": "Cột cần xử lý"
+  },
+  "shell.showcase.triage-col-active": {
+    "defaultMessage": "Đang chạy ({n})",
+    "description": "Cột đang chạy"
+  },
+  "shell.showcase.triage-col-next": {
+    "defaultMessage": "Tiếp theo ({n})",
+    "description": "Cột tiếp theo"
+  },
+  "shell.showcase.triage-empty-action": {
+    "defaultMessage": "Không còn việc gấp đang chờ bạn.",
+    "description": "Trạng thái trống cột cần xử lý"
+  },
+  "shell.showcase.triage-heading": {
+    "defaultMessage": "Today Triage · Ưu tiên trong ngày",
+    "description": "Tiêu đề băng Today Triage"
+  },
+  "shell.showcase.triage-open": {
+    "defaultMessage": "Mở panel",
+    "description": "Nút mở panel task"
+  },
+  "shell.showcase.triage-reject": {
+    "defaultMessage": "Từ chối",
+    "description": "Nút từ chối lệnh"
+  },
+  "shell.showcase.triage-resolved": {
+    "defaultMessage": "Đã xử lý {n} mục trong phiên này",
+    "description": "Thông báo số mục đã giải quyết"
+  },
+  "shell.showcase.triage-retry": {
+    "defaultMessage": "Thử lại",
+    "description": "Nút thử lại tác vụ lỗi"
+  },
+  "shell.showcase.triage-summary": {
+    "defaultMessage": "{attention} cần xử lý · {active} đang chạy · {queued} tiếp theo",
+    "description": "Tóm tắt số lượng Triage"
+  },
+  "shell.showcase.triage-tag-active": {
+    "defaultMessage": "Đang thực thi",
+    "description": "Nhãn đang chạy"
+  },
+  "shell.showcase.triage-tag-blocked": {
+    "defaultMessage": "Đang chờ",
+    "description": "Nhãn loại bị chặn"
+  },
+  "shell.showcase.triage-tag-failed": {
+    "defaultMessage": "Lỗi test",
+    "description": "Nhãn loại lỗi test"
+  },
+  "shell.showcase.triage-tag-gate": {
+    "defaultMessage": "Duyệt lệnh",
+    "description": "Nhãn loại gate"
+  },
+  "shell.showcase.triage-tag-queued": {
+    "defaultMessage": "Hàng chờ",
+    "description": "Nhãn tiếp theo"
+  },
+  "shell.showcase.type-bug": {
+    "defaultMessage": "Sửa lỗi",
+    "description": "Loại việc bug"
+  },
+  "shell.showcase.type-feat": {
+    "defaultMessage": "Tính năng",
+    "description": "Loại việc feature"
+  },
+  "shell.telemetry.active": {
+    "defaultMessage": "Task active:",
+    "description": "Telemetry active tasks label"
+  },
+  "shell.telemetry.close": {
+    "defaultMessage": "Đóng Telemetry",
+    "description": "Close telemetry PiP tooltip"
+  },
   "shell.telemetry.nav": {
     "defaultMessage": "Telemetry",
     "description": "Nút bật tắt cửa sổ thông số Telemetry Live"
+  },
+  "shell.telemetry.projects": {
+    "defaultMessage": "Dự án: {n}",
+    "description": "Telemetry active projects count"
+  },
+  "shell.telemetry.queued": {
+    "defaultMessage": "Hàng đợi:",
+    "description": "Telemetry queued tasks label"
+  },
+  "shell.telemetry.running": {
+    "defaultMessage": "Đang chạy:",
+    "description": "Telemetry running bots label"
+  },
+  "shell.telemetry.running-unit": {
+    "defaultMessage": "{n} bot",
+    "description": "Telemetry running bots count"
+  },
+  "shell.telemetry.waiting": {
+    "defaultMessage": "Chờ / Gate:",
+    "description": "Telemetry waiting gates label"
   },
   "shell.ticket.cancel": {
     "defaultMessage": "Bỏ",
@@ -4246,6 +6222,14 @@
   "shell.ticket.new": {
     "defaultMessage": "Tạo ticket",
     "description": "Nút mở form tạo ticket harness"
+  },
+  "shell.ticket.rec-heading": {
+    "defaultMessage": "Gợi ý bot tối ưu cho ticket này",
+    "description": "Tiêu đề gợi ý phân công bot trong modal tạo ticket"
+  },
+  "shell.ticket.rec-score": {
+    "defaultMessage": "Khớp {score}%",
+    "description": "Điểm phù hợp của bot được gợi ý"
   },
   "shell.ticket.repo": {
     "defaultMessage": "Repo",
@@ -4323,17 +6307,97 @@
     "defaultMessage": "Task thất bại",
     "description": "Tiêu đề thông báo live khi task vừa thất bại"
   },
+  "shell.view.loading": {
+    "defaultMessage": "Đang tải màn hình…",
+    "description": "Thông báo chờ khi tải lười các màn hình phụ"
+  },
   "shell.wh.add": {
     "defaultMessage": "+ Thêm Webhook",
     "description": "Button"
+  },
+  "shell.wh.admin-only": {
+    "defaultMessage": "Chỉ tài khoản quản trị (admin) mới có quyền thêm, sửa hoặc gửi thử webhook.",
+    "description": "Read-only admin notice"
+  },
+  "shell.wh.all-events": {
+    "defaultMessage": "Tất cả sự kiện",
+    "description": "All events select option"
+  },
+  "shell.wh.conn-error": {
+    "defaultMessage": "Lỗi kết nối",
+    "description": "Webhook connection error fallback"
   },
   "shell.wh.del": {
     "defaultMessage": "Xoá",
     "description": "Button"
   },
+  "shell.wh.disable": {
+    "defaultMessage": "Tắt",
+    "description": "Disable webhook button"
+  },
   "shell.wh.empty": {
     "defaultMessage": "Chưa cấu hình webhook nào.",
     "description": "Empty"
+  },
+  "shell.wh.enable": {
+    "defaultMessage": "Bật",
+    "description": "Enable webhook button"
+  },
+  "shell.wh.err-add": {
+    "defaultMessage": "Không thể thêm webhook",
+    "description": "Error adding webhook"
+  },
+  "shell.wh.err-delete": {
+    "defaultMessage": "Không thể xoá webhook",
+    "description": "Error deleting webhook"
+  },
+  "shell.wh.err-load": {
+    "defaultMessage": "Không tải được danh sách webhook",
+    "description": "Error loading webhooks"
+  },
+  "shell.wh.err-ping": {
+    "defaultMessage": "Test ping thất bại",
+    "description": "Error pinging webhook"
+  },
+  "shell.wh.err-update": {
+    "defaultMessage": "Không thể cập nhật webhook",
+    "description": "Error updating webhook"
+  },
+  "shell.wh.events-label": {
+    "defaultMessage": "Sự kiện: {events}",
+    "description": "Webhook subscribed events label"
+  },
+  "shell.wh.last-ping": {
+    "defaultMessage": "Ping cuối: {time}",
+    "description": "Webhook last ping time"
+  },
+  "shell.wh.loading": {
+    "defaultMessage": "Đang tải cấu hình webhook…",
+    "description": "Loading webhooks text"
+  },
+  "shell.wh.never-tested": {
+    "defaultMessage": "Chưa thử",
+    "description": "Webhook never pinged yet"
+  },
+  "shell.wh.ok-deleted": {
+    "defaultMessage": "Đã xoá webhook.",
+    "description": "Webhook deleted success feedback"
+  },
+  "shell.wh.ok-ping": {
+    "defaultMessage": "Test ping thành công (HTTP {status})!",
+    "description": "Webhook test ping success feedback"
+  },
+  "shell.wh.ok-saved": {
+    "defaultMessage": "Đã lưu webhook lên máy chủ!",
+    "description": "Webhook saved success feedback"
+  },
+  "shell.wh.saving": {
+    "defaultMessage": "Đang lưu…",
+    "description": "Saving webhook button state"
+  },
+  "shell.wh.sending": {
+    "defaultMessage": "Đang gửi…",
+    "description": "Sending test ping state"
   },
   "shell.wh.subtitle": {
     "defaultMessage": "Đẩy sự kiện thời gian thực (task hoàn thành, gate chờ, tự phục hồi) tới GitHub Actions, GitLab CI hoặc Slack.",
@@ -4346,5 +6410,81 @@
   "shell.wh.title": {
     "defaultMessage": "Webhook Integrations & CI/CD Pipelines",
     "description": "Title"
+  },
+  "shell.workload.aria": {
+    "defaultMessage": "Biểu đồ tải bot và chuyên môn thủ công",
+    "description": "Aria label for bot workload panel"
+  },
+  "shell.workload.auto-badge": {
+    "defaultMessage": "Tự động",
+    "description": "Badge indicating heuristic specialization"
+  },
+  "shell.workload.close-aria": {
+    "defaultMessage": "Đóng bảng tải bot",
+    "description": "Close button aria label"
+  },
+  "shell.workload.domains-label": {
+    "defaultMessage": "Chuyên môn:",
+    "description": "Label before domain toggle chips"
+  },
+  "shell.workload.empty": {
+    "defaultMessage": "Chưa có AI bot nào trực tuyến.",
+    "description": "Empty state when no bots available"
+  },
+  "shell.workload.footer-hint": {
+    "defaultMessage": "Thay đổi chuyên môn áp dụng ngay cho Bảng lệnh nhanh, Task Chat và gợi ý phân công.",
+    "description": "Footer explanation for override scope"
+  },
+  "shell.workload.load-score": {
+    "defaultMessage": "Sẵn sàng {score}%",
+    "description": "Per-bot availability load score"
+  },
+  "shell.workload.manual-badge": {
+    "defaultMessage": "Thủ công",
+    "description": "Badge indicating manual specialization override"
+  },
+  "shell.workload.reset-auto": {
+    "defaultMessage": "Về tự động",
+    "description": "Button to clear manual specialization overrides for a bot"
+  },
+  "shell.workload.sort-busy": {
+    "defaultMessage": "Bận nhất trước",
+    "description": "Sort bots by load descending"
+  },
+  "shell.workload.sort-free": {
+    "defaultMessage": "Rảnh nhất trước",
+    "description": "Sort bots by availability descending"
+  },
+  "shell.workload.sort-label": {
+    "defaultMessage": "Sắp xếp:",
+    "description": "Label before sort toggle"
+  },
+  "shell.workload.sort-name": {
+    "defaultMessage": "Tên A–Z",
+    "description": "Sort bots alphabetically"
+  },
+  "shell.workload.stat-blocked": {
+    "defaultMessage": "{n} bị chặn",
+    "description": "Blocked bot count pill"
+  },
+  "shell.workload.stat-bots": {
+    "defaultMessage": "{n} bot",
+    "description": "Total bot count pill"
+  },
+  "shell.workload.stat-free": {
+    "defaultMessage": "{n} rảnh",
+    "description": "Idle bot count pill"
+  },
+  "shell.workload.subtitle": {
+    "defaultMessage": "Xem tải thời gian thực và gắn chuyên môn thủ công để thuật toán tự phân công ưu tiên chính xác.",
+    "description": "Subtitle for bot workload panel"
+  },
+  "shell.workload.tasks-line": {
+    "defaultMessage": "{active} đang chạy · {queued} chờ",
+    "description": "Per-bot task breakdown line"
+  },
+  "shell.workload.title": {
+    "defaultMessage": "Tải bot & Chuyên môn",
+    "description": "Heading for bot workload panel"
   }
 }

@@ -22,8 +22,11 @@ import {
   type SyncedDeskWorkspacePayload,
 } from "./vrDeskWorkspaceSync";
 import {
+  buildDailyStandupMarkdown,
   loadDeskNotes,
   loadDeskTodos,
+  sanitizeCommandSnippets,
+  sanitizeStandupNotes,
   saveDeskNotes,
   saveDeskTodos,
 } from "./vrDeskTools";
@@ -48,6 +51,7 @@ import {
   sanitizeHomeDesktopConfig,
   sanitizeTaskChatPanels,
   setDefaultTaskChatPreset,
+  updateTaskPanelContext,
   type TaskChatPanelItem,
   type TaskChatPreset,
 } from "./vrTaskChatGrid";
@@ -112,7 +116,9 @@ describe("vrTaskChatGrid dynamic 1–6 layout", () => {
     expect(cfg.widgets.findIndex((w) => w.customDefId === "c_kpi_1")).toBe(prevIndex - 1);
 
     cfg = reorderHomeWidget(cfg, "hw_custom_c_kpi_1", "hw_jira");
-    expect(cfg.widgets[0].id).toBe("hw_custom_c_kpi_1");
+    expect(cfg.widgets.findIndex((w) => w.id === "hw_custom_c_kpi_1")).toBe(
+      cfg.widgets.findIndex((w) => w.id === "hw_jira") - 1,
+    );
     expect(reorderHomeWidget(cfg, "hw_jira", "hw_jira")).toBe(cfg);
 
     const sanitized = sanitizeHomeDesktopConfig({
@@ -327,6 +333,8 @@ describe("vrTaskChatGrid dynamic 1–6 layout", () => {
       hasUserPrefs: false,
       hasTodos: false,
       hasNotes: false,
+      hasCommandSnippets: false,
+      hasStandupNotes: false,
       hasQuickPrompts: false,
       hasPinnedBotIds: false,
       hasPinnedRepos: false,
@@ -508,6 +516,75 @@ describe("vrTaskChatGrid dynamic 1–6 layout", () => {
     ]);
     expect(synced[0].isDefault).toBe(true);
     expect(synced[1].isDefault).toBeUndefined();
+  });
+
+  it("updates panel context safely and sanitizes command snippets, standup notes, and markdown export", () => {
+    const panels: TaskChatPanelItem[] = [
+      { id: "p1", source: "ai", title: "Fix retry", minimized: false, lastActiveAt: 10 },
+    ];
+    const updated = updateTaskPanelContext(panels, "p1", {
+      panelTab: "context",
+      repo: "services/ui-v2",
+      branch: "feat/desk-wave1",
+      prUrl: "javascript:alert(1)",
+      taskType: "bugfix",
+      scratchpad: "Check webhook retries",
+    });
+    expect(updated[0].panelTab).toBe("context");
+    expect(updated[0].repo).toBe("services/ui-v2");
+    expect(updated[0].branch).toBe("feat/desk-wave1");
+    expect(updated[0].prUrl).toBeUndefined();
+    expect(updated[0].taskType).toBe("bugfix");
+    expect(updated[0].scratchpad).toBe("Check webhook retries");
+
+    const validPr = updateTaskPanelContext(updated, "p1", {
+      prUrl: "https://github.com/org/repo/pull/42",
+    });
+    expect(validPr[0].prUrl).toBe("https://github.com/org/repo/pull/42");
+
+    const snippets = sanitizeCommandSnippets([
+      { id: "s1", label: "Run unit tests", group: "test", command: "npm test" },
+      { id: "bad", label: "", group: "invalid", command: "" },
+    ]);
+    expect(snippets).toEqual([
+      { id: "s1", label: "Run unit tests", group: "test", command: "npm test" },
+    ]);
+
+    const note = sanitizeStandupNotes({ dateKey: "2026-12-31", text: "Demo at 10am" });
+    expect(note).toEqual({ dateKey: "2026-12-31", text: "Demo at 10am" });
+
+    const md = buildDailyStandupMarkdown({
+      dateKey: "2026-12-31",
+      userName: "An",
+      companyTasks: [
+        { taskId: "t1", title: "Ship diff tab", spec: "", status: "done", deps: [], result: null, runId: "r1" },
+        { taskId: "t2", title: "Fix login", spec: "", status: "running", deps: [], result: null, runId: "r1" },
+        { taskId: "t3", title: "Deploy staging", spec: "", status: "failed", deps: [], result: null, runId: "r1" },
+      ],
+      gates: [],
+      commits: [
+        {
+          hash: "abcdef1234567890",
+          shortHash: "abcdef1",
+          author: "Dev",
+          authorInitials: "DV",
+          timestamp: "2026-12-31T08:00:00Z",
+          relativeTime: "10m ago",
+          refs: [],
+          subject: "feat: wave 1 triage",
+          filesChanged: 2,
+          insertions: 10,
+          deletions: 3,
+        },
+      ],
+      standupNote: "Ready for review",
+    });
+    expect(md).toContain("2026-12-31");
+    expect(md).toContain("Ship diff tab");
+    expect(md).toContain("abcdef1");
+    expect(md).toContain("Fix login");
+    expect(md).toContain("Deploy staging");
+    expect(md).toContain("Ready for review");
   });
 });
 

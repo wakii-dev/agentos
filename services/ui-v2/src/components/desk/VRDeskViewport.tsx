@@ -12,21 +12,27 @@ import {
   DEFAULT_USER_PREFS,
   expandQuickPrompt,
   fetchRemoteDeskProfile,
+  loadCommandSnippets,
   loadDeskNotes,
   loadDeskTodos,
   loadLocalProfileUpdatedAt,
   loadQuickPrompts,
+  loadStandupNotes,
   loadUserPreferences,
   pushRemoteDeskProfile,
+  saveCommandSnippets,
   saveDeskNotes,
   saveDeskTodos,
   saveLocalProfileUpdatedAt,
   saveQuickPrompts,
+  saveStandupNotes,
   saveUserPreferences,
+  type CommandSnippet,
   type DeskQuickPrompt,
   type DeskTodoItem,
   type DeskUserPreferences,
   type DeskUserProfileBundle,
+  type StandupNotes,
 } from "./vrDeskTools";
 import { focusAudio, type FocusSoundId } from "./vrFocusAudio";
 import { VRDeskPromptLibraryModal } from "./VRDeskPromptLibraryModal";
@@ -44,12 +50,16 @@ import { VRDeskOSWorkspace } from "./VRDeskOSWorkspace";
 import {
   loadHomeDesktopConfig,
   loadTaskChatPanels,
+  loadTaskChatPresets,
   sanitizeHomeDesktopConfig,
   sanitizeTaskChatPanels,
+  sanitizeTaskChatPresets,
   saveHomeDesktopConfig,
   saveTaskChatPanels,
+  saveTaskChatPresets,
   type HomeDesktopConfig,
   type TaskChatPanelItem,
+  type TaskChatPreset,
 } from "./vrTaskChatGrid";
 import {
   buildBackupHash,
@@ -173,6 +183,8 @@ export function VRDeskViewport({
     userPrefs: controlledUserPrefs ?? loadUserPreferences(me.email),
     todos: loadDeskTodos(me.email),
     notes: loadDeskNotes(me.email),
+    commandSnippets: loadCommandSnippets(me.email),
+    standupNotes: loadStandupNotes(me.email),
     quickPrompts: loadQuickPrompts(me.email),
     pinnedBotIds: deskState.pinnedBotIds,
     pinnedRepos: deskState.pinnedRepos,
@@ -200,11 +212,20 @@ export function VRDeskViewport({
   );
   const [todos, setTodos] = useState<DeskTodoItem[]>(() => loadDeskTodos(me.email));
   const [notes, setNotes] = useState<string>(() => loadDeskNotes(me.email));
+  const [commandSnippets, setCommandSnippets] = useState<CommandSnippet[]>(() =>
+    loadCommandSnippets(me.email),
+  );
+  const [standupNotes, setStandupNotes] = useState<StandupNotes>(() =>
+    loadStandupNotes(me.email),
+  );
   const [quickPrompts, setQuickPrompts] = useState<DeskQuickPrompt[]>(() => loadQuickPrompts(me.email));
   const [customWidgetDefs, setCustomWidgetDefs] = useState<CustomWidgetDefinition[]>(() =>
     loadCustomWidgetDefs(me.email),
   );
   const [panels, setPanels] = useState<TaskChatPanelItem[]>(() => loadTaskChatPanels(me.email));
+  const [taskChatPresets, setTaskChatPresets] = useState<TaskChatPreset[]>(() =>
+    loadTaskChatPresets(me.email),
+  );
   const [homeConfig, setHomeConfig] = useState<HomeDesktopConfig>(() =>
     loadHomeDesktopConfig(me.email),
   );
@@ -215,9 +236,12 @@ export function VRDeskViewport({
     setLocalUserPrefs(loadUserPreferences(me.email));
     setTodos(loadDeskTodos(me.email));
     setNotes(loadDeskNotes(me.email));
+    setCommandSnippets(loadCommandSnippets(me.email));
+    setStandupNotes(loadStandupNotes(me.email));
     setQuickPrompts(loadQuickPrompts(me.email));
     setCustomWidgetDefs(loadCustomWidgetDefs(me.email));
     setPanels(loadTaskChatPanels(me.email));
+    setTaskChatPresets(loadTaskChatPresets(me.email));
     setHomeConfig(loadHomeDesktopConfig(me.email));
   }, [backupVersion, me.email]);
 
@@ -394,8 +418,10 @@ export function VRDeskViewport({
       taskChatPanels: panels,
       todos,
       notes,
+      commandSnippets,
+      standupNotes,
     };
-  }, [customWidgetDefs, homeConfig, me.email, notes, panels, quickPrompts, todos, userPrefs]);
+  }, [commandSnippets, customWidgetDefs, homeConfig, me.email, notes, panels, quickPrompts, standupNotes, todos, userPrefs]);
 
   // Persist local homeConfig, panels, and customWidgetDefs
   useEffect(() => {
@@ -441,12 +467,14 @@ export function VRDeskViewport({
       userPrefs,
       todos,
       notes,
+      commandSnippets,
+      standupNotes,
       quickPrompts,
       pinnedBotIds: deskState.pinnedBotIds,
       pinnedRepos: deskState.pinnedRepos,
       deskScope: deskState.scope,
     }),
-    [customWidgetDefs, deskState.pinnedBotIds, deskState.pinnedRepos, deskState.scope, homeConfig, notes, panels, quickPrompts, taskChatPresets, todos, userPrefs],
+    [commandSnippets, customWidgetDefs, deskState.pinnedBotIds, deskState.pinnedRepos, deskState.scope, homeConfig, notes, panels, quickPrompts, standupNotes, taskChatPresets, todos, userPrefs],
   );
   const currentDeskSyncSnapshot = useMemo(
     () => serializeDeskSyncSnapshot(currentDeskSyncPayload),
@@ -556,6 +584,8 @@ export function VRDeskViewport({
           ((!meta.hasTaskChatPresets && localPayload.taskChatPresets.length > 0) ||
             (!meta.hasDeskScope && localPayload.deskScope === "all") ||
             (!meta.hasNotes && localPayload.notes.trim().length > 0) ||
+            (!meta.hasCommandSnippets && (localPayload.commandSnippets?.length ?? 0) > 0) ||
+            (!meta.hasStandupNotes && Boolean(localPayload.standupNotes?.text.trim())) ||
             (!meta.hasTodos && localPayload.todos.length > 0) ||
             (!meta.hasQuickPrompts && localPayload.quickPrompts.length > 0) ||
             (!meta.hasPinnedBotIds && (localPayload.pinnedBotIds?.length ?? 0) > 0) ||
@@ -590,6 +620,14 @@ export function VRDeskViewport({
         if (!meta || meta.hasNotes) {
           setNotes(merged.notes);
           saveDeskNotes(me.email, merged.notes);
+        }
+        if ((!meta || meta.hasCommandSnippets) && merged.commandSnippets) {
+          setCommandSnippets(merged.commandSnippets);
+          saveCommandSnippets(me.email, merged.commandSnippets);
+        }
+        if ((!meta || meta.hasStandupNotes) && merged.standupNotes) {
+          setStandupNotes(merged.standupNotes);
+          saveStandupNotes(me.email, merged.standupNotes);
         }
         if (!meta || meta.hasQuickPrompts) {
           setQuickPrompts(merged.quickPrompts);
@@ -796,6 +834,17 @@ export function VRDeskViewport({
     [me.email],
   );
 
+  const handleChangeTaskChatPresets = useCallback(
+    (updater: (prev: TaskChatPreset[]) => TaskChatPreset[]) => {
+      setTaskChatPresets((prev) => {
+        const next = updater(prev);
+        saveTaskChatPresets(me.email, next);
+        return next;
+      });
+    },
+    [me.email],
+  );
+
   const handleChangeFocusSound = useCallback(
     (sound: FocusSoundId) => {
       setUserPrefs((prev) => {
@@ -880,6 +929,20 @@ export function VRDeskViewport({
     setNotes(text);
     saveDeskNotes(me.email, text);
   };
+  const handleChangeCommandSnippets = useCallback(
+    (next: CommandSnippet[]) => {
+      setCommandSnippets(next);
+      saveCommandSnippets(me.email, next);
+    },
+    [me.email],
+  );
+  const handleChangeStandupNotes = useCallback(
+    (next: StandupNotes) => {
+      setStandupNotes(next);
+      saveStandupNotes(me.email, next);
+    },
+    [me.email],
+  );
 
   const handleResolveGateInline = async (gate: PendingGate, resolution: string) => {
     await onResolveGate(gate, resolution);
@@ -1109,6 +1172,7 @@ export function VRDeskViewport({
         gateDeliveries={gateDeliveries}
         sessionToBotId={sessionToBotId}
         onResolveGate={handleResolveGateInline}
+        onTaskAction={onTaskAction}
         onOpenTicket={onOpenTicket}
         todos={todos}
         onAddTodo={handleAddTodo}
@@ -1117,6 +1181,10 @@ export function VRDeskViewport({
         onClearDoneTodos={handleClearDoneTodos}
         notes={notes}
         onChangeNotes={handleChangeNotes}
+        commandSnippets={commandSnippets}
+        onChangeCommandSnippets={handleChangeCommandSnippets}
+        standupNotes={standupNotes}
+        onChangeStandupNotes={handleChangeStandupNotes}
         timerSeconds={timerSeconds}
         timerRunning={timerRunning}
         timerDurationMin={timerDurationMin}
@@ -1140,6 +1208,8 @@ export function VRDeskViewport({
         onDeleteCustomWidgetDef={handleDeleteCustomWidgetDef}
         panels={panels}
         onChangePanels={handleChangePanels}
+        taskChatPresets={taskChatPresets}
+        onChangeTaskChatPresets={handleChangeTaskChatPresets}
         homeConfig={homeConfig}
         onChangeHomeConfig={handleChangeHomeConfig}
         openWidgetPickerSignal={widgetPickerSignal}

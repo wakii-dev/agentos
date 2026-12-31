@@ -17,9 +17,15 @@ import {
 } from "@/components/company/TaskProgressBar";
 import { VRBaDevChatWidgetBody, type ExternalTeamPrefill } from "./VRBaDevChatWidgetBody";
 import { VRDeskOSHomeScreen } from "./VRDeskOSHomeScreen";
+import { VRTaskPanelDiffBody } from "./VRTaskPanelDiffBody";
 import { deskOsMsgs } from "./deskMessages";
 import type { BaDevDeskSummary, BaDevMessage, BaDevThread } from "./vrBaDevSync";
-import { formatCountdown, type DeskTodoItem } from "./vrDeskTools";
+import {
+  formatCountdown,
+  type CommandSnippet,
+  type DeskTodoItem,
+  type StandupNotes,
+} from "./vrDeskTools";
 import type { FocusSoundId } from "./vrFocusAudio";
 import type { JiraSyncedIssue } from "./vrJiraSync";
 import {
@@ -31,22 +37,34 @@ import {
   linkTaskPanelBot,
   loadHomeDesktopConfig,
   loadTaskChatPanels,
+  loadTaskChatPresets,
+  MAX_TASK_CHAT_PRESETS,
   MAX_VISIBLE_TASK_CHATS,
   minimizeTaskChatPanel,
   openTaskChatPanel,
+  overwriteTaskChatPreset,
   partitionTaskChatPanels,
   pickSessionForTaskPanel,
   removeTaskPanelSubtask,
+  renameTaskChatPreset,
+  reorderTaskChatPanels,
   resolvePanelGateSuggestion,
   restoreTaskChatPanel,
   saveHomeDesktopConfig,
   saveTaskChatPanels,
+  saveTaskChatPresets,
+  setDefaultTaskChatPreset,
   setTaskPanelTab,
   toggleTaskPanelSubtask,
+  updateTaskPanelContext,
+  VALID_TASK_WORK_TYPES,
   type HomeDesktopConfig,
   type TaskChatPanelItem,
+  type TaskChatPreset,
   type TaskChatSource,
   type TaskChatTabId,
+  type TaskPanelMainTab,
+  type TaskWorkType,
 } from "./vrTaskChatGrid";
 import type { CustomWidgetDefinition } from "./vrWidgets";
 
@@ -69,6 +87,7 @@ export interface VRDeskOSWorkspaceProps {
   gateDeliveries: Record<string, GateDeliveryState>;
   sessionToBotId: Map<string, string>;
   onResolveGate: (gate: PendingGate, resolution: string, note?: string) => Promise<void>;
+  onTaskAction?: (kind: "retry" | "force" | "cancel", task: BotTask) => Promise<void>;
   onOpenTicket: (ticketId: string) => void;
   // Shared Home tools state
   todos: DeskTodoItem[];
@@ -78,6 +97,10 @@ export interface VRDeskOSWorkspaceProps {
   onClearDoneTodos: () => void;
   notes: string;
   onChangeNotes: (text: string) => void;
+  commandSnippets?: CommandSnippet[];
+  onChangeCommandSnippets?: (next: CommandSnippet[]) => void;
+  standupNotes?: StandupNotes;
+  onChangeStandupNotes?: (next: StandupNotes) => void;
   timerSeconds: number;
   timerRunning: boolean;
   timerDurationMin: number;
@@ -94,6 +117,8 @@ export interface VRDeskOSWorkspaceProps {
   onDeleteCustomWidgetDef?: (id: string) => void;
   panels?: TaskChatPanelItem[];
   onChangePanels?: (updater: (prev: TaskChatPanelItem[]) => TaskChatPanelItem[]) => void;
+  taskChatPresets?: TaskChatPreset[];
+  onChangeTaskChatPresets?: (updater: (prev: TaskChatPreset[]) => TaskChatPreset[]) => void;
   homeConfig?: HomeDesktopConfig;
   onChangeHomeConfig?: (updater: (prev: HomeDesktopConfig) => HomeDesktopConfig) => void;
   openWidgetPickerSignal?: number;
@@ -109,6 +134,12 @@ export interface VRDeskOSWorkspaceProps {
   onOpenPalette: () => void;
   onOpenDeskSettings?: () => void;
   onNotify?: (msg: string) => void;
+  // Cloud sync status & actions
+  cloudSyncStatus?: "idle" | "syncing" | "synced" | "error" | "offline";
+  cloudSyncError?: string | null;
+  lastCloudSyncAt?: string | null;
+  onTriggerCloudSync?: () => void;
+  onRestorePresetsFromCloud?: () => void;
   /** Optional override for initial screen (defaults to "work" if visible chats exist, else "home") */
   initialScreen?: DeskOSScreen;
 }
@@ -192,6 +223,7 @@ export function VRDeskOSWorkspace({
   gateDeliveries,
   sessionToBotId,
   onResolveGate,
+  onTaskAction,
   onOpenTicket,
   todos,
   onAddTodo,
@@ -200,6 +232,10 @@ export function VRDeskOSWorkspace({
   onClearDoneTodos,
   notes,
   onChangeNotes,
+  commandSnippets,
+  onChangeCommandSnippets,
+  standupNotes,
+  onChangeStandupNotes,
   timerSeconds,
   timerRunning,
   timerDurationMin,
@@ -216,6 +252,8 @@ export function VRDeskOSWorkspace({
   onDeleteCustomWidgetDef,
   panels: controlledPanels,
   onChangePanels: onControlledPanelsChange,
+  taskChatPresets: controlledPresets,
+  onChangeTaskChatPresets: onControlledPresetsChange,
   homeConfig: controlledHomeConfig,
   onChangeHomeConfig: onControlledHomeConfigChange,
   openWidgetPickerSignal = 0,
@@ -223,9 +261,13 @@ export function VRDeskOSWorkspace({
   onOpenWidgetGallery,
   onOpenBulkLauncher,
   onOpenBriefing,
-  onOpenPalette,
   onOpenDeskSettings,
   onNotify,
+  cloudSyncStatus = "idle",
+  cloudSyncError = null,
+  lastCloudSyncAt = null,
+  onTriggerCloudSync,
+  onRestorePresetsFromCloud,
   initialScreen,
 }: VRDeskOSWorkspaceProps) {
   useLocale();
@@ -281,9 +323,31 @@ export function VRDeskOSWorkspace({
   const [refreshTicks, setRefreshTicks] = useState<Record<string, number>>({});
   const [sessionTasksByBot, setSessionTasksByBot] = useState<Record<string, BotTask[]>>({});
   const [taskSpecOverrides, setTaskSpecOverrides] = useState<Record<string, string>>(() => loadTaskSpecOverrides());
-  const [subtaskOpenPanels, setSubtaskOpenPanels] = useState<Record<string, boolean>>({});
   const [subtaskDrafts, setSubtaskDrafts] = useState<Record<string, string>>({});
+  const [localPresets, setLocalPresets] = useState<TaskChatPreset[]>(() => loadTaskChatPresets(userKey));
+  const presets = controlledPresets ?? localPresets;
+  const setPresets = useCallback(
+    (updater: (prev: TaskChatPreset[]) => TaskChatPreset[]) => {
+      if (onControlledPresetsChange) {
+        onControlledPresetsChange(updater);
+      } else {
+        setLocalPresets(updater);
+      }
+    },
+    [onControlledPresetsChange],
+  );
+  const [presetsOpen, setPresetsOpen] = useState(false);
+  const [presetNameDraft, setPresetNameDraft] = useState("");
+  const [renamingPresetId, setRenamingPresetId] = useState<string | null>(null);
+  const [renamePresetDraft, setRenamePresetDraft] = useState("");
+  const [confirmOverwritePresetId, setConfirmOverwritePresetId] = useState<string | null>(null);
+  const [newTaskTitleDraft, setNewTaskTitleDraft] = useState("");
+  const [newTaskTypeDraft, setNewTaskTypeDraft] = useState<TaskWorkType | "">("");
+  const [draggingPanelId, setDraggingPanelId] = useState<string | null>(null);
+  const [dragOverPanelId, setDragOverPanelId] = useState<string | null>(null);
   const addMenuRef = useRef<HTMLDivElement>(null);
+  const presetsMenuRef = useRef<HTMLDivElement>(null);
+  const defaultPresetAppliedRef = useRef<string | null>(null);
 
   const effectiveCustomDefs = customWidgetDefs ?? localCustomDefs;
   const effectiveHomeConfig = controlledHomeConfig ?? localHomeConfig;
@@ -312,6 +376,12 @@ export function VRDeskOSWorkspace({
   }, [controlledHomeConfig, localHomeConfig, userKey]);
 
   useEffect(() => {
+    if (!controlledPresets) {
+      saveTaskChatPresets(userKey, localPresets);
+    }
+  }, [controlledPresets, localPresets, userKey]);
+
+  useEffect(() => {
     if (!addOpen) return undefined;
     const onDocClick = (e: MouseEvent) => {
       if (addMenuRef.current && !addMenuRef.current.contains(e.target as Node)) {
@@ -321,6 +391,37 @@ export function VRDeskOSWorkspace({
     window.addEventListener("click", onDocClick);
     return () => window.removeEventListener("click", onDocClick);
   }, [addOpen]);
+
+  useEffect(() => {
+    if (!presetsOpen) return undefined;
+    const onDocClick = (e: MouseEvent) => {
+      if (presetsMenuRef.current && !presetsMenuRef.current.contains(e.target as Node)) {
+        setPresetsOpen(false);
+        setRenamingPresetId(null);
+        setConfirmOverwritePresetId(null);
+      }
+    };
+    window.addEventListener("click", onDocClick);
+    return () => window.removeEventListener("click", onDocClick);
+  }, [presetsOpen]);
+
+  // Auto-load default startup preset once when no panels are open (supports delayed cloud hydration)
+  useEffect(() => {
+    if (panels.length > 0) return;
+    const defaultPreset = presets.find((p) => p.isDefault && p.panels.length > 0);
+    if (!defaultPreset || defaultPresetAppliedRef.current === defaultPreset.id) return;
+    defaultPresetAppliedRef.current = defaultPreset.id;
+    const now = Date.now();
+    setPanels(() =>
+      defaultPreset.panels.map((p, idx) => ({
+        ...p,
+        minimized: false,
+        lastActiveAt: now + idx,
+      })),
+    );
+    setScreen("work");
+    onNotify?.(t(deskOsMsgs.presetsAppliedToast, { name: defaultPreset.name }));
+  }, [onNotify, panels.length, presets, setPanels]);
 
   const { visible, minimized, placement } = useMemo(
     () => partitionTaskChatPanels(panels),
@@ -332,6 +433,14 @@ export function VRDeskOSWorkspace({
     if (activeMobilePanelId && visible.some((p) => p.id === activeMobilePanelId)) return activeMobilePanelId;
     return visible[0]?.id ?? null;
   }, [activeMobilePanelId, maximizedId, visible]);
+
+  const handleMinimize = useCallback(
+    (id: string) => {
+      setPanels((prev) => minimizeTaskChatPanel(prev, id));
+      setMaximizedId((prev) => (prev === id ? null : prev));
+    },
+    [setPanels],
+  );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -347,8 +456,18 @@ export function VRDeskOSWorkspace({
         if (gateApprovalModal) {
           return;
         }
+        if (renamingPresetId) {
+          setRenamingPresetId(null);
+          return;
+        }
+        if (confirmOverwritePresetId) {
+          setConfirmOverwritePresetId(null);
+          return;
+        }
         if (sessionModal) {
           setSessionModal(null);
+        } else if (presetsOpen) {
+          setPresetsOpen(false);
         } else if (addOpen) {
           setAddOpen(false);
         } else if (maximizedId) {
@@ -357,6 +476,29 @@ export function VRDeskOSWorkspace({
         return;
       }
       if (!inField && e.altKey && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+        const lowerKey = e.key.toLowerCase();
+        if (e.code === "KeyP" || lowerKey === "p") {
+          e.preventDefault();
+          setPresetsOpen((v) => !v);
+          return;
+        }
+        if (e.code === "KeyZ" || lowerKey === "z") {
+          if (effectiveMobilePanelId) {
+            e.preventDefault();
+            setScreen("work");
+            setMaximizedId((prev) =>
+              prev === effectiveMobilePanelId ? null : effectiveMobilePanelId,
+            );
+          }
+          return;
+        }
+        if (e.code === "KeyM" || lowerKey === "m") {
+          if (effectiveMobilePanelId) {
+            e.preventDefault();
+            handleMinimize(effectiveMobilePanelId);
+          }
+          return;
+        }
         const match = /^Digit([1-6])$/.exec(e.code) || /^([1-6])$/.exec(e.key);
         if (match) {
           const slotIndex = Number(match[1]) - 1;
@@ -364,17 +506,29 @@ export function VRDeskOSWorkspace({
           if (targetPanel) {
             e.preventDefault();
             setScreen("work");
+            setActiveMobilePanelId(targetPanel.id);
             setPanels((prev) =>
               prev.map((p) => (p.id === targetPanel.id ? { ...p, lastActiveAt: Date.now() } : p)),
             );
-            setMaximizedId((prev) => (prev === targetPanel.id ? null : targetPanel.id));
           }
         }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [addOpen, gateApprovalModal, maximizedId, sessionModal, setPanels, visible]);
+  }, [
+    addOpen,
+    confirmOverwritePresetId,
+    effectiveMobilePanelId,
+    gateApprovalModal,
+    handleMinimize,
+    maximizedId,
+    presetsOpen,
+    renamingPresetId,
+    sessionModal,
+    setPanels,
+    visible,
+  ]);
 
   useEffect(() => {
     const onOverridesSync = (ev: Event) => {
@@ -505,21 +659,99 @@ export function VRDeskOSWorkspace({
     }
   }, [externalOpenRequest, openPanelWithNotice]);
 
+  const smartSuggestedBot = useMemo(() => {
+    const q = newTaskTitleDraft.trim().toLowerCase();
+    if (!q || bots.length === 0) return null;
+    const scoreBot = (b: BotBubble): number => {
+      const hay = `${b.name} ${b.repo} ${b.kind} ${b.activeTask?.title ?? ""}`.toLowerCase();
+      let score = b.status === "working" ? 1 : b.status === "idle" ? 2 : 0;
+      for (const token of q.split(/\s+/).filter((w) => w.length >= 2)) {
+        if (hay.includes(token)) score += 4;
+      }
+      if (/(react|modal|ui|css|layout|header|view|button)/.test(q) && /(dev|ui|front|alpha|chat)/.test(hay)) {
+        score += 3;
+      }
+      if (/(api|backend|db|sql|server|sync|webhook)/.test(q) && /(dev|back|api|infra|terminal)/.test(hay)) {
+        score += 3;
+      }
+      return score;
+    };
+    const ranked = [...bots].sort((a, b) => scoreBot(b) - scoreBot(a));
+    return ranked[0] ?? null;
+  }, [bots, newTaskTitleDraft]);
+
+  const getWorkTypeLabel = useCallback((wt: TaskWorkType): string => {
+    if (wt === "bugfix") return t(deskOsMsgs.workTypeBugfix);
+    if (wt === "feature") return t(deskOsMsgs.workTypeFeature);
+    if (wt === "test") return t(deskOsMsgs.workTypeTest);
+    if (wt === "review") return t(deskOsMsgs.workTypeReview);
+    return t(deskOsMsgs.workTypeRefactor);
+  }, []);
+
+  const handleToggleFocus = useCallback(() => {
+    if (maximizedId) {
+      setMaximizedId(null);
+      return;
+    }
+    if (!effectiveMobilePanelId) {
+      onNotify?.(t(deskOsMsgs.focusNoPanelHint));
+      return;
+    }
+    setScreen("work");
+    setMaximizedId(effectiveMobilePanelId);
+  }, [effectiveMobilePanelId, maximizedId, onNotify]);
+
   const handleCreateTaskChat = (e: FormEvent) => {
     e.preventDefault();
-    const targetBot = botMap.get(selectedBotId) ?? bots[0];
+    const targetBot = botMap.get(selectedBotId) ?? smartSuggestedBot ?? bots[0];
     if (!targetBot) return;
     const baseId = `ai_${targetBot.id}`;
     const alreadyVisible = visible.some((p) => p.id === baseId);
+    const trimmedTitle = newTaskTitleDraft.trim();
     openPanelWithNotice({
       id: alreadyVisible ? `${baseId}_${Date.now()}` : baseId,
       source: "ai",
-      title: targetBot.name,
+      title: trimmedTitle || targetBot.name,
       botId: targetBot.id,
       activeTab: "ai",
+      panelTab: "chat",
+      ...(newTaskTypeDraft ? { taskType: newTaskTypeDraft } : {}),
     });
+    setNewTaskTitleDraft("");
+    setNewTaskTypeDraft("");
     setAddOpen(false);
   };
+
+  const handleSavePreset = (e: FormEvent) => {
+    e.preventDefault();
+    const name = presetNameDraft.trim().slice(0, 60);
+    if (!name || visible.length === 0) return;
+    const newPreset: TaskChatPreset = {
+      id: `pr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      panels: visible.slice(0, MAX_VISIBLE_TASK_CHATS).map((p) => ({ ...p, minimized: false })),
+      updatedAt: new Date().toISOString(),
+    };
+    setPresets((prev) => [newPreset, ...prev].slice(0, MAX_TASK_CHAT_PRESETS));
+    setPresetNameDraft("");
+    onNotify?.(t(deskOsMsgs.presetsSavedToast, { name }));
+  };
+
+  const handleApplyPreset = (preset: TaskChatPreset) => {
+    const now = Date.now();
+    setPanels(() =>
+      preset.panels.map((p, idx) => ({
+        ...p,
+        minimized: false,
+        lastActiveAt: now + idx,
+      })),
+    );
+    setScreen("work");
+    setPresetsOpen(false);
+    onNotify?.(t(deskOsMsgs.presetsAppliedToast, { name: preset.name }));
+  };
+
+  const defaultPreset = useMemo(() => presets.find((p) => p.isDefault) ?? null, [presets]);
 
   const handleOpenJiraIssue = useCallback(
     (_prompt: string, issue: JiraSyncedIssue) => {
@@ -873,13 +1105,7 @@ export function VRDeskOSWorkspace({
     [botMap, onNotify, orcaRepos, sessionModal, setPanels],
   );
 
-  const handleMinimize = useCallback(
-    (id: string) => {
-      setPanels((prev) => minimizeTaskChatPanel(prev, id));
-      setMaximizedId((prev) => (prev === id ? null : prev));
-    },
-    [setPanels],
-  );
+
 
   const handleRestore = useCallback(
     (id: string) => {
@@ -1110,15 +1336,16 @@ export function VRDeskOSWorkspace({
 
           <button
             type="button"
-            onClick={onOpenPalette}
-            title={t(deskOsMsgs.searchTitle)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-slate-300 whitespace-nowrap transition-colors hover:bg-white/[0.07] hover:text-white"
+            onClick={handleToggleFocus}
+            title={t(maximizedId ? deskOsMsgs.focusExitBtn : deskOsMsgs.focusEnterBtn)}
+            data-testid="desk-os-focus-btn"
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+              maximizedId
+                ? "border-sky-400/45 bg-sky-500/18 text-sky-100 hover:bg-sky-500/28"
+                : "border-white/[0.08] bg-white/[0.04] text-slate-300 hover:bg-white/[0.09] hover:text-white"
+            }`}
           >
-            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="opacity-80">
-              <circle cx="7" cy="7" r="4.5" stroke="currentColor" strokeWidth="1.4" />
-              <path d="M10.5 10.5L13.5 13.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-            </svg>
-            <span className="hidden sm:inline">{t(deskOsMsgs.searchBtn)}</span>
+            <span>{t(maximizedId ? deskOsMsgs.focusExitBtn : deskOsMsgs.focusEnterBtn)}</span>
           </button>
 
           {onOpenDeskSettings && (
@@ -1126,7 +1353,7 @@ export function VRDeskOSWorkspace({
               type="button"
               onClick={onOpenDeskSettings}
               title={t(deskOsMsgs.settingsBtn)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-slate-300 whitespace-nowrap transition-colors hover:bg-white/[0.07] hover:text-white"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-slate-300 whitespace-nowrap shrink-0 transition-colors hover:bg-white/[0.07] hover:text-white"
             >
               <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="opacity-80">
                 <path d="M2.5 4.5H13.5M2.5 8H13.5M2.5 11.5H13.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
@@ -1137,6 +1364,307 @@ export function VRDeskOSWorkspace({
               <span className="hidden lg:inline">{t(deskOsMsgs.settingsBtn)}</span>
             </button>
           )}
+
+          {onTriggerCloudSync && (
+            <button
+              type="button"
+              onClick={onTriggerCloudSync}
+              title={
+                cloudSyncStatus === "error" && cloudSyncError
+                  ? cloudSyncError
+                  : cloudSyncStatus === "synced" && lastCloudSyncAt
+                    ? `${t(deskOsMsgs.cloudLabel)} ${lastCloudSyncAt}`
+                    : t(deskOsMsgs.cloudLabel)
+              }
+              data-testid="desk-cloud-sync-btn"
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+                cloudSyncStatus === "error"
+                  ? "border-rose-400/40 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25"
+                  : cloudSyncStatus === "synced"
+                    ? "border-emerald-400/35 bg-emerald-500/12 text-emerald-200 hover:bg-emerald-500/20"
+                    : "border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/10 hover:text-white"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  cloudSyncStatus === "error"
+                    ? "bg-rose-400"
+                    : cloudSyncStatus === "synced"
+                      ? "bg-emerald-400"
+                      : cloudSyncStatus === "syncing"
+                        ? "bg-sky-400"
+                        : "bg-slate-400"
+                }`}
+                aria-hidden="true"
+              />
+              <span className="font-mono tabular-nums">
+                {cloudSyncStatus === "error"
+                  ? `${t(deskOsMsgs.cloudLabel)} · ${t(deskOsMsgs.cloudError)}`
+                  : cloudSyncStatus === "syncing"
+                    ? t(deskOsMsgs.cloudSyncing)
+                    : cloudSyncStatus === "synced" && lastCloudSyncAt
+                      ? `${t(deskOsMsgs.cloudLabel)} ${lastCloudSyncAt}`
+                      : cloudSyncStatus === "offline"
+                        ? t(deskOsMsgs.cloudOffline)
+                        : t(deskOsMsgs.cloudLabel)}
+              </span>
+            </button>
+          )}
+
+          <div ref={presetsMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setPresetsOpen((v) => !v);
+              }}
+              title={t(deskOsMsgs.presetsTitle)}
+              data-testid="desk-os-presets-btn"
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                presetsOpen
+                  ? "border-sky-400/45 bg-sky-500/18 text-white"
+                  : "border-white/[0.08] bg-white/[0.04] text-slate-300 hover:bg-white/[0.09] hover:text-white"
+              }`}
+            >
+              <span>{t(deskOsMsgs.presetsBtn)}</span>
+              {presets.length > 0 && (
+                <span className="font-mono text-[10.5px] tabular-nums opacity-75">
+                  {presets.length}
+                </span>
+              )}
+            </button>
+
+            {presetsOpen && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                data-testid="desk-os-presets-menu"
+                className="absolute right-0 top-full z-40 mt-2 w-96 space-y-2.5 rounded-xl border border-white/12 bg-[#0d1424] p-3 shadow-2xl"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-100">
+                    {t(deskOsMsgs.presetsTitle)}
+                  </span>
+                  {onRestorePresetsFromCloud && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onRestorePresetsFromCloud();
+                      }}
+                      className="rounded border border-sky-400/35 bg-sky-500/12 px-1.5 py-0.5 text-[10px] font-medium text-sky-200 whitespace-nowrap hover:bg-sky-500/25"
+                    >
+                      {t(deskOsMsgs.presetsRestoreCloudBtn)}
+                    </button>
+                  )}
+                </div>
+
+                {defaultPreset && (
+                  <div
+                    data-testid="desk-os-presets-startup-banner"
+                    className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-100"
+                  >
+                    {t(deskOsMsgs.presetsStartupBanner, { name: defaultPreset.name })}
+                  </div>
+                )}
+
+                <div className="space-y-1">
+                  <form onSubmit={handleSavePreset} className="flex items-center gap-1.5">
+                    <input
+                      value={presetNameDraft}
+                      onChange={(e) => setPresetNameDraft(e.target.value)}
+                      placeholder={t(deskOsMsgs.presetsSavePh)}
+                      data-testid="desk-os-preset-name-input"
+                      className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#0b1220] px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 outline-none focus:border-sky-400/60"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!presetNameDraft.trim() || visible.length === 0}
+                      data-testid="desk-os-preset-save-btn"
+                      className="shrink-0 rounded-lg bg-sky-500 px-2.5 py-1.5 text-xs font-semibold text-slate-950 whitespace-nowrap hover:bg-sky-400 disabled:opacity-40"
+                    >
+                      {t(deskOsMsgs.presetsSaveBtn)}
+                    </button>
+                  </form>
+                  {(visible.length === 0 || !presetNameDraft.trim()) && (
+                    <p className="text-[10.5px] text-slate-500">
+                      {visible.length === 0
+                        ? t(deskOsMsgs.presetSaveHintNoPanel)
+                        : t(deskOsMsgs.presetSaveHintNoName)}
+                    </p>
+                  )}
+                </div>
+
+                {presets.length === 0 ? (
+                  <p className="py-2 text-center text-[11px] text-slate-500">
+                    {t(deskOsMsgs.presetsEmpty)}
+                  </p>
+                ) : (
+                  <div className="max-h-60 space-y-1.5 overflow-y-auto">
+                    {presets.map((preset) => {
+                      const isRenaming = renamingPresetId === preset.id;
+                      const isConfirmOverwrite = confirmOverwritePresetId === preset.id;
+                      return (
+                        <div
+                          key={preset.id}
+                          data-testid={`desk-os-preset-row-${preset.id}`}
+                          className="space-y-1.5 rounded-lg border border-white/10 bg-white/[0.03] p-2"
+                        >
+                          {isRenaming ? (
+                            <form
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                const clean = renamePresetDraft.trim();
+                                if (!clean) return;
+                                setPresets((prev) => renameTaskChatPreset(prev, preset.id, clean));
+                                setRenamingPresetId(null);
+                                onNotify?.(t(deskOsMsgs.presetsRenamedToast, { name: clean }));
+                              }}
+                              className="flex items-center gap-1"
+                            >
+                              <input
+                                autoFocus
+                                value={renamePresetDraft}
+                                onChange={(e) => setRenamePresetDraft(e.target.value)}
+                                data-testid={`desk-os-preset-rename-input-${preset.id}`}
+                                className="min-w-0 flex-1 rounded border border-sky-400/50 bg-[#0b1220] px-2 py-1 text-xs text-slate-100 outline-none"
+                              />
+                              <button
+                                type="submit"
+                                data-testid={`desk-os-preset-rename-save-${preset.id}`}
+                                className="rounded bg-sky-500 px-2 py-1 text-[10.5px] font-semibold text-slate-950 whitespace-nowrap"
+                              >
+                                {t(deskOsMsgs.presetsRenameSave)}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setRenamingPresetId(null)}
+                                className="rounded border border-white/12 px-1.5 py-1 text-[10.5px] text-slate-300 whitespace-nowrap"
+                              >
+                                {t(deskOsMsgs.presetsRenameCancel)}
+                              </button>
+                            </form>
+                          ) : (
+                            <div className="space-y-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleApplyPreset(preset)}
+                                data-testid={`desk-os-preset-apply-${preset.id}`}
+                                className="flex w-full min-w-0 items-center justify-between gap-2 text-left text-xs font-medium text-slate-100 hover:text-sky-200"
+                              >
+                                <span className="truncate">{preset.name}</span>
+                                <span className="flex shrink-0 items-center gap-1.5 font-mono text-[10px] tabular-nums text-slate-400">
+                                  <span>{preset.panels.length}</span>
+                                  {preset.isDefault && (
+                                    <span
+                                      data-testid={`desk-os-preset-default-badge-${preset.id}`}
+                                      className="font-sans text-[10px] font-semibold text-amber-300"
+                                    >
+                                      {t(deskOsMsgs.presetsDefaultBadge)}
+                                    </span>
+                                  )}
+                                </span>
+                              </button>
+                              <div className="flex flex-wrap items-center gap-1">
+                                <button
+                                  type="button"
+                                  title={t(
+                                    preset.isDefault
+                                      ? deskOsMsgs.presetsClearDefaultTitle
+                                      : deskOsMsgs.presetsDefaultTitle,
+                                  )}
+                                  data-testid={`desk-os-preset-default-${preset.id}`}
+                                  onClick={() =>
+                                    setPresets((prev) =>
+                                      setDefaultTaskChatPreset(
+                                        prev,
+                                        preset.isDefault ? null : preset.id,
+                                      ),
+                                    )
+                                  }
+                                  className={`rounded border px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap transition-colors ${
+                                    preset.isDefault
+                                      ? "border-amber-400/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+                                      : "border-white/10 text-slate-300 hover:bg-white/10 hover:text-white"
+                                  }`}
+                                >
+                                  {t(deskOsMsgs.presetActionDefault)}
+                                </button>
+                                <button
+                                  type="button"
+                                  title={t(deskOsMsgs.presetsRenameTitle)}
+                                  data-testid={`desk-os-preset-rename-${preset.id}`}
+                                  onClick={() => {
+                                    setRenamingPresetId(preset.id);
+                                    setRenamePresetDraft(preset.name);
+                                    setConfirmOverwritePresetId(null);
+                                  }}
+                                  className="rounded border border-white/10 px-1.5 py-0.5 text-[10px] font-medium text-slate-300 whitespace-nowrap hover:bg-white/10 hover:text-white"
+                                >
+                                  {t(deskOsMsgs.presetActionRename)}
+                                </button>
+                                <button
+                                  type="button"
+                                  title={t(deskOsMsgs.presetsOverwriteTitle)}
+                                  data-testid={`desk-os-preset-update-${preset.id}`}
+                                  onClick={() => {
+                                    setConfirmOverwritePresetId((prev) =>
+                                      prev === preset.id ? null : preset.id,
+                                    );
+                                    setRenamingPresetId(null);
+                                  }}
+                                  className="rounded border border-white/10 px-1.5 py-0.5 text-[10px] font-medium text-slate-300 whitespace-nowrap hover:bg-white/10 hover:text-sky-200"
+                                >
+                                  {t(deskOsMsgs.presetActionOverwrite)}
+                                </button>
+                                <button
+                                  type="button"
+                                  title={t(deskOsMsgs.presetsDeleteTitle)}
+                                  data-testid={`desk-os-preset-delete-${preset.id}`}
+                                  onClick={() =>
+                                    setPresets((prev) => prev.filter((p) => p.id !== preset.id))
+                                  }
+                                  className="rounded border border-white/10 px-1.5 py-0.5 text-[10px] font-medium text-slate-300 whitespace-nowrap hover:border-rose-400/35 hover:bg-rose-500/20 hover:text-rose-200"
+                                >
+                                  {t(deskOsMsgs.presetActionDelete)}
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {isConfirmOverwrite && (
+                            <div
+                              data-testid={`desk-os-preset-overwrite-panel-${preset.id}`}
+                              className="flex items-center justify-between gap-2 rounded border border-sky-400/35 bg-sky-500/12 px-2 py-1.5 text-[10.5px] text-sky-100"
+                            >
+                              <span>
+                                {t(deskOsMsgs.presetsOverwriteMsg, {
+                                  name: preset.name,
+                                  n: visible.length,
+                                })}
+                              </span>
+                              <button
+                                type="button"
+                                data-testid={`desk-os-preset-update-confirm-${preset.id}`}
+                                onClick={() => {
+                                  setPresets((prev) =>
+                                    overwriteTaskChatPreset(prev, preset.id, visible),
+                                  );
+                                  setConfirmOverwritePresetId(null);
+                                  onNotify?.(t(deskOsMsgs.presetsUpdatedToast, { name: preset.name }));
+                                }}
+                                className="shrink-0 rounded bg-sky-500 px-2 py-0.5 font-semibold text-slate-950"
+                              >
+                                {t(deskOsMsgs.presetsOverwriteConfirm)}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
 
           <span className="h-4 w-px bg-white/[0.08]" aria-hidden="true" />
 
@@ -1170,6 +1698,51 @@ export function VRDeskOSWorkspace({
                 </div>
 
                 <form onSubmit={handleCreateTaskChat} className="flex flex-col gap-2">
+                  <input
+                    value={newTaskTitleDraft}
+                    onChange={(e) => setNewTaskTitleDraft(e.target.value)}
+                    placeholder={t(deskOsMsgs.addTaskTitlePh)}
+                    data-testid="desk-os-new-title"
+                    className="w-full rounded-lg border border-white/10 bg-[#0b1220] px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 outline-none focus:border-sky-400/60"
+                  />
+
+                  <div className="flex flex-wrap gap-1" role="group" aria-label={t(deskOsMsgs.panelContextType)}>
+                    {VALID_TASK_WORK_TYPES.map((wt) => {
+                      const active = newTaskTypeDraft === wt;
+                      return (
+                        <button
+                          key={wt}
+                          type="button"
+                          onClick={() => setNewTaskTypeDraft((prev) => (prev === wt ? "" : wt))}
+                          data-testid={`desk-os-new-type-${wt}`}
+                          className={`rounded border px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap transition-colors ${
+                            active
+                              ? "border-sky-400/50 bg-sky-500/20 text-sky-100"
+                              : "border-white/10 bg-white/[0.03] text-slate-400 hover:text-slate-200"
+                          }`}
+                        >
+                          {getWorkTypeLabel(wt)}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {smartSuggestedBot && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedBotId(smartSuggestedBot.id)}
+                      data-testid="desk-os-smart-bot-suggestion"
+                      className="flex items-center justify-between rounded-lg border border-emerald-400/35 bg-emerald-500/12 px-2.5 py-1 text-[11px] text-emerald-100 hover:bg-emerald-500/20"
+                    >
+                      <span className="truncate">
+                        {t(deskOsMsgs.smartBotSuggest, { name: smartSuggestedBot.name })}
+                      </span>
+                      <span className="shrink-0 font-mono text-[10px] opacity-80">
+                        {smartSuggestedBot.kind}
+                      </span>
+                    </button>
+                  )}
+
                   <select
                     value={selectedBotId}
                     onChange={(e) => setSelectedBotId(e.target.value)}
@@ -1186,6 +1759,10 @@ export function VRDeskOSWorkspace({
                       ))
                     )}
                   </select>
+
+                  <p className="text-[10.5px] leading-snug text-slate-500">
+                    {t(deskOsMsgs.addTaskFreeHint)}
+                  </p>
 
                   <button
                     type="submit"
@@ -1215,6 +1792,7 @@ export function VRDeskOSWorkspace({
           gateWarnMin={gateWarnMin}
           gateSlaMin={gateSlaMin}
           onResolveGate={onResolveGate}
+          onTaskAction={onTaskAction}
           onOpenTicket={onOpenTicket}
           knownThreads={knownThreads}
           visibleChatCount={visible.length}
@@ -1226,6 +1804,10 @@ export function VRDeskOSWorkspace({
           onClearDoneTodos={onClearDoneTodos}
           notes={notes}
           onChangeNotes={onChangeNotes}
+          commandSnippets={commandSnippets}
+          onChangeCommandSnippets={onChangeCommandSnippets}
+          standupNotes={standupNotes}
+          onChangeStandupNotes={onChangeStandupNotes}
           timerSeconds={timerSeconds}
           timerRunning={timerRunning}
           timerDurationMin={timerDurationMin}
@@ -1274,7 +1856,7 @@ export function VRDeskOSWorkspace({
         />
       ) : (
         /* Main Work Screen — Dynamic 1..6 Task Chat Grid */
-        <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden p-2.5">
+        <main className={`relative flex min-h-0 flex-1 flex-col overflow-hidden p-2.5 ${minimized.length > 0 ? "pb-16" : ""}`}>
           {visible.length === 0 ? (
             <div
               className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-white/15 bg-[#090f1d]/70 p-6 text-center"
@@ -1419,7 +2001,9 @@ export function VRDeskOSWorkspace({
                   const totalChecklistEntries =
                     panelSubtasks.length +
                     linkedTaskChecklists.reduce((sum, entry) => sum + entry.items.length, 0);
-                  const isSubtasksOpen = Boolean(subtaskOpenPanels[panel.id]);
+                  const mainTab: TaskPanelMainTab = panel.panelTab ?? "chat";
+                  const rawPr = (panel.prUrl ?? "").trim();
+                  const prInvalid = rawPr.length > 0 && !/^https:\/\//i.test(rawPr);
                   const panelProgress = computePanelSubtaskProgress({
                     panelSubtasks,
                     threadMsgs,
@@ -1601,19 +2185,59 @@ export function VRDeskOSWorkspace({
                     <section
                       key={panel.id}
                       onPointerDown={() => handleTouchPanel(panel.id)}
-                      className={`${isMobileActive ? "flex" : "hidden md:flex"} min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-white/[0.1] bg-[#0b1120]/92 ${spanClass}`}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        if (dragOverPanelId !== panel.id) setDragOverPanelId(panel.id);
+                      }}
+                      onDragLeave={() => {
+                        if (dragOverPanelId === panel.id) setDragOverPanelId(null);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const sourceId = draggingPanelId || e.dataTransfer?.getData("text/plain") || "";
+                        setDraggingPanelId(null);
+                        setDragOverPanelId(null);
+                        if (sourceId && sourceId !== panel.id) {
+                          setPanels((prev) => reorderTaskChatPanels(prev, sourceId, panel.id));
+                        }
+                      }}
+                      className={`${isMobileActive ? "flex" : "hidden md:flex"} min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-[#0b1120]/92 ${
+                        dragOverPanelId === panel.id && draggingPanelId !== panel.id
+                          ? "border-sky-400/70 ring-1 ring-sky-400/40"
+                          : "border-white/[0.1]"
+                      } ${spanClass}`}
                       data-testid={`desk-os-panel-${panel.id}`}
                       data-col-span={span}
                       data-active-tab={activeTab}
                       data-split-view={isSplit ? "true" : "false"}
                       data-mobile-active={isMobileActive ? "true" : "false"}
                     >
-                    {/* Compact Task Chat Header */}
+                    {/* Compact Task Chat Header — drag handle restricted to left title area */}
                     <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-white/[0.02] px-2.5">
-                      <div className="flex min-w-0 items-center gap-1.5">
+                      <div
+                        draggable
+                        data-testid={`desk-os-panel-header-${panel.id}`}
+                        onDragStart={(e) => {
+                          setDraggingPanelId(panel.id);
+                          if (e.dataTransfer) {
+                            e.dataTransfer.effectAllowed = "move";
+                            e.dataTransfer.setData("text/plain", panel.id);
+                          }
+                        }}
+                        onDragEnd={() => {
+                          setDraggingPanelId(null);
+                          setDragOverPanelId(null);
+                        }}
+                        className="flex min-w-0 flex-1 cursor-grab items-center gap-1.5 active:cursor-grabbing"
+                      >
                         <span className={`shrink-0 font-mono text-[9.5px] font-semibold ${meta.chip}`}>
                           {meta.label}
                         </span>
+                        {panel.taskType && (
+                          <span className="hidden shrink-0 font-mono text-[9.5px] text-slate-400 sm:inline">
+                            {`· ${getWorkTypeLabel(panel.taskType)}`}
+                          </span>
+                        )}
                         {panel.jiraKey && (
                           <span className="shrink-0 font-mono text-[10.5px] font-medium text-amber-200/90">
                             {panel.jiraKey}
@@ -1623,12 +2247,23 @@ export function VRDeskOSWorkspace({
                           {panel.title}
                         </span>
                         {turnStatus && (
-                          <span
-                            data-testid={`desk-os-panel-status-${panel.id}`}
-                            className={`hidden shrink-0 rounded border px-1.5 py-0.25 text-[9.5px] font-medium sm:inline ${turnStatus.tone}`}
-                          >
-                            {turnStatus.label}
-                          </span>
+                          <>
+                            <span className="hidden text-slate-600 sm:inline" aria-hidden="true">{"·"}</span>
+                            <span
+                              data-testid={`desk-os-panel-status-${panel.id}`}
+                              className={`hidden shrink-0 font-mono text-[10px] font-medium sm:inline ${
+                                gateSuggestion
+                                  ? "text-amber-300"
+                                  : (panel.linkedGateId && linkedGate) || (panel.openBlockers ?? 0) > 0
+                                    ? "text-rose-300"
+                                    : botGates.length > 0
+                                      ? "text-amber-200"
+                                      : "text-sky-300"
+                              }`}
+                            >
+                              {turnStatus.label}
+                            </span>
+                          </>
                         )}
                         {panelProgress && (
                           <TaskProgressBar
@@ -1699,295 +2334,491 @@ export function VRDeskOSWorkspace({
                       </div>
                     </div>
 
-                    {/* Two-Tab Task Switcher + optional Split View toggle for wide panels */}
+                    {/* Wave 1: 3-Tab Main Switcher (Chat | Context & Note | Diff & Log) */}
                     <div
                       className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.07] bg-white/[0.015] px-2.5 py-1"
                       role="tablist"
                       aria-label={panel.title}
                     >
-                      <div className="inline-flex items-center gap-1 rounded-md bg-white/[0.04] p-0.5">
+                      <div className="inline-flex min-w-0 items-center gap-1 rounded-md bg-white/[0.04] p-0.5">
                         <button
                           type="button"
                           role="tab"
-                          aria-selected={!isSplit && activeTab === "team"}
-                          aria-disabled={!hasTaskForBaChat}
+                          aria-selected={mainTab === "chat"}
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleSelectPanelTab(panel.id, "team");
+                            setPanels((prev) =>
+                              updateTaskPanelContext(prev, panel.id, { panelTab: "chat" }),
+                            );
                           }}
-                          data-testid={`desk-os-panel-tab-team-${panel.id}`}
+                          data-testid={`desk-os-panel-main-chat-${panel.id}`}
                           className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap transition-colors ${
-                            !hasTaskForBaChat
-                              ? "cursor-not-allowed text-slate-600"
-                              : !isSplit && activeTab === "team"
-                                ? "bg-violet-500/28 text-white"
-                                : "text-slate-400 hover:text-slate-100"
-                          }`}
-                        >
-                          <span>{t(deskOsMsgs.tabTeam)}</span>
-                          {(panel.openBlockers ?? 0) > 0 && (
-                            <span className="font-mono text-[9.5px] font-semibold tabular-nums text-rose-300">
-                              {panel.openBlockers}
-                            </span>
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={!isSplit && activeTab === "ai"}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleSelectPanelTab(panel.id, "ai");
-                          }}
-                          data-testid={`desk-os-panel-tab-ai-${panel.id}`}
-                          className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap transition-colors ${
-                            !isSplit && activeTab === "ai"
-                              ? "bg-sky-500/28 text-white"
+                            mainTab === "chat"
+                              ? "bg-white/[0.14] text-white"
                               : "text-slate-400 hover:text-slate-100"
                           }`}
                         >
-                          <span>{t(deskOsMsgs.tabAiBot)}</span>
-                          {botGates.length > 0 && (
+                          <span>{t(deskOsMsgs.panelTabChat)}</span>
+                          {(botGates.length > 0 || (panel.openBlockers ?? 0) > 0) && (
                             <span className="font-mono text-[9.5px] font-semibold tabular-nums text-amber-300">
-                              {botGates.length}
+                              {botGates.length + (panel.openBlockers ?? 0)}
                             </span>
                           )}
                         </button>
-                        {canSplit && (
-                          <button
-                            type="button"
-                            aria-disabled={!isSplit && !hasTaskForBaChat}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleToggleSplitView(panel.id);
-                            }}
-                            title={t(isSplit ? deskOsMsgs.splitViewExitTitle : deskOsMsgs.splitViewTitle)}
-                            data-testid={`desk-os-panel-split-${panel.id}`}
-                            className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap transition-colors ${
-                              !isSplit && !hasTaskForBaChat
-                                ? "cursor-not-allowed text-slate-600"
-                                : isSplit
-                                  ? "bg-emerald-500/28 text-emerald-100"
-                                  : "text-slate-400 hover:text-slate-100"
-                            }`}
-                          >
-                            {t(deskOsMsgs.splitViewBtn)}
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-1">
                         <button
                           type="button"
+                          role="tab"
+                          aria-selected={mainTab === "context"}
                           onClick={(e) => {
                             e.stopPropagation();
-                            setSubtaskOpenPanels((prev) => ({
-                              ...prev,
-                              [panel.id]: !prev[panel.id],
-                            }));
+                            setPanels((prev) =>
+                              updateTaskPanelContext(prev, panel.id, {
+                                panelTab: mainTab === "context" ? "chat" : "context",
+                              }),
+                            );
                           }}
                           data-testid={`desk-os-panel-subtasks-toggle-${panel.id}`}
-                          className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap transition-colors ${
-                            isSubtasksOpen
-                              ? "border-emerald-400/45 bg-emerald-500/20 text-emerald-100"
-                              : "border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/10 hover:text-white"
+                          className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap transition-colors ${
+                            mainTab === "context"
+                              ? "bg-white/[0.14] text-white"
+                              : "text-slate-400 hover:text-slate-100"
                           }`}
                         >
-                          <span>{t(deskOsMsgs.subtasksToggle)}</span>
+                          <span>{t(deskOsMsgs.panelTabContext)}</span>
                           {panelProgress && (
                             <span className="font-mono text-[9.5px] tabular-nums text-emerald-300">
                               {`${panelProgress.completed}/${panelProgress.total}`}
                             </span>
                           )}
                         </button>
-                        {(isSplit || activeTab === "ai") && bots.length > 0 && (
-                          <>
-                            <select
-                              aria-label={t(deskOsMsgs.selectBotAria)}
-                              value={bot?.id ?? ""}
-                              onChange={(e) => handleSelectPanelBot(panel.id, e.target.value)}
-                              onClick={(e) => e.stopPropagation()}
-                              data-testid={`desk-os-panel-bot-select-${panel.id}`}
-                              className="max-w-[130px] truncate rounded border border-white/10 bg-[#0d1527] px-1.5 py-0.5 text-[10px] text-sky-200 outline-none"
-                            >
-                              {bots.map((b) => (
-                                <option key={b.id} value={b.id}>
-                                  {b.name}
-                                </option>
-                              ))}
-                            </select>
-                            {bot && (
-                              <button
-                                type="button"
-                                onClick={() => handleOpenSessionLaunchModal(panel, bot.id)}
-                                title={t(deskOsMsgs.newSessionTitle)}
-                                data-testid={`desk-os-panel-new-session-${panel.id}`}
-                                className="rounded border border-sky-400/30 bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-200 hover:bg-sky-500/30"
-                              >
-                                {t(deskOsMsgs.newSessionBtn)}
-                              </button>
-                            )}
-                          </>
-                        )}
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={mainTab === "diff"}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPanels((prev) =>
+                              updateTaskPanelContext(prev, panel.id, { panelTab: "diff" }),
+                            );
+                          }}
+                          data-testid={`desk-os-panel-main-diff-${panel.id}`}
+                          className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap transition-colors ${
+                            mainTab === "diff"
+                              ? "bg-white/[0.14] text-white"
+                              : "text-slate-400 hover:text-slate-100"
+                          }`}
+                        >
+                          <span>{t(deskOsMsgs.panelTabDiff)}</span>
+                        </button>
                       </div>
+
+                      {panel.branch && (
+                        <span
+                          className="hidden min-w-0 truncate font-mono text-[10px] text-slate-400 sm:inline"
+                          title={panel.branch}
+                        >
+                          {panel.branch}
+                        </span>
+                      )}
                     </div>
 
-                    {isSubtasksOpen && (
-                      <div
-                        data-testid={`desk-os-panel-subtasks-${panel.id}`}
-                        className="shrink-0 space-y-1.5 border-b border-white/[0.07] bg-white/[0.02] px-2.5 py-2"
-                      >
-                        {panelProgress && (
-                          <div className="flex items-center justify-between gap-2 pb-0.5">
-                            <span className="truncate text-[10px] font-medium text-slate-400">
-                              {panel.jiraKey ? `${panel.jiraKey} · ${panel.title}` : panel.title}
-                            </span>
-                            <TaskProgressBar
-                              completed={panelProgress.completed}
-                              total={panelProgress.total}
-                              percent={panelProgress.percent}
-                              hasFailure={panelProgress.hasFailure}
-                              testId={`desk-os-panel-subtasks-progress-${panel.id}`}
-                            />
-                          </div>
-                        )}
-                        <form
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            const draft = (subtaskDrafts[panel.id] ?? "").trim();
-                            if (!draft) return;
-                            setPanels((prev) => addTaskPanelSubtask(prev, panel.id, draft));
-                            setSubtaskDrafts((prev) => ({ ...prev, [panel.id]: "" }));
-                          }}
-                          className="flex items-center gap-1.5"
-                        >
-                          <input
-                            value={subtaskDrafts[panel.id] ?? ""}
-                            onChange={(e) =>
-                              setSubtaskDrafts((prev) => ({ ...prev, [panel.id]: e.target.value }))
-                            }
-                            placeholder={t(deskOsMsgs.subtaskInputPh)}
-                            data-testid={`desk-os-panel-subtask-input-${panel.id}`}
-                            className="min-w-0 flex-1 rounded border border-white/10 bg-[#0d1527] px-2 py-1 text-[11px] text-slate-100 placeholder:text-slate-500 outline-none focus:border-sky-400/50"
-                          />
-                          <button
-                            type="submit"
-                            disabled={!(subtaskDrafts[panel.id] ?? "").trim()}
-                            data-testid={`desk-os-panel-subtask-add-${panel.id}`}
-                            className="shrink-0 rounded border border-sky-400/45 bg-sky-500/20 px-2 py-1 text-[10.5px] font-medium text-white hover:bg-sky-500/30 disabled:opacity-40"
-                          >
-                            {t(deskOsMsgs.subtaskAddBtn)}
-                          </button>
-                        </form>
-                        {totalChecklistEntries === 0 ? (
-                          <div className="text-[10px] text-slate-500">
-                            {t(deskOsMsgs.subtaskEmptyHint)}
-                          </div>
-                        ) : (
-                          <div className="max-h-36 space-y-1 overflow-y-auto">
-                            {panelSubtasks.map((sub) => (
-                              <div
-                                key={sub.id}
-                                className="flex items-center justify-between gap-2 rounded bg-white/[0.03] px-2 py-1 text-[11px]"
+                    {/* Panel Body */}
+                    <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-2">
+                      {mainTab === "chat" ? (
+                        <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden">
+                          {/* Compact Chat channel switcher + AI controls */}
+                          <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-white/[0.06] pb-1.5">
+                            <div className="inline-flex items-center gap-1 rounded-md bg-white/[0.04] p-0.5">
+                              <button
+                                type="button"
+                                role="tab"
+                                aria-selected={!isSplit && activeTab === "team"}
+                                aria-disabled={!hasTaskForBaChat}
+                                title={!hasTaskForBaChat ? t(deskOsMsgs.panelTeamLockHint) : undefined}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleSelectPanelTab(panel.id, "team");
+                                }}
+                                data-testid={`desk-os-panel-tab-team-${panel.id}`}
+                                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap transition-colors ${
+                                  !hasTaskForBaChat
+                                    ? "cursor-not-allowed text-slate-600"
+                                    : !isSplit && activeTab === "team"
+                                      ? "bg-violet-500/28 text-white"
+                                      : "text-slate-400 hover:text-slate-100"
+                                }`}
                               >
-                                <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5">
-                                  <input
-                                    type="checkbox"
-                                    checked={sub.done}
-                                    onChange={() =>
-                                      setPanels((prev) => toggleTaskPanelSubtask(prev, panel.id, sub.id))
-                                    }
-                                    data-testid={`desk-os-panel-subtask-check-${panel.id}-${sub.id}`}
-                                    className="h-3.5 w-3.5 shrink-0 cursor-pointer accent-emerald-400"
-                                  />
-                                  <span
-                                    className={`truncate ${
-                                      sub.done ? "text-slate-500 line-through" : "text-slate-200"
-                                    }`}
-                                  >
-                                    {sub.text}
+                                <span>{t(deskOsMsgs.tabTeam)}</span>
+                                {(panel.openBlockers ?? 0) > 0 && (
+                                  <span className="font-mono text-[9.5px] font-semibold tabular-nums text-rose-300">
+                                    {panel.openBlockers}
                                   </span>
-                                </label>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                role="tab"
+                                aria-selected={!isSplit && activeTab === "ai"}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleSelectPanelTab(panel.id, "ai");
+                                }}
+                                data-testid={`desk-os-panel-tab-ai-${panel.id}`}
+                                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap transition-colors ${
+                                  !isSplit && activeTab === "ai"
+                                    ? "bg-sky-500/28 text-white"
+                                    : "text-slate-400 hover:text-slate-100"
+                                }`}
+                              >
+                                <span>{t(deskOsMsgs.tabAiBot)}</span>
+                                {botGates.length > 0 && (
+                                  <span className="font-mono text-[9.5px] font-semibold tabular-nums text-amber-300">
+                                    {botGates.length}
+                                  </span>
+                                )}
+                              </button>
+                              {canSplit && (
                                 <button
                                   type="button"
-                                  aria-label={t(deskOsMsgs.subtaskDeleteAria)}
-                                  onClick={() =>
-                                    setPanels((prev) => removeTaskPanelSubtask(prev, panel.id, sub.id))
-                                  }
-                                  data-testid={`desk-os-panel-subtask-del-${panel.id}-${sub.id}`}
-                                  className="shrink-0 rounded px-1 text-[11px] text-slate-500 hover:bg-rose-500/20 hover:text-rose-200"
+                                  aria-disabled={!isSplit && !hasTaskForBaChat}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleToggleSplitView(panel.id);
+                                  }}
+                                  title={t(isSplit ? deskOsMsgs.splitViewExitTitle : deskOsMsgs.splitViewTitle)}
+                                  data-testid={`desk-os-panel-split-${panel.id}`}
+                                  className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap transition-colors ${
+                                    !isSplit && !hasTaskForBaChat
+                                      ? "cursor-not-allowed text-slate-600"
+                                      : isSplit
+                                        ? "bg-emerald-500/28 text-emerald-100"
+                                        : "text-slate-400 hover:text-slate-100"
+                                  }`}
                                 >
-                                  {"×"}
+                                  {t(deskOsMsgs.splitViewBtn)}
                                 </button>
+                              )}
+                            </div>
+
+                            {(isSplit || activeTab === "ai") && bots.length > 0 && (
+                              <div className="flex items-center gap-1">
+                                <select
+                                  aria-label={t(deskOsMsgs.selectBotAria)}
+                                  value={bot?.id ?? ""}
+                                  onChange={(e) => handleSelectPanelBot(panel.id, e.target.value)}
+                                  onClick={(e) => e.stopPropagation()}
+                                  data-testid={`desk-os-panel-bot-select-${panel.id}`}
+                                  className="max-w-[130px] truncate rounded border border-white/10 bg-[#0d1527] px-1.5 py-0.5 text-[10px] text-sky-200 outline-none"
+                                >
+                                  {bots.map((b) => (
+                                    <option key={b.id} value={b.id}>
+                                      {b.name}
+                                    </option>
+                                  ))}
+                                </select>
+                                {bot && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenSessionLaunchModal(panel, bot.id)}
+                                    title={t(deskOsMsgs.newSessionTitle)}
+                                    data-testid={`desk-os-panel-new-session-${panel.id}`}
+                                    className="rounded border border-sky-400/30 bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-200 whitespace-nowrap hover:bg-sky-500/30"
+                                  >
+                                    {t(deskOsMsgs.newSessionBtn)}
+                                  </button>
+                                )}
                               </div>
-                            ))}
-                            {linkedTaskChecklists.map(({ task: linkedTk, items }) => (
-                              <div
-                                key={linkedTk.taskId}
-                                className="space-y-1 rounded border border-white/[0.07] bg-white/[0.02] p-1.5"
-                                data-testid={`desk-os-panel-task-subtasks-${panel.id}-${linkedTk.taskId}`}
+                            )}
+                          </div>
+
+                          {isSplit ? (
+                            <div className="grid min-h-0 flex-1 grid-cols-1 gap-2 overflow-hidden lg:grid-cols-2">
+                              <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.015] p-1.5">
+                                {teamPane}
+                              </div>
+                              <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.015] p-1.5">
+                                {aiPane}
+                              </div>
+                            </div>
+                          ) : activeTab === "ai" ? (
+                            aiPane
+                          ) : (
+                            teamPane
+                          )}
+                        </div>
+                      ) : mainTab === "context" ? (
+                        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-0.5 text-xs">
+                          {/* Task Context Metadata */}
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <label className="space-y-1">
+                              <span className="text-[10.5px] font-medium text-slate-400">
+                                {t(deskOsMsgs.panelContextRepo)}
+                              </span>
+                              <input
+                                value={panel.repo ?? ""}
+                                onChange={(e) =>
+                                  setPanels((prev) =>
+                                    updateTaskPanelContext(prev, panel.id, { repo: e.target.value }),
+                                  )
+                                }
+                                placeholder={t(deskOsMsgs.panelContextRepoPh)}
+                                data-testid={`desk-os-panel-ctx-repo-${panel.id}`}
+                                className="w-full rounded border border-white/10 bg-[#0d1527] px-2 py-1 font-mono text-[11px] text-slate-100 placeholder:text-slate-600 outline-none focus:border-sky-400/50"
+                              />
+                            </label>
+                            <label className="space-y-1">
+                              <span className="text-[10.5px] font-medium text-slate-400">
+                                {t(deskOsMsgs.panelContextBranch)}
+                              </span>
+                              <input
+                                value={panel.branch ?? ""}
+                                onChange={(e) =>
+                                  setPanels((prev) =>
+                                    updateTaskPanelContext(prev, panel.id, { branch: e.target.value }),
+                                  )
+                                }
+                                placeholder={t(deskOsMsgs.panelContextBranchPh)}
+                                data-testid={`desk-os-panel-ctx-branch-${panel.id}`}
+                                className="w-full rounded border border-white/10 bg-[#0d1527] px-2 py-1 font-mono text-[11px] text-slate-100 placeholder:text-slate-600 outline-none focus:border-sky-400/50"
+                              />
+                            </label>
+                            <label className="space-y-1 sm:col-span-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[10.5px] font-medium text-slate-400">
+                                  {t(deskOsMsgs.panelContextPr)}
+                                </span>
+                                {rawPr && !prInvalid && (
+                                  <a
+                                    href={rawPr}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-[10.5px] font-medium text-sky-300 hover:underline"
+                                  >
+                                    {t(deskOsMsgs.panelContextOpenPr)}
+                                  </a>
+                                )}
+                              </div>
+                              <input
+                                value={panel.prUrl ?? ""}
+                                onChange={(e) =>
+                                  setPanels((prev) =>
+                                    updateTaskPanelContext(prev, panel.id, { prUrl: e.target.value }),
+                                  )
+                                }
+                                placeholder={t(deskOsMsgs.panelContextPrPh)}
+                                data-testid={`desk-os-panel-ctx-pr-${panel.id}`}
+                                className={`w-full rounded border bg-[#0d1527] px-2 py-1 font-mono text-[11px] text-slate-100 placeholder:text-slate-600 outline-none ${
+                                  prInvalid
+                                    ? "border-rose-400/60 focus:border-rose-400"
+                                    : "border-white/10 focus:border-sky-400/50"
+                                }`}
+                              />
+                              {prInvalid && (
+                                <p className="text-[10px] text-rose-300">
+                                  {t(deskOsMsgs.panelContextPrErr)}
+                                </p>
+                              )}
+                            </label>
+                            <label className="space-y-1 sm:col-span-2">
+                              <span className="text-[10.5px] font-medium text-slate-400">
+                                {t(deskOsMsgs.panelContextType)}
+                              </span>
+                              <select
+                                value={panel.taskType ?? ""}
+                                onChange={(e) =>
+                                  setPanels((prev) =>
+                                    updateTaskPanelContext(prev, panel.id, {
+                                      taskType: (e.target.value as TaskWorkType) || undefined,
+                                    }),
+                                  )
+                                }
+                                data-testid={`desk-os-panel-ctx-type-${panel.id}`}
+                                className="w-full rounded border border-white/10 bg-[#0d1527] px-2 py-1 text-[11px] text-slate-100 outline-none focus:border-sky-400/50"
                               >
-                                <div className="truncate font-mono text-[9.5px] text-slate-400">
-                                  {linkedTk.title}
-                                </div>
-                                {items.map((item) => (
+                                <option value="">—</option>
+                                {VALID_TASK_WORK_TYPES.map((wt) => (
+                                  <option key={wt} value={wt}>
+                                    {getWorkTypeLabel(wt)}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          </div>
+
+                          {/* Unified Checklist */}
+                          <div
+                            data-testid={`desk-os-panel-subtasks-${panel.id}`}
+                            className="space-y-1.5 border-t border-white/[0.07] pt-2.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10.5px] font-medium text-slate-300">
+                                {t(deskOsMsgs.panelChecklistHeading)}
+                              </span>
+                              {panelProgress && (
+                                <TaskProgressBar
+                                  completed={panelProgress.completed}
+                                  total={panelProgress.total}
+                                  percent={panelProgress.percent}
+                                  hasFailure={panelProgress.hasFailure}
+                                  testId={`desk-os-panel-subtasks-progress-${panel.id}`}
+                                />
+                              )}
+                            </div>
+                            <form
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                const draft = (subtaskDrafts[panel.id] ?? "").trim();
+                                if (!draft) return;
+                                setPanels((prev) => addTaskPanelSubtask(prev, panel.id, draft));
+                                setSubtaskDrafts((prev) => ({ ...prev, [panel.id]: "" }));
+                              }}
+                              className="flex items-center gap-1.5"
+                            >
+                              <input
+                                value={subtaskDrafts[panel.id] ?? ""}
+                                onChange={(e) =>
+                                  setSubtaskDrafts((prev) => ({ ...prev, [panel.id]: e.target.value }))
+                                }
+                                placeholder={t(deskOsMsgs.subtaskInputPh)}
+                                data-testid={`desk-os-panel-subtask-input-${panel.id}`}
+                                className="min-w-0 flex-1 rounded border border-white/10 bg-[#0d1527] px-2 py-1 text-[11px] text-slate-100 placeholder:text-slate-500 outline-none focus:border-sky-400/50"
+                              />
+                              <button
+                                type="submit"
+                                disabled={!(subtaskDrafts[panel.id] ?? "").trim()}
+                                data-testid={`desk-os-panel-subtask-add-${panel.id}`}
+                                className="shrink-0 rounded border border-sky-400/45 bg-sky-500/20 px-2 py-1 text-[10.5px] font-medium text-white whitespace-nowrap hover:bg-sky-500/30 disabled:opacity-40"
+                              >
+                                {t(deskOsMsgs.subtaskAddBtn)}
+                              </button>
+                            </form>
+                            {totalChecklistEntries === 0 ? (
+                              <div className="text-[10.5px] text-slate-500">
+                                {t(deskOsMsgs.subtaskEmptyHint)}
+                              </div>
+                            ) : (
+                              <div className="max-h-40 space-y-1 overflow-y-auto">
+                                {panelSubtasks.map((sub) => (
                                   <div
-                                    key={item.index}
-                                    className="flex items-center justify-between gap-2 rounded bg-white/[0.025] px-1.5 py-0.5 text-[11px]"
+                                    key={sub.id}
+                                    className="flex items-center justify-between gap-2 rounded bg-white/[0.03] px-2 py-1 text-[11px]"
                                   >
                                     <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5">
                                       <input
                                         type="checkbox"
-                                        checked={item.checked}
+                                        checked={sub.done}
                                         onChange={() =>
-                                          handleToggleLinkedTaskChecklist(bot?.id, linkedTk, item.index)
+                                          setPanels((prev) => toggleTaskPanelSubtask(prev, panel.id, sub.id))
                                         }
-                                        data-testid={`desk-os-panel-task-check-${panel.id}-${linkedTk.taskId}-${item.index}`}
-                                        className="h-3.5 w-3.5 shrink-0 cursor-pointer accent-sky-400"
+                                        data-testid={`desk-os-panel-subtask-check-${panel.id}-${sub.id}`}
+                                        className="h-3.5 w-3.5 shrink-0 cursor-pointer accent-emerald-400"
                                       />
                                       <span
                                         className={`truncate ${
-                                          item.checked ? "text-slate-500 line-through" : "text-slate-200"
+                                          sub.done ? "text-slate-500 line-through" : "text-slate-200"
                                         }`}
                                       >
-                                        {item.text}
+                                        {sub.text}
                                       </span>
                                     </label>
                                     <button
                                       type="button"
                                       aria-label={t(deskOsMsgs.subtaskDeleteAria)}
                                       onClick={() =>
-                                        handleRemoveLinkedTaskChecklist(bot?.id, linkedTk, item.index)
+                                        setPanels((prev) => removeTaskPanelSubtask(prev, panel.id, sub.id))
                                       }
-                                      data-testid={`desk-os-panel-task-del-${panel.id}-${linkedTk.taskId}-${item.index}`}
+                                      data-testid={`desk-os-panel-subtask-del-${panel.id}-${sub.id}`}
                                       className="shrink-0 rounded px-1 text-[11px] text-slate-500 hover:bg-rose-500/20 hover:text-rose-200"
                                     >
                                       {"×"}
                                     </button>
                                   </div>
                                 ))}
+                                {linkedTaskChecklists.map(({ task: linkedTk, items }) => (
+                                  <div
+                                    key={linkedTk.taskId}
+                                    className="space-y-1 rounded border border-white/[0.07] bg-white/[0.02] p-1.5"
+                                    data-testid={`desk-os-panel-task-subtasks-${panel.id}-${linkedTk.taskId}`}
+                                  >
+                                    <div className="truncate font-mono text-[9.5px] text-slate-400">
+                                      {linkedTk.title}
+                                    </div>
+                                    {items.map((item) => (
+                                      <div
+                                        key={item.index}
+                                        className="flex items-center justify-between gap-2 rounded bg-white/[0.025] px-1.5 py-0.5 text-[11px]"
+                                      >
+                                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5">
+                                          <input
+                                            type="checkbox"
+                                            checked={item.checked}
+                                            onChange={() =>
+                                              handleToggleLinkedTaskChecklist(bot?.id, linkedTk, item.index)
+                                            }
+                                            data-testid={`desk-os-panel-task-check-${panel.id}-${linkedTk.taskId}-${item.index}`}
+                                            className="h-3.5 w-3.5 shrink-0 cursor-pointer accent-sky-400"
+                                          />
+                                          <span
+                                            className={`truncate ${
+                                              item.checked ? "text-slate-500 line-through" : "text-slate-200"
+                                            }`}
+                                          >
+                                            {item.text}
+                                          </span>
+                                        </label>
+                                        <button
+                                          type="button"
+                                          aria-label={t(deskOsMsgs.subtaskDeleteAria)}
+                                          onClick={() =>
+                                            handleRemoveLinkedTaskChecklist(bot?.id, linkedTk, item.index)
+                                          }
+                                          data-testid={`desk-os-panel-task-del-${panel.id}-${linkedTk.taskId}-${item.index}`}
+                                          className="shrink-0 rounded px-1 text-[11px] text-slate-500 hover:bg-rose-500/20 hover:text-rose-200"
+                                        >
+                                          {"×"}
+                                        </button>
+                                      </div>
+                                    ))}
+                                  </div>
+                                ))}
                               </div>
-                            ))}
+                            )}
                           </div>
-                        )}
-                      </div>
-                    )}
 
-                    {/* Panel Body: Split View side-by-side when toggled on wide panels, else strictly selected tab */}
-                    <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-2">
-                      {isSplit ? (
-                        <div className="grid min-h-0 flex-1 grid-cols-1 gap-2 overflow-hidden lg:grid-cols-2">
-                          <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.015] p-1.5">
-                            {teamPane}
-                          </div>
-                          <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.015] p-1.5">
-                            {aiPane}
-                          </div>
+                          {/* Per-task Scratchpad */}
+                          <label className="flex flex-1 flex-col gap-1 border-t border-white/[0.07] pt-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10.5px] font-medium text-slate-300">
+                                {t(deskOsMsgs.panelScratchpadLabel)}
+                              </span>
+                              <span className="font-mono text-[9.5px] tabular-nums text-slate-500">
+                                {`${(panel.scratchpad ?? "").length}/2000`}
+                              </span>
+                            </div>
+                            <textarea
+                              value={panel.scratchpad ?? ""}
+                              maxLength={2000}
+                              onChange={(e) =>
+                                setPanels((prev) =>
+                                  updateTaskPanelContext(prev, panel.id, {
+                                    scratchpad: e.target.value,
+                                  }),
+                                )
+                              }
+                              placeholder={t(deskOsMsgs.panelScratchpadPh)}
+                              data-testid={`desk-os-panel-scratchpad-${panel.id}`}
+                              className="min-h-[88px] flex-1 resize-y rounded border border-white/10 bg-[#0d1527] p-2 font-mono text-[11px] leading-relaxed text-slate-100 placeholder:text-slate-600 outline-none focus:border-sky-400/50"
+                            />
+                          </label>
                         </div>
-                      ) : activeTab === "ai" ? (
-                        aiPane
                       ) : (
-                        teamPane
+                        <VRTaskPanelDiffBody
+                          panel={panel}
+                          linkedGate={linkedGate ?? botGates[0] ?? null}
+                          linkedTasks={panelTasks}
+                          onResolveGate={onResolveGate}
+                          onTaskAction={onTaskAction}
+                        />
                       )}
                     </div>
                   </section>

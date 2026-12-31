@@ -5,6 +5,16 @@ export const MAX_VISIBLE_TASK_CHATS = 6;
 
 export type TaskChatSource = "firebase" | "jira" | "ai";
 export type TaskChatTabId = "team" | "ai";
+export type TaskWorkType = "bugfix" | "feature" | "test" | "review" | "refactor";
+export type TaskPanelMainTab = "chat" | "context" | "diff";
+
+export const VALID_TASK_WORK_TYPES: TaskWorkType[] = [
+  "bugfix",
+  "feature",
+  "test",
+  "review",
+  "refactor",
+];
 
 export interface TaskSubtaskItem {
   id: string;
@@ -24,6 +34,12 @@ export interface TaskChatPanelItem {
   linkedGateQuestionId?: string;
   linkedGateQuestion?: string;
   activeTab?: TaskChatTabId;
+  panelTab?: TaskPanelMainTab;
+  repo?: string;
+  branch?: string;
+  prUrl?: string;
+  taskType?: TaskWorkType;
+  scratchpad?: string;
   openBlockers?: number;
   subtasks?: TaskSubtaskItem[];
   minimized: boolean;
@@ -167,6 +183,52 @@ export function linkTaskPanelThread(
         }
       : p,
   );
+}
+
+export function sanitizeHttpsUrlField(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim().slice(0, 500);
+  if (!trimmed) return undefined;
+  return trimmed.startsWith("https://") ? trimmed : undefined;
+}
+
+export function updateTaskPanelContext(
+  panels: TaskChatPanelItem[],
+  id: string,
+  patch: Partial<Pick<TaskChatPanelItem, "repo" | "branch" | "prUrl" | "taskType" | "scratchpad" | "panelTab">>,
+): TaskChatPanelItem[] {
+  return panels.map((p) => {
+    if (p.id !== id) return p;
+    const next: TaskChatPanelItem = { ...p };
+    if ("repo" in patch) {
+      const clean = typeof patch.repo === "string" ? patch.repo.trim().slice(0, 128) : "";
+      next.repo = clean || undefined;
+    }
+    if ("branch" in patch) {
+      const clean = typeof patch.branch === "string" ? patch.branch.trim().slice(0, 128) : "";
+      next.branch = clean || undefined;
+    }
+    if ("prUrl" in patch) {
+      next.prUrl = sanitizeHttpsUrlField(patch.prUrl);
+    }
+    if ("taskType" in patch) {
+      next.taskType =
+        patch.taskType && VALID_TASK_WORK_TYPES.includes(patch.taskType)
+          ? patch.taskType
+          : undefined;
+    }
+    if ("scratchpad" in patch) {
+      const clean = typeof patch.scratchpad === "string" ? patch.scratchpad.slice(0, 2000) : "";
+      next.scratchpad = clean || undefined;
+    }
+    if ("panelTab" in patch) {
+      next.panelTab =
+        patch.panelTab === "context" || patch.panelTab === "diff" || patch.panelTab === "chat"
+          ? patch.panelTab
+          : undefined;
+    }
+    return next;
+  });
 }
 
 export function minimizeTaskChatPanel(
@@ -331,6 +393,19 @@ export function sanitizeTaskChatPanels(raw: unknown): TaskChatPanelItem[] {
         linkedGateQuestionId: typeof x.linkedGateQuestionId === "string" ? x.linkedGateQuestionId.slice(0, 64) : undefined,
         linkedGateQuestion: typeof x.linkedGateQuestion === "string" ? x.linkedGateQuestion.slice(0, 500) : undefined,
         activeTab: x.activeTab === "ai" || x.activeTab === "team" ? x.activeTab : undefined,
+        panelTab:
+          x.panelTab === "chat" || x.panelTab === "context" || x.panelTab === "diff"
+            ? x.panelTab
+            : undefined,
+        repo: typeof x.repo === "string" && x.repo.trim() ? x.repo.trim().slice(0, 128) : undefined,
+        branch: typeof x.branch === "string" && x.branch.trim() ? x.branch.trim().slice(0, 128) : undefined,
+        prUrl: sanitizeHttpsUrlField(x.prUrl),
+        taskType:
+          x.taskType && VALID_TASK_WORK_TYPES.includes(x.taskType) ? x.taskType : undefined,
+        scratchpad:
+          typeof x.scratchpad === "string" && x.scratchpad.length > 0
+            ? x.scratchpad.slice(0, 2000)
+            : undefined,
         openBlockers: typeof x.openBlockers === "number" ? Math.max(0, x.openBlockers) : 0,
         ...(subtasks ? { subtasks } : {}),
         minimized: Boolean(x.minimized),
@@ -357,6 +432,135 @@ export function saveTaskChatPanels(userKey: string | null | undefined, panels: T
   }
 }
 
+export function reorderTaskChatPanels(
+  panels: TaskChatPanelItem[],
+  sourceId: string,
+  targetId: string,
+): TaskChatPanelItem[] {
+  if (!sourceId || !targetId || sourceId === targetId) return panels;
+  const fromIdx = panels.findIndex((p) => p.id === sourceId);
+  const toIdx = panels.findIndex((p) => p.id === targetId);
+  if (fromIdx === -1 || toIdx === -1) return panels;
+  const copy = [...panels];
+  const [moved] = copy.splice(fromIdx, 1);
+  copy.splice(toIdx, 0, moved);
+  return copy;
+}
+
+export const MAX_TASK_CHAT_PRESETS = 12;
+
+export interface TaskChatPreset {
+  id: string;
+  name: string;
+  panels: TaskChatPanelItem[];
+  updatedAt: string;
+  isDefault?: boolean;
+}
+
+function presetsStorageKey(userKey?: string | null): string {
+  return `agentos.desk_os.presets.v1.${(userKey || "anon").trim().toLowerCase()}`;
+}
+
+export function sanitizeTaskChatPresets(raw: unknown): TaskChatPreset[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: TaskChatPreset[] = [];
+  let hasDefault = false;
+  for (const item of raw) {
+    if (out.length >= MAX_TASK_CHAT_PRESETS) break;
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Partial<TaskChatPreset>;
+    const id = typeof rec.id === "string" ? rec.id.trim().slice(0, 64) : "";
+    const name = typeof rec.name === "string" ? rec.name.trim().slice(0, 60) : "";
+    if (!id || !name || seen.has(id)) continue;
+    seen.add(id);
+    const panels = sanitizeTaskChatPanels(rec.panels)
+      .slice(0, MAX_VISIBLE_TASK_CHATS)
+      .map((p) => ({ ...p, minimized: false }));
+    const updatedAt =
+      typeof rec.updatedAt === "string" && rec.updatedAt.trim()
+        ? rec.updatedAt.trim().slice(0, 40)
+        : new Date().toISOString();
+    const isDefault = rec.isDefault === true && !hasDefault;
+    if (isDefault) hasDefault = true;
+    out.push({
+      id,
+      name,
+      panels,
+      updatedAt,
+      ...(isDefault ? { isDefault: true } : {}),
+    });
+  }
+  return out;
+}
+
+export function loadTaskChatPresets(userKey?: string | null): TaskChatPreset[] {
+  try {
+    const raw = window.localStorage.getItem(presetsStorageKey(userKey));
+    if (!raw) return [];
+    return sanitizeTaskChatPresets(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+export function saveTaskChatPresets(
+  userKey: string | null | undefined,
+  presets: TaskChatPreset[],
+): void {
+  try {
+    window.localStorage.setItem(
+      presetsStorageKey(userKey),
+      JSON.stringify(sanitizeTaskChatPresets(presets)),
+    );
+  } catch {
+    /* ignore quota errors */
+  }
+}
+
+export function renameTaskChatPreset(
+  presets: TaskChatPreset[],
+  presetId: string,
+  name: string,
+  updatedAt = new Date().toISOString(),
+): TaskChatPreset[] {
+  const cleanName = name.trim().slice(0, 60);
+  if (!cleanName) return presets;
+  return presets.map((p) =>
+    p.id === presetId ? { ...p, name: cleanName, updatedAt: updatedAt.slice(0, 40) } : p,
+  );
+}
+
+export function overwriteTaskChatPreset(
+  presets: TaskChatPreset[],
+  presetId: string,
+  panels: TaskChatPanelItem[],
+  updatedAt = new Date().toISOString(),
+): TaskChatPreset[] {
+  const cleanPanels = sanitizeTaskChatPanels(panels)
+    .slice(0, MAX_VISIBLE_TASK_CHATS)
+    .map((p) => ({ ...p, minimized: false }));
+  return presets.map((p) =>
+    p.id === presetId
+      ? { ...p, panels: cleanPanels, updatedAt: updatedAt.slice(0, 40) }
+      : p,
+  );
+}
+
+export function setDefaultTaskChatPreset(
+  presets: TaskChatPreset[],
+  presetId: string | null,
+): TaskChatPreset[] {
+  return presets.map((p) => {
+    if (presetId && p.id === presetId) {
+      return { ...p, isDefault: true };
+    }
+    const copy = { ...p };
+    delete copy.isDefault;
+    return copy;
+  });
+}
+
 /* -------------------------------------------------------------------------- */
 /* macOS Sonoma-style Home Screen Widget Desktop Configuration                */
 /* -------------------------------------------------------------------------- */
@@ -371,7 +575,9 @@ export type HomeBuiltInWidgetId =
   | "checklist"
   | "notes"
   | "sessions"
-  | "git_commits";
+  | "git_commits"
+  | "snippets"
+  | "standup";
 
 export type HomeWallpaperId = "sonoma" | "sequoia" | "midnight" | "slate";
 
@@ -428,6 +634,8 @@ export const HOME_WIDGET_CATALOG: Array<{
   builtInId: HomeBuiltInWidgetId;
   defaultSize: HomeWidgetSize;
 }> = [
+  { builtInId: "standup", defaultSize: "M" },
+  { builtInId: "snippets", defaultSize: "M" },
   { builtInId: "jira", defaultSize: "L" },
   { builtInId: "priority_queue", defaultSize: "M" },
   { builtInId: "kpi", defaultSize: "S" },
@@ -441,14 +649,14 @@ export const HOME_WIDGET_CATALOG: Array<{
 export const DEFAULT_HOME_DESKTOP_CONFIG: HomeDesktopConfig = {
   wallpaper: "sonoma",
   widgets: [
+    { id: "hw_standup", kind: "builtin", builtInId: "standup", size: "M" },
+    { id: "hw_snippets", kind: "builtin", builtInId: "snippets", size: "M" },
     { id: "hw_jira", kind: "builtin", builtInId: "jira", size: "L" },
     { id: "hw_priority_queue", kind: "builtin", builtInId: "priority_queue", size: "M" },
-    { id: "hw_kpi", kind: "builtin", builtInId: "kpi", size: "S" },
     { id: "hw_git_commits", kind: "builtin", builtInId: "git_commits", size: "M" },
     { id: "hw_sessions", kind: "builtin", builtInId: "sessions", size: "S" },
-    { id: "hw_checklist", kind: "builtin", builtInId: "checklist", size: "M" },
-    { id: "hw_pomodoro", kind: "builtin", builtInId: "pomodoro", size: "S" },
-    { id: "hw_notes", kind: "builtin", builtInId: "notes", size: "M" },
+    { id: "hw_checklist", kind: "builtin", builtInId: "checklist", size: "S" },
+    { id: "hw_notes", kind: "builtin", builtInId: "notes", size: "S" },
   ],
 };
 

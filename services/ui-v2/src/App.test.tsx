@@ -44,7 +44,7 @@ import { useCompanySnapshot } from "@/lib/useCompanySnapshot";
 
 const DATA: CompanyMapData = {
   ts: 0,
-  source: "mock",
+  source: "orca",
   degraded: "repos 401",
   bots: [
     { id: "w1", name: "Weaver", kind: "chat", repo: "wakii", status: "working" },
@@ -95,10 +95,10 @@ describe("App — màn điều hành Desk OS mặc định & bản đồ bubble=
     expect(await screen.findByTestId("vr-desk-viewport")).toBeTruthy();
   });
 
-  it("badge MOCK hiện khi nguồn mock, kèm badge degraded", async () => {
+  it("không hiện badge MOCK và hiển thị badge degraded khi nguồn lỗi", async () => {
     await renderMapView();
-    expect(await screen.findByTestId("mock-badge")).toBeTruthy();
-    expect(screen.getByText("Orca không với tới")).toBeTruthy();
+    expect(await screen.findByText("Orca không với tới")).toBeTruthy();
+    expect(screen.queryByTestId("mock-badge")).toBeNull();
   });
 
   it("map render bubble bot; panel chỉ hiện khi chọn node", async () => {
@@ -110,7 +110,7 @@ describe("App — màn điều hành Desk OS mặc định & bản đồ bubble=
 
   it("filter blocked KHÔNG xoá bubble — chỉ làm mờ bubble không khớp", async () => {
     await renderMapView();
-    await screen.findByTestId("mock-badge");
+    await screen.findByLabelText("company-map");
     await userEvent.click(screen.getByTestId("filter-button-blocked"));
     const mason = screen.getByLabelText("bot-m1").closest(".bbgo-island");
     expect(mason?.className).toContain("is-filtered");
@@ -119,7 +119,7 @@ describe("App — màn điều hành Desk OS mặc định & bản đồ bubble=
 
   it("chips hiển thị số bot theo trạng thái", async () => {
     await renderMapView();
-    await screen.findByTestId("mock-badge");
+    await screen.findByLabelText("company-map");
     expect(screen.getByTestId("filter-button-blocked").textContent).toContain("1");
   });
 

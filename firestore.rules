@@ -321,6 +321,42 @@ service cloud.firestore {
             data.deskScope is string
             && data.deskScope in ['personal', 'all']
           )
+        )
+        && (
+          !('commandSnippets' in data)
+          || (
+            data.commandSnippets is list
+            && data.commandSnippets.size() <= 40
+            && (
+              data.commandSnippets.size() == 0
+              || (
+                data.commandSnippets[0] is map
+                && data.commandSnippets[0].id is string
+                && data.commandSnippets[0].id.size() >= 1
+                && data.commandSnippets[0].id.size() <= 64
+                && data.commandSnippets[0].label is string
+                && data.commandSnippets[0].label.size() >= 1
+                && data.commandSnippets[0].label.size() <= 60
+                && data.commandSnippets[0].group is string
+                && data.commandSnippets[0].group in ['git', 'docker', 'test', 'api', 'other']
+                && data.commandSnippets[0].command is string
+                && data.commandSnippets[0].command.size() >= 1
+                && data.commandSnippets[0].command.size() <= 1000
+              )
+            )
+          )
+        )
+        && (
+          !('standupNotes' in data)
+          || (
+            data.standupNotes is map
+            && data.standupNotes.keys().hasAll(['dateKey', 'text'])
+            && data.standupNotes.keys().hasOnly(['dateKey', 'text'])
+            && data.standupNotes.dateKey is string
+            && data.standupNotes.dateKey.size() <= 16
+            && data.standupNotes.text is string
+            && data.standupNotes.text.size() <= 2000
+          )
         );
     }
 
@@ -329,7 +365,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'uid', 'homeConfig', 'customWidgets', 'panels', 'taskChatPresets',
           'userPrefs', 'quickPrompts', 'todos', 'notes', 'pinnedBotIds', 'pinnedRepos',
-          'deskScope', 'createdAt', 'updatedAt'
+          'deskScope', 'commandSnippets', 'standupNotes', 'createdAt', 'updatedAt'
         ])
         && data.uid is string && data.uid == userId && isValidUid(data.uid)
         && hasValidDeskConfigFields(data)
@@ -346,7 +382,7 @@ service cloud.firestore {
           'id', 'uid', 'reason', 'presetCount', 'widgetCount', 'panelCount', 'todoCount',
           'homeConfig', 'customWidgets', 'panels', 'taskChatPresets',
           'userPrefs', 'quickPrompts', 'todos', 'notes', 'pinnedBotIds', 'pinnedRepos',
-          'deskScope', 'createdAt', 'updatedAt'
+          'deskScope', 'commandSnippets', 'standupNotes', 'createdAt', 'updatedAt'
         ])
         && data.id is string && data.id == backupId && isValidId(data.id)
         && data.uid is string && data.uid == userId && isValidUid(data.uid)
@@ -434,7 +470,7 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'homeConfig', 'customWidgets', 'panels', 'taskChatPresets',
             'userPrefs', 'quickPrompts', 'todos', 'notes', 'pinnedBotIds', 'pinnedRepos',
-            'deskScope', 'updatedAt'
+            'deskScope', 'commandSnippets', 'standupNotes', 'updatedAt'
           ]);
         allow delete: if isVerifiedOwner(userId) && stateId == 'workspace';
       }

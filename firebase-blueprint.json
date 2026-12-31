@@ -318,6 +318,14 @@
           "description": "Default Desk OS list scope preference.",
           "enum": ["personal", "all"]
         },
+        "commandSnippets": {
+          "type": "array",
+          "description": "Reusable project shell/git/docker/test/api command snippets (max 40)."
+        },
+        "standupNotes": {
+          "type": "object",
+          "description": "Daily standup personal note keyed by YYYY-MM-DD (text max 2000 chars)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -412,6 +420,14 @@
           "type": "string",
           "description": "Default Desk OS list scope preference.",
           "enum": ["personal", "all"]
+        },
+        "commandSnippets": {
+          "type": "array",
+          "description": "Reusable project command snippets (max 40)."
+        },
+        "standupNotes": {
+          "type": "object",
+          "description": "Daily standup personal note keyed by YYYY-MM-DD."
         },
         "createdAt": {
           "type": "string",

@@ -432,7 +432,6 @@ describe("VRDeskOSWorkspace", () => {
     render(<VRDeskOSWorkspace {...makeProps({ onNotify })} />);
 
     fireEvent.click(screen.getByTestId("desk-os-add-task-btn"));
-    expect(screen.queryByTestId("desk-os-new-title")).toBeNull();
     fireEvent.click(screen.getByTestId("desk-os-create-submit"));
 
     expect(screen.getByTestId("desk-os-chat-grid").getAttribute("data-layout-count")).toBe("6");
@@ -453,7 +452,6 @@ describe("VRDeskOSWorkspace", () => {
     fireEvent.click(screen.getByTestId("desk-os-add-task-btn"));
     const menu = screen.getByTestId("desk-os-add-menu");
     expect(within(menu).getByTestId("desk-os-new-bot-select")).toBeTruthy();
-    expect(within(menu).queryByTestId("desk-os-new-title")).toBeNull();
     expect(within(menu).queryByTestId("desk-os-new-jira")).toBeNull();
     fireEvent.click(within(menu).getByTestId("desk-os-create-submit"));
 
