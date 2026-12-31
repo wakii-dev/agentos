@@ -826,7 +826,6 @@
   "shell.map.empty-hint": "Open orca and start a digital worker to see bubbles here",
   "shell.map.filter-all": "All ({n})",
   "shell.map.idle": "NOT LINKED",
-  "shell.map.mock": "MOCK DATA",
   "shell.map.orca": "ORCA LIVE",
   "shell.map.quick-chat": "Chat",
   "shell.map.quick-gate": "Gate",

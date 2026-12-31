@@ -367,7 +367,6 @@
   "shell.map.empty-hint",
   "shell.map.filter-all",
   "shell.map.idle",
-  "shell.map.mock",
   "shell.map.orca",
   "shell.map.quick-chat",
   "shell.map.quick-gate",

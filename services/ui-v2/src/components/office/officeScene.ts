@@ -24,8 +24,6 @@ import {
   savePersonalityOverride,
   type BotPersonality,
 } from "./personalities";
-import { generateRandomNpcs, type NpcGroup, type NpcProfile } from "./npcGenerator";
-
 export type CameraPresetId = "overview" | "dev" | "ai" | "meeting" | "cafe" | "follow";
 export type LightingMoodId = "day" | "sunset" | "night";
 
@@ -42,9 +40,7 @@ export interface EmployeeInfo {
   botKind: "chat" | "terminal";
   repo: string;
   personality: BotPersonality;
-  isNpc: boolean;
-  npcGroup?: NpcGroup;
-  npcGroupLabel?: string;
+  isNpc: false;
   work?: { changes: number; chats: number; replies: number };
 }
 
@@ -85,8 +81,7 @@ interface EmployeeAgent {
   wpIndex: number;
   waitTimer: number;
   activity: string;
-  linkedBot: BotBubble | null;
-  npcProfile: NpcProfile | null;
+  linkedBot: BotBubble;
   personality: BotPersonality;
   label: WorkerLabelHandle;
   homePos: { x: number; z: number; rotY: number };
@@ -104,7 +99,7 @@ interface EmployeeAgent {
   bubbleTimer: number;
 }
 
-function getStatusVisual(status: string | null, isAmbient: boolean): {
+function getStatusVisual(status: string | null): {
   color: string;
   hex: number;
   shortLabel: string;
@@ -113,8 +108,7 @@ function getStatusVisual(status: string | null, isAmbient: boolean): {
   if (status === "waiting") return { color: "#fbbf24", hex: 0xfbbf24, shortLabel: "CHỜ PHẢN HỒI" };
   if (status === "blocked") return { color: "#f87171", hex: 0xf87171, shortLabel: "BỊ CHẶN" };
   if (status === "done") return { color: "#38bdf8", hex: 0x38bdf8, shortLabel: "HOÀN THÀNH" };
-  if (!isAmbient) return { color: "#94a3b8", hex: 0x94a3b8, shortLabel: status ? status.toUpperCase() : "SẴN SÀNG" };
-  return { color: "#60a5fa", hex: 0x60a5fa, shortLabel: "MÔ PHỎNG" };
+  return { color: "#94a3b8", hex: 0x94a3b8, shortLabel: status ? status.toUpperCase() : "SẴN SÀNG" };
 }
 
 function createWorkerLabel(maxAniso: number, seated: boolean): WorkerLabelHandle {
@@ -301,11 +295,7 @@ export class VirtualOfficeController {
   private labelsVisible = true;
   private lastHoverRaycast = 0;
   private pointerDownPos = { x: 0, y: 0 };
-  private lastBots: BotBubble[] = [];
   private gateCounts: Record<string, number> = {};
-  private npcCount = 18;
-  private npcSeed = 20261228;
-  private cachedNpcs: NpcProfile[] = generateRandomNpcs(18, 20261228);
 
   // Live boardroom choreography state
   private meetingBeatTimer = 1.6;
@@ -1148,7 +1138,7 @@ export class VirtualOfficeController {
     const bubble = agent.bubbleTimer > 0 && agent.bubbleText ? agent.bubbleText : null;
     if (agent.linkedBot) {
       const bot = agent.linkedBot;
-      const visual = getStatusVisual(bot.status, false);
+      const visual = getStatusVisual(bot.status);
       const gateCount = this.gateCounts[bot.id] ?? 0;
       const tc = bot.taskCounts;
       const taskBadge =
@@ -1171,25 +1161,6 @@ export class VirtualOfficeController {
         true,
         taskBadge,
         gateCount,
-      );
-      agent.label.sprite.visible = this.labelsVisible;
-    } else if (agent.npcProfile) {
-      const npc = agent.npcProfile;
-      agent.rig.liveBeacon.visible = npc.npcGroup !== "staff";
-      if (agent.rig.liveBeacon.visible) {
-        const bm = agent.rig.liveBeacon.material as THREE.MeshStandardMaterial;
-        const hex = parseInt(npc.badgeColor.replace("#", ""), 16);
-        bm.color.setHex(hex);
-        bm.emissive.setHex(hex);
-      }
-      const tag = npc.npcGroup === "client" ? "KHÁCH" : npc.groupLabel;
-      updateWorkerLabel(
-        agent.label,
-        npc.name,
-        bubble ?? `${tag} • ${agent.personality.shortLabel}`,
-        bubble ? "#fde047" : npc.badgeColor,
-        bubble ? "#fde047" : npc.badgeColor,
-        npc.npcGroup !== "staff" || Boolean(bubble),
       );
       agent.label.sprite.visible = this.labelsVisible;
     }
@@ -1216,56 +1187,6 @@ export class VirtualOfficeController {
     }
   }
 
-  private pickActionForPersonality(personalityId: string): ActionKind {
-    const r = Math.random();
-    if (personalityId === "energetic") {
-      if (r < 0.4) return "poke";
-      if (r < 0.62) return "wave";
-      if (r < 0.8) return "water";
-      if (r < 0.92) return "chat";
-      return "stretch";
-    }
-    if (personalityId === "coffee") {
-      if (r < 0.55) return "coffee";
-      if (r < 0.78) return "water";
-      if (r < 0.9) return "chat";
-      return "stretch";
-    }
-    if (personalityId === "curious") {
-      if (r < 0.38) return "peek";
-      if (r < 0.64) return "poke";
-      if (r < 0.82) return "water";
-      return "chat";
-    }
-    if (personalityId === "perfectionist") {
-      if (r < 0.5) return "peek";
-      if (r < 0.76) return "water";
-      if (r < 0.9) return "stretch";
-      return "coffee";
-    }
-    if (personalityId === "mentor") {
-      if (r < 0.42) return "chat";
-      if (r < 0.68) return "poke";
-      if (r < 0.84) return "water";
-      return "wave";
-    }
-    if (personalityId === "speedster") {
-      if (r < 0.35) return "water";
-      if (r < 0.6) return "coffee";
-      if (r < 0.8) return "poke";
-      return "stretch";
-    }
-    if (personalityId === "calm") {
-      if (r < 0.38) return "water";
-      if (r < 0.66) return "coffee";
-      if (r < 0.85) return "chat";
-      return "stretch";
-    }
-    // focus
-    if (r < 0.45) return "stretch";
-    if (r < 0.78) return "water";
-    return "coffee";
-  }
 
   private nearestAisleZ(z: number): number {
     const aisles = [-8.1, -1.8, 4.2, 10.2];
@@ -1519,11 +1440,7 @@ export class VirtualOfficeController {
     if (!next) return;
     const agent = this.agents.find((a) => a.spec.id === id || a.spec.botId === id);
     if (!agent) return;
-    if (agent.linkedBot) {
-      savePersonalityOverride(agent.linkedBot.id, personalityId);
-    } else if (agent.npcProfile) {
-      agent.npcProfile.personality = next;
-    }
+    savePersonalityOverride(agent.linkedBot.id, personalityId);
     agent.personality = next;
     this.refreshAgentVisual(agent);
     this.callbacks.onRosterChange?.(this.getRoster());
@@ -1532,64 +1449,7 @@ export class VirtualOfficeController {
     }
   }
 
-  public setNpcCount(count: number) {
-    const clamped = Math.max(0, Math.min(48, count));
-    this.npcCount = clamped;
-    this.cachedNpcs = generateRandomNpcs(clamped, this.npcSeed);
-    this.syncBots(this.lastBots);
-  }
-
-  public randomizeNpcs() {
-    this.npcSeed = Math.floor(Math.random() * 1_000_000) + 1;
-    this.cachedNpcs = generateRandomNpcs(this.npcCount, this.npcSeed);
-    this.syncBots(this.lastBots);
-  }
-
-  private buildScatteredDeskSlots(startIndex: number, seed: number): number[] {
-    const pods: number[][] = Array.from({ length: 9 }, () => []);
-    for (let idx = Math.max(0, startIndex); idx < 54; idx++) {
-      const podIdx = Math.floor(idx / 6);
-      pods[podIdx].push(idx);
-    }
-
-    let state = (seed ^ Math.imul(startIndex + 1, 2654435761)) >>> 0;
-    const nextRand = () => {
-      state |= 0;
-      state = (state + 0x6d2b79f5) | 0;
-      let t = Math.imul(state ^ (state >>> 15), 1 | state);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-    const shuffle = <T,>(arr: T[]) => {
-      for (let i = arr.length - 1; i > 0; i--) {
-        const j = Math.floor(nextRand() * (i + 1));
-        const tmp = arr[i];
-        arr[i] = arr[j];
-        arr[j] = tmp;
-      }
-    };
-
-    for (const pod of pods) shuffle(pod);
-    const podOrder = [0, 1, 2, 3, 4, 5, 6, 7, 8];
-    shuffle(podOrder);
-
-    const scattered: number[] = [];
-    let added = true;
-    while (added) {
-      added = false;
-      for (const podIdx of podOrder) {
-        const seat = pods[podIdx].shift();
-        if (seat !== undefined) {
-          scattered.push(seat);
-          added = true;
-        }
-      }
-    }
-    return scattered;
-  }
-
   public syncBots(bots: BotBubble[]) {
-    this.lastBots = bots;
     const allowShadow = !this.isSoftwareGl;
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
 
@@ -1598,11 +1458,7 @@ export class VirtualOfficeController {
       byId.set(a.spec.id, a);
     }
 
-    const activeNpcs = this.cachedNpcs;
-    const nextIds = new Set<string>([
-      ...bots.map((b) => b.id),
-      ...activeNpcs.map((n) => n.id),
-    ]);
+    const nextIds = new Set<string>(bots.map((b) => b.id));
 
     // Remove agents that are no longer present
     for (let i = this.agents.length - 1; i >= 0; i--) {
@@ -1629,7 +1485,6 @@ export class VirtualOfficeController {
       const existing = byId.get(bot.id);
       if (existing) {
         existing.linkedBot = bot;
-        existing.npcProfile = null;
         existing.personality = pickBotPersonality(bot.id);
         existing.spec.name = bot.name;
         existing.spec.role = `${bot.kind === "terminal" ? "Terminal Bot" : "Chat Bot"} • ${bot.repo}`;
@@ -1675,120 +1530,12 @@ export class VirtualOfficeController {
           waitTimer: slot.waypoints ? slot.waypoints[0].wait * personality.motion.waitScale : 0,
           activity: this.describeBotActivity(bot),
           linkedBot: bot,
-          npcProfile: null,
           personality,
           label,
           homePos: { x: slot.pos[0], z: slot.pos[2], rotY: slot.rotY },
           actionState: "at_desk",
           actionKind: null,
           actionCooldown: 3.5 + Math.random() * 5.0,
-          actionTimer: 0,
-          targetPos: null,
-          actionPath: [],
-          returnPath: [],
-          targetAgentId: null,
-          reactionTimer: 0,
-          reactionFromAngle: 0,
-          bubbleText: null,
-          bubbleTimer: 0,
-        };
-        this.refreshAgentVisual(agent);
-        ordered.push(agent);
-      }
-    });
-
-    // 2. Scatter ambient NPCs naturally across all 9 desk pods, while keeping Boss, HR, Gardener, Clients & a few staff in special areas
-    const npcStartIdx = bots.length;
-    const scatteredDeskSlots = this.buildScatteredDeskSlots(npcStartIdx, this.npcSeed);
-    const totalStaffCount = activeNpcs.filter((n) => n.npcGroup === "staff").length;
-    const boardroomStaffQuota =
-      totalStaffCount >= 12 ? 4 : totalStaffCount >= 8 ? 3 : totalStaffCount >= 4 ? 2 : 0;
-    const spacedBoardroomSeats = [59, 62, 57, 65, 60, 58, 63, 61, 64, 56];
-    let clientSlotCursor = 0;
-    let deskSlotCursor = 0;
-    let boardroomExtraCursor = 0;
-    activeNpcs.forEach((npc, i) => {
-      let slotIndex = npcStartIdx + deskSlotCursor;
-      if (npc.npcGroup === "boss") {
-        slotIndex = 66; // Boardroom presenter spot in front of giant TV
-      } else if (npc.npcGroup === "hr") {
-        slotIndex = 67; // Roaming café, lounge & central aisle welcoming staff
-      } else if (npc.npcGroup === "gardener") {
-        slotIndex = 68; // Roaming potted plants watering & trimming leaves
-      } else if (npc.npcGroup === "client") {
-        slotIndex = clientSlotCursor === 0 ? 54 : 56; // VIP seats spaced apart facing Boss & table inside glass Boardroom
-        clientSlotCursor++;
-      } else if (boardroomExtraCursor < boardroomStaffQuota) {
-        slotIndex = spacedBoardroomSeats[boardroomExtraCursor];
-        boardroomExtraCursor++;
-      } else {
-        if (deskSlotCursor < scatteredDeskSlots.length) {
-          slotIndex = scatteredDeskSlots[deskSlotCursor];
-        } else {
-          slotIndex = Math.max(69, npcStartIdx + deskSlotCursor + 15);
-        }
-        deskSlotCursor++;
-      }
-      if (slotIndex < 0) slotIndex = npcStartIdx + i;
-
-      const slot = this.getSlotForIndex(slotIndex);
-      const existing = byId.get(npc.id);
-      if (existing) {
-        existing.npcProfile = npc;
-        existing.spec.zone = slot.zone;
-        existing.mode = slot.mode;
-        existing.waypoints = slot.waypoints;
-        if (slot.mode !== "walker" && existing.actionState === "at_desk") {
-          existing.rig.root.position.set(slot.pos[0], slot.pos[1], slot.pos[2]);
-          existing.rig.root.rotation.y = slot.rotY;
-        }
-        existing.homePos = { x: slot.pos[0], z: slot.pos[2], rotY: slot.rotY };
-        this.refreshAgentVisual(existing);
-        ordered.push(existing);
-      } else {
-        const spec: CharacterSpec = {
-          id: npc.id,
-          name: npc.name,
-          role: `${npc.role} • ${npc.repo}`,
-          zone: slot.zone,
-          task: npc.activity,
-          botId: npc.id,
-          skin: npc.skin,
-          shirt: npc.shirt,
-          pants: npc.pants,
-          hair: npc.hair,
-          hairStyle: npc.hairStyle,
-          hasGlasses: npc.personality.accessory.preferGlasses ?? (i % 3 === 0),
-          hasHeadphones: npc.personality.accessory.preferHeadphones ?? (i % 4 === 1),
-          hasMug: !slot.seated && (npc.personality.accessory.preferMug ?? (i % 2 === 0)),
-          seated: slot.seated,
-        };
-        const rig = buildCharacter(spec, this.mats, allowShadow);
-        rig.root.position.set(slot.pos[0], slot.pos[1], slot.pos[2]);
-        rig.root.rotation.y = slot.rotY;
-        const label = createWorkerLabel(maxAniso, slot.seated);
-        label.sprite.visible = this.labelsVisible;
-        rig.root.add(label.sprite);
-        this.scene.add(rig.root);
-        this.hitProxies.push(rig.hitProxy);
-        const agent: EmployeeAgent = {
-          spec,
-          rig,
-          phase: (npcStartIdx + i) * 1.37,
-          mode: slot.mode,
-          baseActivity: npc.activity,
-          waypoints: slot.waypoints,
-          wpIndex: 0,
-          waitTimer: slot.waypoints ? slot.waypoints[0].wait * npc.personality.motion.waitScale : 0,
-          activity: npc.activity,
-          linkedBot: null,
-          npcProfile: npc,
-          personality: npc.personality,
-          label,
-          homePos: { x: slot.pos[0], z: slot.pos[2], rotY: slot.rotY },
-          actionState: "at_desk",
-          actionKind: null,
-          actionCooldown: 2.5 + Math.random() * 10.0,
           actionTimer: 0,
           targetPos: null,
           actionPath: [],
@@ -1939,42 +1686,22 @@ export class VirtualOfficeController {
   }
 
   private toEmployeeInfo(agent: EmployeeAgent): EmployeeInfo {
-    if (agent.linkedBot) {
-      const bot = agent.linkedBot;
-      return {
-        id: agent.spec.id,
-        name: bot.name,
-        role: agent.spec.role,
-        zone: agent.spec.zone,
-        task: agent.spec.task,
-        activity: agent.activity,
-        botId: bot.id,
-        botName: bot.name,
-        botStatus: bot.status,
-        botKind: bot.kind,
-        repo: bot.repo,
-        personality: agent.personality,
-        isNpc: false,
-        work: bot.work,
-      };
-    }
-    const npc = agent.npcProfile!;
+    const bot = agent.linkedBot;
     return {
       id: agent.spec.id,
-      name: npc.name,
-      role: npc.role,
+      name: bot.name,
+      role: agent.spec.role,
       zone: agent.spec.zone,
-      task: npc.activity,
+      task: agent.activity,
       activity: agent.activity,
-      botId: npc.id,
-      botName: npc.name,
-      botStatus: npc.status,
-      botKind: "terminal",
-      repo: npc.repo,
+      botId: bot.id,
+      botName: bot.name,
+      botStatus: bot.status,
+      botKind: bot.kind,
+      repo: bot.repo,
       personality: agent.personality,
-      isNpc: true,
-      npcGroup: npc.npcGroup,
-      npcGroupLabel: npc.groupLabel,
+      isNpc: false,
+      work: bot.work,
     };
   }
 
@@ -2105,27 +1832,13 @@ export class VirtualOfficeController {
     }
 
     if (sitters.length > 0) {
-      // Alternate between VIP clients and staff speaking up!
-      const clients = sitters.filter((s) => s.npcProfile?.npcGroup === "client");
-      const staff = sitters.filter((s) => s.npcProfile?.npcGroup !== "client");
-      const pickPool = this.meetingBeatStep === 1 && clients.length > 0 ? clients : staff.length > 0 ? staff : sitters;
-      const speaker = pickPool[Math.floor(Math.random() * pickPool.length)];
+      const speaker = sitters[Math.floor(Math.random() * sitters.length)];
       this.meetingSpeakerId = speaker.spec.id;
-      const isClient = speaker.npcProfile?.npcGroup === "client";
-      const lines = isClient
-        ? [
-            "Giao diện 3D quá ấn tượng!",
-            "Chốt ký hợp đồng này luôn!",
-            "Demo chạy siêu mượt!",
-            "Rất hài lòng với tiến độ!",
-          ]
-        : [
-            "Em vừa deploy bản mới ạ!",
-            "API đang chạy cực ổn định!",
-            "Ý tưởng này quá hay luôn!",
-            "Để team em xử lý phần này!",
-            "Số liệu tăng trưởng đẹp quá!",
-          ];
+      const lines = [
+        "Đang kiểm tra trạng thái pipeline!",
+        "Đang đồng bộ kết quả task hiện tại.",
+        "Sẵn sàng nhận yêu cầu tiếp theo.",
+      ];
       this.setBubble(speaker, lines[Math.floor(Math.random() * lines.length)], 3.2);
     }
   }
@@ -2367,20 +2080,10 @@ export class VirtualOfficeController {
         continue;
       }
 
-      // Autonomous walking triggers apply to NPCs only; real bots stay seated working at their desk
-      if (a.mode === "typing" && !a.linkedBot) {
-        a.actionCooldown -= dt;
-        if (a.actionCooldown <= 0) {
-          const kind = this.pickActionForPersonality(a.personality.id);
-          this.startAction(a, kind);
-          continue;
-        }
-      }
-
       if (a.mode === "typing") {
         rig.leftArm.rotation.z = 0;
         rig.rightArm.rotation.z = 0;
-        const st = a.linkedBot?.status ?? a.npcProfile?.status ?? "working";
+        const st = a.linkedBot.status ?? "working";
         if (st === "working") {
           // Brisk active typing modulated by bot personality
           rig.body.position.y = -0.17 + Math.sin(t * 2.4 * m.typingSpeed + phase) * 0.008 * m.bodyBounce;
@@ -2486,19 +2189,9 @@ export class VirtualOfficeController {
           rig.leftLeg.rotation.x *= Math.max(0, 1 - dt * 8);
           rig.rightLeg.rotation.x *= Math.max(0, 1 - dt * 8);
           rig.leftArm.rotation.x *= Math.max(0, 1 - dt * 8);
-          if (a.npcProfile?.npcGroup === "gardener") {
-            // Gardener gently tilts arm like watering potted plants!
-            rig.rightArm.rotation.x = -1.15 + Math.sin(t * 3.8 + phase) * 0.24;
-            rig.leftArm.rotation.x = -0.55;
-            rig.head.rotation.x = 0.14;
-            if (a.bubbleTimer <= 0) {
-              this.setBubble(a, "Tưới cây xanh~", 3.4);
-            }
-          } else {
-            rig.rightArm.rotation.x = a.spec.hasMug
-              ? -0.75 + Math.sin(t * 1.5 + phase) * 0.05
-              : rig.rightArm.rotation.x * Math.max(0, 1 - dt * 8);
-          }
+          rig.rightArm.rotation.x = a.spec.hasMug
+            ? -0.75 + Math.sin(t * 1.5 + phase) * 0.05
+            : rig.rightArm.rotation.x * Math.max(0, 1 - dt * 8);
           rig.head.rotation.y = Math.sin(t * 0.9 * m.headTurnSpeed + phase) * 0.25 * m.headTurnAmp;
           rig.body.position.y = Math.sin(t * 2.0 + phase) * 0.008 * m.bodyBounce;
 

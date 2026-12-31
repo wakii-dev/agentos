@@ -3307,10 +3307,6 @@
     "defaultMessage": "CHƯA NỐI",
     "description": "Nhãn bot chưa có binding orca"
   },
-  "shell.map.mock": {
-    "defaultMessage": "MOCK",
-    "description": "Badge nguồn mock"
-  },
   "shell.map.orca": {
     "defaultMessage": "ORCA LIVE",
     "description": "Badge nguồn thật từ orca"

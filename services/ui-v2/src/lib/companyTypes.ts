@@ -61,8 +61,8 @@ export type BotBubble = {
   environment?: string | null;
 };
 
-/** Nguồn dữ liệu: `orca` = agent.list thật; `db` = repos PG (idle); `mock` = mock. */ // naming-ignore: tên field/key của orca
-export type MapSource = "mock" | "db" | "orca";
+/** Nguồn dữ liệu: `orca` = agent.list thật; `db` = DB backend. */ // naming-ignore: tên field/key của orca
+export type MapSource = "db" | "orca";
 
 export type CompanyMapData = {
   ts: number;

@@ -55,7 +55,6 @@ const MOOD_PRESETS: Array<{ id: LightingMoodId; label: string; keycap: string }>
 ];
 
 const SPEEDS = [0.5, 1, 2] as const;
-const NPC_COUNTS = [0, 12, 18, 28] as const;
 
 const SHORTCUT_GROUPS: Array<{
   title: string;
@@ -69,39 +68,33 @@ const SHORTCUT_GROUPS: Array<{
       { keys: "3", desc: "Khu AI & Data" },
       { keys: "4", desc: "Phòng họp kính" },
       { keys: "5", desc: "Quầy café & Lounge" },
-      { keys: "6", desc: "Theo dõi nhân vật đang chọn" },
+      { keys: "6", desc: "Theo dõi bot đang chọn" },
     ],
   },
   {
-    title: "Ánh sáng & Mô phỏng",
+    title: "Ánh sáng & Hiển thị",
     items: [
       { keys: "7 / 8 / 9", desc: "Sáng / Hoàng hôn / Đêm 24/7" },
       { keys: "L", desc: "Chuyển vòng chế độ ánh sáng" },
-      { keys: "Space", desc: "Tạm dừng / Chạy tiếp mô phỏng" },
+      { keys: "Space", desc: "Tạm dừng / Chạy tiếp chuyển động" },
       { keys: "S", desc: "Đổi tốc độ (0.5× → 1× → 2×)" },
-      { keys: "N", desc: "Bật / tắt nhãn tên nhân vật" },
+      { keys: "N", desc: "Bật / tắt nhãn tên bot" },
     ],
   },
   {
-    title: "Nhân vật & Tương tác",
+    title: "Bot & Tương tác",
     items: [
-      { keys: "[ / ]", desc: "Chọn nhân vật trước / tiếp theo" },
-      { keys: "P", desc: "Chọc đồng nghiệp gần bên" },
-      { keys: "K", desc: "Đi lấy café" },
-      { keys: "W", desc: "Đi lấy nước mát" },
+      { keys: "[ / ]", desc: "Chọn bot trước / tiếp theo" },
       { keys: "E / V", desc: "Vươn vai / Vẫy tay" },
-      { keys: "T", desc: "Đổi tính cách nhân vật đang chọn" },
+      { keys: "T", desc: "Đổi tính cách hiển thị của bot" },
       { keys: "Enter", desc: "Mở Chat với bot đang chọn" },
     ],
   },
   {
-    title: "NPC, Phòng họp & Hệ thống",
+    title: "Hệ thống & Điều hướng",
     items: [
       { keys: "R / Tab", desc: "Mở / đóng danh sách Đội ngũ" },
       { keys: "Ctrl + P", desc: "Tìm & mở danh sách Bot (1–9 mở chat)" },
-      { keys: "C", desc: "Đổi số lượng NPC (0 / 12 / 18 / 28)" },
-      { keys: "X", desc: "Random lại đội ngũ NPC & chỗ ngồi" },
-      { keys: "A", desc: "Cả phòng họp vỗ tay hoan hô" },
       { keys: "U", desc: "Hiện / ẩn thanh điều hướng trên cùng" },
       { keys: "M / B / G", desc: "Bản đồ / Ticket Board / Cài đặt" },
       { keys: "? / H", desc: "Mở / đóng bảng phím tắt này" },
@@ -143,42 +136,6 @@ function statusBadge(status: string | null): { label: string; dot: string; chip:
     label: "Chưa nối",
     dot: "bg-slate-400",
     chip: "border-white/15 bg-slate-500/15 text-slate-300",
-  };
-}
-
-function npcBadgeStyle(group?: string): { chip: string; dot: string; note: string } {
-  if (group === "boss") {
-    return {
-      chip: "border-amber-400/55 bg-amber-500/20 text-amber-200",
-      dot: "bg-amber-400",
-      note: "Sếp (Boss) đang điều hành cuộc họp & trình bày tại phòng kính",
-    };
-  }
-  if (group === "hr") {
-    return {
-      chip: "border-pink-400/50 bg-pink-500/20 text-pink-200",
-      dot: "bg-pink-400",
-      note: "Nhân sự (HR) đang kết nối đội ngũ quanh khu Café & sảnh chính",
-    };
-  }
-  if (group === "client") {
-    return {
-      chip: "border-cyan-400/50 bg-cyan-500/20 text-cyan-200",
-      dot: "bg-cyan-400",
-      note: "Khách hàng VIP đang trao đổi tiến độ & xem demo trong phòng họp",
-    };
-  }
-  if (group === "gardener") {
-    return {
-      chip: "border-green-400/50 bg-green-500/20 text-green-200",
-      dot: "bg-green-400",
-      note: "Nhân viên chăm sóc cây đang tưới nước & tỉa lá quanh văn phòng",
-    };
-  }
-  return {
-    chip: "border-indigo-400/40 bg-indigo-500/15 text-indigo-200",
-    dot: "bg-indigo-400",
-    note: "Nhân viên NPC ngẫu nhiên giúp văn phòng thêm sinh động",
   };
 }
 
@@ -225,7 +182,6 @@ export function VirtualOffice({
   const [mood, setMood] = useState<LightingMoodId>("day");
   const [paused, setPaused] = useState(false);
   const [speed, setSpeed] = useState<number>(1);
-  const [npcCount, setNpcCount] = useState<number>(18);
   const [sceneReady, setSceneReady] = useState(false);
   const [contextLost, setContextLost] = useState(false);
 
@@ -331,7 +287,6 @@ export function VirtualOffice({
     mood,
     paused,
     speed,
-    npcCount,
   });
   useEffect(() => {
     stateRef.current = {
@@ -347,7 +302,6 @@ export function VirtualOffice({
       mood,
       paused,
       speed,
-      npcCount,
     };
   }, [
     selected,
@@ -362,29 +316,18 @@ export function VirtualOffice({
     mood,
     paused,
     speed,
-    npcCount,
   ]);
 
   useEffect(() => {
     const triggerEmpAction = (
-      kind: "poke" | "coffee" | "water" | "stretch" | "wave",
+      kind: "stretch" | "wave",
       actionLabel: string,
       keycap: string,
     ) => {
       const { selected: sel, roster: list } = stateRef.current;
-      const isWalkAction = kind === "poke" || kind === "coffee" || kind === "water";
-      if (isWalkAction && sel && !sel.isNpc) {
-        showToast(`${sel.name} là bot thật — luôn ngồi làm việc tại chỗ`);
-        return;
-      }
-      const npcPool = list.filter((e) => e.isNpc);
-      const pool = isWalkAction ? npcPool : list;
-      const target =
-        sel ??
-        pool.find((e) => e.zone.includes("Bàn")) ??
-        pool[Math.floor(Math.random() * Math.max(1, pool.length))];
+      const target = sel ?? list[0];
       if (!target) {
-        showToast(isWalkAction ? "Chưa có NPC nào để đi lại" : "Chưa có nhân viên nào trong văn phòng");
+        showToast("Chưa có bot nào trong văn phòng");
         return;
       }
       controllerRef.current?.triggerAction(target.id, kind);
@@ -563,45 +506,12 @@ export function VirtualOffice({
         return;
       }
 
-      if (lower === "c") {
-        const idx = NPC_COUNTS.indexOf(s.npcCount as (typeof NPC_COUNTS)[number]);
-        const next = NPC_COUNTS[(idx + 1) % NPC_COUNTS.length];
-        setNpcCount(next);
-        controllerRef.current?.setNpcCount(next);
-        showToast(`Số lượng NPC: ${next} người [C]`);
-        return;
-      }
-
-      if (lower === "x") {
-        if (s.npcCount === 0) {
-          setNpcCount(18);
-          controllerRef.current?.setNpcCount(18);
-          showToast("Đã bật 18 NPC ngẫu nhiên [X]");
-        } else {
-          controllerRef.current?.randomizeNpcs();
-          showToast("Đã random lại toàn bộ NPC & chỗ ngồi [X]");
-        }
-        return;
-      }
-
       if (lower === "a") {
         controllerRef.current?.sparkMeetingApplause();
         showToast("Phòng họp vỗ tay hoan hô! [A]");
         return;
       }
 
-      if (lower === "p") {
-        triggerEmpAction("poke", "Chọc đồng nghiệp", "P");
-        return;
-      }
-      if (lower === "k") {
-        triggerEmpAction("coffee", "Đi lấy café", "K");
-        return;
-      }
-      if (lower === "w") {
-        triggerEmpAction("water", "Đi lấy nước mát", "W");
-        return;
-      }
       if (lower === "e") {
         triggerEmpAction("stretch", "Vươn vai thư giãn", "E");
         return;
@@ -648,7 +558,7 @@ export function VirtualOffice({
   const blockedCount = bots.filter((b) => b.status === "blocked").length;
   const totalBots = bots.length;
   const totalPendingGates = Object.values(gateCounts).reduce((sum, n) => sum + n, 0);
-  const sourceLabel = source === "orca" ? "ORCA LIVE" : source === "mock" ? "MOCK" : "DB";
+  const sourceLabel = source === "orca" ? "ORCA LIVE" : "DB";
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#111827]" data-testid="virtual-office-view">
@@ -1013,13 +923,12 @@ export function VirtualOffice({
         </div>
       )}
 
-      {/* Honest empty state when there are 0 real bots AND 0 NPCs */}
-      {totalBots === 0 && npcCount === 0 && (
+      {/* Honest empty state when there are 0 real bots */}
+      {totalBots === 0 && (
         <div className="absolute bottom-14 left-1/2 z-10 flex w-[min(92vw,420px)] -translate-x-1/2 flex-col items-center gap-2 rounded-xl border border-white/15 bg-[#101622]/94 p-4 text-center text-slate-100 shadow-xl">
-          <p className="text-sm font-semibold text-white">Chưa có bot hay NPC nào</p>
+          <p className="text-sm font-semibold text-white">Chưa có bot nào đang hoạt động</p>
           <p className="text-xs text-slate-400">
-            Nhấn phím <kbd className="rounded border border-white/20 bg-white/10 px-1.5 py-0.5 text-[11px] text-white">C</kbd> để thêm NPC hoặc{" "}
-            <kbd className="rounded border border-white/20 bg-white/10 px-1.5 py-0.5 text-[11px] text-white">G</kbd> để mở Cài đặt Bot.
+            Mở Orca hoặc bấm <kbd className="rounded border border-white/20 bg-white/10 px-1.5 py-0.5 text-[11px] text-white">G</kbd> để khởi chạy phiên bot thật.
           </p>
           <button
             type="button"
@@ -1048,7 +957,7 @@ export function VirtualOffice({
                   Hệ thống phím tắt Văn phòng 3D
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-400">
-                  {totalBots} bot thật • {npcCount} NPC • {sourceLabel} • Nhấn{" "}
+                  {totalBots} bot • {sourceLabel} • Nhấn{" "}
                   <kbd className="rounded border border-white/20 bg-white/10 px-1.5 py-0.5 text-[10px] text-slate-200">Esc</kbd> hoặc{" "}
                   <kbd className="rounded border border-white/20 bg-white/10 px-1.5 py-0.5 text-[10px] text-slate-200">?</kbd> để đóng
                 </p>
@@ -1094,12 +1003,10 @@ export function VirtualOffice({
           <div className="flex items-center justify-between border-b border-white/10 px-3 py-2">
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-200">
-                Đội ngũ ({totalBots} bot{npcCount > 0 ? ` + ${npcCount} NPC` : ""})
+                Đội ngũ ({totalBots} bot)
               </h3>
               <p className="text-[11px] text-slate-400">
-                {totalBots > 0
-                  ? `${workingCount} đang làm • ${blockedCount} bị chặn • ${sourceLabel}`
-                  : `0 bot thật • ${npcCount} NPC ngẫu nhiên`}
+                {`${workingCount} đang làm • ${blockedCount} bị chặn • ${sourceLabel}`}
               </p>
             </div>
             <button
@@ -1132,7 +1039,7 @@ export function VirtualOffice({
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className={`h-2 w-2 shrink-0 rounded-full ${emp.isNpc ? npcBadgeStyle(emp.npcGroup).dot : st.dot}`} />
+                        <span className={`h-2 w-2 shrink-0 rounded-full ${st.dot}`} />
                         <span className="truncate text-xs font-semibold text-white">
                           {emp.name}
                         </span>
@@ -1142,7 +1049,7 @@ export function VirtualOffice({
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
-                      {!emp.isNpc && (gateCounts[emp.botId] ?? 0) > 0 && (
+                      {(gateCounts[emp.botId] ?? 0) > 0 && (
                         <button
                           type="button"
                           onClick={(e) => {
@@ -1155,10 +1062,10 @@ export function VirtualOffice({
                           {gateCounts[emp.botId]} Cần bạn
                         </button>
                       )}
-                      <span className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${emp.isNpc ? npcBadgeStyle(emp.npcGroup).chip : st.chip}`}>
-                        {emp.isNpc ? (emp.npcGroupLabel ?? "NPC") : st.label}
+                      <span className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${st.chip}`}>
+                        {st.label}
                       </span>
-                      {!emp.isNpc && emp.botKind === "chat" && (
+                      {emp.botKind === "chat" && (
                         <button
                           type="button"
                           onClick={(e) => {
@@ -1192,10 +1099,10 @@ export function VirtualOffice({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className={`h-2 w-2 rounded-full ${selected.isNpc ? npcBadgeStyle(selected.npcGroup).dot : statusBadge(selected.botStatus).dot}`} />
+                <span className={`h-2 w-2 rounded-full ${statusBadge(selected.botStatus).dot}`} />
                 <h3 className="truncate text-sm font-semibold text-white">{selected.name}</h3>
-                <span className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${selected.isNpc ? npcBadgeStyle(selected.npcGroup).chip : statusBadge(selected.botStatus).chip}`}>
-                  {selected.isNpc ? (selected.npcGroupLabel ?? "NPC") : statusBadge(selected.botStatus).label}
+                <span className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${statusBadge(selected.botStatus).chip}`}>
+                  {statusBadge(selected.botStatus).label}
                 </span>
               </div>
               <p className="mt-0.5 text-xs text-slate-400">
@@ -1223,27 +1130,13 @@ export function VirtualOffice({
             </div>
             <p className="text-[11px] italic text-slate-300">“{selected.personality.quote}”</p>
             <p className="text-[11px] text-slate-400">
-              {selected.isNpc ? (
-                <>
-                  Phím nhanh: <span className="text-amber-200">[P] Chọc</span> •{" "}
-                  <span className="text-orange-200">[K] Café</span> •{" "}
-                  <span className="text-cyan-200">[W] Nước</span> •{" "}
-                  <span className="text-emerald-200">[E] Vươn vai</span> •{" "}
-                  <span className="text-sky-200">[V] Vẫy tay</span> •{" "}
-                  <span className="text-slate-200">[6] Theo dõi</span>
-                </>
-              ) : (
-                <>
-                  Bot thật ngồi làm việc tại chỗ •{" "}
-                  <span className="text-emerald-200">[E] Vươn vai</span> •{" "}
-                  <span className="text-sky-200">[V] Vẫy tay</span> •{" "}
-                  <span className="text-slate-200">[6] Theo dõi</span>
-                </>
-              )}
+              Bot ngồi làm việc tại chỗ •{" "}
+              <span className="text-emerald-200">[E] Vươn vai</span> •{" "}
+              <span className="text-sky-200">[V] Vẫy tay</span> •{" "}
+              <span className="text-slate-200">[6] Theo dõi</span>
             </p>
           </div>
-          {!selected.isNpc && (
-            <div className="mt-2.5 space-y-2 border-t border-white/10 pt-2">
+          <div className="mt-2.5 space-y-2 border-t border-white/10 pt-2">
               {(gateCounts[selected.botId] ?? 0) > 0 && (
                 <div className="flex items-center justify-between rounded-lg border border-rose-400/45 bg-rose-500/15 px-2.5 py-1.5 text-[11px] text-rose-200">
                   <span>Đang có {gateCounts[selected.botId]} gate chờ duyệt</span>
@@ -1267,7 +1160,6 @@ export function VirtualOffice({
                   : `Xem thông tin Terminal Bot [Enter]`}
               </button>
             </div>
-          )}
         </div>
       )}
     </div>
