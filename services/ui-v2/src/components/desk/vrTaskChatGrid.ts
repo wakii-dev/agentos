@@ -1,6 +1,9 @@
+import type { PendingGate } from "@/lib/companyTypes";
+
 export const MAX_VISIBLE_TASK_CHATS = 6;
 
 export type TaskChatSource = "firebase" | "jira" | "ai";
+export type TaskChatTabId = "team" | "ai";
 
 export interface TaskChatPanelItem {
   id: string;
@@ -9,9 +12,20 @@ export interface TaskChatPanelItem {
   jiraKey?: string;
   threadId?: string;
   botId?: string;
+  activeTab?: TaskChatTabId;
   openBlockers?: number;
   minimized: boolean;
   lastActiveAt: number;
+}
+
+export interface GateDiscussionPayload {
+  kind: "question";
+  severity: "blocker";
+  text: string;
+  optionA: string;
+  optionB: string;
+  suggestedTitle: string;
+  suggestedJiraKey?: string;
 }
 
 export interface DynamicSlotPlacement {
@@ -19,6 +33,11 @@ export interface DynamicSlotPlacement {
   /** Tailwind grid-cols-6 column span per visible panel index. */
   colSpans: number[];
   label: string;
+}
+
+export function getTaskPanelTab(panel: Pick<TaskChatPanelItem, "activeTab" | "source" | "threadId">): TaskChatTabId {
+  if (panel.activeTab === "team" || panel.activeTab === "ai") return panel.activeTab;
+  return panel.source === "ai" && !panel.threadId ? "ai" : "team";
 }
 
 /**
@@ -82,11 +101,56 @@ export function openTaskChatPanel(
   const updated = existing
     ? panels.map((p) =>
         p.id === incoming.id
-          ? { ...p, ...incoming, minimized: false, lastActiveAt: now }
+          ? {
+              ...p,
+              ...incoming,
+              activeTab: incoming.activeTab ?? p.activeTab,
+              botId: incoming.botId ?? p.botId,
+              threadId: incoming.threadId ?? p.threadId,
+              jiraKey: incoming.jiraKey ?? p.jiraKey,
+              minimized: false,
+              lastActiveAt: now,
+            }
           : p,
       )
     : [...panels, { ...incoming, minimized: false, lastActiveAt: now }];
   return enforceVisibleCap(updated, incoming.id);
+}
+
+export function setTaskPanelTab(
+  panels: TaskChatPanelItem[],
+  id: string,
+  tab: TaskChatTabId,
+  now = Date.now(),
+): TaskChatPanelItem[] {
+  return panels.map((p) => (p.id === id ? { ...p, activeTab: tab, lastActiveAt: now } : p));
+}
+
+export function linkTaskPanelBot(
+  panels: TaskChatPanelItem[],
+  id: string,
+  botId: string | undefined,
+): TaskChatPanelItem[] {
+  return panels.map((p) => (p.id === id ? { ...p, botId: botId || undefined } : p));
+}
+
+export function linkTaskPanelThread(
+  panels: TaskChatPanelItem[],
+  id: string,
+  threadId: string,
+  title?: string,
+  jiraKey?: string,
+): TaskChatPanelItem[] {
+  return panels.map((p) =>
+    p.id === id
+      ? {
+          ...p,
+          threadId,
+          title: title ? title.slice(0, 120) : p.title,
+          jiraKey: jiraKey ? jiraKey.slice(0, 32) : p.jiraKey,
+        }
+      : p,
+  );
 }
 
 export function minimizeTaskChatPanel(
@@ -131,6 +195,29 @@ export function partitionTaskChatPanels(panels: TaskChatPanelItem[]): {
   };
 }
 
+export function buildGateDiscussionPayload(
+  gate: Pick<PendingGate, "gateId" | "question" | "options" | "ticketId" | "botName">,
+): GateDiscussionPayload {
+  const cleanQuestion = gate.question.trim() || `Gate ${gate.gateId}`;
+  const headerParts = [
+    gate.ticketId ? `[${gate.ticketId}]` : null,
+    gate.botName ? `Bot ${gate.botName}` : null,
+    `Gate ${gate.gateId}`,
+  ].filter(Boolean);
+  const optionA = gate.options[0] || "approve";
+  const optionB = gate.options[1] || "reject";
+  const text = `${headerParts.join(" · ")} đang chờ chốt với BA:\n${cleanQuestion}`;
+  return {
+    kind: "question",
+    severity: "blocker",
+    text,
+    optionA,
+    optionB,
+    suggestedTitle: gate.ticketId ? `Gate ${gate.ticketId}` : cleanQuestion.slice(0, 60),
+    suggestedJiraKey: gate.ticketId ?? undefined,
+  };
+}
+
 function panelsStorageKey(userKey?: string | null): string {
   return `agentos.desk_os.panels.v1.${(userKey || "anon").trim().toLowerCase()}`;
 }
@@ -159,6 +246,7 @@ export function loadTaskChatPanels(userKey?: string | null): TaskChatPanelItem[]
         jiraKey: typeof x.jiraKey === "string" ? x.jiraKey.slice(0, 32) : undefined,
         threadId: typeof x.threadId === "string" ? x.threadId.slice(0, 64) : undefined,
         botId: typeof x.botId === "string" ? x.botId.slice(0, 64) : undefined,
+        activeTab: x.activeTab === "ai" || x.activeTab === "team" ? x.activeTab : undefined,
         openBlockers: typeof x.openBlockers === "number" ? Math.max(0, x.openBlockers) : 0,
         minimized: Boolean(x.minimized),
         lastActiveAt: typeof x.lastActiveAt === "number" ? x.lastActiveAt : 0,

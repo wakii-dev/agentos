@@ -102,6 +102,7 @@ function readRuntimeMeta(dataDir) {
     return {
       runtimeId: String(raw.runtimeId),
       authToken: String(raw.authToken),
+      pid: Number.isInteger(raw.pid) && raw.pid > 0 ? raw.pid : null,
       unixEndpoint: String(unix.endpoint),
       wsEndpoint: ws?.endpoint ? String(ws.endpoint) : null,
     };
@@ -135,6 +136,17 @@ export function createOrcaBridge(opts = {}) {
   );
 
   const orcaPersistDir = opts.orcaPersistDir || process.env.ORCA_PERSIST_DIR || DEFAULT_ORCA_PERSIST_DIR;
+  const autoWatchdog = opts.autoWatchdog ?? !process.env.VITEST;
+  const watchdogIntervalMs = Math.max(
+    250,
+    Number(opts.watchdogIntervalMs ?? process.env.ORCA_WATCHDOG_INTERVAL_MS ?? 10_000) || 10_000
+  );
+  const restartBaseDelayMs = Math.max(100, Number(opts.restartBaseDelayMs ?? 1_500) || 1_500);
+  const restartMaxDelayMs = Math.max(
+    restartBaseDelayMs,
+    Number(opts.restartMaxDelayMs ?? 30_000) || 30_000
+  );
+  const staleHangThreshold = Math.max(1, Number(opts.staleHangThreshold ?? 2) || 2);
 
   let child = null;
   let tunnelChild = null;
@@ -145,7 +157,18 @@ export function createOrcaBridge(opts = {}) {
   let buf = "";
   let currentMeta = null;
   let startingPromise = null;
+  let provisionPromise = null;
   let persistSyncTimer = null;
+  let watchdogTimer = null;
+  let watchdogChecking = false;
+  let restartTimer = null;
+  let restartAttempts = 0;
+  let consecutiveProbeFailures = 0;
+  let lastHealthOkAt = 0;
+  let lastRestartAt = 0;
+  let lastExitCode = null;
+  let lastWatchdogError = null;
+  let ensureStartedRan = false;
   let stopped = false;
   const pending = new Map();
 
@@ -431,14 +454,36 @@ export function createOrcaBridge(opts = {}) {
     const binDir = path.dirname(DEFAULT_NGROK_BIN);
     fs.mkdirSync(binDir, { recursive: true });
     console.log("[agentos:orca] downloading ngrok v3 CLI to .orca/bin/ngrok...");
-    await execFileAsync(
-      "bash",
-      [
-        "-lc",
-        `curl -fsSL --max-time 45 https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-amd64.tgz | tar -xz -C ${JSON.stringify(binDir)} && chmod +x ${JSON.stringify(DEFAULT_NGROK_BIN)}`,
-      ],
-      { timeout: 50_000 }
-    );
+    const tmpArchive = path.join(binDir, `.ngrok-${process.pid}-${Date.now()}.tgz`);
+    const tmpExtract = path.join(binDir, `.ngrok-extract-${process.pid}-${Date.now()}`);
+    try {
+      fs.mkdirSync(tmpExtract, { recursive: true });
+      await execFileAsync(
+        "curl",
+        [
+          "-fsSL",
+          "--retry",
+          "3",
+          "--retry-delay",
+          "1",
+          "--connect-timeout",
+          "15",
+          "--max-time",
+          "60",
+          "-o",
+          tmpArchive,
+          "https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-amd64.tgz",
+        ],
+        { timeout: 65_000 }
+      );
+      await execFileAsync("tar", ["-xzf", tmpArchive, "-C", tmpExtract], { timeout: 20_000 });
+      const extracted = path.join(tmpExtract, "ngrok");
+      fs.chmodSync(extracted, 0o755);
+      fs.renameSync(extracted, DEFAULT_NGROK_BIN);
+    } finally {
+      fs.rmSync(tmpArchive, { force: true });
+      fs.rmSync(tmpExtract, { recursive: true, force: true });
+    }
     return DEFAULT_NGROK_BIN;
   }
 
@@ -752,6 +797,7 @@ export function createOrcaBridge(opts = {}) {
       sock.destroy();
       sock = null;
     }
+    currentMeta = null;
     buf = "";
   }
 
@@ -826,7 +872,7 @@ export function createOrcaBridge(opts = {}) {
     });
   }
 
-  async function call(method, params = {}, options = {}) {
+  async function callOnce(method, params = {}, options = {}) {
     const timeoutMs = options.timeoutMs ?? 8000;
     const envelopeExtra = options.envelopeExtra || null;
     const meta = readRuntimeMeta(dataDir);
@@ -856,11 +902,42 @@ export function createOrcaBridge(opts = {}) {
     });
   }
 
+  async function call(method, params = {}, options = {}) {
+    try {
+      return await callOnce(method, params, options);
+    } catch (err) {
+      const canRecover = options.autoRecover !== false && ensureStartedRan && !stopped;
+      const msg = String(err?.message || "");
+      const isConnErr =
+        msg.includes("orca-runtime.json not found") ||
+        err?.code === "ENOENT" ||
+        err?.code === "ECONNREFUSED" ||
+        err?.code === "ECONNRESET" ||
+        err?.code === "EPIPE" ||
+        msg.includes("orca socket closed");
+      if (!canRecover || !isConnErr) {
+        throw err;
+      }
+      resetSocket();
+      const recovered = await ensureStarted().catch(() => false);
+      if (!recovered) {
+        throw err;
+      }
+      return await callOnce(method, params, { ...options, autoRecover: false });
+    }
+  }
+
   async function probeAlive() {
     const meta = readRuntimeMeta(dataDir);
     if (!meta) return false;
+    if (meta.pid && !isPidAlive(meta.pid)) {
+      resetSocket();
+      return false;
+    }
     try {
-      await call("agent.list", {}, { timeoutMs: 2500 });
+      await call("agent.list", {}, { timeoutMs: 2500, autoRecover: false });
+      consecutiveProbeFailures = 0;
+      lastHealthOkAt = Date.now();
       return true;
     } catch {
       resetSocket();
@@ -898,10 +975,263 @@ export function createOrcaBridge(opts = {}) {
     }
   }
 
+  function clearRestartTimer() {
+    if (restartTimer) {
+      clearTimeout(restartTimer);
+      restartTimer = null;
+    }
+  }
+
+  function terminateHungRuntimeIfNeeded(meta) {
+    if (consecutiveProbeFailures < staleHangThreshold) return;
+    if (child && !child.killed) {
+      console.warn(`[agentos:orca] terminating unresponsive orcad child (pid=${child.pid ?? "unknown"})`);
+      try {
+        child.kill("SIGTERM");
+      } catch {
+        /* ignore */
+      }
+      child = null;
+    } else if (meta?.pid && isPidAlive(meta.pid)) {
+      console.warn(`[agentos:orca] terminating unresponsive detached orcad (pid=${meta.pid})`);
+      try {
+        process.kill(meta.pid, "SIGTERM");
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  function scheduleRestart(reason) {
+    if (stopped || !autoWatchdog || restartTimer || startingPromise) return;
+    restartAttempts += 1;
+    const exp = Math.min(restartAttempts - 1, 4);
+    const delayMs = Math.min(restartMaxDelayMs, restartBaseDelayMs * Math.pow(2, exp));
+    lastWatchdogError = reason || "orcad disconnected";
+    console.warn(
+      `[agentos:orca] scheduling orcad auto-restart in ${delayMs}ms (attempt ${restartAttempts}: ${lastWatchdogError})`
+    );
+    restartTimer = setTimeout(async () => {
+      restartTimer = null;
+      if (stopped) return;
+      lastRestartAt = Date.now();
+      const ok = await ensureStarted().catch((err) => {
+        lastWatchdogError = err?.message || String(err);
+        return false;
+      });
+      if (!ok && !stopped) {
+        scheduleRestart(lastWatchdogError || "auto-restart probe failed");
+      }
+    }, delayMs);
+    restartTimer.unref?.();
+  }
+
+  async function checkHealthAndRecover() {
+    if (stopped || watchdogChecking || startingPromise) return false;
+    watchdogChecking = true;
+    try {
+      const alive = await probeAlive();
+      if (alive) {
+        restartAttempts = 0;
+        consecutiveProbeFailures = 0;
+        lastWatchdogError = null;
+        ensureTunnelStarted();
+        return true;
+      }
+      consecutiveProbeFailures += 1;
+      lastWatchdogError = "probeAlive failed";
+      const staleMeta = readRuntimeMeta(dataDir);
+      terminateHungRuntimeIfNeeded(staleMeta);
+      if (!stopped && !startingPromise) {
+        console.warn("[agentos:orca] watchdog detected dead or unresponsive orcad — attempting auto-restart...");
+        lastRestartAt = Date.now();
+        const recovered = await ensureStarted().catch((err) => {
+          lastWatchdogError = err?.message || String(err);
+          return false;
+        });
+        if (recovered) {
+          restartAttempts = 0;
+          consecutiveProbeFailures = 0;
+          lastWatchdogError = null;
+          return true;
+        }
+        scheduleRestart(lastWatchdogError || "watchdog recovery failed");
+      }
+      return false;
+    } finally {
+      watchdogChecking = false;
+    }
+  }
+
+  function ensureWatchdogLoop() {
+    if (!autoWatchdog || watchdogTimer || stopped) return;
+    watchdogTimer = setInterval(() => {
+      void checkHealthAndRecover();
+    }, watchdogIntervalMs);
+    watchdogTimer.unref?.();
+  }
+
+  function triggerRecovery() {
+    if (stopped || startingPromise || restartTimer) return;
+    void checkHealthAndRecover();
+  }
+
+  async function ensureOrcaBinaryProvisioned() {
+    if (fs.existsSync(orcaBin)) return true;
+    const canAutoProvision =
+      process.platform === "linux" &&
+      process.arch === "x64" &&
+      process.env.ORCA_AUTO_PROVISION !== "0" &&
+      !process.env.VITEST;
+    if (!canAutoProvision || opts.orcaDir || process.env.ORCA_DIR) {
+      return false;
+    }
+    if (provisionPromise) return provisionPromise;
+
+    provisionPromise = (async () => {
+      const baseDir = path.dirname(orcaDir);
+      const binParent = path.join(baseDir, "bin");
+      fs.mkdirSync(binParent, { recursive: true });
+      fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+
+      const lockFile = path.join(baseDir, ".provision.lock");
+      let lockFd = null;
+      const lockDeadline = Date.now() + 90_000;
+      while (!stopped && Date.now() < lockDeadline) {
+        if (fs.existsSync(orcaBin)) return true;
+        try {
+          lockFd = fs.openSync(lockFile, "wx", 0o600);
+          fs.writeFileSync(lockFd, `${process.pid}\n`);
+          break;
+        } catch (err) {
+          if (err?.code !== "EEXIST") break;
+          try {
+            const st = fs.statSync(lockFile);
+            if (Date.now() - st.mtimeMs > 180_000) {
+              fs.rmSync(lockFile, { force: true });
+              continue;
+            }
+          } catch {
+            continue;
+          }
+          await new Promise((r) => setTimeout(r, 250));
+        }
+      }
+
+      if (fs.existsSync(orcaBin)) {
+        if (lockFd !== null) {
+          try {
+            fs.closeSync(lockFd);
+          } catch {
+            /* ignore */
+          }
+          fs.rmSync(lockFile, { force: true });
+        }
+        return true;
+      }
+
+      const tmpArchive = path.join(baseDir, `.orca-server-${process.pid}-${Date.now()}.tar.gz`);
+      const tmpExtract = path.join(baseDir, `.orca-extract-${process.pid}-${Date.now()}`);
+      try {
+        console.log("[agentos:orca] orca binary missing after container reset — downloading v1.4.324...");
+        await execFileAsync(
+          "curl",
+          [
+            "-fsSL",
+            "--retry",
+            "3",
+            "--retry-delay",
+            "2",
+            "--connect-timeout",
+            "15",
+            "--max-time",
+            "180",
+            "-o",
+            tmpArchive,
+            "https://github.com/stablyai/orca/releases/download/v1.4.324/orca-server-linux-x64.tar.gz",
+          ],
+          { timeout: 190_000 }
+        );
+        fs.mkdirSync(tmpExtract, { recursive: true });
+        await execFileAsync("tar", ["-xzf", tmpArchive, "-C", tmpExtract], { timeout: 60_000 });
+
+        const extractedDir = path.join(tmpExtract, path.basename(orcaDir));
+        const srcDir = fs.existsSync(extractedDir)
+          ? extractedDir
+          : fs
+              .readdirSync(tmpExtract, { withFileTypes: true })
+              .filter((e) => e.isDirectory())
+              .map((e) => path.join(tmpExtract, e.name))[0];
+        if (!srcDir || !fs.existsSync(path.join(srcDir, "bin", "orca-ide"))) {
+          throw new Error("extracted archive missing bin/orca-ide");
+        }
+        if (!fs.existsSync(orcaBin)) {
+          fs.rmSync(orcaDir, { recursive: true, force: true });
+          fs.renameSync(srcDir, orcaDir);
+        }
+
+        if (!fs.existsSync(cloudflaredBin)) {
+          const tmpCf = `${cloudflaredBin}.tmp-${process.pid}-${Date.now()}`;
+          await execFileAsync(
+            "curl",
+            [
+              "-fsSL",
+              "--retry",
+              "2",
+              "--connect-timeout",
+              "15",
+              "--max-time",
+              "90",
+              "-o",
+              tmpCf,
+              "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64",
+            ],
+            { timeout: 95_000 }
+          )
+            .then(() => {
+              fs.chmodSync(tmpCf, 0o755);
+              if (!fs.existsSync(cloudflaredBin)) fs.renameSync(tmpCf, cloudflaredBin);
+              else fs.rmSync(tmpCf, { force: true });
+            })
+            .catch(() => {
+              fs.rmSync(tmpCf, { force: true });
+            });
+        }
+        return fs.existsSync(orcaBin);
+      } catch (err) {
+        console.warn(`[agentos:orca] auto-provision failed: ${err?.message || err}`);
+        return false;
+      } finally {
+        fs.rmSync(tmpArchive, { force: true });
+        fs.rmSync(tmpExtract, { recursive: true, force: true });
+        if (lockFd !== null) {
+          try {
+            fs.closeSync(lockFd);
+          } catch {
+            /* ignore */
+          }
+          fs.rmSync(lockFile, { force: true });
+        }
+      }
+    })();
+
+    try {
+      return await provisionPromise;
+    } finally {
+      provisionPromise = null;
+    }
+  }
+
   async function ensureStarted() {
     if (stopped) return false;
+    ensureStartedRan = true;
+    ensureWatchdogLoop();
     await ensureClaudeCodeInstalled();
     if (await probeAlive()) {
+      restartAttempts = 0;
+      consecutiveProbeFailures = 0;
+      lastWatchdogError = null;
+      clearRestartTimer();
       await ensureDefaultReposRegistered();
       ensurePersistSyncLoop();
       ensureTunnelStarted();
@@ -909,41 +1239,7 @@ export function createOrcaBridge(opts = {}) {
     }
     if (startingPromise) return startingPromise;
     if (!fs.existsSync(orcaBin)) {
-      const canAutoProvision =
-        process.platform === "linux" &&
-        process.arch === "x64" &&
-        process.env.ORCA_AUTO_PROVISION !== "0" &&
-        !process.env.VITEST;
-      if (canAutoProvision && !opts.orcaDir && !process.env.ORCA_DIR) {
-        try {
-          const baseDir = path.dirname(orcaDir);
-          fs.mkdirSync(path.join(baseDir, "bin"), { recursive: true });
-          fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-          console.log("[agentos:orca] orca binary missing after container reset — downloading v1.4.324...");
-          await execFileAsync(
-            "bash",
-            [
-              "-lc",
-              `curl -fsSL --max-time 60 https://github.com/stablyai/orca/releases/download/v1.4.324/orca-server-linux-x64.tar.gz | tar -xz -C ${JSON.stringify(baseDir)}`,
-            ],
-            { timeout: 65_000 }
-          );
-          if (!fs.existsSync(cloudflaredBin)) {
-            await execFileAsync(
-              "bash",
-              [
-                "-lc",
-                `curl -fsSL --max-time 45 https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o ${JSON.stringify(cloudflaredBin)} && chmod +x ${JSON.stringify(cloudflaredBin)}`,
-              ],
-              { timeout: 50_000 }
-            ).catch(() => {
-              /* non-fatal */
-            });
-          }
-        } catch (err) {
-          console.warn(`[agentos:orca] auto-provision failed: ${err?.message || err}`);
-        }
-      }
+      await ensureOrcaBinaryProvisioned();
       if (!fs.existsSync(orcaBin)) {
         console.warn(`[agentos:orca] binary not found at ${orcaBin} — using fallback mode`);
         return false;
@@ -1022,17 +1318,25 @@ export function createOrcaBridge(opts = {}) {
         });
       }
       child = proc;
-      proc.on("exit", (code) => {
+      proc.on("exit", (code, signal) => {
         if (child === proc) child = null;
+        lastExitCode = code ?? signal ?? null;
         resetSocket();
         if (!stopped) {
-          console.warn(`[agentos:orca] orcad exited with code ${code}`);
+          console.warn(`[agentos:orca] orcad exited with code=${code} signal=${signal}`);
+          if (autoWatchdog && ensureStartedRan && !startingPromise) {
+            scheduleRestart(`orcad exited (code=${code ?? "null"}, signal=${signal ?? "null"})`);
+          }
         }
       });
 
       const deadline = Date.now() + 20_000;
       while (Date.now() < deadline && !stopped && child) {
         if (await probeAlive()) {
+          restartAttempts = 0;
+          consecutiveProbeFailures = 0;
+          lastWatchdogError = null;
+          clearRestartTimer();
           await ensureDefaultReposRegistered();
           console.log("[agentos:orca] connected to live orcad RPC");
           ensurePersistSyncLoop();
@@ -1045,7 +1349,12 @@ export function createOrcaBridge(opts = {}) {
     })();
 
     try {
-      return await startingPromise;
+      const ok = await startingPromise;
+      startingPromise = null;
+      if (!ok && !stopped && autoWatchdog) {
+        scheduleRestart(lastWatchdogError || "orcad startup probe did not become ready");
+      }
+      return ok;
     } finally {
       startingPromise = null;
     }
@@ -1889,6 +2198,13 @@ export function createOrcaBridge(opts = {}) {
     return {
       installed: Boolean(resolveCliBin()),
       running: Boolean(meta && (child || (sock && !sock.destroyed) || ngrokRunning || cfRunning)),
+      recovering: Boolean(startingPromise || restartTimer),
+      watchdogActive: Boolean(watchdogTimer),
+      restartAttempts,
+      lastRestartAt: lastRestartAt || null,
+      lastHealthOkAt: lastHealthOkAt || null,
+      lastExitCode,
+      lastWatchdogError,
       runtimeId: meta?.runtimeId || null,
       wsEndpoint: meta?.wsEndpoint || null,
       unixEndpoint: meta?.unixEndpoint || null,
@@ -1906,6 +2222,11 @@ export function createOrcaBridge(opts = {}) {
 
   function stop() {
     stopped = true;
+    clearRestartTimer();
+    if (watchdogTimer) {
+      clearInterval(watchdogTimer);
+      watchdogTimer = null;
+    }
     clearTunnelPoll();
     if (persistSyncTimer) {
       clearInterval(persistSyncTimer);
@@ -1940,6 +2261,8 @@ export function createOrcaBridge(opts = {}) {
     call,
     ensureStarted,
     probeAlive,
+    checkHealthAndRecover,
+    triggerRecovery,
     listEnvironments,
     addEnvironment,
     removeEnvironment,

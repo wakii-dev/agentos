@@ -46,14 +46,42 @@ import {
 } from "./vrBaDevWorkflow";
 import { BaDevPhaseStepper, BaDevWorkflowBlueprint } from "./VRBaDevWorkflowView";
 
+export interface ExternalTeamPrefill {
+  version: number;
+  kind: MessageKind;
+  body: string;
+  severity?: "blocker" | "non_blocker";
+  optionA?: string;
+  optionB?: string;
+  suggestedTitle?: string;
+  suggestedJiraKey?: string;
+}
+
 export interface VRBaDevChatWidgetBodyProps {
   defaultJiraKey?: string;
   defaultTitle?: string;
   initialThreadId?: string | null;
+  externalPrefill?: ExternalTeamPrefill | null;
   onThreadsLoaded?: (threads: BaDevThread[]) => void;
   onThreadCreated?: (threadId: string, title: string, jiraKey: string) => void;
   onSendContextToCenter?: (prompt: string, thread: BaDevThread) => void;
+  onForwardToAi?: (prompt: string, thread: BaDevThread | null, message: BaDevMessage) => void;
   onSummaryChange?: (summary: BaDevDeskSummary) => void;
+}
+
+function formatTeamMessageForAi(thread: BaDevThread | null, msg: BaDevMessage): string {
+  if (thread && (msg.kind === "decision" || (msg.kind === "question" && msg.resolutionStatus === "resolved"))) {
+    return formatDecisionContextForBot(thread, msg);
+  }
+  const tag = thread?.jiraKey ? `[${thread.jiraKey}] ` : thread?.title ? `[${thread.title}] ` : "";
+  const header = `${tag}${msg.senderName} (${msg.senderRole.toUpperCase()})`;
+  if (msg.kind === "question") {
+    const opts = [msg.optionA ? `A: ${msg.optionA}` : null, msg.optionB ? `B: ${msg.optionB}` : null]
+      .filter(Boolean)
+      .join(" | ");
+    return `Ngữ cảnh câu hỏi từ Team · ${header}:\n${msg.body}${opts ? `\nPhương án: ${opts}` : ""}\n\nHãy phân tích phương án kỹ thuật phù hợp.`;
+  }
+  return `Ngữ cảnh trao đổi từ Team · ${header}:\n${msg.body}\n\nHãy hỗ trợ xử lý theo nội dung này.`;
 }
 
 type FeedFilter = "all" | "open_qa" | "decisions";
@@ -135,9 +163,11 @@ function VRBaDevChatInner({
   defaultJiraKey = "",
   defaultTitle = "",
   initialThreadId = null,
+  externalPrefill = null,
   onThreadsLoaded,
   onThreadCreated,
   onSendContextToCenter,
+  onForwardToAi,
   onSummaryChange,
 }: VRBaDevChatWidgetBodyProps) {
   const [authReady, setAuthReady] = useState(false);
@@ -177,6 +207,44 @@ function VRBaDevChatInner({
   const [resolveNote, setResolveNote] = useState("");
 
   const streamEndRef = useRef<HTMLDivElement>(null);
+  const lastPrefillVersionRef = useRef(0);
+
+  useEffect(() => {
+    if (initialThreadId && !activeThreadId) {
+      setActiveThreadId(initialThreadId);
+    }
+  }, [initialThreadId, activeThreadId]);
+
+  useEffect(() => {
+    if (!externalPrefill || externalPrefill.version <= lastPrefillVersionRef.current) return;
+    lastPrefillVersionRef.current = externalPrefill.version;
+    setComposerKind(externalPrefill.kind);
+    if (externalPrefill.severity) {
+      setSeverity(externalPrefill.severity);
+    }
+    setOptionA(externalPrefill.optionA ?? "");
+    setOptionB(externalPrefill.optionB ?? "");
+    setDraft(externalPrefill.body);
+
+    if (!activeThreadId) {
+      const targetJira = (externalPrefill.suggestedJiraKey || defaultJiraKey || "").trim().toUpperCase();
+      const matched =
+        (targetJira ? threads.find((t) => t.jiraKey?.toUpperCase() === targetJira) : undefined) ??
+        threads[0];
+      if (matched) {
+        setActiveThreadId(matched.id);
+      } else {
+        setListView("threads");
+        setCreateOpen(true);
+        if (externalPrefill.suggestedTitle && !newTitle.trim()) {
+          setNewTitle(externalPrefill.suggestedTitle);
+        }
+        if (externalPrefill.suggestedJiraKey && !newJiraKey.trim()) {
+          setNewJiraKey(externalPrefill.suggestedJiraKey.toUpperCase());
+        }
+      }
+    }
+  }, [activeThreadId, defaultJiraKey, externalPrefill, newJiraKey, newTitle, threads]);
 
   useEffect(() => {
     void testConnection();
@@ -974,13 +1042,21 @@ function VRBaDevChatInner({
                           <div className="text-emerald-200">{`Chốt: ${msg.decisionNote}`}</div>
                           <div className="flex items-center justify-between text-[9.5px] text-slate-400">
                             <span>{`bởi ${msg.resolvedByName}`}</span>
-                            {onSendContextToCenter && (
+                            {(onForwardToAi || onSendContextToCenter) && (
                               <button
                                 type="button"
-                                onClick={() => onSendContextToCenter(formatDecisionContextForBot(activeThread, msg), activeThread)}
+                                data-testid={`badev-forward-ai-${msg.id}`}
+                                onClick={() => {
+                                  const prompt = formatTeamMessageForAi(activeThread, msg);
+                                  if (onForwardToAi) {
+                                    onForwardToAi(prompt, activeThread, msg);
+                                  } else {
+                                    onSendContextToCenter?.(prompt, activeThread);
+                                  }
+                                }}
                                 className="rounded border border-sky-400/35 bg-sky-500/15 px-1.5 py-0.5 text-[9.5px] text-sky-200 hover:bg-sky-500/28"
                               >
-                                Gửi vào AI
+                                Chuyển AI
                               </button>
                             )}
                           </div>
@@ -1032,16 +1108,35 @@ function VRBaDevChatInner({
                           </div>
                         </div>
                       ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setResolvingMsgId(msg.id);
-                            setResolveOption(msg.optionA ? "A" : "custom");
-                          }}
-                          className="rounded border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[9.5px] font-medium text-emerald-200 hover:bg-emerald-500/28"
-                        >
-                          Chốt câu trả lời
-                        </button>
+                        <div className="flex flex-wrap items-center justify-between gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResolvingMsgId(msg.id);
+                              setResolveOption(msg.optionA ? "A" : "custom");
+                            }}
+                            className="rounded border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[9.5px] font-medium text-emerald-200 hover:bg-emerald-500/28"
+                          >
+                            Chốt câu trả lời
+                          </button>
+                          {(onForwardToAi || onSendContextToCenter) && (
+                            <button
+                              type="button"
+                              data-testid={`badev-forward-ai-${msg.id}`}
+                              onClick={() => {
+                                const prompt = formatTeamMessageForAi(activeThread, msg);
+                                if (onForwardToAi) {
+                                  onForwardToAi(prompt, activeThread, msg);
+                                } else {
+                                  onSendContextToCenter?.(prompt, activeThread);
+                                }
+                              }}
+                              className="rounded border border-sky-400/35 bg-sky-500/15 px-1.5 py-0.5 text-[9.5px] text-sky-200 hover:bg-sky-500/28"
+                            >
+                              Chuyển AI
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
                   );
@@ -1055,14 +1150,22 @@ function VRBaDevChatInner({
                         <span className="text-slate-500">{formatBaDevTimestamp(msg.createdAt)}</span>
                       </div>
                       <div className="whitespace-pre-wrap text-[11px] text-emerald-50">{msg.body}</div>
-                      {onSendContextToCenter && (
+                      {(onForwardToAi || onSendContextToCenter) && (
                         <div className="flex justify-end">
                           <button
                             type="button"
-                            onClick={() => onSendContextToCenter(formatDecisionContextForBot(activeThread, msg), activeThread)}
+                            data-testid={`badev-forward-ai-${msg.id}`}
+                            onClick={() => {
+                              const prompt = formatTeamMessageForAi(activeThread, msg);
+                              if (onForwardToAi) {
+                                onForwardToAi(prompt, activeThread, msg);
+                              } else {
+                                onSendContextToCenter?.(prompt, activeThread);
+                              }
+                            }}
                             className="rounded border border-sky-400/35 bg-sky-500/15 px-1.5 py-0.5 text-[9.5px] text-sky-200 hover:bg-sky-500/28"
                           >
-                            Gửi vào AI
+                            Chuyển AI
                           </button>
                         </div>
                       )}
@@ -1108,6 +1211,25 @@ function VRBaDevChatInner({
                           className="rounded border border-white/15 bg-white/[0.05] px-2 py-0.5 text-[9.5px] text-slate-200 hover:bg-white/12"
                         >
                           {copiedMeetUrl === meetUrl ? "Đã chép" : "Sao chép"}
+                        </button>
+                      </div>
+                    )}
+                    {(onForwardToAi || onSendContextToCenter) && (
+                      <div className="mt-1 flex justify-end">
+                        <button
+                          type="button"
+                          data-testid={`badev-forward-ai-${msg.id}`}
+                          onClick={() => {
+                            const prompt = formatTeamMessageForAi(activeThread, msg);
+                            if (onForwardToAi) {
+                              onForwardToAi(prompt, activeThread, msg);
+                            } else {
+                              onSendContextToCenter?.(prompt, activeThread);
+                            }
+                          }}
+                          className="rounded border border-sky-400/35 bg-sky-500/15 px-1.5 py-0.5 text-[9.5px] text-sky-200 hover:bg-sky-500/28"
+                        >
+                          Chuyển AI
                         </button>
                       </div>
                     )}

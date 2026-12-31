@@ -5,8 +5,32 @@ import { VRDeskOSWorkspace, type VRDeskOSWorkspaceProps } from "./VRDeskOSWorksp
 import { saveTaskChatPanels, type TaskChatPanelItem } from "./vrTaskChatGrid";
 
 vi.mock("./VRBaDevChatWidgetBody", () => ({
-  VRBaDevChatWidgetBody: ({ defaultTitle, defaultJiraKey }: { defaultTitle?: string; defaultJiraKey?: string }) => (
-    <div data-testid="mock-badev-body">{`${defaultJiraKey ?? ""}:${defaultTitle ?? ""}`}</div>
+  VRBaDevChatWidgetBody: ({
+    defaultTitle,
+    defaultJiraKey,
+    externalPrefill,
+    onForwardToAi,
+  }: {
+    defaultTitle?: string;
+    defaultJiraKey?: string;
+    externalPrefill?: { body: string; kind: string; optionA?: string } | null;
+    onForwardToAi?: (prompt: string) => void;
+  }) => (
+    <div data-testid="mock-badev-body">
+      <span>{`${defaultJiraKey ?? ""}:${defaultTitle ?? ""}`}</span>
+      {externalPrefill && (
+        <span data-testid="mock-badev-prefill">{`${externalPrefill.kind}:${externalPrefill.body}`}</span>
+      )}
+      {onForwardToAi && (
+        <button
+          type="button"
+          data-testid="mock-team-forward-ai"
+          onClick={() => onForwardToAi("Chốt dùng VNPay QR v2")}
+        >
+          Chuyển AI
+        </button>
+      )}
+    </div>
   ),
 }));
 
@@ -27,7 +51,42 @@ vi.mock("./VRJiraSyncWidgetBody", () => ({
 }));
 
 vi.mock("@/components/company/SessionPanel", () => ({
-  SessionPanel: ({ bot }: { bot: BotBubble }) => <div data-testid="mock-session-panel">{bot.name}</div>,
+  SessionPanel: ({
+    bot,
+    prefillText,
+    gates = [],
+    onForwardToTeam,
+    onForwardGateToBa,
+  }: {
+    bot: BotBubble;
+    prefillText?: string;
+    gates?: PendingGate[];
+    onForwardToTeam?: (payload: { kind: "chat" | "question"; body: string }) => void;
+    onForwardGateToBa?: (gate: PendingGate) => void;
+  }) => (
+    <div data-testid="mock-session-panel">
+      <span>{bot.name}</span>
+      {prefillText && <span data-testid="mock-ai-prefill">{prefillText}</span>}
+      {onForwardToTeam && (
+        <button
+          type="button"
+          data-testid="mock-ai-forward-team"
+          onClick={() => onForwardToTeam({ kind: "chat", body: "Báo cáo từ AI: API sẵn sàng" })}
+        >
+          Chuyển Team
+        </button>
+      )}
+      {gates[0] && onForwardGateToBa && (
+        <button
+          type="button"
+          data-testid="mock-gate-forward-ba"
+          onClick={() => onForwardGateToBa(gates[0])}
+        >
+          Hỏi BA
+        </button>
+      )}
+    </div>
+  ),
 }));
 
 const sampleBot: BotBubble = {
@@ -204,5 +263,37 @@ describe("VRDeskOSWorkspace", () => {
     expect(screen.getByTestId("desk-os-chat-grid").getAttribute("data-layout-count")).toBe("6");
     expect(screen.getByTestId("desk-os-bubble-tc_1")).toBeTruthy();
     expect(onNotify).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows strictly the selected tab (Team or AI Bot) and supports two-way + Gate forwarding", () => {
+    saveTaskChatPanels("dev@example.com", [
+      makePanel(1, { jiraKey: "PAY-88", botId: "bot-alpha", activeTab: "team" }),
+    ]);
+    render(<VRDeskOSWorkspace {...makeProps()} />);
+
+    const panel = screen.getByTestId("desk-os-panel-tc_1");
+    expect(panel.getAttribute("data-active-tab")).toBe("team");
+    expect(within(panel).getByTestId("mock-badev-body")).toBeTruthy();
+    expect(within(panel).queryByTestId("mock-session-panel")).toBeNull();
+
+    // Forward Team message -> switches same panel to AI tab with prefill
+    fireEvent.click(within(panel).getByTestId("mock-team-forward-ai"));
+    expect(panel.getAttribute("data-active-tab")).toBe("ai");
+    expect(within(panel).getByTestId("mock-session-panel")).toBeTruthy();
+    expect(within(panel).queryByTestId("mock-badev-body")).toBeNull();
+    expect(within(panel).getByTestId("mock-ai-prefill").textContent).toContain("VNPay QR v2");
+
+    // Forward AI message -> switches back to Team tab with prefill
+    fireEvent.click(within(panel).getByTestId("mock-ai-forward-team"));
+    expect(panel.getAttribute("data-active-tab")).toBe("team");
+    expect(within(panel).getByTestId("mock-badev-prefill").textContent).toContain("API sẵn sàng");
+
+    // Switch manually to AI tab and forward Gate ("Hỏi BA") -> back to Team tab with blocker question
+    fireEvent.click(within(panel).getByTestId("desk-os-panel-tab-ai-tc_1"));
+    expect(panel.getAttribute("data-active-tab")).toBe("ai");
+    fireEvent.click(within(panel).getByTestId("mock-gate-forward-ba"));
+    expect(panel.getAttribute("data-active-tab")).toBe("team");
+    expect(within(panel).getByTestId("mock-badev-prefill").textContent).toContain("question:");
+    expect(within(panel).getByTestId("mock-badev-prefill").textContent).toContain("Duyệt deploy?");
   });
 });

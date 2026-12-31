@@ -111,8 +111,38 @@ function serveStatic(req, res) {
   res.end("Build output missing: run npm run build first.");
 }
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   const urlPath = req.url || "/";
+  if (urlPath === "/healthz" || urlPath.startsWith("/healthz?")) {
+    const orcaAlive = orca ? await orca.probeAlive().catch(() => false) : false;
+    if (orca && !orcaAlive) {
+      orca.triggerRecovery?.();
+    }
+    const orcaStatus = orca ? orca.status() : null;
+    res.writeHead(200, {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+    });
+    res.end(
+      JSON.stringify({
+        status: "ok",
+        uptimeSec: Math.round(process.uptime()),
+        orca: orcaStatus
+          ? {
+              alive: orcaAlive,
+              installed: orcaStatus.installed,
+              running: orcaStatus.running,
+              recovering: orcaStatus.recovering,
+              watchdogActive: orcaStatus.watchdogActive,
+              restartAttempts: orcaStatus.restartAttempts,
+              lastWatchdogError: orcaStatus.lastWatchdogError,
+            }
+          : null,
+        backend: backend ? backend.status() : null,
+      }),
+    );
+    return;
+  }
   if (urlPath.startsWith("/api/") || urlPath === "/api") {
     if (PROXY_TARGET) {
       proxyApiRequest(req, res);

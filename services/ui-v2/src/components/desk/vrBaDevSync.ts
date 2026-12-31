@@ -193,6 +193,29 @@ export function formatDecisionContextForBot(thread: BaDevThread, message: BaDevM
     .join("\n");
 }
 
+export function formatAnyMessageForAi(thread: BaDevThread, message: BaDevMessage): string {
+  if (message.kind === "decision" || (message.kind === "question" && message.resolutionStatus === "resolved")) {
+    return formatDecisionContextForBot(thread, message);
+  }
+  const header = thread.jiraKey ? `[${thread.jiraKey}] ${thread.title}` : thread.title;
+  const senderLabel = `${message.senderName} (${message.senderRole.toUpperCase()})`;
+  if (message.kind === "question") {
+    return [
+      `Câu hỏi từ tab Team (${header}) — ${senderLabel}:`,
+      message.body,
+      message.optionA ? `- Option A: ${message.optionA}` : "",
+      message.optionB ? `- Option B: ${message.optionB}` : "",
+      "Hãy phân tích kỹ thuật và đề xuất phương án trả lời để tôi chốt lại với BA.",
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
+  return [
+    `Tin nhắn chuyển tiếp từ tab Team (${header}) — ${senderLabel}:`,
+    message.body,
+  ].join("\n");
+}
+
 function getLocalRoleKey(uid: string): string {
   return `agentos.badev.role.${uid}`;
 }

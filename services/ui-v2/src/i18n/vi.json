@@ -1255,6 +1255,10 @@
     "defaultMessage": "⚠ {message}",
     "description": "Watchdog finding hiển thị trong Cần bạn"
   },
+  "shell.gates.forward-ba": {
+    "defaultMessage": "Hỏi BA",
+    "description": "Nút chuyển gate sang phòng chat BA để cùng thảo luận"
+  },
   "shell.gates.no-bot": {
     "defaultMessage": "bot không xác định",
     "description": "Gate không ghép được bot"

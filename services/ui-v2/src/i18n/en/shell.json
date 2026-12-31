@@ -313,6 +313,7 @@
   "shell.deskcfg.title": "Desk OS & Daily Work",
   "shell.gates.approve": "Approve",
   "shell.gates.finding": "⚠ {message}",
+  "shell.gates.forward-ba": "Ask BA",
   "shell.gates.no-bot": "unknown bot",
   "shell.gates.note-cancel": "Cancel",
   "shell.gates.note-ph": "Optional reason or note…",

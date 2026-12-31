@@ -2,15 +2,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
 import type { GateDeliveryState } from "@/components/company/GatesBar";
-import { SessionPanel } from "@/components/company/SessionPanel";
-import { VRBaDevChatWidgetBody } from "./VRBaDevChatWidgetBody";
+import { SessionPanel, type ForwardAiMessagePayload } from "@/components/company/SessionPanel";
+import { VRBaDevChatWidgetBody, type ExternalTeamPrefill } from "./VRBaDevChatWidgetBody";
 import { VRDeskOSHomeScreen } from "./VRDeskOSHomeScreen";
 import type { BaDevDeskSummary, BaDevThread } from "./vrBaDevSync";
 import { formatCountdown, type DeskTodoItem } from "./vrDeskTools";
 import type { JiraSyncedIssue } from "./vrJiraSync";
 import {
+  buildGateDiscussionPayload,
   closeTaskChatPanel,
   getColSpanClass,
+  getTaskPanelTab,
+  linkTaskPanelBot,
   loadHomeDesktopConfig,
   loadTaskChatPanels,
   MAX_VISIBLE_TASK_CHATS,
@@ -20,9 +23,11 @@ import {
   restoreTaskChatPanel,
   saveHomeDesktopConfig,
   saveTaskChatPanels,
+  setTaskPanelTab,
   type HomeDesktopConfig,
   type TaskChatPanelItem,
   type TaskChatSource,
+  type TaskChatTabId,
 } from "./vrTaskChatGrid";
 import type { CustomWidgetDefinition } from "./vrWidgets";
 
@@ -164,6 +169,7 @@ export function VRDeskOSWorkspace({
   });
   const [knownThreads, setKnownThreads] = useState<BaDevThread[]>([]);
   const [aiPrefills, setAiPrefills] = useState<Record<string, { text: string; version: number }>>({});
+  const [teamPrefills, setTeamPrefills] = useState<Record<string, ExternalTeamPrefill>>({});
   const [refreshTicks, setRefreshTicks] = useState<Record<string, number>>({});
   const addMenuRef = useRef<HTMLDivElement>(null);
 
@@ -252,6 +258,7 @@ export function VRDeskOSWorkspace({
         source: "ai",
         title: targetBot.name,
         botId: targetBot.id,
+        activeTab: "ai",
       });
       setAddOpen(false);
       return;
@@ -263,6 +270,8 @@ export function VRDeskOSWorkspace({
       source: cleanKey ? "jira" : "firebase",
       title: cleanTitle,
       jiraKey: cleanKey,
+      botId: bots[0]?.id,
+      activeTab: "team",
     });
     setNewTitle("");
     setNewJiraKey("");
@@ -276,63 +285,97 @@ export function VRDeskOSWorkspace({
         source: "jira",
         title: issue.summary || issue.key,
         jiraKey: issue.key,
+        botId: bots[0]?.id,
+        activeTab: "team",
       });
     },
-    [openPanelWithNotice],
+    [bots, openPanelWithNotice],
   );
 
-  const handleSendContextToAI = useCallback(
-    (prompt: string, thread: BaDevThread) => {
-      const targetBot = bots[0];
+  const handleSelectPanelTab = useCallback(
+    (panelId: string, tab: TaskChatTabId) => {
+      setPanels((prev) => {
+        let next = setTaskPanelTab(prev, panelId, tab, Date.now());
+        if (tab === "ai" && bots[0]?.id) {
+          const target = next.find((p) => p.id === panelId);
+          if (target && !target.botId) {
+            next = linkTaskPanelBot(next, panelId, bots[0].id);
+          }
+        }
+        return next;
+      });
+    },
+    [bots],
+  );
+
+  const handleSelectPanelBot = useCallback((panelId: string, botId: string) => {
+    setPanels((prev) => linkTaskPanelBot(prev, panelId, botId || undefined));
+  }, []);
+
+  const handleForwardTeamToAi = useCallback(
+    (panelId: string, prompt: string) => {
+      const panel = panels.find((p) => p.id === panelId);
+      const targetBot = (panel?.botId ? botMap.get(panel.botId) : undefined) ?? bots[0];
       if (!targetBot) {
         onNotify?.("Chưa có AI agent nào sẵn sàng.");
         return;
       }
-      const aiPanelId = `ai_${targetBot.id}`;
-      openPanelWithNotice({
-        id: aiPanelId,
-        source: "ai",
-        title: thread.jiraKey ? `${targetBot.name} · ${thread.jiraKey}` : targetBot.name,
-        botId: targetBot.id,
+      setPanels((prev) => {
+        const linked = panel?.botId === targetBot.id ? prev : linkTaskPanelBot(prev, panelId, targetBot.id);
+        return setTaskPanelTab(linked, panelId, "ai", Date.now());
       });
       setAiPrefills((prev) => ({
         ...prev,
-        [aiPanelId]: {
+        [panelId]: {
           text: prompt,
-          version: (prev[aiPanelId]?.version ?? 0) + 1,
+          version: (prev[panelId]?.version ?? 0) + 1,
         },
       }));
-      onNotify?.(`Đã chuyển ngữ cảnh ${thread.jiraKey || thread.title} sang AI (${targetBot.name}).`);
+      onNotify?.(`Đã chuyển nội dung sang tab AI Bot (${targetBot.name}).`);
     },
-    [bots, onNotify, openPanelWithNotice],
+    [botMap, bots, onNotify, panels],
   );
 
-  const handleSwitchPanelToAI = useCallback(
-    (panel: TaskChatPanelItem) => {
-      const targetBot = bots[0];
-      if (!targetBot) {
-        onNotify?.("Chưa có AI agent nào sẵn sàng.");
-        return;
-      }
-      const aiPanelId = `ai_${targetBot.id}`;
-      openPanelWithNotice({
-        id: aiPanelId,
-        source: "ai",
-        title: panel.jiraKey ? `${targetBot.name} · ${panel.jiraKey}` : targetBot.name,
-        botId: targetBot.id,
-      });
-      const prompt = panel.jiraKey
-        ? `Hãy đọc ngữ cảnh task [${panel.jiraKey}] ${panel.title} và đề xuất hướng triển khai cụ thể.`
-        : `Hãy hỗ trợ phân tích và triển khai cho task "${panel.title}".`;
-      setAiPrefills((prev) => ({
+  const handleForwardAiToTeam = useCallback(
+    (panelId: string, payload: ForwardAiMessagePayload) => {
+      setPanels((prev) => setTaskPanelTab(prev, panelId, "team", Date.now()));
+      setTeamPrefills((prev) => ({
         ...prev,
-        [aiPanelId]: {
-          text: prompt,
-          version: (prev[aiPanelId]?.version ?? 0) + 1,
+        [panelId]: {
+          version: (prev[panelId]?.version ?? 0) + 1,
+          kind: payload.kind,
+          body: payload.body,
+          severity: payload.severity,
+          optionA: payload.optionA,
+          optionB: payload.optionB,
+          suggestedTitle: payload.suggestedTitle,
         },
       }));
+      onNotify?.("Đã chuyển tin nhắn AI sang tab Team để thảo luận.");
     },
-    [bots, onNotify, openPanelWithNotice],
+    [onNotify],
+  );
+
+  const handleForwardGateToBa = useCallback(
+    (panelId: string, gate: PendingGate) => {
+      const payload = buildGateDiscussionPayload(gate);
+      setPanels((prev) => setTaskPanelTab(prev, panelId, "team", Date.now()));
+      setTeamPrefills((prev) => ({
+        ...prev,
+        [panelId]: {
+          version: (prev[panelId]?.version ?? 0) + 1,
+          kind: payload.kind,
+          severity: payload.severity,
+          body: payload.text,
+          optionA: payload.optionA,
+          optionB: payload.optionB,
+          suggestedTitle: payload.suggestedTitle,
+          suggestedJiraKey: payload.suggestedJiraKey,
+        },
+      }));
+      onNotify?.("Đã chuyển Gate sang tab Team để hỏi BA.");
+    },
+    [onNotify],
   );
 
   const handleMinimize = useCallback((id: string) => {
@@ -621,14 +664,16 @@ export function VRDeskOSWorkspace({
                           key={th.id}
                           type="button"
                           onClick={() => {
-                            openPanelWithNotice({
-                              id: th.jiraKey ? `jira_${th.jiraKey}` : `th_${th.id}`,
-                              source: th.jiraKey ? "jira" : "firebase",
-                              title: th.title,
-                              jiraKey: th.jiraKey || undefined,
-                              threadId: th.id,
-                              openBlockers: th.openBlockerCount ?? 0,
-                            });
+                              openPanelWithNotice({
+                                id: th.jiraKey ? `jira_${th.jiraKey}` : `th_${th.id}`,
+                                source: th.jiraKey ? "jira" : "firebase",
+                                title: th.title,
+                                jiraKey: th.jiraKey || undefined,
+                                threadId: th.id,
+                                botId: bots[0]?.id,
+                                activeTab: "team",
+                                openBlockers: th.openBlockerCount ?? 0,
+                              });
                             setAddOpen(false);
                           }}
                           className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1 text-left text-[11px] text-slate-200 hover:bg-white/[0.08]"
@@ -720,6 +765,7 @@ export function VRDeskOSWorkspace({
               source: "ai",
               title: bot.name,
               botId: bot.id,
+              activeTab: "ai",
             })
           }
           onOpenThreadChat={(th) =>
@@ -729,6 +775,8 @@ export function VRDeskOSWorkspace({
               title: th.title,
               jiraKey: th.jiraKey || undefined,
               threadId: th.id,
+              botId: bots[0]?.id,
+              activeTab: "team",
               openBlockers: th.openBlockerCount ?? 0,
             })
           }
@@ -762,6 +810,8 @@ export function VRDeskOSWorkspace({
                       id: `tc_${Date.now()}`,
                       source: "firebase",
                       title: "Task Chat BA ↔ DEV",
+                      botId: bots[0]?.id,
+                      activeTab: "team",
                     })
                   }
                   className="rounded-lg border border-sky-400/45 bg-sky-500/20 px-3.5 py-2 text-xs font-medium text-white hover:bg-sky-500/30"
@@ -778,6 +828,7 @@ export function VRDeskOSWorkspace({
                         source: "ai",
                         title: bots[0].name,
                         botId: bots[0].id,
+                        activeTab: "ai",
                       })
                     }
                     className="rounded-lg border border-white/14 bg-white/[0.05] px-3.5 py-2 text-xs font-medium text-slate-100 hover:bg-white/[0.1]"
@@ -813,6 +864,8 @@ export function VRDeskOSWorkspace({
                 const canPromoteBottom =
                   !isMax && visible.length === 4 && idx < 3;
 
+                const activeTab = getTaskPanelTab(panel);
+
                 return (
                   <section
                     key={panel.id}
@@ -820,6 +873,7 @@ export function VRDeskOSWorkspace({
                     className={`flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-white/[0.1] bg-[#0b1120]/92 ${spanClass}`}
                     data-testid={`desk-os-panel-${panel.id}`}
                     data-col-span={span}
+                    data-active-tab={activeTab}
                   >
                     {/* Compact Task Chat Header */}
                     <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-white/[0.02] px-2.5">
@@ -835,28 +889,9 @@ export function VRDeskOSWorkspace({
                         <span className="truncate text-xs font-medium text-slate-100">
                           {panel.title}
                         </span>
-                        {(panel.openBlockers ?? 0) > 0 && (
-                          <span className="shrink-0 font-mono text-[10px] font-semibold tabular-nums text-rose-300">
-                            {`${panel.openBlockers}!`}
-                          </span>
-                        )}
                       </div>
 
                       <div className="flex shrink-0 items-center gap-0.5">
-                        {panel.source !== "ai" && bots.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleSwitchPanelToAI(panel);
-                            }}
-                            title="Chuyển nhanh ngữ cảnh sang AI Agent"
-                            className="rounded px-1.5 py-0.5 text-[10px] font-medium text-sky-300 transition-colors hover:bg-sky-500/18 hover:text-sky-100 whitespace-nowrap"
-                            data-testid={`desk-os-to-ai-${panel.id}`}
-                          >
-                            AI →
-                          </button>
-                        )}
                         {canPromoteBottom && (
                           <button
                             type="button"
@@ -913,9 +948,80 @@ export function VRDeskOSWorkspace({
                       </div>
                     </div>
 
-                    {/* Panel Body: Live BA↔DEV Thread or AI SessionPanel */}
+                    {/* Two-Tab Task Switcher: Strictly one tab content mounted at a time */}
+                    <div
+                      className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.07] bg-white/[0.015] px-2.5 py-1"
+                      role="tablist"
+                      aria-label={`Chuyển luồng trao đổi cho ${panel.title}`}
+                    >
+                      <div className="inline-flex items-center gap-1 rounded-md bg-white/[0.04] p-0.5">
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={activeTab === "team"}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleSelectPanelTab(panel.id, "team");
+                          }}
+                          data-testid={`desk-os-panel-tab-team-${panel.id}`}
+                          className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap transition-colors ${
+                            activeTab === "team"
+                              ? "bg-violet-500/28 text-white"
+                              : "text-slate-400 hover:text-slate-100"
+                          }`}
+                        >
+                          <span>Team (BA/Dev)</span>
+                          {(panel.openBlockers ?? 0) > 0 && (
+                            <span className="font-mono text-[9.5px] font-semibold tabular-nums text-rose-300">
+                              {panel.openBlockers}
+                            </span>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={activeTab === "ai"}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleSelectPanelTab(panel.id, "ai");
+                          }}
+                          data-testid={`desk-os-panel-tab-ai-${panel.id}`}
+                          className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap transition-colors ${
+                            activeTab === "ai"
+                              ? "bg-sky-500/28 text-white"
+                              : "text-slate-400 hover:text-slate-100"
+                          }`}
+                        >
+                          <span>AI Bot</span>
+                          {botGates.length > 0 && (
+                            <span className="font-mono text-[9.5px] font-semibold tabular-nums text-amber-300">
+                              {botGates.length}
+                            </span>
+                          )}
+                        </button>
+                      </div>
+
+                      {activeTab === "ai" && bots.length > 0 && (
+                        <select
+                          aria-label="Chọn AI Bot cho task này"
+                          value={bot?.id ?? ""}
+                          onChange={(e) => handleSelectPanelBot(panel.id, e.target.value)}
+                          onClick={(e) => e.stopPropagation()}
+                          data-testid={`desk-os-panel-bot-select-${panel.id}`}
+                          className="max-w-[130px] truncate rounded border border-white/10 bg-[#0d1527] px-1.5 py-0.5 text-[10px] text-sky-200 outline-none"
+                        >
+                          {bots.map((b) => (
+                            <option key={b.id} value={b.id}>
+                              {b.name}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+
+                    {/* Panel Body: Show ONLY selected tab content (Team OR AI Bot) */}
                     <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-2">
-                      {panel.source === "ai" ? (
+                      {activeTab === "ai" ? (
                         bot ? (
                           <SessionPanel
                             bot={bot}
@@ -930,6 +1036,8 @@ export function VRDeskOSWorkspace({
                             gateDeliveries={gateDeliveries}
                             onResolveGate={onResolveGate}
                             onOpenTicket={onOpenTicket}
+                            onForwardToTeam={(payload) => handleForwardAiToTeam(panel.id, payload)}
+                            onForwardGateToBa={(gate) => handleForwardGateToBa(panel.id, gate)}
                             headerActions={
                               <button
                                 type="button"
@@ -948,7 +1056,7 @@ export function VRDeskOSWorkspace({
                           />
                         ) : (
                           <div className="flex h-full items-center justify-center text-xs text-slate-500">
-                            AI agent không còn trực tuyến.
+                            Chưa có AI agent nào trực tuyến.
                           </div>
                         )
                       ) : (
@@ -956,11 +1064,13 @@ export function VRDeskOSWorkspace({
                           defaultJiraKey={panel.jiraKey}
                           defaultTitle={panel.title}
                           initialThreadId={panel.threadId ?? null}
+                          externalPrefill={teamPrefills[panel.id] ?? null}
                           onThreadsLoaded={handleThreadsLoaded}
                           onThreadCreated={(threadId, title, jiraKey) =>
                             handleThreadCreated(panel.id, threadId, title, jiraKey)
                           }
-                          onSendContextToCenter={handleSendContextToAI}
+                          onForwardToAi={(prompt) => handleForwardTeamToAi(panel.id, prompt)}
+                          onSendContextToCenter={(prompt) => handleForwardTeamToAi(panel.id, prompt)}
                           onSummaryChange={setBaSummary}
                         />
                       )}

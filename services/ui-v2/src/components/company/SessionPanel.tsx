@@ -229,6 +229,54 @@ function saveCustomPresets(list: SavedTaskPreset[]) {
   }
 }
 
+export type ForwardAiMessagePayload = {
+  kind: "chat" | "question";
+  body: string;
+  severity?: "blocker" | "non_blocker";
+  optionA?: string;
+  optionB?: string;
+  suggestedTitle?: string;
+};
+
+function formatAiMessageForTeam(msg: Msg, botName: string): ForwardAiMessagePayload {
+  const cleanText = msg.text.trim();
+  if (msg.kind === "task-fail" || msg.kind === "error") {
+    const taskTitle = msg.task?.title ? `Task "${msg.task.title}"` : `Bot ${botName}`;
+    const bodyText = msg.task?.lastFailure || cleanText;
+    return {
+      kind: "question",
+      severity: "blocker",
+      body: `[AI ${botName} · ${taskTitle} gặp lỗi]\n${bodyText}\n\nNhờ BA/Team xem hướng xử lý:`,
+      optionA: "Sửa theo spec cũ",
+      optionB: "Điều chỉnh yêu cầu",
+      suggestedTitle: msg.task?.title ?? `${botName} issue`,
+    };
+  }
+  if (msg.kind === "gate") {
+    return {
+      kind: "question",
+      severity: "blocker",
+      body: `[Gate từ AI ${botName}]\n${cleanText}`,
+      optionA: "approve",
+      optionB: "reject",
+      suggestedTitle: `Gate · ${botName}`,
+    };
+  }
+  if (msg.kind === "task-done" && msg.task) {
+    const detail = msg.task.result ? `\nKết quả: ${msg.task.result}` : "";
+    return {
+      kind: "chat",
+      body: `[AI ${botName} hoàn thành task "${msg.task.title}"]${detail}`,
+      suggestedTitle: msg.task.title,
+    };
+  }
+  const speaker = msg.who === "me" ? "Dev" : `AI ${botName}`;
+  return {
+    kind: "chat",
+    body: `[${speaker}]\n${cleanText}`,
+  };
+}
+
 export function SessionPanel({
   bot,
   onClose,
@@ -254,6 +302,8 @@ export function SessionPanel({
   prefillVersion,
   initialScrollTop,
   onScrollTopChange,
+  onForwardToTeam,
+  onForwardGateToBa,
 }: {
   bot: BotBubble;
   onClose: () => void;
@@ -279,6 +329,8 @@ export function SessionPanel({
   prefillVersion?: number;
   initialScrollTop?: number;
   onScrollTopChange?: (scrollTop: number) => void;
+  onForwardToTeam?: (payload: ForwardAiMessagePayload) => void;
+  onForwardGateToBa?: (gate: PendingGate) => void;
 }) {
   const sessions: BotSession[] = useMemo(
     () =>
@@ -1257,6 +1309,8 @@ export function SessionPanel({
                     pendingGate={matchedGate}
                     gateSent={matchedGate ? sentGateIds?.has(matchedGate.gateId) : false}
                     gateDelivery={matchedGate ? gateDeliveries?.[matchedGate.gateId] ?? null : null}
+                    onForwardToTeam={onForwardToTeam ? (item) => onForwardToTeam(formatAiMessageForTeam(item, bot.name)) : undefined}
+                    onForwardGateToBa={onForwardGateToBa}
                     onResolveGate={
                       matchedGate && onResolveGate
                         ? (resolution, note) => {
@@ -1276,6 +1330,7 @@ export function SessionPanel({
                     gateDeliveries={gateDeliveries}
                     onResolveGate={onResolveGate}
                     onOpenTicket={onOpenTicket}
+                    onForwardToBa={onForwardGateToBa}
                   />
                 </li>
               )}
@@ -1556,6 +1611,8 @@ export function SessionPanel({
                       const tk = sessionTasks.find((x) => x.taskId === taskId);
                       if (tk) void handleRetryTask(tk);
                     }}
+                    onForwardToTeam={onForwardToTeam ? (item) => onForwardToTeam(formatAiMessageForTeam(item, bot.name)) : undefined}
+                    onForwardGateToBa={onForwardGateToBa}
                     onResolveGate={
                       matchedGate && onResolveGate
                         ? (resolution, note) => {
@@ -1575,6 +1632,7 @@ export function SessionPanel({
                     gateDeliveries={gateDeliveries}
                     onResolveGate={onResolveGate}
                     onOpenTicket={onOpenTicket}
+                    onForwardToBa={onForwardGateToBa}
                   />
                 </li>
               )}
@@ -1946,6 +2004,7 @@ function ChatRoomGates({
   gateDeliveries,
   onResolveGate,
   onOpenTicket,
+  onForwardToBa,
 }: {
   gates: PendingGate[];
   unassignedGates: PendingGate[];
@@ -1953,6 +2012,7 @@ function ChatRoomGates({
   gateDeliveries?: Record<string, GateDeliveryState>;
   onResolveGate?: (gate: PendingGate, resolution: string, note?: string) => Promise<void>;
   onOpenTicket?: (ticketId: string) => void;
+  onForwardToBa?: (gate: PendingGate) => void;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [pendingNote, setPendingNote] = useState<{ gate: PendingGate; resolution: string } | null>(null);
@@ -2081,6 +2141,16 @@ function ChatRoomGates({
                   onClick={() => void submitResolution(gate, "approve")}
                 >
                   {t(msgs.gateApprove)}
+                </button>
+              )}
+              {onForwardToBa && (
+                <button
+                  type="button"
+                  className="bbgo-task-mini-btn whitespace-nowrap shrink-0"
+                  data-testid={`chat-room-gate-ask-ba-${gate.gateId}`}
+                  onClick={() => onForwardToBa(gate)}
+                >
+                  Hỏi BA
                 </button>
               )}
             </div>

@@ -345,6 +345,8 @@ export function ChatMessage({
   onFocusTask,
   onRetryTask,
   onResolveGate,
+  onForwardToTeam,
+  onForwardGateToBa,
 }: {
   msg: Msg;
   botName: string;
@@ -355,6 +357,8 @@ export function ChatMessage({
   onFocusTask?: (taskId: string) => void;
   onRetryTask?: (taskId: string) => void;
   onResolveGate?: (resolution: string, note?: string) => void;
+  onForwardToTeam?: (msg: Msg) => void;
+  onForwardGateToBa?: (gate: PendingGate) => void;
 }) {
   const [pendingOpt, setPendingOpt] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
@@ -415,6 +419,16 @@ export function ChatMessage({
               data-testid={`chat-task-retry-${tMeta.taskId}`}
             >
               {t(msgs.taskRetry)}
+            </button>
+          )}
+          {onForwardToTeam && (
+            <button
+              type="button"
+              onClick={() => onForwardToTeam(msg)}
+              className="bbgo-task-mini-btn whitespace-nowrap shrink-0"
+              data-testid={`chat-forward-team-task-${tMeta.taskId}`}
+            >
+              Chuyển Team
             </button>
           )}
           {clock && <span className="font-mono text-[10px] bbgo-muted">{clock}</span>}
@@ -487,6 +501,16 @@ export function ChatMessage({
                       {opt}
                     </button>
                   ))}
+                  {onForwardGateToBa && (
+                    <button
+                      type="button"
+                      onClick={() => onForwardGateToBa(pendingGate)}
+                      className="bbgo-task-mini-btn whitespace-nowrap shrink-0"
+                      data-testid={`chat-gate-ask-ba-${pendingGate.gateId}`}
+                    >
+                      Hỏi BA
+                    </button>
+                  )}
                 </div>
                 {pendingOpt && (
                   <form
@@ -541,7 +565,27 @@ export function ChatMessage({
             )}
           </div>
         ) : (
-          <div className="bbgo-msg-note">{t(msgs.gatePortalNote)}</div>
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1.5">
+            <span className="bbgo-msg-note">{t(msgs.gatePortalNote)}</span>
+            {pendingGate && onForwardGateToBa ? (
+              <button
+                type="button"
+                onClick={() => onForwardGateToBa(pendingGate)}
+                className="bbgo-task-mini-btn whitespace-nowrap shrink-0"
+                data-testid={`chat-gate-ask-ba-${pendingGate.gateId}`}
+              >
+                Hỏi BA
+              </button>
+            ) : onForwardToTeam ? (
+              <button
+                type="button"
+                onClick={() => onForwardToTeam(msg)}
+                className="bbgo-task-mini-btn whitespace-nowrap shrink-0"
+              >
+                Chuyển Team
+              </button>
+            ) : null}
+          </div>
         )}
       </li>
     );
@@ -549,17 +593,41 @@ export function ChatMessage({
   if (kind === "error") {
     return (
       <li className="bbgo-msg-card bbgo-msg-error">
-        <div className="bbgo-msg-head">
-          <span className="bbgo-msg-badge bbgo-msg-badge-err">ERROR</span> {head}
+        <div className="bbgo-msg-head flex items-center justify-between gap-1">
+          <div className="flex items-center">
+            <span className="bbgo-msg-badge bbgo-msg-badge-err">ERROR</span> {head}
+          </div>
+          {onForwardToTeam && (
+            <button
+              type="button"
+              onClick={() => onForwardToTeam(msg)}
+              className="bbgo-task-mini-btn whitespace-nowrap shrink-0"
+              data-testid="chat-forward-team-error"
+            >
+              Chuyển Team
+            </button>
+          )}
         </div>
         <div className="bbgo-text"><Md text={msg.text} /></div>
       </li>
     );
   }
   return (
-    <li className={`bbgo-msg-row ${mine ? "text-right" : ""}`}>
+    <li className={`bbgo-msg-row group ${mine ? "text-right" : ""}`}>
       {head}
       <span className="bbgo-text"><Md text={msg.text} /></span>
+      {onForwardToTeam && (
+        <div className={`mt-1 flex ${mine ? "justify-end" : "justify-start"}`}>
+          <button
+            type="button"
+            onClick={() => onForwardToTeam(msg)}
+            className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[9.5px] text-slate-300 hover:border-sky-400/40 hover:text-white"
+            data-testid="chat-forward-team-msg"
+          >
+            Chuyển Team
+          </button>
+        </div>
+      )}
     </li>
   );
 }

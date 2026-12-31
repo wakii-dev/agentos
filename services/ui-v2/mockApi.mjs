@@ -794,8 +794,11 @@ export function createMockApiMiddleware(orca = null, backend = null) {
     // ── Orca Bridge Status ──
     if (path === "/orca/status" && method === "GET") {
       if (!orca) return sendJson(res, 200, { connected: false, installed: false });
-      const st = orca.status();
       const alive = await orca.probeAlive();
+      if (!alive && orca.triggerRecovery) {
+        orca.triggerRecovery();
+      }
+      const st = orca.status();
       let reposCount = 0;
       let agentsCount = 0;
       let environments = [];
@@ -815,12 +818,24 @@ export function createMockApiMiddleware(orca = null, backend = null) {
       }
       return sendJson(res, 200, {
         connected: alive || environments.some((name) => !offlineEnvironments.some((o) => o.name === name)),
+        alive,
         ...st,
         reposCount,
         agentsCount,
         environments,
         offlineEnvironments,
         ...(backend ? { backend: backend.status() } : {}),
+      });
+    }
+
+    if (path === "/orca/restart" && method === "POST") {
+      if (!orca) return sendJson(res, 503, { ok: false, detail: "Orca bridge chưa sẵn sàng" });
+      const ok = await orca.ensureStarted().catch(() => false);
+      const alive = ok ? await orca.probeAlive().catch(() => false) : false;
+      return sendJson(res, alive ? 200 : 503, {
+        ok: alive,
+        connected: alive,
+        ...orca.status(),
       });
     }
 

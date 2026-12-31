@@ -36,6 +36,7 @@ const msgs = defineMessages({
   tagPhase: { id: "shell.gates.tag-phase", defaultMessage: "Phase", description: "Tag gate cấp phase ticket" },
   tagTask: { id: "shell.gates.tag-task", defaultMessage: "Task", description: "Tag gate cấp task runtime" },
   openTicket: { id: "shell.gates.open-ticket", defaultMessage: "Mở ticket {id}", description: "Mở ticket liên quan trên Ticket Board" },
+  forwardBa: { id: "shell.gates.forward-ba", defaultMessage: "Hỏi BA", description: "Nút chuyển gate sang phòng chat BA để cùng thảo luận" },
   finding: { id: "shell.gates.finding", defaultMessage: "⚠ {message}", description: "Watchdog finding hiển thị trong Cần bạn" },
 });
 
@@ -49,7 +50,7 @@ export type GateDeliveryState = {
   resolution: string;
 };
 
-export function GatesBar({ gates, sentIds, gateDeliveries, findings, onSelectBot, onSelectTicket, onResolve, unassigned }: {
+export function GatesBar({ gates, sentIds, gateDeliveries, findings, onSelectBot, onSelectTicket, onResolve, onForwardToBa, unassigned }: {
   gates: PendingGate[];
   sentIds: Set<string>;
   gateDeliveries?: Record<string, GateDeliveryState>;
@@ -57,6 +58,7 @@ export function GatesBar({ gates, sentIds, gateDeliveries, findings, onSelectBot
   onSelectBot: (id: string) => void;
   onSelectTicket?: (ticketId: string) => void;
   onResolve: (gate: PendingGate, resolution: string, note?: string) => Promise<void>;
+  onForwardToBa?: (gate: PendingGate) => void;
   /** (tk_9dee3b2bac) true = bar fallback cho gate chưa gán bot (gates per-bot nằm trong SessionPanel) */
   unassigned?: boolean;
 }) {
@@ -195,6 +197,16 @@ export function GatesBar({ gates, sentIds, gateDeliveries, findings, onSelectBot
               <button className="bbgo-gates-btn" data-testid={`gate-btn-${g.gateId}`}
                       onClick={() => void click(g, "approve")}>
                 {t(msgs.approve)}
+              </button>
+            )}
+            {onForwardToBa && (
+              <button
+                type="button"
+                className="bbgo-task-mini-btn whitespace-nowrap shrink-0"
+                data-testid={`gate-forward-ba-${g.gateId}`}
+                onClick={() => onForwardToBa(g)}
+              >
+                {t(msgs.forwardBa)}
               </button>
             )}
           </span>
