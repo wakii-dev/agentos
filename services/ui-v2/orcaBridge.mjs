@@ -1386,20 +1386,38 @@ export function createOrcaBridge(opts = {}) {
     return out;
   }
 
-  async function probeEnvironment(envName) {
-    try {
-      const res = await runCliJson(["agent", "list", "--environment", envName], 6000);
-      envHealthMap.set(envName, { online: true, error: null, checkedAt: Date.now() });
-      const entry = remoteAgentsCache.get(envName) || { ts: 0, promise: null, data: null };
-      entry.data = res;
-      entry.ts = Date.now();
-      remoteAgentsCache.set(envName, entry);
-      return { online: true, error: null, res };
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      envHealthMap.set(envName, { online: false, error: msg, checkedAt: Date.now() });
-      return { online: false, error: msg, res: null };
+  const ENV_ONLINE_TTL_MS = 10_000;
+  const ENV_OFFLINE_TTL_MS = 15_000;
+
+  async function probeEnvironment(envName, force = false) {
+    const now = Date.now();
+    const entry = remoteAgentsCache.get(envName) || { ts: 0, promise: null, data: null };
+    const health = envHealthMap.get(envName);
+    const ttl = health?.online === false ? ENV_OFFLINE_TTL_MS : ENV_ONLINE_TTL_MS;
+    if (!force && health && now - health.checkedAt < ttl) {
+      return { online: health.online, error: health.error, res: entry.data };
     }
+    if (entry.promise) {
+      return entry.promise;
+    }
+    entry.promise = runCliJson(["agent", "list", "--environment", envName], 8000)
+      .then((res) => {
+        envHealthMap.set(envName, { online: true, error: null, checkedAt: Date.now() });
+        entry.data = res;
+        entry.ts = Date.now();
+        return { online: true, error: null, res };
+      })
+      .catch((err) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        envHealthMap.set(envName, { online: false, error: msg, checkedAt: Date.now() });
+        entry.ts = Date.now();
+        return { online: false, error: msg, res: null };
+      })
+      .finally(() => {
+        entry.promise = null;
+      });
+    remoteAgentsCache.set(envName, entry);
+    return entry.promise;
   }
 
   function getEnvironmentHealth(envName) {
@@ -1421,25 +1439,12 @@ export function createOrcaBridge(opts = {}) {
     const offlineEnvironments = [];
     const remoteResults = await Promise.all(
       envs.map(async (env) => {
-        const now = Date.now();
-        const cached = remoteAgentsCache.get(env.name);
-        const health = envHealthMap.get(env.name);
-        let res = null;
-        if (cached && cached.data !== null && now - cached.ts < 2500 && health?.online) {
-          res = cached.data;
-        } else {
-          try {
-            res = await runCliJson(["agent", "list", "--environment", env.name], 6000);
-            envHealthMap.set(env.name, { online: true, error: null, checkedAt: Date.now() });
-            remoteAgentsCache.set(env.name, { ts: Date.now(), promise: null, data: res });
-          } catch (err) {
-            const msg = err instanceof Error ? err.message : String(err);
-            envHealthMap.set(env.name, { online: false, error: msg, checkedAt: Date.now() });
-            offlineEnvironments.push({ name: env.name, error: msg });
-            return [];
-          }
+        const probe = await probeEnvironment(env.name);
+        if (!probe.online) {
+          offlineEnvironments.push({ name: env.name, error: probe.error || "Remote Orca unavailable" });
+          return [];
         }
-        return (res?.agents || []).map((a) => {
+        return (probe.res?.agents || []).map((a) => {
           if (a?.orcaSessionId) sessionEnvMap.set(a.orcaSessionId, env.name);
           if (a?.terminalHandle) sessionEnvMap.set(a.terminalHandle, env.name);
           return { ...a, _env: env.name };
